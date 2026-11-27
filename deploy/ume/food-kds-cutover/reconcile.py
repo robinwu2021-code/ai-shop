@@ -18,7 +18,19 @@ TRADE_ADMISSION_KEYS = {
     "fnb_channel_order_source": ("source_no",),
     "fnb_channel_import_guard": ("guard_no",),
 }
-GROUPS = {"kds": KDS_KEYS, "trade-admission": TRADE_ADMISSION_KEYS}
+STATION_CATALOG_KEYS = {
+    **KDS_KEYS,
+    "fnb_store_policy": ("policy_no",),
+    "fnb_sku_station": ("store_no", "sku_no", "station_no", "task_role"),
+    "fnb_action_log": ("action_no",),
+    "sys_idempotent": ("idem_key", "endpoint"),
+}
+GROUPS = {
+    "kds": KDS_KEYS,
+    "trade-admission": TRADE_ADMISSION_KEYS,
+    "station-catalog": STATION_CATALOG_KEYS,
+}
+STATION_ACTIONS = "('CREATE_STATION','UPDATE_STATION','REPLACE_STATION_ROUTES')"
 
 
 def identifier(name):
@@ -41,6 +53,40 @@ def admission_structure(cursor, table):
     return columns, {tuple(sorted(parts)) for parts in indexes.values()}
 
 
+def guard_station_cutover(cursor, source, target):
+    cursor.execute(f"SELECT EXISTS(SELECT 1 FROM {source}.fnb_config_revision WHERE config_kind='STATION')")
+    if cursor.fetchone()[0]:
+        raise ValueError("STATION publication history requires migrating the publication workflow first")
+    for schema in (source, target):
+        cursor.execute(f"SELECT EXISTS(SELECT 1 FROM {schema}.fnb_station WHERE published_revision_no IS NOT NULL)")
+        if cursor.fetchone()[0]:
+            raise ValueError(f"{schema}: station publication pointers require migrating the publication workflow first")
+        cursor.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema=%s AND table_name IN %s AND engine='InnoDB'",
+            (schema.strip("`"), tuple(STATION_CATALOG_KEYS)),
+        )
+        missing = set(STATION_CATALOG_KEYS) - {row[0] for row in cursor.fetchall()}
+        if missing:
+            raise ValueError(f"{schema}: missing InnoDB tables: {sorted(missing)}")
+
+
+def station_filter(table, source):
+    if table == "fnb_action_log":
+        return f"object_type='STATION' AND action IN {STATION_ACTIONS}"
+    if table == "sys_idempotent":
+        # Match FoodCommandFingerprint.scope: SHA-256 over UTF-8 fields with 4-byte length prefixes.
+        fields = ("a.operation", "CONVERT(p.entity_no USING utf8mb4)", "CONVERT(p.store_no USING utf8mb4)")
+        encoded = ",".join(f"UNHEX(LPAD(HEX(OCTET_LENGTH({field})),8,'0')),{field}" for field in fields)
+        return (
+            "endpoint IN (SELECT CONCAT('FOOD:v1:', SHA2(CONCAT(" + encoded + "),256)) "
+            f"FROM {source}.fnb_store_policy p CROSS JOIN "
+            "(SELECT 'CREATE_STATION' operation UNION ALL SELECT 'UPDATE_STATION' "
+            "UNION ALL SELECT 'REPLACE_STATION_ROUTES') a)"
+        )
+    return "1=1"
+
+
 def reconcile(db, source, target, mode, group="kds"):
     if source.casefold() == target.casefold():
         raise ValueError("Choose two distinct schemas")
@@ -52,8 +98,10 @@ def reconcile(db, source, target, mode, group="kds"):
             cursor.execute("SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO'")
             cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             cursor.execute("START TRANSACTION WITH CONSISTENT SNAPSHOT" + (", READ ONLY" if mode == "verify" else ""))
-            for table, keys in GROUPS[group].items():
-                table = identifier(table)
+            if group == "station-catalog":
+                guard_station_cutover(cursor, source, target)
+            for name, keys in GROUPS[group].items():
+                table = identifier(name)
                 old, new = f"{source}.{table}", f"{target}.{table}"
                 cursor.execute(f"SHOW COLUMNS FROM {old}")
                 columns = [identifier(row[0]) for row in cursor.fetchall()]
@@ -64,12 +112,21 @@ def reconcile(db, source, target, mode, group="kds"):
                         raise ValueError(f"{table}: trade admission columns differ")
                     if not original_keys.issubset(target_keys):
                         raise ValueError(f"{table}: trade admission unique keys differ")
+                where = ""
+                if group == "station-catalog":
+                    where = " WHERE " + station_filter(name, source)
+                    # Compare by business key; target uses its own auto-increment sequence.
+                    if "id" not in keys and "`id`" in columns:
+                        columns.remove("`id`")
+                    old_rows = f"(SELECT * FROM {old}{where})"
+                else:
+                    old_rows = old
                 keys = tuple(map(identifier, keys))
                 if not set(keys).issubset(columns):
                     raise ValueError(f"{table}: source business key is missing")
-                cursor.execute(f"SELECT COUNT(*) FROM {old}")
+                cursor.execute(f"SELECT COUNT(*) FROM {old}{where}")
                 expected, = cursor.fetchone()
-                join = f" FROM {old} s LEFT JOIN {new} t ON " + " AND ".join(
+                join = f" FROM {old_rows} s LEFT JOIN {new} t ON " + " AND ".join(
                     f"s.{key}=t.{key} AND BINARY s.{key}=BINARY t.{key}" for key in keys
                 )
                 inserted = 0
@@ -87,6 +144,10 @@ def reconcile(db, source, target, mode, group="kds"):
                 total, matched = cursor.fetchone()
                 if total != expected or matched != expected:
                     raise ValueError(f"{table}: expected {expected} source rows, found {total} matches by key, {matched} exact")
+                if group == "station-catalog":
+                    cursor.execute(f"SELECT COUNT(*) FROM {new}{where}")
+                    if cursor.fetchone()[0] != expected:
+                        raise ValueError(f"{table}: target contains rows outside the frozen source snapshot")
                 results[table] = (matched, inserted)
         db.commit()
         return results

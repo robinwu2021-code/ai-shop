@@ -1,6 +1,44 @@
 # 餐饮厨显迁移到行业库
 
-`ADR-068` 将餐饮厨显及工位运行归到 `n_industry`。本批处理工位、运行状态、事件、门店游标、设备订阅和语音命令。两组 JDBC Mapper 与事务管理器已经由 `FoodKdsAutoConfiguration` 装配到 `industry` 句柄。
+`ADR-068` 将餐饮厨显及工位运行归到 `n_industry`。本批处理工位、运行状态、事件、门店游标、设备订阅和语音命令。两组 JDBC Mapper 和事务管理器由 `FoodKdsAutoConfiguration` 装配。独立切换采用厨显单独绑定，行业公共句柄继续服务其他餐饮能力。
+
+## 本批实施范围
+
+| 验收条件 | 代码落点 | 验证 |
+| --- | --- | --- |
+| 厨显绑定目标库后，旧库不可访问也能启动 | `FoodKdsAutoConfiguration` 选择同一具名连接池和事务管理器，独立检查六表列与唯一键 | `FoodKdsIndustryDatabaseTest.writesStationCatalogAndRunsKdsWithOnlyTheIndustrySchemaAccessible` |
+| 工位目录和厨显共用行业库，保留目录写入的事务语义 | `FoodKdsAutoConfiguration.industryStationService` 复用 `StationServiceImpl`、原 Mapper 和 `RequestIdempotencyPortImpl` | MySQL 9 验证创建与改名、SKU 路由版本及重放、审计失败连带回滚、厨显读回同一工位 |
+| 保留同门店的事件顺序、原授权和语音回执 | 复用 `FoodKdsServiceImpl` 与 `FoodStationRuntimeServiceImpl` 及现有业务键。事件与游标、语音回执各自在原事务提交 | 本地 MySQL 9 验证订阅重放、事件去重、工位控制、语音重复回执、重启与缺索引拒绝启动 |
+
+### 数据源配置与切换顺序
+
+1. 核对当前部署的行业、交易与主库实际连接。下面的单源迁移命令适用于工位、SKU 路由、门店策略、审计、回执与厨显旧表都在同一旧 schema 的环境。若已拆分过，先按实际 owner 归集并逐表核对源数据。
+2. 确认工位独立发布关闭，旧库没有 `STATION` 修订，工位无发布指针。确认原商品端口在预定拓扑下能读到 SKU。盘点其他餐饮流程对旧库的依赖以及会将事件写给厨显的生产者，使用完整宿主验证实际触发链路和回滚边界。
+3. 停止旧版本工位目录、厨显及相关事件写入，排空在途请求并备份两侧数据。工位目录依赖同库的 `fnb_store_policy` 行锁。切换前须确认门店策略写入已归属同一行业库，或在限定演练窗口内冻结旧库策略写入和新增门店。演练窗口结束后，若策略写入仍由旧库负责，先停工位写入再恢复策略写入。
+4. 在目标应用 `01-industry-kds.sql`（已应用的环境跳过），再应用 `03-industry-station-catalog.sql`。用 `station-catalog` 组一次对账迁移六张厨显表、门店策略、SKU 路由及工位动作对应的审计与幂等回执。软删除路由也迁移，用于保留路由版本。迁移与校验中任一冲突都应阻止换绑。
+5. 用同一批配置生效 `shop.food.kds.datasource=<shop.datasources 下的 n_industry 连接名>` 和 `shop.food.kds.station-catalog-enabled=true`。确认仅新版本接收请求，再验收工位增改、SKU 路由替换、请求重放、厨显授权及事件重放。
+6. 目标侧尚无新增写入时，停流量后同时撤回两个配置。若已写入目标，先冻结两侧，核对并回迁工位版本、软删除路由、审计、回执以及厨显游标、事件和设备状态，再恢复旧侧流量。
+
+执行前设置 `FOOD_SOURCE_DB` 为已核实的源 schema。迁移脚本要求显式提供源库。
+
+```sh
+mysql --defaults-extra-file="$MYSQL_CNF" n_industry < deploy/ume/food-kds-cutover/03-industry-station-catalog.sql
+python3 deploy/ume/food-kds-cutover/reconcile.py apply --group station-catalog --config "$MYSQL_CNF" --source "$FOOD_SOURCE_DB" --target n_industry
+python3 deploy/ume/food-kds-cutover/reconcile.py verify --group station-catalog --config "$MYSQL_CNF" --source "$FOOD_SOURCE_DB" --target n_industry
+```
+
+### 本批本地验证
+
+工位目录的创建、修改和 SKU 路由替换沿用原命令作用域、版本校验和审计记录。显式开启
+`shop.food.kds.station-catalog-enabled=true` 后，目录与厨显使用同一命名连接池。门店策略行锁、
+工位、SKU 路由、审计和幂等回执在同一 InnoDB 事务中提交。SKU 原始商品事实在事务开始前
+通过原商品端口读取。工位独立发布与目录绑定互斥，包含工位发布历史的环境须先迁移发布链路。
+
+使用 MySQL 9.7.4（`127.0.0.1:3308`）。测试从仓库行业库 DDL 取三张基础表，再执行 `01-industry-kds.sql`。启动厨显的账号只获准访问本轮行业库测试 schema，连接 `ai_shop_ume` 被拒，Spring 厨显上下文没有注册主数据源。通过订阅重放、事件去重、事件和游标回滚、工位暂停、语音领取及重复回执、重启读回状态。删除门店事件序号唯一键后，启动校验按预期拒绝。
+
+`FoodKdsIndustryDatabaseTest`、`FoodKdsSubscriptionTest`、`FoodStationRuntimePersistenceTest`、`FoodStationRuntimeTest` 共 12 项通过，0 失败、0 跳过。MySQL 以毫秒保存订阅到期时间，授权时直接使用相同精度，保证首次响应与重放一致。此次验证为本地装配，未修改线上绑定。
+
+使用仓库餐饮验收组合 profiles 执行 `FoodEmbeddedWiringTest` 和 `FoodHostConfigurationParsingTest`，7 项通过、0 失败，1 项仅适用于独立网关构建而跳过。
 
 ## 准备与核对
 
@@ -9,8 +47,8 @@
 3. 使用仅有源库读取和目标表写入权限的账号运行同步。配置文件使用 MySQL `[client]` 格式。
 
 ```sh
-python3 deploy/ume/food-kds-cutover/reconcile.py apply --config "$MYSQL_CNF" --source ai_shop_ume --target n_industry
-python3 deploy/ume/food-kds-cutover/reconcile.py verify --config "$MYSQL_CNF" --source ai_shop_ume --target n_industry
+python3 deploy/ume/food-kds-cutover/reconcile.py apply --config "$MYSQL_CNF" --source "$FOOD_SOURCE_DB" --target n_industry
+python3 deploy/ume/food-kds-cutover/reconcile.py verify --config "$MYSQL_CNF" --source "$FOOD_SOURCE_DB" --target n_industry
 ```
 
 同步逐列核对工位编号、门店事件序号、原授权请求、撤销和语音回执等原始字段。匹配行可重复执行，缺失行补齐，已有不一致时回滚本次同步。目标事件和订阅保留新库自增主键，原业务键保持唯一。
@@ -51,8 +89,8 @@ python3 deploy/ume/food-kds-cutover/reconcile.py verify --config "$MYSQL_CNF" --
 
 ```sh
 mysql --defaults-extra-file="$MYSQL_CNF" n_trade < deploy/ume/food-kds-cutover/02-trade-admission.sql
-python3 deploy/ume/food-kds-cutover/reconcile.py apply --group trade-admission --config "$MYSQL_CNF" --source ai_shop_ume --target n_trade
-python3 deploy/ume/food-kds-cutover/reconcile.py verify --group trade-admission --config "$MYSQL_CNF" --source ai_shop_ume --target n_trade
+python3 deploy/ume/food-kds-cutover/reconcile.py apply --group trade-admission --config "$MYSQL_CNF" --source "$FOOD_SOURCE_DB" --target n_trade
+python3 deploy/ume/food-kds-cutover/reconcile.py verify --group trade-admission --config "$MYSQL_CNF" --source "$FOOD_SOURCE_DB" --target n_trade
 ```
 
 本地使用实际结构，验证待接单批次、已登记渠道来源和仅有撤回凭证的导入记录。首次导入 3 条，重复执行新增 0 条。去掉导入唯一键或改动原状态都会导致校验失败。
@@ -64,3 +102,11 @@ python3 deploy/ume/food-kds-cutover/reconcile.py verify --group trade-admission 
 本地 MySQL 的 FoodFirstTradeMapperDatabaseTest 使用正式 MyBatis 扫描和交易事务管理器，在关闭主库连接池后，验证三张表分别写入和查询，并验证三个状态更新在同一事务内回滚。
 
 其余 25 张表的逐项建议见 [落点与退役路径](legacy-table-dispositions.md)，包含拟新增的物理表、归属其他服务的事实和每条退役条件。建议尚未部署。
+
+## 全餐饮宿主切换预检 · 2026-11-27
+
+[餐饮 Mapper 和数据库资源盘点](food-datasource-review.md)提供装配、SQL 方法及表到调用方的逐项反查。
+
+- 线上只读一致性快照核对旧库 139 张 `fnb_*` 表，精确行数均为 0。按设计清单对照现场目录，87 张指向改名或归并的目标，24 张的所有候选目标均缺失，14 张无已选物理表，14 张有同名目标。合并、退役和原始字段兼容均须按各自业务契约验收。
+- 本地打包通过，制品包含餐饮和商务模块。用现场 DDL 在本地 MySQL 9.7.4 重建关键表，测试用户无法进入旧库模拟 schema。生产 `FoodSchemaValidator` 指向交易库结构时报告 `missing fnb_flyway_history`，指向行业库结构时报告 `missing primary fact: prd_goods`。该探针覆盖宿主的首个数据库启动前置条件。
+- 共享策略表 `n_industry.ind_store_policy` 现场唯一一行的行业标识为空。它尚不能作为已迁移餐饮策略使用。当前策略发布与日历、审计、回执、事件均有同事务依赖，应随对应业务事务迁移后再启用宿主。

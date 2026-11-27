@@ -26,7 +26,7 @@
 [导入SQL生成器](../../../scripts/seed-ume-primary-accounts.py)接受私有目录，读取 `stores.jsonl`（源表快照）及 `password-hashes.txt`（逐个账号独立哈希），生成回滚演练SQL、正式提交SQL和门店登录映射CSV。脚本不连接服务器、不自带数据或密码。
 
 ```sh
-python3 scripts/seed-ume-primary-accounts.py /受控私有目录
+python3 scripts/seed-ume-primary-accounts.py /受控私有目录 --database "$UME_DB_NAME"
 ```
 
 SQL使用临时输入表和检查约束，所有正式写入在一个MySQL事务提交；保留现有唯一约束，不使用INSERT IGNORE。确定性业务编号及归属校验使重跑复用原记录，存在异属或数据不一致则整体失败，不覆盖已有账号。标记为 `created_by=UME_SEED_20261113`。

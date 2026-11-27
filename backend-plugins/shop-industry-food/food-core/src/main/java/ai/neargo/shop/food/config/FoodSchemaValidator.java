@@ -350,6 +350,47 @@ public final class FoodSchemaValidator {
         return missingUniqueKeys(source, actual, contracts);
     }
 
+    static void validateKdsContract(DataSource source) {
+        Map<String, List<String>> keys = Map.of(
+                "fnb_station", List.of("station_no"),
+                "fnb_station_runtime", List.of("entity_no,store_no,station_no"),
+                "fnb_kds_cursor", List.of("entity_no,store_no"),
+                "fnb_kds_event", List.of("entity_no,store_no,event_no", "entity_no,store_no,sequence_no"),
+                "fnb_kds_subscription", List.of("subscription_no", "entity_no,store_no,requested_by,request_key"),
+                "fnb_kds_voice_command", List.of("command_no", "entity_no,store_no,requested_by,request_key"));
+        validateLocalContract(source, expectedColumns(), keys, "KDS");
+    }
+
+    static void validateStationCatalogContract(DataSource source) {
+        var expected = expectedColumns();
+        expected.put("sys_idempotent", Set.of(
+                "id", "idem_key", "endpoint", "user_no", "request_hash", "result_json", "created_at", "expire_at"));
+        validateLocalContract(source, expected, Map.of(
+                "fnb_sku_station", List.of("store_no,sku_no,station_no,task_role"),
+                "fnb_store_policy", List.of("policy_no", "store_no,effective_from"),
+                "fnb_action_log", List.of("action_no"),
+                "sys_idempotent", List.of("idem_key,endpoint")), "station catalog");
+    }
+
+    private static void validateLocalContract(DataSource source, Map<String, Set<String>> expected,
+            Map<String, List<String>> keys, String feature) {
+        var actual = columns(source, keys.keySet());
+        var missing = new ArrayList<String>();
+        for (String table : keys.keySet()) {
+            var fields = actual.get(table);
+            if (fields == null) {
+                missing.add(table);
+                continue;
+            }
+            for (String field : expected.get(table)) {
+                if (!fields.contains(field)) missing.add(table + "." + field);
+            }
+        }
+        missing.addAll(missingUniqueKeys(source, actual, keys));
+        Collections.sort(missing);
+        require(missing.isEmpty(), "Incomplete " + feature + " industry schema: " + missing);
+    }
+
     private static List<String> missingUniqueKeys(
             DataSource source, Map<String, Set<String>> actual, Map<String, List<String>> contracts) {
         List<String> missing = new ArrayList<>();

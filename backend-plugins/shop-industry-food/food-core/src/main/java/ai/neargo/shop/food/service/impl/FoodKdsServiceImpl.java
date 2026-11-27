@@ -105,7 +105,8 @@ public class FoodKdsServiceImpl implements FoodKdsService {
                                     req.deviceActorNo(),
                                     json.writeValueAsString(stations),
                                     deviceVersion,
-                                    clock.instant().plusSeconds(req.lifetimeSeconds()),
+                                    clock.instant().truncatedTo(ChronoUnit.MILLIS)
+                                            .plusSeconds(req.lifetimeSeconds()),
                                     "ACTIVE",
                                     0,
                                     actor,

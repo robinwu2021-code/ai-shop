@@ -67,3 +67,23 @@ Flyway11.14.1提示MariaDB12.2高于其已验证的11.7版本。实际V1迁移�
 移动前后 SHA-256 均为 `215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9`。
 本轮仅在一次性无网络 MySQL 容器中复验建表与约束，没有访问本机 ai_shop 或修改其 Flyway 历史；已应用环境的 Flyway.validate 留在 NEXT-05。
 初始化时的执行记录及校验结论保留；工程最新验证见 [餐饮工程说明](../../backend-plugins/shop-industry-food/README.md)。
+
+## §0 工位目录和厨显同库切换 · 2026-11-27
+
+本批代码与本地验证已完成。按 [ADR-068](./ADR/ADR-068-门店交易库按耦合簇换表与行业插件公用部分并回.md) 保留工位和厨显的行业库归属，验收覆盖工位增改可由厨显读取、SKU 路由与审计原子提交、原请求回执可重放。线上切换使用单独的 [迁移及回切步骤](../../deploy/ume/food-kds-cutover/README.md)。
+
+### §1 数据与事务
+
+三种命令沿用原操作者、实体及门店作用域和请求指纹。SKU 身份校验仍从原商品端口读取。行业连接上的原有门店策略行锁、工位及 SKU 路由改动、动作审计、幂等回执使用同一事务。存量软删路由保留版本；审计和回执按工位动作迁移。
+
+### §2 装配与迁移
+
+- `FoodKdsAutoConfiguration` 用同一命名连接池和事务管理器提供目录与厨显，验证相关表列与唯一键。
+- `FoodAutoConfiguration` 在新目录绑定启用时停用旧目录实现。独立工位发布与这批切换互斥，已有历史的环境先迁发布事务。
+- `03-industry-station-catalog.sql` 准备附加表，`reconcile.py --group station-catalog` 在切换前迁移并核对数据。
+
+### §5 验收回填
+
+- 本地 MySQL 9.7.4 的 `FoodKdsIndustryDatabaseTest` 验证旧库连接拒绝后工位增改、厨显读取、重启及路由原请求重放。审计触发器报错后，路由、审计和幂等回执同时回滚。移除回执唯一键后拒绝启动。
+- `FoodKdsIndustryDatabaseTest` 与 `StationServiceTest` 合计 5 项通过，0 失败、0 跳过。宿主装配和配置解析 7 项通过，1 项独立网关构建检查跳过。
+- 迁移演练首次导入 5 条，重复执行新增 0 条。人工改动目标回执触发整批回滚，检测到历史工位发布会阻止换绑。

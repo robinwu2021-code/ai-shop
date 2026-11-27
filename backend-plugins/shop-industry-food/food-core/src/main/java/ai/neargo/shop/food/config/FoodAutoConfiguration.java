@@ -261,6 +261,8 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(StationService.class)
+    @ConditionalOnProperty(prefix = "shop.food.kds", name = "station-catalog-enabled",
+            havingValue = "false", matchIfMissing = true)
     StationService stationService(StationMapper stations, SkuStationMapper routes, ActionLogMapper actions,
             RequestIdempotencyPort idem, ObjectMapper json,
             @Qualifier("transactionManager") PlatformTransactionManager manager,
