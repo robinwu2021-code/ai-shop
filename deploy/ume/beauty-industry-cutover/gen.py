@@ -100,7 +100,10 @@ def render_shared(creates):
 def render_triggers(tables):
     v2 = (SQL / 'V2__beauty_supplement.sql').read_text(encoding='utf-8')
     names = re.findall(r'CREATE TRIGGER `?(\w+)`?', v2)
-    body = v2[v2.index('DELIMITER'):]
+    first_delimiter = re.search(r'(?m)^DELIMITER[ \t]+\$\$[ \t]*$', v2)
+    if first_delimiter is None:
+        raise ValueError('V2__beauty_supplement.sql 缺少 DELIMITER $$ 指令')
+    body = v2[first_delimiter.start():]
     return ('-- 美业表的触发器（TDD-美业域迁移新库 B-6）：取美业测试 db/n_industry V2 原文。由 gen.py 生成，不要手改。\n'
             '-- 先删同名触发器再建，可重复执行。含 DELIMITER 块：用 mysql 客户端执行。\n'
             + ''.join('DROP TRIGGER IF EXISTS `%s`;\n' % n for n in names) + '\n' + body.rstrip('\n') + '\n')

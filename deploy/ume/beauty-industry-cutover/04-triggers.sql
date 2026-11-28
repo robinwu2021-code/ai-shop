@@ -6,9 +6,6 @@ DROP TRIGGER IF EXISTS `trg_bsef_no_delete`;
 DROP TRIGGER IF EXISTS `trg_bsesi_immutable`;
 DROP TRIGGER IF EXISTS `trg_bsesi_no_delete`;
 
-DELIMITER 块：用 mysql 客户端或会处理 DELIMITER 的执行器执行。
-
--- 一、来源观察的领域守卫触发器
 DELIMITER $$
 CREATE TRIGGER `trg_bty_source_observation_domain_guard` BEFORE UPDATE ON `bty_source_observation` FOR EACH ROW
 BEGIN
