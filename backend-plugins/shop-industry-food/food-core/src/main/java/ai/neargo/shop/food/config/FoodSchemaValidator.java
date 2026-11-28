@@ -37,6 +37,17 @@ public final class FoodSchemaValidator {
                     "tenant_no,channel_store_key,external_order_key", "cart_no", "batch_no"),
             "fnb_channel_import_guard", List.of("guard_no", "tenant_no,entity_no,store_no,import_no"));
 
+    private final PlatformWritePrerequisites writePrerequisites;
+
+    /** Default for single-schema consumers and standalone migration checks. */
+    public FoodSchemaValidator() {
+        this(new PlatformWritePrerequisites());
+    }
+
+    FoodSchemaValidator(PlatformWritePrerequisites writePrerequisites) {
+        this.writePrerequisites = writePrerequisites;
+    }
+
     public FoodSchemaReady initialize(DataSource source, FoodProperties.MigrationMode mode) {
         return initialize(source, source, source, mode);
     }
@@ -137,7 +148,7 @@ public final class FoodSchemaValidator {
                             });
                 });
         require(missing.isEmpty(), "missing food columns: " + missing);
-        missing.addAll(new PlatformWritePrerequisites().missing(source));
+        missing.addAll(writePrerequisites.missing(source));
         missing.addAll(missingFoodUniqueKeys(source, actual));
         if (separateIndustry)
             missingFoodUniqueKeys(industry, industryActual).forEach(key -> missing.add("industry:" + key));

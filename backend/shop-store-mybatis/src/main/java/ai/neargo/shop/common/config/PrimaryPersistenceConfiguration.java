@@ -28,6 +28,7 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -40,6 +41,15 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 @EnableConfigurationProperties(MybatisPlusProperties.class)
 public class PrimaryPersistenceConfiguration {
 
+
+    @Bean
+    PlatformWritePrerequisites platformWritePrerequisites(
+            Environment environment, @Qualifier(ModuleDataSources.COMMON_DATA_SOURCE) ObjectProvider<DataSource> common) {
+        boolean split = environment.getProperty(
+                "shop.outbox.sources.platform.same-instance-common", Boolean.class, false)
+                && "unified".equalsIgnoreCase(environment.getProperty("shop.outbox.sources.platform.mode"));
+        return split ? new PlatformWritePrerequisites(common.getObject()) : new PlatformWritePrerequisites();
+    }
 
     @Bean
     @Primary

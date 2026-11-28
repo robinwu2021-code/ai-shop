@@ -41,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Function;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -67,6 +68,7 @@ public class PersonnelServiceImpl implements PersonnelService {
     private final GoodsQueryPort products;
     private final RequestIdempotencyPort idempotency;
     private final DataSource source;
+    private final PlatformWritePrerequisites writePrerequisites;
     private final ObjectMapper json;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
@@ -78,7 +80,8 @@ public class PersonnelServiceImpl implements PersonnelService {
             MerchantMappers.MchAccountMapper accounts, StaffAuditLogger audit,
             MerchantStaffService staff, GoodsQueryPort products, RequestIdempotencyPort idempotency,
             @Qualifier(ModuleDataSources.PLATFORM_DATA_SOURCE) DataSource source, ObjectMapper json,
-            @Qualifier(ModuleDataSources.PLATFORM_TX_MANAGER) PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.PLATFORM_TX_MANAGER) PlatformTransactionManager manager,
+            ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
         this.occupations = occupations;
         this.people = people;
         this.assignments = assignments;
@@ -92,6 +95,7 @@ public class PersonnelServiceImpl implements PersonnelService {
         this.products = products;
         this.idempotency = idempotency;
         this.source = source;
+        this.writePrerequisites = writePrerequisites.getIfAvailable(PlatformWritePrerequisites::new);
         this.json = json;
         writes = new TransactionTemplate(manager);
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -358,7 +362,7 @@ public class PersonnelServiceImpl implements PersonnelService {
         try {
             return DataScopeContext.executeWithoutScope(() -> writes.execute(status -> {
                 var trusted = scope(entity, store);
-                new PlatformWritePrerequisites().require(source);
+                writePrerequisites.require(source);
                 return idempotency.execute(replayKey, endpoint, actor, hash, type, () -> action.apply(trusted));
             }));
         } catch (DuplicateKeyException | ConcurrencyFailureException conflict) {
