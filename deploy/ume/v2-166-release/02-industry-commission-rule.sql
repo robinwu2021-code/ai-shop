@@ -1,0 +1,33 @@
+-- 目标库 n_industry。补建设计 DDL（docs/technical/design/schema/ddl/06-n_industry.sql）里有、.61 没有的提成规则表。
+-- 现在没有代码读写这张表，补它只为验收库与设计一致；已存在则跳过。回退：确认为空后 DROP TABLE ind_commission_rule;
+CREATE TABLE IF NOT EXISTS `ind_commission_rule` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户编号',
+  `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '商家主体编号',
+  `store_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '适用门店编号；空表示主体下所有门店',
+  `rule_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '提成规则编号：同一规则的各版共用',
+  `version_no` bigint DEFAULT NULL COMMENT '版本号，同一规则内递增',
+  `status` varchar(10) DEFAULT NULL COMMENT '版本状态：DRAFT 草稿、ACTIVE 生效、DISABLED 停用',
+  `effective_from` datetime(3) DEFAULT NULL COMMENT '生效开始时间',
+  `effective_to` datetime(3) DEFAULT NULL COMMENT '生效结束时间；空表示长期',
+  `name` varchar(128) DEFAULT NULL COMMENT '规则名称',
+  `industry_code` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '适用行业：RETAIL、FOOD、BEAUTY',
+  `role_code` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '适用角色：GUIDE 导购、WAITER 服务员、TECHNICIAN 技师、ASSISTANT 助理',
+  `target_scope` varchar(16) DEFAULT NULL COMMENT '适用商品范围：ALL 全部、CATEGORY 类目、GOODS 商品、SKU 规格、CARD 售卡',
+  `target_refs` json NULL COMMENT '范围内的类目/商品/SKU 编号列表',
+  `basis` varchar(16) DEFAULT NULL COMMENT '计算基数：SALE_AMOUNT 成交额、PAID_AMOUNT 实收额、QUANTITY 件数、SERVICE_COUNT 服务次数',
+  `calc_mode` varchar(16) DEFAULT NULL COMMENT '计算方式：RATE 按比例、FIXED 固定额、TIERED 阶梯',
+  `rate_bp` int DEFAULT NULL COMMENT '提成比例（万分比），按比例时用',
+  `fixed_minor` bigint NOT NULL DEFAULT 0 COMMENT '每单位固定提成（分），固定额时用',
+  `currency` char(3) DEFAULT NULL COMMENT '币种',
+  `tiers` json NULL COMMENT '阶梯定义：各档门槛与比例/金额',
+  `designated_bonus_bp` int DEFAULT NULL COMMENT '顾客指定时的额外加成（万分比）',
+  `priority` int DEFAULT NULL COMMENT '多条规则同时命中时的优先级，数值大者优先',
+  `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ind_commission_rule_rule_no_version_no` (`rule_no`, `version_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='提成规则：按什么算、多少；每行一版，带生效起止，提成按当时那一版算。提成在行业库计提，不进账务结算库（只管支付收款）';
