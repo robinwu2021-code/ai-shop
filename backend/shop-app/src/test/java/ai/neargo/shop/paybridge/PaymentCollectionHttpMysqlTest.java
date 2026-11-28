@@ -624,9 +624,7 @@ class PaymentCollectionHttpMysqlTest {
     @Test
     void revokedStorePaymentHistoryIsHiddenAcrossListReadReadAllAndGlobalUnread() throws Exception {
         try (var f = new PaymentCollectionMysqlFixture()) {
-            f.jdbc.update(
-                    "INSERT INTO mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                        + " VALUES ('MCH_CLERK','ST_SSE_OTHER','CLERK',now(),now())");
+            f.grants.grant("ST_SSE_OTHER", "MCH_CLERK", "CLERK", "SYSTEM");
             f.jdbc.update(
                     "INSERT INTO"
                         + " payment_collection_source(environment,pay_app_id,source_type,source_id,payment_store_id,store_no,entity_no)"
@@ -678,13 +676,8 @@ class PaymentCollectionHttpMysqlTest {
                                                 .body())
                                 .path("data")
                                 .asInt());
-                f.jdbc.update(
-                        "DELETE FROM mch_store_role WHERE mch_account_no='MCH_CLERK' AND"
-                            + " store_no='ST_SSE_SANDBOX' AND role='CLERK'");
-                f.jdbc.update(
-                        "INSERT INTO"
-                            + " mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                            + " VALUES ('MCH_CLERK','ST_SSE_SANDBOX','PICKER',now(),now())");
+                f.grants.revoke("ST_SSE_SANDBOX", "MCH_CLERK", "CLERK", "SYSTEM");
+                f.grants.grant("ST_SSE_SANDBOX", "MCH_CLERK", "PICKER", "SYSTEM");
                 var visible =
                         http.send(
                                 req.apply("/biz/message").build(),

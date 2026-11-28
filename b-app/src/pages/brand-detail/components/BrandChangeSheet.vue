@@ -28,6 +28,12 @@ async function confirm(){if(busy.value||!impact.value?.allowed||selected.value==
  <sh-empty v-if="!loading&&!brands.length" bare :text="t('management.empty')"/>
  <view v-if="impact&&!impact.allowed" class="txt-sub sh-muted">{{t('management.blocked')}}<text v-for="reason in impact.blockers" :key="reason"> · {{t('management.blocker.'+reason)}}</text></view>
  <view v-if="failed" class="txt-sub sh-muted">{{t('management.retry')}}</view>
- <view v-if="impact?.nextAction==='BUY'" class="sh-btn sh-btn--soft" data-testid="brand-buy-chain" @tap="managementGo('bizMall',{s:storeNo})">{{t('management.buyChain')}}</view>
+ <view v-if="impact?.nextAction==='BUY'" class="sh-btn sh-btn--soft brand-buy-chain" data-testid="brand-buy-chain" @tap="managementGo('bizMall',{s:storeNo})">{{t('management.buyChain')}}</view>
  <template #foot><view class="sh-btn" :class="{'sh-btn--muted':busy||!impact?.allowed}" data-testid="brand-confirm" @tap="confirm">{{t(busy?'management.loading':'management.confirm')}}</view></template>
 </sh-sheet></template>
+
+<style scoped>
+.brand-buy-chain {
+  margin-top: var(--sh-gap-block, 20rpx);
+}
+</style>

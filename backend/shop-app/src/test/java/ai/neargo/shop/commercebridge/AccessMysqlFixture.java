@@ -28,6 +28,7 @@ import org.springframework.jdbc.datasource.*;
 
 import java.nio.charset.StandardCharsets;
 import java.time.*;
+import ai.neargo.shop.support.MysqlStoreRoleFixture;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -105,6 +106,7 @@ final class AccessMysqlFixture implements AutoCloseable {
             }
             new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                     new ClassPathResource("db/migration/V647__store_entity_claim.sql")).execute(ds);
+            MysqlStoreRoleFixture.install(jdbc);
             jdbc.update(
                     "INSERT INTO usr_account(user_no,created_at,updated_at) VALUES ('U',NOW(),NOW())");
             jdbc.update(

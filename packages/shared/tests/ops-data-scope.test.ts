@@ -52,9 +52,14 @@ if (!MODULES.includes("pay/pay-domain") || !MODULES.includes("job/job-core")
 }
 const REGISTRATION = join(
   BACKEND, "shop-app/src/main/java/ai/neargo/shop/config/DataScopeRegistration.java");
-// 与 application-h2db.yml 的 schema-locations 顺序一致。
-const SCHEMAS = ["schema-product-test.sql", "schema-test.sql", "schema-test-extra.sql"]
-  .map(file => join(BACKEND, "shop-app/src/test/resources", file));
+const TEST_RESOURCES = join(BACKEND, "shop-app/src/test/resources");
+const schemaLocations = readFileSync(join(TEST_RESOURCES, "application-h2db.yml"), "utf8")
+  .match(/^ +schema-locations: +([^#\r\n]+)/m)?.[1];
+if (!schemaLocations) throw new Error("application-h2db.yml 没有配置 schema-locations");
+const SCHEMAS = schemaLocations.trim().split(",").map(location => {
+  if (!location.startsWith("classpath:")) throw new Error(`不支持的测试库路径：${location}`);
+  return join(TEST_RESOURCES, location.slice("classpath:".length));
+});
 
 /** 运营会话可能带的三个维度（`StaffIdentityResolver.scopeOf`）。SELF/GROUP 是 C 端的，不在此列。 */
 const OPS_DIMS = ["MERCHANT", "COMMUNITY", "PICKUP"] as const;
@@ -103,15 +108,6 @@ const SCOPE_BYPASS_OK: Record<string, string> = {
    * 而 stl_bill 注册了 MERCHANT 锚点、那条主查询已经过域 —— 这一步只按那个主体点查一行，
    * 不放大任何可见范围。与 toOpsVO 的回捞同一类。
    */
-  /*
-   * 门店配送方式读接口的「沿用商户设置」判定（TDD-商户App接口字段对齐 已拍板 2）。
-   * 运营门店列表（OpsStoreController）经 StoreFulfillmentService#get 可达：门店那一行已经由上一步
-   * 列表过了数据域，这里只按该门店的 entity_no 点查一行主体、读它的 fulfillment_reach 算兜底那一路，
-   * 不放大可见范围。B 端商家会话里没有运营数据域，不绕的话直查会 SELECT 不到。
-   */
-  "StoreFulfillmentServiceImpl#inheritedChannelOf":
-    "按已授权门店的 entity_no 回捞主体一行，只读 fulfillment_reach 算兜底配送路；门店已在上一步过数据域，"
-    + "不放大可见范围。方法同时服务 B 端（商家会话无运营数据域）",
   "PayoutAccountServiceImpl#activeAccount":
     "按已授权的 entityNo 回捞该主体生效中的收款账户；主体来自已过数据域的 opsPayables 结算单列表，"
     + "不放大可见范围。方法本身要绕域是因为 B 端商家会话里没有运营的数据域",
@@ -302,13 +298,6 @@ const SCOPE_BYPASS_OK: Record<string, string> = {
   "CommunityAdminServiceImpl#appliesOf":
     "B 端查自己的提报，入参就是当前商家号；B 端会话是 SELF 维度，不绕会 fail-closed",
 
-  // 与 B/C 端共用同一段代码的两处 —— 与 MerchantOrderServiceImpl#todo 同一形状：
-  // **不能只看 ops 一侧就把绕过去掉**，另一端的会话维度在这些表上没有锚点，
-  // 接上就是 1=0，症状是「商家看自己的东西是空的」。
-  "StoreFulfillmentServiceImpl#rowsOf":
-    "DataScopeRegistration 里已写明：mch_fulfillment_channel 登记 MERCHANT 是给运营端看的，"
-    + "而可见性/下单闸/B 端配置的调用方是 C 端或 B 端会话，接上就是 1=0。归属由 requireStore 保证",
-
   // 人档按定义就是跨商家的
   "OpsMemberServiceImpl#person":
     "人档回答的是「这个人在**哪些**商家有会员身份」（返回体里就是那张跨商家的 member 列表）。"
@@ -372,13 +361,6 @@ const SCOPE_BYPASS_OK: Record<string, string> = {
   // owner_user_no 做「供货方=自提点运营者」的比对 —— 按已授权主键回捞明细那一类
   "MerchantPortImpl#ownerUserNoOf":
     "按已授权的 merchantNo 回捞 owner_user_no，供准入矩阵降级判定；不是检索入口",
-  // 同一批：履约视图按路径参数 merchantNo 回捞门店与 channel 行。
-  // 这三处必须绕过 —— 同一 Service 同时服务 B 端（SELF 维度），
-  // 接上数据域是 1=0，商家查自己的门店直接 NOT_FOUND（生产实测踩到）
-  "StoreFulfillmentServiceImpl#requireStore":
-    "按已授权的 merchantNo/storeNo 回捞门店行并逐行比对归属；B 端共用，接域即 1=0",
-  "StoreFulfillmentServiceImpl#byMerchant":
-    "按路径参数 merchantNo 列门店（ops 只读视图入口，权限 merchant:merchant:read 已判）",
   "MerchantGovernServiceImpl#nameOf":
     "同上：违规记录列表补商家名",
   "MerchantStaffServiceImpl#storeNames":
@@ -492,9 +474,6 @@ const ANCHOR_WAIVED: Record<string, string> = {
 
   // 这是消费者的私有会话操作者上下文，仅由 C 端认证/付款按 token 哈希读取；无运营查询入口。
   // 保留 SELF 过滤。若运营将来直接读该表，下面三种会话应得到空集，不能按商家/片区公开。
-  "usr_mp_session:COMMUNITY": "没有运营页面读取；持社区域的运营直接查询应为空，消费者会话不能按社区公开",
-  "usr_mp_session:MERCHANT": "没有运营页面读取；持商家域的运营直接查询应为空，消费者会话不能按商家公开",
-  "usr_mp_session:PICKUP": "没有运营页面读取；持自提点域的运营直接查询应为空，消费者会话不能按自提点公开",
   /*
    * ── 2026-08-31 第三批登记（pmt_activity / mbr_reach_log）带来的锚点缺口 ──
    *
@@ -530,8 +509,8 @@ const ANCHOR_WAIVED: Record<string, string> = {
    * 而那些页面本来就是平台级的活（要横着看所有商家的覆盖），按片区过滤没有业务含义。
    * 这一条要交给运营团队确认。
    */
-  "mch_service_area:COMMUNITY": "经营范围属于门店，不属于片区",
-  "mch_service_area:PICKUP": "同上",
+  "mch_store_service_area:COMMUNITY": "经营范围属于门店，不属于片区",
+  "mch_store_service_area:PICKUP": "同上",
   /*
    * ── 2026-09-29 收款账户（V358，ADR-011 自营供应商模式）──
    *
@@ -727,9 +706,9 @@ const ANCHOR_WAIVED: Record<string, string> = {
     "同 mch_entity；且门店的社区本身是多值的（一店可在多社区挂自提点），单列锚点表达不了",
   "mch_store:PICKUP": "同上",
   // 方案 v4（2026-08-22）：门店送货方式与门店同一归属逻辑，同一批豁免理由
-  "mch_fulfillment_channel:COMMUNITY":
+  "mch_store_fulfillment:COMMUNITY":
     "同 mch_store：没有持社区域的角色能读商家履约配置（merchant:merchant:read 不在 COMMUNITY_OPS）。若将来开了，这里会变成空白页",
-  "mch_fulfillment_channel:PICKUP": "同上：没有持自提点域的角色能读商家履约配置",
+  "mch_store_fulfillment:PICKUP": "同上：没有持自提点域的角色能读商家履约配置",
 
   /*
    * ── 会员 / 券 / 门店类目 / 门店价（2026-08-29，14 张 × 2 个维度）──

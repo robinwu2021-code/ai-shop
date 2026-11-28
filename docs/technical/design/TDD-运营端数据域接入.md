@@ -231,3 +231,10 @@ COMMUNITY/PICKUP 登记为带理由的豁免。主查询接数据域，装饰性
 > 一个恒真的断言比没有断言更坏：它让人以为这块验过了。删掉，把缺口写在这里。
 
 **批③ 有变异验证**：把商品池那处旁路加回去，`goodsPoolIsScopedToItsMerchant` 立刻红。
+
+### 平台换表后的运营查询回归
+
+§0 商家域运营只能获得授权主体的商家、入驻和门店履约信息。
+§1 经营范围与送货方式使用已登记 MERCHANT 锚点的 `mch_store_service_area`、`mch_store_fulfillment`。
+§2 运营履约矩阵对门店根查询和明细查询保留当前数据域。运营社区筛选和门店自提点读取也保留当前数据域。B 端在核验门店归属后读取本店配置。
+§5 `OpsDataScopeFlowTest#merchantScopedFulfillmentMatrixHidesOtherMerchants` 检查域内非空及域外不可见，`ops-data-scope.test.ts` 扫描运营读取路径。

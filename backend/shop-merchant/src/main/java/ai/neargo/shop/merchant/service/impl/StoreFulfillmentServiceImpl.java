@@ -7,6 +7,7 @@ import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.entity.MchFulfillmentChannel;
+import ai.neargo.shop.merchant.entity.MchServiceArea;
 import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.FulfillmentChannelMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper;
@@ -72,7 +73,12 @@ public class StoreFulfillmentServiceImpl implements StoreFulfillmentService {
     @Override
     public FulfillmentVO get(String merchantNo, String storeNo) {
         MchStore store = requireStore(merchantNo, storeNo);
-        Map<String, MchFulfillmentChannel> rows = rowsOf(store.getStoreNo());
+        return DataScopeContext.executeWithoutScope(() -> describeFulfillment(store));
+    }
+
+    private FulfillmentVO describeFulfillment(MchStore store) {
+        Map<String, MchFulfillmentChannel> rows = readChannels(store.getStoreNo());
+        List<MchServiceArea> areas = areaRowsOf(store.getStoreNo());
         String inheritedChannel = inheritedChannelOf(store, rows);
         List<ChannelVO> out = new ArrayList<>(CONFIGURABLE.size());
         for (String ch : CONFIGURABLE) {
@@ -81,12 +87,12 @@ public class StoreFulfillmentServiceImpl implements StoreFulfillmentService {
             boolean inherited = ch.equals(inheritedChannel);
             out.add(new ChannelVO(ch,
                     inherited || row != null && Boolean.TRUE.equals(row.getEnabled()),
-                    deniedByMatrix(merchantNo, ch),
+                    deniedByMatrix(store.getEntityNo(), ch),
                     row == null ? null : templateNoOf(row.getConfig()),
-                    Fulfillments.NEIGHBOR_PICKUP.equals(ch) ? pickupRefsOf(store.getStoreNo()) : List.of(),
+                    Fulfillments.NEIGHBOR_PICKUP.equals(ch) ? pickupRefsOf(areas) : List.of(),
                     row != null && Boolean.TRUE.equals(row.getOpsLocked()),
                     subset ? MchFulfillmentChannel.SCOPE_SUBSET : MchFulfillmentChannel.SCOPE_ALL,
-                    subset ? areaRefsOf(store.getStoreNo(), ch) : List.of(),
+                    subset ? areaRefsOf(areas, ch) : List.of(),
                     inherited));
         }
         return new FulfillmentVO(store.getStoreNo(), out);
@@ -105,9 +111,8 @@ public class StoreFulfillmentServiceImpl implements StoreFulfillmentService {
         if (anyEffective) {
             return null;
         }
-        MchEntity entity = DataScopeContext.executeWithoutScope(() ->
-                entityMapper.selectOne(Wrappers.<MchEntity>lambdaQuery()
-                        .eq(MchEntity::getEntityNo, store.getEntityNo()).last("LIMIT 1")));
+        MchEntity entity = entityMapper.selectOne(Wrappers.<MchEntity>lambdaQuery()
+                .eq(MchEntity::getEntityNo, store.getEntityNo()).last("LIMIT 1"));
         if (entity == null) {
             return null;
         }
@@ -179,7 +184,8 @@ public class StoreFulfillmentServiceImpl implements StoreFulfillmentService {
             MchFulfillmentChannel existing = rowsOf(store.getStoreNo()).get(Fulfillments.NEIGHBOR_PICKUP);
             boolean wasOn = existing != null && Boolean.TRUE.equals(existing.getEnabled());
             boolean judging = pickupNos != null || !wasOn;
-            int refs = pickupNos != null ? pickupNos.size() : pickupRefsOf(store.getStoreNo()).size();
+            int refs = pickupNos != null ? pickupNos.size() : DataScopeContext.executeWithoutScope(
+                    () -> pickupRefsOf(areaRowsOf(store.getStoreNo())).size());
             if (judging && refs == 0) {
                 throw BizException.of(ErrorCode.PICKUP_LANDING_REQUIRED);
             }
@@ -311,13 +317,12 @@ public class StoreFulfillmentServiceImpl implements StoreFulfillmentService {
 
     @Override
     public List<StoreFulfillmentVO> byMerchant(String merchantNo) {
-        List<MchStore> stores = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(
-                () -> storeMapper.selectList(Wrappers.<MchStore>lambdaQuery()
-                        .eq(MchStore::getEntityNo, merchantNo)
-                        .orderByDesc(MchStore::getIsDefault).orderByAsc(MchStore::getId)));
+        List<MchStore> stores = storeMapper.selectList(Wrappers.<MchStore>lambdaQuery()
+                .eq(MchStore::getEntityNo, merchantNo)
+                .orderByDesc(MchStore::getIsDefault).orderByAsc(MchStore::getId));
         List<StoreFulfillmentVO> out = new ArrayList<>(stores.size());
         for (MchStore store : stores) {
-            FulfillmentVO vo = get(merchantNo, store.getStoreNo());
+            FulfillmentVO vo = describeFulfillment(store);
             out.add(new StoreFulfillmentVO(store.getStoreNo(), store.getName(),
                     store.getStatus(), vo.channels()));
         }
@@ -353,10 +358,13 @@ public class StoreFulfillmentServiceImpl implements StoreFulfillmentService {
     }
 
     private Map<String, MchFulfillmentChannel> rowsOf(String storeNo) {
+        return DataScopeContext.executeWithoutScope(() -> readChannels(storeNo));
+    }
+
+    private Map<String, MchFulfillmentChannel> readChannels(String storeNo) {
         Map<String, MchFulfillmentChannel> out = new LinkedHashMap<>();
-        for (MchFulfillmentChannel row : ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(
-                () -> channelMapper.selectList(Wrappers.<MchFulfillmentChannel>lambdaQuery()
-                        .eq(MchFulfillmentChannel::getStoreNo, storeNo)))) {
+        for (MchFulfillmentChannel row : channelMapper.selectList(Wrappers.<MchFulfillmentChannel>lambdaQuery()
+                .eq(MchFulfillmentChannel::getStoreNo, storeNo))) {
             out.put(row.getChannel(), row);
         }
         return out;
@@ -394,18 +402,17 @@ public class StoreFulfillmentServiceImpl implements StoreFulfillmentService {
     }
 
     /** 这一路的收窄行（拷贝），连同店里的基础行一起读回 */
-    private List<ai.neargo.shop.merchant.entity.MchServiceArea> areaRowsOf(String storeNo) {
-        return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
-                serviceAreaMapper.selectList(Wrappers.<ai.neargo.shop.merchant.entity.MchServiceArea>lambdaQuery()
-                        .eq(ai.neargo.shop.merchant.entity.MchServiceArea::getStoreNo, storeNo)
-                        .orderByAsc(ai.neargo.shop.merchant.entity.MchServiceArea::getId)));
+    private List<MchServiceArea> areaRowsOf(String storeNo) {
+        return serviceAreaMapper.selectList(Wrappers.<MchServiceArea>lambdaQuery()
+                .eq(MchServiceArea::getStoreNo, storeNo)
+                .orderByAsc(MchServiceArea::getId));
     }
 
     /**
      * 把某一路的收窄子集换成 {@code baseAreaNos} 指的那几行基础范围的拷贝。排除、不限不参与子集（拷了也不生效），跳过。
      */
     private void replaceNarrowed(String merchantNo, String storeNo, String channel, List<String> baseAreaNos) {
-        List<ai.neargo.shop.merchant.entity.MchServiceArea> rows = areaRowsOf(storeNo);
+        List<MchServiceArea> rows = DataScopeContext.executeWithoutScope(() -> areaRowsOf(storeNo));
         List<String> oldCopies = rows.stream().filter(r -> r.narrowed() && channel.equals(r.getChannel()))
                 .map(ai.neargo.shop.merchant.entity.MchServiceArea::getAreaNo).toList();
         serviceAreaCells.purge(oldCopies);
@@ -437,8 +444,7 @@ public class StoreFulfillmentServiceImpl implements StoreFulfillmentService {
     }
 
     /** 这一路收窄子集选中的基础范围项号（接口里的 areaNos 指基础行，按同层级、同对象从拷贝映射回去） */
-    private List<String> areaRefsOf(String storeNo, String channel) {
-        List<ai.neargo.shop.merchant.entity.MchServiceArea> rows = areaRowsOf(storeNo);
+    private List<String> areaRefsOf(List<MchServiceArea> rows, String channel) {
         java.util.Map<String, String> baseNoByKey = new java.util.HashMap<>();
         rows.stream().filter(ai.neargo.shop.merchant.entity.MchServiceArea::base)
                 .forEach(r -> baseNoByKey.putIfAbsent(r.getLevel() + "|" + r.getRefCode(), r.getAreaNo()));
@@ -448,9 +454,9 @@ public class StoreFulfillmentServiceImpl implements StoreFulfillmentService {
     }
 
     /** 这一店引用的取货点。读侧不过滤状态：停用/待审的也展示，商家才知道它现在不算数 */
-    private List<PickupRef> pickupRefsOf(String storeNo) {
+    private List<PickupRef> pickupRefsOf(List<MchServiceArea> rows) {
         List<PickupRef> out = new ArrayList<>();
-        for (var r : areaRowsOf(storeNo)) {
+        for (var r : rows) {
             if (!ai.neargo.shop.merchant.entity.MchServiceArea.LEVEL_PICKUP_POINT.equals(r.getLevel())
                     || !Fulfillments.NEIGHBOR_PICKUP.equals(r.getChannel())) {
                 continue;

@@ -15320,6 +15320,12 @@
           "ar": "السلاسل"
         },
         {
+          "key": "management.buyChain",
+          "zh-CN": "购买连锁方案",
+          "en": "Buy chain plan",
+          "ar": "شراء خطة السلسلة"
+        },
+        {
           "key": "management.choose",
           "zh-CN": "请选择",
           "en": "Choose",
@@ -15710,22 +15716,10 @@
           "ar": "عرض تقارير الإصدار المحلي"
         },
         {
-          "key": "management.reason",
-          "zh-CN": "处理说明",
-          "en": "Reason",
-          "ar": "السبب"
-        },
-        {
           "key": "management.refresh",
           "zh-CN": "刷新",
           "en": "Refresh",
           "ar": "تحديث"
-        },
-        {
-          "key": "management.reject",
-          "zh-CN": "拒绝变更",
-          "en": "Reject",
-          "ar": "رفض"
         },
         {
           "key": "management.resource",

@@ -154,6 +154,7 @@ export interface BrandImpact {
   bindingRevision:number;
   /** Revision of the source brand validated by the impact check. */
   fromRevision:number|null;
+  /** Scope revision of the destination brand validated by the impact check, or null when leaving a brand. */
   toRevision:number|null;
   /** Chain admission: joining a brand needs the store's END_CHAIN entitlement; basis is null when not admitted. */
   admission?:{required:string;basis:'ENTITLEMENT'|'LEGACY'|null;entitledUntil:number|null};

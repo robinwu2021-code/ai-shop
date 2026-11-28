@@ -17759,6 +17759,7 @@ components:
           type:
             - "number"
             - "null"
+          description: "Scope revision of the destination brand validated by the impact check, or null when leaving a brand."
         admission:
           type: "object"
           properties:
