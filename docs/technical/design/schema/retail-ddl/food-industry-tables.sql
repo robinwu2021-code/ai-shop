@@ -4,7 +4,7 @@
 
 CREATE TABLE `fnb_table_area` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '租户号，一期为 MAIN',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号，一期为 MAIN',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体编号',
   `area_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '桌区编号',
   `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
@@ -27,7 +27,7 @@ CREATE TABLE `fnb_table_area` (
 
 CREATE TABLE `fnb_table` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体编号',
   `table_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '桌台编号',
   `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
@@ -79,7 +79,7 @@ CREATE TABLE `fnb_station` (
 
 CREATE TABLE `fnb_kitchen_ticket` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '所属主体编号',
   `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '门店编号',
   `ticket_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '出品单号',
@@ -124,7 +124,7 @@ CREATE TABLE `fnb_kds_subscription` (
 
 CREATE TABLE `fnb_service_entitlement` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '所属主体编号',
   `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '门店编号',
   `entitlement_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '人头权益编号',
@@ -159,7 +159,7 @@ CREATE TABLE `fnb_service_entitlement` (
 
 CREATE TABLE `fnb_service_entitlement_event` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体编号',
   `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
   `event_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '消耗事件编号',
@@ -186,7 +186,7 @@ CREATE TABLE `fnb_service_entitlement_event` (
 
 CREATE TABLE `fnb_course` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体编号',
   `course_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '道次编号',
   `check_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属台账（到店单）号',
@@ -207,7 +207,7 @@ CREATE TABLE `fnb_course` (
 
 CREATE TABLE `fnb_banquet_plan` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体编号',
   `plan_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '宴会方案编号',
   `reservation_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '关联的预约单号（门店交易库）',
@@ -231,7 +231,7 @@ CREATE TABLE `fnb_banquet_plan` (
 
 CREATE TABLE `fnb_banquet_attendance_confirmation` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体编号',
   `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
   `form_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '到店单号',
@@ -257,7 +257,7 @@ CREATE TABLE `fnb_banquet_attendance_confirmation` (
 
 CREATE TABLE `fnb_queue_ticket` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '租户编号，沿用现有租户上下文',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '商家主体编号（业务发生时的主体快照，不等于账号或支付商户号）',
   `ticket_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '排队号单据编号',
   `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
@@ -702,7 +702,7 @@ CREATE TABLE `fnb_kitchen_event` (
 
 CREATE TABLE `fnb_custody` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '租户编号，沿用现有租户上下文',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '商家主体编号（业务发生时的主体快照，不等于账号或支付商户号）',
   `custody_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '寄存单号',
   `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
@@ -732,7 +732,7 @@ CREATE TABLE `fnb_custody` (
 
 CREATE TABLE `fnb_custody_movement` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户编号',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT 'MAIN' COMMENT '租户编号',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '商家主体编号',
   `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '门店编号',
   `movement_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '寄存流水编号',

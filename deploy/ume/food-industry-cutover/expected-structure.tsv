@@ -1,5 +1,5 @@
 column	fnb_banquet_attendance_confirmation	id	bigint unsigned	NO	<null>
-column	fnb_banquet_attendance_confirmation	tenant_no	varchar(32)	NO	<null>
+column	fnb_banquet_attendance_confirmation	tenant_no	varchar(32)	NO	MAIN
 column	fnb_banquet_attendance_confirmation	entity_no	varchar(32)	NO	<null>
 column	fnb_banquet_attendance_confirmation	store_no	varchar(32)	NO	<null>
 column	fnb_banquet_attendance_confirmation	form_no	varchar(32)	NO	<null>
@@ -19,7 +19,7 @@ column	fnb_banquet_attendance_confirmation	created_by	varchar(64)	YES	<null>
 column	fnb_banquet_attendance_confirmation	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	fnb_banquet_attendance_confirmation	updated_by	varchar(64)	YES	<null>
 column	fnb_banquet_plan	id	bigint unsigned	NO	<null>
-column	fnb_banquet_plan	tenant_no	varchar(32)	NO	<null>
+column	fnb_banquet_plan	tenant_no	varchar(32)	NO	MAIN
 column	fnb_banquet_plan	entity_no	varchar(32)	NO	<null>
 column	fnb_banquet_plan	plan_no	varchar(32)	NO	<null>
 column	fnb_banquet_plan	reservation_no	varchar(32)	NO	<null>
@@ -52,7 +52,7 @@ column	fnb_capacity_claim	quantity	decimal(18,6)	NO	<null>
 column	fnb_capacity_claim	status	varchar(16)	NO	<null>
 column	fnb_capacity_claim	batch_no	varchar(32)	YES	<null>
 column	fnb_course	id	bigint unsigned	NO	<null>
-column	fnb_course	tenant_no	varchar(32)	NO	<null>
+column	fnb_course	tenant_no	varchar(32)	NO	MAIN
 column	fnb_course	entity_no	varchar(32)	NO	<null>
 column	fnb_course	course_no	varchar(32)	NO	<null>
 column	fnb_course	check_no	varchar(32)	NO	<null>
@@ -66,7 +66,7 @@ column	fnb_course	created_by	varchar(64)	YES	<null>
 column	fnb_course	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	fnb_course	updated_by	varchar(64)	YES	<null>
 column	fnb_custody	id	bigint unsigned	NO	<null>
-column	fnb_custody	tenant_no	varchar(32)	NO	<null>
+column	fnb_custody	tenant_no	varchar(32)	NO	MAIN
 column	fnb_custody	entity_no	varchar(32)	NO	<null>
 column	fnb_custody	custody_no	varchar(32)	NO	<null>
 column	fnb_custody	store_no	varchar(32)	NO	<null>
@@ -88,7 +88,7 @@ column	fnb_custody	created_by	varchar(64)	YES	<null>
 column	fnb_custody	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	fnb_custody	updated_by	varchar(64)	YES	<null>
 column	fnb_custody_movement	id	bigint unsigned	NO	<null>
-column	fnb_custody_movement	tenant_no	varchar(32)	YES	<null>
+column	fnb_custody_movement	tenant_no	varchar(32)	YES	MAIN
 column	fnb_custody_movement	entity_no	varchar(32)	YES	<null>
 column	fnb_custody_movement	store_no	varchar(32)	YES	<null>
 column	fnb_custody_movement	movement_no	varchar(32)	YES	<null>
@@ -183,7 +183,7 @@ column	fnb_kitchen_task	status	varchar(16)	NO	<null>
 column	fnb_kitchen_task	task_part_key	varchar(96)	NO	<null>
 column	fnb_kitchen_task	task_role	varchar(16)	NO	<null>
 column	fnb_kitchen_ticket	id	bigint unsigned	NO	<null>
-column	fnb_kitchen_ticket	tenant_no	varchar(32)	YES	<null>
+column	fnb_kitchen_ticket	tenant_no	varchar(32)	YES	MAIN
 column	fnb_kitchen_ticket	entity_no	varchar(32)	YES	<null>
 column	fnb_kitchen_ticket	store_no	varchar(32)	YES	<null>
 column	fnb_kitchen_ticket	ticket_no	varchar(32)	YES	<null>
@@ -203,7 +203,7 @@ column	fnb_kitchen_ticket	updated_by	varchar(64)	YES	<null>
 column	fnb_kitchen_ticket	dispatch_key	varchar(64)	YES	<null>
 column	fnb_kitchen_ticket	next_attempt_at	datetime(3)	YES	<null>
 column	fnb_queue_ticket	id	bigint unsigned	NO	<null>
-column	fnb_queue_ticket	tenant_no	varchar(32)	NO	<null>
+column	fnb_queue_ticket	tenant_no	varchar(32)	NO	MAIN
 column	fnb_queue_ticket	entity_no	varchar(32)	NO	<null>
 column	fnb_queue_ticket	ticket_no	varchar(32)	NO	<null>
 column	fnb_queue_ticket	store_no	varchar(32)	NO	<null>
@@ -278,7 +278,7 @@ column	fnb_service_calendar	mode	varchar(16)	NO	<null>
 column	fnb_service_calendar	intervals	json	NO	<null>
 column	fnb_service_calendar	policy_no	varchar(32)	NO	<null>
 column	fnb_service_entitlement	id	bigint unsigned	NO	<null>
-column	fnb_service_entitlement	tenant_no	varchar(32)	YES	<null>
+column	fnb_service_entitlement	tenant_no	varchar(32)	YES	MAIN
 column	fnb_service_entitlement	entity_no	varchar(32)	YES	<null>
 column	fnb_service_entitlement	store_no	varchar(32)	YES	<null>
 column	fnb_service_entitlement	entitlement_no	varchar(32)	YES	<null>
@@ -307,7 +307,7 @@ column	fnb_service_entitlement	created_by	varchar(64)	YES	<null>
 column	fnb_service_entitlement	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	fnb_service_entitlement	updated_by	varchar(64)	YES	<null>
 column	fnb_service_entitlement_event	id	bigint unsigned	NO	<null>
-column	fnb_service_entitlement_event	tenant_no	varchar(32)	NO	<null>
+column	fnb_service_entitlement_event	tenant_no	varchar(32)	NO	MAIN
 column	fnb_service_entitlement_event	entity_no	varchar(32)	NO	<null>
 column	fnb_service_entitlement_event	store_no	varchar(32)	NO	<null>
 column	fnb_service_entitlement_event	event_no	varchar(32)	NO	<null>
@@ -363,7 +363,7 @@ column	fnb_station	created_by	varchar(64)	YES	<null>
 column	fnb_station	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	fnb_station	updated_by	varchar(64)	YES	<null>
 column	fnb_table	id	bigint unsigned	NO	<null>
-column	fnb_table	tenant_no	varchar(32)	NO	<null>
+column	fnb_table	tenant_no	varchar(32)	NO	MAIN
 column	fnb_table	entity_no	varchar(32)	NO	<null>
 column	fnb_table	table_no	varchar(32)	NO	<null>
 column	fnb_table	store_no	varchar(32)	NO	<null>
@@ -382,7 +382,7 @@ column	fnb_table	created_by	varchar(64)	YES	<null>
 column	fnb_table	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	fnb_table	updated_by	varchar(64)	YES	<null>
 column	fnb_table_area	id	bigint unsigned	NO	<null>
-column	fnb_table_area	tenant_no	varchar(32)	NO	<null>
+column	fnb_table_area	tenant_no	varchar(32)	NO	MAIN
 column	fnb_table_area	entity_no	varchar(32)	NO	<null>
 column	fnb_table_area	area_no	varchar(32)	NO	<null>
 column	fnb_table_area	store_no	varchar(32)	NO	<null>
