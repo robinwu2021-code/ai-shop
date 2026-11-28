@@ -202,6 +202,7 @@ class BeautyBm04AssemblyTest {
                     BeautyMappers.AppointmentMapper.class,
                     BeautyMappers.AppointmentOperationMapper.class,
                     BeautyMappers.AppointmentArrangementMapper.class,
+                    BeautyMappers.AppointmentCommandMapper.class,
                     BeautyMappers.AppointmentItemMapper.class,
                     BeautyMappers.StorePolicyMapper.class,
                     BeautyMappers.StorePolicyVersionMapper.class,
