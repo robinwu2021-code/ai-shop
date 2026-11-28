@@ -11847,7 +11847,7 @@ mSvStoreSummary　🔒
 | `storeVersion` | `number` | 是 | Store revision validated by the impact check. |
 | `bindingRevision` | `number` | 是 | Expected revision of the existing brand/store binding. |
 | `fromRevision` | `number,null` | 是 | Revision of the source brand validated by the impact check. |
-| `toRevision` | `number,null` | 是 | — |
+| `toRevision` | `number,null` | 是 | Scope revision of the destination brand validated by the impact check, or null when leaving a brand. |
 | `admission` | `object`（见下） | 否 | Chain admission: joining a brand needs the store's END_CHAIN entitlement; basis is null when not admitted. |
 | `nextAction` | `BUY` \| `null` | 否 | BUY when the store must purchase the chain entitlement in the mall first. |
 
@@ -13578,7 +13578,7 @@ Result of a brand change: applied at once when checks pass (no approval step).
 | `storeVersion` | `number` | 是 | Store revision validated by the impact check. |
 | `bindingRevision` | `number` | 是 | Expected revision of the existing brand/store binding. |
 | `fromRevision` | `number,null` | 是 | Revision of the source brand validated by the impact check. |
-| `toRevision` | `number,null` | 是 | — |
+| `toRevision` | `number,null` | 是 | Scope revision of the destination brand validated by the impact check, or null when leaving a brand. |
 | `admission` | `object`（见下） | 否 | Chain admission: joining a brand needs the store's END_CHAIN entitlement; basis is null when not admitted. |
 | `nextAction` | `BUY` \| `null` | 否 | BUY when the store must purchase the chain entitlement in the mall first. |
 
