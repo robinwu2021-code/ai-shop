@@ -59,6 +59,8 @@ public class OutboxConfiguration {
             Environment env,
             @Qualifier("dataSource") DataSource platform,
             @Qualifier(ModuleDataSources.COMMON_DATA_SOURCE) ObjectProvider<DataSource> common,
+            @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) ObjectProvider<DataSource> trade,
+            @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) ObjectProvider<DataSource> industry,
             @Qualifier("transactionManager") PlatformTransactionManager platformTx,
             @Qualifier("invDataSource") ObjectProvider<DataSource> inventory,
             @Qualifier("invTransactionManager")
@@ -68,13 +70,6 @@ public class OutboxConfiguration {
             ObjectProvider<OutboxRouteContribution> routeContributions) {
         return () -> {
             props.validate();
-            // 统一模式的平台仓储要求发件箱与业务表同一个“源事务”；发件箱归基础能力库后（ADR-067 决策 10），
-            // 两库分开绑定时这个前提不成立 —— 明确拒绝，而不是在第一次发布时才报“缺源事务”（R10.2）
-            DataSource commonSource = common.getIfAvailable(() -> platform);
-            if (props.unified("PLATFORM") && commonSource != platform) {
-                throw new IllegalStateException("shop.outbox.sources.platform.mode=unified 不支持基础能力库单独绑定"
-                        + "（shop.modules.common.datasource）：统一模式的发件箱要求与业务表同一事务，见 TDD-基础能力库对齐 §2.3 R10.2");
-            }
             facade.setMaintenance(props.isMaintenance());
             facade.setRetryPolicy(props.retryPolicy());
             var archive = new HashSet<>(props.getArchiveOnly());
@@ -133,10 +128,16 @@ public class OutboxConfiguration {
                                 handlers.add(handler);
                             });
             if (props.unified("PLATFORM")) {
-                facade.register(
-                        new JdbcOutboxStore(
-                                JdbcOutboxStore.Source.PLATFORM, platform, platformTx, json),
-                        handlers);
+                DataSource commonSource = common.getIfAvailable(() -> platform);
+                if (commonSource != platform && !props.platformSameInstanceCommon()) {
+                    throw new IllegalStateException("Unified PLATFORM outbox with separate common requires "
+                            + "shop.outbox.sources.platform.same-instance-common=true");
+                }
+                var store = commonSource == platform
+                        ? new JdbcOutboxStore(JdbcOutboxStore.Source.PLATFORM, platform, platformTx, json)
+                        : JdbcOutboxStore.platformOnSameMysqlInstance(platform, commonSource, platformTx, json,
+                                List.of(trade.getIfAvailable(() -> platform), industry.getIfAvailable(() -> platform)));
+                facade.register(store, handlers);
             }
             if (props.unified("INVENTORY")) {
                 OutboxHandler bridge =

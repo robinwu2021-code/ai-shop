@@ -13,8 +13,11 @@ public class OutboxProperties {
     public enum Mode { LEGACY, UNIFIED }
     public static class SourceSettings {
         private Mode mode = Mode.LEGACY;
+        private boolean sameInstanceCommon;
         public Mode getMode() { return mode; }
         public void setMode(Mode mode) { this.mode = mode; }
+        public boolean isSameInstanceCommon() { return sameInstanceCommon; }
+        public void setSameInstanceCommon(boolean value) { sameInstanceCommon = value; }
     }
     public static class RetrySettings {
         private int maxAttempts = 10;
@@ -66,6 +69,11 @@ public class OutboxProperties {
     public boolean unified(String source) {
         var settings = sources.get(source.toLowerCase(java.util.Locale.ROOT));
         return settings != null && settings.getMode() == Mode.UNIFIED;
+    }
+    /** An explicit opt-in is required because PLATFORM uses the business connection to access common. */
+    public boolean platformSameInstanceCommon() {
+        var platform = sources.get("platform");
+        return platform != null && platform.isSameInstanceCommon();
     }
     public void validate() {
         retryPolicy();
