@@ -165,8 +165,189 @@ commerce 现在把两件事写在一起，要改成两步（这是 commerce 的�
 
 | 事 | 方案 |
 |---|---|
-| 门店入退连锁 | 走**轻量审批** `LightApprovalPort`（商户侧、当场批，存基础能力库），流程码 `BRAND_CHANGE`，审批对象 = 门店（`subjectRef` = 门店号，`revision` = 门店版本），同一门店同时只有一张待批；批人须有集团级 `brand.change.decide`。批准后商户域按当前事实重跑影响检查与版本比对（现有 `verifyFacts`），对不上就 `CONFLICT` 要求重新送审；通过才改绑定。旧表 `mch_brand_change` 的检查快照不再落库，执行时现算 |
+| 门店入退连锁 | ~~走轻量审批~~（**2026-11-28 改定：不走审批，按权益准入**，见下文「连锁按权益准入」） |
 | 储值开通 | **不走审批**：它是与支付侧的两阶段开通，栅栏状态放 `mch_brand.stored_value_status`（定稿已有列：NONE → PREPARING → ACTIVE）与 `scope_revision`；旧表 `mch_brand_financial_activation` 不再需要。开通后门店入退连锁仍走上面的审批，批准后再驱动支付侧的成员变更 |
+
+**E 服务范围：channel 的定义与方案（2026-11-28 整理；用户已定：存储用空串哨兵，主体层不做覆盖，改绑只看门店自己的行）**
+
+旧库四张表加一张网格：门店范围项 `mch_service_area`、渠道收窄 `mch_channel_area`、渠道自提点 `mch_channel_pickup`、
+主体覆盖小区 `mch_entity_community`、多边形网格 `mch_service_area_cell`。新库并成一张 `mch_store_service_area`，靠 `channel` 列区分。
+
+*一、`channel` 的定义*
+
+`channel` 回答「这一行范围项给哪种履约方式用」。值域取门店履约方式（`mch_store_fulfillment.channel`，`Fulfillments` 里的码）。
+
+| `channel` | 含义 | 谁读它 | 能写什么 |
+|---|---|---|---|
+| 空（对全部方式） | 门店的**基础覆盖面** | 所有范围口径为「全部」（`scope_mode=ALL`）的履约方式；买家端可达、运营端覆盖、B 端范围页 | 纳入、排除、不限（`UNLIMITED`）、多边形，各层级都可以 |
+| 某种方式 | 这种方式的**收窄子集**：只在它的范围口径为「部分」（`scope_mode=SUBSET`）时生效，别的方式看不见 | 只有这种方式的可达判定 | 只能是「纳入」，且必须在基础覆盖面里有同层级、同对象的行（是从基础面里挑出来的一份拷贝）；不能写排除、不限 |
+| `NEIGHBOR_PICKUP` 且层级 `PICKUP_POINT` | 这家店的**邻里自提点**（`ref_code` = 自提点号） | 只有下单时「能选哪些自提点」的校验与 B 端自提设置；**不参与覆盖判定** | 只能是「纳入」 |
+
+规则：
+- **排除只写在基础面，对所有方式生效**（与现在一致：排除先判、优先于任何纳入）。
+- **快递永远按基础面**，不出现在 `channel` 里（新库注释已写明）。
+- 范围口径为「全部」的方式**只看基础面**：门店有某方式的收窄行，不会让别的方式变得可达。
+- 收窄子集选空 = 这种方式哪里都到不了（与现在一致）。改回「全部」时删掉它的收窄行。
+- 基础面的某一行删了，各方式里对应的收窄拷贝一起删（现在是 `mch_channel_area` 的引用一起删）。
+- 多边形的收窄拷贝也要进网格，否则「部分」口径下的多边形永远命中不了。
+
+存储上「空」怎么写（**11-28 用户定：A，空串哨兵**）：
+
+| 做法 | 说明 |
+|---|---|
+| A（推荐） | 写空串 `''`，列改 `NOT NULL DEFAULT ''`。唯一键 `(tenant_no, store_no, channel, level, ref_code)` 直接拦得住重复；与 Q7.6 授权表「空串哨兵」同一做法。新库注释「空表示对本店所有方式生效」照旧成立 |
+| B | 保留 `NULL`，另加生成列 `channel_key = IFNULL(channel,'')` 放进唯一键。多一列，读写都还按 `NULL` |
+
+唯一键另外两条：`area_no` 全库唯一（审核单靠它指回本行）；`(tenant_no, store_no, channel, level, ref_code)` 唯一（一店一方式同一对象只一行，「不限」每店一行）。
+新库里这两个名为 `uk_` 的现在都是普通索引，进 V2 补。
+
+*二、主体层不再有覆盖*
+
+主体不是经营单位，覆盖只在门店上（11-28 用户：「主体不是运营主体，应该不需要处理主体级的覆盖」）。`mch_entity_community` 不迁、代码不再读写。
+现在按主体读覆盖的几处逐个改成按门店：
+
+| 现在 | 改成 |
+|---|---|
+| 买家端「附近的店」`StoreDirectoryPortImpl`（经 `EntityReachability`） | 按**这家门店**的基础面判 |
+| 买家端商家列表 `MerchantServiceImpl`（经 `EntityReachability`） | 列表本身是主体级的：主体名下**有在营门店**的基础面纳入该小区就列出（服务范围为平台、全市的照旧不看小区） |
+| 运营端按小区筛门店 `MerchantGovernServiceImpl.searchStores` | 按门店自己的行 |
+| 运营端按小区筛商家 `MerchantGovernServiceImpl.list`、商家详情的小区 `toVO` | 名下门店的并集 |
+| 二维码列表的小区名 `StoreQrcodeServiceImpl.communityNameOf` | 这张码所属门店的第一条小区行 |
+| B 端门店资料的 `serviceCommunityNos`、保存时的 `syncCommunities` | 只读写这家门店的小区行（现在已镜像到门店，去掉主体那一份） |
+| 门店改绑的拦截 `StoreRelinkLocalPolicy` | 只看这家门店自己的范围行（11-28 用户定） |
+
+*三、行怎么对应（迁移与代码同一口径）*
+
+| 旧 | 新 |
+|---|---|
+| `mch_service_area` 一行 | 一行，`channel` 空，其余照搬；多边形补 `geom` |
+| `mch_channel_area(门店, 方式, area_no)` | 只在该门店该方式是「部分」口径时：按 `area_no` 找到基础行，拷一份，`channel` = 方式，新 `area_no`。基础行不存在、是排除、是不限、方式是快递的，跳过（这些现在本来就不生效） |
+| `mch_channel_pickup(门店, 方式, 自提点号)` | `level=PICKUP_POINT`、`ref_code` = 自提点号、`channel=NEIGHBOR_PICKUP`、纳入、生效 |
+| `mch_entity_community` | 不迁（二） |
+| `mch_service_area_cell` | 新库补派生表（Q5），加一列 `channel`；按新表的多边形行（含收窄拷贝）重建 |
+
+*四、要改的代码*（勘查：约 30 个主代码文件、24 个测试）
+
+- 可达判定（`ReachMatchMapper`、命中查找、`ReachRule`、`StoreRoutes`、快照加载与缓存版本探针）：命中带上 `channel`；「全部」口径只认基础面的命中；「部分」口径只认该方式的收窄行；排除、不限只从基础面取；自提点行不进任何覆盖判定；版本探针改看新表。
+- 写入：B 端范围保存 `replaceAreas` 只动基础面，删行时连带删收窄拷贝与网格；履约设置保存的收窄选择写成拷贝、自提点写成自提点行；接口里的 `areaNos` 仍指基础行（读收窄时按层级、对象映射回去），契约不变。
+- 运营侧：覆盖展示、范围审核（审核通过时收窄拷贝跟着生效）、自提点名单。
+- 社区合并改指向（`MerchantSettlementRefPortImpl`）、新店继承默认店范围（只拷基础面；顺带把现在漏拷的多边形几何与网格补上）。
+- 数据域登记 `mch_store_service_area` 与网格表（主体维度）；原先没登记的自提点、小区读法变成受数据域约束，逐个核对运营端调用。
+- 所有删除保持物理删除（新表有逻辑删除，逻辑删了会撞唯一键）。
+
+*五、风险*
+
+| 风险 | 守法 |
+|---|---|
+| 「全部」口径误认收窄行 → 门店在不该到的地方可见 | 判定只认基础面；单测加「只有收窄行时全部口径不可达」 |
+| 自提点行混进覆盖读法 → B 端范围页、运营覆盖、继承多出自提点 | 所有覆盖读法显式排除 `PICKUP_POINT` |
+| 版本探针漏掉新表 → 可达结果陈旧且不报错 | 探针改看新表，`ReachSnapshotCacheTest` 覆盖 |
+| 多边形收窄拷贝没进网格 → 「部分」口径的多边形永远命中不了 | 网格按新表全部多边形行重建，含拷贝 |
+
+**G 授权合并：落地方案与待定项（2026-11-28 勘查整理）**
+
+*现状*：门店角色 `mch_store_role`（实体 + Mapper，9 个文件读写）；管理授权 `mch_management_grant` 与管理空间 `mch_management_space` 全走手写 SQL
+（`ManagementRepository`、`ManagementScopeServiceImpl` 等约 12 个文件）；品牌变更、储值开通、储值期间的门店入退三张旧表由 `BrandServiceImpl`、
+`BrandFinancialActivationServiceImpl`、`BrandFinancialChangeServiceImpl` 读写。
+
+*行怎么对应*
+
+| 旧 | 新 |
+|---|---|
+| 管理空间 | `mch_group`：照搬；`bootstrap_key / hash` 去掉，建集团的幂等改走统一防重（Q10） |
+| 管理授权 | `mch_grant`，`grant_kind=PERMISSION`，`role_code=''`，其余照搬 |
+| 门店角色（未删的） | `mch_grant`，`grant_kind=ROLE`、`permission_code=''`、`actor_no=MCH:<账号号>`、范围 `STORE/门店号`、集团号 = 门店所属主体的集团、`valid_from` = 原建时间、`valid_to` 空、来源 `OWNER_ACCOUNT`、`delegatable=0` |
+| 主体没有集团的 | 按 7.1 自动建默认集团（同一老板的主体共用），回填 `mch_entity.management_no` |
+
+*代码要改的*
+- 所有权限码授权的查询加 `grant_kind='PERMISSION'`（列表、EXISTS 类查询不加会把角色行带进来）；按整组键找已有行的地方带上 `grant_kind` 与 `role_code=''`。
+- 门店角色的 9 处读写改读 `mch_grant` 的 ROLE 行：有效期、实时复核一并生效（现在都不判）；授角色 = 按唯一键找到就重新生效、找不到就插；撤 = 状态改 REVOKED。
+- 7.3 的复核：ROLE 行复核「门店仍属该主体、主体仍在该集团」；权限码授权的 `OWNER_ACCOUNT` 也补上「主体仍在该集团」（现在漏了）；集团暂停时全部失效（现在已是）。
+- 7.5：选中门店时的能力 = 该店角色的功能点 ∪ 该店权限码授权（当前人 `MCH:` 账号号与 `USER:` 用户号两个身份都查）；只有权限码授权的门店也进员工的门店列表。
+- 建主体时（没有集团的）建默认集团、写 `management_no`，否则新主体的门店角色复核不过。
+- 改表（V2）：`mch_grant` 唯一键按 7.6；`grant_no` 唯一；`role_code`、`permission_code` 改 `NOT NULL DEFAULT ''`。
+- 数据域：`mch_grant` 不登记（身份解析读角色不绕数据域，登记了整个 B 端会 403）。
+- 守卫跟着改：`BizResourceAuthorization` 钉着的几段 SQL 原文、旧表名清单、差异清单。
+
+*待定项（11-28 用户定：G1–G4 都按 A）*
+
+| # | 问题 | 选项 |
+|---|---|---|
+| G1 | 操作人编号长度：新库 `actor_no`、`owner_actor_no`、审计列都是 32 位，而 7.2 保留的带前缀写法 `USER:` + 32 位用户号最长 37 位 | A（推荐）放宽到 64；B 去掉前缀，另加一列标类型 |
+| G2 | **作废**（入退连锁已不走审批）： 入退连锁走轻量审批：轻量审批不许提交人自己批，而老板提交时他本人就是集团级审批人 | A（推荐）老板提交即自动通过（与改价审批「老板发起免审」同一口径）；B 必须另一个有 `brand.change.decide` 的人批 |
+| G3 | 储值开通去掉旧表后，丢了「按命令号幂等重放」与「冻结的开通命令」（回执要对照它） | A（推荐）开通号由品牌号 + `scope_revision` 确定性生成，回执到来时按同一 `scope_revision` 现算成员事实对照；B 用统一防重存命令 |
+| G4 | 储值开通后的门店入退（支付侧两阶段：准备 → 支付已准备 → 提交）要记中间状态与支付回执，新库没有地方放；TDD 原方案没覆盖 | A（推荐）新库保留 `mch_brand_financial_change`（V2 补表），只装这段两阶段流程；B 塞进轻量审批单的载荷 |
+| G5 | 管理域的命令日志 `mch_management_command`（重放上次结果、按幂等键查结果）新库不建（拆库清单 2026-11-25 复核：「防重是功能能力，应用层防重，加业务表上的唯一键兜底」） | 已定：改走统一防重 `RequestIdempotencyPort`（按幂等键执行与查询已完成的结果），业务表唯一键兜底；不另建表 |
+| G6 | 同一张命令日志还是品牌「操作记录」页的数据源（按品牌倒序翻页）。拆库清单：`mch_staff_log` 等变更日志并入基础能力库统一审计（「各处的变更日志都是审计」） | 按清单：品牌管理操作写统一审计 `sys_audit_log`（`resource_type=BRAND`、`resource_no`、`action`、`after_masked`、`operator_ref`），操作记录页改读它；`AuditLogPort` 要补「带对象与快照的写入」与「按对象翻页的读取」 |
+
+**连锁按权益准入（2026-11-28 用户定：入退连锁不走审批，按权益与套餐收费；暂时所有门店都要购买）**
+
+*一、原则*：能力只看门店当前有效的权益码（权益时间片），权益只从商城来——付费是「下单 → 付款 → 交付」，
+免费是零元赠送，走同一条链路；免费多少家、多久、给哪个套餐 / 权益、给哪个行业，都是配置，不写进代码。
+
+*二、各对象的边界*
+
+| 对象 | 规则 |
+|---|---|
+| 集团 | 每个老板账号一个，按 Q7.1 自动建；免费名额按集团计数 |
+| 品牌 | 建品牌、改品牌免费，不卡权益 |
+| 门店入连锁 | 门店须持有有效的 `END_CHAIN`（买连锁版 Plan 或连锁端包；来源不限：付费、赠送、运营授予）。旧模型门店（`commerce_model` 不是 `STORE_V1`）不受新商业模型约束，照旧放行（与功能矩阵「旧模型门店跳过商业状态」同口径） |
+| 门店退连锁 | 免费、当场生效；已付权益不退，用到到期 |
+| 跨集团 | 门店所属主体必须与品牌同集团，否则按改挂靠处理，不在这里 |
+| 权益到期 | 门店留在品牌里，不自动退出；之后再入连锁会被拦（宽限、只读等「连锁写操作停用」放到连锁功能接权益时做，本步只卡入连锁） |
+
+*三、入连锁流程（取代 submit → decide）*
+
+1. `POST /biz/stores/{s}/brand-changes/check`：原有事实与影响检查照旧；新增 `admission`：
+   `{required:"END_CHAIN", basis:"ENTITLEMENT"|"LEGACY"|null, entitledUntil}`。门店没有有效权益时
+   `blockers` 带 `CHAIN_ENTITLEMENT_REQUIRED`，`nextAction=BUY`（前端去商城）。退出（`toBrandNo=null`）不判权益。
+2. `POST /biz/stores/{s}/brand-changes`：校验令牌、四个版本号、权限码（门店 `store.brand.change` + 两侧品牌 `brand.manage`）、
+   影响检查、准入，**通过即改绑定**并返回 `{changeNo, storeNo, fromBrandNo, toBrandNo, bindingNo, applied:true, admissionBasis, blockers:[]}`；
+   影响检查或准入不过时不落任何行，返回 `applied:false` 与 `blockers`。`changeNo` 仍由单据号 `BRAND_CHANGE` 生成，写进绑定行的 `change_no`。
+   幂等照旧（统一防重，G5）；审计照旧（`BRAND_CHANGE_APPLIED`、两侧品牌 `BRAND_STORE_CHANGED`，G6）。
+3. 删除：`GET /biz/management/brand-changes/{changeNo}`、`POST /biz/management/brand-changes/{changeNo}/decisions`；
+   `check` 返回里的 `canDecide` 去掉；权限码 `brand.change.decide` 不再使用（保留登记，不删码值）。
+4. 已开通储值的品牌：仍走储值期间的入退两阶段（`mch_brand_financial_change`），入连锁一侧同样先判准入。
+
+准入只写在一处：`ChainAdmissionPolicy`（商户域），读平台库的 `mch_store_end_grant`
+（`entitlement_code='END_CHAIN'`、状态 SCHEDULED / ACTIVE / ENDED、`start_at<=现在<end_at` 或 `end_at` 空、未删）与 `mch_store.commerce_model`。
+
+*四、绑定与储值的配套改动*
+
+| 事 | 改法 |
+|---|---|
+| 绑定 `active_store_no` | 写入 / 改状态时同步：只有 ACTIVE 填门店号，其余为空（一店同时只属一个品牌由 `uk_2` 保证） |
+| 绑定 `admission_basis` | V2 补列 `varchar(16) NOT NULL DEFAULT 'LEGACY'`：`ENTITLEMENT` / `LEGACY`（以后的赠送、运营授予看权益段自身的 `reason_type`，不另加值） |
+| 储值期间入退 | 不再写 `mch_brand_change` 占位行；在途门店由 `mch_brand_financial_change.in_flight_store_no`（未完成时填门店号、完成后置空，唯一键）占住 |
+| 储值开通（G3=A） | 不再写 `mch_brand_financial_activation`；栅栏 = `mch_brand.stored_value_status`（NONE → PREPARING → ACTIVE）+ `scope_revision`；开通号 = `BFA` + 摘要(租户, 品牌, `scope_revision`) 取 32 位，重试时按同一修订现算成员事实重发；回执须对上同一开通号与修订 |
+| 品牌停用 | 去掉「有待批变更单」的检查（已无变更单）；有生效绑定仍不许停用 |
+| 经营视图、改挂靠预检 | 「待处理的品牌变更」改为看在途的储值期间入退（`in_flight_store_no`） |
+
+*五、免费名额（设计定稿，本步不建）*
+
+暂定所有门店都要购买：各行业 FREE 档发布为空权益清单即可（运营配置，目录校验允许），不改代码。
+将来做免费活动时按下面建（商城库）：
+
+| 表 | 用途 |
+|---|---|
+| `mall_free_offer`（发布即不可改，改即新版本） | 赠送内容（某 SKU 版本：Plan 档或端包）、时长（长期 / N 天）、适用行业、触发（开店 / 入连锁 / 手动领取 / 运营发放）、活动期、优先级、所属名额池 |
+| `mall_free_quota_pool` | 名额池；`releasable` = 门店关停或转出后名额能否回收（限期赠送不可回收，防关店重开） |
+| `mall_free_quota_limit`（只增不改） | `GLOBAL` / `ACCOUNT` 两级上限，带 `effective_from/to`，可预排未来的调整；领取时取当时生效的那行，特批优先 |
+| `mall_free_offer_claim` | 领取记录：池、集团、门店、零元订单、`slot_no`、`active_slot_key`（唯一键兜底并发）、依据的上限行 |
+
+领取：锁集团行 → 取生效上限 N → 数池内有效领取 M → `M<N` 才给，取最小空闲名额号 → 零元订单交付。
+调低上限不收回已领的；调高后「待开通」门店可手动领取。计数身份 = 集团（即老板 `USER:` 身份），将来要按实名或执照合并只换计数键。
+
+
+**I 其余：落地方案（2026-11-28）**
+
+| 项 | 做法 | 状态 |
+|---|---|---|
+| 运营账号 | `sys_ops_staff` → `ops_staff`，列完全一致只改表名；V2 补回旧表默认值（租户 MAIN、状态 ACTIVE、两个开关 0） | ✅ |
+| 经营主体（Q8） | 保持独立：V2 补表 `mch_operating_entity`（去掉 `create_key / create_hash`）；幂等创建改走统一防重，命令按「账号本人（`USER:`）+ 幂等键」登记，B 端账号与 C 端用户是同一人时共用一条，与旧唯一键同口径 | ✅ |
+| PIN 找回 | 并进一次性票据 `auth_ticket`，挑战（`PIN_CHALLENGE`）与重置（`PIN_RESET`，`source_ticket_hash` 指回挑战）各一行。票据表只存哈希，挑战号由「会话哈希 + 员工范围 + 方式 + 签发时刻」确定性生成，同一会话重复要挑战能重算出同一个号（一员工一方式同时一张有效挑战、5 分钟最多试 5 次不变）；挑战验过即作废，重置票用一次即作废，改成功后该员工未用的票全部作废 | ✅ |
+| 员工与授权日志 | `mch_staff_log` 改写统一审计：审计对象 `MERCHANT_STAFF:<租户>|<主体号>`，被操作人、门店、角色、操作人放快照；人员、资源两处直接写表的也改走 `StaffAuditLogger`。注意：这些记录现在也会出现在运营端的统一审计列表里（拆库清单「各处的变更日志都是审计」） | ✅ |
+| 资料投影队列 | 回执并进 `mch_entity` 的支付审核副本四列（拆库清单）。**待查队列也放主体上（2026-11-28 用户定）**：V2 给主体补 `pay_observed_request_no`、`pay_observed_actor`、`pay_next_check_at`，`pay_onboarding_state=PENDING` 的主体即待查队列，定时器照旧轮询。状态值 PENDING / APPROVED / BLOCKED（原 WAITING / APPLIED / BLOCKED）；观察代次去掉，过时的批准靠「请求号 + 操作人」认出；同一修订号重复到达按幂等直接返回，旧表的事实摘要与证据引用不保留；写副本列不推进主体版本号 | ✅ |
 
 **建议顺序**：补唯一键 → F、票据、PIN 策略、会话日志、H、两列 → B → D → E → G → I 其余。
 第 2 步仍是一次提交，等 Q1–Q10 定完才能整体合入。在那之前，能单独提交、在旧库上照样能跑的只有两类：

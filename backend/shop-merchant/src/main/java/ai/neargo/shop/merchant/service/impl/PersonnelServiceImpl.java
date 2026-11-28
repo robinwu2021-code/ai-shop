@@ -23,12 +23,10 @@ import ai.neargo.shop.merchant.dto.PersonnelVO;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
 import ai.neargo.shop.merchant.entity.MchPersonnel;
 import ai.neargo.shop.merchant.entity.MchAccount;
-import ai.neargo.shop.merchant.entity.MchPersonnelAccount;
 import ai.neargo.shop.merchant.entity.MchPersonnelPosition;
 import ai.neargo.shop.merchant.booking.entity.MchPersonnelSkill;
 import ai.neargo.shop.merchant.entity.MchPersonnelStore;
 import ai.neargo.shop.merchant.booking.entity.MchResource;
-import ai.neargo.shop.merchant.entity.MchStaffLog;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
 import ai.neargo.shop.merchant.service.MerchantStaffService;
 import ai.neargo.shop.merchant.service.PersonnelService;
@@ -61,11 +59,10 @@ public class PersonnelServiceImpl implements PersonnelService {
     private final MerchantMappers.PersonnelStoreMapper assignments;
     private final MerchantMappers.PersonnelPositionMapper positions;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.PersonnelSkillMapper skills;
-    private final MerchantMappers.PersonnelAccountMapper links;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper parents;
     private final MerchantMappers.MchAccountMapper accounts;
-    private final MerchantMappers.MchStaffLogMapper audit;
+    private final StaffAuditLogger audit;
     private final MerchantStaffService staff;
     private final GoodsQueryPort products;
     private final RequestIdempotencyPort idempotency;
@@ -76,9 +73,9 @@ public class PersonnelServiceImpl implements PersonnelService {
 
     public PersonnelServiceImpl(ResourceOccupationGuard occupations, MerchantMappers.PersonnelMapper people,
             MerchantMappers.PersonnelStoreMapper assignments, MerchantMappers.PersonnelPositionMapper positions,
-            ai.neargo.shop.merchant.booking.mapper.BookingMappers.PersonnelSkillMapper skills, MerchantMappers.PersonnelAccountMapper links,
+            ai.neargo.shop.merchant.booking.mapper.BookingMappers.PersonnelSkillMapper skills,
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper parents,
-            MerchantMappers.MchAccountMapper accounts, MerchantMappers.MchStaffLogMapper audit,
+            MerchantMappers.MchAccountMapper accounts, StaffAuditLogger audit,
             MerchantStaffService staff, GoodsQueryPort products, RequestIdempotencyPort idempotency,
             @Qualifier(ModuleDataSources.PLATFORM_DATA_SOURCE) DataSource source, ObjectMapper json,
             @Qualifier(ModuleDataSources.PLATFORM_TX_MANAGER) PlatformTransactionManager manager) {
@@ -87,7 +84,6 @@ public class PersonnelServiceImpl implements PersonnelService {
         this.assignments = assignments;
         this.positions = positions;
         this.skills = skills;
-        this.links = links;
         this.resources = resources;
         this.parents = parents;
         this.accounts = accounts;
@@ -205,31 +201,18 @@ public class PersonnelServiceImpl implements PersonnelService {
                             throw BizException.of(ErrorCode.BAD_REQUEST);
                         }
                     }
-                    var link = link(person);
-                    String previousAccount = link == null ? null : link.getMchAccountNo();
-                    if (link == null) {
-                        link = new MchPersonnelAccount();
-                        link.setTenantNo("MAIN");
-                        link.setEntityNo(entity);
-                        link.setPersonnelNo(personnelNo);
-                        link.setLinkNo(BizKey.next("MPL"));
-                        link.setMchAccountNo(request.accountNo());
-                        link.setLinkedAt(request.accountNo() == null ? null : now());
-                        links.insert(link);
-                    } else {
-                        int changed = links.update(Wrappers.<MchPersonnelAccount>lambdaUpdate()
-                                .eq(MchPersonnelAccount::getTenantNo, "MAIN")
-                                .eq(MchPersonnelAccount::getEntityNo, entity)
-                                .eq(MchPersonnelAccount::getPersonnelNo, personnelNo)
-                                .eq(MchPersonnelAccount::getVersion, link.getVersion())
-                                .set(MchPersonnelAccount::getMchAccountNo, request.accountNo())
-                                .set(MchPersonnelAccount::getLinkedAt, request.accountNo() == null ? null : now())
-                                .set(MchPersonnelAccount::getVersion, link.getVersion() + 1)
-                                .set(MchPersonnelAccount::getUpdatedAt, now())
-                                .set(MchPersonnelAccount::getUpdatedBy, actor));
-                        one(changed);
+                    String previousAccount = person.getMchAccountNo();
+                    if (request.accountNo() != null && people.countAccountLinkedElsewhere(entity, request.accountNo(),
+                            personnelNo) > 0) {
+                        // 一个账号只关联一个人员（原先靠 mch_personnel_account 的唯一键挡）
+                        throw BizException.of(ErrorCode.CONFLICT);
                     }
-                    advance(person, actor, person.getStatus());
+                    java.time.LocalDateTime linkedAt = request.accountNo() == null ? null : now();
+                    one(people.linkAccount(entity, personnelNo, person.getVersion(), request.accountNo(), linkedAt,
+                            actor, now()));
+                    person.setVersion(person.getVersion() + 1);
+                    person.setMchAccountNo(request.accountNo());
+                    person.setAccountLinkedAt(linkedAt);
                     var change = new LinkedHashMap<String, Object>();
                     change.put("previousAccountNo", previousAccount);
                     change.put("accountNo", request.accountNo());
@@ -251,10 +234,10 @@ public class PersonnelServiceImpl implements PersonnelService {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
             var resource = fence(trusted, person);
-            var link = link(person);
-            boolean disable = !"ACTIVE".equals(request.status()) && link != null && link.getMchAccountNo() != null;
+            // 账号关联在人员行上（Q4）
+            boolean disable = !"ACTIVE".equals(request.status()) && person.getMchAccountNo() != null;
             if (disable) {
-                var account = lockAccount(entity, link.getMchAccountNo());
+                var account = lockAccount(entity, person.getMchAccountNo());
                 if (Boolean.TRUE.equals(account.getIsOwner())) { throw BizException.of(ErrorCode.BAD_REQUEST); }
                 staff.setStatus(entity, account.getMchAccountNo(), false);
                 if (!"DISABLED".equals(lockAccount(entity, account.getMchAccountNo()).getStatus())) {
@@ -416,22 +399,8 @@ public class PersonnelServiceImpl implements PersonnelService {
         person.setVersion(person.getVersion() + 1);
         person.setStatus(status);
     }
-    private MchPersonnelAccount link(MchPersonnel person) {
-        return links.selectOne(Wrappers.<MchPersonnelAccount>lambdaQuery()
-                .eq(MchPersonnelAccount::getTenantNo, "MAIN").eq(MchPersonnelAccount::getEntityNo, person.getEntityNo())
-                .eq(MchPersonnelAccount::getPersonnelNo, person.getPersonnelNo()));
-    }
     private String statusReason(MchPersonnel person, String store, String actor, String reason) {
-        var row = new MchStaffLog();
-        row.setTenantNo("MAIN");
-        row.setEntityNo(person.getEntityNo());
-        row.setLogNo(BizKey.next("MSL"));
-        row.setActorAccountNo(actor);
-        row.setAction("PERSONNEL_STATUS_REASON");
-        row.setStoreNo(store);
-        row.setDetail(reason);
-        audit.insert(row);
-        return row.getLogNo();
+        return audit.evidence(person.getEntityNo(), store, actor, "PERSONNEL_STATUS_REASON", reason);
     }
     private void evidence(MchPersonnel person, String store, String actor, String action, String key) {
         evidence(person, store, actor, action, key, Map.of());
@@ -439,21 +408,13 @@ public class PersonnelServiceImpl implements PersonnelService {
     private void evidence(MchPersonnel person, String store, String actor, String action, String key,
             Map<String, Object> extra) {
         String ref = IdempotencyScope.requestHash(key);
-        var row = new MchStaffLog();
-        row.setTenantNo("MAIN");
-        row.setEntityNo(person.getEntityNo());
-        row.setLogNo(BizKey.next("MSL"));
-        row.setActorAccountNo(actor);
-        row.setAction(action);
-        row.setStoreNo(store);
         var detail = new LinkedHashMap<String, Object>();
         detail.put("personnelNo", person.getPersonnelNo());
         detail.put("status", person.getStatus());
         detail.put("revision", person.getVersion());
         detail.put("requestRef", ref);
         detail.putAll(extra);
-        row.setDetail(json.writeValueAsString(detail));
-        audit.insert(row);
+        audit.evidence(person.getEntityNo(), store, actor, action, json.writeValueAsString(detail));
     }
     private PersonnelVO view(MchPersonnel person, String store) {
         var rows = assignments.selectList(Wrappers.<MchPersonnelStore>lambdaQuery()

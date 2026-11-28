@@ -15248,6 +15248,12 @@
           "ar": "التغيير غير متاح"
         },
         {
+          "key": "management.blocker.CHAIN_ENTITLEMENT_REQUIRED",
+          "zh-CN": "这家门店还没有连锁权益，先在商城购买连锁版套餐或连锁端包",
+          "en": "This store has no chain entitlement yet; buy the chain plan or chain add-on in the mall first",
+          "ar": "لا يملك هذا المتجر صلاحية السلسلة بعد؛ اشترِ باقة السلسلة أو إضافة السلسلة من المتجر أولاً"
+        },
+        {
           "key": "management.blocker.DEPENDENCY_NOT_READY",
           "zh-CN": "共享能力尚未就绪",
           "en": "Shared capabilities are not ready",
@@ -15816,6 +15822,12 @@
           "zh-CN": "已停用",
           "en": "Inactive",
           "ar": "غير مفعّل"
+        },
+        {
+          "key": "management.state.PAY_PREPARED",
+          "zh-CN": "支付侧已准备",
+          "en": "Payment side prepared",
+          "ar": "تم تجهيز جانب الدفع"
         },
         {
           "key": "management.state.PENDING_LICENSE",
@@ -34713,6 +34725,12 @@
           "ar": "لا تملك ترخيصًا لهذه الفئة، قدّم طلبًا من «تراخيص النشاط» أولًا"
         },
         {
+          "key": "err.merchant.chain_entitlement_required",
+          "zh-CN": "这家门店还没有连锁权益，先在商城给它购买连锁版套餐或连锁端包，再加入品牌。",
+          "en": "This store has no chain entitlement yet. Buy the chain plan or the chain add-on for it in the mall, then add it to the brand.",
+          "ar": "لا يملك هذا المتجر صلاحية السلسلة بعد. اشترِ له باقة السلسلة أو إضافة السلسلة من المتجر، ثم أضِفه إلى العلامة التجارية."
+        },
+        {
           "key": "err.merchant.channel_locked",
           "zh-CN": "这条送货方式已被平台暂停，请联系运营",
           "en": "This delivery method was suspended by the platform — contact ops",
@@ -36662,20 +36680,6 @@
       "package": "ai.neargo.shop.merchant.booking.entity"
     },
     {
-      "table": "mch_channel_area",
-      "class": "MchChannelArea",
-      "zh": "SUBSET 收窄：某店某路只适用哪些范围项（P2 启用，P0 只建表）。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.entity"
-    },
-    {
-      "table": "mch_channel_pickup",
-      "class": "MchChannelPickup",
-      "zh": "自提路 × 取货点（P1 启用，P0 只建表）。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.entity"
-    },
-    {
       "table": "mch_debt",
       "class": "MchDebt",
       "zh": "商家欠款账户：退款追不回来时先记在账上，从后续货款里扣。",
@@ -36718,25 +36722,11 @@
       "package": "ai.neargo.shop.platform.entity"
     },
     {
-      "table": "mch_entity_community",
-      "class": "MchEntityCommunity",
-      "zh": "商家覆盖的社区（serviceScope=COMMUNITY 时生效）。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.entity"
-    },
-    {
       "table": "mch_entity_plan",
       "class": "MchEntityPlan",
       "zh": "主体的增值包订阅（P-11.2，V150）。",
       "module": "shop-merchant",
       "package": "ai.neargo.shop.merchant.plan.entity"
-    },
-    {
-      "table": "mch_fulfillment_channel",
-      "class": "MchFulfillmentChannel",
-      "zh": "门店送货方式：每店每路一行（方案 v4，取代 mch_entity.fulfillment_reach 单选）。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.entity"
     },
     {
       "table": "mch_notify_pref",
@@ -36770,13 +36760,6 @@
       "table": "mch_personnel",
       "class": "MchPersonnel",
       "zh": "共用业务人员主档。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.entity"
-    },
-    {
-      "table": "mch_personnel_account",
-      "class": "MchPersonnelAccount",
-      "zh": "当前人员账号关联。",
       "module": "shop-merchant",
       "package": "ai.neargo.shop.merchant.entity"
     },
@@ -36879,23 +36862,9 @@
       "package": "ai.neargo.shop.merchant.booking.entity"
     },
     {
-      "table": "mch_service_area",
-      "class": "MchServiceArea",
-      "zh": "商家的一条地理覆盖项（ADR-013 阶段二）。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.entity"
-    },
-    {
       "table": "mch_service_area_cell",
       "class": "MchServiceAreaCell",
       "zh": "多边形范围项的 S2 网格派生行（V396，ADR-034）。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.entity"
-    },
-    {
-      "table": "mch_staff_log",
-      "class": "MchStaffLog",
-      "zh": "员工与授权的操作日志（B-11.10.3）。",
       "module": "shop-merchant",
       "package": "ai.neargo.shop.merchant.entity"
     },
@@ -36914,6 +36883,13 @@
       "package": "ai.neargo.shop.merchant.entity"
     },
     {
+      "table": "mch_store_fulfillment",
+      "class": "MchFulfillmentChannel",
+      "zh": "门店送货方式：每店每路一行（方案 v4，取代 mch_entity.fulfillment_reach 单选）。",
+      "module": "shop-merchant",
+      "package": "ai.neargo.shop.merchant.entity"
+    },
+    {
       "table": "mch_store_qrcode_print",
       "class": "MchStoreQrcodePrint",
       "zh": "店铺码印刷量登记（append-only 台账）。",
@@ -36921,9 +36897,9 @@
       "package": "ai.neargo.shop.merchant.entity"
     },
     {
-      "table": "mch_store_role",
-      "class": "MchStoreRole",
-      "zh": "子账号在某家门店的角色。",
+      "table": "mch_store_service_area",
+      "class": "MchServiceArea",
+      "zh": "商家的一条地理覆盖项（ADR-013 阶段二）。",
       "module": "shop-merchant",
       "package": "ai.neargo.shop.merchant.entity"
     },
@@ -37122,6 +37098,13 @@
       "zh": "客服工单。",
       "module": "shop-core",
       "package": "ai.neargo.shop.message.entity"
+    },
+    {
+      "table": "ops_staff",
+      "class": "SysOpsStaff",
+      "zh": "运营员工。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.platform.entity"
     },
     {
       "table": "ord_after_sale",
@@ -38769,13 +38752,6 @@
       "package": "ai.neargo.shop.message.entity"
     },
     {
-      "table": "sys_ops_staff",
-      "class": "SysOpsStaff",
-      "zh": "运营员工。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.platform.entity"
-    },
-    {
       "table": "sys_outbox",
       "class": "SysOutbox",
       "zh": "事务性发件箱。",
@@ -38877,13 +38853,6 @@
       "table": "usr_identity",
       "class": "UsrIdentity",
       "zh": "登录凭证。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.user.entity"
-    },
-    {
-      "table": "usr_mp_session",
-      "class": "UsrMpSession",
-      "zh": "Verified operator identity belongs to a session, independently of permanent account credentials.",
       "module": "shop-core",
       "package": "ai.neargo.shop.user.entity"
     },
@@ -41225,7 +41194,7 @@
         "host": "BizKey",
         "name": "STAFF",
         "value": "STF",
-        "zh": "平台运营员工（sys_ops_staff）。",
+        "zh": "平台运营员工（ops_staff）。",
         "module": "shop-base"
       },
       {
@@ -41583,6 +41552,13 @@
         "name": "MERCHANT_ROLE",
         "value": "R",
         "zh": "商家自定义角色（V71）。",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "CATEGORY_LICENSE",
+        "value": "CLS",
+        "zh": "商家的类目授权（mch_category_license，一个授权码一行。",
         "module": "shop-base"
       },
       {
@@ -46885,6 +46861,34 @@
         "module": "shop-merchant"
       },
       {
+        "host": "ChainAdmissionPolicy",
+        "name": "ENTITLEMENT",
+        "value": "END_CHAIN",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "ChainAdmissionPolicy",
+        "name": "BASIS_ENTITLEMENT",
+        "value": "ENTITLEMENT",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "ChainAdmissionPolicy",
+        "name": "BASIS_LEGACY",
+        "value": "LEGACY",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "ChainAdmissionPolicy",
+        "name": "BLOCKER",
+        "value": "CHAIN_ENTITLEMENT_REQUIRED",
+        "zh": "预检返回给前端的阻断项：门店没有连锁权益，下一步去商城购买",
+        "module": "shop-merchant"
+      },
+      {
         "host": "StoreVO",
         "name": "OTHER",
         "value": "OTHER",
@@ -47067,66 +47071,10 @@
         "module": "shop-merchant"
       },
       {
-        "host": "MchStaffLog",
-        "name": "STAFF_ADD",
-        "value": "STAFF_ADD",
-        "zh": "加员工（含把已停用的重新启用 —— 对老板来说那就是「把人加回来」）",
-        "module": "shop-merchant"
-      },
-      {
-        "host": "MchStaffLog",
-        "name": "STAFF_ENABLE",
-        "value": "STAFF_ENABLE",
-        "zh": "",
-        "module": "shop-merchant"
-      },
-      {
-        "host": "MchStaffLog",
-        "name": "STAFF_DISABLE",
-        "value": "STAFF_DISABLE",
-        "zh": "",
-        "module": "shop-merchant"
-      },
-      {
-        "host": "MchStaffLog",
-        "name": "STAFF_PHONE_CHANGE",
-        "value": "STAFF_PHONE_CHANGE",
-        "zh": "The staff member changed their own login phone; this entity's row followed (D5).",
-        "module": "shop-merchant"
-      },
-      {
-        "host": "MchStaffLog",
-        "name": "ROLE_GRANT",
-        "value": "ROLE_GRANT",
-        "zh": "授予某店某角色",
-        "module": "shop-merchant"
-      },
-      {
-        "host": "MchStaffLog",
-        "name": "ROLE_REVOKE",
-        "value": "ROLE_REVOKE",
-        "zh": "撤销某店某角色。",
-        "module": "shop-merchant"
-      },
-      {
-        "host": "MchStaffLog",
-        "name": "ROLE_CREATE",
-        "value": "ROLE_CREATE",
-        "zh": "下面三个是**角色定义本身**的变更（V71 自定义角色）。",
-        "module": "shop-merchant"
-      },
-      {
-        "host": "MchStaffLog",
-        "name": "ROLE_UPDATE",
-        "value": "ROLE_UPDATE",
-        "zh": "",
-        "module": "shop-merchant"
-      },
-      {
-        "host": "MchStaffLog",
-        "name": "ROLE_DELETE",
-        "value": "ROLE_DELETE",
-        "zh": "",
+        "host": "MchServiceArea",
+        "name": "LEVEL_PICKUP_POINT",
+        "value": "PICKUP_POINT",
+        "zh": "邻里自提点：ref_code 是自提点号，channel 是 NEIGHBOR_PICKUP。",
         "module": "shop-merchant"
       },
       {
@@ -47511,6 +47459,83 @@
         "host": "PlanVO",
         "name": "FROM_CONFIG",
         "value": "CONFIG",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "STAFF_ADD",
+        "value": "STAFF_ADD",
+        "zh": "动作码（原 MchStaffLog 上的常量。",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "STAFF_ENABLE",
+        "value": "STAFF_ENABLE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "STAFF_DISABLE",
+        "value": "STAFF_DISABLE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "STAFF_PHONE_CHANGE",
+        "value": "STAFF_PHONE_CHANGE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "ROLE_GRANT",
+        "value": "ROLE_GRANT",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "ROLE_REVOKE",
+        "value": "ROLE_REVOKE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "ROLE_CREATE",
+        "value": "ROLE_CREATE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "ROLE_UPDATE",
+        "value": "ROLE_UPDATE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "ROLE_DELETE",
+        "value": "ROLE_DELETE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StoreRoleGrants",
+        "name": "KIND_ROLE",
+        "value": "ROLE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StoreRoleGrants",
+        "name": "RESOURCE_STORE",
+        "value": "STORE",
         "zh": "",
         "module": "shop-merchant"
       },
@@ -48987,6 +49012,7 @@
           "STORE_SUSPENDED_BY_PLATFORM",
           "STAFF_QUOTA_EXCEEDED",
           "PLAN_CAPABILITY_REQUIRED",
+          "CHAIN_ENTITLEMENT_REQUIRED",
           "CATEGORY_TOO_DEEP",
           "CATEGORY_IN_USE",
           "CATEGORY_PARENT_ARCHIVED",
@@ -62289,6 +62315,14 @@
     },
     {
       "host": "MchServiceArea",
+      "name": "BASE_CHANNEL",
+      "type": "String",
+      "value": "\"\"",
+      "zh": "基础覆盖面的 channel：空串（不是 NULL，唯一键才拦得住重复）",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "MchServiceArea",
       "name": "ADMIN_LEVELS",
       "type": "java.util.Set<String>",
       "value": "java.util.Set.of( LEVEL_PROVINCE, LEVEL_CITY, LEVEL_DISTRICT, LEVEL_STREET, LEVEL_VILLAGE)",
@@ -62341,6 +62375,30 @@
       "type": "long",
       "value": "1",
       "zh": "门店资料的结构版本，加在推给 near-pay 的修订号上。",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "EntityRatings",
+      "name": "UNRATED",
+      "type": "int",
+      "value": "50",
+      "zh": "未评价时的中位分（×10，即 5.0）",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "Rating",
+      "name": "NONE",
+      "type": "Rating",
+      "value": "new Rating(UNRATED, 0, UNRATED, UNRATED, UNRATED)",
+      "zh": "",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "EntityReachability",
+      "name": "WIDE_SCOPES",
+      "type": "List<String>",
+      "value": "List.of(\"PLATFORM\", \"CITY\")",
+      "zh": "服务范围：平台、全市 —— 不看小区",
       "module": "shop-merchant"
     },
     {

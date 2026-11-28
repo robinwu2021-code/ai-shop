@@ -167,7 +167,6 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                         MchEntityMapper.class,
                         MchAccountMapper.class,
                         MchStoreMapper.class,
-                        MchStoreRoleMapper.class,
                         MchRoleMapper.class,
                         MessageMapper.class,
                         SysOutboxMapper.class)) config.addMapper(mapper);
@@ -177,8 +176,9 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                         mock(PickupQueryPort.class),
                         session.getMapper(MchAccountMapper.class),
                         session.getMapper(MchStoreMapper.class),
-                        session.getMapper(MchStoreRoleMapper.class),
-                        session.getMapper(MchRoleMapper.class));
+                        org.mockito.Mockito.mock(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.class),
+                        session.getMapper(MchRoleMapper.class),
+                        new ai.neargo.shop.merchant.service.impl.RolePointStore(jdbc));
         messages =
                 new MessageServiceImpl(
                         session.getMapper(MessageMapper.class),

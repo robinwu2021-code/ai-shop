@@ -26,11 +26,9 @@ import ai.neargo.shop.merchant.booking.entity.MchResourceBucket;
 import ai.neargo.shop.merchant.booking.entity.MchBookingHold;
 import ai.neargo.shop.merchant.booking.entity.MchBookingHoldUnit;
 import ai.neargo.shop.merchant.entity.MchEntity;
-import ai.neargo.shop.merchant.entity.MchEntityCommunity;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPaymentMerchant;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPayoutAccount;
 import ai.neargo.shop.merchant.entity.MchPersonnel;
-import ai.neargo.shop.merchant.entity.MchPersonnelAccount;
 import ai.neargo.shop.merchant.entity.MchPersonnelPosition;
 import ai.neargo.shop.merchant.booking.entity.MchPersonnelSkill;
 import ai.neargo.shop.merchant.entity.MchPersonnelStore;
@@ -40,7 +38,6 @@ import ai.neargo.shop.merchant.booking.entity.MchScheduleChangeLog;
 import ai.neargo.shop.merchant.booking.entity.MchScheduleRule;
 import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.entity.MchStoreCategory;
-import ai.neargo.shop.merchant.entity.MchStoreRole;
 import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
@@ -75,18 +72,24 @@ public final class MerchantMappers {
         @Select("""
                 SELECT a.mch_account_no AS account_no,
                   (a.is_owner=1 OR EXISTS (
-                    SELECT 1 FROM mch_store_role g JOIN mch_role d ON d.tenant_no=g.tenant_no
-                      AND CAST(d.role_code AS BINARY)=CAST(g.role AS BINARY) AND d.deleted=0
-                    WHERE g.tenant_no=a.tenant_no AND g.mch_account_no=a.mch_account_no AND g.deleted=0
-                      AND CAST(g.store_no AS BINARY)=CAST(s.store_no AS BINARY)
+                    SELECT 1 FROM mch_grant g JOIN mch_role d ON d.tenant_no=g.tenant_no
+                      AND CAST(d.role_code AS BINARY)=CAST(g.role_code AS BINARY) AND d.deleted=0
+                    JOIN mch_role_point p ON CAST(p.entity_no AS BINARY)=CAST(d.entity_no AS BINARY)
+                      AND CAST(p.role_code AS BINARY)=CAST(d.role_code AS BINARY)
+                    WHERE g.tenant_no=a.tenant_no AND g.grant_kind='ROLE' AND g.resource_type='STORE'
+                      AND g.status='ACTIVE' AND g.deleted=0
+                      AND CAST(g.actor_no AS BINARY)=CAST(CONCAT('MCH:',a.mch_account_no) AS BINARY)
+                      AND CAST(g.resource_no AS BINARY)=CAST(s.store_no AS BINARY)
+                      AND g.valid_from<=#{now} AND (g.valid_to IS NULL OR g.valid_to>#{now})
+                      AND CAST(g.management_no AS BINARY)=CAST(e.management_no AS BINARY)
+                      AND EXISTS (SELECT 1 FROM mch_group m WHERE m.tenant_no=g.tenant_no
+                        AND CAST(m.management_no AS BINARY)=CAST(g.management_no AS BINARY) AND m.status='ACTIVE' AND m.deleted=0)
                       AND (CAST(d.entity_no AS BINARY)=CAST(e.entity_no AS BINARY)
                         OR (d.entity_no='*' AND NOT EXISTS (SELECT 1 FROM mch_role custom
                           WHERE custom.tenant_no=d.tenant_no AND custom.deleted=0
                             AND CAST(custom.entity_no AS BINARY)=CAST(e.entity_no AS BINARY)
                             AND CAST(custom.role_code AS BINARY)=CAST(d.role_code AS BINARY))))
-                      AND JSON_VALID(d.perms)
-                      AND (JSON_CONTAINS(d.perms,JSON_QUOTE(#{q.permission}))
-                        OR JSON_CONTAINS(d.perms,JSON_QUOTE('*'))))) AS allowed
+                      AND (p.perm_code=#{q.permission} OR p.perm_code='*'))) AS allowed
                 FROM mch_entity e JOIN mch_store s ON s.tenant_no=e.tenant_no AND s.entity_no=e.entity_no
                 JOIN mch_account a ON a.tenant_no=e.tenant_no AND a.entity_no=e.entity_no
                 WHERE CAST(e.tenant_no AS BINARY)=CAST(#{q.tenantNo} AS BINARY)
@@ -98,7 +101,8 @@ public final class MerchantMappers {
                     OR (#{q.subjectKind}='USR' AND CAST(a.user_no AS BINARY)=CAST(#{q.operatorNo} AS BINARY)))
                 LIMIT 2
                 """)
-        List<OperatorAccessRow> selectAccess(@Param("q") MerchantOperatorAccessPort.Query query);
+        List<OperatorAccessRow> selectAccess(@Param("q") MerchantOperatorAccessPort.Query query,
+                                             @Param("now") java.sql.Timestamp now);
     }
 
 
@@ -112,34 +116,6 @@ public final class MerchantMappers {
         /** Financial history remains scoped but readable after soft deletion; MP data-scope still applies. */
         @org.apache.ibatis.annotations.Select("SELECT entity_no FROM mch_entity WHERE tenant_no='MAIN' AND entity_no=#{entityNo}")
         String financialVisibleEntity(@org.apache.ibatis.annotations.Param("entityNo") String entityNo);
-    }
-
-
-    /** 商家覆盖的社区：C 端「本社区可见商家」的反查索引所在。 */
-    public interface MchEntityCommunityMapper extends PlatformTableMapper<MchEntityCommunity> {
-
-        /**
-         * 复活一条被逻辑删掉的覆盖关系。
-         *
-         * <p>与 {@code MchStoreRoleMapper.revive} 是同一个坑的同一种解法 ——
-         * 那边的注释里就写着「这个坑在<b>商家社区表</b>、商品社区池上各踩过一次」，
-         * 而商家社区表这一处一直没修。2026-08-11 的 E2E 把它撞出来了：
-         * 商家把经营范围从「仅本社区（阳光花园）」改成「全市」再改回来，
-         * 保存直接 500 —— {@code uk_entity_community(entity_no, community_no)}
-         * <b>不含 deleted</b>，逻辑删掉的那行还占着索引位，insert 撞唯一键。
-         *
-         * <p>商家看到的是「系统开小差了，请稍后再试」，而他做的只是把范围改回去。
-         *
-         * <p>必须手写 SQL：MyBatis-Plus 的 {@code @TableLogic} 会给所有查询与更新
-         * 自动追加 {@code deleted = 0}，用 Wrapper 根本够不到这一行。
-         *
-         * @return 影响行数；0 表示压根没有这一行（该走 insert）
-         */
-        @Update("""
-                UPDATE mch_entity_community SET deleted = 0, version = version + 1
-                WHERE entity_no = #{entityNo} AND community_no = #{communityNo} AND deleted = 1
-                """)
-        int revive(@Param("entityNo") String entityNo, @Param("communityNo") String communityNo);
     }
 
     /**
@@ -156,9 +132,19 @@ public final class MerchantMappers {
          * 墓碑行占着 {@code uk_service_area}，「移除之后又加回同一条」直接撞键。
          */
         @org.apache.ibatis.annotations.Delete("""
-                DELETE FROM mch_service_area WHERE id = #{id}
+                DELETE FROM mch_store_service_area WHERE id = #{id}
                 """)
         int hardDeleteById(@Param("id") Long id);
+
+        /** 删掉某门店某方式的收窄拷贝（改收窄选择、改回「全部」口径时整体替换） */
+        @org.apache.ibatis.annotations.Delete("DELETE FROM mch_store_service_area WHERE store_no = #{storeNo}"
+                + " AND channel = #{channel} AND level <> 'PICKUP_POINT'")
+        int purgeNarrowed(@Param("storeNo") String storeNo, @Param("channel") String channel);
+
+        /** 删掉某门店某方式的自提点行 */
+        @org.apache.ibatis.annotations.Delete("DELETE FROM mch_store_service_area WHERE store_no = #{storeNo}"
+                + " AND channel = #{channel} AND level = 'PICKUP_POINT'")
+        int purgePickups(@Param("storeNo") String storeNo, @Param("channel") String channel);
 
         /*
          * 原来是 hardDelete(entityNo, level, refCode)。经营范围改门店级（V381）之后
@@ -174,21 +160,6 @@ public final class MerchantMappers {
     public interface FulfillmentChannelMapper
             extends PlatformTableMapper<ai.neargo.shop.merchant.entity.MchFulfillmentChannel> {
     }
-
-    /** 自提路 × 取货点（P1 启用）。 */
-    public interface ChannelPickupMapper
-            extends PlatformTableMapper<ai.neargo.shop.merchant.entity.MchChannelPickup> {
-
-        /**
-         * **物理删**这一店这一路的取货点引用。不用 {@code delete(wrapper)}：实体继承了带 deleted 的基类，
-         * 全局逻辑删会把它改写成 UPDATE deleted=1 —— 留下墓碑行，而唯一键里没有 deleted，
-         * 同一个点再存一次就撞键（2026-09-28 生产上商家原样再存一次送货方式即 500）。
-         */
-        @org.apache.ibatis.annotations.Delete(
-                "DELETE FROM mch_channel_pickup WHERE store_no = #{storeNo} AND channel = #{channel}")
-        int purge(@Param("storeNo") String storeNo, @Param("channel") String channel);
-    }
-
     /** SUBSET 收窄（P2 启用）。 */
     /**
      * 多边形范围的 S2 网格派生行（V396，ADR-034）。查询走 {@code cell_id IN (...)}（见 ReachMatchMapper），
@@ -208,25 +179,6 @@ public final class MerchantMappers {
         int purgeByAreaNos(@Param("areaNos") java.util.Collection<String> areaNos);
     }
 
-    public interface ChannelAreaMapper
-            extends PlatformTableMapper<ai.neargo.shop.merchant.entity.MchChannelArea> {
-
-        /** **物理删**这一店这一路的范围子集引用。理由同 {@link ChannelPickupMapper#purge} */
-        @org.apache.ibatis.annotations.Delete(
-                "DELETE FROM mch_channel_area WHERE store_no = #{storeNo} AND channel = #{channel}")
-        int purge(@Param("storeNo") String storeNo, @Param("channel") String channel);
-
-        /**
-         * **物理删**引用了这些范围项的全部子集行（任何门店、任何一路）。
-         * 主体删掉一条范围时同事务调用 —— 不删的话子集指向一个不存在的 area_no，
-         * 商家界面上还显示「仅 1 项」，而那一项早就不在了。
-         */
-        @org.apache.ibatis.annotations.Delete({"<script>",
-                "DELETE FROM mch_channel_area WHERE area_no IN",
-                "<foreach collection='areaNos' item='a' open='(' separator=',' close=')'>#{a}</foreach>",
-                "</script>"})
-        int purgeAreas(@Param("areaNos") java.util.Collection<String> areaNos);
-    }
 
     public interface QualificationMapper extends PlatformTableMapper<MchQualification> {
     }
@@ -296,32 +248,6 @@ public final class MerchantMappers {
         MchAccount lockPersonnelAccount(@Param("entity") String entity, @Param("account") String account);
 
     }
-
-    /** 子账号在各门店的角色（每店一个角色）。 */
-    public interface MchStoreRoleMapper extends PlatformTableMapper<MchStoreRole> {
-
-        /**
-         * 复活一条被逻辑删的授权。
-         *
-         * <p><b>撤销授权是逻辑删，而 {@code uk_store_role} 不含 deleted 列</b> ——
-         * 所以「撤销再授予同一个角色」时直接 insert 必然撞唯一键，
-         * 表现为授权接口 500，而老板看到的只是「系统开小差」。
-         *
-         * <p>这个坑在商家社区表、商品社区池上各踩过一次，这是第三次 ——
-         * <b>凡是「逻辑删 + 业务唯一键」的组合都有它</b>，
-         * 而它只在「删了再加回来」这条路径上出现，日常测试很难走到。
-         *
-         * @return 影响行数；0 表示压根没有这一行（该走 insert）
-         */
-        @Update("""
-                UPDATE mch_store_role SET deleted = 0, version = version + 1
-                WHERE mch_account_no = #{accountNo} AND store_no = #{storeNo}
-                  AND role = #{role} AND deleted = 1
-                """)
-        int revive(@Param("accountNo") String accountNo, @Param("storeNo") String storeNo,
-                   @Param("role") String role);
-    }
-
     /**
      * 商家角色（V71）：6 个预置（{@code entity_no='*'}）+ 商家自定义。
      *
@@ -331,13 +257,6 @@ public final class MerchantMappers {
     public interface MchRoleMapper extends PlatformTableMapper<ai.neargo.shop.merchant.entity.MchRole> {
     }
 
-    /**
-     * 员工与授权的操作日志（B-11.10.3）。**只写不改** ——
-     * 审计记录被更新过就不再是审计记录。
-     */
-    public interface MchStaffLogMapper
-            extends BaseMapper<ai.neargo.shop.merchant.entity.MchStaffLog> {
-    }
 
 
 
@@ -358,6 +277,55 @@ public final class MerchantMappers {
                 + "AND version=#{expected} AND version<9223372036854775807 AND deleted=0")
         int advanceMaintenance(@Param("entity") String entity, @Param("personnel") String personnel,
                 @Param("expected") long expected, @Param("status") String status, @Param("actor") String actor,
+                @Param("at") LocalDateTime at);
+
+        /** 关联或解除账号（{@code account} 为空即解除）：与状态维护同一把父行 CAS，版本加一 */
+        @Update("UPDATE mch_personnel SET mch_account_no=#{account},account_linked_at=#{linkedAt},version=version+1,"
+                + "updated_at=#{at},updated_by=#{actor} "
+                + "WHERE tenant_no='MAIN' AND entity_no=#{entity} AND personnel_no=#{personnel} "
+                + "AND version=#{expected} AND version<9223372036854775807 AND deleted=0")
+        int linkAccount(@Param("entity") String entity, @Param("personnel") String personnel,
+                @Param("expected") long expected, @Param("account") String account,
+                @Param("linkedAt") LocalDateTime linkedAt, @Param("actor") String actor, @Param("at") LocalDateTime at);
+
+        /** 账号已关联到别的人员（新库没有账号唯一键，一个账号只关联一个人员靠这里守） */
+        @Select("SELECT COUNT(*) FROM mch_personnel WHERE tenant_no='MAIN' AND entity_no=#{entity} "
+                + "AND mch_account_no=#{account} AND personnel_no<>#{personnel} AND deleted=0 FOR UPDATE")
+        int countAccountLinkedElsewhere(@Param("entity") String entity, @Param("account") String account,
+                @Param("personnel") String personnel);
+
+        /**
+         * Effective joins preserve every candidate so overlapping assignments fail closed at the owner.
+         * 关联在人员行上：关联版本取人员的 version，关联号取人员号（Q4）。
+         */
+        @Select(
+                """
+SELECT p.personnel_no,a.assignment_no,p.version AS personnel_revision,
+  a.version AS assignment_revision,p.version AS link_revision,a.valid_from,a.valid_to,p.personnel_no AS link_no
+FROM mch_personnel p
+JOIN mch_personnel_store a ON CAST(a.tenant_no AS BINARY)=CAST(p.tenant_no AS BINARY)
+  AND CAST(a.entity_no AS BINARY)=CAST(p.entity_no AS BINARY)
+  AND CAST(a.personnel_no AS BINARY)=CAST(p.personnel_no AS BINARY)
+JOIN mch_store s ON CAST(s.tenant_no AS BINARY)=CAST(a.tenant_no AS BINARY)
+  AND CAST(s.entity_no AS BINARY)=CAST(a.entity_no AS BINARY)
+  AND CAST(s.store_no AS BINARY)=CAST(a.store_no AS BINARY)
+JOIN mch_entity e ON CAST(e.tenant_no AS BINARY)=CAST(s.tenant_no AS BINARY)
+  AND CAST(e.entity_no AS BINARY)=CAST(s.entity_no AS BINARY)
+WHERE CAST(p.tenant_no AS BINARY)=CAST(#{tenantNo} AS BINARY)
+  AND CAST(p.entity_no AS BINARY)=CAST(#{entityNo} AS BINARY)
+  AND CAST(s.store_no AS BINARY)=CAST(#{storeNo} AS BINARY)
+  AND CAST(p.mch_account_no AS BINARY)=CAST(#{accountNo} AS BINARY)
+  AND p.deleted=0 AND a.deleted=0 AND s.deleted=0 AND e.deleted=0
+  AND p.status='ACTIVE' AND a.status='ACTIVE' AND s.status='ACTIVE' AND e.status='ACTIVE'
+  AND e.archived_at IS NULL AND a.valid_from<=#{at}
+  AND (a.valid_to IS NULL OR #{at}<a.valid_to)
+LIMIT 2
+""")
+        List<OperatorPersonnelFactRow> selectCurrentOperatorPersonnel(
+                @Param("tenantNo") String tenantNo,
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("accountNo") String accountNo,
                 @Param("at") LocalDateTime at);
 
         /** Conservatively block maintenance until every unresolved command in the subject has recovered. */
@@ -396,43 +364,6 @@ public final class MerchantMappers {
         MchPersonnel lockScopedPersonnel(@Param("scope") ResourceCommandScopeRow scope,
                 @Param("personnelNo") String personnelNo);
 
-    }
-
-    /** Current optional account link; mutations require a future owner workflow and audit. */
-    public interface PersonnelAccountMapper extends PlatformTableMapper<MchPersonnelAccount> {
-        /** Effective joins preserve every candidate so overlapping assignments fail closed at the owner. */
-        @Select(
-                """
-SELECT p.personnel_no,a.assignment_no,p.version AS personnel_revision,
-  a.version AS assignment_revision,l.version AS link_revision,a.valid_from,a.valid_to,l.link_no
-FROM mch_personnel_account l
-JOIN mch_personnel p ON CAST(p.tenant_no AS BINARY)=CAST(l.tenant_no AS BINARY)
-  AND CAST(p.entity_no AS BINARY)=CAST(l.entity_no AS BINARY)
-  AND CAST(p.personnel_no AS BINARY)=CAST(l.personnel_no AS BINARY)
-JOIN mch_personnel_store a ON CAST(a.tenant_no AS BINARY)=CAST(p.tenant_no AS BINARY)
-  AND CAST(a.entity_no AS BINARY)=CAST(p.entity_no AS BINARY)
-  AND CAST(a.personnel_no AS BINARY)=CAST(p.personnel_no AS BINARY)
-JOIN mch_store s ON CAST(s.tenant_no AS BINARY)=CAST(a.tenant_no AS BINARY)
-  AND CAST(s.entity_no AS BINARY)=CAST(a.entity_no AS BINARY)
-  AND CAST(s.store_no AS BINARY)=CAST(a.store_no AS BINARY)
-JOIN mch_entity e ON CAST(e.tenant_no AS BINARY)=CAST(s.tenant_no AS BINARY)
-  AND CAST(e.entity_no AS BINARY)=CAST(s.entity_no AS BINARY)
-WHERE CAST(l.tenant_no AS BINARY)=CAST(#{tenantNo} AS BINARY)
-  AND CAST(l.entity_no AS BINARY)=CAST(#{entityNo} AS BINARY)
-  AND CAST(s.store_no AS BINARY)=CAST(#{storeNo} AS BINARY)
-  AND CAST(l.mch_account_no AS BINARY)=CAST(#{accountNo} AS BINARY)
-  AND l.deleted=0 AND p.deleted=0 AND a.deleted=0 AND s.deleted=0 AND e.deleted=0
-  AND p.status='ACTIVE' AND a.status='ACTIVE' AND s.status='ACTIVE' AND e.status='ACTIVE'
-  AND e.archived_at IS NULL AND a.valid_from<=#{at}
-  AND (a.valid_to IS NULL OR #{at}<a.valid_to)
-LIMIT 2
-""")
-        List<OperatorPersonnelFactRow> selectCurrentOperatorPersonnel(
-                @Param("tenantNo") String tenantNo,
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("accountNo") String accountNo,
-                @Param("at") LocalDateTime at);
     }
 
     /** Bounded effective employment projection; overlapping rows remain visible for explicit ambiguity rejection. */
