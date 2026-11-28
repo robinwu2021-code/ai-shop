@@ -24,7 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * SHOP_RABBITMQ_IT_HOST=… SHOP_RABBITMQ_IT_PORT=… SHOP_RABBITMQ_IT_VHOST=… \
  * SHOP_RABBITMQ_IT_USERNAME=… SHOP_RABBITMQ_IT_PASSWORD=… mvn -pl shop-store-mybatis test -Dtest=RabbitMessageBrokerIT
  * </pre>
- * 保序订阅要求服务端启用 {@code rabbitmq_consistent_hash_exchange} 插件。用随机前缀，跑完删掉，不碰正式拓扑。
+ * 多分区保序要求服务端启用 {@code rabbitmq_consistent_hash_exchange} 插件。可用
+ * {@code SHOP_RABBITMQ_IT_PARTITIONS=1} 验证单分区。每个用例使用随机前缀并清理自己的拓扑。
  */
 @EnabledIfEnvironmentVariable(named = "SHOP_RABBITMQ_IT_HOST", matches = ".+")
 @DisplayName("RabbitMQ 实现（真 broker）")
@@ -47,7 +48,7 @@ class RabbitMessageBrokerIT {
         p.setDeadLetterExchange(prefix + ".dlx");
         p.setQueuePrefix(prefix);
         p.setDeliveryLimit(2);
-        p.setPartitions(2);
+        p.setPartitions(Integer.parseInt(System.getenv().getOrDefault("SHOP_RABBITMQ_IT_PARTITIONS", "2")));
         return p;
     }
 
@@ -65,8 +66,11 @@ class RabbitMessageBrokerIT {
     void cleanUp() {
         broker.stop();
         var admin = new RabbitAdmin(factory);
-        for (String q : List.of("notify", "notify.dlq", "durable.p0", "durable.p1", "durable.dlq")) {
+        for (String q : List.of("notify", "notify.dlq", "durable.dlq")) {
             admin.deleteQueue(prefix + "." + q);
+        }
+        for (int i = 0; i < Math.max(1, props.getPartitions()); i++) {
+            admin.deleteQueue(prefix + ".durable.p" + i);
         }
         admin.deleteExchange(prefix + ".durable.hash");
         admin.deleteExchange(props.getExchange());
@@ -102,6 +106,25 @@ class RabbitMessageBrokerIT {
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                 broker.publish(new BrokerMessage("EV-X", "IT", "A-2", "NOBODY_LISTENS", "{}")))
                 .isInstanceOf(ai.neargo.shop.event.broker.BrokerException.class);
+    }
+
+    @Test
+    void sameEventNumberHasIndependentBrokerConfirmations() throws Exception {
+        var delivered = new java.util.concurrent.LinkedBlockingQueue<String>();
+        broker.subscribe(new BrokerSubscription("notify", Set.of("IT_EVENT"), false,
+                BrokerSubscription.Lane.NOTIFICATION), message -> delivered.add(message.eventNo()));
+        broker.start();
+        var event = new BrokerMessage("EV-SAME", "IT", "A-1", "IT_EVENT", "{}");
+
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var accepted = executor.submit(() -> broker.publish(event.forLane(BrokerSubscription.Lane.NOTIFICATION)));
+            var returned = executor.submit(() -> broker.publish(event.forLane(BrokerSubscription.Lane.DURABLE)));
+            accepted.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> returned.get(10, java.util.concurrent.TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(ai.neargo.shop.event.broker.BrokerException.class);
+        }
+        assertThat(delivered.poll(5, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo("EV-SAME");
+        assertThat(delivered).isEmpty();
     }
 
     private long dlq() {

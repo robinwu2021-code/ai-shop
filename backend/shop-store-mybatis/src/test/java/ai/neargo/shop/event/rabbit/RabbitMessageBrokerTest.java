@@ -87,6 +87,38 @@ class RabbitMessageBrokerTest {
     }
 
     @Test
+    void mixedEventUsesSeparateBindingsForNotificationAndOutbox() {
+        var message = new BrokerMessage("EV-1", "ORDER", "O-1", "ORDER_PAID", "{}");
+        var notification = EventMessages.routingKey(message.forLane(BrokerSubscription.Lane.NOTIFICATION));
+        var outbox = EventMessages.routingKey(message.forLane(BrokerSubscription.Lane.DURABLE));
+        assertThat(notification).isNotEqualTo(outbox);
+        var notificationTopology = RabbitTopology.forSubscription(new BrokerSubscription(
+                "notification", Set.of("ORDER_PAID"), false, BrokerSubscription.Lane.NOTIFICATION), props);
+        var durableTopology = RabbitTopology.forSubscription(new BrokerSubscription(
+                "card-sale", Set.of("ORDER_PAID"), true, BrokerSubscription.Lane.DURABLE), props);
+        assertThat(notificationTopology.getDeclarablesByType(Binding.class)).extracting(Binding::getRoutingKey)
+                .contains(notification).doesNotContain(outbox);
+        assertThat(durableTopology.getDeclarablesByType(Binding.class)).extracting(Binding::getRoutingKey)
+                .contains(outbox).doesNotContain(notification);
+    }
+
+    @Test
+    void oneOrderedPartitionUsesAQuorumQueueWithoutHashPlugin() {
+        props.setPartitions(1);
+        var subscription = new BrokerSubscription("orders", Set.of("ORDER_PAID"), true,
+                BrokerSubscription.Lane.DURABLE);
+        var topology = RabbitTopology.forSubscription(subscription, props);
+        assertThat(topology.getDeclarablesByType(Exchange.class)).extracting(Exchange::getType)
+                .containsExactlyInAnyOrder("topic", "direct");
+        assertThat(RabbitTopology.listenQueues(subscription, props)).containsExactly("shop.events.orders.p0");
+        assertThat(topology.getDeclarablesByType(Queue.class)).filteredOn(q -> q.getName().endsWith(".p0"))
+                .singleElement().satisfies(q -> assertThat(q.getArguments())
+                        .containsEntry("x-single-active-consumer", true));
+        assertThat(topology.getDeclarablesByType(Binding.class)).filteredOn(b -> b.getExchange().equals("shop.events"))
+                .allSatisfy(b -> assertThat(b.getDestination()).isEqualTo("shop.events.orders.p0"));
+    }
+
+    @Test
     @DisplayName("配置：默认 local 不建实现；切 rabbitmq 漏配口令启动即失败")
     void configurationSwitch() {
         var runner = new ApplicationContextRunner().withUserConfiguration(RabbitEventsConfiguration.class)

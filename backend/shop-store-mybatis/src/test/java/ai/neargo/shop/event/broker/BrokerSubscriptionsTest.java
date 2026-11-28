@@ -68,8 +68,9 @@ class BrokerSubscriptionsTest {
                 consumer("inventory", false, Set.of(), "SKU_RETIRED")).start();
 
         assertThat(broker.subs.keySet()).containsExactly(
-                new BrokerSubscription("notification", Set.of("ORDER_PAID", "REVIEW_CREATED"), false),
-                new BrokerSubscription("card-sale", Set.of("ORDER_PAID"), true));
+                new BrokerSubscription("notification", Set.of("ORDER_PAID", "REVIEW_CREATED"), false,
+                        BrokerSubscription.Lane.NOTIFICATION),
+                new BrokerSubscription("card-sale", Set.of("ORDER_PAID"), true, BrokerSubscription.Lane.DURABLE));
 
         broker.publish(new BrokerMessage("EV-1", "ORDER", "O-1", "ORDER_PAID", "{}"));
         assertThat(seen).containsExactly("notification:ORDER_PAID@EV-1", "card-sale:ORDER_PAID@EV-1");
@@ -86,7 +87,8 @@ class BrokerSubscriptionsTest {
                 grouped("inv-retire", "inventory-product", "SKU_RETIRED")).start();
 
         assertThat(broker.subs.keySet()).containsExactly(
-                new BrokerSubscription("inventory-product", Set.of("SKU_UPSERTED", "SKU_RETIRED"), true));
+                new BrokerSubscription("inventory-product", Set.of("SKU_UPSERTED", "SKU_RETIRED"), true,
+                        BrokerSubscription.Lane.DURABLE));
         broker.publish(new BrokerMessage("EV-1", "SKU", "S-1", "SKU_UPSERTED", "{}"));
         broker.publish(new BrokerMessage("EV-2", "SKU", "S-1", "SKU_RETIRED", "{}"));
         assertThat(seen).containsExactly("inv-item:SKU_UPSERTED@EV-1", "inv-retire:SKU_RETIRED@EV-2");

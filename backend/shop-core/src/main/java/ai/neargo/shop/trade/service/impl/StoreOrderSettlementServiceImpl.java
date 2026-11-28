@@ -5,7 +5,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
@@ -58,14 +58,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     private final SubOrderMapper subOrders;
     private final RecordMapper offline;
     private final StoreCollectionMapper collections;
-    private final OutboxEventBus events;
+    private final EventPublisher events;
     /** 内嵌形态由支付域装配；独立形态没有（收款事实走已验签推送） */
     private final ObjectProvider<PaidCollectionPort> paidCollections;
     private final ObjectProvider<InvoicePort> invoices;
     private final TransactionTemplate writes;
 
     public StoreOrderSettlementServiceImpl(OrderMapper orders, SubOrderMapper subOrders, RecordMapper offline,
-            StoreCollectionMapper collections, OutboxEventBus events, ObjectProvider<PaidCollectionPort> paidCollections,
+            StoreCollectionMapper collections, EventPublisher events, ObjectProvider<PaidCollectionPort> paidCollections,
             ObjectProvider<InvoicePort> invoices, @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.orders = orders;
         this.subOrders = subOrders;

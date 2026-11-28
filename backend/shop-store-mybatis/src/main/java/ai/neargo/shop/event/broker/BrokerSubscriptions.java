@@ -95,7 +95,8 @@ public class BrokerSubscriptions implements SmartLifecycle {
                 if (c.eventTypes().isEmpty()) {
                     throw new IllegalStateException("通知类消费者 " + c.handlerId() + " 必须声明 eventTypes()，中间件按它绑定");
                 }
-                broker.subscribe(new BrokerSubscription(c.handlerId(), c.eventTypes(), false),
+                broker.subscribe(new BrokerSubscription(c.handlerId(), c.eventTypes(), false,
+                                BrokerSubscription.Lane.NOTIFICATION),
                         handler(List.of(c), false));
                 count++;
                 continue;
@@ -113,7 +114,8 @@ public class BrokerSubscriptions implements SmartLifecycle {
             }
         }
         for (var g : groups.entrySet()) {
-            broker.subscribe(new BrokerSubscription(g.getKey(), groupTypes.get(g.getKey()), true),
+            broker.subscribe(new BrokerSubscription(g.getKey(), groupTypes.get(g.getKey()), true,
+                            BrokerSubscription.Lane.DURABLE),
                     transactional(handler(g.getValue(), true)));
             count++;
         }

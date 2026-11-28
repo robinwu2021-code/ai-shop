@@ -1,6 +1,7 @@
 package ai.neargo.shop.event.rabbit;
 
 import ai.neargo.shop.event.broker.BrokerMessage;
+import ai.neargo.shop.event.broker.BrokerSubscription.Lane;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageDeliveryMode;
@@ -13,7 +14,7 @@ import java.util.Map;
 
 /**
  * {@link BrokerMessage} 与 AMQP 消息互转。排序键另放头 {@value #AGGREGATE_HEADER}，保序分区按它哈希；
- * 有目标订阅时路由键是 {@code @订阅名}，否则是事件类型。
+ * 定向投递用 {@code @订阅名}，通知与必达事件使用各自的事件路由键。
  */
 final class EventMessages {
 
@@ -22,7 +23,17 @@ final class EventMessages {
     static final String TARGET_PREFIX = "@";
 
     static String routingKey(BrokerMessage e) {
-        return e.target() == null ? e.eventType() : TARGET_PREFIX + e.target();
+        if (e.target() != null) return TARGET_PREFIX + e.target();
+        var lane = Lane.valueOf(e.headers().getOrDefault(BrokerMessage.DELIVERY_LANE, Lane.BROADCAST.name()));
+        return routingKey(e.eventType(), lane);
+    }
+
+    static String routingKey(String eventType, Lane lane) {
+        return switch (lane) {
+            case BROADCAST -> eventType;
+            case NOTIFICATION -> "notification." + eventType;
+            case DURABLE -> "durable." + eventType;
+        };
     }
 
     private EventMessages() { }

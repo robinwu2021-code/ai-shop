@@ -72,12 +72,15 @@ class EntitlementDomainBrokerTest {
 
         assertThat(subs.keySet()).containsExactly(
                 new BrokerSubscription("stored-value-recharge-recovery", Set.of("STORED_VALUE_RECHARGE_PREPARED",
-                        "STORED_VALUE_RECHARGE_RECEIVED", "STORED_VALUE_RECHARGE_CANCELLED", "STORED_VALUE_CREDITED"), true),
+                        "STORED_VALUE_RECHARGE_RECEIVED", "STORED_VALUE_RECHARGE_CANCELLED", "STORED_VALUE_CREDITED"), true,
+                        BrokerSubscription.Lane.DURABLE),
                 new BrokerSubscription("entitlement-marketing-effect", Set.of("STORED_VALUE_RECHARGE_RECEIVED",
-                        "STORED_VALUE_CREDITED", "ENTITLEMENT_GRANTED", "ENTITLEMENT_USED", "ENTITLEMENT_USE_REVERSED"), true),
+                        "STORED_VALUE_CREDITED", "ENTITLEMENT_GRANTED", "ENTITLEMENT_USED", "ENTITLEMENT_USE_REVERSED"), true,
+                        BrokerSubscription.Lane.DURABLE),
                 new BrokerSubscription("entitlement-notification", Set.of("ENTITLEMENT_GRANTED", "ENTITLEMENT_USED",
-                        "STORED_VALUE_CREDITED", "LEGACY_COUPON_USAGE_CHANGED"), true),
+                        "STORED_VALUE_CREDITED", "LEGACY_COUPON_USAGE_CHANGED"), true, BrokerSubscription.Lane.DURABLE),
                 new BrokerSubscription("entitlement-order-use-decision",
-                        Set.of("ENTITLEMENT_ORDER_USE_PREPARED", "ENTITLEMENT_ORDER_USE_DECIDED"), true));
+                        Set.of("ENTITLEMENT_ORDER_USE_PREPARED", "ENTITLEMENT_ORDER_USE_DECIDED"), true,
+                        BrokerSubscription.Lane.DURABLE));
     }
 }

@@ -67,7 +67,8 @@ class PrintFactBrokerTest {
         new BrokerSubscriptions(brokers, provider, props, new MockEnvironment()).start();
 
         assertThat(subs.keySet()).containsExactly(
-                new BrokerSubscription(PrintFactEvents.SUBSCRIPTION_GROUP, PrintFactEvents.TYPES, true));
+                new BrokerSubscription(PrintFactEvents.SUBSCRIPTION_GROUP, PrintFactEvents.TYPES, true,
+                        BrokerSubscription.Lane.DURABLE));
 
         broker.publish(new BrokerMessage("EV-1", "ORDER", "O-1", "ORDER_PRINT_FACT_READY",
                 "{\"orderNo\":\"O-1\",\"subOrderNo\":\"S-1\",\"factRef\":null}"));

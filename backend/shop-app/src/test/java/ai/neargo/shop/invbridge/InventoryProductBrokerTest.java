@@ -67,7 +67,8 @@ class InventoryProductBrokerTest {
         new BrokerSubscriptions(brokers, provider, props, new MockEnvironment()).start();
 
         assertThat(subs.keySet()).containsExactly(
-                new BrokerSubscription("inventory-product", InventoryProductEvents.TYPES, true));
+                new BrokerSubscription("inventory-product", InventoryProductEvents.TYPES, true,
+                        BrokerSubscription.Lane.DURABLE));
 
         broker.publish(new BrokerMessage("EV-1", "SKU", "S-1", "SKU_UPSERTED",
                 "{\"skuNo\":\"S-1\",\"entityNo\":\"E-1\",\"title\":\"苹果\",\"invManaged\":true}"));

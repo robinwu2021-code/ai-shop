@@ -338,6 +338,18 @@ P1 共 6 个提交（`git diff --stat 95209a38f..HEAD`，不含本文）：
 | §2 没列：`ord_offline_record.idx_offline_record_order` | 付清加总按子单号查现金记录，原表只有按 `biz_no` 的索引 |
 | §2 写 `ivc_store_setting.default_tax_class`，实际列名 `default_tax_type`、值 TAXABLE / ZERO_RATED / EXEMPT | 与契约、发票明细同口径；订单行冻结时再转商品侧 `STANDARD…` |
 
+### Oscar 候选门店沙箱库存验收
+
+- §0 范围为候选实例的一件 NT$1 实物 SKU。运营签发仍走 NearPay 的 `SANDBOX_H5` 权限及审计。正式商户、消费者和商城入口沿用现网配置。
+- §1 候选以零售子单号保存唯一支付关联。签发前基于该子单的 SKU 行锁库存。按原门店读取 NearPay 支付详情，核对测试渠道、币别和实付，才确认原锁并挂单。
+- §2 候选以 NearPay 成功退款单号为补回凭据。锁定原子单和支付关联，按原库存锁补回，状态与补回记录同事务提交。正常 B 端请求及 NearPay 签发契约保持原状。
+- §5 验收核对订单和支付号、库存 10 → 9 → 10、重复处理仍为 10、唯一补回凭据及候选 App 回读。候选库存关联表只在 Oscar 候选数据库安装。
+- 候选原卡退款完成后发布 `STORE_ORDER_REFUNDED`，使用原支付退款单号识别同一事件。通过 RabbitMQ 投递的候选消费者核验原子单、支付关联和库存补回凭据，再按事件号登记成功。重复收到 NearPay 的同一成功结果时可重试发布，库存仍只按原退款单补回一次。验收核对付款、退款、消息消费和库存的对账结果。
+- RabbitMQ 实测。候选 App 的 NT$1 蓝新信用卡支付 `PYO261128184306885` 关联子单 `OS20261128000201`。RabbitMQ 收到 `ORDER_PAID`（`EVT261128S5KY9ZD3AD`）、`SUB_ORDER_PAID`（`EVT2611281FXK66GE0K`）和 `STORE_ORDER_REFUNDED`（`PYR261128G958DWNA4S`）。App 发起原卡退款并多次回读同一 NearPay 成功结果。重放 RabbitMQ 原退款事件后仍只有一条已发送记录、一条消费凭据和一条补回记录。库存 9 → 8 → 9，App 显示已退款及库存 9 件。
+- 渠道回调核查。NearPay 渠道流水显示该退款以蓝新 `POST /API/CreditCard/Cancel` 的同步 HTTP 200 应答完成，关联的唯一渠道回调是原支付的 `PAY` 回调。退款单没有可重送的 `REFUND` HTTP 回调。再次重放已捕获的退款 MQ 消息后，消费凭据和原库存补回仍各一条，库存为 9 件，退款死信队列为空。
+- 已请款退款验证。Oscar 候选 App 的 NT$1 测试 SKU 子单 `OS20261128000202` 关联支付 `PYO261128190318886`。蓝新沙箱请款成功，验签查单 `CloseStatus=3`、请款金额 NT$1。App 退款 `PYR261128YF8JZJ5446` 只发出一次 `CreditCard/Close`，收到 HTTP 200 和 `SUCCESS`。两次独立验签查单均返回 `BackStatus=3`、`BackBalance=0`。渠道日志只有付款 `PAY` 回调，退款无 HTTP 回调记录；`Close` 的同步应答只有原交易号。NearPay 退款保持 `DISPATCHED`，App 显示退款失败。候选库退款事件、消费和原库存补回均为 0，SKU 库存 8 件。结案需能关联本笔退款的逐笔凭证和独立渠道退款号。
+- 2026-11-28 候选 App 验收通过。`SK-OSCAR-SBX-1128` 的零售子单 `OS20261128000003` 关联蓝新沙箱支付单 `PYO261128175813884`。原卡全额退款 `PYR261128GGKXCH66J3` 对应原库存锁 `OD20261128000003`。候选 MySQL 9.7.4 库存 10 → 9 → 10，重复查询退款状态后只有一条数量为 1 的补回凭据，App 详情显示已退款，查价与库存显示 10 件。
+
 ### P2 偏差说明
 
 1. **付清后子单落 COMPLETED**（不是 WAIT_FULFILL）：柜台当面交货。查过：发票来源与准备度的已付集合含 COMPLETED；资金巡检 I1（已付却无结算单自动补）只扫

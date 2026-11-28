@@ -6,6 +6,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 
 import ai.neargo.shop.event.broker.BrokerMessage;
 import ai.neargo.shop.event.broker.BrokerProperties;
+import ai.neargo.shop.event.broker.BrokerSubscription;
 import ai.neargo.shop.event.broker.MessageBroker;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -176,7 +177,7 @@ public class OutboxDispatcher {
     private void deliver(SysOutbox event) {
         if (broker != null && brokerProperties != null && brokerProperties.relays(event.getEventType())) {
             // 中间件确认接收才算投出；没确认就抛 BrokerException，走下面同一套退避重投
-            broker.publish(BrokerMessage.of(event));
+            broker.publish(BrokerMessage.of(event).forLane(BrokerSubscription.Lane.DURABLE));
             return;
         }
         for (OutboxConsumer consumer : consumers) {

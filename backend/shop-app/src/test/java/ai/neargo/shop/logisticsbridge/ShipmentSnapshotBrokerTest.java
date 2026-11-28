@@ -66,7 +66,8 @@ class ShipmentSnapshotBrokerTest {
         new BrokerSubscriptions(brokers, provider, props, new MockEnvironment()).start();
 
         assertThat(subs.keySet()).containsExactly(
-                new BrokerSubscription("shipment-snapshot", Set.of("LGS_SHIPMENT_SNAPSHOT"), true));
+                new BrokerSubscription("shipment-snapshot", Set.of("LGS_SHIPMENT_SNAPSHOT"), true,
+                        BrokerSubscription.Lane.DURABLE));
         broker.publish(new BrokerMessage("EV-1", "SHIPMENT", "SH-1", "LGS_SHIPMENT_SNAPSHOT",
                 "{\"shipmentNo\":\"SH-1\",\"version\":0,\"waybillNo\":\"SF1\",\"status\":\"DELIVERED\","
                         + "\"signedAt\":2000,\"signedNodeAt\":2000,\"firstTraceAt\":1500,\"source\":\"KD100\"}"));

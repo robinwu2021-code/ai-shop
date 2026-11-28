@@ -2,6 +2,7 @@ package ai.neargo.shop.event;
 
 import ai.neargo.shop.event.broker.BrokerMessage;
 import ai.neargo.shop.event.broker.BrokerProperties;
+import ai.neargo.shop.event.broker.BrokerSubscription;
 import ai.neargo.shop.event.broker.MessageBroker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,7 +64,8 @@ class OutboxEventBusRoutingTest {
     @Test
     @DisplayName("只有通知类消费者：提交后通知，不落发件箱")
     void notifyOnlySkipsOutbox() {
-        bus(consumer(true, "N"), consumer(false, "D")).publish(new Evt("N"));
+        EventPublisher publisher = bus(consumer(true, "N"), consumer(false, "D"));
+        publisher.publish(new Evt("N"));
         verify(notifications).publish(any(), any());
         verify(mapper, never()).insert(any(SysOutbox.class));
     }
@@ -71,9 +73,11 @@ class OutboxEventBusRoutingTest {
     @Test
     @DisplayName("通知 + 必达：两边都走")
     void mixedGoesBothWays() {
-        bus(consumer(true, "M"), consumer(false, "M")).publish(new Evt("M"));
-        verify(notifications).publish(any(), any());
-        verify(mapper).insert(any(SysOutbox.class));
+        EventPublisher publisher = bus(consumer(true, "M"), consumer(false, "M"));
+        publisher.publish(new Evt("M"));
+        var eventNo = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(notifications).publish(eventNo.capture(), any());
+        verify(mapper).insert(argThat((SysOutbox row) -> eventNo.getValue().equals(row.getEventNo())));
     }
 
     @Test
@@ -118,7 +122,8 @@ class OutboxEventBusRoutingTest {
     @Test
     @DisplayName("外部事件号发布同样按订阅者走，并把事件号带给通知")
     void externalEventNoIsRoutedToo() {
-        bus(consumer(true, "N")).publish("EXT-1", new Evt("N"));
+        EventPublisher publisher = bus(consumer(true, "N"));
+        publisher.publish("EXT-1", new Evt("N"));
         verify(notifications).publish(org.mockito.ArgumentMatchers.eq("EXT-1"), any());
         verify(mapper, never()).insertIfAbsent(any(SysOutbox.class));
     }
@@ -142,7 +147,7 @@ class OutboxEventBusRoutingTest {
         SysOutbox paid = row(1L, "ORDER_PAID");
         when(mapper.selectById(1L)).thenReturn(paid);
         assertThat(dispatcher.dispatchOne(1L).sent()).isTrue();
-        verify(broker).publish(ai.neargo.shop.event.broker.BrokerMessage.of(paid));
+        verify(broker).publish(BrokerMessage.of(paid).forLane(BrokerSubscription.Lane.DURABLE));
         assertThat(called).isEmpty();
         assertThat(paid.getStatus()).isEqualTo(SysOutbox.SENT);
 
@@ -154,7 +159,7 @@ class OutboxEventBusRoutingTest {
         SysOutbox down = row(3L, "ORDER_PAID");
         when(mapper.selectById(3L)).thenReturn(down);
         org.mockito.Mockito.doThrow(new ai.neargo.shop.event.broker.BrokerException("down"))
-                .when(broker).publish(ai.neargo.shop.event.broker.BrokerMessage.of(down));
+                .when(broker).publish(BrokerMessage.of(down).forLane(BrokerSubscription.Lane.DURABLE));
         var outcome = dispatcher.dispatchOne(3L);
         assertThat(outcome.sent()).isFalse();
         assertThat(outcome.retryAfter()).isNotNull();

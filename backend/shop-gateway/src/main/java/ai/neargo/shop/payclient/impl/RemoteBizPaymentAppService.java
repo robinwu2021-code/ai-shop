@@ -50,6 +50,12 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
 
     private final PayBizInternalApi pay;
     private final AuditLogPort auditLogPort;
+    private SandboxSkuSettlement sandboxSku;
+
+    @Autowired(required = false)
+    void setSandboxSku(SandboxSkuSettlement sandboxSku) {
+        this.sandboxSku = sandboxSku;
+    }
 
     @Autowired
     public RemoteBizPaymentAppService(InternalHttp http, AuditLogPort auditLogPort) {
@@ -83,8 +89,11 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
 
     @Override
     public CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo) {
+        var sandbox = sandbox(storeNo);
+        if (sandbox != null) sandbox.reserve(bizNo, amountMinor);
         CollectView result = unwrap(() -> pay.collect(storeNo,
                 new CollectReq(operator(), amountMinor, subject, expireMinutes, bizNo)));
+        if (sandbox != null) sandbox.bind(bizNo, result.payOrderNo());
         auditLogPort.record("BIZ_PAY_COLLECT", storeNo, "代客收款 " + amountMinor);
         return result;
     }
@@ -165,6 +174,8 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     @Override
     public RefundView requestRefund(String storeNo, String payOrderNo, Long amountMinor, String reason, String outRefundNo) {
         RefundView result = unwrap(() -> pay.requestRefund(storeNo, new RefundReq(operator(), payOrderNo, amountMinor, reason, outRefundNo)));
+        var sandbox = sandbox(storeNo);
+        if (sandbox != null) sandbox.accept(unwrap(() -> pay.paymentDetail(storeNo, payOrderNo, operator())));
         auditLogPort.record("BIZ_PAY_REFUND", storeNo + "/" + payOrderNo, "原路退款 " + amountMinor, true);
         return result;
     }
@@ -214,6 +225,8 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     @Override
     public Detail paymentDetail(String storeNo, String payOrderNo) {
         Detail result = unwrap(() -> pay.paymentDetail(storeNo, payOrderNo, operator()));
+        var sandbox = sandbox(storeNo);
+        if (sandbox != null) sandbox.accept(result);
         auditLogPort.record("BIZ_PAY_VIEW", storeNo + "/" + payOrderNo, "收款详情");
         return result;
     }
@@ -221,8 +234,14 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     @Override
     public Detail paymentRefresh(String storeNo, String payOrderNo) {
         Detail result = unwrap(() -> pay.paymentRefresh(storeNo, payOrderNo, operator()));
+        var sandbox = sandbox(storeNo);
+        if (sandbox != null) sandbox.accept(result);
         auditLogPort.record("BIZ_PAY_QUERY", storeNo + "/" + payOrderNo, "收款查单");
         return result;
+    }
+
+    private SandboxSkuSettlement sandbox(String storeNo) {
+        return sandboxSku != null && sandboxSku.appliesTo(storeNo) ? sandboxSku : null;
     }
 
     @Override

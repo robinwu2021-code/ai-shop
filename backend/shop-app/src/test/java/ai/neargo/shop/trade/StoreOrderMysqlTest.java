@@ -17,6 +17,7 @@ import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.GlobalExceptionHandler;
+import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.event.OutboxPump;
 import ai.neargo.shop.event.SysOutbox;
@@ -914,7 +915,7 @@ class StoreOrderMysqlTest {
 
         @Bean
         StoreOrderSettlementService settlements(OrderMapper orders, SubOrderMapper subs, RecordMapper records,
-                StoreCollectionMapper collections, OutboxEventBus events, FakeCollections payOrders,
+                StoreCollectionMapper collections, EventPublisher events, FakeCollections payOrders,
                 ObjectProvider<InvoicePort> invoicePort, PlatformTransactionManager tx) {
             return new StoreOrderSettlementServiceImpl(orders, subs, records, collections, events,
                     new StaticListableBeanFactory(Map.of("payOrders", payOrders)).getBeanProvider(PaidCollectionPort.class),

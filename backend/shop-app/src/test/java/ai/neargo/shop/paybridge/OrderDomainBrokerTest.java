@@ -70,7 +70,9 @@ class OrderDomainBrokerTest {
         new BrokerSubscriptions(brokers, provider, props, new MockEnvironment()).start();
 
         assertThat(subs.keySet()).containsExactly(
-                new BrokerSubscription("order-shipping", Set.of("SUB_ORDER_SHIPPED", "AFTER_SALE_REFUNDED"), true),
-                new BrokerSubscription("fulfillment-stock-issue", Set.of("SUB_ORDER_SHIPPED", "SUB_ORDER_COMPLETED"), true));
+                new BrokerSubscription("order-shipping", Set.of("SUB_ORDER_SHIPPED", "AFTER_SALE_REFUNDED"), true,
+                        BrokerSubscription.Lane.DURABLE),
+                new BrokerSubscription("fulfillment-stock-issue", Set.of("SUB_ORDER_SHIPPED", "SUB_ORDER_COMPLETED"), true,
+                        BrokerSubscription.Lane.DURABLE));
     }
 }

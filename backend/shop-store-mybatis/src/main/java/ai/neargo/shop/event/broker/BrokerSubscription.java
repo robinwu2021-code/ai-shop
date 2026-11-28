@@ -7,7 +7,13 @@ import java.util.Set;
  *
  * @param ordered true = 同一聚合号的事件按发出顺序、逐条处理（中间件按聚合号分区实现）
  */
-public record BrokerSubscription(String name, Set<String> eventTypes, boolean ordered) {
+public record BrokerSubscription(String name, Set<String> eventTypes, boolean ordered, Lane lane) {
+
+    public enum Lane { BROADCAST, NOTIFICATION, DURABLE }
+
+    public BrokerSubscription(String name, Set<String> eventTypes, boolean ordered) {
+        this(name, eventTypes, ordered, Lane.BROADCAST);
+    }
 
     public BrokerSubscription {
         if (name == null || name.isBlank()) throw new IllegalArgumentException("subscription name required");

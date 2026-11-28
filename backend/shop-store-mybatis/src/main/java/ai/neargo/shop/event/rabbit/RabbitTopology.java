@@ -17,11 +17,10 @@ import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * RabbitMQ 拓扑（ADR-067 决策 3）。一个 topic 事件交换机，路由键 = 事件类型；每个订阅：
+ * RabbitMQ 拓扑（ADR-067 决策 3）。一个 topic 事件交换机，按事件类型和投递类别路由。
  * <ul>
  *   <li>不保序：一条仲裁队列 {@code <前缀>.<订阅名>}；</li>
- *   <li>保序：一个一致性哈希交换机（按头 {@code x-aggregate-id} 哈希，需服务端插件
- *       {@code rabbitmq_consistent_hash_exchange}）+ N 条分区队列 {@code <前缀>.<订阅名>.p<i>}，每条单活消费者。</li>
+ *   <li>保序：单分区直接绑定单活队列，多分区由一致性哈希交换机按头 {@code x-aggregate-id} 分流。</li>
  * </ul>
  * 都带投递上限，超限进该订阅自己的死信队列 {@code <前缀>.<订阅名>.dlq}。
  */
@@ -52,24 +51,16 @@ final class RabbitTopology {
         Queue dlq = QueueBuilder.durable(base + ".dlq").quorum().build();
         List<Declarable> all = new ArrayList<>(List.of(events, dlx, dlq,
                 BindingBuilder.bind(dlq).to(dlx).with(s.name())));
-        TreeSet<String> types = new TreeSet<>(s.eventTypes());
-        // 定向投递（统一模式按“事件 × 处理者”）：路由键 @订阅名，只到这一个订阅
-        String direct = EventMessages.TARGET_PREFIX + s.name();
-        if (!s.ordered()) {
-            all.add(workQueue(base, s.name(), p, false));
-            for (String t : types) {
-                all.add(new Binding(base, Binding.DestinationType.QUEUE, events.getName(), t, null));
-            }
-            all.add(new Binding(base, Binding.DestinationType.QUEUE, events.getName(), direct, null));
+        if (!s.ordered() || partitions(p) == 1) {
+            String queue = s.ordered() ? partitionQueue(s.name(), 0, p) : base;
+            all.add(workQueue(queue, s.name(), p, s.ordered()));
+            bindEvents(all, s, events.getName(), queue, Binding.DestinationType.QUEUE);
             return new Declarables(all);
         }
         CustomExchange hash = new CustomExchange(base + ".hash", "x-consistent-hash", true, false,
                 Map.of("hash-header", EventMessages.AGGREGATE_HEADER));
         all.add(hash);
-        for (String t : types) {
-            all.add(new Binding(hash.getName(), Binding.DestinationType.EXCHANGE, events.getName(), t, null));
-        }
-        all.add(new Binding(hash.getName(), Binding.DestinationType.EXCHANGE, events.getName(), direct, null));
+        bindEvents(all, s, events.getName(), hash.getName(), Binding.DestinationType.EXCHANGE);
         for (int i = 0; i < partitions(p); i++) {
             String name = partitionQueue(s.name(), i, p);
             all.add(workQueue(name, s.name(), p, true));
@@ -77,6 +68,18 @@ final class RabbitTopology {
             all.add(new Binding(name, Binding.DestinationType.QUEUE, hash.getName(), "1", null));
         }
         return new Declarables(all);
+    }
+
+    private static void bindEvents(List<Declarable> all, BrokerSubscription subscription, String exchange,
+                                   String destination, Binding.DestinationType destinationType) {
+        for (String type : new TreeSet<>(subscription.eventTypes())) {
+            all.add(new Binding(destination, destinationType, exchange, type, null));
+            if (subscription.lane() != BrokerSubscription.Lane.BROADCAST) {
+                all.add(new Binding(destination, destinationType, exchange,
+                        EventMessages.routingKey(type, subscription.lane()), null));
+            }
+        }
+        all.add(new Binding(destination, destinationType, exchange, EventMessages.TARGET_PREFIX + subscription.name(), null));
     }
 
     private static Queue workQueue(String name, String subscription, RabbitEventsProperties p, boolean single) {

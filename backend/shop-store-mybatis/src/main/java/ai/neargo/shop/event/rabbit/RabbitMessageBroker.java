@@ -63,7 +63,8 @@ public class RabbitMessageBroker implements MessageBroker, SmartLifecycle {
 
     @Override
     public void publish(BrokerMessage message) {
-        CorrelationData correlation = new CorrelationData(message.eventNo());
+        // Two routes or concurrent retries can share a business event number; each send needs its own confirmation ID.
+        CorrelationData correlation = new CorrelationData();
         try {
             template.send(props.getExchange(), EventMessages.routingKey(message), EventMessages.toMessage(message, json),
                     correlation);
