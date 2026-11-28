@@ -455,7 +455,7 @@
 - 删只测围栏与意向 Mapper 的 `ResourceIntentPersistenceIT`（7 条）；`ResourceIntentMigrationIT` 测私有迁移本身（直接 SQL），保留到第 15 项。beauty-server 两个装配测试的 Mapper mock 清单同步。
 - 重新生成 `旧库调用清单.md`（美业 Mapper 25 → 20）。
 - **全量对照**（独立行业库模式，一次性 MySQL 9.7）：改前 HEAD 411 条、38 条失败；改后 404 条、38 条失败，失败清单逐条一致。这也补上了 4-4b-2 之后欠的全量对照：38 条与交接所记基线一致（`ManualExecutionSourceIT` 23、`ServiceSourceObservationIT` 5、`ServiceSubmissionIT` 3、`BeautyPolicyPublicationIT` 3、`ReceptionBusinessIT`、`ResourceIntentMigrationIT`、`WalkInRecoveryIT`、`WorkOrderScopeIT` 各 1）。
-- beauty-server：`BookingServerWiringTest` 2 条、`BeautyBm04AssemblyTest#embeddedHostServerRetailDisabledAndOpsSelectOnlyExpectedBeans` 在 HEAD 上同样失败（mock 清单缺 4-4b-1 新增的 `AppointmentCommandMapper`），不是本步引入，未修。
+- beauty-server：`BookingServerWiringTest` 2 条、`BeautyBm04AssemblyTest#embeddedHostServerRetailDisabledAndOpsSelectOnlyExpectedBeans` 在 HEAD 上同样失败（mock 清单缺 4-4b-1 新增的 `AppointmentCommandMapper`），不是本步引入，未修。**已修（2026-11-28）**：4-4b-1 当时只跑了 beauty-core、漏了 beauty-server；两个装配测试的 mock 清单补上命令 Mapper 后 `BookingServerWiringTest` 2/2、`BeautyBm04AssemblyTest` 3/3，美业 api、core、channel、web、server 单测全过（273 条）。
 
 **防重通用方案（2026-11-28，结合端上与开源做法，待用户定；取代下面 A / B 两案的写法）**
 
