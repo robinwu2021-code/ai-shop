@@ -3,13 +3,8 @@ package ai.neargo.shop.beauty.mapper;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
 import ai.neargo.shop.beauty.entity.BtyAppointmentCommand;
-import ai.neargo.shop.beauty.entity.BtyAppointmentCurrent;
 import ai.neargo.shop.beauty.entity.BtyAppointmentItem;
 import ai.neargo.shop.beauty.entity.BtyAppointmentOperation;
-import ai.neargo.shop.beauty.entity.BtyAppointmentPreparation;
-import ai.neargo.shop.beauty.entity.BtyAppointmentResourceDecision;
-import ai.neargo.shop.beauty.entity.BtyAppointmentResourceFence;
-import ai.neargo.shop.beauty.entity.BtyAppointmentResourceIntent;
 import ai.neargo.shop.beauty.entity.BtyArrivalChallenge;
 import ai.neargo.shop.beauty.entity.BtyGuestClaimReceipt;
 import ai.neargo.shop.beauty.entity.BtyReceptionOperation;
@@ -295,159 +290,6 @@ public final class BeautyMappers {
                 @Param("updatedAt") LocalDateTime updatedAt);
     }
 
-    /** 永久预约根栅栏；调用者事务先锁预约，再锁栅栏及命令。禁止按TTL释放。活动标记存命令键（§2.6 第 4–6 项 4-4b-1）。 */
-    public interface AppointmentResourceFenceMapper extends BaseMapper<BtyAppointmentResourceFence> {
-        @Select(
-                """
-                SELECT * FROM bty_appointment_resource_fence
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
-                  AND appointment_no=#{appointmentNo} AND deleted=0 FOR UPDATE
-                """)
-        BtyAppointmentResourceFence selectScopedForUpdate(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("appointmentNo") String appointmentNo);
-
-        /** 持久化原语：不校验操作者权限，不发放业务许可。 */
-        @Update(
-                """
-                UPDATE bty_appointment_resource_fence f
-                JOIN ord_appointment p ON p.tenant_no=f.tenant_no AND p.entity_no=f.entity_no
-                  AND p.store_no=f.store_no AND p.appointment_no=f.appointment_no AND p.deleted=0
-                JOIN ord_appointment_command i ON i.tenant_no=f.tenant_no AND i.entity_no=f.entity_no
-                  AND i.store_no=f.store_no AND i.appointment_no=f.appointment_no AND i.deleted=0
-                SET f.active_intent_no=i.request_key, f.version=f.version+1,
-                    f.updated_by=#{actorNo}, f.updated_at=#{updatedAt}
-                WHERE f.tenant_no='MAIN' AND f.entity_no=#{entityNo} AND f.store_no=#{storeNo}
-                  AND f.appointment_no=#{appointmentNo} AND f.deleted=0 AND f.active_intent_no IS NULL
-                  AND f.version=#{expectedFenceVersion} AND f.version<9223372036854775807
-                  AND i.request_key=#{intentNo} AND i.status='${@ai.neargo.shop.beauty.entity.BtyAppointmentCommand@BOUND}' AND i.source_revision=p.version
-                  AND (p.status IN ('HELD','CONFIRMED') OR (p.status='CHECKED_IN' AND i.action='REPLACE'
-                    AND p.work_order_no IS NULL
-                    AND EXISTS (SELECT 1 FROM bty_appointment_current c JOIN bty_appointment_operation o
-                      ON o.tenant_no=c.tenant_no AND o.entity_no=c.entity_no AND o.appointment_no=c.appointment_no
-                      AND o.operation_no=c.operation_no AND o.deleted=0
-                      WHERE c.tenant_no=p.tenant_no AND c.entity_no=p.entity_no
-                      AND c.appointment_no=p.appointment_no AND c.deleted=0 AND o.store_no=p.store_no
-                      AND o.action='RECEPTION_CHANGE' AND o.state='PENDING')))
-                  AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-                """)
-        int acquire(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("appointmentNo") String appointmentNo,
-                @Param("intentNo") String intentNo,
-                @Param("expectedFenceVersion") long expectedFenceVersion,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
-
-        /** 仅允许已对账的活动意图置空；终态权威证据由未来来源Service核验。 */
-        @Update(
-                """
-                UPDATE bty_appointment_resource_fence f
-                JOIN ord_appointment_command i ON i.tenant_no=f.tenant_no AND i.entity_no=f.entity_no
-                  AND i.store_no=f.store_no AND i.appointment_no=f.appointment_no
-                  AND i.request_key=f.active_intent_no AND i.deleted=0
-                JOIN ord_appointment p ON p.tenant_no=f.tenant_no AND p.entity_no=f.entity_no
-                  AND p.store_no=f.store_no AND p.appointment_no=f.appointment_no AND p.deleted=0
-                SET f.active_intent_no=NULL, f.version=f.version+1,
-                    f.updated_by=#{actorNo}, f.updated_at=#{updatedAt}
-                WHERE f.tenant_no='MAIN' AND f.entity_no=#{entityNo} AND f.store_no=#{storeNo}
-                  AND f.appointment_no=#{appointmentNo} AND f.deleted=0 AND f.active_intent_no=#{intentNo}
-                  AND f.version=#{expectedFenceVersion} AND f.version<9223372036854775807
-                  AND i.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointmentCommand@SUCCEEDED}','${@ai.neargo.shop.beauty.entity.BtyAppointmentCommand@REJECTED}') AND i.result_hash IS NOT NULL
-                  AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-                """)
-        int releaseReconciled(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("appointmentNo") String appointmentNo,
-                @Param("intentNo") String intentNo,
-                @Param("expectedFenceVersion") long expectedFenceVersion,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
-    }
-
-    /** 原始计划与来源决定持久化；不能作为资源授权或回执真实性的证明。 */
-    public interface AppointmentResourceIntentMapper extends BaseMapper<BtyAppointmentResourceIntent> {
-        @Select(
-                """
-                SELECT * FROM bty_appointment_resource_intent
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
-                  AND command_no=#{commandNo} AND deleted=0 FOR UPDATE
-                """)
-        BtyAppointmentResourceIntent selectByCommandForUpdate(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("commandNo") String commandNo);
-
-        /** 来源Service先验实际权限及计划；该方法只负责CAS保存决定。 */
-        @Update(
-                """
-                UPDATE bty_appointment_resource_intent i
-                JOIN bty_appointment_resource_fence f ON f.tenant_no=i.tenant_no AND f.entity_no=i.entity_no
-                  AND f.store_no=i.store_no AND f.appointment_no=i.appointment_no
-                  AND f.active_intent_no=i.intent_no AND f.deleted=0
-                JOIN ord_appointment p ON p.tenant_no=i.tenant_no AND p.entity_no=i.entity_no
-                  AND p.store_no=i.store_no AND p.appointment_no=i.appointment_no AND p.deleted=0
-                SET i.phase_code=1, i.decision_no=#{decisionNo}, i.issued_at=#{issuedAt},
-                    i.valid_until=#{validUntil}, i.version=i.version+1,
-                    i.updated_by=#{actorNo}, i.updated_at=#{updatedAt}
-                WHERE i.tenant_no='MAIN' AND i.entity_no=#{entityNo} AND i.store_no=#{storeNo}
-                  AND i.intent_no=#{intentNo} AND i.deleted=0 AND i.phase_code=0
-                  AND i.version=#{expectedVersion} AND i.version<9223372036854775807
-                  AND i.source_revision=p.version AND (p.status IN ('HELD',
-                          'CONFIRMED') OR (p.status='CHECKED_IN' AND i.action='REPLACE'
-                    AND p.work_order_no IS NULL
-                    AND EXISTS (SELECT 1 FROM bty_appointment_current c JOIN bty_appointment_operation o
-                      ON o.tenant_no=c.tenant_no AND o.entity_no=c.entity_no AND o.appointment_no=c.appointment_no
-                      AND o.operation_no=c.operation_no AND o.deleted=0
-                      WHERE c.tenant_no=p.tenant_no AND c.entity_no=p.entity_no
-                      AND c.appointment_no=p.appointment_no AND c.deleted=0 AND o.store_no=p.store_no
-                      AND o.action='RECEPTION_CHANGE' AND o.state='PENDING')))
-                  AND #{decisionNo} IS NOT NULL AND LENGTH(TRIM(#{decisionNo}))>0
-                  AND #{issuedAt} IS NOT NULL AND #{validUntil}>#{issuedAt}
-                  AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-                """)
-        int authorize(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("intentNo") String intentNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("decisionNo") String decisionNo,
-                @Param("issuedAt") LocalDateTime issuedAt,
-                @Param("validUntil") LocalDateTime validUntil,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
-
-        /** 来源Service核验可信命令终态后调用；传入终态参数本身不构成权威证据。 */
-        @Update(
-                """
-                UPDATE bty_appointment_resource_intent i
-                JOIN bty_appointment_resource_fence f ON f.tenant_no=i.tenant_no AND f.entity_no=i.entity_no
-                  AND f.store_no=i.store_no AND f.appointment_no=i.appointment_no
-                  AND f.active_intent_no=i.intent_no AND f.deleted=0
-                JOIN ord_appointment p ON p.tenant_no=i.tenant_no AND p.entity_no=i.entity_no
-                  AND p.store_no=i.store_no AND p.appointment_no=i.appointment_no AND p.deleted=0
-                SET i.phase_code=3, i.terminal_code=#{terminalCode}, i.terminal_hash=#{terminalHash},
-                    i.version=i.version+1, i.updated_by=#{actorNo}, i.updated_at=#{updatedAt}
-                WHERE i.tenant_no='MAIN' AND i.entity_no=#{entityNo} AND i.store_no=#{storeNo}
-                  AND i.intent_no=#{intentNo} AND i.deleted=0 AND i.phase_code IN (1,2)
-                  AND i.version=#{expectedVersion} AND i.version<9223372036854775807
-                  AND (i.reason_code IS NULL OR #{terminalCode}=2)
-                  AND #{terminalCode} IN (1,2) AND #{terminalHash} IS NOT NULL AND LENGTH(#{terminalHash})=64
-                  AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-                """)
-        int reconcile(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("intentNo") String intentNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("terminalCode") int terminalCode,
-                @Param("terminalHash") String terminalHash,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
-    }
 
     /** 预约项目行；写入前由业务事务锁定已授权预约根。 */
     public interface AppointmentItemMapper extends TradeTableMapper<BtyAppointmentItem> {
@@ -1456,8 +1298,6 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
     }
 
 
-    /** Persistent server previews; bytes must not be accepted from a public binding. */
-    public interface AppointmentPreparationMapper extends TradeTableMapper<BtyAppointmentPreparation> { }
     /**
      * 预约修订：一次变更一行，修订状态走完整个变更（TDD §2.6 第 4–6 项方向 A）；每条资源命令另在
      * {@link AppointmentCommandMapper}。只做持久化原语，不校验操作者权限；调用者在交易事务里先锁预约单，再动修订与命令。
@@ -1733,19 +1573,6 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                 @Param("actorNo") String actorNo,
                 @Param("now") LocalDateTime now);
     }
-    public interface AppointmentCurrentMapper extends TradeTableMapper<BtyAppointmentCurrent> {
-        @Select(
-                """
-                SELECT c.* FROM bty_appointment_current c JOIN ord_appointment a
-                ON a.tenant_no=c.tenant_no AND a.entity_no=c.entity_no AND a.appointment_no=c.appointment_no
-                WHERE c.tenant_no='MAIN' AND c.entity_no=#{entityNo} AND c.appointment_no=#{appointmentNo}
-                AND c.deleted=0 AND a.deleted=0 AND a.store_no=#{storeNo} FOR UPDATE
-                """)
-        BtyAppointmentCurrent selectScopedForUpdate(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("appointmentNo") String appointmentNo);
- }
     /** Durable operation claim; CAS leases are independent of actor authority and never authorize commands. */
     public interface AppointmentOperationMapper extends BaseMapper<BtyAppointmentOperation> {
         /**
@@ -1822,7 +1649,6 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                 @Param("now") LocalDateTime now,
                 @Param("until") LocalDateTime until);
     }
-    public interface AppointmentResourceDecisionMapper extends BaseMapper<BtyAppointmentResourceDecision> { }
     /** Scoped reception persistence; authorization remains in services. */
     public interface ReceptionOperationMapper extends IndustryTableMapper<BtyReceptionOperation> {
         /**

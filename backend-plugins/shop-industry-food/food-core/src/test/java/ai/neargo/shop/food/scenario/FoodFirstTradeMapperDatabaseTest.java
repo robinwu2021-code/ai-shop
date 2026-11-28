@@ -15,6 +15,7 @@ import ai.neargo.shop.food.entity.FnbChannelOrderSource;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.mapper.DiningChannelMappers.ChannelImportGuardMapper;
 import ai.neargo.shop.food.mapper.DiningChannelMappers.ChannelOrderSourceMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -51,10 +52,12 @@ class FoodFirstTradeMapperDatabaseTest {
         String base = url.substring(0, url.lastIndexOf('/') + 1);
         String primary = "food_it_" + UUID.randomUUID().toString().replace("-", "");
         String trade = primary + "_trade";
+        String industry = primary + "_industry";
         var admin = new JdbcTemplate(new DriverManagerDataSource(url, user, password));
         try {
             admin.execute("CREATE DATABASE " + primary);
             admin.execute("CREATE DATABASE " + trade);
+            admin.execute("CREATE DATABASE " + industry);
             var primarySource = new DriverManagerDataSource(base + primary, user, password);
             var tradeSql = new JdbcTemplate(new DriverManagerDataSource(base + trade, user, password));
             new ResourceDatabasePopulator(new ClassPathResource("food-primary-fixture.sql"))
@@ -62,6 +65,12 @@ class FoodFirstTradeMapperDatabaseTest {
             Flyway.configure().dataSource(primarySource).table("fnb_flyway_history")
                     .locations("classpath:db/industry/food").baselineOnMigrate(true)
                     .baselineVersion("0").load().migrate();
+            var industrySource = new DriverManagerDataSource(base + industry, user, password);
+            new ResourceDatabasePopulator(
+                            new ClassPathResource("db/n_industry/V1__industry_design.sql"),
+                            new ClassPathResource("db/n_industry/V2__industry_supplement.sql"))
+                    .execute(industrySource);
+            tradeSql.execute("CREATE TABLE fnb_check LIKE " + primary + ".fnb_check");
             for (String table : INITIAL_STATUSES.keySet()) {
                 tradeSql.execute("CREATE TABLE " + table + " LIKE " + primary + "." + table);
             }
@@ -79,13 +88,18 @@ class FoodFirstTradeMapperDatabaseTest {
                             "shop.modules.trade.datasource=foodRouteTest",
                             "shop.datasources.foodRouteTest.url=" + base + trade,
                             "shop.datasources.foodRouteTest.username=" + user,
-                            "shop.datasources.foodRouteTest.password=" + password)
+                            "shop.datasources.foodRouteTest.password=" + password,
+                            "shop.modules.industry.datasource=foodIndustryTest",
+                            "shop.datasources.foodIndustryTest.url=" + base + industry,
+                            "shop.datasources.foodIndustryTest.username=" + user,
+                            "shop.datasources.foodIndustryTest.password=" + password)
                     .run(context -> {
                         assertThat(context).hasNotFailed();
                         var primaryPool = context.getBean("dataSource", FreshAccountReadDataSource.class);
                         primaryPool.close();
                         assertThatThrownBy(primaryPool::getConnection).isInstanceOf(SQLException.class);
 
+                        assertThat(context.getBean(CheckMapper.class).selectList(null)).isEmpty();
                         var batches = context.getBean(OrderBatchMapper.class);
                         var sources = context.getBean(ChannelOrderSourceMapper.class);
                         var guards = context.getBean(ChannelImportGuardMapper.class);
@@ -116,6 +130,7 @@ class FoodFirstTradeMapperDatabaseTest {
                         assertCommittedStatuses(tradeSql);
                     });
         } finally {
+            admin.execute("DROP DATABASE IF EXISTS " + industry);
             admin.execute("DROP DATABASE IF EXISTS " + trade);
             admin.execute("DROP DATABASE IF EXISTS " + primary);
         }

@@ -39,9 +39,6 @@ class RecoveryScanTest {
     private final AppointmentCoordinator coordinator = mock(AppointmentCoordinator.class);
     private final BeautyMappers.AppointmentMapper roots = mock(BeautyMappers.AppointmentMapper.class);
     private final BeautyMappers.AppointmentOperationMapper operations = mock(BeautyMappers.AppointmentOperationMapper.class);
-    private final BeautyMappers.AppointmentCurrentMapper currents = mock(BeautyMappers.AppointmentCurrentMapper.class);
-    private final BeautyMappers.AppointmentResourceFenceMapper fences =
-            mock(BeautyMappers.AppointmentResourceFenceMapper.class);
     /** 在途闸门在修订上（§2.6 第 4–6 项 4-4b-2）：没有在途变更。 */
     private final BeautyMappers.AppointmentArrangementMapper arrangements =
             mock(BeautyMappers.AppointmentArrangementMapper.class);
@@ -134,8 +131,7 @@ class RecoveryScanTest {
     private AppointmentPersistence persistence() {
         var manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
-        return new AppointmentPersistence(roots, null, operations, currents, arrangements, null, fences, null,
-                null, manager);
+        return new AppointmentPersistence(roots, operations, arrangements, null, null, null, manager);
     }
 
     private BtyAppointmentOperation appointment(String number, String state) {

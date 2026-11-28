@@ -21,7 +21,9 @@ import ai.neargo.shop.merchant.service.StoreCategoryService;
 import ai.neargo.shop.merchant.service.StoreLinkService;
 import ai.neargo.shop.merchant.service.MerchantPlanService;
 import ai.neargo.shop.merchant.service.MerchantStoreCreation;
+import ai.neargo.shop.merchant.service.impl.RolePointStore;
 import ai.neargo.shop.merchant.service.impl.StoreAdminServiceImpl;
+import ai.neargo.shop.merchant.service.impl.StoreRoleGrants;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.merchant.paymerchant.mapper.PayMerchantMappers.MchPaymentMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper;
@@ -38,6 +40,7 @@ import ai.neargo.shop.user.service.impl.EmailOtpServiceImpl;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -108,7 +111,9 @@ class BizLoginStoreNativeMysqlTest {
             auth.setRegistrationMarkets("CN,TW");
             var stores = new StoreAdminServiceImpl(mock(MerchantStoreCreation.class),
                     mock(StoreCategoryService.class), db.mybatis.getMapper(MchStoreMapper.class),
-                    org.mockito.Mockito.mock(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.class), new ai.neargo.shop.merchant.paymerchant.impl.CollectingMerchantsImpl(db.mybatis.getMapper(MchPaymentMapper.class)),
+                    new StoreRoleGrants(db.jdbc),
+                    new ai.neargo.shop.merchant.paymerchant.impl.CollectingMerchantsImpl(
+                            db.mybatis.getMapper(MchPaymentMapper.class)),
                     mock(MerchantPlanService.class), db.mybatis.getMapper(MchEntityMapper.class),
                     mock(StoreLinkService.class), null, null);
             stores.setOwnership(new ai.neargo.shop.merchant.port.StoreOwnershipWritePortImpl(db.jdbc));
@@ -256,8 +261,8 @@ class BizLoginStoreNativeMysqlTest {
                     + " VALUES('STAFF','M','staff','15965040103',NOW(),NOW())");
             f.db.jdbc.update("INSERT INTO mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
                     + " VALUES('M','FIN','finance','[\"biz:finance\"]',NOW(),NOW())");
-            f.db.jdbc.update("INSERT INTO mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                    + " VALUES('STAFF','S','FIN',NOW(),NOW())");
+            new StoreRoleGrants(f.db.jdbc).grant("S", "STAFF", "FIN", "SYSTEM");
+            new RolePointStore(f.db.jdbc).replace("M", "FIN", Set.of("biz:finance"));
             f.secondEntity();
             String token = f.phoneLogin("15965040103");
             f.mvc.perform(get("/biz/merchant/profile").header("Authorization", "Bearer " + token))

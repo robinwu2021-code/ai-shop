@@ -170,12 +170,9 @@ public class ManualExecutionSourceIT {
 
     private Harness harness(ApplicationContext c) {
         var db = new AppointmentPersistence(c.getBean(BeautyMappers.AppointmentMapper.class),
-                c.getBean(BeautyMappers.AppointmentPreparationMapper.class),
                 c.getBean(BeautyMappers.AppointmentOperationMapper.class),
-                c.getBean(BeautyMappers.AppointmentCurrentMapper.class),
                 c.getBean(BeautyMappers.AppointmentArrangementMapper.class),
                 c.getBean(BeautyMappers.AppointmentCommandMapper.class),
-                c.getBean(BeautyMappers.AppointmentResourceFenceMapper.class),
                 c.getBean(BeautyMappers.AppointmentItemMapper.class),
                 json, c.getBean(PlatformTransactionManager.class));
         var observations = c.getBean(BeautyMappers.SourceObservationMapper.class);

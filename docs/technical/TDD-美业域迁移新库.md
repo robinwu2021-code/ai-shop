@@ -449,6 +449,14 @@
 - 测试：模拟「有变更在途」改为把生效版改成在途；查生效版本改读预约单；「围栏缺失」情形不复存在，改为「当前版本对不上」；围栏挡改期、取消、到店的用例移到修订持久层测试（10/10）；改约被拒后重试的用例改为断言三行修订（被取代、被拒、生效）；接待异常的故障注入改挂在锁预约单上；宿主两条原生测试同步、只编译确认。
 - 全量对照（411 条，参数化少了两张旧表的两组）：40 条失败，较 4-4b-1 多 2 条——围栏挡改期等的用例（已移到修订持久层测试）与接待恢复单测的 mock（补修订 Mapper 与当前版本）；两处改后单独重跑这三个类全过。其余与 4-4b-1 相同；改后未再跑一次全量。
 
+**4-10 实现记录（2026-11-28）**：退役 5 张已不读写的表在代码里的承载。
+- 删实体 `BtyAppointmentPreparation`、`BtyAppointmentCurrent`、`BtyAppointmentResourceFence`、`BtyAppointmentResourceIntent`、`BtyAppointmentResourceDecision` 与对应 5 个 Mapper、5 条数据范围登记。
+- `AppointmentPersistence` 构造参数去掉准备、当前行、围栏三个 Mapper（单测按参数个数传 null 的 4 处同步）；`AppointmentSourceAuthority` 去掉决策 Mapper。
+- 删只测围栏与意向 Mapper 的 `ResourceIntentPersistenceIT`（7 条）；`ResourceIntentMigrationIT` 测私有迁移本身（直接 SQL），保留到第 15 项。beauty-server 两个装配测试的 Mapper mock 清单同步。
+- 重新生成 `旧库调用清单.md`（美业 Mapper 25 → 20）。
+- **全量对照**（独立行业库模式，一次性 MySQL 9.7）：改前 HEAD 411 条、38 条失败；改后 404 条、38 条失败，失败清单逐条一致。这也补上了 4-4b-2 之后欠的全量对照：38 条与交接所记基线一致（`ManualExecutionSourceIT` 23、`ServiceSourceObservationIT` 5、`ServiceSubmissionIT` 3、`BeautyPolicyPublicationIT` 3、`ReceptionBusinessIT`、`ResourceIntentMigrationIT`、`WalkInRecoveryIT`、`WorkOrderScopeIT` 各 1）。
+- beauty-server：`BookingServerWiringTest` 2 条、`BeautyBm04AssemblyTest#embeddedHostServerRetailDisabledAndOpsSelectOnlyExpectedBeans` 在 HEAD 上同样失败（mock 清单缺 4-4b-1 新增的 `AppointmentCommandMapper`），不是本步引入，未修。**已修（2026-11-28）**：4-4b-1 当时只跑了 beauty-core、漏了 beauty-server；两个装配测试的 mock 清单补上命令 Mapper 后 `BookingServerWiringTest` 2/2、`BeautyBm04AssemblyTest` 3/3，美业 api、core、channel、web、server 单测全过（273 条）。
+
 **防重通用方案（2026-11-28，结合端上与开源做法，待用户定；取代下面 A / B 两案的写法）**
 
 参照：IETF 草案 `Idempotency-Key` 请求头；Stripe（存首次的状态码与响应原样回放，校验失败与并发冲突不存，键至少留 24 小时）；AWS Powertools 幂等（记录分「进行中 / 完成」，进行中有过期时间）；Spring 生态的 `@Idempotent` 小库（`arun0009/idempotent`、`idempotency4j`、`Jdempotent` 等，多为 Redis / DynamoDB 存储、注解切面）。结论：语义大家一致，本仓库已有统一防重端口 `RequestIdempotencyPort`，具备同样语义，**不引入新组件**，只把端、服务、业务三处的约定写死。
@@ -486,8 +494,8 @@
 | 4-7 恢复 | 后台扫描到期的 `APPLYING` / `RELEASING`，行锁抢占，不留租约 | `AppointmentRecovery` | 恢复用例 |
 | 4-8 请求防重 | 操作人 + 键摘要的防重与回执改走基础能力库统一防重 `RequestIdempotencyPort`（已有：同键同人只执行一次、内容不同即冲突、并发重复拒绝）。**待定**：它的回执跟调用方事务走，而回执表在 `n_common`、预约变更在交易库事务里且中间要调宿主——要么只包「受理」那一步（受理即落草稿转在途、返回修订号，之后的进度按修订号查），要么另定。做到这步时先给出方案 | 美业受理入口 | 重放返回同一结果、改了内容的重放被拒 |
 | 4-9 宿主 | 命令防重与回执改用统一防重；占用归属改用 `rsv_booking.current_key`；清掉越界清单里预约的 4 个文件（跨库加锁改读一次 + 版本比对） | 宿主预约与资源命令 | 宿主预约测试；`BeautySourceCheckoutIT` |
-| 4-10 退役 | 删 6 张表的实体、Mapper、数据范围登记与结构校验；`TransactionHandleBoundaryTest` 保持为空 | 美业 | 全仓库 `grep` 无引用 |
-| 4-11 文档与 .61 | 本节改为已实现；`n_trade_v2` 上加列（带 DDL，须用户批准、先备份）。**注意**：4-2 起实体已映射新列，部署含 4-2 的包之前 `n_trade_v2` 必须先加列，否则读修订会因缺列报错 | 本 TDD、商品交接 §5 | 两次 `check` |
+| **4-10 退役（5 张）** ✅ | 删预约准备、当前行、资源围栏、资源意向、资源决策的实体、Mapper、数据范围登记；预约操作表随防重与 4-7 再退。私有迁移与 `BeautySchemaValidator` 里的旧表不动，随第 15 项退役（同指派表的先例）；`TransactionHandleBoundaryTest` 保持为空 | 美业 | 全仓库 `grep` 无引用 |
+| 4-11 文档与 .61 | 本节改为已实现；`n_trade_v2` 上加列（带 DDL，须用户批准、先备份）。**部署脚本已备**：`deploy/ume/beauty-trade-cutover/`（修订补 9 列与 3 个唯一键、建命令表；本机已演练），全貌见 [美业-数据库清单与部署方案](美业-数据库清单与部署方案.md)。**注意**：4-2 起实体已映射新列，部署含 4-2 的包之前 `n_trade_v2` 必须先加列，否则读修订会因缺列报错 | 本 TDD、商品交接 §5 | 两次 `check` |
 
 **设计要点（4-2 定）**：修订号按「该预约已有最大号 + 1」分配，被拒、待释放的版本保留自己的号，号可以不连续；生效的是预约单 `current_revision` 指的那一版（持久层用例里先撞到：被拒版占着 1，下一次再用 1 违反唯一键）。
 - 4-2 全量对照（独立库模式 `-Dtest=*`，410 条）：37 条失败，较 `23449fd7e` 时少 3 条（两条是当时改写的主库旧表结构用例，一条是时好时坏的并发提交用例），没有新增失败。
@@ -787,3 +795,12 @@
 | 2026-11-28 | 用户定：美业对齐先做行业库部分，交易库部分随交易簇乙与商品领域迁移；行业库部分按 A6 全并 |
 | 2026-11-28 | 逐表读代码：A6 的 7 组合并里 3 组可并（工单上下文、服务参与、门店策略），4 组放不进目标表（§2.3、§8-Q1），待定 |
 | 2026-11-28 | 用户定：放不进的 4 组保留独立表（§8-Q1 ①）；美业需要的表添加或迁移到行业库；工单与工作流服务解决通用问题，美业功能尽量用行业方案解决（§2.2 原则） |
+
+### 正式预约发布验证
+
+§0 验收要求为保留存量预约与生效修订，支持草稿、确认、重复提交与取消。
+§1 按 `ord_appointment_revision`、`ord_appointment_command` 及预约当前版本字段的交易库定稿核验。
+§2 先核对和备份 .61，在本地 MySQL 9 结构副本执行增量 DDL，复核列、约束和存量行数，再运行预约专项并发布。
+§5 核对 `AppointmentRevisionPersistenceIT` 与 App 预约、回读和取消的结果。
+
+本地验证 `AppointmentRevisionPersistenceIT` 10 项通过。执行脚本见 [发布前增量结构](../../deploy/ume/industry-release/README.md)。正式现有 10 笔预约与 12 条修订，其中一笔占位待确认；须先核对恢复与当前版本，验收尚未执行。

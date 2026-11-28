@@ -56,14 +56,13 @@ import java.time.Clock;
 public class BeautyAppointmentConfiguration {
     @Bean
     AppointmentPersistence appointmentPersistence(BeautyMappers.AppointmentMapper roots,
-            BeautyMappers.AppointmentPreparationMapper preparations, BeautyMappers.AppointmentOperationMapper
-            operations, BeautyMappers.AppointmentCurrentMapper currents, BeautyMappers.AppointmentArrangementMapper
-            arrangements, BeautyMappers.AppointmentCommandMapper commands,
-            BeautyMappers.AppointmentResourceFenceMapper fences, BeautyMappers.AppointmentItemMapper items,
+            BeautyMappers.AppointmentOperationMapper operations,
+            BeautyMappers.AppointmentArrangementMapper arrangements, BeautyMappers.AppointmentCommandMapper commands,
+            BeautyMappers.AppointmentItemMapper items,
             ObjectMapper json, @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager
             manager, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry) {
-        return new AppointmentPersistence(roots, preparations, operations, currents, arrangements, commands, fences,
-                items, json, manager, industry);
+        return new AppointmentPersistence(roots, operations, arrangements, commands, items, json, manager,
+                industry);
     }
     @Bean
     AppointmentAccess appointmentAccess(ObjectProvider<MerchantOperatorAccessPort> access,
@@ -96,8 +95,8 @@ public class BeautyAppointmentConfiguration {
     }
     @Bean
     AppointmentSourceAuthority appointmentSourceAuthority(AppointmentPersistence db, AppointmentAccess access,
-            BeautyMappers.AppointmentResourceDecisionMapper decisions, ReceptionAccess receptionAccess) {
-        return new AppointmentSourceAuthority(db, access, decisions, receptionAccess);
+            ReceptionAccess receptionAccess) {
+        return new AppointmentSourceAuthority(db, access, receptionAccess);
     }
     @Bean
     AppointmentSourceAuthorityPortImpl appointmentSourceAuthorityPortImpl(AppointmentSourceAuthority authority) {

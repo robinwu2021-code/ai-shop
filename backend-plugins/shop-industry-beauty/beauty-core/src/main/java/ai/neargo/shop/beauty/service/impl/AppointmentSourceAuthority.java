@@ -1,7 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.entity.BtyAppointmentCommand;
-import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ReceptionAccess;
 import ai.neargo.shop.common.BizKey;
@@ -16,10 +15,9 @@ public final class AppointmentSourceAuthority {
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
     private final ReceptionAccess receptionAccess;
-    private final BeautyMappers.AppointmentResourceDecisionMapper decisions;
     public AppointmentSourceAuthority(AppointmentPersistence db, AppointmentAccess access,
-            BeautyMappers.AppointmentResourceDecisionMapper decisions, ReceptionAccess receptionAccess) {
-        this.db = db; this.access = access; this.decisions = decisions; this.receptionAccess = receptionAccess;
+            ReceptionAccess receptionAccess) {
+        this.db = db; this.access = access; this.receptionAccess = receptionAccess;
     }
     public ResourceSourceAuthorityPort.Decision decide(ResourceSourceAuthorityPort.Request request, boolean freeze) {
         var b = request.binding();

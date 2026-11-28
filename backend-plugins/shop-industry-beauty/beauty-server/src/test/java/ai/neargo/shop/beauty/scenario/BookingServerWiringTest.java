@@ -38,11 +38,9 @@ class BookingServerWiringTest {
                         () -> mock(PlatformTransactionManager.class))
                 .withBean(ServiceCatalogQueryService.class, () -> mock(ServiceCatalogQueryService.class));
         for (Class type : new Class[] {BeautyMappers.AppointmentMapper.class,
-                BeautyMappers.AppointmentPreparationMapper.class, BeautyMappers.AppointmentOperationMapper.class,
-                BeautyMappers.AppointmentCurrentMapper.class, BeautyMappers.AppointmentArrangementMapper.class,
-                BeautyMappers.AppointmentResourceIntentMapper.class, BeautyMappers.AppointmentResourceFenceMapper.class,
+                BeautyMappers.AppointmentOperationMapper.class, BeautyMappers.AppointmentArrangementMapper.class,
+                BeautyMappers.AppointmentCommandMapper.class,
                 BeautyMappers.AppointmentItemMapper.class,
-                BeautyMappers.AppointmentResourceDecisionMapper.class,
                 BeautyMappers.StorePolicyMapper.class,
                 BeautyMappers.StorePolicyVersionMapper.class, BeautyMappers.ReceptionOperationMapper.class,
                 BeautyMappers.GuestClaimReceiptMapper.class, BeautyMappers.ArrivalChallengeMapper.class,

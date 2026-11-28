@@ -499,10 +499,10 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
 
     /** 这家店挂靠的取货点名。空 = 没挂，不是没查到。 */
     private List<String> pickupNamesOf(String storeNo) {
-        List<String> nos = DataScopeContext.executeWithoutScope(() -> serviceAreaMapper.selectList(
+        List<String> nos = serviceAreaMapper.selectList(
                         Wrappers.<ai.neargo.shop.merchant.entity.MchServiceArea>lambdaQuery()
                                 .eq(ai.neargo.shop.merchant.entity.MchServiceArea::getStoreNo, storeNo)
-                                .eq(ai.neargo.shop.merchant.entity.MchServiceArea::getLevel, ai.neargo.shop.merchant.entity.MchServiceArea.LEVEL_PICKUP_POINT)))
+                                .eq(ai.neargo.shop.merchant.entity.MchServiceArea::getLevel, ai.neargo.shop.merchant.entity.MchServiceArea.LEVEL_PICKUP_POINT))
                 .stream().map(ai.neargo.shop.merchant.entity.MchServiceArea::getRefCode).distinct().toList();
         if (nos.isEmpty()) {
             return List.of();
@@ -667,14 +667,14 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
 
     /** 基础覆盖面上纳入了这个小区的范围行（各门店） */
     private List<ai.neargo.shop.merchant.entity.MchServiceArea> communityRows(String communityNo) {
-        return DataScopeContext.executeWithoutScope(() -> serviceAreaMapper.selectList(
+        return serviceAreaMapper.selectList(
                 Wrappers.<ai.neargo.shop.merchant.entity.MchServiceArea>lambdaQuery()
                         .select(ai.neargo.shop.merchant.entity.MchServiceArea::getEntityNo, ai.neargo.shop.merchant.entity.MchServiceArea::getStoreNo)
                         .eq(ai.neargo.shop.merchant.entity.MchServiceArea::getChannel, ai.neargo.shop.merchant.entity.MchServiceArea.BASE_CHANNEL)
                         .eq(ai.neargo.shop.merchant.entity.MchServiceArea::getLevel, ai.neargo.shop.merchant.entity.MchServiceArea.LEVEL_COMMUNITY)
                         .eq(ai.neargo.shop.merchant.entity.MchServiceArea::getRefCode, communityNo)
                         .eq(ai.neargo.shop.merchant.entity.MchServiceArea::getMode, ai.neargo.shop.merchant.entity.MchServiceArea.MODE_INCLUDE)
-                        .isNotNull(ai.neargo.shop.merchant.entity.MchServiceArea::getStoreNo)));
+                        .isNotNull(ai.neargo.shop.merchant.entity.MchServiceArea::getStoreNo));
     }
 
     private MerchantProfileVO toVO(MchEntity m) {

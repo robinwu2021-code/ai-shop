@@ -1,0 +1,187 @@
+column	ord_appointment	appointment_kind	varchar(16)	YES	<null>
+column	ord_appointment	appointment_no	varchar(32)	YES	<null>
+column	ord_appointment	cancel_evidence_ref	varchar(128)	YES	<null>
+column	ord_appointment	cancel_reason	varchar(500)	YES	<null>
+column	ord_appointment	check_no	varchar(32)	YES	<null>
+column	ord_appointment	checked_in_at	datetime(3)	YES	<null>
+column	ord_appointment	contact_ref	varchar(64)	YES	<null>
+column	ord_appointment	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	ord_appointment	created_by	varchar(64)	YES	<null>
+column	ord_appointment	currency	varchar(8)	YES	<null>
+column	ord_appointment	current_revision	bigint	YES	<null>
+column	ord_appointment	customer_ref	varchar(64)	YES	<null>
+column	ord_appointment	deleted	tinyint	NO	0
+column	ord_appointment	deposit_minor	bigint	NO	0
+column	ord_appointment	deposit_status	varchar(10)	YES	<null>
+column	ord_appointment	end_at	datetime(3)	YES	<null>
+column	ord_appointment	entity_no	varchar(32)	YES	<null>
+column	ord_appointment	guest_ref	varchar(64)	YES	<null>
+column	ord_appointment	hold_no	varchar(32)	YES	<null>
+column	ord_appointment	id	bigint unsigned	NO	<null>
+column	ord_appointment	party_size	int	NO	0
+column	ord_appointment	policy_version_no	varchar(32)	YES	<null>
+column	ord_appointment	remark	varchar(255)	YES	<null>
+column	ord_appointment	source	varchar(24)	YES	<null>
+column	ord_appointment	start_at	datetime(3)	YES	<null>
+column	ord_appointment	status	varchar(10)	YES	<null>
+column	ord_appointment	store_no	varchar(32)	YES	<null>
+column	ord_appointment	tenant_no	varchar(32)	YES	<null>
+column	ord_appointment	timezone	varchar(32)	YES	<null>
+column	ord_appointment	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	ord_appointment	updated_by	varchar(64)	YES	<null>
+column	ord_appointment	version	bigint	NO	0
+column	ord_appointment	work_order_no	varchar(32)	YES	<null>
+column	ord_appointment_command	accept_payload	json	NO	<null>
+column	ord_appointment_command	action	varchar(16)	NO	<null>
+column	ord_appointment_command	appointment_no	varchar(32)	NO	<null>
+column	ord_appointment_command	change_no	varchar(32)	NO	<null>
+column	ord_appointment_command	command_hash	char(64)	YES	<null>
+column	ord_appointment_command	command_no	varchar(64)	YES	<null>
+column	ord_appointment_command	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	ord_appointment_command	created_by	varchar(64)	YES	<null>
+column	ord_appointment_command	decision_no	varchar(32)	YES	<null>
+column	ord_appointment_command	deleted	tinyint	NO	0
+column	ord_appointment_command	entity_no	varchar(32)	NO	<null>
+column	ord_appointment_command	fence_no	varchar(32)	YES	<null>
+column	ord_appointment_command	fence_revision	bigint	YES	<null>
+column	ord_appointment_command	id	bigint unsigned	NO	<null>
+column	ord_appointment_command	permitted_at	datetime(3)	YES	<null>
+column	ord_appointment_command	plan_hash	char(64)	YES	<null>
+column	ord_appointment_command	receipt	json	YES	<null>
+column	ord_appointment_command	reject_code	varchar(64)	YES	<null>
+column	ord_appointment_command	request_key	varchar(64)	NO	<null>
+column	ord_appointment_command	result_hash	char(64)	YES	<null>
+column	ord_appointment_command	source_revision	bigint	NO	<null>
+column	ord_appointment_command	status	varchar(10)	NO	<null>
+column	ord_appointment_command	store_no	varchar(32)	NO	<null>
+column	ord_appointment_command	tenant_no	varchar(32)	NO	MAIN
+column	ord_appointment_command	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	ord_appointment_command	updated_by	varchar(64)	YES	<null>
+column	ord_appointment_command	valid_until	datetime(3)	YES	<null>
+column	ord_appointment_command	version	bigint	NO	0
+column	ord_appointment_item	appointment_item_no	varchar(32)	YES	<null>
+column	ord_appointment_item	appointment_no	varchar(32)	YES	<null>
+column	ord_appointment_item	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	ord_appointment_item	created_by	varchar(64)	YES	<null>
+column	ord_appointment_item	cutoff_at	datetime(3)	YES	<null>
+column	ord_appointment_item	definition_version_no	varchar(32)	YES	<null>
+column	ord_appointment_item	deleted	tinyint	NO	0
+column	ord_appointment_item	entity_no	varchar(32)	YES	<null>
+column	ord_appointment_item	execution_snapshot	json	YES	<null>
+column	ord_appointment_item	id	bigint unsigned	NO	<null>
+column	ord_appointment_item	item_kind	varchar(16)	YES	<null>
+column	ord_appointment_item	qty	decimal(18,6)	NO	0.000000
+column	ord_appointment_item	requested_personnel_no	varchar(32)	YES	<null>
+column	ord_appointment_item	selection_snapshot	json	YES	<null>
+column	ord_appointment_item	sequence_no	int	YES	<null>
+column	ord_appointment_item	sku_no	varchar(32)	YES	<null>
+column	ord_appointment_item	status	varchar(10)	YES	<null>
+column	ord_appointment_item	sub_order_no	varchar(32)	YES	<null>
+column	ord_appointment_item	tenant_no	varchar(32)	YES	<null>
+column	ord_appointment_item	uom	varchar(24)	YES	<null>
+column	ord_appointment_item	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	ord_appointment_item	updated_by	varchar(64)	YES	<null>
+column	ord_appointment_item	version	bigint	NO	0
+column	ord_appointment_revision	action	varchar(24)	YES	<null>
+column	ord_appointment_revision	actor_kind	varchar(32)	YES	<null>
+column	ord_appointment_revision	actor_no	varchar(64)	YES	<null>
+column	ord_appointment_revision	actor_realm	varchar(32)	YES	<null>
+column	ord_appointment_revision	applying_key	varchar(32)	YES	<null>
+column	ord_appointment_revision	appointment_no	varchar(32)	YES	<null>
+column	ord_appointment_revision	arrangement_revision	bigint	YES	<null>
+column	ord_appointment_revision	based_on_revision	bigint	YES	<null>
+column	ord_appointment_revision	change_no	varchar(32)	YES	<null>
+column	ord_appointment_revision	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	ord_appointment_revision	created_by	varchar(64)	YES	<null>
+column	ord_appointment_revision	customer_ref	varchar(64)	YES	<null>
+column	ord_appointment_revision	deleted	tinyint	NO	0
+column	ord_appointment_revision	end_at	datetime(3)	YES	<null>
+column	ord_appointment_revision	entity_no	varchar(32)	YES	<null>
+column	ord_appointment_revision	expires_at	datetime(3)	YES	<null>
+column	ord_appointment_revision	frozen_plan	longtext	YES	<null>
+column	ord_appointment_revision	guest_ref	varchar(64)	YES	<null>
+column	ord_appointment_revision	hold_no	varchar(32)	YES	<null>
+column	ord_appointment_revision	id	bigint unsigned	NO	<null>
+column	ord_appointment_revision	next_retry_at	datetime(3)	YES	<null>
+column	ord_appointment_revision	party_size	int	NO	0
+column	ord_appointment_revision	plan_hash	char(64)	YES	<null>
+column	ord_appointment_revision	policy_version_no	varchar(32)	YES	<null>
+column	ord_appointment_revision	preview_no	varchar(32)	YES	<null>
+column	ord_appointment_revision	reject_code	varchar(64)	YES	<null>
+column	ord_appointment_revision	snapshot	longtext	YES	<null>
+column	ord_appointment_revision	start_at	datetime(3)	YES	<null>
+column	ord_appointment_revision	status	varchar(10)	YES	<null>
+column	ord_appointment_revision	store_no	varchar(32)	YES	<null>
+column	ord_appointment_revision	tenant_no	varchar(32)	YES	<null>
+column	ord_appointment_revision	timezone	varchar(32)	YES	<null>
+column	ord_appointment_revision	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	ord_appointment_revision	updated_by	varchar(64)	YES	<null>
+column	ord_appointment_revision	version	bigint	NO	0
+column	prd_fulfillment_requirement	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	prd_fulfillment_requirement	created_by	varchar(64)	YES	<null>
+column	prd_fulfillment_requirement	definition_version	int	YES	<null>
+column	prd_fulfillment_requirement	deleted	tinyint	NO	0
+column	prd_fulfillment_requirement	duration_min	int	YES	<null>
+column	prd_fulfillment_requirement	entity_no	varchar(32)	YES	<null>
+column	prd_fulfillment_requirement	goods_no	varchar(32)	YES	<null>
+column	prd_fulfillment_requirement	id	bigint unsigned	NO	<null>
+column	prd_fulfillment_requirement	offset_min	int	YES	<null>
+column	prd_fulfillment_requirement	qty	int	NO	0
+column	prd_fulfillment_requirement	requirement_no	varchar(32)	YES	<null>
+column	prd_fulfillment_requirement	requirement_type	varchar(16)	YES	<null>
+column	prd_fulfillment_requirement	resource_type	varchar(24)	YES	<null>
+column	prd_fulfillment_requirement	revision_no	int	YES	<null>
+column	prd_fulfillment_requirement	role_code	varchar(32)	YES	<null>
+column	prd_fulfillment_requirement	selection_rule	varchar(24)	YES	<null>
+column	prd_fulfillment_requirement	sequence_no	int	YES	<null>
+column	prd_fulfillment_requirement	skill_goods_no	varchar(32)	YES	<null>
+column	prd_fulfillment_requirement	sku_no	varchar(32)	YES	<null>
+column	prd_fulfillment_requirement	station_no	varchar(32)	YES	<null>
+column	prd_fulfillment_requirement	store_no	varchar(32)	YES	<null>
+column	prd_fulfillment_requirement	task_role	varchar(16)	YES	<null>
+column	prd_fulfillment_requirement	tenant_no	varchar(32)	YES	<null>
+column	prd_fulfillment_requirement	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	prd_fulfillment_requirement	updated_by	varchar(64)	YES	<null>
+column	prd_fulfillment_requirement	version	bigint	NO	0
+column	prd_service_definition	buffer_after_min	int	NO	0
+column	prd_service_definition	buffer_before_min	int	NO	0
+column	prd_service_definition	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	prd_service_definition	created_by	varchar(64)	YES	<null>
+column	prd_service_definition	definition_version	int	NO	<null>
+column	prd_service_definition	deleted	tinyint	NO	0
+column	prd_service_definition	duration_min	int	NO	<null>
+column	prd_service_definition	entity_no	varchar(32)	NO	<null>
+column	prd_service_definition	goods_no	varchar(32)	NO	<null>
+column	prd_service_definition	id	bigint unsigned	NO	<null>
+column	prd_service_definition	notes	json	YES	<null>
+column	prd_service_definition	published_at	datetime(3)	YES	<null>
+column	prd_service_definition	published_by	varchar(64)	YES	<null>
+column	prd_service_definition	schema_version	int	NO	1
+column	prd_service_definition	sku_no	varchar(32)	NO	
+column	prd_service_definition	snapshot_hash	char(64)	YES	<null>
+column	prd_service_definition	source_ref	varchar(64)	YES	<null>
+column	prd_service_definition	status	varchar(10)	NO	ACTIVE
+column	prd_service_definition	steps	json	YES	<null>
+column	prd_service_definition	store_no	varchar(32)	YES	<null>
+column	prd_service_definition	tenant_no	varchar(32)	NO	MAIN
+column	prd_service_definition	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	prd_service_definition	updated_by	varchar(64)	YES	<null>
+column	prd_service_definition	version	bigint	NO	0
+unique	ord_appointment	PRIMARY	id
+unique	ord_appointment	uk_bty_appointment_1	tenant_no,entity_no,appointment_no
+unique	ord_appointment	uk_ord_appointment_tenant_no_entity_no_work_order_n	tenant_no,entity_no,work_order_no
+unique	ord_appointment_command	PRIMARY	id
+unique	ord_appointment_command	uk_ord_appointment_command_key	tenant_no,entity_no,request_key
+unique	ord_appointment_command	uk_ord_appointment_command_no	tenant_no,entity_no,command_no
+unique	ord_appointment_item	PRIMARY	id
+unique	ord_appointment_item	uk_bty_appointment_item_1	tenant_no,entity_no,appointment_item_no
+unique	ord_appointment_revision	PRIMARY	id
+unique	ord_appointment_revision	uk_bty_appointment_arrangement_1	tenant_no,entity_no,appointment_no,arrangement_revision
+unique	ord_appointment_revision	uk_ord_appointment_revision_tenant_no_entity_no_applying_key	tenant_no,entity_no,applying_key
+unique	ord_appointment_revision	uk_ord_appointment_revision_tenant_no_entity_no_change_no	tenant_no,entity_no,change_no
+unique	ord_appointment_revision	uk_ord_appointment_revision_tenant_no_entity_no_preview_no	tenant_no,entity_no,preview_no
+unique	prd_fulfillment_requirement	PRIMARY	id
+unique	prd_fulfillment_requirement	uk_prd_fulfillment_requirement_requirement__revision_no	requirement_no,revision_no
+unique	prd_service_definition	PRIMARY	id
+unique	prd_service_definition	uk_prd_service_definition_source	tenant_no,goods_no,source_ref,sku_no
+unique	prd_service_definition	uk_prd_service_definition_version	tenant_no,goods_no,definition_version,sku_no
