@@ -156,7 +156,7 @@ column	bty_service_execution_stock_intent	pending_reason	varchar(64)	YES	<null>
 column	bty_service_execution_stock_intent	source_fence_revision	bigint	NO	<null>
 column	bty_service_execution_stock_intent	observation_epoch	bigint	NO	<null>
 column	bty_service_step	id	bigint unsigned	NO	<null>
-column	bty_service_step	tenant_no	varchar(32)	NO	<null>
+column	bty_service_step	tenant_no	varchar(32)	NO	MAIN
 column	bty_service_step	entity_no	varchar(32)	NO	<null>
 column	bty_service_step	step_no	varchar(32)	NO	<null>
 column	bty_service_step	task_no	varchar(32)	NO	<null>

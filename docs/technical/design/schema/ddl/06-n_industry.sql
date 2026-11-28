@@ -633,7 +633,7 @@ CREATE TABLE `ind_config_revision` (
 
 CREATE TABLE `bty_service_step` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体编号',
   `step_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '步骤编号',
   `task_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '所属服务任务编号（一个项目的执行）',

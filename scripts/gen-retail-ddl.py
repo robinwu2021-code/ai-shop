@@ -141,6 +141,8 @@ REPLACE_COLUMNS = {
     ('ord_appointment', 'cancel_reason'): "`cancel_reason` varchar(500) DEFAULT NULL COMMENT '取消或爽约原因'",
     ('ord_appointment_revision', 'status'): "`status` varchar(10) DEFAULT NULL COMMENT '版本状态：DRAFT 草稿、APPLYING 在途（资源命令已发）、"
                                             "CONFIRMED 已生效、REJECTED 资源拒绝、RELEASING 待释放、SUPERSEDED 已被新版取代、EXPIRED 草稿过期、DISCARDED 已放弃'",
+    # 租户号默认 MAIN：实体为空时插入不带这一列，没有默认值就写不进去（与行业库其余表对齐；餐饮的 11 张在定稿 DDL 里已改）
+    ('bty_service_step', 'tenant_no'): "`tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号'",
     # 美业服务参与并入指派表（B-4）：对象类型加 TASK
     ('ind_assignment', 'target_type'): "`target_type` varchar(24) DEFAULT NULL COMMENT '指派对象类型：VISIT 到店单、"
                                        "ITEM 订单行、UNIT 履约单元、APPOINTMENT_ITEM 预约项目行、TASK 美业服务任务'",

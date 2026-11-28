@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.food.config.FoodIndustryTables;
 import ai.neargo.shop.food.dto.ClearCheckReq;
@@ -15,7 +16,11 @@ import ai.neargo.shop.food.dto.CreateTableReq;
 import ai.neargo.shop.food.dto.OpenCheckReq;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.dto.TableVersionReq;
+import ai.neargo.shop.food.dto.ServiceSlotContracts.ClaimReq;
+import ai.neargo.shop.food.dto.ServiceSlotContracts.CreateReq;
+import ai.neargo.shop.food.dto.ServiceSlotContracts.SlotVO;
 import ai.neargo.shop.food.service.CheckService;
+import ai.neargo.shop.food.service.ServiceSlotService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.service.impl.CheckServiceImpl;
@@ -29,6 +34,8 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.test.util.AopTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
@@ -36,6 +43,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -293,6 +301,44 @@ class FoodCrossDomainDatabaseTest {
                     check.checkNo())).isGreaterThan(check.version());
             assertThat(s.checks().combineTables("E", "A", check.checkNo(), "actor", req, "combine")
                     .operation().operationNo()).isEqualTo(done.operation().operationNo());
+        });
+    }
+
+    private SlotVO slot(AssertableApplicationContext c, TransactionTemplate tradeTx) {
+        return tradeTx.execute(t -> c.getBean(ServiceSlotService.class).create("E", "A", "actor",
+                new CreateReq(Instant.parse("2099-01-01T12:00:00Z"), Instant.parse("2099-01-01T13:00:00Z"),
+                        Instant.parse("2099-01-01T10:00:00Z"), Instant.parse("2099-01-01T11:00:00Z"),
+                        new BigDecimal("2.000000"), "PORTION"), "slot"));
+    }
+
+    /**
+     * 时段预占先在行业库提交；调用方的订单事务回滚时由回滚补偿撤回（TDD §6「时段容量」已知缺口 ①）。
+     * 两库分开时预占不会随订单事务一起回滚，留不留下预占全看补偿。
+     */
+    @Test
+    void capacityReservationIsReleasedWhenTheTradeTransactionRollsBack() {
+        runner().run(c -> {
+            store(c);
+            var tradeTx = new TransactionTemplate(
+                    c.getBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class));
+            var slots = c.getBean(ServiceSlotService.class);
+            var slot = slot(c, tradeTx);
+            assertThatThrownBy(() -> tradeTx.execute(t -> {
+                slots.reserve("E", "A", "actor", new ClaimReq(slot.slotNo(), "CART-RB", BigDecimal.ONE), "rb");
+                throw new IllegalStateException("order failed");
+            })).hasMessage("order failed");
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_capacity_claim WHERE source_no='CART-RB'"
+                    + " AND status='RESERVED'", Long.class)).isZero();
+            assertThat(ind.queryForObject("SELECT reserved_qty FROM fnb_service_slot WHERE slot_no=?",
+                    BigDecimal.class, slot.slotNo())).isZero();
+            // 反证：订单事务提交时预占留在行业库。
+            tradeTx.execute(t -> slots.reserve("E", "A", "actor",
+                    new ClaimReq(slot.slotNo(), "CART-OK", BigDecimal.ONE), "ok"));
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_capacity_claim WHERE source_no='CART-OK'"
+                    + " AND status='RESERVED'", Long.class)).isOne();
+            assertThat(ind.queryForObject("SELECT reserved_qty FROM fnb_service_slot WHERE slot_no=?",
+                    BigDecimal.class, slot.slotNo())).isEqualByComparingTo("1");
+            assertThat(tableExists(primary, "fnb_capacity_claim")).isFalse();
         });
     }
 

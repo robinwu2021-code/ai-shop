@@ -353,7 +353,7 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
   - 去掉时段服务的永久命令回执：预占按来源号、转换按目标状态、建时段按请求键派生的时段号查回。
   - 补做：`recoverBindings`（来源购物车已接单、容量仍预占未绑批次超过两分钟的）随定时出品任务每轮执行。
   - 测试：新增 `FoodBusinessOperationsPersistenceTest#reservationIsReleasedWhenTheCallingOrderTransactionRollsBack`；`CatalogOperationsAcceptanceTest` 建时段不再写回执的断言改为 0。food-core 758 个通过。
-  - 已知缺口：① 测试里两个句柄同库，回滚补偿与提交后写入的分库行为要等「同库不同池」测试（P0-6）覆盖；② 购物车放弃、到店单或预点单失效而没走释放的预占，目前没有按来源的释放扫描（来源有购物车、到店单、预点单、延时事件四种，需按来源分别判断）。
+  - 已知缺口：① ~~测试里两个句柄同库，回滚补偿与提交后写入的分库行为未覆盖~~ ✅ 2026-11-28 由 `FoodCrossDomainDatabaseTest#capacityReservationIsReleasedWhenTheTradeTransactionRollsBack` 在分库下覆盖（订单事务回滚时预占撤回、容量复原；提交时预占留在行业库）；② 购物车放弃、到店单或预点单失效而没走释放的预占，目前没有按来源的释放扫描（来源有购物车、到店单、预点单、延时事件四种，需按来源分别判断）。
 
 ### 每个库一个数据源（2026-11-27）
 
@@ -454,7 +454,7 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
   宿主端口只 mock 了 `StoreCardQueryPort`，平台发件箱照应用接在主库。
   **发现的缺陷**：行业库 11 张餐饮表的 `tenant_no` 没有默认值（取自设计稿；其中 8 张非空）。`BaseEntity.tenantNo` 不在插入填充里，为空时插入语句不带这一列，绑到新库后建区域、建桌台、排号、寄存等直接报「tenant_no 没有默认值」。`V2` 第六节对齐行业库其余表，改为 `DEFAULT 'MAIN'`，可空性不变；`gen.py` 重新生成部署脚本（三个产物各 11 行），定稿 DDL 与设计 DDL 同步这 11 行。设计 DDL 的生成器要 ai-shop-slim 的基础 DDL，本机没有，未跑 `--check`；餐饮表在生成器里是原样复制定稿，替换结果与生成一致。**.61 已执行过的 `n_industry` 同样缺这个默认值**：餐饮表为空，重跑 `deploy/ume/food-industry-cutover/run.sh apply` 即可，须用户批准。美业 `bty_service_step` 同样非空无默认，归美业处理。
   测试：food-core 767 个（跳过 60 个仅 MySQL 用例）、food-web 259 个无失败。一次性 MySQL 下跑 food-core 全量 767 个：31 个失败，在改动前的 HEAD 上逐条相同（`FoodPrimaryDatabaseTest` 13、`DiningChannelNativeSourceTest` 6 等，多为旧主库夹具与校验），本次未新增。
-- 待做：§8-Q3；.61 重跑餐饮行业库脚本（补 `tenant_no` 默认值，须批准）；时段容量回滚补偿的分库测试（§6「已知缺口 ①」）。
+- 待做：§8-Q3；.61 重跑餐饮行业库脚本（补 `tenant_no` 默认值，须批准，用户 11-28 定先不动）；按来源释放预占的扫描（§6「已知缺口 ②」）。
 
 ### 事务拆分记录
 
