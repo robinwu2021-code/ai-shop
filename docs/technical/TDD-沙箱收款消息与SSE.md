@@ -283,3 +283,7 @@ MySQL 9 已运行 HTTP、原生存储和正式环境隔离的 17 项回归，全
 - `PaymentCollectionFact` 和 `PaymentCollectionProperties` 绑定测试来源及门店坐标。
 - `PaymentCollectionServiceImpl` 核验固定金额和渠道，并让挂账、回执和通知投递记录加入同一事务。
 - `PaymentCollectionHttpMysqlTest` 验证未开通、非测试渠道和挂账失败均不能生成收据。
+
+### 2026-11-29 新平台授权回归
+
+本地 MySQL 9 夹具按 `mch_grant` 与 `mch_role_point` 授权，保留同门店可读、跨门店拒绝、撤权后消息隔离、回执回滚和幂等断言。登录、门店授权、回执与零售下单共 43 项通过。

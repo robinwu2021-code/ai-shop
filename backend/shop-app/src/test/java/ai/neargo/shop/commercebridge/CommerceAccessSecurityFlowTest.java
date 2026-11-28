@@ -372,9 +372,8 @@ class CommerceAccessSecurityFlowTest {
             // holds
             // the exact lock used by entitlement changes until the actual service transaction
             // commits.
-            f.jdbc.update(
-                    "INSERT INTO mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                            + " VALUES ('MA','S','VIEWER',NOW(),NOW())");
+            new StoreRoleGrants(f.jdbc).grant("S", "MA", "VIEWER", "SYSTEM");
+            new RolePointStore(f.jdbc).replace("M", "VIEWER", Set.of("biz:store"));
             f.jdbc.update(
                     "INSERT INTO mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
                             + " VALUES ('M','VIEWER','view','[\"biz:store\"]',NOW(),NOW())");
@@ -469,9 +468,9 @@ class CommerceAccessSecurityFlowTest {
                         mock(PickupQueryPort.class),
                         f.mybatis.getMapper(MchAccountMapper.class),
                         f.mybatis.getMapper(MchStoreMapper.class),
-                        org.mockito.Mockito.mock(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.class),
+                        new StoreRoleGrants(f.jdbc),
                         f.mybatis.getMapper(MchRoleMapper.class),
-                        new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc));
+                        new RolePointStore(f.jdbc));
         var sessions = new DbAccountSessionVerifier(f.dao, f.loader, f.clock, f.manager);
         var qualification = mock(QualificationPort.class);
         web.setServletContext(new MockServletContext());
@@ -552,7 +551,7 @@ class CommerceAccessSecurityFlowTest {
                     b.registerSingleton("qualificationRows", f.mybatis.getMapper(ai.neargo.shop.merchant.mapper.MerchantMappers.QualificationMapper.class));
                     b.registerSingleton("roleRows", f.mybatis.getMapper(MchRoleMapper.class));
                     b.registerSingleton(
-                            "storeRoleRows", org.mockito.Mockito.mock(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.class));
+                            "storeRoleRows", new StoreRoleGrants(f.jdbc));
                     b.registerSingleton("communities", f.mybatis.getMapper(CommunityMapper.class));
                     b.registerSingleton(
                             "pickupPoints", f.mybatis.getMapper(PickupPointMapper.class));
