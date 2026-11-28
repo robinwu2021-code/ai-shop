@@ -1,5 +1,7 @@
 -- 账务结算库 n_settle：建库建表。由字段数据生成，不要手改。
 -- 字段是草案；保留的表带上了原表里列都还在的索引，新建的表只有主键。
+-- 连锁（连锁-交接 §3.1 §3.3 D14）的列与注释已按 .61 实际结构补进本文件（2026-11-29，平台换表会话）；
+-- 本文件由 ai-shop-slim 字段数据生成，这几处还要回补到 slim 生成源，否则下次重新生成会丢。
 
 CREATE DATABASE IF NOT EXISTS `n_settle` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `n_settle`;
@@ -91,7 +93,7 @@ CREATE TABLE `stl_settlement` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
   `settlement_no` varchar(32) DEFAULT NULL COMMENT '结算单号',
-  `settlement_type` varchar(24) DEFAULT NULL COMMENT '结算类型：CASH_PERIOD 现金账期结算 / SV_CLEARING 储值跨店清分 / POINTS_STORE 积分门店对账 / DAILY_CLOSE 日结 / BRAND_COST 品牌费用分摊 / CHANNEL_STATEMENT 渠道对账单',
+  `settlement_type` varchar(24) DEFAULT NULL COMMENT '结算类型：CASH_PERIOD 现金账期结算 / SV_CLEARING 储值跨店清分 / COUPON_CLEARING 连锁券跨店清分 / POINTS_STORE 积分门店对账 / DAILY_CLOSE 日结 / BRAND_COST 连锁费用分摊 / CHANNEL_STATEMENT 渠道对账单',
   `payer_entity_no` varchar(32) DEFAULT NULL COMMENT '付款方主体编号',
   `payee_entity_no` varchar(32) DEFAULT NULL COMMENT '收款方主体编号（现金账期结算即商家）',
   `store_no` varchar(32) DEFAULT NULL COMMENT '门店号（门店级对账与日结用）',
@@ -145,7 +147,7 @@ CREATE TABLE `stl_settlement_line` (
   `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
   `line_no` varchar(32) DEFAULT NULL COMMENT '明细编号',
   `settlement_no` varchar(32) DEFAULT NULL COMMENT '所属结算单号；为空表示还没入单',
-  `line_type` varchar(24) DEFAULT NULL COMMENT '明细类型：ORDER 订单结算 / REFUND 退款冲减 / SV_CLEARING 储值清分 / POINTS 积分核销 / CLOSE_METRIC 日结指标 / BRAND_COST 品牌费用 / CHANNEL_LINE 渠道账单行',
+  `line_type` varchar(24) DEFAULT NULL COMMENT '明细类型：ORDER 订单结算 / REFUND 退款冲减 / SV_CLEARING 储值清分 / COUPON_CLEARING 连锁券清分 / POINTS 积分核销 / CLOSE_METRIC 日结指标',
   `source_type` varchar(24) DEFAULT NULL COMMENT '来源单据类型',
   `source_no` varchar(32) DEFAULT NULL COMMENT '来源单号（清分号、头寸号、事件号等）',
   `order_no` varchar(32) DEFAULT NULL COMMENT '订单号',
@@ -215,6 +217,7 @@ CREATE TABLE `stl_settlement_line` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  `issuer_no` varchar(64) DEFAULT NULL COMMENT '清分所属发行方（储值、连锁券）',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='结算明细：每一笔来源';
 

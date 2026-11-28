@@ -1,5 +1,7 @@
 -- 会员营销库 n_member：建库建表。由字段数据生成，不要手改。
 -- 字段是草案；保留的表带上了原表里列都还在的索引，新建的表只有主键。
+-- 连锁（连锁-交接 §3.1 D11、§3.3 D9、D10、D14）的列与注释已按 .61 实际结构补进本文件（2026-11-29，平台换表会话）；
+-- 本文件由 ai-shop-slim 字段数据生成，这几处还要回补到 slim 生成源，否则下次重新生成会丢。
 
 CREATE DATABASE IF NOT EXISTS `n_member` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `n_member`;
@@ -352,6 +354,7 @@ CREATE TABLE `pmt_activity` (
   `store_no` varchar(32) DEFAULT NULL COMMENT '空 = 全部门店；有值 = 只在这家店生效',
   `management_no` varchar(32) DEFAULT NULL COMMENT '商户集团号（mch_group）；连锁（品牌）活动才有',
   `brand_no` varchar(32) DEFAULT NULL COMMENT '品牌活动所属品牌',
+  `issuer_no` varchar(64) DEFAULT NULL COMMENT '连锁活动的发行方号（sv_issuer）；结算主体从发行方当前版本推出',
   `name` varchar(128) DEFAULT NULL COMMENT '活动名称',
   `goal` varchar(16) DEFAULT NULL COMMENT '经营目标：ACQUIRE 拉新 / WAKEUP 唤回 / CLEAR 清库存 / BASKET 提客单，只影响创建入口与默认值',
   `scene` varchar(24) DEFAULT NULL COMMENT '适用场景：ORDER 下单 / ENTITLEMENT_GRANT 发放卡券 / RECHARGE 储值',
@@ -381,7 +384,7 @@ CREATE TABLE `pmt_activity` (
   `budget_used_minor` bigint DEFAULT NULL COMMENT '已用预算',
   `invited_count` int DEFAULT NULL COMMENT 'FISSION：累计邀请人数',
   `converted_count` int DEFAULT NULL COMMENT 'FISSION：被邀请人中完成首单的人数',
-  `owner` varchar(16) DEFAULT NULL COMMENT '活动发起方：MERCHANT 商家 / PLATFORM 平台',
+  `owner` varchar(16) DEFAULT NULL COMMENT '活动发起方：MERCHANT 商家 / PLATFORM 平台 / BRAND 连锁',
   `platform_share_bp` int DEFAULT NULL COMMENT '平台出资占优惠额的万分比：10000 全额 / 5000 一半 / 0 不出；商家活动为空',
   `enroll_deadline` bigint DEFAULT NULL COMMENT '平台活动报名截止（毫秒）',
   `enroll_rule` text NULL COMMENT '平台活动报名门槛 JSON：最低评分、无违规天数、类目、城市',
@@ -708,13 +711,15 @@ CREATE TABLE `ent_template` (
   `kind` varchar(24) DEFAULT NULL COMMENT '卡券类别：ORDER_COUPON 优惠券 / STORE_EXCHANGE 到店兑换券 / PAID_CARD 次卡 / STORED_VALUE 储值卡',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '商家或平台主体',
   `store_no` varchar(32) DEFAULT NULL COMMENT '储值卡：所属门店方案；空 = 主体通用',
-  `issuer_no` varchar(64) DEFAULT NULL COMMENT '储值卡：发行方号（sv_issuer）',
+  `issuer_no` varchar(64) DEFAULT NULL COMMENT '发行方号（sv_issuer）：储值卡、连锁券',
   `activity_no` varchar(32) DEFAULT NULL COMMENT '储值卡：由储值活动档位产生时的活动号',
   `management_no` varchar(32) DEFAULT NULL COMMENT '连锁券：商户集团号（mch_group）',
   `brand_no` varchar(32) DEFAULT NULL COMMENT '品牌券：品牌号',
   `cost_rule_version_no` varchar(32) DEFAULT NULL COMMENT '品牌券：采用的成本分摊规则版本号',
   `title` varchar(100) DEFAULT NULL COMMENT '卡券标题',
   `funder` varchar(16) DEFAULT NULL COMMENT '出资方：MERCHANT 商家 / PLATFORM 平台，分账扣谁的钱',
+  `cost_bearing` varchar(16) DEFAULT NULL COMMENT '连锁券成本承担：ISSUER 发行方全担 / REDEEMING_ENTITY 核销主体自担 / SPLIT 按比例',
+  `cost_ratio_bp` int DEFAULT NULL COMMENT 'SPLIT 时发行方承担比例（万分比）',
   `currency` varchar(8) DEFAULT NULL COMMENT '币种',
   `benefit_mode` varchar(24) DEFAULT NULL COMMENT '权益形式：CASH 现金抵扣 / PERCENT 折扣 / FREE_SHIP 免运费 / GIFT 兑换 / SERVICE_UNITS 服务次数 / STORED_VALUE 储值金额',
   `benefit_value` bigint DEFAULT NULL COMMENT 'CASH 面额 / PERCENT 应付万分比（8500=八五折）/ 其余 0',
@@ -1066,7 +1071,7 @@ CREATE TABLE `sv_issuer` (
   `effective_from` datetime(3) DEFAULT NULL COMMENT '本版生效开始时间（UTC）',
   `effective_to` datetime(3) DEFAULT NULL COMMENT '本版生效结束时间，被新版取代时写入',
   `issue_stopped` tinyint DEFAULT NULL COMMENT '已停止新发行（原 ISSUE_STOPPED 状态），存量仍可核销',
-  `scope_type` varchar(24) DEFAULT NULL COMMENT '发行范围：BRAND 品牌 / STORE 单店',
+  `scope_type` varchar(24) DEFAULT NULL COMMENT '发行范围：BRAND 连锁 / STORE 单店 / PLATFORM 平台',
   `scope_no` varchar(32) DEFAULT NULL COMMENT '品牌号或门店号',
   `name` varchar(64) DEFAULT NULL COMMENT '发行方名称（本版）',
   `settlement_entity_no` varchar(32) DEFAULT NULL COMMENT '结算责任主体',
@@ -1085,6 +1090,7 @@ CREATE TABLE `sv_issuer` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  `instruments` varchar(64) NOT NULL DEFAULT 'STORED_VALUE' COMMENT '本发行方管的权益：STORED_VALUE 储值、COUPON 券，逗号分隔',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='储值发行方：谁发的储值，每行一版，带结算主体、清分方式、生效起止';
 
