@@ -18,15 +18,43 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 
 /** Shared read-only platform write contract extracted from restaurant validation; never executes migrations. */
 public final class PlatformWritePrerequisites {
+    private static final Set<String> REQUEST_RECEIPT = Set.of("sys_idempotent");
+    private static final Set<String> OUTBOX_TABLES =
+            Set.of("sys_outbox", "sys_outbox_stream", "sys_outbox_delivery", "sys_outbox_operation");
+    private static final Set<String> ALL_TABLES =
+            Set.of("sys_idempotent", "sys_outbox", "sys_outbox_stream", "sys_outbox_delivery", "sys_outbox_operation");
+
+    private final DataSource outboxSource;
+
+    /** Use the caller's persisted schema for the existing shared topology. */
+    public PlatformWritePrerequisites() {
+        this(null);
+    }
+
+    /** Check the independent event schema without moving the caller's request-receipt owner. */
+    public PlatformWritePrerequisites(DataSource outboxSource) {
+        this.outboxSource = outboxSource;
+    }
+
     /** Returns actionable missing fields/unique identities without changing a shared database. */
     public List<String> missing(DataSource source) {
+        List<String> result = new ArrayList<>();
+        if (outboxSource == null || outboxSource == source) {
+            inspect(source, ALL_TABLES, result);
+        } else {
+            inspect(source, REQUEST_RECEIPT, result);
+            inspect(outboxSource, OUTBOX_TABLES, result);
+        }
+        Collections.sort(result);
+        return List.copyOf(result);
+    }
+
+    private static void inspect(DataSource source, Set<String> tables, List<String> missing) {
         Connection connection = DataSourceUtils.getConnection(source);
         try {
-            Map<String, Set<String>> actual = columns(connection);
-            List<String> missing = new ArrayList<>(missingCoreCapabilities(actual));
+            Map<String, Set<String>> actual = columns(connection, tables);
+            missing.addAll(missingCoreCapabilities(actual, tables));
             missing.addAll(missingCoreUniqueKeys(connection, actual));
-            Collections.sort(missing);
-            return List.copyOf(missing);
         } finally {
             // Retain the caller's transaction connection and its read/write state.
             DataSourceUtils.releaseConnection(connection, source);
@@ -41,7 +69,7 @@ public final class PlatformWritePrerequisites {
         }
     }
 
-    private static List<String> missingCoreCapabilities(Map<String, Set<String>> actual) {
+    private static List<String> missingCoreCapabilities(Map<String, Set<String>> actual, Set<String> tables) {
         Map<String, String> contract = Map.of(
             "sys_idempotent", "id idem_key endpoint user_no result_json created_at expire_at request_hash",
             "sys_outbox", "id event_no aggregate_type aggregate_id event_type payload status retry_count "
@@ -58,6 +86,7 @@ public final class PlatformWritePrerequisites {
                     + "created_at");
         List<String> missing = new ArrayList<>();
         contract.forEach((table, fields) -> {
+            if (!tables.contains(table)) return;
             if (!actual.containsKey(table)) missing.add(table);
             else for (String field : fields.split(" "))
                 if (!actual.get(table).contains(field)) missing.add(table + "." + field);
@@ -99,7 +128,7 @@ public final class PlatformWritePrerequisites {
         return missing;
     }
 
-    private static Map<String, Set<String>> columns(Connection connection) {
+    private static Map<String, Set<String>> columns(Connection connection, Set<String> required) {
         try {
             var metadata = connection.getMetaData();
             Map<String, Set<String>> result = new TreeMap<>();
@@ -107,6 +136,7 @@ public final class PlatformWritePrerequisites {
                     "%", new String[]{"TABLE"})) {
                 while (tables.next()) {
                     String table = tables.getString("TABLE_NAME");
+                    if (!required.contains(table.toLowerCase(Locale.ROOT))) continue;
                     Set<String> fields = new TreeSet<>();
                     try (var columns = metadata.getColumns(connection.getCatalog(), connection.getSchema(),
                             table, "%")) {

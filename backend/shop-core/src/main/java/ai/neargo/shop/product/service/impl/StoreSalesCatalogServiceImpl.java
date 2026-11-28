@@ -57,6 +57,7 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
     private final GoodsQueryPort quotes;
     private final RequestIdempotencyPort idempotency;
     private final DataSource source;
+    private final PlatformWritePrerequisites writePrerequisites;
     private final ObjectMapper json;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
@@ -66,12 +67,14 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
             RequestIdempotencyPort idempotency,
             // 商品库句柄（第 4 批）：与交易绑同一个数据源名时就是同一个连接池，结账事务里的 hasResource 判据照旧成立
             @Qualifier(ModuleDataSources.PRODUCT_DATA_SOURCE) DataSource source, ObjectMapper json,
-            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
+            ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
         this.catalogs = catalogs;
         this.stores = stores;
         this.quotes = quotes;
         this.idempotency = idempotency;
         this.source = source;
+        this.writePrerequisites = writePrerequisites.getIfAvailable(PlatformWritePrerequisites::new);
         this.json = json;
         writes = new TransactionTemplate(manager);
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -160,7 +163,7 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
         try { validateProducts(entityNo, storeNo, request); }
         catch (RuntimeException unavailable) { failure = unavailable; }
         RuntimeException productFailure = failure;
-        new PlatformWritePrerequisites().require(source);
+        writePrerequisites.require(source);
         String endpoint = IdempotencyScope.endpoint("PRODUCT", "PUBLISH_STORE_CATALOG", entityNo, storeNo);
         String hash = hash(request.validFrom().toLocalDateTime(), payload);
         String requestHash = IdempotencyScope.requestHash(request.expectedRevision().toString(), hash);

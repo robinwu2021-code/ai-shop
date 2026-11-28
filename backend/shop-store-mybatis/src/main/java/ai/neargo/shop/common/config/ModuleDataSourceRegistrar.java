@@ -92,8 +92,7 @@ public class ModuleDataSourceRegistrar implements ImportBeanDefinitionRegistrar,
         if (source.getUrl() == null || source.getUrl().isBlank()) {
             throw new IllegalStateException("shop.datasources." + name + ".url 没有配置");
         }
-        rejectLegacy(name, source.getUrl(), environment.getProperty("shop.legacy-databases", String[].class,
-                ModuleDataSources.LEGACY_DATABASES.toArray(String[]::new)));
+        rejectLegacyTarget("shop.datasources." + name, source.getUrl(), environment);
         String dataSource = ModuleDataSources.dataSource(name);
         if (registry.containsBeanDefinition(dataSource)) {
             return;   // 注册器会被每个引入它的配置类各触发一次（平台装配、支付装配），只登记一遍
@@ -113,11 +112,16 @@ public class ModuleDataSourceRegistrar implements ImportBeanDefinitionRegistrar,
      * 具名数据源不准指向旧库（{@link ModuleDataSources#LEGACY_DATABASES}）：只认 JDBC 地址里的库名，
      * 比较不分大小写。命中就拒绝启动，而不是让业务悄悄读写旧库。
      */
-    static void rejectLegacy(String name, String url, String[] legacy) {
+    public static void rejectLegacyTarget(String property, String url, Environment environment) {
+        rejectLegacy(property, url, environment.getProperty("shop.legacy-databases", String[].class,
+                ModuleDataSources.LEGACY_DATABASES.toArray(String[]::new)));
+    }
+
+    static void rejectLegacy(String property, String url, String[] legacy) {
         String database = databaseOf(url);
         for (String old : legacy) {
             if (old != null && old.trim().equalsIgnoreCase(database)) {
-                throw new IllegalStateException("shop.datasources." + name + " 指向旧库 " + database
+                throw new IllegalStateException(property + " 指向旧库 " + database
                         + "：业务不再访问旧库，请改成新库（n_*）的地址");
             }
         }

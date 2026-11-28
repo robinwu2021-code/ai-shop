@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.config;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.config.PlatformWritePrerequisites;
 import ai.neargo.shop.common.config.IndustryTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
@@ -11,6 +12,7 @@ import javax.sql.DataSource;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
@@ -60,9 +62,10 @@ public class FoodPersistenceConfiguration {
     @DependsOnDatabaseInitialization
     FoodSchemaReady foodSchemaReady(@Qualifier("dataSource") DataSource dataSource,
             @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource trade,
-            @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) DataSource industry, FoodProperties properties) {
-        FoodSchemaReady schema =
-                new FoodSchemaValidator().initialize(dataSource, trade, industry, properties.migration().mode());
+            @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) DataSource industry, FoodProperties properties,
+            ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
+        var validator = new FoodSchemaValidator(writePrerequisites.getIfAvailable(PlatformWritePrerequisites::new));
+        FoodSchemaReady schema = validator.initialize(dataSource, trade, industry, properties.migration().mode());
         if (!schema.ready()) throw new IllegalStateException("Food prerequisites missing: " + schema.missingCapabilities());
         return schema;
     }

@@ -21,6 +21,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
@@ -52,6 +54,7 @@ import javax.sql.DataSource;
 @EnabledIfEnvironmentVariable(named = "FOOD_TEST_DISPOSABLE", matches = "true")
 class FoodPrimaryDatabaseTest {
     private String database;
+    private String industryDatabase;
     private DataSource source;
     private JdbcTemplate sql;
     private final FoodSchemaValidator validator = new FoodSchemaValidator();
@@ -79,6 +82,7 @@ class FoodPrimaryDatabaseTest {
     @AfterEach
     void dropDatabase() {
         DataScopeContext.clear();
+        if (industryDatabase != null) new JdbcTemplate(admin()).execute("DROP DATABASE " + industryDatabase);
         if (database != null) new JdbcTemplate(admin()).execute("DROP DATABASE " + database);
     }
 
@@ -699,16 +703,13 @@ class FoodPrimaryDatabaseTest {
         var adminSql = new JdbcTemplate(admin());
         adminSql.execute("CREATE DATABASE " + tradeDatabase);
         try {
-            for (String table : List.of("fnb_order_batch", "fnb_channel_order_source", "fnb_channel_import_guard")) {
+            for (String table : List.of("prd_goods", "ord_order", "fnb_order_batch", "fnb_channel_order_source",
+                    "fnb_channel_import_guard")) {
                 tradeSql.execute("CREATE TABLE " + table + " LIKE " + database + "." + table);
             }
             tradeSql.execute("ALTER TABLE fnb_channel_order_source DROP COLUMN core_acceptance_snapshot");
             tradeSql.execute("ALTER TABLE fnb_channel_import_guard DROP INDEX uk_fnb_channel_import_guard");
-            runner().withPropertyValues(
-                            "shop.datasources.trade-probe.url=" + trade.getUrl(),
-                            "shop.datasources.trade-probe.username=" + trade.getUsername(),
-                            "shop.datasources.trade-probe.password=" + trade.getPassword(),
-                            "shop.modules.trade.datasource=trade-probe")
+            withIndustryDatabase(runnerWithTrade(trade))
                     .run(context -> {
                         assertThat(context).hasFailed();
                         assertThat(context.getStartupFailure())
@@ -726,15 +727,61 @@ class FoodPrimaryDatabaseTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"prd_goods", "ord_order"})
+    void rejectsMissingTradeFactEvenWhenPrimaryCopyExists(String missingFact) {
+        String tradeDatabase = database + "_trade";
+        var credentials = (DriverManagerDataSource) source;
+        var trade = new DriverManagerDataSource(
+                credentials.getUrl() + "_trade", credentials.getUsername(), credentials.getPassword());
+        var adminSql = new JdbcTemplate(admin());
+        adminSql.execute("CREATE DATABASE " + tradeDatabase);
+        try {
+            String existingFact = "prd_goods".equals(missingFact) ? "ord_order" : "prd_goods";
+            new JdbcTemplate(trade).execute("CREATE TABLE " + existingFact + " LIKE " + database + "." + existingFact);
+            runnerWithTrade(trade).run(context -> {
+                assertThat(context).hasFailed();
+                assertThat(context.getStartupFailure()).hasRootCauseMessage("missing trade fact: " + missingFact);
+            });
+        } finally {
+            adminSql.execute("DROP DATABASE " + tradeDatabase);
+        }
+    }
+
+    private ApplicationContextRunner runnerWithTrade(DriverManagerDataSource trade) {
+        return runner().withPropertyValues(
+                "shop.datasources.trade-probe.url=" + trade.getUrl(),
+                "shop.datasources.trade-probe.username=" + trade.getUsername(),
+                "shop.datasources.trade-probe.password=" + trade.getPassword(),
+                "shop.modules.trade.datasource=trade-probe");
+    }
+
+    private ApplicationContextRunner withIndustryDatabase(ApplicationContextRunner contextRunner) {
+        var credentials = (DriverManagerDataSource) source;
+        var industry = new DriverManagerDataSource(
+                credentials.getUrl() + "_industry", credentials.getUsername(), credentials.getPassword());
+        new JdbcTemplate(admin()).execute("CREATE DATABASE " + database + "_industry");
+        industryDatabase = database + "_industry";
+        new ResourceDatabasePopulator(
+                        new ClassPathResource("db/n_industry/V1__industry_design.sql"),
+                        new ClassPathResource("db/n_industry/V2__industry_supplement.sql"))
+                .execute(industry);
+        return contextRunner.withPropertyValues(
+                "shop.datasources.industry-probe.url=" + industry.getUrl(),
+                "shop.datasources.industry-probe.username=" + industry.getUsername(),
+                "shop.datasources.industry-probe.password=" + industry.getPassword(),
+                "shop.modules.industry.datasource=industry-probe");
+    }
+
     @Test
     void missingCoreCapabilitiesBlockMappers() {
         appliedFood();
         sql.execute("DROP TABLE sys_outbox_delivery");
-        var ready = validator.initialize(source, FoodProperties.MigrationMode.VALIDATE);
-        assertThat(ready.validated()).isTrue();
-        assertThat(ready.ready()).isFalse();
-        assertThat(ready.missingCapabilities()).contains("sys_outbox_delivery");
-        runner().run(context -> assertThat(context).hasFailed());
+        withIndustryDatabase(runner()).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure())
+                    .hasRootCauseMessage("Food prerequisites missing: [sys_outbox_delivery]");
+        });
         assertThat(tableExists("sys_outbox_delivery")).isFalse();
     }
 

@@ -339,6 +339,7 @@ shop:
     sources:
       platform:
         mode: ${SHOP_OUTBOX_PLATFORM_MODE:legacy}
+        same-instance-common: ${SHOP_OUTBOX_PLATFORM_SAME_INSTANCE_COMMON:false}
       inventory:
         mode: ${SHOP_OUTBOX_INVENTORY_MODE:legacy}
     pump:

@@ -41,6 +41,24 @@ class PlatformWritePrerequisitesTest {
     }
 
     @Test
+    void validatesOutboxOnItsOwnHandleAndKeepsIdempotencyLocal() throws Exception {
+        DataSource common = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID()
+                + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        new ResourceDatabasePopulator(new ClassPathResource("platform-write-fixture.sql")).execute(common);
+        var commonSql = new JdbcTemplate(common);
+        commonSql.execute("DROP TABLE sys_idempotent");
+        for (String table : List.of("sys_outbox", "sys_outbox_stream", "sys_outbox_delivery", "sys_outbox_operation")) {
+            sql.execute("DROP TABLE " + table);
+        }
+        var guard = PlatformWritePrerequisites.class.getConstructor(DataSource.class).newInstance(common);
+        assertTrue(guard.missing(source).isEmpty());
+        commonSql.execute("DROP INDEX uk_sys_outbox_source");
+        assertTrue(guard.missing(source).contains("sys_outbox.unique(source_system,source_event_no)"));
+        sql.execute("ALTER TABLE sys_idempotent DROP COLUMN request_hash");
+        assertTrue(guard.missing(source).contains("sys_idempotent.request_hash"));
+    }
+
+    @Test
     void rejectsMissingRequestHashAndLookalikeTables() {
         sql.execute("ALTER TABLE sys_idempotent DROP COLUMN request_hash");
         sql.execute("CREATE TABLE sysXidempotent (request_hash VARCHAR(64))");

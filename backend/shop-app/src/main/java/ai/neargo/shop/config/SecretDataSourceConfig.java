@@ -15,7 +15,6 @@ import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.zaxxer.hikari.HikariDataSource;
 import java.time.Clock;
 import javax.sql.DataSource;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -29,6 +28,9 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.flyway.autoconfigure.FlywayMigrationInitializer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.BadSqlGrammarException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -38,15 +40,14 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
  *
  * <h2>照 {@link PayDataSourceConfig} 的形状，三处相同</h2>
  * <ol>
- *   <li><b>同一个库</b>，复用 {@code spring.datasource.*}，不是 {@code @Primary}；</li>
+ *   <li>通过 {@code shop.secret.datasource} 指定独立库，连接池保留非主数据源身份；</li>
  *   <li><b>独立迁移目录</b> {@code db/secret}（在 secret-store 里），历史记在 {@code sec_flyway_history}，号从 V1 起；
  *       返回 {@link SecretMigrated} 而不是 {@code Flyway} —— 容器里出现 Flyway bean 平台迁移就整体不跑
  *       （{@code ArchitectureTest#noBeanMayExposeFlyway}）；</li>
- *   <li>与平台迁移<b>同开同关</b>：H2 测试关了平台 Flyway，这里也不跑，表来自生成的 {@code schema-test.sql}。</li>
+ *   <li>独立库迁移由密钥配置显式开启。共享测试库由平台准备基线。</li>
  * </ol>
  *
- * <h2>一处不同：不装数据域拦截器以外的东西也照装</h2>
- * 工厂用平台<b>同一个</b> {@link MybatisPlusInterceptor}（乐观锁要跟过来）。{@code sec_*} 没有登记进数据域，拦截器对它们不起作用。
+ * <p>工厂使用平台的 {@link MybatisPlusInterceptor}，保留乐观锁。密钥表未登记数据域过滤。
  *
  * <p>Mapper 归属：包 {@code ai.neargo.secret.store.mapper} 不在 {@code ai.neargo.shop} 之下，平台的全局扫描本来就够不着，
  * 只由这里的工厂扫描 —— 不需要再往 {@code MybatisPlusConfig} 的排除正则里加一项。
@@ -64,25 +65,10 @@ public class SecretDataSourceConfig {
 
     @Bean
     DataSource secretDataSource(
-            @Value("${spring.datasource.url}") String url,
-            @Value("${spring.datasource.username}") String username,
-            @Value("${spring.datasource.password}") String password,
-            @Value("${spring.datasource.driver-class-name}") String driver,
+            Environment environment,
             @Value("${shop.secret.pool.max-size:4}") int maxSize,
             @Value("${shop.secret.pool.min-idle:-1}") int minIdle) {
-        HikariDataSource ds = new HikariDataSource();
-        ds.setJdbcUrl(url);
-        ds.setUsername(username);
-        ds.setPassword(password);
-        ds.setDriverClassName(driver);
-        // 密钥读写量很小（登记、启用、轮换、偶尔解一次材料），给 4 足够 —— 与平台池共享同一个库的连接上限
-        // 大小可配（shop.secret.pool.max-size / .min-idle）；不配就是 4，空闲连接数跟着上限（Hikari 的默认，即启动后占满）
-        ds.setMaximumPoolSize(maxSize);
-        if (minIdle >= 0) {
-            ds.setMinimumIdle(Math.min(minIdle, maxSize));
-        }
-        ds.setPoolName("secret-pool");
-        return ds;
+        return EmbeddedDomainDataSource.create(environment, "secret", maxSize, minIdle);
     }
 
     @Bean
@@ -95,12 +81,29 @@ public class SecretDataSourceConfig {
     @Bean
     SecretMigrated secretFlyway(@Qualifier("secretDataSource") DataSource ds,
                                 ObjectProvider<FlywayMigrationInitializer> platformFlyway,
-                                @Value("${shop.secret.flyway.enabled:true}") boolean enabled,
+                                Environment environment,
                                 @Value("${shop.secret.flyway.locations:classpath:db/secret}") String locations) {
-        if (platformFlyway.getIfAvailable() == null) {
-            return new SecretMigrated(SECRET_HISTORY_TABLE, 0);
+        boolean dedicated = EmbeddedDomainDataSource.hasDedicatedUrl(environment, "secret");
+        boolean enabled = environment.getProperty("shop.secret.flyway.enabled", Boolean.class, !dedicated);
+        if (dedicated && !enabled) {
+            requireSharedSecretSchema(ds);
         }
-        return migrateSecret(ds, enabled, locations);
+        if (dedicated || platformFlyway.getIfAvailable() != null) {
+            return migrateSecret(ds, enabled, locations);
+        }
+        return new SecretMigrated(SECRET_HISTORY_TABLE, 0);
+    }
+
+    private static void requireSharedSecretSchema(DataSource ds) {
+        try {
+            new JdbcTemplate(ds).queryForList("""
+                    SELECT material_digest, credential_key, label, scope FROM sec_key_version WHERE 1 = 0
+                    """);
+        } catch (BadSqlGrammarException missingContract) {
+            throw new IllegalStateException("The dedicated secret database lacks the Shop digest contract. "
+                    + "Run scripts/sql/embedded-secret-preflight.sql and apply embedded-secret-digest-compat.sql "
+                    + "to the existing shared schema before starting Shop.", missingContract);
+        }
     }
 
     static SecretMigrated migrateSecret(DataSource ds, boolean enabled, String locations) {

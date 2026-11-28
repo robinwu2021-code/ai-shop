@@ -6,6 +6,7 @@ import ai.neargo.commerce.core.catalog.CatalogRepository;
 import ai.neargo.commerce.core.spi.*;
 import ai.neargo.commerce.persistence.*;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.*;
 import org.springframework.boot.flyway.autoconfigure.*;
@@ -14,17 +15,17 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import javax.sql.DataSource;
 
-/** Opt-in only. Missing host Flyway initializer or shared JDBC manager is an assembly failure. */
+/** Opt-in only. The shared mode requires its host migrations and JDBC transaction manager. */
 @AutoConfiguration(after = FlywayAutoConfiguration.class)
 @ConditionalOnProperty(prefix = "commerce", name = "enabled", havingValue = "true")
 public class CommercePersistenceAutoConfiguration {
     @Bean
     org.springframework.beans.factory.InitializingBean commerceMigrationInitializer(
-            DataSource ds, FlywayMigrationInitializer hostInitializer,
-            org.springframework.beans.factory.ObjectProvider<CommerceMallDatabaseAutoConfiguration.MallStorage> storage) {
-        // The split mall schema is installed from db/mall. The host initializer still runs for its own pool.
+            DataSource ds, ObjectProvider<FlywayMigrationInitializer> hostInitializer,
+            ObjectProvider<CommerceMallDatabaseAutoConfiguration.MallStorage> storage) {
+        // The split schema is provisioned from db/mall independently of host migrations.
         if (storage.getIfAvailable() != null) return () -> {};
-        return new CommerceMigrationInitializer(ds, hostInitializer);
+        return new CommerceMigrationInitializer(ds, hostInitializer.getObject());
     }
 
     @Bean

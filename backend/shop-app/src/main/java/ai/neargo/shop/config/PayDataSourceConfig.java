@@ -3,15 +3,14 @@ package ai.neargo.shop.config;
 import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PayMerchantTableMapper;
+import ai.neargo.shop.pay.channel.handler.ChannelHandlerRegistry;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import com.zaxxer.hikari.HikariDataSource;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.flywaydb.core.Flyway;
 import org.mybatis.spring.annotation.MapperScan;
-import ai.neargo.shop.pay.channel.handler.ChannelHandlerRegistry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -22,6 +21,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -40,7 +40,7 @@ import javax.sql.DataSource;
  * 支付域的用这一个，两者管的是不同的连接。于是跨域事务想写也写不出来 ——
  * 而这正是拆分之后的真实语义。
  *
- * <p><b>URL 仍然指向主库</b>：这一步只解事务耦合，不切库，也不需要新的库或账号。
+ * <p>通过 {@code shop.pay.datasource} 指定独立库，支付工厂与事务均随连接池装配。
  * 支付自己的新表走独立迁移目录 {@code db/pay}，历史记在 {@code pay_flyway_history}（见 {@link #payFlyway}）。
  *
  * <h2>与 {@code InventoryDataSourceConfig} 的三处异同</h2>
@@ -53,7 +53,7 @@ import javax.sql.DataSource;
  *       不装的话，给运营配的「只看某商家」对结算单整片失效 ——
  *       <b>那是越权，而且不报错</b>。所以这里注入的是与平台<b>同一个</b>
  *       {@code MybatisPlusInterceptor} bean。</li>
- *  <li><b>有自己的迁移，但不暴露 Flyway bean</b>：库是同一个，历史表分开；
+ *  <li><b>有自己的迁移，但不暴露 Flyway bean</b>：支付使用独立的历史表；
  *       返回 {@link PayMigrated} 而不是 {@code Flyway}，避免关掉平台迁移（同进销存那条坑）。</li>
  * </ol>
  *
@@ -84,39 +84,12 @@ import javax.sql.DataSource;
         sqlSessionFactoryRef = ModuleDataSources.MEMBER_MARKETING_SQL_SESSION_FACTORY)
 public class PayDataSourceConfig {
 
-    /**
-     * 与平台同一个库。
-     *
-     * <p>刻意直接复用 {@code spring.datasource.*} 而不新开一组配置项：
-     * 这一步不切库，多一组配置只会让人以为可以往那儿填另一个地址 ——
-     * 而真到切库那天，要改的远不止一个 URL（还有独立账号、独立 Flyway、
-     * 跨库引用改成业务键 + 快照）。见 ADR-021 阶段 2。
-     */
     @Bean
     DataSource payDataSource(
-            @Value("${spring.datasource.url}") String url,
-            @Value("${spring.datasource.username}") String username,
-            @Value("${spring.datasource.password}") String password,
-            @Value("${spring.datasource.driver-class-name}") String driver,
+            Environment environment,
             @Value("${shop.pay.pool.max-size:8}") int maxSize,
             @Value("${shop.pay.pool.min-idle:-1}") int minIdle) {
-        HikariDataSource ds = new HikariDataSource();
-        ds.setJdbcUrl(url);
-        ds.setUsername(username);
-        ds.setPassword(password);
-        ds.setDriverClassName(driver);
-        /*
-         * 池子给小的：支付域的写都是短事务（生成结算单、写一条流水），
-         * 而它与平台池**共享同一个库的连接上限**。给大了是从业务那边抢连接，
-         * 症状是高峰期下单变慢，而原因指向一个刚刚才加上的池子。
-         */
-        // 大小可配（shop.pay.pool.max-size / .min-idle）；不配就是 8，空闲连接数跟着上限（Hikari 的默认，即启动后占满）
-        ds.setMaximumPoolSize(maxSize);
-        if (minIdle >= 0) {
-            ds.setMinimumIdle(Math.min(minIdle, maxSize));
-        }
-        ds.setPoolName("pay-pool");
-        return ds;
+        return EmbeddedDomainDataSource.create(environment, "pay", maxSize, minIdle);
     }
 
     /**
@@ -149,23 +122,20 @@ public class PayDataSourceConfig {
      * {@code @ConditionalOnMissingBean(Flyway.class)}，容器里出现任何一个 Flyway bean 平台迁移就整体不跑
      * （进销存 2026-08-27 实测过；{@code ArchitectureTest#noBeanMayExposeFlyway} 守着）。
      *
-     * <p><b>排在平台迁移之后</b>：后续支付迁移会改平台已有的 {@code stl_payment} 等表，空库上先跑支付的就会
-     * 「表不存在」。{@code platformFlyway} 取一下就会触发平台迁移；H2 测试关了平台 Flyway，它为空，直接跳过。
+     * <p>共享测试库时仍等待平台准备 {@code stl_payment}。指定独立库时由部署配置显式开启迁移，
+     * 仅在已有兼容基线的库上执行。
      */
     @Bean
     PayMigrated payFlyway(@Qualifier("payDataSource") DataSource ds,
                           ObjectProvider<FlywayMigrationInitializer> platformFlyway,
-                          @Value("${shop.pay.flyway.enabled:true}") boolean enabled,
+                          Environment environment,
                           @Value("${shop.pay.flyway.locations:classpath:db/pay}") String locations) {
-        /*
-         * **与平台迁移同开同关**：平台迁移没启用（H2 测试、只装几个 bean 的切片测试、手工迁移的环境）时，
-         * 支付迁移也不跑 —— 它要 ALTER 平台的 stl_* 表，平台没建表就跑只会失败。
-         * I1 加了第一批真迁移后，二十多个切片测试因此起不来，才补上这一条（TDD-支付服务-I1存量缺陷 §6）。
-         */
-        if (platformFlyway.getIfAvailable() == null) {
-            return new PayMigrated(PAY_HISTORY_TABLE, 0);
+        boolean dedicated = EmbeddedDomainDataSource.hasDedicatedUrl(environment, "pay");
+        boolean enabled = environment.getProperty("shop.pay.flyway.enabled", Boolean.class, !dedicated);
+        if (dedicated || platformFlyway.getIfAvailable() != null) {
+            return migratePay(ds, enabled, locations);
         }
-        return migratePay(ds, enabled, locations);
+        return new PayMigrated(PAY_HISTORY_TABLE, 0);
     }
 
     static PayMigrated migratePay(DataSource ds, boolean enabled, String locations) {

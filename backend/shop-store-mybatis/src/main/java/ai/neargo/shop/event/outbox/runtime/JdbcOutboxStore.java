@@ -9,6 +9,8 @@ import ai.neargo.shop.event.outbox.PublishReceipt;
 import ai.neargo.shop.event.outbox.RetryPolicy;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -19,21 +21,28 @@ import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 
-/** Source-bound SQL adapter. Table names come exclusively from the fixed Source enum. */
+/** Source-bound SQL adapter. Table names come from the fixed Source enum. */
 public final class JdbcOutboxStore implements OutboxStore {
+    private static final Set<String> PLATFORM_TABLES =
+            Set.of("sys_outbox", "sys_outbox_delivery", "sys_outbox_stream", "sys_outbox_operation");
     public enum Source {
         PLATFORM("sys"), INVENTORY("inv");
         private final String prefix;
@@ -43,6 +52,7 @@ public final class JdbcOutboxStore implements OutboxStore {
     private final Source source;
     private final DataSource dataSource;
     private final JdbcTemplate jdbc;
+    private final Map<DataSource, JdbcTemplate> publicationWriters = new IdentityHashMap<>();
     private final TransactionTemplate transactions;
     private final ObjectMapper json;
     private final String events;
@@ -54,17 +64,108 @@ public final class JdbcOutboxStore implements OutboxStore {
     public void setRetryPolicy(RetryPolicy policy) { retryPolicy = policy; }
 
     public JdbcOutboxStore(Source source, DataSource dataSource, PlatformTransactionManager manager, ObjectMapper json) {
+        this(source, dataSource, manager, json, "", List.of());
+    }
+
+    private JdbcOutboxStore(Source source, DataSource dataSource, PlatformTransactionManager manager,
+            ObjectMapper json, String catalogPrefix, List<DataSource> publicationSources) {
         OutboxTransactions.register(manager);
         this.source = source;
         this.dataSource = dataSource;
         this.jdbc = new JdbcTemplate(dataSource);
+        publicationWriters.put(dataSource, jdbc);
+        publicationSources.forEach(owner -> publicationWriters.put(owner, new JdbcTemplate(owner)));
         this.transactions = new TransactionTemplate(manager);
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.json = json;
-        this.events = source.prefix + "_outbox";
-        this.deliveries = source.prefix + "_outbox_delivery";
-        this.streams = source.prefix + "_outbox_stream";
-        this.operations = source.prefix + "_outbox_operation";
+        this.events = catalogPrefix + source.prefix + "_outbox";
+        this.deliveries = catalogPrefix + source.prefix + "_outbox_delivery";
+        this.streams = catalogPrefix + source.prefix + "_outbox_stream";
+        this.operations = catalogPrefix + source.prefix + "_outbox_operation";
+    }
+
+    /** Use the current verified business connection for an atomic write to the canonical common tables. */
+    public static JdbcOutboxStore platformOnSameMysqlInstance(DataSource platform, DataSource common,
+            PlatformTransactionManager manager, ObjectMapper json, List<DataSource> publicationSources) {
+        if (!(manager instanceof DataSourceTransactionManager transaction) || transaction.getDataSource() != platform) {
+            throw new IllegalStateException("Unified PLATFORM outbox requires the platform JDBC transaction manager");
+        }
+        try (var platformConnection = platform.getConnection(); var commonConnection = common.getConnection()) {
+            var platformDatabase = mysqlDatabase(platformConnection);
+            var commonDatabase = mysqlDatabase(commonConnection);
+            if (!platformDatabase.server().equals(commonDatabase.server())) {
+                throw new IllegalStateException(
+                        "Unified PLATFORM outbox requires platform and common on the same MySQL instance");
+            }
+            String catalog = commonDatabase.catalog();
+            String catalogPrefix = "`" + catalog + "`.";
+            verifyCommonTables(platformConnection, catalog, catalogPrefix);
+            List<DataSource> verifiedOwners = new ArrayList<>();
+            for (DataSource owner : publicationSources) {
+                if (owner == platform || verifiedOwners.stream().anyMatch(verified -> verified == owner)) {
+                    continue;
+                }
+                if (owner == common) {
+                    throw new IllegalStateException("Common outbox connection cannot own a business publication");
+                }
+                try (var connection = owner.getConnection()) {
+                    if (!platformDatabase.server().equals(mysqlDatabase(connection).server())) {
+                        throw new IllegalStateException("Outbox business publication requires the same MySQL instance");
+                    }
+                    verifyCommonTables(connection, catalog, catalogPrefix);
+                }
+                verifiedOwners.add(owner);
+            }
+            return new JdbcOutboxStore(Source.PLATFORM, platform, manager, json, catalogPrefix, verifiedOwners);
+        } catch (SQLException failure) {
+            throw new IllegalStateException("Cannot verify MySQL common outbox access (SQLState="
+                    + failure.getSQLState() + ")");
+        }
+    }
+
+    private record MysqlDatabase(UUID server, String catalog) {}
+
+    private static MysqlDatabase mysqlDatabase(Connection connection) throws SQLException {
+        var metadata = connection.getMetaData();
+        if (!"MySQL".equals(metadata.getDatabaseProductName()) || metadata.getDatabaseMajorVersion() != 9) {
+            throw new IllegalStateException("Unified PLATFORM outbox with a separate common catalog requires MySQL 9");
+        }
+        try (var statement = connection.createStatement();
+                var row = statement.executeQuery("SELECT @@server_uuid, DATABASE()")) {
+            if (!row.next()) {
+                throw new IllegalStateException("Cannot determine MySQL instance and catalog");
+            }
+            String server = row.getString(1);
+            String catalog = row.getString(2);
+            if (server == null || server.length() != 36 || catalog == null || !catalog.matches("[a-zA-Z0-9_]{1,64}")) {
+                throw new IllegalStateException("Invalid MySQL instance identity or catalog for unified outbox");
+            }
+            return new MysqlDatabase(UUID.fromString(server), catalog);
+        }
+    }
+
+    private static void verifyCommonTables(Connection connection, String catalog, String catalogPrefix)
+            throws SQLException {
+        Set<String> present = new HashSet<>();
+        try (var statement = connection.prepareStatement("""
+                SELECT TABLE_NAME FROM information_schema.tables
+                WHERE TABLE_SCHEMA=? AND TABLE_TYPE='BASE TABLE' AND ENGINE='InnoDB'
+                """)) {
+            statement.setString(1, catalog);
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    present.add(rows.getString(1));
+                }
+            }
+        }
+        if (!present.containsAll(PLATFORM_TABLES)) {
+            throw new IllegalStateException("Common outbox requires four accessible InnoDB tables");
+        }
+        try (var statement = connection.createStatement()) {
+            for (String table : PLATFORM_TABLES) {
+                statement.executeQuery("SELECT 1 FROM " + catalogPrefix + table + " LIMIT 0").close();
+            }
+        }
     }
 
     @Override
@@ -78,11 +179,11 @@ public final class JdbcOutboxStore implements OutboxStore {
         return rows.isEmpty() ? null : (String) rows.getFirst().get("status");
     }
 
-    /** Caller must already hold this source's business transaction. */
+    /** Caller must already hold an approved business transaction. */
     public PublishReceipt append(OutboxEnvelope event, Map<String, Boolean> targets, boolean archiveOnly) {
-        requireSourceTransaction();
+        JdbcTemplate writer = publicationWriter();
         String fingerprint = fingerprint(event);
-        long sequence = allocateSequence(event.streamKey());
+        long sequence = allocateSequence(writer, event.streamKey());
         String state = archiveOnly ? "ARCHIVED" : targets.isEmpty() ? "FAILED" : "PENDING";
         String columns = "event_no,aggregate_type,aggregate_id,event_type,payload,status,retry_count,created_at,"
                 + "source_system,source_event_no,schema_version,payload_hash,stream_key,stream_sequence,"
@@ -96,14 +197,14 @@ public final class JdbcOutboxStore implements OutboxStore {
             columns += ",owner_id";
             values.add(event.aggregateId());
         }
-        jdbc.update("INSERT INTO " + events + " (" + columns + ") VALUES ("
+        writer.update("INSERT INTO " + events + " (" + columns + ") VALUES ("
                 + String.join(",", java.util.Collections.nCopies(values.size(), "?")) + ")", values.toArray());
         if (!archiveOnly) {
             targets.forEach((handler, external) -> {
                 if (handler == null || handler.isBlank() || handler.length() > 128) {
                     throw new IllegalArgumentException("Invalid handler ID");
                 }
-                jdbc.update("INSERT INTO " + deliveries + " (event_no,handler_id,stream_key,stream_sequence,"
+                writer.update("INSERT INTO " + deliveries + " (event_no,handler_id,stream_key,stream_sequence,"
                                 + "external_workflow,status,created_at) VALUES (?,?,?,?,?,'PENDING',?)",
                         event.eventNo(), handler, event.streamKey(), sequence, external ? 1 : 0, at(Instant.now()));
             });
@@ -324,7 +425,7 @@ public final class JdbcOutboxStore implements OutboxStore {
     /** A replacement intent must not remain blocked behind an obsolete FAILED head. */
     public void supersedeFailed(String aggregateType, String aggregateId, java.util.Set<String> handlerIds,
                                 String actor, String reason, Instant now) {
-        requireSourceTransaction();
+        requireOwnedTransaction(dataSource);
         if (handlerIds.isEmpty()) { return; }
         if (actor == null || actor.isBlank() || actor.length() > 64 || reason == null
                 || reason.isBlank() || reason.length() > 500) { throw new IllegalArgumentException("Audit identity required"); }
@@ -392,7 +493,7 @@ public final class JdbcOutboxStore implements OutboxStore {
                     throw new IllegalArgumentException("Incomplete or duplicate adoption decision");
                 }
             }
-            reserveStreams(manifest.stream().map(LegacyDecision::streamKey).toList());
+            reserveStreams(jdbc, manifest.stream().map(LegacyDecision::streamKey).toList());
             for (var record : records) {
                 LegacyDecision d = decisions.get(record.eventNo());
                 if (d == null || !d.record().equals(record)) { throw new IllegalStateException("Legacy event changed"); }
@@ -401,7 +502,7 @@ public final class JdbcOutboxStore implements OutboxStore {
                 OutboxEnvelope event = new OutboxEnvelope(record.eventNo(), source(), record.eventNo(),
                         record.aggregateType(), record.aggregateId(), record.eventType(), 1,
                         d.streamKey(), 0, payload, record.createdAt());
-                long sequence = allocateSequence(d.streamKey());
+                long sequence = allocateSequence(jdbc, d.streamKey());
                 Integer oldRetries = jdbc.queryForObject("SELECT retry_count FROM " + events + " WHERE event_no=?",
                         Integer.class, record.eventNo());
                 jdbc.update("UPDATE " + events + " SET source_system=?,source_event_no=?,schema_version=1,"
@@ -451,8 +552,11 @@ public final class JdbcOutboxStore implements OutboxStore {
     }
 
     /** Every multi-stream transaction reserves the complete sorted set before writing any event. */
-    public void reserveStreams(java.util.Collection<String> keys) {
-        requireSourceTransaction();
+    public void reserveStreams(Collection<String> keys) {
+        reserveStreams(publicationWriter(), keys);
+    }
+
+    private void reserveStreams(JdbcTemplate writer, Collection<String> keys) {
         Object transaction = OutboxTransactions.currentIdentity();
         var held = heldStreams.computeIfAbsent(transaction, ignored -> {
             TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
@@ -466,18 +570,19 @@ public final class JdbcOutboxStore implements OutboxStore {
                 throw new IllegalStateException("Outbox stream lock order requires sorted reservation");
             }
             try {
-                jdbc.update("INSERT INTO " + streams + " (stream_key,next_sequence) VALUES (?,1)", key);
+                writer.update("INSERT INTO " + streams + " (stream_key,next_sequence) VALUES (?,1)", key);
             } catch (DuplicateKeyException existing) { /* fixed primary key already exists */ }
-            jdbc.queryForObject("SELECT next_sequence FROM " + streams + " WHERE stream_key=? FOR UPDATE", Long.class, key);
+            writer.queryForObject("SELECT next_sequence FROM " + streams + " WHERE stream_key=? FOR UPDATE",
+                    Long.class, key);
             held.add(key);
         }
     }
 
-    private long allocateSequence(String streamKey) {
-        reserveStreams(List.of(streamKey));
-        Long sequence = jdbc.queryForObject("SELECT next_sequence FROM " + streams
+    private long allocateSequence(JdbcTemplate writer, String streamKey) {
+        reserveStreams(writer, List.of(streamKey));
+        Long sequence = writer.queryForObject("SELECT next_sequence FROM " + streams
                 + " WHERE stream_key=? FOR UPDATE", Long.class, streamKey);
-        jdbc.update("UPDATE " + streams + " SET next_sequence=next_sequence+1 WHERE stream_key=?", streamKey);
+        writer.update("UPDATE " + streams + " SET next_sequence=next_sequence+1 WHERE stream_key=?", streamKey);
         return sequence;
     }
 
@@ -520,13 +625,27 @@ public final class JdbcOutboxStore implements OutboxStore {
 
     /** Reject an unrelated active transaction: synchronization alone does not establish atomicity. */
     public void requireSourceTransaction() {
+        publicationWriter();
+    }
+
+    private JdbcTemplate publicationWriter() {
+        for (var writer : publicationWriters.entrySet()) {
+            DataSource owner = writer.getKey();
+            if (OutboxTransactions.owns(owner)) {
+                requireOwnedTransaction(owner);
+                return writer.getValue();
+            }
+        }
+        throw new IllegalStateException("Outbox publication requires source transaction: " + source());
+    }
+
+    private void requireOwnedTransaction(DataSource owner) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !OutboxTransactions.owns(dataSource)
-                || !TransactionSynchronizationManager.hasResource(dataSource)) {
+                || !OutboxTransactions.owns(owner)
+                || !TransactionSynchronizationManager.hasResource(owner)) {
             throw new IllegalStateException("Outbox publication requires source transaction: " + source());
         }
-        var holder = (org.springframework.jdbc.datasource.ConnectionHolder)
-                TransactionSynchronizationManager.getResource(dataSource);
+        var holder = (ConnectionHolder) TransactionSynchronizationManager.getResource(owner);
         try {
             if (holder == null || holder.getConnection().getAutoCommit()) {
                 throw new IllegalStateException("Outbox source connection is not transactional");

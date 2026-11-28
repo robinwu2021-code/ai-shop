@@ -25,6 +25,7 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -46,13 +47,15 @@ public class ResourceServiceImpl implements ResourceService {
     private final RequestIdempotencyPort idempotency;
     private final ObjectMapper json;
     private final DataSource source;
+    private final PlatformWritePrerequisites writePrerequisites;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
 
     public ResourceServiceImpl(ResourceOccupationGuard occupations, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, MerchantMappers.PersonnelMapper people,
             MerchantMappers.MchStoreMapper stores, ai.neargo.shop.merchant.service.impl.StaffAuditLogger audit,
             RequestIdempotencyPort idempotency, ObjectMapper json, @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
         this.occupations = occupations;
         this.resources = resources;
         this.people = people;
@@ -61,6 +64,7 @@ public class ResourceServiceImpl implements ResourceService {
         this.idempotency = idempotency;
         this.json = json;
         this.source = source;
+        this.writePrerequisites = writePrerequisites.getIfAvailable(PlatformWritePrerequisites::new);
         writes = new TransactionTemplate(manager);
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         reads = new TransactionTemplate(manager);
@@ -108,7 +112,7 @@ public class ResourceServiceImpl implements ResourceService {
         try {
             return DataScopeContext.executeWithoutScope(() -> writes.execute(status -> {
                 scope(entity, store);
-                new PlatformWritePrerequisites().require(source);
+                writePrerequisites.require(source);
                 return idempotency.execute(replayKey, endpoint, actor, hash, ResourceVO.class, () -> {
                     MchResource row;
                     if (request.resourceNo() == null) {

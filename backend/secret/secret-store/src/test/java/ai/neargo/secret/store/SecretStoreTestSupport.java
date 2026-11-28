@@ -54,6 +54,15 @@ public final class SecretStoreTestSupport {
                 .table("sec_flyway_history")
                 .load()
                 .migrate().migrationsExecuted;
+        return store(ds, applied);
+    }
+
+    /** Attach the real mappers to a prepared schema without running private Flyway migrations. */
+    public static Store existingStore(DataSource ds) {
+        return store(ds, 0);
+    }
+
+    private static Store store(DataSource ds, int applied) {
         try {
             MybatisSqlSessionFactoryBean bean = new MybatisSqlSessionFactoryBean();
             bean.setDataSource(ds);

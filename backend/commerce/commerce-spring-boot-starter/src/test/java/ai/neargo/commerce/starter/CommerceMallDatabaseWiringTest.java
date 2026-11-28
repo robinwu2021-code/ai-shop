@@ -7,7 +7,8 @@ import ai.neargo.commerce.core.spi.CommerceUnitOfWork;
 import ai.neargo.commerce.persistence.*;
 import java.util.List;
 import javax.sql.DataSource;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.nio.file.Files;
@@ -21,8 +22,9 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 class CommerceMallDatabaseWiringTest {
     @TempDir Path hostMigrations;
 
-    @Test
-    void buyerHistoryAndRollbackUseTheConfiguredMallPool() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void buyerHistoryAndRollbackUseTheConfiguredMallPool(boolean hostFlywayEnabled) throws Exception {
         try (var mall = new CommerceMigrationStartupTest.Database();
                 var foundation = new CommerceMigrationStartupTest.Database()) {
             var schema = new ResourceDatabasePopulator(new ClassPathResource("db/mall/order/V1__mall_order.sql"),
@@ -36,7 +38,8 @@ class CommerceMallDatabaseWiringTest {
                             CommercePersistenceAutoConfiguration.class))
                     .withPropertyValues("commerce.enabled=true", "commerce.mall.enabled=true",
                             "shop.modules.mall.datasource=shopMall", "shop.modules.foundation.datasource=dictionary")
-                    .withPropertyValues("spring.flyway.locations=filesystem:" + hostMigrations)
+                    .withPropertyValues("spring.flyway.enabled=" + hostFlywayEnabled,
+                            "spring.flyway.locations=filesystem:" + hostMigrations)
                     .withBean("dataSource", DataSource.class, () -> foundation.ds, bd -> bd.setPrimary(true))
                     .withBean("shopMallDataSource", DataSource.class, () -> mall.ds)
                     .withBean("shopMallTxManager", DataSourceTransactionManager.class, () -> new DataSourceTransactionManager(mall.ds))

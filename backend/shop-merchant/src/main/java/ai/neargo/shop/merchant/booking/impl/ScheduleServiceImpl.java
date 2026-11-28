@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -56,6 +57,7 @@ public class ScheduleServiceImpl implements ScheduleService {
     private final RequestIdempotencyPort idempotency;
     private final ObjectMapper json;
     private final DataSource source;
+    private final PlatformWritePrerequisites writePrerequisites;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
 
@@ -64,7 +66,8 @@ public class ScheduleServiceImpl implements ScheduleService {
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleChangeLogMapper changes, MerchantMappers.MchStoreMapper stores,
             ScheduleWindowsPort windows, RequestIdempotencyPort idempotency, ObjectMapper json,
             @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
         this.occupations = occupations;
         this.resources = resources;
         this.people = people;
@@ -76,6 +79,7 @@ public class ScheduleServiceImpl implements ScheduleService {
         this.idempotency = idempotency;
         this.json = json;
         this.source = source;
+        this.writePrerequisites = writePrerequisites.getIfAvailable(PlatformWritePrerequisites::new);
         writes = new TransactionTemplate(manager);
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         reads = new TransactionTemplate(manager);
@@ -118,7 +122,7 @@ public class ScheduleServiceImpl implements ScheduleService {
         try {
             return DataScopeContext.executeWithoutScope(() -> writes.execute(status -> {
                 var scope = scope(entity, store);
-                new PlatformWritePrerequisites().require(source);
+                writePrerequisites.require(source);
                 return idempotency.execute(replayKey, endpoint, actor, hash, ScheduleRuleVO.class, () -> {
                     boolean active = "ACTIVE".equals(request.status());
                     var resource = resource(scope, request.resourceNo(), true, active);

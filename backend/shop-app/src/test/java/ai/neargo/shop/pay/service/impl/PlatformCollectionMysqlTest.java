@@ -301,14 +301,7 @@ class PlatformCollectionMysqlTest {
             admin.execute("CREATE DATABASE " + schema);
             ds = new DriverManagerDataSource(url.replace("/?", "/" + schema + "?"), user, pass);
             jdbc = new JdbcTemplate(ds);
-            var ddl =
-                    new ClassPathResource("schema-test.sql")
-                            .getContentAsString(StandardCharsets.UTF_8);
-            var m =
-                    Pattern.compile("(?s)CREATE TABLE IF NOT EXISTS stl_payment\\s*\\(.*?\n\\);")
-                            .matcher(ddl);
-            assertTrue(m.find());
-            jdbc.execute(m.group());
+            createLedger(jdbc);
             gateway = org.mockito.Mockito.mock(PayGateway.class);
             org.mockito.Mockito.when(gateway.payChannel()).thenReturn("WECHAT");
             org.mockito.Mockito.when(gateway.platformCollectionCapability())
@@ -361,6 +354,23 @@ class PlatformCollectionMysqlTest {
             service =
                     new PlatformCollectionServiceImpl(
                             ds, new DataSourceTransactionManager(ds), router);
+        }
+
+        private static void createLedger(JdbcTemplate jdbc) throws Exception {
+            String referenceSchema = System.getProperty("shop.pay.test-reference-schema");
+            if (referenceSchema != null) {
+                assertTrue(referenceSchema.matches("industry_rebind_[a-z0-9_]+"));
+                jdbc.execute("CREATE TABLE stl_payment LIKE `" + referenceSchema + "`.stl_payment");
+                return;
+            }
+            var ddl =
+                    new ClassPathResource("schema-test.sql")
+                            .getContentAsString(StandardCharsets.UTF_8);
+            var m =
+                    Pattern.compile("(?s)CREATE TABLE IF NOT EXISTS stl_payment\\s*\\(.*?\n\\);")
+                            .matcher(ddl);
+            assertTrue(m.find());
+            jdbc.execute(m.group());
         }
 
         PlatformCollectionService.Request request(String attempt) {
