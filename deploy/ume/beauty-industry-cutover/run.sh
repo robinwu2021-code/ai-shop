@@ -32,7 +32,7 @@ for t in $existing; do
 done
 shared_exists=$(q -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB' AND table_name='$SHARED'" < /dev/null)
 shared_cols=$(q -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='$DB' AND table_name='$SHARED' AND column_name IN ('employment_assignment_no','planned_assignment_no')" < /dev/null)
-echo "== 共用指派表 $SHARED：$( [ "$shared_exists" = 1 ] && echo "存在，美业两列已有 $shared_cols 列" || echo "不存在")"
+echo "== 共用指派表 ${SHARED}：$( [ "$shared_exists" = 1 ] && echo "存在，美业两列已有 $shared_cols 列" || echo "不存在")"
 
 structure() {
   {
@@ -46,7 +46,7 @@ diff_expected() { diff <(sort "$HERE/expected-structure.tsv") <(structure) ; }
 if [ "$MODE" = "check" ]; then
   echo "== 与定稿结构的差异（< 定稿要有、现场没有；> 现场有、定稿没有）"
   diff_expected && echo "  无差异"
-  [ -n "$nonempty" ] && echo "!! 美业表有数据：$nonempty（apply 会拒绝执行）"
+  [ -n "$nonempty" ] && echo "!! 美业表有数据：${nonempty}（apply 会拒绝执行）"
   exit 0
 fi
 [ "$MODE" = "apply" ] || { echo "未知模式 $MODE" >&2; exit 2; }
@@ -65,7 +65,7 @@ shared_rows=$(q "$DB" -e "SELECT COUNT(*) FROM \`$SHARED\`" < /dev/null)
 if [ "$shared_rows" != "0" ]; then
   grep -q "^INSERT INTO \`$SHARED\`" "$dir/$DB.sql" || { echo "!! 备份里没有 $SHARED 的数据行，已停止" >&2; exit 1; }
 fi
-echo "== 备份：$dir（美业表为空；$SHARED $shared_rows 行，连数据一起备份）"
+echo "== 备份：${dir}（美业表为空；$SHARED $shared_rows 行，连数据一起备份）"
 
 q "$DB" < "$HERE/02-create-beauty-tables.sql"
 echo "== 已执行 02-create-beauty-tables.sql"
