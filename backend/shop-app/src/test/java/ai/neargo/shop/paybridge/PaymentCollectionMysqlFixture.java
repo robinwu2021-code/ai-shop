@@ -32,6 +32,9 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.time.*;
+import ai.neargo.shop.merchant.service.impl.RolePointStore;
+import ai.neargo.shop.merchant.service.impl.StoreRoleGrants;
+import ai.neargo.shop.support.MysqlStoreRoleFixture;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -74,6 +77,7 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
     final LoginUser user = LoginUser.merchantByUser("USR_SSE_SANDBOX", "sandbox");
     final String token;
     final BizIdentityResolver identities;
+    final StoreRoleGrants grants;
     final MessageServiceImpl messages;
     final PaymentCollectionProjection projection;
     final UnifiedOutboxFacade facade;
@@ -103,7 +107,6 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                         "mch_entity",
                         "mch_account",
                         "mch_store",
-                        "mch_store_role",
                         "mch_role",
                         "notify_message",
                         "sys_outbox",
@@ -125,6 +128,8 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                                 "");
             jdbc.execute(create);
         }
+        MysqlStoreRoleFixture.install(jdbc);
+        grants = new StoreRoleGrants(jdbc);
         new ResourceDatabasePopulator(
                         new ClassPathResource(
                                 "db/migration/V664__sandbox_payment_collection_stream.sql"))
@@ -143,10 +148,11 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
         jdbc.update(
                 "INSERT INTO mch_role(role_code,entity_no,name,perms,created_at,updated_at) VALUES"
                     + " ('CLERK','*','clerk','[\"mch:pay:order:view\"]',now(),now()),('PICKER','*','picker','[\"biz:stock\"]',now(),now())");
-        jdbc.update(
-                "INSERT INTO mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                    + " VALUES"
-                    + " ('MCH_CLERK','ST_SSE_SANDBOX','CLERK',now(),now()),('MCH_PICKER','ST_SSE_SANDBOX','PICKER',now(),now())");
+        grants.grant("ST_SSE_SANDBOX", "MCH_CLERK", "CLERK", "SYSTEM");
+        grants.grant("ST_SSE_SANDBOX", "MCH_PICKER", "PICKER", "SYSTEM");
+        var rolePoints = new RolePointStore(jdbc);
+        rolePoints.replace("*", "CLERK", Set.of("mch:pay:order:view"));
+        rolePoints.replace("*", "PICKER", Set.of("biz:stock"));
         jdbc.update(
                 "INSERT INTO"
                     + " payment_collection_source(environment,pay_app_id,source_type,source_id,payment_store_id,store_no,entity_no)"
@@ -176,9 +182,9 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                         mock(PickupQueryPort.class),
                         session.getMapper(MchAccountMapper.class),
                         session.getMapper(MchStoreMapper.class),
-                        org.mockito.Mockito.mock(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.class),
+                        grants,
                         session.getMapper(MchRoleMapper.class),
-                        new ai.neargo.shop.merchant.service.impl.RolePointStore(jdbc));
+                        rolePoints);
         messages =
                 new MessageServiceImpl(
                         session.getMapper(MessageMapper.class),

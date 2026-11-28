@@ -21,14 +21,14 @@ TABLES="'ord_appointment','ord_appointment_item','ord_appointment_revision','ord
 q() { "$MYSQL" --defaults-extra-file="$CNF" --batch --raw --skip-column-names "$@"; }
 
 rev_exists=$(q -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB' AND table_name='$REV'" < /dev/null)
-[ "$rev_exists" = 1 ] || { echo "!! $DB 没有 $REV，应先按门店交易库定稿建库，已停止" >&2; exit 1; }
+[ "$rev_exists" = 1 ] || { echo "!! $DB 没有 ${REV}，应先按门店交易库定稿建库，已停止" >&2; exit 1; }
 added=$(q -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='$DB' AND table_name='$REV' AND column_name IN ('change_no','based_on_revision','actor_kind','action','frozen_plan','plan_hash','reject_code','next_retry_at','applying_key')" < /dev/null)
 cmd_exists=$(q -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB' AND table_name='$CMD'" < /dev/null)
 rows=$(q "$DB" -e "SELECT COUNT(*) FROM \`$REV\`" < /dev/null)
 dup_preview=$(q "$DB" -e "SELECT COUNT(*) FROM (SELECT 1 FROM \`$REV\` WHERE preview_no IS NOT NULL GROUP BY tenant_no, entity_no, preview_no HAVING COUNT(*)>1) d" < /dev/null)
 dup_flight=$(q "$DB" -e "SELECT COUNT(*) FROM (SELECT 1 FROM \`$REV\` WHERE status IN ('APPLYING','RELEASING') GROUP BY tenant_no, entity_no, appointment_no HAVING COUNT(*)>1) d" < /dev/null)
-echo "== $DB.$REV：$rows 行；新列已有 $added / 9；预览号重复 $dup_preview 组；同一预约多个在途 $dup_flight 组"
-echo "== $DB.$CMD：$( [ "$cmd_exists" = 1 ] && echo 已存在 || echo 不存在)"
+echo "== $DB.${REV}：$rows 行；新列已有 $added / 9；预览号重复 $dup_preview 组；同一预约多个在途 $dup_flight 组"
+echo "== $DB.${CMD}：$( [ "$cmd_exists" = 1 ] && echo 已存在 || echo 不存在)"
 
 structure() {
   {
@@ -58,7 +58,7 @@ grep -q "CREATE TABLE \`$REV\`" "$dir/$DB.sql" || { echo "!! 备份里没有 $RE
 if [ "$rows" != "0" ]; then
   grep -q "^INSERT INTO \`$REV\`" "$dir/$DB.sql" || { echo "!! 备份里没有 $REV 的数据行，已停止" >&2; exit 1; }
 fi
-echo "== 备份：$dir（$REV $rows 行，连数据）"
+echo "== 备份：${dir}（$REV $rows 行，连数据）"
 
 if [ "$added" = 0 ]; then
   q "$DB" < "$HERE/01-alter-revision.sql"; echo "== 已执行 01-alter-revision.sql"

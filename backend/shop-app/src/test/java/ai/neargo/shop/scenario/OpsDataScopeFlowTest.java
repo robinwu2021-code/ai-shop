@@ -124,6 +124,21 @@ class OpsDataScopeFlowTest {
     }
 
     @Test
+    void merchantScopedFulfillmentMatrixHidesOtherMerchants() throws Exception {
+        String admin = TestLogin.admin(mvc(), json);
+        var scoped = staffWithScope(admin, "ds-fulfillment", "BD", "M0001", null, null);
+
+        mvc().perform(get("/ops/merchants/M0001/fulfillment")
+                        .header("Authorization", "Bearer " + scoped.token()))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data").isNotEmpty());
+        mvc().perform(get("/ops/merchants/M0002/fulfillment")
+                        .header("Authorization", "Bearer " + scoped.token()))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
     @DisplayName("★★★ 配了社区域的运营只看得到本片区的单，且**不是空白**（V137 冗余列真的在用）")
     void communityScopedSeesOnlyItsCommunity() throws Exception {
         seedOrders();

@@ -32,6 +32,8 @@ class BizAccountFlowTest {
     @Autowired private ObjectMapper json;
     @Autowired private OtpStore otpStore;
     @Autowired private JdbcTemplate jdbc;
+    /** 员工日志在统一审计里（平台基础库换表 I，原 mch_staff_log） */
+    @Autowired private ai.neargo.shop.merchant.service.impl.StaffAuditLogger staffLog;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)
@@ -270,8 +272,9 @@ class BizAccountFlowTest {
         assertThat(jdbc.queryForObject(sql, String.class, own)).isEqualTo(newPhone);
         assertThat(jdbc.queryForObject(sql, String.class, staff)).isEqualTo(newPhone);
         assertThat(jdbc.queryForObject(sql, String.class, foreign)).isEqualTo(phone);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_staff_log WHERE target_account_no=? AND action='STAFF_PHONE_CHANGE'",
-                Integer.class, staff)).isEqualTo(1);
+        String staffEntity = jdbc.queryForObject("SELECT entity_no FROM mch_account WHERE mch_account_no=?", String.class, staff);
+        assertThat(staffLog.read(staffEntity, staff).stream().filter(e -> "STAFF_PHONE_CHANGE".equals(e.action())).count())
+                .isEqualTo(1);
     }
 
     @Test

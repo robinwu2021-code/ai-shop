@@ -665,9 +665,8 @@ class M9aOpsFlowTest {
                                 + "\"serviceScope\":\"COMMUNITY\",\"serviceCommunityNos\":[\"CM001\"]}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.announcement").value("今天有土鸡蛋"))
-                // 主推是有序的：顺序是门面的编排，乱序等于这个字段白存
-                .andExpect(jsonPath("$.data.featured[0]").value("G001"))
-                .andExpect(jsonPath("$.data.featured[1]").value("G002"));
+                // 门店推荐位已删（平台换表 C / Q3：C 端没有读方）：字段还收、还回，但恒为空
+                .andExpect(jsonPath("$.data.featured.length()").value(0));
 
         // 从没保存过的店读到的是空表单而不是 404
         String other = approvedMerchantToken("18600126046", "吴叔修车");

@@ -59,6 +59,9 @@ const OWNER_COLUMNS = [
  * 业务数据的答案永远是会。
  */
 const EXEMPT: Record<string, string> = {
+  mch_personnel_account: "平台换表前的历史人员账号关联，在线关联已并入 mch_personnel 的受信主体行",
+  mch_service_area: "平台换表前的历史服务范围，在线运营查询由已登记的 mch_store_service_area 执行",
+  usr_mp_session: "历史小程序会话表，在线 SessionDao 按令牌摘要读取 usr_session",
   // 商品换库后的历史迁移表。当前表名已由商品域登记。
   mch_store_category: "旧门店分类表，现有读取映射到已登记的 prd_store_category",
   prd_goods_favorite: "旧商品收藏表，现有读取映射到已登记的 mbr_favorite",
