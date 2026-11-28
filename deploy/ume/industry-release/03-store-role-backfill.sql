@@ -1,6 +1,7 @@
 -- Target n_platform before its V2 supplement enforces NOT NULL on role permission_code.
 -- Run in a fresh session without --force.
--- Repair existing STORE/ROLE rows only when an active legacy role matches exactly.
+-- Repair existing STORE/ROLE rows only when a legacy role matches exactly.
+-- Preserve the account status and keep the role assignment if a disabled account is later restored.
 CREATE TEMPORARY TABLE cutover_role_assertion (
     passed tinyint NOT NULL CHECK (passed = 1)
 ) ENGINE = InnoDB;
@@ -29,7 +30,8 @@ JOIN mch_store s ON s.tenant_no = g.tenant_no AND s.store_no = g.resource_no AND
 JOIN mch_entity e ON e.tenant_no = s.tenant_no AND e.entity_no = s.entity_no AND e.deleted = 0
 JOIN owners o ON o.tenant_no = e.tenant_no AND o.entity_no = e.entity_no AND o.owner_rank = 1
 JOIN mch_account a ON a.tenant_no = e.tenant_no AND a.entity_no = e.entity_no
-   AND BINARY a.mch_account_no = BINARY r.mch_account_no AND a.status = 'ACTIVE' AND a.deleted = 0
+   AND BINARY a.mch_account_no = BINARY r.mch_account_no
+   AND a.status IN ('ACTIVE', 'DISABLED') AND a.deleted = 0
 WHERE g.resource_type = 'STORE' AND g.grant_kind = 'ROLE' AND g.status = 'ACTIVE' AND g.deleted = 0;
 
 SELECT COUNT(*), COUNT(DISTINCT grant_id) INTO @scoped_roles, @distinct_grants
@@ -68,6 +70,14 @@ SET g.management_no = x.target_group, g.actor_no = x.actor_no, g.permission_code
     g.valid_from = x.valid_from, g.version = g.version + 1
 WHERE NOT (BINARY g.management_no <=> BINARY x.target_group AND BINARY g.actor_no <=> BINARY x.actor_no
     AND g.permission_code <=> '' AND g.valid_from <=> x.valid_from);
+
+-- Preserve retired grant history. The V2 DDL requires the ROLE sentinel on every row.
+UPDATE mch_grant
+SET permission_code = '', version = version + 1
+WHERE grant_kind = 'ROLE' AND status = 'REVOKED' AND deleted = 1 AND permission_code IS NULL;
+
+INSERT INTO cutover_role_assertion
+SELECT NOT EXISTS (SELECT 1 FROM mch_grant WHERE permission_code IS NULL OR role_code IS NULL);
 
 INSERT INTO cutover_role_assertion
 SELECT COUNT(*) = @scoped_roles
