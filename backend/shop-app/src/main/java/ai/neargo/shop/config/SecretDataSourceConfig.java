@@ -29,6 +29,8 @@ import org.springframework.boot.flyway.autoconfigure.FlywayMigrationInitializer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.BadSqlGrammarException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -83,10 +85,25 @@ public class SecretDataSourceConfig {
                                 @Value("${shop.secret.flyway.locations:classpath:db/secret}") String locations) {
         boolean dedicated = EmbeddedDomainDataSource.hasDedicatedUrl(environment, "secret");
         boolean enabled = environment.getProperty("shop.secret.flyway.enabled", Boolean.class, !dedicated);
+        if (dedicated && !enabled) {
+            requireSharedSecretSchema(ds);
+        }
         if (dedicated || platformFlyway.getIfAvailable() != null) {
             return migrateSecret(ds, enabled, locations);
         }
         return new SecretMigrated(SECRET_HISTORY_TABLE, 0);
+    }
+
+    private static void requireSharedSecretSchema(DataSource ds) {
+        try {
+            new JdbcTemplate(ds).queryForList("""
+                    SELECT material_digest, credential_key, label, scope FROM sec_key_version WHERE 1 = 0
+                    """);
+        } catch (BadSqlGrammarException missingContract) {
+            throw new IllegalStateException("The dedicated secret database lacks the Shop digest contract. "
+                    + "Run scripts/sql/embedded-secret-preflight.sql and apply embedded-secret-digest-compat.sql "
+                    + "to the existing shared schema before starting Shop.", missingContract);
+        }
     }
 
     static SecretMigrated migrateSecret(DataSource ds, boolean enabled, String locations) {

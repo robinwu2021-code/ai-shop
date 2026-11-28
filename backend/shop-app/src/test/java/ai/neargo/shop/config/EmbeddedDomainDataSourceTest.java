@@ -6,13 +6,17 @@ import static org.mockito.Mockito.mock;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.zaxxer.hikari.HikariDataSource;
+import java.util.UUID;
 import org.apache.ibatis.session.SqlSessionFactory;
+import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 
 class EmbeddedDomainDataSourceTest {
+
+    private final String secretUrl = preparedSecretUrl();
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withUserConfiguration(PayDataSourceConfig.class, SecretDataSourceConfig.class)
@@ -23,7 +27,7 @@ class EmbeddedDomainDataSourceTest {
                     "shop.pay.datasource.username=sa", "shop.pay.datasource.password=",
                     "shop.pay.datasource.driver-class-name=org.h2.Driver",
                     "shop.pay.flyway.enabled=false",
-                    "shop.secret.datasource.url=jdbc:h2:mem:independent_secret",
+                    "shop.secret.datasource.url=" + secretUrl,
                     "shop.secret.datasource.username=sa", "shop.secret.datasource.password=",
                     "shop.secret.datasource.driver-class-name=org.h2.Driver",
                     "shop.secret.flyway.enabled=false");
@@ -35,7 +39,7 @@ class EmbeddedDomainDataSourceTest {
             var pay = app.getBean("payDataSource", HikariDataSource.class);
             var secret = app.getBean("secretDataSource", HikariDataSource.class);
             assertThat(pay.getJdbcUrl()).isEqualTo("jdbc:h2:mem:independent_pay");
-            assertThat(secret.getJdbcUrl()).isEqualTo("jdbc:h2:mem:independent_secret");
+            assertThat(secret.getJdbcUrl()).isEqualTo(secretUrl);
             for (String domain : new String[] {"pay", "secret"}) {
                 var pool = app.getBean(domain + "DataSource", HikariDataSource.class);
                 var tx = app.getBean(domain + "TxManager", DataSourceTransactionManager.class);
@@ -66,6 +70,24 @@ class EmbeddedDomainDataSourceTest {
                     assertThat(app).hasNotFailed();
                     assertThat(app.getBean(PayDataSourceConfig.PayMigrated.class).applied()).isEqualTo(1);
                 });
+    }
+
+    @Test
+    void rejectsDedicatedSecretSchemaWithoutDigestContract() {
+        context.withPropertyValues("shop.secret.datasource.url=jdbc:h2:mem:independent_secret_incomplete")
+                .run(app -> {
+                    assertThat(app).hasFailed();
+                    assertThat(app.getStartupFailure()).hasStackTraceContaining("embedded-secret-digest-compat.sql");
+                });
+    }
+
+    private static String preparedSecretUrl() {
+        var ds = new JdbcDataSource();
+        ds.setURL("jdbc:h2:mem:independent_secret_" + UUID.randomUUID()
+                + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
+        ds.setUser("sa");
+        SecretDataSourceConfig.migrateSecret(ds, true, "classpath:db/secret");
+        return ds.getURL();
     }
 
     @Test

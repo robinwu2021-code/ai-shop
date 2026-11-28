@@ -49,7 +49,7 @@ public class SecKey extends SecBaseEntity {
     private String status;
 
     /** 当前 ACTIVE 版本号；0 = 尚无 */
-    private Integer currentVersion;
+    private Integer currentVersion = 0;
 
     /** 适用策略 sec_key_policy.id；空 = 按 namespace + owner_type + env 取默认 */
     private Long secKeyPolicyId;
@@ -61,5 +61,5 @@ public class SecKey extends SecBaseEntity {
     private LocalDateTime lastUsedAt;
 
     /** 累计使用次数（异步累加，近似值） */
-    private Long useCount;
+    private Long useCount = 0L;
 }
