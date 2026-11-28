@@ -42,6 +42,12 @@
 
 一次性库按旧设计稿建（只留 `bty_service_step`，`ind_assignment` 放 1 行数据）：`check` 列出差异 → `apply` 建表、补列、建触发器，核对通过、数据保留 → 再 `check` 无差异 → 再 `apply` 跳过补列、核对仍通过。
 
+## 服务步骤租户号默认 MAIN（2026-11-28）
+
+`bty_service_step.tenant_no` 取自设计稿，非空且没有默认值；实体插入时 `tenantNo` 为空就不带这一列，写入会直接报错（美业现在只读这张表）。
+与行业库其余表对齐，改为 `DEFAULT 'MAIN'`（美业 V2 补充脚本、生成器 `REPLACE_COLUMNS`、设计 DDL 同步）。`gen.py` 重新生成后 `02`、`expected-structure.tsv` 各改这一行。
+.61 上已按旧定稿执行过；重跑 `run.sh apply` 即可补上（这张表为空），须用户批准，未执行。
+
 ## 状态改短值（2026-11-28，用户定）
 
 用户 11-26 定「状态取值不超过 10 个字符、列宽不放宽」，B-6 初版把 `bty_service_step.status` 放宽到 24、并沿用了设计稿里美业几张执行表宽于 10 的状态列，与之不符。改为：美业行业库所有 `status`、`state`、`*_state` 与接待操作的 `phase` 一律 `varchar(10)`，取值按[状态短值换值表](../../../docs/technical/零售域-状态短值换值表.md) §3.9。本目录产物已重新生成；.61 已执行的初版表都是空表，重跑 `apply` 即按新结构重建（`ind_assignment` 两列已有，跳过 03）。

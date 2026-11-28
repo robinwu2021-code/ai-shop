@@ -470,6 +470,8 @@
   - 资源维护、班表维护两个测试在 HEAD 上就起不来（平台换表 I 把人员日志改为 `StaffAuditLogger` 后没补 bean），一并补上；资源维护里数 `mch_staff_log` 的两处断言改为核对统一审计端口。改后 11/11、9/9 通过，覆盖到这次改的范围校验。
   - 架构守卫 4 个通过（含越界清单只准变短）。
 
+**服务步骤租户号默认值（2026-11-28）**：餐饮跨域流程新库测试发现行业库表的 `tenant_no` 没有默认值会写不进去（实体为空时插入不带这一列）。美业自己的表里只有 `bty_service_step` 是这样，改为 `DEFAULT 'MAIN'`：美业 V2 补充脚本、`gen-retail-ddl.py` 的 `REPLACE_COLUMNS`、设计 DDL `06-n_industry.sql`，`deploy/ume/beauty-industry-cutover/gen.py` 重新生成。美业现在不写这张表，属预防；.61 未执行（须批准）。共用的 `ind_*` 表 `tenant_no` 可空、无默认，美业与餐饮写入时都显式填 `MAIN`，未改。全量对照：404 条、37 条失败，与上次相比无新增；少的一条是时好时坏的 `ServiceSubmissionIT` 并发用例。
+
 **防重通用方案（2026-11-28，结合端上与开源做法，待用户定；取代下面 A / B 两案的写法）**
 
 参照：IETF 草案 `Idempotency-Key` 请求头；Stripe（存首次的状态码与响应原样回放，校验失败与并发冲突不存，键至少留 24 小时）；AWS Powertools 幂等（记录分「进行中 / 完成」，进行中有过期时间）；Spring 生态的 `@Idempotent` 小库（`arun0009/idempotent`、`idempotency4j`、`Jdempotent` 等，多为 Redis / DynamoDB 存储、注解切面）。结论：语义大家一致，本仓库已有统一防重端口 `RequestIdempotencyPort`，具备同样语义，**不引入新组件**，只把端、服务、业务三处的约定写死。

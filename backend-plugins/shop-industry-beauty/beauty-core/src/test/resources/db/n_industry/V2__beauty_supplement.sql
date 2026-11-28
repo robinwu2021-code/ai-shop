@@ -2,6 +2,10 @@
 -- 指派表的两列与服务步骤状态都已进设计 DDL（06-n_industry.sql）。设计 DDL 不收触发器，这里补：
 -- 一、来源观察的领域守卫（美业迁移 V9 原样）；二、执行围栏的两个（V10 原样）；三、库存意向的两个（V11 原样）。
 -- 部署 .61 用 deploy/ume/beauty-industry-cutover（它的 03-triggers.sql 与这里同源）。
+-- 租户号默认 MAIN（2026-11-28）：实体基类的 tenantNo 不在插入填充里，为空时插入语句不带这一列、靠库表默认值。
+-- 服务步骤取自设计稿，tenant_no 非空且没有默认值；美业现在只读这张表，写入时会直接报错。与行业库其余表对齐，可空性不变。
+ALTER TABLE `bty_service_step` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号';
+
 -- 含 DELIMITER 块：用 mysql 客户端或会处理 DELIMITER 的执行器执行。
 
 -- 一、来源观察的领域守卫触发器
