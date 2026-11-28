@@ -36,4 +36,12 @@
 
 ## 执行记录
 
-（.61 执行后在此追加：时间、执行人、备份位置、核对结果。须用户批准。）
+### .61 · 2026-11-28 21:58:54–21:58:57Z（UTC，北京时间 11-29 05:58）· 01～06
+
+- 依据：用户 2026-11-29「在61上执行」。执行人：本会话，经 `~/deploy/v2-166-release-91ce0a3a6/mysqlw`（root，口令不出容器），不加 `--force`，逐份执行、遇错即停。
+- 脚本：提交 `91ce0a3a6`，上传后 sha256 与仓库逐份一致。
+- 执行前只读复核（21:58:29Z）：库里无其他在跑会话；`n_trade_v2` 113 张（`fnb_*` 44 张、无 `bty_*`、无 `fnb_flyway_history`、无 `sys_idempotent`）；03 的 60 张在旧库都在、合计 0 行、目标库无同名；`n_platform.sys_idempotent` 存在；`bty_service_step` 无默认、0 行；`ind_commission_rule` 不存在。
+- 备份：`.61:~/backup/v2-166-release-20261128T215842Z/`——两个库执行前的结构（`--no-data --triggers --routines`）、表与行数清单、`SHA256SUMS`。
+- 结果：6 份全部成功。执行后核对：`n_trade_v2` 206 张（`fnb_*` 105、`bty_*` 31）、触发器 5 个；`fnb_flyway_history` 38 行到 V37 全成功；`bty_flyway_history` 12 行（V1–V9、V9.1、V10、V11）全成功；`bty_store_policy` 的 CHECK 约束名为 `ck_bty_store_policy_1/2`；`sys_idempotent` 8 列；`n_industry` 40 张，`bty_service_step.tenant_no` 默认 `MAIN`，`ind_commission_rule` 已建。与本机演练一致。
+- 未做：用应用账号在 .61 上跑一次餐饮、美业启动校验（要等 v2 包按验收配置起来时一起看）。
+- 回退：删除本批新建的对象——`n_trade_v2` 里 03 的 60 张、`fnb_flyway_history`、05 的 31 张（触发器随表删除）、`sys_idempotent`；`n_industry` 里 `ind_commission_rule`；`ALTER TABLE n_industry.bty_service_step ALTER COLUMN tenant_no DROP DEFAULT`。
