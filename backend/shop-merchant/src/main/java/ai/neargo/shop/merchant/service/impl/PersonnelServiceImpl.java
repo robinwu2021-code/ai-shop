@@ -60,7 +60,7 @@ public class PersonnelServiceImpl implements PersonnelService {
     private final MerchantMappers.PersonnelPositionMapper positions;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.PersonnelSkillMapper skills;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources;
-    private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper parents;
+    private final MerchantMappers.MchStoreMapper stores;
     private final MerchantMappers.MchAccountMapper accounts;
     private final StaffAuditLogger audit;
     private final MerchantStaffService staff;
@@ -74,7 +74,7 @@ public class PersonnelServiceImpl implements PersonnelService {
     public PersonnelServiceImpl(ResourceOccupationGuard occupations, MerchantMappers.PersonnelMapper people,
             MerchantMappers.PersonnelStoreMapper assignments, MerchantMappers.PersonnelPositionMapper positions,
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.PersonnelSkillMapper skills,
-            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper parents,
+            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, MerchantMappers.MchStoreMapper stores,
             MerchantMappers.MchAccountMapper accounts, StaffAuditLogger audit,
             MerchantStaffService staff, GoodsQueryPort products, RequestIdempotencyPort idempotency,
             @Qualifier(ModuleDataSources.PLATFORM_DATA_SOURCE) DataSource source, ObjectMapper json,
@@ -85,7 +85,7 @@ public class PersonnelServiceImpl implements PersonnelService {
         this.positions = positions;
         this.skills = skills;
         this.resources = resources;
-        this.parents = parents;
+        this.stores = stores;
         this.accounts = accounts;
         this.audit = audit;
         this.staff = staff;
@@ -366,7 +366,7 @@ public class PersonnelServiceImpl implements PersonnelService {
         }
     }
     private ResourceCommandScopeRow scope(String entity, String store) {
-        var scope = parents.lockScope("MAIN", entity, store);
+        var scope = stores.lockActiveScope("MAIN", entity, store);
         if (scope == null || !entity.equals(scope.entityNo()) || !store.equals(scope.storeNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }

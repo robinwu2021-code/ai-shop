@@ -365,8 +365,9 @@ public class ResourceBookingServiceImpl implements ResourceBookingService {
                 people.add(person.getPersonnelNo());
             }
         }
+        // 人员在平台库：只读核对仍在，不跨库加锁；执行时的在职校验在准入（TDD-零售域对齐门店交易库 §2.4 T13）。
         for (String person : people) {
-            if (personnel.lockScopedPersonnel(scope, person) == null) {
+            if (personnel.selectScopedPersonnel(scope, person) == null) {
                 throw new IllegalStateException("allocation personnel disappeared");
             }
         }

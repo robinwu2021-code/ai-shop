@@ -105,8 +105,9 @@ public class ResourceAdmissionServiceImpl implements ResourceAdmissionService {
                 people.add(person.getPersonnelNo());
             }
         }
+        // 人员在平台库：只读校验状态，不在交易事务里跨库加锁；仲裁靠下面交易库资源根行的锁（TDD-零售域对齐门店交易库 §2.4 T13）。
         for (String no : people.stream().sorted().toList()) {
-            var person = personnel.lockScopedPersonnel(scope, no);
+            var person = personnel.selectScopedPersonnel(scope, no);
             if (person == null || !"ACTIVE".equals(person.getStatus())) {
                 throw new IllegalStateException("resource personnel inactive");
             }

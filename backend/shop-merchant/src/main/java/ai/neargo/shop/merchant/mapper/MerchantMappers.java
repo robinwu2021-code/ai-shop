@@ -236,6 +236,35 @@ public final class MerchantMappers {
     }
 
     public interface MchStoreMapper extends PlatformTableMapper<MchStore> {
+        /**
+         * 门店范围只读：主体、门店都在用才返回。资源、班表、预约在门店交易库，经这里读一次校验，
+         * 不在交易事务里跨库给平台的主体、门店加锁（TDD-零售域对齐门店交易库 §2.4 T13）。
+         */
+        @Select("""
+                SELECT e.tenant_no,e.entity_no,s.store_no FROM mch_entity e
+                JOIN mch_store s ON s.tenant_no=e.tenant_no AND s.entity_no=e.entity_no
+                WHERE e.tenant_no=#{tenantNo} AND e.entity_no=#{entityNo} AND s.store_no=#{storeNo}
+                  AND e.status='ACTIVE' AND e.archived_at IS NULL AND e.deleted=0
+                  AND s.status='ACTIVE' AND s.deleted=0
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        ResourceCommandScopeRow selectActiveScope(@Param("tenantNo") String tenantNo,
+                @Param("entityNo") String entityNo, @Param("storeNo") String storeNo);
+
+        /**
+         * 平台事务里（人员维护）用：共享锁挡住同时停用主体或门店。JSQLParser 解析不了 LOCK IN SHARE MODE，
+         * 只有这条完整限定范围的语句跳过数据域改写。
+         */
+        @InterceptorIgnore(dataPermission = "true")
+        @Select("""
+                SELECT e.tenant_no,e.entity_no,s.store_no FROM mch_entity e
+                JOIN mch_store s ON s.tenant_no=e.tenant_no AND s.entity_no=e.entity_no
+                WHERE e.tenant_no=#{tenantNo} AND e.entity_no=#{entityNo} AND s.store_no=#{storeNo}
+                  AND e.status='ACTIVE' AND e.archived_at IS NULL AND e.deleted=0
+                  AND s.status='ACTIVE' AND s.deleted=0 LOCK IN SHARE MODE
+                """)
+        ResourceCommandScopeRow lockActiveScope(@Param("tenantNo") String tenantNo,
+                @Param("entityNo") String entityNo, @Param("storeNo") String storeNo);
     }
 
 
