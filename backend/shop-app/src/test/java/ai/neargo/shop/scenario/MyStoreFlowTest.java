@@ -48,6 +48,9 @@ class MyStoreFlowTest {
     private ai.neargo.shop.common.OtpStore otpStore;
     @Autowired
     private MchStoreMapper storeMapper;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired
     private StoreViewMapper viewMapper;
     @Autowired
@@ -272,6 +275,13 @@ class MyStoreFlowTest {
         s.setLngE6(lng);
         s.setTenantNo("MAIN");
         ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> storeMapper.insert(s));
+        // 与建店口径一致（StoreAdminServiceImpl#inheritServiceAreas）：新店抄默认店的基础覆盖面。
+        // 平台换表 E 之后主体层不再有覆盖（Q6），门店可不可达只看它自己的范围行
+        jdbc.update("INSERT INTO mch_store_service_area(tenant_no,area_no,entity_no,store_no,channel,level,ref_code,mode,source,status)"
+                + " SELECT a.tenant_no,CONCAT('SAT',?,a.id),a.entity_no,?,a.channel,a.level,a.ref_code,a.mode,a.source,a.status"
+                + " FROM mch_store_service_area a JOIN mch_store d ON d.store_no=a.store_no AND d.entity_no=a.entity_no AND d.is_default=1"
+                + " WHERE a.entity_no=? AND a.channel='' AND a.level<>'PICKUP_POINT' AND a.deleted=0",
+                storeNo, storeNo, entityNo);
         return s;
     }
 
