@@ -10,7 +10,7 @@
 第 2 步是逐项换的：每换完一项，把它的新表加进 TABLES，平台代码同时改成新结构，整套测试就在新表上验证这一项。
 全部换完时 TABLES 就是全部平台表，那时平台句柄才绑到新库（整体一次合入 v2）。
 
-V2 只认这几种语句：DROP INDEX（普通索引在 H2 不建，忽略）、ADD UNIQUE KEY（并进建表）、ALTER COLUMN … SET DEFAULT（改列默认值）、\nMODIFY COLUMN（整列换定义）、ADD COLUMN … AFTER（加列）、CREATE TABLE（设计里没有、要补的表）。
+V2 只认这几种语句：DROP INDEX、ADD KEY（普通索引在 H2 不建，忽略）、ADD UNIQUE KEY（并进建表）、ALTER COLUMN … SET DEFAULT（改列默认值）、\nMODIFY COLUMN（整列换定义）、ADD COLUMN … AFTER（加列）、CREATE TABLE（设计里没有、要补的表）。
 别的写法直接报错，免得补充悄悄没生效。
 
 用法：python3 backend/scripts/gen-platform-test-schema.py          # 生成
@@ -72,6 +72,7 @@ OLD = ROOT / "backend/shop-app/src/test/resources/schema-test.sql"
 OLD_TABLE = re.compile(r"CREATE TABLE IF NOT EXISTS (\w+)\s*\((.*?)\n\);", re.S)
 TABLE = re.compile(r"CREATE TABLE `(\w+)` \((.*?)\n\)[^;]*;", re.S)
 DROP_INDEX = re.compile(r"ALTER TABLE `(\w+)` DROP INDEX `\w+`;")
+ADD_INDEX = re.compile(r"ALTER TABLE `(\w+)` ADD KEY `\w+` \(.*\);")
 ADD_UNIQUE = re.compile(r"ALTER TABLE `(\w+)` ADD UNIQUE KEY `(\w+)` (\(.*\));")
 SET_DEFAULT = re.compile(r"ALTER TABLE `(\w+)` ALTER COLUMN `(\w+)` SET DEFAULT (.+);")
 MODIFY = re.compile(r"ALTER TABLE `(\w+)` MODIFY COLUMN `(\w+)` (.+);")
@@ -105,7 +106,7 @@ def apply_supplement(tables):
         stmt = raw.strip()
         if not stmt or stmt.startswith("--"):
             continue
-        if DROP_INDEX.fullmatch(stmt):
+        if DROP_INDEX.fullmatch(stmt) or ADD_INDEX.fullmatch(stmt):   # 普通索引 H2 不建
             continue
         m = ADD_UNIQUE.fullmatch(stmt)
         if m:

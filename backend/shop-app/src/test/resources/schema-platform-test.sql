@@ -127,8 +127,8 @@ CREATE TABLE IF NOT EXISTS mch_entity (
   updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
-  CONSTRAINT mch_entity__uk_mch_entity_entity_no UNIQUE (entity_no),
-  CONSTRAINT mch_entity__uk_mch_entity_store_code UNIQUE (store_code)
+  CONSTRAINT mch_entity__uk_entity_no UNIQUE (entity_no),
+  CONSTRAINT mch_entity__uk_store_code UNIQUE (store_code)
 );
 
 CREATE TABLE IF NOT EXISTS usr_login_log (
@@ -241,13 +241,14 @@ CREATE TABLE IF NOT EXISTS mch_role_point (
   tenant_no varchar(64) DEFAULT 'MAIN',
   entity_no varchar(64) DEFAULT NULL,
   role_code varchar(32) DEFAULT NULL,
-  perm_code varchar(32) DEFAULT NULL,
+  perm_code varchar(64) DEFAULT NULL,
   granted_at datetime(3) DEFAULT NULL,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
   updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_by varchar(32) DEFAULT NULL,
-  PRIMARY KEY (id)
+  PRIMARY KEY (id),
+  CONSTRAINT mch_role_point__uk_mch_role_point UNIQUE (tenant_no, entity_no, role_code, perm_code)
 );
 
 CREATE TABLE IF NOT EXISTS mch_category_license (
@@ -338,12 +339,12 @@ CREATE TABLE IF NOT EXISTS mch_store (
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
-  CONSTRAINT mch_store__uk_mch_store_store_no UNIQUE (store_no),
-  CONSTRAINT mch_store__uk_mch_store_store_code UNIQUE (store_code),
-  CONSTRAINT mch_store__uk_mch_store_slug_unique UNIQUE (slug)
+  CONSTRAINT mch_store__uk_store_no UNIQUE (store_no),
+  CONSTRAINT mch_store__uk_mch_store_code UNIQUE (store_code),
+  CONSTRAINT mch_store__uk_mch_store_slug UNIQUE (slug)
 );
 
 CREATE TABLE IF NOT EXISTS mch_personnel (
@@ -440,7 +441,7 @@ CREATE TABLE IF NOT EXISTS mch_grant (
   updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_by varchar(64) DEFAULT NULL,
   PRIMARY KEY (id),
-  CONSTRAINT mch_grant__uk_mch_grant_no UNIQUE (tenant_no, grant_no),
+  CONSTRAINT mch_grant__uk_1 UNIQUE (tenant_no, grant_no),
   CONSTRAINT mch_grant__uk_mch_grant_item UNIQUE (tenant_no, management_no, actor_no, resource_type, resource_no, grant_kind, role_code, permission_code)
 );
 
@@ -559,9 +560,9 @@ CREATE TABLE IF NOT EXISTS mch_store_end_grant (
   reason varchar(512) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
-  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id)
 );

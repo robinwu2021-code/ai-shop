@@ -1,4 +1,6 @@
--- 设计草案之外、代码需要的补充。同时是给 n_platform 的修改建议，尚未在任何正式库执行。
+-- 设计草案之外、代码需要的补充。同时是给 n_platform 的修改建议。
+-- 2026-11-28 22:27Z 已在 .61 n_platform 执行（deploy/ume/v2-166-release 07）；11-29 按 .61 实际结构对齐：
+-- 原就是唯一键的 6 个沿用 .61 的索引名，.61 上另有的几处（末尾「按 .61 对齐」一节）也收进来。V1 + V2 = .61 的平台表。
 -- 依据：TDD-登录与账号对齐平台基础库 §2.4、TDD-平台基础库换表 §2。
 
 -- 会话与票据：按令牌摘要查会话要求至多一行、并按它加行锁串行；票据核销要求恰好更新一行。
@@ -15,9 +17,9 @@ ALTER TABLE `usr_guest_session` ADD UNIQUE KEY `uk_usr_guest_session_session_no`
 -- 主体：名为 uk_ 的两个其实是普通索引。主体号是全库的业务主键（所有权校验要求按它恰好一行），
 -- 店铺码是对外展示与扫码的唯一码；建档的幂等也靠撞唯一键。TDD-平台基础库换表「共性问题 · 唯一键」。
 ALTER TABLE `mch_entity` DROP INDEX `uk_entity_no`;
-ALTER TABLE `mch_entity` ADD UNIQUE KEY `uk_mch_entity_entity_no` (`entity_no`);
+ALTER TABLE `mch_entity` ADD UNIQUE KEY `uk_entity_no` (`entity_no`);
 ALTER TABLE `mch_entity` DROP INDEX `uk_store_code`;
-ALTER TABLE `mch_entity` ADD UNIQUE KEY `uk_mch_entity_store_code` (`store_code`);
+ALTER TABLE `mch_entity` ADD UNIQUE KEY `uk_store_code` (`store_code`);
 
 -- 租户号：代码插入时不给，靠库上的默认值 MAIN（旧表都有）。新表没有默认值，插入会失败或写成空。
 ALTER TABLE `mch_group` ALTER COLUMN `tenant_no` SET DEFAULT 'MAIN';
@@ -69,11 +71,11 @@ ALTER TABLE `mch_entity` ALTER COLUMN `self_operated` SET DEFAULT 0;
 -- 门店：同主体那两处——名为 uk_ 的三个是普通索引（门店号是全库业务主键，店铺码、短链各自唯一）；
 -- 建店时代码只写自己关心的列，其余靠旧表默认值（配送半径 3000 米、经营模式自营、评分从 0 起等），新表都没有。取值与旧表一致。
 ALTER TABLE `mch_store` DROP INDEX `uk_store_no`;
-ALTER TABLE `mch_store` ADD UNIQUE KEY `uk_mch_store_store_no` (`store_no`);
+ALTER TABLE `mch_store` ADD UNIQUE KEY `uk_store_no` (`store_no`);
 ALTER TABLE `mch_store` DROP INDEX `uk_mch_store_code`;
-ALTER TABLE `mch_store` ADD UNIQUE KEY `uk_mch_store_store_code` (`store_code`);
+ALTER TABLE `mch_store` ADD UNIQUE KEY `uk_mch_store_code` (`store_code`);
 ALTER TABLE `mch_store` DROP INDEX `uk_mch_store_slug`;
-ALTER TABLE `mch_store` ADD UNIQUE KEY `uk_mch_store_slug_unique` (`slug`);
+ALTER TABLE `mch_store` ADD UNIQUE KEY `uk_mch_store_slug` (`slug`);
 ALTER TABLE `mch_store` ALTER COLUMN `is_default` SET DEFAULT 0;
 ALTER TABLE `mch_store` ALTER COLUMN `status` SET DEFAULT 'ACTIVE';
 ALTER TABLE `mch_store` ALTER COLUMN `delivery_radius_m` SET DEFAULT 3000;
@@ -146,7 +148,7 @@ ALTER TABLE `mch_grant` MODIFY COLUMN `created_by` varchar(64) DEFAULT NULL COMM
 ALTER TABLE `mch_grant` MODIFY COLUMN `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人（带前缀的操作人编号）';
 ALTER TABLE `mch_grant` ALTER COLUMN `delegatable` SET DEFAULT 0;
 ALTER TABLE `mch_grant` DROP INDEX `uk_1`;
-ALTER TABLE `mch_grant` ADD UNIQUE KEY `uk_mch_grant_no` (`tenant_no`, `grant_no`);
+ALTER TABLE `mch_grant` ADD UNIQUE KEY `uk_1` (`tenant_no`, `grant_no`);
 ALTER TABLE `mch_grant` DROP INDEX `uk_2`;
 ALTER TABLE `mch_grant` ADD UNIQUE KEY `uk_mch_grant_item` (`tenant_no`, `management_no`, `actor_no`, `resource_type`, `resource_no`, `grant_kind`, `role_code`, `permission_code`);
 ALTER TABLE `mch_group` MODIFY COLUMN `owner_actor_no` varchar(64) NOT NULL COMMENT '集团的有效所有人（老板）：带前缀的操作人编号（MCH: / USER:）';
@@ -227,3 +229,14 @@ CREATE TABLE `mch_operating_entity` (
 ALTER TABLE `mch_entity` ADD COLUMN `pay_observed_request_no` varchar(64) DEFAULT NULL COMMENT '资料投影：最近观察到的提交请求号（只读副本的待查依据）' AFTER `pay_registration_no`;
 ALTER TABLE `mch_entity` ADD COLUMN `pay_observed_actor` varchar(64) DEFAULT NULL COMMENT '资料投影：最近观察到的提交操作人' AFTER `pay_observed_request_no`;
 ALTER TABLE `mch_entity` ADD COLUMN `pay_next_check_at` bigint NOT NULL DEFAULT 0 COMMENT '资料投影：上次向支付侧核对的时刻（epoch 毫秒），轮询按它排先后' AFTER `pay_observed_actor`;
+
+-- 按 .61 对齐（2026-11-29 只读核对 .61 n_platform 后补；这几处 .61 上已经是这样，在 .61 上执行是空操作）：
+-- 角色权限点一角色一码一行（权限码放宽到 64）；总部下发挂连锁（连锁交接 §3.2 D2，表为空、代码暂未读写）；
+-- 门店与门店端权益的时间列带毫秒。
+ALTER TABLE `mch_role_point` MODIFY COLUMN `perm_code` varchar(64) DEFAULT NULL COMMENT '权限码，取自基础能力库功能点目录；OWNER 的通配 * 只属于预置角色';
+ALTER TABLE `mch_role_point` ADD UNIQUE KEY `uk_mch_role_point` (`tenant_no`, `entity_no`, `role_code`, `perm_code`);
+ALTER TABLE `mch_hq_release` ADD COLUMN `brand_no` varchar(32) NOT NULL COMMENT '下发所属连锁（品牌号）' AFTER `entity_no`;
+ALTER TABLE `mch_hq_release` ADD KEY `ix_hq_release_brand` (`brand_no`, `status`);
+ALTER TABLE `mch_store` MODIFY COLUMN `updated_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新';
+ALTER TABLE `mch_store_end_grant` MODIFY COLUMN `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间';
+ALTER TABLE `mch_store_end_grant` MODIFY COLUMN `updated_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新';
