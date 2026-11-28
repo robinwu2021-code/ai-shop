@@ -248,7 +248,7 @@ public class DevSeeder {
             mapper.insert(s);
         }
         /*
-         * 角色只写 sys_role_member（TDD-基础能力库对齐 2a）：判权与菜单都读它，sys_ops_staff.roles 停写。
+         * 角色只写 sys_role_member（TDD-基础能力库对齐 2a）：判权与菜单都读它，ops_staff.roles 停写。
          * 已有的角色保留，只补缺的 —— 种子重复跑不该撤掉别人后来加的角色。
          */
         var want = new LinkedHashSet<>(staffRoles.of(staffNo));
@@ -366,7 +366,6 @@ public class DevSeeder {
         s.setName(name);
         s.setIsDefault(true);
         s.setStatus(ai.neargo.shop.merchant.entity.MchStore.ACTIVE);
-        s.setFeatured("[]");
         return s;
     }
 
@@ -393,13 +392,6 @@ public class DevSeeder {
          *
          * 销量与商品数不同：它们不派生自任何明细，是纯粹的演示道具，留着。
          */
-        m.setRating(50);
-        m.setRatingCount(0);
-        m.setSalesCount(1893);
-        m.setGoodsCount(2);
-        m.setScoreGoods(50);
-        m.setScoreService(50);
-        m.setScoreSpeed(50);
         m.setVerified(verified);
         m.setBreachCount(0);
         m.setTags(tags);

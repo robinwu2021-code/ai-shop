@@ -418,11 +418,11 @@ class PersonnelMaintenanceIT {
         @Bean
         @Primary
         MerchantStaffService actualStaff(MerchantMappers.MchAccountMapper accounts,
-                MerchantMappers.MchStoreMapper stores, MerchantMappers.MchStoreRoleMapper roles,
-                MerchantMappers.MchStaffLogMapper logs, MerchantMappers.MchRoleMapper definitions,
+                MerchantMappers.MchStoreMapper stores, ai.neargo.shop.merchant.service.impl.StoreRoleGrants roles,
+                MerchantMappers.MchRoleMapper definitions, StaffAuditLogger staffLog,
                 MemoryTokenStore tokens) {
-            return new MerchantStaffServiceImpl(accounts, TokenStores.single(tokens), stores, roles, logs,
-                    definitions, new StaffAuditLogger(logs), tokens, mock(OtpStore.class));
+            return new MerchantStaffServiceImpl(accounts, TokenStores.single(tokens), stores, roles,
+                    definitions, staffLog, tokens, mock(OtpStore.class));
         }
     }
     @TestConfiguration(proxyBeanMethods = false)
