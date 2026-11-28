@@ -15,6 +15,9 @@
 平台库去掉搬走的 mch_store_device。
 服务定义（TDD-美业域迁移新库 §2.8，用户 2026-11-28 定）：交易库新增 prd_service_definition，取自
 retail-ddl/service-definition-tables.sql，接在 prd_fulfillment_requirement 之后；后者加 definition_version。
+连锁（连锁-交接 §3，与 .61 实际结构一致，2026-11-29 核对）：交易库 prd_goods 加来源与改价开关（D5、D6）、
+ord_price_quote_allocation 加优惠承担主体（D8）；平台库 mch_hq_release 挂连锁（D2），补 mch_settlement_designation（D3，
+取自 retail-ddl/chain-platform-tables.sql，接在 mch_hq_release_store 之后）。
 产物：docs/technical/design/schema/ddl/01-n_platform.sql、05-n_trade.sql、06-n_industry.sql。
 """
 import re
@@ -25,6 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'docs/technical/design/schema/ddl'
 BEAUTY = ROOT / 'docs/technical/design/schema/retail-ddl/beauty-execution-tables.sql'
 FOOD_DEVICE = ROOT / 'docs/technical/design/schema/retail-ddl/food-industry-tables.sql'
+CHAIN_PLATFORM = ROOT / 'docs/technical/design/schema/retail-ddl/chain-platform-tables.sql'
 # 设备出口（TDD-餐饮域迁移新库 §2.8）：行业库里被取代的表 -> 取代它的表（放在原位置）
 INDUSTRY_REPLACED = {'fnb_kds_subscription': ['ind_store_device', 'fnb_kds_subscription'],
                      'fnb_kds_event': ['fnb_kitchen_event', 'fnb_kds_voice_command']}
@@ -63,6 +67,17 @@ TABLE_COMMENT = {
 
 # ---------- 加列（B2 等） ----------
 ADD_COLUMNS = {
+    # 连锁第三期 D5、D6：门店商品记来自哪件总部商品、哪次下发；总部商品上记门店能否改价（连锁-交接 §3.2）
+    'prd_goods': [
+        "`source_goods_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来自哪件总部商品；空 = 本店自建'",
+        "`source_revision_no` int DEFAULT NULL COMMENT '套用的总部商品修订号'",
+        "`source_release_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来自哪次总部下发（mch_hq_release）'",
+        "`store_price_editable` tinyint NOT NULL DEFAULT 0 COMMENT '总部商品上：下发后门店能否改价，1 能 / 0 不能'",
+    ],
+    # 连锁第四期 D8：优惠由哪个主体承担（连锁-交接 §3.3）
+    'ord_price_quote_allocation': [
+        "`bearer_entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '承担这笔优惠的主体；跨主体时清分直接取'",
+    ],
     # 服务的要求挂服务定义版本，非服务留空；revision_no 仍只表示商品修订号（用户 2026-11-28 定，TDD-美业域迁移新库 §2.8）
     'prd_fulfillment_requirement': [
         "`definition_version` int DEFAULT NULL COMMENT '所属服务定义版本（prd_service_definition）；服务的要求挂这一列，非服务为空'",
@@ -182,6 +197,10 @@ ADD_UNIQUE = {
 DROP_KEYS = {
     'prd_store_catalog': ['uk_prd_catalog_no', 'uk_prd_catalog_scope'],
 }
+# 指定名字的普通索引（与 .61 上的索引名一致）
+NAMED_INDEX = {
+    'prd_goods': [('idx_goods_source', ('source_goods_no', 'store_no'))],
+}
 ADD_INDEX = {
     'prd_fulfillment_requirement': [('goods_no', 'definition_version')],
     'ind_assignment': [('target_type', 'target_no'), ('entity_no', 'store_no', 'planned_start_at')],
@@ -281,6 +300,11 @@ def fix_keys(table, keys, cols):
         if cols_ in have or (('tenant_no',) + cols_) in have:
             continue
         out.append('  UNIQUE KEY `uk_%s_%s` (%s)' % (table, '_'.join(c[:12] for c in cols_)[:40], ', '.join('`%s`' % c for c in cols_)))
+    for iname, cols_ in NAMED_INDEX.get(table, []):
+        missing = [c for c in cols_ if c not in names]
+        if missing:
+            raise SystemExit('%s: index columns missing %s' % (table, missing))
+        out.append('  KEY `%s` (%s)' % (iname, ', '.join('`%s`' % c for c in cols_)))
     for cols_ in ADD_INDEX.get(table, []):
         out.append('  KEY `idx_%s_%s` (%s)' % (table, '_'.join(c[:12] for c in cols_)[:40], ', '.join('`%s`' % c for c in cols_)))
     return out
@@ -473,6 +497,24 @@ def build(base_dir):
     lines = platform[:m.start()].split('\n')
     lines.insert(2, '-- 门店设备 %s 已搬到行业库 ind_store_device（TDD-餐饮域迁移新库 §2.8），由 scripts/gen-retail-ddl.py 从基础 DDL 去掉。' % PLATFORM_MOVED)
     platform_sql = '\n'.join(lines) + platform[m.end():]
+    # 连锁 D2：总部下发挂连锁，主体改为下发时冻结的总部主体（表为空）
+    for a, b in (
+            ("  `entity_no` varchar(32) DEFAULT NULL COMMENT '哪个主体（总部）发的',\n  `title` varchar(128)",
+             "  `entity_no` varchar(32) DEFAULT NULL COMMENT '下发时的总部主体（冻结，取自 mch_brand.legal_entity_no）',\n"
+             "  `brand_no` varchar(32) NOT NULL COMMENT '下发所属连锁（品牌号）',\n  `title` varchar(128)"),
+            ("  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='总部下发：",
+             "  PRIMARY KEY (`id`),\n  KEY `ix_hq_release_brand` (`brand_no`, `status`)\n"
+             ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='总部下发：")):
+        if platform_sql.count(a) != 1:
+            raise SystemExit('platform: mch_hq_release patch anchor not found once')
+        platform_sql = platform_sql.replace(a, b)
+    # 连锁 D3：结算指定，接在 mch_hq_release_store 之后
+    m = re.search(r'CREATE TABLE `mch_hq_release_store` \(.*?\n\)[^;]*;\n', platform_sql, re.S)
+    if m is None:
+        raise SystemExit('platform: mch_hq_release_store not found')
+    chain = CHAIN_PLATFORM.read_text(encoding='utf-8')
+    chain = chain[chain.index('CREATE TABLE'):]
+    platform_sql = platform_sql[:m.end()] + '\n' + chain + platform_sql[m.end():]
     return platform_sql, trade_sql, ind_sql, len(torder), len(iorder)
 
 
