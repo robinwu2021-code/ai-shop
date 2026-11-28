@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.beauty.config.BeautyPersistenceConfiguration;
-import ai.neargo.shop.beauty.config.BeautySchemaValidator;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.dto.WorkOrderRequirementVO;
@@ -125,7 +124,13 @@ public class ManualExecutionSourceIT {
         source = new MysqlDataSource();
         source.setUrl(adminUrl.replace("/mysql?", "/" + database + "?"));
         source.setUser("root"); source.setPassword(password());
-        new BeautySchemaValidator().initialize(source, "migrate");
+        // 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）：本用例所有句柄同库，按各库设计脚本建主库的预约操作与行业表
+        try (var connection = source.getConnection(); var statement = connection.createStatement()) {
+            for (String script : java.util.List.of("db/main/V1__beauty_appointment_operation.sql",
+                    "db/n_industry/V1__industry_design.sql", "db/n_industry/V2__beauty_supplement.sql"))
+                for (String ddl : ai.neargo.shop.beauty.scenario.BeautyIndustryDatabaseIT.statements(script))
+                    statement.execute(ddl);
+        }
         assertThat(new ServiceExecutionSchemaVerifier(source).installation())
                 .isEqualTo(ServiceExecutionSchemaVerifier.Installation.INSTALLED);
         sql = new JdbcTemplate(source);

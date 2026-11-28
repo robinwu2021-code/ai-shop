@@ -76,37 +76,13 @@ class BeautyBm04AssemblyTest {
         var frozen =
                 Map.ofEntries(
                         Map.entry(
-                                "V1__beauty_p1_tables.sql",
-                                "ac2a539664c42fdb7e4893f1359879fc5affbe4b24f95aae1809cd25f11061a4"),
-                        Map.entry(
-                                "V2__beauty_appointment_resource_fence.sql",
-                                "5b6768928018b68635c9c081b200a2cb6202d40645c5db62c91c558cc49d4114"),
-                        Map.entry(
-                                "V3__beauty_appointment_business.sql",
-                                "c8d54df07cabc5b0903e0dd4fba73e2b7fc4aa75539a148837cc5837deaa8da7"),
-                        Map.entry(
-                                "V4__beauty_appointment_resource_decision.sql",
-                                "7df4e8d2e3aeeb57bf1e704004957d996912a17021c5f58842ac91152e7a003a"),
-                        Map.entry(
-                                "V5__beauty_reception_work_order.sql",
-                                "8e9aec144736ee3502fb9c0f9c4c95edf6f4a02c1cecbd597ff0c3b51aa4eab5"),
-                        Map.entry(
-                                "V6__beauty_reception_identity_guard.sql",
-                                "220ed777c56a77c22cf835f2a5bcc42ccb41cc98a4348831df06e0e404b89f20"),
-                        Map.entry(
-                                "V7__beauty_appointment_assignment_units.sql",
-                                "8894786048bf04ca45eff129a83fa7776da867994d72dff2343a91b215d6d3f2"),
-                        Map.entry(
-                                "V8__beauty_source_observation.sql",
-                                "c5b54d574624a5265366cf4bf7897ec949d107bd302f171539c461a89a9d8343"),
-                        Map.entry(
                                 "V599__checkout_source_foundation.sql",
                                 "5a8e346341e5b378403761f2a77555c0558ff6b27a6071584207a9d8f9e14d3b"),
                         Map.entry(
                                 "V600__checkout_payment_operation.sql",
                                 "ca76b6512cf79c6f25fa71a4441f533e03cc609c6320611a0dcdc9634a10f745"));
         for (var entry : frozen.entrySet()) {
-            // 结账两条是主库迁移（原 V53x/V54x，已改号为 V599/V600），其余是美业自己的迁移
+            // 结账两条是主库迁移（原 V53x/V54x，已改号为 V599/V600）；美业私有迁移已退役（TDD-美业域迁移新库第 15 项）
             String prefix =
                     entry.getKey().contains("__checkout_")
                             ? "backend/shop-app/src/main/resources/db/migration/"

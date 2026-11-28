@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 import ai.neargo.shop.beauty.client.RemoteStorePolicyService;
 import ai.neargo.shop.beauty.client.RemoteServiceDefinitionService;
-import ai.neargo.shop.beauty.config.BeautySchemaValidator;
 import ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq;
 import ai.neargo.shop.beauty.dto.PublishServiceDefinitionVersionReq;
 import ai.neargo.shop.beauty.dto.ServiceDefinitionQuery;
@@ -78,7 +77,18 @@ class BeautyStandaloneEndToEndIT {
         String database = "beauty_server_" + UUID.randomUUID().toString().replace("-", "");
         new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", "")).execute("CREATE DATABASE " + database);
         var source = new DriverManagerDataSource(adminUrl.replace("/mysql?", "/" + database + "?"), "root", "");
-        new BeautySchemaValidator().initialize(source, "migrate");
+        // 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）：本用例各句柄同库，按各库设计脚本建表
+        for (String script : java.util.List.of("db/main/V1__beauty_appointment_operation.sql",
+                "db/n_industry/V1__industry_design.sql", "db/n_industry/V2__beauty_supplement.sql"))
+            for (String ddl : statements(java.nio.file.Path.of("../beauty-core/src/test/resources/" + script)))
+                new JdbcTemplate(source).execute(ddl);
+        // 美业在门店交易库的定稿表（预约、项目、修订、资源命令），按交易库设计 DDL 建
+        String trade = java.nio.file.Files.readString(java.nio.file.Path.of("../beauty-core/src/test/resources/db/n_trade/V1__trade_design.sql"));
+        for (String table : java.util.List.of("ord_appointment", "ord_appointment_item", "ord_appointment_revision",
+                "ord_appointment_command")) {
+            int start = trade.indexOf("CREATE TABLE `" + table + "`");
+            new JdbcTemplate(source).execute(trade.substring(start, trade.indexOf(";\n", start)));
+        }
         new ResourceDatabasePopulator(new FileSystemResource("../beauty-core/src/test/resources/"
                 + "platform-write-fixture.sql")).execute(source);
         String token = "disposable-standalone-token";
@@ -132,5 +142,28 @@ class BeautyStandaloneEndToEndIT {
                     .POST(HttpRequest.BodyPublishers.ofString("{}") ).build(), HttpResponse.BodyHandlers.discarding());
             assertThat(unauthorized.statusCode()).isEqualTo(401);
         }
+    }
+
+    /** 拆 SQL 脚本：认 DELIMITER 块（触发器），去掉注释行。 */
+    private static java.util.List<String> statements(java.nio.file.Path file) throws java.io.IOException {
+        var out = new java.util.ArrayList<String>();
+        String delimiter = ";";
+        var current = new StringBuilder();
+        for (String line : java.nio.file.Files.readAllLines(file, java.nio.charset.StandardCharsets.UTF_8)) {
+            String trimmed = line.trim();
+            if (trimmed.toUpperCase(java.util.Locale.ROOT).startsWith("DELIMITER ")) {
+                delimiter = trimmed.substring(10).trim();
+                continue;
+            }
+            if (trimmed.startsWith("--") && current.length() == 0) continue;
+            current.append(line).append('\n');
+            if (trimmed.endsWith(delimiter)) {
+                String sql = current.toString().trim();
+                out.add(sql.substring(0, sql.length() - delimiter.length()).trim());
+                current.setLength(0);
+            }
+        }
+        if (!current.toString().isBlank()) out.add(current.toString().trim());
+        return out;
     }
 }

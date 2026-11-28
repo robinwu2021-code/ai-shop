@@ -21,7 +21,7 @@ class ServiceExecutionStockIntentSchemaTest {
         }
         try (var stream =
                 loader.getResourceAsStream(
-                        "db/industry/beauty/V11__beauty_service_execution_stock_intent.sql")) {
+                        "db/n_industry/V2__beauty_supplement.sql")) {
             migration = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         }
         var tree = tools.jackson.databind.json.JsonMapper.builder().build().readTree(descriptor);

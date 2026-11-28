@@ -19,11 +19,28 @@ final class BeautyIndustrySharedTables {
 
     private BeautyIndustrySharedTables() {}
 
+    /** 美业仍在主库的预约操作（TDD-美业域迁移新库第 15 项：私有迁移退役后只剩这一张）。 */
+    private static final Path PRIMARY = Path.of("../../backend-plugins/shop-industry-beauty/beauty-core/src/test/"
+            + "resources/db/main/V1__beauty_appointment_operation.sql");
+
     static void create(JdbcTemplate sql) {
-        create(sql, DESIGN, "ind_store_policy", "ind_config_revision");
-        create(sql, TRADE, "ord_appointment", "ord_appointment_item", "ord_appointment_revision",
+        create(sql, PRIMARY, "bty_appointment_operation");
+        // 行业表：门店策略、配置修订、指派与美业自己的行业表（宿主测试的库没有行业库，补在主库上）
+        create(sql, DESIGN, industryTables());
+        create(sql, TRADE, "ord_appointment", "ord_appointment_item", "ord_appointment_revision", "ord_appointment_command",
                 // 服务定义归商品域（TDD §2.8 P5）：宿主测试里商品句柄仍是主库，按交易库设计 DDL 补这两张
                 "prd_service_definition", "prd_fulfillment_requirement");
+    }
+
+    private static String[] industryTables() {
+        try {
+            var names = new java.util.ArrayList<String>(java.util.List.of("ind_store_policy", "ind_config_revision", "ind_assignment"));
+            var m = java.util.regex.Pattern.compile("CREATE TABLE `(bty_\\w+)`").matcher(Files.readString(DESIGN, StandardCharsets.UTF_8));
+            while (m.find()) names.add(m.group(1));
+            return names.toArray(String[]::new);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Cannot read " + DESIGN.toAbsolutePath(), ex);
+        }
     }
 
     private static void create(JdbcTemplate sql, Path design, String... tables) {

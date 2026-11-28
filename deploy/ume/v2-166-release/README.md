@@ -10,6 +10,7 @@
 | `04-food-flyway-history.sql` | `n_trade_v2` | 建 `fnb_flyway_history` 并补登基线 + V1–V37，校验和取自按冻结脚本真实执行的结果 | 否 | 03 已执行 |
 | `05-beauty-private-schema.sql` | `n_trade_v2` | 美业私有迁移 V1–V11（含 V9.1）的结果：30 张私有表、5 个触发器、`bty_flyway_history` 12 行 | 否 | 目标库无 `bty_` 表；含 DELIMITER，用 mysql 客户端 |
 | `07-platform-supplement-pending.sql` | `n_platform` | 平台换表第 2 步补充里 .61 上未满足的 103 条（逐条判定见 `07-platform-supplement-report.tsv`） | 否（执行前重新判定） | 先执行 `industry-release/03-store-role-backfill.sql` |
+| `09-beauty-retire-private-tables.sql` | `n_trade_v2` | 美业私有迁移退役后删 05 建的 30 张（保留预约操作） | 否 | 包含美业第 15 项的包；29 张业务表为空 |
 | `06-trade-request-receipt.sql` | `n_trade_v2` | 主库自己的请求回执表 `sys_idempotent`（结构取 `n_platform`），空表 | 是（`IF NOT EXISTS`） | `n_platform.sys_idempotent` 已存在 |
 
 ## 为什么要这些（本机演练，2026-11-29）
@@ -122,3 +123,12 @@
 - 结果：一致性快照事务内搬入并逐表核对行数，`n_common` 现为 `sys_outbox` 3,805、`sys_outbox_delivery` 2,946、`sys_outbox_operation` 100、`sys_outbox_stream` 936，与旧库一致；投递状态原样：SENT 2,935、PENDING 5、FAILED 6。
 - **未发的 11 条全是门店同步到 near-pay（`nearpay-store-sync`）**，涉及 6 个门店：`STUME12380164319477760000`、`STUME12398320266863706112`、`STUME12425078106106101760`、`STUME12491455698564153344`、`STUME12494685770267754496`（各 1 条 FAILED 10 次 + 1 条 PENDING）、`ST2611247EB2YDAA8E`（1 条 FAILED）。验收环境打开同实例发件箱投递之前，先核对这 6 个门店在 near-pay 的当前状态，再决定重放还是人工标记。
 - 回退：清空 `n_common` 四张发件箱表（旧库仍完整）。
+
+### .61 · 2026-11-28 23:56:02–23:56:03Z（UTC，北京时间 11-29 07:56）· 美业旧表退役（`09`）
+
+- 依据：用户 2026-11-29「先针对美业的数据库设计调整代码、清理多余的表」「跑完后在 61 上执行删表」。执行人：本会话，`mysqlw`（root），不加 `--force`；脚本上传后 sha256 一致。
+- 前置：美业第 15 项（私有迁移与 `BeautySchemaValidator` 退役，`BeautySchemaCheck` 按句柄核对设计表）已完成，美业全量无新增失败；本机 .61 结构副本删表后干净重建的三业整包启动成功。
+- 执行前：`n_trade_v2` 206 张、美业 31 张，只有 `bty_flyway_history` 有 12 行；无在跑的语句。
+- 备份：`.61:~/backup/v2-166-beauty-retire-20261128T235600Z/`（31 张美业表结构与数据含触发器、`n_trade_v2` 全库结构、`SHA256SUMS`）。
+- 结果：删除 30 张（17 张无代码读写、12 张与 `n_industry` 同名的空壳、`bty_flyway_history`），随表删除 5 个触发器；`n_trade_v2` 现 176 张，美业只剩 `bty_appointment_operation`。`n_industry` 不受影响（40 张、美业 12 张、5 个触发器）。
+- 回退：`mysql n_trade_v2 < n_trade_v2.beauty31.sql`（先删现存的 `bty_appointment_operation` 或只恢复其余 30 张）。

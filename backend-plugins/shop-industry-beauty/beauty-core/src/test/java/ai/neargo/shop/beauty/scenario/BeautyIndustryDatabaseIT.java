@@ -35,7 +35,7 @@ import java.util.UUID;
  * 行业句柄下的每个 Mapper 都登记在 {@link BeautyIndustryTables}，并能按实体全字段在新库上查询。
  * 需要本机 MySQL（{@code -Dbeauty.test.admin-url=jdbc:mysql://127.0.0.1:3306/mysql?...}）。
  */
-class BeautyIndustryDatabaseIT {
+public class BeautyIndustryDatabaseIT {
     private MysqlDataSource admin;
     private String database;
     private JdbcTemplate industry;
@@ -104,7 +104,7 @@ class BeautyIndustryDatabaseIT {
     }
 
     /** 按 {@code ;} 切语句，识别 {@code DELIMITER} 块（触发器体里有分号）。 */
-    static List<String> statements(String resource) throws IOException {
+    public static List<String> statements(String resource) throws IOException {
         String text = new String(new ClassPathResource(resource).getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         List<String> out = new ArrayList<>();
         String delimiter = ";";

@@ -35,7 +35,7 @@ class BeautyPersistenceWiringTest {
                 assertDoesNotThrow(
                         () -> Class.forName("ai.neargo.shop.beauty.config.BeautySchemaReady"));
         Object token =
-                assertDoesNotThrow(() -> ready.getConstructor(String.class).newInstance("9"));
+                assertDoesNotThrow(() -> ready.getConstructor(String.class).newInstance("design"));
         return new ApplicationContextRunner().withUserConfiguration(configuration()).withUserConfiguration(BeautyModuleHandles.class)
                 .withBean("dataSource", DataSource.class, () -> primary)
                 .withBean("sqlSessionFactory", SqlSessionFactory.class, () -> factory)
@@ -75,7 +75,7 @@ class BeautyPersistenceWiringTest {
     }
 
     @Test
-    void baseNineReadinessRetainsPrimaryIdentityGuard() {
+    void designReadinessRetainsPrimaryIdentityGuard() {
         runner(false, false).withPropertyValues("shop.beauty.enabled=true").run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context.getBean("beautySqlSessionTemplate", SqlSessionTemplate.class)

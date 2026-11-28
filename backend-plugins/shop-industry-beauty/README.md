@@ -35,17 +35,14 @@ mvn -o -f backend/pom.xml -pl shop-app -am -Pbeauty-standalone test -Dtest=Beaut
 独立服务参数：`BEAUTY_SERVER_PORT`（默认8087）、`BEAUTY_DB_URL`、`BEAUTY_DB_USER`、`BEAUTY_DB_PASSWORD`、`SHOP_INTERNAL_TOKEN`。
 数据库与令牌无内置凭据。服务令牌采用既有 InternalHttp 头协议；预约入口验证当前认证身份、店铺及权限；源许可的反向调用保持完整委托身份。
 
-## 数据所有权与迁移
+## 数据所有权与结构
 
-V1创建16项P1私表；V2追加来源意图/永久栅栏2表；V3追加准备/操作/当前指针/不可变安排4表；V4追加来源冻结决策1表，当前schema版本4、私表23项，不包含14项共用人员/资源结构、P3护理业绩提成或P4疗程计划。
-业务唯一键带 tenant/entity 前缀；源行分配 guard 身份不含 source_revision；数量守恒、时间区间由数据库 CHECK 约束保护。
+美业私有 Flyway（`bty_flyway_history`、`db/industry/beauty`）已退役（TDD-美业域迁移新库第 15 项，2026-11-29）。表按设计归库：
+预约、预约项目、预约修订、资源命令在门店交易库 `n_trade`（交易句柄）；工单、服务任务与步骤、接待、来源观察、执行围栏、库存意向等在行业库 `n_industry`（行业句柄）；
+预约操作 `bty_appointment_operation` 暂留主库，随 4-7、4-8 退役。结构由各库的部署脚本建（`deploy/ume/beauty-industry-cutover`、`deploy/ume/beauty-trade-cutover`）。
 
-`shop.beauty.migration.mode` 默认 validate，仅校验；migrate 仅供部署时单一受控执行者显式使用。
-行业历史表为 bty_flyway_history，Flyway对象不注册为全局Bean，不接管零售的迁移位置及历史。
-独立 server 的平台全量 Flyway 默认关闭；宿主的原平台 Flyway保持独立生效。
-发现无历史的既有 bty 表、未知表、历史/字段/默认值/索引/检查约束漂移时拒绝启动；不会隐式 baseline 既有美业数据或 repair。
-
-V1首次生成后冻结；后续新增版本，不回写已执行文件。P3/P4按其正式合同再追加迁移。
+启动时 `BeautySchemaCheck` 在每个句柄所指的库上按实体全部列核对美业用到的表，缺表或缺列拒绝启动；不再要求主库有私有迁移建的旧表。
+执行围栏、库存意向是可选扩展，由各自的核对器按 `META-INF/shop/` 下的描述文件在行业库核对结构与触发器。
 
 ## 验证
 

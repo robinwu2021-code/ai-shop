@@ -472,6 +472,29 @@
 
 **服务步骤租户号默认值（2026-11-28）**：餐饮跨域流程新库测试发现行业库表的 `tenant_no` 没有默认值会写不进去（实体为空时插入不带这一列）。美业自己的表里只有 `bty_service_step` 是这样，改为 `DEFAULT 'MAIN'`：美业 V2 补充脚本、`gen-retail-ddl.py` 的 `REPLACE_COLUMNS`、设计 DDL `06-n_industry.sql`，`deploy/ume/beauty-industry-cutover/gen.py` 重新生成。美业现在不写这张表，属预防；.61 未执行（须批准）。共用的 `ind_*` 表 `tenant_no` 可空、无默认，美业与餐饮写入时都显式填 `MAIN`，未改。全量对照：404 条、37 条失败，与上次相比无新增；少的一条是时好时坏的 `ServiceSubmissionIT` 并发用例。
 
+**第 15 项实施方案（2026-11-29，用户定「按数据库设计改逻辑、先美业、清理多余的表」）**
+
+现状（.61 实测）：`n_trade_v2` 里美业私有迁移建的 30 张表与 `bty_flyway_history`，只为满足 `BeautySchemaValidator`（主库上逐表比对私有迁移全部表）。其中 17 张无代码读写，12 张是行业库同名表的空壳（代码读写 `n_industry` 那份），只有预约操作 `bty_appointment_operation` 仍经主库读写（防重、操作状态、回执、恢复租约；随 4-7、4-8 退役）。
+
+| # | 改动 | 说明 |
+|---|---|---|
+| 15-1 | 删 `BeautySchemaValidator`、`BeautyMigrationDataSource` 与 `db/industry/beauty` 的 12 个私有迁移；去掉 `shop.beauty.migration.mode` | 结构由各库部署脚本负责（行业库 `beauty-industry-cutover`、交易库设计 DDL） |
+| 15-2 | 启动核对改为按句柄、按设计：`BeautySchemaCheck` 对行业句柄（`IndustryTableMapper` 实体，须与 `BeautyIndustryTables` 一致）、交易句柄（`TradeTableMapper` 实体）、主库句柄（其余 Mapper，目前只有预约操作）逐表执行「实体全部列 `WHERE 1=0`」 | 原 `BeautyIndustrySchemaCheck` 推广；可选扩展（执行围栏、库存意向）仍由各自核对器判 |
+| 15-3 | `BeautySchemaReady` 不再携带迁移版本号「9」，三个 SqlSession 模板改认就绪标记 | — |
+| 15-4 | 执行围栏、库存意向核对器去掉对私有迁移脚本与 `bty_flyway_history` 的绑定，只按描述文件核对所在库（行业库）的结构与触发器 | 否则删脚本后被判 CORRUPT、拒绝开工 |
+| 15-5 | 测试夹具：主库只建预约操作表（测试资源 `db/main/V1__beauty_appointment_operation.sql`，取自 .61 现结构）；只测私有迁移本身的用例退役 | 交易、行业库照旧按 `db/n_trade`、`db/n_industry` 建 |
+| 15-6 | .61 `n_trade_v2`：删 30 张（17 张无人用 + 12 张同名空壳 + `bty_flyway_history`），保留 `bty_appointment_operation` | 先备份、给 SQL、用户批准后执行 |
+
+验收：美业全量对照不新增失败；本机 .61 结构副本（`n_trade_v2` 去掉这 30 张）上三业整包启动、美业语句在所绑库上 PREPARE 无新增失败。
+
+**第 15 项实现记录（2026-11-29）**
+- 代码：删 `BeautySchemaValidator`、`BeautyMigrationDataSource`、`BeautyCheckExpression` 与 `db/industry/beauty` 的 12 个私有迁移；新增 `BeautySchemaCheck`（行业、交易、主库三个句柄按实体全部列核对）；`BeautySchemaReady` 改为「已按设计核对」标记；执行围栏、库存意向核对器去掉对迁移脚本与 `bty_flyway_history` 的绑定（只按描述文件核对行业库）；`shop.beauty.migration.mode` 去掉；插件 README 同步。
+- 测试：核心夹具 `BeautySchemaMigrationIT` 改为按各库设计脚本建库（主库只有 `db/main/V1__beauty_appointment_operation.sql`），约 35 个只测私有迁移的用例退役，新增 4 个核对用例（设计表通过、交易缺列、主库缺预约操作表、行业缺列），保留行业库执行围栏损坏用例；`BeautySchemaValidatorTest`、`ResourceIntentMigrationIT`、`BeautyPlatformFlywayIT`、`BeautyCheckExpressionTest` 退役；`ManualExecutionSourceIT`、`BeautyStandaloneEndToEndIT`、宿主 `BeautyPolicyEndToEndIT`（经 `BeautyIndustrySharedTables`）改为按设计脚本建表；`BeautyBm04AssemblyTest` 的冻结清单去掉美业迁移。
+- 全量对照：beauty-core 353 条、37 条失败，与基线一致（唯一「新增」是时好时坏的 `ServiceSubmissionIT` 并发用例）；beauty-server 49 条、1 条失败（`BeautyStandaloneEndToEndIT`：独立部署找不到行业句柄的 `SqlSessionFactory`，HEAD 上同样失败，既有问题）。
+- 本机 .61 结构副本：`n_trade_v2` 执行 `deploy/ume/v2-166-release/09` 后（只剩预约操作），干净重建的三业整包启动成功（包内已无私有迁移脚本与旧校验器）。
+- .61：2026-11-28 23:56Z 执行 `09`，`n_trade_v2` 206 → 176 张，美业只剩 `bty_appointment_operation`；`n_industry` 不受影响（40 张、美业 12 张、5 个触发器）。备份 `.61:~/backup/v2-166-beauty-retire-20261128T235600Z/`。**部署前提**：验收环境上的包须含本项改动，旧包的 `BeautySchemaValidator` 会因缺表拒绝启动。
+- 未做：宿主手工来源原生验证 `ManualSourceBindingIT`、`ManualSourceV8Driver`（默认不跑，只由 `scripts/verify-manual-counter-source.mjs` 开启）仍基于私有迁移 V8、V9 的历史与触发器，需另行改写；启动时不再核对 `bty_source_observation` 等表的触发器文本（结构与触发器由行业库部署脚本在部署时核对）。
+
 **防重通用方案（2026-11-28，结合端上与开源做法，待用户定；取代下面 A / B 两案的写法）**
 
 参照：IETF 草案 `Idempotency-Key` 请求头；Stripe（存首次的状态码与响应原样回放，校验失败与并发冲突不存，键至少留 24 小时）；AWS Powertools 幂等（记录分「进行中 / 完成」，进行中有过期时间）；Spring 生态的 `@Idempotent` 小库（`arun0009/idempotent`、`idempotency4j`、`Jdempotent` 等，多为 Redis / DynamoDB 存储、注解切面）。结论：语义大家一致，本仓库已有统一防重端口 `RequestIdempotencyPort`，具备同样语义，**不引入新组件**，只把端、服务、业务三处的约定写死。

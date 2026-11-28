@@ -67,9 +67,7 @@ class BeautyPolicyEndToEndIT {
         var admin = new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", ""));
         admin.execute("CREATE DATABASE " + database);
         var source = new DriverManagerDataSource(adminUrl.replace("/mysql?", "/" + database + "?"), "root", "");
-        Object validator = type("BeautySchemaValidator").getConstructor().newInstance();
-        type("BeautySchemaValidator").getMethod("initialize", DataSource.class, String.class)
-                .invoke(validator, source, "migrate");
+        // 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）：表按各库设计脚本建，见 BeautyIndustrySharedTables
         new ResourceDatabasePopulator(new FileSystemResource("../../backend-plugins/shop-industry-beauty/"
                 + "beauty-core/src/test/resources/platform-write-fixture.sql")).execute(source);
         var sql = new JdbcTemplate(source);

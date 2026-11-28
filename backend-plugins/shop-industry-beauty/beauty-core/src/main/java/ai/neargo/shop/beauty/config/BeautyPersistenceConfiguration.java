@@ -9,7 +9,6 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -42,15 +41,12 @@ public class BeautyPersistenceConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "beautySchemaReady")
     BeautySchemaReady beautySchemaReady(@Qualifier("dataSource") DataSource source,
-            @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) DataSource industry,
-            @Value("${shop.beauty.migration.mode:validate}") String mode) {
-        new BeautySchemaValidator().initialize(source, mode);
-        // 行业表在行业句柄上核对（行业句柄没绑定时就是主库）
-        BeautyIndustrySchemaCheck.verify(industry);
-        // Highest installed migration may be10; this token proves only the unchanged V1-V9 base.
-        return new BeautySchemaReady("9");
+            @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource trade,
+            @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) DataSource industry) {
+        // 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）：每个句柄只核对美业在那个库上用到的表
+        BeautySchemaCheck.verify(source, trade, industry);
+        return new BeautySchemaReady(BeautySchemaReady.DESIGN);
     }
-
     @Bean
     SqlSessionTemplate beautySqlSessionTemplate(
             @Qualifier("sqlSessionFactory") SqlSessionFactory factory,
@@ -58,7 +54,7 @@ public class BeautyPersistenceConfiguration {
             @Qualifier("transactionManager") PlatformTransactionManager manager,
             BeautySchemaReady schema) {
         // Execution capability is rechecked lazily by its local verifier; primary identities remain mandatory.
-        if (!"9".equals(schema.version())
+        if (!BeautySchemaReady.DESIGN.equals(schema.version())
                 || factory.getConfiguration().getEnvironment().getDataSource() != source
                 || !(manager instanceof DataSourceTransactionManager primary)
                 || primary.getDataSource() != source) {
@@ -75,7 +71,7 @@ public class BeautyPersistenceConfiguration {
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             BeautySchemaReady schema) {
         // 与主库模板同一条要求：工厂、数据源、事务管理器必须是同一个库（交易句柄未绑定时就是主库）
-        if (!"9".equals(schema.version())
+        if (!BeautySchemaReady.DESIGN.equals(schema.version())
                 || factory.getConfiguration().getEnvironment().getDataSource() != source
                 || !(manager instanceof DataSourceTransactionManager trade)
                 || trade.getDataSource() != source) {
@@ -92,7 +88,7 @@ public class BeautyPersistenceConfiguration {
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             BeautySchemaReady schema) {
         // 同一条要求：工厂、数据源、事务管理器必须是同一个库（行业句柄未绑定时就是主库）
-        if (!"9".equals(schema.version())
+        if (!BeautySchemaReady.DESIGN.equals(schema.version())
                 || factory.getConfiguration().getEnvironment().getDataSource() != source
                 || !(manager instanceof DataSourceTransactionManager industry)
                 || industry.getDataSource() != source) {

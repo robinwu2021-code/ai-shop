@@ -31,18 +31,13 @@ import javax.sql.DataSource;
 /** Per-use physical owner inspection keeps optional execution damage from becoming an unfenced legacy write. */
 public final class ServiceExecutionSchemaVerifier {
     private static final String DESCRIPTOR = "META-INF/shop/beauty-service-execution-fence-schema.json";
-    private static final String MIGRATION = "db/industry/beauty/V10__beauty_service_execution_fence.sql";
     private static final Set<String> TABLES = Set.of(
             "bty_service_execution_fence");
     private final DataSource source;
-    private final String historyTable;
-    private final String historySchema;
 
     /** Only existing primary datasource and Flyway owner settings are captured; construction performs no IO. */
     public ServiceExecutionSchemaVerifier(@Qualifier("dataSource") DataSource source) {
         this.source = Objects.requireNonNull(source, "source");
-        this.historyTable = "bty_flyway_history";
-        this.historySchema = null;
     }
 
     /** ABSENT is legal only when neither a V10 marker nor any new owner table exists. */
@@ -54,10 +49,6 @@ public final class ServiceExecutionSchemaVerifier {
     public Installation installation() {
         Connection connection = null;
         try {
-            identifier(historyTable);
-            if (historySchema != null) {
-                identifier(historySchema);
-            }
             connection = DataSourceUtils.getConnection(source);
             String product = connection.getMetaData().getDatabaseProductName();
             String schema = "MySQL".equals(product) || "MariaDB".equals(product)
@@ -66,36 +57,19 @@ public final class ServiceExecutionSchemaVerifier {
                 schema = connection.getSchema();
             }
             require(schema != null && !schema.isBlank());
-            require(historySchema == null || historySchema.equals(schema));
             int present = 0;
             for (String table : TABLES) {
                 if (tableExists(connection, schema, table)) {
                     present++;
                 }
             }
-            boolean privateHistory = tableExists(connection, schema, historyTable);
-            List<Map<String, Object>> markers = privateHistory
-                    ? query(connection, "SELECT version, script, type, checksum, success FROM "
-                            + quoted(schema) + "." + quoted(historyTable) + " WHERE version=?", "10")
-                    : List.of();
-            if (present == 0 && markers.isEmpty()) {
+            if (present == 0) {
                 return Installation.ABSENT;
             }
+            // 结构由所在库（行业库）的部署脚本建，美业私有迁移已退役（TDD-美业域迁移新库第 15 项）：只按描述文件核对结构与触发器
             JsonNode contract = descriptor();
-            if (!privateHistory) {
-                // 行业库（TDD-美业域迁移新库 B-5d）：执行围栏由行业库的部署脚本建，没有美业私有迁移的历史；只核对结构与触发器
-                require(present == 1);
-                inspect(connection, schema, contract);
-                return Installation.INSTALLED;
-            }
-            require(present == 1 && markers.size() == 1);
-            Map<String, Object> marker = markers.getFirst();
-            require("V10__beauty_service_execution_fence.sql".equals(text(marker, "script"))
-                    && "SQL".equals(text(marker, "type")) && success(marker.get("success"))
-                    && marker.get("checksum") instanceof Number checksum
-                    && checksum.intValue() == contract.path("flywayChecksum").asInt());
-            // 主库上旧私有迁移建的表只核对迁移记录：表已归行业库、代码不再读写，状态取值也已改短值（TDD-美业域迁移新库
-            // 「状态改短值」），结构按描述文件只在行业库核对；旧表随第 15 项退役
+            require(present == 1);
+            inspect(connection, schema, contract);
             return Installation.INSTALLED;
         } catch (Exception failure) {
             return Installation.CORRUPT;
@@ -116,8 +90,7 @@ public final class ServiceExecutionSchemaVerifier {
     private JsonNode descriptor() throws Exception {
         var loader = getClass().getClassLoader();
         var descriptors = Collections.list(loader.getResources(DESCRIPTOR));
-        var migrations = Collections.list(loader.getResources(MIGRATION));
-        require(descriptors.size() == 1 && migrations.size() == 1);
+        require(descriptors.size() == 1);
         JsonNode contract;
         try (InputStream stream = descriptors.getFirst().openStream()) {
             contract = JsonMapper.builder().build().readTree(stream);
@@ -125,10 +98,6 @@ public final class ServiceExecutionSchemaVerifier {
         require(contract.path("schemaVersion").asInt() == 1 && contract.path("platformVersion").asInt() == 10
                 && "beauty-core/primary".equals(contract.path("owner").asString())
                 && contract.path("tables").size() == 1 && contract.path("triggers").size() == 2);
-        try (InputStream stream = migrations.getFirst().openStream()) {
-            String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(stream.readAllBytes()));
-            require(hash.equals(contract.path("migrationSha256").asString()));
-        }
         return contract;
     }
 
