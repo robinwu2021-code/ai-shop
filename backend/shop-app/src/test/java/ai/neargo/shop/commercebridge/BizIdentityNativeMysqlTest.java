@@ -54,11 +54,13 @@ class BizIdentityNativeMysqlTest {
         final MockMvc mvc;
         Fixture() throws Exception {
             String schema = new ClassPathResource("schema-test.sql").getContentAsString(StandardCharsets.UTF_8);
-            for (String name : List.of("usr_identity", "usr_login_ticket")) {
+            for (String name : List.of("usr_identity")) {
                 var m = Pattern.compile("(?s)CREATE TABLE IF NOT EXISTS " + name + "\\s*\\(.*?\n\\);").matcher(schema);
                 assertTrue(m.find(), name);
                 db.jdbc.execute(m.group());
             }
+            // 一次性票据按新库结构建（原 auth_ticket，平台换表 I）
+            ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(db.jdbc, "auth_ticket");
             db.mybatis.getConfiguration().addMapper(IdentityMapper.class);
             var guard = new OtpSendGuard(limiter, true, 60, 10, 20, 15);
             var otpService = mock(ai.neargo.shop.common.otp.service.OtpSendService.class);
@@ -80,7 +82,7 @@ class BizIdentityNativeMysqlTest {
             var ticketService = new LoginTicketServiceImpl(db.jdbc.getDataSource(), db.manager, Duration.ofMinutes(5));
             identities = new LoginIdentityServiceImpl(auth, ticketService, tokens, mock(LoginAuditor.class),
                     db.mybatis.getMapper(MchAccountMapper.class), db.mybatis.getMapper(MchEntityMapper.class),
-                    db.mybatis.getMapper(MchStoreMapper.class), org.mockito.Mockito.mock(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.class),
+                    db.mybatis.getMapper(MchStoreMapper.class), new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(db.jdbc),
                     db.mybatis.getMapper(IdentityMapper.class), db.mybatis.getMapper(UserMapper.class), new StaticMessageSource());
             mvc = CommerceAccessSecurityFlowTest.merchantMvc(db, web, true,
                     Map.of(AuthService.class, auth, OtpStore.class, otp, TokenStore.class, tokens,
@@ -105,7 +107,7 @@ class BizIdentityNativeMysqlTest {
         }
         void staff(String no, String phone) {
             db.jdbc.update("INSERT INTO mch_account(mch_account_no,entity_no,login_phone,created_at,updated_at) VALUES(?,'M',?,NOW(),NOW())",no,phone);
-            db.jdbc.update("INSERT INTO mch_store_role(mch_account_no,store_no,role,created_at,updated_at) VALUES(?,'S','CLERK',NOW(),NOW())",no);
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(db.jdbc).grant("S", no, "CLERK", "SYSTEM");
         }
         @Override public void close() { web.close(); db.close(); }
     }
@@ -138,7 +140,7 @@ class BizIdentityNativeMysqlTest {
             var invalid=f.enter(choice,"STAFF-STAFF");
             assertEquals(10404,invalid.path("code").asInt());
             assertEquals("OWNER",invalid.path("data").path("identities").path(0).path("identityNo").asString());
-            assertNull(f.db.jdbc.queryForObject("SELECT consumed_at FROM usr_login_ticket",java.time.LocalDateTime.class));
+            assertNull(f.db.jdbc.queryForObject("SELECT consumed_at FROM auth_ticket",java.time.LocalDateTime.class));
             String origin=f.enter(choice,"OWNER").path("token").asString();
             String other=f.enter(f.discover(phone),"OWNER").path("token").asString();
             f.db.jdbc.update("UPDATE mch_account SET status='ACTIVE' WHERE mch_account_no='STAFF'");
@@ -168,7 +170,7 @@ class BizIdentityNativeMysqlTest {
                 assertEquals(1,calls.stream().filter(call->{try{return call.get();}catch(Exception e){throw new AssertionError(e);}}).count());
             }
             var expired=f.discover("15965040203");
-            f.db.jdbc.update("UPDATE usr_login_ticket SET expires_at=DATE_SUB(NOW(),INTERVAL 1 DAY)");
+            f.db.jdbc.update("UPDATE auth_ticket SET expires_at=DATE_SUB(NOW(),INTERVAL 1 DAY)");
             assertEquals(10474,f.enter(expired,"OWNER").path("code").asInt());
         }
     }
@@ -301,7 +303,7 @@ class BizIdentityNativeMysqlTest {
             var tickets = new LoginTicketServiceImpl(f.db.jdbc.getDataSource(), controlled, Duration.ofMinutes(5));
             LoginIdentityService service = new LoginIdentityServiceImpl(f.auth, tickets, cache, mock(LoginAuditor.class),
                     f.db.mybatis.getMapper(MchAccountMapper.class), f.db.mybatis.getMapper(MchEntityMapper.class),
-                    f.db.mybatis.getMapper(MchStoreMapper.class), org.mockito.Mockito.mock(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.class),
+                    f.db.mybatis.getMapper(MchStoreMapper.class), new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.db.jdbc),
                     f.db.mybatis.getMapper(IdentityMapper.class), f.db.mybatis.getMapper(UserMapper.class), new StaticMessageSource());
             f.otp.save(phone, "246813");
             var first = service.verifyAndList("PHONE_OTP", phone, "246813", true, null, Locale.ENGLISH);
@@ -320,7 +322,7 @@ class BizIdentityNativeMysqlTest {
             assertTrue(cache.get(source).isPresent(), "Failed switch must retain its source session");
             assertTrue(cache.get(sibling).isPresent());
             assertTrue(cache.get(attempted.get()).isEmpty(), "Rolled-back replacement must be revoked");
-            assertNull(f.db.jdbc.queryForObject("SELECT consumed_at FROM usr_login_ticket WHERE ticket_hash=?",
+            assertNull(f.db.jdbc.queryForObject("SELECT consumed_at FROM auth_ticket WHERE ticket_hash=?",
                     java.time.LocalDateTime.class, ai.neargo.auth.store.TokenHash.of(switchChoice.ticket())));
             String replacement = service.enter(switchChoice.ticket(), "OWNER", Locale.ENGLISH, (user, token) -> token);
             assertTrue(cache.get(replacement).isPresent());

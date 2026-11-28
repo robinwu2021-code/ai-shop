@@ -41,7 +41,9 @@ class PosStaffPinMysqlTest {
             var data = new DriverManagerDataSource(url.replace("/?", "/" + schema + "?"), user, password);
             JdbcTemplate db = new JdbcTemplate(data);
             db.execute(new ClassPathResource("db/migration/V698__pos_staff_pin.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
-            db.execute(new ClassPathResource("db/migration/V700__pos_staff_pin_policy.sql").getContentAsString(StandardCharsets.UTF_8));
+            // PIN 策略并进主体（mch_entity.pos_pin_enabled）、找回并进一次性票据（平台换表 I）：按新库结构建这两张表
+            ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(db, "mch_entity", "auth_ticket");
+            db.update("INSERT INTO mch_entity(tenant_no,entity_no,name) VALUES('MAIN','E1','E1')");
             var tx = new TransactionTemplate(new DataSourceTransactionManager(data));
             var hasher = new PasswordHasher();
             var api = new PosStaffPinServiceImpl(db, hasher, Base64.getEncoder().encodeToString(new byte[32]));
@@ -73,7 +75,6 @@ class PosStaffPinMysqlTest {
             db.update("UPDATE mch_pos_staff_pin SET locked_until_ms=?", System.currentTimeMillis() - 1);
             assertThat(tx.execute(s -> api.verify(staff, "7915")).outcome()).isEqualTo(Outcome.MATCH);
             assertThat(tx.execute(s -> api.verify(staff, "8642")).remaining()).isEqualTo(2);
-            db.execute(new ClassPathResource("db/migration/V699__pos_staff_pin_recovery.sql").getContentAsString(StandardCharsets.UTF_8));
             LoginUser caller = mock(LoginUser.class);
             var accounts = mock(MerchantAccountService.class);
             var auth = mock(AuthService.class);
@@ -121,7 +122,7 @@ class PosStaffPinMysqlTest {
             assertThat(emailChallenge.maskedRecipient()).endsWith("alid");
             var otpProof = recovery.verify(staff, caller, session, emailChallenge.challengeId(), "654321", null);
             assertThat(otpProof.outcome()).isEqualTo("VERIFIED");
-            db.update("UPDATE mch_pos_pin_recovery SET reset_expires_at_ms=0 WHERE challenge_id=?", emailChallenge.challengeId());
+            db.update("UPDATE auth_ticket SET expires_at=TIMESTAMP '2000-01-01 00:00:00' WHERE purpose='PIN_RESET' AND consumed_at IS NULL");
             assertThatThrownBy(() -> tx.execute(t -> recovery.reset(staff, session, otpProof.resetToken(), "7931")))
                     .isInstanceOf(BizException.class);
             tx.executeWithoutResult(s -> api.setEnabled(staff, false));

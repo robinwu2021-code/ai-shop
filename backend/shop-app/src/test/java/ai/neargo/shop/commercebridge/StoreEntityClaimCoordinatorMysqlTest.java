@@ -171,13 +171,16 @@ class StoreEntityClaimCoordinatorMysqlTest {
             ds=new ObservedDataSource(new DriverManagerDataSource(url.replace("/?","/"+schema+"?"),user,password));
             jdbc=new JdbcTemplate(ds);manager=new DataSourceTransactionManager(ds);tx=new TransactionTemplate(manager);
             String ddl=new ClassPathResource("schema-test.sql").getContentAsString(StandardCharsets.UTF_8);
-            for(String table:List.of("mch_entity","mch_store","mch_account","mch_store_role","mch_role","mch_entity_plan","mch_service_area","mch_fulfillment_channel","mch_entity_community",
+            for(String table:List.of("mch_entity","mch_store","mch_account","mch_role","mch_entity_plan",
                     "sys_audit_log","ord_offline_record")) {
                 var match=Pattern.compile("(?s)CREATE TABLE IF NOT EXISTS "+table+"\\s*\\(.*?\n\\);").matcher(ddl);
                 assertTrue(match.find(),table);
                 String sql=match.group().replaceAll("(?m)^.*ownership_change_no[^\n]*\n","");
                 jdbc.execute(sql);
             }
+            // 平台换表第 2 步：门店角色并进授权表、服务范围与履约方式换新结构；主体层覆盖小区退役（E/Q6，改挂靠只看门店自己的行）
+            ai.neargo.shop.support.MysqlStoreRoleFixture.install(jdbc);
+            ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(jdbc,"mch_store_service_area","mch_store_fulfillment");
             createFromMigration("V544__brand_management_organization.sql","mch_brand_store_binding","mch_brand_change");
             createFromMigration("V576__stored_value_financial_membership_saga.sql","mch_brand_financial_change");
             new ResourceDatabasePopulator(new ClassPathResource("db/migration/V647__store_entity_claim.sql")).execute(ds);
@@ -186,7 +189,8 @@ class StoreEntityClaimCoordinatorMysqlTest {
             jdbc.update("INSERT INTO mch_entity(entity_no,name,status,market,created_at,updated_at) VALUES('M','placeholder','PENDING_LICENSE','CN',NOW(),NOW()),('T','target','ACTIVE','CN',NOW(),NOW()),('T2','other target','ACTIVE','CN',NOW(),NOW())");
             jdbc.update("INSERT INTO mch_account(mch_account_no,user_no,entity_no,is_owner,status,created_at,updated_at) VALUES('MA','U','M',1,'ACTIVE',NOW(),NOW()),('TA','U','T',1,'ACTIVE',NOW(),NOW()),('TA2','U','T2',1,'ACTIVE',NOW(),NOW()),('STAFF',NULL,'M',0,'ACTIVE',NOW(),NOW())");
             jdbc.update("INSERT INTO mch_store(entity_no,store_no,name,status,is_default,pay_merchant_no,commerce_model,business_type_code,version,created_at,updated_at) VALUES('M','S','store','ACTIVE',1,'old-ref','STORE_V1','RETAIL',7,NOW(),NOW())");
-            jdbc.update("INSERT INTO mch_store_role(mch_account_no,store_no,role,created_at,updated_at) VALUES('STAFF','S','CLERK',NOW(),NOW()),('STAFF','S','MANAGER',NOW(),NOW())");
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(jdbc).grant("S","STAFF","CLERK","SYSTEM");
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(jdbc).grant("S","STAFF","MANAGER","SYSTEM");
             jdbc.update("""
                     INSERT INTO mch_subscription_account(tenant_no,store_no,entity_no,business_type_code,entitlement_version,created_at,updated_at,version,deleted)
                     VALUES('MAIN','S','M','RETAIL',0,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),0,0)
@@ -236,7 +240,7 @@ class StoreEntityClaimCoordinatorMysqlTest {
                     session.getMapper(ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper.class),
                     mock(ai.neargo.shop.auth.TokenStores.class),
                     session.getMapper(ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper.class),
-                    org.mockito.Mockito.mock(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.class),
+                    new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(jdbc),
                     session.getMapper(ai.neargo.shop.merchant.mapper.MerchantMappers.MchRoleMapper.class),
                     mock(ai.neargo.shop.merchant.service.impl.StaffAuditLogger.class),
                     mock(ai.neargo.shop.auth.TokenStore.class),mock(ai.neargo.shop.common.OtpStore.class));
@@ -251,7 +255,7 @@ class StoreEntityClaimCoordinatorMysqlTest {
         String entity() {return jdbc.queryForObject("SELECT entity_no FROM mch_store WHERE store_no='S'",String.class);}
         String periodEntity() {return jdbc.queryForObject("SELECT entity_no FROM mch_subscription_period WHERE period_no='FREE-S'",String.class);}
         String marker() {return jdbc.queryForObject("SELECT ownership_change_no FROM mch_store WHERE store_no='S'",String.class);}
-        int staffRoles(String store) {return jdbc.queryForObject("SELECT COUNT(*) FROM mch_store_role WHERE store_no=?",Integer.class,store);}
+        int staffRoles(String store) {return jdbc.queryForObject("SELECT COUNT(*) FROM mch_grant WHERE grant_kind='ROLE' AND resource_type='STORE' AND resource_no=? AND status='ACTIVE' AND deleted=0",Integer.class,store);}
         int audits() {return jdbc.queryForObject("SELECT COUNT(*) FROM sys_audit_log WHERE op_action='STORE_ENTITY_CLAIM'",Integer.class);}
         void cashRecord() {
             jdbc.update("""
@@ -264,17 +268,14 @@ class StoreEntityClaimCoordinatorMysqlTest {
 
     @Test void merchantConfigurationHistoryBlocksEvenWhenDeletedOrDisabledAndTenantIsExplicit() throws Exception {
         try(var f=new Fixture()) {
-            f.jdbc.update("INSERT INTO mch_service_area(tenant_no,entity_no,store_no,area_no,level,ref_code,status,deleted,created_at,updated_at) VALUES('OTHER','M','S','OTHER-AREA','COMMUNITY','C','REJECTED',1,NOW(),NOW())");
-            f.jdbc.update("INSERT INTO mch_fulfillment_channel(tenant_no,entity_no,store_no,channel,enabled,deleted,created_at,updated_at) VALUES('OTHER','M','S','STORE_PICKUP',0,1,NOW(),NOW())");
-            f.jdbc.update("INSERT INTO mch_entity_community(tenant_no,entity_no,community_no,deleted,created_at,updated_at) VALUES('OTHER','M','OTHER-C',1,NOW(),NOW())");
+            // 别的租户的行不算；只看这家店自己的范围行与履约设置（主体层覆盖已退役，11-28 用户定）
+            f.jdbc.update("INSERT INTO mch_store_service_area(tenant_no,entity_no,store_no,area_no,channel,level,ref_code,status,deleted) VALUES('OTHER','M','S','OTHER-AREA','','COMMUNITY','C','REJECTED',1)");
+            f.jdbc.update("INSERT INTO mch_store_fulfillment(tenant_no,entity_no,store_no,channel,enabled,scope_mode,ops_locked,deleted) VALUES('OTHER','M','S','STORE_PICKUP',0,'ALL',0,1)");
             assertFalse(f.policy.inspect("MAIN","U","M","S","T",null).blockers().contains("STORE_CONFIGURATION_HISTORY"));
-            f.jdbc.update("INSERT INTO mch_service_area(tenant_no,entity_no,store_no,area_no,level,ref_code,status,deleted,created_at,updated_at) VALUES('MAIN','OLD_ENTITY','S','AREA','COMMUNITY','C','REJECTED',1,NOW(),NOW())");
+            f.jdbc.update("INSERT INTO mch_store_service_area(tenant_no,entity_no,store_no,area_no,channel,level,ref_code,status,deleted) VALUES('MAIN','OLD_ENTITY','S','AREA','','COMMUNITY','C','REJECTED',1)");
             assertConfigurationBlocked(f);
-            f.jdbc.update("DELETE FROM mch_service_area WHERE tenant_no='MAIN'");
-            f.jdbc.update("INSERT INTO mch_fulfillment_channel(tenant_no,entity_no,store_no,channel,enabled,deleted,created_at,updated_at) VALUES('MAIN','OLD_ENTITY','S','STORE_PICKUP',0,1,NOW(),NOW())");
-            assertConfigurationBlocked(f);
-            f.jdbc.update("DELETE FROM mch_fulfillment_channel WHERE tenant_no='MAIN'");
-            f.jdbc.update("INSERT INTO mch_entity_community(tenant_no,entity_no,community_no,deleted,created_at,updated_at) VALUES('MAIN','M','C',1,NOW(),NOW())");
+            f.jdbc.update("DELETE FROM mch_store_service_area WHERE tenant_no='MAIN'");
+            f.jdbc.update("INSERT INTO mch_store_fulfillment(tenant_no,entity_no,store_no,channel,enabled,scope_mode,ops_locked,deleted) VALUES('MAIN','OLD_ENTITY','S','STORE_PICKUP',0,'ALL',0,1)");
             assertConfigurationBlocked(f);
             assertEquals(0,f.jdbc.queryForObject("SELECT COUNT(*) FROM mch_store_entity_claim",Integer.class));
             assertNull(f.marker());assertEquals("M",f.entity());
@@ -389,7 +390,7 @@ class StoreEntityClaimCoordinatorMysqlTest {
     @Test void inFlightActualStaffGrantHoldsSharedOwnershipUntilCommitThenClaimRevokesIt() throws Exception {
         try(var f=new Fixture();var pool=Executors.newFixedThreadPool(2)) {
             f.jdbc.update("INSERT INTO mch_role(entity_no,role_code,name,perms,created_at,updated_at) VALUES('M','CLERK','Clerk','',NOW(),NOW())");
-            f.jdbc.update("UPDATE mch_store_role SET deleted=1 WHERE store_no='S' AND role='CLERK'");
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).revoke("S","STAFF","CLERK","SYSTEM");
             var shared=new CountDownLatch(1);var release=new CountDownLatch(1);var exclusive=new CountDownLatch(1);
             var staff=f.staff(new ai.neargo.shop.spi.user.StoreOwnershipWritePort() {
                 @Override public void lockEntityAndCheck(String tenant,String entity) {f.ownership.lockEntityAndCheck(tenant,entity);}
@@ -414,7 +415,7 @@ class StoreEntityClaimCoordinatorMysqlTest {
     @Test void claimingOneOfTwoPlaceholderStoresDoesNotRetireSiblingOrRevokeItsStaffGrant() throws Exception {
         try(var f=new Fixture()) {
             f.jdbc.update("INSERT INTO mch_store(entity_no,store_no,name,status,commerce_model,business_type_code,created_at,updated_at) VALUES('M','SIBLING','sibling','ACTIVE','STORE_V1','RETAIL',NOW(),NOW())");
-            f.jdbc.update("INSERT INTO mch_store_role(mch_account_no,store_no,role,created_at,updated_at) VALUES('STAFF','SIBLING','CLERK',NOW(),NOW())");
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant("SIBLING","STAFF","CLERK","SYSTEM");
             var result=f.create();assertEquals("COMPLETED",result.state());assertFalse(result.placeholderRetired());assertFalse(f.peer.command.retireSource());
             assertEquals(0,f.jdbc.queryForObject("SELECT deleted FROM mch_entity WHERE entity_no='M'",Integer.class));
             assertEquals("ACTIVE",f.jdbc.queryForObject("SELECT status FROM mch_account WHERE mch_account_no='STAFF'",String.class));

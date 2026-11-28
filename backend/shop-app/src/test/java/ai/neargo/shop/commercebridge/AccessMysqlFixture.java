@@ -107,6 +107,7 @@ final class AccessMysqlFixture implements AutoCloseable {
             new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                     new ClassPathResource("db/migration/V647__store_entity_claim.sql")).execute(ds);
             MysqlStoreRoleFixture.install(jdbc);
+            MysqlStoreRoleFixture.installTables(jdbc, "ops_staff");   // 运营账号（原 sys_ops_staff，平台换表 I）
             jdbc.update(
                     "INSERT INTO usr_account(user_no,created_at,updated_at) VALUES ('U',NOW(),NOW())");
             jdbc.update(

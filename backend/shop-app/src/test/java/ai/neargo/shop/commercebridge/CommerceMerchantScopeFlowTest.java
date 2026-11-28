@@ -51,15 +51,15 @@ class CommerceMerchantScopeFlowTest {
             f.jdbc.update(
                     "INSERT INTO mch_store(entity_no,store_no,created_at,updated_at) VALUES"
                         + " ('M','L',NOW(),NOW())");
-            f.jdbc.update("UPDATE mch_account SET is_owner=0 WHERE mch_account_no='MA'");
-            f.jdbc.update(
-                    "INSERT INTO mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                        + " VALUES ('MA','L','STAFF_L',NOW(),NOW())");
             f.jdbc.update(
                     """
                     INSERT INTO mch_role(entity_no,role_code,name,perms,created_at,updated_at)
                     VALUES ('M','STAFF_L','staff','["biz:store","biz:customer"]',NOW(),NOW())
                     """);
+            // 门店角色是授权表的 ROLE 行、权限码一码一行（平台换表 B、G）；先授（按老板建默认集团），再撤老板身份
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant("L", "MA", "STAFF_L", "SYSTEM");
+            new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "STAFF_L", Set.of("biz:store", "biz:customer"));
+            f.jdbc.update("UPDATE mch_account SET is_owner=0 WHERE mch_account_no='MA'");
             f.jdbc.update(
                     "INSERT INTO cmt_community(community_no,name,created_at,updated_at) VALUES"
                         + " ('C','Community',NOW(),NOW())");
@@ -261,12 +261,13 @@ class CommerceMerchantScopeFlowTest {
             f.jdbc.update("UPDATE mch_store SET commerce_model='LEGACY'");
             f.jdbc.update("INSERT INTO mch_store(entity_no,store_no,created_at,updated_at)"
                     + " VALUES ('M','L',NOW(),NOW())");
-            f.jdbc.update("UPDATE mch_account SET is_owner=0 WHERE mch_account_no='MA'");
-            f.jdbc.update("INSERT INTO mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                    + " VALUES ('MA','L','CUSTOMER_L',NOW(),NOW())");
             f.jdbc.update("INSERT INTO mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
                     + " VALUES ('M','CUSTOMER_L','customer','[\"biz:customer\"]',NOW(),NOW()),"
                     + " ('M','REGISTER_S','register','[\"biz:store\"]',NOW(),NOW())");
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant("L", "MA", "CUSTOMER_L", "SYSTEM");
+            new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "CUSTOMER_L", Set.of("biz:customer"));
+            new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "REGISTER_S", Set.of("biz:store"));
+            f.jdbc.update("UPDATE mch_account SET is_owner=0 WHERE mch_account_no='MA'");
             var mvc = CommerceAccessSecurityFlowTest.merchantMvc(f, web, true);
             var token = bearer(f);
             var members = web.getBean(MemberService.class);
@@ -294,16 +295,15 @@ class CommerceMerchantScopeFlowTest {
             verifyNoInteractions(members, web.getBean(MemberAudienceService.class),
                     web.getBean(MemberSegmentService.class));
             // A real membership in S is insufficient when only L grants CUSTOMER.
-            f.jdbc.update("INSERT INTO mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                    + " VALUES ('MA','S','REGISTER_S',NOW(),NOW())");
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant("S", "MA", "REGISTER_S", "SYSTEM");
             assertMemberDenied(mvc, memberStats(token, "S"), true);
             assertMemberDenied(mvc, memberStats(token, null), true);
             verifyNoInteractions(members);
-            f.jdbc.update("UPDATE mch_role SET perms='[\"biz:customer\"]' WHERE role_code='REGISTER_S'");
+            new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "REGISTER_S", Set.of("biz:customer"));
             mvc.perform(memberStats(token, "S")).andExpect(jsonPath("$.newCount").value(7));
             mvc.perform(memberStats(token, null)).andExpect(jsonPath("$.newCount").value(9));
             // Owner access retains the entity aggregate even without a staff CUSTOMER grant in S.
-            f.jdbc.update("UPDATE mch_role SET perms='[]' WHERE role_code='REGISTER_S'");
+            new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "REGISTER_S", Set.of());
             f.jdbc.update("UPDATE mch_account SET is_owner=1 WHERE mch_account_no='MA'");
             mvc.perform(memberStats(token, null)).andExpect(jsonPath("$.newCount").value(9));
             clearInvocations(members);
@@ -503,13 +503,12 @@ class CommerceMerchantScopeFlowTest {
             var mvc = CommerceAccessSecurityFlowTest.merchantMvc(f, web, true);
             var bearer = bearer(f);
             f.jdbc.update(
-                    "INSERT INTO mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                        + " VALUES ('MA','S','ENTRY',NOW(),NOW())");
-            f.jdbc.update(
                     """
                     INSERT INTO mch_role(entity_no,role_code,name,perms,created_at,updated_at)
                     VALUES ('M','ENTRY','entry','["biz:store"]',NOW(),NOW())
                     """);
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant("S", "MA", "ENTRY", "SYSTEM");
+            new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "ENTRY", Set.of("biz:store"));
             var merchants = web.getBean(MerchantService.class);
             when(merchants.account("M"))
                     .thenReturn(

@@ -95,7 +95,7 @@ class MallAuthorityMysqlTest {
         try (var f = new AccessMysqlFixture()) {
             f.jdbc.update(
                     "INSERT INTO"
-                        + " sys_ops_staff(staff_no,username,password,real_name,roles,created_at,updated_at)"
+                        + " ops_staff(staff_no,username,password,real_name,roles,created_at,updated_at)"
                         + " VALUES"
                         + " ('OPS1','operator','unused','Operator','[\"MALL_OPS\"]',NOW(),NOW())");
             // 角色在 sys_role_member（TDD-基础能力库对齐 2a）
