@@ -113,3 +113,12 @@
 
 - 执行后核对：重新拉 `n_platform` 元数据逐条判定，115 条中 109 条已满足，余 6 条即上面有意保留的唯一索引；`n_platform` 75 → 78 张表，`mch_grant` 20 行、`mch_entity` 763 行、`mch_store` 835 行（与执行前一致）。`n_service` 三个索引 `non_unique=0`，新列、新表均在。
 - 回退：`n_platform` 用全量备份恢复（`zcat n_platform.full.sql.gz | mysql n_platform`，先确认恢复期间无写入）；`n_service` 删 `ivc_store_setting`、`ivc_channel_account.qr_sec_key_id`，三个唯一索引改回普通索引（定义见 `n_service.schema.sql`）。
+
+### .61 · 2026-11-28 22:40:56–22:40:57Z（UTC，北京时间 11-29 06:40）· 发件箱历史（`industry-release/06-common-outbox-history.sql`）
+
+- 依据：用户 2026-11-29「先完成数据库的同步」。执行人：本会话，`mysqlw`（root），不加 `--force`；脚本上传后 sha256 一致。
+- 执行前：`n_common` 发件箱四张表为空；旧库 `ai_shop_ume` 最后一条事件写于 11-25，此后无写入；`performance_schema` 里落到 `n_common` 发件箱表的语句只有 19:48 那次的建表改表与预检，**没有投递器在轮询**，搬入后不会被立即重放。
+- 备份：`.61:~/backup/v2-166-outbox-history-20261128T224055Z/`（`n_common` 结构、执行前计数与未发投递清单、`SHA256SUMS`）。旧库只读，未改。
+- 结果：一致性快照事务内搬入并逐表核对行数，`n_common` 现为 `sys_outbox` 3,805、`sys_outbox_delivery` 2,946、`sys_outbox_operation` 100、`sys_outbox_stream` 936，与旧库一致；投递状态原样：SENT 2,935、PENDING 5、FAILED 6。
+- **未发的 11 条全是门店同步到 near-pay（`nearpay-store-sync`）**，涉及 6 个门店：`STUME12380164319477760000`、`STUME12398320266863706112`、`STUME12425078106106101760`、`STUME12491455698564153344`、`STUME12494685770267754496`（各 1 条 FAILED 10 次 + 1 条 PENDING）、`ST2611247EB2YDAA8E`（1 条 FAILED）。验收环境打开同实例发件箱投递之前，先核对这 6 个门店在 near-pay 的当前状态，再决定重放还是人工标记。
+- 回退：清空 `n_common` 四张发件箱表（旧库仍完整）。
