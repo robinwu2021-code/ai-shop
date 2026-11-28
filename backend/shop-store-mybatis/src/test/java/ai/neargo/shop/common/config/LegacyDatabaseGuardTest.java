@@ -22,20 +22,20 @@ class LegacyDatabaseGuardTest {
 
     @Test
     void rejectsLegacyDatabasesIgnoringCase() {
-        assertThatThrownBy(() -> ModuleDataSourceRegistrar.rejectLegacy("trade",
+        assertThatThrownBy(() -> ModuleDataSourceRegistrar.rejectLegacy("shop.datasources.trade",
                 "jdbc:mysql://192.168.3.61:3307/AI_SHOP_UME?useUnicode=true", LEGACY))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("shop.datasources.trade")
                 .hasMessageContaining("旧库");
-        assertThatThrownBy(() -> ModuleDataSourceRegistrar.rejectLegacy("inv",
+        assertThatThrownBy(() -> ModuleDataSourceRegistrar.rejectLegacy("shop.datasources.inv",
                 "jdbc:mysql://127.0.0.1:3307/ai_shop_ume_inv", LEGACY)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void acceptsNewDatabasesAndInMemoryTestDatabases() {
-        assertThatCode(() -> ModuleDataSourceRegistrar.rejectLegacy("trade",
+        assertThatCode(() -> ModuleDataSourceRegistrar.rejectLegacy("shop.datasources.trade",
                 "jdbc:mysql://192.168.3.61:3307/n_trade?useSSL=false", LEGACY)).doesNotThrowAnyException();
-        assertThatCode(() -> ModuleDataSourceRegistrar.rejectLegacy("service",
+        assertThatCode(() -> ModuleDataSourceRegistrar.rejectLegacy("shop.datasources.service",
                 "jdbc:h2:mem:svc;MODE=MySQL;DB_CLOSE_DELAY=-1", LEGACY)).doesNotThrowAnyException();
     }
 }
