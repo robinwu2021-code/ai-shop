@@ -440,7 +440,11 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
 - **P1-5 部署脚本**：[`deploy/ume/food-industry-cutover/`](../../deploy/ume/food-industry-cutover/README.md)。.61 的 `n_industry` 尚无应用写入，做法是「确认餐饮相关表全为空 → 备份 → 按定稿结构删表重建 → 逐表核对列与唯一键」，有数据即拒绝执行。定稿结构由 `gen.py` 在一次性库里执行 V1、V2 后 `SHOW CREATE TABLE` 生成，与 `FoodIndustryDatabaseTest` 测过的一致。
   清单（以 .61 = 设计稿 + `01-industry-kds.sql` 共 17 张为基准）：新建 14 张、结构有变重建 11 张、结构不变重建 2 张、删除退役 3 张（`fnb_kds_event`、`fnb_kds_cursor`、`fnb_station_runtime`）；美业表、`ind_commission_rule`、`n_trade`、旧主库不动。2026-11-28 现场只读核对：结构与基准逐行一致；餐饮独有的表全部为空，但**共用表 `ind_store_policy`、`ind_config_revision` 各有 1 行美业数据**（11-24 美业写入，`industry_code` 为空）——.61 上美业已在写行业库这两张表。脚本随之改为：这两张只原地改列、补唯一键（`03-alter-shared-tables.sql`），其余仍「空才重建」。按现场复刻（含美业数据）演练通过。**2026-11-28 11:33–11:35 已在 .61 执行**（用户确认）：两次 `apply`（第一次补唯一键的循环被容器客户端读走输入，只补了 1 条，修 `run.sh` 后重跑补齐），核对通过、`check` 无差异，美业两行数据保留，备份在 .61 `~/backup/food-industry-20261128T0333*`。应用的行业句柄仍未绑定。
   另：§1.4「美业共用 `industry` 句柄、生产绑定排在美业对齐之后」的前提要按此复核——美业在 .61 已写 `n_industry` 的两张共用表。
-- 待做：JDBC 行业 Mapper 与跨域流程的新库测试、P1-5 部署脚本、§8-Q3。
+- **新库测试补全：行业句柄上的每条语句（2026-11-28）**。`FoodIndustryDatabaseTest` 在同一次一次性库运行里加两段：
+  ① 注解 Mapper 的全部语句（含自定义 `@Select`/`@Update`，不止 `selectList`）按空参数展开后在行业库上 `PREPARE`，表名、列名、语法对不上即失败——128 条通过；展不开的只有 MyBatis-Plus 通用的 `update(实体, 条件)`、`selectByIds`、`deleteByIds` 与 `KitchenEventMapper.eventNosForLines`（`foreach` 遇空）。
+  ② 行业句柄上的 4 个 JDBC Mapper（`FoodIndustryOperationsMapper`、`ServiceEntitlementMapper`、`FoodStationRuntimeMapper`、`FoodKdsMapper`）逐个公开方法用占位参数在行业库上真跑（同一连接、事务内、最后回滚），只把 SQLState `42xxx`（表或列不存在、语法错）算失败——81 个方法里 80 个打到库上、0 失败；没打到库的是 `businessOperationsInsertServiceHandover`（占位参数在发 SQL 前被挡）。
+  跑法同前：`FOOD_TEST_DISPOSABLE=true FOOD_TEST_JDBC_URL=jdbc:mysql://127.0.0.1:<端口>/mysql`（root 空密码的一次性 MySQL 9.7）。
+- 待做：跨域流程的新库测试（开台补偿、清台补做、并单补做在两库下跑通）、§8-Q3。
 
 ### 事务拆分记录
 
