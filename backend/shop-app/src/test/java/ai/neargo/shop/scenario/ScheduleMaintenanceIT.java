@@ -102,6 +102,10 @@ class ScheduleMaintenanceIT {
                 .withBean(MerchantStaffService.class, () -> mock(MerchantStaffService.class))
                 .withBean(GoodsQueryPort.class, () -> mock(GoodsQueryPort.class))
                 .withBean(ObjectMapper.class, () -> json).withBean(AuditMetaObjectHandler.class)
+                // 人员与资源的变更日志改写统一审计（平台基础库换表 I）：这里只要它在，不核对审计内容
+                .withBean(ai.neargo.shop.merchant.service.impl.StaffAuditLogger.class,
+                        () -> new ai.neargo.shop.merchant.service.impl.StaffAuditLogger(
+                                org.mockito.Mockito.mock(ai.neargo.shop.spi.platform.AuditLogPort.class), json))
                 .withPropertyValues("spring.datasource.url=" + url, "spring.datasource.username=root",
                         "spring.datasource.password=");
     }

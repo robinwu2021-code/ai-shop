@@ -379,3 +379,18 @@ CREATE TABLE `fnb_kitchen_event` (
 
 -- 合并 ⑦ 交接与责任 → ind_assignment（TDD §2.5）：交接单号（多条指派归成一张交接）与来源摘要（接收时比对来源有没有变）代码在用。
 ALTER TABLE ind_assignment ADD COLUMN handover_no VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL COMMENT '交接单号：同一次交接的各条指派', ADD COLUMN source_hash CHAR(64) NULL COMMENT '发起交接时对象的来源摘要', ADD KEY ix_ind_assignment_handover (entity_no, handover_no);
+
+-- 六、tenant_no 默认 MAIN（2026-11-28，跨域流程新库测试发现）：实体基类的 tenantNo 不在插入填充里，
+-- 为空时插入语句不带这一列、靠库表默认值；这 11 张餐饮表取自设计稿，tenant_no 没有默认值，
+-- 绑到新库后建区域、建桌台、排号、寄存等直接报「tenant_no 没有默认值」。行业库其余表已是 DEFAULT 'MAIN'，这里对齐；可空性不变。
+ALTER TABLE `fnb_banquet_attendance_confirmation` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号';
+ALTER TABLE `fnb_banquet_plan` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号';
+ALTER TABLE `fnb_course` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号';
+ALTER TABLE `fnb_custody` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文';
+ALTER TABLE `fnb_custody_movement` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT 'MAIN' COMMENT '租户编号';
+ALTER TABLE `fnb_kitchen_ticket` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT 'MAIN' COMMENT '租户号';
+ALTER TABLE `fnb_queue_ticket` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文';
+ALTER TABLE `fnb_service_entitlement` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT 'MAIN' COMMENT '租户号';
+ALTER TABLE `fnb_service_entitlement_event` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号';
+ALTER TABLE `fnb_table` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号';
+ALTER TABLE `fnb_table_area` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号，一期为 MAIN';

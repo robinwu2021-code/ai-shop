@@ -90,10 +90,16 @@ class ResourceMaintenanceIT {
         SecurityContextHolder.clearContext();
         if (sql != null) { sql.execute("DROP DATABASE " + database); }
     }
+    /** 统一审计端口：每个用例一个，替代原来的 mch_staff_log 计数。 */
+    private final ai.neargo.shop.spi.platform.AuditLogPort audit =
+            org.mockito.Mockito.mock(ai.neargo.shop.spi.platform.AuditLogPort.class);
     private ApplicationContextRunner runner() {
         return new ApplicationContextRunner().withUserConfiguration(ResourceOccupationFixtureConfiguration.class, PrimaryPersistenceConfiguration.class,
                 required("booking.impl.ResourceServiceImpl"), ResourceFactsPortImpl.class, Mappers.class)
                 .withBean(ObjectMapper.class, () -> json).withBean(AuditMetaObjectHandler.class)
+                // 资源变更日志改写统一审计（平台基础库换表 I）：原来数 mch_staff_log 的断言改为核对审计端口
+                .withBean(ai.neargo.shop.merchant.service.impl.StaffAuditLogger.class,
+                        () -> new ai.neargo.shop.merchant.service.impl.StaffAuditLogger(audit, json))
                 .withPropertyValues("spring.datasource.url=" + url, "spring.datasource.username=root",
                         "spring.datasource.password=");
     }
@@ -138,8 +144,10 @@ class ResourceMaintenanceIT {
             assertThat(facts.getFirst().capacity()).isEqualTo(2);
             assertThat(facts.getFirst().storeNo()).isEqualTo("S");
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM mch_resource", Integer.class)).isOne();
-            assertThat(sql.queryForObject("SELECT COUNT(*) FROM mch_staff_log WHERE action='RESOURCE_SAVED'",
-                    Integer.class)).isOne();
+            org.mockito.Mockito.verify(audit, org.mockito.Mockito.times(1)).record(
+                    org.mockito.ArgumentMatchers.eq("RESOURCE_SAVED"), org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(false),
+                    org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.anyString());
             assertThatThrownBy(() -> save(ctx, body(null, 0, "ROOM", 3, "ACTIVE"), "CREATE"))
                     .isInstanceOf(BizException.class);
         });
@@ -235,7 +243,10 @@ class ResourceMaintenanceIT {
             assertThatThrownBy(() -> save(ctx, body(no, 1, "ROOM", 2, "SUSPENDED"), "PENDING"))
                     .isInstanceOf(BizException.class);
             assertThat(sql.queryForObject("SELECT version FROM mch_resource", Long.class)).isOne();
-            assertThat(sql.queryForObject("SELECT COUNT(*) FROM mch_staff_log", Integer.class)).isOne();
+            org.mockito.Mockito.verify(audit, org.mockito.Mockito.times(1)).record(
+                    org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyBoolean(),
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString());
         });
     }
     @Test

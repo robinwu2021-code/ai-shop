@@ -279,7 +279,7 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
 
 | AC | 测试 | 跑过 |
 |---|---|---|
-| AC1 | P1 新库测试（`industry` 绑一次性新库） | 待实现 |
+| AC1 | `FoodIndustryDatabaseTest`、`FoodCrossDomainDatabaseTest`（`industry` 绑一次性新库） | ✅ 2026-11-28 |
 | AC2 | `FoodIndustryTableAccessTest` | 待实现 |
 | AC3 | `FoodSchemaValidatorTest`（扩展） | 待实现 |
 | AC4 | 本机 MySQL 执行 `db/n_industry/V1`、`V2` | 待实现 |
@@ -444,7 +444,17 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
   ① 注解 Mapper 的全部语句（含自定义 `@Select`/`@Update`，不止 `selectList`）按空参数展开后在行业库上 `PREPARE`，表名、列名、语法对不上即失败——128 条通过；展不开的只有 MyBatis-Plus 通用的 `update(实体, 条件)`、`selectByIds`、`deleteByIds` 与 `KitchenEventMapper.eventNosForLines`（`foreach` 遇空）。
   ② 行业句柄上的 4 个 JDBC Mapper（`FoodIndustryOperationsMapper`、`ServiceEntitlementMapper`、`FoodStationRuntimeMapper`、`FoodKdsMapper`）逐个公开方法用占位参数在行业库上真跑（同一连接、事务内、最后回滚），只把 SQLState `42xxx`（表或列不存在、语法错）算失败——81 个方法里 80 个打到库上、0 失败；没打到库的是 `businessOperationsInsertServiceHandover`（占位参数在发 SQL 前被挡）。
   跑法同前：`FOOD_TEST_DISPOSABLE=true FOOD_TEST_JDBC_URL=jdbc:mysql://127.0.0.1:<端口>/mysql`（root 空密码的一次性 MySQL 9.7）。
-- 待做：跨域流程的新库测试（开台补偿、清台补做、并单补做在两库下跑通）、§8-Q3。
+- **跨域流程的新库测试（2026-11-28，AC1）**：新增 `FoodCrossDomainDatabaseTest`（一次性 MySQL）。装配按 `AutoConfiguration.imports` 登记的餐饮全部自动配置，与应用一致；交易句柄在主库，行业句柄绑到按 V1、V2 新建的库。两个连接池、两个事务；主库删掉行业表，行业库没有账单表。故障注入用主库触发器（`SIGNAL`）让订单域写入失败，业务域此时已在行业库提交。6 个场景：
+  ① 开台：账单进交易库，占台进行业库；
+  ② 订单域失败：行业库的占台被补偿结束、桌台复原，修好后再开台能开成；
+  ③ 开台超时扫描：交易库没有账单的占台被结束，有账单的不动；
+  ④ 清台补做：交易库账单已作废、行业库占台仍在的被结束；
+  ⑤ 正常全部清台；
+  ⑥ 并台：占台先在行业库挪好，订单域失败不补偿，同一请求重放补上账单版本，占台不重复挪，再重放答回同一操作号。
+  宿主端口只 mock 了 `StoreCardQueryPort`，平台发件箱照应用接在主库。
+  **发现的缺陷**：行业库 11 张餐饮表的 `tenant_no` 没有默认值（取自设计稿；其中 8 张非空）。`BaseEntity.tenantNo` 不在插入填充里，为空时插入语句不带这一列，绑到新库后建区域、建桌台、排号、寄存等直接报「tenant_no 没有默认值」。`V2` 第六节对齐行业库其余表，改为 `DEFAULT 'MAIN'`，可空性不变；`gen.py` 重新生成部署脚本（三个产物各 11 行），定稿 DDL 与设计 DDL 同步这 11 行。设计 DDL 的生成器要 ai-shop-slim 的基础 DDL，本机没有，未跑 `--check`；餐饮表在生成器里是原样复制定稿，替换结果与生成一致。**.61 已执行过的 `n_industry` 同样缺这个默认值**：餐饮表为空，重跑 `deploy/ume/food-industry-cutover/run.sh apply` 即可，须用户批准。美业 `bty_service_step` 同样非空无默认，归美业处理。
+  测试：food-core 767 个（跳过 60 个仅 MySQL 用例）、food-web 259 个无失败。一次性 MySQL 下跑 food-core 全量 767 个：31 个失败，在改动前的 HEAD 上逐条相同（`FoodPrimaryDatabaseTest` 13、`DiningChannelNativeSourceTest` 6 等，多为旧主库夹具与校验），本次未新增。
+- 待做：§8-Q3；.61 重跑餐饮行业库脚本（补 `tenant_no` 默认值，须批准）；时段容量回滚补偿的分库测试（§6「已知缺口 ①」）。
 
 ### 事务拆分记录
 

@@ -1,0 +1,323 @@
+package ai.neargo.shop.food.scenario;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import ai.neargo.shop.common.AuditMetaObjectHandler;
+import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
+import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
+import ai.neargo.shop.food.config.FoodIndustryTables;
+import ai.neargo.shop.food.dto.ClearCheckReq;
+import ai.neargo.shop.food.dto.CombineTablesReq;
+import ai.neargo.shop.food.dto.CreatePolicyReq;
+import ai.neargo.shop.food.dto.CreateTableAreaReq;
+import ai.neargo.shop.food.dto.CreateTableReq;
+import ai.neargo.shop.food.dto.OpenCheckReq;
+import ai.neargo.shop.food.dto.TableVO;
+import ai.neargo.shop.food.dto.TableVersionReq;
+import ai.neargo.shop.food.service.CheckService;
+import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.TableService;
+import ai.neargo.shop.food.service.impl.CheckServiceImpl;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * 跨域流程的新库测试（TDD-餐饮域迁移新库 AC1）：交易句柄在主库，行业句柄绑到按 {@code db/n_industry/V1、V2}
+ * 新建的另一个库，两边是两个连接池、两个事务。开台补偿、开台超时扫描、清台补做、并台向前补做在真实分库下跑。
+ */
+@EnabledIfEnvironmentVariable(named = "FOOD_TEST_DISPOSABLE", matches = "true")
+class FoodCrossDomainDatabaseTest {
+    private String base;
+    private String user;
+    private String password;
+    private String primary;
+    private String industry;
+    private JdbcTemplate admin;
+    private JdbcTemplate trade;
+    private JdbcTemplate ind;
+
+    @BeforeEach
+    void databases() {
+        String url = System.getenv("FOOD_TEST_JDBC_URL");
+        assertThat(url).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/(?:mysql|information_schema)");
+        user = System.getenv().getOrDefault("FOOD_TEST_DB_USER", "root");
+        password = System.getenv().getOrDefault("FOOD_TEST_DB_PASSWORD", "");
+        base = url.substring(0, url.lastIndexOf('/') + 1);
+        primary = "food_xd_it_" + UUID.randomUUID().toString().replace("-", "");
+        industry = primary + "_industry";
+        admin = new JdbcTemplate(new DriverManagerDataSource(url, user, password));
+        admin.execute("CREATE DATABASE " + primary);
+        admin.execute("CREATE DATABASE " + industry);
+        var primarySource = new DriverManagerDataSource(base + primary, user, password);
+        var industrySource = new DriverManagerDataSource(base + industry, user, password);
+        new ResourceDatabasePopulator(new ClassPathResource("food-primary-fixture.sql")).execute(primarySource);
+        Flyway.configure().dataSource(primarySource).table("fnb_flyway_history")
+                .locations("classpath:db/industry/food").baselineOnMigrate(true)
+                .baselineVersion("0").load().migrate();
+        trade = new JdbcTemplate(primarySource);
+        for (String table : FoodIndustryTables.NAMES) trade.execute("DROP TABLE IF EXISTS " + table);
+        for (String table : FoodIndustryTables.retired()) trade.execute("DROP TABLE IF EXISTS " + table);
+        new ResourceDatabasePopulator(
+                        new ClassPathResource("db/n_industry/V1__industry_design.sql"),
+                        new ClassPathResource("db/n_industry/V2__industry_supplement.sql"))
+                .execute(industrySource);
+        ind = new JdbcTemplate(industrySource);
+    }
+
+    @AfterEach
+    void drop() {
+        admin.execute("DROP DATABASE IF EXISTS " + industry);
+        admin.execute("DROP DATABASE IF EXISTS " + primary);
+    }
+
+    /** 宿主提供的端口：这里的流程用不到，只为装配起来。 */
+    private static final List<Class<?>> HOST_PORTS = List.of(
+            ai.neargo.shop.spi.user.StoreCardQueryPort.class);
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private ApplicationContextRunner runner() {
+        var runner = new ApplicationContextRunner();
+        for (Class port : HOST_PORTS) runner = runner.withBean(port, () -> org.mockito.Mockito.mock(port));
+        return runner
+                .withConfiguration(AutoConfigurations.of(foodAutoConfigurations()))
+                .withUserConfiguration(PrimaryWithModuleHandles.class)
+                .withBean(AuditMetaObjectHandler.class)
+                .withBean(ObjectMapper.class, ObjectMapper::new)
+                .withPropertyValues(
+                        "shop.food.enabled=true",
+                        "spring.datasource.url=" + base + primary,
+                        "spring.datasource.username=" + user,
+                        "spring.datasource.password=" + password,
+                        "shop.modules.industry.datasource=foodIndustryTest",
+                        "shop.datasources.foodIndustryTest.url=" + base + industry,
+                        "shop.datasources.foodIndustryTest.username=" + user,
+                        "shop.datasources.foodIndustryTest.password=" + password);
+    }
+
+    /** 餐饮登记的全部自动配置，与应用里装的一样。 */
+    private static Class<?>[] foodAutoConfigurations() {
+        try (var in = new ClassPathResource(
+                "META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports").getInputStream()) {
+            var names = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines()
+                    .map(String::trim).filter(line -> line.startsWith("ai.neargo.shop.food.")).toList();
+            var classes = new java.util.ArrayList<Class<?>>();
+            for (String name : names) classes.add(Class.forName(name));
+            return classes.toArray(Class<?>[]::new);
+        } catch (java.io.IOException | ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // ---------------- 场景 ----------------
+
+    private record Store(CheckService checks, CheckServiceImpl impl, TableService tables) {
+        TableVO table(String code) {
+            return tables.createTable("E", "A", "actor", new CreateTableReq(AREA, code, code, 4, 0, null), code).table();
+        }
+
+        OpenCheckReq open(TableVO table, int party) {
+            return new OpenCheckReq(List.of(table.tableNo()), party, "PREPAY", null,
+                    List.of(new TableVersionReq(table.tableNo(), table.version())), "EXCLUSIVE", List.of(), null);
+        }
+    }
+
+    private static String AREA;
+
+    private Store store(AssertableApplicationContext c) {
+        assertThat(c).hasNotFailed();
+        c.getBean(StoreOperationService.class).createPolicy("E", "A", "actor",
+                new CreatePolicyReq("UTC", 0, Instant.parse("2026-01-01T00:00:00Z"), "PREPAY", List.of(), null, 0L),
+                "policy");
+        var tables = c.getBean(TableService.class);
+        AREA = tables.createTableArea("E", "A", "actor", new CreateTableAreaReq("H", "大厅", 0), "area").area().areaNo();
+        CheckService checks = c.getBean(CheckService.class);
+        CheckServiceImpl impl = AopTestUtils.getUltimateTargetObject(checks);
+        return new Store(checks, impl, tables);
+    }
+
+    private long activeOccupancies(String checkNo) {
+        return ind.queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND ended_at IS NULL"
+                + " AND deleted=0", Long.class, checkNo);
+    }
+
+    private String turnover(String tableNo) {
+        return ind.queryForObject("SELECT turnover_state FROM fnb_table WHERE table_no=?", String.class, tableNo);
+    }
+
+    /** 让主库（订单域）上某张表的写入失败；业务域在另一个库，已经提交的不受影响。 */
+    private void failTrade(String table, String event) {
+        trade.execute("CREATE TRIGGER xd_fail BEFORE " + event + " ON " + table
+                + " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected trade failure'");
+    }
+
+    private void healTrade() {
+        trade.execute("DROP TRIGGER IF EXISTS xd_fail");
+    }
+
+    @Test
+    void openingWritesCheckToTradeAndOccupancyToIndustry() {
+        runner().run(c -> {
+            var s = store(c);
+            var t = s.table("T1");
+            var check = s.checks().openCheck("E", "A", "actor", s.open(t, 2), "open").check();
+            assertThat(trade.queryForObject("SELECT status FROM fnb_check WHERE check_no=?", String.class,
+                    check.checkNo())).isEqualTo("OPEN");
+            assertThat(activeOccupancies(check.checkNo())).isOne();
+            assertThat(turnover(t.tableNo())).isEqualTo("IN_USE");
+            // 两边各在自己的库：主库没有占台表，行业库没有账单表。
+            assertThat(tableExists(primary, "fnb_table_occupancy")).isFalse();
+            assertThat(tableExists(industry, "fnb_check")).isFalse();
+        });
+    }
+
+    /** 订单域失败：业务域已在行业库提交的占台被补偿结束，桌台复原；修好后同一请求重放能开成。 */
+    @Test
+    void openingCompensatesTheIndustryOccupancyWhenTheTradeSideFails() {
+        runner().run(c -> {
+            var s = store(c);
+            var t = s.table("T1");
+            var req = s.open(t, 2);
+            failTrade("fnb_check", "INSERT");
+            assertThatThrownBy(() -> s.checks().openCheck("E", "A", "actor", req, "open"));
+            healTrade();
+            assertThat(trade.queryForObject("SELECT COUNT(*) FROM fnb_check", Long.class)).isZero();
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE ended_at IS NULL",
+                    Long.class)).isZero();
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE ended_at IS NOT NULL",
+                    Long.class)).isOne();
+            assertThat(turnover(t.tableNo())).isNotEqualTo("IN_USE");
+            var current = s.tables().getTable("E", "A", t.tableNo()).table();
+            var retried = s.checks().openCheck("E", "A", "actor", s.open(current, 2), "open-again").check();
+            assertThat(activeOccupancies(retried.checkNo())).isOne();
+            assertThat(turnover(t.tableNo())).isEqualTo("IN_USE");
+        });
+    }
+
+    /** 开台超时扫描：行业库上有占台而交易库没有账单（交易没提交就崩了），超时后结束占台；有账单的不动。 */
+    @Test
+    void openingRecoveryEndsIndustryOccupancyWhoseCheckNeverReachedTrade() {
+        runner().run(c -> {
+            var s = store(c);
+            var t1 = s.table("T1");
+            var t2 = s.table("T2");
+            var kept = s.checks().openCheck("E", "A", "actor", s.open(t1, 2), "kept").check();
+            var lost = s.checks().openCheck("E", "A", "actor", s.open(t2, 2), "lost").check();
+            for (String table : List.of("fnb_seat", "fnb_check"))
+                trade.update("DELETE FROM " + table + " WHERE check_no=?", lost.checkNo());
+            ind.update("UPDATE fnb_table_occupancy SET started_at=UTC_TIMESTAMP(3) - INTERVAL 10 MINUTE");
+            assertThat(s.impl().recoverOpenings(Duration.ofMinutes(5), 100)).isOne();
+            assertThat(activeOccupancies(lost.checkNo())).isZero();
+            assertThat(activeOccupancies(kept.checkNo())).isOne();
+            assertThat(turnover(t2.tableNo())).isNotEqualTo("IN_USE");
+            assertThat(s.impl().recoverOpenings(Duration.ofMinutes(5), 100)).isZero();
+        });
+    }
+
+    /** 全部清台以订单域为准：账单已作废、行业库的占台没结束（业务步没做成），清台补做扫描结束它。 */
+    @Test
+    void closingRecoveryEndsIndustryOccupancyOfAVoidedTradeCheck() {
+        runner().run(c -> {
+            var s = store(c);
+            var t1 = s.table("T1");
+            var t2 = s.table("T2");
+            var open = s.checks().openCheck("E", "A", "actor", s.open(t1, 2), "open").check();
+            var voided = s.checks().openCheck("E", "A", "actor", s.open(t2, 2), "void").check();
+            trade.update("UPDATE fnb_check SET status='VOID' WHERE check_no=?", voided.checkNo());
+            assertThat(s.impl().recoverClosings(100)).isOne();
+            assertThat(activeOccupancies(voided.checkNo())).isZero();
+            assertThat(activeOccupancies(open.checkNo())).isOne();
+            assertThat(turnover(t2.tableNo())).isNotEqualTo("IN_USE");
+            assertThat(s.impl().recoverClosings(100)).isZero();
+        });
+    }
+
+    /** 正常的全部清台：交易库作废账单，行业库结束占台。 */
+    @Test
+    void clearingVoidsTheTradeCheckAndEndsTheIndustryOccupancy() {
+        runner().run(c -> {
+            var s = store(c);
+            var t = s.table("T1");
+            var check = s.checks().openCheck("E", "A", "actor", s.open(t, 2), "open").check();
+            var occupancies = ind.queryForList("SELECT occupancy_no FROM fnb_table_occupancy WHERE check_no=?"
+                    + " AND ended_at IS NULL", String.class, check.checkNo());
+            s.checks().clearCheck("E", "A", check.checkNo(), "actor",
+                    new ClearCheckReq(check.version(), "客人离开", null, occupancies), "clear");
+            assertThat(trade.queryForObject("SELECT status FROM fnb_check WHERE check_no=?", String.class,
+                    check.checkNo())).isNotEqualTo("OPEN");
+            assertThat(activeOccupancies(check.checkNo())).isZero();
+        });
+    }
+
+    /** 并台：占台先在行业库挪好；订单域失败不补偿，修好后同一请求重放补上账单这一步，占台不重复挪。 */
+    @Test
+    void combiningMovesIndustryOccupancyFirstAndTheSameRequestCompletesTheTradeStep() {
+        runner().run(c -> {
+            var s = store(c);
+            var t1 = s.table("T1");
+            var t2 = s.table("T2");
+            var check = s.checks().openCheck("E", "A", "actor", s.open(t1, 2), "open").check();
+            var req = new CombineTablesReq(check.version(),
+                    List.of(new TableVersionReq(t2.tableNo(), t2.version())), "并台");
+            failTrade("fnb_check", "UPDATE");
+            assertThatThrownBy(() -> s.checks().combineTables("E", "A", check.checkNo(), "actor", req, "combine"));
+            healTrade();
+            assertThat(activeOccupancies(check.checkNo())).isEqualTo(2);
+            assertThat(trade.queryForObject("SELECT version FROM fnb_check WHERE check_no=?", Long.class,
+                    check.checkNo())).isEqualTo(check.version());
+            var done = s.checks().combineTables("E", "A", check.checkNo(), "actor", req, "combine");
+            assertThat(done.operation().status()).isEqualTo("SUCCEEDED");
+            assertThat(activeOccupancies(check.checkNo())).isEqualTo(2);
+            assertThat(trade.queryForObject("SELECT version FROM fnb_check WHERE check_no=?", Long.class,
+                    check.checkNo())).isGreaterThan(check.version());
+            assertThat(s.checks().combineTables("E", "A", check.checkNo(), "actor", req, "combine")
+                    .operation().operationNo()).isEqualTo(done.operation().operationNo());
+        });
+    }
+
+    private boolean tableExists(String schema, String table) {
+        return admin.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=?"
+                + " AND table_name=?", Long.class, schema, table) > 0;
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @Import({PrimaryPersistenceConfiguration.class, ModuleDataSourceRegistrar.class})
+    static class PrimaryWithModuleHandles {
+        /** 平台发件箱在主库（与应用一致），餐饮事件照常入箱。 */
+        @org.springframework.context.annotation.Bean
+        ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade foodProducer(
+                javax.sql.DataSource dataSource,
+                org.springframework.transaction.PlatformTransactionManager transactionManager,
+                ObjectMapper json) {
+            var facade = new ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade(json);
+            facade.setArchiveOnly(ai.neargo.shop.spi.food.FoodOutboxRouting.ARCHIVE_ONLY);
+            facade.registerProducer(
+                    new ai.neargo.shop.event.outbox.runtime.JdbcOutboxStore(
+                            ai.neargo.shop.event.outbox.runtime.JdbcOutboxStore.Source.PLATFORM,
+                            dataSource, transactionManager, json),
+                    ai.neargo.shop.spi.food.FoodOutboxRouting.DELIVERY_TARGETS);
+            return facade;
+        }
+    }
+}

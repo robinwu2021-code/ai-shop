@@ -8,7 +8,6 @@ import ai.neargo.shop.merchant.dto.ResourceCommandFactRow;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
 import ai.neargo.shop.merchant.dto.ResourceFactRow;
 import ai.neargo.shop.merchant.dto.ScheduleRuleFactRow;
-import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -46,33 +45,6 @@ public final class BookingMappers {
 
     /** 稳定资源仲裁归属数据访问；完整仲裁由后续服务编排。 */
     public interface BookingOwnerMapper extends BaseMapper<MchBookingOwner> {
-        /**
-         * Shared parent guards use explicit trusted scope. JSQLParser cannot parse LOCK IN SHARE MODE, so only
-         * this fully scoped statement skips data-permission rewriting; generic mapper interception stays enabled.
-         */
-        @InterceptorIgnore(dataPermission = "true")
-        @Select("""
-                SELECT e.tenant_no,e.entity_no,s.store_no FROM mch_entity e
-                JOIN mch_store s ON s.tenant_no=e.tenant_no AND s.entity_no=e.entity_no
-                WHERE e.tenant_no=#{tenantNo} AND e.entity_no=#{entityNo} AND s.store_no=#{storeNo}
-                  AND e.status='ACTIVE' AND e.archived_at IS NULL AND e.deleted=0
-                  AND s.status='ACTIVE' AND s.deleted=0 LOCK IN SHARE MODE
-                """)
-        ResourceCommandScopeRow lockScope(@Param("tenantNo") String tenantNo, @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo);
-
-        /** Advisory normalization uses actual owner collation before reading binary actual evidence. */
-        @Select("""
-                SELECT e.tenant_no,e.entity_no,s.store_no FROM mch_entity e
-                JOIN mch_store s ON s.tenant_no=e.tenant_no AND s.entity_no=e.entity_no
-                WHERE e.tenant_no=#{tenantNo} AND e.entity_no=#{entityNo} AND s.store_no=#{storeNo}
-                  AND e.status='ACTIVE' AND e.archived_at IS NULL AND e.deleted=0
-                  AND s.status='ACTIVE' AND s.deleted=0
-                """)
-        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
-        ResourceCommandScopeRow selectScope(@Param("tenantNo") String tenantNo, @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo);
-
         /** Current root read; a missing row is established by scoped unique insert, not an unlocked absence check. */
         @Select("""
                 SELECT * FROM mch_booking_owner WHERE tenant_no=#{scope.tenantNo} AND entity_no=#{scope.entityNo}

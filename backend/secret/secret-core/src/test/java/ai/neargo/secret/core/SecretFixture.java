@@ -32,7 +32,7 @@ final class SecretFixture {
         this(env, SecretStoreTestSupport.freshStore());
     }
 
-    private SecretFixture(String env, Store store) {
+    SecretFixture(String env, Store store) {
         this.env = env;
         this.store = store;
     }

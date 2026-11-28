@@ -43,17 +43,19 @@ public class ResourceCommandServiceImpl implements ResourceCommandService {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final ResourceOccupationGuard occupations;
     private final BookingOwnerMapper owners;
+    private final ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper stores;
     private final ResourceCommandMapper commands;
     private final BookingHoldMapper holds;
     private final DataSource dataSource;
     private final TransactionTemplate transactions;
 
     public ResourceCommandServiceImpl(ResourceOccupationGuard occupations, BookingOwnerMapper owners, ResourceCommandMapper commands,
-            BookingHoldMapper holds,
+            BookingHoldMapper holds, ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper stores,
             @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource dataSource,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager transactionManager) {
         this.occupations = occupations;
         this.owners = owners;
+        this.stores = stores;
         this.commands = commands;
         this.holds = holds;
         this.dataSource = dataSource;
@@ -307,7 +309,8 @@ public class ResourceCommandServiceImpl implements ResourceCommandService {
         text(scope.storeNo(), 32);
         var user = SecurityUtils.requireUser();
         occupations.requireCommon(new ResourceCommandScopeRow(scope.tenantNo(), scope.entityNo(), scope.storeNo()));
-        var row = owners.lockScope(scope.tenantNo(), scope.entityNo(), scope.storeNo());
+        // 平台的主体、门店只读一次校验，不跨库加锁；命令的仲裁锁在交易库的占用根行（TDD-零售域对齐门店交易库 §2.4 T13）。
+        var row = stores.selectActiveScope(scope.tenantNo(), scope.entityNo(), scope.storeNo());
         if (row == null || !row.tenantNo().equals(user.tenantNo())) {
             throw new IllegalStateException("resource command scope unavailable");
         }

@@ -49,6 +49,8 @@
 | `ind_config_revision` | **原地改，不重建（有美业数据）**：补策略号 + 修订序号、版本号两条唯一键（同上）；`actor_no` 放宽到 64；公共差异 | 合并 ②③ |
 | `fnb_service_entitlement` | 加权益号、到店单人头两条唯一键；数量非空；公共差异 | 合并 ① |
 | `fnb_table_area`、`fnb_table`、`fnb_course`、`fnb_banquet_plan`、`fnb_banquet_attendance_confirmation`、`fnb_service_entitlement_event` | 公共差异 | 定稿 DDL 规则 D5、D6 |
+
+**2026-11-28 补**：11 张餐饮表的 `tenant_no` 改为 `DEFAULT 'MAIN'`（`fnb_table_area`、`fnb_table`、`fnb_course`、`fnb_banquet_plan`、`fnb_banquet_attendance_confirmation`、`fnb_service_entitlement_event`、`fnb_custody`、`fnb_queue_ticket` 非空；`fnb_custody_movement`、`fnb_kitchen_ticket`、`fnb_service_entitlement` 可空，可空性不变）。原因：实体插入为空时不带这一列，没有默认值就写不进去（跨域流程新库测试发现）。.61 上已按旧定稿执行过，餐饮表为空，重跑 `run.sh apply` 即可，须用户批准。
 | `fnb_station` | 审计列放宽回设计（`01-industry-kds.sql` 曾收窄为 32 位、无默认）；业务列保持非空；运行状态注释改为 RUNNING/PAUSED | D-2，公共列对齐 |
 
 ### 重建：结构不变（1 张）

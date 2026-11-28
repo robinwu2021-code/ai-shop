@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -51,31 +52,34 @@ public class ScheduleServiceImpl implements ScheduleService {
     private final MerchantMappers.PersonnelStoreMapper assignments;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleRuleMapper rules;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleChangeLogMapper changes;
-    private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper parents;
+    private final MerchantMappers.MchStoreMapper stores;
     private final ScheduleWindowsPort windows;
     private final RequestIdempotencyPort idempotency;
     private final ObjectMapper json;
     private final DataSource source;
+    private final PlatformWritePrerequisites writePrerequisites;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
 
     public ScheduleServiceImpl(ResourceOccupationGuard occupations, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, MerchantMappers.PersonnelMapper people,
             MerchantMappers.PersonnelStoreMapper assignments, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleRuleMapper rules,
-            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleChangeLogMapper changes, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper parents,
+            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleChangeLogMapper changes, MerchantMappers.MchStoreMapper stores,
             ScheduleWindowsPort windows, RequestIdempotencyPort idempotency, ObjectMapper json,
             @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
         this.occupations = occupations;
         this.resources = resources;
         this.people = people;
         this.assignments = assignments;
         this.rules = rules;
         this.changes = changes;
-        this.parents = parents;
+        this.stores = stores;
         this.windows = windows;
         this.idempotency = idempotency;
         this.json = json;
         this.source = source;
+        this.writePrerequisites = writePrerequisites.getIfAvailable(PlatformWritePrerequisites::new);
         writes = new TransactionTemplate(manager);
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         reads = new TransactionTemplate(manager);
@@ -118,7 +122,7 @@ public class ScheduleServiceImpl implements ScheduleService {
         try {
             return DataScopeContext.executeWithoutScope(() -> writes.execute(status -> {
                 var scope = scope(entity, store);
-                new PlatformWritePrerequisites().require(source);
+                writePrerequisites.require(source);
                 return idempotency.execute(replayKey, endpoint, actor, hash, ScheduleRuleVO.class, () -> {
                     boolean active = "ACTIVE".equals(request.status());
                     var resource = resource(scope, request.resourceNo(), true, active);
@@ -195,8 +199,8 @@ public class ScheduleServiceImpl implements ScheduleService {
         var row = resources.selectScopedResource(scope, no);
         if (row == null || !no.equals(row.getResourceNo())) { throw BizException.of(ErrorCode.NOT_FOUND); }
         if ("STAFF".equals(row.getResourceType())) {
-            var person = lock ? people.lockScopedPersonnel(scope, row.getPersonnelNo())
-                    : people.selectScopedPersonnel(scope, row.getPersonnelNo());
+            // 人员在平台库：只读校验，不在交易事务里跨库加锁；仲裁靠下面交易库资源根行的锁（T13）。
+            var person = people.selectScopedPersonnel(scope, row.getPersonnelNo());
             if (person == null || !row.getPersonnelNo().equals(person.getPersonnelNo())) {
                 throw BizException.of(ErrorCode.NOT_FOUND);
             }
@@ -251,7 +255,8 @@ public class ScheduleServiceImpl implements ScheduleService {
                 row.getStatus());
     }
     private ResourceCommandScopeRow scope(String entity, String store) {
-        var scope = parents.lockScope("MAIN", entity, store);
+        // 平台的主体、门店只读一次校验，不跨库加锁（TDD-零售域对齐门店交易库 §2.4 T13）。
+        var scope = stores.selectActiveScope("MAIN", entity, store);
         if (scope == null || !entity.equals(scope.entityNo()) || !store.equals(scope.storeNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }

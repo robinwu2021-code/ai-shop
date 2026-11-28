@@ -31,10 +31,12 @@ public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper owners;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldMapper holds;
     private final ResourceBookingPort booking;
+    private final MerchantMappers.MchStoreMapper stores;
     public ResourceCandidatesPortImpl(ResourceOccupationGuard occupations, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources,
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceBucketMapper buckets, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldUnitMapper units,
             ResourceFactsPort facts, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper owners,
-            ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldMapper holds, ResourceBookingPort booking) {
+            ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldMapper holds, ResourceBookingPort booking,
+            MerchantMappers.MchStoreMapper stores) {
         this.occupations = occupations;
         this.resources = resources;
         this.buckets = buckets;
@@ -43,6 +45,7 @@ public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
         this.owners = owners;
         this.holds = holds;
         this.booking = booking;
+        this.stores = stores;
     }
     @Override
     public List<ResourceFactsPort.ResourceFact> candidates(Query query) {
@@ -59,7 +62,7 @@ public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
         outside();
         var s = query.scope();
         return DataScopeContext.executeWithoutScope(() -> {
-            var scope = owners.selectScope(s.tenantNo(), s.entityNo(), s.storeNo());
+            var scope = stores.selectActiveScope(s.tenantNo(), s.entityNo(), s.storeNo());
             if (scope == null) { throw new IllegalArgumentException("unknown scoped resource owner"); }
             boolean nativeAvailable = occupations.inspect(scope);
             if (units.hasBookingOrphans(scope)) { throw new IllegalStateException("resource allocation needs repair"); }

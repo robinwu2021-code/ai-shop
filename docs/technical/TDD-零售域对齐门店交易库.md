@@ -165,7 +165,7 @@
 | T10 | 售后回补库存、退券 | `AfterSaleServiceImpl` :831、:1025、:1065 | 全部走退款义务行（已有 STOCK、COUPON 两类） | 义务行重试 |
 | T11 | 履约、核销里写物流、通知 | fulfillment 包 `LogisticsServiceImpl` :258 等 | 物流表归平台服务库：改调物流接口；通知走事件 | 物流接口幂等 |
 | T12 | 渠道自带事件、幂等、请求流水 | `cim_operation`、`cim_request_journal`、`cim_inbound_event` | 改公共事件；但公共幂等只有 24 小时，渠道请求流水是永久且重放返回首次结果——**能力缺口**（§8-Q6） | — |
-| T13 | 资源服务锁平台库的主体、门店、人员 | `BookingOwnerMapper.lockScope`、`lockScopedPersonnel` | 改为读取校验，不跨库加锁；仲裁锁留在交易库的占用根行 | 人员在占用后停用：执行时再校验 |
+| T13 | 资源服务锁平台库的主体、门店、人员 | `BookingOwnerMapper.lockScope`、`lockScopedPersonnel` | 改为读取校验，不跨库加锁；仲裁锁留在交易库的占用根行 | 人员在占用后停用：执行时再校验 **加锁部分已做（2026-11-28）**：主体、门店范围改经平台句柄 `MchStoreMapper.selectActiveScope` 读一次；交易事务里的人员 `FOR UPDATE` 改为读取校验（班表、准入、预约执行）；人员维护在平台事务里，锁改走平台句柄的 `lockActiveScope`。**未做**：资源事实、候选、班表规则、资源列表这 5 条语句仍把资源表与平台的主体、门店、人员、任职联表，拆开要重做分页与任职裁剪 |
 | T14 | 行业库与交易库互写：餐饮订位锁桌台；权益直接改到店单；厨房任务联出品单；菜单配置修订联菜单 | `FoodMappers` :222、:272–323；`ServiceEntitlementMapper` :184 | 交易为主、行业跟随：行业侧收事件更新；联表改两次查询 | 事件重放 |
 | T15 | 商品评分重算跨三库写 | `ReviewServiceImpl#recomputeRating` | 评价归会员营销库：评价侧提交后发事件，商品侧更新冗余评分 | 定时重算兜底 |
 | T16 | 开票取数对订单行加锁 | `SubOrderInvoiceSourcePortImpl` :92 | 已由发票 TDD 定案（只读 + 来源指纹） | 已有 |

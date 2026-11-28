@@ -41,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Function;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -60,13 +61,14 @@ public class PersonnelServiceImpl implements PersonnelService {
     private final MerchantMappers.PersonnelPositionMapper positions;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.PersonnelSkillMapper skills;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources;
-    private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper parents;
+    private final MerchantMappers.MchStoreMapper stores;
     private final MerchantMappers.MchAccountMapper accounts;
     private final StaffAuditLogger audit;
     private final MerchantStaffService staff;
     private final GoodsQueryPort products;
     private final RequestIdempotencyPort idempotency;
     private final DataSource source;
+    private final PlatformWritePrerequisites writePrerequisites;
     private final ObjectMapper json;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
@@ -74,24 +76,26 @@ public class PersonnelServiceImpl implements PersonnelService {
     public PersonnelServiceImpl(ResourceOccupationGuard occupations, MerchantMappers.PersonnelMapper people,
             MerchantMappers.PersonnelStoreMapper assignments, MerchantMappers.PersonnelPositionMapper positions,
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.PersonnelSkillMapper skills,
-            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper parents,
+            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, MerchantMappers.MchStoreMapper stores,
             MerchantMappers.MchAccountMapper accounts, StaffAuditLogger audit,
             MerchantStaffService staff, GoodsQueryPort products, RequestIdempotencyPort idempotency,
             @Qualifier(ModuleDataSources.PLATFORM_DATA_SOURCE) DataSource source, ObjectMapper json,
-            @Qualifier(ModuleDataSources.PLATFORM_TX_MANAGER) PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.PLATFORM_TX_MANAGER) PlatformTransactionManager manager,
+            ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
         this.occupations = occupations;
         this.people = people;
         this.assignments = assignments;
         this.positions = positions;
         this.skills = skills;
         this.resources = resources;
-        this.parents = parents;
+        this.stores = stores;
         this.accounts = accounts;
         this.audit = audit;
         this.staff = staff;
         this.products = products;
         this.idempotency = idempotency;
         this.source = source;
+        this.writePrerequisites = writePrerequisites.getIfAvailable(PlatformWritePrerequisites::new);
         this.json = json;
         writes = new TransactionTemplate(manager);
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -358,7 +362,7 @@ public class PersonnelServiceImpl implements PersonnelService {
         try {
             return DataScopeContext.executeWithoutScope(() -> writes.execute(status -> {
                 var trusted = scope(entity, store);
-                new PlatformWritePrerequisites().require(source);
+                writePrerequisites.require(source);
                 return idempotency.execute(replayKey, endpoint, actor, hash, type, () -> action.apply(trusted));
             }));
         } catch (DuplicateKeyException | ConcurrencyFailureException conflict) {
@@ -366,7 +370,7 @@ public class PersonnelServiceImpl implements PersonnelService {
         }
     }
     private ResourceCommandScopeRow scope(String entity, String store) {
-        var scope = parents.lockScope("MAIN", entity, store);
+        var scope = stores.lockActiveScope("MAIN", entity, store);
         if (scope == null || !entity.equals(scope.entityNo()) || !store.equals(scope.storeNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }

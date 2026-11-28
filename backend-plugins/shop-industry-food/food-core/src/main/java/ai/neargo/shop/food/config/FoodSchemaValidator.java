@@ -37,6 +37,17 @@ public final class FoodSchemaValidator {
                     "tenant_no,channel_store_key,external_order_key", "cart_no", "batch_no"),
             "fnb_channel_import_guard", List.of("guard_no", "tenant_no,entity_no,store_no,import_no"));
 
+    private final PlatformWritePrerequisites writePrerequisites;
+
+    /** Default for single-schema consumers and standalone migration checks. */
+    public FoodSchemaValidator() {
+        this(new PlatformWritePrerequisites());
+    }
+
+    FoodSchemaValidator(PlatformWritePrerequisites writePrerequisites) {
+        this.writePrerequisites = writePrerequisites;
+    }
+
     public FoodSchemaReady initialize(DataSource source, FoodProperties.MigrationMode mode) {
         return initialize(source, source, source, mode);
     }
@@ -48,6 +59,7 @@ public final class FoodSchemaValidator {
     /**
      * 每个句柄只在自己连的库上校验自己那部分表（TDD-餐饮域迁移新库 P1-4）。行业句柄单独绑库时，
      * 主库不再要求 {@link FoodIndustryTables} 里的表，改在行业库上检查它们的列与唯一键。
+     * 商品与订单事实由交易句柄校验，餐饮迁移历史仍由主库承接。
      */
     FoodSchemaReady initialize(
             DataSource source, DataSource trade, DataSource industry, FoodProperties.MigrationMode mode) {
@@ -58,8 +70,9 @@ public final class FoodSchemaValidator {
         Map<String, Set<String>> expected = expectedColumns();
         expected.keySet().removeAll(FoodIndustryTables.retired());
         Map<String, Set<String>> before = columns(source);
-        require(before.containsKey("prd_goods"), "missing primary fact: prd_goods");
-        require(before.containsKey("ord_order"), "missing primary fact: ord_order");
+        var tradeFacts = separateTrade ? columns(trade, Set.of("prd_goods", "ord_order")) : before;
+        require(tradeFacts.containsKey("prd_goods"), "missing trade fact: prd_goods");
+        require(tradeFacts.containsKey("ord_order"), "missing trade fact: ord_order");
         boolean history = before.containsKey(HISTORY);
         boolean existing =
                 before.keySet().stream().anyMatch(n -> n.startsWith("fnb_") && !n.equals(HISTORY));
@@ -135,7 +148,7 @@ public final class FoodSchemaValidator {
                             });
                 });
         require(missing.isEmpty(), "missing food columns: " + missing);
-        missing.addAll(new PlatformWritePrerequisites().missing(source));
+        missing.addAll(writePrerequisites.missing(source));
         missing.addAll(missingFoodUniqueKeys(source, actual));
         if (separateIndustry)
             missingFoodUniqueKeys(industry, industryActual).forEach(key -> missing.add("industry:" + key));

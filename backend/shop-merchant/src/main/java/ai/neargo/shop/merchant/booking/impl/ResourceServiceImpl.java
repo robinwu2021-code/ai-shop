@@ -25,6 +25,7 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -41,26 +42,29 @@ public class ResourceServiceImpl implements ResourceService {
     private final ResourceOccupationGuard occupations;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources;
     private final MerchantMappers.PersonnelMapper people;
-    private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper parents;
+    private final MerchantMappers.MchStoreMapper stores;
     private final ai.neargo.shop.merchant.service.impl.StaffAuditLogger audit;
     private final RequestIdempotencyPort idempotency;
     private final ObjectMapper json;
     private final DataSource source;
+    private final PlatformWritePrerequisites writePrerequisites;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
 
     public ResourceServiceImpl(ResourceOccupationGuard occupations, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, MerchantMappers.PersonnelMapper people,
-            ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper parents, ai.neargo.shop.merchant.service.impl.StaffAuditLogger audit,
+            MerchantMappers.MchStoreMapper stores, ai.neargo.shop.merchant.service.impl.StaffAuditLogger audit,
             RequestIdempotencyPort idempotency, ObjectMapper json, @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
         this.occupations = occupations;
         this.resources = resources;
         this.people = people;
-        this.parents = parents;
+        this.stores = stores;
         this.audit = audit;
         this.idempotency = idempotency;
         this.json = json;
         this.source = source;
+        this.writePrerequisites = writePrerequisites.getIfAvailable(PlatformWritePrerequisites::new);
         writes = new TransactionTemplate(manager);
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         reads = new TransactionTemplate(manager);
@@ -108,7 +112,7 @@ public class ResourceServiceImpl implements ResourceService {
         try {
             return DataScopeContext.executeWithoutScope(() -> writes.execute(status -> {
                 scope(entity, store);
-                new PlatformWritePrerequisites().require(source);
+                writePrerequisites.require(source);
                 return idempotency.execute(replayKey, endpoint, actor, hash, ResourceVO.class, () -> {
                     MchResource row;
                     if (request.resourceNo() == null) {
@@ -126,7 +130,7 @@ public class ResourceServiceImpl implements ResourceService {
                         row.setUpdatedBy(actor);
                         one(resources.insert(row));
                     } else {
-                        var trusted = parents.lockScope("MAIN", entity, store);
+                        var trusted = stores.selectActiveScope("MAIN", entity, store);
                         row = resources.lockScopedResource(trusted, request.resourceNo());
                         if (row == null || !request.resourceNo().equals(row.getResourceNo())) {
                             throw BizException.of(ErrorCode.NOT_FOUND);
@@ -175,7 +179,7 @@ public class ResourceServiceImpl implements ResourceService {
                 row.getName(), row.getCapacity(), row.getStatus(), row.getVersion(), row.getOpenOccupationNo() != null);
     }
     private void scope(String entity, String store) {
-        var trusted = parents.lockScope("MAIN", entity, store);
+        var trusted = stores.selectActiveScope("MAIN", entity, store);
         if (trusted == null || !entity.equals(trusted.entityNo()) || !store.equals(trusted.storeNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }

@@ -62,6 +62,11 @@ class FoodFirstTradeMapperDatabaseTest {
             var tradeSql = new JdbcTemplate(new DriverManagerDataSource(base + trade, user, password));
             new ResourceDatabasePopulator(new ClassPathResource("food-primary-fixture.sql"))
                     .execute(primarySource);
+            var primarySql = new JdbcTemplate(primarySource);
+            for (String table : new String[] {"prd_goods", "ord_order"}) {
+                tradeSql.execute("CREATE TABLE " + table + " LIKE " + primary + "." + table);
+                primarySql.execute("DROP TABLE " + table);
+            }
             Flyway.configure().dataSource(primarySource).table("fnb_flyway_history")
                     .locations("classpath:db/industry/food").baselineOnMigrate(true)
                     .baselineVersion("0").load().migrate();
