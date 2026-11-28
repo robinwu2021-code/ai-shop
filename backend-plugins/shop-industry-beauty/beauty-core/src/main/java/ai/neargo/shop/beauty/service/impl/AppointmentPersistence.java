@@ -3,9 +3,7 @@ package ai.neargo.shop.beauty.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
-import ai.neargo.shop.beauty.entity.BtyAppointmentCurrent;
 import ai.neargo.shop.beauty.entity.BtyAppointmentOperation;
-import ai.neargo.shop.beauty.entity.BtyAppointmentPreparation;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -21,12 +19,9 @@ import tools.jackson.databind.ObjectMapper;
 /** Shared local transaction primitives; business callers keep all remote owner IO outside these boundaries. */
 public final class AppointmentPersistence {
     final BeautyMappers.AppointmentMapper roots;
-    final BeautyMappers.AppointmentPreparationMapper preparations;
     final BeautyMappers.AppointmentOperationMapper operations;
-    final BeautyMappers.AppointmentCurrentMapper currents;
     final BeautyMappers.AppointmentArrangementMapper arrangements;
     final BeautyMappers.AppointmentCommandMapper commands;
-    final BeautyMappers.AppointmentResourceFenceMapper fences;
     final BeautyMappers.AppointmentItemMapper items;
     final ObjectMapper json;
     private final TransactionTemplate writes;
@@ -34,34 +29,26 @@ public final class AppointmentPersistence {
     private final TransactionTemplate industryWrites;
 
     public AppointmentPersistence(BeautyMappers.AppointmentMapper roots,
-            BeautyMappers.AppointmentPreparationMapper preparations, BeautyMappers.AppointmentOperationMapper
-                    operations,
-            BeautyMappers.AppointmentCurrentMapper currents, BeautyMappers.AppointmentArrangementMapper arrangements,
-            BeautyMappers.AppointmentCommandMapper commands, BeautyMappers.AppointmentResourceFenceMapper fences,
-            BeautyMappers.AppointmentItemMapper items,
+            BeautyMappers.AppointmentOperationMapper operations,
+            BeautyMappers.AppointmentArrangementMapper arrangements,
+            BeautyMappers.AppointmentCommandMapper commands, BeautyMappers.AppointmentItemMapper items,
             ObjectMapper json, PlatformTransactionManager manager) {
-        this(roots, preparations, operations, currents, arrangements, commands, fences, items,
-                json, manager, manager);
+        this(roots, operations, arrangements, commands, items, json, manager, manager);
     }
 
     /**
      * 预约在交易库、服务执行在行业库：两个事务管理器分开给。{@link #tx} 写预约，{@link #industryTx} 写工单与服务执行。
      */
     public AppointmentPersistence(BeautyMappers.AppointmentMapper roots,
-            BeautyMappers.AppointmentPreparationMapper preparations, BeautyMappers.AppointmentOperationMapper
-                    operations,
-            BeautyMappers.AppointmentCurrentMapper currents, BeautyMappers.AppointmentArrangementMapper arrangements,
-            BeautyMappers.AppointmentCommandMapper commands, BeautyMappers.AppointmentResourceFenceMapper fences,
-            BeautyMappers.AppointmentItemMapper items,
+            BeautyMappers.AppointmentOperationMapper operations,
+            BeautyMappers.AppointmentArrangementMapper arrangements,
+            BeautyMappers.AppointmentCommandMapper commands, BeautyMappers.AppointmentItemMapper items,
             ObjectMapper json, PlatformTransactionManager manager,
             PlatformTransactionManager industryManager) {
         this.roots = roots;
-        this.preparations = preparations;
         this.operations = operations;
-        this.currents = currents;
         this.arrangements = arrangements;
         this.commands = commands;
-        this.fences = fences;
         this.items = items;
         this.json = json;
         writes = new TransactionTemplate(manager);
