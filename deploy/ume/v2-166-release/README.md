@@ -9,6 +9,7 @@
 | `03-food-remaining-tables.sql` | `n_trade_v2` | 餐饮校验要求、但不在 `industry-release/02-food-trade.sql` 里的 60 张餐饮表，从 `ai_shop_ume` 取定义、不搬数据 | 否（执行一次） | 02 已执行；旧库这 60 张为 0 行（11-29 只读核对）；目标库无同名表 |
 | `04-food-flyway-history.sql` | `n_trade_v2` | 建 `fnb_flyway_history` 并补登基线 + V1–V37，校验和取自按冻结脚本真实执行的结果 | 否 | 03 已执行 |
 | `05-beauty-private-schema.sql` | `n_trade_v2` | 美业私有迁移 V1–V11（含 V9.1）的结果：30 张私有表、5 个触发器、`bty_flyway_history` 12 行 | 否 | 目标库无 `bty_` 表；含 DELIMITER，用 mysql 客户端 |
+| `07-platform-supplement-pending.sql` | `n_platform` | 平台换表第 2 步补充里 .61 上未满足的 103 条（逐条判定见 `07-platform-supplement-report.tsv`） | 否（执行前重新判定） | 先执行 `industry-release/03-store-role-backfill.sql` |
 | `06-trade-request-receipt.sql` | `n_trade_v2` | 主库自己的请求回执表 `sys_idempotent`（结构取 `n_platform`），空表 | 是（`IF NOT EXISTS`） | `n_platform.sys_idempotent` 已存在 |
 
 ## 为什么要这些（本机演练，2026-11-29）
@@ -45,3 +46,70 @@
 - 结果：6 份全部成功。执行后核对：`n_trade_v2` 206 张（`fnb_*` 105、`bty_*` 31）、触发器 5 个；`fnb_flyway_history` 38 行到 V37 全成功；`bty_flyway_history` 12 行（V1–V9、V9.1、V10、V11）全成功；`bty_store_policy` 的 CHECK 约束名为 `ck_bty_store_policy_1/2`；`sys_idempotent` 8 列；`n_industry` 40 张，`bty_service_step.tenant_no` 默认 `MAIN`，`ind_commission_rule` 已建。与本机演练一致。
 - 未做：用应用账号在 .61 上跑一次餐饮、美业启动校验（要等 v2 包按验收配置起来时一起看）。
 - 回退：删除本批新建的对象——`n_trade_v2` 里 03 的 60 张、`fnb_flyway_history`、05 的 31 张（触发器随表删除）、`sys_idempotent`；`n_industry` 里 `ind_commission_rule`；`ALTER TABLE n_industry.bty_service_step ALTER COLUMN tenant_no DROP DEFAULT`。
+
+### .61 · 2026-11-28 22:27:19–22:27:42Z（UTC，北京时间 11-29 06:27）· 平台角色回填、平台补充、发票补充
+
+- 依据：用户 2026-11-29「执行平台和发票」。执行人：本会话，经 `mysqlw`（root），不加 `--force`，遇错即停。
+- 脚本（上传后 sha256 与仓库一致）：`p03` = `industry-release/03-store-role-backfill.sql`；`p07` = 本目录 `07-platform-supplement-pending.sql`；`p08` = `backend/invoice/invoice-domain/src/test/resources/db/n_service/V2__ivc_supplement.sql`。
+- 执行前：22:26Z 只读复核——发票三组唯一键无重复（申请 4 行、税制档案 1 行、通道账号 0 行）；`n_platform` 21:59 后无新建表；无在跑的业务语句；平台补充重新判定仍为 103 条待执行。`03` 只读预演：生效 ROLE 授权 9 = 旧库门店角色 9 = 可匹配 9，无坏行。
+- 备份：`.61:~/backup/v2-166-platform-invoice-20261128T222708Z/`——`n_platform` 全量（含数据，74 张）、`n_service` 结构与 `ivc_invoice_application`/`ivc_regime_profile`/`ivc_channel_account` 数据、执行前表与行数、`SHA256SUMS`。
+- 结果：三份全部成功。
+
+**`n_platform` · `03` 角色回填（数据，一个事务，断言全过）**
+
+| 表 | 变更 |
+|---|---|
+| `mch_group` | 按有效老板建默认集团（现共 4 个） |
+| `mch_entity` | 4 个主体回填 `management_no` |
+| `mch_grant` | 9 行生效的门店 ROLE 授权：补 `management_no`、`valid_from`，`actor_no` 加 `MCH:` 前缀，`permission_code=''`；11 行已撤销的 ROLE 授权：`permission_code=''` |
+
+**`n_platform` · 平台补充 103 条（结构，32 张表）**
+
+| 表 | 条数 | 变更 |
+|---|---|---|
+| `usr_session` | 2 | 删普通索引 uk_usr_session_token；加唯一键(token_hash) |
+| `mch_session` | 2 | 删普通索引 uk_mch_session_token；加唯一键(token_hash) |
+| `auth_ticket` | 3 | 删普通索引 uk_login_ticket_hash；加唯一键(ticket_hash)；tenant_no 默认 'MAIN' |
+| `usr_guest_session` | 3 | 加唯一键(token_hash)；加唯一键(session_no)；tenant_no 默认 'MAIN' |
+| `mch_group` | 5 | tenant_no 默认 'MAIN'；改列 owner_actor_no varchar(64) 非空；改列 created_by varchar(64)；改列 updated_by varchar(64)；auth_revision 默认 0 |
+| `mch_entity` | 16 | tenant_no 默认 'MAIN'；verified 默认 0；breach_count 默认 0；status 默认 'ACTIVE'；service_scope 默认 'COMMUNITY'；points_enabled 默认 0；points_forced 默认 0；fulfillment_reach 默认 'PICKUP'；funds_mode 默认 'AGGREGATED'；is_agri_producer 默认 0；biz_qualification 默认 'UNREGISTERED'；market 默认 'CN'；self_operated 默认 0；加列 pay_observed_request_no；加列 pay_observed_actor；加列 pay_next_check_at |
+| `mch_qualification` | 1 | tenant_no 默认 'MAIN' |
+| `mch_category_license` | 1 | tenant_no 默认 'MAIN' |
+| `mch_store` | 17 | tenant_no 默认 'MAIN'；is_default 默认 0；status 默认 'ACTIVE'；delivery_radius_m 默认 3000；delivery_min_order_minor 默认 0；delivery_fee_minor 默认 0；delivery_free_threshold_minor 默认 0；business_mode 默认 'SELF_OPERATED'；plan_suspended 默认 0；rating 默认 0；rating_count 默认 0；score_goods 默认 0；score_service 默认 0；score_speed 默认 0；address_verified 默认 0；offline_pay_enabled 默认 0；cod_enabled 默认 0 |
+| `mch_store_device` | 1 | tenant_no 默认 'MAIN' |
+| `mch_store_fulfillment` | 1 | tenant_no 默认 'MAIN' |
+| `mch_store_service_area` | 9 | tenant_no 默认 'MAIN'；改列 channel varchar(24) 非空 默认''；删普通索引 uk_service_area_no；加唯一键(area_no)；删普通索引 uk_service_area_store；加唯一键(tenant_no, store_no, channel, level, ref_code)；source 默认 'SELF'；status 默认 'ACTIVE'；mode 默认 'INCLUDE' |
+| `mch_brand` | 4 | tenant_no 默认 'MAIN'；改列 created_by varchar(64)；改列 updated_by varchar(64)；stored_value_status 默认 'NONE' |
+| `mch_brand_store_binding` | 4 | tenant_no 默认 'MAIN'；改列 created_by varchar(64)；改列 updated_by varchar(64)；加列 admission_basis |
+| `mch_personnel` | 4 | tenant_no 默认 'MAIN'；删普通索引 uk_mch_personnel_1；加唯一键(tenant_no, entity_no, personnel_no)；加唯一键(tenant_no, entity_no, mch_account_no) |
+| `mch_personnel_store` | 1 | tenant_no 默认 'MAIN' |
+| `mch_personnel_position` | 1 | tenant_no 默认 'MAIN' |
+| `mch_account` | 1 | tenant_no 默认 'MAIN' |
+| `mch_pos_staff_pin` | 1 | tenant_no 默认 'MAIN' |
+| `mch_role` | 2 | tenant_no 默认 'MAIN'；builtin 默认 0 |
+| `mch_role_point` | 1 | tenant_no 默认 'MAIN' |
+| `mch_grant` | 9 | tenant_no 默认 'MAIN'；改列 actor_no varchar(64) 非空；改列 role_code varchar(32) 非空 默认''；改列 permission_code varchar(32) 非空 默认''；改列 created_by varchar(64)；改列 updated_by varchar(64)；delegatable 默认 0；删普通索引 uk_2；加唯一键(tenant_no, management_no, actor_no, resource_type, resource_no, grant_kind, role_code, permission_code) |
+| `mch_store_end_grant` | 1 | tenant_no 默认 'MAIN' |
+| `agr_agreement_version` | 1 | tenant_no 默认 'MAIN' |
+| `agr_agreement_consent` | 1 | tenant_no 默认 'MAIN' |
+| `usr_person` | 1 | tenant_no 默认 'MAIN' |
+| `usr_account` | 1 | tenant_no 默认 'MAIN' |
+| `usr_identity` | 1 | tenant_no 默认 'MAIN' |
+| `ops_staff` | 5 | tenant_no 默认 'MAIN'；tenant_no 默认 'MAIN'；status 默认 'ACTIVE'；must_change_password 默认 0；second_factor_exempt 默认 0 |
+| `mch_service_area_cell` | 1 | 新建表 |
+| `mch_brand_financial_change` | 1 | 新建表 |
+| `mch_operating_entity` | 1 | 新建表 |
+
+有意未执行：`mch_entity.uk_entity_no`、`uk_store_code`，`mch_store.uk_store_no`、`uk_mch_store_code`、`uk_mch_store_slug`，`mch_grant.uk_1` 这 6 个索引在 .61 上本来就是唯一索引（与补充脚本要加的唯一键等效），对应的「删旧索引 + 加唯一键」跳过，否则会删掉现有唯一约束。
+
+**`n_service` · 发票补充**
+
+| 表 | 变更 |
+|---|---|
+| `ivc_invoice_application` | `uk_ivc_application_no` 改为唯一（`tenant_no, application_no`）；`uk_ivc_application_source` 改为唯一（`tenant_no, entity_no, source_type, source_no`） |
+| `ivc_regime_profile` | `uk_ivc_regime_profile` 改为唯一（`tenant_no, entity_no, regime_code`） |
+| `ivc_channel_account` | 加列 `qr_sec_key_id`（QR 金钥在密钥库的引用） |
+| `ivc_store_setting` | 新建表 |
+
+- 执行后核对：重新拉 `n_platform` 元数据逐条判定，115 条中 109 条已满足，余 6 条即上面有意保留的唯一索引；`n_platform` 75 → 78 张表，`mch_grant` 20 行、`mch_entity` 763 行、`mch_store` 835 行（与执行前一致）。`n_service` 三个索引 `non_unique=0`，新列、新表均在。
+- 回退：`n_platform` 用全量备份恢复（`zcat n_platform.full.sql.gz | mysql n_platform`，先确认恢复期间无写入）；`n_service` 删 `ivc_store_setting`、`ivc_channel_account.qr_sec_key_id`，三个唯一索引改回普通索引（定义见 `n_service.schema.sql`）。
