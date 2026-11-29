@@ -73,13 +73,16 @@ public final class JdbcPlatformEndGrantStore {
                 WHERE g.tenant_no=? AND g.store_no=?
                   AND g.entitlement_code='END_SERVICE' AND g.end_code='END_SERVICE'
                   AND g.state='NORMAL' AND g.deleted=0 AND g.period_no IS NOT NULL
-                  AND g.entitlement_version IS NOT NULL AND g.start_at IS NOT NULL AND g.end_at>g.start_at
+                  AND COALESCE(g.entitlement_version,g.schedule_revision) IS NOT NULL
+                  AND g.start_at IS NOT NULL AND g.end_at>g.start_at
                   AND NOT EXISTS (
                     SELECT 1 FROM mch_store_end_grant newer
                     WHERE newer.tenant_no=g.tenant_no AND newer.store_no=g.store_no
                       AND newer.entitlement_code=g.entitlement_code
-                      AND (newer.entitlement_version>g.entitlement_version
-                        OR (newer.entitlement_version=g.entitlement_version AND newer.state IN ('FROZEN','REVOKED')))
+                      AND (COALESCE(newer.entitlement_version,newer.schedule_revision)>COALESCE(g.entitlement_version,g.schedule_revision)
+                        OR (newer.state IN ('FROZEN','REVOKED')
+                          AND (COALESCE(newer.entitlement_version,newer.schedule_revision) IS NULL
+                            OR COALESCE(newer.entitlement_version,newer.schedule_revision)=COALESCE(g.entitlement_version,g.schedule_revision))))
                   ) ORDER BY g.start_at,g.id
                 """, (row, index) -> new AccessSegment(row.getString(1), "END_SERVICE",
                         Instant.ofEpochMilli(row.getLong(2)), Instant.ofEpochMilli(row.getLong(3))),

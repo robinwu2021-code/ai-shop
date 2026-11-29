@@ -107,7 +107,7 @@ class PlatformEndActivationMysqlTest {
             platform.jdbc.update("""
                     INSERT INTO mch_store_end_grant(tenant_no,store_no,end_code,entitlement_code,
                         period_no,grant_no,entitlement_version,schedule_revision,segment_seq,start_at,end_at,state)
-                    VALUES ('T','beauty','END_SERVICE','END_SERVICE','service-period','legacy',1,1,1,100,600,'NORMAL')
+                    VALUES ('T','beauty','END_SERVICE','END_SERVICE','service-period','legacy',NULL,1,1,100,600,'NORMAL')
                     """);
             var expected = new AccessSegment("service-period", "END_SERVICE", Instant.ofEpochMilli(100),
                     Instant.ofEpochMilli(600));
