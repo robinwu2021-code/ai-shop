@@ -1,0 +1,106 @@
+旧表	分组	归属	目标库	目标表	设计状态	生产代码引用文件数
+fnb_return	after_sale	交易模块 / trade	n_trade	ord_after_sale	DESIGN_TARGET	6
+fnb_return_amendment	after_sale	交易模块 / trade	n_trade	ord_after_sale	DESIGN_TARGET	3
+fnb_return_item	after_sale	交易模块 / trade	n_trade	ord_after_sale_item	DESIGN_TARGET	5
+fnb_action_log	audit	基础能力审计 / common	n_common	sys_audit_log	PROPOSED_TARGET	3
+fnb_cart_delivery	cart_checkout	交易模块 / trade	n_trade	ord_cart	DESIGN_TARGET	3
+fnb_check_cart	cart_checkout	交易模块 / trade	n_trade	ord_cart	DESIGN_TARGET	5
+fnb_check_cart_item	cart_checkout	交易模块 / trade	n_trade	ord_cart_item	DESIGN_TARGET	3
+fnb_fee_contract_claim	cart_checkout	交易模块 / trade	n_trade	ord_price_quote_allocation	DESIGN_TARGET	2
+fnb_fee_source_binding	cart_checkout	交易模块 / trade	n_trade	ord_price_quote_allocation	DESIGN_TARGET	2
+fnb_offline_draft	cart_checkout	交易模块 / trade	n_trade	ord_offline_draft	DESIGN_TARGET	2
+fnb_offline_line	cart_checkout	交易模块 / trade	n_trade	ord_offline_draft	DESIGN_TARGET	1
+fnb_bundle	catalog_product	交易模块 / trade	n_trade	prd_sku	DESIGN_TARGET	2
+fnb_bundle_choice	catalog_product	交易模块 / trade	n_trade	prd_bundle_choice	DESIGN_TARGET	3
+fnb_bundle_group	catalog_product	交易模块 / trade	n_trade	prd_bundle_group	DESIGN_TARGET	3
+fnb_dish	catalog_product	交易模块 / trade	n_trade	prd_goods	DESIGN_TARGET	3
+fnb_dish_option_group	catalog_product	交易模块 / trade	n_trade	prd_spec_usage	DESIGN_TARGET	3
+fnb_modifier	catalog_product	交易模块 / trade	n_trade|n_trade	prd_sku|prd_spec_value	DESIGN_TARGET	3
+fnb_modifier_component	catalog_product	交易模块 / trade	n_trade	prd_bundle_choice	DESIGN_TARGET	3
+fnb_option_group	catalog_product	交易模块 / trade	n_trade	prd_spec_dim	DESIGN_TARGET	3
+fnb_option_group_item	catalog_product	交易模块 / trade	n_trade	prd_spec_value	DESIGN_TARGET	4
+fnb_sku_station	catalog_product	交易模块 / trade	n_trade	prd_fulfillment_requirement	DESIGN_TARGET	3
+fnb_menu	catalog_sellable	交易模块 / trade	n_trade	prd_store_catalog	DESIGN_TARGET	4
+fnb_menu_category	catalog_sellable	交易模块 / trade	n_trade	prd_store_category	DESIGN_TARGET	3
+fnb_menu_context	catalog_sellable	交易模块 / trade	n_trade	prd_store_catalog	DESIGN_TARGET	4
+fnb_menu_exception	catalog_sellable	交易模块 / trade	n_trade	prd_catalog_schedule	DESIGN_TARGET	3
+fnb_menu_item	catalog_sellable	交易模块 / trade	n_trade	prd_catalog_item	DESIGN_TARGET	4
+fnb_menu_item_option_group	catalog_sellable	交易模块 / trade	n_trade	prd_catalog_item	DESIGN_TARGET	4
+fnb_menu_item_sku	catalog_sellable	交易模块 / trade	n_trade	prd_catalog_item_sku	DESIGN_TARGET	4
+fnb_menu_schedule	catalog_sellable	交易模块 / trade	n_trade	prd_catalog_schedule	DESIGN_TARGET	3
+fnb_menu_store	catalog_sellable	交易模块 / trade	n_trade	prd_store_catalog	DESIGN_TARGET	4
+fnb_sales_quota_claim	catalog_sellable	交易模块 / trade	n_trade	prd_stock_lock	DESIGN_TARGET	2
+fnb_sales_restriction	catalog_sellable	交易模块 / trade	n_trade	prd_sales_quota	DESIGN_TARGET	3
+fnb_channel_import_guard	channel	交易模块 / trade	n_trade	chn_order	DESIGN_TARGET	3
+fnb_channel_order_source	channel	交易模块 / trade	n_trade	chn_order	DESIGN_TARGET	3
+fnb_channel_party	channel	交易模块 / trade	n_trade	chn_connection	DESIGN_TARGET	2
+fnb_menu_channel_binding	channel	交易模块 / trade	n_trade	chn_resource_mapping	DESIGN_TARGET	3
+fnb_settlement	checkout	交易模块 / trade	n_trade	ord_visit	DESIGN_TARGET	5
+fnb_close_balance	close_settlement	账务结算模块	n_settle	stl_settlement_line	DESIGN_TARGET	2
+fnb_close_run	close_settlement	账务结算模块	n_settle	stl_settlement	DESIGN_TARGET	2
+fnb_custody_entry	custody	餐饮插件 / industry	n_industry	fnb_custody_movement	DESIGN_RETIRED	0
+fnb_business_organization	customer_organization	会员营销模块	n_member	mbr_organization	DESIGN_TARGET	2
+fnb_check	dining_visit	交易模块 / trade	n_trade	ord_visit	DESIGN_TARGET	5
+fnb_check_batch_membership	dining_visit	交易模块 / trade	n_trade	ord_visit_line	DESIGN_TARGET	5
+fnb_check_freeze	dining_visit	交易模块 / trade	n_trade	ord_visit	DESIGN_TARGET	2
+fnb_check_line_membership	dining_visit	交易模块 / trade	n_trade	ord_visit_line	DESIGN_TARGET	5
+fnb_check_relation	dining_visit	交易模块 / trade	n_trade	ord_visit	DESIGN_RETIRED	0
+fnb_seat	dining_visit	交易模块 / trade	n_trade	ord_visit_attendee	DESIGN_TARGET	4
+fnb_service_attendee	dining_visit	交易模块 / trade	n_trade	ord_visit_attendee	DESIGN_TARGET	2
+fnb_service_form	dining_visit	交易模块 / trade	n_trade	ord_visit	DESIGN_TARGET	4
+fnb_service_form_batch	dining_visit	交易模块 / trade	n_trade	ord_visit	DESIGN_TARGET	2
+fnb_edge_lease	edge_sync	边缘旧协议 / 随退役			PROPOSED_RETIRED	0
+fnb_external_mapping	edge_sync	边缘旧协议 / 随退役			PROPOSED_RETIRED	0
+fnb_integration_exception	edge_sync	边缘旧协议 / 随退役			PROPOSED_RETIRED	0
+fnb_sync_batch	edge_sync	边缘旧协议 / 随退役			PROPOSED_RETIRED	0
+fnb_business_command	idempotency	基础能力幂等 / 各业务 owner			PROPOSED_SHARED	2
+fnb_production_consumption	inventory	库存模块 / n_inventory	n_inventory	inv_production_operation	PROPOSED_TARGET	4
+fnb_production_consumption_line	inventory	库存模块 / n_inventory	n_inventory	inv_production_operation_line	PROPOSED_TARGET	4
+fnb_recipe	inventory	库存模块	n_inventory	inv_recipe	DESIGN_TARGET	3
+fnb_recipe_adjustment	inventory	库存模块	n_inventory	inv_recipe_adjustment	DESIGN_TARGET	3
+fnb_recipe_line	inventory	库存模块	n_inventory	inv_recipe_line	DESIGN_TARGET	3
+fnb_stock_balance	inventory	库存模块 / n_inventory	n_inventory	inv_stock_balance	PROPOSED_TARGET	5
+fnb_stock_command	inventory	库存模块 / n_inventory	n_inventory	inv_stock_operation	PROPOSED_TARGET	4
+fnb_stock_item	inventory	库存模块 / n_inventory	n_inventory|n_inventory	inv_item|inv_item_ref	PROPOSED_TARGET	4
+fnb_stock_movement	inventory	库存模块 / n_inventory	n_inventory	inv_ledger	PROPOSED_TARGET	4
+fnb_stock_reservation	inventory	库存模块 / n_inventory	n_inventory	inv_reservation	PROPOSED_TARGET	4
+fnb_stock_reservation_item	inventory	库存模块 / n_inventory	n_inventory	inv_reservation_line	PROPOSED_TARGET	4
+fnb_flyway_history	migration_metadata	餐饮启动校验 / primary			TECHNICAL_LEGACY	1
+fnb_queue_notice	notification	平台通知模块	n_service	notify_message	DESIGN_TARGET	2
+fnb_offline_audit	offline_receipt	交易模块 / 平台设备 / 基础能力审计	n_trade|n_platform|n_common	ord_offline_receipt|mch_store_device_lease|sys_audit_log	PROPOSED_TARGET	2
+fnb_operation_case	operations	独立审核与工单服务 / ops_work_order（逻辑表）			PROPOSED_SERVICE	2
+fnb_business_day	order	交易模块 / trade	n_trade	ord_business_day	DESIGN_TARGET	2
+fnb_core_line_allocation	order	交易模块 / trade	n_trade	ord_item	DESIGN_TARGET	3
+fnb_order_batch	order	交易模块 / trade	n_trade	ord_sub_order	DESIGN_TARGET	9
+fnb_order_component	order	交易模块 / trade	n_trade	ord_item_component	DESIGN_TARGET	4
+fnb_order_line	order	交易模块 / trade	n_trade	ord_item	DESIGN_TARGET	7
+fnb_order_modifier	order	交易模块 / trade	n_trade	ord_item_component	DESIGN_TARGET	2
+fnb_settlement_item	order	交易模块 / trade	n_trade	ord_item	DESIGN_TARGET	4
+fnb_core_order_binding	order_binding	交易模块 / trade	n_trade	ord_sub_order	DESIGN_RETIRED	5
+fnb_business_share_plan	payment	交易模块 / trade	n_trade	ord_split_plan	DESIGN_TARGET	4
+fnb_charge_intent	payment	交易模块 / trade	n_trade	ord_payment	DESIGN_TARGET	2
+fnb_room_charge_intent	payment	交易模块 / trade	n_trade	ord_payment	DESIGN_RETIRED	0
+fnb_cash_count	payment_cash	支付模块	n_pay	pay_cash_entry	DESIGN_TARGET	0
+fnb_cash_entry	payment_cash	支付模块	n_pay	pay_cash_entry	DESIGN_TARGET	0
+fnb_cash_payment_link	payment_cash	支付模块	n_pay	pay_cash_entry	DESIGN_TARGET	0
+fnb_cash_shift	payment_cash	支付模块	n_pay	pay_cash_shift	DESIGN_TARGET	0
+fnb_close_adjustment	payment_cash	支付模块	n_pay	pay_exception	DESIGN_TARGET	3
+fnb_close_exception	payment_cash	支付模块	n_pay	pay_exception	DESIGN_TARGET	3
+fnb_dining_device	platform_identity	平台基础模块	n_platform	mch_store_device	DESIGN_TARGET	3
+fnb_guest_session	platform_identity	平台基础模块	n_platform	guest_session	DESIGN_TARGET	3
+fnb_identity_authorization	platform_identity	平台基础模块	n_platform	guest_session	DESIGN_TARGET	3
+fnb_identity_operation	platform_identity	基础能力幂等 / 平台身份			PROPOSED_SHARED	3
+fnb_offline_challenge	platform_identity	平台基础模块	n_platform	mch_store_device	DESIGN_TARGET	2
+fnb_offline_signer	platform_identity	平台基础模块	n_platform	mch_store_device	DESIGN_TARGET	2
+fnb_offline_writer	platform_identity	平台基础模块	n_platform	mch_store_device	DESIGN_TARGET	2
+fnb_table_token	platform_identity	平台基础模块	n_platform|n_platform	guest_session|mch_store_code	DESIGN_TARGET	2
+fnb_metric_definition	reporting	报表模块	n_report	rpt_metric_definition	DESIGN_TARGET	0
+fnb_report_run	reporting	报表模块	n_report	rpt_build_batch	DESIGN_TARGET	0
+fnb_reservation_preorder	reservation	交易模块 / trade	n_trade	ord_appointment_item	DESIGN_TARGET	2
+fnb_return_stock_disposition	return_inventory	库存模块 / n_inventory	n_inventory	inv_return_disposition	PROPOSED_TARGET	4
+fnb_stock_sync_config	stock_sync	库存模块 / 随内置镜像退役			PROPOSED_RETIRED	3
+fnb_stock_sync_delivery	stock_sync	库存模块 / 随内置镜像退役			PROPOSED_RETIRED	4
+fnb_stock_sync_difference	stock_sync	库存模块 / 随内置镜像退役			PROPOSED_RETIRED	3
+fnb_stock_sync_item_state	stock_sync	库存模块 / 随内置镜像退役			PROPOSED_RETIRED	3
+fnb_stock_sync_mapping	stock_sync	库存模块 / 随内置镜像退役			PROPOSED_RETIRED	3
+fnb_stock_sync_reconciliation	stock_sync	库存模块 / 随内置镜像退役			PROPOSED_RETIRED	3

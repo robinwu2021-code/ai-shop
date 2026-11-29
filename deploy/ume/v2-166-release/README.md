@@ -132,3 +132,11 @@
 - 备份：`.61:~/backup/v2-166-beauty-retire-20261128T235600Z/`（31 张美业表结构与数据含触发器、`n_trade_v2` 全库结构、`SHA256SUMS`）。
 - 结果：删除 30 张（17 张无代码读写、12 张与 `n_industry` 同名的空壳、`bty_flyway_history`），随表删除 5 个触发器；`n_trade_v2` 现 176 张，美业只剩 `bty_appointment_operation`。`n_industry` 不受影响（40 张、美业 12 张、5 个触发器）。
 - 回退：`mysql n_trade_v2 < n_trade_v2.beauty31.sql`（先删现存的 `bty_appointment_operation` 或只恢复其余 30 张）。
+
+### .61 · 2026-11-29 01:50:02Z（UTC，北京时间 09:50）· 按设计新建交易库 `n_trade_full`（`10`）
+
+- 依据：用户 2026-11-29「按照表设计方案，重新创建 n_trade_full，然后基于标准的设计，调整美业和餐饮的代码」。执行人：本会话，`mysqlw`（root），不加 `--force`；脚本上传后 sha256 一致（`585c265e…0040`）。
+- 内容：`docs/technical/design/schema/ddl/05-n_trade.sql` 只把库名换成 `n_trade_full`；`CREATE DATABASE` 不带 `IF NOT EXISTS`，库已存在就中止。
+- 执行前：`n_trade_full` 不存在；同实例已有 `n_trade`、`n_trade_retail`、`n_trade_ddl_shadow_20261128`、`n_trade_v2`，均未触碰。新建库，无需备份。
+- 结果：69 张空表，`utf8mb4` / `utf8mb4_0900_ai_ci`。**未授权**任何应用账号（`n_trade_v2` 现授给 `shop80_retail_45f2@192.168.3.80`），代码对齐后切句柄时再授权。后续见 [交易库n_trade_full-代码对齐方案.md](交易库n_trade_full-代码对齐方案.md)。
+- 回退：`DROP DATABASE n_trade_full`（空库）。

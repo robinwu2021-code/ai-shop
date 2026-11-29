@@ -103,6 +103,10 @@ CREATE TABLE `prd_goods` (
   `restricted_regions` varchar(255) DEFAULT NULL COMMENT '不卖到的省级地区码（JSON 数组）；空表示全国可售',
   `freight_template_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '商品指定的运费模板号；空表示跟随门店',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `source_goods_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来自哪件总部商品；空 = 本店自建',
+  `source_revision_no` int DEFAULT NULL COMMENT '套用的总部商品修订号',
+  `source_release_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来自哪次总部下发（mch_hq_release）',
+  `store_price_editable` tinyint NOT NULL DEFAULT 0 COMMENT '总部商品上：下发后门店能否改价，1 能 / 0 不能',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
@@ -115,7 +119,8 @@ CREATE TABLE `prd_goods` (
   KEY `idx_goods_store` (`store_no`, `on_sale`),
   KEY `idx_title` (`title`(32)),
   KEY `idx_type` (`type`),
-  UNIQUE KEY `uk_goods_no` (`goods_no`)
+  UNIQUE KEY `uk_goods_no` (`goods_no`),
+  KEY `idx_goods_source` (`source_goods_no`, `store_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商品：标题、图文、类目、履约方式；带一段行业扩展内容';
 
 CREATE TABLE `prd_goods_revision` (
@@ -1447,6 +1452,7 @@ CREATE TABLE `ord_price_quote_allocation` (
   `fee_scope_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '费用计费范围编号（如按桌、按人的服务费范围）',
   `expires_at` datetime(3) DEFAULT NULL COMMENT '预占权益或出资的过期时间',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `bearer_entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '承担这笔优惠的主体；跨主体时清分直接取',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
