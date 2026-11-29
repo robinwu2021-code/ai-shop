@@ -58,10 +58,31 @@ public final class FoodIndustryTables {
             "fnb_service_responsibility", "fnb_service_event",
             "fnb_station_runtime", "fnb_kds_event", "fnb_kds_cursor");
 
-    /** 主库里不再要求的旧表：改名的与合并掉的。 */
+    /**
+     * 直接退役的旧表（交易库 n_trade_full 对齐方案 F-1，2026-11-29）：私有迁移建过，生产与测试代码都不读写。
+     * 边缘同步旧协议、旧并台关系、寄存旧流水、客房挂账；现金与报表两类设计上有去向，承接时直接写新表。
+     */
+    public static final Set<String> DROPPED =
+            Set.of(
+                    "fnb_edge_lease",
+                    "fnb_external_mapping",
+                    "fnb_integration_exception",
+                    "fnb_sync_batch",
+                    "fnb_check_relation",
+                    "fnb_custody_entry",
+                    "fnb_room_charge_intent",
+                    "fnb_cash_count",
+                    "fnb_cash_entry",
+                    "fnb_cash_payment_link",
+                    "fnb_cash_shift",
+                    "fnb_metric_definition",
+                    "fnb_report_run");
+
+    /** 主库里不再要求的旧表：改名的、合并掉的与直接退役的。 */
     public static Set<String> retired() {
         var all = new java.util.HashSet<String>(RENAMED.keySet());
         all.addAll(MERGED);
+        all.addAll(DROPPED);
         return Set.copyOf(all);
     }
 }

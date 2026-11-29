@@ -456,6 +456,13 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
   测试：food-core 767 个（跳过 60 个仅 MySQL 用例）、food-web 259 个无失败。一次性 MySQL 下跑 food-core 全量 767 个：31 个失败，在改动前的 HEAD 上逐条相同（`FoodPrimaryDatabaseTest` 13、`DiningChannelNativeSourceTest` 6 等，多为旧主库夹具与校验），本次未新增。
 - 待做：§8-Q3；.61 重跑餐饮行业库脚本（补 `tenant_no` 默认值，须批准，用户 11-28 定先不动）；按来源释放预占的扫描（§6「已知缺口 ②」）。
 
+### 已完成：13 张无引用旧表退出启动校验（2026-11-29，交易库 n_trade_full 对齐方案 F-1）
+
+- 依据：用户 11-29「按表设计方案重建 n_trade_full，基于标准设计调整美业和餐饮代码」；方案见 `deploy/ume/v2-166-release/交易库n_trade_full-代码对齐方案.md`。
+- `FoodIndustryTables.DROPPED`：边缘同步旧协议 4 张、`fnb_check_relation`、`fnb_custody_entry`、`fnb_room_charge_intent`、现金 4 张、`fnb_metric_definition`、`fnb_report_run`。生产与测试代码都没有出现这些表名（`git grep` 不含迁移脚本），并入 `retired()` 后主库不再要求，也不会被当成未知表。
+- 验证：本机 MySQL 9.7 上 `FoodIndustryDatabaseTest`（主库先删掉 `retired()` 全部表再校验）、`FoodCrossDomainDatabaseTest` 7 条、`FoodSchemaValidatorTest` 3 条都通过。
+- 不改 .61：`n_trade_v2` 按新方案原样保留，作为过渡期旧表的落脚处。
+
 ### 事务拆分记录
 
 | 服务 | 类 | 处理 |
