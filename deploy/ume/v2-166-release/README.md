@@ -146,4 +146,20 @@
 - 依据：用户 2026-11-29「跑完后提交并推送到 v2，然后打一个包含美业的包（不包含餐饮）部署到 80 上」，问答中改为「部署到 192.168.3.81」「授权所有需要的库」。执行人：本会话，`mysqlw`（root）；脚本上传后 sha256 一致（`11` `f4a668f7…`、`12` `22d953e6…`）。
 - `12`：新建 `shop80_retail_45f2@192.168.3.81`，口令摘要在库内照 `@192.168.3.80` 复制（`SHOW CREATE USER` 输出直接执行，口令不出库；核对两条摘要相同）；授权与 `@192.168.3.80` 相同（11 条），另加 `n_industry`、`n_member` 的增删改查，共 13 行授权。`@192.168.3.80` 未改。回退：`DROP USER 'shop80_retail_45f2'@'192.168.3.81'`。
 - `11`：备份 `.61:~/backup/v2-166-beauty-values-20261129T051128Z/`（`n_trade_v2` 三张预约表，44 KB，`SHA256SUMS`；含 GTID 语句，恢复时去掉 `SET @@GLOBAL.GTID_PURGED`）。结果：预约 6 条 `CHECKED_IN`→`ARRIVED`，10 条类型 `SERVICE`、人数 1；修订 12 条人数 1；预约内容 12 行类型 `SERVICE`，7 行 `CONFIRMED`（未取消的预约）、5 行 `CANCELLED`。.80 现行包美业关闭，不受影响。回退：用备份恢复三张表。
-- `13`（主库连 `n_platform` 的拓扑下，在 `n_platform` 建空的 `bty_appointment_operation`）：**未执行**，待用户确认。
+- `13`（主库连 `n_platform` 的拓扑下，在 `n_platform` 建空的 `bty_appointment_operation`）：**不执行**。用户 11-29「如果表是解决防重的，暂时不用处理」；改为美业启动核对对主库这一项只告警（`5566dde78`）。
+
+### .81 · 2026-11-29 05:38Z（UTC，北京时间 13:38）· 美业测试实例 `ai-shop-v2-beauty`（含美业、不含餐饮）
+
+- 依据：用户 2026-11-29「打一个包含美业的包（不包含餐饮）……提供外部地址，进行测试」，问答中定「部署到 192.168.3.81」。
+- 包：v2 `5566dde78`，profile `beauty-embedded,commerce-embedded,retail-commerce-embedded`（无餐饮），`/data0/app/ai-shop-v2-beauty/releases/shop-app-v2-5566dde78-beauty.jar`，sha256 `875cb77fa6b2f9cc…`。前一个包 `74abaf1d4` 因主库指 `n_trade_v2` 时宿主券核对读不到 `mkt_coupon` 而启动失败，已弃用。
+- 配置：从 .80 `ai-shop-v2` 原样复制（`ai-shop-all-v2.env`、`goods-editor-qa.env`、`retail-v2-notification.env` 与三份附加配置，服务器间直传，属主 65534）；差异全部在 `run.sh` 的命令行参数里（副本见 `beauty81/run.sh`）：监听 `192.168.3.81:18190`；美业开、餐饮关；主库与 .80 相同（`n_platform`），行业句柄绑 `n_industry`、会员营销句柄绑 `n_member`；**不登记 Nacos、关投递泵**（不重发共用库里待投的事件，含 11 条待核对的 near-pay 门店同步）；只跑 `api,ops`（不开定时任务）；堆 896 MiB、容器上限 1400 MiB（.81 是共用机，可用内存约 1.7 GiB）。
+- 结果：65 秒启动、无重启；健康 200；美业启动核对只告警主库缺预约操作表（预期）。启动后两条 ERROR：发货看件密钥未配（与美业无关）；实体登记投影定时器写 `shedlock` 失败（主库无该表，拿不到锁即不运行，.80 同样）。
+- 已知不可用：near-pay（.80:18093 只对 166 开放）→ 线上支付；资源预约旧表 `mch_*` 不在新库 → 成约、到店转工单；预约操作表 → 新约、改约、取消。
+- 回退：`sudo /data0/app/ai-shop-v2-beauty/run.sh stop`；库账号见 `12` 的回退。
+
+### 166 · 2026-11-29 05:41Z · 美业测试实例的对外入口
+
+- 新增 `/etc/nginx/snippets/ai-shop-beauty81.locations.conf`（副本 `beauty81/ai-shop-beauty81.locations.conf`）：`/shop-api-v2-beauty/{biz,mp}/**`、主数据、版本检查 → `192.168.3.81:18190`，其余 `/shop-api-v2-beauty/` 一律 404（与 `/shop-api-v2/` 同一白名单）。
+- `conf.d/nearshop.umeshop.ai.conf` 在 `ai-shop-ops-v2` 那行后加一行 include；备份 `nearshop.umeshop.ai.conf.before-beauty81-20261129`。`nginx -t` 通过后 reload。
+- 公网核对（`https://tw.neargo.ai`）：版本检查 200、`/mp/goods` 200、美业 C 端项目接口返回参数校验（打到 .81）、`/biz/**` 未登录 401；`actuator`、`internal`、`ops` 路径 404；原 `/shop-api-v2/` 不受影响（美业接口在 .80 上仍为 404）。
+- 回退：删 include 行（或用备份复原）、删 snippet，`nginx -t` 后 reload。
