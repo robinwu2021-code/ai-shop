@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.merchant.booking.policy.ResourceOccupationGuard;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.merchant.booking.mapper.BookingReadTables;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -91,7 +92,7 @@ public class ScheduleServiceImpl implements ScheduleService {
     public ScheduleVO listSchedules(String entity, String store, String actor, ScheduleQuery query) {
         identity(entity, store, actor);
         if (query == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-        return DataScopeContext.executeWithoutScope(() -> reads.execute(status -> {
+        return DataScopeContext.executeWithoutScope(() -> reads.execute(status -> BookingReadTables.read(() -> {
             var scope = scope(entity, store);
             var revisions = new LinkedHashMap<String, Long>();
             for (String no : query.resourceNos().stream().sorted().toList()) {
@@ -108,7 +109,7 @@ public class ScheduleServiceImpl implements ScheduleService {
             if (rows.size() > 10000) { throw BizException.of(ErrorCode.CONFLICT); }
             return new ScheduleVO(query.from(), query.to(), revisions, rows.stream().map(this::view).toList(),
                     expanded(entity, store, query.resourceNos(), query.from().toInstant(), query.to().toInstant()));
-        }));
+        })));
     }
 
     @Override

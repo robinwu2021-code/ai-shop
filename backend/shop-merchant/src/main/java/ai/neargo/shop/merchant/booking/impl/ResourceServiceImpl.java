@@ -5,6 +5,7 @@ import ai.neargo.shop.merchant.booking.policy.ResourceOccupationGuard;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.merchant.booking.mapper.BookingReadTables;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -77,7 +78,7 @@ public class ResourceServiceImpl implements ResourceService {
         identity(entity, store, actor);
         if (query == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         requireStore(store, query.storeNo());
-        return DataScopeContext.executeWithoutScope(() -> reads.execute(status -> {
+        return DataScopeContext.executeWithoutScope(() -> reads.execute(status -> BookingReadTables.read(() -> {
             scope(entity, store);
             var filter = Wrappers.<MchResource>lambdaQuery().eq(MchResource::getTenantNo, "MAIN")
                     .eq(MchResource::getEntityNo, entity)
@@ -98,7 +99,7 @@ public class ResourceServiceImpl implements ResourceService {
             var page = resources.selectPage(new Page<>(query.page(), query.size()), filter);
             return PageData.of(page.getRecords().stream().map(this::view).toList(), page.getTotal(),
                     query.page(), query.size());
-        }));
+        })));
     }
 
     @Override

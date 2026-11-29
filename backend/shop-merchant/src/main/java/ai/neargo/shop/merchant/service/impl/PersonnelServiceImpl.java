@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.merchant.booking.policy.ResourceOccupationGuard;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.merchant.booking.mapper.BookingReadTables;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -72,6 +73,8 @@ public class PersonnelServiceImpl implements PersonnelService {
     private final ObjectMapper json;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private BookingReadTables bookingReadTables;
 
     public PersonnelServiceImpl(ResourceOccupationGuard occupations, MerchantMappers.PersonnelMapper people,
             MerchantMappers.PersonnelStoreMapper assignments, MerchantMappers.PersonnelPositionMapper positions,
@@ -109,7 +112,7 @@ public class PersonnelServiceImpl implements PersonnelService {
         identity(entity, store, actor);
         if (query == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         if (query.storeNo() != null && !store.equals(query.storeNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
-        return DataScopeContext.executeWithoutScope(() -> reads.execute(status -> {
+        return DataScopeContext.executeWithoutScope(() -> reads.execute(status -> BookingReadTables.read(() -> {
             scope(entity, store);
             var filter = Wrappers.<MchPersonnel>lambdaQuery().eq(MchPersonnel::getTenantNo, "MAIN")
                     .eq(MchPersonnel::getEntityNo, entity).eq(query.status() != null,
@@ -126,9 +129,9 @@ public class PersonnelServiceImpl implements PersonnelService {
                             store, query.skill(), now())
                     .orderByDesc(MchPersonnel::getId);
             var page = people.selectPage(new Page<>(query.page(), query.size()), filter);
-            return PageData.of(page.getRecords().stream().map(person -> view(person, store)).toList(),
+            return PageData.of(page.getRecords().stream().map(person -> view(person, store, bookingReadTables != null)).toList(),
                     page.getTotal(), query.page(), query.size());
-        }));
+        })));
     }
 
     @Override
@@ -160,7 +163,7 @@ public class PersonnelServiceImpl implements PersonnelService {
             resources.insert(resource);
             employment(person, store, actor, request.assignment());
             evidence(person, store, actor, "PERSONNEL_CREATED", key);
-            return view(person, store);
+            return view(person, store, false);
         });
     }
 
@@ -420,7 +423,7 @@ public class PersonnelServiceImpl implements PersonnelService {
         detail.putAll(extra);
         audit.evidence(person.getEntityNo(), store, actor, action, json.writeValueAsString(detail));
     }
-    private PersonnelVO view(MchPersonnel person, String store) {
+    private PersonnelVO view(MchPersonnel person, String store, boolean allowMissingResource) {
         var rows = assignments.selectList(Wrappers.<MchPersonnelStore>lambdaQuery()
                 .eq(MchPersonnelStore::getTenantNo, "MAIN").eq(MchPersonnelStore::getEntityNo, person.getEntityNo())
                 .eq(MchPersonnelStore::getPersonnelNo, person.getPersonnelNo()).eq(MchPersonnelStore::getStoreNo, store)
@@ -438,9 +441,9 @@ public class PersonnelServiceImpl implements PersonnelService {
         var resource = resources.selectOne(Wrappers.<MchResource>lambdaQuery()
                 .eq(MchResource::getTenantNo, "MAIN").eq(MchResource::getEntityNo, person.getEntityNo())
                 .eq(MchResource::getPersonnelNo, person.getPersonnelNo()));
-        if (resource == null) { throw BizException.of(ErrorCode.CONFLICT); }
+        if (resource == null && !allowMissingResource) { throw BizException.of(ErrorCode.CONFLICT); }
         return new PersonnelVO(person.getPersonnelNo(), person.getName(), person.getAvatarRef(), person.getStatus(),
-                person.getVersion(), resource.getResourceNo(), rows.stream().map(assignment -> {
+                person.getVersion(), resource == null ? null : resource.getResourceNo(), rows.stream().map(assignment -> {
                     var roles = positions.selectList(Wrappers.<MchPersonnelPosition>lambdaQuery()
                             .eq(MchPersonnelPosition::getTenantNo, "MAIN")
                             .eq(MchPersonnelPosition::getEntityNo, person.getEntityNo())
