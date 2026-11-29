@@ -240,12 +240,11 @@ class BeautySchemaMigrationIT {
     }
 
     @Test
-    void missingOperationTableOnPrimaryIsRefused() throws SQLException {
+    void missingOperationTableOnPrimaryOnlyWarns() throws SQLException {
+        // 预约操作表属防重，用户 11-29 定暂缓：主库没有它时照常启动（新约、改约、取消在写入时失败），交易、行业句柄仍严格核对
         initialize("migrate");
         execute("DROP TABLE bty_appointment_operation");
-        var failure = assertThrows(IllegalStateException.class, () -> initialize("validate"));
-        assertTrue(failure.getMessage().contains("primary") && failure.getMessage().contains("bty_appointment_operation"),
-                failure.getMessage());
+        assertDoesNotThrow(() -> initialize("validate"));
     }
 
     @Test

@@ -20,15 +20,24 @@ import javax.sql.DataSource;
  * 行业句柄（{@link IndustryTableMapper}）沿用 {@link BeautyIndustrySchemaCheck}；交易句柄（{@link TradeTableMapper}）
  * 查门店交易库的设计表；其余 Mapper 在主库（目前只有预约操作，随 4-7、4-8 退役）。
  * 不再要求主库有美业私有迁移建的任何表——结构由各库的部署脚本负责。
+ *
+ * <p>主库这一项只告警、不拒绝启动（用户 2026-11-29：预约操作表属防重，暂不处理）。缺它时美业照常装配，
+ * 新约、改约、取消在写操作表时失败；交易、行业两个句柄仍逐列核对，缺表或缺列拒绝启动。
  */
 public final class BeautySchemaCheck {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BeautySchemaCheck.class);
+
     private BeautySchemaCheck() {}
 
     public static void verify(DataSource primary, DataSource trade, DataSource industry) {
         BeautyIndustrySchemaCheck.verify(industry);
         check(trade, entities(TradeTableMapper.class), "trade",
                 "bind shop.modules.trade to the store trade database");
-        check(primary, primaryEntities(), "primary", "the primary datasource");
+        try {
+            check(primary, primaryEntities(), "primary", "the primary datasource");
+        } catch (IllegalStateException missing) {
+            log.warn("美业预约操作表不在主库，新约、改约、取消不可用（防重暂缓）：{}", missing.getMessage());
+        }
     }
 
     /** 交易句柄下的实体，按表名。 */
