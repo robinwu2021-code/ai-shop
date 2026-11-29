@@ -14,6 +14,7 @@
 | AC4 Given 未配置（默认 CN），Then 旧行为不变 | 配置默认值 `CN` |
 | AC5 Given 主体市场为 TW，When 读 `GET /biz/stores/mine`，Then 每家门店带 `market`/`currency`/`currencyScale`/`timeZone` 与 `businessTypeCode`/`industryCode`/`subIndustryCode`（按 §1 默认映射），App 建店后据此认出新店 | `MerchantEntityServiceImpl.assemble` |
 | AC6 Given 同上，When 读 `GET /biz/stores/{storeNo}/context`，Then 在原响应上平铺 `storeName`/`address`/`market`/`currency`/`currencyScale`/`timeZone`/`industryCode`/`subIndustryCode`（Flutter 契约 CurrentStoreCommercialContext 的可选字段），App 据此核验建店结果与 FREE | `BizFoundationController.context` + `HostStoreContext` |
+| AC7 Given 登录身份可进入某门店，When 读 `/biz/stores/mine?view=selection`，Then 返回授权门店与市场信息，且选店无需读取收款状态 | `MerchantEntityServiceImpl.selectableStores` |
 
 ## §1 方案
 
@@ -30,9 +31,12 @@
 5. （2026-11-05 真机闭环发现）`StoreVO` 末尾增加 7 个可空字段（旧构造保留）：市场取门店所属主体 `mch_entity.market`，币种/小数位/时区取 `sys_market`（`MarketPort`，取不到则只给 market），经营类型取 `mch_store.business_type_code`，行业/子业态按 §1 等于经营类型。契约 `openapi-b-onboarding.json` 的 `Store` 同步加这 7 个可选字段（与 Flutter 仓 `.2-store-setup` 版一致）。
 6. 同日：门店经营上下文由宿主平铺 8 个字段（可移植 commerce 的 `StoreContext` 不变）。门店名/地址/主体市场经 `MerchantQueryPort.storeProfileOf` 读，币种等取 `MarketPort`；契约 `CurrentStoreCommercialContext` 同步加可选字段。
 
+7. 81 美业选店恢复（AC7）：Android 在 `GET /biz/stores/mine` 请求中传 `view=selection`。服务端复用已认证主体成员关系、门店角色授权与市场查询，只组装店号、名称、状态、经营类型和市场资料。用店员夹具验证只返回获授权门店，完整门店列表的收款查询不可用时轻量选店仍可返回。部署后使用当前登录会话验证列表和进店上下文。
+
 ## §5 验证
 
 - `BizStoreSetupTest`（宿主）：AC1–AC4。
 - `MerchantEntityStoreMarketTest`（shop-merchant）：AC5。
 - `HostStoreContextTest`（宿主）：AC6。
+- `MerchantEntityStoreMarketTest.selectionUsesAuthorizedStoresWithoutPaymentDetails`：AC7。
 - 本地实例（TW）：模拟器上 App 登录 → 选 TW → 建店 → 商城页签看到 TWD 方案。

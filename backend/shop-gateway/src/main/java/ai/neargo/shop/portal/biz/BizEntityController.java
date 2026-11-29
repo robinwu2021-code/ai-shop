@@ -125,6 +125,11 @@ public class BizEntityController {
         return entityService.myStores(SecurityUtils.requireUser());
     }
 
+    @GetMapping(value = "/biz/stores/mine", params = "view=selection")
+    public List<MerchantEntityService.StoreSelectionGroupVO> selectableStores() {
+        return entityService.selectableStores(SecurityUtils.requireUser());
+    }
+
     /**
      * 个人账号名下的证照列表，不要求选店，包含尚无门店的主体；MCH员工身份不能读取。
      */
