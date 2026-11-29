@@ -9,7 +9,7 @@ JAR=$B/releases/shop-app-v2-5566dde78-beauty.jar
 DB='jdbc:mysql://192.168.3.61:3307'; Q='?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC'
 ds() { echo "--shop.datasources.$1.url=$DB/$2$Q --shop.datasources.$1.username=shop80_retail_45f2 --shop.datasources.$1.password=\${SPRING_DATASOURCE_PASSWORD} --shop.datasources.$1.driver-class-name=com.mysql.cj.jdbc.Driver --shop.datasources.$1.max-pool-size=4 --shop.datasources.$1.min-idle=0"; }
 ARGS="--server.address=192.168.3.81 --server.port=18190 \
- --shop.nacos.register.enabled=false --shop.outbox.pump.enabled=false \
+ --shop.nacos.register.enabled=false --shop.outbox.pump.enabled=false --shop.invoice.delivery.local-worker=false \
  --shop.beauty.enabled=true --shop.beauty.deployment=embedded --shop.food.enabled=false \
  $(ds industry81 n_industry) $(ds member81 n_member) \
  --shop.modules.industry.datasource=industry81 \
