@@ -2,6 +2,7 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.shop.event.OutboxConsumer;
 import ai.neargo.shop.event.SysOutbox;
+import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.inventory.config.ConditionalOnInventory;
 import ai.neargo.inventory.domain.support.InvEnums;
 import org.slf4j.Logger;
@@ -47,6 +48,14 @@ public class InventoryWritebackConsumer implements OutboxConsumer {
     @Override
     public boolean supports(String eventType) {
         return EVENT_TYPE.equals(eventType);
+    }
+
+    @Override
+    @Transactional(value = "transactionManager", propagation = Propagation.NOT_SUPPORTED)
+    public DeliveryResult deliver(SysOutbox event) {
+        // The unified handler calls deliver through the proxy; its default implementation bypasses the consume advice.
+        consume(event);
+        return DeliveryResult.sent();
     }
 
     @Override
