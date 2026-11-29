@@ -114,12 +114,12 @@ class SchedulingReportIT {
     @Test
     @DisplayName("★★★ AC1–AC3 计数口径：占位不算、到店率分母扣掉取消、技师按当前安排计不重复项目、热门项目取前 5")
     void countsFollowTheAgreedDefinitions() throws Exception {
-        String a1 = appointment("S", "CHECKED_IN", IN, 1);
+        String a1 = appointment("S", "ARRIVED", IN, 1);
         String i1 = item(a1, "FACIAL");
         assign(i1, 1, "P1");
         assign(i1, 1, "P1");
         assign(item(a1, "MASSAGE"), 1, "P2");
-        String a2 = appointment("S", "CHECKED_IN", IN.plusHours(1), 2);
+        String a2 = appointment("S", "ARRIVED", IN.plusHours(1), 2);
         String i3 = item(a2, "FACIAL");
         assign(i3, 1, "P2");
         assign(i3, 2, "P1");
@@ -128,9 +128,9 @@ class SchedulingReportIT {
         appointment("S", "NO_SHOW", IN, 1);
         appointment("S", "CANCELLED", IN, 1);
         appointment("S", "HELD", IN, 1);
-        item(appointment("S", "CHECKED_IN", IN.plusDays(1), 1), "OUTSIDE");
-        item(appointment("OTHER", "CHECKED_IN", IN, 1), "OTHER_STORE");
-        String a9 = appointment("S", "CHECKED_IN", IN, 1);
+        item(appointment("S", "ARRIVED", IN.plusDays(1), 1), "OUTSIDE");
+        item(appointment("OTHER", "ARRIVED", IN, 1), "OTHER_STORE");
+        String a9 = appointment("S", "ARRIVED", IN, 1);
         for (String sku : List.of("S5", "S4", "S3", "S2", "S1")) item(a9, sku);
 
         SchedulingReportVO r = report(FROM, TO);

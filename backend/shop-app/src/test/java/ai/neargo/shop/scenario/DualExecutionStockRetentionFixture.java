@@ -160,7 +160,7 @@ abstract class DualExecutionStockRetentionFixture extends ManualSourceHostFixtur
                 registration == null ? null : registration.claimToken());
         Object arrived = asMerchant(() -> call(bean("ReceptionService"), "checkIn", entity, store, actor,
                 dto("CheckInReq", appointmentNo, identity, value(appointment, "revision")), "arrival-" + sku));
-        assertThat(value(arrived, "status")).isEqualTo("CHECKED_IN");
+        assertThat(value(arrived, "status")).isEqualTo("ARRIVED");
         long appointmentRevision = jdbc.queryForObject("SELECT version FROM ord_appointment WHERE appointment_no=?",
                 Long.class, appointmentNo);
         Object opened = asMerchant(() -> call(bean("WorkOrderService"), "openWorkOrder", entity, store, actor,

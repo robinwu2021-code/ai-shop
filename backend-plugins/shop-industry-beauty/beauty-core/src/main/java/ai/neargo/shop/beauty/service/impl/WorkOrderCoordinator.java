@@ -179,7 +179,7 @@ public final class WorkOrderCoordinator {
             try {
                 observed = scoped(entity, store, number);
                 AppointmentPersistence.require(observed.getVersion().equals(req.expectedRevision())
-                        && "CHECKED_IN".equals(observed.getStatus()) && observed.getCheckedInAt() != null);
+                        && "ARRIVED".equals(observed.getStatus()) && observed.getCheckedInAt() != null);
                 prepared = preparation.fromAppointment(observed);
             } catch (BizException stale) {
                 return completedOpenOrThrow(
@@ -621,7 +621,7 @@ public final class WorkOrderCoordinator {
         var current = db.gateForUpdate(root);
         var evidence = prepared.frozen().holdEvidence();
         AppointmentPersistence.require(root != null && current != null && current.getOperationNo() == null
-                && root.getVersion() == revision && "CHECKED_IN".equals(root.getStatus())
+                && root.getVersion() == revision && "ARRIVED".equals(root.getStatus())
                 && root.getCheckedInAt() != null && (walkIn || now().isBefore(root.getEndAt()))
                 && Objects.equals(root.getHoldNo(), observed.getHoldNo())
                 && Objects.equals(root.getStartAt(), observed.getStartAt())

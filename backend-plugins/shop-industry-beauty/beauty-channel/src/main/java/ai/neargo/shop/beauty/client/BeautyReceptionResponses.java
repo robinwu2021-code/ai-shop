@@ -59,12 +59,12 @@ final class BeautyReceptionResponses {
             case ArrivalVO value -> {
                 same(target, value.appointmentNo());
                 check(value.revision() >= 0 && value.status() != null && value.timing() != null);
-                check(!"CHECKED_IN".equals(value.status()) || value.checkedInAt() != null);
+                check(!"ARRIVED".equals(value.status()) || value.checkedInAt() != null);
             }
             case MyArrivalVO value -> {
                 same(target, value.appointmentNo());
                 check(value.revision() >= 0 && value.status() != null && value.timing() != null);
-                check(!"CHECKED_IN".equals(value.status()) || value.checkedInAt() != null);
+                check(!"ARRIVED".equals(value.status()) || value.checkedInAt() != null);
             }
             case WalkInVO value -> {
                 text(value.operationNo());

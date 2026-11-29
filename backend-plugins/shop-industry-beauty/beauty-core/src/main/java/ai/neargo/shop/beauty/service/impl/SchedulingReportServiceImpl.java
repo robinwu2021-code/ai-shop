@@ -44,7 +44,7 @@ public class SchedulingReportServiceImpl implements SchedulingReportService {
                 long n = count(row);
                 switch (status) {
                     case "HELD" -> { continue; }
-                    case "CHECKED_IN" -> arrived += n;
+                    case "ARRIVED" -> arrived += n;
                     case "NO_SHOW" -> noShow += n;
                     case "CANCELLED" -> cancelled += n;
                     default -> { }

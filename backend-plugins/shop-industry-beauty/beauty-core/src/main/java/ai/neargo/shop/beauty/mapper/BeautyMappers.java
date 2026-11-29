@@ -124,7 +124,7 @@ public final class BeautyMappers {
                   appointment_item_no VARCHAR(32) PATH '$.appointmentItemNo',
                   personnel_no VARCHAR(32) PATH '$.personnelNo')) j
                 WHERE ap.tenant_no='MAIN' AND ap.entity_no=#{entityNo} AND ap.store_no=#{storeNo} AND ap.deleted=0
-                AND ap.status='CHECKED_IN' AND ap.start_at>=#{from} AND ap.start_at<#{to}
+                AND ap.status='ARRIVED' AND ap.start_at>=#{from} AND ap.start_at<#{to}
                 AND j.personnel_no IS NOT NULL
                 GROUP BY j.personnel_no ORDER BY n DESC, j.personnel_no LIMIT 200
                 """)
@@ -142,7 +142,7 @@ public final class BeautyMappers {
                 JOIN ord_appointment_item i ON i.tenant_no=ap.tenant_no AND i.entity_no=ap.entity_no
                   AND i.appointment_no=ap.appointment_no AND i.deleted=0
                 WHERE ap.tenant_no='MAIN' AND ap.entity_no=#{entityNo} AND ap.store_no=#{storeNo} AND ap.deleted=0
-                AND ap.status='CHECKED_IN' AND ap.start_at>=#{from} AND ap.start_at<#{to}
+                AND ap.status='ARRIVED' AND ap.start_at>=#{from} AND ap.start_at<#{to}
                 GROUP BY i.sku_no ORDER BY n DESC, i.sku_no LIMIT 5
                 """)
         java.util.List<java.util.Map<String, Object>> reportTopServices(
@@ -158,7 +158,7 @@ public final class BeautyMappers {
                   updated_by=#{actorNo},updated_at=#{updatedAt}
                 WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                 AND appointment_no=#{appointmentNo} AND deleted=0 AND version=#{expectedVersion}
-                AND status='CHECKED_IN' AND checked_in_at IS NOT NULL
+                AND status='ARRIVED' AND checked_in_at IS NOT NULL
                 AND NOT EXISTS (SELECT 1 FROM ord_appointment_revision g
                   WHERE g.tenant_no=ord_appointment.tenant_no AND g.entity_no=ord_appointment.entity_no
                   AND g.applying_key=ord_appointment.appointment_no AND g.deleted=0)
@@ -268,7 +268,7 @@ public final class BeautyMappers {
         /** 本地范围/版本/前态条件不满足返回0；业务Service必须检查影响行并另验外部权威。 */
         @Update(
                 """
-                UPDATE ord_appointment SET status='CHECKED_IN', checked_in_at=#{checkedInAt}, version=version+1,
+                UPDATE ord_appointment SET status='ARRIVED', checked_in_at=#{checkedInAt}, version=version+1,
                 updated_by=#{actorNo}, updated_at=#{updatedAt}
                 WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
                 appointment_no=#{appointmentNo} AND version=#{expectedVersion}
@@ -293,6 +293,10 @@ public final class BeautyMappers {
 
     /** 预约项目行；写入前由业务事务锁定已授权预约根。 */
     public interface AppointmentItemMapper extends TradeTableMapper<BtyAppointmentItem> {
+        /** 预约当前已确认的内容全部取消：新一版生效前（被取代）、取消或爽约释放后（美业-预约功能 Y5）。 */
+        @Update("UPDATE ord_appointment_item SET status='CANCELLED' WHERE tenant_no='MAIN' AND entity_no=#{entityNo}"
+                + " AND appointment_no=#{appointmentNo} AND status='CONFIRMED' AND deleted=0")
+        int cancelConfirmed(@Param("entityNo") String entityNo, @Param("appointmentNo") String appointmentNo);
     }
 
     /** 服务工单；调用者在本域短事务按根→任务→子行锁序操作。 */
@@ -1304,7 +1308,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
      */
     public interface AppointmentArrangementMapper extends TradeTableMapper<BtyAppointmentArrangement> {
         /** 预约单仍可变更：占位或已确认；已到店的只能「到店后改」且还没开单。p = 预约单，#{action} = 这次变更的动作。 */
-        String ROOT_OPEN = "(p.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@HELD}','${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}') OR (p.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@CHECKED_IN}'"
+        String ROOT_OPEN = "(p.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@HELD}','${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}') OR (p.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}'"
                 + " AND #{action}='RECEPTION_CHANGE' AND p.work_order_no IS NULL))";
 
         @Select(

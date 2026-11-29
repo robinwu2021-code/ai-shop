@@ -57,7 +57,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -195,6 +194,13 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     Integer.class)).isEqualTo(2);
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment_revision "
                     + "WHERE applying_key IS NOT NULL", Integer.class)).isZero();
+            // 按交易库设计填值（美业-预约功能 Y3、Y4、Y5）：预约类型、人数，预约内容的行类型与状态
+            assertThat(sql.queryForMap("SELECT appointment_kind, party_size FROM ord_appointment"))
+                    .containsEntry("appointment_kind", "SERVICE").containsEntry("party_size", 1);
+            assertThat(sql.queryForList("SELECT DISTINCT party_size FROM ord_appointment_revision", Integer.class))
+                    .containsExactly(1);
+            assertThat(sql.queryForList("SELECT CONCAT(item_kind,'/',status) FROM ord_appointment_item", String.class))
+                    .containsExactly("SERVICE/CONFIRMED", "SERVICE/CONFIRMED");
             for (var original : owner.decisions.values()) {
                 assertThat(owner.authority.query(new ResourceSourceAuthorityPort.Request(original.binding(), "USR1",
                         "CONSUMER", "USR"))).isEqualTo(original);
@@ -271,6 +277,9 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             assertThat(sql.queryForList("SELECT status FROM ord_appointment_revision ORDER BY id", String.class))
                     .containsExactly("SUPERSEDED", "REJECTED", "CONFIRMED");
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment_item", Integer.class)).isEqualTo(2);
+            // 改约生效后，被取代那一版的预约内容取消，当前版的为已确认（Y5）
+            assertThat(sql.queryForList("SELECT status FROM ord_appointment_item ORDER BY id", String.class))
+                    .containsExactly("CANCELLED", "CONFIRMED");
             assertThatThrownBy(() -> service.cancelMyAppointment("USR1", root.appointmentNo(),
                     new CancelAppointmentReq(root.revision(), "old"), "STALE")).isInstanceOf(BizException.class);
         });
@@ -423,6 +432,9 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             assertThat(sql.queryForMap("SELECT cancel_reason, cancel_evidence_ref FROM ord_appointment"))
                     .containsEntry("cancel_reason", "not arrived").containsEntry("cancel_evidence_ref", "EVIDENCE");
             assertThat(owner.hold.status()).isEqualTo("RELEASED");
+            // 爽约（取消同理）释放后，预约内容一并取消（Y5）
+            assertThat(sql.queryForList("SELECT DISTINCT status FROM ord_appointment_item", String.class))
+                    .containsExactly("CANCELLED");
         });
     }
 
@@ -691,13 +703,10 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
         database = new BeautySchemaMigrationIT();
         database.isolatedDatabase();
         sql = database.sql();
-        Flyway.configure().dataSource(database.source).locations("classpath:db/industry/beauty")
-                .table("bty_flyway_history").target("2").baselineVersion("0").baselineOnMigrate(true)
-                .createSchemas(false).placeholderReplacement(false).load().migrate();
-        database.tradeTables(); // 预约在门店交易库的定稿表（§2.6）：没有安排记录的旧预约照样能读
+        // 按设计建库（美业私有迁移已退役，第 15 项）；预约在门店交易库的定稿表：没有安排记录的旧预约照样能读
+        database.initialize("migrate");
         appointment("LEGACY", "S");
         sql.update("UPDATE ord_appointment SET customer_ref='USR1'");
-        database.initialize("migrate");
         new ResourceDatabasePopulator(new ClassPathResource("platform-write-fixture.sql")).execute(database.source);
         business().run(context -> {
             login(LoginUser.merchantByUser("OWNER_USER", "owner"));

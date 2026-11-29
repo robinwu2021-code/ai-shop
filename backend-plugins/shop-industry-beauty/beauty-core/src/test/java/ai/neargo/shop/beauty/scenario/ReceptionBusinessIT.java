@@ -58,7 +58,7 @@ class ReceptionBusinessIT extends ReceptionFixture {
                     new ReceptionIdentityProof("cr1_" + "c".repeat(43), null, null), root.revision());
             var reception = c.getBean(ReceptionService.class);
             var arrived = assertDoesNotThrow(() -> reception.checkIn("E", "S", "A", req, "ARRIVE"));
-            assertThat(arrived.status()).isEqualTo("CHECKED_IN");
+            assertThat(arrived.status()).isEqualTo("ARRIVED");
             assertThat(arrived.timing()).isEqualTo("EARLY");
             assertThat(arrived.plannedStartAt()).isEqualTo(p.startAt());
             assertThat(owner.hold.holdNo()).isEqualTo(hold);
@@ -92,7 +92,7 @@ class ReceptionBusinessIT extends ReceptionFixture {
                     .isInstanceOf(BizException.class);
             proofUser = "USR1";
             var result = assertDoesNotThrow(() -> reception.checkInMyAppointment("USR1", req, "ARRIVE"));
-            assertThat(result.status()).isEqualTo("CHECKED_IN");
+            assertThat(result.status()).isEqualTo("ARRIVED");
         });
     }
     @Test void exceptionReplayIsAtomicWithAction() {
@@ -147,7 +147,7 @@ class ReceptionBusinessIT extends ReceptionFixture {
             assertThat(sql.queryForObject("SELECT checked_in_at FROM ord_appointment", Timestamp.class)
                     .toInstant()).isEqualTo(arrived.checkedInAt().toInstant());
             assertThat(changed.getAction()).isEqualTo("RECEPTION_CHANGE");
-            assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class)).isEqualTo("CHECKED_IN");
+            assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class)).isEqualTo("ARRIVED");
             assertThat(owner.accepts.values().stream().map(ResourceBookingPort.Accept::action))
                     .containsExactly("RESERVE", "CONFIRM", "REPLACE");
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_work_order", Integer.class)).isZero();
@@ -273,7 +273,7 @@ class ReceptionBusinessIT extends ReceptionFixture {
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_reception_operation", Integer.class)).isZero();
             failAt = null;
             assertThat(reception.checkIn("E", "S", "A", request(root.appointmentNo(), root.revision()), "ARRIVE")
-                    .status()).isEqualTo("CHECKED_IN");
+                    .status()).isEqualTo("ARRIVED");
         });
     }
     @Test void currentScopeAndPermissionAreRecheckedOnSuccessfulReplay() {
@@ -416,7 +416,7 @@ class ReceptionBusinessIT extends ReceptionFixture {
                 boolean arrived = arrive.get(15, TimeUnit.SECONDS), cancelled = cancel.get(15, TimeUnit.SECONDS);
                 assertThat(arrived ^ cancelled).isTrue();
                 assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class))
-                        .isEqualTo(arrived ? "CHECKED_IN" : "CANCELLED");
+                        .isEqualTo(arrived ? "ARRIVED" : "CANCELLED");
             } catch (Exception failure) { throw new AssertionError(failure); }
         });
     }

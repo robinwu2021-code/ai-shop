@@ -224,7 +224,7 @@ class BeautyReceptionIdentityIT {
                 () -> call(reception, "checkIn", entity, store, actor, req, "ARRIVAL")), ErrorCode.NOT_FOUND);
         assertThat(count("bty_reception_operation")).isZero();
         Object arrived = as(actor, () -> call(reception, "checkIn", entity, store, actor, req, "ARRIVAL"));
-        assertThat(value(arrived, "status")).isEqualTo("CHECKED_IN");
+        assertThat(value(arrived, "status")).isEqualTo("ARRIVED");
         Object registration = as(actor, () -> register("arrival-contact", "guest-registration"));
         String guest = (String) value(registration, "guestNo");
         String guestAppointment = arrivalRoot(null, guest);
@@ -235,7 +235,7 @@ class BeautyReceptionIdentityIT {
         Object proof = dto("CheckInReq", guestAppointment,
                 dto("ReceptionIdentityProof", null, guest, value(registration, "claimToken")), 7L);
         assertThat(value(as(actor, () -> call(reception, "checkIn", entity, store, actor, proof, "GUEST")), "status"))
-                .isEqualTo("CHECKED_IN");
+                .isEqualTo("ARRIVED");
         assertThat(count("bty_work_order")).isZero(); assertThat(count("bty_service_task")).isZero();
         sql.update("UPDATE mch_account SET status='SUSPENDED' WHERE mch_account_no=?", actor);
         rejected(() -> as(actor, () -> call(reception, "checkIn", entity, store, actor, req, "ARRIVAL")),
@@ -262,7 +262,7 @@ class BeautyReceptionIdentityIT {
         rejected(() -> as(actor, () -> call(reception, "checkInMyAppointment", user, req, "MY")), ErrorCode.FORBIDDEN);
         Object arrived = DelegatedIdentityContext.call(consumer,
                 () -> call(reception, "checkInMyAppointment", user, req, "MY"));
-        assertThat(value(arrived, "status")).isEqualTo("CHECKED_IN");
+        assertThat(value(arrived, "status")).isEqualTo("ARRIVED");
         assertThat(value(arrived, "timing")).isEqualTo("EARLY");
         assertThat(count("bty_reception_operation")).isOne();
         assertThat(count("bty_work_order")).isZero(); assertThat(count("bty_service_task")).isZero();
@@ -333,7 +333,7 @@ class BeautyReceptionIdentityIT {
                 + "issued_at=DATE_SUB(NOW(),INTERVAL 3 MINUTE) WHERE user_no=?", user);
         assertThat(as(actor, () -> call(orders, "openWorkOrder", entity, store, actor, req, "OPEN"))).isEqualTo(opened);
         String expiredAppointment = arrivalRoot(user, null); workOrderItem(expiredAppointment);
-        sql.update("UPDATE ord_appointment SET status='CHECKED_IN',checked_in_at=NOW(),version=8 WHERE appointment_no=?",
+        sql.update("UPDATE ord_appointment SET status='ARRIVED',checked_in_at=NOW(),version=8 WHERE appointment_no=?",
                 expiredAppointment);
         Object expiredNew = dto("OpenWorkOrderReq", ref, store, List.of(), expiredAppointment, null,
                 8L, List.of(), null);

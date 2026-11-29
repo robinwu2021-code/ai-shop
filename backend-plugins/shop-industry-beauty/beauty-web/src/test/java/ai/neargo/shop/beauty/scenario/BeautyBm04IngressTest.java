@@ -522,7 +522,7 @@ class BeautyBm04IngressTest {
                     new ArrivalVO(
                             "A",
                             2,
-                            "CHECKED_IN",
+                            "ARRIVED",
                             TIME,
                             "ON_TIME",
                             TIME,
@@ -533,7 +533,7 @@ class BeautyBm04IngressTest {
                     new MyArrivalVO(
                             "A",
                             2,
-                            "CHECKED_IN",
+                            "ARRIVED",
                             TIME,
                             "ON_TIME",
                             TIME,

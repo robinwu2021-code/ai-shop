@@ -43,20 +43,20 @@ class AppointmentPersistenceIT extends BeautyExecutionFixture {
         runner().run(context -> {
             assertThat(tx(context, () -> change(context, "OTHER", 0, "CONFIRMED"))).isEqualTo(0);
             assertThat(tx(context, () -> change(context, "S", 7, "CONFIRMED"))).isEqualTo(0);
-            sql.execute("UPDATE ord_appointment SET status='CHECKED_IN'");
-            assertThat(tx(context, () -> change(context, "S", 0, "CHECKED_IN"))).isEqualTo(0);
+            sql.execute("UPDATE ord_appointment SET status='ARRIVED'");
+            assertThat(tx(context, () -> change(context, "S", 0, "ARRIVED"))).isEqualTo(0);
         });
     }
     @Test
     void marksArrivedOnceAndRejectsArbitraryStatusJumps() {
         runner().run(context -> {
             assertThat(tx(context, () -> call(context, "AppointmentMapper", "changeStatus", "E", "S", "A", 0L,
-                    "CONFIRMED", "CHECKED_IN", "ACTOR", T0))).isEqualTo(0);
+                    "CONFIRMED", "ARRIVED", "ACTOR", T0))).isEqualTo(0);
             assertThat(tx(context, () -> call(context, "AppointmentMapper", "markArrived", "E", "S", "A", 0L,
                     "CONFIRMED", T0, "ACTOR", T0))).isEqualTo(1);
             assertThat(tx(context, () -> call(context, "AppointmentMapper", "markArrived", "E", "S", "A", 1L,
-                    "CHECKED_IN", T0, "ACTOR", T0))).isEqualTo(0);
-            assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class)).isEqualTo("CHECKED_IN");
+                    "ARRIVED", T0, "ACTOR", T0))).isEqualTo(0);
+            assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class)).isEqualTo("ARRIVED");
             assertThat(sql.queryForObject("SELECT updated_by FROM ord_appointment", String.class)).isEqualTo("ACTOR");
         });
     }

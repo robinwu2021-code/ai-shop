@@ -17,6 +17,10 @@ public class BtyAppointmentItem extends BaseEntity {
     }
     /** 行类型：服务项目（同表的餐饮预点菜品是 PREORDER_DISH）。 */
     private String itemKind = "SERVICE";
+    /** 行状态：随所在版本生效时插入为已确认；被改约取代、预约取消或爽约时取消（美业-预约功能 Y5）。 */
+    private String status = CONFIRMED;
+    public static final String CONFIRMED = "CONFIRMED";
+    public static final String CANCELLED = "CANCELLED";
     /** 可信经营主体数据域。 */
     private String entityNo;
     /** 项目行号。 */

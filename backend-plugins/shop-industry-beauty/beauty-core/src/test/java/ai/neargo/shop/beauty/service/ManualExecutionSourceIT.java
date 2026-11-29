@@ -713,7 +713,7 @@ public class ManualExecutionSourceIT {
                 List.of(new ai.neargo.shop.spi.product.ServiceDefinitionPort.Requirement("REQ", "MAIN", "STAFF", "G", 1,
                         0, 0, 20, "ANY_QUALIFIED")), AT.minusSeconds(3600));
         seed("ord_appointment", "appointment_no", "APPOINTMENT", "store_no", "S", "source", "PHONE",
-                "status", "CHECKED_IN", "start_at", start.toLocalDateTime(), "end_at", end.toLocalDateTime(),
+                "status", "ARRIVED", "start_at", start.toLocalDateTime(), "end_at", end.toLocalDateTime(),
                 "timezone", "UTC", "hold_no", "HOLD", "policy_version_no", "PV", "customer_ref", "BUYER");
         seed("ord_appointment_item", "appointment_item_no", "ITEM", "appointment_no", "APPOINTMENT", "sku_no",
                 "SKU", "definition_version_no", "1", "qty", 1, "uom", "COUNT", "sequence_no", 0,

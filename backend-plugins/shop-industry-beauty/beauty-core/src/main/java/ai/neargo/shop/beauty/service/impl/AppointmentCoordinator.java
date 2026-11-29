@@ -135,7 +135,7 @@ public final class AppointmentCoordinator {
     /** Internal reception capability; normal appointment changes keep their CONFIRMED boundary. */
     public ResourceCandidatesPort.Replacement replacementForReception(BtyAppointment root) {
         access.root(root, true);
-        AppointmentPersistence.require("CHECKED_IN".equals(root.getStatus())
+        AppointmentPersistence.require("ARRIVED".equals(root.getStatus())
                 && db.read(() -> db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(),
                         root.getAppointmentNo())) == 0);
         return replacementEvidence(root);
@@ -313,8 +313,9 @@ public final class AppointmentCoordinator {
                 if ("RELEASE".equals(receipt.binding().action())) {
                     root.setStatus("NO_SHOW".equals(op.getAction()) ? "NO_SHOW" : "CANCELLED");
                     confirmChange(root, op, null);
+                    db.items.cancelConfirmed(root.getEntityNo(), root.getAppointmentNo());
                 } else {
-                    root.setStatus("RECEPTION_CHANGE".equals(op.getAction()) ? "CHECKED_IN" : "CONFIRMED");
+                    root.setStatus("RECEPTION_CHANGE".equals(op.getAction()) ? "ARRIVED" : "CONFIRMED");
                     root.setHoldNo(hold.holdNo()); arrange(root, op, hold.holdNo());
                 }
                 AppointmentPersistence.require(db.roots.updateById(root) == 1);
@@ -371,6 +372,7 @@ public final class AppointmentCoordinator {
     private void arrange(BtyAppointment root, BtyAppointmentOperation op, String hold) {
         var p = confirmChange(root, op, hold);
         var snapshot = db.json.readValue(p.getSnapshot(), AppointmentMatching.Snapshot.class);
+        db.items.cancelConfirmed(root.getEntityNo(), root.getAppointmentNo());
         int index = 0;
         for (var item : snapshot.items()) {
             var row = new BtyAppointmentItem(); row.setEntityNo(root.getEntityNo());

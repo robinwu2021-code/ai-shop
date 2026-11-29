@@ -14,13 +14,15 @@ public class BtyAppointment extends BaseEntity {
     /** 预约单状态（定稿注释的取值）：新写的 SQL 与代码引用本常量。 */
     public static final String HELD = "HELD";
     public static final String CONFIRMED = "CONFIRMED";
-    public static final String CHECKED_IN = "CHECKED_IN";
+    public static final String ARRIVED = "ARRIVED";
     /** 存在门店交易库 {@code ord_appointment}（TDD-美业域迁移新库 §2.6 第 1 项）；预约类型固定 SERVICE（餐饮订位是 TABLE）。共用表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
     public BtyAppointment() {
         setTenantNo("MAIN");
     }
     /** 预约类型：美业服务预约（同表的餐饮订位是 TABLE）。 */
     private String appointmentKind = "SERVICE";
+    /** 人数：美业一个预约服务一位顾客（交易库设计的人数列，默认 0 会让人数统计失真；美业-预约功能 Y4）。 */
+    private Integer partySize = 1;
     /** 可信经营主体数据域。 */
     private String entityNo;
     /** 预约号。 */

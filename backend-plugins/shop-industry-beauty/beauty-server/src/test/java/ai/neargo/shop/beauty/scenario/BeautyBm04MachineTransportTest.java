@@ -1299,7 +1299,7 @@ class BeautyBm04MachineTransportTest {
                     new ArrivalVO(
                             "A",
                             2,
-                            "CHECKED_IN",
+                            "ARRIVED",
                             TIME,
                             "ON_TIME",
                             TIME,
@@ -1310,7 +1310,7 @@ class BeautyBm04MachineTransportTest {
                     new MyArrivalVO(
                             "A",
                             2,
-                            "CHECKED_IN",
+                            "ARRIVED",
                             TIME,
                             "ON_TIME",
                             TIME,

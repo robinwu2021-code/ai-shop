@@ -500,7 +500,7 @@ class BeautyClaimedGuestResourceIT extends CheckoutFlowFixture {
                                                         null),
                                                 value(reserved, "revision")),
                                         "arrival-" + sku));
-        assertThat(value(arrived, "status")).isEqualTo("CHECKED_IN");
+        assertThat(value(arrived, "status")).isEqualTo("ARRIVED");
         long revision =
                 number("SELECT version FROM ord_appointment WHERE appointment_no=?", appointment);
         return new Scenario(

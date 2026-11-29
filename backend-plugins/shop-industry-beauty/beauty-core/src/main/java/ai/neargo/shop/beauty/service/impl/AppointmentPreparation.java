@@ -229,7 +229,7 @@ public final class AppointmentPreparation {
                 var root = target == null ? createRoot(preview) : db.lock(target);
                 AppointmentPersistence.require(root.getVersion() == expected || target == null && expected == 0);
                 boolean reception = "RECEPTION_CHANGE".equals(action);
-                AppointmentPersistence.require(reception ? "CHECKED_IN".equals(root.getStatus())
+                AppointmentPersistence.require(reception ? "ARRIVED".equals(root.getStatus())
                         && db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo()) == 0
                         : "HELD".equals(root.getStatus()) || "CONFIRMED".equals(root.getStatus()));
                 if (target != null) {

@@ -198,7 +198,7 @@ public final class ReceptionCoordinator {
             verifyArrangement(root, evidence);
             AppointmentPersistence.require(db.roots.markArrived(root.getEntityNo(), root.getStoreNo(),
                     root.getAppointmentNo(), root.getVersion(), "CONFIRMED", arriveAt, actor, now()) == 1);
-            publish(root, observed, root.getVersion() + 1, "CHECKED_IN");
+            publish(root, observed, root.getVersion() + 1, "ARRIVED");
             return null;
         }, (op, ignored) -> {
             AppointmentPersistence.require(sameWalkIn(observed, op));
@@ -212,7 +212,7 @@ public final class ReceptionCoordinator {
      * 不再靠操作日志认）。别的接待先标了到店的话，到店时刻对不上，这次不会冒领。
      */
     private boolean arrived(BtyAppointment root, long revision, LocalDateTime arriveAt) {
-        return "CHECKED_IN".equals(root.getStatus()) && root.getVersion() == revision + 1
+        return "ARRIVED".equals(root.getStatus()) && root.getVersion() == revision + 1
                 && arriveAt != null && arriveAt.equals(root.getCheckedInAt());
     }
     private WalkInVO closeReleasedWalkIn(BtyReceptionOperation observed) {
@@ -395,13 +395,13 @@ public final class ReceptionCoordinator {
             if (challenge != null) { challenge(root, challenge, at); }
             AppointmentPersistence.require(db.roots.markArrived(root.getEntityNo(), root.getStoreNo(),
                     root.getAppointmentNo(), revision, "CONFIRMED", at, actor, at) == 1);
-            publish(root, op, revision + 1, "CHECKED_IN");
+            publish(root, op, revision + 1, "ARRIVED");
             return arrivalResult(root, revision, at, op);
         }, (row, result) -> { complete(row, result); return result; }, this::arrivalOrConflict);
     }
     private ArrivalVO arrivalResult(BtyAppointment root, long revision, LocalDateTime at, BtyReceptionOperation op) {
         String timing = at.isBefore(root.getStartAt()) ? "EARLY" : at.equals(root.getStartAt()) ? "ON_TIME" : "LATE";
-        return new ArrivalVO(root.getAppointmentNo(), revision + 1, "CHECKED_IN", at.atOffset(ZoneOffset.UTC),
+        return new ArrivalVO(root.getAppointmentNo(), revision + 1, "ARRIVED", at.atOffset(ZoneOffset.UTC),
                 timing, root.getStartAt().atOffset(ZoneOffset.UTC), root.getEndAt().atOffset(ZoneOffset.UTC),
                 op.getOperationNo(), "SUCCEEDED");
     }

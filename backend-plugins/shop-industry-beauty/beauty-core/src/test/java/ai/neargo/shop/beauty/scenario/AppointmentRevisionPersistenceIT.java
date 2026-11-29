@@ -63,7 +63,7 @@ class AppointmentRevisionPersistenceIT extends BeautyExecutionFixture {
         runner().run(context -> {
             sql.update("UPDATE ord_appointment SET version=1 WHERE appointment_no='A'");
             assertThat(apply(context, "P1", 1L, "CHANGE", "CH1")).isEqualTo(0); // 预约单已变
-            sql.update("UPDATE ord_appointment SET version=0, status='CHECKED_IN' WHERE appointment_no='A'");
+            sql.update("UPDATE ord_appointment SET version=0, status='ARRIVED' WHERE appointment_no='A'");
             assertThat(apply(context, "P1", 1L, "CHANGE", "CH1")).isEqualTo(0); // 已到店只能「到店后改」
             assertThat(apply(context, "P1", 1L, "RECEPTION_CHANGE", "CH1")).isEqualTo(1);
         });

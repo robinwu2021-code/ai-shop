@@ -50,6 +50,8 @@ public class BtyAppointmentArrangement extends BaseEntity {
     private Long basedOnRevision;
     /** 这次变更做什么：CREATE、CHANGE、RECEPTION_CHANGE、CANCEL、NO_SHOW。 */
     private String action;
+    /** 本版人数：美业固定 1（美业-预约功能 Y4）。 */
+    private Integer partySize = 1;
     private String frozenPlan;
     private String planHash;
     /** 变更号：这次变更对外的编号（出参的 operationNo）；资源命令按它归到这一版。 */

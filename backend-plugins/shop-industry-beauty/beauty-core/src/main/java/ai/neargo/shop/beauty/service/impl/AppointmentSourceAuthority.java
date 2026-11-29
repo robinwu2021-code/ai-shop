@@ -55,7 +55,7 @@ public final class AppointmentSourceAuthority {
                     && command.getChangeNo().equals(gate.getOperationNo())
                     && locked.getVersion() == b.sourceRevision());
             if ("RECEPTION_CHANGE".equals(operation.getAction())) {
-                AppointmentPersistence.require("CHECKED_IN".equals(locked.getStatus())
+                AppointmentPersistence.require("ARRIVED".equals(locked.getStatus())
                         && db.roots.countWorkOrders(b.entityNo(), b.storeNo(), b.sourceNo()) == 0);
             } else if ("CHANGE".equals(operation.getAction())) {
                 AppointmentPersistence.require("CONFIRMED".equals(locked.getStatus()));

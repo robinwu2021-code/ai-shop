@@ -662,7 +662,7 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
         var appointment = db.root(root.order().getAppointmentNo());
         require(appointment != null && root.order().getEntityNo().equals(appointment.getEntityNo())
                 && root.order().getStoreNo().equals(appointment.getStoreNo())
-                && "CHECKED_IN".equals(appointment.getStatus())
+                && "ARRIVED".equals(appointment.getStatus())
                 && appointment.getHoldNo().equals(evidence.hold().holdNo())
                 && "CONFIRMED".equals(evidence.hold().status())
                 && "MAIN".equals(holdBinding.tenantNo())
