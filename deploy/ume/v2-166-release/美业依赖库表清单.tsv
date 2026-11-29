@@ -1,0 +1,96 @@
+分组	表	.61 所在新库	设计库	设计去向	拆库处置	状态
+美业自有·交易库	ord_appointment	n_trade_v2/n_trade_full	n_trade	n_trade.ord_appointment		✅ 设计表，.61 已建
+美业自有·交易库	ord_appointment_item	n_trade_v2/n_trade_full	n_trade	n_trade.ord_appointment_item		✅ 设计表，.61 已建
+美业自有·交易库	ord_appointment_revision	n_trade_v2/n_trade_full	n_trade	n_trade.ord_appointment_revision		✅ 设计表，.61 已建
+美业自有·交易库	ord_appointment_command	n_trade_v2/n_trade_full	n_trade	n_trade.ord_appointment_command		✅ 设计表，.61 已建
+美业自有·行业库	bty_reception_operation	n_industry	n_industry	n_industry.bty_reception_operation	并入	✅ 设计表，.61 已建
+美业自有·行业库	bty_arrival_challenge	n_industry	n_industry	n_industry.bty_arrival_challenge	并入	✅ 设计表，.61 已建
+美业自有·行业库	bty_guest_claim_receipt	n_industry	n_industry	n_industry.bty_guest_claim_receipt	并入	✅ 设计表，.61 已建
+美业自有·行业库	bty_work_order	n_industry	n_industry	n_industry.bty_work_order	并入	✅ 设计表，.61 已建
+美业自有·行业库	bty_service_task	n_industry	n_industry	n_industry.bty_service_task	并入	✅ 设计表，.61 已建
+美业自有·行业库	bty_service_step	n_industry	n_industry	n_industry.bty_service_step	保留	✅ 设计表，.61 已建
+美业自有·行业库	bty_service_submission	n_industry	n_industry	n_industry.bty_service_submission	并入	✅ 设计表，.61 已建
+美业自有·行业库	bty_trade_binding	n_industry	n_industry	n_industry.bty_trade_binding	并入	✅ 设计表，.61 已建
+美业自有·行业库	bty_source_observation	n_industry	n_industry	n_industry.bty_source_observation	并入	✅ 设计表，.61 已建
+美业自有·行业库	bty_source_allocation_guard	n_industry	n_industry	n_industry.bty_source_allocation_guard	并入	✅ 设计表，.61 已建
+美业自有·行业库	bty_service_execution_fence	n_industry	n_industry	n_industry.bty_service_execution_fence	并入	✅ 设计表，.61 已建
+美业自有·行业库	bty_service_execution_stock_intent	n_industry	n_industry	n_industry.bty_service_execution_stock_intent	退役	✅ 设计表，.61 已建
+美业自有·行业库	ind_assignment	n_industry	n_industry	n_industry.ind_assignment		✅ 设计表，.61 已建
+美业自有·行业库	ind_store_policy	n_industry	n_industry	n_industry.ind_store_policy		✅ 设计表，.61 已建
+美业自有·行业库	ind_config_revision	n_industry	n_industry	n_industry.ind_config_revision		✅ 设计表，.61 已建
+美业自有·主库旧表	bty_appointment_operation	n_trade_v2	—	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）	并入	⚠ 非设计表，.61 新库有
+宿主·资源预约	mch_resource	—	—	rsv_resource	改归属	✗ 只在旧库 ai_shop_ume
+宿主·资源预约	mch_schedule_rule	—	—	rsv_schedule_rule	改归属	✗ 只在旧库 ai_shop_ume
+宿主·资源预约	mch_personnel_skill	—	—	rsv_personnel_skill	改归属	✗ 只在旧库 ai_shop_ume
+宿主·资源预约	mch_resource_bucket	—	—	rsv_resource_bucket	改归属	✗ 只在旧库 ai_shop_ume
+宿主·资源预约	mch_booking_owner	—	—	rsv_booking	并入	✗ 只在旧库 ai_shop_ume
+宿主·资源预约	mch_booking_hold	—	—	rsv_booking	改归属	✗ 只在旧库 ai_shop_ume
+宿主·资源预约	mch_booking_hold_unit	—	—	rsv_booking_unit	改归属	✗ 只在旧库 ai_shop_ume
+宿主·资源预约	mch_resource_command	—	—	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）	并入	✗ 只在旧库 ai_shop_ume
+宿主·资源预约	mch_resource_occupation	—	—	rsv_booking	并入	✗ 只在旧库 ai_shop_ume
+宿主·资源预约	mch_resource_occupation_unit	—	—	rsv_booking_unit	并入	✗ 只在旧库 ai_shop_ume
+宿主·资源预约	mch_resource_occupation_segment	—	—	rsv_booking_segment	改归属	✗ 只在旧库 ai_shop_ume
+宿主·资源预约	mch_resource_occupation_bucket	—	—	rsv_resource_bucket	并入	✗ 只在旧库 ai_shop_ume
+宿主·人员与门店	mch_entity	n_platform	n_platform	n_platform.mch_entity	保留	✅ 设计表，.61 已建
+宿主·人员与门店	mch_store	n_platform	n_platform	n_platform.mch_store	保留	✅ 设计表，.61 已建
+宿主·人员与门店	mch_personnel	n_platform	n_platform	n_platform.mch_personnel	保留	✅ 设计表，.61 已建
+宿主·人员与门店	mch_personnel_store	n_platform	n_platform	n_platform.mch_personnel_store	保留	✅ 设计表，.61 已建
+宿主·人员与门店	mch_personnel_position	n_platform	n_platform	n_platform.mch_personnel_position	保留	✅ 设计表，.61 已建
+宿主·人员与门店	mch_account_no	—	—	—		✗ 只在旧库 ai_shop_ume
+宿主·操作员权限	mch_account	n_platform	n_platform	n_platform.mch_account	保留	✅ 设计表，.61 已建
+宿主·操作员权限	mch_grant	n_platform	n_platform	n_platform.mch_grant		✅ 设计表，.61 已建
+宿主·操作员权限	mch_group	n_platform	n_platform	n_platform.mch_group		✅ 设计表，.61 已建
+宿主·操作员权限	mch_role	n_platform	n_platform	n_platform.mch_role	保留	✅ 设计表，.61 已建
+宿主·操作员权限	mch_role_point	n_platform	n_platform	n_platform.mch_role_point	新建	✅ 设计表，.61 已建
+宿主·操作员权限	mch_store_role	—	—	mch_grant（范围 = 门店）	并入	✗ 只在旧库 ai_shop_ume
+宿主·项目与目录	prd_goods	n_trade_v2/n_trade_full	n_trade	n_trade.prd_goods	保留	✅ 设计表，.61 已建
+宿主·项目与目录	prd_goods_revision	n_trade_v2/n_trade_full	n_trade	n_trade.prd_goods_revision	保留	✅ 设计表，.61 已建
+宿主·项目与目录	prd_sku	n_trade_v2/n_trade_full	n_trade	n_trade.prd_sku	保留	✅ 设计表，.61 已建
+宿主·项目与目录	prd_store_sku	n_trade_v2/n_trade_full	n_trade	n_trade.prd_store_sku		✅ 设计表，.61 已建
+宿主·项目与目录	prd_store_catalog	n_trade_v2/n_trade_full	n_trade	n_trade.prd_store_catalog	保留	✅ 设计表，.61 已建
+宿主·项目与目录	prd_service_definition	n_trade_v2/n_trade_full	n_trade	n_trade.prd_service_definition		✅ 设计表，.61 已建
+宿主·结账与手工准入	ord_order	n_trade_v2/n_trade_full	n_trade	n_trade.ord_order	保留	✅ 设计表，.61 已建
+宿主·结账与手工准入	ord_sub_order	n_trade_v2/n_trade_full	n_trade	n_trade.ord_sub_order	保留	✅ 设计表，.61 已建
+宿主·结账与手工准入	ord_item	n_trade_v2/n_trade_full	n_trade	n_trade.ord_item	保留	✅ 设计表，.61 已建
+宿主·结账与手工准入	ord_status_log	—	—	基础能力库统一审计	并入	✗ 只在旧库 ai_shop_ume
+宿主·结账与手工准入	ord_checkout_quote	—	—	ord_price_quote(+line、allocation)（报价只留一套）	并入	✗ 只在旧库 ai_shop_ume
+宿主·结账与手工准入	ord_checkout_line	—	—	ord_item	并入	✗ 只在旧库 ai_shop_ume
+宿主·结账与手工准入	ord_checkout_operation	—	—	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）	并入	✗ 只在旧库 ai_shop_ume
+宿主·结账与手工准入	ord_checkout_payment_request	—	—	ord_payment（待付是收款记录的状态）	并入	✗ 只在旧库 ai_shop_ume
+宿主·结账与手工准入	ord_checkout_confirmation	—	—	不建表（下单结账的防重由应用层做）	并入	✗ 只在旧库 ai_shop_ume
+宿主·结账与手工准入	ord_create_intent	—	—	不建表（下单结账的防重由应用层做）（下单结账操作）	并入	✗ 只在旧库 ai_shop_ume
+宿主·结账与手工准入	ord_payment_resolution	—	—	ord_payment	并入	✗ 只在旧库 ai_shop_ume
+宿主·结账与手工准入	ord_manual_service_admission	—	—	ord_execution	并入	✗ 只在旧库 ai_shop_ume
+宿主·结账与手工准入	ord_after_sale	n_trade_v2/n_trade_full	n_trade	n_trade.ord_after_sale	保留	✅ 设计表，.61 已建
+宿主·结账与手工准入	ord_refund_execution	—	—	ord_after_sale	并入	✗ 只在旧库 ai_shop_ume
+宿主·结账与手工准入	ord_points_refund_execution	—	—	ord_refund_obligation（积分退还是退款义务的一种）	并入	✗ 只在旧库 ai_shop_ume
+宿主·结账与手工准入	pay_no	—	—	—		✗ 只在旧库 ai_shop_ume
+宿主·内嵌支付	pay_app	—	—	sys_open_app	保留	✗ 只在旧库 ai_shop_ume
+宿主·内嵌支付	pay_checkout_session	n_pay	n_pay	n_pay.pay_checkout_session	保留	✅ 设计表，.61 已建
+宿主·内嵌支付	pay_order	n_pay	n_pay	n_pay.pay_order	保留	✅ 设计表，.61 已建
+宿主·内嵌支付	pay_order_id	—	—	—		✗ 只在旧库 ai_shop_ume
+宿主·内嵌支付	pay_qr_code	—	—	pay_collection_entry（二维码、店长码都是收款入口的一种）	并入	✗ 只在旧库 ai_shop_ume
+宿主·服务执行	ord_service_execution	—	—	ord_execution	改归属	✗ 只在旧库 ai_shop_ume
+宿主·服务执行	ord_service_execution_unit	—	—	ord_fulfillment_unit	保留	✗ 只在旧库 ai_shop_ume
+宿主·服务执行	ord_service_execution_action	—	—	基础能力库统一审计	并入	✗ 只在旧库 ai_shop_ume
+宿主·耗材保留	prd_execution_retention	—	—	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	退役	✗ 只在旧库 ai_shop_ume
+宿主·耗材保留	prd_stock_lock	n_trade_v2/n_trade_full	n_trade	n_trade.prd_stock_lock	保留	✅ 设计表，.61 已建
+宿主·耗材保留	prd_stock_restore	—	—	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	退役	✗ 只在旧库 ai_shop_ume
+宿主·耗材保留	inv_execution_retention_claim	—（在 ai_shop_ume_inv）	—	inv_reservation（占用只留一种）	并入	✗ 只在独立旧库
+宿主·耗材保留	inv_reservation	n_inventory	n_inventory	n_inventory.inv_reservation	保留	✅ 设计表，.61 已建
+宿主·耗材保留	inv_reservation_line	n_inventory	n_inventory	n_inventory.inv_reservation_line	保留	✅ 设计表，.61 已建
+宿主·耗材保留	inv_outbound_order	—（在 ai_shop_ume_inv）	—	inv_document	并入	✗ 只在独立旧库
+宿主·耗材保留	inv_outbound_line	—（在 ai_shop_ume_inv）	—	inv_document_line	并入	✗ 只在独立旧库
+宿主·耗材保留	inv_ledger	n_inventory	n_inventory	n_inventory.inv_ledger	保留	✅ 设计表，.61 已建
+宿主·耗材保留	inv_stock_balance	n_inventory	n_inventory	n_inventory.inv_stock_balance	保留	✅ 设计表，.61 已建
+宿主·耗材保留	inv_owner	n_inventory	n_inventory	n_inventory.inv_owner	保留	✅ 设计表，.61 已建
+宿主·耗材保留	inv_refund_restore	—（在 ai_shop_ume_inv）	—	inv_document_line	并入	✗ 只在独立旧库
+宿主·耗材保留	inv_return_receipt	—（在 ai_shop_ume_inv）	—	inv_document_line	并入	✗ 只在独立旧库
+宿主·顾客与登记	mbr_guest_registration	n_member	n_member	n_member.mbr_guest_registration	保留	✅ 设计表，.61 已建
+宿主·顾客与登记	mbr_identity_ticket	—	—	平台基础库 auth_ticket	并入	✗ 只在旧库 ai_shop_ume
+宿主·顾客与登记	mbr_member	n_member	n_member	n_member.mbr_member	保留	✅ 设计表，.61 已建
+宿主·顾客与登记	mbr_store_profile	n_member	n_member	n_member.mbr_store_profile	保留	✅ 设计表，.61 已建
+宿主·顾客与登记	mbr_scope_member	—	—	mbr_member（带范围）	并入	✗ 只在旧库 ai_shop_ume
+宿主·顾客与登记	mbr_scope_legacy_link	—	—	过渡	退役	✗ 只在旧库 ai_shop_ume
+宿主·防重与事件	sys_idempotent	n_platform/n_trade_v2	—	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）	退役	⚠ 非设计表，.61 新库有
+宿主·防重与事件	sys_outbox	n_common	n_common	n_common.sys_outbox	改归属	✅ 设计表，.61 已建
