@@ -1,0 +1,1039 @@
+表	归类	设计库	.61 新库所在	.61 新库行数	旧库 ai_shop_ume 有	代码模块	拆库清单处置	拆库清单去向
+agr_agreement_consent	设计表·代码未用	n_platform	n_platform	0				
+agr_agreement_version	设计表·代码未用	n_platform	n_platform	0				
+approval_link	非设计·代码在用·仅旧库			0	是	shop-opskit	改归属	sys_approval
+auth_ticket	设计表·代码在用	n_platform	n_platform	0		shop-core,shop-gateway		
+biz_print_fact	非设计·代码在用·仅旧库			0	是	shop-core	保留	biz_print_fact
+bty_appointment_operation	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-beauty	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+bty_arrival_challenge	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	账号认证库 auth_ticket（用途 = 到店核验）
+bty_guest_claim_receipt	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	会员营销库 mbr_guest_registration
+bty_reception_operation	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+bty_service_execution_fence	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	ord_execution
+bty_service_execution_stock_intent	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	退役	库存桥接指令
+bty_service_step	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	保留	bty_service_step
+bty_service_submission	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	ord_execution
+bty_service_task	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	ord_fulfillment_unit（服务任务即服务执行单元）
+bty_source_allocation_guard	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	ord_fulfillment_unit
+bty_source_observation	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	ord_fulfillment_unit
+bty_trade_binding	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	ord_fulfillment_unit（服务任务即服务执行单元）
+bty_work_order	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	ord_visit
+chn_account	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+chn_catalog_scope	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+chn_connection	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+chn_order	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+chn_resource_mapping	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+cim_account	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	保留	cim_account
+cim_after_sale_line_link	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	ord_item
+cim_after_sale_link	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	ord_after_sale（平台售后号、平台侧状态）
+cim_after_sale_revision	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	ord_sub_order
+cim_authorization_revision	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库统一审计
+cim_availability_publication	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	任务库 job_log
+cim_catalog_scope	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	保留	cim_catalog_scope
+cim_catalog_snapshot	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	任务库 job_log
+cim_catalog_source	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	cim_catalog_scope（同步范围：含来源、策略与选品）
+cim_certificate_handle	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	密钥库 sec_secret_blob
+cim_connection_revision	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库统一审计
+cim_fulfillment_line_link	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	ord_item
+cim_fulfillment_link	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	ord_fulfillment（平台侧的履约号、骑手、回传状态是履约单的属性）
+cim_inbound_event	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等） + 原文留存（基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等））
+cim_inbound_receipt	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库的公共事件
+cim_operation	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）（库内统一事件发件）
+cim_operation_attempt	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库的公共事件
+cim_order_line_link	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	ord_item（外部行号作为订单行属性）
+cim_order_link	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	保留	cim_order
+cim_order_revision	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	ord_sub_order
+cim_product_profile	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库 sys_dict_item（字典类型“渠道产品”）
+cim_provider	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库 sys_dict_item（字典类型“渠道产品”，能力定义放属性）
+cim_redemption_item	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	保留	ord_payment_redemption_item
+cim_redemption_link	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	ord_payment（外部凭证核销是一种收款方式）
+cim_redemption_preview	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	ord_payment
+cim_redemption_reversal	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	ord_payment
+cim_request_journal	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+cim_resource_mapping	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	保留	cim_resource_mapping
+cim_resource_mapping_revision	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库统一审计
+cim_source_notice	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库的公共事件
+cim_source_withdrawal	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库的公共事件
+cim_statement	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	支付库 stl_settlement
+cim_statement_line	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	支付库 stl_settlement_line
+cim_store_connection	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	保留	cim_connection
+cim_sync_policy	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	cim_catalog_scope（同步范围：含来源、策略与选品）
+cim_sync_run	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	任务库 job_log（同步是一次任务运行，结果记在资源映射上）
+cim_sync_run_item	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	任务库 job_log（同步是一次任务运行，结果记在资源映射上）
+cim_tax_source_notice	非设计·代码在用·仅旧库			0	是	shop-commerce-integration	并入	基础能力库的公共事件
+cmt_arrival_batch	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+cmt_community	非设计·代码在用·仅旧库			0	是	shop-core	保留	cmt_community
+cmt_community_apply	非设计·代码在用·仅旧库			0	是	shop-core	退役	由独立的审核与工单服务承担（通过后由它编排建小区），本库不建表
+cmt_period	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+cmt_pickup_point	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0	是	shop-core	保留	cmt_pickup_point
+cnt_content	设计表·代码未用	n_member	n_member	0				
+cnt_material	非设计·代码在用·仅旧库			0	是	shop-core	并入	cnt_content
+cnt_post	非设计·代码在用·仅旧库			0	是	shop-core	改归属	cnt_content
+cnt_question	非设计·代码在用·仅旧库			0	是	shop-core	并入	cnt_content
+cnt_ranking	非设计·代码在用·仅旧库			0	是	shop-core	并入	prd_topic
+commerce_event_inbox	非设计·代码在用·新库有		n_platform	58	是	commerce	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）
+commerce_expiry_notice	非设计·代码在用·仅旧库			0	是	commerce	并入	notify_message + notify_delivery（向一个人发一条，不是批量推送）
+commerce_outbox	非设计·代码在用·新库有		n_platform	91	是	commerce	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）
+ent_code_token	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_code_token
+ent_grant	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_grant
+ent_instance	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_instance
+ent_issue_batch	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_issue_batch
+ent_issue_policy	非设计·代码在用·仅旧库			0	是	pay	并入	pmt_quota
+ent_issue_recipient	非设计·代码在用·仅旧库			0	是	pay	并入	pmt_quota
+ent_ledger	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_ledger
+ent_legacy_coupon_issue	非设计·代码在用·仅旧库			0	是	pay	退役	券迁入卡券的过渡表，迁完退役
+ent_legacy_coupon_operation	非设计·代码在用·仅旧库			0	是	pay	退役	券迁入卡券的过渡表，迁完退役
+ent_migration_alias	非设计·代码在用·仅旧库			0	是	pay	退役	券迁入卡券的过渡表，迁完退役
+ent_migration_asset	非设计·代码在用·仅旧库			0	是	pay	退役	券迁入卡券的过渡表，迁完退役
+ent_migration_import	非设计·代码在用·仅旧库			0	是	pay	退役	券迁入卡券的过渡表，迁完退役
+ent_migration_plan	非设计·代码在用·仅旧库			0	是	pay	退役	券迁入卡券的过渡表，迁完退役
+ent_migration_return	非设计·代码在用·仅旧库			0	是	pay	退役	券迁入卡券的过渡表，迁完退役
+ent_migration_stage	非设计·代码在用·仅旧库			0	是	pay	退役	券迁入卡券的过渡表，迁完退役
+ent_migration_usage	非设计·代码在用·仅旧库			0	是	pay	退役	券迁入卡券的过渡表，迁完退役
+ent_owner_registry	非设计·代码在用·仅旧库			0	是	pay	退役	券与储值迁入卡券后的过渡表
+ent_period_bucket	非设计·代码在用·仅旧库			0	是	pay	并入	pmt_quota
+ent_sale_reservation	非设计·代码在用·仅旧库			0	是	pay	并入	pmt_reservation
+ent_template	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_template
+ent_template_scope	设计表·代码未用	n_member	n_member	0			并入	pmt_activity_scope（承接卡券模板版本范围）
+ent_template_version	非设计·代码在用·仅旧库			0	是	pay	并入	ent_template（每行就是一版，带版本号、状态、生效起止）
+ent_usage	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_usage
+ent_use_allocation	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_use_allocation
+ent_use_intent	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_use_intent
+ent_use_proposal	非设计·代码在用·仅旧库			0	是	pay	并入	ent_use_intent
+ent_use_reversal	非设计·代码在用·仅旧库			0	是	pay	保留	ent_use_reversal
+file_export	设计表·代码未用	n_service	n_service	48				
+file_media_asset	设计表·代码未用	n_service	n_service	0				
+file_short_link	设计表·代码未用	n_service	n_service	0				
+flyway_schema_history	非设计·代码在用·新库有		n_common/n_secret/n_pay_merchant/n_pay/n_service	69	是	pay	不迁入	新库用新的基线与迁移历史
+fnb_action_log	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	基础能力库统一审计
+fnb_banquet_attendance_confirmation	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	保留	fnb_banquet_attendance_confirmation
+fnb_banquet_plan	设计表·代码未用	n_industry	n_industry	0	是		保留	fnb_banquet_plan
+fnb_bundle	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_sku（组合商品是 SKU 的一种，带配置版本）
+fnb_bundle_choice	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	prd_bundle_choice
+fnb_bundle_group	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	prd_bundle_group
+fnb_business_command	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+fnb_business_day	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	ord_business_day
+fnb_business_organization	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	mbr_organization
+fnb_business_share_plan	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	ord_split_plan
+fnb_capacity_claim	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	并入	mch_booking_unit
+fnb_cart_delivery	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	trd_cart
+fnb_cash_count	非设计·代码不用·新库有		n_trade_v2	0	是		并入	pay_cash_entry
+fnb_cash_entry	非设计·代码不用·新库有		n_trade_v2	0	是		改归属	pay_cash_entry
+fnb_cash_payment_link	非设计·代码不用·新库有		n_trade_v2	0	是		并入	pay_cash_entry（一笔收款就是一条现金收支）
+fnb_cash_shift	非设计·代码不用·新库有		n_trade_v2	0	是		改归属	pay_cash_shift
+fnb_channel_import_guard	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	cim_order
+fnb_channel_order_source	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	cim_order
+fnb_channel_party	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	一张渠道参与方表（并入 cim_connection）
+fnb_charge_intent	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_payment
+fnb_check	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	ord_visit
+fnb_check_batch_membership	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_visit_line（批次归属可由行归属得出）
+fnb_check_cart	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	trd_cart
+fnb_check_cart_item	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	trd_cart_item
+fnb_check_freeze	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_visit（冻结是账单的状态）
+fnb_check_line_membership	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	ord_visit_line
+fnb_check_relation	非设计·代码不用·新库有		n_trade_v2	0	是		并入	ord_visit（并入了哪张、从哪张拆出是到店单的两个属性；操作人与原因进统一审计）
+fnb_close_adjustment	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	pay_exception（结后调整是异常处理的一种）
+fnb_close_balance	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	支付库 stl_settlement_line
+fnb_close_exception	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	支付库 pay_exception
+fnb_close_run	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	支付库 stl_settlement（类型 = 日结）
+fnb_core_line_allocation	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	不再需要：菜品行直接挂 ord_item
+fnb_core_order_binding	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	不再需要：批次即子订单，无须绑定表
+fnb_course	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	保留	fnb_course
+fnb_custody	设计表·代码在用	n_industry	n_industry	0		shop-industry-food		
+fnb_custody_entry	非设计·代码不用·新库有		n_trade_v2	0	是		并入	ord_custody_movement
+fnb_custody_movement	设计表·代码在用	n_industry	n_industry	0		shop-industry-food		
+fnb_dining_device	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	mch_store_device
+fnb_dish	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_goods
+fnb_dish_option_group	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_spec_usage（使用方 = 商品）
+fnb_edge_lease	非设计·代码不用·新库有		n_trade_v2	0	是		并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+fnb_external_mapping	非设计·代码不用·新库有		n_trade_v2	0	是		并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+fnb_fee_contract_claim	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_price_quote_allocation
+fnb_fee_source_binding	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_price_quote_allocation
+fnb_flyway_history	非设计·代码不用·新库有		n_trade_v2	38	是		不迁入	新库用新的基线与迁移历史
+fnb_guest_session	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	guest_session
+fnb_identity_authorization	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	guest_session
+fnb_identity_operation	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+fnb_integration_exception	非设计·代码不用·新库有		n_trade_v2	0	是		并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+fnb_kds_subscription	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	保留	fnb_kds_subscription
+fnb_kds_voice_command	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	并入	fnb_kds_event
+fnb_kitchen_event	设计表·代码在用	n_industry	n_industry	0		shop-industry-food		
+fnb_kitchen_task	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	并入	ord_execution（出品任务是工位的一次执行）
+fnb_kitchen_ticket	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	保留	fnb_kitchen_ticket
+fnb_menu	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	门店交易库 prd_store_catalog（门店目录，带类型与门店）
+fnb_menu_category	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	prd_store_category
+fnb_menu_channel_binding	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	cim_resource_mapping
+fnb_menu_context	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_store_catalog
+fnb_menu_exception	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_catalog_schedule
+fnb_menu_item	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	prd_catalog_item
+fnb_menu_item_option_group	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_catalog_item
+fnb_menu_item_sku	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	保留	prd_catalog_item_sku
+fnb_menu_schedule	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	保留	prd_catalog_schedule
+fnb_menu_store	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_store_catalog（先按单店：各店各自维护目录，连锁共用的是商品与 SKU）
+fnb_metric_definition	非设计·代码不用·新库有		n_trade_v2	0	是		改归属	rpt_metric_definition
+fnb_modifier	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_sku + prd_spec_value（加料本身是可售 SKU）
+fnb_modifier_component	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_bundle_choice
+fnb_offline_audit	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	基础能力库统一审计
+fnb_offline_challenge	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	mch_store_device（登记中的密钥是它的一个状态）
+fnb_offline_draft	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	ord_offline_draft
+fnb_offline_line	非设计·代码不用·新库有		n_trade_v2	0	是		并入	ord_offline_draft（行已在草稿载荷里）
+fnb_offline_signer	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	mch_store_device（设备密钥是设备的属性）
+fnb_offline_writer	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	mch_store_device
+fnb_operation_case	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	独立的审核与工单服务
+fnb_option_group	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_spec_dim（用途 = 选配）
+fnb_option_group_item	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_spec_value
+fnb_order_batch	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_sub_order + ord_sub_order（一次下单就是一张子订单）
+fnb_order_component	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	ord_item_component
+fnb_order_line	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_item（座位、道次等作为行业扩展）
+fnb_order_modifier	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_item_component
+fnb_production_consumption	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_production_consumption_line	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_queue_notice	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	平台基础库 notify_message
+fnb_queue_ticket	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	改归属	ord_queue_ticket
+fnb_recipe	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	inv_recipe
+fnb_recipe_adjustment	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	inv_recipe_adjustment
+fnb_recipe_line	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	改归属	inv_recipe_line
+fnb_report_run	非设计·代码不用·新库有		n_trade_v2	0	是		并入	报表库 rpt_build_batch
+fnb_reservation	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	并入	ord_appointment
+fnb_reservation_preorder	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_appointment_item
+fnb_reservation_table	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	并入	mch_booking_unit（桌台就是资源）
+fnb_return	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_after_sale
+fnb_return_amendment	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_after_sale
+fnb_return_item	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_after_sale_item（出品处置作为行业扩展）
+fnb_return_stock_disposition	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_room_charge_intent	非设计·代码不用·新库有		n_trade_v2	0	是		并入	ord_payment（挂房账是一种付款方式）
+fnb_sales_quota_claim	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_stock_lock
+fnb_sales_restriction	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	保留	prd_sales_quota
+fnb_seat	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_visit_attendee（同行人可以先只有座位标签、没有具体的人）
+fnb_service_attendee	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_visit_attendee
+fnb_service_calendar	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	并入	mch_schedule_rule（营业日历）
+fnb_service_entitlement	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	保留	fnb_service_entitlement
+fnb_service_entitlement_event	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	保留	fnb_service_entitlement_event
+fnb_service_form	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_visit（自助餐、团餐是到店单的类型）
+fnb_service_form_batch	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_visit
+fnb_service_slot	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	并入	mch_resource_bucket（时段容量）
+fnb_settlement	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	不建表（下单结账的防重由应用层做）
+fnb_settlement_item	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	ord_item
+fnb_sku_station	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	prd_fulfillment_requirement
+fnb_station	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	保留	fnb_station
+fnb_stock_balance	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_stock_command	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_stock_item	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_stock_movement	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_stock_reservation	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_stock_reservation_item	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_stock_sync_config	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_stock_sync_delivery	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_stock_sync_difference	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_stock_sync_item_state	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_stock_sync_mapping	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_stock_sync_reconciliation	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	退役	餐饮自带的第二套库存账；改走库存库
+fnb_sync_batch	非设计·代码不用·新库有		n_trade_v2	0	是		并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+fnb_table	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	保留	fnb_table
+fnb_table_area	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	保留	fnb_table_area
+fnb_table_occupancy	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	并入	mch_booking（桌台占用就是资源占用，拼桌是占用方式）
+fnb_table_operation	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-food	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+fnb_table_token	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-food	并入	平台基础库 mch_store_code（桌码的签发、过期、吊销；扫码后的访客会话在 guest_session）
+ful_batch	非设计·代码在用·仅旧库			0	是	shop-core	保留	ful_batch
+ful_freight_template	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_pricing_definition（类型 = 运费）
+ful_group_pickup	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_fulfillment（类型 = 自提）
+ful_shortage_report	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_after_sale
+ful_verify_log	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_fulfillment
+geo_community	设计表·代码未用	n_service	n_service	0				
+geo_place	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	geo_place
+geo_poi_cache	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	geo_poi_cache
+ind_assignment	设计表·代码在用	n_industry	n_industry	0		shop-industry-beauty,shop-industry-food		
+ind_commission_rule	设计表·代码未用	n_industry	n_industry	0				
+ind_config_revision	设计表·代码在用	n_industry	n_industry	1		shop-industry-beauty,shop-industry-food		
+ind_store_device	设计表·代码在用	n_industry	n_industry	0		shop-industry-food		
+ind_store_policy	设计表·代码在用	n_industry	n_industry	1		shop-industry-beauty,shop-industry-food		
+inv_audit	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	基础能力库统一审计
+inv_business_profile	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_owner
+inv_client_system	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	基础能力库接入应用
+inv_command	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	退役	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+inv_count_scan	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_document_serial
+inv_daily_snapshot	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_daily_snapshot
+inv_demand_leaf	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_demand_leaf
+inv_demand_operation	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+inv_demand_plan	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_demand_plan
+inv_dispatch_adjust	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	基础能力库统一审计
+inv_dispatch_claim	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_dispatch_claim
+inv_dispatch_item	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_dispatch_item
+inv_dispatch_target	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_document_target
+inv_document	设计表·代码未用	n_inventory	n_inventory	0				
+inv_document_line	设计表·代码未用	n_inventory	n_inventory	0				
+inv_document_serial	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_document_serial
+inv_document_target	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_document_target
+inv_event_log	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	基础能力库的公共事件 四张 + 基础能力库的公共事件
+inv_event_pending	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	基础能力库的公共事件 四张 + 基础能力库的公共事件
+inv_event_subscription	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	基础能力库的公共事件 四张 + 基础能力库的公共事件
+inv_execution_retention	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_reservation（占用只留一种）
+inv_execution_retention_claim	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_reservation（占用只留一种）
+inv_food_stock_projection	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	退役	餐饮不再自带库存账，无需对账
+inv_food_stock_sync_receipt	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	退役	餐饮不再自带库存账，无需对账
+inv_food_stock_sync_session	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	退役	餐饮不再自带库存账，无需对账
+inv_inbound_line	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	保留	inv_document_line
+inv_inbound_order	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	保留	inv_document
+inv_item	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_item
+inv_item_ref	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_item_ref
+inv_ledger	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_ledger
+inv_location	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_location
+inv_outbound_line	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_document_line
+inv_outbound_order	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_document
+inv_outbox	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）
+inv_owner	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_owner
+inv_paired_transfer	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_document
+inv_production_operation	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+inv_recipe	设计表·代码未用	n_inventory	n_inventory	0				
+inv_recipe_adjustment	设计表·代码未用	n_inventory	n_inventory	0				
+inv_recipe_line	设计表·代码未用	n_inventory	n_inventory	0				
+inv_refund_restore	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_document_line
+inv_reservation	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_reservation
+inv_reservation_line	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_reservation_line
+inv_return_receipt	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_document_line
+inv_serial	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_serial
+inv_stock_balance	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_stock_balance
+inv_stock_count	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_document
+inv_stock_count_line	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_document_line
+inv_stock_count_operation	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+inv_stock_episode	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_stock_episode
+inv_stock_hold	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_reservation（占用只留一种）
+inv_stock_lot	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_stock_lot
+inv_supplier	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_supplier
+inv_target_ref	设计表·代码在用	n_inventory	n_inventory	0		inventory	保留	inv_target_ref
+inv_transfer_order	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	inv_document
+inv_uom	非设计·代码在用·仅其他旧库		ai_shop_ume_inv	0		inventory	并入	基础能力库 sys_dict_item（统一字典）
+ivc_allowance	设计表·代码在用	n_service	n_service	0	是	invoice	保留	ivc_allowance
+ivc_buyer_preference	设计表·代码在用	n_service	n_service	0	是	invoice	保留	ivc_buyer_preference
+ivc_channel_account	设计表·代码在用	n_service	n_service	0	是	invoice	保留	ivc_channel_account
+ivc_channel_account_revision	非设计·代码在用·仅旧库			0	是	invoice	并入	密钥库的密钥版本（凭据本身）与统一审计（谁在何时核验）
+ivc_channel_application	非设计·代码在用·仅旧库			0	是	invoice	并入	独立的审核与工单服务（类型 = 开票通道开通；补材料重提是申请的修订）
+ivc_channel_application_event	非设计·代码在用·仅旧库			0	是	invoice	并入	基础能力库统一审计
+ivc_channel_application_revision	非设计·代码在用·仅旧库			0	是	invoice	并入	独立的审核与工单服务
+ivc_channel_route_event	非设计·代码在用·仅旧库			0	是	invoice	并入	基础能力库统一审计
+ivc_invoice	设计表·代码在用	n_service	n_service	16	是	invoice	保留	ivc_invoice
+ivc_invoice_application	设计表·代码在用	n_service	n_service	4	是	invoice	保留	ivc_invoice_application
+ivc_invoice_application_event	非设计·代码在用·仅旧库			0	是	invoice	并入	基础能力库统一审计
+ivc_invoice_application_revision	设计表·代码在用	n_service	n_service	4	是	invoice	保留	ivc_invoice_application_revision
+ivc_invoice_delivery	非设计·代码在用·仅旧库			0	是	invoice	并入	notify_message + notify_delivery（发票送达是一条通知的一次发送）
+ivc_invoice_line	设计表·代码在用	n_service	n_service	16	是	invoice	保留	ivc_invoice_line
+ivc_number_range	设计表·代码在用	n_service	n_service	3	是	invoice	保留	ivc_number_range
+ivc_regime_profile	设计表·代码在用	n_service	n_service	0	是	invoice	保留	ivc_regime_profile
+ivc_store_item	设计表·代码在用	n_service	n_service	0	是	invoice	保留	ivc_store_item
+ivc_store_setting	非设计·代码在用·新库有		n_service	0	是	invoice	并入	mch_store（门店设置项：默认课税别、开票时机）
+ivc_transmission	设计表·代码在用	n_service	n_service	32	是	invoice	保留	ivc_transmission
+ivc_transmission_attempt	设计表·代码在用	n_service	n_service	32	是	invoice	保留	ivc_transmission_attempt
+ivc_user_carrier	设计表·代码在用	n_service	n_service	0	是	invoice	保留	ivc_user_carrier
+job_cursor	设计表·代码未用	n_job	n_job	0			新建	job_cursor
+job_definition	设计表·代码在用	n_job	n_job	4		job	保留	job_definition
+job_log	设计表·代码在用	n_job	n_job	0		job	保留	job_log
+job_run	设计表·代码在用	n_job	n_job	0		job	保留	job_run
+led_account	设计表·代码未用	n_settle	n_settle	0			新建	led_account
+led_entry	设计表·代码未用	n_settle	n_settle	0			新建	led_entry
+led_voucher	设计表·代码未用	n_settle	n_settle	0			新建	led_voucher
+lgs_carrier	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	lgs_carrier
+lgs_carrier_code	设计表·代码在用	n_service	n_service	0	是	logistics	保留	lgs_carrier_code
+lgs_channel_subscription	非设计·代码在用·仅旧库			0	是	logistics	并入	lgs_waybill（订阅状态是运单的属性）
+lgs_kd100_sub_attempt	非设计·代码在用·仅旧库			0	是	logistics	并入	lgs_waybill
+lgs_precheck_cache	非设计·代码在用·仅旧库			0	是	logistics	并入	不落库（缓存）
+lgs_push_event	非设计·代码在用·仅旧库			0	是	logistics	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）（物流回调原文）
+lgs_update_log	非设计·代码在用·仅旧库			0	是	logistics	并入	基础能力库统一审计
+lgs_waybill	设计表·代码在用	n_service	n_service	0	是	logistics,shop-core	保留	lgs_waybill
+lgs_waybill_node	设计表·代码在用	n_service	n_service	0	是	logistics,shop-core	保留	lgs_waybill_node
+lnk_short	非设计·代码在用·仅旧库			0	是	shop-core	保留	lnk_short
+mall_catalog_change	非设计·代码在用·新库有		n_platform	0		commerce		
+mall_category	设计表·代码未用	n_mall	n_platform/n_mall	6	是		保留	mall_category
+mall_end_entitlement	非设计·代码在用·新库有		n_platform	4		commerce		
+mall_fulfillment_task	设计表·代码在用	n_mall	n_mall	0	是	commerce,shop-gateway	保留	mall_fulfillment_task
+mall_offline_action	非设计·代码在用·仅旧库			0	是	commerce,shop-gateway	保留	mall_offline_payment
+mall_offline_cash_refund	非设计·代码在用·仅旧库			0	是	commerce	并入	mall_refund
+mall_offline_claim	非设计·代码在用·仅旧库			0	是	commerce,shop-gateway	并入	mall_offline_payment
+mall_offline_evidence	设计表·代码在用	n_mall	n_mall	0	是	commerce,shop-gateway	保留	mall_offline_evidence
+mall_offline_payment	设计表·代码在用	n_mall	n_mall	0		commerce,shop-gateway		
+mall_order	设计表·代码在用	n_mall	n_mall	1	是	commerce,shop-gateway	保留	mall_order
+mall_order_component	设计表·代码在用	n_mall	n_mall	1	是	commerce	保留	mall_order_component
+mall_order_item	设计表·代码在用	n_mall	n_mall	1	是	commerce	保留	mall_order_item
+mall_payment_ref	设计表·代码在用	n_mall	n_mall	1	是	commerce,shop-gateway,shop-merchant	保留	mall_payment_ref
+mall_product	设计表·代码在用	n_mall	n_platform/n_mall	12	是	commerce,shop-merchant	保留	mall_product
+mall_quote	非设计·代码在用·仅旧库			0	是	commerce	并入	mall_order
+mall_refund	设计表·代码在用	n_mall	n_mall	0	是	commerce,shop-gateway	保留	mall_refund
+mall_refund_item	设计表·代码在用	n_mall	n_mall	0	是	commerce,shop-gateway	保留	mall_refund_item
+mall_shipment	设计表·代码在用	n_mall	n_mall	0	是	commerce	保留	mall_shipment
+mall_shipment_item	设计表·代码在用	n_mall	n_mall	0		commerce	新建	mall_shipment_item
+mall_sku	设计表·代码在用	n_mall	n_platform/n_mall	28	是	commerce,shop-merchant	保留	mall_sku
+mall_sku_component	设计表·代码在用	n_mall	n_platform/n_mall	38	是	commerce,shop-merchant	保留	mall_sku_component
+mall_sku_version	设计表·代码在用	n_mall	n_platform/n_mall	30	是	commerce,shop-merchant	保留	mall_sku_version
+mbr_brand_audience_snapshot	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mbr_brand_audience_snapshot
+mbr_customer_profile	设计表·代码未用	n_member	n_member	0			新建	mbr_customer_profile
+mbr_favorite	设计表·代码在用	n_member	n_member	0		shop-core		
+mbr_guest_registration	设计表·代码在用	n_member	n_member	13	是	shop-core	保留	mbr_guest_registration
+mbr_identity_ticket	非设计·代码在用·仅旧库			0	是	shop-core	并入	平台基础库 auth_ticket
+mbr_level_rule	设计表·代码在用	n_member	n_member	0	是	shop-core	新建	mbr_level_rule
+mbr_member	设计表·代码在用	n_member	n_member	5	是	shop-core,shop-gateway	保留	mbr_member
+mbr_member_source	设计表·代码在用	n_member	n_member	4	是	shop-core,shop-gateway	保留	mbr_member_source
+mbr_member_tag	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mbr_member_tag
+mbr_organization	设计表·代码未用	n_member	n_member	0				
+mbr_reach_log	非设计·代码在用·仅旧库			0	是	shop-core	保留	mbr_reach_log
+mbr_reach_recipient	非设计·代码在用·仅旧库			0	是	shop-core	保留	mbr_reach_recipient
+mbr_reach_task	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mbr_reach_task
+mbr_scope_legacy_link	非设计·代码在用·仅旧库			0	是	shop-core	退役	过渡
+mbr_scope_member	非设计·代码在用·仅旧库			0	是	shop-core	并入	mbr_member（带范围）
+mbr_segment	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mbr_segment
+mbr_setting	非设计·代码在用·仅旧库			0	是	shop-core	保留	mbr_setting
+mbr_store_profile	设计表·代码在用	n_member	n_member	3	是	shop-core,shop-gateway	保留	mbr_store_profile
+mbr_store_view	设计表·代码未用	n_member	n_member	0				
+mbr_tag	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mbr_tag
+mbr_tag_merge_log	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
+mch_account	设计表·代码在用	n_platform	n_platform	781	是	shop-gateway,shop-merchant	保留	mch_account
+mch_admission_policy	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	支付商户库 pay_admission_policy
+mch_appointment_slot	非设计·代码在用·仅旧库			0	是	shop-merchant	退役	旧预约时段，由 mch_resource / mch_booking_* 取代
+mch_attendance	设计表·代码未用	n_platform	n_platform	0				
+mch_booking_hold	非设计·代码在用·仅旧库			0	是	shop-merchant	改归属	mch_booking
+mch_booking_hold_unit	非设计·代码在用·仅旧库			0	是	shop-merchant	改归属	mch_booking_unit
+mch_booking_owner	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	mch_booking（占用上直接记为哪张预约单或到店单、是否当前有效）
+mch_brand	设计表·代码在用	n_platform	n_platform	0	是	shop-gateway,shop-merchant	保留	mch_brand
+mch_brand_financial_change	非设计·代码在用·新库有		n_platform	0	是	shop-gateway,shop-merchant	并入	独立的审核与工单服务（含通过后的执行编排）
+mch_brand_store_binding	设计表·代码在用	n_platform	n_platform	0	是	shop-gateway,shop-merchant	保留	mch_brand_store_binding
+mch_category_license	设计表·代码在用	n_platform	n_platform	0		shop-merchant	新建	mch_category_license
+mch_debt	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	led_voucher、led_entry（按账户科目记）
+mch_debt_txn	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	led_voucher、led_entry（按账户科目记）
+mch_deposit	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	led_voucher、led_entry（按账户科目记）
+mch_deposit_txn	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	led_voucher、led_entry（按账户科目记）
+mch_end_schedule_event	非设计·代码在用·新库有		n_platform	27	是	commerce	并入	mch_store_end_grant（保留来源操作号、原因类型、规则版本）；前后时间表快照归统一审计
+mch_entity	设计表·代码在用	n_platform	n_platform	763	是	shop-app,shop-gateway,shop-merchant	保留	mch_entity
+mch_entity_apply	非设计·代码在用·新库有		n_platform	16	是	shop-core	退役	由独立的审核与工单服务承担（含申请内容、审核、通过后的执行编排），本库不建表；业务表只存审核单号
+mch_entity_creation_request	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	独立的审核与工单服务（含通过后的执行编排）
+mch_entity_plan	非设计·代码在用·新库有		n_platform	22	是	shop-gateway,shop-merchant	保留	mch_entity_plan
+mch_fulfillment_channel	非设计·代码在用·仅旧库			0	是	shop-app	保留	mch_store_fulfillment
+mch_grant	设计表·代码在用	n_platform	n_platform	20		shop-gateway,shop-merchant		
+mch_group	设计表·代码在用	n_platform	n_platform	0		shop-merchant		
+mch_hq_release	设计表·代码未用	n_platform	n_platform	0				
+mch_hq_release_store	设计表·代码未用	n_platform	n_platform	0				
+mch_login_log	设计表·代码未用	n_platform	n_platform	23	是		保留	mch_login_log
+mch_notify_pref	非设计·代码在用·仅旧库			0	是	shop-core	改归属	notify_store_setting
+mch_notify_recipient	非设计·代码在用·仅旧库			0	是	shop-core	改归属	notify_store_recipient
+mch_operating_entity	非设计·代码在用·新库有		n_platform	0	是	shop-merchant	并入	mch_entity（经营主体与法人主体是同一个对象，用户 2026-11-25 确认）
+mch_pay_service_application	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	pay_onboarding
+mch_payment_merchant	非设计·代码在用·仅旧库			0	是	shop-gateway,shop-merchant	并入	pay_merchant
+mch_payout_account	非设计·代码在用·仅旧库			0	是	shop-merchant	保留	mch_payout_account
+mch_personnel	设计表·代码在用	n_platform	n_platform	2	是	shop-merchant	保留	mch_personnel
+mch_personnel_position	设计表·代码在用	n_platform	n_platform	2	是	shop-merchant	保留	mch_personnel_position
+mch_personnel_skill	非设计·代码在用·仅旧库			0	是	shop-merchant	改归属	mch_personnel_skill
+mch_personnel_store	设计表·代码在用	n_platform	n_platform	2	是	shop-merchant	保留	mch_personnel_store
+mch_plan_offer	非设计·代码在用·仅旧库			0	是	shop-merchant	保留	mch_plan_offer
+mch_plan_purchase	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	mall_order
+mch_plan_purchase_action	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	mall_offline_payment / claim / evidence
+mch_plan_purchase_claim	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	mall_offline_payment / claim / evidence
+mch_plan_purchase_evidence	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	mall_offline_payment / claim / evidence
+mch_pos_staff_pin	设计表·代码在用	n_platform	n_platform	1	是	shop-gateway,shop-merchant	保留	mch_pos_staff_pin
+mch_qualification	设计表·代码在用	n_platform	n_platform	1	是	shop-merchant	保留	mch_qualification
+mch_resource	非设计·代码在用·仅旧库			0	是	shop-merchant	改归属	mch_resource
+mch_resource_bucket	非设计·代码在用·仅旧库			0	是	shop-merchant	改归属	mch_resource_bucket
+mch_resource_command	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+mch_resource_occupation	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	mch_booking
+mch_resource_occupation_bucket	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	由 mch_resource_bucket 计算得出
+mch_resource_occupation_segment	非设计·代码在用·仅旧库			0	是	shop-merchant	改归属	mch_booking_segment
+mch_resource_occupation_unit	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	mch_booking_unit
+mch_role	设计表·代码在用	n_platform	n_platform	14	是	shop-merchant	保留	mch_role
+mch_role_point	设计表·代码在用	n_platform	n_platform	112		shop-merchant	新建	mch_role_point
+mch_schedule_change_log	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	基础能力库统一审计
+mch_schedule_rule	非设计·代码在用·仅旧库			0	是	shop-merchant	改归属	mch_schedule_rule
+mch_service_area	非设计·代码在用·新库有		n_platform	0	是	shop-app	保留	mch_store_service_area
+mch_service_area_cell	非设计·代码在用·新库有		n_platform	0	是	shop-merchant	退役	不建表：派生的查找结构，用数据库的空间索引
+mch_session	设计表·代码在用	n_platform	n_platform	0	是	shop-gateway	保留	mch_session
+mch_settlement_designation	设计表·代码未用	n_platform	n_platform	0				
+mch_store	设计表·代码在用	n_platform	n_platform	835	是	commerce,shop-app,shop-gateway,shop-merchant	保留	mch_store
+mch_store_audit	非设计·代码在用·仅旧库			0	是	shop-merchant	退役	由独立的审核与工单服务承担，本库不建表
+mch_store_code	设计表·代码未用	n_platform	n_platform	0			新建	mch_store_code
+mch_store_device	非设计·代码不用·新库有		n_platform	0				
+mch_store_end_grant	设计表·代码在用	n_platform	n_platform	28	是	commerce,shop-merchant	保留	mch_store_end_grant
+mch_store_entity_claim	非设计·代码在用·仅旧库			0	是	shop-gateway	并入	独立的审核与工单服务（含通过后的执行编排）
+mch_store_fulfillment	设计表·代码在用	n_platform	n_platform	0		shop-gateway,shop-merchant		
+mch_store_opening_request	非设计·代码在用·新库有		n_platform	2	是	shop-merchant	并入	独立的审核与工单服务（含通过后的执行编排）
+mch_store_qrcode_print	非设计·代码在用·仅旧库			0	是	shop-merchant	退役	由独立的审核与工单服务承担，本库不建表（印刷是一张运营工单）
+mch_store_service_area	设计表·代码在用	n_platform	n_platform	0		shop-gateway,shop-merchant		
+mch_store_setting	设计表·代码未用	n_platform	n_platform	0				
+mch_subscription_account	非设计·代码在用·新库有		n_platform	20	是	commerce	保留	mch_subscription_account
+mch_subscription_conversion	非设计·代码在用·新库有		n_platform	0	是	commerce	保留	mch_subscription_conversion
+mch_subscription_conversion_item	非设计·代码在用·新库有		n_platform	3	是	commerce	保留	mch_subscription_conversion_item
+mch_subscription_credit_account	非设计·代码在用·新库有		n_platform	0	是	commerce	保留	mch_subscription_credit_account
+mch_subscription_credit_ledger	非设计·代码在用·新库有		n_platform	2	是	commerce	保留	mch_subscription_credit_ledger
+mch_subscription_credit_lot	非设计·代码在用·新库有		n_platform	0	是	commerce	保留	mch_subscription_credit_lot
+mch_subscription_migration_map	非设计·代码在用·新库有		n_platform	0	是	commerce	退役	过渡
+mch_subscription_period	非设计·代码在用·新库有		n_platform	29	是	commerce,shop-gateway	保留	mch_subscription_period
+mch_subscription_reservation	非设计·代码在用·新库有		n_platform	12	是	commerce	保留	mch_subscription_reservation
+mch_trusted_device	设计表·代码未用	n_platform	n_platform	0				
+mch_violation	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	risk_event
+mkt_attribution	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mkt_attribution
+mkt_attribution_log	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
+mkt_attribution_rule	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mkt_attribution_rule
+mkt_campaign	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	pmt_activity（作为活动类型）
+mkt_content_slot	非设计·代码在用·仅旧库			0	是	shop-core	并入	门店交易库 prd_topic
+mkt_counter_campaign_fence	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库的公共发号（sys_sequence）
+mkt_coupon	非设计·代码在用·新库有		n_platform	0	是	shop-core,shop-gateway	兼容期保留	ent_template
+mkt_coupon_issue	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	退役	旧一代券，正式库全空
+mkt_fission_campaign	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	pmt_activity（作为活动类型）
+mkt_fission_invite	非设计·代码在用·仅旧库			0	是	shop-core	保留	pmt_invite
+mkt_group_buy	非设计·代码在用·仅旧库			0	是	shop-core	改归属	pmt_group
+mkt_group_member	非设计·代码在用·仅旧库			0	是	shop-core	改归属	pmt_group_member
+mkt_quote	非设计·代码在用·仅旧库			0	是	shop-core	改归属	mkt_quote
+mkt_quote_revision	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
+mkt_request	非设计·代码在用·仅旧库			0	是	shop-core	改归属	mkt_request
+mkt_request_interest	非设计·代码在用·仅旧库			0	是	shop-core	改归属	mkt_request_interest
+mkt_store_visit	非设计·代码在用·仅旧库			0	是	shop-core	并入	mbr_store_view（到店记录，归因也读它）
+mkt_user_coupon	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	兼容期保留	ent_instance
+msg_faq	非设计·代码在用·仅旧库			0	是	shop-core	保留	msg_faq
+notify_channel	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	notify_channel
+notify_delivery	设计表·代码未用	n_service	n_service	0				
+notify_faq	设计表·代码未用	n_service	n_service	0				
+notify_message	设计表·代码在用	n_service	n_service	26	是	shop-core,shop-gateway	保留	notify_message
+notify_push_task	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	notify_push_task
+notify_push_token	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	notify_push_token
+notify_scene_channel	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	notify_scene_channel
+notify_store_recipient	设计表·代码未用	n_service	n_service	0				
+notify_store_setting	设计表·代码未用	n_service	n_service	0				
+notify_stored_value_task	非设计·代码在用·仅旧库			0	是	shop-core	并入	notify_message + notify_delivery（向一个人发一条，不是批量推送）
+notify_subscribe	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	notify_subscribe
+notify_template	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	notify_template
+notify_ticket	非设计·代码在用·仅旧库			0	是	shop-core	退役	由独立的审核与工单服务承担，本库不建表
+ops_login_log	设计表·代码未用	n_platform	n_platform	465	是		保留	ops_login_log
+ops_session	设计表·代码未用	n_platform	n_platform	409	是		保留	ops_session
+ops_staff	设计表·代码在用	n_platform	n_platform	24		shop-core,shop-gateway		
+ord_after_sale	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0	是	shop-core	保留	ord_after_sale
+ord_after_sale_item	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0	是	shop-core	保留	ord_after_sale_item
+ord_appointment	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	10		shop-industry-beauty		
+ord_appointment_command	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0		shop-industry-beauty		
+ord_appointment_item	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	12		shop-industry-beauty		
+ord_appointment_revision	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	12		shop-industry-beauty		
+ord_business_day	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_card_sale_snapshot	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_item
+ord_cart	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_cart_item	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_channel_admission_guard	非设计·代码在用·仅旧库			0	是	shop-core	并入	cim_order
+ord_channel_after_sale	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_after_sale（带渠道来源）
+ord_channel_after_sale_line	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_after_sale_item
+ord_channel_fulfillment_evidence	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_fulfillment
+ord_channel_funding_history	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
+ord_channel_import	非设计·代码在用·仅旧库			0	是	shop-core	并入	cim_order
+ord_channel_policy	非设计·代码在用·仅旧库			0	是	shop-core	并入	cim_connection
+ord_channel_preparation	非设计·代码在用·仅旧库			0	是	shop-core	并入	不建表（下单结账的防重由应用层做）（下单结账操作）
+ord_channel_quote	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_price_quote(+line、allocation)（报价只留一套）
+ord_checkout_confirmation	非设计·代码在用·仅旧库			0	是	shop-core	并入	不建表（下单结账的防重由应用层做）
+ord_checkout_line	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_item
+ord_checkout_operation	非设计·代码在用·仅旧库			0	是	shop-core	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+ord_checkout_payment_request	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_payment（待付是收款记录的状态）
+ord_checkout_quote	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_price_quote(+line、allocation)（报价只留一套）
+ord_create_intent	非设计·代码在用·仅旧库			0	是	shop-core	并入	不建表（下单结账的防重由应用层做）（下单结账操作）
+ord_ent_authorization	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_price_quote_allocation
+ord_ent_order_use	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_price_quote_allocation
+ord_ent_payment_seal	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_order（应付金额是订单属性）
+ord_ent_service_order	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_sub_order + ord_sub_order（卡项服务单是一种行业订单）
+ord_ent_source_decision	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_price_quote_allocation
+ord_execution	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_express_pickup	非设计·代码在用·仅旧库			0	是	shop-core	并入	lgs_waybill
+ord_external_certificate_use	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_payment
+ord_food_stock_bridge_command	非设计·代码在用·仅旧库			0	是	shop-core	退役	库存桥接指令
+ord_fulfillment	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_fulfillment_unit	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_industry_amendment	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_after_sale（类型 = 修改）
+ord_industry_amendment_line	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_after_sale_item
+ord_industry_fee_line_adjustment	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_after_sale_item
+ord_industry_fulfillment	非设计·代码在用·仅旧库			0	是	shop-core	保留	ord_fulfillment
+ord_industry_fulfillment_progress	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_fulfillment_unit（进度由履约单元汇总得出）
+ord_industry_order_source	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	ord_sub_order
+ord_industry_receivable_adjustment	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_after_sale_item
+ord_invoice_data_fill	非设计·代码在用·仅旧库			0	是	shop-core	并入	ivc_invoice_application
+ord_invoice_request	非设计·代码在用·仅旧库			0	是	shop-core	并入	ivc_invoice_application
+ord_item	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	32	是	shop-core	保留	ord_item
+ord_item_component	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_legacy_coupon_checkout	非设计·代码在用·仅旧库			0	是	shop-core	退役	券迁入卡券的过渡表，迁完退役
+ord_manual_price_adjustment	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库 sys_approval（申请与批准）、ord_price_quote_allocation（改价的金额结果）
+ord_manual_price_policy	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_pricing_definition
+ord_manual_service_admission	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_execution
+ord_manual_service_admission_action	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
+ord_offline_draft	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_offline_record	非设计·代码在用·仅旧库			0	是	shop-core	保留	ord_payment
+ord_offline_record_event	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
+ord_order	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	31	是	shop-core	保留	ord_order
+ord_payment	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	34		shop-core		
+ord_payment_redemption_item	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_payment_resolution	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_payment
+ord_points_binding	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_price_quote_allocation
+ord_points_command	非设计·代码在用·仅旧库			0	是	shop-core	并入	任务库 job_cursor
+ord_points_earn_rule	非设计·代码在用·仅旧库			0	是	shop-core	并入	pts_record
+ord_points_earn_rule_revision	非设计·代码在用·仅旧库			0	是	shop-core	并入	pts_record
+ord_points_integration_policy	非设计·代码在用·仅旧库			0	是	shop-core	并入	pts_record
+ord_points_placement	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_price_quote_allocation
+ord_points_recovery_cursor	非设计·代码在用·仅旧库			0	是	shop-core	并入	任务库 job_cursor
+ord_points_refund_binding	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_after_sale
+ord_points_refund_execution	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_refund_obligation（积分退还是退款义务的一种）
+ord_points_refund_retry	非设计·代码在用·仅旧库			0	是	shop-core	并入	任务库 job_cursor
+ord_points_source_counter	非设计·代码在用·仅旧库			0	是	shop-core	并入	任务库 job_cursor
+ord_points_source_fact	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）（来源事实即出站事件）
+ord_points_work_cursor	非设计·代码在用·仅旧库			0	是	shop-core	并入	任务库 job_cursor
+ord_pos_activity_line	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_price_quote_allocation
+ord_price_quote	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0	是	shop-core	保留	ord_price_quote
+ord_price_quote_allocation	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0	是	shop-core	保留	ord_price_quote_allocation
+ord_price_quote_line	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0	是	shop-core	保留	ord_price_quote_line
+ord_pricing_definition	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_pricing_fee_advice	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_after_sale_item
+ord_pricing_fee_application	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_price_quote_allocation
+ord_pricing_fee_reconciliation	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_after_sale_item
+ord_pricing_fee_revision	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_pricing_definition
+ord_pricing_fee_rule	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_pricing_definition（类型 = 费用规则）
+ord_pricing_fee_scope	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_price_quote_allocation
+ord_pricing_funding_source	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_price_quote_allocation（谁出这笔钱是报价分摊的一部分）
+ord_pricing_template	非设计·代码在用·仅旧库			0	是	shop-core	改归属	ord_pricing_definition
+ord_pricing_template_revision	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_pricing_definition（每行就是一版，带版本号、状态、生效起止）
+ord_print_fact	非设计·代码在用·仅旧库			0	是	shop-core	并入	biz_print_fact
+ord_refund_coupon_scope	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_refund_obligation
+ord_refund_execution	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_after_sale
+ord_refund_obligation	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0	是	shop-core	保留	ord_refund_obligation
+ord_service_execution	非设计·代码在用·仅旧库			0	是	shop-core	改归属	ord_execution
+ord_service_execution_action	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
+ord_service_execution_unit	非设计·代码在用·仅旧库			0	是	shop-core	保留	ord_fulfillment_unit
+ord_service_refund_recovery_owner	非设计·代码在用·仅旧库			0	是	shop-gateway	保留	ord_service_refund_recovery_owner
+ord_shipment	非设计·代码在用·仅旧库			0	是	shop-core	并入	lgs_waybill（一个包裹只留一处）
+ord_split_plan	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_split_share	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0			新建	ord_split_share
+ord_status_log	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
+ord_store_collection	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_payment
+ord_store_pricing_config	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_pricing_definition（范围 = 门店）
+ord_store_pricing_revision	非设计·代码在用·仅旧库			0	是	shop-core	并入	ord_pricing_definition
+ord_sub_order	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	31	是	shop-core,shop-gateway	保留	ord_sub_order
+ord_visit	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+ord_visit_attendee	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0			新建	ord_visit_attendee
+ord_visit_line	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+pay_admission_policy	设计表·代码未用	n_pay_merchant	n_pay_merchant	0			新建	pay_admission_policy
+pay_api_nonce	非设计·代码在用·仅旧库			0	是	pay	退役	不建表（一次性随机数只在有效期内有用，放缓存）
+pay_api_request_log	非设计·代码在用·仅旧库			0	是	pay	并入	pay_channel_call_log（加方向：入站请求、渠道回调、出站调用）
+pay_app	非设计·代码在用·仅旧库			0	是	pay	保留	sys_open_app
+pay_app_grant	非设计·代码在用·仅旧库			0	是	pay	保留	sys_open_app_grant
+pay_approval	非设计·代码在用·仅旧库			0	是	pay	退役	由独立的审核与工单服务承担，本库不建表；业务表只存审核单号
+pay_attempt_inquiry	非设计·代码不用·新库有		n_pay	62			并入	pay_channel_operation_intent（补查是一种渠道操作）
+pay_biz_notify	非设计·代码在用·新库有		n_pay	0	是	pay	并入	基础能力库的公共事件（sys_outbox 与 sys_outbox_delivery；开放应用、内部系统、终端都是接收方）
+pay_biz_notify_attempt	非设计·代码在用·新库有		n_pay	0	是	pay	保留	sys_outbox_attempt
+pay_callback_environment	非设计·代码不用·新库有		n_pay	787				
+pay_callback_log	非设计·代码在用·仅旧库			0	是	pay	并入	pay_channel_call_log（加方向：入站请求、渠道回调、出站调用）
+pay_cash_entry	设计表·代码未用	n_pay	n_pay	0				
+pay_cash_shift	设计表·代码未用	n_pay	n_pay	0				
+pay_channel_balance_snapshot	设计表·代码未用	n_pay	n_pay	0				
+pay_channel_bill	设计表·代码未用	n_pay	n_pay	0			保留	pay_channel_bill
+pay_channel_bill_line	设计表·代码未用	n_pay	n_pay	0			保留	pay_channel_bill_line
+pay_channel_call_log	设计表·代码在用	n_pay	n_pay	866	是	pay	保留	pay_channel_call_log
+pay_channel_env_credential	非设计·代码不用·新库有		n_secret	3			并入	密钥库 sec_key、sec_key_version
+pay_channel_env_credential_version	非设计·代码不用·新库有		n_secret	3			并入	密钥库 sec_key、sec_key_version
+pay_channel_execution_ownership	非设计·代码不用·新库有		n_pay	52			并入	pay_channel_transaction_context
+pay_channel_followup	非设计·代码在用·仅旧库			0	是	pay	并入	pay_channel_operation_intent（补查是一种渠道操作）
+pay_channel_inquiry_request	非设计·代码不用·新库有		n_pay	0			并入	pay_channel_operation_intent（补查是一种渠道操作）
+pay_channel_lifecycle_log	非设计·代码在用·仅旧库			0	是	pay	并入	基础能力库统一审计
+pay_channel_observation	设计表·代码未用	n_pay	n_pay	190			保留	pay_channel_observation
+pay_channel_operation_intent	设计表·代码未用	n_pay	n_pay	52			保留	pay_channel_operation_intent
+pay_channel_product	非设计·代码在用·仅旧库			0	是	pay	并入	基础能力库 sys_dict_item（字典类型“支付产品”，能力、退款参数、运营开关放属性）
+pay_channel_product_market	非设计·代码在用·仅旧库			0	是	pay	并入	pay_product_capability
+pay_channel_return_ref	设计表·代码未用	n_pay	n_pay	54			保留	pay_channel_return_ref
+pay_channel_transaction_context	设计表·代码未用	n_pay	n_pay	52			保留	pay_channel_transaction_context
+pay_checkout_session	设计表·代码在用	n_pay	n_pay	65	是	pay	保留	pay_checkout_session
+pay_collection_entry	设计表·代码未用	n_pay	n_pay	28			保留	pay_collection_entry
+pay_collection_entry_command	非设计·代码不用·新库有		n_pay	52			并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+pay_collection_policy	设计表·代码未用	n_pay	n_pay	5			保留	pay_collection_policy
+pay_collection_policy_item	设计表·代码未用	n_pay	n_pay	36			新建	pay_collection_policy_item
+pay_data_scope_grant	设计表·代码未用	n_pay_merchant	n_pay_merchant	7			保留	pay_data_scope_grant
+pay_document_number	非设计·代码不用·新库有		n_pay	86	是		并入	基础能力库 core_document_number
+pay_document_sequence	非设计·代码不用·新库有		n_pay	16	是		并入	基础能力库 sys_sequence
+pay_ent_command_dedup	非设计·代码在用·仅旧库			0	是	pay	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+pay_ent_exception	非设计·代码在用·仅旧库			0	是	pay	并入	pay_exception
+pay_ent_exception_action	非设计·代码在用·仅旧库			0	是	pay	退役	由独立的审核与工单服务承担（异常的处置过程），本库不建表
+pay_ent_inbox	非设计·代码在用·仅旧库			0	是	pay	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）
+pay_ent_outbox	非设计·代码在用·仅旧库			0	是	pay	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）
+pay_ent_recon_diff	非设计·代码在用·仅旧库			0	是	pay	并入	stl_recon_diff
+pay_ent_recon_run	非设计·代码在用·仅旧库			0	是	pay	并入	任务库 job_log（一次对账运行）；对出的差异记到账务结算库 stl_recon_diff
+pay_ent_source_fence	非设计·代码在用·仅旧库			0	是	pay	退役	不建表（防重入的技术件）
+pay_exception	设计表·代码在用	n_pay	n_pay	0	是	pay	保留	pay_exception
+pay_fee_tier	设计表·代码未用	n_pay_merchant	n_pay_merchant	0			新建	pay_fee_tier
+pay_fee_tier_rate	设计表·代码未用	n_pay_merchant	n_pay_merchant	0			新建	pay_fee_tier_rate
+pay_form_mapping_version	非设计·代码不用·新库有		n_common	156				
+pay_ledger_entry	非设计·代码在用·仅旧库			0	是	pay	并入	led_entry
+pay_ledger_voucher	非设计·代码在用·仅旧库			0	是	pay	并入	led_voucher
+pay_legacy_attempt_evidence	非设计·代码不用·新库有		n_pay	38				
+pay_legacy_channel_log_evidence	非设计·代码不用·新库有		n_pay	0				
+pay_legacy_followup_receipt	非设计·代码不用·新库有		n_pay	24				
+pay_manager_code	非设计·代码在用·仅旧库			0	是	pay	并入	pay_collection_entry（二维码、店长码都是收款入口的一种）
+pay_merchant	设计表·代码在用	n_pay_merchant	n_pay_merchant	1607	是	pay	保留	pay_merchant
+pay_merchant_binding	非设计·代码在用·仅旧库			0	是	pay	并入	pay_merchant_store_link
+pay_merchant_product	设计表·代码在用	n_pay_merchant	n_pay_merchant	1779	是	pay	保留	pay_merchant_product
+pay_merchant_product_qualification	非设计·代码不用·新库有		n_pay_merchant	23				
+pay_merchant_source_link	设计表·代码未用	n_pay_merchant	n_pay_merchant	736			保留	pay_merchant_source_link
+pay_merchant_status_log	非设计·代码在用·仅旧库			0	是	pay	并入	基础能力库 pay_operation_audit
+pay_merchant_store_link	设计表·代码未用	n_pay_merchant	n_pay_merchant	858			保留	pay_merchant_store_link
+pay_onboarding	设计表·代码在用	n_pay_merchant	n_pay_merchant	13	是	pay	保留	pay_onboarding
+pay_onboarding_material	设计表·代码在用	n_pay_merchant	n_pay_merchant	71	是	pay	保留	pay_onboarding_material
+pay_onboarding_version	设计表·代码在用	n_pay_merchant	n_pay_merchant	73	是	pay	保留	pay_onboarding_version
+pay_ops_order_action	非设计·代码不用·新库有		n_pay	0				
+pay_order	设计表·代码在用	n_pay	n_pay	100	是	pay	保留	pay_order
+pay_payout_account	设计表·代码未用	n_pay_merchant	n_pay_merchant	0				
+pay_permission_mapping	设计表·代码未用	n_pay_merchant	n_pay_merchant	0			保留	pay_permission_mapping
+pay_platform_collection_head	设计表·代码在用	n_pay	n_pay	0	是	pay	保留	pay_platform_collection_head
+pay_platform_collection_profile	非设计·代码在用·仅旧库			0	是	pay	并入	pay_platform_collection_head（每行就是一版，带版本号、状态、生效起止）
+pay_platform_merchant	设计表·代码未用	n_pay_merchant	n_pay_merchant	757			保留	pay_platform_merchant
+pay_platform_product	非设计·代码不用·新库有		n_common	5				
+pay_pos_acceptance_case	非设计·代码不用·新库有		n_pay_merchant	0			保留	pay_pos_acceptance_case
+pay_pos_acceptance_command	非设计·代码不用·新库有		n_pay_merchant	0			并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+pay_pos_acceptance_run	非设计·代码不用·新库有		n_pay_merchant	0			保留	pay_pos_acceptance_run
+pay_pos_action	非设计·代码不用·新库有		n_pay	0			并入	pay_channel_operation_intent
+pay_pos_command_receipt	非设计·代码不用·新库有		n_pay	0			并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+pay_pos_configuration	设计表·代码未用	n_pay_merchant	n_pay_merchant	0			保留	pay_pos_configuration
+pay_pos_configuration_audit	非设计·代码不用·新库有		n_pay_merchant	0			并入	基础能力库 pay_operation_audit
+pay_pos_configuration_command	非设计·代码不用·新库有		n_pay_merchant	0			并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+pay_pos_configuration_profile	设计表·代码未用	n_pay_merchant	n_pay_merchant	0			保留	pay_pos_configuration_profile
+pay_pos_execution	非设计·代码不用·新库有		n_pay	0			并入	pay_channel_transaction_context
+pay_pos_identifier	非设计·代码不用·新库有		n_pay	0			并入	pay_channel_transaction_context
+pay_pos_management_lock	非设计·代码不用·新库有		n_pay_merchant	0				
+pay_pos_observation	非设计·代码不用·新库有		n_pay	0			并入	pay_channel_observation
+pay_product_capability	设计表·代码未用	n_pay	n_pay	77			新建	pay_product_capability
+pay_qr_code	非设计·代码在用·仅旧库			0	是	pay	并入	pay_collection_entry（二维码、店长码都是收款入口的一种）
+pay_raw_payload	设计表·代码在用	n_pay	n_pay	0	是	pay	保留	pay_raw_payload
+pay_refund	设计表·代码在用	n_pay	n_pay	4	是	pay	保留	pay_refund
+pay_refund_review_rule	设计表·代码在用	n_pay	n_pay	0	是	pay	保留	pay_refund_review_rule
+pay_risk_shadow_log	非设计·代码在用·仅旧库			0	是	pay	退役	不建表（影子期专用的临时日志）
+pay_source_association_repair	非设计·代码不用·新库有		n_pay_merchant	0			并入	基础能力库统一审计
+pay_source_command	非设计·代码不用·新库有		n_pay	52			并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+pay_source_control	非设计·代码不用·新库有		n_pay_merchant	1594			并入	pay_merchant_source_link
+pay_source_event_receipt	非设计·代码不用·新库有		n_pay_merchant	3142				
+pay_source_store_claim	非设计·代码不用·新库有		n_pay_merchant	0			并入	基础能力库统一审计（改名 基础能力库统一审计）
+pay_store_fee_tier	设计表·代码未用	n_pay_merchant	n_pay_merchant	0			新建	pay_store_fee_tier
+pay_store_projection	设计表·代码未用	n_pay_merchant	n_pay_merchant	813			保留	pay_store_projection
+pay_subscription	设计表·代码未用	n_pay	n_pay	0			保留	pay_subscription
+pay_subscription_bill	设计表·代码未用	n_pay	n_pay	0			保留	pay_subscription_bill
+pay_terminal	非设计·代码在用·仅旧库			0	是	pay	保留	pay_terminal
+pay_terminal_batch	非设计·代码在用·仅旧库			0	是	pay	并入	pay_channel_bill
+pay_terminal_payment_binding	设计表·代码未用	n_pay_merchant	n_pay_merchant	0			保留	pay_terminal_payment_binding
+pay_transaction	设计表·代码未用	n_pay	n_pay	91				
+pay_wallet_authorization	非设计·代码不用·新库有		n_pay	0			退役	钱包（Apple Pay、Google Pay）相关的表清理掉，新库不建
+pay_wallet_authorization_intent	非设计·代码不用·新库有		n_pay	0			退役	钱包（Apple Pay、Google Pay）相关的表清理掉，新库不建
+pay_wallet_interaction	非设计·代码不用·新库有		n_pay	0			退役	钱包（Apple Pay、Google Pay）相关的表清理掉，新库不建
+payment_collection_receipt	非设计·代码在用·新库有		n_platform	28	是	shop-gateway	并入	ord_payment
+payment_collection_scope	非设计·代码在用·仅旧库			0	是	shop-gateway	并入	任务库 job_cursor
+payment_collection_source	非设计·代码在用·新库有		n_platform	6	是	shop-gateway	并入	支付库 pay_merchant_source_link
+payment_collection_stream	非设计·代码在用·仅旧库			0	是	shop-gateway	并入	ord_payment
+plan_end_entitlement	设计表·代码未用	n_mall	n_mall	4				
+plan_industry_plan	设计表·代码未用	n_mall	n_mall	15				
+plan_version_end	设计表·代码未用	n_mall	n_mall	15				
+pmt_activity	设计表·代码在用	n_member	n_member	5	是	shop-core	保留	pmt_activity
+pmt_activity_audience	非设计·代码在用·仅旧库			0	是	shop-core	并入	pmt_activity_scope（活动版本的受众规则）
+pmt_activity_goods	非设计·代码在用·仅旧库			0	是	shop-core	并入	pmt_activity_scope（活动版本自身商品范围）
+pmt_activity_rule	非设计·代码在用·仅旧库			0	是	shop-core	并入	pmt_activity_version（规则快照）
+pmt_activity_scope	设计表·代码在用	n_member	n_member	0	是	shop-core,shop-gateway	保留	pmt_activity_scope
+pmt_activity_version	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	pmt_activity_version
+pmt_apply	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	ent_usage（使用记录：活动优惠与卡券共用，用来源区分）
+pmt_benefit_intent	非设计·代码在用·仅旧库			0	是	shop-core	并入	ent_grant
+pmt_brand_activity_owner	非设计·代码在用·仅旧库			0	是	shop-core	并入	pmt_activity
+pmt_brand_cost_fact	非设计·代码在用·仅旧库			0	是	shop-core	并入	支付库 stl_settlement_line
+pmt_brand_cost_rule	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	pmt_brand_cost_rule
+pmt_brand_cost_snapshot	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	pmt_brand_cost_rule（规则版本）
+pmt_brand_cost_source	设计表·代码在用	n_member	n_member	0	是	shop-core,shop-gateway	保留	pmt_brand_cost_source
+pmt_brand_cost_statement	非设计·代码在用·仅旧库			0	是	shop-core	并入	支付库 stl_settlement
+pmt_brand_coupon_command	非设计·代码在用·仅旧库			0	是	shop-core	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+pmt_brand_coupon_source	非设计·代码在用·仅旧库			0	是	shop-core	并入	ent_template
+pmt_brand_marketing_command	非设计·代码在用·仅旧库			0	是	shop-gateway	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+pmt_command_dedup	非设计·代码在用·仅旧库			0	是	shop-core	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+pmt_coupon	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	ent_template（卡券模板版本；适用范围另迁 pmt_activity_scope）
+pmt_coupon_issue	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	ent_issue_batch
+pmt_coupon_scope	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	pmt_activity_scope（按卡券模板版本归属）
+pmt_coupon_version	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	ent_template
+pmt_effect_projection	非设计·代码在用·仅旧库			0	是	shop-core	并入	ent_usage
+pmt_enrollment	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	pmt_enrollment
+pmt_enrollment_goods	非设计·代码在用·仅旧库			0	是	shop-core	并入	pmt_activity_scope（归属商家报名单，保留关联活动版本）
+pmt_group	设计表·代码未用	n_member	n_member	0				
+pmt_group_member	设计表·代码未用	n_member	n_member	0				
+pmt_invite	设计表·代码未用	n_member	n_member	0				
+pmt_migration_decision	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	退役	券迁入卡券的过渡表，迁完退役
+pmt_migration_return	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	退役	券迁入卡券的过渡表，迁完退役
+pmt_migration_source	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	退役	券迁入卡券的过渡表，迁完退役
+pmt_pay_coupon_projection	非设计·代码在用·仅旧库			0	是	shop-core	退役	券迁入卡券的过渡表，迁完退役
+pmt_period	非设计·代码在用·仅旧库			0	是	shop-core	改归属	cmt_period
+pmt_preset_template	设计表·代码在用	n_member	n_member	1	是	shop-core	保留	pmt_preset_template
+pmt_quota	设计表·代码在用	n_member	n_member	0	是	shop-core		
+pmt_recharge_intent	非设计·代码在用·仅旧库			0	是	shop-core	待确认	待确认：保留营销侧真实充值意图、档位与许可快照、请求幂等及结果回写，按充值号关联 sv_recharge
+pmt_recharge_tier	非设计·代码在用·仅旧库			0	是	shop-core	待确认	待确认：活动版本下的精确充值档位，可映射版本化储值额度定义；保留活动、金额唯一约束和可用范围快照
+pmt_reservation	设计表·代码在用	n_member	n_member	0	是	shop-core		
+pmt_sv_approval	非设计·代码在用·仅旧库			0	是	shop-core	待确认	待确认：储值活动审批证据由业务申请关联通用审批或审核与工单服务
+pmt_sv_release_link	非设计·代码在用·仅旧库			0	是	shop-core	待确认	待确认：储值活动发布结果与支付侧发布号映射归充值活动发布流程
+pmt_topic	设计表·代码未用	n_member	n_member	0				
+pmt_topic_goods	设计表·代码未用	n_member	n_member	0				
+pmt_user_coupon	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	ent_instance
+prd_bundle_choice	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+prd_bundle_group	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+prd_catalog_item	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	6		shop-core		
+prd_catalog_item_sku	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+prd_catalog_schedule	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+prd_category	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	6	是	shop-core	保留	prd_category
+prd_execution_retention	非设计·代码在用·仅旧库			0	是	shop-core	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
+prd_execution_retention_route	非设计·代码在用·仅旧库			0	是	shop-gateway	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
+prd_fulfillment_requirement	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0		shop-core	新建	prd_fulfillment_requirement
+prd_goods	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	5	是	shop-core	保留	prd_goods
+prd_goods_revision	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	10	是	shop-core	保留	prd_goods_revision
+prd_sales_quota	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+prd_sellable_rule	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0		shop-core		
+prd_service_definition	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0		shop-core		
+prd_sku	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	5	是	shop-core	保留	prd_sku
+prd_sku_barcode	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0			新建	prd_sku_barcode
+prd_spec_dim	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	2	是	shop-core	保留	prd_spec_dim
+prd_spec_usage	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0		shop-core		
+prd_spec_value	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	5	是	shop-core	保留	prd_spec_value
+prd_spec_value_usage	非设计·代码在用·仅其他旧库		n_trade	0		shop-core		
+prd_standard_goods	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0		shop-core		
+prd_stock_alignment_batch	非设计·代码在用·仅旧库			0	是	shop-gateway	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
+prd_stock_alignment_line	非设计·代码在用·仅旧库			0	是	shop-gateway	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
+prd_stock_lock	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	2	是	shop-core	保留	prd_stock_lock
+prd_stock_restore	非设计·代码在用·仅旧库			0	是	shop-core	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
+prd_stock_sync_log	非设计·代码在用·仅旧库			0	是	shop-core	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
+prd_stock_sync_operation	非设计·代码在用·仅旧库			0	是	shop-gateway	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
+prd_store_catalog	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0	是	shop-core	保留	prd_store_catalog
+prd_store_category	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	9		shop-core,shop-merchant		
+prd_store_sku	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	12		shop-core		
+prd_store_stock_sync	非设计·代码在用·仅旧库			0	是	shop-core	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
+prd_topic	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	prd_topic
+prd_topic_goods	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	prd_topic_goods
+prn_action_log	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
+prn_agent	非设计·代码在用·仅旧库			0	是	shop-core	并入	mch_store_device
+prn_attempt	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	prn_attempt
+prn_batch	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	prn_batch
+prn_credential_version	非设计·代码在用·仅旧库			0	是	shop-core	并入	密钥库 sec_key、sec_key_version
+prn_device	非设计·代码在用·仅旧库			0	是	shop-core	并入	prn_printer
+prn_export_task	非设计·代码在用·仅旧库			0	是	shop-core	保留	sys_export_file
+prn_incident	非设计·代码在用·仅旧库			0	是	shop-core	并入	独立的审核与工单服务
+prn_job	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	prn_job
+prn_operation	非设计·代码在用·仅旧库			0	是	shop-core	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+prn_policy_version	非设计·代码在用·仅旧库			0	是	shop-core	并入	prn_scene_policy
+prn_print_fact	设计表·代码未用	n_service	n_service	0				
+prn_printer	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	prn_printer
+prn_printer_runtime	非设计·代码在用·仅旧库			0	是	shop-core	并入	prn_printer
+prn_receipt	非设计·代码在用·仅旧库			0	是	shop-core	并入	prn_attempt（投递记录：发送与各来源的回执）
+prn_reconcile_cursor	非设计·代码在用·仅旧库			0	是	shop-core	并入	任务库 job_cursor
+prn_request	设计表·代码在用	n_service	n_service	27	是	shop-core	保留	prn_request
+prn_route	非设计·代码在用·仅旧库			0	是	shop-core	并入	prn_route_catalog、prn_route_catalog
+prn_route_catalog	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	prn_route_catalog
+prn_route_rule	设计表·代码未用	n_service	n_service	0			新建	prn_route_rule
+prn_route_version	非设计·代码在用·仅旧库			0	是	shop-core	并入	prn_route_catalog（每行就是一版，带版本号、状态、生效起止）
+prn_scene_policy	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	prn_scene_policy
+prn_simulation_run	非设计·代码在用·仅旧库			0	是	shop-core	并入	prn_request（类型 = 模拟）
+prn_store_stream	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库的公共事件（sys_outbox 等）（按门店连续排序的变更流）
+prn_template	非设计·代码在用·仅旧库			0	是	shop-core	并入	prn_template_catalog、prn_template_catalog
+prn_template_catalog	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	prn_template_catalog
+prn_template_version	非设计·代码在用·仅旧库			0	是	shop-core	并入	prn_template_catalog（每行就是一版，带版本号、状态、生效起止）
+pts_account	非设计·代码在用·仅旧库			0	是	pay	并入	led_account
+pts_availability_projection	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_cursor	非设计·代码在用·仅旧库			0	是	pay	并入	任务库 job_cursor
+pts_fund_evidence	设计表·代码在用	n_settle	n_settle	0	是	pay	保留	pts_fund_evidence
+pts_fund_pool	非设计·代码在用·仅旧库			0	是	pay	并入	led_account
+pts_fund_transfer	非设计·代码在用·仅旧库			0	是	pay	并入	stl_payout
+pts_funds_authority	设计表·代码未用	n_settle	n_settle	0				
+pts_grant_position	非设计·代码在用·仅旧库			0	是	pay	并入	pts_position
+pts_inbox	非设计·代码在用·仅旧库			0	是	pay	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）
+pts_ledger_entry	非设计·代码在用·仅旧库			0	是	pay	并入	led_entry
+pts_lifecycle_fact	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_merchant_agreement	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_outbox	非设计·代码在用·仅旧库			0	是	pay	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）
+pts_pause_interval	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_payout_ticket	非设计·代码在用·仅旧库			0	是	pay	并入	stl_payout
+pts_point_type	设计表·代码在用	n_settle	n_settle	0	是	pay	保留	pts_point_type
+pts_pool_flow	非设计·代码在用·仅旧库			0	是	pay	并入	led_entry
+pts_pool_request	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_position	设计表·代码未用	n_settle	n_settle	0			新建	pts_position
+pts_receivable	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_record	设计表·代码未用	n_settle	n_settle	0			新建	pts_record
+pts_redeem_position	非设计·代码在用·仅旧库			0	是	pay	并入	pts_position
+pts_refund_preparation	非设计·代码在用·仅旧库			0	是	pay	并入	pts_position
+pts_refund_reserve	非设计·代码在用·仅旧库			0	是	pay	并入	led_account
+pts_stat_daily	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_statement_build	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement
+pts_statement_build_item	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement_line
+pts_statement_confirmation	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement
+pts_statement_final_fact	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_statement_source_history	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement_line（原 stl_settlement_line）
+pts_store_statement	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement
+pts_switch	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_switch_log	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_topup_plan	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_user_account	非设计·代码在用·仅旧库			0	是	pay	退役	由 pts_account、pts_ledger_entry 取代
+pts_user_adjustment	非设计·代码在用·仅旧库			0	是	pay	并入	pts_record
+pts_user_ledger	非设计·代码在用·仅旧库			0	是	pay	退役	由 pts_account、pts_ledger_entry 取代
+pts_voucher	非设计·代码在用·仅旧库			0	是	pay	并入	led_voucher
+retail_channel_import_guard	非设计·代码在用·仅旧库			0	是	shop-retail-commerce	并入	cim_order
+retail_channel_order_source	非设计·代码在用·仅旧库			0	是	shop-retail-commerce	并入	cim_order
+retail_channel_party	非设计·代码在用·仅旧库			0	是	shop-retail-commerce	并入	一张渠道参与方表（并入 cim_connection）
+rfq_quote	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+rfq_request	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+rfq_request_interest	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+risk_banned_word	设计表·代码未用	n_service	n_service	0				
+risk_blacklist	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	risk_blacklist
+risk_event	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	risk_event
+risk_rule	设计表·代码在用	n_service	n_service	6	是	shop-core	保留	risk_rule
+risk_signal_hit	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	risk_signal_hit
+rpt_build_batch	设计表·代码在用	n_report	n_report	0		shop-report	保留	rpt_build_batch
+rpt_daily_expectation	设计表·代码未用	n_report	n_report	0				
+rpt_daily_goods	非设计·代码在用·仅其他旧库		ai_shop_ume_report_pilot	0		shop-report	并入	rpt_metric_daily（商品销售指标，维度 = 商品）
+rpt_daily_store	非设计·代码在用·仅其他旧库		ai_shop_ume_report_pilot	0		shop-report	并入	rpt_metric_daily（门店经营指标）
+rpt_day_publication	设计表·代码在用	n_report	n_report	0		shop-report	保留	rpt_day_publication
+rpt_dirty_day	设计表·代码在用	n_report	n_report	0		shop-report	保留	rpt_dirty_day
+rpt_event	设计表·代码未用	n_report	n_report	0				
+rpt_export_task	非设计·代码在用·仅其他旧库		ai_shop_ume_report_pilot	0		shop-report	并入	平台基础库 sys_export_file
+rpt_food_metric_daily	非设计·代码在用·仅其他旧库		ai_shop_ume_report_pilot	0		shop-report	保留	rpt_metric_daily
+rpt_funds_daily_refund	设计表·代码未用	n_report	n_report	0			保留	rpt_funds_daily_refund
+rpt_job_watermark	非设计·代码在用·仅其他旧库		ai_shop_ume_report_pilot	0		shop-report	并入	rpt_source_checkpoint
+rpt_metric_daily	设计表·代码未用	n_report	n_report	0				
+rpt_metric_definition	设计表·代码未用	n_report	n_report	0				
+rpt_publication_revision	设计表·代码未用	n_report	n_report	0				
+rpt_scope_cursor	设计表·代码在用	n_report	n_report	0		shop-report	保留	rpt_scope_cursor
+rpt_source_checkpoint	设计表·代码未用	n_report	n_report	0				
+rpt_source_manifest	设计表·代码在用	n_report	n_report	0		shop-report	保留	rpt_source_manifest
+rsv_booking	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	12				
+rsv_booking_segment	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+rsv_booking_unit	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	72				
+rsv_personnel_skill	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
+rsv_resource	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	3				
+rsv_resource_bucket	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	42				
+rsv_schedule_rule	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	3				
+rtl_channel_selection	非设计·代码在用·仅旧库			0	是	shop-retail-commerce	并入	cim_catalog_scope（同步范围：含来源、策略与选品）
+rtl_channel_selection_command	非设计·代码在用·仅旧库			0	是	shop-retail-commerce	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+rtl_channel_selection_draft	非设计·代码在用·仅旧库			0	是	shop-retail-commerce	并入	cim_catalog_scope
+rvw_appeal	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	rvw_appeal
+rvw_review	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	rvw_review
+rvw_review_like	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	rvw_review_like
+sec_access_log	设计表·代码在用	n_secret	n_secret	2	是	secret	改归属	sec_access_log
+sec_key	设计表·代码在用	n_secret	n_secret	1147	是	secret	改归属	sec_key
+sec_key_event	设计表·代码在用	n_secret	n_secret	4624	是	secret	改归属	sec_key_event
+sec_key_policy	设计表·代码在用	n_secret	n_secret	9	是	secret	改归属	sec_key_policy
+sec_key_version	设计表·代码在用	n_secret	n_secret	1174	是	secret,shop-app	改归属	sec_key_version
+sec_master_key	设计表·代码在用	n_secret	n_secret	2	是	secret	改归属	sec_master_key
+sec_secret_blob	设计表·代码在用	n_secret	n_secret	1274	是	secret	改归属	sec_secret_blob
+stl_bank_flow	非设计·代码在用·仅旧库			0	是	pay	并入	pay_channel_bill_line
+stl_bill	非设计·代码在用·仅旧库			0	是	pay,shop-gateway	并入	stl_settlement_line
+stl_bill_refund	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement_line
+stl_bill_refund_basis	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement_line
+stl_cash_refund_reverse	非设计·代码在用·仅旧库			0	是	pay	并入	pay_channel_operation_intent
+stl_channel_message	非设计·代码在用·仅旧库			0	是	pay	并入	pay_channel_call_log
+stl_fee_rule	设计表·代码在用	n_settle	n_settle	0	是	pay	改归属	stl_fee_rule
+stl_payment	非设计·代码在用·仅旧库			0	是	pay	保留	stl_payment
+stl_payment_operation	非设计·代码在用·仅旧库			0	是	pay	并入	stl_payment
+stl_payment_order_guard	非设计·代码在用·仅旧库			0	是	pay	并入	stl_payment
+stl_payout	设计表·代码在用	n_settle	n_settle	0	是	pay	保留	stl_payout
+stl_points_pool	非设计·代码在用·仅旧库			0	是	pay	退役	由 pts_fund_pool、pts_refund_reserve 取代
+stl_points_refund_hold	非设计·代码在用·仅旧库			0	是	pay	退役	由 pts_fund_pool、pts_refund_reserve 取代
+stl_purchase_invoice	设计表·代码在用	n_settle	n_settle	0	是	pay	保留	stl_purchase_invoice
+stl_recon_diff	设计表·代码在用	n_settle	n_settle	0	是	pay	保留	stl_recon_diff
+stl_settle_batch	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement
+stl_settle_invoice	设计表·代码在用	n_settle	n_settle	0	是	pay	保留	stl_settle_invoice
+stl_settlement	设计表·代码未用	n_settle	n_settle	0			新建	stl_settlement
+stl_settlement_line	设计表·代码未用	n_settle	n_settle	0			新建	stl_settlement_line
+stl_split_intent	非设计·代码在用·仅旧库			0	是	pay	并入	pay_channel_operation_intent
+stl_split_log	非设计·代码在用·仅旧库			0	是	pay	并入	pay_channel_operation_intent
+stl_withdraw	非设计·代码在用·仅旧库			0	是	pay	并入	stl_payout
+sub_account	设计表·代码未用	n_mall	n_mall	3				
+sub_conversion	设计表·代码未用	n_mall	n_mall	0				
+sub_conversion_item	设计表·代码未用	n_mall	n_mall	0				
+sub_credit_account	设计表·代码未用	n_mall	n_mall	0				
+sub_credit_ledger	设计表·代码未用	n_mall	n_mall	0				
+sub_credit_lot	设计表·代码未用	n_mall	n_mall	0				
+sub_period	设计表·代码未用	n_mall	n_mall	6				
+sub_reservation	设计表·代码未用	n_mall	n_mall	1				
+sv_account	非设计·代码在用·仅旧库			0	是	pay	改归属	sv_account
+sv_activity_daily_summary	非设计·代码在用·仅旧库			0	是	pay	并入	报表库 rpt_metric_daily（储值活动日汇总是报表）
+sv_clearing_entry	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement_line
+sv_customer_identity	非设计·代码在用·仅旧库			0	是	pay	待确认	待确认：保留储值客户身份与归属映射，支持 sv_account 和历史账户认领
+sv_customer_issuer_index	非设计·代码在用·仅旧库			0	是	pay	并入	会员营销·以 sv_account 和储值客户身份重建发行方查询投影，索引键待确认
+sv_entry	非设计·代码在用·仅旧库			0	是	pay	改归属	sv_entry
+sv_financial_membership_change	非设计·代码在用·仅旧库			0	是	pay	待确认	待确认：储值发行方门店范围变更的金融执行记录及重试证据
+sv_hold_allocation	非设计·代码在用·仅旧库			0	是	pay	改归属	sv_hold_allocation
+sv_issue_policy	非设计·代码在用·仅旧库			0	是	pay	待确认	待确认：储值发行方、允许门店、总量和期限政策的稳定标识；额度计数归 pmt_quota
+sv_issue_policy_version	非设计·代码在用·仅旧库			0	是	pay	待确认	待确认：按版本承接储值发行资格及额度口径，已充值业务仍引用原版本
+sv_issue_quota	非设计·代码在用·仅旧库			0	是	pay	并入	会员营销·pmt_quota（储值发行额度，按已生效政策版本计数）
+sv_issue_quota_reservation	非设计·代码在用·仅旧库			0	是	pay	并入	会员营销·pmt_reservation（储值发行额度预留，关联 sv_recharge）
+sv_issuer	设计表·代码在用	n_member	n_member	0	是	pay	改归属	sv_issuer
+sv_issuer_store_access	设计表·代码在用	n_member	n_member	0	是	pay	改归属	sv_issuer_store_access
+sv_issuer_version	非设计·代码在用·仅旧库			0	是	pay	并入	sv_issuer（每行就是一版，带版本号、状态、生效起止）
+sv_lot	非设计·代码在用·仅旧库			0	是	pay	改归属	sv_lot
+sv_posting_line	非设计·代码在用·仅旧库			0	是	pay	改归属	sv_posting_line
+sv_recharge	非设计·代码在用·仅旧库			0	是	pay	改归属	sv_recharge
+sv_recharge_plan	非设计·代码在用·仅旧库			0	是	pay	并入	会员营销·ent_template（储值产品定义和方案标识）
+sv_recharge_plan_version	非设计·代码在用·仅旧库			0	是	pay	并入	会员营销·ent_template（版本化储值产品定义）
+sv_release	非设计·代码在用·仅旧库			0	是	pay,shop-app	退役	旧档位计划退役；由已版本化储值充值面额定义承接，历史发布号与生效窗口保留
+sv_release_tier	非设计·代码在用·仅旧库			0	是	pay	退役	旧档位明细计划退役；由已版本化储值充值面额定义承接，历史档位引用保留
+sv_settlement_bill	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement
+sv_settlement_bill_item	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement_line
+sv_settlement_event	非设计·代码在用·仅旧库			0	是	pay	并入	stl_settlement
+sv_settlement_payment	非设计·代码在用·仅旧库			0	是	pay	并入	stl_payout
+sv_statement	非设计·代码在用·仅旧库			0	是	pay	待确认	待确认：现行储值收支展示投影继续使用；可核对是否从 sv_voucher、sv_recharge 等重建
+sv_user_store_index	非设计·代码在用·仅旧库			0	是	pay	并入	会员营销·由 sv_recharge 和 sv_voucher 等重建用户门店目录投影
+sv_voucher	非设计·代码在用·仅旧库			0	是	pay	改归属	sv_voucher
+svc_subject_evidence_file	非设计·代码不用·新库有		n_service	36				
+sys_api_nonce	非设计·代码不用·新库有		n_common	0				
+sys_api_resource	设计表·代码在用	n_common	n_common	668	是	shop-gateway	改归属	sys_api_resource
+sys_api_resource_point	设计表·代码在用	n_common	n_common	665	是	shop-gateway	改归属	sys_api_resource_point
+sys_app_version	非设计·代码在用·新库有		n_platform	0	是	shop-core	退役	App 由单独的项目管理，不在这些库里
+sys_approval	设计表·代码在用	n_common	n_common	0	是	shop-core		
+sys_audit_log	设计表·代码在用	n_common	n_common	405	是	shop-core	并入	基础能力库 pay_operation_audit（统一审计）
+sys_auth_captcha_rate	非设计·代码在用·新库有		n_platform	0	是	shop-base-auth	并入	不建表（临时状态放缓存）
+sys_auth_captcha_state	非设计·代码在用·新库有		n_platform	0	是	shop-base-auth	退役	不建表：临时状态放缓存，不是业务数据
+sys_auth_code	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	基础能力库 sys_dict_item（字典类型“类目授权码”，需要的证件名放属性）
+sys_banned_word	非设计·代码在用·仅旧库			0	是	shop-core	保留	sys_banned_word
+sys_business_end	非设计·代码在用·仅旧库			0	是	commerce	改归属	mall_end_entitlement
+sys_business_type	非设计·代码在用·仅旧库			0	是	commerce	并入	基础能力库 sys_dict_item
+sys_channel_category_rule	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库 sys_setting（端 × 商品形态能不能卖，全平台一份）
+sys_dict_item	设计表·代码在用	n_common	n_common	88		commerce	新建	sys_dict_item
+sys_document_number	设计表·代码未用	n_common	n_common	0				
+sys_event_consumed	设计表·代码在用	n_common	n_platform/n_common	76	是	shop-opskit,shop-store-mybatis	改归属	sys_event_consumed
+sys_function	设计表·代码在用	n_common	n_common	18	是	shop-core	改归属	sys_function
+sys_function_point	设计表·代码在用	n_common	n_common	361	是	shop-core,shop-gateway	改归属	sys_function_point
+sys_grant	设计表·代码未用	n_common	n_common	32				
+sys_idempotent	非设计·代码在用·新库有		n_platform/n_trade_v2	9	是	shop-store-mybatis	退役	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+sys_industry	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库 sys_dict_item；支付通道的编码与小微进件规则归支付商户库
+sys_industry_plan	非设计·代码在用·新库有		n_platform	13	是	commerce,shop-merchant	保留	sys_industry_plan
+sys_industry_plan_version	非设计·代码在用·仅旧库			0	是	commerce	并入	sys_industry_plan（每行就是一版，带版本号、状态、生效起止）
+sys_job_run	非设计·代码在用·仅旧库			0	是	shop-store-mybatis	并入	任务库 job_run（现状）与 job_log（每次运行）
+sys_legal_form	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库 sys_dict_item；支付通道的编码与小微进件规则归支付商户库
+sys_market	非设计·代码在用·仅旧库			0	是	pay	并入	sys_dict_item（统一字典）
+sys_media_asset	非设计·代码在用·仅旧库			0	是	shop-app,shop-store-mybatis	保留	sys_media_asset
+sys_media_purge_batch	非设计·代码在用·仅旧库			0	是	shop-store-mybatis	并入	任务库 job_log
+sys_merchant_plan_def	非设计·代码在用·新库有		n_platform	3	是	shop-merchant	保留	sys_merchant_plan_def
+sys_notify_log	非设计·代码在用·仅旧库			0	是	shop-core	保留	notify_delivery
+sys_open_app	设计表·代码未用	n_common	n_common	3				
+sys_open_app_grant	设计表·代码未用	n_common	n_common	0				
+sys_opskit_cutover_inventory	非设计·代码不用·新库有		n_common	0				
+sys_opskit_delivery_receipt	非设计·代码不用·新库有		n_common	0				
+sys_opskit_webhook_receipt	非设计·代码不用·新库有		n_common	0				
+sys_outbox	设计表·代码在用	n_common	n_common	0	是	shop-gateway,shop-store-mybatis	改归属	sys_outbox
+sys_outbox_attempt	设计表·代码未用	n_common	n_common	0				
+sys_outbox_delivery	设计表·代码在用	n_common	n_common	0	是	shop-gateway	改归属	sys_outbox_delivery
+sys_outbox_operation	设计表·代码未用	n_common	n_common	0	是		改归属	sys_outbox_operation
+sys_outbox_stream	设计表·代码未用	n_common	n_common	0	是		改归属	sys_outbox_stream
+sys_pay_channel	非设计·代码在用·仅旧库			0	是	pay	并入	基础能力库 sys_dict_item、基础能力库 sys_dict_item
+sys_pay_channel_market	非设计·代码在用·仅旧库			0	是	pay	并入	基础能力库 sys_dict_item、基础能力库 sys_dict_item
+sys_pay_channel_rate	非设计·代码在用·仅旧库			0	是	pay	并入	pay_fee_tier_rate（通道 × 支付方式 × 市场的费率与保底；主体形态由费率档承担）
+sys_plan_version_end	非设计·代码在用·新库有		n_platform	15	是	commerce,shop-merchant	保留	sys_plan_version_end
+sys_region	非设计·代码在用·仅旧库			0	是	shop-app,shop-core	并入	sys_dict_item（统一字典）
+sys_role	设计表·代码在用	n_common	n_common	19	是	shop-core	改归属	sys_role
+sys_role_member	非设计·代码在用·仅旧库			0	是	shop-core	改归属	sys_grant
+sys_role_point	设计表·代码在用	n_common	n_common	715	是	shop-core	改归属	sys_role_point
+sys_sequence	设计表·代码未用	n_common	n_common	45	是		改归属	sys_sequence
+sys_setting	设计表·代码在用	n_common	n_common	2	是	shop-core	改归属	sys_setting
+sys_store_industry	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	基础能力库 sys_dict_item
+sys_subject_contact	非设计·代码不用·新库有		n_common	5				
+sys_subject_material_revision	非设计·代码不用·新库有		n_common	54				
+sys_subject_material_workspace	非设计·代码不用·新库有		n_common	8				
+sys_wallet_domain	非设计·代码不用·新库有		n_common	2				
+sys_wallet_identity	非设计·代码不用·新库有		n_common	0				
+trd_cart_item	非设计·代码在用·仅旧库			0	是	shop-core	保留	trd_cart_item
+trd_shipping_upload	非设计·代码在用·仅旧库			0	是	shop-core	并入	lgs_waybill
+usr_account	设计表·代码在用	n_platform	n_platform	764	是	shop-core,shop-gateway,shop-merchant	保留	usr_account
+usr_account_change_log	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
+usr_address	非设计·代码在用·仅旧库			0	是	shop-core	改归属	ord_address
+usr_guest_session	设计表·代码未用	n_platform	n_platform	0				
+usr_identity	设计表·代码在用	n_platform	n_platform	1509	是	shop-core	保留	usr_identity
+usr_login_log	设计表·代码未用	n_platform	n_platform	10	是		保留	usr_login_log
+usr_otp_test_phone	非设计·代码在用·仅旧库			0	是	shop-core	并入	不建表：放基础能力库的系统设置
+usr_person	设计表·代码在用	n_platform	n_platform	9	是	shop-core,shop-merchant	保留	usr_person
+usr_person_merge_log	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
+usr_session	设计表·代码未用	n_platform	n_platform	0	是		保留	usr_session
+usr_store_favorite	非设计·代码在用·新库有		n_platform	0	是	shop-core	改归属	mbr_favorite
+usr_store_view	非设计·代码在用·仅旧库			0	是	shop-core	改归属	mbr_store_view
+usr_test_identity	非设计·代码在用·仅旧库			0	是	shop-core	退役	不建表：放基础能力库的系统设置，一条一行，运营可随时增删停用
