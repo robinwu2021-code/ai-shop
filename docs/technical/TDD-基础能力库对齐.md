@@ -204,6 +204,7 @@
 
 81 设置 `shop.master-data.common-dictionary-enabled=true`，通过 `commonDataSource` 读取基础能力库
 `sys_dict_item` 的平台官方 `ONBOARD_INDUSTRY` 和 `LEGAL_FORM`。开关默认关闭，保留旧部署的字典来源。
+支付域通过原有 SPI 投影该市场的官方 PAY_CHANNEL 和 PAY_PRODUCT，并过滤测试通道。
 先验证已开放行业、意向行业和主体属性，再验证公网主数据、商品、版本检查及 App 激活页。
 验收保留字典顺序、准入规则和主体别名，并排除其他租户、实体自建和软删除条目。
 

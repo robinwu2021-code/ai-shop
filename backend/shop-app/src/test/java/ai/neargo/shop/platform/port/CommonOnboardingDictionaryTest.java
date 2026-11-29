@@ -3,6 +3,7 @@ package ai.neargo.shop.platform.port;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.spi.dict.DictItem;
+import ai.neargo.shop.pay.channel.port.CommonPayChannelBriefs;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -27,6 +28,20 @@ class CommonOnboardingDictionaryTest {
                 (5,'MAIN','LEGAL_FORM','PERSON','P',null,'{"legacy_subject":"P","industry_gated":1}',1,'ENABLED','OFFICIAL',0,null),
                 (6,'MAIN','LEGAL_FORM','PRIVATE','P',null,'{}',1,'ENABLED','OFFICIAL',0,'E')
                 """);
+        jdbc.execute("alter table sys_dict_item add market varchar");
+        jdbc.execute("alter table sys_dict_item add parent_code varchar");
+        jdbc.execute("""
+                insert into sys_dict_item (id,tenant_no,dict_type,item_code,name,attrs,sort_no,status,source,deleted,market,parent_code) values
+                (7,'MAIN','PAY_CHANNEL','TW1','TW1','{}',1,'ENABLED','OFFICIAL',0,'TW',null),
+                (8,'MAIN','PAY_CHANNEL','TEST','Test','{"test_channel":1}',2,'ENABLED','OFFICIAL',0,'TW',null),
+                (9,'MAIN','PAY_PRODUCT','CARD','Card','{"pay_method":"CARD"}',1,'ENABLED','OFFICIAL',0,'TW','TW1')
+                """);
+        var channels = new CommonPayChannelBriefs(ds, new ObjectMapper(), "TW");
+        assertThat(channels.enabled(null)).singleElement().satisfies(c -> {
+            assertThat(c.payChannel()).isEqualTo("TW1");
+            assertThat(c.payMethods()).containsExactly("CARD");
+        });
+        assertThat(channels.enabled("CN")).isEmpty();
         var dict = new CommonOnboardingDictionary(ds, new ObjectMapper());
         var industries = dict.items();
         assertThat(industries).extracting(DictItem::code).containsExactly("B", "A");
