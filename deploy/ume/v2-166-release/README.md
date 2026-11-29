@@ -140,3 +140,10 @@
 - 执行前：`n_trade_full` 不存在；同实例已有 `n_trade`、`n_trade_retail`、`n_trade_ddl_shadow_20261128`、`n_trade_v2`，均未触碰。新建库，无需备份。
 - 结果：69 张空表，`utf8mb4` / `utf8mb4_0900_ai_ci`。**未授权**任何应用账号（`n_trade_v2` 现授给 `shop80_retail_45f2@192.168.3.80`），代码对齐后切句柄时再授权。后续见 [交易库n_trade_full-代码对齐方案.md](交易库n_trade_full-代码对齐方案.md)。
 - 回退：`DROP DATABASE n_trade_full`（空库）。
+
+### .61 · 2026-11-29 05:11:28–05:11:29Z（UTC，北京时间 13:11）· 美业测试实例的库账号与授权（`12`）、预约按设计填值（`11`）
+
+- 依据：用户 2026-11-29「跑完后提交并推送到 v2，然后打一个包含美业的包（不包含餐饮）部署到 80 上」，问答中改为「部署到 192.168.3.81」「授权所有需要的库」。执行人：本会话，`mysqlw`（root）；脚本上传后 sha256 一致（`11` `f4a668f7…`、`12` `22d953e6…`）。
+- `12`：新建 `shop80_retail_45f2@192.168.3.81`，口令摘要在库内照 `@192.168.3.80` 复制（`SHOW CREATE USER` 输出直接执行，口令不出库；核对两条摘要相同）；授权与 `@192.168.3.80` 相同（11 条），另加 `n_industry`、`n_member` 的增删改查，共 13 行授权。`@192.168.3.80` 未改。回退：`DROP USER 'shop80_retail_45f2'@'192.168.3.81'`。
+- `11`：备份 `.61:~/backup/v2-166-beauty-values-20261129T051128Z/`（`n_trade_v2` 三张预约表，44 KB，`SHA256SUMS`；含 GTID 语句，恢复时去掉 `SET @@GLOBAL.GTID_PURGED`）。结果：预约 6 条 `CHECKED_IN`→`ARRIVED`，10 条类型 `SERVICE`、人数 1；修订 12 条人数 1；预约内容 12 行类型 `SERVICE`，7 行 `CONFIRMED`（未取消的预约）、5 行 `CANCELLED`。.80 现行包美业关闭，不受影响。回退：用备份恢复三张表。
+- `13`（主库连 `n_platform` 的拓扑下，在 `n_platform` 建空的 `bty_appointment_operation`）：**未执行**，待用户确认。
