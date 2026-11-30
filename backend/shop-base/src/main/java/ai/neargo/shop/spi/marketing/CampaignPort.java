@@ -320,6 +320,11 @@ public interface CampaignPort {
      */
     java.util.Map<String, Long> flashPrices(java.util.Collection<String> goodsNos);
 
+    /** Read-only list pricing. Entity numbers come from the catalog rows, not the request filters. */
+    default Map<String, Long> catalogFlashPrices(Collection<String> goodsNos, Collection<String> entityNos) {
+        return flashPrices(goodsNos);
+    }
+
     /**
      * 买赠规则：这些商品此刻的「买 N 送 M」。
      *

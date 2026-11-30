@@ -238,6 +238,17 @@ public class CampaignPortRouter implements CampaignPort {
     }
 
     @Override
+    public Map<String, Long> catalogFlashPrices(Collection<String> goodsNos, Collection<String> entityNos) {
+        if (bookingCampaigns == null) {
+            return flashPrices(goodsNos);
+        }
+        if (!goodsNos.isEmpty()) {
+            bookingCampaigns.requireNoCatalogPrices(entityNos);
+        }
+        return Map.of();
+    }
+
+    @Override
     public Map<String, Long> flashPricesFor(String buyerNo, Collection<String> goodsNos) {
         Map<String, Long> out = new HashMap<>();
         flashOffersFor(buyerNo, goodsNos).forEach((goods, offer) -> out.put(goods, offer.priceMinor()));
