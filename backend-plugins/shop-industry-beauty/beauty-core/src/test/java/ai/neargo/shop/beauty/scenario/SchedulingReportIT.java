@@ -13,6 +13,9 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.handler.MultiDataPermissionHandler;
+import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -65,9 +68,13 @@ class SchedulingReportIT {
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.addMapper(BeautyMappers.AppointmentMapper.class);
+        var interceptor = new MybatisPlusInterceptor();
+        MultiDataPermissionHandler handler = (table, where, statement) -> null;
+        interceptor.addInnerInterceptor(new DataPermissionInterceptor(handler));
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(database.source);
         factory.setConfiguration(configuration);
+        factory.setPlugins(interceptor);
         return new SqlSessionTemplate(factory.getObject()).getMapper(BeautyMappers.AppointmentMapper.class);
     }
 
@@ -129,7 +136,7 @@ class SchedulingReportIT {
         appointment("S", "CANCELLED", IN, 1);
         appointment("S", "HELD", IN, 1);
         item(appointment("S", "ARRIVED", IN.plusDays(1), 1), "OUTSIDE");
-        item(appointment("OTHER", "ARRIVED", IN, 1), "OTHER_STORE");
+        assign(item(appointment("OTHER", "ARRIVED", IN, 1), "OTHER_STORE"), 1, "OTHER_PERSON");
         String a9 = appointment("S", "ARRIVED", IN, 1);
         for (String sku : List.of("S5", "S4", "S3", "S2", "S1")) item(a9, sku);
 

@@ -24,6 +24,7 @@ import ai.neargo.shop.beauty.entity.BtyWorkOrderContext;
 
 import ai.neargo.shop.common.config.IndustryTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
+import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
 import org.apache.ibatis.annotations.Mapper;
@@ -112,7 +113,9 @@ public final class BeautyMappers {
         /**
          * 报表：到店预约中各人员在当前安排里被指派的项目数（同一项目多条安排只算一次）。
          * 安排取当前那一版预约修订的快照（TDD §2.6 第 7 项：不再另存安排行，同一事实只在快照一处）。
+         * 服务先核验门店读权限，SQL 显式限定租户、主体和门店；JSQLParser 无法解析 JSON_TABLE。
          */
+        @InterceptorIgnore(dataPermission = "true")
         @Select(
                 """
                 SELECT j.personnel_no AS personnel_no, COUNT(DISTINCT j.appointment_item_no) AS n
