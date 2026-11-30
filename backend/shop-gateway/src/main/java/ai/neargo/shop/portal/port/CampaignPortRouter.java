@@ -7,6 +7,7 @@ import ai.neargo.shop.marketing.port.CampaignPortImpl;
 import ai.neargo.shop.promotion.service.ActivityPricingService;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CustomerParty;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
@@ -38,6 +39,24 @@ public class CampaignPortRouter implements CampaignPort {
     public CampaignPortRouter(CampaignPortImpl legacy, ActivityPricingService promo) {
         this.legacy = legacy;
         this.promo = promo;
+    }
+
+    private MemberBookingCampaigns bookingCampaigns;
+
+    @Autowired(required = false)
+    public void setBookingCampaigns(MemberBookingCampaigns bookingCampaigns) {
+        this.bookingCampaigns = bookingCampaigns;
+    }
+
+    @Override
+    public Map<String, PriceOffer> bookingFlashOffers(String entity, String store, Collection<String> goodsNos) {
+        if (bookingCampaigns == null) {
+            return flashOffers(goodsNos);
+        }
+        if (!goodsNos.isEmpty()) {
+            bookingCampaigns.requireNoApplicablePrices(entity, store);
+        }
+        return Map.of();
     }
 
     /** 「这一单当时减了什么」只有新模型记着（`pmt_apply`）—— 老模型那边没有这张账，所以不必合并，直接转发。 */

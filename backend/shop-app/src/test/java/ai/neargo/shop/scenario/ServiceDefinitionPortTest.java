@@ -82,9 +82,9 @@ class ServiceDefinitionPortTest {
                             template.getMapper(GoodsMapper.class), JsonMapper.builder().build());
                     var quotes = mock(GoodsQueryPort.class);
                     for (var sku : List.of("S1", "S2")) {
-                        when(quotes.snapshot(List.of(sku), Map.of("E", "S"))).thenReturn(Map.of(sku,
+                        when(quotes.bookingSnapshot("E", "S", sku)).thenReturn(
                                 new GoodsQueryPort.SkuSnapshot(sku, "G", "E", "service", null, null, "SERVICE", null,
-                                        9900, 0, true, List.of("SERVICE"), null, null, "NORMAL", null, null, "S")));
+                                        9900, 0, true, List.of("SERVICE"), null, null, "NORMAL", null, null, "S"));
                     }
                     body.accept(new Ports(port, new ServiceProductFactsPortImpl(lookup, mapper, quotes), sql, mapper,
                             template.getMapper(GoodsMapper.class)),

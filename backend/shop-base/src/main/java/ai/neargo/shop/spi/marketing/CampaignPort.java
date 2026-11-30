@@ -160,6 +160,11 @@ public interface CampaignPort {
     }
 
     /** A null activityNo denotes a legacy price with no new-model budget owner. */
+    /** Service booking may use a separately migrated marketing owner for the confirmed store and products. */
+    default Map<String, PriceOffer> bookingFlashOffers(String entity, String store, Collection<String> goodsNos) {
+        return flashOffers(goodsNos);
+    }
+
     record PriceOffer(String activityNo, long priceMinor) {}
 
     /** Expose explicit buyer gifts so ordinary checkout can reject unsupported benefits without dropping them. */

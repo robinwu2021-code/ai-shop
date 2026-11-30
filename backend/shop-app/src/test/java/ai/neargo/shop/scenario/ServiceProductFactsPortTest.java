@@ -34,9 +34,9 @@ class ServiceProductFactsPortTest {
     }
     private GoodsQueryPort quotes(boolean onSale) {
         var quotes = mock(GoodsQueryPort.class);
-        when(quotes.snapshot(List.of("SKU"), Map.of("E", "S"))).thenReturn(Map.of("SKU",
+        when(quotes.bookingSnapshot("E", "S", "SKU")).thenReturn(
                 new GoodsQueryPort.SkuSnapshot("SKU", "G", "E", "service", null, null, "SERVICE", null,
-                        9900, 0, onSale, List.of("SERVICE"), null, null, "NORMAL", null, null, "S")));
+                        9900, 0, onSale, List.of("SERVICE"), null, null, "NORMAL", null, null, "S"));
         return quotes;
     }
     private void verify(String mutation, boolean onSale, boolean succeeds) {
