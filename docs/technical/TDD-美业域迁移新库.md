@@ -811,6 +811,12 @@
 
 实施顺序为扩充现有 `RsvResourceCreateStoreTest` 的锁定、占用、跨库回滚覆盖，再扩充现有 81 兼容存储与两个服务。沿用现有 `shop.booking.rsv-create.enabled`，关闭时保留旧部署路径。发布前跑相关回归及对真实 MySQL 结构的验证。无 DDL、端点或权限变化。
 
+### 2.10 81 排班保存兼容（2026-11-30）
+
+沿用 `POST /biz/schedule-rules` 及 `shop.booking.rsv-create.enabled`。平台事务持有 STAFF 人员行和预约资源根行，继续用同事务的防重回执、占用闸和版本 CAS。周规则写入现有 `n_trade_full.rsv_schedule_rule`，用同连接读取所有相关门店任职和周规则，复用现有时段展开器校验重叠、日期及时区。规则的 `reason`、操作者和版本保留到现有规则，防重回执记录返回的资源与修订号。关闭开关时保留原有班表写入和变更记录。无 DDL 或外部契约变化。
+
+顺序为先扩充预约存储回归，覆盖周规则插入、停用、资源修订和同连接回滚，再接排班服务并复测 `ai.neargo.pos.packet` 保存、回读及预约取时段。81 的「生活服務 → 美容護膚」数据从既有 SERVICE 类目按原编号补到已有 `prd_category`，实际 SKU 与定义沿店长受权商家端流程。
+
 ## §3 选型
 
 | 方案 | 结论 |

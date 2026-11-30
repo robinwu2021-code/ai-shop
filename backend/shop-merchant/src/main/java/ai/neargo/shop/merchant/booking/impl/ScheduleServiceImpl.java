@@ -34,6 +34,7 @@ import java.util.Objects;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -61,6 +62,11 @@ public class ScheduleServiceImpl implements ScheduleService {
     private final PlatformWritePrerequisites writePrerequisites;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
+    @Autowired(required = false)
+    private RsvResourceCreateStore reservationWrites;
+    @Autowired
+    @Qualifier("dataSource")
+    private DataSource primary;
 
     public ScheduleServiceImpl(ResourceOccupationGuard occupations, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, MerchantMappers.PersonnelMapper people,
             MerchantMappers.PersonnelStoreMapper assignments, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleRuleMapper rules,
@@ -121,6 +127,14 @@ public class ScheduleServiceImpl implements ScheduleService {
         String endpoint = IdempotencyScope.endpoint("SCHEDULE", "SAVE", entity, store);
         String hash = IdempotencyScope.requestHash(json.writeValueAsString(request));
         try {
+            if (reservationWrites != null) {
+                return DataScopeContext.executeWithoutScope(() -> reservationWrites.write(() -> {
+                    var scope = scope(entity, store);
+                    writePrerequisites.require(primary);
+                    return idempotency.execute(replayKey, endpoint, actor, hash, ScheduleRuleVO.class,
+                            () -> saveReservationRule(scope, request, actor));
+                }));
+            }
             return DataScopeContext.executeWithoutScope(() -> writes.execute(status -> {
                 var scope = scope(entity, store);
                 writePrerequisites.require(source);
@@ -147,22 +161,7 @@ public class ScheduleServiceImpl implements ScheduleService {
                     }
                     String ruleNo = old == null ? null : old.getRuleNo();
                     if (active) {
-                        var row = new MchScheduleRule();
-                        row.setTenantNo("MAIN");
-                        row.setEntityNo(entity);
-                        row.setStoreNo(store);
-                        row.setResourceNo(resource.getResourceNo());
-                        row.setRuleNo(BizKey.next("MSR"));
-                        row.setTimezone(request.timezone());
-                        row.setWeekdayMask(request.weekdayMask());
-                        row.setStartMinute(request.startMinute());
-                        row.setEndMinute(request.endMinute());
-                        row.setEndDayOffset(request.endDayOffset());
-                        row.setValidFrom(request.validFrom());
-                        row.setValidTo(request.validTo());
-                        row.setStatus("ACTIVE");
-                        row.setCreatedBy(actor);
-                        row.setUpdatedBy(actor);
+                        var row = newRule(scope, request, actor);
                         one(rules.insert(row));
                         ruleNo = row.getRuleNo();
                         long count = rules.selectCount(Wrappers.<MchScheduleRule>lambdaQuery()
@@ -170,7 +169,7 @@ public class ScheduleServiceImpl implements ScheduleService {
                                 .eq(MchScheduleRule::getResourceNo, resource.getResourceNo())
                                 .eq(MchScheduleRule::getStatus, "ACTIVE"));
                         if (count > 200) { throw BizException.of(ErrorCode.CONFLICT); }
-                        validateEntireRule(entity, store, request, ruleNo);
+                        validateEntireRule(entity, store, request, ruleNo, false);
                     }
                     one(resources.advanceScheduleRevision(entity, resource.getResourceNo(), request.expectedRevision(),
                             actor, now()));
@@ -194,6 +193,71 @@ public class ScheduleServiceImpl implements ScheduleService {
         } catch (DuplicateKeyException | ConcurrencyFailureException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
+    }
+
+    private ScheduleRuleVO saveReservationRule(ResourceCommandScopeRow scope, SaveScheduleRuleReq request,
+            String actor) {
+        // The split schema has a 255-character reason column.
+        if (request.reason().codePointCount(0, request.reason().length()) > 255 || request.timezone().length() > 32) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        boolean active = "ACTIVE".equals(request.status());
+        var observed = BookingReadTables.read(() -> resource(scope, request.resourceNo(), false, active));
+        if ("STAFF".equals(observed.getResourceType())) {
+            var person = people.lockScopedPersonnel(scope, observed.getPersonnelNo());
+            if (person == null || !observed.getPersonnelNo().equals(person.getPersonnelNo())
+                    || (active && !"ACTIVE".equals(person.getStatus()))) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
+            // Recheck the store assignment after acquiring the same personnel lock as employment writers.
+            BookingReadTables.read(() -> resource(scope, request.resourceNo(), false, active));
+        }
+        var row = reservationWrites.lockScheduleResource(scope.entityNo(), scope.storeNo(), request.resourceNo());
+        if (row == null || !request.resourceNo().equals(row.getResourceNo())
+                || !observed.getResourceType().equals(row.getResourceType())
+                || !Objects.equals(observed.getPersonnelNo(), row.getPersonnelNo())
+                || row.getVersion().longValue() != request.expectedRevision()
+                || (active && !"ACTIVE".equals(row.getStatus()))) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        reservationWrites.requireNoWork(row, false);
+        String ruleNo = request.ruleNo();
+        if (ruleNo != null && reservationWrites.retireWeeklyRule(scope.entityNo(), scope.storeNo(),
+                row.getResourceNo(), ruleNo, request.reason(), actor) != 1) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        if (active) {
+            var rule = newRule(scope, request, actor);
+            one(reservationWrites.insertWeeklyRule(rule, request.reason()));
+            ruleNo = rule.getRuleNo();
+            if (reservationWrites.countActiveWeeklyRules(scope.entityNo(), row.getResourceNo()) > 200) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
+            validateEntireRule(scope.entityNo(), scope.storeNo(), request, ruleNo, true);
+        }
+        one(reservationWrites.advanceRevision(scope.entityNo(), row.getResourceNo(), request.expectedRevision(),
+                actor));
+        return new ScheduleRuleVO(ruleNo, row.getResourceNo(), request.expectedRevision() + 1, request.status());
+    }
+
+    private MchScheduleRule newRule(ResourceCommandScopeRow scope, SaveScheduleRuleReq request, String actor) {
+        var row = new MchScheduleRule();
+        row.setTenantNo(scope.tenantNo());
+        row.setEntityNo(scope.entityNo());
+        row.setStoreNo(scope.storeNo());
+        row.setResourceNo(request.resourceNo());
+        row.setRuleNo(BizKey.next("MSR"));
+        row.setTimezone(request.timezone());
+        row.setWeekdayMask(request.weekdayMask());
+        row.setStartMinute(request.startMinute());
+        row.setEndMinute(request.endMinute());
+        row.setEndDayOffset(request.endDayOffset());
+        row.setValidFrom(request.validFrom());
+        row.setValidTo(request.validTo());
+        row.setStatus("ACTIVE");
+        row.setCreatedBy(actor);
+        row.setUpdatedBy(actor);
+        return row;
     }
 
     private MchResource resource(ResourceCommandScopeRow scope, String no, boolean lock, boolean active) {
@@ -232,14 +296,26 @@ public class ScheduleServiceImpl implements ScheduleService {
             throw BizException.of(ErrorCode.CONFLICT);
         }
     }
-    private void validateEntireRule(String entity, String store, SaveScheduleRuleReq request, String ruleNo) {
+    private void validateEntireRule(String entity, String store, SaveScheduleRuleReq request, String ruleNo,
+            boolean reservationWrite) {
         Instant cursor = request.validFrom().atStartOfDay().toInstant(ZoneOffset.UTC).minus(2, ChronoUnit.DAYS);
         Instant until = request.validTo().plusDays(3).atStartOfDay().toInstant(ZoneOffset.UTC);
         boolean represented = false;
         while (cursor.isBefore(until)) {
             Instant next = cursor.plus(31, ChronoUnit.DAYS);
             if (next.isAfter(until)) { next = until; }
-            var batch = expanded(entity, store, Set.of(request.resourceNo()), cursor, next);
+            List<ScheduleWindowsPort.Window> batch;
+            if (reservationWrite) {
+                var query = new ScheduleWindowsPort.Query("MAIN", entity, store, Set.of(request.resourceNo()),
+                        cursor, next);
+                try {
+                    batch = reservationWrites.currentWindows(query, request.resourceNo());
+                } catch (IllegalStateException invalid) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+            } else {
+                batch = expanded(entity, store, Set.of(request.resourceNo()), cursor, next);
+            }
             represented |= batch.stream().anyMatch(window -> window.ruleNos().contains(ruleNo));
             cursor = next;
         }

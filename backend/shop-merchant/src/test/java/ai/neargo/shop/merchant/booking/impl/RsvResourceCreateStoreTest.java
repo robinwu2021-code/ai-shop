@@ -3,6 +3,8 @@ package ai.neargo.shop.merchant.booking.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.merchant.booking.entity.MchPersonnelSkill;
 import ai.neargo.shop.merchant.booking.entity.MchResource;
+import ai.neargo.shop.merchant.booking.entity.MchScheduleRule;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -141,5 +143,50 @@ class RsvResourceCreateStoreTest {
             return null;
         });
         assertEquals(2, jdbc.queryForObject("SELECT capacity FROM trade_fixture.rsv_resource", Integer.class));
+    }
+
+    @Test
+    void weeklyRuleAndResourceRevisionRollBackTogether() {
+        var ds = new DriverManagerDataSource(
+                "jdbc:h2:mem:rsv_week_write;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        var jdbc = new JdbcTemplate(ds);
+        jdbc.execute("CREATE SCHEMA trade_fixture");
+        jdbc.execute("""
+                CREATE TABLE trade_fixture.rsv_resource (tenant_no VARCHAR, entity_no VARCHAR,
+                    resource_no VARCHAR, version BIGINT, updated_by VARCHAR, updated_at TIMESTAMP, deleted INT)
+                """);
+        jdbc.execute("INSERT INTO trade_fixture.rsv_resource VALUES ('MAIN','E','R',1,NULL,NULL,0)");
+        jdbc.execute("""
+                CREATE TABLE trade_fixture.rsv_schedule_rule
+                    (tenant_no VARCHAR,entity_no VARCHAR,store_no VARCHAR,resource_no VARCHAR,rule_no VARCHAR,
+                     rule_type VARCHAR,timezone VARCHAR,weekday_mask INT,start_minute INT,end_minute INT,
+                     end_day_offset INT,valid_from DATE,valid_to DATE,local_date DATE,status VARCHAR,reason VARCHAR,
+                     deleted INT,version BIGINT,created_by VARCHAR,updated_by VARCHAR,updated_at TIMESTAMP)
+                """);
+        var row = new MchScheduleRule();
+        row.setEntityNo("E");
+        row.setStoreNo("S");
+        row.setResourceNo("R");
+        row.setRuleNo("W");
+        row.setTimezone("Asia/Taipei");
+        row.setWeekdayMask(2);
+        row.setStartMinute(600);
+        row.setEndMinute(900);
+        row.setEndDayOffset(0);
+        row.setValidFrom(LocalDate.of(2026, 11, 30));
+        row.setValidTo(LocalDate.of(2026, 12, 31));
+        row.setCreatedBy("operator");
+        row.setUpdatedBy("operator");
+        var store = new RsvResourceCreateStore(ds, new DataSourceTransactionManager(ds), "trade_fixture");
+        assertThrows(IllegalStateException.class, () -> store.write(() -> {
+            assertEquals(1, store.insertWeeklyRule(row, "QA"));
+            assertEquals(0, store.retireWeeklyRule("E", "other", "R", "W", "QA", "operator"));
+            assertEquals(1, store.retireWeeklyRule("E", "S", "R", "W", "QA", "operator"));
+            assertEquals(1, store.advanceRevision("E", "R", 1, "operator"));
+            assertEquals(0, store.advanceRevision("E", "R", 1, "operator"));
+            throw new IllegalStateException("failed after rule change");
+        }));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM trade_fixture.rsv_schedule_rule", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT version FROM trade_fixture.rsv_resource", Long.class));
     }
 }
