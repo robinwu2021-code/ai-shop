@@ -1,7 +1,10 @@
 package ai.neargo.shop.merchant.booking.port;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.spi.resource.ResourceBookingPort.Target;
+import ai.neargo.shop.spi.resource.ResourceCandidatesPort.Replacement;
 import ai.neargo.shop.spi.resource.ResourceFactsPort;
+import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Binding;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -29,7 +32,8 @@ class RsvResourceCapacityReadTest {
         jdbc = new JdbcTemplate(source);
         jdbc.execute("""
                 CREATE TABLE rsv_booking (tenant_no VARCHAR, entity_no VARCHAR, hold_no VARCHAR,
-                  store_no VARCHAR, status VARCHAR, expires_at TIMESTAMP, deleted INT)
+                  store_no VARCHAR, status VARCHAR, expires_at TIMESTAMP, deleted INT,
+                  source_type VARCHAR, source_no VARCHAR, version BIGINT, is_current INT, execution_started_at TIMESTAMP)
                 """);
         jdbc.execute("""
                 CREATE TABLE rsv_booking_unit (tenant_no VARCHAR, entity_no VARCHAR, store_no VARCHAR,
@@ -113,9 +117,27 @@ class RsvResourceCapacityReadTest {
         assertEquals(6, used());
     }
 
+    @Test
+    void replacementCreditsOnlyItsOwnCurrentConfirmationAndCannotReopenAClosedBucket() {
+        booking("OWN", "CONFIRMED");
+        booking("OTHER_HOLD", "CONFIRMED");
+        unit("OWN", "CONFIRMED");
+        unit("OTHER_HOLD", "CONFIRMED");
+        bucket(0, 2, 0, 0, "OPEN");
+        var binding = new Binding("MAIN", "E", "OTHER", "CMD", "APPOINTMENT", "OWN", 2, "CONFIRM",
+                "a".repeat(64), "b".repeat(64));
+        var proof = new Replacement(binding, new Target("OWN", 2, 1));
+        assertEquals(2, used());
+        assertEquals(1, used(proof));
+        jdbc.update("UPDATE rsv_resource_bucket SET status='CLOSED'");
+        assertEquals(6, used(proof));
+        jdbc.update("UPDATE rsv_booking SET is_current=0 WHERE hold_no='OWN'");
+        assertThrows(BizException.class, () -> used(proof));
+    }
+
     private void booking(String hold, String status) {
-        jdbc.update("INSERT INTO rsv_booking VALUES ('MAIN','E',?,'OTHER',?,?,0)",
-                hold, status, START.minusHours(1));
+        jdbc.update("INSERT INTO rsv_booking VALUES ('MAIN','E',?,'OTHER',?,?,0,'APPOINTMENT',?,2,1,NULL)",
+                hold, status, START.minusHours(1), hold);
     }
 
     private void unit(String hold, String status) {
@@ -129,7 +151,11 @@ class RsvResourceCapacityReadTest {
     }
 
     private int used() {
+        return used(null);
+    }
+
+    private int used(Replacement replacement) {
         return reads.capacity("MAIN", "E", List.of(STAFF), START.toInstant(ZoneOffset.UTC),
-                START.plusMinutes(5).toInstant(ZoneOffset.UTC)).getFirst().used();
+                START.plusMinutes(5).toInstant(ZoneOffset.UTC), replacement).getFirst().used();
     }
 }

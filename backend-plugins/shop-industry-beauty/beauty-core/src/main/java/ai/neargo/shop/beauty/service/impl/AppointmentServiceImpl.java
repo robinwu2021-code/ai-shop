@@ -146,7 +146,9 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private AppointmentVO change(BtyAppointment root, ChangeAppointmentReq req, String key) {
         financial(List.of(), req.consentRef());
         String hash = IdempotencyScope.requestHash("CHANGE", root.getAppointmentNo(), db.json.writeValueAsString(req));
-        var prior = preparations.find(root.getEntityNo(), root.getStoreNo(), key, hash);
+        var prior = db.canonicalCreation(root) == null
+                ? preparations.find(root.getEntityNo(), root.getStoreNo(), key, hash)
+                : preparations.findRevision(root.getEntityNo(), root.getStoreNo(), "CHANGE", key, hash);
         if (prior != null) { return outcome(coordinator.advance(prior.getOperationNo())); }
         revision(root, req.expectedRevision()); AppointmentPersistence.require("CONFIRMED".equals(root.getStatus()));
         var preview = db.preview(req.previewNo()); preparations.own(preview);

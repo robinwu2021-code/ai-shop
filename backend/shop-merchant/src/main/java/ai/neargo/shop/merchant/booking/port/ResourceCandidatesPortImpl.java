@@ -139,18 +139,29 @@ public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
         });
     }
     private List<Capacity> canonicalCapacity(CapacityQuery query) {
-        if (query.replacement() != null) {
-            // Canonical replacement needs original command evidence and the current hold together.
-            throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
-        }
         var scope = query.scope();
+        var replacement = query.replacement();
+        if (replacement != null) {
+            var binding = replacement.binding();
+            if (replacement.terminal() == null || !scope.tenantNo().equals(binding.tenantNo())
+                    || !scope.entityNo().equals(binding.entityNo()) || !scope.storeNo().equals(binding.storeNo())
+                    || !List.of("CONFIRM", "REPLACE").contains(binding.action())) {
+                throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+            }
+            var target = replacement.target();
+            var hold = booking.reconcileOriginalHold(replacement.terminal(), target.holdNo());
+            if (!"CONFIRMED".equals(hold.status()) || hold.version() != target.holdVersion()
+                    || hold.leaseRevision() != target.leaseRevision()) {
+                throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+            }
+        }
         return canonical.snapshot(() -> {
             var known = facts.getBatch(new ResourceFactsPort.Query(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
                     query.resourceNos(), query.factAt()));
             if (known.size() != query.resourceNos().size()) {
                 throw new IllegalArgumentException("unknown scoped resources");
             }
-            return canonical.capacity(scope.tenantNo(), scope.entityNo(), known, query.from(), query.to());
+            return canonical.capacity(scope.tenantNo(), scope.entityNo(), known, query.from(), query.to(), replacement);
         });
     }
 

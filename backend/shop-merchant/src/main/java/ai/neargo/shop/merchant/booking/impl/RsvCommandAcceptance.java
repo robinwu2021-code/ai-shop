@@ -42,7 +42,7 @@ public final class RsvCommandAcceptance {
         var scope = request.scope();
         var target = request.target();
         boolean reserve = "RESERVE".equals(request.action());
-        if (!List.of("RESERVE", "CONFIRM", "RELEASE").contains(request.action())
+        if (!List.of("RESERVE", "CONFIRM", "RELEASE", "REPLACE").contains(request.action())
                 || request.expectedOwnerVersion() < 0
                 || (reserve ? target != null || request.expectedOwnerVersion() != 0
                         : target == null || target.holdNo() == null || target.holdNo().isBlank()

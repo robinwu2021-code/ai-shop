@@ -195,7 +195,8 @@ public final class AppointmentCoordinator {
         var evidence = currentArrangementEvidence(root);
         var hold = evidence.hold();
         return new ResourceCandidatesPort.Replacement(evidence.binding(),
-                new ResourceBookingPort.Target(hold.holdNo(), hold.version(), hold.leaseRevision()));
+                new ResourceBookingPort.Target(hold.holdNo(), hold.version(), hold.leaseRevision()),
+                evidence.canonicalTerminal());
     }
     /** A failed later operation cannot replace the successful current arrangement's owner binding. */
     public HoldEvidence currentArrangementEvidence(BtyAppointment root) {
@@ -210,7 +211,8 @@ public final class AppointmentCoordinator {
                 .eq(BtyAppointmentArrangement::getArrangementRevision, current.getArrangementRevision())));
         AppointmentPersistence.require(history != null && root.getHoldNo().equals(history.getHoldNo()));
         ResourceBookingPort.Receipt receipt;
-        if (db.revisionOperation(history.getChangeNo())) {
+        boolean canonical = db.revisionOperation(history.getChangeNo());
+        if (canonical) {
             var port = owner.getObject();
             var commands = db.read(() -> db.commands.selectByChange(root.getEntityNo(), root.getStoreNo(),
                     history.getChangeNo()));
@@ -244,7 +246,8 @@ public final class AppointmentCoordinator {
         var hold = terminalHold(receipt, false);
         AppointmentPersistence.require(root.getHoldNo().equals(hold.holdNo()));
         return new HoldEvidence(binding, hold, current.getArrangementRevision(),
-                IdempotencyScope.requestHash(history.getPreviewNo(), history.getHoldNo(), history.getSnapshot()));
+                IdempotencyScope.requestHash(history.getPreviewNo(), history.getHoldNo(), history.getSnapshot()),
+                canonical ? receipt : null);
     }
     public ResourceBookingPort.Hold hold(BtyAppointment root) {
         if (!"HELD".equals(root.getStatus())) { return currentArrangementEvidence(root).hold(); }

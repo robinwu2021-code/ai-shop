@@ -60,7 +60,8 @@ class RsvCommandCompletionTest {
                 CREATE TABLE trade_fixture.rsv_booking (
                     tenant_no VARCHAR, entity_no VARCHAR, store_no VARCHAR, source_type VARCHAR, source_no VARCHAR,
                     hold_no VARCHAR, status VARCHAR, version BIGINT, is_current INT, deleted INT,
-                    execution_started_at TIMESTAMP, termination_reason VARCHAR, terminated_at TIMESTAMP
+                    execution_started_at TIMESTAMP, termination_reason VARCHAR, terminated_at TIMESTAMP,
+                    replaced_by_hold_no VARCHAR
                 )
                 """);
         jdbc.execute("""
@@ -250,12 +251,15 @@ class RsvCommandCompletionTest {
         ScheduleWindowsPort schedules = q -> open ? q.resourceNos().stream().map(resource ->
                 new ScheduleWindowsPort.Window(resource, "STORE", "ACTIVE_ASSIGNMENT", q.startAt(), q.endAt(), List.of("weekly")))
                 .toList() : List.of();
-        return new RsvCreateOrConfirm(source, receipts, new RsvHoldLookup(source, receipts, json, "trade_fixture"),
-                schedules, json, Clock.fixed(Instant.parse("2026-12-01T02:00:00Z"), ZoneOffset.UTC), "trade_fixture");
+        var clock = Clock.fixed(Instant.parse("2026-12-01T02:00:00Z"), ZoneOffset.UTC);
+        var lookup = new RsvHoldLookup(source, receipts, json, "trade_fixture");
+        var releases = new RsvHoldRelease(source, receipts, lookup, json, clock, "trade_fixture");
+        return new RsvCreateOrConfirm(source, receipts, lookup, releases, schedules, json, clock, "trade_fixture");
     }
 
     private void newBookingFixture() {
         jdbc.execute("ALTER TABLE trade_fixture.rsv_booking ADD expires_at TIMESTAMP");
+        jdbc.execute("ALTER TABLE trade_fixture.rsv_booking ADD replaces_hold_no VARCHAR");
         jdbc.execute("ALTER TABLE trade_fixture.rsv_booking ADD expiration_policy VARCHAR");
         jdbc.execute("ALTER TABLE trade_fixture.rsv_booking ADD UNIQUE (tenant_no,entity_no,hold_no)");
         jdbc.execute("ALTER TABLE trade_fixture.rsv_booking ADD current_key VARCHAR GENERATED ALWAYS AS "
@@ -362,7 +366,7 @@ class RsvCommandCompletionTest {
                 """);
         jdbc.execute("INSERT INTO trade_fixture.rsv_resource VALUES ('MAIN','ENTITY',NULL,'ROOM','STAFF',0)");
         jdbc.execute("INSERT INTO trade_fixture.rsv_booking VALUES ('MAIN','ENTITY','OTHER','APPOINTMENT','OTHER_APT',"
-                + "'OTHER','HELD',1,1,0,NULL,NULL,NULL)");
+                + "'OTHER','HELD',1,1,0,NULL,NULL,NULL,NULL)");
 
         jdbc.execute("""
                 CREATE TABLE trade_fixture.rsv_booking_unit (
@@ -472,7 +476,7 @@ class RsvCommandCompletionTest {
 
     private Receipt reserve() {
         jdbc.update("INSERT INTO trade_fixture.rsv_booking VALUES ('MAIN','ENTITY','STORE','APPOINTMENT','APT',"
-                + "'HOLD','HELD',1,1,0,NULL,NULL,NULL)");
+                + "'HOLD','HELD',1,1,0,NULL,NULL,NULL,NULL)");
         return new Receipt(BINDING, "OWNER", "SUCCEEDED", 2, 0, null, PLAN, """
                 {"holdNo":"HOLD","status":"HELD","holdVersion":1,"leaseRevision":1,"ownerRevision":1}
                 """, null);

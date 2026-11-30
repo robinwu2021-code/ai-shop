@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
@@ -43,6 +44,7 @@ public final class RsvCreateOrConfirm {
     private final RsvResourceCapacityRead capacity;
     private final RsvCommandCompletion completion;
     private final RsvHoldLookup lookup;
+    private final RsvHoldRelease releases;
     private final ScheduleWindowsPort schedules;
     private final ObjectMapper json;
     private final Clock clock;
@@ -50,50 +52,60 @@ public final class RsvCreateOrConfirm {
 
     @Autowired
     public RsvCreateOrConfirm(@Qualifier("dataSource") DataSource source, RsvCommandCompletion completion,
-            RsvHoldLookup lookup, ScheduleWindowsPort schedules, ObjectMapper json, ObjectProvider<Clock> clocks,
+            RsvHoldLookup lookup, RsvHoldRelease releases, ScheduleWindowsPort schedules, ObjectMapper json,
+            ObjectProvider<Clock> clocks,
             @Value("${shop.booking.rsv-read.trade-schema}") String schema) {
-        this(source, completion, lookup, schedules, json, clocks.getIfAvailable(Clock::systemUTC), schema);
+        this(source, completion, lookup, releases, schedules, json, clocks.getIfAvailable(Clock::systemUTC), schema);
     }
 
     RsvCreateOrConfirm(DataSource source, RsvCommandCompletion completion, RsvHoldLookup lookup,
-            ScheduleWindowsPort schedules, ObjectMapper json, Clock clock, String schema) {
+            RsvHoldRelease releases, ScheduleWindowsPort schedules, ObjectMapper json, Clock clock, String schema) {
         this.capacity = RsvResourceCapacityRead.forLockedWrite(source, schema);
         this.schema = "`" + schema + "`.";
         this.jdbc = new NamedParameterJdbcTemplate(source);
         this.completion = completion;
         this.lookup = lookup;
+        this.releases = releases;
         this.schedules = schedules;
         this.json = json;
         this.clock = clock;
     }
 
     public Receipt execute(Receipt accepted, Receipt previous, Decision permit) {
-        boolean reserve = "RESERVE".equals(accepted.binding().action());
-        if (reserve ? accepted.target() != null || accepted.expectedOwnerVersion() != 0
-                : !"CONFIRM".equals(accepted.binding().action()) || accepted.target() == null) {
-            throw new IllegalArgumentException("bound reservation or confirmation required");
+        String action = accepted.binding().action();
+        if ("RESERVE".equals(action) ? accepted.target() != null || accepted.expectedOwnerVersion() != 0
+                : !List.of("CONFIRM", "REPLACE").contains(action) || accepted.target() == null) {
+            throw new IllegalArgumentException("bound reservation, confirmation or replacement required");
         }
         return completion.completeAuthorized(accepted, permit, clock, () -> {
             try {
-                return mutate(accepted, previous, reserve);
+                return mutate(accepted, previous);
             } catch (Rejected rejected) {
                 return outcome(accepted, "REJECTED", Map.of("code", rejected.code), rejected.code);
             }
         });
     }
 
-    private Receipt mutate(Receipt accepted, Receipt previous, boolean reserve) {
+    private Receipt mutate(Receipt accepted, Receipt previous) {
         var binding = accepted.binding();
         var params = new HashMap<String, Object>(Map.of("tenant", binding.tenantNo(), "entity", binding.entityNo(),
                 "store", binding.storeNo(), "sourceType", binding.sourceType(), "sourceNo", binding.sourceNo()));
+        boolean replacing = "REPLACE".equals(binding.action());
+        boolean newHold = replacing || "RESERVE".equals(binding.action());
         var frozen = ResourcePlanCodec.decode(accepted.frozenPayload());
         Instant now = clock.instant();
-        if (reserve && frozen.demands().stream().flatMap(d -> d.intervals().stream())
+        if (newHold && frozen.demands().stream().flatMap(d -> d.intervals().stream())
                 .anyMatch(interval -> interval.startAt().isBefore(now))) {
             throw new Rejected("PLAN_START_IN_PAST");
         }
-        Hold held = reserve ? null : lockOriginal(accepted, previous, params, now);
-        var facts = lockResources(params, frozen);
+        String number = "BH" + binding.commandHash().substring(0, 30);
+        Set<String> resources = frozen.demands().stream().map(ResourceDemandNormalizer.Demand::resourceNo)
+                .collect(Collectors.toSet());
+        Hold held = newHold ? null : lockOriginal(accepted, previous, params, now);
+        // Release first so shared buckets in the new arrangement see the exact available capacity.
+        // The completion savepoint restores the old allocation if admission rejects the new one.
+        String predecessor = replacing ? releases.release(accepted, previous, resources, number).holdNo() : null;
+        var facts = lockResources(params, resources);
         var plan = ResourceDemandNormalizer.normalize(frozen.demands(), List.copyOf(facts.values()));
         var start = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::startAt)
                 .min(Instant::compareTo).orElseThrow();
@@ -108,10 +120,10 @@ public final class RsvCreateOrConfirm {
             if (proof == null || !proof.to().equals(demand.endAt())) {
                 throw unavailable();
             }
-            if ((long) proof.used() + (reserve ? demand.quantity() : 0) > proof.capacity()) {
+            if ((long) proof.used() + (newHold ? demand.quantity() : 0) > proof.capacity()) {
                 throw new Rejected("CAPACITY_UNAVAILABLE");
             }
-            if (!reserve && proof.used() == proof.capacity()
+            if (!newHold && proof.used() == proof.capacity()
                     && !isOpen(params, demand.resourceNo(), utc(demand.startAt()))) {
                 throw new Rejected("CAPACITY_UNAVAILABLE");
             }
@@ -120,11 +132,12 @@ public final class RsvCreateOrConfirm {
         long version;
         long leaseRevision;
         String status;
-        if (reserve) {
-            holdNo = reserve(accepted, params, facts, plan, now);
+        if (newHold) {
+            holdNo = number;
             version = 1;
             leaseRevision = 1;
-            status = "HELD";
+            status = replacing ? "CONFIRMED" : "HELD";
+            insertHold(params, facts, plan, now, holdNo, status, predecessor);
         } else {
             holdNo = held.holdNo();
             version = Math.incrementExact(held.version());
@@ -137,10 +150,9 @@ public final class RsvCreateOrConfirm {
                 "ownerRevision", Math.incrementExact(accepted.expectedOwnerVersion())), null);
     }
 
-    private Map<String, ResourceFact> lockResources(Map<String, Object> params, ResourcePlanCodec.FrozenPlan plan) {
+    private Map<String, ResourceFact> lockResources(Map<String, Object> params, Set<String> resources) {
         Map<String, ResourceFact> rows = new TreeMap<>();
-        for (String resource : plan.demands().stream().map(ResourceDemandNormalizer.Demand::resourceNo)
-                .distinct().sorted().toList()) {
+        for (String resource : resources.stream().sorted().toList()) {
             params.put("resource", resource);
             var matches = jdbc.query(sql("""
                     SELECT resource_no,resource_type,store_no,personnel_no,name,capacity FROM %1$srsv_resource
@@ -234,17 +246,18 @@ public final class RsvCreateOrConfirm {
         return held;
     }
 
-    private String reserve(Receipt accepted, Map<String, Object> params, Map<String, ResourceFact> facts,
-            Plan plan, Instant now) {
-        String hold = "BH" + accepted.binding().commandHash().substring(0, 30);
+    private void insertHold(Map<String, Object> params, Map<String, ResourceFact> facts,
+            Plan plan, Instant now, String hold, String status, String predecessor) {
         params.put("hold", hold);
-        params.put("expires", utc(now.plusSeconds(900)));
+        params.put("status", status);
+        params.put("predecessor", predecessor);
+        params.put("expires", predecessor == null ? utc(now.plusSeconds(900)) : null);
         try {
             one(jdbc.update(sql("""
                     INSERT INTO %1$srsv_booking (tenant_no,entity_no,store_no,source_type,source_no,hold_no,
-                        is_current,status,version,expires_at,expiration_policy,deleted)
-                    VALUES (:tenant,:entity,:store,:sourceType,:sourceNo,:hold,1,'HELD',1,:expires,
-                        'SOURCE_COORDINATED',0)
+                        is_current,status,version,expires_at,expiration_policy,replaces_hold_no,deleted)
+                    VALUES (:tenant,:entity,:store,:sourceType,:sourceNo,:hold,1,:status,1,:expires,
+                        'SOURCE_COORDINATED',:predecessor,0)
                     """), params));
         } catch (DuplicateKeyException duplicate) {
             var current = jdbc.queryForList(sql("""
@@ -279,7 +292,12 @@ public final class RsvCreateOrConfirm {
             }
             bucketNos.put(slot, (String) params.get("bucket"));
             params.put("quantity", demand.quantity());
-            adjust(params, false);
+            String counter = "HELD".equals(status) ? "held_qty" : "confirmed_qty";
+            one(jdbc.update("""
+                    UPDATE %1$srsv_resource_bucket SET %2$s=%2$s+:quantity,version=version+1
+                    WHERE tenant_no=:tenant AND entity_no=:entity AND resource_no=:resource AND bucket_no=:bucket
+                      AND status='OPEN' AND deleted=0
+                    """.formatted(schema, counter), params));
         }
         for (var unit : plan.units()) {
             params.put("resource", unit.resourceNo());
@@ -292,10 +310,9 @@ public final class RsvCreateOrConfirm {
             one(jdbc.update(sql("""
                     INSERT INTO %1$srsv_booking_unit (tenant_no,entity_no,store_no,resource_no,bucket_no,hold_no,
                          unit_no,start_at,end_at,qty,status,source_line_ref)
-                    VALUES (:tenant,:entity,:store,:resource,:bucket,:hold,:unit,:from,:until,:quantity,'HELD',:group)
+                    VALUES (:tenant,:entity,:store,:resource,:bucket,:hold,:unit,:from,:until,:quantity,:status,:group)
                     """), params));
         }
-        return hold;
     }
 
     private void confirm(Map<String, Object> params, Plan plan, long version) {
@@ -317,7 +334,12 @@ public final class RsvCreateOrConfirm {
             one(existing.size());
             params.put("bucket", existing.getFirst());
             params.put("quantity", demand.quantity());
-            adjust(params, true);
+            one(jdbc.update(sql("""
+                    UPDATE %1$srsv_resource_bucket SET held_qty=held_qty-:quantity,
+                        confirmed_qty=confirmed_qty+:quantity,version=version+1
+                    WHERE tenant_no=:tenant AND entity_no=:entity AND resource_no=:resource AND bucket_no=:bucket
+                      AND held_qty>=:quantity AND status='OPEN' AND deleted=0
+                    """), params));
         }
         int updated = jdbc.update(sql("""
                 UPDATE %1$srsv_booking_unit SET status='CONFIRMED',version=version+1
@@ -350,19 +372,6 @@ public final class RsvCreateOrConfirm {
                 SELECT status FROM %1$srsv_resource_bucket WHERE tenant_no=:tenant AND entity_no=:entity
                     AND resource_no=:resource AND start_at=:from AND deleted=0
                 """), params, String.class).equals(List.of("OPEN"));
-    }
-
-    private void adjust(Map<String, Object> params, boolean confirming) {
-        one(jdbc.update(sql(confirming ? """
-                UPDATE %1$srsv_resource_bucket SET held_qty=held_qty-:quantity,
-                    confirmed_qty=confirmed_qty+:quantity,version=version+1
-                WHERE tenant_no=:tenant AND entity_no=:entity AND resource_no=:resource AND bucket_no=:bucket
-                  AND held_qty>=:quantity AND status='OPEN' AND deleted=0
-                """ : """
-                UPDATE %1$srsv_resource_bucket SET held_qty=held_qty+:quantity,version=version+1
-                WHERE tenant_no=:tenant AND entity_no=:entity AND resource_no=:resource AND bucket_no=:bucket
-                  AND status='OPEN' AND deleted=0
-                """), params));
     }
 
     private Receipt outcome(Receipt original, String status, Map<String, ?> result, String rejection) {

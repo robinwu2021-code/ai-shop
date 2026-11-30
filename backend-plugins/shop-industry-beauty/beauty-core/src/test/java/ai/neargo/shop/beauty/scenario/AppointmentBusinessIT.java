@@ -11,12 +11,14 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.config.BeautyAppointmentConfiguration;
 import ai.neargo.shop.beauty.config.BeautyCatalogConfiguration;
 import ai.neargo.shop.beauty.config.BeautyWriteGuardConfiguration;
+import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.ChangeAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
+import ai.neargo.shop.beauty.dto.PreviewAppointmentChangeReq;
 import ai.neargo.shop.beauty.dto.PreviewAppointmentReq;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentChangeReq;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
@@ -54,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -115,6 +118,11 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
     }
 
     private ApplicationContextRunner business(ResourceBookingPort resources) {
+        return business(resources, null);
+    }
+
+    private ApplicationContextRunner business(ResourceBookingPort resources,
+            Function<ResourceCandidatesPort.CapacityQuery, List<ResourceCandidatesPort.Capacity>> nativeCapacity) {
         return runner().withUserConfiguration(BeautyCatalogConfiguration.class, BeautyAppointmentConfiguration.class,
                         BeautyWriteGuardConfiguration.class)
                 .withBean(ObjectMapper.class, () -> json)
@@ -149,6 +157,9 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     }
                     @Override public List<Capacity> capacity(CapacityQuery query) {
                         outside();
+                        if (nativeCapacity != null) {
+                            return nativeCapacity.apply(query);
+                        }
                         if (!occupied) { return List.of(); }
                         boolean excluded = query.replacement() != null;
                         if (excluded) {
@@ -346,7 +357,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
 
     @Test
     @EnabledIfSystemProperty(named = "beauty.test.canonical-host-classes", matches = ".+")
-    void staffBookingRecoversARealCanonicalReservationWithoutAnOperationTable() throws Exception {
+    void staffBookingRecoversAndReplacesRealCanonicalReservationsWithoutAnOperationTable() throws Exception {
         sql.execute("DROP TABLE bty_appointment_operation");
         int created = 0;
         for (String ddl : BeautyIndustryDatabaseIT.statements("db/n_trade/V1__trade_design.sql")) {
@@ -368,7 +379,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
         }
         var location = Path.of(System.getProperty("beauty.test.canonical-host-classes"));
         try (var fixture = new CanonicalResourceNativeFixture(location)) {
-            business(fixture.port()).withPropertyValues("shop.booking.rsv-canonical.enabled=true").run(context -> {
+            business(fixture.port(), fixture::capacity).withPropertyValues("shop.booking.rsv-canonical.enabled=true").run(context -> {
                 fixture.connect(context, sql.queryForObject("SELECT DATABASE()", String.class));
                 login(LoginUser.merchantByUser("M1", "QA"));
                 var service = context.getBean(AppointmentService.class);
@@ -394,11 +405,78 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                         Integer.class)).isZero();
                 assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment", Integer.class)).isOne();
 
+                var items = List.of(new AppointmentItemReq("SKU", 1));
+                var rejectedStart = start.plusHours(2);
+                var resource = sql.queryForObject("SELECT DISTINCT resource_no FROM rsv_booking_unit", String.class);
+                var sameTech = List.of(new AppointmentAssignmentReq(0, "REQ", resource, null));
+                var rejectedPreview = service.previewAppointmentChange("E", "S", "M1", replay.appointmentNo(),
+                        new PreviewAppointmentChangeReq(replay.revision(), items, rejectedStart, sameTech));
+                sql.update("""
+                        INSERT INTO rsv_resource_bucket (tenant_no,entity_no,resource_no,bucket_no,start_at,end_at,
+                            capacity,status,unit) VALUES ('MAIN','E',?,'CLOSED-QA',?, ?,1,'CLOSED','SLOT')
+                        """, resource, rejectedStart.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime(),
+                        rejectedStart.plusMinutes(5).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
+                var rejected = service.changeAppointment("E", "S", "M1", replay.appointmentNo(),
+                        new ChangeAppointmentReq(rejectedPreview.previewNo(), replay.revision(), "QA closed", null),
+                        "NATIVE-REPLACE-REJECTED");
+                assertThat(rejected.operationState()).isEqualTo("REJECTED");
+                assertThat(service.getAppointment("E", "S", "M1", replay.appointmentNo())
+                        .appointment().startAt()).isEqualTo(start);
+                assertThat(sql.queryForList("SELECT status FROM rsv_booking", String.class))
+                        .containsExactly("CONFIRMED");
+
+                var changedStart = start.plusMinutes(5);
+                var change = service.previewAppointmentChange("E", "S", "M1", replay.appointmentNo(),
+                        new PreviewAppointmentChangeReq(replay.revision(), items, changedStart, sameTech));
+                var changeReq = new ChangeAppointmentReq(change.previewNo(), replay.revision(), "QA overlap", null);
+                fixture.dropResponseFor("REPLACE");
+                var changing = service.changeAppointment("E", "S", "M1", replay.appointmentNo(), changeReq,
+                        "NATIVE-REPLACE");
+                assertThat(changing.operationState()).isEqualTo("PENDING");
+                sql.update("UPDATE ord_appointment_revision SET next_retry_at=? WHERE change_no=?",
+                        T0, changing.operationNo());
+                SecurityContextHolder.clearContext();
+                assertThat(context.getBean(AppointmentRecovery.class).scanReport().completed()).isOne();
+                login(LoginUser.merchantByUser("M1", "QA"));
+                var changed = service.changeAppointment("E", "S", "M1", replay.appointmentNo(), changeReq,
+                        "NATIVE-REPLACE");
+                assertThat(changed.operationNo()).isEqualTo(changing.operationNo());
+                assertThatThrownBy(() -> service.changeAppointment("E", "S", "M1", replay.appointmentNo(),
+                        new ChangeAppointmentReq(change.previewNo(), replay.revision(), "different", null),
+                        "NATIVE-REPLACE")).isInstanceOf(BizException.class);
+                assertThat(sql.queryForObject("""
+                        SELECT COUNT(*) FROM rsv_booking old JOIN rsv_booking next
+                          ON old.replaced_by_hold_no=next.hold_no AND next.replaces_hold_no=old.hold_no
+                        WHERE old.is_current=0 AND old.termination_reason='RESCHEDULED' AND next.is_current=1
+                        """, Integer.class)).isOne();
+                assertThat(service.getAppointment("E", "S", "M1", replay.appointmentNo())
+                        .appointment().startAt()).isEqualTo(changedStart);
+                assertThat(sql.queryForList("SELECT status FROM rsv_booking ORDER BY id", String.class))
+                        .containsExactly("RELEASED", "CONFIRMED");
+                assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment_command "
+                        + "WHERE action='REPLACE' AND status='SUCCEEDED'", Integer.class)).isOne();
+
+                String otherResource = "R1".equals(resource) ? "R2" : "R1";
+                var otherTech = List.of(new AppointmentAssignmentReq(0, "REQ", otherResource, null));
+                var swap = service.previewAppointmentChange("E", "S", "M1", replay.appointmentNo(),
+                        new PreviewAppointmentChangeReq(changed.revision(), items, changedStart, otherTech));
                 fixture.dropResponseFor("RELEASE");
-                var request = new CancelAppointmentReq(replay.revision(), "QA release");
+                var swapped = service.changeAppointment("E", "S", "M1", replay.appointmentNo(),
+                        new ChangeAppointmentReq(swap.previewNo(), changed.revision(), "QA swap tech", null),
+                        "NATIVE-REPLACE-TECH");
+                assertThat(swapped.operationState()).isEqualTo("SUCCEEDED");
+                assertThat(sql.queryForList("""
+                        SELECT DISTINCT resource_no FROM rsv_booking_unit WHERE status='CONFIRMED'
+                        """, String.class)).containsExactly(otherResource);
+                assertThat(sql.queryForObject("""
+                        SELECT SUM(confirmed_qty) FROM rsv_resource_bucket WHERE resource_no=?
+                        """, Integer.class, resource)).isZero();
+
+                var request = new CancelAppointmentReq(swapped.revision(), "QA release");
                 var cancel = service.cancelAppointment("E", "S", "M1", replay.appointmentNo(), request, "NATIVE-CANCEL");
                 assertThat(cancel.operationState()).isEqualTo("PENDING");
-                assertThat(sql.queryForObject("SELECT status FROM rsv_booking", String.class)).isEqualTo("RELEASED");
+                assertThat(sql.queryForList("SELECT status FROM rsv_booking", String.class))
+                        .containsExactly("RELEASED", "RELEASED", "RELEASED");
                 sql.update("UPDATE ord_appointment_revision SET next_retry_at=? WHERE change_no=?",
                         T0, cancel.operationNo());
                 SecurityContextHolder.clearContext();

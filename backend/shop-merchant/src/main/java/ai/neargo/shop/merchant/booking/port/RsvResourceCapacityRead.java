@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.resource.ResourceCandidatesPort.Capacity;
+import ai.neargo.shop.spi.resource.ResourceCandidatesPort.Replacement;
 import ai.neargo.shop.spi.resource.ResourceFactsPort.ResourceFact;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -93,6 +94,11 @@ public final class RsvResourceCapacityRead {
     }
 
     List<Capacity> capacity(String tenant, String entity, List<ResourceFact> resources, Instant from, Instant to) {
+        return capacity(tenant, entity, resources, from, to, null);
+    }
+
+    List<Capacity> capacity(String tenant, String entity, List<ResourceFact> resources, Instant from, Instant to,
+            Replacement replacement) {
         var start = floor(LocalDateTime.ofInstant(from, ZoneOffset.UTC));
         var end = LocalDateTime.ofInstant(to, ZoneOffset.UTC);
         long slots = ChronoUnit.MINUTES.between(start, end.minusNanos(1)) / 5 + 1;
@@ -100,18 +106,19 @@ public final class RsvResourceCapacityRead {
             throw new IllegalArgumentException("capacity window too large");
         }
         var stop = start.plusMinutes(slots * 5);
-        return snapshot == null ? load(tenant, entity, resources, start, stop)
-                : snapshot(() -> load(tenant, entity, resources, start, stop));
+        return snapshot == null ? load(tenant, entity, resources, start, stop, replacement)
+                : snapshot(() -> load(tenant, entity, resources, start, stop, replacement));
     }
 
     private List<Capacity> load(String tenant, String entity, List<ResourceFact> resources, LocalDateTime start,
-            LocalDateTime end) {
+            LocalDateTime end, Replacement replacement) {
         if (resources.isEmpty()) {
             return List.of();
         }
         var params = params(tenant, entity, resources.stream().map(ResourceFact::resourceNo).toList(), start, end);
         Map<Slot, Bucket> buckets = buckets(params);
-        Map<Slot, Reserved> reserved = reserved(params, buckets);
+        String creditedHold = replacement == null ? null : requireCurrent(replacement);
+        Map<Slot, Reserved> reserved = reserved(params, buckets, creditedHold);
         var segments = segments(params).stream().collect(Collectors.groupingBy(Segment::resource));
         List<Capacity> result = new ArrayList<>();
         for (var resource : resources) {
@@ -124,7 +131,7 @@ public final class RsvResourceCapacityRead {
                 for (var segment : segments.getOrDefault(resource.resourceNo(), List.of())) {
                     use = use.plus(segment.usage(at, next));
                 }
-                long used = Math.addExact(booking.total(), use.total());
+                long used = Math.addExact(booking.total() - booking.credit(), use.total());
                 if (bucket != null) {
                     bucket.verify(resource, booking, use);
                     if ("CLOSED".equals(bucket.status())) {
@@ -167,9 +174,26 @@ public final class RsvResourceCapacityRead {
         return result;
     }
 
-    private Map<Slot, Reserved> reserved(Map<String, ?> scope, Map<Slot, Bucket> buckets) {
+    private String requireCurrent(Replacement replacement) {
+        var binding = replacement.binding();
+        var target = replacement.target();
+        var current = jdbc.queryForList("""
+                SELECT hold_no FROM %srsv_booking
+                WHERE tenant_no=:tenant AND entity_no=:entity AND store_no=:store AND source_type=:type
+                  AND source_no=:number AND hold_no=:hold AND version=:version AND is_current=1
+                  AND status='CONFIRMED' AND execution_started_at IS NULL AND deleted=0
+                """.formatted(prefix), Map.of("tenant", binding.tenantNo(), "entity", binding.entityNo(),
+                "store", binding.storeNo(), "type", binding.sourceType(), "number", binding.sourceNo(),
+                "hold", target.holdNo(), "version", target.holdVersion()), String.class);
+        if (!current.equals(List.of(target.holdNo()))) {
+            throw unavailable();
+        }
+        return current.getFirst();
+    }
+
+    private Map<Slot, Reserved> reserved(Map<String, ?> scope, Map<Slot, Bucket> buckets, String creditedHold) {
         var units = jdbc.query("""
-                SELECT u.resource_no,u.bucket_no,u.start_at,u.end_at,u.status,u.qty,
+                SELECT u.resource_no,u.bucket_no,u.start_at,u.end_at,u.status,u.qty,u.hold_no,
                        u.released_at,u.consumed_at,h.status AS booking_status
                 FROM %1$srsv_booking_unit u LEFT JOIN %1$srsv_booking h
                   ON h.tenant_no=u.tenant_no AND h.entity_no=u.entity_no AND h.hold_no=u.hold_no
@@ -180,7 +204,7 @@ public final class RsvResourceCapacityRead {
                 """.formatted(prefix), scope, (rs, n) -> new Unit(
                 new Slot(rs.getString("resource_no"), rs.getObject("start_at", LocalDateTime.class)),
                 rs.getString("bucket_no"), rs.getObject("end_at", LocalDateTime.class), rs.getInt("qty"),
-                rs.getString("status"), rs.getString("booking_status"),
+                rs.getString("status"), rs.getString("booking_status"), rs.getString("hold_no"),
                 rs.getTimestamp("released_at") != null, rs.getTimestamp("consumed_at") != null));
         Map<Slot, Reserved> result = new HashMap<>();
         for (var unit : bounded(units)) {
@@ -205,8 +229,9 @@ public final class RsvResourceCapacityRead {
             if (!held && !confirmed) {
                 throw unavailable();
             }
-            result.merge(unit.slot(), new Reserved(held ? unit.quantity() : 0, confirmed ? unit.quantity() : 0),
-                    Reserved::plus);
+            long credit = confirmed && creditedHold != null && creditedHold.equals(unit.hold()) ? unit.quantity() : 0;
+            result.merge(unit.slot(), new Reserved(held ? unit.quantity() : 0, confirmed ? unit.quantity() : 0,
+                    credit), Reserved::plus);
         }
         return result;
     }
@@ -266,7 +291,7 @@ public final class RsvResourceCapacityRead {
     private record Slot(String resource, LocalDateTime start) {}
 
     private record Unit(Slot slot, String bucket, LocalDateTime end, int quantity, String status,
-            String booking, boolean released, boolean consumed) {}
+            String booking, String hold, boolean released, boolean consumed) {}
 
     private record Bucket(Slot slot, String number, LocalDateTime end, int capacity, int held, int confirmed,
             int occupied, int cleaning, String status) {
@@ -279,11 +304,12 @@ public final class RsvResourceCapacityRead {
         }
     }
 
-    private record Reserved(long held, long confirmed) {
-        private static final Reserved EMPTY = new Reserved(0, 0);
+    private record Reserved(long held, long confirmed, long credit) {
+        private static final Reserved EMPTY = new Reserved(0, 0, 0);
 
         Reserved plus(Reserved other) {
-            return new Reserved(Math.addExact(held, other.held), Math.addExact(confirmed, other.confirmed));
+            return new Reserved(Math.addExact(held, other.held), Math.addExact(confirmed, other.confirmed),
+                    Math.addExact(credit, other.credit));
         }
 
         long total() {

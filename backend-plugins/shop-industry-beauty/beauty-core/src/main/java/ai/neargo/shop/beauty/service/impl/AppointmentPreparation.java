@@ -207,8 +207,9 @@ public final class AppointmentPreparation {
         if ("CANCEL".equals(action) || "NO_SHOW".equals(action)) { access.root(target, true); }
         else { own(preview); }
         boolean revisionCreate = db.submission != null && target == null && "CREATE".equals(action);
-        boolean revisionCancel = target != null && "CANCEL".equals(action) && db.canonicalCreation(target) != null;
-        boolean revisionBacked = revisionCreate || revisionCancel;
+        boolean revisionChange = target != null && List.of("CANCEL", "CHANGE").contains(action)
+                && db.canonicalCreation(target) != null;
+        boolean revisionBacked = revisionCreate || revisionChange;
         var existing = revisionBacked ? findRevision(preview.getEntityNo(), preview.getStoreNo(), action, key, hash)
                 : find(preview.getEntityNo(), preview.getStoreNo(), key, hash);
         if (existing != null) { return existing; }
@@ -257,10 +258,12 @@ public final class AppointmentPreparation {
                     }
                 }
                 var root = target == null ? createRoot(preview) : db.lock(target);
-                if (revisionCancel) {
+                if (revisionChange) {
                     var replay = db.revisionOperationOrNull(changeNo);
                     if (replay != null) {
-                        AppointmentPersistence.require(root.getAppointmentNo().equals(replay.getAppointmentNo()));
+                        AppointmentPersistence.require(root.getAppointmentNo().equals(replay.getAppointmentNo())
+                                && action.equals(replay.getAction())
+                                && preview.getPreviewNo().equals(replay.getPreviewNo()));
                         return replay;
                     }
                 }

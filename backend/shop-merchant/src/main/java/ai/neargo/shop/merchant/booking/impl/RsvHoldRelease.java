@@ -2,6 +2,7 @@ package ai.neargo.shop.merchant.booking.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.resource.ResourceBookingPort.Hold;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Receipt;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Binding;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Decision;
@@ -12,7 +13,10 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,19 +64,29 @@ public final class RsvHoldRelease {
         if (!"RELEASE".equals(binding.action()) || accepted.target() == null) {
             throw new IllegalArgumentException("bound release command and target required");
         }
-        return completion.completeAuthorized(accepted, permission, clock, () -> release(accepted, prior));
+        return completion.completeAuthorized(accepted, permission, clock, () -> {
+            var hold = release(accepted, prior, Set.of(), null);
+            String result = json.writeValueAsString(Map.of("holdNo", hold.holdNo(), "status", "RELEASED",
+                    "holdVersion", Math.incrementExact(hold.version()), "leaseRevision", hold.leaseRevision(),
+                    "ownerRevision", Math.incrementExact(hold.ownerVersion())));
+            return new Receipt(binding, accepted.ownerNo(), "SUCCEEDED", Math.incrementExact(accepted.revision()),
+                    accepted.expectedOwnerVersion(), accepted.target(), accepted.frozenPayload(), result, null);
+        });
     }
 
-    private Receipt release(Receipt accepted, Receipt prior) {
+    /** Runs inside the caller's completion transaction, with one deterministic order for all resource locks. */
+    Hold release(Receipt accepted, Receipt prior, Set<String> additionalResources, String successor) {
         var binding = accepted.binding();
         var target = accepted.target();
-        if (!sameSource(binding, prior.binding()) || !binding.planHash().equals(prior.binding().planHash())
+        if (prior == null || !sameSource(binding, prior.binding())
+                || (successor == null && !binding.planHash().equals(prior.binding().planHash()))
                 || !accepted.ownerNo().equals(prior.ownerNo())
                 || binding.sourceRevision() < prior.binding().sourceRevision()) {
             throw unavailable();
         }
         var hold = holds.find(prior, target.holdNo());
-        if (!List.of("HELD", "CONFIRMED").contains(hold.status()) || hold.version() != target.holdVersion()
+        if ((successor == null ? !List.of("HELD", "CONFIRMED").contains(hold.status())
+                : !"CONFIRMED".equals(hold.status())) || hold.version() != target.holdVersion()
                 || hold.leaseRevision() != target.leaseRevision()
                 || hold.ownerVersion() != accepted.expectedOwnerVersion()) {
             throw unavailable();
@@ -85,7 +99,10 @@ public final class RsvHoldRelease {
                 "status", hold.status(), "version", hold.version(), "nextVersion", version, "at", now));
         lockHold(params);
         var units = units(params);
-        for (String resource : units.stream().map(Unit::resource).distinct().sorted().toList()) {
+        var originalResources = units.stream().map(Unit::resource).collect(Collectors.toSet());
+        var resources = new TreeSet<>(originalResources);
+        resources.addAll(additionalResources);
+        for (String resource : resources) {
             params.put("resource", resource);
             var roots = jdbc.queryForList(("""
                     SELECT resource_no FROM %srsv_resource
@@ -93,7 +110,7 @@ public final class RsvHoldRelease {
                        AND (resource_type='STAFF' OR store_no=:store)
                     FOR UPDATE
                     """).formatted(schema), params, String.class);
-            if (!roots.equals(List.of(resource))) {
+            if (originalResources.contains(resource) && !roots.equals(List.of(resource))) {
                 throw unavailable();
             }
         }
@@ -116,20 +133,18 @@ public final class RsvHoldRelease {
         if (released != units.size()) {
             throw unavailable();
         }
+        params.put("reason", successor == null ? "RELEASED" : "RESCHEDULED");
+        params.put("successor", successor);
         if (jdbc.update(("""
                 UPDATE %srsv_booking SET status='RELEASED',is_current=0,version=:nextVersion,
-                    termination_reason='RELEASED',terminated_at=:at
+                    termination_reason=:reason,terminated_at=:at,replaced_by_hold_no=:successor
                 WHERE tenant_no=:tenant AND entity_no=:entity AND store_no=:store AND source_type=:sourceType
                     AND source_no=:sourceNo AND hold_no=:hold AND status=:status
                     AND is_current=1 AND execution_started_at IS NULL AND version=:version AND deleted=0
                 """).formatted(schema), params) != 1) {
             throw unavailable();
         }
-        String result = json.writeValueAsString(Map.of("holdNo", hold.holdNo(), "status", "RELEASED",
-                "holdVersion", version, "leaseRevision", hold.leaseRevision(),
-                "ownerRevision", Math.incrementExact(hold.ownerVersion())));
-        return new Receipt(binding, accepted.ownerNo(), "SUCCEEDED", Math.incrementExact(accepted.revision()),
-                accepted.expectedOwnerVersion(), target, accepted.frozenPayload(), result, null);
+        return hold;
     }
 
     private void lockHold(Map<String, Object> params) {

@@ -4,6 +4,8 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.resource.ResourceBookingPort;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Receipt;
+import ai.neargo.shop.spi.resource.ResourceCandidatesPort;
+import ai.neargo.shop.spi.resource.ResourceFactsPort;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
 import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
 import java.io.IOException;
@@ -27,6 +29,7 @@ final class CanonicalResourceNativeFixture implements AutoCloseable {
     private final URLClassLoader host;
     private final AtomicBoolean dropQuery = new AtomicBoolean();
     private ResourceBookingPort delegate;
+    private ResourceCandidatesPort candidates;
     private String droppedAction = "CONFIRM";
 
     void dropResponseFor(String action) {
@@ -60,6 +63,10 @@ final class CanonicalResourceNativeFixture implements AutoCloseable {
                 });
     }
 
+    List<ResourceCandidatesPort.Capacity> capacity(ResourceCandidatesPort.CapacityQuery query) {
+        return candidates.capacity(query);
+    }
+
     void connect(ApplicationContext context, String schema) throws ReflectiveOperationException {
         var source = context.getBean(DataSource.class);
         var tx = context.getBean("transactionManager", PlatformTransactionManager.class);
@@ -72,9 +79,9 @@ final class CanonicalResourceNativeFixture implements AutoCloseable {
         ScheduleWindowsPort schedules = q -> q.resourceNos().stream().map(resource ->
                 new ScheduleWindowsPort.Window(resource, q.storeNo(), "ACTIVE_APPOINTMENT_STAFF",
                         q.startAt(), q.endAt(), List.of("WEEKLY"))).toList();
-        var create = construct("booking.impl.RsvCreateOrConfirm", source, completion, hold, schedules, json,
-                clocks, schema);
         var release = construct("booking.impl.RsvHoldRelease", source, completion, hold, json, clocks, schema);
+        var create = construct("booking.impl.RsvCreateOrConfirm", source, completion, hold, release, schedules,
+                json, clocks, schema);
         var authority = context.getBean(ResourceSourceAuthorityPort.class);
         var authorizations = Proxy.newProxyInstance(host,
                 new Class<?>[] {type("service.ResourceSourceAuthorizationService")}, (proxy, method, args) -> {
@@ -96,6 +103,14 @@ final class CanonicalResourceNativeFixture implements AutoCloseable {
         delegate = (ResourceBookingPort) construct("booking.port.ResourceBookingPortImpl", null, null, null,
                 null, null, null, provider(completion), provider(hold), provider(release), authorizations,
                 provider(acceptance), provider(create), stores);
+        var reader = type("booking.port.RsvResourceCapacityRead")
+                .getDeclaredConstructor(DataSource.class, PlatformTransactionManager.class);
+        reader.setAccessible(true);
+        var capacity = reader.newInstance(source, tx);
+        ResourceFactsPort facts = q -> q.resourceNos().stream().map(no -> new ResourceFactsPort.ResourceFact(
+                no, ResourceFactsPort.Type.STAFF, null, "P" + no.substring(1), "Technical QA", 1, false)).toList();
+        candidates = (ResourceCandidatesPort) construct("booking.port.ResourceCandidatesPortImpl", null, null,
+                null, null, facts, null, null, delegate, stores, provider(capacity));
     }
 
     private Object provider(Object value) {
