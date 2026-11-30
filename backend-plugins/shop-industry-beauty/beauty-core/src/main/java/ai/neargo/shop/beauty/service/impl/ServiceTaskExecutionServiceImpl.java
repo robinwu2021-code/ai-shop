@@ -241,8 +241,8 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
                 && Objects.equals(guard.getBuyerNo(), source.getBuyerNo())
                 && Objects.equals(guard.getGuestNo(), source.getGuestNo())
                 && Objects.equals(guard.getIdentityRevision(), source.getIdentityRevision()));
-        require("READY".equals(observation.getManualState())
-                && "ADMITTED".equals(observation.getManualAdmissionState())
+        require(BtySourceObservation.STATE_READY.equals(observation.getManualState())
+                && BtySourceObservation.ADMISSION_ADMITTED.equals(observation.getManualAdmissionState())
                 && observation.getManualObservedAt() != null && observation.getManualEpoch() > 0
                 && Objects.equals(observation.getManualRevision(), observation.getManualVerifiedRevision())
                 && Objects.equals(observation.getManualHash(), observation.getManualVerifiedHash()));
@@ -634,7 +634,8 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
 
     private SourceContinuity continuity(BtySourceObservation row, ExecutionBinding binding, SourceSuspension cause) {
         boolean ready = cause == null && "MANUAL_OFFLINE".equals(row.getAdmissionKind())
-                && "READY".equals(row.getManualState()) && "ADMITTED".equals(row.getManualAdmissionState())
+                && BtySourceObservation.STATE_READY.equals(row.getManualState())
+                && BtySourceObservation.ADMISSION_ADMITTED.equals(row.getManualAdmissionState())
                 && row.getManualObservedAt() != null && row.getManualEpoch() >= binding.sourceEpoch()
                 && Objects.equals(row.getManualRevision(), binding.sourceRevision())
                 && Objects.equals(row.getManualVerifiedRevision(), binding.sourceRevision())

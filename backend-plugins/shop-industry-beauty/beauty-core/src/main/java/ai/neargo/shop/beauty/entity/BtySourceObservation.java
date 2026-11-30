@@ -14,6 +14,22 @@ import java.time.LocalDateTime;
 @Setter
 @TableName("bty_source_observation")
 public class BtySourceObservation extends BaseEntity {
+    public static final String STATE_UNKNOWN = "UNKNOWN";
+    public static final String STATE_READY = "READY";
+    public static final String STATE_BLOCKED = "BLOCKED";
+
+    /** Stored form of the trade owner's AWAITING_RECEIPT state in the split industry schema. */
+    public static final String ADMISSION_AWAIT_RCPT = "AWAIT_RCPT";
+    public static final String ADMISSION_ADMITTED = "ADMITTED";
+    public static final String ADMISSION_SUSPENDED = "SUSPENDED";
+    public static final String ADMISSION_CANCELLED = "CANCELLED";
+
+    public static final String FAILURE_OWNER_PREFIX = "SOURCE_OWNER_";
+    public static final String FAILURE_CONTRACT_INVALID = "SOURCE_CONTRACT_INVALID";
+    public static final String FAILURE_HASH_CONFLICT = "SOURCE_HASH_CONFLICT";
+    public static final String FAILURE_REVISION_REGRESSION = "SOURCE_REVISION_REGRESSION";
+    public static final String FAILURE_LINE_MISMATCH = "SOURCE_LINE_MISMATCH";
+
     /** Authorized entity. */
     private String entityNo;
 

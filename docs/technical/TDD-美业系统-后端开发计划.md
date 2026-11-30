@@ -2881,6 +2881,8 @@ A1代码关口：本地提交bf8fe7688d5a02179726fc93a055ebc5907c6141精确23源
 
 ### C04b3 execution preparation source gate
 
+81 分库兼容约定（2026-11-30）。Core 人工来源的 `AWAITING_RECEIPT` 在行业库现有 `bty_source_observation.manual_admission_state` 中保存为 `AWAIT_RCPT`。原状态、来源版本和摘要继续用于服务间契约，`manual_failure_code` 记录 `SOURCE_OWNER_AWAITING_RECEIPT`。新短值和旧库已写入的长值均触发原开工意图的 `SOURCE_SUSPENDED`。普通 `UNKNOWN` 仍待观察。验收使用现有 `VARCHAR(10)` 原生结构，核对保存、同事务挂起、重复观察和原凭据回读。此项无需 DDL。
+
 Actual public ingress: POST /biz/x/beauty/work-orders/{workOrderNo}/tasks/{taskNo}/preparations. Current SELF/task scope authorizes quantity preparation followed by real PLATFORM/INVENTORY/DUAL retention. The quantity primitive remains independent. Standalone preparation and four neutral trade preparation operations have actual consumers. Typed observations bind the real frozen HOST component roster and historical mirror evidence; current configuration never reconstructs an original. Beauty V11 stores immutable exact originals, sticky route and observation CAS, with no stock or quantity balance.
 
 START GET only projects; POST explicitly recovers the original. Beauty reuses its existing candidate lease for prepared quantity with pending stock. The sole HOST recovery job only continues accepted intent, uses one common distributed lock for all entry points, bounds the batch at 100 and isolates row/overflow failures. Every preparation result remains canStart=false. Actual resource occupation/start/completion are subsequent business slices.
