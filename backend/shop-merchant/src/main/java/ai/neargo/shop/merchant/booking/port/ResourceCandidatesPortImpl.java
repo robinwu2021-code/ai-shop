@@ -2,6 +2,7 @@ package ai.neargo.shop.merchant.booking.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
+import ai.neargo.shop.merchant.booking.mapper.BookingReadTables;
 import ai.neargo.shop.merchant.booking.policy.ResourceOccupationGuard;
 import ai.neargo.shop.merchant.booking.entity.MchBookingHoldUnit;
 import ai.neargo.shop.merchant.booking.entity.MchResourceBucket;
@@ -51,9 +52,10 @@ public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
     public List<ResourceFactsPort.ResourceFact> candidates(Query query) {
         outside();
         var s = query.scope();
-        var ids = DataScopeContext.executeWithoutScope(() -> resources.selectCandidateIds(s.tenantNo(),
-                s.entityNo(), s.storeNo(), LocalDateTime.ofInstant(query.at(), ZoneOffset.UTC),
-                query.publicOnly(), query.limit()));
+        var ids = DataScopeContext.executeWithoutScope(() -> BookingReadTables.read(() ->
+                resources.selectCandidateIds(s.tenantNo(),
+                        s.entityNo(), s.storeNo(), LocalDateTime.ofInstant(query.at(), ZoneOffset.UTC),
+                        query.publicOnly(), query.limit())));
         return ids.isEmpty() ? List.of() : facts.getBatch(new ResourceFactsPort.Query(s.tenantNo(), s.entityNo(),
                 s.storeNo(), new HashSet<>(ids), query.at()));
     }

@@ -823,6 +823,13 @@
 
 先测试兼容路径在无活动、有候选活动和数据库异常时的行为，再接服务商品事实和服务目录，现场查真实报价、时段与未付款预约。
 
+### 2.12 按服务边界对齐 81 预约读路径（2026-11-30）
+
+- 对账依据：[美业功能清单 §6](美业-功能清单与交易库行业库对齐.md)，沿用 §2.6 方向 A，不调整库表或端口契约。
+- 本批实现计划：在 `BookingReadTablesTest` 先验证两条正常入口会使用已配置的规范读表范围，再由宿主 `PersonnelFactsPortImpl.getBatch` 和 `ResourceCandidatesPortImpl.candidates` 复用既有读模式。仅包住枚举及资格读；资源事实的开放占用、容量和写入继续按后续对齐项验证。
+- 验收按清单 §6。首批增量验证同测试类，完整可约的发布验收必须连同资源容量与命令一起完成。
+- 对账实绩：生产变更仅在上述两个 Port，未改 Mapper 契约或库表；新增的两个入口测试在旧逻辑下因未路由失败。修复后 `BookingReadTablesTest`、`ResourceOccupationGuardTest`、`ResourceOccupationSchemaVerifierCheckClauseTest`、`RsvResourceCreateStoreTest` 合计 16/16。按门店、技师与时间只读查 .61 的目标表，分别回读候选房间、技师以及匹配该 SKU 的有效资格。尚未部署。
+
 ## §3 选型
 
 | 方案 | 结论 |
