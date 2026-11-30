@@ -1,6 +1,8 @@
 package ai.neargo.shop.merchant.booking.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Receipt;
@@ -48,7 +50,7 @@ public final class RsvCommandCompletion {
             if (!TransactionSynchronizationManager.hasResource(source)) {
                 throw new IllegalStateException("resource completion requires the unified receipt connection");
             }
-            var identity = identity(original);
+            var identity = acceptedIdentity(original);
             var terminal = receipts.execute(original.binding().commandNo(), identity.endpoint(), RECEIPT_OWNER,
                     identity.hash(), Terminal.class, () -> {
                         var beforeEffect = status.createSavepoint();
@@ -70,7 +72,7 @@ public final class RsvCommandCompletion {
 
     /** Recover using the original accepted receipt already held by the source's command record. */
     public Optional<Receipt> find(Receipt original) {
-        var identity = identity(original);
+        var identity = acceptedIdentity(original);
         return DataScopeContext.executeWithoutScope(() -> receipts.findCompleted(original.binding().commandNo(),
                 identity.endpoint(), RECEIPT_OWNER, identity.hash(), Terminal.class).map(result -> {
                     var restored = new Receipt(original.binding(), original.ownerNo(), result.status(),
@@ -79,6 +81,17 @@ public final class RsvCommandCompletion {
                     terminal(original, restored);
                     return restored;
                 }));
+    }
+
+    void requireCommitted(Receipt receipt) {
+        var identity = identity(receipt);
+        var claimed = new Terminal(receipt.status(), receipt.revision(), receipt.resultPayload(),
+                receipt.rejectionCode());
+        var stored = DataScopeContext.executeWithoutScope(() -> receipts.findCompleted(
+                receipt.binding().commandNo(), identity.endpoint(), RECEIPT_OWNER, identity.hash(), Terminal.class));
+        if (stored.isEmpty() || !stored.get().equals(claimed)) {
+            throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+        }
     }
 
     private static Terminal terminal(Receipt original, Receipt result) {
@@ -96,11 +109,18 @@ public final class RsvCommandCompletion {
         return new Terminal(result.status(), result.revision(), result.resultPayload(), result.rejectionCode());
     }
 
+    private static Identity acceptedIdentity(Receipt original) {
+        if (!"ACCEPTED".equals(original.status())) {
+            throw new IllegalArgumentException("verified accepted resource command required");
+        }
+        return identity(original);
+    }
+
     private static Identity identity(Receipt original) {
         var binding = original.binding();
-        if (!"ACCEPTED".equals(original.status()) || original.ownerNo() == null || original.ownerNo().isBlank()
+        if (original.ownerNo() == null || original.ownerNo().isBlank()
                 || !ResourcePlanContract.hash(original.frozenPayload()).equals(binding.planHash())) {
-            throw new IllegalArgumentException("verified accepted resource command required");
+            throw new IllegalArgumentException("verified original resource command required");
         }
         String endpoint = IdempotencyScope.endpoint("RESOURCE", "TERMINAL:" + binding.tenantNo(),
                 binding.entityNo(), binding.storeNo());

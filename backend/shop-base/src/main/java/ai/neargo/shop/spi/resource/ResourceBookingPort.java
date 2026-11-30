@@ -8,6 +8,20 @@ public interface ResourceBookingPort {
     Receipt accept(Actor actor, Accept request);
     Optional<Receipt> query(Actor actor, Scope scope, String commandNo);
     Receipt execute(Actor actor, Scope scope, String commandNo);
+    /** A local owner may require the original committed hold receipt for a canonical release. */
+    default boolean usesOriginalReleaseEvidence() {
+        return false;
+    }
+
+    default Receipt executeOriginal(Actor actor, Receipt accepted, Receipt previousHold) {
+        var binding = accepted.binding();
+        return execute(actor, new Scope(binding.tenantNo(), binding.entityNo(), binding.storeNo()), binding.commandNo());
+    }
+
+    default Optional<Receipt> queryOriginal(Actor actor, Receipt accepted) {
+        var binding = accepted.binding();
+        return query(actor, new Scope(binding.tenantNo(), binding.entityNo(), binding.storeNo()), binding.commandNo());
+    }
     Hold queryHold(Actor actor, ResourceSourceAuthorityPort.Binding binding, String holdNo);
     /** Read-only restart recovery of an already bound intent; never accepts, executes or issues authority. */
     Optional<Receipt> reconcile(ResourceSourceAuthorityPort.Binding binding);
@@ -17,6 +31,15 @@ public interface ResourceBookingPort {
     }
     /** Terminal reconciliation may inspect a hold without recreating the initiating user's authority. */
     Hold reconcileHold(ResourceSourceAuthorityPort.Binding binding, String holdNo);
+    /** Read a hold against the exact committed terminal resource outcome. */
+    default Hold reconcileOriginalHold(Receipt terminal, String holdNo) {
+        return reconcileHold(terminal.binding(), holdNo);
+    }
+
+    /** Authenticated form of the original named hold read. */
+    default Hold queryOriginalHold(Actor actor, Receipt terminal, String holdNo) {
+        return queryHold(actor, terminal.binding(), holdNo);
+    }
 
     record Scope(String tenantNo, String entityNo, String storeNo) { }
     record Actor(String operatorNo, String realm, String subjectKind) { }

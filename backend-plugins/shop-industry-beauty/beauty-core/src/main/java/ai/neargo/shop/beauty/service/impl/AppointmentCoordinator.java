@@ -58,13 +58,16 @@ public final class AppointmentCoordinator {
                 bind(op, receipt);
             } else { receipt = db.json.readValue(op.getReceipt(), ResourceBookingPort.Receipt.class); }
             try {
-                owner.getObject().execute(access.actor(), request.scope(), receipt.binding().commandNo());
+                var port = owner.getObject();
+                var previous = port.usesOriginalReleaseEvidence() && "RELEASE".equals(request.action())
+                        ? releaseOriginal(root, request.target(), port) : null;
+                port.executeOriginal(access.actor(), receipt, previous);
             } catch (RuntimeException uncertain) {
                 // A response failure is not an owner rejection. Query only the original accepted command below.
             }
             ResourceBookingPort.Receipt original;
             try {
-                original = owner.getObject().query(access.actor(), request.scope(), receipt.binding().commandNo())
+                original = owner.getObject().queryOriginal(access.actor(), receipt)
                         .orElse(null);
             } catch (RuntimeException uncertain) { return pending(db.operation(operationNo)); }
             if (original == null || "ACCEPTED".equals(original.status())) { return pending(db.operation(operationNo)); }
@@ -78,6 +81,26 @@ public final class AppointmentCoordinator {
         }
         return op;
     }
+    private ResourceBookingPort.Receipt releaseOriginal(BtyAppointment root, ResourceBookingPort.Target target,
+            ResourceBookingPort port) {
+        AppointmentPersistence.require(target != null);
+        var commands = db.read(() -> db.commands.selectList(Wrappers.<BtyAppointmentCommand>lambdaQuery()
+                .eq(BtyAppointmentCommand::getTenantNo, root.getTenantNo())
+                .eq(BtyAppointmentCommand::getEntityNo, root.getEntityNo())
+                .eq(BtyAppointmentCommand::getStoreNo, root.getStoreNo())
+                .eq(BtyAppointmentCommand::getAppointmentNo, root.getAppointmentNo())
+                .eq(BtyAppointmentCommand::getStatus, BtyAppointmentCommand.SUCCEEDED)
+                .in(BtyAppointmentCommand::getAction, "RESERVE", "CONFIRM", "REPLACE")
+                .orderByDesc(BtyAppointmentCommand::getId).last("LIMIT 1")));
+        AppointmentPersistence.require(commands.size() == 1 && commands.getFirst().getReceipt() != null);
+        var original = db.json.readValue(commands.getFirst().getReceipt(), ResourceBookingPort.Receipt.class);
+        var previous = port.reconcileOriginal(original).orElseThrow();
+        var hold = port.queryOriginalHold(access.actor(), previous, target.holdNo());
+        AppointmentPersistence.require(hold.version() == target.holdVersion()
+                && hold.leaseRevision() == target.leaseRevision());
+        return previous;
+    }
+
     /** Startup recovery only reads committed original outcomes; never reconstitutes actor credentials. */
     public void recover(BtyAppointmentOperation op) {
         var pending = db.read(() -> db.commands.selectByChange(op.getEntityNo(), op.getStoreNo(),
@@ -263,8 +286,8 @@ public final class AppointmentCoordinator {
         if (!"SUCCEEDED".equals(receipt.status())) { return null; }
         var result = db.json.readTree(receipt.resultPayload());
         String number = result.path("holdNo").asString();
-        var hold = recovery ? owner.getObject().reconcileHold(receipt.binding(), number)
-                : owner.getObject().queryHold(access.actor(), receipt.binding(), number);
+        var hold = recovery ? owner.getObject().reconcileOriginalHold(receipt, number)
+                : owner.getObject().queryOriginalHold(access.actor(), receipt, number);
         String expected = switch (receipt.binding().action()) {
             case "RESERVE" -> "HELD"; case "CONFIRM", "REPLACE" -> "CONFIRMED"; default -> "RELEASED";
         };

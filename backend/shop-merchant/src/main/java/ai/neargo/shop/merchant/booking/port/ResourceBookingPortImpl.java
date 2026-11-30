@@ -6,10 +6,13 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
 import ai.neargo.shop.merchant.booking.impl.RsvCommandCompletion;
+import ai.neargo.shop.merchant.booking.impl.RsvHoldLookup;
+import ai.neargo.shop.merchant.booking.impl.RsvHoldRelease;
 import ai.neargo.shop.merchant.booking.policy.ResourceOccupationGuard;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
 import ai.neargo.shop.merchant.service.ResourceBookingService;
 import ai.neargo.shop.merchant.service.ResourceCommandService;
+import ai.neargo.shop.merchant.service.ResourceSourceAuthorizationService;
 import ai.neargo.shop.spi.resource.ResourceBookingPort;
 import ai.neargo.shop.spi.resource.ResourcePlanContract;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Binding;
@@ -25,6 +28,9 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
     private final ResourceCommandService commands;
     private final ResourceBookingService bookings;
     private final RsvCommandCompletion canonicalCompletion;
+    private final RsvHoldLookup canonicalHolds;
+    private final RsvHoldRelease canonicalRelease;
+    private final ResourceSourceAuthorizationService authorizations;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldMapper holds;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper owners;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceCommandMapper journal;
@@ -32,7 +38,8 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
     public ResourceBookingPortImpl(ResourceOccupationGuard occupations, ResourceCommandService commands, ResourceBookingService bookings,
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldMapper holds, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper owners,
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceCommandMapper journal,
-            ObjectProvider<RsvCommandCompletion> canonicalCompletion) {
+            ObjectProvider<RsvCommandCompletion> canonicalCompletion, ObjectProvider<RsvHoldLookup> canonicalHolds,
+            ObjectProvider<RsvHoldRelease> canonicalRelease, ResourceSourceAuthorizationService authorizations) {
         this.occupations = occupations;
         this.commands = commands;
         this.bookings = bookings;
@@ -40,6 +47,9 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
         this.owners = owners;
         this.journal = journal;
         this.canonicalCompletion = canonicalCompletion.getIfAvailable();
+        this.canonicalHolds = canonicalHolds.getIfAvailable();
+        this.canonicalRelease = canonicalRelease.getIfAvailable();
+        this.authorizations = authorizations;
     }
     @Override
     public Receipt accept(Actor actor, Accept request) {
@@ -60,6 +70,33 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
     public Receipt execute(Actor actor, Scope scope, String commandNo) {
         authenticate(actor, scope);
         return receipt(bookings.execute(scope(scope), commandNo));
+    }
+    @Override
+    public boolean usesOriginalReleaseEvidence() {
+        return canonicalRelease != null;
+    }
+    @Override
+    public Receipt executeOriginal(Actor actor, Receipt accepted, Receipt previousHold) {
+        if (!usesOriginalReleaseEvidence() || !"RELEASE".equals(accepted.binding().action())) {
+            return ResourceBookingPort.super.executeOriginal(actor, accepted, previousHold);
+        }
+        var binding = accepted.binding();
+        authenticate(actor, new Scope(binding.tenantNo(), binding.entityNo(), binding.storeNo()));
+        return canonicalCompletion.find(accepted).orElseGet(() -> {
+            if (previousHold == null) {
+                throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+            }
+            return canonicalRelease.execute(accepted, previousHold, authorizations.authorizeOriginal(binding));
+        });
+    }
+    @Override
+    public Optional<Receipt> queryOriginal(Actor actor, Receipt accepted) {
+        if (!usesOriginalReleaseEvidence() || !"RELEASE".equals(accepted.binding().action())) {
+            return ResourceBookingPort.super.queryOriginal(actor, accepted);
+        }
+        var binding = accepted.binding();
+        authenticate(actor, new Scope(binding.tenantNo(), binding.entityNo(), binding.storeNo()));
+        return canonicalCompletion.find(accepted).or(() -> Optional.of(accepted));
     }
     @Override
     public Hold queryHold(Actor actor, Binding binding, String holdNo) {
@@ -92,6 +129,17 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
                     row.getExpectedOwnerVersion(), target, row.getFrozenPayload(), row.getResultPayload(),
                     row.getRejectionCode()));
         });
+    }
+    @Override
+    public Hold reconcileOriginalHold(Receipt terminal, String holdNo) {
+        noTransaction();
+        return canonicalHolds == null ? reconcileHold(terminal.binding(), holdNo) : canonicalHolds.find(terminal, holdNo);
+    }
+    @Override
+    public Hold queryOriginalHold(Actor actor, Receipt terminal, String holdNo) {
+        var binding = terminal.binding();
+        authenticate(actor, new Scope(binding.tenantNo(), binding.entityNo(), binding.storeNo()));
+        return reconcileOriginalHold(terminal, holdNo);
     }
     @Override
     public Hold reconcileHold(Binding binding, String holdNo) {
