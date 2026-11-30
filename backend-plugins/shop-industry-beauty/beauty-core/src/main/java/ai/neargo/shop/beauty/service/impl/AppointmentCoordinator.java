@@ -164,6 +164,11 @@ public final class AppointmentCoordinator {
     }
 
     void verifyPersistedReceipt(BtyAppointmentOperation op, ResourceBookingPort.Receipt receipt, boolean terminal) {
+        verifyPersistedReceipt(db, op, receipt, terminal);
+    }
+
+    static void verifyPersistedReceipt(AppointmentPersistence db, BtyAppointmentOperation op,
+            ResourceBookingPort.Receipt receipt, boolean terminal) {
         verify(db.json.readValue(op.getAcceptPayload(), ResourceBookingPort.Accept.class), receipt);
         var binding = receipt.binding();
         var command = db.read(() -> db.commands.selectOne(Wrappers.<BtyAppointmentCommand>lambdaQuery()
@@ -173,10 +178,12 @@ public final class AppointmentCoordinator {
                 .eq(BtyAppointmentCommand::getAppointmentNo, op.getAppointmentNo())
                 .eq(BtyAppointmentCommand::getCommandNo, binding.commandNo())));
         AppointmentPersistence.require(command != null && command.getAction().equals(binding.action())
+                && (!db.revisionOperation(op.getOperationNo()) || op.getOperationNo().equals(command.getChangeNo()))
                 && command.getSourceRevision() == binding.sourceRevision()
                 && command.getCommandHash().equals(binding.commandHash())
                 && command.getPlanHash().equals(binding.planHash())
-                && frozenPlan(command).equals(receipt.frozenPayload()));
+                && db.json.readValue(command.getAcceptPayload(), ResourceBookingPort.Accept.class)
+                        .frozenPayload().equals(receipt.frozenPayload()));
         if (terminal) {
             AppointmentPersistence.require(List.of("SUCCEEDED", "REJECTED").contains(receipt.status())
                     && settled(command)
@@ -291,7 +298,7 @@ public final class AppointmentCoordinator {
         });
         return db.operation(op.getOperationNo());
     }
-    private void verify(ResourceBookingPort.Accept request, ResourceBookingPort.Receipt receipt) {
+    private static void verify(ResourceBookingPort.Accept request, ResourceBookingPort.Receipt receipt) {
         var b = receipt.binding();
         AppointmentPersistence.require(request.scope().tenantNo().equals(b.tenantNo())
                 && request.scope().entityNo().equals(b.entityNo()) && request.scope().storeNo().equals(b.storeNo())

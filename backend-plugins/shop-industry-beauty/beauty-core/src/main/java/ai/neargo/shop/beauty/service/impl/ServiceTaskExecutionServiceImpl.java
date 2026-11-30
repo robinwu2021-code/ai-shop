@@ -685,7 +685,10 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
         require(preview.getSnapshot().equals(arrangement.getSnapshot())
                 && preview.getPlanHash().equals(holdBinding.planHash())
                 && ResourcePlanContract.hash(preview.getFrozenPlan()).equals(holdBinding.planHash()));
-        var operation = db.operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
+        boolean canonical = db.revisionOperation(arrangement.getChangeNo());
+        require(canonical == (evidence.canonicalTerminal() != null));
+        var operation = canonical ? db.revisionOperationOrNull(arrangement.getChangeNo())
+                : db.operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
                 .eq(BtyAppointmentOperation::getTenantNo, "MAIN")
                 .eq(BtyAppointmentOperation::getEntityNo, appointment.getEntityNo())
                 .eq(BtyAppointmentOperation::getStoreNo, appointment.getStoreNo())
@@ -693,8 +696,24 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
                 .eq(BtyAppointmentOperation::getPreviewNo, arrangement.getPreviewNo())
                 .eq(BtyAppointmentOperation::getState, "SUCCEEDED")
                 .in(BtyAppointmentOperation::getAction, "CREATE", "CHANGE", "RECEPTION_CHANGE"));
-        require(operation != null && operation.getReceipt() != null);
-        var receipt = db.json.readValue(operation.getReceipt(), ResourceBookingPort.Receipt.class);
+        require(operation != null && operation.getReceipt() != null
+                && appointment.getEntityNo().equals(operation.getEntityNo())
+                && appointment.getStoreNo().equals(operation.getStoreNo())
+                && appointment.getAppointmentNo().equals(operation.getAppointmentNo())
+                && arrangement.getPreviewNo().equals(operation.getPreviewNo())
+                && "SUCCEEDED".equals(operation.getState())
+                && List.of("CREATE", "CHANGE", "RECEPTION_CHANGE").contains(operation.getAction()));
+        var originalReceipt = db.json.readValue(operation.getReceipt(), ResourceBookingPort.Receipt.class);
+        var receipt = canonical ? evidence.canonicalTerminal() : originalReceipt;
+        if (canonical) {
+            require("ACCEPTED".equals(originalReceipt.status()) && receipt.revision() > originalReceipt.revision()
+                    && receipt.binding().equals(originalReceipt.binding())
+                    && receipt.ownerNo().equals(originalReceipt.ownerNo())
+                    && receipt.expectedOwnerVersion() == originalReceipt.expectedOwnerVersion()
+                    && Objects.equals(receipt.target(), originalReceipt.target())
+                    && receipt.frozenPayload().equals(originalReceipt.frozenPayload()));
+            AppointmentCoordinator.verifyPersistedReceipt(db, operation, receipt, true);
+        }
         var accept = db.json.readValue(operation.getAcceptPayload(), ResourceBookingPort.Accept.class);
         require("SUCCEEDED".equals(receipt.status()) && receipt.binding().equals(holdBinding)
                 && List.of("CONFIRM", "REPLACE").contains(holdBinding.action())

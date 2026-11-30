@@ -3,6 +3,7 @@ package ai.neargo.shop.beauty.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.mock;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
@@ -12,6 +13,7 @@ import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.dto.WorkOrderRequirementVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskSnapshotVO;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
+import ai.neargo.shop.beauty.entity.BtyAppointmentCommand;
 import ai.neargo.shop.beauty.entity.BtySourceObservation;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
@@ -20,6 +22,7 @@ import ai.neargo.shop.beauty.policy.ServiceExecutionSchemaVerifier;
 import ai.neargo.shop.beauty.scenario.BeautyIndustryDatabaseIT;
 import ai.neargo.shop.beauty.service.impl.AppointmentMatching;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.AppointmentSubmissionReceipts;
 import ai.neargo.shop.beauty.service.impl.FrozenAppointmentScope;
 import ai.neargo.shop.beauty.service.impl.HoldEvidence;
 import ai.neargo.shop.beauty.service.impl.ServiceExecutionFenceCoordinator;
@@ -36,6 +39,7 @@ import ai.neargo.shop.beauty.scenario.BeautyModuleHandles;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
 import ai.neargo.shop.spi.resource.ResourceBookingPort;
+import ai.neargo.shop.spi.resource.ResourceCommandFactsPort;
 import ai.neargo.shop.spi.resource.ResourcePlanContract;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
@@ -64,6 +68,7 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import javax.sql.DataSource;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -181,7 +186,8 @@ public class ManualExecutionSourceIT {
                 c.getBean(BeautyMappers.AppointmentArrangementMapper.class),
                 c.getBean(BeautyMappers.AppointmentCommandMapper.class),
                 c.getBean(BeautyMappers.AppointmentItemMapper.class),
-                json, c.getBean(PlatformTransactionManager.class));
+                json, c.getBean(PlatformTransactionManager.class), c.getBean(PlatformTransactionManager.class),
+                mock(AppointmentSubmissionReceipts.class));
         var observations = c.getBean(BeautyMappers.SourceObservationMapper.class);
         var guards = c.getBean(BeautyMappers.SourceAllocationGuardMapper.class);
         var orders = c.getBean(BeautyMappers.WorkOrderMapper.class);
@@ -336,6 +342,26 @@ public class ManualExecutionSourceIT {
             assertThat(ResourcePlanContract.decode(plan.taskPlan()).demands().getFirst().sourceLineRef())
                     .isEqualTo("ITEM:REQ:0");
             assertThat(intent.binding().unitOrdinal()).isOne();
+        });
+    }
+
+    @Test
+    void freezesCanonicalReservationWithoutLegacyAppointmentOperation() {
+        canonicalReceiptFixture();
+        runner().run(c -> {
+            var intent = freeze(harness(c));
+            assertThat(intent.frozenPlan()).contains("HOLD");
+            assertThat(count("bty_service_execution_fence")).isOne();
+        });
+    }
+
+    @Test
+    void rejectsCanonicalReservationWithWrongTerminalDigest() {
+        canonicalReceiptFixture();
+        sql.update("UPDATE ord_appointment_command SET result_hash=? WHERE appointment_no='APPOINTMENT'", HASH);
+        runner().run(c -> {
+            assertThatThrownBy(() -> freeze(harness(c))).isInstanceOf(BizException.class);
+            assertThat(count("bty_service_execution_fence")).isZero();
         });
     }
 
@@ -716,6 +742,38 @@ public class ManualExecutionSourceIT {
     private void removeSelfPermission() {
         sql.update("DELETE FROM mch_role_point WHERE tenant_no='MAIN' AND entity_no='E'"
                 + " AND role_code='TECH' AND perm_code='biz:service:task:self'");
+    }
+
+    private void canonicalReceiptFixture() {
+        var changeNo = "BTOPC1";
+        var legacyReceipt = sql.queryForObject("SELECT receipt FROM bty_appointment_operation", String.class);
+        var previous = json.readValue(legacyReceipt, ResourceBookingPort.Receipt.class);
+        var binding = previous.binding();
+        var target = new ResourceBookingPort.Target("HOLD", 1, 1);
+        var request = new ResourceBookingPort.Accept(new ResourceBookingPort.Scope("MAIN", "E", "S"),
+                binding.action(), changeNo + ":CONFIRM", binding.sourceType(), binding.sourceNo(), 0,
+                binding.sourceRevision(), target, bookingPlan);
+        var accepted = new ResourceBookingPort.Receipt(binding, previous.ownerNo(), "ACCEPTED", 1,
+                request.expectedOwnerVersion(), target, bookingPlan, null, null);
+        var terminal = new ResourceBookingPort.Receipt(binding, previous.ownerNo(), BtyAppointmentCommand.SUCCEEDED,
+                2, request.expectedOwnerVersion(), target, bookingPlan, previous.resultPayload(), null);
+        String hash = ResourceCommandFactsPort.fingerprint(binding, ResourceCommandFactsPort.Status.SUCCEEDED,
+                terminal.revision(), terminal.resultPayload(), terminal.rejectionCode());
+        seed("ord_appointment_command", "store_no", "S", "appointment_no", binding.sourceNo(), "change_no", changeNo,
+                "request_key", request.key(), "action", binding.action(), "source_revision", binding.sourceRevision(),
+                "accept_payload", json.writeValueAsString(request), "command_no", binding.commandNo(),
+                "command_hash", binding.commandHash(), "plan_hash", binding.planHash(),
+                "receipt", json.writeValueAsString(accepted), "status", BtyAppointmentCommand.SUCCEEDED,
+                "decision_no", "DECISION", "permitted_at", T0, "valid_until", T0.plusMinutes(1), "result_hash", hash);
+        sql.update("UPDATE ord_appointment_revision SET change_no=? WHERE preview_no='PREVIEW'", changeNo);
+        var scope = sql.queryForObject(
+                "SELECT frozen_scope FROM bty_work_order WHERE work_order_no='WO'", String.class);
+        var snapshot = json.readTree(scope);
+        var evidence = (ObjectNode) snapshot.path("frozen").path("holdEvidence");
+        evidence.set("canonicalTerminal", json.valueToTree(terminal));
+        sql.update("UPDATE bty_work_order SET frozen_scope=? WHERE work_order_no='WO'",
+                json.writeValueAsString(snapshot));
+        sql.execute("DROP TABLE bty_appointment_operation");
     }
 
     private void localSourceFixture() {
