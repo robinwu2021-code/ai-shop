@@ -18,6 +18,7 @@ import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.AppointmentPreparation;
 import ai.neargo.shop.beauty.service.impl.AppointmentRecovery;
 import ai.neargo.shop.beauty.service.impl.AppointmentServiceImpl;
+import ai.neargo.shop.beauty.service.impl.AppointmentSubmissionReceipts;
 import ai.neargo.shop.beauty.service.impl.AppointmentSourceAuthority;
 import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ReceptionCoordinator;
@@ -29,6 +30,7 @@ import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
@@ -61,9 +63,13 @@ public class BeautyAppointmentConfiguration {
             BeautyMappers.AppointmentArrangementMapper arrangements, BeautyMappers.AppointmentCommandMapper commands,
             BeautyMappers.AppointmentItemMapper items,
             ObjectMapper json, @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager
-            manager, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry) {
+            manager, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry,
+            @Qualifier("transactionManager") PlatformTransactionManager primary,
+            ObjectProvider<RequestIdempotencyPort> idempotency,
+            @Value("${shop.booking.rsv-canonical.enabled:false}") boolean canonicalBooking) {
+        var submission = canonicalBooking ? new AppointmentSubmissionReceipts(idempotency.getObject(), primary) : null;
         return new AppointmentPersistence(roots, operations, arrangements, commands, items, json, manager,
-                industry);
+                industry, submission);
     }
     @Bean
     AppointmentAccess appointmentAccess(ObjectProvider<MerchantOperatorAccessPort> access,

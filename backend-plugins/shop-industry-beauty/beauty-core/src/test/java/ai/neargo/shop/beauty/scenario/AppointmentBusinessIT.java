@@ -43,6 +43,7 @@ import ai.neargo.shop.spi.resource.ResourcePlanContract;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
 import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -59,6 +60,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -109,10 +111,14 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                 List.of()));
     }
     private ApplicationContextRunner business() {
+        return business(owner);
+    }
+
+    private ApplicationContextRunner business(ResourceBookingPort resources) {
         return runner().withUserConfiguration(BeautyCatalogConfiguration.class, BeautyAppointmentConfiguration.class,
                         BeautyWriteGuardConfiguration.class)
                 .withBean(ObjectMapper.class, () -> json)
-                .withBean(ResourceBookingPort.class, () -> owner)
+                .withBean(ResourceBookingPort.class, () -> resources)
                 .withBean(CustomerIdentityPort.class, () -> (context, q) -> {
                     outside();
                     assertThat(q.customerRef()).isEqualTo("MEMBER_TICKET");
@@ -300,6 +306,95 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     + "AND action='RESERVE'", String.class, pending.operationNo())).isEqualTo("SUCCEEDED");
             assertThat(context.getBean(AppointmentRecovery.class).scanReport().attempted()).isZero();
         });
+    }
+
+    @Test
+    void canonicalCreationReplayAndRecoveryNeedNoLegacyOperationTable() {
+        sql.execute("DROP TABLE bty_appointment_operation");
+        business().withPropertyValues("shop.booking.rsv-canonical.enabled=true").run(context -> {
+            owner.authority = context.getBean(ResourceSourceAuthorityPort.class);
+            var service = context.getBean(AppointmentService.class);
+            var preview = service.previewMyAppointment("USR1", preview(1));
+            var req = new CreateMyAppointmentReq(preview.previewNo(), List.of(), null);
+            owner.loseExecuteAction = "CONFIRM";
+            var first = service.createMyAppointment("USR1", req, "CANONICAL-CREATE");
+            assertThat(first.operationState()).isEqualTo("PENDING");
+            assertThat(owner.accepts).hasSize(2);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment", Integer.class)).isOne();
+            SecurityContextHolder.clearContext();
+            sql.update("UPDATE ord_appointment_revision SET next_retry_at=? WHERE change_no=?",
+                    T0, first.operationNo());
+
+            var scan = context.getBean(AppointmentRecovery.class).scanReport();
+            assertThat(scan.completed()).isOne();
+            login(LoginUser.consumer("USR1", "customer"));
+            var replay = service.createMyAppointment("USR1", req, "CANONICAL-CREATE");
+            assertThat(replay.status()).isEqualTo("CONFIRMED");
+            assertThat(replay.appointmentNo()).isEqualTo(first.appointmentNo());
+            assertThat(replay.operationNo()).isEqualTo(first.operationNo());
+            assertThat(service.getMyAppointment("USR1", first.appointmentNo()).appointment().status())
+                    .isEqualTo("CONFIRMED");
+            var another = service.previewMyAppointment("USR1", preview(1));
+            assertThatThrownBy(() -> service.createMyAppointment("USR1",
+                    new CreateMyAppointmentReq(another.previewNo(), List.of(), null), "CANONICAL-CREATE"))
+                    .isInstanceOf(BizException.class);
+            assertThat(owner.accepts).hasSize(2);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isOne();
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment", Integer.class)).isOne();
+        });
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "beauty.test.canonical-host-classes", matches = ".+")
+    void staffBookingRecoversARealCanonicalReservationWithoutAnOperationTable() throws Exception {
+        sql.execute("DROP TABLE bty_appointment_operation");
+        int created = 0;
+        for (String ddl : BeautyIndustryDatabaseIT.statements("db/n_trade/V1__trade_design.sql")) {
+            if (ddl.startsWith("CREATE TABLE `rsv_")) {
+                sql.execute(ddl);
+                created++;
+            }
+        }
+        assertThat(created).isEqualTo(7);
+        for (int n = 1; n <= 2; n++) {
+            sql.update("""
+                    INSERT INTO rsv_resource (tenant_no,entity_no,resource_no,resource_type,personnel_no,name,
+                        capacity,status) VALUES ('MAIN','E',?,'STAFF',?,'Technical QA',1,'ACTIVE')
+                    """, "R" + n, "P" + n);
+            sql.update("""
+                    INSERT INTO rsv_personnel_skill (tenant_no,entity_no,skill_no,personnel_no,store_no,
+                        goods_no,sku_no,status,valid_from) VALUES ('MAIN','E',?,?,'S','G','SKU','VERIFIED',?)
+                    """, "K" + n, "P" + n, T0.minusYears(1));
+        }
+        var location = Path.of(System.getProperty("beauty.test.canonical-host-classes"));
+        try (var fixture = new CanonicalResourceNativeFixture(location)) {
+            business(fixture.port()).withPropertyValues("shop.booking.rsv-canonical.enabled=true").run(context -> {
+                fixture.connect(context, sql.queryForObject("SELECT DATABASE()", String.class));
+                login(LoginUser.merchantByUser("M1", "QA"));
+                var service = context.getBean(AppointmentService.class);
+                var p = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null,
+                        List.of(new AppointmentItemReq("SKU", 1)), List.of(), start));
+                var req = new CreateAppointmentReq(p.previewNo(), null, List.of(), null);
+                var submitted = service.createAppointment("E", "S", "M1", req, "NATIVE-HOST-QA");
+                assertThat(submitted.operationState()).isEqualTo("PENDING");
+                sql.update("UPDATE ord_appointment_revision SET next_retry_at=? WHERE change_no=?",
+                        T0, submitted.operationNo());
+                SecurityContextHolder.clearContext();
+                assertThat(context.getBean(AppointmentRecovery.class).scanReport().completed()).isOne();
+                login(LoginUser.merchantByUser("M1", "QA"));
+                var replay = service.createAppointment("E", "S", "M1", req, "NATIVE-HOST-QA");
+                assertThat(replay.appointmentNo()).isEqualTo(submitted.appointmentNo());
+                assertThat(replay.status()).isEqualTo("CONFIRMED");
+                assertThat(service.getAppointment("E", "S", "M1", submitted.appointmentNo())
+                        .appointment().status()).isEqualTo("CONFIRMED");
+                assertThat(sql.queryForObject("SELECT status FROM rsv_booking", String.class)).isEqualTo("CONFIRMED");
+                assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_unit WHERE status='CONFIRMED'",
+                        Integer.class)).isPositive();
+                assertThat(sql.queryForObject("SELECT COALESCE(SUM(held_qty),0) FROM rsv_resource_bucket",
+                        Integer.class)).isZero();
+                assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment", Integer.class)).isOne();
+            });
+        }
     }
 
     @Test

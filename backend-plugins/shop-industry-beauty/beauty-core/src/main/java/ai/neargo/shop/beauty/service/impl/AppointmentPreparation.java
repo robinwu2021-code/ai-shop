@@ -134,6 +134,14 @@ public final class AppointmentPreparation {
         if ("CONSUMER".equals(actor.realm())) { access.consumer(actor.operatorNo()); }
         else { access.merchant(p.getEntityNo(), p.getStoreNo(), actor.operatorNo(), true); }
     }
+    BtyAppointmentOperation findCreate(String entity, String store, String key, String hash) {
+        if (db.submission == null) {
+            return find(entity, store, key, hash);
+        }
+        return db.submission.find(entity, store, access.actor(), key, hash)
+                .map(db::revisionOperationOrNull).orElse(null);
+    }
+
     public BtyAppointmentOperation find(String entity, String store, String key, String hash) {
         var actor = access.actor();
         String digest = IdempotencyScope.requestHash(IdempotencyScope.requireKey(key));
@@ -194,7 +202,9 @@ public final class AppointmentPreparation {
             String requestEvidence, Runnable lockedCheck, String receptionOperationNo) {
         if ("CANCEL".equals(action) || "NO_SHOW".equals(action)) { access.root(target, true); }
         else { own(preview); }
-        var existing = find(preview.getEntityNo(), preview.getStoreNo(), key, hash);
+        boolean revisionCreate = db.submission != null && target == null && "CREATE".equals(action);
+        var existing = revisionCreate ? findCreate(preview.getEntityNo(), preview.getStoreNo(), key, hash)
+                : find(preview.getEntityNo(), preview.getStoreNo(), key, hash);
         if (existing != null) { return existing; }
         if ("CREATE".equals(action) || "CHANGE".equals(action)) {
             var frozen = db.json.readValue(preview.getSnapshot(), AppointmentMatching.Snapshot.class);
@@ -211,20 +221,34 @@ public final class AppointmentPreparation {
         }
         AppointmentPersistence.require(preview.getExpiresAt().isAfter(AppointmentPersistence.now())
                 || "CANCEL".equals(action) || "NO_SHOW".equals(action));
+        String changeNo = revisionCreate
+                ? db.submission.claim(preview.getEntityNo(), preview.getStoreNo(), access.actor(), key, hash)
+                : BizKey.next("BTOP");
         try {
             return db.tx(() -> {
                 if (ownershipWrites != null) ownershipWrites.lockAndCheck("MAIN", preview.getEntityNo(), preview.getStoreNo());
                 if (target == null) {
-                    db.arrangements.selectByPreviewForUpdate(preview.getEntityNo(), preview.getStoreNo(),
+                    var locked = db.arrangements.selectByPreviewForUpdate(preview.getEntityNo(), preview.getStoreNo(),
                             preview.getPreviewNo());
-                    var replay = find(preview.getEntityNo(), preview.getStoreNo(), key, hash);
-                    if (replay != null) { return replay; }
-                    AppointmentPersistence.require(db.operations.selectCount(
-                            Wrappers.<BtyAppointmentOperation>lambdaQuery()
-                                    .eq(BtyAppointmentOperation::getTenantNo, "MAIN")
-                                    .eq(BtyAppointmentOperation::getEntityNo, preview.getEntityNo())
-                                    .eq(BtyAppointmentOperation::getPreviewNo, preview.getPreviewNo())
-                                    .eq(BtyAppointmentOperation::getAction, "CREATE")) == 0);
+                    if (revisionCreate) {
+                        var replay = db.revisionOperationOrNull(changeNo);
+                        if (replay != null) {
+                            AppointmentPersistence.require(preview.getPreviewNo().equals(replay.getPreviewNo()));
+                            return replay;
+                        }
+                        AppointmentPersistence.require(locked != null
+                                && BtyAppointmentArrangement.DRAFT.equals(locked.getStatus())
+                                && locked.getAppointmentNo() == null && locked.getChangeNo() == null);
+                    } else {
+                        var replay = find(preview.getEntityNo(), preview.getStoreNo(), key, hash);
+                        if (replay != null) { return replay; }
+                        AppointmentPersistence.require(db.operations.selectCount(
+                                Wrappers.<BtyAppointmentOperation>lambdaQuery()
+                                        .eq(BtyAppointmentOperation::getTenantNo, "MAIN")
+                                        .eq(BtyAppointmentOperation::getEntityNo, preview.getEntityNo())
+                                        .eq(BtyAppointmentOperation::getPreviewNo, preview.getPreviewNo())
+                                        .eq(BtyAppointmentOperation::getAction, "CREATE")) == 0);
+                    }
                 }
                 var root = target == null ? createRoot(preview) : db.lock(target);
                 AppointmentPersistence.require(root.getVersion() == expected || target == null && expected == 0);
@@ -254,12 +278,12 @@ public final class AppointmentPreparation {
                 }
                 lockedCheck.run();
                 AppointmentPersistence.require(current.getOperationNo() == null);
-                var op = prepareLocked(preview, root, action, key, hash, hold, requestEvidence,
-                        BizKey.next("BTOP"));
+                var op = prepareLocked(preview, root, action, key, hash, hold, requestEvidence, changeNo);
                 return op;
             });
         } catch (DuplicateKeyException race) {
-            var winner = find(preview.getEntityNo(), preview.getStoreNo(), key, hash);
+            var winner = revisionCreate ? db.revisionOperationOrNull(changeNo)
+                    : find(preview.getEntityNo(), preview.getStoreNo(), key, hash);
             if (winner == null) { throw race; }
             return winner;
         }
@@ -299,7 +323,9 @@ public final class AppointmentPreparation {
                 hold == null ? null : new ResourceBookingPort.Target(hold.holdNo(), hold.version(),
                         hold.leaseRevision()), preview.getFrozenPlan());
         op.setAcceptPayload(db.json.writeValueAsString(request));
-        db.operations.insert(op);
+        if (!db.revisionOperation(operationNo)) {
+            db.operations.insert(op);
+        }
         if ("CANCEL".equals(action) || "NO_SHOW".equals(action)) { recordCancelReason(root, requestEvidence); }
         // 这次变更的修订转在途：变更号 = 预约操作号；同一预约已有在途变更时唯一键拒绝（抛重复键，调用者按键找赢家）
         var revision = changeRevision(preview, root, action);

@@ -25,6 +25,7 @@ public final class AppointmentPersistence {
     final BeautyMappers.AppointmentArrangementMapper arrangements;
     final BeautyMappers.AppointmentCommandMapper commands;
     final BeautyMappers.AppointmentItemMapper items;
+    final AppointmentSubmissionReceipts submission;
     final ObjectMapper json;
     private final TransactionTemplate writes;
     /** 行业库（工单、服务任务等服务执行的表）的写事务；行业句柄未绑定时与 {@link #writes} 是同一个库。 */
@@ -47,6 +48,15 @@ public final class AppointmentPersistence {
             BeautyMappers.AppointmentCommandMapper commands, BeautyMappers.AppointmentItemMapper items,
             ObjectMapper json, PlatformTransactionManager manager,
             PlatformTransactionManager industryManager) {
+        this(roots, operations, arrangements, commands, items, json, manager, industryManager, null);
+    }
+
+    public AppointmentPersistence(BeautyMappers.AppointmentMapper roots,
+            BeautyMappers.AppointmentOperationMapper operations, BeautyMappers.AppointmentArrangementMapper arrangements,
+            BeautyMappers.AppointmentCommandMapper commands, BeautyMappers.AppointmentItemMapper items,
+            ObjectMapper json, PlatformTransactionManager manager, PlatformTransactionManager industryManager,
+            AppointmentSubmissionReceipts submission) {
+        this.submission = submission;
         this.roots = roots;
         this.operations = operations;
         this.arrangements = arrangements;
@@ -149,8 +159,68 @@ public final class AppointmentPersistence {
         require(commands.insert(command) == 1);
         return command;
     }
+    boolean revisionOperation(String number) {
+        return submission != null && number != null && number.startsWith(AppointmentSubmissionReceipts.PREFIX);
+    }
+
+    BtyAppointmentOperation revisionOperationOrNull(String number) {
+        return read(() -> {
+            var revision = arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
+                    .eq(BtyAppointmentArrangement::getTenantNo, "MAIN")
+                    .eq(BtyAppointmentArrangement::getChangeNo, number));
+            if (revision == null) {
+                return null;
+            }
+            var rows = commands.selectByChange(revision.getEntityNo(), revision.getStoreNo(), number);
+            require(!rows.isEmpty());
+            var last = rows.getLast();
+            require(revision.getAppointmentNo().equals(last.getAppointmentNo()));
+            var result = new BtyAppointmentOperation();
+            result.setTenantNo(revision.getTenantNo());
+            result.setEntityNo(revision.getEntityNo());
+            result.setStoreNo(revision.getStoreNo());
+            result.setOperationNo(number);
+            result.setAppointmentNo(revision.getAppointmentNo());
+            result.setPreviewNo(revision.getPreviewNo());
+            result.setActorNo(revision.getActorNo());
+            result.setActorRealm(revision.getActorRealm());
+            result.setActorKind(revision.getActorKind());
+            result.setAction(revision.getAction());
+            result.setNextRetryAt(revision.getNextRetryAt());
+            result.setAcceptPayload(last.getAcceptPayload());
+            result.setReceipt(last.getReceipt());
+            result.setState(switch (revision.getStatus()) {
+                case BtyAppointmentArrangement.CONFIRMED, BtyAppointmentArrangement.SUPERSEDED -> "SUCCEEDED";
+                case BtyAppointmentArrangement.APPLYING -> "PENDING";
+                case BtyAppointmentArrangement.RELEASING -> "RELEASE_REQUIRED";
+                case BtyAppointmentArrangement.REJECTED -> "RELEASE_REQUIRED".equals(revision.getRejectCode())
+                        ? "RELEASE_REQUIRED" : "REJECTED";
+                default -> throw BizException.of(ErrorCode.CONFLICT);
+            });
+            return result;
+        });
+    }
+
+    void saveLegacyOperation(BtyAppointmentOperation operation) {
+        if (!revisionOperation(operation.getOperationNo())) {
+            require(operations.updateById(operation) == 1);
+        }
+    }
+
+    void deferRevision(BtyAppointmentOperation operation, LocalDateTime retryAt) {
+        arrangements.update(null, Wrappers.<BtyAppointmentArrangement>lambdaUpdate()
+                .eq(BtyAppointmentArrangement::getTenantNo, operation.getTenantNo())
+                .eq(BtyAppointmentArrangement::getEntityNo, operation.getEntityNo())
+                .eq(BtyAppointmentArrangement::getStoreNo, operation.getStoreNo())
+                .eq(BtyAppointmentArrangement::getChangeNo, operation.getOperationNo())
+                .in(BtyAppointmentArrangement::getStatus, BtyAppointmentArrangement.APPLYING,
+                        BtyAppointmentArrangement.RELEASING)
+                .set(BtyAppointmentArrangement::getNextRetryAt, retryAt));
+    }
+
     public BtyAppointmentOperation operation(String number) {
-        var value = read(() -> operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
+        var value = revisionOperation(number) ? revisionOperationOrNull(number)
+                : read(() -> operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
                 .eq(BtyAppointmentOperation::getTenantNo, "MAIN").eq(BtyAppointmentOperation::getOperationNo, number)));
         if (value == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         return value;

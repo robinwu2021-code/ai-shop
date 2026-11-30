@@ -91,7 +91,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
         if (req.guestNo() != null) { receptionAccess.customer(entity, store, actor); }
         financial(req.sourceRefs(), req.consentRef());
         String request = db.json.writeValueAsString(req);
-        var prior = preparations.find(entity, store, key, IdempotencyScope.requestHash("CREATE", request));
+        var prior = preparations.findCreate(entity, store, key, IdempotencyScope.requestHash("CREATE", request));
         if (prior != null) { return outcome(coordinator.advance(prior.getOperationNo())); }
         // Only a new request may bind the preview to the currently observed guest/customer identity.
         preparations.customer(p, req.customerRef(), req.guestNo());

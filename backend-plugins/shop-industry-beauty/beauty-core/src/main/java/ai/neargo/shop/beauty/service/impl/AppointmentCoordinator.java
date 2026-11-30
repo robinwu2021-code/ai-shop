@@ -245,9 +245,14 @@ public final class AppointmentCoordinator {
     }
     private BtyAppointmentOperation pending(BtyAppointmentOperation op) {
         db.tx(() -> {
-            db.operations.update(null, Wrappers.<BtyAppointmentOperation>lambdaUpdate()
-                    .eq(BtyAppointmentOperation::getId, op.getId()).eq(BtyAppointmentOperation::getState, "PENDING")
-                    .set(BtyAppointmentOperation::getNextRetryAt, AppointmentPersistence.now().plusSeconds(30)));
+            var nextRetry = AppointmentPersistence.now().plusSeconds(30);
+            if (db.revisionOperation(op.getOperationNo())) {
+                db.deferRevision(op, nextRetry);
+            } else {
+                db.operations.update(null, Wrappers.<BtyAppointmentOperation>lambdaUpdate()
+                        .eq(BtyAppointmentOperation::getId, op.getId()).eq(BtyAppointmentOperation::getState, "PENDING")
+                        .set(BtyAppointmentOperation::getNextRetryAt, nextRetry));
+            }
             return null;
         });
         return db.operation(op.getOperationNo());
@@ -290,7 +295,7 @@ public final class AppointmentCoordinator {
                     command.getVersion(), b.commandNo(), b.commandHash(), b.planHash(), db.json.writeValueAsString(receipt),
                     op.getActorNo(), AppointmentPersistence.now()) == 1);
             op.setReceipt(db.json.writeValueAsString(receipt));
-                    AppointmentPersistence.require(db.operations.updateById(op) == 1);
+                    db.saveLegacyOperation(op);
             return null;
         });
     }
@@ -352,10 +357,12 @@ public final class AppointmentCoordinator {
                         receipt.frozenPayload());
                 db.stageCommand(op.getOperationNo(), next);
                 op.setAcceptPayload(db.json.writeValueAsString(next));
-                db.operations.update(null, Wrappers.<BtyAppointmentOperation>lambdaUpdate()
-                        .eq(BtyAppointmentOperation::getId, op.getId()).set(BtyAppointmentOperation::getReceipt, null)
-                        .set(BtyAppointmentOperation::getResult, null)
-                        .set(BtyAppointmentOperation::getAcceptPayload, op.getAcceptPayload()));
+                if (!db.revisionOperation(op.getOperationNo())) {
+                    db.operations.update(null, Wrappers.<BtyAppointmentOperation>lambdaUpdate()
+                            .eq(BtyAppointmentOperation::getId, op.getId()).set(BtyAppointmentOperation::getReceipt, null)
+                            .set(BtyAppointmentOperation::getResult, null)
+                            .set(BtyAppointmentOperation::getAcceptPayload, op.getAcceptPayload()));
+                }
                 return null;
             }
             if (success) {
@@ -390,7 +397,7 @@ public final class AppointmentCoordinator {
                         BtyAppointmentArrangement.REJECTED, op.getState(), null, op.getActorNo(),
                         AppointmentPersistence.now()) == 1);
             }
-            AppointmentPersistence.require(db.operations.updateById(op) == 1);
+            db.saveLegacyOperation(op);
             String state = op.getState();
             String appointmentState = root.getStatus();
             String requestId = MDC.get("requestId");
