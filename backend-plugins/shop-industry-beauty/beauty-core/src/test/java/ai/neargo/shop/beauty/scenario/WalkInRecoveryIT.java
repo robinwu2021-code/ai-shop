@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.common.data.scope.DataScopeSpec;
+import ai.neargo.shop.auth.ScopeDim;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobStatus;
 import ai.neargo.shop.auth.LoginUser;
@@ -39,6 +42,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -76,6 +80,17 @@ class WalkInRecoveryIT extends ReceptionFixture {
             assertThat(json.valueToTree(detail).path("workOrderNo").asString())
                     .isEqualTo(first.workOrder().workOrderNo());
             assertThat(service.receiveWalkIn("E", "S", "A", request, "CANONICAL-WALKIN")).isEqualTo(first);
+            var scope = DataScopeSpec.of(ScopeDim.MERCHANT, Set.of("OTHER-DIRECTORY-SCOPE"));
+            DataScopeContext.set(scope);
+            try {
+                var work = c.getBean(WorkOrderService.class).getWorkOrder("E", "S", "A",
+                        first.workOrder().workOrderNo());
+                assertThat(work.tasks()).hasSize(1);
+                assertThat(work.tasks().getFirst().status()).isEqualTo("PENDING");
+                assertThat(DataScopeContext.current()).isSameAs(scope);
+            } finally {
+                DataScopeContext.clear();
+            }
             assertThat(sql.queryForList("SELECT status FROM ord_appointment", String.class)).containsExactly("ARRIVED");
             assertThat(sql.queryForList("SELECT action FROM ord_appointment_command ORDER BY id", String.class))
                     .containsExactly("RESERVE", "CONFIRM");

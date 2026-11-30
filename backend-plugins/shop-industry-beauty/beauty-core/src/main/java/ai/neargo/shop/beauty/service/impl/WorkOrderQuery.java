@@ -58,6 +58,11 @@ public final class WorkOrderQuery {
     }
     /** The Service has already authorized this persisted root in SQL; callers cannot supply a request number. */
     public WorkOrderDetailVO detail(BtyWorkOrder root) {
+        // All child queries use the authorized root's explicit scope and parent relationship.
+        return db.read(() -> scopedDetail(root));
+    }
+
+    private WorkOrderDetailVO scopedDetail(BtyWorkOrder root) {
         var context = contexts.selectContext(root.getEntityNo(), root.getStoreNo(), root.getWorkOrderNo());
         boolean legacy = context == null;
         var operation = legacy ? null : operations.selectOpenedForWorkOrder(root.getEntityNo(), root.getStoreNo(),
