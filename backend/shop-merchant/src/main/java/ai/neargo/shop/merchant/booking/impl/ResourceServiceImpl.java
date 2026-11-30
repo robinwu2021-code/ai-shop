@@ -116,13 +116,23 @@ public class ResourceServiceImpl implements ResourceService {
         String endpoint = IdempotencyScope.endpoint("RESOURCE", "SAVE", entity, store);
         String hash = IdempotencyScope.requestHash(json.writeValueAsString(request));
         try {
-            if (rsvCreate != null && request.resourceNo() == null) {
+            if (rsvCreate != null) {
                 return DataScopeContext.executeWithoutScope(() -> rsvCreate.write(() -> {
                     scope(entity, store);
                     writePrerequisites.require(primary);
                     return idempotency.execute(replayKey, endpoint, actor, hash, ResourceVO.class, () -> {
-                        var row = newResource(entity, store, actor, request);
-                        one(rsvCreate.insert(row));
+                        MchResource row;
+                        if (request.resourceNo() == null) {
+                            row = newResource(entity, store, actor, request);
+                            one(rsvCreate.insert(row));
+                        } else {
+                            row = rsvCreate.lockPhysical(entity, store, request.resourceNo());
+                            requireEditable(store, request, row);
+                            rsvCreate.requireNoWork(row, !row.getCapacity().equals(request.capacity()));
+                            one(rsvCreate.updatePhysical(row, request.expectedRevision(), request.name(),
+                                    request.capacity(), request.status(), actor));
+                            applyMaintenance(row, request);
+                        }
                         evidence(row, actor, replayKey);
                         return view(row);
                     });
@@ -139,23 +149,11 @@ public class ResourceServiceImpl implements ResourceService {
                     } else {
                         var trusted = stores.selectActiveScope("MAIN", entity, store);
                         row = resources.lockScopedResource(trusted, request.resourceNo());
-                        if (row == null || !request.resourceNo().equals(row.getResourceNo())) {
-                            throw BizException.of(ErrorCode.NOT_FOUND);
-                        }
-                        if ("STAFF".equals(row.getResourceType()) || !request.type().equals(row.getResourceType())
-                                || row.getPersonnelNo() != null || !store.equals(row.getStoreNo())) {
-                            throw BizException.of(ErrorCode.BAD_REQUEST);
-                        }
-                        if (row.getVersion().longValue() != request.expectedRevision()) {
-                            throw BizException.of(ErrorCode.CONFLICT);
-                        }
+                        requireEditable(store, request, row);
                         fence(trusted, row, request);
                         one(resources.saveMaintenance(entity, store, row.getResourceNo(), request.expectedRevision(),
                                 request.name(), request.capacity(), request.status(), actor, now()));
-                        row.setName(request.name());
-                        row.setCapacity(request.capacity());
-                        row.setStatus(request.status());
-                        row.setVersion(row.getVersion() + 1);
+                        applyMaintenance(row, request);
                     }
                     evidence(row, actor, key);
                     return view(row);
@@ -164,6 +162,27 @@ public class ResourceServiceImpl implements ResourceService {
         } catch (DuplicateKeyException | ConcurrencyFailureException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
+    }
+
+    private void requireEditable(String store, SaveResourceReq request, MchResource row) {
+        if (row == null || !request.resourceNo().equals(row.getResourceNo())) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        if (!Set.of("ROOM", "SEAT", "DEVICE").contains(row.getResourceType())
+                || !request.type().equals(row.getResourceType()) || row.getPersonnelNo() != null
+                || !store.equals(row.getStoreNo())) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        if (row.getVersion().longValue() != request.expectedRevision()) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    private void applyMaintenance(MchResource row, SaveResourceReq request) {
+        row.setName(request.name());
+        row.setCapacity(request.capacity());
+        row.setStatus(request.status());
+        row.setVersion(row.getVersion() + 1);
     }
 
     private MchResource newResource(String entity, String store, String actor, SaveResourceReq request) {

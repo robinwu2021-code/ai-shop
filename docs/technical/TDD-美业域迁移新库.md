@@ -802,6 +802,15 @@
 
 沿用 `deploy/ume/food-industry-cutover/` 的做法（只读 `check` → 备份 → 执行 → 核对），美业表另起一份脚本；共用表只原地改。
 
+### 2.9 81 现有预约资源写入兼容（2026-11-30）
+
+| 验收 | 接口与实现 | 现有表 |
+|---|---|---|
+| 房间编辑重放、版本校验、占用保护 | `POST /biz/resources` 保留原权限及回执，锁定当前门店资源再校验占用和修订版本 | `n_platform.sys_idempotent` 及 `n_trade_full.rsv_resource`、`rsv_booking_unit`、`rsv_booking_segment`、`rsv_resource_bucket` |
+| 人员创建及任职时可获得资源号 | `POST /biz/personnel` 与现有任职接口复用平台事务；任职校验通过且被锁定的人员缺少资源时补齐一个 canonical STAFF 资源 | `n_platform.mch_personnel`、任职与岗位表，`n_trade_full.rsv_resource`、`rsv_personnel_skill` |
+
+实施顺序为扩充现有 `RsvResourceCreateStoreTest` 的锁定、占用、跨库回滚覆盖，再扩充现有 81 兼容存储与两个服务。沿用现有 `shop.booking.rsv-create.enabled`，关闭时保留旧部署路径。发布前跑相关回归及对真实 MySQL 结构的验证。无 DDL、端点或权限变化。
+
 ## §3 选型
 
 | 方案 | 结论 |
