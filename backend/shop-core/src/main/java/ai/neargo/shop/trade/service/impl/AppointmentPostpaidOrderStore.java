@@ -10,6 +10,8 @@ import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
+import ai.neargo.shop.spi.resource.ResourceBookingPort;
 import ai.neargo.shop.spi.trade.AppointmentPostpaidAdmissionPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Mode;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
@@ -22,7 +24,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiFunction;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -42,6 +48,8 @@ public final class AppointmentPostpaidOrderStore implements AppointmentPostpaidA
     private static final String SERVICE_CATEGORY = "SERVICE";
     private static final String STORE_ORDER = "STORE_ORDER";
     private static final String PENDING = "PENDING";
+    private static final String PREPARED = "PREPARED";
+    private static final String DOING = "DOING";
     private static final String PAYMENT_CONFIRMED = "CONFIRMED";
     private static final long INITIAL_BINDING_REVISION = 1L;
     private static final int POSTPAID_LIFECYCLE = 3;
@@ -53,13 +61,16 @@ public final class AppointmentPostpaidOrderStore implements AppointmentPostpaidA
     private final MarketPort markets;
     private final MerchantOperatorAccessPort access;
     private final StoreOwnershipWritePort ownership;
+    private final ObjectProvider<ResourceBookingPort> resources;
+    private final ObjectProvider<PersonnelOperatorFactsPort> personnel;
     private final ObjectMapper json;
 
     public AppointmentPostpaidOrderStore(@Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers,
             MerchantQueryPort merchants, MarketPort markets, MerchantOperatorAccessPort access,
-            StoreOwnershipWritePort ownership, ObjectMapper json) {
+            StoreOwnershipWritePort ownership, ObjectProvider<ResourceBookingPort> resources,
+            ObjectProvider<PersonnelOperatorFactsPort> personnel, ObjectMapper json) {
         this.trade = new JdbcTemplate(source);
         this.writes = new TransactionTemplate(manager);
         this.numbers = numbers;
@@ -67,6 +78,8 @@ public final class AppointmentPostpaidOrderStore implements AppointmentPostpaidA
         this.markets = markets;
         this.access = access;
         this.ownership = ownership;
+        this.resources = resources;
+        this.personnel = personnel;
         this.json = json;
     }
 
@@ -120,6 +133,205 @@ public final class AppointmentPostpaidOrderStore implements AppointmentPostpaidA
         var order = result.order();
         return new Original(order.orderNo(), order.subOrderNo(), order.serviceLineNo(), order.orderItemId(),
                 result.unitNo(), result.bindingNo(), result.bindingRevision(), order.amountMinor(), order.currency());
+    }
+
+    @Override
+    public ExecutionAttempt reserveExecution(Start start) {
+        var actor = executionActor(start);
+        observeResourceStart(start, actor);
+        require(actor.equals(executionActor(start)));
+        var scope = start.task().scope();
+        return ownership.withStoreLock(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                () -> writes.execute(tx -> {
+                    var unit = lockExecutionUnit(start);
+                    if (unit.executionNo() != null) return executionAttempt(start, unit).attempt();
+                    require(PENDING.equals(unit.state()) && unit.attemptNo() == 0 && unit.startedAt() == null);
+                    return insertExecution(start, unit, actor.operatorNo());
+                }));
+    }
+
+    @Override
+    public Started recordStarted(Start start) {
+        var actor = executionActor(start);
+        var terminal = observeResourceStart(start, actor);
+        require("SUCCEEDED".equals(terminal.status()));
+        var result = json.readTree(terminal.resultPayload());
+        var target = start.accepted().target();
+        require("IN_USE".equals(result.path("status").asString())
+                && target.holdNo().equals(result.path("holdNo").asString())
+                && Math.incrementExact(target.holdVersion()) == result.path("holdVersion").asLong(-1)
+                && target.leaseRevision() == result.path("leaseRevision").asLong(-1)
+                && Math.incrementExact(terminal.expectedOwnerVersion()) == result.path("ownerRevision").asLong(-1)
+                && result.path("actualAt").isString());
+        Instant actual = Instant.parse(result.path("actualAt").asString());
+        require(actual.getNano() % 1_000_000 == 0);
+        require(actor.equals(executionActor(start)));
+        var scope = start.task().scope();
+        return ownership.withStoreLock(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                () -> writes.execute(tx -> startExecutionLocked(start, actual, actor.operatorNo())));
+    }
+
+    private ResourceBookingPort.Actor executionActor(Start start) {
+        var scope = start.task().scope();
+        var actor = SecurityUtils.requireUser();
+        String realm = actor.realm().name(), kind = actor.subjectKind().name();
+        if (!scope.tenantNo().equals(actor.tenantNo()) || !"MERCHANT".equals(realm)
+                || !List.of("MCH", "USR").contains(kind)) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
+        var facts = personnel.getIfAvailable();
+        if (facts == null) throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+        var matched = facts.current(new PersonnelOperatorFactsPort.Query(new MerchantOperatorAccessPort.Query(
+                scope.tenantNo(), scope.entityNo(), scope.storeNo(), actor.userNo(), realm, kind,
+                BizPerms.SERVICE_TASK_SELF)));
+        Instant now = Instant.now();
+        if (matched == null || matched.personnel() == null || !start.personnelNo().equals(matched.personnel().personnelNo())
+                || now.isBefore(matched.personnel().validFrom())
+                || matched.personnel().validTo() != null && !now.isBefore(matched.personnel().validTo())) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
+        return new ResourceBookingPort.Actor(actor.userNo(), realm, kind);
+    }
+
+    private ResourceBookingPort.Receipt observeResourceStart(Start start, ResourceBookingPort.Actor actor) {
+        var scope = start.task().scope();
+        var accepted = start.accepted();
+        var binding = accepted.binding();
+        require("ACCEPTED".equals(accepted.status()) && accepted.revision() == 1
+                && accepted.resultPayload() == null && accepted.rejectionCode() == null && accepted.target() != null
+                && ResourceBookingPort.START_ACTUAL.equals(binding.action())
+                && "BEAUTY_APPOINTMENT".equals(binding.sourceType()) && start.task().appointmentNo().equals(binding.sourceNo())
+                && scope.tenantNo().equals(binding.tenantNo()) && scope.entityNo().equals(binding.entityNo())
+                && scope.storeNo().equals(binding.storeNo()));
+        var owner = resources.getIfAvailable();
+        if (owner == null || !owner.usesOriginalTargetEvidence()) {
+            throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+        }
+        var observed = owner.queryOriginal(actor, accepted)
+                .orElseThrow(() -> BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE));
+        require(accepted.equals(observed) || ("SUCCEEDED".equals(observed.status()) && observed.revision() > accepted.revision()
+                && accepted.binding().equals(observed.binding()) && accepted.ownerNo().equals(observed.ownerNo())
+                && accepted.expectedOwnerVersion() == observed.expectedOwnerVersion()
+                && accepted.target().equals(observed.target()) && accepted.frozenPayload().equals(observed.frozenPayload())
+                && observed.resultPayload() != null && observed.rejectionCode() == null));
+        return observed;
+    }
+
+    private ExecutionUnit lockExecutionUnit(Start start) {
+        var request = start.task();
+        var source = start.admission();
+        var scope = request.scope();
+        require(source.serviceLineNo().equals(request.appointmentItemNo())
+                && source.bindingRevision() == INITIAL_BINDING_REVISION);
+        var rows = trade.query("""
+                SELECT u.state,u.attempt_no,u.current_execution_no,u.version,u.started_at,u.execution_snapshot
+                FROM ord_fulfillment_unit u
+                JOIN ord_order o ON o.tenant_no=u.tenant_no AND o.entity_no=u.entity_no
+                  AND o.store_no=u.store_no AND o.order_no=u.order_no AND o.deleted=0
+                JOIN ord_sub_order s ON s.tenant_no=u.tenant_no AND s.entity_no=u.entity_no AND s.store_no=u.store_no
+                  AND s.order_no=u.order_no AND s.sub_order_no=u.sub_order_no AND s.deleted=0
+                JOIN ord_item i ON i.tenant_no=u.tenant_no AND i.order_no=u.order_no
+                  AND i.sub_order_no=u.sub_order_no AND i.line_no=u.source_line_no
+                  AND i.id=u.order_item_id AND i.deleted=0
+                JOIN ord_appointment_item ai ON ai.tenant_no=u.tenant_no AND ai.entity_no=u.entity_no
+                  AND ai.appointment_item_no=u.appointment_item_no AND ai.sub_order_no=u.sub_order_no AND ai.deleted=0
+                JOIN ord_appointment a ON a.tenant_no=u.tenant_no AND a.entity_no=u.entity_no AND a.store_no=u.store_no
+                  AND a.appointment_no=ai.appointment_no AND a.work_order_no=u.work_order_no AND a.deleted=0
+                WHERE u.tenant_no=? AND u.entity_no=? AND u.store_no=? AND u.unit_no=? AND u.caller=? AND u.deleted=0
+                  AND u.order_no=? AND u.sub_order_no=? AND u.source_line_no=? AND u.order_item_id=?
+                  AND u.task_no=? AND u.work_order_no=? AND u.binding_no=? AND u.binding_revision=?
+                  AND u.sku_no=? AND u.definition_version_no=? AND u.appointment_item_no=?
+                  AND u.source_kind=? AND u.unit_ordinal=1 AND u.ordered_units=1 AND u.quantity=1 AND u.uom=?
+                  AND u.done_qty=0 AND u.voided_qty=0 AND u.state IN (?,?)
+                  AND a.appointment_no=? AND a.hold_no=? AND a.current_revision=? AND a.status='ARRIVED'
+                  AND a.checked_in_at IS NOT NULL AND i.sku_no=u.sku_no AND i.qty=1 AND i.amount=?
+                  AND o.status=? AND o.paid_at IS NULL AND o.pay_amount=? AND o.currency=? AND o.admission_kind=?
+                  AND s.status=? AND s.admission_kind=o.admission_kind AND s.inventory_lifecycle_version=?
+                  AND s.pay_mode=? AND s.fulfillment_authority=?
+                  AND NOT EXISTS (SELECT 1 FROM ord_payment p WHERE p.tenant_no=u.tenant_no AND p.deleted=0
+                       AND p.status=? AND (p.order_no=u.order_no OR p.sub_order_no=u.sub_order_no))
+                FOR UPDATE
+                """, (rs, n) -> new ExecutionUnit(rs.getString(1), rs.getInt(2), rs.getString(3), rs.getLong(4),
+                        rs.getObject(5, LocalDateTime.class), rs.getString(6)),
+                scope.tenantNo(), scope.entityNo(), scope.storeNo(), source.unitNo(), CALLER,
+                source.orderNo(), source.subOrderNo(), source.serviceLineNo(), source.orderItemId(),
+                request.taskNo(), request.workOrderNo(), source.bindingNo(), source.bindingRevision(), request.skuNo(),
+                request.definitionVersionNo(), request.appointmentItemNo(), STORE_ORDER, COUNT_UNIT, PENDING, DOING,
+                request.appointmentNo(), start.accepted().target().holdNo(), request.arrangementRevision(),
+                source.amountMinor(), OrdOrder.WAIT_PAY, source.amountMinor(), source.currency(), ADMISSION_KIND,
+                OrdSubOrder.WAIT_PAY, POSTPAID_LIFECYCLE, Mode.POSTPAY.name(), OrdSubOrder.SERVICE_EXECUTION,
+                PAYMENT_CONFIRMED);
+        require(rows.size() == 1);
+        var unit = rows.getFirst();
+        require(json.readTree(request.executionSnapshot()).equals(json.readTree(unit.executionSnapshot())));
+        return unit;
+    }
+
+    private ExecutionAttempt insertExecution(Start start, ExecutionUnit unit, String actor) {
+        var scope = start.task().scope();
+        var source = start.admission();
+        String command = start.accepted().binding().commandNo();
+        String number = "EX" + IdempotencyScope.requestHash(ADMISSION_KIND, scope.tenantNo(), source.unitNo(), command)
+                .substring(0, 30);
+        require(trade.update("""
+                INSERT INTO ord_execution (tenant_no,execution_no,unit_no,entity_no,store_no,attempt_no,grant_no,
+                    quantity,uom,state,executor_type,executor_no,task_role,work_order_no,source_type,source_no,
+                    created_by,updated_by)
+                VALUES (?,?,?,?,?,1,?,1,?,?,'PERSON',?,'SERVICE',?,'ORDER',?,?,?)
+                """, scope.tenantNo(), number, source.unitNo(), scope.entityNo(), scope.storeNo(), command,
+                COUNT_UNIT, PREPARED, start.personnelNo(), start.task().workOrderNo(), source.orderNo(), actor, actor) == 1);
+        require(trade.update("""
+                UPDATE ord_fulfillment_unit SET current_execution_no=?,attempt_no=1,version=version+1,updated_by=?
+                WHERE tenant_no=? AND entity_no=? AND store_no=? AND unit_no=? AND state=? AND version=?
+                  AND current_execution_no IS NULL AND attempt_no=0 AND deleted=0
+                """, number, actor, scope.tenantNo(), scope.entityNo(), scope.storeNo(), source.unitNo(),
+                PENDING, unit.version()) == 1);
+        return new ExecutionAttempt(number, source.unitNo(), command);
+    }
+
+    private StoredAttempt executionAttempt(Start start, ExecutionUnit unit) {
+        var scope = start.task().scope();
+        var source = start.admission();
+        String command = start.accepted().binding().commandNo();
+        require(unit.attemptNo() == 1 && unit.executionNo() != null);
+        var rows = trade.query("""
+                SELECT execution_no,started_at FROM ord_execution
+                WHERE tenant_no=? AND entity_no=? AND store_no=? AND execution_no=? AND unit_no=? AND attempt_no=1
+                  AND grant_no=? AND executor_type='PERSON' AND executor_no=? AND task_role='SERVICE'
+                  AND work_order_no=? AND source_type='ORDER' AND source_no=? AND quantity=1 AND uom=?
+                  AND state=? AND finished_at IS NULL AND deleted=0
+                FOR UPDATE
+                """, (rs, n) -> new StoredAttempt(new ExecutionAttempt(rs.getString(1), source.unitNo(), command),
+                        rs.getObject(2, LocalDateTime.class)), scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                unit.executionNo(), source.unitNo(), command, start.personnelNo(), start.task().workOrderNo(),
+                source.orderNo(), COUNT_UNIT, PENDING.equals(unit.state()) ? PREPARED : DOING);
+        require(rows.size() == 1 && Objects.equals(unit.startedAt(), rows.getFirst().startedAt()));
+        return rows.getFirst();
+    }
+
+    private Started startExecutionLocked(Start start, Instant actual, String actor) {
+        var unit = lockExecutionUnit(start);
+        var original = executionAttempt(start, unit);
+        var scope = start.task().scope();
+        var at = LocalDateTime.ofInstant(actual, ZoneOffset.UTC);
+        if (DOING.equals(unit.state())) {
+            require(at.equals(original.startedAt()));
+            return new Started(original.attempt(), actual);
+        }
+        require(original.startedAt() == null);
+        require(trade.update("""
+                UPDATE ord_execution SET state=?,started_at=?,version=version+1,updated_by=?
+                WHERE tenant_no=? AND entity_no=? AND store_no=? AND execution_no=? AND grant_no=?
+                  AND state=? AND started_at IS NULL AND deleted=0
+                """, DOING, at, actor, scope.tenantNo(), scope.entityNo(), scope.storeNo(), unit.executionNo(),
+                original.attempt().commandNo(), PREPARED) == 1);
+        require(trade.update("""
+                UPDATE ord_fulfillment_unit SET state=?,started_at=?,version=version+1,updated_by=?
+                WHERE tenant_no=? AND entity_no=? AND store_no=? AND unit_no=? AND current_execution_no=?
+                  AND state=? AND version=? AND started_at IS NULL AND deleted=0
+                """, DOING, at, actor, scope.tenantNo(), scope.entityNo(), scope.storeNo(), start.admission().unitNo(),
+                unit.executionNo(), PENDING, unit.version()) == 1);
+        return new Started(original.attempt(), actual);
     }
 
     public Admission admit(Placement request, TaskAdmission task) {
@@ -338,6 +550,11 @@ public final class AppointmentPostpaidOrderStore implements AppointmentPostpaidA
     }
 
     private record Actor(String tenantNo, String userNo) {}
+
+    private record ExecutionUnit(String state, int attemptNo, String executionNo, long version,
+            LocalDateTime startedAt, String executionSnapshot) {}
+
+    private record StoredAttempt(ExecutionAttempt attempt, LocalDateTime startedAt) {}
 
     private record StoredUnit(String unitNo, String bindingNo, long bindingRevision, String taskNo,
             String orderNo, String subOrderNo, long orderItemId, String executionSnapshot) {}

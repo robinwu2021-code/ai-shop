@@ -264,6 +264,8 @@ B02 开工接线先复用本人执行和冻结安排校验。行业短事务锁�
 
 实际 START 受理使用开工提交号派生的独立资源原键。在现有 `bty_service_submission` 追加资源受理原件，原请求摘要保持不变。资源回调只有同时核验已绑定任务、原预约子域、本人、原受理哈希和版本才签发短时许可，查询复用原许可。原预约的 RESERVE、CONFIRM、REPLACE 等许可仍从原预约命令读取。受理和签发许可本身不推进任务为服务中。
 
+交易执行预留以现有履约单位和资源 START 命令为坐标。交易所有者复核当前本人任职和资源原受理，在锁住已签到预约、待收原单与履约单位后，在 `ord_execution` 写入唯一的 `PREPARED` 尝试，并原子挂回履约单位。只有原资源终态成功且回执给出实际开始时间，才能把执行和履约单位推进至 `DOING`。重放复用原执行号和实际时间，撤销单位、不同资源原件和不同执行人均拒绝。
+
 ## §3 选型与取舍
 
 | 方案 | 优点 | 代价及本轮结论 |
@@ -291,8 +293,8 @@ B02 开工接线先复用本人执行和冻结安排校验。行业短事务锁�
 
 | B02 本地验证项 | 用例 | 结果 |
 |---|---|---|
-| 本人授权、待收分配与绑定同事务、原 START 受理与许可重放、撤权拒绝 | `ManualExecutionSourceIT#postpaidAdmissionRequiresAssignedSelfAndRetainsOriginalBeforeTradeIo` | 通过，美业来源测试类共 26 项 MySQL |
-| 待收原单与任务履约单位原子提交、重放、撤销单位拒绝、故障回滚、零支付 | `AppointmentPostpaidOrderIT` | 8 项 MySQL 通过 |
+| 本人授权、后付绑定和原 START 许可，原执行回执提交后推进工单和任务 | `ManualExecutionSourceIT#postpaidAdmissionRequiresAssignedSelfAndRetainsOriginalBeforeTradeIo` | MySQL 行业用例覆盖，交易和资源所有者使用测试替身 |
+| 待收原单、履约单位及原执行尝试入账，验证资源原回执后推进执行，同键重放和零支付 | `AppointmentPostpaidOrderIT#reservesOneExecutionAndOnlyStartsAfterTheOriginalResourceSucceeded` | MySQL 交易用例覆盖，资源所有者使用测试替身 |
 | 原预约开始与结束、锁等待跨时段、交接分段收尾、原命令重放和回滚 | `RsvCommandCompletionTest#commitsOrRollsBackActualEffectsAndTheirReceiptsAcrossTheNativeSchemas` | 通过，资源测试类共 20 项 |
 | 美业来源许可、工单开始与步骤、完工后的原单和支付回读 | 81 Pocket 联合验收 | 待接入 B02 开工与完工，待运行 |
 

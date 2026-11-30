@@ -8,6 +8,7 @@ import ai.neargo.shop.beauty.entity.BtyGuestClaimReceipt;
 import ai.neargo.shop.beauty.entity.BtyServiceExecutionFence;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
+import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.entity.BtySourceObservation;
 import ai.neargo.shop.beauty.entity.BtySourceAllocationGuard;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
@@ -65,6 +66,8 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
     private static final String STORE_ORDER = "STORE_ORDER";
     private static final String POSTPAID_RECEIVED = "RECEIVED";
     private static final String POSTPAID_BOUND = "BOUND";
+    private static final String IN_SERVICE = "IN_SERVICE";
+    private static final String TASK_PENDING = "PENDING";
     private final AppointmentPersistence db;
     private final ServiceSubmissionQuery query;
     private final ServiceExecutionAccess access;
@@ -126,16 +129,74 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
             AppointmentPostpaidAdmissionPort.Request admission, ExecutionPlan resources) {}
 
     private record PostpaidJournal(PostpaidOriginal original, AppointmentPostpaidAdmissionPort.Original trade,
-            ResourceBookingPort.Receipt resourceStart, ResourceSourceAuthorityPort.Decision resourcePermit) {}
+            ResourceBookingPort.Receipt resourceStart, AppointmentPostpaidAdmissionPort.ExecutionAttempt execution,
+            ResourceSourceAuthorityPort.Decision resourcePermit, AppointmentPostpaidAdmissionPort.Started started) {}
 
     public record PostpaidPreparation(String submissionNo, AppointmentPostpaidAdmissionPort.Original admission,
             ExecutionPlan resources) {}
 
-    /** Accept the resource command and persist its exact owner receipt before it may be executed. */
-    public ResourceBookingPort.Receipt acceptPostpaidResourceStart(PostpaidStart request) {
+    /** Advance the work order only after the resource and trade owners have committed the original START. */
+    public AppointmentPostpaidAdmissionPort.Started startPostpaid(PostpaidStart request) {
         var prepared = preparePostpaidStart(request);
         var scope = request.scope();
         var actor = access.requireSelf(scope);
+        var accepted = acceptPostpaidResourceStart(scope, prepared, actor);
+        var row = db.read(() -> submissions.selectScoped(scope.entityNo(), scope.storeNo(), prepared.submissionNo()));
+        var journal = postpaidJournal(row);
+        require(accepted.equals(journal.resourceStart()) && actor.namespaceHash().equals(journal.original().actorNamespace()));
+        if (journal.started() != null) return journal.started();
+        var resourceOwner = postpaidResources == null ? null : postpaidResources.getIfAvailable();
+        var tradeOwner = postpaidAdmissions == null ? null : postpaidAdmissions.getIfAvailable();
+        if (resourceOwner == null || tradeOwner == null) {
+            throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+        }
+        var terminal = resourceOwner.executeOriginal(new ResourceBookingPort.Actor(actor.identity().actorNo(),
+                actor.identity().realm(), actor.identity().subjectKind()), accepted,
+                journal.original().resources().holdEvidence().canonicalTerminal());
+        require(terminal != null && "SUCCEEDED".equals(terminal.status()) && accepted.binding().equals(terminal.binding()));
+        var started = tradeOwner.recordStarted(new AppointmentPostpaidAdmissionPort.Start(journal.original().admission(),
+                journal.trade(), accepted, actor.personnel().personnelNo()));
+        require(started != null && journal.execution().equals(started.execution()) && started.startedAt() != null);
+        access.requireSame(scope, actor);
+        return db.industryTx(() -> applyPostpaidStart(prepared.submissionNo(), journal.original(), started, actor));
+    }
+
+    private AppointmentPostpaidAdmissionPort.Started applyPostpaidStart(String submissionNo, PostpaidOriginal original,
+            AppointmentPostpaidAdmissionPort.Started started, Current actor) {
+        var request = original.admission();
+        var scope = request.scope();
+        var order = orders.selectScopedForUpdate(scope.entityNo(), scope.storeNo(), request.workOrderNo());
+        var task = tasks.selectScopedForUpdate(scope.entityNo(), scope.storeNo(), request.taskNo());
+        var row = submissions.selectScopedForUpdate(scope.entityNo(), scope.storeNo(), submissionNo);
+        var journal = postpaidJournal(row);
+        require(original.equals(journal.original()) && original.actorNamespace().equals(actor.namespaceHash())
+                && journal.execution() != null && journal.execution().equals(started.execution()));
+        if (journal.started() != null) {
+            require(started.equals(journal.started()));
+            return journal.started();
+        }
+        require(journal.resourcePermit() != null);
+        requireBoundPostpaid(original, actor, journal, order, task);
+        String operator = actor.identity().actorNo();
+        var now = now();
+        var at = LocalDateTime.ofInstant(started.startedAt(), ZoneOffset.UTC);
+        require(tasks.changeStatus(scope.entityNo(), scope.storeNo(), request.taskNo(), task.getVersion(),
+                journal.trade().bindingRevision(), TASK_PENDING, IN_SERVICE, at, operator, now) == 1);
+        require(orders.applyPostpaidStart(scope.entityNo(), scope.storeNo(), request.workOrderNo(),
+                original.scopeRevision(), at, operator, now) == 1);
+        appendPostpaidEvidence(scope, row, new PostpaidJournal(original, journal.trade(), journal.resourceStart(),
+                journal.execution(), journal.resourcePermit(), started), operator);
+        return started;
+    }
+
+    /** Accept the resource command and persist its exact owner receipt before it may be executed. */
+    public ResourceBookingPort.Receipt acceptPostpaidResourceStart(PostpaidStart request) {
+        var prepared = preparePostpaidStart(request);
+        return acceptPostpaidResourceStart(request.scope(), prepared, access.requireSelf(request.scope()));
+    }
+
+    private ResourceBookingPort.Receipt acceptPostpaidResourceStart(ExecutionScope scope,
+            PostpaidPreparation prepared, Current actor) {
         var existing = db.read(() -> submissions.selectScoped(scope.entityNo(), scope.storeNo(),
                 prepared.submissionNo()));
         var journal = postpaidJournal(existing);
@@ -170,15 +231,22 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
                 && action.target().equals(accepted.target()) && action.frozenPayload().equals(accepted.frozenPayload())
                 && resources.bookingPlanHash().equals(accepted.binding().planHash()));
         access.requireSame(scope, actor);
+        var tradeOwner = postpaidAdmissions == null ? null : postpaidAdmissions.getIfAvailable();
+        if (tradeOwner == null) throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+        var execution = tradeOwner.reserveExecution(new AppointmentPostpaidAdmissionPort.Start(
+                journal.original().admission(), prepared.admission(), accepted, actor.personnel().personnelNo()));
+        require(execution != null && prepared.admission().unitNo().equals(execution.unitNo())
+                && accepted.binding().commandNo().equals(execution.commandNo()));
+        access.requireSame(scope, actor);
         return db.industryTx(() -> {
             var row = lockBoundPostpaid(journal.original(), prepared.submissionNo(), actor);
             var saved = postpaidJournal(row);
             require(prepared.admission().equals(saved.trade()));
             if (saved.resourceStart() == null) {
                 appendPostpaidEvidence(scope, row, new PostpaidJournal(saved.original(), saved.trade(), accepted,
-                        null), actor.identity().actorNo());
+                        execution, null, null), actor.identity().actorNo());
             } else {
-                require(accepted.equals(saved.resourceStart()));
+                require(accepted.equals(saved.resourceStart()) && execution.equals(saved.execution()));
             }
             return accepted;
         });
@@ -208,6 +276,8 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
             var row = lockBoundPostpaid(journal.original(), observed.getSubmissionNo(), actor);
             var durable = postpaidJournal(row);
             require(durable.resourceStart() != null && durable.resourceStart().binding().equals(binding)
+                    && durable.execution() != null && binding.commandNo().equals(durable.execution().commandNo())
+                    && durable.trade().unitNo().equals(durable.execution().unitNo())
                     && durable.original().admission().appointmentNo().equals(appointment.getAppointmentNo()));
             if (durable.resourcePermit() != null) return durable.resourcePermit();
             if (!freeze) return pendingResource(binding, ResourceSourceAuthorityPort.State.PENDING);
@@ -216,7 +286,7 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
                     BizKey.next("BTP"), row.getSubmissionNo(), durable.trade().bindingRevision(), issued,
                     issued.plusSeconds(120), null);
             appendPostpaidEvidence(scope, row, new PostpaidJournal(durable.original(), durable.trade(),
-                    durable.resourceStart(), permit), actor.identity().actorNo());
+                    durable.resourceStart(), durable.execution(), permit, null), actor.identity().actorNo());
             return permit;
         });
     }
@@ -229,6 +299,13 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
         var task = tasks.selectScopedForUpdate(entity, store, request.taskNo());
         var row = submissions.selectScopedForUpdate(entity, store, submissionNo);
         var journal = postpaidJournal(row);
+        requireBoundPostpaid(original, actor, journal, order, task);
+        return row;
+    }
+
+    private void requireBoundPostpaid(PostpaidOriginal original, Current actor, PostpaidJournal journal,
+            BtyWorkOrder order, BtyServiceTask task) {
+        var request = original.admission();
         require(original.equals(journal.original()) && original.actorNamespace().equals(actor.namespaceHash())
                 && journal.trade() != null && order != null && task != null && Boolean.FALSE.equals(order.getScopeFrozen())
                 && "OPEN".equals(order.getStatus()) && order.getScopeRevision() == original.scopeRevision()
@@ -238,7 +315,6 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
                 && request.executionSnapshot().equals(task.getExecutionSnapshot()));
         requireTask(task);
         requireAssigned(task, actor);
-        return row;
     }
 
     private void appendPostpaidEvidence(ExecutionScope scope, BtyServiceSubmission row, PostpaidJournal journal,
@@ -334,7 +410,7 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
         row.setStatus(POSTPAID_RECEIVED);
         row.setRequestKeyHash(keyHash);
         row.setPayloadHash(payloadHash);
-        var journal = new PostpaidJournal(original, null, null, null);
+        var journal = new PostpaidJournal(original, null, null, null, null, null);
         row.setFrozenCommand(ServiceExecutionContract.canonical(journal));
         require(submissions.insert(row) == 1);
         return journal;
@@ -365,7 +441,8 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
         require(orders.touchSourceBinding(entity, store, request.workOrderNo(), root.getVersion(),
                 original.scopeRevision(), actor, at) == 1);
         require(submissions.recordPostpaidAdmission(entity, store, submissionNo, row.getVersion(),
-                row.getPayloadHash(), ServiceExecutionContract.canonical(new PostpaidJournal(original, trade, null, null)),
+                row.getPayloadHash(), ServiceExecutionContract.canonical(
+                        new PostpaidJournal(original, trade, null, null, null, null)),
                 at, actor) == 1);
         return new PostpaidPreparation(submissionNo, trade, original.resources());
     }
@@ -413,6 +490,9 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
                 && IdempotencyScope.requestHash(ServiceExecutionContract.canonical(journal.original()))
                         .equals(row.getPayloadHash())
                 && (journal.trade() == null ? POSTPAID_RECEIVED : POSTPAID_BOUND).equals(row.getStatus()));
+        require((journal.resourceStart() == null) == (journal.execution() == null)
+                && (journal.resourcePermit() == null || journal.resourceStart() != null)
+                && (journal.started() == null || journal.resourcePermit() != null));
         return journal;
     }
 

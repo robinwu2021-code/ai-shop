@@ -340,6 +340,18 @@ public final class BeautyMappers {
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
 
+        @Update("""
+                UPDATE bty_work_order SET status='IN_SERVICE',started_at=#{startedAt},version=version+1,
+                    updated_by=#{actor},updated_at=#{now}
+                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                    AND work_order_no=#{workOrderNo} AND status='OPEN' AND started_at IS NULL
+                    AND scope_revision=#{scopeRevision} AND scope_frozen=0 AND deleted=0
+                """)
+        int applyPostpaidStart(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
+                @Param("workOrderNo") String workOrderNo, @Param("scopeRevision") long scopeRevision,
+                @Param("startedAt") LocalDateTime startedAt, @Param("actor") String actor,
+                @Param("now") LocalDateTime now);
+
         /**
          * Current scope is part of SQL authorization, including canonical root/context encoding.
          */

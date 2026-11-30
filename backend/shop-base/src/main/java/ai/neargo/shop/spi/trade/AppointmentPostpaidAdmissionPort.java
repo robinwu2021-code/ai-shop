@@ -1,11 +1,30 @@
 package ai.neargo.shop.spi.trade;
 
 import ai.neargo.shop.spi.trade.ServiceExecutionPort.ExecutionScope;
+import ai.neargo.shop.spi.resource.ResourceBookingPort.Receipt;
+import java.time.Instant;
 import java.util.Objects;
 
 /** Server-to-server trade ownership boundary for a frozen appointment service task. */
 public interface AppointmentPostpaidAdmissionPort {
     Original admit(Request request);
+
+    ExecutionAttempt reserveExecution(Start start);
+
+    Started recordStarted(Start start);
+
+    record Start(Request task, Original admission, Receipt accepted, String personnelNo) {
+        public Start {
+            Objects.requireNonNull(task, "task");
+            Objects.requireNonNull(admission, "admission");
+            Objects.requireNonNull(accepted, "accepted");
+            ServiceExecutionContract.reference(personnelNo, 32);
+        }
+    }
+
+    record ExecutionAttempt(String executionNo, String unitNo, String commandNo) {}
+
+    record Started(ExecutionAttempt execution, Instant startedAt) {}
 
     record Request(ExecutionScope scope, String workOrderNo, String taskNo, String appointmentNo,
             String appointmentItemNo, long arrangementRevision, String skuNo, String definitionVersionNo,

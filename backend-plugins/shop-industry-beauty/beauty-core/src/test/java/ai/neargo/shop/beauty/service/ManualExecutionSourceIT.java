@@ -424,6 +424,15 @@ public class ManualExecutionSourceIT {
         });
         var reply = new AppointmentPostpaidAdmissionPort.Original(
                 "POST_ORDER", "POST_SUB", "ITEM", 42, "POST_UNIT", "POST_BIND", 1, 10000, "TWD");
+        var reserved = new AtomicInteger();
+        when(owner.reserveExecution(any())).thenAnswer(call -> {
+            var start = call.<AppointmentPostpaidAdmissionPort.Start>getArgument(0);
+            assertThat(start.admission()).isEqualTo(reply);
+            assertThat(start.personnelNo()).isEqualTo("P");
+            assertThat(start.accepted().binding().commandNo()).isEqualTo("ACTUAL");
+            reserved.incrementAndGet();
+            return new AppointmentPostpaidAdmissionPort.ExecutionAttempt("POST_EXEC", "POST_UNIT", "ACTUAL");
+        });
         when(owner.admit(any())).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_service_submission WHERE action='POST_START'",
@@ -477,6 +486,24 @@ public class ManualExecutionSourceIT {
             assertThat(human("100", "MCH", () -> callback.decide(authority, false)))
                     .isEqualTo(allowed);
             assertThat(human("100", "MCH", () -> h.service().acceptPostpaidResourceStart(request))).isEqualTo(accepted);
+            assertThat(reserved).hasValue(1);
+            var projected = new AppointmentPostpaidAdmissionPort.Started(
+                    new AppointmentPostpaidAdmissionPort.ExecutionAttempt("POST_EXEC", "POST_UNIT", "ACTUAL"), AT);
+            var starts = new AtomicInteger();
+            when(booking.executeOriginal(any(), any(), any())).thenAnswer(call -> {
+                assertThat(callback.decide(authority, true)).isEqualTo(allowed);
+                starts.incrementAndGet();
+                return new ResourceBookingPort.Receipt(accepted.binding(), accepted.ownerNo(), "SUCCEEDED", 2,
+                        accepted.expectedOwnerVersion(), accepted.target(), accepted.frozenPayload(), "{}", null);
+            });
+            when(owner.recordStarted(any())).thenReturn(projected);
+            assertThat(human("100", "MCH", () -> h.service().startPostpaid(request))).isEqualTo(projected);
+            assertThat(human("100", "MCH", () -> h.service().startPostpaid(request))).isEqualTo(projected);
+            assertThat(starts).hasValue(1);
+            assertThat(sql.queryForObject("SELECT status FROM bty_service_task WHERE task_no='TASK'", String.class))
+                    .isEqualTo("IN_SERVICE");
+            assertThat(sql.queryForObject("SELECT status FROM bty_work_order WHERE work_order_no='WO'", String.class))
+                    .isEqualTo("IN_SERVICE");
             removeSelfPermission();
             assertThatThrownBy(() -> human("100", "MCH", () -> h.service().preparePostpaidStart(request)))
                     .isInstanceOf(BizException.class);
