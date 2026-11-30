@@ -1101,7 +1101,7 @@
           "path": "/biz/x/beauty/appointments/{appointmentNo}",
           "purpose": "查预约任务资源时间线详情",
           "request": "appointmentNo",
-          "response": "AppointmentDetailVO含版本与可用动作",
+          "response": "AppointmentDetailVO 含版本、可用动作和可选 workOrderNo（已关联且工单已提交）",
           "functions": [
             "BTY-F03"
           ],
@@ -2845,7 +2845,7 @@
       "owner": "beauty-server / InternalBeautyBookingController",
       "purpose": "机器令牌先验；完整当前tenant/realm/subjectKind/actor与真实Service授权（公开availability无伪身份）",
       "request": "BeautyBookingInternalApi.GetAppointment",
-      "response": "AppointmentDetailVO；403/409/422/503显式失败；字段及返回对象号校验"
+      "response": "AppointmentDetailVO（可选 workOrderNo）；403/409/422/503显式失败；字段及返回对象号校验"
     },
     {
       "method": "POST",

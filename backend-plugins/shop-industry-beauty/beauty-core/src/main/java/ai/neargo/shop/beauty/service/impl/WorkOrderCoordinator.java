@@ -478,6 +478,17 @@ public final class WorkOrderCoordinator {
         }
         return openPrepared(observed, actor, op, prepared, original.openingRevision());
     }
+    /** The trade pointer can exist before the industry transaction commits its work order. */
+    String committedWorkOrderNo(BtyAppointment appointment) {
+        String number = appointment.getWorkOrderNo();
+        if (number == null) {
+            return null;
+        }
+        var workOrder = db.read(() -> orders.selectScoped(appointment.getEntityNo(), appointment.getStoreNo(), number));
+        return workOrder != null && number.equals(workOrder.getWorkOrderNo())
+                && appointment.getAppointmentNo().equals(workOrder.getAppointmentNo()) ? number : null;
+    }
+
     /** Continue the original opening namespace using current authority and frozen canonical identity. */
     public WorkOrderVO recover(String entity, String store, String actor, String number) {
         authorize(entity, store, actor);

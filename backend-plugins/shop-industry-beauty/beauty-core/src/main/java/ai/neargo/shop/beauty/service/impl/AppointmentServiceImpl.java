@@ -218,19 +218,20 @@ public final class AppointmentServiceImpl implements AppointmentService {
     }
     @Override
     public AppointmentDetailVO getAppointment(String entity, String store, String actor, String number) {
-        return detail(merchantRoot(entity, store, actor, number, false));
+        var root = merchantRoot(entity, store, actor, number, false);
+        return detail(root, workOrders.committedWorkOrderNo(root));
     }
     @Override
     public MyAppointmentDetailVO getMyAppointment(String user, String number) {
-        access.consumer(user); var detail = detail(owned(number, false));
+        access.consumer(user); var detail = detail(owned(number, false), null);
         return new MyAppointmentDetailVO(detail.appointment(), detail.items(), detail.assignments(),
                 detail.availableActions());
     }
-    private AppointmentDetailVO detail(BtyAppointment root) {
+    private AppointmentDetailVO detail(BtyAppointment root, String workOrderNo) {
         var s = snapshot(root);
         return new AppointmentDetailVO(summary(root), s == null ? List.of() : s.items(),
                 s == null ? List.of() : s.assignments(), s != null && "CONFIRMED".equals(root.getStatus())
-                        ? List.of("CHANGE", "CANCEL") : List.of());
+                        ? List.of("CHANGE", "CANCEL") : List.of(), workOrderNo);
     }
     private AppointmentMatching.Snapshot snapshot(BtyAppointment root) {
         var current = db.current(root);

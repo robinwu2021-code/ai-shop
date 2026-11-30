@@ -71,6 +71,10 @@ class WalkInRecoveryIT extends ReceptionFixture {
             var first = service.receiveWalkIn("E", "S", "A", request, "CANONICAL-WALKIN");
             assertThat(first.operationState()).isEqualTo("SUCCEEDED");
             assertThat(first.workOrder().status()).isEqualTo("OPEN");
+            var appointments = c.getBean(AppointmentService.class);
+            var detail = appointments.getAppointment("E", "S", "A", first.appointmentNo());
+            assertThat(json.valueToTree(detail).path("workOrderNo").asString())
+                    .isEqualTo(first.workOrder().workOrderNo());
             assertThat(service.receiveWalkIn("E", "S", "A", request, "CANONICAL-WALKIN")).isEqualTo(first);
             assertThat(sql.queryForList("SELECT status FROM ord_appointment", String.class)).containsExactly("ARRIVED");
             assertThat(sql.queryForList("SELECT action FROM ord_appointment_command ORDER BY id", String.class))
@@ -147,6 +151,10 @@ class WalkInRecoveryIT extends ReceptionFixture {
             } finally { sql.execute("DROP TRIGGER fail_draft"); }
             var original = sql.queryForMap("SELECT * FROM bty_reception_operation");
             assertThat(original.get("phase")).isEqualTo("TO_OPEN");
+            assertThat(sql.queryForObject("SELECT work_order_no FROM ord_appointment", String.class)).isNotBlank();
+            var reserved = c.getBean(AppointmentService.class)
+                    .getAppointment("E", "S", "A", (String) original.get("appointment_no"));
+            assertThat(json.valueToTree(reserved).has("workOrderNo")).isFalse();
             clockAt = start.minusMinutes(3).minusSeconds(1).toInstant();
             owner.onQueryHold = () -> clockAt = start.minusMinutes(3).toInstant();
             var recovered = c.getBean(ServiceOperationRecoveryService.class)
