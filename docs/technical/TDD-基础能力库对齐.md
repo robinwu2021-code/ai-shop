@@ -449,6 +449,60 @@
   支付产品的三个读方 `RouteSelectionPolicy`、`PayMerchantBackfillImpl`、`OnboardingServiceImpl`（商户产品按 `pay_channel_product.id` 关联，并进 `sys_dict_item` 前要先定产品编码与引用方式，属支付设计）；
   `OpsPayChannelAppServiceImpl`（运营端渠道维护拿实体组装视图，改视图要一并改维护接口）。
 
+#### 1b 续二：经营类型改读写 `sys_dict_item`（2026-11-30）
+
+档位：1（库表换读写；运营端保存子行业的请求去掉 `businessTypeCode`、不再接受顶层行；新增单库迁移）。
+
+**起因**：美业测试实例 .81（主库 `n_platform`、公共能力句柄绑 `n_common`）上，`GET /biz/merchant/store-setup` 报
+`Table 'n_platform.sys_store_industry' doesn't exist`，返回 10500，手持收银建店选不了业态。新设计里没有这张表，
+它已并进 `n_common.sys_dict_item`（`BUSINESS_TYPE`，.61 上 3 个经营类型 + 34 个子行业，已按种子清单 B 灌好）。
+本步就是 1b 写下的迁移路径：读经营类型的来源换成读 `sys_dict_item`，旧来源删掉，`DictionaryPort` 的调用方不动。
+
+**树的口径**（照设计 `sys_dict_item.parent_code`「子行业挂经营类型」）：
+
+| 层 | `item_level` | `item_code` | `parent_code` | 谁维护 |
+|---|---|---|---|---|
+| 经营类型（= 行业） | `TYPE` | FOOD / RETAIL / SERVICE | 空 | 商城（`JdbcMallMasterData`，带 `plan_catalog_version`） |
+| 子行业 | `SUB` | FOOD_BREAKFAST … | 所属经营类型 | 运营端「门店行业」（本步改写的 `StoreIndustryAdminServiceImpl`） |
+
+- 子行业决定的经营类型就是 `parent_code`，不再另存。旧表的 `business_type_code` 只有测试数据 `OPS_FLOW_CHILD` 与上级不同；
+  种子里子行业的 `attrs.industry_code` 与 `parent_code` 重复，读时不用。`DictItem.ATTR_BUSINESS_TYPE_CODE` 删掉，
+  `IndustryRow.of` 改为「顶层取自身编码、子行业取上级编码」（原来子行业缺这个属性时会把子行业码当成经营类型）。
+- 顶层行归商城一个属主：运营端「门店行业」只维护子行业，顶层只读展示。旧表允许运营另建一个不等于经营类型的「行业」，
+  新树里没有这一层，保存顶层行改为拒绝（`BAD_REQUEST`）。
+- 名称：`name` = 简体；`name_i18n` = `{zh-CN, zh-TW, en}`；启停 `status` ENABLED / DISABLED；排序 `sort_no`；租户 `MAIN`。
+
+**模块设计**（`sys_dict_item` 属基础能力库，读写都收到 `shop-core` 的 platform 包，挂 `common` 句柄）：
+
+| 文件 | 变化 |
+|---|---|
+| `shop-core` `platform/port/DictItemNames.java` | 新增，`name_i18n` 列的读写约定（键 zh-CN / zh-TW / en，缺的语言不写），来源与维护入口共用 |
+| `shop-core` `platform/port/BusinessTypeDictionarySource.java` | 新增，`BUSINESS_TYPE` 的唯一来源：经 `commonJdbcTemplate` 读 `sys_dict_item`（含停用），按经营类型分组、顶层在前、按排序 |
+| `shop-core` `platform/StoreIndustryAdminService.java`、`platform/impl/StoreIndustryAdminServiceImpl.java` | 从 `shop-merchant` 移来；`commonTxManager` 事务；只写 `SUB`：父项 `FOR UPDATE` 串行同一经营类型下的新建，同码已存在即 `CONFLICT`，更新带版本 |
+| `shop-base` `spi/dict/DictItem.java`、`DictionaryPort.java` | 删 `ATTR_BUSINESS_TYPE_CODE`；`IndustryRow` 的经营类型按层级推导 |
+| `shop-merchant` `port/StoreIndustryDictionarySource.java`、`dictionary/entity/SysStoreIndustry.java`、`SysStoreIndustryMapper`、`DictionaryCatalog.storeIndustries`、`service/StoreIndustryAdminService.java`、`dictionary/impl/StoreIndustryAdminServiceImpl.java` | 删除 |
+| `shop-gateway` `OpsStoreIndustryController` | 改引 `platform.StoreIndustryAdminService`；路径与权限不变 |
+| `shop-app` `db/migration/V726__sys_dict_item_business_type.sql` | 单库部署（公共能力句柄未绑定、指向主库）建 `sys_dict_item`（设计 DDL）并从 `sys_business_type` + `sys_store_industry` 回填 `BUSINESS_TYPE`，口径同种子清单 B；旧表不删 |
+| `ops-web` `app/system/store-industry-tab.tsx`、`lib/api/https/system.ts` | 只能新建/编辑子行业；去掉经营类型选择（由上级决定） |
+| 测试与守卫 | `schema-test.sql` 由生成器重放 V726 得到 `sys_dict_item`；字典组守卫、`ModuleTxManagerConventionTest` 例外表、`MerchantSubdomainBoundaryTest` 去掉旧件；`CommerceStoreCreationFlowTest` 改在字典里灌经营类型树 |
+
+**偏差说明（实现后）**：
+
+- 不新建实体与 Mapper：现有 `commonJdbcTemplate`（`PlatformJdbcConfiguration`）就挂在 `common` 句柄上，来源与维护都用它，测试可直接对 H2 / MySQL 跑。
+- V726 不写排序规则、跟随库默认：生产与 .61 的服务器默认和旧表都是 `utf8mb4_0900_ai_ci`，写死别的值会让回填比较编码时报 `Illegal mix of collations`（本机 MySQL 9.7 一次性容器上复现过），写死 0900 又会被 SQL 方言闸门拦下。
+- 生成器不重放 `INSERT … SELECT` 回填（已知盲点），H2 上 `sys_dict_item` 起始为空；用到经营类型的测试各自灌数据。
+
+**不在本步**：`sys_store_industry` 退役删表（单库部署回滚窗口过后另做）；`sys_dict_item` 的业务唯一键
+（设计注释写了「同一字典类型内唯一」，DDL 没建，.61 上另有一个设计外的 `uk_payment_directory_id`）属 §3 Q4，先由父项行锁串行；
+进件行业、支付渠道两个来源（`n_platform` 同样没有 `sys_industry`，属同一问题，另起一步）；收款商户 `mch_payment_merchant`（商户域评审 R8，用户 2026-11-30 定本次不做）。
+
+**验收**：
+
+- K4：Given 主库没有 `sys_store_industry`、`sys_dict_item` 有经营类型树 When 读 `DictionaryPort.storeIndustries()`（建店选项、首店校验、运营端开店选项）
+  Then 顶层与子行业全部来自 `sys_dict_item`，子行业的经营类型等于上级、停用条目保留。
+- K5：Given 运营端保存门店行业 When 新建、改名、停用、恢复子行业 Then 写 `sys_dict_item` 的 `SUB` 行、版本递增；
+  父项不存在 `NOT_FOUND`，同码重复新建与过期版本 `CONFLICT`，保存顶层行 `BAD_REQUEST`，别的租户看不到。
+
 #### 2a 权限（会话甲，2026-11-27）
 
 档位：1（新增库表迁移 V721、新增配置项 `shop.modules.common.datasource`；端点、权限码、i18n 不动）。
@@ -626,3 +680,5 @@
 | K1 | `CommonTableAccessTest`（基线未清零前只保证不新增越界） | 2026-11-27 通过 1/1 |
 | K2 | `OpsPermConfigFlowTest`、`OpsStaffWriteFlowTest`、`OpsPlatformConfigFlowTest` 等 | — |
 | K3 | `OpsStaffCrossStoreFlowTest` | 3/3 通过（2026-11-27） |
+| K4 | `BusinessTypeDictionarySourceTest`、`DictionaryPortImplTest#subIndustryBusinessTypeIsItsParent`、`BizStoreSetupTest`、`OpsStoreSetupQueryTest`；V726 在 MySQL 9.7 一次性容器重放（建表、回填 4 行、去掉非经营类型的测试行与已删行、重跑无变化） | 2026-11-30 通过（端口测试对旧 `shop-base` 跑时复现缺陷：子行业的经营类型成了自身编码）。`CommerceStoreCreationFlowTest` 只在原生 MySQL 下跑，HEAD 上本就因上下文缺 `MerchantReviewRatingQuery`、`CategoryLicenseStore` 等 bean 起不来，与本步无关，未修 |
+| K5 | `StoreIndustryAdminServiceTest`（shop-core）、`OpsStoreIndustryControllerTest` | 2026-11-30 通过 3+3（2 条原生 MySQL 用例未跑：本机无隔离库凭据） |

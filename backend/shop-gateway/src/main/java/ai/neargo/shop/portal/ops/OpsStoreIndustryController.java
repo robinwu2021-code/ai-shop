@@ -1,7 +1,7 @@
 package ai.neargo.shop.portal.ops;
 
 import ai.neargo.commerce.starter.http.MallHttpContextPort;
-import ai.neargo.shop.merchant.service.StoreIndustryAdminService;
+import ai.neargo.shop.platform.StoreIndustryAdminService;
 import ai.neargo.shop.commercebridge.OpsStoreSetupQuery;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.PermChecker;
@@ -45,13 +45,14 @@ public class OpsStoreIndustryController {
     @GetMapping("/ops/store-industries")
     @PreAuthorize("@perm.can('commerce:catalog:read')")
     public List<StoreIndustryAdminService.View> list() {
-        return industries.list(context.operator("commerce:catalog:read"));
+        return industries.list(context.operator("commerce:catalog:read").tenantNo());
     }
 
     @PostMapping("/ops/store-industries")
     @PreAuthorize("@perm.can('commerce:catalog:edit')")
     public StoreIndustryAdminService.View save(@Valid @RequestBody StoreIndustryAdminService.Save command) {
-        var result = industries.save(context.operator("commerce:catalog:edit"), command);
+        var operator = context.operator("commerce:catalog:edit");
+        var result = industries.save(operator.tenantNo(), operator.principalNo(), command);
         audit.record("STORE_INDUSTRY_SAVE", result.industryCode() + ":" + result.subIndustryCode(), command.reason());
         return result;
     }

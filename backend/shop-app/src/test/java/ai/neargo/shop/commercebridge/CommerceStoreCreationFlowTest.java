@@ -7,7 +7,6 @@ import ai.neargo.commerce.api.subscription.*;
 import ai.neargo.commerce.persistence.*;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.common.*;
-import ai.neargo.shop.merchant.dictionary.mapper.DictionaryMappers.SysStoreIndustryMapper;
 import ai.neargo.shop.merchant.dictionary.mapper.DictionaryMappers.SysAuthCodeMapper;
 import ai.neargo.shop.merchant.dictionary.impl.DictionaryCatalogImpl;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.*;
@@ -15,7 +14,7 @@ import ai.neargo.shop.merchant.paymerchant.mapper.PayMerchantMappers.MchPaymentM
 import ai.neargo.shop.merchant.plan.mapper.PlanMappers.EntityPlanMapper;
 import ai.neargo.shop.merchant.plan.mapper.PlanMappers.PlanDefMapper;
 import ai.neargo.shop.merchant.port.MerchantPortImpl;
-import ai.neargo.shop.merchant.port.StoreIndustryDictionarySource;
+import ai.neargo.shop.platform.port.BusinessTypeDictionarySource;
 import ai.neargo.shop.platform.port.DictionaryPortImpl;
 import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.merchant.service.*;
@@ -116,7 +115,7 @@ class CommerceStoreCreationFlowTest {
                             .getContentAsString(StandardCharsets.UTF_8);
             for (String table :
                     List.of(
-                            "usr_account", "sys_ops_staff", "sys_store_industry", "mch_entity_apply", "sys_audit_log",
+                            "usr_account", "sys_ops_staff", "sys_dict_item", "mch_entity_apply", "sys_audit_log",
                             "mch_entity",
                             "mch_account",
                             "mch_store",
@@ -164,7 +163,7 @@ class CommerceStoreCreationFlowTest {
             var sessions = new SqlSessionTemplate(factory.getObject());
             for (var mapper :
                     List.of(
-                            MchEntityMapper.class, SysStoreIndustryMapper.class, SysAuthCodeMapper.class,
+                            MchEntityMapper.class, SysAuthCodeMapper.class,
                             ai.neargo.shop.platform.mapper.PlatformMappers.MerchantApplyMapper.class,
                             ai.neargo.shop.platform.mapper.PlatformMappers.AuditLogMapper.class,
                             MchStoreMapper.class,
@@ -194,9 +193,10 @@ class CommerceStoreCreationFlowTest {
             org.mockito.Mockito.when(marketPolicy.policy("TW")).thenReturn(new ai.neargo.shop.platform.MarketPhonePolicyService.Policy("TW","+886",true,false,false,true));
             org.mockito.Mockito.when(marketPolicy.policy("CN")).thenReturn(new ai.neargo.shop.platform.MarketPhonePolicyService.Policy("CN","+86",false,true,true,true));
             context.registerBean(ai.neargo.shop.platform.MarketPhonePolicyService.class,()->marketPolicy);
-            context.register(DictionaryCatalogImpl.class, StoreIndustryDictionarySource.class, DictionaryPortImpl.class);
+            context.register(DictionaryCatalogImpl.class, DictionaryPortImpl.class);
+            context.registerBean(BusinessTypeDictionarySource.class,
+                    () -> new BusinessTypeDictionarySource(new JdbcTemplate(ds), new tools.jackson.databind.ObjectMapper()));
             context.registerBean(SysAuthCodeMapper.class, () -> sessions.getMapper(SysAuthCodeMapper.class));
-            context.registerBean(SysStoreIndustryMapper.class,()->sessions.getMapper(SysStoreIndustryMapper.class));
             context.registerBean(ai.neargo.shop.spi.user.StoreOwnershipWritePort.class,()->org.mockito.Mockito.mock(ai.neargo.shop.spi.user.StoreOwnershipWritePort.class));
             context.register(Transactions.class,
                     ai.neargo.shop.platform.port.MarketContactPolicyPortImpl.class);
@@ -251,6 +251,8 @@ class CommerceStoreCreationFlowTest {
                                     sessions.getMapper(MchStoreMapper.class),
                                     org.mockito.Mockito.mock(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.class),
                                     new ai.neargo.shop.merchant.paymerchant.impl.CollectingMerchantsImpl(sessions.getMapper(MchPaymentMapper.class)),
+                                    new ai.neargo.shop.merchant.port.LocalCollectingAccountPort(
+                                            new ai.neargo.shop.merchant.paymerchant.impl.CollectingMerchantsImpl(sessions.getMapper(MchPaymentMapper.class))),
                                     plans,
                                     sessions.getMapper(MchEntityMapper.class),
                                     org.mockito.Mockito.mock(StoreLinkService.class),
@@ -530,16 +532,22 @@ class CommerceStoreCreationFlowTest {
             var ops=context.getBean(ai.neargo.shop.platform.OpsService.class);
             jdbc.update("INSERT INTO sys_ops_staff(staff_no,username,password,status,created_at,updated_at) VALUES ('maker','maker','TEST-ONLY','ACTIVE',NOW(),NOW()),('reviewer','reviewer','TEST-ONLY','ACTIVE',NOW(),NOW())");
             jdbc.update("INSERT INTO usr_account(user_no,created_at,updated_at) VALUES ('operator-owner',NOW(),NOW()),('rollback-owner',NOW(),NOW())");
-            jdbc.update("INSERT INTO sys_store_industry(industry_code,sub_industry_code,business_type_code,name_zh,name_tw,enabled,created_at,updated_at) VALUES ('RETAIL_TEST','','RETAIL','Retail','Retail',1,NOW(),NOW()),('RETAIL_TEST','SHOP','RETAIL','Shop','Shop',1,NOW(),NOW())");
-            var draft=new MerchantAdminPort.InitialStore("Taiwan operator store","Taipei test-only address","RETAIL_TEST","SHOP","RETAIL");
+            // 经营类型树在统一字典里：顶层即经营类型，子行业挂在下面（TDD-基础能力库对齐 §2.2 1b 续二）
+            insertBusinessType(jdbc,"RETAIL",null,"Retail",true);
+            insertBusinessType(jdbc,"SHOP","RETAIL","Shop",true);
+            var draft=new MerchantAdminPort.InitialStore("Taiwan operator store","Taipei test-only address","RETAIL","SHOP","RETAIL");
             var operatorCommand=new ai.neargo.shop.platform.OpsService.SubmitApplyCommand("operator-owner","Test entity","NATURAL_PERSON", "TEST", "09 raw / ext",null,null,null,"PLATFORM",List.of(),List.of(),false,null,null,List.of(),"TW",draft);
             setOperator("maker",ai.neargo.shop.auth.Perms.MERCHANT_APPLY_ONBEHALF,ai.neargo.shop.auth.Perms.MERCHANT_APPLY_AUDIT);
-            jdbc.update("INSERT INTO sys_store_industry(industry_code,sub_industry_code,business_type_code,name_zh,name_tw,enabled,created_at,updated_at) VALUES ('RETAIL_TEST','NOT_PUBLISHED','FOOD','Food','Food',1,NOW(),NOW()),('DISABLED','','RETAIL','Disabled','Disabled',0,NOW(),NOW()),('DISABLED','SHOP','RETAIL','Disabled child','Disabled child',1,NOW(),NOW()),('EMPTY','','FOOD','Empty','Empty',1,NOW(),NOW()),('EMPTY','CHILD','FOOD','Unpublished','Unpublished',1,NOW(),NOW())");
+            // FOOD 没有已发布的免费方案；SERVICE 停用，挂在下面的子行业即使启用也不出现
+            insertBusinessType(jdbc,"FOOD",null,"Food",true);
+            insertBusinessType(jdbc,"FOOD_CHILD","FOOD","Unpublished",true);
+            insertBusinessType(jdbc,"SERVICE",null,"Disabled",false);
+            insertBusinessType(jdbc,"SERVICE_SHOP","SERVICE","Disabled child",true);
             var setup=new OpsStoreSetupQuery(new ai.neargo.commerce.persistence.JdbcCatalogRepository(ds),new JdbcCommerceUnitOfWork(ds,txManager),context.getBean(DictionaryPort.class));
             var choices=tx.execute(status->setup.choices(authority.lockCreator("operator-owner")));
-            assertEquals(5,choices.size());
-            assertTrue(choices.stream().filter(OpsStoreSetupQuery.Choice::available).allMatch(r->r.industryCode().equals("RETAIL_TEST")));
-            assertTrue(choices.stream().filter(r->r.industryCode().equals("EMPTY")).noneMatch(OpsStoreSetupQuery.Choice::available));
+            assertEquals(4,choices.size());
+            assertTrue(choices.stream().filter(OpsStoreSetupQuery.Choice::available).allMatch(r->r.industryCode().equals("RETAIL")));
+            assertTrue(choices.stream().filter(r->r.industryCode().equals("FOOD")).noneMatch(OpsStoreSetupQuery.Choice::available));
             assertTrue(choices.stream().anyMatch(r->"SHOP".equals(r.subIndustryCode())));
             String application=ops.createApplyOnBehalf(operatorCommand,"maker");
             assertEquals("PENDING",jdbc.queryForObject("SELECT status FROM mch_entity_apply WHERE apply_no=?",String.class,application));
@@ -547,11 +555,11 @@ class CommerceStoreCreationFlowTest {
             // Review permissions are covered at the Controller boundary by OnBehalfMerchantFlowTest.
             // A submitter with audit permission may approve their own application.
             setOperator("maker",ai.neargo.shop.auth.Perms.MERCHANT_APPLY_AUDIT);
-            jdbc.update("UPDATE sys_store_industry SET enabled=0 WHERE sub_industry_code='SHOP'");
+            jdbc.update("UPDATE sys_dict_item SET status='DISABLED' WHERE item_code='SHOP'");
             assertEquals(ErrorCode.BAD_REQUEST,assertThrows(BizException.class,()->ops.auditApply(application,true,null,"PLATFORM",List.of(),List.of())).errorCode());
             assertEquals("PENDING",jdbc.queryForObject("SELECT status FROM mch_entity_apply WHERE apply_no=?",String.class,application));
             assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM mch_entity WHERE owner_user_no='operator-owner'",Integer.class));
-            jdbc.update("UPDATE sys_store_industry SET enabled=1 WHERE sub_industry_code='SHOP'");
+            jdbc.update("UPDATE sys_dict_item SET status='ENABLED' WHERE item_code='SHOP'");
             try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
                 java.util.concurrent.Callable<ai.neargo.shop.platform.dto.OpsVOs.MerchantApplyVO> approve=()->{
                     setOperator("maker",ai.neargo.shop.auth.Perms.MERCHANT_APPLY_AUDIT);
@@ -566,7 +574,7 @@ class CommerceStoreCreationFlowTest {
                 assertEquals("STORE_V1",jdbc.queryForObject("SELECT commerce_model FROM mch_store WHERE store_no=?",String.class,receipt.storeNo()));
                 assertEquals("Taiwan operator store",jdbc.queryForObject("SELECT name FROM mch_store WHERE store_no=?",String.class,receipt.storeNo()));
                 assertEquals("Taipei test-only address",jdbc.queryForObject("SELECT address FROM mch_store WHERE store_no=?",String.class,receipt.storeNo()));
-                assertEquals("RETAIL_TEST",jdbc.queryForObject("SELECT industry_code FROM mch_store WHERE store_no=?",String.class,receipt.storeNo()));
+                assertEquals("RETAIL",jdbc.queryForObject("SELECT industry_code FROM mch_store WHERE store_no=?",String.class,receipt.storeNo()));
                 assertEquals("SHOP",jdbc.queryForObject("SELECT sub_industry_code FROM mch_store WHERE store_no=?",String.class,receipt.storeNo()));
                 assertEquals("operator-owner",jdbc.queryForObject("SELECT owner_user_no FROM mch_entity WHERE entity_no=?",String.class,receipt.merchantNo()));
                 assertEquals("TW",jdbc.queryForObject("SELECT market FROM mch_entity WHERE entity_no=?",String.class,receipt.merchantNo()));
@@ -578,7 +586,7 @@ class CommerceStoreCreationFlowTest {
                 assertEquals(receipt.storeNo(),ops.auditApply(application,true,null,"PLATFORM",List.of(),List.of()).storeNo());
                 assertEquals(ErrorCode.CONFLICT,assertThrows(BizException.class,()->ops.auditApply(application,true,null,"CITY",List.of(),List.of())).errorCode());
                 assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM mch_store WHERE entity_no=?",Integer.class,receipt.merchantNo()));
-                var otherDraft=new MerchantAdminPort.InitialStore("Store","Address","RETAIL_TEST","SHOP","FOOD");
+                var otherDraft=new MerchantAdminPort.InitialStore("Store","Address","RETAIL","SHOP","FOOD");
                 assertEquals(ErrorCode.BAD_REQUEST,assertThrows(BizException.class,()->port.validateInitialStore(otherDraft)).errorCode());
                 assertEquals(ErrorCode.FORBIDDEN,assertThrows(BizException.class,()->tx.executeWithoutResult(status->{
                     var actor=authority.lockCreator("operator-owner");
@@ -702,6 +710,13 @@ class CommerceStoreCreationFlowTest {
                         "commerce_event_inbox"))
             counts.put(table, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class));
         return counts;
+    }
+
+    private static void insertBusinessType(JdbcTemplate jdbc,String code,String parent,String name,boolean enabled) {
+        jdbc.update("INSERT INTO sys_dict_item(tenant_no,dict_type,item_code,parent_code,item_level,name,name_i18n,sort_no,status,"
+                + "source,deleted,version,created_at,updated_at) VALUES ('MAIN','BUSINESS_TYPE',?,?,?,?,?,10,?,'OFFICIAL',0,0,NOW(),NOW())",
+                code,parent,parent==null?"TYPE":"SUB",name,"{\"zh-CN\":\""+name+"\",\"zh-TW\":\""+name+"\"}",
+                enabled?"ENABLED":"DISABLED");
     }
 
     private static void setOperator(String no,String...perms) {

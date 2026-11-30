@@ -27,7 +27,7 @@ public class MerchantChannelListing {
     }
 
     static PaymentApplymentVO row(PayBizInternalApi.EntityChannelAccount a) {
-        boolean live = "ENABLED".equals(a.channelStatus()) && "ACTIVE".equals(a.accountStatus());
+        boolean live = a.live();
         String status = live ? "ACTIVE" : "SUSPENDED".equals(a.accountStatus()) ? "FROZEN" : PENDING_ACTIVATION;
         var stores = a.boundStoreNos() == null ? List.<PaymentApplymentVO.EnabledStore>of()
                 : a.boundStoreNos().stream().map(PaymentApplymentVO.EnabledStore::new).toList();

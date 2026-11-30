@@ -66,7 +66,12 @@ public interface PayBizInternalApi {
      */
     record EntityChannelAccount(String payMerchantNo, String channelCode, String channelName, boolean sandbox,
                                 String channelStatus, String channelMerchantId, String accountStatus,
-                                String verificationStatus, String pendingReason, List<String> boundStoreNos) {}
+                                String verificationStatus, String pendingReason, List<String> boundStoreNos) {
+        /** 现在能收款：渠道已开通且账户可收款（门店收款就绪与主体页渠道列表同一判断） */
+        public boolean live() {
+            return "ENABLED".equals(channelStatus) && "ACTIVE".equals(accountStatus);
+        }
+    }
     /** merchantNo 为 null：主体在支付侧没有已核验的支付商户（据此回退到本地进件表）。 */
     record EntityChannelAccounts(String entityNo, String merchantNo, List<EntityChannelAccount> accounts) {}
     record MethodPreferencesReq(String operatorNo, String requestNo, long expectedVersion,

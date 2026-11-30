@@ -2,6 +2,7 @@ package ai.neargo.shop.platform.port;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import ai.neargo.shop.spi.dict.DictItem;
 import ai.neargo.shop.spi.dict.DictType;
@@ -83,5 +84,18 @@ class DictionaryPortImplTest {
         assertThat(port.item(DictType.BUSINESS_TYPE, "FOOD_CAFE").orElseThrow().parentCode()).isEqualTo("FOOD");
         assertThat(sub.displayName(Locale.TRADITIONAL_CHINESE)).isEqualTo("咖啡廳");
         assertThat(sub.displayName(Locale.ENGLISH)).isEqualTo("Cafe");
+    }
+
+    /** 1b 续二：子行业挂在经营类型下，它决定的经营类型就是上级，不靠属性另存 */
+    @Test
+    void subIndustryBusinessTypeIsItsParent() {
+        var sub = new DictItem("MAIN", DictType.BUSINESS_TYPE, "FOOD_CAFE", "FOOD", DictItem.LEVEL_SUB, "咖啡厅",
+                Map.of(), 60, true, Map.of("industry_code", "FOOD"));
+        var top = new DictItem("MAIN", DictType.BUSINESS_TYPE, "FOOD", null, DictItem.LEVEL_TYPE, "餐饮",
+                Map.of(), 10, true, Map.of("plan_catalog_version", 2));
+        var port = new DictionaryPortImpl(List.of(source(DictType.BUSINESS_TYPE, top, sub)));
+
+        assertThat(port.storeIndustries()).extracting(IndustryRow::subIndustryCode, IndustryRow::businessTypeCode)
+                .containsExactly(tuple(null, "FOOD"), tuple("FOOD_CAFE", "FOOD"));
     }
 }

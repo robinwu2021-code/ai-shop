@@ -63,7 +63,7 @@ class ModuleTxManagerConventionTest {
             "AdmissionServiceImpl.java", "DebtServiceImpl.java", "PayServiceApplicationStore.java",
             // 平台商城库、基础能力库
             "EntityPlanPurchaseServiceImpl.java", "PlanPaymentApprovalSubject.java", "AuthCodeAdminServiceImpl.java",
-            "StoreIndustryAdminServiceImpl.java", "StoreOpeningApprovalSubject.java",
+            "StoreOpeningApprovalSubject.java",
             "StoreDirectoryPortImpl.java", "StoreOwnershipWritePortImpl.java",
             // C 端账号包里：收货地址（门店交易库）、收藏（会员营销库）
             "AddressServiceImpl.java", "StoreFavoriteServiceImpl.java");

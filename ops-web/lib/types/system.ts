@@ -44,7 +44,7 @@ export interface StoreIndustry {
   industryCode: string;
   /** 子业态码，与行业码共同标识一条配置 */
   subIndustryCode: string;
-  /** 对应的门店经营类型码 */
+  /** 对应的门店经营类型码；恒等于行业码（经营类型即行业，子行业挂在它下面） */
   businessTypeCode: string;
   /** 简体中文名称 */
   nameZh: string;
@@ -60,7 +60,8 @@ export interface StoreIndustry {
   version: number;
 }
 
-export interface SaveStoreIndustry extends Omit<StoreIndustry, "version"> {
+/** 只保存子行业：经营类型由所属上级决定，不另填 */
+export interface SaveStoreIndustry extends Omit<StoreIndustry, "version" | "businessTypeCode"> {
   /** 新增时为 null；修改时为当前配置版本 */
   expectedVersion: number | null;
   /** 本次配置变更的审计原因 */

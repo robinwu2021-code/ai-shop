@@ -163,3 +163,41 @@
 - `conf.d/nearshop.umeshop.ai.conf` 在 `ai-shop-ops-v2` 那行后加一行 include；备份 `nearshop.umeshop.ai.conf.before-beauty81-20261129`。`nginx -t` 通过后 reload。
 - 公网核对（`https://tw.neargo.ai`）：版本检查 200、`/mp/goods` 200、美业 C 端项目接口返回参数校验（打到 .81）、`/biz/**` 未登录 401；`actuator`、`internal`、`ops` 路径 404；原 `/shop-api-v2/` 不受影响（美业接口在 .80 上仍为 404）。
 - 回退：删 include 行（或用备份复原）、删 snippet，`nginx -t` 后 reload。
+
+### .81 · 2026-11-30 14:07Z（UTC，北京时间 22:07）· 美业测试实例换包：经营类型改读写统一字典
+
+- 依据：手持收银联调 `GET /biz/merchant/store-setup` 报 `Table 'n_platform.sys_store_industry' doesn't exist`（10500）；用户 11-30「基于设计规范来修复问题」「这次只修门店行业」「暂时不用打包餐饮，只有零售和美业」。设计见 [TDD-基础能力库对齐 §2.2 1b 续二](../../../docs/technical/TDD-基础能力库对齐.md)。
+- 包：v2 `116f9611e` + 本次未提交的经营类型改动（临时 worktree 构建），profile `beauty-embedded,commerce-embedded,retail-commerce-embedded`（无餐饮），`/data0/app/ai-shop-v2-beauty/releases/shop-app-v2-116f9611e-dict-beauty.jar`，sha256 `d066f9f0b52d3551…`。
+- 库：不改。`n_common.sys_dict_item` 已有 `BUSINESS_TYPE` 37 行（3 经营类型 + 34 子行业）；`shop80_retail_45f2@192.168.3.81` 对 `n_common` 已有增删改查。
+- 结果：61 秒启动，健康 200；启动 ERROR 只有原有的看件密钥未配。
+- 仍不可用：`/biz/stores/mine`、`/biz/entities`、`/biz/merchant/store-creation-context` 读 `mch_payment_merchant`（主库没有），属商户域评审 R8，用户 11-30 定本次不做。
+- 回退：`sudo cp /data0/app/ai-shop-v2-beauty/run.sh.before-dict-20261130 /data0/app/ai-shop-v2-beauty/run.sh && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`。
+
+### .80 · 2026-11-30 14:2xZ · near-pay 端口 18093 放行 .81（防火墙）
+
+- 依据：用户 11-30「放行，继续部署」。用途：.81 美业测试实例改问 near-pay 计算门店收款就绪（[TDD-门店收款就绪改问near-pay](../../../docs/technical/TDD-门店收款就绪改问near-pay.md)）。
+- 改动：`/data0/app/nearpay-prod/firewall.sh` 加一行 `-A NEARPAY_PROD -s 192.168.3.81 -j ACCEPT`（备份 `firewall.sh.before-beauty81-20261130`，开机由 `nearpay-firewall.service` 加载）；运行中的链用 `iptables -I NEARPAY_PROD 4` 插入同一条，未清空重建。near-pay 未重启。
+- 结果：.81 → .80:18093 TCP 可达；不带凭据 403。**但 near-pay 应用层白名单 `shop.pay.guard.internal.allowed-ips`（`cloud.properties`，现为本机 + .80）仍拒绝 .81（`IP_NOT_ALLOWED`，10403）**，要改它需重启 nearpay-prod，按约定先知会 Oscar 会话，尚未进行。
+- 回退：`sudo iptables -D NEARPAY_PROD -s 192.168.3.81/32 -j ACCEPT`，并用备份复原 `firewall.sh`。
+
+### .81 · 2026-11-30 14:31Z · 美业测试实例换包：门店收款就绪改问 near-pay
+
+- 包：v2 `116f9611e` + 未提交的经营类型改动与收款就绪改动（临时 worktree 构建），profile 同上（无餐饮），`releases/shop-app-v2-116f9611e-paydict-beauty.jar`，sha256 `7c71708796a90a13…`。
+- 配置：`run.sh` 加 `--shop.services.targets.pay=http://192.168.3.80:18093`（原 env 里的 `166:18093` 只在 166 本机监听，.81 不可达）；备份 `run.sh.before-paydict-20261130`。
+- 结果：61 秒启动，健康 200；启动 ERROR 只有原有的看件密钥未配。
+- **现状：`/biz/stores/mine`、`/biz/entities`、`/biz/merchant/store-creation-context` 已不再读 `mch_payment_merchant`，但会因 near-pay 白名单拒绝 .81 而失败**（见上一条），白名单放开前仍不可用。
+- 回退：`sudo cp /data0/app/ai-shop-v2-beauty/run.sh.before-paydict-20261130 /data0/app/ai-shop-v2-beauty/run.sh && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`（回到只修经营类型的包）。
+
+### .80 · 2026-11-30 15:03Z · near-pay 内部白名单加 .81（由 near-pay v2 会话执行）
+
+- 依据：用户在 near-pay v2 会话确认。`/data0/app/nearpay-prod/cloud.properties:148` 现为 `shop.pay.guard.internal.allowed-ips=127.0.0.1/32,::1/128,192.168.3.80/32,192.168.3.81/32`；改前核对 mtime（11-27 15:01），副本 `cloud.properties.before-beauty81-20261130`。
+- nearpay-prod 15:03Z 重启，约 45 秒启动，无 ERROR。ADR-046 的知会 Oscar 会话未发出（不在会话列表），待用户转告。
+- 复查：.81 带内部令牌与调用方凭据请求 `channel-accounts`（主体 `MUME02380159443150569472`）返回 200 与账户列表。
+- 回退：用副本复原 `cloud.properties` 并重启 nearpay-prod（同样先知会）。
+
+### .81 · 2026-11-30 · ⚠️ 部署冲突（事后发现）
+
+- 本会话 14:07Z 换包前，.81 跑的是别的会话 11:23Z 部署的 `shop-app-v2-964be1ff1-execution-reservation-proof-beauty.jar`（提交不在 `origin`，本机也没有），服务器 `run.sh` 第 11 行有那个会话加的 `rsv-*` 预约参数（`beauty81/run.sh` 副本已按服务器实际内容同步）。
+- 两包对比：`/biz/resources`、`/biz/personnel` 的 10500 是换包造成的回退（原包有 `BookingReadTables`、`RsvResourceCreateStore`）；`/biz/goods` 的 10500 原包同样会有（`CampaignPortImpl` 相同，缺 `mkt_campaign`）。
+- 待用户定：找 `964be1ff1` 作者合包，或用 `run.sh.before-dict-20261130` 回退。详见 [交接文档](../../../docs/handoff/beauty81-merchant-endpoints-2026-11-30/README.md)。
+- 以后换包前先看服务器上的 `run.sh` 与 `releases/`，不要只信本副本。

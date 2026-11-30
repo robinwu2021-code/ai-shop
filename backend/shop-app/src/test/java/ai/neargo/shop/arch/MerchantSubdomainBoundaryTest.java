@@ -27,7 +27,7 @@ class MerchantSubdomainBoundaryTest {
 
     /** 子域的包路径片段 → 包外不许出现的 Mapper 名。 */
     private static final Map<String, List<String>> SUBDOMAINS = Map.of(
-            "/merchant/dictionary/", List.of("SysAuthCodeMapper", "SysStoreIndustryMapper"),
+            "/merchant/dictionary/", List.of("SysAuthCodeMapper"),
             "/merchant/violation/", List.of("ViolationMapper"),
             "/merchant/plan/", List.of("EntityPlanMapper", "PlanDefMapper"),
             "/merchant/funds/", List.of("AdmissionPolicyMapper", "DebtMapper", "DebtTxnMapper", "DepositMapper",

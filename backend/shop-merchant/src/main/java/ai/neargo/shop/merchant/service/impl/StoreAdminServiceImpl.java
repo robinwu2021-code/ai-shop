@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.dto.StoreVO;
 import ai.neargo.shop.merchant.paymerchant.CollectingMerchants;
+import ai.neargo.shop.spi.pay.CollectingAccountPort;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPaymentMerchant;
 import ai.neargo.shop.merchant.StoreSlugs;
@@ -44,6 +45,8 @@ public class StoreAdminServiceImpl implements StoreAdminService {
     public void setOwnership(ai.neargo.shop.spi.user.StoreOwnershipWritePort ownership) {this.ownership=ownership;}
     private final StoreRoleGrants roleGrants;
     private final CollectingMerchants collectingMerchants;
+    /** 门店能否收款以支付服务为准（TDD-门店收款就绪改问near-pay） */
+    private final CollectingAccountPort collectingAccounts;
     private final ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper entityMapper;
 
     /**
@@ -65,6 +68,7 @@ public class StoreAdminServiceImpl implements StoreAdminService {
     public StoreAdminServiceImpl(MerchantStoreCreation commerce, StoreCategoryService categories,
                                  MchStoreMapper storeMapper, StoreRoleGrants roleGrants,
                                  CollectingMerchants collectingMerchants,
+                                 CollectingAccountPort collectingAccounts,
                                  ai.neargo.shop.merchant.service.MerchantPlanService planService,
                                  ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper entityMapper,
                                  ai.neargo.shop.merchant.service.StoreLinkService storeLinkService,
@@ -78,6 +82,7 @@ public class StoreAdminServiceImpl implements StoreAdminService {
         this.storeMapper = storeMapper;
         this.roleGrants = roleGrants;
         this.collectingMerchants = collectingMerchants;
+        this.collectingAccounts = collectingAccounts;
         this.planService = planService;
         this.storeLinkService = storeLinkService;
     }
@@ -375,12 +380,7 @@ public class StoreAdminServiceImpl implements StoreAdminService {
     }
 
     private Set<String> activePayMerchantNos(String merchantNo) {
-        return DataScopeContext.executeWithoutScope(() ->
-                        collectingMerchants.active(merchantNo))
-                .stream()
-                .map(MchPaymentMerchant::getPayMerchantNo)
-                .filter(x -> x != null && !x.isBlank())
-                .collect(Collectors.toSet());
+        return collectingAccounts.livePayMerchantNos(merchantNo);
     }
 
     private Map<String, Long> staffCountOf(String storeNo) {

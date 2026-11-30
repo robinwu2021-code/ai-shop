@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ai.neargo.commerce.api.common.*;
 import ai.neargo.commerce.starter.http.MallHttpContextPort;
-import ai.neargo.shop.merchant.service.StoreIndustryAdminService;
+import ai.neargo.shop.platform.StoreIndustryAdminService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.auth.PermChecker;
 import ai.neargo.shop.auth.Perms;
@@ -28,7 +28,7 @@ class OpsStoreIndustryControllerTest {
         var mvc = MockMvcBuilders.standaloneSetup(new OpsStoreIndustryController(service, context, mock(AuditLogPort.class)))
                 .setValidator(validator).build();
         mvc.perform(post("/ops/store-industries").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"industryCode\":\"RETAIL\",\"subIndustryCode\":\"\",\"businessTypeCode\":\"RETAIL\",\"nameZh\":\"\",\"nameTw\":\"零售\",\"sort\":-1,\"enabled\":true,\"expectedVersion\":null,\"reason\":\"\"}"))
+                .content("{\"industryCode\":\"RETAIL\",\"subIndustryCode\":\"\",\"nameZh\":\"\",\"nameTw\":\"零售\",\"sort\":-1,\"enabled\":true,\"expectedVersion\":null,\"reason\":\"\"}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(service, context);
         validator.close();
@@ -40,12 +40,12 @@ class OpsStoreIndustryControllerTest {
         var audit = mock(AuditLogPort.class);
         var actor = new ActorContext("MAIN", SubjectKind.OPERATOR, "OPS1", "real-session");
         when(context.operator("commerce:catalog:edit")).thenReturn(actor);
-        var command = new StoreIndustryAdminService.Save("RETAIL", "", "RETAIL", "零售", "零售", "Retail", 10, false, 7L, "暂停售卖");
-        when(service.save(actor, command)).thenReturn(new StoreIndustryAdminService.View("RETAIL", "", "RETAIL", "零售", "零售", "Retail", 10, false, 8L));
+        var command = new StoreIndustryAdminService.Save("RETAIL", "RETAIL_CVS", "便利店", "便利商店", "Convenience", 10, false, 7L, "暂停售卖");
+        when(service.save("MAIN", "OPS1", command)).thenReturn(new StoreIndustryAdminService.View("RETAIL", "RETAIL_CVS", "RETAIL", "便利店", "便利商店", "Convenience", 10, false, 8L));
         var controller = new OpsStoreIndustryController(service, context, audit);
         assertThat(controller.save(command).version()).isEqualTo(8);
-        verify(service).save(actor, command);
-        verify(audit).record("STORE_INDUSTRY_SAVE", "RETAIL:", "暂停售卖");
+        verify(service).save("MAIN", "OPS1", command);
+        verify(audit).record("STORE_INDUSTRY_SAVE", "RETAIL:RETAIL_CVS", "暂停售卖");
         assertThat(OpsStoreIndustryController.class.getMethod("save", StoreIndustryAdminService.Save.class)
                 .getAnnotation(PreAuthorize.class).value()).contains("commerce:catalog:edit");
         assertThat(OpsStoreIndustryController.class.getMethod("list").getAnnotation(PreAuthorize.class).value())

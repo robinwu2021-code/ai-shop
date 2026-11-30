@@ -251,7 +251,8 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
         return SecurityUtils.currentUserNo();
     }
 
-    private static <T> T unwrap(Supplier<PortResult<T>> call) {
+    /** 支付的业务拒绝还原成同一个错误码；其他支付客户端（如门店收款就绪）共用 */
+    public static <T> T unwrap(Supplier<PortResult<T>> call) {
         PortResult<T> r = ServiceCalls.call(ServiceName.PAY, call);
         if (r.errorCode() != null) {
             throw BizException.of(ErrorCode.valueOf(r.errorCode()), r.args() == null ? new Object[0] : r.args().toArray());

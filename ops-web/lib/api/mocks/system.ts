@@ -1,7 +1,6 @@
 import { marketPhonePolicies } from "@/lib/mock/db/system";
 // 覆盖范围：系统配置（P-17.1）。
 import * as db from "@/lib/mock/db";
-import { mall } from "@/lib/mock/db/commerce";
 import { C_END_THEMES } from "@/lib/stores/theme";
 import { BASE_CURRENCY } from "@/lib/types";
 import type { SystemApi } from "../contracts/system";
@@ -44,19 +43,20 @@ export const systemMock: SystemApi = {
     return wait(structuredClone(row));
   },
   listStoreIndustries: async () => wait(db.storeIndustries.map((r) => ({ ...r }))),
+  // 与后端同一组规则：只保存子行业，上级必须是已有的经营类型，子行业的经营类型就是上级
   saveStoreIndustry: async (v) => {
-    const sub = v.subIndustryCode || "";
     const parent = db.storeIndustries.find((r) => r.industryCode.toLowerCase() === v.industryCode.toLowerCase() && !r.subIndustryCode);
-    const industry = parent?.industryCode ?? v.industryCode;
-    const row = db.storeIndustries.find((r) => r.industryCode.toLowerCase() === industry.toLowerCase() && r.subIndustryCode.toLowerCase() === sub.toLowerCase());
-    if ((row && v.expectedVersion !== row.version) || (!row && v.expectedVersion !== null)) fail("配置版本冲突，请刷新后再编辑", "Version conflict — refresh before editing");
-    if (sub && !parent) fail("父行业不存在", "Parent industry not found");
-    if (!/^[A-Za-z0-9_.:-]{1,32}$/.test(v.industryCode) || !/^[A-Za-z0-9_.:-]{0,48}$/.test(sub)
-        || !v.businessTypeCode || !v.nameZh.trim() || v.nameZh.length > 32 || !v.nameTw.trim() || v.nameTw.length > 32
+    if (!/^[A-Za-z0-9_.:-]{1,32}$/.test(v.industryCode) || !/^[A-Za-z0-9_.:-]{1,32}$/.test(v.subIndustryCode)
+        || !v.nameZh.trim() || v.nameZh.length > 32 || !v.nameTw.trim() || v.nameTw.length > 32
         || (v.nameEn?.length ?? 0) > 64 || !v.reason.trim() || !Number.isInteger(v.sort) || v.sort < 0) fail("请检查行业资料", "Check industry fields");
-    if (!mall.s.types[v.businessTypeCode]) fail("经营类型不存在", "Business type not found");
+    if (!parent) fail("经营类型不存在", "Business type not found");
+    const industry = parent!.industryCode;
+    const row = db.storeIndustries.find((r) => r.industryCode === industry && r.subIndustryCode.toLowerCase() === v.subIndustryCode.toLowerCase());
+    const taken = db.storeIndustries.some((r) => (r.subIndustryCode || r.industryCode).toLowerCase() === v.subIndustryCode.toLowerCase());
+    if ((row && v.expectedVersion !== row.version) || (!row && (v.expectedVersion !== null || taken))) fail("配置版本冲突，请刷新后再编辑", "Version conflict — refresh before editing");
     const { expectedVersion, reason: _reason, ...fields } = v;
-    const next = { ...fields, industryCode: row?.industryCode ?? industry, subIndustryCode: row?.subIndustryCode ?? sub, version: expectedVersion === null ? 0 : expectedVersion + 1 };
+    const next = { ...fields, industryCode: industry, subIndustryCode: row?.subIndustryCode ?? v.subIndustryCode,
+      businessTypeCode: industry, version: expectedVersion === null ? 0 : expectedVersion + 1 };
     if (row) Object.assign(row, next); else db.storeIndustries.push(next);
     return wait({ ...next });
   },

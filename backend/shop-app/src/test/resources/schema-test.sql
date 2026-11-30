@@ -13615,6 +13615,34 @@ CREATE TABLE IF NOT EXISTS pmt_reservation
     CHECK (quota_units>0 AND budget_minor>=0)
 );
 
+CREATE TABLE IF NOT EXISTS sys_dict_item
+(
+    id bigint unsigned NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) DEFAULT NULL,
+    dict_type varchar(32) DEFAULT NULL,
+    item_code varchar(32) DEFAULT NULL,
+    parent_code varchar(32) DEFAULT NULL,
+    item_level varchar(16) DEFAULT NULL,
+    name varchar(64) DEFAULT NULL,
+    name_i18n TEXT NULL,
+    market varchar(8) DEFAULT NULL,
+    attrs TEXT NULL,
+    sort_no int DEFAULT NULL,
+    status varchar(10) DEFAULT NULL,
+    source varchar(16) DEFAULT NULL,
+    owner_entity_no varchar(32) DEFAULT NULL,
+    review_status varchar(10) DEFAULT NULL,
+    reject_reason varchar(255) DEFAULT NULL,
+    remark varchar(255) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version int NOT NULL DEFAULT 0,
+    created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by varchar(32) DEFAULT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    updated_by varchar(32) DEFAULT NULL,
+    PRIMARY KEY (id)
+);
+
 CREATE TABLE IF NOT EXISTS pay_channel_product
 (
     id BIGINT NOT NULL AUTO_INCREMENT,

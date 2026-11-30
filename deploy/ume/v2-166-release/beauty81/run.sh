@@ -5,19 +5,19 @@
 # 用法：run.sh <start|stop|restart|logs|status>
 set -eu
 B=/data0/app/ai-shop-v2-beauty; NAME=ai-shop-v2-beauty; A="${1:-status}"
-JAR=$B/releases/shop-app-v2-5566dde78-beauty.jar
+JAR=$B/releases/shop-app-v2-116f9611e-paydict-beauty.jar
 DB='jdbc:mysql://192.168.3.61:3307'; Q='?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC'
 ds() { echo "--shop.datasources.$1.url=$DB/$2$Q --shop.datasources.$1.username=shop80_retail_45f2 --shop.datasources.$1.password=\${SPRING_DATASOURCE_PASSWORD} --shop.datasources.$1.driver-class-name=com.mysql.cj.jdbc.Driver --shop.datasources.$1.max-pool-size=4 --shop.datasources.$1.min-idle=0"; }
-ARGS="--server.address=192.168.3.81 --server.port=18190 \
- --shop.nacos.register.enabled=false --shop.outbox.pump.enabled=false --shop.invoice.delivery.local-worker=false \
- --shop.beauty.enabled=true --shop.beauty.deployment=embedded --shop.food.enabled=false \
+ARGS="--shop.member.guest.existing-schema=n_member --shop.booking.rsv-canonical.enabled=true --shop.beauty.booking.canonical-marketing=true --shop.booking.rsv-create.enabled=true --shop.booking.rsv-read.platform-schema=n_platform --shop.booking.rsv-read.trade-schema=n_trade_full --shop.datasources.trade61.url=$DB/n_trade_full$Q --server.address=192.168.3.81 --server.port=18190 \
+ --shop.services.targets.pay=http://192.168.3.80:18093 --shop.nacos.register.enabled=false --shop.outbox.pump.enabled=false --shop.invoice.delivery.local-worker=false \
+ --shop.master-data.common-dictionary-enabled=true --shop.beauty.enabled=true --shop.beauty.deployment=embedded --shop.food.enabled=false \
  $(ds industry81 n_industry) $(ds member81 n_member) \
  --shop.modules.industry.datasource=industry81 \
  --shop.modules.member-marketing.datasource=member81"
 case "$A" in
   start|restart) docker rm -f $NAME >/dev/null 2>&1 || true
     docker run -d --name $NAME --network host --restart unless-stopped --memory 1400m --user 65534:65534 \
-      --label ai-shop.release=v2-5566dde78-beauty \
+      --label ai-shop.release=v2-116f9611e-paydict-beauty \
       -e SHOP_OUTBOX_LEGACY_SCAN=false -e SHOP_OUTBOX_PLATFORM_MODE=unified -e SHOP_OUTBOX_PUMP=false \
       --env SHOP_POS_FEATURE_CATALOG_DATABASE_ENABLED=true --env SHOP_POS_FEATURE_CATALOG_ENFORCE_SERVICE_ENTITLEMENTS=true \
       --env-file $B/conf/ai-shop-all-v2.env --env-file $B/conf/goods-editor-qa.env --env-file $B/conf/retail-v2-notification.env \

@@ -4,7 +4,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -56,10 +55,11 @@ public interface DictionaryPort {
             this(industryCode, subIndustryCode, businessTypeCode, nameZh, nameTw, nameEn, sort, true);
         }
 
+        /** 子行业挂在经营类型下：顶层的经营类型是它自己，子行业的是上级（设计 {@code sys_dict_item.parent_code}） */
         static IndustryRow of(DictItem i) {
             boolean top = i.parentCode() == null;
-            String businessType = Objects.requireNonNullElse(i.attr(DictItem.ATTR_BUSINESS_TYPE_CODE), i.code());
-            return new IndustryRow(top ? i.code() : i.parentCode(), top ? null : i.code(), businessType,
+            String industry = top ? i.code() : i.parentCode();
+            return new IndustryRow(industry, top ? null : i.code(), industry,
                     i.name(), i.nameI18n().get(DictItem.LANG_ZH_TW), i.nameI18n().get(DictItem.LANG_EN),
                     i.sort(), i.enabled());
         }
@@ -73,8 +73,7 @@ public interface DictionaryPort {
             if (nameEn != null) names.put(DictItem.LANG_EN, nameEn);
             return new DictItem(tenantNo, DictType.BUSINESS_TYPE, top ? industryCode : subIndustryCode,
                     top ? null : industryCode, top ? DictItem.LEVEL_TYPE : DictItem.LEVEL_SUB, nameZh, names, sort,
-                    enabled, businessTypeCode == null ? Map.of()
-                    : Map.of(DictItem.ATTR_BUSINESS_TYPE_CODE, businessTypeCode));
+                    enabled, Map.of());
         }
 
         /** 繁体（zh-TW / zh-HK / zh-MO / Hant）取繁体名，英文取英文名，其余与缺省都取简体 */
