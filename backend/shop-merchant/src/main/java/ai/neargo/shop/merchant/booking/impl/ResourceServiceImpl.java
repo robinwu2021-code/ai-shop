@@ -51,6 +51,11 @@ public class ResourceServiceImpl implements ResourceService {
     private final PlatformWritePrerequisites writePrerequisites;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RsvResourceCreateStore rsvCreate;
+    @org.springframework.beans.factory.annotation.Autowired
+    @Qualifier("dataSource")
+    private DataSource primary;
 
     public ResourceServiceImpl(ResourceOccupationGuard occupations, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, MerchantMappers.PersonnelMapper people,
             MerchantMappers.MchStoreMapper stores, ai.neargo.shop.merchant.service.impl.StaffAuditLogger audit,
@@ -111,24 +116,25 @@ public class ResourceServiceImpl implements ResourceService {
         String endpoint = IdempotencyScope.endpoint("RESOURCE", "SAVE", entity, store);
         String hash = IdempotencyScope.requestHash(json.writeValueAsString(request));
         try {
+            if (rsvCreate != null && request.resourceNo() == null) {
+                return DataScopeContext.executeWithoutScope(() -> rsvCreate.write(() -> {
+                    scope(entity, store);
+                    writePrerequisites.require(primary);
+                    return idempotency.execute(replayKey, endpoint, actor, hash, ResourceVO.class, () -> {
+                        var row = newResource(entity, store, actor, request);
+                        one(rsvCreate.insert(row));
+                        evidence(row, actor, replayKey);
+                        return view(row);
+                    });
+                }));
+            }
             return DataScopeContext.executeWithoutScope(() -> writes.execute(status -> {
                 scope(entity, store);
                 writePrerequisites.require(source);
                 return idempotency.execute(replayKey, endpoint, actor, hash, ResourceVO.class, () -> {
                     MchResource row;
                     if (request.resourceNo() == null) {
-                        row = new MchResource();
-                        row.setTenantNo("MAIN");
-                        row.setEntityNo(entity);
-                        row.setResourceNo(BizKey.next("MRS"));
-                        row.setStoreNo(store);
-                        row.setResourceType(request.type());
-                        row.setName(request.name());
-                        row.setCapacity(request.capacity());
-                        row.setStatus(request.status());
-                        row.setVersion(1L);
-                        row.setCreatedBy(actor);
-                        row.setUpdatedBy(actor);
+                        row = newResource(entity, store, actor, request);
                         one(resources.insert(row));
                     } else {
                         var trusted = stores.selectActiveScope("MAIN", entity, store);
@@ -158,6 +164,22 @@ public class ResourceServiceImpl implements ResourceService {
         } catch (DuplicateKeyException | ConcurrencyFailureException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
+    }
+
+    private MchResource newResource(String entity, String store, String actor, SaveResourceReq request) {
+        var row = new MchResource();
+        row.setTenantNo("MAIN");
+        row.setEntityNo(entity);
+        row.setResourceNo(BizKey.next("MRS"));
+        row.setStoreNo(store);
+        row.setResourceType(request.type());
+        row.setName(request.name());
+        row.setCapacity(request.capacity());
+        row.setStatus(request.status());
+        row.setVersion(1L);
+        row.setCreatedBy(actor);
+        row.setUpdatedBy(actor);
+        return row;
     }
 
     private void fence(ResourceCommandScopeRow scope, MchResource row, SaveResourceReq request) {
