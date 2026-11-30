@@ -1,5 +1,6 @@
 package ai.neargo.shop.paybridge;
 
+import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -22,7 +23,7 @@ public class PaymentCollectionSourceConfiguration {
             PaymentCollectionSourceProperties properties,
             @Qualifier("dataSource") DataSource dataSource,
             @Qualifier("transactionManager") PlatformTransactionManager manager,
-            ai.neargo.shop.spi.user.PaymentCollectionFactsPort facts) {
+            PaymentCollectionFactsPort facts) {
         return new PaymentCollectionSourceBootstrap(properties, dataSource, manager, facts);
     }
 }

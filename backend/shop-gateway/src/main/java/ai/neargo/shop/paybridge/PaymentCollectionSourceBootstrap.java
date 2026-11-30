@@ -2,6 +2,7 @@ package ai.neargo.shop.paybridge;
 
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.paybridge.PaymentCollectionSourceProperties.Binding;
+import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,10 +17,10 @@ public final class PaymentCollectionSourceBootstrap {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
     /** 门店与主体在平台基础库：只读核对，经商户域端口 */
-    private final ai.neargo.shop.spi.user.PaymentCollectionFactsPort facts;
+    private final PaymentCollectionFactsPort facts;
 
     public PaymentCollectionSourceBootstrap(PaymentCollectionSourceProperties properties,
-            DataSource dataSource, PlatformTransactionManager manager, ai.neargo.shop.spi.user.PaymentCollectionFactsPort facts) {
+            DataSource dataSource, PlatformTransactionManager manager, PaymentCollectionFactsPort facts) {
         this.properties = properties;
         jdbc = new JdbcTemplate(dataSource);
         transaction = new TransactionTemplate(manager);

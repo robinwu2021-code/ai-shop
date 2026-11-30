@@ -7,6 +7,7 @@ import ai.neargo.shop.event.outbox.runtime.OutboxProperties;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.paybridge.impl.PaymentCollectionServiceImpl;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -42,7 +43,7 @@ public class PaymentCollectionConfiguration {
     PaymentCollectionService paymentCollectionService(
             DataSource ds, PlatformTransactionManager tx, OutboxEventBus events,
             PaymentCollectionProperties properties, StoreOrderSettlementService settlements,
-            ai.neargo.shop.spi.user.PaymentCollectionFactsPort facts) {
+            PaymentCollectionFactsPort facts) {
         return new PaymentCollectionServiceImpl(ds, tx, events, properties, settlements, facts);
     }
 
@@ -54,7 +55,7 @@ public class PaymentCollectionConfiguration {
             MessageService messages,
             BizIdentityResolver identities,
             MarketPort markets,
-            ai.neargo.shop.spi.user.PaymentCollectionFactsPort facts) {
+            PaymentCollectionFactsPort facts) {
         return new PaymentCollectionProjection(
                 ds, tx, json, messages, identities, markets, Clock.systemUTC(), facts);
     }

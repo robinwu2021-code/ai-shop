@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import ai.neargo.shop.spi.approval.ApprovalApplyException;
 import ai.neargo.shop.spi.approval.ApprovalSubject;
+import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -49,7 +50,7 @@ public abstract class MallGateSubject implements ApprovalSubject {
             split = !mallName.isBlank();
             mall = split ? new JdbcTemplate(beans.getBean(mallName + "DataSource", javax.sql.DataSource.class)) : legacy;
             storeEntity = store -> {
-                var card = beans.getBean(STORE_DIRECTORY, ai.neargo.shop.spi.user.StoreDirectoryPort.class)
+                var card = beans.getBean(STORE_DIRECTORY, StoreDirectoryPort.class)
                         .cards(java.util.List.of(store)).get(store);
                 return card == null ? null : card.entityNo();
             };

@@ -8,6 +8,7 @@ import ai.neargo.shop.paybridge.PaymentCollectionSecurity;
 import ai.neargo.shop.paybridge.PaymentCollectionService;
 import ai.neargo.shop.paybridge.PaymentCollectionWork;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
+import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
 import org.springframework.http.HttpStatus;
@@ -34,12 +35,12 @@ public final class PaymentCollectionServiceImpl implements PaymentCollectionServ
     private final PaymentCollectionProperties properties;
     private final StoreOrderSettlementService settlements;
     /** 门店与主体在平台基础库：核验经商户域端口，口径同原 SQL（门店、主体未删；按 id 时连租户） */
-    private final ai.neargo.shop.spi.user.PaymentCollectionFactsPort facts;
+    private final PaymentCollectionFactsPort facts;
 
     public PaymentCollectionServiceImpl(
             DataSource ds, PlatformTransactionManager manager, OutboxEventBus events,
             PaymentCollectionProperties properties, StoreOrderSettlementService settlements,
-            ai.neargo.shop.spi.user.PaymentCollectionFactsPort facts) {
+            PaymentCollectionFactsPort facts) {
         jdbc = new JdbcTemplate(ds);
         transaction = new TransactionTemplate(manager);
         this.events = events;
@@ -186,7 +187,7 @@ public final class PaymentCollectionServiceImpl implements PaymentCollectionServ
                 && properties.getSandboxH5Sources().contains(fact.tenantNo() + ":" + fact.payAppId() + ":" + fact.storeNo());
     }
 
-    private static Map<String, Object> storeRow(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.StoreFact s) {
+    private static Map<String, Object> storeRow(PaymentCollectionFactsPort.StoreFact s) {
         var row = new java.util.HashMap<String, Object>();
         row.put("store_no", s.storeNo());
         row.put("entity_no", s.entityNo());
