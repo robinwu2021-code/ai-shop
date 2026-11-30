@@ -11,6 +11,10 @@ public interface ResourceBookingPort {
     Hold queryHold(Actor actor, ResourceSourceAuthorityPort.Binding binding, String holdNo);
     /** Read-only restart recovery of an already bound intent; never accepts, executes or issues authority. */
     Optional<Receipt> reconcile(ResourceSourceAuthorityPort.Binding binding);
+    /** Recover from the original accepted receipt retained by the source, including its exact frozen plan. */
+    default Optional<Receipt> reconcileOriginal(Receipt accepted) {
+        return reconcile(accepted.binding());
+    }
     /** Terminal reconciliation may inspect a hold without recreating the initiating user's authority. */
     Hold reconcileHold(ResourceSourceAuthorityPort.Binding binding, String holdNo);
 

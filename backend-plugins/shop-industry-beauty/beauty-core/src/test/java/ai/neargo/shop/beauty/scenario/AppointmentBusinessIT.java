@@ -254,6 +254,28 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
         });
     }
     @Test
+    void recoveryReplaysFromTheBoundCommandWhenTheLegacyReceiptCopyIsMissing() {
+        business().run(context -> {
+            owner.authority = context.getBean(ResourceSourceAuthorityPort.class);
+            var service = context.getBean(AppointmentService.class);
+            var preview = service.previewMyAppointment("USR1", preview(1));
+            owner.loseExecute = true;
+            var pending = service.createMyAppointment("USR1",
+                    new CreateMyAppointmentReq(preview.previewNo(), List.of(), null), "BOUND-COMMAND");
+            assertThat(pending.operationState()).isEqualTo("PENDING");
+            sql.update("UPDATE bty_appointment_operation SET receipt=NULL,next_retry_at=? WHERE operation_no=?",
+                    T0, pending.operationNo());
+            SecurityContextHolder.clearContext();
+
+            context.getBean(AppointmentRecovery.class).scanReport();
+
+            assertThat(sql.queryForObject("SELECT status FROM ord_appointment_command WHERE change_no=?",
+                    String.class, pending.operationNo())).isEqualTo("SUCCEEDED");
+            assertThat(owner.accepts).hasSize(1);
+        });
+    }
+
+    @Test
     void failedReplaceKeepsOriginalArrangementAndSuccessfulChangePreservesHistory() {
         business().run(context -> {
             owner.authority = context.getBean(ResourceSourceAuthorityPort.class);

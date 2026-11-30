@@ -5,6 +5,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
+import ai.neargo.shop.merchant.booking.impl.RsvCommandCompletion;
 import ai.neargo.shop.merchant.booking.policy.ResourceOccupationGuard;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
 import ai.neargo.shop.merchant.service.ResourceBookingService;
@@ -13,6 +14,7 @@ import ai.neargo.shop.spi.resource.ResourceBookingPort;
 import ai.neargo.shop.spi.resource.ResourcePlanContract;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Binding;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -22,19 +24,22 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
     private final ResourceOccupationGuard occupations;
     private final ResourceCommandService commands;
     private final ResourceBookingService bookings;
+    private final RsvCommandCompletion canonicalCompletion;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldMapper holds;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper owners;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceCommandMapper journal;
 
     public ResourceBookingPortImpl(ResourceOccupationGuard occupations, ResourceCommandService commands, ResourceBookingService bookings,
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldMapper holds, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper owners,
-            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceCommandMapper journal) {
+            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceCommandMapper journal,
+            ObjectProvider<RsvCommandCompletion> canonicalCompletion) {
         this.occupations = occupations;
         this.commands = commands;
         this.bookings = bookings;
         this.holds = holds;
         this.owners = owners;
         this.journal = journal;
+        this.canonicalCompletion = canonicalCompletion.getIfAvailable();
     }
     @Override
     public Receipt accept(Actor actor, Accept request) {
@@ -60,6 +65,11 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
     public Hold queryHold(Actor actor, Binding binding, String holdNo) {
         authenticate(actor, new Scope(binding.tenantNo(), binding.entityNo(), binding.storeNo()));
         return reconcileHold(binding, holdNo);
+    }
+    @Override
+    public Optional<Receipt> reconcileOriginal(Receipt accepted) {
+        noTransaction();
+        return canonicalCompletion == null ? reconcile(accepted.binding()) : canonicalCompletion.find(accepted);
     }
     @Override
     public Optional<Receipt> reconcile(Binding binding) {

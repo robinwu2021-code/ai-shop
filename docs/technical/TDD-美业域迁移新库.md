@@ -841,6 +841,15 @@
 - **预约恢复差异**：`AppointmentRecovery` 仍扫描旧操作表的 PENDING 和租约，`AppointmentPreparation`、`AppointmentCoordinator` 仍读写旧操作。既有 `AppointmentArrangementMapper.claimDue` 已支持到期修订的 `FOR UPDATE SKIP LOCKED`。待改为短交易领取修订、由冻结的原命令查询终态、按修订版本落账，并回归宿主提交后响应丢失的情形。
 - **部署状态**：读路径能在本地运行。宿主写入与预约重放尚未对齐，81 保持已发布版本。没有执行 DDL、提交预约或收款。
 
+### 2.14 资源原命令的同事务终态回执（2026-11-30）
+
+- 复用 81 已有的单连接方式：统一防重在主句柄写 `sys_idempotent`，资源变更在同一主连接上写全限定的交易表。沿用方向 A 的调用协议，生产配置仍需占用命令和预约恢复一起验证后启用。
+- 第一批实现资源终态事务边界和查回。以租户、主体、门店、原命令号定位回执，以来源、源版本、动作、命令与计划摘要核验。调用已有统一防重端口；回调的占用变更与终态保存同步提交，原命令重试返回首次结局。资源桥仅在验证完全相同的原绑定后重放。
+- 宿主原命令回执实现：`RsvCommandCompletion` 对已受理命令建统一防重回执，事务内回查校验；业务拒绝先回滚局部 SQL，再提交拒绝回执。不确定的事务故障回滚整个命令。实际 .61 的 `sys_idempotent.result_json` 为 65,535 字节的 TEXT，完整冻结计划契约上限为 65,536 字节，因此只留终态、版本、结果和原因。回放必须提供原受理回执，复用 `ord_appointment_command.receipt` 的原冻结内容并校验原绑定、资源归属、目标版本和计划摘要。
+- 预约侧第一步：`AppointmentCoordinator.recover` 从 `ord_appointment_command` 选原变更当前尚未对账的唯一已绑定命令，核对绑定再调用 `ResourceBookingPort.reconcileOriginal`。即使旧操作行的回执副本丢失，仍可对账这条已落宿主终态的命令。外部部署仍通过默认方法沿用原绑定查询。
+- 验证：商户模块 29 项定向回归通过。原子事务夹具接真实统一防重实现及隔离的测试 schema，覆盖回执缺失、写回执行失败、业务拒绝存真回执但回滚 SQL、并发同命令、换摘要拒绝及紧凑回执。美业在独立本机 MySQL 9.7 实例运行 `AppointmentBusinessIT` 和 `AppointmentRevisionPersistenceIT` 共 32 项通过，新增用例复现了旧回执副本为空时无法对账，修复后用原命令回执成功对账。
+- 剩余依赖：`ResourceBookingServiceImpl` 的实际受理、执行、占用版本及 `reconcileHold` 仍走旧 Mapper，尚未接到此事务边界。预约提交防重和恢复扫描仍用旧操作记录，需继续迁往统一防重和修订。当前未启用 81 配置，未部署、未新增表；只读查库 Oscar 有效预约 0 笔。
+
 ## §3 选型
 
 | 方案 | 结论 |

@@ -80,11 +80,22 @@ public final class AppointmentCoordinator {
     }
     /** Startup recovery only reads committed original outcomes; never reconstitutes actor credentials. */
     public void recover(BtyAppointmentOperation op) {
-        if (op.getReceipt() == null) { return; }
-        var bound = db.json.readValue(op.getReceipt(), ResourceBookingPort.Receipt.class);
-        var result = owner.getObject().reconcile(bound.binding()).orElse(null);
+        var pending = db.read(() -> db.commands.selectByChange(op.getEntityNo(), op.getStoreNo(),
+                op.getOperationNo())).stream()
+                .filter(command -> !settled(command) && command.getReceipt() != null).toList();
+        if (pending.isEmpty()) { return; }
+        AppointmentPersistence.require(pending.size() == 1);
+        var command = pending.getFirst();
+        var request = db.json.readValue(command.getAcceptPayload(), ResourceBookingPort.Accept.class);
+        var bound = db.json.readValue(command.getReceipt(), ResourceBookingPort.Receipt.class);
+        verify(request, bound);
+        AppointmentPersistence.require(op.getAppointmentNo().equals(command.getAppointmentNo())
+                && command.getCommandNo().equals(bound.binding().commandNo())
+                && command.getCommandHash().equals(bound.binding().commandHash())
+                && command.getPlanHash().equals(bound.binding().planHash()));
+        var result = owner.getObject().reconcileOriginal(bound).orElse(null);
         if (result == null || "ACCEPTED".equals(result.status())) { return; }
-        verify(db.json.readValue(op.getAcceptPayload(), ResourceBookingPort.Accept.class), result);
+        verify(request, result);
         AppointmentPersistence.require(bound.binding().equals(result.binding()));
         finish(op, result, terminalHold(result, true));
     }
@@ -273,8 +284,10 @@ public final class AppointmentCoordinator {
                     receipt.binding().commandNo());
             var op = db.operation(operation.getOperationNo());
             if (settled(command)) { return null; }
-            AppointmentPersistence.require(op.getReceipt() != null
-                    && db.json.readValue(op.getReceipt(), ResourceBookingPort.Receipt.class).binding()
+            AppointmentPersistence.require(command.getReceipt() != null
+                    && op.getOperationNo().equals(command.getChangeNo())
+                    && root.getAppointmentNo().equals(command.getAppointmentNo())
+                    && db.json.readValue(command.getReceipt(), ResourceBookingPort.Receipt.class).binding()
                             .equals(receipt.binding()));
             boolean success = "SUCCEEDED".equals(receipt.status());
             if (BtyAppointmentCommand.BOUND.equals(command.getStatus())) {
