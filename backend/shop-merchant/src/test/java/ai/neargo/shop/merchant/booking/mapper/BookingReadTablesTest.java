@@ -59,7 +59,7 @@ class BookingReadTablesTest {
             assertTrue(routed.contains("a.public_visible=1"), routed);
             return List.of();
         });
-        var port = new ResourceCandidatesPortImpl(null, resources, null, null, null, null, null, null, null);
+        var port = new ResourceCandidatesPortImpl(null, resources, null, null, null, null, null, null, null, emptyProvider());
         var scope = new ResourceBookingPort.Scope("MAIN", "E", "S");
         assertEquals(List.of(), port.candidates(new ResourceCandidatesPort.Query(scope, true, at, 20)));
     }
@@ -88,6 +88,11 @@ class BookingReadTablesTest {
         var port = new PersonnelFactsPortImpl(stores, positions, skills, transactions);
         var facts = port.getBatch(new PersonnelFactsPort.Query("MAIN", "E", "S", Set.of("P"), at));
         assertEquals("A", facts.getFirst().assignmentNo());
+    }
+
+    private static <T> org.springframework.beans.factory.ObjectProvider<T> emptyProvider() {
+        return new org.springframework.beans.factory.support.StaticListableBeanFactory().getBeanProvider(
+                org.springframework.core.ResolvableType.forClass(Object.class));
     }
 
     @Test void resourceReferencesRetainTableAliasWhenNoExplicitAliasIsPresent() {

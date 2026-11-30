@@ -830,6 +830,17 @@
 - 验收按清单 §6。首批增量验证同测试类，完整可约的发布验收必须连同资源容量与命令一起完成。
 - 对账实绩：生产变更仅在上述两个 Port，未改 Mapper 契约或库表；新增的两个入口测试在旧逻辑下因未路由失败。修复后 `BookingReadTablesTest`、`ResourceOccupationGuardTest`、`ResourceOccupationSchemaVerifierCheckClauseTest`、`RsvResourceCreateStoreTest` 合计 16/16。按门店、技师与时间只读查 .61 的目标表，分别回读候选房间、技师以及匹配该 SKU 的有效资格。尚未部署。
 
+### 2.13 81 共用资源事实、容量和预约提交对齐（2026-11-30）
+
+- 沿用 §2.6 方向 A、4-7～4-9 及既有表。第一步从 `rsv_resource`、`rsv_resource_bucket`、`rsv_booking`、`rsv_booking_unit`、`rsv_booking_segment` 实现一致读；同一资源的容量按租户、主体与资源聚合，共享技师不按门店切桶。以 5 分钟 UTC 半开桶读取，关联占用单元核对预留与确认计数，按未结束使用及未完成清洁的永久分段计实际使用；避免把已经投影到桶的实际使用重复加一次。不完整、孤立或不一致的证据维持不可用。
+- 第二步按资源命令现有受理、授权、执行、回执、恢复协议对齐写入。交易库的 `rsv_booking.current_key` 仲裁同一来源的当前占用；继续使用根锁与容量校验，锁定全部计划后一次事务改写占用、桶与单元。命令受理与终态回执须保存于既有存储并验证同事务提交，不从当前占用反推历史回执。
+- 第三步将预约提交、改约、取消和恢复从旧操作行迁到修订、资源命令与现有防重能力，保留同键重放、许可一次与补偿恢复。资源写入和预约恢复一起通过后再发布 81。
+- 读路径回归先覆盖跨店 STAFF、过期但未释放的预留、未清洁段、重复计数、破损单位或不完整证据。写入验证补充同资源并发、同源并发、换约和中断后恢复；现场再用 Oscar 测试时段提交不收款预约并回读。
+- **读路径实现**：`RsvResourceCapacityRead` 走门店交易连接的只读一致快照，供 `ResourceFactsPortImpl` 与 `ResourceCandidatesPortImpl.capacity` 共用。由 `shop.booking.rsv-canonical.enabled` 控制，默认关闭。改约的原占用抵扣需同时验证原命令与当前占用，暂不开放该分支。测试夹具覆盖跨店、过期仍未释放、同桶从实际使用转入清洁、无投影的清洁、孤立单元、不一致计数、缺终态时间、关闭桶。含现有回归共 22 项通过。 宿主 `ArchitectureTest` 27 项中 25 项通过、1 项跳过、1 项失败，失败为网关既有全限定类名检查。报出的七个源码文件均与本批变更前逐字一致。
+- **写路径差异**：.61 只读确认 `n_trade_full.rsv_booking.current_key` 的唯一索引、`ord_appointment_revision` 和 `ord_appointment_command` 可用，`n_platform.sys_idempotent` 也已有请求键与端点唯一索引。旧宿主 `ResourceCommandServiceImpl` 把命令原文、摘要、版本、终态回执写 `mch_resource_command`，并与 `mch_booking_owner` 的推进一起提交；`ResourceBookingServiceImpl` 和 `reconcileHold` 还会读取旧占用上的版本及计划摘要。对齐需让宿主回执与占用效果同事务生效，按原命令回读，同时验证旧占用版本与计划摘要可由既有持久化证据恢复。只更新 `rsv_booking.current_key` 无法替代这些证据。
+- **预约恢复差异**：`AppointmentRecovery` 仍扫描旧操作表的 PENDING 和租约，`AppointmentPreparation`、`AppointmentCoordinator` 仍读写旧操作。既有 `AppointmentArrangementMapper.claimDue` 已支持到期修订的 `FOR UPDATE SKIP LOCKED`。待改为短交易领取修订、由冻结的原命令查询终态、按修订版本落账，并回归宿主提交后响应丢失的情形。
+- **部署状态**：读路径能在本地运行。宿主写入与预约重放尚未对齐，81 保持已发布版本。没有执行 DDL、提交预约或收款。
+
 ## §3 选型
 
 | 方案 | 结论 |

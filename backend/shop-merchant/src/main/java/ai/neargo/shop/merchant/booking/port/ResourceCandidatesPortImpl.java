@@ -1,6 +1,8 @@
 package ai.neargo.shop.merchant.booking.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
 import ai.neargo.shop.merchant.booking.mapper.BookingReadTables;
 import ai.neargo.shop.merchant.booking.policy.ResourceOccupationGuard;
@@ -18,6 +20,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -33,11 +36,12 @@ public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldMapper holds;
     private final ResourceBookingPort booking;
     private final MerchantMappers.MchStoreMapper stores;
+    private final RsvResourceCapacityRead canonical;
     public ResourceCandidatesPortImpl(ResourceOccupationGuard occupations, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources,
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceBucketMapper buckets, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldUnitMapper units,
             ResourceFactsPort facts, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper owners,
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldMapper holds, ResourceBookingPort booking,
-            MerchantMappers.MchStoreMapper stores) {
+            MerchantMappers.MchStoreMapper stores, ObjectProvider<RsvResourceCapacityRead> canonical) {
         this.occupations = occupations;
         this.resources = resources;
         this.buckets = buckets;
@@ -47,6 +51,7 @@ public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
         this.holds = holds;
         this.booking = booking;
         this.stores = stores;
+        this.canonical = canonical.getIfAvailable();
     }
     @Override
     public List<ResourceFactsPort.ResourceFact> candidates(Query query) {
@@ -66,6 +71,9 @@ public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
         return DataScopeContext.executeWithoutScope(() -> {
             var scope = stores.selectActiveScope(s.tenantNo(), s.entityNo(), s.storeNo());
             if (scope == null) { throw new IllegalArgumentException("unknown scoped resource owner"); }
+            if (canonical != null) {
+                return canonicalCapacity(query);
+            }
             boolean nativeAvailable = occupations.inspect(scope);
             if (units.hasBookingOrphans(scope)) { throw new IllegalStateException("resource allocation needs repair"); }
             var known = facts.getBatch(new ResourceFactsPort.Query(s.tenantNo(), s.entityNo(), s.storeNo(),
@@ -130,6 +138,22 @@ public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
             return List.copyOf(result);
         });
     }
+    private List<Capacity> canonicalCapacity(CapacityQuery query) {
+        if (query.replacement() != null) {
+            // Canonical replacement needs original command evidence and the current hold together.
+            throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+        }
+        var scope = query.scope();
+        return canonical.snapshot(() -> {
+            var known = facts.getBatch(new ResourceFactsPort.Query(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                    query.resourceNos(), query.factAt()));
+            if (known.size() != query.resourceNos().size()) {
+                throw new IllegalArgumentException("unknown scoped resources");
+            }
+            return canonical.capacity(scope.tenantNo(), scope.entityNo(), known, query.from(), query.to());
+        });
+    }
+
     private Map<String, Long> replacementUnits(CapacityQuery query, ResourceCommandScopeRow scope) {
         if (query.replacement() == null) { return Map.of(); }
         var replacement = query.replacement();
