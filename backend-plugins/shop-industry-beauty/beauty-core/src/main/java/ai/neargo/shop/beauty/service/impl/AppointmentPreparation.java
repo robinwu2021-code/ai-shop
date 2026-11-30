@@ -517,12 +517,23 @@ public final class AppointmentPreparation {
                 && outer.getStoreNo().equals(op.getStoreNo()) && p.appointmentNo().equals(op.getAppointmentNo())
                 && p.appointmentNo().equals(outer.getAppointmentNo()) && p.previewNo().equals(op.getPreviewNo())
                 && p.appointmentOperationNo().equals(op.getOperationNo())
-                && IdempotencyScope.requestHash(p.appointmentKey()).equals(op.getKeyHash())
-                && p.appointmentRequestHash().equals(op.getRequestHash())
+                && verifiesWalkInRequest(outer, p, op)
                 && request.frozenPayload().equals(p.matched().plan())
                 && request.sourceNo().equals(p.appointmentNo()));
         return op;
     }
+    private boolean verifiesWalkInRequest(BtyReceptionOperation outer, WalkInPayload payload,
+            BtyAppointmentOperation op) {
+        if (!db.revisionOperation(op.getOperationNo())) {
+            return IdempotencyScope.requestHash(payload.appointmentKey()).equals(op.getKeyHash())
+                    && payload.appointmentRequestHash().equals(op.getRequestHash());
+        }
+        String key = IdempotencyScope.requestHash("BEAUTY_WALK_IN_CREATE_V1", outer.getDerivedKeyHash());
+        String hash = IdempotencyScope.requestHash("BEAUTY_WALK_IN_CREATE_V1", outer.getOperationNo(),
+                outer.getRequestHash(), payload.previewNo(), payload.matched().plan());
+        return key.equals(payload.appointmentKey()) && hash.equals(payload.appointmentRequestHash());
+    }
+
     private BtyAppointment createRoot(BtyAppointmentArrangement p) {
         return createRoot(p, BizKey.next("BTA"));
     }

@@ -7,7 +7,9 @@ import ai.neargo.shop.beauty.entity.BtyAppointmentOperation;
 import ai.neargo.shop.beauty.entity.BtyAppointmentCommand;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ReceptionAccess;
+import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.resource.ResourceBookingPort;
@@ -138,7 +140,7 @@ public final class AppointmentCoordinator {
         finish(op, result, terminalHold(result, true));
     }
     /** Proves a user-coordinated release of the original hold without creating another command. */
-    public ResourceBookingPort.Hold releasedHold(BtyAppointmentOperation release, String expectedHoldNo) {
+    public ResourceBookingPort.Receipt releasedHold(BtyAppointmentOperation release, String expectedHoldNo) {
         access.root(db.root(release.getAppointmentNo()), true);
         var receipt = verifiedReceipt(release, true);
         var request = db.json.readValue(release.getAcceptPayload(), ResourceBookingPort.Accept.class);
@@ -147,12 +149,21 @@ public final class AppointmentCoordinator {
                 && request.target() != null && expectedHoldNo.equals(request.target().holdNo()));
         var hold = terminalHold(receipt, false);
         AppointmentPersistence.require(expectedHoldNo.equals(hold.holdNo()) && "RELEASED".equals(hold.status()));
-        return hold;
+        return receipt;
     }
     /** Reuses the resource protocol verifier before a reception may project its linked operation. */
     ResourceBookingPort.Receipt verifiedReceipt(BtyAppointmentOperation op, boolean terminal) {
         AppointmentPersistence.require(op.getReceipt() != null);
-        var receipt = db.json.readValue(op.getReceipt(), ResourceBookingPort.Receipt.class);
+        var accepted = db.json.readValue(op.getReceipt(), ResourceBookingPort.Receipt.class);
+        var receipt = terminal && db.revisionOperation(op.getOperationNo())
+                ? owner.getObject().reconcileOriginal(accepted)
+                        .orElseThrow(() -> BizException.of(ErrorCode.CONFLICT))
+                : accepted;
+        verifyPersistedReceipt(op, receipt, terminal);
+        return receipt;
+    }
+
+    void verifyPersistedReceipt(BtyAppointmentOperation op, ResourceBookingPort.Receipt receipt, boolean terminal) {
         verify(db.json.readValue(op.getAcceptPayload(), ResourceBookingPort.Accept.class), receipt);
         var binding = receipt.binding();
         var command = db.read(() -> db.commands.selectOne(Wrappers.<BtyAppointmentCommand>lambdaQuery()
@@ -173,7 +184,6 @@ public final class AppointmentCoordinator {
                             ResourceCommandFactsPort.Status.valueOf(receipt.status()), receipt.revision(),
                             receipt.resultPayload(), receipt.rejectionCode())));
         }
-        return receipt;
     }
     /** Ownership and the exact successful arrangement select the only hold capacity may exclude. */
     public ResourceCandidatesPort.Replacement replacement(BtyAppointment root) {

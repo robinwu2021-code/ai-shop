@@ -89,7 +89,8 @@ public final class ReceptionCoordinator {
             var identity = req.customerRef() == null ? identities.guest(entity, store, req.guestNo())
                     : new VerifiedIdentity("USER", identities.customer(entity, store, req.customerRef()));
             op = preparations.begin(entity, store, actor, "BAPI-048", key, hash, identity,
-                    new WalkInPayload(1, BizKey.next("BTA"), BizKey.next("BTPR"), BizKey.next("BTOP"),
+                    new WalkInPayload(1, BizKey.next("BTA"), BizKey.next("BTPR"),
+                            BizKey.next(db.submission == null ? "BTOP" : AppointmentSubmissionReceipts.PREFIX),
                             req.items(), req.assignments(), req.startAt(), null, null,
                             IdempotencyScope.requestHash("BEAUTY_WALK_IN_CREATE_V1",
                                     ReceptionPreparation.derived(entity, store, "BAPI-048", key)), null, null, null, null));
@@ -141,11 +142,12 @@ public final class ReceptionCoordinator {
                 if ("REJECTED".equals(linked.getState())) { return rejectWalkIn(op); }
                 if (!"SUCCEEDED".equals(linked.getState())) { return walkInView(op); }
                 final var active = op;
+                var receipt = appointments.verifiedReceipt(linked, true);
                 op = steps.advance(active, java.util.Set.of(BtyReceptionOperation.RESOURCE_PENDING), () -> {
                     var root = db.lock(scoped(entity, store, active.getAppointmentNo()));
                     var current = db.gateForUpdate(root);
                     var original = appointmentPreparation.linkedReception(active);
-                    var receipt = appointments.verifiedReceipt(original, true);
+                    appointments.verifyPersistedReceipt(original, receipt, true);
                     AppointmentPersistence.require("SUCCEEDED".equals(receipt.status())
                             && "CONFIRM".equals(receipt.binding().action()) && "SUCCEEDED".equals(original.getState())
                             && "CONFIRMED".equals(root.getStatus()) && root.getHoldNo() != null && current.getOperationNo() == null);
@@ -220,15 +222,14 @@ public final class ReceptionCoordinator {
         var request = db.json.readValue(linked.getAcceptPayload(), ResourceBookingPort.Accept.class);
         AppointmentPersistence.require(request.target() != null && "CONFIRM".equals(request.action()));
         String holdNo = request.target().holdNo();
-        var release = db.read(() -> db.operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
-                .eq(BtyAppointmentOperation::getTenantNo, observed.getTenantNo())
-                .eq(BtyAppointmentOperation::getEntityNo, observed.getEntityNo())
-                .eq(BtyAppointmentOperation::getStoreNo, observed.getStoreNo())
-                .eq(BtyAppointmentOperation::getAppointmentNo, observed.getAppointmentNo())
-                .eq(BtyAppointmentOperation::getAction, "CANCEL").eq(BtyAppointmentOperation::getState, "SUCCEEDED")
-                .orderByDesc(BtyAppointmentOperation::getId).last("LIMIT 1")));
+        var release = releasedWalkInOperation(observed, linked);
         if (release == null) { return walkInFailure(observed, "RESOURCE_RELEASE_REQUIRED"); }
-        try { appointments.releasedHold(release, holdNo); }
+        ResourceBookingPort.Receipt originalReceipt;
+        ResourceBookingPort.Receipt releaseReceipt;
+        try {
+            originalReceipt = appointments.verifiedReceipt(linked, true);
+            releaseReceipt = appointments.releasedHold(release, holdNo);
+        }
         catch (BizException unproven) {
             if (unproven.errorCode() != ErrorCode.CONFLICT && unproven.errorCode() != ErrorCode.NOT_FOUND) {
                 throw unproven;
@@ -249,7 +250,8 @@ public final class ReceptionCoordinator {
             var current = db.gateForUpdate(root);
             var original = appointmentPreparation.linkedReception(observed);
             var latest = db.operation(release.getOperationNo());
-            appointments.verifiedReceipt(original, true); appointments.verifiedReceipt(latest, true);
+            appointments.verifyPersistedReceipt(original, originalReceipt, true);
+            appointments.verifyPersistedReceipt(latest, releaseReceipt, true);
             AppointmentPersistence.require("RELEASE_REQUIRED".equals(original.getState())
                     && "CANCELLED".equals(root.getStatus()) && holdNo.equals(root.getHoldNo())
                     && "SUCCEEDED".equals(latest.getState())
@@ -266,6 +268,28 @@ public final class ReceptionCoordinator {
             return walkInView(op);
         }, this::walkInView);
     }
+    private BtyAppointmentOperation releasedWalkInOperation(BtyReceptionOperation observed,
+            BtyAppointmentOperation linked) {
+        if (db.revisionOperation(linked.getOperationNo())) {
+            var revision = db.read(() -> db.arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
+                    .eq(BtyAppointmentArrangement::getTenantNo, observed.getTenantNo())
+                    .eq(BtyAppointmentArrangement::getEntityNo, observed.getEntityNo())
+                    .eq(BtyAppointmentArrangement::getStoreNo, observed.getStoreNo())
+                    .eq(BtyAppointmentArrangement::getAppointmentNo, observed.getAppointmentNo())
+                    .eq(BtyAppointmentArrangement::getAction, "CANCEL")
+                    .eq(BtyAppointmentArrangement::getStatus, BtyAppointmentArrangement.CONFIRMED)
+                    .orderByDesc(BtyAppointmentArrangement::getId).last("LIMIT 1")));
+            return revision == null ? null : db.operation(revision.getChangeNo());
+        }
+        return db.read(() -> db.operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
+                .eq(BtyAppointmentOperation::getTenantNo, observed.getTenantNo())
+                .eq(BtyAppointmentOperation::getEntityNo, observed.getEntityNo())
+                .eq(BtyAppointmentOperation::getStoreNo, observed.getStoreNo())
+                .eq(BtyAppointmentOperation::getAppointmentNo, observed.getAppointmentNo())
+                .eq(BtyAppointmentOperation::getAction, "CANCEL").eq(BtyAppointmentOperation::getState, "SUCCEEDED")
+                .orderByDesc(BtyAppointmentOperation::getId).last("LIMIT 1")));
+    }
+
     private WalkInVO rejectWalkIn(BtyReceptionOperation observed) {
         return steps.advance(observed, ACTIVE, () -> {
             var root = db.lock(scoped(observed.getEntityNo(), observed.getStoreNo(), observed.getAppointmentNo()));

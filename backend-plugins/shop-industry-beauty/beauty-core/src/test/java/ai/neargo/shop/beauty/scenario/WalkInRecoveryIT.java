@@ -60,6 +60,50 @@ class WalkInRecoveryIT extends ReceptionFixture {
         return new ReceiveWalkInReq("S", "cr1_" + "c".repeat(43), null,
                 List.of(new AppointmentItemReq("SKU", 1)), List.of(), start);
     }
+    @Test
+    void canonicalWalkInCreatesOneWorkOrderWithoutLegacyAppointmentOperations() {
+        sql.execute("DROP TABLE bty_appointment_operation");
+        business().withPropertyValues("shop.booking.rsv-canonical.enabled=true").run(c -> {
+            login(LoginUser.merchant("A", "operator"));
+            owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
+            var service = c.getBean(ReceptionService.class);
+            var request = walkIn();
+            var first = service.receiveWalkIn("E", "S", "A", request, "CANONICAL-WALKIN");
+            assertThat(first.operationState()).isEqualTo("SUCCEEDED");
+            assertThat(first.workOrder().status()).isEqualTo("OPEN");
+            assertThat(service.receiveWalkIn("E", "S", "A", request, "CANONICAL-WALKIN")).isEqualTo(first);
+            assertThat(sql.queryForList("SELECT status FROM ord_appointment", String.class)).containsExactly("ARRIVED");
+            assertThat(sql.queryForList("SELECT action FROM ord_appointment_command ORDER BY id", String.class))
+                    .containsExactly("RESERVE", "CONFIRM");
+            assertThat(sql.queryForList("SELECT work_order_no FROM bty_work_order", String.class))
+                    .containsExactly(first.workOrder().workOrderNo());
+        });
+    }
+
+    @Test
+    void canonicalWalkInRecoversTheConfirmedOriginalWhenTheResponseWasLost() {
+        sql.execute("DROP TABLE bty_appointment_operation");
+        business().withPropertyValues("shop.booking.rsv-canonical.enabled=true").run(c -> {
+            login(LoginUser.merchant("A", "operator"));
+            owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
+            owner.loseExecuteAction = "CONFIRM";
+            var service = c.getBean(ReceptionService.class);
+            var request = walkIn();
+            var first = service.receiveWalkIn("E", "S", "A", request, "CANONICAL-WALKIN-RECOVERY");
+            assertThat(first.operationState()).isEqualTo("PENDING");
+            sql.update("UPDATE bty_reception_operation SET next_retry_at=? WHERE operation_no=?",
+                    T0, first.operationNo());
+            SecurityContextHolder.clearContext();
+            assertThat(c.getBean(ReceptionRecovery.class).scanReport().attempted()).isOne();
+            login(LoginUser.merchant("A", "operator"));
+            var result = service.receiveWalkIn("E", "S", "A", request, "CANONICAL-WALKIN-RECOVERY");
+            assertThat(result.operationState()).isEqualTo("SUCCEEDED");
+            assertThat(result.operationNo()).isEqualTo(first.operationNo());
+            assertThat(result.appointmentNo()).isEqualTo(first.appointmentNo());
+            assertThat(owner.accepts).hasSize(2);
+        });
+    }
+
     @Test void createCrossingResourceStartCannotAcceptCommand() {
         business().run(c -> {
             login(LoginUser.merchant("A", "operator")); owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
@@ -601,8 +645,13 @@ class WalkInRecoveryIT extends ReceptionFixture {
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_work_order", Integer.class)).isZero();
         });
     }
-    @Test void releasedOriginalHoldClosesRejectedWalkInOnlyAfterVerifiedRelease() {
-        business().run(c -> {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void releasedOriginalHoldClosesRejectedWalkInOnlyAfterVerifiedRelease(boolean canonical) {
+        if (canonical) {
+            sql.execute("DROP TABLE bty_appointment_operation");
+        }
+        business().withPropertyValues("shop.booking.rsv-canonical.enabled=" + canonical).run(c -> {
             login(LoginUser.merchant("A", "operator")); owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
             owner.reject = "CONFIRM";
             var pending = c.getBean(ReceptionService.class).receiveWalkIn("E", "S", "A", walkIn(), "RELEASE-CLOSE");
