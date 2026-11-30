@@ -105,7 +105,8 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
         return canonicalCompletion.find(accepted).orElseGet(() -> {
             var permit = authorizations.authorizeOriginal(binding);
             return switch (binding.action()) {
-                case "RESERVE", "CONFIRM", "REPLACE" -> canonicalCreate.execute(accepted, previousHold, permit);
+                case "RESERVE", "CONFIRM", "REPLACE", START_ACTUAL, END_ACTUAL ->
+                        canonicalCreate.execute(accepted, previousHold, permit);
                 case "RELEASE" -> {
                     if (previousHold == null) {
                         throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);

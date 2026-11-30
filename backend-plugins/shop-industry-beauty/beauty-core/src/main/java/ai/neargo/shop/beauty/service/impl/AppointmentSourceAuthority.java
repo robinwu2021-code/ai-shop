@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.spi.resource.ResourceBookingPort;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
 import java.time.ZoneOffset;
+import org.springframework.beans.factory.ObjectProvider;
 
 /** The provider only trusts receipt bindings committed by the coordinator; public Binding input cannot create
  * intent.
@@ -15,12 +16,22 @@ public final class AppointmentSourceAuthority {
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
     private final ReceptionAccess receptionAccess;
+    private final ObjectProvider<ServiceTaskExecutionServiceImpl> postpaidStarts;
     public AppointmentSourceAuthority(AppointmentPersistence db, AppointmentAccess access,
             ReceptionAccess receptionAccess) {
+        this(db, access, receptionAccess, null);
+    }
+    public AppointmentSourceAuthority(AppointmentPersistence db, AppointmentAccess access,
+            ReceptionAccess receptionAccess, ObjectProvider<ServiceTaskExecutionServiceImpl> postpaidStarts) {
         this.db = db; this.access = access; this.receptionAccess = receptionAccess;
+        this.postpaidStarts = postpaidStarts;
     }
     public ResourceSourceAuthorityPort.Decision decide(ResourceSourceAuthorityPort.Request request, boolean freeze) {
         var b = request.binding();
+        if (ResourceBookingPort.START_ACTUAL.equals(b.action())) {
+            var owner = postpaidStarts == null ? null : postpaidStarts.getIfAvailable();
+            return owner == null ? unknown(b) : owner.authorizePostpaidResourceStart(request, freeze);
+        }
         var root = db.root(b.sourceNo());
         access.source(request, root); // Live owner checks occur before opening local locks.
         AppointmentPersistence.require("MAIN".equals(b.tenantNo()) && "BEAUTY_APPOINTMENT".equals(b.sourceType())

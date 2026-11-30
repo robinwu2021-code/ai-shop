@@ -20,6 +20,7 @@ import ai.neargo.shop.beauty.service.impl.AppointmentRecovery;
 import ai.neargo.shop.beauty.service.impl.AppointmentServiceImpl;
 import ai.neargo.shop.beauty.service.impl.AppointmentSubmissionReceipts;
 import ai.neargo.shop.beauty.service.impl.AppointmentSourceAuthority;
+import ai.neargo.shop.beauty.service.impl.ServiceTaskExecutionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ReceptionCoordinator;
 import ai.neargo.shop.beauty.service.impl.SchedulingReportServiceImpl;
@@ -102,8 +103,8 @@ public class BeautyAppointmentConfiguration {
     }
     @Bean
     AppointmentSourceAuthority appointmentSourceAuthority(AppointmentPersistence db, AppointmentAccess access,
-            ReceptionAccess receptionAccess) {
-        return new AppointmentSourceAuthority(db, access, receptionAccess);
+            ReceptionAccess receptionAccess, ObjectProvider<ServiceTaskExecutionServiceImpl> postpaidStarts) {
+        return new AppointmentSourceAuthority(db, access, receptionAccess, postpaidStarts);
     }
     @Bean
     AppointmentSourceAuthorityPortImpl appointmentSourceAuthorityPortImpl(AppointmentSourceAuthority authority) {

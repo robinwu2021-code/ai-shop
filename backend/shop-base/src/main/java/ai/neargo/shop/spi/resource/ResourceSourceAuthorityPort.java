@@ -29,7 +29,8 @@ public interface ResourceSourceAuthorityPort {
             ResourceSourceAuthorityPort.text(commandNo, 32);
             ResourceSourceAuthorityPort.text(sourceNo, 64);
             if (sourceType == null || !sourceType.matches("[A-Z][A-Z0-9_]{0,31}") || sourceRevision < 0
-                    || !Set.of("RESERVE", "PROTECT", "CONFIRM", "RENEW", "RELEASE", "EXPIRE", "RECONCILE", "REPLACE")
+                    || !Set.of("RESERVE", "PROTECT", "CONFIRM", "RENEW", "RELEASE", "EXPIRE", "RECONCILE", "REPLACE",
+                            ResourceBookingPort.START_ACTUAL, ResourceBookingPort.END_ACTUAL)
                             .contains(action == null ? "" : action)) {
                 throw new IllegalArgumentException("valid source/action/revision required");
             }

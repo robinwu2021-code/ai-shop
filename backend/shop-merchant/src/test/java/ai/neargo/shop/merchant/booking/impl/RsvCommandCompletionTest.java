@@ -14,6 +14,7 @@ import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Decision;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.State;
 import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
 import java.util.List;
+import java.nio.charset.StandardCharsets;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import org.mybatis.spring.SqlSessionTemplate;
@@ -26,8 +27,12 @@ import java.util.function.Supplier;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -71,6 +76,10 @@ class RsvCommandCompletionTest {
                     request_hash VARCHAR(64), UNIQUE(idem_key, endpoint)
                 )
                 """);
+        configureReceipts();
+    }
+
+    private void configureReceipts() throws Exception {
         var config = new MybatisConfiguration();
         config.setMapUnderscoreToCamelCase(true);
         config.addMapper(SysIdempotentMapper.class);
@@ -167,6 +176,160 @@ class RsvCommandCompletionTest {
     }
 
     @Test
+    void actualStartAndEndMoveTheSameHoldAndReplayTheOriginalReceipts() {
+        newBookingFixture();
+        jdbc.execute("ALTER TABLE trade_fixture.rsv_booking ADD ended_at TIMESTAMP");
+        for (String field : List.of("segment_no VARCHAR", "logical_demand_no VARCHAR", "previous_segment_no VARCHAR", "personnel_no VARCHAR",
+                "source_group_ref VARCHAR", "role_slot VARCHAR", "qualification_json VARCHAR",
+                "expected_end_at TIMESTAMP", "version BIGINT DEFAULT 0")) {
+            jdbc.execute("ALTER TABLE trade_fixture.rsv_booking_segment ADD " + field);
+        }
+        var writer = newBookingWriter(true);
+        var reserve = newCommand("RESERVE", "APT", "r1", 0, 1, null);
+        var held = writer.execute(reserve, null, permission(reserve));
+        var json = JsonMapper.builder().build();
+        String holdNo = json.readTree(held.resultPayload()).path("holdNo").asString();
+        var confirm = newCommand("CONFIRM", "APT", "c1", 1, 2, new Target(holdNo, 1, 1));
+        var confirmed = writer.execute(confirm, held, permission(confirm));
+        var start = newCommand("START", "APT", "s1", 2, 3, new Target(holdNo, 2, 1));
+        var started = writer.execute(start, confirmed, permission(start));
+        assertEquals("SUCCEEDED", started.status());
+        assertEquals("IN_USE", jdbc.queryForObject("SELECT status FROM trade_fixture.rsv_booking", String.class));
+        assertEquals("CONSUMED", jdbc.queryForObject("SELECT status FROM trade_fixture.rsv_booking_unit", String.class));
+        assertEquals(0, jdbc.queryForObject("SELECT confirmed_qty FROM trade_fixture.rsv_resource_bucket", Integer.class));
+        var finish = newCommand("END", "APT", "e1", 3, 4, new Target(holdNo, 3, 1));
+        var ended = writer.execute(finish, started, permission(finish));
+        assertEquals("SUCCEEDED", ended.status());
+        assertEquals(started, writer.execute(start, confirmed, null));
+        assertEquals(ended, writer.execute(finish, started, null));
+        assertEquals("FINISHED", jdbc.queryForObject("SELECT status FROM trade_fixture.rsv_booking", String.class));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM trade_fixture.rsv_booking_segment WHERE actual_end_at IS NOT NULL
+                """, Integer.class));
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "resource-booking.test.admin-url", matches = "jdbc:mysql://127\\.0\\.0\\.1:.*")
+    void commitsOrRollsBackActualEffectsAndTheirReceiptsAcrossTheNativeSchemas() throws Exception {
+        String url = System.getProperty("resource-booking.test.admin-url");
+        var admin = new JdbcTemplate(new DriverManagerDataSource(url, "root", ""));
+        String suffix = UUID.randomUUID().toString().replace("-", "");
+        String platform = "rsv_platform_" + suffix;
+        String trade = "rsv_trade_" + suffix;
+        admin.execute("CREATE DATABASE " + platform);
+        try {
+            admin.execute("CREATE DATABASE " + trade);
+            try {
+                nativeActualLifecycle(url, platform, trade);
+            } finally {
+                admin.execute("DROP DATABASE " + trade);
+            }
+        } finally {
+            admin.execute("DROP DATABASE " + platform);
+        }
+    }
+
+    private void nativeActualLifecycle(String url, String platform, String trade) throws Exception {
+        source = new DriverManagerDataSource(url.replace("/mysql?", "/" + platform + "?"), "root", "");
+        jdbc = new JdbcTemplate(source);
+        var tradeDdl = new ClassPathResource("db/n_trade/V1__trade_design.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        for (String table : List.of("rsv_resource", "rsv_resource_bucket", "rsv_booking",
+                "rsv_booking_unit", "rsv_booking_segment")) {
+            var statement = Pattern.compile("(?ms)^CREATE TABLE `" + table + "` \\(.*?^\\) ENGINE=[^\\n]*;")
+                    .matcher(tradeDdl);
+            assertTrue(statement.find(), table);
+            jdbc.execute(statement.group().replace("CREATE TABLE `", "CREATE TABLE " + trade + ".`"));
+        }
+        var platformDdl = new ClassPathResource("platform-write-fixture.sql").getContentAsString(StandardCharsets.UTF_8);
+        jdbc.execute(platformDdl.substring(0, platformDdl.indexOf(';')));
+        jdbc.execute("ALTER TABLE sys_idempotent ADD COLUMN request_hash VARCHAR(64)");
+        configureReceipts();
+        jdbc.execute("INSERT INTO " + trade + ".rsv_resource "
+                + "(tenant_no,entity_no,store_no,resource_no,resource_type,name,capacity,status) "
+                + "VALUES ('MAIN','ENTITY','STORE','ROOM','ROOM','QA room',1,'ACTIVE')");
+        var writer = newBookingWriter(true, trade);
+        var reserve = newCommand("RESERVE", "APT", "r1", 0, 1, null);
+        var held = writer.execute(reserve, null, permission(reserve));
+        String hold = JsonMapper.builder().build().readTree(held.resultPayload()).path("holdNo").asString();
+        var confirm = newCommand("CONFIRM", "APT", "c1", 1, 2, new Target(hold, 1, 1));
+        var confirmed = writer.execute(confirm, held, permission(confirm));
+        verifyStartAfterLockWait(trade, hold, confirmed);
+        var start = newCommand("START", "APT", "s1", 2, 3, new Target(hold, 2, 1));
+        jdbc.execute("CREATE TRIGGER " + trade + ".reject_segment BEFORE INSERT ON " + trade
+                + ".rsv_booking_segment FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture rollback'");
+        assertThrows(RuntimeException.class, () -> writer.execute(start, confirmed, permission(start)));
+        assertTrue(receipts.find(start).isEmpty());
+        assertEquals(1, jdbc.queryForObject("SELECT confirmed_qty FROM " + trade + ".rsv_resource_bucket", Integer.class));
+        assertEquals("CONFIRMED", jdbc.queryForObject("SELECT status FROM " + trade + ".rsv_booking_unit", String.class));
+        jdbc.execute("DROP TRIGGER " + trade + ".reject_segment");
+        var started = writer.execute(start, confirmed, permission(start));
+        assertEquals("SUCCEEDED", started.status());
+        assertEquals(0, jdbc.queryForObject("SELECT confirmed_qty FROM " + trade + ".rsv_resource_bucket", Integer.class));
+        jdbc.update("INSERT INTO " + trade + ".rsv_resource "
+                + "(tenant_no,entity_no,store_no,resource_no,resource_type,name,capacity,status) "
+                + "VALUES ('MAIN','ENTITY','STORE','ROOM2','ROOM','Successor room',1,'ACTIVE')");
+        jdbc.update("UPDATE " + trade + ".rsv_booking_segment SET actual_end_at=actual_start_at");
+        jdbc.update("""
+                INSERT INTO %1$s.rsv_booking_segment (tenant_no,entity_no,occupation_no,segment_no,logical_demand_no,
+                    previous_segment_no,resource_no,source_group_ref,role_slot,qty,qualification_json,
+                    actual_start_at,expected_end_at)
+                SELECT tenant_no,entity_no,occupation_no,'SUCCESSOR',logical_demand_no,segment_no,'ROOM2',
+                    source_group_ref,role_slot,qty,qualification_json,actual_end_at,expected_end_at
+                FROM %1$s.rsv_booking_segment WHERE occupation_no=?
+                """.formatted(trade), hold);
+        var end = newCommand("END", "APT", "e1", 3, 4, new Target(hold, 3, 1));
+        var finished = writer.execute(end, started, permission(end));
+        assertEquals("SUCCEEDED", finished.status());
+        assertEquals(started, writer.execute(start, confirmed, null));
+        assertEquals(finished, writer.execute(end, started, null));
+        assertEquals("FINISHED", jdbc.queryForObject("SELECT status FROM " + trade + ".rsv_booking", String.class));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM " + trade
+                + ".rsv_booking_segment WHERE actual_end_at IS NOT NULL", Integer.class));
+    }
+
+    private void verifyStartAfterLockWait(String trade, String hold, Receipt confirmed) throws Exception {
+        var time = new AtomicReference<>(Instant.parse("2026-12-01T02:00:00Z"));
+        var clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(ignored -> time.get());
+        var writer = newBookingWriter(true, trade, clock);
+        var start = newCommand("START", "APT", "lock-wait", 2, 3, new Target(hold, 2, 1));
+        var permit = new Decision(start.binding(), State.AUTHORIZED, "D", "F", 1L,
+                Instant.parse("2026-12-01T01:59:30Z"), Instant.parse("2026-12-01T02:10:00Z"), null);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            java.util.concurrent.Future<Receipt> pending;
+            try (var lock = source.getConnection()) {
+                lock.setAutoCommit(false);
+                try (var statement = lock.createStatement()) {
+                    statement.executeQuery("SELECT hold_no FROM " + trade + ".rsv_booking FOR UPDATE").close();
+                }
+                pending = pool.submit(() -> writer.execute(start, confirmed, permit));
+                try {
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                    boolean waiting = false;
+                    while (System.nanoTime() < deadline && !pending.isDone()) {
+                        int waiters = jdbc.queryForObject("""
+                                SELECT COUNT(*) FROM information_schema.INNODB_TRX
+                                WHERE TRX_STATE='LOCK WAIT' AND TRX_QUERY LIKE ?
+                                """, Integer.class, "%SELECT hold_no FROM%" + trade + "%rsv_booking%");
+                        if (waiters == 1) {
+                            waiting = true;
+                            break;
+                        }
+                        Thread.sleep(100);
+                    }
+                    assertTrue(waiting, "start must wait for the actual booking root lock");
+                    time.set(Instant.parse("2026-12-01T02:05:00Z"));
+                } finally {
+                    lock.rollback();
+                }
+            }
+            assertEquals("ACTUAL_OUTSIDE_BOOKING", pending.get(5, TimeUnit.SECONDS).rejectionCode());
+        }
+        assertEquals("CONFIRMED", jdbc.queryForObject("SELECT status FROM " + trade + ".rsv_booking", String.class));
+    }
+
+    @Test
     void concurrentReservationsCannotBothUseTheLastCanonicalBucket() throws Exception {
         newBookingFixture();
         var writer = newBookingWriter(true);
@@ -247,14 +410,21 @@ class RsvCommandCompletionTest {
     }
 
     private RsvCreateOrConfirm newBookingWriter(boolean open) {
+        return newBookingWriter(open, "trade_fixture");
+    }
+
+    private RsvCreateOrConfirm newBookingWriter(boolean open, String schema) {
+        return newBookingWriter(open, schema, Clock.fixed(Instant.parse("2026-12-01T02:00:00Z"), ZoneOffset.UTC));
+    }
+
+    private RsvCreateOrConfirm newBookingWriter(boolean open, String schema, Clock clock) {
         var json = JsonMapper.builder().build();
         ScheduleWindowsPort schedules = q -> open ? q.resourceNos().stream().map(resource ->
                 new ScheduleWindowsPort.Window(resource, "STORE", "ACTIVE_ASSIGNMENT", q.startAt(), q.endAt(), List.of("weekly")))
                 .toList() : List.of();
-        var clock = Clock.fixed(Instant.parse("2026-12-01T02:00:00Z"), ZoneOffset.UTC);
-        var lookup = new RsvHoldLookup(source, receipts, json, "trade_fixture");
-        var releases = new RsvHoldRelease(source, receipts, lookup, json, clock, "trade_fixture");
-        return new RsvCreateOrConfirm(source, receipts, lookup, releases, schedules, json, clock, "trade_fixture");
+        var lookup = new RsvHoldLookup(source, receipts, json, schema);
+        var releases = new RsvHoldRelease(source, receipts, lookup, json, clock, schema);
+        return new RsvCreateOrConfirm(source, receipts, lookup, releases, schedules, json, clock, schema);
     }
 
     private void newBookingFixture() {

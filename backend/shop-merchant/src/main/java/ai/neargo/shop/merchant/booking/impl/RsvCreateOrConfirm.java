@@ -3,11 +3,13 @@ package ai.neargo.shop.merchant.booking.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.merchant.booking.policy.ResourceDemandNormalizer;
 import ai.neargo.shop.merchant.booking.policy.ResourceDemandNormalizer.Plan;
 import ai.neargo.shop.merchant.booking.policy.ResourceDemandNormalizer.Unit;
 import ai.neargo.shop.merchant.booking.policy.ResourcePlanCodec;
 import ai.neargo.shop.merchant.booking.port.RsvResourceCapacityRead;
+import ai.neargo.shop.spi.resource.ResourceBookingPort;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Hold;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Receipt;
 import ai.neargo.shop.spi.resource.ResourceFactsPort.ResourceFact;
@@ -18,8 +20,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +40,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
-/** Resource-owner reservation and confirmation under canonical roots and a committed source permit. */
+/** Canonical reservation and actual occupation under a committed source permit. */
 @Component
 @ConditionalOnProperty(name = "shop.booking.rsv-canonical.enabled", havingValue = "true")
 public final class RsvCreateOrConfirm {
@@ -74,22 +78,212 @@ public final class RsvCreateOrConfirm {
     public Receipt execute(Receipt accepted, Receipt previous, Decision permit) {
         String action = accepted.binding().action();
         if ("RESERVE".equals(action) ? accepted.target() != null || accepted.expectedOwnerVersion() != 0
-                : !List.of("CONFIRM", "REPLACE").contains(action) || accepted.target() == null) {
-            throw new IllegalArgumentException("bound reservation, confirmation or replacement required");
+                : !List.of("CONFIRM", "REPLACE", ResourceBookingPort.START_ACTUAL, ResourceBookingPort.END_ACTUAL)
+                        .contains(action) || accepted.target() == null) {
+            throw new IllegalArgumentException("bound canonical reservation or occupation required");
         }
         return completion.completeAuthorized(accepted, permit, clock, () -> {
             try {
-                return mutate(accepted, previous);
+                return switch (action) {
+                    case ResourceBookingPort.START_ACTUAL -> actual(accepted, previous, true);
+                    case ResourceBookingPort.END_ACTUAL -> actual(accepted, previous, false);
+                    default -> mutate(accepted, previous);
+                };
             } catch (Rejected rejected) {
                 return outcome(accepted, "REJECTED", Map.of("code", rejected.code), rejected.code);
             }
         });
     }
 
+    private Receipt actual(Receipt accepted, Receipt previous, boolean starting) {
+        var binding = accepted.binding();
+        var target = accepted.target();
+        String priorState = starting ? "CONFIRMED" : "IN_USE";
+        String nextState = starting ? "IN_USE" : "FINISHED";
+        if (previous == null || !accepted.ownerNo().equals(previous.ownerNo())
+                || !accepted.frozenPayload().equals(previous.frozenPayload())) {
+            throw unavailable();
+        }
+        var original = previous.binding();
+        if (!binding.tenantNo().equals(original.tenantNo()) || !binding.entityNo().equals(original.entityNo())
+                || !binding.storeNo().equals(original.storeNo()) || !binding.sourceType().equals(original.sourceType())
+                || !binding.sourceNo().equals(original.sourceNo()) || binding.sourceRevision() < original.sourceRevision()
+                || (starting ? !List.of("CONFIRM", "REPLACE").contains(original.action())
+                        : !ResourceBookingPort.START_ACTUAL.equals(original.action()))) {
+            throw unavailable();
+        }
+        var hold = lookup.find(previous, target.holdNo());
+        if (!priorState.equals(hold.status()) || target.holdVersion() != hold.version()
+                || target.leaseRevision() != hold.leaseRevision() || accepted.expectedOwnerVersion() != hold.ownerVersion()) {
+            throw unavailable();
+        }
+        var params = scope(accepted);
+        params.put("hold", hold.holdNo());
+        params.put("version", hold.version());
+        params.put("priorState", priorState);
+        one(jdbc.queryForList(sql("""
+                SELECT hold_no FROM %1$srsv_booking
+                WHERE tenant_no=:tenant AND entity_no=:entity AND store_no=:store AND hold_no=:hold
+                  AND source_type=:sourceType AND source_no=:sourceNo AND status=:priorState
+                  AND version=:version AND is_current=1 AND deleted=0
+                FOR UPDATE
+                """), params, String.class).size());
+        var frozen = ResourcePlanCodec.decode(accepted.frozenPayload());
+        var currentSegments = starting ? List.<ActualSegment>of() : currentSegments(params, frozen, hold.holdNo());
+        var resources = (starting ? frozen.demands().stream().map(ResourceDemandNormalizer.Demand::resourceNo)
+                : currentSegments.stream().map(ActualSegment::resource)).collect(Collectors.toSet());
+        var facts = lockResources(params, resources, starting);
+        var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+        params.put("at", utc(now));
+        if (starting) {
+            startActual(params, hold, now, frozen, facts);
+        } else {
+            finishActual(params, currentSegments);
+        }
+        long version = Math.incrementExact(hold.version());
+        params.put("nextVersion", version);
+        params.put("nextState", nextState);
+        params.put("current", starting ? 1 : 0);
+        String timestamp = starting ? "execution_started_at" : "ended_at";
+        one(jdbc.update("""
+                UPDATE %1$srsv_booking SET status=:nextState,version=:nextVersion,is_current=:current,%2$s=:at
+                WHERE tenant_no=:tenant AND entity_no=:entity AND store_no=:store AND hold_no=:hold
+                  AND status=:priorState AND version=:version AND is_current=1 AND deleted=0 AND %2$s IS NULL
+                """.formatted(schema, timestamp), params));
+        return outcome(accepted, "SUCCEEDED", Map.of("holdNo", hold.holdNo(), "status", nextState,
+                "holdVersion", version, "leaseRevision", hold.leaseRevision(),
+                "ownerRevision", Math.incrementExact(hold.ownerVersion()), "actualAt", now.toString()), null);
+    }
+
+    private void startActual(Map<String, Object> params, Hold hold, Instant now,
+            ResourcePlanCodec.FrozenPlan frozen, Map<String, ResourceFact> facts) {
+        var demands = frozen.demands();
+        if (demands.stream().anyMatch(d -> d.intervals().size() != 1 || now.isBefore(d.intervals().getFirst().startAt())
+                || !now.isBefore(d.intervals().getFirst().endAt()))) {
+            throw new Rejected("ACTUAL_OUTSIDE_BOOKING");
+        }
+        var plan = ResourceDemandNormalizer.normalize(demands, List.copyOf(facts.values()));
+        var earliest = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::startAt)
+                .min(Instant::compareTo).orElseThrow();
+        var last = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
+                .max(Instant::compareTo).orElseThrow();
+        // Admission checks the full retained arrangement, even when service starts partway through it.
+        qualify(params, frozen, plan, facts, earliest, last);
+        verifyUnits(params, plan, "CONFIRMED");
+        var available = capacity.underResourceLocks((String) params.get("tenant"), (String) params.get("entity"),
+                List.copyOf(facts.values()), earliest, last).stream().collect(Collectors.toMap(
+                        slot -> new Slot(slot.resourceNo(), slot.from()), slot -> slot));
+        for (var demand : plan.buckets()) {
+            var slot = available.get(new Slot(demand.resourceNo(), demand.startAt()));
+            if (slot == null || !slot.to().equals(demand.endAt())) throw unavailable();
+            if (slot.used() > slot.capacity() || !isOpen(params, demand.resourceNo(), utc(demand.startAt()))) {
+                throw new Rejected("CAPACITY_UNAVAILABLE");
+            }
+            params.put("quantity", demand.quantity());
+            one(jdbc.update(sql("""
+                    UPDATE %1$srsv_resource_bucket SET confirmed_qty=confirmed_qty-:quantity,version=version+1
+                    WHERE tenant_no=:tenant AND entity_no=:entity AND resource_no=:resource AND start_at=:from
+                      AND confirmed_qty>=:quantity AND status='OPEN' AND deleted=0
+                    """), params));
+        }
+        int changed = jdbc.update(sql("""
+                UPDATE %1$srsv_booking_unit SET status='CONSUMED',consumed_at=:at,version=version+1
+                WHERE tenant_no=:tenant AND entity_no=:entity AND store_no=:store AND hold_no=:hold
+                  AND status='CONFIRMED' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
+                """), params);
+        if (changed != plan.units().size()) throw unavailable();
+        var qualifications = frozen.qualifications().stream().collect(Collectors.groupingBy(
+                q -> new Group(q.resourceNo(), q.sourceLineRef())));
+        // Actual segments are the time-based capacity authority. Bucket confirmation is removed
+        // when consumed. The capacity reader derives actual use from the open segment.
+        for (var demand : demands) {
+            var fact = facts.get(demand.resourceNo());
+            var number = segmentNo(hold.holdNo(), demand);
+            params.put("segment", number);
+            params.put("resource", fact.resourceNo());
+            params.put("personnel", fact.personnelNo());
+            params.put("role", fact.resourceType().name());
+            params.put("group", demand.sourceLineRef());
+            params.put("quantity", demand.quantity());
+            params.put("expectedEnd", utc(demand.intervals().getFirst().endAt()));
+            params.put("qualification", json.writeValueAsString(
+                    qualifications.getOrDefault(new Group(demand.resourceNo(), demand.sourceLineRef()), List.of())));
+            one(jdbc.update(sql("""
+                    INSERT INTO %1$srsv_booking_segment (tenant_no,entity_no,occupation_no,segment_no,
+                        logical_demand_no,resource_no,personnel_no,source_group_ref,role_slot,qty,
+                        qualification_json,actual_start_at,expected_end_at,deleted)
+                    VALUES (:tenant,:entity,:hold,:segment,:segment,:resource,:personnel,:group,:role,:quantity,
+                        :qualification,:at,:expectedEnd,0)
+                    """), params));
+        }
+    }
+
+    private List<ActualSegment> currentSegments(Map<String, Object> params, ResourcePlanCodec.FrozenPlan frozen,
+            String holdNo) {
+        var rows = jdbc.query(sql("""
+                SELECT segment_no,logical_demand_no,previous_segment_no,resource_no,source_group_ref,qty,
+                       actual_start_at,actual_end_at
+                FROM %1$srsv_booking_segment
+                WHERE tenant_no=:tenant AND entity_no=:entity AND occupation_no=:hold AND deleted=0
+                LIMIT 10001 FOR UPDATE
+                """), params, (rs, n) -> new ActualSegment(rs.getString("segment_no"), rs.getString("logical_demand_no"),
+                rs.getString("previous_segment_no"), rs.getString("resource_no"), rs.getString("source_group_ref"),
+                rs.getInt("qty"), rs.getObject("actual_start_at", LocalDateTime.class),
+                rs.getObject("actual_end_at", LocalDateTime.class)));
+        if (rows.size() > 10000) throw unavailable();
+        var groups = rows.stream().collect(Collectors.groupingBy(ActualSegment::demand));
+        List<ActualSegment> current = new ArrayList<>();
+        for (var demand : frozen.demands()) {
+            String firstNo = segmentNo(holdNo, demand);
+            var history = groups.remove(firstNo);
+            if (history == null) throw unavailable();
+            current.add(followSegments(firstNo, demand, history));
+        }
+        if (!groups.isEmpty()) throw unavailable();
+        return current;
+    }
+
+    private static ActualSegment followSegments(String firstNo, ResourceDemandNormalizer.Demand demand,
+            List<ActualSegment> history) {
+        Map<String, ActualSegment> byPrevious = new HashMap<>();
+        for (var segment : history) {
+            if (segment.qty() != demand.quantity() || !demand.sourceLineRef().equals(segment.group())
+                    || segment.start() == null || segment.end() != null && segment.end().isBefore(segment.start())
+                    || byPrevious.putIfAbsent(segment.previous(), segment) != null) {
+                throw unavailable();
+            }
+        }
+        var active = byPrevious.remove(null);
+        if (active == null || !firstNo.equals(active.number()) || !demand.resourceNo().equals(active.resource())) {
+            throw unavailable();
+        }
+        while (active.end() != null) {
+            var successor = byPrevious.remove(active.number());
+            if (successor == null || !active.end().equals(successor.start())) throw unavailable();
+            active = successor;
+        }
+        if (!byPrevious.isEmpty()) throw unavailable();
+        return active;
+    }
+
+    private void finishActual(Map<String, Object> params, List<ActualSegment> currentSegments) {
+        var segments = currentSegments.stream().map(ActualSegment::number).toList();
+        params.put("segments", segments);
+        int changed = jdbc.update(sql("""
+                UPDATE %1$srsv_booking_segment SET actual_end_at=:at,version=version+1
+                WHERE tenant_no=:tenant AND entity_no=:entity AND occupation_no=:hold
+                  AND segment_no IN (:segments) AND deleted=0 AND actual_end_at IS NULL AND actual_start_at<=:at
+                """), params);
+        if (changed != segments.size()) throw unavailable();
+    }
+
+    private static String segmentNo(String hold, ResourceDemandNormalizer.Demand demand) {
+        return "RS" + IdempotencyScope.requestHash(hold, demand.resourceNo(), demand.sourceLineRef()).substring(0, 30);
+    }
+
     private Receipt mutate(Receipt accepted, Receipt previous) {
         var binding = accepted.binding();
-        var params = new HashMap<String, Object>(Map.of("tenant", binding.tenantNo(), "entity", binding.entityNo(),
-                "store", binding.storeNo(), "sourceType", binding.sourceType(), "sourceNo", binding.sourceNo()));
+        var params = scope(accepted);
         boolean replacing = "REPLACE".equals(binding.action());
         boolean newHold = replacing || "RESERVE".equals(binding.action());
         var frozen = ResourcePlanCodec.decode(accepted.frozenPayload());
@@ -150,14 +344,26 @@ public final class RsvCreateOrConfirm {
                 "ownerRevision", Math.incrementExact(accepted.expectedOwnerVersion())), null);
     }
 
+    private static Map<String, Object> scope(Receipt receipt) {
+        var binding = receipt.binding();
+        return new HashMap<>(Map.of("tenant", binding.tenantNo(), "entity", binding.entityNo(),
+                "store", binding.storeNo(), "sourceType", binding.sourceType(), "sourceNo", binding.sourceNo()));
+    }
+
     private Map<String, ResourceFact> lockResources(Map<String, Object> params, Set<String> resources) {
+        return lockResources(params, resources, true);
+    }
+
+    private Map<String, ResourceFact> lockResources(Map<String, Object> params, Set<String> resources,
+            boolean requireActive) {
         Map<String, ResourceFact> rows = new TreeMap<>();
+        params.put("requireActive", requireActive);
         for (String resource : resources.stream().sorted().toList()) {
             params.put("resource", resource);
             var matches = jdbc.query(sql("""
                     SELECT resource_no,resource_type,store_no,personnel_no,name,capacity FROM %1$srsv_resource
                     WHERE tenant_no=:tenant AND entity_no=:entity AND resource_no=:resource AND deleted=0
-                      AND status='ACTIVE' AND open_occupation_no IS NULL
+                      AND (:requireActive=FALSE OR (status='ACTIVE' AND open_occupation_no IS NULL))
                       AND (resource_type='STAFF' OR store_no=:store)
                     FOR UPDATE
                     """), params, (rs, n) -> new ResourceFact(rs.getString("resource_no"),
@@ -316,17 +522,7 @@ public final class RsvCreateOrConfirm {
     }
 
     private void confirm(Map<String, Object> params, Plan plan, long version) {
-        var original = jdbc.query(sql("""
-                SELECT resource_no,source_line_ref,start_at,end_at,qty FROM %1$srsv_booking_unit
-                WHERE tenant_no=:tenant AND entity_no=:entity AND store_no=:store AND hold_no=:hold
-                   AND status='HELD' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
-                LIMIT 10001
-                """), params, (rs, n) -> new Unit(rs.getString("resource_no"), rs.getString("source_line_ref"),
-                rs.getObject("start_at", LocalDateTime.class).toInstant(ZoneOffset.UTC),
-                rs.getObject("end_at", LocalDateTime.class).toInstant(ZoneOffset.UTC), rs.getInt("qty")));
-        if (original.size() != plan.units().size() || !new HashSet<>(original).equals(new HashSet<>(plan.units()))) {
-            throw unavailable();
-        }
+        verifyUnits(params, plan, "HELD");
         for (var demand : plan.buckets()) {
             params.put("resource", demand.resourceNo());
             params.put("from", utc(demand.startAt()));
@@ -356,6 +552,21 @@ public final class RsvCreateOrConfirm {
                    AND source_type=:sourceType AND source_no=:sourceNo AND is_current=1 AND status='HELD'
                    AND version=:version AND deleted=0
                 """), params));
+    }
+
+    private void verifyUnits(Map<String, Object> params, Plan plan, String unitStatus) {
+        params.put("unitStatus", unitStatus);
+        var original = jdbc.query(sql("""
+                SELECT resource_no,source_line_ref,start_at,end_at,qty FROM %1$srsv_booking_unit
+                WHERE tenant_no=:tenant AND entity_no=:entity AND store_no=:store AND hold_no=:hold
+                   AND status=:unitStatus AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
+                LIMIT 10001
+                """), params, (rs, n) -> new Unit(rs.getString("resource_no"), rs.getString("source_line_ref"),
+                rs.getObject("start_at", LocalDateTime.class).toInstant(ZoneOffset.UTC),
+                rs.getObject("end_at", LocalDateTime.class).toInstant(ZoneOffset.UTC), rs.getInt("qty")));
+        if (original.size() != plan.units().size() || !new HashSet<>(original).equals(new HashSet<>(plan.units()))) {
+            throw unavailable();
+        }
     }
 
     private List<String> bucketNos(Map<String, Object> params) {
@@ -401,6 +612,9 @@ public final class RsvCreateOrConfirm {
     private record Slot(String resource, Instant start) {}
 
     private record Group(String resource, String reference) {}
+
+    private record ActualSegment(String number, String demand, String previous, String resource, String group,
+            int qty, LocalDateTime start, LocalDateTime end) {}
 
     private static final class Rejected extends RuntimeException {
         private final String code;

@@ -776,6 +776,41 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
 
     /** 提交与恢复意图；外部权威结果由业务Service验证，不持锁调用外部。 */
     public interface ServiceSubmissionMapper extends IndustryTableMapper<BtyServiceSubmission> {
+        @Update("""
+                UPDATE bty_service_submission SET status='BOUND',frozen_command=#{journal},
+                    version=version+1,updated_at=#{now},updated_by=#{actor}
+                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                    AND submission_no=#{submissionNo} AND action='POST_START' AND status='RECEIVED'
+                    AND deleted=0 AND version=#{version} AND payload_hash=#{payloadHash}
+                """)
+        int recordPostpaidAdmission(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
+                @Param("submissionNo") String submissionNo, @Param("version") long version,
+                @Param("payloadHash") String payloadHash, @Param("journal") String journal,
+                @Param("now") LocalDateTime now, @Param("actor") String actor);
+
+        @Select("""
+                SELECT * FROM bty_service_submission
+                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                  AND work_order_no=#{workOrderNo} AND action='POST_START' AND status='BOUND' AND deleted=0
+                  AND JSON_UNQUOTE(JSON_EXTRACT(frozen_command,'$.resourceStart.binding.commandNo'))=#{commandNo}
+                LIMIT 2
+                """)
+        List<BtyServiceSubmission> findPostpaidStartCommand(@Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo, @Param("workOrderNo") String workOrderNo,
+                @Param("commandNo") String commandNo);
+
+        @Update("""
+                UPDATE bty_service_submission SET frozen_command=#{journal},
+                    version=version+1,updated_at=#{now},updated_by=#{actor}
+                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                    AND submission_no=#{submissionNo} AND action='POST_START' AND status='BOUND'
+                    AND deleted=0 AND version=#{version} AND payload_hash=#{payloadHash}
+                """)
+        int appendPostpaidEvidence(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
+                @Param("submissionNo") String submissionNo, @Param("version") long version,
+                @Param("payloadHash") String payloadHash, @Param("journal") String journal,
+                @Param("now") LocalDateTime now, @Param("actor") String actor);
+
         /** START has its own discriminator and CAS; legacy schema2/3 recovery never consumes it. */
         @Update(
                 """

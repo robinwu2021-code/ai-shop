@@ -4,6 +4,9 @@ import java.util.Optional;
 
 /** Trusted industry-server contract. Source services must verify ownership before calling this owner bridge. */
 public interface ResourceBookingPort {
+    String START_ACTUAL = "START";
+    String END_ACTUAL = "END";
+
     /** Stable key and exact payload must already be committed in source storage before this call. */
     Receipt accept(Actor actor, Accept request);
     Optional<Receipt> query(Actor actor, Scope scope, String commandNo);

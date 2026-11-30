@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import ai.neargo.shop.spi.resource.ResourceBookingPort;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Accept;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Receipt;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Target;
@@ -42,7 +43,8 @@ public final class RsvCommandAcceptance {
         var scope = request.scope();
         var target = request.target();
         boolean reserve = "RESERVE".equals(request.action());
-        if (!List.of("RESERVE", "CONFIRM", "RELEASE", "REPLACE").contains(request.action())
+        if (!List.of("RESERVE", "CONFIRM", "RELEASE", "REPLACE",
+                ResourceBookingPort.START_ACTUAL, ResourceBookingPort.END_ACTUAL).contains(request.action())
                 || request.expectedOwnerVersion() < 0
                 || (reserve ? target != null || request.expectedOwnerVersion() != 0
                         : target == null || target.holdNo() == null || target.holdNo().isBlank()

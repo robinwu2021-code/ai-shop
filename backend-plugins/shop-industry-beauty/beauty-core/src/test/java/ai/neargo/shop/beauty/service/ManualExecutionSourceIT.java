@@ -3,7 +3,10 @@ package ai.neargo.shop.beauty.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
@@ -17,12 +20,16 @@ import ai.neargo.shop.beauty.entity.BtyAppointmentCommand;
 import ai.neargo.shop.beauty.entity.BtySourceObservation;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
+import ai.neargo.shop.beauty.policy.AppointmentAccess;
+import ai.neargo.shop.beauty.policy.ReceptionAccess;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
 import ai.neargo.shop.beauty.policy.ServiceExecutionSchemaVerifier;
 import ai.neargo.shop.beauty.scenario.BeautyIndustryDatabaseIT;
+import ai.neargo.shop.beauty.service.ServiceTaskExecutionService.PostpaidStart;
 import ai.neargo.shop.beauty.service.impl.AppointmentMatching;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.AppointmentSubmissionReceipts;
+import ai.neargo.shop.beauty.service.impl.AppointmentSourceAuthority;
 import ai.neargo.shop.beauty.service.impl.FrozenAppointmentScope;
 import ai.neargo.shop.beauty.service.impl.HoldEvidence;
 import ai.neargo.shop.beauty.service.impl.ServiceExecutionFenceCoordinator;
@@ -43,6 +50,7 @@ import ai.neargo.shop.spi.resource.ResourceCommandFactsPort;
 import ai.neargo.shop.spi.resource.ResourcePlanContract;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
+import ai.neargo.shop.spi.trade.AppointmentPostpaidAdmissionPort;
 import ai.neargo.shop.spi.trade.CheckoutPort;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CustomerParty;
@@ -61,8 +69,10 @@ import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -385,6 +395,94 @@ public class ManualExecutionSourceIT {
             assertThatThrownBy(() -> human("OWNER", "MCH", () -> h.service().freeze(start("OWNER"))))
                     .isInstanceOf(BizException.class);
             assertThat(count("bty_service_execution_fence")).isZero();
+        });
+    }
+
+    @Test
+    void postpaidAdmissionRequiresAssignedSelfAndRetainsOriginalBeforeTradeIo() throws Exception {
+        canonicalReceiptFixture();
+        try (var connection = source.getConnection()) {
+            ScriptUtils.executeSqlScript(connection, new FileSystemResource(
+                    "../../../deploy/ume/beauty-industry-cutover/05-enable-service-postpay.sql"));
+        }
+        sql.update("DELETE FROM bty_trade_binding WHERE task_no='TASK'");
+        sql.update("UPDATE bty_service_task SET binding_revision=0 WHERE task_no='TASK'");
+        sql.update("UPDATE ord_appointment SET work_order_no='WO' WHERE appointment_no='APPOINTMENT'");
+        var request = new PostpaidStart(SCOPE, "WO", "TASK", 0, 1, "post-paid");
+        var owner = mock(AppointmentPostpaidAdmissionPort.class);
+        var calls = new AtomicInteger();
+        var booking = mock(ResourceBookingPort.class);
+        when(booking.usesOriginalTargetEvidence()).thenReturn(true);
+        when(booking.accept(any(), any())).thenAnswer(call -> {
+            var command = call.<ResourceBookingPort.Accept>getArgument(1);
+            assertThat(command.action()).isEqualTo(ResourceBookingPort.START_ACTUAL);
+            var binding = new ResourceSourceAuthorityPort.Binding("MAIN", "E", "S", "ACTUAL",
+                    command.sourceType(), command.sourceNo(), command.sourceRevision(), command.action(),
+                    HASH, ResourcePlanContract.hash(command.frozenPayload()));
+            return new ResourceBookingPort.Receipt(binding, "RESOURCE_OWNER", "ACCEPTED", 1,
+                    command.expectedOwnerVersion(), command.target(), command.frozenPayload(), null, null);
+        });
+        var reply = new AppointmentPostpaidAdmissionPort.Original(
+                "POST_ORDER", "POST_SUB", "ITEM", 42, "POST_UNIT", "POST_BIND", 1, 10000, "TWD");
+        when(owner.admit(any())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_service_submission WHERE action='POST_START'",
+                    Integer.class)).isOne();
+            var admission = call.<AppointmentPostpaidAdmissionPort.Request>getArgument(0);
+            assertThat(admission.taskNo()).isEqualTo("TASK");
+            assertThat(admission.workOrderNo()).isEqualTo("WO");
+            if (calls.incrementAndGet() == 1) throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
+            return reply;
+        });
+        runner().withBean(AppointmentPostpaidAdmissionPort.class, () -> owner)
+                .withBean(ResourceBookingPort.class, () -> booking).run(c -> {
+            var h = harness(c);
+            h.service().setPostpaidAdmissionProvider(c.getBeanProvider(AppointmentPostpaidAdmissionPort.class));
+            h.service().setPostpaidResources(c.getBeanProvider(ResourceBookingPort.class));
+            assertThatThrownBy(() -> human("OWNER", "MCH", () -> h.service().preparePostpaidStart(request)))
+                    .isInstanceOf(BizException.class);
+            verifyNoInteractions(owner);
+            assertThatThrownBy(() -> human("100", "MCH", () -> h.service().preparePostpaidStart(request)))
+                    .isInstanceOf(BizException.class);
+            assertThat(sql.queryForObject("SELECT status FROM bty_service_submission WHERE action='POST_START'",
+                    String.class)).isEqualTo("RECEIVED");
+            var first = human("100", "MCH", () -> h.service().preparePostpaidStart(request));
+            assertThat(first.admission()).isEqualTo(reply);
+            assertThat(sql.queryForObject("SELECT status FROM bty_service_submission WHERE action='POST_START'",
+                    String.class)).isEqualTo("BOUND");
+            assertThat(sql.queryForObject("""
+                    SELECT source_no FROM bty_trade_binding WHERE binding_no='POST_BIND' AND admission_kind='SERVICE_POSTPAY'
+                    """, String.class)).isEqualTo("POST_SUB");
+            assertThat(sql.queryForObject("""
+                    SELECT COUNT(*) FROM bty_source_allocation_guard
+                    WHERE source_no='POST_SUB' AND source_qty=1 AND allocated_qty=1 AND admission_kind='SERVICE_POSTPAY'
+                    """, Integer.class)).isOne();
+            assertThat(sql.queryForObject("SELECT binding_revision FROM bty_service_task WHERE task_no='TASK'",
+                    Long.class)).isEqualTo(1L);
+            assertThat(human("100", "MCH", () -> h.service().preparePostpaidStart(request))).isEqualTo(first);
+            assertThat(calls).hasValue(2);
+            var changed = new PostpaidStart(SCOPE, "WO", "TASK", 0, 1, "other-key");
+            assertThatThrownBy(() -> human("100", "MCH", () -> h.service().preparePostpaidStart(changed)))
+                    .isInstanceOf(BizException.class);
+            var accepted = human("100", "MCH", () -> h.service().acceptPostpaidResourceStart(request));
+            var authority = new ResourceSourceAuthorityPort.Request(accepted.binding(), "100", "MERCHANT", "MCH");
+            var sources = new StaticListableBeanFactory();
+            sources.addBean("postpaidStarts", h.service());
+            var callback = new AppointmentSourceAuthority(h.db(), mock(AppointmentAccess.class),
+                    mock(ReceptionAccess.class), sources.getBeanProvider(ServiceTaskExecutionServiceImpl.class));
+            assertThat(human("100", "MCH", () -> callback.decide(authority, false)).state())
+                    .isEqualTo(ResourceSourceAuthorityPort.State.PENDING);
+            var allowed = human("100", "MCH", () -> callback.decide(authority, true));
+            assertThat(allowed.state()).isEqualTo(ResourceSourceAuthorityPort.State.AUTHORIZED);
+            assertThat(human("100", "MCH", () -> callback.decide(authority, false)))
+                    .isEqualTo(allowed);
+            assertThat(human("100", "MCH", () -> h.service().acceptPostpaidResourceStart(request))).isEqualTo(accepted);
+            removeSelfPermission();
+            assertThatThrownBy(() -> human("100", "MCH", () -> h.service().preparePostpaidStart(request)))
+                    .isInstanceOf(BizException.class);
+            assertThatThrownBy(() -> human("100", "MCH", () -> callback.decide(authority, true)))
+                    .isInstanceOf(BizException.class);
+            assertThat(calls).hasValue(2);
         });
     }
 

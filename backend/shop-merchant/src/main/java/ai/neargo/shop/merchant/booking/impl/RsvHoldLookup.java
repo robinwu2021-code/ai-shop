@@ -2,6 +2,7 @@ package ai.neargo.shop.merchant.booking.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.resource.ResourceBookingPort;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Hold;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Receipt;
 import javax.sql.DataSource;
@@ -49,6 +50,8 @@ public final class RsvHoldLookup {
             case "CONFIRM", "RECONCILE", "REPLACE" -> "CONFIRMED";
             case "RELEASE" -> "RELEASED";
             case "EXPIRE" -> "EXPIRED";
+            case ResourceBookingPort.START_ACTUAL -> "IN_USE";
+            case ResourceBookingPort.END_ACTUAL -> "FINISHED";
             default -> throw unavailable();
         };
         long holdVersion = positive(result, "holdVersion");
@@ -59,7 +62,7 @@ public final class RsvHoldLookup {
                 || ownerRevision - 1 != terminal.expectedOwnerVersion()) {
             throw unavailable();
         }
-        boolean current = !"RELEASED".equals(status) && !"EXPIRED".equals(status);
+        boolean current = !"RELEASED".equals(status) && !"EXPIRED".equals(status) && !"FINISHED".equals(status);
         var rows = jdbc.query(lookup, (rs, n) -> new State(rs.getString("status"), rs.getLong("version"),
                 rs.getObject("is_current", Integer.class)), binding.tenantNo(), binding.entityNo(),
                 binding.storeNo(), binding.sourceType(), binding.sourceNo(), holdNo);
