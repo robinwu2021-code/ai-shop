@@ -3,10 +3,12 @@ package ai.neargo.shop.beauty.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
+import ai.neargo.shop.beauty.entity.BtyAppointmentCommand;
 import ai.neargo.shop.beauty.entity.BtyAppointmentOperation;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.resource.ResourceBookingPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -131,6 +133,21 @@ public final class AppointmentPersistence {
                         number)));
         if (value == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         return value;
+    }
+    BtyAppointmentCommand stageCommand(String changeNo, ResourceBookingPort.Accept request) {
+        var command = new BtyAppointmentCommand();
+        command.setTenantNo(request.scope().tenantNo());
+        command.setEntityNo(request.scope().entityNo());
+        command.setStoreNo(request.scope().storeNo());
+        command.setAppointmentNo(request.sourceNo());
+        command.setChangeNo(changeNo);
+        command.setRequestKey(request.key());
+        command.setAction(request.action());
+        command.setSourceRevision(request.sourceRevision());
+        command.setAcceptPayload(json.writeValueAsString(request));
+        command.setStatus(BtyAppointmentCommand.SENT);
+        require(commands.insert(command) == 1);
+        return command;
     }
     public BtyAppointmentOperation operation(String number) {
         var value = read(() -> operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()

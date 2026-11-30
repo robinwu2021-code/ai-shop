@@ -308,6 +308,7 @@ public final class AppointmentPreparation {
                 revision.getPreviewNo(), revision.getVersion(), root.getAppointmentNo(),
                 db.arrangements.nextRevision(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo()), action,
                 operationNo, now, root.getVersion(), actor.operatorNo(), now) == 1);
+        db.stageCommand(operationNo, request);
         return op;
     }
     /**

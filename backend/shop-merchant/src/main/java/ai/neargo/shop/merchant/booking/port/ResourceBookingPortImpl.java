@@ -5,7 +5,9 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
+import ai.neargo.shop.merchant.booking.impl.RsvCommandAcceptance;
 import ai.neargo.shop.merchant.booking.impl.RsvCommandCompletion;
+import ai.neargo.shop.merchant.booking.impl.RsvCreateOrConfirm;
 import ai.neargo.shop.merchant.booking.impl.RsvHoldLookup;
 import ai.neargo.shop.merchant.booking.impl.RsvHoldRelease;
 import ai.neargo.shop.merchant.booking.policy.ResourceOccupationGuard;
@@ -28,6 +30,9 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
     private final ResourceCommandService commands;
     private final ResourceBookingService bookings;
     private final RsvCommandCompletion canonicalCompletion;
+    private final RsvCommandAcceptance canonicalAcceptance;
+    private final RsvCreateOrConfirm canonicalCreate;
+    private final MerchantMappers.MchStoreMapper stores;
     private final RsvHoldLookup canonicalHolds;
     private final RsvHoldRelease canonicalRelease;
     private final ResourceSourceAuthorizationService authorizations;
@@ -39,7 +44,9 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldMapper holds, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper owners,
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceCommandMapper journal,
             ObjectProvider<RsvCommandCompletion> canonicalCompletion, ObjectProvider<RsvHoldLookup> canonicalHolds,
-            ObjectProvider<RsvHoldRelease> canonicalRelease, ResourceSourceAuthorizationService authorizations) {
+            ObjectProvider<RsvHoldRelease> canonicalRelease, ResourceSourceAuthorizationService authorizations,
+            ObjectProvider<RsvCommandAcceptance> canonicalAcceptance, ObjectProvider<RsvCreateOrConfirm> canonicalCreate,
+            MerchantMappers.MchStoreMapper stores) {
         this.occupations = occupations;
         this.commands = commands;
         this.bookings = bookings;
@@ -50,10 +57,22 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
         this.canonicalHolds = canonicalHolds.getIfAvailable();
         this.canonicalRelease = canonicalRelease.getIfAvailable();
         this.authorizations = authorizations;
+        this.canonicalAcceptance = canonicalAcceptance.getIfAvailable();
+        this.canonicalCreate = canonicalCreate.getIfAvailable();
+        this.stores = stores;
     }
     @Override
     public Receipt accept(Actor actor, Accept request) {
-        authenticate(actor, request.scope());
+        var s = request.scope();
+        authenticate(actor, s);
+        if (canonicalAcceptance != null) {
+            var store = DataScopeContext.executeWithoutScope(
+                    () -> stores.selectActiveScope(s.tenantNo(), s.entityNo(), s.storeNo()));
+            if (store == null) {
+                throw BizException.of(ErrorCode.NOT_FOUND);
+            }
+            return canonicalAcceptance.accept(request);
+        }
         var t = request.target();
         return receipt(commands.accept(new ResourceCommandService.Accept(scope(request.scope()),
                 ResourceCommandService.Action.valueOf(request.action()), request.key(), request.sourceType(),
@@ -72,30 +91,39 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
         return receipt(bookings.execute(scope(scope), commandNo));
     }
     @Override
-    public boolean usesOriginalReleaseEvidence() {
-        return canonicalRelease != null;
+    public boolean usesOriginalTargetEvidence() {
+        return canonicalAcceptance != null;
     }
     @Override
     public Receipt executeOriginal(Actor actor, Receipt accepted, Receipt previousHold) {
-        if (!usesOriginalReleaseEvidence() || !"RELEASE".equals(accepted.binding().action())) {
+        if (!usesOriginalTargetEvidence()) {
             return ResourceBookingPort.super.executeOriginal(actor, accepted, previousHold);
         }
         var binding = accepted.binding();
         authenticate(actor, new Scope(binding.tenantNo(), binding.entityNo(), binding.storeNo()));
+        canonicalAcceptance.requireAccepted(accepted);
         return canonicalCompletion.find(accepted).orElseGet(() -> {
-            if (previousHold == null) {
-                throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
-            }
-            return canonicalRelease.execute(accepted, previousHold, authorizations.authorizeOriginal(binding));
+            var permit = authorizations.authorizeOriginal(binding);
+            return switch (binding.action()) {
+                case "RESERVE", "CONFIRM" -> canonicalCreate.execute(accepted, previousHold, permit);
+                case "RELEASE" -> {
+                    if (previousHold == null) {
+                        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+                    }
+                    yield canonicalRelease.execute(accepted, previousHold, permit);
+                }
+                default -> throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+            };
         });
     }
     @Override
     public Optional<Receipt> queryOriginal(Actor actor, Receipt accepted) {
-        if (!usesOriginalReleaseEvidence() || !"RELEASE".equals(accepted.binding().action())) {
+        if (!usesOriginalTargetEvidence()) {
             return ResourceBookingPort.super.queryOriginal(actor, accepted);
         }
         var binding = accepted.binding();
         authenticate(actor, new Scope(binding.tenantNo(), binding.entityNo(), binding.storeNo()));
+        canonicalAcceptance.requireAccepted(accepted);
         return canonicalCompletion.find(accepted).or(() -> Optional.of(accepted));
     }
     @Override
@@ -106,7 +134,11 @@ public class ResourceBookingPortImpl implements ResourceBookingPort {
     @Override
     public Optional<Receipt> reconcileOriginal(Receipt accepted) {
         noTransaction();
-        return canonicalCompletion == null ? reconcile(accepted.binding()) : canonicalCompletion.find(accepted);
+        if (!usesOriginalTargetEvidence()) {
+            return reconcile(accepted.binding());
+        }
+        canonicalAcceptance.requireAccepted(accepted);
+        return canonicalCompletion.find(accepted);
     }
     @Override
     public Optional<Receipt> reconcile(Binding binding) {

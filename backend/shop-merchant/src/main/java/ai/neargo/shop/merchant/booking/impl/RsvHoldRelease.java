@@ -5,7 +5,6 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Receipt;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Binding;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Decision;
-import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.State;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -22,8 +21,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
 /** Releases a current reservation proven by the exact original hold receipt and source permit. */
@@ -63,18 +60,11 @@ public final class RsvHoldRelease {
         if (!"RELEASE".equals(binding.action()) || accepted.target() == null) {
             throw new IllegalArgumentException("bound release command and target required");
         }
-        return completion.complete(accepted, () -> release(accepted, prior, permission));
+        return completion.completeAuthorized(accepted, permission, clock, () -> release(accepted, prior));
     }
 
-    private Receipt release(Receipt accepted, Receipt prior, Decision permission) {
+    private Receipt release(Receipt accepted, Receipt prior) {
         var binding = accepted.binding();
-        requirePermit(binding, permission);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void beforeCommit(boolean readOnly) {
-                requirePermit(binding, permission);
-            }
-        });
         var target = accepted.target();
         if (!sameSource(binding, prior.binding()) || !binding.planHash().equals(prior.binding().planHash())
                 || !accepted.ownerNo().equals(prior.ownerNo())
@@ -188,14 +178,6 @@ public final class RsvHoldRelease {
                        AND u.released_at IS NULL AND u.consumed_at IS NULL AND u.qty>0)
                 """).formatted(schema, counter), params);
         if (changed != 1) {
-            throw unavailable();
-        }
-    }
-
-    private void requirePermit(Binding binding, Decision decision) {
-        var now = clock.instant();
-        if (decision == null || !binding.equals(decision.binding()) || decision.state() != State.AUTHORIZED
-                || now.isBefore(decision.issuedAt()) || !now.isBefore(decision.validUntil())) {
             throw unavailable();
         }
     }

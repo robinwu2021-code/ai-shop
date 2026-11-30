@@ -49,7 +49,7 @@ public final class AppointmentCoordinator {
             AppointmentPersistence.require(op.getOperationNo().equals(db.current(root).getOperationNo()));
         }
         for (int step = 0; step < 2 && "PENDING".equals(op.getState()); step++) {
-            var request = db.json.readValue(op.getAcceptPayload(), ResourceBookingPort.Accept.class);
+            var request = stagedRequest(op);
             ResourceBookingPort.Receipt receipt;
             if (op.getReceipt() == null) {
                 try { receipt = owner.getObject().accept(access.actor(), request); }
@@ -59,8 +59,8 @@ public final class AppointmentCoordinator {
             } else { receipt = db.json.readValue(op.getReceipt(), ResourceBookingPort.Receipt.class); }
             try {
                 var port = owner.getObject();
-                var previous = port.usesOriginalReleaseEvidence() && "RELEASE".equals(request.action())
-                        ? releaseOriginal(root, request.target(), port) : null;
+                var previous = port.usesOriginalTargetEvidence() && request.target() != null
+                        ? originalHoldEvidence(root, request.target(), port) : null;
                 port.executeOriginal(access.actor(), receipt, previous);
             } catch (RuntimeException uncertain) {
                 // A response failure is not an owner rejection. Query only the original accepted command below.
@@ -81,7 +81,17 @@ public final class AppointmentCoordinator {
         }
         return op;
     }
-    private ResourceBookingPort.Receipt releaseOriginal(BtyAppointment root, ResourceBookingPort.Target target,
+    private ResourceBookingPort.Accept stagedRequest(BtyAppointmentOperation op) {
+        var prior = db.json.readValue(op.getAcceptPayload(), ResourceBookingPort.Accept.class);
+        var commands = db.read(() -> db.commands.selectByChange(op.getEntityNo(), op.getStoreNo(), op.getOperationNo()));
+        return commands.stream().filter(command -> prior.key().equals(command.getRequestKey())).findFirst()
+                .map(command -> {
+                    var persisted = db.json.readValue(command.getAcceptPayload(), ResourceBookingPort.Accept.class);
+                    AppointmentPersistence.require(persisted.equals(prior));
+                    return persisted;
+                }).orElse(prior);
+    }
+    private ResourceBookingPort.Receipt originalHoldEvidence(BtyAppointment root, ResourceBookingPort.Target target,
             ResourceBookingPort port) {
         AppointmentPersistence.require(target != null);
         var commands = db.read(() -> db.commands.selectList(Wrappers.<BtyAppointmentCommand>lambdaQuery()
@@ -265,18 +275,20 @@ public final class AppointmentCoordinator {
             }
             AppointmentPersistence.require(op.getOperationNo().equals(db.current(root).getOperationNo())
                     && root.getVersion() == receipt.binding().sourceRevision());
-            // 一条资源命令一行（§2.6 第 4–6 项方向 A，取代资源意向）：命令键 = 受理请求的键（变更号 + 动作）
             var request = db.json.readValue(op.getAcceptPayload(), ResourceBookingPort.Accept.class);
             var b = receipt.binding();
-            var command = new BtyAppointmentCommand();
-            command.setEntityNo(root.getEntityNo()); command.setStoreNo(root.getStoreNo());
-            command.setAppointmentNo(root.getAppointmentNo()); command.setChangeNo(op.getOperationNo());
-            command.setRequestKey(request.key()); command.setAction(b.action());
-            command.setSourceRevision(b.sourceRevision()); command.setAcceptPayload(op.getAcceptPayload());
-            command.setCommandNo(b.commandNo()); command.setCommandHash(b.commandHash());
-            command.setPlanHash(b.planHash()); command.setReceipt(db.json.writeValueAsString(receipt));
-            command.setStatus(BtyAppointmentCommand.BOUND);
-            db.commands.insert(command); // 在途闸门已在受理时由修订占住（4-4b-2），这里不再另取围栏
+            var command = db.commands.selectByRequestKeyForUpdate(root.getEntityNo(), root.getStoreNo(), request.key());
+            if (command == null) {
+                // Earlier in-flight operations staged their first durable command only after accepting it.
+                db.stageCommand(op.getOperationNo(), request);
+                command = db.commands.selectByRequestKeyForUpdate(root.getEntityNo(), root.getStoreNo(), request.key());
+            }
+            AppointmentPersistence.require(command != null && op.getOperationNo().equals(command.getChangeNo())
+                    && root.getAppointmentNo().equals(command.getAppointmentNo())
+                    && request.equals(db.json.readValue(command.getAcceptPayload(), ResourceBookingPort.Accept.class))
+                    && db.commands.bind(root.getEntityNo(), root.getStoreNo(), command.getRequestKey(),
+                    command.getVersion(), b.commandNo(), b.commandHash(), b.planHash(), db.json.writeValueAsString(receipt),
+                    op.getActorNo(), AppointmentPersistence.now()) == 1);
             op.setReceipt(db.json.writeValueAsString(receipt));
                     AppointmentPersistence.require(db.operations.updateById(op) == 1);
             return null;
@@ -338,6 +350,7 @@ public final class AppointmentCoordinator {
                         root.getAppointmentNo(), hold.ownerVersion(), root.getVersion(),
                         new ResourceBookingPort.Target(hold.holdNo(), hold.version(), hold.leaseRevision()),
                         receipt.frozenPayload());
+                db.stageCommand(op.getOperationNo(), next);
                 op.setAcceptPayload(db.json.writeValueAsString(next));
                 db.operations.update(null, Wrappers.<BtyAppointmentOperation>lambdaUpdate()
                         .eq(BtyAppointmentOperation::getId, op.getId()).set(BtyAppointmentOperation::getReceipt, null)

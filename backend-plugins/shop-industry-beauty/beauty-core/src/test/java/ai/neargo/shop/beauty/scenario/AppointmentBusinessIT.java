@@ -221,6 +221,8 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             var first = service.createMyAppointment("USR1", req, "LOST");
             assertThat(first.status()).isEqualTo("HELD"); assertThat(first.operationState()).isEqualTo("PENDING");
             var accepted = owner.accepts.values().iterator().next();
+            assertThat(sql.queryForObject("SELECT status FROM ord_appointment_command WHERE request_key=?",
+                    String.class, accepted.key())).isEqualTo("SENT");
             var next = service.createMyAppointment("USR1", req, "LOST");
             assertThat(next.appointmentNo()).isEqualTo(first.appointmentNo());
             assertThat(next.status()).isEqualTo("CONFIRMED");
@@ -269,9 +271,34 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
 
             context.getBean(AppointmentRecovery.class).scanReport();
 
-            assertThat(sql.queryForObject("SELECT status FROM ord_appointment_command WHERE change_no=?",
+            assertThat(sql.queryForObject("SELECT status FROM ord_appointment_command WHERE change_no=? AND action='RESERVE'",
                     String.class, pending.operationNo())).isEqualTo("SUCCEEDED");
             assertThat(owner.accepts).hasSize(1);
+        });
+    }
+
+    @Test
+    void canonicalRecoveryClaimsTheDueRevisionEvenWhenTheOldScannerWouldSkipIt() {
+        business().withPropertyValues("shop.booking.rsv-canonical.enabled=true").run(context -> {
+            owner.authority = context.getBean(ResourceSourceAuthorityPort.class);
+            var service = context.getBean(AppointmentService.class);
+            var p = service.previewMyAppointment("USR1", preview(1));
+            owner.loseExecute = true;
+            var pending = service.createMyAppointment("USR1",
+                    new CreateMyAppointmentReq(p.previewNo(), List.of(), null), "REVISION-SCAN");
+            sql.update("UPDATE ord_appointment_revision SET next_retry_at=? WHERE change_no=?", T0,
+                    pending.operationNo());
+            sql.update("UPDATE bty_appointment_operation SET next_retry_at='2099-01-01' WHERE operation_no=?",
+                    pending.operationNo());
+            SecurityContextHolder.clearContext();
+
+            var scan = context.getBean(AppointmentRecovery.class).scanReport();
+
+            assertThat(scan.attempted()).isOne();
+            assertThat(scan.pending()).isOne();
+            assertThat(sql.queryForObject("SELECT status FROM ord_appointment_command WHERE change_no=? "
+                    + "AND action='RESERVE'", String.class, pending.operationNo())).isEqualTo("SUCCEEDED");
+            assertThat(context.getBean(AppointmentRecovery.class).scanReport().attempted()).isZero();
         });
     }
 
@@ -366,8 +393,13 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             sql.update("UPDATE ord_appointment_command SET permitted_at=?,valid_until=?", T0.minusDays(2),
                     T0.minusDays(1));
             var request = new ResourceSourceAuthorityPort.Request(binding, "USR1", "CONSUMER", "USR");
+            String previous = sql.queryForObject("SELECT receipt FROM bty_appointment_operation WHERE operation_no=?",
+                    String.class, pending.operationNo());
+            sql.update("UPDATE bty_appointment_operation SET receipt=NULL WHERE operation_no=?", pending.operationNo());
             var first = owner.authority.query(request);
             var second = owner.authority.freeze(request);
+            sql.update("UPDATE bty_appointment_operation SET receipt=? WHERE operation_no=?",
+                    previous, pending.operationNo());
             assertThat(second).isEqualTo(first);
             assertThat(second.validUntil()).isBefore(Instant.now());
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment_revision "

@@ -4,12 +4,16 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.idem.SysIdempotentMapper;
 import ai.neargo.shop.idem.port.RequestIdempotencyPortImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import ai.neargo.shop.spi.resource.ResourceBookingPort.Accept;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Receipt;
+import ai.neargo.shop.spi.resource.ResourceBookingPort.Scope;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Target;
 import ai.neargo.shop.spi.resource.ResourcePlanContract;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Binding;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Decision;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.State;
+import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
+import java.util.List;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import org.mybatis.spring.SqlSessionTemplate;
@@ -43,6 +47,7 @@ class RsvCommandCompletionTest {
 
     private JdbcTemplate jdbc;
     private RsvCommandCompletion receipts;
+    private RsvCommandAcceptance acceptance;
     private DriverManagerDataSource source;
 
     @BeforeEach
@@ -72,8 +77,28 @@ class RsvCommandCompletionTest {
         sessions.setDataSource(source);
         sessions.setConfiguration(config);
         var mapper = new SqlSessionTemplate(sessions.getObject()).getMapper(SysIdempotentMapper.class);
-        receipts = new RsvCommandCompletion(source, new DataSourceTransactionManager(source),
-                new RequestIdempotencyPortImpl(mapper, JsonMapper.builder().build()));
+        var transactionManager = new DataSourceTransactionManager(source);
+        var port = new RequestIdempotencyPortImpl(mapper, JsonMapper.builder().build());
+        receipts = new RsvCommandCompletion(source, transactionManager, port);
+        acceptance = new RsvCommandAcceptance(transactionManager, port);
+    }
+
+    @Test
+    void acceptsOneOriginalCommandAndRejectsChangedInputUnderItsKey() {
+        var scope = new Scope("MAIN", "ENTITY", "STORE");
+        var request = new Accept(scope, "RESERVE", "same-key", "APPOINTMENT", "APT", 0, 1, null, PLAN);
+        var first = acceptance.accept(request);
+        assertEquals("ACCEPTED", first.status());
+        assertEquals(first, acceptance.accept(request));
+        acceptance.requireAccepted(first);
+        assertThrows(BizException.class, () -> acceptance.accept(
+                new Accept(scope, "RESERVE", "same-key", "APPOINTMENT", "APT2", 0, 1, null, PLAN)));
+        var forged = new Receipt(binding("b".repeat(64)), first.ownerNo(), "ACCEPTED", first.revision(),
+                first.expectedOwnerVersion(), first.target(), first.frozenPayload(), null, null);
+        assertThrows(BizException.class, () -> acceptance.requireAccepted(forged));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class));
+        assertFalse(jdbc.queryForObject("SELECT result_json FROM sys_idempotent", String.class)
+                .contains("schemaVersion"));
     }
 
     @Test
@@ -111,6 +136,156 @@ class RsvCommandCompletionTest {
         var terminal = reserve();
         var lookup = new RsvHoldLookup(source, receipts, JsonMapper.builder().build(), "trade_fixture");
         assertThrows(BizException.class, () -> lookup.find(terminal, "HOLD"));
+    }
+
+    @Test
+    void reservesThenConfirmsTheOriginalHoldWithCanonicalRowsAndReceipt() {
+        newBookingFixture();
+        var writer = newBookingWriter(true);
+        var reserve = newCommand("RESERVE", "APT", "r1", 0, 1, null);
+        var held = writer.execute(reserve, null, permission(reserve));
+        assertEquals("SUCCEEDED", held.status());
+        var json = JsonMapper.builder().build();
+        String holdNo = json.readTree(held.resultPayload()).path("holdNo").asString();
+        var hold = new RsvHoldLookup(source, receipts, json, "trade_fixture").find(held, holdNo);
+        assertEquals("HELD", hold.status());
+        assertEquals(1, jdbc.queryForObject("SELECT held_qty FROM trade_fixture.rsv_resource_bucket", Integer.class));
+        var compete = newCommand("RESERVE", "OTHER", "r2", 0, 1, null);
+        assertEquals("CAPACITY_UNAVAILABLE", writer.execute(compete, null, permission(compete)).rejectionCode());
+        assertEquals(1, bookings());
+        var confirm = newCommand("CONFIRM", "APT", "c1", hold.ownerVersion(), 2,
+                new Target(holdNo, hold.version(), hold.leaseRevision()));
+        var confirmed = writer.execute(confirm, held, permission(confirm));
+        assertEquals("SUCCEEDED", confirmed.status());
+        assertEquals("CONFIRMED", new RsvHoldLookup(source, receipts, json, "trade_fixture").find(confirmed, holdNo)
+                .status());
+        assertEquals(0, jdbc.queryForObject("SELECT held_qty FROM trade_fixture.rsv_resource_bucket", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT confirmed_qty FROM trade_fixture.rsv_resource_bucket",
+                Integer.class));
+        assertEquals(confirmed, writer.execute(confirm, held, permission(confirm)));
+    }
+
+    @Test
+    void concurrentReservationsCannotBothUseTheLastCanonicalBucket() throws Exception {
+        newBookingFixture();
+        var writer = newBookingWriter(true);
+        var left = newCommand("RESERVE", "APT1", "r1", 0, 1, null);
+        var right = newCommand("RESERVE", "APT2", "r2", 0, 1, null);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(() -> {
+                await(start);
+                return writer.execute(left, null, permission(left));
+            });
+            var second = pool.submit(() -> {
+                await(start);
+                return writer.execute(right, null, permission(right));
+            });
+            start.countDown();
+            var states = List.of(first.get(5, TimeUnit.SECONDS).status(), second.get(5, TimeUnit.SECONDS).status());
+            assertTrue(states.containsAll(List.of("SUCCEEDED", "REJECTED")), states.toString());
+        }
+        assertEquals(1, bookings());
+    }
+
+    @Test
+    void oneSourceCannotReserveTwoDifferentAvailableRooms() {
+        newBookingFixture();
+        jdbc.execute("INSERT INTO trade_fixture.rsv_resource VALUES "
+                + "('MAIN','ENTITY','STORE','ROOM2','ROOM',NULL,'Second Room',1,'ACTIVE',NULL,0)");
+        var writer = newBookingWriter(true);
+        var original = newCommand("RESERVE", "APT", "first", 0, 1, null);
+        assertEquals("SUCCEEDED", writer.execute(original, null, permission(original)).status());
+        var second = acceptance.accept(new Accept(new Scope("MAIN", "ENTITY", "STORE"), "RESERVE", "second",
+                "APPOINTMENT", "APT", 0, 1, null, PLAN.replace("\"ROOM\"", "\"ROOM2\"")));
+        assertEquals("CURRENT_HOLD_EXISTS", writer.execute(second, null, permission(second)).rejectionCode());
+        assertEquals(1, bookings());
+    }
+
+    @Test
+    void canonicalStaffReservationRequiresAnEffectiveVerifiedQualification() {
+        newBookingFixture();
+        jdbc.update("UPDATE trade_fixture.rsv_resource SET resource_type='STAFF',store_no=NULL,personnel_no='P'");
+        jdbc.execute("""
+                CREATE TABLE trade_fixture.rsv_personnel_skill (tenant_no VARCHAR, entity_no VARCHAR,
+                    personnel_no VARCHAR, store_no VARCHAR, goods_no VARCHAR, sku_no VARCHAR, status VARCHAR,
+                    valid_from TIMESTAMP, valid_to TIMESTAMP, deleted INT)
+                """);
+        jdbc.execute("INSERT INTO trade_fixture.rsv_personnel_skill VALUES "
+                + "('MAIN','ENTITY','P','STORE','G','SKU','REVOKED','2026-11-01',NULL,0)");
+        var plan = PLAN.replace("\"qualifications\":[]", """
+                "qualifications":[{"resourceNo":"ROOM","sourceLineRef":"LINE","goodsNo":"G","skuNo":"SKU",
+                "required":true}]
+                """.strip());
+        var writer = newBookingWriter(true);
+        var scope = new Scope("MAIN", "ENTITY", "STORE");
+        var rejected = acceptance.accept(new Accept(scope, "RESERVE", "revoked", "APPOINTMENT", "APT",
+                0, 1, null, plan));
+        assertEquals("RESOURCE_UNAVAILABLE", writer.execute(rejected, null, permission(rejected)).rejectionCode());
+        assertEquals(0, bookings());
+        jdbc.update("UPDATE trade_fixture.rsv_personnel_skill SET status='VERIFIED'");
+        var eligible = acceptance.accept(new Accept(scope, "RESERVE", "verified", "APPOINTMENT", "APT",
+                0, 1, null, plan));
+        assertEquals("SUCCEEDED", writer.execute(eligible, null, permission(eligible)).status());
+    }
+
+    @Test
+    void unstaffedScheduleDoesNotWriteAnyReservationRows() {
+        newBookingFixture();
+        var command = newCommand("RESERVE", "APT", "no-window", 0, 1, null);
+        assertEquals("RESOURCE_UNAVAILABLE",
+                newBookingWriter(false).execute(command, null, permission(command)).rejectionCode());
+        assertEquals(0, bookings());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM trade_fixture.rsv_booking_unit", Integer.class));
+    }
+
+    private Receipt newCommand(String action, String appointmentNo, String key, long ownerVersion,
+            long sourceVersion, Target target) {
+        return acceptance.accept(new Accept(new Scope("MAIN", "ENTITY", "STORE"), action, key, "APPOINTMENT",
+                appointmentNo, ownerVersion, sourceVersion, target, PLAN));
+    }
+
+    private RsvCreateOrConfirm newBookingWriter(boolean open) {
+        var json = JsonMapper.builder().build();
+        ScheduleWindowsPort schedules = q -> open ? q.resourceNos().stream().map(resource ->
+                new ScheduleWindowsPort.Window(resource, "STORE", "ACTIVE_ASSIGNMENT", q.startAt(), q.endAt(), List.of("weekly")))
+                .toList() : List.of();
+        return new RsvCreateOrConfirm(source, receipts, new RsvHoldLookup(source, receipts, json, "trade_fixture"),
+                schedules, json, Clock.fixed(Instant.parse("2026-12-01T02:00:00Z"), ZoneOffset.UTC), "trade_fixture");
+    }
+
+    private void newBookingFixture() {
+        jdbc.execute("ALTER TABLE trade_fixture.rsv_booking ADD expires_at TIMESTAMP");
+        jdbc.execute("ALTER TABLE trade_fixture.rsv_booking ADD expiration_policy VARCHAR");
+        jdbc.execute("ALTER TABLE trade_fixture.rsv_booking ADD UNIQUE (tenant_no,entity_no,hold_no)");
+        jdbc.execute("ALTER TABLE trade_fixture.rsv_booking ADD current_key VARCHAR GENERATED ALWAYS AS "
+                + "(CASE WHEN is_current=1 THEN source_no ELSE NULL END)");
+        jdbc.execute("ALTER TABLE trade_fixture.rsv_booking ADD UNIQUE(entity_no,store_no,source_type,current_key)");
+        jdbc.execute("""
+                CREATE TABLE trade_fixture.rsv_resource (tenant_no VARCHAR, entity_no VARCHAR, store_no VARCHAR,
+                    resource_no VARCHAR, resource_type VARCHAR, personnel_no VARCHAR, name VARCHAR, capacity INT,
+                    status VARCHAR, open_occupation_no VARCHAR, deleted INT)
+                """);
+        jdbc.execute("INSERT INTO trade_fixture.rsv_resource VALUES "
+                + "('MAIN','ENTITY','STORE','ROOM','ROOM',NULL,'Test Room',1,'ACTIVE',NULL,0)");
+        jdbc.execute("""
+                CREATE TABLE trade_fixture.rsv_resource_bucket (tenant_no VARCHAR, entity_no VARCHAR,
+                    store_no VARCHAR, resource_no VARCHAR, bucket_no VARCHAR, start_at TIMESTAMP, end_at TIMESTAMP,
+                    capacity INT, held_qty INT DEFAULT 0, confirmed_qty INT DEFAULT 0, occupied_qty INT DEFAULT 0,
+                    cleaning_qty INT DEFAULT 0, status VARCHAR, unit VARCHAR, version BIGINT DEFAULT 0,
+                    deleted INT DEFAULT 0, UNIQUE(tenant_no,entity_no,resource_no,start_at))
+                """);
+        jdbc.execute("""
+                CREATE TABLE trade_fixture.rsv_booking_unit (tenant_no VARCHAR, entity_no VARCHAR, store_no VARCHAR,
+                    resource_no VARCHAR, bucket_no VARCHAR, hold_no VARCHAR, unit_no VARCHAR, start_at TIMESTAMP,
+                    end_at TIMESTAMP, qty INT, status VARCHAR, source_line_ref VARCHAR, released_at TIMESTAMP,
+                    consumed_at TIMESTAMP, version BIGINT DEFAULT 0, deleted INT DEFAULT 0)
+                """);
+        jdbc.execute("""
+                CREATE TABLE trade_fixture.rsv_booking_segment (tenant_no VARCHAR, entity_no VARCHAR, resource_no VARCHAR,
+                    occupation_no VARCHAR, actual_start_at TIMESTAMP, actual_end_at TIMESTAMP, cleaning_from TIMESTAMP,
+                    cleaning_completed_at TIMESTAMP, qty INT, deleted INT)
+                """);
     }
 
     @Test

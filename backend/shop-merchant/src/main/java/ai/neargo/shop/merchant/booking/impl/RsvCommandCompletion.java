@@ -7,6 +7,9 @@ import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Receipt;
 import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Decision;
+import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.State;
+import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -16,6 +19,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -68,6 +72,27 @@ public final class RsvCommandCompletion {
             }
             return stored;
         }));
+    }
+
+    Receipt completeAuthorized(Receipt original, Decision permit, Clock clock, Supplier<Receipt> apply) {
+        return complete(original, () -> {
+            Runnable verify = () -> {
+                var now = clock.instant();
+                if (permit == null || !original.binding().equals(permit.binding())
+                        || permit.state() != State.AUTHORIZED || now.isBefore(permit.issuedAt())
+                        || !now.isBefore(permit.validUntil())) {
+                    throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+                }
+            };
+            verify.run();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                    verify.run();
+                }
+            });
+            return apply.get();
+        });
     }
 
     /** Recover using the original accepted receipt already held by the source's command record. */

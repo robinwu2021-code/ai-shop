@@ -38,6 +38,7 @@ import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -136,8 +137,9 @@ public class BeautyAppointmentConfiguration {
         return service;
     }
     @Bean
-    AppointmentRecovery appointmentRecovery(AppointmentPersistence db, AppointmentCoordinator coordinator) {
-        return new AppointmentRecovery(db, coordinator);
+    AppointmentRecovery appointmentRecovery(AppointmentPersistence db, AppointmentCoordinator coordinator,
+            @Value("${shop.booking.rsv-canonical.enabled:false}") boolean revisionScan) {
+        return new AppointmentRecovery(db, coordinator, revisionScan);
     }
     @Bean
     @Profile("api")

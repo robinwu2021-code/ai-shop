@@ -8,8 +8,8 @@ public interface ResourceBookingPort {
     Receipt accept(Actor actor, Accept request);
     Optional<Receipt> query(Actor actor, Scope scope, String commandNo);
     Receipt execute(Actor actor, Scope scope, String commandNo);
-    /** A local owner may require the original committed hold receipt for a canonical release. */
-    default boolean usesOriginalReleaseEvidence() {
+    /** A local owner may require the original committed hold receipt for a target-bound command. */
+    default boolean usesOriginalTargetEvidence() {
         return false;
     }
 

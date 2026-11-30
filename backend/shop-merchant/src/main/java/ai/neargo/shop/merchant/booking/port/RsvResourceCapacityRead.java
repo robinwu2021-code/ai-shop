@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -25,21 +26,53 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Advisory capacity from the canonical reservation records on the trade connection. */
 @Component
 @ConditionalOnProperty(name = "shop.booking.rsv-canonical.enabled", havingValue = "true")
-final class RsvResourceCapacityRead {
+public final class RsvResourceCapacityRead {
     private static final int MAX_ROWS = 10000;
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate snapshot;
+    private final DataSource source;
+    private final String prefix;
 
+    @Autowired
     RsvResourceCapacityRead(@Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource dataSource,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager transactionManager) {
-        jdbc = new NamedParameterJdbcTemplate(dataSource);
-        snapshot = new TransactionTemplate(transactionManager);
+        this(dataSource, "", readTransaction(transactionManager));
+    }
+
+    private RsvResourceCapacityRead(DataSource source, String prefix, TransactionTemplate snapshot) {
+        this.jdbc = new NamedParameterJdbcTemplate(source);
+        this.source = source;
+        this.prefix = prefix;
+        this.snapshot = snapshot;
+    }
+
+    private static TransactionTemplate readTransaction(PlatformTransactionManager manager) {
+        var snapshot = new TransactionTemplate(manager);
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return snapshot;
+    }
+
+    /** Writes use the same capacity proof after locking the roots, on the connection that will write. */
+    public static RsvResourceCapacityRead forLockedWrite(DataSource source, String schema) {
+        if (!schema.matches("[A-Za-z0-9_]+")) {
+            throw new IllegalArgumentException("Invalid reservation schema");
+        }
+        return new RsvResourceCapacityRead(source, "`" + schema + "`.", null);
+    }
+
+    public List<Capacity> underResourceLocks(String tenant, String entity, List<ResourceFact> resources,
+            Instant from, Instant to) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.hasResource(source)) {
+            throw new IllegalStateException("reservation capacity must use the resource write connection");
+        }
+        return capacity(tenant, entity, resources, from, to);
     }
 
     <T> T snapshot(Supplier<T> action) {
@@ -66,7 +99,9 @@ final class RsvResourceCapacityRead {
         if (slots * resources.size() > MAX_ROWS) {
             throw new IllegalArgumentException("capacity window too large");
         }
-        return snapshot(() -> load(tenant, entity, resources, start, start.plusMinutes(slots * 5)));
+        var stop = start.plusMinutes(slots * 5);
+        return snapshot == null ? load(tenant, entity, resources, start, stop)
+                : snapshot(() -> load(tenant, entity, resources, start, stop));
     }
 
     private List<Capacity> load(String tenant, String entity, List<ResourceFact> resources, LocalDateTime start,
@@ -113,10 +148,10 @@ final class RsvResourceCapacityRead {
         var rows = jdbc.query("""
                 SELECT resource_no, bucket_no, start_at, end_at, capacity, held_qty, confirmed_qty,
                        occupied_qty, cleaning_qty, status
-                FROM rsv_resource_bucket WHERE tenant_no=:tenant AND entity_no=:entity
+                FROM %1$srsv_resource_bucket WHERE tenant_no=:tenant AND entity_no=:entity
                    AND resource_no IN (:resources) AND deleted=0 AND start_at<:end AND end_at>:start
                 LIMIT 10001
-                """, scope, (rs, n) -> new Bucket(
+                """.formatted(prefix), scope, (rs, n) -> new Bucket(
                 new Slot(rs.getString("resource_no"), rs.getObject("start_at", LocalDateTime.class)),
                 rs.getString("bucket_no"), rs.getObject("end_at", LocalDateTime.class), rs.getInt("capacity"),
                 rs.getInt("held_qty"), rs.getInt("confirmed_qty"), rs.getInt("occupied_qty"),
@@ -136,13 +171,13 @@ final class RsvResourceCapacityRead {
         var units = jdbc.query("""
                 SELECT u.resource_no,u.bucket_no,u.start_at,u.end_at,u.status,u.qty,
                        u.released_at,u.consumed_at,h.status AS booking_status
-                FROM rsv_booking_unit u LEFT JOIN rsv_booking h
+                FROM %1$srsv_booking_unit u LEFT JOIN %1$srsv_booking h
                   ON h.tenant_no=u.tenant_no AND h.entity_no=u.entity_no AND h.hold_no=u.hold_no
                   AND h.store_no=u.store_no AND h.deleted=0
                 WHERE u.tenant_no=:tenant AND u.entity_no=:entity AND u.resource_no IN (:resources)
                   AND u.deleted=0 AND u.start_at<:end AND u.end_at>:start
                 LIMIT 10001
-                """, scope, (rs, n) -> new Unit(
+                """.formatted(prefix), scope, (rs, n) -> new Unit(
                 new Slot(rs.getString("resource_no"), rs.getObject("start_at", LocalDateTime.class)),
                 rs.getString("bucket_no"), rs.getObject("end_at", LocalDateTime.class), rs.getInt("qty"),
                 rs.getString("status"), rs.getString("booking_status"),
@@ -180,7 +215,7 @@ final class RsvResourceCapacityRead {
         return bounded(jdbc.query("""
                 SELECT s.resource_no,s.qty,s.actual_start_at,s.actual_end_at,s.cleaning_from,
                        s.cleaning_completed_at,h.status
-                FROM rsv_booking_segment s LEFT JOIN rsv_booking h
+                FROM %1$srsv_booking_segment s LEFT JOIN %1$srsv_booking h
                   ON h.tenant_no=s.tenant_no AND h.entity_no=s.entity_no
                   AND h.hold_no=s.occupation_no AND h.deleted=0
                 WHERE s.tenant_no=:tenant AND s.entity_no=:entity AND s.resource_no IN (:resources)
@@ -189,7 +224,7 @@ final class RsvResourceCapacityRead {
                     OR (s.cleaning_from<:end AND
                         (s.cleaning_completed_at IS NULL OR s.cleaning_completed_at>:start)))
                 LIMIT 10001
-                """, scope, (rs, n) -> {
+                """.formatted(prefix), scope, (rs, n) -> {
                     String status = rs.getString("status");
                     var start = rs.getObject("actual_start_at", LocalDateTime.class);
                     var end = rs.getObject("actual_end_at", LocalDateTime.class);

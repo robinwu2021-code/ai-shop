@@ -26,8 +26,8 @@ public final class AppointmentSourceAuthority {
         AppointmentPersistence.require("MAIN".equals(b.tenantNo()) && "BEAUTY_APPOINTMENT".equals(b.sourceType())
                 && root.getEntityNo().equals(b.entityNo()) && root.getStoreNo().equals(b.storeNo()));
         var observedCurrent = db.current(root);
-        if (observedCurrent != null && observedCurrent.getOperationNo() != null
-                && "RECEPTION_CHANGE".equals(db.operation(observedCurrent.getOperationNo()).getAction())) {
+        if (observedCurrent != null && observedCurrent.applying() != null
+                && "RECEPTION_CHANGE".equals(observedCurrent.applying().getAction())) {
             receptionAccess.customer(root.getEntityNo(), root.getStoreNo(), request.operatorNo());
         }
         return db.tx(() -> {
@@ -46,18 +46,19 @@ public final class AppointmentSourceAuthority {
                 }
                 return authorized(b, command);
             }
-            AppointmentPersistence.require(gate.getOperationNo() != null);
-            var operation = db.operation(gate.getOperationNo());
-            var receipt = db.json.readValue(operation.getReceipt(), ResourceBookingPort.Receipt.class);
+            AppointmentPersistence.require(gate != null && gate.applying() != null
+                    && gate.getOperationNo() != null && command.getReceipt() != null);
+            var revision = gate.applying();
+            var receipt = db.json.readValue(command.getReceipt(), ResourceBookingPort.Receipt.class);
             var accepted = db.json.readValue(command.getAcceptPayload(), ResourceBookingPort.Accept.class);
             AppointmentPersistence.require(receipt.binding().equals(b)
                     && receipt.frozenPayload().equals(accepted.frozenPayload())
                     && command.getChangeNo().equals(gate.getOperationNo())
                     && locked.getVersion() == b.sourceRevision());
-            if ("RECEPTION_CHANGE".equals(operation.getAction())) {
+            if ("RECEPTION_CHANGE".equals(revision.getAction())) {
                 AppointmentPersistence.require("ARRIVED".equals(locked.getStatus())
                         && db.roots.countWorkOrders(b.entityNo(), b.storeNo(), b.sourceNo()) == 0);
-            } else if ("CHANGE".equals(operation.getAction())) {
+            } else if ("CHANGE".equals(revision.getAction())) {
                 AppointmentPersistence.require("CONFIRMED".equals(locked.getStatus()));
             }
             if (freeze && BtyAppointmentCommand.BOUND.equals(command.getStatus())) {
