@@ -25,8 +25,13 @@ import tools.jackson.databind.ObjectMapper;
 /** Loads the real embedded host beside the independently compilable beauty package. */
 final class CanonicalResourceNativeFixture implements AutoCloseable {
     private final URLClassLoader host;
-    private final AtomicBoolean dropConfirmationQuery = new AtomicBoolean();
+    private final AtomicBoolean dropQuery = new AtomicBoolean();
     private ResourceBookingPort delegate;
+    private String droppedAction = "CONFIRM";
+
+    void dropResponseFor(String action) {
+        droppedAction = action;
+    }
 
     CanonicalResourceNativeFixture(Path hostClasses) throws IOException {
         host = new URLClassLoader(new URL[] {hostClasses.toUri().toURL()}, getClass().getClassLoader());
@@ -38,15 +43,15 @@ final class CanonicalResourceNativeFixture implements AutoCloseable {
                     try {
                         var receipt = args != null && args.length > 1 && args[1] instanceof Receipt value
                                 ? value : null;
-                        boolean confirming = receipt != null && "CONFIRM".equals(receipt.binding().action());
-                        if (confirming && "queryOriginal".equals(method.getName())
-                                && dropConfirmationQuery.compareAndSet(true, false)) {
+                        boolean dropping = receipt != null && droppedAction.equals(receipt.binding().action());
+                        if (dropping && "queryOriginal".equals(method.getName())
+                                && dropQuery.compareAndSet(true, false)) {
                             return Optional.empty();
                         }
                         var result = method.invoke(delegate, args);
-                        if (confirming && "executeOriginal".equals(method.getName())) {
-                            dropConfirmationQuery.set(true);
-                            throw new IllegalStateException("test drops the committed confirmation response");
+                        if (dropping && "executeOriginal".equals(method.getName())) {
+                            dropQuery.set(true);
+                            throw new IllegalStateException("test drops the committed resource response");
                         }
                         return result;
                     } catch (InvocationTargetException exception) {

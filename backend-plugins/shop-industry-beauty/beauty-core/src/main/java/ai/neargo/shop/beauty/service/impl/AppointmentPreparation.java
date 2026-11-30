@@ -138,7 +138,11 @@ public final class AppointmentPreparation {
         if (db.submission == null) {
             return find(entity, store, key, hash);
         }
-        return db.submission.find(entity, store, access.actor(), key, hash)
+        return findRevision(entity, store, "CREATE", key, hash);
+    }
+
+    BtyAppointmentOperation findRevision(String entity, String store, String action, String key, String hash) {
+        return db.submission.find(entity, store, action, access.actor(), key, hash)
                 .map(db::revisionOperationOrNull).orElse(null);
     }
 
@@ -203,7 +207,9 @@ public final class AppointmentPreparation {
         if ("CANCEL".equals(action) || "NO_SHOW".equals(action)) { access.root(target, true); }
         else { own(preview); }
         boolean revisionCreate = db.submission != null && target == null && "CREATE".equals(action);
-        var existing = revisionCreate ? findCreate(preview.getEntityNo(), preview.getStoreNo(), key, hash)
+        boolean revisionCancel = target != null && "CANCEL".equals(action) && db.canonicalCreation(target) != null;
+        boolean revisionBacked = revisionCreate || revisionCancel;
+        var existing = revisionBacked ? findRevision(preview.getEntityNo(), preview.getStoreNo(), action, key, hash)
                 : find(preview.getEntityNo(), preview.getStoreNo(), key, hash);
         if (existing != null) { return existing; }
         if ("CREATE".equals(action) || "CHANGE".equals(action)) {
@@ -221,8 +227,8 @@ public final class AppointmentPreparation {
         }
         AppointmentPersistence.require(preview.getExpiresAt().isAfter(AppointmentPersistence.now())
                 || "CANCEL".equals(action) || "NO_SHOW".equals(action));
-        String changeNo = revisionCreate
-                ? db.submission.claim(preview.getEntityNo(), preview.getStoreNo(), access.actor(), key, hash)
+        String changeNo = revisionBacked
+                ? db.submission.claim(preview.getEntityNo(), preview.getStoreNo(), action, access.actor(), key, hash)
                 : BizKey.next("BTOP");
         try {
             return db.tx(() -> {
@@ -251,6 +257,13 @@ public final class AppointmentPreparation {
                     }
                 }
                 var root = target == null ? createRoot(preview) : db.lock(target);
+                if (revisionCancel) {
+                    var replay = db.revisionOperationOrNull(changeNo);
+                    if (replay != null) {
+                        AppointmentPersistence.require(root.getAppointmentNo().equals(replay.getAppointmentNo()));
+                        return replay;
+                    }
+                }
                 AppointmentPersistence.require(root.getVersion() == expected || target == null && expected == 0);
                 boolean reception = "RECEPTION_CHANGE".equals(action);
                 AppointmentPersistence.require(reception ? "ARRIVED".equals(root.getStatus())
@@ -282,7 +295,7 @@ public final class AppointmentPreparation {
                 return op;
             });
         } catch (DuplicateKeyException race) {
-            var winner = revisionCreate ? db.revisionOperationOrNull(changeNo)
+            var winner = revisionBacked ? db.revisionOperationOrNull(changeNo)
                     : find(preview.getEntityNo(), preview.getStoreNo(), key, hash);
             if (winner == null) { throw race; }
             return winner;

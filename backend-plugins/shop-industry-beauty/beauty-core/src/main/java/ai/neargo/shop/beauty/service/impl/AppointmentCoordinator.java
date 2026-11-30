@@ -94,6 +94,14 @@ public final class AppointmentCoordinator {
     private ResourceBookingPort.Receipt originalHoldEvidence(BtyAppointment root, ResourceBookingPort.Target target,
             ResourceBookingPort port) {
         AppointmentPersistence.require(target != null);
+        var previous = lastSuccessfulHold(root, port);
+        var hold = port.queryOriginalHold(access.actor(), previous, target.holdNo());
+        AppointmentPersistence.require(hold.version() == target.holdVersion()
+                && hold.leaseRevision() == target.leaseRevision());
+        return previous;
+    }
+
+    private ResourceBookingPort.Receipt lastSuccessfulHold(BtyAppointment root, ResourceBookingPort port) {
         var commands = db.read(() -> db.commands.selectList(Wrappers.<BtyAppointmentCommand>lambdaQuery()
                 .eq(BtyAppointmentCommand::getTenantNo, root.getTenantNo())
                 .eq(BtyAppointmentCommand::getEntityNo, root.getEntityNo())
@@ -105,9 +113,6 @@ public final class AppointmentCoordinator {
         AppointmentPersistence.require(commands.size() == 1 && commands.getFirst().getReceipt() != null);
         var original = db.json.readValue(commands.getFirst().getReceipt(), ResourceBookingPort.Receipt.class);
         var previous = port.reconcileOriginal(original).orElseThrow();
-        var hold = port.queryOriginalHold(access.actor(), previous, target.holdNo());
-        AppointmentPersistence.require(hold.version() == target.holdVersion()
-                && hold.leaseRevision() == target.leaseRevision());
         return previous;
     }
 
@@ -204,16 +209,28 @@ public final class AppointmentCoordinator {
                 .eq(BtyAppointmentArrangement::getAppointmentNo, root.getAppointmentNo())
                 .eq(BtyAppointmentArrangement::getArrangementRevision, current.getArrangementRevision())));
         AppointmentPersistence.require(history != null && root.getHoldNo().equals(history.getHoldNo()));
-        var op = db.read(() -> db.operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
-                .eq(BtyAppointmentOperation::getTenantNo, root.getTenantNo())
-                .eq(BtyAppointmentOperation::getEntityNo, root.getEntityNo())
-                .eq(BtyAppointmentOperation::getStoreNo, root.getStoreNo())
-                .eq(BtyAppointmentOperation::getAppointmentNo, root.getAppointmentNo())
-                .eq(BtyAppointmentOperation::getOperationNo, history.getChangeNo()) // 变更号 = 预约操作号（4-4b-2）
-                .eq(BtyAppointmentOperation::getState, "SUCCEEDED")
-                .in(BtyAppointmentOperation::getAction, "CREATE", "CHANGE", "RECEPTION_CHANGE")));
-        AppointmentPersistence.require(op != null && op.getReceipt() != null);
-        var receipt = db.json.readValue(op.getReceipt(), ResourceBookingPort.Receipt.class);
+        ResourceBookingPort.Receipt receipt;
+        if (db.revisionOperation(history.getChangeNo())) {
+            var port = owner.getObject();
+            var commands = db.read(() -> db.commands.selectByChange(root.getEntityNo(), root.getStoreNo(),
+                    history.getChangeNo()));
+            var confirmation = commands.stream().filter(command -> BtyAppointmentCommand.SUCCEEDED.equals(command.getStatus())
+                    && List.of("CONFIRM", "REPLACE").contains(command.getAction())).findFirst().orElse(null);
+            AppointmentPersistence.require(confirmation != null && confirmation.getReceipt() != null);
+            var accepted = db.json.readValue(confirmation.getReceipt(), ResourceBookingPort.Receipt.class);
+            receipt = port.reconcileOriginal(accepted).orElseThrow();
+        } else {
+            var op = db.read(() -> db.operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
+                    .eq(BtyAppointmentOperation::getTenantNo, root.getTenantNo())
+                    .eq(BtyAppointmentOperation::getEntityNo, root.getEntityNo())
+                    .eq(BtyAppointmentOperation::getStoreNo, root.getStoreNo())
+                    .eq(BtyAppointmentOperation::getAppointmentNo, root.getAppointmentNo())
+                    .eq(BtyAppointmentOperation::getOperationNo, history.getChangeNo()) // 变更号 = 预约操作号（4-4b-2）
+                    .eq(BtyAppointmentOperation::getState, "SUCCEEDED")
+                    .in(BtyAppointmentOperation::getAction, "CREATE", "CHANGE", "RECEPTION_CHANGE")));
+            AppointmentPersistence.require(op != null && op.getReceipt() != null);
+            receipt = db.json.readValue(op.getReceipt(), ResourceBookingPort.Receipt.class);
+        }
         var binding = receipt.binding();
         var preview = db.preview(history.getPreviewNo());
         AppointmentPersistence.require(root.getTenantNo().equals(binding.tenantNo())
@@ -232,6 +249,10 @@ public final class AppointmentCoordinator {
     public ResourceBookingPort.Hold hold(BtyAppointment root) {
         if (!"HELD".equals(root.getStatus())) { return currentArrangementEvidence(root).hold(); }
         access.root(root, true);
+        if (db.canonicalCreation(root) != null) {
+            var port = owner.getObject();
+            return port.queryOriginalHold(access.actor(), lastSuccessfulHold(root, port), root.getHoldNo());
+        }
         var op = db.read(() -> db.operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
                 .eq(BtyAppointmentOperation::getTenantNo, root.getTenantNo())
                 .eq(BtyAppointmentOperation::getEntityNo, root.getEntityNo())

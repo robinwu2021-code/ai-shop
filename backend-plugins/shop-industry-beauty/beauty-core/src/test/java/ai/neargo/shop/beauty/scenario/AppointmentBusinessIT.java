@@ -393,6 +393,30 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                 assertThat(sql.queryForObject("SELECT COALESCE(SUM(held_qty),0) FROM rsv_resource_bucket",
                         Integer.class)).isZero();
                 assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment", Integer.class)).isOne();
+
+                fixture.dropResponseFor("RELEASE");
+                var request = new CancelAppointmentReq(replay.revision(), "QA release");
+                var cancel = service.cancelAppointment("E", "S", "M1", replay.appointmentNo(), request, "NATIVE-CANCEL");
+                assertThat(cancel.operationState()).isEqualTo("PENDING");
+                assertThat(sql.queryForObject("SELECT status FROM rsv_booking", String.class)).isEqualTo("RELEASED");
+                sql.update("UPDATE ord_appointment_revision SET next_retry_at=? WHERE change_no=?",
+                        T0, cancel.operationNo());
+                SecurityContextHolder.clearContext();
+                assertThat(context.getBean(AppointmentRecovery.class).scanReport().completed()).isOne();
+                login(LoginUser.merchantByUser("M1", "QA"));
+                var cancelled = service.cancelAppointment("E", "S", "M1", replay.appointmentNo(), request,
+                        "NATIVE-CANCEL");
+                assertThat(cancelled.operationNo()).isEqualTo(cancel.operationNo());
+                assertThat(cancelled.status()).isEqualTo("CANCELLED");
+                assertThat(service.getAppointment("E", "S", "M1", replay.appointmentNo()).appointment().status())
+                        .isEqualTo("CANCELLED");
+                assertThatThrownBy(() -> service.cancelAppointment("E", "S", "M1", replay.appointmentNo(),
+                        new CancelAppointmentReq(replay.revision(), "Changed reason"), "NATIVE-CANCEL"))
+                        .isInstanceOf(BizException.class);
+                assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment_command "
+                        + "WHERE action='RELEASE' AND status='SUCCEEDED'", Integer.class)).isOne();
+                assertThat(sql.queryForObject("SELECT COALESCE(SUM(held_qty+confirmed_qty),0) FROM rsv_resource_bucket",
+                        Integer.class)).isZero();
             });
         }
     }

@@ -163,6 +163,19 @@ public final class AppointmentPersistence {
         return submission != null && number != null && number.startsWith(AppointmentSubmissionReceipts.PREFIX);
     }
 
+    BtyAppointmentArrangement canonicalCreation(BtyAppointment root) {
+        if (submission == null) {
+            return null;
+        }
+        return read(() -> arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
+                .eq(BtyAppointmentArrangement::getTenantNo, root.getTenantNo())
+                .eq(BtyAppointmentArrangement::getEntityNo, root.getEntityNo())
+                .eq(BtyAppointmentArrangement::getStoreNo, root.getStoreNo())
+                .eq(BtyAppointmentArrangement::getAppointmentNo, root.getAppointmentNo())
+                .eq(BtyAppointmentArrangement::getAction, "CREATE")
+                .likeRight(BtyAppointmentArrangement::getChangeNo, AppointmentSubmissionReceipts.PREFIX)));
+    }
+
     BtyAppointmentOperation revisionOperationOrNull(String number) {
         return read(() -> {
             var revision = arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()

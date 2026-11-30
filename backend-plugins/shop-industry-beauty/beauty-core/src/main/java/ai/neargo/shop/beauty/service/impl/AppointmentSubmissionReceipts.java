@@ -22,24 +22,24 @@ public final class AppointmentSubmissionReceipts {
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
-    String claim(String entity, String store, Actor actor, String key, String hash) {
+    String claim(String entity, String store, String action, Actor actor, String key, String hash) {
         return DataScopeContext.executeWithoutScope(() -> writes.execute(status -> {
-            String endpoint = endpoint(entity, store, actor);
+            String endpoint = endpoint(entity, store, action, actor);
             String number = receipts.execute(IdempotencyScope.requireKey(key), endpoint, actor.operatorNo(), hash,
                     String.class, () -> BizKey.next(PREFIX));
             AppointmentPersistence.require(number != null && number.startsWith(PREFIX)
-                    && find(entity, store, actor, key, hash).filter(number::equals).isPresent());
+                    && find(entity, store, action, actor, key, hash).filter(number::equals).isPresent());
             return number;
         }));
     }
 
-    Optional<String> find(String entity, String store, Actor actor, String key, String hash) {
+    Optional<String> find(String entity, String store, String action, Actor actor, String key, String hash) {
         return DataScopeContext.executeWithoutScope(() -> receipts.findCompleted(IdempotencyScope.requireKey(key),
-                endpoint(entity, store, actor), actor.operatorNo(), hash, String.class));
+                endpoint(entity, store, action, actor), actor.operatorNo(), hash, String.class));
     }
 
-    private static String endpoint(String entity, String store, Actor actor) {
-        return IdempotencyScope.endpoint("BEAUTY", "CREATE:" + actor.realm() + ":" + actor.subjectKind(),
+    private static String endpoint(String entity, String store, String action, Actor actor) {
+        return IdempotencyScope.endpoint("BEAUTY", action + ":" + actor.realm() + ":" + actor.subjectKind(),
                 entity, store);
     }
 }

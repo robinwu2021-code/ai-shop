@@ -180,15 +180,20 @@ public final class AppointmentServiceImpl implements AppointmentService {
         String action = noShow ? "NO_SHOW" : "CANCEL";
         String hash = IdempotencyScope.requestHash(action, root.getAppointmentNo(),
                 fullRequest == null ? db.json.writeValueAsString(req) : fullRequest);
-        var prior = preparations.find(root.getEntityNo(), root.getStoreNo(), key, hash);
+        var creation = noShow ? null : db.canonicalCreation(root);
+        var prior = creation == null ? preparations.find(root.getEntityNo(), root.getStoreNo(), key, hash)
+                : preparations.findRevision(root.getEntityNo(), root.getStoreNo(), action, key, hash);
         if (prior != null) { return cancellation(outcome(coordinator.advance(prior.getOperationNo()))); }
         revision(root, req.expectedRevision());
-        var last = db.read(() -> db.operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
-                .eq(BtyAppointmentOperation::getTenantNo, "MAIN").eq(BtyAppointmentOperation::getEntityNo,
-                        root.getEntityNo())
-                .eq(BtyAppointmentOperation::getAppointmentNo, root.getAppointmentNo())
-                .orderByDesc(BtyAppointmentOperation::getId).last("LIMIT 1")));
-        AppointmentPersistence.require(last != null && root.getHoldNo() != null);
+        AppointmentPersistence.require(root.getHoldNo() != null);
+        var last = creation != null ? null : db.read(() -> db.operations.selectOne(
+                Wrappers.<BtyAppointmentOperation>lambdaQuery()
+                        .eq(BtyAppointmentOperation::getTenantNo, root.getTenantNo())
+                        .eq(BtyAppointmentOperation::getEntityNo, root.getEntityNo())
+                        .eq(BtyAppointmentOperation::getStoreNo, root.getStoreNo())
+                        .eq(BtyAppointmentOperation::getAppointmentNo, root.getAppointmentNo())
+                        .orderByDesc(BtyAppointmentOperation::getId).last("LIMIT 1")));
+        AppointmentPersistence.require(creation != null || last != null);
         var pointer = db.current(root);
         AppointmentPersistence.require(pointer != null);
         var arrangement = db.read(() -> db.arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
@@ -196,7 +201,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
                 .eq(BtyAppointmentArrangement::getEntityNo, root.getEntityNo())
                 .eq(BtyAppointmentArrangement::getAppointmentNo, root.getAppointmentNo())
                 .eq(BtyAppointmentArrangement::getArrangementRevision, pointer.getArrangementRevision())));
-        var preview = db.preview(arrangement == null ? last.getPreviewNo() : arrangement.getPreviewNo());
+        var preview = arrangement != null ? arrangement : creation != null ? creation : db.preview(last.getPreviewNo());
         // The current arrangement owns the cancellation policy, even after a rejected change preview.
         var current = snapshot(root);
         if (current == null) { current = db.json.readValue(preview.getSnapshot(), AppointmentMatching.Snapshot.class); }
