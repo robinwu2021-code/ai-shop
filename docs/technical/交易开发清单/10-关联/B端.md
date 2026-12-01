@@ -2,7 +2,7 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`。方案编号见 [README](../README.md)。每个入口列：端点 → 直接依赖的服务/端口实现（行数、方案、该类直接读写的表与句柄）→ 4 层内可达的交易域表。
 
-共 182 个 Controller、962 个端点。
+共 180 个 Controller、958 个端点。
 
 ### `ai.neargo.commerce.starter.http.CommerceBuyerMallHttpController`（11 个端点；零售）
 
@@ -1500,32 +1500,7 @@
 | 服务 | `MerchantEntityService` → `MerchantEntityServiceImpl` | 238 | T8 | mch_account, mch_entity（platform） |
 | 服务 | `EntityReviewAssembler` | 73 |  | mch_qualification（platform） |
 
-可达交易域表（4 层内）：cmt_community, cmt_pickup_point, prd_store_category
-
-### `portal.biz.BizEntityRecognitionController`（2 个端点；零售）
-
-端点：`POST /biz/entity-recognitions`；`POST /biz/entities/{entity}/recognitions`
-
-| 层 | 类 | 行数 | 方案 | 读写表（句柄） |
-|---|---|---:|---|---|
-| 服务 | `MerchantEntityService` → `MerchantEntityServiceImpl` | 238 | T8 | mch_account, mch_entity（platform） |
-| 服务 | `PayEntityProfileApi` | 89 |  |  |
-| 服务 | `MarketPhonePolicyService` → `MarketPhonePolicyServiceImpl` | 74 |  |  |
-| 服务 | `CertVisionPort` → `CertVisionGateway` | 197 |  |  |
-| 服务 | `CertVisionPort` → `OpenAiCertVisionGateway` | 157 |  |  |
-
-可达交易域表（4 层内）：prd_store_category
-
-### `portal.biz.BizFeedbackController`（2 个端点；零售）
-
-端点：`POST /biz/feedback`；`GET /biz/feedback/mine`
-
-| 层 | 类 | 行数 | 方案 | 读写表（句柄） |
-|---|---|---:|---|---|
-| 服务 | `MerchantEntityService` → `MerchantEntityServiceImpl` | 238 | T8 | mch_account, mch_entity（platform） |
-| 服务 | `MessageService` → `MessageServiceImpl` | 798 | T8 | msg_faq, notify_message, notify_subscribe, notify_ticket, prn_template, sys_notify_log（notification,print） |
-
-可达交易域表（4 层内）：prd_store_category
+可达交易域表（4 层内）：cmt_community, cmt_pickup_point
 
 ### `portal.biz.BizFoundationController`（6 个端点；零售）
 
@@ -1613,7 +1588,7 @@
 | 服务 | `MerchantStaffService` → `MerchantStaffServiceImpl` | 749 | T8 | mch_account, mch_entity, mch_role, mch_store（platform） |
 | 服务 | `MerchantStoreService` → `MerchantStoreServiceImpl` | 938 | T8 | mch_entity, mch_store, mch_store_audit, mch_store_service_area（main,platform） |
 | 服务 | `StoreAdminService` → `StoreAdminServiceImpl` | 440 | T8 | mch_entity, mch_store, mch_store_service_area（platform） |
-| 服务 | `StoreCategoryService` → `StoreCategoryServiceImpl` | 322 | P1,T8 | mch_entity, mch_store, prd_store_category（platform,trade） |
+| 服务 | `StoreCategoryService` → `StoreCategoryServiceImpl` | 182 |  | mch_entity, mch_store（platform） |
 | 服务 | `StoreOpeningService` → `StoreOpeningServiceImpl` | 74 |  |  |
 | 服务 | `MerchantChannelListing` | 38 |  |  |
 | 服务 | `OpsService` → `OpsServiceImpl` | 1700 | T8 | mch_entity_apply, ops_staff（main,platform） |
@@ -1637,7 +1612,7 @@
 | 服务 | `MerchantEntityService` → `MerchantEntityServiceImpl` | 238 | T8 | mch_account, mch_entity（platform） |
 | 服务 | `OpsService` → `OpsServiceImpl` | 1700 | T8 | mch_entity_apply, ops_staff（main,platform） |
 
-可达交易域表（4 层内）：cmt_community, cmt_pickup_point, prd_store_category
+可达交易域表（4 层内）：cmt_community, cmt_pickup_point
 
 ### `portal.biz.BizOfflineSaleController`（3 个端点；零售）
 
@@ -1671,7 +1646,7 @@
 | 服务 | `StoreSnapshotReader` | 99 |  |  |
 | 服务 | `MerchantEntityService` → `MerchantEntityServiceImpl` | 238 | T8 | mch_account, mch_entity（platform） |
 
-可达交易域表（4 层内）：cmt_pickup_point, prd_store_category
+可达交易域表（4 层内）：cmt_pickup_point
 
 ### `portal.biz.BizPaymentEventsController`（1 个端点；零售）
 

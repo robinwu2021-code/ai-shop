@@ -80,7 +80,10 @@ class ModuleTxManagerConventionTest {
     private static final java.util.Set<String> MERCHANT_TRADE = java.util.Set.of(
             "ResourceServiceImpl.java", "ResourceCommandServiceImpl.java", "ResourceBookingServiceImpl.java",
             "ResourceAdmissionServiceImpl.java", "ResourceSourceAuthorizationServiceImpl.java",
-            "ResourceOccupationSchemaVerifier.java", "ScheduleServiceImpl.java", "StoreCategoryServiceImpl.java");
+            "ResourceOccupationSchemaVerifier.java", "ScheduleServiceImpl.java");
+
+    /** 商户域里表在门店交易库、走商品句柄的类：门店经营类目 prd_store_category 用生成的 CatalogMappers（重构方案 S1） */
+    private static final java.util.Set<String> MERCHANT_PRODUCT = java.util.Set.of("StoreCategoryServiceImpl.java");
 
     /**
      * 商品包（shop-core product）里表不在门店交易库、或换库前要先拆的类：留在主库句柄上。
@@ -143,9 +146,11 @@ class ModuleTxManagerConventionTest {
                         if (injected && allowed != null && line.contains(allowed)) {
                             continue;
                         }
-                        String required = file.toString().contains("/shop/merchant/")
-                                && MERCHANT_TRADE.contains(file.getFileName().toString())
-                                ? "ModuleDataSources.TRADE_TX_MANAGER" : module.getValue();
+                        boolean merchant = file.toString().contains("/shop/merchant/");
+                        String name = file.getFileName().toString();
+                        String required = merchant && MERCHANT_TRADE.contains(name) ? "ModuleDataSources.TRADE_TX_MANAGER"
+                                : merchant && MERCHANT_PRODUCT.contains(name) ? "ModuleDataSources.PRODUCT_TX_MANAGER"
+                                : module.getValue();
                         if (injected || !line.contains(required)) {
                             wrong.add(BACKEND.relativize(file) + ":" + (i + 1) + "  " + line);
                         }

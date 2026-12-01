@@ -303,7 +303,7 @@ class StoreScopedVisibilityFlowTest {
     private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
 
     @Autowired
-    private ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreCategoryMapper storeCategoryMapper;
+    private ai.neargo.shop.store.mapper.CatalogMappers.StoreCategoryMapper storeCategoryMapper;
 
     // ------------------------------------------------------------ 脚手架
 
@@ -1201,9 +1201,9 @@ class StoreScopedVisibilityFlowTest {
     private void dropStoreCategory(String storeNo, String categoryNo) {
         int n = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 storeCategoryMapper.delete(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                        .<ai.neargo.shop.merchant.entity.MchStoreCategory>lambdaQuery()
-                        .eq(ai.neargo.shop.merchant.entity.MchStoreCategory::getStoreNo, storeNo)
-                        .eq(ai.neargo.shop.merchant.entity.MchStoreCategory::getCategoryNo, categoryNo)));
+                        .<ai.neargo.shop.store.entity.PrdStoreCategory>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdStoreCategory::getStoreNo, storeNo)
+                        .eq(ai.neargo.shop.store.entity.PrdStoreCategory::getPlatformCategoryNo, categoryNo)));
         assertThat(n).as("没删掉 %s 的 %s —— 这条用例的前提就不成立了", storeNo, categoryNo).isPositive();
     }
 

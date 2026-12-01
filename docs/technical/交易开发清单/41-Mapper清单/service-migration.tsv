@@ -260,8 +260,8 @@ invbridge.impl.ExecutionStockMirrorEvidenceServiceImpl	shop-gateway	基座	298	E
 invbridge.impl.ExecutionStockRetentionCoordinatorImpl	shop-gateway	基座	765	ExecutionRetentionRouteMapper	prd_execution_retention_route	CatalogMappers.StockLockMapper	prd_execution_retention_route→prd_stock_lock		R2f,T8
 merchant.booking.port.ResourceCommandFactsPortImpl	shop-merchant	基座	57	ResourceCommandMapper	mch_booking_owner,mch_resource_command	BookingMappers.BookingMapper	mch_booking_owner→rsv_booking	mch_resource_command（丁 改用统一能力（审计端口 / 统一防重 +）	R5
 merchant.port.PersonnelFactsPortImpl	shop-merchant	基座	105	PersonnelPositionMapper PersonnelSkillMapper PersonnelStoreMapper	mch_entity,mch_personnel,mch_personnel_skill,mch_personnel_store,mch_store,rsv_personnel_skill	BookingMappers.PersonnelSkillMapper	mch_personnel_skill→rsv_personnel_skill	mch_entity（甲 n_platform）；mch_personnel（甲 n_platform）；mch_personnel_store（甲 n_platform）；mch_store（甲 n_platform）	R5
-merchant.port.StoreCategoryPortImpl	shop-merchant	基座	58	MchStoreCategoryMapper	prd_store_category	CatalogMappers.StoreCategoryMapper			P1
-merchant.service.impl.StoreCategoryServiceImpl	shop-merchant	基座	322	MchEntityMapper MchStoreCategoryMapper MchStoreMapper	mch_entity,mch_store,prd_store_category	CatalogMappers.StoreCategoryMapper		mch_entity（甲 n_platform）；mch_store（甲 n_platform）	P1,T8
+merchant.port.StoreCategoryPortImpl	shop-merchant	基座	59	StoreCategoryMapper	prd_store_category	CatalogMappers.StoreCategoryMapper			P1
+merchant.service.impl.StoreShelfWrites	shop-merchant	基座	93	StoreCategoryMapper StoreCategorySqlMapper	prd_store_category	CatalogMappers.StoreCategoryMapper			P1
 product.policy.ExecutionStockRetentionGuard	shop-core	基座	52	ExecutionRetentionMapper	prd_execution_retention	CatalogMappers.StockLockMapper	prd_execution_retention→prd_stock_lock		R2f
 product.port.ServiceProductFactsPortImpl	shop-core	基座	49	ServiceDefinitionMapper	prd_service_definition	GoodsMappers.ServiceDefinitionMapper			P1
 product.review.impl.ReviewServiceImpl	shop-core	基座	775	AppealMapper GoodsMapper ReviewLikeMapper ReviewMapper	prd_goods	GoodsMappers.GoodsMapper			P1,T8
@@ -341,6 +341,7 @@ merchant.service.impl.MerchantStoreServiceImpl	shop-merchant	基座	938	MchEntit
 merchant.service.impl.PosterServiceImpl	shop-merchant	基座	327	MchEntityMapper MchStoreMapper	mch_entity,mch_store			mch_entity（甲 n_platform）；mch_store（甲 n_platform）	T8
 merchant.service.impl.SelfOperatedServiceImpl	shop-merchant	基座	297	MchEntityMapper MchStoreMapper	mch_entity,mch_store			mch_entity（甲 n_platform）；mch_store（甲 n_platform）	T8
 merchant.service.impl.StoreAdminServiceImpl	shop-merchant	基座	440	MchEntityMapper MchStoreMapper ServiceAreaMapper	mch_entity,mch_store			mch_entity（甲 n_platform）；mch_store（甲 n_platform）	T8
+merchant.service.impl.StoreCategoryServiceImpl	shop-merchant	基座	182	MchEntityMapper MchStoreMapper	mch_entity,mch_store			mch_entity（甲 n_platform）；mch_store（甲 n_platform）	
 merchant.service.impl.StoreCodeServiceImpl	shop-merchant	基座	228	MchEntityMapper MchStoreMapper	mch_entity,mch_store			mch_entity（甲 n_platform）；mch_store（甲 n_platform）	T8
 merchant.service.impl.StoreFulfillmentServiceImpl	shop-merchant	基座	502	FulfillmentChannelMapper MchEntityMapper MchStoreMapper ServiceAreaMapper	mch_entity,mch_store			mch_entity（甲 n_platform）；mch_store（甲 n_platform）	T8
 merchant.service.impl.StoreOperationalReviewServiceImpl	shop-merchant	基座	88	MchStoreMapper	mch_entity,mch_store			mch_entity（甲 n_platform）；mch_store（甲 n_platform）	

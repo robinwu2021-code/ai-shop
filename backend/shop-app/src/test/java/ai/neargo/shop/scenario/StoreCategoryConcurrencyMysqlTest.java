@@ -11,9 +11,10 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.entity.MchStore;
-import ai.neargo.shop.merchant.entity.MchStoreCategory;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper;
-import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreCategoryMapper;
+import ai.neargo.shop.merchant.mapper.StoreCategorySqlMapper;
+import ai.neargo.shop.merchant.service.impl.StoreShelfWrites;
+import ai.neargo.shop.store.mapper.CatalogMappers.StoreCategoryMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.merchant.service.StoreCategoryService.Item;
 import ai.neargo.shop.merchant.service.StoreCategoryService.StoreCategoryVO;
@@ -72,8 +73,11 @@ class StoreCategoryConcurrencyMysqlTest {
             var sessions = factory.getObject();
             sessions.getConfiguration().addMapper(MchStoreMapper.class);
             sessions.getConfiguration().addMapper(MchEntityMapper.class);
-            sessions.getConfiguration().addMapper(MchStoreCategoryMapper.class);
-            var mapper = new SqlSessionTemplate(sessions).getMapper(MchStoreCategoryMapper.class);
+            sessions.getConfiguration().addMapper(StoreCategoryMapper.class);
+            sessions.getConfiguration().addMapper(StoreCategorySqlMapper.class);
+            var template = new SqlSessionTemplate(sessions);
+            var mapper = new StoreShelfWrites(template.getMapper(StoreCategoryMapper.class),
+                    template.getMapper(StoreCategorySqlMapper.class));
             var categories = mock(CategoryUsagePort.class);
             when(categories.isActive(any())).thenReturn(true);
             var stores = mock(MchStoreMapper.class);
@@ -101,7 +105,7 @@ class StoreCategoryConcurrencyMysqlTest {
                 assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(result);
             }
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM prd_store_category", Integer.class)).isOne();
-            String key = MchStoreCategory.rowNo("ST", "OTHER");
+            String key = ai.neargo.shop.merchant.service.impl.StoreShelves.rowNo("ST", "OTHER");
             jdbc.update("""
                     INSERT INTO prd_store_category(tenant_no,entity_no,store_no,category_no,catalog_no,name)
                     VALUES ('MAIN','FOREIGN','ST',?,'MENU','保留')

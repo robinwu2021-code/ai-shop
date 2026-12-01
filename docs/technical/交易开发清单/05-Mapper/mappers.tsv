@@ -273,7 +273,6 @@ merchant.mapper.MerchantMappers.FulfillmentChannelMapper	shop-merchant	基座	pl
 merchant.mapper.MerchantMappers.MchAccountMapper	shop-merchant	基座	platform	n_platform	mch_account			
 merchant.mapper.MerchantMappers.MchEntityMapper	shop-merchant	基座	platform	n_platform	mch_entity			
 merchant.mapper.MerchantMappers.MchRoleMapper	shop-merchant	基座	platform	n_platform	mch_role			
-merchant.mapper.MerchantMappers.MchStoreCategoryMapper	shop-merchant	基座	trade	n_trade_full	prd_store_category		P1	
 merchant.mapper.MerchantMappers.MchStoreMapper	shop-merchant	基座	platform	n_platform	mch_entity,mch_store			
 merchant.mapper.MerchantMappers.OperatorAccessMapper	shop-merchant	基座	platform	n_platform	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store			
 merchant.mapper.MerchantMappers.PersonnelMapper	shop-merchant	基座	platform	n_platform	mch_booking_hold_unit,mch_entity,mch_personnel,mch_personnel_store,mch_resource_bucket,mch_resource_command,mch_store	mch_booking_hold_unit,mch_resource_bucket,mch_resource_command	R5	mch_booking_hold_unit→mch_booking_unit; mch_resource_bucket→mch_resource_bucket; mch_resource_command→?
@@ -284,6 +283,7 @@ merchant.mapper.MerchantMappers.ServiceAreaCellMapper	shop-merchant	基座	platf
 merchant.mapper.MerchantMappers.ServiceAreaMapper	shop-merchant	基座	platform	n_platform	mch_store_service_area			
 merchant.mapper.MerchantMappers.StoreAuditMapper	shop-merchant	基座	main	n_platform	mch_store_audit	mch_store_audit		mch_store_audit→?
 merchant.mapper.ReachMatchMapper	shop-merchant	基座	platform	n_platform	mch_entity,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area	mch_service_area_cell		mch_service_area_cell→?
+merchant.mapper.StoreCategorySqlMapper	shop-merchant	基座	product	n_trade_full	prd_store_category		P1	
 merchant.paymerchant.mapper.PayMerchantMappers.MchPaymentMapper	shop-merchant	基座	main	n_platform	mch_payment_merchant	mch_payment_merchant		mch_payment_merchant→?
 merchant.paymerchant.mapper.PayMerchantMappers.PayoutAccountMapper	shop-merchant	基座	main	n_platform	mch_payout_account	mch_payout_account		mch_payout_account→mch_payout_account
 merchant.plan.mapper.PlanMappers.EntityPlanMapper	shop-merchant	基座	main	n_platform	mch_entity_plan	mch_entity_plan		mch_entity_plan→mch_entity_plan

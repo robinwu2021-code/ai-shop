@@ -1,8 +1,9 @@
 package ai.neargo.shop.merchant.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.merchant.entity.MchStoreCategory;
-import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreCategoryMapper;
+import ai.neargo.shop.merchant.service.impl.StoreShelves;
+import ai.neargo.shop.store.entity.PrdStoreCategory;
+import ai.neargo.shop.store.mapper.CatalogMappers.StoreCategoryMapper;
 import ai.neargo.shop.spi.user.StoreCategoryPort;
 import org.springframework.stereotype.Component;
 
@@ -12,9 +13,9 @@ import java.util.List;
 @Component
 public class StoreCategoryPortImpl implements StoreCategoryPort {
 
-    private final MchStoreCategoryMapper mapper;
+    private final StoreCategoryMapper mapper;
 
-    public StoreCategoryPortImpl(MchStoreCategoryMapper mapper) {
+    public StoreCategoryPortImpl(StoreCategoryMapper mapper) {
         this.mapper = mapper;
     }
 
@@ -29,10 +30,10 @@ public class StoreCategoryPortImpl implements StoreCategoryPort {
          * BizContext.requireMerchantNo() + storeNos 完成，不靠这一句。
          */
         return DataScopeContext.executeWithoutScope(() -> mapper.selectList(
-                        MchStoreCategoryMapper.shelves(storeNo)
-                                .eq(MchStoreCategory::getEnabled, true)
-                                .orderByAsc(MchStoreCategory::getSort)))
-                .stream().map(MchStoreCategory::getCategoryNo).toList();
+                        StoreShelves.of(storeNo)
+                                .eq(PrdStoreCategory::getEnabled, 1)
+                                .orderByAsc(PrdStoreCategory::getSortNo)))
+                .stream().map(PrdStoreCategory::getPlatformCategoryNo).toList();
     }
 
     @Override
@@ -46,12 +47,12 @@ public class StoreCategoryPortImpl implements StoreCategoryPort {
          * 店铺页的类目行会永远为空，而页面照常渲染，没有任何报错。
          */
         return DataScopeContext.executeWithoutScope(() -> mapper.selectList(
-                        MchStoreCategoryMapper.shelves(storeNo)
-                                .eq(MchStoreCategory::getEnabled, true)
-                                .orderByAsc(MchStoreCategory::getSort)))
+                        StoreShelves.of(storeNo)
+                                .eq(PrdStoreCategory::getEnabled, 1)
+                                .orderByAsc(PrdStoreCategory::getSortNo)))
                 .stream()
-                .map(r -> new Shelf(r.getCategoryNo(), r.getDisplayName(),
-                        r.getSort() == null ? 999 : r.getSort()))
+                .map(r -> new Shelf(r.getPlatformCategoryNo(), r.getName(),
+                        r.getSortNo() == null ? 999 : r.getSortNo()))
                 .toList();
     }
 }

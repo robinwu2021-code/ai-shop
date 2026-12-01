@@ -2,7 +2,7 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`；口径见 [整理策略](../00-整理策略.md)；方案编号见 [README](../README.md)。
 
-- Controller 669 个（交易域 453 个、Pocket 在用 52 个）。
+- Controller 669 个（交易域 450 个、Pocket 在用 52 个）。
 - 行数分布 ≤200 / 200–500 / 500–1000 / >1000：622 / 42 / 3 / 2；跨 ≥3 个资源的 143 个；直接注入 Mapper（越层）5 个。
 
 **直接注入 Mapper 的 Controller**

@@ -415,9 +415,9 @@ portal.biz.BizEntitlementQueryController	shop-gateway	基座	69	2	2		CustomerIde
 portal.biz.BizEntitlementTemplateController	shop-gateway	基座	135	6	5		EntitlementManagementAppService EntitlementScopeResolver	0	是	
 portal.biz.BizEntitlementUseController	shop-gateway	基座	181	4	3		EntitlementCodeAppService EntitlementOrderUseService EntitlementServiceOrderService EntitlementServiceUseCoordinator EntitlementUsePort	0	是	R2d,R3,T1
 portal.biz.BizEntityController	shop-gateway	基座	156	5	4		EntityCreationService EntityReviewAssembler MerchantEntityService	4	是	
-portal.biz.BizEntityProfileController	shop-gateway	基座	279	11	2		EntityRegistrationProjection MerchantEntityService PayEntityProfileApi	0	是	T8
-portal.biz.BizEntityRecognitionController	shop-gateway	基座	212	2	2		CertVisionPort MarketPhonePolicyService MerchantEntityService PayEntityProfileApi	0	是	T8
-portal.biz.BizFeedbackController	shop-gateway	基座	102	2	2		MerchantEntityService MessageService	0	是	
+portal.biz.BizEntityProfileController	shop-gateway	基座	279	11	2		EntityRegistrationProjection MerchantEntityService PayEntityProfileApi	0	否	T8
+portal.biz.BizEntityRecognitionController	shop-gateway	基座	212	2	2		CertVisionPort MarketPhonePolicyService MerchantEntityService PayEntityProfileApi	0	否	T8
+portal.biz.BizFeedbackController	shop-gateway	基座	102	2	2		MerchantEntityService MessageService	0	否	
 portal.biz.BizFoundationController	shop-gateway	基座	243	6	6		FoundationQueryFacade	6	是	T8
 portal.biz.BizGeoController	shop-gateway	基座	151	5	4		EstateCacheService GeoRouter GeoService	0	否	
 portal.biz.BizGroupPickupController	shop-gateway	基座	45	1	1		StoreFulfillmentService	0	是	
@@ -427,7 +427,7 @@ portal.biz.BizManagementController	shop-gateway	基座	28	11	3		ManagementAccess
 portal.biz.BizMemberCodeController	shop-gateway	基座	51	1	1		MemberCodeResolveService	0	否	
 portal.biz.BizMemberController	shop-gateway	基座	541	26	15		MemberAudienceService MemberQueryScopeAuthority MemberReachService MemberSegmentService MemberService MemberTagService MerchantQueryPort ScheduledReachService	15	是	T8
 portal.biz.BizMemberScopeController	shop-gateway	基座	17	3	2		EntitlementScopeResolver MemberScopeQueryService MemberScopeService MemberService ScopedStoredValueMemberService	0	是	
-portal.biz.BizMerchantController	shop-gateway	基座	1307	30	22		BizIdentityResolver CommunityQueryPort DictionaryPort FoundationPaymentAccess LoginIdentityService MerchantAdminPort MerchantChannelListing MerchantPaymentService MerchantQueryPort MerchantService MerchantStaffService MerchantStoreService OpsService StoreAdminService StoreCategoryService StoreOpeningService UserService	6	是	P1,R6,T8
+portal.biz.BizMerchantController	shop-gateway	基座	1307	30	22		BizIdentityResolver CommunityQueryPort DictionaryPort FoundationPaymentAccess LoginIdentityService MerchantAdminPort MerchantChannelListing MerchantPaymentService MerchantQueryPort MerchantService MerchantStaffService MerchantStoreService OpsService StoreAdminService StoreCategoryService StoreOpeningService UserService	6	是	R6,T8
 portal.biz.BizMerchantOnboardingController	shop-gateway	基座	86	1	1		FoundationPaymentAccess MediaStore MerchantEntityService OpsService	0	是	
 portal.biz.BizOfflineSaleController	shop-gateway	基座	78	3	1		OfflineSaleService StockSyncAppService	1	是	T1
 portal.biz.BizOrderInventoryTraceController	shop-gateway	基座	38	1	1		InventoryTraceSyncProjection MerchantOrderService	0	是	R3,R4,R6,T1,T2,T3,T4,T8
