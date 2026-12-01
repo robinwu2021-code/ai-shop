@@ -9,13 +9,51 @@
 |---|---|---|
 | `GET /biz/merchant/store-setup`（Y03 行业选项） | ✅ 已修、联调通过 | 门店行业改读写统一字典，见 3.1 |
 | `GET /biz/stores/mine`、`/biz/entities`、`/biz/merchant/store-creation-context`（Y01 切店、选店页） | ✅ 已修、联调通过 | 门店收款就绪改问 near-pay，见 3.2 |
-| `GET /biz/resources`、`GET /biz/personnel`（1124 美业门店） | ❌ **本会话换包造成的回退** | 见第一节，待用户定回退或合包 |
-| `GET /biz/goods`、`GET /biz/x/beauty/services/{sku}`（有商品的门店） | ❌ 原包同样失败 | 缺 `mkt_campaign`，见五 L |
+| `GET /biz/resources`、`GET /biz/personnel`（1124 美业门店） | 🟡 代码应已修复，待设备重测 | 美业分支合入 `0e8b10d9f`，见〇之一 |
+| `GET /biz/goods`、`GET /biz/x/beauty/services/{sku}`（有商品的门店） | 🟡 代码应已修复，待设备重测 | `5956ce7a7` 改读会员库；有风险见〇之一 |
 | `GET /biz/payment/orders`（1124 交班結帳） | ❌ 70082 | 门店未同步到 near-pay，见五 J |
 | `GET /biz/activities`、`GET /biz/message/unread-count` | ❌ 10500 | Mapper 没按新库路由，见五 L |
 | `POST /biz/stores/{s}/end-sessions`、`GET /biz/stores/{s}/plan-status` | ⚠️ 70006 属预期，一次 503 未定位 | 见五 M、N |
 
-## 一、⚠️ 部署冲突（最先读）
+## 〇之一、2026-12-01 代码 review（基于 `b0ad5ffac`，.81 运行 `0e8b10d9f`）
+
+美业分支（含 `964be1ff1`）已在 `7b4ba0ce8` 与本会话的 `0018e0f0d` 合并，并以 `0e8b10d9f` 部署 .81（见 [交接-v2美业81发布-20261201](../../technical/交接-v2美业81发布-20261201.md)）。
+第一节的部署冲突已由此解决。按「接口 → 服务 → Mapper/SQL → 数据源句柄 → .61 库表」逐条核对：
+
+| 接口 | 调用链（当前代码） | 读的表 → 库 | 结论 |
+|---|---|---|---|
+| `GET /biz/goods` | `BizGoodsController.list` → `MerchantGoodsServiceImpl.list` → `GoodsServiceImpl.list(GoodsQuery)` → `campaignPort.catalogFlashPrices`（第 373 行）→ `CampaignPortRouter` → `MemberBookingCampaigns.requireNoCatalogPrices` | `pmt_activity` → `memberMarketingDataSource`（`n_member`，表在） | 应已修复（`5956ce7a7`）；不再读 `mkt_campaign` |
+| `GET /biz/x/beauty/services/{sku}` | 美业报价 → `GoodsQueryPortImpl`（第 333 行）`bookingFlashOffers` → `MemberBookingCampaigns.requireNoApplicablePrices` | 同上 | 应已修复 |
+| `GET /biz/resources`、`GET /biz/personnel` | `ResourceServiceImpl`、`PersonnelServiceImpl` 经 `BookingReadTables` 改写 SQL | `rsv_resource`、`rsv_personnel_skill`、`rsv_schedule_rule` → `n_trade_full`（在，1124 有 1 条资源）；`mch_personnel`、`mch_personnel_store` → `n_platform`（在） | 应已修复（随美业分支合入） |
+| `GET /biz/activities` | `BizActivityController` → `ActivityServiceImpl.list` → promotion Mapper | `pmt_activity` → **主库 `n_platform`（不存在）** | **未修**：`ai.neargo.shop.promotion` 不在任何 `@MapperScan` 句柄内（`ModuleMapperScanConfig` 只把 `product` 的 `MemberMarketingTableMapper` 绑到会员营销库）；promotion 37 张表里 23 张新库没有，需按新模型改 |
+| `GET /biz/message/unread-count` | `BizMessageController.unreadCount` → `MessageServiceImpl.paymentUnreadScopes` → `MessageMappers` | `notify_message` → **主库（不存在）**，设计在 `n_service`（在，26 行） | **未修**：`ai.neargo.shop.message` 没绑服务库；另缺 `msg_faq`、`notify_stored_value_task`、`notify_ticket` |
+| `GET /biz/payment/orders`（1124） | `RemoteBizPaymentAppService` → near-pay `payment-orders/search` → `LocalPaymentStoreResolver.resolveForRead` | near-pay `pay_store_projection`：1124 仍 0 行 | **未修**：门店同步关闭（五 J），非代码问题 |
+| `POST /biz/stores/{s}/end-sessions` | `CommerceEndController.issue` → `@perm.canBiz(entryDuty(endCode))` | — | 未变：`entitlementForEnd` 仍只认 `BIZ_APP`/`APP_POS`/`END_RETAIL`，`END_MARKETING` 70006（五 N） |
+
+**设备重测（12-01 00:57–00:59Z，`0e8b10d9f`，1124）**：`/biz/goods`、`/biz/personnel`、`/biz/resources`、`/biz/store/{s}/categories`、`/biz/stores/mine`、`/biz/merchant/store-setup`、`/biz/merchant/payment` 全部恢复；
+`/biz/activities`、`/biz/message/unread-count` 仍 10500，1124 `/biz/payment/orders` 仍 70082，与 review 预期一致。Y03 打开正常（未提交建店）；Y01 切店被 App「請先交班再切換門店」拦住（App 规则）。
+
+review 发现的风险：
+
+1. **价格检查是「有就拒」**：`MemberBookingCampaigns.requireNoPrices` 只要会员库里存在一条可能生效的 `PRICE` 活动（含平台级：`owner` 空、`entity_no` 空或非 `MERCHANT`）就抛 `CHECKOUT_DEPENDENCY_UNAVAILABLE`，商品列表与美业报价整页失败。
+   现在 `n_member.pmt_activity` 5 行都属 1121 且价格类已 `ENDED`，暂不触发；一旦有商家或平台建了进行中的特价，相关门店（平台级则全部门店）的商品页都会失败。新模型限时价没接上前是有意的保守做法，需在活动重构时替换。
+2. **其余 `flashPrices` 调用仍走老模型**：`GoodsServiceImpl` 第 177、205、516、546、712 行（热门、内容位、商品详情、SKU）与 `GoodsQueryPortImpl` 第 337 行（非预约下单）调 `CampaignPortRouter.flashPrices/flashOffers`，
+   其中 `priceOffers` 先调 `legacy.flashPrices` → `mkt_campaign`（主库不存在）。B 端列表已绕开，但 C 端详情、热门、普通下单在新库上仍会 10500。
+3. **预约命令的事务挂错了管理器**（合入后守卫 `ModuleTxManagerConventionTest.module_transactions_name_their_own_manager` 失败）：
+   `shop-merchant` `booking/impl/RsvCommandCompletion.java:37`、`RsvResourceCreateStore.java:39`、`RsvCommandAcceptance.java:32` 注入的是主库 `@Qualifier("transactionManager")`，
+   而它们写的 `rsv_*` 在交易库（`n_trade_full`，`tradeTxManager`）。.81 主库与交易库不同，这些写入不在同一事务里，资源占用、命令回执与终态可能部分落库，「同事务写入、按原命令重放」的承诺不成立。
+   应改点名 `ModuleDataSources.TRADE_TX_MANAGER`（或该模块约定的句柄）。属美业分支代码，本会话未改。
+4. **end-sessions 503 的来由**：00:57:57、00:57:58Z 两次 503（推断为 `END_RETAIL`），随后 00:57:59Z 一次 70006（推断为 `END_MARKETING`）。
+   `EndAccessService.issueEndContext` 外层 `guarded` 把任何 `RuntimeException`（含 SQL 错误）转成 `CHECK_UNAVAILABLE` 且**不打日志**，所以 503 没有堆栈；
+   `JdbcEndAccessRepository` 遇到「`NORMAL` 授权但订阅期不合格」也主动回 `CHECK_UNAVAILABLE`。1124 只有 `END_BIZ_APP`、`END_SERVICE` 两条 `NORMAL` 端授权（订阅期均 `NORMAL`），没有 `END_RETAIL`，
+   正确结果应是无权/功能不可用而非 503。要定位具体哪一步抛异常，需先让 `guarded` 记录被转换的异常；App 侧复核（12-01）：App 没有 `END_SERVICE`/`END_BIZ_APP`，只按入口申请 `END_RETAIL`（`core/catalog` `RemoteCatalog.kt:60` 读库存余额，及商品管理、库存、团购取货、库存单据共 4 处）和 `END_MARKETING`（会员、人群、活动 3 处），不看门店行业；
+   所以美业门店进收银页也会申请 `END_RETAIL`，即这次 503 的来源。`RemoteCatalog` 读库存余额失败降级为 null，商品列表不受影响，目前无用户可见后果。
+   App 会话拟：非零售门店不再申请 `END_RETAIL`，待服务端认 `END_SERVICE` 且设计定下美业用哪个端后再接（待用户确认）。
+5. **审计日志全部写丢**：`AuditLogPortImpl` 经 `PlatformMappers.AuditLogMapper` 写 `n_platform.sys_audit_log`（不存在），设计在 `n_common`（审计组）。写失败被捕获只记 `audit.write_failed`，业务继续，
+   重测期间 `BIZ_PAY_VIEW` 等审计全部丢失。属 TDD-基础能力库对齐「审计组」未收口。
+6. **两套库路由不完整是同一类根因**：本次排查到的 10500 全部是「代码按旧单库读表，而 .81 主库是新设计库」。已收的有统一字典、收款商户、预约资源、商品营销价；未收的有 promotion、message、`mkt_campaign` 老模型、`sys_industry`（发布交接称已修）。建议按 ADR-066 列一张「模块 → 句柄 → 表在不在」的对账，一次补齐，而不是按联调报错逐个修。**已完成**：[代码与81库对账](../../../deploy/ume/v2-166-release/代码与81库对账/README.md)（141 处挂错句柄、428 处旧表，含修复顺序）。
+
+## 一、⚠️ 部署冲突（已于 12-01 由美业分支合并解决，以下为当时记录）
 
 - 本会话 14:07Z 第一次换包前，.81 跑的是**别的会话**在 11-30 11:23Z 部署的 `releases/shop-app-v2-964be1ff1-execution-reservation-proof-beauty.jar`
   （之前还有 `5956ce7a7-catalog-display`、`f2c9ba23c-workorder-tasks`、`b0f2b643d-canonical-walkin` 等），不是旧副本里写的 `5566dde78`。
