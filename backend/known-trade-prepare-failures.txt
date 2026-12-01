@@ -298,15 +298,6 @@ ai.neargo.shop.trade.mapper.TradeMappers$CardSaleSnapshotMapper.selectList
 ai.neargo.shop.trade.mapper.TradeMappers$CardSaleSnapshotMapper.selectMaps
 ai.neargo.shop.trade.mapper.TradeMappers$CardSaleSnapshotMapper.selectObjs
 ai.neargo.shop.trade.mapper.TradeMappers$CardSaleSnapshotMapper.updateById
-ai.neargo.shop.trade.mapper.TradeMappers$CartItemMapper.delete
-ai.neargo.shop.trade.mapper.TradeMappers$CartItemMapper.deleteById
-ai.neargo.shop.trade.mapper.TradeMappers$CartItemMapper.insert
-ai.neargo.shop.trade.mapper.TradeMappers$CartItemMapper.selectById
-ai.neargo.shop.trade.mapper.TradeMappers$CartItemMapper.selectCount
-ai.neargo.shop.trade.mapper.TradeMappers$CartItemMapper.selectList
-ai.neargo.shop.trade.mapper.TradeMappers$CartItemMapper.selectMaps
-ai.neargo.shop.trade.mapper.TradeMappers$CartItemMapper.selectObjs
-ai.neargo.shop.trade.mapper.TradeMappers$CartItemMapper.updateById
 ai.neargo.shop.trade.mapper.TradeMappers$ChannelAdmissionGuardMapper.delete
 ai.neargo.shop.trade.mapper.TradeMappers$ChannelAdmissionGuardMapper.deleteById
 ai.neargo.shop.trade.mapper.TradeMappers$ChannelAdmissionGuardMapper.insert

@@ -7,7 +7,7 @@ import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.entity.TrdCartItem;
+import ai.neargo.shop.trade.entity.OrdCartItem;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.service.OrderService;
@@ -55,9 +55,9 @@ public class OrderCreationNumberReservations extends DefaultPointcutAdvisor {
                         && (command.items() == null || command.items().isEmpty())) {
                     String buyer = arguments[0] instanceof String explicit ? explicit : SecurityUtils.currentUserNo();
                     if (CART.get() == null) {
-                        List<TrdCartItem> selected = DataScopeContext.executeWithoutScope(() -> carts.selectList(
-                                Wrappers.<TrdCartItem>lambdaQuery().eq(TrdCartItem::getUserNo, buyer)
-                                        .eq(TrdCartItem::getSelected, true)));
+                        List<OrdCartItem> selected = DataScopeContext.executeWithoutScope(() -> carts.selectList(
+                                Wrappers.<OrdCartItem>lambdaQuery().eq(OrdCartItem::getUserNo, buyer)
+                                        .eq(OrdCartItem::getSelected, true)));
                         CART.set(new CartSelection(buyer, selected.stream().map(row ->
                                 new OrderService.CreateOrderCommand.Item(row.getGoodsNo(), row.getSkuNo(), row.getQty())).toList()));
                         ownsCart = true;

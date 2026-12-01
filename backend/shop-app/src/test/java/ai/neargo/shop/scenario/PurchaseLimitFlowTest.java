@@ -58,8 +58,8 @@ class PurchaseLimitFlowTest {
     @BeforeEach
     void limitTwo() {
         var last = DataScopeContext.executeWithoutScope(() -> cartMapper.selectOne(
-                Wrappers.<ai.neargo.shop.trade.entity.TrdCartItem>lambdaQuery()
-                        .orderByDesc(ai.neargo.shop.trade.entity.TrdCartItem::getId).last("limit 1")));
+                Wrappers.<ai.neargo.shop.trade.entity.OrdCartItem>lambdaQuery()
+                        .orderByDesc(ai.neargo.shop.trade.entity.OrdCartItem::getId).last("limit 1")));
         cartIdBefore = last == null ? 0L : last.getId();
         limitBackup = goods().getLimitPerUser();
         setLimit(2);
@@ -77,8 +77,8 @@ class PurchaseLimitFlowTest {
     void restore() {
         // 只删本用例期间加进去的行（id 比开始时大的），别人的车一行不碰
         DataScopeContext.executeWithoutScope(() -> cartMapper.delete(
-                Wrappers.<ai.neargo.shop.trade.entity.TrdCartItem>lambdaQuery()
-                        .gt(ai.neargo.shop.trade.entity.TrdCartItem::getId, cartIdBefore)));
+                Wrappers.<ai.neargo.shop.trade.entity.OrdCartItem>lambdaQuery()
+                        .gt(ai.neargo.shop.trade.entity.OrdCartItem::getId, cartIdBefore)));
         setLimit(limitBackup);
         platformConfig.saveFeatureFlag(PurchaseLimitGuard.FLAG, true, 0, "TEST");
     }

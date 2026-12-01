@@ -60,7 +60,7 @@ import ai.neargo.shop.trade.entity.OrdManualServiceAdmission;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.entity.TrdCartItem;
+import ai.neargo.shop.trade.entity.OrdCartItem;
 import ai.neargo.shop.trade.mapper.CheckoutMappers;
 import ai.neargo.shop.trade.mapper.ManualAdmissionMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.CartItemMapper;
@@ -2755,10 +2755,10 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         // 清掉已下单的购物车行
         if (!counter) {
             cartMapper.delete(
-                    Wrappers.<TrdCartItem>lambdaQuery()
-                            .eq(TrdCartItem::getUserNo, userNo)
+                    Wrappers.<OrdCartItem>lambdaQuery()
+                            .eq(OrdCartItem::getUserNo, userNo)
                             .in(
-                                    TrdCartItem::getSkuNo,
+                                    OrdCartItem::getSkuNo,
                                     split.items.stream().map(Line::skuNo).toList()));
         }
 
@@ -4714,9 +4714,9 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     private List<CreateOrderCommand.Item> selectedCartItems() {
         var selection = ai.neargo.shop.trade.numbering.OrderCreationNumberReservations.cartSelection();
         if (selection.isPresent()) return selection.get().items();
-        return cartMapper.selectList(Wrappers.<TrdCartItem>lambdaQuery()
-                        .eq(TrdCartItem::getUserNo, SecurityUtils.currentUserNo())
-                        .eq(TrdCartItem::getSelected, true)).stream()
+        return cartMapper.selectList(Wrappers.<OrdCartItem>lambdaQuery()
+                        .eq(OrdCartItem::getUserNo, SecurityUtils.currentUserNo())
+                        .eq(OrdCartItem::getSelected, true)).stream()
                 .map(c -> new CreateOrderCommand.Item(c.getGoodsNo(), c.getSkuNo(), c.getQty()))
                 .toList();
     }

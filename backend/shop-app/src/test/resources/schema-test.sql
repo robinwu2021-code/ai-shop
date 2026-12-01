@@ -1509,7 +1509,7 @@ CREATE TABLE IF NOT EXISTS sys_ops_staff
     CONSTRAINT uk_ops_staff_username UNIQUE (username)
 );
 
-CREATE TABLE IF NOT EXISTS trd_cart_item
+CREATE TABLE IF NOT EXISTS ord_cart_item
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     user_no VARCHAR(64) NOT NULL,
@@ -1524,7 +1524,9 @@ CREATE TABLE IF NOT EXISTS trd_cart_item
     updated_by VARCHAR(64) DEFAULT NULL,
     version BIGINT(20) NOT NULL DEFAULT 0,
     deleted TINYINT(4) NOT NULL DEFAULT 0,
-    PRIMARY KEY (id)
+    cart_item_no VARCHAR(32) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ord_cart_item_cart_item_no UNIQUE (cart_item_no)
 );
 
 CREATE TABLE IF NOT EXISTS usr_address
@@ -21838,6 +21840,7 @@ WHERE EXISTS (SELECT 1 FROM sys_function_point WHERE point_code = 'ACT__IAM_STAF
   );
 UPDATE ent_use_reversal SET source_type='AFTER_SALE', source_no=after_sale_no;
 INSERT IGNORE INTO ord_service_refund_recovery_owner (tenant_no, scan_owner) VALUES ('MAIN', 'PAY');
+UPDATE ord_cart_item SET cart_item_no = CONCAT('CRT', LPAD(CAST(id AS CHAR), 20, '0')) WHERE cart_item_no IS NULL;
 INSERT IGNORE INTO pay_channel_product (product_code, pay_channel, access_mode, pay_type, pay_method, channel_method,
     allowed_funds_paths, refund_mode, partial_refund, max_partial_refunds, refund_interval_seconds, refund_window_days,
     two_phase, status, sort_no, created_at, updated_at) VALUES

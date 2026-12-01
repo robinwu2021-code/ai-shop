@@ -28,7 +28,7 @@ import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdStorePricingConfig;
 import ai.neargo.shop.trade.entity.OrdStorePricingRevision;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.entity.TrdCartItem;
+import ai.neargo.shop.trade.entity.OrdCartItem;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
@@ -58,7 +58,7 @@ public final class TradeMappers {
 
     public interface PricingFundingSourceMapper extends TradeTableMapper<OrdPricingFundingSource> {}
 
-    public interface CartItemMapper extends TradeTableMapper<TrdCartItem> {}
+    public interface CartItemMapper extends TradeTableMapper<OrdCartItem> {}
 
     public interface OrderMapper extends TradeTableMapper<OrdOrder> {}
 

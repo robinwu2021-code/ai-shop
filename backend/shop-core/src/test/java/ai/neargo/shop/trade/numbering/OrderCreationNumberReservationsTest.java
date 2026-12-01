@@ -76,9 +76,9 @@ class OrderCreationNumberReservationsTest {
             var carts = mock(ai.neargo.shop.trade.mapper.TradeMappers.CartItemMapper.class);
             var command = mock(OrderService.CreateOrderCommand.class);
             when(command.items()).thenReturn(omitted ? null : List.of());
-            var first = new ai.neargo.shop.trade.entity.TrdCartItem();
+            var first = new ai.neargo.shop.trade.entity.OrdCartItem();
             first.setUserNo("BUYER"); first.setGoodsNo("G1"); first.setSkuNo("S1"); first.setQty(1);
-            var second = new ai.neargo.shop.trade.entity.TrdCartItem();
+            var second = new ai.neargo.shop.trade.entity.OrdCartItem();
             second.setUserNo("BUYER"); second.setGoodsNo("G2"); second.setSkuNo("S2"); second.setQty(1);
             var mutableCart = new ArrayList<>(List.of(first, second));
             when(carts.selectList(any())).thenReturn(mutableCart);

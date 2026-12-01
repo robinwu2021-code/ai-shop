@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.trade.service.CartService;
 
@@ -7,7 +8,7 @@ import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.trade.dto.CartItemVO;
-import ai.neargo.shop.trade.entity.TrdCartItem;
+import ai.neargo.shop.trade.entity.OrdCartItem;
 import ai.neargo.shop.trade.mapper.TradeMappers.CartItemMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
@@ -112,12 +113,12 @@ public class CartServiceImpl implements CartService {
 
     @Override
     public List<CartItemVO> list() {
-        List<TrdCartItem> rows = rows();
+        List<OrdCartItem> rows = rows();
         if (rows.isEmpty()) {
             return List.of();
         }
         Map<String, GoodsQueryPort.SkuSnapshot> snapshots =
-                goodsPort.snapshot(rows.stream().map(TrdCartItem::getSkuNo).toList());
+                goodsPort.snapshot(rows.stream().map(OrdCartItem::getSkuNo).toList());
         // 仅活动的货：活动全结束后还躺在车里的那件，与下架同一处理 —— 失效行，不抹掉
         java.util.Set<String> open = anyLive(snapshots.values());
         // 所属门店的店名（ADR-031）：一次取回。门店名查询故意不解域，买家会话要显式豁免
@@ -204,14 +205,15 @@ public class CartServiceImpl implements CartService {
         if (snap != null && snap.activityOnly() && !anyLive(List.of(snap)).contains(snap.goodsNo())) {
             throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.GOODS_ACTIVITY_ONLY);
         }
-        TrdCartItem existing = find(skuNo);
+        OrdCartItem existing = find(skuNo);
         int newQty = (existing == null ? 0 : existing.getQty()) + Math.max(qty, 1);
         requireWithinLimit(snap, skuNo, newQty);
         // 判的是**车内总量**不是这一次加的量：车里已有 3、再加 2 要看 5 够不够
         // 有所属门店就按它判 —— 链接上带的门店只是「从哪进来的」（ADR-031）
         requireInStock(skuNo, newQty, snap != null && snap.storeNo() != null ? snap.storeNo() : storeNo);
         if (existing == null) {
-            TrdCartItem row = new TrdCartItem();
+            OrdCartItem row = new OrdCartItem();
+            row.setCartItemNo(BizKey.next(BizKey.CART_ITEM));
             row.setUserNo(SecurityUtils.currentUserNo());
             row.setGoodsNo(goodsNo);
             row.setSkuNo(skuNo);
@@ -228,7 +230,7 @@ public class CartServiceImpl implements CartService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
     public List<CartItemVO> update(String skuNo, int qty) {
-        TrdCartItem row = find(skuNo);
+        OrdCartItem row = find(skuNo);
         if (row == null) {
             return list();
         }
@@ -256,23 +258,23 @@ public class CartServiceImpl implements CartService {
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
     public List<CartItemVO> remove(List<String> skuNos) {
         if (skuNos != null && !skuNos.isEmpty()) {
-            cartMapper.delete(Wrappers.<TrdCartItem>lambdaQuery()
-                    .eq(TrdCartItem::getUserNo, SecurityUtils.currentUserNo())
-                    .in(TrdCartItem::getSkuNo, skuNos));
+            cartMapper.delete(Wrappers.<OrdCartItem>lambdaQuery()
+                    .eq(OrdCartItem::getUserNo, SecurityUtils.currentUserNo())
+                    .in(OrdCartItem::getSkuNo, skuNos));
         }
         return list();
     }
 
-    private List<TrdCartItem> rows() {
-        return cartMapper.selectList(Wrappers.<TrdCartItem>lambdaQuery()
-                .eq(TrdCartItem::getUserNo, SecurityUtils.currentUserNo())
-                .orderByDesc(TrdCartItem::getId));
+    private List<OrdCartItem> rows() {
+        return cartMapper.selectList(Wrappers.<OrdCartItem>lambdaQuery()
+                .eq(OrdCartItem::getUserNo, SecurityUtils.currentUserNo())
+                .orderByDesc(OrdCartItem::getId));
     }
 
-    private TrdCartItem find(String skuNo) {
-        return cartMapper.selectOne(Wrappers.<TrdCartItem>lambdaQuery()
-                .eq(TrdCartItem::getUserNo, SecurityUtils.currentUserNo())
-                .eq(TrdCartItem::getSkuNo, skuNo)
+    private OrdCartItem find(String skuNo) {
+        return cartMapper.selectOne(Wrappers.<OrdCartItem>lambdaQuery()
+                .eq(OrdCartItem::getUserNo, SecurityUtils.currentUserNo())
+                .eq(OrdCartItem::getSkuNo, skuNo)
                 .last("limit 1"));
     }
 }

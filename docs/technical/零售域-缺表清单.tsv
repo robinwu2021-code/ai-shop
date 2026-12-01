@@ -1,6 +1,5 @@
 子模块	计划步骤	旧表（代码在用，n_trade_full 无）	设计去向	去向方式	11-26 处置	交易句柄预编译失败语句数	引用文件数	引用文件
 S3	R2	usr_address	ord_address	原表	切（先修 DDL）		1	user/mapper/UserMappers
-S3	R2	trd_cart_item	ord_cart_item	原表	切（先修 DDL）	9	1	trade/mapper/TradeMappers
 S3	R2	ord_channel_quote	ord_price_quote	并入	先并再切	9	1	trade/mapper/TradeMappers
 S3	R2	ord_checkout_quote	ord_price_quote	并入	先并再切		1	trade/mapper/CheckoutMappers
 S3	R2	ord_ent_authorization	ord_price_quote_allocation	并入	先并再切	9	1	trade/mapper/TradeMappers
