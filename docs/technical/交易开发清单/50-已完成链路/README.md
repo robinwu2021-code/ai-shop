@@ -6,7 +6,7 @@
 
 ## 1 统计
 
-- 已迁端点 **30** 个（商家端 23、运营端 6、C 端 1）；Pocket 在用 11 个（全是零售页面）。
+- 已迁端点 **31** 个（商家端 24、运营端 6、C 端 1）；Pocket 在用 12 个（全是零售页面）。
 - 碰到的交易库表 **11** 张：`prd_catalog_item`, `prd_category`, `prd_goods`, `prd_goods_revision`, `prd_service_definition`, `prd_sku`, `prd_spec_dim`, `prd_spec_usage`, `prd_spec_value`, `prd_standard_goods`, `prd_store_sku`。
 - 每次请求的 SQL 含鉴权与门店上下文的固定开销（`mch_account`、`mch_entity`、`mch_store`、`cmt_pickup_point` 约 6 条），商品相关只占其余部分；列表一页 2 件与 5 件条数相同（测试断言）。
 - 条数随缓存冷热有 ±1 浮动（类目类型等进程内缓存是否已热），比较时看同一轮的数。
@@ -29,6 +29,7 @@
 | `POST /biz/goods/{goodsNo}/stock` | BizGoodsController#stock | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
 | `POST /biz/goods/{goodsNo}/store-price` | BizGoodsController#storePrice | 零售 W01 商品管理 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
 | `POST /biz/goods/{goodsNo}/store-stock` | BizGoodsController#storeStock | 零售 H05 收银选商品 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `POST /biz/goods/{goodsNo}/toggle` | BizGoodsController#toggle | 零售 W01 商品管理 | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MerchantQueryPort.activeStoreNos, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
 | `GET /biz/my-spec-dims` | BizGoodsController#myDims | 零售 W07 规格 | prd_goods, prd_spec_dim, prd_spec_value | — | 零售:7 |
 | `POST /biz/my-spec-dims/{dimNo}/archive` | BizGoodsController#archiveMyDim | 零售 W07 规格 | prd_goods, prd_spec_dim | — | — |
 | `POST /biz/my-spec-dims/{dimNo}/rename` | BizGoodsController#renameMyDim | 零售 W07 规格 | prd_spec_dim | — | — |
@@ -796,6 +797,176 @@
   - Overlay#storePrices
   - PrdGoods#getAuditStatus
   - SkuMapper.selectCount → prd_sku
+
+### `POST /biz/goods/{goodsNo}/toggle`
+
+- BizGoodsController#toggle
+  - MerchantGoodsToggleServiceImpl#toggle
+  - GoodsWriteSupport#lockOwnership
+  - GoodsWriteSupport#mine
+  - GoodsMapper.selectOne → prd_goods
+  - ListingGate#requireListable
+  - CategoryServiceImpl#requiredCodeOf
+  - CategoryMapper.selectOne → prd_category
+  - PrdCategory#getRequiredCode
+  - CategoryServiceImpl#isActive
+  - PrdCategory#getStatus
+  - CategoryTreeServiceImpl#tree
+  - CategoryMapper.selectList → prd_category
+  - PrdCategory#getParentNo
+  - PrdCategory#getCategoryNo
+  - PrdCategory#getLevel
+  - PrdCategory#getName
+  - PrdCategory#getIcon
+  - PrdCategory#getSort
+  - PrdCategory#getTemplate
+  - PrdCategory#getQualificationRequired
+  - SpecBaker#bakeForPublish
+  - PrdGoods#getSpecGroups
+  - PrdGoods#getEntityNo
+  - PrdGoods#getCategoryNo
+  - PrdGoods#getGoodsNo
+  - BakedSpecs#unresolved
+  - BakedSpecs#changed
+  - PrdGoods#setSpecGroups
+  - BakedSpecs#specGroupsJson
+  - SkuMapper.selectList → prd_sku
+  - SpecLibraryServiceImpl#templatesForCategory
+  - PrdSpecUsage#getDimNo
+  - PrdSpecUsage#getUsageType
+  - PrdSpecDim#getUsageType
+  - PrdSpecDim#getDimNo
+  - CategoryServiceImpl#categoryTypeOf
+  - PrdSpecDim#getName
+  - PrdSpecUsage#getIsPrimary
+  - PrdSpecDim#getValueType
+  - SpecDimMapper.selectOne → prd_spec_dim
+  - PrdSpecDim#getScope
+  - SplitSpecTemplateReads#bindings
+  - SpecUsageMapper.selectList → prd_spec_usage
+  - PrdSpecUsage#getSort
+  - SpecDimMapper.selectList → prd_spec_dim
+  - SplitSpecTemplateReads#subset
+  - PrdSpecValue#getSort
+  - SplitSpecTemplateReads#overrides
+  - PrdSpecValue#getCode
+  - PrdSpecValue#getLabel
+  - PrdSpecValue#getScope
+  - PrdSpecValue#getValueNo
+  - SpecValueMapper.selectList → prd_spec_value
+  - SpecLibraryServiceImpl#dimUsable
+  - SpecDimMapper.selectCount → prd_spec_dim
+  - SpecLibraryServiceImpl#valuesOfDim
+  - SpecLibraryServiceImpl#resolveValueNos
+  - SplitSpecTemplateReads#labels
+  - PrdSpecValue#getAliases
+  - PrdSku#getOptionValues
+  - BakedSpecs#relabelByGroup
+  - BakedSpecs#valueNoByGroup
+  - PrdSku#getOptionValueNos
+  - SkuMapper.update → prd_sku
+  - PrdSku#getId
+  - PrdSku#getVersion
+  - StoreShelfRows#perStore
+  - CatalogItemMapper.selectList → prd_catalog_item
+  - StoreShelfRows#setOnSale
+  - PrdGoods#getOnSale
+  - ListingGate#sellsHere
+  - CatalogItemMapper.insert → prd_catalog_item
+  - CatalogItemMapper.updateById → prd_catalog_item
+  - CatalogItemMapper.selectOne → prd_catalog_item
+  - StoreShelfRows#rows
+  - GoodsWriteSupport#update
+  - PrdGoods#getStoreNo
+  - GoodsMapper.updateById → prd_goods
+  - OnSaleEffects#apply
+  - StoreShelfRows#seedIfMissing
+  - PrdGoods#getNewNotifiedAt
+  - PrdGoods#getAuditStatus
+  - PrdGoods#setNewNotifiedAt
+  - PrdGoods#getTitle
+  - PrdGoods#getSubtitle
+  - MerchantGoodsQueryServiceImpl#detail
+  - GoodsSkuStock#allMarketSkus
+  - GoodsSkuStock#homeOnly
+  - GoodsDetailAssembler#base
+  - PrdGoods#getCover
+  - PrdGoods#getImages
+  - PrdGoods#getDetail
+  - PrdGoods#getDetailImages
+  - PrdGoods#getType
+  - PrdGoods#getRating
+  - PrdGoods#getRatingCount
+  - PrdGoods#getFulfillments
+  - PrdSku#getSkuNo
+  - PrdGoods#getSales
+  - PrdGoods#getCutoffAt
+  - PrdGoods#getArrivalDesc
+  - PrdGoods#getWeighed
+  - PrdGoods#getOrigin
+  - PrdGoods#getDurationMin
+  - PrdGoods#getStoreName
+  - PrdGoods#getLimitPerUser
+  - PrdGoods#getParams
+  - PrdGoods#getSaleMode
+  - PrdGoods#getRestrictedRegions
+  - PrdSku#getSpec
+  - PrdSku#getOriginPrice
+  - PrdSku#getNominalGram
+  - PrdSku#getSaleUnit
+  - PrdSku#getPrice
+  - PrdGoods#getGroupPriceMinor
+  - PrdGoods#getGroupMinCount
+  - GoodsSkuStock#defaultAvailable
+  - StoreSkuMapper.selectList → prd_store_sku
+  - PrdStoreSku#getSellableQty
+  - PrdStoreSku#getLockedQty
+  - MerchantGoodsView#of
+  - GoodsSkuStock#storePrices
+  - GoodsSkuStock#perStoreRows
+  - GoodsRevisionMapper.selectList → prd_goods_revision
+  - ServiceDefinitionMapper.selectList → prd_service_definition
+  - Overlay#storeRows
+  - GoodsVO#goodsNo
+  - GoodsVO#title
+  - GoodsVO#subtitle
+  - GoodsVO#cover
+  - GoodsVO#images
+  - GoodsVO#detail
+  - GoodsVO#detailImages
+  - GoodsVO#type
+  - GoodsVO#categoryNo
+  - GoodsVO#merchant
+  - GoodsVO#rating
+  - GoodsVO#ratingCount
+  - GoodsVO#price
+  - GoodsVO#originPrice
+  - GoodsVO#fulfillments
+  - GoodsVO#specGroups
+  - Overlay#marketSkus
+  - GoodsVO#skus
+  - GoodsVO#sales
+  - GoodsVO#cutoffAt
+  - GoodsVO#arrivalDesc
+  - GoodsVO#weighed
+  - GoodsVO#origin
+  - GoodsVO#durationMin
+  - GoodsVO#storeName
+  - GoodsVO#limitPerUser
+  - GoodsVO#onSale
+  - GoodsDetailAssembler#stringMap
+  - PrdGoods#getTitleI18n
+  - PrdGoods#getSubtitleI18n
+  - PrdGoods#getStdNo
+  - PrdGoods#getAuditReason
+  - GoodsDetailAssembler#params
+  - Overlay#drafted
+  - GoodsVO#saleMode
+  - GoodsVO#restrictedRegions
+  - PrdGoods#getFreightTemplateNo
+  - Overlay#definitionOwned
+  - Overlay#perStore
+  - Overlay#storePrices
 
 ### `GET /biz/my-spec-dims`
 

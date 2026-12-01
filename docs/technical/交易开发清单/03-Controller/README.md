@@ -17,7 +17,7 @@
 
 | Controller | 资源数 | 端点数 | 行数 |
 |---|---:|---:|---:|
-| `product.api.biz.BizGoodsController` | 30 | 37 | 1136 |
+| `product.api.biz.BizGoodsController` | 30 | 37 | 1139 |
 | `community.api.ops.OpsCommunityController` | 22 | 24 | 472 |
 | `portal.biz.BizMerchantController` | 22 | 30 | 1307 |
 | `trade.api.mp.MpTradeController` | 21 | 24 | 351 |

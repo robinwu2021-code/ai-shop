@@ -59,7 +59,7 @@ class NewGoodsNotifyFlowTest {
     @Autowired
     private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
     @Autowired
-    private ai.neargo.shop.product.service.MerchantGoodsService goodsService;
+    private ai.neargo.shop.product.service.MerchantGoodsToggleService goodsToggle;
 
     private String createdFavoriteUserNo;
 
@@ -207,12 +207,12 @@ class NewGoodsNotifyFlowTest {
                 "种子里没有「审核通过且没通知过」的商品，这条测不了");
         String goodsNo = g.getGoodsNo();
         try {
-            goodsService.toggle(MERCHANT, goodsNo, true);
+            goodsToggle.toggle(MERCHANT, goodsNo, true);
             Long first = reload(goodsNo).getNewNotifiedAt();
             assertThat(first).as("首次上架没有写 new_notified_at —— 幂等闸门根本没落地").isNotNull();
 
-            goodsService.toggle(MERCHANT, goodsNo, false);
-            goodsService.toggle(MERCHANT, goodsNo, true);
+            goodsToggle.toggle(MERCHANT, goodsNo, false);
+            goodsToggle.toggle(MERCHANT, goodsNo, true);
             assertThat(reload(goodsNo).getNewNotifiedAt())
                     .as("重新上架把时间戳改了 —— 那等于每次上架都会再通知一遍")
                     .isEqualTo(first);

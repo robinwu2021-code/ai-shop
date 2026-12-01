@@ -2139,73 +2139,6 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public GoodsVO toggle(String merchantNo, String goodsNo, boolean onSale) {
-        lockOwnership(merchantNo, BizContext.current().currentStoreNo());
-        PrdGoods g = mine(merchantNo, goodsNo, true);
-        // 未过审不能上架：上架是商家自己能按的按钮，能把 AUDITING 推到 C 端的话审核就形同虚设
-        if (onSale && !APPROVED.equals(g.getAuditStatus())) {
-            // 专用码：此前用的是 ORDER_STATE_ILLEGAL，商家看到「订单状态不允许该操作」
-            // 而他手上一张订单都没有
-            throw BizException.of(ErrorCode.GOODS_NOT_APPROVED);
-        }
-        String storeNo = BizContext.current().currentStoreNo();
-        /*
-         * 闸二：**上架的商品，它的类目必须在这家店的经营类目里**（TDD-门店经营类目 §4.1）。
-         * 此前这里是「缺了就补登记」—— 理由是硬拒会让有资质的商家看到「本店不能卖这一类」。
-         * 改成拒是因为建品页现在只列本店经营类目，正常路径走不到这里；
-         * 能走到的只有老商品、多门店互相上架、接口直调 —— 那时一句「请先添加」正是他要的出路，
-         * 而补登记会让经营类目被一次上架悄悄撑大。
-         * 反向的口子（类目被撤而商品还在）仍由 StoreCategoryService.replace 堵：底下有商品删不掉。
-         */
-        if (onSale) {
-            requireListable(merchantNo, storeNo, g.getCategoryNo());
-        }
-        /*
-         * 多门店商家的上下架落在**门店行**上，不动主体的 on_sale。
-         *
-         * 不分的话，A 店店长点一下「下架」，B 店的货跟着一起没了 —— 而他做的
-         * 只是「今天我这儿不卖了」。这与库存那处是同一条理由：钱与货的作用域
-         * 必须与操作人能管的范围对齐。
-         *
-         * 单店（或没有门店上下文）仍改主体级，行为与改造前逐字相同。
-         */
-        if (onSale) {
-            bakeForPublish(g);
-        }
-        if (perStore(merchantNo, storeNo, goodsNo)) {
-            setStoreOnSale(g, storeNo, onSale);
-            /*
-             * 主体级 on_sale 是「这件货整体还卖不卖」的总闸：任一门店在售就得是开的，
-             * 否则 storeOnSale 的 && 会把店级的 true 一起吞掉。
-             *
-             * **只数 ACTIVE 门店那几行**（2026-09-29，可见性按门店算-方案 §9.2）：
-             * 原来数的是全部门店行，于是把所有营业中的店都下架之后，
-             * 一家**已停业**门店的行仍把总闸顶着 1 —— 商家侧显示全部下架，
-             * 而不带 communityNo 的 C 端列表按主体级 on_sale 出数，商品还在里面列着。
-             * 带社区的买家查询在查询时只认 ACTIVE 门店（GoodsVisibility），本来就看不到；
-             * 漏的只有这一条。
-             */
-            java.util.Set<String> activeStores =
-                    new java.util.HashSet<>(merchantPort.activeStoreNos(g.getEntityNo()));
-            boolean anyOn =
-                    (onSale && activeStores.contains(storeNo))
-                            || storeGoodsRows(goodsNo).stream()
-                                    .filter(r -> activeStores.contains(r.getStoreNo()))
-                                    .anyMatch(r -> Boolean.TRUE.equals(r.getOnSale()));
-            g.setOnSale(anyOn);
-            updateGoods(g);
-            onSaleSideEffects(g, anyOn);
-            return toVO(g);
-        }
-
-        g.setOnSale(onSale);
-        updateGoods(g);
-        onSaleSideEffects(g, onSale);
-        return toVO(g);
-    }
-
-    @Override
     public GoodsVO detailForOps(String goodsNo) {
         /*
          * 不走 toVO()：statusOf/storeSkus 读 BizContext 的「当前门店」，
@@ -2513,13 +2446,6 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
         }
         var cats = storeCategoryPort.categoryNosOf(storeNo);
         return cats.isEmpty() || cats.contains(categoryNo);
-    }
-
-    private boolean perStore(String merchantNo, String storeNo, String goodsNo) {
-        if (storeNo == null || storeNo.isBlank()) {
-            return false;
-        }
-        return merchantPort.storeNos(merchantNo).size() > 1 || !storeGoodsRows(goodsNo).isEmpty();
     }
 
     /**

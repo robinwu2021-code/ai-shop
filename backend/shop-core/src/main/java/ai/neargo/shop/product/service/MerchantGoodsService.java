@@ -111,14 +111,6 @@ public interface MerchantGoodsService {
     GoodsVO save(String merchantNo, SaveCommand cmd);
 
     /**
-     * 上下架。
-     *
-     * <p><b>未过审的商品不能上架</b> —— 上架接口是商家能自己按的按钮，
-     * 如果它能把 AUDITING 的商品直接推到 C 端，那审核就形同虚设。
-     */
-    GoodsVO toggle(String merchantNo, String goodsNo, boolean onSale);
-
-    /**
      * 提交审核：{@code DRAFT → AUDITING}（批 D）。
      *
      * <p><b>为什么要显式一步</b>：此前是「保存即提审」—— 商家填一半点保存，

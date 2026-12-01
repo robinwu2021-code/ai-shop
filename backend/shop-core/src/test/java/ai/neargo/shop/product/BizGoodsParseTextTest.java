@@ -37,7 +37,8 @@ class BizGoodsParseTextTest {
                 mock(ai.neargo.shop.product.service.MerchantGoodsSettingsService.class),
                 mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
                 mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class));
+                mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class),
+                mock(ai.neargo.shop.product.service.MerchantGoodsToggleService.class));
     }
 
     @Test
@@ -104,7 +105,8 @@ class BizGoodsParseTextTest {
                 mock(ai.neargo.shop.product.service.MerchantGoodsSettingsService.class),
                 mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
                 mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class));
+                mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class),
+                mock(ai.neargo.shop.product.service.MerchantGoodsToggleService.class));
 
         var vo = controller.parseText(new BizGoodsController.ParseTextReq(
                 "规格：\n单果140g+\n净重4.5斤装10元\n圆通快递，新疆西藏海南不发货", null));
@@ -151,7 +153,8 @@ class BizGoodsParseTextTest {
                 mock(ai.neargo.shop.product.service.MerchantGoodsSettingsService.class),
                 mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
                 mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class));
+                mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class),
+                mock(ai.neargo.shop.product.service.MerchantGoodsToggleService.class));
     }
 
     @Test

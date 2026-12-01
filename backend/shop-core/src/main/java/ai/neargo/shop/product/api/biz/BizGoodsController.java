@@ -46,6 +46,7 @@ public class BizGoodsController {
     private final ai.neargo.shop.product.service.MerchantShelfQueryService shelfQuery;
     private final ai.neargo.shop.product.service.MerchantSpecTemplateService specTemplates;
     private final ai.neargo.shop.product.service.MerchantGoodsStoreService goodsStore;
+    private final ai.neargo.shop.product.service.MerchantGoodsToggleService goodsToggle;
 
     public BizGoodsController(MerchantGoodsService goodsService,
                               ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
@@ -60,7 +61,9 @@ public class BizGoodsController {
                               ai.neargo.shop.product.service.MerchantGoodsSettingsService goodsSettings,
                               ai.neargo.shop.product.service.MerchantShelfQueryService shelfQuery,
                               ai.neargo.shop.product.service.MerchantSpecTemplateService specTemplates,
-                              ai.neargo.shop.product.service.MerchantGoodsStoreService goodsStore) {
+                              ai.neargo.shop.product.service.MerchantGoodsStoreService goodsStore,
+                              ai.neargo.shop.product.service.MerchantGoodsToggleService goodsToggle) {
+        this.goodsToggle = goodsToggle;
         this.goodsStore = goodsStore;
         this.goodsSettings = goodsSettings;
         this.shelfQuery = shelfQuery;
@@ -185,7 +188,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/goods/{goodsNo}/toggle")
     public GoodsVO toggle(@PathVariable String goodsNo, @RequestBody ToggleReq req) {
-        return goodsService.toggle(BizContext.requireMerchantNo(), goodsNo,
+        return goodsToggle.toggle(BizContext.requireMerchantNo(), goodsNo,
                 Boolean.TRUE.equals(req.onSale()));
     }
 

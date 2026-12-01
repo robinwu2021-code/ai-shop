@@ -2150,9 +2150,10 @@
 | 服务 | `GoodsRevisionService` → `GoodsRevisionServiceImpl` | 355 | P1,T8 | prd_goods, prd_goods_revision（product） |
 | 服务 | `MerchantGoodsListService` → `MerchantGoodsListServiceImpl` | 136 | P1 | prd_goods（product） |
 | 服务 | `MerchantGoodsQueryService` → `MerchantGoodsQueryServiceImpl` | 79 | P1 | prd_goods（product） |
-| 服务 | `MerchantGoodsService` → `MerchantGoodsServiceImpl` | 3628 | P1,T8 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_stock_lock, prd_store_sku（product） |
+| 服务 | `MerchantGoodsService` → `MerchantGoodsServiceImpl` | 3554 | P1,T8 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_stock_lock, prd_store_sku（product） |
 | 服务 | `MerchantGoodsSettingsService` → `MerchantGoodsSettingsServiceImpl` | 99 | P1 | prd_goods（product） |
 | 服务 | `MerchantGoodsStoreService` → `MerchantGoodsStoreServiceImpl` | 145 | P1 | prd_sku（product） |
+| 服务 | `MerchantGoodsToggleService` → `MerchantGoodsToggleServiceImpl` | 70 |  |  |
 | 服务 | `MerchantShelfQueryService` → `MerchantShelfQueryServiceImpl` | 94 | P1 | prd_catalog_item, prd_goods, prd_store_sku（product） |
 | 服务 | `MerchantSpecDimService` → `MerchantSpecDimServiceImpl` | 177 | P1 | prd_spec_dim, prd_spec_value（product） |
 | 服务 | `MerchantSpecTemplateService` → `MerchantSpecTemplateServiceImpl` | 48 |  |  |
