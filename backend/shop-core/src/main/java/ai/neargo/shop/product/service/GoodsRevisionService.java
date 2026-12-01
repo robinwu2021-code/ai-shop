@@ -81,10 +81,10 @@ public interface GoodsRevisionService {
     // ---------------------------------------------------------------- 草稿（批次 2-f：原 prd_goods_draft）
 
     /** 这件商品的草稿（编辑中或待审），没有返回 null。一件商品至多一行 */
-    ai.neargo.shop.product.entity.PrdGoodsRevision draft(String goodsNo);
+    ai.neargo.shop.store.entity.PrdGoodsRevision draft(String goodsNo);
 
     /** 待审的草稿，没有返回 null */
-    ai.neargo.shop.product.entity.PrdGoodsRevision submittedDraft(String goodsNo);
+    ai.neargo.shop.store.entity.PrdGoodsRevision submittedDraft(String goodsNo);
 
     /**
      * 存草稿：没有就新开一行（记下基于的线上版本），有就在内容变了时改它并退回编辑中。
@@ -94,13 +94,13 @@ public interface GoodsRevisionService {
                    String changeSummary, String entrySource);
 
     /** 落下草稿行上改过的状态或基线 */
-    void updateDraft(ai.neargo.shop.product.entity.PrdGoodsRevision draft);
+    void updateDraft(ai.neargo.shop.store.entity.PrdGoodsRevision draft);
 
     /** 草稿换上线：它变成在售那一版，原来在售的那版改为已替换 */
-    void publishDraft(ai.neargo.shop.product.entity.PrdGoodsRevision draft, String publishedBy);
+    void publishDraft(ai.neargo.shop.store.entity.PrdGoodsRevision draft, String publishedBy);
 
     /** 驳回待审草稿：这一行记驳回原因，再复制一行编辑中的新草稿让商家接着改 */
-    void rejectDraft(ai.neargo.shop.product.entity.PrdGoodsRevision draft, String reason);
+    void rejectDraft(ai.neargo.shop.store.entity.PrdGoodsRevision draft, String reason);
 
     /** 放弃草稿：留在历史里，标为已放弃。没有草稿是 no-op（重复点「放弃」不该报错） */
     void discardDraft(String goodsNo);

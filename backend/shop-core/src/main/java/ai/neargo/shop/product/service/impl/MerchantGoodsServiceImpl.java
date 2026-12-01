@@ -1078,7 +1078,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
     public GoodsVO publishDraft(String merchantNo, String goodsNo, Long confirmVersion) {
         lockOwnership(merchantNo, BizContext.current().currentStoreNo());
         PrdGoods live = mine(merchantNo, goodsNo);
-        PrdGoodsRevision draft = revisions.draft(goodsNo);
+        ai.neargo.shop.store.entity.PrdGoodsRevision draft = revisions.draft(goodsNo);
         if (draft == null) {
             // 没草稿没什么可发布 —— 这不是错误路径的兜底，是端上按钮态漏了
             throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -1136,7 +1136,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
     public ai.neargo.shop.product.dto.PublishPreviewVO publishPreview(
             String merchantNo, String goodsNo) {
         PrdGoods live = mine(merchantNo, goodsNo);
-        PrdGoodsRevision draft = revisions.draft(goodsNo);
+        ai.neargo.shop.store.entity.PrdGoodsRevision draft = revisions.draft(goodsNo);
         if (draft == null) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
@@ -1156,7 +1156,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
          * 「审内容本身」，那条路上没有 diff 可看，是常态不是错误。
          */
         PrdGoods live = requireByNoInScope(goodsNo);
-        PrdGoodsRevision draft = revisions.submittedDraft(live.getGoodsNo());
+        ai.neargo.shop.store.entity.PrdGoodsRevision draft = revisions.submittedDraft(live.getGoodsNo());
         if (draft == null) {
             return null;
         }
@@ -1165,7 +1165,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
 
     /** 草稿 vs 线上的字段级 diff。商家发布确认页与运营审核抽屉共用 —— 两边看的必须是同一份 */
     private ai.neargo.shop.product.dto.PublishPreviewVO buildPreview(
-            PrdGoods live, PrdGoodsRevision draft) {
+            PrdGoods live, ai.neargo.shop.store.entity.PrdGoodsRevision draft) {
         SaveCommand cmd;
         try {
             cmd = json.readValue(draft.getPayload(), SaveCommand.class);
@@ -1340,7 +1340,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
      *
      * @return 拦下的原因；能换回 null
      */
-    private String swapBlocker(PrdGoods live, PrdGoodsRevision draft) {
+    private String swapBlocker(PrdGoods live, ai.neargo.shop.store.entity.PrdGoodsRevision draft) {
         SaveCommand cmd = snapshotCmd(draft.getPayload());
         if (cmd == null) {
             return "草稿解析失败";
@@ -1376,7 +1376,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
         revisions.withdrawSubmitted(goodsNo);
     }
 
-    private GoodsVO swapFromDraft(PrdGoods live, PrdGoodsRevision draft, String publishedBy) {
+    private GoodsVO swapFromDraft(PrdGoods live, ai.neargo.shop.store.entity.PrdGoodsRevision draft, String publishedBy) {
         SaveCommand cmd;
         try {
             cmd = json.readValue(draft.getPayload(), SaveCommand.class);
@@ -2951,7 +2951,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         if (!approved) {
-            PrdGoodsRevision pending = revisions.submittedDraft(g.getGoodsNo());
+            ai.neargo.shop.store.entity.PrdGoodsRevision pending = revisions.submittedDraft(g.getGoodsNo());
             if (pending != null) {
                 /*
                  * **驳回的是草稿，不是线上那一版。** 双版本下待审的是 SUBMITTED 草稿，
@@ -2995,7 +2995,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
              *     正好与商家刚做的事相反。
              * 只恢复他真的表达过的那一份，这两条就都不受影响。
              */
-            PrdGoodsRevision submitted = revisions.submittedDraft(g.getGoodsNo());
+            ai.neargo.shop.store.entity.PrdGoodsRevision submitted = revisions.submittedDraft(g.getGoodsNo());
             if (submitted != null) {
                 /*
                  * 双版本的过审 = 换版（swapFromDraft 内部会编译+保持在售+删草稿）。

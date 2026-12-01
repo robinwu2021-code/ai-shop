@@ -17,7 +17,7 @@
 |---|---|---|---|---|---|
 | `GET /biz/category/tree` | BizGoodsController#categoryTree | 零售 W06 分类 | prd_category | — | 零售:7 |
 | `GET /biz/cross-store/compare` | BizCrossStoreController#compare | — | prd_store_sku | — | — |
-| `GET /biz/goods` | BizGoodsController#list | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.catalogFlashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable | 美业:20；零售:19（2 件）；零售:19（5 件）；餐饮:19 |
+| `GET /biz/goods` | BizGoodsController#list | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.catalogFlashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable | 美业:19；零售:18（2 件）；零售:18（5 件）；餐饮:18 |
 | `POST /biz/goods/describe` | BizGoodsController#describe | — | prd_category | — | — |
 | `POST /biz/goods/recognize` | BizGoodsController#recognize | — | prd_category | — | — |
 | `POST /biz/goods/zip-plan` | BizGoodsController#zipPlan | — | prd_category | — | — |

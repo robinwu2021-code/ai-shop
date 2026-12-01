@@ -201,7 +201,7 @@ product.port.PointsEarningCatalogPortImpl	shop-core	基座	57	CategoryMapper Goo
 product.port.ProductScopeFactsPortImpl	shop-core	基座	83	CategoryMapper GoodsMapper	prd_category,prd_goods	GoodsMappers.CategoryMapper GoodsMappers.GoodsMapper			P1
 product.port.RetailProductSourcePortImpl	shop-core	基座	148	GoodsMapper GoodsRevisionMapper	prd_goods,prd_goods_revision	GoodsMappers.GoodsMapper GoodsMappers.GoodsRevisionMapper			P1
 product.port.SpecValueCatalogQueryPortImpl	shop-core	基座	74	SpecDimMapper SpecValueMapper	prd_spec_dim,prd_spec_value	SpecMappers.SpecDimMapper SpecMappers.SpecValueMapper			P1
-product.service.impl.GoodsRevisionServiceImpl	shop-core	基座	355	GoodsMapper GoodsRevisionMapper	prd_goods,prd_goods_revision	GoodsMappers.GoodsMapper GoodsMappers.GoodsRevisionMapper			P1,T8
+product.service.impl.GoodsRevisionRows	shop-core	基座	100	GoodsMapper GoodsRevisionMapper GoodsRevisionSqlMapper	prd_goods,prd_goods_revision	GoodsMappers.GoodsMapper GoodsMappers.GoodsRevisionMapper			P1
 product.service.impl.GoodsVisibility	shop-core	基座	293	GoodsMapper StoreGoodsMapper	prd_catalog_item,prd_goods	CatalogMappers.CatalogItemMapper GoodsMappers.GoodsMapper			P1,T8
 product.service.impl.MerchantGoodsFilters	shop-core	基座	124	CatalogItemMapper GoodsMapper	prd_catalog_item,prd_goods	CatalogMappers.CatalogItemMapper GoodsMappers.GoodsMapper			P1
 product.service.impl.MerchantSpecDimServiceImpl	shop-core	基座	177	SpecDimMapper SpecValueMapper	prd_spec_dim,prd_spec_value	SpecMappers.SpecDimMapper SpecMappers.SpecValueMapper			P1

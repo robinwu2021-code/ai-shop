@@ -1130,7 +1130,8 @@ product.service.impl.CategoryTreeServiceImpl	Service	shop-core	基座	86		Catego
 product.service.impl.ExecutionStockRetentionServiceImpl	Service	shop-core	基座	550	ExecutionStockRetentionGuard ExecutionStockRetentionSchemaVerifier	ExecutionRetentionMapper SkuMapper StockLockMapper StockRestoreMapper	prd_execution_retention,prd_sku,prd_stock_lock,prd_stock_restore	P1,R2f,T8	
 product.service.impl.GoodsFavoriteServiceImpl	Service	shop-core	基座	81	GoodsService	GoodsFavoriteMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku		
 product.service.impl.GoodsPricingPolicyServiceImpl	Service	shop-core	基座	193	RequestIdempotencyPort	GoodsMapper SkuMapper	prd_goods,prd_sku	P1	
-product.service.impl.GoodsRevisionServiceImpl	Service	shop-core	基座	355		GoodsMapper GoodsRevisionMapper	prd_goods,prd_goods_revision	P1,T8	
+product.service.impl.GoodsRevisionRows	Component	shop-core	基座	100		GoodsMapper GoodsRevisionMapper GoodsRevisionSqlMapper	prd_goods,prd_goods_revision	P1	
+product.service.impl.GoodsRevisionServiceImpl	Service	shop-core	基座	193	GoodsRevisionRows		prd_goods,prd_goods_revision		
 product.service.impl.GoodsServiceImpl	Service	shop-core	基座	1019	CampaignPort ContentSlotPort GoodsVisibility MerchantQueryPort StoreStockReader	GoodsMapper SkuMapper StoreGoodsMapper StoreSkuMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	P1,T8	
 product.service.impl.GoodsSkuStock	Component	shop-core	基座	117		SkuMapper StoreSkuMapper	prd_sku,prd_store_sku	P1	
 product.service.impl.GoodsVisibility	Component	shop-core	基座	293	ConsumerProfilePort MerchantQueryPort	GoodsMapper StoreGoodsMapper	prd_catalog_item,prd_goods	P1,T8	
