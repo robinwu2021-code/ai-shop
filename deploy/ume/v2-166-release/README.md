@@ -10,7 +10,7 @@
 | `04-food-flyway-history.sql` | `n_trade_v2` | 建 `fnb_flyway_history` 并补登基线 + V1–V37，校验和取自按冻结脚本真实执行的结果 | 否 | 03 已执行 |
 | `05-beauty-private-schema.sql` | `n_trade_v2` | 美业私有迁移 V1–V11（含 V9.1）的结果：30 张私有表、5 个触发器、`bty_flyway_history` 12 行 | 否 | 目标库无 `bty_` 表；含 DELIMITER，用 mysql 客户端 |
 | `07-platform-supplement-pending.sql` | `n_platform` | 平台换表第 2 步补充里 .61 上未满足的 103 条（逐条判定见 `07-platform-supplement-report.tsv`） | 否（执行前重新判定） | 先执行 `industry-release/03-store-role-backfill.sql` |
-| `14-trade-full-audit-columns.sql` | `n_trade_full` | 4 张表补审计列（`prd_sku_barcode.version`；`ord_split_share`、`ord_visit_attendee` 的 `deleted`；`ord_refund_obligation` 的 `tenant_no`/`deleted`/`version`），使交易库实体统一继承 `BaseEntity` | 否（列已存在会报错） | 本机 .61 结构副本已演练（执行前 0 列、后 6 列，69 张表与设计 DDL 逐列一致） |
+| `14-trade-full-audit-columns.sql` | `n_trade_full` | 4 张表补审计列（`prd_sku_barcode.version`；`ord_split_share`、`ord_visit_attendee` 的 `deleted`；`ord_refund_obligation` 的 `tenant_no`/`deleted`/`version`），使交易库实体统一继承 `BaseEntity` | 否（列已存在会报错） | 已于 2026-12-01 在 .61 执行（见执行记录） |
 | `09-beauty-retire-private-tables.sql` | `n_trade_v2` | 美业私有迁移退役后删 05 建的 30 张（保留预约操作） | 否 | 包含美业第 15 项的包；29 张业务表为空 |
 | `06-trade-request-receipt.sql` | `n_trade_v2` | 主库自己的请求回执表 `sys_idempotent`（结构取 `n_platform`），空表 | 是（`IF NOT EXISTS`） | `n_platform.sys_idempotent` 已存在 |
 
@@ -202,3 +202,10 @@
 - 两包对比：`/biz/resources`、`/biz/personnel` 的 10500 是换包造成的回退（原包有 `BookingReadTables`、`RsvResourceCreateStore`）；`/biz/goods` 的 10500 原包同样会有（`CampaignPortImpl` 相同，缺 `mkt_campaign`）。
 - 待用户定：找 `964be1ff1` 作者合包，或用 `run.sh.before-dict-20261130` 回退。详见 [交接文档](../../../docs/handoff/beauty81-merchant-endpoints-2026-11-30/README.md)。
 - 以后换包前先看服务器上的 `run.sh` 与 `releases/`，不要只信本副本。
+
+### .61 · 2026-12-01 06:18:46Z（UTC，北京时间 14:18）· 14
+
+- 依据：用户 2026-12-01「改 DDL 补齐」「在 .61 执行」。执行人：本会话，经 `~/deploy/v2-166-release-91ce0a3a6/mysqlw`（root），不加 `--force`；脚本上传后 sha256 与本地一致（`e5d0cf67…a4e`）。
+- 执行前只读复核（06:18:01Z）：`n_trade_full` 无在跑会话；69 张表；目标 6 列均不存在；四张表都是 0 行；`AFTER` 锚点列（`deleted`、`paid_at`、`left_at`、`id`、`finished_at`）均在。
+- 备份：`.61:~/backup/v2-166-release-20261201T061812Z/`——四张表执行前结构（`mysqldump --no-data`）、69 张表清单与行数、所执行脚本、`SHA256SUMS`。
+- 结果：成功（EXIT=0，用时不足 1 秒）。执行后核对：6 列都在；`n_trade_full` 69 张表与设计 DDL `05-n_trade.sql` 逐列一致（与本机演练结果相同）。

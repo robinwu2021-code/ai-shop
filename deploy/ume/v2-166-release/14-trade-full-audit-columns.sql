@@ -2,7 +2,7 @@
 -- 原因：重写方案下交易库实体统一继承 BaseEntity（id、tenant_no、审计四列、version、deleted）；设计 DDL 有 4 张表缺列，
 --       MyBatis-Plus 按基类字段拼列会报「列不存在」。设计 DDL（scripts/gen-retail-ddl.py 的 ensure_audit、05-n_trade.sql）已同步。
 -- 影响：只加列、都带默认值，现有读写不受影响；表都是小表，ADD COLUMN 为即时变更。
--- 不可重复执行（列已存在会报错）。执行前核对：四张表都缺下列列（见文末核对语句）。
+-- 不可重复执行（列已存在会报错）。已于 2026-12-01 06:18:46Z 在 .61 执行（见 README 执行记录）。
 -- 回退：
 --   ALTER TABLE n_trade_full.prd_sku_barcode DROP COLUMN `version`;
 --   ALTER TABLE n_trade_full.ord_split_share DROP COLUMN `deleted`;
