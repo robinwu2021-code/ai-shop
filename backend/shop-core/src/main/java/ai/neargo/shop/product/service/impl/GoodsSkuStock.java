@@ -38,22 +38,15 @@ public class GoodsSkuStock {
         return homeMarket;
     }
 
-    /** 本国市场的 SKU 行 */
-    public List<PrdSku> homeSkus(String goodsNo) {
-        return DataScopeContext.executeWithoutScope(() -> skus.selectList(Wrappers.<PrdSku>lambdaQuery()
-                .eq(PrdSku::getGoodsNo, goodsNo).eq(PrdSku::getMarket, homeMarket)));
-    }
-
     /** 一批商品全部市场的 SKU 行（商家侧回显各市场价、成本、条码、商家编码） */
     public List<PrdSku> allMarketSkus(java.util.Collection<String> goodsNos) {
         return goodsNos.isEmpty() ? List.of() : DataScopeContext.executeWithoutScope(() -> skus.selectList(
                 Wrappers.<PrdSku>lambdaQuery().in(PrdSku::getGoodsNo, goodsNos)));
     }
 
-    /** 一批商品的本国市场 SKU 行 */
-    public List<PrdSku> homeSkus(java.util.Collection<String> goodsNos) {
-        return goodsNos.isEmpty() ? List.of() : DataScopeContext.executeWithoutScope(() -> skus.selectList(
-                Wrappers.<PrdSku>lambdaQuery().in(PrdSku::getGoodsNo, goodsNos).eq(PrdSku::getMarket, homeMarket)));
+    /** 从全市场 SKU 行里挑出本国市场的（已取过全市场时不必再查一次） */
+    public List<PrdSku> homeOnly(List<PrdSku> allMarkets) {
+        return allMarkets.stream().filter(s -> homeMarket.equals(s.getMarket())).toList();
     }
 
     /** 一家主体全部商品的本国市场 SKU 行（缺货筛选用） */

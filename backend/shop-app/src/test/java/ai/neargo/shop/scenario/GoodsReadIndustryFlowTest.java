@@ -146,6 +146,46 @@ class GoodsReadIndustryFlowTest {
         assertThat(json.readTree(perform(get("/biz/my-spec-dims"), b)).toString()).doesNotContain(dim);
     }
 
+    @Test
+    @DisplayName("在售/下架页签与行内状态同口径：主体总闸关着时，本店行开着也算下架")
+    void saleTabsFollowTheEntityGate() throws Exception {
+        String biz = merchant("19600301006", "总闸验收店");
+        String store = defaultStoreNo(biz);
+        String goodsNo = approvedGoods(biz, "CAT210", "总闸关的货", "");
+        PrdCatalogItem storeRow = new PrdCatalogItem();
+        storeRow.setEntityNo(entityOf(biz, store, goodsNo));
+        storeRow.setStoreNo(store);
+        storeRow.setCatalogVersionNo("");
+        storeRow.setCatalogItemNo("CI-S-" + goodsNo);
+        storeRow.setGoodsNo(goodsNo);
+        storeRow.setEnabled(1);
+        catalogItems.insert(storeRow);
+        jdbc.update("update prd_goods set on_sale = 0 where goods_no = ?", goodsNo);
+
+        assertThat(detail(biz, store, goodsNo).get("status").asString()).isEqualTo("OFF_SALE");
+        assertThat(goodsNos(tab(biz, store, "ON_SALE", 1, 50))).doesNotContain(goodsNo);
+        assertThat(goodsNos(tab(biz, store, "OFF_SALE", 1, 50))).contains(goodsNo);
+    }
+
+    @Test
+    @DisplayName("缺货页签：只列可售为 0 的，分页按件数算")
+    void outOfStockTabPages() throws Exception {
+        String biz = merchant("19600301007", "缺货验收店");
+        String store = defaultStoreNo(biz);
+        approvedGoods(biz, "CAT210", "有货", "");
+        List<String> empty = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            empty.add(approvedGoods(biz, "CAT210", "缺货" + i, "", 0));
+        }
+
+        String first = tab(biz, store, "OUT_OF_STOCK", 1, 2);
+        String third = tab(biz, store, "OUT_OF_STOCK", 2, 2);
+
+        assertThat(json.readTree(first).get("data").get("total").asLong()).isEqualTo(3L);
+        assertThat(goodsNos(first)).containsExactly(empty.get(2), empty.get(1));
+        assertThat(goodsNos(third)).containsExactly(empty.get(0));
+    }
+
     @AfterAll
     static void writeMeasured() throws IOException {
         Path out = Path.of("target", "goods-read-sql.tsv");
@@ -209,6 +249,13 @@ class GoodsReadIndustryFlowTest {
         return body;
     }
 
+    private String tab(String token, String store, String status, int page, int size) throws Exception {
+        String body = perform(get("/biz/goods").param("status", status).param("page", String.valueOf(page))
+                .param("size", String.valueOf(size)).header("X-Store-No", store), token);
+        assertThat(code(body)).as(body).isZero();
+        return body;
+    }
+
     private List<String> goodsNos(String listBody) throws Exception {
         List<String> out = new ArrayList<>();
         json.readTree(listBody).get("data").get("records").forEach(n -> out.add(n.get("goodsNo").asString()));
@@ -233,11 +280,15 @@ class GoodsReadIndustryFlowTest {
     }
 
     private String approvedGoods(String token, String category, String title, String extra) throws Exception {
+        return approvedGoods(token, category, title, extra, 10);
+    }
+
+    private String approvedGoods(String token, String category, String title, String extra, int stock) throws Exception {
         TestStoreCategory.open(mvc(), json, token, category);
         String body = mvc().perform(post("/biz/goods/save").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"categoryNo\":\"" + category + "\",\"title\":\"" + title + "\""
-                                + extra + ",\"skus\":[{\"optionValues\":[],\"price\":1000,\"stock\":10}]}"))
+                                + extra + ",\"skus\":[{\"optionValues\":[],\"price\":1000,\"stock\":" + stock + "}]}"))
                 .andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
         String goodsNo = json.readTree(body).get("data").get("goodsNo").asString();
         mvc().perform(post("/ops/goods/" + goodsNo + "/audit").header("Authorization", "Bearer " + TestLogin.admin(mvc(), json))

@@ -123,9 +123,9 @@ product.service.StoreStockReader	shop-core	基座	148	SkuMapper StoreSkuMapper	p
 product.service.impl.AiGoodsServiceImpl	shop-core	基座	198	GoodsMapper SkuMapper	prd_goods,prd_sku,prd_store_sku	CatalogMappers.StoreSkuMapper GoodsMappers.GoodsMapper GoodsMappers.SkuMapper			P1
 product.service.impl.CardProductBindingServiceImpl	shop-core	基座	63	GoodsMapper SkuMapper	prd_goods,prd_sku,prd_store_sku	CatalogMappers.StoreSkuMapper GoodsMappers.GoodsMapper GoodsMappers.SkuMapper			P1
 product.service.impl.GoodsPricingPolicyServiceImpl	shop-core	基座	193	GoodsMapper SkuMapper	prd_goods,prd_sku,prd_store_sku	CatalogMappers.StoreSkuMapper GoodsMappers.GoodsMapper GoodsMappers.SkuMapper			P1
-product.service.impl.GoodsSkuStock	shop-core	基座	124	SkuMapper StoreSkuMapper	prd_goods,prd_sku,prd_store_sku	CatalogMappers.StoreSkuMapper GoodsMappers.GoodsMapper GoodsMappers.SkuMapper			P1
-product.service.impl.MerchantGoodsView	shop-core	基座	176	CatalogItemMapper GoodsRevisionMapper ServiceDefinitionMapper	prd_catalog_item,prd_goods_revision,prd_service_definition	CatalogMappers.CatalogItemMapper GoodsMappers.GoodsRevisionMapper GoodsMappers.ServiceDefinitionMapper			P1
-product.service.impl.MerchantSpecReader	shop-core	基座	107	GoodsMapper SpecDimMapper SpecValueMapper	prd_goods,prd_spec_dim,prd_spec_value	GoodsMappers.GoodsMapper SpecMappers.SpecDimMapper SpecMappers.SpecValueMapper			P1
+product.service.impl.GoodsSkuStock	shop-core	基座	117	SkuMapper StoreSkuMapper	prd_goods,prd_sku,prd_store_sku	CatalogMappers.StoreSkuMapper GoodsMappers.GoodsMapper GoodsMappers.SkuMapper			P1
+product.service.impl.MerchantGoodsView	shop-core	基座	178	CatalogItemMapper GoodsRevisionMapper ServiceDefinitionMapper	prd_catalog_item,prd_goods_revision,prd_service_definition	CatalogMappers.CatalogItemMapper GoodsMappers.GoodsRevisionMapper GoodsMappers.ServiceDefinitionMapper			P1
+product.service.impl.MerchantSpecReader	shop-core	基座	122	GoodsMapper SpecDimMapper SpecValueMapper	prd_goods,prd_spec_dim,prd_spec_value	GoodsMappers.GoodsMapper SpecMappers.SpecDimMapper SpecMappers.SpecValueMapper			P1
 product.service.impl.PlatformProductServiceImpl	shop-core	基座	405	GoodsMapper SkuMapper	prd_goods,prd_sku,prd_store_sku	CatalogMappers.StoreSkuMapper GoodsMappers.GoodsMapper GoodsMappers.SkuMapper			P1,T8
 product.service.impl.SkuIdentityServiceImpl	shop-core	基座	479	GoodsMapper SkuMapper	prd_goods,prd_sku,prd_store_sku	CatalogMappers.StoreSkuMapper GoodsMappers.GoodsMapper GoodsMappers.SkuMapper			P1,T8
 product.service.impl.SpecTemplateBook	shop-core	基座	417	SpecDimMapper SpecUsageMapper SpecValueMapper	prd_spec_dim,prd_spec_usage,prd_spec_value	SpecMappers.SpecDimMapper SpecMappers.SpecUsageMapper SpecMappers.SpecValueMapper			P1,T8
@@ -199,8 +199,8 @@ product.port.RetailProductSourcePortImpl	shop-core	基座	148	GoodsMapper GoodsR
 product.port.SpecValueCatalogQueryPortImpl	shop-core	基座	74	SpecDimMapper SpecValueMapper	prd_spec_dim,prd_spec_value	SpecMappers.SpecDimMapper SpecMappers.SpecValueMapper			P1
 product.service.impl.GoodsRevisionServiceImpl	shop-core	基座	355	GoodsMapper GoodsRevisionMapper	prd_goods,prd_goods_revision	GoodsMappers.GoodsMapper GoodsMappers.GoodsRevisionMapper			P1,T8
 product.service.impl.GoodsVisibility	shop-core	基座	293	GoodsMapper StoreGoodsMapper	prd_catalog_item,prd_goods	CatalogMappers.CatalogItemMapper GoodsMappers.GoodsMapper			P1,T8
-product.service.impl.MerchantGoodsFilters	shop-core	基座	121	CatalogItemMapper GoodsMapper	prd_catalog_item,prd_goods	CatalogMappers.CatalogItemMapper GoodsMappers.GoodsMapper			P1
-product.service.impl.MerchantSpecDimServiceImpl	shop-core	基座	169	SpecDimMapper SpecValueMapper	prd_spec_dim,prd_spec_value	SpecMappers.SpecDimMapper SpecMappers.SpecValueMapper			P1
+product.service.impl.MerchantGoodsFilters	shop-core	基座	124	CatalogItemMapper GoodsMapper	prd_catalog_item,prd_goods	CatalogMappers.CatalogItemMapper GoodsMappers.GoodsMapper			P1
+product.service.impl.MerchantSpecDimServiceImpl	shop-core	基座	177	SpecDimMapper SpecValueMapper	prd_spec_dim,prd_spec_value	SpecMappers.SpecDimMapper SpecMappers.SpecValueMapper			P1
 product.service.impl.MerchantSpecValueServiceImpl	shop-core	基座	100	SpecDimMapper SpecValueMapper	prd_spec_dim,prd_spec_value	SpecMappers.SpecDimMapper SpecMappers.SpecValueMapper			P1
 product.service.impl.PayModeServiceImpl	shop-core	基座	147	CategoryMapper GoodsMapper	prd_category,prd_goods	GoodsMappers.CategoryMapper GoodsMappers.GoodsMapper			P1
 trade.order.refund.service.impl.BasicRefundExecutionServiceImpl	shop-core	基座	183	StoreOrderMapper	ord_industry_fulfillment,ord_industry_order_source,ord_sub_order	FulfillmentMappers.FulfillmentMapper OrderMappers.SubOrderMapper	ord_industry_fulfillment→ord_fulfillment；ord_industry_order_source→ord_sub_order		R3,R4,T1
@@ -259,9 +259,9 @@ product.policy.ExecutionStockRetentionGuard	shop-core	基座	52	ExecutionRetenti
 product.port.ServiceProductFactsPortImpl	shop-core	基座	49	ServiceDefinitionMapper	prd_service_definition	GoodsMappers.ServiceDefinitionMapper			P1
 product.review.impl.ReviewServiceImpl	shop-core	基座	775	AppealMapper GoodsMapper ReviewLikeMapper ReviewMapper	prd_goods	GoodsMappers.GoodsMapper			P1,T8
 product.service.impl.CategoryTreeServiceImpl	shop-core	基座	86	CategoryMapper	prd_category	GoodsMappers.CategoryMapper			P1
-product.service.impl.MerchantGoodsListServiceImpl	shop-core	基座	117	GoodsMapper	prd_goods	GoodsMappers.GoodsMapper			P1
-product.service.impl.MerchantGoodsQueryServiceImpl	shop-core	基座	78	GoodsMapper	prd_goods	GoodsMappers.GoodsMapper			P1
-product.service.impl.StandardGoodsAdminServiceImpl	shop-core	基座	149	StandardGoodsMapper	prd_standard_goods	GoodsMappers.StandardGoodsMapper			P1
+product.service.impl.MerchantGoodsListServiceImpl	shop-core	基座	136	GoodsMapper	prd_goods	GoodsMappers.GoodsMapper			P1
+product.service.impl.MerchantGoodsQueryServiceImpl	shop-core	基座	79	GoodsMapper	prd_goods	GoodsMappers.GoodsMapper			P1
+product.service.impl.StandardGoodsAdminServiceImpl	shop-core	基座	156	StandardGoodsMapper	prd_standard_goods	GoodsMappers.StandardGoodsMapper			P1
 product.service.impl.StandardGoodsServiceImpl	shop-core	基座	81	StandardGoodsMapper	prd_standard_goods	GoodsMappers.StandardGoodsMapper			P1
 product.service.impl.StoreSalesCatalogServiceImpl	shop-core	基座	279	StoreCatalogMapper	prd_store_catalog	CatalogMappers.StoreCatalogMapper			P1,T8
 product.service.impl.TopicServiceImpl	shop-core	基座	243	GoodsMapper TopicGoodsMapper TopicMapper	prd_goods,prd_topic,prd_topic_goods	GoodsMappers.GoodsMapper		prd_topic（甲 n_member）；prd_topic_goods（甲 n_member）	P1,R2f,T8

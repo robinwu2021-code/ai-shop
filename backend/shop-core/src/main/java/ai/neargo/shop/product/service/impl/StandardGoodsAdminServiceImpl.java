@@ -60,7 +60,7 @@ public class StandardGoodsAdminServiceImpl implements StandardGoodsAdminService 
         t.setImages(assembler.write(cmd.images()));
         t.setSpecGroups(assembler.specGroups(cmd.specGroups()));
         t.setKeywords(cmd.keywords());
-        DataScopeContext.executeWithoutScope(() -> isNew ? mapper.insert(t) : mapper.updateById(t));
+        updated(DataScopeContext.executeWithoutScope(() -> isNew ? mapper.insert(t) : mapper.updateById(t)));
         return assembler.vos(List.of(t)).get(0);
     }
 
@@ -95,7 +95,7 @@ public class StandardGoodsAdminServiceImpl implements StandardGoodsAdminService 
                         .ne(PrdStandardGoods::getStatus, status)));
         for (PrdStandardGoods row : rows) {
             row.setStatus(status);
-            DataScopeContext.executeWithoutScope(() -> mapper.updateById(row));
+            updated(DataScopeContext.executeWithoutScope(() -> mapper.updateById(row)));
         }
         return rows.size();
     }
@@ -125,8 +125,15 @@ public class StandardGoodsAdminServiceImpl implements StandardGoodsAdminService 
 
     private SpuStdVO setStatus(PrdStandardGoods t, String status) {
         t.setStatus(status);
-        DataScopeContext.executeWithoutScope(() -> mapper.updateById(t));
+        updated(DataScopeContext.executeWithoutScope(() -> mapper.updateById(t)));
         return assembler.vos(List.of(t)).get(0);
+    }
+
+    /** 带版本号的更新没碰到行 = 别人先改了：报冲突（批量时整批回滚） */
+    private static void updated(int rows) {
+        if (rows == 0) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
     }
 
     private static PrdStandardGoods newRow() {

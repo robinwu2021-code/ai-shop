@@ -40,20 +40,21 @@ public class MerchantGoodsFilters {
         this.stock = stock;
     }
 
-    /** 本店在售 / 本店已下架（只看已过审的）：按店管理的看本店行，其余跟随主体级 */
+    /**
+     * 本店在售 / 本店已下架（只看已过审的），与行内状态同一口径：主体级 on_sale 是总闸；
+     * 按店管理的再看本店那一行。在售 = 总闸开 且（本店行开 或 没按店管理）；下架 = 总闸关 或 按店管理而本店行不开。
+     */
     public void storeScopedSale(LambdaQueryWrapper<PrdGoods> w, String merchantNo, String storeNo, boolean wantOnSale) {
         List<PrdCatalogItem> rows = storeRowsOfEntity(merchantNo);
         Set<String> managed = goodsNos(rows, r -> true);
         Set<String> onHere = goodsNos(rows, r -> storeNo.equals(r.getStoreNo()) && on(r));
+        Set<String> offHere = managed.stream().filter(no -> !onHere.contains(no)).collect(Collectors.toSet());
         w.eq(PrdGoods::getAuditStatus, APPROVED);
-        if (managed.isEmpty()) {
-            w.eq(PrdGoods::getOnSale, wantOnSale ? 1 : 0);
-            return;
+        if (wantOnSale) {
+            w.eq(PrdGoods::getOnSale, 1).notIn(!offHere.isEmpty(), PrdGoods::getGoodsNo, offHere);
+        } else {
+            w.and(q -> q.eq(PrdGoods::getOnSale, 0).or(!offHere.isEmpty(), x -> x.in(PrdGoods::getGoodsNo, offHere)));
         }
-        Set<String> hit = wantOnSale ? onHere
-                : managed.stream().filter(no -> !onHere.contains(no)).collect(Collectors.toSet());
-        w.and(q -> q.in(!hit.isEmpty(), PrdGoods::getGoodsNo, hit)
-                .or(x -> x.notIn(PrdGoods::getGoodsNo, managed).eq(PrdGoods::getOnSale, wantOnSale ? 1 : 0)));
     }
 
     /** 「全部」页签也按店：排除已过审且本店未上架的那批；审核态的不受影响（正是等店主动手的那批） */
@@ -82,23 +83,25 @@ public class MerchantGoodsFilters {
     }
 
     /** 缺货：所有 SKU 的默认可售量都为 0 的商品（库存在 SKU 上，落不到 prd_goods 的列上） */
-    public List<String> outOfStockGoodsNos(String merchantNo) {
+    public Set<String> outOfStockGoodsNos(String merchantNo) {
         if (blank(merchantNo)) {
-            return List.of();
+            return Set.of();
         }
         List<PrdSku> skus = stock.homeSkusOfEntity(merchantNo);
         if (skus.isEmpty()) {
-            return List.of();
+            return Set.of();
         }
+        // 只要判库存归属的三列：整行会把详情、规格、参数这些大字段一起读出来
         Map<String, PrdGoods> owners = DataScopeContext.executeWithoutScope(() -> goods.selectList(
-                        Wrappers.<PrdGoods>lambdaQuery().eq(PrdGoods::getEntityNo, merchantNo)))
+                        Wrappers.<PrdGoods>lambdaQuery().select(PrdGoods::getGoodsNo, PrdGoods::getEntityNo, PrdGoods::getStoreNo)
+                                .eq(PrdGoods::getEntityNo, merchantNo)))
                 .stream().collect(Collectors.toMap(PrdGoods::getGoodsNo, Function.identity(), (a, b) -> a));
         Map<String, Integer> available = stock.defaultAvailable(owners, skus);
         Map<String, Boolean> anyInStock = new LinkedHashMap<>();
         for (PrdSku s : skus) {
             anyInStock.merge(s.getGoodsNo(), available.getOrDefault(s.getSkuNo(), 0) > 0, (a, b) -> a || b);
         }
-        return anyInStock.entrySet().stream().filter(e -> !e.getValue()).map(Map.Entry::getKey).toList();
+        return anyInStock.entrySet().stream().filter(e -> !e.getValue()).map(Map.Entry::getKey).collect(Collectors.toSet());
     }
 
     private static boolean on(PrdCatalogItem r) {

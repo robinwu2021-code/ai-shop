@@ -58,9 +58,10 @@ public class MerchantSpecDimServiceImpl implements MerchantSpecDimService {
         }
         int active = (int) mine.stream().filter(d -> ACTIVE.equals(d.getStatus())).count();
         Map<String, Integer> used = reader.usageByDimName(merchantNo);
+        Map<String, List<PrdSpecValue>> values = reader.valuesOf(merchantNo, mine.stream().map(PrdSpecDim::getDimNo).toList());
         List<MerchantDimVO> out = new ArrayList<>();
         for (PrdSpecDim d : mine) {
-            List<SpecValueVO> vs = valuesOf(merchantNo, d.getDimNo());
+            List<SpecValueVO> vs = values.getOrDefault(d.getDimNo(), List.of()).stream().map(MerchantSpecAssembler::value).toList();
             out.add(new MerchantDimVO(d.getDimNo(), d.getName(), vs.size(), used.getOrDefault(d.getName(), 0),
                     d.getStatus(), active, MERCHANT_DIM_LIMIT, MERCHANT_VALUE_LIMIT, vs));
         }
@@ -114,7 +115,7 @@ public class MerchantSpecDimServiceImpl implements MerchantSpecDimService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         dim.setName(norm);
-        DataScopeContext.executeWithoutScope(() -> dims.updateById(dim));
+        updated(DataScopeContext.executeWithoutScope(() -> dims.updateById(dim)));
         return MerchantSpecAssembler.dim(dim, List.of());
     }
 
@@ -126,8 +127,15 @@ public class MerchantSpecDimServiceImpl implements MerchantSpecDimService {
             reader.requireDimNotInUse(dimNo);
         }
         dim.setStatus(archived ? ARCHIVED : ACTIVE);
-        DataScopeContext.executeWithoutScope(() -> dims.updateById(dim));
+        updated(DataScopeContext.executeWithoutScope(() -> dims.updateById(dim)));
         return MerchantSpecAssembler.dim(dim, List.of());
+    }
+
+    /** 带版本号的更新没碰到行 = 别人先改了：报冲突，不把没生效的结果当成功返回 */
+    private static void updated(int rows) {
+        if (rows == 0) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
     }
 
     private static String dimName(String raw) {

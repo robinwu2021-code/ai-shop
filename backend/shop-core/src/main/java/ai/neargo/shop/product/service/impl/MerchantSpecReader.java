@@ -50,6 +50,20 @@ public class MerchantSpecReader {
                 .orderByAsc(PrdSpecValue::getSort)));
     }
 
+    /** 一批维度的可用值（同 {@link #valuesOf}，一次查完），维度号 → 值 */
+    public Map<String, List<PrdSpecValue>> valuesOf(String merchantNo, java.util.Collection<String> dimNos) {
+        if (dimNos.isEmpty()) {
+            return Map.of();
+        }
+        return DataScopeContext.executeWithoutScope(() -> values.selectList(Wrappers.<PrdSpecValue>lambdaQuery()
+                        .in(PrdSpecValue::getDimNo, dimNos)
+                        .eq(PrdSpecValue::getStatus, ACTIVE)
+                        .and(q -> q.eq(PrdSpecValue::getScope, PLATFORM)
+                                .or(o -> o.eq(PrdSpecValue::getScope, MERCHANT).eq(PrdSpecValue::getEntityNo, merchantNo)))
+                        .orderByAsc(PrdSpecValue::getSort)))
+                .stream().collect(java.util.stream.Collectors.groupingBy(PrdSpecValue::getDimNo));
+    }
+
     /** 只能动自己建的：平台维度与别家自建的都不是他的东西 */
     public PrdSpecDim requireMine(String merchantNo, String dimNo) {
         PrdSpecDim dim = DataScopeContext.executeWithoutScope(() -> dims.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
@@ -76,6 +90,7 @@ public class MerchantSpecReader {
     public Map<String, Integer> usageByDimName(String merchantNo) {
         Map<String, Integer> out = new HashMap<>();
         List<PrdGoods> rows = DataScopeContext.executeWithoutScope(() -> goods.selectList(Wrappers.<PrdGoods>lambdaQuery()
+                .select(PrdGoods::getSpecGroups)
                 .eq(PrdGoods::getEntityNo, merchantNo)
                 .isNotNull(PrdGoods::getSpecGroups)));
         for (PrdGoods g : rows) {

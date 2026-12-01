@@ -77,7 +77,7 @@ class MerchantGoodsViewTest {
         when(stock.storePrices(eq("S1"), anyList())).thenReturn(Map.of("G3-S", 90L));
         when(stock.perStoreRows(anyList())).thenReturn(Map.of());
 
-        List<GoodsVO> out = view.ofAll(rows, bases, "S1", true);
+        List<GoodsVO> out = view.ofAll(rows, bases, "S1", true, null);
 
         assertThat(out).extracting(GoodsVO::goodsNo).containsExactly("G1", "G2", "G3");
         assertThat(out).extracting(GoodsVO::status).containsExactly("OFF_SALE", "ON_SALE", "ON_SALE");

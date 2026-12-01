@@ -47,19 +47,21 @@ public class MerchantGoodsView {
     }
 
     /** 单件详情：一件商品的整页批量 */
-    public GoodsVO of(PrdGoods g, GoodsVO base, String storeNo) {
-        return ofAll(List.of(g), Map.of(g.getGoodsNo(), base), storeNo, false).get(0);
+    public GoodsVO of(PrdGoods g, GoodsVO base, String storeNo, List<PrdSku> allMarkets) {
+        return ofAll(List.of(g), Map.of(g.getGoodsNo(), base), storeNo, false, allMarkets).get(0);
     }
 
     /**
      * 整页批量：门店价、各店库存、全市场 SKU、门店上下架行、草稿、服务定义各查一次。
      * listRows：列表行要带「本店在售」标记（有门店行的商品才带）；详情不带。
+     * allMarkets：调用方已取的这批商品全市场 SKU 行（基础组装要从里面挑本国市场），传 null 则这里查。
      */
-    public List<GoodsVO> ofAll(List<PrdGoods> rows, Map<String, GoodsVO> bases, String storeNo, boolean listRows) {
+    public List<GoodsVO> ofAll(List<PrdGoods> rows, Map<String, GoodsVO> bases, String storeNo, boolean listRows,
+                               List<PrdSku> allMarkets) {
         if (rows.isEmpty()) {
             return List.of();
         }
-        Overlay o = load(rows, bases, storeNo);
+        Overlay o = load(rows, bases, storeNo, allMarkets);
         return rows.stream().map(g -> one(g, bases.get(g.getGoodsNo()), storeNo, listRows, o)).toList();
     }
 
@@ -87,7 +89,7 @@ public class MerchantGoodsView {
                            Set<String> drafted, Set<String> definitionOwned) {
     }
 
-    private Overlay load(List<PrdGoods> rows, Map<String, GoodsVO> bases, String storeNo) {
+    private Overlay load(List<PrdGoods> rows, Map<String, GoodsVO> bases, String storeNo, List<PrdSku> allMarkets) {
         List<String> goodsNos = rows.stream().map(PrdGoods::getGoodsNo).distinct().toList();
         List<String> skuNos = bases.values().stream().filter(b -> b.skus() != null)
                 .flatMap(b -> b.skus().stream()).map(GoodsVO.SkuVO::skuNo).distinct().toList();
@@ -96,7 +98,7 @@ public class MerchantGoodsView {
         return new Overlay(
                 here ? stock.storePrices(storeNo, skuNos) : Map.of(),
                 here ? stock.perStoreRows(skuNos) : Map.of(),
-                skuNos.isEmpty() ? Map.of() : stock.allMarketSkus(goodsNos).stream()
+                skuNos.isEmpty() ? Map.of() : (allMarkets != null ? allMarkets : stock.allMarketSkus(goodsNos)).stream()
                         .collect(Collectors.groupingBy(PrdSku::getGoodsNo)),
                 blank(storeNo) ? Map.of() : scoped(() -> catalogItems.selectList(Wrappers.<PrdCatalogItem>lambdaQuery()
                         .eq(PrdCatalogItem::getCatalogVersionNo, STORE_LEVEL).in(PrdCatalogItem::getGoodsNo, goodsNos)))

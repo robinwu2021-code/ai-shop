@@ -56,13 +56,6 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
                 .eq(!blank(merchantNo), PrdGoods::getEntityNo, merchantNo)
                 .eq(!blank(categoryNo), PrdGoods::getCategoryNo, categoryNo)
                 .like(!blank(keyword), PrdGoods::getTitle, keyword);
-        if (MerchantGoodsFilters.OUT_OF_STOCK.equals(status)) {
-            List<String> nos = filters.outOfStockGoodsNos(merchantNo);
-            if (nos.isEmpty()) {
-                return PageData.empty(page, size);
-            }
-            w.in(PrdGoods::getGoodsNo, nos);
-        }
         // 商品只属于一家门店：站在哪家店就只列这家店的货（没有归属的按投影判）
         if (scoped) {
             w.and(x -> x.eq(PrdGoods::getStoreNo, storeNo).or().isNull(PrdGoods::getStoreNo));
@@ -77,8 +70,33 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
         }
         w.orderByDesc(PrdGoods::getId); // 新建的排在前面：店主刚录完一件，第一件事是看它在不在
         // 豁免数据域：B 端会话维度是 SELF，prd_goods 只有 MERCHANT 锚点，接上就是 1=0
+        if (MerchantGoodsFilters.OUT_OF_STOCK.equals(status)) {
+            return outOfStockPage(w, filters.outOfStockGoodsNos(merchantNo), storeNo, page, size);
+        }
         Page<PrdGoods> p = DataScopeContext.executeWithoutScope(() -> goods.selectPage(Page.of(page, size), w));
         return PageData.of(withActivityLive(assemble(p.getRecords(), storeNo)), p.getTotal(), page, size);
+    }
+
+    /**
+     * 缺货页签：缺货是库存算出来的，落不到 prd_goods 的列上。先按其余条件只取编号（两列），在内存里与缺货集合求交、分页，
+     * 再按本页编号取整行 —— IN 的长度只到一页，不随缺货件数增长。
+     */
+    private PageData<GoodsVO> outOfStockPage(LambdaQueryWrapper<PrdGoods> w, Set<String> out, String storeNo,
+                                             long page, long size) {
+        if (out.isEmpty()) {
+            return PageData.empty(page, size);
+        }
+        List<String> hit = DataScopeContext.executeWithoutScope(() -> goods.selectList(
+                        w.select(PrdGoods::getId, PrdGoods::getGoodsNo)))
+                .stream().map(PrdGoods::getGoodsNo).filter(out::contains).toList();
+        long from = Math.max(page - 1, 0) * size;
+        if (from >= hit.size()) {
+            return PageData.of(List.of(), hit.size(), page, size);
+        }
+        List<String> slice = hit.subList((int) from, (int) Math.min(from + size, hit.size()));
+        List<PrdGoods> rows = DataScopeContext.executeWithoutScope(() -> goods.selectList(Wrappers.<PrdGoods>lambdaQuery()
+                .in(PrdGoods::getGoodsNo, slice).orderByDesc(PrdGoods::getId)));
+        return PageData.of(withActivityLive(assemble(rows, storeNo)), hit.size(), page, size);
     }
 
     /** 整页批量：SKU、默认库存、限时特价各一次；商户简介每个主体一次；商家视角叠加（门店价、门店行、草稿等）也整页各一次 */
@@ -87,7 +105,8 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
             return List.of();
         }
         Map<String, PrdGoods> byNo = rows.stream().collect(Collectors.toMap(PrdGoods::getGoodsNo, Function.identity(), (a, b) -> a));
-        List<PrdSku> skus = stock.homeSkus(byNo.keySet());
+        List<PrdSku> allMarkets = stock.allMarketSkus(byNo.keySet());
+        List<PrdSku> skus = stock.homeOnly(allMarkets);
         Map<String, Integer> available = stock.defaultAvailable(byNo, skus);
         Map<String, List<PrdSku>> skusByGoods = skus.stream().collect(Collectors.groupingBy(PrdSku::getGoodsNo));
         Map<String, Long> flash = campaigns.catalogFlashPrices(byNo.keySet(), rows.stream().map(PrdGoods::getEntityNo).toList());
@@ -96,7 +115,7 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
         rows.forEach(g -> bases.putIfAbsent(g.getGoodsNo(), assembler.base(g,
                 skusByGoods.getOrDefault(g.getGoodsNo(), List.of()), available, flash.get(g.getGoodsNo()),
                 briefs.computeIfAbsent(String.valueOf(g.getEntityNo()), e -> assembler.brief(g.getEntityNo())))));
-        return view.ofAll(rows, bases, storeNo, true);
+        return view.ofAll(rows, bases, storeNo, true, allMarkets);
     }
 
     /** 仅活动可售的商品标上「此刻有没有活动在跑」；判定端口缺席时不标 */

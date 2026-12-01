@@ -43,11 +43,12 @@ public class MerchantGoodsQueryServiceImpl implements MerchantGoodsQueryService 
     @Override
     public GoodsVO detail(String merchantNo, String goodsNo, String storeNo) {
         PrdGoods g = mine(merchantNo, goodsNo);
-        List<PrdSku> skus = stock.homeSkus(goodsNo);
+        List<PrdSku> allMarkets = stock.allMarketSkus(List.of(goodsNo));
+        List<PrdSku> skus = stock.homeOnly(allMarkets);
         // 单件详情与买家侧同一套价格与库存口径；门店维度的叠加在 view 里
         GoodsVO base = assembler.base(g, skus, stock.defaultAvailable(g, skus),
                 campaigns.flashPrices(List.of(goodsNo)).get(goodsNo));
-        return view.of(g, base, storeNo);
+        return view.of(g, base, storeNo, allMarkets);
     }
 
     @Override
