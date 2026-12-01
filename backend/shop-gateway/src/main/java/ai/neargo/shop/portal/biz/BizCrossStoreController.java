@@ -7,7 +7,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.dto.StoreVO;
 import ai.neargo.shop.merchant.service.MerchantPlanService;
 import ai.neargo.shop.merchant.service.StoreAdminService;
-import ai.neargo.shop.product.service.MerchantGoodsService;
+import ai.neargo.shop.product.service.MerchantShelfQueryService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import org.springframework.context.annotation.Profile;
@@ -49,18 +49,18 @@ public class BizCrossStoreController {
     private final MerchantPlanService planService;
     private final StoreAdminService storeAdminService;
     private final MerchantOrderService orderService;
-    private final MerchantGoodsService goodsService;
+    private final MerchantShelfQueryService shelfQuery;
     private final MerchantQueryPort merchantPort;
 
     public BizCrossStoreController(MerchantPlanService planService,
                                    StoreAdminService storeAdminService,
                                    MerchantOrderService orderService,
-                                   MerchantGoodsService goodsService,
+                                   MerchantShelfQueryService shelfQuery,
                                    MerchantQueryPort merchantPort) {
         this.planService = planService;
         this.storeAdminService = storeAdminService;
         this.orderService = orderService;
-        this.goodsService = goodsService;
+        this.shelfQuery = shelfQuery;
         this.merchantPort = merchantPort;
     }
 
@@ -122,7 +122,7 @@ public class BizCrossStoreController {
         Set<String> scope = storeScopeOf(stores);
 
         var compare = orderService.compareByStore(merchantNo, scope, window);
-        var outOfStock = goodsService.outOfStockCountByStore(merchantNo, scope);
+        var outOfStock = shelfQuery.outOfStockCountByStore(merchantNo, scope);
 
         List<CompareRow> rows = new ArrayList<>();
         for (StoreVO s : stores) {

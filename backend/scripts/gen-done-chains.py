@@ -22,13 +22,15 @@ STORE = BACK / "shop-store-mybatis/src/main/java/ai/neargo/shop/store"
 
 # S1 新建的服务（入口判定：Controller 方法体里调到这些类型的字段，就算已迁端点）
 NEW_SERVICES = ["CategoryTreeService", "MerchantSpecDimService", "MerchantSpecValueService", "StandardGoodsService",
-                "StandardGoodsAdminService", "MerchantGoodsQueryService", "MerchantGoodsListService"]
+                "StandardGoodsAdminService", "MerchantGoodsQueryService", "MerchantGoodsListService",
+                "MerchantGoodsSettingsService", "MerchantShelfQueryService", "MerchantSpecTemplateService"]
 CONTROLLERS = [
     PRODUCT / "api/biz/BizGoodsController.java",
     PRODUCT / "api/ops/OpsSpuStdController.java",
     PRODUCT / "api/ops/OpsCategoryPolicyController.java",
     BACK / "shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizMerchantController.java",
     BACK / "shop-gateway/src/main/java/ai/neargo/shop/portal/mp/MpCatalogController.java",
+    BACK / "shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizCrossStoreController.java",
 ]
 MAPPING = re.compile(r'@(Get|Post|Put|Delete|Patch)Mapping\((?:value\s*=\s*|path\s*=\s*)?"([^"]*)"')
 FIELD = re.compile(r'(?:private|protected)?\s*(?:final\s+)?([A-Z]\w*(?:\.[A-Z]\w*)*)(?:<[^>]*>)?\s+(\w+)\s*[;,)]')
@@ -220,7 +222,7 @@ def render(rows, pages, meas):
         tsv.append("\t".join([r["verb"], r["path"], r["ctl"], "；".join(r["pocket"]), " ▸ ".join(r["steps"]),
                               ", ".join(r["tables"]), ", ".join(r["ports"]), "；".join(r["sql"])]))
     tables = sorted({t for r in rows for t in r["tables"]})
-    md = ["# 50 已完成链路 · S1 商品读取（API → 数据库）", "",
+    md = ["# 50 已完成链路 · S1 商品（API → 数据库）", "",
           "> 生成：`python3 backend/scripts/gen-done-chains.py`（直接解析源码；实测 SQL 来自 "
           "`GoodsReadIndustryFlowTest` 写出的 `shop-app/target/goods-read-sql.tsv`，跑过测试再生成会刷新）。",
           "> 明细：[chains.tsv](chains.tsv)（一端点一行，完整调用链）· [实测SQL.tsv](实测SQL.tsv)（三行业每次请求的 SQL 条数与各表条数）。",

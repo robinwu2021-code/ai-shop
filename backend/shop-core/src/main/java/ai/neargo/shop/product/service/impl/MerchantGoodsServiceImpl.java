@@ -269,64 +269,6 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
 
     // ---------------------------------------------------------------- 查询
 
-    @Override
-    public List<GoodsBrief> onlyFulfillment(String merchantNo, String storeNo, String channel) {
-        if (merchantNo == null || channel == null || channel.isBlank()) {
-            return List.of();
-        }
-        List<PrdGoods> goods =
-                DataScopeContext.executeWithoutScope(
-                        () ->
-                                goodsMapper.selectList(
-                                        Wrappers.<PrdGoods>lambdaQuery()
-                                                .eq(PrdGoods::getEntityNo, merchantNo)
-                                                .eq(PrdGoods::getOnSale, true)
-                                                .orderByDesc(PrdGoods::getId)));
-        if (goods.isEmpty()) {
-            return List.of();
-        }
-        // 货架：有本店行且下架的不算（那件货在这家店本来就没卖）
-        java.util.Set<String> offAtStore = new java.util.HashSet<>();
-        if (storeNo != null && !storeNo.isBlank()) {
-            DataScopeContext.executeWithoutScope(
-                            () ->
-                                    storeGoodsMapper.selectList(
-                                            ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper.storeLevel()
-                                                    .eq(
-                                                            ai.neargo.shop.product.entity
-                                                                            .PrdStoreGoods
-                                                                    ::getStoreNo,
-                                                            storeNo)
-                                                    .eq(
-                                                            ai.neargo.shop.product.entity
-                                                                            .PrdStoreGoods
-                                                                    ::getOnSale,
-                                                            false)))
-                    .forEach(r -> offAtStore.add(r.getGoodsNo()));
-        }
-        java.util.Set<String> merchantConfigurable =
-                java.util.Set.of(
-                        ai.neargo.shop.common.Fulfillments.STORE_PICKUP,
-                                ai.neargo.shop.common.Fulfillments.NEIGHBOR_PICKUP,
-                        ai.neargo.shop.common.Fulfillments.MERCHANT_DELIVERY,
-                                ai.neargo.shop.common.Fulfillments.EXPRESS);
-        List<GoodsBrief> out = new ArrayList<>();
-        for (PrdGoods g : goods) {
-            if (offAtStore.contains(g.getGoodsNo())) {
-                continue;
-            }
-            // 只看商家可配的四路：服务类两值是商品属性，不受店铺开关影响
-            List<String> ways =
-                    readList(g.getFulfillments()).stream()
-                            .filter(merchantConfigurable::contains)
-                            .toList();
-            if (ways.size() == 1 && ways.get(0).equals(channel)) {
-                out.add(new GoodsBrief(g.getGoodsNo(), g.getTitle()));
-            }
-        }
-        return out;
-    }
-
     /** 对外的「缺货」筛选值。库里没有这个状态，它是按 SKU 可用量算出来的 */
     private static final String OUT_OF_STOCK = "OUT_OF_STOCK";
 
@@ -3109,36 +3051,6 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public GoodsVO savePresaleCutoff(
-            String merchantNo, String goodsNo, Long cutoffAt, String arrivalDesc) {
-        lockOwnership(merchantNo, BizContext.current().currentStoreNo());
-        PrdGoods g = mine(merchantNo, goodsNo);
-        /*
-         * **只有生鲜有截单**。别的品类改它是无声无息的一次写入 ——
-         * 字段进了库，而没有任何一条链路会读它，商家以为自己设了个什么。
-         */
-        if (!PrdGoods.TYPE_FRESH.equals(g.getType())) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        if (cutoffAt != null) {
-            g.setCutoffAt(cutoffAt);
-        }
-        if (arrivalDesc != null) {
-            g.setArrivalDesc(arrivalDesc.isBlank() ? null : arrivalDesc);
-        }
-        /*
-         * ★ **不动 auditStatus、不下架** —— 这正是它与 save() 的分界。
-         *
-         * 生鲜商家每天晚上定明天的截单；走 save() 的话每天都要重审一次，
-         * 而重审期间商品是下架的：改一次截单等于停一天生意。
-         * 改的是「今天几点前下单」，不是商品本身 —— 审核结论不该因此失效。
-         */
-        updateGoods(g);
-        return toVO(g);
-    }
-
-    @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public GoodsVO saveStorePrice(
             String merchantNo,
             String storeNo,
@@ -3274,50 +3186,6 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
                                                         .ne(PrdStoreSku::getStoreNo, PrdStoreSku.ENTITY_POOL)
                                                         .isNotNull(PrdStoreSku::getSellableQty)))
                         > 0;
-    }
-
-    @Override
-    public java.util.Map<String, Integer> outOfStockCountByStore(
-            String merchantNo, java.util.Collection<String> storeNos) {
-        // 空集合 = 一家都不看（fail-closed），与订单侧同一套口径。
-        // 当成「不过滤」的话，一个没被授权到任何门店的店员会看到全主体的缺货
-        if (merchantNo == null
-                || merchantNo.isBlank()
-                || (storeNos != null && storeNos.isEmpty())) {
-            return java.util.Map.of();
-        }
-        List<PrdStoreSku> rows =
-                DataScopeContext.executeWithoutScope(
-                        () ->
-                                storeSkuMapper.selectList(
-                                        Wrappers.<PrdStoreSku>lambdaQuery()
-                                                .eq(PrdStoreSku::getEntityNo, merchantNo)
-                                                .ne(PrdStoreSku::getStoreNo, PrdStoreSku.ENTITY_POOL)
-                                                .isNotNull(PrdStoreSku::getSellableQty)
-                                                .in(
-                                                        storeNos != null,
-                                                        PrdStoreSku::getStoreNo,
-                                                        storeNos == null ? List.of() : storeNos)));
-        java.util.Map<String, Integer> out = new java.util.LinkedHashMap<>();
-        for (PrdStoreSku r : rows) {
-            if (r.getStoreNo() == null || r.getStoreNo().isBlank()) {
-                continue;
-            }
-            /*
-             * 可用量 = stock − locked。**扣掉锁定量而不是只看 stock**：
-             * 20 件全被未付款的单锁着，货架上就是空的 —— 只看 stock 的话
-             * 商家在「缺货 0」的页面上眼看着卖不出去。
-             */
-            int available = nzi(r.getSellableQty()) - nzi(r.getLockedQty());
-            if (available <= 0) {
-                out.merge(r.getStoreNo(), 1, Integer::sum);
-            }
-        }
-        return out;
-    }
-
-    private static int nzi(Integer v) {
-        return v == null ? 0 : v;
     }
 
     /**
@@ -3472,46 +3340,6 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
 
     // ---------------------------------------------------------------- 规格模板
 
-    @Override
-    public List<SpecTemplateVO> specTemplates(
-            String merchantNo, String categoryType, String categoryNo) {
-        /*
-         * 三路来源，都已在规格库里（批次 2-e 起旧模板表退场）：
-         *   · 类目选定：规格库按类目装配的那几组（templatesForCategory）
-         *   · 还没选类目：按品类推荐的那几组（原平台模板的品类兜底，运营端 /ops/spec-templates 维护）
-         *   · 两种情况都带上：他自己存过的常用规格（原商家自存模板）
-         *
-         * **类目选定之后，没配规格就是没有规格 —— 不再回落品类推荐。**
-         * 那条回落让运营端看到的「缺口」在商家这边被兜底盖住，于是没人急着补；
-         * 而兜底给出的是「包装：袋装/瓶装/罐装」这种推给谁都不对题的东西。
-         * 商家仍有出路：手输，或者自建规格（POST /biz/spec-dims、/biz/spec-values）。
-         *
-         * 契约形状一个字没变（SpecTemplate[]），templateNo 一律是维度号 ——
-         * 商品保存时据它反查取值编号，所以按推荐建的商品也能跨店聚合。
-         */
-        String picked = categoryNo == null || categoryNo.isBlank() ? null : categoryNo;
-        List<SpecTemplateVO> out = new java.util.ArrayList<>(picked == null
-                ? specTemplateBook.recommended(categoryType)
-                : specLibrary.templatesForCategory(merchantNo, picked));
-        Set<String> shown = out.stream().map(SpecTemplateVO::templateNo)
-                .collect(java.util.stream.Collectors.toSet());
-        // 他自己的常用即便与平台同名也留着 —— 那是他自己的东西，平台没有资格顶掉；同一维度只给一次
-        for (SpecTemplateVO t : specTemplateBook.favorites(merchantNo)) {
-            if (shown.add(t.templateNo())) {
-                out.add(t);
-            }
-        }
-        return out;
-    }
-
-    @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public SpecTemplateVO saveSpecTemplate(
-            String merchantNo, String name, List<SpecOption> options) {
-        // 存成他的自建维度再记一条常用（批次 2-e）：一律归他自己 —— 平台的规格是跨店可比的基础，商家改不得
-        return specTemplateBook.saveFavorite(merchantNo, name, options);
-    }
-
     // ---------------------------------------------------------------- helpers
 
     /**
@@ -3575,48 +3403,6 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
          */
         g.setFulfillments(writeJson(new ArrayList<>(Fulfillments.PHYSICAL)));
         return g;
-    }
-
-    /** 取自己的商品。<b>不是自己的按 404 处理而不是 403</b> —— 403 等于告诉对方「这个编号确实存在，只是不归你」，那是一条可以拿来枚举别家商品的信道。 */
-    @Override
-    public List<String> payModes(String merchantNo, String goodsNo) {
-        return normalizePayModes(readList(mine(merchantNo, goodsNo).getPayModes()));
-    }
-
-    @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public List<String> setPayModes(String merchantNo, String goodsNo, List<String> payModes) {
-        lockOwnership(merchantNo, BizContext.current().currentStoreNo());
-        if (payModes == null || payModes.stream().anyMatch(m -> !PayModes.isValid(m))) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        PrdGoods g = mine(merchantNo, goodsNo);
-        List<String> modes = normalizePayModes(payModes);
-        String value = writeJson(modes);
-        // 只写这一列：整行 updateById 会带上版本号与别的字段，和并发的编辑互相踩
-        int rows =
-                DataScopeContext.executeWithoutScope(
-                        () ->
-                                goodsMapper.update(
-                                        null,
-                                        Wrappers.<PrdGoods>lambdaUpdate()
-                                                .set(PrdGoods::getPayModes, value)
-                                                .eq(PrdGoods::getGoodsNo, g.getGoodsNo())
-                                                .eq(PrdGoods::getEntityNo, merchantNo)));
-        if (rows != 1) {
-            throw new IllegalStateException("商品 " + goodsNo + " 支付方式没写进库（影响 " + rows + " 行）");
-        }
-        return modes;
-    }
-
-    /** 恒含 ONLINE、去重、按取值域的固定顺序排 —— 同一个集合两次写出来的字节一样 */
-    private static List<String> normalizePayModes(List<String> modes) {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        out.add(PayModes.ONLINE);
-        if (modes != null && modes.contains(PayModes.OFFLINE)) {
-            out.add(PayModes.OFFLINE);
-        }
-        return out;
     }
 
     /**

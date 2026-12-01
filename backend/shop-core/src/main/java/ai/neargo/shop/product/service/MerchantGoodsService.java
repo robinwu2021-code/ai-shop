@@ -27,12 +27,6 @@ public interface MerchantGoodsService {
      * @param keyword    按标题模糊搜，为空不筛
      */
 
-    /**
-     * 关掉某一路送货方式会影响的在售商品（P1）：本店货架上<b>只勾了这一路</b>的。
-     * 商家关路前要看到清单 —— 关完这些货买家就下不了单，而商品不会被自动改动。
-     */
-    List<GoodsBrief> onlyFulfillment(String merchantNo, String storeNo, String channel);
-
     record GoodsBrief(String goodsNo, String title) {
     }
 
@@ -125,21 +119,6 @@ public interface MerchantGoodsService {
     GoodsVO toggle(String merchantNo, String goodsNo, boolean onSale);
 
     /**
-     * 这件货商家愿意收哪几种钱（支付方式四层判定的第 ④ 层，PRD-支付方式 AC-1）。
-     * 读不出来按「只支持线上」—— 与列默认值一致。
-     */
-    List<String> payModes(String merchantNo, String goodsNo);
-
-    /**
-     * 改支付方式。<b>即时生效、不进草稿、不触发重审</b>：支付方式不是审核对象，
-     * 与上下架同类（TDD-线下收款商家开关 §2）。取值域 {@code PayModes.ALL}，
-     * <b>恒含 ONLINE</b> —— 判定层本来就让线上永远在，库里也不留一个「不收线上」的假象。
-     *
-     * @return 写入后的集合
-     */
-    List<String> setPayModes(String merchantNo, String goodsNo, List<String> payModes);
-
-    /**
      * 改库存。单独一条接口而不是走 {@link #save}：
      * 补货是每天都在做的事，走完整保存意味着<b>每次补货都要重新过一遍审核</b>。
      */
@@ -213,37 +192,6 @@ public interface MerchantGoodsService {
     GoodsVO submitForAudit(String merchantNo, String goodsNo);
 
     /**
-     * 只改截单时间（批 D）。<b>不触发重审</b> ——
-     * 生鲜商家的日常是今晚定明天的截单，走 {@code save()} 的话每天都要重审一次，
-     * 而重审期间商品是下架的：改一次截单等于停一天生意。
-     *
-     * <p>额度、价格、类目一概不动：这个入口只放开这一个字段。
-     */
-    GoodsVO savePresaleCutoff(String merchantNo, String goodsNo, Long cutoffAt, String arrivalDesc);
-
-    /**
-     * 各门店的缺货 SKU 数（跨店对比，B-11.12.6）。
-     *
-     * <p>口径：这家店 {@code prd_store_sku} 里<b>可用量（sellable_qty − locked_qty）≤ 0</b> 的行数。
-     *
-     * <p><b>只数已启用分店库存的 SKU</b> —— 一个 SKU 一条店级行都没有时走主体总量
-     * （见 {@link #saveStoreStock}），它对这家店<b>不算缺货</b>：
-     * 那件商品在这里照常卖得出去，把它记成缺货会让一家什么都没配过的店
-     * 显示「缺货 200 件」，而店主根本没有可做的动作。
-     *
-     * <p>⚠️ 已知的不对称：某 SKU 已转为店级管理、但<b>这家店没有行</b>时，
-     * 实际可售量是 0（那是 {@code PrdStoreSku} 刻意的语义），而这里不计。
-     * 保持与「只数已启用的」这句话一致 —— 要把它算进来，得先决定
-     * 「没配过的店到底算不算这件商品的经营范围」，那是另一个问题。
-     *
-     * @param storeNos 门店范围。{@code null} = 全部门店；<b>空集合 = 一家都不看</b>，
-     *                 与订单侧同一套 fail-closed 口径
-     * @return storeNo → 缺货 SKU 数。<b>没有任何店级行的门店不在 Map 里</b>，调用方兜底 0
-     */
-    Map<String, Integer> outOfStockCountByStore(String merchantNo,
-                                                java.util.Collection<String> storeNos);
-
-    /**
      * 平台审核商品（P-3.2.2）。<b>不带 merchantNo</b> —— 运营审的是全平台的商品。
      *
      * <p>此前只有审核<b>队列</b>没有审核<b>动作</b>：商品录进来就永远停在 AUDITING，
@@ -253,20 +201,6 @@ public interface MerchantGoodsService {
      * @param reason 驳回必须写理由，与商家入驻、售后驳回同一条规矩
      */
     GoodsVO audit(String goodsNo, boolean approved, String reason);
-
-    /** 规格模板：平台模板（按类目推荐）+ 我自己存的。 */
-    /**
-     * 可用规格模板。<b>两层：类目级优先于品类兜底。</b>
-     *
-     * @param categoryType 品类，兜底那一层的判据
-     * @param categoryNo   已选类目；传了就把该类目的专属模板一并取出，
-     *                     且<b>同名规格组把兜底顶掉</b>（休闲零食的「重量」
-     *                     应当替代普通实物的「规格」，而不是两个都推给商家）
-     */
-    List<SpecTemplateVO> specTemplates(String merchantNo, String categoryType, String categoryNo);
-
-    /** 存为常用规格。<b>只能存成自己的</b>，商家改不了平台模板。 */
-    SpecTemplateVO saveSpecTemplate(String merchantNo, String name, List<SpecOption> options);
 
     /**
      * @param titleI18n    译文附件，中文在 {@code title}。缺的语言由 C 端回落中文

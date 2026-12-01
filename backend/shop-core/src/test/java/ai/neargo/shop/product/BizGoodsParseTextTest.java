@@ -33,7 +33,10 @@ class BizGoodsParseTextTest {
                 mock(ai.neargo.shop.product.service.MerchantSpecValueService.class),
                 mock(ai.neargo.shop.product.service.MerchantGoodsQueryService.class),
                 mock(ai.neargo.shop.product.service.MerchantGoodsListService.class),
-                mock(ai.neargo.shop.product.service.GoodsRevisionService.class));
+                mock(ai.neargo.shop.product.service.GoodsRevisionService.class),
+                mock(ai.neargo.shop.product.service.MerchantGoodsSettingsService.class),
+                mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
+                mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class));
     }
 
     @Test
@@ -96,7 +99,10 @@ class BizGoodsParseTextTest {
                 mock(ai.neargo.shop.product.service.MerchantSpecValueService.class),
                 mock(ai.neargo.shop.product.service.MerchantGoodsQueryService.class),
                 mock(ai.neargo.shop.product.service.MerchantGoodsListService.class),
-                mock(ai.neargo.shop.product.service.GoodsRevisionService.class));
+                mock(ai.neargo.shop.product.service.GoodsRevisionService.class),
+                mock(ai.neargo.shop.product.service.MerchantGoodsSettingsService.class),
+                mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
+                mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class));
 
         var vo = controller.parseText(new BizGoodsController.ParseTextReq(
                 "规格：\n单果140g+\n净重4.5斤装10元\n圆通快递，新疆西藏海南不发货", null));
@@ -139,7 +145,10 @@ class BizGoodsParseTextTest {
                 mock(ai.neargo.shop.product.service.MerchantSpecValueService.class),
                 mock(ai.neargo.shop.product.service.MerchantGoodsQueryService.class),
                 mock(ai.neargo.shop.product.service.MerchantGoodsListService.class),
-                mock(ai.neargo.shop.product.service.GoodsRevisionService.class));
+                mock(ai.neargo.shop.product.service.GoodsRevisionService.class),
+                mock(ai.neargo.shop.product.service.MerchantGoodsSettingsService.class),
+                mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
+                mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class));
     }
 
     @Test

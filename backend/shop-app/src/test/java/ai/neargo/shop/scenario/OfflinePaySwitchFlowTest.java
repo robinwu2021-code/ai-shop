@@ -10,7 +10,6 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PayModes;
 import ai.neargo.shop.merchant.service.StorePaySettingService;
 import ai.neargo.shop.merchant.service.StorePaySettingService.PaySettingVO;
-import ai.neargo.shop.product.service.MerchantGoodsService;
 import ai.neargo.shop.product.service.PayModeService;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +45,7 @@ class OfflinePaySwitchFlowTest {
     private static final String LICENSE_NO = "Q-OFFPAY-TEST";
 
     @Autowired private StorePaySettingService storePay;
-    @Autowired private MerchantGoodsService goodsService;
+    @Autowired private ai.neargo.shop.product.service.MerchantGoodsSettingsService goodsSettings;
     @Autowired private PayModeService payModeService;
     @Autowired private JdbcTemplate jdbc;
 
@@ -109,7 +108,7 @@ class OfflinePaySwitchFlowTest {
     void storeAndGoodsSwitchesOpenOfflinePay() {
         assertThat(payModeService.availablePayModes(goods, store)).containsExactly(PayModes.ONLINE);
 
-        asMerchant(() -> goodsService.setPayModes(ENTITY, goods, List.of(PayModes.OFFLINE)));
+        asMerchant(() -> goodsSettings.setPayModes(ENTITY, goods, List.of(PayModes.OFFLINE)));
         assertThat(jdbc.queryForObject("select pay_modes from prd_goods where goods_no=?", String.class, goods))
                 .isEqualTo("[\"ONLINE\",\"OFFLINE\"]");
         // 商品愿意收，门店没开：仍然只有线上
@@ -152,13 +151,13 @@ class OfflinePaySwitchFlowTest {
     @Test
     @DisplayName("★ 支付方式：非法取值 400；恒含 ONLINE（只传 OFFLINE 也补上线上）")
     void payModesAreValidatedAndAlwaysKeepOnline() {
-        assertThat(codeOf(() -> asMerchant(() -> goodsService.setPayModes(ENTITY, goods, List.of("CASH")))))
+        assertThat(codeOf(() -> asMerchant(() -> goodsSettings.setPayModes(ENTITY, goods, List.of("CASH")))))
                 .isEqualTo(ErrorCode.BAD_REQUEST);
-        assertThat(asMerchant(() -> goodsService.setPayModes(ENTITY, goods, List.of(PayModes.OFFLINE))))
+        assertThat(asMerchant(() -> goodsSettings.setPayModes(ENTITY, goods, List.of(PayModes.OFFLINE))))
                 .containsExactly(PayModes.ONLINE, PayModes.OFFLINE);
-        assertThat(asMerchant(() -> goodsService.setPayModes(ENTITY, goods, List.of())))
+        assertThat(asMerchant(() -> goodsSettings.setPayModes(ENTITY, goods, List.of())))
                 .containsExactly(PayModes.ONLINE);
-        assertThat(asMerchant(() -> goodsService.payModes(ENTITY, goods))).containsExactly(PayModes.ONLINE);
+        assertThat(asMerchant(() -> goodsSettings.payModes(ENTITY, goods))).containsExactly(PayModes.ONLINE);
     }
 
     @Test
@@ -167,7 +166,7 @@ class OfflinePaySwitchFlowTest {
         assertThatThrownBy(() -> asMerchant(() -> storePay.save(BARE_ENTITY, store, true, null)))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.NOT_FOUND);
-        assertThat(codeOf(() -> asMerchant(() -> goodsService.setPayModes(BARE_ENTITY, goods, List.of(PayModes.OFFLINE)))))
+        assertThat(codeOf(() -> asMerchant(() -> goodsSettings.setPayModes(BARE_ENTITY, goods, List.of(PayModes.OFFLINE)))))
                 .isEqualTo(ErrorCode.NOT_FOUND);
     }
 }

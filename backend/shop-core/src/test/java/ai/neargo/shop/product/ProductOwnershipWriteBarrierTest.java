@@ -43,8 +43,18 @@ class ProductOwnershipWriteBarrierTest {
     @Test void existingDraftAndMetadataUpdatesCannotReviveOldSource() {
         var gate=mock(StoreOwnershipWritePort.class);var service=frozen(gate);
         assertThrows(BizException.class,()->service.publishDraft("M","G",0L));
-        assertThrows(BizException.class,()->service.setPayModes("M","G",java.util.List.of("ONLINE")));
         assertThrows(BizException.class,()->service.saveStorePrice("M","S","G","SKU",1L,1L));
-        verify(gate,times(3)).lockAndCheck("MAIN","M","S");
+        verify(gate,times(2)).lockAndCheck("MAIN","M","S");
+    }
+
+    @Test void payModeAndPresaleSettingsLockBeforeAnyLookup() {
+        var gate=mock(StoreOwnershipWritePort.class);frozen(gate);
+        var goods=mock(ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper.class);
+        var settings=new ai.neargo.shop.product.service.impl.MerchantGoodsSettingsServiceImpl(
+                new ai.neargo.shop.product.service.impl.GoodsWriteSupport(goods,gate),goods,null,null,null);
+        assertThrows(BizException.class,()->settings.setPayModes("M","G",java.util.List.of("ONLINE")));
+        assertThrows(BizException.class,()->settings.savePresaleCutoff("M","G",1L,null));
+        verify(gate,times(2)).lockAndCheck("MAIN","M","S");
+        verifyNoInteractions(goods);
     }
 }

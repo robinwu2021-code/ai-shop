@@ -408,7 +408,7 @@ portal.biz.BizChannelAfterSaleDecisionController	shop-gateway	基座	95	2	1		Ind
 portal.biz.BizChannelOrderPolicyController	shop-gateway	基座	113	4	1		IndustryChannelOrderPolicyService	0	是	R6
 portal.biz.BizCommunityApplyController	shop-gateway	基座	114	3	3		CommunityAdminService CommunityService	0	是	R6
 portal.biz.BizCouponController	shop-gateway	基座	147	8	5		CouponRedeemService CouponService	4	是	R2f
-portal.biz.BizCrossStoreController	shop-gateway	基座	280	2	2		MerchantGoodsService MerchantOrderService MerchantPlanService MerchantQueryPort StoreAdminService	0	是	P1,R3,R4,R6,T1,T2,T3,T4,T8
+portal.biz.BizCrossStoreController	shop-gateway	基座	280	2	2		MerchantOrderService MerchantPlanService MerchantQueryPort MerchantShelfQueryService StoreAdminService	0	是	P1,R3,R4,R6,T1,T2,T3,T4,T8
 portal.biz.BizDashboardController	shop-gateway	基座	246	7	6		AfterSaleService GroupService MerchantOrderService MerchantQueryPort MerchantStoreService PosterService ReviewService StoreCodeService StoreLinkService StoreVisitService	0	是	P1,R3,R4,R6,T1,T2,T3,T4,T8
 portal.biz.BizEntitlementIssueController	shop-gateway	基座	47	2	1		EntitlementBatchAppService EntitlementScopeResolver	0	是	
 portal.biz.BizEntitlementQueryController	shop-gateway	基座	69	2	2		CustomerIdentityPort EntitlementQueryPort	0	否	
@@ -617,7 +617,7 @@ portal.ops.pay.OpsSettleInvoiceController	shop-gateway	基座	68	3	1		OpsSettleI
 portal.ops.pay.OpsSettleStatsController	shop-gateway	基座	53	1	1		OpsSettleStatsAppService	0	是	
 portal.ops.pay.OpsWithdrawController	shop-gateway	基座	66	2	1		OpsWithdrawAppService	0	否	
 printing.api.internal.InternalPrintController	shop-gateway	基座	179	15	15		PrintPort PrintService	0	否	
-product.api.biz.BizGoodsController	shop-core	基座	1124	37	30		CategoryTreeService GoodsRevisionService GoodsVisionPort MerchantGoodsListService MerchantGoodsQueryService MerchantGoodsService MerchantSpecDimService MerchantSpecValueService SpecLibraryService StandardGoodsService	15	是	P1,T8
+product.api.biz.BizGoodsController	shop-core	基座	1133	37	30		CategoryTreeService GoodsRevisionService GoodsVisionPort MerchantGoodsListService MerchantGoodsQueryService MerchantGoodsService MerchantGoodsSettingsService MerchantShelfQueryService MerchantSpecDimService MerchantSpecTemplateService MerchantSpecValueService SpecLibraryService StandardGoodsService	15	是	P1,T8
 product.api.biz.BizGoodsPricingPolicyController	shop-core	基座	43	2	1		GoodsPricingPolicyAccessPolicy GoodsPricingPolicyService	2	是	P1
 product.api.biz.BizReviewController	shop-core	基座	81	5	4		ReviewService	0	是	P1
 product.api.biz.BizSkuIdentityController	shop-core	基座	98	4	3		SkuIdentityService	0	是	P1

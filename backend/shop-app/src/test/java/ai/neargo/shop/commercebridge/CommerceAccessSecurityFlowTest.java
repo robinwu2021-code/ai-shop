@@ -266,7 +266,7 @@ class CommerceAccessSecurityFlowTest {
             f.jdbc.update("UPDATE mch_store SET commerce_model=NULL WHERE store_no='S'");
             assertRecovery(mvc, bearer, false);
             assertAll(
-                    () -> assertLegacyImpact(mvc, web.getBean(MerchantGoodsService.class), bearer),
+                    () -> assertLegacyImpact(mvc, web.getBean(ai.neargo.shop.product.service.MerchantShelfQueryService.class), bearer),
                     () -> assertApplicantRecovery(mvc, f, web.getBean(OpsService.class), bearer));
             assertEquals(
                     400,
@@ -517,6 +517,9 @@ class CommerceAccessSecurityFlowTest {
                                     MerchantSpecValueService.class,
                                     MerchantGoodsQueryService.class,
                                     MerchantGoodsListService.class,
+                                    ai.neargo.shop.product.service.MerchantGoodsSettingsService.class,
+                                    ai.neargo.shop.product.service.MerchantShelfQueryService.class,
+                                    ai.neargo.shop.product.service.MerchantSpecTemplateService.class,
                                     OpsService.class,
                                     ai.neargo.shop.user.service.AuthService.class,
                                     ai.neargo.shop.auth.captcha.BizCaptchaService.class,
@@ -673,7 +676,7 @@ class CommerceAccessSecurityFlowTest {
 
     private static void assertLegacyImpact(
             org.springframework.test.web.servlet.MockMvc mvc,
-            MerchantGoodsService goods,
+            ai.neargo.shop.product.service.MerchantShelfQueryService goods,
             String bearer)
             throws Exception {
         String path = "/biz/stores/{store}/fulfillment/EXPRESS/impact";

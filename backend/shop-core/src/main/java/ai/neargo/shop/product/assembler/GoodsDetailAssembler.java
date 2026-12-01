@@ -86,7 +86,7 @@ public class GoodsDetailAssembler {
                 null, null, null, null, null, s.getSaleUnit());
     }
 
-    private List<String> strings(String raw) {
+    public List<String> strings(String raw) {
         return read(raw, new TypeReference<List<String>>() { }, List.of());
     }
 

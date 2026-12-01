@@ -42,6 +42,9 @@ public class BizGoodsController {
     private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
     private final ai.neargo.shop.spi.product.GoodsVisionPort vision;
     private final ai.neargo.shop.product.service.StandardGoodsService spuStdService;
+    private final ai.neargo.shop.product.service.MerchantGoodsSettingsService goodsSettings;
+    private final ai.neargo.shop.product.service.MerchantShelfQueryService shelfQuery;
+    private final ai.neargo.shop.product.service.MerchantSpecTemplateService specTemplates;
 
     public BizGoodsController(MerchantGoodsService goodsService,
                               ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
@@ -52,7 +55,13 @@ public class BizGoodsController {
                               ai.neargo.shop.product.service.MerchantSpecValueService merchantSpecValues,
                               ai.neargo.shop.product.service.MerchantGoodsQueryService goodsQuery,
                               ai.neargo.shop.product.service.MerchantGoodsListService goodsList,
-                              ai.neargo.shop.product.service.GoodsRevisionService revisionService) {
+                              ai.neargo.shop.product.service.GoodsRevisionService revisionService,
+                              ai.neargo.shop.product.service.MerchantGoodsSettingsService goodsSettings,
+                              ai.neargo.shop.product.service.MerchantShelfQueryService shelfQuery,
+                              ai.neargo.shop.product.service.MerchantSpecTemplateService specTemplates) {
+        this.goodsSettings = goodsSettings;
+        this.shelfQuery = shelfQuery;
+        this.specTemplates = specTemplates;
         this.goodsQuery = goodsQuery;
         this.goodsList = goodsList;
         this.revisionService = revisionService;
@@ -74,7 +83,7 @@ public class BizGoodsController {
     public java.util.List<MerchantGoodsService.GoodsBrief> fulfillmentImpact(
             @org.springframework.web.bind.annotation.PathVariable String storeNo,
             @org.springframework.web.bind.annotation.PathVariable String channel) {
-        return goodsService.onlyFulfillment(ai.neargo.shop.auth.BizContext.requireMerchantNo(),
+        return shelfQuery.onlyFulfillment(ai.neargo.shop.auth.BizContext.requireMerchantNo(),
                 "default".equals(storeNo) ? null : storeNo, channel);
     }
 
@@ -181,7 +190,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @GetMapping("/biz/goods/{goodsNo}/pay-mode")
     public PayModeResp payMode(@PathVariable String goodsNo) {
-        return new PayModeResp(goodsNo, goodsService.payModes(BizContext.requireMerchantNo(), goodsNo));
+        return new PayModeResp(goodsNo, goodsSettings.payModes(BizContext.requireMerchantNo(), goodsNo));
     }
 
     /**
@@ -192,7 +201,7 @@ public class BizGoodsController {
     @PutMapping("/biz/goods/{goodsNo}/pay-mode")
     public PayModeResp setPayMode(@PathVariable String goodsNo, @RequestBody PayModeReq req) {
         return new PayModeResp(goodsNo,
-                goodsService.setPayModes(BizContext.requireMerchantNo(), goodsNo, req.payModes()));
+                goodsSettings.setPayModes(BizContext.requireMerchantNo(), goodsNo, req.payModes()));
     }
 
     public record PayModeReq(List<String> payModes) {
@@ -334,7 +343,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/goods/{goodsNo}/presale")
     public GoodsVO presale(@PathVariable String goodsNo, @RequestBody PresaleReq req) {
-        return goodsService.savePresaleCutoff(BizContext.requireMerchantNo(), goodsNo,
+        return goodsSettings.savePresaleCutoff(BizContext.requireMerchantNo(), goodsNo,
                 req.cutoffAt(), req.arrivalDesc());
     }
 
@@ -391,7 +400,7 @@ public class BizGoodsController {
     @GetMapping("/biz/spec-templates")
     public List<SpecTemplateVO> specTemplates(@RequestParam(required = false) String categoryType,
                                               @RequestParam(required = false) String categoryNo) {
-        return goodsService.specTemplates(BizContext.requireMerchantNo(), categoryType, categoryNo);
+        return specTemplates.specTemplates(BizContext.requireMerchantNo(), categoryType, categoryNo);
     }
 
     /**
@@ -599,7 +608,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/spec-templates")
     public SpecTemplateVO saveSpecTemplate(@RequestBody SaveTemplateReq req) {
-        return goodsService.saveSpecTemplate(BizContext.requireMerchantNo(), req.name(),
+        return specTemplates.saveSpecTemplate(BizContext.requireMerchantNo(), req.name(),
                 req.options() == null ? List.of() : req.options().stream()
                         .map(o -> new MerchantGoodsService.SpecOption(o.code(), o.label()))
                         .toList());

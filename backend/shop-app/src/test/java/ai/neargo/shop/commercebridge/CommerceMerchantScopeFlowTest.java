@@ -17,7 +17,6 @@ import ai.neargo.shop.member.service.MemberSegmentService;
 import ai.neargo.shop.merchant.dto.MerchantAccountVO;
 import ai.neargo.shop.merchant.dto.StoreVO;
 import ai.neargo.shop.merchant.service.*;
-import ai.neargo.shop.product.service.MerchantGoodsService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 
 import org.junit.jupiter.api.Test;
@@ -69,7 +68,7 @@ class CommerceMerchantScopeFlowTest {
             when(merchant.storeNos("M")).thenReturn(List.of("S", "L"));
             var members = web.getBean(MemberService.class);
             when(members.stats("M", "S")).thenReturn(new MemberStatsVO(7, 0, 0, 0, 0, 0, 0, null));
-            var goods = web.getBean(MerchantGoodsService.class);
+            var goods = web.getBean(ai.neargo.shop.product.service.MerchantShelfQueryService.class);
             var stats =
                     get("/biz/members/stats")
                             .param("storeNo", "S")
