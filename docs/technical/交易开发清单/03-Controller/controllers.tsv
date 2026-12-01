@@ -617,10 +617,16 @@ portal.ops.pay.OpsSettleInvoiceController	shop-gateway	基座	68	3	1		OpsSettleI
 portal.ops.pay.OpsSettleStatsController	shop-gateway	基座	53	1	1		OpsSettleStatsAppService	0	是	
 portal.ops.pay.OpsWithdrawController	shop-gateway	基座	66	2	1		OpsWithdrawAppService	0	否	
 printing.api.internal.InternalPrintController	shop-gateway	基座	179	15	15		PrintPort PrintService	0	否	
-product.api.biz.BizGoodsController	shop-core	基座	1139	37	30		CategoryTreeService GoodsRevisionService GoodsVisionPort MerchantGoodsEditService MerchantGoodsListService MerchantGoodsQueryService MerchantGoodsSettingsService MerchantGoodsStoreService MerchantGoodsToggleService MerchantShelfQueryService MerchantSpecDimService MerchantSpecTemplateService MerchantSpecValueService SpecLibraryService StandardGoodsService	15	是	P1,T8
+product.api.biz.BizGoodsAssistController	shop-core	基座	452	4	4		CategoryTreeService GoodsVisionPort SpecLibraryService	0	是	P1,T8
+product.api.biz.BizGoodsEditController	shop-core	基座	260	8	6		GoodsRevisionService MerchantGoodsEditService	2	是	T8
 product.api.biz.BizGoodsPricingPolicyController	shop-core	基座	43	2	1		GoodsPricingPolicyAccessPolicy GoodsPricingPolicyService	2	是	P1
+product.api.biz.BizGoodsQueryController	shop-core	基座	123	5	4		CategoryTreeService MerchantGoodsListService MerchantGoodsQueryService StandardGoodsService	5	是	P1
+product.api.biz.BizGoodsShelfController	shop-core	基座	149	7	6		MerchantGoodsSettingsService MerchantGoodsStoreService MerchantGoodsToggleService MerchantShelfQueryService	3	是	P1
+product.api.biz.BizMySpecDimController	shop-core	基座	109	4	4		MerchantSpecDimService SpecLibraryService	3	是	P1
 product.api.biz.BizReviewController	shop-core	基座	81	5	4		ReviewService	0	是	P1
 product.api.biz.BizSkuIdentityController	shop-core	基座	98	4	3		SkuIdentityService	0	是	P1
+product.api.biz.BizSpecDimController	shop-core	基座	141	5	4		MerchantSpecDimService MerchantSpecValueService SpecLibraryService	2	是	P1
+product.api.biz.BizSpecTemplateController	shop-core	基座	91	4	3		MerchantSpecTemplateService SpecLibraryService	0	是	P1
 product.api.biz.BizStoreSalesCatalogController	shop-core	基座	61	2	2		StoreDirectoryPort StoreSalesCatalogService	0	是	P1
 product.api.mp.MpReviewController	shop-core	基座	71	3	2		ReviewService	0	是	P1
 product.api.mp.MpTopicController	shop-core	基座	49	2	2		TopicService	0	是	P1,R2f

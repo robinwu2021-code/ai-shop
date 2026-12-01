@@ -1,7 +1,7 @@
 package ai.neargo.shop.product;
 
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.product.api.biz.BizGoodsController;
+import ai.neargo.shop.product.api.biz.BizGoodsAssistController;
 import ai.neargo.shop.spi.product.GoodsVisionPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,28 +27,13 @@ class BizGoodsZipPlanTest {
 
     private final GoodsVisionPort vision = mock(GoodsVisionPort.class);
 
-    private BizGoodsController controller() {
-        return new BizGoodsController(
-                mock(ai.neargo.shop.product.service.CategoryTreeService.class),
-                vision,
-                mock(ai.neargo.shop.product.service.StandardGoodsService.class),
-                mock(ai.neargo.shop.product.service.SpecLibraryService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecDimService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecValueService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsQueryService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsListService.class),
-                mock(ai.neargo.shop.product.service.GoodsRevisionService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsSettingsService.class),
-                mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsToggleService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsEditService.class));
+    private BizGoodsAssistController controller() {
+        return new BizGoodsAssistController(mock(ai.neargo.shop.product.service.SpecLibraryService.class), mock(ai.neargo.shop.product.service.CategoryTreeService.class), vision);
     }
 
-    private static BizGoodsController.ZipPlanReq req(List<BizGoodsController.ZipFileReq> files) {
-        return new BizGoodsController.ZipPlanReq("脆柿子", null, files, null, List.of(
-                new BizGoodsController.ZipHintReq("长图/1.png", "MAIN", 1)));
+    private static BizGoodsAssistController.ZipPlanReq req(List<BizGoodsAssistController.ZipFileReq> files) {
+        return new BizGoodsAssistController.ZipPlanReq("脆柿子", null, files, null, List.of(
+                new BizGoodsAssistController.ZipHintReq("长图/1.png", "MAIN", 1)));
     }
 
     @Test
@@ -56,17 +41,17 @@ class BizGoodsZipPlanTest {
     void usesPortMapping() {
         when(vision.mapZip(eq("脆柿子"), any(), anyList(), any())).thenReturn(List.of(
                 new GoodsVisionPort.ZipPick("长图/1.png", "DETAIL", 1, false)));
-        var vo = controller().zipPlan(req(List.of(new BizGoodsController.ZipFileReq("长图/1.png", 750, 2400))));
+        var vo = controller().zipPlan(req(List.of(new BizGoodsAssistController.ZipFileReq("长图/1.png", 750, 2400))));
         assertThat(vo.source()).isEqualTo("LLM");
-        assertThat(vo.items()).extracting(BizGoodsController.ZipPlanVO.Item::target).containsExactly("DETAIL");
+        assertThat(vo.items()).extracting(BizGoodsAssistController.ZipPlanVO.Item::target).containsExactly("DETAIL");
     }
 
     @Test
     @DisplayName("★★★ port 不给（未启用 / 超时）→ 按端上带来的规则，导入照样能用")
     void portNullFallsBackToRuleHint() {
-        var vo = controller().zipPlan(req(List.of(new BizGoodsController.ZipFileReq("长图/1.png", 750, 2400))));
+        var vo = controller().zipPlan(req(List.of(new BizGoodsAssistController.ZipFileReq("长图/1.png", 750, 2400))));
         assertThat(vo.source()).isEqualTo("RULE");
-        assertThat(vo.items()).extracting(BizGoodsController.ZipPlanVO.Item::target).containsExactly("MAIN");
+        assertThat(vo.items()).extracting(BizGoodsAssistController.ZipPlanVO.Item::target).containsExactly("MAIN");
     }
 
     @Test
@@ -79,10 +64,10 @@ class BizGoodsZipPlanTest {
                              {"path":"包/长图/1.png","target":"MAIN","order":1}]}
                 """;
         var req = tools.jackson.databind.json.JsonMapper.builder().build()
-                .readValue(body, BizGoodsController.ZipPlanReq.class);
+                .readValue(body, BizGoodsAssistController.ZipPlanReq.class);
         var vo = controller().zipPlan(req);
         assertThat(vo.source()).isEqualTo("RULE");
-        assertThat(vo.items()).extracting(BizGoodsController.ZipPlanVO.Item::target)
+        assertThat(vo.items()).extracting(BizGoodsAssistController.ZipPlanVO.Item::target)
                 .containsExactlyInAnyOrder("MAIN", "TEXT");
     }
 
@@ -98,7 +83,7 @@ class BizGoodsZipPlanTest {
     @DisplayName("超过 200 个文件拒掉 —— 那不是一件商品的图")
     void tooManyFilesRejected() {
         var files = IntStream.range(0, 201)
-                .mapToObj(i -> new BizGoodsController.ZipFileReq(i + ".jpg", 800, 800)).toList();
+                .mapToObj(i -> new BizGoodsAssistController.ZipFileReq(i + ".jpg", 800, 800)).toList();
         assertThatThrownBy(() -> controller().zipPlan(req(files))).isInstanceOf(BizException.class);
         verify(vision, never()).mapZip(any(), any(), anyList(), any());
     }

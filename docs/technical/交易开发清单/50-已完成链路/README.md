@@ -15,35 +15,35 @@
 
 | 端点 | Controller | Pocket 页面 | 交易库表 | 其他模块端口 | 实测 SQL |
 |---|---|---|---|---|---|
-| `GET /biz/category/tree` | BizGoodsController#categoryTree | 零售 W06 分类 | prd_category | — | 零售:7 |
+| `GET /biz/category/tree` | BizGoodsQueryController#categoryTree | 零售 W06 分类 | prd_category | — | 零售:7 |
 | `GET /biz/cross-store/compare` | BizCrossStoreController#compare | — | prd_store_sku | — | — |
-| `GET /biz/goods` | BizGoodsController#list | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.catalogFlashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable | 美业:20；零售:19（2 件）；零售:19（5 件）；餐饮:19 |
-| `POST /biz/goods/describe` | BizGoodsController#describe | — | prd_category | — | — |
-| `POST /biz/goods/recognize` | BizGoodsController#recognize | — | prd_category | — | — |
-| `POST /biz/goods/save` | BizGoodsController#save | 零售 W02 编辑商品；零售 W03 新增商品 | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_usage, prd_spec_value, prd_standard_goods, prd_stock_lock, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MarketPort.all, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.defaultStoreNo, MerchantQueryPort.enabledFulfillments, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, ObjectProvider.getIfAvailable, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
-| `POST /biz/goods/zip-plan` | BizGoodsController#zipPlan | — | prd_category | — | — |
-| `GET /biz/goods/{goodsNo}` | BizGoodsController#detail | 零售 W02 编辑商品 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find | 美业:18；零售:17；餐饮:17 |
-| `GET /biz/goods/{goodsNo}/draft` | BizGoodsController#draft | 零售 W02 编辑商品 | prd_goods, prd_goods_revision | — | 零售:8 |
-| `POST /biz/goods/{goodsNo}/draft/discard` | BizGoodsController#discardDraft | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
-| `GET /biz/goods/{goodsNo}/pay-mode` | BizGoodsController#payMode | — | prd_goods | — | — |
-| `PUT /biz/goods/{goodsNo}/pay-mode` | BizGoodsController#setPayMode | — | prd_goods | StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
-| `POST /biz/goods/{goodsNo}/presale` | BizGoodsController#presale | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
-| `POST /biz/goods/{goodsNo}/publish` | BizGoodsController#publishDraft | — | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_usage, prd_spec_value, prd_standard_goods, prd_stock_lock, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MarketPort.all, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.defaultStoreNo, MerchantQueryPort.enabledFulfillments, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, ObjectProvider.getIfAvailable, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
-| `GET /biz/goods/{goodsNo}/publish-preview` | BizGoodsController#publishPreview | — | prd_category, prd_goods, prd_goods_revision, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_sku | — | — |
-| `POST /biz/goods/{goodsNo}/stock` | BizGoodsController#stock | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
-| `POST /biz/goods/{goodsNo}/store-price` | BizGoodsController#storePrice | 零售 W01 商品管理 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
-| `POST /biz/goods/{goodsNo}/store-stock` | BizGoodsController#storeStock | 零售 H05 收银选商品 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
-| `POST /biz/goods/{goodsNo}/submit` | BizGoodsController#submit | 零售 W02 编辑商品；零售 W03 新增商品 | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_sku | AdmissionPort.requireListingAllowed, BannedWordPort.firstHit, CampaignPort.flashPrices, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, PlatformSwitchPort.bool, ProductPolicyPort.current, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
-| `POST /biz/goods/{goodsNo}/toggle` | BizGoodsController#toggle | 零售 W01 商品管理 | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MerchantQueryPort.activeStoreNos, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
-| `GET /biz/my-spec-dims` | BizGoodsController#myDims | 零售 W07 规格 | prd_goods, prd_spec_dim, prd_spec_value | — | 零售:7 |
-| `POST /biz/my-spec-dims/{dimNo}/archive` | BizGoodsController#archiveMyDim | 零售 W07 规格 | prd_goods, prd_spec_dim | — | — |
-| `POST /biz/my-spec-dims/{dimNo}/rename` | BizGoodsController#renameMyDim | 零售 W07 规格 | prd_spec_dim | — | — |
+| `GET /biz/goods` | BizGoodsQueryController#list | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.catalogFlashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable | 美业:19；零售:18（2 件）；零售:18（5 件）；餐饮:18 |
+| `POST /biz/goods/describe` | BizGoodsAssistController#describe | — | prd_category | — | — |
+| `POST /biz/goods/recognize` | BizGoodsAssistController#recognize | — | prd_category | — | — |
+| `POST /biz/goods/save` | BizGoodsEditController#save | 零售 W02 编辑商品；零售 W03 新增商品 | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_usage, prd_spec_value, prd_standard_goods, prd_stock_lock, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MarketPort.all, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.defaultStoreNo, MerchantQueryPort.enabledFulfillments, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, ObjectProvider.getIfAvailable, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `POST /biz/goods/zip-plan` | BizGoodsAssistController#zipPlan | — | prd_category | — | — |
+| `GET /biz/goods/{goodsNo}` | BizGoodsQueryController#detail | 零售 W02 编辑商品 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find | 美业:18；零售:17；餐饮:17 |
+| `GET /biz/goods/{goodsNo}/draft` | BizGoodsQueryController#draft | 零售 W02 编辑商品 | prd_goods, prd_goods_revision | — | 零售:8 |
+| `POST /biz/goods/{goodsNo}/draft/discard` | BizGoodsEditController#discardDraft | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `GET /biz/goods/{goodsNo}/pay-mode` | BizGoodsShelfController#payMode | — | prd_goods | — | — |
+| `PUT /biz/goods/{goodsNo}/pay-mode` | BizGoodsShelfController#setPayMode | — | prd_goods | StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `POST /biz/goods/{goodsNo}/presale` | BizGoodsShelfController#presale | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `POST /biz/goods/{goodsNo}/publish` | BizGoodsEditController#publishDraft | — | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_usage, prd_spec_value, prd_standard_goods, prd_stock_lock, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MarketPort.all, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.defaultStoreNo, MerchantQueryPort.enabledFulfillments, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, ObjectProvider.getIfAvailable, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `GET /biz/goods/{goodsNo}/publish-preview` | BizGoodsEditController#publishPreview | — | prd_category, prd_goods, prd_goods_revision, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_sku | — | — |
+| `POST /biz/goods/{goodsNo}/stock` | BizGoodsShelfController#stock | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `POST /biz/goods/{goodsNo}/store-price` | BizGoodsShelfController#storePrice | 零售 W01 商品管理 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `POST /biz/goods/{goodsNo}/store-stock` | BizGoodsShelfController#storeStock | 零售 H05 收银选商品 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `POST /biz/goods/{goodsNo}/submit` | BizGoodsEditController#submit | 零售 W02 编辑商品；零售 W03 新增商品 | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_sku | AdmissionPort.requireListingAllowed, BannedWordPort.firstHit, CampaignPort.flashPrices, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, PlatformSwitchPort.bool, ProductPolicyPort.current, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `POST /biz/goods/{goodsNo}/toggle` | BizGoodsShelfController#toggle | 零售 W01 商品管理 | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MerchantQueryPort.activeStoreNos, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `GET /biz/my-spec-dims` | BizMySpecDimController#myDims | 零售 W07 规格 | prd_goods, prd_spec_dim, prd_spec_value | — | 零售:7 |
+| `POST /biz/my-spec-dims/{dimNo}/archive` | BizMySpecDimController#archiveMyDim | 零售 W07 规格 | prd_goods, prd_spec_dim | — | — |
+| `POST /biz/my-spec-dims/{dimNo}/rename` | BizMySpecDimController#renameMyDim | 零售 W07 规格 | prd_spec_dim | — | — |
 | `GET /biz/qualifications` | BizMerchantController#qualifications | — | prd_category | — | — |
-| `POST /biz/spec-dims` | BizGoodsController#addSpecDim | 零售 W07 规格 | prd_spec_dim, prd_spec_value | — | — |
-| `GET /biz/spec-templates` | BizGoodsController#specTemplates | — | prd_category, prd_spec_dim, prd_spec_usage, prd_spec_value | — | — |
-| `POST /biz/spec-templates` | BizGoodsController#saveSpecTemplate | — | prd_spec_dim, prd_spec_usage, prd_spec_value | — | — |
-| `POST /biz/spec-values` | BizGoodsController#addSpecValue | 零售 W07 规格 | prd_spec_dim, prd_spec_value | — | — |
-| `GET /biz/spu-std` | BizGoodsController#spuStd | 零售 W03 新增商品 | prd_category, prd_goods, prd_standard_goods | — | 零售:7 |
+| `POST /biz/spec-dims` | BizSpecDimController#addSpecDim | 零售 W07 规格 | prd_spec_dim, prd_spec_value | — | — |
+| `GET /biz/spec-templates` | BizSpecTemplateController#specTemplates | — | prd_category, prd_spec_dim, prd_spec_usage, prd_spec_value | — | — |
+| `POST /biz/spec-templates` | BizSpecTemplateController#saveSpecTemplate | — | prd_spec_dim, prd_spec_usage, prd_spec_value | — | — |
+| `POST /biz/spec-values` | BizSpecDimController#addSpecValue | 零售 W07 规格 | prd_spec_dim, prd_spec_value | — | — |
+| `GET /biz/spu-std` | BizGoodsQueryController#spuStd | 零售 W03 新增商品 | prd_category, prd_goods, prd_standard_goods | — | 零售:7 |
 | `GET /mp/category/tree` | MpCatalogController#categoryTree | — | prd_category | — | — |
 | `GET /ops/category-pay-modes` | OpsCategoryPolicyController#categoryPayModes | — | prd_category | — | — |
 | `GET /ops/goods` | OpsGoodsController#goodsPool | — | prd_catalog_item, prd_category, prd_goods, prd_sku, prd_store_sku | MerchantQueryPort.entityOfStores, MerchantQueryPort.findAll | — |
@@ -62,7 +62,7 @@
 
 ### `GET /biz/category/tree`
 
-- BizGoodsController#categoryTree
+- BizGoodsQueryController#categoryTree
   - CategoryTreeServiceImpl#tree
   - CategoryMapper.selectList → prd_category
   - PrdCategory#getParentNo
@@ -83,7 +83,7 @@
 
 ### `GET /biz/goods`
 
-- BizGoodsController#list
+- BizGoodsQueryController#list
   - MerchantGoodsListServiceImpl#list
   - MerchantGoodsFilters#storeScopedSale
   - PrdCatalogItem#getStoreNo
@@ -190,7 +190,7 @@
 
 ### `POST /biz/goods/describe`
 
-- BizGoodsController#describe
+- BizGoodsAssistController#describe
   - CategoryTreeServiceImpl#tree
   - CategoryMapper.selectList → prd_category
   - PrdCategory#getParentNo
@@ -205,7 +205,7 @@
 
 ### `POST /biz/goods/recognize`
 
-- BizGoodsController#recognize
+- BizGoodsAssistController#recognize
   - CategoryTreeServiceImpl#tree
   - CategoryMapper.selectList → prd_category
   - PrdCategory#getParentNo
@@ -220,7 +220,7 @@
 
 ### `POST /biz/goods/save`
 
-- BizGoodsController#save
+- BizGoodsEditController#save
   - MerchantGoodsEditServiceImpl#save
   - GoodsSaveEngine#save
   - GoodsWriteSupport#lockOwnership
@@ -484,7 +484,7 @@
 
 ### `POST /biz/goods/zip-plan`
 
-- BizGoodsController#zipPlan
+- BizGoodsAssistController#zipPlan
   - CategoryTreeServiceImpl#tree
   - CategoryMapper.selectList → prd_category
   - PrdCategory#getParentNo
@@ -499,7 +499,7 @@
 
 ### `GET /biz/goods/{goodsNo}`
 
-- BizGoodsController#detail
+- BizGoodsQueryController#detail
   - MerchantGoodsQueryServiceImpl#detail
   - GoodsDetailReader#read
   - GoodsSkuStock#allMarketSkus
@@ -597,7 +597,7 @@
 
 ### `GET /biz/goods/{goodsNo}/draft`
 
-- BizGoodsController#draft
+- BizGoodsQueryController#draft
   - MerchantGoodsQueryServiceImpl#draft
   - MerchantGoodsView#draft
   - GoodsRevisionMapper.selectOne → prd_goods_revision
@@ -605,7 +605,7 @@
 
 ### `POST /biz/goods/{goodsNo}/draft/discard`
 
-- BizGoodsController#discardDraft
+- BizGoodsEditController#discardDraft
   - MerchantGoodsEditServiceImpl#discardDraft
   - GoodsWriteSupport#lockOwnership
   - GoodsWriteSupport#mine
@@ -711,7 +711,7 @@
 
 ### `GET /biz/goods/{goodsNo}/pay-mode`
 
-- BizGoodsController#payMode
+- BizGoodsShelfController#payMode
   - MerchantGoodsSettingsServiceImpl#payModes
   - GoodsDetailAssembler#strings
   - GoodsWriteSupport#mine
@@ -719,7 +719,7 @@
 
 ### `PUT /biz/goods/{goodsNo}/pay-mode`
 
-- BizGoodsController#setPayMode
+- BizGoodsShelfController#setPayMode
   - MerchantGoodsSettingsServiceImpl#setPayModes
   - GoodsWriteSupport#lockOwnership
   - GoodsWriteSupport#mine
@@ -728,7 +728,7 @@
 
 ### `POST /biz/goods/{goodsNo}/presale`
 
-- BizGoodsController#presale
+- BizGoodsShelfController#presale
   - MerchantGoodsSettingsServiceImpl#savePresaleCutoff
   - GoodsWriteSupport#lockOwnership
   - GoodsWriteSupport#mine
@@ -832,7 +832,7 @@
 
 ### `POST /biz/goods/{goodsNo}/publish`
 
-- BizGoodsController#publishDraft
+- BizGoodsEditController#publishDraft
   - MerchantGoodsEditServiceImpl#publishDraft
   - GoodsWriteSupport#lockOwnership
   - GoodsWriteSupport#mine
@@ -1139,7 +1139,7 @@
 
 ### `GET /biz/goods/{goodsNo}/publish-preview`
 
-- BizGoodsController#publishPreview
+- BizGoodsEditController#publishPreview
   - MerchantGoodsEditServiceImpl#publishPreview
   - GoodsWriteSupport#mine
   - GoodsMapper.selectOne → prd_goods
@@ -1203,7 +1203,7 @@
 
 ### `POST /biz/goods/{goodsNo}/stock`
 
-- BizGoodsController#stock
+- BizGoodsShelfController#stock
   - MerchantGoodsStoreServiceImpl#saveStock
   - GoodsWriteSupport#lockOwnership
   - GoodsWriteSupport#mine
@@ -1326,7 +1326,7 @@
 
 ### `POST /biz/goods/{goodsNo}/store-price`
 
-- BizGoodsController#storePrice
+- BizGoodsShelfController#storePrice
   - MerchantGoodsStoreServiceImpl#saveStorePrice
   - GoodsWriteSupport#lockOwnership
   - GoodsWriteSupport#mine
@@ -1436,7 +1436,7 @@
 
 ### `POST /biz/goods/{goodsNo}/store-stock`
 
-- BizGoodsController#storeStock
+- BizGoodsShelfController#storeStock
   - MerchantGoodsStoreServiceImpl#saveStoreStock
   - GoodsWriteSupport#lockOwnership
   - GoodsWriteSupport#mine
@@ -1558,7 +1558,7 @@
 
 ### `POST /biz/goods/{goodsNo}/submit`
 
-- BizGoodsController#submit
+- BizGoodsEditController#submit
   - MerchantGoodsEditServiceImpl#submitForAudit
   - GoodsWriteSupport#lockOwnership
   - GoodsWriteSupport#mine
@@ -1734,7 +1734,7 @@
 
 ### `POST /biz/goods/{goodsNo}/toggle`
 
-- BizGoodsController#toggle
+- BizGoodsShelfController#toggle
   - MerchantGoodsToggleServiceImpl#toggle
   - GoodsWriteSupport#lockOwnership
   - GoodsWriteSupport#mine
@@ -1911,7 +1911,7 @@
 
 ### `GET /biz/my-spec-dims`
 
-- BizGoodsController#myDims
+- BizMySpecDimController#myDims
   - MerchantSpecDimServiceImpl#myDims
   - SpecDimMapper.selectList → prd_spec_dim
   - MerchantSpecReader#usageByDimName
@@ -1922,7 +1922,7 @@
 
 ### `POST /biz/my-spec-dims/{dimNo}/archive`
 
-- BizGoodsController#archiveMyDim
+- BizMySpecDimController#archiveMyDim
   - MerchantSpecDimServiceImpl#archive
   - MerchantSpecReader#requireMine
   - SpecDimMapper.selectOne → prd_spec_dim
@@ -1932,7 +1932,7 @@
 
 ### `POST /biz/my-spec-dims/{dimNo}/rename`
 
-- BizGoodsController#renameMyDim
+- BizMySpecDimController#renameMyDim
   - MerchantSpecDimServiceImpl#rename
   - MerchantSpecReader#requireMine
   - SpecDimMapper.selectOne → prd_spec_dim
@@ -1956,7 +1956,7 @@
 
 ### `POST /biz/spec-dims`
 
-- BizGoodsController#addSpecDim
+- BizSpecDimController#addSpecDim
   - MerchantSpecDimServiceImpl#add
   - SpecDimMapper.selectCount → prd_spec_dim
   - MerchantSpecReader#activeByName
@@ -1968,7 +1968,7 @@
 
 ### `GET /biz/spec-templates`
 
-- BizGoodsController#specTemplates
+- BizSpecTemplateController#specTemplates
   - MerchantSpecTemplateServiceImpl#specTemplates
   - SpecTemplateBook#recommended
   - SplitSpecTemplateReads#recommendations
@@ -2008,7 +2008,7 @@
 
 ### `POST /biz/spec-templates`
 
-- BizGoodsController#saveSpecTemplate
+- BizSpecTemplateController#saveSpecTemplate
   - MerchantSpecTemplateServiceImpl#saveSpecTemplate
   - SpecTemplateBook#saveFavorite
   - MerchantSpecDimServiceImpl#add
@@ -2034,7 +2034,7 @@
 
 ### `POST /biz/spec-values`
 
-- BizGoodsController#addSpecValue
+- BizSpecDimController#addSpecValue
   - MerchantSpecValueServiceImpl#add
   - SpecDimMapper.selectOne → prd_spec_dim
   - PrdSpecDim#getScope
@@ -2052,7 +2052,7 @@
 
 ### `GET /biz/spu-std`
 
-- BizGoodsController#spuStd
+- BizGoodsQueryController#spuStd
   - StandardGoodsServiceImpl#search
   - StandardGoodsAssembler#vos
   - CategoryServiceImpl#list

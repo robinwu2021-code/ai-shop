@@ -1,6 +1,6 @@
 package ai.neargo.shop.product;
 
-import ai.neargo.shop.product.api.biz.BizGoodsController;
+import ai.neargo.shop.product.api.biz.BizGoodsAssistController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -21,30 +21,15 @@ import static org.mockito.Mockito.when;
  */
 class BizGoodsParseTextTest {
 
-    private static BizGoodsController controller() {
+    private static BizGoodsAssistController controller() {
         // parseText 一个依赖都不碰（只调静态规则 parser），全 mock 即可
-        return new BizGoodsController(
-                mock(ai.neargo.shop.product.service.CategoryTreeService.class),
-                mock(ai.neargo.shop.spi.product.GoodsVisionPort.class),
-                mock(ai.neargo.shop.product.service.StandardGoodsService.class),
-                mock(ai.neargo.shop.product.service.SpecLibraryService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecDimService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecValueService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsQueryService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsListService.class),
-                mock(ai.neargo.shop.product.service.GoodsRevisionService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsSettingsService.class),
-                mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsToggleService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsEditService.class));
+        return new BizGoodsAssistController(mock(ai.neargo.shop.product.service.SpecLibraryService.class), mock(ai.neargo.shop.product.service.CategoryTreeService.class), mock(ai.neargo.shop.spi.product.GoodsVisionPort.class));
     }
 
     @Test
     @DisplayName("★★★ AC9 用户给的例子：快递→EXPRESS、区域只回文本、价抽对")
     void assemblesSampleIntoVo() {
-        var vo = controller().parseText(new BizGoodsController.ParseTextReq(
+        var vo = controller().parseText(new BizGoodsAssistController.ParseTextReq(
                 "净重4.5斤装10元\n圆通快递，新疆西藏海南不发货", null));
         assertThat(vo.pricesMinor()).containsExactly(1000L);
         assertThat(vo.fulfillment()).containsExactly("EXPRESS");
@@ -61,14 +46,14 @@ class BizGoodsParseTextTest {
     @DisplayName("★★★ AC9 没有不发货区域时回 null，不是空串")
     void noRegionYieldsNullNotBlank() {
         // 端上判「有没有不发货区域」只看一个条件；空串会让它误以为有、弹出一个空跳转
-        var vo = controller().parseText(new BizGoodsController.ParseTextReq("圆通快递 9.9元", null));
+        var vo = controller().parseText(new BizGoodsAssistController.ParseTextReq("圆通快递 9.9元", null));
         assertThat(vo.excludeRegionText()).isNull();
     }
 
     @Test
     @DisplayName("没有快递词 → fulfillment 为空，不硬塞 EXPRESS")
     void noCarrierNoFulfillment() {
-        var vo = controller().parseText(new BizGoodsController.ParseTextReq("净重4.5斤 10元", null));
+        var vo = controller().parseText(new BizGoodsAssistController.ParseTextReq("净重4.5斤 10元", null));
         assertThat(vo.fulfillment()).isEmpty();
         assertThat(vo.pricesMinor()).containsExactly(1000L);
     }
@@ -76,7 +61,7 @@ class BizGoodsParseTextTest {
     @Test
     @DisplayName("AC6 整段都没认出来 → confidence=0（端上据此提示没识别）")
     void nothingRecognizedYieldsZeroConfidence() {
-        var vo = controller().parseText(new BizGoodsController.ParseTextReq("今天天气不错", null));
+        var vo = controller().parseText(new BizGoodsAssistController.ParseTextReq("今天天气不错", null));
         assertThat(vo.confidence()).isEqualTo(0d);
         assertThat(vo.pricesMinor()).isEmpty();
     }
@@ -91,29 +76,14 @@ class BizGoodsParseTextTest {
                         new GoodsVisionPort.ParamKV("净重", "4.5斤")),
                 10.0, List.of("EXPRESS"), "圆通",
                 List.of("新疆维吾尔自治区", "西藏自治区", "海南省"), 0.9));
-        var controller = new BizGoodsController(
-                mock(ai.neargo.shop.product.service.CategoryTreeService.class),
-                vision,
-                mock(ai.neargo.shop.product.service.StandardGoodsService.class),
-                mock(ai.neargo.shop.product.service.SpecLibraryService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecDimService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecValueService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsQueryService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsListService.class),
-                mock(ai.neargo.shop.product.service.GoodsRevisionService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsSettingsService.class),
-                mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsToggleService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsEditService.class));
+        var controller = new BizGoodsAssistController(mock(ai.neargo.shop.product.service.SpecLibraryService.class), mock(ai.neargo.shop.product.service.CategoryTreeService.class), vision);
 
-        var vo = controller.parseText(new BizGoodsController.ParseTextReq(
+        var vo = controller.parseText(new BizGoodsAssistController.ParseTextReq(
                 "规格：\n单果140g+\n净重4.5斤装10元\n圆通快递，新疆西藏海南不发货", null));
         assertThat(vo.title()).isEqualTo("赣南脐橙");
 
         // 参数来自 LLM：单果重量 / 净重 各一条（规则层不做归类）
-        assertThat(vo.params()).extracting(BizGoodsController.GoodsTextParseVO.ParamDraft::name)
+        assertThat(vo.params()).extracting(BizGoodsAssistController.GoodsTextParseVO.ParamDraft::name)
                 .containsExactlyInAnyOrder("单果重量", "净重");
         assertThat(vo.params()).allMatch(p -> "llm".equals(p.source()));
         // 省 → 国标两位码（规则省名 ∪ LLM 省名，去重）：新疆 65 / 西藏 54 / 海南 46
@@ -137,24 +107,9 @@ class BizGoodsParseTextTest {
                 dimNo, "PLATFORM", null, "CAT120", name, List.of(), null, false, "TEXT");
     }
 
-    private static BizGoodsController controllerWith(GoodsVisionPort vision,
+    private static BizGoodsAssistController controllerWith(GoodsVisionPort vision,
                                                      ai.neargo.shop.product.service.SpecLibraryService lib) {
-        return new BizGoodsController(
-                mock(ai.neargo.shop.product.service.CategoryTreeService.class),
-                vision,
-                mock(ai.neargo.shop.product.service.StandardGoodsService.class),
-                lib,
-                mock(ai.neargo.shop.product.service.MerchantSpecDimService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecValueService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsQueryService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsListService.class),
-                mock(ai.neargo.shop.product.service.GoodsRevisionService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsSettingsService.class),
-                mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsToggleService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsEditService.class));
+        return new BizGoodsAssistController(lib, mock(ai.neargo.shop.product.service.CategoryTreeService.class), vision);
     }
 
     @Test
@@ -171,19 +126,19 @@ class BizGoodsParseTextTest {
         when(lib.propsForCategory(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("CAT120")))
                 .thenReturn(fruitProps());
 
-        var vo = controllerWith(vision, lib).parseText(new BizGoodsController.ParseTextReq(
+        var vo = controllerWith(vision, lib).parseText(new BizGoodsAssistController.ParseTextReq(
                 "单果140g+ 净重4.5斤装10元", "CAT120"));
 
         // 生产草稿里此前是 {dimNo:"单果重量"} {dimNo:"净重"} —— 游离参数
-        assertThat(vo.params()).extracting(BizGoodsController.GoodsTextParseVO.ParamDraft::dimNo)
+        assertThat(vo.params()).extracting(BizGoodsAssistController.GoodsTextParseVO.ParamDraft::dimNo)
                 .containsExactly("SD_UNIT_WEIGHT", "SD_NET_CONTENT");
         // 展示名用**标准名称**，不是原文叫法：「净重」落成「净含量」
-        assertThat(vo.params()).extracting(BizGoodsController.GoodsTextParseVO.ParamDraft::name)
+        assertThat(vo.params()).extracting(BizGoodsAssistController.GoodsTextParseVO.ParamDraft::name)
                 .containsExactly("单果重量", "净含量");
-        assertThat(vo.params()).extracting(BizGoodsController.GoodsTextParseVO.ParamDraft::label)
+        assertThat(vo.params()).extracting(BizGoodsAssistController.GoodsTextParseVO.ParamDraft::label)
                 .containsExactly("140g+", "4.5斤");
         // 原文叫法也回给端上 —— 它要据此找出同义的旧自由参数（{dimNo:"净重"}）交给商家替换
-        assertThat(vo.params()).extracting(BizGoodsController.GoodsTextParseVO.ParamDraft::rawName)
+        assertThat(vo.params()).extracting(BizGoodsAssistController.GoodsTextParseVO.ParamDraft::rawName)
                 .containsExactly("单果重量", "净重");
     }
 
@@ -196,7 +151,7 @@ class BizGoodsParseTextTest {
         when(lib.propsForCategory(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("CAT120")))
                 .thenReturn(fruitProps());
 
-        controllerWith(vision, lib).parseText(new BizGoodsController.ParseTextReq("单果140g+", "CAT120"));
+        controllerWith(vision, lib).parseText(new BizGoodsAssistController.ParseTextReq("单果140g+", "CAT120"));
 
         @SuppressWarnings("unchecked")
         org.mockito.ArgumentCaptor<List<GoodsVisionPort.ParamHint>> cap =
@@ -218,7 +173,7 @@ class BizGoodsParseTextTest {
         when(lib.propsForCategory(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("CAT120")))
                 .thenReturn(fruitProps());
 
-        var vo = controllerWith(vision, lib).parseText(new BizGoodsController.ParseTextReq("带箱5斤", "CAT120"));
+        var vo = controllerWith(vision, lib).parseText(new BizGoodsAssistController.ParseTextReq("带箱5斤", "CAT120"));
         assertThat(vo.params().get(0).dimNo()).isEqualTo("SD_GROSS_WEIGHT");
         assertThat(vo.params().get(0).name()).isEqualTo("毛重");
     }
@@ -235,7 +190,7 @@ class BizGoodsParseTextTest {
         when(lib.propsForCategory(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("CAT120")))
                 .thenReturn(fruitProps());
 
-        var vo = controllerWith(vision, lib).parseText(new BizGoodsController.ParseTextReq("甜度18度", "CAT120"));
+        var vo = controllerWith(vision, lib).parseText(new BizGoodsAssistController.ParseTextReq("甜度18度", "CAT120"));
         // 不能落到一个不存在的维度上 —— 原样当自由参数，什么都不丢
         assertThat(vo.params().get(0).dimNo()).isEqualTo("甜度");
     }
@@ -252,7 +207,7 @@ class BizGoodsParseTextTest {
         when(lib.propsForCategory(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("CAT999")))
                 .thenReturn(List.of(prop("SD_ORIGIN_DETAIL", "原产地")));
 
-        var vo = controllerWith(vision, lib).parseText(new BizGoodsController.ParseTextReq("净重500g", "CAT999"));
+        var vo = controllerWith(vision, lib).parseText(new BizGoodsAssistController.ParseTextReq("净重500g", "CAT999"));
         assertThat(vo.params().get(0).dimNo()).isEqualTo("净重");
     }
 
@@ -266,7 +221,7 @@ class BizGoodsParseTextTest {
                         null, List.of(), "", List.of(), 0.9));
         var lib = mock(ai.neargo.shop.product.service.SpecLibraryService.class);
 
-        var vo = controllerWith(vision, lib).parseText(new BizGoodsController.ParseTextReq("净重4.5斤", null));
+        var vo = controllerWith(vision, lib).parseText(new BizGoodsAssistController.ParseTextReq("净重4.5斤", null));
         assertThat(vo.params().get(0).dimNo()).isEqualTo("净重");
         org.mockito.Mockito.verifyNoInteractions(lib);
     }

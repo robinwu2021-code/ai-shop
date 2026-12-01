@@ -2,7 +2,7 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`。方案编号见 [README](../README.md)。每个入口列：端点 → 直接依赖的服务/端口实现（行数、方案、该类直接读写的表与句柄）→ 4 层内可达的交易域表。
 
-共 180 个 Controller、958 个端点。
+共 186 个 Controller、958 个端点。
 
 ### `ai.neargo.commerce.starter.http.CommerceBuyerMallHttpController`（11 个端点；零售）
 
@@ -2115,29 +2115,28 @@
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, fnb_action_log, fnb_reservation, fnb_reservation_table, fnb_table_occupancy, ful_freight_template, mch_appointment_slot, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_channel_import, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_ent_source_decision, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_points_binding, ord_points_command, ord_points_integration_policy, ord_points_refund_binding, ord_points_refund_execution, ord_points_source_counter, ord_points_source_fact, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_category, prd_execution_retention, prd_goods, prd_sku, prd_stock_lock, prd_stock_restore, prd_store_sku, trd_shipping_upload, usr_address
 
-### `product.api.biz.BizGoodsController`（37 个端点；零售）
+### `product.api.biz.BizGoodsAssistController`（4 个端点；零售）
 
-端点：`GET /biz/category/tree`；`GET /biz/goods`；`GET /biz/goods/{goodsNo}`；`POST /biz/goods/save`；`POST /biz/goods/{goodsNo}/toggle`；`GET /biz/goods/{goodsNo}/pay-mode`；`PUT /biz/goods/{goodsNo}/pay-mode`；`POST /biz/goods/{goodsNo}/stock`；`POST /biz/goods/{goodsNo}/store-stock`；`GET /biz/goods/{goodsNo}/publish-preview`；`GET /biz/goods/{goodsNo}/revisions`；`GET /biz/goods/{goodsNo}/revisions/{revisionNo}` … 共 37 个
+端点：`POST /biz/goods/recognize`；`POST /biz/goods/describe`；`POST /biz/goods/zip-plan`；`POST /biz/goods/parse-text`
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `CategoryTreeService` → `CategoryTreeServiceImpl` | 86 | P1 | prd_category（product） |
-| 服务 | `GoodsRevisionService` → `GoodsRevisionServiceImpl` | 193 |  |  |
-| 服务 | `MerchantGoodsEditService` → `MerchantGoodsEditServiceImpl` | 166 |  |  |
-| 服务 | `MerchantGoodsListService` → `MerchantGoodsListServiceImpl` | 110 | P1 | prd_goods（product） |
-| 服务 | `MerchantGoodsQueryService` → `MerchantGoodsQueryServiceImpl` | 70 | P1 | prd_goods（product） |
-| 服务 | `MerchantGoodsSettingsService` → `MerchantGoodsSettingsServiceImpl` | 99 | P1 | prd_goods（product） |
-| 服务 | `MerchantGoodsStoreService` → `MerchantGoodsStoreServiceImpl` | 145 | P1 | prd_sku（product） |
-| 服务 | `MerchantGoodsToggleService` → `MerchantGoodsToggleServiceImpl` | 70 |  |  |
-| 服务 | `MerchantShelfQueryService` → `MerchantShelfQueryServiceImpl` | 94 | P1 | prd_catalog_item, prd_goods, prd_store_sku（product） |
-| 服务 | `MerchantSpecDimService` → `MerchantSpecDimServiceImpl` | 177 | P1 | prd_spec_dim, prd_spec_value（product） |
-| 服务 | `MerchantSpecTemplateService` → `MerchantSpecTemplateServiceImpl` | 48 |  |  |
-| 服务 | `MerchantSpecValueService` → `MerchantSpecValueServiceImpl` | 100 | P1 | prd_spec_dim, prd_spec_value（product） |
 | 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1529 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
-| 服务 | `StandardGoodsService` → `StandardGoodsServiceImpl` | 81 | P1 | prd_standard_goods（product） |
 | 服务 | `GoodsVisionPort` → `GoodsVisionGateway` | 984 | T8 |  |
 
-可达交易域表（4 层内）：cmt_community, cmt_pickup_point, fnb_action_log, fnb_reservation, fnb_reservation_table, fnb_table_occupancy, ord_after_sale, ord_item, prd_catalog_item, prd_category, prd_execution_retention, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_standard_goods, prd_stock_lock, prd_stock_restore, prd_store_category, prd_store_sku
+可达交易域表（4 层内）：prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_category
+
+### `product.api.biz.BizGoodsEditController`（8 个端点；零售）
+
+端点：`POST /biz/goods/save`；`GET /biz/goods/{goodsNo}/publish-preview`；`GET /biz/goods/{goodsNo}/revisions`；`GET /biz/goods/{goodsNo}/revisions/{revisionNo}`；`POST /biz/goods/{goodsNo}/revisions/{revisionNo}/fork`；`POST /biz/goods/{goodsNo}/publish`；`POST /biz/goods/{goodsNo}/draft/discard`；`POST /biz/goods/{goodsNo}/submit`
+
+| 层 | 类 | 行数 | 方案 | 读写表（句柄） |
+|---|---|---:|---|---|
+| 服务 | `GoodsRevisionService` → `GoodsRevisionServiceImpl` | 193 |  |  |
+| 服务 | `MerchantGoodsEditService` → `MerchantGoodsEditServiceImpl` | 166 |  |  |
+
+可达交易域表（4 层内）：prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_category, prd_store_sku
 
 ### `product.api.biz.BizGoodsPricingPolicyController`（2 个端点；零售）
 
@@ -2149,6 +2148,43 @@
 | 服务 | `GoodsPricingPolicyService` → `GoodsPricingPolicyServiceImpl` | 193 | P1 | prd_goods, prd_sku（product） |
 
 可达交易域表（4 层内）：prd_goods, prd_sku
+
+### `product.api.biz.BizGoodsQueryController`（5 个端点；零售）
+
+端点：`GET /biz/category/tree`；`GET /biz/goods`；`GET /biz/goods/{goodsNo}`；`GET /biz/goods/{goodsNo}/draft`；`GET /biz/spu-std`
+
+| 层 | 类 | 行数 | 方案 | 读写表（句柄） |
+|---|---|---:|---|---|
+| 服务 | `CategoryTreeService` → `CategoryTreeServiceImpl` | 86 | P1 | prd_category（product） |
+| 服务 | `MerchantGoodsListService` → `MerchantGoodsListServiceImpl` | 110 | P1 | prd_goods（product） |
+| 服务 | `MerchantGoodsQueryService` → `MerchantGoodsQueryServiceImpl` | 70 | P1 | prd_goods（product） |
+| 服务 | `StandardGoodsService` → `StandardGoodsServiceImpl` | 81 | P1 | prd_standard_goods（product） |
+
+可达交易域表（4 层内）：prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_standard_goods, prd_store_sku
+
+### `product.api.biz.BizGoodsShelfController`（7 个端点；零售）
+
+端点：`POST /biz/goods/{goodsNo}/toggle`；`GET /biz/goods/{goodsNo}/pay-mode`；`PUT /biz/goods/{goodsNo}/pay-mode`；`POST /biz/goods/{goodsNo}/stock`；`POST /biz/goods/{goodsNo}/store-stock`；`POST /biz/goods/{goodsNo}/presale`；`POST /biz/goods/{goodsNo}/store-price`
+
+| 层 | 类 | 行数 | 方案 | 读写表（句柄） |
+|---|---|---:|---|---|
+| 服务 | `MerchantGoodsSettingsService` → `MerchantGoodsSettingsServiceImpl` | 99 | P1 | prd_goods（product） |
+| 服务 | `MerchantGoodsStoreService` → `MerchantGoodsStoreServiceImpl` | 145 | P1 | prd_sku（product） |
+| 服务 | `MerchantGoodsToggleService` → `MerchantGoodsToggleServiceImpl` | 70 |  |  |
+| 服务 | `MerchantShelfQueryService` → `MerchantShelfQueryServiceImpl` | 94 | P1 | prd_catalog_item, prd_goods, prd_store_sku（product） |
+
+可达交易域表（4 层内）：cmt_community, cmt_pickup_point, fnb_action_log, fnb_reservation, fnb_reservation_table, fnb_table_occupancy, ord_after_sale, ord_item, prd_catalog_item, prd_category, prd_execution_retention, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_stock_lock, prd_stock_restore, prd_store_category, prd_store_sku
+
+### `product.api.biz.BizMySpecDimController`（4 个端点；零售）
+
+端点：`GET /biz/my-spec-dims`；`POST /biz/spec-override/{categoryNo}`；`POST /biz/my-spec-dims/{dimNo}/rename`；`POST /biz/my-spec-dims/{dimNo}/archive`
+
+| 层 | 类 | 行数 | 方案 | 读写表（句柄） |
+|---|---|---:|---|---|
+| 服务 | `MerchantSpecDimService` → `MerchantSpecDimServiceImpl` | 177 | P1 | prd_spec_dim, prd_spec_value（product） |
+| 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1529 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
+
+可达交易域表（4 层内）：prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_category
 
 ### `product.api.biz.BizReviewController`（5 个端点；零售）
 
@@ -2169,6 +2205,29 @@
 | 服务 | `SkuIdentityService` → `SkuIdentityServiceImpl` | 479 | P1,T8 | prd_goods, prd_sku（product） |
 
 可达交易域表（4 层内）：prd_category, prd_goods, prd_sku, prd_store_category
+
+### `product.api.biz.BizSpecDimController`（5 个端点；零售）
+
+端点：`POST /biz/spec-values`；`GET /biz/spec-dims`；`GET /biz/store-spec-dims`；`GET /biz/spec-dims/{dimNo}/values`；`POST /biz/spec-dims`
+
+| 层 | 类 | 行数 | 方案 | 读写表（句柄） |
+|---|---|---:|---|---|
+| 服务 | `MerchantSpecDimService` → `MerchantSpecDimServiceImpl` | 177 | P1 | prd_spec_dim, prd_spec_value（product） |
+| 服务 | `MerchantSpecValueService` → `MerchantSpecValueServiceImpl` | 100 | P1 | prd_spec_dim, prd_spec_value（product） |
+| 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1529 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
+
+可达交易域表（4 层内）：prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_category
+
+### `product.api.biz.BizSpecTemplateController`（4 个端点；零售）
+
+端点：`GET /biz/spec-templates`；`GET /biz/pickable-props`；`GET /biz/spec-props`；`POST /biz/spec-templates`
+
+| 层 | 类 | 行数 | 方案 | 读写表（句柄） |
+|---|---|---:|---|---|
+| 服务 | `MerchantSpecTemplateService` → `MerchantSpecTemplateServiceImpl` | 48 |  |  |
+| 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1529 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
+
+可达交易域表（4 层内）：prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_category
 
 ### `product.api.biz.BizStoreSalesCatalogController`（2 个端点；零售）
 

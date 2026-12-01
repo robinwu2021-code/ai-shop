@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 商品编码（条码 / 货号 / 单位）的批量导入导出（P4）。
  *
- * <p><b>单开一个控制器</b>：{@code BizGoodsController} 已经装着 11 个资源，
+ * <p><b>单开一个控制器</b>：商品各控制器（{@code BizGoods*Controller}） 已经装着 11 个资源，
  * 是内聚守卫榜上的第一名。往上再加两条只会让那张榜更难看，
  * 而这三列本来就有自己的服务（{@link SkuIdentityService}）。
  *

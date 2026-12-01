@@ -37,7 +37,6 @@ import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.message.api.biz.BizMessageController;
 import ai.neargo.shop.platform.OpsService;
 import ai.neargo.shop.portal.biz.*;
-import ai.neargo.shop.product.api.biz.BizGoodsController;
 import ai.neargo.shop.product.service.*;
 import ai.neargo.shop.spi.platform.GeoPort;
 import ai.neargo.shop.spi.platform.MasterDataPort;
@@ -594,7 +593,13 @@ class CommerceAccessSecurityFlowTest {
                 CommerceEndController.class,
                 BizEntityController.class,
                 ai.neargo.shop.merchantbridge.EntityReviewAssembler.class,
-                BizGoodsController.class,
+                ai.neargo.shop.product.api.biz.BizGoodsQueryController.class,
+                ai.neargo.shop.product.api.biz.BizGoodsEditController.class,
+                ai.neargo.shop.product.api.biz.BizGoodsShelfController.class,
+                ai.neargo.shop.product.api.biz.BizGoodsAssistController.class,
+                ai.neargo.shop.product.api.biz.BizSpecTemplateController.class,
+                ai.neargo.shop.product.api.biz.BizSpecDimController.class,
+                ai.neargo.shop.product.api.biz.BizMySpecDimController.class,
                 FoundationPaymentAccess.class,
                 BizMerchantController.class,
                 ai.neargo.shop.portal.biz.BizAuthController.class,

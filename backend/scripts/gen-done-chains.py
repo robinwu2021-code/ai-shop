@@ -27,7 +27,13 @@ NEW_SERVICES = ["CategoryTreeService", "MerchantSpecDimService", "MerchantSpecVa
                 "MerchantGoodsStoreService", "MerchantGoodsToggleService",
                 "MerchantGoodsEditService", "OpsGoodsQueryService", "OpsGoodsAuditService", "OpsGoodsGovernService"]
 CONTROLLERS = [
-    PRODUCT / "api/biz/BizGoodsController.java",
+    PRODUCT / "api/biz/BizGoodsQueryController.java",
+    PRODUCT / "api/biz/BizGoodsEditController.java",
+    PRODUCT / "api/biz/BizGoodsShelfController.java",
+    PRODUCT / "api/biz/BizGoodsAssistController.java",
+    PRODUCT / "api/biz/BizSpecTemplateController.java",
+    PRODUCT / "api/biz/BizSpecDimController.java",
+    PRODUCT / "api/biz/BizMySpecDimController.java",
     PRODUCT / "api/ops/OpsSpuStdController.java",
     PRODUCT / "api/ops/OpsCategoryPolicyController.java",
     BACK / "shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizMerchantController.java",
