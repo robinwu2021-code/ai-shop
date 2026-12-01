@@ -10,7 +10,6 @@ import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.spi.product.StoreSalesCatalogPort;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /** Composes owner-approved directory and quote facts without copying merchant or product storage. */
@@ -48,7 +47,7 @@ public class ServiceCatalogFactsPortImpl implements ServiceCatalogFactsPort {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         var fact = services.get(store.entityNo(), store.storeNo(), skuNo);
-        var quote = quotes.snapshot(List.of(skuNo), Map.of(store.entityNo(), store.storeNo())).get(skuNo);
+        var quote = quotes.bookingSnapshot(store.entityNo(), store.storeNo(), skuNo);
         if (fact == null || quote == null || !quote.onSale() || !store.entityNo().equals(fact.entityNo())
                 || !store.storeNo().equals(fact.storeNo()) || !skuNo.equals(fact.skuNo())
                 || !fact.goodsNo().equals(quote.goodsNo()) || !fact.entityNo().equals(quote.merchantNo())

@@ -55,6 +55,8 @@ public final class JdbcEndActivation {
 
     List<AccessSegment> activated(StoreRef store, String code) { return platform.activated(store, code); }
 
+    List<AccessSegment> legacyServiceSegments(StoreRef store) { return platform.legacyServiceSegments(store); }
+
     long lastChange(StoreRef store) {
         Long at = mall.queryForObject("""
                 SELECT MAX(CAST(request_snapshot->>'$.effectiveAt' AS SIGNED)) FROM mall_fulfillment_task

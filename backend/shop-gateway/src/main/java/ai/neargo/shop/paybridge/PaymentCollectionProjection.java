@@ -8,6 +8,7 @@ import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.message.entity.MsgMessage;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,7 +35,7 @@ public final class PaymentCollectionProjection implements OutboxConsumer {
     private final Clock clock;
     private final MarketPort markets;
     /** 收款提醒的收件人（主体下在用的账号）在平台基础库：经商户域端口 */
-    private final ai.neargo.shop.spi.user.PaymentCollectionFactsPort facts;
+    private final PaymentCollectionFactsPort facts;
 
     public PaymentCollectionProjection(
             DataSource ds,
@@ -44,7 +45,7 @@ public final class PaymentCollectionProjection implements OutboxConsumer {
             BizIdentityResolver identities,
             MarketPort markets,
             Clock clock,
-            ai.neargo.shop.spi.user.PaymentCollectionFactsPort facts) {
+            PaymentCollectionFactsPort facts) {
         jdbc = new JdbcTemplate(ds);
         transaction = new TransactionTemplate(manager);
         this.json = json;

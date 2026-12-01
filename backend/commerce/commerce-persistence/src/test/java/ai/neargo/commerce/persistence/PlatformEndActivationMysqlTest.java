@@ -88,6 +88,48 @@ class PlatformEndActivationMysqlTest {
             assertEquals(2,revoked.version());
         }
     }
+    @Test void legacyServiceGrantRequiresMatchingPeriodAndNoNewerActivation() {
+        try (var mall = new MysqlDatabase(); var platform = new MysqlDatabase()) {
+            new ResourceDatabasePopulator(new ClassPathResource("db/mall/subscription/V1__mall_subscription.sql"))
+                    .execute(mall.ds);
+            platformSchema(platform);
+            var id = (ai.neargo.commerce.api.port.CommerceIdGenerator) namespace -> UUID.randomUUID().toString();
+            var repo = new JdbcSubscriptionRepository(mall.ds, id, new JdbcEndActivation(mall.ds, platform.ds, id));
+            var transaction = new TransactionTemplate(new DataSourceTransactionManager(mall.ds));
+            var store = new StoreRef("T", "beauty");
+            var period = new Period("service-period", "gift", "GRANT", null, null, null, 100L, 100L, 500L,
+                    Map.of("END_SERVICE", "END_SERVICE"), 0, 0, "TWD", "p1", true);
+            transaction.executeWithoutResult(tx -> {
+                repo.ensureAccount(new StoreSnapshot(store, "entity", "SERVICE", StoreStatus.ACTIVE,
+                        CommerceModel.STORE_V1), "actor");
+                repo.insert(repo.lock(store), period, 1, "actor");
+            });
+            platform.jdbc.update("""
+                    INSERT INTO mch_store_end_grant(tenant_no,store_no,end_code,entitlement_code,
+                        period_no,grant_no,entitlement_version,schedule_revision,segment_seq,start_at,end_at,state)
+                    VALUES ('T','beauty','END_SERVICE','END_SERVICE','service-period','legacy',NULL,1,1,100,600,'NORMAL')
+                    """);
+            var expected = new AccessSegment("service-period", "END_SERVICE", Instant.ofEpochMilli(100),
+                    Instant.ofEpochMilli(600));
+            var result = transaction.execute(tx -> repo.activatedSegments(store, "END_SERVICE"));
+            assertEquals(List.of(expected), result);
+            assertTrue(transaction.execute(tx -> repo.activatedSegments(new StoreRef("other", "beauty"), "END_SERVICE")).isEmpty());
+
+            mall.jdbc.update("UPDATE mch_subscription_period SET effective_end_at=599");
+            assertTrue(transaction.execute(tx -> repo.activatedSegments(store, "END_SERVICE")).isEmpty());
+            mall.jdbc.update("UPDATE mch_subscription_period SET effective_end_at=600");
+            platform.jdbc.update("UPDATE mch_store_end_grant SET deleted=1 WHERE grant_no='legacy'");
+            assertTrue(transaction.execute(tx -> repo.activatedSegments(store, "END_SERVICE")).isEmpty());
+            platform.jdbc.update("UPDATE mch_store_end_grant SET deleted=0 WHERE grant_no='legacy'");
+            platform.jdbc.update("""
+                    INSERT INTO mch_store_end_grant(tenant_no,store_no,end_code,entitlement_code,
+                        period_no,grant_no,entitlement_version,schedule_revision,segment_seq,start_at,end_at,state,deleted)
+                    VALUES ('T','beauty','END_SERVICE','END_SERVICE','service-period','replacement',2,2,1,100,600,'REVOKED',1)
+                    """);
+            assertTrue(transaction.execute(tx -> repo.activatedSegments(store, "END_SERVICE")).isEmpty());
+        }
+    }
+
     static void platformSchema(MysqlDatabase platform) {
         var platformDir = Path.of("../../shop-app/src/test/resources/db/n_platform");
         new ResourceDatabasePopulator(

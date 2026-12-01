@@ -5,7 +5,8 @@
 # 用法：run.sh <start|stop|restart|logs|status>
 set -eu
 B=/data0/app/ai-shop-v2-beauty; NAME=ai-shop-v2-beauty; A="${1:-status}"
-JAR=$B/releases/shop-app-v2-116f9611e-paydict-beauty.jar
+RELEASE=$(cat "$B/release-ref" 2>/dev/null || echo 116f9611e-paydict)
+JAR=$B/releases/shop-app-v2-$RELEASE-beauty.jar
 DB='jdbc:mysql://192.168.3.61:3307'; Q='?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC'
 ds() { echo "--shop.datasources.$1.url=$DB/$2$Q --shop.datasources.$1.username=shop80_retail_45f2 --shop.datasources.$1.password=\${SPRING_DATASOURCE_PASSWORD} --shop.datasources.$1.driver-class-name=com.mysql.cj.jdbc.Driver --shop.datasources.$1.max-pool-size=4 --shop.datasources.$1.min-idle=0"; }
 ARGS="--shop.member.guest.existing-schema=n_member --shop.booking.rsv-canonical.enabled=true --shop.beauty.booking.canonical-marketing=true --shop.booking.rsv-create.enabled=true --shop.booking.rsv-read.platform-schema=n_platform --shop.booking.rsv-read.trade-schema=n_trade_full --shop.datasources.trade61.url=$DB/n_trade_full$Q --server.address=192.168.3.81 --server.port=18190 \
@@ -17,7 +18,7 @@ ARGS="--shop.member.guest.existing-schema=n_member --shop.booking.rsv-canonical.
 case "$A" in
   start|restart) docker rm -f $NAME >/dev/null 2>&1 || true
     docker run -d --name $NAME --network host --restart unless-stopped --memory 1400m --user 65534:65534 \
-      --label ai-shop.release=v2-116f9611e-paydict-beauty \
+      --label "ai-shop.release=v2-$RELEASE-beauty" \
       -e SHOP_OUTBOX_LEGACY_SCAN=false -e SHOP_OUTBOX_PLATFORM_MODE=unified -e SHOP_OUTBOX_PUMP=false \
       --env SHOP_POS_FEATURE_CATALOG_DATABASE_ENABLED=true --env SHOP_POS_FEATURE_CATALOG_ENFORCE_SERVICE_ENTITLEMENTS=true \
       --env-file $B/conf/ai-shop-all-v2.env --env-file $B/conf/goods-editor-qa.env --env-file $B/conf/retail-v2-notification.env \

@@ -11,6 +11,7 @@ import ai.neargo.shop.merchant.dto.EntityVO;
 import ai.neargo.shop.merchant.dto.StoreVO;
 import ai.neargo.shop.merchant.entity.MchAccount;
 import ai.neargo.shop.merchant.entity.MchEntity;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper;
 import ai.neargo.shop.merchant.service.MerchantEntityService;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Service;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -70,9 +72,31 @@ public class MerchantEntityServiceImpl implements MerchantEntityService {
 
     @Override
     public List<EntityStoresVO> myStores(LoginUser user) {
-        var rows = DataScopeContext.executeWithoutScope(() ->
+        return assemble(memberships(user));
+    }
+
+    @Override
+    public List<StoreSelectionGroupVO> selectableStores(LoginUser user) {
+        return membershipsByEntity(memberships(user)).values().stream().map(group -> {
+            String market = group.entity().getMarket();
+            var permitted = storeAdminService.listForSelection(group.entity().getEntityNo()).stream()
+                    .filter(store -> group.canSee(store.getStoreNo()))
+                    .toList();
+            var brief = permitted.isEmpty() ? Optional.<MarketPort.MarketBrief>empty() : findMarket(market);
+            var stores = permitted.stream()
+                    .map(store -> new StoreSelectionVO(store.getStoreNo(), store.getName(),
+                            store.getStatus(), store.getBusinessTypeCode(), market,
+                            brief.map(MarketPort.MarketBrief::currency).orElse(null),
+                            brief.map(MarketPort.MarketBrief::currencyScale).orElse(null),
+                            brief.map(MarketPort.MarketBrief::timeZone).orElse(null)))
+                    .toList();
+            return new StoreSelectionGroupVO(group.toEntityVO(stores.size()), stores);
+        }).toList();
+    }
+
+    private List<MchAccount> memberships(LoginUser user) {
+        return DataScopeContext.executeWithoutScope(() ->
                 accountMapper.selectList(MerchantMemberships.active(user.userNo(), user.subjectKind())));
-        return assemble(rows);
     }
 
     @Override
@@ -153,8 +177,17 @@ public class MerchantEntityServiceImpl implements MerchantEntityService {
      * 而他要做的是去看为什么被停。状态由 {@code status} 表达，不是靠过滤掉。
      */
     private List<EntityStoresVO> assemble(List<MchAccount> memberships) {
+        return membershipsByEntity(memberships).values().stream().map(group -> {
+            List<StoreVO> stores = DataScopeContext.executeWithoutScope(() ->
+                    storeAdminService.list(group.entity().getEntityNo()));
+            stores = stores.stream().filter(store -> group.canSee(store.storeNo())).toList();
+            return new EntityStoresVO(group.toEntityVO(stores.size()), withMarket(stores, group.entity().getMarket()));
+        }).toList();
+    }
+
+    private Map<String, EntityMembership> membershipsByEntity(List<MchAccount> memberships) {
         if (memberships.isEmpty()) {
-            return List.of();
+            return Map.of();
         }
         List<String> entityNos = memberships.stream().map(MchAccount::getEntityNo).distinct().toList();
         Map<String, MchEntity> entities = DataScopeContext.executeWithoutScope(() ->
@@ -162,35 +195,40 @@ public class MerchantEntityServiceImpl implements MerchantEntityService {
                                 .in(MchEntity::getEntityNo, entityNos)))
                 .stream().collect(Collectors.toMap(MchEntity::getEntityNo, e -> e, (a, b) -> a));
 
-        var out = new LinkedHashMap<String, EntityStoresVO>();
-        for (MchAccount m : memberships) {
-            MchEntity e = entities.get(m.getEntityNo());
-            if (e == null || out.containsKey(m.getEntityNo())) {
+        var out = new LinkedHashMap<String, EntityMembership>();
+        for (MchAccount account : memberships) {
+            String entityNo = account.getEntityNo();
+            MchEntity entity = entities.get(entityNo);
+            if (entity == null || out.containsKey(entityNo)) {
                 continue;
             }
-            boolean owner = Boolean.TRUE.equals(m.getIsOwner());
-            List<StoreVO> stores = DataScopeContext.executeWithoutScope(() ->
-                    storeAdminService.list(m.getEntityNo()));
-            if (!owner) {
-                Set<String> granted = roleGrants.ofAccounts(List.of(m.getMchAccountNo()))
-                        .stream().map(StoreRoleGrants.StoreRole::storeNo).collect(Collectors.toSet());
-                stores = stores.stream().filter(s -> granted.contains(s.storeNo())).toList();
-            }
-            stores = withMarket(stores, e.getMarket());
-            out.put(m.getEntityNo(), new EntityStoresVO(
-                    new EntityVO(e.getEntityNo(), e.getName(), e.getStatus(),
-                            Boolean.TRUE.equals(e.getVerified()), e.getLegalForm(),
-                            stores.size(), Boolean.TRUE.equals(m.getIsPrimary()), owner),
-                    stores));
+            boolean owner = Boolean.TRUE.equals(account.getIsOwner());
+            Set<String> granted = owner ? Set.of() : roleGrants.ofAccounts(List.of(account.getMchAccountNo()))
+                    .stream().map(StoreRoleGrants.StoreRole::storeNo).collect(Collectors.toSet());
+            out.put(entityNo, new EntityMembership(entity, Boolean.TRUE.equals(account.getIsPrimary()), owner, granted));
         }
-        return List.copyOf(out.values());
+        return out;
+    }
+
+    private record EntityMembership(MchEntity entity, boolean primary, boolean owner, Set<String> granted) {
+        boolean canSee(String storeNo) {
+            return owner || granted.contains(storeNo);
+        }
+
+        EntityVO toEntityVO(int storeCount) {
+            return new EntityVO(entity.getEntityNo(), entity.getName(), entity.getStatus(),
+                    Boolean.TRUE.equals(entity.getVerified()), entity.getLegalForm(), storeCount, primary, owner);
+        }
+    }
+
+    private Optional<MarketPort.MarketBrief> findMarket(String market) {
+        return marketPort == null || market == null || market.isBlank() ? Optional.empty() : marketPort.find(market);
     }
 
     /** TDD-B端建店默认经营市场 AC5：门店带所属主体的经营市场；元数据取不到时不编造币种。 */
     private List<StoreVO> withMarket(List<StoreVO> stores, String market) {
         if (market == null || market.isBlank()) return stores;
-        var brief = marketPort == null ? java.util.Optional.<ai.neargo.shop.spi.pay.MarketPort.MarketBrief>empty()
-                : marketPort.find(market);
+        var brief = findMarket(market);
         return stores.stream()
                 .map(s -> brief.map(b -> s.withMarket(market, b.currency(), b.currencyScale(), b.timeZone()))
                         .orElseGet(() -> s.withMarket(market, null, null, null)))

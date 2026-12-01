@@ -160,6 +160,11 @@ public interface CampaignPort {
     }
 
     /** A null activityNo denotes a legacy price with no new-model budget owner. */
+    /** Service booking may use a separately migrated marketing owner for the confirmed store and products. */
+    default Map<String, PriceOffer> bookingFlashOffers(String entity, String store, Collection<String> goodsNos) {
+        return flashOffers(goodsNos);
+    }
+
     record PriceOffer(String activityNo, long priceMinor) {}
 
     /** Expose explicit buyer gifts so ordinary checkout can reject unsupported benefits without dropping them. */
@@ -314,6 +319,11 @@ public interface CampaignPort {
      * @param goodsNos 要查的商品；空集合直接返回空 Map，不打库
      */
     java.util.Map<String, Long> flashPrices(java.util.Collection<String> goodsNos);
+
+    /** Read-only list pricing. Entity numbers come from the catalog rows, not the request filters. */
+    default Map<String, Long> catalogFlashPrices(Collection<String> goodsNos, Collection<String> entityNos) {
+        return flashPrices(goodsNos);
+    }
 
     /**
      * 买赠规则：这些商品此刻的「买 N 送 M」。

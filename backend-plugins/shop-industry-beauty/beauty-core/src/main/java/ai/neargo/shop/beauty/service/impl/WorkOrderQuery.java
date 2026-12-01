@@ -6,6 +6,7 @@ import ai.neargo.shop.beauty.dto.WorkOrderParticipationVO;
 import ai.neargo.shop.beauty.dto.WorkOrderStepVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskVO;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
+import ai.neargo.shop.beauty.entity.BtySourceObservation;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.entity.BtySourceAllocationGuard;
 import ai.neargo.shop.beauty.entity.BtyTradeBinding;
@@ -58,6 +59,11 @@ public final class WorkOrderQuery {
     }
     /** The Service has already authorized this persisted root in SQL; callers cannot supply a request number. */
     public WorkOrderDetailVO detail(BtyWorkOrder root) {
+        // All child queries use the authorized root's explicit scope and parent relationship.
+        return db.read(() -> scopedDetail(root));
+    }
+
+    private WorkOrderDetailVO scopedDetail(BtyWorkOrder root) {
         var context = contexts.selectContext(root.getEntityNo(), root.getStoreNo(), root.getWorkOrderNo());
         boolean legacy = context == null;
         var operation = legacy ? null : operations.selectOpenedForWorkOrder(root.getEntityNo(), root.getStoreNo(),
@@ -215,7 +221,7 @@ public final class WorkOrderQuery {
             if ("MANUAL_OFFLINE".equals(binding.getAdmissionKind())) {
                 if (observation == null
                         || !"MANUAL_OFFLINE".equals(observation.getAdmissionKind())
-                        || !"READY".equals(observation.getManualState())) return "UNKNOWN";
+                        || !BtySourceObservation.STATE_READY.equals(observation.getManualState())) return "UNKNOWN";
                 if (!Objects.equals(binding.getCustomerKind(), observation.getCustomerKind())
                         || !Objects.equals(binding.getBuyerNo(), observation.getBuyerNo())
                         || !Objects.equals(binding.getGuestNo(), observation.getGuestNo())

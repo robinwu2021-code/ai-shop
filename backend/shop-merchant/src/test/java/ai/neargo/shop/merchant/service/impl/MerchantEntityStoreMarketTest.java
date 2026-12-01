@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.merchant.dto.StoreVO;
+import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.entity.MchAccount;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
@@ -50,6 +51,43 @@ class MerchantEntityStoreMarketTest {
         var service = new MerchantEntityServiceImpl(accounts, entities, roles, stores);
         service.setMarketPort(markets);
         return service;
+    }
+
+    @Test
+    void selectionUsesAuthorizedStoresWithoutPaymentDetails() {
+        var accounts = mock(MerchantMappers.MchAccountMapper.class);
+        var entities = mock(MerchantMappers.MchEntityMapper.class);
+        var roles = mock(StoreRoleGrants.class);
+        var stores = mock(StoreAdminService.class);
+        var account = new MchAccount();
+        account.setEntityNo("E1");
+        account.setMchAccountNo("A1");
+        account.setIsOwner(false);
+        when(accounts.selectList(any())).thenReturn(List.of(account));
+        when(roles.ofAccounts(List.of("A1"))).thenReturn(List.of(new StoreRoleGrants.StoreRole("A1", "S2", "STAFF")));
+        var entity = new MchEntity();
+        entity.setEntityNo("E1");
+        entity.setMarket("TW");
+        when(entities.selectList(any())).thenReturn(List.of(entity));
+        var allowed = new MchStore();
+        allowed.setStoreNo("S2");
+        allowed.setName("Beauty");
+        var denied = new MchStore();
+        denied.setStoreNo("S1");
+        when(stores.listForSelection("E1")).thenReturn(List.of(denied, allowed));
+        var markets = mock(MarketPort.class);
+        when(markets.find("TW")).thenReturn(Optional.of(
+                new MarketPort.MarketBrief("TW", "台灣", "TWD", 2, "Asia/Taipei", 4.4, true)));
+        var service = new MerchantEntityServiceImpl(accounts, entities, roles, stores);
+        service.setMarketPort(markets);
+
+        var group = service.selectableStores(LoginUser.merchant("A1", "staff")).getFirst();
+
+        assertEquals("E1", group.entity().entityNo());
+        assertEquals(1, group.stores().size());
+        assertEquals("S2", group.stores().getFirst().storeNo());
+        assertEquals("TWD", group.stores().getFirst().currency());
+        verify(stores, never()).list(any());
     }
 
     @Test

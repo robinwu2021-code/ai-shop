@@ -18,7 +18,9 @@ import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.AppointmentPreparation;
 import ai.neargo.shop.beauty.service.impl.AppointmentRecovery;
 import ai.neargo.shop.beauty.service.impl.AppointmentServiceImpl;
+import ai.neargo.shop.beauty.service.impl.AppointmentSubmissionReceipts;
 import ai.neargo.shop.beauty.service.impl.AppointmentSourceAuthority;
+import ai.neargo.shop.beauty.service.impl.ServiceTaskExecutionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ReceptionCoordinator;
 import ai.neargo.shop.beauty.service.impl.SchedulingReportServiceImpl;
@@ -29,6 +31,7 @@ import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
@@ -38,6 +41,7 @@ import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -60,9 +64,13 @@ public class BeautyAppointmentConfiguration {
             BeautyMappers.AppointmentArrangementMapper arrangements, BeautyMappers.AppointmentCommandMapper commands,
             BeautyMappers.AppointmentItemMapper items,
             ObjectMapper json, @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager
-            manager, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry) {
+            manager, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry,
+            @Qualifier("transactionManager") PlatformTransactionManager primary,
+            ObjectProvider<RequestIdempotencyPort> idempotency,
+            @Value("${shop.booking.rsv-canonical.enabled:false}") boolean canonicalBooking) {
+        var submission = canonicalBooking ? new AppointmentSubmissionReceipts(idempotency.getObject(), primary) : null;
         return new AppointmentPersistence(roots, operations, arrangements, commands, items, json, manager,
-                industry);
+                industry, submission);
     }
     @Bean
     AppointmentAccess appointmentAccess(ObjectProvider<MerchantOperatorAccessPort> access,
@@ -95,8 +103,8 @@ public class BeautyAppointmentConfiguration {
     }
     @Bean
     AppointmentSourceAuthority appointmentSourceAuthority(AppointmentPersistence db, AppointmentAccess access,
-            ReceptionAccess receptionAccess) {
-        return new AppointmentSourceAuthority(db, access, receptionAccess);
+            ReceptionAccess receptionAccess, ObjectProvider<ServiceTaskExecutionServiceImpl> postpaidStarts) {
+        return new AppointmentSourceAuthority(db, access, receptionAccess, postpaidStarts);
     }
     @Bean
     AppointmentSourceAuthorityPortImpl appointmentSourceAuthorityPortImpl(AppointmentSourceAuthority authority) {
@@ -136,8 +144,9 @@ public class BeautyAppointmentConfiguration {
         return service;
     }
     @Bean
-    AppointmentRecovery appointmentRecovery(AppointmentPersistence db, AppointmentCoordinator coordinator) {
-        return new AppointmentRecovery(db, coordinator);
+    AppointmentRecovery appointmentRecovery(AppointmentPersistence db, AppointmentCoordinator coordinator,
+            @Value("${shop.booking.rsv-canonical.enabled:false}") boolean revisionScan) {
+        return new AppointmentRecovery(db, coordinator, revisionScan);
     }
     @Bean
     @Profile("api")

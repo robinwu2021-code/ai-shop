@@ -10,10 +10,12 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** 进件行业的来源：旧表 {@code sys_industry}。基础能力库落地后由 {@code sys_dict_item} 来源替换。 */
 @Component
+@ConditionalOnProperty(name = CommonOnboardingDictionary.FLAG, havingValue = "false", matchIfMissing = true)
 public class OnboardIndustryDictionarySource implements DictionarySource {
 
     private final IndustryMapper industries;

@@ -5,6 +5,7 @@ import ai.neargo.shop.pay.channel.entity.SysPayChannel;
 import ai.neargo.shop.pay.channel.master.PayChannelMasterService;
 import ai.neargo.shop.spi.pay.PayChannelMasterPort;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /** {@link PayChannelMasterPort} 实现 —— 薄适配器，逻辑在 {@link PayChannelMasterService} */
@@ -12,10 +13,13 @@ import org.springframework.stereotype.Component;
 public class PayChannelMasterPortImpl implements PayChannelMasterPort {
 
     private final PayChannelMasterService master;
+    private final Optional<CommonPayChannelBriefs> commonBriefs;
     /** 判断通道有没有装能力实现 —— 运营开着但没接入的通道下不了单（W2：替代 PayGatewayRouter） */
     private final ChannelCapabilityRegistry capabilities;
 
-    public PayChannelMasterPortImpl(PayChannelMasterService master, ChannelCapabilityRegistry capabilities) {
+    public PayChannelMasterPortImpl(PayChannelMasterService master, ChannelCapabilityRegistry capabilities,
+                                    Optional<CommonPayChannelBriefs> commonBriefs) {
+        this.commonBriefs = commonBriefs;
         this.capabilities = capabilities;
         this.master = master;
     }
@@ -41,6 +45,9 @@ public class PayChannelMasterPortImpl implements PayChannelMasterPort {
 
     @Override
     public List<ChannelBrief> enabledBriefs(String market) {
+        if (commonBriefs.isPresent()) {
+            return commonBriefs.get().enabled(market);
+        }
         return master.enabled(market).stream()
                 .map(c -> new ChannelBrief(c.getPayChannel(), c.getName(),
                         Boolean.TRUE.equals(c.getEnabled()), readList(c.getPayMethods())))

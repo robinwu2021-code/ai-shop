@@ -85,9 +85,7 @@ public final class ReceptionRecovery {
             final Long idCursor = afterId;
             var page = db.read(() -> rows.selectResourceCandidates(cutoff, retryCursor, idCursor, 100));
             for (var row : page) {
-                if (result.size() < 50 && db.read(() -> db.operations.receptionRecoverable(row.getTenantNo(),
-                        row.getEntityNo(), row.getStoreNo(), row.getAppointmentNo(),
-                        row.getAppointmentOperationNo())) == 1) {
+                if (result.size() < 50 && recoverable(row)) {
                     result.add(row);
                 }
             }
@@ -97,17 +95,30 @@ public final class ReceptionRecovery {
         }
         return result;
     }
+    private boolean recoverable(BtyReceptionOperation row) {
+        if (db.revisionOperation(row.getAppointmentOperationNo())) {
+            var op = db.revisionOperationOrNull(row.getAppointmentOperationNo());
+            return op != null && op.getReceipt() != null && "CREATE".equals(op.getAction())
+                    && Objects.equals(row.getAppointmentNo(), op.getAppointmentNo()) && row.getStoreNo().equals(op.getStoreNo())
+                    && row.getTenantNo().equals(op.getTenantNo()) && row.getEntityNo().equals(op.getEntityNo());
+        }
+        return db.read(() -> db.operations.receptionRecoverable(row.getTenantNo(), row.getEntityNo(),
+                row.getStoreNo(), row.getAppointmentNo(), row.getAppointmentOperationNo())) == 1;
+    }
+
     private LocalDateTime now() { return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).withNano(0); }
     /** 预约侧的资源结果：已确认（带预约版本）、要释放、或被拒。 */
     private record Outcome(String state, Long rootVersion) { }
 
     private BtyReceptionOperation project(BtyReceptionOperation observed, LocalDateTime lease) {
+        var original = preparation.linkedReception(observed);
+        var receipt = "PENDING".equals(original.getState()) ? null : appointments.verifiedReceipt(original, true);
         return steps.advance(observed, java.util.Set.of(BtyReceptionOperation.RESOURCE_PENDING), () -> {
             var root = db.lock(db.root(observed.getAppointmentNo()));
             var current = db.gateForUpdate(root);
             var linked = preparation.linkedReception(observed);
-            if ("PENDING".equals(linked.getState())) { return new Outcome("PENDING", null); }
-            var receipt = appointments.verifiedReceipt(linked, true);
+            if (receipt == null || "PENDING".equals(linked.getState())) { return new Outcome("PENDING", null); }
+            appointments.verifyPersistedReceipt(linked, receipt, true);
             AppointmentPersistence.require(current.getOperationNo() == null);
             if ("SUCCEEDED".equals(linked.getState())) {
                 AppointmentPersistence.require("CONFIRM".equals(receipt.binding().action())

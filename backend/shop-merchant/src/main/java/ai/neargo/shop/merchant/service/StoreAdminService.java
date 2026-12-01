@@ -3,6 +3,7 @@ package ai.neargo.shop.merchant.service;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.dto.StoreVO;
+import ai.neargo.shop.merchant.entity.MchStore;
 
 import java.util.List;
 import java.util.Objects;
@@ -22,6 +23,8 @@ public interface StoreAdminService {
 
     /** 本主体的门店列表（含停用的）。停用的也要看得见 —— 看不见的话商家会以为店被删了。 */
     List<StoreVO> list(String merchantNo);
+
+    List<MchStore> listForSelection(String entityNo);
 
     /**
      * 新建门店。

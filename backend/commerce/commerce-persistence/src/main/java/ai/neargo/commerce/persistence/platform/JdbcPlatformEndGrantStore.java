@@ -66,6 +66,29 @@ public final class JdbcPlatformEndGrantStore {
                 store.tenantNo(), store.storeNo(), code);
     }
 
+    /** Read legacy service coverage for reconciliation against the authoritative subscription period. */
+    public List<AccessSegment> legacyServiceSegments(StoreRef store) {
+        return platform.query("""
+                SELECT g.period_no,g.start_at,g.end_at FROM mch_store_end_grant g
+                WHERE g.tenant_no=? AND g.store_no=?
+                  AND g.entitlement_code='END_SERVICE' AND g.end_code='END_SERVICE'
+                  AND g.state='NORMAL' AND g.deleted=0 AND g.period_no IS NOT NULL
+                  AND COALESCE(g.entitlement_version,g.schedule_revision) IS NOT NULL
+                  AND g.start_at IS NOT NULL AND g.end_at>g.start_at
+                  AND NOT EXISTS (
+                    SELECT 1 FROM mch_store_end_grant newer
+                    WHERE newer.tenant_no=g.tenant_no AND newer.store_no=g.store_no
+                      AND newer.entitlement_code=g.entitlement_code
+                      AND (COALESCE(newer.entitlement_version,newer.schedule_revision)>COALESCE(g.entitlement_version,g.schedule_revision)
+                        OR (newer.state IN ('FROZEN','REVOKED')
+                          AND (COALESCE(newer.entitlement_version,newer.schedule_revision) IS NULL
+                            OR COALESCE(newer.entitlement_version,newer.schedule_revision)=COALESCE(g.entitlement_version,g.schedule_revision))))
+                  ) ORDER BY g.start_at,g.id
+                """, (row, index) -> new AccessSegment(row.getString(1), "END_SERVICE",
+                        Instant.ofEpochMilli(row.getLong(2)), Instant.ofEpochMilli(row.getLong(3))),
+                store.tenantNo(), store.storeNo());
+    }
+
     private void apply(StoreRef store, Task task) {
         var change = task.change();
         // Replaying after a lost acknowledgement must leave even an empty replacement unchanged.

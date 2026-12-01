@@ -15,6 +15,8 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
+import java.util.Optional;
+import ai.neargo.shop.platform.port.CommonOnboardingDictionary;
 import ai.neargo.shop.spi.dict.DictItem;
 import ai.neargo.shop.spi.dict.DictType;
 import ai.neargo.shop.spi.dict.DictionaryPort;
@@ -29,6 +31,7 @@ public class MasterDataServiceImpl implements MasterDataService {
 
     /** 进件行业经统一字典读（TDD-基础能力库对齐 1b 续）；本类只管主体类型 sys_legal_form */
     private final DictionaryPort dictionary;
+    private final Optional<CommonOnboardingDictionary> commonDictionary;
     private final MerchantSubjectMapper subjectMapper;
     private final ObjectMapper json;
     /** 通道属性归 pay 之后，这边只能通过 spi 拿 */
@@ -38,7 +41,9 @@ public class MasterDataServiceImpl implements MasterDataService {
 
     public MasterDataServiceImpl(DictionaryPort dictionary, MerchantSubjectMapper subjectMapper,
                                  ObjectMapper json, PayChannelMasterPort payChannelMasterPort,
-                                 ServiceScopeService serviceScopeService) {
+                                 ServiceScopeService serviceScopeService,
+                                 Optional<CommonOnboardingDictionary> commonDictionary) {
+        this.commonDictionary = commonDictionary;
         this.dictionary = dictionary;
         this.subjectMapper = subjectMapper;
         this.json = json;
@@ -111,6 +116,12 @@ public class MasterDataServiceImpl implements MasterDataService {
         if (anySubject == null || anySubject.isBlank()) {
             return null;
         }
+        if (commonDictionary.isPresent()) {
+            var subjects = commonDictionary.get().subjects();
+            return subjects.stream().filter(s -> anySubject.equals(s.getLegalForm())).findFirst()
+                    .or(() -> subjects.stream().filter(s -> anySubject.equals(s.getLegacySubject())).findFirst())
+                    .map(SysLegalForm::getLegalForm).orElse(null);
+        }
         SysLegalForm byCode = row(anySubject);
         if (byCode != null) {
             return byCode.getLegalForm();
@@ -153,6 +164,9 @@ public class MasterDataServiceImpl implements MasterDataService {
     }
 
     private List<SysLegalForm> enabledSubjectRows() {
+        if (commonDictionary.isPresent()) {
+            return commonDictionary.get().subjects().stream().filter(s -> Boolean.TRUE.equals(s.getEnabled())).toList();
+        }
         return DataScopeContext.executeWithoutScope(() ->
                 subjectMapper.selectList(Wrappers.<SysLegalForm>lambdaQuery()
                         .eq(SysLegalForm::getEnabled, true)
@@ -171,6 +185,10 @@ public class MasterDataServiceImpl implements MasterDataService {
     private SysLegalForm row(String subjectType) {
         if (subjectType == null || subjectType.isBlank()) {
             return null;
+        }
+        if (commonDictionary.isPresent()) {
+            return commonDictionary.get().subjects().stream()
+                    .filter(s -> subjectType.equals(s.getLegalForm())).findFirst().orElse(null);
         }
         return DataScopeContext.executeWithoutScope(() ->
                 subjectMapper.selectOne(Wrappers.<SysLegalForm>lambdaQuery()

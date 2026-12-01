@@ -370,7 +370,8 @@ public class GoodsServiceImpl implements GoodsService {
         Map<String, List<PrdSku>> skus = loadSkus(nos);
         // 批量拿一次闪购价，与 promoted()/detailAll() 同一个形状。
         // 此前在 map 里逐行调（List.of(单个)），20 行/页 = 20 次跨域调用
-        var flash = campaignPort.flashPrices(nos);
+        var flash = campaignPort.catalogFlashPrices(nos,
+                page.getRecords().stream().map(PrdGoods::getEntityNo).toList());
         /*
          * 每行挂上**提供这件货的门店**（AC1/AC2）。按主体号查目录时不挂 ——
          * 那条路没有社区上下文，挂不出「哪家店」，端上退回主体名。
@@ -678,12 +679,12 @@ public class GoodsServiceImpl implements GoodsService {
         }
         /*
          * 三次批量查代替 N×4 次逐行查：SKU、商家、限时特价各一次。
-         * merchantPort.find / campaignPort.flashPrices 都有批量版，
+         * merchantPort.find / campaignPort.catalogFlashPrices 都有批量版，
          * 逐行调用只是没人把这条路径按 listForOps 的样子重写过。
          */
         List<String> nos = rows.stream().map(PrdGoods::getGoodsNo).toList();
         Map<String, List<PrdSku>> skus = loadSkus(nos);
-        var flash = campaignPort.flashPrices(nos);
+        var flash = campaignPort.catalogFlashPrices(nos, rows.stream().map(PrdGoods::getEntityNo).toList());
         return rows.stream().collect(Collectors.toMap(PrdGoods::getGoodsNo,
                 g -> toVO(g, skus.getOrDefault(g.getGoodsNo(), List.of()), flash.get(g.getGoodsNo())),
                 (a, b) -> a));

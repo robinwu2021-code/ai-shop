@@ -1,5 +1,6 @@
 package ai.neargo.shop.spi.resource;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -16,10 +17,16 @@ public interface ResourceCandidatesPort {
             }
         }
     }
-    /** Trusted source proof of the exact current allocation; never populated directly from public request data. */
-    record Replacement(ResourceSourceAuthorityPort.Binding binding, ResourceBookingPort.Target target) {
+    /** Trusted source proof of the exact current allocation, with a terminal receipt for canonical reservations. */
+    record Replacement(ResourceSourceAuthorityPort.Binding binding, ResourceBookingPort.Target target,
+            @JsonInclude(JsonInclude.Include.NON_NULL) ResourceBookingPort.Receipt terminal) {
+        public Replacement(ResourceSourceAuthorityPort.Binding binding, ResourceBookingPort.Target target) {
+            this(binding, target, null);
+        }
+
         public Replacement {
-            if (binding == null || target == null || target.holdNo() == null) {
+            if (binding == null || target == null || target.holdNo() == null
+                    || (terminal != null && !binding.equals(terminal.binding()))) {
                 throw new IllegalArgumentException("original binding and current hold required");
             }
         }

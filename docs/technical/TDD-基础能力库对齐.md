@@ -200,6 +200,14 @@
 
 ## §2 顺序（建议）
 
+### 81 美业主数据读取（2026-11-29）
+
+81 设置 `shop.master-data.common-dictionary-enabled=true`，通过 `commonDataSource` 读取基础能力库
+`sys_dict_item` 的平台官方 `ONBOARD_INDUSTRY` 和 `LEGAL_FORM`。开关默认关闭，保留旧部署的字典来源。
+支付域通过原有 SPI 投影该市场的官方 PAY_CHANNEL 和 PAY_PRODUCT，并过滤测试通道。
+先验证已开放行业、意向行业和主体属性，再验证公网主数据、商品、版本检查及 App 激活页。
+验收保留字典顺序、准入规则和主体别名，并排除其他租户、实体自建和软删除条目。
+
 | 步 | 做什么 | 依赖 |
 |---|---|---|
 | 1 | **权限**：加公共能力模块句柄 `common` 与标记 `CommonTableMapper`；`platform/perm` 7 张表的 Mapper 与网关 `iam` 两个类接进来；拆掉运营后台的角色双写（判权改读 `sys_role_member`，`ops_staff.roles` 停写）；强制下线改成提交后再吊销会话 | Q2、Q3 |
@@ -674,6 +682,9 @@
 | Q10 | 商户来单通知（`SUB_ORDER_PAID`）改成提交后发、不落发件箱，接受“提交后、发送前进程崩溃漏一次” | **已定（2026-11-27）**：统一走 MQ，来单属 MQ 直发 |
 
 ## §5 对账三 · 实现 → 需求
+
+81 的字典回归用例 `CommonOnboardingDictionaryTest.readsOnlyOfficialPlatformRowsAndPreservesAdmissionRules`
+检查租户、来源、删除状态、排序、小微准入和主体别名；旧库路径沿用 `OnboardIndustryDictionarySourceTest`。
 
 | AC | 测试 | 跑过 |
 |---|---|---|

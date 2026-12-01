@@ -354,6 +354,11 @@ public class StoreAdminServiceImpl implements StoreAdminService {
 
     // ------------------------------------------------------------------ 内部
 
+    @Override
+    public List<MchStore> listForSelection(String entityNo) {
+        return stores(entityNo);
+    }
+
     private List<MchStore> stores(String merchantNo) {
         return stores(merchantNo, false);
     }

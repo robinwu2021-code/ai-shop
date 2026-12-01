@@ -1,7 +1,9 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
 import ai.neargo.shop.beauty.entity.BtyAppointmentOperation;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.time.LocalDateTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -10,12 +12,67 @@ public final class AppointmentRecovery {
     private static final Logger LOG = LoggerFactory.getLogger(AppointmentRecovery.class);
     private final AppointmentPersistence db;
     private final AppointmentCoordinator coordinator;
-    public AppointmentRecovery(AppointmentPersistence db, AppointmentCoordinator coordinator) {
-        this.db = db; this.coordinator = coordinator;
+    private final boolean revisionScan;
+
+    public AppointmentRecovery(AppointmentPersistence db, AppointmentCoordinator coordinator, boolean revisionScan) {
+        this.db = db;
+        this.coordinator = coordinator;
+        this.revisionScan = revisionScan;
     }
     public int scan() { return scanReport().completed(); }
 
     public RecoveryScanResult scanReport() {
+        return revisionScan ? scanRevisions() : scanOperations();
+    }
+
+    private RecoveryScanResult scanRevisions() {
+        var now = AppointmentPersistence.now();
+        var claimedUntil = now.plusSeconds(30);
+        var rows = db.tx(() -> {
+            var due = db.arrangements.claimDue(now, 50);
+            for (var revision : due) {
+                AppointmentPersistence.require(moveRetry(revision, revision.getNextRetryAt(), claimedUntil) == 1);
+            }
+            return due;
+        });
+        int completed = 0;
+        int pending = 0;
+        int failed = 0;
+        for (var row : rows) {
+            try {
+                coordinator.recover(db.operation(row.getChangeNo()));
+                var latest = db.read(() -> db.arrangements.selectById(row.getId()));
+                AppointmentPersistence.require(latest != null);
+                if (BtyAppointmentArrangement.CONFIRMED.equals(latest.getStatus())
+                        || BtyAppointmentArrangement.REJECTED.equals(latest.getStatus())
+                        && !"RELEASE_REQUIRED".equals(latest.getRejectCode())) {
+                    completed++;
+                } else {
+                    pending++;
+                }
+            } catch (RuntimeException error) {
+                failed++;
+                LOG.warn("Appointment recovery deferred operation={} failure={}", row.getChangeNo(),
+                        error.getClass().getSimpleName());
+                db.tx(() -> moveRetry(row, claimedUntil, now.plusSeconds(60)));
+            }
+        }
+        return new RecoveryScanResult(rows.size(), completed, pending, failed);
+    }
+
+    private int moveRetry(BtyAppointmentArrangement row, LocalDateTime from, LocalDateTime to) {
+        return db.arrangements.update(null, Wrappers.<BtyAppointmentArrangement>lambdaUpdate()
+                .eq(BtyAppointmentArrangement::getTenantNo, row.getTenantNo())
+                .eq(BtyAppointmentArrangement::getEntityNo, row.getEntityNo())
+                .eq(BtyAppointmentArrangement::getStoreNo, row.getStoreNo())
+                .eq(BtyAppointmentArrangement::getId, row.getId())
+                .in(BtyAppointmentArrangement::getStatus, BtyAppointmentArrangement.APPLYING,
+                        BtyAppointmentArrangement.RELEASING)
+                .eq(BtyAppointmentArrangement::getNextRetryAt, from)
+                .set(BtyAppointmentArrangement::getNextRetryAt, to));
+    }
+
+    private RecoveryScanResult scanOperations() {
         var now = AppointmentPersistence.now();
         // Rescheduled no-op rows move behind older due work even when every row is due at the next minute tick.
         // Filter live leases before LIMIT so unclaimable work cannot consume an entire batch.

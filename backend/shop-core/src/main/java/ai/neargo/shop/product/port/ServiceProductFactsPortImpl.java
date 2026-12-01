@@ -6,8 +6,6 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.product.mapper.ProductMappers.ServiceDefinitionMapper;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
-import java.util.List;
-import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
@@ -37,7 +35,7 @@ public class ServiceProductFactsPortImpl implements ServiceProductFactsPort {
             var definition = definitions.current(product.getGoodsNo(), skuNo);
             Integer duration = definition != null ? definition.getDurationMin() : product.getDurationMin();
             if (duration == null || duration < 1) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-            var quote = quotes.snapshot(List.of(skuNo), Map.of(entityNo, storeNo)).get(skuNo);
+            var quote = quotes.bookingSnapshot(entityNo, storeNo, skuNo);
             if (quote == null || !quote.onSale()) { throw BizException.of(ErrorCode.NOT_FOUND); }
             if (!entityNo.equals(quote.merchantNo()) || !storeNo.equals(quote.storeNo())
                     || !product.getGoodsNo().equals(quote.goodsNo()) || !skuNo.equals(quote.skuNo())) {

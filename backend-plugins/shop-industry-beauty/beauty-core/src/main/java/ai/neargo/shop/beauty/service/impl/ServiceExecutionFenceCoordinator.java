@@ -22,6 +22,10 @@ import java.util.Objects;
 
 /** Mandatory local invalidation fence remains installed even when every external execution provider is absent. */
 public final class ServiceExecutionFenceCoordinator {
+    private static final String SOURCE_IDENTITY_MISMATCH = "SOURCE_IDENTITY_MISMATCH";
+    private static final String SOURCE_REVISION_CONFLICT = "SOURCE_REVISION_CONFLICT";
+    private static final String SOURCE_SUSPENDED = "SOURCE_SUSPENDED";
+
     private final ServiceExecutionSchemaVerifier schema;
     private final BeautyMappers.ServiceExecutionFenceMapper fences;
     private final BeautyMappers.SourceObservationMapper observations;
@@ -55,8 +59,8 @@ public final class ServiceExecutionFenceCoordinator {
         transaction();
         if (!installed()) return;
         String completedReason = contradiction(observation);
-        boolean admitted = "READY".equals(observation.getManualState())
-                && "ADMITTED".equals(observation.getManualAdmissionState());
+        boolean admitted = BtySourceObservation.STATE_READY.equals(observation.getManualState())
+                && BtySourceObservation.ADMISSION_ADMITTED.equals(observation.getManualAdmissionState());
         if (completedReason == null && !admitted) return;
         var found = fences.findSourceCoordinates(observation.getEntityNo(), observation.getStoreNo(),
                 observation.getCheckoutOperationNo(), observation.getSourceNo());
@@ -82,14 +86,14 @@ public final class ServiceExecutionFenceCoordinator {
             String reason = completedReason;
             if (reason == null && (!Objects.equals(row.getManualSourceRevision(), observation.getManualRevision())
                     || !Objects.equals(row.getManualSourceHash(), observation.getManualHash()))) {
-                reason = "SOURCE_REVISION_CONFLICT";
+                reason = SOURCE_REVISION_CONFLICT;
             }
             if (reason == null) {
                 var lines = json.readValue(observation.getManualVerifiedLines(),
                         ServiceSourceObservation.ManualQuantityLine[].class);
                 var matching = Arrays.stream(lines)
                         .filter(line -> row.getSourceLineNo().equals(line.sourceLineNo())).toList();
-                if (matching.size() != 1) reason = "SOURCE_IDENTITY_MISMATCH";
+                if (matching.size() != 1) reason = SOURCE_IDENTITY_MISMATCH;
                 else if (matching.getFirst().availableQuantity() < row.getUnitOrdinal()) {
                     reason = "SOURCE_QUANTITY_EXCEEDED";
                 }
@@ -161,16 +165,25 @@ public final class ServiceExecutionFenceCoordinator {
     }
 
     private static String contradiction(BtySourceObservation row) {
-        String failure = row.getManualFailureCode();
-        if ("UNKNOWN".equals(row.getManualAdmissionState()) && !"BLOCKED".equals(row.getManualState())) return null;
-        if (List.of("SOURCE_LINE_MISMATCH", "SOURCE_CONTRACT_INVALID").contains(Objects.toString(failure, ""))) {
-            return "SOURCE_IDENTITY_MISMATCH";
+        String admissionState = row.getManualAdmissionState();
+        if (BtySourceObservation.STATE_UNKNOWN.equals(admissionState)
+                && !BtySourceObservation.STATE_BLOCKED.equals(row.getManualState())) {
+            return null;
         }
-        if (List.of("SOURCE_HASH_CONFLICT", "SOURCE_REVISION_REGRESSION").contains(Objects.toString(failure, ""))) {
-            return "SOURCE_REVISION_CONFLICT";
+        String failure = Objects.toString(row.getManualFailureCode(), "");
+        if (List.of(BtySourceObservation.FAILURE_LINE_MISMATCH, BtySourceObservation.FAILURE_CONTRACT_INVALID)
+                .contains(failure)) {
+            return SOURCE_IDENTITY_MISMATCH;
         }
-        if (List.of("SUSPENDED", "CANCELLED", ManualServiceAdmissionPort.AWAITING_RECEIPT).contains(
-                Objects.toString(row.getManualAdmissionState(), ""))) return "SOURCE_SUSPENDED";
+        if (List.of(BtySourceObservation.FAILURE_HASH_CONFLICT, BtySourceObservation.FAILURE_REVISION_REGRESSION)
+                .contains(failure)) {
+            return SOURCE_REVISION_CONFLICT;
+        }
+        if (List.of(BtySourceObservation.ADMISSION_SUSPENDED, BtySourceObservation.ADMISSION_CANCELLED,
+                        BtySourceObservation.ADMISSION_AWAIT_RCPT, ManualServiceAdmissionPort.AWAITING_RECEIPT)
+                .contains(Objects.toString(admissionState, ""))) {
+            return SOURCE_SUSPENDED;
+        }
         return null;
     }
 

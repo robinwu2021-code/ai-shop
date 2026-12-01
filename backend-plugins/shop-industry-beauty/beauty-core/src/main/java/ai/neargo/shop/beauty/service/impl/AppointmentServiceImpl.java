@@ -91,7 +91,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
         if (req.guestNo() != null) { receptionAccess.customer(entity, store, actor); }
         financial(req.sourceRefs(), req.consentRef());
         String request = db.json.writeValueAsString(req);
-        var prior = preparations.find(entity, store, key, IdempotencyScope.requestHash("CREATE", request));
+        var prior = preparations.findCreate(entity, store, key, IdempotencyScope.requestHash("CREATE", request));
         if (prior != null) { return outcome(coordinator.advance(prior.getOperationNo())); }
         // Only a new request may bind the preview to the currently observed guest/customer identity.
         preparations.customer(p, req.customerRef(), req.guestNo());
@@ -146,7 +146,9 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private AppointmentVO change(BtyAppointment root, ChangeAppointmentReq req, String key) {
         financial(List.of(), req.consentRef());
         String hash = IdempotencyScope.requestHash("CHANGE", root.getAppointmentNo(), db.json.writeValueAsString(req));
-        var prior = preparations.find(root.getEntityNo(), root.getStoreNo(), key, hash);
+        var prior = db.canonicalCreation(root) == null
+                ? preparations.find(root.getEntityNo(), root.getStoreNo(), key, hash)
+                : preparations.findRevision(root.getEntityNo(), root.getStoreNo(), "CHANGE", key, hash);
         if (prior != null) { return outcome(coordinator.advance(prior.getOperationNo())); }
         revision(root, req.expectedRevision()); AppointmentPersistence.require("CONFIRMED".equals(root.getStatus()));
         var preview = db.preview(req.previewNo()); preparations.own(preview);
@@ -180,15 +182,20 @@ public final class AppointmentServiceImpl implements AppointmentService {
         String action = noShow ? "NO_SHOW" : "CANCEL";
         String hash = IdempotencyScope.requestHash(action, root.getAppointmentNo(),
                 fullRequest == null ? db.json.writeValueAsString(req) : fullRequest);
-        var prior = preparations.find(root.getEntityNo(), root.getStoreNo(), key, hash);
+        var creation = noShow ? null : db.canonicalCreation(root);
+        var prior = creation == null ? preparations.find(root.getEntityNo(), root.getStoreNo(), key, hash)
+                : preparations.findRevision(root.getEntityNo(), root.getStoreNo(), action, key, hash);
         if (prior != null) { return cancellation(outcome(coordinator.advance(prior.getOperationNo()))); }
         revision(root, req.expectedRevision());
-        var last = db.read(() -> db.operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
-                .eq(BtyAppointmentOperation::getTenantNo, "MAIN").eq(BtyAppointmentOperation::getEntityNo,
-                        root.getEntityNo())
-                .eq(BtyAppointmentOperation::getAppointmentNo, root.getAppointmentNo())
-                .orderByDesc(BtyAppointmentOperation::getId).last("LIMIT 1")));
-        AppointmentPersistence.require(last != null && root.getHoldNo() != null);
+        AppointmentPersistence.require(root.getHoldNo() != null);
+        var last = creation != null ? null : db.read(() -> db.operations.selectOne(
+                Wrappers.<BtyAppointmentOperation>lambdaQuery()
+                        .eq(BtyAppointmentOperation::getTenantNo, root.getTenantNo())
+                        .eq(BtyAppointmentOperation::getEntityNo, root.getEntityNo())
+                        .eq(BtyAppointmentOperation::getStoreNo, root.getStoreNo())
+                        .eq(BtyAppointmentOperation::getAppointmentNo, root.getAppointmentNo())
+                        .orderByDesc(BtyAppointmentOperation::getId).last("LIMIT 1")));
+        AppointmentPersistence.require(creation != null || last != null);
         var pointer = db.current(root);
         AppointmentPersistence.require(pointer != null);
         var arrangement = db.read(() -> db.arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
@@ -196,7 +203,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
                 .eq(BtyAppointmentArrangement::getEntityNo, root.getEntityNo())
                 .eq(BtyAppointmentArrangement::getAppointmentNo, root.getAppointmentNo())
                 .eq(BtyAppointmentArrangement::getArrangementRevision, pointer.getArrangementRevision())));
-        var preview = db.preview(arrangement == null ? last.getPreviewNo() : arrangement.getPreviewNo());
+        var preview = arrangement != null ? arrangement : creation != null ? creation : db.preview(last.getPreviewNo());
         // The current arrangement owns the cancellation policy, even after a rejected change preview.
         var current = snapshot(root);
         if (current == null) { current = db.json.readValue(preview.getSnapshot(), AppointmentMatching.Snapshot.class); }
@@ -211,19 +218,20 @@ public final class AppointmentServiceImpl implements AppointmentService {
     }
     @Override
     public AppointmentDetailVO getAppointment(String entity, String store, String actor, String number) {
-        return detail(merchantRoot(entity, store, actor, number, false));
+        var root = merchantRoot(entity, store, actor, number, false);
+        return detail(root, workOrders.committedWorkOrderNo(root));
     }
     @Override
     public MyAppointmentDetailVO getMyAppointment(String user, String number) {
-        access.consumer(user); var detail = detail(owned(number, false));
+        access.consumer(user); var detail = detail(owned(number, false), null);
         return new MyAppointmentDetailVO(detail.appointment(), detail.items(), detail.assignments(),
                 detail.availableActions());
     }
-    private AppointmentDetailVO detail(BtyAppointment root) {
+    private AppointmentDetailVO detail(BtyAppointment root, String workOrderNo) {
         var s = snapshot(root);
         return new AppointmentDetailVO(summary(root), s == null ? List.of() : s.items(),
                 s == null ? List.of() : s.assignments(), s != null && "CONFIRMED".equals(root.getStatus())
-                        ? List.of("CHANGE", "CANCEL") : List.of());
+                        ? List.of("CHANGE", "CANCEL") : List.of(), workOrderNo);
     }
     private AppointmentMatching.Snapshot snapshot(BtyAppointment root) {
         var current = db.current(root);

@@ -44,6 +44,11 @@ public interface GoodsQueryPort {
      */
     Map<String, SkuSnapshot> snapshot(List<String> skuNos, Map<String, String> storeByEntity);
 
+    /** Current store quote for one service SKU using the booking marketing owner. */
+    default SkuSnapshot bookingSnapshot(String entity, String store, String sku) {
+        return snapshot(List.of(sku), Map.of(entity, store)).get(sku);
+    }
+
     /**
      * 候选门店里，**第一家能把这批货全部发出去的**（TDD-C端商品归属门店与库存校验 AC4/AC5）。
      *

@@ -61,6 +61,7 @@ public class MemberGuestRegistrationServiceImpl implements MemberGuestRegistrati
     private final UserScopeFactsPort users;
     private final TransactionTemplate writes;
     private TokenStores tokens;
+    private ExistingMemberGuestRegistration existing;
 
     public MemberGuestRegistrationServiceImpl(MemberGuestRegistrationMapper rows, MerchantOperatorAccessPort access,
             MerchantScopeFactsPort stores, MemberCodeResolveService codes, MemberGuestCrypto crypto,
@@ -88,6 +89,11 @@ public class MemberGuestRegistrationServiceImpl implements MemberGuestRegistrati
             TokenStores tokens) {
         this(rows, access, stores, codes, crypto, users, manager);
         this.tokens = tokens;
+    }
+
+    @Autowired(required = false)
+    void useExistingSchema(ExistingMemberGuestRegistration storage) {
+        this.existing = storage;
     }
 
     @Override
@@ -165,15 +171,10 @@ public class MemberGuestRegistrationServiceImpl implements MemberGuestRegistrati
         }
         var payload = new GuestRegistrationInternalApi.CurrentClaimRequest(scope, guest);
         requireConsumer(scope, payload, "CURRENT_CLAIM", guest.guestNo());
-        var row =
-                transaction(
-                        () ->
-                                rows.findCurrentClaim(
-                                        scope.tenantNo(),
-                                        scope.identity().actorNo(),
-                                        guest.entityNo(),
-                                        guest.storeNo(),
-                                        guest.guestNo()));
+        String actor = scope.identity().actorNo();
+        var row = transaction(() -> existing == null
+                ? rows.findCurrentClaim(scope.tenantNo(), actor, guest.entityNo(), guest.storeNo(), guest.guestNo())
+                : existing.currentClaim(scope.tenantNo(), actor, guest.entityNo(), guest.storeNo(), guest.guestNo()));
         if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -190,7 +191,8 @@ public class MemberGuestRegistrationServiceImpl implements MemberGuestRegistrati
         var result =
                 transaction(
                         () ->
-                                rows.findCurrentClaims(scope.tenantNo(), actor).stream()
+                                (existing == null ? rows.findCurrentClaims(scope.tenantNo(), actor)
+                                        : existing.currentClaims(scope.tenantNo(), actor)).stream()
                                         .map(MemberGuestRegistrationServiceImpl::currentClaim)
                                         .toList());
         requireConsumer(scope, payload, "CURRENT_CLAIMS", actor);
@@ -267,6 +269,9 @@ public class MemberGuestRegistrationServiceImpl implements MemberGuestRegistrati
         String hash = crypto.requestFingerprint(scope.identity().tenantNo(), scope.entityNo(), scope.storeNo(),
                 scope.identity().realm(), scope.identity().subjectKind(), scope.identity().actorNo(),
                 command.contact(), command.displayName(), "true");
+        if (existing != null) {
+            return transaction(() -> existing.register(scope, command, hash));
+        }
         try {
             return transaction(() -> {
                 var prior = registered(scope, key);
@@ -318,6 +323,10 @@ public class MemberGuestRegistrationServiceImpl implements MemberGuestRegistrati
                         scope.storeNo(), scope.identity().actorNo()), command.verifiedIdentity()).userNo();
         String key = MemberGuestCrypto.hash(command.idempotencyKey());
         String request = MemberGuestCrypto.hash(command.verifiedIdentity(), command.claimToken());
+        if (existing != null) {
+            return transaction(() -> existing.claim(scope, guestNo, command.claimToken(), customer,
+                    command.idempotencyKey(), request));
+        }
         return transaction(() -> {
             var row = guest(scope, guestNo, true); verifyToken(row, command.claimToken());
             if ("CLAIMED".equals(row.getState())) {
@@ -381,6 +390,9 @@ public class MemberGuestRegistrationServiceImpl implements MemberGuestRegistrati
     }
     private MbrGuestRegistration guest(Scope s, String guestNo, boolean lock) {
         requireId(guestNo, 32);
+        if (existing != null) {
+            return existing.guest(s, guestNo, lock);
+        }
         var row = lock ? rows.lockGuest(s, guestNo) : rows.selectOne(Wrappers.<MbrGuestRegistration>lambdaQuery()
                 .eq(MbrGuestRegistration::getTenantNo, s.identity().tenantNo())
                 .eq(MbrGuestRegistration::getEntityNo, s.entityNo()).eq(MbrGuestRegistration::getStoreNo, s.storeNo())
@@ -388,9 +400,9 @@ public class MemberGuestRegistrationServiceImpl implements MemberGuestRegistrati
         if (row == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         return row;
     }
-    private static void verifyToken(MbrGuestRegistration row, String token) {
-        if (token == null || !token.matches("[A-Za-z0-9_-]{43}") || !MessageDigest.isEqual(
-                row.getClaimTokenHash().getBytes(StandardCharsets.US_ASCII),
+    static void verifyToken(MbrGuestRegistration row, String token) {
+        if (token == null || !token.matches("[A-Za-z0-9_-]{43}") || row.getClaimTokenHash() == null
+                || !MessageDigest.isEqual(row.getClaimTokenHash().getBytes(StandardCharsets.US_ASCII),
                 MemberGuestCrypto.hash(token).getBytes(StandardCharsets.US_ASCII))) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }

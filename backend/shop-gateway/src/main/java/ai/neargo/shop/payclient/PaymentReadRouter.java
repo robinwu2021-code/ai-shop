@@ -8,6 +8,7 @@ import ai.neargo.shop.pay.biz.PayBizFacade.PaymentQuery;
 import ai.neargo.shop.pay.client.PayBizInternalApi.PaymentSearchReq;
 import ai.neargo.shop.pay.client.PortResult;
 import ai.neargo.shop.spi.platform.AuditLogPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCalls;
@@ -34,13 +35,13 @@ public class PaymentReadRouter {
     private final BizIdentityResolver identities;
     private final AuditLogPort audit;
     /** 门店与主体在平台基础库：经商户端口判（门店已删为空；主体已删时市场回落为 CN，不等于 TW） */
-    private final ai.neargo.shop.spi.user.MerchantQueryPort merchants;
+    private final MerchantQueryPort merchants;
 
     @Autowired
     public PaymentReadRouter(BizPaymentAppService production, PaymentReadProperties properties,
             InternalHttp http, @Qualifier("dataSource") DataSource dataSource,
             BizIdentityResolver identities, AuditLogPort audit,
-            ai.neargo.shop.spi.user.MerchantQueryPort merchants) {
+            MerchantQueryPort merchants) {
         this(production, properties,
                 http.client(ServiceName.PAY, SandboxPaymentReadApi.class, Duration.ofSeconds(5)),
                 dataSource, identities, audit, merchants);
@@ -48,7 +49,7 @@ public class PaymentReadRouter {
 
     PaymentReadRouter(BizPaymentAppService production, PaymentReadProperties properties,
             SandboxPaymentReadApi sandbox, DataSource dataSource, BizIdentityResolver identities,
-            AuditLogPort audit, ai.neargo.shop.spi.user.MerchantQueryPort merchants) {
+            AuditLogPort audit, MerchantQueryPort merchants) {
         this.production = production;
         this.properties = properties;
         this.sandbox = sandbox;

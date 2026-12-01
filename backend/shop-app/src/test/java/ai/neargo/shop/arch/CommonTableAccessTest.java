@@ -81,6 +81,7 @@ class CommonTableAccessTest {
                 // 不走 items()，由 RegionService 专管。基础能力库落地后来源换成 sys_dict_item，属主随之换成一个维护入口
                 List.of("shop-core/src/main/java/ai/neargo/shop/platform/port/DictionaryPortImpl.java",
                         "shop-core/src/main/java/ai/neargo/shop/platform/port/OnboardIndustryDictionarySource.java",
+                        "shop-core/src/main/java/ai/neargo/shop/platform/port/CommonOnboardingDictionary.java",
                         // 经营类型与子行业已读写 sys_dict_item（1b 续二），旧表 sys_store_industry 不再有读写方
                         "pay/pay-channel/src/main/java/ai/neargo/shop/pay/channel/port/PayChannelDictionarySource.java",
                         // 进件行业 sys_industry、主体类型 sys_legal_form、区划 sys_region

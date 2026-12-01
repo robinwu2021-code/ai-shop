@@ -47,6 +47,13 @@ public interface MerchantEntityService {
      */
     List<EntityStoresVO> myStores(LoginUser user);
 
+    List<StoreSelectionGroupVO> selectableStores(LoginUser user);
+
+    record StoreSelectionGroupVO(EntityVO entity, List<StoreSelectionVO> stores) {}
+
+    record StoreSelectionVO(String storeNo, String name, String status, String businessTypeCode,
+                            String market, String currency, Integer currencyScale, String timeZone) {}
+
     /**
      * 一张证照的详情（04 屏）。
      *

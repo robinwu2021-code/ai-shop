@@ -1043,6 +1043,15 @@
           10500,
           70006
         ],
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "description": "selection 返回 StoreSelectionGroup，仅含选店所需字段。省略时返回完整 EntityStores。",
+            "schema": { "type": "string", "enum": ["selection"] }
+          }
+        ],
         "responses": {
           "200": {
             "description": "成功信封；宿主业务错误也可能使用 HTTP 200，请同时判断 code。",
@@ -1064,7 +1073,10 @@
                         "data": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/components/schemas/EntityStores"
+                            "anyOf": [
+                              { "$ref": "#/components/schemas/EntityStores" },
+                              { "$ref": "#/components/schemas/StoreSelectionGroup" }
+                            ]
                           },
                           "description": ""
                         }
@@ -6482,6 +6494,31 @@
           "canManage"
         ],
         "description": "一张**证照**（营业执照）。库里叫 `mch_entity`，**对外一律叫「证照」**—— 老板不认识「主体」「实体」这两个词。"
+      },
+      "StoreSelectionGroup": {
+        "type": "object",
+        "required": ["entity", "stores"],
+        "properties": {
+          "entity": { "$ref": "#/components/schemas/Entity" },
+          "stores": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StoreSelection" }
+          }
+        }
+      },
+      "StoreSelection": {
+        "type": "object",
+        "required": ["storeNo", "name", "status"],
+        "properties": {
+          "storeNo": { "type": "string" },
+          "name": { "type": "string" },
+          "status": { "type": "string" },
+          "businessTypeCode": { "type": ["string", "null"] },
+          "market": { "type": ["string", "null"] },
+          "currency": { "type": ["string", "null"] },
+          "currencyScale": { "type": ["integer", "null"] },
+          "timeZone": { "type": ["string", "null"] }
+        }
       },
       "EntityStores": {
         "type": "object",

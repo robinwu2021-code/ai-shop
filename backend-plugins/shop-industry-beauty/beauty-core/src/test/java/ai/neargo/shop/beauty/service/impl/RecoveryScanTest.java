@@ -60,7 +60,7 @@ class RecoveryScanTest {
         when(operations.claim(anyString(), anyString(), anyLong(), any(), any())).thenReturn(1);
         when(operations.selectOne(any())).thenReturn(pending, pending, pending, pending, broken, later, completed);
         doThrow(new IllegalStateException("owner payload")).when(coordinator).recover(broken);
-        var job = new AppointmentRecoveryJob(new AppointmentRecovery(persistence(), coordinator));
+        var job = new AppointmentRecoveryJob(new AppointmentRecovery(persistence(), coordinator, false));
 
         var waiting = job.run(null);
         assertThat(waiting.status()).isEqualTo(JobStatus.FAILED);

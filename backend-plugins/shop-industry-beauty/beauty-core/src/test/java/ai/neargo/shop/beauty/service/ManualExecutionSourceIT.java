@@ -3,6 +3,10 @@ package ai.neargo.shop.beauty.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
@@ -12,12 +16,20 @@ import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.dto.WorkOrderRequirementVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskSnapshotVO;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
+import ai.neargo.shop.beauty.entity.BtyAppointmentCommand;
+import ai.neargo.shop.beauty.entity.BtySourceObservation;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
+import ai.neargo.shop.beauty.policy.AppointmentAccess;
+import ai.neargo.shop.beauty.policy.ReceptionAccess;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
 import ai.neargo.shop.beauty.policy.ServiceExecutionSchemaVerifier;
+import ai.neargo.shop.beauty.scenario.BeautyIndustryDatabaseIT;
+import ai.neargo.shop.beauty.service.ServiceTaskExecutionService.PostpaidStart;
 import ai.neargo.shop.beauty.service.impl.AppointmentMatching;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.AppointmentSubmissionReceipts;
+import ai.neargo.shop.beauty.service.impl.AppointmentSourceAuthority;
 import ai.neargo.shop.beauty.service.impl.FrozenAppointmentScope;
 import ai.neargo.shop.beauty.service.impl.HoldEvidence;
 import ai.neargo.shop.beauty.service.impl.ServiceExecutionFenceCoordinator;
@@ -34,9 +46,11 @@ import ai.neargo.shop.beauty.scenario.BeautyModuleHandles;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
 import ai.neargo.shop.spi.resource.ResourceBookingPort;
+import ai.neargo.shop.spi.resource.ResourceCommandFactsPort;
 import ai.neargo.shop.spi.resource.ResourcePlanContract;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
+import ai.neargo.shop.spi.trade.AppointmentPostpaidAdmissionPort;
 import ai.neargo.shop.spi.trade.CheckoutPort;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CustomerParty;
@@ -55,13 +69,16 @@ import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import javax.sql.DataSource;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -128,7 +145,7 @@ public class ManualExecutionSourceIT {
         try (var connection = source.getConnection(); var statement = connection.createStatement()) {
             for (String script : java.util.List.of("db/main/V1__beauty_appointment_operation.sql",
                     "db/n_industry/V1__industry_design.sql", "db/n_industry/V2__beauty_supplement.sql"))
-                for (String ddl : ai.neargo.shop.beauty.scenario.BeautyIndustryDatabaseIT.statements(script))
+                for (String ddl : BeautyIndustryDatabaseIT.statements(script))
                     statement.execute(ddl);
         }
         assertThat(new ServiceExecutionSchemaVerifier(source).installation())
@@ -179,7 +196,8 @@ public class ManualExecutionSourceIT {
                 c.getBean(BeautyMappers.AppointmentArrangementMapper.class),
                 c.getBean(BeautyMappers.AppointmentCommandMapper.class),
                 c.getBean(BeautyMappers.AppointmentItemMapper.class),
-                json, c.getBean(PlatformTransactionManager.class));
+                json, c.getBean(PlatformTransactionManager.class), c.getBean(PlatformTransactionManager.class),
+                mock(AppointmentSubmissionReceipts.class));
         var observations = c.getBean(BeautyMappers.SourceObservationMapper.class);
         var guards = c.getBean(BeautyMappers.SourceAllocationGuardMapper.class);
         var orders = c.getBean(BeautyMappers.WorkOrderMapper.class);
@@ -271,7 +289,8 @@ public class ManualExecutionSourceIT {
             var h = harness(c); var intent = freeze(h);
             assertThat(intent.personnel().personnelNo()).isEqualTo("P");
             assertThat(intent.personnel().assignmentNo()).isEqualTo("AS");
-            assertThat(sql.queryForObject("SELECT perms FROM mch_role WHERE role_code='TECH'", String.class))
+            assertThat(sql.queryForObject("SELECT GROUP_CONCAT(perm_code) FROM mch_role_point"
+                            + " WHERE entity_no='E' AND role_code='TECH'", String.class))
                     .doesNotContain("order:view");
             assertThat(c.getBean(PersonnelOperatorFactsPort.class).getClass().getName())
                     .isEqualTo("ai.neargo.shop.merchant.port.PersonnelOperatorFactsPortImpl");
@@ -328,7 +347,8 @@ public class ManualExecutionSourceIT {
             var plan = json.readValue(intent.frozenPlan(), ServiceTaskExecutionServiceImpl.ExecutionPlan.class);
             assertThat(plan.bookingPlan()).isEqualTo(bookingPlan);
             assertThat(plan.bookingPlanHash()).isEqualTo(ResourcePlanContract.hash(bookingPlan));
-            assertThat(plan.taskSnapshotHash()).isEqualTo(IdempotencyScope.requestHash(executionSnapshot));
+            var persistedSnapshot = sql.queryForObject("SELECT execution_snapshot FROM bty_service_task", String.class);
+            assertThat(plan.taskSnapshotHash()).isEqualTo(IdempotencyScope.requestHash(persistedSnapshot));
             assertThat(ResourcePlanContract.decode(plan.taskPlan()).demands().getFirst().sourceLineRef())
                     .isEqualTo("ITEM:REQ:0");
             assertThat(intent.binding().unitOrdinal()).isOne();
@@ -336,13 +356,33 @@ public class ManualExecutionSourceIT {
     }
 
     @Test
+    void freezesCanonicalReservationWithoutLegacyAppointmentOperation() {
+        canonicalReceiptFixture();
+        runner().run(c -> {
+            var intent = freeze(harness(c));
+            assertThat(intent.frozenPlan()).contains("HOLD");
+            assertThat(count("bty_service_execution_fence")).isOne();
+        });
+    }
+
+    @Test
+    void rejectsCanonicalReservationWithWrongTerminalDigest() {
+        canonicalReceiptFixture();
+        sql.update("UPDATE ord_appointment_command SET result_hash=? WHERE appointment_no='APPOINTMENT'", HASH);
+        runner().run(c -> {
+            assertThatThrownBy(() -> freeze(harness(c))).isInstanceOf(BizException.class);
+            assertThat(count("bty_service_execution_fence")).isZero();
+        });
+    }
+
+    @Test
     void revokedPermissionOrLinkCannotCreateNewStart() {
         runner().run(c -> {
             var h = harness(c);
-            sql.update("UPDATE mch_role SET perms='[]'");
+            removeSelfPermission();
             assertThatThrownBy(() -> freeze(h)).isInstanceOf(BizException.class);
-            sql.update("UPDATE mch_role SET perms='[\"biz:service:task:self\"]'");
-            sql.update("UPDATE mch_personnel_account SET deleted=1");
+            grantSelfPermission();
+            sql.update("UPDATE mch_personnel SET mch_account_no=NULL WHERE personnel_no='P'");
             assertThatThrownBy(() -> freeze(h)).isInstanceOf(BizException.class);
             assertThat(count("bty_service_execution_fence")).isZero();
         });
@@ -355,6 +395,121 @@ public class ManualExecutionSourceIT {
             assertThatThrownBy(() -> human("OWNER", "MCH", () -> h.service().freeze(start("OWNER"))))
                     .isInstanceOf(BizException.class);
             assertThat(count("bty_service_execution_fence")).isZero();
+        });
+    }
+
+    @Test
+    void postpaidAdmissionRequiresAssignedSelfAndRetainsOriginalBeforeTradeIo() throws Exception {
+        canonicalReceiptFixture();
+        try (var connection = source.getConnection()) {
+            ScriptUtils.executeSqlScript(connection, new FileSystemResource(
+                    "../../../deploy/ume/beauty-industry-cutover/05-enable-service-postpay.sql"));
+        }
+        sql.update("DELETE FROM bty_trade_binding WHERE task_no='TASK'");
+        sql.update("UPDATE bty_service_task SET binding_revision=0 WHERE task_no='TASK'");
+        sql.update("UPDATE ord_appointment SET work_order_no='WO' WHERE appointment_no='APPOINTMENT'");
+        var request = new PostpaidStart(SCOPE, "WO", "TASK", 0, 1, "post-paid");
+        var owner = mock(AppointmentPostpaidAdmissionPort.class);
+        var calls = new AtomicInteger();
+        var booking = mock(ResourceBookingPort.class);
+        when(booking.usesOriginalTargetEvidence()).thenReturn(true);
+        when(booking.accept(any(), any())).thenAnswer(call -> {
+            var command = call.<ResourceBookingPort.Accept>getArgument(1);
+            assertThat(command.action()).isEqualTo(ResourceBookingPort.START_ACTUAL);
+            var binding = new ResourceSourceAuthorityPort.Binding("MAIN", "E", "S", "ACTUAL",
+                    command.sourceType(), command.sourceNo(), command.sourceRevision(), command.action(),
+                    HASH, ResourcePlanContract.hash(command.frozenPayload()));
+            return new ResourceBookingPort.Receipt(binding, "RESOURCE_OWNER", "ACCEPTED", 1,
+                    command.expectedOwnerVersion(), command.target(), command.frozenPayload(), null, null);
+        });
+        var reply = new AppointmentPostpaidAdmissionPort.Original(
+                "POST_ORDER", "POST_SUB", "ITEM", 42, "POST_UNIT", "POST_BIND", 1, 10000, "TWD");
+        var reserved = new AtomicInteger();
+        when(owner.reserveExecution(any())).thenAnswer(call -> {
+            var start = call.<AppointmentPostpaidAdmissionPort.Start>getArgument(0);
+            assertThat(start.admission()).isEqualTo(reply);
+            assertThat(start.personnelNo()).isEqualTo("P");
+            assertThat(start.accepted().binding().commandNo()).isEqualTo("ACTUAL");
+            reserved.incrementAndGet();
+            return new AppointmentPostpaidAdmissionPort.ExecutionAttempt("POST_EXEC", "POST_UNIT", "ACTUAL");
+        });
+        when(owner.admit(any())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_service_submission WHERE action='POST_START'",
+                    Integer.class)).isOne();
+            var admission = call.<AppointmentPostpaidAdmissionPort.Request>getArgument(0);
+            assertThat(admission.taskNo()).isEqualTo("TASK");
+            assertThat(admission.workOrderNo()).isEqualTo("WO");
+            if (calls.incrementAndGet() == 1) throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
+            return reply;
+        });
+        runner().withBean(AppointmentPostpaidAdmissionPort.class, () -> owner)
+                .withBean(ResourceBookingPort.class, () -> booking).run(c -> {
+            var h = harness(c);
+            h.service().setPostpaidAdmissionProvider(c.getBeanProvider(AppointmentPostpaidAdmissionPort.class));
+            h.service().setPostpaidResources(c.getBeanProvider(ResourceBookingPort.class));
+            assertThatThrownBy(() -> human("OWNER", "MCH", () -> h.service().preparePostpaidStart(request)))
+                    .isInstanceOf(BizException.class);
+            verifyNoInteractions(owner);
+            assertThatThrownBy(() -> human("100", "MCH", () -> h.service().preparePostpaidStart(request)))
+                    .isInstanceOf(BizException.class);
+            assertThat(sql.queryForObject("SELECT status FROM bty_service_submission WHERE action='POST_START'",
+                    String.class)).isEqualTo("RECEIVED");
+            var first = human("100", "MCH", () -> h.service().preparePostpaidStart(request));
+            assertThat(first.admission()).isEqualTo(reply);
+            assertThat(sql.queryForObject("SELECT status FROM bty_service_submission WHERE action='POST_START'",
+                    String.class)).isEqualTo("BOUND");
+            assertThat(sql.queryForObject("""
+                    SELECT source_no FROM bty_trade_binding WHERE binding_no='POST_BIND' AND admission_kind='SERVICE_POSTPAY'
+                    """, String.class)).isEqualTo("POST_SUB");
+            assertThat(sql.queryForObject("""
+                    SELECT COUNT(*) FROM bty_source_allocation_guard
+                    WHERE source_no='POST_SUB' AND source_qty=1 AND allocated_qty=1 AND admission_kind='SERVICE_POSTPAY'
+                    """, Integer.class)).isOne();
+            assertThat(sql.queryForObject("SELECT binding_revision FROM bty_service_task WHERE task_no='TASK'",
+                    Long.class)).isEqualTo(1L);
+            assertThat(human("100", "MCH", () -> h.service().preparePostpaidStart(request))).isEqualTo(first);
+            assertThat(calls).hasValue(2);
+            var changed = new PostpaidStart(SCOPE, "WO", "TASK", 0, 1, "other-key");
+            assertThatThrownBy(() -> human("100", "MCH", () -> h.service().preparePostpaidStart(changed)))
+                    .isInstanceOf(BizException.class);
+            var accepted = human("100", "MCH", () -> h.service().acceptPostpaidResourceStart(request));
+            var authority = new ResourceSourceAuthorityPort.Request(accepted.binding(), "100", "MERCHANT", "MCH");
+            var sources = new StaticListableBeanFactory();
+            sources.addBean("postpaidStarts", h.service());
+            var callback = new AppointmentSourceAuthority(h.db(), mock(AppointmentAccess.class),
+                    mock(ReceptionAccess.class), sources.getBeanProvider(ServiceTaskExecutionServiceImpl.class));
+            assertThat(human("100", "MCH", () -> callback.decide(authority, false)).state())
+                    .isEqualTo(ResourceSourceAuthorityPort.State.PENDING);
+            var allowed = human("100", "MCH", () -> callback.decide(authority, true));
+            assertThat(allowed.state()).isEqualTo(ResourceSourceAuthorityPort.State.AUTHORIZED);
+            assertThat(human("100", "MCH", () -> callback.decide(authority, false)))
+                    .isEqualTo(allowed);
+            assertThat(human("100", "MCH", () -> h.service().acceptPostpaidResourceStart(request))).isEqualTo(accepted);
+            assertThat(reserved).hasValue(1);
+            var projected = new AppointmentPostpaidAdmissionPort.Started(
+                    new AppointmentPostpaidAdmissionPort.ExecutionAttempt("POST_EXEC", "POST_UNIT", "ACTUAL"), AT);
+            var starts = new AtomicInteger();
+            when(booking.executeOriginal(any(), any(), any())).thenAnswer(call -> {
+                assertThat(callback.decide(authority, true)).isEqualTo(allowed);
+                starts.incrementAndGet();
+                return new ResourceBookingPort.Receipt(accepted.binding(), accepted.ownerNo(), "SUCCEEDED", 2,
+                        accepted.expectedOwnerVersion(), accepted.target(), accepted.frozenPayload(), "{}", null);
+            });
+            when(owner.recordStarted(any())).thenReturn(projected);
+            assertThat(human("100", "MCH", () -> h.service().startPostpaid(request))).isEqualTo(projected);
+            assertThat(human("100", "MCH", () -> h.service().startPostpaid(request))).isEqualTo(projected);
+            assertThat(starts).hasValue(1);
+            assertThat(sql.queryForObject("SELECT status FROM bty_service_task WHERE task_no='TASK'", String.class))
+                    .isEqualTo("IN_SERVICE");
+            assertThat(sql.queryForObject("SELECT status FROM bty_work_order WHERE work_order_no='WO'", String.class))
+                    .isEqualTo("IN_SERVICE");
+            removeSelfPermission();
+            assertThatThrownBy(() -> human("100", "MCH", () -> h.service().preparePostpaidStart(request)))
+                    .isInstanceOf(BizException.class);
+            assertThatThrownBy(() -> human("100", "MCH", () -> callback.decide(authority, true)))
+                    .isInstanceOf(BizException.class);
+            assertThat(calls).hasValue(2);
         });
     }
 
@@ -419,7 +574,7 @@ public class ManualExecutionSourceIT {
                         if (!(bean instanceof PersonnelOperatorFactsPort delegate)) return bean;
                         return (PersonnelOperatorFactsPort) query -> {
                             var result = delegate.current(query);
-                            if (observations.incrementAndGet() == 1) sql.update("UPDATE mch_role SET perms='[]'");
+                            if (observations.incrementAndGet() == 1) removeSelfPermission();
                             return result;
                         };
                     }
@@ -464,7 +619,7 @@ public class ManualExecutionSourceIT {
     void originalInspectionNeedsNoStoredHumanReplay() {
         runner().run(c -> {
             var h = harness(c); var original = freeze(h);
-            sql.update("UPDATE mch_role SET perms='[]'");
+            removeSelfPermission();
             var inspected = h.service().inspectOriginal(new StartIntentLookup(original.binding()));
             assertThat(inspected.binding()).isEqualTo(original.binding());
             assertThatThrownBy(() -> human("100", "MCH", () -> h.service().inspect(new StartIntentLookup(original.binding()))))
@@ -536,7 +691,7 @@ public class ManualExecutionSourceIT {
 
     @Test
     void awaitingReceiptOwnerResultSuspendsPreviouslyAdmittedOriginal() {
-        observationScenario("AWAITING_RECEIPT");
+        observationScenario(ManualServiceAdmissionPort.AWAITING_RECEIPT);
     }
 
     /** Called by the exact observation test methods; only returned owner facts may create a suspension. */
@@ -564,8 +719,17 @@ public class ManualExecutionSourceIT {
                 return;
             }
             h.observations().observeManual(canonical, "READ");
+            if (ManualServiceAdmissionPort.AWAITING_RECEIPT.equals(scenario)) {
+                assertThat(sql.queryForObject(
+                                "SELECT manual_admission_state FROM bty_source_observation", String.class))
+                        .isEqualTo(BtySourceObservation.ADMISSION_AWAIT_RCPT);
+                assertThat(sql.queryForObject("SELECT manual_failure_code FROM bty_source_observation", String.class))
+                        .isEqualTo(BtySourceObservation.FAILURE_OWNER_PREFIX
+                                + ManualServiceAdmissionPort.AWAITING_RECEIPT);
+            }
             var observed = h.service().inspectOriginal(new StartIntentLookup(original.binding()));
-            if (List.of("CONTRADICTION", "CANCELLED", "AWAITING_RECEIPT").contains(scenario)) {
+            if (List.of("CONTRADICTION", BtySourceObservation.ADMISSION_CANCELLED,
+                    ManualServiceAdmissionPort.AWAITING_RECEIPT).contains(scenario)) {
                 assertThat(observed.continuity().state()).isEqualTo("SUSPENDED");
                 assertThat(observed.suspension()).isNotNull();
                 assertThat(sql.queryForObject("SELECT status FROM bty_service_submission WHERE action='START'",
@@ -636,7 +800,10 @@ public class ManualExecutionSourceIT {
                     if (!"source".equals(method.getName())) throw new AssertionError("No source-owner mutation");
                     int call = calls.incrementAndGet();
                     boolean unknown = "UNKNOWN".equals(scenario);
-                    boolean withdrawn = List.of("CANCELLED", "AWAITING_RECEIPT").contains(scenario) && call == 1;
+                    boolean withdrawn = call == 1
+                            && List.of(BtySourceObservation.ADMISSION_CANCELLED,
+                                    ManualServiceAdmissionPort.AWAITING_RECEIPT)
+                                    .contains(scenario);
                     boolean changed = List.of("CONTRADICTION", "CAS_FAIL").contains(scenario) && call == 1;
                     return new ManualSourceFacts(new CheckoutPort.OperationRef("BEAUTY", "OP"), "ORDER", "SOURCE",
                             new CustomerParty("USER", "BUYER", null, null), "E", "S", "MANUAL_OFFLINE",
@@ -652,35 +819,86 @@ public class ManualExecutionSourceIT {
     private void authFixture() throws Exception {
         // Same disclosed structural auth baseline used by PersonnelOperatorFactsIT, with real permission SQL.
         sql.execute("CREATE TABLE mch_entity(tenant_no VARCHAR(32),entity_no VARCHAR(32),status VARCHAR(24),"
-                + "archived_at DATETIME(3),deleted INT)");
+                + "management_no VARCHAR(32),archived_at DATETIME(3),deleted INT)");
         sql.execute("CREATE TABLE mch_store(tenant_no VARCHAR(32),entity_no VARCHAR(32),store_no VARCHAR(32),"
                 + "status VARCHAR(24),deleted INT)");
         sql.execute("CREATE TABLE mch_account(tenant_no VARCHAR(32),entity_no VARCHAR(32),mch_account_no VARCHAR(32),"
                 + "user_no VARCHAR(64),is_owner INT,status VARCHAR(24),deleted INT)");
         sql.execute("CREATE TABLE mch_role(tenant_no VARCHAR(32),entity_no VARCHAR(32),role_code VARCHAR(32),"
-                + "perms JSON,deleted INT)");
-        sql.execute("CREATE TABLE mch_store_role(tenant_no VARCHAR(32),mch_account_no VARCHAR(32),store_no VARCHAR(32),"
-                + "role VARCHAR(32),deleted INT)");
+                + "deleted INT)");
+        var platformDdl = BeautyIndustryDatabaseIT.statements("db/n_platform/V1__platform_design.sql");
+        for (String table : List.of("mch_group", "mch_grant", "mch_role_point")) {
+            sql.execute(platformDdl.stream().filter(ddl -> ddl.startsWith("CREATE TABLE `" + table + "`"))
+                    .findFirst().orElseThrow());
+        }
         try (var connection = source.getConnection()) {
             ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V592__shared_personnel_foundation.sql"));
             ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V593__shared_resource_identity.sql"));
         }
-        sql.execute("INSERT INTO mch_entity VALUES('MAIN','E','ACTIVE',NULL,0)");
+        sql.execute("ALTER TABLE mch_personnel ADD COLUMN mch_account_no VARCHAR(32)");
+        sql.execute("INSERT INTO mch_group (tenant_no, management_no, name, owner_actor_no, status,"
+                + " bootstrap_source_account_no, auth_revision)"
+                + " VALUES ('MAIN','GROUP','QA','MCH:OWNER','ACTIVE','OWNER',0)");
+        sql.execute("INSERT INTO mch_entity VALUES('MAIN','E','ACTIVE','GROUP',NULL,0)");
         sql.execute("INSERT INTO mch_store VALUES('MAIN','E','S','ACTIVE',0)");
         sql.execute("INSERT INTO mch_account VALUES('MAIN','E','100','200',0,'ACTIVE',0),"
                 + "('MAIN','E','300','100',0,'ACTIVE',0),('MAIN','E','OWNER',NULL,1,'ACTIVE',0)");
-        sql.execute("INSERT INTO mch_role VALUES('MAIN','E','TECH','[\"biz:service:task:self\"]',0)");
-        sql.execute("INSERT INTO mch_store_role VALUES('MAIN','100','S','TECH',0),('MAIN','300','S','TECH',0)");
-        seed("mch_personnel", "personnel_no", "P", "name", "Technician", "status", "ACTIVE");
-        seed("mch_personnel", "personnel_no", "Q", "name", "Other", "status", "ACTIVE");
+        sql.execute("INSERT INTO mch_role VALUES('MAIN','E','TECH',0)");
+        sql.execute("INSERT INTO mch_grant (tenant_no, management_no, actor_no, resource_type, resource_no,"
+                + "grant_kind, role_code, status, valid_from) VALUES"
+                + " ('MAIN','GROUP','MCH:100','STORE','S','ROLE','TECH','ACTIVE','2000-01-01'),"
+                + " ('MAIN','GROUP','MCH:300','STORE','S','ROLE','TECH','ACTIVE','2000-01-01')");
+        grantSelfPermission();
+        seed("mch_personnel", "personnel_no", "P", "name", "Technician", "status", "ACTIVE", "mch_account_no", "100");
+        seed("mch_personnel", "personnel_no", "Q", "name", "Other", "status", "ACTIVE", "mch_account_no", "300");
         seed("mch_personnel_store", "assignment_no", "AS", "personnel_no", "P", "store_no", "S",
                 "valid_from", T0.minusDays(1), "valid_to", T0.plusDays(1), "status", "ACTIVE", "public_visible", 0,
                 "sort_order", 0);
         seed("mch_personnel_store", "assignment_no", "OTHER_AS", "personnel_no", "Q", "store_no", "S",
                 "valid_from", T0.minusDays(1), "valid_to", T0.plusDays(1), "status", "ACTIVE", "public_visible", 0,
                 "sort_order", 0);
-        seed("mch_personnel_account", "link_no", "LINK", "personnel_no", "P", "mch_account_no", "100");
-        seed("mch_personnel_account", "link_no", "OTHER_LINK", "personnel_no", "Q", "mch_account_no", "300");
+    }
+
+    private void grantSelfPermission() {
+        sql.update("INSERT INTO mch_role_point (tenant_no, entity_no, role_code, perm_code)"
+                + " VALUES ('MAIN','E','TECH','biz:service:task:self')");
+    }
+
+    private void removeSelfPermission() {
+        sql.update("DELETE FROM mch_role_point WHERE tenant_no='MAIN' AND entity_no='E'"
+                + " AND role_code='TECH' AND perm_code='biz:service:task:self'");
+    }
+
+    private void canonicalReceiptFixture() {
+        var changeNo = "BTOPC1";
+        var legacyReceipt = sql.queryForObject("SELECT receipt FROM bty_appointment_operation", String.class);
+        var previous = json.readValue(legacyReceipt, ResourceBookingPort.Receipt.class);
+        var binding = previous.binding();
+        var target = new ResourceBookingPort.Target("HOLD", 1, 1);
+        var request = new ResourceBookingPort.Accept(new ResourceBookingPort.Scope("MAIN", "E", "S"),
+                binding.action(), changeNo + ":CONFIRM", binding.sourceType(), binding.sourceNo(), 0,
+                binding.sourceRevision(), target, bookingPlan);
+        var accepted = new ResourceBookingPort.Receipt(binding, previous.ownerNo(), "ACCEPTED", 1,
+                request.expectedOwnerVersion(), target, bookingPlan, null, null);
+        var terminal = new ResourceBookingPort.Receipt(binding, previous.ownerNo(), BtyAppointmentCommand.SUCCEEDED,
+                2, request.expectedOwnerVersion(), target, bookingPlan, previous.resultPayload(), null);
+        String hash = ResourceCommandFactsPort.fingerprint(binding, ResourceCommandFactsPort.Status.SUCCEEDED,
+                terminal.revision(), terminal.resultPayload(), terminal.rejectionCode());
+        seed("ord_appointment_command", "store_no", "S", "appointment_no", binding.sourceNo(), "change_no", changeNo,
+                "request_key", request.key(), "action", binding.action(), "source_revision", binding.sourceRevision(),
+                "accept_payload", json.writeValueAsString(request), "command_no", binding.commandNo(),
+                "command_hash", binding.commandHash(), "plan_hash", binding.planHash(),
+                "receipt", json.writeValueAsString(accepted), "status", BtyAppointmentCommand.SUCCEEDED,
+                "decision_no", "DECISION", "permitted_at", T0, "valid_until", T0.plusMinutes(1), "result_hash", hash);
+        sql.update("UPDATE ord_appointment_revision SET change_no=? WHERE preview_no='PREVIEW'", changeNo);
+        var scope = sql.queryForObject(
+                "SELECT frozen_scope FROM bty_work_order WHERE work_order_no='WO'", String.class);
+        var snapshot = json.readTree(scope);
+        var evidence = (ObjectNode) snapshot.path("frozen").path("holdEvidence");
+        evidence.set("canonicalTerminal", json.valueToTree(terminal));
+        sql.update("UPDATE bty_work_order SET frozen_scope=? WHERE work_order_no='WO'",
+                json.writeValueAsString(snapshot));
+        sql.execute("DROP TABLE bty_appointment_operation");
     }
 
     private void localSourceFixture() {

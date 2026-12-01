@@ -533,13 +533,13 @@ public final class ServiceSourceObservation {
             return row != null
                     && facts != null
                     && "MANUAL_OFFLINE".equals(row.getAdmissionKind())
-                    && "READY".equals(row.getManualState())
+                    && BtySourceObservation.STATE_READY.equals(row.getManualState())
                     && Objects.equals(row.getManualEpoch(), ticket)
                     && Objects.equals(row.getManualRevision(), row.getManualVerifiedRevision())
                     && Objects.equals(row.getManualHash(), row.getManualVerifiedHash())
                     && Objects.equals(row.getManualRevision(), facts.manualObservationRevision())
                     && Objects.equals(row.getManualHash(), facts.manualObservationHash())
-                    && "ADMITTED".equals(facts.admissionState());
+                    && BtySourceObservation.ADMISSION_ADMITTED.equals(facts.admissionState());
         }
     }
 
@@ -891,11 +891,11 @@ public final class ServiceSourceObservation {
                 || !Objects.equals(row.getManualEpoch(), ticket)) {
             return new ManualObserved(row, null, ticket);
         }
-        if (facts == null || "UNKNOWN".equals(facts.admissionState())) {
+        if (facts == null || BtySourceObservation.STATE_UNKNOWN.equals(facts.admissionState())) {
             // UNKNOWN may omit canonical detail or a current revision; neither is a contrary owner receipt.
-            row.setManualAdmissionState("UNKNOWN");
-            row.setManualState("UNKNOWN");
-            row.setManualFailureCode("SOURCE_OWNER_UNKNOWN");
+            row.setManualAdmissionState(BtySourceObservation.STATE_UNKNOWN);
+            row.setManualState(BtySourceObservation.STATE_UNKNOWN);
+            row.setManualFailureCode(BtySourceObservation.FAILURE_OWNER_PREFIX + BtySourceObservation.STATE_UNKNOWN);
             row.setManualObservedAt(now());
             persistManual(row, actor, facts);
             return new ManualObserved(row, null, ticket);
@@ -903,8 +903,8 @@ public final class ServiceSourceObservation {
         try {
             validManual(source, facts);
         } catch (RuntimeException invalid) {
-            row.setManualState("BLOCKED");
-            row.setManualFailureCode("SOURCE_CONTRACT_INVALID");
+            row.setManualState(BtySourceObservation.STATE_BLOCKED);
+            row.setManualFailureCode(BtySourceObservation.FAILURE_CONTRACT_INVALID);
             row.setManualObservedAt(now());
             persistManual(row, actor, facts);
             return new ManualObserved(row, null, ticket);
@@ -916,9 +916,10 @@ public final class ServiceSourceObservation {
                         && revision == highest
                         && !Objects.equals(row.getManualHash(), facts.manualObservationHash());
         if (highest != null && revision < highest || conflict) {
-            row.setManualState("BLOCKED");
+            row.setManualState(BtySourceObservation.STATE_BLOCKED);
             row.setManualFailureCode(
-                    conflict ? "SOURCE_HASH_CONFLICT" : "SOURCE_REVISION_REGRESSION");
+                    conflict ? BtySourceObservation.FAILURE_HASH_CONFLICT
+                            : BtySourceObservation.FAILURE_REVISION_REGRESSION);
             row.setManualObservedAt(now());
             persistManual(row, actor, facts);
             return new ManualObserved(row, null, ticket);
@@ -928,11 +929,14 @@ public final class ServiceSourceObservation {
             row.setManualHash(facts.manualObservationHash());
         }
         row.setManualAdmissionRevision(facts.admissionRevision());
-        row.setManualAdmissionState(facts.admissionState());
+        String admissionState = facts.admissionState();
+        // The split industry schema stores a short state. Keep the precise pending receipt reason below.
+        row.setManualAdmissionState(ManualServiceAdmissionPort.AWAITING_RECEIPT.equals(admissionState)
+                ? BtySourceObservation.ADMISSION_AWAIT_RCPT : admissionState);
         row.setManualObservedAt(now());
-        if (!"ADMITTED".equals(facts.admissionState())) {
-            row.setManualState("UNKNOWN");
-            row.setManualFailureCode("SOURCE_OWNER_" + facts.admissionState());
+        if (!BtySourceObservation.ADMISSION_ADMITTED.equals(admissionState)) {
+            row.setManualState(BtySourceObservation.STATE_UNKNOWN);
+            row.setManualFailureCode(BtySourceObservation.FAILURE_OWNER_PREFIX + admissionState);
             persistManual(row, actor, facts);
             return new ManualObserved(row, facts, ticket);
         }
@@ -974,8 +978,8 @@ public final class ServiceSourceObservation {
                                                                 });
                                             });
             if (!same) {
-                row.setManualState("BLOCKED");
-                row.setManualFailureCode("SOURCE_LINE_MISMATCH");
+                row.setManualState(BtySourceObservation.STATE_BLOCKED);
+                row.setManualFailureCode(BtySourceObservation.FAILURE_LINE_MISMATCH);
                 persistManual(row, actor, facts);
                 return new ManualObserved(row, null, ticket);
             }
@@ -984,7 +988,7 @@ public final class ServiceSourceObservation {
         row.setManualVerifiedHash(facts.manualObservationHash());
         row.setManualVerifiedLines(json.writeValueAsString(quantities));
         row.setManualVerifiedAt(LocalDateTime.ofInstant(facts.observedAt(), ZoneOffset.UTC));
-        row.setManualState("READY");
+        row.setManualState(BtySourceObservation.STATE_READY);
         row.setManualFailureCode(null);
         persistManual(row, actor, facts);
         return new ManualObserved(row, facts, ticket);

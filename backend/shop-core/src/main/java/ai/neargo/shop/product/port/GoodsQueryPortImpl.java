@@ -272,11 +272,20 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
         return snapshots(buyerNo, skuNos, storeByEntity, null);
     }
 
-    private Map<String, SkuSnapshot> snapshots(
-            String buyerNo,
-            List<String> skuNos,
-            Map<String, String> storeByEntity,
-            CustomerParty party) {
+    private Map<String, SkuSnapshot> snapshots(String buyerNo, List<String> skuNos,
+            Map<String, String> storeByEntity, CustomerParty party) {
+        return snapshots(buyerNo, skuNos, storeByEntity, party, null);
+    }
+
+    @Override
+    public SkuSnapshot bookingSnapshot(String entity, String store, String sku) {
+        return snapshots(null, List.of(sku), Map.of(entity, store), null, new BookingScope(entity, store)).get(sku);
+    }
+
+    private record BookingScope(String entity, String store) { }
+
+    private Map<String, SkuSnapshot> snapshots(String buyerNo, List<String> skuNos,
+            Map<String, String> storeByEntity, CustomerParty party, BookingScope booking) {
         if (skuNos == null || skuNos.isEmpty()) {
             return Map.of();
         }
@@ -316,13 +325,18 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
          * 宁可「特价不生效」也不能「按错的价卖」：前者商家会来问，后者没人会发现。
          */
         Map<String, Integer> counts = skuCounts(goodsNos);
-        Map<String, CampaignPort.PriceOffer> flash =
-                new HashMap<>(
-                        party != null
-                                ? Map.<String, CampaignPort.PriceOffer>of()
-                                : buyerNo == null
-                                        ? campaignPort.flashOffers(goodsNos)
-                                        : campaignPort.flashOffersFor(buyerNo, goodsNos));
+        Map<String, CampaignPort.PriceOffer> flash;
+        if (booking != null) {
+            if (goodsNos.stream().anyMatch(no -> !scopedBookingService(goodsMap.get(no), booking))) {
+                return Map.of();
+            }
+            flash = new HashMap<>(campaignPort.bookingFlashOffers(booking.entity(), booking.store(), goodsNos));
+        } else if (party != null) {
+            flash = new HashMap<>();
+        } else {
+            flash = new HashMap<>(buyerNo == null ? campaignPort.flashOffers(goodsNos)
+                    : campaignPort.flashOffersFor(buyerNo, goodsNos));
+        }
         flash.keySet().removeIf(no -> counts.getOrDefault(no, 1) > 1);
 
         /*
@@ -379,6 +393,11 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
                     discounted && offer.activityNo() != null ? basePrice - price : 0));
         }
         return result;
+    }
+
+    private boolean scopedBookingService(PrdGoods goods, BookingScope booking) {
+        return goods != null && PrdGoods.TYPE_SERVICE.equals(goods.getType())
+                && booking.entity().equals(goods.getEntityNo()) && booking.store().equals(goods.getStoreNo());
     }
 
     /** 按每件货自己的门店取门店价（{@link #storePrices} 的逐件版：一单里同主体可能有两家店） */

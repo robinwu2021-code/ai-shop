@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.entity.BtySourceObservation;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.entity.BtySourceAllocationGuard;
@@ -200,7 +201,7 @@ public final class ServiceSourceBinding {
             require(
                     "MANUAL_OFFLINE".equals(fence.getAdmissionKind())
                             && input.party().equals(ServiceSourceObservation.party(fence))
-                            && "READY".equals(fence.getManualState())
+                            && BtySourceObservation.STATE_READY.equals(fence.getManualState())
                             && Objects.equals(fence.getManualEpoch(), input.ticket())
                             && Objects.equals(fence.getManualRevision(), facts.sourceRevision())
                             && Objects.equals(

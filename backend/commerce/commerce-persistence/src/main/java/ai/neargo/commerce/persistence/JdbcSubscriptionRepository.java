@@ -485,7 +485,27 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,'NORMAL',?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),0
     public boolean separateActivation() { return activation != null; }
 
     public List<AccessSegment> activatedSegments(StoreRef store, String code) {
-        return activation == null ? segments(store, code) : activation.activated(store, code);
+        if (activation == null) return segments(store, code);
+        var current = activation.activated(store, code);
+        if (!"END_SERVICE".equals(code) || !current.isEmpty()) return current;
+
+        requireOuterTransaction(store);
+        var legacy = activation.legacyServiceSegments(store);
+        if (legacy.isEmpty()) return current;
+        var confirmedPeriods = new HashSet<>(jdbc.query("""
+                SELECT p.period_no,p.effective_start_at,p.effective_end_at
+                FROM mch_subscription_period p JOIN mch_subscription_account a
+                  ON a.tenant_no=p.tenant_no AND a.store_no=p.store_no
+                  AND a.entity_no=p.entity_no AND a.business_type_code=p.business_type_code AND a.deleted=0
+                WHERE p.tenant_no=? AND p.store_no=? AND p.business_type_code='SERVICE'
+                  AND p.state='NORMAL' AND p.deleted=0 AND p.effective_end_at>p.effective_start_at
+                  AND JSON_CONTAINS(p.source_policy_snapshot->'$.ends',
+                      JSON_OBJECT('code','END_SERVICE','end','END_SERVICE'))
+                FOR SHARE OF p
+                """, (row, index) -> new AccessSegment(row.getString(1), code,
+                        Instant.ofEpochMilli(row.getLong(2)), Instant.ofEpochMilli(row.getLong(3))),
+                store.tenantNo(), store.storeNo()));
+        return legacy.stream().filter(confirmedPeriods::contains).toList();
     }
 
     public void updateVersion(AccountSnapshot a, long rev, String actor) {

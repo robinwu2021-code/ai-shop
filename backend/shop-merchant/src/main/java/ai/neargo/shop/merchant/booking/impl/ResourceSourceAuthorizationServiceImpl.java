@@ -12,6 +12,7 @@ import ai.neargo.shop.merchant.service.ResourceCommandService.Status;
 import ai.neargo.shop.merchant.service.ResourceSourceAuthorizationService;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Binding;
+import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Decision;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.Request;
 import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort.State;
 import java.time.Clock;
@@ -72,19 +73,37 @@ public class ResourceSourceAuthorizationServiceImpl implements ResourceSourceAut
         }
         var plan = ResourcePlanCodec.decode(command.frozenPayload());
         var binding = binding(command);
-        var authority = authorities.get(command.sourceType());
+        var request = request(binding);
+        var decision = resolveBinding(request, recovery);
+        return new Resolution(decision, decision.state() == State.AUTHORIZED
+                ? new Permit(this, decision, plan, request) : null);
+    }
+
+    @Override
+    public Decision authorizeOriginal(Binding binding) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("source authority IO requires no caller transaction");
+        }
+        return resolveBinding(request(binding), false);
+    }
+
+    private Request request(Binding binding) {
+        var operator = SecurityUtils.requireUser();
+        return new Request(binding, operator.userNo(), operator.realm().name(), operator.subjectKind().name());
+    }
+
+    private Decision resolveBinding(Request request, boolean recovery) {
+        var binding = request.binding();
+        var authority = authorities.get(binding.sourceType());
         if (authority == null) {
             throw new IllegalStateException("no resource source authority configured");
         }
-        var operator = SecurityUtils.requireUser();
-        var request = new Request(binding, operator.userNo(), operator.realm().name(), operator.subjectKind().name());
         var decision = recovery ? authority.query(request) : authority.freeze(request);
         if (decision == null) {
             throw new IllegalStateException("source returned no authoritative decision");
         }
         checkBinding(binding, decision.binding());
-        return new Resolution(decision, decision.state() == State.AUTHORIZED
-                ? new Permit(this, decision, plan, request) : null);
+        return decision;
     }
 
     @Override

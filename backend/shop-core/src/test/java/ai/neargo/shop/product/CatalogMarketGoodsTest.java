@@ -60,7 +60,7 @@ class CatalogMarketGoodsTest {
         when(owner.market(scope)).thenThrow(failure);
         new ApplicationContextRunner().withUserConfiguration(GoodsCatalogQueryPortImpl.class)
                 .withBean(GoodsMapper.class, () -> goods).withBean(SkuMapper.class, () -> skus)
-                .withBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class,
+                .withBean(ModuleDataSources.PRODUCT_TX_MANAGER, PlatformTransactionManager.class,
                         () -> mock(PlatformTransactionManager.class))
                 .withBean(CatalogPriceSourcePort.class, () -> owner).run(c -> {
                     assertThat(c).hasNotFailed();

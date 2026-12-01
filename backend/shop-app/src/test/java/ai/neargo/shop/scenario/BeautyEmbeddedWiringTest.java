@@ -3,7 +3,9 @@ package ai.neargo.shop.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
+import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.config.MybatisPlusConfig;
+import ai.neargo.shop.config.PayDataSourceConfig;
 import ai.neargo.shop.svc.InternalHttp;
 import java.util.Optional;
 import ai.neargo.shop.config.PlatformDataSourceConfig;
@@ -84,13 +86,16 @@ class BeautyEmbeddedWiringTest {
     void disabledBeautyKeepsRetailBootable() {
         new ApplicationContextRunner()
                 .withUserConfiguration(deploymentConfiguration(), PlatformDataSourceConfig.class,
-                        MybatisPlusConfig.class, PersistenceProperties.class)
+                        MybatisPlusConfig.class, PayDataSourceConfig.class,
+                        AuditMetaObjectHandler.class, PersistenceProperties.class)
                 .withPropertyValues("shop.beauty.enabled=false", "spring.datasource.driver-class-name=org.h2.Driver",
                         "spring.datasource.url=jdbc:h2:mem:beauty_host_boot;MODE=MySQL;DB_CLOSE_DELAY=-1",
                         "spring.datasource.username=sa", "spring.datasource.password=")
                 .run(context -> {
-                    assertThat(context).hasNotFailed().hasSingleBean(SqlSessionFactory.class)
+                    assertThat(context).hasNotFailed().hasBean("sqlSessionFactory").hasBean("paySqlSessionFactory")
                             .hasSingleBean(MybatisPlusInterceptor.class);
+                    assertThat(context.getBean("sqlSessionFactory", SqlSessionFactory.class))
+                            .isNotSameAs(context.getBean("paySqlSessionFactory", SqlSessionFactory.class));
                     var interceptor = context.getBean(MybatisPlusInterceptor.class);
                     assertThat(interceptor.getInterceptors()).map(Object::getClass)
                             .containsExactly(DataPermissionInterceptor.class, PaginationInnerInterceptor.class,
