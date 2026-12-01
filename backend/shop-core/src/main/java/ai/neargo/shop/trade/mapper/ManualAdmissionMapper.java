@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.mapper;
 
+import ai.neargo.shop.common.config.TradeTableMapper;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort;
 import ai.neargo.shop.trade.entity.OrdManualServiceAdmission;
 import ai.neargo.shop.trade.entity.OrdManualServiceAdmissionAction;
@@ -9,7 +10,6 @@ import ai.neargo.shop.trade.entity.OrdCheckoutOperation;
 import ai.neargo.shop.trade.service.ServiceExecutionService.ExecutionCoordinates;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -18,7 +18,7 @@ import org.apache.ibatis.annotations.Update;
 import java.util.List;
 
 /** Every original receipt lookup is scoped; absence is serialized by the existing order root. */
-public interface ManualAdmissionMapper extends BaseMapper<OrdManualServiceAdmission> {
+public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualServiceAdmission> {
     /** Include deleted or duplicate source facts so return routing cannot silently fall back to legacy retail. */
     @Select("SELECT * FROM ord_manual_service_admission WHERE tenant_no='MAIN' AND order_no=#{order} ORDER BY id")
     List<OrdManualServiceAdmission> stockReturnOriginal(@Param("order") String order);
@@ -181,5 +181,5 @@ public interface ManualAdmissionMapper extends BaseMapper<OrdManualServiceAdmiss
             @Param("row") OrdManualServiceAdmission row, @Param("expected") long expected);
 
     /** Append-only action evidence has no general update API. */
-    interface ActionMapper extends BaseMapper<OrdManualServiceAdmissionAction> {}
+    interface ActionMapper extends TradeTableMapper<OrdManualServiceAdmissionAction> {}
 }

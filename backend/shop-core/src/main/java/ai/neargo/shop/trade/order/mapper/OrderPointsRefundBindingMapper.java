@@ -1,12 +1,13 @@
 package ai.neargo.shop.trade.order.mapper;
 
+import ai.neargo.shop.common.config.TradeSqlMapper;
 import org.apache.ibatis.annotations.*;
 
 import java.util.List;
 import java.util.Map;
 
 @Mapper
-public interface OrderPointsRefundBindingMapper {
+public interface OrderPointsRefundBindingMapper extends TradeSqlMapper {
     @Select("SELECT * FROM ord_points_refund_binding WHERE after_sale_no=#{no}")
     Map<String, Object> find(String no);
 

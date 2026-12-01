@@ -14,6 +14,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
+import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -34,7 +36,8 @@ public class PayOrderBackfillJob implements JobHandler {
     private final MerchantQueryPort merchants;
     private final JdbcTemplate jdbc;
 
-    public PayOrderBackfillJob(PayOrderBackfill backfill, MerchantQueryPort merchants, JdbcTemplate jdbc) {
+    public PayOrderBackfillJob(PayOrderBackfill backfill, MerchantQueryPort merchants,
+            @Qualifier(PlatformJdbcConfiguration.TRADE_JDBC_TEMPLATE) JdbcTemplate jdbc) {
         this.backfill = backfill;
         this.merchants = merchants;
         this.jdbc = jdbc;

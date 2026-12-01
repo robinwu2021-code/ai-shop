@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.mapper;
 
+import ai.neargo.shop.common.config.TradeSqlMapper;
 import ai.neargo.shop.trade.entity.OrdIndustryFulfillment;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -17,7 +18,7 @@ import java.time.LocalDateTime;
  * <p>条件写同时刷新 {@code updated_at}（售后超时按它计时）与 {@code version}（与乐观锁的老写法互斥）。
  */
 @Mapper
-public interface StatusCasMapper {
+public interface StatusCasMapper extends TradeSqlMapper {
 
     /** 单笔完成先锁当前事实，售后占位与同订单其他写入不能穿过该串行点。 */
     @Select("SELECT * FROM ord_sub_order WHERE sub_order_no = #{no} AND deleted = 0 FOR UPDATE")

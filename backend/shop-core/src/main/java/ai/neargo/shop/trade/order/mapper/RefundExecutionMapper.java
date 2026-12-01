@@ -1,14 +1,13 @@
 package ai.neargo.shop.trade.order.mapper;
 
+import ai.neargo.shop.common.config.TradeTableMapper;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
 import org.apache.ibatis.annotations.Insert;
-import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -17,8 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Cash execution and points refund workflow share the production execution table. */
-@Mapper
-public interface RefundExecutionMapper extends BaseMapper<OrdRefundExecution> {
+public interface RefundExecutionMapper extends TradeTableMapper<OrdRefundExecution> {
     @Select("SELECT e.after_sale_no FROM ord_points_refund_execution e"
             + " JOIN ord_after_sale a ON a.after_sale_no=e.after_sale_no AND a.deleted=0 AND a.status='REFUNDING'"
             + " LEFT JOIN ord_points_refund_binding p ON p.after_sale_no=e.after_sale_no"

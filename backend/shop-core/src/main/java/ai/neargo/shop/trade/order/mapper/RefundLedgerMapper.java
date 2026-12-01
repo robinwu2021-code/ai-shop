@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.mapper;
 
+import ai.neargo.shop.common.config.TradeSqlMapper;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -10,7 +11,7 @@ import java.util.Map;
 
 /** 退款账本的条件增量（集群规则 R2）：超上限写 0 行。不动 version，与状态 CAS 互不干扰。 */
 @Mapper
-public interface RefundLedgerMapper {
+public interface RefundLedgerMapper extends TradeSqlMapper {
 
     @Update("UPDATE ord_item SET refunded_qty = refunded_qty + #{qty}, refunded_minor = refunded_minor + #{minor} "
             + "WHERE id = #{id} AND refunded_qty + #{qty} <= qty AND #{qty}>=0 AND #{minor}>=0 "

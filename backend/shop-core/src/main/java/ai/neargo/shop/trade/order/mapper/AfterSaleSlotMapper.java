@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.mapper;
 
+import ai.neargo.shop.common.config.TradeSqlMapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
@@ -9,7 +10,7 @@ import org.apache.ibatis.annotations.Update;
  * 读写都只走这里 —— 实体里故意不映射这一列（见 V406 注释）。
  */
 @Mapper
-public interface AfterSaleSlotMapper {
+public interface AfterSaleSlotMapper extends TradeSqlMapper {
 
     /** 空位或就是自己（重放）才写入；0 行 = 已有别的进行中售后 */
     @Update(

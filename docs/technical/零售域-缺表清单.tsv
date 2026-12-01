@@ -1,0 +1,120 @@
+子模块	计划步骤	旧表（代码在用，n_trade_full 无）	设计去向	去向方式	11-26 处置	交易句柄预编译失败语句数	引用文件数	引用文件
+S3	R2	usr_address	ord_address	原表	切（先修 DDL）		1	user/mapper/UserMappers
+S3	R2	trd_cart_item	ord_cart_item	原表	切（先修 DDL）	9	1	trade/mapper/TradeMappers
+S3	R2	ord_channel_quote	ord_price_quote	并入	先并再切	9	1	trade/mapper/TradeMappers
+S3	R2	ord_checkout_quote	ord_price_quote	并入	先并再切		1	trade/mapper/CheckoutMappers
+S3	R2	ord_ent_authorization	ord_price_quote_allocation	并入	先并再切	9	1	trade/mapper/TradeMappers
+S3	R2	ord_ent_order_use	ord_price_quote_allocation	并入	先并再切	10	1	trade/mapper/EntitlementOrderUseMapper
+S3	R2	ord_ent_source_decision	ord_price_quote_allocation	并入	先并再切	9	1	trade/mapper/TradeMappers
+S3	R2	ord_manual_price_adjustment	ord_price_quote_allocation	并入	先并再切	9	1	trade/mapper/PricingManualMappers
+S3	R2	ord_points_binding	ord_price_quote_allocation	并入	先留原表		2	trade/order/mapper/OrderPointsBindingMapper、trade/order/mapper/OrderPointsFactMapper
+S3	R2	ord_points_placement	ord_price_quote_allocation	并入	先留原表		1	trade/order/mapper/OrderPointsPlacementMapper
+S3	R2	ord_pricing_fee_application	ord_price_quote_allocation	并入	先并再切		2	trade/mapper/IndustryOrderAmendmentMapper、trade/mapper/PricingFeeRuleMapper
+S3	R2	ord_pricing_fee_scope	ord_price_quote_allocation	并入	先并再切		1	trade/mapper/PricingFeeRuleMapper
+S3	R2	ord_pricing_funding_source	ord_price_quote_allocation	并入	先并再切	9	1	trade/mapper/TradeMappers
+S3	R2	ful_freight_template	ord_pricing_definition	并入	先留原表		1	fulfillment/mapper/FulfillmentMappers
+S3	R2	ord_manual_price_policy	ord_pricing_definition	并入	先留原表		1	trade/mapper/PricingManualMappers
+S3	R2	ord_pricing_fee_revision	ord_pricing_definition	并入	先留原表		1	trade/mapper/PricingFeeRuleMapper
+S3	R2	ord_pricing_fee_rule	ord_pricing_definition	并入	先留原表		1	trade/mapper/PricingFeeRuleMapper
+S3	R2	ord_pricing_template	ord_pricing_definition	原表	先留原表		1	trade/mapper/TradeMappers
+S3	R2	ord_pricing_template_revision	ord_pricing_definition	并入	先留原表		1	trade/mapper/TradeMappers
+S3	R2	ord_store_pricing_config	ord_pricing_definition	并入	先留原表		1	trade/mapper/TradeMappers
+S3	R2	ord_store_pricing_revision	ord_pricing_definition	并入	先留原表		1	trade/mapper/TradeMappers
+S4	R3	ful_shortage_report	ord_after_sale	并入	先留原表		1	fulfillment/mapper/FulfillmentMappers
+S4	R3	ord_channel_after_sale	ord_after_sale	并入	先留原表		1	trade/mapper/ChannelAfterSaleMappers
+S4	R3	ord_industry_amendment	ord_after_sale	并入	先留原表		3	trade/mapper/IndustryOrderAmendmentMapper、trade/mapper/IndustryPartialFulfillmentMapper、trade/mapper/PricingFeeRuleMapper
+S4	R3	ord_points_refund_binding	ord_after_sale	并入	先留原表		4	trade/order/mapper/OrderPointsRefundBindingMapper、trade/order/mapper/RefundExecutionMapper、trade/order/mapper/RefundObligationMapper、trade/service/impl/AfterSaleServiceImpl
+S4	R3	ord_refund_execution	ord_after_sale	并入	先留原表		4	trade/mapper/CheckoutMappers、trade/order/mapper/RefundExecutionMapper、trade/port/RefundQuantityFactsPortImpl、trade/port/RefundSplitBackPortImpl
+S4	R3	ord_channel_after_sale_line	ord_after_sale_item	并入	先留原表		1	trade/mapper/ChannelAfterSaleMappers
+S4	R3	ord_industry_amendment_line	ord_after_sale_item	并入	先留原表		3	trade/mapper/IndustryOrderAmendmentMapper、trade/mapper/IndustryPartialFulfillmentMapper、trade/mapper/PricingFeeRuleMapper
+S4	R3	ord_industry_fee_line_adjustment	ord_after_sale_item	并入	先留原表		1	trade/mapper/IndustryOrderAmendmentMapper
+S4	R3	ord_industry_receivable_adjustment	ord_after_sale_item	并入	先留原表		1	trade/mapper/IndustryOrderAmendmentMapper
+S4	R3	ord_pricing_fee_advice	ord_after_sale_item	并入	先留原表		1	trade/mapper/PricingFeeRuleMapper
+S4	R3	ord_pricing_fee_reconciliation	ord_after_sale_item	并入	先留原表		1	trade/mapper/PricingFeeRuleMapper
+S4	R3	ord_card_sale_snapshot	ord_item	并入	先并再切	14	1	trade/mapper/TradeMappers
+S4	R3	ord_checkout_line	ord_item	并入	先并再切	1	3	trade/mapper/CheckoutMappers、trade/mapper/ManualAdmissionMapper、trade/mapper/ServiceExecutionMapper
+S4	R3	ord_ent_payment_seal	ord_order	并入	先并再切	9	1	trade/mapper/EntitlementPaymentSealMapper
+S4	R3	ord_checkout_payment_request	ord_payment	并入	先留原表		2	trade/mapper/CheckoutMappers、trade/mapper/ManualAdmissionMapper
+S4	R3	ord_external_certificate_use	ord_payment	并入	先留原表		1	trade/mapper/ExternalCertificateUseMapper
+S4	R3	ord_offline_record	ord_payment	原表	先留原表	1	3	platform/port/StoreRelinkHostFactsPortImpl、trade/mapper/OfflineRecordMappers、trade/mapper/PosActivitySaleMapper
+S4	R3	ord_payment_resolution	ord_payment	并入	先留原表		2	trade/mapper/ManualAdmissionMapper、trade/order/mapper/PaymentResolutionMapper
+S4	R3	ord_store_collection	ord_payment	并入	先留原表		1	trade/mapper/TradeMappers
+S4	R3	payment_collection_receipt	ord_payment	并入	先留原表		2	paybridge/PaymentCollectionProjection、paybridge/impl/PaymentCollectionServiceImpl
+S4	R3	payment_collection_stream	ord_payment	并入	先留原表		2	paybridge/PaymentCollectionProjection、paybridge/PaymentCollectionStream
+S4	R3	ord_points_refund_execution	ord_refund_obligation	并入	先留原表		4	trade/mapper/CheckoutMappers、trade/order/mapper/RefundExecutionMapper、trade/order/mapper/RefundLedgerMapper、trade/order/mapper/RefundObligationMapper
+S4	R3	ord_refund_coupon_scope	ord_refund_obligation	并入	先留原表		1	trade/order/mapper/RefundObligationMapper
+S4	R3	ord_ent_service_order	ord_sub_order	并入	先并再切	13	1	trade/mapper/EntitlementServiceOrderMapper
+S4	R3	ord_industry_order_source	ord_sub_order	并入	先并再切	11	5	paybridge/PayOrderBackfillJob、trade/mapper/PricingFeeRuleMapper、trade/mapper/TradeMappers、trade/order/mapper/StatusCasMapper、trade/order/mapper/StoreOrderMapper
+S4	R3	bty_work_order	ord_visit	并入	先并再切		1	beauty/mapper/BeautyMappers
+S5	R4	bty_service_execution_fence	ord_execution	并入	先留原表		1	beauty/mapper/BeautyMappers
+S5	R4	bty_service_submission	ord_execution	并入	先留原表		1	beauty/mapper/BeautyMappers
+S5	R4	ord_manual_service_admission	ord_execution	并入	先留原表		1	trade/mapper/ManualAdmissionMapper
+S5	R4	ord_service_execution	ord_execution	原表	切（先修 DDL）	18	1	trade/mapper/ServiceExecutionMapper
+S5	R4	ful_group_pickup	ord_fulfillment	并入	先并再切	9	1	fulfillment/mapper/FulfillmentMappers
+S5	R4	ful_verify_log	ord_fulfillment	并入	先并再切	8	1	fulfillment/mapper/FulfillmentMappers
+S5	R4	ord_channel_fulfillment_evidence	ord_fulfillment	并入	先留原表		1	trade/mapper/ChannelFulfillmentEvidenceMapper
+S5	R4	ord_industry_fulfillment	ord_fulfillment	原表	切（先修 DDL）	9	5	trade/mapper/IndustryFulfillmentMapper、trade/mapper/IndustryOrderAmendmentMapper、trade/mapper/IndustryPartialFulfillmentMapper、trade/order/mapper/StatusCasMapper、trade/order/mapper/StoreOrderMapper
+S5	R4	bty_service_task	ord_fulfillment_unit	并入	先并再切		1	beauty/mapper/BeautyMappers
+S5	R4	bty_source_allocation_guard	ord_fulfillment_unit	并入	先留原表		1	beauty/mapper/BeautyMappers
+S5	R4	bty_source_observation	ord_fulfillment_unit	并入	先留原表		1	beauty/mapper/BeautyMappers
+S5	R4	bty_trade_binding	ord_fulfillment_unit	并入	先留原表		1	beauty/mapper/BeautyMappers
+S5	R4	ord_industry_fulfillment_progress	ord_fulfillment_unit	并入	先并再切		2	trade/mapper/IndustryOrderAmendmentMapper、trade/mapper/IndustryPartialFulfillmentMapper
+S5	R4	ord_service_execution_unit	ord_fulfillment_unit	原表	切（先修 DDL）	15	1	trade/mapper/ServiceExecutionMapper
+S6	R6	ord_channel_policy	chn_connection	并入	先并再切	9	1	trade/mapper/TradeMappers
+S6	R6	ord_channel_admission_guard	chn_order	并入	先并再切	9	1	trade/mapper/TradeMappers
+S6	R6	ord_channel_import	chn_order	并入	先并再切	9	2	trade/mapper/TradeMappers、trade/order/mapper/StatusCasMapper
+S7	R5	mch_booking_hold	rsv_booking	原表	切（先修 DDL）	12	1	merchant/booking/mapper/BookingMappers
+S7	R5	mch_booking_owner	rsv_booking	并入	先留原表	1	1	merchant/booking/mapper/BookingMappers
+S7	R5	mch_resource_occupation	rsv_booking	并入	先并再切	9	1	merchant/booking/mapper/BookingMappers
+S7	R5	mch_resource_occupation_segment	rsv_booking_segment	原表	切（先修 DDL）	11	1	merchant/booking/mapper/BookingMappers
+S7	R5	mch_booking_hold_unit	rsv_booking_unit	原表	切（先修 DDL）	15	2	merchant/booking/mapper/BookingMappers、merchant/mapper/MerchantMappers
+S7	R5	mch_resource_occupation_unit	rsv_booking_unit	并入	先并再切	10	1	merchant/booking/mapper/BookingMappers
+S7	R5	mch_personnel_skill	rsv_personnel_skill	原表	切（先修 DDL）	10	2	merchant/booking/mapper/BookingMappers、merchant/service/impl/PersonnelServiceImpl
+S7	R5	mch_resource	rsv_resource	原表	切（先修 DDL）	14	1	merchant/booking/mapper/BookingMappers
+S7	R5	mch_resource_bucket	rsv_resource_bucket	原表	切（先修 DDL）	12	2	merchant/booking/mapper/BookingMappers、merchant/mapper/MerchantMappers
+S7	R5	mch_resource_occupation_bucket	rsv_resource_bucket	并入	先并再切	10	1	merchant/booking/mapper/BookingMappers
+S7	R5	mch_schedule_rule	rsv_schedule_rule	原表	切（先修 DDL）	10	1	merchant/booking/mapper/BookingMappers
+S8	R6	ful_batch	cmt_arrival_batch	原表	切（先修 DDL）	8	1	fulfillment/mapper/FulfillmentMappers
+S8	R6	pmt_period	cmt_period	原表	切（先修 DDL）	9	1	promotion/mapper/PromotionMappers
+S8	R6	mkt_quote	rfq_quote	原表	切（先修 DDL）	9	1	marketing/group/mapper/GroupMappers
+S8	R6	mkt_request	rfq_request	原表	切（先修 DDL）	9	1	marketing/group/mapper/GroupMappers
+S8	R6	mkt_request_interest	rfq_request_interest	原表	切（先修 DDL）	9	1	marketing/group/mapper/GroupMappers
+未登记	随所属步骤（审计）	ord_channel_funding_history	基础能力库统一审计	并入	非设计·代码在用·仅旧库		1	trade/mapper/TradeMappers
+未登记	随所属步骤（应用层防重）	ord_channel_preparation	不建表（下单结账的防重由应用层做）（下单结账操作）	并入	非设计·代码在用·仅旧库		1	trade/mapper/TradeMappers
+未登记	随所属步骤（应用层防重）	ord_checkout_confirmation	不建表（下单结账的防重由应用层做）	并入	非设计·代码在用·仅旧库		1	trade/mapper/CheckoutMappers
+未登记	随所属步骤（应用层防重）	ord_checkout_operation	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）	并入	非设计·代码在用·仅旧库		3	trade/mapper/CheckoutMappers、trade/mapper/ManualAdmissionMapper、trade/mapper/ServiceExecutionMapper
+未登记	随所属步骤（应用层防重）	ord_create_intent	不建表（下单结账的防重由应用层做）（下单结账操作）	并入	非设计·代码在用·仅旧库		2	trade/mapper/ManualAdmissionMapper、trade/order/mapper/CreateIntentMapper
+未登记	R4	ord_express_pickup	lgs_waybill	并入	非设计·代码在用·仅旧库		2	trade/mapper/TradeMappers、trade/order/mapper/ExpressPickupMapper
+未登记	R3	ord_food_stock_bridge_command	库存桥接指令	退役	非设计·代码在用·仅旧库		1	trade/stock/FoodStockBridgeJournal
+未登记	—（发票模块）	ord_invoice_data_fill	ivc_invoice_application	并入	非设计·代码在用·仅旧库		1	trade/mapper/TradeMappers
+未登记	—（发票模块）	ord_invoice_request	ivc_invoice_application	并入	非设计·代码在用·仅旧库		2	trade/mapper/TradeMappers、trade/order/mapper/InvoiceRequestMapper
+未登记	R2	ord_legacy_coupon_checkout	券迁入卡券的过渡表，迁完退役	退役	非设计·代码在用·仅旧库	15	2	LegacyCouponCheckoutMapper、trade/mapper/LegacyCouponCheckoutMapper
+未登记	随所属步骤（审计）	ord_manual_service_admission_action	基础能力库统一审计	并入	非设计·代码在用·仅旧库		1	trade/mapper/ManualAdmissionMapper
+未登记	随所属步骤（审计）	ord_offline_record_event	基础能力库统一审计	并入	非设计·代码在用·仅旧库		2	trade/mapper/OfflineRecordMappers、trade/mapper/PosActivitySaleMapper
+未登记	—（积分归支付库/任务库，§2.11 暂不接）	ord_points_command	任务库 job_cursor	并入	非设计·代码在用·仅旧库		1	trade/order/mapper/OrderPointsBindingMapper
+未登记	—（积分归支付库/任务库，§2.11 暂不接）	ord_points_earn_rule	pts_record	并入	非设计·代码在用·仅旧库		1	trade/order/points/earning/PointsEarningRules
+未登记	—（积分归支付库/任务库，§2.11 暂不接）	ord_points_earn_rule_revision	pts_record	并入	非设计·代码在用·仅旧库		1	trade/order/points/earning/PointsEarningRules
+未登记	—（积分归支付库/任务库，§2.11 暂不接）	ord_points_integration_policy	pts_record	并入	非设计·代码在用·仅旧库		1	trade/order/mapper/OrderPointsBindingMapper
+未登记	—（积分归支付库/任务库，§2.11 暂不接）	ord_points_recovery_cursor	任务库 job_cursor	并入	非设计·代码在用·仅旧库		1	trade/order/mapper/OrderPointsRecoveryCursorMapper
+未登记	—（积分归支付库/任务库，§2.11 暂不接）	ord_points_refund_retry	任务库 job_cursor	并入	非设计·代码在用·仅旧库		1	trade/order/mapper/OrderPointsRefundRetryMapper
+未登记	—（积分归支付库/任务库，§2.11 暂不接）	ord_points_source_counter	任务库 job_cursor	并入	非设计·代码在用·仅旧库		1	trade/order/mapper/OrderPointsFactMapper
+未登记	—（积分归支付库/任务库，§2.11 暂不接）	ord_points_source_fact	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）（来源事实即出站事件）	并入	非设计·代码在用·仅旧库		1	trade/order/mapper/OrderPointsFactMapper
+未登记	—（积分归支付库/任务库，§2.11 暂不接）	ord_points_work_cursor	任务库 job_cursor	并入	非设计·代码在用·仅旧库		1	trade/order/mapper/OrderPointsWorkCursorMapper
+未登记	R2	ord_pos_activity_line	ord_price_quote_allocation	并入	非设计·代码在用·仅旧库	1	2	PosActivitySaleMapper、trade/mapper/PosActivitySaleMapper
+未登记	R3	ord_print_fact	biz_print_fact	并入	非设计·代码在用·仅旧库		1	trade/order/printing/OrderPrintFactMapper
+未登记	随所属步骤（审计）	ord_service_execution_action	基础能力库统一审计	并入	非设计·代码在用·仅旧库		1	trade/mapper/ServiceExecutionMapper
+未登记	R3	ord_service_refund_recovery_owner	ord_service_refund_recovery_owner	保留	非设计·代码在用·仅旧库		1	paybridge/StoredValueRefundRecoveryOwner
+未登记	R4	ord_shipment	lgs_waybill（一个包裹只留一处）	并入	非设计·代码在用·仅旧库		2	trade/order/mapper/ShipmentMapper、trade/order/mapper/StatusCasMapper
+未登记	随所属步骤（审计）	ord_status_log	基础能力库统一审计	并入	非设计·代码在用·仅旧库		2	trade/mapper/TradeMappers、trade/order/mapper/OrderStatusLogMapper
+未登记	R2	pmt_user_coupon	ent_instance	并入	非设计·代码在用·仅旧库	1	1	LegacyCouponCheckoutMapper
+未登记	R2	prd_execution_retention	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	退役	非设计·代码在用·仅旧库		1	product/mapper/ProductMappers
+未登记	R2	prd_execution_retention_route	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	退役	非设计·代码在用·仅旧库		1	invbridge/mapper/ExecutionRetentionRouteMapper
+未登记	R2	prd_spec_value_usage			非设计·代码在用·仅其他旧库		1	product/service/impl/SplitSpecTemplateReads
+未登记	R2	prd_stock_alignment_batch	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	退役	非设计·代码在用·仅旧库		1	invbridge/StockAlignmentService
+未登记	R2	prd_stock_alignment_line	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	退役	非设计·代码在用·仅旧库		1	invbridge/StockAlignmentService
+未登记	R2	prd_stock_restore	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	退役	非设计·代码在用·仅旧库		1	product/mapper/StockRestoreMapper
+未登记	R2	prd_stock_sync_log	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	退役	非设计·代码在用·仅旧库		1	product/mapper/ProductMappers
+未登记	R2	prd_stock_sync_operation	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	退役	非设计·代码在用·仅旧库		1	invbridge/StockReconcileService
+未登记	R2	prd_store_stock_sync	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	退役	非设计·代码在用·仅旧库		1	product/mapper/ProductMappers
+未登记	R2	prd_topic	prd_topic	改归属	设计表·代码在用		1	product/mapper/ProductMappers
+未登记	R2	prd_topic_goods	prd_topic_goods	改归属	设计表·代码在用		1	product/mapper/ProductMappers

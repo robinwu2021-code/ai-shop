@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.mapper;
 
+import ai.neargo.shop.common.config.TradeSqlMapper;
 import ai.neargo.shop.trade.entity.OrdOrder;
 
 import org.apache.ibatis.annotations.*;
@@ -8,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 @Mapper
-public interface RefundObligationMapper {
+public interface RefundObligationMapper extends TradeSqlMapper {
     /** 状态取值（零售域状态短值换值表）：只在这里写字面量，别处引用本常量。 */
     String NOT_REQUIRED = "NOT_REQUIRED";
     String SKIPPED = "SKIPPED";
