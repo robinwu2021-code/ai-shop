@@ -48,14 +48,17 @@ public class InvManagedServiceImpl implements InvManagedService {
     private static final Set<String> TRACKED_TYPES = Set.of(PrdGoods.TYPE_NORMAL, PrdGoods.TYPE_FRESH);
 
     private final CategoryService categoryService;
+    private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
     private final EntityCategoryInvMapper categoryInvMapper;
     private final GoodsMapper goodsMapper;
     private final SkuMapper skuMapper;
     private final OutboxEventBus events;
 
-    public InvManagedServiceImpl(CategoryService categoryService, EntityCategoryInvMapper categoryInvMapper,
+    public InvManagedServiceImpl(CategoryService categoryService,
+                                 ai.neargo.shop.product.service.CategoryTreeService categoryTrees, EntityCategoryInvMapper categoryInvMapper,
                                  GoodsMapper goodsMapper, SkuMapper skuMapper, OutboxEventBus events) {
         this.categoryService = categoryService;
+        this.categoryTrees = categoryTrees;
         this.categoryInvMapper = categoryInvMapper;
         this.goodsMapper = goodsMapper;
         this.skuMapper = skuMapper;
@@ -140,7 +143,7 @@ public class InvManagedServiceImpl implements InvManagedService {
     public List<CategorySetting> categorySettings(String entityNo, Collection<String> categoryNos) {
         Map<String, Boolean> rows = categoryRows(entityNo);
         Map<String, String> names = new HashMap<>();
-        collectNames(categoryService.tree(), names);
+        collectNames(categoryTrees.tree(), names);
         Map<String, Long> counts = new HashMap<>();
         for (PrdGoods g : goodsOfEntity(entityNo)) {
             if (g.getCategoryNo() != null) {

@@ -42,14 +42,14 @@ import java.util.Map;
 @Validated
 public class OpsCategoryPolicyController {
 
-    private final CategoryService categoryService;
+    private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
     private final CategoryMapper categoryMapper;
     private final AuditLogPort auditLogPort;
 
-    public OpsCategoryPolicyController(CategoryService categoryService,
+    public OpsCategoryPolicyController(ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
                                        CategoryMapper categoryMapper,
                                        AuditLogPort auditLogPort) {
-        this.categoryService = categoryService;
+        this.categoryTrees = categoryTrees;
         this.categoryMapper = categoryMapper;
         this.auditLogPort = auditLogPort;
     }
@@ -116,7 +116,7 @@ public class OpsCategoryPolicyController {
      * 两页并排放着，行不一样多的话，运营会以为哪一页漏了类目。
      */
     private void forEachLeaf(java.util.function.BiConsumer<CategoryVO, CategoryVO> fn) {
-        for (CategoryVO lv1 : categoryService.tree()) {
+        for (CategoryVO lv1 : categoryTrees.tree()) {
             for (CategoryVO lv2 : lv1.children()) {
                 fn.accept(lv1, lv2);
             }

@@ -359,10 +359,10 @@ class StoreCategoryFlowTest {
     }
 
     @Autowired
-    private ai.neargo.shop.product.service.CategoryService categoryService;
+    private ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
 
     private String platformName(String categoryNo) {
-        for (var lv1 : categoryService.tree()) {
+        for (var lv1 : categoryTrees.tree()) {
             for (var lv2 : lv1.children()) {
                 if (categoryNo.equals(lv2.categoryNo())) {
                     return lv2.name();

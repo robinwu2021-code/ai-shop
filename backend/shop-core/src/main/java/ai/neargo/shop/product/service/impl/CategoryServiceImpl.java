@@ -60,31 +60,6 @@ public class CategoryServiceImpl implements CategoryService {
     }
 
     @Override
-    /**
-     * 平台类目树，@Cacheable("categoryTree")：所有人读同一份、运营偶尔动一次 ——
-     * 缓存收益最高的一类。失效在 save/archive/unarchive 上（@CacheEvict allEntries），
-     * 30s TTL 只兜失效链路万一漏了。cache 名的常量在 shop-app 的 CacheConfig ——
-     * 这里写字面量是因为 core 不该反向依赖装配层。
-     */
-    @org.springframework.cache.annotation.Cacheable("categoryTree")
-    public List<CategoryVO> tree() {
-        // 一次查全量再在内存里建树：类目通常几十条，三次分层查询反而更慢
-        List<PrdCategory> all = categoryMapper.selectList(Wrappers.<PrdCategory>lambdaQuery()
-                .eq(PrdCategory::getStatus, ACTIVE)
-                .orderByAsc(PrdCategory::getSort));
-
-        Map<String, List<PrdCategory>> byParent = all.stream()
-                .filter(c -> c.getParentNo() != null && !c.getParentNo().isBlank())
-                .collect(Collectors.groupingBy(PrdCategory::getParentNo));
-
-        return all.stream()
-                .filter(c -> c.getParentNo() == null || c.getParentNo().isBlank())
-                .sorted(Comparator.comparingInt(c -> nz(c.getSort())))
-                .map(c -> toVO(c, byParent))
-                .toList();
-    }
-
-    @Override
     public String requiredCodeOf(String categoryNo) {
         if (categoryNo == null || categoryNo.isBlank()) {
             return null;
@@ -336,16 +311,6 @@ public class CategoryServiceImpl implements CategoryService {
         Long n = goodsMapper.selectCount(Wrappers.<PrdGoods>lambdaQuery()
                 .eq(PrdGoods::getCategoryNo, categoryNo));
         return n == null ? 0 : n.intValue();
-    }
-
-    private CategoryVO toVO(PrdCategory c, Map<String, List<PrdCategory>> byParent) {
-        List<CategoryVO> children = byParent.getOrDefault(c.getCategoryNo(), List.of()).stream()
-                .sorted(Comparator.comparingInt(x -> nz(x.getSort())))
-                .map(x -> toVO(x, byParent))
-                .toList();
-        return new CategoryVO(c.getCategoryNo(), c.getParentNo(), nz(c.getLevel()),
-                c.getName(), c.getIcon(), nz(c.getSort()), c.getTemplate(),
-                blankToNull(c.getRequiredCode()), readList(c.getQualificationRequired()), children);
     }
 
     private OpsCategoryVO toOpsVO(PrdCategory c, int skuCount) {

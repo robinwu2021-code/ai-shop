@@ -25,7 +25,7 @@ class BizGoodsParseTextTest {
         // parseText 一个依赖都不碰（只调静态规则 parser），全 mock 即可
         return new BizGoodsController(
                 mock(ai.neargo.shop.product.service.MerchantGoodsService.class),
-                mock(ai.neargo.shop.product.service.CategoryService.class),
+                mock(ai.neargo.shop.product.service.CategoryTreeService.class),
                 mock(ai.neargo.shop.spi.product.GoodsVisionPort.class),
                 mock(ai.neargo.shop.product.service.SpuStdService.class),
                 mock(ai.neargo.shop.product.service.SpecLibraryService.class),
@@ -84,7 +84,7 @@ class BizGoodsParseTextTest {
                 List.of("新疆维吾尔自治区", "西藏自治区", "海南省"), 0.9));
         var controller = new BizGoodsController(
                 mock(ai.neargo.shop.product.service.MerchantGoodsService.class),
-                mock(ai.neargo.shop.product.service.CategoryService.class),
+                mock(ai.neargo.shop.product.service.CategoryTreeService.class),
                 vision,
                 mock(ai.neargo.shop.product.service.SpuStdService.class),
                 mock(ai.neargo.shop.product.service.SpecLibraryService.class),
@@ -123,7 +123,7 @@ class BizGoodsParseTextTest {
                                                      ai.neargo.shop.product.service.SpecLibraryService lib) {
         return new BizGoodsController(
                 mock(ai.neargo.shop.product.service.MerchantGoodsService.class),
-                mock(ai.neargo.shop.product.service.CategoryService.class),
+                mock(ai.neargo.shop.product.service.CategoryTreeService.class),
                 vision,
                 mock(ai.neargo.shop.product.service.SpuStdService.class),
                 lib,

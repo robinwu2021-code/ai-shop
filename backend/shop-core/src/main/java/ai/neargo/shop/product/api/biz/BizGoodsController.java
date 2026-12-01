@@ -35,12 +35,12 @@ public class BizGoodsController {
     /** 规格库：商家自定义规格落在这里（V195 的 MERCHANT 覆盖层） */
     private final ai.neargo.shop.product.service.SpecLibraryService specLibrary;
     private final ai.neargo.shop.product.service.GoodsRevisionService revisionService;
-    private final ai.neargo.shop.product.service.CategoryService categoryService;
+    private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
     private final ai.neargo.shop.spi.product.GoodsVisionPort vision;
     private final ai.neargo.shop.product.service.SpuStdService spuStdService;
 
     public BizGoodsController(MerchantGoodsService goodsService,
-                              ai.neargo.shop.product.service.CategoryService categoryService,
+                              ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
                               ai.neargo.shop.spi.product.GoodsVisionPort vision,
                               ai.neargo.shop.product.service.SpuStdService spuStdService,
                               ai.neargo.shop.product.service.SpecLibraryService specLibrary,
@@ -48,7 +48,7 @@ public class BizGoodsController {
         this.revisionService = revisionService;
         this.specLibrary = specLibrary;
         this.goodsService = goodsService;
-        this.categoryService = categoryService;
+        this.categoryTrees = categoryTrees;
         this.vision = vision;
         this.spuStdService = spuStdService;
     }
@@ -76,7 +76,7 @@ public class BizGoodsController {
      */
     @GetMapping("/biz/category/tree")
     public List<ai.neargo.shop.product.dto.CategoryVO> categoryTree() {
-        return categoryService.tree();
+        return categoryTrees.tree();
     }
 
     /**
@@ -623,7 +623,7 @@ public class BizGoodsController {
          * 叶子的 children 是空列表不是 null（见 CategoryVO 注释），所以不必判空。
          */
         var categories = new java.util.LinkedHashMap<String, String>();
-        for (var lv1 : categoryService.tree()) {
+        for (var lv1 : categoryTrees.tree()) {
             for (var lv2 : lv1.children()) {
                 if (lv2.children().isEmpty()) {
                     categories.put(lv2.categoryNo(), lv1.name() + "/" + lv2.name());
@@ -672,7 +672,7 @@ public class BizGoodsController {
     private String categoryPath(String categoryNo) {
         String category = "";
         if (categoryNo != null && !categoryNo.isBlank()) {
-            for (var lv1 : categoryService.tree()) {
+            for (var lv1 : categoryTrees.tree()) {
                 for (var lv2 : lv1.children()) {
                     if (lv2.categoryNo().equals(categoryNo)) {
                         category = lv1.name() + "/" + lv2.name();

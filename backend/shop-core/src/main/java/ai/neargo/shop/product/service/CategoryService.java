@@ -7,11 +7,8 @@ import ai.neargo.shop.product.dto.OpsCategoryVO;
 
 import java.util.List;
 
-/** 类目树（[API 清单 §2.3]）。{@link #tree()} 游客可访问，其余是平台端维护接口。 */
+/** 平台类目的维护与查询（[API 清单 §2.3]）。类目树的读取在 {@link CategoryTreeService}（门店交易库生成 Mapper）。 */
 public interface CategoryService {
-
-    /** 三级树，一次返回全量 —— 类目数量有限且极少变动，分层拉取只会让分类页多两次请求。 */
-    List<CategoryVO> tree();
 
     /**
      * 经营该类目所需的经营类目编码。**空/null = 无门槛**。

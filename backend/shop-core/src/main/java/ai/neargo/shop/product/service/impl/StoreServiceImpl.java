@@ -40,18 +40,18 @@ public class StoreServiceImpl implements StoreService {
     /** 门店货架：店主排的顺序与改的名字，买家侧的类目行按它来 */
     private final ai.neargo.shop.spi.user.StoreCategoryPort storeCategoryPort;
     /** 类目名兜底：店主没改显示名时用平台类目名 */
-    private final ai.neargo.shop.product.service.CategoryService categoryService;
+    private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
     private final ai.neargo.shop.spi.user.StoreDirectoryPort storeDirectory;
 
     public StoreServiceImpl(MerchantQueryPort merchantPort, GoodsQueryPort goodsPort,
                             GoodsService goodsService, StoreHistoryPort historyPort,
                             CartWritePort cartPort,
                             ai.neargo.shop.spi.user.StoreCategoryPort storeCategoryPort,
-                            ai.neargo.shop.product.service.CategoryService categoryService,
+                            ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
                             ai.neargo.shop.spi.user.StoreDirectoryPort storeDirectory) {
         this.storeDirectory = storeDirectory;
         this.storeCategoryPort = storeCategoryPort;
-        this.categoryService = categoryService;
+        this.categoryTrees = categoryTrees;
         this.merchantPort = merchantPort;
         this.goodsPort = goodsPort;
         this.goodsService = goodsService;
@@ -173,7 +173,7 @@ public class StoreServiceImpl implements StoreService {
                 storeNo == null ? List.of() : storeCategoryPort.shelvesOf(storeNo);
 
         Map<String, String> platformNames = new java.util.LinkedHashMap<>();
-        for (var lv1 : categoryService.tree()) {
+        for (var lv1 : categoryTrees.tree()) {
             for (var lv2 : lv1.children()) {
                 platformNames.put(lv2.categoryNo(), lv2.name());
             }

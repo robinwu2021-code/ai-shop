@@ -547,7 +547,7 @@ portal.internal.OpsKitWebhookEndpoint	shop-gateway	基座	44	1	1			0	否
 portal.link.StoreShortLinkController	shop-gateway	基座	118	1	1		StoreCodeService	0	否	
 portal.mp.MpAvatarController	shop-gateway	基座	127	1	1		MediaStore MediaUploadService UserService	0	是	
 portal.mp.MpBatchController	shop-gateway	基座	34	1	1		PeriodService	0	是	R6
-portal.mp.MpCatalogController	shop-gateway	基座	450	24	19		CategoryService CommunityService GoodsFavoriteService GoodsService MerchantService OpsService RegionService StoreCodeService StoreFavoriteService UserLocationService	0	是	P1,R6,T8
+portal.mp.MpCatalogController	shop-gateway	基座	450	24	19		CategoryTreeService CommunityService GoodsFavoriteService GoodsService MerchantService OpsService RegionService StoreCodeService StoreFavoriteService UserLocationService	0	是	P1,R6,T8
 portal.mp.MpCouponCenterController	shop-gateway	基座	142	4	4		CouponBestAppService CouponService GoodsQueryPort LegacyCouponWalletProjectionService MerchantQueryPort	0	是	P1,R2f
 portal.mp.MpEntitlementAuthorizationController	shop-gateway	基座	38	1	1		EntitlementCheckoutCoordinator	0	是	
 portal.mp.MpEntitlementController	shop-gateway	基座	122	10	7		ActivityBenefitCoordinator EntitlementCodeAppService EntitlementQueryPort	0	否	
@@ -617,7 +617,7 @@ portal.ops.pay.OpsSettleInvoiceController	shop-gateway	基座	68	3	1		OpsSettleI
 portal.ops.pay.OpsSettleStatsController	shop-gateway	基座	53	1	1		OpsSettleStatsAppService	0	是	
 portal.ops.pay.OpsWithdrawController	shop-gateway	基座	66	2	1		OpsWithdrawAppService	0	否	
 printing.api.internal.InternalPrintController	shop-gateway	基座	179	15	15		PrintPort PrintService	0	否	
-product.api.biz.BizGoodsController	shop-core	基座	1112	37	30		CategoryService GoodsRevisionService GoodsVisionPort MerchantGoodsService SpecLibraryService SpuStdService	15	是	P1,T8
+product.api.biz.BizGoodsController	shop-core	基座	1112	37	30		CategoryTreeService GoodsRevisionService GoodsVisionPort MerchantGoodsService SpecLibraryService SpuStdService	15	是	P1,T8
 product.api.biz.BizGoodsPricingPolicyController	shop-core	基座	43	2	1		GoodsPricingPolicyAccessPolicy GoodsPricingPolicyService	2	是	P1
 product.api.biz.BizReviewController	shop-core	基座	81	5	4		ReviewService	0	是	P1
 product.api.biz.BizSkuIdentityController	shop-core	基座	98	4	3		SkuIdentityService	0	是	P1
@@ -625,7 +625,7 @@ product.api.biz.BizStoreSalesCatalogController	shop-core	基座	61	2	2		StoreDir
 product.api.mp.MpReviewController	shop-core	基座	71	3	2		ReviewService	0	是	P1
 product.api.mp.MpTopicController	shop-core	基座	49	2	2		TopicService	0	是	P1,R2f
 product.api.ops.OpsCategoryController	shop-core	基座	108	5	4		AuditLogPort CategoryService	0	否	
-product.api.ops.OpsCategoryPolicyController	shop-core	基座	135	2	1	CategoryMapper	AuditLogPort CategoryService	0	是	P1
+product.api.ops.OpsCategoryPolicyController	shop-core	基座	135	2	1	CategoryMapper	AuditLogPort CategoryTreeService	0	是	P1
 product.api.ops.OpsGoodsController	shop-core	基座	128	6	5		AuditLogPort MerchantGoodsService	0	是	P1
 product.api.ops.OpsProductStatsController	shop-core	基座	38	1	1		ProductStatsService	0	是	P1
 product.api.ops.OpsReviewController	shop-core	基座	143	6	5		AuditLogPort ReviewService SettingPort	0	是	P1

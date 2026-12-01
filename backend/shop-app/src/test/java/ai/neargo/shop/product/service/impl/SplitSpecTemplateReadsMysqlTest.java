@@ -81,7 +81,7 @@ class SplitSpecTemplateReadsMysqlTest {
             var values = template.getMapper(SpecValueMapper.class);
             var categories = mock(CategoryService.class);
             when(categories.categoryTypeOf("CAT")).thenReturn("NORMAL");
-            var library = new SpecLibraryServiceImpl(dims, values, null, categories, null, null, null, null);
+            var library = new SpecLibraryServiceImpl(dims, values, null, categories, null, null, null, null, null);
             var reader = new SplitSpecTemplateReads(source);
             ReflectionTestUtils.setField(library, "splitReads", reader);
             var row = library.templatesForCategory("MYSHOP", "CAT").getFirst();

@@ -53,6 +53,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     @Autowired(required = false)
     private SplitSpecTemplateReads splitReads;
     private final CategoryService categoryService;
+    private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
     /** 合并值时要改写 SKU 快照 —— 那是「跨店可比」真正的落点 */
     private final SkuMapper skuMapper;
     /** 统计「这个维度用在几件商品上」—— 停用前要知道自己在动多大范围 */
@@ -66,6 +67,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     public SpecLibraryServiceImpl(SpecDimMapper dimMapper, SpecValueMapper valueMapper,
                                   SpecUsageMapper usageMapper,
                                   CategoryService categoryService,
+                                  ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
                                   SkuMapper skuMapper,
                                   ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper,
                                   ai.neargo.shop.spi.user.StoreCategoryPort storeCategoryPort,
@@ -78,6 +80,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         this.valueMapper = valueMapper;
         this.usageMapper = usageMapper;
         this.categoryService = categoryService;
+        this.categoryTrees = categoryTrees;
     }
 
     @Override
@@ -557,7 +560,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         Map<String, Map<String, List<PrdSpecUsage>>> subsetsByCat = new LinkedHashMap<>();
 
         List<CategorySpecVO> out = new ArrayList<>();
-        for (CategoryVO lv1 : categoryService.tree()) {
+        for (CategoryVO lv1 : categoryTrees.tree()) {
             for (CategoryVO lv2 : lv1.children()) {
                 String catNo = lv2.categoryNo();
                 List<PrdSpecUsage> binds = byCat.getOrDefault(catNo, List.of()).stream()
@@ -1369,7 +1372,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
 
     /** 平台类目名。树是缓存友好的读，一次遍历比为一个名字多开一条 mapper 路径干净 */
     private String categoryNameOf(String categoryNo) {
-        for (CategoryVO lv1 : categoryService.tree()) {
+        for (CategoryVO lv1 : categoryTrees.tree()) {
             if (lv1.categoryNo().equals(categoryNo)) {
                 return lv1.name();
             }

@@ -31,6 +31,9 @@ class CacheWiringTest {
     private CategoryService categoryService;
 
     @Autowired
+    private ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
+
+    @Autowired
     private CacheManager cacheManager;
 
     @Autowired
@@ -43,10 +46,10 @@ class CacheWiringTest {
         assertThat(cache).as("categoryTree 缓存区必须存在（CacheConfig 注册的两个之一）").isNotNull();
         cache.clear();
 
-        assertThat(org.springframework.aop.support.AopUtils.isAopProxy(categoryService))
-                .as("categoryService 必须是代理 —— 不是的话 @Cacheable 根本没人拦")
+        assertThat(org.springframework.aop.support.AopUtils.isAopProxy(categoryTrees))
+                .as("categoryTrees 必须是代理 —— 不是的话 @Cacheable 根本没人拦")
                 .isTrue();
-        categoryService.tree();
+        categoryTrees.tree();
         assertThat(cache.get(SimpleKey.EMPTY))
                 .as("调过 tree() 之后缓存该有值 —— 为空说明 @Cacheable 没接上（代理没生效或注解被删）")
                 .isNotNull();

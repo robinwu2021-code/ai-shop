@@ -326,6 +326,7 @@ CREATE TABLE IF NOT EXISTS prd_sku_barcode (
   source varchar(16) DEFAULT NULL,
   status varchar(10) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
   created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   created_by varchar(64) DEFAULT NULL,
   updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),

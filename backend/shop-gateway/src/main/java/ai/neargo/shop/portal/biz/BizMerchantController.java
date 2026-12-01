@@ -90,7 +90,7 @@ public class BizMerchantController {
     /** 资质：商家自己传证、看有效期、看这张证能解锁哪几类 */
     private final ai.neargo.shop.merchant.service.MerchantGovernService governService;
     /** 类目树：把门槛码翻成商家看得懂的类目名（跨域拼接放应用层） */
-    private final ai.neargo.shop.product.service.CategoryService categoryService;
+    private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
     /** 无证照快速开店：建占位主体 + 默认门店，不进审核队列 */
     private final MerchantAdminPort merchantAdminPort;
     /** 多证照：本次操作作用在哪张证照上，唯一判定点（见 {@code requireOwned}） */
@@ -125,7 +125,7 @@ public class BizMerchantController {
                                  CommunityQueryPort communityQueryPort,
                                  StoreCategoryService storeCategoryService,
                                  ai.neargo.shop.merchant.service.MerchantGovernService governService,
-                                 ai.neargo.shop.product.service.CategoryService categoryService,
+                                 ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
                                  MerchantAdminPort merchantAdminPort,
                                  ai.neargo.shop.merchant.service.MerchantEntityService entityService,
                                  ai.neargo.shop.user.service.StoreFavoriteService storeFavoriteService) {
@@ -134,7 +134,7 @@ public class BizMerchantController {
         this.markets = markets;
         this.storeFavoriteService = storeFavoriteService;
         this.entityService = entityService;
-        this.categoryService = categoryService;
+        this.categoryTrees = categoryTrees;
         this.merchantAdminPort = merchantAdminPort;
         this.governService = governService;
         this.storeCategoryService = storeCategoryService;
@@ -650,7 +650,7 @@ public class BizMerchantController {
          * 只给码名的话，四条「食品经营许可证」在界面上一模一样，他分不出自己缺的是哪一类。
          */
         Map<String, List<String>> namesByCode = new java.util.LinkedHashMap<>();
-        for (var lv1 : categoryService.tree()) {
+        for (var lv1 : categoryTrees.tree()) {
             for (var lv2 : lv1.children()) {
                 String code = lv2.requiredCode();
                 if (code != null && !code.isBlank()) {

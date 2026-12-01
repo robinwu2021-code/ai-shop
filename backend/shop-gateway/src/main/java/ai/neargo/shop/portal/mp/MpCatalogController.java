@@ -6,7 +6,7 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.CategoryVO;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.dto.SkuPriceVO;
-import ai.neargo.shop.product.service.CategoryService;
+import ai.neargo.shop.product.service.CategoryTreeService;
 import ai.neargo.shop.product.service.GoodsService;
 import ai.neargo.shop.community.dto.CommunityVO;
 import ai.neargo.shop.community.dto.RegionOptionVO;
@@ -44,7 +44,7 @@ public class MpCatalogController {
     private final CommunityService communityService;
     private final GoodsService goodsService;
     private final MerchantService merchantService;
-    private final CategoryService categoryService;
+    private final CategoryTreeService categoryTrees;
     private final ai.neargo.shop.platform.OpsService opsService;
     private final ai.neargo.shop.platform.RegionService regionService;
     private final ai.neargo.shop.product.service.GoodsFavoriteService goodsFavoriteService;
@@ -55,7 +55,7 @@ public class MpCatalogController {
     private final ai.neargo.shop.user.service.UserLocationService userLocationService;
 
     public MpCatalogController(CommunityService communityService, GoodsService goodsService,
-                               MerchantService merchantService, CategoryService categoryService,
+                               MerchantService merchantService, CategoryTreeService categoryTrees,
                                ai.neargo.shop.platform.OpsService opsService,
                                ai.neargo.shop.platform.RegionService regionService,
                                ai.neargo.shop.product.service.GoodsFavoriteService goodsFavoriteService,
@@ -65,7 +65,7 @@ public class MpCatalogController {
         this.communityService = communityService;
         this.goodsService = goodsService;
         this.merchantService = merchantService;
-        this.categoryService = categoryService;
+        this.categoryTrees = categoryTrees;
         this.opsService = opsService;
         this.goodsFavoriteService = goodsFavoriteService;
         this.regionService = regionService;
@@ -261,7 +261,7 @@ public class MpCatalogController {
 
     @GetMapping("/mp/category/tree")
     public List<CategoryVO> categoryTree() {
-        return categoryService.tree();
+        return categoryTrees.tree();
     }
 
     @GetMapping("/mp/goods/{goodsNo}/sku-price")

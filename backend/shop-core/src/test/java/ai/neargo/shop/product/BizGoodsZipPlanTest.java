@@ -30,7 +30,7 @@ class BizGoodsZipPlanTest {
     private BizGoodsController controller() {
         return new BizGoodsController(
                 mock(ai.neargo.shop.product.service.MerchantGoodsService.class),
-                mock(ai.neargo.shop.product.service.CategoryService.class),
+                mock(ai.neargo.shop.product.service.CategoryTreeService.class),
                 vision,
                 mock(ai.neargo.shop.product.service.SpuStdService.class),
                 mock(ai.neargo.shop.product.service.SpecLibraryService.class),

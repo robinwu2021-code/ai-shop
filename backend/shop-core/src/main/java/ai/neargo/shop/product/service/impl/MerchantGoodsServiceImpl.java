@@ -137,6 +137,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
     private final ai.neargo.shop.product.service.GoodsRevisionService revisions;
 
     private final ai.neargo.shop.product.service.CategoryService categoryService;
+    private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
 
     /** 标准品：引用建品时用它把类目与 optionCode 拉回权威值 */
     private final ai.neargo.shop.product.service.SpuStdService spuStdService;
@@ -185,6 +186,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
             ai.neargo.shop.product.mapper.ProductMappers.GoodsRevisionMapper revisionMapper,
             ai.neargo.shop.spi.user.AdmissionPort admissionPort,
             ai.neargo.shop.product.service.CategoryService categoryService,
+            ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
             ai.neargo.shop.product.service.SpuStdService spuStdService,
             ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper storeSkuMapper,
             ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper storeGoodsMapper,
@@ -207,6 +209,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
         this.storeSkuMapper = storeSkuMapper;
         this.storeGoodsMapper = storeGoodsMapper;
         this.categoryService = categoryService;
+        this.categoryTrees = categoryTrees;
         this.spuStdService = spuStdService;
         this.merchantPort = merchantPort;
         this.switchPort = switchPort;
@@ -1825,7 +1828,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
     }
 
     private String categoryNameOf(String categoryNo) {
-        for (var lv1 : categoryService.tree()) {
+        for (var lv1 : categoryTrees.tree()) {
             if (categoryNo.equals(lv1.categoryNo())) {
                 return lv1.name();
             }
