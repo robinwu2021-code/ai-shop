@@ -870,11 +870,12 @@ def main():
             ('fnb_', 'food.mapper.FoodMappers', 'IndustryTableMapper'), ('bty_', 'beauty.mapper.BeautyMappers', 'IndustryTableMapper'),
             ('ind_', 'industry.mapper.IndustryMappers', 'IndustryTableMapper')]
     camel = lambda t: ''.join(x.capitalize() for x in t.split('_'))
-    rows = [['设计表', '设计库', '现有Mapper（(SQL)=手写SQL读写）', '现有句柄', '目标实体', '目标Mapper', '目标句柄', '状态', '方案']]
+    rows = [['设计表', '设计库', '现有Mapper（(SQL)=手写SQL读写）', '现有句柄', '目标实体', '目标Mapper', '目标句柄', '状态', '方案', '已生成（M0，store 包）']]
     for tb, db in sorted(design.items()):
         if db not in ('n_trade', 'n_industry'):
             continue
-        cur = sorted(used_tables.get(tb, set()))
+        gen = sorted(m for m in used_tables.get(tb, set()) if m.startswith('ai.neargo.shop.store.'))
+        cur = sorted(m for m in used_tables.get(tb, set()) if not m.startswith('ai.neargo.shop.store.'))
         coll = next((c for c in COLL if tb.startswith(c[0])), None)
         obj = camel(tb[len(coll[0]):]) if coll else camel(tb)
         tgt_mapper = f'{coll[1]}.{obj}Mapper' if coll else ''
@@ -900,7 +901,7 @@ def main():
         if plan == 'B2':
             plan = 'T6,B2'
         rows.append([tb, db, ' '.join(types[m].fqn.replace('ai.neargo.shop.', '') + ('' if m in owners else '(SQL)') for m in cur), ','.join(hs), camel(tb),
-                     tgt_mapper, tgt_handle, state, plan])
+                     tgt_mapper, tgt_handle, state, plan, ' '.join(types[m].fqn.replace('ai.neargo.shop.', '') for m in gen)])
     outputs['target-mappers.tsv'] = rows
 
     # 汇总给 README

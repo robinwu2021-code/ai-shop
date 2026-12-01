@@ -197,32 +197,32 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 ## 4 现有服务 → 目标 Mapper（迁移依赖）
 
-现有服务里直接碰交易表的 314 个；重写时它们要改用的目标 Mapper 与要搬走的旧表见 [service-migration.tsv](service-migration.tsv)。按目标 Mapper 看（被多少个现有服务依赖，即迁移面）：
+现有服务里直接碰交易表的 333 个；重写时它们要改用的目标 Mapper 与要搬走的旧表见 [service-migration.tsv](service-migration.tsv)。按目标 Mapper 看（被多少个现有服务依赖，即迁移面）：
 
 | 目标 Mapper | 表 | 依赖它的现有服务数 | 其中最大的 |
 |---|---|---:|---|
 | `OrderMappers.SubOrderMapper` | `ord_sub_order` | 106 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`AfterSaleServiceImpl`(2038) |
-| `OrderMappers.ItemMapper` | `ord_item` | 74 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`AfterSaleServiceImpl`(2038) |
+| `OrderMappers.ItemMapper` | `ord_item` | 91 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`AfterSaleServiceImpl`(2038) |
 | `OrderMappers.OrderMapper` | `ord_order` | 71 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`MerchantOrderServiceImpl`(1674) |
 | `AfterSaleMappers.AfterSaleMapper` | `ord_after_sale` | 59 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`AfterSaleServiceImpl`(2038) |
+| `PaymentMappers.PaymentMapper` | `ord_payment` | 57 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`MerchantOrderServiceImpl`(1674) |
 | `FulfillmentMappers.FulfillmentMapper` | `ord_fulfillment` | 48 | `OrderServiceImpl`(5802)、`AfterSaleServiceImpl`(2038)、`MerchantOrderServiceImpl`(1674) |
 | `GoodsMappers.GoodsMapper` | `prd_goods` | 38 | `MerchantGoodsServiceImpl`(4352)、`SpecLibraryServiceImpl`(1863)、`GoodsServiceImpl`(1019) |
+| `ChannelMappers.OrderMapper` | `chn_order` | 35 | `CheckoutServiceImpl`(2047)、`MerchantOrderServiceImpl`(1674)、`IndustryFulfillmentServiceImpl`(1280) |
 | `GoodsMappers.SkuMapper` | `prd_sku` | 31 | `MerchantGoodsServiceImpl`(4352)、`SpecLibraryServiceImpl`(1863)、`ConfigRevisionServiceImpl`(1045) |
 | `CatalogMappers.StoreSkuMapper` | `prd_store_sku` | 25 | `MerchantGoodsServiceImpl`(4352)、`SpecLibraryServiceImpl`(1863)、`GoodsServiceImpl`(1019) |
 | `AfterSaleMappers.AfterSaleItemMapper` | `ord_after_sale_item` | 23 | `CheckoutServiceImpl`(2047)、`KitchenTaskServiceImpl`(1851)、`IndustryFulfillmentServiceImpl`(1280) |
 | `VisitMappers.VisitLineMapper` | `ord_visit_line` | 21 | `KitchenTaskServiceImpl`(1851)、`DiningOrderServiceImpl`(1732)、`CheckServiceImpl`(1693) |
 | `QuoteMappers.PriceQuoteAllocationMapper` | `ord_price_quote_allocation` | 19 | `PointsOrderPlacementCoordinatorImpl`(675)、`StoreOrderServiceImpl`(599)、`EntitlementServiceOrderServiceImpl`(431) |
-| `ChannelMappers.OrderMapper` | `chn_order` | 17 | `MerchantOrderServiceImpl`(1674)、`IndustryFulfillmentServiceImpl`(1280)、`RetailChannelOrderServiceImpl`(982) |
-| `PaymentMappers.PaymentMapper` | `ord_payment` | 15 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`ManualServiceAdmissionServiceImpl`(1203) |
+| `ChannelMappers.ResourceMappingMapper` | `chn_resource_mapping` | 14 | `ChannelRedemptionServiceImpl`(1392)、`ChannelAvailabilityServiceImpl`(1057)、`ConfigRevisionServiceImpl`(1045) |
 | `AfterSaleMappers.RefundObligationMapper` | `ord_refund_obligation` | 14 | `CheckoutServiceImpl`(2047)、`ManualServiceAdmissionServiceImpl`(1203)、`ChannelAfterSaleServiceImpl`(1158) |
-| `ChannelMappers.ResourceMappingMapper` | `chn_resource_mapping` | 13 | `ChannelRedemptionServiceImpl`(1392)、`ChannelAvailabilityServiceImpl`(1057)、`ConfigRevisionServiceImpl`(1045) |
 | `QuoteMappers.PriceQuoteMapper` | `ord_price_quote` | 13 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`GroupServiceImpl`(1245) |
 | `CatalogMappers.StockLockMapper` | `prd_stock_lock` | 13 | `MerchantGoodsServiceImpl`(4352)、`ExecutionStockRetentionCoordinatorImpl`(765)、`StockPortImpl`(631) |
 | `OrderMappers.CartMapper` | `ord_cart` | 11 | `KitchenTaskServiceImpl`(1851)、`DiningOrderServiceImpl`(1732)、`CheckServiceImpl`(1693) |
 | `SpecMappers.SpecDimMapper` | `prd_spec_dim` | 11 | `SpecLibraryServiceImpl`(1863)、`ConfigRevisionServiceImpl`(1045)、`RecipeServiceImpl`(579) |
 | `BookingMappers.BookingUnitMapper` | `rsv_booking_unit` | 10 | `PersonnelServiceImpl`(561)、`ResourceCommandServiceImpl`(534)、`ResourceBookingServiceImpl`(471) |
+| `ChannelMappers.AccountMapper` | `chn_account` | 9 | `ChannelAuthorizationServiceImpl`(1016)、`ChannelConnectionServiceImpl`(769)、`CatalogPersistence`(679) |
 | `BookingMappers.ResourceBucketMapper` | `rsv_resource_bucket` | 9 | `PersonnelServiceImpl`(561)、`ResourceBookingServiceImpl`(471)、`ScheduleServiceImpl`(358) |
-| `ChannelMappers.AccountMapper` | `chn_account` | 8 | `ChannelAuthorizationServiceImpl`(1016)、`ChannelConnectionServiceImpl`(769)、`CatalogPersistence`(679) |
 | `SpecMappers.SpecValueMapper` | `prd_spec_value` | 8 | `SpecLibraryServiceImpl`(1863)、`ConfigRevisionServiceImpl`(1045)、`RecipeServiceImpl`(579) |
 | `RfqMappers.QuoteMapper` | `rfq_quote` | 8 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`GroupServiceImpl`(1245) |
 | `OrderMappers.ItemComponentMapper` | `ord_item_component` | 7 | `KitchenTaskServiceImpl`(1851)、`DiningOrderServiceImpl`(1732)、`ProductionConsumptionServiceImpl`(1343) |
@@ -258,6 +258,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `AppointmentMappers.AppointmentCommandMapper` | `ord_appointment_command` | 1 | `AppointmentPersistence`(246) |
 | `AppointmentMappers.AppointmentItemMapper` | `ord_appointment_item` | 1 | `AppointmentPersistence`(246) |
 | `AppointmentMappers.AppointmentRevisionMapper` | `ord_appointment_revision` | 1 | `AppointmentPersistence`(246) |
+| `OrderMappers.OfflineDraftMapper` | `ord_offline_draft` | 1 | `OfflineDraftServiceImpl`(713) |
 | `PaymentMappers.PaymentRedemptionItemMapper` | `ord_payment_redemption_item` | 1 | `ChannelRedemptionServiceImpl`(1392) |
 | `PaymentMappers.SplitPlanMapper` | `ord_split_plan` | 1 | `BusinessShareServiceImpl`(917) |
 | `CatalogMappers.CatalogItemSkuMapper` | `prd_catalog_item_sku` | 1 | `MenuCompositionSource`(363) |
@@ -268,24 +269,24 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `RfqMappers.RequestInterestMapper` | `rfq_request_interest` | 1 | `GroupServiceImpl`(1245) |
 | `BookingMappers.BookingSegmentMapper` | `rsv_booking_segment` | 1 | `ResourceOccupationGuard`(97) |
 
-没有现有服务碰的设计表 3 张（重写后由目标服务新建使用）：ord_offline_draft, ord_split_share, prd_sku_barcode。
+没有现有服务碰的设计表 2 张（重写后由目标服务新建使用）：ord_split_share, prd_sku_barcode。
 
 **改动最大的现有服务**（重写后要依赖的目标 Mapper 最多）
 
 | 现有服务 | 行数 | 目标 Mapper 数 | 并入的旧表数 | 移出的表数 |
 |---|---:|---:|---:|---:|
+| `trade.service.impl.ManualServiceAdmissionServiceImpl` | 1203 | 11 | 9 | 6 |
+| `trade.service.impl.CheckoutServiceImpl` | 2047 | 10 | 7 | 3 |
 | `trade.service.impl.ManualExecutionSourceReader` | 491 | 10 | 9 | 3 |
-| `trade.service.impl.ManualServiceAdmissionServiceImpl` | 1203 | 10 | 9 | 6 |
 | `trade.service.impl.OrderServiceImpl` | 5802 | 10 | 8 | 4 |
-| `trade.service.impl.CheckoutServiceImpl` | 2047 | 9 | 7 | 3 |
+| `trade.service.impl.StoreOrderServiceImpl` | 599 | 10 | 2 | 2 |
+| `trade.service.impl.StoreOrderSettlementServiceImpl` | 282 | 10 | 3 | 1 |
+| `trade.service.impl.IndustryFulfillmentServiceImpl` | 1280 | 9 | 6 | 2 |
 | `trade.service.impl.PosActivityEffectServiceImpl` | 109 | 9 | 2 | 1 |
-| `trade.service.impl.StoreOrderServiceImpl` | 599 | 9 | 2 | 2 |
-| `trade.service.impl.StoreOrderSettlementServiceImpl` | 282 | 9 | 3 | 1 |
 | `food.service.impl.BusinessShareServiceImpl` | 917 | 8 | 13 | 0 |
 | `food.service.impl.CheckCartServiceImpl` | 1195 | 8 | 10 | 0 |
 | `food.service.impl.KitchenTaskServiceImpl` | 1851 | 8 | 12 | 0 |
+| `trade.order.refund.service.impl.RefundExecutionServiceImpl` | 375 | 8 | 4 | 2 |
 | `trade.order.refund.service.impl.RefundResultServiceImpl` | 219 | 8 | 6 | 1 |
-| `trade.service.impl.IndustryFulfillmentServiceImpl` | 1280 | 8 | 6 | 2 |
 | `food.assembler.FoodPrintDocumentAssembler` | 459 | 7 | 10 | 0 |
 | `food.service.impl.CheckServiceImpl` | 1693 | 7 | 8 | 0 |
-| `product.service.impl.MerchantGoodsServiceImpl` | 4352 | 7 | 0 | 0 |

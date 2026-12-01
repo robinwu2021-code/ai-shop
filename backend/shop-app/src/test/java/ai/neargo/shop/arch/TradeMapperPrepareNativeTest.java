@@ -2,6 +2,7 @@ package ai.neargo.shop.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.shop.common.config.ProductTableMapper;
 import ai.neargo.shop.common.config.TradeSqlMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -126,11 +127,21 @@ class TradeMapperPrepareNativeTest {
         scanner.addIncludeFilter(new AssignableTypeFilter(TradeSqlMapper.class));
         var out = new ArrayList<Class<?>>();
         var seen = new TreeSet<String>();
-        for (BeanDefinition definition : scanner.findCandidateComponents("ai.neargo.shop")) {
+        // 门店交易库生成的商品 Mapper 用商品句柄标记，也指向 n_trade_full（重构方案 M0）
+        var store = new ClassPathScanningCandidateComponentProvider(false) {
+            @Override
+            protected boolean isCandidateComponent(AnnotatedBeanDefinition definition) {
+                return definition.getMetadata().isInterface();
+            }
+        };
+        store.addIncludeFilter(new AssignableTypeFilter(ProductTableMapper.class));
+        var candidates = new ArrayList<>(scanner.findCandidateComponents("ai.neargo.shop"));
+        candidates.addAll(store.findCandidateComponents("ai.neargo.shop.store"));
+        for (BeanDefinition definition : candidates) {
             String name = definition.getBeanClassName();
             if (name == null || !seen.add(name)) continue;
             Class<?> type = Class.forName(name);
-            if (type == TradeTableMapper.class || type == TradeSqlMapper.class) continue;
+            if (type == TradeTableMapper.class || type == TradeSqlMapper.class || type == ProductTableMapper.class) continue;
             out.add(type);
         }
         return out;

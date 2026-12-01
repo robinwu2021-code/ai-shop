@@ -5,16 +5,18 @@ ai.neargo.inventory.domain.mapper.InventoryMappers.BalanceMapper	inventory	基�
 ai.neargo.inventory.domain.mapper.InventoryMappers.BusinessProfileMapper	inventory	基座	inventory	n_inventory	inv_business_profile	inv_business_profile		inv_business_profile→?
 ai.neargo.inventory.domain.mapper.InventoryMappers.ClientSystemMapper	inventory	基座	inventory	n_inventory	inv_client_system	inv_client_system		inv_client_system→?
 ai.neargo.inventory.domain.mapper.InventoryMappers.CommandMapper	inventory	基座	inventory	n_inventory	inv_command	inv_command		inv_command→?
+ai.neargo.inventory.domain.mapper.InventoryMappers.CountScanMapper	inventory	基座	inventory	n_inventory	inv_count_scan	inv_count_scan		inv_count_scan→?
 ai.neargo.inventory.domain.mapper.InventoryMappers.DispatchAdjustMapper	inventory	基座	inventory	n_inventory	inv_dispatch_adjust	inv_dispatch_adjust		inv_dispatch_adjust→?
 ai.neargo.inventory.domain.mapper.InventoryMappers.DispatchClaimMapper	inventory	基座	inventory	n_inventory	inv_dispatch_claim			
 ai.neargo.inventory.domain.mapper.InventoryMappers.DispatchItemMapper	inventory	基座	inventory	n_inventory	inv_dispatch_item			
 ai.neargo.inventory.domain.mapper.InventoryMappers.DispatchTargetMapper	inventory	基座	inventory	n_inventory	inv_dispatch_target	inv_dispatch_target		inv_dispatch_target→?
 ai.neargo.inventory.domain.mapper.InventoryMappers.DocumentSerialMapper	inventory	基座	inventory	n_inventory	inv_document_serial			
 ai.neargo.inventory.domain.mapper.InventoryMappers.DocumentTargetMapper	inventory	基座	inventory	n_inventory	inv_document_target			
+ai.neargo.inventory.domain.mapper.InventoryMappers.EventLogMapper	inventory	基座	inventory	n_inventory	inv_event_log	inv_event_log		inv_event_log→?
 ai.neargo.inventory.domain.mapper.InventoryMappers.EventPendingMapper	inventory	基座	inventory	n_inventory	inv_event_pending	inv_event_pending		inv_event_pending→?
+ai.neargo.inventory.domain.mapper.InventoryMappers.EventSubscriptionMapper	inventory	基座	inventory	n_inventory	inv_event_subscription	inv_event_subscription		inv_event_subscription→?
 ai.neargo.inventory.domain.mapper.InventoryMappers.InboundLineMapper	inventory	基座	inventory	n_inventory	inv_inbound_line	inv_inbound_line		inv_inbound_line→inv_document_line
 ai.neargo.inventory.domain.mapper.InventoryMappers.InboundOrderMapper	inventory	基座	inventory	n_inventory	inv_inbound_order	inv_inbound_order		inv_inbound_order→inv_document
-ai.neargo.inventory.domain.mapper.InventoryMappers.ItemMapper	inventory	基座	inventory	n_inventory	inv_item			
 ai.neargo.inventory.domain.mapper.InventoryMappers.ItemRefMapper	inventory	基座	inventory	n_inventory	inv_item_ref			
 ai.neargo.inventory.domain.mapper.InventoryMappers.LedgerMapper	inventory	基座	inventory	n_inventory	inv_ledger			
 ai.neargo.inventory.domain.mapper.InventoryMappers.LocationMapper	inventory	基座	inventory	n_inventory	inv_location			
@@ -61,9 +63,7 @@ beauty.mapper.BeautyMappers.WorkOrderMapper	shop-industry-beauty/beauty-core	美
 commerce.mapper.AfterSaleMappers.LinkMapper	shop-commerce-integration/commerce-core	基座	main	n_platform	cim_after_sale_link	cim_after_sale_link		cim_after_sale_link→?
 commerce.mapper.AvailabilityPublicationMapper	shop-commerce-integration/commerce-core	基座	trade	n_trade_full	cim_availability_publication	cim_availability_publication		cim_availability_publication→?
 commerce.mapper.CertificateHandleMapper	shop-commerce-integration/commerce-core	基座	main	n_platform	cim_certificate_handle	cim_certificate_handle		cim_certificate_handle→?
-commerce.mapper.CommerceMappers.AccountMapper	shop-commerce-integration/commerce-core	基座	trade	n_trade_full	cim_account	cim_account		cim_account→cim_account
 commerce.mapper.CommerceMappers.AuthorizationRevisionMapper	shop-commerce-integration/commerce-core	基座	main	n_platform	cim_authorization_revision	cim_authorization_revision		cim_authorization_revision→?
-commerce.mapper.CommerceMappers.CatalogScopeMapper	shop-commerce-integration/commerce-core	基座	trade	n_trade_full	cim_catalog_scope	cim_catalog_scope		cim_catalog_scope→cim_catalog_scope
 commerce.mapper.CommerceMappers.CatalogSnapshotMapper	shop-commerce-integration/commerce-core	基座	trade	n_trade_full	cim_catalog_snapshot	cim_catalog_snapshot		cim_catalog_snapshot→?
 commerce.mapper.CommerceMappers.CatalogSourceMapper	shop-commerce-integration/commerce-core	基座	trade	n_trade_full	cim_catalog_source	cim_catalog_source		cim_catalog_source→?
 commerce.mapper.CommerceMappers.ConnectionRevisionMapper	shop-commerce-integration/commerce-core	基座	main	n_platform	cim_connection_revision	cim_connection_revision		cim_connection_revision→?
@@ -78,7 +78,6 @@ commerce.mapper.CommerceMappers.OrderRevisionMapper	shop-commerce-integration/co
 commerce.mapper.CommerceMappers.ProductProfileMapper	shop-commerce-integration/commerce-core	基座	main	n_platform	cim_product_profile	cim_product_profile		cim_product_profile→?
 commerce.mapper.CommerceMappers.ProviderMapper	shop-commerce-integration/commerce-core	基座	main	n_platform	cim_provider	cim_provider		cim_provider→?
 commerce.mapper.CommerceMappers.RequestJournalMapper	shop-commerce-integration/commerce-core	基座	main	n_platform	cim_request_journal,request_no	cim_request_journal,request_no		cim_request_journal→?; request_no→?
-commerce.mapper.CommerceMappers.ResourceMappingMapper	shop-commerce-integration/commerce-core	基座	trade	n_trade_full	cim_resource_mapping	cim_resource_mapping		cim_resource_mapping→cim_resource_mapping
 commerce.mapper.CommerceMappers.ResourceMappingRevisionMapper	shop-commerce-integration/commerce-core	基座	main	n_platform	cim_resource_mapping_revision	cim_resource_mapping_revision		cim_resource_mapping_revision→?
 commerce.mapper.CommerceMappers.SourceNoticeMapper	shop-commerce-integration/commerce-core	基座	main	n_platform	cim_source_notice	cim_source_notice		cim_source_notice→?
 commerce.mapper.CommerceMappers.StoreConnectionMapper	shop-commerce-integration/commerce-core	基座	trade	n_trade_full	cim_account,cim_connection_revision,cim_product_profile,cim_provider,cim_store_connection	cim_account,cim_connection_revision,cim_product_profile,cim_provider,cim_store_connection		cim_account→cim_account; cim_connection_revision→?; cim_product_profile→?; cim_provider→?; cim_store_connection→cim_connection
@@ -480,6 +479,75 @@ retail.commerce.mapper.RetailChannelMappers.ImportGuardMapper	shop-retail-commer
 retail.commerce.mapper.RetailChannelMappers.OrderSourceMapper	shop-retail-commerce/src	基座	trade	n_trade_full	retail_channel_order_source	retail_channel_order_source		retail_channel_order_source→?
 retail.commerce.mapper.RetailChannelMappers.PartyMapper	shop-retail-commerce/src	基座	trade	n_trade_full	retail_channel_party	retail_channel_party		retail_channel_party→?
 retail.commerce.mapper.RetailSelectionMapper	shop-retail-commerce/src	基座	main	n_platform				
+store.mapper.AfterSaleMappers.AfterSaleItemMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_after_sale_item		T4	
+store.mapper.AfterSaleMappers.AfterSaleMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_after_sale		T4	
+store.mapper.AfterSaleMappers.RefundObligationMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_refund_obligation		T4	
+store.mapper.AppointmentMappers.AppointmentCommandMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_appointment_command		B2	
+store.mapper.AppointmentMappers.AppointmentItemMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_appointment_item		B2	
+store.mapper.AppointmentMappers.AppointmentMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_appointment		B2	
+store.mapper.AppointmentMappers.AppointmentRevisionMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_appointment_revision		B2	
+store.mapper.BookingMappers.BookingMapper	shop-store-mybatis	基座	trade	n_trade_full	rsv_booking		R5	
+store.mapper.BookingMappers.BookingSegmentMapper	shop-store-mybatis	基座	trade	n_trade_full	rsv_booking_segment		R5	
+store.mapper.BookingMappers.BookingUnitMapper	shop-store-mybatis	基座	trade	n_trade_full	rsv_booking_unit		R5	
+store.mapper.BookingMappers.PersonnelSkillMapper	shop-store-mybatis	基座	trade	n_trade_full	rsv_personnel_skill		R5	
+store.mapper.BookingMappers.ResourceBucketMapper	shop-store-mybatis	基座	trade	n_trade_full	rsv_resource_bucket		R5	
+store.mapper.BookingMappers.ResourceMapper	shop-store-mybatis	基座	trade	n_trade_full	rsv_resource		R5	
+store.mapper.BookingMappers.ScheduleRuleMapper	shop-store-mybatis	基座	trade	n_trade_full	rsv_schedule_rule		R5	
+store.mapper.CatalogMappers.CatalogItemMapper	shop-store-mybatis	基座	product	n_trade_full	prd_catalog_item		P1	
+store.mapper.CatalogMappers.CatalogItemSkuMapper	shop-store-mybatis	基座	product	n_trade_full	prd_catalog_item_sku		P1	
+store.mapper.CatalogMappers.CatalogScheduleMapper	shop-store-mybatis	基座	product	n_trade_full	prd_catalog_schedule		P1	
+store.mapper.CatalogMappers.SalesQuotaMapper	shop-store-mybatis	基座	product	n_trade_full	prd_sales_quota		P1	
+store.mapper.CatalogMappers.SellableRuleMapper	shop-store-mybatis	基座	product	n_trade_full	prd_sellable_rule		P1	
+store.mapper.CatalogMappers.StockLockMapper	shop-store-mybatis	基座	product	n_trade_full	prd_stock_lock		P1	
+store.mapper.CatalogMappers.StoreCatalogMapper	shop-store-mybatis	基座	product	n_trade_full	prd_store_catalog		P1	
+store.mapper.CatalogMappers.StoreCategoryMapper	shop-store-mybatis	基座	product	n_trade_full	prd_store_category		P1	
+store.mapper.CatalogMappers.StoreSkuMapper	shop-store-mybatis	基座	product	n_trade_full	prd_store_sku		P1	
+store.mapper.ChannelMappers.AccountMapper	shop-store-mybatis	基座	trade	n_trade_full	chn_account		R6	
+store.mapper.ChannelMappers.CatalogScopeMapper	shop-store-mybatis	基座	trade	n_trade_full	chn_catalog_scope		R6	
+store.mapper.ChannelMappers.ConnectionMapper	shop-store-mybatis	基座	trade	n_trade_full	chn_connection		R6	
+store.mapper.ChannelMappers.OrderMapper	shop-store-mybatis	基座	trade	n_trade_full	chn_order		R6	
+store.mapper.ChannelMappers.ResourceMappingMapper	shop-store-mybatis	基座	trade	n_trade_full	chn_resource_mapping		R6	
+store.mapper.CommunityMappers.ArrivalBatchMapper	shop-store-mybatis	基座	trade	n_trade_full	cmt_arrival_batch		R6	
+store.mapper.CommunityMappers.PeriodMapper	shop-store-mybatis	基座	trade	n_trade_full	cmt_period		R6	
+store.mapper.CommunityMappers.PickupPointMapper	shop-store-mybatis	基座	trade	n_trade_full	cmt_pickup_point		R6	
+store.mapper.FulfillmentMappers.ExecutionMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_execution		T3	
+store.mapper.FulfillmentMappers.FulfillmentMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_fulfillment		T3	
+store.mapper.FulfillmentMappers.FulfillmentUnitMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_fulfillment_unit		T3	
+store.mapper.GoodsMappers.BundleChoiceMapper	shop-store-mybatis	基座	product	n_trade_full	prd_bundle_choice		P1	
+store.mapper.GoodsMappers.BundleGroupMapper	shop-store-mybatis	基座	product	n_trade_full	prd_bundle_group		P1	
+store.mapper.GoodsMappers.CategoryMapper	shop-store-mybatis	基座	product	n_trade_full	prd_category		P1	
+store.mapper.GoodsMappers.FulfillmentRequirementMapper	shop-store-mybatis	基座	product	n_trade_full	prd_fulfillment_requirement		P1	
+store.mapper.GoodsMappers.GoodsMapper	shop-store-mybatis	基座	product	n_trade_full	prd_goods		P1	
+store.mapper.GoodsMappers.GoodsRevisionMapper	shop-store-mybatis	基座	product	n_trade_full	prd_goods_revision		P1	
+store.mapper.GoodsMappers.ServiceDefinitionMapper	shop-store-mybatis	基座	product	n_trade_full	prd_service_definition		P1	
+store.mapper.GoodsMappers.SkuBarcodeMapper	shop-store-mybatis	基座	product	n_trade_full	prd_sku_barcode		P1	
+store.mapper.GoodsMappers.SkuMapper	shop-store-mybatis	基座	product	n_trade_full	prd_sku		P1	
+store.mapper.GoodsMappers.StandardGoodsMapper	shop-store-mybatis	基座	product	n_trade_full	prd_standard_goods		P1	
+store.mapper.OrderMappers.BusinessDayMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_business_day		T1	
+store.mapper.OrderMappers.CartItemMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_cart_item		T1	
+store.mapper.OrderMappers.CartMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_cart		T1	
+store.mapper.OrderMappers.ItemComponentMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_item_component		T1	
+store.mapper.OrderMappers.ItemMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_item		T1	
+store.mapper.OrderMappers.OfflineDraftMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_offline_draft		T1	
+store.mapper.OrderMappers.OrderMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_order		T1	
+store.mapper.OrderMappers.SubOrderMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_sub_order		T1	
+store.mapper.PaymentMappers.PaymentMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_payment		T2	
+store.mapper.PaymentMappers.PaymentRedemptionItemMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_payment_redemption_item		T2	
+store.mapper.PaymentMappers.SplitPlanMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_split_plan		T2	
+store.mapper.PaymentMappers.SplitShareMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_split_share		T2	
+store.mapper.QuoteMappers.PriceQuoteAllocationMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_price_quote_allocation		T0	
+store.mapper.QuoteMappers.PriceQuoteLineMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_price_quote_line		T0	
+store.mapper.QuoteMappers.PriceQuoteMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_price_quote		T0	
+store.mapper.QuoteMappers.PricingDefinitionMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_pricing_definition		R2e	
+store.mapper.RfqMappers.QuoteMapper	shop-store-mybatis	基座	trade	n_trade_full	rfq_quote		R6	
+store.mapper.RfqMappers.RequestInterestMapper	shop-store-mybatis	基座	trade	n_trade_full	rfq_request_interest		R6	
+store.mapper.RfqMappers.RequestMapper	shop-store-mybatis	基座	trade	n_trade_full	rfq_request		R6	
+store.mapper.SpecMappers.SpecDimMapper	shop-store-mybatis	基座	product	n_trade_full	prd_spec_dim		P1	
+store.mapper.SpecMappers.SpecUsageMapper	shop-store-mybatis	基座	product	n_trade_full	prd_spec_usage		P1	
+store.mapper.SpecMappers.SpecValueMapper	shop-store-mybatis	基座	product	n_trade_full	prd_spec_value		P1	
+store.mapper.VisitMappers.VisitAttendeeMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_visit_attendee		T6	
+store.mapper.VisitMappers.VisitLineMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_visit_line		T6	
+store.mapper.VisitMappers.VisitMapper	shop-store-mybatis	基座	trade	n_trade_full	ord_visit		T6	
 trade.mapper.ChannelAfterSaleMappers.CaseMapper	shop-core	基座	main	n_platform	ord_channel_after_sale	ord_channel_after_sale	R3	ord_channel_after_sale→ord_after_sale
 trade.mapper.ChannelAfterSaleMappers.LineMapper	shop-core	基座	main	n_platform	ord_channel_after_sale_line	ord_channel_after_sale_line	R3	ord_channel_after_sale_line→ord_after_sale_item
 trade.mapper.ChannelFulfillmentEvidenceMapper	shop-core	基座	main	n_platform	ord_channel_fulfillment_evidence	ord_channel_fulfillment_evidence	R4	ord_channel_fulfillment_evidence→ord_fulfillment

@@ -24,7 +24,7 @@ import org.springframework.context.annotation.Import;
  * —— 表现为「总数 100 条但只能翻 3 页」，且不报错。
  */
 @Configuration
-@Import({PrimaryPersistenceConfiguration.class, ModuleMapperScanConfig.class})
+@Import({PrimaryPersistenceConfiguration.class, ModuleMapperScanConfig.class, StoreMapperScanConfig.class})
 /*
  * ⚠️ **进销存的 Mapper 必须排除在外**。
  *

@@ -942,7 +942,10 @@ class ArchitectureTest {
                 "print", // print-api DTOs and channel adapters; durable state belongs to printing.
                 "printbridge",
                 // invoicebridge：发票来源的宿主适配（已付子单 → InvoiceSourcePort）。与 printbridge 同理：必须同时认识两边
-                "invoicebridge");
+                "invoicebridge",
+                // store：门店交易库 n_trade_full 按设计 DDL 生成的实体与 Mapper（重构方案 M0）。只有持久化映射、没有业务规则，
+                // 商品、交易、预约、渠道各域的新服务直接用它；旧代码删完后按需挪回各域包（gen-trade-entities.py 的 PACKAGE）
+                "store");
         List<String> known = new ArrayList<>(infra);
         known.addAll(List.of(DOMAINS));
 

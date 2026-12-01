@@ -119,6 +119,13 @@ if ! gate_run python3 scripts/gen-inv-ui-inventory.py --check; then
   exit 1
 fi
 
+# 门店交易库实体与 Mapper 闸门（重构方案 M0）：backend/shop-store-mybatis 下 ai.neargo.shop.store 的 69 个实体、
+# 14 个 Mapper 集合由设计 DDL 05-n_trade.sql（= .61 n_trade_full）生成。手改产物、或改了 DDL 没重跑，这一条就红。纯 python。
+if ! gate_run python3 backend/scripts/gen-trade-entities.py --check; then
+  echo "  ↑ 本机重现：python3 backend/scripts/gen-trade-entities.py --check（改结构先改 scripts/gen-retail-ddl.py 与设计 DDL）"
+  exit 1
+fi
+
 # 运营端功能清单（主菜单 → 子菜单 → 角色）。它比上面两道多量一样东西：**谁看得见**。
 # 权限码改一处、角色加减一条、菜单挪一行，这份清单就该变 —— 而这三件事分别在
 # nav.ts、Perms.java、菜单树里，没有任何东西保证它们一起改。

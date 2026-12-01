@@ -1,0 +1,116 @@
+package ai.neargo.shop.store.entity;
+
+import ai.neargo.shop.common.BaseEntity;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * 支付单：一次结账付的一笔钱，记总金额、支付渠道、支付流水
+ *
+ * <p>表 {@code ord_order}（门店交易库 n_trade_full）。由 {@code backend/scripts/gen-trade-entities.py} 从设计 DDL 生成，不要手改。
+ */
+@Getter
+@Setter
+@TableName("ord_order")
+public class OrdOrder extends BaseEntity {
+
+    /** 支付单号：顾客一次结账付款的业务单号，全局唯一 */
+    private String orderNo;
+
+    /** 下单顾客的用户编号；临客为空 */
+    private String userNo;
+
+    /** 下单时顾客所属社区编号 */
+    private String communityNo;
+
+    /** 应付总额（分）= 商品 + 运费 − 优惠；发起支付后封存，不再改价 */
+    private Long payAmount;
+
+    /** 商品金额合计（分） */
+    private Long goodsAmount;
+
+    /** 运费合计（分） */
+    private Long freightAmount;
+
+    /** 优惠合计（分） */
+    private Long discountAmount;
+
+    /** 币种，ISO 4217 代码 */
+    private String currency;
+
+    /** 支付单状态：TO_PAY 待付款、PAID 已付款、CLOSED 已关闭（超时或取消）、REFUNDED 已全额退款 */
+    private String status;
+
+    /** 成功付款所用渠道，如 WECHAT 微信、ALIPAY 支付宝、CASH 现金、OFFLINE 线下 */
+    private String payChannel;
+
+    /** 成功那笔付款的通道交易号快照，真源在支付库 */
+    private String payTradeNo;
+
+    /** 付款成功时间（毫秒时间戳） */
+    private Long paidAt;
+
+    /** 付款截止时间（毫秒时间戳），超过自动关单 */
+    private Long payDeadlineAt;
+
+    /** 取消或关单原因 */
+    private String cancelReason;
+
+    /** 下单端：MP_WECHAT 微信小程序、MP_ALIPAY 支付宝小程序、IOS、ANDROID、H5、POS 收银台 */
+    private String payScene;
+
+    /** 线下收款的确认人（B 端操作员编号） */
+    private String offlineConfirmedBy;
+
+    /** 线下收款的确认时间（毫秒时间戳） */
+    private Long offlineConfirmedAt;
+
+    /** 是否已接入积分抵扣/发放计算：1 是、0 否 */
+    private Integer pointsIntegrated;
+
+    /** 行业业务费合计（分），如服务费、餐位费，独立于平台佣金 */
+    private Long feeMinor;
+
+    /** 受理方式：ORDINARY 顾客自助下单、MANUAL 商家代客录入、CHANNEL 外部渠道导入 */
+    private String admissionKind;
+
+    /** 收款依据来源：PAY_DOMAIN 支付库回执、MERCHANT_DECLARED 商家自报线下收款 */
+    private String receiptProvenance;
+
+    /** 顾客类型：MEMBER 平台用户、GUEST 临客 */
+    private String customerKind;
+
+    /** 临客编号（customer_kind=GUEST 时有值） */
+    private String guestNo;
+
+    /** 顾客身份修订号：临客补登为会员等身份变化时递增 */
+    private Long identityRevision;
+
+    /** 商家主体编号（业务发生时的主体快照，不等于账号或支付商户号） */
+    private String entityNo;
+
+    /** 门店编号 */
+    private String storeNo;
+
+    /** 发起下单的行业：RETAIL 零售、FOOD 餐饮、BEAUTY 美业 */
+    private String caller;
+
+    /** 结账操作号：一次结账动作的业务编号，同一操作只生成一张支付单 */
+    private String operationNo;
+
+    /** 客户端（POS/小程序）生成的本地单号，用于对账与离线补传 */
+    private String clientOrderNo;
+
+    /** 交易来源渠道：SELF 自有、MEITUAN、ELEME、DOUYIN 等外部平台 */
+    private String channel;
+
+    /** 开票时机：ON_PAY 付款即开、ON_COMPLETE 完成后开、NONE 不开票 */
+    private String invoiceTiming;
+
+    /** 到店单号：先吃后付时本次付款结清的到店单；普通网购为空 */
+    private String visitNo;
+
+    /** 应付金额封存时间（毫秒时间戳）：收银发起支付时封存，封存后禁止改价 */
+    private Long payableSealedAt;
+}
