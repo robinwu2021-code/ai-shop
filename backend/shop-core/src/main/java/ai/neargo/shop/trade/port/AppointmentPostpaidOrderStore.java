@@ -1,4 +1,4 @@
-package ai.neargo.shop.trade.service.impl;
+package ai.neargo.shop.trade.port;
 
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
