@@ -1,6 +1,6 @@
 # TDD-零售域对齐门店交易库
 
-状态：已确认 Q1、Q2、Q3 · 第一段：交易句柄与 Mapper 归属已实现；商品包、商户域资源预约与门店分类、交易包、履约与求购报价的事务点名已实现；零售、渠道（主流程）、美业、餐饮插件已接；资源占用结构校验缺陷已修；其余子模块未做
+状态：已确认 Q1、Q2、Q3 · 12-01 起按 §2.12 执行计划在 `v2` 上推进 · 第一段：交易句柄与 Mapper 归属已实现；商品包、商户域资源预约与门店分类、交易包、履约与求购报价的事务点名已实现；零售、渠道（主流程）、美业、餐饮插件已接；资源占用结构校验缺陷已修；其余子模块未做
 档位：2 · 依据：数据库设计方案 `库/05-门店交易库.md`、`库/06-行业库.md` · 产出：本篇 + [对照表](零售域-旧表新表对照.md) + [ADR-068](ADR/ADR-068-门店交易库按耦合簇换表与行业插件公用部分并回.md)
 关联需求（行为基线，本次不改需求）：[PRD-商品规格与发布](../requirements/PRD-商品规格与发布.md) · [PRD-品牌商品库与门店商品](../requirements/PRD-品牌商品库与门店商品.md) · [PRD-统一订单与开票资料](../requirements/PRD-统一订单与开票资料.md) · [PRD-统一销售渠道接入](../requirements/PRD-统一销售渠道接入.md) · [PRD-支付方式与预约预定](../requirements/PRD-支付方式与预约预定.md)
 关联设计：[ADR-066 业务模块按配置选数据源](ADR/ADR-066-业务模块按配置选数据源.md) · [TDD-多数据源与发票打印对齐新库](TDD-多数据源与发票打印对齐新库.md) · [TDD-商户门店与员工权限对齐平台基础库](TDD-商户门店与员工权限对齐平台基础库.md) · [TDD-多行业统一业务架构-零售餐饮美业](TDD-多行业统一业务架构-零售餐饮美业.md)
@@ -272,6 +272,44 @@
 - 在分支上对齐后的下单、付款、售后**不调积分接口**：不做积分抵扣、不发积分、不退积分。报价分摊里并入的积分抵扣行不出现。
 - 这是**行为差异**：切换上线前要么接回积分，要么确认这段时间不提供积分（三端隐藏积分抵扣入口）。在 §8-Q11 记为切换前必须定的事。
 - 接回时另起 TDD；积分账归支付库，接法按「提交后直接调用 + 状态扫描补做」。
+
+### 2.12 执行计划：零售与美业核心逻辑补齐（2026-12-01，本会话）
+
+**用户 2026-12-01 定**：零售、美业核心逻辑都在本会话解决；先零售、后美业，美业建立在零售之上；先定计划再解决，每步解决后更新本计划；**全部在 `v2` 分支上做，不新开分支**（取代 §2.2「簇乙在专用分支上逐子模块对齐、一次绑定」的做法：改为在 `v2` 上逐子模块推进，每个子模块可单独上线）。
+
+**起点（12-01 核对）**：
+
+- 结构：.61 `n_trade_full` 按修过缺陷的设计 DDL 建成（69 张）。D1 唯一约束 110 个、无伪 `uk_`；D3 `ord_refund_obligation.input_hash` 已在；D6 `version` 不再是 `int`。D4 仍有 59 个状态列 `varchar(10)`，按 §2.9 在代码里改短取值。
+- 句柄：.81 的交易句柄已绑 `n_trade_full`（`run.sh` 覆盖 `trade61`），打了 `TradeTableMapper` 的 Mapper 已读写设计表；不带标记的仍落主库 `n_platform`，在 .81 上缺表。
+- 缺口（[代码与81库对账](../../deploy/ume/v2-166-release/代码与81库对账/README.md) × [对照表](零售域-旧表新表对照.md)，按引用处计）：S1、S2 已 OK；S3 旧表 25；S4 挂错句柄 39、旧表 52；S5 旧表 16；S6 旧表 4；S7 旧表 26；S8 旧表 5。
+- 影响面：交易句柄三业共用（§2.2、`交易库n_trade_full-代码对齐方案` §2）。.80 的交易句柄绑 `n_trade_v2`（表名同为设计表加旧表），本计划的改动须同时在 `n_trade_v2` 上可用；餐饮未改到设计表的 45 个旧表 Mapper 不在本计划，不得被连带改坏（餐饮测试须保持编译与通过）。
+
+**每一步的做法**（档位 1，按 superpowers：先写本节计划 → 先写失败测试 → 改代码 → 验证 → 提交 `v2` → 回填本表）：
+
+1. 列出该步涉及的接口 → 服务 → Mapper/SQL → 表，对照新表列差（`docs/technical/design/schema/ddl/05-n_trade.sql`）。
+2. 先补测试：现有流程测试（H2）不退化；新增对 .61 结构副本的原生核对（下方 R0）。
+3. 改代码：Mapper 标记与事务点名；旧表读写改为设计表；状态取值按 [状态短值换值表](零售域-状态短值换值表.md) 收口到常量再换值（对外契约变化时三端同步，跑 `vue-tsc` 与契约闸门）。
+4. 验证：相关单测、流程测试、守卫（`ModuleTxManagerConventionTest`、`ArchitectureTest`、`CommonTableAccessTest`），对账脚本复核该步表全部 OK；阶段末部署 .81 用设备重测。
+
+**计划表**：
+
+| 序 | 步骤 | 范围 | 前置 | 状态 |
+|---|---|---|---|---|
+| R0 | 验证底座 | 本机 MySQL 9.7 恢复 .61 的 `n_trade_full`、`n_platform`、`n_member`、`n_common`、`n_industry`、`n_service` 结构（只导结构）；`MapperSmokeTest`（§5 R3）按 .81 拓扑对每个交易 Mapper 的语句在所绑库上预编译 | — | 待做 |
+| R1 | **S4 订单核心挂错句柄** | 39 处：`ord_order`、`ord_sub_order`、`ord_item`、`ord_after_sale(_item)`、`ord_refund_obligation` 的不带标记 `@Mapper`（`StatusCasMapper`、`RefundLedgerMapper`、`RefundObligationMapper`、`AfterSaleSlotMapper`、`OrderPointsRefundBindingMapper`、`RefundExecutionMapper` 等）与主库 `JdbcTemplate`（`MerchantOrderServiceImpl`、`AfterSaleServiceImpl`、`IndustryTransactionRecoveryServiceImpl`、`LegacyOrderStatusView`、`MybatisStoreOrderReadStore`、`StoreRelinkHostFactsPortImpl`、`PayOrderBackfillJob`）改走交易句柄；同调用链事务点名 `tradeTxManager`；涉及列差与状态短值的随改 | R0 | 待做 |
+| R2 | S3 收银与下单 | `trd_cart_item` → `ord_cart_item`、`usr_address` → `ord_address`（归属先定）、结账报价 `ord_checkout_quote*`/`ord_channel_quote`/权益与改价分摊 → `ord_price_quote(_line/_allocation)`、计价头与版本 → `ord_pricing_definition` | R1 | 待做 |
+| R3 | S4 其余旧表 | 收款记录、线下记录、到店单来源、售后与退款执行、渠道售后等并入 `ord_payment`、`ord_sub_order`、`ord_after_sale(_item)`、`ord_refund_obligation`（11-27 建议稿 A4：「先留原表」一律并入） | R1、R2 | 待做 |
+| R4 | S5 履约与执行 | `ord_industry_fulfillment(_progress)`、`ful_group_pickup`、`ful_verify_log` → `ord_fulfillment(_unit)`；`ord_service_execution(_unit)`、`ord_manual_service_admission` → `ord_execution`、`ord_fulfillment_unit` | R3 | 待做 |
+| R5 | S7 预约与资源 | 14 张 `mch_*` → 7 张 `rsv_*`：资源、班表、技能改名；占用、预留、命令并入 `rsv_booking(_unit/_segment)`，归属用 `rsv_booking.current_key`；容量 `rsv_resource_bucket`（读取已由 `BookingReadTables` 接上，写入与恢复待对齐） | R1 | 待做 |
+| R6 | S6 渠道、S8 社区团购与询价 | `ord_channel_*` → `chn_*`；`ful_batch`、`mkt_quote`、`mkt_request(_interest)`、`pmt_period` → `cmt_*`、`rfq_*` | R1 | 待做 |
+| R7 | 零售阶段收口 | 状态短值全部收口（§2.9、换值表 §6 守卫）；对账脚本交易相关全部 OK；打包部署 .81，设备重测零售下单、收款、售后、履约 | R1–R6 | 待做 |
+| B1 | 美业：到店登记 | `mbr_guest_registration` → 行业库 `ind_guest_registration`（美业对齐动作②；.61 建表需用户批准） | R7 | 待做 |
+| B2 | 美业：预约资源写入与恢复 | 基于 R5：占位、确认、释放、改约抵扣、恢复改走 `rsv_booking*`（美业对齐动作①、§6 顺序 2–3） | R5 | 待做 |
+| B3 | 美业：服务执行 | 基于 R4：开工、步骤、完工经 `ord_execution`（动作③）；美业 BAPI-059/060/064 未提交改动在原美业工作区，届时核对后并入 | R4、B2 | 待做 |
+| B4 | 美业：结账收款 | 基于 R2、R3：工单收款、未结明细、支付恢复经 `ord_price_quote*`、`ord_payment`（动作④） | R2、R3、B3 | 待做 |
+| B5 | 美业阶段收口 | 防重表 `bty_appointment_operation`（动作⑤，用户 11-29 定暂缓，届时再问）；部署 .81，设备重测预约 → 接待 → 开单 → 执行 → 收款 | B1–B4 | 待做 |
+
+**更新规则**：每步完成后在「状态」列写「已完成（提交号，日期）」并在 §6 追加设计 → 实现对账；中途发现需要用户拍板的（库表写入 .61、契约改值、设计缺口），在本节末尾追加「待定」并停下询问。
 
 ## §3 选型
 
