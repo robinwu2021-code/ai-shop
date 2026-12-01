@@ -60,7 +60,6 @@ import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.product.entity.PrdSku;
 import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
 import ai.neargo.shop.product.service.MerchantGoodsService;
-import ai.neargo.shop.product.service.impl.MerchantGoodsServiceImpl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;

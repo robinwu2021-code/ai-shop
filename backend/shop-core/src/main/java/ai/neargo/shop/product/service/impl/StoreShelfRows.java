@@ -39,6 +39,13 @@ public class StoreShelfRows {
                 .eq(PrdCatalogItem::getCatalogVersionNo, STORE_LEVEL).eq(PrdCatalogItem::getGoodsNo, goodsNo)));
     }
 
+    /** 一批商品的门店行（整页用，一次查完） */
+    public List<PrdCatalogItem> rowsOf(java.util.Collection<String> goodsNos) {
+        return goodsNos.isEmpty() ? List.of() : DataScopeContext.executeWithoutScope(() -> items.selectList(
+                Wrappers.<PrdCatalogItem>lambdaQuery().eq(PrdCatalogItem::getCatalogVersionNo, STORE_LEVEL)
+                        .in(PrdCatalogItem::getGoodsNo, goodsNos)));
+    }
+
     /** 按店上下架：有当前门店，且主体多店或这件货已有门店行 */
     public boolean perStore(String merchantNo, String storeNo, String goodsNo) {
         return storeNo != null && !storeNo.isBlank()
@@ -69,6 +76,36 @@ public class StoreShelfRows {
         for (String storeNo : stores) {
             insertQuietly(g, storeNo, gate.sellsHere(storeNo, g.getCategoryNo()));
         }
+    }
+
+    /** 平台处置：这件货在售的门店行全下（不打平台暂停标记的那种：要重新过审才能回来） */
+    public void offEverywhere(String goodsNo) {
+        for (PrdCatalogItem row : rows(goodsNo)) {
+            if (Integer.valueOf(1).equals(row.getEnabled())) {
+                row.setEnabled(0);
+                DataScopeContext.executeWithoutScope(() -> items.updateById(row));
+            }
+        }
+    }
+
+    /** 平台下线门店时打的标记：解除时只恢复带标记的行，商家自己下架的不替他上架 */
+    public void markSuspended(String goodsNo, String storeNo, boolean flag) {
+        PrdCatalogItem row = find(storeNo, goodsNo);
+        if (row != null) {
+            row.setPlatformSuspended(flag ? 1 : 0);
+            DataScopeContext.executeWithoutScope(() -> items.updateById(row));
+        }
+    }
+
+    /** 某主体在某门店被平台压下的行 */
+    public List<PrdCatalogItem> suspended(String entityNo, String storeNo) {
+        return DataScopeContext.executeWithoutScope(() -> items.selectList(Wrappers.<PrdCatalogItem>lambdaQuery()
+                .eq(PrdCatalogItem::getCatalogVersionNo, STORE_LEVEL).eq(PrdCatalogItem::getStoreNo, storeNo)
+                .eq(PrdCatalogItem::getEntityNo, entityNo).eq(PrdCatalogItem::getPlatformSuspended, 1)));
+    }
+
+    public void update(PrdCatalogItem row) {
+        DataScopeContext.executeWithoutScope(() -> items.updateById(row));
     }
 
     private void write(PrdGoods g, String storeNo, boolean onSale) {

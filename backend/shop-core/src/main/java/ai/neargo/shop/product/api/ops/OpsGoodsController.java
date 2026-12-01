@@ -3,7 +3,9 @@ package ai.neargo.shop.product.api.ops;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.product.dto.GoodsVO;
-import ai.neargo.shop.product.service.MerchantGoodsService;
+import ai.neargo.shop.product.service.OpsGoodsAuditService;
+import ai.neargo.shop.product.service.OpsGoodsGovernService;
+import ai.neargo.shop.product.service.OpsGoodsQueryService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -26,11 +28,16 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class OpsGoodsController {
 
-    private final MerchantGoodsService merchantGoodsService;
+    private final OpsGoodsQueryService goodsQuery;
+    private final OpsGoodsAuditService goodsAudit;
+    private final OpsGoodsGovernService goodsGovern;
     private final AuditLogPort auditLogPort;
 
-    public OpsGoodsController(MerchantGoodsService merchantGoodsService, AuditLogPort auditLogPort) {
-        this.merchantGoodsService = merchantGoodsService;
+    public OpsGoodsController(OpsGoodsQueryService goodsQuery, OpsGoodsAuditService goodsAudit,
+                              OpsGoodsGovernService goodsGovern, AuditLogPort auditLogPort) {
+        this.goodsQuery = goodsQuery;
+        this.goodsAudit = goodsAudit;
+        this.goodsGovern = goodsGovern;
         this.auditLogPort = auditLogPort;
     }
 
@@ -41,7 +48,7 @@ public class OpsGoodsController {
     @PostMapping("/ops/goods/{goodsNo}/audit")
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_SKU_AUDIT + "')")
     public GoodsVO auditGoods(@PathVariable String goodsNo, @RequestBody AuditReq req) {
-        var vo = merchantGoodsService.audit(goodsNo, Boolean.TRUE.equals(req.approved()), req.reason());
+        var vo = goodsAudit.audit(goodsNo, Boolean.TRUE.equals(req.approved()), req.reason());
         auditLogPort.record("GOODS_AUDIT", goodsNo,
                 (Boolean.TRUE.equals(req.approved()) ? "通过" : "驳回：" + req.reason()));
         return vo;
@@ -61,7 +68,7 @@ public class OpsGoodsController {
          * 而 prd_goods 只有 MERCHANT 锚点，接上就是 1=0）；
          * 而这一条只有运营调，要接 —— 配了商家域的审核员只看自己负责那几家的待审商品。
          */
-        return merchantGoodsService.auditQueue(page, size);
+        return goodsQuery.auditQueue(page, size);
     }
 
     /**
@@ -79,7 +86,7 @@ public class OpsGoodsController {
             @RequestParam(required = false) String storeNo,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return merchantGoodsService.listForOps(merchantNo, categoryNo, keyword, status, storeNo, page, size);
+        return goodsQuery.listForOps(merchantNo, categoryNo, keyword, status, storeNo, page, size);
     }
 
     /**
@@ -89,7 +96,7 @@ public class OpsGoodsController {
     @GetMapping("/ops/goods/{goodsNo}")
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_SKU_READ + "')")
     public GoodsVO goodsDetail(@PathVariable String goodsNo) {
-        return merchantGoodsService.detailForOps(goodsNo);
+        return goodsQuery.detailForOps(goodsNo);
     }
 
     /**
@@ -101,7 +108,7 @@ public class OpsGoodsController {
     @GetMapping("/ops/goods/{goodsNo}/draft-preview")
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_SKU_READ + "')")
     public ai.neargo.shop.product.dto.PublishPreviewVO draftPreview(@PathVariable String goodsNo) {
-        return merchantGoodsService.draftPreviewForOps(goodsNo);
+        return goodsQuery.draftPreviewForOps(goodsNo);
     }
 
     /**
@@ -111,7 +118,7 @@ public class OpsGoodsController {
     @PostMapping("/ops/goods/{goodsNo}/force-off")
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_SKU_AUDIT + "')")
     public GoodsVO forceOff(@PathVariable String goodsNo, @RequestBody ForceOffReq req) {
-        var vo = merchantGoodsService.forceOff(goodsNo, req.reason());
+        var vo = goodsGovern.forceOff(goodsNo, req.reason());
         // 不可逆的处置动作，critical 留痕（P-1 审计是平台权力的制衡）
         auditLogPort.record("GOODS_FORCE_OFF", goodsNo, req.reason(), true);
         return vo;

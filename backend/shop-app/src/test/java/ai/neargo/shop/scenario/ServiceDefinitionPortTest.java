@@ -17,7 +17,7 @@ import ai.neargo.shop.product.port.ServiceDefinitionPortImpl;
 import ai.neargo.shop.product.port.ServiceGoods;
 import ai.neargo.shop.product.port.ServiceProductFactsPortImpl;
 import ai.neargo.shop.product.service.MerchantGoodsService;
-import ai.neargo.shop.product.service.impl.MerchantGoodsServiceImpl;
+import ai.neargo.shop.product.service.impl.GoodsFieldApplier;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.ServiceDefinitionPort;
 import ai.neargo.shop.spi.product.ServiceDefinitionPort.Publish;
@@ -37,7 +37,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
-import org.springframework.objenesis.ObjenesisStd;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -50,7 +49,8 @@ class ServiceDefinitionPortTest {
     private static final Requirement BED = new Requirement(null, null, "BED", null, 1, 1, 0, null, "ANY_QUALIFIED");
 
     record Ports(ServiceDefinitionPort definitions, ServiceProductFactsPortImpl facts, JdbcTemplate sql,
-            ServiceDefinitionMapper mapper, GoodsMapper goods) { }
+            ServiceDefinitionMapper mapper, GoodsMapper goods,
+            ai.neargo.shop.store.mapper.GoodsMappers.ServiceDefinitionMapper storeDefinitions) { }
 
     private void run(BiConsumer<Ports, JdbcTemplate> body) {
         new ApplicationContextRunner()
@@ -70,7 +70,8 @@ class ServiceDefinitionPortTest {
                             + "('S1', 'G', 'E', 'CN'), ('S2', 'G', 'E', 'CN')");
                     var factory = context.getBean(SqlSessionFactory.class);
                     for (var type : List.of(SkuMapper.class, GoodsMapper.class, ServiceDefinitionMapper.class,
-                            FulfillmentRequirementMapper.class)) {
+                            FulfillmentRequirementMapper.class,
+                            ai.neargo.shop.store.mapper.GoodsMappers.ServiceDefinitionMapper.class)) {
                         factory.getConfiguration().addMapper(type);
                     }
                     var template = new SqlSessionTemplate(factory);
@@ -87,7 +88,8 @@ class ServiceDefinitionPortTest {
                                         9900, 0, true, List.of("SERVICE"), null, null, "NORMAL", null, null, "S"));
                     }
                     body.accept(new Ports(port, new ServiceProductFactsPortImpl(lookup, mapper, quotes), sql, mapper,
-                            template.getMapper(GoodsMapper.class)),
+                            template.getMapper(GoodsMapper.class),
+                            template.getMapper(ai.neargo.shop.store.mapper.GoodsMappers.ServiceDefinitionMapper.class)),
                             sql);
                 });
     }
@@ -204,31 +206,25 @@ class ServiceDefinitionPortTest {
     void merchantSaveLeavesDefinedDurationAlone() throws Exception {
         run((p, sql) -> {
             try {
-                var service = new ObjenesisStd().newInstance(MerchantGoodsServiceImpl.class);
-                service.setServiceDefinitions(p.mapper());
-                var apply = MerchantGoodsServiceImpl.class.getDeclaredMethod("applyOptional", PrdGoods.class,
-                        MerchantGoodsService.SaveCommand.class);
+                var applier = new GoodsFieldApplier(null, null, p.storeDefinitions(), null);
+                var apply = GoodsFieldApplier.class.getDeclaredMethod("applyOptional",
+                        ai.neargo.shop.store.entity.PrdGoods.class, MerchantGoodsService.SaveCommand.class);
                 apply.setAccessible(true);
-                var goods = new PrdGoods();
+                var goods = new ai.neargo.shop.store.entity.PrdGoods();
                 goods.setGoodsNo("G");
-                goods.setType(PrdGoods.TYPE_SERVICE);
+                goods.setType("SERVICE");
                 goods.setDurationMin(45);
-                apply.invoke(service, goods, command(new MerchantGoodsService.ServiceSpec(30, null)));
+                apply.invoke(applier, goods, command(new MerchantGoodsService.ServiceSpec(30, null)));
                 assertThat(goods.getDurationMin()).as("还没有服务定义：商家照常改时长").isEqualTo(30);
                 p.definitions().publish(defaults(0, 60, null));
                 goods.setDurationMin(60);
-                apply.invoke(service, goods, command(new MerchantGoodsService.ServiceSpec(30, null)));
+                apply.invoke(applier, goods, command(new MerchantGoodsService.ServiceSpec(30, null)));
                 assertThat(goods.getDurationMin()).as("有服务定义：时长只由定义发布写").isEqualTo(60);
-                // 编辑页据此把时长显示为只读（TDD §2.8 P8）：有定义给 true，没有定义或非服务不下发
-                var flag = MerchantGoodsServiceImpl.class.getDeclaredMethod("durationByDefinition", PrdGoods.class);
-                flag.setAccessible(true);
-                assertThat(flag.invoke(service, goods)).isEqualTo(Boolean.TRUE);
-                var other = new PrdGoods();
+                // 编辑页据此把时长显示为只读（TDD §2.8 P8）：有定义才算归定义（服务类才下发标记，见 MerchantGoodsView）
+                assertThat(applier.durationOwnedByDefinition(goods)).isTrue();
+                var other = new ai.neargo.shop.store.entity.PrdGoods();
                 other.setGoodsNo("NONE");
-                other.setType(PrdGoods.TYPE_SERVICE);
-                assertThat(flag.invoke(service, other)).isNull();
-                goods.setType("NORMAL");
-                assertThat(flag.invoke(service, goods)).isNull();
+                assertThat(applier.durationOwnedByDefinition(other)).isFalse();
             } catch (ReflectiveOperationException e) {
                 throw new AssertionError(e);
             }

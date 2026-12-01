@@ -24,31 +24,22 @@ import tools.jackson.databind.ObjectMapper;
 public class MerchantGoodsQueryServiceImpl implements MerchantGoodsQueryService {
 
     private final GoodsMapper goods;
-    private final GoodsSkuStock stock;
-    private final GoodsDetailAssembler assembler;
+    private final GoodsDetailReader reader;
     private final MerchantGoodsView view;
-    private final CampaignPort campaigns;
     private final ObjectMapper json;
 
-    public MerchantGoodsQueryServiceImpl(GoodsMapper goods, GoodsSkuStock stock, GoodsDetailAssembler assembler,
-                                         MerchantGoodsView view, CampaignPort campaigns, ObjectMapper json) {
+    public MerchantGoodsQueryServiceImpl(GoodsMapper goods, GoodsDetailReader reader, MerchantGoodsView view,
+                                         ObjectMapper json) {
         this.goods = goods;
-        this.stock = stock;
-        this.assembler = assembler;
+        this.reader = reader;
         this.view = view;
-        this.campaigns = campaigns;
         this.json = json;
     }
 
     @Override
     public GoodsVO detail(String merchantNo, String goodsNo, String storeNo) {
-        PrdGoods g = mine(merchantNo, goodsNo);
-        List<PrdSku> allMarkets = stock.allMarketSkus(List.of(goodsNo));
-        List<PrdSku> skus = stock.homeOnly(allMarkets);
         // 单件详情与买家侧同一套价格与库存口径；门店维度的叠加在 view 里
-        GoodsVO base = assembler.base(g, skus, stock.defaultAvailable(g, skus),
-                campaigns.flashPrices(List.of(goodsNo)).get(goodsNo));
-        return view.of(g, base, storeNo, allMarkets);
+        return reader.read(mine(merchantNo, goodsNo), storeNo);
     }
 
     @Override

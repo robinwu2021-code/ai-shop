@@ -95,7 +95,6 @@ import java.util.function.Supplier;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
 import ai.neargo.shop.product.service.MerchantGoodsService;
-import ai.neargo.shop.product.service.impl.MerchantGoodsServiceImpl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -131,7 +130,7 @@ class ExecutionStockRetentionIT extends ManualSourceHostFixture {
 
     @MockitoSpyBean SkuMapper skus;
 
-    @Autowired MerchantGoodsService catalog;
+    @Autowired ai.neargo.shop.product.service.impl.GoodsSkuWriter skuWriter;
 
     @Autowired OriginalStockReturnPort originalReturns;
 
@@ -993,19 +992,8 @@ class ExecutionStockRetentionIT extends ManualSourceHostFixture {
     private void saveSkuBatch(List<MerchantGoodsService.Sku> submitted) {
         // Exercise the actual catalog stock portion with its real dependencies and the same primary transaction.
         transaction().execute(status -> {
-            try {
-                var target = AopTestUtils.getUltimateTargetObject(catalog);
-                var method = MerchantGoodsServiceImpl.class.getDeclaredMethod("saveSkus", String.class,
-                    String.class, String.class, List.class, List.class);
-                method.setAccessible(true);
-                method.invoke(target, entity, goods, store, submitted, List.of());
-                return null;
-            } catch (InvocationTargetException failure) {
-                if (failure.getCause() instanceof RuntimeException runtime) throw runtime;
-                throw new IllegalStateException(failure.getCause());
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
+            skuWriter.save(entity, goods, store, submitted, List.of());
+            return null;
         });
     }
 

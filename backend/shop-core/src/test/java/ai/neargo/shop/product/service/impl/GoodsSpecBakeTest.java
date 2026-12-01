@@ -14,18 +14,18 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class GoodsSpecBakeTest {
     @Mock SpecLibraryService library;
-    @InjectMocks MerchantGoodsServiceImpl goods;
+    @InjectMocks SpecBaker goods;
 
     @Test void plainAndFreeTextSnapshotsNeedNoLibraryLookup() {
-        assertThat(goods.bakeSpecs("E", "CAT", "[]").changed()).isFalse();
-        var manual = goods.bakeSpecs("E", "CAT", "[{\"name\":\"包装\",\"options\":[\"盒\"]}]");
+        assertThat(goods.bake("E", "CAT", "[]").changed()).isFalse();
+        var manual = goods.bake("E", "CAT", "[{\"name\":\"包装\",\"options\":[\"盒\"]}]");
         assertThat(manual.changed()).isFalse();
         assertThat(manual.valueNoByGroup()).hasSize(1);
         verifyNoInteractions(library);
     }
 
     @Test void referencedDimensionStillUsesCurrentCategoryAndFlagsRetiredIdentity() {
-        var result = goods.bakeSpecs("E", "CAT",
+        var result = goods.bake("E", "CAT",
                 "[{\"name\":\"包装\",\"templateNo\":\"D\",\"options\":[\"盒\"]}]");
         verify(library).templatesForCategory("E", "CAT");
         verify(library).dimUsable("D");

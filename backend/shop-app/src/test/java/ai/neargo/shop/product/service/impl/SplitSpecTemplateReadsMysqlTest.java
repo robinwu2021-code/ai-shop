@@ -1,7 +1,6 @@
 package ai.neargo.shop.product.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -90,9 +89,7 @@ class SplitSpecTemplateReadsMysqlTest {
             assertThat(row.options()).containsExactly(new SpecTemplateVO.Option("L", "家庭装"));
             assertThat(library.resolveValueNos("MYSHOP", "SIZE", List.of("家庭装", "别家的盒")))
                     .containsOnly(java.util.Map.entry("家庭装", "VALUE_L"));
-            var goods = mock(MerchantGoodsServiceImpl.class, CALLS_REAL_METHODS);
-            ReflectionTestUtils.setField(goods, "specLibrary", library);
-            var baked = goods.bakeSpecs("MYSHOP", "CAT", """
+            var baked = new SpecBaker(library, null, null).bake("MYSHOP", "CAT", """
                     [{"name":"旧名","templateNo":"SIZE","options":["旧档位"],"optionCodes":["L"]}]
                     """);
             assertThat(baked.unresolved()).isEmpty();

@@ -25,7 +25,7 @@ NEW_SERVICES = ["CategoryTreeService", "MerchantSpecDimService", "MerchantSpecVa
                 "StandardGoodsAdminService", "MerchantGoodsQueryService", "MerchantGoodsListService",
                 "MerchantGoodsSettingsService", "MerchantShelfQueryService", "MerchantSpecTemplateService",
                 "MerchantGoodsStoreService", "MerchantGoodsToggleService",
-                "MerchantGoodsEditService"]
+                "MerchantGoodsEditService", "OpsGoodsQueryService", "OpsGoodsAuditService", "OpsGoodsGovernService"]
 CONTROLLERS = [
     PRODUCT / "api/biz/BizGoodsController.java",
     PRODUCT / "api/ops/OpsSpuStdController.java",
@@ -33,6 +33,7 @@ CONTROLLERS = [
     BACK / "shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizMerchantController.java",
     BACK / "shop-gateway/src/main/java/ai/neargo/shop/portal/mp/MpCatalogController.java",
     BACK / "shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizCrossStoreController.java",
+    PRODUCT / "api/ops/OpsGoodsController.java",
 ]
 MAPPING = re.compile(r'@(Get|Post|Put|Delete|Patch)Mapping\((?:value\s*=\s*|path\s*=\s*)?"([^"]*)"')
 FIELD = re.compile(r'(?:private|protected)?\s*(?:final\s+)?([A-Z]\w*(?:\.[A-Z]\w*)*)(?:<[^>]*>)?\s+(\w+)\s*[;,)]')

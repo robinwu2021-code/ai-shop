@@ -2,14 +2,13 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`；口径见 [整理策略](../00-整理策略.md)；方案编号见 [README](../README.md)。
 
-- 入口可达的服务层类 1431 个；行数 ≤200 / 200–1000 / >1000：990 / 404 / 37（规范：单类 ≤200 行）。
+- 入口可达的服务层类 1435 个；行数 ≤200 / 200–1000 / >1000：995 / 404 / 36（规范：单类 ≤200 行）。
 
 **>1000 行**
 
 | 类 | 行数 | 方案 |
 |---|---:|---|
 | `trade.service.impl.OrderServiceImpl` | 5802 | R2c,R3,R4,T1,T2,T4,T8 |
-| `product.service.impl.MerchantGoodsServiceImpl` | 3406 | P1,T8 |
 | `merchant.port.MerchantPortImpl` | 2204 | T8 |
 | `trade.service.impl.CheckoutServiceImpl` | 2047 | R2c,R3,T0,T1,T4,T8 |
 | `trade.service.impl.AfterSaleServiceImpl` | 2038 | R3,R4,T1,T4,T8 |

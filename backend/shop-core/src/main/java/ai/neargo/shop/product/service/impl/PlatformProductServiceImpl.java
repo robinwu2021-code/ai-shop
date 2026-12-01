@@ -15,7 +15,8 @@ import ai.neargo.shop.product.entity.PrdSku;
 import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
 import ai.neargo.shop.product.service.CategoryService;
-import ai.neargo.shop.product.service.MerchantGoodsService;
+import ai.neargo.shop.product.service.OpsGoodsAuditService;
+import ai.neargo.shop.product.service.OpsGoodsGovernService;
 import ai.neargo.shop.product.service.PlatformProductService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -63,21 +64,24 @@ public class PlatformProductServiceImpl implements PlatformProductService {
     private final SkuMapper skuMapper;
     private final GoodsMapper goodsMapper;
     private final SpecTemplateBook templateBook;
-    private final MerchantGoodsService merchantGoodsService;
+    private final OpsGoodsAuditService goodsAudit;
+    private final OpsGoodsGovernService goodsGovern;
     private final MerchantQueryPort merchantPort;
     private final CategoryService categoryService;
     private final ObjectMapper json;
 
     public PlatformProductServiceImpl(SkuMapper skuMapper, GoodsMapper goodsMapper,
                                       SpecTemplateBook templateBook,
-                                      MerchantGoodsService merchantGoodsService,
+                                      OpsGoodsAuditService goodsAudit,
+                                      OpsGoodsGovernService goodsGovern,
                                       MerchantQueryPort merchantPort,
                                       CategoryService categoryService,
                                       ObjectMapper json) {
         this.skuMapper = skuMapper;
         this.goodsMapper = goodsMapper;
         this.templateBook = templateBook;
-        this.merchantGoodsService = merchantGoodsService;
+        this.goodsAudit = goodsAudit;
+        this.goodsGovern = goodsGovern;
         this.merchantPort = merchantPort;
         this.categoryService = categoryService;
         this.json = json;
@@ -187,15 +191,15 @@ public class PlatformProductServiceImpl implements PlatformProductService {
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public OpsSkuDetailVO auditSku(String skuNo, boolean pass, String reason) {
         // 解析到父商品再委托：审核判的是「这件商品能不能卖」，标题/图/类目/资质都在 goods 上
-        merchantGoodsService.audit(goodsNoOf(skuNo), pass, reason);
+        goodsAudit.audit(goodsNoOf(skuNo), pass, reason);
         return detailOf(skuNo);
     }
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public OpsSkuDetailVO forceOffSku(String skuNo, String reason) {
-        // 压下架而**不撤过审** —— 与 goods 级 force-off 的分界见 MerchantGoodsService 的说明
-        merchantGoodsService.platformSuspendGoods(goodsNoOf(skuNo), reason);
+        // 压下架而**不撤过审** —— 与 goods 级 force-off 的分界见 OpsGoodsGovernService
+        goodsGovern.platformSuspendGoods(goodsNoOf(skuNo), reason);
         return detailOf(skuNo);
     }
 

@@ -37,6 +37,16 @@ public class GoodsWriteSupport {
         return g;
     }
 
+    /** 平台侧按编号取（不核主体、不走数据域）；没有按 404 */
+    public PrdGoods byNo(String goodsNo) {
+        PrdGoods g = DataScopeContext.executeWithoutScope(() -> goods.selectOne(Wrappers.<PrdGoods>lambdaQuery()
+                .eq(PrdGoods::getGoodsNo, goodsNo).last("limit 1")));
+        if (g == null) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        return g;
+    }
+
     /** 锁住主体（与门店）的归属关系直到事务结束：写的过程中门店不能被转走 */
     public void lockOwnership(String entityNo, String storeNo) {
         if (storeNo == null || storeNo.isBlank()) {

@@ -7,7 +7,6 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.product.service.MerchantGoodsService;
-import ai.neargo.shop.product.service.impl.MerchantGoodsServiceImpl;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -17,12 +16,10 @@ import org.junit.jupiter.api.Test;
 class ProductOwnershipWriteBarrierTest {
     @AfterEach void clear() { BizContext.clear(); }
 
-    private MerchantGoodsServiceImpl frozen(StoreOwnershipWritePort gate) {
-        var service=mock(MerchantGoodsServiceImpl.class,CALLS_REAL_METHODS);
-        service.setOwnershipWrites(gate);
+    /** 店主在 S 店的会话；门店归属已被冻结（锁归属即抛 CONFLICT） */
+    private static void frozen(StoreOwnershipWritePort gate) {
         BizContext.set(new BizContext("M",Set.of(),Set.of(),Set.of("S"),"S",true));
         doThrow(BizException.of(ErrorCode.CONFLICT)).when(gate).lockAndCheck("MAIN","M","S");
-        return service;
     }
 
     @Test void newProductDraftCannotWriteAfterClaimFreeze() {

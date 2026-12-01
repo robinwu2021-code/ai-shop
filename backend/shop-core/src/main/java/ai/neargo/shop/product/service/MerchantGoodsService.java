@@ -1,142 +1,22 @@
 package ai.neargo.shop.product.service;
 
-import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.product.dto.GoodsVO;
-import ai.neargo.shop.product.dto.SpecTemplateVO;
-
 import java.util.List;
 import java.util.Map;
 
 /**
- * 商家侧商品管理（[API 清单 §3.3]，B-11.3）。
+ * 商家商品的命令与简要结构（保存命令、SKU、规格组等记录类型）。
  *
- * <p>与 {@link GoodsService} 分开：那边是<b>买家视角</b> —— 只看得到过审且在售的，
- * 且要按社区可达性裁剪；这边是<b>店主视角</b> —— 下架的、审核中的、被驳回的都要看得到，
- * 尤其是被驳回的：看不到就不知道要改什么。
- *
- * <p>合成一个 Service 的代价是每个方法都要带一个「我是谁」的开关，
- * 而漏判一次就是把别家的商品泄漏到这家店的后台里。
+ * <p>商品读写已按能力拆到各服务（重构方案 S1）：列表 / 详情 {@code MerchantGoodsListService} /
+ * {@code MerchantGoodsQueryService}，编辑 {@code MerchantGoodsEditService}，上下架 {@code MerchantGoodsToggleService}，
+ * 门店价与库存 {@code MerchantGoodsStoreService}，运营 {@code OpsGoodsQueryService} / {@code OpsGoodsAuditService} /
+ * {@code OpsGoodsGovernService}。这里只剩它们共用的记录类型：它们也是修订快照（{@code prd_goods_revision.payload}）
+ * 与 B 端保存接口的形状，改名或拆分要连同快照兼容一起做，单独排期。
  */
 public interface MerchantGoodsService {
-
-    /**
-     * 商品列表。{@code status} 为空表示全部（含下架与审核中）。
-     *
-     * @param merchantNo 为空 = 跨商家查，运营端"商品池"用这个口径
-     * @param categoryNo 按类目筛（通常是二级），为空不筛
-     * @param keyword    按标题模糊搜，为空不筛
-     */
 
     record GoodsBrief(String goodsNo, String title) {
     }
 
-    /**
-     * 运营端**待审队列**（P-3.2.2）。固定只给 {@code AUDITING}。
-     *
-     * <p><b>为什么不复用 {@link #list}(null, null, null, "AUDITING", …)</b> ——
-     * 它此前正是那么调的，而两者在<b>数据域</b>上必须相反：
-     * <ul>
-     *   <li>{@link #list} 与 B 端商家商品列表共用。B 端会话的维度是 SELF，
-     *       而 {@code prd_goods} 只有 MERCHANT 锚点 —— 接数据域就是
-     *       {@code 1=0}，商家的商品列表当场全空（批② 在 mch_entity 上实测过这个形状）</li>
-     *   <li>这一条**只有运营调**，所以它要接数据域：配了商家域的审核员
-     *       只该看到自己负责那几家的待审商品</li>
-     * </ul>
-     *
-     * <p>不用「参数为空就跳过数据域」那种写法：判权旁路藏在参数语义里，
-     * 下一个人在 B 端路径上把参数传漏一次，就把全平台商品开出去了
-     * （与 {@link #detailForOps} 单独成方法是同一条理由）。
-     */
-    PageData<GoodsVO> auditQueue(long page, long size);
-
-    /**
-     * 运营端「商品池」列表——与 {@link #list} 的区别在返回形状：这个带多市场价格表
-     * 与三语标题原文，{@link GoodsVO} 为了跟 c-app 对齐特意裁掉了这两样（见
-     * {@link ai.neargo.shop.product.dto.OpsGoodsListVO} 的类注释）。过滤参数同 {@link #list}。
-     */
-    PageData<ai.neargo.shop.product.dto.OpsGoodsListVO> listForOps(
-            String merchantNo, String categoryNo, String keyword, String status,
-            String storeNo, long page, long size);
-
-    /**
-     * 运营端商品详情（P-3.2.2b）。<b>单独一个方法而不是给 {@link #detail} 的
-     * merchantNo 加 null 语义</b>：归属校验的旁路必须显式——藏在「参数为空」里，
-     * 下一个在 biz 路径上把 merchantNo 传漏的人就把全平台商品开给了商家。
-     */
-    GoodsVO detailForOps(String goodsNo);
-
-    /**
-     * 平台强制下架（P-3.2.3，TDD-运营端门店与商品治理 D1）：**撤销过审**。
-     * {@code auditStatus → REJECTED} + 原因、主体级下架、店级行全下。
-     * 商家改后走既有的重新提审链路回来。
-     *
-     * <p>不复用 {@link #toggle}：那是「商家管自己的货」——无原因、无留痕，
-     * 且商家可以自己再上架，「强制」名存实亡。
-     *
-     * @param reason 必填。它会出现在商家 B 端（{@code auditReason}），带「平台强制下架」前缀
-     */
-    GoodsVO forceOff(String goodsNo, String reason);
-
-    /**
-     * 平台<b>压下架</b>（P-3.2.3 的另一半，走 {@code POST /ops/skus/{skuNo}/force-off}）：
-     * 主体级下架 + 店级行全下 + 记原因，<b>但不撤过审</b>。
-     *
-     * <p>与 {@link #forceOff} 分成两件事，是因为它们对商家意味着完全不同的下一步：
-     * 那个是撤销过审 —— 商家必须改完重新提审；这个只是压下架 ——
-     * 问题处理完商家自己点一下就能回来。
-     *
-     * <p><b>只做一件事就用错的那个</b>：临时压一个规格却整件打回，
-     * 商家要为一件本来没问题的商品走完整的重新提审；反过来，
-     * 真的违规却只压下架，他自己点一下就回到了 C 端。
-     *
-     * @param reason 必填。原样进商家 B 端（{@code auditReason}），带「平台下架」前缀
-     */
-    GoodsVO platformSuspendGoods(String goodsNo, String reason);
-
-    /**
-     * 平台压下某门店的货架（TDD D3，给 {@link ai.neargo.shop.spi.product.StoreShelfPort} 用）。
-     * 只压当前在售的行并打 {@code platform_suspended} 标记。
-     */
-    void platformOfflineStore(String entityNo, String storeNo);
-
-    /** 解除：只恢复带标记的行，商家在处置期间的自主下架不受影响。 */
-    void platformRestoreStore(String entityNo, String storeNo);
-
-    /**
-     * 审核员的草稿审阅视图：与商家发布确认页**同一份 diff**（buildPreview 共用）——
-     * 审核开着时线上照卖旧版，不看这份的话审核员批准的是自己没看过的版本。
-     * 只认 SUBMITTED；无草稿返回 {@code null}（老链路的内容审核，常态）。
-     */
-    ai.neargo.shop.product.dto.PublishPreviewVO draftPreviewForOps(String goodsNo);
-
-    /**
-     * 平台审核商品（P-3.2.2）。<b>不带 merchantNo</b> —— 运营审的是全平台的商品。
-     *
-     * <p>此前只有审核<b>队列</b>没有审核<b>动作</b>：商品录进来就永远停在 AUDITING，
-     * 而 {@link #toggle} 又要求过审才能上架 —— 于是商家录的商品<b>一件都上不了架</b>，
-     * 且两个接口各自看都是"正常工作"的。
-     *
-     * @param reason 驳回必须写理由，与商家入驻、售后驳回同一条规矩
-     */
-    GoodsVO audit(String goodsNo, boolean approved, String reason);
-
-    /**
-     * @param titleI18n    译文附件，中文在 {@code title}。缺的语言由 C 端回落中文
-     * @param specGroups   空表示单规格
-     * @param skus         单规格商品也有且仅有一条
-     */
-    /**
-     * @param categoryNo 平台类目树的节点（一级或二级）。<b>唯一的分类输入</b> ——
-     *                   五品类（{@code type}）由它带出来，不再由商家填。
-     *                   两者不是重复：类目是数据（运营可增删），品类是代码分支（恒定五条）；
-     *                   但让商家各填一遍就会出现「叶菜类目 + 日用品品类」这种没人拦得住的矛盾
-     */
-    /**
-     * @param fulfillments 该商品支持的履约方式，取值见
-     *                     {@link ai.neargo.shop.common.Fulfillments}。
-     *                     <b>留空 = 不改</b>（新建时默认到店自提）——
-     *                     传空数组与不传要分开：前者是「一种都不支持」，那件商品谁也买不了
-     */
     /**
      * @param limitPerUser 每人限购，0 = 不限。<b>留空 = 不改</b>
      * @param fresh        生鲜段。<b>留空 = 不改</b>；只在派生出的品类是 FRESH 时写入
@@ -262,20 +142,6 @@ public interface MerchantGoodsService {
                      String templateNo) {
     }
 
-    /**
-     * @param skuNo        已有 SKU 带原编号 —— 换编号会让历史订单指向一个不存在的 SKU
-     * @param priceByMarket 按市场分别定价（B6）。汇率换算出的价没有价格心理学，
-     *                      且汇率一动全店价格跟着抖，而商家并没有调价
-     */
-    /**
-     * @param originPrice  划线价（最小货币单位）。派生展示值，不是定价 ——
-     *                     此前有列、有契约、**没有写入路径**，于是折扣标永远不出现
-     * @param nominalGram  标称重量（克），生鲜按重计价用。同样是「有列没入口」的一条
-     */
-    /**
-     * @param costPrice 成本价（最小货币单位）。{@code null} = 不改，{@code <= 0} = 清空。
-     *                  只用来给商家算毛利，不参与任何对外计价。
-     */
     /**
      * @param barcode          商品条码 EAN-13 / UPC。**留空 = 不改**，与其余可选字段同口径
      * @param merchantSkuCode  商家自有货号（他 ERP 里的主键）

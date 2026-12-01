@@ -30,21 +30,14 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
 
     private final GoodsMapper goods;
     private final MerchantGoodsFilters filters;
-    private final GoodsSkuStock stock;
-    private final GoodsDetailAssembler assembler;
-    private final MerchantGoodsView view;
-    private final CampaignPort campaigns;
+    private final GoodsDetailReader reader;
     private final ObjectProvider<SaleGatePort> saleGates;
 
-    public MerchantGoodsListServiceImpl(GoodsMapper goods, MerchantGoodsFilters filters, GoodsSkuStock stock,
-                                        GoodsDetailAssembler assembler, MerchantGoodsView view, CampaignPort campaigns,
+    public MerchantGoodsListServiceImpl(GoodsMapper goods, MerchantGoodsFilters filters, GoodsDetailReader reader,
                                         ObjectProvider<SaleGatePort> saleGates) {
         this.goods = goods;
         this.filters = filters;
-        this.stock = stock;
-        this.assembler = assembler;
-        this.view = view;
-        this.campaigns = campaigns;
+        this.reader = reader;
         this.saleGates = saleGates;
     }
 
@@ -74,7 +67,7 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
             return outOfStockPage(w, filters.outOfStockGoodsNos(merchantNo), storeNo, page, size);
         }
         Page<PrdGoods> p = DataScopeContext.executeWithoutScope(() -> goods.selectPage(Page.of(page, size), w));
-        return PageData.of(withActivityLive(assemble(p.getRecords(), storeNo)), p.getTotal(), page, size);
+        return PageData.of(withActivityLive(reader.readAll(p.getRecords(), storeNo, true)), p.getTotal(), page, size);
     }
 
     /**
@@ -96,26 +89,7 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
         List<String> slice = hit.subList((int) from, (int) Math.min(from + size, hit.size()));
         List<PrdGoods> rows = DataScopeContext.executeWithoutScope(() -> goods.selectList(Wrappers.<PrdGoods>lambdaQuery()
                 .in(PrdGoods::getGoodsNo, slice).orderByDesc(PrdGoods::getId)));
-        return PageData.of(withActivityLive(assemble(rows, storeNo)), hit.size(), page, size);
-    }
-
-    /** 整页批量：SKU、默认库存、限时特价各一次；商户简介每个主体一次；商家视角叠加（门店价、门店行、草稿等）也整页各一次 */
-    private List<GoodsVO> assemble(List<PrdGoods> rows, String storeNo) {
-        if (rows.isEmpty()) {
-            return List.of();
-        }
-        Map<String, PrdGoods> byNo = rows.stream().collect(Collectors.toMap(PrdGoods::getGoodsNo, Function.identity(), (a, b) -> a));
-        List<PrdSku> allMarkets = stock.allMarketSkus(byNo.keySet());
-        List<PrdSku> skus = stock.homeOnly(allMarkets);
-        Map<String, Integer> available = stock.defaultAvailable(byNo, skus);
-        Map<String, List<PrdSku>> skusByGoods = skus.stream().collect(Collectors.groupingBy(PrdSku::getGoodsNo));
-        Map<String, Long> flash = campaigns.catalogFlashPrices(byNo.keySet(), rows.stream().map(PrdGoods::getEntityNo).toList());
-        Map<String, GoodsVO.MerchantBriefVO> briefs = new java.util.HashMap<>();
-        Map<String, GoodsVO> bases = new LinkedHashMap<>();
-        rows.forEach(g -> bases.putIfAbsent(g.getGoodsNo(), assembler.base(g,
-                skusByGoods.getOrDefault(g.getGoodsNo(), List.of()), available, flash.get(g.getGoodsNo()),
-                briefs.computeIfAbsent(String.valueOf(g.getEntityNo()), e -> assembler.brief(g.getEntityNo())))));
-        return view.ofAll(rows, bases, storeNo, true, allMarkets);
+        return PageData.of(withActivityLive(reader.readAll(rows, storeNo, true)), hit.size(), page, size);
     }
 
     /** 仅活动可售的商品标上「此刻有没有活动在跑」；判定端口缺席时不标 */

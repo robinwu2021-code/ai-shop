@@ -626,7 +626,7 @@ product.api.mp.MpReviewController	shop-core	基座	71	3	2		ReviewService	0	是	P
 product.api.mp.MpTopicController	shop-core	基座	49	2	2		TopicService	0	是	P1,R2f
 product.api.ops.OpsCategoryController	shop-core	基座	108	5	4		AuditLogPort CategoryService	0	否	
 product.api.ops.OpsCategoryPolicyController	shop-core	基座	135	2	1	CategoryMapper	AuditLogPort CategoryTreeService	0	是	P1
-product.api.ops.OpsGoodsController	shop-core	基座	128	6	5		AuditLogPort MerchantGoodsService	0	是	P1
+product.api.ops.OpsGoodsController	shop-core	基座	135	6	5		AuditLogPort OpsGoodsAuditService OpsGoodsGovernService OpsGoodsQueryService	0	是	P1
 product.api.ops.OpsProductStatsController	shop-core	基座	38	1	1		ProductStatsService	0	是	P1
 product.api.ops.OpsReviewController	shop-core	基座	143	6	5		AuditLogPort ReviewService SettingPort	0	是	P1
 product.api.ops.OpsSkuController	shop-core	基座	135	5	5		AuditLogPort PlatformProductService	0	是	P1
