@@ -106,7 +106,12 @@ class ModuleTxManagerConventionTest {
 
     /** 有意用主库事务管理器的地方：文件名 → 该行必须包含的片段。 */
     private static final Map<String, String> PRIMARY_ON_PURPOSE = Map.of(
-            "PrintingConfiguration.java", "@Qualifier(\"transactionManager\") PlatformTransactionManager manager) {");
+            "PrintingConfiguration.java", "@Qualifier(\"transactionManager\") PlatformTransactionManager manager) {",
+            // 预约命令：主库连接 + 带库名的 rsv_* 表，人员锁、防重回执与预约写在同一连接同一事务里原子提交
+            // （TDD-零售域对齐门店交易库 §2.0「81 美业人员与预约资源读取兼容」；前提是主库与交易库同实例）
+            "RsvCommandCompletion.java", "@Qualifier(\"transactionManager\") PlatformTransactionManager transactionManager,",
+            "RsvResourceCreateStore.java", "@Qualifier(\"transactionManager\") PlatformTransactionManager manager,",
+            "RsvCommandAcceptance.java", "public RsvCommandAcceptance(@Qualifier(\"transactionManager\") PlatformTransactionManager manager,");
 
     @Test
     @DisplayName("发票、打印、通知、设置、C 端账号、商户域、商品、交易、履约的事务必须点名本模块的事务管理器句柄")

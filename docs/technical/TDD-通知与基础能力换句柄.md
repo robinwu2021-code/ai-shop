@@ -82,6 +82,14 @@
 
 已知与本步无关：`BizNotifyFlowTest.badReviewNotifiesOwnerByName` 在不含本改动的 HEAD worktree 上同样失败（第 211 行，评价通知）。
 
+## §5.1 同批次的两处修正（2026-12-01）
+
+- **端上下文签发吞异常**：`EndAccessService.guarded` 把任何运行时异常转成 `CHECK_UNAVAILABLE` 且不留原因，.81 上 end-sessions 的 503 无从定位。
+  改为 `AccessDenied.unavailable(cause)` 带着原始异常（commerce-api 新增工厂方法，commerce-core 仍不依赖日志框架），宿主统一入口 `CommerceAccessErrors` 记一条 `commerce.end_access_unavailable`（异常类型与一次堆栈，§9 日志规范）。
+  测试：`EndAccessTest#unavailableCheckKeepsTheOriginalFailureForTheHost`（改前失败：cause 为 null）。
+- **美业预约命令的事务不是缺陷**：`RsvCommandCompletion`、`RsvResourceCreateStore`、`RsvCommandAcceptance` 有意用主库连接与主库事务管理器，配合带库名的 `n_trade_full.rsv_*`，
+  让人员锁、防重回执与预约写在同一连接同一事务里（TDD-零售域对齐门店交易库 §2.0；前提主库与交易库同实例）。在 `ModuleTxManagerConventionTest` 的「有意用主库」名单登记并写明理由。
+
 ## §6 偏差说明
 
 - `CommonTableAccessTest` 原只把 `BaseMapper<实体>` 声明当作定义，`AuditLogMapper`、`SettingMapper` 改继承 `CommonTableMapper` 后被误判为越界；按守卫注释的本意改为同样认句柄标记接口，基线随之变短一条。

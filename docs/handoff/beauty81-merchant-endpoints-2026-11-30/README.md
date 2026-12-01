@@ -39,10 +39,9 @@ review 发现的风险：
    现在 `n_member.pmt_activity` 5 行都属 1121 且价格类已 `ENDED`，暂不触发；一旦有商家或平台建了进行中的特价，相关门店（平台级则全部门店）的商品页都会失败。新模型限时价没接上前是有意的保守做法，需在活动重构时替换。
 2. **其余 `flashPrices` 调用仍走老模型**：`GoodsServiceImpl` 第 177、205、516、546、712 行（热门、内容位、商品详情、SKU）与 `GoodsQueryPortImpl` 第 337 行（非预约下单）调 `CampaignPortRouter.flashPrices/flashOffers`，
    其中 `priceOffers` 先调 `legacy.flashPrices` → `mkt_campaign`（主库不存在）。B 端列表已绕开，但 C 端详情、热门、普通下单在新库上仍会 10500。
-3. **预约命令的事务挂错了管理器**（合入后守卫 `ModuleTxManagerConventionTest.module_transactions_name_their_own_manager` 失败）：
-   `shop-merchant` `booking/impl/RsvCommandCompletion.java:37`、`RsvResourceCreateStore.java:39`、`RsvCommandAcceptance.java:32` 注入的是主库 `@Qualifier("transactionManager")`，
-   而它们写的 `rsv_*` 在交易库（`n_trade_full`，`tradeTxManager`）。.81 主库与交易库不同，这些写入不在同一事务里，资源占用、命令回执与终态可能部分落库，「同事务写入、按原命令重放」的承诺不成立。
-   应改点名 `ModuleDataSources.TRADE_TX_MANAGER`（或该模块约定的句柄）。属美业分支代码，本会话未改。
+3. ~~预约命令的事务挂错了管理器~~ **更正（12-01）**：`RsvCommandCompletion`、`RsvResourceCreateStore`、`RsvCommandAcceptance` 是**有意**用主库 `dataSource` 与主库事务管理器 ——
+   主库连接加带库名的 `n_trade_full.rsv_*`，人员锁、防重回执与预约写在同一连接、同一事务里原子提交（TDD-零售域对齐门店交易库 §2.0；前提是主库与交易库同实例，.61 满足）。
+   不是缺陷；已在 `ModuleTxManagerConventionTest` 的「有意用主库」名单登记并写明理由，守卫转绿。
 4. **end-sessions 503 的来由**：00:57:57、00:57:58Z 两次 503（推断为 `END_RETAIL`），随后 00:57:59Z 一次 70006（推断为 `END_MARKETING`）。
    `EndAccessService.issueEndContext` 外层 `guarded` 把任何 `RuntimeException`（含 SQL 错误）转成 `CHECK_UNAVAILABLE` 且**不打日志**，所以 503 没有堆栈；
    `JdbcEndAccessRepository` 遇到「`NORMAL` 授权但订阅期不合格」也主动回 `CHECK_UNAVAILABLE`。1124 只有 `END_BIZ_APP`、`END_SERVICE` 两条 `NORMAL` 端授权（订阅期均 `NORMAL`），没有 `END_RETAIL`，

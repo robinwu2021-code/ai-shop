@@ -20,6 +20,7 @@ class EndAccessTest {
     final ActorContext actor = new ActorContext("MAIN", SubjectKind.ACCOUNT, "owner", "session");
     Instant expiry = now.plusSeconds(400);
     boolean permitted = true, canProcure, revoked;
+    RuntimeException readFailure;
     long version = 1;
     List<AccessSegment> rows =
             List.of(new AccessSegment("grant", "END_APP_POS", now, now.plusMillis(230)));
@@ -42,6 +43,7 @@ class EndAccessTest {
 
                         public EndAccessService.State lockAndRead(
                                 StoreRef store, String end, String code, String client) {
+                            if (readFailure != null) throw readFailure;
                             return new EndAccessService.State("M", "TYPE", version, rows, revoked);
                         }
                     },
@@ -151,5 +153,14 @@ class EndAccessTest {
         canProcure = true;
         assertEquals(AccessStatus.FORBIDDEN, check(actor, store, store).status());
         assertThrows(AccessDenied.class, this::issue);
+    }
+
+    /** 读授权时的系统故障转成「检查不可用」，但要带着原始异常交给宿主记录（此前被吞掉，503 无从定位） */
+    @Test
+    void unavailableCheckKeepsTheOriginalFailureForTheHost() {
+        readFailure = new IllegalStateException("table missing");
+        var denied = assertThrows(AccessDenied.class, this::issue);
+        assertEquals(AccessStatus.CHECK_UNAVAILABLE, denied.status());
+        assertSame(readFailure, denied.getCause());
     }
 }

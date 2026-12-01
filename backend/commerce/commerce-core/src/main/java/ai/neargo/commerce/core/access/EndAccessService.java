@@ -116,7 +116,7 @@ public final class EndAccessService implements EndAccessFacade {
         } catch (AccessDenied denied) {
             throw denied;
         } catch (RuntimeException unavailable) {
-            throw new AccessDenied(AccessStatus.CHECK_UNAVAILABLE);
+            throw AccessDenied.unavailable(unavailable);
         }
     }
 

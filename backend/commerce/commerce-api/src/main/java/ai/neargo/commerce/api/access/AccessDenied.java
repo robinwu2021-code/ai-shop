@@ -19,8 +19,17 @@ public final class AccessDenied extends RuntimeException {
         return new AccessDenied(status, nextAction);
     }
 
+    /** 检查本身出了系统故障：仍按「检查不可用」拒绝，但带着原始异常，由宿主的统一异常入口记录 */
+    public static AccessDenied unavailable(Throwable cause) {
+        return new AccessDenied(AccessStatus.CHECK_UNAVAILABLE, AccessDecision.nextActionFor(AccessStatus.CHECK_UNAVAILABLE), cause);
+    }
+
     private AccessDenied(AccessStatus status, String nextAction) {
-        super(status.name());
+        this(status, nextAction, null);
+    }
+
+    private AccessDenied(AccessStatus status, String nextAction, Throwable cause) {
+        super(status.name(), cause);
         this.status = status;
         this.nextAction = nextAction;
     }
