@@ -11,13 +11,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * {@link LightApprovalPort} 的唯一实现，表 {@code sys_approval}（基础能力库；句柄落地前在主库，用主库的 {@link JdbcTemplate}）。
+ * {@link LightApprovalPort} 的唯一实现，表 {@code sys_approval}（基础能力库，经 {@code common} 句柄的 {@link JdbcTemplate}；未绑定时即主库）。
  *
  * <p>每个方法各自一条写语句，不依赖调用方事务：业务库与本表可能不同库，业务事务回滚时这里的审批单可能留下 ——
  * 留下的只是一张没有业务对象的申请，业务按对象读 {@link #latest} 时读不到它，不会误放行。
@@ -32,7 +34,7 @@ public class LightApprovalPortImpl implements LightApprovalPort {
     private final Clock clock;
 
     @Autowired
-    public LightApprovalPortImpl(JdbcTemplate jdbc) {
+    public LightApprovalPortImpl(@Qualifier(PlatformJdbcConfiguration.COMMON_JDBC_TEMPLATE) JdbcTemplate jdbc) {
         this(jdbc, Clock.systemUTC());
     }
 

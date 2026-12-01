@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.notify.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.message.notify.MerchantChannelService;
 import ai.neargo.shop.message.notify.NotifyCredCipher;
@@ -44,7 +45,7 @@ public class MerchantChannelServiceImpl implements MerchantChannelService {
      * @param secretPlain 商家凭据明文（签名/密钥的 JSON）。**非空才加密覆盖**；传空表示只改非密项、
      *                    不动已存密钥（避免「编辑一次配置就把密钥清了」）
      */
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     @Override
     public NotifyChannel upsert(String ownerNo, String channelType, String provider,
                                 String configJson, String secretPlain, String operator) {

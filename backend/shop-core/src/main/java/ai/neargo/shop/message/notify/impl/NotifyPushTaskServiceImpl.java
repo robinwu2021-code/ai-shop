@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.notify.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.message.notify.NotifyPushTaskService;
 import ai.neargo.shop.message.notify.PushSender;
 
@@ -50,7 +51,7 @@ public class NotifyPushTaskServiceImpl implements NotifyPushTaskService {
     }
 
     /** 创建任务。创建时**预估触达**（当下人群规模），落 QUEUED。 */
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     @Override
     public NotifyPushTask create(String name, String audienceType, String title, String body,
                                  String link, LocalDateTime scheduledAt, String operator) {
@@ -86,7 +87,7 @@ public class NotifyPushTaskServiceImpl implements NotifyPushTaskService {
     }
 
     /** 取消。**只有 QUEUED 能取消** —— 已在下发或已完成的拦不住了。 */
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     @Override
     public NotifyPushTask cancel(String taskNo, String operator) {
         NotifyPushTask t = byNo(taskNo);

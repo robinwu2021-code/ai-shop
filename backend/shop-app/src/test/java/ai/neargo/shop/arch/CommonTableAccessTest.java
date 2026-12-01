@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
  * 换库前凡是绕过唯一实现、直接碰这些表的代码，都会去主库读旧表 —— 不报错，读到的是另一份数据。
  *
  * <p>「访问」有两种：字符串字面量（手写 SQL、表名常量）里出现该组的旧表名；或者用到映射这些表的实体类、Mapper。
- * 实体类自己的 {@code @TableName} 与 Mapper 的 {@code BaseMapper<实体>} 声明是定义，不算访问。
+ * 实体类自己的 {@code @TableName} 与 Mapper 的 {@code BaseMapper<实体>}（含 {@code CommonTableMapper<实体>} 等句柄标记）声明是定义，不算访问。
  * 表名清单取自 {@code docs/technical/design/数据库设计/库/02-基础能力库.md} 各组的「来源」与「并入了哪些旧表」。
  *
  * <p>结果与 {@code backend/known-common-table-access.txt}（每行「组 文件」）比，只准变短。
@@ -132,7 +132,7 @@ class CommonTableAccessTest {
     private static final Pattern CLASS = Pattern.compile("\\b(?:class|record)\\s+(\\w+)");
     private static final Pattern DECLARED = Pattern.compile("\\b(?:class|record|interface|enum)\\s+(\\w+)");
     private static final Pattern MAPPER = Pattern.compile(
-            "interface\\s+(\\w+)\\s+extends\\s+BaseMapper<\\s*(?:[\\w.]+\\.)?(\\w+)\\s*>");
+            "interface\\s+(\\w+)\\s+extends\\s+(?:[\\w.]+\\.)?(?:BaseMapper|\\w+TableMapper)<\\s*(?:[\\w.]+\\.)?(\\w+)\\s*>");
 
     @Test
     @DisplayName("基础能力库的表只能经各组唯一实现访问：越界清单只准变短")

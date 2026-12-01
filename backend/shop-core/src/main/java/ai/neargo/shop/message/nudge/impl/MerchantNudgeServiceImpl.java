@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.nudge.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.message.entity.MsgMessage;
 import ai.neargo.shop.message.mapper.MessageMappers.MessageMapper;
@@ -69,7 +70,7 @@ public class MerchantNudgeServiceImpl implements MerchantNudgeService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public NudgeResult nudge(String entityNo, String reason, String note) {
         if (!Reason.ALL.contains(reason)) {
             // 不认的事由一律拒：放行等于给自由文本开了个后门，而文案是平台的口径

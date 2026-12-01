@@ -51,6 +51,12 @@ public final class ModuleDataSources {
      */
     public static final String COMMON = "common";
 
+    /**
+     * 服务库上的通知模块（{@code ai.neargo.shop.message}）：站内信、推送任务与令牌、订阅、渠道与模板、商家通知开关与收件地址
+     * （TDD-通知与基础能力换句柄）。未绑定时指向主库。
+     */
+    public static final String NOTIFICATION = "notification";
+
     /** 储值和权益共用核销、事件、编号与发行账簿。 */
     public static final String MEMBER_MARKETING_MAPPER_PATTERN = "ai\\.neargo\\.shop\\.pay\\.mapper\\.(entitlement|storedvalue)\\..*";
     public static final String MEMBER_MARKETING_BINDING = "shop.modules.member-marketing.datasource";
@@ -83,10 +89,13 @@ public final class ModuleDataSources {
     public static final String COMMON_TX_MANAGER = "commonTxManager";
     public static final String COMMON_DATA_SOURCE = "commonDataSource";
     public static final String COMMON_SQL_SESSION_FACTORY = "commonSqlSessionFactory";
+    public static final String NOTIFICATION_TX_MANAGER = "notificationTxManager";
+    public static final String NOTIFICATION_DATA_SOURCE = "notificationDataSource";
+    public static final String NOTIFICATION_SQL_SESSION_FACTORY = "notificationSqlSessionFactory";
 
     /** 守卫测试也读这份清单；常量名与这里的规则对不上会在那里变红。 */
     public static final List<String> MODULES = List.of(
-            INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING);
+            INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION);
 
     /**
      * 旧库名单（用户 2026-11-27：业务不再访问旧库）。具名数据源的地址指向这些库就拒绝启动，

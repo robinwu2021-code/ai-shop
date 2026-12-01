@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.notify;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -88,7 +89,7 @@ public class MerchantNotifyRecipients {
      *               超过 {@link MchNotifyRecipient#MAX_EXTRA_PHONES} 个、
      *               或有一个不是大陆手机号，整笔拒绝
      */
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public void setPhones(String storeNo, List<String> phones, String operator) {
         List<String> clean = phones == null ? List.of()
                 : phones.stream().map(String::trim).filter(p -> !p.isEmpty()).distinct().toList();
@@ -100,7 +101,7 @@ public class MerchantNotifyRecipients {
     }
 
     /** @param email 空串/null = 不发邮件 */
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public void setEmail(String storeNo, String email, String operator) {
         String clean = email == null ? "" : email.trim();
         if (!clean.isEmpty() && !EMAIL.matcher(clean).matches()) {
@@ -115,7 +116,7 @@ public class MerchantNotifyRecipients {
      * <p>**前缀必须对**：填错的后果是「开关开着却永远收不到」，
      * 而那时没有任何线索指向这一格 —— 企微那边连请求都收不到，日志里什么都没有。
      */
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public void setWecom(String storeNo, String webhook, String operator) {
         String clean = webhook == null ? "" : webhook.trim();
         if (!clean.isEmpty() && !clean.startsWith("https://qyapi.weixin.qq.com/")) {

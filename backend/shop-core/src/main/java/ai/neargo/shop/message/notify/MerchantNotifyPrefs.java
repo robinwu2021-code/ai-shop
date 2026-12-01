@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.notify;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -112,7 +113,7 @@ public class MerchantNotifyPrefs {
      * 同理，不在 {@link MchNotifyPref#SWITCHABLE} 里的通道码一律拒，
      * 否则库里会长出一堆没人读的行，而「我明明关了」却毫无效果。
      */
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public void set(String storeNo, String scene, String channel, boolean enabled, String operator) {
         if (storeNo == null || storeNo.isBlank()
                 || scene == null || scene.isBlank()

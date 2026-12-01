@@ -11,8 +11,7 @@ merchant.booking	main,trade	20	6	0	14	0	0	0
 commerce.persistence	commerce	43	11	0	8	0	0	24
 marketing	main,trade	18	2	0	15	0	0	1
 member	main	17	10	0	7	0	0	0
-platform	common,main,platform	22	7	0	7	0	0	8
-message	main	13	10	0	3	0	0	0
+platform	common,main,platform	22	4	0	7	0	0	11
 report	main	10	5	0	5	0	0	0
 commercebridge	main	15	7	0	2	0	0	6
 fulfillment	main,trade	8	3	0	5	0	0	0
@@ -31,6 +30,7 @@ risk	main	4	4	0	0	0	0	0
 trade.service	main	4	3	0	1	0	0	0
 community	main,trade	4	1	0	2	0	0	1
 job.store	main	3	3	0	0	0	0	0
+message	notification	13	0	0	3	0	0	10
 pay.service	main	3	1	0	2	0	0	0
 portal	main,memberMarketing	4	3	0	0	0	0	1
 	main	5	0	0	2	0	0	3

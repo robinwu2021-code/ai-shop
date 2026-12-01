@@ -29,19 +29,24 @@ class ModuleTxManagerConventionTest {
     private static final Path BACKEND = Paths.get(System.getProperty("user.dir")).getParent();
 
     /** 模块源码根 → 必须点名的常量。 */
-    private static final Map<String, String> MODULE_SOURCES = Map.of(
-            "shop-core/src/main/java/ai/neargo/shop/user", "ModuleDataSources.PLATFORM_TX_MANAGER",
-            "shop-merchant/src/main/java/ai/neargo/shop/merchant", "ModuleDataSources.PLATFORM_TX_MANAGER",
+    private static final Map<String, String> MODULE_SOURCES = Map.ofEntries(
+            Map.entry("shop-core/src/main/java/ai/neargo/shop/user", "ModuleDataSources.PLATFORM_TX_MANAGER"),
+            Map.entry("shop-merchant/src/main/java/ai/neargo/shop/merchant", "ModuleDataSources.PLATFORM_TX_MANAGER"),
             // 网关里 B 端登录与身份、换号注销、PIN 找回、门店换主体：读写的都是平台基础库的表
-            "shop-gateway/src/main/java/ai/neargo/shop/merchantbridge", "ModuleDataSources.PLATFORM_TX_MANAGER",
-            "invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice", "ModuleDataSources.INVOICE_TX_MANAGER",
-            "shop-core/src/main/java/ai/neargo/shop/printing", "ModuleDataSources.PRINT_TX_MANAGER",
-            "shop-core/src/main/java/ai/neargo/shop/product", "ModuleDataSources.PRODUCT_TX_MANAGER",
-            "shop-core/src/main/java/ai/neargo/shop/trade", "ModuleDataSources.TRADE_TX_MANAGER",
-            "shop-core/src/main/java/ai/neargo/shop/fulfillment", "ModuleDataSources.TRADE_TX_MANAGER",
+            Map.entry("shop-gateway/src/main/java/ai/neargo/shop/merchantbridge", "ModuleDataSources.PLATFORM_TX_MANAGER"),
+            Map.entry("invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice", "ModuleDataSources.INVOICE_TX_MANAGER"),
+            Map.entry("shop-core/src/main/java/ai/neargo/shop/printing", "ModuleDataSources.PRINT_TX_MANAGER"),
+            Map.entry("shop-core/src/main/java/ai/neargo/shop/product", "ModuleDataSources.PRODUCT_TX_MANAGER"),
+            Map.entry("shop-core/src/main/java/ai/neargo/shop/trade", "ModuleDataSources.TRADE_TX_MANAGER"),
+            Map.entry("shop-core/src/main/java/ai/neargo/shop/fulfillment", "ModuleDataSources.TRADE_TX_MANAGER"),
             // 基础能力库的权限（运营端角色、功能点、接口资源）：TDD-基础能力库对齐 2a
-            "shop-core/src/main/java/ai/neargo/shop/platform/perm", "ModuleDataSources.COMMON_TX_MANAGER",
-            "shop-gateway/src/main/java/ai/neargo/shop/gateway/iam", "ModuleDataSources.COMMON_TX_MANAGER");
+            Map.entry("shop-core/src/main/java/ai/neargo/shop/platform/perm", "ModuleDataSources.COMMON_TX_MANAGER"),
+            Map.entry("shop-gateway/src/main/java/ai/neargo/shop/gateway/iam", "ModuleDataSources.COMMON_TX_MANAGER"),
+            // 通知（站内信、推送、订阅、渠道与模板）在服务库：TDD-通知与基础能力换句柄 N2
+            Map.entry("shop-core/src/main/java/ai/neargo/shop/message", "ModuleDataSources.NOTIFICATION_TX_MANAGER"),
+            // 设置 sys_setting 在基础能力库：TDD-通知与基础能力换句柄 C2
+            Map.entry("shop-core/src/main/java/ai/neargo/shop/platform/impl/SettingServiceImpl.java",
+                    "ModuleDataSources.COMMON_TX_MANAGER"));
 
     /** 发票留在主库的那部分（申请事件、邮件投递、通道申请）的入口：这个包里用主库事务是本意。 */
     private static final String PRIMARY_PACKAGE = "/invoice/legacy/";
@@ -104,7 +109,7 @@ class ModuleTxManagerConventionTest {
             "PrintingConfiguration.java", "@Qualifier(\"transactionManager\") PlatformTransactionManager manager) {");
 
     @Test
-    @DisplayName("发票、打印、C 端账号、商户域、商品、交易、履约的事务必须点名本模块的事务管理器句柄")
+    @DisplayName("发票、打印、通知、设置、C 端账号、商户域、商品、交易、履约的事务必须点名本模块的事务管理器句柄")
     void module_transactions_name_their_own_manager() throws IOException {
         List<String> wrong = new ArrayList<>();
         int total = 0;
@@ -178,5 +183,12 @@ class ModuleTxManagerConventionTest {
                 .isEqualTo(ModuleDataSources.sqlSessionFactory(ModuleDataSources.INDUSTRY));
         assertThat(ModuleDataSources.PRINT_SQL_SESSION_FACTORY)
                 .isEqualTo(ModuleDataSources.sqlSessionFactory(ModuleDataSources.PRINT));
+        assertThat(ModuleDataSources.NOTIFICATION_TX_MANAGER)
+                .isEqualTo(ModuleDataSources.txManager(ModuleDataSources.NOTIFICATION));
+        assertThat(ModuleDataSources.NOTIFICATION_DATA_SOURCE)
+                .isEqualTo(ModuleDataSources.dataSource(ModuleDataSources.NOTIFICATION));
+        assertThat(ModuleDataSources.NOTIFICATION_SQL_SESSION_FACTORY)
+                .isEqualTo(ModuleDataSources.sqlSessionFactory(ModuleDataSources.NOTIFICATION));
+        assertThat(ModuleDataSources.MODULES).contains(ModuleDataSources.NOTIFICATION);
     }
 }

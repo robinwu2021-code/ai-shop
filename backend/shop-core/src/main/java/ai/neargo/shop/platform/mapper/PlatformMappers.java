@@ -6,6 +6,7 @@ import ai.neargo.shop.platform.entity.SysChannelCategoryRule;
 import ai.neargo.shop.platform.entity.SysIndustry;
 import ai.neargo.shop.platform.entity.SysOpsStaff;
 import ai.neargo.shop.platform.entity.MchEntityApply;
+import ai.neargo.shop.common.config.CommonTableMapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
 /** platform 域的 Mapper 集合。 */
@@ -21,7 +22,8 @@ public final class PlatformMappers {
             extends BaseMapper<ai.neargo.shop.platform.entity.SysBannedWord> {
     }
 
-    public interface AuditLogMapper extends BaseMapper<SysAuditLog> {
+    /** 统一审计在基础能力库（TDD-通知与基础能力换句柄 C1） */
+    public interface AuditLogMapper extends CommonTableMapper<SysAuditLog> {
     }
 
     public interface MerchantApplyMapper extends BaseMapper<MchEntityApply> {
@@ -55,7 +57,8 @@ public final class PlatformMappers {
     public interface RegionMapper extends BaseMapper<ai.neargo.shop.platform.entity.SysRegion> {
     }
 
-    public interface SettingMapper extends BaseMapper<ai.neargo.shop.platform.entity.SysSetting> {
+    /** 设置 sys_setting 在基础能力库（TDD-通知与基础能力换句柄 C1） */
+    public interface SettingMapper extends CommonTableMapper<ai.neargo.shop.platform.entity.SysSetting> {
     }
 
     /** App 版本策略（V638）。一个 App 一个平台一行。 */

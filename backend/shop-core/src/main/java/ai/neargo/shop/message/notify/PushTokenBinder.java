@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.notify;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.message.entity.MsgPushToken;
 import ai.neargo.shop.message.mapper.MessageMappers.PushTokenMapper;
@@ -34,7 +35,7 @@ public class PushTokenBinder {
      * @param platform {@link MsgPushToken#APP_ANDROID} / {@link MsgPushToken#APP_IOS}
      * @param provider {@link PushProvider}（GETUI/FCM/APNS）；空/未知回落 GETUI（存量都是个推）
      */
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public void register(String receiverType, String receiverNo, String platform,
                          String provider, String clientId) {
         if (receiverNo == null || receiverNo.isBlank()
@@ -76,7 +77,7 @@ public class PushTokenBinder {
      * <p>按 clientId 删而不是按人删：一个人有多台设备，登出的只是手上这一台。
      * clientId 拿不到时（端上初始化失败）退化成按人+平台删，宁可多解一台。
      */
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public void unregister(String receiverType, String receiverNo, String clientId) {
         if (receiverNo == null || receiverNo.isBlank()) {
             return;

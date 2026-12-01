@@ -34,6 +34,7 @@ QUALIFIER_HANDLE = [
     (r'MEMBER_MARKETING_(DATA_SOURCE|SQL_SESSION_FACTORY)|memberMarketingDataSource', 'memberMarketing'),
     (r'INDUSTRY_(DATA_SOURCE|SQL_SESSION_FACTORY)|industryDataSource', 'industry'),
     (r'INVOICE_(DATA_SOURCE|SQL_SESSION_FACTORY)|invoiceDataSource', 'invoice'),
+    (r'NOTIFICATION_(DATA_SOURCE|SQL_SESSION_FACTORY)|notificationDataSource', 'notification'),
     (r'PAY_MERCHANT_(DATA_SOURCE|SQL_SESSION_FACTORY)|payMerchantDataSource', 'payMerchant'),
     (r'"payDataSource"|paySqlSessionFactory', 'pay'),
     (r'invDataSource|invSqlSessionFactory', 'inventory'),
@@ -111,6 +112,7 @@ def mapper_handle(pkg, markers):
         return 'pay'
     if pkg.startswith('ai.neargo.shop.invoice.mapper'): return 'invoice'
     if pkg.startswith('ai.neargo.shop.printing'): return 'print'
+    if pkg.startswith('ai.neargo.shop.message.mapper'): return 'notification'
     return 'main'
 
 rows = []

@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.spi.notify.WxSubscribePort;
 import java.util.Objects;
@@ -107,7 +108,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public void pushTo(String receiverType, String receiverNo, String type,
                        String title, String body, String link, String dedupKey) {
         if (receiverNo == null || receiverNo.isBlank()) {
@@ -161,7 +162,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public boolean inboxMarketing(String userNo, String title, String body, String link, String dedupKey) {
         if (userNo == null || userNo.isBlank()) {
             return false;
@@ -192,7 +193,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public boolean pushMarketing(String userNo, String templateNo, String title, String body,
                                  String link, String dedupKey) {
         if (userNo == null || userNo.isBlank() || templateNo == null || templateNo.isBlank()) {
@@ -253,7 +254,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public List<MessageVO> markRead(String receiverType, String messageNo) {
         MsgMessage m = messageMapper.selectOne(Wrappers.<MsgMessage>lambdaQuery()
                 .eq(MsgMessage::getMessageNo, messageNo)
@@ -271,7 +272,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public List<MessageVO> markAllRead(String receiverType) {
         MsgMessage patch = new MsgMessage();
         patch.setIsRead(true);
@@ -301,7 +302,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public void subscribe(List<String> templateIds, boolean accepted) {
         String userNo = SecurityUtils.currentUserNo();
         List<String> requested = templateIds == null ? List.of() : templateIds;
@@ -335,7 +336,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public TicketVO createTicket(String subject, String content, String orderNo) {
         MsgTicket t = new MsgTicket();
         t.setTicketNo(BizKey.next(BizKey.TICKET));
@@ -367,7 +368,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public FeedbackVO createMerchantFeedback(MerchantFeedbackCommand cmd) {
         String userNo = SecurityUtils.currentUserNo();
         if (!rateLimiter.tryAcquire("feedback:submit:" + userNo, FEEDBACK_RULE).allowed()) {
@@ -428,7 +429,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public int purgeTicketDiagnostics(LocalDateTime createdBefore) {
         // update(null, wrapper)：显式 set null —— updateById 会跳过 null 字段，那句 set 根本不生成
         return ticketMapper.update(null, Wrappers.<MsgTicket>lambdaUpdate()
@@ -499,7 +500,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public TicketVO replyTicket(String ticketNo, String reply, String operatorNo) {
         if (reply == null || reply.isBlank()) {
             // 空回复会让工单变成 REPLIED 而用户什么也没收到 —— 比不回更糟，
@@ -530,7 +531,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public TicketVO closeTicket(String ticketNo, String operatorNo) {
         MsgTicket t = requireTicket(ticketNo);
         if (MsgTicket.CLOSED.equals(t.getStatus())) {
@@ -578,7 +579,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public FaqVO saveFaq(SaveFaqCommand cmd, String operatorNo) {
         if (cmd.faqNo() != null && !cmd.faqNo().isBlank()) {
             // 更新
@@ -607,7 +608,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public FaqVO setFaqPublished(String faqNo, boolean published, String operatorNo) {
         MsgFaq f = faqMapper.selectOne(Wrappers.<MsgFaq>lambdaQuery()
                 .eq(MsgFaq::getFaqNo, faqNo).last("limit 1"));
@@ -625,7 +626,7 @@ public class MessageServiceImpl implements MessageService {
     // ---------------------------------------------------------------- 运营侧工单（补齐）
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public TicketVO assignTicket(String ticketNo, String assigneeNo, String operatorNo) {
         MsgTicket t = requireTicket(ticketNo);
         t.setAssignedTo(assigneeNo);
@@ -751,7 +752,7 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public TemplateVO setTemplateEnabled(String templateNo, boolean enabled, String operatorNo) {
         MsgTemplate t = templateMapper.selectOne(Wrappers.<MsgTemplate>lambdaQuery()
                 .eq(MsgTemplate::getTemplateNo, templateNo).last("limit 1"));

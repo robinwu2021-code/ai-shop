@@ -1,6 +1,7 @@
 package ai.neargo.shop.message.notify.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.message.entity.MsgSceneChannel;
 import ai.neargo.shop.message.entity.StoredValueNotifyTask;
@@ -18,6 +19,7 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -36,7 +38,7 @@ public class StoredValueNotificationServiceImpl implements StoredValueNotificati
 
     public StoredValueNotificationServiceImpl(StoredValueNotifyTaskMapper tasks, MessageService messages,
             WxSubscribeSender sender, WxSubscribePort port, SceneChannelRouting routing, ObjectMapper json,
-            PlatformTransactionManager transactionManager) {
+            @Qualifier(ModuleDataSources.NOTIFICATION_TX_MANAGER) PlatformTransactionManager transactionManager) {
         this.tasks = tasks;
         this.messages = messages;
         this.sender = sender;
@@ -58,7 +60,7 @@ public class StoredValueNotificationServiceImpl implements StoredValueNotificati
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public void enqueue(String tenant, String eventNo, String usageNo, String recipient, String storeNo,
                         String documentNo, Map<String, String> values) {
         // Existing v1 entitlement ingress is explicitly MAIN-only; no client-controlled tenant is accepted.

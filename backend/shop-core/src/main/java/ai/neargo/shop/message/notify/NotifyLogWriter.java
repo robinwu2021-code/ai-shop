@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.notify;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.auth.RequestMetaContext;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.Masks;
@@ -115,7 +116,7 @@ public class NotifyLogWriter {
         };
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER, propagation = Propagation.REQUIRES_NEW)
     public void writeInNewTx(String channel, String bizType, String targetPlain, String templateCode,
                              String templateNo, String status, String error, String providerMsgId,
                              String operatorNo) {

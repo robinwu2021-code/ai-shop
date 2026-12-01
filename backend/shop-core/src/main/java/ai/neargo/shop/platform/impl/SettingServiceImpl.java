@@ -3,6 +3,7 @@ package ai.neargo.shop.platform.impl;
 import ai.neargo.shop.platform.SettingService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.platform.SettingPort.VersionedValue;
 import java.time.LocalDateTime;
 import java.nio.charset.StandardCharsets;
@@ -35,7 +36,7 @@ public class SettingServiceImpl implements SettingService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.COMMON_TX_MANAGER)
     public void put(String key, String json, String operatorNo) {
         SysSetting row = settingMapper.selectOne(Wrappers.<SysSetting>lambdaQuery()
                 .eq(SysSetting::getSettingKey, key).last("limit 1"));
@@ -64,7 +65,7 @@ public class SettingServiceImpl implements SettingService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.COMMON_TX_MANAGER)
     public VersionedValue compareAndSet(String key, VersionedValue expected, String json, String operatorNo) {
         validateKey(key);
         if (json == null || json.length() > 65535 || json.getBytes(StandardCharsets.UTF_8).length > 65535
