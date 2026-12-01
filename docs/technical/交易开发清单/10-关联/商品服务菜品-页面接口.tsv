@@ -1,0 +1,97 @@
+行业	页面	Screen	位置	时机	顺序	方法	路径模板	时序	N+1	来源函数	备注
+美业	B10 门店首页	BeautyHomeScreen	feature/beauty/HomeScreens.kt:125	首屏	1	BOARD	board	并行		BoardController.load	board() 9 个请求，只用到计数
+美业	B10 门店首页	BeautyHomeScreen	feature/beauty/HomeScreens.kt:125	首屏	2	GET	/biz/x/beauty/store-policies	并行		loadCounts	
+美业	B13 服务项目	ServicesScreen	feature/beauty/ManageScreens.kt:56	首屏	1	BOARD	board	并行		ServicesController.load	只用 services、techs；ReloadOnResume，从 B14 返回再拉一次
+美业	B13 服务项目	ServicesScreen	feature/beauty/ManageScreens.kt:56	操作	1	—	setService	—		ServicesController.toggle	正式包回 Unsupported，不发请求
+美业	B14 服务详情	ServiceEditScreen	feature/beauty/ServiceEdit.kt:202	首屏	1	BOARD	board	并行		ServiceEditController.load	与 B13 完全重复；只为取一项服务
+美业	B14 服务详情	ServiceEditScreen	feature/beauty/ServiceEdit.kt:202	操作	1	—	setService	—		ToggleServiceEditRepository.save	正式包回 Unsupported
+美业	B01 预约看板	AppointmentsScreen	feature/beauty/AppointmentScreens.kt:84	首屏	1	BOARD	board	并行		BoardController.load	
+美业	B01 预约看板	AppointmentsScreen	feature/beauty/AppointmentScreens.kt:84	首屏	2	GET	/biz/members/{}	串行	当天带会员号的预约数	produceState(timeline)	逐个串行、无去重
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	首屏	1	BOARD	board	并行		BookController.load	
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	首屏	2	GET	/biz/members/{}	串行		BookController.load	带会员号或改约时
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	1	GET	/biz/members	—		RemoteBeautyRepository.lookup	按手机号
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	2	POST	/biz/members	串行		joinMember	无会员时
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	3	POST	/biz/x/beauty/availability/queries	串行		book	无幂等键
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	4	POST	/biz/x/beauty/guest-registrations	串行		book	
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	5	POST	/biz/x/beauty/appointments/previews	串行		book	
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	6	POST	/biz/x/beauty/appointments	串行		book	完成后回 B01 再 board
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	7	POST	/biz/x/beauty/appointments/{}/changes/previews	串行		reschedule	改约
+美业	B12 代客预约	BookScreen	feature/beauty/AppointmentScreens.kt:254	操作	8	POST	/biz/x/beauty/appointments/{}/changes	串行		reschedule	改约
+美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	首屏	1	BOARD	board	并行		CheckInController.load	
+美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	首屏	2	GET	/biz/members/{}	串行		CheckInController.load	
+美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	1	POST	/biz/x/beauty/appointments/{}/no-shows	—		noShow	之后全量重载
+美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	2	POST	/biz/x/beauty/appointments/{}/cancellations	—		cancel	
+美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	3	POST	/biz/x/beauty/arrivals	串行		checkIn	签到并开始
+美业	B04 签到	CheckInScreen	feature/beauty/AppointmentScreens.kt:364	操作	4	POST	/biz/x/beauty/appointments/{}/work-orders	串行		checkIn	
+美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	首屏	1	BOARD	board	并行		BoardController.load	
+美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	1	POST	/biz/x/beauty/guest-registrations	串行		walkIn	walkIn = book + checkIn，串行 5 个 POST
+美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	2	POST	/biz/x/beauty/appointments/previews	串行		walkIn	
+美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	3	POST	/biz/x/beauty/appointments	串行		walkIn	
+美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	4	POST	/biz/x/beauty/arrivals	串行		walkIn	
+美业	B24 现场开单	WalkInScreen	feature/beauty/AppointmentScreens.kt:446	操作	5	POST	/biz/x/beauty/appointments/{}/work-orders	串行		walkIn	
+美业	B02 服务中	ServiceOrderScreen	feature/beauty/ServiceOrderScreens.kt:97	首屏	1	BOARD	board	并行		ServiceOrderController.load	本地加服务后也全量重载
+美业	B02 服务中	ServiceOrderScreen	feature/beauty/ServiceOrderScreens.kt:97	首屏	2	GET	/biz/members/{}	串行		ServiceOrderController.load	
+美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	首屏	1	BOARD	board	并行		PayController.load	
+美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	首屏	2	GET	/biz/members/{}	串行		PayController.load	
+美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	首屏	3	GET	/biz/stores/{}/context	并行		StoreKindSource.current	无缓存
+美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	操作	1	GET	/biz/x/beauty/work-orders/{}	串行		settle	现金结账 4 步串行
+美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	操作	2	POST	/biz/x/beauty/work-orders/{}/service-submissions	串行		settle	
+美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	操作	3	GET	/biz/x/beauty/work-orders/{}/bill	串行		settle	
+美业	B05 结账	PayScreen	feature/beauty/ServiceOrderScreens.kt:183	操作	4	POST	/biz/checkout/{}/offline-receipts	串行		settle	待收 >0 时
+美业	B03 服务单	OrderDoneScreen	feature/beauty/ServiceOrderScreens.kt:262	首屏	1	BOARD	board	并行		OrderDoneController.load	
+美业	B03 服务单	OrderDoneScreen	feature/beauty/ServiceOrderScreens.kt:262	首屏	2	GET	/biz/members/{}	串行		OrderDoneController.load	
+美业	B15 技师与房间	TechsScreen	feature/beauty/StaffingScreens.kt:59	首屏	1	GET	/biz/personnel	并行		StaffingController.load	
+美业	B15 技师与房间	TechsScreen	feature/beauty/StaffingScreens.kt:59	首屏	2	GET	/biz/resources	并行		StaffingController.load	
+美业	B15 技师与房间	TechsScreen	feature/beauty/StaffingScreens.kt:59	首屏	3	BOARD	board	串行		StaffingController.load	重复拉 personnel、resources
+美业	B15 技师与房间	TechsScreen	feature/beauty/StaffingScreens.kt:59	操作	1	POST	/biz/personnel	—		addTech	
+美业	B15 技师与房间	TechsScreen	feature/beauty/StaffingScreens.kt:59	操作	2	POST	/biz/personnel/{}/status-changes	—		setStatus	
+美业	B15 技师与房间	TechsScreen	feature/beauty/StaffingScreens.kt:59	操作	3	POST	/biz/resources	—		addRoom	
+美业	B17 排班	ScheduleScreen	feature/beauty/StaffingScreens.kt:155	首屏	1	GET	/biz/personnel	串行		ScheduleController.load	
+美业	B17 排班	ScheduleScreen	feature/beauty/StaffingScreens.kt:155	首屏	2	GET	/biz/schedules	串行		ScheduleController.load	
+美业	B17 排班	ScheduleScreen	feature/beauty/StaffingScreens.kt:155	操作	1	POST	/biz/schedule-rules	—		saveRule	
+美业	B16 停约	ClosureScreen	feature/beauty/ManageScreens.kt:96	首屏	1	BOARD	board	并行		ClosureController.load	提交回 Unsupported
+美业	B18 业绩	PerfScreen	feature/beauty/ManageScreens.kt:141	首屏	1	GET	/biz/x/beauty/reports/scheduling	串行		PerfController.load	
+美业	B18 业绩	PerfScreen	feature/beauty/ManageScreens.kt:141	首屏	2	BOARD	board	串行		PerfController.load	只用 techs
+美业	B22 线上预约	OnlineScreen	feature/beauty/ManageScreens.kt:174	首屏	1	GET	/biz/x/beauty/store-policies	串行		OnlineController.load	
+美业	B22 线上预约	OnlineScreen	feature/beauty/ManageScreens.kt:174	首屏	2	BOARD	board	串行		OnlineController.load	只用 services
+美业	B22 线上预约	OnlineScreen	feature/beauty/ManageScreens.kt:174	操作	1	POST	/biz/x/beauty/store-policies/versions	—		save	
+美业	B23 技师的今天	MineScreen	feature/beauty/HomeScreens.kt:190	首屏	1	BOARD	board	并行		MineController.load	
+美业	B23 技师的今天	MineScreen	feature/beauty/HomeScreens.kt:190	首屏	2	GET	/biz/members/{}	串行	自己的预约数	MineController.load	不去重
+美业	B21 顾客档案	CustomerScreen	feature/beauty/CustomerScreens.kt:170	首屏	1	GET	/biz/members/{}	—		CustomerController.load	
+美业	B25 顾客	ClientsScreen	feature/beauty/CustomerScreens.kt:55	首屏	1	GET	/biz/activities	并行		PromoRepository.load	
+美业	B25 顾客	ClientsScreen	feature/beauty/CustomerScreens.kt:55	首屏	2	GET	/biz/coupons	并行		PromoRepository.load	
+餐饮	F01–F20 全部 15 页	Dine*Screen	feature/dine/*	首屏	1	BOARD	dine-board	—		BoardHolder.reload	正式包 UnavailableDineRepository：不发请求；DineRepository 无远程实现
+餐饮	离线补传	—	core/backend/remote/RemoteApis.kt:139	操作	1	PUT	/biz/fnb/dishes/{}/sold-out	—		setSoldOut	沽清草稿补传
+餐饮	下载本店资料	—	core/backend/remote/RemoteApis.kt:150	操作	1	GET	/biz/stores/{}/snapshots/dine-menu	串行		StoreOfflineDataSource.allPages	分页串行
+零售	W00 商品格	GoodsTabScreen	app/nav/StoreWorkspaces.kt:47	首屏	1	BOARD	catalog	串行		catalog.load	冷启动跑整店目录；与 badges 里的 catalog.load 并发时拉两遍（不合并在途请求）
+零售	W00 商品格	GoodsTabScreen	app/nav/StoreWorkspaces.kt:47	首屏	2	BOARD	badges	串行		HomeSource.badges	约 15–20 个请求，只用本机 labelsQueued
+零售	W01 商品管理	GoodsListScreen	feature/goods/GoodsListScreen.kt:82	首屏	1	BOARD	catalog	串行		GoodsController.load	从 W00 进来已在内存，0 个；冷启动跑 L
+零售	W01 商品管理	GoodsListScreen	feature/goods/GoodsListScreen.kt:82	操作	1	POST	/biz/goods/{}/store-price	—		setStorePrice	无幂等键；之后后台整店重拉 L
+零售	W01 商品管理	GoodsListScreen	feature/goods/GoodsListScreen.kt:82	操作	2	POST	/biz/goods/{}/toggle	—		setOnShelf	无幂等键；之后后台整店重拉 L
+零售	W02 编辑商品	ProductFormScreen	feature/goods/ProductFormScreen.kt:71	首屏	1	GET	/biz/goods/{}/skus/{}/pricing-policy	—		ProductFormController.init	首次另需 END_RETAIL 头（entitlements、end-sessions）
+零售	W02 编辑商品	ProductFormScreen	feature/goods/ProductFormScreen.kt:71	操作	1	GET	/biz/goods/{}	串行		saveProduct.detail	保存：前台串行 3–5 个
+零售	W02 编辑商品	ProductFormScreen	feature/goods/ProductFormScreen.kt:71	操作	2	GET	/biz/goods/{}/draft	串行		saveProduct.detail	有草稿时
+零售	W02 编辑商品	ProductFormScreen	feature/goods/ProductFormScreen.kt:71	操作	3	POST	/biz/goods/save	串行		saveProduct	之后后台整店重拉 L
+零售	W02 编辑商品	ProductFormScreen	feature/goods/ProductFormScreen.kt:71	操作	4	GET	/biz/goods/{}/skus/{}/pricing-policy	串行		setTaxClass	进页已读过一次，保存时重复读
+零售	W02 编辑商品	ProductFormScreen	feature/goods/ProductFormScreen.kt:71	操作	5	PUT	/biz/goods/{}/skus/{}/pricing-policy	串行		setTaxClass	有变化才发；带幂等键
+零售	W02 编辑商品	ProductFormScreen	feature/goods/ProductFormScreen.kt:71	操作	6	POST	/biz/goods/{}/submit	串行		addVariant	加规格：detail → save → submit
+零售	W03 新增商品	ProductFormScreen	feature/goods/ProductFormScreen.kt:71	操作	1	GET	/biz/spu-std	—		standardByBarcode	条码满 8/12/13 位
+零售	W03 新增商品	ProductFormScreen	feature/goods/ProductFormScreen.kt:71	操作	2	POST	/biz/goods/save	串行		saveProduct	保存前台串行 4 个 + 后台 L
+零售	W03 新增商品	ProductFormScreen	feature/goods/ProductFormScreen.kt:71	操作	3	POST	/biz/goods/{}/submit	串行		saveProduct	
+零售	W03 新增商品	ProductFormScreen	feature/goods/ProductFormScreen.kt:71	操作	4	PUT	/biz/goods/{}/skus/{}/pricing-policy	串行		setTaxClass	
+零售	W05 价签	PriceLabelsScreen	feature/goods/PriceLabelsScreen.kt:58	首屏	1	BOARD	catalog	串行		store.load	通常 0 个；打印走本机
+零售	W06 分类	CategoriesScreen	feature/goods/SetupScreens.kt:54	操作	1	GET	/biz/category/tree	—		platformCategories	每次打开「新增」都拉，无缓存
+零售	W06 分类	CategoriesScreen	feature/goods/SetupScreens.kt:54	操作	2	POST	/biz/store/{}/categories	—		saveCategories	整组覆盖；每次上移/下移都发并后台整店重拉
+零售	W07 规格	SpecsScreen	feature/goods/SetupScreens.kt:129	操作	1	GET	/biz/my-spec-dims	串行		saveSpecs	先读再按差异逐项串行写
+零售	W07 规格	SpecsScreen	feature/goods/SetupScreens.kt:129	操作	2	POST	/biz/spec-dims	串行	新建维度数	saveSpecs	
+零售	W07 规格	SpecsScreen	feature/goods/SetupScreens.kt:129	操作	3	POST	/biz/my-spec-dims/{}/rename	串行	改名数	saveSpecs	
+零售	W07 规格	SpecsScreen	feature/goods/SetupScreens.kt:129	操作	4	POST	/biz/spec-values	串行	新选项数	saveSpecs	每个选项一个请求
+零售	W07 规格	SpecsScreen	feature/goods/SetupScreens.kt:129	操作	5	POST	/biz/my-spec-dims/{}/archive	串行	封存数	saveSpecs	
+零售	H05 收银选商品	SaleScreen	feature/sale/SaleScreen.kt:128	首屏	1	BOARD	catalog	串行		StoreProductCatalog.load	
+零售	H05 收银选商品	SaleScreen	feature/sale/SaleScreen.kt:128	首屏	2	GET	/biz/activities	串行		RemotePromoRepository.load	每次进页都拉，无缓存
+零售	H05 收银选商品	SaleScreen	feature/sale/SaleScreen.kt:128	首屏	3	GET	/biz/coupons	串行		RemotePromoRepository.load	
+零售	H05 收银选商品	SaleScreen	feature/sale/SaleScreen.kt:128	操作	1	POST	/biz/payment/offline-records	串行		RemoteCheckout.cash	现金结帐
+零售	H05 收银选商品	SaleScreen	feature/sale/SaleScreen.kt:128	操作	2	POST	/biz/store/{}/offline-sale	串行		RemoteCheckout.cash	之后每单后台整店重拉 L
+零售	H05 收银选商品	SaleScreen	feature/sale/SaleScreen.kt:128	操作	3	POST	/biz/goods/{}/store-stock	串行	购物车不同 SKU 数	RemoteCheckout.simpleStock	offline-sale 失败时的退回逻辑
+零售	J02 库存调整	StockAdjustScreen	feature/inventory/StockScreens.kt:72	操作	1	POST	/biz/inventory/adjust	—		adjust	
+零售	J02 库存调整	StockAdjustScreen	feature/inventory/StockScreens.kt:72	操作	2	PUT	/biz/inventory/safety-stock	—		safetyStock	

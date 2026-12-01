@@ -131,7 +131,8 @@ HANDLE_DB_81 = {**INDEPENDENT,
 }
 
 # ---------------------------------------------------------------- 源码解析
-TYPE_DECL = re.compile(r'(?m)^(\s*)((?:@[\w.]+(?:\([^)]*\))?\s*)*)(?:public\s+|protected\s+|private\s+)?(?:static\s+)?(?:final\s+|abstract\s+|sealed\s+)*'
+ANN_ARGS = r'(?:\((?:[^()"]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))?'
+TYPE_DECL = re.compile(r'(?m)^(\s*)((?:@[\w.]+' + ANN_ARGS + r'\s*)*)(?:public\s+|protected\s+|private\s+)?(?:static\s+)?(?:final\s+|abstract\s+|sealed\s+)*'
                        r'(class|interface|record|enum)\s+(\w+)(?:<[^>{]*>)?([^{]*)\{')
 ANN = re.compile(r'@(\w+)')
 TABLE_NAME = re.compile(r'@TableName\(\s*(?:value\s*=\s*)?"(\w+)"')
@@ -445,7 +446,8 @@ def table_plan(table, design, gaps):
     if re.match(r'^ord_appointment', table):
         return 'B2'
     if table in gaps and table not in design:
-        return gaps[table][0]
+        v = gaps[table][0]
+        return v if re.match(r'^[A-Z]+\d', v) else ''
     if FOOD_PRODUCT_TABLES.match(table):
         return 'F1'
     if FOOD_ORDER_LINE_TABLES.match(table):
@@ -458,6 +460,81 @@ def table_plan(table, design, gaps):
         if re.match(pat, table):
             return plan if plan not in ('F', 'B') else ''
     return ''
+
+
+
+# ---------------------------------------------------------------- Pocket（Android 手持收银）
+POCKET = os.path.abspath(os.path.join(ROOT, '..', 'pocket', 'android'))
+
+
+def api_key(verb, path):
+    p = path.split('?')[0]
+    p = re.sub(r'\$\{[^}]*\}|\$\w+|\{[^}]*\}|:\w+', '{}', p)
+    p = re.sub(r'/+', '/', p).rstrip('/') or '/'
+    return f'{verb.upper()} {p}'
+
+
+def parse_pocket():
+    calls, screens = [], []
+    if not os.path.isdir(POCKET):
+        return None, None
+    for base in ('core', 'feature', 'app'):
+        for dirpath, dirnames, filenames in os.walk(os.path.join(POCKET, base)):
+            dirnames[:] = [d for d in dirnames if d not in ('build', 'test', 'androidTest', '.gradle')]
+            for fn in filenames:
+                if not fn.endswith('.kt'):
+                    continue
+                full = os.path.join(dirpath, fn)
+                rel = os.path.relpath(full, POCKET)
+                if f'{os.sep}src{os.sep}main{os.sep}' not in rel:
+                    continue
+                text = open(full, encoding='utf-8').read()
+                parts = rel.split(os.sep)
+                module = f'{parts[0]}/{parts[1]}'
+                consts = dict(re.findall(r'(?:const\s+)?va[lr]\s+(\w+)\s*(?::\s*String)?\s*=\s*"([^"$]*)"', text))
+                wrappers = {}
+                funs = [(m.start(), m.group(1)) for m in re.finditer(r'\bfun\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?(\w+)\s*\(', text)]
+                for m in re.finditer(r'@Composable[^\n]*\n(?:\s*@\w+[^\n]*\n)*\s*(?:internal\s+|private\s+)?fun\s+(\w+Screen)\s*\(', text):
+                    screens.append((module, m.group(1), f'{rel}:{text[:m.start()].count(chr(10)) + 2}'))
+                for m in re.finditer(r'ApiRequest(?:<[^>]*>)?\(', text):
+                    i, depth = m.end(), 1
+                    while i < len(text) and depth:
+                        depth += {'(': 1, ')': -1}.get(text[i], 0)
+                        i += 1
+                    args = text[m.end():i - 1]
+                    first = re.match(r'\s*("(?:[^"\\]|\\.)*"|[\w.]+)', args)
+                    if not first:
+                        continue
+                    raw = first.group(1)
+                    func = next((n for pos, n in reversed(funs) if pos < m.start()), '')
+                    if raw.startswith('"'):
+                        path = raw[1:-1]
+                        path = re.sub(r'\$\{?(\w+)\}?', lambda c: consts.get(c.group(1), '${' + c.group(1) + '}'), re.sub(r'\$\{[^}]*[.(][^}]*\}', '{}', path))
+                    elif raw.split('.')[-1] in consts:
+                        path = consts[raw.split('.')[-1]]
+                    else:
+                        # 辅助函数：路径是参数，真实路径在调用它的地方
+                        wrappers[func] = (re.search(r'\bmethod\s*=\s*"([A-Z]+)"', args) or [None, 'GET'])[1]
+                        continue
+                    verb = (re.search(r'\bmethod\s*=\s*"([A-Z]+)"', args) or [None, 'GET'])[1]
+                    tm = re.search(r'\btemplate\s*=\s*"([^"]*)"', args)
+                    tmpl = tm.group(1) if tm else path
+                    line = text[:m.start()].count('\n') + 1
+                    calls.append({'module': module, 'file': f'{rel}:{line}', 'func': func, 'verb': verb, 'path': tmpl,
+                                  'key': api_key(verb, tmpl) if not tmpl.startswith('<') else f'{verb} {tmpl}'})
+                for w, wverb in wrappers.items():
+                    if not w:
+                        continue
+                    for cm in re.finditer(r'(?<![\w.])' + re.escape(w) + r'(?:<[^>()]*>)?\(\s*"((?:[^"\\]|\\.)*)"', text):
+                        path = re.sub(r'\$\{?(\w+)\}?', lambda c: consts.get(c.group(1), '${' + c.group(1) + '}'), re.sub(r'\$\{[^}]*[.(][^}]*\}', '{}', cm.group(1)))
+                        tail = text[cm.end():cm.end() + 300]
+                        vm = re.match(r'[^)]*?\bmethod\s*=\s*"([A-Z]+)"', tail)
+                        verb = vm.group(1) if vm else wverb
+                        caller = next((n for pos, n in reversed(funs) if pos < cm.start()), '')
+                        line = text[:cm.start()].count('\n') + 1
+                        calls.append({'module': module, 'file': f'{rel}:{line}', 'func': caller, 'verb': verb, 'path': path,
+                                      'key': api_key(verb, path)})
+    return calls, screens
 
 
 # ---------------------------------------------------------------- 主流程
@@ -581,7 +658,12 @@ def main():
             return '餐饮'
         return '零售'
 
-    controllers = []
+    pocket_calls, pocket_screens = parse_pocket()
+    pocket_keys = defaultdict(list)
+    for c in (pocket_calls or []):
+        pocket_keys[c['key']].append(c)
+    controllers, all_eps, epmeth = [], [], {}
+    METH = re.compile(r'(?:\s*@[\w.]+' + ANN_ARGS + r')*\s*(?:public|protected|private)?\s*(?:static\s+)?[\w<>\[\],.? ]+?\s+(\w+)\s*\(')
     for f, t in types.items():
         if kind[f] != 'Controller':
             continue
@@ -595,16 +677,22 @@ def main():
             if mm.group(1) == 'Request' and mm.start() < 5:
                 continue
             verb = mm.group(1).upper() if mm.group(1) != 'Request' else 'ANY'
+            mn = METH.match(t.body, mm.end())
+            mname = mn.group(1) if mn else ''
             for cp in cls_paths:
                 for mp in mapping_paths(mm.group(2), t.simple, consts):
-                    eps.append((verb, ('/' + cp.strip('/') + '/' + mp.strip('/')).replace('//', '/').rstrip('/') or '/'))
+                    path = ('/' + cp.strip('/') + '/' + mp.strip('/')).replace('//', '/').rstrip('/') or '/'
+                    eps.append((verb, path))
+                    epmeth[(t.fqn, verb, path)] = mname
+                    all_eps.append((t, verb, path, mname))
         if not eps:
             continue
         seen, ms = closure(f)
         tables = set()
         for m in ms:
             tables |= set(mappers[m][1])
-        if not any(TRADE_SCOPE.match(x) for x in tables):
+        used = any(pocket_keys.get(api_key(v, p)) or (v == 'ANY' and any(pocket_keys.get(api_key(x, p)) for x in ('GET', 'POST', 'PUT', 'DELETE'))) for v, p in eps)
+        if not any(TRADE_SCOPE.match(x) for x in tables) and not used:
             continue
         controllers.append((t, eps, seen, ms, tables))
 
@@ -768,7 +856,7 @@ def main():
 
     for name, items in views.items():
         md = [f'# 交易开发清单 · {name}', '',
-              f'> 生成：`python3 backend/scripts/trade-dev-inventory.py`。方案编号见 [README](README.md)。'
+              f'> 生成：`python3 backend/scripts/trade-dev-inventory.py`。方案编号见 [README](../README.md)。'
               f'每个入口列：端点 → 直接依赖的服务/端口实现（行数、方案、该类直接读写的表与句柄）→ 4 层内可达的交易域表。', '',
               f'共 {len(items)} 个 Controller、{sum(len(i[1]) for i in items)} 个端点。', '']
         for it in items:
@@ -849,6 +937,401 @@ def main():
     stat += ['', f'**设计表 → Mapper**（n_trade + n_industry 共 {len(tm)} 张）：' + '；'.join(f'{k} {v}' for k, v in sorted(tm_stat.items()))]
     outputs['_summary'] = (stat, plans, len(outputs['tables.tsv']) - 1, nondesign, len(outputs['mappers.tsv']) - 1, wrong,
                            len(outputs['classes.tsv']) - 1, len(controllers), len(outputs['endpoints.tsv']) - 1)
+
+    # ================================================================ 分层输出（00-整理策略）
+    in_scope = {t.fqn for t, *_ in controllers}
+    ep_plan = {(r[2], r[3], r[4]): r[7] for r in outputs['endpoints.tsv'][1:]}
+    ep_tables = {(r[2], r[3], r[4]): r[6] for r in outputs['endpoints.tsv'][1:]}
+    short = lambda f: f.replace('ai.neargo.shop.', '')
+    backend_by_key = defaultdict(list)
+    for t, verb, path, mname in all_eps:
+        backend_by_key[api_key(verb if verb != 'ANY' else 'GET', path)].append((t, verb, path, mname))
+        if verb == 'ANY':
+            for v in ('POST', 'PUT', 'DELETE'):
+                backend_by_key[api_key(v, path)].append((t, verb, path, mname))
+
+    # 01-页面
+    pc = pocket_calls or []
+    rows = [['模块', '位置', '函数', '方法', '路径模板', '键', '服务端 Controller#方法', '端', '行业', '方案']]
+    missing = []
+    for c in sorted(pc, key=lambda c: (c['module'], c['file'])):
+        hits = backend_by_key.get(c['key'], [])
+        note = ''
+        if not hits and ' {}/' in c['key']:
+            # 路径前缀是运行时变量：按后缀唯一匹配
+            verb_, suffix = c['key'].split(' ', 1)
+            cand = [h for k, hs in backend_by_key.items() if k.startswith(verb_ + ' ') and k.endswith(suffix[2:]) for h in hs]
+            if len({(h[0].fqn, h[2]) for h in cand}) == 1:
+                hits, note = cand, '（按后缀匹配）'
+        if hits:
+            t, verb, path, mname = hits[0]
+            ctl = f'{short(t.fqn)}#{mname}{note}'
+            side, ind = endpoint_side(path), endpoint_industry(t, path)
+            plan = ep_plan.get((short(t.fqn), verb, path), '')
+        else:
+            ctl, side, ind, plan = '缺失', '', '', ''
+            missing.append(c)
+        rows.append([c['module'], c['file'], c['func'], c['verb'], c['path'], c['key'], ctl, side, ind, plan])
+    outputs['01-页面/app-api.tsv'] = rows
+    calls_by_module = defaultdict(int)
+    for c in pc:
+        calls_by_module[c['module']] += 1
+    rows = [['模块', 'Screen', '位置', '模块内接口调用点']]
+    for m_, sc, loc in sorted(pocket_screens or []):
+        rows.append([m_, sc, loc, calls_by_module.get(m_, 0)])
+    outputs['01-页面/screens.tsv'] = rows
+
+    # 02-API
+    rows = [['端', '行业', '方法', '路径', '键', 'Controller#方法', '交易域', 'Pocket 调用点', 'Pocket 调用方', '可达交易表', '方案']]
+    seen_ep = set()
+    pocket_used_eps = 0
+    for t, verb, path, mname in sorted(all_eps, key=lambda e: (e[2], e[1], e[0].fqn)):
+        k = (t.fqn, verb, path)
+        if k in seen_ep:
+            continue
+        seen_ep.add(k)
+        key = api_key(verb if verb != 'ANY' else 'GET', path)
+        callers = pocket_keys.get(key, []) + ([c for v in ('POST', 'PUT', 'DELETE') for c in pocket_keys.get(api_key(v, path), [])] if verb == 'ANY' else [])
+        if callers:
+            pocket_used_eps += 1
+        rows.append([endpoint_side(path), endpoint_industry(t, path), verb, path, key, f'{short(t.fqn)}#{mname}',
+                     '是' if t.fqn in in_scope else '否', len(callers),
+                     ' '.join(sorted({f"{c['module'].split('/')[-1]}.{c['func']}" for c in callers})),
+                     ep_tables.get((short(t.fqn), verb, path), ''), ep_plan.get((short(t.fqn), verb, path), '')])
+    outputs['02-API/api.tsv'] = rows
+    api_rows = rows
+
+    # 03-Controller
+    by_ctl = defaultdict(list)
+    for t, verb, path, mname in all_eps:
+        by_ctl[t.fqn].append((verb, path))
+    rows = [['Controller', '模块', '行业', '行数', '端点数', '资源数', '直接 Mapper', '依赖服务/端口', 'Pocket 在用端点', '交易域', '方案']]
+    for f in sorted(by_ctl):
+        t = types[f]
+        eps_ = sorted(set(by_ctl[f]))
+        res = {'/'.join([x for x in p.split('/') if x and not x.startswith('{')][1:3]) for _, p in eps_}
+        deps = graph.get(f, [])
+        dm = [d.simple for d in deps if kind.get(d.fqn) == 'Mapper']
+        used = sum(1 for v, p in eps_ if pocket_keys.get(api_key(v if v != 'ANY' else 'GET', p)))
+        ps = set()
+        for v, p in eps_:
+            ps |= set(filter(None, ep_plan.get((short(f), v, p), '').split(',')))
+        if t.lines > 200:
+            ps.add('T8')
+        rows.append([short(f), t.module, industry_of_module(t.module), t.lines, len(eps_), len(res), ' '.join(sorted(dm)),
+                     ' '.join(sorted(d.simple for d in deps if kind.get(d.fqn) != 'Mapper')), used,
+                     '是' if f in in_scope else '否', ','.join(sorted(ps))])
+    outputs['03-Controller/controllers.tsv'] = rows
+    ctl_rows = rows
+
+    # 统计辅助
+    def dist(vals, edges):
+        out, prev = [], 0
+        for e in edges:
+            out.append(sum(1 for v in vals if prev < v <= e))
+            prev = e
+        out.append(sum(1 for v in vals if v > edges[-1]))
+        return out
+
+    def pct(vals, q):
+        v = sorted(vals)
+        return v[min(len(v) - 1, int(len(v) * q))] if v else 0
+
+    hdr = lambda title: [f'# {title}', '', '> 生成：`python3 backend/scripts/trade-dev-inventory.py`；口径见 [整理策略](../00-整理策略.md)；方案编号见 [README](../README.md)。', '']
+
+    # 01-页面 README
+    mods = sorted(calls_by_module)
+    scr_by_mod = defaultdict(int)
+    for m_, *_ in (pocket_screens or []):
+        scr_by_mod[m_] += 1
+    md = hdr('01 页面层 · Pocket')
+    if pocket_calls is None:
+        md += ['本机没有 `../pocket/android`，本层未生成。']
+    else:
+        keys = {c['key'] for c in pc}
+        md += [f'- Screen {len(pocket_screens)} 个；`ApiRequest` 调用点 {len(pc)} 处，去重接口 {len(keys)} 个；'
+               f'服务端对不上的调用点 {len(missing)} 处（{len({c["key"] for c in missing})} 个接口）。',
+               '- 每个页面首屏发哪些请求、串并行与 N+1，静态解析判不准，见专题 [商品服务菜品](../10-关联/商品服务菜品.md) 与 [审查](../20-审查/页面与API.md)。', '',
+               '| 模块 | Screen | 调用点 | 去重接口 | 对不上 |', '|---|---:|---:|---:|---:|']
+        for m_ in sorted(set(mods) | set(scr_by_mod)):
+            ks = {c['key'] for c in pc if c['module'] == m_}
+            mi = {c['key'] for c in missing if c['module'] == m_}
+            md.append(f'| {m_} | {scr_by_mod.get(m_, 0)} | {calls_by_module.get(m_, 0)} | {len(ks)} | {len(mi)} |')
+        md += ['', '**服务端对不上的接口**（前端调了、服务端按路径模板找不到；可能是路径参数写法或已下线）', '']
+        for k in sorted({c['key'] for c in missing}):
+            who = sorted({f"{c['module'].split('/')[-1]}.{c['func']}" for c in missing if c['key'] == k})
+            md.append(f'- `{k}` ← {", ".join(who)}')
+        md += ['', '明细：[screens.tsv](screens.tsv)（页面）、[app-api.tsv](app-api.tsv)（调用点 → 服务端）。']
+    outputs['01-页面/README.md'] = md
+
+    # 02-API README
+    sides = defaultdict(lambda: defaultdict(int))
+    for r in api_rows[1:]:
+        sides[r[0]][r[1]] += 1
+    used_rows = [r for r in api_rows[1:] if int(r[7]) > 0]
+    md = hdr('02 API 层 · 服务端端点')
+    md += [f'- 端点 {len(api_rows) - 1} 个（交易域 {sum(1 for r in api_rows[1:] if r[6] == "是")} 个）；Pocket 在用 {len(used_rows)} 个；'
+           f'Pocket 调了但服务端找不到 {len({c["key"] for c in missing})} 个（见 [页面层](../01-页面/README.md)）。', '',
+           '| 端 \\ 行业 | 零售 | 美业 | 餐饮 | 合计 |', '|---|---:|---:|---:|---:|']
+    for sd in ('B端', '运营端', 'C端', '内部', '支付', '其他'):
+        if sd in sides:
+            r = sides[sd]
+            md.append(f'| {sd} | {r.get("零售", 0)} | {r.get("美业", 0)} | {r.get("餐饮", 0)} | {sum(r.values())} |')
+    by_mod_used = defaultdict(int)
+    for r in used_rows:
+        by_mod_used[r[0]] += 1
+    md += ['', f'**Pocket 在用端点按端**：' + '；'.join(f'{k} {v}' for k, v in sorted(by_mod_used.items())), '',
+           '**Pocket 调用点最多的端点**（同一端点被多处调用，优先看是否可合并或缓存）', '', '| 端点 | 调用点 | 调用方 |', '|---|---:|---|']
+    for r in sorted(used_rows, key=lambda r: -int(r[7]))[:15]:
+        md.append(f'| `{r[2]} {r[3]}` | {r[7]} | {r[8][:120]} |')
+    md += ['', '明细：[api.tsv](api.tsv)。']
+    outputs['02-API/README.md'] = md
+
+    # 03-Controller README
+    lines_ = [int(r[3]) for r in ctl_rows[1:]]
+    md = hdr('03 Controller 层')
+    md += [f'- Controller {len(ctl_rows) - 1} 个（交易域 {sum(1 for r in ctl_rows[1:] if r[9] == "是")} 个、Pocket 在用 {sum(1 for r in ctl_rows[1:] if int(r[8]) > 0)} 个）。',
+           f'- 行数分布 ≤200 / 200–500 / 500–1000 / >1000：{" / ".join(map(str, dist(lines_, [200, 500, 1000])))}；'
+           f'跨 ≥3 个资源的 {sum(1 for r in ctl_rows[1:] if int(r[5]) >= 3)} 个；直接注入 Mapper（越层）{sum(1 for r in ctl_rows[1:] if r[6])} 个。', '',
+           '**直接注入 Mapper 的 Controller**', '']
+    for r in ctl_rows[1:]:
+        if r[6]:
+            md.append(f'- `{r[0]}` → {r[6]}')
+    md += ['', '**资源最多的 Controller**（规范 §七：按业务资源一个 Controller）', '', '| Controller | 资源数 | 端点数 | 行数 |', '|---|---:|---:|---:|']
+    for r in sorted(ctl_rows[1:], key=lambda r: -int(r[5]))[:12]:
+        md.append(f'| `{r[0]}` | {r[5]} | {r[4]} | {r[3]} |')
+    md += ['', '明细：[controllers.tsv](controllers.tsv)。']
+    outputs['03-Controller/README.md'] = md
+
+    # 04-Service README
+    svc_rows = outputs['classes.tsv']
+    sl = [int(r[4]) for r in svc_rows[1:]]
+    cross = [r for r in svc_rows[1:] if r[6] and any(m and not m.startswith(tuple()) for m in r[6].split())]
+    md = hdr('04 Service 层')
+    md += [f'- 入口可达的服务层类 {len(svc_rows) - 1} 个；行数 ≤200 / 200–1000 / >1000：{" / ".join(map(str, dist(sl, [200, 1000])))}'
+           f'（规范：单类 ≤200 行）。', '', '**>1000 行**', '', '| 类 | 行数 | 方案 |', '|---|---:|---|']
+    for r in sorted(svc_rows[1:], key=lambda r: -int(r[4])):
+        if int(r[4]) > 1000:
+            md.append(f'| `{r[0]}` | {r[4]} | {r[8]} |')
+    md += ['', '明细：[services.tsv](services.tsv)。']
+    outputs['04-Service/README.md'] = md
+
+    # 05-Mapper README
+    mrows = outputs['mappers.tsv']
+    hd = defaultdict(int)
+    for r in mrows[1:]:
+        hd[r[3]] += 1
+    tm = outputs['target-mappers.tsv']
+    tst = defaultdict(int)
+    for r in tm[1:]:
+        tst[re.sub(r'^\d+ 个', 'N 个', r[7].split('（')[0])] += 1
+    md = hdr('05 Mapper 层')
+    md += [f'- Mapper {len(mrows) - 1} 个；句柄分布：' + '；'.join(f'{k} {v}' for k, v in sorted(hd.items(), key=lambda x: -x[1])),
+           f'- 碰非设计表的 {sum(1 for r in mrows[1:] if r[6])} 个；句柄库 ≠ 设计库 {sum(1 for r in mrows[1:] if "≠" in r[8])} 个（方案 H1）。',
+           f'- 设计表 → 目标 Mapper（n_trade + n_industry {len(tm) - 1} 张，阶段验收表）：' + '；'.join(f'{k} {v}' for k, v in sorted(tst.items())), '',
+           '明细：[mappers.tsv](mappers.tsv)（现有 Mapper → 表 → 句柄 → 库）、[target-mappers.tsv](target-mappers.tsv)（设计表 → 目标实体与 Mapper）。']
+    outputs['05-Mapper/README.md'] = md
+
+    # 06-数据库 README
+    trows = outputs['tables.tsv']
+    lib = defaultdict(lambda: [0, 0])
+    for r in trows[1:]:
+        lib[r[2] or '（非设计）'][0 if r[3] == '是' else 1] += 1
+    md = hdr('06 数据库层')
+    md += [f'- 代码在用的交易域表 {len(trows) - 1} 张：设计表 {sum(1 for r in trows[1:] if r[3] == "是")}、非设计表 {sum(1 for r in trows[1:] if r[3] == "否")}。', '',
+           '| 设计库 | 设计表 | 非设计表 |', '|---|---:|---:|']
+    for k, (a, b) in sorted(lib.items()):
+        md.append(f'| {k} | {a} | {b} |')
+    multi = sorted(trows[1:], key=lambda r: -len(r[8].split()))[:12]
+    md += ['', '**被最多 Mapper 碰的表**（一表多写，收口对象）', '', '| 表 | Mapper 数 | 方案 |', '|---|---:|---|']
+    for r in multi:
+        md.append(f'| `{r[0]}` | {len(r[8].split())} | {r[7]} |')
+    md += ['', '明细：[tables.tsv](tables.tsv)。']
+    outputs['06-数据库/README.md'] = md
+
+    # ---------------------------------------------------------------- 方法级链路（端点 → 服务方法 → Mapper → 表）
+    FIELD_DECL = re.compile(r'(?m)^\s*(?:@\w+(?:\([^)]*\))?\s*)*(?:private|protected|public)?\s*(?:final\s+)?([A-Z][\w.]*)(?:<\s*([\w.]+)[^;=]*>)?\s+(\w+)\s*(?:=[^;]*)?;')
+    WRAP = {'ObjectProvider', 'Provider', 'Optional', 'Supplier', 'List', 'Set', 'Collection'}
+
+    def fields_of(t):
+        out = {}
+        for tn, inner, fname in FIELD_DECL.findall(t.body):
+            name = inner if tn.split('.')[-1] in WRAP and inner else tn
+            r = resolve(name, t, by_simple, types)
+            if r:
+                out[fname] = r
+        return out
+
+    def method_body(t, mname):
+        for mm in re.finditer(r'(?m)^\s*(?:@\w+' + ANN_ARGS + r'\s*)*(?:public|protected|private)?\s*(?:static\s+)?(?:final\s+)?(?:<[^>]*>\s*)?[\w<>\[\],.? ]+\s+' + re.escape(mname) + r'\s*\([^;{]*\)\s*(?:throws[^{]*)?\{', t.body):
+            st = mm.end() - 1
+            return t.body[st:block_end(t.body, st) + 1]
+        return ''
+
+    def calls_in(t, body):
+        fs = fields_of(t)
+        out = []
+        body = re.sub(r'\b(\w+)\s*\.\s*(?:getObject|getIfAvailable|getIfUnique|get|orElseThrow)\s*\(\s*\)\s*\.', r'\1.', body)
+        for fname, meth in re.findall(r'\b(\w+)\s*\.\s*(\w+)\s*\(', body):
+            if fname in fs:
+                out.append((fs[fname], meth))
+        return out
+
+    chain_cache = {}
+
+    def method_chain(fqn, mname, depth=0, seen=None):
+        """→ [(层级, 类简名, 方法, 行数, [(Mapper简名, 表, 句柄)])]"""
+        key = (fqn, mname, depth)
+        if key in chain_cache:
+            return chain_cache[key]
+        seen = seen or set()
+        if (fqn, mname) in seen or depth > 3:
+            return []
+        seen.add((fqn, mname))
+        t = types.get(fqn)
+        if not t:
+            return []
+        body = method_body(t, mname) or ''
+        # 本类内部调用的方法一并展开（私有辅助方法里常常才是读写库的地方）
+        own, frontier = {mname}, [body]
+        for _ in range(2):
+            nxt = []
+            for b in frontier:
+                for callee in sorted(set(re.findall(r'(?<![\w.])(?:this\s*\.\s*)?([a-z]\w*)\s*\(', b))):
+                    if callee not in own and callee not in ('if', 'for', 'while', 'switch', 'return', 'catch', 'synchronized', 'super', 'this'):
+                        cb = method_body(t, callee)
+                        if cb:
+                            own.add(callee)
+                            nxt.append(cb)
+            body += ''.join(nxt)
+            frontier = nxt
+        out = []
+        maps = []
+        for dep, meth in calls_in(t, body):
+            if kind.get(dep.fqn) == 'Mapper':
+                h, tb = mappers[dep.fqn]
+                maps.append((dep.simple, ','.join(tb), h))
+        out.append((depth, t.simple, mname, t.lines, sorted(set(maps))))
+        for dep, meth in calls_in(t, body):
+            if kind.get(dep.fqn) == 'Mapper':
+                continue
+            for im in (expand(dep) or [dep]):
+                if im.fqn in types and kind.get(im.fqn) != 'Config' and (kind.get(im.fqn) != 'Other' or graph.get(im.fqn)) \
+                        and not im.simple.startswith('Remote'):
+                    out += method_chain(im.fqn, meth, depth + 1, seen)
+        chain_cache[key] = out
+        return out
+
+    # ---------------------------------------------------------------- 专题：商品服务菜品（Pocket 页面 → … → 表）
+    topic_dir = os.path.join(OUT, '10-关联')
+    pages_tsv = os.path.join(topic_dir, '商品服务菜品-页面接口.tsv')
+    comp_tsv = os.path.join(topic_dir, '复合加载.tsv')
+    if os.path.exists(pages_tsv):
+        prow = list(csv.DictReader(open(pages_tsv, encoding='utf-8'), delimiter='\t'))
+        comp = defaultdict(list)
+        if os.path.exists(comp_tsv):
+            for r in csv.DictReader(open(comp_tsv, encoding='utf-8'), delimiter='\t'):
+                comp[r['名称']].append(r)
+
+        def backend_of(verb, path):
+            hits = backend_by_key.get(api_key(verb, path), [])
+            return hits[0] if hits else None
+
+        def chain_rows(verb, path):
+            hit = backend_of(verb, path)
+            if not hit:
+                return None
+            t, v, pth, mname = hit
+            return t, mname, method_chain(t.fqn, mname)
+
+        md = ['# 专题 · 商品 / 服务 / 菜品：Pocket 页面 → API → Controller → Service → Mapper → 表', '',
+              '> 生成：`python3 backend/scripts/trade-dev-inventory.py`。页面到接口的人工核对写在 [商品服务菜品-页面接口.tsv](商品服务菜品-页面接口.tsv)，'
+              '复合加载（如美业 `board()`）的组成写在 [复合加载.tsv](复合加载.tsv)；服务端链路由生成器按**方法级**解析（Controller 方法体里调用的服务方法 → 该方法用到的 Mapper）。'
+              '性能结论见 [审查 · 页面与 API](../20-审查/页面与API.md)。', '']
+        # 页面汇总
+        pages = defaultdict(list)
+        for r in prow:
+            pages[(r['行业'], r['页面'])].append(r)
+        md += ['## 1 页面汇总', '', '| 行业 | 页面 | Screen | 首屏请求（固定 + N；`catalog` 只在冷启动、内存已有时为 0） | 首屏串行段 | N+1 | 操作接口 |', '|---|---|---|---|---:|---|---:|']
+        for (ind, pg), rs in sorted(pages.items()):
+            fixed, nplus, serial, ops = 0, [], 0, 0
+            for r in rs:
+                if r['时机'] == '首屏':
+                    if r['方法'] == 'BOARD':
+                        for c in comp.get(r['路径模板'], []):
+                            if c['方法'] in ('—',):
+                                continue
+                            if c['N+1']:
+                                nplus.append(f"{c['路径模板']}×（{c['N+1']}）")
+                            elif not c['条件'] and c['方法'] != 'CATALOG':
+                                fixed += 1
+                    else:
+                        if r['N+1']:
+                            nplus.append(f"{r['路径模板']}×（{r['N+1']}）")
+                        else:
+                            fixed += 1
+                    if r['时序'].startswith('串行'):
+                        serial += 1
+                elif r['方法'] not in ('—',):
+                    ops += 1
+            n = f'{fixed}' + (f' + {len(nplus)} 组 N' if nplus else '')
+            md.append(f"| {ind} | {pg} | `{rs[0]['Screen']}` | {n} | {serial} | {'；'.join(nplus) or '—'} | {ops} |")
+        # 页面明细
+        md += ['', '## 2 页面 → 接口', '']
+        for (ind, pg), rs in sorted(pages.items()):
+            md += [f"### {ind} · {pg}（`{rs[0]['Screen']}`，{rs[0]['位置']}）", '', '| 时机 | # | 接口 | 时序 | N+1 | 来源 | 备注 |', '|---|---:|---|---|---|---|---|']
+            for r in rs:
+                api = f"`{r['方法']} {r['路径模板']}`" if r['方法'] not in ('BOARD', '—') else (f"复合 `{r['路径模板']}`" if r['方法'] == 'BOARD' else f"（{r['路径模板']}）")
+                md.append(f"| {r['时机']} | {r['顺序']} | {api} | {r['时序']} | {r['N+1'] or ''} | {r['来源函数']} | {r['备注']} |")
+            md.append('')
+        if comp:
+            md += ['### 复合加载的组成', '', '| 名称 | # | 接口 | 时序 | N+1 | 条件 | 来源 |', '|---|---:|---|---|---|---|---|']
+            for name, rs in comp.items():
+                for c in rs:
+                    md.append(f"| {name} | {c['顺序']} | `{c['方法']} {c['路径模板']}` | {c['时序']} | {c['N+1']} | {c['条件']} | {c['来源']} |")
+            md.append('')
+        # 接口 → 服务端链路
+        apis = []
+        for r in prow:
+            if r['方法'] == 'BOARD':
+                for c in comp.get(r['路径模板'], []):
+                    if c['方法'] in ('GET', 'POST', 'PUT', 'DELETE'):
+                        apis.append((c['方法'], c['路径模板']))
+            elif r['方法'] in ('GET', 'POST', 'PUT', 'DELETE'):
+                apis.append((r['方法'], r['路径模板']))
+        md += ['## 3 接口 → Controller → Service → Mapper → 表', '',
+               '每个接口一张表：「层」0 是 Controller 方法，1、2… 是它逐层调用的服务方法；「Mapper → 表」只列该方法体里直接用到的。', '']
+        topic_tables = defaultdict(set)
+        for verb, path in sorted(set(apis)):
+            res = chain_rows(verb, path)
+            md.append(f'### `{verb} {path}`')
+            md.append('')
+            if not res:
+                md += ['服务端**没有**匹配的端点。', '']
+                continue
+            t, mname, ch = res
+            md += [f'Controller：`{short(t.fqn)}#{mname}`（{t.lines} 行）', '', '| 层 | 类#方法 | 类行数 | Mapper → 表（句柄） |', '|---:|---|---:|---|']
+            for d, cls, mn, ln, ms_ in ch:
+                mtxt = '；'.join(f'`{a}` → {b}（{c}）' for a, b, c in ms_) or ''
+                md.append(f'| {d} | `{cls}#{mn}` | {ln} | {mtxt} |')
+                for a, b, c in ms_:
+                    for tb in b.split(','):
+                        if tb:
+                            topic_tables[tb].add(f'{verb} {path}')
+            md.append('')
+        # 表汇总
+        md += ['## 4 涉及的表', '', '| 表 | 设计库 | 设计表 | 方案 | 被哪些接口读写 |', '|---|---|---|---|---|']
+        for tb in sorted(topic_tables):
+            md.append(f"| `{tb}` | {design.get(tb, '')} | {'是' if tb in design else '否'} | {table_plan(tb, design, gaps)} | {'；'.join(sorted(topic_tables[tb]))} |")
+        outputs['10-关联/商品服务菜品.md'] = md
+
+    # 改名入层目录
+    for old_, new_ in (('tables.tsv', '06-数据库/tables.tsv'), ('mappers.tsv', '05-Mapper/mappers.tsv'),
+                       ('target-mappers.tsv', '05-Mapper/target-mappers.tsv'), ('classes.tsv', '04-Service/services.tsv'),
+                       ('endpoints.tsv', '10-关联/交易链路.tsv')):
+        outputs[new_] = outputs.pop(old_)
+    for name in [k for k in outputs if k.endswith('.md') and '/' not in k]:
+        outputs['10-关联/' + name] = outputs.pop(name)
     return outputs
 
 
@@ -880,6 +1363,7 @@ if __name__ == '__main__':
         if old != content:
             diff.append(name)
             if not check:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, 'w', encoding='utf-8') as fh:
                     fh.write(content)
     if check:

@@ -1,0 +1,30 @@
+名称	顺序	方法	路径模板	时序	N+1	条件	来源
+board	1	GET	/biz/personnel	并行			feature/beauty/Staffing.kt:156
+board	2	GET	/biz/resources	并行			feature/beauty/Staffing.kt:178
+board	3	GET	/biz/x/beauty/service-definitions	并行			feature/beauty/RemoteBeauty.kt:129
+board	4	GET	/biz/x/beauty/appointments	并行			feature/beauty/RemoteBeauty.kt:131
+board	5	GET	/biz/x/beauty/appointments/{}	串行（等 3、4）	3 天内预约数（上限 60）		feature/beauty/RemoteBeauty.kt:135
+board	6	GET	/biz/x/beauty/services/{}	串行	缺名称或价格的服务数	商品资料缺名称或价格时	feature/beauty/RemoteBeauty.kt:145
+board	7	CATALOG	catalog	串行		冷启动、商品资料未加载时	core/catalog/Catalog.kt:224
+dine-board	1	—	（无远程实现）	—			feature/dine/DineData.kt:73
+catalog	1	GET	/biz/goods	串行	商品页数（每页 50，上限 40 页）		core/catalog/RemoteCatalog.kt:35
+catalog	2	GET	/biz/store/{}/categories	串行			core/catalog/RemoteCatalog.kt:69
+catalog	3	GET	/biz/my-spec-dims	串行			core/catalog/RemoteCatalog.kt:53
+catalog	4	GET	/biz/stores/{}/entitlements	串行		首次取 END_RETAIL 头	core/network/EndContext.kt:34
+catalog	5	POST	/biz/stores/{}/end-sessions	串行		非 LEGACY 门店首次	core/network/EndContext.kt:34
+catalog	6	GET	/biz/inventory/balances	串行			core/catalog/RemoteCatalog.kt:59
+badges	1	GET	/biz/payment/orders	串行			app/di/BridgeModule.kt:120
+badges	2	GET	/biz/payment/offline-records	串行			app/di/BridgeModule.kt:120
+badges	3	GET	/biz/message/unread-count	串行			app/di/BridgeModule.kt:120
+badges	4	CATALOG	catalog	串行		catalog 未就绪时再跑一遍	app/di/BridgeModule.kt:120
+badges	5	GET	/biz/activities	串行			feature/promos/RemotePromos.kt:124
+badges	6	GET	/biz/coupons	串行			feature/promos/RemotePromos.kt:129
+badges	7	GET	/biz/invoices	并行			app/di/BridgeModule.kt（HomeEntryFacts.fill）
+badges	8	GET	/biz/invoice-setup/profile	串行			发票总览串行链
+badges	9	GET	/biz/invoice-setup/ranges	串行			
+badges	10	GET	/biz/invoice-setup/store-settings	串行			
+badges	11	GET	/biz/invoice-setup/providers	串行			
+badges	12	GET	/biz/invoice-channel-routes	串行			
+badges	13	GET	/biz/invoice-applications	并行			
+badges	14	GET	/biz/stores/mine	并行			
+badges	15	GET	/biz/stores/{}/subscription	并行			

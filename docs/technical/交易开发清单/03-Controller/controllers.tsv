@@ -1,0 +1,670 @@
+Controller	模块	行业	行数	端点数	资源数	直接 Mapper	依赖服务/端口	Pocket 在用端点	交易域	方案
+ai.neargo.commerce.starter.http.CommerceBuyerMallHttpController	commerce	基座	207	11	1		MallFacade MallHttpContextPort MallHttpEnvelopePort MallQueryFacade PaymentFacade RefundFacade	0	是	T8
+ai.neargo.commerce.starter.http.CommerceCatalogHttpController	commerce	基座	211	10	7		CatalogFacade MallHttpContextPort MallHttpEnvelopePort	0	是	T8
+ai.neargo.commerce.starter.http.CommerceMallProductHttpController	commerce	基座	203	11	5		CatalogFacade MallHttpContextPort MallHttpEnvelopePort	0	是	T8
+ai.neargo.commerce.starter.http.CommerceOfflineBuyerHttpController	commerce	基座	148	10	1		MallHttpContextPort MallHttpEnvelopePort OfflinePurchaseFacade	0	是	
+ai.neargo.commerce.starter.http.CommerceOfflineOpsHttpController	commerce	基座	308	25	1		MallFacade MallHttpContextPort MallHttpEnvelopePort OfflinePurchaseFacade OpsApprovalGatePort	0	是	T8
+ai.neargo.commerce.starter.http.CommerceOpsMallHttpController	commerce	基座	177	6	1		FulfillmentFacade MallHttpContextPort MallHttpEnvelopePort MallQueryFacade OpsApprovalGatePort RefundFacade	0	是	
+ai.neargo.commerce.starter.http.CommerceSourceHttpController	commerce	基座	83	3	1		MallHttpContextPort MallHttpEnvelopePort SourceManagementFacade	0	是	
+ai.neargo.commerce.starter.http.CommerceStorefrontHttpController	commerce	基座	25	1	1		MallHttpContextPort MallHttpEnvelopePort StorefrontFacade	0	是	
+ai.neargo.inventory.svc.InventoryJobEndpoint	inventory	基座	113	2	2			0	否	
+ai.neargo.inventory.svc.api.AdminOwnerController	inventory	基座	124	8	1		BusinessProfileService EventFeedService MigrationImportService ServicePlatformService WriteAuthorityFlipService	0	否	
+ai.neargo.inventory.svc.api.AdminSystemController	inventory	基座	30	1	1		ServicePlatformService	0	否	
+ai.neargo.inventory.svc.api.CommandController	inventory	基座	28	1	1		CommandService	0	否	
+ai.neargo.inventory.svc.api.ConsoleCatalogController	inventory	基座	191	13	1		HostReferenceService InventoryReportService InventoryValuationService LocationService StockQueryService SupplierService	0	否	
+ai.neargo.inventory.svc.api.ConsoleDocController	inventory	基座	236	17	1		HostReferenceService InboundService InventoryAclService OutboundService StockCountService TransferService	0	是	T8
+ai.neargo.inventory.svc.api.ConsoleOpsController	inventory	基座	116	6	1		LocationService OpenApiCredentialService StockCountService StockQueryService	0	是	
+ai.neargo.inventory.svc.api.ConsoleStockController	inventory	基座	151	10	1		HostReferenceService ItemService LocationService StockCountService StockQueryService	0	是	
+ai.neargo.inventory.svc.api.CountController	inventory	基座	128	9	1		CommandService HostCountService HostRefs	0	否	
+ai.neargo.inventory.svc.api.DispatchController	inventory	基座	109	6	1		BusinessProfileService CommandService DispatchService	0	是	R3,R6
+ai.neargo.inventory.svc.api.EventController	inventory	基座	38	2	1		EventFeedService	0	否	
+ai.neargo.inventory.svc.api.ExternalTargetController	inventory	基座	71	2	1		CommandService ExternalTargetService	0	否	
+ai.neargo.inventory.svc.api.InTransitController	inventory	基座	26	1	1		InTransitService	0	是	
+ai.neargo.inventory.svc.api.InboundController	inventory	基座	152	7	1		CommandService DocumentQueryService HostInboundService HostRefs PairedTransferService	0	是	
+ai.neargo.inventory.svc.api.ItemController	inventory	基座	57	2	1		CommandService HostCatalogService	0	否	
+ai.neargo.inventory.svc.api.OnHandController	inventory	基座	55	1	1		CommandService HostReferenceService StockCountService	0	是	
+ai.neargo.inventory.svc.api.OutboundController	inventory	基座	97	5	1		CommandService DocumentQueryService HostOutboundService HostRefs	0	是	
+ai.neargo.inventory.svc.api.PairedTransferController	inventory	基座	37	2	1		PairedTransferService	0	否	
+ai.neargo.inventory.svc.api.ProfileController	inventory	基座	27	1	1		BusinessProfileService	0	否	
+ai.neargo.inventory.svc.api.ReportController	inventory	基座	33	1	1		PeriodSummaryService	0	否	
+ai.neargo.inventory.svc.api.ReservationController	inventory	基座	222	8	1		BusinessProfileService CommandService HostReferenceService OriginalReservationRestoreService ReservationService	0	是	F2,T8
+ai.neargo.inventory.svc.api.SerialController	inventory	基座	110	4	1		CommandService HostReferenceService HostRefs SerialService	0	否	
+ai.neargo.inventory.svc.api.StockController	inventory	基座	106	3	1		BalanceQueryService CommandService HostReferenceService HostRefs StockHoldService	0	否	
+ai.neargo.inventory.svc.api.StockProjectionController	inventory	基座	70	8	1		StockProjectionService	0	否	
+ai.neargo.inventory.svc.api.SystemBalanceController	inventory	基座	46	1	1		BalanceQueryService	0	否	
+ai.neargo.inventory.svc.api.SystemReservationController	inventory	基座	75	5	1		ReservationService	0	是	F2,T8
+ai.neargo.inventory.svc.api.TransferController	inventory	基座	96	5	1		CommandService HostRefs HostTransferService	0	否	
+ai.neargo.inventory.svc.api.WarehouseController	inventory	基座	109	4	1		AuditService CommandService LocationService WarehouseService	0	否	
+beauty.api.biz.BizAppointmentController	shop-industry-beauty/beauty-web	美业	171	9	1			7	是	
+beauty.api.biz.BizArrivalChallengeController	shop-industry-beauty/beauty-web	美业	58	1	1			0	否	
+beauty.api.biz.BizAvailabilityController	shop-industry-beauty/beauty-web	美业	47	1	1			1	是	
+beauty.api.biz.BizBusinessTraceController	shop-industry-beauty/beauty-web	美业	57	1	1			0	否	
+beauty.api.biz.BizGuestRegistrationController	shop-industry-beauty/beauty-web	美业	87	2	1			1	是	
+beauty.api.biz.BizReceptionController	shop-industry-beauty/beauty-web	美业	105	3	1			1	是	
+beauty.api.biz.BizSchedulingReportController	shop-industry-beauty/beauty-web	美业	49	1	1			1	是	
+beauty.api.biz.BizServiceController	shop-industry-beauty/beauty-web	美业	54	1	1			1	是	
+beauty.api.biz.BizServiceDefinitionController	shop-industry-beauty/beauty-web	美业	79	2	1			1	是	
+beauty.api.biz.BizServiceOperationController	shop-industry-beauty/beauty-web	美业	67	2	1			0	否	
+beauty.api.biz.BizServiceSubmissionController	shop-industry-beauty/beauty-web	美业	88	2	1			0	否	
+beauty.api.biz.BizStorePolicyController	shop-industry-beauty/beauty-web	美业	76	2	1			2	是	
+beauty.api.biz.BizWorkOrderController	shop-industry-beauty/beauty-web	美业	161	5	1			0	否	
+beauty.api.mp.MpAppointmentController	shop-industry-beauty/beauty-web	美业	107	7	1			0	否	
+beauty.api.mp.MpAvailabilityController	shop-industry-beauty/beauty-web	美业	38	1	1			0	否	
+beauty.api.mp.MpReceptionController	shop-industry-beauty/beauty-web	美业	67	1	1			0	否	
+beauty.api.mp.MpServiceController	shop-industry-beauty/beauty-web	美业	30	1	1			0	否	
+beauty.api.mp.MpStoreController	shop-industry-beauty/beauty-web	美业	26	1	1			0	否	
+beauty.api.mp.MpWorkOrderController	shop-industry-beauty/beauty-web	美业	54	1	1			0	否	
+beauty.server.api.InternalBeautyBookingController	shop-industry-beauty/beauty-server	美业	219	19	1		AppointmentAvailabilityService AppointmentService ServiceOperationQueryService ServiceOperationRecoveryService	0	是	B4,T5,T6,T8
+beauty.server.api.InternalBeautyCatalogController	shop-industry-beauty/beauty-server	美业	46	3	1		ServiceCatalogQueryService	0	是	
+beauty.server.api.InternalBeautyDefinitionController	shop-industry-beauty/beauty-server	美业	51	2	1		ServiceDefinitionService	0	否	
+beauty.server.api.InternalBeautyExecutionSourceController	shop-industry-beauty/beauty-server	美业	69	2	1		BoundDelegatedCalls InternalBindings ServiceExecutionSourcePortImpl	0	是	B3,T3,T5
+beauty.server.api.InternalBeautyGuestController	shop-industry-beauty/beauty-server	美业	87	2	1		BoundDelegatedCalls GuestRegistrationService	0	是	
+beauty.server.api.InternalBeautyOperationController	shop-industry-beauty/beauty-server	美业	88	2	1		BoundDelegatedCalls ServiceOperationQueryService ServiceOperationRecoveryService	0	是	B4,T5,T6,T8
+beauty.server.api.InternalBeautyPolicyController	shop-industry-beauty/beauty-server	美业	49	2	1		StorePolicyService	0	是	
+beauty.server.api.InternalBeautyReceptionController	shop-industry-beauty/beauty-server	美业	158	5	1		BoundDelegatedCalls ReceptionService	0	是	
+beauty.server.api.InternalBeautySourceController	shop-industry-beauty/beauty-server	美业	57	2	1			0	否	
+beauty.server.api.InternalBeautySubmissionController	shop-industry-beauty/beauty-server	美业	110	3	1		BoundDelegatedCalls ServiceSubmissionService	0	是	B4,T5,T8
+beauty.server.api.InternalBeautyTaskPreparationController	shop-industry-beauty/beauty-server	美业	83	1	1		BoundDelegatedCalls InternalBindings ServiceTaskPreparationService	0	是	B3,T3
+beauty.server.api.InternalBeautyTraceController	shop-industry-beauty/beauty-server	美业	63	1	1		BoundDelegatedCalls WorkOrderBillService	0	是	B4,T5
+beauty.server.api.InternalBeautyWorkOrderController	shop-industry-beauty/beauty-server	美业	180	6	1		AppointmentService BoundDelegatedCalls WorkOrderService	0	是	B4,T5,T6,T8
+channel.media.api.BizUploadController	shop-channel	基座	234	1	1		MediaStore MediaUploadService MerchantOperatorAccessPort TokenStores	0	否	T8
+channel.media.api.BizZipImportController	shop-channel	基座	218	1	1		MediaStore MediaUploadService	0	否	T8
+channel.media.api.MediaReadController	shop-channel	基座	103	1	1		LocalDiskMediaStore	0	否	
+commerce.api.biz.BizAccountOperationController	shop-commerce-integration/commerce-web	基座	100	4	1		ChannelOperationService CommerceRequestScope	0	是	R2c
+commerce.api.biz.BizCatalogPreviewController	shop-commerce-integration/commerce-web	基座	61	1	1		CatalogPublicationService CommerceRequestScope	0	是	
+commerce.api.biz.BizCatalogScopeController	shop-commerce-integration/commerce-web	基座	98	4	1		CatalogScopeService CommerceRequestScope	0	是	
+commerce.api.biz.BizChannelAccountController	shop-commerce-integration/commerce-web	基座	71	3	1		ChannelAccountService CommerceRequestScope	0	否	
+commerce.api.biz.BizChannelAfterSaleController	shop-commerce-integration/commerce-web	基座	106	3	1		ChannelAfterSaleService CommerceRequestScope	0	是	R2c,R3
+commerce.api.biz.BizChannelAuthorizationController	shop-commerce-integration/commerce-web	基座	79	3	1		ChannelAuthorizationService CommerceRequestScope	0	是	R2c
+commerce.api.biz.BizChannelAvailabilityController	shop-commerce-integration/commerce-web	基座	67	2	1		ChannelAvailabilityService CommerceRequestScope	0	是	
+commerce.api.biz.BizChannelConnectionController	shop-commerce-integration/commerce-web	基座	133	6	1		ChannelConnectionService CommerceRequestScope	0	是	R2c
+commerce.api.biz.BizChannelFulfillmentController	shop-commerce-integration/commerce-web	基座	80	2	1		ChannelFulfillmentService CommerceRequestScope	0	是	
+commerce.api.biz.BizChannelOperationController	shop-commerce-integration/commerce-web	基座	46	1	1		ChannelOperationService CommerceRequestScope	0	是	R2c
+commerce.api.biz.BizChannelOrderController	shop-commerce-integration/commerce-web	基座	198	8	1		ChannelOrderService CommerceRequestScope	0	是	
+commerce.api.biz.BizChannelProviderController	shop-commerce-integration/commerce-web	基座	61	2	1		CommerceRequestScope ProviderService	0	否	
+commerce.api.biz.BizChannelRedemptionController	shop-commerce-integration/commerce-web	基座	98	4	1		ChannelRedemptionService CommerceRequestScope	0	是	
+commerce.api.biz.BizChannelStatementController	shop-commerce-integration/commerce-web	基座	98	3	1		ChannelReconciliationService CommerceRequestScope	0	是	
+commerce.api.biz.BizChannelStatisticsController	shop-commerce-integration/commerce-web	基座	94	4	1		ChannelStatisticsService CommerceRequestScope	0	否	
+commerce.api.biz.BizInboundEventController	shop-commerce-integration/commerce-web	基座	91	3	1		ChannelInboundService CommerceRequestScope	0	是	
+commerce.api.biz.BizResourceMappingController	shop-commerce-integration/commerce-web	基座	114	4	1		CommerceRequestScope ResourceMappingService	0	是	
+commerce.api.biz.BizStoreOperationController	shop-commerce-integration/commerce-web	基座	112	4	1		ChannelOperationService CommerceRequestScope	0	是	R2c
+commerce.api.biz.BizSyncPolicyController	shop-commerce-integration/commerce-web	基座	70	2	1		CommerceRequestScope SyncPolicyService	0	是	
+commerce.api.biz.BizSyncRunController	shop-commerce-integration/commerce-web	基座	104	5	1		CommerceRequestScope SyncRunService	0	是	
+commerce.api.callback.ChannelAuthorizationCallbackController	shop-commerce-integration/commerce-web	基座	50	1	1		ChannelAuthorizationService	0	是	R2c
+commerce.api.callback.ChannelInboundCallbackController	shop-commerce-integration/commerce-web	基座	88	1	1		ChannelInboundService	0	是	
+commerce.api.internal.InternalChannelCatalogAuthorityController	shop-commerce-integration/commerce-web	基座	84	2	1		ChannelCatalogAuthorityService	0	是	
+commerce.api.internal.InternalChannelCertificateCaptureController	shop-commerce-integration/commerce-web	基座	59	1	1		ChannelCertificateVaultPort	0	是	
+commerce.api.internal.InternalChannelFulfillmentTriggerController	shop-commerce-integration/commerce-web	基座	87	1	1		ChannelFulfillmentTriggerPort	0	否	
+commerce.api.internal.InternalChannelOrderSourceEvidenceController	shop-commerce-integration/commerce-web	基座	56	2	1		ChannelOrderSourceEvidencePort	0	是	
+commerce.api.internal.InternalExternalCertificateEvidenceController	shop-commerce-integration/commerce-web	基座	47	2	1		ExternalCertificateEvidencePort	0	是	
+commerce.api.internal.InternalSourceNoticeController	shop-commerce-integration/commerce-web	基座	37	1	1		SourceNoticeService	0	是	
+commerce.api.internal.InternalTaxSourceNoticeController	shop-commerce-integration/commerce-web	基座	56	1	1		TaxSourceNoticeService	0	是	
+commerce.api.ops.OpsCommerceController	shop-commerce-integration/commerce-web	基座	84	3	1		CommerceOperatorScope CommerceSupportService ProviderService	0	是	
+community.api.ops.OpsCommunityController	shop-core	基座	472	24	22		ArchiveService AuditLogPort CommunityAdminService MasterDataPort MerchantQueryPort UserQueryPort	0	是	R2b,R6,T8
+community.api.ops.OpsCoverageController	shop-core	基座	98	3	2		CommunityAdminService MerchantQueryPort UserQueryPort	0	是	R2b,R6
+community.api.ops.OpsGeoPlaceController	shop-core	基座	84	2	1		AuditLogPort CommunityAdminService	0	是	R6
+content.api.ops.OpsContentController	shop-core	基座	170	12	5		ContentService	0	是	
+food.api.biz.BizBottleCustodyController	shop-industry-food/food-web	餐饮	123	5	1		BottleCustodyService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	
+food.api.biz.BizBundleController	shop-industry-food/food-web	餐饮	119	4	1		BundleService FoodRequestScopeValidator StoreDirectoryPort	0	是	F1
+food.api.biz.BizBusinessCloseController	shop-industry-food/food-web	餐饮	119	9	1		BusinessCloseService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F4,F5
+food.api.biz.BizBusinessOperationsController	shop-industry-food/food-web	餐饮	836	43	1		BusinessOperationsService CheckCollaborationService FoodBizStoreScope FoodFeeSourceService FoodRequestScopeValidator QueueNotificationService ReservationPreorderService ServiceFormService ServiceSlotService StoreDirectoryPort	0	是	F2,F3,F4,T8
+food.api.biz.BizBusinessReturnApprovalController	shop-industry-food/food-web	餐饮	85	3	1		BusinessReturnApprovalService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,T5
+food.api.biz.BizBusinessReturnController	shop-industry-food/food-web	餐饮	68	3	1		BusinessReturnService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F4,F5
+food.api.biz.BizBusinessShareController	shop-industry-food/food-web	餐饮	80	4	1		BusinessShareService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F4,F5
+food.api.biz.BizCartController	shop-industry-food/food-web	餐饮	113	6	1		CheckCartService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F4,F5
+food.api.biz.BizCatalogController	shop-industry-food/food-web	餐饮	75	1	1		CatalogService FoodRequestScopeValidator StoreDirectoryPort	0	是	F1,F2
+food.api.biz.BizCheckActionController	shop-industry-food/food-web	餐饮	45	1	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F5,T8
+food.api.biz.BizCheckController	shop-industry-food/food-web	餐饮	95	6	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F5,T8
+food.api.biz.BizCheckSeatController	shop-industry-food/food-web	餐饮	48	1	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F5,T8
+food.api.biz.BizConfigRevisionController	shop-industry-food/food-web	餐饮	186	8	1		ConfigRevisionService FoodRequestScopeValidator StoreDirectoryPort	0	是	F1
+food.api.biz.BizCourseController	shop-industry-food/food-web	餐饮	87	4	1		FoodRequestScopeValidator KitchenTaskService StoreDirectoryPort	0	是	F2,F4,F5
+food.api.biz.BizDiningBatchQueryController	shop-industry-food/food-web	餐饮	48	1	1		DiningBatchQueryService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F4
+food.api.biz.BizDiningDeliveryController	shop-industry-food/food-web	餐饮	76	2	1		DiningDeliveryService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2
+food.api.biz.BizDiningHandoverController	shop-industry-food/food-web	餐饮	83	3	1		FoodRequestScopeValidator KitchenTaskService StoreDirectoryPort	0	是	F2,F4,F5
+food.api.biz.BizDiningIdentityController	shop-industry-food/food-web	餐饮	128	6	1		DiningIdentityService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F5,R2c
+food.api.biz.BizDiningPickupVerificationController	shop-industry-food/food-web	餐饮	73	2	1		DiningPickupVerificationService FoodRequestScopeValidator StoreDirectoryPort	0	是	F4
+food.api.biz.BizDiningPricingController	shop-industry-food/food-web	餐饮	71	3	1		DiningPricingService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	
+food.api.biz.BizDiningReportController	shop-industry-food/food-web	餐饮	103	4	1		DiningReportService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	否	
+food.api.biz.BizDiningReportExportController	shop-industry-food/food-web	餐饮	84	3	1		DiningReportService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	否	
+food.api.biz.BizDiningReturnController	shop-industry-food/food-web	餐饮	46	1	1		DiningReturnService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F4,F5
+food.api.biz.BizDishController	shop-industry-food/food-web	餐饮	106	3	1		DishService FoodRequestScopeValidator StoreDirectoryPort	0	是	F1
+food.api.biz.BizFoodKdsController	shop-industry-food/food-web	餐饮	120	5	1		FoodBizStoreScope FoodKdsService FoodKdsStreamTransport FoodRequestScopeValidator StoreDirectoryPort	0	否	
+food.api.biz.BizFoodReturnStockController	shop-industry-food/food-web	餐饮	28	3	1		FoodRequestScopeValidator FoodReturnStockService StoreDirectoryPort	0	是	F4
+food.api.biz.BizFoodStationRuntimeController	shop-industry-food/food-web	餐饮	108	4	1		FoodBizStoreScope FoodRequestScopeValidator FoodStationRuntimeService StoreDirectoryPort	0	否	
+food.api.biz.BizFoodStockController	shop-industry-food/food-web	餐饮	87	10	2		FoodBizStoreScope FoodRequestScopeValidator FoodStockBalanceService FoodStockItemService StoreDirectoryPort	0	否	
+food.api.biz.BizFoodStockReservationController	shop-industry-food/food-web	餐饮	22	1	1		FoodLocalStockPort FoodRequestScopeValidator StoreDirectoryPort	0	是	
+food.api.biz.BizFoodStockSyncController	shop-industry-food/food-web	餐饮	47	9	5		FoodRequestScopeValidator FoodStockReconciliationService FoodStockSyncService StoreDirectoryPort	0	是	
+food.api.biz.BizKitchenReturnController	shop-industry-food/food-web	餐饮	72	2	1		FoodRequestScopeValidator KitchenReturnService StoreDirectoryPort	0	是	F4,F5
+food.api.biz.BizKitchenTaskController	shop-industry-food/food-web	餐饮	167	11	1		FoodRequestScopeValidator KitchenTaskService StoreDirectoryPort	0	是	F2,F4,F5
+food.api.biz.BizMenuChannelBindingController	shop-industry-food/food-web	餐饮	110	4	1		FoodRequestScopeValidator MenuChannelBindingService StoreDirectoryPort	0	是	F1
+food.api.biz.BizMenuController	shop-industry-food/food-web	餐饮	157	6	1		FoodRequestScopeValidator MenuService StoreDirectoryPort	0	是	F1
+food.api.biz.BizModifierController	shop-industry-food/food-web	餐饮	113	3	1		FoodRequestScopeValidator ModifierService StoreDirectoryPort	0	是	F1
+food.api.biz.BizOptionGroupController	shop-industry-food/food-web	餐饮	126	4	1		FoodRequestScopeValidator OptionGroupService StoreDirectoryPort	0	是	F1
+food.api.biz.BizOrderBatchController	shop-industry-food/food-web	餐饮	74	3	1		DiningOrderService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F3,F4,F5,T8
+food.api.biz.BizPrintConfigurationController	shop-industry-food/food-web	餐饮	62	3	1		FoodBizStoreScope FoodRequestScopeValidator PrintPort StoreDirectoryPort	0	否	
+food.api.biz.BizPrintDeviceController	shop-industry-food/food-web	餐饮	104	5	1		FoodBizStoreScope FoodRequestScopeValidator PrintPort StoreDirectoryPort	0	否	
+food.api.biz.BizPrintJobController	shop-industry-food/food-web	餐饮	81	5	1		FoodBizStoreScope FoodPrintService FoodRequestScopeValidator PrintPort StoreDirectoryPort	0	是	
+food.api.biz.BizProductionConsumptionController	shop-industry-food/food-web	餐饮	139	6	1		FoodBizStoreScope FoodRequestScopeValidator ProductionConsumptionService StoreDirectoryPort	0	是	F4
+food.api.biz.BizQueueController	shop-industry-food/food-web	餐饮	109	9	1		FoodBizStoreScope FoodRequestScopeValidator QueueService StoreDirectoryPort	0	是	F2,T8
+food.api.biz.BizRecipeController	shop-industry-food/food-web	餐饮	119	4	1		FoodRequestScopeValidator RecipeService StoreDirectoryPort	0	是	F1
+food.api.biz.BizReservationController	shop-industry-food/food-web	餐饮	95	7	1		FoodBizStoreScope FoodRequestScopeValidator ReservationService StoreDirectoryPort	0	是	F2,T8
+food.api.biz.BizSalesRestrictionController	shop-industry-food/food-web	餐饮	91	2	1		FoodRequestScopeValidator SalesRestrictionService StoreDirectoryPort	0	是	F1
+food.api.biz.BizServiceCalendarController	shop-industry-food/food-web	餐饮	74	1	1		FoodRequestScopeValidator StoreDirectoryPort StoreOperationService	0	是	
+food.api.biz.BizServiceEntitlementController	shop-industry-food/food-web	餐饮	169	6	1		FoodBizStoreScope FoodRequestScopeValidator ServiceEntitlementService StoreDirectoryPort	0	是	
+food.api.biz.BizSettlementController	shop-industry-food/food-web	餐饮	42	1	1		DiningCheckoutService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F5,T2
+food.api.biz.BizStationController	shop-industry-food/food-web	餐饮	123	6	1		FoodRequestScopeValidator StationService StoreDirectoryPort	0	是	F1
+food.api.biz.BizStoreOperationPolicyController	shop-industry-food/food-web	餐饮	82	2	1		FoodRequestScopeValidator StoreDirectoryPort StoreOperationService	0	是	
+food.api.biz.BizTableAreaController	shop-industry-food/food-web	餐饮	109	4	1		FoodRequestScopeValidator StoreDirectoryPort TableService	0	是	
+food.api.biz.BizTableController	shop-industry-food/food-web	餐饮	130	6	1		FoodRequestScopeValidator StoreDirectoryPort TableService	0	是	
+food.api.biz.BizTableOperationController	shop-industry-food/food-web	餐饮	41	1	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F5,T8
+food.api.biz.BizTableSharingController	shop-industry-food/food-web	餐饮	48	1	1		CheckService FoodBizStoreScope FoodRequestScopeValidator StoreDirectoryPort	0	是	F2,F5,T8
+food.api.biz.BizTableTokenController	shop-industry-food/food-web	餐饮	80	2	1		DiningSessionService FoodRequestScopeValidator StoreDirectoryPort	0	是	
+food.api.mp.MpCartController	shop-industry-food/food-web	餐饮	99	4	1		CheckCartService	0	是	F2,F4,F5
+food.api.mp.MpCatalogController	shop-industry-food/food-web	餐饮	56	1	1		CatalogService	0	是	F1,F2
+food.api.mp.MpDiningDeliveryController	shop-industry-food/food-web	餐饮	72	2	1		DiningDeliveryService	0	是	F2
+food.api.mp.MpDiningDeviceSessionController	shop-industry-food/food-web	餐饮	57	1	1		DiningIdentityService StoreDirectoryPort	0	是	F2,F5,R2c
+food.api.mp.MpDiningPricingController	shop-industry-food/food-web	餐饮	78	3	1		DiningPricingService	0	是	
+food.api.mp.MpDiningReturnController	shop-industry-food/food-web	餐饮	61	3	1		DiningReturnService	0	是	F4,F5
+food.api.mp.MpDiningSessionController	shop-industry-food/food-web	餐饮	54	2	1		DiningSessionService StoreDirectoryPort	0	是	
+food.api.mp.MpOfflineDraftController	shop-industry-food/food-web	餐饮	119	6	1		OfflineDraftService StoreDirectoryPort	0	是	
+food.api.mp.MpOrderBatchController	shop-industry-food/food-web	餐饮	64	2	1		DiningOrderService	0	是	F2,F3,F4,F5,T8
+food.api.mp.MpSettlementController	shop-industry-food/food-web	餐饮	68	5	1		DiningCheckoutService	0	是	F5,T2
+food.api.ops.OpsFoodSupportController	shop-industry-food/food-web	餐饮	103	3	1		FoodSupportService StoreDirectoryPort	0	是	
+food.commerce.api.internal.InternalFoodCatalogSourceController	shop-industry-food/food-commerce	餐饮	68	1	1		FoodCatalogSourcePortImpl FoodCommerceInternalSecurity	0	是	
+food.commerce.api.internal.InternalFoodChannelFulfillmentController	shop-industry-food/food-commerce	餐饮	51	1	1		FoodChannelFulfillmentSourcePortImpl FoodCommerceInternalSecurity	0	是	
+food.commerce.api.internal.InternalFoodChannelFulfillmentSignalController	shop-industry-food/food-commerce	餐饮	53	1	1		DiningChannelFulfillmentSignalPort FoodCommerceInternalSecurity	0	是	F4
+food.commerce.api.internal.InternalFoodChannelOrderController	shop-industry-food/food-commerce	餐饮	205	9	2		FoodChannelOrderIngestPortImpl FoodCommerceInternalSecurity FoodIndustryChannelOrderSourcePortImpl	0	是	T8
+food.commerce.api.internal.InternalFoodSourceValidationController	shop-industry-food/food-commerce	餐饮	90	2	1		FoodCommerceInternalSecurity FoodSourceValidationProviderImpl	0	否	
+food.commerce.api.internal.InternalFoodSourceWithdrawalController	shop-industry-food/food-commerce	餐饮	86	2	1		FoodCommerceInternalSecurity FoodSourceWithdrawalProvider	0	是	
+food.commerce.api.internal.InternalFoodStoreBusinessAvailabilityController	shop-industry-food/food-commerce	餐饮	48	1	1		FoodCommerceInternalSecurity FoodStoreBusinessAvailabilitySource	0	是	
+food.server.api.InternalBottleCustodyController	shop-industry-food/food-server	餐饮	86	5	1		BottleCustodyService	0	是	
+food.server.api.InternalBundleController	shop-industry-food/food-server	餐饮	62	4	1		BundleService	0	是	F1
+food.server.api.InternalBusinessCloseController	shop-industry-food/food-server	餐饮	88	9	1		BusinessCloseService	0	是	F4,F5
+food.server.api.InternalBusinessOperationsController	shop-industry-food/food-server	餐饮	381	43	1		BusinessOperationsService CheckCollaborationService FoodFeeSourceService QueueNotificationService ReservationPreorderService ServiceFormService ServiceSlotService	0	是	F2,F3,F4,T8
+food.server.api.InternalBusinessReturnApprovalController	shop-industry-food/food-server	餐饮	54	4	2		BusinessReturnApprovalService IndustryAmendmentSourcePort	0	是	F2,T5
+food.server.api.InternalBusinessReturnController	shop-industry-food/food-server	餐饮	53	3	1		BusinessReturnService	0	是	F4,F5
+food.server.api.InternalBusinessShareController	shop-industry-food/food-server	餐饮	57	4	1		BusinessShareService	0	是	F2,F4,F5
+food.server.api.InternalCartController	shop-industry-food/food-server	餐饮	84	10	1		CheckCartService	0	是	F2,F4,F5
+food.server.api.InternalCatalogController	shop-industry-food/food-server	餐饮	63	4	1		CatalogService	0	是	F1,F2
+food.server.api.InternalCheckController	shop-industry-food/food-server	餐饮	77	8	1		CheckService	0	是	F2,F5,T8
+food.server.api.InternalConfigRevisionController	shop-industry-food/food-server	餐饮	119	11	1		ConfigRevisionService	0	是	F1
+food.server.api.InternalDiningBatchQueryController	shop-industry-food/food-server	餐饮	43	1	1		DiningBatchQueryService	0	是	F2,F4
+food.server.api.InternalDiningCheckoutController	shop-industry-food/food-server	餐饮	40	8	1		DiningCheckoutService	0	是	F5,T2
+food.server.api.InternalDiningDeliveryController	shop-industry-food/food-server	餐饮	87	5	1		DiningDeliveryService	0	是	F2
+food.server.api.InternalDiningIdentityController	shop-industry-food/food-server	餐饮	150	9	1		DiningIdentityService	0	是	F2,F5,R2c
+food.server.api.InternalDiningKitchenReportController	shop-industry-food/food-server	餐饮	46	2	1		DiningKitchenReportFactsService	0	是	F4
+food.server.api.InternalDiningOrderAuthorityController	shop-industry-food/food-server	餐饮	42	3	1		DiningOrderAuthorityService	0	是	
+food.server.api.InternalDiningOrderController	shop-industry-food/food-server	餐饮	66	7	1		DiningOrderService	0	是	F2,F3,F4,F5,T8
+food.server.api.InternalDiningPickupVerificationController	shop-industry-food/food-server	餐饮	47	2	1		DiningPickupVerificationService	0	是	F4
+food.server.api.InternalDiningPricingController	shop-industry-food/food-server	餐饮	60	6	1		DiningPricingService	0	是	
+food.server.api.InternalDiningReportController	shop-industry-food/food-server	餐饮	73	10	1		DiningReportFactsService DiningReportService	0	是	F4
+food.server.api.InternalDiningReturnController	shop-industry-food/food-server	餐饮	56	5	1		DiningReturnService	0	是	F4,F5
+food.server.api.InternalDiningSessionController	shop-industry-food/food-server	餐饮	62	5	2		DiningSessionService	0	是	
+food.server.api.InternalDiningTransactionRecoveryController	shop-industry-food/food-server	餐饮	32	1	1		DiningTransactionRecoveryService	0	是	F3,F4,F5,T2,T8
+food.server.api.InternalDishController	shop-industry-food/food-server	餐饮	59	3	1		DishService	0	是	F1
+food.server.api.InternalFoodKdsController	shop-industry-food/food-server	餐饮	73	5	1		FoodKdsService	0	否	
+food.server.api.InternalFoodLocalStockController	shop-industry-food/food-server	餐饮	48	13	1		FoodLocalStockPort	0	是	
+food.server.api.InternalFoodMaintenanceController	shop-industry-food/food-server	餐饮	32	1	1		FoodMaintenanceService	0	否	
+food.server.api.InternalFoodPrintController	shop-industry-food/food-server	餐饮	34	1	1		FoodPrintService	0	是	
+food.server.api.InternalFoodReturnStockController	shop-industry-food/food-server	餐饮	20	3	1		FoodReturnStockService	0	是	F4
+food.server.api.InternalFoodStationRuntimeController	shop-industry-food/food-server	餐饮	107	5	1		FoodStationRuntimeService	0	否	
+food.server.api.InternalFoodStockManagementController	shop-industry-food/food-server	餐饮	70	19	1		FoodStockBalanceService FoodStockItemService FoodStockReconciliationService FoodStockSyncService	0	是	
+food.server.api.InternalFoodStockReportController	shop-industry-food/food-server	餐饮	17	1	1			0	否	
+food.server.api.InternalFoodStockSyncController	shop-industry-food/food-server	餐饮	31	1	1		FoodStockSyncDispatchService	0	是	
+food.server.api.InternalFoodSupportController	shop-industry-food/food-server	餐饮	61	3	1		FoodSupportService	0	是	
+food.server.api.InternalKitchenController	shop-industry-food/food-server	餐饮	93	12	1		KitchenTaskService	0	是	F2,F4,F5
+food.server.api.InternalKitchenReturnController	shop-industry-food/food-server	餐饮	47	2	1		KitchenReturnService	0	是	F4,F5
+food.server.api.InternalMenuCatalogPriceController	shop-industry-food/food-server	餐饮	53	1	1		MenuCatalogPriceService	0	是	
+food.server.api.InternalMenuChannelBindingController	shop-industry-food/food-server	餐饮	58	4	1		MenuChannelBindingService	0	是	F1
+food.server.api.InternalMenuController	shop-industry-food/food-server	餐饮	92	8	1		MenuService	0	是	F1
+food.server.api.InternalModifierController	shop-industry-food/food-server	餐饮	60	3	1		ModifierService	0	是	F1
+food.server.api.InternalOfflineDraftController	shop-industry-food/food-server	餐饮	124	6	1		OfflineDraftService	0	是	
+food.server.api.InternalOptionGroupController	shop-industry-food/food-server	餐饮	67	4	1		OptionGroupService	0	是	F1
+food.server.api.InternalPricingSourceController	shop-industry-food/food-server	餐饮	47	2	1		DiningPricingFactsService	0	是	
+food.server.api.InternalProductionConsumptionController	shop-industry-food/food-server	餐饮	82	6	1		ProductionConsumptionService	0	是	F4
+food.server.api.InternalQueueController	shop-industry-food/food-server	餐饮	71	7	1		QueueService	0	是	F2,T8
+food.server.api.InternalRecipeController	shop-industry-food/food-server	餐饮	60	4	1		RecipeService	0	是	F1
+food.server.api.InternalReservationController	shop-industry-food/food-server	餐饮	75	7	1		ReservationService	0	是	F2,T8
+food.server.api.InternalSalesRestrictionController	shop-industry-food/food-server	餐饮	61	3	1		SalesRestrictionService	0	是	F1
+food.server.api.InternalServiceCalendarController	shop-industry-food/food-server	餐饮	47	1	1		StoreOperationService	0	是	
+food.server.api.InternalServiceEntitlementController	shop-industry-food/food-server	餐饮	92	6	1		ServiceEntitlementService	0	是	
+food.server.api.InternalStationController	shop-industry-food/food-server	餐饮	71	6	1		StationService	0	是	F1
+food.server.api.InternalStoreCalendarSourceController	shop-industry-food/food-server	餐饮	52	1	1		StoreCalendarSourceService	0	是	
+food.server.api.InternalStoreOperationPolicyController	shop-industry-food/food-server	餐饮	60	2	1		StoreOperationService	0	是	
+food.server.api.InternalTableAreaController	shop-industry-food/food-server	餐饮	60	4	1		TableService	0	是	
+food.server.api.InternalTableController	shop-industry-food/food-server	餐饮	70	6	1		TableService	0	是	
+food.server.api.InternalTableOperationController	shop-industry-food/food-server	餐饮	43	1	1		CheckService	0	是	F2,F5,T8
+food.server.api.InternalTableSharingController	shop-industry-food/food-server	餐饮	43	1	1		CheckService	0	是	F2,F5,T8
+fulfillment.api.biz.BizCarrierController	shop-core	基座	60	1	1		LogisticsService	0	是	R2e,R4
+fulfillment.api.ops.OpsDispatchController	shop-core	基座	122	6	4		AuditLogPort DispatchService	0	是	R3,R6
+fulfillment.api.ops.OpsLogisticsController	shop-core	基座	170	8	5		AuditLogPort FreightDraftService LogisticsAdminPort LogisticsService	0	是	R2e,R4
+gateway.iam.resource.api.OpsApiResourceController	shop-gateway	基座	81	4	4		ApiResourceAdmin	0	否	
+inventory.api.biz.BizFoodStockProjectionController	shop-inventory	基座	25	2	1		FoodStockProjectionQueryService	0	否	
+inventory.api.biz.BizInventoryValuationController	shop-inventory	基座	61	2	1		InventoryAclService InventoryConsoleRoute InventoryValuationService	0	否	
+inventory.api.biz.BizLocationController	shop-inventory	基座	80	3	1		InventoryAclService InventoryConsoleRoute LocationService	1	是	
+inventory.api.biz.BizStockController	shop-inventory	基座	308	10	9		InventoryAclService InventoryConsoleRoute ItemService LocationService StockCountService StockQueryService	5	是	T8
+inventory.api.biz.BizStockDocController	shop-inventory	基座	363	17	4		InboundService InventoryAclService InventoryConsoleRoute LocationService OutboundService StockCountService TransferService	0	是	T8
+inventory.api.biz.BizStockReportController	shop-inventory	基座	119	4	3		InventoryAclService InventoryConsoleRoute InventoryReportService LocationService StockQueryService	3	是	
+inventory.api.biz.BizSupplierController	shop-inventory	基座	127	4	1		InventoryAclService InventoryConsoleRoute SupplierService	1	是	
+inventory.api.internal.InternalFoodStockProjectionController	shop-inventory	基座	27	6	1		InventoryFoodStockProjectionPort	0	否	
+inventory.api.internal.InternalInventoryDemandPlanController	shop-inventory	基座	170	10	1		InventoryDemandPlanPort	0	是	
+inventory.api.internal.InternalInventoryProductionController	shop-inventory	基座	86	3	1		InventoryProductionPort	0	是	
+inventory.api.internal.InternalInventoryReservationController	shop-inventory	基座	95	6	1			0	否	
+inventory.api.open.OpenInventoryController	shop-inventory	基座	139	3	3		InventoryConsoleRoute OpenApiCredentialService StockCountService StockQueryService	0	是	
+inventory.api.ops.OpsInventoryController	shop-inventory	基座	80	2	2		InventoryAclService InventoryConsoleRoute StockQueryService	0	否	
+inventory.api.ops.OpsOpenCredentialController	shop-inventory	基座	108	3	1		InventoryAclService InventoryConsoleRoute OpenApiCredentialService	0	否	
+invoice.api.biz.BizInvoiceApplicationController	invoice	基座	133	9	6		InvoiceApplicationService InvoiceService InvoiceTransmissionService	2	是	
+invoice.api.biz.BizInvoiceChannelController	invoice	基座	73	6	4		InvoiceChannelService	4	是	
+invoice.api.biz.BizInvoiceController	invoice	基座	187	13	10		InvoiceService InvoiceTransmissionService	10	是	
+invoice.api.biz.BizInvoiceDeliveryController	invoice	基座	63	3	1		InvoiceDeliveryService	0	否	
+invoice.api.biz.BizInvoiceDocumentController	invoice	基座	56	2	1		InvoiceDocumentService	2	是	
+invoice.api.biz.BizInvoiceSetupController	invoice	基座	103	9	6		InvoiceSetupService	8	是	
+invoice.api.biz.BizInvoiceStoreSetupController	invoice	基座	77	6	2		InvoiceStoreSetupService	2	是	
+invoice.api.biz.BizInvoiceTimelineController	invoice	基座	34	1	1		InvoiceLifecycleTimeline	1	是	
+invoice.api.mp.MpSalesInvoiceController	invoice	基座	83	6	4		InvoiceBuyerService InvoiceService	0	否	
+invoice.api.ops.OpsInvoiceChannelController	invoice	基座	80	5	4		InvoiceChannelService	0	否	
+invoice.api.ops.OpsSalesInvoiceController	invoice	基座	133	7	7		InvoiceOpsService InvoiceService InvoiceSetupService InvoiceTransmissionService	0	否	
+invoice.api.publicaccess.InvoiceDeliveryAccessController	invoice	基座	65	3	3		InvoiceDeliveryService	0	否	
+link.api.ShortLinkController	shop-core	基座	61	2	1		ShortLinkService	0	否	
+logistics.api.callback.LogisticsCallbackController	logistics	基座	70	1	1		ChannelRouter PushIngestion	0	是	
+marketing.api.biz.BizCampaignController	shop-core	基座	131	7	5		CampaignService GroupService	0	是	R2c,R6
+marketing.api.biz.BizQuoteController	shop-core	基座	63	3	3		GroupService	0	是	R2c,R6
+marketing.api.mp.MpFissionController	shop-core	基座	44	1	1		FissionService	0	是	
+marketing.api.mp.MpGroupController	shop-core	基座	164	18	14		GroupService	0	是	R2c,R6
+marketing.api.ops.OpsContentSlotController	shop-core	基座	115	6	5		ArchiveService AuditLogPort ContentSlotService	0	是	
+marketing.api.ops.OpsGroupController	shop-core	基座	152	6	6		AuditLogPort GroupService	0	是	R2c,R6
+marketing.api.ops.OpsMarketingController	shop-core	基座	218	12	11		ArchiveService AuditLogPort CampaignService CouponService	0	是	R2f,T8
+marketing.api.ops.OpsQuoteController	shop-core	基座	83	3	3		AuditLogPort GroupService	0	是	R2c,R6
+marketing.attribution.api.ops.OpsGrowthController	shop-core	基座	173	6	4	AttributionLogMapper	AttributionRuleService AuditLogPort FissionService	0	是	
+marketing.visit.api.ops.OpsStoreAcquisitionController	shop-core	基座	66	1	1		StoreVisitService	0	是	
+merchant.api.biz.BizDepositController	shop-merchant	基座	45	2	2		AdmissionService	0	否	
+merchant.api.biz.BizEntityPlanRefundController	shop-merchant	基座	21	1	1		EntityPlanRefundService	0	否	
+merchant.api.biz.BizPayoutAccountController	shop-merchant	基座	70	2	1		PayoutAccountService	0	否	
+merchant.api.biz.BizPersonnelController	shop-merchant	基座	107	5	4		PersonnelService StoreDirectoryPort	3	是	R5
+merchant.api.biz.BizPlanController	shop-merchant	基座	68	2	2		MerchantPlanService	0	否	
+merchant.api.biz.BizPlanPurchaseController	shop-merchant	基座	98	9	3		EntityPlanPurchaseService	0	否	
+merchant.api.biz.BizResourceController	shop-merchant	基座	69	2	1		ResourceService StoreDirectoryPort	2	是	R5
+merchant.api.biz.BizScheduleController	shop-merchant	基座	69	2	2		ScheduleService StoreDirectoryPort	2	是	R5
+merchant.api.biz.BizStorePayController	shop-merchant	基座	47	2	1		StorePaySettingService	0	否	
+merchant.api.biz.BizStoreShipController	shop-merchant	基座	42	2	1		StoreShipSettingService	0	否	
+merchant.api.ops.OpsAdmissionController	shop-merchant	基座	123	7	3		AdmissionService AuditLogPort	0	否	
+merchant.api.ops.OpsAuthCodeController	shop-merchant	基座	87	3	2		AuditLogPort AuthCodeAdminService	0	是	
+merchant.api.ops.OpsDebtController	shop-merchant	基座	82	2	2		DebtService	0	否	
+merchant.api.ops.OpsEntityPlanRefundController	shop-merchant	基座	32	5	2		AuditLogPort EntityPlanRefundService	0	否	
+merchant.api.ops.OpsMerchantAuthController	shop-merchant	基座	241	12	8		AuditLogPort MerchantAuthCodeService MerchantGovernService	0	是	T8
+merchant.api.ops.OpsMerchantPlanController	shop-merchant	基座	148	6	5		AuditLogPort MerchantPlanService	0	否	
+merchant.api.ops.OpsMerchantStaffController	shop-merchant	基座	52	1	1		MerchantStaffService	0	否	
+merchant.api.ops.OpsOnboardingController	shop-merchant	基座	91	2	2		AuditLogPort MerchantGovernService MerchantPaymentService	0	是	
+merchant.api.ops.OpsPayoutAccountController	shop-merchant	基座	83	2	2		AuditLogPort PayoutAccountService	0	否	
+merchant.api.ops.OpsPlanPurchaseController	shop-merchant	基座	200	15	10		AuditLogPort EntityPlanPurchaseService PlanPaymentApprovalSubject	0	否	
+merchant.api.ops.OpsQualificationController	shop-merchant	基座	98	4	3		AuditLogPort MerchantGovernService	0	是	
+merchant.api.ops.OpsSelfOperatedController	shop-merchant	基座	129	3	2		AuditLogPort MarketContactPolicyPort SelfOperatedService	0	是	
+merchant.api.ops.OpsStoreBasicsController	shop-merchant	基座	71	1	1	MchStoreMapper	AuditLogPort StoreAdminService	0	是	
+merchant.api.ops.OpsStoreController	shop-merchant	基座	167	9	5		AuditLogPort MerchantGovernService StoreFulfillmentService StoreOperationalReviewService	0	是	
+merchant.api.ops.OpsStoreModeController	shop-merchant	基座	111	4	4		AuditLogPort MerchantGovernService	0	是	
+merchant.api.ops.OpsStoreQrcodeController	shop-merchant	基座	162	5	2		AuditLogPort StoreQrcodeService	0	否	
+merchant.api.ops.OpsStoreSyncController	shop-merchant	基座	47	1	1			0	否	
+message.api.biz.BizMessageController	shop-core	基座	147	5	5		AfterSalePendingQueryPort BizIdentityResolver MessageService	4	是	T4,T8
+message.api.biz.BizNotifySettingController	shop-core	基座	195	6	4		MerchantNotifyPrefs MerchantNotifyRecipients MerchantStaffPort WeComBotSender	0	否	
+message.api.biz.BizPushTokenController	shop-core	基座	55	2	2		PushTokenBinder	0	否	
+message.api.mp.MpMessageController	shop-core	基座	85	9	7		MessageService	0	否	
+message.api.mp.MpPushTokenController	shop-core	基座	59	2	2		PushTokenBinder	0	否	
+message.api.mp.MpStoredValueNotificationController	shop-core	基座	24	1	1		StoredValueNotificationService	0	否	
+message.api.ops.OpsMessageController	shop-core	基座	108	7	6		MessageService	0	否	
+message.api.ops.OpsNotifyController	shop-core	基座	134	6	4		AuditLogPort MessageService SceneChannelRouting	0	否	
+message.api.ops.OpsNotifyLogController	shop-core	基座	330	16	12		AuditLogPort CaptchaService MerchantChannelService MessageService NotifyChannelRegistry NotifyChannelService NotifyLogService	0	否	T8
+message.api.ops.OpsPushTaskController	shop-core	基座	94	4	3		AuditLogPort NotifyPushTaskService	0	否	
+message.api.ops.OpsTicketController	shop-core	基座	134	6	6		AuditLogPort MessageService	0	否	
+pay.api.biz.BizPayAppGrantController	pay	基座	56	3	1		AppGrantService BizPayContext	0	否	
+pay.api.biz.BizPayCollectionController	pay	基座	47	1	1		BizPayContext CheckoutService	0	是	R2c,R3,T0,T1,T2,T4,T8
+pay.api.biz.BizPayQrCodeController	pay	基座	72	3	1		BizPayContext QrCodeService	0	否	
+pay.api.biz.BizPayRefundController	pay	基座	72	2	1		BizPayContext RefundService	0	是	T1
+pay.api.biz.BizPayStatementController	pay	基座	52	1	1		BizPayContext PayMerchantBindingService PayStatementService	0	是	
+pay.api.callback.ChannelPayCallbackController	pay	基座	128	4	2		OrderRepairPort PayCallbackPort SettlePort	0	是	T1,T8
+pay.api.checkout.CheckoutController	pay	基座	76	5	2		CheckoutService	0	是	R2c,R3,T0,T1,T2,T4,T8
+pay.api.open.OpenPaymentController	pay	基座	138	5	1		CheckoutService OpenSensitiveData PayMerchantBindingService PaymentService	0	是	R2c,R3,T0,T1,T2,T4,T8
+pay.api.open.OpenRefundController	pay	基座	67	2	1		AppAuthService OpenSensitiveData RefundService	0	是	T1
+pay.api.open.OpenStoreController	pay	基座	54	1	1		PayMerchantBindingService RouteSelectionPolicy	0	是	
+pay.api.ops.PayOpsExceptionController	pay	基座	55	3	1		PayExceptionService PayOpsQueryService	0	是	T1
+pay.api.ops.PayOpsNotifyController	pay	基座	45	2	1		BizNotifyService PayOpsQueryService	0	是	T1
+pay.api.ops.PayOpsOrderController	pay	基座	53	2	1		PayOpsQueryService	0	是	T1
+pay.api.ops.PayOpsQrCodeController	pay	基座	31	1	1		QrCodeService	0	否	
+pay.api.ops.PayOpsRefundController	pay	基座	57	2	1		PayOpsQueryService RefundService	0	是	T1
+pay.api.terminal.TerminalActivationController	pay	基座	41	2	1		TerminalService	0	否	
+pay.api.terminal.TerminalBatchController	pay	基座	61	2	1		TerminalBatchService	0	否	
+pay.api.terminal.TerminalPaymentController	pay	基座	63	5	1		InStorePaymentService	0	是	
+pay.api.terminal.TerminalRefundController	pay	基座	46	2	1		TerminalVoidService	0	是	
+pay.svc.InternalEntitlementCapabilityEndpoint	pay	基座	32	2	1		EntitlementCapabilityPort	0	否	
+pay.svc.InternalEntitlementEndpoint	pay	基座	95	9	1		EntitlementCatalogPort EntitlementManagementService	0	否	
+pay.svc.InternalEntitlementExceptionEndpoint	pay	基座	66	8	1		EntitlementExceptionRecoveryService EntitlementExceptionService	0	否	
+pay.svc.InternalEntitlementLifecycleEndpoint	pay	基座	46	4	1		EntitlementLifecycleService	0	否	
+pay.svc.InternalEntitlementMarketingEndpoint	pay	基座	29	1	1		EntitlementMarketingFactsPort	0	否	
+pay.svc.InternalEntitlementMigrationEndpoint	pay	基座	67	8	1		EntitlementMigrationService	0	否	
+pay.svc.InternalEntitlementMigrationImportEndpoint	pay	基座	29	2	1		LegacyCouponMigrationImportService	0	否	
+pay.svc.InternalEntitlementMigrationPlanEndpoint	pay	基座	44	4	1		EntitlementMigrationPlanService	0	否	
+pay.svc.InternalEntitlementOwnerEndpoint	pay	基座	28	1	1		EntitlementOwnerRegistryPort	0	否	
+pay.svc.InternalEntitlementReconciliationEndpoint	pay	基座	43	4	1		EntitlementReconciliationService	0	否	
+pay.svc.InternalEntitlementRuntimeEndpoint	pay	基座	185	27	1		EntitlementCodeService EntitlementGrantPort EntitlementIssueBatchService EntitlementQueryPort EntitlementUseFactsPort EntitlementUsePort PaymentAttemptFactsPort	0	是	T1
+pay.svc.InternalLegacyCouponHistoricalReturnEndpoint	pay	基座	25	2	1		LegacyCouponHistoricalReturnService	0	是	R2f
+pay.svc.InternalLegacyCouponIssueEndpoint	pay	基座	29	4	1		LegacyCouponIssueService	0	否	
+pay.svc.InternalLegacyCouponTemplateEndpoint	pay	基座	34	4	1		LegacyCouponTemplateManagementService	0	否	
+pay.svc.InternalLegacyCouponUseEndpoint	pay	基座	60	8	1		LegacyCouponUseService	0	否	
+pay.svc.InternalOrdinaryPaymentController	pay	基座	72	6	1		OrdinaryPaymentInitiationService OrdinaryPaymentPort	0	是	
+pay.svc.InternalOrdinaryRefundController	pay	基座	41	2	1		OrdinaryRefundPort	0	是	
+pay.svc.InternalPayBizEndpoint	pay	基座	174	20	8		PayBizFacade	0	是	R2c,T0,T8
+pay.svc.InternalPayEndpoint	pay	基座	174	5	2		FeeRuleService SettleInvoiceService	0	否	
+pay.svc.InternalPayOpsEndpoint	pay	基座	187	22	13		PayAccessOpsFacade PayOpsFacade	0	是	
+pay.svc.InternalPaymentEndpoint	pay	基座	72	4	1		InternalCallers PaymentPort PaymentService RefundService	0	是	T1
+pay.svc.InternalPaymentReportController	pay	基座	38	1	1		PaymentReportFactsService	0	是	T1
+pay.svc.InternalSaleReservationEndpoint	pay	基座	35	3	1		EntitlementSaleReservationPort	0	否	
+pay.svc.InternalStoredValueBrandEndpoint	pay	基座	18	2	1		StoredValueBrandRuntimeReadiness	0	否	
+pay.svc.InternalStoredValueCapabilityEndpoint	pay	基座	34	2	1		StoredValueCapabilityPort	0	否	
+pay.svc.InternalStoredValueConsumerEndpoint	pay	基座	47	7	1		StoredValueConsumerQueryService	0	否	
+pay.svc.InternalStoredValueEndpoint	pay	基座	97	11	1		StoredValueCreditService StoredValueQueryService StoredValueRechargeFactsPort StoredValueRechargeService StoredValueRedemptionService	0	否	
+pay.svc.InternalStoredValueFinanceEndpoint	pay	基座	67	27	1		StoredValueFinanceService	0	否	
+pay.svc.InternalStoredValueIssuerEndpoint	pay	基座	43	7	2		StoredValueIssuerService	0	否	
+pay.svc.InternalStoredValueIssuerRechargeEndpoint	pay	基座	28	7	1		StoredValueBrandRechargeService	0	否	
+pay.svc.InternalStoredValueMerchantEndpoint	pay	基座	39	4	1		StoredValueMerchantQueryService	0	否	
+pay.svc.InternalStoredValueMigrationEndpoint	pay	基座	55	8	1		StoredValueMigrationManifestService	0	否	
+pay.svc.InternalStoredValueOrganizationEndpoint	pay	基座	15	1	1		StoredValueOrganizationImpactService	0	否	
+pay.svc.InternalStoredValuePlanEndpoint	pay	基座	44	4	1		StoredValuePlanService	0	否	
+pay.svc.InternalStoredValuePlanRechargeEndpoint	pay	基座	57	7	1		StoredValuePlanRechargeService	0	否	
+pay.svc.InternalStoredValuePolicyEndpoint	pay	基座	27	6	1		StoredValueIssuePolicyService	0	否	
+pay.svc.InternalStoredValueReleaseEndpoint	pay	基座	22	4	1		StoredValueReleaseService	0	否	
+pay.svc.InternalStoredValueWalletEndpoint	pay	基座	26	3	1		StoredValueIssuerQueryService	0	否	
+platform.api.common.AppVersionController	shop-core	基座	48	1	1		AppVersionService	1	是	
+platform.api.common.CommonMetaController	shop-core	基座	42	1	1		MasterDataService	0	否	
+platform.api.mp.MpConfigController	shop-core	基座	31	1	1		BootstrapConfigService	0	否	
+platform.api.ops.OpsAdmissionManagementController	shop-core	基座	42	1	1		AdmissionManagementService PermChecker	0	否	
+platform.api.ops.OpsApiKeyController	shop-core	基座	88	6	2		OpsApiKeyService	0	否	
+platform.api.ops.OpsAppVersionController	shop-core	基座	52	2	1		AppVersionService	0	否	
+platform.api.ops.OpsBannedWordController	shop-core	基座	120	3	2	BannedWordMapper	AuditLogPort BannedWordPortImpl	0	否	
+platform.api.ops.OpsDashboardController	shop-core	基座	83	4	4		DashboardService	0	是	
+platform.api.ops.OpsMarketPhonePolicyController	shop-core	基座	33	2	1		AuditLogPort MarketPhonePolicyService	0	否	
+platform.api.ops.OpsMerchantApplyController	shop-core	基座	151	3	1		AuditLogPort MarketPhonePolicyService OpsService UserProvisionPort	0	是	
+platform.api.ops.OpsPlatformConfigController	shop-core	基座	151	9	5		OpsService PlatformConfigService	0	是	
+platform.api.ops.OpsPlatformController	shop-core	基座	444	25	20		AuditLogService IndustryService LoginAuditor OpsService ServiceScopeAdminService	0	是	T8
+platform.api.ops.OpsProductPolicyController	shop-core	基座	73	2	1		AuditLogPort SettingPort	0	否	
+platform.api.ops.OpsRegionController	shop-core	基座	92	5	4		RegionService	0	否	
+platform.api.ops.OpsStoreRankController	shop-core	基座	41	1	1		DashboardService	0	是	
+platform.perm.api.OpsPermConfigController	shop-core	基座	186	13	4		PermConfigService	0	否	
+portal.PrintArtifactDownloadController	shop-gateway	基座	40	1	1		PrintPrivateDownloadPort	0	否	
+portal.PrintVendorCallbackController	shop-gateway	基座	43	1	1		PrintCallbackService	0	否	
+portal.biz.BizAccountController	shop-gateway	基座	96	5	4		MerchantAccountService	0	是	
+portal.biz.BizActivityController	shop-gateway	基座	106	5	3		ActivityService PlatformSwitchPort	4	是	
+portal.biz.BizActivityMarketingSummaryController	shop-gateway	基座	59	2	2		ActivityMarketingSummaryService PosActivityEffectService	0	是	R2d,R3,T0,T1,T2,T4
+portal.biz.BizActivityPresetController	shop-gateway	基座	52	2	2		ActivityPresetService	0	否	
+portal.biz.BizAppOperatingEntityController	shop-gateway	基座	38	6	2		ManagementAccess OperatingEntityService	0	否	
+portal.biz.BizAuthController	shop-gateway	基座	261	8	7		AuthService BizMerchantController CommunityService LoginAuditor MerchantStaffService OtpSendService TokenStore	0	是	R6,T8
+portal.biz.BizBrandController	shop-gateway	基座	27	11	1		BrandService ManagementAccess ManagementQueryService	0	否	
+portal.biz.BizBrandFinancialChangeController	shop-gateway	基座	22	4	2		BrandFinancialChangeCoordinator ManagementAccess	0	否	
+portal.biz.BizBrandMarketingController	shop-gateway	基座	80	8	1		BrandMarketingApplicationService ManagementAccess	0	否	
+portal.biz.BizBrandStoredValueActivityController	shop-gateway	基座	50	11	1		ActivityPresetService BrandStoredValueActivityAuthority BrandStoredValueActivityContextService ManagementAccess StoredValueActivityService	0	是	
+portal.biz.BizCaptchaController	shop-gateway	基座	70	2	1		BizCaptchaService OtpScenePolicies	2	是	
+portal.biz.BizCardProductBindingController	shop-gateway	基座	37	1	1		CardProductBindingService	0	是	P1
+portal.biz.BizCertController	shop-gateway	基座	86	1	1		CertVisionPort	0	否	
+portal.biz.BizChannelAccountClaimController	shop-gateway	基座	78	9	1		FoundationPaymentAccess PayChannelAccountClaimForwarder	0	是	
+portal.biz.BizChannelAfterSaleDecisionController	shop-gateway	基座	95	2	1		IndustryChannelAfterSalePort	0	是	
+portal.biz.BizChannelOrderPolicyController	shop-gateway	基座	113	4	1		IndustryChannelOrderPolicyService	0	是	R6
+portal.biz.BizCommunityApplyController	shop-gateway	基座	114	3	3		CommunityAdminService CommunityService	0	是	R6
+portal.biz.BizCouponController	shop-gateway	基座	147	8	5		CouponRedeemService CouponService	4	是	R2f
+portal.biz.BizCrossStoreController	shop-gateway	基座	280	2	2		MerchantGoodsService MerchantOrderService MerchantPlanService MerchantQueryPort StoreAdminService	0	是	P1,R3,R4,R6,T1,T3,T4,T8
+portal.biz.BizDashboardController	shop-gateway	基座	246	7	6		AfterSaleService GroupService MerchantOrderService MerchantQueryPort MerchantStoreService PosterService ReviewService StoreCodeService StoreLinkService StoreVisitService	0	是	P1,R2c,R3,R4,R6,T1,T3,T4,T8
+portal.biz.BizEntitlementIssueController	shop-gateway	基座	47	2	1		EntitlementBatchAppService EntitlementScopeResolver	0	是	
+portal.biz.BizEntitlementQueryController	shop-gateway	基座	69	2	2		CustomerIdentityPort EntitlementQueryPort	0	否	
+portal.biz.BizEntitlementTemplateController	shop-gateway	基座	135	6	5		EntitlementManagementAppService EntitlementScopeResolver	0	是	
+portal.biz.BizEntitlementUseController	shop-gateway	基座	181	4	3		EntitlementCodeAppService EntitlementOrderUseService EntitlementServiceOrderService EntitlementServiceUseCoordinator EntitlementUsePort	0	是	R2d,R3,T1
+portal.biz.BizEntityController	shop-gateway	基座	156	5	4		EntityCreationService EntityReviewAssembler MerchantEntityService	4	是	
+portal.biz.BizEntityProfileController	shop-gateway	基座	279	11	2		EntityRegistrationProjection MerchantEntityService PayEntityProfileApi	0	是	T8
+portal.biz.BizEntityRecognitionController	shop-gateway	基座	212	2	2		CertVisionPort MarketPhonePolicyService MerchantEntityService PayEntityProfileApi	0	是	T8
+portal.biz.BizFeedbackController	shop-gateway	基座	102	2	2		MerchantEntityService MessageService	0	是	
+portal.biz.BizFoundationController	shop-gateway	基座	243	6	6		FoundationQueryFacade	6	是	T8
+portal.biz.BizGeoController	shop-gateway	基座	151	5	4		EstateCacheService GeoRouter GeoService	0	否	
+portal.biz.BizGroupPickupController	shop-gateway	基座	45	1	1		StoreFulfillmentService	0	是	
+portal.biz.BizIdentityController	shop-gateway	基座	73	3	1		BizMerchantController LoginIdentityService	2	是	
+portal.biz.BizInvManagedController	shop-gateway	基座	79	4	2		InvManagedAppService	0	是	
+portal.biz.BizManagementController	shop-gateway	基座	28	11	3		ManagementAccess ManagementQueryService ManagementScopeService PaymentMerchantScopeService	0	否	
+portal.biz.BizMemberCodeController	shop-gateway	基座	51	1	1		MemberCodeResolveService	0	否	
+portal.biz.BizMemberController	shop-gateway	基座	541	26	15		MemberAudienceService MemberQueryScopeAuthority MemberReachService MemberSegmentService MemberService MemberTagService MerchantQueryPort ScheduledReachService	15	是	T8
+portal.biz.BizMemberScopeController	shop-gateway	基座	17	3	2		EntitlementScopeResolver MemberScopeQueryService MemberScopeService MemberService ScopedStoredValueMemberService	0	是	
+portal.biz.BizMerchantController	shop-gateway	基座	1307	30	22		BizIdentityResolver CommunityQueryPort DictionaryPort FoundationPaymentAccess LoginIdentityService MerchantAdminPort MerchantChannelListing MerchantPaymentService MerchantQueryPort MerchantService MerchantStaffService MerchantStoreService OpsService StoreAdminService StoreCategoryService StoreOpeningService UserService	6	是	P1,R6,T8
+portal.biz.BizMerchantOnboardingController	shop-gateway	基座	86	1	1		FoundationPaymentAccess MediaStore MerchantEntityService OpsService	0	是	
+portal.biz.BizOfflineSaleController	shop-gateway	基座	78	3	1		OfflineSaleService StockSyncAppService	1	是	
+portal.biz.BizOrderInventoryTraceController	shop-gateway	基座	38	1	1		InventoryTraceSyncProjection MerchantOrderService	0	是	R3,R4,R6,T1,T3,T4,T8
+portal.biz.BizPayMerchantChannelController	shop-gateway	基座	39	1	1		BizOnboardingForwarder	0	否	
+portal.biz.BizPayMerchantController	shop-gateway	基座	53	6	1		BizOnboardingForwarder	0	否	
+portal.biz.BizPayOnboardingController	shop-gateway	基座	114	15	1		BizOnboardingForwarder	0	否	
+portal.biz.BizPayServiceController	shop-gateway	基座	80	2	1		FoundationPaymentAccess MerchantEntityService StoreSnapshotReader	0	是	
+portal.biz.BizPaySessionController	shop-gateway	基座	35	1	1			0	否	
+portal.biz.BizPaymentEventsController	shop-gateway	基座	49	1	1		PaymentCollectionStream	0	是	
+portal.biz.BizPeriodController	shop-gateway	基座	91	6	5		GroupService MarketingSummaryService PeriodService	0	是	R2c,R6
+portal.biz.BizPickupController	shop-gateway	基座	303	10	8		MerchantQueryPort PickupService PlatformSwitchPort StoreCodeService StoreLinkService	2	是	R3,R4,T8
+portal.biz.BizPickupPointController	shop-gateway	基座	101	2	2		CommunityService MerchantQueryPort PickupQueryPort	0	是	R6
+portal.biz.BizPlatformActivityController	shop-gateway	基座	71	4	3		PlatformActivityService	0	是	
+portal.biz.BizPosStaffPinController	shop-gateway	基座	133	8	1		AuditLogPort PosPinRecoveryService PosStaffPinService	7	是	
+portal.biz.BizPricingFeeRuleController	shop-gateway	基座	60	2	1		PricingFeeRuleService	0	否	
+portal.biz.BizPricingFeeScopeController	shop-gateway	基座	80	2	1		IndustryOrderAmendmentPort PricingFeeScopePort	0	是	T4,T8
+portal.biz.BizPrintAgentController	shop-gateway	基座	88	6	1		PrintActorFactory PrintAgentService	0	否	
+portal.biz.BizPrintDeviceController	shop-gateway	基座	125	10	2		PrintActorFactory PrintDeviceService	0	否	
+portal.biz.BizPrintExportController	shop-gateway	基座	71	4	1		PrintActorFactory PrintExportFacade	3	是	
+portal.biz.BizPrintJobCommandController	shop-gateway	基座	128	9	3		PrintActorFactory PrintJobCommandService PrintReprintService	1	是	
+portal.biz.BizPrintJobQueryController	shop-gateway	基座	106	9	5		PrintActorFactory PrintQueryService	1	是	
+portal.biz.BizPrintMonitorController	shop-gateway	基座	73	5	4		PrintActorFactory PrintMonitorService	0	否	
+portal.biz.BizPrintRequestController	shop-gateway	基座	71	4	1		PrintActorFactory PrintFacade PrintRequestService	2	是	
+portal.biz.BizPrintRouteController	shop-gateway	基座	87	6	2		PrintActorFactory PrintRouteService	0	否	
+portal.biz.BizPrintSceneController	shop-gateway	基座	83	6	2		PrintActorFactory PrintScenePolicyService	0	否	
+portal.biz.BizPrintSimulationController	shop-gateway	基座	68	3	1		PrintActorFactory PrintSimulationFacade	2	是	
+portal.biz.BizPrintTemplateController	shop-gateway	基座	106	8	3		PrintActorFactory PrintTemplateService	0	否	
+portal.biz.BizRegionController	shop-gateway	基座	317	5	5		CommunityService GeoService GoodsVisionPort RegionService	0	是	R6,T8
+portal.biz.BizReportController	shop-gateway	基座	101	3	3		DailyReportService	0	是	T3,T8
+portal.biz.BizStaffController	shop-gateway	基座	229	10	8		MerchantRoleService MerchantStaffService	7	是	T8
+portal.biz.BizStockSyncController	shop-gateway	基座	174	14	5		InventoryOverviewQuery StockAlignmentService StockReconcileService StockSyncAppService	0	是	
+portal.biz.BizStoreClaimRecoveryController	shop-gateway	基座	29	3	1		StoreEntityClaimService	0	否	
+portal.biz.BizStoreCreationAccessController	shop-gateway	基座	19	1	1		StoreCreationAccessService	1	是	
+portal.biz.BizStoreEntityController	shop-gateway	基座	52	2	1		StoreEntityClaimService StoreRelinkPrecheck	0	否	
+portal.biz.BizStoreFeatureController	shop-gateway	基座	72	2	2		BizPaymentAppService FoundationQueryFacade	2	是	
+portal.biz.BizStoreFulfillmentController	shop-gateway	基座	142	5	3		AppointmentSlotService MerchantQueryPort StoreFulfillmentService	0	是	
+portal.biz.BizStoreOperatingContextController	shop-gateway	基座	18	3	2		BrandService ManagementAccess ManagementQueryService	0	否	
+portal.biz.BizStoreSettingsController	shop-gateway	基座	53	4	1		PermChecker StoreSettingsService	0	是	
+portal.biz.BizStoredValueActivityController	shop-gateway	基座	64	14	2		ActivityPresetService BrandStoredValueActivityAuthority BrandStoredValueActivityContextService ManagementAccess StoredValueActivityJournal StoredValueActivityScheduleService StoredValueActivityService StoredValuePolicyAuthorityService	0	是	
+portal.biz.BizStoredValueBrandActivationController	shop-gateway	基座	31	2	2		ManagementAccess	0	否	
+portal.biz.BizStoredValueController	shop-gateway	基座	265	12	3		CustomerIdentityPort EntitlementServiceOrderService EntitlementServiceUseCoordinator RechargeIntentService StoredValueExecutionScopePort StoredValueRechargeAppService StoredValueRechargeCoordinator StoredValueUseQuotePort	0	是	R2d,R3,T8
+portal.biz.BizStoredValueCustomerController	shop-gateway	基座	49	2	2		EntitlementScopeResolver StoredValueMemberSelectionService	0	是	
+portal.biz.BizStoredValueGovernanceCapabilityController	shop-gateway	基座	15	1	1		StoredValuePolicyAppService	0	否	
+portal.biz.BizStoredValueIssuerController	shop-gateway	基座	83	11	3		IssuerAuthorityService ManagementAccess StoredValueIssuerAppService	0	否	
+portal.biz.BizStoredValueIssuerOperationsController	shop-gateway	基座	81	9	1		BizStoredValueMerchantQueryController BizStoredValuePlanController BizStoredValuePlanRechargeController BrandStoredValueRechargeSupport CustomerIdentityPort EntitlementScopeResolver StoredValueIssuerAppService	0	是	
+portal.biz.BizStoredValueMerchantQueryController	shop-gateway	基座	127	4	3		EntitlementScopeResolver EntitlementServiceOrderService MarketPort MerchantQueryPort StoredValueCustomerProfilePort StoredValueMerchantQueryAppService	0	是	R2d,R3
+portal.biz.BizStoredValueMigrationController	shop-gateway	基座	29	3	1		ManagementAccess StoredValueMigrationCoordinator StoredValueMigrationMaintenanceService	0	否	
+portal.biz.BizStoredValuePlanController	shop-gateway	基座	100	5	2		EntitlementScopeResolver MarketPort MerchantQueryPort StoredValuePlanAppService	0	是	
+portal.biz.BizStoredValuePlanRechargeController	shop-gateway	基座	151	8	1		CustomerIdentityPort EntitlementScopeResolver StoreDirectoryPort StoredValuePlanRechargeAppService StoredValueRechargeAppService StoredValueRequestFingerprint	0	是	
+portal.biz.BizStoredValuePolicyController	shop-gateway	基座	35	6	2		ManagementAccess StoredValuePolicyAppService StoredValuePolicyAuthorityService	0	否	
+portal.biz.BizStoredValueReportController	shop-gateway	基座	26	5	3		StoredValueFinanceAppService StoredValueFinanceContext	0	否	
+portal.biz.BizStoredValueSettlementController	shop-gateway	基座	69	18	2		StoredValueFinanceAppService StoredValueFinanceContext	0	否	
+portal.biz.BizStoredValueWalletController	shop-gateway	基座	56	2	1		CustomerIdentityPort EntitlementScopeResolver MarketPort MerchantQueryPort StoredValueCustomerProfilePort StoredValueExecutionScopePort StoredValueWalletAppService	0	是	
+portal.biz.BizVersionedActivityController	shop-gateway	基座	101	5	3		ActivityVersionService	3	是	
+portal.biz.BizWaybillCorrectionController	shop-gateway	基座	96	1	1		LogisticsAdminPort LogisticsPort MerchantOrderService StoreMarkets	0	是	R3,R4,R6,T1,T3,T4,T8
+portal.biz.CommerceEndController	shop-gateway	基座	53	3	3		EndAccessFacade ShopCommerceEndContextAdapter	1	是	
+portal.biz.pay.BizPaymentController	shop-gateway	基座	270	23	10		BizPaymentAppService PaymentReadRouter	7	是	T8
+portal.biz.pay.BizReceivableController	shop-gateway	基座	53	1	1		ReceivableSummaryService	0	是	
+portal.biz.pay.BizSettleController	shop-gateway	基座	215	11	9		BizSettleAppService	0	是	T8
+portal.biz.pay.BizStorePointsAgreementController	shop-gateway	基座	99	4	2		AgreementService MerchantQueryPort PointsAdministrationService	0	是	
+portal.biz.pay.BizStorePointsController	shop-gateway	基座	118	8	8		BizPointsStatementService PointsAdministrationService PointsInspectionService PointsOrderLinkService	0	是	
+portal.common.AutomationLoginController	shop-gateway	基座	103	1	1		AutomationTicketVerifier LoginAuditor OpsService TokenStore UserQueryPort	0	是	R2b
+portal.device.DevicePrintController	shop-gateway	基座	101	10	1		PrintAgentProtocolService	0	否	
+portal.internal.AiDataEndpoint	shop-app	基座	557	10	1		AiGoodsService AiMetricsService MerchantQueryPort TokenStore	0	是	P1,R3,R4,T1,T4,T8
+portal.internal.InternalActivityParticipationEndpoint	shop-app	基座	55	4	1		ActivityParticipationPort	0	否	
+portal.internal.InternalCatalogPriceSourceController	shop-app	基座	100	3	1		CatalogPriceSourcePort	0	是	P1
+portal.internal.InternalChannelAfterSaleSourceController	shop-app	基座	62	1	1		IndustryChannelAfterSalePort	0	是	
+portal.internal.InternalChannelFulfillmentSourceController	shop-app	基座	63	1	1		IndustryChannelFulfillmentSourcePort	0	是	
+portal.internal.InternalCheckoutController	shop-app	基座	198	9	1		BoundDelegatedCalls CheckoutPort InternalBindings	0	是	R2c,T0,T8
+portal.internal.InternalCustomerAccountEndpoint	shop-app	基座	38	1	1		CustomerAccountQueryPort	0	是	
+portal.internal.InternalCustomerIdentityController	shop-app	基座	122	4	4		BoundDelegatedCalls CustomerIdentityPort	0	否	
+portal.internal.InternalDishOfferEndpoint	shop-app	基座	60	1	1		DishOfferQueryPort	0	是	P1
+portal.internal.InternalElecEndpoint	shop-app	基座	156	2	2		SmsPort TokenStore	0	否	
+portal.internal.InternalEntitlementFactsEndpoint	shop-app	基座	133	10	2		BrandCouponSourcePort EntitlementEventReceiverService SourceDecisionPort	0	是	R2d
+portal.internal.InternalExternalCertificateConsumptionController	shop-app	基座	102	6	1		ExternalCertificateConsumptionPort	0	是	R3,R6,T1,T4
+portal.internal.InternalFoodProductionStockController	shop-app	基座	31	4	1		FoodProductionStockPort	0	是	
+portal.internal.InternalGoodsCatalogEndpoint	shop-app	基座	120	7	2		GoodsCatalogQueryPort	0	是	P1
+portal.internal.InternalGuestRegistrationController	shop-app	基座	181	7	7		BoundDelegatedCalls GuestRegistrationPort	0	是	
+portal.internal.InternalIndustryAfterSaleController	shop-app	基座	44	4	1		IndustryAfterSalePort	0	是	T4
+portal.internal.InternalIndustryChannelOrderEndpoint	shop-app	基座	62	4	1		IndustryChannelOrderPort	0	是	
+portal.internal.InternalIndustryCheckoutEndpoint	shop-app	基座	41	4	1		IndustryCheckoutPort	0	是	T2
+portal.internal.InternalIndustryFulfillmentEndpoint	shop-app	基座	37	3	1		IndustryFulfillmentPort	0	是	T3,T8
+portal.internal.InternalIndustryOrderAmendmentEndpoint	shop-app	基座	51	3	1		IndustryOrderAmendmentPort	0	是	T4,T8
+portal.internal.InternalIndustryOrderEndpoint	shop-app	基座	85	11	1		IndustryOrderPort	0	是	T1,T5,T7,T8
+portal.internal.InternalLegacyCouponAudienceEndpoint	shop-app	基座	17	1	1		LegacyCouponAudiencePort	0	是	
+portal.internal.InternalLegacyCouponCheckoutEndpoint	shop-app	基座	44	3	1			0	否	
+portal.internal.InternalLegacyCouponHistoricalReturnEndpoint	shop-app	基座	26	2	1		LegacyCouponHistoricalReturnSourcePort	0	是	
+portal.internal.InternalLegacyCouponMigrationEndpoint	shop-app	基座	48	2	1			0	否	
+portal.internal.InternalLegacyCouponSourceCommitEndpoint	shop-app	基座	33	1	1			0	否	
+portal.internal.InternalManualServiceAdmissionController	shop-app	基座	237	8	1		BoundDelegatedCalls InternalBindings ManualServiceAdmissionPort	0	是	R4,T0,T8
+portal.internal.InternalMaterialCatalogController	shop-inventory	基座	95	2	1		MaterialCatalogQueryPort	0	是	
+portal.internal.InternalMediaAssetEndpoint	shop-app	基座	60	1	1		MediaAssetQueryPort	0	否	
+portal.internal.InternalMediaPublicSourceController	shop-app	基座	72	1	1		MediaPublicSourcePort	0	否	
+portal.internal.InternalMerchantFactsController	shop-app	基座	83	3	1		PersonnelFactsPort ResourceFactsPort ScheduleWindowsPort StoreDirectoryPort	0	是	R5
+portal.internal.InternalPaymentCollectionController	shop-app	基座	60	1	1		PaymentCollectionSecurity PaymentCollectionService	0	是	
+portal.internal.InternalPersonnelOperatorController	shop-app	基座	70	1	1		BoundDelegatedCalls InternalBindings PersonnelOperatorFactsPort	0	是	R5
+portal.internal.InternalPricingCheckoutEndpoint	shop-app	基座	52	6	1		PricingCheckoutPort	0	是	T0
+portal.internal.InternalPricingFeeScopeEndpoint	shop-app	基座	56	2	1		PricingFeeScopePort	0	否	
+portal.internal.InternalRechargeSourceEndpoint	shop-app	基座	35	2	1		RechargeSourcePort	0	否	
+portal.internal.InternalReportQueryController	shop-app	基座	69	3	1		ReportMetricCatalogPort ReportQueryPort ReportRealtimePort	0	否	
+portal.internal.InternalResourceBookingController	shop-app	基座	105	8	8		ResourceBookingPort ResourceCandidatesPort	0	是	R5
+portal.internal.InternalResourceRecoveryController	shop-app	基座	55	2	1		MerchantOperatorAccessPort ResourceCommandFactsPort	0	是	R5
+portal.internal.InternalSaleSourceEndpoint	shop-app	基座	32	1	1			0	否	
+portal.internal.InternalServiceCatalogFactsController	shop-app	基座	35	2	1		ServiceCatalogFactsPort	0	是	
+portal.internal.InternalServiceDefinitionController	shop-app	基座	54	4	1		ServiceDefinitionPort	0	是	P1
+portal.internal.InternalServiceExecutionController	shop-app	基座	79	3	1		BoundDelegatedCalls InternalBindings ServiceExecutionPort	0	是	B3,T3,T5
+portal.internal.InternalServiceExecutionPreparationController	shop-app	基座	148	4	1		BoundDelegatedCalls ExecutionPreparationOriginalBindings InternalBindings ServiceExecutionPreparationPort	0	是	B3,T3,T5
+portal.internal.InternalServiceProductFactsController	shop-app	基座	32	1	1		ServiceProductFactsPort	0	是	P1
+portal.internal.InternalSpecValueCatalogEndpoint	shop-app	基座	60	1	1		SpecValueCatalogQueryPort	0	是	P1
+portal.internal.InternalStoreCardEndpoint	shop-app	基座	64	1	1		StoreCardQueryPort	0	否	
+portal.internal.InternalStoredValueMigrationOperatorEndpoint	shop-app	基座	18	2	2		StoredValueMigrationOperatorService	0	否	
+portal.internal.InternalStoredValueWriterCapabilityEndpoint	shop-app	基座	21	1	1		StoredValueWriterCapabilityService	0	否	
+portal.internal.MerchantStaffIdentityEndpoint	shop-gateway	基座	210	1	1		TokenStore	0	否	T8
+portal.internal.OperatorIdentityEndpoint	shop-gateway	基座	158	1	1		TokenStore	0	否	
+portal.internal.OpsKitIntrospectEndpoint	shop-gateway	基座	171	1	1		TokenStore	0	否	
+portal.internal.OpsKitWebhookEndpoint	shop-gateway	基座	44	1	1			0	否	
+portal.link.StoreShortLinkController	shop-gateway	基座	118	1	1		StoreCodeService	0	否	
+portal.mp.MpAvatarController	shop-gateway	基座	127	1	1		MediaStore MediaUploadService UserService	0	是	
+portal.mp.MpBatchController	shop-gateway	基座	34	1	1		PeriodService	0	是	R6
+portal.mp.MpCatalogController	shop-gateway	基座	450	24	19		CategoryService CommunityService GoodsFavoriteService GoodsService MerchantService OpsService RegionService StoreCodeService StoreFavoriteService UserLocationService	0	是	P1,R6,T8
+portal.mp.MpCouponCenterController	shop-gateway	基座	142	4	4		CouponBestAppService CouponService GoodsQueryPort LegacyCouponWalletProjectionService MerchantQueryPort	0	是	P1,R2f
+portal.mp.MpEntitlementAuthorizationController	shop-gateway	基座	38	1	1		EntitlementCheckoutCoordinator	0	是	
+portal.mp.MpEntitlementController	shop-gateway	基座	122	10	7		ActivityBenefitCoordinator EntitlementCodeAppService EntitlementQueryPort	0	否	
+portal.mp.MpEntitlementQuoteController	shop-gateway	基座	39	1	1		EntitlementCheckoutCoordinator	0	是	
+portal.mp.MpEntitlementServiceOrderController	shop-gateway	基座	46	2	1		EntitlementServiceOrderService	0	是	R2d,R3
+portal.mp.MpFavoriteController	shop-gateway	基座	69	4	2		GoodsFavoriteService StoreFavoriteService	0	是	
+portal.mp.MpMemberCodeController	shop-gateway	基座	32	1	1		MemberCodeResolveService	0	否	
+portal.mp.MpMemberReachController	shop-gateway	基座	40	1	1		MemberReachService	0	否	
+portal.mp.MpMyCouponController	shop-gateway	基座	40	1	1		CouponService LegacyCouponWalletProjectionService	0	是	R2f
+portal.mp.MpMyMemberController	shop-gateway	基座	51	2	2		MemberService	0	是	
+portal.mp.MpQuestionController	shop-gateway	基座	106	2	2		ContentService GoodsQueryPort	0	是	P1
+portal.mp.MpStoreController	shop-gateway	基座	319	12	12		AppointmentSlotService AttributionService MyStoreService StoreCodeService StoreDirectoryPort StoreFavoriteService StoreService StoreVisitService	0	是	T8
+portal.mp.MpStoredValueController	shop-gateway	基座	117	6	6		MarketPort MerchantQueryPort StoredValueConsumerQueryAppService StoredValueRechargeAppService	0	是	
+portal.mp.MpUploadController	shop-gateway	基座	127	1	1		MediaStore MediaUploadService	0	否	
+portal.mp.MpWxCallbackController	shop-gateway	基座	139	2	1		WxPushEventService	0	是	R3,R4,T1,T8
+portal.mp.pay.MpBuyerPointsController	shop-gateway	基座	41	2	2		BuyerPointsAppService	0	是	
+portal.mp.pay.OrderPointsEarningController	shop-gateway	基座	34	2	1		MerchantOrderService OrderPointsEarningViewService OrderService	0	是	R2c,R2f,R3,R4,R6,T0,T1,T3,T4,T8
+portal.ops.OpsCustomerController	shop-gateway	基座	56	5	3		CustomerReadAccess CustomerReportingService	0	否	
+portal.ops.OpsGoodsChainController	shop-gateway	基座	45	1	1		GoodsChainService	0	是	
+portal.ops.OpsInventoryHealthController	shop-gateway	基座	74	2	2		InventoryHealthService MerchantStockDigestService	0	是	
+portal.ops.OpsInventoryOrderTraceController	shop-gateway	基座	32	1	1		InventoryTraceSyncProjection	0	否	
+portal.ops.OpsInventoryPolicyController	shop-gateway	基座	108	2	1		AuditLogPort SettingPort	0	否	
+portal.ops.OpsInventoryReconController	shop-gateway	基座	49	1	1		InventoryBackfillService	0	是	P1
+portal.ops.OpsInventoryRepairController	shop-gateway	基座	72	1	1		AuditLogPort InventoryBackfillService	0	是	P1
+portal.ops.OpsJobController	shop-gateway	基座	209	7	6		JobDefinitionDao JobLogDao JobRunDao	0	否	T8
+portal.ops.OpsLinkHealthController	shop-gateway	基座	42	1	1		LinkHealthService	0	否	
+portal.ops.OpsMediaController	shop-gateway	基座	162	9	7		MediaBackfillService MediaPurgeService MediaScanner MediaUsageService	0	否	
+portal.ops.OpsMemberController	shop-gateway	基座	81	4	4		OpsMemberService	0	是	
+portal.ops.OpsMemberLevelPolicyController	shop-gateway	基座	65	2	1		AuditLogPort MemberLevelService	0	否	
+portal.ops.OpsMerchantChainController	shop-gateway	基座	49	1	1		MerchantChainService	0	是	
+portal.ops.OpsMerchantNudgeController	shop-gateway	基座	46	1	1		MerchantNudgeService	0	是	
+portal.ops.OpsOnboardingDocumentController	shop-gateway	基座	49	1	1		CertVisionPort MarketPhonePolicyService	0	否	
+portal.ops.OpsOperatingEntityController	shop-gateway	基座	28	1	1		CustomerReadAccess CustomerReportingService	0	否	
+portal.ops.OpsPayServiceController	shop-gateway	基座	96	3	1		PayServiceApplicationService StoreSnapshotReader	0	否	
+portal.ops.OpsPayServiceOnboardingController	shop-gateway	基座	35	1	1		PayServiceOnboardingQueryService	0	是	
+portal.ops.OpsPlatformMallController	shop-gateway	基座	50	3	3		PlatformMallAccess PlatformMallReporting	0	否	
+portal.ops.OpsPrintController	shop-gateway	基座	70	4	4		PrintActorFactory PrintOpsService	0	否	
+portal.ops.OpsPromotionController	shop-gateway	基座	125	7	4		EnrollmentApprovalSubject OpsPromotionService PlatformActivityService	0	是	
+portal.ops.OpsShipmentController	shop-gateway	基座	154	4	4		AuditLogPort LogisticsAdminPort	0	是	
+portal.ops.OpsStockDoubtController	shop-gateway	基座	70	1	1		MerchantGovernPort	0	是	
+portal.ops.OpsStoreIndustryController	shop-gateway	基座	60	3	2		AuditLogPort MallHttpContextPort OpsStoreSetupQuery PermChecker StoreIndustryAdminService	0	是	
+portal.ops.OpsStreamController	shop-gateway	基座	245	1	1		MessageService	0	否	T8
+portal.ops.OpsVersionedActivityController	shop-gateway	基座	42	2	1		ActivityGovernanceService	0	否	
+portal.ops.pay.OpsBankFlowController	shop-gateway	基座	52	1	1		OpsBankFlowAppService	0	否	
+portal.ops.pay.OpsChannelMessageController	shop-gateway	基座	69	2	1		ChannelMessageQueryService	0	否	
+portal.ops.pay.OpsEntitlementController	shop-gateway	基座	71	7	2		EntitlementExceptionAppService OpsEntitlementScopeResolver	0	否	
+portal.ops.pay.OpsEntitlementLifecycleController	shop-gateway	基座	45	2	1		EntitlementLifecycleAppService OpsEntitlementScopeResolver	0	否	
+portal.ops.pay.OpsEntitlementReconciliationController	shop-gateway	基座	60	4	1		EntitlementReconciliationAppService OpsEntitlementScopeResolver	0	否	
+portal.ops.pay.OpsFeeRuleController	shop-gateway	基座	70	3	1		OpsFeeRuleAppService	0	否	
+portal.ops.pay.OpsOrderPointsIntegrationController	shop-gateway	基座	71	7	1		OrderPointsIntegrationAppService	0	是	T4,T8
+portal.ops.pay.OpsPayChannelController	shop-gateway	基座	69	3	1		OpsPayChannelAppService	0	否	
+portal.ops.pay.OpsPayableController	shop-gateway	基座	137	9	8		OpsPayableAppService	0	是	
+portal.ops.pay.OpsPaymentController	shop-gateway	基座	232	21	8		OpsPaymentAppService PayApprovalSupport PlatformKeyEnableApprovalSubject	0	是	T8
+portal.ops.pay.OpsPayoutController	shop-gateway	基座	67	3	3		OpsPayoutAppService	0	否	
+portal.ops.pay.OpsPayoutListController	shop-gateway	基座	54	1	1		AuditLogPort OpsPayoutListAppService	0	是	
+portal.ops.pay.OpsPointsAdjustmentController	shop-gateway	基座	32	3	2		PointsAdjustmentService PointsApprovalSubmitter UserQueryPort	0	是	R2b
+portal.ops.pay.OpsPointsController	shop-gateway	基座	44	2	2		PointsOpsAppService	0	否	
+portal.ops.pay.OpsPointsEarningRulesController	shop-gateway	基座	109	6	5		OrderPointsBindingService PointsAdministrationService PointsEarningCatalogPort PointsEarningRuleService PointsEarningRules PointsInspectionService	0	是	P1,R2d
+portal.ops.pay.OpsPointsInspectionController	shop-gateway	基座	171	14	13		PointsInspectionAppService	0	否	
+portal.ops.pay.OpsPointsPolicyController	shop-gateway	基座	118	11	7		PointsConfigurationAppService	0	否	
+portal.ops.pay.OpsPointsTreasuryController	shop-gateway	基座	114	9	7		PointsApprovalSubmitter PointsTreasuryAppService	0	否	
+portal.ops.pay.OpsPointsWorkbenchController	shop-gateway	基座	122	10	10		PointsWorkbenchAppService	0	否	
+portal.ops.pay.OpsReconController	shop-gateway	基座	94	5	3		OpsReconAppService	0	是	
+portal.ops.pay.OpsRefundSplitBackController	shop-gateway	基座	61	2	2		OpsRefundSplitBackAppService	0	是	
+portal.ops.pay.OpsSettleController	shop-gateway	基座	166	6	6		AuditLogPort PayoutService SettleApprovalSubmitter SettleBatchService SettleService	0	是	
+portal.ops.pay.OpsSettleInvoiceController	shop-gateway	基座	68	3	1		OpsSettleInvoiceAppService	0	否	
+portal.ops.pay.OpsSettleStatsController	shop-gateway	基座	53	1	1		OpsSettleStatsAppService	0	是	
+portal.ops.pay.OpsWithdrawController	shop-gateway	基座	66	2	1		OpsWithdrawAppService	0	否	
+printing.api.internal.InternalPrintController	shop-gateway	基座	179	15	15		PrintPort PrintService	0	否	
+product.api.biz.BizGoodsController	shop-core	基座	1112	37	30		CategoryService GoodsRevisionService GoodsVisionPort MerchantGoodsService SpecLibraryService SpuStdService	15	是	P1,T8
+product.api.biz.BizGoodsPricingPolicyController	shop-core	基座	43	2	1		GoodsPricingPolicyAccessPolicy GoodsPricingPolicyService	2	是	P1
+product.api.biz.BizReviewController	shop-core	基座	81	5	4		ReviewService	0	是	P1
+product.api.biz.BizSkuIdentityController	shop-core	基座	98	4	3		SkuIdentityService	0	是	P1
+product.api.biz.BizStoreSalesCatalogController	shop-core	基座	61	2	2		StoreDirectoryPort StoreSalesCatalogService	0	是	P1
+product.api.mp.MpReviewController	shop-core	基座	71	3	2		ReviewService	0	是	P1
+product.api.mp.MpTopicController	shop-core	基座	49	2	2		TopicService	0	是	P1,R2f
+product.api.ops.OpsCategoryController	shop-core	基座	108	5	4		AuditLogPort CategoryService	0	否	
+product.api.ops.OpsCategoryPolicyController	shop-core	基座	135	2	1	CategoryMapper	AuditLogPort CategoryService	0	是	P1
+product.api.ops.OpsGoodsController	shop-core	基座	128	6	5		AuditLogPort MerchantGoodsService	0	是	P1
+product.api.ops.OpsProductStatsController	shop-core	基座	38	1	1		ProductStatsService	0	是	P1
+product.api.ops.OpsReviewController	shop-core	基座	143	6	5		AuditLogPort ReviewService SettingPort	0	是	P1
+product.api.ops.OpsSkuController	shop-core	基座	135	5	5		AuditLogPort PlatformProductService	0	是	P1
+product.api.ops.OpsSpecLibraryController	shop-core	基座	195	11	9		AuditLogPort SpecLibraryService	0	是	P1
+product.api.ops.OpsSpecTemplateController	shop-core	基座	109	4	3		AuditLogPort PlatformProductService	0	是	P1
+product.api.ops.OpsSpuStdController	shop-core	基座	113	5	4		SpuStdService	0	是	P1
+product.api.ops.OpsTopicController	shop-core	基座	99	5	3		TopicService	0	是	P1,R2f
+reportbridge.api.InternalReportExportController	shop-gateway	基座	46	3	1		ReportExportService	0	是	
+retail.commerce.api.internal.InternalRetailCatalogSourceController	shop-retail-commerce/src	基座	95	3	1		RetailSourceValidationProviderImpl	0	是	
+retail.commerce.api.internal.InternalRetailChannelOrderController	shop-retail-commerce/src	基座	201	9	2		RetailChannelOrderInternalSecurity RetailChannelOrderService	0	是	T8
+retail.commerce.api.internal.InternalRetailStoreBusinessAvailabilityController	shop-retail-commerce/src	基座	49	1	1		OriginalRetailCatalogAvailability RetailChannelOrderInternalSecurity	0	是	
+risk.api.mp.MpRiskController	shop-core	基座	45	1	1		RiskService	0	否	
+risk.api.ops.OpsRiskController	shop-core	基座	156	7	5		AuditLogPort RiskService	0	否	
+trade.api.biz.BizAfterSaleController	shop-core	基座	166	8	7		AfterSaleService MerchantOrderService	0	是	R3,R4,R6,T1,T3,T4,T8
+trade.api.biz.BizExpressCompanyController	shop-core	基座	67	1	1		ExpressPickupPort LogisticsPort StoreMarkets	0	是	
+trade.api.biz.BizExpressController	shop-core	基座	97	6	3		ExpressPickupService FreightPort MerchantQueryPort	0	是	R2e,R3,R4,T1,T3,T8
+trade.api.biz.BizManualServiceAdmissionController	shop-core	基座	193	9	5		ManualServiceAdmissionService	0	是	R2c,R3,R4,T0,T1,T4,T8
+trade.api.biz.BizOfflineReceiptController	shop-core	基座	124	3	1		OfflineReceiptService	1	是	R2c,T1,T2,T8
+trade.api.biz.BizOfflineRecordController	shop-core	基座	179	6	1		OfflineRecordService	3	是	R3,T1,T2
+trade.api.biz.BizOrderController	shop-core	基座	281	13	11		FulfillmentChangeService LogisticsPort MerchantOrderService	1	是	R3,R4,R6,T1,T3,T4,T8
+trade.api.biz.BizPricingConfigController	shop-core	基座	126	9	8		PricingAccessPolicy StorePricingConfigService	0	是	
+trade.api.biz.BizPricingManualAdjustmentController	shop-core	基座	86	6	2		PricingManualAdjustmentService	0	是	R2d,R2e,T0
+trade.api.biz.BizPricingTaxSettingController	shop-core	基座	55	3	2		PricingTaxAccessPolicy PricingTaxSettingService	0	否	
+trade.api.biz.BizStoreOrderController	shop-core	基座	195	4	3		StoreOrderService	4	是	R2d,R3,T0,T1,T2,T4
+trade.api.callback.Kuaidi100CallbackController	shop-core	基座	39	1	1		ExpressPickupService	0	是	R3,R4,T1,T3,T8
+trade.api.callback.PayCallbackController	shop-core	基座	144	1	1		OrderService PayMessagePort SettlePort	0	是	R2c,R2f,R3,R4,T0,T1,T4,T8
+trade.api.mp.MpCheckoutController	shop-core	基座	134	6	4		CheckoutService	0	是	R2c,R3,T0,T1,T2,T4,T8
+trade.api.mp.MpInvoiceController	shop-core	基座	53	3	3		InvoiceRequestService	0	是	T1
+trade.api.mp.MpTrackController	shop-core	基座	83	3	3		OrderService ShipTrackToken WxUrlLinkPort	0	是	R2c,R2f,R3,R4,T0,T1,T4,T8
+trade.api.mp.MpTradeController	shop-core	基座	351	24	21		AfterSaleService CartService OrderService	0	是	R2c,R2f,R3,R4,T0,T1,T4,T8
+trade.api.ops.OpsAfterSaleController	shop-core	基座	151	5	4		AfterSaleRuleService AfterSaleService AuditLogPort	0	是	R3,R4,T1,T4,T8
+trade.api.ops.OpsCloseRuleController	shop-core	基座	85	2	1		AuditLogPort CloseRuleService	0	否	
+trade.api.ops.OpsInvoiceRequestController	shop-core	基座	81	3	3		InvoiceRequestService	0	是	T1
+trade.api.ops.OpsOrderController	shop-core	基座	235	12	10		AuditLogPort MerchantOrderService PlatformOrderService ProxyLimitService	0	是	R3,R4,R6,T1,T3,T4,T8
+trade.api.ops.OpsPaymentResolutionController	shop-core	基座	35	2	2		AuditLogPort PaymentResolutionOpsService	0	是	R3,T1
+trade.api.ops.OpsPricingTaxSettingController	shop-core	基座	46	2	1		PricingTaxAccessPolicy PricingTaxSettingService	0	否	
+trade.api.ops.OpsPricingTemplateController	shop-core	基座	104	7	6		PricingAccessPolicy PricingSeedService PricingTemplateService	0	是	R2e
+trade.api.ops.OpsStoreStatsController	shop-core	基座	117	1	1	AfterSaleMapper StoreOrderMapper	MerchantOrderService MerchantQueryPort	0	是	R3,R4,R6,T1,T3,T4,T8
+user.api.mp.MpUserController	shop-core	基座	420	21	12		AddressService AuthService LoginAuditor UserService WxPhonePort	0	是	R2b,T8
+user.api.ops.OpsTestIdentityController	shop-core	基座	77	4	3		TestIdentityService	0	否	
+user.api.ops.OpsTestPhoneController	shop-core	基座	91	4	3		OtpTestPhoneService	0	否	

@@ -3,6 +3,21 @@
 > 依据：[三业交易主干与分支嫁接](../三业交易主干与分支嫁接-抽象与代码对齐.md)、[结账与报价-需求重整与清单](../结账与报价-需求重整与清单.md)；用户 12-01「都按照建议；完整整理代码清单（含方案名）与依赖关系，分别从 B 端、运营端、零售/美业/餐饮为维度和入口；接下来以清单为依据开发；最终 Mapper 层要对应到数据库表」。
 > 生成器：[`backend/scripts/trade-dev-inventory.py`](../../../backend/scripts/trade-dev-inventory.py)，只读源码与设计文件，不连库。
 
+## 0 分层入口（渐进式披露，[整理策略](00-整理策略.md)）
+
+| 层 | L1 统计与问题 | L2 明细 | 审查 |
+|---|---|---|---|
+| 页面（Pocket） | [01-页面](01-页面/README.md) | [screens.tsv](01-页面/screens.tsv)、[app-api.tsv](01-页面/app-api.tsv) | [页面与API](20-审查/页面与API.md) |
+| API | [02-API](02-API/README.md) | [api.tsv](02-API/api.tsv) | 同上 |
+| Controller | [03-Controller](03-Controller/README.md) | [controllers.tsv](03-Controller/controllers.tsv) | [Controller](20-审查/Controller.md) |
+| Service | [04-Service](04-Service/README.md) | [services.tsv](04-Service/services.tsv) | [Service](20-审查/Service.md) |
+| Mapper | [05-Mapper](05-Mapper/README.md) | [mappers.tsv](05-Mapper/mappers.tsv)、[target-mappers.tsv](05-Mapper/target-mappers.tsv) | [Mapper](20-审查/Mapper.md) |
+| 数据库 | [06-数据库](06-数据库/README.md) | [tables.tsv](06-数据库/tables.tsv) | [数据库](20-审查/数据库.md) |
+
+**关联**：专题 [商品服务菜品](10-关联/商品服务菜品.md)（Pocket 页面 → API → Controller → Service → Mapper → 表，方法级）；按端/行业的入口链路 [B端](10-关联/B端.md)、[运营端](10-关联/运营端.md)、[零售](10-关联/零售.md)、[美业](10-关联/美业.md)、[餐饮](10-关联/餐饮.md)；交易链路全表 [交易链路.tsv](10-关联/交易链路.tsv)。
+
+**L0 要点**（Pocket，2026-12-01）：Screen 209、调用点 242、去重接口 188，服务端对不上 11 个；Pocket 在用端点 175、Controller 52；服务层 32% 超 200 行；交易域表 72% 非设计表。性能首要问题是三业都用「一个全量接口当所有页面数据源 + 无共享缓存 + 写后全量重拉」：美业 `board()` 带预约详情 N+1（issue #64），零售整店目录写后重拉，餐饮尚未接后端。
+
 ## 1 用法
 
 1. **开发以清单为准**：每个开发任务先在本目录找到它的入口（维度文件）、所属方案（§3）、涉及的类与 Mapper、目标表（`target-mappers.tsv`），再按 [TDD-零售域对齐门店交易库](../TDD-零售域对齐门店交易库.md) §2.12 的做法执行：缺表清单 → 先写测试 → 改 → 验证 → 回填。
@@ -44,8 +59,8 @@
 | **T5** | 事件回路与去回调（A5、M7） | 行业订阅者：`food` `DiningOrderEventConsumer`、`beauty` `BeautyOrderEventConsumer`（订阅 `spi.trade.OrderEvents`）；端口收敛为 `QuotePort`/`OrderPlacementPort`/`PaymentPort`/`FulfillmentPort`/`AfterSalePort`/`VisitPort`/`AppointmentPort` | — | 删除 `PricingSourceFactsPort`、`ServiceExecutionSourcePort`、`IndustryAmendmentSourcePort` 及其行业实现、`PricingSourceServiceImpl` 回调；行业轮询 `findOperation/queryPayment/source` 改订阅 |
 | **T6** | 来源容器（M4、M5） | `trade.service.VisitService` / `impl`（到店单）；`trade.service.AppointmentService` / `impl`（预约单）；对外 `spi.trade.VisitPort`、`AppointmentPort` | **新建** `TradeMappers.VisitMapper` → `ord_visit`；`VisitLineMapper` → `ord_visit_line`；`VisitAttendeeMapper` → `ord_visit_attendee`；`AppointmentMapper` → `ord_appointment`；`AppointmentItemMapper` → `ord_appointment_item`；`AppointmentRevisionMapper` → `ord_appointment_revision`；`AppointmentCommandMapper` → `ord_appointment_command`（均 trade，基座） | 美业 `BeautyMappers` 里 4 个 `ord_appointment*` Mapper（移到基座）；餐饮 `fnb_check`、美业 `bty_work_order` 的容器部分 |
 | **T7** | 状态机唯一入口（M1、L6） | `trade.order.machine.order.OrderMachine` / `PaymentMachine` / `AfterSaleMachine` 为唯一迁移入口；状态短值常量 | — | `OrderStateMachine`、`LegacyOrderStateCompatibility`（只转发）；`IndustryOrderServiceImpl.acceptUnpaid` 旁路写（删）；`AppointmentPostpaidOrderStore` |
-| **T8** | 大类拆分（单类 ≤200 行、单方法 ≤50 行） | 随所在方案按业务能力拆 | — | 交易范围 >1000 行：`OrderServiceImpl` 5802、`MerchantGoodsServiceImpl` 4352、`MerchantPortImpl` 2204、`CheckoutServiceImpl` 2047、`AfterSaleServiceImpl` 2038、`SpecLibraryServiceImpl` 1863、`KitchenTaskServiceImpl` 1851、`DiningOrderServiceImpl` 1732、`CheckServiceImpl` 1693、`MerchantOrderServiceImpl` 1674、`IndustryOrderServiceImpl` 1657、`ServiceSubmissionServiceImpl` 1606、`ServiceTaskExecutionServiceImpl` 1298、`IndustryFulfillmentServiceImpl` 1280、`IndustryOrderAmendmentServiceImpl` 1217 等（全量见 `classes.tsv` 行数列） |
-| **H1** | 模块句柄改绑 | — | `mappers.tsv` 目标列含「句柄库 ≠ 设计库」的 24 个：会员 `MemberMappers.*` → n_member、营销活动 `PromotionMappers.*`/`PmtActivity*` → n_member、评价 `ReviewMappers.*` → n_member、归因 → n_member、物流承运商与轨迹 → n_service、打印尝试 → n_service、`FoodMappers.ConfigRevisionMapper` → n_industry 等 | 对账表 §六 2、3 条（`/biz/activities` 10500 的根因） |
+| **T8** | 大类拆分（单类 ≤200 行、单方法 ≤50 行） | 随所在方案按业务能力拆 | — | 交易范围 >1000 行：`OrderServiceImpl` 5802、`MerchantGoodsServiceImpl` 4352、`MerchantPortImpl` 2204、`CheckoutServiceImpl` 2047、`AfterSaleServiceImpl` 2038、`SpecLibraryServiceImpl` 1863、`KitchenTaskServiceImpl` 1851、`DiningOrderServiceImpl` 1732、`CheckServiceImpl` 1693、`MerchantOrderServiceImpl` 1674、`IndustryOrderServiceImpl` 1657、`ServiceSubmissionServiceImpl` 1606、`ServiceTaskExecutionServiceImpl` 1298、`IndustryFulfillmentServiceImpl` 1280、`IndustryOrderAmendmentServiceImpl` 1217 等（全量见 `04-Service/services.tsv` 行数列） |
+| **H1** | 模块句柄改绑 | — | `05-Mapper/mappers.tsv` 目标列含「句柄库 ≠ 设计库」的 24 个：会员 `MemberMappers.*` → n_member、营销活动 `PromotionMappers.*`/`PmtActivity*` → n_member、评价 `ReviewMappers.*` → n_member、归因 → n_member、物流承运商与轨迹 → n_service、打印尝试 → n_service、`FoodMappers.ConfigRevisionMapper` → n_industry 等 | 对账表 §六 2、3 条（`/biz/activities` 10500 的根因） |
 
 ### 3.2 商品
 
@@ -122,21 +137,21 @@ H1、R2b、R2f、R6、T8：随时可做（T8 跟着所在方案拆）
 ### 4.3 Mapper ↔ 表 ↔ 库
 
 - 句柄标记决定库（.81）：`TradeTableMapper`/`TradeSqlMapper`/`ProductTableMapper` → `n_trade_full`；`IndustryTableMapper` → `n_industry`；`MemberMarketingTableMapper` → `n_member`；`CommonTableMapper` → `n_common`；`PlatformTableMapper` → `n_platform`；无标记 → 主库。
-- [`target-mappers.tsv`](target-mappers.tsv)：n_trade + n_industry 的 109 张设计表逐张给出现有 Mapper、目标实体、目标 Mapper、目标句柄、状态（已有 / 待建 / 多个共表收为一个 / 在行业插件须移到基座）。**阶段收口的验收是这张表全部「已有」**。
-- [`mappers.tsv`](mappers.tsv)：现有 Mapper → 表 → 句柄 → 库，非设计表的去向，句柄与设计库不符的标注。
-- [`tables.tsv`](tables.tsv)：交易域表 → 谁在用 → 设计库 → 拆库处置 → 目标表 → 方案。
+- [`target-mappers.tsv`](05-Mapper/target-mappers.tsv)：n_trade + n_industry 的 109 张设计表逐张给出现有 Mapper、目标实体、目标 Mapper、目标句柄、状态（已有 / 待建 / 多个共表收为一个 / 在行业插件须移到基座）。**阶段收口的验收是这张表全部「已有」**。
+- [`mappers.tsv`](05-Mapper/mappers.tsv)：现有 Mapper → 表 → 句柄 → 库，非设计表的去向，句柄与设计库不符的标注。
+- [`tables.tsv`](06-数据库/tables.tsv)：交易域表 → 谁在用 → 设计库 → 拆库处置 → 目标表 → 方案。
 
 ## 5 入口维度（生成）
 
 | 文件 | 内容 |
 |---|---|
-| [B端.md](B端.md) | `/biz/**` 入口：每个 Controller 的端点 → 依赖服务（行数、方案、直接读写表与句柄）→ 可达交易表 |
-| [运营端.md](运营端.md) | `/ops/**`、支付运营入口，同上 |
-| [零售.md](零售.md) | 基座零售入口（B/运营/C/内部） |
-| [美业.md](美业.md) | 美业插件与基座美业入口（`/x/beauty`、`service-orders`、`/internal/beauty`） |
-| [餐饮.md](餐饮.md) | 餐饮插件与基座餐饮入口 |
-| [endpoints.tsv](endpoints.tsv) | 端点全表：端、行业、Controller、方法、路径、直接依赖、可达表、方案 |
-| [classes.tsv](classes.tsv) | 入口可达的服务层类：种类、模块、行业、行数、依赖、直接 Mapper、可达表、方案、目标 |
+| [B端.md](10-关联/B端.md) | `/biz/**` 入口：每个 Controller 的端点 → 依赖服务（行数、方案、直接读写表与句柄）→ 可达交易表 |
+| [运营端.md](10-关联/运营端.md) | `/ops/**`、支付运营入口，同上 |
+| [零售.md](10-关联/零售.md) | 基座零售入口（B/运营/C/内部） |
+| [美业.md](10-关联/美业.md) | 美业插件与基座美业入口（`/x/beauty`、`service-orders`、`/internal/beauty`） |
+| [餐饮.md](10-关联/餐饮.md) | 餐饮插件与基座餐饮入口 |
+| [交易链路.tsv](10-关联/交易链路.tsv) | 端点全表：端、行业、Controller、方法、路径、直接依赖、可达表、方案 |
+| [services.tsv](04-Service/services.tsv) | 入口可达的服务层类：种类、模块、行业、行数、依赖、直接 Mapper、可达表、方案、目标 |
 
 当前统计见 [_generated.md](_generated.md)（每次生成更新）。
 

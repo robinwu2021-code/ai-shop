@@ -147,7 +147,7 @@ ord_channel_admission_guard	trade(n_trade_full)		否	并入		cim_order	R6	trade.
 ord_channel_after_sale	main(n_platform)		否	并入		ord_after_sale（带渠道来源）	R3	trade.mapper.ChannelAfterSaleMappers.CaseMapper
 ord_channel_after_sale_line	main(n_platform)		否	并入		ord_after_sale_item	R3	trade.mapper.ChannelAfterSaleMappers.LineMapper
 ord_channel_fulfillment_evidence	main(n_platform)		否	并入		ord_fulfillment	R4	trade.mapper.ChannelFulfillmentEvidenceMapper
-ord_channel_funding_history	main(n_platform)		否	并入		基础能力库统一审计	随所属步骤（审计）	trade.mapper.TradeMappers.ChannelFundingHistoryMapper
+ord_channel_funding_history	main(n_platform)		否	并入		基础能力库统一审计		trade.mapper.TradeMappers.ChannelFundingHistoryMapper
 ord_channel_import	trade(n_trade_full)		否	并入		cim_order	R6	trade.mapper.TradeMappers.ChannelImportMapper trade.order.mapper.StatusCasMapper
 ord_channel_policy	trade(n_trade_full)		否	并入		cim_connection	R6	trade.mapper.TradeMappers.ChannelPolicyMapper
 ord_channel_preparation	main(n_platform)		否	并入		不建表（下单结账的防重由应用层做）（下单结账操作）	R2c	trade.mapper.TradeMappers.ChannelPreparationMapper
@@ -170,30 +170,30 @@ ord_industry_amendment_line	main(n_platform)		否	并入		ord_after_sale_item	R3
 ord_industry_fulfillment	main(n_platform),trade(n_trade_full)		否	保留	门店交易库	ord_fulfillment	R4	trade.mapper.IndustryFulfillmentMapper trade.mapper.IndustryPartialFulfillmentMapper trade.order.mapper.StatusCasMapper trade.order.mapper.StoreOrderMapper
 ord_industry_fulfillment_progress	main(n_platform)		否	并入		ord_fulfillment_unit（进度由履约单元汇总得出）	R4	trade.mapper.IndustryPartialFulfillmentMapper
 ord_industry_order_source	trade(n_trade_full)		否	并入		ord_sub_order	R3	trade.mapper.TradeMappers.IndustryOrderSourceMapper trade.order.mapper.StatusCasMapper trade.order.mapper.StoreOrderMapper
-ord_invoice_data_fill	main(n_platform)		否	并入		ivc_invoice_application	—（发票模块）	trade.mapper.TradeMappers.InvoiceDataFillMapper
-ord_invoice_request	main(n_platform)		否	并入		ivc_invoice_application	—（发票模块）	trade.mapper.TradeMappers.InvoiceRequestMapper trade.order.mapper.InvoiceRequestMapper
+ord_invoice_data_fill	main(n_platform)		否	并入		ivc_invoice_application		trade.mapper.TradeMappers.InvoiceDataFillMapper
+ord_invoice_request	main(n_platform)		否	并入		ivc_invoice_application		trade.mapper.TradeMappers.InvoiceRequestMapper trade.order.mapper.InvoiceRequestMapper
 ord_item	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_item	T1	trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.OrderItemMapper trade.order.mapper.OrderItemMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundLedgerMapper trade.order.mapper.RefundObligationMapper
 ord_legacy_coupon_checkout	trade(n_trade_full)		否	退役		券迁入卡券的过渡表，迁完退役	R2f	trade.mapper.LegacyCouponCheckoutMapper
 ord_manual_price_adjustment	trade(n_trade_full)		否	并入		基础能力库 sys_approval（申请与批准）、ord_price_quote_allocation（改价的金额结果	R2d	trade.mapper.PricingManualMappers.AdjustmentMapper
 ord_manual_price_policy	main(n_platform)		否	并入		ord_pricing_definition	R2e	trade.mapper.PricingManualMappers.PolicyMapper
 ord_manual_service_admission	trade(n_trade_full)		否	并入		ord_execution	R4	trade.mapper.ManualAdmissionMapper
-ord_manual_service_admission_action	trade(n_trade_full)		否	并入		基础能力库统一审计	随所属步骤（审计）	trade.mapper.ManualAdmissionMapper.ActionMapper
+ord_manual_service_admission_action	trade(n_trade_full)		否	并入		基础能力库统一审计		trade.mapper.ManualAdmissionMapper.ActionMapper
 ord_offline_record	main(n_platform),trade(n_trade_full)		否	保留	门店交易库	ord_payment	R3	trade.mapper.OfflineRecordMappers.RecordMapper trade.mapper.PosActivitySaleMapper
-ord_offline_record_event	main(n_platform),trade(n_trade_full)		否	并入		基础能力库统一审计	随所属步骤（审计）	trade.mapper.OfflineRecordMappers.EventMapper trade.mapper.PosActivitySaleMapper
+ord_offline_record_event	main(n_platform),trade(n_trade_full)		否	并入		基础能力库统一审计		trade.mapper.OfflineRecordMappers.EventMapper trade.mapper.PosActivitySaleMapper
 ord_order	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_order	T1	trade.mapper.ManualAdmissionMapper trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.CardSaleSnapshotMapper trade.mapper.TradeMappers.OrderMapper trade.order.mapper.PaymentMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundObligationMapper trade.order.mapper.StatusCasMapper
 ord_payment	trade(n_trade_full)	n_trade	是				T2	trade.mapper.OfflinePaymentMapper trade.mapper.PosActivitySaleMapper
 ord_payment_resolution	main(n_platform),trade(n_trade_full)		否	并入		ord_payment	R3	trade.mapper.ManualAdmissionMapper trade.order.mapper.PaymentResolutionMapper
 ord_points_binding	main(n_platform)		否	并入		ord_price_quote_allocation	R2d	trade.order.mapper.OrderPointsBindingMapper trade.order.mapper.OrderPointsFactMapper
-ord_points_command	main(n_platform)		否	并入		任务库 job_cursor	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsBindingMapper
-ord_points_integration_policy	main(n_platform)		否	并入		pts_record	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsBindingMapper
+ord_points_command	main(n_platform)		否	并入		任务库 job_cursor		trade.order.mapper.OrderPointsBindingMapper
+ord_points_integration_policy	main(n_platform)		否	并入		pts_record		trade.order.mapper.OrderPointsBindingMapper
 ord_points_placement	main(n_platform)		否	并入		ord_price_quote_allocation	R2d	trade.order.mapper.OrderPointsPlacementMapper
-ord_points_recovery_cursor	main(n_platform)		否	并入		任务库 job_cursor	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsRecoveryCursorMapper
+ord_points_recovery_cursor	main(n_platform)		否	并入		任务库 job_cursor		trade.order.mapper.OrderPointsRecoveryCursorMapper
 ord_points_refund_binding	trade(n_trade_full)		否	并入		ord_after_sale	R3	trade.order.mapper.OrderPointsRefundBindingMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundObligationMapper
 ord_points_refund_execution	main(n_platform),trade(n_trade_full)		否	并入		ord_refund_obligation（积分退还是退款义务的一种）	R3	trade.mapper.CheckoutMappers.LineMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundLedgerMapper trade.order.mapper.RefundObligationMapper
-ord_points_refund_retry	main(n_platform)		否	并入		任务库 job_cursor	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsRefundRetryMapper
-ord_points_source_counter	main(n_platform)		否	并入		任务库 job_cursor	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsFactMapper
-ord_points_source_fact	main(n_platform)		否	并入		基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）（来源事实即出站事件）	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsFactMapper
-ord_points_work_cursor	main(n_platform)		否	并入		任务库 job_cursor	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsWorkCursorMapper
+ord_points_refund_retry	main(n_platform)		否	并入		任务库 job_cursor		trade.order.mapper.OrderPointsRefundRetryMapper
+ord_points_source_counter	main(n_platform)		否	并入		任务库 job_cursor		trade.order.mapper.OrderPointsFactMapper
+ord_points_source_fact	main(n_platform)		否	并入		基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）（来源事实即出站事件）		trade.order.mapper.OrderPointsFactMapper
+ord_points_work_cursor	main(n_platform)		否	并入		任务库 job_cursor		trade.order.mapper.OrderPointsWorkCursorMapper
 ord_pos_activity_line	trade(n_trade_full)		否	并入		ord_price_quote_allocation	R2d	trade.mapper.PosActivitySaleMapper
 ord_price_quote	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_price_quote	T0	trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.PriceQuoteMapper
 ord_price_quote_allocation	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_price_quote_allocation	T0	trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.PriceQuoteAllocationMapper
@@ -206,10 +206,10 @@ ord_refund_coupon_scope	trade(n_trade_full)		否	并入		ord_refund_obligation	R
 ord_refund_execution	main(n_platform),trade(n_trade_full)		否	并入		ord_after_sale	R3	trade.mapper.CheckoutMappers.LineMapper trade.order.mapper.RefundExecutionMapper
 ord_refund_obligation	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_refund_obligation	T4	trade.order.mapper.CanonicalRefundExecutionMapper trade.order.mapper.RefundObligationMapper
 ord_service_execution	trade(n_trade_full)		否	改归属	门店交易库	ord_execution	R4	trade.mapper.ServiceExecutionMapper
-ord_service_execution_action	main(n_platform),trade(n_trade_full)		否	并入		基础能力库统一审计	随所属步骤（审计）	trade.mapper.ServiceExecutionMapper trade.mapper.ServiceExecutionMapper.ActionMapper
+ord_service_execution_action	main(n_platform),trade(n_trade_full)		否	并入		基础能力库统一审计		trade.mapper.ServiceExecutionMapper trade.mapper.ServiceExecutionMapper.ActionMapper
 ord_service_execution_unit	trade(n_trade_full)		否	保留	门店交易库	ord_fulfillment_unit	R4	trade.mapper.ServiceExecutionMapper trade.mapper.ServiceExecutionMapper.UnitMapper
 ord_shipment	main(n_platform),trade(n_trade_full)		否	并入		lgs_waybill（一个包裹只留一处）	R4	trade.order.mapper.ShipmentMapper trade.order.mapper.StatusCasMapper
-ord_status_log	main(n_platform)		否	并入		基础能力库统一审计	随所属步骤（审计）	trade.mapper.TradeMappers.StatusLogMapper trade.order.mapper.OrderStatusLogMapper
+ord_status_log	main(n_platform)		否	并入		基础能力库统一审计		trade.mapper.TradeMappers.StatusLogMapper trade.order.mapper.OrderStatusLogMapper
 ord_store_collection	main(n_platform)		否	并入		ord_payment	R3	trade.mapper.TradeMappers.StoreCollectionMapper
 ord_store_pricing_config	main(n_platform)		否	并入		ord_pricing_definition（范围 = 门店）	R2e	trade.mapper.TradeMappers.StorePricingConfigMapper
 ord_store_pricing_revision	main(n_platform)		否	并入		ord_pricing_definition	R2e	trade.mapper.TradeMappers.StorePricingRevisionMapper
