@@ -4,7 +4,8 @@ import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.SpuStdVO;
 import ai.neargo.shop.product.service.MerchantGoodsService;
-import ai.neargo.shop.product.service.SpuStdService;
+import ai.neargo.shop.product.service.StandardGoodsAdminService;
+import ai.neargo.shop.product.service.StandardGoodsService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,10 +34,12 @@ import java.util.Map;
 @RestController
 public class OpsSpuStdController {
 
-    private final SpuStdService service;
+    private final StandardGoodsService service;
+    private final StandardGoodsAdminService admin;
 
-    public OpsSpuStdController(SpuStdService service) {
+    public OpsSpuStdController(StandardGoodsService service, StandardGoodsAdminService admin) {
         this.service = service;
+        this.admin = admin;
     }
 
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_STD_READ + "')")
@@ -57,7 +60,7 @@ public class OpsSpuStdController {
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_STD_UPDATE + "')")
     @PostMapping("/ops/spu-std")
     public SpuStdVO save(@RequestBody SaveReq req) {
-        return service.save(new SpuStdService.SaveCommand(
+        return admin.save(new StandardGoodsAdminService.SaveCommand(
                 req.stdNo(), req.categoryNo(), req.title(), req.titleI18n(), req.subtitle(),
                 req.cover(), req.images(),
                 req.specGroups() == null ? List.of() : req.specGroups().stream()
@@ -75,13 +78,13 @@ public class OpsSpuStdController {
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_STD_UPDATE + "')")
     @PostMapping("/ops/spu-std/{stdNo}/archive")
     public SpuStdVO archive(@PathVariable String stdNo) {
-        return service.archive(stdNo);
+        return admin.archive(stdNo);
     }
 
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_STD_UPDATE + "')")
     @PostMapping("/ops/spu-std/{stdNo}/unarchive")
     public SpuStdVO unarchive(@PathVariable String stdNo) {
-        return service.unarchive(stdNo);
+        return admin.unarchive(stdNo);
     }
 
     /**
@@ -94,7 +97,7 @@ public class OpsSpuStdController {
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_STD_UPDATE + "')")
     @PostMapping("/ops/spu-std/bulk-status")
     public Map<String, Integer> bulkStatus(@RequestBody BulkStatusReq req) {
-        return Map.of("changed", service.bulkStatus(req.stdNos(), req.status()));
+        return Map.of("changed", admin.bulkStatus(req.stdNos(), req.status()));
     }
 
     public record BulkStatusReq(List<String> stdNos, String status) {

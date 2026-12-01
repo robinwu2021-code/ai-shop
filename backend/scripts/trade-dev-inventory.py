@@ -886,7 +886,9 @@ def main():
         oh = {mappers[m][0] for m in owners}
         want = {'TradeTableMapper': {'trade', 'beautyTrade'}, 'ProductTableMapper': {'product', 'trade'},
                 'IndustryTableMapper': {'industry', 'industry?'}}.get(tgt_handle, set())
-        if owners and tb.startswith('ord_') and all(industry_of_module(types[m].module) != '基座' for m in owners):
+        if not cur and gen:
+            state = '已完成（只剩生成 Mapper）'
+        elif owners and tb.startswith('ord_') and all(industry_of_module(types[m].module) != '基座' for m in owners):
             state = '实体Mapper在行业插件，移到基座（L1、T6）'
         elif not owners:
             state = '待建实体Mapper' + ('（现仅手写SQL读写）' if sql else '')

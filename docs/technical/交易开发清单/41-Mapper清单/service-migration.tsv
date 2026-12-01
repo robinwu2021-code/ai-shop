@@ -256,7 +256,8 @@ product.policy.ExecutionStockRetentionGuard	shop-core	基座	52	ExecutionRetenti
 product.port.ServiceProductFactsPortImpl	shop-core	基座	49	ServiceDefinitionMapper	prd_service_definition	GoodsMappers.ServiceDefinitionMapper			P1
 product.review.impl.ReviewServiceImpl	shop-core	基座	775	AppealMapper GoodsMapper ReviewLikeMapper ReviewMapper	prd_goods	GoodsMappers.GoodsMapper			P1,T8
 product.service.impl.CategoryTreeServiceImpl	shop-core	基座	86	CategoryMapper	prd_category	GoodsMappers.CategoryMapper			P1
-product.service.impl.SpuStdServiceImpl	shop-core	基座	324	SpuStdMapper	prd_standard_goods	GoodsMappers.StandardGoodsMapper			P1,T8
+product.service.impl.StandardGoodsAdminServiceImpl	shop-core	基座	149	StandardGoodsMapper	prd_standard_goods	GoodsMappers.StandardGoodsMapper			P1
+product.service.impl.StandardGoodsServiceImpl	shop-core	基座	81	StandardGoodsMapper	prd_standard_goods	GoodsMappers.StandardGoodsMapper			P1
 product.service.impl.StoreSalesCatalogServiceImpl	shop-core	基座	279	StoreCatalogMapper	prd_store_catalog	CatalogMappers.StoreCatalogMapper			P1,T8
 product.service.impl.TopicServiceImpl	shop-core	基座	243	GoodsMapper TopicGoodsMapper TopicMapper	prd_goods,prd_topic,prd_topic_goods	GoodsMappers.GoodsMapper		prd_topic（甲 n_member）；prd_topic_goods（甲 n_member）	P1,R2f,T8
 promotion.service.impl.PeriodServiceImpl	shop-core	基座	301	ActivityMapper PeriodMapper	cmt_period,pmt_period	CommunityMappers.PeriodMapper	pmt_period→cmt_period		R6,T8

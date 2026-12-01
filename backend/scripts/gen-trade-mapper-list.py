@@ -137,7 +137,7 @@ def main():
         mapper_of[t] = mapper
         cur = target_map.get(t)
         state = cur[7] if cur else ''
-        disp = ('新建' if state.startswith('待建') else '移到基座并替换' if '行业插件' in state
+        disp = ('已完成' if state.startswith('已完成') else '新建' if state.startswith('待建') else '移到基座并替换' if '行业插件' in state
                 else '替换（收为一个）' if '共表' in state else '替换为生成版' if state else '新建')
         rows.append([g, t, P + entity, base, P + mapper, f'{marker}<{camel(t)}> → BaseMapper<{camel(t)}>',
                      f'{"product" if marker == "ProductTableMapper" else "trade"}（n_trade_full）' + ('' if scanned else '；需登记扫描'),

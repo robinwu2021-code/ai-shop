@@ -39,12 +39,12 @@ public class BizGoodsController {
     private final ai.neargo.shop.product.service.GoodsRevisionService revisionService;
     private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
     private final ai.neargo.shop.spi.product.GoodsVisionPort vision;
-    private final ai.neargo.shop.product.service.SpuStdService spuStdService;
+    private final ai.neargo.shop.product.service.StandardGoodsService spuStdService;
 
     public BizGoodsController(MerchantGoodsService goodsService,
                               ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
                               ai.neargo.shop.spi.product.GoodsVisionPort vision,
-                              ai.neargo.shop.product.service.SpuStdService spuStdService,
+                              ai.neargo.shop.product.service.StandardGoodsService spuStdService,
                               ai.neargo.shop.product.service.SpecLibraryService specLibrary,
                               ai.neargo.shop.product.service.MerchantSpecDimService merchantSpecDims,
                               ai.neargo.shop.product.service.MerchantSpecValueService merchantSpecValues,

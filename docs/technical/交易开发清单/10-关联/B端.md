@@ -2152,7 +2152,7 @@
 | 服务 | `MerchantSpecDimService` → `MerchantSpecDimServiceImpl` | 169 | P1 | prd_spec_dim, prd_spec_value（product） |
 | 服务 | `MerchantSpecValueService` → `MerchantSpecValueServiceImpl` | 100 | P1 | prd_spec_dim, prd_spec_value（product） |
 | 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1529 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
-| 服务 | `SpuStdService` → `SpuStdServiceImpl` | 324 | P1,T8 | prd_standard_goods（product） |
+| 服务 | `StandardGoodsService` → `StandardGoodsServiceImpl` | 81 | P1 | prd_standard_goods（product） |
 | 服务 | `GoodsVisionPort` → `GoodsVisionGateway` | 984 | T8 |  |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, fnb_action_log, fnb_reservation, fnb_reservation_table, fnb_table_occupancy, ord_after_sale, ord_item, prd_catalog_item, prd_category, prd_execution_retention, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_standard_goods, prd_stock_lock, prd_stock_restore, prd_store_category, prd_store_sku

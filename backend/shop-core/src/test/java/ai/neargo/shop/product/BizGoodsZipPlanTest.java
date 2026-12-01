@@ -32,7 +32,7 @@ class BizGoodsZipPlanTest {
                 mock(ai.neargo.shop.product.service.MerchantGoodsService.class),
                 mock(ai.neargo.shop.product.service.CategoryTreeService.class),
                 vision,
-                mock(ai.neargo.shop.product.service.SpuStdService.class),
+                mock(ai.neargo.shop.product.service.StandardGoodsService.class),
                 mock(ai.neargo.shop.product.service.SpecLibraryService.class),
                 mock(ai.neargo.shop.product.service.MerchantSpecDimService.class),
                 mock(ai.neargo.shop.product.service.MerchantSpecValueService.class),

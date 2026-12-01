@@ -19,31 +19,31 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 ## 2 Mapper 清单（69）
 
-处置：新建 39；替换为生成版 21；替换（收为一个） 5；移到基座并替换 4。明细（实体全名、继承、唯一键、状态列、JSON 列、现有类）：[mappers.tsv](mappers.tsv)。
+处置：已完成 38；新建 2；替换为生成版 20；替换（收为一个） 5；移到基座并替换 4。明细（实体全名、继承、唯一键、状态列、JSON 列、现有类）：[mappers.tsv](mappers.tsv)。
 
 ### 商品（10）
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
-| `prd_bundle_choice` | `PrdBundleChoice` | `GoodsMappers.BundleChoiceMapper` | product | 10 | uk_food_1 等 2 个 | 新建 |
-| `prd_bundle_group` | `PrdBundleGroup` | `GoodsMappers.BundleGroupMapper` | product | 8 | uk_food_1 | 新建 |
+| `prd_bundle_choice` | `PrdBundleChoice` | `GoodsMappers.BundleChoiceMapper` | product | 10 | uk_food_1 等 2 个 | 已完成 |
+| `prd_bundle_group` | `PrdBundleGroup` | `GoodsMappers.BundleGroupMapper` | product | 8 | uk_food_1 | 已完成 |
 | `prd_category` | `PrdCategory` | `GoodsMappers.CategoryMapper` | product | 13 | uk_category_no | 替换为生成版 |
 | `prd_fulfillment_requirement` | `PrdFulfillmentRequirement` | `GoodsMappers.FulfillmentRequirementMapper` | product | 18 | uk_prd_fulfillment_requirement_requirement__revision_no | 替换为生成版 |
 | `prd_goods` | `PrdGoods` | `GoodsMappers.GoodsMapper` | product | 49 | uk_goods_no | 替换为生成版 |
 | `prd_goods_revision` | `PrdGoodsRevision` | `GoodsMappers.GoodsRevisionMapper` | product | 14 | uk_goods_revision | 替换为生成版 |
 | `prd_service_definition` | `PrdServiceDefinition` | `GoodsMappers.ServiceDefinitionMapper` | product | 16 | uk_prd_service_definition_version 等 2 个 | 替换为生成版 |
 | `prd_sku` | `PrdSku` | `GoodsMappers.SkuMapper` | product | 26 | uk_entity_sku_market 等 2 个 | 替换为生成版 |
-| `prd_sku_barcode` | `PrdSkuBarcode` | `GoodsMappers.SkuBarcodeMapper` | product | 10 | uk_prd_sku_barcode_entity_no_barcode | 新建 |
-| `prd_standard_goods` | `PrdStandardGoods` | `GoodsMappers.StandardGoodsMapper` | product | 13 | uk_spu_std_barcode 等 2 个 | 替换为生成版 |
+| `prd_sku_barcode` | `PrdSkuBarcode` | `GoodsMappers.SkuBarcodeMapper` | product | 10 | uk_prd_sku_barcode_entity_no_barcode | 已完成 |
+| `prd_standard_goods` | `PrdStandardGoods` | `GoodsMappers.StandardGoodsMapper` | product | 13 | uk_spu_std_barcode 等 2 个 | 已完成 |
 
 ### 门店目录与可售（9）
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
 | `prd_catalog_item` | `PrdCatalogItem` | `CatalogMappers.CatalogItemMapper` | product | 13 | uk_food_1 等 2 个 | 替换为生成版 |
-| `prd_catalog_item_sku` | `PrdCatalogItemSku` | `CatalogMappers.CatalogItemSkuMapper` | product | 6 | uk_prd_catalog_item_sku_catalog_item_sku_no | 新建 |
-| `prd_catalog_schedule` | `PrdCatalogSchedule` | `CatalogMappers.CatalogScheduleMapper` | product | 10 | uk_food_1 | 新建 |
-| `prd_sales_quota` | `PrdSalesQuota` | `CatalogMappers.SalesQuotaMapper` | product | 15 | uk_food_1 | 新建 |
+| `prd_catalog_item_sku` | `PrdCatalogItemSku` | `CatalogMappers.CatalogItemSkuMapper` | product | 6 | uk_prd_catalog_item_sku_catalog_item_sku_no | 已完成 |
+| `prd_catalog_schedule` | `PrdCatalogSchedule` | `CatalogMappers.CatalogScheduleMapper` | product | 10 | uk_food_1 | 已完成 |
+| `prd_sales_quota` | `PrdSalesQuota` | `CatalogMappers.SalesQuotaMapper` | product | 15 | uk_food_1 | 已完成 |
 | `prd_sellable_rule` | `PrdSellableRule` | `CatalogMappers.SellableRuleMapper` | product | 5 | uk_prd_sell_rule | 替换为生成版 |
 | `prd_stock_lock` | `PrdStockLock` | `CatalogMappers.StockLockMapper` | product | 18 | uk_prd_stock_lock_restriction__batch_no 等 2 个 | 替换为生成版 |
 | `prd_store_catalog` | `PrdStoreCatalog` | `CatalogMappers.StoreCatalogMapper` | product | 20 | uk_prd_store_catalog_tenant_no_entity_no_catalog_no_version_n 等 2 个 | 替换为生成版 |
@@ -62,12 +62,12 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
-| `ord_business_day` | `OrdBusinessDay` | `OrderMappers.BusinessDayMapper` | trade | 9 | uk_food_1 等 2 个 | 新建 |
-| `ord_cart` | `OrdCart` | `OrderMappers.CartMapper` | trade | 17 | uk_food_1 | 新建 |
+| `ord_business_day` | `OrdBusinessDay` | `OrderMappers.BusinessDayMapper` | trade | 9 | uk_food_1 等 2 个 | 已完成 |
+| `ord_cart` | `OrdCart` | `OrderMappers.CartMapper` | trade | 17 | uk_food_1 | 已完成 |
 | `ord_cart_item` | `OrdCartItem` | `OrderMappers.CartItemMapper` | trade | 12 | uk_ord_cart_item_cart_item_no | 替换为生成版 |
 | `ord_item` | `OrdItem` | `OrderMappers.ItemMapper` | trade | 37 | uk_ord_item_sub_order_no_line_no | 替换（收为一个） |
-| `ord_item_component` | `OrdItemComponent` | `OrderMappers.ItemComponentMapper` | trade | 11 | uk_food_1 | 新建 |
-| `ord_offline_draft` | `OrdOfflineDraft` | `OrderMappers.OfflineDraftMapper` | trade | 16 | uk_offline_draft_no | 新建 |
+| `ord_item_component` | `OrdItemComponent` | `OrderMappers.ItemComponentMapper` | trade | 11 | uk_food_1 | 已完成 |
+| `ord_offline_draft` | `OrdOfflineDraft` | `OrderMappers.OfflineDraftMapper` | trade | 16 | uk_offline_draft_no | 已完成 |
 | `ord_order` | `OrdOrder` | `OrderMappers.OrderMapper` | trade | 33 | uk_order_client_no 等 2 个 | 替换（收为一个） |
 | `ord_sub_order` | `OrdSubOrder` | `OrderMappers.SubOrderMapper` | trade | 77 | uk_sub_checkout_operation 等 4 个 | 替换（收为一个） |
 
@@ -78,16 +78,16 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `ord_price_quote` | `OrdPriceQuote` | `QuoteMappers.PriceQuoteMapper` | trade | 53 | uk_ord_price_quote_no | 替换为生成版 |
 | `ord_price_quote_allocation` | `OrdPriceQuoteAllocation` | `QuoteMappers.PriceQuoteAllocationMapper` | trade | 36 | uk_ord_price_quote_allocation 等 2 个 | 替换为生成版 |
 | `ord_price_quote_line` | `OrdPriceQuoteLine` | `QuoteMappers.PriceQuoteLineMapper` | trade | 31 | uk_ord_price_quote_line 等 2 个 | 替换为生成版 |
-| `ord_pricing_definition` | `OrdPricingDefinition` | `QuoteMappers.PricingDefinitionMapper` | trade | 26 | uk_ord_pricing_template_code 等 2 个 | 新建 |
+| `ord_pricing_definition` | `OrdPricingDefinition` | `QuoteMappers.PricingDefinitionMapper` | trade | 26 | uk_ord_pricing_template_code 等 2 个 | 已完成 |
 
 ### 收款与分摊（4）
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
 | `ord_payment` | `OrdPayment` | `PaymentMappers.PaymentMapper` | trade | 37 | uk_offline_record_no 等 5 个 | 新建 |
-| `ord_payment_redemption_item` | `OrdPaymentRedemptionItem` | `PaymentMappers.PaymentRedemptionItemMapper` | trade | 8 | uk_cim_redemption_item 等 2 个 | 新建 |
-| `ord_split_plan` | `OrdSplitPlan` | `PaymentMappers.SplitPlanMapper` | trade | 18 | uk_food_share_plan | 新建 |
-| `ord_split_share` | `OrdSplitShare` | `PaymentMappers.SplitShareMapper` | trade | 16 | uk_ord_split_share_share_no | 新建 |
+| `ord_payment_redemption_item` | `OrdPaymentRedemptionItem` | `PaymentMappers.PaymentRedemptionItemMapper` | trade | 8 | uk_cim_redemption_item 等 2 个 | 已完成 |
+| `ord_split_plan` | `OrdSplitPlan` | `PaymentMappers.SplitPlanMapper` | trade | 18 | uk_food_share_plan | 已完成 |
+| `ord_split_share` | `OrdSplitShare` | `PaymentMappers.SplitShareMapper` | trade | 16 | uk_ord_split_share_share_no | 已完成 |
 
 ### 售后与退款（3）
 
@@ -101,17 +101,17 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
-| `ord_execution` | `OrdExecution` | `FulfillmentMappers.ExecutionMapper` | trade | 26 | uk_sex_attempt 等 3 个 | 新建 |
-| `ord_fulfillment` | `OrdFulfillment` | `FulfillmentMappers.FulfillmentMapper` | trade | 30 | uk_industry_fulfillment_no | 新建 |
-| `ord_fulfillment_unit` | `OrdFulfillmentUnit` | `FulfillmentMappers.FulfillmentUnitMapper` | trade | 31 | uk_seu_source_unit 等 3 个 | 新建 |
+| `ord_execution` | `OrdExecution` | `FulfillmentMappers.ExecutionMapper` | trade | 26 | uk_sex_attempt 等 3 个 | 已完成 |
+| `ord_fulfillment` | `OrdFulfillment` | `FulfillmentMappers.FulfillmentMapper` | trade | 30 | uk_industry_fulfillment_no | 已完成 |
+| `ord_fulfillment_unit` | `OrdFulfillmentUnit` | `FulfillmentMappers.FulfillmentUnitMapper` | trade | 31 | uk_seu_source_unit 等 3 个 | 已完成 |
 
 ### 到店单（3）
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
-| `ord_visit` | `OrdVisit` | `VisitMappers.VisitMapper` | trade | 35 | uk_food_1 | 新建 |
-| `ord_visit_attendee` | `OrdVisitAttendee` | `VisitMappers.VisitAttendeeMapper` | trade | 14 | uk_ord_visit_attendee_attendee_no | 新建 |
-| `ord_visit_line` | `OrdVisitLine` | `VisitMappers.VisitLineMapper` | trade | 12 | uk_food_line_membership | 新建 |
+| `ord_visit` | `OrdVisit` | `VisitMappers.VisitMapper` | trade | 35 | uk_food_1 | 已完成 |
+| `ord_visit_attendee` | `OrdVisitAttendee` | `VisitMappers.VisitAttendeeMapper` | trade | 14 | uk_ord_visit_attendee_attendee_no | 已完成 |
+| `ord_visit_line` | `OrdVisitLine` | `VisitMappers.VisitLineMapper` | trade | 12 | uk_food_line_membership | 已完成 |
 
 ### 预约单（4）
 
@@ -126,39 +126,39 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
-| `rsv_booking` | `RsvBooking` | `BookingMappers.BookingMapper` | trade | 18 | uk_booking_hold_1 等 2 个 | 新建 |
-| `rsv_booking_segment` | `RsvBookingSegment` | `BookingMappers.BookingSegmentMapper` | trade | 18 | uk_rcs_group 等 2 个 | 新建 |
-| `rsv_booking_unit` | `RsvBookingUnit` | `BookingMappers.BookingUnitMapper` | trade | 13 | uk_booking_hold_unit_1 | 新建 |
-| `rsv_personnel_skill` | `RsvPersonnelSkill` | `BookingMappers.PersonnelSkillMapper` | trade | 11 | uk_mch_personnel_skill_1 | 新建 |
-| `rsv_resource` | `RsvResource` | `BookingMappers.ResourceMapper` | trade | 9 | uk_mch_resource_no 等 2 个 | 新建 |
-| `rsv_resource_bucket` | `RsvResourceBucket` | `BookingMappers.ResourceBucketMapper` | trade | 15 | uk_resource_bucket_1 等 2 个 | 新建 |
-| `rsv_schedule_rule` | `RsvScheduleRule` | `BookingMappers.ScheduleRuleMapper` | trade | 17 | uk_mch_schedule_rule_no | 新建 |
+| `rsv_booking` | `RsvBooking` | `BookingMappers.BookingMapper` | trade | 18 | uk_booking_hold_1 等 2 个 | 已完成 |
+| `rsv_booking_segment` | `RsvBookingSegment` | `BookingMappers.BookingSegmentMapper` | trade | 18 | uk_rcs_group 等 2 个 | 已完成 |
+| `rsv_booking_unit` | `RsvBookingUnit` | `BookingMappers.BookingUnitMapper` | trade | 13 | uk_booking_hold_unit_1 | 已完成 |
+| `rsv_personnel_skill` | `RsvPersonnelSkill` | `BookingMappers.PersonnelSkillMapper` | trade | 11 | uk_mch_personnel_skill_1 | 已完成 |
+| `rsv_resource` | `RsvResource` | `BookingMappers.ResourceMapper` | trade | 9 | uk_mch_resource_no 等 2 个 | 已完成 |
+| `rsv_resource_bucket` | `RsvResourceBucket` | `BookingMappers.ResourceBucketMapper` | trade | 15 | uk_resource_bucket_1 等 2 个 | 已完成 |
+| `rsv_schedule_rule` | `RsvScheduleRule` | `BookingMappers.ScheduleRuleMapper` | trade | 17 | uk_mch_schedule_rule_no | 已完成 |
 
 ### 渠道（5）
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
-| `chn_account` | `ChnAccount` | `ChannelMappers.AccountMapper` | trade | 10 | uk_cim_account_no | 新建 |
-| `chn_catalog_scope` | `ChnCatalogScope` | `ChannelMappers.CatalogScopeMapper` | trade | 21 | uk_cim_scope_no 等 2 个 | 新建 |
-| `chn_connection` | `ChnConnection` | `ChannelMappers.ConnectionMapper` | trade | 19 | uk_cim_connection_no 等 2 个 | 新建 |
-| `chn_order` | `ChnOrder` | `ChannelMappers.OrderMapper` | trade | 37 | uk_cim_order_link_external 等 2 个 | 新建 |
-| `chn_resource_mapping` | `ChnResourceMapping` | `ChannelMappers.ResourceMappingMapper` | trade | 12 | uk_cim_mapping_identity 等 2 个 | 新建 |
+| `chn_account` | `ChnAccount` | `ChannelMappers.AccountMapper` | trade | 10 | uk_cim_account_no | 已完成 |
+| `chn_catalog_scope` | `ChnCatalogScope` | `ChannelMappers.CatalogScopeMapper` | trade | 21 | uk_cim_scope_no 等 2 个 | 已完成 |
+| `chn_connection` | `ChnConnection` | `ChannelMappers.ConnectionMapper` | trade | 19 | uk_cim_connection_no 等 2 个 | 已完成 |
+| `chn_order` | `ChnOrder` | `ChannelMappers.OrderMapper` | trade | 37 | uk_cim_order_link_external 等 2 个 | 已完成 |
+| `chn_resource_mapping` | `ChnResourceMapping` | `ChannelMappers.ResourceMappingMapper` | trade | 12 | uk_cim_mapping_identity 等 2 个 | 已完成 |
 
 ### 社区团购（3）
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
-| `cmt_arrival_batch` | `CmtArrivalBatch` | `CommunityMappers.ArrivalBatchMapper` | trade | 10 | uk_batch_no | 新建 |
-| `cmt_period` | `CmtPeriod` | `CommunityMappers.PeriodMapper` | trade | 10 | uk_pmt_period_day 等 2 个 | 新建 |
+| `cmt_arrival_batch` | `CmtArrivalBatch` | `CommunityMappers.ArrivalBatchMapper` | trade | 10 | uk_batch_no | 已完成 |
+| `cmt_period` | `CmtPeriod` | `CommunityMappers.PeriodMapper` | trade | 10 | uk_pmt_period_day 等 2 个 | 已完成 |
 | `cmt_pickup_point` | `CmtPickupPoint` | `CommunityMappers.PickupPointMapper` | trade | 21 | uk_pickup_no | 替换为生成版 |
 
 ### 求购报价（3）
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
-| `rfq_quote` | `RfqQuote` | `RfqMappers.QuoteMapper` | trade | 10 | uk_quote_no 等 2 个 | 新建 |
-| `rfq_request` | `RfqRequest` | `RfqMappers.RequestMapper` | trade | 14 | uk_request_no | 新建 |
-| `rfq_request_interest` | `RfqRequestInterest` | `RfqMappers.RequestInterestMapper` | trade | 3 | uk_request_user | 新建 |
+| `rfq_quote` | `RfqQuote` | `RfqMappers.QuoteMapper` | trade | 10 | uk_quote_no 等 2 个 | 已完成 |
+| `rfq_request` | `RfqRequest` | `RfqMappers.RequestMapper` | trade | 14 | uk_request_no | 已完成 |
+| `rfq_request_interest` | `RfqRequestInterest` | `RfqMappers.RequestInterestMapper` | trade | 3 | uk_request_user | 已完成 |
 
 ## 3 目标服务 → Mapper
 
@@ -197,7 +197,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 ## 4 现有服务 → 目标 Mapper（迁移依赖）
 
-现有服务里直接碰交易表的 337 个；重写时它们要改用的目标 Mapper 与要搬走的旧表见 [service-migration.tsv](service-migration.tsv)。按目标 Mapper 看（被多少个现有服务依赖，即迁移面）：
+现有服务里直接碰交易表的 338 个；重写时它们要改用的目标 Mapper 与要搬走的旧表见 [service-migration.tsv](service-migration.tsv)。按目标 Mapper 看（被多少个现有服务依赖，即迁移面）：
 
 | 目标 Mapper | 表 | 依赖它的现有服务数 | 其中最大的 |
 |---|---|---:|---|
@@ -251,6 +251,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `VisitMappers.VisitAttendeeMapper` | `ord_visit_attendee` | 2 | `CheckServiceImpl`(1693)、`CheckCartServiceImpl`(1195) |
 | `GoodsMappers.BundleGroupMapper` | `prd_bundle_group` | 2 | `BundleServiceImpl`(276)、`BundlePublicationSource`(98) |
 | `CatalogMappers.SalesQuotaMapper` | `prd_sales_quota` | 2 | `SalesRestrictionServiceImpl`(273)、`SalesQuotaClaimServiceImpl`(247) |
+| `GoodsMappers.StandardGoodsMapper` | `prd_standard_goods` | 2 | `StandardGoodsAdminServiceImpl`(149)、`StandardGoodsServiceImpl`(81) |
 | `BookingMappers.PersonnelSkillMapper` | `rsv_personnel_skill` | 2 | `ResourceAdmissionServiceImpl`(241)、`PersonnelFactsPortImpl`(105) |
 | `CommunityMappers.ArrivalBatchMapper` | `cmt_arrival_batch` | 1 | `DispatchServiceImpl`(406) |
 | `CommunityMappers.PeriodMapper` | `cmt_period` | 1 | `PeriodServiceImpl`(301) |
@@ -264,7 +265,6 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `CatalogMappers.CatalogItemSkuMapper` | `prd_catalog_item_sku` | 1 | `MenuCompositionSource`(363) |
 | `CatalogMappers.CatalogScheduleMapper` | `prd_catalog_schedule` | 1 | `MenuServiceImpl`(590) |
 | `CatalogMappers.SellableRuleMapper` | `prd_sellable_rule` | 1 | `StockSyncServiceImpl`(337) |
-| `GoodsMappers.StandardGoodsMapper` | `prd_standard_goods` | 1 | `SpuStdServiceImpl`(324) |
 | `RfqMappers.RequestMapper` | `rfq_request` | 1 | `GroupServiceImpl`(1245) |
 | `RfqMappers.RequestInterestMapper` | `rfq_request_interest` | 1 | `GroupServiceImpl`(1245) |
 | `BookingMappers.BookingSegmentMapper` | `rsv_booking_segment` | 1 | `ResourceOccupationGuard`(97) |

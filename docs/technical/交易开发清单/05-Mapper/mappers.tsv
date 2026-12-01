@@ -436,7 +436,6 @@ product.mapper.ProductMappers.SkuMapper	shop-core	基座	product	n_trade_full	pr
 product.mapper.ProductMappers.SpecDimMapper	shop-core	基座	product	n_trade_full	prd_spec_dim		P1	
 product.mapper.ProductMappers.SpecUsageMapper	shop-core	基座	product	n_trade_full	prd_spec_usage		P1	
 product.mapper.ProductMappers.SpecValueMapper	shop-core	基座	product	n_trade_full	prd_spec_value		P1	
-product.mapper.ProductMappers.SpuStdMapper	shop-core	基座	product	n_trade_full	prd_standard_goods		P1	
 product.mapper.ProductMappers.StockLockMapper	shop-core	基座	product	n_trade_full	prd_stock_lock		P1	
 product.mapper.ProductMappers.StockSyncLogMapper	shop-core	基座	main	n_platform	prd_stock_sync_log	prd_stock_sync_log	R2f	prd_stock_sync_log→两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
 product.mapper.ProductMappers.StoreCatalogMapper	shop-core	基座	product	n_trade_full	prd_store_catalog		P1	

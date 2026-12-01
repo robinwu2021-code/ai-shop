@@ -5,7 +5,7 @@ import ai.neargo.shop.product.dto.SpuStdVO;
 import ai.neargo.shop.product.entity.PrdGoods;
 import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import ai.neargo.shop.product.service.SpuStdService;
+import ai.neargo.shop.product.service.StandardGoodsService;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.support.TestStoreCategory;
 import org.junit.jupiter.api.AfterEach;
@@ -58,7 +58,7 @@ class GoodsOptimisticLockFlowTest {
     @MockitoSpyBean
     private ai.neargo.shop.spi.user.StoreCategoryPort storeCategoryPort;
     @MockitoSpyBean
-    private SpuStdService standards;
+    private StandardGoodsService standards;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)

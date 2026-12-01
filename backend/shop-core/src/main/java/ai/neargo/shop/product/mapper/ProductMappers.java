@@ -669,13 +669,6 @@ public final class ProductMappers {
     }
 
     /**
-     * 平台标准品。<b>跨商家共享的主数据，不注册数据域</b> —— 与 prd_category 同类：
-     * 它不属于任何一家商家，按商家维度过滤它只会让所有人都搜不到。
-     */
-    public interface SpuStdMapper extends ProductTableMapper<ai.neargo.shop.product.entity.PrdSpuStd> {
-    }
-
-    /**
      * 服务定义（TDD-美业域迁移新库 §2.8）。「这个 SKU 用哪一行」只在 {@link #applicable} 一处决定：
      * 有覆盖行用覆盖行，否则用默认行。
      */

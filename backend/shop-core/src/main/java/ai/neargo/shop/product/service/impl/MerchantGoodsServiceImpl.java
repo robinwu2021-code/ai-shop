@@ -140,7 +140,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
     private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
 
     /** 标准品：引用建品时用它把类目与 optionCode 拉回权威值 */
-    private final ai.neargo.shop.product.service.SpuStdService spuStdService;
+    private final ai.neargo.shop.product.service.StandardGoodsService spuStdService;
 
     /** 门店 SKU（门店价 + 店级库存，一店一 SKU 一行；两半各自可空，见 PrdStoreSku） */
     private final ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper storeSkuMapper;
@@ -187,7 +187,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
             ai.neargo.shop.spi.user.AdmissionPort admissionPort,
             ai.neargo.shop.product.service.CategoryService categoryService,
             ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
-            ai.neargo.shop.product.service.SpuStdService spuStdService,
+            ai.neargo.shop.product.service.StandardGoodsService spuStdService,
             ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper storeSkuMapper,
             ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper storeGoodsMapper,
             ai.neargo.shop.spi.user.StoreCategoryPort storeCategoryPort,
