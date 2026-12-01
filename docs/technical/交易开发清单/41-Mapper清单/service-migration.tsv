@@ -259,7 +259,7 @@ product.policy.ExecutionStockRetentionGuard	shop-core	基座	52	ExecutionRetenti
 product.port.ServiceProductFactsPortImpl	shop-core	基座	49	ServiceDefinitionMapper	prd_service_definition	GoodsMappers.ServiceDefinitionMapper			P1
 product.review.impl.ReviewServiceImpl	shop-core	基座	775	AppealMapper GoodsMapper ReviewLikeMapper ReviewMapper	prd_goods	GoodsMappers.GoodsMapper			P1,T8
 product.service.impl.CategoryTreeServiceImpl	shop-core	基座	86	CategoryMapper	prd_category	GoodsMappers.CategoryMapper			P1
-product.service.impl.MerchantGoodsListServiceImpl	shop-core	基座	115	GoodsMapper	prd_goods	GoodsMappers.GoodsMapper			P1
+product.service.impl.MerchantGoodsListServiceImpl	shop-core	基座	117	GoodsMapper	prd_goods	GoodsMappers.GoodsMapper			P1
 product.service.impl.MerchantGoodsQueryServiceImpl	shop-core	基座	78	GoodsMapper	prd_goods	GoodsMappers.GoodsMapper			P1
 product.service.impl.StandardGoodsAdminServiceImpl	shop-core	基座	149	StandardGoodsMapper	prd_standard_goods	GoodsMappers.StandardGoodsMapper			P1
 product.service.impl.StandardGoodsServiceImpl	shop-core	基座	81	StandardGoodsMapper	prd_standard_goods	GoodsMappers.StandardGoodsMapper			P1

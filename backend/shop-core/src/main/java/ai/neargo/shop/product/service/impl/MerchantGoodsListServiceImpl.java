@@ -81,7 +81,7 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
         return PageData.of(withActivityLive(assemble(p.getRecords(), storeNo)), p.getTotal(), page, size);
     }
 
-    /** 整页批量：SKU、默认库存、限时特价各一次；商家视角叠加（门店价、门店行、草稿等）也整页各一次 */
+    /** 整页批量：SKU、默认库存、限时特价各一次；商户简介每个主体一次；商家视角叠加（门店价、门店行、草稿等）也整页各一次 */
     private List<GoodsVO> assemble(List<PrdGoods> rows, String storeNo) {
         if (rows.isEmpty()) {
             return List.of();
@@ -91,9 +91,11 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
         Map<String, Integer> available = stock.defaultAvailable(byNo, skus);
         Map<String, List<PrdSku>> skusByGoods = skus.stream().collect(Collectors.groupingBy(PrdSku::getGoodsNo));
         Map<String, Long> flash = campaigns.catalogFlashPrices(byNo.keySet(), rows.stream().map(PrdGoods::getEntityNo).toList());
+        Map<String, GoodsVO.MerchantBriefVO> briefs = new java.util.HashMap<>();
         Map<String, GoodsVO> bases = new LinkedHashMap<>();
         rows.forEach(g -> bases.putIfAbsent(g.getGoodsNo(), assembler.base(g,
-                skusByGoods.getOrDefault(g.getGoodsNo(), List.of()), available, flash.get(g.getGoodsNo()))));
+                skusByGoods.getOrDefault(g.getGoodsNo(), List.of()), available, flash.get(g.getGoodsNo()),
+                briefs.computeIfAbsent(String.valueOf(g.getEntityNo()), e -> assembler.brief(g.getEntityNo())))));
         return view.ofAll(rows, bases, storeNo, true);
     }
 

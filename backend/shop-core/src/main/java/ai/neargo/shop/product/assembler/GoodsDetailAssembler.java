@@ -35,15 +35,17 @@ public class GoodsDetailAssembler {
      * @param available SKU 号 → 默认可售量
      */
     public GoodsVO base(PrdGoods g, List<PrdSku> skus, Map<String, Integer> available, Long flashPriceRaw) {
+        return base(g, skus, available, flashPriceRaw, brief(g.getEntityNo()));
+    }
+
+    /** 同上，商户简介由调用方给（整页批量时同一主体只查一次） */
+    public GoodsVO base(PrdGoods g, List<PrdSku> skus, Map<String, Integer> available, Long flashPriceRaw,
+                        GoodsVO.MerchantBriefVO brief) {
         Long flash = skus.size() > 1 ? null : flashPriceRaw;
         long listPrice = skus.stream().mapToLong(GoodsDetailAssembler::ownPrice).min().orElse(0L);
         long minPrice = flash != null ? flash : listPrice;
         Long minOrigin = flash != null ? Long.valueOf(listPrice)
                 : skus.stream().map(PrdSku::getOriginPrice).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
-        var brief = merchants.find(g.getEntityNo())
-                .map(m -> new GoodsVO.MerchantBriefVO(m.merchantNo(), m.merchantName(), m.logo(), m.rating(),
-                        m.ratingCount(), m.verified(), m.breachCount(), m.selfOperated()))
-                .orElseGet(() -> new GoodsVO.MerchantBriefVO(g.getEntityNo(), "", "", 0d, 0, false, 0, false));
         return new GoodsVO(g.getGoodsNo(), g.getTitle(), g.getSubtitle(), g.getCover(), strings(g.getImages()),
                 g.getDetail(), strings(g.getDetailImages()), g.getType(), g.getCategoryNo(), brief,
                 g.getRating() == null ? 0d : g.getRating() / 10d, nz(g.getRatingCount()), minPrice, minOrigin,
@@ -54,6 +56,14 @@ public class GoodsDetailAssembler {
                 null, null, null, null, null, groupBuyConf(g), params(g.getParams()), null, null, null,
                 g.getSaleMode() == null ? SALE_NORMAL : g.getSaleMode(), null, null, null, null,
                 strings(g.getRestrictedRegions()));
+    }
+
+    /** 商品卡片上的商户简介；查不到时只带主体号 */
+    public GoodsVO.MerchantBriefVO brief(String entityNo) {
+        return merchants.find(entityNo)
+                .map(m -> new GoodsVO.MerchantBriefVO(m.merchantNo(), m.merchantName(), m.logo(), m.rating(),
+                        m.ratingCount(), m.verified(), m.breachCount(), m.selfOperated()))
+                .orElseGet(() -> new GoodsVO.MerchantBriefVO(entityNo, "", "", 0d, 0, false, 0, false));
     }
 
     public static GoodsVO.GroupBuyConfVO groupBuyConf(PrdGoods g) {
