@@ -12,8 +12,8 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 跨表读：<集合>.<名>Mapper  extends  TradeSqlMapper（只写 @Select，只联 n_trade_full 内的表；由 TradeMapperPrepareNativeTest 预编译验证）
 ```
 
-- 69 张表全部带齐 8 个审计列（`id`、`tenant_no`、`created_at`、`created_by`、`updated_at`、`updated_by`、`version`、`deleted`），统一继承 `BaseEntity`；例外 4 张：`prd_sku_barcode` 缺 version；`ord_split_share` 缺 deleted；`ord_refund_obligation` 缺 tenant_no,version,deleted；`ord_visit_attendee` 缺 deleted
-- **缺审计列的表不能直接继承 `BaseEntity`**（MyBatis-Plus 会按基类字段拼列，缺列即报错）。两种处理：① 改 DDL 补齐（设计约定每表都有审计四列 + 乐观锁 + 逻辑删，这几张属 DDL 缺陷，改 .61 需批准）；② 这几张实体不继承 `BaseEntity`，按实有列声明字段。建议 ①。
+- 69 张表全部带齐 8 个审计列（`id`、`tenant_no`、`created_at`、`created_by`、`updated_at`、`updated_by`、`version`、`deleted`），统一继承 `BaseEntity`；无例外。
+
 - 一表一个实体 Mapper；集合类按子域分（`OrderMappers`、`QuoteMappers`…），集合内去掉表前缀（规范 §七）。
 - 不在 MapperScan 现有扫描包里的三组（渠道 `commerce.mapper`、社区团购 `community.mapper`、求购 `marketing.group.mapper`）要在 `ModuleMapperScanConfig` 的交易扫描里登记。
 

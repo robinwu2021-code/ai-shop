@@ -387,6 +387,26 @@ def ensure_deleted(t):
         t['cols'].insert(i, "  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 正常、1 已删除'")
 
 
+AUDIT_COLUMNS = {  # 交易库每张表都带的审计列（用户 2026-12-01：实体统一继承 BaseEntity，缺列的表补齐）
+    'tenant_no': "`tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号'",
+    'deleted': "`deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除'",
+    'version': "`version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1'",
+}
+
+
+def ensure_audit(t):
+    """tenant_no 接在 id 后；deleted 放在 version 前（没有 version 时放在 created_at 前）；version 接在 deleted 后"""
+    def names():
+        return [col_name(c) for c in t['cols']]
+    if 'tenant_no' not in names():
+        t['cols'].insert(names().index('id') + 1, '  ' + AUDIT_COLUMNS['tenant_no'])
+    if 'deleted' not in names():
+        n = names()
+        t['cols'].insert(n.index('version') if 'version' in n else n.index('created_at'), '  ' + AUDIT_COLUMNS['deleted'])
+    if 'version' not in names():
+        t['cols'].insert(names().index('deleted') + 1, '  ' + AUDIT_COLUMNS['version'])
+
+
 def render(name, t):
     tail = t['tail']
     if name in TABLE_COMMENT:
@@ -477,6 +497,8 @@ def build(base_dir):
             t['cols'] = [fix_column(name, c, statuses) for c in t['cols']]
             t['cols'] = [restore_default(name, c, olddefs, statuses) for c in t['cols']]
             t['keys'] = fix_keys(name, t['keys'], t['cols'])
+    for t in trade.values():
+        ensure_audit(t)
     header = ('-- 门店交易库 n_trade：建库建表（零售域第二段定稿，ADR-068）。由 scripts/gen-retail-ddl.py 生成，不要手改。\n'
               '-- 基础：ai-shop-slim 字段草案生成的 05-n_trade.sql；改动：方案与表清单 A1–A6、B1–B2、C1，状态短值换值表。\n\n'
               'CREATE DATABASE IF NOT EXISTS `n_trade` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;\n'
