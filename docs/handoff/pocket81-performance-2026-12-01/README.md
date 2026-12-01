@@ -4,9 +4,9 @@
 
 | 编号 | 工作项 | 建议接手 | 起始状态 |
 |---|---|---|---|
-| QA81-01 | 待付款下单报 10500 | ai-shop 交易／营销会话 | 待认领 |
-| QA81-02 | 美业服务列表与详情加载过慢 | Pocket 会话 | 待认领 |
-| QA81-03 | 补采完整登录链路 | 81 联调会话 | 待 Oscar 在 App 内登录 |
+| [QA81-01](https://github.com/robinwu2021-code/ai-shop/issues/63) | 待付款下单报 10500 | ai-shop 交易／营销会话 | 待认领 |
+| [QA81-02](https://github.com/robinwu2021-code/ai-shop/issues/64) | 美业服务列表与详情加载过慢 | Pocket 会话 | 待认领 |
+| [QA81-03](https://github.com/robinwu2021-code/ai-shop/issues/65) | 补采完整登录链路 | 81 联调会话 | 待 Oscar 在 App 内登录 |
 
 ## QA81-01 · 待付款下单报 10500
 
