@@ -981,11 +981,6 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
         }
     }
 
-    @Override
-    public GoodsVO detail(String merchantNo, String goodsNo) {
-        return toVO(mine(merchantNo, goodsNo));
-    }
-
     // ---------------------------------------------------------------- 保存
 
     @Override
@@ -1473,23 +1468,6 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
         // 留在历史里、标为已放弃（批次 2-f）；没有草稿时是 no-op
         revisions.discardDraft(live.getGoodsNo());
         return toVO(live);
-    }
-
-    @Override
-    public SaveCommand draftOf(String merchantNo, String goodsNo) {
-        // mine() 先把归属核了：草稿按 goods_no 查，不核的话拿别家的单号也读得到
-        PrdGoods live = mine(merchantNo, goodsNo);
-        PrdGoodsRevision draft = revisions.draft(live.getGoodsNo());
-        if (draft == null) {
-            return null;
-        }
-        try {
-            return json.readValue(draft.getPayload(), SaveCommand.class);
-        } catch (Exception e) {
-            // 按没有草稿处理：让商家从线上版重新编辑。warn 点名，别静默
-            log.warn("[草稿] payload 解析失败，按无草稿返回：goods={}", goodsNo, e);
-            return null;
-        }
     }
 
     @Override

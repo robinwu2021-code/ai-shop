@@ -31,6 +31,7 @@ class BizGoodsParseTextTest {
                 mock(ai.neargo.shop.product.service.SpecLibraryService.class),
                 mock(ai.neargo.shop.product.service.MerchantSpecDimService.class),
                 mock(ai.neargo.shop.product.service.MerchantSpecValueService.class),
+                mock(ai.neargo.shop.product.service.MerchantGoodsQueryService.class),
                 mock(ai.neargo.shop.product.service.GoodsRevisionService.class));
     }
 
@@ -92,6 +93,7 @@ class BizGoodsParseTextTest {
                 mock(ai.neargo.shop.product.service.SpecLibraryService.class),
                 mock(ai.neargo.shop.product.service.MerchantSpecDimService.class),
                 mock(ai.neargo.shop.product.service.MerchantSpecValueService.class),
+                mock(ai.neargo.shop.product.service.MerchantGoodsQueryService.class),
                 mock(ai.neargo.shop.product.service.GoodsRevisionService.class));
 
         var vo = controller.parseText(new BizGoodsController.ParseTextReq(
@@ -133,6 +135,7 @@ class BizGoodsParseTextTest {
                 lib,
                 mock(ai.neargo.shop.product.service.MerchantSpecDimService.class),
                 mock(ai.neargo.shop.product.service.MerchantSpecValueService.class),
+                mock(ai.neargo.shop.product.service.MerchantGoodsQueryService.class),
                 mock(ai.neargo.shop.product.service.GoodsRevisionService.class));
     }
 

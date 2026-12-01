@@ -515,6 +515,7 @@ class CommerceAccessSecurityFlowTest {
                                     CategoryTreeService.class,
                                     MerchantSpecDimService.class,
                                     MerchantSpecValueService.class,
+                                    MerchantGoodsQueryService.class,
                                     OpsService.class,
                                     ai.neargo.shop.user.service.AuthService.class,
                                     ai.neargo.shop.auth.captcha.BizCaptchaService.class,

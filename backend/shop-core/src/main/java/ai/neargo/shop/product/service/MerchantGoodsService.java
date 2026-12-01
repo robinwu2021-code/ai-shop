@@ -74,9 +74,6 @@ public interface MerchantGoodsService {
             String merchantNo, String categoryNo, String keyword, String status,
             String storeNo, long page, long size);
 
-    /** 我的商品详情。<b>不是我的直接 404</b>，不是 403 —— 别家有没有这个商品也不该被探知。 */
-    GoodsVO detail(String merchantNo, String goodsNo);
-
     /**
      * 运营端商品详情（P-3.2.2b）。<b>单独一个方法而不是给 {@link #detail} 的
      * merchantNo 加 null 语义</b>：归属校验的旁路必须显式——藏在「参数为空」里，
@@ -222,17 +219,6 @@ public interface MerchantGoodsService {
      * 只认 SUBMITTED；无草稿返回 {@code null}（老链路的内容审核，常态）。
      */
     ai.neargo.shop.product.dto.PublishPreviewVO draftPreviewForOps(String goodsNo);
-
-    /**
-     * 读草稿内容（双版本，编辑页回填用）。返回的就是保存时收进来的那份
-     * {@link SaveCommand} —— 它本来就是端上提交体的镜像，端上拿回去
-     * 直接回填表单，不用为草稿另发明一套形状。
-     *
-     * <p><b>无草稿或 payload 解析不了都返回 {@code null}</b>，不抛错：
-     * 「没有草稿」对编辑页是常态（读线上即可），解析失败则按没有处理
-     * （老 payload 结构演进后读不回来，让商家从线上版重新编辑，比 500 强）。
-     */
-    SaveCommand draftOf(String merchantNo, String goodsNo);
 
     GoodsVO submitForAudit(String merchantNo, String goodsNo);
 

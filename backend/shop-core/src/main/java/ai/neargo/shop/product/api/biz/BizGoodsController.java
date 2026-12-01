@@ -36,6 +36,7 @@ public class BizGoodsController {
     private final ai.neargo.shop.product.service.SpecLibraryService specLibrary;
     private final ai.neargo.shop.product.service.MerchantSpecDimService merchantSpecDims;
     private final ai.neargo.shop.product.service.MerchantSpecValueService merchantSpecValues;
+    private final ai.neargo.shop.product.service.MerchantGoodsQueryService goodsQuery;
     private final ai.neargo.shop.product.service.GoodsRevisionService revisionService;
     private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
     private final ai.neargo.shop.spi.product.GoodsVisionPort vision;
@@ -48,7 +49,9 @@ public class BizGoodsController {
                               ai.neargo.shop.product.service.SpecLibraryService specLibrary,
                               ai.neargo.shop.product.service.MerchantSpecDimService merchantSpecDims,
                               ai.neargo.shop.product.service.MerchantSpecValueService merchantSpecValues,
+                              ai.neargo.shop.product.service.MerchantGoodsQueryService goodsQuery,
                               ai.neargo.shop.product.service.GoodsRevisionService revisionService) {
+        this.goodsQuery = goodsQuery;
         this.revisionService = revisionService;
         this.specLibrary = specLibrary;
         this.merchantSpecDims = merchantSpecDims;
@@ -120,7 +123,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @GetMapping("/biz/goods/{goodsNo}")
     public GoodsVO detail(@PathVariable String goodsNo) {
-        return goodsService.detail(BizContext.requireMerchantNo(), goodsNo);
+        return goodsQuery.detail(BizContext.requireMerchantNo(), goodsNo, BizContext.current().currentStoreNo());
     }
 
     /**
@@ -312,7 +315,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @GetMapping("/biz/goods/{goodsNo}/draft")
     public MerchantGoodsService.SaveCommand draft(@PathVariable String goodsNo) {
-        return goodsService.draftOf(BizContext.requireMerchantNo(), goodsNo);
+        return goodsQuery.draft(BizContext.requireMerchantNo(), goodsNo);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
