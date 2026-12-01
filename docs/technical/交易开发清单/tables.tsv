@@ -1,0 +1,243 @@
+表	代码句柄(.81库)	设计库	是否设计表	拆库处置	目标库	目标表/并入	方案	Mapper
+bty_appointment_operation	beautyTrade(n_trade_full)		否	并入		不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）		beauty.mapper.BeautyMappers.AppointmentOperationMapper
+bty_arrival_challenge	industry(n_industry)	n_industry	是	并入		账号认证库 auth_ticket（用途 = 到店核验）		beauty.mapper.BeautyMappers.ArrivalChallengeMapper
+bty_guest_claim_receipt	industry(n_industry)	n_industry	是	并入		会员营销库 mbr_guest_registration		beauty.mapper.BeautyMappers.GuestClaimReceiptMapper beauty.mapper.BeautyMappers.WorkOrderMapper
+bty_reception_operation	industry(n_industry)	n_industry	是	并入		不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）		beauty.mapper.BeautyMappers.ReceptionOperationMapper
+bty_service_execution_fence	industry(n_industry)	n_industry	是	并入		ord_execution		beauty.mapper.BeautyMappers.ServiceExecutionFenceMapper
+bty_service_execution_stock_intent	industry(n_industry)	n_industry	是	退役		库存桥接指令		beauty.mapper.BeautyMappers.ServiceExecutionStockIntentMapper
+bty_service_step	industry(n_industry)	n_industry	是	保留	行业库	bty_service_step		beauty.mapper.BeautyMappers.ServiceStepMapper beauty.mapper.BeautyMappers.ServiceTaskMapper beauty.mapper.BeautyMappers.WorkOrderMapper
+bty_service_submission	industry(n_industry)	n_industry	是	并入		ord_execution		beauty.mapper.BeautyMappers.ServiceSubmissionMapper beauty.mapper.BeautyMappers.SourceAllocationGuardMapper beauty.mapper.BeautyMappers.TradeBindingMapper
+bty_service_task	industry(n_industry)	n_industry	是	并入		ord_fulfillment_unit（服务任务即服务执行单元）		beauty.mapper.BeautyMappers.ServiceParticipationMapper beauty.mapper.BeautyMappers.ServiceStepMapper beauty.mapper.BeautyMappers.ServiceTaskMapper beauty.mapper.BeautyMappers.SourceAllocationGuardMapper beauty.mapper.BeautyMappers.TradeBindingMapper beauty.mapper.BeautyMappers.WorkOrderMapper
+bty_source_allocation_guard	industry(n_industry)	n_industry	是	并入		ord_fulfillment_unit		beauty.mapper.BeautyMappers.SourceAllocationGuardMapper beauty.mapper.BeautyMappers.SourceObservationMapper
+bty_source_observation	industry(n_industry)	n_industry	是	并入		ord_fulfillment_unit		beauty.mapper.BeautyMappers.SourceAllocationGuardMapper beauty.mapper.BeautyMappers.SourceObservationMapper
+bty_trade_binding	industry(n_industry)	n_industry	是	并入		ord_fulfillment_unit（服务任务即服务执行单元）		beauty.mapper.BeautyMappers.ServiceTaskMapper beauty.mapper.BeautyMappers.SourceAllocationGuardMapper beauty.mapper.BeautyMappers.SourceObservationMapper beauty.mapper.BeautyMappers.TradeBindingMapper beauty.mapper.BeautyMappers.WorkOrderMapper
+bty_work_order	industry(n_industry)	n_industry	是	并入		ord_visit		beauty.mapper.BeautyMappers.ReceptionOperationMapper beauty.mapper.BeautyMappers.ServiceParticipationMapper beauty.mapper.BeautyMappers.ServiceStepMapper beauty.mapper.BeautyMappers.ServiceSubmissionMapper beauty.mapper.BeautyMappers.ServiceTaskMapper beauty.mapper.BeautyMappers.SourceAllocationGuardMapper beauty.mapper.BeautyMappers.TradeBindingMapper beauty.mapper.BeautyMappers.WorkOrderMapper
+cmt_community	main(n_platform)		否	保留	平台服务库	cmt_community	R6	community.mapper.CommunityMappers.CommunityMapper
+cmt_community_apply	main(n_platform)		否	退役		由独立的审核与工单服务承担（通过后由它编排建小区），本库不建表	R6	community.mapper.CommunityMappers.CommunityApplyMapper
+cmt_pickup_point	trade(n_trade_full)	n_trade	是	保留	门店交易库	cmt_pickup_point	R6	community.mapper.CommunityMappers.PickupPointMapper
+fnb_action_log	main(n_platform)		否	并入		基础能力库统一审计		food.mapper.FoodMappers.ActionLogMapper
+fnb_bundle	trade(n_trade_full)		否	并入		prd_sku（组合商品是 SKU 的一种，带配置版本）	F1	food.mapper.FoodMappers.BundleMapper
+fnb_bundle_choice	trade(n_trade_full)		否	改归属	门店交易库	prd_bundle_choice	F1	food.mapper.FoodMappers.BundleChoiceMapper
+fnb_bundle_group	trade(n_trade_full)		否	改归属	门店交易库	prd_bundle_group	F1	food.mapper.FoodMappers.BundleChoiceMapper food.mapper.FoodMappers.BundleGroupMapper
+fnb_business_day	trade(n_trade_full)		否	改归属	门店交易库	ord_business_day		food.mapper.FoodMappers.BusinessDayMapper
+fnb_business_share_plan	trade(n_trade_full)		否	改归属	门店交易库	ord_split_plan	F5	food.mapper.BusinessSharePlanMapper
+fnb_cart_delivery	trade(n_trade_full)		否	并入		trd_cart		food.mapper.DiningDeliveryMapper
+fnb_channel_import_guard	trade(n_trade_full)		否	并入		cim_order		food.mapper.DiningChannelMappers.ChannelImportGuardMapper
+fnb_channel_order_source	trade(n_trade_full)		否	并入		cim_order		food.mapper.DiningChannelMappers.ChannelOrderSourceMapper
+fnb_channel_party	trade(n_trade_full)		否	并入		一张渠道参与方表（并入 cim_connection）		food.mapper.DiningChannelMappers.ChannelPartyMapper
+fnb_charge_intent	trade(n_trade_full)		否	并入		ord_payment		food.mapper.FoodMappers.ChargeIntentMapper
+fnb_check	trade(n_trade_full)		否	改归属	门店交易库	ord_visit	F2	food.mapper.DiningBatchQueryMapper food.mapper.FoodMappers.CheckMapper
+fnb_check_batch_membership	trade(n_trade_full)		否	并入		ord_visit_line（批次归属可由行归属得出）	F2	food.mapper.BusinessSharePlanMapper food.mapper.DiningBatchQueryMapper food.mapper.FoodMappers.CheckMapper
+fnb_check_cart	trade(n_trade_full)		否	改归属	门店交易库	trd_cart	F2	food.mapper.FoodMappers.CheckCartMapper food.mapper.FoodMappers.CheckMapper
+fnb_check_cart_item	trade(n_trade_full)		否	并入		trd_cart_item	F4	food.mapper.FoodMappers.CheckCartItemMapper
+fnb_check_line_membership	trade(n_trade_full)		否	改归属	门店交易库	ord_visit_line	F2	food.mapper.BusinessSharePlanMapper food.mapper.DiningBatchQueryMapper
+fnb_close_adjustment	main(n_platform)		否	并入		pay_exception（结后调整是异常处理的一种）		food.mapper.FoodMappers.CloseAdjustmentMapper
+fnb_close_balance	main(n_platform)		否	并入		支付库 stl_settlement_line	F5	food.mapper.FoodMappers.CloseBalanceMapper
+fnb_close_exception	main(n_platform)		否	并入		支付库 pay_exception		food.mapper.FoodMappers.CloseExceptionMapper
+fnb_close_run	main(n_platform)		否	并入		支付库 stl_settlement（类型 = 日结）		food.mapper.FoodMappers.CloseRunMapper
+fnb_core_line_allocation	trade(n_trade_full)		否	并入		不再需要：菜品行直接挂 ord_item	F5	food.mapper.FoodMappers.CoreLineAllocationMapper
+fnb_core_order_binding	trade(n_trade_full)		否	并入		不再需要：批次即子订单，无须绑定表		food.mapper.DiningBatchQueryMapper food.mapper.FoodMappers.CheckCartMapper food.mapper.FoodMappers.CoreOrderBindingMapper
+fnb_course	industry(n_industry)	n_industry	是	保留	行业库	fnb_course		food.mapper.FoodMappers.CourseMapper
+fnb_custody	industry(n_industry)	n_industry	是					food.mapper.BottleCustodyMappers.CustodyMapper
+fnb_custody_movement	industry(n_industry)	n_industry	是					food.mapper.BottleCustodyMappers.MovementMapper
+fnb_dining_device	main(n_platform)		否	改归属	平台基础库	mch_store_device		food.mapper.DiningIdentityMappers.DeviceMapper
+fnb_dish	trade(n_trade_full)		否	并入		prd_goods	F1	food.mapper.FoodMappers.DishMapper
+fnb_dish_option_group	trade(n_trade_full)		否	并入		prd_spec_usage（使用方 = 商品）	F1	food.mapper.FoodMappers.DishOptionGroupMapper
+fnb_guest_session	main(n_platform)		否	改归属	平台基础库	guest_session		food.mapper.FoodMappers.GuestSessionMapper
+fnb_identity_authorization	main(n_platform)		否	并入		guest_session		food.mapper.DiningIdentityMappers.AuthorizationMapper
+fnb_identity_operation	main(n_platform)		否	并入		不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）		food.mapper.DiningIdentityMappers.OperationMapper
+fnb_kitchen_event	industry(n_industry)	n_industry	是					food.mapper.FoodMappers.KitchenEventMapper
+fnb_kitchen_task	industry(n_industry)	n_industry	是	并入		ord_execution（出品任务是工位的一次执行）		food.mapper.FoodMappers.KitchenEventMapper food.mapper.FoodMappers.KitchenTaskMapper
+fnb_kitchen_ticket	industry(n_industry)	n_industry	是	保留	行业库	fnb_kitchen_ticket		food.mapper.FoodMappers.KitchenEventMapper food.mapper.FoodMappers.KitchenTaskMapper food.mapper.FoodMappers.KitchenTicketMapper
+fnb_menu	trade(n_trade_full)		否	并入		门店交易库 prd_store_catalog（门店目录，带类型与门店）	F1	food.mapper.FoodMappers.MenuMapper food.mapper.FoodMappers.MenuStoreMapper
+fnb_menu_category	trade(n_trade_full)		否	改归属	门店交易库	prd_store_category	F1	food.mapper.FoodMappers.MenuCategoryMapper food.mapper.FoodMappers.MenuItemMapper food.mapper.FoodMappers.MenuItemOptionGroupMapper food.mapper.FoodMappers.MenuItemSkuMapper
+fnb_menu_channel_binding	trade(n_trade_full)		否	并入		cim_resource_mapping	F1	food.mapper.FoodMappers.MenuChannelBindingMapper
+fnb_menu_context	trade(n_trade_full)		否	并入		prd_store_catalog	F1	food.mapper.FoodMappers.MenuContextMapper
+fnb_menu_exception	trade(n_trade_full)		否	并入		prd_catalog_schedule	F1	food.mapper.FoodMappers.MenuExceptionMapper
+fnb_menu_item	trade(n_trade_full)		否	改归属	门店交易库	prd_catalog_item	F1	food.mapper.FoodMappers.MenuItemMapper food.mapper.FoodMappers.MenuItemOptionGroupMapper food.mapper.FoodMappers.MenuItemSkuMapper
+fnb_menu_item_option_group	trade(n_trade_full)		否	并入		prd_catalog_item	F1	food.mapper.FoodMappers.MenuItemOptionGroupMapper
+fnb_menu_item_sku	trade(n_trade_full)		否	保留	门店交易库	prd_catalog_item_sku	F1	food.mapper.FoodMappers.MenuItemSkuMapper
+fnb_menu_schedule	trade(n_trade_full)		否	保留	门店交易库	prd_catalog_schedule	F1	food.mapper.FoodMappers.MenuScheduleMapper
+fnb_menu_store	trade(n_trade_full)		否	并入		prd_store_catalog（先按单店：各店各自维护目录，连锁共用的是商品与 SKU）	F1	food.mapper.FoodMappers.MenuStoreMapper
+fnb_modifier	trade(n_trade_full)		否	并入		prd_sku + prd_spec_value（加料本身是可售 SKU）	F1	food.mapper.FoodMappers.ModifierMapper
+fnb_modifier_component	trade(n_trade_full)		否	并入		prd_bundle_choice	F1	food.mapper.FoodMappers.ModifierComponentMapper
+fnb_option_group	trade(n_trade_full)		否	并入		prd_spec_dim（用途 = 选配）	F1	food.mapper.FoodMappers.MenuItemOptionGroupMapper food.mapper.FoodMappers.OptionGroupMapper
+fnb_option_group_item	trade(n_trade_full)		否	并入		prd_spec_value	F1	food.mapper.FoodMappers.OptionGroupItemMapper
+fnb_order_batch	trade(n_trade_full)		否	并入		ord_sub_order + ord_sub_order（一次下单就是一张子订单）		food.mapper.BusinessSharePlanMapper food.mapper.DiningBatchQueryMapper food.mapper.FoodMappers.CheckCartMapper food.mapper.FoodMappers.CheckMapper food.mapper.FoodMappers.OrderBatchMapper food.mapper.FoodMappers.OrderLineMapper
+fnb_order_component	main(n_platform),trade(n_trade_full)		否	改归属	门店交易库	ord_item_component	F4	food.mapper.FoodMappers.OrderComponentMapper food.mapper.FoodProductionEvidenceMapper
+fnb_order_line	trade(n_trade_full)		否	并入		ord_item（座位、道次等作为行业扩展）	F4	food.mapper.BusinessSharePlanMapper food.mapper.DiningBatchQueryMapper food.mapper.FoodMappers.OrderLineMapper
+fnb_order_modifier	trade(n_trade_full)		否	并入		ord_item_component	F4	food.mapper.FoodMappers.OrderModifierMapper
+fnb_production_consumption	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.ProductionConsumptionMapper
+fnb_production_consumption_line	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.ProductionConsumptionLineMapper food.mapper.FoodMappers.ProductionConsumptionMapper
+fnb_queue_ticket	industry(n_industry)	n_industry	是	改归属	门店交易库	ord_queue_ticket		food.mapper.FoodMappers.QueueTicketMapper
+fnb_recipe	main(n_platform),trade(n_trade_full)		否	改归属	库存库	inv_recipe	F1	food.mapper.FoodMappers.MenuItemSkuMapper food.mapper.FoodMappers.RecipeMapper
+fnb_recipe_adjustment	main(n_platform)		否	改归属	库存库	inv_recipe_adjustment	F1	food.mapper.FoodMappers.RecipeAdjustmentMapper
+fnb_recipe_line	main(n_platform)		否	改归属	库存库	inv_recipe_line	F1	food.mapper.FoodMappers.RecipeLineMapper
+fnb_reservation	industry(n_industry)	n_industry	是	并入		ord_appointment		food.mapper.FoodMappers.ReservationMapper food.mapper.ReservationTableMapper
+fnb_reservation_table	industry(n_industry)	n_industry	是	并入		mch_booking_unit（桌台就是资源）		food.mapper.ReservationTableMapper
+fnb_return	trade(n_trade_full)		否	并入		ord_after_sale		food.mapper.BusinessSharePlanMapper food.mapper.FoodMappers.CheckMapper food.mapper.FoodMappers.ReturnItemMapper food.mapper.FoodMappers.ReturnMapper food.mapper.FoodMappers.SettlementMapper
+fnb_return_amendment	trade(n_trade_full)		否	并入		ord_after_sale		food.mapper.FoodReturnAmendmentMapper
+fnb_return_item	trade(n_trade_full)		否	并入		ord_after_sale_item（出品处置作为行业扩展）		food.mapper.BusinessSharePlanMapper food.mapper.FoodMappers.ReturnItemMapper
+fnb_return_stock_disposition	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.ReturnStockDispositionMapper
+fnb_sales_quota_claim	trade(n_trade_full)		否	并入		prd_stock_lock	F1	food.mapper.FoodMappers.SalesQuotaClaimMapper
+fnb_sales_restriction	trade(n_trade_full)		否	保留	门店交易库	prd_sales_quota	F1	food.mapper.FoodMappers.SalesRestrictionMapper
+fnb_seat	trade(n_trade_full)		否	并入		ord_visit_attendee（同行人可以先只有座位标签、没有具体的人）		food.mapper.FoodMappers.SeatMapper
+fnb_service_calendar	industry(n_industry)	n_industry	是	并入		mch_schedule_rule（营业日历）		food.mapper.FoodMappers.ServiceCalendarMapper
+fnb_service_form	trade(n_trade_full)		否	并入		ord_visit（自助餐、团餐是到店单的类型）		food.mapper.FoodMappers.CheckMapper
+fnb_settlement	trade(n_trade_full)		否	并入		不建表（下单结账的防重由应用层做）	F5	food.mapper.FoodMappers.SettlementItemMapper food.mapper.FoodMappers.SettlementMapper
+fnb_settlement_item	trade(n_trade_full)		否	并入		ord_item	F5	food.mapper.FoodMappers.CheckMapper food.mapper.FoodMappers.SettlementItemMapper
+fnb_sku_station	trade(n_trade_full)		否	并入		prd_fulfillment_requirement	F1	food.mapper.FoodMappers.SkuStationMapper
+fnb_station	industry(n_industry)	n_industry	是	保留	行业库	fnb_station		food.mapper.FoodMappers.StationMapper
+fnb_stock_balance	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockBalanceMapper
+fnb_stock_command	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockCommandMapper
+fnb_stock_item	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockItemMapper
+fnb_stock_movement	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockMovementMapper
+fnb_stock_reservation	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockReservationMapper
+fnb_stock_reservation_item	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockReservationItemMapper
+fnb_stock_sync_config	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockSyncConfigMapper
+fnb_stock_sync_delivery	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockSyncDeliveryMapper
+fnb_stock_sync_difference	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockSyncDifferenceMapper
+fnb_stock_sync_item_state	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockSyncItemStateMapper
+fnb_stock_sync_mapping	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockSyncMappingMapper
+fnb_stock_sync_reconciliation	main(n_platform)		否	退役		餐饮自带的第二套库存账；改走库存库		food.mapper.FoodMappers.StockSyncReconciliationMapper
+fnb_table	industry(n_industry)	n_industry	是	保留	行业库	fnb_table		food.mapper.FoodMappers.TableAreaMapper food.mapper.FoodMappers.TableMapper
+fnb_table_area	industry(n_industry)	n_industry	是	保留	行业库	fnb_table_area		food.mapper.FoodMappers.TableAreaMapper
+fnb_table_occupancy	industry(n_industry)	n_industry	是	并入		mch_booking（桌台占用就是资源占用，拼桌是占用方式）		food.mapper.FoodMappers.TableAreaMapper food.mapper.FoodMappers.TableMapper food.mapper.FoodMappers.TableOccupancyMapper
+fnb_table_operation	industry(n_industry)	n_industry	是	并入		不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）		food.mapper.FoodMappers.TableOperationMapper
+fnb_table_token	main(n_platform)		否	并入		平台基础库 mch_store_code（桌码的签发、过期、吊销；扫码后的访客会话在 guest_session）		food.mapper.FoodMappers.TableTokenMapper
+ful_batch	trade(n_trade_full)		否	保留	门店交易库	ful_batch	R6	fulfillment.mapper.FulfillmentMappers.BatchMapper
+ful_freight_template	main(n_platform)		否	并入		ord_pricing_definition（类型 = 运费）	R2e	fulfillment.mapper.FulfillmentMappers.FreightTemplateMapper
+ful_group_pickup	trade(n_trade_full)		否	并入		ord_fulfillment（类型 = 自提）	R4	fulfillment.mapper.FulfillmentMappers.GroupPickupMapper
+ful_shortage_report	main(n_platform)		否	并入		ord_after_sale	R3	fulfillment.mapper.FulfillmentMappers.ShortageReportMapper
+ful_verify_log	trade(n_trade_full)		否	并入		ord_fulfillment	R4	fulfillment.mapper.FulfillmentMappers.VerifyLogMapper
+ind_assignment	industry(n_industry)	n_industry	是					beauty.mapper.BeautyMappers.ServiceParticipationMapper beauty.mapper.BeautyMappers.WorkOrderMapper
+ind_config_revision	industry(n_industry),main(n_platform)	n_industry	是					beauty.mapper.BeautyMappers.StorePolicyMapper beauty.mapper.BeautyMappers.StorePolicyVersionMapper food.mapper.FoodMappers.ConfigRevisionMapper food.mapper.FoodMappers.KitchenTicketMapper
+ind_store_policy	industry(n_industry)	n_industry	是					beauty.mapper.BeautyMappers.StorePolicyMapper food.mapper.FoodMappers.StationMapper food.mapper.FoodMappers.StorePolicyMapper
+mbr_guest_registration	main(n_platform)	n_member	是	保留	会员营销库	mbr_guest_registration	B1	member.mapper.MemberGuestRegistrationMapper
+mch_appointment_slot	main(n_platform)		否	退役		旧预约时段，由 mch_resource / mch_booking_* 取代		merchant.booking.mapper.BookingMappers.AppointmentSlotMapper
+mch_booking_hold	trade(n_trade_full)		否	改归属	门店交易库	mch_booking	R5	merchant.booking.mapper.BookingMappers.BookingHoldMapper merchant.booking.mapper.BookingMappers.BookingHoldUnitMapper merchant.booking.mapper.BookingMappers.ResourceBucketMapper merchant.booking.mapper.BookingMappers.ResourceOccupationMapper
+mch_booking_hold_unit	platform(n_platform),trade(n_trade_full)		否	改归属	门店交易库	mch_booking_unit	R5	merchant.booking.mapper.BookingMappers.BookingHoldMapper merchant.booking.mapper.BookingMappers.BookingHoldUnitMapper merchant.booking.mapper.BookingMappers.ResourceBucketMapper merchant.booking.mapper.BookingMappers.ResourceOccupationMapper merchant.mapper.MerchantMappers.PersonnelMapper
+mch_booking_owner	main(n_platform),trade(n_trade_full)		否	并入		mch_booking（占用上直接记为哪张预约单或到店单、是否当前有效）	R5	merchant.booking.mapper.BookingMappers.BookingHoldUnitMapper merchant.booking.mapper.BookingMappers.BookingOwnerMapper merchant.booking.mapper.BookingMappers.ResourceBucketMapper merchant.booking.mapper.BookingMappers.ResourceCommandMapper merchant.booking.mapper.BookingMappers.ResourceOccupationMapper
+mch_personnel	platform(n_platform),trade(n_trade_full)	n_platform	是	保留	平台基础库	mch_personnel		merchant.booking.mapper.BookingMappers.PersonnelSkillMapper merchant.booking.mapper.BookingMappers.ResourceMapper merchant.booking.mapper.BookingMappers.ScheduleRuleMapper merchant.mapper.MerchantMappers.PersonnelMapper merchant.mapper.MerchantMappers.PersonnelStoreMapper
+mch_personnel_position	platform(n_platform)	n_platform	是	保留	平台基础库	mch_personnel_position		merchant.mapper.MerchantMappers.PersonnelPositionMapper
+mch_personnel_skill	trade(n_trade_full)		否	改归属	门店交易库	mch_personnel_skill	R5	merchant.booking.mapper.BookingMappers.PersonnelSkillMapper
+mch_personnel_store	platform(n_platform),trade(n_trade_full)	n_platform	是	保留	平台基础库	mch_personnel_store		merchant.booking.mapper.BookingMappers.ResourceMapper merchant.booking.mapper.BookingMappers.ScheduleRuleMapper merchant.mapper.MerchantMappers.PersonnelMapper merchant.mapper.MerchantMappers.PersonnelPositionMapper merchant.mapper.MerchantMappers.PersonnelStoreMapper
+mch_resource	trade(n_trade_full)		否	改归属	门店交易库	mch_resource	R5	merchant.booking.mapper.BookingMappers.ResourceMapper merchant.booking.mapper.BookingMappers.ResourceOccupationMapper merchant.booking.mapper.BookingMappers.ScheduleRuleMapper
+mch_resource_bucket	platform(n_platform),trade(n_trade_full)		否	改归属	门店交易库	mch_resource_bucket	R5	merchant.booking.mapper.BookingMappers.BookingHoldUnitMapper merchant.booking.mapper.BookingMappers.ResourceBucketMapper merchant.booking.mapper.BookingMappers.ResourceMapper merchant.booking.mapper.BookingMappers.ResourceOccupationMapper merchant.mapper.MerchantMappers.PersonnelMapper
+mch_resource_command	main(n_platform),platform(n_platform),trade(n_trade_full)		否	并入		不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）		merchant.booking.mapper.BookingMappers.ResourceCommandMapper merchant.booking.mapper.BookingMappers.ResourceOccupationMapper merchant.mapper.MerchantMappers.PersonnelMapper
+mch_resource_occupation	trade(n_trade_full)		否	并入		mch_booking	R5	merchant.booking.mapper.BookingMappers.ResourceOccupationMapper
+mch_resource_occupation_bucket	trade(n_trade_full)		否	并入		由 mch_resource_bucket 计算得出	R5	merchant.booking.mapper.BookingMappers.ResourceOccupationBucketMapper merchant.booking.mapper.BookingMappers.ResourceOccupationMapper
+mch_resource_occupation_segment	trade(n_trade_full)		否	改归属	门店交易库	mch_booking_segment	R5	merchant.booking.mapper.BookingMappers.ResourceOccupationMapper merchant.booking.mapper.BookingMappers.ResourceOccupationSegmentMapper
+mch_resource_occupation_unit	trade(n_trade_full)		否	并入		mch_booking_unit	R5	merchant.booking.mapper.BookingMappers.ResourceOccupationMapper merchant.booking.mapper.BookingMappers.ResourceOccupationUnitMapper
+mch_schedule_change_log	main(n_platform)		否	并入		基础能力库统一审计		merchant.booking.mapper.BookingMappers.ScheduleChangeLogMapper
+mch_schedule_rule	trade(n_trade_full)		否	改归属	门店交易库	mch_schedule_rule	R5	merchant.booking.mapper.BookingMappers.ResourceMapper merchant.booking.mapper.BookingMappers.ScheduleRuleMapper
+mkt_quote	trade(n_trade_full)		否	改归属	门店交易库	mkt_quote	R6	marketing.group.mapper.GroupMappers.QuoteMapper
+mkt_quote_revision	main(n_platform)		否	并入		基础能力库统一审计		marketing.group.mapper.GroupMappers.QuoteRevisionMapper
+mkt_request	trade(n_trade_full)		否	改归属	门店交易库	mkt_request	R6	marketing.group.mapper.GroupMappers.RequestMapper
+mkt_request_interest	trade(n_trade_full)		否	改归属	门店交易库	mkt_request_interest	R6	marketing.group.mapper.GroupMappers.RequestInterestMapper
+ord_after_sale	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_after_sale	T4	trade.mapper.LegacyCouponCheckoutMapper trade.mapper.ManualAdmissionMapper trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.AfterSaleMapper trade.order.mapper.AfterSaleMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundObligationMapper trade.order.mapper.StatusCasMapper
+ord_after_sale_item	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_after_sale_item	T4	trade.mapper.LegacyCouponCheckoutMapper trade.mapper.PosActivitySaleMapper trade.order.mapper.AfterSaleItemMapper trade.order.mapper.RefundLedgerMapper
+ord_appointment	beautyTrade(n_trade_full),trade(n_trade_full)	n_trade	是				B2	beauty.mapper.BeautyMappers.AppointmentArrangementMapper beauty.mapper.BeautyMappers.AppointmentMapper beauty.mapper.BeautyMappers.AppointmentOperationMapper
+ord_appointment_command	beautyTrade(n_trade_full),trade(n_trade_full)	n_trade	是				B2	beauty.mapper.BeautyMappers.AppointmentCommandMapper beauty.mapper.BeautyMappers.AppointmentOperationMapper
+ord_appointment_item	trade(n_trade_full)	n_trade	是				B2	beauty.mapper.BeautyMappers.AppointmentItemMapper beauty.mapper.BeautyMappers.AppointmentMapper
+ord_appointment_revision	beautyTrade(n_trade_full),trade(n_trade_full)	n_trade	是				B2	beauty.mapper.BeautyMappers.AppointmentArrangementMapper beauty.mapper.BeautyMappers.AppointmentMapper beauty.mapper.BeautyMappers.AppointmentOperationMapper
+ord_card_sale_snapshot	trade(n_trade_full)		否	并入		ord_item	R3	trade.mapper.TradeMappers.CardSaleSnapshotMapper
+ord_cart_item	trade(n_trade_full)	n_trade	是				T1	trade.mapper.TradeMappers.CartItemMapper
+ord_channel_admission_guard	trade(n_trade_full)		否	并入		cim_order	R6	trade.mapper.TradeMappers.ChannelAdmissionGuardMapper
+ord_channel_after_sale	main(n_platform)		否	并入		ord_after_sale（带渠道来源）	R3	trade.mapper.ChannelAfterSaleMappers.CaseMapper
+ord_channel_after_sale_line	main(n_platform)		否	并入		ord_after_sale_item	R3	trade.mapper.ChannelAfterSaleMappers.LineMapper
+ord_channel_fulfillment_evidence	main(n_platform)		否	并入		ord_fulfillment	R4	trade.mapper.ChannelFulfillmentEvidenceMapper
+ord_channel_funding_history	main(n_platform)		否	并入		基础能力库统一审计	随所属步骤（审计）	trade.mapper.TradeMappers.ChannelFundingHistoryMapper
+ord_channel_import	trade(n_trade_full)		否	并入		cim_order	R6	trade.mapper.TradeMappers.ChannelImportMapper trade.order.mapper.StatusCasMapper
+ord_channel_policy	trade(n_trade_full)		否	并入		cim_connection	R6	trade.mapper.TradeMappers.ChannelPolicyMapper
+ord_channel_preparation	main(n_platform)		否	并入		不建表（下单结账的防重由应用层做）（下单结账操作）	R2c	trade.mapper.TradeMappers.ChannelPreparationMapper
+ord_channel_quote	trade(n_trade_full)		否	并入		ord_price_quote(+line、allocation)（报价只留一套）	R2c	trade.mapper.TradeMappers.ChannelQuoteMapper
+ord_checkout_confirmation	main(n_platform)		否	并入		不建表（下单结账的防重由应用层做）	R2c	trade.mapper.CheckoutMappers.ConfirmationMapper
+ord_checkout_line	main(n_platform),trade(n_trade_full)		否	并入		ord_item	R2c	trade.mapper.CheckoutMappers.LineMapper trade.mapper.ManualAdmissionMapper trade.mapper.ServiceExecutionMapper
+ord_checkout_operation	main(n_platform),trade(n_trade_full)		否	并入		不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）	R2c	trade.mapper.CheckoutMappers.OperationMapper trade.mapper.ManualAdmissionMapper trade.mapper.ServiceExecutionMapper
+ord_checkout_payment_request	main(n_platform),trade(n_trade_full)		否	并入		ord_payment（待付是收款记录的状态）	R2c	trade.mapper.CheckoutMappers.PaymentRequestMapper trade.mapper.ManualAdmissionMapper
+ord_checkout_quote	main(n_platform)		否	并入		ord_price_quote(+line、allocation)（报价只留一套）	R2c	trade.mapper.CheckoutMappers.QuoteMapper
+ord_create_intent	main(n_platform),trade(n_trade_full)		否	并入		不建表（下单结账的防重由应用层做）（下单结账操作）	R2c	trade.mapper.ManualAdmissionMapper trade.order.mapper.CreateIntentMapper
+ord_ent_authorization	trade(n_trade_full)		否	并入		ord_price_quote_allocation	R2d	trade.mapper.TradeMappers.EntitlementAuthorizationMapper
+ord_ent_order_use	trade(n_trade_full)		否	并入		ord_price_quote_allocation	R2d	trade.mapper.EntitlementOrderUseMapper
+ord_ent_payment_seal	trade(n_trade_full)		否	并入		ord_order（应付金额是订单属性）	R3	trade.mapper.EntitlementPaymentSealMapper
+ord_ent_service_order	trade(n_trade_full)		否	并入		ord_sub_order + ord_sub_order（卡项服务单是一种行业订单）	R3	trade.mapper.EntitlementServiceOrderMapper
+ord_ent_source_decision	trade(n_trade_full)		否	并入		ord_price_quote_allocation	R2d	trade.mapper.TradeMappers.EntitlementSourceDecisionMapper
+ord_express_pickup	main(n_platform)		否	并入		lgs_waybill	R4	trade.mapper.TradeMappers.ExpressPickupMapper trade.order.mapper.ExpressPickupMapper
+ord_external_certificate_use	main(n_platform)		否	并入		ord_payment	R3	trade.mapper.ExternalCertificateUseMapper
+ord_industry_amendment	main(n_platform)		否	并入		ord_after_sale（类型 = 修改）	R3	trade.mapper.IndustryPartialFulfillmentMapper
+ord_industry_amendment_line	main(n_platform)		否	并入		ord_after_sale_item	R3	trade.mapper.IndustryPartialFulfillmentMapper
+ord_industry_fulfillment	main(n_platform),trade(n_trade_full)		否	保留	门店交易库	ord_fulfillment	R4	trade.mapper.IndustryFulfillmentMapper trade.mapper.IndustryPartialFulfillmentMapper trade.order.mapper.StatusCasMapper trade.order.mapper.StoreOrderMapper
+ord_industry_fulfillment_progress	main(n_platform)		否	并入		ord_fulfillment_unit（进度由履约单元汇总得出）	R4	trade.mapper.IndustryPartialFulfillmentMapper
+ord_industry_order_source	trade(n_trade_full)		否	并入		ord_sub_order	R3	trade.mapper.TradeMappers.IndustryOrderSourceMapper trade.order.mapper.StatusCasMapper trade.order.mapper.StoreOrderMapper
+ord_invoice_data_fill	main(n_platform)		否	并入		ivc_invoice_application	—（发票模块）	trade.mapper.TradeMappers.InvoiceDataFillMapper
+ord_invoice_request	main(n_platform)		否	并入		ivc_invoice_application	—（发票模块）	trade.mapper.TradeMappers.InvoiceRequestMapper trade.order.mapper.InvoiceRequestMapper
+ord_item	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_item	T1	trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.OrderItemMapper trade.order.mapper.OrderItemMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundLedgerMapper trade.order.mapper.RefundObligationMapper
+ord_legacy_coupon_checkout	trade(n_trade_full)		否	退役		券迁入卡券的过渡表，迁完退役	R2f	trade.mapper.LegacyCouponCheckoutMapper
+ord_manual_price_adjustment	trade(n_trade_full)		否	并入		基础能力库 sys_approval（申请与批准）、ord_price_quote_allocation（改价的金额结果	R2d	trade.mapper.PricingManualMappers.AdjustmentMapper
+ord_manual_price_policy	main(n_platform)		否	并入		ord_pricing_definition	R2e	trade.mapper.PricingManualMappers.PolicyMapper
+ord_manual_service_admission	trade(n_trade_full)		否	并入		ord_execution	R4	trade.mapper.ManualAdmissionMapper
+ord_manual_service_admission_action	trade(n_trade_full)		否	并入		基础能力库统一审计	随所属步骤（审计）	trade.mapper.ManualAdmissionMapper.ActionMapper
+ord_offline_record	main(n_platform),trade(n_trade_full)		否	保留	门店交易库	ord_payment	R3	trade.mapper.OfflineRecordMappers.RecordMapper trade.mapper.PosActivitySaleMapper
+ord_offline_record_event	main(n_platform),trade(n_trade_full)		否	并入		基础能力库统一审计	随所属步骤（审计）	trade.mapper.OfflineRecordMappers.EventMapper trade.mapper.PosActivitySaleMapper
+ord_order	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_order	T1	trade.mapper.ManualAdmissionMapper trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.CardSaleSnapshotMapper trade.mapper.TradeMappers.OrderMapper trade.order.mapper.PaymentMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundObligationMapper trade.order.mapper.StatusCasMapper
+ord_payment	trade(n_trade_full)	n_trade	是				T2	trade.mapper.OfflinePaymentMapper trade.mapper.PosActivitySaleMapper
+ord_payment_resolution	main(n_platform),trade(n_trade_full)		否	并入		ord_payment	R3	trade.mapper.ManualAdmissionMapper trade.order.mapper.PaymentResolutionMapper
+ord_points_binding	main(n_platform)		否	并入		ord_price_quote_allocation	R2d	trade.order.mapper.OrderPointsBindingMapper trade.order.mapper.OrderPointsFactMapper
+ord_points_command	main(n_platform)		否	并入		任务库 job_cursor	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsBindingMapper
+ord_points_integration_policy	main(n_platform)		否	并入		pts_record	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsBindingMapper
+ord_points_placement	main(n_platform)		否	并入		ord_price_quote_allocation	R2d	trade.order.mapper.OrderPointsPlacementMapper
+ord_points_recovery_cursor	main(n_platform)		否	并入		任务库 job_cursor	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsRecoveryCursorMapper
+ord_points_refund_binding	trade(n_trade_full)		否	并入		ord_after_sale	R3	trade.order.mapper.OrderPointsRefundBindingMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundObligationMapper
+ord_points_refund_execution	main(n_platform),trade(n_trade_full)		否	并入		ord_refund_obligation（积分退还是退款义务的一种）	R3	trade.mapper.CheckoutMappers.LineMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundLedgerMapper trade.order.mapper.RefundObligationMapper
+ord_points_refund_retry	main(n_platform)		否	并入		任务库 job_cursor	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsRefundRetryMapper
+ord_points_source_counter	main(n_platform)		否	并入		任务库 job_cursor	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsFactMapper
+ord_points_source_fact	main(n_platform)		否	并入		基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）（来源事实即出站事件）	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsFactMapper
+ord_points_work_cursor	main(n_platform)		否	并入		任务库 job_cursor	—（积分归支付库/任务库，§2.11 暂不接）	trade.order.mapper.OrderPointsWorkCursorMapper
+ord_pos_activity_line	trade(n_trade_full)		否	并入		ord_price_quote_allocation	R2d	trade.mapper.PosActivitySaleMapper
+ord_price_quote	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_price_quote	T0	trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.PriceQuoteMapper
+ord_price_quote_allocation	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_price_quote_allocation	T0	trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.PriceQuoteAllocationMapper
+ord_price_quote_line	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_price_quote_line	T0	trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.PriceQuoteLineMapper
+ord_pricing_funding_source	trade(n_trade_full)		否	并入		ord_price_quote_allocation（谁出这笔钱是报价分摊的一部分）	R2d	trade.mapper.TradeMappers.PricingFundingSourceMapper
+ord_pricing_template	main(n_platform)		否	改归属	门店交易库	ord_pricing_definition	R2e	trade.mapper.TradeMappers.PricingTemplateMapper
+ord_pricing_template_revision	main(n_platform)		否	并入		ord_pricing_definition（每行就是一版，带版本号、状态、生效起止）	R2e	trade.mapper.TradeMappers.PricingTemplateRevisionMapper
+ord_print_fact	print(n_platform)		否	并入		biz_print_fact	R3	trade.order.printing.OrderPrintFactMapper
+ord_refund_coupon_scope	trade(n_trade_full)		否	并入		ord_refund_obligation	R3	trade.order.mapper.RefundObligationMapper
+ord_refund_execution	main(n_platform),trade(n_trade_full)		否	并入		ord_after_sale	R3	trade.mapper.CheckoutMappers.LineMapper trade.order.mapper.RefundExecutionMapper
+ord_refund_obligation	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_refund_obligation	T4	trade.order.mapper.CanonicalRefundExecutionMapper trade.order.mapper.RefundObligationMapper
+ord_service_execution	trade(n_trade_full)		否	改归属	门店交易库	ord_execution	R4	trade.mapper.ServiceExecutionMapper
+ord_service_execution_action	main(n_platform),trade(n_trade_full)		否	并入		基础能力库统一审计	随所属步骤（审计）	trade.mapper.ServiceExecutionMapper trade.mapper.ServiceExecutionMapper.ActionMapper
+ord_service_execution_unit	trade(n_trade_full)		否	保留	门店交易库	ord_fulfillment_unit	R4	trade.mapper.ServiceExecutionMapper trade.mapper.ServiceExecutionMapper.UnitMapper
+ord_shipment	main(n_platform),trade(n_trade_full)		否	并入		lgs_waybill（一个包裹只留一处）	R4	trade.order.mapper.ShipmentMapper trade.order.mapper.StatusCasMapper
+ord_status_log	main(n_platform)		否	并入		基础能力库统一审计	随所属步骤（审计）	trade.mapper.TradeMappers.StatusLogMapper trade.order.mapper.OrderStatusLogMapper
+ord_store_collection	main(n_platform)		否	并入		ord_payment	R3	trade.mapper.TradeMappers.StoreCollectionMapper
+ord_store_pricing_config	main(n_platform)		否	并入		ord_pricing_definition（范围 = 门店）	R2e	trade.mapper.TradeMappers.StorePricingConfigMapper
+ord_store_pricing_revision	main(n_platform)		否	并入		ord_pricing_definition	R2e	trade.mapper.TradeMappers.StorePricingRevisionMapper
+ord_sub_order	trade(n_trade_full)	n_trade	是	保留	门店交易库	ord_sub_order	T1	trade.mapper.ManualAdmissionMapper trade.mapper.PosActivitySaleMapper trade.mapper.TradeMappers.SubOrderMapper trade.order.mapper.AfterSaleMapper trade.order.mapper.AfterSaleSlotMapper trade.order.mapper.OrderPointsRefundBindingMapper trade.order.mapper.RefundExecutionMapper trade.order.mapper.RefundLedgerMapper trade.order.mapper.RefundObligationMapper trade.order.mapper.StatusCasMapper trade.order.mapper.StoreOrderMapper
+pmt_period	trade(n_trade_full)		否	改归属	门店交易库	cmt_period	R6	promotion.mapper.PromotionMappers.PeriodMapper
+pmt_user_coupon	main(n_platform),trade(n_trade_full)		否	并入		ent_instance	R2f	paybridge.mapper.LegacyCouponFenceMapper paybridge.mapper.LegacyCouponHistoricalReturnMapper promotion.mapper.PmtPayCouponProjectionMapper promotion.mapper.PromotionMappers.UserCouponMapper trade.mapper.LegacyCouponCheckoutMapper
+prd_catalog_item	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.StoreGoodsMapper
+prd_category	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_category	P1	product.mapper.ProductMappers.CategoryMapper
+prd_execution_retention	main(n_platform)		否	退役		两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	product.mapper.ProductMappers.ExecutionRetentionMapper
+prd_execution_retention_route	main(n_platform)		否	退役		两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	invbridge.mapper.ExecutionRetentionRouteMapper
+prd_fulfillment_requirement	product(n_trade_full)	n_trade	是	新建	门店交易库	prd_fulfillment_requirement	P1	product.mapper.ProductMappers.FulfillmentRequirementMapper
+prd_goods	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_goods	P1	product.mapper.ProductMappers.GoodsMapper product.mapper.ProductMappers.SkuMapper
+prd_goods_revision	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_goods_revision	P1	product.mapper.ProductMappers.GoodsRevisionMapper
+prd_sellable_rule	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.SellRuleMapper
+prd_service_definition	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.ServiceDefinitionMapper
+prd_sku	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_sku	P1	product.mapper.ProductMappers.SkuMapper
+prd_spec_dim	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_spec_dim	P1	product.mapper.ProductMappers.SpecDimMapper
+prd_spec_usage	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.SpecUsageMapper
+prd_spec_value	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_spec_value	P1	product.mapper.ProductMappers.SpecValueMapper
+prd_standard_goods	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.SpuStdMapper
+prd_stock_lock	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_stock_lock	P1	product.mapper.ProductMappers.StockLockMapper
+prd_stock_restore	main(n_platform)		否	退役		两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	product.mapper.StockRestoreMapper
+prd_stock_sync_log	main(n_platform)		否	退役		两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	product.mapper.ProductMappers.StockSyncLogMapper
+prd_store_catalog	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_store_catalog	P1	product.mapper.ProductMappers.StoreCatalogMapper
+prd_store_category	product(n_trade_full),trade(n_trade_full)	n_trade	是				P1	merchant.mapper.MerchantMappers.MchStoreCategoryMapper product.mapper.ProductMappers.EntityCategoryInvMapper
+prd_store_sku	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.SkuMapper product.mapper.ProductMappers.StoreSkuMapper
+prd_store_stock_sync	main(n_platform)		否	退役		两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	product.mapper.ProductMappers.StoreStockSyncMapper
+prd_topic	memberMarketing(n_member)	n_member	是	改归属	会员营销库	prd_topic	R2f	product.mapper.ProductMappers.TopicMapper
+prd_topic_goods	memberMarketing(n_member)	n_member	是	改归属	会员营销库	prd_topic_goods	R2f	product.mapper.ProductMappers.TopicGoodsMapper
+trd_shipping_upload	main(n_platform)		否	并入		lgs_waybill		trade.mapper.TradeMappers.ShippingUploadMapper trade.order.mapper.ShippingUploadMapper
+usr_address	main(n_platform)		否	改归属	门店交易库	ord_address	R2b	user.mapper.UserMappers.AddressMapper
