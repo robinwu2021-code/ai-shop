@@ -119,37 +119,6 @@ public interface MerchantGoodsService {
     GoodsVO toggle(String merchantNo, String goodsNo, boolean onSale);
 
     /**
-     * 改库存。单独一条接口而不是走 {@link #save}：
-     * 补货是每天都在做的事，走完整保存意味着<b>每次补货都要重新过一遍审核</b>。
-     */
-    GoodsVO saveStock(String merchantNo, String goodsNo, String skuNo, int stock);
-
-    /**
-     * 设置**某家门店**的库存。
-     *
-     * <p>⚠️ 第一次为某个 SKU 调用它，就把这个 SKU 整体切换成了「按店管理」——
-     * 此后**没有设过库存的门店卖不出这件商品**（视为 0，不是回退到主体总量）。
-     * 回退到总量会让没设的店变成无限供应，比不分店更危险；
-     * 少卖是可恢复的，超卖不是。
-     *
-     * <p>所以这个动作在界面上要说清楚，不能像补货那样一按了事。
-     */
-    GoodsVO saveStoreStock(String merchantNo, String storeNo, String goodsNo, String skuNo, int stock);
-
-    /**
-     * 设置**这家店**的售价（商品域-优化总方案 批 C）。
-     *
-     * <p>与门店库存<b>回退方向相反</b>：没有行的店按主体价卖（fail-back）。
-     * 照抄库存那套「无行视为 0」的话，一家没配过价的店会把所有货以 ¥0.00 卖出去 ——
-     * 页面上看着像 bug，钱已经出去了。
-     *
-     * @param price 传 {@code null} = <b>取消本店单独定价</b>，回到主体价。
-     *              没有这条，商家给某店定过价之后就再也回不去
-     */
-    GoodsVO saveStorePrice(String merchantNo, String storeNo, String goodsNo,
-                           String skuNo, Long price, Long originPrice);
-
-    /**
      * 提交审核：{@code DRAFT → AUDITING}（批 D）。
      *
      * <p><b>为什么要显式一步</b>：此前是「保存即提审」—— 商家填一半点保存，

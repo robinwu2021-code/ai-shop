@@ -520,6 +520,7 @@ class CommerceAccessSecurityFlowTest {
                                     ai.neargo.shop.product.service.MerchantGoodsSettingsService.class,
                                     ai.neargo.shop.product.service.MerchantShelfQueryService.class,
                                     ai.neargo.shop.product.service.MerchantSpecTemplateService.class,
+                                    ai.neargo.shop.product.service.MerchantGoodsStoreService.class,
                                     OpsService.class,
                                     ai.neargo.shop.user.service.AuthService.class,
                                     ai.neargo.shop.auth.captcha.BizCaptchaService.class,

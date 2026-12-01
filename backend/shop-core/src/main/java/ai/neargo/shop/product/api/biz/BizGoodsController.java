@@ -45,6 +45,7 @@ public class BizGoodsController {
     private final ai.neargo.shop.product.service.MerchantGoodsSettingsService goodsSettings;
     private final ai.neargo.shop.product.service.MerchantShelfQueryService shelfQuery;
     private final ai.neargo.shop.product.service.MerchantSpecTemplateService specTemplates;
+    private final ai.neargo.shop.product.service.MerchantGoodsStoreService goodsStore;
 
     public BizGoodsController(MerchantGoodsService goodsService,
                               ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
@@ -58,7 +59,9 @@ public class BizGoodsController {
                               ai.neargo.shop.product.service.GoodsRevisionService revisionService,
                               ai.neargo.shop.product.service.MerchantGoodsSettingsService goodsSettings,
                               ai.neargo.shop.product.service.MerchantShelfQueryService shelfQuery,
-                              ai.neargo.shop.product.service.MerchantSpecTemplateService specTemplates) {
+                              ai.neargo.shop.product.service.MerchantSpecTemplateService specTemplates,
+                              ai.neargo.shop.product.service.MerchantGoodsStoreService goodsStore) {
+        this.goodsStore = goodsStore;
         this.goodsSettings = goodsSettings;
         this.shelfQuery = shelfQuery;
         this.specTemplates = specTemplates;
@@ -214,7 +217,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PostMapping("/biz/goods/{goodsNo}/stock")
     public GoodsVO stock(@PathVariable String goodsNo, @RequestBody StockReq req) {
-        return goodsService.saveStock(BizContext.requireMerchantNo(), goodsNo,
+        return goodsStore.saveStock(BizContext.requireMerchantNo(), goodsNo,
                 req.skuNo(), req.stock() == null ? 0 : req.stock());
     }
 
@@ -228,7 +231,7 @@ public class BizGoodsController {
     @PostMapping("/biz/goods/{goodsNo}/store-stock")
     public GoodsVO storeStock(@PathVariable String goodsNo, @RequestBody StockReq req) {
         var ctx = BizContext.current();
-        return goodsService.saveStoreStock(ctx.requireMerchantNo(), ctx.currentStoreNo(), goodsNo,
+        return goodsStore.saveStoreStock(ctx.requireMerchantNo(), ctx.currentStoreNo(), goodsNo,
                 req.skuNo(), req.stock() == null ? 0 : req.stock());
     }
 
@@ -362,7 +365,7 @@ public class BizGoodsController {
     @PostMapping("/biz/goods/{goodsNo}/store-price")
     public GoodsVO storePrice(@PathVariable String goodsNo, @RequestBody StorePriceReq req) {
         var ctx = BizContext.current();
-        return goodsService.saveStorePrice(ctx.requireMerchantNo(), ctx.currentStoreNo(), goodsNo,
+        return goodsStore.saveStorePrice(ctx.requireMerchantNo(), ctx.currentStoreNo(), goodsNo,
                 req.skuNo(), req.price(), req.originPrice());
     }
 

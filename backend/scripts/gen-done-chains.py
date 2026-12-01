@@ -23,7 +23,8 @@ STORE = BACK / "shop-store-mybatis/src/main/java/ai/neargo/shop/store"
 # S1 新建的服务（入口判定：Controller 方法体里调到这些类型的字段，就算已迁端点）
 NEW_SERVICES = ["CategoryTreeService", "MerchantSpecDimService", "MerchantSpecValueService", "StandardGoodsService",
                 "StandardGoodsAdminService", "MerchantGoodsQueryService", "MerchantGoodsListService",
-                "MerchantGoodsSettingsService", "MerchantShelfQueryService", "MerchantSpecTemplateService"]
+                "MerchantGoodsSettingsService", "MerchantShelfQueryService", "MerchantSpecTemplateService",
+                "MerchantGoodsStoreService"]
 CONTROLLERS = [
     PRODUCT / "api/biz/BizGoodsController.java",
     PRODUCT / "api/ops/OpsSpuStdController.java",

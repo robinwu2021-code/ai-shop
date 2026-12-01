@@ -41,7 +41,8 @@ class BizGoodsZipPlanTest {
                 mock(ai.neargo.shop.product.service.GoodsRevisionService.class),
                 mock(ai.neargo.shop.product.service.MerchantGoodsSettingsService.class),
                 mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
-                mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class));
+                mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class),
+                mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class));
     }
 
     private static BizGoodsController.ZipPlanReq req(List<BizGoodsController.ZipFileReq> files) {

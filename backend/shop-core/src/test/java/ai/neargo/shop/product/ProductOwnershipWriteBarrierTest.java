@@ -34,17 +34,28 @@ class ProductOwnershipWriteBarrierTest {
     }
 
     @Test void firstStoreStockAndEntityStockCannotWriteUnderOldOwnership() {
-        var gate=mock(StoreOwnershipWritePort.class);var service=frozen(gate);
-        assertThrows(BizException.class,()->service.saveStoreStock("M","S","G","SKU",0));
-        assertThrows(BizException.class,()->service.saveStock("M","G","SKU",0));
+        var gate=mock(StoreOwnershipWritePort.class);frozen(gate);
+        var goods=mock(ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper.class);
+        var store=storeService(goods,gate);
+        assertThrows(BizException.class,()->store.saveStoreStock("M","S","G","SKU",0));
+        assertThrows(BizException.class,()->store.saveStock("M","G","SKU",0));
         verify(gate,times(2)).lockAndCheck("MAIN","M","S");
+        verifyNoInteractions(goods);
     }
 
     @Test void existingDraftAndMetadataUpdatesCannotReviveOldSource() {
         var gate=mock(StoreOwnershipWritePort.class);var service=frozen(gate);
         assertThrows(BizException.class,()->service.publishDraft("M","G",0L));
-        assertThrows(BizException.class,()->service.saveStorePrice("M","S","G","SKU",1L,1L));
+        var goods=mock(ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper.class);
+        assertThrows(BizException.class,()->storeService(goods,gate).saveStorePrice("M","S","G","SKU",1L,1L));
         verify(gate,times(2)).lockAndCheck("MAIN","M","S");
+        verifyNoInteractions(goods);
+    }
+
+    private static ai.neargo.shop.product.service.impl.MerchantGoodsStoreServiceImpl storeService(
+            ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goods, StoreOwnershipWritePort gate) {
+        return new ai.neargo.shop.product.service.impl.MerchantGoodsStoreServiceImpl(
+                new ai.neargo.shop.product.service.impl.GoodsWriteSupport(goods,gate),null,null,null,null,null,null,null);
     }
 
     @Test void payModeAndPresaleSettingsLockBeforeAnyLookup() {
