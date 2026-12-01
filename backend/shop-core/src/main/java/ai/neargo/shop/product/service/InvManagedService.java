@@ -33,6 +33,9 @@ public interface InvManagedService {
     /** 这件商品的生效值 */
     boolean isManaged(PrdGoods g);
 
+    /** 同上，按商品行上的三列判（门店交易库生成实体用） */
+    boolean isManaged(String entityNo, String categoryNo, String invMode);
+
     /**
      * 库存设置页的一行。
      *

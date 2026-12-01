@@ -82,7 +82,8 @@ public class ListingGate {
         }
     }
 
-    private void requireInStore(String merchantNo, String storeNo, String categoryNo) {
+    /** 闸二单独用：保存时先判经营类目（在草稿分支之前），资质留到上架那一刻 */
+    public void requireInStore(String merchantNo, String storeNo, String categoryNo) {
         if (storeNo == null || storeNo.isBlank() || categoryNo == null || categoryNo.isBlank()
                 || !categories.isActive(categoryNo) || storeCategories.categoryNosOf(storeNo).contains(categoryNo)) {
             return;

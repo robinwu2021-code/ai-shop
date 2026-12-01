@@ -103,54 +103,11 @@ public interface MerchantGoodsService {
     void platformRestoreStore(String entityNo, String storeNo);
 
     /**
-     * 新建 / 编辑。
-     *
-     * <p><b>改动后回到待审核</b>：已上架的商品改完标题价格就继续在卖，等于绕开审核。
-     * 一期审核是人工的，这条规则让"改成别的东西再卖"这条路走不通。
-     */
-    GoodsVO save(String merchantNo, SaveCommand cmd);
-
-    /**
-     * 提交审核：{@code DRAFT → AUDITING}（批 D）。
-     *
-     * <p><b>为什么要显式一步</b>：此前是「保存即提审」—— 商家填一半点保存，
-     * 那件半成品立刻进了运营的待审队列，而他自己看到的是「审核中」，
-     * 既不敢改也不知道在等什么。
-     *
-     * <p>已经在审、已过审、已驳回的商品调它<b>无副作用</b>（幂等）：
-     * 端上重复点击是常态，报错只会让商家以为提交失败。
-     */
-    /**
-     * 发布草稿（双版本，TDD §3.3）。审核关：原子换版；审核开：提交待审、
-     * 线上继续卖旧版。无草稿 → BAD_REQUEST；基版过期 → GOODS_DRAFT_STALE(80018)。
-     *
-     * <p>{@code confirmVersion}：冲突后的**唯一出路之一**（另一条是 {@link #discardDraft}）。
-     * 线上的 version 每次 UPDATE 都会增 —— 商家自己下架再上架、生鲜每天改一次截单，
-     * 都会让草稿基版过期；没有出路的话草稿从此永远发不出去。预览接口把**此刻线上的
-     * version** 随差异一起下发，商家在差异页看过「以此刻线上为基准」的完整 diff 后
-     * 显式确认，端上把那个数原样带回来 —— 对得上才放行；确认之后线上又变了照样拒。
-     * <b>确认发布不改变在售态</b>：运营强制下架过的商品，发完内容仍是下架的。
-     */
-    GoodsVO publishDraft(String merchantNo, String goodsNo, Long confirmVersion);
-
-    /**
-     * 放弃草稿：物理删草稿行，线上一个字节不动。冲突后的另一条出路 ——
-     * 「以线上最新版为准重新编辑」。<b>幂等</b>：没有草稿时直接返回线上版，
-     * 重复点击是常态，报错只会让商家以为没放弃成。
-     */
-    GoodsVO discardDraft(String merchantNo, String goodsNo);
-
-    /** 发布预览：草稿 dry-run 烘焙后与线上的字段级差异（含会被拦的档位清单） */
-    ai.neargo.shop.product.dto.PublishPreviewVO publishPreview(String merchantNo, String goodsNo);
-
-    /**
      * 审核员的草稿审阅视图：与商家发布确认页**同一份 diff**（buildPreview 共用）——
      * 审核开着时线上照卖旧版，不看这份的话审核员批准的是自己没看过的版本。
      * 只认 SUBMITTED；无草稿返回 {@code null}（老链路的内容审核，常态）。
      */
     ai.neargo.shop.product.dto.PublishPreviewVO draftPreviewForOps(String goodsNo);
-
-    GoodsVO submitForAudit(String merchantNo, String goodsNo);
 
     /**
      * 平台审核商品（P-3.2.2）。<b>不带 merchantNo</b> —— 运营审的是全平台的商品。

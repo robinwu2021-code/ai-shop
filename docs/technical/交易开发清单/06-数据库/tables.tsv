@@ -251,7 +251,7 @@ prd_goods_revision	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_
 prd_sales_quota	product(n_trade_full)	n_trade	是				P1	store.mapper.CatalogMappers.SalesQuotaMapper
 prd_sellable_rule	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.SellRuleMapper store.mapper.CatalogMappers.SellableRuleMapper
 prd_service_definition	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.ServiceDefinitionMapper store.mapper.GoodsMappers.ServiceDefinitionMapper
-prd_sku	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_sku	P1	product.mapper.ProductMappers.SkuMapper store.mapper.GoodsMappers.SkuMapper
+prd_sku	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_sku	P1	product.mapper.ProductMappers.SkuMapper product.mapper.SkuSqlMapper store.mapper.GoodsMappers.SkuMapper
 prd_sku_barcode	product(n_trade_full)	n_trade	是	新建	门店交易库	prd_sku_barcode	P1	store.mapper.GoodsMappers.SkuBarcodeMapper
 prd_spec_dim	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_spec_dim	P1	product.mapper.ProductMappers.SpecDimMapper store.mapper.SpecMappers.SpecDimMapper
 prd_spec_usage	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.SpecUsageMapper store.mapper.SpecMappers.SpecUsageMapper
@@ -262,7 +262,7 @@ prd_stock_restore	main(n_platform)		否	退役		两套库存间的同步 / 对�
 prd_stock_sync_log	main(n_platform)		否	退役		两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	product.mapper.ProductMappers.StockSyncLogMapper
 prd_store_catalog	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_store_catalog	P1	product.mapper.ProductMappers.StoreCatalogMapper store.mapper.CatalogMappers.StoreCatalogMapper
 prd_store_category	product(n_trade_full),trade(n_trade_full)	n_trade	是				P1	merchant.mapper.MerchantMappers.MchStoreCategoryMapper product.mapper.ProductMappers.EntityCategoryInvMapper store.mapper.CatalogMappers.StoreCategoryMapper
-prd_store_sku	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.SkuMapper product.mapper.ProductMappers.StoreSkuMapper product.mapper.StoreSkuSqlMapper store.mapper.CatalogMappers.StoreSkuMapper
+prd_store_sku	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.SkuMapper product.mapper.ProductMappers.StoreSkuMapper product.mapper.SkuSqlMapper product.mapper.StoreSkuSqlMapper store.mapper.CatalogMappers.StoreSkuMapper
 prd_store_stock_sync	main(n_platform)		否	退役		两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	product.mapper.ProductMappers.StoreStockSyncMapper
 prd_topic	memberMarketing(n_member)	n_member	是	改归属	会员营销库	prd_topic	R2f	product.mapper.ProductMappers.TopicMapper
 prd_topic_goods	memberMarketing(n_member)	n_member	是	改归属	会员营销库	prd_topic_goods	R2f	product.mapper.ProductMappers.TopicGoodsMapper

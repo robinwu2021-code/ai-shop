@@ -19,7 +19,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 ## 2 Mapper 清单（69）
 
-处置：已完成 38；新建 2；替换为生成版 18；替换（收为一个） 7；移到基座并替换 4。明细（实体全名、继承、唯一键、状态列、JSON 列、现有类）：[mappers.tsv](mappers.tsv)。
+处置：已完成 38；新建 2；替换为生成版 17；替换（收为一个） 8；移到基座并替换 4。明细（实体全名、继承、唯一键、状态列、JSON 列、现有类）：[mappers.tsv](mappers.tsv)。
 
 ### 商品（10）
 
@@ -32,7 +32,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `prd_goods` | `PrdGoods` | `GoodsMappers.GoodsMapper` | product | 49 | uk_goods_no | 替换为生成版 |
 | `prd_goods_revision` | `PrdGoodsRevision` | `GoodsMappers.GoodsRevisionMapper` | product | 14 | uk_goods_revision | 替换（收为一个） |
 | `prd_service_definition` | `PrdServiceDefinition` | `GoodsMappers.ServiceDefinitionMapper` | product | 16 | uk_prd_service_definition_version 等 2 个 | 替换为生成版 |
-| `prd_sku` | `PrdSku` | `GoodsMappers.SkuMapper` | product | 26 | uk_entity_sku_market 等 2 个 | 替换为生成版 |
+| `prd_sku` | `PrdSku` | `GoodsMappers.SkuMapper` | product | 26 | uk_entity_sku_market 等 2 个 | 替换（收为一个） |
 | `prd_sku_barcode` | `PrdSkuBarcode` | `GoodsMappers.SkuBarcodeMapper` | product | 10 | uk_prd_sku_barcode_entity_no_barcode | 已完成 |
 | `prd_standard_goods` | `PrdStandardGoods` | `GoodsMappers.StandardGoodsMapper` | product | 13 | uk_spu_std_barcode 等 2 个 | 已完成 |
 
@@ -197,7 +197,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 ## 4 现有服务 → 目标 Mapper（迁移依赖）
 
-现有服务里直接碰交易表的 351 个；重写时它们要改用的目标 Mapper 与要搬走的旧表见 [service-migration.tsv](service-migration.tsv)。按目标 Mapper 看（被多少个现有服务依赖，即迁移面）：
+现有服务里直接碰交易表的 358 个；重写时它们要改用的目标 Mapper 与要搬走的旧表见 [service-migration.tsv](service-migration.tsv)。按目标 Mapper 看（被多少个现有服务依赖，即迁移面）：
 
 | 目标 Mapper | 表 | 依赖它的现有服务数 | 其中最大的 |
 |---|---|---:|---|
@@ -206,22 +206,22 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `OrderMappers.OrderMapper` | `ord_order` | 71 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`MerchantOrderServiceImpl`(1674) |
 | `AfterSaleMappers.AfterSaleMapper` | `ord_after_sale` | 59 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`AfterSaleServiceImpl`(2038) |
 | `PaymentMappers.PaymentMapper` | `ord_payment` | 57 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`MerchantOrderServiceImpl`(1674) |
-| `GoodsMappers.GoodsMapper` | `prd_goods` | 49 | `MerchantGoodsServiceImpl`(3554)、`SpecLibraryServiceImpl`(1529)、`GoodsServiceImpl`(1019) |
+| `GoodsMappers.GoodsMapper` | `prd_goods` | 53 | `MerchantGoodsServiceImpl`(3406)、`SpecLibraryServiceImpl`(1529)、`GoodsServiceImpl`(1019) |
 | `FulfillmentMappers.FulfillmentMapper` | `ord_fulfillment` | 48 | `OrderServiceImpl`(5802)、`AfterSaleServiceImpl`(2038)、`MerchantOrderServiceImpl`(1674) |
+| `GoodsMappers.SkuMapper` | `prd_sku` | 38 | `MerchantGoodsServiceImpl`(3406)、`SpecLibraryServiceImpl`(1529)、`ConfigRevisionServiceImpl`(1045) |
 | `ChannelMappers.OrderMapper` | `chn_order` | 35 | `CheckoutServiceImpl`(2047)、`MerchantOrderServiceImpl`(1674)、`IndustryFulfillmentServiceImpl`(1280) |
-| `GoodsMappers.SkuMapper` | `prd_sku` | 35 | `MerchantGoodsServiceImpl`(3554)、`SpecLibraryServiceImpl`(1529)、`ConfigRevisionServiceImpl`(1045) |
-| `CatalogMappers.StoreSkuMapper` | `prd_store_sku` | 31 | `MerchantGoodsServiceImpl`(3554)、`SpecLibraryServiceImpl`(1529)、`GoodsServiceImpl`(1019) |
+| `CatalogMappers.StoreSkuMapper` | `prd_store_sku` | 35 | `MerchantGoodsServiceImpl`(3406)、`SpecLibraryServiceImpl`(1529)、`GoodsServiceImpl`(1019) |
 | `AfterSaleMappers.AfterSaleItemMapper` | `ord_after_sale_item` | 23 | `CheckoutServiceImpl`(2047)、`KitchenTaskServiceImpl`(1851)、`IndustryFulfillmentServiceImpl`(1280) |
 | `VisitMappers.VisitLineMapper` | `ord_visit_line` | 21 | `KitchenTaskServiceImpl`(1851)、`DiningOrderServiceImpl`(1732)、`CheckServiceImpl`(1693) |
 | `QuoteMappers.PriceQuoteAllocationMapper` | `ord_price_quote_allocation` | 19 | `PointsOrderPlacementCoordinatorImpl`(675)、`StoreOrderServiceImpl`(599)、`EntitlementServiceOrderServiceImpl`(431) |
 | `ChannelMappers.ResourceMappingMapper` | `chn_resource_mapping` | 14 | `ChannelRedemptionServiceImpl`(1392)、`ChannelAvailabilityServiceImpl`(1057)、`ConfigRevisionServiceImpl`(1045) |
 | `AfterSaleMappers.RefundObligationMapper` | `ord_refund_obligation` | 14 | `CheckoutServiceImpl`(2047)、`ManualServiceAdmissionServiceImpl`(1203)、`ChannelAfterSaleServiceImpl`(1158) |
 | `SpecMappers.SpecDimMapper` | `prd_spec_dim` | 14 | `SpecLibraryServiceImpl`(1529)、`ConfigRevisionServiceImpl`(1045)、`RecipeServiceImpl`(579) |
+| `CatalogMappers.StockLockMapper` | `prd_stock_lock` | 14 | `MerchantGoodsServiceImpl`(3406)、`ExecutionStockRetentionCoordinatorImpl`(765)、`StockPortImpl`(631) |
 | `QuoteMappers.PriceQuoteMapper` | `ord_price_quote` | 13 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`GroupServiceImpl`(1245) |
-| `CatalogMappers.StockLockMapper` | `prd_stock_lock` | 13 | `MerchantGoodsServiceImpl`(3554)、`ExecutionStockRetentionCoordinatorImpl`(765)、`StockPortImpl`(631) |
 | `OrderMappers.CartMapper` | `ord_cart` | 11 | `KitchenTaskServiceImpl`(1851)、`DiningOrderServiceImpl`(1732)、`CheckServiceImpl`(1693) |
 | `SpecMappers.SpecValueMapper` | `prd_spec_value` | 11 | `SpecLibraryServiceImpl`(1529)、`ConfigRevisionServiceImpl`(1045)、`RecipeServiceImpl`(579) |
-| `CatalogMappers.CatalogItemMapper` | `prd_catalog_item` | 10 | `MerchantGoodsServiceImpl`(3554)、`GoodsServiceImpl`(1019)、`GoodsQueryPortImpl`(598) |
+| `CatalogMappers.CatalogItemMapper` | `prd_catalog_item` | 10 | `MerchantGoodsServiceImpl`(3406)、`GoodsServiceImpl`(1019)、`GoodsQueryPortImpl`(598) |
 | `BookingMappers.BookingUnitMapper` | `rsv_booking_unit` | 10 | `PersonnelServiceImpl`(561)、`ResourceCommandServiceImpl`(534)、`ResourceBookingServiceImpl`(471) |
 | `ChannelMappers.AccountMapper` | `chn_account` | 9 | `ChannelAuthorizationServiceImpl`(1016)、`ChannelConnectionServiceImpl`(769)、`CatalogPersistence`(679) |
 | `BookingMappers.ResourceBucketMapper` | `rsv_resource_bucket` | 9 | `PersonnelServiceImpl`(561)、`ResourceBookingServiceImpl`(471)、`ScheduleServiceImpl`(358) |
@@ -236,14 +236,14 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `ChannelMappers.ConnectionMapper` | `chn_connection` | 5 | `ChannelConnectionServiceImpl`(769)、`CatalogPersistence`(679)、`IndustryChannelOrderStore`(626) |
 | `CommunityMappers.PickupPointMapper` | `cmt_pickup_point` | 5 | `CommunityAdminServiceImpl`(1601)、`CommunityServiceImpl`(822)、`CommunityQueryPortImpl`(250) |
 | `OrderMappers.CartItemMapper` | `ord_cart_item` | 5 | `OrderServiceImpl`(5802)、`CheckCartServiceImpl`(1195)、`DiningChannelSourceStore`(826) |
+| `GoodsMappers.ServiceDefinitionMapper` | `prd_service_definition` | 5 | `MerchantGoodsServiceImpl`(3406)、`ServiceDefinitionPortImpl`(308)、`MerchantGoodsView`(178) |
 | `CatalogMappers.StoreCatalogMapper` | `prd_store_catalog` | 5 | `CatalogServiceImpl`(798)、`MenuServiceImpl`(590)、`StoreSalesCatalogServiceImpl`(279) |
 | `BookingMappers.ScheduleRuleMapper` | `rsv_schedule_rule` | 5 | `ResourceBookingServiceImpl`(471)、`ResourceAdmissionServiceImpl`(241)、`ResourceCandidatesPortImpl`(217) |
 | `FulfillmentMappers.ExecutionMapper` | `ord_execution` | 4 | `OrderServiceImpl`(5802)、`ManualServiceAdmissionServiceImpl`(1203)、`ServiceExecutionServiceImpl`(820) |
 | `QuoteMappers.PriceQuoteLineMapper` | `ord_price_quote_line` | 4 | `StoreOrderServiceImpl`(599)、`PricingQuoteServiceImpl`(359)、`StoreOrderSettlementServiceImpl`(282) |
 | `GoodsMappers.BundleChoiceMapper` | `prd_bundle_choice` | 4 | `ConfigRevisionServiceImpl`(1045)、`ModifierServiceImpl`(297)、`BundleServiceImpl`(276) |
-| `GoodsMappers.GoodsRevisionMapper` | `prd_goods_revision` | 4 | `MerchantGoodsServiceImpl`(3554)、`MerchantGoodsView`(178)、`RetailProductSourcePortImpl`(148) |
-| `GoodsMappers.ServiceDefinitionMapper` | `prd_service_definition` | 4 | `MerchantGoodsServiceImpl`(3554)、`ServiceDefinitionPortImpl`(308)、`MerchantGoodsView`(178) |
-| `CatalogMappers.StoreCategoryMapper` | `prd_store_category` | 4 | `MenuCompositionSource`(363)、`InvManagedServiceImpl`(343)、`StoreCategoryServiceImpl`(322) |
+| `GoodsMappers.GoodsRevisionMapper` | `prd_goods_revision` | 4 | `MerchantGoodsServiceImpl`(3406)、`MerchantGoodsView`(178)、`RetailProductSourcePortImpl`(148) |
+| `CatalogMappers.StoreCategoryMapper` | `prd_store_category` | 4 | `MenuCompositionSource`(363)、`InvManagedServiceImpl`(352)、`StoreCategoryServiceImpl`(322) |
 | `ChannelMappers.CatalogScopeMapper` | `chn_catalog_scope` | 3 | `ChannelAvailabilityServiceImpl`(1057)、`CatalogPersistence`(679)、`ChannelStatisticsServiceImpl`(239) |
 | `GoodsMappers.FulfillmentRequirementMapper` | `prd_fulfillment_requirement` | 3 | `ServiceDefinitionPortImpl`(308)、`StationServiceImpl`(245)、`StationPublicationSource`(72) |
 | `OrderMappers.BusinessDayMapper` | `ord_business_day` | 2 | `BusinessCloseServiceImpl`(1317)、`DiningReportFactsPortAdapter`(219) |

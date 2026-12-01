@@ -29,7 +29,6 @@ class BizGoodsZipPlanTest {
 
     private BizGoodsController controller() {
         return new BizGoodsController(
-                mock(ai.neargo.shop.product.service.MerchantGoodsService.class),
                 mock(ai.neargo.shop.product.service.CategoryTreeService.class),
                 vision,
                 mock(ai.neargo.shop.product.service.StandardGoodsService.class),
@@ -43,7 +42,8 @@ class BizGoodsZipPlanTest {
                 mock(ai.neargo.shop.product.service.MerchantShelfQueryService.class),
                 mock(ai.neargo.shop.product.service.MerchantSpecTemplateService.class),
                 mock(ai.neargo.shop.product.service.MerchantGoodsStoreService.class),
-                mock(ai.neargo.shop.product.service.MerchantGoodsToggleService.class));
+                mock(ai.neargo.shop.product.service.MerchantGoodsToggleService.class),
+                mock(ai.neargo.shop.product.service.MerchantGoodsEditService.class));
     }
 
     private static BizGoodsController.ZipPlanReq req(List<BizGoodsController.ZipFileReq> files) {

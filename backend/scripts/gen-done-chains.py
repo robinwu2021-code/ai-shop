@@ -24,7 +24,8 @@ STORE = BACK / "shop-store-mybatis/src/main/java/ai/neargo/shop/store"
 NEW_SERVICES = ["CategoryTreeService", "MerchantSpecDimService", "MerchantSpecValueService", "StandardGoodsService",
                 "StandardGoodsAdminService", "MerchantGoodsQueryService", "MerchantGoodsListService",
                 "MerchantGoodsSettingsService", "MerchantShelfQueryService", "MerchantSpecTemplateService",
-                "MerchantGoodsStoreService", "MerchantGoodsToggleService"]
+                "MerchantGoodsStoreService", "MerchantGoodsToggleService",
+                "MerchantGoodsEditService"]
 CONTROLLERS = [
     PRODUCT / "api/biz/BizGoodsController.java",
     PRODUCT / "api/ops/OpsSpuStdController.java",

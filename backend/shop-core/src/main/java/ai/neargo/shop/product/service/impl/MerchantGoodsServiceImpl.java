@@ -645,7 +645,7 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
 
     // ---------------------------------------------------------------- 保存
 
-    @Override
+    /** 过渡：只剩运营过审换版（swapFromDraft）在用，W4 迁走后删除；商家保存走 MerchantGoodsEditService */
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public GoodsVO save(String merchantNo, SaveCommand cmd) {
         lockOwnership(merchantNo, BizContext.current().currentStoreNo());
@@ -1071,76 +1071,6 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
                 cmd.entrySource());
         // 线上不动，回的是线上版 —— 端上编辑页读草稿另有入口（发布链路那一步）
         return toVO(live);
-    }
-
-    @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public GoodsVO publishDraft(String merchantNo, String goodsNo, Long confirmVersion) {
-        lockOwnership(merchantNo, BizContext.current().currentStoreNo());
-        PrdGoods live = mine(merchantNo, goodsNo);
-        ai.neargo.shop.store.entity.PrdGoodsRevision draft = revisions.draft(goodsNo);
-        if (draft == null) {
-            // 没草稿没什么可发布 —— 这不是错误路径的兜底，是端上按钮态漏了
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        /*
-         * 冲突检查：草稿基于的那一版线上被人改过（运营强改/多端编辑，
-         * 也包括商家**自己**的 toggle / 改截单 —— version 每次 UPDATE 都增）→ 拒。
-         * 静默覆盖的话，运营刚做的强制处置会被商家一次发布洗掉，而且双方都不知道。
-         *
-         * <p><b>出路</b>（没有出路的话，生鲜商家每天改截单就把自己的草稿锁死了）：
-         * 预览接口把此刻线上的 version 随差异一起下发；商家看过「以此刻线上为基准」
-         * 的完整 diff 后显式确认，端上原样带回 —— **对得上此刻的 version 才放行**，
-         * 确认之后线上又变了照样拒（等值比较天然做到）。另一条出路是 discardDraft。
-         */
-        boolean stale =
-                draft.getBaseGoodsVersion() != null && !draft.getBaseGoodsVersion().equals(live.getVersion());
-        if (stale && !live.getVersion().equals(confirmVersion)) {
-            throw BizException.of(ErrorCode.GOODS_DRAFT_STALE);
-        }
-        if (stale) {
-            // 确认过的冲突就地重新基线：审核开时草稿还要活到过审那一刻，
-            // 行上记录的「基于哪一版」应当反映商家确认过的这一版
-            draft.setBaseGoodsVersion(live.getVersion());
-        }
-        if (auditRequired()) {
-            /*
-             * 审核开：**线上继续卖旧版** —— 这正是双版本对 V247 的全部改进。
-             * 过审回调里换版（见 audit 方法的草稿分支）。
-             *
-             * ★ **待审状态记在草稿行上（SUBMITTED），live 行一个字节不动。**
-             * 第一版把 live 的 audit_status 置成 AUDITING 好让它「零改动」进审核队列 ——
-             * 而买家列表、详情、下单快照全都要求 APPROVED：审核期间旧版不是「继续卖」，
-             * 是从买家那边整件消失。待审队列与看板改成同时认 SUBMITTED 草稿。
-             */
-            draft.setStatus(PrdGoodsRevision.SUBMITTED);
-            revisions.updateDraft(draft);
-            return toVO(live);
-        }
-        return swapFromDraft(live, draft, merchantNo);
-    }
-
-    @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public GoodsVO discardDraft(String merchantNo, String goodsNo) {
-        lockOwnership(merchantNo, BizContext.current().currentStoreNo());
-        // mine() 先核归属 —— 草稿按 goods_no 查，不核的话拿别家的单号也删得掉
-        PrdGoods live = mine(merchantNo, goodsNo);
-        // 幂等：purge 对不存在的行是 0 行 no-op，重复点「放弃」不该报错
-        // 留在历史里、标为已放弃（批次 2-f）；没有草稿时是 no-op
-        revisions.discardDraft(live.getGoodsNo());
-        return toVO(live);
-    }
-
-    @Override
-    public ai.neargo.shop.product.dto.PublishPreviewVO publishPreview(
-            String merchantNo, String goodsNo) {
-        PrdGoods live = mine(merchantNo, goodsNo);
-        ai.neargo.shop.store.entity.PrdGoodsRevision draft = revisions.draft(goodsNo);
-        if (draft == null) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        return buildPreview(live, draft);
     }
 
     @Override
@@ -2790,84 +2720,6 @@ public class MerchantGoodsServiceImpl implements MerchantGoodsService {
         events.publish(
                 new ai.neargo.shop.spi.product.ProductEvents.GoodsOnSaleChanged(
                         g.getGoodsNo(), g.getEntityNo(), onSale, skuNos));
-    }
-
-    @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public GoodsVO submitForAudit(String merchantNo, String goodsNo) {
-        lockOwnership(merchantNo, BizContext.current().currentStoreNo());
-        PrdGoods g = mine(merchantNo, goodsNo);
-        /*
-         * 只有草稿会动。已在审 / 已过审 / 已驳回调它**什么都不做**，不报错 ——
-         * 端上重复点击是常态，一个「状态不允许」只会让商家以为提交失败又点一次。
-         */
-        if (DRAFT.equals(g.getAuditStatus())) {
-            /*
-             * 禁售词前置校验（商品①）。**拦在进队列之前**。
-             *
-             * 此前只有事后驳回：带违禁词的标题会进审核队列、占一个审核员的时间、
-             * 再被驳回，而商家隔几天才知道要改哪个字。
-             * 2026-09-03 线上 194 件卡在审核里，而这条链的入口没有任何前置检查。
-             *
-             * 报错**点名那个词**：驳回理由是人手写的一句话，商家读完常常还是
-             * 不知道改哪儿；而「标题里的『XX』不能用」他当场就能改。
-             */
-            /*
-             * 建品规则（商品①）。**与禁售词同一个时刻校验** ——
-             * 都是「拦在进审核队列之前」，报错都当场说清该改什么。
-             *
-             * 三条默认都是关的（等于今天的行为）：一旦打开，命中的存量商品
-             * 下次提审全会被拦，而平台上正有 194 件卡在审核里。
-             */
-            var policy = productPolicy.current();
-            if (policy.requireCover() && (g.getCover() == null || g.getCover().isBlank())) {
-                throw BizException.of(ErrorCode.GOODS_COVER_REQUIRED);
-            }
-            String title = g.getTitle() == null ? "" : g.getTitle().strip();
-            if (policy.titleMinLength() > 0 && title.length() < policy.titleMinLength()) {
-                throw BizException.of(ErrorCode.GOODS_TITLE_TOO_SHORT, policy.titleMinLength());
-            }
-            if (policy.titleMaxLength() > 0 && title.length() > policy.titleMaxLength()) {
-                throw BizException.of(ErrorCode.GOODS_TITLE_TOO_LONG, policy.titleMaxLength());
-            }
-            bannedWords
-                    .firstHit(g.getTitle())
-                    .ifPresent(
-                            hit -> {
-                                throw hit.reason() == null || hit.reason().isBlank()
-                                        ? BizException.of(
-                                                ErrorCode.GOODS_TITLE_BANNED_WORD, hit.word())
-                                        : BizException.of(
-                                                ErrorCode.GOODS_TITLE_BANNED_WORD_REASON,
-                                                hit.word(),
-                                                hit.reason());
-                            });
-            if (!auditRequired()) {
-                // 免审：提交即编译上架。编译失败（80017）直接抛给商家 ——
-                // 他就在屏幕前，逐条点名比留一个「审核中」的假状态有用。准入同理：当场拒
-                requireListable(merchantNo, listingStoreOf(g), g.getCategoryNo());
-                bakeForPublish(g);
-                g.setAuditStatus(APPROVED);
-                g.setOnSale(true);
-                g.setPendingOnSale(false);
-                log.info(
-                        "[免审] goods.audit=off，提交即过审上架：goods={} merchant={}",
-                        g.getGoodsNo(),
-                        merchantNo);
-                updateGoods(g);
-                onSaleSideEffects(g, true);
-                return toVO(g);
-            }
-            g.setAuditStatus(AUDITING);
-            /*
-             * **提交审核就是「我要卖它」**，把意向记下（V247）。
-             * 新品此前没有任何地方表达过这件事：on_sale 一直是 false，
-             * 过审后仍是 false，于是他提交完以为在卖了，其实一件也卖不出去。
-             */
-            g.setPendingOnSale(true);
-            updateGoods(g);
-        }
-        return toVO(g);
     }
 
     /** 当前门店给这些 SKU 单独定过的价。没定过的不出现 —— 调用方据此显示「同主体价」 */

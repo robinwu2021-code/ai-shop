@@ -26,11 +26,12 @@ class ProductOwnershipWriteBarrierTest {
     }
 
     @Test void newProductDraftCannotWriteAfterClaimFreeze() {
-        var gate=mock(StoreOwnershipWritePort.class);var service=frozen(gate);
+        var gate=mock(StoreOwnershipWritePort.class);frozen(gate);
+        var goods=mock(ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper.class);
         var command=mock(MerchantGoodsService.SaveCommand.class);
-        assertThrows(BizException.class,()->service.save("M",command));
+        assertThrows(BizException.class,()->editService(goods,gate).save("M",command));
         verify(gate).lockAndCheck("MAIN","M","S");
-        verifyNoInteractions(command);
+        verifyNoInteractions(command,goods);
     }
 
     @Test void firstStoreStockAndEntityStockCannotWriteUnderOldOwnership() {
@@ -44,12 +45,19 @@ class ProductOwnershipWriteBarrierTest {
     }
 
     @Test void existingDraftAndMetadataUpdatesCannotReviveOldSource() {
-        var gate=mock(StoreOwnershipWritePort.class);var service=frozen(gate);
-        assertThrows(BizException.class,()->service.publishDraft("M","G",0L));
+        var gate=mock(StoreOwnershipWritePort.class);frozen(gate);
         var goods=mock(ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper.class);
+        assertThrows(BizException.class,()->editService(goods,gate).publishDraft("M","G",0L));
         assertThrows(BizException.class,()->storeService(goods,gate).saveStorePrice("M","S","G","SKU",1L,1L));
         verify(gate,times(2)).lockAndCheck("MAIN","M","S");
         verifyNoInteractions(goods);
+    }
+
+    private static ai.neargo.shop.product.service.impl.MerchantGoodsEditServiceImpl editService(
+            ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goods, StoreOwnershipWritePort gate) {
+        var writes=new ai.neargo.shop.product.service.impl.GoodsWriteSupport(goods,gate);
+        var engine=new ai.neargo.shop.product.service.impl.GoodsSaveEngine(writes,goods,null,null,null,null,null,null,null,null,null);
+        return new ai.neargo.shop.product.service.impl.MerchantGoodsEditServiceImpl(engine,writes,null,null,null,null,null,null,null,null,null,null);
     }
 
     private static ai.neargo.shop.product.service.impl.MerchantGoodsStoreServiceImpl storeService(

@@ -88,6 +88,15 @@ public class InvManagedServiceImpl implements InvManagedService {
         return effective(g, categoryRows(g.getEntityNo()));
     }
 
+    @Override
+    public boolean isManaged(String entityNo, String categoryNo, String invMode) {
+        PrdGoods g = new PrdGoods();
+        g.setEntityNo(entityNo);
+        g.setCategoryNo(categoryNo);
+        g.setInvMode(invMode);
+        return isManaged(g);
+    }
+
     private boolean effective(PrdGoods g, Map<String, Boolean> rows) {
         String mode = g.getInvMode();
         if (PrdGoods.INV_ON.equals(mode)) {

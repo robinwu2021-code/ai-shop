@@ -31,7 +31,6 @@ import java.util.Map;
 @RestController
 public class BizGoodsController {
 
-    private final MerchantGoodsService goodsService;
     /** 规格库：商家自定义规格落在这里（V195 的 MERCHANT 覆盖层） */
     private final ai.neargo.shop.product.service.SpecLibraryService specLibrary;
     private final ai.neargo.shop.product.service.MerchantSpecDimService merchantSpecDims;
@@ -47,9 +46,9 @@ public class BizGoodsController {
     private final ai.neargo.shop.product.service.MerchantSpecTemplateService specTemplates;
     private final ai.neargo.shop.product.service.MerchantGoodsStoreService goodsStore;
     private final ai.neargo.shop.product.service.MerchantGoodsToggleService goodsToggle;
+    private final ai.neargo.shop.product.service.MerchantGoodsEditService goodsEdit;
 
-    public BizGoodsController(MerchantGoodsService goodsService,
-                              ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
+    public BizGoodsController(ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
                               ai.neargo.shop.spi.product.GoodsVisionPort vision,
                               ai.neargo.shop.product.service.StandardGoodsService spuStdService,
                               ai.neargo.shop.product.service.SpecLibraryService specLibrary,
@@ -62,7 +61,9 @@ public class BizGoodsController {
                               ai.neargo.shop.product.service.MerchantShelfQueryService shelfQuery,
                               ai.neargo.shop.product.service.MerchantSpecTemplateService specTemplates,
                               ai.neargo.shop.product.service.MerchantGoodsStoreService goodsStore,
-                              ai.neargo.shop.product.service.MerchantGoodsToggleService goodsToggle) {
+                              ai.neargo.shop.product.service.MerchantGoodsToggleService goodsToggle,
+                              ai.neargo.shop.product.service.MerchantGoodsEditService goodsEdit) {
+        this.goodsEdit = goodsEdit;
         this.goodsToggle = goodsToggle;
         this.goodsStore = goodsStore;
         this.goodsSettings = goodsSettings;
@@ -74,7 +75,6 @@ public class BizGoodsController {
         this.specLibrary = specLibrary;
         this.merchantSpecDims = merchantSpecDims;
         this.merchantSpecValues = merchantSpecValues;
-        this.goodsService = goodsService;
         this.categoryTrees = categoryTrees;
         this.vision = vision;
         this.spuStdService = spuStdService;
@@ -154,7 +154,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/goods/save")
     public GoodsVO save(@RequestBody SaveGoodsReq req) {
-        return goodsService.save(BizContext.requireMerchantNo(), new MerchantGoodsService.SaveCommand(
+        return goodsEdit.save(BizContext.requireMerchantNo(), new MerchantGoodsService.SaveCommand(
                 req.goodsNo(), req.title(), req.subtitle(),
                 req.titleI18n(), req.subtitleI18n(), req.categoryNo(),
                 req.cover(), req.images(),
@@ -255,7 +255,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @GetMapping("/biz/goods/{goodsNo}/publish-preview")
     public ai.neargo.shop.product.dto.PublishPreviewVO publishPreview(@PathVariable String goodsNo) {
-        return goodsService.publishPreview(BizContext.requireMerchantNo(), goodsNo);
+        return goodsEdit.publishPreview(BizContext.requireMerchantNo(), goodsNo);
     }
 
     /**
@@ -308,7 +308,7 @@ public class BizGoodsController {
     @PostMapping("/biz/goods/{goodsNo}/publish")
     public GoodsVO publishDraft(@PathVariable String goodsNo,
                                 @RequestBody(required = false) PublishReq req) {
-        return goodsService.publishDraft(BizContext.requireMerchantNo(), goodsNo,
+        return goodsEdit.publishDraft(BizContext.requireMerchantNo(), goodsNo,
                 req == null ? null : req.confirmVersion());
     }
 
@@ -322,7 +322,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/goods/{goodsNo}/draft/discard")
     public GoodsVO discardDraft(@PathVariable String goodsNo) {
-        return goodsService.discardDraft(BizContext.requireMerchantNo(), goodsNo);
+        return goodsEdit.discardDraft(BizContext.requireMerchantNo(), goodsNo);
     }
 
     /**
@@ -339,7 +339,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/goods/{goodsNo}/submit")
     public GoodsVO submit(@PathVariable String goodsNo) {
-        return goodsService.submitForAudit(BizContext.requireMerchantNo(), goodsNo);
+        return goodsEdit.submitForAudit(BizContext.requireMerchantNo(), goodsNo);
     }
 
     /**

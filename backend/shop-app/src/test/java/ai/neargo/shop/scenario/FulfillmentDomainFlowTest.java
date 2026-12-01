@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FulfillmentDomainFlowTest {
 
     @Autowired
-    private MerchantGoodsService goodsService;
+    private ai.neargo.shop.product.service.MerchantGoodsEditService goodsService;
 
     @Autowired
     private SelfOperatedService selfOperated;
