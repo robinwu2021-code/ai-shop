@@ -1633,6 +1633,57 @@ class CategoryTreeFlowTest {
     }
 
     @Test
+    @DisplayName("自建维度：列表带值与配额；改名生效，禁用词与平台同名被拒，别家的不能动（重构 S1 锁行为）")
+    void merchantDimListAndRename() throws Exception {
+        String biz = merchant("13700008931", "自建维度锁行为店");
+        String dimBody = mvc().perform(post("/biz/spec-dims").header("Authorization", "Bearer " + biz)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"锁行为口感\",\"labels\":[\"脆\",\"软\",\" \"]}"))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.options.length()").value(2))
+                .andReturn().getResponse().getContentAsString();
+        String dimNo = json.readTree(dimBody).get("data").get("templateNo").asString();
+
+        // 同名再建：复用自己那一个，不造第二个
+        mvc().perform(post("/biz/spec-dims").header("Authorization", "Bearer " + biz)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"锁行为口感\"}"))
+                .andExpect(jsonPath("$.data.templateNo").value(dimNo));
+
+        mvc().perform(get("/biz/my-spec-dims").header("Authorization", "Bearer " + biz))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].dimNo").value(dimNo))
+                .andExpect(jsonPath("$.data[0].name").value("锁行为口感"))
+                .andExpect(jsonPath("$.data[0].valueCount").value(2))
+                .andExpect(jsonPath("$.data[0].usedCount").value(0))
+                .andExpect(jsonPath("$.data[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data[0].dimUsed").value(1))
+                .andExpect(jsonPath("$.data[0].dimQuota").value(10))
+                .andExpect(jsonPath("$.data[0].valueQuota").value(20))
+                .andExpect(jsonPath("$.data[0].values[0].label").value("脆"))
+                .andExpect(jsonPath("$.data[0].values[1].label").value("软"));
+
+        mvc().perform(post("/biz/my-spec-dims/" + dimNo + "/rename").header("Authorization", "Bearer " + biz)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"锁行为脆度\"}"))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.dimNo").value(dimNo))
+                .andExpect(jsonPath("$.data.name").value("锁行为脆度"))
+                .andExpect(jsonPath("$.data.scope").value("MERCHANT"));
+        mvc().perform(post("/biz/my-spec-dims/" + dimNo + "/rename").header("Authorization", "Bearer " + biz)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"规格\"}"))
+                .andExpect(jsonPath("$.code").value(10400));
+        mvc().perform(get("/biz/my-spec-dims").header("Authorization", "Bearer " + biz))
+                .andExpect(jsonPath("$.data[0].name").value("锁行为脆度"));
+
+        String other = merchant("13700008932", "自建维度旁观店");
+        mvc().perform(post("/biz/my-spec-dims/" + dimNo + "/rename").header("Authorization", "Bearer " + other)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"抢名\"}"))
+                .andExpect(jsonPath("$.code").value(10403));
+        mvc().perform(get("/biz/my-spec-dims").header("Authorization", "Bearer " + other))
+                .andExpect(jsonPath("$.data.length()").value(0));
+    }
+
+    @Test
     @DisplayName("★★★ 合并规格值要改写全部三处身份 —— 现在只改 SKU，商家覆盖与参数会失配")
     void mergeRewritesAllThreeIdentityHomes() throws Exception {
         String ops = opsLogin("admin", "admin123");

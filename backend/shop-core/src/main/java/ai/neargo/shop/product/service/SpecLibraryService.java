@@ -140,38 +140,6 @@ public interface SpecLibraryService {
     // ---------------------------------------------------------------- 商家侧自定义
 
     /**
-     * 商家在<b>平台维度下</b>加一个自己的值。
-     *
-     * <p>最常见的那种情形：「我这袋是 750g，平台没这一档」。它挂在平台的「重量」上，
-     * 所以与平台值天然同轴 —— 复制一整套模板做不到这件事。
-     *
-     * <p><b>撞车不当错处理</b>：与平台值的文案、别名或归一量撞上时，
-     * 不新建，直接返回那个平台值 —— 自定义不该变成制造重复值的机器。
-     */
-    SpecValueVO addMerchantValue(String merchantNo, String dimNo, String label,
-                                 java.math.BigDecimal numericValue);
-
-    /**
-     * 商家自建一个维度（平台没有的，如「辣度」）。
-     *
-     * <p><b>只在这家店可见，且不参与跨店聚合</b> —— 这是它的定义，不是缺陷。
-     * 界面上要把这句话说出来，否则商家会以为自己建的规格能跟别家比价。
-     */
-    SpecDimVO addMerchantDim(String merchantNo, String name, List<String> labels, String usageType);
-
-    /**
-     * 这家店<b>自己建的</b>规格维度，给「我的规格」那一页用。
-     *
-     * <p>与 {@link #pickableDims} 的差别：那个是「建品时能挑什么」（平台的也在里面），
-     * 这个是「我拥有什么、能改什么」。此前商家<b>只能建、不能管</b> ——
-     * 建品页里输一个名字就落进规格库，之后没有任何地方看得到它，
-     * 建错了（打错字、想改叫法）只能一直留着，还占着配额。
-     *
-     * @return 带用量（用在几件商品上）与配额，按创建顺序
-     */
-    List<MerchantDimVO> myDims(String merchantNo);
-
-    /**
      * 这家店<b>按货架类目</b>能用到的规格。
      *
      * <p>与 {@link #pickableDims} 的差别是**范围来自哪里**：那个按「当前正在建的商品
@@ -240,18 +208,6 @@ public interface SpecLibraryService {
     }
 
     /**
-     * 改名。**不影响已经建好的商品** —— 商品存的是规格快照，
-     * 改维度名不会把历史订单里的「辣度」变成别的字。
-     */
-    SpecDimVO renameMerchantDim(String merchantNo, String dimNo, String name);
-
-    /**
-     * 停用 / 启用。<b>停用不是删除</b>：历史商品的规格组要靠它解释自己是什么，
-     * 真删之后那些商品的规格就成了没有出处的字符串。停用后只是建品时挑不到。
-     */
-    SpecDimVO archiveMerchantDim(String merchantNo, String dimNo, boolean archived);
-
-    /**
      * @param usedCount 用在几件商品上 —— 停用前要知道自己在动多大范围
      * @param dimQuota  维度配额（已用 / 上限）。**摆出来而不是等他建到第 11 个才被拒**
      */
@@ -261,9 +217,9 @@ public interface SpecLibraryService {
     }
 
     /** 商家自建配额：维度上限 */
-    int MERCHANT_DIM_LIMIT = 10;
+    int MERCHANT_DIM_LIMIT = ai.neargo.shop.product.policy.SpecDimRules.MERCHANT_DIM_LIMIT;
     /** 商家自建配额：同一维度下的自有值上限 */
-    int MERCHANT_VALUE_LIMIT = 20;
+    int MERCHANT_VALUE_LIMIT = ai.neargo.shop.product.policy.SpecDimRules.MERCHANT_VALUE_LIMIT;
 
     record SaveDimCommand(String dimNo, String code, String name, String valueType, String unit,
                           String usageType, boolean universal, Integer sort) {

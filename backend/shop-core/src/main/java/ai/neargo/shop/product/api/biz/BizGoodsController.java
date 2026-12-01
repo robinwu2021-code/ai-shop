@@ -34,6 +34,8 @@ public class BizGoodsController {
     private final MerchantGoodsService goodsService;
     /** 规格库：商家自定义规格落在这里（V195 的 MERCHANT 覆盖层） */
     private final ai.neargo.shop.product.service.SpecLibraryService specLibrary;
+    private final ai.neargo.shop.product.service.MerchantSpecDimService merchantSpecDims;
+    private final ai.neargo.shop.product.service.MerchantSpecValueService merchantSpecValues;
     private final ai.neargo.shop.product.service.GoodsRevisionService revisionService;
     private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
     private final ai.neargo.shop.spi.product.GoodsVisionPort vision;
@@ -44,9 +46,13 @@ public class BizGoodsController {
                               ai.neargo.shop.spi.product.GoodsVisionPort vision,
                               ai.neargo.shop.product.service.SpuStdService spuStdService,
                               ai.neargo.shop.product.service.SpecLibraryService specLibrary,
+                              ai.neargo.shop.product.service.MerchantSpecDimService merchantSpecDims,
+                              ai.neargo.shop.product.service.MerchantSpecValueService merchantSpecValues,
                               ai.neargo.shop.product.service.GoodsRevisionService revisionService) {
         this.revisionService = revisionService;
         this.specLibrary = specLibrary;
+        this.merchantSpecDims = merchantSpecDims;
+        this.merchantSpecValues = merchantSpecValues;
         this.goodsService = goodsService;
         this.categoryTrees = categoryTrees;
         this.vision = vision;
@@ -417,7 +423,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/spec-values")
     public AddSpecValueResp addSpecValue(@RequestBody AddSpecValueReq req) {
-        var v = specLibrary.addMerchantValue(BizContext.requireMerchantNo(), req.dimNo(),
+        var v = merchantSpecValues.add(BizContext.requireMerchantNo(), req.dimNo(),
                 req.label(), req.numericValue());
         /*
          * **只回端上真用得着的三样。**把 ops 那个胖 VO（scope/entityNo/sort/status/
@@ -451,7 +457,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @GetMapping("/biz/my-spec-dims")
     public List<ai.neargo.shop.product.service.SpecLibraryService.MerchantDimVO> myDims() {
-        return specLibrary.myDims(BizContext.requireMerchantNo());
+        return merchantSpecDims.myDims(BizContext.requireMerchantNo());
     }
 
     /**
@@ -521,7 +527,7 @@ public class BizGoodsController {
     @PostMapping("/biz/my-spec-dims/{dimNo}/rename")
     public ai.neargo.shop.product.service.SpecLibraryService.SpecDimVO renameMyDim(
             @PathVariable String dimNo, @RequestBody RenameDimReq req) {
-        return specLibrary.renameMerchantDim(BizContext.requireMerchantNo(), dimNo, req.name());
+        return merchantSpecDims.rename(BizContext.requireMerchantNo(), dimNo, req.name());
     }
 
     /**
@@ -532,7 +538,7 @@ public class BizGoodsController {
     @PostMapping("/biz/my-spec-dims/{dimNo}/archive")
     public ai.neargo.shop.product.service.SpecLibraryService.SpecDimVO archiveMyDim(
             @PathVariable String dimNo, @RequestBody ArchiveDimReq req) {
-        return specLibrary.archiveMerchantDim(BizContext.requireMerchantNo(), dimNo,
+        return merchantSpecDims.archive(BizContext.requireMerchantNo(), dimNo,
                 Boolean.TRUE.equals(req.archived()));
     }
 
@@ -552,7 +558,7 @@ public class BizGoodsController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/spec-dims")
     public ai.neargo.shop.product.dto.SpecTemplateVO addSpecDim(@RequestBody AddSpecDimReq req) {
-        var d = specLibrary.addMerchantDim(BizContext.requireMerchantNo(),
+        var d = merchantSpecDims.add(BizContext.requireMerchantNo(),
                 req.name(), req.labels(), req.usageType());
         /*
          * 回**规格模板**的形状而不是规格库的胖 VO：端上拿到它就往规格组里塞，

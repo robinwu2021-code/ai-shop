@@ -58,9 +58,12 @@ public class SpecTemplateBook {
     private final SpecDimMapper dimMapper;
     private final SpecValueMapper valueMapper;
     private final SpecLibraryService library;
+    private final ai.neargo.shop.product.service.MerchantSpecDimService merchantSpecDims;
 
     public SpecTemplateBook(SpecUsageMapper usageMapper, SpecDimMapper dimMapper,
-                            SpecValueMapper valueMapper, SpecLibraryService library) {
+                            SpecValueMapper valueMapper, SpecLibraryService library,
+                            ai.neargo.shop.product.service.MerchantSpecDimService merchantSpecDims) {
+        this.merchantSpecDims = merchantSpecDims;
         this.usageMapper = usageMapper;
         this.dimMapper = dimMapper;
         this.valueMapper = valueMapper;
@@ -263,7 +266,7 @@ public class SpecTemplateBook {
                 .map(o -> o == null ? null : o.label())
                 .filter(SpecTemplateBook::notBlank)
                 .toList();
-        SpecLibraryService.SpecDimVO dim = library.addMerchantDim(merchantNo, name, labels, PrdSpecDim.SALE);
+        SpecLibraryService.SpecDimVO dim = merchantSpecDims.add(merchantNo, name, labels, PrdSpecDim.SALE);
         PrdSpecUsage mine = DataScopeContext.executeWithoutScope(() ->
                 usageMapper.selectOne(Wrappers.<PrdSpecUsage>lambdaQuery()
                         .eq(PrdSpecUsage::getScopeType, PrdSpecUsage.MERCHANT)

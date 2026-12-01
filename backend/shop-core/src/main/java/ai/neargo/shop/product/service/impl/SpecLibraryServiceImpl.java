@@ -54,6 +54,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     private SplitSpecTemplateReads splitReads;
     private final CategoryService categoryService;
     private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
+    private final MerchantSpecReader specReader;
     /** 合并值时要改写 SKU 快照 —— 那是「跨店可比」真正的落点 */
     private final SkuMapper skuMapper;
     /** 统计「这个维度用在几件商品上」—— 停用前要知道自己在动多大范围 */
@@ -71,7 +72,9 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                                   SkuMapper skuMapper,
                                   ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper,
                                   ai.neargo.shop.spi.user.StoreCategoryPort storeCategoryPort,
-                                  ai.neargo.shop.product.mapper.ProductMappers.CategoryMapper categoryMapper) {
+                                  ai.neargo.shop.product.mapper.ProductMappers.CategoryMapper categoryMapper,
+                                  MerchantSpecReader specReader) {
+        this.specReader = specReader;
         this.categoryMapper = categoryMapper;
         this.storeCategoryPort = storeCategoryPort;
         this.skuMapper = skuMapper;
@@ -707,7 +710,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         if (archived) {
-            requireDimNotInUse(dimNo);
+            specReader.requireDimNotInUse(dimNo);
         }
         row.setStatus(archived ? PrdSpecDim.ARCHIVED : PrdSpecDim.ACTIVE);
         DataScopeContext.executeWithoutScope(() -> dimMapper.updateById(row));
@@ -1013,84 +1016,6 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     // ---------------------------------------------------------------- 商家侧自定义
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public SpecValueVO addMerchantValue(String merchantNo, String dimNo, String label,
-                                        java.math.BigDecimal numericValue) {
-        PrdSpecDim dim = DataScopeContext.executeWithoutScope(() ->
-                dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getDimNo, dimNo)
-                        .eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE).last("limit 1")));
-        if (dim == null) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
-        }
-        // 商家只能往平台维度或自己的维度下加值 —— 别家自建的维度与他无关
-        if (PrdSpecDim.MERCHANT.equals(dim.getScope()) && !merchantNo.equals(dim.getEntityNo())) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
-        }
-        String norm = SpecNormalizer.label(label);
-        if (norm == null || norm.isBlank()) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        /*
-         * **QUANT 维度下必须有数值。**「我这袋 750g」要落成 750 + g，
-         * 否则它排不了序也比不了价 —— 在一个专门用来归一的库里又造了一个字符串。
-         *
-         * <p>端上不必先问一遍数字：多数时候文案里就写着（「750g」「1.5kg」），
-         * 这里按维度的基准单位把它抽出来并换算。抽不出来才回一个错，
-         * 而那句错要说清该怎么写（见 b-app 的 customValueBad）。
-         */
-        java.math.BigDecimal num = numericValue;
-        if (PrdSpecDim.QUANT.equals(dim.getValueType()) && (num == null || num.signum() <= 0)) {
-            num = parseQuantity(norm, dim.getUnit());
-            if (num == null) {
-                // **不用 BAD_REQUEST**：「请求参数有误」只会让商家以为系统坏了，
-                // 而他要做的很具体 —— 把数量写进文案里。见 SPEC_VALUE_NEEDS_QUANTITY
-                throw BizException.of(ErrorCode.SPEC_VALUE_NEEDS_QUANTITY);
-            }
-        }
-
-        /*
-         * **撞车就直接给他平台那一档**，不新建。
-         *
-         * 判据三条任一命中即算同一个：文案相同、别名命中、归一量相同。
-         * 不这样做的话「自定义」会变成制造重复值的机器 —— 而重复值正是这套模型要消灭的。
-         */
-        List<PrdSpecValue> existing = valuesOf(merchantNo, dimNo);
-        for (PrdSpecValue v : existing) {
-            boolean sameLabel = norm.equals(SpecNormalizer.label(v.getLabel()));
-            boolean sameAlias = readAliases(v.getAliases()).stream()
-                    .anyMatch(a -> norm.equals(SpecNormalizer.label(a)));
-            boolean sameNum = num != null && v.getNumericValue() != null
-                    && num.compareTo(v.getNumericValue()) == 0;
-            if (sameLabel || sameAlias || sameNum) {
-                return toValueVO(v);
-            }
-        }
-
-        long mine = existing.stream()
-                .filter(v -> PrdSpecDim.MERCHANT.equals(v.getScope())).count();
-        if (mine >= MERCHANT_VALUE_LIMIT) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-
-        PrdSpecValue row = new PrdSpecValue();
-        // 自有值的编号带商家号：与平台值同一维度、同一根轴，但编号不会撞
-        row.setValueNo("SV_" + dim.getCode() + "_M" + BizKey.next(BizKey.SPEC_TEMPLATE));
-        row.setDimNo(dimNo);
-        row.setCode("M" + Math.abs(norm.hashCode() % 100000));
-        row.setLabel(norm);
-        row.setNumericValue(num);
-        row.setNumericUnit(num == null ? null : dim.getUnit());
-        row.setScope(PrdSpecDim.MERCHANT);
-        row.setEntityNo(merchantNo);
-        row.setStatus(PrdSpecDim.ACTIVE);
-        // 排在平台值后面：平台那几档是大多数人要选的
-        row.setSort(900);
-        DataScopeContext.executeWithoutScope(() -> valueMapper.insert(row));
-        return toValueVO(row);
-    }
-
-    @Override
     public List<SpecTemplateVO.Option> valuesOfDim(String merchantNo, String dimNo) {
         if (dimNo == null || dimNo.isBlank()) {
             return List.of();
@@ -1331,20 +1256,6 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         }
     }
 
-    private void requireDimNotInUse(String dimNo) {
-        String quoted = "\"" + dimNo + "\"";
-        Long inGoods = DataScopeContext.executeWithoutScope(() ->
-                goodsMapper.selectCount(Wrappers.<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdGoods::getOnSale, true)
-                        .and(w -> w
-                                .like(ai.neargo.shop.product.entity.PrdGoods::getSpecGroups, quoted)
-                                .or()
-                                .like(ai.neargo.shop.product.entity.PrdGoods::getParams, quoted))));
-        if (inGoods != null && inGoods > 0) {
-            throw BizException.of(ErrorCode.SPEC_IN_USE, inGoods);
-        }
-    }
-
     private static boolean notBlank(String s) {
         return s != null && !s.isBlank();
     }
@@ -1385,254 +1296,6 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         return categoryNo;   // 归档/已删的类目：回落成编号，总比显示空白强
     }
 
-    @Override
-    public List<MerchantDimVO> myDims(String merchantNo) {
-        List<PrdSpecDim> mine = DataScopeContext.executeWithoutScope(() ->
-                dimMapper.selectList(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getScope, PrdSpecDim.MERCHANT)
-                        .eq(PrdSpecDim::getEntityNo, merchantNo)
-                        .orderByAsc(PrdSpecDim::getId)));
-        if (mine.isEmpty()) {
-            return List.of();
-        }
-        int active = (int) mine.stream().filter(d -> PrdSpecDim.ACTIVE.equals(d.getStatus())).count();
-        Map<String, Integer> used = usageByDimName(merchantNo);
-
-        List<MerchantDimVO> out = new ArrayList<>();
-        for (PrdSpecDim d : mine) {
-            List<SpecValueVO> vs = valuesOf(merchantNo, d.getDimNo()).stream()
-                    .map(SpecLibraryServiceImpl::toValueVO).toList();
-            out.add(new MerchantDimVO(d.getDimNo(), d.getName(), vs.size(),
-                    used.getOrDefault(d.getName(), 0), d.getStatus(),
-                    active, MERCHANT_DIM_LIMIT, MERCHANT_VALUE_LIMIT, vs));
-        }
-        return out;
-    }
-
-    /**
-     * 「这个维度用在几件商品上」，**按规格组名统计**。
-     *
-     * <p>为什么不用 templateNo（= dimNo）：那个字段是后来才加的，
-     * <b>存量商品的 spec_groups 里只有 name 与 options</b>
-     * （线上真实数据长这样：{@code [{"name":"规格","options":["10斤装","20斤装"]}]}）。
-     * 按 templateNo 统计的话，老商品一件都算不进来，而那正是商家最在意的那批 ——
-     * 「我停用它会影响什么」问的就是历史。
-     *
-     * <p>代价是改名之后对不上：改完「辣度」→「辣味」，老商品仍记着「辣度」。
-     * 这与商品存快照的语义一致（历史不该被改名波及），所以是可接受的不精确。
-     */
-    private Map<String, Integer> usageByDimName(String merchantNo) {
-        Map<String, Integer> out = new java.util.HashMap<>();
-        List<ai.neargo.shop.product.entity.PrdGoods> goods = DataScopeContext.executeWithoutScope(() ->
-                goodsMapper.selectList(Wrappers.<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdGoods::getEntityNo, merchantNo)
-                        .isNotNull(ai.neargo.shop.product.entity.PrdGoods::getSpecGroups)));
-        for (var g : goods) {
-            String raw = g.getSpecGroups();
-            if (raw == null || raw.length() < 4) {
-                continue;
-            }
-            /*
-             * 只找 "name":"X" 这一段，不整份反序列化：这里要的是计数，
-             * 而 spec_groups 的历史形状不止一种（早期没有 optionCodes、更早没有 templateNo）。
-             * 反序列化会因为某一件老商品的字段对不上而整个抛掉，
-             * 那时页面上所有维度的用量都变成 0 —— 一个看起来「就是没人用」的假象。
-             */
-            java.util.regex.Matcher m = SPEC_GROUP_NAME.matcher(raw);
-            java.util.Set<String> names = new java.util.LinkedHashSet<>();
-            while (m.find()) {
-                names.add(m.group(1));
-            }
-            for (String n : names) {
-                out.merge(n, 1, Integer::sum);
-            }
-        }
-        return out;
-    }
-
-    private static final java.util.regex.Pattern SPEC_GROUP_NAME =
-            java.util.regex.Pattern.compile("\"name\"\\s*:\\s*\"([^\"]+)\"");
-
-    @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public SpecDimVO renameMerchantDim(String merchantNo, String dimNo, String name) {
-        PrdSpecDim dim = requireMine(merchantNo, dimNo);
-        String norm = SpecNormalizer.label(name);
-        if (norm == null || norm.isBlank() || BANNED_DIM_NAMES.contains(norm)) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        /*
-         * 改成与平台维度同名时**不给改**，而不是默默改掉：那样他会以为自己的
-         * 「口味」从此与平台的「口味」是一回事（能跨店聚合），其实不是 ——
-         * 自建维度换个名字仍旧是自建维度。想用平台那个，该在建品页里挑它。
-         */
-        boolean clash = DataScopeContext.executeWithoutScope(() ->
-                dimMapper.selectCount(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getScope, PrdSpecDim.PLATFORM)
-                        .eq(PrdSpecDim::getName, norm)
-                        .eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE))) > 0;
-        if (clash) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        dim.setName(norm);
-        DataScopeContext.executeWithoutScope(() -> dimMapper.updateById(dim));
-        return toDimVO(dim, List.of(), 0);
-    }
-
-    @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public SpecDimVO archiveMerchantDim(String merchantNo, String dimNo, boolean archived) {
-        PrdSpecDim dim = requireMine(merchantNo, dimNo);
-        if (archived) {
-            requireDimNotInUse(dimNo);
-        }
-        dim.setStatus(archived ? PrdSpecDim.ARCHIVED : PrdSpecDim.ACTIVE);
-        DataScopeContext.executeWithoutScope(() -> dimMapper.updateById(dim));
-        return toDimVO(dim, List.of(), 0);
-    }
-
-    /** 只能动自己建的：平台维度与别家自建的都不是他的东西 */
-    private PrdSpecDim requireMine(String merchantNo, String dimNo) {
-        PrdSpecDim dim = DataScopeContext.executeWithoutScope(() ->
-                dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getDimNo, dimNo).last("limit 1")));
-        if (dim == null || !PrdSpecDim.MERCHANT.equals(dim.getScope())
-                || !merchantNo.equals(dim.getEntityNo())) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-        return dim;
-    }
-
-    @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public SpecDimVO addMerchantDim(String merchantNo, String name, List<String> labels, String usageType) {
-        String norm = SpecNormalizer.label(name);
-        if (norm == null || norm.isBlank() || BANNED_DIM_NAMES.contains(norm)) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        Long mine = DataScopeContext.executeWithoutScope(() ->
-                dimMapper.selectCount(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getScope, PrdSpecDim.MERCHANT)
-                        .eq(PrdSpecDim::getEntityNo, merchantNo)
-                        .eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE)));
-        if (mine != null && mine >= MERCHANT_DIM_LIMIT) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        /*
-         * 与平台维度重名时**直接用平台那个**：他想要的是「按这个维度分规格」，
-         * 而不是「拥有一个自己的颜色维度」——后者只会让他的货从聚合里掉出去。
-         */
-        PrdSpecDim platform = DataScopeContext.executeWithoutScope(() ->
-                dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getScope, PrdSpecDim.PLATFORM)
-                        .eq(PrdSpecDim::getName, norm)
-                        .eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE).last("limit 1")));
-        if (platform != null) {
-            return toDimVO(platform, List.of(), 0);
-        }
-        /*
-         * **与自己已建的重名时也直接复用**，不再造一个。
-         *
-         * <p>实测踩到：商家点两次「自定义规格」、两次都输「辣度」，库里就有两个同名维度，
-         * 而建品页的规格推荐里会并排出现两个「辣度」—— 他分不出该选哪个，
-         * 选错了的那批货又与另一个维度对不上。与上面那条「与平台重名用平台的」同一个道理：
-         * 他要的是「按这个维度分规格」，不是「再拥有一个」。
-         */
-        PrdSpecDim self = DataScopeContext.executeWithoutScope(() ->
-                dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getScope, PrdSpecDim.MERCHANT)
-                        .eq(PrdSpecDim::getEntityNo, merchantNo)
-                        .eq(PrdSpecDim::getName, norm)
-                        .eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE).last("limit 1")));
-        if (self != null) {
-            return toDimVO(self, valuesOf(merchantNo, self.getDimNo()).stream()
-                    .map(SpecLibraryServiceImpl::toValueVO).toList(), 0);
-        }
-
-        PrdSpecDim dim = new PrdSpecDim();
-        String suffix = BizKey.next(BizKey.SPEC_TEMPLATE);
-        dim.setDimNo("SD_M_" + suffix);
-        dim.setCode("M" + suffix);
-        dim.setName(norm);
-        // 自建维度一律枚举：让商家在建品页里同时定义「这是个量纲」与它的单位，
-        // 是把一个建模问题推给了正在录商品的人
-        dim.setValueType(PrdSpecDim.ENUM);
-        /*
-         * 自建的也分销售规格与商品参数。**默认 SALE** —— 老调用方不传这个参数，
-         * 而它们建的一直是销售规格，行为逐字不变。
-         */
-        dim.setUsageType(PrdSpecDim.PROP.equals(usageType) ? PrdSpecDim.PROP : PrdSpecDim.SALE);
-        dim.setUniversal(false);
-        dim.setScope(PrdSpecDim.MERCHANT);
-        dim.setEntityNo(merchantNo);
-        dim.setSort(900);
-        dim.setStatus(PrdSpecDim.ACTIVE);
-        DataScopeContext.executeWithoutScope(() -> dimMapper.insert(dim));
-
-        List<SpecValueVO> vs = new ArrayList<>();
-        int i = 0;
-        for (String label : labels == null ? List.<String>of() : labels) {
-            String vl = SpecNormalizer.label(label);
-            if (vl == null || vl.isBlank()) {
-                continue;
-            }
-            i += 10;
-            PrdSpecValue v = new PrdSpecValue();
-            v.setValueNo("SV_M" + suffix + "_" + i);
-            v.setDimNo(dim.getDimNo());
-            v.setCode("M" + i);
-            v.setLabel(vl);
-            v.setScope(PrdSpecDim.MERCHANT);
-            v.setEntityNo(merchantNo);
-            v.setSort(i);
-            v.setStatus(PrdSpecDim.ACTIVE);
-            DataScopeContext.executeWithoutScope(() -> valueMapper.insert(v));
-            vs.add(toValueVO(v));
-        }
-        return toDimVO(dim, vs, 0);
-    }
-
-    /**
-     * 从文案里抽出归一后的数量：「750g」→ 750、「1.5kg」→ 1500（基准单位 g）。
-     *
-     * <p>只认<b>维度自己那一族</b>的单位：重量维度不该把「750ml」认成 750 克。
-     * 认不出来返回 null —— 由调用方决定是报错还是留空，这里不猜。
-     */
-    static java.math.BigDecimal parseQuantity(String label, String baseUnit) {
-        if (label == null || baseUnit == null) {
-            return null;
-        }
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("([0-9]+(?:\\.[0-9]+)?)\\s*([a-zA-Z\u4e00-\u9fa5]*)")
-                .matcher(label);
-        if (!m.find()) {
-            return null;
-        }
-        java.math.BigDecimal n = new java.math.BigDecimal(m.group(1));
-        String unit = m.group(2) == null ? "" : m.group(2).toLowerCase();
-        // 倍率表按基准单位分族：进错族的单位一律不认
-        java.util.Map<String, java.util.Map<String, Integer>> family = java.util.Map.of(
-                "g", java.util.Map.of("g", 1, "克", 1, "kg", 1000, "千克", 1000, "公斤", 1000,
-                        "斤", 500, "两", 50, "", 1),
-                "ml", java.util.Map.of("ml", 1, "毫升", 1, "l", 1000, "升", 1000, "", 1),
-                "cm", java.util.Map.of("cm", 1, "厘米", 1, "mm", 1, "m", 100, "米", 100, "", 1),
-                "m", java.util.Map.of("m", 1, "米", 1, "cm", 1, "", 1),
-                "分钟", java.util.Map.of("分钟", 1, "min", 1, "小时", 60, "h", 60, "", 1));
-        java.util.Map<String, Integer> mul = family.get(baseUnit);
-        if (mul == null) {
-            // 件 / 人 / 支这类计数单位：数字本身就是值
-            return n;
-        }
-        Integer k = mul.get(unit);
-        if (k == null) {
-            return null;
-        }
-        // 厘米族里 mm 要除以 10，单独一条 —— 放进倍率表就得引入小数倍率
-        if ("cm".equals(baseUnit) && "mm".equals(unit)) {
-            return n.divide(java.math.BigDecimal.TEN);
-        }
-        return n.multiply(java.math.BigDecimal.valueOf(k));
-    }
 
     private PrdSpecValue mustValue(String valueNo) {
         PrdSpecValue row = DataScopeContext.executeWithoutScope(() ->
