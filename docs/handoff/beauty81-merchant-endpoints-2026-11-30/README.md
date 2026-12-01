@@ -1,7 +1,46 @@
-# 交接：美业测试实例 .81 联调问题（2026-11-30）
+# 交接：美业测试实例 .81 联调问题（2026-11-30 起，更新至 2026-12-01）
 
-> 给接手的会话：先读「〇、现状一览」和「一、部署冲突」，再按「五、待处理」挑任务。每条都写了位置与证据。
-> 代码与文档已提交到 `v2`（基于 `116f9611e`，提交说明见 `git log`）；**未推送**时以本机 `v2` 为准。
+> 给接手的会话：**先读「当前状态与下一步」**，再按需查后面各节的证据。每条都写了位置与证据。
+> 基线：`origin/v2` @ `132218852`；本机 `v2` 另有未推送的 `baa2683f4`、`7545ff0c1`（见下）。.81 运行 `0e8b10d9f`，**尚未包含**这两个提交。
+
+## 当前状态与下一步（2026-12-01）
+
+### 已完成（按提交）
+
+| 提交 | 内容 | 状态 |
+|---|---|---|
+| `0018e0f0d` | 门店行业改读写统一字典；门店收款就绪改问 near-pay | 已推送，已在 .81（`0e8b10d9f`） |
+| `132218852` | 代码与 81 库对账表（[代码与81库对账](../../../deploy/ume/v2-166-release/代码与81库对账/README.md)）与脚本 `backend/scripts/module-db-reconcile.py` | 已推送 |
+| `baa2683f4` | 消息改走服务库（新增 `notification` 句柄）；审计、设置、审批改走基础能力库（[TDD-通知与基础能力换句柄](../../technical/TDD-通知与基础能力换句柄.md)） | **未推送，未部署** |
+| `7545ff0c1` | 端上下文签发失败带上原始异常、宿主记 `commerce.end_access_unavailable`；美业预约命令登记为「有意用主库」，事务约定守卫转绿 | **未推送，未部署** |
+
+对账复核：挂错句柄 141 → 128。部署 `baa2683f4` 后预期 `GET /biz/message/unread-count` 恢复、审计不再丢（.80/.81 已配 `shop.modules.notification.datasource=service61`）。
+
+### .81 设备重测（12-01 00:57Z，`0e8b10d9f`）
+
+- 已恢复：`/biz/goods`、`/biz/personnel`、`/biz/resources`、门店分类、`/biz/stores/mine`、`/biz/entities`、`/biz/merchant/store-creation-context`、store-setup、`/biz/merchant/payment`。
+- 仍失败：`/biz/activities`（营销活动）、`/biz/message/unread-count`（待部署 `baa2683f4`）、1124 `/biz/payment/orders` 70082（门店未同步到 near-pay）。
+- 预期内：`plan-status` 403 70006（服务端无此接口，App 自拼）；end-sessions 传 `END_MARKETING` 70006（行业能力端只接了零售）。
+
+### 下一步（用户 12-01：优先把零售与美业核心逻辑做完整，再测试）
+
+| 优先 | 任务 | 依据与要点 |
+|---|---|---|
+| P0 | **零售、美业核心流程逐条走通**：按需求列出核心流程（零售：商品与库存、收银下单、收款、售后；美业：服务项目、预约与接待、开单与服务执行、收款），每条按「接口 → 服务 → Mapper → 句柄 → 新库表」核对并补齐 | 对账表 `detail.tsv` 可按模块筛；美业功能清单 `docs/technical/美业-功能清单.md`、`美业-依赖库表清单.md`；B 端功能清单 `docs/requirements/B端功能清单.md` |
+| P0 | 推送 `baa2683f4`、`7545ff0c1`，按「零售 + 美业」（`beauty-embedded,commerce-embedded,retail-commerce-embedded`）打包部署 .81 | 换包前先看服务器 `run.sh` 与 `releases/`（多会话共用，见下方部署冲突一节）；部署记录写 `deploy/ume/v2-166-release/README.md` |
+| P1 | 营销活动迁会员营销库：9 张设计表改绑；28 张旧表与 `mkt_campaign` 老模型按 `TDD-活动与营销活动的合并` 收口；替换「有就拒」价格检查；C 端限时价仍读老模型 | 修 `/biz/activities`；该 TDD 为 9 月草稿，需用户确认 |
+| P1 | 行业能力端补齐 `END_SERVICE`、`END_MARKETING` 等 | 需定入口职责码、登记业务端、发布方案；App 侧「非零售门店不申请 `END_RETAIL`」待用户确认 |
+| P1 | 门店同步到 near-pay | 需用户定：哪个实例开同步、11 条待投事件重放或人工标记、补 11-24 后新建门店；修 1124 交班結帳 70082 |
+| P2 | 打印改走服务库 | 按 [TDD-多数据源与发票打印对齐新库](../../technical/TDD-多数据源与发票打印对齐新库.md) 方案 A：甲类表切新库、乙类留主库，T5 等同事务处改各自提交（用户 12-01 曾点名，后改为先做核心业务） |
+| P2 | 会员 `mbr_*`、评价 `rvw_*` → `n_member`；风控、物流、地址 → `n_service` | 会员与订单耦合深，需先写 TDD |
+| — | 订单与售后切交易库（簇乙） | 归 [TDD-零售域对齐门店交易库](../../technical/TDD-零售域对齐门店交易库.md)，专用分支一次绑定，**不要单独改绑** |
+| — | 收款商户 R8 后续、`sys_dict_item` 唯一键、旧表退役、`.80` 核对、原有失败测试 | 见第五节 B/C/E/F/H 与第六节 |
+
+### 别动 / 注意
+
+- 主工作区有别的会话未提交的文件（`.claude/launch.json`、`TDD-统一订单与开票资料.md`、`TDD-手持收银机后端.md`、`docs/handoff/handheld-pos-backend-2026-11-24/`、`docker-compose.yml`），提交只加自己的文件，不要 `git add` 目录。
+- 改 near-pay 配置或重启 nearpay-prod 前先知会其属主会话（ADR-046）；重启让 ume-breakfast 502 约 40 秒。
+- 静态对账有误报（运行时改写的预约读表、.81 不运行的内嵌支付等），以对账文档 §一 的边界为准。
 
 ## 〇、现状一览
 
