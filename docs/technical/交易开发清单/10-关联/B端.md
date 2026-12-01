@@ -1425,7 +1425,7 @@
 |---|---|---:|---|---|
 | 服务 | `MerchantPlanService` → `MerchantPlanServiceImpl` | 655 | T8 | mch_account, mch_entity, mch_entity_plan, mch_store, sys_merchant_plan_def（main,platform） |
 | 服务 | `StoreAdminService` → `StoreAdminServiceImpl` | 440 | T8 | mch_entity, mch_store, mch_store_service_area（platform） |
-| 服务 | `MerchantGoodsService` → `MerchantGoodsServiceImpl` | 4333 | P1,T8 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_stock_lock, prd_store_sku（product） |
+| 服务 | `MerchantGoodsService` → `MerchantGoodsServiceImpl` | 4053 | P1,T8 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_stock_lock, prd_store_sku（product） |
 | 服务 | `MerchantQueryPort` → `MerchantPortImpl` | 2204 | T8 | mch_account, mch_entity, mch_qualification, mch_store, mch_store_fulfillment, mch_store_service_area（platform） |
 | 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1674 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
 
@@ -2148,8 +2148,9 @@
 |---|---|---:|---|---|
 | 服务 | `CategoryTreeService` → `CategoryTreeServiceImpl` | 86 | P1 | prd_category（product） |
 | 服务 | `GoodsRevisionService` → `GoodsRevisionServiceImpl` | 355 | P1,T8 | prd_goods, prd_goods_revision（product） |
+| 服务 | `MerchantGoodsListService` → `MerchantGoodsListServiceImpl` | 121 | P1 | prd_goods（product） |
 | 服务 | `MerchantGoodsQueryService` → `MerchantGoodsQueryServiceImpl` | 78 | P1 | prd_goods（product） |
-| 服务 | `MerchantGoodsService` → `MerchantGoodsServiceImpl` | 4333 | P1,T8 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_stock_lock, prd_store_sku（product） |
+| 服务 | `MerchantGoodsService` → `MerchantGoodsServiceImpl` | 4053 | P1,T8 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_stock_lock, prd_store_sku（product） |
 | 服务 | `MerchantSpecDimService` → `MerchantSpecDimServiceImpl` | 169 | P1 | prd_spec_dim, prd_spec_value（product） |
 | 服务 | `MerchantSpecValueService` → `MerchantSpecValueServiceImpl` | 100 | P1 | prd_spec_dim, prd_spec_value（product） |
 | 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1529 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |

@@ -37,6 +37,7 @@ public class BizGoodsController {
     private final ai.neargo.shop.product.service.MerchantSpecDimService merchantSpecDims;
     private final ai.neargo.shop.product.service.MerchantSpecValueService merchantSpecValues;
     private final ai.neargo.shop.product.service.MerchantGoodsQueryService goodsQuery;
+    private final ai.neargo.shop.product.service.MerchantGoodsListService goodsList;
     private final ai.neargo.shop.product.service.GoodsRevisionService revisionService;
     private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
     private final ai.neargo.shop.spi.product.GoodsVisionPort vision;
@@ -50,8 +51,10 @@ public class BizGoodsController {
                               ai.neargo.shop.product.service.MerchantSpecDimService merchantSpecDims,
                               ai.neargo.shop.product.service.MerchantSpecValueService merchantSpecValues,
                               ai.neargo.shop.product.service.MerchantGoodsQueryService goodsQuery,
+                              ai.neargo.shop.product.service.MerchantGoodsListService goodsList,
                               ai.neargo.shop.product.service.GoodsRevisionService revisionService) {
         this.goodsQuery = goodsQuery;
+        this.goodsList = goodsList;
         this.revisionService = revisionService;
         this.specLibrary = specLibrary;
         this.merchantSpecDims = merchantSpecDims;
@@ -116,7 +119,7 @@ public class BizGoodsController {
          * A 店店长点完「下架」，B 店还在卖、主体 on_sale 仍是 true，
          * 刷新后那件货还写着「在售」，他会以为没点上然后再点一次。
          */
-        return goodsService.list(BizContext.requireMerchantNo(), categoryNo, keyword, status,
+        return goodsList.list(BizContext.requireMerchantNo(), categoryNo, keyword, status,
                 BizContext.current().currentStoreNo(), page, Math.min(size, 50));
     }
 

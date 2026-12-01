@@ -50,23 +50,45 @@ public class GoodsSkuStock {
                 .eq(PrdSku::getGoodsNo, goodsNo)));
     }
 
+    /** 一批商品的本国市场 SKU 行 */
+    public List<PrdSku> homeSkus(java.util.Collection<String> goodsNos) {
+        return goodsNos.isEmpty() ? List.of() : DataScopeContext.executeWithoutScope(() -> skus.selectList(
+                Wrappers.<PrdSku>lambdaQuery().in(PrdSku::getGoodsNo, goodsNos).eq(PrdSku::getMarket, homeMarket)));
+    }
+
+    /** 一家主体全部商品的本国市场 SKU 行（缺货筛选用） */
+    public List<PrdSku> homeSkusOfEntity(String entityNo) {
+        return DataScopeContext.executeWithoutScope(() -> skus.selectList(
+                Wrappers.<PrdSku>lambdaQuery().eq(PrdSku::getEntityNo, entityNo).eq(PrdSku::getMarket, homeMarket)));
+    }
+
     /** SKU 号 → 默认可售量（主体池优先，其次商品所属门店） */
     public Map<String, Integer> defaultAvailable(PrdGoods g, List<PrdSku> rows) {
+        return defaultAvailable(Map.of(g.getGoodsNo(), g), rows);
+    }
+
+    /**
+     * 一批 SKU 的默认可售量：同主体的库存行里，主体池（store_no=''）优先，其次 SKU 所属商品的门店那一行；
+     * goodsByNo 给出 SKU 所属商品的主体与门店。
+     */
+    public Map<String, Integer> defaultAvailable(Map<String, PrdGoods> goodsByNo, List<PrdSku> rows) {
         if (rows.isEmpty()) {
             return Map.of();
         }
-        List<String> skuNos = rows.stream().map(PrdSku::getSkuNo).distinct().toList();
+        Map<String, PrdGoods> ownerBySku = new HashMap<>();
+        rows.forEach(s -> ownerBySku.putIfAbsent(s.getSkuNo(), goodsByNo.get(s.getGoodsNo())));
         List<PrdStoreSku> balances = DataScopeContext.executeWithoutScope(() -> storeSkus.selectList(
-                Wrappers.<PrdStoreSku>lambdaQuery()
-                        .in(PrdStoreSku::getSkuNo, skuNos)
-                        .eq(PrdStoreSku::getEntityNo, g.getEntityNo())
+                Wrappers.<PrdStoreSku>lambdaQuery().in(PrdStoreSku::getSkuNo, ownerBySku.keySet())
                         .isNotNull(PrdStoreSku::getSellableQty)
-                        .and(w -> w.eq(PrdStoreSku::getStoreNo, ENTITY_POOL)
-                                .or(g.getStoreNo() != null, o -> o.eq(PrdStoreSku::getStoreNo, g.getStoreNo())))
                         .orderByAsc(PrdStoreSku::getStoreNo).orderByAsc(PrdStoreSku::getId)));
         Map<String, Integer> out = new HashMap<>();
         for (PrdStoreSku b : balances) {
-            out.putIfAbsent(b.getSkuNo(), available(b));
+            PrdGoods owner = ownerBySku.get(b.getSkuNo());
+            boolean mine = owner != null && java.util.Objects.equals(owner.getEntityNo(), b.getEntityNo())
+                    && (ENTITY_POOL.equals(b.getStoreNo()) || java.util.Objects.equals(owner.getStoreNo(), b.getStoreNo()));
+            if (mine) {
+                out.putIfAbsent(b.getSkuNo(), available(b));
+            }
         }
         return out;
     }
