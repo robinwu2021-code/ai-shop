@@ -295,7 +295,7 @@
 
 | 序 | 步骤 | 范围 | 前置 | 状态 |
 |---|---|---|---|---|
-| R0 | 验证底座 | 本机 MySQL 9.7 恢复 .61 的 `n_trade_full`、`n_platform`、`n_member`、`n_common`、`n_industry`、`n_service` 结构（只导结构）；`MapperSmokeTest`（§5 R3）按 .81 拓扑对每个交易 Mapper 的语句在所绑库上预编译 | — | 待做 |
+| R0 | 验证底座 | 本机 MySQL 9.7 恢复 .61 的 `n_trade_full`、`n_platform`、`n_member`、`n_common`、`n_industry`、`n_service` 结构（只导结构）；`TradeMapperPrepareNativeTest`：交易句柄（`TradeTableMapper`/`TradeSqlMapper`）每条语句在 `n_trade_full` 上服务端预编译（关闭驱动的客户端模拟回退），失败与基线 `backend/known-trade-prepare-failures.txt` 比、只准变短 | — | **已完成（12-01）**：本机容器 `aishop-v2-verify`（127.0.0.1:3441）结构与 .61 一致（6 库 324 张）；首跑 通过 160、失败 385（入基线）、动态 SQL 未判定 149。失败集中在服务执行、资源预约 `mch_*`、权益/改价分摊、渠道、社区团购旧表，另有 3 处缺列（`source_request_key`、`request_hash`、`pos_activity_facts_version`） |
 | R1 | **S4 订单核心挂错句柄** | 39 处：`ord_order`、`ord_sub_order`、`ord_item`、`ord_after_sale(_item)`、`ord_refund_obligation` 的不带标记 `@Mapper`（`StatusCasMapper`、`RefundLedgerMapper`、`RefundObligationMapper`、`AfterSaleSlotMapper`、`OrderPointsRefundBindingMapper`、`RefundExecutionMapper` 等）与主库 `JdbcTemplate`（`MerchantOrderServiceImpl`、`AfterSaleServiceImpl`、`IndustryTransactionRecoveryServiceImpl`、`LegacyOrderStatusView`、`MybatisStoreOrderReadStore`、`StoreRelinkHostFactsPortImpl`、`PayOrderBackfillJob`）改走交易句柄；同调用链事务点名 `tradeTxManager`；涉及列差与状态短值的随改 | R0 | 待做 |
 | R2 | S3 收银与下单 | `trd_cart_item` → `ord_cart_item`、`usr_address` → `ord_address`（归属先定）、结账报价 `ord_checkout_quote*`/`ord_channel_quote`/权益与改价分摊 → `ord_price_quote(_line/_allocation)`、计价头与版本 → `ord_pricing_definition` | R1 | 待做 |
 | R3 | S4 其余旧表 | 收款记录、线下记录、到店单来源、售后与退款执行、渠道售后等并入 `ord_payment`、`ord_sub_order`、`ord_after_sale(_item)`、`ord_refund_obligation`（11-27 建议稿 A4：「先留原表」一律并入） | R1、R2 | 待做 |
