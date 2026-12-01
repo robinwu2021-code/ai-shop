@@ -300,7 +300,7 @@
 | R2 | S3 收银与下单 | `trd_cart_item` → `ord_cart_item`、`usr_address` → `ord_address`（归属先定）、结账报价 `ord_checkout_quote*`/`ord_channel_quote`/权益与改价分摊 → `ord_price_quote(_line/_allocation)`、计价头与版本 → `ord_pricing_definition` | R1 | 待做 |
 | R2a | 购物车 | `trd_cart_item` 改名为 `ord_cart_item`（迁移 `ALTER TABLE … RENAME TO`，先例 V387），补业务唯一键 `cart_item_no`（`BizKey.CART_ITEM`，存量行按主键回填）；实体 `TrdCartItem` → `OrdCartItem`；列与设计一致，其余设计列（`cart_no`、座位、道次、选配）零售不用、不加 | R1 | **已完成（12-01）**：迁移 V727（改名、加列、按主键回填、唯一索引）；两处写入（`CartServiceImpl.add`、`CartWritePortImpl.add`）生成行号；测试 `CartWritePortImplTest`（改前编译失败）；预编译基线删去 `CartItemMapper` 9 条（458 → 449，通过 253）；购物车、下单、限购、运费、活动、领券等流程测试与守卫、`SchemaDriftTest` 通过。.80 `n_trade_v2` 是否已有 `ord_cart_item` 未核实，部署 .80 前要查 |
 | R2b | 收货地址 | `usr_address`：11-27 定归平台基础库，但 `n_common`/`n_platform` 设计里**都没有地址表**（`ord_address` 只是对照表里的旧去向）——设计缺口，需用户定：补进基础能力库设计并在 .61 建表，或留交易库 | R1 | 待决定 |
-| R2c | 结账报价 | `ord_checkout_quote*`、`ord_channel_quote` 并入 `ord_price_quote(_line)`；`request_hash` 按 D2 改用统一防重 `RequestIdempotencyPort`；`ord_checkout_operation`/`_confirmation`、`ord_create_intent`、`ord_channel_preparation` 不建表，同改统一防重 | R2a | 待做 |
+| R2c | 结账报价 | `ord_checkout_quote*`、`ord_channel_quote` 并入 `ord_price_quote(_line)`；`request_hash` 按 D2 改用统一防重 `RequestIdempotencyPort`；`ord_checkout_operation`/`_confirmation`、`ord_create_intent`、`ord_channel_preparation` 不建表，同改统一防重 | R2a | **分析完，待用户定做法**（见 §2.12.1） |
 | R2d | 权益、改价、费用分摊 | `ord_ent_*`、`ord_manual_price_adjustment`、`ord_pricing_fee_application/_scope`、`ord_pricing_funding_source`、`ord_pos_activity_line` 并入 `ord_price_quote_allocation`（`allocation_kind` 区分）；`ord_item.coupon_share_minor` 改从分摊表取；积分两张按 §2.11 暂留 | R2c | 待做 |
 | R2e | 计价定义 | 模板、门店配置、费用规则、运费模板、改价权限各版本并入 `ord_pricing_definition`（`definition_kind` + `version_no`）。**DDL 疑点**：`uk_ord_pricing_template_no (tenant_no, template_no)` 与「同一定义各版共用 `template_no`、每行一版」矛盾，动手前先改 DDL 为 `(tenant_no, template_no, version_no)`（需批准 .61 DDL） | R2a | 待做 |
 | R2f | 退役与卡券 | 两套库存同步/对齐/占用 8 张表的代码删除；`ord_legacy_coupon_checkout`、`pmt_user_coupon` 改走卡券 `ent_instance`；`prd_spec_value_usage` 并入 `prd_spec_usage`；`prd_topic(_goods)` 设计有、新库未建，需用户定 | R2c | 待做 |
@@ -316,6 +316,36 @@
 | B5 | 美业阶段收口 | 防重表 `bty_appointment_operation`（动作⑤，用户 11-29 定暂缓，届时再问）；部署 .81，设备重测预约 → 接待 → 开单 → 执行 → 收款 | B1–B4 | 待做 |
 
 **更新规则**：每步完成后在「状态」列写「已完成（提交号，日期）」并在 §6 追加设计 → 实现对账；中途发现需要用户拍板的（库表写入 .61、契约改值、设计缺口），在本节末尾追加「待定」并停下询问。
+
+### 2.12.1 R2c 结账报价：现状与要定的做法（2026-12-01 分析）
+
+**它是什么**：一套持久化的「共享结账」状态机（`trade.service.impl.CheckoutServiceImpl`，约 2000 行）：
+准备（prepare）→ 出报价 → 顾客/收银员确认 → 下单（经 `CheckoutQuoteGuard` 把实际计价与确认时的报价封印比对）→ 发起收款。
+用到 6 张旧表：`ord_checkout_operation`（操作头：命令、阶段、当前报价、绑定订单、重试）、`ord_checkout_quote`（报价修订）、`ord_checkout_confirmation`（确认与授权）、`ord_checkout_line`（结账行 ↔ 订单行）、`ord_checkout_payment_request`（收款请求）、`ord_create_intent`（下单意图与库存补偿租约）。
+
+**谁在用**：美业工单结账（内部端点 `/internal/trade/checkout/bound/*`，BM04）、柜台下单（`CounterOrderPlacementServiceImpl`）、手工服务受理（`ManualServiceAdmissionServiceImpl`）、下单恢复（`OrderCreationRecoveryServiceImpl`）；`ord_create_intent` 另被退款准备、行业订单与履约等 9 个类用。
+**零售 C 端普通下单（`/mp` 下单）不经过它**，R2a 之后不受影响。美业 B4「结账收款」建立在它之上。
+
+**现状缺陷**：`CheckoutMappers` 的 5 个 Mapper 是不带标记的 `BaseMapper`，落主库；而 `CheckoutQuoteGuard` 要求在交易数据源的事务里锁报价 —— 拆库部署（.81）上两边不在同一库，表也都不在 `n_trade_full`，这条链路在 .81 必然失败。
+
+**设计去向（逐表对账）与差距**：
+
+| 旧表 | 设计去向 | 差距 |
+|---|---|---|
+| `ord_checkout_quote`、`ord_channel_quote` | `ord_price_quote(_line)` | 设计表已有 `operation_no`、`caller`、`economics_hash`、四份快照、`status`、`superseded_by`、`retained_ref`、确认三列；旧表的 `revision` 由 `superseded_by` 链代替；`ord_channel_quote.admission_no` 无对应列 |
+| `ord_checkout_confirmation` | 不建表（确认并入 `ord_price_quote.confirmation_no/confirmed_at/confirmed_by`） | 旧表还存授权人身份、账号、用途、金额、过期、消费时间；设计只留确认三列 |
+| `ord_checkout_operation` | 不建表（应用层防重 + 业务唯一键） | 操作头承载的是**多步流程状态**（命令、阶段、当前报价、绑定订单、失败重试），不只是请求防重；统一防重 `RequestIdempotencyPort` 只存「同键同结果」 |
+| `ord_checkout_line` | `ord_item` | 缺 `source_line_no`、`caller`、`operation_no`、`order_item_id` 三组唯一键 |
+| `ord_checkout_payment_request` | `ord_payment` | 属 R3（收款记录） |
+| `ord_create_intent` | 不建表 | 对照表 11-26 建议「补进 `n_trade`」，与逐表对账不一致 |
+
+另：统一防重的回执表在基础能力库（`n_common.sys_idempotent`），拆库时「回执跟着业务事务回滚」不成立。
+
+**做法选项**（需用户定）：
+
+- **甲（按设计收口，推荐）**：报价、确认并进 `ord_price_quote(_line)`；操作头不建表，流程状态由 `ord_price_quote` 的 `status`/`superseded_by`/`retained_ref` + `facts_snapshot` 表达，请求防重走统一防重；结账行对应改用 `ord_price_quote_line.source_line_no` ↔ `ord_item`；收款请求随 R3；下单意图并入订单（或 R3 定）。改动最大（结账服务与 4 个调用方重写持久层），但与设计一致、只留一套报价。
+- **乙（补设计表）**：把 `ord_checkout_operation`、`ord_create_intent` 作为流程表补进交易库设计并在 .61 建表（需批准 DDL），报价、确认仍并入 `ord_price_quote`。改动中等，但设计多两张表。
+- **丙（先绑句柄、表后迁）**：先把 6 张旧表在 .61 `n_trade_full` 按原结构建出、Mapper 收进交易句柄，让 .81 链路先通，表结构对齐延后。最快，但与设计不一致，属为快妥协，不推荐。
 
 ## §3 选型
 
@@ -366,7 +396,9 @@
 | R7 | `ArchitectureTest` 扫描范围含并回后的包，全绿 | |
 | R8 | 网关不再有零售表的直写（读源码的守卫） | |
 
+
 ## §6 对账二 · 设计 → 实现
+
 
 ### 第一段 · 提交一：交易句柄与 Mapper 归属（不改表、不改事务）
 
