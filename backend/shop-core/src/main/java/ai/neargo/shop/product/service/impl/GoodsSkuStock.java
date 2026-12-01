@@ -44,10 +44,10 @@ public class GoodsSkuStock {
                 .eq(PrdSku::getGoodsNo, goodsNo).eq(PrdSku::getMarket, homeMarket)));
     }
 
-    /** 全部市场的 SKU 行（商家侧回显各市场价、成本、条码、商家编码） */
-    public List<PrdSku> allMarketSkus(String goodsNo) {
-        return DataScopeContext.executeWithoutScope(() -> skus.selectList(Wrappers.<PrdSku>lambdaQuery()
-                .eq(PrdSku::getGoodsNo, goodsNo)));
+    /** 一批商品全部市场的 SKU 行（商家侧回显各市场价、成本、条码、商家编码） */
+    public List<PrdSku> allMarketSkus(java.util.Collection<String> goodsNos) {
+        return goodsNos.isEmpty() ? List.of() : DataScopeContext.executeWithoutScope(() -> skus.selectList(
+                Wrappers.<PrdSku>lambdaQuery().in(PrdSku::getGoodsNo, goodsNos)));
     }
 
     /** 一批商品的本国市场 SKU 行 */

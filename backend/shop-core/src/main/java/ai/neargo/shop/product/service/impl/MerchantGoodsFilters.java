@@ -101,13 +101,7 @@ public class MerchantGoodsFilters {
         return anyInStock.entrySet().stream().filter(e -> !e.getValue()).map(Map.Entry::getKey).toList();
     }
 
-    /** 一批商品的门店上下架行（门店层，不含餐饮菜单条目） */
-    public List<PrdCatalogItem> storeRows(List<String> goodsNos) {
-        return DataScopeContext.executeWithoutScope(() -> catalogItems.selectList(Wrappers.<PrdCatalogItem>lambdaQuery()
-                .eq(PrdCatalogItem::getCatalogVersionNo, STORE_LEVEL).in(PrdCatalogItem::getGoodsNo, goodsNos)));
-    }
-
-    static boolean on(PrdCatalogItem r) {
+    private static boolean on(PrdCatalogItem r) {
         return Integer.valueOf(1).equals(r.getEnabled());
     }
 

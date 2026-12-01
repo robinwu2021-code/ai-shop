@@ -2148,7 +2148,7 @@
 |---|---|---:|---|---|
 | 服务 | `CategoryTreeService` → `CategoryTreeServiceImpl` | 86 | P1 | prd_category（product） |
 | 服务 | `GoodsRevisionService` → `GoodsRevisionServiceImpl` | 355 | P1,T8 | prd_goods, prd_goods_revision（product） |
-| 服务 | `MerchantGoodsListService` → `MerchantGoodsListServiceImpl` | 121 | P1 | prd_goods（product） |
+| 服务 | `MerchantGoodsListService` → `MerchantGoodsListServiceImpl` | 115 | P1 | prd_goods（product） |
 | 服务 | `MerchantGoodsQueryService` → `MerchantGoodsQueryServiceImpl` | 78 | P1 | prd_goods（product） |
 | 服务 | `MerchantGoodsService` → `MerchantGoodsServiceImpl` | 4053 | P1,T8 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_stock_lock, prd_store_sku（product） |
 | 服务 | `MerchantSpecDimService` → `MerchantSpecDimServiceImpl` | 169 | P1 | prd_spec_dim, prd_spec_value（product） |

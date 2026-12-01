@@ -7,13 +7,13 @@ import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.service.MerchantGoodsListService;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.SaleGatePort;
-import ai.neargo.shop.store.entity.PrdCatalogItem;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -81,7 +81,7 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
         return PageData.of(withActivityLive(assemble(p.getRecords(), storeNo)), p.getTotal(), page, size);
     }
 
-    /** 整页批量：SKU、默认库存、限时特价各一次；门店上下架行一次 */
+    /** 整页批量：SKU、默认库存、限时特价各一次；商家视角叠加（门店价、门店行、草稿等）也整页各一次 */
     private List<GoodsVO> assemble(List<PrdGoods> rows, String storeNo) {
         if (rows.isEmpty()) {
             return List.of();
@@ -91,16 +91,10 @@ public class MerchantGoodsListServiceImpl implements MerchantGoodsListService {
         Map<String, Integer> available = stock.defaultAvailable(byNo, skus);
         Map<String, List<PrdSku>> skusByGoods = skus.stream().collect(Collectors.groupingBy(PrdSku::getGoodsNo));
         Map<String, Long> flash = campaigns.catalogFlashPrices(byNo.keySet(), rows.stream().map(PrdGoods::getEntityNo).toList());
-        List<PrdCatalogItem> storeRows = blank(storeNo) ? List.of() : filters.storeRows(List.copyOf(byNo.keySet()));
-        Set<String> managed = storeRows.stream().map(PrdCatalogItem::getGoodsNo).collect(Collectors.toSet());
-        Set<String> onHere = storeRows.stream().filter(r -> storeNo.equals(r.getStoreNo()) && MerchantGoodsFilters.on(r))
-                .map(PrdCatalogItem::getGoodsNo).collect(Collectors.toSet());
-        return rows.stream().map(g -> {
-            GoodsVO base = assembler.base(g, skusByGoods.getOrDefault(g.getGoodsNo(), List.of()), available,
-                    flash.get(g.getGoodsNo()));
-            Boolean storeOnSale = managed.contains(g.getGoodsNo()) ? onHere.contains(g.getGoodsNo()) : null;
-            return view.of(g, base, storeNo, storeOnSale);
-        }).toList();
+        Map<String, GoodsVO> bases = new LinkedHashMap<>();
+        rows.forEach(g -> bases.putIfAbsent(g.getGoodsNo(), assembler.base(g,
+                skusByGoods.getOrDefault(g.getGoodsNo(), List.of()), available, flash.get(g.getGoodsNo()))));
+        return view.ofAll(rows, bases, storeNo, true);
     }
 
     /** 仅活动可售的商品标上「此刻有没有活动在跑」；判定端口缺席时不标 */

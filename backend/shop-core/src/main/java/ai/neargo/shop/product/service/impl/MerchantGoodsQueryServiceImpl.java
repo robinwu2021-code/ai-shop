@@ -47,7 +47,7 @@ public class MerchantGoodsQueryServiceImpl implements MerchantGoodsQueryService 
         // 单件详情与买家侧同一套价格与库存口径；门店维度的叠加在 view 里
         GoodsVO base = assembler.base(g, skus, stock.defaultAvailable(g, skus),
                 campaigns.flashPrices(List.of(goodsNo)).get(goodsNo));
-        return view.of(g, base, storeNo, null);
+        return view.of(g, base, storeNo);
     }
 
     @Override

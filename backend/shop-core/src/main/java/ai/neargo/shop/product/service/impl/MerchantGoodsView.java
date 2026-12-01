@@ -46,73 +46,110 @@ public class MerchantGoodsView {
         this.serviceDefinitions = serviceDefinitions;
     }
 
-    /** storeNo：当前门店（可空）；storeOnSale：列表行带的本店在售标记，单件详情传 null */
-    public GoodsVO of(PrdGoods g, GoodsVO base, String storeNo, Boolean storeOnSale) {
+    /** 单件详情：一件商品的整页批量 */
+    public GoodsVO of(PrdGoods g, GoodsVO base, String storeNo) {
+        return ofAll(List.of(g), Map.of(g.getGoodsNo(), base), storeNo, false).get(0);
+    }
+
+    /**
+     * 整页批量：门店价、各店库存、全市场 SKU、门店上下架行、草稿、服务定义各查一次。
+     * listRows：列表行要带「本店在售」标记（有门店行的商品才带）；详情不带。
+     */
+    public List<GoodsVO> ofAll(List<PrdGoods> rows, Map<String, GoodsVO> bases, String storeNo, boolean listRows) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Overlay o = load(rows, bases, storeNo);
+        return rows.stream().map(g -> one(g, bases.get(g.getGoodsNo()), storeNo, listRows, o)).toList();
+    }
+
+    private GoodsVO one(PrdGoods g, GoodsVO base, String storeNo, boolean listRows, Overlay o) {
+        List<PrdCatalogItem> here = o.storeRows().getOrDefault(g.getGoodsNo(), List.of());
+        Boolean storeOnSale = listRows && !blank(storeNo) && !here.isEmpty() ? onHere(here, storeNo) : null;
         return new GoodsVO(base.goodsNo(), base.title(), base.subtitle(), base.cover(), base.images(), base.detail(),
                 base.detailImages(), base.type(), base.categoryNo(), base.merchant(), base.rating(), base.ratingCount(),
                 base.price(), base.originPrice(), base.fulfillments(), base.specGroups(),
-                withMarketPrices(g.getGoodsNo(), storeSkus(base.skus(), storeNo)), base.sales(), base.cutoffAt(),
-                base.arrivalDesc(), base.weighed(), base.origin(), base.durationMin(), base.storeName(),
-                base.limitPerUser(), base.onSale(), status(g, storeNo),
+                withMarketPrices(o.marketSkus().getOrDefault(g.getGoodsNo(), List.of()), storeSkus(base.skus(), storeNo, o)),
+                base.sales(), base.cutoffAt(), base.arrivalDesc(), base.weighed(), base.origin(), base.durationMin(),
+                base.storeName(), base.limitPerUser(), base.onSale(), status(g, storeNo, here),
                 // 译文原文只在商家侧下发：编辑页保存是整份覆盖，拿不到原文会清空别的语言
                 assembler.stringMap(g.getTitleI18n()), assembler.stringMap(g.getSubtitleI18n()), g.getStdNo(),
                 g.getAuditReason(), GoodsDetailAssembler.groupBuyConf(g), assembler.params(g.getParams()),
-                draft(g.getGoodsNo()) != null, storeOnSale, null, base.saleMode(), null, null, null, null,
+                o.drafted().contains(g.getGoodsNo()), storeOnSale, null, base.saleMode(), null, null, null, null,
                 base.restrictedRegions())
                 .withFreightTemplateNo(g.getFreightTemplateNo())
-                .withDurationByDefinition("SERVICE".equals(g.getType()) && durationOwnedByDefinition(g) ? Boolean.TRUE : null);
+                .withDurationByDefinition(o.definitionOwned().contains(g.getGoodsNo()) ? Boolean.TRUE : null);
+    }
+
+    /** 一页的叠加数据 */
+    private record Overlay(Map<String, Long> storePrices, Map<String, PrdStoreSku> perStore,
+                           Map<String, List<PrdSku>> marketSkus, Map<String, List<PrdCatalogItem>> storeRows,
+                           Set<String> drafted, Set<String> definitionOwned) {
+    }
+
+    private Overlay load(List<PrdGoods> rows, Map<String, GoodsVO> bases, String storeNo) {
+        List<String> goodsNos = rows.stream().map(PrdGoods::getGoodsNo).distinct().toList();
+        List<String> skuNos = bases.values().stream().filter(b -> b.skus() != null)
+                .flatMap(b -> b.skus().stream()).map(GoodsVO.SkuVO::skuNo).distinct().toList();
+        boolean here = !blank(storeNo) && !skuNos.isEmpty();
+        List<String> services = rows.stream().filter(g -> "SERVICE".equals(g.getType())).map(PrdGoods::getGoodsNo).toList();
+        return new Overlay(
+                here ? stock.storePrices(storeNo, skuNos) : Map.of(),
+                here ? stock.perStoreRows(skuNos) : Map.of(),
+                skuNos.isEmpty() ? Map.of() : stock.allMarketSkus(goodsNos).stream()
+                        .collect(Collectors.groupingBy(PrdSku::getGoodsNo)),
+                blank(storeNo) ? Map.of() : scoped(() -> catalogItems.selectList(Wrappers.<PrdCatalogItem>lambdaQuery()
+                        .eq(PrdCatalogItem::getCatalogVersionNo, STORE_LEVEL).in(PrdCatalogItem::getGoodsNo, goodsNos)))
+                        .stream().collect(Collectors.groupingBy(PrdCatalogItem::getGoodsNo)),
+                scoped(() -> revisions.selectList(Wrappers.<PrdGoodsRevision>lambdaQuery()
+                        .in(PrdGoodsRevision::getGoodsNo, goodsNos)
+                        .in(PrdGoodsRevision::getStatus, DRAFT_STATES)))
+                        .stream().map(PrdGoodsRevision::getGoodsNo).collect(Collectors.toSet()),
+                services.isEmpty() ? Set.of() : scoped(() -> serviceDefinitions.selectList(
+                        Wrappers.<PrdServiceDefinition>lambdaQuery()
+                                .in(PrdServiceDefinition::getGoodsNo, services)))
+                        .stream().map(PrdServiceDefinition::getGoodsNo).collect(Collectors.toSet()));
     }
 
     /** 最新一版仍在编辑或已提交待审的修订；没有返回 null */
     public PrdGoodsRevision draft(String goodsNo) {
-        return DataScopeContext.executeWithoutScope(() -> revisions.selectOne(Wrappers.<PrdGoodsRevision>lambdaQuery()
+        return scoped(() -> revisions.selectOne(Wrappers.<PrdGoodsRevision>lambdaQuery()
                 .eq(PrdGoodsRevision::getGoodsNo, goodsNo).in(PrdGoodsRevision::getStatus, DRAFT_STATES)
                 .orderByDesc(PrdGoodsRevision::getRevisionNo).last("limit 1")));
     }
 
-    /** 审核态优先；过审后按本店上下架 */
-    private String status(PrdGoods g, String storeNo) {
+    /** 审核态优先；过审后按本店上下架：有门店行且有当前门店时看本店那一行，否则跟随主体级 */
+    private static String status(PrdGoods g, String storeNo, List<PrdCatalogItem> here) {
         return switch (g.getAuditStatus() == null ? "" : g.getAuditStatus()) {
             case "DRAFT" -> "DRAFT";
             case "AUDITING" -> "PENDING";
             case "REJECTED" -> "REJECTED";
-            default -> storeOnSale(g, storeNo) ? "ON_SALE" : "OFF_SALE";
+            default -> Integer.valueOf(1).equals(g.getOnSale()) && (here.isEmpty() || blank(storeNo) || onHere(here, storeNo))
+                    ? "ON_SALE" : "OFF_SALE";
         };
     }
 
-    /** 按店管理的看本店那一行，没有门店行或没有当前门店时跟随主体级 */
-    private boolean storeOnSale(PrdGoods g, String storeNo) {
-        boolean entityOn = Integer.valueOf(1).equals(g.getOnSale());
-        List<PrdCatalogItem> rows = DataScopeContext.executeWithoutScope(() -> catalogItems.selectList(
-                Wrappers.<PrdCatalogItem>lambdaQuery().eq(PrdCatalogItem::getCatalogVersionNo, STORE_LEVEL)
-                        .eq(PrdCatalogItem::getGoodsNo, g.getGoodsNo())));
-        if (rows.isEmpty() || storeNo == null || storeNo.isBlank()) {
-            return entityOn;
-        }
-        return entityOn && rows.stream().anyMatch(r -> storeNo.equals(r.getStoreNo()) && Integer.valueOf(1).equals(r.getEnabled()));
+    private static boolean onHere(List<PrdCatalogItem> here, String storeNo) {
+        return here.stream().anyMatch(r -> storeNo.equals(r.getStoreNo()) && Integer.valueOf(1).equals(r.getEnabled()));
     }
 
     /** 门店价换成当前门店的；按店管理库存的 SKU，库存换成本店那一行（没有行记 0） */
-    private List<GoodsVO.SkuVO> storeSkus(List<GoodsVO.SkuVO> skus, String storeNo) {
-        if (storeNo == null || storeNo.isBlank() || skus == null || skus.isEmpty()) {
+    private static List<GoodsVO.SkuVO> storeSkus(List<GoodsVO.SkuVO> skus, String storeNo, Overlay o) {
+        if (blank(storeNo) || skus == null || skus.isEmpty()) {
             return skus;
         }
-        List<String> skuNos = skus.stream().map(GoodsVO.SkuVO::skuNo).toList();
-        Map<String, Long> prices = stock.storePrices(storeNo, skuNos);
-        Map<String, PrdStoreSku> byStore = stock.perStoreRows(skuNos);
-        Set<String> perStore = byStore.values().stream().map(PrdStoreSku::getSkuNo).collect(Collectors.toSet());
+        Set<String> perStore = o.perStore().values().stream().map(PrdStoreSku::getSkuNo).collect(Collectors.toSet());
         return skus.stream().map(s -> new GoodsVO.SkuVO(s.skuNo(), s.optionValues(), s.spec(), s.price(), s.originPrice(),
-                perStore.contains(s.skuNo()) ? GoodsSkuStock.available(byStore.get(s.skuNo() + "@" + storeNo)) : s.stock(),
-                s.nominalGram(), s.priceByMarket(), prices.containsKey(s.skuNo()) ? prices.get(s.skuNo()) : s.storePrice(),
+                perStore.contains(s.skuNo()) ? GoodsSkuStock.available(o.perStore().get(s.skuNo() + "@" + storeNo)) : s.stock(),
+                s.nominalGram(), s.priceByMarket(), o.storePrices().getOrDefault(s.skuNo(), s.storePrice()),
                 s.costPrice(), s.barcode(), s.merchantSkuCode(), s.saleUnit())).toList();
     }
 
     /** 商家侧回显：各市场价、成本价、条码、商家编码（取全部市场的 SKU 行） */
-    private List<GoodsVO.SkuVO> withMarketPrices(String goodsNo, List<GoodsVO.SkuVO> skus) {
+    private static List<GoodsVO.SkuVO> withMarketPrices(List<PrdSku> rows, List<GoodsVO.SkuVO> skus) {
         if (skus == null || skus.isEmpty()) {
             return skus;
         }
-        List<PrdSku> rows = stock.allMarketSkus(goodsNo);
         Map<String, Map<String, Long>> bySku = rows.stream().filter(r -> r.getPrice() != null).collect(Collectors.groupingBy(
                 PrdSku::getSkuNo, Collectors.toMap(PrdSku::getMarket, PrdSku::getPrice, (a, b) -> a)));
         Map<String, Long> cost = first(rows, PrdSku::getCostPrice);
@@ -128,8 +165,11 @@ public class MerchantGoodsView {
                 .collect(Collectors.toMap(PrdSku::getSkuNo, f, (a, b) -> a));
     }
 
-    private boolean durationOwnedByDefinition(PrdGoods g) {
-        return g.getGoodsNo() != null && DataScopeContext.executeWithoutScope(() -> serviceDefinitions.selectCount(
-                Wrappers.<PrdServiceDefinition>lambdaQuery().eq(PrdServiceDefinition::getGoodsNo, g.getGoodsNo()))) > 0;
+    private static <T> T scoped(java.util.function.Supplier<T> q) {
+        return DataScopeContext.executeWithoutScope(q);
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
     }
 }
