@@ -35,7 +35,7 @@
 | # | 位置 | 作用 | 引用方（证据） | 现在能删吗 |
 |---|---|---|---|---|
 | L1 | `ModuleDataSources.unboundTarget` / `ModuleDataSourceRegistrar` | 句柄没绑定就落回主库 `dataSource` | 主库句柄上还有 195 个 Mapper（基座 165、餐饮 30，`05-Mapper/mappers.tsv` 句柄列 = `main`）；测试的 h2db/MySQL 测试库就是单个主库 | 否 |
-| L2 | `shop.trade.canonical-storage`（默认 `false` = 旧表） | 门店单、活动事实、退款执行与义务、积分退款在新旧存储之间切换 | 7 个类：`StoreOrderServiceImpl`、`StoreOrderSettlementServiceImpl`、`PosActivityEffectServiceImpl`、`RefundExecutionStore`、`RefundObligationServiceImpl`、`PointsRefundResourceServiceImpl`、`RefundQuantityFactsPortImpl` | 否：旧分支是默认路径，.80/.81 是否已开未核实（Q4） |
+| L2 | `shop.trade.canonical-storage`（默认 `false` = 旧表） | 门店单、活动事实、退款执行与义务、积分退款在新旧存储之间切换 | 7 个类：`StoreOrderServiceImpl`、`StoreOrderSettlementServiceImpl`、`PosActivityEffectServiceImpl`、`RefundExecutionStore`、`RefundObligationServiceImpl`、`PointsRefundResourceServiceImpl`、`RefundQuantityFactsPortImpl` | 否。12-02 已核实：.81 把键名配成了 `canonical-pos-storage`（没有代码读它），实际是 false，旧分支在 `n_trade_full` 上每次付清都报 1054（专题 §5.1）。.80 未核实 |
 | L3 | `shop.trade.canonical-offline-records`（默认 `false` = `ord_offline_record`） | 线下收款真源 | 3 个类：`OfflineRecordServiceImpl`、`StoreOrderSettlementServiceImpl`、`OfflineRecordInvoiceSourcePortImpl` | 否：订单.md Q2 待裁决 |
 | L4 | `ModuleDataSources.LEGACY_DATABASES` | 具名数据源连到旧库就拒绝启动 | 名单里没有过渡库 `n_trade_v2`、`n_trade_retail` | 不是删除项；加入名单会让 .80 下次启动失败（交易句柄仍连 `n_trade_v2`），Q6 |
 | L5 | 餐饮私有迁移 `food-core/db/industry/food`、历史表 `fnb_flyway_history`、`FoodSchemaValidator` | 在交易句柄所连库里建、校验 `fnb_*` 私有表 | 餐饮插件 89 个旧表 Mapper（F1–F5 未开工）；.80 的 `n_trade_v2` 有 38 行历史 | 否 |
@@ -59,7 +59,7 @@
 | 步 | 删什么 | 前置（删除条件） | 先写的测试（删除前应失败或能证明行为不变） |
 |---|---|---|---|
 | C1 | L7：删掉 shop-app 场景测试里指向已退役美业私有迁移的属性与反射；整类都依赖已删资源的，整类删除 | 美业域确认这些场景已由 `beauty-core` 内 `AppointmentBusinessIT`、`WalkInRecoveryIT` 等覆盖 | 守卫：shop-app 测试源码不得出现 `shop.beauty.migration.mode`、`BeautySchemaValidator`、`db/industry/beauty`（删前红） |
-| C2 | L2、L3：删除 `canonical-storage`、`canonical-offline-records` 的 `false` 分支与两个属性，设计表成为唯一路径 | R2d、R3 完成；Q4 核实 .81 已开两个开关且回归 H09、门店单带活动、退款通过；订单.md Q2 定 | 现有 `StoreOrderMysqlTest`、`OfflineReceiptFlowTest`、退款流程测试在「只有新路径」下通过；守卫：源码不得再出现这两个属性名 |
+| C2 | L2、L3（.81 的键名配错说明开关本身就是风险，C2 让它没法再配错）：删除 `canonical-storage`、`canonical-offline-records` 的 `false` 分支与两个属性，设计表成为唯一路径 | R2d、R3 完成；Q4 核实 .81 已开两个开关且回归 H09、门店单带活动、退款通过；订单.md Q2 定 | 现有 `StoreOrderMysqlTest`、`OfflineReceiptFlowTest`、退款流程测试在「只有新路径」下通过；守卫：源码不得再出现这两个属性名 |
 | C3 | L4：`LEGACY_DATABASES` 加 `n_trade_v2`、`n_trade_retail` | .80、166 的交易句柄都已改连 `n_trade_full`（Q6），且 Q5 的数据处置完成 | `LegacyDatabaseGuardTest` 加两条：连到这两个库启动失败 |
 | C4 | L1（交易、商品句柄部分）：`trade`、`product` 未绑定时启动失败，不再回落主库 | 交易/商品范围内主库句柄 Mapper 数 = 0（R2–R6 完成）；测试库按 `n_trade_full` 结构单独建（R0 底座已有） | 守卫：主库句柄上不得有交易表 Mapper；`ModuleDataSourceRegistrar` 测试：`trade` 未绑定启动失败 |
 | C5 | L5：餐饮私有迁移与 `FoodSchemaValidator` | F1–F5 完成，`fnb_*` 只剩行业库的设计表 | 餐饮插件全量测试；守卫：交易句柄所连库不再建 `fnb_*` |
@@ -93,7 +93,7 @@ L6、L9–L11 不在交易域清理范围：L6 要等全部模块离开主库，
 
 | 编号 | 问题 | 推荐 |
 |---|---|---|
-| Q4 | .80/.81 是否已开两个 `canonical-*` 开关 | 先只读核实；没开就在 .81 开并回归（专题 §7 #5） |
+| Q4 | .81 `canonical-storage` 键名配错（实为 false）；`canonical-offline-records` 已开；.80 未核实 | 甲：改 .81 键名后回归（专题 §5.1、§7 #5）；乙（代码兼容旧键）不推荐；丙 = C2 |
 | Q5 | `n_trade_v2` 已有数据迁不迁 | A：联调数据不迁，看 Q3 差集再定 |
 | Q6 | 何时把 `n_trade_v2`、`n_trade_retail` 列入旧库黑名单 | .80/166 切到 `n_trade_full` 之后（C3） |
 | — | L7 的美业测试由谁删 | 交美业域确认后按 C1 删 |
