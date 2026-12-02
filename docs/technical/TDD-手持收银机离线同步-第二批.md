@@ -1,6 +1,6 @@
 # TDD-手持收银机离线同步-第二批（离线订单导入、积分入账）
 
-状态：**草稿 · 待用户审**（§「待拍板」四项定了才动交易代码）
+状态：**已确认**（2026-12-02 用户审定 Q1–Q4）· 待实现
 关联：[第一批](TDD-手持收银机离线同步-第一批.md)；[TDD-统一订单与开票资料](TDD-统一订单与开票资料.md)（门店零售单 `POST /biz/store-orders`）；
 [TDD-手持收银机后端](TDD-手持收银机后端.md)（设备、操作人、班次的大设计，PR-2 起未开工）；
 pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineOrderImportRequest`、`points:credit`）。
@@ -16,7 +16,16 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 | D2 | 导入出来的订单是什么 | **离线来源的记账单**：不扣库存、不开票、不给积分、不核销券 |
 | D3 | 第二批先审 TDD | 本篇确认前不改交易代码 |
 
-## 待拍板（本篇要你定的）
+## 审定结果（2026-12-02）
+
+| # | 结论 |
+|---|---|
+| Q1 | **本期不做积分入账，另立一项**「门店零售单按规则给积分」（在线、离线都算，先定现金单支付快照与积分成本承担方）。本批不建 `points/credit` 端点，pocket 暂时隐藏入口；AC10 移出本批 |
+| Q2 | 照收：离线成交价记账、不要求改价授权；SKU 已不存在降为自订行 |
+| Q3 | 回溯 30 天；晚于服务端现在 5 分钟以上拒收 |
+| Q4 | 卡类商品行拒收（`OFFLINE_ORDER_LINE_UNSUPPORTED`） |
+
+## 审定前的选项（留档）
 
 | # | 问题 | 选项 | 建议 |
 |---|---|---|---|
@@ -38,7 +47,7 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 | AC7 | Given `orderedAt` 早于 30 天或晚于现在 5 分钟 Then 400 `OFFLINE_ORDER_TIME_INVALID` | Q3 |
 | AC8 | Given 订单已导入 When 用 `POST /biz/payment/offline-records`（`orderNo`=子单号，`receivedAt`=离线收款时间）记满金额 Then 订单转已付，`paid_at` 取该笔收款的 `receivedAt`；**不重印小票、不推送「新订单」** | `StoreOrderSettlementServiceImpl#settle`、`OrderPrintFactRecorder`、`NotificationConsumer` 按渠道跳过 |
 | AC9 | Given 带 `memberNo` Then 订单挂上该会员（只能是本店可挂的正式会员）；会员不存在 → 400，**不**静默丢掉 | 复用 `PosSaleMemberPort#requireUser` |
-| AC10 | Given 已付清、带会员的离线单 When `POST /biz/member/points/credit {orderNo}` Then 按 Q1 入账，同一单再调回 `duplicate=true`、不重复入账 | 视 Q1 |
+| ~~AC10~~ | ~~积分入账~~ —— Q1 审定本批不做，另立一项 | — |
 | AC11 | 下单人、设备、离线时间可查：订单上存 `operator_no`（离线时的店员）、`device_no`、`ordered_at` | 迁移加列 |
 
 ## §1 现状与影响面
@@ -62,7 +71,7 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
     - `source`：只收 `OFFLINE`
     - `shiftId`、`sourceRef`、`staffName`、`trade`、`originalPriceMinor`、`itemId`：收下不落库（班次表未建；`originalPriceMinor` 只用于将来对账）
   - 回应：`{orderNo, subOrderNo, memberNo?, duplicate}`。
-- **端点（新增，视 Q1）**：`POST /biz/member/points/credit`
+- ~~**端点（新增，视 Q1）**~~（Q1 审定不做，以下留档）：`POST /biz/member/points/credit`
   - 请求体：`{memberNo, orderNo, points?, occurredAt?}`
   - 回应：`{ledgerNo, memberNo, points, balance, duplicate}`
   - 路径按无编号规则，取代 pocket 的 `/biz/members/{memberNo}/points:credit`
@@ -98,9 +107,8 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 | 修改 | `shop-core/.../trade/entity/OrdOrder.java` | 三个字段 |
 | 新增 | `shop-app/src/main/resources/db/migration/V7xx__ord_order_offline_source.sql` | 加列 |
 | 修改 | `ErrorCode` + 三语 `messages*.properties` | 三个码 |
-| 视 Q1-A | `shop-core/.../trade/order/points/…` + `BizMemberPointsController` | 门店零售单积分发放（另见 §3-1） |
 | 新增 | `shop-app/src/test/java/ai/neargo/shop/trade/OfflineOrderImportMysqlTest.java` | AC1–AC9、AC11 |
-| 修改 | `docs/technical/API清单/*`（重跑生成器） | 缺口 → 0（售罄待 pocket 改调） |
+| 修改 | `docs/technical/API清单/*`（重跑生成器） | 缺口剩积分入账（另立项）与售罄（待 pocket 改调） |
 
 ## §3 选型
 
@@ -125,7 +133,6 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 | AC7 | `OfflineOrderImportMysqlTest#ordered_at_outside_window_is_rejected` | |
 | AC8 | `OfflineOrderImportMysqlTest#offline_payment_settles_with_received_at_and_no_reprint` | |
 | AC9 | `OfflineOrderImportMysqlTest#unknown_member_is_rejected` | |
-| AC10 | 视 Q1 | |
 | AC11 | `OfflineOrderImportMysqlTest#records_operator_device_and_ordered_at` | |
 
 ## §6 对账二 · 设计 → 实现（实现完再填）
@@ -135,3 +142,4 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 | 日期 | 事件 |
 |---|---|
 | 2026-12-02 | 草稿写成，待用户审 Q1–Q4 |
+| 2026-12-02 | 用户审定：Q1 本期不做积分（另立一项），Q2 照收，Q3 30 天，Q4 卡类拒收 |
