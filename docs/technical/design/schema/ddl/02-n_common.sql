@@ -44,12 +44,12 @@ CREATE TABLE `sys_role_point` (
 
 CREATE TABLE `sys_grant` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `end_code` varchar(8) NOT NULL COMMENT '所属端：OPS / BIZ / MP',
-  `subject_no` varchar(32) NOT NULL COMMENT '被授权人编号：运营 staff_no / 商家 mch_account_no / 用户 user_no',
+  `end_code` varchar(8) NOT NULL COMMENT '所属端：仅 OPS（B 端授权在 mch_grant，TDD-B端角色授权单一真源）',
+  `subject_no` varchar(32) NOT NULL COMMENT '被授权人编号：运营 staff_no',
   `grant_type` varchar(16) DEFAULT NULL COMMENT '授予的是什么：ROLE 角色 / POINT 单个功能点',
   `role_code` varchar(32) NOT NULL COMMENT '授予的角色编码；grant_type=ROLE 时有值',
   `point_code` varchar(32) DEFAULT NULL COMMENT '直接授予的功能点编码；grant_type=POINT 时有值',
-  `scope_no` varchar(32) DEFAULT NULL COMMENT '授权作用范围：B 端为门店编号，运营端为空表示全局',
+  `scope_no` varchar(32) DEFAULT NULL COMMENT '授权作用范围：空表示全局',
   `valid_from` datetime DEFAULT NULL COMMENT '授权生效时间；空 = 立即生效',
   `valid_to` datetime DEFAULT NULL COMMENT '授权到期时间；空 = 长期有效',
   `status` varchar(10) DEFAULT NULL COMMENT '授权状态：ACTIVE 有效 / REVOKED 已撤销',
