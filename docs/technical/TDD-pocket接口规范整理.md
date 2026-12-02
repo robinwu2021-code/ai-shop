@@ -105,7 +105,11 @@ AC4 让未授权调用方从 10400 变成 403，属于收紧，不影响合法�
 - 美业插件全量（本机）：
   - 5 个模块全部通过，只有 1 条跳过。
   - 新增用例：`BeautyBm04IngressTest` 52/52、`AppointmentBusinessIT` 21/21。
-- backend 全量（MySQL，4 进程）：结果见提交后的补记。
+- backend 全量（MySQL，4 进程）：
+  - 除 shop-app 外各模块全过。shop-app 有 74 个类失败。
+  - 拿到 P1 之前的提交 `b50daebfa` 上，用同一环境重跑这 74 个类：72 个照样失败，属于原有问题，多为 MySQL 方言、上下文装配、booking 越界这类与本期无关的问题。
+  - 只在 HEAD 失败的 2 个（`ConsumerStoredValueFlowTest`、`MediaScanFlowTest`）单独重跑都通过，是 4 进程并行下的偶发失败。
+  - 74 个里真正由本轮引入的只有一处：`ArchitectureTest` 抓到 P0 在 `BizOfflineSaleController` 写了全限定的 `@Validated`，已改为 import，重跑 27/27。
 - 新增用例：
   - `PrintOrderSoftwareFlowTest#reprintAndGenerationRetryRejectMissingRequiredFieldsWithBadRequest`
   - `InvoiceServiceMysqlTest`（跨店重传 404）

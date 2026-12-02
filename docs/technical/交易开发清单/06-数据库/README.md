@@ -23,10 +23,10 @@
 | `ord_item` | 7 | T1 |
 | `bty_service_task` | 6 |  |
 | `fnb_order_batch` | 6 |  |
+| `prd_store_sku` | 6 | P1 |
 | `bty_trade_binding` | 5 |  |
 | `fnb_return` | 5 |  |
 | `mch_booking_hold_unit` | 5 | R5 |
 | `mch_booking_owner` | 5 | R5 |
-| `mch_personnel` | 5 |  |
 
 明细：[tables.tsv](tables.tsv)。

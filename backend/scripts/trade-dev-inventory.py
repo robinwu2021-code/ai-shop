@@ -957,9 +957,19 @@ def main():
     pc = pocket_calls or []
     rows = [['模块', '位置', '函数', '方法', '路径模板', '键', '服务端 Controller#方法', '端', '行业', '方案']]
     missing = []
+    # 路径不放编号的新路径由网关别名改写到现有端点（TDD-pocket接口路径对齐）：按别名表解析
+    aliases = {}
+    alias_file = os.path.join(ROOT, 'backend/shop-gateway/src/main/resources/gateway/biz-noid-aliases.tsv')
+    if os.path.exists(alias_file):
+        for line in open(alias_file, encoding='utf-8'):
+            cols = line.rstrip('\n').split('\t')
+            if len(cols) == 3 and not line.startswith('#'):
+                aliases[api_key(cols[0], cols[1])] = api_key(cols[0], cols[2])
     for c in sorted(pc, key=lambda c: (c['module'], c['file'])):
         hits = backend_by_key.get(c['key'], [])
         note = ''
+        if not hits and c['key'] in aliases:
+            hits, note = backend_by_key.get(aliases[c['key']], []), '（网关别名）'
         if not hits and ' {}/' in c['key']:
             # 路径前缀是运行时变量：按后缀唯一匹配
             verb_, suffix = c['key'].split(' ', 1)

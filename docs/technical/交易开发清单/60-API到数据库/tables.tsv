@@ -211,16 +211,16 @@ ivc_invoice_application	主库（旧表）		是	是	10	ApplicationMapper
 ivc_invoice_application_event	主库（旧表）		是		7	InvoiceApplicationEventMapper
 ivc_invoice_application_revision	主库（旧表）		是		4	RevisionMapper
 ivc_invoice_delivery	主库（旧表）		是		5	InvoiceDeliveryMapper
-ivc_invoice_line	主库（旧表）		是		15	InvoiceLineMapper
+ivc_invoice_line	主库（旧表）		是		14	InvoiceLineMapper
 ivc_number_range	主库（旧表）		是	是	10	NumberRangeMapper
 ivc_regime_profile	主库（旧表）		是		27	RegimeProfileMapper
 ivc_store_item	主库（旧表）		是		4	StoreItemMapper
 ivc_store_setting	主库（旧表）		是		3	StoreSettingMapper
-ivc_transmission	主库（旧表）		是	是	23	TransmissionMapper
+ivc_transmission	主库（旧表）		是	是	22	TransmissionMapper
 ivc_transmission_attempt	主库（旧表）		是		9	InvoiceTransmissionAuditMapper
 ivc_user_carrier	主库（旧表）		是		3	UserCarrierMapper
 lgs_carrier	主库（旧表）		是		4	CarrierMapper
-lgs_carrier_code	主库（旧表）		是		29	CarrierCodeMapper
+lgs_carrier_code	主库（旧表）		是		1	CarrierCodeMapper
 lgs_channel_subscription	主库（旧表）		是		22	ChannelSubscriptionMapper
 lgs_kd100_sub_attempt	主库（旧表）		是		1	Kd100SubAttemptMapper
 lgs_waybill	主库（旧表）		是		33	ShipmentMapper, WaybillMapper
@@ -244,7 +244,7 @@ mch_account	平台基础库（旧表）		是	是	187	MchAccountMapper, OperatorA
 mch_admission_policy	主库（旧表）		是		13	AdmissionPolicyMapper
 mch_appointment_slot	主库（旧表）		是	是	8	AppointmentSlotMapper
 mch_booking_hold	门店交易库（旧表）		是	是	14	BookingHoldMapper, BookingHoldUnitMapper, ResourceBucketMapper, ResourceOccupationMapper
-mch_booking_hold_unit	平台基础库（旧表）		是	是	15	BookingHoldMapper, BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceOccupationMapper
+mch_booking_hold_unit	门店交易库（旧表）		是	是	15	BookingHoldMapper, BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceOccupationMapper
 mch_booking_owner	门店交易库（旧表）		是	是	15	BookingHoldUnitMapper, BookingOwnerMapper, ResourceBucketMapper, ResourceCommandMapper, ResourceOccupationMapper
 mch_debt	主库（旧表）		是		4	DebtMapper
 mch_debt_txn	主库（旧表）		是		4	DebtTxnMapper

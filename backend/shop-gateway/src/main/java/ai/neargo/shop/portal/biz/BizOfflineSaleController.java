@@ -11,6 +11,7 @@ import ai.neargo.shop.invbridge.StockSyncAppService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,7 +32,7 @@ import java.util.List;
 @Profile("api")
 @ConditionalOnInventory
 @RestController
-@org.springframework.validation.annotation.Validated
+@Validated
 public class BizOfflineSaleController {
 
     private final OfflineSaleService service;
