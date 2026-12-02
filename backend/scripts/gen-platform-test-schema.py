@@ -46,7 +46,9 @@ TABLES = [
     "mch_service_area_cell",       # E 多边形网格（V2 补表，带 channel）
     "mch_grant", "mch_group",      # G 门店角色与管理授权并成授权表；管理空间改集团
     "mch_brand",                   # G 品牌（建品牌的幂等改走统一防重，去掉 create_key / hash）
-    "mch_brand_store_binding",     # G 品牌门店绑定（入连锁按权益准入，记准入依据）
+    "mch_chain_store",             # G 连锁成员（原 mch_brand_store_binding；入连锁按权益准入，记准入依据）
+    "mch_chain",                   # n_base 四域 WP2：连锁与品牌拆开（V2 补表）
+    "mch_settlement_designation",  # n_base 四域 WP2：结算指定挂 CHAIN（V2 补表）
     "mch_brand_financial_change",  # G4 储值期间入退（V2 补表，在途门店列代替旧表的占位行）
     "mch_store_end_grant",         # 连锁准入读门店权益时间片（平台库里的那份，由商城交付写入）
     "ops_staff",                   # I 运营账号（原 sys_ops_staff，只改表名）

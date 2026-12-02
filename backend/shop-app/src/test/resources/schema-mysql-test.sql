@@ -497,11 +497,12 @@ CREATE TABLE IF NOT EXISTS mch_brand (
   CONSTRAINT mch_brand__uk_2 UNIQUE (tenant_no, management_no, name_key)
 )
 $$
-CREATE TABLE IF NOT EXISTS mch_brand_store_binding (
+CREATE TABLE IF NOT EXISTS mch_chain_store (
   id bigint NOT NULL AUTO_INCREMENT,
   tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
   binding_no varchar(64) NOT NULL,
-  brand_no varchar(64) NOT NULL,
+  chain_no varchar(64) NOT NULL,
+  brand_no varchar(64) DEFAULT NULL,
   store_no varchar(64) NOT NULL,
   status varchar(10) NOT NULL,
   effective_from datetime(3) NOT NULL,
@@ -517,8 +518,54 @@ CREATE TABLE IF NOT EXISTS mch_brand_store_binding (
   updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_by varchar(64) DEFAULT NULL,
   PRIMARY KEY (id),
-  CONSTRAINT mch_brand_store_binding__uk_1 UNIQUE (tenant_no, binding_no),
-  CONSTRAINT mch_brand_store_binding__uk_2 UNIQUE (tenant_no, active_store_no)
+  CONSTRAINT mch_chain_store__uk_1 UNIQUE (tenant_no, binding_no),
+  CONSTRAINT mch_chain_store__uk_2 UNIQUE (tenant_no, active_store_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS mch_chain (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  chain_no varchar(64) NOT NULL,
+  management_no varchar(64) NOT NULL,
+  brand_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  name varchar(100) NOT NULL,
+  name_key varchar(100) NOT NULL,
+  status varchar(10) NOT NULL DEFAULT 'ACTIVE',
+  stored_value_status varchar(10) NOT NULL DEFAULT 'NONE',
+  scope_revision bigint NOT NULL DEFAULT 0,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(64) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_chain__uk_chain_no UNIQUE (tenant_no, chain_no),
+  CONSTRAINT mch_chain__uk_chain_name UNIQUE (tenant_no, management_no, name_key)
+)
+$$
+CREATE TABLE IF NOT EXISTS mch_settlement_designation (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  designation_no varchar(64) NOT NULL,
+  subject_type varchar(16) NOT NULL,
+  subject_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  version_index int NOT NULL,
+  status varchar(10) NOT NULL,
+  acceptance TEXT DEFAULT NULL,
+  override_reason varchar(255) DEFAULT NULL,
+  effective_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(64) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_settlement_designation__uk_designation_no UNIQUE (tenant_no, designation_no),
+  CONSTRAINT mch_settlement_designation__uk_designation_version UNIQUE (tenant_no, subject_type, subject_no, version_index)
 )
 $$
 CREATE TABLE IF NOT EXISTS mch_brand_financial_change (

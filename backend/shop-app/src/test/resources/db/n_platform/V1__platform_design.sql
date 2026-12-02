@@ -387,11 +387,12 @@ CREATE TABLE `mch_brand` (
   UNIQUE KEY `uk_2` (`tenant_no`, `management_no`, `name_key`)
 ) COMMENT='品牌：名称、标识、状态、门店范围的版本；记所属的商户集团';
 
-CREATE TABLE `mch_brand_store_binding` (
+CREATE TABLE `mch_chain_store` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '服务端可信租户号',
   `binding_no` varchar(32) NOT NULL COMMENT '绑定号',
-  `brand_no` varchar(32) NOT NULL COMMENT '品牌号',
+  `chain_no` varchar(32) NOT NULL COMMENT '连锁号（mch_chain）',
+  `brand_no` varchar(32) DEFAULT NULL COMMENT '已废弃：改用 chain_no，04-contract 删除',
   `store_no` varchar(32) NOT NULL COMMENT '门店号',
   `status` varchar(10) NOT NULL COMMENT '绑定状态：PREPARING 待生效 / ACTIVE 生效中 / ENDED 已结束',
   `effective_from` datetime(3) NOT NULL COMMENT '绑定生效时间（UTC）',
@@ -407,10 +408,11 @@ CREATE TABLE `mch_brand_store_binding` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_1` (`tenant_no`, `brand_no`, `status`, `store_no`),
+  KEY `ix_chain_store_chain` (`tenant_no`, `chain_no`, `status`, `store_no`),
   KEY `ix_2` (`tenant_no`, `store_no`, `effective_from`),
   UNIQUE KEY `uk_1` (`tenant_no`, `binding_no`),
   UNIQUE KEY `uk_2` (`tenant_no`, `active_store_no`)
-) COMMENT='品牌与门店的归属：哪家店从何时到何时属于哪个品牌，一店同时只属于一个品牌';
+) COMMENT='连锁成员：哪家店从何时到何时属于哪个连锁，一店同时只属于一个连锁（原 mch_brand_store_binding）';
 
 CREATE TABLE `mch_personnel` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',

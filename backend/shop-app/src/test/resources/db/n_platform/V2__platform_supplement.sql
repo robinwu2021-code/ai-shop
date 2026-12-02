@@ -31,7 +31,7 @@ ALTER TABLE `mch_store_device` ALTER COLUMN `tenant_no` SET DEFAULT 'MAIN';
 ALTER TABLE `mch_store_fulfillment` ALTER COLUMN `tenant_no` SET DEFAULT 'MAIN';
 ALTER TABLE `mch_store_service_area` ALTER COLUMN `tenant_no` SET DEFAULT 'MAIN';
 ALTER TABLE `mch_brand` ALTER COLUMN `tenant_no` SET DEFAULT 'MAIN';
-ALTER TABLE `mch_brand_store_binding` ALTER COLUMN `tenant_no` SET DEFAULT 'MAIN';
+ALTER TABLE `mch_chain_store` ALTER COLUMN `tenant_no` SET DEFAULT 'MAIN';
 ALTER TABLE `mch_personnel` ALTER COLUMN `tenant_no` SET DEFAULT 'MAIN';
 ALTER TABLE `mch_personnel_store` ALTER COLUMN `tenant_no` SET DEFAULT 'MAIN';
 ALTER TABLE `mch_personnel_position` ALTER COLUMN `tenant_no` SET DEFAULT 'MAIN';
@@ -157,8 +157,8 @@ ALTER TABLE `mch_group` MODIFY COLUMN `updated_by` varchar(64) DEFAULT NULL COMM
 ALTER TABLE `mch_group` ALTER COLUMN `auth_revision` SET DEFAULT 0;
 ALTER TABLE `mch_brand` MODIFY COLUMN `created_by` varchar(64) DEFAULT NULL COMMENT '创建人（带前缀的操作人编号）';
 ALTER TABLE `mch_brand` MODIFY COLUMN `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人（带前缀的操作人编号）';
-ALTER TABLE `mch_brand_store_binding` MODIFY COLUMN `created_by` varchar(64) DEFAULT NULL COMMENT '创建人（带前缀的操作人编号）';
-ALTER TABLE `mch_brand_store_binding` MODIFY COLUMN `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人（带前缀的操作人编号）';
+ALTER TABLE `mch_chain_store` MODIFY COLUMN `created_by` varchar(64) DEFAULT NULL COMMENT '创建人（带前缀的操作人编号）';
+ALTER TABLE `mch_chain_store` MODIFY COLUMN `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人（带前缀的操作人编号）';
 
 -- 储值开通后的门店入退连锁（G4：保留这张表，只装与支付侧的两阶段流程：准备 → 支付已准备 → 完成 / 驳回）。
 -- 「一店同时只一单在途」原靠生成列加唯一键；新库各表不用生成列，in_flight_store_no 由代码在在途时写门店号、结束时清空。
@@ -193,7 +193,7 @@ CREATE TABLE `mch_brand_financial_change` (
 ALTER TABLE `mch_brand` ALTER COLUMN `stored_value_status` SET DEFAULT 'NONE';
 
 -- 入连锁按权益准入（2026-11-28 用户定：不走审批）：绑定记下准入依据。ENTITLEMENT = 门店持有连锁权益 / LEGACY = 旧模型门店照旧放行。
-ALTER TABLE `mch_brand_store_binding` ADD COLUMN `admission_basis` varchar(16) NOT NULL DEFAULT 'LEGACY' COMMENT '入连锁的准入依据：ENTITLEMENT 持有连锁权益 / LEGACY 旧模型门店' AFTER `change_no`;
+ALTER TABLE `mch_chain_store` ADD COLUMN `admission_basis` varchar(16) NOT NULL DEFAULT 'LEGACY' COMMENT '入连锁的准入依据：ENTITLEMENT 持有连锁权益 / LEGACY 旧模型门店' AFTER `change_no`;
 
 -- 运营账号（原 sys_ops_staff，只改表名）：补回旧表的默认值。建号、测试种子都不写这几列，靠默认值。
 ALTER TABLE `ops_staff` ALTER COLUMN `tenant_no` SET DEFAULT 'MAIN';
@@ -279,3 +279,62 @@ ALTER TABLE `mch_store` ADD COLUMN `accepting_orders` tinyint GENERATED ALWAYS A
 ALTER TABLE `mch_store` ADD COLUMN `default_entity_no` varchar(32) GENERATED ALWAYS AS (CASE WHEN `is_default` = 1 AND COALESCE(`deleted`, 0) = 0 AND `status` <> 'CLOSED' THEN `entity_no` ELSE NULL END) COMMENT '生成列：每主体至多一个默认店' AFTER `accepting_orders`;
 ALTER TABLE `mch_store` ADD KEY `idx_store_accepting` (`entity_no`, `accepting_orders`);
 ALTER TABLE `mch_store` ADD UNIQUE KEY `uk_store_default_entity` (`default_entity_no`);
+
+-- n_base 四域 WP2 连锁核心（TDD-n_base四域落地；可执行版 deploy/ume/n-base-four-domains/02-migrate.sql）：
+-- 连锁与品牌拆成两个实体；绑定表在 V1 已改名 mch_chain_store（加 chain_no，brand_no 废弃可空）；下发改挂连锁；结算指定挂 CHAIN。
+ALTER TABLE `mch_hq_release` MODIFY COLUMN `brand_no` varchar(32) DEFAULT NULL COMMENT '已废弃：改用 chain_no，04-contract 删除';
+ALTER TABLE `mch_hq_release` ADD COLUMN `chain_no` varchar(32) NOT NULL COMMENT '下发所属连锁' AFTER `brand_no`;
+ALTER TABLE `mch_hq_release` ADD COLUMN `group_nos` json DEFAULT NULL COMMENT '按分组下发时的分组号' AFTER `store_count`;
+ALTER TABLE `mch_hq_release` ADD KEY `ix_hq_release_chain` (`chain_no`, `status`);
+
+CREATE TABLE `mch_chain` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '服务端可信租户号',
+  `chain_no` varchar(32) NOT NULL COMMENT '连锁号',
+  `management_no` varchar(32) NOT NULL COMMENT '所属商户集团号（mch_group）',
+  `brand_no` varchar(32) NOT NULL COMMENT '连锁使用的品牌（mch_brand），须同集团；一个品牌可被多个连锁使用',
+  `entity_no` varchar(32) NOT NULL COMMENT '连锁主体：总部兼以连锁名义收款结算的经营主体，须同集团、ACTIVE、进件就绪；更换只经结算指定',
+  `name` varchar(100) NOT NULL COMMENT '连锁名',
+  `name_key` varchar(100) NOT NULL COMMENT '连锁名规范化值，用于同集团内唯一',
+  `status` varchar(10) NOT NULL DEFAULT 'ACTIVE' COMMENT '连锁状态：ACTIVE 启用 / INACTIVE 停用（停用后门店不再视为属于该连锁）',
+  `stored_value_status` varchar(10) NOT NULL DEFAULT 'NONE' COMMENT '连锁储值开通状态：NONE 未开通 / ACTIVE 已开通 / SUSPENDED 暂停（自 mch_brand 迁来）',
+  `scope_revision` bigint NOT NULL DEFAULT 0 COMMENT '成员门店范围版本，成员变化时递增（自 mch_brand 迁来）',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人（带前缀的操作人编号）',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人（带前缀的操作人编号）',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_chain_no` (`tenant_no`, `chain_no`),
+  UNIQUE KEY `uk_chain_name` (`tenant_no`, `management_no`, `name_key`),
+  KEY `ix_chain_brand` (`tenant_no`, `brand_no`),
+  KEY `ix_chain_entity` (`tenant_no`, `entity_no`, `status`),
+  KEY `ix_chain_group` (`tenant_no`, `management_no`, `status`, `id`)
+) COMMENT='连锁：用一个品牌、挂一个经营主体收款结算、统一经营的一组门店';
+
+-- 结算指定（.61 已有、设计 01-n_platform.sql 有、测试副本 V1 没收）：subject_type 改为 CHAIN / ISSUER。
+-- 生成列 active_subject + 唯一键（每个连锁至多一条生效）只在真库上建，测试投影不建，代码在连锁行锁内保证。
+CREATE TABLE `mch_settlement_designation` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '服务端可信租户号',
+  `designation_no` varchar(32) NOT NULL COMMENT '结算指定编号',
+  `subject_type` varchar(16) NOT NULL COMMENT '指定对象：CHAIN 连锁（连锁主体）/ ISSUER 发行方',
+  `subject_no` varchar(64) NOT NULL COMMENT '连锁号或发行方号',
+  `entity_no` varchar(32) NOT NULL COMMENT '结算主体',
+  `version_index` int NOT NULL COMMENT '同一对象的版本序号，从 1 递增',
+  `status` varchar(10) NOT NULL COMMENT '状态：DRAFT 草稿 / ACTIVE 生效 / SUPERSEDED 已被取代',
+  `acceptance` json DEFAULT NULL COMMENT '被指定主体的确认依据（确认人、时间、授权来源）',
+  `override_reason` varchar(255) DEFAULT NULL COMMENT '发行方与连锁默认不同时的原因',
+  `effective_at` datetime(3) DEFAULT NULL COMMENT '生效时间（UTC）',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人（带前缀的操作人编号）',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人（带前缀的操作人编号）',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_designation_no` (`tenant_no`, `designation_no`),
+  UNIQUE KEY `uk_designation_version` (`tenant_no`, `subject_type`, `subject_no`, `version_index`),
+  KEY `ix_designation_entity` (`tenant_no`, `entity_no`, `status`)
+) COMMENT='结算指定：连锁或发行方统一结算到哪个主体，带版本与主体确认';
