@@ -742,6 +742,7 @@ class BizEndpointPermTest {
                     put("/biz/staff", BizPerms.STORE_ADMIN);
                     put("/biz/staff/{mchAccountNo}/status", BizPerms.STORE_ADMIN);
                     put("/biz/staff/{mchAccountNo}/store", BizPerms.STORE_ADMIN);
+                    put("/biz/staff/login", BizPerms.STORE_ADMIN);
                     // 「谁给谁加了什么权限」本身就是权限信息：能看它的人不该比能改它的人多
                     put("/biz/staff/logs", BizPerms.STORE_ADMIN);
                     // 角色定义（V71 自定义角色）。与员工管理同一档 ——
