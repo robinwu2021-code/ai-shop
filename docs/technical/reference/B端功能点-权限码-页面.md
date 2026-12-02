@@ -11,8 +11,8 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**56 个权限码 × 6 个角色 × 548 个受控功能点**
-（另有 0 个登录即可、44 个「任一权限即可」）。
+统计：**56 个权限码 × 6 个角色 × 555 个受控功能点**
+（另有 0 个登录即可、48 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
 > 不在这份生成物里 —— 但它们能勾的权限点就是本表第一列（少一个 `biz:store:admin`）。
@@ -21,13 +21,13 @@
 
 | 权限码 | 常量 | 含义 | 功能点数 | 老板 | 店长 | 店员 | 理货员 | 配送员 | 客服 |
 |---|---|---|---|---|---|---|---|---|---|
-| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 81 | ✅ | — | — | — | — | — |
+| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 87 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 53 | ✅ | ✅ | ✅ | ✅ | — | — |
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 40 | ✅ | — | — | — | — | — |
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | ✅ | — | — | — | — |
-| `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 24 | ✅ | ✅ | — | — | — | — |
+| `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 25 | ✅ | ✅ | — | — | — | — |
 | `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 19 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | ✅ | ✅ | — | — | — |
 | `biz:print:read` | `PRINT_READ` | 更正与作废 App 外收款记录（原因必填、留痕） | 16 | ✅ | ✅ | ✅ | — | — | — |
@@ -95,24 +95,24 @@
 | 改口径（店主） | PUT | `/biz/member-settings` | `mSaveMemberSettings` | member-settings |
 | 我的套餐（档位/用量/三档对比） | GET | `/biz/plan` | `mMyPlan` | me、plan、stores |
 | 自助开通试用（一主体一次） | POST | `/biz/plan/trial` | `mStartTrial` | plan、stores |
+| 改角色 | POST | `/biz/role` | `mUpdateRole` | role-detail |
 | 可勾的权限点 | GET | `/biz/role-perms` | `mRolePerms` | role-detail |
-| 改角色 | POST | `/biz/role/:roleCode` | `mUpdateRole` | role-detail |
-| 删除自定义角色 | POST | `/biz/role/:roleCode/delete` | `mDeleteRole` | role-detail |
+| 删除自定义角色 | POST | `/biz/role/delete` | `mDeleteRole` | role-detail |
 | 角色列表（预置 + 自定义） | GET | `/biz/roles` | `mRoles` | role-detail、staff、staff-detail |
 | 建自定义角色 | POST | `/biz/roles` | `mCreateRole` | role-detail |
 | 员工列表 | GET | `/biz/staff` | `mStaffList` | role-detail、staff、staff-detail |
 | 加员工 | POST | `/biz/staff` | `mAddStaff` | — |
-| 停用/启用员工 | POST | `/biz/staff/:mchAccountNo/status` | `mSetStaffStatus` | staff-detail |
-| 授权到店 | POST | `/biz/staff/:mchAccountNo/store` | `mGrantStore` | staff-detail |
 | 员工与授权变更记录 | GET | `/biz/staff/logs` | `mStaffLogs` | staff、staff-detail |
-| 设为默认店 | POST | `/biz/store/:storeNo/default` | `mSetDefaultStore` | stores |
-| 换门店收款号 | POST | `/biz/store/:storeNo/payment` | `mSetStorePayment` | stores |
-| 改门店名与地址 | POST | `/biz/store/:storeNo/rename` | `mRenameStore` | stores |
-| 设门店代码（对外链接那一段） | POST | `/biz/store/:storeNo/slug` | `mSetStoreSlug` | stores |
-| 停用/启用门店 | POST | `/biz/store/:storeNo/status` | `mSetStoreStatus` | stores |
+| 停用/启用员工 | POST | `/biz/staff/status` | `mSetStaffStatus` | staff-detail |
+| 授权到店 | POST | `/biz/staff/store` | `mGrantStore` | staff-detail |
 | 确认期初对齐（以商城为准 / 已实地盘点） | POST | `/biz/store/:storeNo/stock-alignment/confirm` | `mConfirmAlignment` | — |
 | 预览期初对齐批次 | POST | `/biz/store/:storeNo/stock-alignment/preview` | `mPreviewStockAlignment` | stock-align |
 | 新建门店 | POST | `/biz/store/create` | `mCreateStore` | stores |
+| 设为默认店 | POST | `/biz/store/default` | `mSetDefaultStore` | stores |
+| 换门店收款号 | POST | `/biz/store/payment` | `mSetStorePayment` | stores |
+| 改门店名与地址 | POST | `/biz/store/rename` | `mRenameStore` | stores |
+| 设门店代码（对外链接那一段） | POST | `/biz/store/slug` | `mSetStoreSlug` | stores |
+| 停用/启用门店 | POST | `/biz/store/status` | `mSetStoreStatus` | stores |
 | —（b-app 未接） | — | `/biz/plan/purchases` | — | — |
 | —（b-app 未接） | — | `/biz/plan/purchases/offers` | — | — |
 | —（b-app 未接） | — | `/biz/plan/purchases/{}` | — | — |
@@ -129,7 +129,13 @@
 | —（b-app 未接） | — | `/biz/store/settings/basic` | — | — |
 | —（b-app 未接） | — | `/biz/store/settings/contact` | — | — |
 | —（b-app 未接） | — | `/biz/auth/pos-pin/policy` | — | — |
+| —（b-app 未接） | — | `/biz/staff/{}/status` | — | — |
+| —（b-app 未接） | — | `/biz/staff/{}/store` | — | — |
 | —（b-app 未接） | — | `/biz/staff/login` | — | — |
+| —（b-app 未接） | — | `/biz/role/{}` | — | — |
+| —（b-app 未接） | — | `/biz/role/{}/delete` | — | — |
+| —（b-app 未接） | — | `/biz/store/entity/relink-check` | — | — |
+| —（b-app 未接） | — | `/biz/store/entity` | — | — |
 | —（b-app 未接） | — | `/biz/store/{}/entity/relink-check` | — | — |
 | —（b-app 未接） | — | `/biz/store/{}/entity` | — | — |
 | —（b-app 未接） | — | `/biz/x/commerce/account-operations` | — | — |
@@ -451,22 +457,22 @@
 | 传一张资质证件 | POST | `/biz/qualifications/save` | `mSaveQualification` | qualifications |
 | 店铺门面 | GET | `/biz/store` | `mStore` | home、store、store-notice、store-scope |
 | 保存店铺门面 | POST | `/biz/store` | `mSaveStore` | store、store-scope |
-| 本店经营类目 | GET | `/biz/store/:storeNo/categories` | `mStoreCategories` | goods-edit、goods-list、store-categories |
-| 整份替换本店经营类目 | POST | `/biz/store/:storeNo/categories` | `mSaveStoreCategories` | store-categories |
-| 本店收款方式（线下收款 / 货到付款） | GET | `/biz/store/:storeNo/pay-setting` | `mStorePaySetting` | store-scope |
-| 开 / 关线下收款与货到付款（开线下要有有效营业执照） | PUT | `/biz/store/:storeNo/pay-setting` | `mSaveStorePaySetting` | store-scope |
 | 发货设置 | GET | `/biz/store/:storeNo/ship-setting` | `mShipSetting` | order、ship-settings |
-| 改发货设置 | PUT | `/biz/store/:storeNo/ship-setting` | `mSaveShipSetting` | ship-settings |
 | 只改公告（含有效期，可同时发到别的门店） | POST | `/biz/store/announcement` | `mSaveAnnouncement` | store-notice |
 | 从常用里删一条 | POST | `/biz/store/announcement/recent/remove` | `mDropNoticeRecent` | store-notice |
+| 本店经营类目 | GET | `/biz/store/categories` | `mStoreCategories` | goods-edit、goods-list、store-categories |
+| 整份替换本店经营类目 | POST | `/biz/store/categories` | `mSaveStoreCategories` | store-categories |
+| 门店送货方式 | GET | `/biz/store/fulfillment` | `mStoreFulfillment` | goods-edit、store-scope |
+| 保存门店送货方式 | PUT | `/biz/store/fulfillment` | `mSaveStoreFulfillment` | store-scope |
+| 本店收款方式（线下收款 / 货到付款） | GET | `/biz/store/pay-setting` | `mStorePaySetting` | store-scope |
+| 开 / 关线下收款与货到付款（开线下要有有效营业执照） | PUT | `/biz/store/pay-setting` | `mSaveStorePaySetting` | store-scope |
 | 分享海报 | GET | `/biz/store/poster` | `mPoster` | goods-list、store |
 | 店铺码 | GET | `/biz/store/qrcode` | `mStoreQrcode` | store |
 | 范围预览 | POST | `/biz/store/scope-preview` | `mScopePreview` | store-scope |
 | 分享素材 | GET | `/biz/store/share-kit` | `mShareKit` | goods-list、store |
+| 改发货设置 | PUT | `/biz/store/ship-setting` | `mSaveShipSetting` | ship-settings |
 | 预约时段列表 | GET | `/biz/stores/:storeNo/appointment-slots` | `mAppointmentSlots` | schedule |
 | 开预约时段 | POST | `/biz/stores/:storeNo/appointment-slots` | `mOpenAppointmentSlot` | schedule |
-| 门店送货方式 | GET | `/biz/stores/:storeNo/fulfillment` | `mStoreFulfillment` | goods-edit、store-scope |
-| 保存门店送货方式 | PUT | `/biz/stores/:storeNo/fulfillment` | `mSaveStoreFulfillment` | store-scope |
 | 关掉这一路会影响的在售商品 | GET | `/biz/stores/:storeNo/fulfillment/:channel/impact` | `mFulfillmentImpact` | store-scope |
 | —（b-app 未接） | — | `/biz/store/settings/hours` | — | — |
 
@@ -1202,6 +1208,8 @@
 | `/biz/resources` | `biz:store:admin` | 老板 |
 | `/biz/review/appeals` | `biz:review` | 老板、店长、客服 |
 | `/biz/review/{}` | `biz:review` | 老板、店长、客服 |
+| `/biz/role/{}` | `biz:store:admin` | 老板 |
+| `/biz/role/{}/delete` | `biz:store:admin` | 老板 |
 | `/biz/schedule-rules` | `biz:store:admin` | 老板 |
 | `/biz/schedules` | `biz:store:admin` | 老板 |
 | `/biz/service-orders/counter-quotes` | `undefined` | 老板 |
@@ -1215,12 +1223,16 @@
 | `/biz/service-orders/{}/manual-source` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/settle/bills/{}` | `biz:finance` | 老板 |
 | `/biz/staff/login` | `biz:store:admin` | 老板 |
+| `/biz/staff/{}/status` | `biz:store:admin` | 老板 |
+| `/biz/staff/{}/store` | `biz:store:admin` | 老板 |
 | `/biz/store-orders` | `biz:order:create` | 老板、店员 |
 | `/biz/store-orders/{}` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/store-orders/{}/cancel` | `biz:order:create` | 老板、店员 |
 | `/biz/store-orders/{}/invoice-data` | `biz:invoice:issue` | 老板、店长、店员 |
 | `/biz/store-sales-catalog` | `biz:goods` | 老板、店长 |
 | `/biz/store-sales-catalog/versions` | `biz:goods` | 老板、店长 |
+| `/biz/store/entity` | `biz:store:admin` | 老板 |
+| `/biz/store/entity/relink-check` | `biz:store:admin` | 老板 |
 | `/biz/store/settings/basic` | `biz:store:admin` | 老板 |
 | `/biz/store/settings/contact` | `biz:store:admin` | 老板 |
 | `/biz/store/settings/hours` | `biz:store` | 老板、店长 |
@@ -1375,8 +1387,11 @@
 - `/biz/entities/{}/review-submissions`　
 - `/biz/entities/{}/revision-discards`　
 - `/biz/entities/{}/revisions`　
+- `/biz/entity`　一张证照的详情与门店
 - `/biz/entity-recognitions`　
-- `/biz/entity/{}`　一张证照的详情与门店
+- `/biz/entity/profile-draft`　
+- `/biz/entity/review-submissions`　
+- `/biz/entity/revisions`　
 - `/biz/example`　
 - `/biz/example/after`　
 - `/biz/example/before`　
@@ -1389,6 +1404,7 @@
 - `/biz/merchant/store-openings`　
 - `/biz/merchant/store-openings/{}`　
 - `/biz/merchant/store-setup`　
+- `/biz/store/context`　
 - `/biz/store/settings`　
 - `/biz/stores/{}/context`　
 - `/biz/stores/{}/end-access`　

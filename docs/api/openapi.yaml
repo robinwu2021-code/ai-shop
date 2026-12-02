@@ -9475,12 +9475,12 @@ components:
           type:
             - "string"
             - "null"
-          description: "门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/{storeNo}/rename`"
+          description: "门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/rename`（门店号在请求体）"
         slug:
           type:
             - "string"
             - "null"
-          description: "门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/{storeNo}/slug`"
+          description: "门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/slug`（门店号在请求体）"
         status:
           anyOf:
             - "$ref": "#/components/schemas/StoreStatus"

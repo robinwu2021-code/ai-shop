@@ -838,6 +838,7 @@
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
+| `managementNo` | query | `string` | 否 | — |
 | `cursor` | query | `string` | 否 | — |
 | `size` | query | `number` | 否 | 每页条数 |
 | `brandNo` | query | `string` | 是 | — |
@@ -903,9 +904,9 @@ _无字段_
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
+| `managementNo` | query | `string` | 是 | — |
 | `cursor` | query | `string` | 否 | — |
 | `size` | query | `number` | 否 | 每页条数 |
-| `managementNo` | query | `string` | 是 | — |
 | `status` | query | `string` | 否 | 状态筛选，取值见对应枚举 |
 | `keyword` | query | `string` | 否 | 搜索关键词 |
 
@@ -1067,9 +1068,9 @@ _无字段_
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
+| `managementNo` | query | `string` | 是 | — |
 | `cursor` | query | `string` | 否 | — |
 | `size` | query | `number` | 否 | 每页条数 |
-| `managementNo` | query | `string` | 是 | — |
 | `status` | query | `string` | 否 | 状态筛选，取值见对应枚举 |
 | `keyword` | query | `string` | 否 | 搜索关键词 |
 
@@ -1625,7 +1626,7 @@ _无字段_
 
 ### entity
 
-#### GET `/biz/entity/{entityNo}`
+#### GET `/biz/entity`
 
 一张证照的详情与门店　🔒
 
@@ -1633,7 +1634,7 @@ _无字段_
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
-| `entityNo` | path | `string` | 是 | — |
+| `entityNo` | query | `string` | 是 | — |
 
 **出参**（`data`）
 
@@ -1643,6 +1644,49 @@ _无字段_
 |---|---|:---:|---|
 | `entity` | [`Entity`](#entity) | 是 | 所属主体（一张证照） |
 | `stores` | [`Store`](#store)\[\] | 是 | 这张证照下我能进的门店 |
+
+
+#### GET `/biz/entity/payment-merchants`
+
+支付商户候选　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `entityNo` | query | `string` | 是 | — |
+| `managementNo` | query | `string` | 是 | — |
+| `payChannel` | query | `string` | 否 | — |
+| `payScene` | query | `string` | 否 | — |
+| `storeNo` | query | `string` | 否 | — |
+
+**出参**（`data`）
+
+类型：[`PaymentMerchant`](#paymentmerchant)\[\]
+
+
+#### POST `/biz/entity/stored-value/financial-permissions`
+
+准备所有人结算权限　🔒
+
+**入参**
+
+请求体：[`SvFinancePermissionReq`](#svfinancepermissionreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `managementNo` | `string` | 是 | Management space authorizing this financial query or command; the server verifies access. |
+| `entityNo` | `string` | 是 | Operating entity whose settlement permissions are prepared. |
+
+**出参**（`data`）
+
+类型：[`SvFinancialPermissionResult`](#svfinancialpermissionresult)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `prepared` | `boolean` | 是 | Whether the server successfully prepared the requested financial permission setup. |
+| `entityNo` | `string` | 是 | Operating entity whose financial permissions were prepared. |
+| `permissions` | `string`\[\] | 是 | Financial permission codes returned by the server for the prepared entity. |
 
 
 ### express
@@ -4613,52 +4657,6 @@ mSvBrandSummary　🔒
 | `payMerchantNo` | `string` | 是 | Payment merchant identifier under the operating entity. |
 
 
-#### GET `/biz/management/entities/{e}/payment-merchants`
-
-支付商户候选　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `e` | path | `string` | 是 | — |
-| `managementNo` | query | `string` | 是 | — |
-| `payChannel` | query | `string` | 否 | — |
-| `payScene` | query | `string` | 否 | — |
-| `storeNo` | query | `string` | 否 | — |
-
-**出参**（`data`）
-
-类型：[`PaymentMerchant`](#paymentmerchant)\[\]
-
-
-#### POST `/biz/management/entities/{entity}/stored-value/financial-permissions`
-
-准备所有人结算权限　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `entity` | path | `string` | 是 | — |
-
-请求体：[`SvFinanceManagementQuery`](#svfinancemanagementquery)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `managementNo` | `string` | 是 | Management space authorizing this financial query or command; the server verifies access. |
-
-**出参**（`data`）
-
-类型：[`SvFinancialPermissionResult`](#svfinancialpermissionresult)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `prepared` | `boolean` | 是 | Whether the server successfully prepared the requested financial permission setup. |
-| `entityNo` | `string` | 是 | Operating entity whose financial permissions were prepared. |
-| `permissions` | `string`\[\] | 是 | Financial permission codes returned by the server for the prepared entity. |
-
-
 #### POST `/biz/management/spaces`
 
 创建管理空间　🔒
@@ -4692,151 +4690,6 @@ mSvBrandSummary　🔒
 | `scopeRevision` | `number` | 否 | Current revision of the resource's management-scope bindings. |
 | `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
 | `actions` | `string`\[\] | 是 | Actions currently permitted by the server for this resource. |
-
-
-#### GET `/biz/management/spaces/{m}/entities`
-
-管理主体列表　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `m` | path | `string` | 是 | — |
-| `cursor` | query | `string` | 否 | — |
-| `size` | query | `number` | 否 | 每页条数 |
-
-**出参**（`data`）
-
-类型：[`ManagementResourcePage`](#managementresourcepage)
-
-_无字段_
-
-
-#### POST `/biz/management/spaces/{m}/grants`
-
-授予资源能力　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `m` | path | `string` | 是 | — |
-
-请求体：[`ManagementGrantReq`](#managementgrantreq)
-
-**出参**（`data`）
-
-类型：[`ManagementGrant`](#managementgrant)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actorLabel` | `string` | 否 | Display label of the operator or grant recipient. |
-| `resourceName` | `string` | 否 | Display name of the business resource covered by the grant. |
-| `grantNo` | `string` | 是 | Resource-capability grant identifier. |
-| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
-| `actorNo` | `string` | 是 | Identity receiving the resource grant. |
-| `resourceType` | `string` | 是 | Business resource category used to resolve resourceNo and enforce authorization. |
-| `resourceNo` | `string` | 是 | Business identifier of the resource covered by the capability grant. |
-| `permissionCode` | `string` | 是 | Capability code granted for the specified business resource. |
-| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
-| `delegatable` | `boolean,number` | 是 | Whether the recipient may delegate this granted capability. |
-| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
-
-
-#### DELETE `/biz/management/spaces/{m}/grants/{g}`
-
-撤销资源授权　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `m` | path | `string` | 是 | — |
-| `g` | path | `string` | 是 | — |
-| `expectedRevision` | query | `number` | 是 | — |
-| `reason` | query | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`ManagementGrant`](#managementgrant)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `actorLabel` | `string` | 否 | Display label of the operator or grant recipient. |
-| `resourceName` | `string` | 否 | Display name of the business resource covered by the grant. |
-| `grantNo` | `string` | 是 | Resource-capability grant identifier. |
-| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
-| `actorNo` | `string` | 是 | Identity receiving the resource grant. |
-| `resourceType` | `string` | 是 | Business resource category used to resolve resourceNo and enforce authorization. |
-| `resourceNo` | `string` | 是 | Business identifier of the resource covered by the capability grant. |
-| `permissionCode` | `string` | 是 | Capability code granted for the specified business resource. |
-| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
-| `delegatable` | `boolean,number` | 是 | Whether the recipient may delegate this granted capability. |
-| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
-
-
-#### GET `/biz/management/spaces/{m}/recipients`
-
-管理空间可授权人员　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `resourceType` | query | `string` | 否 | — |
-| `view` | query | `EFFECTIVE` \| `GRANTS` | 否 | — |
-| `actorNo` | query | `string` | 否 | — |
-| `cursor` | query | `string` | 否 | — |
-| `size` | query | `number` | 否 | 每页条数 |
-
-**出参**（`data`）
-
-类型：[`ManagementRecipientPage`](#managementrecipientpage)
-
-_无字段_
-
-
-#### GET `/biz/management/spaces/{m}/resources`
-
-资源与授权列表　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `m` | path | `string` | 是 | — |
-| `resourceType` | query | `string` | 否 | — |
-| `view` | query | `EFFECTIVE` \| `GRANTS` | 否 | — |
-| `actorNo` | query | `string` | 否 | — |
-| `cursor` | query | `string` | 否 | — |
-| `size` | query | `number` | 否 | 每页条数 |
-
-**出参**（`data`）
-
-类型：[`ManagementGrantPage`](#managementgrantpage)
-
-_无字段_
-
-
-#### GET `/biz/management/spaces/{m}/stores`
-
-管理门店列表　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `m` | path | `string` | 是 | — |
-| `cursor` | query | `string` | 否 | — |
-| `size` | query | `number` | 否 | 每页条数 |
-| `brandNo` | query | `string` | 否 | — |
-
-**出参**（`data`）
-
-类型：[`ManagementResourcePage`](#managementresourcepage)
-
-_无字段_
 
 
 #### GET `/biz/management/stored-value/activities/{no}/summary`
@@ -5106,45 +4959,6 @@ mSvFinanceResources　🔒
 | `affectedAccountCount` | `number` | 是 | Number of existing accounts affected by the proposed issuer change. |
 | `hasPending` | `boolean` | 是 | Whether pending operations prevent applying this issuer change. |
 | `blockers` | `string`\[\] | 是 | Server-provided reasons preventing the requested operation. |
-
-
-#### POST `/biz/management/stored-value/issuers/{no}/configuration-versions`
-
-保存发行配置版本　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-请求体：[`IssuerConfigureRequest`](#issuerconfigurerequest)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
-| `configuration` | [`IssuerConfiguration`](#issuerconfiguration) | 是 | Versioned issuer configuration to validate or apply. |
-
-**出参**（`data`）
-
-类型：[`IssuerView`](#issuerview)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `name` | `string` | 是 | Human-readable name displayed for this business resource. |
-| `settlementEntityNo` | `string` | 是 | Operating entity responsible for settling the issuer's liabilities. |
-| `collectionMode` | `string` | 是 | Whether issuer collection is centralized or performed by individual stores. |
-| `clearingMode` | `string` | 是 | Clearing policy used for liabilities under this issuer configuration. |
-| `debitAllocationMode` | `string` | 是 | Policy for allocating redemption debits across funded balance components. |
-| `currency` | `string` | 是 | ISO currency code determining the interpretation of monetary amounts. |
-| `marketZone` | `string` | 是 | IANA time zone used for this issuer's market and business dates. |
-| `routes` | [`IssuerRoute`](#issuerroute)\[\] | 是 | Collection routes assigned to this issuer configuration. |
-| `issuerNo` | `string` | 是 | Stored-value issuer identifier. |
-| `issuerVersionNo` | `string` | 是 | Immutable issuer-configuration version used by subsequent operations. |
-| `scopeType` | `STORE` \| `BRAND` | 是 | Whether the issuer scope is a store or a brand. |
-| `scopeNo` | `string` | 是 | Brand or store identifier selected by scopeType. |
-| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
-| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
 
 
 #### GET `/biz/management/stored-value/policies`
@@ -8035,11 +7849,17 @@ App 外收款合计　🔒
 | `url` | `string` | 是 | 顾客扫的链接 |
 
 
-#### PUT `/biz/payment/qr-code/{qrCode}/disabled`
+#### PUT `/biz/payment/qr-code/disabled`
 
 停用收款码　🔒
 
-**入参**：无
+**入参**
+
+请求体：[`QrCodeRefReq`](#qrcoderefreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `qrCode` | `string` | 是 | 收款码 |
 
 **出参**（`data`）
 
@@ -9496,15 +9316,19 @@ App 外收款合计　🔒
 
 ### role
 
-#### POST `/biz/role/{roleCode}`
+#### POST `/biz/role`
 
 改角色　🔒
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `roleCode` | path | `string` | 是 | — |
+请求体：[`RoleUpdateReq`](#roleupdatereq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `roleCode` | `string` | 是 | 角色码 |
+| `name` | `string` | 是 | 角色名 |
+| `perms` | `string`\[\] | 是 | 权限点 |
 
 **出参**（`data`）
 
@@ -9520,15 +9344,17 @@ App 外收款合计　🔒
 | `usedBy` | `number` | 是 | 几个人在用。删除按钮据此禁用，并且要显示出来 |
 
 
-#### POST `/biz/role/{roleCode}/delete`
+#### POST `/biz/role/delete`
 
 删除自定义角色　🔒
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `roleCode` | path | `string` | 是 | — |
+请求体：[`RoleRefReq`](#rolerefreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `roleCode` | `string` | 是 | 角色码 |
 
 **出参**（`data`）
 
@@ -9818,6 +9644,163 @@ App 外收款合计　🔒
 | `unitTo` | `string,null` | 否 | — |
 
 
+### space
+
+#### GET `/biz/space/entities`
+
+管理主体列表　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `managementNo` | query | `string` | 否 | — |
+| `cursor` | query | `string` | 否 | — |
+| `size` | query | `number` | 否 | 每页条数 |
+
+**出参**（`data`）
+
+类型：[`ManagementResourcePage`](#managementresourcepage)
+
+_无字段_
+
+
+#### DELETE `/biz/space/grant`
+
+撤销资源授权　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `managementNo` | query | `string` | 否 | — |
+| `grantNo` | query | `string` | 是 | — |
+| `expectedRevision` | query | `number` | 是 | — |
+| `reason` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`ManagementGrant`](#managementgrant)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actorLabel` | `string` | 否 | Display label of the operator or grant recipient. |
+| `resourceName` | `string` | 否 | Display name of the business resource covered by the grant. |
+| `grantNo` | `string` | 是 | Resource-capability grant identifier. |
+| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
+| `actorNo` | `string` | 是 | Identity receiving the resource grant. |
+| `resourceType` | `string` | 是 | Business resource category used to resolve resourceNo and enforce authorization. |
+| `resourceNo` | `string` | 是 | Business identifier of the resource covered by the capability grant. |
+| `permissionCode` | `string` | 是 | Capability code granted for the specified business resource. |
+| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
+| `delegatable` | `boolean,number` | 是 | Whether the recipient may delegate this granted capability. |
+| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
+
+
+#### POST `/biz/space/grants`
+
+授予资源能力　🔒
+
+**入参**
+
+请求体：[`ManagementGrantReq`](#managementgrantreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actorNo` | `string` | 是 | Identity receiving the resource grant. |
+| `resourceType` | `string` | 是 | Business resource category used to resolve resourceNo and enforce authorization. |
+| `resourceNo` | `string` | 是 | Business identifier of the resource covered by the capability grant. |
+| `permissionCode` | `string` | 是 | Capability code granted for the specified business resource. |
+| `delegatable` | `boolean` | 否 | Whether the recipient may delegate this granted capability. |
+| `validFrom` | `string` | 否 | Start of the grant's validity window; omitted to use the server default. |
+| `validTo` | `string` | 否 | End of the grant's validity window; omitted for an unrestricted end. |
+| `expectedRevision` | `number` | 否 | Previously observed resource revision; stale writes are rejected. |
+| `reactivate` | `boolean` | 否 | Whether an existing revoked grant should be reactivated instead of duplicated. |
+| `managementNo` | `string` | 否 | Management space (09-API设计 §0.6: never in the path); omitted = the account's own space. |
+
+**出参**（`data`）
+
+类型：[`ManagementGrant`](#managementgrant)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actorLabel` | `string` | 否 | Display label of the operator or grant recipient. |
+| `resourceName` | `string` | 否 | Display name of the business resource covered by the grant. |
+| `grantNo` | `string` | 是 | Resource-capability grant identifier. |
+| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
+| `actorNo` | `string` | 是 | Identity receiving the resource grant. |
+| `resourceType` | `string` | 是 | Business resource category used to resolve resourceNo and enforce authorization. |
+| `resourceNo` | `string` | 是 | Business identifier of the resource covered by the capability grant. |
+| `permissionCode` | `string` | 是 | Capability code granted for the specified business resource. |
+| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
+| `delegatable` | `boolean,number` | 是 | Whether the recipient may delegate this granted capability. |
+| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
+
+
+#### GET `/biz/space/recipients`
+
+管理空间可授权人员　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `managementNo` | query | `string` | 否 | — |
+| `resourceType` | query | `string` | 否 | — |
+| `view` | query | `EFFECTIVE` \| `GRANTS` | 否 | — |
+| `actorNo` | query | `string` | 否 | — |
+| `cursor` | query | `string` | 否 | — |
+| `size` | query | `number` | 否 | 每页条数 |
+
+**出参**（`data`）
+
+类型：[`ManagementRecipientPage`](#managementrecipientpage)
+
+_无字段_
+
+
+#### GET `/biz/space/resources`
+
+资源与授权列表　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `managementNo` | query | `string` | 否 | — |
+| `resourceType` | query | `string` | 否 | — |
+| `view` | query | `EFFECTIVE` \| `GRANTS` | 否 | — |
+| `actorNo` | query | `string` | 否 | — |
+| `cursor` | query | `string` | 否 | — |
+| `size` | query | `number` | 否 | 每页条数 |
+
+**出参**（`data`）
+
+类型：[`ManagementGrantPage`](#managementgrantpage)
+
+_无字段_
+
+
+#### GET `/biz/space/stores`
+
+管理门店列表　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `managementNo` | query | `string` | 否 | — |
+| `cursor` | query | `string` | 否 | — |
+| `size` | query | `number` | 否 | 每页条数 |
+| `brandNo` | query | `string` | 否 | — |
+
+**出参**（`data`）
+
+类型：[`ManagementResourcePage`](#managementresourcepage)
+
+_无字段_
+
+
 ### spec-dims
 
 #### GET `/biz/spec-dims`
@@ -10018,21 +10001,29 @@ App 外收款合计　🔒
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
 
 
-#### POST `/biz/staff/{mchAccountNo}/status`
+#### GET `/biz/staff/logs`
+
+员工与授权变更记录　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`StaffLog`](#stafflog)\[\]
+
+
+#### POST `/biz/staff/status`
 
 停用/启用员工　🔒
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `mchAccountNo` | path | `string` | 是 | — |
-
-请求体：[`SetActiveReq`](#setactivereq)
+请求体：[`SetStaffStatusReq`](#setstaffstatusreq)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `active` | `boolean` | 是 | true 启用 / false 停用 |
+| `mchAccountNo` | `string` | 是 | 员工账号号 |
 
 **出参**（`data`）
 
@@ -10051,20 +10042,17 @@ App 外收款合计　🔒
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
 
 
-#### POST `/biz/staff/{mchAccountNo}/store`
+#### POST `/biz/staff/store`
 
 授权到店　🔒
 
 **入参**
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `mchAccountNo` | path | `string` | 是 | — |
-
 请求体：[`GrantStoreReq`](#grantstorereq)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `mchAccountNo` | `string` | 是 | 员工账号号（09-API设计 §0.6：不进路径） |
 | `storeNo` | `string` | 是 | 授权到哪家店。只能是本主体的门店 |
 | `role` | [`StaffRole`](#staffrole) \| `string` | 是 | 要授予/撤销的那一个角色：预置角色码（MANAGER / CLERK / PICKER / COURIER / CS） **或本商户的自定义角色码**（`POST /biz/roles` 建的那些；V71 起按 `mch_role` 有无该行判）。 不能是 `OWNER`（老板不在门店角色表里）。 |
 | `granted` | `boolean` | 否 | true 授予（默认）、false 撤销。撤到一个不剩 = 从这家店移除他 |
@@ -10084,17 +10072,6 @@ App 外收款合计　🔒
 | `isOwner` | `boolean` | 是 | 老板。**不受门店授权限制**，他的店都归他管 |
 | `status` | [`StaffStatus`](#staffstatus) | 是 | ACTIVE / DISABLED |
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
-
-
-#### GET `/biz/staff/logs`
-
-员工与授权变更记录　🔒
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：[`StaffLog`](#stafflog)\[\]
 
 
 ### store
@@ -10129,8 +10106,8 @@ App 外收款合计　🔒
 | `latE6` | `number,null` | 否 | 门店坐标（gcj02，E6）。地图选点回填；买家侧「门店自取」导航与候选取货点排距离靠它。 不传 = 这次不改；老版本端上不知道这个字段，后端不能把缺省当成清空。 |
 | `lngE6` | `number,null` | 否 | 经度 ×1e6。坐标系跟门店（`coordSys`）：大陆高德 gcj02，台湾 / 阿联酋 Google wgs84（V630 / V636） |
 | `bannerUrl` | `string` | 否 | 门店背景图（C 端门户顶部那一条）。**设了是这张照片，没设（空串）是主色浅底**。 保存时：不传 = 这次不改（老版本 B 端），空串 = 清掉 |
-| `name` | `string,null` | 否 | 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/{storeNo}/rename` |
-| `slug` | `string,null` | 否 | 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/{storeNo}/slug` |
+| `name` | `string,null` | 否 | 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/rename`（门店号在请求体） |
+| `slug` | `string,null` | 否 | 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/slug`（门店号在请求体） |
 | `status` | [`StoreStatus`](#storestatus) \| `null` | 否 | 门店状态（只读）：`ACTIVE` 营业中 / `READONLY` 已停用（不接新单，已有单照常履约）。 商家自停与方案压店都是 `READONLY`，**靠同一次读出的 `planSuspended` 区分**。 |
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
@@ -10171,85 +10148,12 @@ _无字段_
 | `latE6` | `number,null` | 否 | 门店坐标（gcj02，E6）。地图选点回填；买家侧「门店自取」导航与候选取货点排距离靠它。 不传 = 这次不改；老版本端上不知道这个字段，后端不能把缺省当成清空。 |
 | `lngE6` | `number,null` | 否 | 经度 ×1e6。坐标系跟门店（`coordSys`）：大陆高德 gcj02，台湾 / 阿联酋 Google wgs84（V630 / V636） |
 | `bannerUrl` | `string` | 否 | 门店背景图（C 端门户顶部那一条）。**设了是这张照片，没设（空串）是主色浅底**。 保存时：不传 = 这次不改（老版本 B 端），空串 = 清掉 |
-| `name` | `string,null` | 否 | 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/{storeNo}/rename` |
-| `slug` | `string,null` | 否 | 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/{storeNo}/slug` |
+| `name` | `string,null` | 否 | 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/rename`（门店号在请求体） |
+| `slug` | `string,null` | 否 | 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/slug`（门店号在请求体） |
 | `status` | [`StoreStatus`](#storestatus) \| `null` | 否 | 门店状态（只读）：`ACTIVE` 营业中 / `READONLY` 已停用（不接新单，已有单照常履约）。 商家自停与方案压店都是 `READONLY`，**靠同一次读出的 `planSuspended` 区分**。 |
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
-
-
-#### GET `/biz/store/{storeNo}/categories`
-
-本店经营类目　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`StoreCategory`](#storecategory)\[\]
-
-
-#### POST `/biz/store/{storeNo}/categories`
-
-整份替换本店经营类目　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`StoreCategory`](#storecategory)\[\]
-
-
-#### POST `/biz/store/{storeNo}/default`
-
-设为默认店　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`Store`](#store)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `market` | `string,null` | 否 | 门店所属主体的经营市场；未补经营上下文的列表可为空 |
-| `currency` | `string,null` | 否 | 经营市场币种，取 sys_market；市场元数据不可用时为空 |
-| `currencyScale` | `number,null` | 否 | 币种的小数位数，取 sys_market；市场元数据不可用时为空 |
-| `timeZone` | `string,null` | 否 | 经营市场时区，取 sys_market；市场元数据不可用时为空 |
-| `industryCode` | `string,null` | 否 | 建店保存的行业码；自填行业为 OTHER，存量门店可为空 |
-| `subIndustryCode` | `string,null` | 否 | 建店保存的子业态码；自填子业态为 OTHER，存量门店可为空 |
-| `businessTypeCode` | `string,null` | 否 | 门店经营类型码，存量门店可为空 |
-| `industryText` | `string,null` | 否 | 选择 OTHER 时填写的行业名称，未自填时为空 |
-| `subIndustryText` | `string,null` | 否 | 选择 OTHER 时填写的子业态名称，未自填时为空 |
-| `storeNo` | `string` | 是 | 门店号。一旦生成不再变 —— 换主体只换归属，不换它 |
-| `name` | `string` | 是 | 门店名 |
-| `address` | `string` | 否 | 门店地址。顾客据此找到取货点，也是履约范围的锚点 |
-| `isDefault` | `boolean` | 是 | 是否默认店。一个主体**恰好一家** —— 它是「找不到具体门店时去哪」的答案 |
-| `status` | [`StoreStatus`](#storestatus) | 是 | ACTIVE 正常营业 / READONLY 已停用（不再接新单，已有单照常履约） |
-| `payMerchantNo` | `string` | 否 | 这家店用哪个收款号。**空 = 用主体的默认收款号**，不是"没配" |
-| `payReady` | `boolean` | 是 | 这家店现在能不能收钱。照它显示，别自己去比状态串 |
-| `staffCount` | `number` | 是 | 授权到这家店的员工数（不含老板）。0 表示只有老板能管这家店 |
-| `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
-| `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
-| `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
-| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
-| `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
-| `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
-| `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
-| `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
 
 
 #### GET `/biz/store/{storeNo}/freight-template`
@@ -10313,137 +10217,6 @@ _无字段_
 类型：[`{ docNo: string }`](#docnostring)
 
 
-#### GET `/biz/store/{storeNo}/pay-setting`
-
-本店收款方式（线下收款 / 货到付款）　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`StorePaySetting`](#storepaysetting)
-
-
-#### PUT `/biz/store/{storeNo}/pay-setting`
-
-开 / 关线下收款与货到付款（开线下要有有效营业执照）　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`StorePaySetting`](#storepaysetting)
-
-
-#### POST `/biz/store/{storeNo}/payment`
-
-换门店收款号　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-请求体：[`SetStorePaymentReq`](#setstorepaymentreq)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `payMerchantNo` | `string` | 否 | 目标收款商户号。只能是本主体已开通的号；空 = 回到主体默认号 |
-
-**出参**（`data`）
-
-类型：[`Store`](#store)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `market` | `string,null` | 否 | 门店所属主体的经营市场；未补经营上下文的列表可为空 |
-| `currency` | `string,null` | 否 | 经营市场币种，取 sys_market；市场元数据不可用时为空 |
-| `currencyScale` | `number,null` | 否 | 币种的小数位数，取 sys_market；市场元数据不可用时为空 |
-| `timeZone` | `string,null` | 否 | 经营市场时区，取 sys_market；市场元数据不可用时为空 |
-| `industryCode` | `string,null` | 否 | 建店保存的行业码；自填行业为 OTHER，存量门店可为空 |
-| `subIndustryCode` | `string,null` | 否 | 建店保存的子业态码；自填子业态为 OTHER，存量门店可为空 |
-| `businessTypeCode` | `string,null` | 否 | 门店经营类型码，存量门店可为空 |
-| `industryText` | `string,null` | 否 | 选择 OTHER 时填写的行业名称，未自填时为空 |
-| `subIndustryText` | `string,null` | 否 | 选择 OTHER 时填写的子业态名称，未自填时为空 |
-| `storeNo` | `string` | 是 | 门店号。一旦生成不再变 —— 换主体只换归属，不换它 |
-| `name` | `string` | 是 | 门店名 |
-| `address` | `string` | 否 | 门店地址。顾客据此找到取货点，也是履约范围的锚点 |
-| `isDefault` | `boolean` | 是 | 是否默认店。一个主体**恰好一家** —— 它是「找不到具体门店时去哪」的答案 |
-| `status` | [`StoreStatus`](#storestatus) | 是 | ACTIVE 正常营业 / READONLY 已停用（不再接新单，已有单照常履约） |
-| `payMerchantNo` | `string` | 否 | 这家店用哪个收款号。**空 = 用主体的默认收款号**，不是"没配" |
-| `payReady` | `boolean` | 是 | 这家店现在能不能收钱。照它显示，别自己去比状态串 |
-| `staffCount` | `number` | 是 | 授权到这家店的员工数（不含老板）。0 表示只有老板能管这家店 |
-| `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
-| `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
-| `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
-| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
-| `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
-| `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
-| `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
-| `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
-
-
-#### POST `/biz/store/{storeNo}/rename`
-
-改门店名与地址　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-请求体：[`StoreEditReq`](#storeeditreq)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `name` | `string` | 是 | 门店名 |
-| `address` | `string` | 否 | 门店地址 |
-| `categoryNos` | `string`\[\] | 否 | 这家店摆哪些货架（**只有新建时有意义**，改名时后端忽略）。 <p><b>不传 = 复制默认店的</b>：多门店商家开分店卖的多半是同一批货， 从零勾选是纯负担。一个都没有也合法 —— 建品时会自动加入。 |
-| `entityNo` | `string` | 否 | 这家店挂在哪张证照下（多证照）。 <p><b>不传 = 当前证照</b>，与单证照时代一模一样 —— 只有一张证照的账号 端上整个不渲染这一步。传了别人的证照号后端直接 403，不会静默落到当前这张。 <p>注意**额度按证照算**：挂到另一张证照下时撞的是那张的门店额度， 而不是当前这张的。这是应该的，额度是那张证照买的。 |
-
-**出参**（`data`）
-
-类型：[`Store`](#store)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `market` | `string,null` | 否 | 门店所属主体的经营市场；未补经营上下文的列表可为空 |
-| `currency` | `string,null` | 否 | 经营市场币种，取 sys_market；市场元数据不可用时为空 |
-| `currencyScale` | `number,null` | 否 | 币种的小数位数，取 sys_market；市场元数据不可用时为空 |
-| `timeZone` | `string,null` | 否 | 经营市场时区，取 sys_market；市场元数据不可用时为空 |
-| `industryCode` | `string,null` | 否 | 建店保存的行业码；自填行业为 OTHER，存量门店可为空 |
-| `subIndustryCode` | `string,null` | 否 | 建店保存的子业态码；自填子业态为 OTHER，存量门店可为空 |
-| `businessTypeCode` | `string,null` | 否 | 门店经营类型码，存量门店可为空 |
-| `industryText` | `string,null` | 否 | 选择 OTHER 时填写的行业名称，未自填时为空 |
-| `subIndustryText` | `string,null` | 否 | 选择 OTHER 时填写的子业态名称，未自填时为空 |
-| `storeNo` | `string` | 是 | 门店号。一旦生成不再变 —— 换主体只换归属，不换它 |
-| `name` | `string` | 是 | 门店名 |
-| `address` | `string` | 否 | 门店地址。顾客据此找到取货点，也是履约范围的锚点 |
-| `isDefault` | `boolean` | 是 | 是否默认店。一个主体**恰好一家** —— 它是「找不到具体门店时去哪」的答案 |
-| `status` | [`StoreStatus`](#storestatus) | 是 | ACTIVE 正常营业 / READONLY 已停用（不再接新单，已有单照常履约） |
-| `payMerchantNo` | `string` | 否 | 这家店用哪个收款号。**空 = 用主体的默认收款号**，不是"没配" |
-| `payReady` | `boolean` | 是 | 这家店现在能不能收钱。照它显示，别自己去比状态串 |
-| `staffCount` | `number` | 是 | 授权到这家店的员工数（不含老板）。0 表示只有老板能管这家店 |
-| `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
-| `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
-| `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
-| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
-| `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
-| `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
-| `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
-| `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
-
-
 #### GET `/biz/store/{storeNo}/sell-rules`
 
 本店线上可售规则　🔒
@@ -10494,129 +10267,6 @@ _无字段_
 **出参**（`data`）
 
 类型：[`ShipSetting`](#shipsetting)
-
-
-#### PUT `/biz/store/{storeNo}/ship-setting`
-
-改发货设置　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-请求体：[`SaveShipSettingReq`](#saveshipsettingreq)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `senderName` | `string` | 是 | 寄件人，≤64 字。空 = 门店名 |
-| `senderPhone` | `string` | 是 | 寄件电话：手机或座机，数字与短横 7–20 位。空 = 店主登录手机 |
-| `address` | `string` | 是 | 寄件地址，带省市区的整条，≤255 字。空 = 门店地址 |
-| `carrier` | `string` | 是 | 默认快递公司，微信 delivery_id。空 = 不预选 |
-| `weightG` | `number,null` | 是 | 默认包裹重量（克），100–30000。null = 不预填 |
-
-**出参**（`data`）
-
-类型：[`ShipSetting`](#shipsetting)
-
-
-#### POST `/biz/store/{storeNo}/slug`
-
-设门店代码（对外链接那一段）　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-请求体：[`SetStoreSlugReq`](#setstoreslugreq)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `slug` | `string` | 是 | 门店代码。小写字母/数字/连字符，3-32 位，首尾不是连字符；空串 = 清掉 |
-
-**出参**（`data`）
-
-类型：[`Store`](#store)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `market` | `string,null` | 否 | 门店所属主体的经营市场；未补经营上下文的列表可为空 |
-| `currency` | `string,null` | 否 | 经营市场币种，取 sys_market；市场元数据不可用时为空 |
-| `currencyScale` | `number,null` | 否 | 币种的小数位数，取 sys_market；市场元数据不可用时为空 |
-| `timeZone` | `string,null` | 否 | 经营市场时区，取 sys_market；市场元数据不可用时为空 |
-| `industryCode` | `string,null` | 否 | 建店保存的行业码；自填行业为 OTHER，存量门店可为空 |
-| `subIndustryCode` | `string,null` | 否 | 建店保存的子业态码；自填子业态为 OTHER，存量门店可为空 |
-| `businessTypeCode` | `string,null` | 否 | 门店经营类型码，存量门店可为空 |
-| `industryText` | `string,null` | 否 | 选择 OTHER 时填写的行业名称，未自填时为空 |
-| `subIndustryText` | `string,null` | 否 | 选择 OTHER 时填写的子业态名称，未自填时为空 |
-| `storeNo` | `string` | 是 | 门店号。一旦生成不再变 —— 换主体只换归属，不换它 |
-| `name` | `string` | 是 | 门店名 |
-| `address` | `string` | 否 | 门店地址。顾客据此找到取货点，也是履约范围的锚点 |
-| `isDefault` | `boolean` | 是 | 是否默认店。一个主体**恰好一家** —— 它是「找不到具体门店时去哪」的答案 |
-| `status` | [`StoreStatus`](#storestatus) | 是 | ACTIVE 正常营业 / READONLY 已停用（不再接新单，已有单照常履约） |
-| `payMerchantNo` | `string` | 否 | 这家店用哪个收款号。**空 = 用主体的默认收款号**，不是"没配" |
-| `payReady` | `boolean` | 是 | 这家店现在能不能收钱。照它显示，别自己去比状态串 |
-| `staffCount` | `number` | 是 | 授权到这家店的员工数（不含老板）。0 表示只有老板能管这家店 |
-| `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
-| `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
-| `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
-| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
-| `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
-| `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
-| `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
-| `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
-
-
-#### POST `/biz/store/{storeNo}/status`
-
-停用/启用门店　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-请求体：[`SetStoreLifecycleReq`](#setstorelifecyclereq)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `lifecycle` | [`StoreLifecycle`](#storelifecycle) | 是 | 只收 ACTIVE 启用 / DISABLED 停用；PENDING_OPEN、CLOSED 后端拒 |
-
-**出参**（`data`）
-
-类型：[`Store`](#store)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `market` | `string,null` | 否 | 门店所属主体的经营市场；未补经营上下文的列表可为空 |
-| `currency` | `string,null` | 否 | 经营市场币种，取 sys_market；市场元数据不可用时为空 |
-| `currencyScale` | `number,null` | 否 | 币种的小数位数，取 sys_market；市场元数据不可用时为空 |
-| `timeZone` | `string,null` | 否 | 经营市场时区，取 sys_market；市场元数据不可用时为空 |
-| `industryCode` | `string,null` | 否 | 建店保存的行业码；自填行业为 OTHER，存量门店可为空 |
-| `subIndustryCode` | `string,null` | 否 | 建店保存的子业态码；自填子业态为 OTHER，存量门店可为空 |
-| `businessTypeCode` | `string,null` | 否 | 门店经营类型码，存量门店可为空 |
-| `industryText` | `string,null` | 否 | 选择 OTHER 时填写的行业名称，未自填时为空 |
-| `subIndustryText` | `string,null` | 否 | 选择 OTHER 时填写的子业态名称，未自填时为空 |
-| `storeNo` | `string` | 是 | 门店号。一旦生成不再变 —— 换主体只换归属，不换它 |
-| `name` | `string` | 是 | 门店名 |
-| `address` | `string` | 否 | 门店地址。顾客据此找到取货点，也是履约范围的锚点 |
-| `isDefault` | `boolean` | 是 | 是否默认店。一个主体**恰好一家** —— 它是「找不到具体门店时去哪」的答案 |
-| `status` | [`StoreStatus`](#storestatus) | 是 | ACTIVE 正常营业 / READONLY 已停用（不再接新单，已有单照常履约） |
-| `payMerchantNo` | `string` | 否 | 这家店用哪个收款号。**空 = 用主体的默认收款号**，不是"没配" |
-| `payReady` | `boolean` | 是 | 这家店现在能不能收钱。照它显示，别自己去比状态串 |
-| `staffCount` | `number` | 是 | 授权到这家店的员工数（不含老板）。0 表示只有老板能管这家店 |
-| `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
-| `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
-| `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
-| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
-| `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
-| `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
-| `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
-| `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
 
 
 #### GET `/biz/store/{storeNo}/stock-alignment`
@@ -10936,8 +10586,8 @@ _无字段_
 | `latE6` | `number,null` | 否 | 门店坐标（gcj02，E6）。地图选点回填；买家侧「门店自取」导航与候选取货点排距离靠它。 不传 = 这次不改；老版本端上不知道这个字段，后端不能把缺省当成清空。 |
 | `lngE6` | `number,null` | 否 | 经度 ×1e6。坐标系跟门店（`coordSys`）：大陆高德 gcj02，台湾 / 阿联酋 Google wgs84（V630 / V636） |
 | `bannerUrl` | `string` | 否 | 门店背景图（C 端门户顶部那一条）。**设了是这张照片，没设（空串）是主色浅底**。 保存时：不传 = 这次不改（老版本 B 端），空串 = 清掉 |
-| `name` | `string,null` | 否 | 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/{storeNo}/rename` |
-| `slug` | `string,null` | 否 | 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/{storeNo}/slug` |
+| `name` | `string,null` | 否 | 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/rename`（门店号在请求体） |
+| `slug` | `string,null` | 否 | 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/slug`（门店号在请求体） |
 | `status` | [`StoreStatus`](#storestatus) \| `null` | 否 | 门店状态（只读）：`ACTIVE` 营业中 / `READONLY` 已停用（不接新单，已有单照常履约）。 商家自停与方案压店都是 `READONLY`，**靠同一次读出的 `planSuspended` 区分**。 |
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
@@ -10974,12 +10624,53 @@ _无字段_
 | `latE6` | `number,null` | 否 | 门店坐标（gcj02，E6）。地图选点回填；买家侧「门店自取」导航与候选取货点排距离靠它。 不传 = 这次不改；老版本端上不知道这个字段，后端不能把缺省当成清空。 |
 | `lngE6` | `number,null` | 否 | 经度 ×1e6。坐标系跟门店（`coordSys`）：大陆高德 gcj02，台湾 / 阿联酋 Google wgs84（V630 / V636） |
 | `bannerUrl` | `string` | 否 | 门店背景图（C 端门户顶部那一条）。**设了是这张照片，没设（空串）是主色浅底**。 保存时：不传 = 这次不改（老版本 B 端），空串 = 清掉 |
-| `name` | `string,null` | 否 | 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/{storeNo}/rename` |
-| `slug` | `string,null` | 否 | 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/{storeNo}/slug` |
+| `name` | `string,null` | 否 | 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/rename`（门店号在请求体） |
+| `slug` | `string,null` | 否 | 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/slug`（门店号在请求体） |
 | `status` | [`StoreStatus`](#storestatus) \| `null` | 否 | 门店状态（只读）：`ACTIVE` 营业中 / `READONLY` 已停用（不接新单，已有单照常履约）。 商家自停与方案压店都是 `READONLY`，**靠同一次读出的 `planSuspended` 区分**。 |
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+
+
+#### GET `/biz/store/categories`
+
+本店经营类目　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `storeNo` | query | `string` | 否 | — |
+
+**出参**（`data`）
+
+类型：[`StoreCategory`](#storecategory)\[\]
+
+
+#### POST `/biz/store/categories`
+
+整份替换本店经营类目　🔒
+
+**入参**
+
+请求体：[`StoreCategoriesSaveReq`](#storecategoriessavereq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号 |
+| `items` | `object`（见下）\[\] | 是 | 全量类目，顺序即展示顺序 |
+
+`items[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `categoryNo` | `string` | 是 | — |
+| `displayName` | `string` | 否 | — |
+| `sort` | `number` | 否 | — |
+
+**出参**（`data`）
+
+类型：[`StoreCategory`](#storecategory)\[\]
 
 
 #### POST `/biz/store/chain-changes`
@@ -11055,6 +10746,7 @@ _无字段_
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `storeNo` | `string` | 否 | 改名时要改的门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店。新建时不用传 |
 | `name` | `string` | 是 | 门店名 |
 | `address` | `string` | 否 | 门店地址 |
 | `categoryNos` | `string`\[\] | 否 | 这家店摆哪些货架（**只有新建时有意义**，改名时后端忽略）。 <p><b>不传 = 复制默认店的</b>：多门店商家开分店卖的多半是同一批货， 从零勾选是纯负担。一个都没有也合法 —— 建品时会自动加入。 |
@@ -11093,6 +10785,105 @@ _无字段_
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
 
 
+#### POST `/biz/store/default`
+
+设为默认店　🔒
+
+**入参**
+
+请求体：[`StoreRefReq`](#storerefreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 要设为默认的门店号 |
+
+**出参**（`data`）
+
+类型：[`Store`](#store)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `market` | `string,null` | 否 | 门店所属主体的经营市场；未补经营上下文的列表可为空 |
+| `currency` | `string,null` | 否 | 经营市场币种，取 sys_market；市场元数据不可用时为空 |
+| `currencyScale` | `number,null` | 否 | 币种的小数位数，取 sys_market；市场元数据不可用时为空 |
+| `timeZone` | `string,null` | 否 | 经营市场时区，取 sys_market；市场元数据不可用时为空 |
+| `industryCode` | `string,null` | 否 | 建店保存的行业码；自填行业为 OTHER，存量门店可为空 |
+| `subIndustryCode` | `string,null` | 否 | 建店保存的子业态码；自填子业态为 OTHER，存量门店可为空 |
+| `businessTypeCode` | `string,null` | 否 | 门店经营类型码，存量门店可为空 |
+| `industryText` | `string,null` | 否 | 选择 OTHER 时填写的行业名称，未自填时为空 |
+| `subIndustryText` | `string,null` | 否 | 选择 OTHER 时填写的子业态名称，未自填时为空 |
+| `storeNo` | `string` | 是 | 门店号。一旦生成不再变 —— 换主体只换归属，不换它 |
+| `name` | `string` | 是 | 门店名 |
+| `address` | `string` | 否 | 门店地址。顾客据此找到取货点，也是履约范围的锚点 |
+| `isDefault` | `boolean` | 是 | 是否默认店。一个主体**恰好一家** —— 它是「找不到具体门店时去哪」的答案 |
+| `status` | [`StoreStatus`](#storestatus) | 是 | ACTIVE 正常营业 / READONLY 已停用（不再接新单，已有单照常履约） |
+| `payMerchantNo` | `string` | 否 | 这家店用哪个收款号。**空 = 用主体的默认收款号**，不是"没配" |
+| `payReady` | `boolean` | 是 | 这家店现在能不能收钱。照它显示，别自己去比状态串 |
+| `staffCount` | `number` | 是 | 授权到这家店的员工数（不含老板）。0 表示只有老板能管这家店 |
+| `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
+| `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
+| `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
+| `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
+| `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
+| `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
+| `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+
+
+#### GET `/biz/store/fulfillment`
+
+门店送货方式　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `storeNo` | query | `string` | 否 | — |
+
+**出参**（`data`）
+
+类型：[`StoreFulfillment`](#storefulfillment)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 门店号 |
+| `channels` | [`StoreFulfillmentChannel`](#storefulfillmentchannel)\[\] | 是 | 固定四行，顺序即开关顺序 —— 服务端补缺，端上不用自己造 |
+
+
+#### PUT `/biz/store/fulfillment`
+
+保存门店送货方式　🔒
+
+**入参**
+
+请求体：[`StoreFulfillmentSaveReq`](#storefulfillmentsavereq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） |
+| `channels` | `object`（见下）\[\] | 是 | 全量：四路各一条。channel 值域 = 商家可配四路，服务端在写入口拦越界 |
+
+`channels[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `channel` | `string` | 是 | — |
+| `enabled` | `boolean` | 是 | — |
+| `templateNo` | `string,null` | 否 | 仅 EXPRESS：运费模板号，空 = 平台默认 |
+| `pickupNos` | `string`\[\] | 否 | 仅 NEIGHBOR_PICKUP：取货点引用，全量替换；不传 = 不改 |
+| `scopeMode` | `string` | 否 | P2：ALL / SUBSET；不传 = 不改 |
+| `areaNos` | `string`\[\] | 否 | P2：SUBSET 时适用的范围项 area_no，全量替换 |
+
+**出参**（`data`）
+
+类型：[`StoreFulfillment`](#storefulfillment)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 门店号 |
+| `channels` | [`StoreFulfillmentChannel`](#storefulfillmentchannel)\[\] | 是 | 固定四行，顺序即开关顺序 —— 服务端补缺，端上不用自己造 |
+
+
 #### GET `/biz/store/list`
 
 我的门店　🔒
@@ -11102,6 +10893,86 @@ _无字段_
 **出参**（`data`）
 
 类型：[`Store`](#store)\[\]
+
+
+#### GET `/biz/store/pay-setting`
+
+本店收款方式（线下收款 / 货到付款）　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `storeNo` | query | `string` | 否 | — |
+
+**出参**（`data`）
+
+类型：[`StorePaySetting`](#storepaysetting)
+
+
+#### PUT `/biz/store/pay-setting`
+
+开 / 关线下收款与货到付款（开线下要有有效营业执照）　🔒
+
+**入参**
+
+请求体：[`StorePaySettingReq`](#storepaysettingreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号 |
+| `offlinePayEnabled` | `boolean` | 否 | 线下收款 |
+| `codEnabled` | `boolean` | 否 | 货到付款 |
+
+**出参**（`data`）
+
+类型：[`StorePaySetting`](#storepaysetting)
+
+
+#### POST `/biz/store/payment`
+
+换门店收款号　🔒
+
+**入参**
+
+请求体：[`SetStorePaymentReq`](#setstorepaymentreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） |
+| `payMerchantNo` | `string` | 否 | 目标收款商户号。只能是本主体已开通的号；空 = 回到主体默认号 |
+
+**出参**（`data`）
+
+类型：[`Store`](#store)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `market` | `string,null` | 否 | 门店所属主体的经营市场；未补经营上下文的列表可为空 |
+| `currency` | `string,null` | 否 | 经营市场币种，取 sys_market；市场元数据不可用时为空 |
+| `currencyScale` | `number,null` | 否 | 币种的小数位数，取 sys_market；市场元数据不可用时为空 |
+| `timeZone` | `string,null` | 否 | 经营市场时区，取 sys_market；市场元数据不可用时为空 |
+| `industryCode` | `string,null` | 否 | 建店保存的行业码；自填行业为 OTHER，存量门店可为空 |
+| `subIndustryCode` | `string,null` | 否 | 建店保存的子业态码；自填子业态为 OTHER，存量门店可为空 |
+| `businessTypeCode` | `string,null` | 否 | 门店经营类型码，存量门店可为空 |
+| `industryText` | `string,null` | 否 | 选择 OTHER 时填写的行业名称，未自填时为空 |
+| `subIndustryText` | `string,null` | 否 | 选择 OTHER 时填写的子业态名称，未自填时为空 |
+| `storeNo` | `string` | 是 | 门店号。一旦生成不再变 —— 换主体只换归属，不换它 |
+| `name` | `string` | 是 | 门店名 |
+| `address` | `string` | 否 | 门店地址。顾客据此找到取货点，也是履约范围的锚点 |
+| `isDefault` | `boolean` | 是 | 是否默认店。一个主体**恰好一家** —— 它是「找不到具体门店时去哪」的答案 |
+| `status` | [`StoreStatus`](#storestatus) | 是 | ACTIVE 正常营业 / READONLY 已停用（不再接新单，已有单照常履约） |
+| `payMerchantNo` | `string` | 否 | 这家店用哪个收款号。**空 = 用主体的默认收款号**，不是"没配" |
+| `payReady` | `boolean` | 是 | 这家店现在能不能收钱。照它显示，别自己去比状态串 |
+| `staffCount` | `number` | 是 | 授权到这家店的员工数（不含老板）。0 表示只有老板能管这家店 |
+| `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
+| `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
+| `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
+| `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
+| `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
+| `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
+| `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
 
 
 #### GET `/biz/store/poster`
@@ -11137,6 +11008,55 @@ _无字段_
 | `url` | `string,null` | 否 | 落地页链接。**未配对外域名时为 null** —— 端上据此不显示链接那一行。 ⚠️ 此前后端在两处各写死一个 `https://shop.example.com/s/<code>` 占位域名， 商家复制出去的链接与印出去的贴纸**全都指向一个不存在的地方**， 而这两个功能点在清单上标着「已实现」。不发假链接比发一个点不开的强。 |
 | `imageBase64` | `string,null` | 否 | 店铺**小程序码**的 PNG base64（不含 `data:` 前缀）。通道未开启时为 null。 用小程序码而不是 H5 链接：ADR-004 的主获客路径是「码印在包装袋上，老客扫码直达」， 而小程序码**不依赖备案域名**（备案要 7–20 个工作日），扫了直接进门店页。 |
 | `printableHint` | `string` | 否 | 打印建议，服务端给的一句话 |
+
+
+#### POST `/biz/store/rename`
+
+改门店名与地址　🔒
+
+**入参**
+
+请求体：[`StoreEditReq`](#storeeditreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 否 | 改名时要改的门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店。新建时不用传 |
+| `name` | `string` | 是 | 门店名 |
+| `address` | `string` | 否 | 门店地址 |
+| `categoryNos` | `string`\[\] | 否 | 这家店摆哪些货架（**只有新建时有意义**，改名时后端忽略）。 <p><b>不传 = 复制默认店的</b>：多门店商家开分店卖的多半是同一批货， 从零勾选是纯负担。一个都没有也合法 —— 建品时会自动加入。 |
+| `entityNo` | `string` | 否 | 这家店挂在哪张证照下（多证照）。 <p><b>不传 = 当前证照</b>，与单证照时代一模一样 —— 只有一张证照的账号 端上整个不渲染这一步。传了别人的证照号后端直接 403，不会静默落到当前这张。 <p>注意**额度按证照算**：挂到另一张证照下时撞的是那张的门店额度， 而不是当前这张的。这是应该的，额度是那张证照买的。 |
+
+**出参**（`data`）
+
+类型：[`Store`](#store)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `market` | `string,null` | 否 | 门店所属主体的经营市场；未补经营上下文的列表可为空 |
+| `currency` | `string,null` | 否 | 经营市场币种，取 sys_market；市场元数据不可用时为空 |
+| `currencyScale` | `number,null` | 否 | 币种的小数位数，取 sys_market；市场元数据不可用时为空 |
+| `timeZone` | `string,null` | 否 | 经营市场时区，取 sys_market；市场元数据不可用时为空 |
+| `industryCode` | `string,null` | 否 | 建店保存的行业码；自填行业为 OTHER，存量门店可为空 |
+| `subIndustryCode` | `string,null` | 否 | 建店保存的子业态码；自填子业态为 OTHER，存量门店可为空 |
+| `businessTypeCode` | `string,null` | 否 | 门店经营类型码，存量门店可为空 |
+| `industryText` | `string,null` | 否 | 选择 OTHER 时填写的行业名称，未自填时为空 |
+| `subIndustryText` | `string,null` | 否 | 选择 OTHER 时填写的子业态名称，未自填时为空 |
+| `storeNo` | `string` | 是 | 门店号。一旦生成不再变 —— 换主体只换归属，不换它 |
+| `name` | `string` | 是 | 门店名 |
+| `address` | `string` | 否 | 门店地址。顾客据此找到取货点，也是履约范围的锚点 |
+| `isDefault` | `boolean` | 是 | 是否默认店。一个主体**恰好一家** —— 它是「找不到具体门店时去哪」的答案 |
+| `status` | [`StoreStatus`](#storestatus) | 是 | ACTIVE 正常营业 / READONLY 已停用（不再接新单，已有单照常履约） |
+| `payMerchantNo` | `string` | 否 | 这家店用哪个收款号。**空 = 用主体的默认收款号**，不是"没配" |
+| `payReady` | `boolean` | 是 | 这家店现在能不能收钱。照它显示，别自己去比状态串 |
+| `staffCount` | `number` | 是 | 授权到这家店的员工数（不含老板）。0 表示只有老板能管这家店 |
+| `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
+| `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
+| `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
+| `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
+| `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
+| `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
+| `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
 
 
 #### POST `/biz/store/scope-preview`
@@ -11175,6 +11095,120 @@ _无字段_
 |---|---|:---:|---|
 | `text` | `string` | 是 | 分享文案，已按当前语言与市场生成 |
 | `posterUrl` | `string` | 是 | 落地页链接，文案里已经拼过一次；未配对外域名时为空串。真正的海报图走  {@link  Poster } |
+
+
+#### PUT `/biz/store/ship-setting`
+
+改发货设置　🔒
+
+**入参**
+
+请求体：[`SaveShipSettingReq`](#saveshipsettingreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） |
+| `senderName` | `string` | 是 | 寄件人，≤64 字。空 = 门店名 |
+| `senderPhone` | `string` | 是 | 寄件电话：手机或座机，数字与短横 7–20 位。空 = 店主登录手机 |
+| `address` | `string` | 是 | 寄件地址，带省市区的整条，≤255 字。空 = 门店地址 |
+| `carrier` | `string` | 是 | 默认快递公司，微信 delivery_id。空 = 不预选 |
+| `weightG` | `number,null` | 是 | 默认包裹重量（克），100–30000。null = 不预填 |
+
+**出参**（`data`）
+
+类型：[`ShipSetting`](#shipsetting)
+
+
+#### POST `/biz/store/slug`
+
+设门店代码（对外链接那一段）　🔒
+
+**入参**
+
+请求体：[`SetStoreSlugReq`](#setstoreslugreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） |
+| `slug` | `string` | 是 | 门店代码。小写字母/数字/连字符，3-32 位，首尾不是连字符；空串 = 清掉 |
+
+**出参**（`data`）
+
+类型：[`Store`](#store)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `market` | `string,null` | 否 | 门店所属主体的经营市场；未补经营上下文的列表可为空 |
+| `currency` | `string,null` | 否 | 经营市场币种，取 sys_market；市场元数据不可用时为空 |
+| `currencyScale` | `number,null` | 否 | 币种的小数位数，取 sys_market；市场元数据不可用时为空 |
+| `timeZone` | `string,null` | 否 | 经营市场时区，取 sys_market；市场元数据不可用时为空 |
+| `industryCode` | `string,null` | 否 | 建店保存的行业码；自填行业为 OTHER，存量门店可为空 |
+| `subIndustryCode` | `string,null` | 否 | 建店保存的子业态码；自填子业态为 OTHER，存量门店可为空 |
+| `businessTypeCode` | `string,null` | 否 | 门店经营类型码，存量门店可为空 |
+| `industryText` | `string,null` | 否 | 选择 OTHER 时填写的行业名称，未自填时为空 |
+| `subIndustryText` | `string,null` | 否 | 选择 OTHER 时填写的子业态名称，未自填时为空 |
+| `storeNo` | `string` | 是 | 门店号。一旦生成不再变 —— 换主体只换归属，不换它 |
+| `name` | `string` | 是 | 门店名 |
+| `address` | `string` | 否 | 门店地址。顾客据此找到取货点，也是履约范围的锚点 |
+| `isDefault` | `boolean` | 是 | 是否默认店。一个主体**恰好一家** —— 它是「找不到具体门店时去哪」的答案 |
+| `status` | [`StoreStatus`](#storestatus) | 是 | ACTIVE 正常营业 / READONLY 已停用（不再接新单，已有单照常履约） |
+| `payMerchantNo` | `string` | 否 | 这家店用哪个收款号。**空 = 用主体的默认收款号**，不是"没配" |
+| `payReady` | `boolean` | 是 | 这家店现在能不能收钱。照它显示，别自己去比状态串 |
+| `staffCount` | `number` | 是 | 授权到这家店的员工数（不含老板）。0 表示只有老板能管这家店 |
+| `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
+| `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
+| `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
+| `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
+| `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
+| `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
+| `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+
+
+#### POST `/biz/store/status`
+
+停用/启用门店　🔒
+
+**入参**
+
+请求体：[`SetStoreLifecycleReq`](#setstorelifecyclereq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） |
+| `lifecycle` | [`StoreLifecycle`](#storelifecycle) | 是 | 只收 ACTIVE 启用 / DISABLED 停用；PENDING_OPEN、CLOSED 后端拒 |
+
+**出参**（`data`）
+
+类型：[`Store`](#store)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `market` | `string,null` | 否 | 门店所属主体的经营市场；未补经营上下文的列表可为空 |
+| `currency` | `string,null` | 否 | 经营市场币种，取 sys_market；市场元数据不可用时为空 |
+| `currencyScale` | `number,null` | 否 | 币种的小数位数，取 sys_market；市场元数据不可用时为空 |
+| `timeZone` | `string,null` | 否 | 经营市场时区，取 sys_market；市场元数据不可用时为空 |
+| `industryCode` | `string,null` | 否 | 建店保存的行业码；自填行业为 OTHER，存量门店可为空 |
+| `subIndustryCode` | `string,null` | 否 | 建店保存的子业态码；自填子业态为 OTHER，存量门店可为空 |
+| `businessTypeCode` | `string,null` | 否 | 门店经营类型码，存量门店可为空 |
+| `industryText` | `string,null` | 否 | 选择 OTHER 时填写的行业名称，未自填时为空 |
+| `subIndustryText` | `string,null` | 否 | 选择 OTHER 时填写的子业态名称，未自填时为空 |
+| `storeNo` | `string` | 是 | 门店号。一旦生成不再变 —— 换主体只换归属，不换它 |
+| `name` | `string` | 是 | 门店名 |
+| `address` | `string` | 否 | 门店地址。顾客据此找到取货点，也是履约范围的锚点 |
+| `isDefault` | `boolean` | 是 | 是否默认店。一个主体**恰好一家** —— 它是「找不到具体门店时去哪」的答案 |
+| `status` | [`StoreStatus`](#storestatus) | 是 | ACTIVE 正常营业 / READONLY 已停用（不再接新单，已有单照常履约） |
+| `payMerchantNo` | `string` | 否 | 这家店用哪个收款号。**空 = 用主体的默认收款号**，不是"没配" |
+| `payReady` | `boolean` | 是 | 这家店现在能不能收钱。照它显示，别自己去比状态串 |
+| `staffCount` | `number` | 是 | 授权到这家店的员工数（不含老板）。0 表示只有老板能管这家店 |
+| `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
+| `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
+| `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
+| `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
+| `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
+| `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
+| `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
 
 
 ### store-spec-dims
@@ -11541,6 +11575,42 @@ Resolve exact original preview without expired references　🔒
 |---|---|:---:|---|
 | `protocol` | `number` | 是 | Capability protocol version supported by the current server. |
 | `enabled` | `boolean` | 是 | Whether this feature or preset is enabled in the current deployment. |
+
+
+#### POST `/biz/stored-value/issuer/configuration-versions`
+
+保存发行配置版本　🔒
+
+**入参**
+
+请求体：[`IssuerVersionReq`](#issuerversionreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
+| `configuration` | [`IssuerConfiguration`](#issuerconfiguration) | 是 | Versioned issuer configuration to validate or apply. |
+| `issuerNo` | `string` | 是 | Issuer receiving the new configuration version. |
+
+**出参**（`data`）
+
+类型：[`IssuerView`](#issuerview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `name` | `string` | 是 | Human-readable name displayed for this business resource. |
+| `settlementEntityNo` | `string` | 是 | Operating entity responsible for settling the issuer's liabilities. |
+| `collectionMode` | `string` | 是 | Whether issuer collection is centralized or performed by individual stores. |
+| `clearingMode` | `string` | 是 | Clearing policy used for liabilities under this issuer configuration. |
+| `debitAllocationMode` | `string` | 是 | Policy for allocating redemption debits across funded balance components. |
+| `currency` | `string` | 是 | ISO currency code determining the interpretation of monetary amounts. |
+| `marketZone` | `string` | 是 | IANA time zone used for this issuer's market and business dates. |
+| `routes` | [`IssuerRoute`](#issuerroute)\[\] | 是 | Collection routes assigned to this issuer configuration. |
+| `issuerNo` | `string` | 是 | Stored-value issuer identifier. |
+| `issuerVersionNo` | `string` | 是 | Immutable issuer-configuration version used by subsequent operations. |
+| `scopeType` | `STORE` \| `BRAND` | 是 | Whether the issuer scope is a store or a brand. |
+| `scopeNo` | `string` | 是 | Brand or store identifier selected by scopeType. |
+| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
+| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
 
 
 #### POST `/biz/stored-value/plan-recharges`
@@ -12384,46 +12454,6 @@ mSvStoreSummary　🔒
 | `booked` | `number` | 是 | 已约人数 |
 | `remaining` | `number` | 是 | 还能核几次 |
 | `status` | [`SlotStatus`](#slotstatus) | 是 | OPEN 可约 / CLOSED 停约。停约**不删行也不赶人** |
-
-
-#### GET `/biz/stores/{storeNo}/fulfillment`
-
-门店送货方式　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`StoreFulfillment`](#storefulfillment)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `storeNo` | `string` | 是 | 门店号 |
-| `channels` | [`StoreFulfillmentChannel`](#storefulfillmentchannel)\[\] | 是 | 固定四行，顺序即开关顺序 —— 服务端补缺，端上不用自己造 |
-
-
-#### PUT `/biz/stores/{storeNo}/fulfillment`
-
-保存门店送货方式　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`StoreFulfillment`](#storefulfillment)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `storeNo` | `string` | 是 | 门店号 |
-| `channels` | [`StoreFulfillmentChannel`](#storefulfillmentchannel)\[\] | 是 | 固定四行，顺序即开关顺序 —— 服务端补缺，端上不用自己造 |
 
 
 #### GET `/biz/stores/{storeNo}/fulfillment/{channel}/impact`
@@ -14414,6 +14444,7 @@ A chain: brand plus the operating entity that collects for it; stores join chain
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `mchAccountNo` | `string` | 是 | 员工账号号（09-API设计 §0.6：不进路径） |
 | `storeNo` | `string` | 是 | 授权到哪家店。只能是本主体的门店 |
 | `role` | [`StaffRole`](#staffrole) \| `string` | 是 | 要授予/撤销的那一个角色：预置角色码（MANAGER / CLERK / PICKER / COURIER / CS） **或本商户的自定义角色码**（`POST /biz/roles` 建的那些；V71 起按 `mch_role` 有无该行判）。 不能是 `OWNER`（老板不在门店角色表里）。 |
 | `granted` | `boolean` | 否 | true 授予（默认）、false 撤销。撤到一个不剩 = 从这家店移除他 |
@@ -14707,6 +14738,16 @@ Delivery state of an inventory/order synchronization event.
 | `storeNo` | `string,null` | 是 | Store identifier scoping the requested operation or returned business record. |
 | `channel` | `string` | 是 | Delivery or collection channel used by this capability or route. |
 | `scene` | `string` | 是 | Business scene in which the route or activity is applicable. |
+
+### IssuerVersionReq
+
+Save a new configuration version of an existing issuer; the issuer number travels in the body (09-API设计 §0.6).
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
+| `configuration` | [`IssuerConfiguration`](#issuerconfiguration) | 是 | Versioned issuer configuration to validate or apply. |
+| `issuerNo` | `string` | 是 | Issuer receiving the new configuration version. |
 
 ### IssuerView
 
@@ -15268,6 +15309,23 @@ Store chain-change check; the store is the X-Store-No header, not a path or body
 ### ManagementGrantPage
 
 类型：`ManagementPage_ManagementGrant`
+
+### ManagementGrantReq
+
+Grant one resource capability; the management space travels in the body (09-API设计 §0.6).
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `actorNo` | `string` | 是 | Identity receiving the resource grant. |
+| `resourceType` | `string` | 是 | Business resource category used to resolve resourceNo and enforce authorization. |
+| `resourceNo` | `string` | 是 | Business identifier of the resource covered by the capability grant. |
+| `permissionCode` | `string` | 是 | Capability code granted for the specified business resource. |
+| `delegatable` | `boolean` | 否 | Whether the recipient may delegate this granted capability. |
+| `validFrom` | `string` | 否 | Start of the grant's validity window; omitted to use the server default. |
+| `validTo` | `string` | 否 | End of the grant's validity window; omitted for an unrestricted end. |
+| `expectedRevision` | `number` | 否 | Previously observed resource revision; stale writes are rejected. |
+| `reactivate` | `boolean` | 否 | Whether an existing revoked grant should be reactivated instead of duplicated. |
+| `managementNo` | `string` | 否 | Management space (09-API设计 §0.6: never in the path); omitted = the account's own space. |
 
 ### ManagementPage_Brand
 
@@ -17070,6 +17128,14 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 | `giftGoodsNo` | `string` | 否 | 赠品商品号；不填则赠同款 |
 | `giftTitle` | `string` | 否 | 赠品展示名（后端下发已本地化） |
 
+### QrCodeRefReq
+
+停用收款码（`mPayDisableQrCode`）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `qrCode` | `string` | 是 | 收款码 |
+
 ### Qualification
 
 已登记的一张资质（`mch_qualification`）。 与  {@link  QualificationItem }  的差别：那个是**入驻申请时提交的**（还没入库）， 这个是**已经登记在案的**（有编号、有状态、能被上架校验读到）。
@@ -17501,6 +17567,24 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 | `avgFulfillment` | `number` | 是 | 履约分 |
 | `avgService` | `number` | 是 | 服务分 |
 
+### RoleRefReq
+
+删除自定义角色（`mDeleteRole`）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `roleCode` | `string` | 是 | 角色码 |
+
+### RoleUpdateReq
+
+改角色（`mUpdateRole`）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `roleCode` | `string` | 是 | 角色码 |
+| `name` | `string` | 是 | 角色名 |
+| `perms` | `string`\[\] | 是 | 权限点 |
+
 ### SaleMode
 
 商品的销售方式（TDD-商品仅活动可售）。 - `NORMAL` 正常售卖（默认） - `ACTIVITY_ONLY` 仅活动：此刻有点名它的活动在跑才能买，且只能按那个活动的路径买
@@ -17588,6 +17672,7 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） |
 | `senderName` | `string` | 是 | 寄件人，≤64 字。空 = 门店名 |
 | `senderPhone` | `string` | 是 | 寄件电话：手机或座机，数字与短横 7–20 位。空 = 店主登录手机 |
 | `address` | `string` | 是 | 寄件地址，带省市区的整条，≤255 字。空 = 门店地址 |
@@ -17798,13 +17883,14 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 - `CITY`
 - `PLATFORM`
 
-### SetActiveReq
+### SetStaffStatusReq
 
-停用/启用（门店与员工共用同一个形状）
+停用/启用员工：员工账号号走请求体（09-API设计 §0.6）
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `active` | `boolean` | 是 | true 启用 / false 停用 |
+| `mchAccountNo` | `string` | 是 | 员工账号号 |
 
 ### SetStoreLifecycleReq
 
@@ -17812,6 +17898,7 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） |
 | `lifecycle` | [`StoreLifecycle`](#storelifecycle) | 是 | 只收 ACTIVE 启用 / DISABLED 停用；PENDING_OPEN、CLOSED 后端拒 |
 
 ### SetStorePaymentReq
@@ -17820,6 +17907,7 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） |
 | `payMerchantNo` | `string` | 否 | 目标收款商户号。只能是本主体已开通的号；空 = 回到主体默认号 |
 
 ### SetStoreSlugReq
@@ -17828,6 +17916,7 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） |
 | `slug` | `string` | 是 | 门店代码。小写字母/数字/连字符，3-32 位，首尾不是连字符；空串 = 清掉 |
 
 ### SettleAccountType
@@ -18691,6 +18780,23 @@ Processing state of a persisted stock synchronization command.
 - `OPEN`
 - `PAUSED`
 
+### StoreCategoriesSaveReq
+
+整份替换本店经营类目（`mSaveStoreCategories`）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号 |
+| `items` | `object`（见下）\[\] | 是 | 全量类目，顺序即展示顺序 |
+
+`items[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `categoryNo` | `string` | 是 | — |
+| `displayName` | `string` | 否 | — |
+| `sort` | `number` | 否 | — |
+
 ### StoreCategory
 
 门店经营类目 —— 商家给自己的店摆的<b>货架</b>。 <p>与「主体已获授权的类目」是两件事：那是<b>平台批的证</b>（能不能卖这一类）， 这是<b>商家的货架</b>（店里怎么摆）。责任人不同，所以不合成一个字段。
@@ -18721,6 +18827,7 @@ Processing state of a persisted stock synchronization command.
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `storeNo` | `string` | 否 | 改名时要改的门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店。新建时不用传 |
 | `name` | `string` | 是 | 门店名 |
 | `address` | `string` | 否 | 门店地址 |
 | `categoryNos` | `string`\[\] | 否 | 这家店摆哪些货架（**只有新建时有意义**，改名时后端忽略）。 <p><b>不传 = 复制默认店的</b>：多门店商家开分店卖的多半是同一批货， 从零勾选是纯负担。一个都没有也合法 —— 建品时会自动加入。 |
@@ -18748,6 +18855,24 @@ Processing state of a persisted stock synchronization command.
 | `scopeMode` | `string` | 否 | ALL / SUBSET（P2）：这一路只送经营范围的一个子集 |
 | `areaNos` | `string`\[\] | 否 | SUBSET 时适用的范围项 area_no |
 | `inherited` | `boolean` | 否 | 这一路是「沿用商户设置」开着的：门店还没有任何生效的门店级配置，买家侧按主体 `fulfillmentReach` 兜底，兜底那一路在这里 `enabled=true, inherited=true`。 端上可标「沿用商户设置」；商家存一次之后门店有了自己的配置，就不再出现。 |
+
+### StoreFulfillmentSaveReq
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） |
+| `channels` | `object`（见下）\[\] | 是 | 全量：四路各一条。channel 值域 = 商家可配四路，服务端在写入口拦越界 |
+
+`channels[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `channel` | `string` | 是 | — |
+| `enabled` | `boolean` | 是 | — |
+| `templateNo` | `string,null` | 否 | 仅 EXPRESS：运费模板号，空 = 平台默认 |
+| `pickupNos` | `string`\[\] | 否 | 仅 NEIGHBOR_PICKUP：取货点引用，全量替换；不传 = 不改 |
+| `scopeMode` | `string` | 否 | P2：ALL / SUBSET；不传 = 不改 |
+| `areaNos` | `string`\[\] | 否 | P2：SUBSET 时适用的范围项 area_no，全量替换 |
 
 ### StoreIssuerOption
 
@@ -18791,6 +18916,16 @@ Processing state of a persisted stock synchronization command.
 
 - `OPS`
 - `ENTITY_FROZEN`
+
+### StorePaySettingReq
+
+开 / 关线下收款与货到付款（`mSaveStorePaySetting`）；不传的开关 = 不改
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 否 | 门店号 |
+| `offlinePayEnabled` | `boolean` | 否 | 线下收款 |
+| `codEnabled` | `boolean` | 否 | 货到付款 |
 
 ### StorePointAccount
 
@@ -19026,8 +19161,8 @@ StorePointType 的 status 取值域，按服务端契约校验。
 | `latE6` | `number,null` | 否 | 门店坐标（gcj02，E6）。地图选点回填；买家侧「门店自取」导航与候选取货点排距离靠它。 不传 = 这次不改；老版本端上不知道这个字段，后端不能把缺省当成清空。 |
 | `lngE6` | `number,null` | 否 | 经度 ×1e6。坐标系跟门店（`coordSys`）：大陆高德 gcj02，台湾 / 阿联酋 Google wgs84（V630 / V636） |
 | `bannerUrl` | `string` | 否 | 门店背景图（C 端门户顶部那一条）。**设了是这张照片，没设（空串）是主色浅底**。 保存时：不传 = 这次不改（老版本 B 端），空串 = 清掉 |
-| `name` | `string,null` | 否 | 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/{storeNo}/rename` |
-| `slug` | `string,null` | 否 | 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/{storeNo}/slug` |
+| `name` | `string,null` | 否 | 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/rename`（门店号在请求体） |
+| `slug` | `string,null` | 否 | 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/slug`（门店号在请求体） |
 | `status` | [`StoreStatus`](#storestatus) \| `null` | 否 | 门店状态（只读）：`ACTIVE` 营业中 / `READONLY` 已停用（不接新单，已有单照常履约）。 商家自停与方案压店都是 `READONLY`，**靠同一次读出的 `planSuspended` 区分**。 |
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
@@ -19045,6 +19180,14 @@ StorePointType 的 status 取值域，按服务端契约校验。
 | `url` | `string,null` | 否 | 落地页链接。**未配对外域名时为 null** —— 端上据此不显示链接那一行。 ⚠️ 此前后端在两处各写死一个 `https://shop.example.com/s/<code>` 占位域名， 商家复制出去的链接与印出去的贴纸**全都指向一个不存在的地方**， 而这两个功能点在清单上标着「已实现」。不发假链接比发一个点不开的强。 |
 | `imageBase64` | `string,null` | 否 | 店铺**小程序码**的 PNG base64（不含 `data:` 前缀）。通道未开启时为 null。 用小程序码而不是 H5 链接：ADR-004 的主获客路径是「码印在包装袋上，老客扫码直达」， 而小程序码**不依赖备案域名**（备案要 7–20 个工作日），扫了直接进门店页。 |
 | `printableHint` | `string` | 否 | 打印建议，服务端给的一句话 |
+
+### StoreRefReq
+
+设为默认店（`mSetDefaultStore`）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 要设为默认的门店号 |
 
 ### StoreRole
 
@@ -19493,6 +19636,15 @@ StorePointType 的 status 取值域，按服务端契约校验。
 | `records` | [`SvSettlementPayment`](#svsettlementpayment)\[\] | 是 | Authorized registered settlement payment records returned on this page. |
 | `nextCursor` | `string,null` | 是 | Opaque continuation cursor; null when this query has no further records. |
 | `hasMore` | `boolean` | 是 | Whether the server has another page available through nextCursor. |
+
+### SvFinancePermissionReq
+
+Prepare the owner's settlement permissions for one entity (09-API设计 §0.6: entity in the body).
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `managementNo` | `string` | 是 | Management space authorizing this financial query or command; the server verifies access. |
+| `entityNo` | `string` | 是 | Operating entity whose settlement permissions are prepared. |
 
 ### SvFinanceResource
 

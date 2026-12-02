@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 56 个权限点 × 599 个受控端点**。
+统计：**6 个角色 × 56 个权限点 × 606 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -16,13 +16,13 @@
 
 | 权限点 | 含义 | 端点数 | OWNER | MANAGER | CLERK | PICKER | COURIER | CS |
 |---|---|---|---|---|---|---|---|---|
-| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 104 | ✅ | — | — | — | — | — |
+| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 110 | ✅ | — | — | — | — | — |
 | `STOCK` | 改库存（含门店库存） | 53 | ✅ | ✅ | ✅ | ✅ | — | — |
 | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
 | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 42 | ✅ | — | — | — | — | — |
 | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
 | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | ✅ | — | — | — | — |
-| `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 25 | ✅ | ✅ | — | — | — | — |
+| `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 26 | ✅ | ✅ | — | — | — | — |
 | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 19 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
 | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | ✅ | ✅ | — | — | — |
 | `PRINT_READ` | 更正与作废 App 外收款记录（原因必填、留痕） | 16 | ✅ | ✅ | ✅ | — | — | — |
@@ -99,7 +99,9 @@
 - `/biz/plan/purchases/{orderNo}/evidence/url`
 - `/biz/plan/trial`
 - `/biz/resources`
+- `/biz/role`
 - `/biz/role-perms`
+- `/biz/role/delete`
 - `/biz/role/{roleCode}`
 - `/biz/role/{roleCode}/delete`
 - `/biz/roles`
@@ -108,18 +110,22 @@
 - `/biz/staff`
 - `/biz/staff/login`
 - `/biz/staff/logs`
+- `/biz/staff/status`
+- `/biz/staff/store`
 - `/biz/staff/{mchAccountNo}/status`
 - `/biz/staff/{mchAccountNo}/store`
 - `/biz/store/create`
+- `/biz/store/default`
+- `/biz/store/entity`
+- `/biz/store/entity/relink-check`
+- `/biz/store/payment`
+- `/biz/store/rename`
 - `/biz/store/settings/basic`
 - `/biz/store/settings/contact`
-- `/biz/store/{storeNo}/default`
+- `/biz/store/slug`
+- `/biz/store/status`
 - `/biz/store/{storeNo}/entity`
 - `/biz/store/{storeNo}/entity/relink-check`
-- `/biz/store/{storeNo}/payment`
-- `/biz/store/{storeNo}/rename`
-- `/biz/store/{storeNo}/slug`
-- `/biz/store/{storeNo}/status`
 - `/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm`
 - `/biz/store/{storeNo}/stock-alignment/confirm`
 - `/biz/store/{storeNo}/stock-alignment/preview`
@@ -420,17 +426,18 @@
 - `/biz/store`
 - `/biz/store/announcement`
 - `/biz/store/announcement/recent/remove`
+- `/biz/store/categories`
+- `/biz/store/fulfillment`
+- `/biz/store/pay-setting`
 - `/biz/store/poster`
 - `/biz/store/qrcode`
 - `/biz/store/scope-preview`
 - `/biz/store/settings/hours`
 - `/biz/store/share-kit`
-- `/biz/store/{storeNo}/categories`
-- `/biz/store/{storeNo}/pay-setting`
+- `/biz/store/ship-setting`
 - `/biz/store/{storeNo}/ship-setting`
 - `/biz/stores/{storeNo}/appointment-slots`
 - `/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}/enabled`
-- `/biz/stores/{storeNo}/fulfillment`
 - `/biz/stores/{storeNo}/fulfillment/{channel}/impact`
 
 ### `ORDER_VIEW`　（OWNER、MANAGER、CLERK、COURIER、CS）
