@@ -26,6 +26,7 @@ export const RULES = [
   // 单个编号走查询串（09 §0.6）：/ops/customers/user/stores?userNo=、/ops/customers/operating-entity?id=
   ["GET", /^\/ops\/customers\/(?:users|user\/stores)$/, "customer:user:read"],
   ["GET", /^\/ops\/customers\/operating-entity$/, "merchant:merchant:read"],
+  ["GET", /^\/ops\/customers\/operating-entities\/\{id\}$/, "merchant:merchant:read"], // near-pay 旧路径别名，切换后删
   // 连锁与品牌（n_base 四域 WP7，09 §7）：只读，与门店档案同一读码；单个连锁的编号走查询串
   ["GET", /^\/ops\/(?:chains|chain|chain\/stores|brands)$/, "merchant:merchant:read"],
   ["GET", /^\/ops\/customers\/members(?:\/\{personNo\})?$/, "member:member:read"],
