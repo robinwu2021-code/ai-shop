@@ -81,12 +81,16 @@
 
 | AC | 测试 | 跑过 |
 |---|---|---|
-| AC1–AC5 | WP2 `ChainServiceTest`、`StoreChainPortImplTest` | |
-| AC6–AC7 | 子 TDD §5 | |
-| AC8 | 子 TDD §5 | |
+| AC1–AC5 | WP2 `ChainServiceTest`(17)、`ChainManagementAdmissionFlowTest`(4)、`ManagementOrganizationHttpFlowTest`、`BrandPromotionAuthorityTest`、`MemberBrandScopeTest`、`StoreRelinkPrecheckFlowTest` | ✅ 2026-12-02 合并后 MySQL：30 类全绿（见下） |
+| AC6–AC7 | 子 TDD §5：`StoreStateSplitFlowTest`(5)、`StoreCloseGuardTest`(3)、`OpsStoreGovernFlowTest`、`OpsMerchantPlanFlowTest` | ✅ 同上 |
+| AC8 | 子 TDD §5：`BizRoleSingleSourceFlowTest`(10)、`BizEndpointPermTest` | ✅ 同上 |
 | AC9–AC12 | WP5–6 `ChainOperationsTest` | |
-| AC13 | WP5 `DeviceStoreSwitchTest`、`StoreOpeningTest` | |
+| AC13 | WP5 `DeviceStoreSwitchTest`(2)、`StoreCreationChoicesTest`(2)、`EntityManagementFlowTest`(2) | ✅ 同上 |
 | AC14 | WP7 `OpsChainControllerTest` | |
-| AC15 | WP1 本机 MySQL 演练记录（发布包 README） | |
+| AC15 | WP1 本机 MySQL 演练记录（发布包 README） | ✅ 本机演练；.61 真数据待窗口 |
+
+合并记录（2026-12-02，分支 `n-base-four-domains`，基于 v2 `00d8a07a9`）：WP4 → WP5a → WP3 → WP2 依次合入，
+`SHOP_TEST_DB=mysql TZ=UTC mvn -pl shop-app -am test -Dsurefire.forkCount=2` 跑 30 个类 151 条（含 `ArchitectureTest`、`BackendI18nParityTest`、`MapperSmokeTest`），0 失败；b-app / c-app `vue-tsc` 0 错。
+pre-push 剩 7 条守卫红，均为 v2 基线已有、与本分支无关（mermaid、`数据库v2` 无状态行、`ops-data-scope` 死条目、`schema-lineage` 的 `sys_region`/`sort_no`、ops-web 三条）。
 
 ## §6 对账二（实现完再填）
