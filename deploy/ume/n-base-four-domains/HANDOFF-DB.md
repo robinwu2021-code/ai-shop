@@ -167,7 +167,9 @@ $MYSQL < $KIT/n-base-merge/03-rollback.sql      # rolled back | 97
 | 4 | 14:34–14:35 | 会话 | 01 `preflight passed` → 02 `migrated` → 05 `seeded` → 06 `device binding ready` → 07 `ops brands tab ready` → 08 `hq dispatch ready`。02 执行时去掉了第 6 行 `SET SESSION internal_tmp_mem_storage_engine`：这个账号没有改会话变量的权限，而 n_base 最大的表只有几千行 |
 | 交回 | 14:35 | 会话 | `chains 0`、`members 0`、`accepting_stores 835`、`entities_without_group 0`（预检时有 756 个主体没有集团，已全部按老板账号归入集团） |
 | 授权 | 14:36 | 会话 | **未完成**：`neargo` 给 `shop80_retail_45f2` 授 `n_base` 权限被拒（ERROR 1044），要 DBA 用 root 授权。81 已回到 `73e35b30d`，连原库 |
+| 授权（补） | 12-02 | DBA | 用户已给 `shop80_retail_45f2` 授 `n_base` 权限；81 于 14:50:35Z 起跑 `f6ff508f2`，连 `n_base` |
+| 10 补列 | 12-02 23:27 | 会话（用户批准） | 先备份两张表：本机会话临时目录 `bk-codegap-20261202T232653Z.sql`，SHA-256 `d20dd764822f73f5d9472fdd990a26d2e864dc768f31194346e0b3cbb6d04ce1`（`mch_store_end_grant` 28 行、`sys_approval` 0 行）。执行 `10-code-gap.sql`（SHA-256 `86c93bde…`）→ `code gap patched`。核对：`client_id varchar(128)` 可空、`sys_approval.version bigint NOT NULL`、`uk_0` `uk_1` 为唯一键、`idx_operation` 已建，行数仍 28 |
 | 5 |  |  | 166 / near-pay / 81 切换、冒烟 |
 
-**还没做的**：给应用账号授 n_base 权限；应用切换到 n_base；原库停写。
+**还没做的**：166 与 near-pay 切换到 n_base；81 应用层冒烟；原库停写。
 原库在复制之后收到的写入**不补进 n_base**（用户 2026-12-02 决定）。14:49Z 核对过：13:06 之后原库只有 `sys_api_resource`、`sys_api_resource_point` 各 1 行在变，是 81 启动时登记接口写的，没有业务数据。
