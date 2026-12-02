@@ -1,5 +1,6 @@
 package ai.neargo.shop.invbridge.impl;
 
+import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.shop.invbridge.InventoryBackfillService;
 import ai.neargo.shop.invbridge.ReservationHoldTtl;
 
@@ -13,14 +14,14 @@ import ai.neargo.inventory.domain.service.LocationService;
 import ai.neargo.inventory.domain.service.ReservationService;
 import ai.neargo.inventory.domain.service.StockQueryService;
 import ai.neargo.inventory.domain.support.InvEnums;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.entity.PrdStockLock;
-import ai.neargo.shop.product.entity.PrdStoreSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StockLockMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdStockLock;
+import ai.neargo.shop.store.entity.PrdStoreSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
+import ai.neargo.shop.product.mapper.StockLockSqlMapper;
+import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,20 +52,20 @@ public class InventoryBackfillServiceImpl implements InventoryBackfillService {
     private static final Logger log = LoggerFactory.getLogger(InventoryBackfillServiceImpl.class);
 
     private final LocationService locations;
-    private final StockLockMapper lockMapper;
+    private final StockLockSqlMapper lockMapper;
     private final ReservationService reservations;
-    private final SkuMapper skuMapper;
+    private final SkuSqlMapper skuMapper;
     private final GoodsMapper goodsMapper;
-    private final StoreSkuMapper storeStockMapper;
+    private final StoreSkuSqlMapper storeStockMapper;
     private final InboundOrderMapper inboundOrderMapper;
     private final InventoryAclService acl;
     private final InboundService inbound;
     private final StockQueryService query;
 
     public InventoryBackfillServiceImpl(LocationService locations,
-                                        StockLockMapper lockMapper, ReservationService reservations,
-                                        SkuMapper skuMapper, GoodsMapper goodsMapper,
-                                        StoreSkuMapper storeStockMapper,
+                                        StockLockSqlMapper lockMapper, ReservationService reservations,
+                                        SkuSqlMapper skuMapper, GoodsMapper goodsMapper,
+                                        StoreSkuSqlMapper storeStockMapper,
                                         InboundOrderMapper inboundOrderMapper,
                                         InventoryAclService acl, InboundService inbound,
                                         StockQueryService query) {
@@ -114,7 +115,7 @@ public class InventoryBackfillServiceImpl implements InventoryBackfillService {
             Long from = after;
             List<PrdStockLock> rows = DataScopeContext.executeWithoutScope(() ->
                     lockMapper.selectList(Wrappers.<PrdStockLock>lambdaQuery()
-                            .eq(PrdStockLock::getStatus, PrdStockLock.LOCKED)
+                            .eq(PrdStockLock::getStatus, StockLockStates.LOCKED)
                             .gt(from != null, PrdStockLock::getId, from)
                             .orderByAsc(PrdStockLock::getId)
                             .last("LIMIT " + page)));
@@ -140,7 +141,7 @@ public class InventoryBackfillServiceImpl implements InventoryBackfillService {
              * 进销存里没有「预售额度」这个概念 —— 搬过去会变成占用实存，
              * 而那批货此刻根本不在仓里。
              */
-            if (Boolean.TRUE.equals(lock.getPresale())) {
+            if (Integer.valueOf(1).equals(lock.getPresale())) {
                 continue;
             }
             String owner = acl.ownerOfSku(lock.getSkuNo());
@@ -226,7 +227,7 @@ public class InventoryBackfillServiceImpl implements InventoryBackfillService {
         Long lastId = null;
         boolean exhausted = true;
         List<PrdSku> rows = DataScopeContext.executeWithoutScope(() ->
-                skuMapper.selectWithStock(Wrappers.<PrdSku>lambdaQuery()
+                skuMapper.selectList(Wrappers.<PrdSku>lambdaQuery()
                         .gt(afterId != null, PrdSku::getId, afterId)
                         .orderByAsc(PrdSku::getId).last("LIMIT " + (limit * 4L))));
         for (PrdSku row : rows) {
@@ -274,14 +275,20 @@ public class InventoryBackfillServiceImpl implements InventoryBackfillService {
         int pending = 0;
         List<Diff> diffs = new ArrayList<>();
 
+        // 主体级（不分店）那一档的默认库存行：主体池优先、其次所属门店，与买家侧同一口径
+        var defaults = DataScopeContext.executeWithoutScope(() ->
+                skuMapper.defaultBalancesByEntity(List.copyOf(bySku.values())));
         java.util.Set<String> touchedOwners = new java.util.HashSet<>();
         for (PrdSku sku : bySku.values()) {
             String entityNo = sku.getEntityNo();
+            PrdStoreSku balance = defaults.getOrDefault(entityNo, Map.of()).get(sku.getSkuNo());
+            int stock = balance == null ? 0 : nz(balance.getSellableQty());
+            int lockedStock = balance == null ? 0 : nz(balance.getLockedQty());
 
             List<PrdStoreSku> storeRows = DataScopeContext.executeWithoutScope(() ->
                     storeStockMapper.selectList(Wrappers.<PrdStoreSku>lambdaQuery()
                             .eq(PrdStoreSku::getSkuNo, sku.getSkuNo())
-                            .ne(PrdStoreSku::getStoreNo, PrdStoreSku.ENTITY_POOL)
+                            .ne(PrdStoreSku::getStoreNo, StockLockStates.ENTITY_POOL)
                             .isNotNull(PrdStoreSku::getSellableQty)));
 
             /*
@@ -325,13 +332,13 @@ public class InventoryBackfillServiceImpl implements InventoryBackfillService {
                 // 主体级：落到默认库位。**这是「主体级库存 = 一个默认库位」在数据上的兑现**
                 String locationId = dryRun ? null : acl.locationIdOf(entityNo, null);
                 int r = moveOne(ownerId, entityNo, null, sku.getSkuNo(), itemId, locationId,
-                        nz(sku.getStock()), nz(sku.getLockedStock()), dryRun, diffs);
+                        stock, lockedStock, dryRun, diffs);
                 moved += r == 1 ? 1 : 0;
                 skipped += r == 0 ? 1 : 0;
                 pending += r == -1 ? 1 : 0;
                 if (r == -1) {
                     log.warn("[对差] 待搬·主体级 sku={} entity={} qty={} held={}",
-                            sku.getSkuNo(), entityNo, nz(sku.getStock()), nz(sku.getLockedStock()));
+                            sku.getSkuNo(), entityNo, stock, lockedStock);
                 }
             } else {
                 for (PrdStoreSku st : storeRows) {

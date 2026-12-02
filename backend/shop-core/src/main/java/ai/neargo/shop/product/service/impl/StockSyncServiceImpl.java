@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -8,13 +9,13 @@ import ai.neargo.shop.product.entity.PrdGoods;
 import ai.neargo.shop.product.entity.PrdSellRule;
 import ai.neargo.shop.product.entity.PrdSku;
 import ai.neargo.shop.product.entity.PrdStockSyncLog;
-import ai.neargo.shop.product.entity.PrdStoreSku;
+import ai.neargo.shop.store.entity.PrdStoreSku;
 import ai.neargo.shop.product.entity.PrdStoreStockSync;
 import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.SellRuleMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.StockSyncLogMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper;
+import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.StoreStockSyncMapper;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -37,10 +38,11 @@ public class StockSyncServiceImpl implements StockSyncService {
     private final SellRuleMapper ruleMapper;
     private final StoreStockSyncMapper syncMapper;
     private final StockSyncLogMapper logMapper;
-    private final StoreSkuMapper storeStockMapper;
+    private final StoreSkuSqlMapper storeStockMapper;
     private final SkuMapper skuMapper;
     private final MerchantQueryPort merchants;
     private final GoodsMapper goodsMapper;
+    private final StoreSkuWrites storeSkuWrites;
     /** 本市场：新建店级库存行写在这个市场上（按部署配置，正式环境 TW；没配回落 CN，与 StoreMarkets 一致）。 */
     private String homeMarket = "CN";
 
@@ -50,9 +52,11 @@ public class StockSyncServiceImpl implements StockSyncService {
     }
 
     public StockSyncServiceImpl(SellRuleMapper ruleMapper, StoreStockSyncMapper syncMapper,
-                                StockSyncLogMapper logMapper, StoreSkuMapper storeStockMapper,
-                                SkuMapper skuMapper, MerchantQueryPort merchants, GoodsMapper goodsMapper) {
+                                StockSyncLogMapper logMapper, StoreSkuSqlMapper storeStockMapper,
+                                SkuMapper skuMapper, MerchantQueryPort merchants, GoodsMapper goodsMapper,
+                                StoreSkuWrites storeSkuWrites) {
         this.goodsMapper = goodsMapper;
+        this.storeSkuWrites = storeSkuWrites;
         this.ruleMapper = ruleMapper;
         this.syncMapper = syncMapper;
         this.logMapper = logMapper;
@@ -198,7 +202,7 @@ public class StockSyncServiceImpl implements StockSyncService {
         java.util.Map<String, Sellable> entity = new java.util.HashMap<>();
         java.util.Map<String, Sellable> result = new java.util.LinkedHashMap<>();
         for (PrdStoreSku row : stockRows) {
-            boolean fallback = PrdStoreSku.ENTITY_POOL.equals(row.getStoreNo());
+            boolean fallback = StockLockStates.ENTITY_POOL.equals(row.getStoreNo());
             if (!fallback) managed.add(row.getSkuNo());
             if (fallback || java.util.Objects.equals(storeNo, row.getStoreNo())) {
                 var balance = new Sellable(fallback ? "ENTITY" : "STORE",
@@ -272,7 +276,7 @@ public class StockSyncServiceImpl implements StockSyncService {
             }
         } else {
             DataScopeContext.executeWithoutScope(() -> capOnly
-                    ? skuMapper.capSellable(skuNo, target) : skuMapper.syncSellable(skuNo, target));
+                    ? storeStockMapper.capPool(skuNo, target) : storeStockMapper.syncPool(skuNo, target));
         }
         int after = sellableOf(storeNo, skuNo).sellable();
 
@@ -315,14 +319,14 @@ public class StockSyncServiceImpl implements StockSyncService {
                 Wrappers.<PrdStoreSku>lambdaQuery()
                         .eq(PrdStoreSku::getStoreNo, storeNo)
                         .eq(PrdStoreSku::getSkuNo, skuNo)
-                        .ne(PrdStoreSku::getStoreNo, PrdStoreSku.ENTITY_POOL)
+                        .ne(PrdStoreSku::getStoreNo, StockLockStates.ENTITY_POOL)
                         .isNotNull(PrdStoreSku::getSellableQty).last("limit 1")));
     }
 
     private void insertStoreRow(String entityNo, String storeNo, String skuNo, int stock, String operator) {
         // 一店一 SKU 一行：只设过门店价的店补上库存列，再设成目标数
         DataScopeContext.executeWithoutScope(() -> {
-            storeStockMapper.startStoreStock(entityNo, storeNo, skuNo, homeMarket);
+            storeSkuWrites.startStoreStock(entityNo, storeNo, skuNo, homeMarket);
             storeStockMapper.setStock(storeNo, skuNo, stock);
             return null;
         });

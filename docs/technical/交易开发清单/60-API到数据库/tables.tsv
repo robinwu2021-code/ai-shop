@@ -270,7 +270,7 @@ mch_personnel_store	平台基础库（旧表）		是	是	12	PersonnelMapper, Per
 mch_qualification	平台基础库（旧表）		是		27	QualificationMapper
 mch_resource	门店交易库（旧表）		是	是	14	ResourceMapper, ResourceOccupationMapper, ScheduleRuleMapper
 mch_resource_bucket	门店交易库（旧表）		是	是	15	BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceMapper, ResourceOccupationMapper
-mch_resource_command	平台基础库（旧表）		是	是	15	PersonnelMapper, ResourceCommandMapper, ResourceOccupationMapper
+mch_resource_command	门店交易库（旧表）		是	是	15	PersonnelMapper, ResourceCommandMapper, ResourceOccupationMapper
 mch_resource_occupation	门店交易库（旧表）			是	9	ResourceOccupationMapper
 mch_resource_occupation_bucket	门店交易库（旧表）			是	9	ResourceOccupationMapper
 mch_resource_occupation_segment	门店交易库（旧表）			是	9	ResourceOccupationMapper
@@ -428,12 +428,11 @@ prd_spec_dim	设计（n_trade_full）	是			52	SpecDimMapper
 prd_spec_usage	设计（n_trade_full）	是		是	26	SpecUsageMapper, SpecUsageSqlMapper
 prd_spec_value	设计（n_trade_full）	是			50	SpecValueMapper
 prd_standard_goods	设计（n_trade_full）	是			10	StandardGoodsMapper
-prd_stock_lock	设计（n_trade_full）		是	是	37	StockLockMapper
 prd_stock_restore	主库（旧表）			是	14	StockRestoreMapper
 prd_stock_sync_log	主库（旧表）		是		5	StockSyncLogMapper
 prd_store_catalog	设计（n_trade_full）	是		是	6	StoreCatalogMapper, StoreCatalogSqlMapper
-prd_store_category	设计（n_trade_full）	是	是	是	34	EntityCategoryInvMapper, StoreCategoryMapper, StoreCategorySqlMapper
-prd_store_sku	设计（n_trade_full）	是	是	是	197	SkuMapper, SkuSqlMapper, StoreSkuMapper, StoreSkuSqlMapper
+prd_store_category	设计（n_trade_full）	是		是	34	StoreCategoryMapper, StoreCategorySqlMapper
+prd_store_sku	设计（n_trade_full）	是	是	是	197	SkuSqlMapper, StoreSkuMapper, StoreSkuSqlMapper
 prd_store_stock_sync	主库（旧表）		是		9	StoreStockSyncMapper
 prd_topic	会员营销库（旧表）		是		5	TopicMapper
 prd_topic_goods	会员营销库（旧表）		是		7	TopicGoodsMapper

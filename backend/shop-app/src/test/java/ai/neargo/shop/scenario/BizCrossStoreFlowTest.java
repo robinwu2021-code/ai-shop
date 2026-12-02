@@ -64,7 +64,7 @@ class BizCrossStoreFlowTest {
     private ai.neargo.shop.community.mapper.CommunityMappers.PickupPointMapper pickupMapper;
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper storeStockMapper;
+    private ai.neargo.shop.product.mapper.StoreSkuSqlMapper storeStockMapper;
 
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate stockJdbc;
@@ -466,11 +466,11 @@ class BizCrossStoreFlowTest {
     private long storeStockRows(String skuNo) {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 storeStockMapper.selectCount(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                        .<ai.neargo.shop.product.entity.PrdStoreSku>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdStoreSku::getSkuNo, skuNo)
-                        .ne(ai.neargo.shop.product.entity.PrdStoreSku::getStoreNo,
-                                ai.neargo.shop.product.entity.PrdStoreSku.ENTITY_POOL)
-                        .isNotNull(ai.neargo.shop.product.entity.PrdStoreSku::getSellableQty)));
+                        .<ai.neargo.shop.store.entity.PrdStoreSku>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdStoreSku::getSkuNo, skuNo)
+                        .ne(ai.neargo.shop.store.entity.PrdStoreSku::getStoreNo,
+                                ai.neargo.shop.product.policy.StockLockStates.ENTITY_POOL)
+                        .isNotNull(ai.neargo.shop.store.entity.PrdStoreSku::getSellableQty)));
     }
 
     private void setStoreStock(String token, String storeNo, String goodsNo, String skuNo, int stock)

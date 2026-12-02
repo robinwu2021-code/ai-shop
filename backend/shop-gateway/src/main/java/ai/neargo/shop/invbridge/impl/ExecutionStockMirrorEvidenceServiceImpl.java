@@ -3,7 +3,7 @@ package ai.neargo.shop.invbridge.impl;
 import ai.neargo.shop.invbridge.ExecutionStockMirrorEvidenceService;
 import ai.neargo.shop.invbridge.InvMirrorEvent;
 import ai.neargo.shop.invbridge.mapper.ExecutionRetentionMirrorMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StockLockMapper;
+import ai.neargo.shop.product.mapper.StockLockSqlMapper;
 import ai.neargo.shop.invbridge.entity.ExecutionRetentionMirrorEvent;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -38,9 +38,9 @@ public final class ExecutionStockMirrorEvidenceServiceImpl implements ExecutionS
     private final ObjectProvider<StockDispositionPort> stock;
     private final ExecutionRetentionRouteMapper routes;
     private final ExecutionRetentionRouteSchemaVerifier schema;
-    private final StockLockMapper locks;
+    private final StockLockSqlMapper locks;
 
-    public ExecutionStockMirrorEvidenceServiceImpl(ExecutionRetentionMirrorMapper events, StockLockMapper locks,
+    public ExecutionStockMirrorEvidenceServiceImpl(ExecutionRetentionMirrorMapper events, StockLockSqlMapper locks,
             ObjectMapper json, ObjectProvider<StockDispositionPort> stock, ExecutionRetentionRouteMapper routes,
             ExecutionRetentionRouteSchemaVerifier schema) {
         this.events = events;

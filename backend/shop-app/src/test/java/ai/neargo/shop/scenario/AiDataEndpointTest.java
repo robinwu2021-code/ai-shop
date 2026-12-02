@@ -10,7 +10,7 @@ import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.portal.internal.AiDataEndpoint;
 import ai.neargo.shop.product.entity.PrdGoods;
 import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.entity.PrdStoreSku;
+import ai.neargo.shop.store.entity.PrdStoreSku;
 import ai.neargo.shop.product.mapper.ProductMappers;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
@@ -74,7 +74,7 @@ class AiDataEndpointTest {
     @Autowired
     private ProductMappers.GoodsMapper goodsMapper;
     @Autowired
-    private ProductMappers.StoreSkuMapper storeStockMapper;
+    private ai.neargo.shop.product.mapper.StoreSkuSqlMapper storeStockMapper;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)

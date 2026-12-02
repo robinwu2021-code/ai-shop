@@ -5,11 +5,11 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.entity.PrdStockLock;
-import ai.neargo.shop.product.entity.PrdStoreSku;
+import ai.neargo.shop.store.entity.PrdStockLock;
+import ai.neargo.shop.store.entity.PrdStoreSku;
 import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StockLockMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper;
+import ai.neargo.shop.product.mapper.StockLockSqlMapper;
+import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import ai.neargo.shop.product.port.StockPortImpl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.AfterEach;
@@ -50,9 +50,9 @@ class StockConfirmGuardTest {
     @Autowired
     SkuMapper skuMapper;
     @Autowired
-    StockLockMapper lockMapper;
+    StockLockSqlMapper lockMapper;
     @Autowired
-    StoreSkuMapper storeStockMapper;
+    StoreSkuSqlMapper storeStockMapper;
 
     private final List<String> skus = new ArrayList<>();
 
@@ -93,8 +93,8 @@ class StockConfirmGuardTest {
         lock.setLockNo(lockNo);
         lock.setSkuNo(skuNo);
         lock.setQty(qty);
-        lock.setPresale(false);
-        lock.setStatus(PrdStockLock.LOCKED);
+        lock.setPresale(0);
+        lock.setStatus(ai.neargo.shop.product.policy.StockLockStates.LOCKED);
         lock.setLockedAt(LocalDateTime.now());
         DataScopeContext.executeWithoutScope(() -> lockMapper.insert(lock));
         return lockNo;
@@ -116,7 +116,7 @@ class StockConfirmGuardTest {
                 .as("0 行照样标 CONFIRMED = 账上「已扣」、库里没扣，对账前没有任何人知道")
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.STOCK_NOT_ENOUGH);
-        assertThat(lockStatus(lockNo)).isEqualTo(PrdStockLock.LOCKED);
+        assertThat(lockStatus(lockNo)).isEqualTo(ai.neargo.shop.product.policy.StockLockStates.LOCKED);
         assertThat(load(skuNo).getStock()).isEqualTo(10);
     }
 
@@ -126,7 +126,7 @@ class StockConfirmGuardTest {
         String skuNo = sku(10, 3);
         String lockNo = lock(skuNo, 3);
         stockPort.confirm(lockNo);
-        assertThat(lockStatus(lockNo)).isEqualTo(PrdStockLock.CONFIRMED);
+        assertThat(lockStatus(lockNo)).isEqualTo(ai.neargo.shop.product.policy.StockLockStates.CONFIRMED);
         PrdSku after = load(skuNo);
         assertThat(after.getStock()).isEqualTo(7);
         assertThat(after.getLockedStock()).isZero();

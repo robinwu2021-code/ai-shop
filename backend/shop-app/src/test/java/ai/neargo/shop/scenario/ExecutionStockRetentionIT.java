@@ -58,9 +58,9 @@ import ai.neargo.shop.spi.trade.ServiceExecutionEvidencePort;
 import ai.neargo.shop.product.service.OriginalStockRestoreService;
 import ai.neargo.shop.product.policy.ExecutionStockRetentionSchemaVerifier;
 import ai.neargo.shop.spi.product.StockPort;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.entity.PrdStockLock;
-import ai.neargo.shop.product.mapper.ProductMappers.StockLockMapper;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdStockLock;
+import ai.neargo.shop.product.mapper.StockLockSqlMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.ExecutionRetentionMapper;
 import ai.neargo.shop.product.entity.PrdExecutionRetention;
 import ai.neargo.shop.spi.product.StockDispositionPort;
@@ -93,7 +93,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.service.MerchantGoodsService;
 import ai.neargo.common.data.scope.DataScopeContext;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -128,7 +128,7 @@ class ExecutionStockRetentionIT extends ManualSourceHostFixture {
 
     @Autowired OriginalStockRestoreService restores;
 
-    @MockitoSpyBean SkuMapper skus;
+    @MockitoSpyBean SkuSqlMapper skus;
 
     @Autowired ai.neargo.shop.product.service.impl.GoodsSkuWriter skuWriter;
 
@@ -138,7 +138,7 @@ class ExecutionStockRetentionIT extends ManualSourceHostFixture {
 
     @Autowired AfterSaleMapper afterSaleRows;
 
-    @MockitoSpyBean StockLockMapper stockRoots;
+    @MockitoSpyBean StockLockSqlMapper stockRoots;
 
     @MockitoSpyBean ExecutionRetentionMapper retentionLinks;
     private String employeeAccount;
@@ -338,8 +338,6 @@ class ExecutionStockRetentionIT extends ManualSourceHostFixture {
             ) -> skus.lockSkuCurrent(sku).getFirst()));
         platformStock.lock("live-" + sku, List.of(new StockPort.SkuQty(sku, 1)));
         stale.setSpec("stale catalog");
-        stale.setStock(900);
-        stale.setLockedStock(0);
         stale.setSoldCount(0);
         Integer affected = transaction().execute(status ->
                 DataScopeContext.executeWithoutScope(() -> skus.updateCatalogMetadata(stale)));
@@ -464,7 +462,6 @@ class ExecutionStockRetentionIT extends ManualSourceHostFixture {
                 DataScopeContext.executeWithoutScope(() -> skus.lockSkuCurrent(sku).getFirst()));
         platformStock.lock("presale-" + sku, List.of(new StockPort.SkuQty(sku, 1)));
         stale.setSpec("stale presale metadata");
-        stale.setStock(900);
         stale.setSoldCount(0);
         Integer staleChanged = transaction().execute(status ->
                 DataScopeContext.executeWithoutScope(() -> skus.updateCatalogMetadata(stale)));
@@ -472,7 +469,6 @@ class ExecutionStockRetentionIT extends ManualSourceHostFixture {
         PrdSku current = transaction().execute(status ->
                 DataScopeContext.executeWithoutScope(() -> skus.lockSkuCurrent(sku).getFirst()));
         current.setSpec("current presale metadata");
-        current.setStock(900);
         current.setSoldCount(0);
         Integer updated = transaction().execute(status ->
                 DataScopeContext.executeWithoutScope(() -> skus.updateCatalogMetadata(current)));

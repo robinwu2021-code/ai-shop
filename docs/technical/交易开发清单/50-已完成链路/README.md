@@ -7,7 +7,7 @@
 ## 1 统计
 
 - 已迁端点 **42** 个（商家端 29、运营端 12、C 端 1）；Pocket 在用 14 个（全是零售页面）。
-- 碰到的交易库表 **12** 张：`prd_catalog_item`, `prd_category`, `prd_goods`, `prd_goods_revision`, `prd_service_definition`, `prd_sku`, `prd_spec_dim`, `prd_spec_usage`, `prd_spec_value`, `prd_standard_goods`, `prd_stock_lock`, `prd_store_sku`。
+- 碰到的交易库表 **12** 张：`prd_catalog_item`, `prd_category`, `prd_goods`, `prd_goods_revision`, `prd_service_definition`, `prd_sku`, `prd_spec_dim`, `prd_spec_usage`, `prd_spec_value`, `prd_standard_goods`, `prd_store_category`, `prd_store_sku`。
 - 每次请求的 SQL 含鉴权与门店上下文的固定开销（`mch_account`、`mch_entity`、`mch_store`、`cmt_pickup_point` 约 6 条），商品相关只占其余部分；列表一页 2 件与 5 件条数相同（测试断言）。
 - 条数随缓存冷热有 ±1 浮动（类目类型等进程内缓存是否已热），比较时看同一轮的数。
 
@@ -20,7 +20,7 @@
 | `GET /biz/goods` | BizGoodsQueryController#list | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.catalogFlashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable | 美业:20；零售:19（2 件）；零售:19（5 件）；餐饮:19 |
 | `POST /biz/goods/describe` | BizGoodsAssistController#describe | — | prd_category | — | — |
 | `POST /biz/goods/recognize` | BizGoodsAssistController#recognize | — | prd_category | — | — |
-| `POST /biz/goods/save` | BizGoodsEditController#save | 零售 W02 编辑商品；零售 W03 新增商品 | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_usage, prd_spec_value, prd_standard_goods, prd_stock_lock, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MarketPort.all, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.defaultStoreNo, MerchantQueryPort.enabledFulfillments, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, ObjectProvider.getIfAvailable, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `POST /biz/goods/save` | BizGoodsEditController#save | 零售 W02 编辑商品；零售 W03 新增商品 | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_usage, prd_spec_value, prd_standard_goods, prd_store_category, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MarketPort.all, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.defaultStoreNo, MerchantQueryPort.enabledFulfillments, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, ObjectProvider.getIfAvailable, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
 | `POST /biz/goods/zip-plan` | BizGoodsAssistController#zipPlan | — | prd_category | — | — |
 | `GET /biz/goods/{goodsNo}` | BizGoodsQueryController#detail | 零售 W02 编辑商品 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find | 美业:18；零售:17；餐饮:17 |
 | `GET /biz/goods/{goodsNo}/draft` | BizGoodsQueryController#draft | 零售 W02 编辑商品 | prd_goods, prd_goods_revision | — | 零售:8 |
@@ -28,7 +28,7 @@
 | `GET /biz/goods/{goodsNo}/pay-mode` | BizGoodsShelfController#payMode | — | prd_goods | — | — |
 | `PUT /biz/goods/{goodsNo}/pay-mode` | BizGoodsShelfController#setPayMode | — | prd_goods | StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
 | `POST /biz/goods/{goodsNo}/presale` | BizGoodsShelfController#presale | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
-| `POST /biz/goods/{goodsNo}/publish` | BizGoodsEditController#publishDraft | — | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_usage, prd_spec_value, prd_standard_goods, prd_stock_lock, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MarketPort.all, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.defaultStoreNo, MerchantQueryPort.enabledFulfillments, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, ObjectProvider.getIfAvailable, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `POST /biz/goods/{goodsNo}/publish` | BizGoodsEditController#publishDraft | — | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_usage, prd_spec_value, prd_standard_goods, prd_store_category, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MarketPort.all, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.defaultStoreNo, MerchantQueryPort.enabledFulfillments, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, ObjectProvider.getIfAvailable, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
 | `GET /biz/goods/{goodsNo}/publish-preview` | BizGoodsEditController#publishPreview | — | prd_category, prd_goods, prd_goods_revision, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_sku | — | — |
 | `POST /biz/goods/{goodsNo}/stock` | BizGoodsShelfController#stock | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
 | `POST /biz/goods/{goodsNo}/store-price` | BizGoodsShelfController#storePrice | 零售 W01 商品管理 | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
@@ -49,7 +49,7 @@
 | `GET /ops/goods` | OpsGoodsController#goodsPool | — | prd_catalog_item, prd_category, prd_goods, prd_sku, prd_store_sku | MerchantQueryPort.entityOfStores, MerchantQueryPort.findAll | — |
 | `GET /ops/goods/audit-queue` | OpsGoodsController#goodsAuditQueue | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.catalogFlashPrices, MerchantQueryPort.find | — |
 | `GET /ops/goods/{goodsNo}` | OpsGoodsController#goodsDetail | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find | — |
-| `POST /ops/goods/{goodsNo}/audit` | OpsGoodsController#auditGoods | — | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_dim, prd_spec_usage, prd_standard_goods, prd_stock_lock, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MarketPort.all, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.defaultStoreNo, MerchantQueryPort.enabledFulfillments, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, ObjectProvider.getIfAvailable, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
+| `POST /ops/goods/{goodsNo}/audit` | OpsGoodsController#auditGoods | — | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_dim, prd_spec_usage, prd_standard_goods, prd_store_category, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MarketPort.all, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.defaultStoreNo, MerchantQueryPort.enabledFulfillments, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, ObjectProvider.getIfAvailable, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
 | `GET /ops/goods/{goodsNo}/draft-preview` | OpsGoodsController#draftPreview | — | prd_category, prd_goods, prd_goods_revision, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_sku | — | — |
 | `POST /ops/goods/{goodsNo}/force-off` | OpsGoodsController#forceOff | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.flashPrices, MerchantQueryPort.find, MerchantQueryPort.storeNos, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |
 | `GET /ops/spu-std` | OpsSpuStdController#list | — | prd_category, prd_goods, prd_standard_goods | — | — |
@@ -348,13 +348,13 @@
   - GoodsSaveSupport#publishSkuUpserted
   - InvManagedServiceImpl#isManaged
   - PrdGoods#getInvMode
-  - EntityCategoryInvMapper#selectList
+  - StoreCategoryMapper.selectList → prd_store_category
   - PrdGoods#setInvMode
   - PrdGoods#getTitle
   - GoodsSkuWriter#save
   - SkuMapper.selectList → prd_sku
   - SkuRetirementPreflight#check
-  - StockLockMapper.lockSkuOriginalsCurrent → prd_stock_lock
+  - StockLockSqlMapper#lockSkuOriginalsCurrent
   - ExecutionStockRetentionGuard#checkLocked
   - ExecutionStockRetentionSchemaVerifier#installation
   - ExecutionRetentionMapper#lockOriginalLinks
@@ -376,13 +376,11 @@
   - StoreSkuSqlMapper#restoreCancelledPrice
   - GoodsSkuStock#homeMarket
   - StockPortImpl#setOnHand
-  - StoreSkuMapper.lockSkuStoresCurrent → prd_store_sku
-  - StoreSkuMapper.setStock → prd_store_sku
-  - SkuMapper.lockSkuCurrent → prd_sku
-  - StoreSkuMapper.startStoreStock → prd_store_sku
-  - SkuMapper.setStock → prd_sku
-  - StoreSkuMapper.selectCount → prd_store_sku
-  - SkuMapper.selectOne → prd_sku
+  - StoreSkuSqlMapper#setStock
+  - SkuSqlMapper#lockSkuCurrent
+  - StoreSkuSqlMapper#setPool
+  - StoreSkuSqlMapper#selectCount
+  - SkuSqlMapper#selectOne
   - SkuStockSeeding#ensureStoreRows
   - StoreSkuMapper.selectList → prd_store_sku
   - SpecLibraryServiceImpl#resolveValueNos
@@ -1054,11 +1052,11 @@
   - GoodsSaveSupport#publishSkuUpserted
   - InvManagedServiceImpl#isManaged
   - PrdGoods#getInvMode
-  - EntityCategoryInvMapper#selectList
+  - StoreCategoryMapper.selectList → prd_store_category
   - PrdGoods#setInvMode
   - GoodsSkuWriter#save
   - SkuRetirementPreflight#check
-  - StockLockMapper.lockSkuOriginalsCurrent → prd_stock_lock
+  - StockLockSqlMapper#lockSkuOriginalsCurrent
   - ExecutionStockRetentionGuard#checkLocked
   - ExecutionStockRetentionSchemaVerifier#installation
   - ExecutionRetentionMapper#lockOriginalLinks
@@ -1080,12 +1078,10 @@
   - StoreSkuSqlMapper#restoreCancelledPrice
   - GoodsSkuStock#homeMarket
   - StockPortImpl#setOnHand
-  - StoreSkuMapper.lockSkuStoresCurrent → prd_store_sku
-  - StoreSkuMapper.setStock → prd_store_sku
-  - SkuMapper.lockSkuCurrent → prd_sku
-  - StoreSkuMapper.startStoreStock → prd_store_sku
-  - SkuMapper.setStock → prd_sku
-  - StoreSkuMapper.selectCount → prd_store_sku
+  - StoreSkuSqlMapper#setStock
+  - SkuSqlMapper#lockSkuCurrent
+  - StoreSkuSqlMapper#setPool
+  - StoreSkuSqlMapper#selectCount
   - SkuStockSeeding#ensureStoreRows
   - SpecLibraryServiceImpl#resolveValueNos
   - PrdSpecValue#getLabel
@@ -1304,12 +1300,9 @@
   - StoreSkuWrites#storeManaged
   - StoreSkuMapper.selectCount → prd_store_sku
   - StockPortImpl#setOnHand
-  - StoreSkuMapper.lockSkuStoresCurrent → prd_store_sku
-  - StoreSkuMapper.setStock → prd_store_sku
-  - SkuMapper.lockSkuCurrent → prd_sku
-  - StoreSkuMapper.startStoreStock → prd_store_sku
-  - SkuMapper.setStock → prd_sku
-  - SkuMapper.selectOne → prd_sku
+  - StoreSkuSqlMapper#lockSkuStoresCurrent
+  - StoreSkuSqlMapper#setStock
+  - SkuSqlMapper#lockSkuCurrent
   - StoreSkuWrites#startStoreStock
   - StoreSkuMapper.update → prd_store_sku
   - PrdStoreSku#setEntityNo
@@ -1321,6 +1314,9 @@
   - StoreSkuMapper.selectOne → prd_store_sku
   - StoreSkuMapper.insert → prd_store_sku
   - StoreSkuSqlMapper#restoreCancelledPrice
+  - StoreSkuSqlMapper#setPool
+  - StoreSkuSqlMapper#selectCount
+  - SkuSqlMapper#selectOne
   - GoodsSkuStock#homeMarket
   - SkuMapper.selectCount → prd_sku
 
@@ -1454,13 +1450,12 @@
   - StoreSkuSqlMapper#restoreCancelledPrice
   - GoodsSkuStock#homeMarket
   - StockPortImpl#setOnHand
-  - StoreSkuMapper.lockSkuStoresCurrent → prd_store_sku
-  - StoreSkuMapper.setStock → prd_store_sku
-  - SkuMapper.lockSkuCurrent → prd_sku
-  - StoreSkuMapper.startStoreStock → prd_store_sku
-  - SkuMapper.setStock → prd_sku
-  - StoreSkuMapper.selectCount → prd_store_sku
-  - SkuMapper.selectOne → prd_sku
+  - StoreSkuSqlMapper#lockSkuStoresCurrent
+  - StoreSkuSqlMapper#setStock
+  - SkuSqlMapper#lockSkuCurrent
+  - StoreSkuSqlMapper#setPool
+  - StoreSkuSqlMapper#selectCount
+  - SkuSqlMapper#selectOne
   - MerchantGoodsQueryServiceImpl#detail
   - GoodsDetailReader#read
   - GoodsSkuStock#allMarketSkus
@@ -2583,11 +2578,11 @@
   - GoodsSaveSupport#publishSkuUpserted
   - InvManagedServiceImpl#isManaged
   - PrdGoods#getInvMode
-  - EntityCategoryInvMapper#selectList
+  - StoreCategoryMapper.selectList → prd_store_category
   - PrdGoods#setInvMode
   - GoodsSkuWriter#save
   - SkuRetirementPreflight#check
-  - StockLockMapper.lockSkuOriginalsCurrent → prd_stock_lock
+  - StockLockSqlMapper#lockSkuOriginalsCurrent
   - ExecutionStockRetentionGuard#checkLocked
   - SkuSqlMapper#lockGoodsSkusCurrent
   - StoreSkuSqlMapper#lockSkuStoresCurrent
@@ -2604,11 +2599,9 @@
   - PrdStoreSku#setLockedQty
   - GoodsSkuStock#homeMarket
   - StockPortImpl#setOnHand
-  - StoreSkuMapper.lockSkuStoresCurrent → prd_store_sku
-  - StoreSkuMapper.setStock → prd_store_sku
-  - SkuMapper.lockSkuCurrent → prd_sku
-  - StoreSkuMapper.startStoreStock → prd_store_sku
-  - SkuMapper.setStock → prd_sku
+  - StoreSkuSqlMapper#setStock
+  - SkuSqlMapper#lockSkuCurrent
+  - StoreSkuSqlMapper#setPool
   - SkuStockSeeding#ensureStoreRows
   - SpecLibraryServiceImpl#resolveValueNos
   - PrdSpecValue#getLabel

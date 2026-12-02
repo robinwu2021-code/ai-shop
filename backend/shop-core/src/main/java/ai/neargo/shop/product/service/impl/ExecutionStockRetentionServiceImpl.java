@@ -1,14 +1,15 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.entity.PrdExecutionRetention;
-import ai.neargo.shop.product.entity.PrdStockLock;
+import ai.neargo.shop.store.entity.PrdStockLock;
 import ai.neargo.shop.product.mapper.ProductMappers.ExecutionRetentionMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StockLockMapper;
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
+import ai.neargo.shop.product.mapper.StockLockSqlMapper;
 import ai.neargo.shop.product.mapper.StockRestoreMapper;
 import ai.neargo.shop.product.policy.ExecutionStockRetentionGuard;
 import ai.neargo.shop.product.policy.ExecutionStockRetentionSchemaVerifier;
@@ -61,10 +62,10 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public final class ExecutionStockRetentionServiceImpl implements ExecutionStockRetentionService,
         PlatformExecutionStockRetentionComponent {
-    private final StockLockMapper stocks;
+    private final StockLockSqlMapper stocks;
     private final ExecutionRetentionMapper links;
     private final StockRestoreMapper claims;
-    private final SkuMapper skus;
+    private final SkuSqlMapper skus;
     private final ExecutionStockRetentionGuard guard;
     private final ExecutionStockRetentionSchemaVerifier schema;
     private final ObjectProvider<ServiceExecutionEvidencePort> evidence;
@@ -89,8 +90,8 @@ public final class ExecutionStockRetentionServiceImpl implements ExecutionStockR
                         human.personnel()));
     }
 
-    public ExecutionStockRetentionServiceImpl(StockLockMapper stocks, ExecutionRetentionMapper links,
-            StockRestoreMapper claims, SkuMapper skus, ExecutionStockRetentionGuard guard,
+    public ExecutionStockRetentionServiceImpl(StockLockSqlMapper stocks, ExecutionRetentionMapper links,
+            StockRestoreMapper claims, SkuSqlMapper skus, ExecutionStockRetentionGuard guard,
             ExecutionStockRetentionSchemaVerifier schema, ObjectProvider<ServiceExecutionEvidencePort> evidence,
             ObjectMapper json, @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager) {
         this.stocks = stocks;
@@ -305,8 +306,8 @@ public final class ExecutionStockRetentionServiceImpl implements ExecutionStockR
                     || !original.manifestHash().equals(row.getSourceManifestHash())
                     || !lookup.confirmationOperationNo().equals(row.getConfirmationOperationNo())
                     || !lookup.reference().scope().storeNo().equals(row.getSourceStoreNo())
-                    || !(PrdStockLock.CONFIRMED.equals(row.getStatus())
-                            || original.lifecycleVersion() == 2 && PrdStockLock.ALLOCATED.equals(row.getStatus()))) {
+                    || !(StockLockStates.CONFIRMED.equals(row.getStatus())
+                            || original.lifecycleVersion() == 2 && StockLockStates.ALLOCATED.equals(row.getStatus()))) {
                 return "STOCK_ORIGINAL_CONFLICT";
             }
             var identities = skus.lockSkuCurrent(row.getSkuNo());
@@ -324,9 +325,9 @@ public final class ExecutionStockRetentionServiceImpl implements ExecutionStockR
 
     private RowProof rowProof(PrdStockLock row, long originalVersion, long linkVersion) {
         return new RowProof(row.getId(), row.getLockNo(), row.getSkuNo(), row.getSourceStoreNo(), row.getStoreNo(),
-                row.getFulfillmentRef(), row.getLifecycleVersion(), Boolean.TRUE.equals(row.getPresale()), row.getQty(),
+                row.getFulfillmentRef(), row.getLifecycleVersion(), Integer.valueOf(1).equals(row.getPresale()), row.getQty(),
                 row.getSourceManifestHash(), row.getConfirmationOperationNo(), originalVersion, row.getVersion(),
-                PrdStockLock.CONFIRMED.equals(row.getStatus()) ? "CONSUMED" : "ALLOCATED", linkVersion, List.of());
+                StockLockStates.CONFIRMED.equals(row.getStatus()) ? "CONSUMED" : "ALLOCATED", linkVersion, List.of());
     }
 
     private boolean compatible(RetentionLookup lookup, ExecutionOriginalEvidence evidence) {

@@ -12,7 +12,7 @@ import ai.neargo.shop.invbridge.InventoryWritebackService;
 import ai.neargo.shop.product.entity.PrdSku;
 import ai.neargo.shop.product.entity.PrdStockSyncLog;
 import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper;
+import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.StockSyncLogMapper;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.support.TestLogin;
@@ -77,7 +77,7 @@ class StockSyncWritebackTest {
     @Autowired
     private SkuMapper skuMapper;
     @Autowired
-    private StoreSkuMapper storeSkus;
+    private StoreSkuSqlMapper storeSkus;
     @Autowired
     private OutboxMapper invOutbox;
     @Autowired

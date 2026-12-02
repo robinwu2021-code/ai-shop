@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.product.policy.GoodsKinds;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -8,12 +9,13 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.product.dto.CategoryVO;
-import ai.neargo.shop.product.entity.PrdEntityCategoryInv;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.EntityCategoryInvMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.product.policy.CategoryInvSwitches;
+import ai.neargo.shop.store.entity.PrdStoreCategory;
+import ai.neargo.shop.store.mapper.CatalogMappers.StoreCategoryMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.service.CategoryService;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.spi.product.ProductEvents;
@@ -43,19 +45,19 @@ public class InvManagedServiceImpl implements InvManagedService {
     void setHomeMarket(String market) {
         this.homeMarket = market.trim().toUpperCase(Locale.ROOT);
     }
-    private static final Set<String> MODES = Set.of(PrdGoods.INV_INHERIT, PrdGoods.INV_ON, PrdGoods.INV_OFF);
+    private static final Set<String> MODES = Set.of(GoodsKinds.INV_INHERIT, GoodsKinds.INV_ON, GoodsKinds.INV_OFF);
     /** 平台默认记库存的品类：有实物、会进货的那两类 */
-    private static final Set<String> TRACKED_TYPES = Set.of(PrdGoods.TYPE_NORMAL, PrdGoods.TYPE_FRESH);
+    private static final Set<String> TRACKED_TYPES = Set.of(GoodsKinds.TYPE_NORMAL, GoodsKinds.TYPE_FRESH);
 
     private final CategoryService categoryService;
     private final ai.neargo.shop.product.service.CategoryTreeService categoryTrees;
-    private final EntityCategoryInvMapper categoryInvMapper;
+    private final StoreCategoryMapper categoryInvMapper;
     private final GoodsMapper goodsMapper;
     private final SkuMapper skuMapper;
     private final OutboxEventBus events;
 
     public InvManagedServiceImpl(CategoryService categoryService,
-                                 ai.neargo.shop.product.service.CategoryTreeService categoryTrees, EntityCategoryInvMapper categoryInvMapper,
+                                 ai.neargo.shop.product.service.CategoryTreeService categoryTrees, StoreCategoryMapper categoryInvMapper,
                                  GoodsMapper goodsMapper, SkuMapper skuMapper, OutboxEventBus events) {
         this.categoryService = categoryService;
         this.categoryTrees = categoryTrees;
@@ -99,10 +101,10 @@ public class InvManagedServiceImpl implements InvManagedService {
 
     private boolean effective(PrdGoods g, Map<String, Boolean> rows) {
         String mode = g.getInvMode();
-        if (PrdGoods.INV_ON.equals(mode)) {
+        if (GoodsKinds.INV_ON.equals(mode)) {
             return true;
         }
-        if (PrdGoods.INV_OFF.equals(mode)) {
+        if (GoodsKinds.INV_OFF.equals(mode)) {
             return false;
         }
         return categoryManaged(g.getEntityNo(), g.getCategoryNo(), rows);
@@ -194,7 +196,7 @@ public class InvManagedServiceImpl implements InvManagedService {
         Map<String, Boolean> rows = categoryRows(entityNo);
         return goodsOfEntity(entityNo).stream()
                 .filter(g -> categoryNo.equals(g.getCategoryNo()))
-                .filter(g -> g.getInvMode() == null || PrdGoods.INV_INHERIT.equals(g.getInvMode()))
+                .filter(g -> g.getInvMode() == null || GoodsKinds.INV_INHERIT.equals(g.getInvMode()))
                 .filter(g -> effective(g, rows) != managed)
                 .toList();
     }
@@ -202,17 +204,13 @@ public class InvManagedServiceImpl implements InvManagedService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public void saveCategory(String entityNo, String categoryNo, boolean managed, String operator) {
-        String rowNo = PrdEntityCategoryInv.keyOf(entityNo, categoryNo);
-        PrdEntityCategoryInv row = DataScopeContext.executeWithoutScope(() ->
-                categoryInvMapper.selectOne(EntityCategoryInvMapper.entityLevel()
-                        .eq(PrdEntityCategoryInv::getRowNo, rowNo)
+        String rowNo = CategoryInvSwitches.keyOf(entityNo, categoryNo);
+        PrdStoreCategory row = DataScopeContext.executeWithoutScope(() ->
+                categoryInvMapper.selectOne(CategoryInvSwitches.entityLevel()
+                        .eq(PrdStoreCategory::getCategoryNo, rowNo)
                         .last("limit 1")));
         if (row == null) {
-            PrdEntityCategoryInv n = new PrdEntityCategoryInv();
-            n.setEntityNo(entityNo);
-            n.setRowNo(rowNo);
-            n.setCategoryNo(categoryNo);
-            n.setManaged(managed ? 1 : 0);
+            PrdStoreCategory n = CategoryInvSwitches.newRow(entityNo, categoryNo, managed ? 1 : 0);
             n.setCreatedBy(operator);
             n.setUpdatedBy(operator);
             try {
@@ -221,16 +219,14 @@ public class InvManagedServiceImpl implements InvManagedService {
             } catch (org.springframework.dao.DuplicateKeyException concurrent) {
                 // 同一开关被同时首次设置：行编号是算出来的，撞键说明对方已插 —— 改那一行
                 row = DataScopeContext.executeWithoutScope(() ->
-                        categoryInvMapper.selectOne(EntityCategoryInvMapper.entityLevel()
-                                .eq(PrdEntityCategoryInv::getRowNo, rowNo)
+                        categoryInvMapper.selectOne(CategoryInvSwitches.entityLevel()
+                                .eq(PrdStoreCategory::getCategoryNo, rowNo)
                                 .last("limit 1")));
             }
         }
-        PrdEntityCategoryInv u = new PrdEntityCategoryInv();
+        PrdStoreCategory u = new PrdStoreCategory();
         u.setId(row.getId());
-        u.setStoreNo(null);
-        u.setCatalogNo(null);
-        u.setManaged(managed ? 1 : 0);
+        u.setInvManaged(managed ? 1 : 0);
         u.setUpdatedBy(operator);
         DataScopeContext.executeWithoutScope(() -> categoryInvMapper.updateById(u));
     }
@@ -242,9 +238,9 @@ public class InvManagedServiceImpl implements InvManagedService {
             return out;
         }
         DataScopeContext.executeWithoutScope(() -> categoryInvMapper.selectList(
-                        EntityCategoryInvMapper.entityLevel()
-                                .eq(PrdEntityCategoryInv::getEntityNo, entityNo)))
-                .forEach(r -> out.put(r.getCategoryNo(), r.getManaged() != null && r.getManaged() == 1));
+                        CategoryInvSwitches.entityLevel()
+                                .eq(PrdStoreCategory::getEntityNo, entityNo)))
+                .forEach(r -> out.put(r.getPlatformCategoryNo(), r.getInvManaged() != null && r.getInvManaged() == 1));
         return out;
     }
 
@@ -329,7 +325,7 @@ public class InvManagedServiceImpl implements InvManagedService {
                         .eq(PrdGoods::getEntityNo, entityNo)
                         .in(PrdGoods::getGoodsNo, new HashSet<>(goodsNos))))
                 .forEach(g -> out.put(g.getGoodsNo(), new GoodsInvMode(g.getGoodsNo(),
-                        g.getInvMode() == null ? PrdGoods.INV_INHERIT : g.getInvMode(),
+                        g.getInvMode() == null ? GoodsKinds.INV_INHERIT : g.getInvMode(),
                         effective(g, rows), categoryManaged(entityNo, g.getCategoryNo(), rows))));
         return out;
     }

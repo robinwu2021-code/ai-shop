@@ -1,15 +1,16 @@
 package ai.neargo.shop.product.port;
 
+import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.entity.PrdStockLock;
-import ai.neargo.shop.product.entity.PrdStoreSku;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StockLockMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdStockLock;
+import ai.neargo.shop.store.entity.PrdStoreSku;
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
+import ai.neargo.shop.product.mapper.StockLockSqlMapper;
+import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import ai.neargo.shop.product.policy.ExecutionStockRetentionGuard;
 import ai.neargo.shop.product.service.OriginalStockRestoreService;
 import ai.neargo.shop.spi.product.OriginalStockReturnPort;
@@ -68,14 +69,14 @@ public class StockPortImpl implements StockPort, ReservationOwner {
     @Value("${shop.merchant.default-market:CN}")
     private String homeMarket = "CN";
 
-    private final SkuMapper skuMapper;
-    private final StockLockMapper lockMapper;
-    private final StoreSkuMapper storeStockMapper;
+    private final SkuSqlMapper skuMapper;
+    private final StockLockSqlMapper lockMapper;
+    private final StoreSkuSqlMapper storeStockMapper;
     /** 店级可售量的唯一一份判据（覆盖层规则）—— 与买家侧详情读的是同一处 */
     private final ai.neargo.shop.product.service.StoreStockReader storeStockReader;
 
-    public StockPortImpl(SkuMapper skuMapper, StockLockMapper lockMapper,
-                         StoreSkuMapper storeStockMapper,
+    public StockPortImpl(SkuSqlMapper skuMapper, StockLockSqlMapper lockMapper,
+                         StoreSkuSqlMapper storeStockMapper,
                          ai.neargo.shop.product.service.StoreStockReader storeStockReader) {
         this.skuMapper = skuMapper;
         this.lockMapper = lockMapper;
@@ -84,14 +85,22 @@ public class StockPortImpl implements StockPort, ReservationOwner {
     }
 
     /** 只用来认商品所属门店（预售回落的判据，见 {@link #presaleAt}） */
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
 
     @Autowired
-    public void setGoodsMapper(ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper) {
+    public void setGoodsMapper(ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper) {
         this.goodsMapper = goodsMapper;
     }
 
     private OriginalStockRestoreService originalRestore;
+
+    /** 开店级 / 主体池库存行（只设过门店价的行补库存列，没有就插） */
+    private ai.neargo.shop.product.service.impl.StoreSkuWrites storeSkuWrites;
+
+    @Autowired
+    public void setStoreSkuWrites(ai.neargo.shop.product.service.impl.StoreSkuWrites storeSkuWrites) {
+        this.storeSkuWrites = storeSkuWrites;
+    }
 
     @Autowired
     public void setOriginalRestore(OriginalStockRestoreService originalRestore) {
@@ -170,7 +179,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
                                 .anyMatch(
                                         row ->
                                                 !manifest.equals(row.getSourceManifestHash())
-                                                        || PrdStockLock.RELEASED.equals(
+                                                        || StockLockStates.RELEASED.equals(
                                                                 row.getStatus())
                                                         || row.getLifecycleVersion() == null
                                                         || items.stream()
@@ -200,7 +209,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
             int affected = perStore
                     ? storeStockMapper.lockStock(storeNo, item.skuNo(), item.qty())
                     : DataScopeContext.executeWithoutScope(
-                            () -> skuMapper.lockStock(item.skuNo(), item.qty()));
+                            () -> storeStockMapper.lockPool(item.skuNo(), item.qty()));
             /*
              * 现货不足 → **回落到预售额度**（P-3.3.1）。顺序不能反：先吃额度的话，
              * 有现货的时候也在消耗预售额度，而预售额度对应的是次日现采的采购计划 ——
@@ -240,8 +249,8 @@ public class StockPortImpl implements StockPort, ReservationOwner {
             lock.setStoreNo(perStore ? storeNo : null);
             // 同理：吃的是现货还是预售额度也要记下来，否则释放时会把预售单的数
             // 减回 locked_stock —— 现货凭空多出一件，而那件货根本不存在
-            lock.setPresale(presale);
-            lock.setStatus(PrdStockLock.LOCKED);
+            lock.setPresale(presale ? 1 : 0);
+            lock.setStatus(StockLockStates.LOCKED);
             lock.setLockedAt(LocalDateTime.now());
             lockMapper.insert(lock);
         }
@@ -260,7 +269,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
                 lockNo,
                 lock -> {
                     releaseBalance(lock);
-                    lock.setStatus(PrdStockLock.RELEASED);
+                    lock.setStatus(StockLockStates.RELEASED);
                     lock.setSettledAt(LocalDateTime.now());
                     checked(lock, lockMapper.updateById(lock));
                 });
@@ -276,15 +285,15 @@ public class StockPortImpl implements StockPort, ReservationOwner {
              * 或者（因为 SQL 带 `stock >= qty` 的守卫）静默失败，
              * 让这一单永远停在 LOCKED，超时任务反复来释放它。
              */
-            if (Boolean.TRUE.equals(lock.getPresale())) {
-                lock.setStatus(PrdStockLock.CONFIRMED);
+            if (Integer.valueOf(1).equals(lock.getPresale())) {
+                lock.setStatus(StockLockStates.CONFIRMED);
                 lock.setSettledAt(LocalDateTime.now());
                 checked(lock, lockMapper.updateById(lock));
                 return;
             }
             // 锁定转实扣：总库存减、锁定量同步减，此后不再释放
             deductLocked(lock);
-            lock.setStatus(PrdStockLock.CONFIRMED);
+            lock.setStatus(StockLockStates.CONFIRMED);
             lock.setSettledAt(LocalDateTime.now());
             checked(lock, lockMapper.updateById(lock));
         });
@@ -297,7 +306,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
         forEachActiveLock(
                 lockNo,
                 lock -> {
-                    lock.setStatus(PrdStockLock.ALLOCATED);
+                    lock.setStatus(StockLockStates.ALLOCATED);
                     lock.setSettledAt(LocalDateTime.now());
                     checked(lock, lockMapper.updateById(lock));
                 });
@@ -309,7 +318,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
         List<PrdStockLock> locks = DataScopeContext.executeWithoutScope(() ->
                 lockMapper.lockFulfillmentCurrent(fulfillmentRef));
         retentionGuard.checkLocked(locks);
-        locks.stream().filter(row -> PrdStockLock.ALLOCATED.equals(row.getStatus())).forEach(this::deductAllocated);
+        locks.stream().filter(row -> StockLockStates.ALLOCATED.equals(row.getStatus())).forEach(this::deductAllocated);
     }
 
     @Override
@@ -318,24 +327,24 @@ public class StockPortImpl implements StockPort, ReservationOwner {
         List<PrdStockLock> locks = DataScopeContext.executeWithoutScope(() ->
                 lockMapper.lockFulfillmentCurrent(fulfillmentRef));
         retentionGuard.checkLocked(locks);
-        locks.stream().filter(row -> PrdStockLock.ALLOCATED.equals(row.getStatus())).forEach(
+        locks.stream().filter(row -> StockLockStates.ALLOCATED.equals(row.getStatus())).forEach(
                 lock -> {
                     releaseBalance(lock);
-                    lock.setStatus(PrdStockLock.RELEASED);
+                    lock.setStatus(StockLockStates.RELEASED);
                     lock.setSettledAt(LocalDateTime.now());
                     checked(lock, lockMapper.updateById(lock));
                 });
     }
 
     private void deductAllocated(PrdStockLock lock) {
-        if (Boolean.TRUE.equals(lock.getPresale())) {
-            lock.setStatus(PrdStockLock.CONFIRMED);
+        if (Integer.valueOf(1).equals(lock.getPresale())) {
+            lock.setStatus(StockLockStates.CONFIRMED);
             lock.setSettledAt(LocalDateTime.now());
             checked(lock, lockMapper.updateById(lock));
             return;
         }
         deductLocked(lock);
-        lock.setStatus(PrdStockLock.CONFIRMED);
+        lock.setStatus(StockLockStates.CONFIRMED);
         lock.setSettledAt(LocalDateTime.now());
         checked(lock, lockMapper.updateById(lock));
     }
@@ -353,7 +362,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
         int affected = lock.getStoreNo() != null
                 ? storeStockMapper.confirmStock(lock.getStoreNo(), lock.getSkuNo(), lock.getQty())
                 : DataScopeContext.executeWithoutScope(
-                        () -> skuMapper.confirmStock(lock.getSkuNo(), lock.getQty()));
+                        () -> storeStockMapper.confirmPool(lock.getSkuNo(), lock.getQty()));
         if (affected != 1) {
             LOG.error("[stock] 锁定转实扣未命中：lockNo={} sku={} store={} qty={} —— 锁定量或实存已对不上，拒绝标记 CONFIRMED",
                     lock.getLockNo(), lock.getSkuNo(), lock.getStoreNo(), lock.getQty());
@@ -362,7 +371,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
     }
 
     private void releaseBalance(PrdStockLock lock) {
-        if (Boolean.TRUE.equals(lock.getPresale())) {
+        if (Integer.valueOf(1).equals(lock.getPresale())) {
             checked(
                     lock,
                     DataScopeContext.executeWithoutScope(
@@ -376,7 +385,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
             checked(
                     lock,
                     DataScopeContext.executeWithoutScope(
-                            () -> skuMapper.releaseStock(lock.getSkuNo(), lock.getQty())));
+                            () -> storeStockMapper.releasePool(lock.getSkuNo(), lock.getQty())));
     }
 
     /** Native original read makes routing independent of today's SKU or inventory configuration. */
@@ -412,7 +421,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
                         () -> storeStockMapper.restoreStock(storeNo, it.skuNo(), it.qty()));
             } else {
                 DataScopeContext.executeWithoutScope(
-                        () -> skuMapper.restoreStock(it.skuNo(), it.qty()));
+                        () -> storeStockMapper.restorePool(it.skuNo(), it.qty()));
             }
         }
     }
@@ -450,16 +459,16 @@ public class StockPortImpl implements StockPort, ReservationOwner {
             // 分店库存：lock 按门店扣、不走预售。加购时不知道哪家店履约，取最能卖的那家
             int best = DataScopeContext.executeWithoutScope(() ->
                     storeStockMapper.selectList(Wrappers.<PrdStoreSku>lambdaQuery()
-                            .eq(PrdStoreSku::getSkuNo, skuNo).ne(PrdStoreSku::getStoreNo, PrdStoreSku.ENTITY_POOL).isNotNull(PrdStoreSku::getSellableQty)))
+                            .eq(PrdStoreSku::getSkuNo, skuNo).ne(PrdStoreSku::getStoreNo, StockLockStates.ENTITY_POOL).isNotNull(PrdStoreSku::getSellableQty)))
                     .stream()
                     .mapToInt(s -> nz(s.getSellableQty()) - nz(s.getLockedQty()))
                     .max().stream().map(n -> Math.max(n, 0)).findFirst().orElse(0);
             // 没有门店上下文时 lock 走主体级、不足回落预售 —— 这里同口径把预售余量算进来
             return Math.max(best, presaleRemaining(skuNo));
         }
-        ai.neargo.shop.product.entity.PrdSku sku = DataScopeContext.executeWithoutScope(() ->
-                skuMapper.selectOne(Wrappers.<ai.neargo.shop.product.entity.PrdSku>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdSku::getSkuNo, skuNo)
+        ai.neargo.shop.store.entity.PrdSku sku = DataScopeContext.executeWithoutScope(() ->
+                skuMapper.selectOne(Wrappers.<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdSku::getSkuNo, skuNo)
                         .last("limit 1")));
         if (sku == null) {
             return 0;
@@ -516,25 +525,25 @@ public class StockPortImpl implements StockPort, ReservationOwner {
         if (goodsMapper == null) {
             return null;
         }
-        ai.neargo.shop.product.entity.PrdSku sku = DataScopeContext.executeWithoutScope(() ->
-                skuMapper.selectOne(Wrappers.<ai.neargo.shop.product.entity.PrdSku>lambdaQuery()
-                        .select(ai.neargo.shop.product.entity.PrdSku::getGoodsNo)
-                        .eq(ai.neargo.shop.product.entity.PrdSku::getSkuNo, skuNo).last("limit 1")));
+        ai.neargo.shop.store.entity.PrdSku sku = DataScopeContext.executeWithoutScope(() ->
+                skuMapper.selectOne(Wrappers.<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
+                        .select(ai.neargo.shop.store.entity.PrdSku::getGoodsNo)
+                        .eq(ai.neargo.shop.store.entity.PrdSku::getSkuNo, skuNo).last("limit 1")));
         if (sku == null || sku.getGoodsNo() == null) {
             return null;
         }
-        ai.neargo.shop.product.entity.PrdGoods goods = DataScopeContext.executeWithoutScope(() ->
-                goodsMapper.selectOne(Wrappers.<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                        .select(ai.neargo.shop.product.entity.PrdGoods::getStoreNo)
-                        .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, sku.getGoodsNo()).last("limit 1")));
+        ai.neargo.shop.store.entity.PrdGoods goods = DataScopeContext.executeWithoutScope(() ->
+                goodsMapper.selectOne(Wrappers.<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                        .select(ai.neargo.shop.store.entity.PrdGoods::getStoreNo)
+                        .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, sku.getGoodsNo()).last("limit 1")));
         return goods == null ? null : goods.getStoreNo();
     }
 
     /** 预售余量：与 lockPresale 的 WHERE 条件逐条对应；没开预售或已截单为 0 */
     private int presaleRemaining(String skuNo) {
-        ai.neargo.shop.product.entity.PrdSku sku = DataScopeContext.executeWithoutScope(() ->
-                skuMapper.selectOne(Wrappers.<ai.neargo.shop.product.entity.PrdSku>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdSku::getSkuNo, skuNo).last("limit 1")));
+        ai.neargo.shop.store.entity.PrdSku sku = DataScopeContext.executeWithoutScope(() ->
+                skuMapper.selectOne(Wrappers.<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdSku::getSkuNo, skuNo).last("limit 1")));
         if (sku == null || nz(sku.getPresaleQuota()) <= 0
                 || (sku.getCutoffAt() != null && !sku.getCutoffAt().isAfter(LocalDateTime.now()))) {
             return 0;
@@ -550,7 +559,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
     private boolean hasStoreStock(String skuNo) {
         return DataScopeContext.executeWithoutScope(() ->
                 storeStockMapper.selectCount(Wrappers.<PrdStoreSku>lambdaQuery()
-                        .eq(PrdStoreSku::getSkuNo, skuNo).ne(PrdStoreSku::getStoreNo, PrdStoreSku.ENTITY_POOL).isNotNull(PrdStoreSku::getSellableQty))) > 0;
+                        .eq(PrdStoreSku::getSkuNo, skuNo).ne(PrdStoreSku::getStoreNo, StockLockStates.ENTITY_POOL).isNotNull(PrdStoreSku::getSellableQty))) > 0;
     }
 
     private static void checked(PrdStockLock lock, int affected) {
@@ -563,7 +572,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
     private void forEachActiveLock(String lockNo, java.util.function.Consumer<PrdStockLock> action) {
         List<PrdStockLock> locks = DataScopeContext.executeWithoutScope(() -> lockMapper.lockOriginal(lockNo));
         retentionGuard.checkLocked(locks);
-        locks.stream().filter(row -> PrdStockLock.LOCKED.equals(row.getStatus())).forEach(action);
+        locks.stream().filter(row -> StockLockStates.LOCKED.equals(row.getStatus())).forEach(action);
     }
 
     /** 库存不足。带上具体 SKU，端上才能精确标红。 */
@@ -615,14 +624,14 @@ public class StockPortImpl implements StockPort, ReservationOwner {
             }
             int changed = DataScopeContext.executeWithoutScope(() -> {
                 var balances = storeStockMapper.lockSkuStoresCurrent(skuNo).stream()
-                        .filter(row -> PrdStoreSku.ENTITY_POOL.equals(row.getStoreNo())).toList();
+                        .filter(row -> StockLockStates.ENTITY_POOL.equals(row.getStoreNo())).toList();
                 if (balances.isEmpty()) {
-                    storeStockMapper.startStoreStock(identity.getEntityNo(), PrdStoreSku.ENTITY_POOL, skuNo,
+                    storeSkuWrites.startStoreStock(identity.getEntityNo(), StockLockStates.ENTITY_POOL, skuNo,
                             homeMarket.trim().toUpperCase(Locale.ROOT));
                 } else if (balances.size() != 1 || !identity.getEntityNo().equals(balances.getFirst().getEntityNo())) {
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
-                return skuMapper.setStock(skuNo, onHand);
+                return storeStockMapper.setPool(skuNo, onHand);
             });
             if (changed != 1) throw BizException.of(ErrorCode.CONFLICT);
         }

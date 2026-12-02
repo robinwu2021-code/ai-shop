@@ -45,6 +45,8 @@ class CartStockGuardFlowTest {
     @Autowired
     private ProductMappers.SkuMapper skuMapper;
     @Autowired
+    private ai.neargo.shop.product.mapper.StoreSkuSqlMapper storeSkus;
+    @Autowired
     private StockPort stockPort;
     @Autowired
     private ProductMappers.GoodsMapper goodsMapper;
@@ -183,7 +185,7 @@ class CartStockGuardFlowTest {
         cartService.add("G-CS", skuNo, 5);
 
         // 库存被别人锁掉 3 件，可售掉到 2
-        DataScopeContext.executeWithoutScope(() -> skuMapper.lockStock(skuNo, 3));
+        DataScopeContext.executeWithoutScope(() -> storeSkus.lockPool(skuNo, 3));
 
         assertThatThrownBy(() -> cartService.update(skuNo, 6))
                 .as("加量超可售要拒")
@@ -236,7 +238,7 @@ class CartStockGuardFlowTest {
         asBuyer();
         cartService.add("G-CS", skuNo, 2);
         // 加购之后被别人把现货全锁走：可售掉到 0，但商品仍在架
-        DataScopeContext.executeWithoutScope(() -> skuMapper.lockStock(skuNo, 5));
+        DataScopeContext.executeWithoutScope(() -> storeSkus.lockPool(skuNo, 5));
 
         var line = cartService.list().stream().filter(i -> skuNo.equals(i.skuNo())).findFirst().orElseThrow();
         assertThat(line.available()).as("可售已经是 0").isZero();

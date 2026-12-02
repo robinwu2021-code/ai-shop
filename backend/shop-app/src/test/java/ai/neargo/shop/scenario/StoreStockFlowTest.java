@@ -465,7 +465,7 @@ class StoreStockFlowTest {
     }
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper storeStockMapper;
+    private ai.neargo.shop.product.mapper.StoreSkuSqlMapper storeStockMapper;
 
     @Autowired
     @org.springframework.beans.factory.annotation.Qualifier("stockPortImpl")
@@ -496,27 +496,27 @@ class StoreStockFlowTest {
     private int lockedAt(String storeNo, String skuNo) {
         var row = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 storeStockMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                        .<ai.neargo.shop.product.entity.PrdStoreSku>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdStoreSku::getStoreNo, storeNo)
-                        .eq(ai.neargo.shop.product.entity.PrdStoreSku::getSkuNo, skuNo)));
+                        .<ai.neargo.shop.store.entity.PrdStoreSku>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdStoreSku::getStoreNo, storeNo)
+                        .eq(ai.neargo.shop.store.entity.PrdStoreSku::getSkuNo, skuNo)));
         return row == null || row.getLockedQty() == null ? -1 : row.getLockedQty();
     }
 
     private long poolRows(String skuNo) {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 storeStockMapper.selectCount(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                        .<ai.neargo.shop.product.entity.PrdStoreSku>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdStoreSku::getSkuNo, skuNo)
-                        .eq(ai.neargo.shop.product.entity.PrdStoreSku::getStoreNo,
-                                ai.neargo.shop.product.entity.PrdStoreSku.ENTITY_POOL)));
+                        .<ai.neargo.shop.store.entity.PrdStoreSku>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdStoreSku::getSkuNo, skuNo)
+                        .eq(ai.neargo.shop.store.entity.PrdStoreSku::getStoreNo,
+                                ai.neargo.shop.product.policy.StockLockStates.ENTITY_POOL)));
     }
 
     private int storeStock(String bizToken, String storeNo, String skuNo) {
         var row = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 storeStockMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                        .<ai.neargo.shop.product.entity.PrdStoreSku>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdStoreSku::getStoreNo, storeNo)
-                        .eq(ai.neargo.shop.product.entity.PrdStoreSku::getSkuNo, skuNo)));
+                        .<ai.neargo.shop.store.entity.PrdStoreSku>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdStoreSku::getStoreNo, storeNo)
+                        .eq(ai.neargo.shop.store.entity.PrdStoreSku::getSkuNo, skuNo)));
         return row == null || row.getSellableQty() == null ? -1 : row.getSellableQty();
     }
 

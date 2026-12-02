@@ -1,14 +1,15 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.policy.ExecutionStockRetentionGuard;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.entity.PrdStockLock;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StockLockMapper;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdStockLock;
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
+import ai.neargo.shop.product.mapper.StockLockSqlMapper;
 import ai.neargo.shop.product.port.StockPortImpl;
 import ai.neargo.shop.product.service.StockDispositionService;
 import ai.neargo.shop.spi.product.StockDispositionContract;
@@ -44,13 +45,13 @@ import java.util.Objects;
  */
 @Service
 public class StockDispositionServiceImpl implements StockDispositionService {
-    private final StockLockMapper locks;
-    private final SkuMapper skus;
+    private final StockLockSqlMapper locks;
+    private final SkuSqlMapper skus;
     private final StockPortImpl stock;
     private final ObjectMapper json;
 
     public StockDispositionServiceImpl(
-            StockLockMapper locks, SkuMapper skus, StockPortImpl stock, ObjectMapper json) {
+            StockLockSqlMapper locks, SkuSqlMapper skus, StockPortImpl stock, ObjectMapper json) {
         this.locks = locks;
         this.skus = skus;
         this.stock = stock;
@@ -78,7 +79,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                                     && rows.stream()
                                             .allMatch(
                                                     row ->
-                                                            PrdStockLock.LOCKED.equals(
+                                                            StockLockStates.LOCKED.equals(
                                                                             row.getStatus())
                                                                     && row
                                                                                     .getConfirmationOperationNo()
@@ -92,7 +93,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                                     && rows.stream()
                                             .allMatch(
                                                     row ->
-                                                            PrdStockLock.RELEASED.equals(
+                                                            StockLockStates.RELEASED.equals(
                                                                             row.getStatus())
                                                                     && row
                                                                                     .getConfirmationOperationNo()
@@ -179,7 +180,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                                     && rows.stream()
                                             .allMatch(
                                                     row ->
-                                                            PrdStockLock.LOCKED.equals(
+                                                            StockLockStates.LOCKED.equals(
                                                                             row.getStatus())
                                                                     && row
                                                                                     .getConfirmationOperationNo()
@@ -241,7 +242,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                     }
                     for (var row : rows) {
                         if (row.getConfirmationOperationNo() == null) {
-                            if (!PrdStockLock.LOCKED.equals(row.getStatus())) {
+                            if (!StockLockStates.LOCKED.equals(row.getStatus())) {
                                 return disposition(
                                         original,
                                         command.operationNo(),
@@ -291,7 +292,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                     rows.isEmpty() ? CurrentState.MISSING : CurrentState.INCONSISTENT,
                     invalid);
         }
-        if (rows.stream().anyMatch(row -> PrdStockLock.RELEASED.equals(row.getStatus()))) {
+        if (rows.stream().anyMatch(row -> StockLockStates.RELEASED.equals(row.getStatus()))) {
             return disposition(
                     original,
                     operation,
@@ -301,11 +302,11 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                     "STOCK_RELEASED");
         }
         boolean consumed =
-                rows.stream().allMatch(row -> PrdStockLock.CONFIRMED.equals(row.getStatus()));
+                rows.stream().allMatch(row -> StockLockStates.CONFIRMED.equals(row.getStatus()));
         boolean allocated =
                 original.lifecycleVersion() == 2
                         && rows.stream()
-                                .allMatch(row -> PrdStockLock.ALLOCATED.equals(row.getStatus()));
+                                .allMatch(row -> StockLockStates.ALLOCATED.equals(row.getStatus()));
         boolean marked =
                 rows.stream().allMatch(row -> operation.equals(row.getConfirmationOperationNo()));
         if (marked && (consumed || allocated)) {
@@ -320,7 +321,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
         if (rows.stream()
                 .allMatch(
                         row ->
-                                PrdStockLock.LOCKED.equals(row.getStatus())
+                                StockLockStates.LOCKED.equals(row.getStatus())
                                         && (row.getConfirmationOperationNo() == null
                                                 || operation.equals(
                                                         row.getConfirmationOperationNo())))) {
@@ -394,7 +395,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                                             original.entityNo(),
                                             row.getSkuNo(),
                                             row.getStoreNo(),
-                                            row.getPresale(),
+                                            Integer.valueOf(1).equals(row.getPresale()),
                                             qty,
                                             state == CurrentState.ALLOCATED ? qty : 0,
                                             state == CurrentState.CONSUMED ? qty : 0,
@@ -420,10 +421,10 @@ public class StockDispositionServiceImpl implements StockDispositionService {
 
     private static CurrentState state(PrdStockLock row) {
         return switch (row.getStatus()) {
-            case PrdStockLock.LOCKED -> CurrentState.RESERVED;
-            case PrdStockLock.ALLOCATED -> CurrentState.ALLOCATED;
-            case PrdStockLock.CONFIRMED -> CurrentState.CONSUMED;
-            case PrdStockLock.RELEASED -> CurrentState.RELEASED;
+            case StockLockStates.LOCKED -> CurrentState.RESERVED;
+            case StockLockStates.ALLOCATED -> CurrentState.ALLOCATED;
+            case StockLockStates.CONFIRMED -> CurrentState.CONSUMED;
+            case StockLockStates.RELEASED -> CurrentState.RELEASED;
             default -> CurrentState.INCONSISTENT;
         };
     }

@@ -1,10 +1,11 @@
 package ai.neargo.shop.product.service;
 
+import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.entity.PrdStoreSku;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdStoreSku;
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
+import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 
@@ -39,10 +40,10 @@ import java.util.Map;
 @Component
 public class StoreStockReader {
 
-    private final SkuMapper skuMapper;
-    private final StoreSkuMapper storeStockMapper;
+    private final SkuSqlMapper skuMapper;
+    private final StoreSkuSqlMapper storeStockMapper;
 
-    public StoreStockReader(SkuMapper skuMapper, StoreSkuMapper storeStockMapper) {
+    public StoreStockReader(SkuSqlMapper skuMapper, StoreSkuSqlMapper storeStockMapper) {
         this.skuMapper = skuMapper;
         this.storeStockMapper = storeStockMapper;
     }
@@ -51,7 +52,7 @@ public class StoreStockReader {
     public boolean managedByStore(String skuNo) {
         return DataScopeContext.executeWithoutScope(() ->
                 storeStockMapper.selectCount(Wrappers.<PrdStoreSku>lambdaQuery()
-                        .eq(PrdStoreSku::getSkuNo, skuNo).ne(PrdStoreSku::getStoreNo, PrdStoreSku.ENTITY_POOL).isNotNull(PrdStoreSku::getSellableQty))) > 0;
+                        .eq(PrdStoreSku::getSkuNo, skuNo).ne(PrdStoreSku::getStoreNo, StockLockStates.ENTITY_POOL).isNotNull(PrdStoreSku::getSellableQty))) > 0;
     }
 
     /**
@@ -78,10 +79,14 @@ public class StoreStockReader {
         List<PrdSku> skus = new java.util.ArrayList<>();
         for (List<String> chunk : chunks(skuNos)) {
             skus.addAll(DataScopeContext.executeWithoutScope(() ->
-                    skuMapper.selectWithStock(Wrappers.<PrdSku>lambdaQuery().in(PrdSku::getSkuNo, chunk))));
+                    skuMapper.selectList(Wrappers.<PrdSku>lambdaQuery().in(PrdSku::getSkuNo, chunk))));
         }
+        var balances = DataScopeContext.executeWithoutScope(() -> skuMapper.defaultBalancesByEntity(skus));
         for (PrdSku s : skus) {
-            out.put(s.getSkuNo(), Math.max(nz(s.getStock()) - (minusLocked ? nz(s.getLockedStock()) : 0), 0));
+            PrdStoreSku b = balances.getOrDefault(s.getEntityNo(), Map.of()).get(s.getSkuNo());
+            int stock = b == null ? 0 : nz(b.getSellableQty());
+            int locked = b == null ? 0 : nz(b.getLockedQty());
+            out.put(s.getSkuNo(), Math.max(stock - (minusLocked ? locked : 0), 0));
         }
         if (storeNo == null || storeNo.isBlank()) {
             return out;
@@ -95,7 +100,7 @@ public class StoreStockReader {
         for (List<String> chunk : chunks(skuNos)) {
             rows.addAll(DataScopeContext.executeWithoutScope(() ->
                     storeStockMapper.selectList(Wrappers.<PrdStoreSku>lambdaQuery()
-                            .in(PrdStoreSku::getSkuNo, chunk).ne(PrdStoreSku::getStoreNo, PrdStoreSku.ENTITY_POOL).isNotNull(PrdStoreSku::getSellableQty))));
+                            .in(PrdStoreSku::getSkuNo, chunk).ne(PrdStoreSku::getStoreNo, StockLockStates.ENTITY_POOL).isNotNull(PrdStoreSku::getSellableQty))));
         }
         Map<String, Integer> here = new HashMap<>();
         java.util.Set<String> managed = new java.util.HashSet<>();

@@ -96,12 +96,13 @@ class DishOfferQueryPortTest {
 
     @Test void startingStoreStockInitializesMissingLockWithoutResettingReservations() {
         run((c, sql) -> {
-            var stores = c.getBean(ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper.class);
+            var stores = c.getBean(ai.neargo.shop.product.mapper.StoreSkuSqlMapper.class);
+            var writes = new ai.neargo.shop.product.service.impl.StoreSkuWrites(c.getBean(StoreSkuMapper.class), stores);
             sql.update("""
                     INSERT INTO prd_store_sku(id, sku_no, entity_no, store_no, market, price, deleted, version)
                     VALUES (3, 'SKU', 'E', 'S', 'CN', 700, 0, 0)
                     """);
-            stores.startStoreStock("E", "S", "SKU", "CN");
+            writes.startStoreStock("E", "S", "SKU", "CN");
             assertThat(sql.queryForObject("SELECT locked_qty FROM prd_store_sku WHERE id=3", Integer.class))
                     .isZero();
             sql.update("UPDATE prd_store_sku SET locked_qty=NULL WHERE id=3");
@@ -115,16 +116,15 @@ class DishOfferQueryPortTest {
 
     @Test void entityBalanceLockConfirmReleaseAndRestoreLeaveStoreOverrideUntouched() {
         run((c, sql) -> {
-            var skus = c.getBean(ai.neargo.shop.product.mapper.ProductMappers.SkuMapper.class);
-            var stores = c.getBean(ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper.class);
+            var stores = c.getBean(ai.neargo.shop.product.mapper.StoreSkuSqlMapper.class);
             sql.update("INSERT INTO prd_store_sku(id,sku_no,entity_no,store_no,market,price,sellable_qty,locked_qty,deleted)"
                     + " VALUES(1,'SKU','E','S','CN',700,3,1,0)");
-            assertThat(skus.lockStock("SKU", 9)).isZero();
-            assertThat(skus.lockStock("SKU", 8)).isOne();
-            assertThat(skus.setStock("SKU", 9)).isZero();
-            assertThat(skus.confirmStock("SKU", 3)).isOne();
-            assertThat(skus.releaseStock("SKU", 5)).isOne();
-            assertThat(skus.restoreStock("SKU", 4)).isOne();
+            assertThat(stores.lockPool("SKU", 9)).isZero();
+            assertThat(stores.lockPool("SKU", 8)).isOne();
+            assertThat(stores.setPool("SKU", 9)).isZero();
+            assertThat(stores.confirmPool("SKU", 3)).isOne();
+            assertThat(stores.releasePool("SKU", 5)).isOne();
+            assertThat(stores.restorePool("SKU", 4)).isOne();
             assertThat(sql.queryForMap("SELECT sellable_qty,locked_qty FROM prd_store_sku WHERE store_no=''"))
                     .containsEntry("sellable_qty", 11L).containsEntry("locked_qty", 2L);
             assertThat(stores.setStock("S", "SKU", 0)).isZero();
@@ -196,17 +196,13 @@ class DishOfferQueryPortTest {
             return mapper(CatalogItemMapper.class, s);
         }
         @Bean CampaignPort campaigns() { return mock(CampaignPort.class); }
-        /** 库存读取器与库存写法仍在旧 Mapper 上（D4 迁） */
-        @Bean MapperFactoryBean<ai.neargo.shop.product.mapper.ProductMappers.SkuMapper> legacySkus(SqlSessionTemplate s) {
-            return mapper(ai.neargo.shop.product.mapper.ProductMappers.SkuMapper.class, s);
-        }
-        @Bean MapperFactoryBean<ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper> legacyPrices(SqlSessionTemplate s) {
-            return mapper(ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper.class, s);
+        @Bean MapperFactoryBean<ai.neargo.shop.product.mapper.StoreSkuSqlMapper> storeSkuSql(SqlSessionTemplate s) {
+            return mapper(ai.neargo.shop.product.mapper.StoreSkuSqlMapper.class, s);
         }
         @Bean MapperFactoryBean<ai.neargo.shop.product.mapper.SkuSqlMapper> skuSql(SqlSessionTemplate s) {
             return mapper(ai.neargo.shop.product.mapper.SkuSqlMapper.class, s);
         }
-        @Bean StoreStockReader stocks(ai.neargo.shop.product.mapper.ProductMappers.SkuMapper s, ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper st) {
+        @Bean StoreStockReader stocks(ai.neargo.shop.product.mapper.SkuSqlMapper s, ai.neargo.shop.product.mapper.StoreSkuSqlMapper st) {
             return new StoreStockReader(s, st);
         }
         @Bean GoodsQueryPortImpl original(SkuMapper s, GoodsMapper g, StoreSkuMapper p, CatalogItemMapper sg,

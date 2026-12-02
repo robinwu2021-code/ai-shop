@@ -1,11 +1,12 @@
 package ai.neargo.shop.product.port;
 
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StockLockMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
+import ai.neargo.shop.product.mapper.StockLockSqlMapper;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.spi.product.InventoryProductPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -30,10 +31,10 @@ public class InventoryProductPortImpl implements InventoryProductPort {
     private final InvManagedService invManaged;
     private final GoodsMapper goodsMapper;
     private final SkuMapper skuMapper;
-    private final StockLockMapper lockMapper;
+    private final StockLockSqlMapper lockMapper;
 
     public InventoryProductPortImpl(InvManagedService invManaged, GoodsMapper goodsMapper, SkuMapper skuMapper,
-                                    StockLockMapper lockMapper) {
+                                    StockLockSqlMapper lockMapper) {
         this.invManaged = invManaged;
         this.goodsMapper = goodsMapper;
         this.skuMapper = skuMapper;
@@ -149,7 +150,7 @@ public class InventoryProductPortImpl implements InventoryProductPort {
                 Wrappers.<PrdGoods>query()
                         .select("entity_no",
                                 "COUNT(*) AS total",
-                                "SUM(CASE WHEN audit_status = '" + PrdGoods.AUDIT_AUDITING + "' THEN 1 ELSE 0 END) AS auditing",
+                                "SUM(CASE WHEN audit_status = '" + GoodsKinds.AUDITING + "' THEN 1 ELSE 0 END) AS auditing",
                                 "SUM(CASE WHEN on_sale = 1 THEN 1 ELSE 0 END) AS on_sale_cnt")
                         .eq("deleted", 0)
                         .in("entity_no", entityNos)
@@ -180,7 +181,7 @@ public class InventoryProductPortImpl implements InventoryProductPort {
 
     private static GoodsFact fact(PrdGoods g) {
         return g == null ? null : new GoodsFact(g.getId(), g.getGoodsNo(), g.getEntityNo(), g.getStoreNo(),
-                g.getCategoryNo(), g.getTitle(), g.getInvMode(), Boolean.TRUE.equals(g.getOnSale()),
+                g.getCategoryNo(), g.getTitle(), g.getInvMode(), Integer.valueOf(1).equals(g.getOnSale()),
                 g.getAuditStatus());
     }
 

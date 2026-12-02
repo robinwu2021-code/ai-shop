@@ -93,9 +93,9 @@ class FulfillmentStockIssueConsumerTest {
     }
     @Test void legacyRefundedChildReplaysAgainstOriginalInventoryOwnerWithoutAnotherDeduction() {
         setup(2,true); child.setStatus(OrdSubOrder.REFUNDED); parent.setPaidAt(null);
-        var sku=mock(ai.neargo.shop.product.mapper.ProductMappers.SkuMapper.class);
-        var locks=mock(ai.neargo.shop.product.mapper.ProductMappers.StockLockMapper.class);
-        var stores=mock(ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper.class);
+        var sku=mock(ai.neargo.shop.product.mapper.SkuSqlMapper.class);
+        var locks=mock(ai.neargo.shop.product.mapper.StockLockSqlMapper.class);
+        var stores=mock(ai.neargo.shop.product.mapper.StoreSkuSqlMapper.class);
         // The original owner reads only ALLOCATED locks: an already issued/released original has none.
         when(locks.lockFulfillmentCurrent("SUB-1")).thenReturn(List.of());
         var original=new ai.neargo.shop.product.port.StockPortImpl(sku,locks,stores,
@@ -106,7 +106,7 @@ class FulfillmentStockIssueConsumerTest {
         bridge.consume(event); bridge.consume(event);
         verify(locks,org.mockito.Mockito.times(2)).lockFulfillmentCurrent("SUB-1");
         verify(guard,org.mockito.Mockito.times(2)).checkLocked(List.of());
-        verifyNoInteractions(sku,stores,inventory); verify(locks,never()).updateById(any(ai.neargo.shop.product.entity.PrdStockLock.class));
+        verifyNoInteractions(sku,stores,inventory); verify(locks,never()).updateById(any(ai.neargo.shop.store.entity.PrdStockLock.class));
     }
     @Test void lifecycleThreeRefundedChildStillRequiresReconciliation() {
         setup(3,false); child.setStatus(OrdSubOrder.REFUNDED);

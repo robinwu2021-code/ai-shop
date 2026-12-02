@@ -14,23 +14,14 @@ R2 StockRestoreMapper 用到 prd_stock_restore，不在 目标库 DDL
 R2 StockSyncLogMapper 用到 prd_stock_sync_log，不在 目标库 DDL
 R2 StoreStockSyncMapper 用到 prd_store_stock_sync，不在 目标库 DDL
 R4 ExecutionStockRetentionSchemaVerifier.java 注入了没点名句柄的数据源或 JDBC 模板
-R5 ExecutionStockMirrorEvidenceServiceImpl.java import ProductMappers.StockLockMapper
-R5 InventoryBackfillServiceImpl.java import PrdGoods
-R5 InventoryBackfillServiceImpl.java import PrdSku
-R5 InventoryBackfillServiceImpl.java import PrdStockLock
-R5 InventoryBackfillServiceImpl.java import PrdStoreSku
-R5 InventoryBackfillServiceImpl.java import ProductMappers.GoodsMapper
-R5 InventoryBackfillServiceImpl.java import ProductMappers.SkuMapper
-R5 InventoryBackfillServiceImpl.java import ProductMappers.StockLockMapper
-R5 InventoryBackfillServiceImpl.java import ProductMappers.StoreSkuMapper
+R5 ExecutionStockMirrorEvidenceServiceImpl.java import StockLockSqlMapper
+R5 InventoryBackfillServiceImpl.java import SkuSqlMapper
+R5 InventoryBackfillServiceImpl.java import StockLockSqlMapper
+R5 InventoryBackfillServiceImpl.java import StoreSkuSqlMapper
 R5 OnlineQuotaPortImpl.java import PrdSellRule
 R5 StockAlignmentService.java import PrdSellRule
 R5 StockAlignmentService.java import PrdStoreStockSync
-R5 StockReconcileService.java import PrdGoods
-R5 StockReconcileService.java import PrdSku
-R5 StockSyncAppService.java import PrdGoods
 R5 StockSyncAppService.java import PrdSellRule
-R5 StockSyncAppService.java import PrdSku
 R5 StockSyncAppService.java import PrdStoreStockSync
 R5 StockSyncSweepJob.java import PrdStoreStockSync
 R5 StockSyncSweepJob.java import ProductMappers.StoreStockSyncMapper

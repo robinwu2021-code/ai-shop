@@ -5,7 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import ai.neargo.shop.product.entity.PrdStockLock;
+import ai.neargo.shop.store.entity.PrdStockLock;
 import ai.neargo.shop.product.entity.PrdExecutionRetention;
 import ai.neargo.shop.product.mapper.ProductMappers.ExecutionRetentionMapper;
 import java.util.List;

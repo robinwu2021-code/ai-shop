@@ -1,15 +1,16 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.policy.ExecutionStockRetentionGuard;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.product.entity.PrdStockLock;
+import ai.neargo.shop.store.entity.PrdStockLock;
 import ai.neargo.shop.product.entity.PrdStockRestore;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StockLockMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper;
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
+import ai.neargo.shop.product.mapper.StockLockSqlMapper;
+import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import ai.neargo.shop.product.mapper.StockRestoreMapper;
 import ai.neargo.shop.product.service.OriginalStockRestoreService;
 import ai.neargo.shop.spi.product.StockPort.SkuQty;
@@ -31,13 +32,13 @@ import org.springframework.transaction.annotation.Transactional;
 /** The source row lock protects both the restore claim and the aggregate quantity cap in one transaction. */
 @Service
 public class OriginalStockRestoreServiceImpl implements OriginalStockRestoreService {
-    private final StockLockMapper locks;
+    private final StockLockSqlMapper locks;
     private final StockRestoreMapper claims;
-    private final SkuMapper skus;
-    private final StoreSkuMapper stores;
+    private final SkuSqlMapper skus;
+    private final StoreSkuSqlMapper stores;
 
-    public OriginalStockRestoreServiceImpl(StockLockMapper locks, StockRestoreMapper claims,
-                                           SkuMapper skus, StoreSkuMapper stores) {
+    public OriginalStockRestoreServiceImpl(StockLockSqlMapper locks, StockRestoreMapper claims,
+                                           SkuSqlMapper skus, StoreSkuSqlMapper stores) {
         this.locks = locks;
         this.claims = claims;
         this.skus = skus;
@@ -68,7 +69,7 @@ public class OriginalStockRestoreServiceImpl implements OriginalStockRestoreServ
             List<PrdStockLock> source = locks.lockOriginal(original);
             if (frozen != null) requireFrozenPhysical(frozen, operation, source);
             retentionGuard.checkLocked(source);
-            if (source.isEmpty() || source.stream().anyMatch(row -> !PrdStockLock.CONFIRMED.equals(row.getStatus()))) {
+            if (source.isEmpty() || source.stream().anyMatch(row -> !StockLockStates.CONFIRMED.equals(row.getStatus()))) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
             var originalIds = source.stream().map(PrdStockLock::getId).toList();
@@ -120,7 +121,7 @@ public class OriginalStockRestoreServiceImpl implements OriginalStockRestoreServ
                     || !original.manifestHash().equals(row.getSourceManifestHash())
                     || !Objects.equals(original.lifecycleVersion(), row.getLifecycleVersion())
                     || !operation.equals(row.getConfirmationOperationNo()) || row.getFulfillmentRef() == null
-                    || !PrdStockLock.CONFIRMED.equals(row.getStatus())
+                    || !StockLockStates.CONFIRMED.equals(row.getStatus())
                     || row.getStoreNo() != null && !row.getStoreNo().equals(row.getSourceStoreNo())) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
@@ -171,12 +172,12 @@ public class OriginalStockRestoreServiceImpl implements OriginalStockRestoreServ
         claim.setQty(qty);
         claims.insert(claim);
         int changed;
-        if (Boolean.TRUE.equals(original.getPresale())) {
+        if (Integer.valueOf(1).equals(original.getPresale())) {
             changed = skus.releasePresale(original.getSkuNo(), qty);
         } else if (original.getStoreNo() != null) {
             changed = stores.restoreStock(original.getStoreNo(), original.getSkuNo(), qty);
         } else {
-            changed = skus.restoreStock(original.getSkuNo(), qty);
+            changed = stores.restorePool(original.getSkuNo(), qty);
         }
         if (changed != 1) {
             throw BizException.of(ErrorCode.CONFLICT);

@@ -1,7 +1,7 @@
 package ai.neargo.shop.product.service;
 
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
 
 import java.util.Collection;
 import java.util.List;
