@@ -17,7 +17,7 @@
 | 权限点 | 含义 | 端点数 | OWNER | MANAGER | CLERK | PICKER | COURIER | CS |
 |---|---|---|---|---|---|---|---|---|
 | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 110 | ✅ | — | — | — | — | — |
-| `STOCK` | 改库存（含门店库存） | 53 | ✅ | ✅ | ✅ | ✅ | — | — |
+| `STOCK` | 改库存（含门店库存） | 52 | ✅ | ✅ | ✅ | ✅ | — | — |
 | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
 | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 42 | ✅ | — | — | — | — | — |
 | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
@@ -43,9 +43,9 @@
 | `PRICING_CONFIG_READ` | Shared pricing configuration: read, draf | 4 | ✅ | — | — | — | — | — |
 | `ENT_READ` | 查看主体级权益目录，不授予变更能力 | 4 | ✅ | — | — | — | — | — |
 | `INVOICE_VOID` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 4 | ✅ | ✅ | — | — | — | — |
+| `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 3 | ✅ | — | — | — | — | — |
 | `ENT_USE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `PRINT_EXPORT` | 更正与作废 App 外收款记录（原因必填、留痕） | 3 | ✅ | ✅ | ✅ | — | — | — |
-| `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 2 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read, draf | 2 | ✅ | — | — | — | — | — |
 | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 2 | ✅ | — | ✅ | — | — | — |
 | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 2 | ✅ | — | — | — | — | — |
@@ -73,7 +73,7 @@
 | `SERVICE_TASK_APPROVE` | Independently assignable service action; | 0 | ✅ | — | — | — | — | — |
 | `SERVICE_TASK_CLOSE` | Independently assignable service action; | 0 | ✅ | — | — | — | — | — |
 
-**只有 OWNER 能碰的 28 项**：`STORE_ADMIN`、`FINANCE`、`SV_RECHARGE_CREATE`、`SV_ACCOUNT_READ`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_CONFIG_READ`、`ENT_READ`、`ENT_USE`、`PRICING_TAX_UPDATE`、`PRICING_CONFIG_UPDATE`、`CASH_RECEIVE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`ENT_ISSUE`、`ENT_ISSUE_MANAGE`、`PRICING_TAX_READ`、`REPORT_EXPORT`、`ENT_TEMPLATE_READ`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`
+**只有 OWNER 能碰的 28 项**：`STORE_ADMIN`、`FINANCE`、`SV_RECHARGE_CREATE`、`SV_ACCOUNT_READ`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_CONFIG_READ`、`ENT_READ`、`PRICING_TAX_UPDATE`、`ENT_USE`、`PRICING_CONFIG_UPDATE`、`CASH_RECEIVE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`ENT_ISSUE`、`ENT_ISSUE_MANAGE`、`PRICING_TAX_READ`、`REPORT_EXPORT`、`ENT_TEMPLATE_READ`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`
 —— 它们是「能把钱和人改掉」的那几组，连店长都不下放。
 
 ## 二、每个权限点覆盖的端点
@@ -197,7 +197,6 @@
 - `/biz/goods`
 - `/biz/goods/inv-mode`
 - `/biz/goods/{goodsNo}`
-- `/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy`
 - `/biz/goods/{goodsNo}/stock`
 - `/biz/goods/{goodsNo}/store-stock`
 - `/biz/inventory/adjust`
@@ -692,6 +691,12 @@
 - `/biz/invoices/{invoiceNo}/revocation`
 - `/biz/invoices/{invoiceNo}/void`
 
+### `PRICING_TAX_UPDATE`　（OWNER）
+
+- `/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy`
+- `/biz/pricing-tax-settings`
+- `/biz/pricing-tax-settings/reset`
+
 ### `ENT_USE`　（OWNER）
 
 - `/biz/entitlement-uses`
@@ -703,11 +708,6 @@
 - `/biz/print/exports`
 - `/biz/print/exports/{exportNo}`
 - `/biz/print/exports/{exportNo}/download-grants`
-
-### `PRICING_TAX_UPDATE`　（OWNER）
-
-- `/biz/pricing-tax-settings`
-- `/biz/pricing-tax-settings/reset`
 
 ### `PRICING_CONFIG_UPDATE`　（OWNER）
 

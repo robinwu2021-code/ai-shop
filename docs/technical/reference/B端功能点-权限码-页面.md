@@ -12,7 +12,7 @@
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
 统计：**56 个权限码 × 6 个角色 × 555 个受控功能点**
-（另有 0 个登录即可、57 个「任一权限即可」）。
+（另有 0 个登录即可、63 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
 > 不在这份生成物里 —— 但它们能勾的权限点就是本表第一列（少一个 `biz:store:admin`）。
@@ -22,7 +22,7 @@
 | 权限码 | 常量 | 含义 | 功能点数 | 老板 | 店长 | 店员 | 理货员 | 配送员 | 客服 |
 |---|---|---|---|---|---|---|---|---|---|
 | `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 87 | ✅ | — | — | — | — | — |
-| `biz:stock` | `STOCK` | 改库存（含门店库存） | 53 | ✅ | ✅ | ✅ | ✅ | — | — |
+| `biz:stock` | `STOCK` | 改库存（含门店库存） | 52 | ✅ | ✅ | ✅ | ✅ | — | — |
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 40 | ✅ | — | — | — | — | — |
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
@@ -45,11 +45,11 @@
 | `biz:pricing:config:publish` | `PRICING_CONFIG_PUBLISH` | Shared pricing configuration: read | 4 | ✅ | — | — | — | — | — |
 | `pay:ent:read` | `ENT_READ` | 查看主体级权益目录，不授予变更能力 | 4 | ✅ | — | — | — | — | — |
 | `biz:invoice:void` | `INVOICE_VOID` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 4 | ✅ | ✅ | — | — | — | — |
+| `biz:pricing:tax:update` | `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 3 | ✅ | — | — | — | — | — |
 | `pay:sv:recharge:create` | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `pay:sv:consume:create` | `SV_CONSUME_CREATE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `pay:ent:use` | `ENT_USE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `biz:print:export` | `PRINT_EXPORT` | 更正与作废 App 外收款记录（原因必填、留痕） | 3 | ✅ | ✅ | ✅ | — | — | — |
-| `biz:pricing:tax:update` | `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 2 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:read` | `PRICING_CONFIG_READ` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:update` | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
 | `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 2 | ✅ | — | ✅ | — | — | — |
@@ -242,7 +242,6 @@
 | 开 / 关本店库存同步（要先期初对齐） | PUT | `/biz/store/:storeNo/stock-sync` | `mSetStockSync` | stock-settings |
 | —（b-app 未接） | — | `/biz/inventory/items/{}/valuation` | — | — |
 | —（b-app 未接） | — | `/biz/store/{}/stock-reconcile/{}` | — | — |
-| —（b-app 未接） | — | `/biz/goods/{}/skus/{}/pricing-policy` | — | — |
 | —（b-app 未接） | — | `/biz/inventory/food-stock-projections` | — | — |
 | —（b-app 未接） | — | `/biz/inventory/food-stock-projections/{}` | — | — |
 
@@ -765,6 +764,16 @@
 | 销售发票：注销 | POST | `/biz/invoices/{invoiceNo}/revocation` | `mSiRevoke` | sales-invoice |
 | 销售发票：当期作废 | POST | `/biz/invoices/{invoiceNo}/void` | `mSiVoid` | sales-invoice |
 
+### `biz:pricing:tax:update`　修改全主体所有门店的税配置，仅主体属主，不可按门店委派
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/pricing-tax-settings` | — | — |
+| —（b-app 未接） | — | `/biz/pricing-tax-settings/reset` | — | — |
+| —（b-app 未接） | — | `/biz/goods/{}/skus/{}/pricing-policy` | — | — |
+
 ### `pay:sv:recharge:create`　查看主体级权益目录，不授予变更能力
 
 **可用角色**：老板
@@ -804,15 +813,6 @@
 | —（b-app 未接） | — | `/biz/print/exports` | — | — |
 | —（b-app 未接） | — | `/biz/print/exports/{}` | — | — |
 | —（b-app 未接） | — | `/biz/print/exports/{}/download-grants` | — | — |
-
-### `biz:pricing:tax:update`　修改全主体所有门店的税配置，仅主体属主，不可按门店委派
-
-**可用角色**：老板
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/pricing-tax-settings` | — | — |
-| —（b-app 未接） | — | `/biz/pricing-tax-settings/reset` | — | — |
 
 ### `biz:pricing:config:read`　Shared pricing configuration: read, draft edit and publication are independent grants.
 
@@ -1068,7 +1068,7 @@
 | `/biz/entitlement-uses/{}` | `pay:ent:read` | 老板 |
 | `/biz/entitlement-uses/{}/cancel` | `pay:ent:use` | 老板 |
 | `/biz/entitlements/{}` | `pay:ent:read` | 老板 |
-| `/biz/goods/{}/skus/{}/pricing-policy` | `biz:stock` | 老板、店长、店员、理货员 |
+| `/biz/goods/{}/skus/{}/pricing-policy` | `biz:pricing:tax:update` | 老板 |
 | `/biz/inventory/export` | `biz:customer` | 老板、店长 |
 | `/biz/inventory/food-stock-projections` | `biz:stock` | 老板、店长、店员、理货员 |
 | `/biz/inventory/food-stock-projections/{}` | `biz:stock` | 老板、店长、店员、理货员 |
@@ -1414,7 +1414,13 @@
 - `/biz/merchant/store-openings/{}`　
 - `/biz/merchant/store-setup`　
 - `/biz/store/context`　
+- `/biz/store/plan-status`　
 - `/biz/store/settings`　
+- `/biz/store/snapshots/beauty-products`　
+- `/biz/store/snapshots/beauty-services`　
+- `/biz/store/snapshots/dine-menu`　
+- `/biz/store/snapshots/members`　
+- `/biz/store/staff-roster`　
 - `/biz/stores/{}/context`　
 - `/biz/stores/{}/end-access`　
 - `/biz/stores/{}/end-sessions`　

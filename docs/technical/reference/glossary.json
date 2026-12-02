@@ -35331,6 +35331,12 @@
           "ar": "الطباعة غير متاحة. تحقق من الإعدادات."
         },
         {
+          "key": "err.request_in_progress",
+          "zh-CN": "上一次提交还在处理，请稍后重试",
+          "en": "The previous request is still being processed. Please retry shortly",
+          "ar": "الطلب السابق قيد المعالجة، يرجى إعادة المحاولة بعد قليل"
+        },
+        {
           "key": "err.reset_token.invalid",
           "zh-CN": "重置码无效或已过期，请重新申请",
           "en": "Reset code is invalid or expired. Please request a new one",
@@ -49598,6 +49604,7 @@
           "NOT_FOUND",
           "OWNER_ACCOUNT_UNAVAILABLE",
           "CONFLICT",
+          "REQUEST_IN_PROGRESS",
           "TOO_MANY_REQUESTS",
           "CLIENT_UPGRADE_REQUIRED",
           "GEO_UNAVAILABLE",
@@ -62851,6 +62858,14 @@
       "type": "String",
       "value": "\"shop.mall_refund\"",
       "zh": "",
+      "module": "shop-gateway"
+    },
+    {
+      "host": "NoIdPathAliasFilter",
+      "name": "ORIGINAL_PATH",
+      "type": "String",
+      "value": "NoIdPathAliasFilter.class.getName() + \".originalPath\"",
+      "zh": "改写前的路径，留给访问日志。",
       "module": "shop-gateway"
     },
     {
