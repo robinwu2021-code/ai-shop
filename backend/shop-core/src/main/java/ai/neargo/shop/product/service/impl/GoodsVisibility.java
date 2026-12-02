@@ -1,10 +1,10 @@
 package ai.neargo.shop.product.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdStoreGoods;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdCatalogItem;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
@@ -39,12 +39,12 @@ public class GoodsVisibility {
 
     private final MerchantQueryPort merchantPort;
     private final GoodsMapper goodsMapper;
-    private final StoreGoodsMapper storeGoodsMapper;
+    private final CatalogItemMapper storeGoodsMapper;
 
     private final ai.neargo.shop.spi.reach.ConsumerProfilePort profileResolver;
 
     public GoodsVisibility(MerchantQueryPort merchantPort, GoodsMapper goodsMapper,
-                           StoreGoodsMapper storeGoodsMapper,
+                           CatalogItemMapper storeGoodsMapper,
                            ai.neargo.shop.spi.reach.ConsumerProfilePort profileResolver) {
         this.merchantPort = merchantPort;
         this.goodsMapper = goodsMapper;
@@ -75,7 +75,7 @@ public class GoodsVisibility {
             return List.of();
         }
         List<PrdGoods> goods = onSaleOf(serving.keySet());
-        Map<String, List<PrdStoreGoods>> shelf = shelfOf(goods.stream().map(PrdGoods::getGoodsNo).toList());
+        Map<String, List<PrdCatalogItem>> shelf = shelfOf(goods.stream().map(PrdGoods::getGoodsNo).toList());
         return goods.stream()
                 .filter(g -> !sellingAt(g, shelf, serving.get(g.getEntityNo())).isEmpty())
                 .map(PrdGoods::getGoodsNo)
@@ -102,8 +102,8 @@ public class GoodsVisibility {
                 Wrappers.<PrdGoods>lambdaQuery()
                         .select(PrdGoods::getGoodsNo, PrdGoods::getEntityNo, PrdGoods::getStoreNo)
                         .in(PrdGoods::getGoodsNo, goodsNos)
-                        .eq(PrdGoods::getOnSale, true)));
-        Map<String, List<PrdStoreGoods>> shelf = shelfOf(goods.stream().map(PrdGoods::getGoodsNo).toList());
+                        .eq(PrdGoods::getOnSale, 1)));
+        Map<String, List<PrdCatalogItem>> shelf = shelfOf(goods.stream().map(PrdGoods::getGoodsNo).toList());
         Map<String, String> defaults = merchantPort.defaultStoreNos(
                 goods.stream().map(PrdGoods::getEntityNo).distinct().toList());
         Map<String, String> out = new HashMap<>();
@@ -138,7 +138,7 @@ public class GoodsVisibility {
                 Wrappers.<PrdGoods>lambdaQuery()
                         .select(PrdGoods::getGoodsNo, PrdGoods::getEntityNo, PrdGoods::getStoreNo, PrdGoods::getOnSale)
                         .eq(PrdGoods::getGoodsNo, goodsNo).last("limit 1")));
-        if (g == null || !Boolean.TRUE.equals(g.getOnSale())) {
+        if (g == null || !Integer.valueOf(1).equals(g.getOnSale())) {
             return false;
         }
         Set<String> stores = merchantPort
@@ -162,7 +162,7 @@ public class GoodsVisibility {
         }
         List<PrdGoods> goods = onSaleOf(coverage.stream().map(MerchantQueryPort.StoreCoverage::entityNo)
                 .distinct().toList());
-        Map<String, List<PrdStoreGoods>> shelf = shelfOf(goods.stream().map(PrdGoods::getGoodsNo).toList());
+        Map<String, List<PrdCatalogItem>> shelf = shelfOf(goods.stream().map(PrdGoods::getGoodsNo).toList());
         Map<String, Set<String>> merchants = new HashMap<>();
         Map<String, Set<String>> goodsHere = new HashMap<>();
         for (MerchantQueryPort.StoreCoverage c : coverage) {
@@ -244,7 +244,7 @@ public class GoodsVisibility {
      * 同主体的别家店服务这里也不算，它们卖的是各自的商品。没有归属（只有测试种子会这样）
      * 沿用投影规则。
      */
-    private static TreeSet<String> sellingAt(PrdGoods g, Map<String, List<PrdStoreGoods>> shelf, Set<String> serving) {
+    private static TreeSet<String> sellingAt(PrdGoods g, Map<String, List<PrdCatalogItem>> shelf, Set<String> serving) {
         TreeSet<String> out = new TreeSet<>();
         if (serving == null || serving.isEmpty()) {
             return out;
@@ -256,13 +256,13 @@ public class GoodsVisibility {
             }
             serving = Set.of(own);
         }
-        List<PrdStoreGoods> rows = shelf.getOrDefault(g.getGoodsNo(), List.of());
+        List<PrdCatalogItem> rows = shelf.getOrDefault(g.getGoodsNo(), List.of());
         if (rows.isEmpty()) {
             out.addAll(serving);
             return out;
         }
-        for (PrdStoreGoods r : rows) {
-            if (Boolean.TRUE.equals(r.getOnSale()) && serving.contains(r.getStoreNo())) {
+        for (PrdCatalogItem r : rows) {
+            if (ai.neargo.shop.product.policy.CatalogItems.on(r) && serving.contains(r.getStoreNo())) {
                 out.add(r.getStoreNo());
             }
         }
@@ -274,18 +274,18 @@ public class GoodsVisibility {
                 Wrappers.<PrdGoods>lambdaQuery()
                         .select(PrdGoods::getGoodsNo, PrdGoods::getEntityNo, PrdGoods::getStoreNo)
                         .in(PrdGoods::getEntityNo, entityNos)
-                        .eq(PrdGoods::getOnSale, true)));
+                        .eq(PrdGoods::getOnSale, 1)));
     }
 
-    private Map<String, List<PrdStoreGoods>> shelfOf(Collection<String> goodsNos) {
-        Map<String, List<PrdStoreGoods>> out = new HashMap<>();
+    private Map<String, List<PrdCatalogItem>> shelfOf(Collection<String> goodsNos) {
+        Map<String, List<PrdCatalogItem>> out = new HashMap<>();
         if (goodsNos.isEmpty()) {
             return out;
         }
         DataScopeContext.executeWithoutScope(() -> storeGoodsMapper.selectList(
-                        ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper.storeLevel()
-                                .select(PrdStoreGoods::getGoodsNo, PrdStoreGoods::getStoreNo, PrdStoreGoods::getOnSale)
-                                .in(PrdStoreGoods::getGoodsNo, goodsNos)))
+                        ai.neargo.shop.product.policy.CatalogItems.storeLevel()
+                                .select(PrdCatalogItem::getGoodsNo, PrdCatalogItem::getStoreNo, PrdCatalogItem::getEnabled)
+                                .in(PrdCatalogItem::getGoodsNo, goodsNos)))
                 .forEach(r -> out.computeIfAbsent(r.getGoodsNo(), k -> new java.util.ArrayList<>()).add(r));
         return out;
     }

@@ -40,9 +40,9 @@
 | `promotion.service.impl.PmtCouponServiceImpl` | 1069 | R2f,T8 |
 | `commerce.service.impl.ChannelAvailabilityServiceImpl` | 1057 | R6,T8 |
 | `food.service.impl.ConfigRevisionServiceImpl` | 1045 | F1,T8 |
+| `product.service.impl.GoodsServiceImpl` | 1040 | P1,T8 |
 | `beauty.service.impl.ServiceSourceObservation` | 1032 | T8 |
 | `ai.neargo.inventory.domain.service.impl.InventoryAclServiceImpl` | 1028 | T1,T8 |
-| `product.service.impl.GoodsServiceImpl` | 1019 | P1,T8 |
 | `commerce.service.impl.ChannelAuthorizationServiceImpl` | 1016 | R2c,R6,T8 |
 
 明细：[services.tsv](services.tsv)。

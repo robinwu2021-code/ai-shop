@@ -15,7 +15,7 @@
 
 | 端点 | Controller | Pocket 页面 | 交易库表 | 其他模块端口 | 实测 SQL |
 |---|---|---|---|---|---|
-| `GET /biz/category/tree` | BizGoodsQueryController#categoryTree | 零售 W06 分类 | prd_category | — | 零售:7 |
+| `GET /biz/category/tree` | BizGoodsQueryController#categoryTree | 零售 W06 分类 | prd_category | — | 零售:6 |
 | `GET /biz/cross-store/compare` | BizCrossStoreController#compare | — | prd_store_sku | — | — |
 | `GET /biz/goods` | BizGoodsQueryController#list | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.catalogFlashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable | 美业:19；零售:18（2 件）；零售:18（5 件）；餐饮:18 |
 | `POST /biz/goods/describe` | BizGoodsAssistController#describe | — | prd_category | — | — |

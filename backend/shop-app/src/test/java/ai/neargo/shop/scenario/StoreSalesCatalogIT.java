@@ -20,7 +20,6 @@ import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.idem.port.RequestIdempotencyPortImpl;
 import ai.neargo.shop.idem.SysIdempotentMapper;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
-import ai.neargo.shop.product.mapper.ProductMappers;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
@@ -234,8 +233,12 @@ class StoreSalesCatalogIT {
             return new SqlSessionTemplate(factory).getMapper(type);
         }
         @Bean
-        ProductMappers.StoreCatalogMapper storeCatalogMapper(SqlSessionFactory factory) {
-            return mapper(factory, ProductMappers.StoreCatalogMapper.class);
+        ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper storeCatalogMapper(SqlSessionFactory factory) {
+            return mapper(factory, ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper.class);
+        }
+        @Bean
+        ai.neargo.shop.product.mapper.StoreCatalogSqlMapper storeCatalogSqlMapper(SqlSessionFactory factory) {
+            return mapper(factory, ai.neargo.shop.product.mapper.StoreCatalogSqlMapper.class);
         }
         @Bean
         RequestIdempotencyPortImpl idempotencyService(SqlSessionFactory factory, ObjectMapper json) {

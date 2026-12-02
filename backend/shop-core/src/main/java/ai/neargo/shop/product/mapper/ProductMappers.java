@@ -5,7 +5,6 @@ import ai.neargo.shop.product.entity.PrdExecutionRetention;
 import ai.neargo.shop.product.entity.PrdGoods;
 import ai.neargo.shop.product.entity.PrdSku;
 import ai.neargo.shop.product.entity.PrdStockLock;
-import ai.neargo.shop.product.entity.PrdStoreCatalog;
 import ai.neargo.shop.product.entity.PrdStoreSku;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
@@ -23,17 +22,6 @@ import org.springframework.dao.DuplicateKeyException;
 public final class ProductMappers {
 
     private ProductMappers() {
-    }
-
-    public interface StoreCatalogMapper extends ProductTableMapper<PrdStoreCatalog> {
-        /**
-         * 锁住这家店目录的最新一版：结账与发布在同一行上排队（批次 2-g 起一个版本一行，
-         * 发布插新行之前先锁旧的最新行，结账拿到的目录在它的事务里不会被换掉）。
-         */
-        @Select("SELECT * FROM prd_store_catalog WHERE tenant_no='MAIN' "
-                + "AND entity_no=#{entity} AND store_no=#{store} AND deleted=0 "
-                + "ORDER BY version_no DESC LIMIT 1 FOR UPDATE")
-        PrdStoreCatalog lockLatest(@Param("entity") String entity, @Param("store") String store);
     }
 
     public interface GoodsMapper extends ProductTableMapper<PrdGoods> {

@@ -2,6 +2,7 @@ package ai.neargo.shop.product.mapper;
 
 import ai.neargo.shop.common.config.ProductTableMapper;
 import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdStoreSku;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -12,6 +13,24 @@ import org.apache.ibatis.annotations.Update;
  * 只改目录元数据（不碰销量等计数列）、带「无占用」条件的退役。条件更新表达不了这三条。
  */
 public interface SkuSqlMapper extends ProductTableMapper<PrdSku> {
+
+    /**
+     * 一批 SKU 的默认库存行：主体池（store_no 为空串）或 SKU 所属商品的门店那一行，池行排前（store_no 升序）。
+     * 调用方按 (entity_no, sku_no) 取第一行即「主体池优先、其次所属门店」。
+     */
+    @Select("""
+            <script>
+            SELECT b.* FROM prd_store_sku b
+            WHERE b.deleted=0 AND b.sellable_qty IS NOT NULL AND b.sku_no IN
+            <foreach collection="numbers" item="no" open="(" separator="," close=")">#{no}</foreach>
+            AND (b.store_no='' OR EXISTS (
+                SELECT 1 FROM prd_sku s JOIN prd_goods g ON g.goods_no=s.goods_no AND g.entity_no=s.entity_no
+                WHERE s.sku_no=b.sku_no AND s.entity_no=b.entity_no AND g.store_no=b.store_no
+                  AND s.deleted=0 AND g.deleted=0))
+            ORDER BY b.store_no,b.id
+            </script>
+            """)
+    List<PrdStoreSku> defaultBalances(@Param("numbers") List<String> numbers);
 
     /** 一件商品全部 SKU 行（含逻辑删），按 id 加锁：退役预检与写入用同一个锁序 */
     @Select("SELECT * FROM prd_sku WHERE tenant_no='MAIN' AND goods_no=#{goodsNo} ORDER BY id FOR UPDATE")

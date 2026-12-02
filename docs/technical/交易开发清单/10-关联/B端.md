@@ -1239,7 +1239,7 @@
 | 服务 | `CheckoutService` → `CheckoutServiceImpl` | 367 | R2c,T0,T2,T8 | ord_payment, pay_app, pay_checkout_session, pay_order, pay_qr_code（pay,trade） |
 | 服务 | `CheckoutService` → `CheckoutServiceImpl` | 2047 | R2c,R3,T0,T1,T4,T8 | ord_after_sale, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_item, ord_order, ord_points_refund_execution, ord_refund_execution, ord_sub_order（main,trade） |
 
-可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ful_freight_template, mbr_guest_registration, mch_appointment_slot, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_industry_fulfillment, ord_industry_order_source, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_points_binding, ord_points_command, ord_points_integration_policy, ord_points_refund_binding, ord_points_refund_execution, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_category, prd_goods, prd_sku, prd_stock_lock, prd_store_catalog, prd_store_sku, usr_address
+可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ful_freight_template, mbr_guest_registration, mch_appointment_slot, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_industry_fulfillment, ord_industry_order_source, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_points_binding, ord_points_command, ord_points_integration_policy, ord_points_refund_binding, ord_points_refund_execution, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_category, prd_goods, prd_sku, prd_stock_lock, prd_store_sku, usr_address
 
 ### `pay.api.biz.BizPayRefundController`（2 个端点；零售）
 
@@ -2237,9 +2237,9 @@
 |---|---|---:|---|---|
 | 服务 | `StoreDirectoryPort` → `ShopCommerceStoreAdapter` | 208 |  |  |
 | 服务 | `StoreDirectoryPort` → `StoreDirectoryPortImpl` | 250 | T8 | mch_entity, mch_store（platform） |
-| 服务 | `StoreSalesCatalogService` → `StoreSalesCatalogServiceImpl` | 279 | P1,T8 | prd_store_catalog（product） |
+| 服务 | `StoreSalesCatalogService` → `StoreSalesCatalogServiceImpl` | 287 | T8 |  |
 
-可达交易域表（4 层内）：prd_catalog_item, prd_goods, prd_sku, prd_store_catalog, prd_store_sku
+可达交易域表（4 层内）：prd_catalog_item, prd_goods, prd_sku, prd_store_sku
 
 ### `trade.api.biz.BizAfterSaleController`（8 个端点；零售）
 

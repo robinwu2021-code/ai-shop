@@ -12,8 +12,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.PlatformWritePrerequisites;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
-import ai.neargo.shop.product.entity.PrdStoreCatalog;
-import ai.neargo.shop.product.mapper.ProductMappers;
+import ai.neargo.shop.store.entity.PrdStoreCatalog;
 import ai.neargo.shop.product.service.StoreSalesCatalogService;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.StoreSalesCatalogPort.Definition;
@@ -52,7 +51,16 @@ import javax.sql.DataSource;
  */
 @Service
 public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
-    private final ProductMappers.StoreCatalogMapper catalogs;
+    private static final String STAGE_PUBLISHED = "PUBLISHED";
+
+    private final ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper catalogs;
+    /** 按版本号加锁读最新一版，见 {@link ai.neargo.shop.product.mapper.StoreCatalogSqlMapper} */
+    private ai.neargo.shop.product.mapper.StoreCatalogSqlMapper catalogSql;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setCatalogSql(ai.neargo.shop.product.mapper.StoreCatalogSqlMapper catalogSql) {
+        this.catalogSql = catalogSql;
+    }
     private final StoreDirectoryPort stores;
     private final GoodsQueryPort quotes;
     private final RequestIdempotencyPort idempotency;
@@ -62,7 +70,7 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
 
-    public StoreSalesCatalogServiceImpl(ProductMappers.StoreCatalogMapper catalogs,
+    public StoreSalesCatalogServiceImpl(ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper catalogs,
             StoreDirectoryPort stores, GoodsQueryPort quotes,
             RequestIdempotencyPort idempotency,
             // 商品库句柄（第 4 批）：与交易绑同一个数据源名时就是同一个连接池，结账事务里的 hasResource 判据照旧成立
@@ -124,7 +132,7 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
         return DataScopeContext.executeWithoutScope(
                 () -> {
                     stores.checkoutCardInCurrentTransaction("MAIN", entityNo, storeNo);
-                    var locked = catalogs.lockLatest(entityNo, storeNo);
+                    var locked = catalogSql.lockLatest(entityNo, storeNo);
                     if (locked == null) {
                         throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
                     }
@@ -197,7 +205,7 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
 
     private Snapshot write(String entity, String store, String actor, PublishReq request, String payload, String hash) {
         // 锁住最新一版再判 expectedRevision：同店的结账与发布在这一行上排队
-        var head = catalogs.lockLatest(entity, store);
+        var head = catalogSql.lockLatest(entity, store);
         long current = head == null ? 0 : head.getVersionNo();
         if (request.expectedRevision() != current) { throw BizException.of(ErrorCode.CONFLICT); }
         var version = new PrdStoreCatalog();
@@ -207,7 +215,7 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
         // 首发用门店号作目录号：两个人同时首发撞 (entity, catalog_no, version_no) 唯一键，只留一份目录
         version.setCatalogNo(head == null ? store : head.getCatalogNo());
         version.setCatalogVersionNo(BizKey.next("PCV"));
-        version.setStage(PrdStoreCatalog.STAGE_PUBLISHED);
+        version.setStage(STAGE_PUBLISHED);
         version.setVersionNo(Math.toIntExact(Math.addExact(current, 1L)));
         version.setPublishedAt(LocalDateTime.now(ZoneOffset.UTC));
         version.setEffectiveAt(request.validFrom().toLocalDateTime());

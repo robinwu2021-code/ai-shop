@@ -12,10 +12,10 @@ import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.product.dto.GoodsPricingPolicyCommands.Context;
 import ai.neargo.shop.product.dto.GoodsPricingPolicyCommands.PolicyVO;
 import ai.neargo.shop.product.dto.GoodsPricingPolicyCommands.SaveReq;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.service.GoodsPricingPolicyService;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyFacts;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort.Policy;
@@ -178,7 +178,7 @@ public class GoodsPricingPolicyServiceImpl implements GoodsPricingPolicyService 
                 throw new IllegalArgumentException();
             }
             var value = new Policy(sku.getSkuNo(), sku.getGoodsNo(), sku.getSkuNo(), sku.getVersion(),
-                    sku.getPromotionEligible(), TaxClass.valueOf(sku.getTaxClass()));
+                    Integer.valueOf(1).equals(sku.getPromotionEligible()), TaxClass.valueOf(sku.getTaxClass()));
             GoodsPricingPolicyFacts.freeze(scope, List.of(value)); return value;
         } catch (RuntimeException invalid) { throw blocked(); }
     }

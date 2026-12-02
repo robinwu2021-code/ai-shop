@@ -924,6 +924,10 @@ class StoreOrderMysqlTest {
             sqlSessionFactoryRef = "sqlSessionFactory")
     @MapperScan(basePackageClasses = PosActivitySaleMapper.class, annotationClass = org.apache.ibatis.annotations.Mapper.class,
             sqlSessionFactoryRef = "sqlSessionFactory")
+    // 门店交易库生成的商品 Mapper（定价策略服务用），按全限定名起 bean 名，不与旧 ProductMappers 同名冲突
+    @MapperScan(basePackageClasses = ai.neargo.shop.store.mapper.GoodsMappers.class,
+            markerInterface = ai.neargo.shop.common.config.ProductTableMapper.class, sqlSessionFactoryRef = "sqlSessionFactory",
+            nameGenerator = org.springframework.context.annotation.FullyQualifiedAnnotationBeanNameGenerator.class)
     static class Config {
         @Bean tools.jackson.databind.ObjectMapper objectMapper() {
             return tools.jackson.databind.json.JsonMapper.builder().build();
@@ -1022,7 +1026,8 @@ class StoreOrderMysqlTest {
 
         @Bean
         StoreOrderService storeOrders(OrderMapper orders, SubOrderMapper subs, OrderItemMapper items,
-                InvoiceDataFillMapper fills, GoodsMapper goodsRows, SkuMapper skuRows,
+                InvoiceDataFillMapper fills, ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsRows,
+                ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper skuRows,
                 PlatformTransactionManager tx, FakeInvoices invoices, StoreOrderSettlementService settlements) {
             var policyPort = new GoodsPricingPolicyPortImpl(new GoodsPricingPolicyServiceImpl(goodsRows, skuRows,
                     mock(RequestIdempotencyPortImpl.class), tx));

@@ -10,10 +10,10 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.GoodsVO;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -58,6 +58,13 @@ public class GoodsServiceImpl implements GoodsService {
 
     private final GoodsMapper goodsMapper;
     private final SkuMapper skuMapper;
+    /** 默认库存行（主体池优先、其次所属门店）的手写 SQL，见 {@link ai.neargo.shop.product.mapper.SkuSqlMapper#defaultBalances} */
+    private ai.neargo.shop.product.mapper.SkuSqlMapper skuSql;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSkuSql(ai.neargo.shop.product.mapper.SkuSqlMapper skuSql) {
+        this.skuSql = skuSql;
+    }
     private final MerchantQueryPort merchantPort;
     private final ObjectMapper json;
     /** 限时特价覆盖展示价。product → marketing 走 Port（ArchUnit 守着不许直连） */
@@ -65,22 +72,22 @@ public class GoodsServiceImpl implements GoodsService {
     /** 首页推荐位的运营配置。没配时 promoted() 仍走销量兜底 */
     private final ai.neargo.shop.spi.marketing.ContentSlotPort contentSlotPort;
     /** 门店级上架关系：门户只列本店在售的 */
-    private final ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper storeGoodsMapper;
+    private final ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper storeGoodsMapper;
     /** 店级库存的唯一一份判据（覆盖层规则）。买家侧详情按它换库存 */
     private final ai.neargo.shop.product.service.StoreStockReader storeStockReader;
     /** 买家在哪儿能看到什么 —— 查询时现算（方案-商品可见性改查询时关联） */
     private final GoodsVisibility visibility;
     /** 门店售价覆盖层 —— 买家侧展示要与下单取价（GoodsQueryPortImpl.snapshot）同一个数 */
-    private final ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper storePriceMapper;
+    private final ai.neargo.shop.store.mapper.CatalogMappers.StoreSkuMapper storePriceMapper;
 
     public GoodsServiceImpl(GoodsMapper goodsMapper, SkuMapper skuMapper,
                             MerchantQueryPort merchantPort, ObjectMapper json,
                             ai.neargo.shop.spi.marketing.CampaignPort campaignPort,
                             ai.neargo.shop.spi.marketing.ContentSlotPort contentSlotPort,
-                            ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper storeGoodsMapper,
+                            ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper storeGoodsMapper,
                             ai.neargo.shop.product.service.StoreStockReader storeStockReader,
                             GoodsVisibility visibility,
-                            ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper storePriceMapper) {
+                            ai.neargo.shop.store.mapper.CatalogMappers.StoreSkuMapper storePriceMapper) {
         this.storePriceMapper = storePriceMapper;
         this.visibility = visibility;
         this.storeGoodsMapper = storeGoodsMapper;
@@ -173,12 +180,12 @@ public class GoodsServiceImpl implements GoodsService {
             return List.of();
         }
         // SKU 要一次批量取：逐条查是列表页 N+1 的经典来源
-        Map<String, List<PrdSku>> skus = loadSkus(rows.stream().map(PrdGoods::getGoodsNo).toList());
+        SkuLoad skus = loadSkus(rows.stream().map(PrdGoods::getGoodsNo).toList());
         var flash = campaignPort.flashPrices(rows.stream().map(PrdGoods::getGoodsNo).toList());
-        Map<String, Long> storePrice = storePricesOf(rows, skus, null);
+        Map<String, Long> storePrice = storePricesOf(rows, skus.byGoods(), null);
         return rows.stream()
-                .map(g -> toVO(g, skus.getOrDefault(g.getGoodsNo(), List.of()), flash.get(g.getGoodsNo()),
-                        storePrice))
+                .map(g -> toVO(g, skus.byGoods().getOrDefault(g.getGoodsNo(), List.of()), flash.get(g.getGoodsNo()),
+                        storePrice, skus.available()))
                 .toList();
     }
 
@@ -201,13 +208,13 @@ public class GoodsServiceImpl implements GoodsService {
         }
         Map<String, PrdGoods> byNo = rows.stream()
                 .collect(java.util.stream.Collectors.toMap(PrdGoods::getGoodsNo, g -> g, (a, b) -> a));
-        Map<String, List<PrdSku>> skus = loadSkus(rows.stream().map(PrdGoods::getGoodsNo).toList());
+        SkuLoad skus = loadSkus(rows.stream().map(PrdGoods::getGoodsNo).toList());
         var flash = campaignPort.flashPrices(rows.stream().map(PrdGoods::getGoodsNo).toList());
-        Map<String, Long> storePrice = storePricesOf(rows, skus, null);
+        Map<String, Long> storePrice = storePricesOf(rows, skus.byGoods(), null);
         // ★ 顺序按运营配的来，不是按查出来的顺序 —— 数据库不保证 IN 的返回序
         return goodsNos.stream().map(byNo::get).filter(java.util.Objects::nonNull)
-                .map(g -> toVO(g, skus.getOrDefault(g.getGoodsNo(), List.of()), flash.get(g.getGoodsNo()),
-                        storePrice))
+                .map(g -> toVO(g, skus.byGoods().getOrDefault(g.getGoodsNo(), List.of()), flash.get(g.getGoodsNo()),
+                        storePrice, skus.available()))
                 .toList();
     }
 
@@ -270,16 +277,16 @@ public class GoodsServiceImpl implements GoodsService {
         List<String> only = DataScopeContext.executeWithoutScope(() -> goodsMapper.selectList(
                         Wrappers.<PrdGoods>lambdaQuery().select(PrdGoods::getGoodsNo)
                                 .eq(PrdGoods::getOnSale, true)
-                                .eq(PrdGoods::getSaleMode, PrdGoods.SALE_ACTIVITY_ONLY)
+                                .eq(PrdGoods::getSaleMode, ai.neargo.shop.product.policy.GoodsKinds.SALE_ACTIVITY_ONLY)
                                 .eq(merchantNo != null && !merchantNo.isBlank(), PrdGoods::getEntityNo, merchantNo)))
                 .stream().map(PrdGoods::getGoodsNo).toList();
         java.util.Set<String> live = only.isEmpty() || saleGatePort == null ? java.util.Set.of()
                 : saleGatePort.live(only, System.currentTimeMillis()).any();
         return x -> {
             if (live.isEmpty()) {
-                x.eq(PrdGoods::getSaleMode, PrdGoods.SALE_NORMAL);
+                x.eq(PrdGoods::getSaleMode, ai.neargo.shop.product.policy.GoodsKinds.SALE_NORMAL);
             } else {
-                x.and(y -> y.eq(PrdGoods::getSaleMode, PrdGoods.SALE_NORMAL)
+                x.and(y -> y.eq(PrdGoods::getSaleMode, ai.neargo.shop.product.policy.GoodsKinds.SALE_NORMAL)
                         .or().in(PrdGoods::getGoodsNo, live));
             }
         };
@@ -293,15 +300,15 @@ public class GoodsServiceImpl implements GoodsService {
      * {@code on_sale=1} 才算在卖。取「排除集」而不是「在售集」：没有店级行的老商品不必逐件登记。
      */
     private List<String> notOnSaleAt(String entityNo, String storeNo) {
-        List<ai.neargo.shop.product.entity.PrdStoreGoods> rows = DataScopeContext.executeWithoutScope(() ->
-                storeGoodsMapper.selectList(ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper.storeLevel()
+        List<ai.neargo.shop.store.entity.PrdCatalogItem> rows = DataScopeContext.executeWithoutScope(() ->
+                storeGoodsMapper.selectList(ai.neargo.shop.product.policy.CatalogItems.storeLevel()
                         .eq(entityNo != null && !entityNo.isBlank(),
-                                ai.neargo.shop.product.entity.PrdStoreGoods::getEntityNo, entityNo)));
+                                ai.neargo.shop.store.entity.PrdCatalogItem::getEntityNo, entityNo)));
         java.util.Set<String> managed = new java.util.HashSet<>();
         java.util.Set<String> sellingHere = new java.util.HashSet<>();
         for (var r : rows) {
             managed.add(r.getGoodsNo());
-            if (storeNo.equals(r.getStoreNo()) && Boolean.TRUE.equals(r.getOnSale())) {
+            if (storeNo.equals(r.getStoreNo()) && Integer.valueOf(1).equals(r.getEnabled())) {
                 sellingHere.add(r.getGoodsNo());
             }
         }
@@ -367,7 +374,7 @@ public class GoodsServiceImpl implements GoodsService {
         }
 
         List<String> nos = page.getRecords().stream().map(PrdGoods::getGoodsNo).toList();
-        Map<String, List<PrdSku>> skus = loadSkus(nos);
+        SkuLoad skus = loadSkus(nos);
         // 批量拿一次闪购价，与 promoted()/detailAll() 同一个形状。
         // 此前在 map 里逐行调（List.of(单个)），20 行/页 = 20 次跨域调用
         var flash = campaignPort.catalogFlashPrices(nos,
@@ -405,11 +412,11 @@ public class GoodsServiceImpl implements GoodsService {
         });
         Map<String, String> storeNames = storeNamesOf(storeOfGoods.values());
         // 门店价按「下单时会落的那家店」取：归属店，没有归属才用门户的 storeNo —— 与 snapshot 同序
-        Map<String, Long> storePrice = storePricesOf(page.getRecords(), skus, q.storeNo());
+        Map<String, Long> storePrice = storePricesOf(page.getRecords(), skus.byGoods(), q.storeNo());
         List<GoodsVO> records = page.getRecords().stream()
                 .map(g -> withStoreScope(
-                        toVO(g, skus.getOrDefault(g.getGoodsNo(), List.of()), flash.get(g.getGoodsNo()),
-                                storePrice),
+                        toVO(g, skus.byGoods().getOrDefault(g.getGoodsNo(), List.of()), flash.get(g.getGoodsNo()),
+                                storePrice, skus.available()),
                         storeOfGoods.get(g.getGoodsNo()), storeNames))
                 .toList();
         return PageData.of(records, page.getTotal(), page.getCurrent(), page.getSize());
@@ -468,13 +475,13 @@ public class GoodsServiceImpl implements GoodsService {
         if (goodsNos == null || goodsNos.isEmpty()) {
             return Map.of();
         }
-        List<ai.neargo.shop.product.entity.PrdStoreGoods> rows =
+        List<ai.neargo.shop.store.entity.PrdCatalogItem> rows =
                 DataScopeContext.executeWithoutScope(() -> storeGoodsMapper.selectList(
-                        ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper.storeLevel()
-                                .in(ai.neargo.shop.product.entity.PrdStoreGoods::getGoodsNo, goodsNos)));
+                        ai.neargo.shop.product.policy.CatalogItems.storeLevel()
+                                .in(ai.neargo.shop.store.entity.PrdCatalogItem::getGoodsNo, goodsNos)));
         Map<String, java.util.Set<String>> selling = new HashMap<>();
         for (var r : rows) {
-            if (Boolean.TRUE.equals(r.getOnSale()) && r.getStoreNo() != null && !r.getStoreNo().isBlank()) {
+            if (Integer.valueOf(1).equals(r.getEnabled()) && r.getStoreNo() != null && !r.getStoreNo().isBlank()) {
                 selling.computeIfAbsent(r.getGoodsNo(), k -> new java.util.LinkedHashSet<>()).add(r.getStoreNo());
             }
         }
@@ -512,8 +519,9 @@ public class GoodsServiceImpl implements GoodsService {
         if (g == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        return toVO(g, loadSkus(List.of(goodsNo)).getOrDefault(goodsNo, List.of()),
-                campaignPort.flashPrices(List.of(goodsNo)).get(goodsNo));
+        SkuLoad one = loadSkus(List.of(goodsNo));
+        return toVO(g, one.byGoods().getOrDefault(goodsNo, List.of()),
+                campaignPort.flashPrices(List.of(goodsNo)).get(goodsNo), Map.of(), one.available());
     }
 
     @Override
@@ -541,10 +549,10 @@ public class GoodsServiceImpl implements GoodsService {
         if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        Map<String, List<PrdSku>> rowSkus = loadSkus(List.of(goodsNo));
-        GoodsVO v = toVO(row, rowSkus.getOrDefault(goodsNo, List.of()),
+        SkuLoad rowSkus = loadSkus(List.of(goodsNo));
+        GoodsVO v = toVO(row, rowSkus.byGoods().getOrDefault(goodsNo, List.of()),
                 campaignPort.flashPrices(List.of(goodsNo)).get(goodsNo),
-                storePricesOf(List.of(row), rowSkus, storeNo));
+                storePricesOf(List.of(row), rowSkus.byGoods(), storeNo), rowSkus.available());
         /*
          * **库存只在调用方真正传了 storeNo 时才换**（AC8：不带门店时给主体总量，口径不变 ——
          * 单店商家、从首页推荐进来的都走这一支）。换库存与下面「解析门店名」是两件事，别绑在一起：
@@ -655,7 +663,7 @@ public class GoodsServiceImpl implements GoodsService {
      * 与下单那道闸（OrderServiceImpl.split）同一个判定口，缺了按「不能」处理。
      */
     private boolean directBuyable(GoodsVO v) {
-        if (!PrdGoods.SALE_ACTIVITY_ONLY.equals(v.saleMode())) {
+        if (!ai.neargo.shop.product.policy.GoodsKinds.SALE_ACTIVITY_ONLY.equals(v.saleMode())) {
             return true;
         }
         return saleGatePort != null
@@ -664,7 +672,7 @@ public class GoodsServiceImpl implements GoodsService {
 
     /** 空按正常售卖 —— 与迁移的默认值同一口径；VO 上不留 null，端上就不必再判一次 */
     private static String saleModeOf(PrdGoods g) {
-        return g.getSaleMode() == null ? PrdGoods.SALE_NORMAL : g.getSaleMode();
+        return g.getSaleMode() == null ? ai.neargo.shop.product.policy.GoodsKinds.SALE_NORMAL : g.getSaleMode();
     }
 
     @Override
@@ -683,10 +691,11 @@ public class GoodsServiceImpl implements GoodsService {
          * 逐行调用只是没人把这条路径按 listForOps 的样子重写过。
          */
         List<String> nos = rows.stream().map(PrdGoods::getGoodsNo).toList();
-        Map<String, List<PrdSku>> skus = loadSkus(nos);
+        SkuLoad skus = loadSkus(nos);
         var flash = campaignPort.catalogFlashPrices(nos, rows.stream().map(PrdGoods::getEntityNo).toList());
         return rows.stream().collect(Collectors.toMap(PrdGoods::getGoodsNo,
-                g -> toVO(g, skus.getOrDefault(g.getGoodsNo(), List.of()), flash.get(g.getGoodsNo())),
+                g -> toVO(g, skus.byGoods().getOrDefault(g.getGoodsNo(), List.of()), flash.get(g.getGoodsNo()),
+                        Map.of(), skus.available()),
                 (a, b) -> a));
     }
 
@@ -709,7 +718,7 @@ public class GoodsServiceImpl implements GoodsService {
         String owner = ownerStoreOf(goodsNo);
         Long storePrice = owner == null ? null
                 : storePriceAt(owner, List.of(skuNo)).get(skuNo);
-        var vo = toSkuVO(sku, campaignPort.flashPrices(List.of(goodsNo)).get(goodsNo), storePrice);
+        var vo = toSkuVO(sku, campaignPort.flashPrices(List.of(goodsNo)).get(goodsNo), storePrice, 0);
         return new ai.neargo.shop.product.dto.SkuPriceVO(
                 vo.skuNo(), vo.spec(), vo.price(), vo.originPrice(), storeStockReader.available(skuNo, owner));
     }
@@ -749,27 +758,40 @@ public class GoodsServiceImpl implements GoodsService {
                 .map(PrdGoods::getTitle).toList();
     }
 
-    private Map<String, List<PrdSku>> loadSkus(List<String> goodsNos) {
+    /** 一批商品的本国市场 SKU 与默认可售量 */
+    private record SkuLoad(Map<String, List<PrdSku>> byGoods, Map<String, Integer> available) {
+    }
+
+    private SkuLoad loadSkus(List<String> goodsNos) {
         // ★ 同上：列表页的 SKU 批量读也是公共目录查询
-        return DataScopeContext.executeWithoutScope(() -> skuMapper.selectWithStock(
-                        Wrappers.<PrdSku>lambdaQuery()
-                                .in(PrdSku::getGoodsNo, goodsNos)
-                                .eq(PrdSku::getMarket, homeMarket))).stream()
-                .collect(Collectors.groupingBy(PrdSku::getGoodsNo));
+        List<PrdSku> rows = goodsNos.isEmpty() ? List.of() : DataScopeContext.executeWithoutScope(() -> skuMapper.selectList(
+                Wrappers.<PrdSku>lambdaQuery().in(PrdSku::getGoodsNo, goodsNos).eq(PrdSku::getMarket, homeMarket)));
+        // 默认库存：同主体的主体池优先，其次 SKU 所属商品的门店那一行（defaultBalances 已按此排序）
+        Map<String, Integer> available = new HashMap<>();
+        List<String> numbers = rows.stream().map(PrdSku::getSkuNo).distinct().toList();
+        if (!numbers.isEmpty()) {
+            Map<String, String> entityOf = new HashMap<>();
+            rows.forEach(r -> entityOf.putIfAbsent(r.getSkuNo(), r.getEntityNo()));
+            for (var b : DataScopeContext.executeWithoutScope(() -> skuSql.defaultBalances(numbers))) {
+                if (java.util.Objects.equals(entityOf.get(b.getSkuNo()), b.getEntityNo())) {
+                    available.putIfAbsent(b.getSkuNo(), nz(b.getSellableQty()) - nz(b.getLockedQty()));
+                }
+            }
+        }
+        return new SkuLoad(rows.stream().collect(Collectors.groupingBy(PrdSku::getGoodsNo)), available);
     }
 
     /**
      * @param flashPrice 限时特价；null 表示这件商品此刻没有特价活动
      */
-    private GoodsVO toVO(PrdGoods g, List<PrdSku> skus, Long flashPriceRaw) {
-        return toVO(g, skus, flashPriceRaw, Map.of());
-    }
+
 
     /**
      * @param storePrice skuNo → 门店售价（买家侧叠的覆盖层，见 {@link #storePricesOf}）；
      *                   商家/运营视角传空 —— 他们看的、改的是主体价，门店价另有一列
      */
-    private GoodsVO toVO(PrdGoods g, List<PrdSku> skus, Long flashPriceRaw, Map<String, Long> storePrice) {
+    private GoodsVO toVO(PrdGoods g, List<PrdSku> skus, Long flashPriceRaw, Map<String, Long> storePrice,
+                         Map<String, Integer> available) {
         /*
          * 多规格商品不套用商品级特价 —— 与 GoodsQueryPortImpl 同一条规则。
          * 两处都要判：一处管展示、一处管钱，只改一处会让「页面特价、下单原价」。
@@ -821,10 +843,11 @@ public class GoodsServiceImpl implements GoodsService {
                 g.getRating() == null ? 0d : g.getRating() / 10d,
                 nz(g.getRatingCount()), minPrice, minOrigin,
                 readList(g.getFulfillments()), readSpecGroups(g.getSpecGroups()),
-                skus.stream().map(s -> toSkuVO(s, flashPrice, storePrice.get(s.getSkuNo()))).toList(),
-                nz(g.getSales()), g.getCutoffAt(), g.getArrivalDesc(), g.getWeighed(), g.getOrigin(),
+                skus.stream().map(s -> toSkuVO(s, flashPrice, storePrice.get(s.getSkuNo()),
+                        available.getOrDefault(s.getSkuNo(), 0))).toList(),
+                nz(g.getSales()), g.getCutoffAt(), g.getArrivalDesc(), g.getWeighed() == null ? null : g.getWeighed() == 1, g.getOrigin(),
                 g.getDurationMin(), g.getStoreName(), nz(g.getLimitPerUser()),
-                Boolean.TRUE.equals(g.getOnSale()),
+                Integer.valueOf(1).equals(g.getOnSale()),
                 // 买家侧不下发状态：某件商品是"审核中"还是"被驳回"是店主和平台之间的事
                 null,
                 // 译文原文同理：这里的 title 已经按当前语言拍平，整份译文只有编辑页才用得上
@@ -938,19 +961,17 @@ public class GoodsServiceImpl implements GoodsService {
         }
         // ★ 买家侧读门店价同样是公共目录查询，显式豁免数据域（见类注释）
         return DataScopeContext.executeWithoutScope(() -> storePriceMapper.selectList(
-                        Wrappers.<ai.neargo.shop.product.entity.PrdStoreSku>lambdaQuery()
-                                .eq(ai.neargo.shop.product.entity.PrdStoreSku::getStoreNo, storeNo)
-                                .eq(ai.neargo.shop.product.entity.PrdStoreSku::getMarket, homeMarket)
-                                .in(ai.neargo.shop.product.entity.PrdStoreSku::getSkuNo, skuNos)))
+                        Wrappers.<ai.neargo.shop.store.entity.PrdStoreSku>lambdaQuery()
+                                .eq(ai.neargo.shop.store.entity.PrdStoreSku::getStoreNo, storeNo)
+                                .eq(ai.neargo.shop.store.entity.PrdStoreSku::getMarket, homeMarket)
+                                .in(ai.neargo.shop.store.entity.PrdStoreSku::getSkuNo, skuNos)))
                 .stream().filter(r -> r.getPrice() != null)
-                .collect(Collectors.toMap(ai.neargo.shop.product.entity.PrdStoreSku::getSkuNo,
-                        ai.neargo.shop.product.entity.PrdStoreSku::getPrice, (a, b) -> a));
+                .collect(Collectors.toMap(ai.neargo.shop.store.entity.PrdStoreSku::getSkuNo,
+                        ai.neargo.shop.store.entity.PrdStoreSku::getPrice, (a, b) -> a));
     }
 
-    private GoodsVO.SkuVO toSkuVO(PrdSku s, Long flashPrice, Long storePrice) {
-        // 可售 = 总库存 - 已锁定：把锁定量直接从展示库存里扣掉，端上就不会出现
-        // 「显示有货但下单提示库存不足」
-        int available = nz(s.getStock()) - nz(s.getLockedStock());
+    /** available：默认可售量（库存 - 锁定，见 {@link #loadSkus}）；把锁定量从展示库存里扣掉，端上就不会「显示有货但下单不足」 */
+    private GoodsVO.SkuVO toSkuVO(PrdSku s, Long flashPrice, Long storePrice, int available) {
         long own = ownPrice(s, storePrice);
         // 同 toVO：划线价那一支不能用三元 —— long 与可空 Long 混在一起会被拆箱成 long
         Long origin;
