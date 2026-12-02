@@ -93,7 +93,7 @@ public class ChainPeerServiceImpl implements ChainPeerService {
     }
 
     private Map<String, StoreTotal> today(List<String> storeNos) {
-        return trade.storeTotals(LocalDate.now(), storeNos).stream()
+        return trade.storeTotalsOf(LocalDate.now(), storeNos).stream()
                 .collect(Collectors.toMap(TradeStatsPort.StoreTotal::storeNo, t -> new StoreTotal(t.gmv(), t.orderCount()), (x, y) -> x));
     }
 

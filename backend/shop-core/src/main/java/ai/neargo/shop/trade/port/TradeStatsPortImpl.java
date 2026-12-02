@@ -137,7 +137,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
      * 留着数据域，B 端会话的主体范围会把他店的单整行滤掉，数字恒为 0 —— 而 0 在这张卡片上是「今天没开张」。
      */
     @Override
-    public List<StoreTotal> storeTotals(LocalDate from, Collection<String> storeNos) {
+    public List<StoreTotal> storeTotalsOf(LocalDate from, Collection<String> storeNos) {
         if (storeNos.isEmpty()) {
             return List.of();
         }

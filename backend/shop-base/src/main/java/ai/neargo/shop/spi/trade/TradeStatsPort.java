@@ -85,7 +85,7 @@ public interface TradeStatsPort {
      * @param storeNos 要算的门店；空集合返回空
      * @return 只含有成交或退款的门店，没单的店不在结果里（调用方按 0 显示）
      */
-    List<StoreTotal> storeTotals(LocalDate from, Collection<String> storeNos);
+    List<StoreTotal> storeTotalsOf(LocalDate from, Collection<String> storeNos);
 
     /**
      * @param storeNo    门店号

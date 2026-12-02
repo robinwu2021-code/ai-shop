@@ -43,7 +43,7 @@ class ChainPeerServiceTest {
         x = new ChainOpsFixture();
         trade = mock(TradeStatsPort.class);
         goods = mock(GoodsQueryPort.class);
-        when(trade.storeTotals(any(), anyCollection())).thenReturn(List.of(new StoreTotal("S3", "E1", 3500, 2, 0)));
+        when(trade.storeTotalsOf(any(), anyCollection())).thenReturn(List.of(new StoreTotal("S3", "E1", 3500, 2, 0)));
         peers = new ChainPeerServiceImpl(x.f.repo, x.resolver, trade, goods);
     }
 
@@ -76,7 +76,7 @@ class ChainPeerServiceTest {
         assertThat(s2).containsEntry("ownership", "FRANCHISE").doesNotContainKey("todaySales");
         // 加盟店的营业额不进查询
         ArgumentCaptor<Collection<String>> asked = ArgumentCaptor.forClass(Collection.class);
-        verify(trade).storeTotals(any(), asked.capture());
+        verify(trade).storeTotalsOf(any(), asked.capture());
         assertThat(asked.getValue()).doesNotContain("S2");
     }
 
