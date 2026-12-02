@@ -169,54 +169,55 @@ pocket 现状：App 内切店只改本机绑定，**不更新 `X-Store-No / X-En
 ## 5 连锁
 
 pocket 连锁功能在正式包里接的是 `Unavailable…Repository`，**19 个接口一个都没接**，所以契约以本篇为准，pocket 照改。
-统一前缀 `/biz/chain/*`（pocket 的叫法）；连锁由 §0.2 解析：门店侧 = 当前门店的连锁，总部侧可带 `X-Chain-No`。
-建连锁、换连锁主体这类低频管理放 B 端 web 的 `/biz/management/chains/*`（pocket 没有这些页面）。
 
-**命名统一**：pocket 门店侧叫 `updates`、总部侧叫 `dispatches`，是同一件事（`mch_hq_release`）。统一为 **dispatch（下发）**：总部 `dispatches`，门店 `store-dispatches`。
+### 5.0 URL 规则（2026-12-02 用户定：路径里不放编号）
 
-### 5.1 门店侧（当前门店）
+- **作用域不进路径**：当前连锁 = 头 `X-Chain-No`（可选）→ 没带取当前门店（`X-Store-No`）所在连锁 → 再没有取本人集团里唯一的连锁 → 仍定不下返回 70120。解析只在一处（`ChainScopeResolver`）。门店、主体同理走 `X-Store-No` / `X-Entity-No`（§0.2）。
+- **对象编号不进路径**：GET 用查询串，写操作放 JSON body。
+- 只管本次新增的端点；pocket 已接的（`/biz/entities/{entityNo}/…`、`/biz/staff/{mchAccountNo}/…` 等）与 B 端 web 已在用的 `/biz/management/brands/*` 不改。
+- 连锁统一前缀：列表与新建用复数 `/biz/chains`，其余对「当前连锁」操作用单数 `/biz/chain/*`。下发统一叫 dispatch（pocket 门店侧原叫 `updates`）。
 
-| 方法 | 路径 | 标 | 契约 | 权限 |
-|---|---|---|---|---|
-| GET | `/biz/chain/overview` | 要 | `{chain(ChainRef), peers[{storeNo, name, state, todaySales?}]}`；同连锁（或同分组）门店与今日数字 | 门店成员 |
-| GET | `/biz/chain/stores/{storeNo}` | 要 | 他店概况：`state`、今日数字、偏低库存数 | 门店成员，且同连锁 |
-| POST | `/biz/chain/stores/{storeNo}/stock` | 要 | body `{codes[]}` → 他店这些商品的库存（向他店调货前查）。只读同连锁门店 | `biz:goods` |
-| GET | `/biz/chain/store-dispatches` | 要（原 `updates`） | 本店待套用 / 已套用：`[{dispatchNo, kind, title, effectiveAt, status: PENDING/APPLIED/EXPIRED}]` | `biz:goods` |
-| GET | `/biz/chain/store-dispatches/{dispatchNo}` | 要 | 明细：调价、新品、活动、会员规则 | 同上 |
-| POST | `/biz/chain/store-dispatches/{dispatchNo}/apply` | 要 | `Idempotency-Key`；`{keep[]: 条码}` 保留本店价（下发允许时） | 同上 |
-
-### 5.2 总部侧（连锁）
-
-| 方法 | 路径 | 标 | 契约 | 权限（CHAIN 资源） |
-|---|---|---|---|---|
-| GET | `/biz/chain/stores` | 要 | 成员门店：`[{storeNo, name, entityNo, entityName, ownership, clearingRequired, state, franchise?{feeSummary}}]` | `chain.manage` 读 |
-| POST | `/biz/chain/dispatches` | 要 | `Idempotency-Key`；`{kind: PRICE/PRODUCT/PROMOTION/MEMBER_RULE, payload, scope: ALL/GROUPS/STORES, groupNos[], storeNos[], effectiveAt, keepLocalPrice}` → `dispatchNo` | `chain.goods.release` |
-| POST | `/biz/chain/dispatches/preview` | 要（未定）→新 | 同上 body，不落库，返回每店影响 | 同上 |
-| GET | `/biz/chain/dispatches` | 新 | 下发列表 | 同上读 |
-| GET | `/biz/chain/dispatches/{dispatchNo}/progress` | 要 | `{total, applied, pending, failed, stores[{storeNo, status, appliedAt}]}` | 同上读 |
-| POST | `/biz/chain/dispatches/{dispatchNo}/nudge` | 要 | 通知待套用门店店长 | 同上 |
-| POST | `/biz/chain/dispatches/{dispatchNo}/withdraw` | 新 | 撤回未套用部分 | 同上 |
-| GET / PUT | `/biz/chain/store-groups` | 要·**待定 05 §4.4** | `[{groupNo, name, storeNos[], rule: UNIFIED/FLOAT(±%)/PROMOTION_ONLY}]`；PUT 整组覆盖，`Idempotency-Key` | `chain.manage` |
-| GET / PATCH | `/biz/chain/franchises/{storeNo}` | 要·**待定 05 §4.3** | 合约：期限、费用、出账日、权限开关；PATCH `{perm, on}` | `chain.manage` |
-| GET | `/biz/chain/hq-roles` | 要·**待定 05 §4.4** | 区域 / 总部角色 = 挂 `CHAIN` 或 `STORE_GROUP` 资源的授权；没有分组前只返回 `CHAIN` 级 | `chain.manage` 读 |
-| GET/PATCH/PUT | `/biz/chain/brand-members*` | 要·**不在本四域** | 品牌会员属会员域；登记，路径保留 pocket 的 |
-
-### 5.3 管理（B 端 web，pocket 不用）
+### 5.1 连锁管理（B 端 web；pocket 不用）
 
 | 方法 | 路径 | 契约 | 权限 |
 |---|---|---|---|
-| GET / POST | `/biz/management/chains` | 建：`{name, brandNo, entityNo}`；校验品牌、主体同集团，主体 `ACTIVE` + `paymentReady`，失败 70122；同单生成结算指定第一版 | `chain.manage`（SPACE） |
-| GET / PUT | `/biz/management/chains/{chainNo}` | 改名、换品牌（不能改 `entityNo`） | `chain.manage` |
-| POST | `/biz/management/chains/{chainNo}/status-changes` | `{status: ACTIVE/INACTIVE}` | `chain.manage` |
-| GET | `/biz/management/chains/{chainNo}/stores` | 同 §5.2 `GET /biz/chain/stores` | `chain.manage` 读 |
-| GET | `/biz/management/chains/{chainNo}/entity-candidates` | 同集团、ACTIVE、进件就绪的主体 | `settlement.designate` |
-| GET / POST | `/biz/management/chains/{chainNo}/settlement-designations` | 版本列表；POST `{entityNo, effectiveAt}` 新版本 `DRAFT` | `settlement.designate` |
-| POST | `/biz/settlement-designations/{designationNo}/accept` | 被指定主体确认 → 生效时写 `mch_chain.entity_no` | `settlement.accept`（被指定主体） |
-| POST | `/biz/stores/{storeNo}/chain-changes/check` · `chain-changes` | `{action: JOIN/LEAVE/SWITCH, chainNo}`；check 返回影响（储值、会员、下发、清分变化）；提交生成变更单 | `chain.manage` |
-| POST | `/biz/stores/{storeNo}/chain-invitations/{inviteNo}/accept` | 加盟主接受入连锁（待定 05 §4.5） | 门店所在集团所有人 |
-| `brands*` | `/biz/management/brands*` | 只管品牌资料；`legal-entity` 改义为商标权利人 | `brand.manage` |
+| GET | `/biz/chains` | 本人可见的连锁 `[{chainNo, name, brand, chainEntityNo, status, storeCount}]` | 登录即可，按授权过滤 |
+| POST | `/biz/chains` | `{name, brandNo, entityNo}`；品牌、主体同集团，主体 ACTIVE + 进件就绪，否则 70122；同单生成结算指定第一版 | `chain.manage`（SPACE） |
+| GET / PUT | `/biz/chain` | 当前连锁详情；PUT `{name?, brandNo?}`（不能改主体） | `chain.manage` |
+| POST | `/biz/chain/status-changes` | `{status: ACTIVE/INACTIVE}` | `chain.manage` |
+| GET | `/biz/chain/stores` | 成员 `[{storeNo, name, entityNo, entityName, ownership, clearingRequired, state, franchise?}]` | `chain.manage` 读 |
+| GET | `/biz/chain/entity-candidates` | 同集团、ACTIVE、进件就绪的主体 | `settlement.designate` |
+| GET / POST | `/biz/chain/settlement-designations` | 版本列表；POST `{entityNo, effectiveAt?}` → 新版本 DRAFT | `settlement.designate` |
+| POST | `/biz/chain/settlement-designations/accept` | `{designationNo}`；被指定主体确认 → 生效时写 `mch_chain.entity_no` | `settlement.accept`（被指定主体） |
+| POST | `/biz/store/chain-changes/check` · `/biz/store/chain-changes` | 当前门店（`X-Store-No`）`{action: JOIN/LEAVE/SWITCH, chainNo?}`；check 返回影响，提交生成变更单 | `chain.manage` |
+| `brands*` | `/biz/management/brands*`（已有，不改路径） | 只管品牌资料；`legal-entity` 改义为商标权利人 | `brand.manage` |
 
----
+### 5.2 门店侧（当前门店所在连锁；pocket）
+
+| 方法 | 路径 | 契约 | 权限 |
+|---|---|---|---|
+| GET | `/biz/chain/overview` | `{chain(ChainRef), peers[{storeNo, name, state, todaySales?}]}` | 门店成员 |
+| GET | `/biz/chain/peer?storeNo=` | 同连锁他店概况：`state`、今日数字、偏低库存数 | 门店成员 |
+| POST | `/biz/chain/peer-stock` | `{storeNo, codes[]}` → 他店这些商品库存（调货前） | `biz:goods` |
+| GET | `/biz/chain/store-dispatches` | 本店待套用 / 已套用 `[{dispatchNo, kind, title, effectiveAt, status}]` | `biz:goods` |
+| GET | `/biz/chain/store-dispatch?dispatchNo=` | 明细：调价、新品、活动、会员规则 | 同上 |
+| POST | `/biz/chain/store-dispatches/apply` | `Idempotency-Key`；`{dispatchNo, keep[]}` | 同上 |
+
+### 5.3 总部侧（当前连锁；pocket）
+
+| 方法 | 路径 | 契约 | 权限（CHAIN 资源） |
+|---|---|---|---|
+| GET | `/biz/chain/stores` | 见 5.1 | `chain.manage` 读 |
+| GET / POST | `/biz/chain/dispatches` | 列表；POST `Idempotency-Key`、`{kind: PRICE/PRODUCT/PROMOTION/MEMBER_RULE, payload, scope: ALL/GROUPS/STORES, groupNos[], storeNos[], effectiveAt, keepLocalPrice}` → `dispatchNo` | `chain.goods.release` |
+| POST | `/biz/chain/dispatches/preview` | 同上 body，不落库，返回每店影响 | 同上 |
+| GET | `/biz/chain/dispatch-progress?dispatchNo=` | `{total, applied, pending, failed, stores[]}` | 同上读 |
+| POST | `/biz/chain/dispatches/nudge` · `/withdraw` | `{dispatchNo}` | 同上 |
+| GET / PUT | `/biz/chain/store-groups` | `[{groupNo, name, storeNos[], rule: UNIFIED/FLOAT/PROMOTION_ONLY, floatBp?}]`；PUT 整组覆盖，`Idempotency-Key` | `chain.manage` |
+| GET / PATCH | `/biz/chain/franchise?storeNo=` · `PATCH /biz/chain/franchise` | 加盟合约；PATCH `{storeNo, feeRule?, billDay?, perm?, on?}` | `chain.manage` |
+| POST | `/biz/chain/franchise-invitations` | `{storeNo, franchiseeEntityNo, feeRule, billDay, permissions}` → 合约 `INVITED` | `chain.manage` |
+| POST | `/biz/store/chain-invitations/accept` · `/decline` | 加盟主对当前门店（`X-Store-No`）`{franchiseNo}`；接受 = 跨集团授权 + 连锁成员 + 合约 ACTIVE 同单生效 | 门店所在集团所有人 |
+| GET | `/biz/chain/hq-roles` | 挂 `CHAIN` / `STORE_GROUP` 资源的授权 | `chain.manage` 读 |
+| GET/PATCH/PUT | `/biz/chain/brand-members*` | 品牌会员属会员域，不在本四域 | — |
 
 ## 6 员工与角色
 
@@ -264,7 +265,7 @@ pocket 已接 20 个，**路径与动词全部保留**（包括用 POST 表达�
 | 3 | App 内切店不换请求头 | 两边 | 服务端新增 `POST /biz/devices/current/store`；pocket 用返回值 `StoreScopeStore.save` |
 | 4 | 已登录不能切身分 | pocket | 服务端已有：`GET /biz/auth/identities/mine` 拿 ticket → `POST /biz/auth/identities/enter`；pocket 接上即可 |
 | 5 | 连锁下发两个名字 | pocket | `updates` → `store-dispatches`；HQ 侧 `dispatches` 不变 |
-| 6 | 连锁路径 pocket 用 `/biz/chain/*`，07 用 `/biz/management/chains/{chainNo}/*` | 07 | 运营动作改到 `/biz/chain/*`（§5.1–5.2）；只把建连锁、换主体、结算指定留在 `/biz/management/chains` |
+| 6 | 连锁路径 pocket 用 `/biz/chain/*`，07 原用 `/biz/management/chains/{chainNo}/*` | 07 | 全部改到 `/biz/chains` + `/biz/chain/*`；连锁由 `X-Chain-No` / 当前门店解析，编号不进路径（§5.0） |
 | 7 | `X-Entity-No` 语义不清 | 服务端 | 只做一致性校验，不作权限依据 |
 | 8 | 空串头 | 服务端 | 忽略；pocket 可删可不删 |
 | 9 | `operating-context` 与 `context` 重复 | 服务端 | 合并进 `context.chain`，删前者 |
@@ -272,7 +273,7 @@ pocket 已接 20 个，**路径与动词全部保留**（包括用 POST 表达�
 
 ## 9 对 07 清单的回写
 
-- 改路径（4）：门店侧下发 `/biz/stores/{storeNo}/releases*` → `/biz/chain/store-dispatches*`；总部侧 `/biz/management/chains/{chainNo}/releases*` → `/biz/chain/dispatches*`；分组、加盟合约 → `/biz/chain/store-groups`、`/biz/chain/franchises/{storeNo}`。
-- 新增（11）：`POST /biz/devices/current/store`、`DELETE /biz/devices/current`、`GET /biz/chain/overview`、`GET /biz/chain/stores`、`GET /biz/chain/stores/{storeNo}`、`POST /biz/chain/stores/{storeNo}/stock`、`GET /biz/chain/store-dispatches/{dispatchNo}`、`GET /biz/chain/dispatches`、`POST /biz/chain/dispatches/preview`、`POST /biz/chain/dispatches/{dispatchNo}/nudge`、`GET /biz/chain/hq-roles`。`brand-members*` 属会员域，不进 07。
-- 改（8，含 3 个原不在 07 的）：`GET/POST /biz/entities`、`/biz/auth/identities/mine`、`/biz/merchant/store-creation-context`、`/biz/stores/{storeNo}/context`、`/biz/role-perms`、`/biz/auth/session`；移出 → 改（1）：`POST /biz/merchant/store-openings`（`sourceStoreNo` 可选）。
-- `operating-context`：改 → 删除。
+- 连锁相关 21 个端点按 §5.0 改路径：`/biz/management/chains/{chainNo}/*` → `/biz/chains`、`/biz/chain/*`；`/biz/stores/{storeNo}/chain-*` → `/biz/store/chain-*`（门店取 `X-Store-No`）；下发、合约、他店的编号改走查询串或 body。
+- 新增：切店 2 个、连锁门店侧与总部侧 11 个、加盟邀请 2 个（`franchise-invitations`、`chain-invitations/decline`）。
+- 改（8）：`/biz/entities`（GET、POST）、`identities/mine`、`role-perms`、`/biz/auth/session`、`/biz/stores/{storeNo}/context`、`store-creation-context`、`store-openings`。
+- 删除：`operating-context`（并入 `context.chain`）。

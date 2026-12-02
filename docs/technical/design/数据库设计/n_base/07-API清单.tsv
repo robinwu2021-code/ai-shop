@@ -212,28 +212,28 @@ D9 运营端账号与权限	运营端	POST	/ops/staffs/{staffNo}/role	给运营�
 D9 运营端账号与权限	运营端	POST	/ops/staffs/{staffNo}/roles	给运营账号授予角色	保留		O-D9-12	sys_role_member	iam:staff:update	
 D9 运营端账号与权限	运营端	POST	/ops/staffs/{staffNo}/scope	给运营账号配置数据域	保留	数据域挂起，接口不扩	O-D9-10	ops_staff	iam:staff:update	G35
 D9 运营端账号与权限	运营端	POST	/ops/staffs/{staffNo}/second-factor-exempt	对敏感操作做二次校验	保留		O-D9-09	ops_staff	iam:staff:update	
-D1 商户组织	B端	GET	/biz/management/chains	连锁列表	新增		B-D1-15		chain.manage（读）	05 §1；G43
-D1 商户组织	B端	POST	/biz/management/chains	建连锁：选品牌、选连锁主体（同集团、ACTIVE、进件就绪）；自动生成第一版结算指定	新增		B-D1-14	mch_chain mch_settlement_designation	chain.manage	05 核心三条关联 ①
-D1 商户组织	B端	GET	/biz/management/chains/{chainNo}	连锁详情：品牌、连锁主体、成员数	新增		B-D1-15		chain.manage（读）	05
-D1 商户组织	B端	PUT	/biz/management/chains/{chainNo}	改连锁名称、换品牌	新增		B-D1-16	mch_chain	chain.manage	05
-D1 商户组织	B端	POST	/biz/management/chains/{chainNo}/status-changes	停用 / 启用连锁	新增		B-D1-18	mch_chain	chain.manage	05
-D1 商户组织	B端	GET	/biz/management/chains/{chainNo}/stores	连锁成员门店（含直营 / 加盟、是否需清分）	新增		B-D1-15 B-D1-23		chain.manage（读）	05 核心三条关联 ②
-D1 商户组织	B端	GET	/biz/management/chains/{chainNo}/entity-candidates	可选连锁主体（同集团、ACTIVE、进件就绪）	新增		B-D2-46		settlement.designate	05
-D1 商户组织	B端	POST	/biz/stores/{storeNo}/chain-changes/check	入、退、换连锁前的影响检查（替代 brand-changes/check）	新增		B-D1-20/21/22		chain.manage	05 §5
-D1 商户组织	B端	POST	/biz/stores/{storeNo}/chain-changes	提交入、退、换连锁变更单（替代 brand-changes）	新增		B-D1-20/21/22	mch_chain_store	chain.manage	05 §5
-D1 商户组织	B端	GET	/biz/chain/franchises/{storeNo}	加盟合约详情（待定 05 §4.3）	新增		—		chain.manage（读）	05 §4.3；09 §5 对齐 pocket
-D1 商户组织	B端	PATCH	/biz/chain/franchises/{storeNo}	改加盟合约：期限、费用、权限开关（待定 05 §4.3）	新增		—	mch_chain_franchise	chain.manage	05 §4.3；09 §5 对齐 pocket
-D1 商户组织	B端	POST	/biz/stores/{storeNo}/chain-invitations/{inviteNo}/accept	加盟主接受入连锁：跨集团授权 + 成员 + 合约同单生效（待定 05 §4.5）	新增		B-D1-04	mch_grant mch_chain_store mch_chain_franchise	门店所在集团所有人	05 §4.5
+D1 商户组织	B端	GET	/biz/chains	连锁列表	新增		B-D1-15		chain.manage（读）	05 §1；G43；09 §5.0 编号不进路径
+D1 商户组织	B端	POST	/biz/chains	建连锁：选品牌、选连锁主体（同集团、ACTIVE、进件就绪）；自动生成第一版结算指定	新增		B-D1-14	mch_chain mch_settlement_designation	chain.manage	05 核心三条关联 ①；09 §5.0 编号不进路径
+D1 商户组织	B端	GET	/biz/chain	连锁详情：品牌、连锁主体、成员数	新增		B-D1-15		chain.manage（读）	05；09 §5.0 编号不进路径
+D1 商户组织	B端	PUT	/biz/chain	改连锁名称、换品牌	新增		B-D1-16	mch_chain	chain.manage	05；09 §5.0 编号不进路径
+D1 商户组织	B端	POST	/biz/chain/status-changes	停用 / 启用连锁	新增		B-D1-18	mch_chain	chain.manage	05；09 §5.0 编号不进路径
+D1 商户组织	B端	GET	/biz/chain/stores	连锁成员门店（含直营 / 加盟、是否需清分）	新增		B-D1-15 B-D1-23		chain.manage（读）	05 核心三条关联 ②；09 §5.0 编号不进路径
+D1 商户组织	B端	GET	/biz/chain/entity-candidates	可选连锁主体（同集团、ACTIVE、进件就绪）	新增		B-D2-46		settlement.designate	05；09 §5.0 编号不进路径
+D1 商户组织	B端	POST	/biz/store/chain-changes/check	入、退、换连锁前的影响检查（替代 brand-changes/check）	新增		B-D1-20/21/22		chain.manage	05 §5；09 §5.0 编号不进路径
+D1 商户组织	B端	POST	/biz/store/chain-changes	提交入、退、换连锁变更单（替代 brand-changes）	新增		B-D1-20/21/22	mch_chain_store	chain.manage	05 §5；09 §5.0 编号不进路径
+D1 商户组织	B端	GET	/biz/chain/franchise	加盟合约详情（待定 05 §4.3）	新增		—		chain.manage（读）	05 §4.3；09 §5 对齐 pocket；09 §5.0 编号不进路径
+D1 商户组织	B端	PATCH	/biz/chain/franchise	改加盟合约：期限、费用、权限开关（待定 05 §4.3）	新增		—	mch_chain_franchise	chain.manage	05 §4.3；09 §5 对齐 pocket；09 §5.0 编号不进路径
+D1 商户组织	B端	POST	/biz/store/chain-invitations/accept	加盟主接受入连锁：跨集团授权 + 成员 + 合约同单生效（待定 05 §4.5）	新增		B-D1-04	mch_grant mch_chain_store mch_chain_franchise	门店所在集团所有人	05 §4.5；09 §5.0 编号不进路径
 D1 商户组织	B端	GET	/biz/chain/store-groups	门店分组列表（待定 05 §4.4）	新增		—		chain.manage（读）	05 §4.4；09 §5 对齐 pocket
 D1 商户组织	B端	PUT	/biz/chain/store-groups	建、改门店分组与成员（待定 05 §4.4）	新增		—	mch_store_group mch_store_group_member	chain.manage	05 §4.4；09 §5 对齐 pocket
-D2 门店	B端	GET	/biz/management/chains/{chainNo}/settlement-designations	连锁结算指定版本	新增		B-D2-46		settlement.designate（读）	G40
-D2 门店	B端	POST	/biz/management/chains/{chainNo}/settlement-designations	发起更换连锁主体（新版本 DRAFT）	新增		B-D2-46 B-D2-48	mch_settlement_designation	settlement.designate	G40；05 §2
-D2 门店	B端	POST	/biz/settlement-designations/{designationNo}/accept	被指定主体确认；生效时更新 mch_chain.entity_no	新增		B-D2-47	mch_settlement_designation mch_chain	settlement.accept	G40
+D2 门店	B端	GET	/biz/chain/settlement-designations	连锁结算指定版本	新增		B-D2-46		settlement.designate（读）	G40；09 §5.0 编号不进路径
+D2 门店	B端	POST	/biz/chain/settlement-designations	发起更换连锁主体（新版本 DRAFT）	新增		B-D2-46 B-D2-48	mch_settlement_designation	settlement.designate	G40；05 §2；09 §5.0 编号不进路径
+D2 门店	B端	POST	/biz/chain/settlement-designations/accept	被指定主体确认；生效时更新 mch_chain.entity_no	新增		B-D2-47	mch_settlement_designation mch_chain	settlement.accept	G40；09 §5.0 编号不进路径
 D2 门店	B端	POST	/biz/chain/dispatches	新建总部下发并选接收门店（或分组）	新增		B-D2-41 B-D2-44	mch_hq_release mch_hq_release_store	chain.goods.release	G40；09 §5 对齐 pocket
-D2 门店	B端	POST	/biz/chain/dispatches/{dispatchNo}/withdraw	撤回下发	新增		B-D2-42	mch_hq_release	chain.goods.release	G40；09 §5 对齐 pocket
-D2 门店	B端	GET	/biz/chain/dispatches/{dispatchNo}/progress	各门店套用结果	新增		B-D2-45		chain.goods.release（读）	G40；09 §5 对齐 pocket
+D2 门店	B端	POST	/biz/chain/dispatches/withdraw	撤回下发	新增		B-D2-42	mch_hq_release	chain.goods.release	G40；09 §5 对齐 pocket；09 §5.0 编号不进路径
+D2 门店	B端	GET	/biz/chain/dispatch-progress	各门店套用结果	新增		B-D2-45		chain.goods.release（读）	G40；09 §5 对齐 pocket；09 §5.0 编号不进路径
 D2 门店	B端	GET	/biz/chain/store-dispatches	门店待套用 / 已套用的下发	新增	pocket 原名 /biz/chain/updates	B-D2-43		biz:goods	G40；09 §5 对齐 pocket
-D2 门店	B端	POST	/biz/chain/store-dispatches/{dispatchNo}/apply	门店套用下发	新增	pocket 原名 updates/{id}/apply；keep[] 保留本店价	B-D2-43	mch_hq_release_store	biz:goods	G40；09 §5 对齐 pocket
+D2 门店	B端	POST	/biz/chain/store-dispatches/apply	门店套用下发	新增	pocket 原名 updates/{id}/apply；keep[] 保留本店价	B-D2-43	mch_hq_release_store	biz:goods	G40；09 §5 对齐 pocket；09 §5.0 编号不进路径
 D2 门店	运营端	POST	/ops/stores/{storeNo}/business-state	停业 / 恢复营业（写原因）	新增		O-D2-10 O-D2-11	mch_store	merchant:merchant:ban	TDD-门店状态三维拆分 AC3
 D2 门店	运营端	POST	/ops/stores/{storeNo}/close	关店（前置检查未完成订单、未结资金）	新增		O-D2-14	mch_store	merchant:merchant:ban	TDD-门店状态三维拆分 AC5
 D2 门店	运营端	GET	/ops/stores/export	导出门店清单（掩码、留痕，P2）	新增		O-D2-08		merchant:merchant:read	02 缺功能
@@ -262,10 +262,12 @@ D2 门店	B端	POST	/biz/devices/current/store	服务端改绑本机门店（切
 D2 门店	B端	DELETE	/biz/devices/current	设备解绑	新增				门店成员	09 对齐 pocket
 D1 商户组织	B端	GET	/biz/chain/overview	同连锁门店与今日数字（门店侧）	新增				门店成员	09 对齐 pocket
 D1 商户组织	B端	GET	/biz/chain/stores	连锁成员门店（总部侧，含直营/加盟、清分、加盟费摘要）	新增				chain.manage（读）	09 对齐 pocket
-D1 商户组织	B端	GET	/biz/chain/stores/{storeNo}	同连锁他店概况	新增				门店成员	09 对齐 pocket
-D1 商户组织	B端	POST	/biz/chain/stores/{storeNo}/stock	查同连锁他店库存（调货前）	新增				biz:goods	09 对齐 pocket
-D2 门店	B端	GET	/biz/chain/store-dispatches/{dispatchNo}	下发明细（门店侧）	新增				biz:goods	09 对齐 pocket
+D1 商户组织	B端	GET	/biz/chain/peer	同连锁他店概况	新增				门店成员	09 对齐 pocket；09 §5.0 编号不进路径
+D1 商户组织	B端	POST	/biz/chain/peer-stock	查同连锁他店库存（调货前）	新增				biz:goods	09 对齐 pocket；09 §5.0 编号不进路径
+D2 门店	B端	GET	/biz/chain/store-dispatch	下发明细（门店侧）	新增				biz:goods	09 对齐 pocket；09 §5.0 编号不进路径
 D2 门店	B端	GET	/biz/chain/dispatches	下发列表（总部侧）	新增				chain.goods.release（读）	09 对齐 pocket
 D2 门店	B端	POST	/biz/chain/dispatches/preview	下发前预览每店影响	新增				chain.goods.release	09 对齐 pocket
-D2 门店	B端	POST	/biz/chain/dispatches/{dispatchNo}/nudge	催待套用门店	新增				chain.goods.release	09 对齐 pocket
+D2 门店	B端	POST	/biz/chain/dispatches/nudge	催待套用门店	新增				chain.goods.release	09 对齐 pocket；09 §5.0 编号不进路径
 D5 B端角色与授权	B端	GET	/biz/chain/hq-roles	区域与总部角色（CHAIN / STORE_GROUP 授权）	新增	分组待定 05 §4.4			chain.manage（读）	09 对齐 pocket
+D1 商户组织	B端	POST	/biz/chain/franchise-invitations	总部向跨集团门店发加盟邀请（合约 INVITED）	新增			mch_chain_franchise	chain.manage	09 §5.3
+D1 商户组织	B端	POST	/biz/store/chain-invitations/decline	加盟主拒绝入连锁邀请	新增			mch_chain_franchise	门店所在集团所有人	09 §5.3
