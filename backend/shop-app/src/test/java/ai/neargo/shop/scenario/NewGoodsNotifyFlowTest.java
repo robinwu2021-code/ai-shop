@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.notify.port.StubWxSubscribeGateway;
 import ai.neargo.shop.spi.product.ProductEvents;
 import ai.neargo.shop.user.entity.UsrStoreFavorite;
@@ -57,7 +58,7 @@ class NewGoodsNotifyFlowTest {
     @Autowired
     private ai.neargo.shop.spi.user.StoreFavoritePort storeFavoritePort;
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
     @Autowired
     private ai.neargo.shop.product.service.MerchantGoodsToggleService goodsToggle;
 
@@ -198,10 +199,10 @@ class NewGoodsNotifyFlowTest {
     @Test
     @DisplayName("★★★ 下架再上架不再通知 —— 否则来回切几次就能刷屏")
     void reListingDoesNotNotifyAgain() {
-        var g = goodsMapper.selectOne(Wrappers.<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                .eq(ai.neargo.shop.product.entity.PrdGoods::getEntityNo, MERCHANT)
-                .isNull(ai.neargo.shop.product.entity.PrdGoods::getNewNotifiedAt)
-                .eq(ai.neargo.shop.product.entity.PrdGoods::getAuditStatus, "APPROVED")
+        var g = goodsMapper.selectOne(Wrappers.<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                .eq(ai.neargo.shop.store.entity.PrdGoods::getEntityNo, MERCHANT)
+                .isNull(ai.neargo.shop.store.entity.PrdGoods::getNewNotifiedAt)
+                .eq(ai.neargo.shop.store.entity.PrdGoods::getAuditStatus, "APPROVED")
                 .last("limit 1"));
         org.junit.jupiter.api.Assumptions.assumeTrue(g != null,
                 "种子里没有「审核通过且没通知过」的商品，这条测不了");
@@ -225,9 +226,9 @@ class NewGoodsNotifyFlowTest {
         }
     }
 
-    private ai.neargo.shop.product.entity.PrdGoods reload(String goodsNo) {
-        return goodsMapper.selectOne(Wrappers.<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo).last("limit 1"));
+    private ai.neargo.shop.store.entity.PrdGoods reload(String goodsNo) {
+        return goodsMapper.selectOne(Wrappers.<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo).last("limit 1"));
     }
 
     // ------------------------------------------------------------------ helpers

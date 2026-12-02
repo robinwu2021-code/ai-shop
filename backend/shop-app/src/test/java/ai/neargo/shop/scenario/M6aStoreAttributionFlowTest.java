@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import org.springframework.jdbc.core.JdbcTemplate;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.merchant.entity.MchEntity;
@@ -330,14 +331,14 @@ class M6aStoreAttributionFlowTest {
     }
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
 
     private void setOnSale(String goodsNo, boolean onSale) {
         ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> {
             var g = goodsMapper.selectOne(Wrappers
-                    .<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                    .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo).last("limit 1"));
-            g.setOnSale(onSale);
+                    .<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                    .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo).last("limit 1"));
+            g.setOnSale(onSale ? 1 : 0);
             return goodsMapper.updateById(g);
         });
     }

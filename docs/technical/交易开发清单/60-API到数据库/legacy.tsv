@@ -1,17 +1,7 @@
 旧类型	生产使用类数	使用类
-实体 PrdGoods	15	AfterSaleServiceImpl, AiGoodsServiceImpl, BizGoodsAssistController, CardProductBindingServiceImpl, CardProductBindingWriter, CategoryService, CategoryServiceImpl, PlatformProductServiceImpl, ProductDemoSeeder, ProductStatsServiceImpl, ReviewServiceImpl, SkuIdentityServiceImpl, SpecLibraryServiceImpl, StockSyncServiceImpl, TopicServiceImpl
-Mapper GoodsMapper	12	AiGoodsServiceImpl, CardProductBindingServiceImpl, CardProductBindingWriter, CategoryServiceImpl, PlatformProductServiceImpl, ProductDemoSeeder, ProductStatsServiceImpl, ReviewServiceImpl, SkuIdentityServiceImpl, SpecLibraryServiceImpl, StockSyncServiceImpl, TopicServiceImpl
-Mapper SkuMapper	10	AiGoodsServiceImpl, CardProductBindingServiceImpl, CardProductBindingWriter, MchAppointmentSlot, PlatformProductServiceImpl, ProductDemoSeeder, ProductStatsServiceImpl, SkuIdentityServiceImpl, SpecLibraryServiceImpl, StockSyncServiceImpl
-实体 PrdSku	9	AiGoodsServiceImpl, CardProductBindingServiceImpl, CardProductBindingWriter, PlatformProductServiceImpl, ProductDemoSeeder, ProductStatsServiceImpl, SkuIdentityServiceImpl, SpecLibraryServiceImpl, StockSyncServiceImpl
 退役实体 PrdStoreStockSync	5	StockAlignmentService, StockSyncAppService, StockSyncService, StockSyncServiceImpl, StockSyncSweepJob
 退役 Mapper StockRestoreMapper	2	ExecutionStockRetentionServiceImpl, OriginalStockRestoreServiceImpl
 退役 Mapper StoreStockSyncMapper	2	StockSyncServiceImpl, StockSyncSweepJob
-Mapper GoodsFavoriteMapper	1	GoodsFavoriteServiceImpl
-Mapper TopicGoodsMapper	1	TopicServiceImpl
-Mapper TopicMapper	1	TopicServiceImpl
-实体 PrdGoodsFavorite	1	GoodsFavoriteServiceImpl
-实体 PrdTopic	1	TopicServiceImpl
-实体 PrdTopicGoods	1	TopicServiceImpl
 退役 Mapper ExecutionRetentionMapper	1	ExecutionStockRetentionServiceImpl
 退役 Mapper StockSyncLogMapper	1	StockSyncServiceImpl
 退役实体 PrdExecutionRetention	1	ExecutionStockRetentionServiceImpl

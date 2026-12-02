@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,7 +45,7 @@ class MerchantSelfOperatedFlowTest {
     private ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper merchantMapper;
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)
@@ -64,12 +65,12 @@ class MerchantSelfOperatedFlowTest {
     }
 
     private String goods(String entityNo) {
-        var g = new ai.neargo.shop.product.entity.PrdGoods();
+        var g = new ai.neargo.shop.store.entity.PrdGoods();
         g.setGoodsNo(ai.neargo.shop.common.BizKey.next(ai.neargo.shop.common.BizKey.GOODS));
         g.setEntityNo(entityNo);
         g.setTitle("自营标测试商品");
         g.setType("STANDARD");
-        g.setOnSale(true);
+        g.setOnSale(1);
         // 在售 = 过审且上架：买家详情只给过审的货，只置 on_sale 的种子是一件「没审过就在卖」的货
         g.setAuditStatus("APPROVED");
         goodsMapper.insert(g);
@@ -133,8 +134,8 @@ class MerchantSelfOperatedFlowTest {
         var mine = merchantMapper.selectList(Wrappers.<ai.neargo.shop.merchant.entity.MchEntity>lambdaQuery()
                 .likeRight(ai.neargo.shop.merchant.entity.MchEntity::getName, "自营标测试-"));
         for (var m : mine) {
-            goodsMapper.delete(Wrappers.<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                    .eq(ai.neargo.shop.product.entity.PrdGoods::getEntityNo, m.getEntityNo()));
+            goodsMapper.delete(Wrappers.<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                    .eq(ai.neargo.shop.store.entity.PrdGoods::getEntityNo, m.getEntityNo()));
             merchantMapper.deleteById(m.getId());
         }
     }

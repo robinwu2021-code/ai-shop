@@ -9,10 +9,10 @@ import ai.neargo.shop.product.dto.CategoryVO;
 import ai.neargo.shop.product.dto.OpsCategoryVO;
 import ai.neargo.shop.store.entity.PrdCategory;
 import ai.neargo.shop.store.entity.PrdSpecUsage;
-import ai.neargo.shop.product.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.product.service.CategoryService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.cache.annotation.Cacheable;
@@ -229,7 +229,7 @@ public class CategoryServiceImpl implements CategoryService {
         int total = counts(categoryNo);
         Long onSale = goodsMapper.selectCount(Wrappers.<PrdGoods>lambdaQuery()
                 .eq(PrdGoods::getCategoryNo, categoryNo)
-                .eq(PrdGoods::getOnSale, true));
+                .eq(PrdGoods::getOnSale, 1));
         Long kids = categoryMapper.selectCount(Wrappers.<PrdCategory>lambdaQuery()
                 .eq(PrdCategory::getParentNo, categoryNo)
                 .eq(PrdCategory::getStatus, ACTIVE));

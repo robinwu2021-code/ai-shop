@@ -1,8 +1,8 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.service.ActivityPricingService;
@@ -104,7 +104,7 @@ class ActivityItemQuotaCommitTest {
         g.setEntityNo(entityNo);
         g.setTitle("限量测试货 " + seq);
         g.setType("STANDARD");
-        g.setOnSale(true);
+        g.setOnSale(1);
         g.setAuditStatus("APPROVED");
         DataScopeContext.executeWithoutScope(() -> goodsMapper.insert(g));
         return g.getGoodsNo();

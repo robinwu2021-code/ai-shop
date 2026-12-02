@@ -1,7 +1,8 @@
 package ai.neargo.shop.product.service;
 
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.product.policy.CategoryTemplates;
-import ai.neargo.shop.product.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdCategory;
 import ai.neargo.shop.product.dto.CategoryVO;
 import ai.neargo.shop.product.dto.OpsCategoryVO;
@@ -55,11 +56,11 @@ public interface CategoryService {
      * 虚拟商品是即时发放（INSTANT），两者履约方式不同。
      */
     java.util.Map<String, String> TEMPLATE_TO_TYPE = java.util.Map.of(
-            CategoryTemplates.TEMPLATE_STANDARD, PrdGoods.TYPE_NORMAL,
-            CategoryTemplates.TEMPLATE_FRESH, PrdGoods.TYPE_FRESH,
-            CategoryTemplates.TEMPLATE_SERVICE, PrdGoods.TYPE_SERVICE,
-            CategoryTemplates.TEMPLATE_VOUCHER, PrdGoods.TYPE_CARD,
-            CategoryTemplates.TEMPLATE_VIRTUAL, PrdGoods.TYPE_VIRTUAL);
+            CategoryTemplates.TEMPLATE_STANDARD, GoodsKinds.TYPE_NORMAL,
+            CategoryTemplates.TEMPLATE_FRESH, GoodsKinds.TYPE_FRESH,
+            CategoryTemplates.TEMPLATE_SERVICE, GoodsKinds.TYPE_SERVICE,
+            CategoryTemplates.TEMPLATE_VOUCHER, GoodsKinds.TYPE_CARD,
+            CategoryTemplates.TEMPLATE_VIRTUAL, GoodsKinds.TYPE_VIRTUAL);
 
     /** 平台端平铺列表。{@code showArchived=false} 时不返回已归档的。 */
     List<OpsCategoryVO> list(String keyword, String template, boolean showArchived);

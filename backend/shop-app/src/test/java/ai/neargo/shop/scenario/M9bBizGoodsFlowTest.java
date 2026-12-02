@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import ai.neargo.shop.support.TestStoreCategory;
@@ -46,10 +47,10 @@ class M9bBizGoodsFlowTest {
     private ObjectMapper json;
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.SkuMapper skuMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper skuMapper;
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
 
     @Autowired
     private ai.neargo.shop.store.mapper.GoodsMappers.GoodsRevisionMapper draftMapper;
@@ -139,11 +140,11 @@ class M9bBizGoodsFlowTest {
                 .andReturn().getResponse().getContentAsString();
         String goodsNo = json.readTree(body).get("data").get("goodsNo").asString();
 
-        java.util.List<ai.neargo.shop.product.entity.PrdSku> rows =
+        java.util.List<ai.neargo.shop.store.entity.PrdSku> rows =
                 ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                         skuMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                .<ai.neargo.shop.product.entity.PrdSku>lambdaQuery()
-                                .eq(ai.neargo.shop.product.entity.PrdSku::getGoodsNo, goodsNo)));
+                                .<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
+                                .eq(ai.neargo.shop.store.entity.PrdSku::getGoodsNo, goodsNo)));
         assertThat(rows).as("商品存下来了就该有 SKU 行").isNotEmpty();
 
         String nos = rows.get(0).getOptionValueNos();
@@ -1280,18 +1281,18 @@ class M9bBizGoodsFlowTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"onSale\":true}"))
                 .andExpect(jsonPath("$.code").value(0));
 
-        ai.neargo.shop.product.entity.PrdGoods g =
+        ai.neargo.shop.store.entity.PrdGoods g =
                 ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                         goodsMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                .<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                                .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo)));
+                                .<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                                .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo)));
         assertThat(g.getSpecGroups())
                 .as("上架＝编译点：快照文案要刷成当前平台文案")
                 .contains("特大包");
         var sku = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 skuMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                        .<ai.neargo.shop.product.entity.PrdSku>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdSku::getGoodsNo, goodsNo))).get(0);
+                        .<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdSku::getGoodsNo, goodsNo))).get(0);
         assertThat(sku.getOptionValues()).as("SKU 文案同步刷新").contains("特大包");
         assertThat(sku.getOptionValueNos()).as("身份不变 —— 改的是文案").contains(valueNo);
 
@@ -1487,13 +1488,13 @@ class M9bBizGoodsFlowTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.status").value("ON_SALE"));
 
-        ai.neargo.shop.product.entity.PrdGoods live =
+        ai.neargo.shop.store.entity.PrdGoods live =
                 ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                         goodsMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                .<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                                .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo)));
+                                .<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                                .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo)));
         assertThat(live.getTitle()).as("线上一个字节不动 —— 买家看到的还是旧版").isEqualTo("旧标题");
-        assertThat(live.getOnSale()).as("商品仍在架").isTrue();
+        assertThat(live.getOnSale()).as("商品仍在架").isEqualTo(1);
 
         var draft = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 draftMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
@@ -1548,13 +1549,13 @@ class M9bBizGoodsFlowTest {
                     .andExpect(jsonPath("$.data.status").value("ON_SALE"))
                     .andExpect(jsonPath("$.data.title").value("新标题"));
 
-            ai.neargo.shop.product.entity.PrdGoods live =
+            ai.neargo.shop.store.entity.PrdGoods live =
                     ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                             goodsMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                    .<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                                    .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo)));
+                                    .<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                                    .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo)));
             assertThat(live.getTitle()).isEqualTo("新标题");
-            assertThat(live.getOnSale()).as("换版不经过下架真空期").isTrue();
+            assertThat(live.getOnSale()).as("换版不经过下架真空期").isEqualTo(1);
             var draft = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                     draftMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
                             .<ai.neargo.shop.store.entity.PrdGoodsRevision>lambdaQuery()
@@ -1593,21 +1594,21 @@ class M9bBizGoodsFlowTest {
         mvc().perform(post("/biz/goods/" + goodsNo + "/publish")
                         .header("Authorization", "Bearer " + lastBiz))
                 .andExpect(jsonPath("$.code").value(0));
-        ai.neargo.shop.product.entity.PrdGoods live =
+        ai.neargo.shop.store.entity.PrdGoods live =
                 ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                         goodsMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                .<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                                .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo)));
+                                .<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                                .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo)));
         assertThat(live.getTitle()).as("审核期间线上继续卖旧版 —— 双版本的全部意义").isEqualTo("旧标题");
-        assertThat(live.getOnSale()).isTrue();
+        assertThat(live.getOnSale()).isEqualTo(1);
 
         approveGoods(goodsNo);
         live = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 goodsMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                        .<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo)));
+                        .<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo)));
         assertThat(live.getTitle()).as("过审即换版").isEqualTo("新标题");
-        assertThat(live.getOnSale()).as("换版后仍在售").isTrue();
+        assertThat(live.getOnSale()).as("换版后仍在售").isEqualTo(1);
     }
 
     @Test

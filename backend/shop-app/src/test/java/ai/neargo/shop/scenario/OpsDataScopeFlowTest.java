@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.merchant.violation.MchViolation;
@@ -14,7 +15,7 @@ import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.pay.entity.StlWithdraw;
 import ai.neargo.shop.pay.mapper.SettleMappers.WithdrawMapper;
-import ai.neargo.shop.product.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,7 +74,7 @@ class OpsDataScopeFlowTest {
     private WebApplicationContext context;
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
 
 
     @Autowired
@@ -835,8 +836,8 @@ class OpsDataScopeFlowTest {
     private String auditStatusOf(String goodsNo) {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 goodsMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                        .<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo)
+                        .<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo)
                         .last("limit 1")).getAuditStatus());
     }
 
@@ -844,10 +845,10 @@ class OpsDataScopeFlowTest {
     private void restoreGoods(String goodsNo, String auditStatus) {
         ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> {
             var g = goodsMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                    .<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                    .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo).last("limit 1"));
+                    .<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                    .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo).last("limit 1"));
             g.setAuditStatus(auditStatus);
-            g.setOnSale(true);
+            g.setOnSale(1);
             g.setAuditReason(null);
             return goodsMapper.updateById(g);
         });
@@ -856,8 +857,8 @@ class OpsDataScopeFlowTest {
     private String setAuditStatus(String goodsNo, String status) {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> {
             var g = goodsMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                    .<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                    .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo).last("limit 1"));
+                    .<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                    .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo).last("limit 1"));
             assertThat(g).as("种子商品 %s 不存在", goodsNo).isNotNull();
             String was = g.getAuditStatus();
             g.setAuditStatus(status);

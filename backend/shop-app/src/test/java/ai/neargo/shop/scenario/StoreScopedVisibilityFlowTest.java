@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import ai.neargo.shop.support.TestStoreCategory;
@@ -300,7 +301,7 @@ class StoreScopedVisibilityFlowTest {
     private ai.neargo.shop.user.mapper.UserMappers.UserMapper userMapper;
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
 
     @Autowired
     private ai.neargo.shop.store.mapper.CatalogMappers.StoreCategoryMapper storeCategoryMapper;
@@ -923,9 +924,9 @@ class StoreScopedVisibilityFlowTest {
 
     private boolean entityOnSale(String goodsNo) {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
-                Boolean.TRUE.equals(goodsMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                        .<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo)
+                Integer.valueOf(1).equals(goodsMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
+                        .<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo)
                         .last("limit 1")).getOnSale()));
     }
 

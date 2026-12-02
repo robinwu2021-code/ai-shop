@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
@@ -37,7 +38,7 @@ class ActivityScheduleTest {
     private ActivityService activityService;
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
 
     private static int seq = 5100;
 
@@ -163,13 +164,13 @@ class ActivityScheduleTest {
         String e = "M-ACT-" + (++seq);
         long now = System.currentTimeMillis();
         // 活动只能挂本主体自己的货（CampaignGoodsOwnershipTest）：G-9 要真的是这家的
-        ai.neargo.shop.product.entity.PrdGoods g = new ai.neargo.shop.product.entity.PrdGoods();
+        ai.neargo.shop.store.entity.PrdGoods g = new ai.neargo.shop.store.entity.PrdGoods();
         String g9 = "G-9-" + seq;
         g.setGoodsNo(g9);
         g.setEntityNo(e);
         g.setTitle("周三特价货");
         g.setType("STANDARD");
-        g.setOnSale(true);
+        g.setOnSale(1);
         g.setAuditStatus("APPROVED");
         ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> goodsMapper.insert(g));
         ActivityVO flash = activityService.save(e, new ActivityDraft(null, "周三特价", "CLEAR", null,

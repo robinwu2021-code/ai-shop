@@ -6,10 +6,10 @@ import ai.neargo.shop.food.dto.CreateMenuChannelBindingReq;
 import ai.neargo.shop.food.dto.UpdateMenuChannelBindingReq;
 import ai.neargo.shop.food.service.MenuChannelBindingService;
 import ai.neargo.shop.product.dto.GoodsPricingPolicyCommands;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.service.GoodsPricingPolicyService;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 
@@ -122,7 +122,6 @@ final class FoodChannelVerticalMenuFixture {
         sku.setSkuNo("VCS" + tag);
         sku.setGoodsNo(goods.getGoodsNo());
         sku.setVersion(0L);
-        sku.setLockedStock(0);
         sm.insert(sku);
         f.context
                 .getBean(GoodsPricingPolicyService.class)
@@ -611,7 +610,6 @@ final class FoodChannelVerticalMenuFixture {
         s.setSkuNo("VMS" + tag);
         s.setGoodsNo(g.getGoodsNo());
         s.setVersion(0L);
-        s.setLockedStock(0);
         sm.insert(s);
         f.context
                 .getBean(GoodsPricingPolicyService.class)

@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
@@ -12,11 +13,10 @@ import ai.neargo.shop.merchant.entity.MchQualification;
 import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
 import ai.neargo.shop.merchant.service.StoreFulfillmentService;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
 import org.springframework.beans.BeanUtils;
 import java.util.UUID;
-import ai.neargo.shop.product.mapper.ProductMappers;
 import ai.neargo.shop.spi.user.QualificationPort;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.dto.OrderVO;
@@ -65,9 +65,9 @@ class OfflinePayFlowTest {
     @Autowired
     private ObjectMapper json;
     @Autowired
-    private ProductMappers.GoodsMapper goodsMapper;
+    private GoodsMappers.GoodsMapper goodsMapper;
     @Autowired
-    private ProductMappers.SkuMapper skuMapper;
+    private GoodsMappers.SkuMapper skuMapper;
     @Autowired
     private MerchantMappers.MchStoreMapper storeMapper;
     @Autowired

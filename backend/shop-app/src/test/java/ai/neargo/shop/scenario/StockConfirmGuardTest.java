@@ -1,13 +1,14 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.product.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.entity.PrdStockLock;
 import ai.neargo.shop.store.entity.PrdStoreSku;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.mapper.StockLockSqlMapper;
 import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import ai.neargo.shop.product.port.StockPortImpl;
@@ -50,6 +51,8 @@ class StockConfirmGuardTest {
     @Autowired
     SkuMapper skuMapper;
     @Autowired
+    SkuSqlMapper skuSql;
+    @Autowired
     StockLockSqlMapper lockMapper;
     @Autowired
     StoreSkuSqlMapper storeStockMapper;
@@ -82,9 +85,8 @@ class StockConfirmGuardTest {
         return skuNo;
     }
 
-    private PrdSku load(String skuNo) {
-        return DataScopeContext.executeWithoutScope(() -> skuMapper.selectWithStock(
-                Wrappers.<PrdSku>lambdaQuery().eq(PrdSku::getSkuNo, skuNo)).getFirst());
+    private PrdStoreSku load(String skuNo) {
+        return DataScopeContext.executeWithoutScope(() -> skuSql.defaultBalances(List.of(skuNo)).getFirst());
     }
 
     private String lock(String skuNo, int qty) {
@@ -117,7 +119,7 @@ class StockConfirmGuardTest {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.STOCK_NOT_ENOUGH);
         assertThat(lockStatus(lockNo)).isEqualTo(ai.neargo.shop.product.policy.StockLockStates.LOCKED);
-        assertThat(load(skuNo).getStock()).isEqualTo(10);
+        assertThat(load(skuNo).getSellableQty()).isEqualTo(10);
     }
 
     @Test
@@ -127,9 +129,9 @@ class StockConfirmGuardTest {
         String lockNo = lock(skuNo, 3);
         stockPort.confirm(lockNo);
         assertThat(lockStatus(lockNo)).isEqualTo(ai.neargo.shop.product.policy.StockLockStates.CONFIRMED);
-        PrdSku after = load(skuNo);
-        assertThat(after.getStock()).isEqualTo(7);
-        assertThat(after.getLockedStock()).isZero();
+        PrdStoreSku after = load(skuNo);
+        assertThat(after.getSellableQty()).isEqualTo(7);
+        assertThat(after.getLockedQty()).isZero();
     }
 
     @Test
@@ -140,11 +142,11 @@ class StockConfirmGuardTest {
                 .as("改到锁定量以下 = 已经卖给买家的 5 件在账上只剩 3 件，那几单付款时扣不动")
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.CONFLICT);
-        assertThat(load(skuNo).getStock()).isEqualTo(10);
+        assertThat(load(skuNo).getSellableQty()).isEqualTo(10);
 
         // 恰好等于锁定量是合法的：可卖 0，锁着的那几单照样能确认
         stockPort.setOnHand(skuNo, null, 5, "OTHER");
-        assertThat(load(skuNo).getStock()).isEqualTo(5);
+        assertThat(load(skuNo).getSellableQty()).isEqualTo(5);
 
         // 不存在的 SKU 仍然是 404，不与上面混成一个错
         assertThatThrownBy(() -> stockPort.setOnHand("SKU-CG-NOPE", null, 1, "OTHER"))

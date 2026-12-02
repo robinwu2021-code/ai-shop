@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
@@ -282,7 +283,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 orderItemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
                         .eq(OrdItem::getSubOrderNo, subOrderNo)));
         return items.stream().anyMatch(
-                it -> ai.neargo.shop.product.entity.PrdGoods.TYPE_FRESH.equals(it.getCategoryType()));
+                it -> GoodsKinds.TYPE_FRESH.equals(it.getCategoryType()));
     }
 
     // ---------------------------------------------------------------- C 端

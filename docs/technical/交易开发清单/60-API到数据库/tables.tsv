@@ -226,7 +226,7 @@ lgs_kd100_sub_attempt	主库（旧表）		是		1	Kd100SubAttemptMapper
 lgs_waybill	主库（旧表）		是		33	ShipmentMapper, WaybillMapper
 lgs_waybill_node	主库（旧表）		是		27	ShipmentTraceMapper, WaybillNodeMapper
 lnk_short	主库（旧表）		是	是	1	ShortLinkMapper
-mbr_favorite	会员营销库（旧表）		是		3	GoodsFavoriteMapper
+mbr_favorite	会员营销库（旧表）		是	是	3	GoodsFavoriteMapper
 mbr_guest_registration	主库（旧表）		是	是	10	MemberGuestRegistrationMapper
 mbr_identity_ticket	主库（旧表）		是		19	MemberIdentityTicketMapper
 mbr_level_rule	主库（旧表）			是	25	SettingMapper
@@ -419,7 +419,7 @@ pmt_user_coupon	主库（旧表）		是		3	UserCouponMapper
 prd_catalog_item	设计（n_trade_full）	是			69	CatalogItemMapper
 prd_category	设计（n_trade_full）	是			132	CategoryMapper
 prd_fulfillment_requirement	设计（n_trade_full）	是			4	FulfillmentRequirementMapper
-prd_goods	设计（n_trade_full）	是	是		346	GoodsMapper
+prd_goods	设计（n_trade_full）	是			346	GoodsMapper
 prd_goods_revision	设计（n_trade_full）	是		是	27	GoodsRevisionMapper, GoodsRevisionSqlMapper
 prd_sellable_rule	设计（n_trade_full）	是			9	SellableRuleMapper
 prd_service_definition	设计（n_trade_full）	是	是	是	23	ServiceDefinitionMapper, ServiceDefinitionSqlMapper
@@ -436,7 +436,7 @@ prd_store_category	设计（n_trade_full）	是		是	34	StoreCategoryMapper, Sto
 prd_store_sku	设计（n_trade_full）	是	是	是	197	SkuSqlMapper, StoreSkuMapper, StoreSkuSqlMapper
 prd_store_stock_sync	主库（旧表）		是		9	StoreStockSyncMapper
 prd_topic	会员营销库（旧表）		是		5	TopicMapper
-prd_topic_goods	会员营销库（旧表）		是		7	TopicGoodsMapper
+prd_topic_goods	会员营销库（旧表）		是	是	7	TopicGoodsMapper
 prn_action_log	主库（旧表）		是		44	PrnActionLogMapper
 prn_agent	主库（旧表）		是		20	PrnAgentMapper
 prn_attempt	主库（旧表）		是		44	AttemptMapper

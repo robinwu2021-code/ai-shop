@@ -1,11 +1,11 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import org.springframework.jdbc.core.JdbcTemplate;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers;
+import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.service.CartService;
 import org.junit.jupiter.api.AfterEach;
@@ -43,18 +43,18 @@ class CartStockGuardFlowTest {
     @Autowired
     private CartService cartService;
     @Autowired
-    private ProductMappers.SkuMapper skuMapper;
+    private GoodsMappers.SkuMapper skuMapper;
     @Autowired
     private ai.neargo.shop.product.mapper.StoreSkuSqlMapper storeSkus;
     @Autowired
     private StockPort stockPort;
     @Autowired
-    private ProductMappers.GoodsMapper goodsMapper;
+    private GoodsMappers.GoodsMapper goodsMapper;
 
     private static int seq = 0;
 
     /** 本条用例建的商品与 SKU —— 跑完要删，见 {@link #cleanUp} */
-    private final List<ai.neargo.shop.product.entity.PrdGoods> createdGoods = new java.util.ArrayList<>();
+    private final List<ai.neargo.shop.store.entity.PrdGoods> createdGoods = new java.util.ArrayList<>();
     private final List<PrdSku> createdSkus = new java.util.ArrayList<>();
 
     /**
@@ -106,12 +106,12 @@ class CartStockGuardFlowTest {
          * 购物车就会走「该商品已下架」分支、available 固定为 0 —— 那样断言红了
          * 也证明不了什么，是 fixture 不全而不是逻辑错。
          */
-        ai.neargo.shop.product.entity.PrdGoods g = new ai.neargo.shop.product.entity.PrdGoods();
+        ai.neargo.shop.store.entity.PrdGoods g = new ai.neargo.shop.store.entity.PrdGoods();
         g.setGoodsNo(s.getGoodsNo());
         g.setEntityNo(s.getEntityNo());
         g.setTitle("加购库存测试货 " + seq);
         g.setType("STANDARD");
-        g.setOnSale(true);
+        g.setOnSale(1);
         g.setAuditStatus("APPROVED");
         DataScopeContext.executeWithoutScope(() -> goodsMapper.insert(g));
         createdGoods.add(g);
@@ -223,7 +223,7 @@ class CartStockGuardFlowTest {
         cartService.add("G-CS", skuNo, 1);
         // 加购之后商家下架这件
         var g = createdGoods.get(createdGoods.size() - 1);
-        g.setOnSale(false);
+        g.setOnSale(0);
         DataScopeContext.executeWithoutScope(() -> goodsMapper.updateById(g));
 
         var line = cartService.list().stream().filter(i -> skuNo.equals(i.skuNo())).findFirst().orElseThrow();

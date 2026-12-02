@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.support.TestStoreCategory;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.support.CashReceiptFixture;
@@ -434,7 +435,7 @@ class BizDashboardAndReviewFlowTest {
     }
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapperForGroup;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapperForGroup;
 
     /**
      * 把这件货挂到一个**在跑的团购活动**上，成团价 {@code groupPriceMinor}。

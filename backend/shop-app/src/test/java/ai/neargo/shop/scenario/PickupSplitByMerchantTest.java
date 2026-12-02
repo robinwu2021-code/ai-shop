@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.community.entity.CmtCommunity;
 import ai.neargo.shop.community.entity.CmtPickupPoint;
@@ -42,7 +43,7 @@ class PickupSplitByMerchantTest {
     @Autowired
     private ai.neargo.shop.community.mapper.CommunityMappers.PickupPointMapper pickupMapper;
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
     @Autowired
     private ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper storeMapper;
 
@@ -60,8 +61,8 @@ class PickupSplitByMerchantTest {
     /** 这件货是哪家商家的默认门店 —— 自提点挂门店，不挂主体（V16 起） */
     private String storeOf(String goodsNo) {
         String entityNo = DataScopeContext.executeWithoutScope(() -> goodsMapper.selectOne(
-                Wrappers.<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo)
+                Wrappers.<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo)
                         .last("limit 1"))).getEntityNo();
         var store = DataScopeContext.executeWithoutScope(() -> storeMapper.selectOne(
                 Wrappers.<ai.neargo.shop.merchant.entity.MchStore>lambdaQuery()

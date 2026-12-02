@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.review.impl;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.product.review.ReviewService;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -52,7 +53,7 @@ public class ReviewServiceImpl implements ReviewService {
     private final ai.neargo.shop.spi.user.MerchantRatingPort ratingPort;
     /** 只用来把 entityNo 换成店名 —— 裁决台上一列 M0001 谁也认不出是哪家 */
     private final ai.neargo.shop.spi.user.MerchantQueryPort merchantPort;
-    private final ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private final ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
     private final ai.neargo.shop.event.OutboxEventBus eventBus;
     private final ObjectMapper json;
 
@@ -61,7 +62,7 @@ public class ReviewServiceImpl implements ReviewService {
                              UserQueryPort userPort,
                              ai.neargo.shop.spi.user.MerchantRatingPort ratingPort,
                              ai.neargo.shop.spi.user.MerchantQueryPort merchantPort,
-                             ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper,
+                             ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper,
                              ai.neargo.shop.event.OutboxEventBus eventBus,
                              ObjectMapper json) {
         this.reviewMapper = reviewMapper;
@@ -649,8 +650,8 @@ public class ReviewServiceImpl implements ReviewService {
         }
         var agg = aggregate(Wrappers.<RvwReview>lambdaQuery().eq(RvwReview::getGoodsNo, goodsNo));
         var g = DataScopeContext.executeWithoutScope(() ->
-                goodsMapper.selectOne(Wrappers.<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo)
+                goodsMapper.selectOne(Wrappers.<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo)
                         .last("limit 1")));
         if (g == null) {
             return;

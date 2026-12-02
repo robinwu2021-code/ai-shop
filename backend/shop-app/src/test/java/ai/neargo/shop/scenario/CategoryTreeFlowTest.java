@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.support.TestStoreCategory;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
@@ -91,10 +92,10 @@ class CategoryTreeFlowTest {
     private ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper categoryMapper;
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.SkuMapper skuMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper skuMapper;
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
 
 
     private MockMvc mvc() {
@@ -1524,11 +1525,11 @@ class CategoryTreeFlowTest {
          * 万一 resolveValueNos 没解出编号（快照里没有 valueNo），
          * 在用检查根本没东西可查，测试绿得毫无意义。
          */
-        java.util.List<ai.neargo.shop.product.entity.PrdSku> rows =
+        java.util.List<ai.neargo.shop.store.entity.PrdSku> rows =
                 ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                         skuMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                .<ai.neargo.shop.product.entity.PrdSku>lambdaQuery()
-                                .eq(ai.neargo.shop.product.entity.PrdSku::getGoodsNo, goodsNo)));
+                                .<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
+                                .eq(ai.neargo.shop.store.entity.PrdSku::getGoodsNo, goodsNo)));
         org.assertj.core.api.Assertions.assertThat(rows).isNotEmpty();
         org.assertj.core.api.Assertions.assertThat(rows.get(0).getOptionValueNos())
                 .as("SKU 快照必须真的带上这个值编号 —— 在用检查查的就是它")
@@ -1722,16 +1723,16 @@ class CategoryTreeFlowTest {
                         .content("{\"intoValueNo\":\"" + keepNo + "\",\"fromValueNos\":[\"" + loserNo + "\"]}"))
                 .andExpect(jsonPath("$.code").value(0));
 
-        ai.neargo.shop.product.entity.PrdGoods g =
+        ai.neargo.shop.store.entity.PrdGoods g =
                 ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                         goodsMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                .<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                                .eq(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, goodsNo)));
-        java.util.List<ai.neargo.shop.product.entity.PrdSku> skus =
+                                .<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                                .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, goodsNo)));
+        java.util.List<ai.neargo.shop.store.entity.PrdSku> skus =
                 ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                         skuMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                .<ai.neargo.shop.product.entity.PrdSku>lambdaQuery()
-                                .eq(ai.neargo.shop.product.entity.PrdSku::getGoodsNo, goodsNo)));
+                                .<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
+                                .eq(ai.neargo.shop.store.entity.PrdSku::getGoodsNo, goodsNo)));
 
         // 身份一：SKU 快照（现状就会改，这条是防退化）
         org.assertj.core.api.Assertions.assertThat(skus.get(0).getOptionValueNos())

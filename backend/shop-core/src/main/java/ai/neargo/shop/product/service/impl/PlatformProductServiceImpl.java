@@ -10,10 +10,12 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.dto.OpsSkuDetailVO;
 import ai.neargo.shop.product.dto.OpsSpecTemplateVO;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdStoreSku;
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.service.CategoryService;
 import ai.neargo.shop.product.service.OpsGoodsAuditService;
 import ai.neargo.shop.product.service.OpsGoodsGovernService;
@@ -62,6 +64,7 @@ public class PlatformProductServiceImpl implements PlatformProductService {
     private static final String REJECTED = "REJECTED";
 
     private final SkuMapper skuMapper;
+    private final SkuSqlMapper skuSql;
     private final GoodsMapper goodsMapper;
     private final SpecTemplateBook templateBook;
     private final OpsGoodsAuditService goodsAudit;
@@ -70,7 +73,7 @@ public class PlatformProductServiceImpl implements PlatformProductService {
     private final CategoryService categoryService;
     private final ObjectMapper json;
 
-    public PlatformProductServiceImpl(SkuMapper skuMapper, GoodsMapper goodsMapper,
+    public PlatformProductServiceImpl(SkuMapper skuMapper, SkuSqlMapper skuSql, GoodsMapper goodsMapper,
                                       SpecTemplateBook templateBook,
                                       OpsGoodsAuditService goodsAudit,
                                       OpsGoodsGovernService goodsGovern,
@@ -78,6 +81,7 @@ public class PlatformProductServiceImpl implements PlatformProductService {
                                       CategoryService categoryService,
                                       ObjectMapper json) {
         this.skuMapper = skuMapper;
+        this.skuSql = skuSql;
         this.goodsMapper = goodsMapper;
         this.templateBook = templateBook;
         this.goodsAudit = goodsAudit;
@@ -263,8 +267,8 @@ public class PlatformProductServiceImpl implements PlatformProductService {
         switch (status) {
             case "PENDING", AUDITING -> w.eq(PrdGoods::getAuditStatus, AUDITING);
             case REJECTED -> w.eq(PrdGoods::getAuditStatus, REJECTED);
-            case "ON_SALE" -> w.eq(PrdGoods::getAuditStatus, "APPROVED").eq(PrdGoods::getOnSale, true);
-            case "OFF_SALE" -> w.eq(PrdGoods::getAuditStatus, "APPROVED").eq(PrdGoods::getOnSale, false);
+            case "ON_SALE" -> w.eq(PrdGoods::getAuditStatus, "APPROVED").eq(PrdGoods::getOnSale, 1);
+            case "OFF_SALE" -> w.eq(PrdGoods::getAuditStatus, "APPROVED").eq(PrdGoods::getOnSale, 0);
             // 认不出的状态值**不静默放行**：放行的话筛选看着生效、结果是全量，
             // 而「筛错了」与「这个状态下正好有这么多」在只看行数时一模一样
             default -> w.eq(PrdGoods::getAuditStatus, "__NONE__");
@@ -319,8 +323,11 @@ public class PlatformProductServiceImpl implements PlatformProductService {
                         ai.neargo.shop.product.dto.OpsCategoryVO::name, (a, b) -> a));
 
         List<OpsSkuDetailVO> out = new ArrayList<>();
-        DataScopeContext.executeWithoutScope(() -> skuMapper.withStock(anchors));
+        // 默认库存行：主体池优先、其次所属门店（与买家列表、下单取价同一条 SQL）；没有库存行按 0
+        Map<String, Map<String, PrdStoreSku>> balances =
+                DataScopeContext.executeWithoutScope(() -> skuSql.defaultBalancesByEntity(anchors));
         for (PrdSku s : anchors) {
+            PrdStoreSku balance = balances.getOrDefault(s.getEntityNo(), Map.of()).get(s.getSkuNo());
             PrdGoods g = goodsByNo.get(s.getGoodsNo());
             Map<String, String> titleI18n = readMap(g == null ? null : g.getTitleI18n());
             var brief = g == null ? null : merchants.get(g.getEntityNo());
@@ -334,7 +341,7 @@ public class PlatformProductServiceImpl implements PlatformProductService {
                     g == null || g.getCategoryNo() == null ? null : categoryNames.get(g.getCategoryNo()),
                     statusOf(g),
                     pricesBySku.getOrDefault(s.getSkuNo(), Map.of()),
-                    nz(s.getStock()), nz(s.getPresaleQuota()), nz(s.getSoldCount()),
+                    balance == null ? 0 : nz(balance.getSellableQty()), nz(s.getPresaleQuota()), nz(s.getSoldCount()),
                     iso(s.getCutoffAt()), iso(s.getArriveAt()), iso(s.getCreatedAt()),
                     g == null ? null : g.getAuditReason()));
         }
@@ -353,7 +360,7 @@ public class PlatformProductServiceImpl implements PlatformProductService {
         if (REJECTED.equals(g.getAuditStatus())) {
             return REJECTED;
         }
-        return Boolean.TRUE.equals(g.getOnSale()) ? "ON_SALE" : "OFF_SALE";
+        return Integer.valueOf(1).equals(g.getOnSale()) ? "ON_SALE" : "OFF_SALE";
     }
 
     private String writeJson(Object v) {

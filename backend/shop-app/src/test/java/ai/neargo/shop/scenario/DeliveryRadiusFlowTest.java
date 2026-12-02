@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -8,8 +9,7 @@ import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
 import ai.neargo.shop.merchant.service.StoreFulfillmentService;
 import ai.neargo.shop.merchant.service.StoreFulfillmentService.ChannelCmd;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.mapper.ProductMappers;
+import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.user.entity.UsrAddress;
 import ai.neargo.shop.user.mapper.UserMappers;
@@ -69,7 +69,7 @@ class DeliveryRadiusFlowTest {
     private StoreFulfillmentService fulfillmentService;
 
     @Autowired
-    private ProductMappers.GoodsMapper goodsMapper;
+    private GoodsMappers.GoodsMapper goodsMapper;
 
     /*
      * **物理删除，不能用 mapper.delete。**

@@ -31,8 +31,7 @@ import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.numbering.store.JdbcDocumentNumberRepository;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.port.GoodsPricingPolicyPortImpl;
 import ai.neargo.shop.product.service.impl.GoodsPricingPolicyServiceImpl;
 import ai.neargo.shop.spi.invoice.InvoicePort;
@@ -919,12 +918,12 @@ class StoreOrderMysqlTest {
     }
 
     @Configuration
-    @MapperScan(basePackageClasses = {OrderMapper.class, GoodsMapper.class, SysOutboxMapper.class},
+    @MapperScan(basePackageClasses = {OrderMapper.class, SkuSqlMapper.class, SysOutboxMapper.class},
             markerInterface = BaseMapper.class,
             sqlSessionFactoryRef = "sqlSessionFactory")
     @MapperScan(basePackageClasses = PosActivitySaleMapper.class, annotationClass = org.apache.ibatis.annotations.Mapper.class,
             sqlSessionFactoryRef = "sqlSessionFactory")
-    // 门店交易库生成的商品 Mapper（定价策略服务用），按全限定名起 bean 名，不与旧 ProductMappers 同名冲突
+    // 门店交易库生成的商品 Mapper（定价策略服务用），按全限定名起 bean 名，不与其他模块的同名 Mapper 冲突
     @MapperScan(basePackageClasses = ai.neargo.shop.store.mapper.GoodsMappers.class,
             markerInterface = ai.neargo.shop.common.config.ProductTableMapper.class, sqlSessionFactoryRef = "sqlSessionFactory",
             nameGenerator = org.springframework.context.annotation.FullyQualifiedAnnotationBeanNameGenerator.class)

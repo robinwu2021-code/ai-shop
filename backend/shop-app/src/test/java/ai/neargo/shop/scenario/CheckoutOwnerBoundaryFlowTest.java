@@ -283,7 +283,7 @@ class CheckoutOwnerBoundaryFlowTest extends CheckoutFlowFixture {
             String statement = ((MappedStatement) invocation.getArgs()[0]).getId();
             boolean pricing =
                     enabled
-                            && statement.endsWith("ProductMappers$SkuMapper.selectList")
+                            && statement.endsWith("GoodsMappers$SkuMapper.selectList")
                             && Arrays.stream(Thread.currentThread().getStackTrace())
                                     .anyMatch(
                                             frame ->

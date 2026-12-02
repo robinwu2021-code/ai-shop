@@ -14,7 +14,7 @@ import lombok.Setter;
  *
  * <p>⚠️ <b>{@link #booked} 绝不能用「先查再改」维护。</b> 占位必须是一条
  * 带条件的 UPDATE，靠影响行数判断成败 —— 与库存锁定
- * （{@code ProductMappers.SkuMapper.lockStock}）是同一套手法，同一个理由：
+ * （{@code StoreSkuSqlMapper.lockStock}）是同一套手法，同一个理由：
  * 两个买家同时抢最后一个名额时，先查再改必然两个都成功。
  */
 @Getter

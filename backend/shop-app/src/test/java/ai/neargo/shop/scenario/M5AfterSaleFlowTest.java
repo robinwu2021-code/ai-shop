@@ -1,10 +1,12 @@
 package ai.neargo.shop.scenario;
 
+import java.util.List;
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.pay.StubSplitGateway;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers;
+import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.support.CashReceiptFixture;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
@@ -75,7 +77,9 @@ class M5AfterSaleFlowTest {
 
     /** 直接读实存用 —— 断言不该经过任何会顺手改数的接口。 */
     @Autowired
-    private ProductMappers.SkuMapper skuMapper;
+    private GoodsMappers.SkuMapper skuMapper;
+    @Autowired
+    private SkuSqlMapper skuSql;
 
     @Autowired
     private ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper entityMapperForFunds;
@@ -1040,9 +1044,8 @@ class M5AfterSaleFlowTest {
     /** 直接读库里的实存 —— 这一条断言不该经过任何会顺手改数的接口。 */
     private int stockOf(String skuNo) {
         return DataScopeContext.executeWithoutScope(() ->
-                skuMapper.selectList(Wrappers.<PrdSku>lambdaQuery()
-                                .eq(PrdSku::getSkuNo, skuNo))
-                        .stream().mapToInt(PrdSku::getStock).max().orElse(0));
+                skuSql.defaultBalances(List.of(skuNo))
+                        .stream().mapToInt(b -> b.getSellableQty() == null ? 0 : b.getSellableQty()).max().orElse(0));
     }
 
     private boolean containsOrder(JsonNode rows, String orderNo, String afterSaleKey, String afterSaleNo) {

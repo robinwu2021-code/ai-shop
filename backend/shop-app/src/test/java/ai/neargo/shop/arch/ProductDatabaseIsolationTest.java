@@ -112,7 +112,7 @@ class ProductDatabaseIsolationTest {
             }
         }
         Pattern productImport = Pattern.compile(
-                "^import ai\\.neargo\\.shop\\.product\\.(?:review\\.)?(?:mapper|entity|legacy)\\.([\\w.]+);", Pattern.MULTILINE);
+                "^import ai\\.neargo\\.shop\\.product\\.(?:review\\.|topic\\.|favorite\\.)?(?:mapper|entity|legacy)\\.([\\w.]+);", Pattern.MULTILINE);
         for (String module : List.of("backend", "backend-plugins")) {
             for (Path file : javaFiles(ROOT.resolve(module))) {
                 String path = file.toString().replace('\\', '/');
@@ -125,7 +125,8 @@ class ProductDatabaseIsolationTest {
                 }
             }
         }
-        assertThat(mappers).as("一个 Mapper 都没扫到 —— 路径错了").isGreaterThan(20);
+        // 只防「路径写错、一个都没扫到」：旧 ProductMappers 删掉后商品包里剩 19 个（D6），门槛不跟着精确数走
+        assertThat(mappers).as("一个 Mapper 都没扫到 —— 路径错了").isGreaterThan(10);
 
         if (Boolean.getBoolean("product.isolation.record")) {
             Files.writeString(BASELINE, "# 商品领域不访问旧库：现状违规（只许减少）。由 ProductDatabaseIsolationTest 用 "

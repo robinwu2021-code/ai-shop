@@ -1,13 +1,13 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.PayModes;
 import ai.neargo.shop.merchant.entity.MchQualification;
 import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
 import ai.neargo.shop.store.entity.PrdCategory;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.mapper.ProductMappers;
+import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.product.service.PayModeService;
 import ai.neargo.shop.spi.user.QualificationPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -43,7 +43,7 @@ class PayModeResolveFlowTest {
     @Autowired
     private PayModeService payModeService;
     @Autowired
-    private ProductMappers.GoodsMapper goodsMapper;
+    private GoodsMappers.GoodsMapper goodsMapper;
     @Autowired
     private ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper categoryMapper;
     @Autowired

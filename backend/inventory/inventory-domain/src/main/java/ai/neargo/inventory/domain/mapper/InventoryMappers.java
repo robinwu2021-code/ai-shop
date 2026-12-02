@@ -50,7 +50,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 /**
- * 进销存域的 Mapper 集合（形状与 {@code SettleMappers} / {@code ProductMappers} 一致： 一域一个 final class，里面是嵌套接口）。
+ * 进销存域的 Mapper 集合（形状与 {@code SettleMappers} / {@code GoodsMappers} 一致： 一域一个 final class，里面是嵌套接口）。
  *
  * <p><b>它们绑的是另一个 SqlSessionFactory</b>（{@code invSqlSessionFactory}）—— 平台的全局 {@code @MapperScan} 已把
  * {@code ai.neargo.shop.inventory} 排除。 两头夹，少一头 {@code inv_*} 的查询就会打到平台库上。

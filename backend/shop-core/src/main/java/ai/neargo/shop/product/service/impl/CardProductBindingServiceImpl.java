@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -7,10 +8,10 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.dto.CardProductBindingView;
 import ai.neargo.shop.product.dto.ProductEntitlementBinding;
 import ai.neargo.shop.product.entitlement.CardProductBindingWriter;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.service.CardProductBindingService;
 import ai.neargo.shop.spi.entitlement.EntitlementCatalogPort;
 import ai.neargo.shop.spi.entitlement.EntitlementCatalogPort.ReferenceQuery;
@@ -47,7 +48,7 @@ public class CardProductBindingServiceImpl implements CardProductBindingService 
         var product = DataScopeContext.executeWithoutScope(() -> goods.selectOne(Wrappers.<PrdGoods>lambdaQuery().eq(PrdGoods::getTenantNo, ctx.tenantNo())
                 .eq(PrdGoods::getEntityNo, entity).eq(PrdGoods::getGoodsNo, c.goodsNo())));
         if (product == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        if (!PrdGoods.TYPE_CARD.equals(product.getType())) throw BizException.of(ErrorCode.CONFLICT);
+        if (!GoodsKinds.TYPE_CARD.equals(product.getType())) throw BizException.of(ErrorCode.CONFLICT);
         String market = merchants.marketOf(entity);
         var sku = DataScopeContext.executeWithoutScope(() -> skus.selectOne(Wrappers.<PrdSku>lambdaQuery().eq(PrdSku::getTenantNo, ctx.tenantNo())
                 .eq(PrdSku::getEntityNo, entity).eq(PrdSku::getGoodsNo, c.goodsNo()).eq(PrdSku::getSkuNo, c.skuNo())

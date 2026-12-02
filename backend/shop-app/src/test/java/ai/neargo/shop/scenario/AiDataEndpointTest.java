@@ -1,5 +1,7 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
+import ai.neargo.shop.product.policy.GoodsKinds;
 import org.springframework.jdbc.core.JdbcTemplate;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
@@ -8,10 +10,9 @@ import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 
 import ai.neargo.shop.portal.internal.AiDataEndpoint;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.entity.PrdStoreSku;
-import ai.neargo.shop.product.mapper.ProductMappers;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -70,9 +71,9 @@ class AiDataEndpointTest {
     @Autowired
     private AfterSaleMapper afterSaleMapper;
     @Autowired
-    private ProductMappers.SkuMapper skuMapper;
+    private GoodsMappers.SkuMapper skuMapper;
     @Autowired
-    private ProductMappers.GoodsMapper goodsMapper;
+    private GoodsMappers.GoodsMapper goodsMapper;
     @Autowired
     private ai.neargo.shop.product.mapper.StoreSkuSqlMapper storeStockMapper;
 
@@ -409,10 +410,10 @@ class AiDataEndpointTest {
         g.setGoodsNo(goodsNo);
         g.setEntityNo(c.merchantNo);
         g.setTitle(title);
-        g.setType(PrdGoods.TYPE_NORMAL);
+        g.setType(GoodsKinds.TYPE_NORMAL);
         g.setCategoryNo("CAT210");
         g.setSales(0);
-        g.setOnSale(true);
+        g.setOnSale(1);
         goodsMapper.insert(g);
         PrdSku s = new PrdSku();
         s.setSkuNo(goodsNo + "S1");

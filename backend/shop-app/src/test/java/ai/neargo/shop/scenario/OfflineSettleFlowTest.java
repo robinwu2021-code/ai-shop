@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -10,8 +11,7 @@ import ai.neargo.shop.merchant.entity.MchQualification;
 import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
 import ai.neargo.shop.merchant.service.StoreFulfillmentService;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.mapper.ProductMappers;
+import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.pay.SettleService;
 import ai.neargo.shop.pay.entity.StlBill;
 import ai.neargo.shop.pay.entity.StlPayment;
@@ -84,7 +84,7 @@ class OfflineSettleFlowTest {
     @Autowired
     private StoreOrderMapper subOrderMapper;
     @Autowired
-    private ProductMappers.GoodsMapper goodsMapper;
+    private GoodsMappers.GoodsMapper goodsMapper;
     @Autowired
     private MerchantMappers.MchStoreMapper storeMapper;
     @Autowired

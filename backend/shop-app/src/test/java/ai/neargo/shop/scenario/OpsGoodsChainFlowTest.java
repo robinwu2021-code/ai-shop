@@ -1,10 +1,10 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -110,7 +110,7 @@ class OpsGoodsChainFlowTest {
         g.setTitle("全链路探针");
         g.setType("GOODS");
         g.setAuditStatus(auditStatus);
-        g.setOnSale(onSale);
+        g.setOnSale(onSale ? 1 : 0);
         g.setDeleted(0);
         DataScopeContext.executeWithoutScope(() -> goodsMapper.insert(g));
         return g.getId();
@@ -123,7 +123,6 @@ class OpsGoodsChainFlowTest {
         s.setEntityNo("E-GCHAIN-PROBE");
         s.setMarket("CN");
         s.setPrice(100L);
-        s.setStock(0);
         s.setDeleted(0);
         DataScopeContext.executeWithoutScope(() -> skuMapper.insert(s));
         return s.getId();

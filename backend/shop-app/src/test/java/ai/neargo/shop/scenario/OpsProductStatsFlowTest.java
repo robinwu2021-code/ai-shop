@@ -1,8 +1,8 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -126,7 +126,6 @@ class OpsProductStatsFlowTest {
         sku.setBarcode(barcode);
         sku.setMerchantSkuCode(code);
         sku.setPrice(100L);
-        sku.setStock(0);
         sku.setDeleted(0);
         DataScopeContext.executeWithoutScope(() -> skuMapper.insert(sku));
         return sku.getId();

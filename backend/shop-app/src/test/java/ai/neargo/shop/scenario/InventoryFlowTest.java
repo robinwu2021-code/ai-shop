@@ -5,9 +5,9 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.event.SysOutboxMapper;
 import ai.neargo.shop.invbridge.InventoryBackfillService;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.inventory.domain.entity.InvOutbox;
 import ai.neargo.inventory.domain.mapper.InventoryMappers.OutboxMapper;
 import ai.neargo.inventory.domain.service.InventoryEventSink;
@@ -62,7 +62,7 @@ class InventoryFlowTest {
     @Autowired
     SkuMapper skuMapper;
     @Autowired
-    ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
     @Autowired
     InventoryAclService acl;
     @Autowired

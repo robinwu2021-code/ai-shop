@@ -6,12 +6,12 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.GoodsVO;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdTopic;
-import ai.neargo.shop.product.entity.PrdTopicGoods;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.TopicGoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.TopicMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.product.topic.entity.PrdTopic;
+import ai.neargo.shop.product.topic.entity.PrdTopicGoods;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.product.topic.mapper.TopicMappers.TopicGoodsMapper;
+import ai.neargo.shop.product.topic.mapper.TopicMappers.TopicMapper;
 import ai.neargo.shop.product.service.GoodsService;
 import ai.neargo.shop.product.service.TopicService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -145,7 +145,7 @@ public class TopicServiceImpl implements TopicService {
                 : DataScopeContext.executeWithoutScope(() -> goodsMapper.selectList(
                         Wrappers.<PrdGoods>lambdaQuery()
                                 .in(PrdGoods::getGoodsNo, want)
-                                .eq(PrdGoods::getOnSale, true)
+                                .eq(PrdGoods::getOnSale, 1)
                                 .eq(PrdGoods::getAuditStatus, APPROVED)))
                 .stream().collect(Collectors.toMap(PrdGoods::getGoodsNo, Function.identity(), (a, b) -> a));
         for (String no : want) {

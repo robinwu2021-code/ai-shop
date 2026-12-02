@@ -7,10 +7,10 @@ import ai.neargo.inventory.domain.mapper.InventoryMappers.ItemMapper;
 import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.service.StockPostingService;
 import ai.neargo.shop.product.dto.GoodsPricingPolicyCommands;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.service.GoodsPricingPolicyService;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
@@ -101,8 +101,6 @@ final class FoodComplexDishNativeScenario {
         s.setGoodsNo(goodsNo);
         s.setPrice(price);
         s.setOriginPrice(price);
-        s.setStock(100);
-        s.setLockedStock(0);
         s.setVersion(0L);
         sm.insert(s);
         put(

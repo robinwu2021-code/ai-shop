@@ -1,11 +1,11 @@
 package ai.neargo.shop.product.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.entity.PrdStoreSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import ai.neargo.shop.product.service.AiGoodsService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -42,7 +42,7 @@ public class AiGoodsServiceImpl implements AiGoodsService {
     public List<GoodsRow> cumulativeRanking(String merchantNo, String storeNo, boolean ascending, int limit) {
         List<PrdGoods> goods = DataScopeContext.executeWithoutScope(() -> goodsMapper.selectList(
                 Wrappers.<PrdGoods>lambdaQuery().eq(PrdGoods::getEntityNo, merchantNo)
-                        .eq(PrdGoods::getOnSale, true)));
+                        .eq(PrdGoods::getOnSale, 1)));
         Comparator<PrdGoods> bySales = Comparator.comparingInt(g -> g.getSales() == null ? 0 : g.getSales());
         if (!ascending) {
             bySales = bySales.reversed();
@@ -98,7 +98,7 @@ public class AiGoodsServiceImpl implements AiGoodsService {
     public List<SkuRow> lowStock(String merchantNo, String storeNo, int threshold, int limit) {
         Map<String, PrdGoods> onSale = DataScopeContext.executeWithoutScope(() -> goodsMapper.selectList(
                         Wrappers.<PrdGoods>lambdaQuery().eq(PrdGoods::getEntityNo, merchantNo)
-                                .eq(PrdGoods::getOnSale, true)))
+                                .eq(PrdGoods::getOnSale, 1)))
                 .stream().collect(Collectors.toMap(PrdGoods::getGoodsNo, g -> g, (a, b) -> a));
         if (onSale.isEmpty()) {
             return List.of();
@@ -128,13 +128,13 @@ public class AiGoodsServiceImpl implements AiGoodsService {
         long max = skus.stream().mapToLong(s -> nz(s.getPrice())).max().orElse(0);
         long total = skus.stream().mapToLong(s -> stock.getOrDefault(s.getSkuNo(), 0L)).sum();
         return new GoodsRow(g.getGoodsNo(), g.getTitle(), g.getCover(), min, max, total,
-                g.getSales() == null ? 0 : g.getSales(), Boolean.TRUE.equals(g.getOnSale()));
+                g.getSales() == null ? 0 : g.getSales(), Integer.valueOf(1).equals(g.getOnSale()));
     }
 
     private static SkuRow skuRow(PrdSku s, PrdGoods g, Map<String, Long> stock) {
         return new SkuRow(s.getSkuNo(), s.getGoodsNo(), g == null ? null : g.getTitle(), s.getSpec(),
                 nz(s.getPrice()), s.getCostPrice(), stock.getOrDefault(s.getSkuNo(), 0L),
-                g != null && Boolean.TRUE.equals(g.getOnSale()));
+                g != null && Integer.valueOf(1).equals(g.getOnSale()));
     }
 
     private PrdGoods goods(String merchantNo, String goodsNo) {

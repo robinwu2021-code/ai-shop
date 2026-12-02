@@ -1,10 +1,10 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.media.MediaScanner;
 import ai.neargo.shop.media.SysMediaAsset;
 import ai.neargo.shop.media.SysMediaAssetMapper;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.mapper.ProductMappers;
+import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.support.TestLogin;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.AfterEach;
@@ -57,7 +57,7 @@ class MediaScanFlowTest {
     @Autowired
     private SysMediaAssetMapper assetMapper;
     @Autowired
-    private ProductMappers.GoodsMapper goodsMapper;
+    private GoodsMappers.GoodsMapper goodsMapper;
     @Autowired
     private MediaScanner scanner;
 

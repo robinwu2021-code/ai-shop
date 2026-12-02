@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -10,8 +11,7 @@ import ai.neargo.shop.merchant.booking.entity.MchAppointmentSlot;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
 import ai.neargo.shop.merchant.service.StoreFulfillmentService;
 import ai.neargo.shop.merchant.service.AppointmentSlotService;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.mapper.ProductMappers;
+import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.spi.user.AppointmentSlotPort;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.service.OrderService;
@@ -79,7 +79,7 @@ class AppointmentSlotFlowTest {
     @Autowired
     private ai.neargo.shop.merchant.booking.mapper.BookingMappers.AppointmentSlotMapper slotMapper;
     @Autowired
-    private ProductMappers.GoodsMapper goodsMapper;
+    private GoodsMappers.GoodsMapper goodsMapper;
     @Autowired
     private StoreOrderMapper subOrderMapper;
     @Autowired

@@ -1,9 +1,9 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.platform.PlatformConfigService;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.mapper.ProductMappers;
+import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.service.impl.PurchaseLimitGuard;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -46,7 +46,7 @@ class PurchaseLimitFlowTest {
     @Autowired
     private ObjectMapper json;
     @Autowired
-    private ProductMappers.GoodsMapper goodsMapper;
+    private GoodsMappers.GoodsMapper goodsMapper;
     @Autowired
     private PlatformConfigService platformConfig;
 

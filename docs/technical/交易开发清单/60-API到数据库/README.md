@@ -6,19 +6,19 @@
 
 ## 1 统计
 
-- 端点 **3276** 个，触达库表 **2207** 个；触达门店交易库 **929** 个，其中交易库表全走生成 Mapper **178** 个、仍有旧 Mapper **751** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
+- 端点 **3276** 个，触达库表 **2207** 个；触达门店交易库 **929** 个，其中交易库表全走生成 Mapper **203** 个、仍有旧 Mapper **726** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
 - 被触达的表 **525** 张；其中设计表（n_trade_full）**28** / 69 张。
-- 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **18** 个（[legacy.tsv](legacy.tsv)）。
+- 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **8** 个（[legacy.tsv](legacy.tsv)）。
 - 判定口径：Mapper 定义在 `shop-store-mybatis` 的 `store` 包 = 生成；方法上带 `@Select/@Update/...` = 手写 SQL；其余实体 Mapper = 旧。调用经端口（Port/Facade）跨模块的只记端口名，不再展开。
 
 ## 2 按端统计
 
 | 端 | 端点 | 触达门店交易库 | 交易库全走新 Mapper | 交易库仍有旧 Mapper |
 |---|---:|---:|---:|---:|
-| B端 | 1295 | 456 | 101 | 355 |
+| B端 | 1295 | 456 | 106 | 350 |
 | 内部 | 879 | 223 | 36 | 187 |
-| 运营端 | 680 | 151 | 35 | 116 |
-| C端 | 221 | 96 | 6 | 90 |
+| 运营端 | 680 | 151 | 54 | 97 |
+| C端 | 221 | 96 | 7 | 89 |
 | api | 133 | 0 | 0 | 0 |
 | open | 11 | 0 | 0 | 0 |
 | terminal | 11 | 0 | 0 | 0 |
@@ -82,7 +82,7 @@
 | `prd_catalog_schedule` |  |  | 0 |
 | `prd_category` | ✓ |  | 132 |
 | `prd_fulfillment_requirement` | ✓ |  | 4 |
-| `prd_goods` | ✓ | ✓ | 346 |
+| `prd_goods` | ✓ |  | 346 |
 | `prd_goods_revision` | ✓ |  | 27 |
 | `prd_sales_quota` |  |  | 0 |
 | `prd_sellable_rule` | ✓ |  | 9 |
@@ -112,19 +112,9 @@
 
 | 旧类型 | 生产使用类数 |
 |---|---:|
-| 实体 PrdGoods | 15 |
-| Mapper GoodsMapper | 12 |
-| Mapper SkuMapper | 10 |
-| 实体 PrdSku | 9 |
 | 退役实体 PrdStoreStockSync | 5 |
 | 退役 Mapper StockRestoreMapper | 2 |
 | 退役 Mapper StoreStockSyncMapper | 2 |
-| Mapper GoodsFavoriteMapper | 1 |
-| Mapper TopicGoodsMapper | 1 |
-| Mapper TopicMapper | 1 |
-| 实体 PrdGoodsFavorite | 1 |
-| 实体 PrdTopic | 1 |
-| 实体 PrdTopicGoods | 1 |
 | 退役 Mapper ExecutionRetentionMapper | 1 |
 | 退役 Mapper StockSyncLogMapper | 1 |
 | 退役实体 PrdExecutionRetention | 1 |

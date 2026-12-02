@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -11,8 +12,8 @@ import ai.neargo.shop.invbridge.InventoryMirrorConsumer;
 import ai.neargo.inventory.domain.service.InboundService;
 import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.service.StockQueryService;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.spi.product.StockPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
@@ -36,6 +37,7 @@ class DualOriginalRestoreFlowTest {
     private static final String RESTORE = "INV_MIRROR_RESTORE_ORIGINAL";
     @Autowired private StockPort stock;
     @Autowired private SkuMapper skus;
+    @Autowired private SkuSqlMapper skuSql;
     @Autowired private SysOutboxMapper events;
     @Autowired private InventoryMirrorConsumer consumer;
     @Autowired private InventoryAclService acl;
@@ -137,7 +139,7 @@ class DualOriginalRestoreFlowTest {
 
     private int onHand(Fixture f) { return inventory.itemDetail(f.owner(), f.item()).onHand(); }
     private int platform(Fixture f) {
-        return skus.selectWithStock(Wrappers.<PrdSku>lambdaQuery().eq(PrdSku::getSkuNo, f.sku())).getFirst().getStock();
+        return skuSql.defaultBalances(List.of(f.sku())).getFirst().getSellableQty();
     }
     private SysOutbox event(String ref, String type) {
         return events.selectOne(Wrappers.<SysOutbox>lambdaQuery().eq(SysOutbox::getAggregateId, ref)

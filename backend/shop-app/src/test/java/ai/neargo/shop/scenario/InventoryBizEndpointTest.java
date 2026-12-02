@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.support.TestStoreCategory;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.inventory.domain.service.InventoryAclService;
@@ -67,7 +68,7 @@ class InventoryBizEndpointTest {
     @Autowired
     private ai.neargo.shop.event.OutboxDispatcher dispatcher;
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.SkuMapper skuMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper skuMapper;
     @Autowired
     private ai.neargo.inventory.domain.service.StockQueryService query;
     @Autowired
@@ -610,12 +611,12 @@ class InventoryBizEndpointTest {
 
     /** 这件商品名下还活着的那一条 sku_no。**不止一条就是用例自己写错了**，当场说出来 */
     private String onlyLiveSkuOf(String goodsNo) {
-        List<ai.neargo.shop.product.entity.PrdSku> live =
+        List<ai.neargo.shop.store.entity.PrdSku> live =
                 ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                         skuMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                .<ai.neargo.shop.product.entity.PrdSku>lambdaQuery()
-                                .eq(ai.neargo.shop.product.entity.PrdSku::getGoodsNo, goodsNo)));
-        List<String> nos = live.stream().map(ai.neargo.shop.product.entity.PrdSku::getSkuNo)
+                                .<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
+                                .eq(ai.neargo.shop.store.entity.PrdSku::getGoodsNo, goodsNo)));
+        List<String> nos = live.stream().map(ai.neargo.shop.store.entity.PrdSku::getSkuNo)
                 .distinct().toList();
         assertThat(nos).as("前提：这件商品此刻应当只有一条活着的 SKU").hasSize(1);
         return nos.get(0);
@@ -673,8 +674,8 @@ class InventoryBizEndpointTest {
 
         String skuNo = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 skuMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                .<ai.neargo.shop.product.entity.PrdSku>lambdaQuery()
-                                .eq(ai.neargo.shop.product.entity.PrdSku::getGoodsNo, goodsNo))
+                                .<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
+                                .eq(ai.neargo.shop.store.entity.PrdSku::getGoodsNo, goodsNo))
                         .get(0).getSkuNo());
 
         // Outbox 是「只写库、异步投」，所以要推一把才看得到消费方的结果

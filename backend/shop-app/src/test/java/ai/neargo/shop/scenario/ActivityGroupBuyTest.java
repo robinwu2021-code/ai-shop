@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityVO;
@@ -35,19 +36,19 @@ class ActivityGroupBuyTest {
     @Autowired
     private ai.neargo.shop.promotion.service.ActivityPricingService pricing;
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
 
     /**
      * 活动只能挂<b>本主体自己的货</b>（CampaignGoodsOwnershipTest），所以货要真的建出来、归属到这家。
      * 只写一个货号的话，保存会按「别家的货」当不存在拒掉。
      */
     private String owned(String entityNo, String goodsNo) {
-        ai.neargo.shop.product.entity.PrdGoods g = new ai.neargo.shop.product.entity.PrdGoods();
+        ai.neargo.shop.store.entity.PrdGoods g = new ai.neargo.shop.store.entity.PrdGoods();
         g.setGoodsNo(goodsNo);
         g.setEntityNo(entityNo);
         g.setTitle("团购测试货 " + goodsNo);
         g.setType("STANDARD");
-        g.setOnSale(true);
+        g.setOnSale(1);
         g.setAuditStatus("APPROVED");
         ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> goodsMapper.insert(g));
         return goodsNo;

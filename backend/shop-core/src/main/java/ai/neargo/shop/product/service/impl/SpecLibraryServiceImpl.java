@@ -10,11 +10,11 @@ import ai.neargo.shop.product.dto.SpecTemplateVO;
 import ai.neargo.shop.store.entity.PrdCategory;
 import ai.neargo.shop.store.entity.PrdSpecUsage;
 import ai.neargo.shop.store.entity.PrdSpecDim;
-import ai.neargo.shop.product.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.entity.PrdSpecValue;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
 import ai.neargo.shop.product.service.CategoryService;
 import ai.neargo.shop.product.service.SpecLibraryService;
@@ -67,7 +67,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     /** 合并值时要改写 SKU 快照 —— 那是「跨店可比」真正的落点 */
     private final SkuMapper skuMapper;
     /** 统计「这个维度用在几件商品上」—— 停用前要知道自己在动多大范围 */
-    private final ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
+    private final ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
     /** 「我的规格」按货架类目分组 —— 这家店摆了哪几类，只有商家域知道 */
     private final ai.neargo.shop.spi.user.StoreCategoryPort storeCategoryPort;
 
@@ -79,7 +79,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                                   CategoryService categoryService,
                                   ai.neargo.shop.product.service.CategoryTreeService categoryTrees,
                                   SkuMapper skuMapper,
-                                  ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper,
+                                  ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper,
                                   ai.neargo.shop.spi.user.StoreCategoryPort storeCategoryPort,
                                   ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper categoryMapper,
                                   MerchantSpecReader specReader) {
@@ -865,15 +865,15 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     private void rewriteGoodsSnapshots(java.util.Set<String> oldNos, String intoNo,
                                        java.util.Map<String, String> codeMap, String dimNo) {
         var goods = DataScopeContext.executeWithoutScope(() ->
-                goodsMapper.selectList(Wrappers.<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
+                goodsMapper.selectList(Wrappers.<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
                         .and(w -> {
                             for (String no : oldNos) {
-                                w.like(ai.neargo.shop.product.entity.PrdGoods::getParams, "\"" + no + "\"").or();
+                                w.like(ai.neargo.shop.store.entity.PrdGoods::getParams, "\"" + no + "\"").or();
                             }
                             for (String code : codeMap.keySet()) {
-                                w.like(ai.neargo.shop.product.entity.PrdGoods::getSpecGroups, "\"" + code + "\"").or();
+                                w.like(ai.neargo.shop.store.entity.PrdGoods::getSpecGroups, "\"" + code + "\"").or();
                             }
-                            w.like(ai.neargo.shop.product.entity.PrdGoods::getSpecGroups, "\"" + dimNo + "\"");
+                            w.like(ai.neargo.shop.store.entity.PrdGoods::getSpecGroups, "\"" + dimNo + "\"");
                         })));
         var om = new com.fasterxml.jackson.databind.ObjectMapper();
         for (var g : goods) {
@@ -927,7 +927,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                 continue;
             }
             if (changed) {
-                ai.neargo.shop.product.entity.PrdGoods row = g;
+                ai.neargo.shop.store.entity.PrdGoods row = g;
                 DataScopeContext.executeWithoutScope(() -> goodsMapper.updateById(row));
             }
         }
@@ -1250,15 +1250,15 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         long n = 0;
         if (!skuGoods.isEmpty()) {
             Long c = DataScopeContext.executeWithoutScope(() ->
-                    goodsMapper.selectCount(Wrappers.<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                            .in(ai.neargo.shop.product.entity.PrdGoods::getGoodsNo, skuGoods)
-                            .eq(ai.neargo.shop.product.entity.PrdGoods::getOnSale, true)));
+                    goodsMapper.selectCount(Wrappers.<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                            .in(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, skuGoods)
+                            .eq(ai.neargo.shop.store.entity.PrdGoods::getOnSale, 1)));
             n += c == null ? 0 : c;
         }
         Long inParams = DataScopeContext.executeWithoutScope(() ->
-                goodsMapper.selectCount(Wrappers.<ai.neargo.shop.product.entity.PrdGoods>lambdaQuery()
-                        .eq(ai.neargo.shop.product.entity.PrdGoods::getOnSale, true)
-                        .like(ai.neargo.shop.product.entity.PrdGoods::getParams, quoted)));
+                goodsMapper.selectCount(Wrappers.<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
+                        .eq(ai.neargo.shop.store.entity.PrdGoods::getOnSale, 1)
+                        .like(ai.neargo.shop.store.entity.PrdGoods::getParams, quoted)));
         n += inParams == null ? 0 : inParams;
         if (n > 0) {
             throw BizException.of(ErrorCode.SPEC_IN_USE, n);

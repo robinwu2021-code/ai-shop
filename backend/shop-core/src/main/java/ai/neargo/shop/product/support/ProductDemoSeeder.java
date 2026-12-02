@@ -1,11 +1,12 @@
 package ai.neargo.shop.product.support;
 
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.store.entity.PrdCategory;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.spi.product.StockPort;
 import org.springframework.beans.factory.annotation.Qualifier;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -85,7 +86,7 @@ public class ProductDemoSeeder {
          * 无资质门槛的类目，演示商品不该卡在准入上。**类目要与 type 一致**：生鲜挂 CAT120（水果），
          * 其余挂 CAT210（纸品清洁）—— 建库脚本里有一句按类目回填 type 的语句，挂错了生鲜中途会变日用品。
          */
-        g.setCategoryNo(PrdGoods.TYPE_FRESH.equals(type) ? "CAT120" : "CAT210");
+        g.setCategoryNo(GoodsKinds.TYPE_FRESH.equals(type) ? "CAT120" : "CAT210");
         g.setFulfillments("[\"STORE_PICKUP\"]");
         g.setSpecGroups("[{\"name\":\"规格\",\"options\":" + optionsJson(skus) + "}]");
         // 商品评分是派生的，不灌一个假的评价数
@@ -93,8 +94,8 @@ public class ProductDemoSeeder {
         g.setRatingCount(0);
         g.setSales(240);
         g.setLimitPerUser(0);
-        g.setOnSale(true);
-        g.setAuditStatus(PrdGoods.AUDIT_APPROVED);
+        g.setOnSale(1);
+        g.setAuditStatus(GoodsKinds.APPROVED);
         goodsMapper.insert(g);
 
         for (SkuSeed s : skus) {

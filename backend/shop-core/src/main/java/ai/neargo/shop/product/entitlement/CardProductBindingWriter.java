@@ -1,15 +1,16 @@
 package ai.neargo.shop.product.entitlement;
 
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.dto.CardProductBindingView;
 import ai.neargo.shop.product.dto.ProductEntitlementBinding;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.spi.entitlement.EntitlementCatalogPort.PublishedDefinition;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -58,7 +59,7 @@ public class CardProductBindingWriter {
         var product = goods.selectOne(Wrappers.<PrdGoods>lambdaQuery().eq(PrdGoods::getTenantNo, ctx.tenantNo())
                 .eq(PrdGoods::getEntityNo, entity).eq(PrdGoods::getGoodsNo, c.goodsNo()).last("FOR UPDATE"));
         if (product == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        if (!PrdGoods.TYPE_CARD.equals(product.getType())
+        if (!GoodsKinds.TYPE_CARD.equals(product.getType())
                 || product.getVersion() != c.expectedProductRevision()) conflict();
         var sku = skus.selectOne(Wrappers.<PrdSku>lambdaQuery().eq(PrdSku::getTenantNo, ctx.tenantNo())
                 .eq(PrdSku::getEntityNo, entity).eq(PrdSku::getGoodsNo, c.goodsNo()).eq(PrdSku::getSkuNo, c.skuNo())
@@ -82,7 +83,7 @@ public class CardProductBindingWriter {
                 .set(PrdGoods::getVersion, c.expectedProductRevision() + 1)
                 .set(PrdGoods::getUpdatedAt, now).set(PrdGoods::getUpdatedBy, ctx.actorNo())) != 1) conflict();
         return new CardProductBindingView(c.goodsNo(), c.skuNo(), c.templateVersionNo(), c.unitsPerItem(),
-                currency, PrdSku.STATUS_ACTIVE, c.expectedProductRevision() + 1, skuVersion + 1);
+                currency, GoodsKinds.SKU_ACTIVE, c.expectedProductRevision() + 1, skuVersion + 1);
     }
     private static void conflict() { throw BizException.of(ErrorCode.CONFLICT); }
 }

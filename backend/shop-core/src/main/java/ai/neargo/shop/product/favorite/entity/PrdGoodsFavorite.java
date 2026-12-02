@@ -1,4 +1,4 @@
-package ai.neargo.shop.product.entity;
+package ai.neargo.shop.product.favorite.entity;
 
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -12,7 +12,7 @@ import lombok.Setter;
  * 同一张表里还有门店收藏，商品收藏是 {@code favorite_type = GOODS} 的那一类；读写一律从
  * {@code GoodsFavoriteMapper.goodsOf} 起手，免得把门店收藏读进来。
  *
- * <p>取消收藏走 {@link ai.neargo.shop.product.mapper.ProductMappers.GoodsFavoriteMapper#purge} 真删 ——
+ * <p>取消收藏走 {@link ai.neargo.shop.product.favorite.mapper.FavoriteMappers.GoodsFavoriteMapper#purge} 真删 ——
  * 唯一键 {@code uk_mbr_favorite_goods} 不含 deleted，软删行占着它，同一件商品取消后就再也收藏不上。
  */
 @Getter
