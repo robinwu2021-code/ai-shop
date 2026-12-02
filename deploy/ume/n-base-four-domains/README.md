@@ -2,6 +2,7 @@
 
 方案：[TDD-n_base四域落地](../../../docs/technical/TDD-n_base四域落地.md) WP1 · 设计：[08 数据库设计](../../../docs/technical/design/数据库设计/n_base/08-数据库设计.md)
 前提：[n-base-merge](../n-base-merge/README.md) 已在同一窗口执行（`n_base` 有 97 张表）。
+执行交接：[HANDOFF-DB](HANDOFF-DB.md)（数据库侧逐步命令、期望输出、回退、执行记录）· 窗口总单：[RUNBOOK-166](RUNBOOK-166.md)。
 
 ## 文件
 
