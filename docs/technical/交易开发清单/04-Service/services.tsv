@@ -561,11 +561,14 @@ merchant.booking.port.RsvResourceCapacityRead	Component	shop-merchant	基座	345
 merchant.booking.port.ScheduleWindowsPortImpl	PortImpl	shop-merchant	基座	39		ScheduleRuleMapper	rsv_schedule_rule	R5	
 merchant.brand.BrandStoredValueActivityAuthority	Service	shop-merchant	基座	32	ManagementRepository ManagementScopeService				
 merchant.brand.ManagementRepository	Component	shop-merchant	基座	132					
-merchant.brand.impl.ManagementScopeServiceImpl	Service	shop-merchant	基座	190	ManagementRepository				
-merchant.brand.impl.StoredValueExecutionScopeServiceImpl	Service	shop-merchant	基座	35	ManagementRepository				
+merchant.brand.impl.ManagementScopeServiceImpl	Service	shop-merchant	基座	215	ManagementRepository			T8	
+merchant.brand.impl.StoredValueExecutionScopeServiceImpl	Service	shop-merchant	基座	36	ManagementRepository				
 merchant.brand.impl.StoredValueFinancialAuthorityServiceImpl	Service	shop-merchant	基座	88	ManagementRepository ManagementScopeService				
 merchant.brand.impl.StoredValuePolicyAuthorityServiceImpl	Service	shop-merchant	基座	127	ManagementRepository ManagementScopeService				
 merchant.brand.port.BrandPromotionScopePortImpl	Service	shop-merchant	基座	30	ManagementRepository				
+merchant.chain.ChainScopeResolver	Component	shop-merchant	基座	80	ManagementRepository ManagementScopeService StoreChainPort				
+merchant.chain.impl.ChainDispatchServiceImpl	Service	shop-merchant	基座	440	ChainScopeResolver GoodsQueryPort ManagementRepository ManagementScopeService		prd_catalog_item,prd_goods,prd_sku,prd_store_sku	T8	
+merchant.chain.impl.ChainPeerServiceImpl	Service	shop-merchant	基座	197	ChainScopeResolver GoodsQueryPort ManagementRepository TradeStatsPort		ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku		
 merchant.dictionary.impl.AuthCodeAdminServiceImpl	Service	shop-merchant	基座	119	CategoryUsagePort MerchantQueryPort	SysAuthCodeMapper	prd_category,prd_goods		
 merchant.dictionary.impl.DictionaryCatalogImpl	Service	shop-merchant	基座	25		SysAuthCodeMapper			
 merchant.funds.impl.AdmissionServiceImpl	Service	shop-merchant	基座	246	CollectingMerchants	AdmissionPolicyMapper DepositMapper DepositTxnMapper MchEntityMapper		T8	
@@ -576,17 +579,17 @@ merchant.paymerchant.impl.CollectingMerchantsImpl	Service	shop-merchant	基座	1
 merchant.paymerchant.impl.MerchantPaymentServiceImpl	Service	shop-merchant	基座	591	DictionaryPort MasterDataPort PayChannelMasterPort PayMerchantMirror	MchEntityMapper MchPaymentMapper		T8	
 merchant.paymerchant.impl.PayMerchantMirrorImpl	Service	shop-merchant	基座	66					
 merchant.paymerchant.impl.PayoutAccountServiceImpl	Service	shop-merchant	基座	271	PayoutAccountCipher	MchEntityMapper PayoutAccountMapper		T8	
-merchant.paysync.StoreSnapshotReader	Component	shop-merchant	基座	99					
+merchant.paysync.StoreSnapshotReader	Component	shop-merchant	基座	118					
 merchant.plan.impl.EntityPlanProvisionerImpl	Service	shop-merchant	基座	53		EntityPlanMapper PlanDefMapper			
 merchant.plan.impl.EntityPlanPurchaseServiceImpl	Service	shop-merchant	基座	1855	EntityPlanCheckout EntityPlanMallReceipts EntityPlanOfferCatalog MoneyPolicyPort OfflineCollectionPort PlatformPaymentPort PrivateEvidencePort StoreOperationalReviewService StoreOwnershipWritePort			T8	
-merchant.plan.impl.MerchantPlanServiceImpl	Service	shop-merchant	基座	655		EntityPlanMapper MchAccountMapper MchEntityMapper MchStoreMapper PlanDefMapper		T8	
+merchant.plan.impl.MerchantPlanServiceImpl	Service	shop-merchant	基座	654		EntityPlanMapper MchAccountMapper MchEntityMapper MchStoreMapper PlanDefMapper		T8	
 merchant.port.LocalCollectingAccountPort	PortImpl	shop-merchant	基座	34	CollectingMerchants				
 merchant.port.MemberOperatingScopePortImpl	PortImpl	shop-merchant	基座	29					
 merchant.port.MerchantDebtPortImpl	PortImpl	shop-merchant	基座	22	DebtService				
 merchant.port.MerchantGovernPortImpl	PortImpl	shop-merchant	基座	29	MerchantGovernService				
 merchant.port.MerchantOperatorAccessPortImpl	PortImpl	shop-merchant	基座	40		OperatorAccessMapper			
 merchant.port.MerchantPayPortImpl	PortImpl	shop-merchant	基座	113		MchEntityMapper MchStoreMapper QualificationMapper			
-merchant.port.MerchantPortImpl	PortImpl	shop-merchant	基座	2204	CollectingMerchants CommunityQueryPort DictionaryPort EntityPlanProvisioner MasterDataPort MerchantAuthCodeService MerchantGovernService MerchantReviewRatingQuery MerchantStoreCreation MerchantStoreService PayMerchantMirror PickupQueryPort ReachGeoProps ReachMatcher StoreReachLoader StoreSenderResolver	FulfillmentChannelMapper MchAccountMapper MchEntityMapper MchStoreMapper QualificationMapper ServiceAreaMapper	cmt_community,cmt_pickup_point	T8	
+merchant.port.MerchantPortImpl	PortImpl	shop-merchant	基座	2203	CollectingMerchants CommunityQueryPort DictionaryPort EntityPlanProvisioner MasterDataPort MerchantAuthCodeService MerchantGovernService MerchantReviewRatingQuery MerchantStoreCreation MerchantStoreService PayMerchantMirror PickupQueryPort ReachGeoProps ReachMatcher StoreReachLoader StoreSenderResolver	FulfillmentChannelMapper MchAccountMapper MchEntityMapper MchStoreMapper QualificationMapper ServiceAreaMapper	cmt_community,cmt_pickup_point	T8	
 merchant.port.MerchantScopeFactsPortImpl	PortImpl	shop-merchant	基座	88	DictionaryPort	MchEntityMapper MchStoreMapper QualificationMapper			
 merchant.port.MerchantStaffPortImpl	PortImpl	shop-merchant	基座	92	StoreRoleGrants	MchAccountMapper			
 merchant.port.PaymentCollectionFactsPortImpl	PortImpl	shop-merchant	基座	54					
@@ -596,45 +599,48 @@ merchant.port.PersonnelOperatorFactsPortImpl	PortImpl	shop-merchant	基座	146	M
 merchant.port.StaffLoginPhonePortImpl	PortImpl	shop-merchant	基座	29		MchAccountMapper			
 merchant.port.StoreCardQueryPortImpl	PortImpl	shop-core	基座	24	StoreDirectoryPort				
 merchant.port.StoreCategoryPortImpl	PortImpl	shop-merchant	基座	59		StoreCategoryMapper	prd_store_category	P1	
-merchant.port.StoreDirectoryPortImpl	PortImpl	shop-merchant	基座	250	DataSource EntityReachability	MchEntityMapper MchStoreMapper		T8	
+merchant.port.StoreChainPortImpl	PortImpl	shop-merchant	基座	39					
+merchant.port.StoreDirectoryPortImpl	PortImpl	shop-merchant	基座	261	DataSource EntityReachability	MchEntityMapper MchStoreMapper		T8	
 merchant.port.StoreOwnershipWritePortImpl	PortImpl	shop-merchant	基座	77					
 merchant.port.StoredValueExecutionScopePortImpl	PortImpl	shop-merchant	基座	22	StoredValueExecutionScopeService				
 merchant.reach.DbHitFinder	Service	shop-merchant	基座	46		ReachMatchMapper			
 merchant.reach.PolygonCache	Component	shop-merchant	基座	66	ReachGeoProps	ServiceAreaMapper			
-merchant.reach.ReachMatcher	Service	shop-merchant	基座	378	CommunityQueryPort DbHitFinder PolygonCache ReachGeoProps ReachSnapshotCache	FulfillmentChannelMapper MchEntityMapper MchStoreMapper ServiceAreaCellMapper ServiceAreaMapper	cmt_community,cmt_pickup_point	T8	
+merchant.reach.ReachMatcher	Service	shop-merchant	基座	377	CommunityQueryPort DbHitFinder PolygonCache ReachGeoProps ReachSnapshotCache	FulfillmentChannelMapper MchEntityMapper MchStoreMapper ServiceAreaCellMapper ServiceAreaMapper	cmt_community,cmt_pickup_point	T8	
 merchant.reach.ReachSnapshotCache	Component	shop-merchant	基座	90	ReachGeoProps ReachSnapshotLoader	ReachMatchMapper			
 merchant.reach.ReachSnapshotLoader	Component	shop-merchant	基座	141		FulfillmentChannelMapper MchEntityMapper MchStoreMapper ServiceAreaMapper			
 merchant.reach.ServiceAreaCells	Service	shop-merchant	基座	111	ReachGeoProps	ServiceAreaCellMapper ServiceAreaMapper			
 merchant.reach.StoreReachLoader	Component	shop-merchant	基座	230		FulfillmentChannelMapper MchEntityMapper MchStoreMapper ServiceAreaMapper		T8	
 merchant.service.MerchantStoreCreation	Component	shop-merchant	基座	107					
 merchant.service.PayoutAccountCipher	Component	shop-merchant	基座	106					
-merchant.service.impl.BizIdentityResolverImpl	Component	shop-merchant	基座	403	PickupQueryPort RolePointStore StoreRoleGrants	MchAccountMapper MchEntityMapper MchRoleMapper MchStoreMapper	cmt_pickup_point	T8	
+merchant.service.impl.BizIdentityResolverImpl	Component	shop-merchant	基座	467	PickupQueryPort RolePointStore StoreRoleGrants	MchAccountMapper MchEntityMapper MchRoleMapper MchStoreMapper	cmt_pickup_point	T8	
 merchant.service.impl.CategoryLicenseStore	Component	shop-merchant	基座	70					
-merchant.service.impl.EntityCreationServiceImpl	Service	shop-merchant	基座	93	MasterDataPort MerchantAdminPort MerchantEntityService				
+merchant.service.impl.DeviceBindingServiceImpl	Service	shop-merchant	基座	90		DeviceBindingMapper MchStoreMapper			
+merchant.service.impl.EntityCreationServiceImpl	Service	shop-merchant	基座	97	MasterDataPort MerchantAdminPort MerchantEntityService StoreRoleGrants				
 merchant.service.impl.EntityRatings	Component	shop-merchant	基座	81		MchStoreMapper			
 merchant.service.impl.EntityReachability	Component	shop-merchant	基座	65		ServiceAreaMapper			
+merchant.service.impl.EntityRegistrationProjectionImpl	Service	shop-merchant	基座	234	MasterDataPort StoreOwnershipWritePort			T8	
 merchant.service.impl.MerchantAuthCodeServiceImpl	Service	shop-merchant	基座	109	CategoryLicenseStore CategoryUsagePort DictionaryCatalog	MchEntityMapper	prd_category,prd_goods		
-merchant.service.impl.MerchantEntityServiceImpl	Service	shop-merchant	基座	238	StoreAdminService StoreRoleGrants	MchAccountMapper MchEntityMapper		T8	
-merchant.service.impl.MerchantGovernServiceImpl	Service	shop-merchant	基座	1220	CategoryLicenseStore CollectingMerchants CommunityQueryPort DictionaryCatalog MasterDataPort MchQualification MerchantApplyQueryPort PayMerchantMirror SelfOperatedExposurePort ViolationLedger	MchEntityMapper MchStoreMapper QualificationMapper ServiceAreaMapper StoreAuditMapper	cmt_community,cmt_pickup_point	T8	
-merchant.service.impl.MerchantRoleServiceImpl	Service	shop-merchant	基座	229	RolePointStore StaffAuditLogger StoreRoleGrants	MchRoleMapper MchStoreMapper		T8	
+merchant.service.impl.MerchantEntityServiceImpl	Service	shop-merchant	基座	248	StoreAdminService StoreRoleGrants	MchAccountMapper MchEntityMapper		T8	
+merchant.service.impl.MerchantGovernServiceImpl	Service	shop-merchant	基座	1393	CategoryLicenseStore CollectingMerchants CommunityQueryPort DictionaryCatalog MasterDataPort MchQualification MerchantApplyQueryPort PayMerchantMirror SelfOperatedExposurePort ViolationLedger	MchEntityMapper MchStoreMapper QualificationMapper ServiceAreaMapper StoreAuditMapper	cmt_community,cmt_pickup_point	T8	
+merchant.service.impl.MerchantRoleServiceImpl	Service	shop-merchant	基座	265	RolePointStore StaffAuditLogger StoreRoleGrants	MchRoleMapper MchStoreMapper		T8	
 merchant.service.impl.MerchantServiceImpl	Service	shop-merchant	基座	250	EntityRatings EntityReachability PurchaseHistoryPort	MchEntityMapper MchStoreMapper	ord_industry_fulfillment,ord_industry_order_source,ord_sub_order	T8	
-merchant.service.impl.MerchantStaffServiceImpl	Service	shop-merchant	基座	752	OtpStore StaffAuditLogger StoreRoleGrants TokenStore TokenStores	MchAccountMapper MchRoleMapper MchStoreMapper		T8	
-merchant.service.impl.MerchantStoreServiceImpl	Service	shop-merchant	基座	938	BannedWordPort CommunityQueryPort MasterDataPort MerchantStoreCreation PayMerchantMirror ReachGeoProps ServiceAreaCells SettingPort StoreOwnershipWritePort	MchEntityMapper MchStoreMapper ServiceAreaMapper StoreAuditMapper	cmt_community,cmt_pickup_point	T8	
+merchant.service.impl.MerchantStaffServiceImpl	Service	shop-merchant	基座	799	OtpStore StaffAuditLogger StoreRoleGrants TokenStore TokenStores	MchAccountMapper MchRoleMapper MchStoreMapper		T8	
+merchant.service.impl.MerchantStoreServiceImpl	Service	shop-merchant	基座	939	BannedWordPort CommunityQueryPort MasterDataPort MerchantStoreCreation PayMerchantMirror ReachGeoProps ServiceAreaCells SettingPort StoreOwnershipWritePort	MchEntityMapper MchStoreMapper ServiceAreaMapper StoreAuditMapper	cmt_community,cmt_pickup_point	T8	
 merchant.service.impl.PersonnelServiceImpl	Service	shop-merchant	基座	554	BookingReadTables DataSource GoodsQueryPort MerchantStaffService PlatformWritePrerequisites RequestIdempotencyPort ResourceOccupationGuard RsvResourceCreateStore StaffAuditLogger	MchAccountMapper MchStoreMapper PersonnelMapper PersonnelPositionMapper PersonnelStoreMapper	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_personnel,mch_personnel_position,mch_personnel_store,mch_resource,mch_resource_bucket,mch_resource_command,mch_resource_occupation,mch_resource_occupation_bucket,mch_resource_occupation_segment,mch_resource_occupation_unit,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	R5,T8	
 merchant.service.impl.PosStaffPinServiceImpl	Service	shop-merchant	基座	174	PasswordHasher				
 merchant.service.impl.PosterServiceImpl	Service	shop-merchant	基座	327	GoodsQueryPort StoreCodeService	MchEntityMapper MchStoreMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	T8	
 merchant.service.impl.RolePointStore	Component	shop-merchant	基座	80					
 merchant.service.impl.SelfOperatedServiceImpl	Service	shop-merchant	基座	297	MarketContactPolicyPort MasterDataPort MerchantAdminPort MerchantGovernService MerchantPlanService MerchantQueryPort PayMerchantMirror StoreCategoryService UserProvisionPort	MchEntityMapper MchStoreMapper		T8	
 merchant.service.impl.StaffAuditLogger	Component	shop-merchant	基座	147	AuditLogPort				
-merchant.service.impl.StoreAdminServiceImpl	Service	shop-merchant	基座	440	CollectingAccountPort CollectingMerchants MerchantPlanService MerchantStoreCreation PayMerchantMirror StoreCategoryService StoreLinkService StoreRoleGrants	MchEntityMapper MchStoreMapper ServiceAreaMapper		T8	
+merchant.service.impl.StoreAdminServiceImpl	Service	shop-merchant	基座	463	CollectingAccountPort CollectingMerchants MerchantPlanService MerchantStoreCreation PayMerchantMirror StoreCategoryService StoreLinkService StoreRoleGrants	MchEntityMapper MchStoreMapper ServiceAreaMapper		T8	
 merchant.service.impl.StoreCategoryServiceImpl	Service	shop-merchant	基座	180	CategoryUsagePort MerchantQueryPort PlatformSwitchPort StoreShelfWrites	MchEntityMapper MchStoreMapper	prd_category,prd_goods,prd_store_category		
 merchant.service.impl.StoreCodeServiceImpl	Service	shop-merchant	基座	228	WxAcodePort	MchEntityMapper MchStoreMapper		T8	
-merchant.service.impl.StoreCreationAccessServiceImpl	Service	shop-merchant	基座	38	MerchantEntityService MerchantPlanService				
-merchant.service.impl.StoreFulfillmentServiceImpl	Service	shop-merchant	基座	502	AdmissionPort PickupQueryPort ServiceAreaCells	FulfillmentChannelMapper MchEntityMapper MchStoreMapper ServiceAreaMapper	cmt_pickup_point	T8	
+merchant.service.impl.StoreCreationAccessServiceImpl	Service	shop-merchant	基座	42	CollectingAccountPort MerchantEntityService MerchantPlanService				
+merchant.service.impl.StoreFulfillmentServiceImpl	Service	shop-merchant	基座	501	AdmissionPort PickupQueryPort ServiceAreaCells	FulfillmentChannelMapper MchEntityMapper MchStoreMapper ServiceAreaMapper	cmt_pickup_point	T8	
 merchant.service.impl.StoreLinkServiceImpl	Service	shop-merchant	基座	35					
-merchant.service.impl.StoreOpeningServiceImpl	Service	shop-merchant	基座	74	MerchantAdminPort StoreAdminService StoreCreationAccessService				
+merchant.service.impl.StoreOpeningServiceImpl	Service	shop-merchant	基座	82	MerchantAdminPort StoreAdminService StoreCreationAccessService				
 merchant.service.impl.StoreOperationalReviewServiceImpl	Service	shop-merchant	基座	88	AuditLogPort StoreOwnershipWritePort	MchStoreMapper			
-merchant.service.impl.StoreRoleGrants	Component	shop-merchant	基座	196					
+merchant.service.impl.StoreRoleGrants	Component	shop-merchant	基座	230				T8	
 merchant.service.impl.StoreSenderResolver	Component	shop-merchant	基座	81	MasterDataPort	MchAccountMapper			
 merchant.service.impl.StoreSettingsServiceImpl	Service	shop-merchant	基座	73	MerchantStoreService PayMerchantMirror StoreOwnershipWritePort	MchStoreMapper			
 merchant.service.impl.StoreShelfWrites	Component	shop-merchant	基座	93		StoreCategoryMapper StoreCategorySqlMapper	prd_store_category	P1	
@@ -643,7 +649,7 @@ merchantbridge.EntityReviewAssembler	Component	shop-gateway	基座	73	OpsService
 merchantbridge.ManagementAccess	Component	shop-gateway	基座	11					
 merchantbridge.MerchantDeregisterChecks	Component	shop-gateway	基座	117	MerchantStaffService OpenOrderPort		ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order		
 merchantbridge.StoredValueCollectionContext	Component	shop-gateway	基座	18	ManagementAccess StoredValueFinanceAppService StoredValueFinancialAuthorityService				
-merchantbridge.impl.LoginIdentityServiceImpl	Service	shop-gateway	基座	389	AuthService LoginAuditor LoginTicketService StoreRoleGrants TokenStore	IdentityMapper MchAccountMapper MchEntityMapper MchStoreMapper UserMapper		T8	
+merchantbridge.impl.LoginIdentityServiceImpl	Service	shop-gateway	基座	406	AuthService LoginAuditor LoginTicketService StoreRoleGrants TokenStore	IdentityMapper MchAccountMapper MchEntityMapper MchStoreMapper UserMapper		T8	
 merchantbridge.impl.MerchantAccountServiceImpl	Service	shop-gateway	基座	148	AccountCredentialService MerchantDeregisterChecks MerchantStaffService TokenStores UserService	MchAccountMapper			
 merchantbridge.impl.PosPinRecoveryService	Service	shop-gateway	基座	215	AuthService MerchantAccountService OtpSendService PosStaffPinService			T8	
 message.NotificationConsumer	Consumer	shop-core	基座	829	EventIdempotency MailPort MerchantNotifyPrefs MerchantNotifyRecipients MerchantStaffPort MessageService NotifyLogWriter PushSender SceneChannelRouting ShipRecipientNotify SmsPort StoreFavoritePort SubOrderBuyerPort WeComOrderAlert WxSubscribeSender		ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_sub_order		
@@ -1033,7 +1039,7 @@ platform.impl.MarketPhonePolicyServiceImpl	Service	shop-core	基座	74	MarketPor
 platform.impl.MasterDataServiceImpl	Service	shop-core	基座	210	DictionaryPort PayChannelMasterPort ServiceScopeService	MerchantSubjectMapper		T8	
 platform.impl.OpsLoginChallenges	Component	shop-core	基座	97					
 platform.impl.OpsLoginGuard	Component	shop-core	基座	83					
-platform.impl.OpsServiceImpl	Service	shop-core	基座	1700	MailPort MarketPhonePolicyService MerchantAdminPort MerchantQueryPort OpsApiKeyStore OpsLoginChallenges OpsLoginGuard OpsStaffRoles PasswordResetTokens RateLimiter RolePermResolver StoreOwnershipWritePort TokenStore	MerchantApplyMapper StaffMapper		T8	
+platform.impl.OpsServiceImpl	Service	shop-core	基座	1663	MailPort MarketPhonePolicyService MerchantAdminPort MerchantQueryPort OpsApiKeyStore OpsLoginChallenges OpsLoginGuard OpsStaffRoles PasswordResetTokens RateLimiter RolePermResolver StoreOwnershipWritePort TokenStore	MerchantApplyMapper StaffMapper		T8	
 platform.impl.PasswordResetTokens	Component	shop-core	基座	91					
 platform.impl.PlatformConfigServiceImpl	Service	shop-core	基座	356	MarketPort SettingService			T8	
 platform.impl.RegionServiceImpl	Service	shop-core	基座	785		RegionMapper		T8	
@@ -1043,6 +1049,7 @@ platform.impl.SettingServiceImpl	Service	shop-core	基座	120		SettingMapper
 platform.impl.StoreIndustryAdminServiceImpl	Service	shop-core	基座	85					
 platform.perm.OpsStaffRoles	Component	shop-core	基座	113		RoleMemberMapper			
 platform.perm.RolePermResolver	Component	shop-core	基座	217		FunctionPointMapper RoleMapper RolePointMapper		T8	
+platform.perm.impl.PermConfigServiceImpl	Service	shop-core	基座	566	AuditLogPort RolePermResolver TokenStore TokenStores	FunctionMapper FunctionPointMapper RoleMapper RoleMemberMapper RolePointMapper		T8	
 platform.port.AuditLogPortImpl	PortImpl	shop-core	基座	155		AuditLogMapper			
 platform.port.BannedWordPortImpl	PortImpl	shop-core	基座	77		BannedWordMapper			
 platform.port.DictionaryPortImpl	PortImpl	shop-core	基座	37					
@@ -1105,7 +1112,7 @@ product.port.CategoryUsagePortImpl	PortImpl	shop-core	基座	145		CategoryMapper
 product.port.DishOfferQueryPortImpl	PortImpl	shop-core	基座	102	GoodsQueryPort StoreStockReader	GoodsMapper SkuMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	P1	
 product.port.GoodsCatalogQueryPortImpl	PortImpl	shop-core	基座	374		GoodsMapper SkuMapper	prd_goods,prd_sku	P1,T8	
 product.port.GoodsPricingPolicyPortImpl	PortImpl	shop-core	基座	21	GoodsPricingPolicyService		prd_goods,prd_sku		
-product.port.GoodsQueryPortImpl	PortImpl	shop-core	基座	607	CampaignPort StoreStockReader	CatalogItemMapper GoodsMapper SkuMapper StoreSkuMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	P1,T8	
+product.port.GoodsQueryPortImpl	PortImpl	shop-core	基座	625	CampaignPort StoreStockReader	CatalogItemMapper GoodsMapper SkuMapper StoreSkuMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	P1,T8	
 product.port.InvManagedPortImpl	PortImpl	shop-core	基座	25	InvManagedService		prd_goods,prd_sku,prd_store_category		
 product.port.InventoryProductPortImpl	PortImpl	shop-core	基座	196	InvManagedService	GoodsMapper SkuMapper StockLockMapper	prd_goods,prd_sku,prd_stock_lock,prd_store_category	P1	
 product.port.PayModePortImpl	PortImpl	shop-core	基座	39	PayModeService		prd_category,prd_goods		
@@ -1347,7 +1354,7 @@ trade.port.ServiceExecutionEvidencePortImpl	PortImpl	shop-core	基座	27	Service
 trade.port.ServiceExecutionPortImpl	PortImpl	shop-core	基座	27	ServiceExecutionService		ord_after_sale,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_create_intent,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_service_execution,ord_service_execution_action,ord_service_execution_unit,ord_sub_order		
 trade.port.SettleSourcePortImpl	PortImpl	shop-core	基座	354		AfterSaleMapper ExpressPickupMapper OrderItemMapper OrderStatusLogMapper PaymentMapper StoreOrderMapper	ord_after_sale,ord_express_pickup,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_payment,ord_status_log,ord_sub_order	R3,R4,T1,T2,T4,T8	
 trade.port.StoreHistoryPortImpl	PortImpl	shop-core	基座	98		OrderItemMapper StoreOrderMapper	ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_sub_order	R3,R4,T1	
-trade.port.TradeStatsPortImpl	PortImpl	shop-core	基座	231		AfterSaleMapper StoreOrderMapper	ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order	R3,R4,T1,T4,T8	
+trade.port.TradeStatsPortImpl	PortImpl	shop-core	基座	254		AfterSaleMapper StoreOrderMapper	ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order	R3,R4,T1,T4,T8	
 trade.service.CheckoutService	ServiceAPI	shop-core	基座	84				T0	拆为三个接口
 trade.service.LegacyCouponOrderReturnFacts	Component	shop-core	基座	64		AfterSaleMapper OrderMapper SubOrderMapper	ord_after_sale,ord_order,ord_sub_order	T1,T4	
 trade.service.OrderStateMachine	Other	shop-core	基座	29				T7	旧入口只转发引擎
@@ -1401,7 +1408,7 @@ trade.service.impl.ProxyLimitServiceImpl	Service	shop-core	基座	79	SettingPort
 trade.service.impl.PurchaseLimitGuard	Component	shop-core	基座	169	PlatformSwitchPort UserQueryPort	OrderItemMapper StoreOrderMapper	ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_sub_order,usr_address	R3,R4,T1	
 trade.service.impl.ServiceExecutionFenceCoordinator	Component	shop-core	基座	27	ServiceExecutionService		ord_after_sale,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_create_intent,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_service_execution,ord_service_execution_action,ord_service_execution_unit,ord_sub_order		
 trade.service.impl.ServiceExecutionServiceImpl	Service	shop-core	基座	820	CheckoutClock ManualExecutionSourceReader ServiceExecutionSchemaVerifier StockDispositionPort	ActionMapper ManualAdmissionMapper OperationMapper ServiceExecutionMapper UnitMapper	ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_points_refund_execution,ord_refund_execution,ord_service_execution,ord_service_execution_action,ord_service_execution_unit,ord_sub_order	B3,R2c,R3,R4,T1,T3,T4,T5,T8	并入履约推进；去 ServiceExecutionSourcePort 回调与 caller=BEAUTY
-trade.service.impl.StoreOrderServiceImpl	Service	shop-core	基座	600	DocumentNumberCoordinator GoodsPricingPolicyPort GoodsQueryPort PosActivityPort PosSaleMemberPort StoreOrderSettlementService StoreOwnershipWritePort	InvoiceDataFillMapper OrderItemMapper OrderMapper PosActivitySaleMapper SubOrderMapper	ord_after_sale,ord_after_sale_item,ord_invoice_data_fill,ord_item,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_pos_activity_line,ord_price_quote,ord_price_quote_allocation,ord_price_quote_line,ord_store_collection,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	R2d,R3,T0,T1,T2,T4,T8	走统一开单与订单行组装
+trade.service.impl.StoreOrderServiceImpl	Service	shop-core	基座	607	DocumentNumberCoordinator GoodsPricingPolicyPort GoodsQueryPort PosActivityPort PosSaleMemberPort StoreOrderSettlementService StoreOwnershipWritePort	InvoiceDataFillMapper OrderItemMapper OrderMapper PosActivitySaleMapper SubOrderMapper	ord_after_sale,ord_after_sale_item,ord_invoice_data_fill,ord_item,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_pos_activity_line,ord_price_quote,ord_price_quote_allocation,ord_price_quote_line,ord_store_collection,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	R2d,R3,T0,T1,T2,T4,T8	走统一开单与订单行组装
 trade.service.impl.StoreOrderSettlementServiceImpl	Service	shop-core	基座	282	OutboxEventBus PosSaleMemberPort	OfflinePaymentMapper OrderMapper PosActivitySaleMapper RecordMapper StoreCollectionMapper SubOrderMapper	ord_after_sale,ord_after_sale_item,ord_item,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_pos_activity_line,ord_price_quote,ord_price_quote_allocation,ord_price_quote_line,ord_store_collection,ord_sub_order	R2d,R3,T0,T1,T2,T4,T8	
 trade.service.impl.StorePricingConfigServiceImpl	Service	shop-core	基座	86	PricingPublicationPolicy		ord_pricing_template,ord_pricing_template_revision,ord_store_pricing_config,ord_store_pricing_revision		
 trade.stock.FoodStockBridgeJournal	Component	shop-core	基座	55					

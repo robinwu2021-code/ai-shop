@@ -2,8 +2,8 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`；口径见 [整理策略](../00-整理策略.md)；方案编号见 [README](../README.md)。
 
-- Controller 676 个（交易域 457 个、Pocket 在用 60 个）。
-- 行数分布 ≤200 / 200–500 / 500–1000 / >1000：628 / 44 / 3 / 1；跨 ≥3 个资源的 149 个；直接注入 Mapper（越层）5 个。
+- Controller 685 个（交易域 462 个、Pocket 在用 61 个）。
+- 行数分布 ≤200 / 200–500 / 500–1000 / >1000：636 / 45 / 3 / 1；跨 ≥3 个资源的 155 个；直接注入 Mapper（越层）5 个。
 
 **直接注入 Mapper 的 Controller**
 
@@ -17,17 +17,17 @@
 
 | Controller | 资源数 | 端点数 | 行数 |
 |---|---:|---:|---:|
-| `community.api.ops.OpsCommunityController` | 22 | 24 | 472 |
-| `portal.biz.BizMerchantController` | 22 | 30 | 1313 |
+| `community.api.ops.OpsCommunityController` | 23 | 24 | 475 |
+| `portal.biz.BizMerchantController` | 23 | 33 | 1385 |
 | `trade.api.mp.MpTradeController` | 21 | 24 | 351 |
-| `platform.api.ops.OpsPlatformController` | 20 | 25 | 444 |
+| `platform.api.ops.OpsPlatformController` | 19 | 24 | 435 |
+| `portal.biz.BizEntityProfileController` | 19 | 22 | 451 |
 | `portal.mp.MpCatalogController` | 19 | 24 | 450 |
 | `portal.biz.BizMemberController` | 15 | 26 | 560 |
 | `printing.api.internal.InternalPrintController` | 15 | 15 | 179 |
 | `marketing.api.mp.MpGroupController` | 14 | 18 | 164 |
 | `pay.svc.InternalPayOpsEndpoint` | 13 | 22 | 187 |
 | `portal.ops.pay.OpsPointsInspectionController` | 13 | 14 | 171 |
-| `message.api.ops.OpsNotifyLogController` | 12 | 16 | 330 |
-| `portal.mp.MpStoreController` | 12 | 12 | 319 |
+| `merchant.api.ops.OpsMerchantAuthController` | 12 | 12 | 250 |
 
 明细：[controllers.tsv](controllers.tsv)。

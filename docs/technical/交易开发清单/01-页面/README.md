@@ -2,7 +2,7 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`；口径见 [整理策略](../00-整理策略.md)；方案编号见 [README](../README.md)。
 
-- Screen 212 个；`ApiRequest` 调用点 355 处，去重接口 286 个；服务端对不上的调用点 13 处（12 个接口）。
+- Screen 212 个；`ApiRequest` 调用点 356 处，去重接口 286 个；服务端对不上的调用点 11 处（10 个接口）。
 - 每个页面首屏发哪些请求、串并行与 N+1，静态解析判不准，见专题 [商品服务菜品](../10-关联/商品服务菜品.md) 与 [审查](../20-审查/页面与API.md)。
 
 | 模块 | Screen | 调用点 | 去重接口 | 对不上 |
@@ -28,10 +28,10 @@
 | feature/printer | 7 | 0 | 0 | 0 |
 | feature/promos | 11 | 19 | 17 | 0 |
 | feature/reports | 5 | 0 | 0 | 0 |
-| feature/sale | 19 | 17 | 17 | 0 |
+| feature/sale | 19 | 18 | 18 | 0 |
 | feature/shift | 7 | 0 | 0 | 0 |
 | feature/staff | 10 | 7 | 7 | 0 |
-| feature/store | 4 | 16 | 16 | 2 |
+| feature/store | 4 | 16 | 16 | 0 |
 | feature/system | 14 | 5 | 5 | 0 |
 
 **服务端对不上的接口**（前端调了、服务端按路径模板找不到；可能是路径参数写法或已下线）
@@ -40,8 +40,6 @@
 - `GET {}/{}` ← invoice.channelApplication
 - `GET {}/{}/events` ← invoice.application
 - `GET {}/{}/revisions` ← invoice.application
-- `POST /biz/entities/{}/review-submissions` ← store.submit
-- `POST /biz/entity/review-submissions` ← store.submit
 - `POST /biz/inventory/counts/{}/{}` ← inventory.transition
 - `POST /biz/inventory/inbounds/{}/{}` ← inventory.transition
 - `POST /biz/inventory/outbounds/{}/{}` ← inventory.transition

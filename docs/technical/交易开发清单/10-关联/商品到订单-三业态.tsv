@@ -1,0 +1,231 @@
+环节	表	业态(使用方)	设计归属	状态	句柄	.81库	拆库处置	目标表/并入	方案	.81所连库有表	n_trade_full行(12-01)	n_trade_v2行(12-01)	Mapper数	Mapper(前5)
+1 商品/SKU/价格	fnb_bundle	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	prd_sku（组合商品是 SKU 的一种，带配置版本）	F1	n_trade_full✗	无表	0	1	FoodMappers.BundleMapper
+1 商品/SKU/价格	fnb_bundle_choice	餐饮	—	餐饮私有·非设计	trade	n_trade_full	改归属	prd_bundle_choice	F1	n_trade_full✗	无表	0	1	FoodMappers.BundleChoiceMapper
+1 商品/SKU/价格	fnb_bundle_group	餐饮	—	餐饮私有·非设计	trade	n_trade_full	改归属	prd_bundle_group	F1	n_trade_full✗	无表	0	2	FoodMappers.BundleChoiceMapper FoodMappers.BundleGroupMapper
+1 商品/SKU/价格	fnb_dish	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	prd_goods	F1	n_trade_full✗	无表	0	1	FoodMappers.DishMapper
+1 商品/SKU/价格	fnb_dish_option_group	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	prd_spec_usage（使用方 = 商品）	F1	n_trade_full✗	无表	0	1	FoodMappers.DishOptionGroupMapper
+1 商品/SKU/价格	fnb_menu	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	门店交易库 prd_store_catalog（门店目录，带类型与门店）	F1	n_trade_full✗	无表	0	2	FoodMappers.MenuMapper FoodMappers.MenuStoreMapper
+1 商品/SKU/价格	fnb_menu_category	餐饮	—	餐饮私有·非设计	trade	n_trade_full	改归属	prd_store_category	F1	n_trade_full✗	无表	0	4	FoodMappers.MenuCategoryMapper FoodMappers.MenuItemMapper FoodMappers.MenuItemOptionGroupMapper FoodMappers.MenuItemSkuMapper
+1 商品/SKU/价格	fnb_menu_channel_binding	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	cim_resource_mapping	F1	n_trade_full✗	无表	0	1	FoodMappers.MenuChannelBindingMapper
+1 商品/SKU/价格	fnb_menu_context	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	prd_store_catalog	F1	n_trade_full✗	无表	0	1	FoodMappers.MenuContextMapper
+1 商品/SKU/价格	fnb_menu_exception	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	prd_catalog_schedule	F1	n_trade_full✗	无表	0	1	FoodMappers.MenuExceptionMapper
+1 商品/SKU/价格	fnb_menu_item	餐饮	—	餐饮私有·非设计	trade	n_trade_full	改归属	prd_catalog_item	F1	n_trade_full✗	无表	0	3	FoodMappers.MenuItemMapper FoodMappers.MenuItemOptionGroupMapper FoodMappers.MenuItemSkuMapper
+1 商品/SKU/价格	fnb_menu_item_option_group	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	prd_catalog_item	F1	n_trade_full✗	无表	0	1	FoodMappers.MenuItemOptionGroupMapper
+1 商品/SKU/价格	fnb_menu_item_sku	餐饮	—	餐饮私有·非设计	trade	n_trade_full	保留	prd_catalog_item_sku	F1	n_trade_full✗	无表	0	1	FoodMappers.MenuItemSkuMapper
+1 商品/SKU/价格	fnb_menu_schedule	餐饮	—	餐饮私有·非设计	trade	n_trade_full	保留	prd_catalog_schedule	F1	n_trade_full✗	无表	0	1	FoodMappers.MenuScheduleMapper
+1 商品/SKU/价格	fnb_menu_store	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	prd_store_catalog（先按单店：各店各自维护目录，连锁共用的是商品与 SKU）	F1	n_trade_full✗	无表	0	1	FoodMappers.MenuStoreMapper
+1 商品/SKU/价格	fnb_modifier	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	prd_sku + prd_spec_value（加料本身是可售 SKU）	F1	n_trade_full✗	无表	0	1	FoodMappers.ModifierMapper
+1 商品/SKU/价格	fnb_modifier_component	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	prd_bundle_choice	F1	n_trade_full✗	无表	0	1	FoodMappers.ModifierComponentMapper
+1 商品/SKU/价格	fnb_option_group	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	prd_spec_dim（用途 = 选配）	F1	n_trade_full✗	无表	0	2	FoodMappers.MenuItemOptionGroupMapper FoodMappers.OptionGroupMapper
+1 商品/SKU/价格	fnb_option_group_item	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	prd_spec_value	F1	n_trade_full✗	无表	0	1	FoodMappers.OptionGroupItemMapper
+1 商品/SKU/价格	fnb_recipe	餐饮	—	餐饮私有·非设计	main,trade	n_platform,n_trade_full	改归属	inv_recipe	F1	n_platform✗,n_trade_full✗	无表	0	2	FoodMappers.MenuItemSkuMapper FoodMappers.RecipeMapper
+1 商品/SKU/价格	fnb_recipe_adjustment	餐饮	—	餐饮私有·非设计	main	n_platform	改归属	inv_recipe_adjustment	F1	n_platform✗	无表	0	1	FoodMappers.RecipeAdjustmentMapper
+1 商品/SKU/价格	fnb_recipe_line	餐饮	—	餐饮私有·非设计	main	n_platform	改归属	inv_recipe_line	F1	n_platform✗	无表	0	1	FoodMappers.RecipeLineMapper
+1 商品/SKU/价格	prd_bundle_choice	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	0	0	1	GoodsMappers.BundleChoiceMapper
+1 商品/SKU/价格	prd_bundle_group	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	0	0	1	GoodsMappers.BundleGroupMapper
+1 商品/SKU/价格	prd_catalog_item	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	0	6	2	CatalogMappers.CatalogItemMapper ProductMappers.StoreGoodsMapper
+1 商品/SKU/价格	prd_catalog_item_sku	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	0	0	1	CatalogMappers.CatalogItemSkuMapper
+1 商品/SKU/价格	prd_catalog_schedule	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	0	0	1	CatalogMappers.CatalogScheduleMapper
+1 商品/SKU/价格	prd_category	基座	n_trade_full	设计表·交易句柄	product	n_trade_full	保留	prd_category	P1	n_trade_full✓	2	6	2	GoodsMappers.CategoryMapper mapper.StoreSnapshotSqlMapper
+1 商品/SKU/价格	prd_execution_retention	基座	—	旧表·非设计	main	n_platform	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	n_platform✗	无表	无表	1	ProductMappers.ExecutionRetentionMapper
+1 商品/SKU/价格	prd_execution_retention_route	基座	—	旧表·非设计	main	n_platform	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	n_platform✗	无表	无表	1	mapper.ExecutionRetentionRouteMapper
+1 商品/SKU/价格	prd_fulfillment_requirement	基座	n_trade_full	设计表·交易句柄	product	n_trade_full	新建	prd_fulfillment_requirement	P1	n_trade_full✓	3	0	1	GoodsMappers.FulfillmentRequirementMapper
+1 商品/SKU/价格	prd_goods	基座	n_trade_full	设计表·交易句柄	product	n_trade_full	保留	prd_goods	P1	n_trade_full✓	1	5	5	GoodsMappers.GoodsMapper ProductMappers.GoodsMapper ProductMappers.SkuMapper mapper.SkuSqlMapper mapper.StoreSnapshotSqlMapper
+1 商品/SKU/价格	prd_goods_revision	基座	n_trade_full	设计表·交易句柄	product	n_trade_full	保留	prd_goods_revision	P1	n_trade_full✓	1	10	3	GoodsMappers.GoodsRevisionMapper ProductMappers.GoodsRevisionMapper mapper.GoodsRevisionSqlMapper
+1 商品/SKU/价格	prd_sales_quota	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	0	0	1	CatalogMappers.SalesQuotaMapper
+1 商品/SKU/价格	prd_sellable_rule	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	0	0	2	CatalogMappers.SellableRuleMapper ProductMappers.SellRuleMapper
+1 商品/SKU/价格	prd_service_definition	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	3	0	2	GoodsMappers.ServiceDefinitionMapper mapper.ServiceDefinitionSqlMapper
+1 商品/SKU/价格	prd_sku	基座	n_trade_full	设计表·交易句柄	product	n_trade_full	保留	prd_sku	P1	n_trade_full✓	1	5	4	GoodsMappers.SkuMapper ProductMappers.SkuMapper mapper.SkuSqlMapper mapper.StoreSnapshotSqlMapper
+1 商品/SKU/价格	prd_sku_barcode	基座	n_trade_full	设计表·交易句柄	product	n_trade_full	新建	prd_sku_barcode	P1	n_trade_full✓	0	0	1	GoodsMappers.SkuBarcodeMapper
+1 商品/SKU/价格	prd_spec_dim	基座	n_trade_full	设计表·交易句柄	product	n_trade_full	保留	prd_spec_dim	P1	n_trade_full✓	0	2	1	SpecMappers.SpecDimMapper
+1 商品/SKU/价格	prd_spec_usage	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	0	0	2	SpecMappers.SpecUsageMapper mapper.SpecUsageSqlMapper
+1 商品/SKU/价格	prd_spec_value	基座	n_trade_full	设计表·交易句柄	product	n_trade_full	保留	prd_spec_value	P1	n_trade_full✓	0	5	1	SpecMappers.SpecValueMapper
+1 商品/SKU/价格	prd_standard_goods	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	0	0	1	GoodsMappers.StandardGoodsMapper
+1 商品/SKU/价格	prd_stock_lock	基座	n_trade_full	设计表·交易句柄	product	n_trade_full	保留	prd_stock_lock	P1	n_trade_full✓	0	2	2	CatalogMappers.StockLockMapper ProductMappers.StockLockMapper
+1 商品/SKU/价格	prd_stock_restore	基座	—	旧表·非设计	main	n_platform	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	n_platform✗	无表	无表	1	mapper.StockRestoreMapper
+1 商品/SKU/价格	prd_stock_sync_log	基座	—	旧表·非设计	main	n_platform	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	n_platform✗	无表	无表	1	ProductMappers.StockSyncLogMapper
+1 商品/SKU/价格	prd_store_catalog	基座	n_trade_full	设计表·交易句柄	product	n_trade_full	保留	prd_store_catalog	P1	n_trade_full✓	0	0	2	CatalogMappers.StoreCatalogMapper mapper.StoreCatalogSqlMapper
+1 商品/SKU/价格	prd_store_category	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	1	9	3	CatalogMappers.StoreCategoryMapper ProductMappers.EntityCategoryInvMapper mapper.StoreCategorySqlMapper
+1 商品/SKU/价格	prd_store_sku	基座	n_trade_full	设计表·交易句柄	product	n_trade_full			P1	n_trade_full✓	0	12	6	CatalogMappers.StoreSkuMapper ProductMappers.SkuMapper ProductMappers.StoreSkuMapper mapper.SkuSqlMapper mapper.StoreSkuSqlMapper
+1 商品/SKU/价格	prd_store_stock_sync	基座	—	旧表·非设计	main	n_platform	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	n_platform✗	无表	无表	1	ProductMappers.StoreStockSyncMapper
+1 商品/SKU/价格	prd_topic	基座	n_member	设计表·n_member	memberMarketing	n_member	改归属	prd_topic	R2f	n_member✓	无表	无表	1	ProductMappers.TopicMapper
+1 商品/SKU/价格	prd_topic_goods	基座	n_member	设计表·n_member	memberMarketing	n_member	改归属	prd_topic_goods	R2f	n_member✓	无表	无表	1	ProductMappers.TopicGoodsMapper
+2 购物车	fnb_cart_delivery	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	trd_cart		n_trade_full✗	无表	0	1	mapper.DiningDeliveryMapper
+2 购物车	fnb_check_cart	餐饮	—	餐饮私有·非设计	trade	n_trade_full	改归属	trd_cart	F2	n_trade_full✗	无表	0	2	FoodMappers.CheckCartMapper FoodMappers.CheckMapper
+2 购物车	fnb_check_cart_item	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	trd_cart_item	F4	n_trade_full✗	无表	0	1	FoodMappers.CheckCartItemMapper
+2 购物车	ord_cart	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T1	n_trade_full✓	0	0	1	OrderMappers.CartMapper
+2 购物车	ord_cart_item	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T1	n_trade_full✓	0	0	2	OrderMappers.CartItemMapper TradeMappers.CartItemMapper
+3 报价/结账	ord_channel_quote	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_price_quote(+line、allocation)（报价只留一套）	R2c	n_trade_full✗	无表	无表	1	TradeMappers.ChannelQuoteMapper
+3 报价/结账	ord_checkout_confirmation	基座	—	旧表·非设计	main	n_platform	并入	不建表（下单结账的防重由应用层做）	R2c	n_platform✗	无表	无表	1	CheckoutMappers.ConfirmationMapper
+3 报价/结账	ord_checkout_line	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	并入	ord_item	R2c	n_platform✗,n_trade_full✗	无表	无表	3	CheckoutMappers.LineMapper mapper.ManualAdmissionMapper mapper.ServiceExecutionMapper
+3 报价/结账	ord_checkout_operation	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）	R2c	n_platform✗,n_trade_full✗	无表	无表	3	CheckoutMappers.OperationMapper mapper.ManualAdmissionMapper mapper.ServiceExecutionMapper
+3 报价/结账	ord_checkout_quote	基座	—	旧表·非设计	main	n_platform	并入	ord_price_quote(+line、allocation)（报价只留一套）	R2c	n_platform✗	无表	无表	1	CheckoutMappers.QuoteMapper
+3 报价/结账	ord_create_intent	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	并入	不建表（下单结账的防重由应用层做）（下单结账操作）	R2c	n_platform✗,n_trade_full✗	无表	无表	2	mapper.CreateIntentMapper mapper.ManualAdmissionMapper
+3 报价/结账	ord_ent_authorization	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_price_quote_allocation	R2d	n_trade_full✗	无表	无表	1	TradeMappers.EntitlementAuthorizationMapper
+3 报价/结账	ord_ent_order_use	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_price_quote_allocation	R2d	n_trade_full✗	无表	无表	1	mapper.EntitlementOrderUseMapper
+3 报价/结账	ord_ent_payment_seal	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_order（应付金额是订单属性）	R3	n_trade_full✗	无表	无表	1	mapper.EntitlementPaymentSealMapper
+3 报价/结账	ord_ent_service_order	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_sub_order + ord_sub_order（卡项服务单是一种行业订单）	R3	n_trade_full✗	无表	无表	1	mapper.EntitlementServiceOrderMapper
+3 报价/结账	ord_ent_source_decision	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_price_quote_allocation	R2d	n_trade_full✗	无表	无表	1	TradeMappers.EntitlementSourceDecisionMapper
+3 报价/结账	ord_legacy_coupon_checkout	基座	—	旧表·非设计	trade	n_trade_full	退役	券迁入卡券的过渡表，迁完退役	R2f	n_trade_full✗	无表	无表	1	mapper.LegacyCouponCheckoutMapper
+3 报价/结账	ord_manual_price_adjustment	基座	—	旧表·非设计	trade	n_trade_full	并入	基础能力库 sys_approval（申请与批准）、ord_price_quote_allocation（改价的金额结果	R2d	n_trade_full✗	无表	无表	1	PricingManualMappers.AdjustmentMapper
+3 报价/结账	ord_manual_price_policy	基座	—	旧表·非设计	main	n_platform	并入	ord_pricing_definition	R2e	n_platform✗	无表	无表	1	PricingManualMappers.PolicyMapper
+3 报价/结账	ord_pos_activity_line	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_price_quote_allocation	R2d	n_trade_full✗	无表	无表	1	mapper.PosActivitySaleMapper
+3 报价/结账	ord_price_quote	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	保留	ord_price_quote	T0	n_trade_full✓	0	0	3	QuoteMappers.PriceQuoteMapper TradeMappers.PriceQuoteMapper mapper.PosActivitySaleMapper
+3 报价/结账	ord_price_quote_allocation	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	保留	ord_price_quote_allocation	T0	n_trade_full✓	0	0	3	QuoteMappers.PriceQuoteAllocationMapper TradeMappers.PriceQuoteAllocationMapper mapper.PosActivitySaleMapper
+3 报价/结账	ord_price_quote_line	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	保留	ord_price_quote_line	T0	n_trade_full✓	0	0	3	QuoteMappers.PriceQuoteLineMapper TradeMappers.PriceQuoteLineMapper mapper.PosActivitySaleMapper
+3 报价/结账	ord_pricing_definition	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R2e	n_trade_full✓	0	0	1	QuoteMappers.PricingDefinitionMapper
+3 报价/结账	ord_pricing_funding_source	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_price_quote_allocation（谁出这笔钱是报价分摊的一部分）	R2d	n_trade_full✗	无表	无表	1	TradeMappers.PricingFundingSourceMapper
+3 报价/结账	ord_pricing_template	基座	—	旧表·非设计	main	n_platform	改归属	ord_pricing_definition	R2e	n_platform✗	无表	无表	1	TradeMappers.PricingTemplateMapper
+3 报价/结账	ord_pricing_template_revision	基座	—	旧表·非设计	main	n_platform	并入	ord_pricing_definition（每行就是一版，带版本号、状态、生效起止）	R2e	n_platform✗	无表	无表	1	TradeMappers.PricingTemplateRevisionMapper
+4 下单/容器	bty_appointment_operation	美业	—	美业私有·非设计	beautyTrade	n_trade_full	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）		n_trade_full✗	无表	0	1	BeautyMappers.AppointmentOperationMapper
+4 下单/容器	bty_work_order	美业	n_industry	设计表·行业库	industry	n_industry	并入	ord_visit		n_industry✓	无表	无表	8	BeautyMappers.ReceptionOperationMapper BeautyMappers.ServiceParticipationMapper BeautyMappers.ServiceStepMapper BeautyMappers.ServiceSubmissionMapper BeautyMappers.ServiceTaskMapper
+4 下单/容器	fnb_check	餐饮	—	餐饮私有·非设计	trade	n_trade_full	改归属	ord_visit	F2	n_trade_full✗	无表	0	2	FoodMappers.CheckMapper mapper.DiningBatchQueryMapper
+4 下单/容器	fnb_check_batch_membership	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	ord_visit_line（批次归属可由行归属得出）	F2	n_trade_full✗	无表	0	3	FoodMappers.CheckMapper mapper.BusinessSharePlanMapper mapper.DiningBatchQueryMapper
+4 下单/容器	fnb_check_line_membership	餐饮	—	餐饮私有·非设计	trade	n_trade_full	改归属	ord_visit_line	F2	n_trade_full✗	无表	0	2	mapper.BusinessSharePlanMapper mapper.DiningBatchQueryMapper
+4 下单/容器	fnb_core_order_binding	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	不再需要：批次即子订单，无须绑定表		n_trade_full✗	无表	0	3	FoodMappers.CheckCartMapper FoodMappers.CoreOrderBindingMapper mapper.DiningBatchQueryMapper
+4 下单/容器	fnb_order_batch	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	ord_sub_order + ord_sub_order（一次下单就是一张子订单）		n_trade_full✗	无表	0	6	FoodMappers.CheckCartMapper FoodMappers.CheckMapper FoodMappers.OrderBatchMapper FoodMappers.OrderLineMapper mapper.BusinessSharePlanMapper
+4 下单/容器	fnb_order_component	餐饮	—	餐饮私有·非设计	main,trade	n_platform,n_trade_full	改归属	ord_item_component	F4	n_platform✗,n_trade_full✗	无表	0	2	FoodMappers.OrderComponentMapper mapper.FoodProductionEvidenceMapper
+4 下单/容器	fnb_order_line	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	ord_item（座位、道次等作为行业扩展）	F4	n_trade_full✗	无表	0	3	FoodMappers.OrderLineMapper mapper.BusinessSharePlanMapper mapper.DiningBatchQueryMapper
+4 下单/容器	fnb_order_modifier	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	ord_item_component	F4	n_trade_full✗	无表	0	1	FoodMappers.OrderModifierMapper
+4 下单/容器	fnb_seat	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	ord_visit_attendee（同行人可以先只有座位标签、没有具体的人）		n_trade_full✗	无表	0	1	FoodMappers.SeatMapper
+4 下单/容器	fnb_table	餐饮	n_industry	设计表·行业库	industry	n_industry	保留	fnb_table		n_industry✓	无表	无表	2	FoodMappers.TableAreaMapper FoodMappers.TableMapper
+4 下单/容器	fnb_table_area	餐饮	n_industry	设计表·行业库	industry	n_industry	保留	fnb_table_area		n_industry✓	无表	无表	1	FoodMappers.TableAreaMapper
+4 下单/容器	fnb_table_occupancy	餐饮	n_industry	设计表·行业库	industry	n_industry	并入	mch_booking（桌台占用就是资源占用，拼桌是占用方式）		n_industry✓	无表	无表	3	FoodMappers.TableAreaMapper FoodMappers.TableMapper FoodMappers.TableOccupancyMapper
+4 下单/容器	fnb_table_operation	餐饮	n_industry	设计表·行业库	industry	n_industry	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）		n_industry✓	无表	无表	1	FoodMappers.TableOperationMapper
+4 下单/容器	fnb_table_token	餐饮	—	餐饮私有·非设计	main	n_platform	并入	平台基础库 mch_store_code（桌码的签发、过期、吊销；扫码后的访客会话在 guest_session）		n_platform✗	无表	0	1	FoodMappers.TableTokenMapper
+4 下单/容器	ord_appointment	基座、美业	n_trade_full	设计表·交易句柄	beautyTrade,trade	n_trade_full			B2	n_trade_full✓	4	10	4	AppointmentMappers.AppointmentMapper BeautyMappers.AppointmentArrangementMapper BeautyMappers.AppointmentMapper BeautyMappers.AppointmentOperationMapper
+4 下单/容器	ord_appointment_command	基座、美业	n_trade_full	设计表·交易句柄	beautyTrade,trade	n_trade_full			B2	n_trade_full✓	10	0	3	AppointmentMappers.AppointmentCommandMapper BeautyMappers.AppointmentCommandMapper BeautyMappers.AppointmentOperationMapper
+4 下单/容器	ord_appointment_item	基座、美业	n_trade_full	设计表·交易句柄	trade	n_trade_full			B2	n_trade_full✓	5	12	3	AppointmentMappers.AppointmentItemMapper BeautyMappers.AppointmentItemMapper BeautyMappers.AppointmentMapper
+4 下单/容器	ord_appointment_revision	基座、美业	n_trade_full	设计表·交易句柄	beautyTrade,trade	n_trade_full			B2	n_trade_full✓	6	12	4	AppointmentMappers.AppointmentRevisionMapper BeautyMappers.AppointmentArrangementMapper BeautyMappers.AppointmentMapper BeautyMappers.AppointmentOperationMapper
+4 下单/容器	ord_business_day	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T1	n_trade_full✓	0	0	1	OrderMappers.BusinessDayMapper
+4 下单/容器	ord_industry_order_source	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_sub_order	R3	n_trade_full✗	无表	无表	3	TradeMappers.IndustryOrderSourceMapper mapper.StatusCasMapper mapper.StoreOrderMapper
+4 下单/容器	ord_item	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	保留	ord_item	T1	n_trade_full✓	0	32	7	OrderMappers.ItemMapper TradeMappers.OrderItemMapper mapper.OrderItemMapper mapper.PosActivitySaleMapper mapper.RefundExecutionMapper
+4 下单/容器	ord_item_component	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T1	n_trade_full✓	0	0	1	OrderMappers.ItemComponentMapper
+4 下单/容器	ord_offline_draft	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T1	n_trade_full✓	0	0	1	OrderMappers.OfflineDraftMapper
+4 下单/容器	ord_order	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	保留	ord_order	T1	n_trade_full✓	0	34	9	OrderMappers.OrderMapper TradeMappers.CardSaleSnapshotMapper TradeMappers.OrderMapper mapper.ManualAdmissionMapper mapper.PaymentMapper
+4 下单/容器	ord_sub_order	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	保留	ord_sub_order	T1	n_trade_full✓	0	34	12	OrderMappers.SubOrderMapper TradeMappers.SubOrderMapper mapper.AfterSaleMapper mapper.AfterSaleSlotMapper mapper.ManualAdmissionMapper
+4 下单/容器	ord_visit	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T6	n_trade_full✓	0	0	1	VisitMappers.VisitMapper
+4 下单/容器	ord_visit_attendee	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	新建	ord_visit_attendee	T6	n_trade_full✓	0	0	1	VisitMappers.VisitAttendeeMapper
+4 下单/容器	ord_visit_line	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T6	n_trade_full✓	0	0	1	VisitMappers.VisitLineMapper
+5 收款	fnb_business_share_plan	餐饮	—	餐饮私有·非设计	trade	n_trade_full	改归属	ord_split_plan	F5	n_trade_full✗	无表	0	1	mapper.BusinessSharePlanMapper
+5 收款	fnb_charge_intent	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	ord_payment		n_trade_full✗	无表	0	1	FoodMappers.ChargeIntentMapper
+5 收款	fnb_close_adjustment	餐饮	—	餐饮私有·非设计	main	n_platform	并入	pay_exception（结后调整是异常处理的一种）		n_platform✗	无表	0	1	FoodMappers.CloseAdjustmentMapper
+5 收款	fnb_close_balance	餐饮	—	餐饮私有·非设计	main	n_platform	并入	支付库 stl_settlement_line	F5	n_platform✗	无表	0	1	FoodMappers.CloseBalanceMapper
+5 收款	fnb_close_exception	餐饮	—	餐饮私有·非设计	main	n_platform	并入	支付库 pay_exception		n_platform✗	无表	0	1	FoodMappers.CloseExceptionMapper
+5 收款	fnb_close_run	餐饮	—	餐饮私有·非设计	main	n_platform	并入	支付库 stl_settlement（类型 = 日结）		n_platform✗	无表	0	1	FoodMappers.CloseRunMapper
+5 收款	fnb_core_line_allocation	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	不再需要：菜品行直接挂 ord_item	F5	n_trade_full✗	无表	0	1	FoodMappers.CoreLineAllocationMapper
+5 收款	fnb_settlement	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	不建表（下单结账的防重由应用层做）	F5	n_trade_full✗	无表	0	2	FoodMappers.SettlementItemMapper FoodMappers.SettlementMapper
+5 收款	fnb_settlement_item	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	ord_item	F5	n_trade_full✗	无表	0	2	FoodMappers.CheckMapper FoodMappers.SettlementItemMapper
+5 收款	ord_checkout_payment_request	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	并入	ord_payment（待付是收款记录的状态）	R2c	n_platform✗,n_trade_full✗	无表	无表	2	CheckoutMappers.PaymentRequestMapper mapper.ManualAdmissionMapper
+5 收款	ord_offline_record	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	保留	ord_payment	R3	n_platform✗,n_trade_full✗	无表	无表	2	OfflineRecordMappers.RecordMapper mapper.PosActivitySaleMapper
+5 收款	ord_offline_record_event	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	并入	基础能力库统一审计		n_platform✗,n_trade_full✗	无表	无表	2	OfflineRecordMappers.EventMapper mapper.PosActivitySaleMapper
+5 收款	ord_payment	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T2	n_trade_full✓	0	36	3	PaymentMappers.PaymentMapper mapper.OfflinePaymentMapper mapper.PosActivitySaleMapper
+5 收款	ord_payment_redemption_item	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T2	n_trade_full✓	0	0	1	PaymentMappers.PaymentRedemptionItemMapper
+5 收款	ord_payment_resolution	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	并入	ord_payment	R3	n_platform✗,n_trade_full✗	无表	无表	2	mapper.ManualAdmissionMapper mapper.PaymentResolutionMapper
+5 收款	ord_split_plan	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T2	n_trade_full✓	0	0	1	PaymentMappers.SplitPlanMapper
+5 收款	ord_split_share	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	新建	ord_split_share	T2	n_trade_full✓	0	0	1	PaymentMappers.SplitShareMapper
+5 收款	ord_store_collection	基座	—	旧表·非设计	main	n_platform	并入	ord_payment	R3	n_platform✗	无表	无表	1	TradeMappers.StoreCollectionMapper
+5 收款	stl_payment	基座	—	支付服务自有	pay	n_pay 等（支付服务自有）				—	无表	无表	3	SettleMappers.PaymentMapper mapper.PaymentOperationMapper points.PointsConfigurationMapper
+5 收款	stl_payment_operation	基座	—	支付服务自有	pay	n_pay 等（支付服务自有）				—	无表	无表	1	mapper.PaymentOperationMapper
+5 收款	stl_payment_order_guard	基座	—	支付服务自有	pay	n_pay 等（支付服务自有）				—	无表	无表	1	mapper.PaymentOrderGuardMapper
+6 子单/履约/执行	bty_service_execution_fence	美业	n_industry	设计表·行业库	industry	n_industry	并入	ord_execution		n_industry✓	无表	无表	1	BeautyMappers.ServiceExecutionFenceMapper
+6 子单/履约/执行	bty_service_execution_stock_intent	美业	n_industry	设计表·行业库	industry	n_industry	退役	库存桥接指令		n_industry✓	无表	无表	1	BeautyMappers.ServiceExecutionStockIntentMapper
+6 子单/履约/执行	bty_service_step	美业	n_industry	设计表·行业库	industry	n_industry	保留	bty_service_step		n_industry✓	无表	无表	3	BeautyMappers.ServiceStepMapper BeautyMappers.ServiceTaskMapper BeautyMappers.WorkOrderMapper
+6 子单/履约/执行	bty_service_submission	美业	n_industry	设计表·行业库	industry	n_industry	并入	ord_execution		n_industry✓	无表	无表	3	BeautyMappers.ServiceSubmissionMapper BeautyMappers.SourceAllocationGuardMapper BeautyMappers.TradeBindingMapper
+6 子单/履约/执行	bty_service_task	美业	n_industry	设计表·行业库	industry	n_industry	并入	ord_fulfillment_unit（服务任务即服务执行单元）		n_industry✓	无表	无表	6	BeautyMappers.ServiceParticipationMapper BeautyMappers.ServiceStepMapper BeautyMappers.ServiceTaskMapper BeautyMappers.SourceAllocationGuardMapper BeautyMappers.TradeBindingMapper
+6 子单/履约/执行	chn_account	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R6	n_trade_full✓	0	0	1	ChannelMappers.AccountMapper
+6 子单/履约/执行	chn_catalog_scope	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R6	n_trade_full✓	0	0	1	ChannelMappers.CatalogScopeMapper
+6 子单/履约/执行	chn_connection	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R6	n_trade_full✓	0	0	1	ChannelMappers.ConnectionMapper
+6 子单/履约/执行	chn_order	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R6	n_trade_full✓	0	0	1	ChannelMappers.OrderMapper
+6 子单/履约/执行	chn_resource_mapping	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R6	n_trade_full✓	0	0	1	ChannelMappers.ResourceMappingMapper
+6 子单/履约/执行	cmt_arrival_batch	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R6	n_trade_full✓	0	0	1	CommunityMappers.ArrivalBatchMapper
+6 子单/履约/执行	cmt_community	基座	—	旧表·非设计	main	n_platform	保留	cmt_community	R6	n_platform✗	无表	无表	1	CommunityMappers.CommunityMapper
+6 子单/履约/执行	cmt_community_apply	基座	—	旧表·非设计	main	n_platform	退役	由独立的审核与工单服务承担（通过后由它编排建小区），本库不建表	R6	n_platform✗	无表	无表	1	CommunityMappers.CommunityApplyMapper
+6 子单/履约/执行	cmt_period	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R6	n_trade_full✓	0	0	1	CommunityMappers.PeriodMapper
+6 子单/履约/执行	cmt_pickup_point	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	保留	cmt_pickup_point	R6	n_trade_full✓	0	0	1	CommunityMappers.PickupPointMapper
+6 子单/履约/执行	fnb_custody	餐饮	n_industry	设计表·行业库	industry	n_industry				n_industry✓	无表	无表	1	BottleCustodyMappers.CustodyMapper
+6 子单/履约/执行	fnb_custody_movement	餐饮	n_industry	设计表·行业库	industry	n_industry				n_industry✓	无表	无表	1	BottleCustodyMappers.MovementMapper
+6 子单/履约/执行	fnb_kitchen_event	餐饮	n_industry	设计表·行业库	industry	n_industry				n_industry✓	无表	无表	1	FoodMappers.KitchenEventMapper
+6 子单/履约/执行	fnb_kitchen_task	餐饮	n_industry	设计表·行业库	industry	n_industry	并入	ord_execution（出品任务是工位的一次执行）		n_industry✓	无表	无表	2	FoodMappers.KitchenEventMapper FoodMappers.KitchenTaskMapper
+6 子单/履约/执行	fnb_kitchen_ticket	餐饮	n_industry	设计表·行业库	industry	n_industry	保留	fnb_kitchen_ticket		n_industry✓	无表	无表	3	FoodMappers.KitchenEventMapper FoodMappers.KitchenTaskMapper FoodMappers.KitchenTicketMapper
+6 子单/履约/执行	fnb_production_consumption	餐饮	—	餐饮私有·非设计	main	n_platform	退役	餐饮自带的第二套库存账；改走库存库		n_platform✗	无表	0	1	FoodMappers.ProductionConsumptionMapper
+6 子单/履约/执行	fnb_production_consumption_line	餐饮	—	餐饮私有·非设计	main	n_platform	退役	餐饮自带的第二套库存账；改走库存库		n_platform✗	无表	0	2	FoodMappers.ProductionConsumptionLineMapper FoodMappers.ProductionConsumptionMapper
+6 子单/履约/执行	fnb_station	餐饮	n_industry	设计表·行业库	industry	n_industry	保留	fnb_station		n_industry✓	无表	无表	1	FoodMappers.StationMapper
+6 子单/履约/执行	ful_batch	基座	—	旧表·非设计	trade	n_trade_full	保留	ful_batch	R6	n_trade_full✗	无表	无表	1	FulfillmentMappers.BatchMapper
+6 子单/履约/执行	ful_freight_template	基座	—	旧表·非设计	main	n_platform	并入	ord_pricing_definition（类型 = 运费）	R2e	n_platform✗	无表	无表	1	FulfillmentMappers.FreightTemplateMapper
+6 子单/履约/执行	ful_group_pickup	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_fulfillment（类型 = 自提）	R4	n_trade_full✗	无表	无表	1	FulfillmentMappers.GroupPickupMapper
+6 子单/履约/执行	ful_shortage_report	基座	—	旧表·非设计	main	n_platform	并入	ord_after_sale	R3	n_platform✗	无表	无表	1	FulfillmentMappers.ShortageReportMapper
+6 子单/履约/执行	ful_verify_log	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_fulfillment	R4	n_trade_full✗	无表	无表	1	FulfillmentMappers.VerifyLogMapper
+6 子单/履约/执行	ind_assignment	美业	n_industry	设计表·行业库	industry	n_industry				n_industry✓	无表	无表	2	BeautyMappers.ServiceParticipationMapper BeautyMappers.WorkOrderMapper
+6 子单/履约/执行	ind_config_revision	餐饮、美业	n_industry	设计表·行业库·有挂错句柄	industry,main	n_industry,n_platform				n_industry✓,n_platform✗	无表	无表	4	BeautyMappers.StorePolicyMapper BeautyMappers.StorePolicyVersionMapper FoodMappers.ConfigRevisionMapper FoodMappers.KitchenTicketMapper
+6 子单/履约/执行	ind_store_policy	餐饮、美业	n_industry	设计表·行业库	industry	n_industry				n_industry✓	无表	无表	3	BeautyMappers.StorePolicyMapper FoodMappers.StationMapper FoodMappers.StorePolicyMapper
+6 子单/履约/执行	mch_booking_hold	基座	—	旧表·非设计	trade	n_trade_full	改归属	mch_booking	R5	n_trade_full✗	无表	无表	4	BookingMappers.BookingHoldMapper BookingMappers.BookingHoldUnitMapper BookingMappers.ResourceBucketMapper BookingMappers.ResourceOccupationMapper
+6 子单/履约/执行	mch_booking_hold_unit	基座	—	旧表·非设计	platform,trade	n_platform,n_trade_full	改归属	mch_booking_unit	R5	n_platform✗,n_trade_full✗	无表	无表	5	BookingMappers.BookingHoldMapper BookingMappers.BookingHoldUnitMapper BookingMappers.ResourceBucketMapper BookingMappers.ResourceOccupationMapper MerchantMappers.PersonnelMapper
+6 子单/履约/执行	mch_booking_owner	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	并入	mch_booking（占用上直接记为哪张预约单或到店单、是否当前有效）	R5	n_platform✗,n_trade_full✗	无表	无表	5	BookingMappers.BookingHoldUnitMapper BookingMappers.BookingOwnerMapper BookingMappers.ResourceBucketMapper BookingMappers.ResourceCommandMapper BookingMappers.ResourceOccupationMapper
+6 子单/履约/执行	mch_resource	基座	—	旧表·非设计	trade	n_trade_full	改归属	mch_resource	R5	n_trade_full✗	无表	无表	3	BookingMappers.ResourceMapper BookingMappers.ResourceOccupationMapper BookingMappers.ScheduleRuleMapper
+6 子单/履约/执行	mch_resource_bucket	基座	—	旧表·非设计	platform,trade	n_platform,n_trade_full	改归属	mch_resource_bucket	R5	n_platform✗,n_trade_full✗	无表	无表	5	BookingMappers.BookingHoldUnitMapper BookingMappers.ResourceBucketMapper BookingMappers.ResourceMapper BookingMappers.ResourceOccupationMapper MerchantMappers.PersonnelMapper
+6 子单/履约/执行	mch_resource_command	基座	—	旧表·非设计	main,platform,trade	n_platform,n_trade_full	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）		n_platform✗,n_trade_full✗	无表	无表	3	BookingMappers.ResourceCommandMapper BookingMappers.ResourceOccupationMapper MerchantMappers.PersonnelMapper
+6 子单/履约/执行	mch_resource_occupation	基座	—	旧表·非设计	trade	n_trade_full	并入	mch_booking	R5	n_trade_full✗	无表	无表	1	BookingMappers.ResourceOccupationMapper
+6 子单/履约/执行	mch_resource_occupation_bucket	基座	—	旧表·非设计	trade	n_trade_full	并入	由 mch_resource_bucket 计算得出	R5	n_trade_full✗	无表	无表	2	BookingMappers.ResourceOccupationBucketMapper BookingMappers.ResourceOccupationMapper
+6 子单/履约/执行	mch_resource_occupation_segment	基座	—	旧表·非设计	trade	n_trade_full	改归属	mch_booking_segment	R5	n_trade_full✗	无表	无表	2	BookingMappers.ResourceOccupationMapper BookingMappers.ResourceOccupationSegmentMapper
+6 子单/履约/执行	mch_resource_occupation_unit	基座	—	旧表·非设计	trade	n_trade_full	并入	mch_booking_unit	R5	n_trade_full✗	无表	无表	2	BookingMappers.ResourceOccupationMapper BookingMappers.ResourceOccupationUnitMapper
+6 子单/履约/执行	mch_schedule_change_log	基座	—	旧表·非设计	main	n_platform	并入	基础能力库统一审计		n_platform✗	无表	无表	1	BookingMappers.ScheduleChangeLogMapper
+6 子单/履约/执行	mch_schedule_rule	基座	—	旧表·非设计	trade	n_trade_full	改归属	mch_schedule_rule	R5	n_trade_full✗	无表	无表	2	BookingMappers.ResourceMapper BookingMappers.ScheduleRuleMapper
+6 子单/履约/执行	ord_channel_admission_guard	基座	—	旧表·非设计	trade	n_trade_full	并入	cim_order	R6	n_trade_full✗	无表	无表	1	TradeMappers.ChannelAdmissionGuardMapper
+6 子单/履约/执行	ord_channel_fulfillment_evidence	基座	—	旧表·非设计	main	n_platform	并入	ord_fulfillment	R4	n_platform✗	无表	无表	1	mapper.ChannelFulfillmentEvidenceMapper
+6 子单/履约/执行	ord_channel_funding_history	基座	—	旧表·非设计	main	n_platform	并入	基础能力库统一审计		n_platform✗	无表	无表	1	TradeMappers.ChannelFundingHistoryMapper
+6 子单/履约/执行	ord_channel_import	基座	—	旧表·非设计	trade	n_trade_full	并入	cim_order	R6	n_trade_full✗	无表	无表	2	TradeMappers.ChannelImportMapper mapper.StatusCasMapper
+6 子单/履约/执行	ord_channel_policy	基座	—	旧表·非设计	trade	n_trade_full	并入	cim_connection	R6	n_trade_full✗	无表	无表	1	TradeMappers.ChannelPolicyMapper
+6 子单/履约/执行	ord_channel_preparation	基座	—	旧表·非设计	main	n_platform	并入	不建表（下单结账的防重由应用层做）（下单结账操作）	R2c	n_platform✗	无表	无表	1	TradeMappers.ChannelPreparationMapper
+6 子单/履约/执行	ord_execution	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T3	n_trade_full✓	0	0	1	FulfillmentMappers.ExecutionMapper
+6 子单/履约/执行	ord_fulfillment	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T3	n_trade_full✓	0	0	1	FulfillmentMappers.FulfillmentMapper
+6 子单/履约/执行	ord_fulfillment_unit	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			T3	n_trade_full✓	0	0	1	FulfillmentMappers.FulfillmentUnitMapper
+6 子单/履约/执行	ord_industry_fulfillment	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	保留	ord_fulfillment	R4	n_platform✗,n_trade_full✗	无表	无表	4	mapper.IndustryFulfillmentMapper mapper.IndustryPartialFulfillmentMapper mapper.StatusCasMapper mapper.StoreOrderMapper
+6 子单/履约/执行	ord_industry_fulfillment_progress	基座	—	旧表·非设计	main	n_platform	并入	ord_fulfillment_unit（进度由履约单元汇总得出）	R4	n_platform✗	无表	无表	1	mapper.IndustryPartialFulfillmentMapper
+6 子单/履约/执行	ord_manual_service_admission	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_execution	R4	n_trade_full✗	无表	无表	1	mapper.ManualAdmissionMapper
+6 子单/履约/执行	ord_manual_service_admission_action	基座	—	旧表·非设计	trade	n_trade_full	并入	基础能力库统一审计		n_trade_full✗	无表	无表	1	ManualAdmissionMapper.ActionMapper
+6 子单/履约/执行	ord_service_execution	基座	—	旧表·非设计	trade	n_trade_full	改归属	ord_execution	R4	n_trade_full✗	无表	无表	1	mapper.ServiceExecutionMapper
+6 子单/履约/执行	ord_service_execution_action	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	并入	基础能力库统一审计		n_platform✗,n_trade_full✗	无表	无表	2	ServiceExecutionMapper.ActionMapper mapper.ServiceExecutionMapper
+6 子单/履约/执行	ord_service_execution_unit	基座	—	旧表·非设计	trade	n_trade_full	保留	ord_fulfillment_unit	R4	n_trade_full✗	无表	无表	2	ServiceExecutionMapper.UnitMapper mapper.ServiceExecutionMapper
+6 子单/履约/执行	ord_shipment	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	并入	lgs_waybill（一个包裹只留一处）	R4	n_platform✗,n_trade_full✗	无表	无表	2	mapper.ShipmentMapper mapper.StatusCasMapper
+6 子单/履约/执行	rfq_quote	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R6	n_trade_full✓	0	0	1	RfqMappers.QuoteMapper
+6 子单/履约/执行	rfq_request	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R6	n_trade_full✓	0	0	1	RfqMappers.RequestMapper
+6 子单/履约/执行	rfq_request_interest	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R6	n_trade_full✓	0	0	1	RfqMappers.RequestInterestMapper
+6 子单/履约/执行	rsv_booking	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R5	n_trade_full✓	5	12	1	BookingMappers.BookingMapper
+6 子单/履约/执行	rsv_booking_segment	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R5	n_trade_full✓	0	0	1	BookingMappers.BookingSegmentMapper
+6 子单/履约/执行	rsv_booking_unit	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R5	n_trade_full✓	30	72	1	BookingMappers.BookingUnitMapper
+6 子单/履约/执行	rsv_personnel_skill	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R5	n_trade_full✓	1	0	1	BookingMappers.PersonnelSkillMapper
+6 子单/履约/执行	rsv_resource	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R5	n_trade_full✓	2	3	1	BookingMappers.ResourceMapper
+6 子单/履约/执行	rsv_resource_bucket	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R5	n_trade_full✓	30	42	1	BookingMappers.ResourceBucketMapper
+6 子单/履约/执行	rsv_schedule_rule	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full			R5	n_trade_full✓	1	3	1	BookingMappers.ScheduleRuleMapper
+7 售后	fnb_return	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	ord_after_sale		n_trade_full✗	无表	0	5	FoodMappers.CheckMapper FoodMappers.ReturnItemMapper FoodMappers.ReturnMapper FoodMappers.SettlementMapper mapper.BusinessSharePlanMapper
+7 售后	fnb_return_amendment	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	ord_after_sale		n_trade_full✗	无表	0	1	mapper.FoodReturnAmendmentMapper
+7 售后	fnb_return_item	餐饮	—	餐饮私有·非设计	trade	n_trade_full	并入	ord_after_sale_item（出品处置作为行业扩展）		n_trade_full✗	无表	0	2	FoodMappers.ReturnItemMapper mapper.BusinessSharePlanMapper
+7 售后	fnb_return_stock_disposition	餐饮	—	餐饮私有·非设计	main	n_platform	退役	餐饮自带的第二套库存账；改走库存库		n_platform✗	无表	0	1	FoodMappers.ReturnStockDispositionMapper
+7 售后	ord_after_sale	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	保留	ord_after_sale	T4	n_trade_full✓	0	0	9	AfterSaleMappers.AfterSaleMapper TradeMappers.AfterSaleMapper mapper.AfterSaleMapper mapper.LegacyCouponCheckoutMapper mapper.ManualAdmissionMapper
+7 售后	ord_after_sale_item	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	保留	ord_after_sale_item	T4	n_trade_full✓	0	0	5	AfterSaleMappers.AfterSaleItemMapper mapper.AfterSaleItemMapper mapper.LegacyCouponCheckoutMapper mapper.PosActivitySaleMapper mapper.RefundLedgerMapper
+7 售后	ord_channel_after_sale	基座	—	旧表·非设计	main	n_platform	并入	ord_after_sale（带渠道来源）	R3	n_platform✗	无表	无表	1	ChannelAfterSaleMappers.CaseMapper
+7 售后	ord_channel_after_sale_line	基座	—	旧表·非设计	main	n_platform	并入	ord_after_sale_item	R3	n_platform✗	无表	无表	1	ChannelAfterSaleMappers.LineMapper
+7 售后	ord_industry_amendment	基座	—	旧表·非设计	main	n_platform	并入	ord_after_sale（类型 = 修改）	R3	n_platform✗	无表	无表	1	mapper.IndustryPartialFulfillmentMapper
+7 售后	ord_industry_amendment_line	基座	—	旧表·非设计	main	n_platform	并入	ord_after_sale_item	R3	n_platform✗	无表	无表	1	mapper.IndustryPartialFulfillmentMapper
+7 售后	ord_points_refund_binding	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_after_sale	R3	n_trade_full✗	无表	无表	3	mapper.OrderPointsRefundBindingMapper mapper.RefundExecutionMapper mapper.RefundObligationMapper
+7 售后	ord_points_refund_execution	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	并入	ord_refund_obligation（积分退还是退款义务的一种）	R3	n_platform✗,n_trade_full✗	无表	无表	4	CheckoutMappers.LineMapper mapper.RefundExecutionMapper mapper.RefundLedgerMapper mapper.RefundObligationMapper
+7 售后	ord_points_refund_retry	基座	—	旧表·非设计	main	n_platform	并入	任务库 job_cursor		n_platform✗	无表	无表	1	mapper.OrderPointsRefundRetryMapper
+7 售后	ord_refund_coupon_scope	基座	—	旧表·非设计	trade	n_trade_full	并入	ord_refund_obligation	R3	n_trade_full✗	无表	无表	1	mapper.RefundObligationMapper
+7 售后	ord_refund_execution	基座	—	旧表·非设计	main,trade	n_platform,n_trade_full	并入	ord_after_sale	R3	n_platform✗,n_trade_full✗	无表	无表	2	CheckoutMappers.LineMapper mapper.RefundExecutionMapper
+7 售后	ord_refund_obligation	基座	n_trade_full	设计表·交易句柄	trade	n_trade_full	保留	ord_refund_obligation	T4	n_trade_full✓	0	0	3	AfterSaleMappers.RefundObligationMapper mapper.CanonicalRefundExecutionMapper mapper.RefundObligationMapper
+8 开票	ivc_allowance	基座	n_service	设计表·n_service	invoice	n_service				n_service✓	无表	无表	1	InvoiceMappers.AllowanceMapper
+8 开票	ivc_buyer_preference	基座	n_service	设计表·n_service	invoice	n_service				n_service✓	无表	无表	1	InvoiceMappers.BuyerPreferenceMapper
+8 开票	ivc_invoice	基座	n_service	设计表·n_service	invoice	n_service				n_service✓	无表	无表	1	InvoiceMappers.InvoiceMapper
+8 开票	ivc_invoice_application	基座	n_service	设计表·n_service	invoice	n_service				n_service✓	无表	无表	1	InvoiceApplicationMappers.ApplicationMapper
+8 开票	ivc_invoice_application_event	基座	—	旧表·非设计	main	n_platform				n_platform✗	无表	无表	1	legacy.InvoiceApplicationEventMapper
+8 开票	ivc_invoice_application_revision	基座	n_service	设计表·n_service	invoice	n_service				n_service✓	无表	无表	1	InvoiceApplicationMappers.RevisionMapper
+8 开票	ivc_invoice_line	基座	n_service	设计表·n_service	invoice	n_service				n_service✓	无表	无表	1	InvoiceMappers.InvoiceLineMapper
+8 开票	ivc_number_range	基座	n_service	设计表·n_service	invoice	n_service				n_service✓	无表	无表	1	InvoiceMappers.NumberRangeMapper
+8 开票	ivc_regime_profile	基座	n_service	设计表·n_service	invoice	n_service				n_service✓	无表	无表	1	InvoiceMappers.RegimeProfileMapper
+8 开票	ivc_store_item	基座	n_service	设计表·n_service	invoice	n_service				n_service✓	无表	无表	1	InvoiceMappers.StoreItemMapper
+8 开票	ivc_store_setting	基座	—	旧表·非设计	invoice	n_service				n_service✓	无表	无表	1	InvoiceMappers.StoreSettingMapper
+8 开票	ivc_transmission	基座	n_service	设计表·n_service	invoice	n_service				n_service✓	无表	无表	1	InvoiceMappers.TransmissionMapper
+8 开票	ivc_transmission_attempt	基座	n_service	设计表·n_service	invoice	n_service				n_service✓	无表	无表	1	mapper.InvoiceTransmissionAuditMapper
+8 开票	ord_invoice_data_fill	基座	—	旧表·非设计	main	n_platform	并入	ivc_invoice_application		n_platform✗	无表	无表	1	TradeMappers.InvoiceDataFillMapper
+8 开票	ord_invoice_request	基座	—	旧表·非设计	main	n_platform	并入	ivc_invoice_application		n_platform✗	无表	无表	2	TradeMappers.InvoiceRequestMapper mapper.InvoiceRequestMapper

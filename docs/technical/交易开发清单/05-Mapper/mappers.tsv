@@ -269,6 +269,7 @@ merchant.funds.mapper.FundsMappers.AdmissionPolicyMapper	shop-merchant	基座	ma
 merchant.funds.mapper.FundsMappers.DebtMapper	shop-merchant	基座	main	n_platform	mch_debt	mch_debt		mch_debt→?
 merchant.funds.mapper.FundsMappers.DebtTxnMapper	shop-merchant	基座	main	n_platform	mch_debt_txn	mch_debt_txn		mch_debt_txn→?
 merchant.funds.mapper.FundsMappers.DepositMapper	shop-merchant	基座	main	n_platform	mch_deposit	mch_deposit		mch_deposit→?
+merchant.mapper.MerchantMappers.DeviceBindingMapper	shop-merchant	基座	platform	n_platform	mch_device_binding	mch_device_binding		mch_device_binding→?
 merchant.mapper.MerchantMappers.FulfillmentChannelMapper	shop-merchant	基座	platform	n_platform	mch_store_fulfillment			
 merchant.mapper.MerchantMappers.MchAccountMapper	shop-merchant	基座	platform	n_platform	mch_account			
 merchant.mapper.MerchantMappers.MchEntityMapper	shop-merchant	基座	platform	n_platform	mch_entity			
@@ -398,6 +399,7 @@ platform.mapper.PlatformMappers.MerchantSubjectMapper	shop-core	基座	main	n_pl
 platform.mapper.PlatformMappers.RegionMapper	shop-core	基座	main	n_platform	sys_region	sys_region		sys_region→?
 platform.mapper.PlatformMappers.SettingMapper	shop-core	基座	common	n_common	sys_setting			
 platform.mapper.PlatformMappers.StaffMapper	shop-core	基座	platform	n_platform	ops_staff			
+platform.perm.mapper.PermMappers.FunctionMapper	shop-core	基座	common	n_common	sys_function			
 platform.perm.mapper.PermMappers.FunctionPointMapper	shop-core	基座	common	n_common	sys_function_point			
 platform.perm.mapper.PermMappers.RoleMapper	shop-core	基座	common	n_common	sys_role			
 platform.perm.mapper.PermMappers.RoleMemberMapper	shop-core	基座	common	n_common	sys_role_member	sys_role_member		sys_role_member→sys_grant

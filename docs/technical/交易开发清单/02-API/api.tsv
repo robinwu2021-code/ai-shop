@@ -162,8 +162,10 @@ B端	零售	GET	/biz/app/legal-subjects	GET /biz/app/legal-subjects	portal.biz.B
 B端	零售	GET	/biz/app/operating-entities	GET /biz/app/operating-entities	portal.biz.BizAppOperatingEntityController#list	否	0			
 B端	零售	POST	/biz/app/operating-entities	POST /biz/app/operating-entities	portal.biz.BizAppOperatingEntityController#create	否	0			
 B端	零售	GET	/biz/app/operating-entities/context	GET /biz/app/operating-entities/context	portal.biz.BizAppOperatingEntityController#context	否	0			
-B端	零售	GET	/biz/app/operating-entities/create-results/{key}	GET /biz/app/operating-entities/create-results/{}	portal.biz.BizAppOperatingEntityController#result	否	0			
-B端	零售	GET	/biz/app/operating-entities/{id}	GET /biz/app/operating-entities/{}	portal.biz.BizAppOperatingEntityController#detail	否	0			
+B端	零售	GET	/biz/app/operating-entities/create-result	GET /biz/app/operating-entities/create-result	portal.biz.BizAppOperatingEntityController#result	否	0			
+B端	零售	GET	/biz/app/operating-entities/create-results/{key}	GET /biz/app/operating-entities/create-results/{}	portal.biz.BizAppOperatingEntityController#legacyResult	否	0			
+B端	零售	GET	/biz/app/operating-entities/{id}	GET /biz/app/operating-entities/{}	portal.biz.BizAppOperatingEntityController#legacyDetail	否	0			
+B端	零售	GET	/biz/app/operating-entity	GET /biz/app/operating-entity	portal.biz.BizAppOperatingEntityController#detail	否	0			
 B端	零售	POST	/biz/appointment-slots/{slotNo}/close	POST /biz/appointment-slots/{}/close	portal.biz.BizStoreFulfillmentController#closeSlot	是	0		cmt_community,cmt_pickup_point,mch_appointment_slot,prd_category,prd_goods,usr_address	
 B端	零售	GET	/biz/auth/account	GET /biz/auth/account	portal.biz.BizAccountController#account	是	0		cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order	
 B端	零售	POST	/biz/auth/captcha/challenge	POST /biz/auth/captcha/challenge	portal.biz.BizCaptchaController#challenge	是	1	auth.challenge		
@@ -189,8 +191,18 @@ B端	零售	POST	/biz/auth/pos-pin/recovery/challenges	POST /biz/auth/pos-pin/re
 B端	零售	POST	/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	POST /biz/auth/pos-pin/recovery/challenges/{}/verify	portal.biz.BizPosStaffPinController#proof	是	0			
 B端	零售	GET	/biz/auth/pos-pin/recovery/methods	GET /biz/auth/pos-pin/recovery/methods	portal.biz.BizPosStaffPinController#methods	是	1	auth.recoveryMethods		
 B端	零售	POST	/biz/auth/pos-pin/verify	POST /biz/auth/pos-pin/verify	portal.biz.BizPosStaffPinController#verify	是	1	auth.verify		
-B端	零售	GET	/biz/auth/session	GET /biz/auth/session	portal.biz.BizPaySessionController#session	否	0			
+B端	零售	GET	/biz/auth/session	GET /biz/auth/session	portal.biz.BizPaySessionController#session	是	0		cmt_pickup_point	
 B端	零售	POST	/biz/auth/staff-login	POST /biz/auth/staff-login	portal.biz.BizAuthController#staffLogin	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
+B端	零售	GET	/biz/brand	GET /biz/brand	portal.biz.BizBrandController#detail	否	0			
+B端	零售	PUT	/biz/brand	PUT /biz/brand	portal.biz.BizBrandController#edit	否	0			
+B端	零售	GET	/biz/brand/audit-events	GET /biz/brand/audit-events	portal.biz.BizBrandController#audit	否	0			
+B端	零售	GET	/biz/brand/commands	GET /biz/brand/commands	portal.biz.BizBrandController#editResult	否	0			
+B端	零售	PUT	/biz/brand/legal-entity	PUT /biz/brand/legal-entity	portal.biz.BizBrandController#bindLegalEntity	否	0			
+B端	零售	GET	/biz/brand/legal-entity-candidates	GET /biz/brand/legal-entity-candidates	portal.biz.BizBrandController#legalEntityCandidates	否	0			
+B端	零售	GET	/biz/brand/legal-entity/commands	GET /biz/brand/legal-entity/commands	portal.biz.BizBrandController#legalEntityResult	否	0			
+B端	零售	POST	/biz/brand/status-changes	POST /biz/brand/status-changes	portal.biz.BizBrandController#status	否	0			
+B端	零售	GET	/biz/brands	GET /biz/brands	portal.biz.BizBrandController#list	否	0			
+B端	零售	POST	/biz/brands	POST /biz/brands	portal.biz.BizBrandController#create	否	0			
 B端	零售	GET	/biz/business-types	GET /biz/business-types	portal.biz.BizFoundationController#types	是	1	store.businessTypes		
 B端	零售	GET	/biz/business-types/{typeCode}/feature-matrix	GET /biz/business-types/{}/feature-matrix	portal.biz.BizStoreFeatureController#matrix	是	1	mall.comparison	ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
 B端	零售	GET	/biz/business-types/{typeCode}/plans	GET /biz/business-types/{}/plans	portal.biz.BizFoundationController#plans	是	1	mall.catalog		
@@ -200,6 +212,34 @@ B端	零售	POST	/biz/campaign/{campaignNo}/toggle	POST /biz/campaign/{}/toggle	
 B端	零售	POST	/biz/card-product-bindings	POST /biz/card-product-bindings	portal.biz.BizCardProductBindingController#bind	是	0		cmt_community,cmt_pickup_point,prd_goods,prd_sku	P1
 B端	零售	GET	/biz/card-product-presets	GET /biz/card-product-presets	portal.biz.BizActivityPresetController#products	否	0			
 B端	零售	GET	/biz/category/tree	GET /biz/category/tree	product.api.biz.BizGoodsQueryController#categoryTree	是	1	goods.platformCategories	prd_catalog_item,prd_category,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_standard_goods,prd_store_sku	P1
+B端	零售	GET	/biz/chain	GET /biz/chain	portal.biz.BizChainController#detail	否	0			
+B端	零售	PUT	/biz/chain	PUT /biz/chain	portal.biz.BizChainController#edit	否	0			
+B端	零售	GET	/biz/chain/dispatch-progress	GET /biz/chain/dispatch-progress	portal.biz.BizChainDispatchController#progress	是	0		prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	GET	/biz/chain/dispatches	GET /biz/chain/dispatches	portal.biz.BizChainDispatchController#list	是	0		prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	POST	/biz/chain/dispatches	POST /biz/chain/dispatches	portal.biz.BizChainDispatchController#create	是	0		prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	POST	/biz/chain/dispatches/nudge	POST /biz/chain/dispatches/nudge	portal.biz.BizChainDispatchController#nudge	是	0		prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	POST	/biz/chain/dispatches/preview	POST /biz/chain/dispatches/preview	portal.biz.BizChainDispatchController#preview	是	0		prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	POST	/biz/chain/dispatches/withdraw	POST /biz/chain/dispatches/withdraw	portal.biz.BizChainDispatchController#withdraw	是	0		prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	GET	/biz/chain/entity-candidates	GET /biz/chain/entity-candidates	portal.biz.BizChainController#entityCandidates	否	0			
+B端	零售	GET	/biz/chain/franchise	GET /biz/chain/franchise	portal.biz.BizChainFranchiseController#detail	否	0			
+B端	零售	PATCH	/biz/chain/franchise	PATCH /biz/chain/franchise	portal.biz.BizChainFranchiseController#patch	否	0			
+B端	零售	POST	/biz/chain/franchise-invitations	POST /biz/chain/franchise-invitations	portal.biz.BizChainFranchiseController#invite	否	0			
+B端	零售	GET	/biz/chain/hq-roles	GET /biz/chain/hq-roles	portal.biz.BizChainStoreGroupController#hqRoles	否	0			
+B端	零售	GET	/biz/chain/overview	GET /biz/chain/overview	portal.biz.BizChainStoreSideController#overview	是	0		ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	GET	/biz/chain/peer	GET /biz/chain/peer	portal.biz.BizChainStoreSideController#peer	是	0		ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	POST	/biz/chain/peer-stock	POST /biz/chain/peer-stock	portal.biz.BizChainStoreSideController#peerStock	是	0		ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	GET	/biz/chain/settlement-designations	GET /biz/chain/settlement-designations	portal.biz.BizChainController#designations	否	0			
+B端	零售	POST	/biz/chain/settlement-designations	POST /biz/chain/settlement-designations	portal.biz.BizChainController#designate	否	0			
+B端	零售	POST	/biz/chain/settlement-designations/accept	POST /biz/chain/settlement-designations/accept	portal.biz.BizChainController#accept	否	0			
+B端	零售	POST	/biz/chain/status-changes	POST /biz/chain/status-changes	portal.biz.BizChainController#status	否	0			
+B端	零售	GET	/biz/chain/store-dispatch	GET /biz/chain/store-dispatch	portal.biz.BizChainStoreSideController#storeDispatch	是	0		ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	GET	/biz/chain/store-dispatches	GET /biz/chain/store-dispatches	portal.biz.BizChainStoreSideController#storeDispatches	是	0		ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	POST	/biz/chain/store-dispatches/apply	POST /biz/chain/store-dispatches/apply	portal.biz.BizChainStoreSideController#apply	是	0		ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
+B端	零售	GET	/biz/chain/store-groups	GET /biz/chain/store-groups	portal.biz.BizChainStoreGroupController#list	否	0			
+B端	零售	PUT	/biz/chain/store-groups	PUT /biz/chain/store-groups	portal.biz.BizChainStoreGroupController#replace	否	0			
+B端	零售	GET	/biz/chain/stores	GET /biz/chain/stores	portal.biz.BizChainController#stores	否	0			
+B端	零售	GET	/biz/chains	GET /biz/chains	portal.biz.BizChainController#list	否	0			
+B端	零售	POST	/biz/chains	POST /biz/chains	portal.biz.BizChainController#create	否	0			
 B端	零售	POST	/biz/checkout/{operationNo}/offline-receipts	POST /biz/checkout/{}/offline-receipts	trade.api.biz.BizOfflineReceiptController#confirm	是	1	beauty.settle	cmt_community,cmt_pickup_point,ful_freight_template,mch_appointment_slot,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	R2c,T1,T2,T8
 B端	零售	POST	/biz/checkout/{operationNo}/offline-receipts/lookup	POST /biz/checkout/{}/offline-receipts/lookup	trade.api.biz.BizOfflineReceiptController#lookup	是	0		cmt_community,cmt_pickup_point,ful_freight_template,mch_appointment_slot,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	R2c,T1,T2,T8
 B端	零售	GET	/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}	GET /biz/checkout/{}/offline-receipts/{}	trade.api.biz.BizOfflineReceiptController#find	是	0		cmt_community,cmt_pickup_point,ful_freight_template,mch_appointment_slot,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	R2c,T1,T2,T8
@@ -225,10 +265,23 @@ B端	零售	GET	/biz/delivery/rule	GET /biz/delivery/rule	portal.biz.BizDashboar
 B端	零售	POST	/biz/delivery/rule	POST /biz/delivery/rule	portal.biz.BizDashboardController#saveDeliveryRule	是	0		cmt_community,cmt_pickup_point,fnb_action_log,fnb_reservation,fnb_reservation_table,fnb_table_occupancy,ful_freight_template,ful_group_pickup,mch_appointment_slot,mkt_quote_revision,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_channel_import,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_invoice_request,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_execution_retention,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,rfq_quote,rfq_request,rfq_request_interest,trd_shipping_upload,usr_address	P1,R3,R4,R6,T1,T2,T3,T4,T8
 B端	零售	GET	/biz/deposit	GET /biz/deposit	merchant.api.biz.BizDepositController#deposit	否	0			
 B端	零售	GET	/biz/deposit/txns	GET /biz/deposit/txns	merchant.api.biz.BizDepositController#txns	否	0			
+B端	零售	DELETE	/biz/devices/current	DELETE /biz/devices/current	portal.biz.BizDeviceController#unbind	是	0		cmt_pickup_point	
+B端	零售	POST	/biz/devices/current/store	POST /biz/devices/current/store	portal.biz.BizDeviceController#switchStore	是	0		cmt_pickup_point	
 B端	零售	GET	/biz/entities	GET /biz/entities	portal.biz.BizEntityController#myEntities	是	2	onboarding.storeSubjects store.list	cmt_community,cmt_pickup_point	
 B端	零售	POST	/biz/entities	POST /biz/entities	portal.biz.BizEntityController#create	是	1	store.create	cmt_community,cmt_pickup_point	
-B端	零售	GET	/biz/entities/create-results/{requestNo}	GET /biz/entities/create-results/{}	portal.biz.BizEntityController#createResult	是	1	store.result	cmt_community,cmt_pickup_point	
+B端	零售	GET	/biz/entities/create-results/{requestNo}	GET /biz/entities/create-results/{}	portal.biz.BizEntityController#legacyCreateResult	是	1	store.result	cmt_community,cmt_pickup_point	
+B端	零售	POST	/biz/entities/{entity}/channel-requests	POST /biz/entities/{}/channel-requests	portal.biz.BizEntityProfileController#legacyAddChannels	是	0			
+B端	零售	GET	/biz/entities/{entity}/commands/{request}	GET /biz/entities/{}/commands/{}	portal.biz.BizEntityProfileController#legacyResult	是	0			
+B端	零售	POST	/biz/entities/{entity}/contact	POST /biz/entities/{}/contact	portal.biz.BizEntityProfileController#legacyContact	是	0			
+B端	零售	POST	/biz/entities/{entity}/files	POST /biz/entities/{}/files	portal.biz.BizEntityProfileController#legacyUpload	是	0			
+B端	零售	GET	/biz/entities/{entity}/files/{file}/preview	GET /biz/entities/{}/files/{}/preview	portal.biz.BizEntityProfileController#legacyPreview	是	0			
+B端	零售	GET	/biz/entities/{entity}/profile-draft	GET /biz/entities/{}/profile-draft	portal.biz.BizEntityProfileController#legacyRead	是	0			
+B端	零售	POST	/biz/entities/{entity}/profile-draft	POST /biz/entities/{}/profile-draft	portal.biz.BizEntityProfileController#legacySave	是	0			
+B端	零售	GET	/biz/entities/{entity}/profile-template	GET /biz/entities/{}/profile-template	portal.biz.BizEntityProfileController#legacyTemplate	是	0			
 B端	零售	POST	/biz/entities/{entity}/recognitions	POST /biz/entities/{}/recognitions	portal.biz.BizEntityRecognitionController#uploaded	否	0			
+B端	零售	POST	/biz/entities/{entity}/review-submissions	POST /biz/entities/{}/review-submissions	portal.biz.BizEntityProfileController#legacySubmit	是	1	store.submit		
+B端	零售	POST	/biz/entities/{entity}/revision-discards	POST /biz/entities/{}/revision-discards	portal.biz.BizEntityProfileController#legacyDiscardRevision	是	0			
+B端	零售	POST	/biz/entities/{entity}/revisions	POST /biz/entities/{}/revisions	portal.biz.BizEntityProfileController#legacyRevise	是	0			
 B端	零售	POST	/biz/entitlement-issue-batches	POST /biz/entitlement-issue-batches	portal.biz.BizEntitlementIssueController#create	是	0		prd_category,prd_goods	
 B端	零售	GET	/biz/entitlement-issue-batches/{batchNo}	GET /biz/entitlement-issue-batches/{}	portal.biz.BizEntitlementIssueController#get	是	0		prd_category,prd_goods	
 B端	零售	GET	/biz/entitlement-templates	GET /biz/entitlement-templates	portal.biz.BizEntitlementTemplateController#list	是	0		prd_category,prd_goods	
@@ -243,8 +296,22 @@ B端	零售	POST	/biz/entitlement-uses/preview	POST /biz/entitlement-uses/previe
 B端	零售	GET	/biz/entitlement-uses/{operationNo}	GET /biz/entitlement-uses/{}	portal.biz.BizEntitlementUseController#query	是	0		cmt_community,cmt_pickup_point,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_ent_service_order,ord_ent_source_decision,ord_item,ord_order,ord_sub_order,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku	R2d,R3,T1
 B端	零售	POST	/biz/entitlement-uses/{operationNo}/cancel	POST /biz/entitlement-uses/{}/cancel	portal.biz.BizEntitlementUseController#cancel	是	0		cmt_community,cmt_pickup_point,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_ent_service_order,ord_ent_source_decision,ord_item,ord_order,ord_sub_order,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku	R2d,R3,T1
 B端	零售	GET	/biz/entitlements/{instanceNo}	GET /biz/entitlements/{}	portal.biz.BizEntitlementQueryController#detail	否	0			
+B端	零售	GET	/biz/entity	GET /biz/entity	portal.biz.BizEntityController#detail	是	0		cmt_community,cmt_pickup_point	
 B端	零售	POST	/biz/entity-recognitions	POST /biz/entity-recognitions	portal.biz.BizEntityRecognitionController#beforeCreate	否	0			
-B端	零售	GET	/biz/entity/{entityNo}	GET /biz/entity/{}	portal.biz.BizEntityController#detail	是	0		cmt_community,cmt_pickup_point	
+B端	零售	POST	/biz/entity/channel-requests	POST /biz/entity/channel-requests	portal.biz.BizEntityProfileController#addChannels	是	0			
+B端	零售	GET	/biz/entity/command	GET /biz/entity/command	portal.biz.BizEntityProfileController#result	是	0			
+B端	零售	POST	/biz/entity/contact	POST /biz/entity/contact	portal.biz.BizEntityProfileController#contact	是	0			
+B端	零售	GET	/biz/entity/create-result	GET /biz/entity/create-result	portal.biz.BizEntityController#createResult	是	1	store.result	cmt_community,cmt_pickup_point	
+B端	零售	GET	/biz/entity/file/preview	GET /biz/entity/file/preview	portal.biz.BizEntityProfileController#preview	是	0			
+B端	零售	POST	/biz/entity/files	POST /biz/entity/files	portal.biz.BizEntityProfileController#upload	是	0			
+B端	零售	GET	/biz/entity/payment-merchants	GET /biz/entity/payment-merchants	portal.biz.BizManagementController#merchants	否	0			
+B端	零售	GET	/biz/entity/profile-draft	GET /biz/entity/profile-draft	portal.biz.BizEntityProfileController#read	是	0			
+B端	零售	POST	/biz/entity/profile-draft	POST /biz/entity/profile-draft	portal.biz.BizEntityProfileController#save	是	0			
+B端	零售	GET	/biz/entity/profile-template	GET /biz/entity/profile-template	portal.biz.BizEntityProfileController#template	是	0			
+B端	零售	POST	/biz/entity/review-submissions	POST /biz/entity/review-submissions	portal.biz.BizEntityProfileController#submit	是	1	store.submit		
+B端	零售	POST	/biz/entity/revision-discards	POST /biz/entity/revision-discards	portal.biz.BizEntityProfileController#discardRevision	是	0			
+B端	零售	POST	/biz/entity/revisions	POST /biz/entity/revisions	portal.biz.BizEntityProfileController#revise	是	0			
+B端	零售	POST	/biz/entity/stored-value/financial-permissions	POST /biz/entity/stored-value/financial-permissions	portal.biz.BizStoredValueSettlementController#preparePermissions	否	0			
 B端	零售	GET	/biz/express/companies	GET /biz/express/companies	trade.api.biz.BizExpressCompanyController#list	是	0		ord_after_sale,ord_channel_import,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_order,ord_payment,ord_shipment,ord_sub_order,trd_shipping_upload	
 B端	零售	POST	/biz/feedback	POST /biz/feedback	portal.biz.BizFeedbackController#submit	否	0			
 B端	零售	GET	/biz/feedback/mine	GET /biz/feedback/mine	portal.biz.BizFeedbackController#mine	否	0			
@@ -382,16 +449,6 @@ B端	零售	POST	/biz/invoices/{invoiceNo}/retransmissions	POST /biz/invoices/{}
 B端	零售	POST	/biz/invoices/{invoiceNo}/revocation	POST /biz/invoices/{}/revocation	invoice.api.biz.BizInvoiceController#revoke	是	1	invoice.revoke		
 B端	零售	GET	/biz/invoices/{invoiceNo}/timeline	GET /biz/invoices/{}/timeline	invoice.api.biz.BizInvoiceTimelineController#timeline	是	1	invoice.timeline		
 B端	零售	POST	/biz/invoices/{invoiceNo}/void	POST /biz/invoices/{}/void	invoice.api.biz.BizInvoiceController#voidInvoice	是	2	invoice.void network.		
-B端	零售	GET	/biz/management/brands	GET /biz/management/brands	portal.biz.BizBrandController#list	否	0			
-B端	零售	POST	/biz/management/brands	POST /biz/management/brands	portal.biz.BizBrandController#create	否	0			
-B端	零售	GET	/biz/management/brands/{brandNo}	GET /biz/management/brands/{}	portal.biz.BizBrandController#detail	否	0			
-B端	零售	PUT	/biz/management/brands/{brandNo}	PUT /biz/management/brands/{}	portal.biz.BizBrandController#edit	否	0			
-B端	零售	GET	/biz/management/brands/{brandNo}/audit-events	GET /biz/management/brands/{}/audit-events	portal.biz.BizBrandController#audit	否	0			
-B端	零售	GET	/biz/management/brands/{brandNo}/commands	GET /biz/management/brands/{}/commands	portal.biz.BizBrandController#editResult	否	0			
-B端	零售	PUT	/biz/management/brands/{brandNo}/legal-entity	PUT /biz/management/brands/{}/legal-entity	portal.biz.BizBrandController#bindLegalEntity	否	0			
-B端	零售	GET	/biz/management/brands/{brandNo}/legal-entity-candidates	GET /biz/management/brands/{}/legal-entity-candidates	portal.biz.BizBrandController#legalEntityCandidates	否	0			
-B端	零售	GET	/biz/management/brands/{brandNo}/legal-entity/commands	GET /biz/management/brands/{}/legal-entity/commands	portal.biz.BizBrandController#legalEntityResult	否	0			
-B端	零售	POST	/biz/management/brands/{brandNo}/status-changes	POST /biz/management/brands/{}/status-changes	portal.biz.BizBrandController#status	否	0			
 B端	零售	GET	/biz/management/brands/{brandNo}/stored-value/activities	GET /biz/management/brands/{}/stored-value/activities	portal.biz.BizBrandStoredValueActivityController#list	是	0		prd_category,prd_goods	
 B端	零售	POST	/biz/management/brands/{brandNo}/stored-value/activities	POST /biz/management/brands/{}/stored-value/activities	portal.biz.BizBrandStoredValueActivityController#create	是	0		prd_category,prd_goods	
 B端	零售	GET	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}	GET /biz/management/brands/{}/stored-value/activities/{}	portal.biz.BizBrandStoredValueActivityController#get	是	0		prd_category,prd_goods	
@@ -408,19 +465,10 @@ B端	零售	POST	/biz/management/brands/{brandNo}/stored-value/issuer	POST /biz/
 B端	零售	POST	/biz/management/brands/{brandNo}/stored-value/issuer/activation	POST /biz/management/brands/{}/stored-value/issuer/activation	portal.biz.BizStoredValueBrandActivationController#activate	否	0			
 B端	零售	GET	/biz/management/brands/{brandNo}/stored-value/store-breakdown	GET /biz/management/brands/{}/stored-value/store-breakdown	portal.biz.BizStoredValueReportController#stores	否	0			
 B端	零售	GET	/biz/management/brands/{brandNo}/stored-value/summary	GET /biz/management/brands/{}/stored-value/summary	portal.biz.BizStoredValueReportController#brand	否	0			
-B端	零售	GET	/biz/management/brands/{brandNo}/stores	GET /biz/management/brands/{}/stores	portal.biz.BizBrandController#stores	否	0			
 B端	零售	GET	/biz/management/context	GET /biz/management/context	portal.biz.BizManagementController#context	否	0			
-B端	零售	GET	/biz/management/entities/{entityNo}/payment-merchants	GET /biz/management/entities/{}/payment-merchants	portal.biz.BizManagementController#merchants	否	0			
-B端	零售	POST	/biz/management/entities/{entityNo}/stored-value/financial-permissions	POST /biz/management/entities/{}/stored-value/financial-permissions	portal.biz.BizStoredValueSettlementController#preparePermissions	否	0			
 B端	零售	POST	/biz/management/spaces	POST /biz/management/spaces	portal.biz.BizManagementController#create	否	0			
-B端	零售	GET	/biz/management/spaces/{managementNo}/entities	GET /biz/management/spaces/{}/entities	portal.biz.BizManagementController#entities	否	0			
-B端	零售	GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	GET /biz/management/spaces/{}/grant-commands/{}	portal.biz.BizManagementController#grantResult	否	0			
-B端	零售	GET	/biz/management/spaces/{managementNo}/grant-options	GET /biz/management/spaces/{}/grant-options	portal.biz.BizManagementController#grantOptions	否	0			
-B端	零售	POST	/biz/management/spaces/{managementNo}/grants	POST /biz/management/spaces/{}/grants	portal.biz.BizManagementController#grant	否	0			
-B端	零售	DELETE	/biz/management/spaces/{managementNo}/grants/{grantNo}	DELETE /biz/management/spaces/{}/grants/{}	portal.biz.BizManagementController#revoke	否	0			
-B端	零售	GET	/biz/management/spaces/{managementNo}/recipients	GET /biz/management/spaces/{}/recipients	portal.biz.BizManagementController#recipients	否	0			
-B端	零售	GET	/biz/management/spaces/{managementNo}/resources	GET /biz/management/spaces/{}/resources	portal.biz.BizManagementController#resources	否	0			
-B端	零售	GET	/biz/management/spaces/{managementNo}/stores	GET /biz/management/spaces/{}/stores	portal.biz.BizManagementController#stores	否	0			
+B端	零售	GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	GET /biz/management/spaces/{}/grant-commands/{}	portal.biz.BizManagementController#legacyGrantResult	否	0			
+B端	零售	GET	/biz/management/spaces/{managementNo}/grant-options	GET /biz/management/spaces/{}/grant-options	portal.biz.BizManagementController#legacyGrantOptions	否	0			
 B端	零售	GET	/biz/management/stored-value/activities/{activityNo}/summary	GET /biz/management/stored-value/activities/{}/summary	portal.biz.BizStoredValueReportController#activity	否	0			
 B端	零售	GET	/biz/management/stored-value/activity-approvals	GET /biz/management/stored-value/activity-approvals	portal.biz.BizStoredValueActivityController#approvals	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods	
 B端	零售	GET	/biz/management/stored-value/activity-approvals/{approvalNo}	GET /biz/management/stored-value/activity-approvals/{}	portal.biz.BizStoredValueActivityController#approval	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods	
@@ -432,7 +480,6 @@ B端	零售	GET	/biz/management/stored-value/financial-resources	GET /biz/manage
 B端	零售	GET	/biz/management/stored-value/issuers/{issuerNo}	GET /biz/management/stored-value/issuers/{}	portal.biz.BizStoredValueIssuerController#issuer	否	0			
 B端	零售	GET	/biz/management/stored-value/issuers/{issuerNo}/collection-routes	GET /biz/management/stored-value/issuers/{}/collection-routes	portal.biz.BizStoredValueIssuerController#routes	否	0			
 B端	零售	POST	/biz/management/stored-value/issuers/{issuerNo}/configuration-checks	POST /biz/management/stored-value/issuers/{}/configuration-checks	portal.biz.BizStoredValueIssuerController#check	否	0			
-B端	零售	POST	/biz/management/stored-value/issuers/{issuerNo}/configuration-versions	POST /biz/management/stored-value/issuers/{}/configuration-versions	portal.biz.BizStoredValueIssuerController#version	否	0			
 B端	零售	POST	/biz/management/stored-value/migration-manifests	POST /biz/management/stored-value/migration-manifests	portal.biz.BizStoredValueMigrationController#prepare	否	0			
 B端	零售	POST	/biz/management/stored-value/migration-manifests/{manifestNo}/map	POST /biz/management/stored-value/migration-manifests/{}/map	portal.biz.BizStoredValueMigrationController#map	否	0			
 B端	零售	POST	/biz/management/stored-value/migration-manifests/{manifestNo}/pause	POST /biz/management/stored-value/migration-manifests/{}/pause	portal.biz.BizStoredValueMigrationController#pause	否	0			
@@ -512,8 +559,9 @@ B端	零售	GET	/biz/merchant/store-claims/by-request/{requestNo}	GET /biz/merch
 B端	零售	GET	/biz/merchant/store-claims/{claimNo}	GET /biz/merchant/store-claims/{}	portal.biz.BizStoreClaimRecoveryController#get	否	0			
 B端	零售	POST	/biz/merchant/store-claims/{claimNo}/resume	POST /biz/merchant/store-claims/{}/resume	portal.biz.BizStoreClaimRecoveryController#resume	否	0			
 B端	零售	GET	/biz/merchant/store-creation-context	GET /biz/merchant/store-creation-context	portal.biz.BizStoreCreationAccessController#access	是	1	store.firstStoreSources		
+B端	零售	GET	/biz/merchant/store-opening	GET /biz/merchant/store-opening	portal.biz.BizMerchantController#openingResult	是	1	store.findCreated	cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
 B端	零售	POST	/biz/merchant/store-openings	POST /biz/merchant/store-openings	portal.biz.BizMerchantController#openStore	是	1	store.create	cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
-B端	零售	GET	/biz/merchant/store-openings/{requestNo}	GET /biz/merchant/store-openings/{}	portal.biz.BizMerchantController#openingResult	是	1	store.findCreated	cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
+B端	零售	GET	/biz/merchant/store-openings/{requestNo}	GET /biz/merchant/store-openings/{}	portal.biz.BizMerchantController#legacyOpeningResult	是	1	store.findCreated	cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
 B端	零售	GET	/biz/merchant/store-setup	GET /biz/merchant/store-setup	portal.biz.BizFoundationController#storeSetup	是	1	store.businessTypes		
 B端	零售	GET	/biz/message	GET /biz/message	message.api.biz.BizMessageController#messages	是	1	system.list	cmt_pickup_point,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_order,ord_payment,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	T4,T8
 B端	零售	POST	/biz/message/read-all	POST /biz/message/read-all	message.api.biz.BizMessageController#readAll	是	1	system.markAllRead	cmt_pickup_point,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_order,ord_payment,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	T4,T8
@@ -599,7 +647,7 @@ B端	零售	GET	/biz/payment/events	GET /biz/payment/events	portal.biz.BizPaymen
 B端	零售	GET	/biz/payment/links	GET /biz/payment/links	portal.biz.pay.BizPaymentController#paymentLinks	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
 B端	零售	POST	/biz/payment/links/{payOrderNo}/reissue	POST /biz/payment/links/{}/reissue	portal.biz.pay.BizPaymentController#reissueLink	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
 B端	零售	POST	/biz/payment/links/{payOrderNo}/void	POST /biz/payment/links/{}/void	portal.biz.pay.BizPaymentController#voidLink	是	1	orders.cancelLink	cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
-B端	零售	GET	/biz/payment/offline-records	GET /biz/payment/offline-records	trade.api.biz.BizOfflineRecordController#list	是	3	backend.findByIdempotencyKey orders.cashStatus orders.get	cmt_community,cmt_pickup_point,ord_after_sale,ord_after_sale_item,ord_item,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_pos_activity_line,ord_price_quote,ord_price_quote_allocation,ord_price_quote_line,ord_store_collection,ord_sub_order,usr_address	R3,T1,T2
+B端	零售	GET	/biz/payment/offline-records	GET /biz/payment/offline-records	trade.api.biz.BizOfflineRecordController#list	是	4	backend.findByIdempotencyKey orders.cashStatus orders.get sale.cancelIfNoRecord	cmt_community,cmt_pickup_point,ord_after_sale,ord_after_sale_item,ord_item,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_pos_activity_line,ord_price_quote,ord_price_quote_allocation,ord_price_quote_line,ord_store_collection,ord_sub_order,usr_address	R3,T1,T2
 B端	零售	POST	/biz/payment/offline-records	POST /biz/payment/offline-records	trade.api.biz.BizOfflineRecordController#record	是	3	backend.importOrder backend.record sale.payCash	cmt_community,cmt_pickup_point,ord_after_sale,ord_after_sale_item,ord_item,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_pos_activity_line,ord_price_quote,ord_price_quote_allocation,ord_price_quote_line,ord_store_collection,ord_sub_order,usr_address	R3,T1,T2
 B端	零售	GET	/biz/payment/offline-records/summary	GET /biz/payment/offline-records/summary	trade.api.biz.BizOfflineRecordController#summary	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_after_sale_item,ord_item,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_pos_activity_line,ord_price_quote,ord_price_quote_allocation,ord_price_quote_line,ord_store_collection,ord_sub_order,usr_address	R3,T1,T2
 B端	零售	POST	/biz/payment/offline-records/{recordNo}/correct	POST /biz/payment/offline-records/{}/correct	trade.api.biz.BizOfflineRecordController#correct	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_after_sale_item,ord_item,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_pos_activity_line,ord_price_quote,ord_price_quote_allocation,ord_price_quote_line,ord_store_collection,ord_sub_order,usr_address	R3,T1,T2
@@ -608,11 +656,11 @@ B端	零售	POST	/biz/payment/offline-records/{recordNo}/void	POST /biz/payment/
 B端	零售	GET	/biz/payment/orders	GET /biz/payment/orders	portal.biz.pay.BizPaymentController#paymentOrders	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
 B端	零售	GET	/biz/payment/orders/lookup	GET /biz/payment/orders/lookup	portal.biz.pay.BizPaymentController#paymentLookup	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
 B端	零售	GET	/biz/payment/orders/summary	GET /biz/payment/orders/summary	portal.biz.pay.BizPaymentController#paymentSummary	是	1	src.remotePaySummary	cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
-B端	零售	GET	/biz/payment/orders/{payOrderNo}	GET /biz/payment/orders/{}	portal.biz.pay.BizPaymentController#paymentDetail	是	3	orders.get orders.status sale.awaitStoreQr	cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
+B端	零售	GET	/biz/payment/orders/{payOrderNo}	GET /biz/payment/orders/{}	portal.biz.pay.BizPaymentController#paymentDetail	是	3	orders.get orders.status sale.payRow	cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
 B端	零售	POST	/biz/payment/orders/{payOrderNo}/query	POST /biz/payment/orders/{}/query	portal.biz.pay.BizPaymentController#paymentRefresh	是	1	orders.query	cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
 B端	零售	GET	/biz/payment/qr-code	GET /biz/payment/qr-code	portal.biz.pay.BizPaymentController#qrCodes	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
 B端	零售	POST	/biz/payment/qr-code	POST /biz/payment/qr-code	portal.biz.pay.BizPaymentController#createQrCode	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
-B端	零售	PUT	/biz/payment/qr-code/{qrCode}/disabled	PUT /biz/payment/qr-code/{}/disabled	portal.biz.pay.BizPaymentController#disableQrCode	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
+B端	零售	PUT	/biz/payment/qr-code/disabled	PUT /biz/payment/qr-code/disabled	portal.biz.pay.BizPaymentController#disableQrCode	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
 B端	零售	GET	/biz/payment/refund	GET /biz/payment/refund	portal.biz.pay.BizPaymentController#refunds	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
 B端	零售	POST	/biz/payment/refund	POST /biz/payment/refund	portal.biz.pay.BizPaymentController#requestRefund	是	1	orders.refund	cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
 B端	零售	GET	/biz/payment/statement	GET /biz/payment/statement	portal.biz.pay.BizPaymentController#statement	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
@@ -775,9 +823,11 @@ B端	零售	GET	/biz/review/appeals	GET /biz/review/appeals	product.api.biz.BizR
 B端	零售	GET	/biz/review/{reviewNo}	GET /biz/review/{}	product.api.biz.BizReviewController#detail	是	0		cmt_community,cmt_pickup_point,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_sub_order,prd_goods,usr_address	P1
 B端	零售	POST	/biz/review/{reviewNo}/appeal	POST /biz/review/{}/appeal	product.api.biz.BizReviewController#appeal	是	0		cmt_community,cmt_pickup_point,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_sub_order,prd_goods,usr_address	P1
 B端	零售	POST	/biz/review/{reviewNo}/reply	POST /biz/review/{}/reply	product.api.biz.BizReviewController#reply	是	0		cmt_community,cmt_pickup_point,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_sub_order,prd_goods,usr_address	P1
+B端	零售	POST	/biz/role	POST /biz/role	portal.biz.BizStaffController#updateRole	是	1	auth.save		
 B端	零售	GET	/biz/role-perms	GET /biz/role-perms	portal.biz.BizStaffController#rolePerms	是	0			
-B端	零售	POST	/biz/role/{roleCode}	POST /biz/role/{}	portal.biz.BizStaffController#updateRole	是	1	auth.save		
-B端	零售	POST	/biz/role/{roleCode}/delete	POST /biz/role/{}/delete	portal.biz.BizStaffController#deleteRole	是	1	auth.delete		
+B端	零售	POST	/biz/role/delete	POST /biz/role/delete	portal.biz.BizStaffController#deleteRole	是	1	auth.delete		
+B端	零售	POST	/biz/role/{roleCode}	POST /biz/role/{}	portal.biz.BizStaffController#legacyUpdateRole	是	1	auth.save		
+B端	零售	POST	/biz/role/{roleCode}/delete	POST /biz/role/{}/delete	portal.biz.BizStaffController#legacyDeleteRole	是	1	auth.delete		
 B端	零售	GET	/biz/roles	GET /biz/roles	portal.biz.BizStaffController#roles	是	1	auth.fetch		
 B端	零售	POST	/biz/roles	POST /biz/roles	portal.biz.BizStaffController#createRole	是	1	auth.save		
 B端	零售	POST	/biz/schedule-rules	POST /biz/schedule-rules	merchant.api.biz.BizScheduleController#saveScheduleRule	是	1	beauty.saveRule	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_personnel,mch_personnel_store,mch_resource,mch_resource_bucket,mch_resource_command,mch_resource_occupation,mch_resource_occupation_bucket,mch_resource_occupation_segment,mch_resource_occupation_unit,rsv_schedule_rule	R5
@@ -806,6 +856,14 @@ B端	零售	POST	/biz/sku-identity/barcode	POST /biz/sku-identity/barcode	produc
 B端	零售	GET	/biz/sku-identity/export	GET /biz/sku-identity/export	product.api.biz.BizSkuIdentityController#export	是	0		prd_category,prd_goods,prd_sku,prd_store_category	P1
 B端	零售	POST	/biz/sku-identity/import	POST /biz/sku-identity/import	product.api.biz.BizSkuIdentityController#apply	是	0		prd_category,prd_goods,prd_sku,prd_store_category	P1
 B端	零售	POST	/biz/sku-identity/import/plan	POST /biz/sku-identity/import/plan	product.api.biz.BizSkuIdentityController#plan	是	0		prd_category,prd_goods,prd_sku,prd_store_category	P1
+B端	零售	GET	/biz/space/entities	GET /biz/space/entities	portal.biz.BizManagementController#entities	否	0			
+B端	零售	DELETE	/biz/space/grant	DELETE /biz/space/grant	portal.biz.BizManagementController#revoke	否	0			
+B端	零售	GET	/biz/space/grant-command	GET /biz/space/grant-command	portal.biz.BizManagementController#grantResult	否	0			
+B端	零售	GET	/biz/space/grant-options	GET /biz/space/grant-options	portal.biz.BizManagementController#grantOptions	否	0			
+B端	零售	POST	/biz/space/grants	POST /biz/space/grants	portal.biz.BizManagementController#grant	否	0			
+B端	零售	GET	/biz/space/recipients	GET /biz/space/recipients	portal.biz.BizManagementController#recipients	否	0			
+B端	零售	GET	/biz/space/resources	GET /biz/space/resources	portal.biz.BizManagementController#resources	否	0			
+B端	零售	GET	/biz/space/stores	GET /biz/space/stores	portal.biz.BizManagementController#stores	否	0			
 B端	零售	GET	/biz/spec-dims	GET /biz/spec-dims	product.api.biz.BizSpecDimController#pickableDims	是	0		prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_store_category	P1
 B端	零售	POST	/biz/spec-dims	POST /biz/spec-dims	product.api.biz.BizSpecDimController#addSpecDim	是	1	goods.saveSpecs	prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_store_category	P1
 B端	零售	GET	/biz/spec-dims/{dimNo}/values	GET /biz/spec-dims/{}/values	product.api.biz.BizSpecDimController#valuesOfDim	是	0		prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_store_category	P1
@@ -817,9 +875,12 @@ B端	零售	POST	/biz/spec-values	POST /biz/spec-values	product.api.biz.BizSpecD
 B端	零售	GET	/biz/spu-std	GET /biz/spu-std	product.api.biz.BizGoodsQueryController#spuStd	是	1	goods.standardByBarcode	prd_catalog_item,prd_category,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_standard_goods,prd_store_sku	P1
 B端	零售	GET	/biz/staff	GET /biz/staff	portal.biz.BizStaffController#staffList	是	1	staff.list		
 B端	零售	POST	/biz/staff	POST /biz/staff	portal.biz.BizStaffController#addStaff	是	1	staff.create		
+B端	零售	POST	/biz/staff/login	POST /biz/staff/login	portal.biz.BizStaffController#updateStaffLogin	是	0			
 B端	零售	GET	/biz/staff/logs	GET /biz/staff/logs	portal.biz.BizStaffController#staffLogs	是	1	staff.logs		
-B端	零售	POST	/biz/staff/{mchAccountNo}/status	POST /biz/staff/{}/status	portal.biz.BizStaffController#setStaffStatus	是	1	staff.setDisabled		
-B端	零售	POST	/biz/staff/{mchAccountNo}/store	POST /biz/staff/{}/store	portal.biz.BizStaffController#grantStore	是	1	staff.grant		
+B端	零售	POST	/biz/staff/status	POST /biz/staff/status	portal.biz.BizStaffController#setStaffStatus	是	1	staff.setDisabled		
+B端	零售	POST	/biz/staff/store	POST /biz/staff/store	portal.biz.BizStaffController#grantStore	是	1	staff.grant		
+B端	零售	POST	/biz/staff/{mchAccountNo}/status	POST /biz/staff/{}/status	portal.biz.BizStaffController#legacySetStaffStatus	是	1	staff.setDisabled		
+B端	零售	POST	/biz/staff/{mchAccountNo}/store	POST /biz/staff/{}/store	portal.biz.BizStaffController#legacyGrantStore	是	1	staff.grant		
 B端	零售	GET	/biz/store	GET /biz/store	portal.biz.BizMerchantController#store	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
 B端	零售	POST	/biz/store	POST /biz/store	portal.biz.BizMerchantController#saveStore	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
 B端	零售	POST	/biz/store-orders	POST /biz/store-orders	trade.api.biz.BizStoreOrderController#create	是	1	sale.create	ord_after_sale,ord_after_sale_item,ord_invoice_data_fill,ord_item,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_pos_activity_line,ord_price_quote,ord_price_quote_allocation,ord_price_quote_line,ord_store_collection,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	R2d,R3,T0,T1,T2,T4
@@ -831,41 +892,52 @@ B端	零售	POST	/biz/store-sales-catalog/versions	POST /biz/store-sales-catalog
 B端	零售	GET	/biz/store-spec-dims	GET /biz/store-spec-dims	product.api.biz.BizSpecDimController#dimsByStore	是	0		prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_store_category	P1
 B端	零售	POST	/biz/store/announcement	POST /biz/store/announcement	portal.biz.BizMerchantController#saveAnnouncement	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
 B端	零售	POST	/biz/store/announcement/recent/remove	POST /biz/store/announcement/recent/remove	portal.biz.BizMerchantController#dropRecentAnnouncement	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
+B端	零售	GET	/biz/store/categories	GET /biz/store/categories	portal.biz.BizMerchantController#storeCategories	是	2	catalog.fetchCatalog catalog.shelf	cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
+B端	零售	POST	/biz/store/categories	POST /biz/store/categories	portal.biz.BizMerchantController#saveStoreCategories	是	1	goods.saveCategories	cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
+B端	零售	POST	/biz/store/chain-changes	POST /biz/store/chain-changes	portal.biz.BizChainController#submit	否	0			
+B端	零售	POST	/biz/store/chain-changes/check	POST /biz/store/chain-changes/check	portal.biz.BizChainController#check	否	0			
+B端	零售	POST	/biz/store/chain-invitations/accept	POST /biz/store/chain-invitations/accept	portal.biz.BizStoreChainInvitationController#accept	否	0			
+B端	零售	POST	/biz/store/chain-invitations/decline	POST /biz/store/chain-invitations/decline	portal.biz.BizStoreChainInvitationController#decline	否	0			
+B端	零售	GET	/biz/store/context	GET /biz/store/context	portal.biz.BizFoundationController#context	是	3	auth.identifier mall.storeContext store.operatingProfile		
 B端	零售	POST	/biz/store/create	POST /biz/store/create	portal.biz.BizMerchantController#createStore	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
+B端	零售	POST	/biz/store/default	POST /biz/store/default	portal.biz.BizMerchantController#setDefaultStore	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
+B端	零售	POST	/biz/store/entity	POST /biz/store/entity	portal.biz.BizStoreEntityController#claim	否	0			
+B端	零售	GET	/biz/store/entity/relink-check	GET /biz/store/entity/relink-check	portal.biz.BizStoreEntityController#check	否	0			
+B端	零售	GET	/biz/store/fulfillment	GET /biz/store/fulfillment	portal.biz.BizStoreFulfillmentController#storeFulfillment	是	0		cmt_community,cmt_pickup_point,mch_appointment_slot,prd_category,prd_goods,usr_address	
+B端	零售	PUT	/biz/store/fulfillment	PUT /biz/store/fulfillment	portal.biz.BizStoreFulfillmentController#saveStoreFulfillment	是	0		cmt_community,cmt_pickup_point,mch_appointment_slot,prd_category,prd_goods,usr_address	
 B端	零售	GET	/biz/store/list	GET /biz/store/list	portal.biz.BizMerchantController#storeList	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
+B端	零售	GET	/biz/store/pay-setting	GET /biz/store/pay-setting	merchant.api.biz.BizStorePayController#get	否	0			
+B端	零售	PUT	/biz/store/pay-setting	PUT /biz/store/pay-setting	merchant.api.biz.BizStorePayController#save	否	0			
+B端	零售	POST	/biz/store/payment	POST /biz/store/payment	portal.biz.BizMerchantController#setStorePayment	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
 B端	零售	GET	/biz/store/plan-status	GET /biz/store/plan-status	portal.biz.BizFoundationController#planStatus	是	1	mall.status		
 B端	零售	GET	/biz/store/poster	GET /biz/store/poster	portal.biz.BizDashboardController#poster	是	0		cmt_community,cmt_pickup_point,fnb_action_log,fnb_reservation,fnb_reservation_table,fnb_table_occupancy,ful_freight_template,ful_group_pickup,mch_appointment_slot,mkt_quote_revision,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_channel_import,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_invoice_request,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_execution_retention,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,rfq_quote,rfq_request,rfq_request_interest,trd_shipping_upload,usr_address	P1,R3,R4,R6,T1,T2,T3,T4,T8
 B端	零售	GET	/biz/store/qrcode	GET /biz/store/qrcode	portal.biz.BizPickupController#qrcode	是	0		cmt_community,cmt_pickup_point,ful_shortage_report,ful_verify_log,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_status_log,ord_sub_order,prd_category,prd_goods,usr_address	R3,R4
+B端	零售	POST	/biz/store/rename	POST /biz/store/rename	portal.biz.BizMerchantController#renameStore	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
 B端	零售	POST	/biz/store/scope-preview	POST /biz/store/scope-preview	portal.biz.BizMerchantController#scopePreview	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
 B端	零售	GET	/biz/store/settings	GET /biz/store/settings	portal.biz.BizStoreSettingsController#load	是	0		cmt_community,cmt_pickup_point	
 B端	零售	POST	/biz/store/settings/basic	POST /biz/store/settings/basic	portal.biz.BizStoreSettingsController#basic	是	0		cmt_community,cmt_pickup_point	
 B端	零售	POST	/biz/store/settings/contact	POST /biz/store/settings/contact	portal.biz.BizStoreSettingsController#contact	是	0		cmt_community,cmt_pickup_point	
 B端	零售	POST	/biz/store/settings/hours	POST /biz/store/settings/hours	portal.biz.BizStoreSettingsController#hours	是	0		cmt_community,cmt_pickup_point	
 B端	零售	GET	/biz/store/share-kit	GET /biz/store/share-kit	portal.biz.BizDashboardController#shareKit	是	0		cmt_community,cmt_pickup_point,fnb_action_log,fnb_reservation,fnb_reservation_table,fnb_table_occupancy,ful_freight_template,ful_group_pickup,mch_appointment_slot,mkt_quote_revision,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_channel_import,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_invoice_request,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_execution_retention,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,rfq_quote,rfq_request,rfq_request_interest,trd_shipping_upload,usr_address	P1,R3,R4,R6,T1,T2,T3,T4,T8
+B端	零售	PUT	/biz/store/ship-setting	PUT /biz/store/ship-setting	merchant.api.biz.BizStoreShipController#save	否	0			
+B端	零售	POST	/biz/store/slug	POST /biz/store/slug	portal.biz.BizMerchantController#setStoreSlug	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
 B端	美业	GET	/biz/store/snapshots/beauty-products	GET /biz/store/snapshots/beauty-products	portal.biz.BizStoreSyncController#snapshot	是	0		cmt_pickup_point	
 B端	美业	GET	/biz/store/snapshots/beauty-services	GET /biz/store/snapshots/beauty-services	portal.biz.BizStoreSyncController#snapshot	是	0		cmt_pickup_point	
 B端	零售	GET	/biz/store/snapshots/dine-menu	GET /biz/store/snapshots/dine-menu	portal.biz.BizStoreSyncController#snapshot	是	0		cmt_pickup_point	
 B端	零售	GET	/biz/store/snapshots/members	GET /biz/store/snapshots/members	portal.biz.BizStoreSyncController#snapshot	是	0		cmt_pickup_point	
 B端	零售	GET	/biz/store/staff-roster	GET /biz/store/staff-roster	portal.biz.BizStoreSyncController#staffRoster	是	1	auth.fetchRoster	cmt_pickup_point	
-B端	零售	GET	/biz/store/{storeNo}/categories	GET /biz/store/{}/categories	portal.biz.BizMerchantController#storeCategories	是	2	catalog.fetchCatalog catalog.shelf	cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
-B端	零售	POST	/biz/store/{storeNo}/categories	POST /biz/store/{}/categories	portal.biz.BizMerchantController#saveStoreCategories	是	1	goods.saveCategories	cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
-B端	零售	POST	/biz/store/{storeNo}/default	POST /biz/store/{}/default	portal.biz.BizMerchantController#setDefaultStore	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
-B端	零售	POST	/biz/store/{storeNo}/entity	POST /biz/store/{}/entity	portal.biz.BizStoreEntityController#claim	否	0			
-B端	零售	GET	/biz/store/{storeNo}/entity/relink-check	GET /biz/store/{}/entity/relink-check	portal.biz.BizStoreEntityController#check	否	0			
+B端	零售	POST	/biz/store/status	POST /biz/store/status	portal.biz.BizMerchantController#setStoreStatus	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
+B端	零售	GET	/biz/store/{storeNo}/categories	GET /biz/store/{}/categories	portal.biz.BizMerchantController#legacyStoreCategories	是	2	catalog.fetchCatalog catalog.shelf	cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
+B端	零售	POST	/biz/store/{storeNo}/categories	POST /biz/store/{}/categories	portal.biz.BizMerchantController#legacySaveStoreCategories	是	1	goods.saveCategories	cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
+B端	零售	POST	/biz/store/{storeNo}/entity	POST /biz/store/{}/entity	portal.biz.BizStoreEntityController#legacyClaim	否	0			
+B端	零售	GET	/biz/store/{storeNo}/entity/relink-check	GET /biz/store/{}/entity/relink-check	portal.biz.BizStoreEntityController#legacyCheck	否	0			
 B端	零售	GET	/biz/store/{storeNo}/freight-template	GET /biz/store/{}/freight-template	trade.api.biz.BizExpressController#freightTemplate	是	0		cmt_community,cmt_pickup_point,ful_freight_template,ord_after_sale,ord_cart_item,ord_channel_import,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_express_pickup,ord_industry_fulfillment,ord_industry_order_source,ord_invoice_request,ord_item,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_shipment,ord_status_log,ord_sub_order,prd_category,prd_goods,usr_address	R2e,R3,R4,T1,T3,T8
 B端	零售	GET	/biz/store/{storeNo}/offline-sale	GET /biz/store/{}/offline-sale	portal.biz.BizOfflineSaleController#list	是	0		cmt_community,cmt_pickup_point,ord_item,prd_category,prd_execution_retention,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync	T1
 B端	零售	POST	/biz/store/{storeNo}/offline-sale	POST /biz/store/{}/offline-sale	portal.biz.BizOfflineSaleController#sell	是	2	backend.deduct sale.payCash	cmt_community,cmt_pickup_point,ord_item,prd_category,prd_execution_retention,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync	T1
 B端	零售	POST	/biz/store/{storeNo}/offline-sale/{docNo}/revoke	POST /biz/store/{}/offline-sale/{}/revoke	portal.biz.BizOfflineSaleController#revoke	是	0		cmt_community,cmt_pickup_point,ord_item,prd_category,prd_execution_retention,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync	T1
-B端	零售	GET	/biz/store/{storeNo}/pay-setting	GET /biz/store/{}/pay-setting	merchant.api.biz.BizStorePayController#get	否	0			
-B端	零售	PUT	/biz/store/{storeNo}/pay-setting	PUT /biz/store/{}/pay-setting	merchant.api.biz.BizStorePayController#save	否	0			
-B端	零售	POST	/biz/store/{storeNo}/payment	POST /biz/store/{}/payment	portal.biz.BizMerchantController#setStorePayment	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
-B端	零售	POST	/biz/store/{storeNo}/rename	POST /biz/store/{}/rename	portal.biz.BizMerchantController#renameStore	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
 B端	零售	GET	/biz/store/{storeNo}/sell-rules	GET /biz/store/{}/sell-rules	portal.biz.BizStockSyncController#rules	是	0		cmt_community,cmt_pickup_point,ord_item,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync	
 B端	零售	PUT	/biz/store/{storeNo}/sell-rules	PUT /biz/store/{}/sell-rules	portal.biz.BizStockSyncController#saveRule	是	0		cmt_community,cmt_pickup_point,ord_item,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync	
 B端	零售	GET	/biz/store/{storeNo}/ship-setting	GET /biz/store/{}/ship-setting	merchant.api.biz.BizStoreShipController#get	否	0			
-B端	零售	PUT	/biz/store/{storeNo}/ship-setting	PUT /biz/store/{}/ship-setting	merchant.api.biz.BizStoreShipController#save	否	0			
-B端	零售	POST	/biz/store/{storeNo}/slug	POST /biz/store/{}/slug	portal.biz.BizMerchantController#setStoreSlug	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
-B端	零售	POST	/biz/store/{storeNo}/status	POST /biz/store/{}/status	portal.biz.BizMerchantController#setStoreStatus	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	R6
 B端	零售	GET	/biz/store/{storeNo}/stock-alignment	GET /biz/store/{}/stock-alignment	portal.biz.BizStockSyncController#alignment	是	0		cmt_community,cmt_pickup_point,ord_item,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync	
 B端	零售	GET	/biz/store/{storeNo}/stock-alignment/batch/{batchNo}	GET /biz/store/{}/stock-alignment/batch/{}	portal.biz.BizStockSyncController#alignmentResult	是	0		cmt_community,cmt_pickup_point,ord_item,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync	
 B端	零售	POST	/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm	POST /biz/store/{}/stock-alignment/batch/{}/confirm	portal.biz.BizStockSyncController#confirmAlignmentBatch	是	0		cmt_community,cmt_pickup_point,ord_item,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync	
@@ -892,6 +964,7 @@ B端	零售	GET	/biz/stored-value/context	GET /biz/stored-value/context	portal.b
 B端	零售	GET	/biz/stored-value/customer-candidates	GET /biz/stored-value/customer-candidates	portal.biz.BizStoredValueCustomerController#candidates	是	0		prd_category,prd_goods	
 B端	零售	POST	/biz/stored-value/customer-selections	POST /biz/stored-value/customer-selections	portal.biz.BizStoredValueCustomerController#select	是	0		prd_category,prd_goods	
 B端	零售	GET	/biz/stored-value/governance-capability	GET /biz/stored-value/governance-capability	portal.biz.BizStoredValueGovernanceCapabilityController#capability	否	0			
+B端	零售	POST	/biz/stored-value/issuer/configuration-versions	POST /biz/stored-value/issuer/configuration-versions	portal.biz.BizStoredValueIssuerController#version	否	0			
 B端	零售	POST	/biz/stored-value/plan-recharges	POST /biz/stored-value/plan-recharges	portal.biz.BizStoredValuePlanRechargeController#create	是	0		prd_category,prd_goods	
 B端	零售	POST	/biz/stored-value/plan-recharges/cancel-create	POST /biz/stored-value/plan-recharges/cancel-create	portal.biz.BizStoredValuePlanRechargeController#cancelCreation	是	0		prd_category,prd_goods	
 B端	零售	POST	/biz/stored-value/plan-recharges/confirm-offline	POST /biz/stored-value/plan-recharges/confirm-offline	portal.biz.BizStoredValuePlanRechargeController#confirmOffline	是	0		prd_category,prd_goods	
@@ -914,21 +987,17 @@ B端	零售	GET	/biz/stored-value/records/{recordNo}	GET /biz/stored-value/recor
 B端	零售	GET	/biz/stores/mine	GET /biz/stores/mine	portal.biz.BizEntityController#myStores	是	3	auth.list onboarding.storeSubjects store.stores	cmt_community,cmt_pickup_point	
 B端	零售	GET	/biz/stores/{storeNo}/appointment-slots	GET /biz/stores/{}/appointment-slots	portal.biz.BizStoreFulfillmentController#slots	是	0		cmt_community,cmt_pickup_point,mch_appointment_slot,prd_category,prd_goods,usr_address	
 B端	零售	POST	/biz/stores/{storeNo}/appointment-slots	POST /biz/stores/{}/appointment-slots	portal.biz.BizStoreFulfillmentController#openSlot	是	0		cmt_community,cmt_pickup_point,mch_appointment_slot,prd_category,prd_goods,usr_address	
-B端	零售	POST	/biz/stores/{storeNo}/brand-changes	POST /biz/stores/{}/brand-changes	portal.biz.BizStoreOperatingContextController#submit	否	0			
-B端	零售	POST	/biz/stores/{storeNo}/brand-changes/check	POST /biz/stores/{}/brand-changes/check	portal.biz.BizStoreOperatingContextController#check	否	0			
 B端	零售	POST	/biz/stores/{storeNo}/channel-after-sale-decisions	POST /biz/stores/{}/channel-after-sale-decisions	portal.biz.BizChannelAfterSaleDecisionController#authorize	是	0		ord_channel_admission_guard,ord_channel_after_sale,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,ord_checkout_line,ord_points_refund_execution,ord_refund_execution	
 B端	零售	POST	/biz/stores/{storeNo}/channel-after-sale-decisions/release-unissued	POST /biz/stores/{}/channel-after-sale-decisions/release-unissued	portal.biz.BizChannelAfterSaleDecisionController#release	是	0		ord_channel_admission_guard,ord_channel_after_sale,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,ord_checkout_line,ord_points_refund_execution,ord_refund_execution	
 B端	零售	GET	/biz/stores/{storeNo}/channel-order-policies	GET /biz/stores/{}/channel-order-policies	portal.biz.BizChannelOrderPolicyController#list	是	0		ord_channel_policy	R6
 B端	零售	GET	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}	GET /biz/stores/{}/channel-order-policies/{}	portal.biz.BizChannelOrderPolicyController#get	是	0		ord_channel_policy	R6
 B端	零售	POST	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}	POST /biz/stores/{}/channel-order-policies/{}	portal.biz.BizChannelOrderPolicyController#save	是	0		ord_channel_policy	R6
 B端	零售	POST	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}/enabled	POST /biz/stores/{}/channel-order-policies/{}/enabled	portal.biz.BizChannelOrderPolicyController#setEnabled	是	0		ord_channel_policy	R6
-B端	零售	GET	/biz/stores/{storeNo}/context	GET /biz/stores/{}/context	portal.biz.BizFoundationController#context	是	3	auth.identifier mall.storeContext store.operatingProfile		
+B端	零售	GET	/biz/stores/{storeNo}/context	GET /biz/stores/{}/context	portal.biz.BizFoundationController#legacyContext	是	3	auth.identifier mall.storeContext store.operatingProfile		
 B端	零售	GET	/biz/stores/{storeNo}/end-access	GET /biz/stores/{}/end-access	portal.biz.CommerceEndController#status	是	0		cmt_pickup_point	
 B端	零售	POST	/biz/stores/{storeNo}/end-sessions	POST /biz/stores/{}/end-sessions	portal.biz.CommerceEndController#issue	是	1	network.headers	cmt_pickup_point	
 B端	零售	GET	/biz/stores/{storeNo}/entitlements	GET /biz/stores/{}/entitlements	portal.biz.BizFoundationController#entitlements	是	2	mall.entitlements network.headers		
 B端	零售	GET	/biz/stores/{storeNo}/features	GET /biz/stores/{}/features	portal.biz.BizStoreFeatureController#features	是	1	mall.storeFeatures	ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_order,ord_payment,ord_points_refund_execution,ord_refund_execution,ord_sub_order	
-B端	零售	GET	/biz/stores/{storeNo}/fulfillment	GET /biz/stores/{}/fulfillment	portal.biz.BizStoreFulfillmentController#storeFulfillment	是	0		cmt_community,cmt_pickup_point,mch_appointment_slot,prd_category,prd_goods,usr_address	
-B端	零售	PUT	/biz/stores/{storeNo}/fulfillment	PUT /biz/stores/{}/fulfillment	portal.biz.BizStoreFulfillmentController#saveStoreFulfillment	是	0		cmt_community,cmt_pickup_point,mch_appointment_slot,prd_category,prd_goods,usr_address	
 B端	零售	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/cash-refunds	GET /biz/stores/{}/mall/offline/orders/{}/cash-refunds	ai.neargo.commerce.starter.http.CommerceOfflineBuyerHttpController#cashRefunds	是	0		cmt_pickup_point	
 B端	零售	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	GET /biz/stores/{}/mall/offline/orders/{}/claims	ai.neargo.commerce.starter.http.CommerceOfflineBuyerHttpController#claims	是	0		cmt_pickup_point	
 B端	零售	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	POST /biz/stores/{}/mall/offline/orders/{}/claims	ai.neargo.commerce.starter.http.CommerceOfflineBuyerHttpController#claim	是	0		cmt_pickup_point	
@@ -1328,7 +1397,6 @@ B端	餐饮	POST	/biz/x/food/tasks/{taskNo}:void	POST /biz/x/food/tasks/{}{}	foo
 其他	零售	POST	/callback/express/kuaidi100	POST /callback/express/kuaidi100	trade.api.callback.Kuaidi100CallbackController#callback	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_cart_item,ord_channel_import,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_express_pickup,ord_industry_fulfillment,ord_industry_order_source,ord_invoice_request,ord_item,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_shipment,ord_status_log,ord_sub_order,usr_address	R3,R4,T1,T3,T8
 其他	零售	POST	/callback/logistics/{channel}	POST /callback/logistics/{}	logistics.api.callback.LogisticsCallbackController#push	是	0		ord_after_sale,ord_channel_import,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_order,ord_payment,ord_shipment,ord_sub_order,trd_shipping_upload	
 其他	零售	POST	/callbacks/print/{adapterCode}/{accountRef}	POST /callbacks/print/{}/{}	portal.PrintVendorCallbackController#callback	否	0			
-其他	零售	POST	/channel-requests	POST /channel-requests	portal.biz.BizEntityProfileController#addChannels	否	0			
 支付	零售	GET	/checkout/v1/codes/{qrCode}	GET /checkout/v1/codes/{}	pay.api.checkout.CheckoutController#code	是	0		cmt_community,cmt_pickup_point,ful_freight_template,mbr_guest_registration,mch_appointment_slot,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	R2c,R3,T0,T1,T2,T4,T8
 支付	零售	POST	/checkout/v1/codes/{qrCode}/orders	POST /checkout/v1/codes/{}/orders	pay.api.checkout.CheckoutController#orderByCode	是	0		cmt_community,cmt_pickup_point,ful_freight_template,mbr_guest_registration,mch_appointment_slot,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	R2c,R3,T0,T1,T2,T4,T8
 支付	零售	GET	/checkout/v1/sessions/{token}	GET /checkout/v1/sessions/{}	pay.api.checkout.CheckoutController#session	是	0		cmt_community,cmt_pickup_point,ful_freight_template,mbr_guest_registration,mch_appointment_slot,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	R2c,R3,T0,T1,T2,T4,T8
@@ -1336,11 +1404,9 @@ B端	餐饮	POST	/biz/x/food/tasks/{taskNo}:void	POST /biz/x/food/tasks/{}{}	foo
 支付	零售	GET	/checkout/v1/sessions/{token}/result	GET /checkout/v1/sessions/{}/result	pay.api.checkout.CheckoutController#result	是	0		cmt_community,cmt_pickup_point,ful_freight_template,mbr_guest_registration,mch_appointment_slot,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	R2c,R3,T0,T1,T2,T4,T8
 其他	零售	GET	/commands	GET /commands	portal.biz.BizBrandMarketingController#result	否	0			
 其他	零售	POST	/commands	POST /commands	portal.biz.BizBrandMarketingController#execute	否	0			
-其他	零售	GET	/commands/{request}	GET /commands/{}	portal.biz.BizEntityProfileController#result	否	0			
 其他	零售	GET	/common/app/version	GET /common/app/version	platform.api.common.AppVersionController#version	是	2	activation.check src.		
 其他	零售	POST	/common/auth/automation	POST /common/auth/automation	portal.common.AutomationLoginController#exchange	是	0		cmt_community,cmt_pickup_point,usr_address	R2b
 其他	零售	GET	/common/master-data	GET /common/master-data	platform.api.common.CommonMetaController#masterData	否	0			
-其他	零售	POST	/contact	POST /contact	portal.biz.BizEntityProfileController#contact	否	0			
 其他	零售	GET	/context	GET /context	portal.biz.BizBrandMarketingController#context	否	0			
 其他	零售	GET	/cost-rules	GET /cost-rules	portal.biz.BizBrandMarketingController#list	否	0			
 其他	零售	GET	/cost-statements	GET /cost-statements	portal.biz.BizBrandMarketingController#list	否	0			
@@ -1356,8 +1422,6 @@ B端	餐饮	POST	/biz/x/food/tasks/{taskNo}:void	POST /biz/x/food/tasks/{}{}	foo
 其他	零售	POST	/device/print/v1/heartbeats	POST /device/print/v1/heartbeats	portal.device.DevicePrintController#heartbeat	否	0			
 其他	零售	POST	/device/print/v1/recoveries	POST /device/print/v1/recoveries	portal.device.DevicePrintController#recover	否	0			
 其他	零售	POST	/device/print/v1/sessions	POST /device/print/v1/sessions	portal.device.DevicePrintController#openSession	否	0			
-其他	零售	POST	/files	POST /files	portal.biz.BizEntityProfileController#upload	否	0			
-其他	零售	GET	/files/{file}/preview	GET /files/{}/preview	portal.biz.BizEntityProfileController#preview	否	0			
 内部	零售	POST	/internal/ai/v1/goods/cumulative-ranking	POST /internal/ai/v1/goods/cumulative-ranking	portal.internal.AiDataEndpoint#cumulativeRanking	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_sub_order,prd_category,prd_goods,prd_sku,prd_store_sku,usr_address	P1,R3,R4,T1,T4
 内部	零售	GET	/internal/ai/v1/goods/detail	GET /internal/ai/v1/goods/detail	portal.internal.AiDataEndpoint#detail	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_sub_order,prd_category,prd_goods,prd_sku,prd_store_sku,usr_address	P1,R3,R4,T1,T4
 内部	零售	GET	/internal/ai/v1/goods/list	GET /internal/ai/v1/goods/list	portal.internal.AiDataEndpoint#list	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_sub_order,prd_category,prd_goods,prd_sku,prd_store_sku,usr_address	P1,R3,R4,T1,T4
@@ -2434,10 +2498,10 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	POST	/ops/after-sales/fast-refund-rule	POST /ops/after-sales/fast-refund-rule	trade.api.ops.OpsAfterSaleController#saveFastRefundRule	是	0		cmt_community,cmt_pickup_point,fnb_action_log,fnb_reservation,fnb_reservation_table,fnb_table_occupancy,ord_after_sale,ord_after_sale_item,ord_channel_import,ord_create_intent,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_order,ord_payment,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,prd_execution_retention,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,usr_address	R3,R4,T1,T4,T8
 运营端	零售	POST	/ops/after-sales/{afterSaleNo}/decide	POST /ops/after-sales/{}/decide	trade.api.ops.OpsAfterSaleController#decide	是	0		cmt_community,cmt_pickup_point,fnb_action_log,fnb_reservation,fnb_reservation_table,fnb_table_occupancy,ord_after_sale,ord_after_sale_item,ord_channel_import,ord_create_intent,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_order,ord_payment,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,prd_execution_retention,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,usr_address	R3,R4,T1,T4,T8
 运营端	零售	POST	/ops/after-sales/{afterSaleNo}/recover	POST /ops/after-sales/{}/recover	trade.api.ops.OpsAfterSaleController#recover	是	0		cmt_community,cmt_pickup_point,fnb_action_log,fnb_reservation,fnb_reservation_table,fnb_table_occupancy,ord_after_sale,ord_after_sale_item,ord_channel_import,ord_create_intent,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_order,ord_payment,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,prd_execution_retention,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,usr_address	R3,R4,T1,T4,T8
+运营端	零售	POST	/ops/api-resource/rule	POST /ops/api-resource/rule	gateway.iam.resource.api.OpsApiResourceController#adjustRule	否	0			
+运营端	零售	POST	/ops/api-resource/status	POST /ops/api-resource/status	gateway.iam.resource.api.OpsApiResourceController#setStatus	否	0			
 运营端	零售	GET	/ops/api-resources	GET /ops/api-resources	gateway.iam.resource.api.OpsApiResourceController#list	否	0			
 运营端	零售	GET	/ops/api-resources/summary	GET /ops/api-resources/summary	gateway.iam.resource.api.OpsApiResourceController#summary	否	0			
-运营端	零售	POST	/ops/api-resources/{id}/rule	POST /ops/api-resources/{}/rule	gateway.iam.resource.api.OpsApiResourceController#adjustRule	否	0			
-运营端	零售	POST	/ops/api-resources/{id}/status	POST /ops/api-resources/{}/status	gateway.iam.resource.api.OpsApiResourceController#setStatus	否	0			
 运营端	零售	GET	/ops/app-versions	GET /ops/app-versions	platform.api.ops.OpsAppVersionController#list	否	0			
 运营端	零售	PUT	/ops/app-versions/{appCode}/{platform}	PUT /ops/app-versions/{}/{}	platform.api.ops.OpsAppVersionController#save	否	0			
 运营端	零售	GET	/ops/appearance	GET /ops/appearance	platform.api.ops.OpsPlatformConfigController#appearance	是	0		cmt_community,cmt_pickup_point	
@@ -2446,9 +2510,9 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	POST	/ops/attribution-rule	POST /ops/attribution-rule	marketing.attribution.api.ops.OpsGrowthController#saveRule	是	0		ord_order,ord_sub_order,pmt_user_coupon	
 运营端	零售	GET	/ops/attribution-traces	GET /ops/attribution-traces	marketing.attribution.api.ops.OpsGrowthController#traces	是	0		ord_order,ord_sub_order,pmt_user_coupon	
 运营端	零售	GET	/ops/audit-log	GET /ops/audit-log	platform.api.ops.OpsPlatformController#auditLogs	是	0		cmt_community,cmt_pickup_point	
+运营端	零售	POST	/ops/auth-code/enabled	POST /ops/auth-code/enabled	merchant.api.ops.OpsAuthCodeController#setEnabled	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods	
 运营端	零售	GET	/ops/auth-codes	GET /ops/auth-codes	merchant.api.ops.OpsAuthCodeController#list	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods	
 运营端	零售	POST	/ops/auth-codes	POST /ops/auth-codes	merchant.api.ops.OpsAuthCodeController#save	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods	
-运营端	零售	POST	/ops/auth-codes/{code}/enabled	POST /ops/auth-codes/{}/enabled	merchant.api.ops.OpsAuthCodeController#setEnabled	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods	
 运营端	零售	POST	/ops/auth/forgot	POST /ops/auth/forgot	platform.api.ops.OpsPlatformController#forgot	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	POST	/ops/auth/login	POST /ops/auth/login	platform.api.ops.OpsPlatformController#login	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	POST	/ops/auth/login/verify	POST /ops/auth/login/verify	platform.api.ops.OpsPlatformController#verifyLogin	是	0		cmt_community,cmt_pickup_point	
@@ -2457,7 +2521,7 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	POST	/ops/auth/reset	POST /ops/auth/reset	platform.api.ops.OpsPlatformController#reset	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	GET	/ops/banned-word	GET /ops/banned-word	platform.api.ops.OpsBannedWordController#list	否	0			
 运营端	零售	POST	/ops/banned-word	POST /ops/banned-word	platform.api.ops.OpsBannedWordController#add	否	0			
-运营端	零售	POST	/ops/banned-word/{id}/remove	POST /ops/banned-word/{}/remove	platform.api.ops.OpsBannedWordController#remove	否	0			
+运营端	零售	POST	/ops/banned-word/remove	POST /ops/banned-word/remove	platform.api.ops.OpsBannedWordController#remove	否	0			
 运营端	零售	GET	/ops/biz-mall/catalog	GET /ops/biz-mall/catalog	ai.neargo.commerce.starter.http.CommerceMallProductHttpController#overview	是	0		cmt_pickup_point	
 运营端	零售	GET	/ops/biz-mall/categories	GET /ops/biz-mall/categories	ai.neargo.commerce.starter.http.CommerceMallProductHttpController#categories	是	0		cmt_pickup_point	
 运营端	零售	POST	/ops/biz-mall/categories	POST /ops/biz-mall/categories	ai.neargo.commerce.starter.http.CommerceMallProductHttpController#createCategory	是	0		cmt_pickup_point	
@@ -2500,9 +2564,12 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	GET	/ops/biz-mall/sku-versions/{versionNo}	GET /ops/biz-mall/sku-versions/{}	ai.neargo.commerce.starter.http.CommerceMallProductHttpController#skuVersion	是	0		cmt_pickup_point	
 运营端	零售	POST	/ops/biz-mall/sku-versions/{versionNo}/publish	POST /ops/biz-mall/sku-versions/{}/publish	ai.neargo.commerce.starter.http.CommerceMallProductHttpController#publishSku	是	0		cmt_pickup_point	
 运营端	零售	POST	/ops/biz-mall/skus/{skuNo}/off-sale	POST /ops/biz-mall/skus/{}/off-sale	ai.neargo.commerce.starter.http.CommerceMallProductHttpController#stopSku	是	0		cmt_pickup_point	
+运营端	零售	PUT	/ops/biz-role/points	PUT /ops/biz-role/points	merchant.api.ops.OpsBizRoleController#replacePoints	否	0			
+运营端	零售	GET	/ops/biz-roles	GET /ops/biz-roles	merchant.api.ops.OpsBizRoleController#builtinRoles	否	0			
 运营端	零售	GET	/ops/blacklists	GET /ops/blacklists	risk.api.ops.OpsRiskController#blacklists	否	0			
 运营端	零售	POST	/ops/blacklists	POST /ops/blacklists	risk.api.ops.OpsRiskController#addBlacklist	否	0			
 运营端	零售	POST	/ops/blacklists/{blackNo}/appeal	POST /ops/blacklists/{}/appeal	risk.api.ops.OpsRiskController#decideBlacklistAppeal	否	0			
+运营端	零售	GET	/ops/brands	GET /ops/brands	merchant.api.ops.OpsChainController#brands	否	0			
 运营端	零售	GET	/ops/business-ends	GET /ops/business-ends	ai.neargo.commerce.starter.http.CommerceCatalogHttpController#ends	是	0		cmt_pickup_point	
 运营端	零售	POST	/ops/business-ends	POST /ops/business-ends	ai.neargo.commerce.starter.http.CommerceCatalogHttpController#end	是	0		cmt_pickup_point	
 运营端	零售	GET	/ops/business-ends/deployment-options	GET /ops/business-ends/deployment-options	ai.neargo.commerce.starter.http.CommerceCatalogHttpController#deploymentOptions	是	0		cmt_pickup_point	
@@ -2524,11 +2591,14 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	POST	/ops/category-pay-modes/{categoryNo}	POST /ops/category-pay-modes/{}	product.api.ops.OpsCategoryPolicyController#saveCategoryPayMode	是	0		prd_category	P1
 运营端	零售	GET	/ops/category-specs	GET /ops/category-specs	product.api.ops.OpsSpecLibraryController#categorySpecs	是	0		prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_store_category	P1
 运营端	零售	POST	/ops/category-specs/{categoryNo}	POST /ops/category-specs/{}	product.api.ops.OpsSpecLibraryController#saveBindings	是	0		prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_store_category	P1
+运营端	零售	GET	/ops/chain	GET /ops/chain	merchant.api.ops.OpsChainController#chain	否	0			
+运营端	零售	GET	/ops/chain/stores	GET /ops/chain/stores	merchant.api.ops.OpsChainController#stores	否	0			
+运营端	零售	GET	/ops/chains	GET /ops/chains	merchant.api.ops.OpsChainController#chains	否	0			
 运营端	零售	GET	/ops/channel-messages	GET /ops/channel-messages	portal.ops.pay.OpsChannelMessageController#list	否	0			
 运营端	零售	GET	/ops/channel-messages/{messageNo}	GET /ops/channel-messages/{}	portal.ops.pay.OpsChannelMessageController#detail	否	0			
 运营端	零售	GET	/ops/communities	GET /ops/communities	community.api.ops.OpsCommunityController#communities	是	0		cmt_community,cmt_pickup_point,ord_order,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku,usr_address	R2b,R6
 运营端	零售	GET	/ops/communities/applies	GET /ops/communities/applies	community.api.ops.OpsCommunityController#applies	是	0		cmt_community,cmt_pickup_point,ord_order,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku,usr_address	R2b,R6
-运营端	零售	POST	/ops/communities/applies/{applyNo}/decide	POST /ops/communities/applies/{}/decide	community.api.ops.OpsCommunityController#decideApply	是	0		cmt_community,cmt_pickup_point,ord_order,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku,usr_address	R2b,R6
+运营端	零售	POST	/ops/communities/apply/decide	POST /ops/communities/apply/decide	community.api.ops.OpsCommunityController#decideApply	是	0		cmt_community,cmt_pickup_point,ord_order,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku,usr_address	R2b,R6
 运营端	零售	POST	/ops/communities/buildings	POST /ops/communities/buildings	community.api.ops.OpsCommunityController#createBuilding	是	0		cmt_community,cmt_pickup_point,ord_order,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku,usr_address	R2b,R6
 运营端	零售	GET	/ops/communities/duplicates	GET /ops/communities/duplicates	community.api.ops.OpsCommunityController#duplicates	是	0		cmt_community,cmt_pickup_point,ord_order,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku,usr_address	R2b,R6
 运营端	零售	POST	/ops/communities/import-estates	POST /ops/communities/import-estates	community.api.ops.OpsCommunityController#importEstates	是	0		cmt_community,cmt_pickup_point,ord_order,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku,usr_address	R2b,R6
@@ -2567,12 +2637,12 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	GET	/ops/coverage/distribution	GET /ops/coverage/distribution	community.api.ops.OpsCoverageController#distribution	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	R2b,R6
 运营端	零售	GET	/ops/coverage/distribution/communities	GET /ops/coverage/distribution/communities	community.api.ops.OpsCoverageController#distributionCommunities	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	R2b,R6
 运营端	零售	GET	/ops/coverage/health	GET /ops/coverage/health	community.api.ops.OpsCoverageController#coverageHealth	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	R2b,R6
-运营端	零售	GET	/ops/customers/chains	GET /ops/customers/chains	portal.ops.OpsCustomerController#chains	否	0			
 运营端	零售	GET	/ops/customers/members	GET /ops/customers/members	portal.ops.OpsCustomerController#members	否	0			
 运营端	零售	GET	/ops/customers/members/{personNo}	GET /ops/customers/members/{}	portal.ops.OpsCustomerController#member	否	0			
-运营端	零售	GET	/ops/customers/operating-entities/{id}	GET /ops/customers/operating-entities/{}	portal.ops.OpsOperatingEntityController#operatingEntity	否	0			
+运营端	零售	GET	/ops/customers/operating-entities/{id}	GET /ops/customers/operating-entities/{}	portal.ops.OpsOperatingEntityController#operatingEntityByPath	否	0			
+运营端	零售	GET	/ops/customers/operating-entity	GET /ops/customers/operating-entity	portal.ops.OpsOperatingEntityController#operatingEntity	否	0			
+运营端	零售	GET	/ops/customers/user/stores	GET /ops/customers/user/stores	portal.ops.OpsCustomerController#userStores	否	0			
 运营端	零售	GET	/ops/customers/users	GET /ops/customers/users	portal.ops.OpsCustomerController#users	否	0			
-运营端	零售	GET	/ops/customers/users/{userNo}/stores	GET /ops/customers/users/{}/stores	portal.ops.OpsCustomerController#userStores	否	0			
 运营端	零售	GET	/ops/dashboard/funnel	GET /ops/dashboard/funnel	platform.api.ops.OpsDashboardController#funnel	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
 运营端	零售	GET	/ops/dashboard/kpi	GET /ops/dashboard/kpi	platform.api.ops.OpsDashboardController#kpi	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
 运营端	零售	GET	/ops/dashboard/merchants	GET /ops/dashboard/merchants	platform.api.ops.OpsDashboardController#merchantRanking	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku	
@@ -2681,6 +2751,7 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	POST	/ops/members/level-policy	POST /ops/members/level-policy	portal.ops.OpsMemberLevelPolicyController#save	否	0			
 运营端	零售	GET	/ops/members/reach-stats	GET /ops/members/reach-stats	portal.ops.OpsMemberController#reachStats	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	GET	/ops/menu	GET /ops/menu	platform.perm.api.OpsPermConfigController#menu	否	0			
+运营端	零售	GET	/ops/merchant	GET /ops/merchant	merchant.api.ops.OpsMerchantAuthController#merchant	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
 运营端	零售	GET	/ops/merchant-plan-purchases/{entityNo}	GET /ops/merchant-plan-purchases/{}	merchant.api.ops.OpsPlanPurchaseController#orders	否	0			
 运营端	零售	GET	/ops/merchant-plan-purchases/{entityNo}/assistance-context	GET /ops/merchant-plan-purchases/{}/assistance-context	merchant.api.ops.OpsPlanPurchaseController#assistanceContext	否	0			
 运营端	零售	POST	/ops/merchant-plan-purchases/{entityNo}/assisted	POST /ops/merchant-plan-purchases/{}/assisted	merchant.api.ops.OpsPlanPurchaseController#assistedBuy	否	0			
@@ -2709,7 +2780,21 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	GET	/ops/merchant/apply/search	GET /ops/merchant/apply/search	platform.api.ops.OpsPlatformController#searchApplies	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	POST	/ops/merchant/apply/{applyNo}/accept	POST /ops/merchant/apply/{}/accept	platform.api.ops.OpsPlatformController#acceptApply	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	POST	/ops/merchant/apply/{applyNo}/audit	POST /ops/merchant/apply/{}/audit	platform.api.ops.OpsPlatformController#auditApply	是	0		cmt_community,cmt_pickup_point	
+运营端	零售	POST	/ops/merchant/archive	POST /ops/merchant/archive	merchant.api.ops.OpsMerchantAuthController#archiveMerchant	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
+运营端	零售	PUT	/ops/merchant/auth-codes	PUT /ops/merchant/auth-codes	merchant.api.ops.OpsMerchantAuthController#setCodes	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
 运营端	零售	GET	/ops/merchant/chain	GET /ops/merchant/chain	portal.ops.OpsMerchantChainController#chain	是	0		prd_goods,prd_sku,prd_stock_lock,prd_store_category	
+运营端	零售	GET	/ops/merchant/fulfillment	GET /ops/merchant/fulfillment	merchant.api.ops.OpsStoreController#fulfillment	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	PUT	/ops/merchant/funds-mode	PUT /ops/merchant/funds-mode	merchant.api.ops.OpsStoreModeController#setFundsMode	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	POST	/ops/merchant/qualification-creations	POST /ops/merchant/qualification-creations	merchant.api.ops.OpsQualificationController#create	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	GET	/ops/merchant/qualifications	GET /ops/merchant/qualifications	merchant.api.ops.OpsQualificationController#list	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	POST	/ops/merchant/qualifications	POST /ops/merchant/qualifications	merchant.api.ops.OpsQualificationController#save	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	GET	/ops/merchant/staff	GET /ops/merchant/staff	merchant.api.ops.OpsMerchantStaffController#staff	否	0			
+运营端	零售	POST	/ops/merchant/status	POST /ops/merchant/status	merchant.api.ops.OpsMerchantAuthController#setStatus	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
+运营端	零售	GET	/ops/merchant/store-modes	GET /ops/merchant/store-modes	merchant.api.ops.OpsStoreModeController#storeModes	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	POST	/ops/merchant/stores	POST /ops/merchant/stores	merchant.api.ops.OpsSelfOperatedController#addStore	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,prd_store_category	
+运营端	零售	POST	/ops/merchant/unarchive	POST /ops/merchant/unarchive	merchant.api.ops.OpsMerchantAuthController#unarchiveMerchant	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
+运营端	零售	POST	/ops/merchant/verified	POST /ops/merchant/verified	merchant.api.ops.OpsMerchantAuthController#setVerified	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
+运营端	零售	POST	/ops/merchant/violations	POST /ops/merchant/violations	merchant.api.ops.OpsMerchantAuthController#recordViolation	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
 运营端	零售	POST	/ops/merchant/{entityNo}/nudge	POST /ops/merchant/{}/nudge	portal.ops.OpsMerchantNudgeController#nudge	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	GET	/ops/merchant/{entityNo}/pay-service	GET /ops/merchant/{}/pay-service	portal.ops.OpsPayServiceController#status	否	0			
 运营端	零售	POST	/ops/merchant/{entityNo}/pay-service/apply	POST /ops/merchant/{}/pay-service/apply	portal.ops.OpsPayServiceController#apply	否	0			
@@ -2726,21 +2811,6 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	GET	/ops/merchants/self-operated/context	GET /ops/merchants/self-operated/context	merchant.api.ops.OpsSelfOperatedController#context	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,prd_store_category	
 运营端	零售	GET	/ops/merchants/store-industries	GET /ops/merchants/store-industries	portal.ops.OpsStoreIndustryController#choices	是	0		cmt_pickup_point	
 运营端	零售	GET	/ops/merchants/violations	GET /ops/merchants/violations	merchant.api.ops.OpsMerchantAuthController#violations	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
-运营端	零售	GET	/ops/merchants/{merchantNo}	GET /ops/merchants/{}	merchant.api.ops.OpsMerchantAuthController#merchant	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
-运营端	零售	POST	/ops/merchants/{merchantNo}/archive	POST /ops/merchants/{}/archive	merchant.api.ops.OpsMerchantAuthController#archiveMerchant	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
-运营端	零售	PUT	/ops/merchants/{merchantNo}/auth-codes	PUT /ops/merchants/{}/auth-codes	merchant.api.ops.OpsMerchantAuthController#setCodes	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
-运营端	零售	GET	/ops/merchants/{merchantNo}/fulfillment	GET /ops/merchants/{}/fulfillment	merchant.api.ops.OpsStoreController#fulfillment	是	0		cmt_community,cmt_pickup_point,usr_address	
-运营端	零售	PUT	/ops/merchants/{merchantNo}/funds-mode	PUT /ops/merchants/{}/funds-mode	merchant.api.ops.OpsStoreModeController#setFundsMode	是	0		cmt_community,cmt_pickup_point,usr_address	
-运营端	零售	POST	/ops/merchants/{merchantNo}/qualification-creations	POST /ops/merchants/{}/qualification-creations	merchant.api.ops.OpsQualificationController#create	是	0		cmt_community,cmt_pickup_point,usr_address	
-运营端	零售	GET	/ops/merchants/{merchantNo}/qualifications	GET /ops/merchants/{}/qualifications	merchant.api.ops.OpsQualificationController#list	是	0		cmt_community,cmt_pickup_point,usr_address	
-运营端	零售	POST	/ops/merchants/{merchantNo}/qualifications	POST /ops/merchants/{}/qualifications	merchant.api.ops.OpsQualificationController#save	是	0		cmt_community,cmt_pickup_point,usr_address	
-运营端	零售	GET	/ops/merchants/{merchantNo}/staff	GET /ops/merchants/{}/staff	merchant.api.ops.OpsMerchantStaffController#staff	否	0			
-运营端	零售	POST	/ops/merchants/{merchantNo}/status	POST /ops/merchants/{}/status	merchant.api.ops.OpsMerchantAuthController#setStatus	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
-运营端	零售	GET	/ops/merchants/{merchantNo}/store-modes	GET /ops/merchants/{}/store-modes	merchant.api.ops.OpsStoreModeController#storeModes	是	0		cmt_community,cmt_pickup_point,usr_address	
-运营端	零售	POST	/ops/merchants/{merchantNo}/stores	POST /ops/merchants/{}/stores	merchant.api.ops.OpsSelfOperatedController#addStore	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,prd_store_category	
-运营端	零售	POST	/ops/merchants/{merchantNo}/unarchive	POST /ops/merchants/{}/unarchive	merchant.api.ops.OpsMerchantAuthController#unarchiveMerchant	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
-运营端	零售	POST	/ops/merchants/{merchantNo}/verified	POST /ops/merchants/{}/verified	merchant.api.ops.OpsMerchantAuthController#setVerified	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
-运营端	零售	POST	/ops/merchants/{merchantNo}/violations	POST /ops/merchants/{}/violations	merchant.api.ops.OpsMerchantAuthController#recordViolation	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
 运营端	零售	GET	/ops/message	GET /ops/message	message.api.ops.OpsMessageController#messages	否	0			
 运营端	零售	POST	/ops/message/read-all	POST /ops/message/read-all	message.api.ops.OpsMessageController#readAll	否	0			
 运营端	零售	GET	/ops/message/unread-count	GET /ops/message/unread-count	message.api.ops.OpsMessageController#unreadCount	否	0			
@@ -2833,18 +2903,18 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	GET	/ops/payouts	GET /ops/payouts	portal.ops.pay.OpsPayoutController#list	否	0			
 运营端	零售	POST	/ops/payouts/{payoutNo}/fail	POST /ops/payouts/{}/fail	portal.ops.pay.OpsPayoutController#fail	否	0			
 运营端	零售	POST	/ops/payouts/{payoutNo}/paid	POST /ops/payouts/{}/paid	portal.ops.pay.OpsPayoutController#paid	否	0			
+运营端	零售	POST	/ops/perm/function/move	POST /ops/perm/function/move	platform.perm.api.OpsPermConfigController#moveFunction	否	0			
 运营端	零售	GET	/ops/perm/functions	GET /ops/perm/functions	platform.perm.api.OpsPermConfigController#functions	否	0			
 运营端	零售	POST	/ops/perm/functions/reorder	POST /ops/perm/functions/reorder	platform.perm.api.OpsPermConfigController#reorderFunctions	否	0			
-运营端	零售	POST	/ops/perm/functions/{functionCode}/move	POST /ops/perm/functions/{}/move	platform.perm.api.OpsPermConfigController#moveFunction	否	0			
+运营端	零售	POST	/ops/perm/point/move	POST /ops/perm/point/move	platform.perm.api.OpsPermConfigController#movePoint	否	0			
 运营端	零售	POST	/ops/perm/points/reorder	POST /ops/perm/points/reorder	platform.perm.api.OpsPermConfigController#reorderPoints	否	0			
-运营端	零售	POST	/ops/perm/points/{pointCode}/move	POST /ops/perm/points/{}/move	platform.perm.api.OpsPermConfigController#movePoint	否	0			
+运营端	零售	POST	/ops/perm/role/delete	POST /ops/perm/role/delete	platform.perm.api.OpsPermConfigController#deleteRole	否	0			
+运营端	零售	POST	/ops/perm/role/force-logout	POST /ops/perm/role/force-logout	platform.perm.api.OpsPermConfigController#forceLogout	否	0			
+运营端	零售	GET	/ops/perm/role/points	GET /ops/perm/role/points	platform.perm.api.OpsPermConfigController#rolePoints	否	0			
+运营端	零售	POST	/ops/perm/role/points	POST /ops/perm/role/points	platform.perm.api.OpsPermConfigController#setRolePoints	否	0			
+运营端	零售	POST	/ops/perm/role/rename	POST /ops/perm/role/rename	platform.perm.api.OpsPermConfigController#renameRole	否	0			
 运营端	零售	GET	/ops/perm/roles	GET /ops/perm/roles	platform.perm.api.OpsPermConfigController#roles	否	0			
 运营端	零售	POST	/ops/perm/roles	POST /ops/perm/roles	platform.perm.api.OpsPermConfigController#createRole	否	0			
-运营端	零售	POST	/ops/perm/roles/{roleCode}/delete	POST /ops/perm/roles/{}/delete	platform.perm.api.OpsPermConfigController#deleteRole	否	0			
-运营端	零售	POST	/ops/perm/roles/{roleCode}/force-logout	POST /ops/perm/roles/{}/force-logout	platform.perm.api.OpsPermConfigController#forceLogout	否	0			
-运营端	零售	GET	/ops/perm/roles/{roleCode}/points	GET /ops/perm/roles/{}/points	platform.perm.api.OpsPermConfigController#rolePoints	否	0			
-运营端	零售	POST	/ops/perm/roles/{roleCode}/points	POST /ops/perm/roles/{}/points	platform.perm.api.OpsPermConfigController#setRolePoints	否	0			
-运营端	零售	POST	/ops/perm/roles/{roleCode}/rename	POST /ops/perm/roles/{}/rename	platform.perm.api.OpsPermConfigController#renameRole	否	0			
 运营端	零售	GET	/ops/persons/{personNo}	GET /ops/persons/{}	portal.ops.OpsMemberController#person	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	POST	/ops/persons/{personNo}/reveal-phone	POST /ops/persons/{}/reveal-phone	portal.ops.OpsMemberController#revealPhone	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	GET	/ops/pickups	GET /ops/pickups	community.api.ops.OpsCommunityController#pickups	是	0		cmt_community,cmt_pickup_point,ord_order,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku,usr_address	R2b,R6
@@ -2955,7 +3025,7 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	POST	/ops/push-tasks	POST /ops/push-tasks	message.api.ops.OpsPushTaskController#create	否	0			
 运营端	零售	GET	/ops/push-tasks/estimate	GET /ops/push-tasks/estimate	message.api.ops.OpsPushTaskController#estimate	否	0			
 运营端	零售	POST	/ops/push-tasks/{taskNo}/cancel	POST /ops/push-tasks/{}/cancel	message.api.ops.OpsPushTaskController#cancel	否	0			
-运营端	零售	POST	/ops/qualifications/{qualNo}/revoke	POST /ops/qualifications/{}/revoke	merchant.api.ops.OpsQualificationController#revoke	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	POST	/ops/qualification/revoke	POST /ops/qualification/revoke	merchant.api.ops.OpsQualificationController#revoke	是	0		cmt_community,cmt_pickup_point,usr_address	
 运营端	零售	GET	/ops/quotes	GET /ops/quotes	marketing.api.ops.OpsQuoteController#list	是	0		cmt_community,cmt_pickup_point,ful_group_pickup,mkt_quote_revision,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_status_log,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku,rfq_quote,rfq_request,rfq_request_interest,usr_address	R6
 运营端	零售	POST	/ops/quotes/{quoteNo}/breach	POST /ops/quotes/{}/breach	marketing.api.ops.OpsQuoteController#breach	是	0		cmt_community,cmt_pickup_point,ful_group_pickup,mkt_quote_revision,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_status_log,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku,rfq_quote,rfq_request,rfq_request_interest,usr_address	R6
 运营端	零售	POST	/ops/quotes/{quoteNo}/price	POST /ops/quotes/{}/price	marketing.api.ops.OpsQuoteController#price	是	0		cmt_community,cmt_pickup_point,ful_group_pickup,mkt_quote_revision,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_status_log,ord_sub_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku,rfq_quote,rfq_request,rfq_request_interest,usr_address	R6
@@ -2989,8 +3059,8 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	POST	/ops/sales-invoices/{invoiceNo}/retransmissions	POST /ops/sales-invoices/{}/retransmissions	invoice.api.ops.OpsSalesInvoiceController#retransmit	否	0			
 运营端	零售	GET	/ops/scene-channel	GET /ops/scene-channel	message.api.ops.OpsNotifyController#sceneChannels	否	0			
 运营端	零售	POST	/ops/scene-channel/{scene}/{audience}/{channel}	POST /ops/scene-channel/{}/{}/{}	message.api.ops.OpsNotifyController#setSceneChannel	否	0			
+运营端	零售	POST	/ops/service-scope/enabled	POST /ops/service-scope/enabled	platform.api.ops.OpsPlatformController#setServiceScopeEnabled	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	GET	/ops/service-scopes	GET /ops/service-scopes	platform.api.ops.OpsPlatformController#serviceScopes	是	0		cmt_community,cmt_pickup_point	
-运营端	零售	POST	/ops/service-scopes/{scope}/enabled	POST /ops/service-scopes/{}/enabled	platform.api.ops.OpsPlatformController#setServiceScopeEnabled	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	GET	/ops/settle-batches	GET /ops/settle-batches	portal.ops.pay.OpsSettleController#batches	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_express_pickup,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_payment,ord_status_log,ord_sub_order	
 运营端	零售	POST	/ops/settle-batches/{batchNo}/approve	POST /ops/settle-batches/{}/approve	portal.ops.pay.OpsSettleController#approveBatch	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_express_pickup,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_payment,ord_status_log,ord_sub_order	
 运营端	零售	POST	/ops/settle-batches/{batchNo}/hold	POST /ops/settle-batches/{}/hold	portal.ops.pay.OpsSettleController#holdBatch	是	0		cmt_community,cmt_pickup_point,ord_after_sale,ord_express_pickup,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_payment,ord_status_log,ord_sub_order	
@@ -3030,6 +3100,10 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	POST	/ops/spu-std/bulk-status	POST /ops/spu-std/bulk-status	product.api.ops.OpsSpuStdController#bulkStatus	是	0		prd_standard_goods	P1
 运营端	零售	POST	/ops/spu-std/{stdNo}/archive	POST /ops/spu-std/{}/archive	product.api.ops.OpsSpuStdController#archive	是	0		prd_standard_goods	P1
 运营端	零售	POST	/ops/spu-std/{stdNo}/unarchive	POST /ops/spu-std/{}/unarchive	product.api.ops.OpsSpuStdController#unarchive	是	0		prd_standard_goods	P1
+运营端	零售	POST	/ops/staff/enabled	POST /ops/staff/enabled	platform.api.ops.OpsPlatformController#setStaffEnabled	是	0		cmt_community,cmt_pickup_point	
+运营端	零售	POST	/ops/staff/roles	POST /ops/staff/roles	platform.api.ops.OpsPlatformController#setStaffRoles	是	0		cmt_community,cmt_pickup_point	
+运营端	零售	POST	/ops/staff/scope	POST /ops/staff/scope	platform.api.ops.OpsPlatformController#setStaffScope	是	0		cmt_community,cmt_pickup_point	
+运营端	零售	POST	/ops/staff/second-factor-exempt	POST /ops/staff/second-factor-exempt	platform.api.ops.OpsPlatformController#setStaffSecondFactorExempt	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	GET	/ops/staffs	GET /ops/staffs	platform.api.ops.OpsPlatformController#staff	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	POST	/ops/staffs	POST /ops/staffs	platform.api.ops.OpsPlatformController#createStaff	是	0		cmt_community,cmt_pickup_point	
 运营端	零售	GET	/ops/staffs/me/api-keys	GET /ops/staffs/me/api-keys	platform.api.ops.OpsApiKeyController#listMyApiKeys	否	0			
@@ -3039,33 +3113,30 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 运营端	零售	GET	/ops/staffs/{staffNo}/api-keys	GET /ops/staffs/{}/api-keys	platform.api.ops.OpsApiKeyController#list	否	0			
 运营端	零售	POST	/ops/staffs/{staffNo}/api-keys	POST /ops/staffs/{}/api-keys	platform.api.ops.OpsApiKeyController#issue	否	0			
 运营端	零售	POST	/ops/staffs/{staffNo}/api-keys/{keyNo}/revoke	POST /ops/staffs/{}/api-keys/{}/revoke	platform.api.ops.OpsApiKeyController#revoke	否	0			
-运营端	零售	POST	/ops/staffs/{staffNo}/enabled	POST /ops/staffs/{}/enabled	platform.api.ops.OpsPlatformController#setStaffEnabled	是	0		cmt_community,cmt_pickup_point	
-运营端	零售	POST	/ops/staffs/{staffNo}/role	POST /ops/staffs/{}/role	platform.api.ops.OpsPlatformController#setStaffRole	是	0		cmt_community,cmt_pickup_point	
-运营端	零售	POST	/ops/staffs/{staffNo}/roles	POST /ops/staffs/{}/roles	platform.api.ops.OpsPlatformController#setStaffRoles	是	0		cmt_community,cmt_pickup_point	
-运营端	零售	POST	/ops/staffs/{staffNo}/scope	POST /ops/staffs/{}/scope	platform.api.ops.OpsPlatformController#setStaffScope	是	0		cmt_community,cmt_pickup_point	
-运营端	零售	POST	/ops/staffs/{staffNo}/second-factor-exempt	POST /ops/staffs/{}/second-factor-exempt	platform.api.ops.OpsPlatformController#setStaffSecondFactorExempt	是	0		cmt_community,cmt_pickup_point	
+运营端	零售	GET	/ops/store	GET /ops/store	merchant.api.ops.OpsStoreController#storeDetail	是	0		cmt_community,cmt_pickup_point,usr_address	
 运营端	零售	GET	/ops/store-industries	GET /ops/store-industries	portal.ops.OpsStoreIndustryController#list	是	0		cmt_pickup_point	
 运营端	零售	POST	/ops/store-industries	POST /ops/store-industries	portal.ops.OpsStoreIndustryController#save	是	0		cmt_pickup_point	
+运营端	零售	PUT	/ops/store/basics	PUT /ops/store/basics	merchant.api.ops.OpsStoreBasicsController#update	是	0		prd_category,prd_goods,prd_store_category	
+运营端	零售	PUT	/ops/store/business-mode	PUT /ops/store/business-mode	merchant.api.ops.OpsStoreModeController#setBusinessMode	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	POST	/ops/store/business-state	POST /ops/store/business-state	merchant.api.ops.OpsStoreController#businessState	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	POST	/ops/store/channel/lock	POST /ops/store/channel/lock	merchant.api.ops.OpsStoreController#lockChannel	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	POST	/ops/store/channel/unlock	POST /ops/store/channel/unlock	merchant.api.ops.OpsStoreController#unlockChannel	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	POST	/ops/store/close	POST /ops/store/close	merchant.api.ops.OpsStoreController#close	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	POST	/ops/store/qrcode/issue	POST /ops/store/qrcode/issue	merchant.api.ops.OpsStoreQrcodeController#issue	否	0			
+运营端	零售	POST	/ops/store/qrcode/print	POST /ops/store/qrcode/print	merchant.api.ops.OpsStoreQrcodeController#recordPrint	否	0			
+运营端	零售	POST	/ops/store/qrcode/reissue	POST /ops/store/qrcode/reissue	merchant.api.ops.OpsStoreQrcodeController#reissue	否	0			
+运营端	零售	POST	/ops/store/restore	POST /ops/store/restore	merchant.api.ops.OpsStoreController#restore	是	0		cmt_community,cmt_pickup_point,usr_address	
+运营端	零售	GET	/ops/store/stats	GET /ops/store/stats	trade.api.ops.OpsStoreStatsController#storeStats	是	0		cmt_community,cmt_pickup_point,ful_freight_template,mch_appointment_slot,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_channel_import,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_invoice_request,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,trd_shipping_upload,usr_address	R3,R4,R6,T1,T2,T3,T4,T8
 运营端	零售	GET	/ops/stores	GET /ops/stores	merchant.api.ops.OpsStoreController#stores	是	0		cmt_community,cmt_pickup_point,usr_address	
 运营端	零售	GET	/ops/stores/acquisition	GET /ops/stores/acquisition	marketing.visit.api.ops.OpsStoreAcquisitionController#acquisition	是	0		cmt_community,cmt_pickup_point	
+运营端	零售	POST	/ops/stores/audit/decide	POST /ops/stores/audit/decide	merchant.api.ops.OpsMerchantAuthController#decideStoreAudit	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
 运营端	零售	GET	/ops/stores/audits	GET /ops/stores/audits	merchant.api.ops.OpsMerchantAuthController#storeAudits	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
-运营端	零售	POST	/ops/stores/audits/{auditNo}/decide	POST /ops/stores/audits/{}/decide	merchant.api.ops.OpsMerchantAuthController#decideStoreAudit	是	0		cmt_community,cmt_pickup_point,prd_category,prd_goods,usr_address	
 运营端	零售	POST	/ops/stores/nearpay-sync	POST /ops/stores/nearpay-sync	merchant.api.ops.OpsStoreSyncController#sync	否	0			
 运营端	零售	GET	/ops/stores/qrcodes	GET /ops/stores/qrcodes	merchant.api.ops.OpsStoreQrcodeController#qrcodes	否	0			
 运营端	零售	GET	/ops/stores/qrcodes/export	GET /ops/stores/qrcodes/export	merchant.api.ops.OpsStoreQrcodeController#export	否	0			
-运营端	零售	POST	/ops/stores/{merchantNo}/qrcode/issue	POST /ops/stores/{}/qrcode/issue	merchant.api.ops.OpsStoreQrcodeController#issue	否	0			
-运营端	零售	POST	/ops/stores/{merchantNo}/qrcode/print	POST /ops/stores/{}/qrcode/print	merchant.api.ops.OpsStoreQrcodeController#recordPrint	否	0			
-运营端	零售	POST	/ops/stores/{merchantNo}/qrcode/reissue	POST /ops/stores/{}/qrcode/reissue	merchant.api.ops.OpsStoreQrcodeController#reissue	否	0			
-运营端	零售	GET	/ops/stores/{storeNo}	GET /ops/stores/{}	merchant.api.ops.OpsStoreController#storeDetail	是	0		cmt_community,cmt_pickup_point,usr_address	
-运营端	零售	PUT	/ops/stores/{storeNo}/basics	PUT /ops/stores/{}/basics	merchant.api.ops.OpsStoreBasicsController#update	是	0		prd_category,prd_goods,prd_store_category	
-运营端	零售	PUT	/ops/stores/{storeNo}/business-mode	PUT /ops/stores/{}/business-mode	merchant.api.ops.OpsStoreModeController#setBusinessMode	是	0		cmt_community,cmt_pickup_point,usr_address	
-运营端	零售	POST	/ops/stores/{storeNo}/channels/{channel}/lock	POST /ops/stores/{}/channels/{}/lock	merchant.api.ops.OpsStoreController#lockChannel	是	0		cmt_community,cmt_pickup_point,usr_address	
-运营端	零售	POST	/ops/stores/{storeNo}/channels/{channel}/unlock	POST /ops/stores/{}/channels/{}/unlock	merchant.api.ops.OpsStoreController#unlockChannel	是	0		cmt_community,cmt_pickup_point,usr_address	
 运营端	零售	GET	/ops/stores/{storeNo}/operational-review	GET /ops/stores/{}/operational-review	merchant.api.ops.OpsStoreController#operationalReview	是	0		cmt_community,cmt_pickup_point,usr_address	
 运营端	零售	POST	/ops/stores/{storeNo}/operational-review/decide	POST /ops/stores/{}/operational-review/decide	merchant.api.ops.OpsStoreController#decideOperationalReview	是	0		cmt_community,cmt_pickup_point,usr_address	
 运营端	零售	POST	/ops/stores/{storeNo}/operational-review/submit	POST /ops/stores/{}/operational-review/submit	merchant.api.ops.OpsStoreController#submitOperationalReview	是	0		cmt_community,cmt_pickup_point,usr_address	
-运营端	零售	POST	/ops/stores/{storeNo}/restore	POST /ops/stores/{}/restore	merchant.api.ops.OpsStoreController#restore	是	0		cmt_community,cmt_pickup_point,usr_address	
-运营端	零售	GET	/ops/stores/{storeNo}/stats	GET /ops/stores/{}/stats	trade.api.ops.OpsStoreStatsController#storeStats	是	0		cmt_community,cmt_pickup_point,ful_freight_template,mch_appointment_slot,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_channel_import,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_industry_fulfillment,ord_industry_order_source,ord_invoice_request,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,trd_shipping_upload,usr_address	R3,R4,R6,T1,T2,T3,T4,T8
 运营端	零售	GET	/ops/stores/{storeNo}/subscription	GET /ops/stores/{}/subscription	ai.neargo.commerce.starter.http.CommerceSourceHttpController#read	是	0		cmt_pickup_point	
 运营端	零售	POST	/ops/stores/{storeNo}/subscription/grants	POST /ops/stores/{}/subscription/grants	ai.neargo.commerce.starter.http.CommerceSourceHttpController#grant	是	0		cmt_pickup_point	
 运营端	零售	POST	/ops/stores/{storeNo}/subscription/sources/{sourceNo}/revoke	POST /ops/stores/{}/subscription/sources/{}/revoke	ai.neargo.commerce.starter.http.CommerceSourceHttpController#revoke	是	0		cmt_pickup_point	
@@ -3111,15 +3182,9 @@ C端	餐饮	POST	/mp/x/food/stores/{storeNo}/returns	POST /mp/x/food/stores/{}/r
 支付	零售	GET	/pay/callback/{channel}/{notifyType}/{ref}	GET /pay/callback/{}/{}/{}	pay.api.callback.ChannelPayCallbackController#unifiedGet	是	0		cmt_community,cmt_pickup_point,ful_freight_template,mch_appointment_slot,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_express_pickup,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	T1,T8
 支付	零售	POST	/pay/callback/{channel}/{notifyType}/{ref}	POST /pay/callback/{}/{}/{}	pay.api.callback.ChannelPayCallbackController#unified	是	0		cmt_community,cmt_pickup_point,ful_freight_template,mch_appointment_slot,ord_after_sale,ord_after_sale_item,ord_cart_item,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_express_pickup,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment,ord_payment_resolution,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_user_coupon,prd_catalog_item,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	T1,T8
 其他	零售	GET	/private/print-artifacts	GET /private/print-artifacts	portal.PrintArtifactDownloadController#download	否	0			
-其他	零售	GET	/profile-draft	GET /profile-draft	portal.biz.BizEntityProfileController#read	否	0			
-其他	零售	POST	/profile-draft	POST /profile-draft	portal.biz.BizEntityProfileController#save	否	0			
-其他	零售	GET	/profile-template	GET /profile-template	portal.biz.BizEntityProfileController#template	否	0			
 其他	零售	POST	/public/invoice-deliveries/access-challenges	POST /public/invoice-deliveries/access-challenges	invoice.api.publicaccess.InvoiceDeliveryAccessController#challenge	否	0			
 其他	零售	POST	/public/invoice-deliveries/accesses	POST /public/invoice-deliveries/accesses	invoice.api.publicaccess.InvoiceDeliveryAccessController#redeem	否	0			
 其他	零售	GET	/public/invoice-deliveries/open	GET /public/invoice-deliveries/open	invoice.api.publicaccess.InvoiceDeliveryAccessController#open	否	0			
-其他	零售	POST	/review-submissions	POST /review-submissions	portal.biz.BizEntityProfileController#submit	否	0			
-其他	零售	POST	/revision-discards	POST /revision-discards	portal.biz.BizEntityProfileController#discardRevision	否	0			
-其他	零售	POST	/revisions	POST /revisions	portal.biz.BizEntityProfileController#revise	否	0			
 其他	零售	GET	/s/{code}	GET /s/{}	portal.link.StoreShortLinkController#resolve	否	0			
 其他	餐饮	GET	/stock-balances	GET /stock-balances	food.api.biz.BizFoodStockController#balances	否	0			
 其他	餐饮	POST	/stock-balances	POST /stock-balances	food.api.biz.BizFoodStockController#initialize	否	0			
