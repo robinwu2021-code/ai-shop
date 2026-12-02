@@ -22,7 +22,7 @@ describe('platform primary navigation', () => {
     expect(nav[2].children?.map(l => [l.href, l.perm])).toEqual([
       ['/customers?tab=overview', 'dashboard:overview:read'], ['/customers?tab=users', 'customer:user:read'],
       ['/customers?tab=members', 'member:member:read'], ['/customers?tab=stores', 'merchant:merchant:read'],
-      ['/customers?tab=chains', 'merchant:merchant:read'],
+      ['/customers?tab=chains', 'merchant:merchant:read'], ['/customers?tab=brands', 'merchant:merchant:read'],
     ]);
     // 订单中心只留经营订单；支付订单 / 支付异常移入支付中心「交易」（point_code 不变，href 由 V686 改到支付中心）
     expect(nav[3].children?.map(l => l.href)).toEqual(['/orders', '/orders?tab=exception', '/after-sales']);
@@ -91,8 +91,8 @@ it('seeds aliases from exact source point grants while retaining existing action
   const { readFileSync } = await import('node:fs');
   const { PLATFORM_MENU_ALIASES } = await import('./platform-nav');
   const sql = execFileSync('node', ['scripts/gen-perm-seed.mjs'], { encoding: 'utf8' });
-  // V671（五目录别名）+ V684（支付中心 16 个页签）+ V685（P3a 10 个页签）+ V687（P8 2 个页签）+ V688（P12 开放 API 3 个页签）—— 已应用的 V671 冻结，新别名的点位与授权在后两份
-  const migration = ['V671__ops_platform_primary_navigation.sql', 'V684__ops_payment_center_menu.sql', 'V685__ops_payment_center_p3a_menu.sql', 'V687__ops_payment_center_p8_menu.sql', 'V688__ops_payment_center_open_api_menu.sql']
+  // V671（五目录别名）+ V684（支付中心 16 个页签）+ V685（P3a 10 个页签）+ V687（P8 2 个页签）+ V688（P12 开放 API 3 个页签）+ V728（客户管理品牌页签）—— 已应用的 V671 冻结，新别名的点位与授权在后两份
+  const migration = ['V671__ops_platform_primary_navigation.sql', 'V684__ops_payment_center_menu.sql', 'V685__ops_payment_center_p3a_menu.sql', 'V687__ops_payment_center_p8_menu.sql', 'V688__ops_payment_center_open_api_menu.sql', 'V728__ops_customers_brands_menu.sql']
     .map(f => readFileSync(new URL(`../../backend/shop-app/src/main/resources/db/migration/${f}`, import.meta.url), 'utf8')).join('\n');
   expect(migration).not.toMatch(/\b(?:DELETE|UPDATE|TRUNCATE|ALTER|DROP)\s+(?:sys_|TABLE)/i);
   const grants = new Map<string, Set<string>>();

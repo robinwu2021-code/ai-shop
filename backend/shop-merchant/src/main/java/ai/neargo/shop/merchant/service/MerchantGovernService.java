@@ -85,12 +85,16 @@ public interface MerchantGovernService {
                                                                String businessMode, String communityNo,
                                                                String keyword,
                                                                long page, long size) {
-        return searchStores(merchantNo, new StoreStateFilter(status, null, null, null), businessMode,
+        return searchStores(merchantNo, null, new StoreStateFilter(status, null, null, null), businessMode,
                 communityNo, keyword, page, size);
     }
 
-    /** 按门店状态三维筛（09-API设计 §7）；{@code state} 各项为空 = 不按这一维筛 */
-    ai.neargo.shop.common.PageData<StoreGovernVO> searchStores(String merchantNo, StoreStateFilter state,
+    /**
+     * 按门店状态三维筛（09-API设计 §7）；{@code state} 各项为空 = 不按这一维筛。
+     *
+     * @param chainNo 只看这个连锁生效中的成员门店（n_base 四域 WP7）；为空不按连锁筛
+     */
+    ai.neargo.shop.common.PageData<StoreGovernVO> searchStores(String merchantNo, String chainNo, StoreStateFilter state,
                                                                String businessMode, String communityNo,
                                                                String keyword,
                                                                long page, long size);
@@ -225,7 +229,9 @@ public interface MerchantGovernService {
                          /** 强制下线所挂的违规号；空 = 未下线 */
                          String offlineViolationNo,
                          /** 停业时刻（epoch 毫秒）；营业时为空 */
-                         Long pausedAt) {
+                         Long pausedAt,
+                         /** 所在连锁（09 §0.5，直营 / 加盟由 StoreChainPort.Chain 判）；不在连锁为空 */
+                         ai.neargo.shop.merchant.chain.OpsChainQueryService.StoreChainRef chain) {
     }
 
     /**

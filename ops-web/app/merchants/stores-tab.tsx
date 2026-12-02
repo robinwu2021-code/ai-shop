@@ -99,6 +99,8 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
    */
   const sp = useSearchParams();
   const [merchantNo, setMerchantNo] = useState(sp.get("merchantNo") ?? "");
+  // 连锁详情里「在门店列表查看」带连锁号过来（n_base 四域 WP7）；同样只当初值
+  const [chainNo, setChainNo] = useState(sp.get("chainNo") ?? "");
   const [communityNo, setCommunityNo] = useState("");
   const { page, setPage, size, setSize } = usePaging();
   const [current, setCurrent] = useState<StoreGovern | null>(null);
@@ -109,7 +111,7 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
   const canBan = allow("merchant:merchant:ban");
 
   const q = {
-    keyword, businessMode, merchantNo, page, size, communityNo: communityNo || undefined,
+    keyword, businessMode, merchantNo, page, size, communityNo: communityNo || undefined, chainNo: chainNo || undefined,
     lifecycle: lifecycle || undefined, businessState: businessState || undefined,
     offline: offline ? offline === "true" : undefined,
     acceptingOrders: accepting ? accepting === "true" : undefined,
@@ -202,6 +204,13 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
       ),
     },
     { header: c.stColMerchant, cell: (s) => s.merchantName },
+    {
+      // 直营 / 加盟由后端按集团判（StoreChainPort），这里只转述；不在连锁的店没有品牌
+      header: c.stColChain,
+      cell: (s) => s.chain
+        ? <span className="flex items-center gap-2">{s.chain.name}<Badge tone={s.chain.ownership === "DIRECT" ? "success" : "info"}>{s.chain.ownership === "DIRECT" ? c.stChainDirect : c.stChainFranchise}</Badge></span>
+        : <span className="text-muted-foreground">{c.stNoChain}</span>,
+    },
     { header: c.stColStatus, cell: (s) => <StoreStateBadge c={c} map={statusMap} store={s} /> },
     {
       header: c.stColMode,
@@ -233,6 +242,10 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
         <TextFilter
           className="w-52" aria-label={c.stFilterMerchant} placeholder={c.stFilterMerchantPh}
           value={merchantNo} onChange={(v) => { setMerchantNo(v); setPage(1); }}
+        />
+        <TextFilter
+          className="w-40" aria-label={c.stFilterChain} placeholder={c.stFilterChainPh}
+          value={chainNo} onChange={(v) => { setChainNo(v); setPage(1); }}
         />
         {/* 三维各一个筛选：合成一个「状态」筛不出「下线且停业」这种组合 */}
         <FilterSelect
@@ -323,6 +336,7 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
               <DrawerSection first title={c.stTabBasic}>
                 <FieldGrid>
                   <Field className="mb-3" label={c.stColMerchant}>{current.merchantName}</Field>
+                  <Field className="mb-3" label={c.stColChain}>{current.chain ? `${current.chain.name} · ${current.chain.ownership === "DIRECT" ? c.stChainDirect : c.stChainFranchise}` : c.stNoChain}</Field>
                   <Field className="mb-3" label={c.stFieldOpenHours}>{current.openHours}</Field>
                 </FieldGrid>
                 <Field label={c.stFieldAddress}>{current.address}</Field>

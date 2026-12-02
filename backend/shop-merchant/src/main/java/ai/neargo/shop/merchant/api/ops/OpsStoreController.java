@@ -134,6 +134,7 @@ public class OpsStoreController {
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_READ + "')")
     public PageData<MerchantGovernService.StoreGovernVO> stores(
             @RequestParam(required = false) String merchantNo,
+            @RequestParam(required = false) String chainNo,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String lifecycle,
             @RequestParam(required = false) String businessState,
@@ -146,7 +147,7 @@ public class OpsStoreController {
             @RequestParam(defaultValue = "20") long size) {
         // 旧参数 status 过渡期按生命周期收（09-API设计 §7）；两个都带以 lifecycle 为准
         String life = lifecycle != null && !lifecycle.isBlank() ? lifecycle : status;
-        return governService.searchStores(merchantNo,
+        return governService.searchStores(merchantNo, chainNo,
                 new MerchantGovernService.StoreStateFilter(life, businessState, offline, acceptingOrders),
                 businessMode, communityNo, keyword, page, Math.min(size, 100));
     }

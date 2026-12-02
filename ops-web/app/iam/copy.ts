@@ -203,6 +203,17 @@ const zh = {
   matrixUnavailable: "不可用",
   matrixPlanned: "待交付",
   scopePayNote: "这里的商家编号只作用于商城自己的订单等数据，不作用于支付中心。支付中心能看哪些商户，由角色在支付中心「数据范围」页签里的授权决定。",
+  bizRolesTitle: "商家端预置角色",
+  bizRolesNotice: "这里维护平台给所有商家预置的门店角色能做什么。商家端判权只读库里的这份权限码，保存后对所有商家的下一个请求生效；老板的权力来自老板身份，不在此列。商家要不同的组合，自己复制为自定义角色。",
+  bizRoleCol: "角色",
+  bizRolePerms: "权限",
+  bizRoleEdit: "编辑权限",
+  bizRoleEditTitle: "编辑预置角色：{role}",
+  bizRoleSaved: "已保存预置角色权限",
+  bizRoleEmpty: "库里还没有平台预置的商家角色。请先执行预置角色种子，再回到这里维护它们的权限。",
+  bizRoleNeedOne: "至少勾选一项权限",
+  bizRoleConfirmTitle: "保存预置角色「{role}」的权限？",
+  bizRoleConfirmDesc: "所有商家持有这个角色的人，下一个请求起按新权限判。",
 };
 
 const en: typeof zh = {
@@ -396,6 +407,17 @@ const en: typeof zh = {
   matrixUnavailable: "Unavailable",
   matrixPlanned: "Planned",
   scopePayNote: "The merchant number here only scopes the shop's own data such as orders, not the payment center. What a person sees in the payment center comes from their role's grants in the payment center Data scope tab.",
+  bizRolesTitle: "Built-in merchant roles",
+  bizRolesNotice: "Maintain what the store roles that the platform provides to every merchant can do. Merchant authorization reads only these stored permission codes; saving applies to every merchant from their next request. The owner's authority comes from being the owner and is not listed. Merchants who need a different combination copy a role into a custom one.",
+  bizRoleCol: "Role",
+  bizRolePerms: "Permissions",
+  bizRoleEdit: "Edit permissions",
+  bizRoleEditTitle: "Edit built-in role: {role}",
+  bizRoleSaved: "Built-in role permissions saved",
+  bizRoleEmpty: "No platform built-in merchant roles are stored yet. Run the built-in role seed first, then return here to maintain their permissions.",
+  bizRoleNeedOne: "Select at least one permission",
+  bizRoleConfirmTitle: "Save permissions for built-in role \"{role}\"?",
+  bizRoleConfirmDesc: "Everyone holding this role at any merchant is authorized with the new permissions from their next request.",
 };
 
 export const IAM_COPY: PageCopy<typeof zh> = { zh, en };

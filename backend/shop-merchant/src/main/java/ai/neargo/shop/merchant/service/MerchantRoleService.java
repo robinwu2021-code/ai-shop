@@ -53,4 +53,18 @@ public interface MerchantRoleService {
      * 老板（OWNER）不可改：老板的权力来自 {@code is_owner}，不来自这张表。
      */
     RoleVO updateBuiltinPoints(String roleCode, List<String> perms);
+
+    /**
+     * 运营端看平台预置 B 端角色（{@code GET /ops/biz-roles}）：每个角色的权限码，加上可授的码表（码 + 中文说明），
+     * 供 {@code PUT /ops/biz-role/points} 的编辑界面勾选。OWNER 不列 —— 它的权力来自 {@code is_owner}，不可改。
+     * {@code usedBy} 恒为 0：预置角色各商家共用，跨商家的持有人数不在这里算。
+     */
+    BuiltinRoles builtinRoles();
+
+    /** @param points 可授的权限码（{@code BizPerms.assignableCodes()}），按码排序 */
+    record BuiltinRoles(List<RoleVO> roles, List<Point> points) {
+    }
+
+    record Point(String code, String label) {
+    }
 }

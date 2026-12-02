@@ -16,8 +16,6 @@ public interface CustomerReportingService {
   record Registrations(PageData<Registration> page, long total, long withoutStores,
                        long newLast30Days, List<Trend> trend) {}
   record StoreLink(String storeNo, String name, String entityNo, String brandNo, String brandName) {}
-  record Brand(String brandNo, String name, String status, String managementNo,
-               String managementName, List<StoreLink> stores) {}
   record Person(String personNo, String userNo, String phoneTail, String status,
                 long joinedAt, long membershipCount, String sourceType,
                 String sourceStoreNo, String sourceStoreName) {}
@@ -30,7 +28,6 @@ public interface CustomerReportingService {
   OperatingEntity operatingEntity(Scope scope, String operatingEntityId);
   Registrations registrations(Scope scope, Filter filter);
   List<StoreLink> registrationStores(Scope scope, String userNo);
-  PageData<Brand> brands(Scope scope, Filter filter);
   PageData<Person> members(Scope scope, Filter filter);
   PersonDetail member(Scope scope, String personNo);
 }

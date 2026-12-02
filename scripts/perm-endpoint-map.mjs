@@ -24,7 +24,9 @@
 /** [方法或 *, 路径正则, 权限码, 理由（只在不显然时写）] */
 export const RULES = [
   ["GET", /^\/ops\/customers\/users(?:\/\{userNo\}\/stores)?$/, "customer:user:read"],
-  ["GET", /^\/ops\/customers\/(?:chains|operating-entities\/\{id\})$/, "merchant:merchant:read"],
+  ["GET", /^\/ops\/customers\/operating-entities\/\{id\}$/, "merchant:merchant:read"],
+  // 连锁与品牌（n_base 四域 WP7，09 §7）：只读，与门店档案同一读码；单个连锁的编号走查询串
+  ["GET", /^\/ops\/(?:chains|chain|chain\/stores|brands)$/, "merchant:merchant:read"],
   ["GET", /^\/ops\/customers\/members(?:\/\{personNo\})?$/, "member:member:read"],
   ["GET", /^\/ops\/platform-mall\/orders$/, "commerce:platform:orders:read"],
   ["GET", /^\/ops\/platform-mall\/claims$/, "commerce:platform:claims:read"],
@@ -635,7 +637,7 @@ export const RULES = [
   // ── 员工与权限 ─────────────────────────────────────────────────────────
   ["GET", /^\/ops\/perm\//, "iam:role:read"],
   ["*", /^\/ops\/perm\//, "iam:role:grant"],
-  ["*", /^\/ops\/biz-role\//, "iam:role:grant"],
+  ["*", /^\/ops\/biz-roles?(?:\/|$)/, "iam:role:grant"],
   ["*", /^\/ops\/staffs\/\{staffNo\}\/api-keys(?:\/|$)/, "iam:staff:api-key-manage"],
   ["GET", /^\/ops\/staffs/, "iam:staff:read"],
   ["*", /^\/ops\/staffs/, "iam:staff:update"],

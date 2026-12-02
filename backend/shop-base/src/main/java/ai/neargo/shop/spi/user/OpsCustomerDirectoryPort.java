@@ -37,13 +37,6 @@ public interface OpsCustomerDirectoryPort {
     record StoreLink(String storeNo, String name, String entityNo, String brandNo, String brandName) {
     }
 
-    record Brand(String brandNo, String name, String status, String managementNo, String managementName,
-            List<StoreLink> stores) {
-    }
-
-    record Brands(List<Brand> records, long total) {
-    }
-
     record PersonFact(String personNo, String userNo, String phoneTail, String status) {
     }
 
@@ -55,9 +48,6 @@ public interface OpsCustomerDirectoryPort {
 
     /** 账号在范围内关联到的门店 */
     List<StoreLink> registrationStores(Scope scope, String userNo);
-
-    /** 范围内有生效门店绑定的品牌（关键字匹配名称或品牌号），按品牌号分页，各带范围内的门店 */
-    Brands brands(Scope scope, String keyword, long page, long size);
 
     /** 范围内未删的门店号，可按门店号、生效绑定的品牌号再筛（传空不筛） */
     Set<String> storesMatching(Scope scope, String storeNo, String brandNo);

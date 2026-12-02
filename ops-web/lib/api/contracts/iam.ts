@@ -111,4 +111,16 @@ export interface IamApi {
 
   /** 审计日志（P-1.1.4）。**只读**：没有 delete/update，合规要求不可篡改。 */
   listAuditLogs(q?: AuditQ): Promise<Page<AuditLog>>;
+
+  /**
+   * 平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`）。
+   * 判权只读库里的 `mch_role_point`，改预置角色的码就是在这里改，不发版。
+   */
+  listBizRoles(): Promise<BizBuiltinRoles>;
+  /** 整体替换一个预置 B 端角色的权限码（`PUT /ops/biz-role/points`）；对所有商家下一个请求就生效 */
+  setBizRolePoints(roleCode: string, points: string[]): Promise<BizRole>;
 }
+
+/** 一个 B 端角色：码、名、权限码与一一对应的中文说明（说明由后端给，前端不抄） */
+export interface BizRole { roleCode: string; name: string; builtin: boolean; perms: string[]; permLabels: string[]; usedBy: number }
+export interface BizBuiltinRoles { roles: BizRole[]; points: { code: string; label: string }[] }

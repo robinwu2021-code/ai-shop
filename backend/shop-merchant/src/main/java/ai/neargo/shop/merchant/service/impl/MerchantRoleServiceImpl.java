@@ -131,6 +131,22 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
         return toVO(r, codes, 0);
     }
 
+    @Override
+    public BuiltinRoles builtinRoles() {
+        // 只读平台预置行（entity_no='*'），不属于任何商家
+        List<MchRole> roles = roleMapper.selectList(Wrappers.<MchRole>lambdaQuery()
+                .eq(MchRole::getEntityNo, MchRole.BUILTIN_ENTITY)
+                .ne(MchRole::getRoleCode, BizPerms.OWNER)
+                .orderByAsc(MchRole::getId));
+        Map<RolePointStore.Key, Set<String>> codes = points.ofRoles(roles);
+        List<RoleVO> vos = roles.stream()
+                .map(r -> toVO(r, codes.getOrDefault(new RolePointStore.Key(r.getEntityNo(), r.getRoleCode()), Set.of()), 0))
+                .toList();
+        List<Point> assignable = BizPerms.assignableCodes().stream().sorted()
+                .map(c -> new Point(c, BizPerms.LABELS.getOrDefault(c, c))).toList();
+        return new BuiltinRoles(vos, assignable);
+    }
+
     // ---------------------------------------------------------------- 校验
 
     /**

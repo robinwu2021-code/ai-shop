@@ -11,6 +11,7 @@ import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,6 +32,13 @@ public class OpsBizRoleController {
 
     public OpsBizRoleController(MerchantRoleService roleService) {
         this.roleService = roleService;
+    }
+
+    /** 预置角色（不含 OWNER）各自的权限码 + 可授的码表，供运营端编辑界面勾选 */
+    @GetMapping("/ops/biz-roles")
+    @PreAuthorize("@perm.can('" + Perms.IAM_ROLE_GRANT + "')")
+    public MerchantRoleService.BuiltinRoles builtinRoles() {
+        return roleService.builtinRoles();
     }
 
     /** 整体替换一个预置角色的权限码；对所有商家下一个请求就生效。OWNER 不可改。 */

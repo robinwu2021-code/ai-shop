@@ -57,10 +57,6 @@ class CustomerReportingMysqlTest {
     var store=reporting.members(one,filter("S2",null,1,1));assertEquals(1,store.total());assertEquals("PS1",store.records().getFirst().personNo());assertEquals("S1",store.records().getFirst().sourceStoreNo());
     assertEquals(1,reporting.members(one,filter(null,"B1",1,20)).total());assertEquals(0,reporting.members(one,filter("S3",null,1,20)).total());assertEquals(0,reporting.members(empty,filter(null,null,1,20)).total());assertThrows(BizException.class,()->reporting.member(one,"PS3"));
   }
-  @Test void realBrandsUseEffectiveBindingsAndScopedStoreCounts(){
-    var scoped=reporting.brands(one,filter(null,null,1,1));assertEquals(1,scoped.total());assertEquals("B1",scoped.records().getFirst().brandNo());assertEquals("MG1",scoped.records().getFirst().managementNo());assertEquals(List.of("S1"),scoped.records().getFirst().stores().stream().map(StoreLink::storeNo).toList());
-    assertEquals(3,reporting.brands(all,filter(null,null,1,20)).total());assertEquals(0,reporting.brands(empty,filter(null,null,1,20)).total());
-  }
   @Test void historicalStoreSourcesKeepIdentifiersWithoutLeakingCurrentOutOfScopeMetadata(){
     db.update("UPDATE mbr_member SET first_store_no='S3' WHERE member_no='M3'");
     db.update("INSERT INTO mbr_member_source(tenant_no,source_no,member_no,entity_no,source_type,store_no,occurred_at,is_first,created_at,updated_at) VALUES('MAIN','MOVED_SRC','M1','E1','ORDER','S3',600,0,UTC_TIMESTAMP(),UTC_TIMESTAMP())");

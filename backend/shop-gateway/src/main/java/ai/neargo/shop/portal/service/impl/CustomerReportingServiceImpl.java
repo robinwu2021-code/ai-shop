@@ -56,11 +56,6 @@ public class CustomerReportingServiceImpl implements CustomerReportingService {
   @Override public List<StoreLink> registrationStores(Scope s,String userNo) {
     return platform.registrationStores(platformScope(s),userNo).stream().map(CustomerReportingServiceImpl::link).toList();
   }
-  @Override public PageData<Brand> brands(Scope s,Filter f) {
-    var r=platform.brands(platformScope(s),f.keyword(),f.page(),f.size());
-    var records=r.records().stream().map(b->new Brand(b.brandNo(),b.name(),b.status(),b.managementNo(),b.managementName(),b.stores().stream().map(CustomerReportingServiceImpl::link).toList())).toList();
-    return PageData.of(records,r.total(),f.page(),f.size());
-  }
 
   // ---- 会员一侧（会员营销库） ----
   private MapSqlParameterSource params(Scope s) {

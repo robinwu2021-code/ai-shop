@@ -16,7 +16,7 @@ import { TextFilter } from "@/components/ui/filter-select";
 import { HelpNote } from "@/components/ui/help-note";
 import { PagedTable } from "@/components/ui/paged-table";
 import { Toolbar } from "@/components/ui/toolbar";
-import type { CustomerRegistration, CustomerStore, CustomerBrand, PlatformMember, CustomerMembership, CustomerMemberSource } from "@/lib/api/contracts/customer";
+import type { CustomerRegistration, CustomerStore, PlatformMember, CustomerMembership, CustomerMemberSource } from "@/lib/api/contracts/customer";
 import { CUSTOMERS_COPY, type CustomersCopy } from "./copy";
 
 function sourceName(c:CustomersCopy,type:string|null){return type?(c as Record<string,string>)[`source_${type}`]??type:c.missing;}
@@ -36,16 +36,6 @@ export function RegistrationsTab(){
   </>;
 }
 function pagingProps(p:ReturnType<typeof usePaging>){return {page:p.page,size:p.size,onPage:p.setPage,onSize:p.setSize};}
-export function BrandsTab(){
-  const identity=useReportingIdentity();
-  const c=useCopy(CUSTOMERS_COPY),can=useCan(),paging=usePaging(),[keyword,setKeyword]=useState(""),[selected,setSelected]=useState<CustomerBrand|null>(null);
-  const q=useQuery({queryKey:[...identity,"customer-brands",keyword,paging.page,paging.size],queryFn:()=>api.customerBrands({keyword:keyword||undefined,page:paging.page,size:paging.size})});
-  const cols:Column<CustomerBrand>[]=[{header:c.brand,cell:r=><span>{r.name}<br/><small>{r.brandNo}</small></span>},{header:c.management,cell:r=>r.managementName??r.managementNo},{header:c.status,cell:r=>r.status},{header:c.storeCount,numeric:true,cell:r=>r.stores.length},{header:c.detail,cell:r=><Button size="sm" variant="outline" onClick={()=>setSelected(r)}>{c.detail}</Button>}];
-  return <><HelpNote>{c.chainHint}</HelpNote><Toolbar search={keyword} onSearch={v=>{setKeyword(v);paging.setPage(1);}} searchPlaceholder={c.searchBrands}/>
-    <PagedTable query={q} {...pagingProps(paging)} columns={cols} rowKey={r=>r.brandNo} empty={c.empty}/>
-    <Drawer open={!!selected} onOpenChange={open=>{if(!open)setSelected(null);}} title={selected?.name??c.chains} desc={selected?.brandNo}><FieldGrid><Field label={c.management}>{selected?.managementName??selected?.managementNo}</Field><Field label={c.status}>{selected?.status}</Field></FieldGrid><DataTable columns={storeCols(c,can("merchant:merchant:read"))} rows={selected?.stores} error={q.error} onRetry={()=>q.refetch()} rowKey={r=>r.storeNo} empty={c.empty}/></Drawer>
-  </>;
-}
 export function PlatformMembersTab(){
   const identity=useReportingIdentity();
   const c=useCopy(CUSTOMERS_COPY),can=useCan(),sp=useSearchParams(),paging=usePaging(),[keyword,setKeyword]=useState(""),[storeNo,setStoreNo]=useState(sp.get("storeNo")??""),[brandNo,setBrandNo]=useState(sp.get("brandNo")??""),[selected,setSelected]=useState<string|null>(null),[sub,setSub]=useState<"stores"|"history"|null>(null);

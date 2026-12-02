@@ -34,12 +34,6 @@ public class OpsCustomerController {
   public List<StoreLink> userStores(@PathVariable @Size(min=1,max=64) String userNo) {
     return reporting.registrationStores(access.require(Perms.CUSTOMER_USER_READ),userNo);
   }
-  @GetMapping("/chains")
-  @PreAuthorize("@perm.can('" + Perms.MERCHANT_READ + "')")
-  public PageData<Brand> chains(@RequestParam(required=false) @Size(max=64) String keyword,
-      @RequestParam(defaultValue="1") @Min(1) long page,@RequestParam(defaultValue="20") @Min(1) @Max(100) long size) {
-    return reporting.brands(access.require(Perms.MERCHANT_READ),new Filter(keyword,null,null,page,size));
-  }
   @GetMapping("/members")
   @PreAuthorize("@perm.can('" + Perms.MEMBER_MEMBER_READ + "')")
   public PageData<Person> members(@RequestParam(required=false) @Pattern(regexp="(?:[0-9]{4}|[A-Za-z][A-Za-z0-9_-]{2,63})") String keyword,

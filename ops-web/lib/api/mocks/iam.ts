@@ -278,6 +278,10 @@ export const iamMock: IamApi = {
     return wait({ kicked: db.staffs.filter((s) => s.roles.includes(roleCode)).length }, 400);
   },
 
+  // B 端预置角色只在真后端有（判权读库），mock 里不造一份会与库漂开的码表
+  listBizRoles: () => wait({ roles: [], points: [] }),
+  setBizRolePoints: async () => fail("B 端预置角色需要连接真实后端，请切换 HTTP 模式后重试。", "Built-in merchant roles require the real backend. Switch to HTTP mode and try again."),
+
   listAuditLogs: (q = {}) =>
     wait(
       db.paginate(db.auditLogs, q.page, q.size, (l) =>

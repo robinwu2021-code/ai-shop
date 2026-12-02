@@ -51,6 +51,16 @@
   },
   {
     "functionKey": "merchant",
+    "pointCode": "OPS_CUSTOMERS__TAB_BRANDS",
+    "href": "/customers?tab=brands",
+    "label": "品牌数据",
+    "perm": "merchant:merchant:read",
+    "group": "门店连锁",
+    "ready": true,
+    "sourcePoint": "OPS_CUSTOMERS__TAB_CHAINS"
+  },
+  {
+    "functionKey": "merchant",
     "pointCode": "OPS_MERCHANT__TAB_PAYMENT",
     "href": "/payment-center?tab=merchants",
     "label": "商户列表",

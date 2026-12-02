@@ -7,9 +7,10 @@ import { useReportingIdentity } from "@/lib/use-reporting-identity";
 import { useCopy } from "@/lib/use-copy";
 import DashboardPage from "@/app/page";
 import { CUSTOMERS_COPY } from "./copy";
-import { RegistrationsTab, BrandsTab, PlatformMembersTab } from "./read-tabs";
+import { RegistrationsTab, PlatformMembersTab } from "./read-tabs";
+import { ChainsTab, BrandsTab } from "./chain-tabs";
 import { StoreWorkspace } from "./store-workspace";
-const TAB_KEYS = ["overview", "users", "members", "stores", "chains"] as const;
+const TAB_KEYS = ["overview", "users", "members", "stores", "chains", "brands"] as const;
 export default function CustomersPage() { return <Suspense fallback={null}><CustomersInner /></Suspense>; }
 function CustomersInner() {
   const identity=useReportingIdentity();
@@ -22,6 +23,6 @@ function CustomerContent() {
   return <div className="space-y-4"><TabHeader tabs={tabs} value={tab} onChange={setTab}/>
     {tab==="overview"&&<><HelpNote>{c.overviewHint}</HelpNote><DashboardPage/></>}
     {tab==="users"&&<RegistrationsTab/>}{tab==="members"&&<PlatformMembersTab/>}
-    {tab==="stores"&&<StoreWorkspace/>}{tab==="chains"&&<BrandsTab/>}
+    {tab==="stores"&&<StoreWorkspace/>}{tab==="chains"&&<ChainsTab/>}{tab==="brands"&&<BrandsTab/>}
   </div>;
 }

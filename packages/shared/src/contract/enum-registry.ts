@@ -593,6 +593,8 @@ export const ENUM_REGISTRY: EnumEntry[] = [
     note: "mch_store.pause_reason：OPS 运营停业 / ENTITY_FROZEN 主体冻结级联" },
   { decl: "ops-web:StoreStateLabel", dom: "merchant", shape: "CLASS", verdict: "OK",
     note: "端上展示标签，由三维按优先级合成（lib/store-state.ts），不上线、后端不发" },
+  { decl: "ops-web:ChainOwnership", dom: "merchant", shape: "CLASS", verdict: "OK",
+    note: "门店在连锁里是直营还是加盟（09 §0.5 ChainRef.ownership）。后端 StoreChainPort.Ownership 判（按集团），不存列；端上只展示" },
   { decl: "ops-web:SectionKey", dom: "store", shape: "CLASS", verdict: "PLANNED",
     note: "门店装修版块键，后端 featured 只存商品列表，没有版块概念" },
   { decl: "c-app:HttpMethod", dom: "infra", shape: "CLASS", verdict: "OK",

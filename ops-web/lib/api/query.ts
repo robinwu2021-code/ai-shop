@@ -106,6 +106,8 @@ export type StoreQ = PageQ & {
    * 「覆盖该社区的主体」名下的门店 —— BD 的问题是「这个片区有哪些店」。
    */
   communityNo?: string;
+  /** 只看这个连锁生效中的成员门店（n_base 四域 WP7） */
+  chainNo?: string;
 };
 
 /** 券模板：类型 + 状态 + 归档开关（P-7.1）。 */

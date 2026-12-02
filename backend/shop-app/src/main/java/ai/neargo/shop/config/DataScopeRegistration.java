@@ -221,6 +221,14 @@ public class DataScopeRegistration implements DataScopeRegistrar {
                 ScopeDim.MERCHANT, "entity_no"));
 
         /*
+         * 连锁（n_base 四域 WP7）：按**连锁主体**（以连锁名义收款结算的那个）登记。运营端连锁列表 / 详情经 MyBatis 读它，
+         * 配了「只看某商家」的运营看得到该商家做主体的连锁；成员门店另按 mch_store 的门店主体裁。
+         * B 端、pocket 的连锁读写全走 ManagementRepository（JdbcTemplate），不经拦截器，登记不影响它们。
+         */
+        registry.register("mch_chain", Map.of(
+                ScopeDim.MERCHANT, "entity_no"));
+
+        /*
          * 门店送货方式（方案 v4）。登记 MERCHANT 是给运营端看的（履约配置视图）；
          * 可见性/下单闸/B 端配置全走 executeWithoutScope —— 那些调用方是 C 端或
          * B 端会话（SELF 维度），接上就是 1=0。归属由 Service 的 requireStore 保证。

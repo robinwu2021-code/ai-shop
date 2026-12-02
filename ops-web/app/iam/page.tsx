@@ -8,6 +8,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { RoleMatrix } from "./role-matrix";
+import { BizRolesSection } from "./biz-roles";
 import { RolePayScope } from "@/app/payment-center/module";
 import { MenuOrderTree, ORDER_ROOT, type OrderNode } from "./menu-order-tree";
 import { api } from "@/lib/api";
@@ -704,6 +705,9 @@ function IamInner() {
           empty={c.emptyRoles}
         />
       )}
+
+      {/* 商家端预置角色（PUT /ops/biz-role/points）：与运营角色同一权限码 iam:role:grant，放在运营角色表下面 */}
+      {tab === "roles" && <BizRolesSection canGrant={canGrant} />}
 
       {/*
         权限配置改成「表格 + 抽屉」，不用左右分栏 —— 与页面其它主操作

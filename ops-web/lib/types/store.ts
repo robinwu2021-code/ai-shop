@@ -279,6 +279,17 @@ export interface CoverageArea {
   status: string;
 }
 
+/** 直营（门店主体属连锁所在集团）/ 加盟；后端按 StoreChainPort 判 */
+export type ChainOwnership = "DIRECT" | "FRANCHISE";
+
+/** 门店的连锁归属（`GET /ops/stores` 行与详情的 `chain` 块） */
+export interface StoreChainRef {
+  chainNo: string;
+  name: string;
+  /** DIRECT 直营 / FRANCHISE 加盟 */
+  ownership: ChainOwnership;
+}
+
 export interface StoreGovern {
   /** 门店号 */
   storeNo: string;
@@ -300,6 +311,8 @@ export interface StoreGovern {
   offlineViolationNo?: string | null;
   /** 停业时间（epoch 毫秒）；营业时为空 */
   pausedAt?: number | null;
+  /** 所在连锁（09 §0.5）；不在连锁为 null（此时也没有品牌）。直营 / 加盟由后端按集团判 */
+  chain?: StoreChainRef | null;
   /** 自营 / 第三方。决定这家店的钱怎么走、票怎么开 */
   businessMode: BusinessMode;
   /**

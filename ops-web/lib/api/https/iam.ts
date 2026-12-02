@@ -105,6 +105,9 @@ export const iamHttp: IamApi = {
   renameRole: (roleCode, name) => client.post(`/ops/perm/roles/${roleCode}/rename`, { name }),
   removeRole: (roleCode) => client.post(`/ops/perm/roles/${roleCode}/delete`, {}),
   forceLogoutRole: (roleCode) => client.post(`/ops/perm/roles/${roleCode}/force-logout`, {}),
+  // B 端预置角色（n_base 四域 WP4 / WP7）：路径不带编号，角色码在请求体（09 §0.6）
+  listBizRoles: () => client.get("/ops/biz-roles"),
+  setBizRolePoints: (roleCode, points) => client.put("/ops/biz-role/points", { roleCode, points }),
   /**
    * 审计日志。**2026-08-12 修复路径**：此前调的是 `/ops/audit-logs`（复数），
    * 真实路径是 `/ops/audit-log`（单数）。

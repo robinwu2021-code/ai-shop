@@ -7,8 +7,9 @@ import {customerMock} from "../mocks/customer";
 afterEach(()=>vi.unstubAllGlobals());
 it("uses readonly customer resources and preserves true identifiers and relation filters",async()=>{
  const fetch=vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>({code:0,data:{records:[],total:0,page:1,size:20}})});vi.stubGlobal("fetch",fetch);
- await customerHttp.platformMembers({keyword:"1234",storeNo:"S/1",brandNo:"B+1",page:2,size:20});await customerHttp.platformMember("PS/1");await customerHttp.customerRegistrationStores("U/1");await customerHttp.customerRegistrations({keyword:"owner"});await customerHttp.customerBrands({page:3});
+ await customerHttp.platformMembers({keyword:"1234",storeNo:"S/1",brandNo:"B+1",page:2,size:20});await customerHttp.platformMember("PS/1");await customerHttp.customerRegistrationStores("U/1");await customerHttp.customerRegistrations({keyword:"owner"});await customerHttp.opsChains({brandNo:"B+1",page:3});await customerHttp.opsChain("CH/1");await customerHttp.opsChainStores("CH/1");await customerHttp.opsBrands({managementNo:"MG1"});
  expect(fetch.mock.calls[0][0]).toContain("/ops/customers/members?keyword=1234&storeNo=S%2F1&brandNo=B%2B1&page=2&size=20");expect(fetch.mock.calls[1][0]).toContain("/ops/customers/members/PS%2F1");expect(fetch.mock.calls[2][0]).toContain("/ops/customers/users/U%2F1/stores");
+ expect(fetch.mock.calls[4][0]).toContain("/ops/chains?brandNo=B%2B1&page=3");expect(fetch.mock.calls[5][0]).toContain("/ops/chain?chainNo=CH%2F1");expect(fetch.mock.calls[6][0]).toContain("/ops/chain/stores?chainNo=CH%2F1");expect(fetch.mock.calls[7][0]).toContain("/ops/brands?managementNo=MG1");
  expect(fetch.mock.calls.every(c=>(c[1].method??"GET")==="GET"&&!c[1].body)).toBe(true);
 });
 it("preserves authoritative source store and never derives identity from phone tail",async()=>{

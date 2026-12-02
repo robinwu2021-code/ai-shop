@@ -1401,6 +1401,7 @@ describe("运营端数据域接入", () => {
     mkt_request_interest: "只有 user_no，跟着需求单走",
     mch_store_role: "只有 store_no，而数据域三个维度里没有 STORE —— 要接先做设计决定",
     mch_account: "list(merchantNo) 是 ops 与 B 端共用且按参数过滤；ops 侧归属由 requireInScope 保证",
+    mch_role: "GET /ops/biz-roles 只读平台预置行（entity_no='*'），不属于任何商家；按商家裁会把预置角色整页裁空",
 
         pts_user_account: "积分恒等式的一边（流通量），归属是用户不是商家；裁一边会让对账误判失衡",
     stl_points_pool: "恒等式的另一边（池子），按 market×payChannel 记账",

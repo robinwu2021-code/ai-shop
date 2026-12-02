@@ -24,7 +24,7 @@
 | AC11 | 开通连锁版自动建默认品牌 + 连锁；不在连锁的门店没有品牌 | 套餐开通钩子 → `ChainService#ensureDefault` |
 | AC12 | 总部下发与门店套用（pocket Z08/Z09、门店侧 updates） | `mch_hq_release(chain_no)`；`/biz/chain/dispatches*`、`/biz/chain/store-dispatches*` |
 | AC13 | pocket 能切店、给已有主体加店、读建店上下文 | `POST /biz/devices/current/store`；`store-openings` 的 `sourceStoreNo` 可选；`store-creation-context` 字段别名 |
-| AC14 | 运营端看连锁、品牌列表与成员 | `/ops/chains`、`/ops/chains/{c}/stores`、`/ops/brands` |
+| AC14 | 运营端看连锁、品牌列表与成员 | `GET /ops/chains`、`/ops/chain?chainNo=`、`/ops/chain/stores?chainNo=`、`/ops/brands`；`/ops/stores` 加 `chainNo` 筛与 `chain` 块 |
 | AC15 | 数据库在 .61 一次切到目标结构，迁移前后每店能否接单一致 | 发布包 `deploy/ume/n-base-four-domains/` |
 
 **孤立项**：07 中运营治理 7 个（清退、注销、整改、导出、标签、划行业）与运营账号 4 个属需求矩阵 P1/P2，本 TDD 只做 P0 的停业 / 关店 / 解除下线，其余随 WP7 另评；`brand-members*` 属会员域，不做。
@@ -107,7 +107,7 @@
 | AC9–AC11 | WP6 `ChainOperationsTest`(4：分组整组替换 + 区域授权覆盖成员店、跨集团邀请 → 加盟主接受同单入连锁、拒绝后不可接受、开通连锁版建默认品牌 + 连锁且只建一次) | ✅ 2026-12-02 WP6 本机 MySQL：`ChainOperationsTest` 4、`ChainServiceTest` 17(1 skip)、`ChainManagementAdmissionFlowTest` 4、`BizEndpointPermTest` 12、`ArchitectureTest` 27(1 skip)、`BackendI18nParityTest` 6、`MapperSmokeTest` 2、`ManagementOrganizationHttpFlowTest` 1、`ManagementAccountRoutePolicyTest` 5 —— 78 条 0 失败 |
 | AC12 | WP5 连锁部分：`ChainDispatchServiceTest`(9)、`ChainPeerServiceTest`(5)、`ChainDispatchHttpFlowTest`(2)；守卫 `BizEndpointPermTest`(12)、`ManagementAccountRoutePolicyTest`(5)、`ArchitectureTest`、`BackendI18nParityTest`(6)、`MapperSmokeTest`(2)；回归 `ChainServiceTest`(17)、`ChainManagementAdmissionFlowTest`(4)、`DeviceStoreSwitchTest`(2) | ✅ 2026-12-02 MySQL 13 类：shop-app 55 条（1 跳过）、shop-merchant 31 条（1 跳过），0 失败；按分组下发待 WP6 合入后接 |
 | AC13 | WP5 `DeviceStoreSwitchTest`(2)、`StoreCreationChoicesTest`(2)、`EntityManagementFlowTest`(2) | ✅ 同上 |
-| AC14 | WP7 `OpsChainControllerTest` | |
+| AC14 | WP7 `OpsChainControllerTest`(3：连锁列表四个筛选 + 详情带生效结算指定 + 成员直营 `DIRECT`/不清分与加盟 `FRANCHISE`/要清分；品牌列表带商标主体与连锁数 + `/ops/stores?chainNo=` 只列成员且带 `chain` 块、退出连锁后 `chain=null`；`GET /ops/biz-roles` 不含 OWNER）；回归 `OpsStoreGovernFlowTest`(6)、`StoreStateSplitFlowTest`(5)、`BizRoleSingleSourceFlowTest`(10)、`ChainServiceTest`(17，1 skip)、`ArchitectureTest`(27，1 skip)、`BackendI18nParityTest`(6)、`MapperSmokeTest`(2)；ops-web `customer-read-tabs`/`customer`(https)/`platform-nav` 27 条；packages/shared `ops-perm-matrix`、`ops-data-scope` G1/G3/G4、`nav-function-point`、`enum-registry`、`perm-doc-fresh` | ✅ 2026-12-02 WP7 本机 MySQL：shop-app 8 类 66 条 + shop-merchant `ChainServiceTest` 17 条，0 失败（跳过：`CustomerReportingMysqlTest` 7、`ArchitectureTest` 1、`ChainServiceTest` 1）；ops-web 上述 27 条全过；shared 守卫只剩基线已有的 G2 死条目 |
 | AC15 | WP1 本机 MySQL 演练记录（发布包 README） | ✅ 本机演练；.61 真数据待窗口 |
 
 合并记录（2026-12-02，分支 `n-base-four-domains`，基于 v2 `00d8a07a9`）：WP4 → WP5a → WP3 → WP2 依次合入，
@@ -150,3 +150,18 @@ WP5 连锁部分 pre-push（2026-12-02，HEAD `f4926e880`）：文档 / 契约 /
 
 未完成：加盟店退出连锁时未同单结束合约、撤销跨集团授权；分组被删后其 `STORE_GROUP` 授权留为悬空（不再覆盖任何店）；
 `dispatches` 的 `scope=GROUPS` 已在合并时接上分组表。
+
+### WP7 偏差（2026-12-02）
+
+| 计划 | 实际 | 原因 |
+|---|---|---|
+| `GET /ops/chains/{c}/stores` | `GET /ops/chain?chainNo=`（详情，新增）与 `GET /ops/chain/stores?chainNo=` | 09 §0.6 路径不带编号 |
+| `/ops/customers/chains` 「没有后端」 | 后端其实有（`OpsCustomerController#chains` → `CustomerReportingService#brands` → `OpsCustomerDirectoryPort#brands`），ops-web 改调 `/ops/chains` 后它成孤儿端点，连同服务 / 端口方法与 `CustomerReportingMysqlTest` 里那条断言一起删 | 09 §7「替代 `/ops/customers/chains`」 |
+| 运营数据域 | `mch_chain` 按**连锁主体** `entity_no` 登记 MERCHANT；成员门店按 `mch_store` 门店主体裁；`mch_brand` 不登记（无归属列，品牌列表对配了商家域的运营不收窄）；`mch_role` 写进 G4 豁免（只读 `entity_no='*'` 预置行） | 查询走新 `OpsChainMapper`（MyBatis，过拦截器），不用 `executeWithoutScope`；B 端连锁读写走 `ManagementRepository`（JdbcTemplate）不受登记影响 |
+| 直营 / 加盟 | 成员与门店 `chain` 块都构造 `StoreChainPort.Chain` 取 `ownership()` / `clearingRequired()`，不另写规则；门店列表一页一次批量取（`OpsChainMapper#chainsOfStores`，口径同 `StoreChainPortImpl`） | 避免逐行调端口 |
+| 菜单「商户区」加连锁、品牌 | 一级菜单「客户管理 · 门店连锁」组里：沿用已有 `/customers?tab=chains`（换成新接口 + 详情抽屉），新增 `/customers?tab=brands`「品牌数据」（`V728__ops_customers_brands_menu.sql`，授权照连锁页签复制）；没有加到 `lib/nav.ts` 的旧商户中心目录 | 商户中心不在一级菜单投影里，加进去只进兼容目录；连锁页签与功能点已存在 |
+| B 端预置角色权限页 | 放在 `/iam?tab=roles`（同一权限码 `iam:role:grant`）运营角色表下方；新增 `GET /ops/biz-roles`（角色 + 可授码表）；删掉暂存清单 `backend-ops-ui-delivery-biz-role.json` 与 `biz-role-ops.openapi.json` | 不另开功能点 |
+| 迁移号 | V728 | 与并行分支可能撞号，合并时按顺序改名 |
+
+生产注意：`V728` 是 Flyway 迁移（`sys_function_point` / `sys_role_point`）；若 166 的运营库不跑 Flyway，窗口里照这三条 INSERT 手工执行。
+

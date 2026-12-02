@@ -404,10 +404,23 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
     // ---------------------------------------------------------------- 门店档案（P-11.2.1）
 
     @Override
-    public ai.neargo.shop.common.PageData<StoreGovernVO> searchStores(String merchantNo, StoreStateFilter status,
+    public ai.neargo.shop.common.PageData<StoreGovernVO> searchStores(String merchantNo, String chainNo,
+                                                                      StoreStateFilter status,
                                                                       String businessMode, String communityNo,
                                                                       String keyword,
                                                                       long page, long size) {
+        /*
+         * 连锁维（n_base 四域 WP7）：先取连锁生效中的成员门店号再筛。空集同下面社区维 —— 直接空页，
+         * 不能让它落到 in() 上被整条丢掉。
+         */
+        var w = Wrappers.<MchStore>lambdaQuery();
+        if (chainNo != null && !chainNo.isBlank()) {
+            List<String> members = chainQueries.memberStoreNos(chainNo.trim());
+            if (members.isEmpty()) {
+                return ai.neargo.shop.common.PageData.of(List.of(), 0, page, size);
+            }
+            w.in(MchStore::getStoreNo, members);
+        }
         /*
          * 社区维（P-11.2.1b）：覆盖关系挂在主体上，先把该社区的主体解出来再筛门店。
          *
@@ -425,11 +438,10 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
             if (storeNos.isEmpty()) {
                 return ai.neargo.shop.common.PageData.of(List.of(), 0, page, size);
             }
-            var w0 = Wrappers.<MchStore>lambdaQuery()
-                    .in(MchStore::getStoreNo, storeNos);
+            var w0 = w.in(MchStore::getStoreNo, storeNos);
             return searchStoresWith(w0, merchantNo, status, businessMode, keyword, page, size);
         }
-        return searchStoresWith(Wrappers.<MchStore>lambdaQuery(), merchantNo, status,
+        return searchStoresWith(w, merchantNo, status,
                 businessMode, keyword, page, size);
     }
 
@@ -465,8 +477,12 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
                         .stream().collect(java.util.stream.Collectors.toMap(
                                 MchEntity::getEntityNo, MchEntity::getName, (a, b) -> a));
 
+        // 连锁归属一页一次取（门店号来自上面已接数据域的查询），不逐行调端口
+        Map<String, ai.neargo.shop.merchant.chain.OpsChainQueryService.StoreChainRef> chains =
+                chainQueries.refsOf(p.getRecords().stream().map(MchStore::getStoreNo).toList());
         List<StoreGovernVO> rows = p.getRecords().stream()
-                .map(s -> toStoreGovernVO(s, names.getOrDefault(s.getEntityNo(), s.getEntityNo())))
+                .map(s -> toStoreGovernVO(s, names.getOrDefault(s.getEntityNo(), s.getEntityNo()),
+                        chains.get(s.getStoreNo())))
                 .toList();
         return ai.neargo.shop.common.PageData.of(rows, p.getTotal(), page, size);
     }
@@ -746,7 +762,20 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
         return ai.neargo.shop.common.PageData.of(rows, p.getTotal(), page, size);
     }
 
+    /** 连锁服务（只读）：门店列表的连锁筛选与 {@code chain} 块。setter 注入，构造器签名不动 */
+    private ai.neargo.shop.merchant.chain.OpsChainQueryService chainQueries;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setChainQueries(ai.neargo.shop.merchant.chain.OpsChainQueryService chainQueries) {
+        this.chainQueries = chainQueries;
+    }
+
     private StoreGovernVO toStoreGovernVO(MchStore s, String merchantName) {
+        return toStoreGovernVO(s, merchantName, chainQueries.refsOf(List.of(s.getStoreNo())).get(s.getStoreNo()));
+    }
+
+    private StoreGovernVO toStoreGovernVO(MchStore s, String merchantName,
+                                          ai.neargo.shop.merchant.chain.OpsChainQueryService.StoreChainRef chain) {
         return new StoreGovernVO(s.getStoreNo(), s.getName(), s.getAddress(),
                 s.getEntityNo(), merchantName,
                 Boolean.TRUE.equals(s.getIsDefault()), s.getStatus(), s.getBusinessMode(),
@@ -757,7 +786,8 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
                 s.getRating(), s.getRatingCount(),
                 s.state(), s.getOfflineViolationNo(),
                 s.getPausedAt() == null ? null
-                        : s.getPausedAt().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli());
+                        : s.getPausedAt().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                chain);
     }
 
     private MchStore requireStore(String storeNo) {

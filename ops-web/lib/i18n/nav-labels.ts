@@ -75,6 +75,7 @@ const OVERLAY: Record<string, Record<string, string>> = {
   "商户列表": { en: "Payment Merchants" },
   "商户管理": { en: "Payment Merchants" },
   "连锁数据": { en: "Chains" },
+  "品牌数据": { en: "Brands" },
   "门店列表": { en: "Stores" },
   "用户数据": { en: "User Data" },
   "客户管理": { en: "Customers" },

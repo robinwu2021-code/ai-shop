@@ -128,31 +128,6 @@ public class OpsCustomerDirectoryPortImpl implements OpsCustomerDirectoryPort {
     }
 
     @Override
-    public Brands brands(Scope s, String keyword, long page, long size) {
-        var p = params(s).addValue("keyword", like(keyword)).addValue("limit", size)
-                .addValue("offset", (page - 1) * size);
-        String binding = "c.tenant_no=b.tenant_no AND c.brand_no=b.brand_no AND c.deleted=0 AND bb.tenant_no=c.tenant_no AND bb.chain_no=c.chain_no AND bb.deleted=0 AND bb.status='ACTIVE' AND bb.effective_from<=UTC_TIMESTAMP(3) AND (bb.effective_to IS NULL OR bb.effective_to>UTC_TIMESTAMP(3)) AND st.deleted=0 AND "
-                + scope(s, "st.entity_no");
-        String where = "b.tenant_no=:tenant AND b.deleted=0 AND (b.name LIKE :keyword OR b.brand_no LIKE :keyword)"
-                + (s.all() ? ""
-                        : " AND EXISTS (SELECT 1 FROM mch_chain c JOIN mch_chain_store bb ON bb.tenant_no=c.tenant_no AND bb.chain_no=c.chain_no JOIN mch_store st ON st.tenant_no=bb.tenant_no AND st.store_no=bb.store_no WHERE "
-                                + binding + ")");
-        long total = count("SELECT COUNT(*) FROM mch_brand b WHERE " + where, p);
-        var rows = jdbc.query("SELECT b.brand_no,b.name,b.status,b.management_no,ms.name management_name FROM mch_brand b LEFT JOIN mch_group ms ON ms.tenant_no=b.tenant_no AND ms.management_no=b.management_no AND ms.deleted=0 WHERE "
-                + where + " ORDER BY b.brand_no LIMIT :limit OFFSET :offset", p,
-                (r, n) -> new Brand(r.getString("brand_no"), r.getString("name"), r.getString("status"),
-                        r.getString("management_no"), r.getString("management_name"), List.of()));
-        var result = new ArrayList<Brand>();
-        for (var b : rows) {
-            p.addValue("brand", b.brandNo());
-            var stores = jdbc.query("SELECT st.store_no,st.name,st.entity_no,b.brand_no,b.name brand_name FROM mch_brand b JOIN mch_chain c ON c.tenant_no=b.tenant_no AND c.brand_no=b.brand_no JOIN mch_chain_store bb ON bb.tenant_no=c.tenant_no AND bb.chain_no=c.chain_no JOIN mch_store st ON st.tenant_no=bb.tenant_no AND st.store_no=bb.store_no WHERE b.tenant_no=:tenant AND b.brand_no=:brand AND "
-                    + binding + " ORDER BY st.store_no", p, OpsCustomerDirectoryPortImpl::store);
-            result.add(new Brand(b.brandNo(), b.name(), b.status(), b.managementNo(), b.managementName(), stores));
-        }
-        return new Brands(result, total);
-    }
-
-    @Override
     public Set<String> storesMatching(Scope s, String storeNo, String brandNo) {
         var p = params(s);
         String filter = "";
