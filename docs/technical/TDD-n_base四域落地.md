@@ -114,6 +114,8 @@
 `SHOP_TEST_DB=mysql TZ=UTC mvn -pl shop-app -am test -Dsurefire.forkCount=2` 跑 30 个类 151 条（含 `ArchitectureTest`、`BackendI18nParityTest`、`MapperSmokeTest`），0 失败；b-app / c-app `vue-tsc` 0 错。
 pre-push 剩 7 条守卫红，均为 v2 基线已有、与本分支无关（mermaid、`数据库v2` 无状态行、`ops-data-scope` 死条目、`schema-lineage` 的 `sys_region`/`sort_no`、ops-web 三条）。
 
+WP5 连锁部分 pre-push（2026-12-02，HEAD `f4926e880`）：文档 / 契约 / 孤儿端点守卫全过；最后一道全量测试闸 233 红，均与本包无关 —— 192 条 commerce-persistence 与 64 条 `InvoiceServiceMysqlTest` 因干净副本未设 `COMMERCE_MYSQL_URL` 报「Real MySQL required」；shop-merchant `BrandFinancialChangeTest`/`BrandFinancialActivationTest`/`IssuerAuthorityTest`/`StoredValuePolicyAuthorityTest`/`MemberOperatingScopeLockTest` 在 H2 下缺 `mch_store.accepting_orders`（WP4 门店状态合入后 H2 夹具未补，单跑同样红）；本包新测试在该次运行中通过，shop-app 因上游失败被跳过，以上表 MySQL 结果为准。
+
 ## §6 对账二（实现完再填）
 
 ### WP5 连锁部分（分支 `worktree-agent-a73b1b581e6af16d1`）
