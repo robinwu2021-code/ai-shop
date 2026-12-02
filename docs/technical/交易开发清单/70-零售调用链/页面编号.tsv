@@ -1,0 +1,179 @@
+页面键（模块/Screen）	原型编号	页面名（功能入口）	依据
+app/src/GoodsTabScreen	W00	商品	人工对照（NavHost 与功能入口）
+app/src/HomeEntryScreen			未对上（原型无此页，或待核）
+app/src/NotOpenScreen	G04	功能尚未開放	人工对照（NavHost 与功能入口）
+app/src/PayHomeScreen	H04p	純收款門店	人工对照（NavHost 与功能入口）
+app/src/PlanLockedScreen			未对上（原型无此页，或待核）
+feature/activation/ActivationScreen	H00	激活設備	人工对照（NavHost 与功能入口）
+feature/activation/BootScreen	H00a	啟動與版本檢查	人工对照（NavHost 与功能入口）
+feature/auth/AccountLockedScreen	H01d	帳號鎖定	人工对照（NavHost 与功能入口）
+feature/auth/AccountLoginScreen	H01c	帳號登入	人工对照（NavHost 与功能入口）
+feature/auth/ForgotPasswordScreen	H01e	忘記密碼	人工对照（NavHost 与功能入口）
+feature/auth/ForgotPinScreen	H02b	忘記 PIN	人工对照（NavHost 与功能入口）
+feature/auth/ManagerAuthScreen	S02、H15	店長授權、店長授權	页面标题与功能入口同名
+feature/auth/PinScreen	H02	輸入 PIN	人工对照（NavHost 与功能入口）
+feature/auth/SetPinScreen	H02d	設定新 PIN	人工对照（NavHost 与功能入口）
+feature/auth/StaffLoginScreen	H01	員工登入	人工对照（NavHost 与功能入口）
+feature/auth/StaffNoScreen	H01b	輸入員工編號	人工对照（NavHost 与功能入口）
+feature/auth/StaffPinRecoveryScreen			未对上（原型无此页，或待核）
+feature/auth/StaffPosPinScreen	M12	員工 PIN	页面标题与功能入口同名
+feature/auth/StoreSelectScreen	H01f	選擇門店	页面标题与功能入口同名
+feature/auth/VerifyIdentityScreen	H02c	驗證身分	人工对照（NavHost 与功能入口）
+feature/chain/BrandMembersScreen			未对上（原型无此页，或待核）
+feature/chain/BrandRuleScreen			未对上（原型无此页，或待核）
+feature/chain/ChainOverviewScreen	Z01	連鎖總覽	人工对照（NavHost 与功能入口）
+feature/chain/ChainShopScreen	Z02	門店概況	人工对照（NavHost 与功能入口）
+feature/chain/FranchiseDetailScreen			未对上（原型无此页，或待核）
+feature/chain/FranchiseScreen			未对上（原型无此页，或待核）
+feature/chain/HqNewScreen			未对上（原型无此页，或待核）
+feature/chain/HqProgressScreen			未对上（原型无此页，或待核）
+feature/chain/HqRolesScreen			未对上（原型无此页，或待核）
+feature/chain/HqUpdateScreen			未对上（原型无此页，或待核）
+feature/chain/HqUpdatesScreen	Z03	總部下發	页面标题与功能入口同名
+feature/chain/StoreGroupEditScreen			未对上（原型无此页，或待核）
+feature/chain/StoreGroupsScreen			未对上（原型无此页，或待核）
+feature/device/FirmwareScreen	M11	設備韌體	页面标题与功能入口同名
+feature/device/ForceUpdateScreen	M06b	強制更新	人工对照（NavHost 与功能入口）
+feature/device/SelfCheckScreen	D01	設備自檢	页面标题与功能入口同名
+feature/device/SoftwareUpdateScreen	M06	軟體更新	页面标题与功能入口同名
+feature/device/UpdateSettingsScreen	M10	更新設定	页面标题与功能入口同名
+feature/goods/CategoriesScreen	W06	商品分類	页面标题与功能入口同名
+feature/goods/GoodsListScreen	W01	商品管理	人工对照（NavHost 与功能入口）
+feature/goods/PriceLabelsScreen	W05	價籤列印	页面标题与功能入口同名
+feature/goods/ProductFormScreen	W02、W03	編輯商品、新增商品	人工对照（NavHost 与功能入口）
+feature/goods/SpecsScreen	W07	規格管理	页面标题与功能入口同名
+feature/home/HomeScreen	H04	今日	人工对照（NavHost 与功能入口）
+feature/inventory/CountSheetScreen	J05	盤點單	页面标题与功能入口同名
+feature/inventory/ExpiryScreen	J06	效期管理	页面标题与功能入口同名
+feature/inventory/InventoryScreen	J01	庫存	页面标题与功能入口同名
+feature/inventory/InventorySyncLogScreen	J11	同步紀錄與對帳	页面标题与功能入口同名
+feature/inventory/InventorySyncScreen	J10	庫存同步設定	页面标题与功能入口同名
+feature/inventory/NewTransferScreen	J07	調撥	人工对照（NavHost 与功能入口）
+feature/inventory/PurchaseOrdersScreen	J03	進貨收貨	页面标题与功能入口同名
+feature/inventory/ReceiveScreen	J04	收貨	页面标题与功能入口同名
+feature/inventory/ReturnToVendorScreen	J09	退貨給供應商	页面标题与功能入口同名
+feature/inventory/StockAdjustScreen	J02	庫存調整	页面标题与功能入口同名
+feature/inventory/StockDocumentsScreen			未对上（原型无此页，或待核）
+feature/inventory/StockReportScreen	J12	庫存報表	页面标题与功能入口同名
+feature/inventory/TransferScreen	J08	調撥單	页面标题与功能入口同名
+feature/inventory/TransfersScreen	J07	調撥	页面标题与功能入口同名
+feature/invoice/InvoiceApplicationScreen	I07	發票申請詳情	页面标题与功能入口同名
+feature/invoice/InvoiceApplicationsScreen	I06	發票申請	页面标题与功能入口同名
+feature/invoice/InvoiceChannelsScreen	I08	發票通道	页面标题与功能入口同名
+feature/invoice/InvoiceDetailScreen	I03	發票詳情	人工对照（NavHost 与功能入口）
+feature/invoice/InvoiceListScreen	I02	發票紀錄	页面标题与功能入口同名
+feature/invoice/InvoiceProviderScreen	I05	發票廠商	页面标题与功能入口同名
+feature/invoice/InvoiceSettingsScreen	I01	發票設定	人工对照（NavHost 与功能入口）
+feature/invoice/InvoiceTrackScreen	I04	字軌管理	页面标题与功能入口同名
+feature/mall/MallItemScreen	L04	商品詳情	人工对照（NavHost 与功能入口）
+feature/mall/MallOrderScreen	L05	確認訂單	页面标题与功能入口同名
+feature/mall/MallScreen	L03	平台商城	页面标题与功能入口同名
+feature/mall/PlanCompareScreen	L02	比較方案	页面标题与功能入口同名
+feature/mall/PlansScreen	L01	方案	人工对照（NavHost 与功能入口）
+feature/mall/PlatformPointsScreen	L09	平台點數	页面标题与功能入口同名
+feature/mall/PurchaseOrderScreen	L06	採購訂單	页面标题与功能入口同名
+feature/mall/PurchaseOrdersScreen	L06	採購訂單	页面标题与功能入口同名
+feature/mall/UsageScreen	L08	用量	页面标题与功能入口同名
+feature/members/MemberDetailScreen	V02	會員詳情	页面标题与功能入口同名
+feature/members/MemberFormScreen	V03	新增會員	人工对照（NavHost 与功能入口）
+feature/members/MemberOrdersScreen	V06	會員消費紀錄	人工对照（NavHost 与功能入口）
+feature/members/MemberRulesScreen	V08	等級與積分規則	页面标题与功能入口同名
+feature/members/MemberTagsScreen	V05	標籤管理	页面标题与功能入口同名
+feature/members/MembersScreen	V01	會員列表	人工对照（NavHost 与功能入口）
+feature/members/NewSegmentScreen	V11	新增人群	页面标题与功能入口同名
+feature/members/PointsScreen	V04	積分明細	页面标题与功能入口同名
+feature/members/SegmentDetailScreen	V12	人群詳情	人工对照（NavHost 与功能入口）
+feature/members/SegmentsScreen	V10	人群	页面标题与功能入口同名
+feature/members/StoredValueScreen	V07	儲值紀錄	页面标题与功能入口同名
+feature/members/TopUpScreen	V09	儲值加值	页面标题与功能入口同名
+feature/onboarding/KycScreen	Y04	門店進件	人工对照（NavHost 与功能入口）
+feature/onboarding/PaymentOpenedScreen	Y07	支付已開通	人工对照（NavHost 与功能入口）
+feature/onboarding/ProgressScreen	Y05	進件進度	页面标题与功能入口同名
+feature/orders/ExchangeScreen	O04	換貨	人工对照（NavHost 与功能入口）
+feature/orders/NoReceiptScreen	O01	無單據退貨	页面标题与功能入口同名
+feature/orders/OnlineOrderScreen	O07	線上訂單詳情	人工对照（NavHost 与功能入口）
+feature/orders/OnlineOrdersScreen	O06	線上訂單	页面标题与功能入口同名
+feature/orders/OrderDetailScreen	H12	訂單詳情	人工对照（NavHost 与功能入口）
+feature/orders/OrderQueryScreen	H12b	查詢交易狀態	页面标题与功能入口同名
+feature/orders/OrdersScreen	H11	訂單列表	人工对照（NavHost 与功能入口）
+feature/orders/PreordersScreen	O05、F18	預訂與訂金、新增預訂	页面标题与功能入口同名
+feature/orders/RefundScreen	H16	退款結果	页面标题与功能入口同名
+feature/orders/RefundStatusScreen	P01	退款狀態查詢	页面标题与功能入口同名
+feature/orders/RefundsScreen	O03	退款單	页面标题与功能入口同名
+feature/printer/PeripheralsScreen	M07	周邊設備	页面标题与功能入口同名
+feature/printer/PrintQueueScreen	K05	打印佇列	页面标题与功能入口同名
+feature/printer/PrintRoutingScreen	K06	打印路由	页面标题与功能入口同名
+feature/printer/PrintSettingsScreen	K01	打印設定	页面标题与功能入口同名
+feature/printer/PrinterDetailScreen	K03	打印機設定	人工对照（NavHost 与功能入口）
+feature/printer/PrintersScreen	K02	打印機	页面标题与功能入口同名
+feature/printer/ReceiptLayoutScreen	K04	小票版面	页面标题与功能入口同名
+feature/promos/ActivityDetailScreen	T02	活動詳情	页面标题与功能入口同名
+feature/promos/CouponDetailScreen			未对上（原型无此页，或待核）
+feature/promos/CouponUsesScreen	T08	券核銷紀錄	人工对照（NavHost 与功能入口）
+feature/promos/CustomTypeScreen	T06	自訂活動類型	人工对照（NavHost 与功能入口）
+feature/promos/EffectScreen	T10	活動成效	页面标题与功能入口同名
+feature/promos/GroupPickupScreen	T09	團購取貨	页面标题与功能入口同名
+feature/promos/LibraryScreen	T05	活動類型與常用活動	页面标题与功能入口同名
+feature/promos/NewActivityScreen	T03	新增活動	人工对照（NavHost 与功能入口）
+feature/promos/NewCouponScreen	T04	新增優惠券	人工对照（NavHost 与功能入口）
+feature/promos/PromosScreen	T01	活動與優惠券	页面标题与功能入口同名
+feature/promos/PushScreen	T07	推送活動	页面标题与功能入口同名
+feature/reports/AdvancedReportScreen			未对上（原型无此页，或待核）
+feature/reports/LossScreen	Q03	退款與折扣	页面标题与功能入口同名
+feature/reports/PayReportScreen			未对上（原型无此页，或待核）
+feature/reports/RankScreen	Q02	商品排行	页面标题与功能入口同名
+feature/reports/ReportScreen	Q01	營業報表	页面标题与功能入口同名
+feature/sale/CardScreen	H07	刷卡	人工对照（NavHost 与功能入口）
+feature/sale/CashScreen	H09	現金	人工对照（NavHost 与功能入口）
+feature/sale/FillInvoiceScreen	P05	補開票資料	页面标题与功能入口同名
+feature/sale/HeldScreen	C04	掛單與取單	人工对照（NavHost 与功能入口）
+feature/sale/InvoiceScreen	P03	電子發票	页面标题与功能入口同名
+feature/sale/LineEditScreen	C01	單品改價與折扣	页面标题与功能入口同名
+feature/sale/MemberScreen	C03	會員識別	页面标题与功能入口同名
+feature/sale/N5CardScreen	H07	刷卡	人工对照（NavHost 与功能入口）
+feature/sale/OrderDiscountScreen	C02	整單優惠	页面标题与功能入口同名
+feature/sale/PaidScreen	H10	收款結果	人工对照（NavHost 与功能入口）
+feature/sale/PayLinkScreen	H08c	付款連結	人工对照（NavHost 与功能入口）
+feature/sale/PayScreen	H06	選付款方式	人工对照（NavHost 与功能入口）
+feature/sale/PriceCheckScreen	C07	查價與庫存	页面标题与功能入口同名
+feature/sale/SaleScreen	H05、H05b	收銀・掃碼、收银·输入金额	人工对照（NavHost 与功能入口）
+feature/sale/ScanPayScreen	H08	掃顧客付款碼	人工对照（NavHost 与功能入口）
+feature/sale/SplitScreen	P02	分次付款	页面标题与功能入口同名
+feature/sale/StoreQrScreen	H08b	顯示收款碼	人工对照（NavHost 与功能入口）
+feature/sale/SyncConflictScreen	D03	離線與待同步	人工对照（NavHost 与功能入口）
+feature/sale/SyncScreen	D03	離線與待同步	页面标题与功能入口同名
+feature/shift/CardBatchScreen	E04	刷卡批次	页面标题与功能入口同名
+feature/shift/CashCountScreen	E02	點鈔對帳	页面标题与功能入口同名
+feature/shift/CashIoScreen	E01	現金進出	页面标题与功能入口同名
+feature/shift/CloseShiftScreen	H17	交班結帳	页面标题与功能入口同名
+feature/shift/DayEndScreen	E05	日結	页面标题与功能入口同名
+feature/shift/OpenShiftScreen	H03	開班	页面标题与功能入口同名
+feature/shift/ShiftReportScreen	E03	交班報表	页面标题与功能入口同名
+feature/staff/AuditScreen	U06	授權與操作紀錄	页面标题与功能入口同名
+feature/staff/ClockScreen	U07	打卡與排班	页面标题与功能入口同名
+feature/staff/MyPermsScreen			未对上（原型无此页，或待核）
+feature/staff/MyselfScreen	M01	設定	人工对照（NavHost 与功能入口）
+feature/staff/RequestsScreen	U08	員工申請	页面标题与功能入口同名
+feature/staff/RoleEditScreen	U05	角色權限設定	人工对照（NavHost 与功能入口）
+feature/staff/RolesScreen	U04	角色與權限	页面标题与功能入口同名
+feature/staff/StaffDetailScreen	U02	員工詳情	页面标题与功能入口同名
+feature/staff/StaffFormScreen	U03	新增員工	人工对照（NavHost 与功能入口）
+feature/staff/StaffListScreen	U01	員工與權限	页面标题与功能入口同名
+feature/store/NewStoreScreen	Y03	新增門店	页面标题与功能入口同名
+feature/store/SetupGuideScreen			未对上（原型无此页，或待核）
+feature/store/StoreDetailScreen	Y02	門店詳情	人工对照（NavHost 与功能入口）
+feature/store/StoresScreen	Y01	門店管理	人工对照（NavHost 与功能入口）
+feature/system/ApiPathsScreen			未对上（原型无此页，或待核）
+feature/system/ApiResourceDetailScreen			未对上（原型无此页，或待核）
+feature/system/ApiResourcesScreen			未对上（原型无此页，或待核）
+feature/system/CustomerDisplayScreen	X01	客顯預覽	人工对照（NavHost 与功能入口）
+feature/system/DevOptionsScreen	G11	開發者選項	页面标题与功能入口同名
+feature/system/DeviceMgmtScreen	M04	裝置管理	人工对照（NavHost 与功能入口）
+feature/system/DiagnosticsScreen	G10	導出診斷包	页面标题与功能入口同名
+feature/system/FontSettingsScreen	G13	字體與字級	页面标题与功能入口同名
+feature/system/MigrationScreen	M09	換機與備份	页面标题与功能入口同名
+feature/system/NetworkSettingsScreen	M05	網路設定	人工对照（NavHost 与功能入口）
+feature/system/NotificationsScreen	M03	通知	页面标题与功能入口同名
+feature/system/OfflineDataScreen	M08	離線資料	页面标题与功能入口同名
+feature/system/SettingsHubScreen			未对上（原型无此页，或待核）
+feature/system/ToastTypesScreen	G12	輕提示類型	页面标题与功能入口同名
