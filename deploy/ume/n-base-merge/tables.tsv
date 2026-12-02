@@ -1,0 +1,114 @@
+# n_platform、n_common → n_base 的逐表去向（2026-12-01 .61 快照 + 代码对账）。gen.py 由它生成 01–03。
+table	source	action	class	note
+agr_agreement_consent	n_platform	move	design	
+agr_agreement_version	n_platform	move	design	
+auth_ticket	n_platform	move	design	
+mch_account	n_platform	move	design	
+mch_attendance	n_platform	move	design	
+mch_brand	n_platform	move	design	
+mch_brand_store_binding	n_platform	move	design	
+mch_category_license	n_platform	move	design	
+mch_entity	n_platform	move	design	
+mch_grant	n_platform	move	design	
+mch_group	n_platform	move	design	
+mch_hq_release	n_platform	move	design	
+mch_hq_release_store	n_platform	move	design	
+mch_login_log	n_platform	move	design	
+mch_personnel	n_platform	move	design	
+mch_personnel_position	n_platform	move	design	
+mch_personnel_store	n_platform	move	design	
+mch_pos_staff_pin	n_platform	move	design	
+mch_qualification	n_platform	move	design	
+mch_role	n_platform	move	design	
+mch_role_point	n_platform	move	design	
+mch_session	n_platform	move	design	
+mch_settlement_designation	n_platform	move	design	
+mch_store	n_platform	move	design	
+mch_store_code	n_platform	move	design	
+mch_store_end_grant	n_platform	move	design	
+mch_store_fulfillment	n_platform	move	design	
+mch_store_service_area	n_platform	move	design	
+mch_store_setting	n_platform	move	design	
+mch_trusted_device	n_platform	move	design	
+ops_login_log	n_platform	move	design	
+ops_session	n_platform	move	design	
+ops_staff	n_platform	move	design	
+usr_account	n_platform	move	design	
+usr_guest_session	n_platform	move	design	
+usr_identity	n_platform	move	design	
+usr_login_log	n_platform	move	design	
+usr_person	n_platform	move	design	
+usr_session	n_platform	move	design	
+sys_api_resource	n_common	move	design	
+sys_api_resource_point	n_common	move	design	
+sys_approval	n_common	move	design	
+sys_audit_log	n_common	move	design	
+sys_dict_item	n_common	move	design	
+sys_document_number	n_common	move	design	
+sys_function	n_common	move	design	
+sys_function_point	n_common	move	design	
+sys_grant	n_common	move	design	
+sys_open_app	n_common	move	design	
+sys_open_app_grant	n_common	move	design	
+sys_outbox	n_common	move	design	
+sys_outbox_attempt	n_common	move	design	
+sys_outbox_delivery	n_common	move	design	
+sys_outbox_operation	n_common	move	design	
+sys_outbox_stream	n_common	move	design	
+sys_role	n_common	move	design	
+sys_role_point	n_common	move	design	
+sys_sequence	n_common	move	design	
+sys_setting	n_common	move	design	
+sys_event_consumed	n_platform	move	design	设计归基础能力库；现场用平台库这份
+commerce_event_inbox	n_platform	move	transitional	并入 基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）
+commerce_outbox	n_platform	move	transitional	并入 基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）
+mall_catalog_change	n_platform	move	transitional-gap	
+mall_category	n_platform	move	transitional	设计在 n_mall
+mall_end_entitlement	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+mall_product	n_platform	move	transitional	设计在 n_mall
+mall_sku	n_platform	move	transitional	设计在 n_mall
+mall_sku_component	n_platform	move	transitional	设计在 n_mall
+mall_sku_version	n_platform	move	transitional	设计在 n_mall
+mch_brand_financial_change	n_platform	move	transitional	并入 独立的审核与工单服务（含通过后的执行编排）
+mch_end_schedule_event	n_platform	move	transitional	并入 mch_store_end_grant（保留来源操作号、原因类型、规则版本）；前后时间表快照归统一审计
+mch_entity_apply	n_platform	move	transitional	退役 由独立的审核与工单服务承担（含申请内容、审核、通过后的执行编排），本库不建表；业务表只存审核单号
+mch_entity_plan	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+mch_operating_entity	n_platform	move	transitional	并入 mch_entity（经营主体与法人主体是同一个对象，用户 2026-11-25 确认）
+mch_service_area	n_platform	move	transitional	保留 mch_store_service_area
+mch_service_area_cell	n_platform	move	transitional	退役 不建表：派生的查找结构，用数据库的空间索引
+mch_store_device	n_platform	archive	archive	0 行；已搬行业库 ind_store_device
+mch_store_opening_request	n_platform	move	transitional	并入 独立的审核与工单服务（含通过后的执行编排）
+mch_subscription_account	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+mch_subscription_conversion	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+mch_subscription_conversion_item	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+mch_subscription_credit_account	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+mch_subscription_credit_ledger	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+mch_subscription_credit_lot	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+mch_subscription_migration_map	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+mch_subscription_period	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+mch_subscription_reservation	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+mkt_coupon	n_platform	move	transitional	兼容期保留 ent_template
+payment_collection_receipt	n_platform	move	transitional	并入 ord_payment
+payment_collection_source	n_platform	move	transitional	并入 支付库 pay_merchant_source_link
+sys_app_version	n_platform	move	transitional	退役 App 由单独的项目管理，不在这些库里
+sys_auth_captcha_rate	n_platform	move	transitional	并入 不建表（临时状态放缓存）
+sys_auth_captcha_state	n_platform	move	transitional	退役 不建表：临时状态放缓存，不是业务数据
+sys_idempotent	n_platform	move	transitional	退役 不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
+sys_industry_plan	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+sys_merchant_plan_def	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+sys_ops_staff	n_platform	archive	archive	0 行；已由 ops_staff 取代
+sys_plan_version_end	n_platform	move	transitional-independent	独立领域「订阅与套餐」暂住（用户 2026-12-02）
+usr_store_favorite	n_platform	move	transitional	改归属 mbr_favorite
+flyway_schema_history	n_common	archive	archive	不迁入
+pay_form_mapping_version	n_common	archive	archive	非设计、代码不用
+pay_platform_product	n_common	archive	archive	非设计、代码不用
+sys_api_nonce	n_common	archive	archive	非设计、代码不用
+sys_event_consumed	n_common	archive	archive	0 行；平台库那份进 n_base
+sys_opskit_cutover_inventory	n_common	archive	archive	非设计、代码不用
+sys_opskit_delivery_receipt	n_common	archive	archive	非设计、代码不用
+sys_opskit_webhook_receipt	n_common	archive	archive	非设计、代码不用
+sys_subject_contact	n_common	archive	archive	非设计、代码不用
+sys_subject_material_revision	n_common	archive	archive	非设计、代码不用
+sys_subject_material_workspace	n_common	archive	archive	非设计、代码不用
+sys_wallet_domain	n_common	archive	archive	非设计、代码不用
+sys_wallet_identity	n_common	archive	archive	非设计、代码不用
