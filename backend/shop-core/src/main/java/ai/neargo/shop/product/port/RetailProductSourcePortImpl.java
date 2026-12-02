@@ -5,9 +5,8 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdGoodsRevision;
-import ai.neargo.shop.product.mapper.ProductMappers;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdGoodsRevision;
 import ai.neargo.shop.product.service.MerchantGoodsService;
 import ai.neargo.shop.spi.product.RetailProductSourcePort;
 
@@ -30,19 +29,19 @@ import java.util.Objects;
  */
 @Component
 public class RetailProductSourcePortImpl implements RetailProductSourcePort {
-    private final ProductMappers.GoodsMapper goods;
-    private final ProductMappers.GoodsRevisionMapper revisions;
+    private final ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goods;
+    private final ai.neargo.shop.store.mapper.GoodsMappers.GoodsRevisionMapper revisions;
     private final Clock clock;
 
     @Autowired
     public RetailProductSourcePortImpl(
-            ProductMappers.GoodsMapper goods, ProductMappers.GoodsRevisionMapper revisions) {
+            ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goods, ai.neargo.shop.store.mapper.GoodsMappers.GoodsRevisionMapper revisions) {
         this(goods, revisions, Clock.systemUTC());
     }
 
     public RetailProductSourcePortImpl(
-            ProductMappers.GoodsMapper goods,
-            ProductMappers.GoodsRevisionMapper revisions,
+            ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goods,
+            ai.neargo.shop.store.mapper.GoodsMappers.GoodsRevisionMapper revisions,
             Clock clock) {
         this.goods = goods;
         this.revisions = revisions;
@@ -74,7 +73,7 @@ public class RetailProductSourcePortImpl implements RetailProductSourcePort {
                             || !q.storeNo().equals(head.getStoreNo()))
                         throw BizException.of(ErrorCode.NOT_FOUND);
                     if (!q.historical()
-                            && (!Boolean.TRUE.equals(head.getOnSale())
+                            && (!Integer.valueOf(1).equals(head.getOnSale())
                                     || !"APPROVED".equals(head.getAuditStatus())))
                         throw BizException.of(ErrorCode.CONFLICT);
                     var lookup =
@@ -85,9 +84,9 @@ public class RetailProductSourcePortImpl implements RetailProductSourcePort {
                         lookup.eq(PrdGoodsRevision::getRevisionNo, q.revisionNo())
                                 .in(
                                         PrdGoodsRevision::getStatus,
-                                        PrdGoodsRevision.ONLINE,
-                                        PrdGoodsRevision.SUPERSEDED);
-                    else lookup.eq(PrdGoodsRevision::getStatus, PrdGoodsRevision.ONLINE);
+                                        ai.neargo.shop.product.policy.RevisionStates.ONLINE,
+                                        ai.neargo.shop.product.policy.RevisionStates.SUPERSEDED);
+                    else lookup.eq(PrdGoodsRevision::getStatus, ai.neargo.shop.product.policy.RevisionStates.ONLINE);
                     var rows = revisions.selectList(lookup.last("LIMIT 2"));
                     if (rows.size() != 1) throw BizException.of(ErrorCode.NOT_FOUND);
                     var row = rows.getFirst();

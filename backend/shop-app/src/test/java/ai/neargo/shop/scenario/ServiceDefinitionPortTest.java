@@ -8,11 +8,11 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.mapper.ProductMappers.FulfillmentRequirementMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.ServiceDefinitionMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.mapper.GoodsMappers.FulfillmentRequirementMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.product.mapper.ServiceDefinitionSqlMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.port.ServiceDefinitionPortImpl;
 import ai.neargo.shop.product.port.ServiceGoods;
 import ai.neargo.shop.product.port.ServiceProductFactsPortImpl;
@@ -49,7 +49,7 @@ class ServiceDefinitionPortTest {
     private static final Requirement BED = new Requirement(null, null, "BED", null, 1, 1, 0, null, "ANY_QUALIFIED");
 
     record Ports(ServiceDefinitionPort definitions, ServiceProductFactsPortImpl facts, JdbcTemplate sql,
-            ServiceDefinitionMapper mapper, GoodsMapper goods,
+            ServiceDefinitionSqlMapper mapper, GoodsMapper goods,
             ai.neargo.shop.store.mapper.GoodsMappers.ServiceDefinitionMapper storeDefinitions) { }
 
     private void run(BiConsumer<Ports, JdbcTemplate> body) {
@@ -69,7 +69,7 @@ class ServiceDefinitionPortTest {
                     sql.update("INSERT INTO prd_sku (sku_no, goods_no, entity_no, market) VALUES "
                             + "('S1', 'G', 'E', 'CN'), ('S2', 'G', 'E', 'CN')");
                     var factory = context.getBean(SqlSessionFactory.class);
-                    for (var type : List.of(SkuMapper.class, GoodsMapper.class, ServiceDefinitionMapper.class,
+                    for (var type : List.of(SkuMapper.class, GoodsMapper.class, ServiceDefinitionSqlMapper.class,
                             FulfillmentRequirementMapper.class,
                             ai.neargo.shop.store.mapper.GoodsMappers.ServiceDefinitionMapper.class)) {
                         factory.getConfiguration().addMapper(type);
@@ -77,7 +77,7 @@ class ServiceDefinitionPortTest {
                     var template = new SqlSessionTemplate(factory);
                     var lookup = new ServiceGoods(template.getMapper(SkuMapper.class),
                             template.getMapper(GoodsMapper.class));
-                    var mapper = template.getMapper(ServiceDefinitionMapper.class);
+                    var mapper = template.getMapper(ServiceDefinitionSqlMapper.class);
                     var port = new ServiceDefinitionPortImpl(lookup, mapper,
                             template.getMapper(FulfillmentRequirementMapper.class),
                             template.getMapper(GoodsMapper.class), JsonMapper.builder().build());
@@ -134,7 +134,7 @@ class ServiceDefinitionPortTest {
                     .eq(PrdGoods::getGoodsNo, "G"));
             assertThat(stale.getDurationMin()).isEqualTo(45);
             p.definitions().publish(defaults(0, 60, null));
-            stale.setOnSale(true);
+            stale.setOnSale(1);
             goods.updateById(stale);
             assertThat(sql.queryForMap("SELECT duration_min, version FROM prd_goods WHERE goods_no='G'"))
                     .as("发布前读出的整行做一次上下架：乐观锁照过，时长仍是镜像过来的 60")

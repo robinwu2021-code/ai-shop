@@ -3,8 +3,24 @@ package ai.neargo.shop.product.policy;
 /** 商品行上几个枚举列的取值（生成实体不带常量，集中在这里）。 */
 public final class GoodsKinds {
 
+    public static final String TYPE_NORMAL = "NORMAL";
     public static final String TYPE_FRESH = "FRESH";
     public static final String TYPE_SERVICE = "SERVICE";
+    public static final String TYPE_VIRTUAL = "VIRTUAL";
+    public static final String TYPE_CARD = "CARD";
+
+    /** 库存管控：跟随门店 / 强制开 / 强制关 */
+    public static final String INV_INHERIT = "INHERIT";
+    public static final String INV_ON = "ON";
+    public static final String INV_OFF = "OFF";
+
+    /** SKU 状态 */
+    public static final String SKU_ACTIVE = "ACTIVE";
+    public static final String SKU_DISABLED = "DISABLED";
+
+    /** 服务交付要求的类型：岗位 / 资源 */
+    public static final String REQUIREMENT_ROLE = "ROLE";
+    public static final String REQUIREMENT_RESOURCE = "RESOURCE";
 
     public static final String SALE_NORMAL = "NORMAL";
     public static final String SALE_ACTIVITY_ONLY = "ACTIVITY_ONLY";

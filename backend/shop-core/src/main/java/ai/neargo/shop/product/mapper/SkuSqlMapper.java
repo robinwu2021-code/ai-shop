@@ -32,6 +32,23 @@ public interface SkuSqlMapper extends ProductTableMapper<PrdSku> {
             """)
     List<PrdStoreSku> defaultBalances(@Param("numbers") List<String> numbers);
 
+    /** 一批 SKU 的默认可售数（可售 − 锁定），只认与 SKU 同主体的行；没有库存行的 SKU 不在结果里 */
+    default java.util.Map<String, Integer> defaultAvailable(List<PrdSku> skus) {
+        java.util.Map<String, String> entityOf = new java.util.HashMap<>();
+        skus.forEach(s -> entityOf.putIfAbsent(s.getSkuNo(), s.getEntityNo()));
+        java.util.Map<String, Integer> available = new java.util.HashMap<>();
+        if (entityOf.isEmpty()) {
+            return available;
+        }
+        for (PrdStoreSku b : defaultBalances(List.copyOf(entityOf.keySet()))) {
+            if (java.util.Objects.equals(entityOf.get(b.getSkuNo()), b.getEntityNo())) {
+                available.putIfAbsent(b.getSkuNo(), (b.getSellableQty() == null ? 0 : b.getSellableQty())
+                        - (b.getLockedQty() == null ? 0 : b.getLockedQty()));
+            }
+        }
+        return available;
+    }
+
     /** 一件商品全部 SKU 行（含逻辑删），按 id 加锁：退役预检与写入用同一个锁序 */
     @Select("SELECT * FROM prd_sku WHERE tenant_no='MAIN' AND goods_no=#{goodsNo} ORDER BY id FOR UPDATE")
     List<PrdSku> lockGoodsSkusCurrent(@Param("goodsNo") String goodsNo);

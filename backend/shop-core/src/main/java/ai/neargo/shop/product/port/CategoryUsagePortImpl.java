@@ -2,9 +2,9 @@ package ai.neargo.shop.product.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.store.entity.PrdCategory;
-import ai.neargo.shop.product.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.spi.product.CategoryUsagePort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
@@ -59,7 +59,7 @@ public class CategoryUsagePortImpl implements CategoryUsagePort {
         for (PrdGoods g : rows) {
             int[] a = acc.computeIfAbsent(g.getCategoryNo(), k -> new int[3]);
             a[0]++;
-            if (Boolean.TRUE.equals(g.getOnSale())) {
+            if (Integer.valueOf(1).equals(g.getOnSale())) {
                 a[1]++;
             }
             // 库里那列叫 AUDITING，对外叫 PENDING（词典 §11）—— 两个名字指同一件事
@@ -110,7 +110,7 @@ public class CategoryUsagePortImpl implements CategoryUsagePort {
         Long n = DataScopeContext.executeWithoutScope(() ->
                 goodsMapper.selectCount(Wrappers.<PrdGoods>lambdaQuery()
                         .eq(PrdGoods::getEntityNo, entityNo)
-                        .eq(PrdGoods::getOnSale, true)
+                        .eq(PrdGoods::getOnSale, 1)
                         .in(PrdGoods::getCategoryNo, categoryNos)));
         return n == null ? 0 : n;
     }

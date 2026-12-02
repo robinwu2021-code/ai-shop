@@ -1099,22 +1099,22 @@ product.policy.ExecutionStockRetentionGuard	Component	shop-core	基座	52	Execut
 product.policy.ExecutionStockRetentionSchemaVerifier	Component	shop-core	基座	475	DataSource			T8	
 product.policy.GoodsPricingPolicyAccessPolicy	Component	shop-core	基座	31	StoreDirectoryPort				
 product.port.CardProductSalePortImpl	PortImpl	shop-core	基座	81		GoodsMapper SkuMapper	prd_goods,prd_sku	P1	
-product.port.CatalogPriceSourcePortImpl	PortImpl	shop-core	基座	357	MarketPort MerchantQueryPort PricingTaxSettingPort StoreDirectoryPort	GoodsMapper SkuMapper StoreGoodsMapper StoreSkuMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	P1,T8	
+product.port.CatalogPriceSourcePortImpl	PortImpl	shop-core	基座	357	MarketPort MerchantQueryPort PricingTaxSettingPort StoreDirectoryPort	CatalogItemMapper GoodsMapper SkuMapper StoreSkuMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	P1,T8	
 product.port.CategoryUsagePortImpl	PortImpl	shop-core	基座	145		CategoryMapper GoodsMapper	prd_category,prd_goods	P1	
 product.port.DishOfferQueryPortImpl	PortImpl	shop-core	基座	102	GoodsQueryPort StoreStockReader	GoodsMapper SkuMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	P1	
 product.port.GoodsCatalogQueryPortImpl	PortImpl	shop-core	基座	374		GoodsMapper SkuMapper	prd_goods,prd_sku	P1,T8	
 product.port.GoodsPricingPolicyPortImpl	PortImpl	shop-core	基座	21	GoodsPricingPolicyService		prd_goods,prd_sku		
-product.port.GoodsQueryPortImpl	PortImpl	shop-core	基座	598	CampaignPort StoreStockReader	GoodsMapper SkuMapper StoreGoodsMapper StoreSkuMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	P1,T8	
+product.port.GoodsQueryPortImpl	PortImpl	shop-core	基座	607	CampaignPort StoreStockReader	CatalogItemMapper GoodsMapper SkuMapper StoreSkuMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	P1,T8	
 product.port.InvManagedPortImpl	PortImpl	shop-core	基座	25	InvManagedService		prd_goods,prd_sku,prd_store_category		
 product.port.InventoryProductPortImpl	PortImpl	shop-core	基座	196	InvManagedService	GoodsMapper SkuMapper StockLockMapper	prd_goods,prd_sku,prd_stock_lock,prd_store_category	P1	
 product.port.PayModePortImpl	PortImpl	shop-core	基座	39	PayModeService		prd_category,prd_goods		
 product.port.PointsEarningCatalogPortImpl	PortImpl	shop-core	基座	57		CategoryMapper GoodsMapper	prd_category,prd_goods	P1	
 product.port.ProductScopeFactsPortImpl	PortImpl	shop-core	基座	83		CategoryMapper GoodsMapper	prd_category,prd_goods	P1	
-product.port.RetailProductSourcePortImpl	PortImpl	shop-core	基座	148		GoodsMapper GoodsRevisionMapper	prd_goods,prd_goods_revision	P1	
+product.port.RetailProductSourcePortImpl	PortImpl	shop-core	基座	147		GoodsMapper GoodsRevisionMapper	prd_goods,prd_goods_revision	P1	
 product.port.ServiceCatalogFactsPortImpl	PortImpl	shop-core	基座	62	GoodsQueryPort ServiceProductFactsPort StoreDirectoryPort StoreSalesCatalogPort		prd_catalog_item,prd_goods,prd_service_definition,prd_sku,prd_store_sku		
-product.port.ServiceDefinitionPortImpl	PortImpl	shop-core	基座	308	ServiceGoods	FulfillmentRequirementMapper GoodsMapper ServiceDefinitionMapper	prd_fulfillment_requirement,prd_goods,prd_service_definition,prd_sku	P1,T8	
+product.port.ServiceDefinitionPortImpl	PortImpl	shop-core	基座	322	ServiceGoods	FulfillmentRequirementMapper GoodsMapper ServiceDefinitionSqlMapper	prd_fulfillment_requirement,prd_goods,prd_service_definition,prd_sku	P1,T8	
 product.port.ServiceGoods	Component	shop-core	基座	73		GoodsMapper SkuMapper	prd_goods,prd_sku	P1	
-product.port.ServiceProductFactsPortImpl	PortImpl	shop-core	基座	49	GoodsQueryPort ServiceGoods	ServiceDefinitionMapper	prd_catalog_item,prd_goods,prd_service_definition,prd_sku,prd_store_sku	P1	
+product.port.ServiceProductFactsPortImpl	PortImpl	shop-core	基座	49	GoodsQueryPort ServiceGoods	ServiceDefinitionSqlMapper	prd_catalog_item,prd_goods,prd_service_definition,prd_sku,prd_store_sku	P1	
 product.port.SpecValueCatalogQueryPortImpl	PortImpl	shop-core	基座	75		SpecDimMapper SpecValueMapper	prd_spec_dim,prd_spec_value	P1	
 product.port.StockPortImpl	PortImpl	shop-core	基座	631	ExecutionStockRetentionGuard OriginalStockRestoreService StoreStockReader	GoodsMapper SkuMapper StockLockMapper StoreSkuMapper	prd_execution_retention,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku	P1,T8	
 product.port.StoreSalesCatalogPortImpl	PortImpl	shop-core	基座	27	StoreSalesCatalogService				
@@ -1136,7 +1136,7 @@ product.service.impl.GoodsRevisionRows	Component	shop-core	基座	100		GoodsMapp
 product.service.impl.GoodsRevisionServiceImpl	Service	shop-core	基座	193	GoodsRevisionRows		prd_goods,prd_goods_revision		
 product.service.impl.GoodsSaveEngine	Component	shop-core	基座	151	GoodsCommands GoodsFieldApplier GoodsRevisionService GoodsSaveSupport GoodsSkuWriter GoodsWriteSupport ListingGate MerchantGoodsQueryService OnSaleEffects SpecBaker	GoodsMapper	prd_goods,prd_service_definition,prd_sku,prd_store_sku	P1	
 product.service.impl.GoodsSaveSupport	Component	shop-core	基座	117	GoodsCommands GoodsFieldApplier InvManagedService MerchantQueryPort OutboxEventBus PlatformSwitchPort	GoodsMapper	prd_goods,prd_service_definition,prd_sku,prd_store_category	P1	
-product.service.impl.GoodsServiceImpl	Service	shop-core	基座	1040	CampaignPort ContentSlotPort GoodsVisibility MerchantQueryPort StoreStockReader	CatalogItemMapper GoodsMapper SkuMapper StoreSkuMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	P1,T8	
+product.service.impl.GoodsServiceImpl	Service	shop-core	基座	1030	CampaignPort ContentSlotPort GoodsVisibility MerchantQueryPort StoreStockReader	CatalogItemMapper GoodsMapper SkuMapper StoreSkuMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	P1,T8	
 product.service.impl.GoodsSkuStock	Component	shop-core	基座	117		SkuMapper StoreSkuMapper	prd_sku,prd_store_sku	P1	
 product.service.impl.GoodsSkuWriter	Component	shop-core	基座	190	GoodsSkuStock MarketPort OutboxEventBus SkuRetirementPreflight SkuStockSeeding SpecLibraryService	SkuMapper SkuSqlMapper	prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_stock_lock,prd_store_sku	P1	
 product.service.impl.GoodsVisibility	Component	shop-core	基座	293	ConsumerProfilePort MerchantQueryPort	CatalogItemMapper GoodsMapper	prd_catalog_item,prd_goods	P1,T8	

@@ -766,18 +766,8 @@ public class GoodsServiceImpl implements GoodsService {
         // ★ 同上：列表页的 SKU 批量读也是公共目录查询
         List<PrdSku> rows = goodsNos.isEmpty() ? List.of() : DataScopeContext.executeWithoutScope(() -> skuMapper.selectList(
                 Wrappers.<PrdSku>lambdaQuery().in(PrdSku::getGoodsNo, goodsNos).eq(PrdSku::getMarket, homeMarket)));
-        // 默认库存：同主体的主体池优先，其次 SKU 所属商品的门店那一行（defaultBalances 已按此排序）
-        Map<String, Integer> available = new HashMap<>();
-        List<String> numbers = rows.stream().map(PrdSku::getSkuNo).distinct().toList();
-        if (!numbers.isEmpty()) {
-            Map<String, String> entityOf = new HashMap<>();
-            rows.forEach(r -> entityOf.putIfAbsent(r.getSkuNo(), r.getEntityNo()));
-            for (var b : DataScopeContext.executeWithoutScope(() -> skuSql.defaultBalances(numbers))) {
-                if (java.util.Objects.equals(entityOf.get(b.getSkuNo()), b.getEntityNo())) {
-                    available.putIfAbsent(b.getSkuNo(), nz(b.getSellableQty()) - nz(b.getLockedQty()));
-                }
-            }
-        }
+        // 默认库存：同主体的主体池优先，其次 SKU 所属商品的门店那一行
+        Map<String, Integer> available = DataScopeContext.executeWithoutScope(() -> skuSql.defaultAvailable(rows));
         return new SkuLoad(rows.stream().collect(Collectors.groupingBy(PrdSku::getGoodsNo)), available);
     }
 

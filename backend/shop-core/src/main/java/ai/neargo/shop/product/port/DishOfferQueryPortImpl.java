@@ -3,10 +3,10 @@ package ai.neargo.shop.product.port;
 import java.util.Locale;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.service.StoreStockReader;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -60,7 +60,7 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
         if (owned.isEmpty()) return List.of();
         var heads = goods.selectList(Wrappers.<PrdGoods>lambdaQuery()
                 .select(PrdGoods::getGoodsNo).eq(PrdGoods::getEntityNo, entity).eq(PrdGoods::getStoreNo, store)
-                .eq(PrdGoods::getOnSale, true).eq(PrdGoods::getAuditStatus, "APPROVED")
+                .eq(PrdGoods::getOnSale, 1).eq(PrdGoods::getAuditStatus, "APPROVED")
                 .in(PrdGoods::getGoodsNo, owned.stream().map(PrdSku::getGoodsNo).distinct().toList()))
                 .stream().map(PrdGoods::getGoodsNo).collect(Collectors.toSet());
         var bySku = owned.stream().filter(s -> heads.contains(s.getGoodsNo()))

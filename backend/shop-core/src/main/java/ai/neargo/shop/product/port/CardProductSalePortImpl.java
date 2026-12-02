@@ -3,10 +3,10 @@ package ai.neargo.shop.product.port;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.spi.product.CardProductSalePort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
@@ -36,7 +36,7 @@ public class CardProductSalePortImpl implements CardProductSalePort {
             if(product==null) throw BizException.of(ErrorCode.NOT_FOUND);
             var bound=bound(product,goodsNo,sku);
             if(bound==null) return Optional.empty();
-            if(!PrdGoods.TYPE_CARD.equals(product.getType()) || PrdSku.STATUS_DISABLED.equals(bound.getStatus())
+            if(!ai.neargo.shop.product.policy.GoodsKinds.TYPE_CARD.equals(product.getType()) || ai.neargo.shop.product.policy.GoodsKinds.SKU_DISABLED.equals(bound.getStatus())
                     || bound.getEntitlementUnits()==null || bound.getEntitlementUnits()<1
                     || bound.getEntitlementRuleSnapshot()==null) {
                 throw BizException.of(ErrorCode.CONFLICT);
@@ -54,7 +54,7 @@ public class CardProductSalePortImpl implements CardProductSalePort {
             var product = goods.selectOne(Wrappers.<PrdGoods>lambdaQuery().eq(PrdGoods::getEntityNo, entity)
                     .eq(PrdGoods::getGoodsNo, goodsNo));
             if (product == null) throw BizException.of(ErrorCode.NOT_FOUND);
-            if (!PrdGoods.TYPE_CARD.equals(product.getType())) throw BizException.of(ErrorCode.CONFLICT);
+            if (!ai.neargo.shop.product.policy.GoodsKinds.TYPE_CARD.equals(product.getType())) throw BizException.of(ErrorCode.CONFLICT);
             long matches = skus.selectCount(Wrappers.<PrdSku>lambdaQuery()
                     .eq(PrdSku::getTenantNo, product.getTenantNo()).eq(PrdSku::getEntityNo, entity)
                     .eq(PrdSku::getGoodsNo, goodsNo).eq(PrdSku::getSkuNo, sku));
@@ -62,7 +62,7 @@ public class CardProductSalePortImpl implements CardProductSalePort {
             // A bound card whose SKU is disabled cannot silently become a legacy sale again.
             var bound = bound(product, goodsNo, sku);
             if (bound != null) {
-                if (!saleEnabled || PrdSku.STATUS_DISABLED.equals(bound.getStatus())) {
+                if (!saleEnabled || ai.neargo.shop.product.policy.GoodsKinds.SKU_DISABLED.equals(bound.getStatus())) {
                     throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
                 }
                 saleDefinition(entity,goodsNo,sku).orElseThrow(() -> BizException.of(ErrorCode.CONFLICT));

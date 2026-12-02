@@ -1,6 +1,8 @@
 package ai.neargo.shop.store.entity;
 
 import ai.neargo.shop.common.BaseEntity;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
@@ -120,7 +122,8 @@ public class PrdGoods extends BaseEntity {
     /** 产地 */
     private String origin;
 
-    /** 服务时长（分钟），服务类商品用 */
+    /** 服务时长（分钟），服务类商品用（只由服务定义发布镜像写入，整行更新不回写） */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private Integer durationMin;
 
     /** 本商品发放的积分数；空则按成交额兜底比例，赠品行不发 */

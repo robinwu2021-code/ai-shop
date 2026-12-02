@@ -1,6 +1,8 @@
 package ai.neargo.shop.store.entity;
 
 import ai.neargo.shop.common.BaseEntity;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.time.LocalDateTime;
 import lombok.Getter;
@@ -43,10 +45,12 @@ public class PrdSku extends BaseEntity {
     /** 默认售价（最小货币单位） */
     private Long price;
 
-    /** 划线价（最小货币单位） */
+    /** 划线价（最小货币单位）（允许清空：置 null 也要写进库） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long originPrice;
 
-    /** 成本价（最小货币单位），仅商家侧可见 */
+    /** 成本价（最小货币单位），仅商家侧可见（允许清空：置 null 也要写进库） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long costPrice;
 
     /** 税类编码，结算时决定税率 */
@@ -55,16 +59,20 @@ public class PrdSku extends BaseEntity {
     /** 是否可参加促销：1 可 / 0 不可 */
     private Integer promotionEligible;
 
-    /** 标称重量（克） */
+    /** 标称重量（克）（允许清空：置 null 也要写进库） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer nominalGram;
 
-    /** 计量单位（件 / 斤 / kg / 份），区分称重与计件 */
+    /** 计量单位（件 / 斤 / kg / 份），区分称重与计件（允许清空：置 null 也要写进库） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String saleUnit;
 
-    /** 主条码（EAN-13 / UPC），可空；多条码见 SKU 条码表 */
+    /** 主条码（EAN-13 / UPC），可空；多条码见 SKU 条码表（允许清空：置 null 也要写进库） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String barcode;
 
-    /** 商家自有货号，对账用 */
+    /** 商家自有货号，对账用（允许清空：置 null 也要写进库） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String merchantSkuCode;
 
     /** 预售额度；0 表示不做预售 */

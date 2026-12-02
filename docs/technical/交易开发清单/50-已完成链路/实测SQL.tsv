@@ -1,12 +1,12 @@
 行业	端点	SQL 条数	各表条数
-美业	GET /biz/goods	19	{cmt_pickup_point=1, mch_account=1, mch_entity=2, mch_store=4, mkt_campaign=1, pmt_activity_goods=1, prd_catalog_item=2, prd_goods=1, prd_goods_revision=1, prd_service_definition=1, prd_sku=1, prd_store_sku=3}
+美业	GET /biz/goods	20	{cmt_pickup_point=1, mch_account=1, mch_entity=2, mch_store=4, mkt_campaign=1, pmt_activity_goods=1, prd_catalog_item=2, prd_goods=2, prd_goods_revision=1, prd_service_definition=1, prd_sku=1, prd_store_sku=3}
 美业	GET /biz/goods/{goodsNo}	18	{cmt_pickup_point=1, mch_account=1, mch_entity=2, mch_store=4, mkt_campaign=1, pmt_activity_goods=1, prd_catalog_item=1, prd_goods=1, prd_goods_revision=1, prd_service_definition=1, prd_sku=1, prd_store_sku=3}
-零售	GET /biz/category/tree	6	{cmt_pickup_point=1, mch_account=1, mch_entity=1, mch_store=3}
+零售	GET /biz/category/tree	7	{cmt_pickup_point=1, mch_account=1, mch_entity=1, mch_store=3, prd_category=1}
 零售	GET /biz/goods/{goodsNo}	17	{cmt_pickup_point=1, mch_account=1, mch_entity=2, mch_store=4, mkt_campaign=1, pmt_activity_goods=1, prd_catalog_item=1, prd_goods=1, prd_goods_revision=1, prd_sku=1, prd_store_sku=3}
 零售	GET /biz/goods/{goodsNo}/draft	8	{cmt_pickup_point=1, mch_account=1, mch_entity=1, mch_store=3, prd_goods=1, prd_goods_revision=1}
-零售	GET /biz/goods（2 件）	18	{cmt_pickup_point=1, mch_account=1, mch_entity=2, mch_store=4, mkt_campaign=1, pmt_activity_goods=1, prd_catalog_item=2, prd_goods=1, prd_goods_revision=1, prd_sku=1, prd_store_sku=3}
-零售	GET /biz/goods（5 件）	18	{cmt_pickup_point=1, mch_account=1, mch_entity=2, mch_store=4, mkt_campaign=1, pmt_activity_goods=1, prd_catalog_item=2, prd_goods=1, prd_goods_revision=1, prd_sku=1, prd_store_sku=3}
+零售	GET /biz/goods（2 件）	19	{cmt_pickup_point=1, mch_account=1, mch_entity=2, mch_store=4, mkt_campaign=1, pmt_activity_goods=1, prd_catalog_item=2, prd_goods=2, prd_goods_revision=1, prd_sku=1, prd_store_sku=3}
+零售	GET /biz/goods（5 件）	19	{cmt_pickup_point=1, mch_account=1, mch_entity=2, mch_store=4, mkt_campaign=1, pmt_activity_goods=1, prd_catalog_item=2, prd_goods=2, prd_goods_revision=1, prd_sku=1, prd_store_sku=3}
 零售	GET /biz/my-spec-dims	7	{cmt_pickup_point=1, mch_account=1, mch_entity=1, mch_store=3, prd_spec_dim=1}
 零售	GET /biz/spu-std	7	{cmt_pickup_point=1, mch_account=1, mch_entity=1, mch_store=3, prd_standard_goods=1}
-餐饮	GET /biz/goods	18	{cmt_pickup_point=1, mch_account=1, mch_entity=2, mch_store=4, mkt_campaign=1, pmt_activity_goods=1, prd_catalog_item=2, prd_goods=1, prd_goods_revision=1, prd_sku=1, prd_store_sku=3}
+餐饮	GET /biz/goods	19	{cmt_pickup_point=1, mch_account=1, mch_entity=2, mch_store=4, mkt_campaign=1, pmt_activity_goods=1, prd_catalog_item=2, prd_goods=2, prd_goods_revision=1, prd_sku=1, prd_store_sku=3}
 餐饮	GET /biz/goods/{goodsNo}	17	{cmt_pickup_point=1, mch_account=1, mch_entity=2, mch_store=4, mkt_campaign=1, pmt_activity_goods=1, prd_catalog_item=1, prd_goods=1, prd_goods_revision=1, prd_sku=1, prd_store_sku=3}

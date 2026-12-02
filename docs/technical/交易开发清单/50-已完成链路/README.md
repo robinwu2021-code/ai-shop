@@ -15,9 +15,9 @@
 
 | 端点 | Controller | Pocket 页面 | 交易库表 | 其他模块端口 | 实测 SQL |
 |---|---|---|---|---|---|
-| `GET /biz/category/tree` | BizGoodsQueryController#categoryTree | 零售 W06 分类 | prd_category | — | 零售:6 |
+| `GET /biz/category/tree` | BizGoodsQueryController#categoryTree | 零售 W06 分类 | prd_category | — | 零售:7 |
 | `GET /biz/cross-store/compare` | BizCrossStoreController#compare | — | prd_store_sku | — | — |
-| `GET /biz/goods` | BizGoodsQueryController#list | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.catalogFlashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable | 美业:19；零售:18（2 件）；零售:18（5 件）；餐饮:18 |
+| `GET /biz/goods` | BizGoodsQueryController#list | — | prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku | CampaignPort.catalogFlashPrices, MerchantQueryPort.find, ObjectProvider.getIfAvailable | 美业:20；零售:19（2 件）；零售:19（5 件）；餐饮:19 |
 | `POST /biz/goods/describe` | BizGoodsAssistController#describe | — | prd_category | — | — |
 | `POST /biz/goods/recognize` | BizGoodsAssistController#recognize | — | prd_category | — | — |
 | `POST /biz/goods/save` | BizGoodsEditController#save | 零售 W02 编辑商品；零售 W03 新增商品 | prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_spec_usage, prd_spec_value, prd_standard_goods, prd_stock_lock, prd_store_sku | AdmissionPort.requireListingAllowed, CampaignPort.flashPrices, MarketPort.all, MerchantQueryPort.authorizedCategoryCodes, MerchantQueryPort.defaultStoreNo, MerchantQueryPort.enabledFulfillments, MerchantQueryPort.find, MerchantQueryPort.hasExpiredQualification, MerchantQueryPort.storeNames, MerchantQueryPort.storeNos, ObjectProvider.getIfAvailable, PlatformSwitchPort.bool, StoreCategoryPort.categoryNosOf, StoreOwnershipWritePort.lockAndCheck, StoreOwnershipWritePort.lockEntityAndCheck | — |

@@ -67,6 +67,15 @@ sensitive separator set show signal smallint spatial specific sql sqlexception s
 straight_join system table terminated then tinyblob tinyint tinytext to trailing trigger true undo union unique unlock unsigned
 update usage use using utc_date utc_time utc_timestamp values varbinary varchar varcharacter varying virtual when where while
 window with write xor year_month zerofill'''.split())
+# 字段更新策略（旧实体上的约定，换生成实体时不能丢）：
+# NEVER  —— 只由专门的写法维护，整行 updateById 不回写读出时的旧值；
+# ALWAYS —— 契约允许「清空」，updateById 默认跳过 null 会让删掉的值自己回来。
+FIELD_STRATEGY = {
+    ('prd_goods', 'duration_min'): ('NEVER', '只由服务定义发布镜像写入，整行更新不回写'),
+    **{('prd_sku', c): ('ALWAYS', '允许清空：置 null 也要写进库')
+       for c in ('barcode', 'merchant_sku_code', 'sale_unit', 'origin_price', 'cost_price', 'nominal_gram')},
+}
+
 JAVA_KEYWORDS = set('''abstract assert boolean break byte case catch char class const continue default do double else enum extends
 final finally float for goto if implements import instanceof int interface long native new package private protected public return
 short static strictfp super switch synchronized this throw throws transient try void volatile while record var yield'''.split())
@@ -135,7 +144,8 @@ def entity_source(table, cols, comment):
             fname += 'Value'
         anns = []
         need_name = c['name'] in MYSQL_RESERVED or camel(c['name']) != fname
-        if c['generated'] or need_name:
+        strategy = FIELD_STRATEGY.get((table, c['name']))
+        if c['generated'] or need_name or strategy:
             imports.add('com.baomidou.mybatisplus.annotation.TableField')
             args = []
             if need_name:
@@ -143,8 +153,12 @@ def entity_source(table, cols, comment):
             if c['generated']:
                 imports.add('com.baomidou.mybatisplus.annotation.FieldStrategy')
                 args += ['insertStrategy = FieldStrategy.NEVER', 'updateStrategy = FieldStrategy.NEVER']
+            elif strategy:
+                imports.add('com.baomidou.mybatisplus.annotation.FieldStrategy')
+                args.append('updateStrategy = FieldStrategy.%s' % strategy[0])
             anns.append('@TableField(%s)' % ', '.join(args))
-        doc = java_doc(c['comment']) + ('（生成列，只读）' if c['generated'] else '')
+        doc = java_doc(c['comment']) + ('（生成列，只读）' if c['generated'] else '') \
+            + ('（%s）' % strategy[1] if strategy and not c['generated'] else '')
         fields.append((doc, anns, jtype, fname))
     cls = camel(table, True)
     out = ['package %s.entity;' % PACKAGE, '']

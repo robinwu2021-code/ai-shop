@@ -2,10 +2,10 @@ package ai.neargo.shop.product.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
@@ -56,7 +56,7 @@ public class ServiceGoods {
                 .eq(PrdGoods::getTenantNo, "MAIN").eq(PrdGoods::getEntityNo, entityNo)
                 .eq(PrdGoods::getGoodsNo, sku.getGoodsNo()).eq(PrdGoods::getStoreNo, storeNo)
                 .last(lock ? "LIMIT 1 FOR UPDATE" : "LIMIT 1"));
-        if (product == null || !PrdGoods.TYPE_SERVICE.equals(product.getType())) {
+        if (product == null || !ai.neargo.shop.product.policy.GoodsKinds.TYPE_SERVICE.equals(product.getType())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         return new Resolved(product, sku);

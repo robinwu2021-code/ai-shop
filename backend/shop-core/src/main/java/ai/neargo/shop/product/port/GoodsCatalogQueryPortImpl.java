@@ -6,10 +6,10 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.product.CatalogMarketContracts;
 import ai.neargo.shop.spi.product.CatalogMarketFacts;
@@ -212,7 +212,7 @@ public class GoodsCatalogQueryPortImpl implements GoodsCatalogQueryPort {
                         && query.goodsNo().equals(sku.getGoodsNo()) && market.equals(sku.getMarket()));
             }
             return new GoodsFact(row.getGoodsNo(), row.getEntityNo(), row.getStoreNo(), row.getTitle(), row.getCover(),
-                    Boolean.TRUE.equals(row.getOnSale()), row.getAuditStatus(), row.getVersion(),
+                    Integer.valueOf(1).equals(row.getOnSale()), row.getAuditStatus(), row.getVersion(),
                     variants.stream().map(sku -> new SkuFact(sku.getSkuNo(), sku.getSpec(), sku.getVersion()))
                             .sorted(Comparator.comparing(SkuFact::skuNo)).toList());
         }));
@@ -345,7 +345,7 @@ public class GoodsCatalogQueryPortImpl implements GoodsCatalogQueryPort {
                     .eq(PrdSku::getEntityNo, entityNo).eq(PrdSku::getGoodsNo, goodsNo)
                     .eq(PrdSku::getMarket, homeMarket).orderByAsc(PrdSku::getSkuNo));
             return new GoodsFact(row.getGoodsNo(), row.getEntityNo(), row.getStoreNo(), row.getTitle(),
-                    row.getCover(), Boolean.TRUE.equals(row.getOnSale()), row.getAuditStatus(), row.getVersion(),
+                    row.getCover(), Integer.valueOf(1).equals(row.getOnSale()), row.getAuditStatus(), row.getVersion(),
                     variants.stream().map(s -> new SkuFact(s.getSkuNo(), s.getSpec(), s.getVersion())).toList());
         });
     }
@@ -363,7 +363,7 @@ public class GoodsCatalogQueryPortImpl implements GoodsCatalogQueryPort {
                 .eq(PrdGoods::getEntityNo, entity).eq(PrdGoods::getStoreNo, store)
                 .in(PrdGoods::getGoodsNo, numbers).orderByAsc(PrdGoods::getGoodsNo))
                 .stream().map(row -> new GoodsSummary(row.getGoodsNo(), row.getEntityNo(), row.getStoreNo(),
-                        row.getTitle(), row.getCover(), Boolean.TRUE.equals(row.getOnSale()), row.getAuditStatus(),
+                        row.getTitle(), row.getCover(), Integer.valueOf(1).equals(row.getOnSale()), row.getAuditStatus(),
                         row.getVersion())).toList());
     }
 

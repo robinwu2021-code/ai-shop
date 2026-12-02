@@ -5,10 +5,10 @@ import org.springframework.beans.factory.annotation.Value;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.service.impl.GoodsServiceImpl;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -48,16 +48,16 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
     private final CampaignPort campaignPort;
 
     /** 门店价：取价入口唯一的覆盖层来源 */
-    private final ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper storePriceMapper;
+    private final ai.neargo.shop.store.mapper.CatalogMappers.StoreSkuMapper storePriceMapper;
 
     /** 门店级上下架：这一列此前在买家链路上**没有任何读者**，见 {@link #storeOffSale} */
-    private final ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper storeGoodsMapper;
+    private final ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper storeGoodsMapper;
     /** 店级库存的唯一一份判据（覆盖层规则） */
     private final ai.neargo.shop.product.service.StoreStockReader storeStockReader;
 
     public GoodsQueryPortImpl(SkuMapper skuMapper, GoodsMapper goodsMapper, ObjectMapper json,
-                              ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper storePriceMapper,
-                              ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper storeGoodsMapper,
+                              ai.neargo.shop.store.mapper.CatalogMappers.StoreSkuMapper storePriceMapper,
+                              ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper storeGoodsMapper,
                               CampaignPort campaignPort,
                               ai.neargo.shop.product.service.StoreStockReader storeStockReader) {
         this.storeStockReader = storeStockReader;
@@ -69,14 +69,22 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
         this.campaignPort = campaignPort;
     }
 
+    /** 默认库存行（主体池优先、其次所属门店）的手写 SQL */
+    private ai.neargo.shop.product.mapper.SkuSqlMapper skuSql;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSkuSql(ai.neargo.shop.product.mapper.SkuSqlMapper skuSql) {
+        this.skuSql = skuSql;
+    }
+
     /**
      * 商品草稿：只给待审看板用 —— 在售商品提交的草稿待审时 live 行保持 APPROVED，
      * 积压只能从提交历史里的待审草稿数出来（批次 2-f）。setter 注入：构造函数被切片测试直接 new，缺了就只数商品行。
      */
-    private ai.neargo.shop.product.mapper.ProductMappers.GoodsRevisionMapper draftMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsRevisionMapper draftMapper;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setDraftMapper(ai.neargo.shop.product.mapper.ProductMappers.GoodsRevisionMapper draftMapper) {
+    public void setDraftMapper(ai.neargo.shop.store.mapper.GoodsMappers.GoodsRevisionMapper draftMapper) {
         this.draftMapper = draftMapper;
     }
 
@@ -181,12 +189,12 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
          * 一次查完再按主体过滤，而不是按店逐次查：一单最多几家商家，
          * 而「多查几行再丢掉」比「多打几次库」便宜得多。
          */
-        List<ai.neargo.shop.product.entity.PrdStoreSku> rows =
+        List<ai.neargo.shop.store.entity.PrdStoreSku> rows =
                 DataScopeContext.executeWithoutScope(() -> storePriceMapper.selectList(
-                        Wrappers.<ai.neargo.shop.product.entity.PrdStoreSku>lambdaQuery()
-                                .in(ai.neargo.shop.product.entity.PrdStoreSku::getSkuNo, skuNos)
-                                .in(ai.neargo.shop.product.entity.PrdStoreSku::getStoreNo, storeNos)
-                                .eq(ai.neargo.shop.product.entity.PrdStoreSku::getMarket, homeMarket)));
+                        Wrappers.<ai.neargo.shop.store.entity.PrdStoreSku>lambdaQuery()
+                                .in(ai.neargo.shop.store.entity.PrdStoreSku::getSkuNo, skuNos)
+                                .in(ai.neargo.shop.store.entity.PrdStoreSku::getStoreNo, storeNos)
+                                .eq(ai.neargo.shop.store.entity.PrdStoreSku::getMarket, homeMarket)));
         Map<String, Long> out = new HashMap<>();
         for (var r : rows) {
             // 只认「这家主体这一单要走的那家店」的行：别的店的价不该串进来
@@ -222,10 +230,10 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
         if (storeByEntity == null || storeByEntity.isEmpty() || goodsNos.isEmpty()) {
             return java.util.Set.of();
         }
-        List<ai.neargo.shop.product.entity.PrdStoreGoods> rows =
+        List<ai.neargo.shop.store.entity.PrdCatalogItem> rows =
                 DataScopeContext.executeWithoutScope(() -> storeGoodsMapper.selectList(
-                        ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper.storeLevel()
-                                .in(ai.neargo.shop.product.entity.PrdStoreGoods::getGoodsNo, goodsNos)));
+                        ai.neargo.shop.product.policy.CatalogItems.storeLevel()
+                                .in(ai.neargo.shop.store.entity.PrdCatalogItem::getGoodsNo, goodsNos)));
         if (rows.isEmpty()) {
             return java.util.Set.of();
         }
@@ -234,7 +242,7 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
         java.util.Set<String> onHere = new java.util.HashSet<>();
         for (var r : rows) {
             managed.add(r.getGoodsNo());
-            if (Boolean.TRUE.equals(r.getOnSale())
+            if (Integer.valueOf(1).equals(r.getEnabled())
                     && r.getStoreNo() != null
                     && r.getStoreNo().equals(storeByEntity.get(r.getEntityNo()))) {
                 onHere.add(r.getGoodsNo());
@@ -295,12 +303,13 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
          * 而日志干净。同一个类里 snapshotOfGoods 一直是豁免的，这一条漏了。
          */
         List<PrdSku> skus = DataScopeContext.executeWithoutScope(() ->
-                skuMapper.selectWithStock(Wrappers.<PrdSku>lambdaQuery()
+                skuMapper.selectList(Wrappers.<PrdSku>lambdaQuery()
                         .in(PrdSku::getSkuNo, skuNos)
                         .eq(PrdSku::getMarket, homeMarket)));
         if (skus.isEmpty()) {
             return Map.of();
         }
+        Map<String, Integer> availableOf = DataScopeContext.executeWithoutScope(() -> skuSql.defaultAvailable(skus));
 
         List<String> goodsNos = skus.stream().map(PrdSku::getGoodsNo).distinct().toList();
         Map<String, PrdGoods> goodsMap = DataScopeContext.executeWithoutScope(() ->
@@ -374,7 +383,7 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
             if (g == null) {
                 continue;
             }
-            int available = nz(sku.getStock()) - nz(sku.getLockedStock());
+            int available = availableOf.getOrDefault(sku.getSkuNo(), 0);
             long basePrice = storePrice.getOrDefault(sku.getSkuNo(), sku.getPrice() == null ? 0L : sku.getPrice());
             CampaignPort.PriceOffer offer = flash.get(sku.getGoodsNo());
             boolean discounted = offer != null && offer.priceMinor() < basePrice;
@@ -384,7 +393,7 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
                     g.getTitle(), g.getCover(), sku.getSpec(), g.getType(), g.getCategoryNo(),
                     price,
                     Math.max(available, 0),
-                    Boolean.TRUE.equals(g.getOnSale()) && "APPROVED".equals(g.getAuditStatus())
+                    Integer.valueOf(1).equals(g.getOnSale()) && "APPROVED".equals(g.getAuditStatus())
                             && !offHere.contains(sku.getGoodsNo()),
                     readList(g.getFulfillments()),
                     g.getGroupPriceMinor(), g.getGroupMinCount(),
@@ -396,7 +405,7 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
     }
 
     private boolean scopedBookingService(PrdGoods goods, BookingScope booking) {
-        return goods != null && PrdGoods.TYPE_SERVICE.equals(goods.getType())
+        return goods != null && ai.neargo.shop.product.policy.GoodsKinds.TYPE_SERVICE.equals(goods.getType())
                 && booking.entity().equals(goods.getEntityNo()) && booking.store().equals(goods.getStoreNo());
     }
 
@@ -415,13 +424,13 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
         if (storeOfSku.isEmpty()) {
             return Map.of();
         }
-        List<ai.neargo.shop.product.entity.PrdStoreSku> rows =
+        List<ai.neargo.shop.store.entity.PrdStoreSku> rows =
                 DataScopeContext.executeWithoutScope(() -> storePriceMapper.selectList(
-                        Wrappers.<ai.neargo.shop.product.entity.PrdStoreSku>lambdaQuery()
-                                .in(ai.neargo.shop.product.entity.PrdStoreSku::getSkuNo, storeOfSku.keySet())
-                                .in(ai.neargo.shop.product.entity.PrdStoreSku::getStoreNo,
+                        Wrappers.<ai.neargo.shop.store.entity.PrdStoreSku>lambdaQuery()
+                                .in(ai.neargo.shop.store.entity.PrdStoreSku::getSkuNo, storeOfSku.keySet())
+                                .in(ai.neargo.shop.store.entity.PrdStoreSku::getStoreNo,
                                         new java.util.HashSet<>(storeOfSku.values()))
-                                .eq(ai.neargo.shop.product.entity.PrdStoreSku::getMarket, homeMarket)));
+                                .eq(ai.neargo.shop.store.entity.PrdStoreSku::getMarket, homeMarket)));
         Map<String, Long> out = new HashMap<>();
         for (var r : rows) {
             if (r.getPrice() != null && r.getStoreNo().equals(storeOfSku.get(r.getSkuNo()))) {
@@ -436,15 +445,15 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
         if (storeOfGoods.isEmpty()) {
             return java.util.Set.of();
         }
-        List<ai.neargo.shop.product.entity.PrdStoreGoods> rows =
+        List<ai.neargo.shop.store.entity.PrdCatalogItem> rows =
                 DataScopeContext.executeWithoutScope(() -> storeGoodsMapper.selectList(
-                        ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper.storeLevel()
-                                .in(ai.neargo.shop.product.entity.PrdStoreGoods::getGoodsNo, storeOfGoods.keySet())));
+                        ai.neargo.shop.product.policy.CatalogItems.storeLevel()
+                                .in(ai.neargo.shop.store.entity.PrdCatalogItem::getGoodsNo, storeOfGoods.keySet())));
         java.util.Set<String> managed = new java.util.HashSet<>();
         java.util.Set<String> onHere = new java.util.HashSet<>();
         for (var r : rows) {
             managed.add(r.getGoodsNo());
-            if (Boolean.TRUE.equals(r.getOnSale()) && r.getStoreNo() != null
+            if (Integer.valueOf(1).equals(r.getEnabled()) && r.getStoreNo() != null
                     && r.getStoreNo().equals(storeOfGoods.get(r.getGoodsNo()))) {
                 onHere.add(r.getGoodsNo());
             }
@@ -486,9 +495,9 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
          * （prd_goods_revision 也按 MERCHANT 登记了）—— 卡片与队列对任何人都得是同一个数。
          */
         Map<String, Object> drafts = draftMapper == null ? Map.of()
-                : draftMapper.selectMaps(Wrappers.<ai.neargo.shop.product.entity.PrdGoodsRevision>query()
+                : draftMapper.selectMaps(Wrappers.<ai.neargo.shop.store.entity.PrdGoodsRevision>query()
                                 .select("COUNT(*) AS cnt", "MIN(updated_at) AS oldest")
-                                .eq("status", ai.neargo.shop.product.entity.PrdGoodsRevision.SUBMITTED)
+                                .eq("status", ai.neargo.shop.product.policy.RevisionStates.SUBMITTED)
                                 .eq("deleted", 0))
                         .stream().findFirst().orElse(Map.of());
         cnt += drafts.get("cnt") instanceof Number n ? n.longValue() : 0L;

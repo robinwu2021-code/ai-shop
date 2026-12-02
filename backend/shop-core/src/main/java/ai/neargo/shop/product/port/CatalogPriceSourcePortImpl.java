@@ -7,14 +7,14 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
 import ai.neargo.shop.common.pricing.MoneyMinor;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.entity.PrdStoreGoods;
-import ai.neargo.shop.product.entity.PrdStoreSku;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreSkuMapper;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdCatalogItem;
+import ai.neargo.shop.store.entity.PrdStoreSku;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.StoreSkuMapper;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.CatalogPriceSourceFacts;
 import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
@@ -47,7 +47,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
     private final SkuMapper skus;
     private final GoodsMapper goods;
     private final StoreSkuMapper prices;
-    private final StoreGoodsMapper visibility;
+    private final CatalogItemMapper visibility;
     private final StoreDirectoryPort stores;
     private final MerchantQueryPort merchants;
     private final MarketPort markets;
@@ -60,7 +60,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
             SkuMapper skus,
             GoodsMapper goods,
             StoreSkuMapper prices,
-            StoreGoodsMapper visibility,
+            CatalogItemMapper visibility,
             StoreDirectoryPort stores,
             MerchantQueryPort merchants,
             MarketPort markets,
@@ -83,7 +83,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
             SkuMapper skus,
             GoodsMapper goods,
             StoreSkuMapper prices,
-            StoreGoodsMapper visibility,
+            CatalogItemMapper visibility,
             StoreDirectoryPort stores,
             MerchantQueryPort merchants,
             MarketPort markets,
@@ -253,7 +253,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
         var byGoods = new HashMap<String, PrdGoods>();
         for (var head : heads) {
             if (!q.entityNo().equals(head.getEntityNo())
-                    || !Boolean.TRUE.equals(head.getOnSale())
+                    || !Integer.valueOf(1).equals(head.getOnSale())
                     || !"APPROVED".equals(head.getAuditStatus())
                     || head.getStoreNo() != null
                             && !head.getStoreNo().isBlank()
@@ -264,11 +264,11 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
         if (byGoods.size() != goodsNos.size()) throw notFound();
         var overlays =
                 visibility.selectList(
-                        ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper.storeLevel()
-                                .eq(PrdStoreGoods::getEntityNo, q.entityNo())
-                                .in(PrdStoreGoods::getGoodsNo, goodsNos));
+                        ai.neargo.shop.product.policy.CatalogItems.storeLevel()
+                                .eq(PrdCatalogItem::getEntityNo, q.entityNo())
+                                .in(PrdCatalogItem::getGoodsNo, goodsNos));
         var managed = new HashSet<String>();
-        var here = new HashMap<String, PrdStoreGoods>();
+        var here = new HashMap<String, PrdCatalogItem>();
         for (var overlay : overlays) {
             if (!q.entityNo().equals(overlay.getEntityNo())
                     || !goodsNos.contains(overlay.getGoodsNo()))
@@ -302,7 +302,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
             var localVisibility = here.get(head.getGoodsNo());
             if (managed.contains(head.getGoodsNo())
                     && (localVisibility == null
-                            || !Boolean.TRUE.equals(localVisibility.getOnSale()))) throw notFound();
+                            || !Integer.valueOf(1).equals(localVisibility.getEnabled()))) throw notFound();
             var storePrice = byPrice.get(number);
             boolean override = storePrice != null && storePrice.getPrice() != null;
             Long amount = override ? storePrice.getPrice() : sku.getPrice();

@@ -5,12 +5,12 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.product.entity.PrdFulfillmentRequirement;
-import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdServiceDefinition;
-import ai.neargo.shop.product.mapper.ProductMappers.FulfillmentRequirementMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.ServiceDefinitionMapper;
+import ai.neargo.shop.store.entity.PrdFulfillmentRequirement;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdServiceDefinition;
+import ai.neargo.shop.store.mapper.GoodsMappers.FulfillmentRequirementMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.product.mapper.ServiceDefinitionSqlMapper;
 import ai.neargo.shop.spi.product.ServiceDefinitionPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.nio.charset.StandardCharsets;
@@ -39,12 +39,12 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
     private static final int SCHEMA_VERSION = 1;
 
     private final ServiceGoods services;
-    private final ServiceDefinitionMapper definitions;
+    private final ServiceDefinitionSqlMapper definitions;
     private final FulfillmentRequirementMapper requirements;
     private final GoodsMapper goods;
     private final ObjectMapper json;
 
-    public ServiceDefinitionPortImpl(ServiceGoods services, ServiceDefinitionMapper definitions,
+    public ServiceDefinitionPortImpl(ServiceGoods services, ServiceDefinitionSqlMapper definitions,
             FulfillmentRequirementMapper requirements, GoodsMapper goods, ObjectMapper json) {
         this.services = services;
         this.definitions = definitions;
@@ -91,7 +91,7 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
             }
             definitions.insert(row(command, product, rowSku, next, now));
             if (current > 0) {
-                for (var old : requirements.ofDefinition(goodsNo, current)) {
+                for (var old : requirementsOf(goodsNo, current)) {
                     if (!replaced.contains(skuOf(old))) { requirements.insert(carry(old, next)); }
                 }
             }
@@ -141,7 +141,7 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
                 String goodsNo = head.getGoodsNo();
                 int version = head.getDefinitionVersion();
                 var rows = definitions.rows(goodsNo, version);
-                var reqs = requirements.ofDefinition(goodsNo, version);
+                var reqs = requirementsOf(goodsNo, version);
                 for (var row : rows) { result.add(view(rows, reqs, row.getSkuNo())); }
             }
             return result;
@@ -152,13 +152,13 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
 
     private Definition view(PrdGoods product, int version, String skuNo) {
         var rows = definitions.rows(product.getGoodsNo(), version);
-        return rows.isEmpty() ? null : view(rows, requirements.ofDefinition(product.getGoodsNo(), version), skuNo);
+        return rows.isEmpty() ? null : view(rows, requirementsOf(product.getGoodsNo(), version), skuNo);
     }
 
     /** 这个 SKU（或默认行）在一组行里的定义：时长与缓冲取适用行，步骤、注意事项、要求在覆盖行为空时沿用默认行。 */
     private Definition view(List<PrdServiceDefinition> rows, List<PrdFulfillmentRequirement> reqs, String skuNo) {
-        var row = ServiceDefinitionMapper.applicable(rows, skuNo);
-        var base = ServiceDefinitionMapper.applicable(rows, DEFAULT_SKU);
+        var row = ServiceDefinitionSqlMapper.applicable(rows, skuNo);
+        var base = ServiceDefinitionSqlMapper.applicable(rows, DEFAULT_SKU);
         if (row == null || base == null) { return null; }
         boolean override = !row.getSkuNo().isEmpty();
         var own = reqs.stream().filter(r -> skuOf(r).equals(row.getSkuNo())).toList();
@@ -201,6 +201,7 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
     private PrdServiceDefinition row(Publish command, PrdGoods product, String skuNo, int version,
             LocalDateTime now) {
         var row = new PrdServiceDefinition();
+        row.setTenantNo("MAIN");
         row.setEntityNo(command.entityNo());
         row.setStoreNo(product.getStoreNo());
         row.setGoodsNo(product.getGoodsNo());
@@ -229,6 +230,7 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
     private static PrdServiceDefinition carry(PrdServiceDefinition old, int version, Publish command,
             LocalDateTime now) {
         var row = new PrdServiceDefinition();
+        row.setTenantNo("MAIN");
         row.setEntityNo(old.getEntityNo());
         row.setStoreNo(old.getStoreNo());
         row.setGoodsNo(old.getGoodsNo());
@@ -255,14 +257,15 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
     private static PrdFulfillmentRequirement requirement(Requirement input, PrdGoods product, String skuNo,
             int version) {
         var row = new PrdFulfillmentRequirement();
+        row.setTenantNo("MAIN");
         row.setEntityNo(product.getEntityNo());
         row.setRequirementNo(BizKey.next(BizKey.FULFILLMENT_REQUIREMENT));
         row.setGoodsNo(product.getGoodsNo());
         row.setSkuNo(skuNo.isEmpty() ? null : skuNo);
         row.setStoreNo(product.getStoreNo());
         row.setDefinitionVersion(version);
-        row.setRequirementType(input.roleCode() != null ? PrdFulfillmentRequirement.TYPE_ROLE
-                : PrdFulfillmentRequirement.TYPE_RESOURCE);
+        row.setRequirementType(input.roleCode() != null ? ai.neargo.shop.product.policy.GoodsKinds.REQUIREMENT_ROLE
+                : ai.neargo.shop.product.policy.GoodsKinds.REQUIREMENT_RESOURCE);
         row.setRoleCode(input.roleCode());
         row.setResourceType(input.resourceType());
         row.setSkillGoodsNo(input.skillGoodsNo());
@@ -276,6 +279,7 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
 
     private static PrdFulfillmentRequirement carry(PrdFulfillmentRequirement old, int version) {
         var row = new PrdFulfillmentRequirement();
+        row.setTenantNo("MAIN");
         row.setEntityNo(old.getEntityNo());
         row.setRequirementNo(BizKey.next(BizKey.FULFILLMENT_REQUIREMENT));
         row.setGoodsNo(old.getGoodsNo());
@@ -303,5 +307,15 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
+    }
+
+    /** 某服务定义版本的全部要求，按 SKU、顺序排 */
+    private List<PrdFulfillmentRequirement> requirementsOf(String goodsNo, int version) {
+        return requirements.selectList(Wrappers.<PrdFulfillmentRequirement>lambdaQuery()
+                .eq(PrdFulfillmentRequirement::getTenantNo, "MAIN")
+                .eq(PrdFulfillmentRequirement::getGoodsNo, goodsNo)
+                .eq(PrdFulfillmentRequirement::getDefinitionVersion, version)
+                .orderByAsc(PrdFulfillmentRequirement::getSkuNo, PrdFulfillmentRequirement::getSequenceNo,
+                        PrdFulfillmentRequirement::getId));
     }
 }

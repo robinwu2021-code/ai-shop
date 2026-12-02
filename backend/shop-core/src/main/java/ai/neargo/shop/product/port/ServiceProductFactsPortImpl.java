@@ -3,7 +3,7 @@ package ai.neargo.shop.product.port;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.product.mapper.ProductMappers.ServiceDefinitionMapper;
+import ai.neargo.shop.product.mapper.ServiceDefinitionSqlMapper;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import org.springframework.stereotype.Component;
@@ -17,10 +17,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class ServiceProductFactsPortImpl implements ServiceProductFactsPort {
     private final ServiceGoods services;
-    private final ServiceDefinitionMapper definitions;
+    private final ServiceDefinitionSqlMapper definitions;
     private final GoodsQueryPort quotes;
 
-    public ServiceProductFactsPortImpl(ServiceGoods services, ServiceDefinitionMapper definitions,
+    public ServiceProductFactsPortImpl(ServiceGoods services, ServiceDefinitionSqlMapper definitions,
             GoodsQueryPort quotes) {
         this.services = services;
         this.definitions = definitions;
