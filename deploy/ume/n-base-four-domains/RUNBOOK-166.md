@@ -1,0 +1,112 @@
+# n_base 上线窗口 · 166 + .61 执行单
+
+代码：`origin/v2` `c35ee58b2`（含 n_base 四域 `dd19eefdc`），合入 `release/166-live-20261117` 后构建。
+库：两个包按顺序 —— [`n-base-merge`](../n-base-merge/README.md)（合库）→ 本包（四域迁移）。
+分工（用户 2026-12-02 定）：**.61 上的 SQL 由用户执行**，每步把输出贴回会话核对后再走下一步；166 应用的停启与配置由会话执行。
+
+## 0 窗口前（不停服）
+
+在 db61 上准备：
+
+```sh
+# 两个包放到 db61（任选目录，下文记作 $KIT）
+KIT=/data0/mysql9/n-base-20261202
+# 本机：scp -r deploy/ume/n-base-merge deploy/ume/n-base-four-domains db61:$KIT/
+
+# DBA 账号写进 [client] 格式的 cnf（不进仓库、不进会话），下文记作 $CNF
+CNF=~/.n-base-dba.cnf
+# mysql9 容器限 2G：大查询会话要用内存临时表，否则会 OOM 重启
+MYSQL="mysql --defaults-extra-file=$CNF --init-command=SET\ SESSION\ internal_tmp_mem_storage_engine=MEMORY"
+
+# 只读预检，不改任何东西，提前跑一次看有没有拦
+$MYSQL < $KIT/n-base-merge/01-preflight.sql
+```
+
+**贴回**：末尾应是 `preflight passed`，以及实时连接与授权名单（名单上的每个应用都要在窗口里改配置）。
+四域预检要在合库之后才能跑，窗口前跑不了。
+
+## 1 停写（会话执行）
+
+先通知 Oscar 会话、等它回复（nearpay-prod 重启会让 ume-breakfast 502 约 40 秒），再停所有连 `n_platform` / `n_common` 的应用，含 near-pay。
+**不止 166**：.61 `n_platform` 也是线上 **.80** 与 pocket 测试实例 **81**（ai-shop-v2-beauty）的主库（商品訂單域会话 2026-12-02 确认）。合库是 `RENAME`，搬完旧库名下就没有这些表 —— .80、81 要么同窗停机并换成含 n_base 的版本，要么窗口推迟到它们也能切。
+**反过来**：`origin/v2` 自 `c35ee58b2` 起含 n_base 代码，从它构建的任何版本（166 / .80 / 81）都只能跑在迁移后的库上。
+
+**用户核对**：
+
+```sh
+$MYSQL -e "SELECT db, user, COUNT(*) FROM information_schema.processlist WHERE db IN ('n_platform','n_common') GROUP BY db, user"
+$MYSQL -e "SELECT COUNT(*) AS leased FROM n_common.sys_outbox_delivery WHERE lease_until > NOW()"
+```
+
+两条都应为空 / 0。
+
+## 2 备份（用户）
+
+```sh
+BK=/data0/mysql9/backups/n-base-$(date -u +%Y%m%dT%H%M%SZ); mkdir -p $BK
+mysqldump --defaults-extra-file=$CNF --single-transaction --routines --triggers --events \
+  --databases n_platform n_common | gzip > $BK/n_platform-n_common.sql.gz
+sha256sum $BK/n_platform-n_common.sql.gz | tee $BK/SHA256SUMS
+gzip -t $BK/n_platform-n_common.sql.gz && echo backup-ok
+```
+
+**贴回**：`backup-ok` 与 SHA-256。
+
+## 3 合库（用户）
+
+```sh
+$MYSQL -e "CREATE DATABASE n_base DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+# 给应用账号授 n_base 的增删改查（账号名取第 0 步名单）
+$MYSQL < $KIT/n-base-merge/01-preflight.sql   # preflight passed
+$MYSQL < $KIT/n-base-merge/02-move.sql        # moved | 97
+```
+
+**贴回**：两条的末尾输出。任何 `Check constraint 'nb_ok_…' is violated` 都停下贴回，不要往下走。
+
+## 4 四域迁移（用户）
+
+```sh
+$MYSQL < $KIT/n-base-four-domains/01-preflight.sql     # preflight passed
+$MYSQL < $KIT/n-base-four-domains/02-migrate.sql       # migrated + 无老板账号的主体清单 + accepting_stores
+$MYSQL < $KIT/n-base-four-domains/05-seed-biz-roles.sql  # seeded
+$MYSQL < $KIT/n-base-four-domains/06-device-binding.sql  # device binding ready
+$MYSQL < $KIT/n-base-four-domains/08-hq-dispatch.sql     # hq dispatch ready
+```
+
+**贴回**：每条的末尾输出，尤其 02 的 `accepting_stores`（冒烟时对数）。
+
+## 5 切换与启动（会话执行）
+
+1. 166 配置：主库 / 具名数据源 URL 改 `n_base`；`platform` 与 `common` 绑同一数据源；`shop.booking.rsv-read.platform-schema=n_base`；商城 mall / foundation 指 `n_base`；near-pay 的 `n_common` 数据源改 `n_base`。改前留旧文件副本。
+2. 部署 `release/166-live-20261117` 构建的新版本（按发布基线：干净构建、只覆盖差异、核对运行 jar 条目）。
+3. 若 166 运营库不跑 Flyway：`V728__ops_customers_brands_menu.sql` 的三条 INSERT 交用户执行。
+
+## 6 冒烟（会话执行，用户看结果）
+
+- 运营：登录与菜单、客户管理 · 门店连锁（连锁 / 品牌页签）、门店列表 `chainNo` 筛选、停业 / 恢复。
+- B 端：登录选店、`GET /biz/store/context` 带 `state` / `chain`、店长权限正常（预置角色有码）、下单。
+- 能接单的门店数 = 第 4 步的 `accepting_stores`：
+
+```sh
+$MYSQL -e "SELECT COUNT(*) FROM n_base.mch_store WHERE accepting_orders=1"
+$MYSQL -e "SELECT db, COUNT(*) FROM information_schema.processlist WHERE db IN ('n_platform','n_common') GROUP BY db"   # 应为空
+```
+
+- 旧路径别名仍通：pocket 现版本的 `GET /biz/store/{storeNo}/categories`、`/biz/stores/{storeNo}/context`。
+
+## 回退
+
+停新版本 → 用户执行：
+
+```sh
+$MYSQL -e "DROP TABLE n_base.mch_device_binding"
+# 08-hq-dispatch.sql 文件头的两句 DROP COLUMN
+$MYSQL < $KIT/n-base-four-domains/09-rollback.sql
+$MYSQL < $KIT/n-base-merge/03-rollback.sql       # rolled back | 97
+```
+
+→ 配置改回 → 启动旧版本。实在不行用第 2 步备份恢复。
+
+## 执行记录
+
+（窗口里逐步填：时间、执行人、输出摘要）
