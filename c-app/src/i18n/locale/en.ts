@@ -586,6 +586,11 @@ export default {
     openNow: "Open",
     closedNow: "Closed now",
     paused: "Temporarily closed",
+    stateClosed: "Closed",
+    stateOffline: "Taken offline",
+    stateDisabled: "Disabled",
+    statePendingOpen: "Opening soon",
+    statePaused: "Paused",
     empty: "No shops in this community yet",
   },
   visited: {

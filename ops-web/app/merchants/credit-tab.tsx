@@ -28,6 +28,7 @@ import { PagedTable } from "@/components/ui/paged-table";
 import { MerchantBrief } from "./authorize-tab";
 import type { MerchantsCopy } from "./copy";
 import { useI18n } from "@/lib/i18n";
+import { storeStateOf } from "@/lib/store-state";
 
 const useTypeMap = (c: MerchantsCopy): StatusMap<ViolationType> => ({
   FAKE_GOODS: { label: c.vtFake, tone: "danger" },
@@ -318,8 +319,9 @@ export function BanTab({ c, canBan }: { c: MerchantsCopy; canBan: boolean }) {
                     onChange={(e) => setForm((p) => ({ ...p, storeNo: e.target.value }))}>
                     <option value="">{c.vlStorePick}</option>
                     {(stores.data?.records ?? []).map((s) => (
-                      // 已被压下的店不再出现在可选项里：重复压一次会抛错，摆出来是在骗人点
-                      <option key={s.storeNo} value={s.storeNo} disabled={s.status === "SUSPENDED"}>
+                      // 已被压下 / 已关店的店不可选：重复压一次会抛错，摆出来是在骗人点
+                      <option key={s.storeNo} value={s.storeNo}
+                        disabled={storeStateOf(s).offline || storeStateOf(s).lifecycle === "CLOSED"}>
                         {s.name} · {s.storeNo}
                       </option>
                     ))}

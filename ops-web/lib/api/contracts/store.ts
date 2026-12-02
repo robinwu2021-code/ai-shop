@@ -29,6 +29,18 @@ export interface StoreApi {
    */
   restoreStore(storeNo: string): Promise<StoreGovern>;
 
+  /**
+   * 运营让门店停业 / 恢复营业（`POST /ops/store/business-state`，门店号在请求体里（09 §0.6 路径不带编号）），必须写原因。
+   * 与强制下线、商家停用是三个独立维度：恢复营业不解除下线。
+   */
+  setStoreBusinessState(storeNo: string, state: "OPEN" | "PAUSED", reason: string): Promise<StoreGovern>;
+
+  /**
+   * 关店（`POST /ops/store/close`，门店号在请求体里），终态，门店号不复用。
+   * 前置检查未完成订单、未完成售后，不过返回 70111，`data.blockers` 列出卡在哪。
+   */
+  closeStore(storeNo: string, reason: string): Promise<StoreGovern>;
+
   listStoreAudits(q?: StoreAuditQ): Promise<Page<StorePageAudit>>;
   /** 审核裁决（P-10.1.2）。**驳回必须带原因**：原因原样进商家 B 端。 */
   decideStoreAudit(auditNo: string, pass: boolean, reason?: string): Promise<StorePageAudit>;

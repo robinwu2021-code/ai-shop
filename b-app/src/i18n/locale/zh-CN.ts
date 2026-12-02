@@ -1608,6 +1608,14 @@ export default {
     todayLine: "今日 {n} 单 · {gmv}",
     switched: "已切换至 {name}",
     disabled: "已停用",
+    stateClosed: "已关店",
+    stateOffline: "已下线",
+    statePendingOpen: "待开业",
+    statePaused: "停业",
+    statePausedOps: "停业 · 运营暂停",
+    statePausedEntityFrozen: "停业 · 主体冻结",
+    stateOpen: "营业中",
+    offlineHint: "门店被平台强制下线，解除只能由平台处理",
     /*
      * 「收不了钱」太口语，且它说的其实是「收款通道尚未开通」。
      * 两者差别不只在语气：通道没开通**不等于**这家店有问题 ——

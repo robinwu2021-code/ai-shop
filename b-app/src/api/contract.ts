@@ -1146,7 +1146,7 @@ export interface MerchantApi extends SalesInvoiceApi,ManagementApi,IssuerApi,Sto
   mCreateStore(payload: StoreEditReq): Promise<Store>;
   mRenameStore(storeNo: string, payload: StoreEditReq): Promise<Store>;
   /** 停用/启用。**默认店不能停用** —— 停掉之后「这个主体的店在哪」就没答案了 */
-  mSetStoreStatus(storeNo: string, active: boolean): Promise<Store>;
+  mSetStoreStatus(storeNo: string, lifecycle: "ACTIVE" | "DISABLED"): Promise<Store>;
   /** 转移默认标。显式动作 —— 勾选式会出现两家默认或零家默认的中间态 */
   mSetDefaultStore(storeNo: string): Promise<Store>;
   /**

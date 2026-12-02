@@ -31,6 +31,7 @@ import { api, ApiError } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { money } from "@shared/utils/money";
+import { storeStateOf } from "@shared/utils/store-state";
 import type { CrossStoreCompare } from "@shared/types";
 import { confirm } from "@ai-shop/ui/prompt";
 
@@ -95,7 +96,7 @@ function demoCompare(window: number): CrossStoreCompare {
       },
       {
         storeNo: "DEMO-3", storeName: String(t("crossStore.demo.s3")),
-        isDefault: false, status: "READONLY",
+        isDefault: false, status: "DISABLED",
         orders: Math.round(37 * k), gmvMinor: Math.round(186_400 * k),
         buyers: Math.round(31 * k), repeatBuyers: Math.round(4 * k),
         // 第三家刻意 0 条：示例态里也要能看到「暂无评价」那个形状
@@ -267,7 +268,7 @@ onShow(load);
         <view class="store__head sh-wrap">
           <text class="txt-strong">{{ s.storeName }}</text>
           <text v-if="s.isDefault" class="txt-caption sh-chip tag">{{ $t("crossStore.default") }}</text>
-          <text v-if="s.status !== 'ACTIVE'" class="txt-caption sh-chip tag">
+          <text v-if="!storeStateOf(s).acceptingOrders" class="txt-caption sh-chip tag">
             {{ $t("crossStore.disabled") }}
           </text>
           <text v-if="s.storeNo === bestStoreNo" class="txt-caption sh-chip sh-chip--solid tag">

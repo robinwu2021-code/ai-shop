@@ -5814,6 +5814,11 @@ components:
         planSuspended:
           type: "boolean"
           description: "这家店的只读**是套餐降级压下来的**，不是店主自己停的。\n\n<p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。"
+        state:
+          anyOf:
+            - "$ref": "#/components/schemas/StoreState"
+            - type: "null"
+          description: "门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。"
         businessMode:
           "$ref": "#/components/schemas/BusinessMode"
           description: "经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。"
@@ -5840,7 +5845,61 @@ components:
         - "ACTIVE"
         - "READONLY"
         - "SUSPENDED"
-      description: "门店状态。READONLY = 已停用（商家自停或方案降级；不再接新单，已有单照常履约）； SUSPENDED = 平台强制下线（只能由平台解除，商家点「启用」无效）。"
+        - "PENDING_OPEN"
+        - "DISABLED"
+        - "CLOSED"
+      description: "门店状态（旧 `status` 字段）。\n\n门店状态三维拆分（TDD-门店状态三维拆分）之后，管理类接口的 `status` = 生命周期 `PENDING_OPEN / ACTIVE / DISABLED / CLOSED`，营业、下线、套餐只读看  {@link  StoreState } ； C 端门户 / 卡片仍给「能不能接单」口径的 `ACTIVE / READONLY`。 `SUSPENDED` 是拆分前的平台强制下线，老后端还会发，保留一版兼容。"
+    StoreState:
+      type: "object"
+      properties:
+        lifecycle:
+          "$ref": "#/components/schemas/StoreLifecycle"
+          description: "生命周期"
+        businessState:
+          "$ref": "#/components/schemas/StoreBusinessState"
+          description: "营业状态"
+        pauseReason:
+          anyOf:
+            - "$ref": "#/components/schemas/StorePauseReason"
+            - type: "null"
+          description: "停业原因；营业时为空"
+        offline:
+          type: "boolean"
+          description: "是否被运营强制下线"
+        planSuspended:
+          type: "boolean"
+          description: "是否被套餐降级压成只读"
+        acceptingOrders:
+          type: "boolean"
+          description: "能否接新单（读 mch_store.accepting_orders，唯一口径）"
+      required:
+        - "lifecycle"
+        - "businessState"
+        - "offline"
+        - "planSuspended"
+        - "acceptingOrders"
+      additionalProperties: false
+      description: "门店状态三维（09-API设计 §0.4）。凡返回门店的接口都带这一块"
+    StoreLifecycle:
+      type: "string"
+      enum:
+        - "PENDING_OPEN"
+        - "ACTIVE"
+        - "DISABLED"
+        - "CLOSED"
+      description: "门店生命周期：待开业 / 在用 / 商家停用 / 已关店（终态）"
+    StoreBusinessState:
+      type: "string"
+      enum:
+        - "OPEN"
+        - "PAUSED"
+      description: "营业：营业 / 停业"
+    StorePauseReason:
+      type: "string"
+      enum:
+        - "OPS"
+        - "ENTITY_FROZEN"
+      description: "停业原因：运营 / 主体冻结"
     BusinessMode:
       type: "string"
       enum:
@@ -6591,7 +6650,12 @@ components:
           description: "是否默认店。**一个主体恰好一家**，界面上要标出来"
         status:
           "$ref": "#/components/schemas/StoreStatus"
-          description: "ACTIVE 正常营业 / READONLY 已停用。停用的店仍在列表里 —— 看不见会被当成「店被删了」"
+          description: "生命周期（旧口径 ACTIVE / READONLY）。停用的店仍在列表里 —— 看不见会被当成「店被删了」"
+        state:
+          anyOf:
+            - "$ref": "#/components/schemas/StoreState"
+            - type: "null"
+          description: "门店状态三维（09 §0.4）；老后端不发"
         todayOrders:
           type: "number"
           description: "今日订单数（自然日，按市场本地时区切分）"
@@ -9424,6 +9488,11 @@ components:
             - "boolean"
             - "null"
           description: "是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」"
+        state:
+          anyOf:
+            - "$ref": "#/components/schemas/StoreState"
+            - type: "null"
+          description: "门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推"
       required:
         - "announcement"
         - "openHours"
@@ -9730,6 +9799,11 @@ components:
         status:
           "$ref": "#/components/schemas/StoreStatus"
           description: "READONLY 只会出现在「我的店」里（压淡显示），附近不列"
+        state:
+          anyOf:
+            - "$ref": "#/components/schemas/StoreState"
+            - type: "null"
+          description: "门店状态三维（09 §0.4）；老后端不发，端上按 status 判"
         openNow:
           type:
             - "boolean"

@@ -8,6 +8,7 @@ import { ApiError } from "@shared/net/http-client";
 import type { ScopeParseResult, Store } from "@shared/types";
 import { STORAGE } from "@shared/utils/constants";
 import { money } from "@shared/utils/money";
+import { storeStateOf } from "@shared/utils/store-state";
 import {
   MOCK_TIERS,
   SENSITIVE_WORDS,
@@ -427,11 +428,12 @@ export const storeMock: Pick<MerchantApi,
     return delay({ ...s });
   },
 
-  async mSetStoreStatus(storeNo, active) {
+  async mSetStoreStatus(storeNo, lifecycle) {
     const s = requireStore(storeNo);
     // 默认店不能停用 —— 停掉之后「这个主体的店在哪」就没有答案了
-    if (!active && s.isDefault) throw new Error("默认店不能停用，请先把默认标转给别家");
-    s.status = active ? "ACTIVE" : "READONLY";
+    if (lifecycle === "DISABLED" && s.isDefault) throw new Error("默认店不能停用，请先把默认标转给别家");
+    s.status = lifecycle;
+    s.state = { ...storeStateOf(s), lifecycle, acceptingOrders: lifecycle === "ACTIVE" && !s.planSuspended };
     persist();
     return delay({ ...s });
   },

@@ -4,6 +4,17 @@ import { MIN_ENABLED_SECTIONS } from "@/lib/constants";
 import type { StoreApi } from "../contracts/store";
 import { fail, notFound } from "@/lib/biz-error";
 import { wait } from "./_wait";
+import { storeStateOf } from "@/lib/store-state";
+import { ApiError } from "../error";
+import type { StoreGovern, StoreState } from "@/lib/types";
+
+/** 改一维、重算「能否接单」—— 与后端生成列同一个式子 */
+function patchState(s: StoreGovern, patch: Partial<StoreState>) {
+  const next = { ...storeStateOf(s), ...patch };
+  next.acceptingOrders = next.lifecycle === "ACTIVE" && next.businessState === "OPEN" && !next.offline && !next.planSuspended;
+  s.state = next;
+  s.status = next.lifecycle;
+}
 
 /**
  * 这家主体覆盖该社区吗（P-11.2.1b）。
@@ -47,6 +58,10 @@ export const storeMock: StoreApi = {
       db.paginate(db.stores, q.page, q.size, (s) =>
         db.eqHit(q.merchantNo, s.merchantNo) &&
         db.eqHit(q.status, s.status) &&
+        db.eqHit(q.lifecycle, storeStateOf(s).lifecycle) &&
+        db.eqHit(q.businessState, storeStateOf(s).businessState) &&
+        (q.offline == null || storeStateOf(s).offline === q.offline) &&
+        (q.acceptingOrders == null || storeStateOf(s).acceptingOrders === q.acceptingOrders) &&
         db.eqHit(q.businessMode, s.businessMode) &&
         // 社区维与真后端同口径：覆盖关系挂在**主体**上，门店跟着它的主体走
         coversCommunity(s.merchantNo, q.communityNo) &&
@@ -121,10 +136,37 @@ export const storeMock: StoreApi = {
      * 平台替他开等于替他做经营决定，而他下一分钟就会再关一次。
      * mock 也拦：不拦的话页面会给每家店都摆一个「解除下线」按钮。
      */
-    if (s.status !== "SUSPENDED") {
+    if (!storeStateOf(s).offline) {
       fail("只有被平台强制下线的门店可以解除，商家自助停用的店由商家自己开回来", "Only a store the platform forced offline can be restored — one the merchant paused reopens on their side");
     }
-    s.status = "ACTIVE";
+    // 只清下线这一维：停业、商家停用各管各的
+    patchState(s, { offline: false });
+    s.offlineViolationNo = null;
+    return wait(s, 400);
+  },
+
+  setStoreBusinessState: async (storeNo, state, reason) => {
+    const s = db.stores.find((x) => x.storeNo === storeNo);
+    if (!s) notFound("门店", "Store", storeNo);
+    if (!reason?.trim()) fail("停业 / 恢复营业要写原因", "A reason is required to pause or resume a store");
+    const st = storeStateOf(s);
+    if (st.lifecycle === "CLOSED") fail("已关店的门店不能再改营业状态", "A closed store cannot change business state");
+    if (st.businessState === state) fail("门店已经是这个营业状态", "The store is already in that business state");
+    patchState(s, { businessState: state, pauseReason: state === "PAUSED" ? "OPS" : null });
+    s.pausedAt = state === "PAUSED" ? Date.now() : null;
+    return wait(s, 400);
+  },
+
+  closeStore: async (storeNo, reason) => {
+    const s = db.stores.find((x) => x.storeNo === storeNo);
+    if (!s) notFound("门店", "Store", storeNo);
+    if (!reason?.trim()) fail("关店要写原因", "A reason is required to close a store");
+    if (storeStateOf(s).lifecycle === "CLOSED") fail("门店已关店", "The store is already closed");
+    // mock 里在营业的店都当作还有未完成订单 —— 让「前置检查不过」这条路径看得见
+    if (storeStateOf(s).acceptingOrders) {
+      throw new ApiError(70111, "门店还有未完成订单或售后，不能关店", { blockers: [{ type: "OPEN_ORDERS", count: 3 }] });
+    }
+    patchState(s, { lifecycle: "CLOSED" });
     return wait(s, 400);
   },
 

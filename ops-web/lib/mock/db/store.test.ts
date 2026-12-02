@@ -61,8 +61,8 @@ describe("获客漏斗（P-10.1.4）", () => {
 describe("门店档案（P-11.2.1）", () => {
   it("检索含停用与强制下线的店 —— 治理视角更不能看不见", async () => {
     const page = await storeMock.listStores({ size: 100 });
-    expect(page.records.map((s) => s.status)).toContain("SUSPENDED");
-    expect(page.records.map((s) => s.status)).toContain("READONLY");
+    expect(page.records.some((s) => s.state?.offline)).toBe(true);
+    expect(page.records.map((s) => s.status)).toContain("DISABLED");
   });
 
   it("按主体筛只出这家的店", async () => {
@@ -87,6 +87,39 @@ describe("门店档案（P-11.2.1）", () => {
   it("解除下线真落库（重新读回来是 ACTIVE，不是只改了返回值）", async () => {
     await storeMock.restoreStore("ST003");
     expect((await storeMock.getStore("ST003")).store.status).toBe("ACTIVE");
+  });
+
+  it("★ 解除下线只清下线这一维：停业着的店解除后仍停业", async () => {
+    stores.find((s) => s.storeNo === "ST003")!.state!.businessState = "PAUSED";
+    const s = await storeMock.restoreStore("ST003");
+    expect(s.state?.offline).toBe(false);
+    expect(s.state?.businessState).toBe("PAUSED");
+    expect(s.state?.acceptingOrders).toBe(false);
+    expect(s.offlineViolationNo).toBeNull();
+  });
+
+  it("按三维筛：下线 / 能接单", async () => {
+    const off = await storeMock.listStores({ offline: true, size: 100 });
+    expect(off.records.map((s) => s.storeNo)).toEqual(["ST003"]);
+    const ok = await storeMock.listStores({ acceptingOrders: true, size: 100 });
+    expect(ok.records.every((s) => s.state?.acceptingOrders)).toBe(true);
+  });
+
+  it("★ 停业要写原因；停业后不能接单，恢复营业后能", async () => {
+    await expect(storeMock.setStoreBusinessState("ST001", "PAUSED", " ")).rejects.toThrow(/原因/);
+    const paused = await storeMock.setStoreBusinessState("ST001", "PAUSED", "食安抽检");
+    expect(paused.state).toMatchObject({ businessState: "PAUSED", pauseReason: "OPS", acceptingOrders: false });
+    const open = await storeMock.setStoreBusinessState("ST001", "OPEN", "整改完成");
+    expect(open.state).toMatchObject({ businessState: "OPEN", pauseReason: null, acceptingOrders: true });
+  });
+
+  it("★ 关店前置检查不过返回清单；停用的店可关，关后是终态", async () => {
+    await expect(storeMock.closeStore("ST001", "退出平台")).rejects.toMatchObject({
+      code: 70111, data: { blockers: [{ type: "OPEN_ORDERS", count: 3 }] },
+    });
+    const closed = await storeMock.closeStore("ST004", "退出平台");
+    expect(closed.status).toBe("CLOSED");
+    await expect(storeMock.setStoreBusinessState("ST004", "PAUSED", "x")).rejects.toThrow(/关店/);
   });
 
   it("★ 详情带回覆盖社区/取货点/扫码数；没挂取货点的店是空数组，不是查不到", async () => {

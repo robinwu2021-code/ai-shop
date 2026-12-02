@@ -28,6 +28,7 @@ import { money } from "@shared/utils/money";
 import type { CrossStoreOverview, MerchantPlan, PaymentApplyment, Store } from "@shared/types";
 import { confirm, prompt } from "@ai-shop/ui/prompt";
 import { slugSuggest } from "@/utils/slug";
+import { storeCanToggle, storeStateLabel, storeStateOf } from "@shared/utils/store-state";
 
 /**
  * 门店额度用尽（后端 `ErrorCode.STORE_QUOTA_EXCEEDED`）。
@@ -244,7 +245,43 @@ async function rename(s: Store) {
 
 /** 停用是「不再接新单」，已有的单照常履约 —— 文案要说清，否则没人敢点 */
 function toggleStatus(s: Store) {
-  run(() => api.mSetStoreStatus(s.storeNo, s.status !== "ACTIVE"));
+  run(() => api.mSetStoreStatus(s.storeNo, storeStateOf(s).lifecycle === "ACTIVE" ? "DISABLED" : "ACTIVE"));
+}
+
+/** 生命周期在用 —— 启停按钮按它决定说「停用」还是「启用」 */
+function lifecycleActive(s: Store) {
+  return storeStateOf(s).lifecycle === "ACTIVE";
+}
+
+/** 能不能接新单（后端 accepting_orders 一处口径）；设默认店、切店都要它 */
+function accepting(s: Store) {
+  return storeStateOf(s).acceptingOrders;
+}
+
+/**
+ * 门店状态标签（TDD-门店状态三维拆分）：已关店 → 已下线 → 已停用 → 待开业 → 停业 → 套餐只读，
+ * 营业中不出标签。套餐只读给红：下一步是续费，不是点启用。
+ */
+function stateChip(s: Store): { text: string; danger: boolean } | null {
+  const st = storeStateOf(s);
+  switch (storeStateLabel(st)) {
+    case "CLOSED": return { text: String(t("stores.stateClosed")), danger: true };
+    case "OFFLINE": return { text: String(t("stores.stateOffline")), danger: true };
+    case "DISABLED": return { text: String(t("stores.disabled")), danger: false };
+    case "PENDING_OPEN": return { text: String(t("stores.statePendingOpen")), danger: false };
+    case "PAUSED": return {
+      text: String(t(st.pauseReason === "ENTITY_FROZEN" ? "stores.statePausedEntityFrozen"
+        : st.pauseReason === "OPS" ? "stores.statePausedOps" : "stores.statePaused")),
+      danger: true,
+    };
+    case "PLAN_SUSPENDED": return { text: String(t("stores.planSuspended")), danger: true };
+    default: return null;
+  }
+}
+
+/** 启停按钮：只在 在用 ↔ 停用 之间；被下线、已关店、待开业的店商家自己动不了 */
+function canToggle(s: Store) {
+  return !s.isDefault && storeCanToggle(storeStateOf(s));
 }
 
 function makeDefault(s: Store) {
@@ -278,7 +315,7 @@ async function switchTo(s: Store) {
  * 右下角那句提示）。散在模板里写三遍，迟早有一处忘了改。
  */
 function canSwitchTo(s: Store) {
-  return s.storeNo !== merchant.storeNo && s.status === "ACTIVE";
+  return s.storeNo !== merchant.storeNo && accepting(s);
 }
 
 /**
@@ -301,7 +338,7 @@ function onCardTap(s: Store) {
  * 留一个空的带上边框的行，等于凭空多一条横线。
  */
 function hasActs(s: Store) {
-  return canSwitchTo(s) || s.planSuspended || !s.isDefault;
+  return canSwitchTo(s) || storeStateOf(s).planSuspended || canToggle(s) || (!s.isDefault && accepting(s));
 }
 
 /**
@@ -399,8 +436,9 @@ function pickPayment(s: Store, payMerchantNo?: string) {
             平台压的要补缴/升档，自己停的点一下启用就开。
             不分开的表现是店主反复点那个对降级店无效的「启用」。
           -->
-          <text v-if="s.planSuspended" class="sh-chip sh-chip--danger">{{ $t("stores.planSuspended") }}</text>
-          <text v-else-if="s.status !== 'ACTIVE'" class="sh-chip">{{ $t("stores.disabled") }}</text>
+          <text v-if="stateChip(s)" class="sh-chip" :class="{ 'sh-chip--danger': stateChip(s)?.danger }">
+            {{ stateChip(s)?.text }}
+          </text>
           <!--
             ★ **归集商户不显示这一条。** 钱先进平台户、再由平台结算给他，
             他压根不走自己的收款通道 —— 而 `payReady` 读的就是通道进件状态。
@@ -511,7 +549,7 @@ function pickPayment(s: Store, payMerchantNo?: string) {
         不拦住冒泡的话，点「停用」会**顺带把当前店切过去**。
       -->
       <view v-if="hasActs(s)" class="acts sh-row">
-        <text v-if="!s.isDefault && s.status === 'ACTIVE'" class="sh-link" @tap.stop="makeDefault(s)">
+        <text v-if="!s.isDefault && accepting(s)" class="sh-link" @tap.stop="makeDefault(s)">
           {{ $t("stores.setDefault") }}
         </text>
         <!-- 默认店没有停用入口：后端也会拒，但按钮就不该出现在那儿 -->
@@ -519,9 +557,9 @@ function pickPayment(s: Store, payMerchantNo?: string) {
           降级压下的店**不给「启用」按钮**：点了后端也不会放行（额度还是不够），
           而一个点了没反应的按钮比没有按钮更让人困惑。给的是「去看套餐」。
         -->
-        <text v-if="s.planSuspended" class="sh-link" @tap.stop="goPlan">{{ $t("stores.planSuspendedAct") }}</text>
-        <text v-else-if="!s.isDefault" class="sh-link" @tap.stop="toggleStatus(s)">
-          {{ s.status === "ACTIVE" ? $t("common.disable") : $t("common.enable") }}
+        <text v-if="storeStateOf(s).planSuspended && lifecycleActive(s)" class="sh-link" @tap.stop="goPlan">{{ $t("stores.planSuspendedAct") }}</text>
+        <text v-else-if="canToggle(s)" class="sh-link" @tap.stop="toggleStatus(s)">
+          {{ lifecycleActive(s) ? $t("common.disable") : $t("common.enable") }}
         </text>
         <text v-if="canSwitchTo(s)" class="txt-caption acts__hint">{{ $t("stores.switchTo") }} ›</text>
       </view>

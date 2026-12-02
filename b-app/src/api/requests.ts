@@ -1,4 +1,4 @@
-import type {CurrencyCode} from "@shared/types";
+import type {CurrencyCode, StoreLifecycle} from "@shared/types";
 import type { PayStoreMethodMode } from "./pay";
 // B 端请求类型（wire contract）—— **入参的唯一真源**。
 //
@@ -729,6 +729,12 @@ export interface StoreEditReq {
 export interface SetActiveReq {
   /** true 启用 / false 停用 */
   active: boolean;
+}
+
+/** 门店启用 / 停用：只动生命周期（TDD-门店状态三维拆分）。关店只能运营端做 */
+export interface SetStoreLifecycleReq {
+  /** 只收 ACTIVE 启用 / DISABLED 停用；PENDING_OPEN、CLOSED 后端拒 */
+  lifecycle: StoreLifecycle;
 }
 
 /** 换门店收款号。**不传或传空 = 回到主体默认号**，这是合法操作不是清空错误 */

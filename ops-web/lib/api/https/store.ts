@@ -13,6 +13,9 @@ export const storeHttp: StoreApi = {
   getStore: (storeNo) => client.get(`/ops/stores/${storeNo}`),
   getStoreStats: (storeNo) => client.get(`/ops/stores/${storeNo}/stats`),
   restoreStore: (storeNo) => client.post(`/ops/stores/${storeNo}/restore`),
+  setStoreBusinessState: (storeNo, state, reason) =>
+    client.post("/ops/store/business-state", { storeNo, state, reason }),
+  closeStore: (storeNo, reason) => client.post("/ops/store/close", { storeNo, reason }),
 
   listStoreAudits: (q) => client.get("/ops/stores/audits", q),
   decideStoreAudit: (auditNo, pass, reason) => client.post(`/ops/stores/audits/${auditNo}/decide`, { pass, reason }),

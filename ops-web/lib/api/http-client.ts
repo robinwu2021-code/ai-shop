@@ -117,7 +117,7 @@ async function req<T>(base: string, path: string, init?: RequestInit): Promise<T
   if (!r.ok || (body.code !== undefined && body.code !== 0)) {
     // 后端已本地化 msg 优先；否则用状态码映射的 i18n 文案
     const msg = body.msg || translate(curLocale(), statusKey(r.status));
-    throw new ApiError(body.code ?? r.status, msg);
+    throw new ApiError(body.code ?? r.status, msg, body.data ?? undefined);
   }
   return body.data as T;
 }

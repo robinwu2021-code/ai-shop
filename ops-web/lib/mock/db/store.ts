@@ -98,13 +98,14 @@ export const storeTemplates: import("@/lib/types").StoreTemplate[] = [
  *   · ST001 默认店 + 自营 + 无专属收款号（走主体默认号）
  *   · ST002 第三方 + 有专属收款号
  *   · ST003 **平台强制下线** —— 「解除下线」这个动作唯一能验到的样本
- *   · ST004 商家自助停用 —— 用来验「READONLY 解不了」（那是商家自己关的）
+ *   · ST004 商家自助停用 —— 用来验「DISABLED 解不了」（那是商家自己关的）
  */
 export const stores: import("@/lib/types").StoreGovern[] = [
   {
     storeNo: "ST001", name: "张记粮油·文三路店", address: "杭州市西湖区文三路 122 号",
     merchantNo: "M901", merchantName: "阿姨家的菜摊",
     isDefault: true, status: "ACTIVE", businessMode: "SELF_OPERATED",
+    state: { lifecycle: "ACTIVE", businessState: "OPEN", pauseReason: null, offline: false, planSuspended: false, acceptingOrders: true },
     // null = 用主体默认收款号，**不是「没配」** —— 页面要显示成前者
     payMerchantNo: null,
     // 有评价的那家：rating 是 ×10 的整数
@@ -117,6 +118,7 @@ export const stores: import("@/lib/types").StoreGovern[] = [
     storeNo: "ST002", name: "张记粮油·古荡店", address: "杭州市西湖区古荡新村 3 幢",
     merchantNo: "M901", merchantName: "阿姨家的菜摊",
     isDefault: false, status: "ACTIVE", businessMode: "THIRD_PARTY",
+    state: { lifecycle: "ACTIVE", businessState: "OPEN", pauseReason: null, offline: false, planSuspended: false, acceptingOrders: true },
     payMerchantNo: "PM_M901_DEFAULT",
     rating: 42, ratingCount: 31,
     announcement: "", openHours: "07:00-20:30",
@@ -126,7 +128,10 @@ export const stores: import("@/lib/types").StoreGovern[] = [
   {
     storeNo: "ST003", name: "夜市烧烤·凤起路店", address: "杭州市下城区凤起路 88 号",
     merchantNo: "M906", merchantName: "夜市烧烤（停业整改）",
-    isDefault: true, status: "SUSPENDED", businessMode: "THIRD_PARTY",
+    // 三维拆分后：生命周期仍是在用，下线挂在违规记录上
+    isDefault: true, status: "ACTIVE", businessMode: "THIRD_PARTY",
+    state: { lifecycle: "ACTIVE", businessState: "OPEN", pauseReason: null, offline: true, planSuspended: false, acceptingOrders: false },
+    offlineViolationNo: "VL900",
     payMerchantNo: "PM_M906_DEFAULT",
     // ★ 新店：ratingCount = 0 是「暂无评价」，不是 0 分 —— 页面按条数判空
     rating: null, ratingCount: 0,
@@ -137,7 +142,8 @@ export const stores: import("@/lib/types").StoreGovern[] = [
   {
     storeNo: "ST004", name: "邻家便利·阳光里店", address: "杭州市拱墅区阳光里 1 号商铺",
     merchantNo: "M903", merchantName: "邻家便利",
-    isDefault: true, status: "READONLY", businessMode: "THIRD_PARTY",
+    isDefault: true, status: "DISABLED", businessMode: "THIRD_PARTY",
+    state: { lifecycle: "DISABLED", businessState: "OPEN", pauseReason: null, offline: false, planSuspended: false, acceptingOrders: false },
     payMerchantNo: null,
     rating: 39, ratingCount: 7,
     announcement: "店主外出，暂停接单三天。", openHours: "08:00-22:00",

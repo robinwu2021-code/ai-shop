@@ -8,13 +8,35 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { distance, isoDate } from "@shared/utils/format";
 import type { StoreCard } from "@shared/types";
+import { storeStateLabel } from "@shared/utils/store-state";
 
 const props = defineProps<{ store: StoreCard }>();
 defineEmits<{ (e: "tap"): void }>();
 
 const { t } = useI18n();
 
-const paused = computed(() => props.store.status === "READONLY");
+/**
+ * 不能接新单就压淡（TDD-门店状态三维拆分）。有 `state` 只认 `acceptingOrders`；
+ * 老后端只发 status —— READONLY / SUSPENDED / DISABLED / CLOSED 都算。
+ */
+const NOT_ACCEPTING = ["READONLY", "SUSPENDED", "DISABLED", "CLOSED", "PENDING_OPEN"];
+const paused = computed(() => props.store.state
+  ? props.store.state.acceptingOrders === false
+  : NOT_ACCEPTING.includes(props.store.status));
+
+/** 压淡时说清是哪一种：已关店 → 已下线 → 已停用 → 待开业 → 停业 → 其余（含套餐只读）都叫暂停营业 */
+const pausedText = computed(() => {
+  const st = props.store.state;
+  if (!st) return String(t(props.store.status === "CLOSED" ? "shops.stateClosed" : "shops.paused"));
+  switch (storeStateLabel(st)) {
+    case "CLOSED": return String(t("shops.stateClosed"));
+    case "OFFLINE": return String(t("shops.stateOffline"));
+    case "DISABLED": return String(t("shops.stateDisabled"));
+    case "PENDING_OPEN": return String(t("shops.statePendingOpen"));
+    case "PAUSED": return String(t("shops.statePaused"));
+    default: return String(t("shops.paused"));
+  }
+});
 
 /** 为什么在「我的店」里：买过的说次数，没买过的说怎么来的。「附近」那一段没有这一行 */
 const relText = computed(() => {
@@ -31,7 +53,7 @@ const relText = computed(() => {
 /** 营业状态 · 营业时间。认不出营业时间（openNow 为空）就只写营业时间，不猜开没开 */
 const statusText = computed(() => {
   const s = props.store;
-  if (paused.value) return String(t("shops.paused"));
+  if (paused.value) return pausedText.value;
   const parts: string[] = [];
   if (s.openNow === true) parts.push(String(t("shops.openNow")));
   if (s.openNow === false) parts.push(String(t("shops.closedNow")));

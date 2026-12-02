@@ -582,7 +582,17 @@ export const ENUM_REGISTRY: EnumEntry[] = [
     // 而这家店**还在，只是不接单** —— 商品页照常可看、历史单照常售后，
     // 只有下单入口关着。用 CLOSED 的话运营会以为它已经不存在了
     // PENDING_OPEN 表示主体已建、门店尚未获准开业；PENDING 无法区分其他审核流程。
-    words: ["READONLY", "PENDING_OPEN"] },
+    // 2026-12-02 门店状态三维拆分：status 改为生命周期 PENDING_OPEN/ACTIVE/DISABLED/CLOSED，
+    // READONLY/SUSPENDED 是老后端的值，保留一版。DISABLED = 商家停用（与员工 StaffStatus 同一个词）
+    words: ["READONLY", "PENDING_OPEN", "DISABLED"] },
+  { decl: "ops-web:StoreLifecycle", dom: "merchant", shape: "STATUS", verdict: "OK", words: ["PENDING_OPEN", "DISABLED"],
+    note: "门店生命周期（TDD-门店状态三维拆分），= mch_store.status 的新取值；与 shared:StoreLifecycle 同义（ops-web 不引 shared）" },
+  { decl: "ops-web:StoreBusinessState", dom: "merchant", shape: "STATUS", verdict: "OK", words: ["OPEN"],
+    note: "门店营业维度 mch_store.business_state；停业是运营动作，与生命周期、下线正交" },
+  { decl: "ops-web:StorePauseReason", dom: "merchant", shape: "CLASS", verdict: "OK",
+    note: "mch_store.pause_reason：OPS 运营停业 / ENTITY_FROZEN 主体冻结级联" },
+  { decl: "ops-web:StoreStateLabel", dom: "merchant", shape: "CLASS", verdict: "OK",
+    note: "端上展示标签，由三维按优先级合成（lib/store-state.ts），不上线、后端不发" },
   { decl: "ops-web:SectionKey", dom: "store", shape: "CLASS", verdict: "PLANNED",
     note: "门店装修版块键，后端 featured 只存商品列表，没有版块概念" },
   { decl: "c-app:HttpMethod", dom: "infra", shape: "CLASS", verdict: "OK",
@@ -697,7 +707,17 @@ export const ENUM_REGISTRY: EnumEntry[] = [
   // 害处在改的时候：下一个人改了其中一条的 verdict / words，另一条原样留着，
   // 而登记表的全部价值就是「这一条现在是什么状态」只有一个答案。
   { decl: "shared:StoreStatus", dom: "merchant", shape: "STATUS", verdict: "OK",
-    words: ["READONLY"] },
+    // 2026-12-02 门店状态三维拆分：管理类接口 status = 生命周期（PENDING_OPEN/ACTIVE/DISABLED/CLOSED）；
+    // C 端门户 / 卡片仍是能否接单口径 ACTIVE/READONLY；SUSPENDED 是老后端的强制下线，保留一版
+    words: ["READONLY", "PENDING_OPEN", "DISABLED"] },
+  { decl: "shared:StoreLifecycle", dom: "merchant", shape: "STATUS", verdict: "OK", words: ["PENDING_OPEN", "DISABLED"],
+    note: "门店生命周期（TDD-门店状态三维拆分；09 §0.4 state.lifecycle）" },
+  { decl: "shared:StoreBusinessState", dom: "merchant", shape: "STATUS", verdict: "OK", words: ["OPEN"],
+    note: "门店营业维度 state.businessState；本期只有运营端能改" },
+  { decl: "shared:StorePauseReason", dom: "merchant", shape: "CLASS", verdict: "OK",
+    note: "state.pauseReason：OPS 运营停业 / ENTITY_FROZEN 主体冻结级联" },
+  { decl: "shared:StoreStateLabel", dom: "merchant", shape: "CLASS", verdict: "OK",
+    note: "端上展示标签，由三维按优先级合成（utils/store-state.ts），后端不发" },
   { decl: "shared:StaffStatus", dom: "merchant", shape: "STATUS", verdict: "OK",
     words: ["DISABLED"] },
   { decl: "shared:StaffRole", dom: "merchant", shape: "CLASS", verdict: "OK" },

@@ -20,7 +20,10 @@ import { fill } from "@/lib/use-copy";
 import { useCan } from "@/lib/use-can";
 import { usePaging } from "@/lib/use-paging";
 import { fmtTime, money } from "@/lib/utils";
-import type { Order, StoreGovern, StoreGovernStatus, StoreStats } from "@/lib/types";
+import type { Order, StoreGovern, StoreStats } from "@/lib/types";
+import { closeBlockersOf, storeStateLabel, storeStateOf, type StoreCloseBlocker, type StoreStateLabel } from "@/lib/store-state";
+import { isApiError } from "@/lib/api/error";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Column } from "@/components/ui/data-table";
@@ -41,15 +44,35 @@ import { STORE_REVIEW_COPY } from "./operational-review-copy";
 import { OperationalReview } from "./operational-review";
 
 /**
- * 三档状态**不能压成「营业 / 停业」两档**：
- * READONLY 是商家自己关的，SUSPENDED 是平台压下的 —— 运营对这两者要做的事相反。
+ * 门店状态三维（TDD-门店状态三维拆分）合成一个展示标签，**不能压成「营业 / 停业」两档**：
+ * 商家停用是商家自己关的，强制下线与停业是平台压下的 —— 运营对这几种要做的事不同。
+ * 优先级：已关店 → 已下线 → 商家停用 → 待开业 → 停业 → 套餐只读 → 营业中。
  */
-const useStatusMap = (c: Copy, pending: string): StatusMap<StoreGovernStatus> => ({
+const useStatusMap = (c: Copy, pending: string): StatusMap<StoreStateLabel> => ({
+  OPEN: { label: c.stStatusActive, tone: "success" },
   PENDING_OPEN: { label: pending, tone: "warning" },
-  ACTIVE: { label: c.stStatusActive, tone: "success" },
-  READONLY: { label: c.stStatusReadonly, tone: "muted" },
-  SUSPENDED: { label: c.stStatusSuspended, tone: "danger" },
+  PAUSED: { label: c.stStatusPaused, tone: "warning" },
+  PLAN_SUSPENDED: { label: c.stStatusPlan, tone: "muted" },
+  DISABLED: { label: c.stStatusDisabled, tone: "muted" },
+  OFFLINE: { label: c.stStatusSuspended, tone: "danger" },
+  CLOSED: { label: c.stStatusClosed, tone: "muted" },
 });
+
+/** 列表与详情里的状态徽标：停业带上原因（运营暂停 / 主体冻结） */
+function StoreStateBadge({ c, map, store }: { c: Copy; map: StatusMap<StoreStateLabel>; store: StoreGovern }) {
+  const st = storeStateOf(store);
+  const label = storeStateLabel(st);
+  if (label === "PAUSED" && st.pauseReason) {
+    const text = st.pauseReason === "ENTITY_FROZEN" ? c.stStatusPausedFrozen : c.stStatusPausedOps;
+    return <StatusBadge map={{ ...map, PAUSED: { ...map.PAUSED, label: text } }} value={label} />;
+  }
+  return <StatusBadge map={map} value={label} />;
+}
+
+const blockerText = (c: Copy, b: StoreCloseBlocker) =>
+  b.type === "OPEN_ORDERS" ? fill(c.stBlockerOpenOrders, { n: b.count })
+    : b.type === "OPEN_AFTER_SALES" ? fill(c.stBlockerAfterSales, { n: b.count })
+      : fill(c.stBlockerOther, { type: b.type, n: b.count });
 
 const MODE_OPTIONS = (c: Copy) => [
   { value: "SELF_OPERATED", label: c.stModeSelf },
@@ -64,7 +87,10 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
   const modeOptions = MODE_OPTIONS(c);
 
   const [keyword, setKeyword] = useState("");
-  const [status, setStatus] = useState("");
+  const [lifecycle, setLifecycle] = useState("");
+  const [businessState, setBusinessState] = useState("");
+  const [offline, setOffline] = useState("");
+  const [accepting, setAccepting] = useState("");
   const [businessMode, setBusinessMode] = useState("");
   /*
    * 主体号可以由 URL 带进来（商家详情里的「看这家的门店」跳过来，P-11.2.1a）。
@@ -82,7 +108,12 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
 
   const canBan = allow("merchant:merchant:ban");
 
-  const q = { keyword, status, businessMode, merchantNo, page, size , communityNo: communityNo || undefined };
+  const q = {
+    keyword, businessMode, merchantNo, page, size, communityNo: communityNo || undefined,
+    lifecycle: lifecycle || undefined, businessState: businessState || undefined,
+    offline: offline ? offline === "true" : undefined,
+    acceptingOrders: accepting ? accepting === "true" : undefined,
+  };
   const list = useQuery({ queryKey: ["stores-govern", q], queryFn: () => api.listStores(q) });
 
   /*
@@ -123,6 +154,42 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
     },
   });
 
+  /*
+   * 停业 / 恢复营业 / 关店（O-D2-10/11/14）：都要写原因，弹窗自己跑完。
+   * 关店前置检查不过时后端回 70111 + 清单，留在抽屉里让运营看到卡在哪。
+   */
+  const { confirm, dialog } = useConfirm();
+  const [blockers, setBlockers] = useState<StoreCloseBlocker[]>([]);
+  const afterWrite = (s: StoreGovern, toast: string) => {
+    qc.invalidateQueries({ queryKey: ["stores-govern"] });
+    setCurrent(s);
+    notify.success(toast);
+  };
+  const pauseOrResume = (s: StoreGovern) => {
+    const paused = storeStateOf(s).businessState === "PAUSED";
+    void confirm({
+      title: paused ? c.stResumeTitle : c.stPauseTitle,
+      danger: !paused, requireReason: true, reasonHint: c.stReasonPh,
+      action: async (reason) => afterWrite(
+        await api.setStoreBusinessState(s.storeNo, paused ? "OPEN" : "PAUSED", reason),
+        paused ? c.stToastResumed : c.stToastPaused),
+    });
+  };
+  const close = (s: StoreGovern) => {
+    setBlockers([]);
+    void confirm({
+      title: c.stCloseTitle, desc: c.stCloseHint, danger: true, requireReason: true, reasonHint: c.stReasonPh,
+      action: async (reason) => {
+        try {
+          afterWrite(await api.closeStore(s.storeNo, reason), c.stToastClosed);
+        } catch (e) {
+          if (isApiError(e)) setBlockers(closeBlockersOf(e.data));
+          throw e;
+        }
+      },
+    });
+  };
+
   const columns: Column<StoreGovern>[] = [
     { header: c.stColNo, cell: (s) => <IdCell value={s.storeNo} />, numeric: true, align: "start" },
     {
@@ -135,7 +202,7 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
       ),
     },
     { header: c.stColMerchant, cell: (s) => s.merchantName },
-    { header: c.stColStatus, cell: (s) => <StatusBadge map={statusMap} value={s.status} /> },
+    { header: c.stColStatus, cell: (s) => <StoreStateBadge c={c} map={statusMap} store={s} /> },
     {
       header: c.stColMode,
       cell: (s) => (s.businessMode === "SELF_OPERATED"
@@ -167,9 +234,31 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
           className="w-52" aria-label={c.stFilterMerchant} placeholder={c.stFilterMerchantPh}
           value={merchantNo} onChange={(v) => { setMerchantNo(v); setPage(1); }}
         />
+        {/* 三维各一个筛选：合成一个「状态」筛不出「下线且停业」这种组合 */}
         <FilterSelect
-          aria-label={c.stFilterStatus} value={status} allLabel={c.stFilterStatusAll}
-          options={statusMap} onChange={(v) => { setStatus(v); setPage(1); }}
+          aria-label={c.stFilterLifecycle} value={lifecycle} allLabel={c.stFilterLifecycleAll}
+          options={[
+            { value: "PENDING_OPEN", label: review.pending },
+            { value: "ACTIVE", label: c.stLifecycleActive },
+            { value: "DISABLED", label: c.stStatusDisabled },
+            { value: "CLOSED", label: c.stStatusClosed },
+          ]}
+          onChange={(v) => { setLifecycle(v); setPage(1); }}
+        />
+        <FilterSelect
+          aria-label={c.stFilterBusiness} value={businessState} allLabel={c.stFilterBusinessAll}
+          options={[{ value: "OPEN", label: c.stBusinessOpen }, { value: "PAUSED", label: c.stStatusPaused }]}
+          onChange={(v) => { setBusinessState(v); setPage(1); }}
+        />
+        <FilterSelect
+          aria-label={c.stFilterOffline} value={offline} allLabel={c.stFilterOfflineAll}
+          options={[{ value: "true", label: c.stOfflineYes }, { value: "false", label: c.stOfflineNo }]}
+          onChange={(v) => { setOffline(v); setPage(1); }}
+        />
+        <FilterSelect
+          aria-label={c.stFilterAccepting} value={accepting} allLabel={c.stFilterAcceptingAll}
+          options={[{ value: "true", label: c.stAcceptingYes }, { value: "false", label: c.stAcceptingNo }]}
+          onChange={(v) => { setAccepting(v); setPage(1); }}
         />
         <FilterSelect
           aria-label={c.stFilterMode} value={businessMode} allLabel={c.stFilterModeAll}
@@ -197,15 +286,22 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
 
       <Drawer
         open={!!current}
-        onOpenChange={(o) => { if (!o) { setCurrent(null); setPanel("summary"); } }}
+        onOpenChange={(o) => { if (!o) { setCurrent(null); setPanel("summary"); setBlockers([]); } }}
         title={current?.name ?? ""}
         desc={current ? `${current.storeNo} · ${current.merchantName}` : undefined}
         // 订单页签里嵌一张表：按「列表与抽屉」规范取 720 档
         width="w-[720px]"
-        footer={current?.status === "SUSPENDED" && canBan ? (
+        footer={current && canBan && storeStateOf(current).lifecycle !== "CLOSED" ? (
           <>
             <Button variant="outline" onClick={() => { setCurrent(null); setPanel("summary"); }}>{i18n.t("common.cancel")}</Button>
-            <Button loading={restore.isPending} onClick={() => restore.mutate(current.storeNo)}>{c.stBtnRestore}</Button>
+            {/* 三个动作三个维度：关店（生命周期）、停业 / 恢复（营业）、解除下线（下线） */}
+            <Button variant="outline" onClick={() => close(current)}>{c.stBtnClose}</Button>
+            <Button variant="outline" onClick={() => pauseOrResume(current)}>
+              {storeStateOf(current).businessState === "PAUSED" ? c.stBtnResume : c.stBtnPause}
+            </Button>
+            {storeStateOf(current).offline && (
+              <Button loading={restore.isPending} onClick={() => restore.mutate(current.storeNo)}>{c.stBtnRestore}</Button>
+            )}
           </>
         ) : null}
       >
@@ -230,6 +326,23 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
                   <Field className="mb-3" label={c.stFieldOpenHours}>{current.openHours}</Field>
                 </FieldGrid>
                 <Field label={c.stFieldAddress}>{current.address}</Field>
+                {(current.offlineViolationNo || current.pausedAt) && (
+                  <FieldGrid>
+                    {current.offlineViolationNo && (
+                      <Field className="mb-3" label={c.stFieldOfflineViolation}><IdCell value={current.offlineViolationNo} /></Field>
+                    )}
+                    {current.pausedAt && (
+                      <Field className="mb-3" label={c.stFieldPausedAt}>{fmtTime(current.pausedAt)}</Field>
+                    )}
+                  </FieldGrid>
+                )}
+                {blockers.length > 0 && (
+                  <Field label={c.stCloseBlocked}>
+                    <ul className="text-destructive">
+                      {blockers.map((b) => <li key={b.type}>{blockerText(c, b)}</li>)}
+                    </ul>
+                  </Field>
+                )}
                 <Field label={c.stFieldAnnouncement}>
                   {current.announcement || <span className="text-muted-foreground">{c.stAnnouncementEmpty}</span>}
                 </Field>
@@ -249,11 +362,11 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
             {panel === "stats" && <>
               <StoreBusiness
                 c={c} storeNo={current.storeNo} stats={stats}
-                status={<StatusBadge map={statusMap} value={current.status} />}
+                status={<StoreStateBadge c={c} map={statusMap} store={current} />}
                 mode={current.businessMode === "SELF_OPERATED" ? c.stModeSelf : c.stModeThird}
                 payMerchant={current.payMerchantNo ?? <span className="text-muted-foreground">{c.stPayFallback}</span>}
               />
-              {current.status === "SUSPENDED" && !canBan && (
+              {storeStateOf(current).offline && !canBan && (
                 <ReadOnlyNotice what={c.stReadOnlyWhat} perm="merchant:merchant:ban" className="mt-4" />
               )}
             </>}
@@ -262,7 +375,7 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
 
             {panel === "review" && (
               <div className="mt-4">
-                <OperationalReview key={current.storeNo} storeNo={current.storeNo} onChanged={(r) => setCurrent((store) => store?.storeNo === r.storeNo ? { ...store, status: r.status } : store)} />
+                <OperationalReview key={current.storeNo} storeNo={current.storeNo} onChanged={(r) => setCurrent((store) => store?.storeNo === r.storeNo ? { ...store, status: r.status, state: store.state ? { ...store.state, lifecycle: r.status as NonNullable<StoreGovern["state"]>["lifecycle"] } : store.state } : store)} />
               </div>
             )}
 
@@ -345,6 +458,7 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
           </div>
         )}
       </Drawer>
+      {dialog}
     </>
   );
 }

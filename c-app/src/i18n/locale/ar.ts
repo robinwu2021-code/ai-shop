@@ -586,6 +586,11 @@ export default {
     openNow: "مفتوح",
     closedNow: "مغلق الآن",
     paused: "مغلق مؤقتًا",
+    stateClosed: "مغلق نهائيًا",
+    stateOffline: "موقوف من المنصة",
+    stateDisabled: "معطّل",
+    statePendingOpen: "يفتتح قريبًا",
+    statePaused: "متوقف مؤقتًا",
     empty: "لا توجد متاجر في هذا الحيّ بعد",
   },
   visited: {

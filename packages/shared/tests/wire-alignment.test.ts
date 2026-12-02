@@ -138,6 +138,9 @@ function frontendBodies(app: string): Map<string, { type: string; fields: string
  * 且每条必须写清「差在哪 / 谁该改 / 为什么」。空着理由的条目下次就没人看得懂了。
  */
 const KNOWN_BODY_DRIFT: Record<string, string> = {
+  "/biz/store/{storeNo}/status":
+    "端上只发 lifecycle（ACTIVE|DISABLED）。后端 StatusReq 另收 active / status 两个旧形状，" +
+    "过渡期给未升级的端与员工启停共用的 {active} 用（TDD-门店状态三维拆分 §3），不算漂移。",
   "/mp/order/{orderNo}/after-sale":
     "后端要 refundMinor（退款金额）、前端发 reasonCode（原因编码）。" +
     "退款金额该由服务端按订单算还是前端传，属于口径问题（部分退款要不要支持）→ 待定 M4。",

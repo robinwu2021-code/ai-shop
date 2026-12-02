@@ -638,6 +638,11 @@ export default {
     openNow: "营业中",
     closedNow: "休息中",
     paused: "暂停营业",
+    stateClosed: "已关店",
+    stateOffline: "已下线",
+    stateDisabled: "已停用",
+    statePendingOpen: "待开业",
+    statePaused: "停业",
     empty: "这个社区还没有商家入驻",
   },
   visited: {

@@ -304,6 +304,8 @@ export const RULES = [
   // ── 门店档案（P-11.2.1，V96）────────────────────────────────────────────
   // 解除强制下线 = 处置动作的另一半，与压下（violations 里的 STORE_OFFLINE）同码
   ["POST", /^\/ops\/stores\/[^/]+\/restore$/, "merchant:merchant:ban"],
+  // 门店状态三维拆分（TDD-门店状态三维拆分）：运营停业/恢复、关店同属处置动作，与强制下线同码
+  ["POST", /^\/ops\/store\/(business-state|close)$/, "merchant:merchant:ban"],
   // 档案与经营数据挂商家治理的只读码：门店维度的端点按「这件事属于哪条业务线」归码，
   // 不按 URL 前缀归码（business-mode 挂 merchant:mode:* 是同一个道理）。
   // store:page:audit 不能借 —— 那是店招审核动作的钥匙，塞进只读档案等于「能查店 = 能审店」。

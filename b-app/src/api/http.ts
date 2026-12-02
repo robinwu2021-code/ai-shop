@@ -63,6 +63,7 @@ import type {
   SaveSpecTemplateReq,
   SaveStockReq,
   SetActiveReq,
+  SetStoreLifecycleReq,
   SetStorePaymentReq,
   SetStoreSlugReq,
   ShareKitQuery,
@@ -326,8 +327,8 @@ export const httpApi: MerchantApi = {
     http.post<Store>(E.mCreateStore.path, payload satisfies StoreEditReq),
   mRenameStore: (storeNo, payload) =>
     http.post<Store>(buildPath(E.mRenameStore.path, { storeNo }), payload satisfies StoreEditReq),
-  mSetStoreStatus: (storeNo, active) =>
-    http.post<Store>(buildPath(E.mSetStoreStatus.path, { storeNo }), { active } satisfies SetActiveReq),
+  mSetStoreStatus: (storeNo, lifecycle) =>
+    http.post<Store>(buildPath(E.mSetStoreStatus.path, { storeNo }), { lifecycle } satisfies SetStoreLifecycleReq),
   mSetDefaultStore: (storeNo) =>
     http.post<Store>(buildPath(E.mSetDefaultStore.path, { storeNo })),
   mSetStoreSlug: (storeNo, slug) =>

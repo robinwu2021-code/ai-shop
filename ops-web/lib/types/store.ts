@@ -181,7 +181,34 @@ import type { BusinessMode } from "./finance";
  * 压成布尔的后果是运营看不出「这家店是自己歇业还是被我们压下去的」，
  * 而这两件事该做的动作完全相反。
  */
-export type StoreGovernStatus = "ACTIVE" | "READONLY" | "SUSPENDED" | "PENDING_OPEN";
+export type StoreGovernStatus = "PENDING_OPEN" | "ACTIVE" | "DISABLED" | "CLOSED" | "READONLY" | "SUSPENDED";
+
+/**
+ * 门店状态三维（TDD-门店状态三维拆分；09-API设计 §0.4）。
+ *
+ * 拆分之后 `status` = 生命周期（待开业 / 在用 / 商家停用 / 已关店），
+ * 运营停业、强制下线、套餐只读各是一维，「能不能接单」由后端生成列给出，端上不自己算。
+ * 上面 `READONLY` / `SUSPENDED` 是拆分前的旧值，老后端还会发，保留一版。
+ */
+export type StoreLifecycle = "PENDING_OPEN" | "ACTIVE" | "DISABLED" | "CLOSED";
+/** 营业 / 停业 */
+export type StoreBusinessState = "OPEN" | "PAUSED";
+/** 停业原因：运营 / 主体冻结 */
+export type StorePauseReason = "OPS" | "ENTITY_FROZEN";
+export interface StoreState {
+  /** 生命周期 */
+  lifecycle: StoreLifecycle;
+  /** 营业状态 */
+  businessState: StoreBusinessState;
+  /** 停业原因；营业时为空 */
+  pauseReason?: StorePauseReason | null;
+  /** 是否被运营强制下线 */
+  offline: boolean;
+  /** 是否被套餐降级压成只读 */
+  planSuspended: boolean;
+  /** 能否接新单（后端 accepting_orders，唯一口径） */
+  acceptingOrders: boolean;
+}
 
 /**
  * 平台视角的门店档案（后端 `mch_store`，`GET /ops/stores`）。
@@ -265,8 +292,14 @@ export interface StoreGovern {
   merchantName: string;
   /** 是否主体的默认门店。默认店承接「没指定门店」的那些流量 */
   isDefault: boolean;
-  /** 经营状态，见 {@link StoreGovernStatus} */
+  /** 生命周期（旧字段，保留一版），见 {@link StoreGovernStatus}。新代码读 `state` */
   status: StoreGovernStatus;
+  /** 门店状态三维；老后端不发 —— 用 `storeStateOf` 读 */
+  state?: StoreState | null;
+  /** 强制下线所挂的违规记录号；未下线为空 */
+  offlineViolationNo?: string | null;
+  /** 停业时间（epoch 毫秒）；营业时为空 */
+  pausedAt?: number | null;
   /** 自营 / 第三方。决定这家店的钱怎么走、票怎么开 */
   businessMode: BusinessMode;
   /**

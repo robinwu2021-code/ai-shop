@@ -4,6 +4,7 @@ import { defineStore } from "pinia";
 import { api } from "@/api";
 import { STORAGE } from "@shared/utils/constants";
 import { getPushDevice } from "@shared/ports/push";
+import { storeStateOf } from "@shared/utils/store-state";
 import type { EntityStores, LoginReq, MerchantProfile, Store } from "@shared/types";
 
 export const useMerchantStore = defineStore("merchant", {
@@ -98,14 +99,14 @@ export const useMerchantStore = defineStore("merchant", {
     multiEntity: (s) => s.entityGroups.length > 1,
     /** 我能进的所有门店，拍平。跨证照找一家店时用（比如从证照详情跳回选店） */
     allStores: (s) => s.entityGroups.flatMap((g) => g.stores),
-    /** 能进的门店（停业的不算）。选店页据它决定要不要出现 */
-    usableStores: (s) => s.stores.filter((x) => x.status === "ACTIVE"),
+    /** 能进的门店（不能接单的不算：停用、停业、下线、套餐只读，见 storeStateOf）。选店页据它决定要不要出现 */
+    usableStores: (s) => s.stores.filter((x) => storeStateOf(x).acceptingOrders),
     /**
      * 进 App 要不要先选店：能进的店 > 1 且当前这家不是人选的。
      * 只有一家店永远 false —— 一个只有一个选项的选择页是纯噪音。
      */
     needsStorePick: (s) =>
-      s.stores.filter((x) => x.status === "ACTIVE").length > 1 && !s.storePicked,
+      s.stores.filter((x) => storeStateOf(x).acceptingOrders).length > 1 && !s.storePicked,
     currentStore: (s) => s.stores.find((x) => x.storeNo === s.storeNo) ?? null,
     /** 已入驻且正常经营 —— 未通过审核不能上架、不能收款 */
     isActive: (s) => s.profile?.status === "ACTIVE",
@@ -257,7 +258,7 @@ export const useMerchantStore = defineStore("merchant", {
       const rows = await api.mStoreList().catch(() => null);
       if (!rows) return this.stores;
       this.stores = rows;
-      const usable = this.stores.filter((s) => s.status === "ACTIVE");
+      const usable = this.stores.filter((s) => storeStateOf(s).acceptingOrders);
       const saved = (uni.getStorageSync(STORAGE.storeNo) as string) || "";
       const keep = usable.some((s) => s.storeNo === saved) ? saved : "";
       this.storePicked = !!keep;

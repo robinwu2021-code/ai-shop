@@ -119,10 +119,14 @@ describe("门店级违规处置（STORE_OFFLINE，P-11.2）", () => {
     ).rejects.toThrow(/不属于/);
   });
 
-  it("★ 处置与压下是同一次提交：记录落库，门店状态真的变 SUSPENDED", async () => {
+  it("★ 处置与压下是同一次提交：记录落库，门店真的下线并挂上违规号（生命周期不动）", async () => {
     const v = await merchantMock.recordViolation({ ...base, action: "STORE_OFFLINE", storeNo: "ST002" });
     expect(v.storeNo).toBe("ST002");
-    expect(stores.find((s) => s.storeNo === "ST002")!.status).toBe("SUSPENDED");
+    const s = stores.find((x) => x.storeNo === "ST002")!;
+    expect(s.state?.offline).toBe(true);
+    expect(s.state?.acceptingOrders).toBe(false);
+    expect(s.status).toBe("ACTIVE");
+    expect(s.offlineViolationNo).toBe(v.violationNo);
   });
 
   it("已下线的店不重复压 —— 静默重复会在信用档案里堆出一串同样的记录", async () => {

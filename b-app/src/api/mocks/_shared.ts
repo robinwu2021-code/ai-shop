@@ -770,7 +770,7 @@ export function ensureCrossStoreDemoStores(): void {
     db.stores.push({
       ...s,
       isDefault: false,
-      status: i === 1 ? "READONLY" : "ACTIVE",
+      status: i === 1 ? "DISABLED" : "ACTIVE",
       payReady: i !== 1,
       staffCount: 0,
     });

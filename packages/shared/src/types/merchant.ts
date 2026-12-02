@@ -25,7 +25,7 @@ import type { CurrencyCode, ServiceScope } from "./core";
 import type { PickupFeeMode } from "./fulfillment";
 import type { Goods } from "./product";
 import type { Review } from "./review";
-import type { BusinessMode, Store, StoreRole, StoreStatus } from "./store";
+import type { BusinessMode, Store, StoreRole, StoreState, StoreStatus } from "./store";
 import type { AfterSaleStatus, AfterSaleType, Order } from "./trade";
 
 /** Pay ledger views are scoped to the authenticated current store and one points type. */
@@ -1681,8 +1681,10 @@ export interface CrossStoreRow {
   storeName: string;
   /** 是否默认店。**一个主体恰好一家**，界面上要标出来 */
   isDefault: boolean;
-  /** ACTIVE 正常营业 / READONLY 已停用。停用的店仍在列表里 —— 看不见会被当成「店被删了」 */
+  /** 生命周期（旧口径 ACTIVE / READONLY）。停用的店仍在列表里 —— 看不见会被当成「店被删了」 */
   status: StoreStatus;
+  /** 门店状态三维（09 §0.4）；老后端不发 */
+  state?: StoreState | null;
   /** 今日订单数（自然日，按市场本地时区切分） */
   todayOrders: number;
   /** 今日成交额（最小货币单位） */

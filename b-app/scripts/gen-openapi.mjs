@@ -875,7 +875,7 @@ mSvFinancialBrandStart:"SvFinancialBrandRequest",mSvFinancialBrandChange:"SvFina
   mSubmitPayment: "SubmitPaymentReq",
   mCreateStore: "StoreEditReq",
   mRenameStore: "StoreEditReq",
-  mSetStoreStatus: "SetActiveReq",
+  mSetStoreStatus: "SetStoreLifecycleReq",
   mSetStorePayment: "SetStorePaymentReq",
   mSetStoreSlug: "SetStoreSlugReq",
   mAddStaff: "AddStaffReq",

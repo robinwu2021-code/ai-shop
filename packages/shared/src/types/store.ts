@@ -46,10 +46,35 @@ export interface StoreFulfillment {
   channels: StoreFulfillmentChannel[];
 }
 /**
- * 门店状态。READONLY = 已停用（商家自停或方案降级；不再接新单，已有单照常履约）；
- * SUSPENDED = 平台强制下线（只能由平台解除，商家点「启用」无效）。
+ * 门店状态（旧 `status` 字段）。
+ *
+ * 门店状态三维拆分（TDD-门店状态三维拆分）之后，管理类接口的 `status` = 生命周期
+ * `PENDING_OPEN / ACTIVE / DISABLED / CLOSED`，营业、下线、套餐只读看 {@link StoreState}；
+ * C 端门户 / 卡片仍给「能不能接单」口径的 `ACTIVE / READONLY`。
+ * `SUSPENDED` 是拆分前的平台强制下线，老后端还会发，保留一版兼容。
  */
-export type StoreStatus = "ACTIVE" | "READONLY" | "SUSPENDED";
+export type StoreStatus = "ACTIVE" | "READONLY" | "SUSPENDED" | "PENDING_OPEN" | "DISABLED" | "CLOSED";
+/** 门店生命周期：待开业 / 在用 / 商家停用 / 已关店（终态） */
+export type StoreLifecycle = "PENDING_OPEN" | "ACTIVE" | "DISABLED" | "CLOSED";
+/** 营业：营业 / 停业 */
+export type StoreBusinessState = "OPEN" | "PAUSED";
+/** 停业原因：运营 / 主体冻结 */
+export type StorePauseReason = "OPS" | "ENTITY_FROZEN";
+/** 门店状态三维（09-API设计 §0.4）。凡返回门店的接口都带这一块 */
+export interface StoreState {
+  /** 生命周期 */
+  lifecycle: StoreLifecycle;
+  /** 营业状态 */
+  businessState: StoreBusinessState;
+  /** 停业原因；营业时为空 */
+  pauseReason?: StorePauseReason | null;
+  /** 是否被运营强制下线 */
+  offline: boolean;
+  /** 是否被套餐降级压成只读 */
+  planSuspended: boolean;
+  /** 能否接新单（读 mch_store.accepting_orders，唯一口径） */
+  acceptingOrders: boolean;
+}
 /**
  * 门店（商家侧管理用）。
  *
@@ -130,6 +155,11 @@ export interface Store {
    * 不分开的表现是店主反复点那个对降级店无效的启用按钮。
    */
   planSuspended?: boolean;
+  /**
+   * 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。
+   * 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。
+   */
+  state?: StoreState | null;
   /**
    * 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」
    * （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。
@@ -276,6 +306,8 @@ export interface StoreProfile {
   isDefault?: boolean | null;
   /** 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 */
   planSuspended?: boolean | null;
+  /** 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 */
+  state?: StoreState | null;
 }
 /** 店铺码（C-ST-08 扫码进店的商家侧） */
 export interface StoreQrcode {
@@ -480,6 +512,8 @@ export interface StoreCard {
   logo: string;
   /** READONLY 只会出现在「我的店」里（压淡显示），附近不列 */
   status: StoreStatus;
+  /** 门店状态三维（09 §0.4）；老后端不发，端上按 status 判 */
+  state?: StoreState | null;
   /** 此刻营业与否。营业时间写得认不出来时为空 —— 端上不画这个标签，不猜 */
   openNow?: boolean | null;
   /** 营业时间文案，店主自填 */

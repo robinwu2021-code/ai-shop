@@ -46,6 +46,7 @@ const mockChain: MerchantChainRow[] = [
 ];
 import { fail, notFound } from "@/lib/biz-error";
 import { wait } from "./_wait";
+import { storeStateOf } from "@/lib/store-state";
 
 /**
  * 进件看板一行由商家派生（mock 没有独立的进件表）：
@@ -712,7 +713,7 @@ export const merchantMock: MerchantApi = {
     if (action === "STORE_OFFLINE") {
       if (!store) notFound("门店", "Store", storeNo!.trim());
       if (store.merchantNo !== merchantNo) fail("这家门店不属于该商家", "That store does not belong to this merchant");
-      if (store.status === "SUSPENDED") fail("该门店已被强制下线", "That store is already forced offline");
+      if (store.state?.offline || store.status === "SUSPENDED") fail("该门店已被强制下线", "That store is already forced offline");
     }
 
     // 只有毁约计入 breachCount：别的违规也计，ADR-003 那条阈值规则就失去意义了
@@ -722,7 +723,11 @@ export const merchantMock: MerchantApi = {
       m.auditRemark = detail.trim();
     }
     // 压下那一刻就落库：真副作用，不是记一笔就完（解除走 restoreStore）
-    if (store) store.status = "SUSPENDED";
+    // 三维拆分后下线是独立一维：生命周期不动，挂上违规号（见下）
+    if (store) {
+      const st = storeStateOf(store);
+      store.state = { ...st, offline: true, acceptingOrders: false };
+    }
 
     const v = {
       violationNo: db.nextNo("VL", db.violations, 900, "violationNo"),
@@ -730,6 +735,7 @@ export const merchantMock: MerchantApi = {
       detail: detail.trim(), operator: "admin", at: new Date().toISOString(),
     };
     db.violations.unshift(v);
+    if (store) store.offlineViolationNo = v.violationNo;
     return wait(v, 400);
   },
   // ── 增值包与门店额度（P-11.2.2~11.2.6）─────────────────────────
@@ -798,7 +804,11 @@ export const merchantMock: MerchantApi = {
     // 恢复被降级压下的门店（真后端只回 plan_suspended=1 的那批；
     // mock 里 ST004 就是被压的那家，商家自停的不在这张表上）
     for (const s of db.stores) {
-      if (s.merchantNo === merchantNo && s.status === "READONLY") s.status = "ACTIVE";
+      if (s.merchantNo === merchantNo && s.state?.planSuspended) {
+        const st = s.state;
+        s.state = { ...st, planSuspended: false,
+          acceptingOrders: st.lifecycle === "ACTIVE" && st.businessState === "OPEN" && !st.offline };
+      }
     }
     return wait(row, 400);
   },
