@@ -543,6 +543,19 @@ class InventoryFlowTest {
     }
 
     @Test
+    @DisplayName("作废的盘点单不能再过账 —— 否则盈亏单照写、状态翻回 POSTED（TDD-pocket接口路径对齐 §3）")
+    void voidedCountCannotBePosted() {
+        Fixture f = fixture();
+        inbound.postDirectly(purchase(f, 2), "老板");
+        String countNo = counts.open(f.owner, f.location, List.of(f.item), "老板");
+        counts.fill(f.owner, countNo, List.of(new StockCountService.Filled(f.item, 5, InvEnums.Reason.CHECK)));   // 盘盈 3
+        counts.cancel(f.owner, countNo, "老板");
+
+        assertThatThrownBy(() -> counts.post(f.owner, countNo, "老板")).isInstanceOf(RuntimeException.class);
+        assertThat(onHand(f)).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("★★★ 出库不许把实存扣成负数 —— 错误停在录入处，不流进报表")
     void cannotGoNegative() {
         Fixture f = fixture();

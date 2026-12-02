@@ -46,9 +46,17 @@ public final class CommerceRoutePolicy {
      * @param methods HTTP 方法
      * @param path    完整路径的正则（整串匹配）
      */
-    public record HostRoute(Set<String> methods, Pattern path) {
+    public record HostRoute(Set<String> methods, Pattern path, boolean storeInPath) {
         public static HostRoute of(String methods, String pathRegex) {
-            return new HostRoute(Set.of(methods.split(",")), Pattern.compile(pathRegex));
+            return new HostRoute(Set.of(methods.split(",")), Pattern.compile(pathRegex), true);
+        }
+
+        /**
+         * 路径里没有门店号的登记：{@code /biz/store/snapshots/members} 的第二段是资源名，不是门店。
+         * 用 {@link #of} 登记的话，它会被当成路径门店去和 {@code X-Store-No} 比，永远对不上。
+         */
+        public static HostRoute storeless(String methods, String pathRegex) {
+            return new HostRoute(Set.of(methods.split(",")), Pattern.compile(pathRegex), false);
         }
 
         boolean matches(String method, String fullPath) {
@@ -294,7 +302,7 @@ public final class CommerceRoutePolicy {
         for (HostRoute h : hostRoutes) {
             if (h.matches(method, path)) {
                 var inPath = STORE.matcher(path);
-                return new Route(Lane.BOOTSTRAP, inPath.matches() ? inPath.group(1) : null, null, null, false);
+                return new Route(Lane.BOOTSTRAP, h.storeInPath() && inPath.matches() ? inPath.group(1) : null, null, null, false);
             }
         }
         var m = STORE.matcher(path);

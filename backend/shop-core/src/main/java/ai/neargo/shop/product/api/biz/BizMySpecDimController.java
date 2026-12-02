@@ -95,14 +95,13 @@ public class BizMySpecDimController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/my-spec-dims/{dimNo}/archive")
     public ai.neargo.shop.product.service.SpecLibraryService.SpecDimVO archiveMyDim(
-            @PathVariable String dimNo, @RequestBody ArchiveDimReq req) {
-        return merchantSpecDims.archive(BizContext.requireMerchantNo(), dimNo,
-                Boolean.TRUE.equals(req.archived()));
+            @PathVariable String dimNo, @RequestBody @jakarta.validation.Valid ArchiveDimReq req) {
+        return merchantSpecDims.archive(BizContext.requireMerchantNo(), dimNo, req.archived());
     }
 
     public record RenameDimReq(String name) {
     }
 
-    public record ArchiveDimReq(Boolean archived) {
+    public record ArchiveDimReq(@jakarta.validation.constraints.NotNull Boolean archived) {
     }
 }

@@ -233,6 +233,9 @@ public class StockCountServiceImpl implements StockCountService {
         if (InvEnums.DocStatus.POSTED.equals(head.getStatus())) {
             return;   // 幂等
         }
+        if (!InvEnums.DocStatus.COUNTING.equals(head.getStatus())) {
+            throw InventoryException.of(InventoryError.CONFLICT);   // 已作废的盘点单不能再过账
+        }
         List<InvStockCountLine> rows = rowsOf(countNo);
         if (rows.stream().anyMatch(row -> row.getCountedQty() == null || row.getDiffQty() == null)) {
             throw InventoryException.of(InventoryError.CONFLICT);

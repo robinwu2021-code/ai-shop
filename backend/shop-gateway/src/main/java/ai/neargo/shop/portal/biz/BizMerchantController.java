@@ -1015,6 +1015,7 @@ public class BizMerchantController {
          * 一个端点认、另一个不认，是最容易在深链场景下露出来的那种不一致。
          */
         String merchantNo = BizContext.requireMerchantNo();
+        if (!"default".equals(storeNo)) BizContext.requireStoreAccess(storeNo);   // 同主体别家店：没授权就不给看
         String resolved = "default".equals(storeNo) ? defaultStoreNo(merchantNo) : storeNo;
         return resolved == null ? List.of() : storeCategoryService.list(merchantNo, resolved);
     }
@@ -1043,6 +1044,7 @@ public class BizMerchantController {
                         .map(i -> new StoreCategoryService.Item(
                                 i.categoryNo(), i.displayName(), i.sort()))
                         .toList();
+        BizContext.requireStoreAccess(storeNo);
         return storeCategoryService.replace(BizContext.requireMerchantNo(), storeNo, items);
     }
 

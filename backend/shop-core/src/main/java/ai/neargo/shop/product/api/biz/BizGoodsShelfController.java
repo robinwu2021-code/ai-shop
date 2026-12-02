@@ -55,9 +55,8 @@ public class BizGoodsShelfController {
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/goods/{goodsNo}/toggle")
-    public GoodsVO toggle(@PathVariable String goodsNo, @RequestBody ToggleReq req) {
-        return goodsToggle.toggle(BizContext.requireMerchantNo(), goodsNo,
-                Boolean.TRUE.equals(req.onSale()));
+    public GoodsVO toggle(@PathVariable String goodsNo, @RequestBody @jakarta.validation.Valid ToggleReq req) {
+        return goodsToggle.toggle(BizContext.requireMerchantNo(), goodsNo, req.onSale());
     }
 
     /** 这件货支持哪几种付款（线上恒在）。PRD-支付方式 AC-1 */
@@ -87,9 +86,9 @@ public class BizGoodsShelfController {
     /** 改库存。<b>不触发重审</b> —— 补货是每天都在做的事。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PostMapping("/biz/goods/{goodsNo}/stock")
-    public GoodsVO stock(@PathVariable String goodsNo, @RequestBody StockReq req) {
+    public GoodsVO stock(@PathVariable String goodsNo, @RequestBody @jakarta.validation.Valid StockReq req) {
         return goodsStore.saveStock(BizContext.requireMerchantNo(), goodsNo,
-                req.skuNo(), req.stock() == null ? 0 : req.stock());
+                req.skuNo(), req.stock());
     }
 
     /**
@@ -100,10 +99,10 @@ public class BizGoodsShelfController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PostMapping("/biz/goods/{goodsNo}/store-stock")
-    public GoodsVO storeStock(@PathVariable String goodsNo, @RequestBody StockReq req) {
+    public GoodsVO storeStock(@PathVariable String goodsNo, @RequestBody @jakarta.validation.Valid StockReq req) {
         var ctx = BizContext.current();
         return goodsStore.saveStoreStock(ctx.requireMerchantNo(), ctx.currentStoreNo(), goodsNo,
-                req.skuNo(), req.stock() == null ? 0 : req.stock());
+                req.skuNo(), req.stock());
     }
 
     /**
@@ -140,9 +139,9 @@ public class BizGoodsShelfController {
     public record StorePriceReq(String skuNo, Long price, Long originPrice) {
     }
 
-    public record ToggleReq(Boolean onSale) {
+    public record ToggleReq(@jakarta.validation.constraints.NotNull Boolean onSale) {
     }
 
-    public record StockReq(String skuNo, Integer stock) {
+    public record StockReq(String skuNo, @jakarta.validation.constraints.NotNull Integer stock) {
     }
 }

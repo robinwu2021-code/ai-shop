@@ -68,7 +68,7 @@ public class BizStaffController {
      * 现在长得一样是巧合 —— 共用的话，将来门店停业要加一个「停业公告」字段，
      * 就会顺手加到员工停用的请求体上。
      */
-    public record StatusReq(Boolean active) {
+    public record StatusReq(@jakarta.validation.constraints.NotNull Boolean active) {
     }
 
     // ---------------------------------------------------------------- 员工与授权（B-11.10）
@@ -103,9 +103,9 @@ public class BizStaffController {
     /** 停用 / 启用。**老板不能被停用** —— 那是个能把自己锁在门外的按钮。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/staff/{mchAccountNo}/status")
-    public StaffVO setStaffStatus(@PathVariable String mchAccountNo, @RequestBody StatusReq req) {
-        return staffService.setStatus(BizContext.requireMerchantNo(), mchAccountNo,
-                Boolean.TRUE.equals(req.active()));
+    public StaffVO setStaffStatus(@PathVariable String mchAccountNo,
+                                  @RequestBody @jakarta.validation.Valid StatusReq req) {
+        return staffService.setStatus(BizContext.requireMerchantNo(), mchAccountNo, req.active());
     }
 
     /**

@@ -3,6 +3,8 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.inventory.config.ConditionalOnInventory;
 import ai.neargo.shop.invbridge.OfflineSaleService;
 import ai.neargo.shop.invbridge.StockSyncAppService;
@@ -41,6 +43,8 @@ public class BizOfflineSaleController {
     /** 门店属于本主体（不是就 404），且这个人被授权到了这家店（不是就 403）—— 只管 A 店的店员记不了 B 店的账 */
     private String entity(String storeNo) {
         String entityNo = BizContext.requireMerchantNo();
+        // 权限码按 X-Store-No 那家店判；路径里的门店必须就是它，否则 A 店的 biz:stock 能记 B 店的账
+        if (!storeNo.equals(BizContext.requireStoreNo())) throw BizException.of(ErrorCode.FORBIDDEN);
         stores.requireStore(entityNo, storeNo);
         BizContext.requireStoreAccess(storeNo);
         return entityNo;

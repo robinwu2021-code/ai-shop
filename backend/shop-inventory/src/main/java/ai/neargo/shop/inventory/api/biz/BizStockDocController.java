@@ -347,7 +347,9 @@ public class BizStockDocController {
         if (ctx.owner() || docLocations.isEmpty()) {
             return;
         }
-        Set<String> mine = acl.locationsOfStores(ctx.merchantNo(), ctx.storeNos());
+        // 只认当前门店（X-Store-No）的库位：权限码按当前门店判，拿 A 店的 biz:stock 动不了 B 店的单据。
+        // 调拨单两头的店员各在自己门店下都能看、能发、能收；共用发货源的库位照常放行。
+        Set<String> mine = acl.locationsOfStores(ctx.merchantNo(), Set.of(ctx.currentStoreNo()));
         if (docLocations.stream().noneMatch(mine::contains)) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
