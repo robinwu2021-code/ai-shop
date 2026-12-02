@@ -1,4 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 570" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13">
+  <title>集团、主体、连锁、品牌、门店关系</title>
+  <desc>集团下有经营主体与品牌；连锁用一个品牌并挂一个经营主体收款结算；门店挂经营主体并通过 mch_chain_store 至多属于一个连锁。门店主体与连锁同集团为直营，否则为加盟；门店主体与连锁主体不同则需清分。</desc>
   <style>
     .grp{fill:#eef4ff;stroke:#334;stroke-width:1.2}
     .fr{fill:#fff6e8;stroke:#334;stroke-width:1.2}

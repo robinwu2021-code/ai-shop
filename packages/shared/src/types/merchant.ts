@@ -1129,6 +1129,10 @@ export interface Entity {
   approvedProfileVersion?: number | null;
   /** 已绑定的支付商户编号，尚未进件时为空 */
   payMerchantNo?: string | null;
+  /** 证照所在集团（mch_entity.management_no），还没归集团时为空 */
+  managementNo?: string | null;
+  /** 进件就绪：主体下有现在能收钱的收款号。只有 GET /biz/entities 算它（选连锁主体用），其余为 false */
+  paymentReady?: boolean;
   /** 商家主体号 */
   entityNo: string;
   /**

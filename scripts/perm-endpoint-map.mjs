@@ -635,6 +635,7 @@ export const RULES = [
   // ── 员工与权限 ─────────────────────────────────────────────────────────
   ["GET", /^\/ops\/perm\//, "iam:role:read"],
   ["*", /^\/ops\/perm\//, "iam:role:grant"],
+  ["*", /^\/ops\/biz-role\//, "iam:role:grant"],
   ["*", /^\/ops\/staffs\/\{staffNo\}\/api-keys(?:\/|$)/, "iam:staff:api-key-manage"],
   ["GET", /^\/ops\/staffs/, "iam:staff:read"],
   ["*", /^\/ops\/staffs/, "iam:staff:update"],
