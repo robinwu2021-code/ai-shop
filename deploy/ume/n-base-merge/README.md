@@ -66,4 +66,10 @@
 
 演练中发现并已修：`02`/`03` 的行数比对在一条语句里两次引用同一张临时表，MySQL 报 `Can't reopen table`（搬表本身已完成，只是比对没跑完）。改为逐表比对与总数分成两条检查。
 
+**2026-12-02 第二次（`aishop-v2-verify` 空库副本结构，79 + 33）**：发现两处并已修——
+触发器检查把不搬的存档表 `pay_form_mapping_version` 也算进去（改为只查搬的表）；
+`n_common.sys_sequence` 上有 near-pay 建的 `protect_pay_global_sequence`（仓库无建表语句），改为随表带走：搬前删、搬后在 `n_base` 重建，回退反之（`gen.py` `CARRIED_TRIGGERS`，预检 `nb_ok_carried_triggers_present`）。
+结果：`moved 97` → 触发器在 `n_base.sys_sequence`；`rolled back 97` → 触发器回到 `n_common.sys_sequence`，表数 79 / 33。
+**near-pay 也连 `n_common.sys_sequence`，窗口里它的数据源要一并改到 `n_base`。**
+
 **没覆盖到的**：过渡表的真实结构（本机只有占位）；.61 上的实际授权与连接；应用切到 `n_base` 后的运行（TDD AC1–AC3、AC6）。

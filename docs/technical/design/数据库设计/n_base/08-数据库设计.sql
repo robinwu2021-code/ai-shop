@@ -126,10 +126,11 @@ UPDATE mch_entity e
 -- 回填不出的人工定，清单为空后才能加 NOT NULL：
 SELECT entity_no, name FROM mch_entity WHERE deleted = 0 AND management_no IS NULL;
 
--- ---------- 2.2 连锁存量：每个品牌生成一个同名连锁 ----------
+-- ---------- 2.2 连锁存量：每个品牌生成一个同名连锁，连锁号 = 原品牌号 ----------
+-- 储值 / 会员 / 营销库里存的「品牌号」值因此不用改（列名改为 chain_no 随各库另做，G48）。
 INSERT INTO mch_chain (tenant_no, chain_no, management_no, brand_no, entity_no, name, name_key,
                        status, stored_value_status, scope_revision, created_by, updated_by)
-SELECT b.tenant_no, CONCAT('CH', RIGHT(b.brand_no, 30)), b.management_no, b.brand_no, b.legal_entity_no,
+SELECT b.tenant_no, b.brand_no, b.management_no, b.brand_no, b.legal_entity_no,
        b.name, b.name_key, IF(b.status = 'INACTIVE', 'INACTIVE', 'ACTIVE'),
        b.stored_value_status, b.scope_revision, 'SYS:n_base_chain_split', 'SYS:n_base_chain_split'
   FROM mch_brand b
@@ -272,25 +273,64 @@ ALTER TABLE `sys_role_point` ADD CONSTRAINT `ck_sys_role_point_not_biz` CHECK (`
 -- DROP TABLE `mch_operating_entity`;       -- 并入 mch_entity 后（G41）
 
 -- =====================================================================
--- 待定（05 关系方案 §4.3 / §4.4，确认后再执行）
+-- 第一批补：加盟合约与门店分组（05 §4.3 / §4.4，2026-12-02 已定）
 -- =====================================================================
--- CREATE TABLE `mch_chain_franchise` (
---   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
---   `tenant_no` varchar(32) NOT NULL,
---   `franchise_no` varchar(32) NOT NULL COMMENT '加盟合约号',
---   `chain_no` varchar(32) NOT NULL,
---   `store_no` varchar(32) NOT NULL,
---   `franchisee_entity_no` varchar(32) NOT NULL COMMENT '加盟主体（门店主体）',
---   `effective_from` datetime(3) NOT NULL, `effective_to` datetime(3) DEFAULT NULL,
---   `fee_rule` json DEFAULT NULL COMMENT '月费、营业额抽成',
---   `bill_day` tinyint DEFAULT NULL COMMENT '每月出账日',
---   `permissions` json DEFAULT NULL COMMENT '总部可看会员明细、门店可保留本店价…',
---   `status` varchar(10) NOT NULL COMMENT 'ACTIVE / ENDED',
---   `active_store_no` varchar(32) GENERATED ALWAYS AS (IF(`status` = 'ACTIVE', `store_no`, NULL)) STORED,
---   审计列…,
---   PRIMARY KEY (`id`), UNIQUE KEY `uk_franchise_no` (`tenant_no`, `franchise_no`),
---   UNIQUE KEY `uk_franchise_active` (`tenant_no`, `chain_no`, `active_store_no`)
--- ) COMMENT='加盟合约：只用于跨集团加盟的门店';
--- CREATE TABLE `mch_store_group` (… `chain_no`, `group_no`, `name`, `release_rule` json …,
---   UNIQUE KEY (`tenant_no`, `group_no`), UNIQUE KEY (`tenant_no`, `chain_no`, `name`));
--- CREATE TABLE `mch_store_group_member` (… `group_no`, `store_no` …, UNIQUE KEY (`group_no`, `store_no`));
+CREATE TABLE `mch_chain_franchise` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL COMMENT '服务端可信租户号',
+  `franchise_no` varchar(32) NOT NULL COMMENT '加盟合约号',
+  `chain_no` varchar(32) NOT NULL COMMENT '连锁号',
+  `store_no` varchar(32) NOT NULL COMMENT '加盟门店号',
+  `franchisee_entity_no` varchar(32) NOT NULL COMMENT '加盟主体（= 门店主体，属另一集团）',
+  `franchisee_management_no` varchar(32) NOT NULL COMMENT '加盟主所在集团',
+  `status` varchar(10) NOT NULL COMMENT 'INVITED 已邀请 / ACTIVE 生效 / DECLINED 已拒绝 / ENDED 已结束',
+  `effective_from` datetime(3) DEFAULT NULL COMMENT '生效时间（接受邀请时写）',
+  `effective_to` datetime(3) DEFAULT NULL COMMENT '结束时间；空 = 长期',
+  `fee_rule` json DEFAULT NULL COMMENT '费用规则：{"monthlyFee":…, "revenueShareBp":…}',
+  `bill_day` tinyint DEFAULT NULL COMMENT '每月出账日 1–28',
+  `permissions` json DEFAULT NULL COMMENT '权限开关：{"hqViewMemberDetail":bool, "storeKeepLocalPrice":bool, …}',
+  `grant_no` varchar(32) DEFAULT NULL COMMENT '接受时生成的跨集团授权（mch_grant），退出时一并撤销',
+  `active_store_no` varchar(32) GENERATED ALWAYS AS (IF(`status` IN ('INVITED','ACTIVE') AND `deleted` = 0, `store_no`, NULL)) STORED COMMENT '生成列：每店至多一条邀请中或生效',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_franchise_no` (`tenant_no`, `franchise_no`),
+  UNIQUE KEY `uk_franchise_active` (`tenant_no`, `active_store_no`),
+  KEY `ix_franchise_chain` (`tenant_no`, `chain_no`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='加盟合约：只用于跨集团加盟的门店；邀请、接受、结束都在这一行';
+
+CREATE TABLE `mch_store_group` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL COMMENT '服务端可信租户号',
+  `group_no` varchar(32) NOT NULL COMMENT '门店分组号',
+  `chain_no` varchar(32) NOT NULL COMMENT '所属连锁',
+  `name` varchar(64) NOT NULL COMMENT '分组名，连锁内唯一',
+  `release_rule` varchar(16) NOT NULL DEFAULT 'UNIFIED' COMMENT '下发规则：UNIFIED 统一价 / FLOAT 浮动 / PROMOTION_ONLY 只下发活动',
+  `float_bp` int DEFAULT NULL COMMENT 'FLOAT 时的浮动幅度（万分比，可负）',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_store_group_no` (`tenant_no`, `group_no`),
+  UNIQUE KEY `uk_store_group_name` (`tenant_no`, `chain_no`, `name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门店分组：只在连锁内，用于下发范围与区域角色';
+
+CREATE TABLE `mch_store_group_member` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL COMMENT '服务端可信租户号',
+  `group_no` varchar(32) NOT NULL COMMENT '门店分组号',
+  `store_no` varchar(32) NOT NULL COMMENT '门店号（须是该连锁的生效成员）',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_store_group_member` (`tenant_no`, `group_no`, `store_no`),
+  KEY `ix_store_group_member_store` (`tenant_no`, `store_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门店分组成员（整组覆盖保存，不留历史）';

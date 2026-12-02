@@ -15,6 +15,33 @@ HERE = Path(__file__).resolve().parent
 TARGET = 'n_base'
 SOURCES = ('n_platform', 'n_common')
 
+# 搬表上原有、要随表带走的触发器（MySQL 不允许跨库改名带触发器的表）：搬前删、搬后在 n_base 原样重建，回退反之。
+# protect_pay_global_sequence 由 near-pay 建在 n_common.sys_sequence 上，保护支付号段不被回拨（2026-12-02 演练发现，仓库里没有它的建表语句）。
+CARRIED_TRIGGERS = [
+    ('n_common', 'sys_sequence', 'protect_pay_global_sequence', 'BEFORE UPDATE', '''BEGIN
+  IF OLD.tenant_no IS NULL AND OLD.scope_kind IS NULL AND OLD.scope_no IS NULL
+     AND (BINARY OLD.seq_name='PAY_ORDER_NO' OR LEFT(BINARY OLD.seq_name,18)='PLATFORM_MERCHANT:')
+     AND (NEW.next_value IS NULL OR NEW.next_value < OLD.next_value
+          OR NOT (BINARY NEW.seq_name <=> BINARY OLD.seq_name) OR NEW.id <> OLD.id
+          OR NEW.tenant_no IS NOT NULL OR NEW.scope_kind IS NOT NULL OR NEW.scope_no IS NOT NULL) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Payment number ranges cannot be released or reclassified';
+  END IF;
+END'''),
+]
+CARRIED_NAMES = "(" + ", ".join(f"'{t[2]}'" for t in CARRIED_TRIGGERS) + ")"
+
+
+def drop_triggers(schema_of):
+    return '\n'.join(f"DROP TRIGGER {q(schema_of(src))}.{q(name)};" for src, _, name, _, _ in CARRIED_TRIGGERS)
+
+
+def create_triggers(schema_of):
+    out = ['DELIMITER $$']
+    for src, tbl, name, timing, body in CARRIED_TRIGGERS:
+        out.append(f"CREATE TRIGGER {q(schema_of(src))}.{q(name)} {timing} ON {q(schema_of(src))}.{q(tbl)} FOR EACH ROW\n{body}$$")
+    out.append('DELIMITER ;')
+    return '\n'.join(out)
+
 
 def load():
     rows = []
@@ -64,8 +91,14 @@ def forward_checks():
     unplanned = ("SELECT t.table_schema, t.table_name, t.table_type FROM information_schema.tables t "
                  "LEFT JOIN nb_plan p ON p.src = t.table_schema AND p.tbl = t.table_name "
                  f"WHERE t.table_schema IN {SRC_IN} AND p.tbl IS NULL")
-    triggers = ("SELECT trigger_schema, trigger_name, event_object_table FROM information_schema.triggers "
-                f"WHERE event_object_schema IN {SRC_IN}")
+    # 只看要搬的表；存档表留在原库，带触发器无妨。随表带走的触发器另行处理（CARRIED_TRIGGERS）
+    triggers = ("SELECT g.trigger_schema, g.trigger_name, g.event_object_table FROM information_schema.triggers g "
+                "JOIN nb_plan p ON p.src = g.event_object_schema AND p.tbl = g.event_object_table AND p.action = 'move' "
+                f"WHERE g.trigger_name NOT IN {CARRIED_NAMES}")
+    carried = ("SELECT x.name FROM (" + " UNION ALL ".join(
+        f"SELECT '{src}' AS src, '{tbl}' AS tbl, '{name}' AS name" for src, tbl, name, _, _ in CARRIED_TRIGGERS)
+        + ") x LEFT JOIN information_schema.triggers g ON g.event_object_schema = x.src AND g.event_object_table = x.tbl "
+        "AND g.trigger_name = x.name WHERE g.trigger_name IS NULL")
     ext_views = ("SELECT table_schema, table_name FROM information_schema.views "
                  f"WHERE table_schema NOT IN {SRC_IN} AND " + REFS % ('view_definition', 'view_definition'))
     ext_routines = ("SELECT routine_schema, routine_name FROM information_schema.routines "
@@ -83,6 +116,7 @@ def forward_checks():
         check('nb_ok_planned_tables_present', f"NOT EXISTS ({missing})", missing),
         check('nb_ok_no_unplanned_tables', f"NOT EXISTS ({unplanned})", unplanned),
         check('nb_ok_no_triggers_on_sources', f"NOT EXISTS ({triggers})", triggers),
+        check('nb_ok_carried_triggers_present', f"NOT EXISTS ({carried})", carried),
         check('nb_ok_no_external_views', f"NOT EXISTS ({ext_views})", ext_views),
         check('nb_ok_no_external_routines', f"NOT EXISTS ({ext_routines})", ext_routines),
         check('nb_ok_no_external_triggers', f"NOT EXISTS ({ext_triggers})", ext_triggers),
@@ -143,7 +177,9 @@ def build(rows):
                        '\n-- 前提：所有连 n_platform、n_common 的应用已停写；n_base 已建且为空。') + '\n' + '\n\n'.join([
         plan_table(rows), forward_checks(),
         counts('nb_rows_before', moves),
+        drop_triggers(lambda src: src),
         rename([(t, s, TARGET) for t, s in moves]),
+        create_triggers(lambda src: TARGET),
         counts('nb_rows_after', [(t, TARGET) for t, _ in moves]),
         compare('nb_ok_rows_unchanged', len(moves)),
         "SELECT 'moved' AS result, COUNT(*) AS tables FROM nb_rows_after;"]) + '\n'
@@ -154,7 +190,8 @@ def build(rows):
               f"AND t.table_name = p.tbl WHERE p.action = 'move' AND t.table_name IS NULL")
     occupied = ("SELECT p.src, p.tbl FROM nb_plan p JOIN information_schema.tables t "
                 "ON t.table_schema = p.src AND t.table_name = p.tbl WHERE p.action = 'move'")
-    trig = f"SELECT trigger_name FROM information_schema.triggers WHERE event_object_schema = '{TARGET}'"
+    trig = (f"SELECT trigger_name FROM information_schema.triggers WHERE event_object_schema = '{TARGET}' "
+            f"AND trigger_name NOT IN {CARRIED_NAMES}")
     back = HEAD.format(what='回退：n_base 的表原样搬回 n_platform、n_common。'
                        '\n-- 前提：所有连 n_base 的应用已停；n_base 里没有清单外的新表（有就先人工处理）。') + '\n' + '\n\n'.join([
         plan_table(rows),
@@ -163,7 +200,9 @@ def build(rows):
         check('nb_ok_sources_free', f"NOT EXISTS ({occupied})", occupied),
         check('nb_ok_no_triggers_on_base', f"NOT EXISTS ({trig})", trig),
         counts('nb_rows_before', [(t, TARGET) for t, _ in moves]),
+        drop_triggers(lambda src: TARGET),
         rename([(t, TARGET, s) for t, s in moves]),
+        create_triggers(lambda src: src),
         counts('nb_rows_after', moves),
         compare('nb_ok_rows_unchanged', len(moves)),
         "SELECT 'rolled back' AS result, COUNT(*) AS tables FROM nb_rows_after;"]) + '\n'

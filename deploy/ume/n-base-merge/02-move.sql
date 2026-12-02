@@ -144,10 +144,16 @@ CREATE TEMPORARY TABLE nb_ok_no_unplanned_tables (passed TINYINT NOT NULL, CONST
 INSERT INTO nb_ok_no_unplanned_tables SELECT NOT EXISTS (SELECT t.table_schema, t.table_name, t.table_type FROM information_schema.tables t LEFT JOIN nb_plan p ON p.src = t.table_schema AND p.tbl = t.table_name WHERE t.table_schema IN ('n_platform', 'n_common') AND p.tbl IS NULL);
 
 -- nb_ok_no_triggers_on_sources：不过时下面这条会列出违例
-SELECT trigger_schema, trigger_name, event_object_table FROM information_schema.triggers WHERE event_object_schema IN ('n_platform', 'n_common');
+SELECT g.trigger_schema, g.trigger_name, g.event_object_table FROM information_schema.triggers g JOIN nb_plan p ON p.src = g.event_object_schema AND p.tbl = g.event_object_table AND p.action = 'move' WHERE g.trigger_name NOT IN ('protect_pay_global_sequence');
 DROP TEMPORARY TABLE IF EXISTS nb_ok_no_triggers_on_sources;
 CREATE TEMPORARY TABLE nb_ok_no_triggers_on_sources (passed TINYINT NOT NULL, CONSTRAINT nb_ok_no_triggers_on_sources CHECK (passed = 1)) ENGINE = InnoDB;
-INSERT INTO nb_ok_no_triggers_on_sources SELECT NOT EXISTS (SELECT trigger_schema, trigger_name, event_object_table FROM information_schema.triggers WHERE event_object_schema IN ('n_platform', 'n_common'));
+INSERT INTO nb_ok_no_triggers_on_sources SELECT NOT EXISTS (SELECT g.trigger_schema, g.trigger_name, g.event_object_table FROM information_schema.triggers g JOIN nb_plan p ON p.src = g.event_object_schema AND p.tbl = g.event_object_table AND p.action = 'move' WHERE g.trigger_name NOT IN ('protect_pay_global_sequence'));
+
+-- nb_ok_carried_triggers_present：不过时下面这条会列出违例
+SELECT x.name FROM (SELECT 'n_common' AS src, 'sys_sequence' AS tbl, 'protect_pay_global_sequence' AS name) x LEFT JOIN information_schema.triggers g ON g.event_object_schema = x.src AND g.event_object_table = x.tbl AND g.trigger_name = x.name WHERE g.trigger_name IS NULL;
+DROP TEMPORARY TABLE IF EXISTS nb_ok_carried_triggers_present;
+CREATE TEMPORARY TABLE nb_ok_carried_triggers_present (passed TINYINT NOT NULL, CONSTRAINT nb_ok_carried_triggers_present CHECK (passed = 1)) ENGINE = InnoDB;
+INSERT INTO nb_ok_carried_triggers_present SELECT NOT EXISTS (SELECT x.name FROM (SELECT 'n_common' AS src, 'sys_sequence' AS tbl, 'protect_pay_global_sequence' AS name) x LEFT JOIN information_schema.triggers g ON g.event_object_schema = x.src AND g.event_object_table = x.tbl AND g.trigger_name = x.name WHERE g.trigger_name IS NULL);
 
 -- nb_ok_no_external_views：不过时下面这条会列出违例
 SELECT table_schema, table_name FROM information_schema.views WHERE table_schema NOT IN ('n_platform', 'n_common') AND (view_definition LIKE '%n\_platform%' OR view_definition LIKE '%n\_common%');
@@ -278,6 +284,8 @@ UNION ALL SELECT 'sys_merchant_plan_def' AS tbl, COUNT(*) AS n FROM `n_platform`
 UNION ALL SELECT 'sys_plan_version_end' AS tbl, COUNT(*) AS n FROM `n_platform`.`sys_plan_version_end`
 UNION ALL SELECT 'usr_store_favorite' AS tbl, COUNT(*) AS n FROM `n_platform`.`usr_store_favorite`;
 
+DROP TRIGGER `n_common`.`protect_pay_global_sequence`;
+
 RENAME TABLE
   `n_platform`.`agr_agreement_consent` TO `n_base`.`agr_agreement_consent`,
   `n_platform`.`agr_agreement_version` TO `n_base`.`agr_agreement_version`,
@@ -376,6 +384,19 @@ RENAME TABLE
   `n_platform`.`sys_merchant_plan_def` TO `n_base`.`sys_merchant_plan_def`,
   `n_platform`.`sys_plan_version_end` TO `n_base`.`sys_plan_version_end`,
   `n_platform`.`usr_store_favorite` TO `n_base`.`usr_store_favorite`;
+
+DELIMITER $$
+CREATE TRIGGER `n_base`.`protect_pay_global_sequence` BEFORE UPDATE ON `n_base`.`sys_sequence` FOR EACH ROW
+BEGIN
+  IF OLD.tenant_no IS NULL AND OLD.scope_kind IS NULL AND OLD.scope_no IS NULL
+     AND (BINARY OLD.seq_name='PAY_ORDER_NO' OR LEFT(BINARY OLD.seq_name,18)='PLATFORM_MERCHANT:')
+     AND (NEW.next_value IS NULL OR NEW.next_value < OLD.next_value
+          OR NOT (BINARY NEW.seq_name <=> BINARY OLD.seq_name) OR NEW.id <> OLD.id
+          OR NEW.tenant_no IS NOT NULL OR NEW.scope_kind IS NOT NULL OR NEW.scope_no IS NOT NULL) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Payment number ranges cannot be released or reclassified';
+  END IF;
+END$$
+DELIMITER ;
 
 DROP TEMPORARY TABLE IF EXISTS nb_rows_after;
 CREATE TEMPORARY TABLE nb_rows_after (tbl VARCHAR(64) PRIMARY KEY, n BIGINT NOT NULL) ENGINE = InnoDB;

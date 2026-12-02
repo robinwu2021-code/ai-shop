@@ -143,10 +143,16 @@ CREATE TEMPORARY TABLE nb_ok_no_unplanned_tables (passed TINYINT NOT NULL, CONST
 INSERT INTO nb_ok_no_unplanned_tables SELECT NOT EXISTS (SELECT t.table_schema, t.table_name, t.table_type FROM information_schema.tables t LEFT JOIN nb_plan p ON p.src = t.table_schema AND p.tbl = t.table_name WHERE t.table_schema IN ('n_platform', 'n_common') AND p.tbl IS NULL);
 
 -- nb_ok_no_triggers_on_sources：不过时下面这条会列出违例
-SELECT trigger_schema, trigger_name, event_object_table FROM information_schema.triggers WHERE event_object_schema IN ('n_platform', 'n_common');
+SELECT g.trigger_schema, g.trigger_name, g.event_object_table FROM information_schema.triggers g JOIN nb_plan p ON p.src = g.event_object_schema AND p.tbl = g.event_object_table AND p.action = 'move' WHERE g.trigger_name NOT IN ('protect_pay_global_sequence');
 DROP TEMPORARY TABLE IF EXISTS nb_ok_no_triggers_on_sources;
 CREATE TEMPORARY TABLE nb_ok_no_triggers_on_sources (passed TINYINT NOT NULL, CONSTRAINT nb_ok_no_triggers_on_sources CHECK (passed = 1)) ENGINE = InnoDB;
-INSERT INTO nb_ok_no_triggers_on_sources SELECT NOT EXISTS (SELECT trigger_schema, trigger_name, event_object_table FROM information_schema.triggers WHERE event_object_schema IN ('n_platform', 'n_common'));
+INSERT INTO nb_ok_no_triggers_on_sources SELECT NOT EXISTS (SELECT g.trigger_schema, g.trigger_name, g.event_object_table FROM information_schema.triggers g JOIN nb_plan p ON p.src = g.event_object_schema AND p.tbl = g.event_object_table AND p.action = 'move' WHERE g.trigger_name NOT IN ('protect_pay_global_sequence'));
+
+-- nb_ok_carried_triggers_present：不过时下面这条会列出违例
+SELECT x.name FROM (SELECT 'n_common' AS src, 'sys_sequence' AS tbl, 'protect_pay_global_sequence' AS name) x LEFT JOIN information_schema.triggers g ON g.event_object_schema = x.src AND g.event_object_table = x.tbl AND g.trigger_name = x.name WHERE g.trigger_name IS NULL;
+DROP TEMPORARY TABLE IF EXISTS nb_ok_carried_triggers_present;
+CREATE TEMPORARY TABLE nb_ok_carried_triggers_present (passed TINYINT NOT NULL, CONSTRAINT nb_ok_carried_triggers_present CHECK (passed = 1)) ENGINE = InnoDB;
+INSERT INTO nb_ok_carried_triggers_present SELECT NOT EXISTS (SELECT x.name FROM (SELECT 'n_common' AS src, 'sys_sequence' AS tbl, 'protect_pay_global_sequence' AS name) x LEFT JOIN information_schema.triggers g ON g.event_object_schema = x.src AND g.event_object_table = x.tbl AND g.trigger_name = x.name WHERE g.trigger_name IS NULL);
 
 -- nb_ok_no_external_views：不过时下面这条会列出违例
 SELECT table_schema, table_name FROM information_schema.views WHERE table_schema NOT IN ('n_platform', 'n_common') AND (view_definition LIKE '%n\_platform%' OR view_definition LIKE '%n\_common%');
