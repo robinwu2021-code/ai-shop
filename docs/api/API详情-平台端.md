@@ -20579,8 +20579,8 @@ REJECTED 不是终态：商家改完可以重新提审。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `chainNo` | `string` | 是 | — |
-| `name` | `string` | 是 | — |
+| `chainNo` | `string` | 是 | 连锁编号，可带去 `/customers?tab=chains` 查详情 |
+| `name` | `string` | 是 | 连锁名称 |
 | `ownership` | [`ChainOwnership`](#chainownership) | 是 | DIRECT 直营 / FRANCHISE 加盟 |
 
 ### StoreFulfillmentRow

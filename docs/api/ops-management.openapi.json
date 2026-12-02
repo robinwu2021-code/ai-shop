@@ -464,10 +464,12 @@
         "type": "object",
         "properties": {
           "chainNo": {
-            "type": "string"
+            "type": "string",
+            "description": "连锁编号，可带去 `/customers?tab=chains` 查详情"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "连锁名称"
           },
           "ownership": {
             "$ref": "#/components/schemas/ChainOwnership",

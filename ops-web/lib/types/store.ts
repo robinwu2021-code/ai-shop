@@ -284,7 +284,9 @@ export type ChainOwnership = "DIRECT" | "FRANCHISE";
 
 /** 门店的连锁归属（`GET /ops/stores` 行与详情的 `chain` 块） */
 export interface StoreChainRef {
+  /** 连锁编号，可带去 `/customers?tab=chains` 查详情 */
   chainNo: string;
+  /** 连锁名称 */
   name: string;
   /** DIRECT 直营 / FRANCHISE 加盟 */
   ownership: ChainOwnership;

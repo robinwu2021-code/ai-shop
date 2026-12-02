@@ -3985,8 +3985,10 @@ components:
       properties:
         chainNo:
           type: "string"
+          description: "连锁编号，可带去 `/customers?tab=chains` 查详情"
         name:
           type: "string"
+          description: "连锁名称"
         ownership:
           "$ref": "#/components/schemas/ChainOwnership"
           description: "DIRECT 直营 / FRANCHISE 加盟"
