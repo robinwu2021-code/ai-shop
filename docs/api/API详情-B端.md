@@ -14095,6 +14095,8 @@ A chain: brand plus the operating entity that collects for it; stores join chain
 | `draftVersion` | `number,null` | 否 | 当前草稿资料版本，尚无草稿时为空 |
 | `approvedProfileVersion` | `number,null` | 否 | 已审核通过的资料版本 |
 | `payMerchantNo` | `string,null` | 否 | 已绑定的支付商户编号，尚未进件时为空 |
+| `managementNo` | `string,null` | 否 | 证照所在集团（mch_entity.management_no），还没归集团时为空 |
+| `paymentReady` | `boolean` | 否 | 进件就绪：主体下有现在能收钱的收款号。只有 GET /biz/entities 算它（选连锁主体用），其余为 false |
 | `entityNo` | `string` | 是 | 商家主体号 |
 | `name` | `string` | 是 | 执照上的名称。**待补证照时它是老板随手填的店名**—— 补齐执照、审核通过后被执照上的正式名称覆盖 |
 | `status` | [`MerchantStatus`](#merchantstatus) | 是 | ACTIVE 营业中 / PENDING_LICENSE 待补证照 / SUSPENDED、BANNED 已停业。 **端上照它给下一步**：待补证照给「去补执照」，已停业给客服入口 |
