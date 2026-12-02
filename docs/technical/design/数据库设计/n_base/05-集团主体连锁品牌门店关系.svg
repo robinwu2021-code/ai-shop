@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 570" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13">
+  <style>
+    .grp{fill:#eef4ff;stroke:#334;stroke-width:1.2}
+    .fr{fill:#fff6e8;stroke:#334;stroke-width:1.2}
+    .box{fill:#fff;stroke:#334;stroke-width:1.2}
+    .ent{fill:#eafaf0;stroke:#2a7;stroke-width:1.2}
+    .t{font-weight:600}
+    .s{fill:#556;font-size:11px}
+    .l{stroke:#334;stroke-width:1.3;fill:none}
+    .m{stroke:#2a7;stroke-width:1.8;fill:none}
+    .c{stroke:#c60;stroke-width:1.6;stroke-dasharray:6 4;fill:none}
+    .gl{fill:#2a7;font-size:11px}
+    .cl{fill:#c60;font-size:11px}
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#334"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2a7"/></marker>
+    <marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c60"/></marker>
+  </defs>
+
+  <!-- 集团框 -->
+  <rect x="16" y="16" width="604" height="410" rx="8" class="grp"/>
+  <text x="30" y="36" class="t">商户集团（总部） mch_group</text>
+  <rect x="640" y="170" width="264" height="256" rx="8" class="fr"/>
+  <text x="654" y="190" class="t">加盟主的商户集团（另一账号）</text>
+
+  <!-- 第一行：品牌、连锁 -->
+  <rect x="40" y="50" width="170" height="52" rx="6" class="box"/>
+  <text x="52" y="72" class="t">品牌 mch_brand</text>
+  <text x="52" y="90" class="s">招牌，不碰钱</text>
+  <rect x="330" y="50" width="220" height="52" rx="6" class="box"/>
+  <text x="342" y="72" class="t">连锁 mch_chain</text>
+  <text x="342" y="90" class="s">下发 · 连锁会员 · 连锁储值</text>
+  <path class="l" d="M330 62H212" marker-end="url(#a)"/>
+  <text x="262" y="56" class="s">用</text>
+
+  <!-- 连锁 → 门店（成员） -->
+  <path class="c" d="M440 102V150"/>
+  <path class="c" d="M95 150H770"/>
+  <path class="c" d="M95 150V198" marker-end="url(#o)"/>
+  <path class="c" d="M210 150V198" marker-end="url(#o)"/>
+  <path class="c" d="M505 150V198" marker-end="url(#o)"/>
+  <path class="c" d="M770 150V198" marker-end="url(#o)"/>
+  <text x="452" y="128" class="cl">② 连锁 → 门店：mch_chain_store</text>
+  <text x="452" y="142" class="cl">一店同时只属一个连锁，有时效</text>
+
+  <!-- 第二行：门店 -->
+  <rect x="40" y="200" width="110" height="56" rx="6" class="box"/>
+  <text x="52" y="222" class="t">门店 1</text><text x="52" y="240" class="s">直营</text>
+  <rect x="160" y="200" width="100" height="56" rx="6" class="box"/>
+  <text x="172" y="222" class="t">门店 2</text><text x="172" y="240" class="s">直营</text>
+  <rect x="410" y="200" width="190" height="56" rx="6" class="box"/>
+  <text x="422" y="222" class="t">门店 3</text><text x="422" y="240" class="s">直营 · 主体不同 → 清分</text>
+  <rect x="670" y="200" width="200" height="56" rx="6" class="box"/>
+  <text x="682" y="222" class="t">门店 4</text><text x="682" y="240" class="s">加盟 · 另一集团 → 清分 + 合约</text>
+
+  <!-- 连锁 → 主体 -->
+  <path class="m" d="M330 90H290V338" marker-end="url(#g)"/>
+  <text x="296" y="286" class="gl">① 连锁 → 主体</text>
+  <text x="296" y="300" class="gl">mch_chain.entity_no</text>
+  <text x="296" y="314" class="gl">连锁名义的钱</text>
+
+  <!-- 门店 → 主体 -->
+  <path class="m" d="M95 256V338" marker-end="url(#g)"/>
+  <path class="m" d="M210 256V338" marker-end="url(#g)"/>
+  <path class="m" d="M505 256V338" marker-end="url(#g)"/>
+  <path class="m" d="M770 256V338" marker-end="url(#g)"/>
+  <text x="100" y="296" class="gl">③ 门店 → 主体</text>
+  <text x="100" y="310" class="gl">mch_store.entity_no</text>
+  <text x="510" y="296" class="gl">③</text>
+  <text x="776" y="296" class="gl">③</text>
+
+  <!-- 第三行：经营主体 -->
+  <rect x="40" y="340" width="260" height="62" rx="6" class="ent"/>
+  <text x="52" y="362" class="t">经营主体 A（连锁主体）</text>
+  <text x="52" y="380" class="s">门店 1、2 也用它 → 不清分</text>
+  <rect x="410" y="340" width="190" height="62" rx="6" class="ent"/>
+  <text x="422" y="362" class="t">经营主体 B</text>
+  <text x="422" y="380" class="s">本集团的分公司</text>
+  <rect x="670" y="340" width="200" height="62" rx="6" class="ent"/>
+  <text x="682" y="362" class="t">经营主体 C</text>
+  <text x="682" y="380" class="s">加盟主的公司</text>
+
+  <!-- 图例 -->
+  <line x1="30" y1="460" x2="70" y2="460" class="m"/><text x="78" y="464">① ③ 关联经营主体：收款结算</text>
+  <line x1="30" y1="486" x2="70" y2="486" class="c"/><text x="78" y="490">② 连锁成员：运营</text>
+  <line x1="30" y1="512" x2="70" y2="512" class="l"/><text x="78" y="516">连锁用一个品牌（品牌可被多个连锁用）</text>
+  <text x="400" y="464" class="s">清不清分：门店主体与连锁主体是否同一个。</text>
+  <text x="400" y="486" class="s">直营 / 加盟：门店主体是否属于连锁所在集团。</text>
+  <text x="400" y="508" class="s">门店的品牌 = 所在连锁的品牌。</text>
+  <text x="400" y="530" class="s">连锁版套餐按门店订阅，是使用连锁能力的门票。</text>
+</svg>

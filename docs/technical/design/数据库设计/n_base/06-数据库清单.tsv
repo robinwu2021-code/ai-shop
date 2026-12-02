@@ -1,0 +1,36 @@
+域	表	处置	列变更	约束 / 索引	依据
+D1 商户组织	mch_group	保留	—	核对 create_key / bootstrap_key 是否在现场	G39
+D1 商户组织	mch_entity	改	management_no 补写入并回填后 NOT NULL；entity_no、tenant_no NOT NULL；status 增 EVICTED、CANCELLED；service_scope / service_city_code / fulfillment_reach 待定退役；acode_base64 改存文件地址	加 (tenant_no, management_no) 索引	G01–G05；05 §2（直营判定依赖 management_no）
+D1 商户组织	mch_qualification	改	qual_no 放宽到 64	—	G07
+D1 商户组织	mch_category_license	改	—	uk(license_no)；生成列保证同主体同授权码只一条有效	G06
+D1 商户组织	mch_brand	改（瘦身为纯品牌）	stored_value_status、scope_revision 移到 mch_chain 后删；legal_entity_no 改义为商标权利人（可空）	保留 uk(tenant, brand_no)、uk(tenant, management_no, name_key)	G44、G09；05 §1
+D1 商户组织	mch_chain	新建	chain_no、tenant_no、management_no、brand_no、entity_no（必填，连锁收款结算主体）、name、status、stored_value_status、scope_revision、审计四列、version、deleted	uk(tenant, chain_no)；uk(tenant, management_no, name)；idx(tenant, brand_no)；idx(tenant, entity_no, status)	G43；05 核心三条关联 ①
+D1 商户组织	mch_brand_store_binding → mch_chain_store	改名 + 改列	brand_no → chain_no	保留「一店一个生效」uk(tenant, active_store_no)	G45；05 核心三条关联 ②
+D1 商户组织	mch_chain_franchise	新建（待定 05 §4.3）	chain_no、store_no、franchisee_entity_no、effective_from/to、fee_rule JSON、bill_day、permissions JSON、status	生成列保证（连锁，门店）只一条生效	05 §4.3；只用于跨集团加盟
+D1 商户组织	mch_store_group / mch_store_group_member	新建（待定 05 §4.4）	组：chain_no、group_no、name、release_rule；成员：group_no、store_no	uk(group_no, store_no)	05 §4.4
+D1 商户组织	mch_operating_entity	过渡 → 并入 mch_entity 后退役	—	—	G41；先停止在其上加新功能
+D2 门店	mch_store	改	status 取值改为 PENDING_OPEN / ACTIVE / DISABLED / CLOSED；新增 business_state、pause_reason、paused_at、offline_violation_no；生成列 accepting_orders；store_no、entity_no、tenant_no NOT NULL	idx(entity_no, accepting_orders)；生成列 default_entity_no 唯一（每主体至多一个默认店）	TDD-门店状态三维拆分；G12–G14；05 核心三条关联 ③
+D2 门店	mch_store_setting	改	store_no 用空串表示主体级；member_scope、auto_enroll 改为设置项行	uk(entity_no, store_no, domain, setting_key)	G16、G17
+D2 门店	mch_store_code	改	—	uk(code_no)、uk(token_hash)；生成列保证每店只一个有效门店码	G22–G24
+D2 门店	mch_store_fulfillment	保留	—	已有 uk(tenant, store_no, channel)	G18
+D2 门店	mch_store_service_area	保留	—	已有唯一键	—
+D2 门店	mch_service_area	过渡 → 并入 mch_store_service_area 后退役	—	—	G19
+D2 门店	mch_service_area_cell	退役（改用 geom 空间索引）	—	—	G20
+D2 门店	mch_hq_release	改	brand_no → chain_no	uk(release_no)；idx(chain_no, status)	G26、G40、G46
+D2 门店	mch_hq_release_store	改	—	uk(release_no, store_no)	G26
+D2 门店	mch_settlement_designation	改	subject_type GROUP → CHAIN（subject_no = 连锁号）	生成列 active_subject 唯一（每个连锁 / 发行方只一条生效）	G27、G46
+D5 B 端角色与授权	mch_role	改	—	唯一键补 tenant_no：uk(tenant, entity_no, role_code)	G28
+D5 B 端角色与授权	mch_role_point	改	perm_code 统一 64	已有	G29
+D5 B 端角色与授权	mch_grant	改	grant_no、management_no、resource_type、resource_no、tenant_no NOT NULL；permission_code 放宽到 64；resource_type 增 CHAIN（及待定的 STORE_GROUP）	CHECK：ROLE 行权限码为空串、PERMISSION 行角色码为空串	G29、G30、G47；TDD-B端角色授权单一真源
+D5 B 端角色与授权	mch_account	保留（相关）	is_owner 保持为主体老板的唯一来源	—	TDD-B端角色授权单一真源 AC3
+D9 运营端账号与权限	ops_staff	改	roles 停读停写，一版后删；merchant_no / community_no / pickup_no 原样保留不扩	—	G34；G35 挂起
+D9 运营端账号与权限	ops_session	保留	—	—	—
+D9 运营端账号与权限	ops_login_log	保留	—	—	—
+D9 运营端账号与权限	sys_role	改	—	CHECK (end_code <> 'BIZ')	G31；TDD-B端角色授权单一真源
+D9 运营端账号与权限	sys_role_point	改	—	CHECK (end_code <> 'BIZ')	G31
+D9 运营端账号与权限	sys_grant	待定	无代码引用；与 sys_role_member 二选一	—	G42
+D9 运营端账号与权限	sys_role_member	待查（不在 n_base 97 张内）	运营授权运行时真源	—	G42
+D9 运营端账号与权限	sys_function	保留	—	—	—
+D9 运营端账号与权限	sys_function_point	改	backend_status 放宽并统一取值（DONE / UNIMPLEMENTED）	—	G37
+D9 运营端账号与权限	sys_api_resource	保留	—	—	—
+D9 运营端账号与权限	sys_api_resource_point	改	perm_code 统一 64	—	G29

@@ -1,18 +1,18 @@
 编号	类	实体	表	列	出自	建议	要谁定
 G01	不变量无约束	OperatingEntity	mch_entity	entity_no, tenant_no	标识	两列可空；改 NOT NULL（先查空值）	开发
-G02	不变量无约束	OperatingEntity	mch_entity	management_no	B-D1-03	设计 DDL 有此列，但代码和迁移都不写它（主体归属仍由所有人账号推出）、可空无索引；先补写入并回填，再改 NOT NULL，加 (tenant_no, management_no) 索引；回填不出的列清单人工定	开发 + 业务
+G02	不变量无约束	OperatingEntity	mch_entity	management_no	B-D1-03	设计 DDL 有此列，但代码和迁移都不写它（主体归属仍由所有人账号推出）、可空无索引；先补写入并回填，再改 NOT NULL；直营 / 加盟判定与连锁主体同集团校验都依赖它，连锁相关改动的第一步，加 (tenant_no, management_no) 索引；回填不出的列清单人工定	开发 + 业务
 G03	状态缺值	OperatingEntity	mch_entity	status	O-D1-13/17/18；B-D1-08	现值 ACTIVE/SUSPENDED/FROZEN，没有清退、注销；B 端「停用」与运营「冻结」共用一列。建议：商家停用 = SUSPENDED，运营冻结 = FROZEN，新增 EVICTED、CANCELLED 两个终态	业务
 G04	字段多	OperatingEntity	mch_entity	service_scope, service_city_code, fulfillment_reach	O-D2-32 vs B-D2-31	服务范围已按门店存（mch_store_service_area）；主体上这三列与之重复。确认是否只作主体级默认，否则退役	业务
 G05	字段多	OperatingEntity	mch_entity	acode_base64	—	小程序码图片 base64 放在主表（mediumtext）；建议改存文件地址，与门店码合并管理	开发
 G06	不变量无约束	CategoryLicense	mch_category_license	license_no; (entity_no, license_code)	O-D1-28	无任何唯一键；加 uk(license_no)，并用生成列保证同主体同码只有一条有效（review 5.1 已列）	开发
 G07	类型不符	Qualification	mch_qualification	qual_no	—	varchar(32)，实测 44（review 5.2 已列）	开发
 G08	类型不符	Qualification	mch_qualification	expire_at	O-D1-20/24	epoch 毫秒 bigint，其余时间列多为 datetime(3)；不改也行，但到期扫描与类目授权 expires_at 口径要统一	开发
-G09	应用层守	Brand	mch_brand	legal_entity_no	B-D1-17	总部主体须与品牌同集团、只绑一次——库表无法表达，靠应用层与变更单；在 S4 记为已知	—
-G10	需求冲突	BrandMembership	mch_brand_store_binding	—	B-D1-24 vs O-D1-33	「主体挂到品牌下」与「成员是门店、品牌与主体无直接归属」相反；表按后者建。删 B-D1-24 或改写	业务
-G11	应用层守	BrandMembership	mch_brand_store_binding	effective_from, effective_to	B-D1-20	同店时段不重叠库里不守；uk(tenant_no, active_store_no) 已守「同时只有一条生效」	—
+G09	应用层守	Brand	mch_brand	legal_entity_no	05 §2	改作商标权利人（可空）；有值须同集团，靠应用层	—
+G10	需求冲突	Chain	—	—	B-D1-24	新模型下主体与品牌只有「商标权利人」关系；建议删 B-D1-24	业务
+G11	应用层守	ChainMembership	mch_brand_store_binding（→ mch_chain_store）	effective_from, effective_to	B-D1-20	同店时段不重叠库里不守；「同时只有一条生效」由 uk(tenant_no, active_store_no) 守	—
 G12	不变量无约束	Store	mch_store	store_no, entity_no, tenant_no	标识	可空；改 NOT NULL	开发
 G13	不变量无约束	Store	mch_store	is_default	B-D2-15	「每主体恰好一个默认店」无约束；加生成列 default_entity_no = IF(is_default=1 AND deleted=0, entity_no, NULL) 的唯一键（「至少一个」靠应用层）	开发
-G14	状态缺值	Store	mch_store	status	B-D2-13/16/17；O-D2-10~14	只有 ACTIVE/SUSPENDED/READONLY；停业、强制下线、关店都无处落。按 S3 §2.1 拆三维：生命周期 status（ACTIVE/DISABLED/CLOSED）+ 营业 business_state（OPEN/PAUSED + 原因）+ 下线 offline_ref（违规记录号）；READONLY 移到已有 plan_suspended	业务（先定）→ 开发
+G14	状态缺值	Store	mch_store	status	B-D2-13/16/17；O-D2-10~14	只有 ACTIVE/SUSPENDED/READONLY；停业、强制下线、关店都无处落。按 S3 §2.1 拆三维：生命周期 status（ACTIVE/DISABLED/CLOSED）+ 营业 business_state（OPEN/PAUSED + 原因）+ 下线 offline_ref（违规记录号）；READONLY 移到已有 plan_suspended	已定：拆三维 → TDD-门店状态三维拆分
 G15	实体无表	Store	mch_store	ops_tags	O-D2-09	运营标签（重点店、试点店）无列；P2，建议在运营侧另表（门店号 + 标签），不进门店主表	业务
 G16	不变量无约束	Store	mch_store_setting	(entity_no, store_no, domain, setting_key)	S3 §2.1	无唯一键（review 5.1）；store_no 为空表示主体默认，NULL 不参与唯一——改用空串 '' 表示主体级	开发
 G17	字段多	Store	mch_store_setting	member_scope, auto_enroll	—	会员域专用列混在通用 KV 表里；改为 setting_key 行，或移会员库	开发
@@ -29,14 +29,21 @@ G27	不变量无约束	SettlementDesignation	mch_settlement_designation	(subject
 G28	不变量无约束	MerchantRole	mch_role	uk_mch_role (entity_no, role_code)	标识	唯一键不含 tenant_no，而 mch_role_point 的含；两张统一为 (tenant_no, entity_no, role_code)	开发
 G29	类型不符	MerchantGrant	mch_grant / mch_role_point / sys_api_resource_point	permission_code / perm_code	B-D5-18	同一个权限码，mch_role_point 64、mch_grant 32、sys_api_resource_point 32（实测 36）；统一 64	开发
 G30	不变量无约束	MerchantGrant	mch_grant	grant_no, management_no, resource_type, resource_no, tenant_no	标识	业务身份列可空；改 NOT NULL。role_code / permission_code 是 NOT NULL 而二选一——约定未用的一边写空串，并加 CHECK	开发
-G31	一表多实体	MerchantRole / MerchantGrant	sys_role / sys_role_point / sys_grant（end_code=BIZ）	—	S3 §5.2	B 端角色与授权在 mch_role/mch_grant 与 sys_*（BIZ）两处都能表达；定 mch_* 为唯一真源，sys_* 只留 OPS（及 MP 若有），迁移存量 BIZ 行后加 CHECK end_code<>'BIZ'	开发 + 业务
-G32	一实体多表	MerchantGrant	mch_account / mch_group / mch_grant	is_owner; owner_actor_no; authority_source_type	B-D5-09；O-D5-10	「谁是老板」三处各一份；换负责人要同时改三处。定 mch_group.owner_actor_no（集团）与 mch_account.is_owner（主体）的分工，并写清换负责人改哪几处	业务
+G31	一表多实体	MerchantRole / MerchantGrant	sys_role / sys_role_point / sys_grant（end_code=BIZ）	—	S3 §5.2	B 端角色与授权在 mch_role/mch_grant 与 sys_*（BIZ）两处都能表达；定 mch_* 为唯一真源，sys_* 只留 OPS（及 MP 若有），迁移存量 BIZ 行后加 CHECK end_code<>'BIZ'	已定：mch_* 为真源 → TDD-B端角色授权单一真源
+G32	一实体多表	MerchantGrant	mch_account / mch_group / mch_grant	is_owner; owner_actor_no; authority_source_type	B-D5-09；O-D5-10	「谁是老板」三处各一份；换负责人要同时改三处。定 mch_group.owner_actor_no（集团）与 mch_account.is_owner（主体）的分工，并写清换负责人改哪几处	已定：集团所有人 / 主体老板两层 → TDD-B端角色授权单一真源
 G33	需求冲突	MerchantRole	mch_role / mch_role_point	—	O 端冲突 4	《三端角色权限功能对齐清单》§11 否定商家自选权限码、否定权限码入库；《B端功能清单》B-14.8 与现表已做自定义角色。以现状为准，更新 §11	业务
 G34	一表多实体	OpsStaff / OpsGrant	ops_staff	roles	O-D9-12	角色以 JSON 存在账号上，又在 sys_grant 里有授予记录；定 sys_grant 为真源，roles 列退役	开发
-G35	实体无表	OpsStaff	ops_staff	merchant_no, community_no, pickup_no	O-D9-10	数据域只能各配一个值，也没有地区、行业维度；需求倾向「地区为主」且多值。建议另建运营数据域表（staff_no, scope_type, scope_no）	业务（先定口径）→ 开发
+G35	实体无表	OpsStaff	ops_staff	merchant_no, community_no, pickup_no	O-D9-10	数据域只能各配一个值，也没有地区、行业维度；需求倾向「地区为主」且多值。建议另建运营数据域表（staff_no, scope_type, scope_no）	挂起：运营人员暂看全部，口径以后补
 G36	一实体多表	OpsSession	ops_session / ops_login_log	—	O-D9-05/08	会话与日志分表合理；强制下线可直接写 revoked_at + revoke_reason=KICKED，无需新表	—
 G37	类型不符	FunctionCatalog	sys_function_point	backend_status	O-D9-18	varchar(10) 装不下 UNIMPLEMENTED（13），实测 15（review 5.2 已列）；同时注释写 DONE/TODO，需求写 UNIMPLEMENTED——统一取值	开发
 G38	一一对应	ApiResource	sys_api_resource / sys_api_resource_point	—	O-D9-20	唯一键齐全	—
 G39	不变量无约束	MerchantGroup / Brand / OperatingEntity	mch_group / mch_brand / mch_entity	create_key, bootstrap_key	review 5.3	代码读写创建防重键，设计 DDL 没有；预检核对现场，缺则补列与唯一键	开发
 G40	表无实体（暂时）	HqRelease / SettlementDesignation	mch_hq_release / mch_hq_release_store / mch_settlement_designation	—	B-D2-41~49	表已建、需求为「要」，但没有任何端点读写，能力码 chain.goods.release、settlement.designate 也未登记；约束修复（G26、G27）可随功能一起做，不必先做	开发
 G41	过渡表仍在扩用	OperatingEntity	mch_operating_entity	—	矩阵 X-24~29	新的 /biz/app/operating-entities 端点（无页面）仍在写过渡表；并入 mch_entity 前先停止在它上面加新功能	开发 + 业务
+G42	一表多实体	OpsGrant	sys_grant / sys_role_member	—	TDD-B端角色授权单一真源	运营授权运行时走 sys_role_member（不在 n_base 97 张内），sys_grant 无任何代码引用；定其一为真源，另一张退役	开发
+G43	实体无表	Chain	mch_chain（新）	chain_no, management_no, brand_no, entity_no NOT NULL, name, status, stored_value_status, scope_revision	用户 2026-12-02；05 §1	连锁与品牌拆开：新建连锁表；stored_value_status、scope_revision 从 mch_brand 移来；存量每个品牌生成一个同名连锁（entity_no = 原 legal_entity_no，为空的人工定）	开发
+G44	字段多	Brand	mch_brand	stored_value_status, scope_revision	05 §5	移到 mch_chain 后删	开发
+G45	列改挂	ChainMembership	mch_brand_store_binding	brand_no	05 §5	改为 chain_no，表改名 mch_chain_store；唯一键不变	开发
+G46	列改挂	HqRelease / SettlementDesignation	mch_hq_release / mch_settlement_designation	brand_no; subject_type	05 §5	下发 brand_no → chain_no；结算指定 subject_type GROUP → CHAIN（subject_no = 连锁号）；可与 G40 一起做，两张表都还没有代码用	开发
+G47	取值扩展	MerchantGrant	mch_grant	resource_type, permission_code	05 §5	资源加 CHAIN（可选 STORE_GROUP）；能力码 brand.manage 拆出 chain.manage，chain.goods.release、settlement.designate 挂 CHAIN；存量 BRAND 行按能力码分流	开发
+G48	跨库引用改名	—	sv_issuer / mbr_member / pmt_* / 连锁券	scope_type=BRAND, brand_no	05 §5	储值发行方、会员共享范围、营销活动与连锁券的「品牌」实指连锁，改为 CHAIN / chain_no（不在 n_base，随各自库迁移）；作废组织抽象「BRAND 冻结 + ScopeCodes 翻译」	开发
