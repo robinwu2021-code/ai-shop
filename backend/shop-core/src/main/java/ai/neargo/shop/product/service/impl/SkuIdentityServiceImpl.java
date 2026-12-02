@@ -141,6 +141,7 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
         Map<String, Integer> codeTakenAt = new HashMap<>();
         Set<String> touched = new HashSet<>();
         List<PrdSku> toWrite = new ArrayList<>();
+        List<PrdSku> changed = new ArrayList<>();
         int total = 0;
         int willSet = 0;
         int noChange = 0;
@@ -219,14 +220,8 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
             }
             willSet++;
 
-            PrdSku row = new PrdSku();
-            row.setId(sku.getId());
-            if (sku.getVersion() == null) throw BizException.of(ErrorCode.CONFLICT);
-            row.setVersion(sku.getVersion());
-            row.setBarcode(barcode);
-            row.setMerchantSkuCode(newCode);
-            row.setSaleUnit(unit);
-            toWrite.add(row);
+            toWrite.add(identityRow(sku, barcode, newCode, unit));
+            changed.add(withIdentity(sku, barcode, newCode, unit));
         }
 
         if (write) {
@@ -248,7 +243,8 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
              * 与建品那条链共用同一个事件（ProductEvents.SkuUpserted）——
              * 另造一个「身份三列变了」的事件，消费方就要认两种，而它们投的是同一份东西。
              */
-            publishUpserted(merchantNo, toWrite);
+            // 投影事件要整行（skuNo、商品号、规格）：toWrite 只是写库用的半行，skuNo 都没有
+            publishUpserted(merchantNo, changed);
         }
         return new ImportReport(total, willSet, noChange, problems, samples);
     }
@@ -279,15 +275,7 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
             throw BizException.of(ErrorCode.CONFLICT);
         }
 
-        PrdSku row = new PrdSku();
-        row.setId(target.getId());
-        if (target.getVersion() == null) throw BizException.of(ErrorCode.CONFLICT);
-        row.setVersion(target.getVersion());
-        row.setBarcode(code);
-        // 另外两列必须回填原值：三列都是 updateStrategy=ALWAYS，
-        // 留 null 会把货号和单位一起清空 —— 而商家只是想绑个码
-        row.setMerchantSkuCode(target.getMerchantSkuCode());
-        row.setSaleUnit(target.getSaleUnit());
+        PrdSku row = identityRow(target, code, target.getMerchantSkuCode(), target.getSaleUnit());
         int updated = DataScopeContext.executeWithoutScope(() -> skuMapper.updateById(row));
         if (updated != 1) throw BizException.of(ErrorCode.CONFLICT);
 
@@ -319,6 +307,35 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
     }
 
     // ------------------------------------------------------------------ 取数
+
+    /**
+     * 写身份三列用的半行。prd_sku 上 updateStrategy=ALWAYS 的不止这三列 ——
+     * 划线价、成本价、标称克重也是（为了能有意清空），留 null 就会被 updateById 写成 NULL。
+     * 所以这三列一律回填读到的原值：商家只是绑个码，价格不能跟着没了。
+     */
+    private static PrdSku identityRow(PrdSku current, String barcode, String code, String unit) {
+        if (current.getVersion() == null) throw BizException.of(ErrorCode.CONFLICT);
+        PrdSku row = new PrdSku();
+        row.setId(current.getId());
+        row.setVersion(current.getVersion());
+        row.setBarcode(barcode);
+        row.setMerchantSkuCode(code);
+        row.setSaleUnit(unit);
+        row.setOriginPrice(current.getOriginPrice());
+        row.setCostPrice(current.getCostPrice());
+        row.setNominalGram(current.getNominalGram());
+        return row;
+    }
+
+    /** 读到的整行换上新的三列，给投影事件用（不写库） */
+    private static PrdSku withIdentity(PrdSku current, String barcode, String code, String unit) {
+        PrdSku copy = new PrdSku();
+        org.springframework.beans.BeanUtils.copyProperties(current, copy);
+        copy.setBarcode(barcode);
+        copy.setMerchantSkuCode(code);
+        copy.setSaleUnit(unit);
+        return copy;
+    }
 
     private List<PrdSku> skusOf(String merchantNo) {
         if (merchantNo == null || merchantNo.isBlank()) {
