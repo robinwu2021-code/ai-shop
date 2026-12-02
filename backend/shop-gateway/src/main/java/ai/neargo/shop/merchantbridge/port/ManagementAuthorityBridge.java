@@ -57,9 +57,11 @@ public class ManagementAuthorityBridge implements ManagementAuthority {
                 return true;
             }
         }
+        // 门店分组上的授权覆盖组内门店（n_base 四域 AC10），所以「任一门店」也认分组授权
+        String groupType = "STORE".equals(resourceType) ? "STORE_GROUP" : resourceType;
         for (Map<String, Object> grant : db.rows("SELECT * FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=?"
-                + " AND management_no=? AND actor_no=? AND resource_type=? AND permission_code=? AND deleted=0",
-                tenantNo, managementNo, actorKey, resourceType, permission)) {
+                + " AND management_no=? AND actor_no=? AND resource_type IN (?,?) AND permission_code=? AND deleted=0",
+                tenantNo, managementNo, actorKey, resourceType, groupType, permission)) {
             if (scopes.valid(actor, grant, new HashSet<>())) {
                 return true;
             }

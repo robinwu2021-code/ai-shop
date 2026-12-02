@@ -3,6 +3,8 @@ package ai.neargo.shop.merchant.api.ops;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.merchant.chain.ChainDefaultService;
+import ai.neargo.shop.merchant.plan.entity.MchEntityPlan;
 import ai.neargo.shop.merchant.service.MerchantPlanService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import org.springframework.context.annotation.Profile;
@@ -37,10 +39,13 @@ public class OpsMerchantPlanController {
 
     private final MerchantPlanService planService;
     private final AuditLogPort auditLogPort;
+    private final ChainDefaultService chainDefaults;
 
-    public OpsMerchantPlanController(MerchantPlanService planService, AuditLogPort auditLogPort) {
+    public OpsMerchantPlanController(MerchantPlanService planService, AuditLogPort auditLogPort,
+                                     ChainDefaultService chainDefaults) {
         this.planService = planService;
         this.auditLogPort = auditLogPort;
+        this.chainDefaults = chainDefaults;
     }
 
     /**
@@ -81,6 +86,10 @@ public class OpsMerchantPlanController {
         auditLogPort.record("PLAN_GRANT", merchantNo,
                 req.planCode() + "｜" + (req.months() == null ? "仅补缴" : req.months() + " 个月")
                         + "｜" + req.reason(), true);
+        // 开通连锁版 → 集团没有连锁就建默认品牌 + 连锁（n_base 四域 AC11）。在授予事务提交之后调：变更单号须在事务外预留；可重复执行
+        if (MchEntityPlan.CHAIN.equals(req.planCode())) {
+            chainDefaults.ensureDefault(merchantNo);
+        }
         return vo;
     }
 

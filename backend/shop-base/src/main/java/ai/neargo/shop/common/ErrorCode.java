@@ -1297,6 +1297,26 @@ public enum ErrorCode {
 
     /** 要看的门店不在当前门店所在的连锁里（同连锁他店概况与库存只看本连锁成员）。 */
     CHAIN_PEER_NOT_IN_CHAIN(70126, "err.merchant.chain_peer_not_in_chain"),
+    /** 加盟邀请只给别的集团的门店，且加盟主体须是这家店的主体；同集团门店直接走入连锁（n_base 四域 05 §4.3 / §4.5）。 */
+    CHAIN_FRANCHISE_NOT_CROSS_GROUP(70127, "err.merchant.chain_franchise_not_cross_group"),
+
+    /** 加盟合约不在能做这一步的状态（如已接受、已拒绝、已结束的邀请不能再接受）。 */
+    CHAIN_FRANCHISE_STATE_INVALID(70128, "err.merchant.chain_franchise_state_invalid"),
+
+    /** 只有门店所在集团的所有人能接受或拒绝入连锁邀请（09 §5.3）。 */
+    CHAIN_INVITATION_OWNER_REQUIRED(70129, "err.merchant.chain_invitation_owner_required"),
+
+    /** 门店分组的成员须是该连锁的生效成员门店（05 §4.4）。 */
+    CHAIN_STORE_GROUP_MEMBER_INVALID(70131, "err.merchant.chain_store_group_member_invalid"),
+
+    /** 门店分组不合法：分组名在本次保存里重复，或浮动规则与浮动幅度不配套（FLOAT 必须带、其余不能带）。 */
+    CHAIN_STORE_GROUP_RULE_INVALID(70132, "err.merchant.chain_store_group_rule_invalid"),
+
+    /** 门店已在某个连锁里：一店同时只属一个连锁，先退出原连锁再受邀。 */
+    CHAIN_STORE_ALREADY_IN_CHAIN(70133, "err.merchant.chain_store_already_in_chain"),
+
+    /** 门店入连锁被影响检查拦下（如储值在途、门店不在营业状态），与入连锁预检同一口径。 */
+    CHAIN_JOIN_BLOCKED(70134, "err.merchant.chain_join_blocked"),
 
     // ---- 8xxxx 类目维护 ----
     /** 类目最多两级（V168 由三级收敛）—— 端上的选择器只渲染两层，更深的节点查得到、选不到。 */

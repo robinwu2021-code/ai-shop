@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "n_base four domains WP6 ships the franchise, store group, chain invitation and HQ role backend first. These HQ/franchisee handlers are consumed by the pocket POS app (09-API设计 §5.3, 10-pocket接口对照表); per the user's 2026-12-02 decision pocket switches only after the 166 deploy. No Vue b-app screen in this step.",
+  "plan": "docs/technical/TDD-n_base四域落地.md",
+  "contract": "docs/api/chain-franchise.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/design/数据库设计/n_base/10-pocket接口对照表.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/chain/store-groups"
+    },
+    {
+      "app": "b-app",
+      "method": "PUT",
+      "path": "/biz/chain/store-groups"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/chain/hq-roles"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/chain/franchise"
+    },
+    {
+      "app": "b-app",
+      "method": "PATCH",
+      "path": "/biz/chain/franchise"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/chain/franchise-invitations"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/store/chain-invitations/accept"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/store/chain-invitations/decline"
+    }
+  ]
+}

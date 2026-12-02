@@ -27,6 +27,10 @@ public final class BizKey {
     public static final String SETTLEMENT_DESIGNATION = "SDN";
     /** 总部下发（mch_hq_release.release_no，对外叫 dispatchNo） */
     public static final String HQ_DISPATCH = "HQD";
+    /** 加盟合约（mch_chain_franchise.franchise_no） */
+    public static final String CHAIN_FRANCHISE = "CFR";
+    /** 连锁内门店分组（mch_store_group.group_no） */
+    public static final String STORE_GROUP = "SGP";
 
     /** 前缀是语义的一部分：看到 {@code SUB} 就知道这是子订单，不用去查表。 */
     public static final String ACTIVITY_VERSION = "AV";

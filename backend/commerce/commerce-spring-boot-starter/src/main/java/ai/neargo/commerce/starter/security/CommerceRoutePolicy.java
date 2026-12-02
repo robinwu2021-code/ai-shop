@@ -179,6 +179,12 @@ public final class CommerceRoutePolicy {
             HostRoute.of("GET,POST", "/biz/chain/dispatches"),
             HostRoute.of("POST", "/biz/chain/dispatches/(?:preview|nudge|withdraw)"),
             HostRoute.of("GET", "/biz/chain/dispatch-progress"),
+            // 加盟合约、门店分组、总部角色、入连锁邀请（n_base 四域 WP6）
+            HostRoute.of("GET,PUT", "/biz/chain/store-groups"),
+            HostRoute.of("GET", "/biz/chain/hq-roles"),
+            HostRoute.of("GET,PATCH", "/biz/chain/franchise"),
+            HostRoute.of("POST", "/biz/chain/franchise-invitations"),
+            HostRoute.of("POST", "/biz/store/chain-invitations/(?:accept|decline)"),
             HostRoute.of("GET", "/biz/merchant/store-creation-context"),
             HostRoute.of("GET", "/biz/app/legal-subjects"),
             HostRoute.of("GET,POST", "/biz/app/operating-entities"),
@@ -207,7 +213,12 @@ public final class CommerceRoutePolicy {
             HostRoute.of("GET,POST", "/biz/chain/settlement-designations"),
             HostRoute.of("GET,POST", "/biz/chain/dispatches"),
             HostRoute.of("POST", "/biz/chain/dispatches/(?:preview|nudge|withdraw)"),
-            HostRoute.of("GET", "/biz/chain/dispatch-progress"));
+            HostRoute.of("GET", "/biz/chain/dispatch-progress"),
+            HostRoute.of("GET,PUT", "/biz/chain/store-groups"),
+            HostRoute.of("GET", "/biz/chain/hq-roles"),
+            HostRoute.of("GET,PATCH", "/biz/chain/franchise"),
+            HostRoute.of("POST", "/biz/chain/franchise-invitations"),
+            HostRoute.of("POST", "/biz/store/chain-invitations/(?:accept|decline)"));
     private static final Pattern STORE = Pattern.compile("/biz/(?:store|stores)/([^/]+)/(.+)");
 
     /** Recovery routes may be used without a selection. An explicit selection must be verified. */

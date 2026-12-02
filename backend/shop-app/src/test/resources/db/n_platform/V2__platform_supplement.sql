@@ -356,3 +356,64 @@ ALTER TABLE `mch_hq_release_store` MODIFY COLUMN `created_by` varchar(64) DEFAUL
 ALTER TABLE `mch_hq_release_store` MODIFY COLUMN `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人（带前缀的操作人编号）';
 ALTER TABLE `mch_hq_release` ADD UNIQUE KEY `uk_hq_release_no` (`release_no`);
 ALTER TABLE `mch_hq_release_store` ADD UNIQUE KEY `uk_hq_release_store` (`release_no`, `store_no`);
+
+-- n_base 四域 WP6（TDD-n_base四域落地 AC9 / AC10；05 §4.3–4.5；可执行版 deploy/ume/n-base-four-domains/02-migrate.sql）：
+-- 加盟合约、门店分组。列与真库一致；生成列在 H2 写 CASE、不写 STORED（MySQL 默认 VIRTUAL，同样能建唯一键）。
+CREATE TABLE `mch_chain_franchise` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL COMMENT '服务端可信租户号',
+  `franchise_no` varchar(32) NOT NULL COMMENT '加盟合约号',
+  `chain_no` varchar(32) NOT NULL COMMENT '连锁号',
+  `store_no` varchar(32) NOT NULL COMMENT '加盟门店号',
+  `franchisee_entity_no` varchar(32) NOT NULL COMMENT '加盟主体（= 门店主体，属另一集团）',
+  `franchisee_management_no` varchar(32) NOT NULL COMMENT '加盟主所在集团',
+  `status` varchar(10) NOT NULL COMMENT 'INVITED 已邀请 / ACTIVE 生效 / DECLINED 已拒绝 / ENDED 已结束',
+  `effective_from` datetime(3) DEFAULT NULL COMMENT '生效时间（接受邀请时写）',
+  `effective_to` datetime(3) DEFAULT NULL COMMENT '结束时间；空 = 长期',
+  `fee_rule` json DEFAULT NULL COMMENT '费用规则：{"monthlyFee":…, "revenueShareBp":…}',
+  `bill_day` tinyint DEFAULT NULL COMMENT '每月出账日 1–28',
+  `permissions` json DEFAULT NULL COMMENT '权限开关：{"hqViewMemberDetail":bool, "storeKeepLocalPrice":bool, …}',
+  `grant_no` varchar(32) DEFAULT NULL COMMENT '接受时生成的跨集团授权（mch_grant），退出时一并撤销',
+  `active_store_no` varchar(32) GENERATED ALWAYS AS (CASE WHEN `status` IN ('INVITED','ACTIVE') AND `deleted` = 0 THEN `store_no` ELSE NULL END) COMMENT '生成列：每店至多一条邀请中或生效',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_franchise_no` (`tenant_no`, `franchise_no`),
+  UNIQUE KEY `uk_franchise_active` (`tenant_no`, `active_store_no`),
+  KEY `ix_franchise_chain` (`tenant_no`, `chain_no`, `status`)
+) COMMENT='加盟合约：只用于跨集团加盟的门店；邀请、接受、结束都在这一行';
+
+CREATE TABLE `mch_store_group` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL COMMENT '服务端可信租户号',
+  `group_no` varchar(32) NOT NULL COMMENT '门店分组号',
+  `chain_no` varchar(32) NOT NULL COMMENT '所属连锁',
+  `name` varchar(64) NOT NULL COMMENT '分组名，连锁内唯一',
+  `release_rule` varchar(16) NOT NULL DEFAULT 'UNIFIED' COMMENT '下发规则：UNIFIED 统一价 / FLOAT 浮动 / PROMOTION_ONLY 只下发活动',
+  `float_bp` int DEFAULT NULL COMMENT 'FLOAT 时的浮动幅度（万分比，可负）',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_store_group_no` (`tenant_no`, `group_no`),
+  UNIQUE KEY `uk_store_group_name` (`tenant_no`, `chain_no`, `name`)
+) COMMENT='门店分组：只在连锁内，用于下发范围与区域角色';
+
+CREATE TABLE `mch_store_group_member` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL COMMENT '服务端可信租户号',
+  `group_no` varchar(32) NOT NULL COMMENT '门店分组号',
+  `store_no` varchar(32) NOT NULL COMMENT '门店号（须是该连锁的生效成员）',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_store_group_member` (`tenant_no`, `group_no`, `store_no`),
+  KEY `ix_store_group_member_store` (`tenant_no`, `store_no`)
+) COMMENT='门店分组成员（整组覆盖保存，不留历史）';

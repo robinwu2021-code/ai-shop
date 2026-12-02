@@ -78,8 +78,8 @@ public class ManagementRepository {
   }
   if(row.containsKey("grant_no")){
    String type=str(row,"resource_type"),no=str(row,"resource_no"),tenant=str(row,"tenant_no");
-   String table=switch(type){case "SPACE"->"mch_group";case "BRAND"->"mch_brand";case "CHAIN"->"mch_chain";case "STORE"->"mch_store";case "ENTITY"->"mch_entity";default->null;};
-   String column=switch(type){case "SPACE"->"management_no";case "BRAND"->"brand_no";case "CHAIN"->"chain_no";case "STORE"->"store_no";case "ENTITY"->"entity_no";default->null;};
+   String table=switch(type){case "SPACE"->"mch_group";case "BRAND"->"mch_brand";case "CHAIN"->"mch_chain";case "STORE_GROUP"->"mch_store_group";case "STORE"->"mch_store";case "ENTITY"->"mch_entity";default->null;};
+   String column=switch(type){case "SPACE"->"management_no";case "BRAND"->"brand_no";case "CHAIN"->"chain_no";case "STORE_GROUP"->"group_no";case "STORE"->"store_no";case "ENTITY"->"entity_no";default->null;};
    var resource=table==null?null:one("SELECT name FROM "+table+" WHERE tenant_no=? AND "+column+"=? AND deleted=0",tenant,no);
    result.put("resourceName",resource==null?type:str(resource,"name"));
    String actorKey=str(row,"actor_no");var actor=one("SELECT display_name FROM mch_account WHERE tenant_no=? AND "+(actorKey.startsWith("MCH:")?"mch_account_no":"user_no")+"=? AND deleted=0 ORDER BY mch_account_no LIMIT 1",tenant,actorKey.substring(actorKey.indexOf(':')+1));

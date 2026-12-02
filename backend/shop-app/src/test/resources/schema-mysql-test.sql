@@ -738,6 +738,63 @@ CREATE TABLE IF NOT EXISTS mch_hq_release_store (
   CONSTRAINT mch_hq_release_store__uk_hq_release_store UNIQUE (release_no, store_no)
 )
 $$
+CREATE TABLE IF NOT EXISTS mch_chain_franchise (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL,
+  franchise_no varchar(64) NOT NULL,
+  chain_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  franchisee_entity_no varchar(64) NOT NULL,
+  franchisee_management_no varchar(64) NOT NULL,
+  status varchar(10) NOT NULL,
+  effective_from datetime(3) DEFAULT NULL,
+  effective_to datetime(3) DEFAULT NULL,
+  fee_rule TEXT DEFAULT NULL,
+  bill_day tinyint DEFAULT NULL,
+  permissions TEXT DEFAULT NULL,
+  grant_no varchar(64) DEFAULT NULL,
+  active_store_no varchar(64) GENERATED ALWAYS AS (CASE WHEN status IN ('INVITED','ACTIVE') AND deleted = 0 THEN store_no ELSE NULL END),
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(64) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_chain_franchise__uk_franchise_no UNIQUE (tenant_no, franchise_no),
+  CONSTRAINT mch_chain_franchise__uk_franchise_active UNIQUE (tenant_no, active_store_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS mch_store_group (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL,
+  group_no varchar(64) NOT NULL,
+  chain_no varchar(64) NOT NULL,
+  name varchar(64) NOT NULL,
+  release_rule varchar(16) NOT NULL DEFAULT 'UNIFIED',
+  float_bp int DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(64) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_store_group__uk_store_group_no UNIQUE (tenant_no, group_no),
+  CONSTRAINT mch_store_group__uk_store_group_name UNIQUE (tenant_no, chain_no, name)
+)
+$$
+CREATE TABLE IF NOT EXISTS mch_store_group_member (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL,
+  group_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_store_group_member__uk_store_group_member UNIQUE (tenant_no, group_no, store_no)
+)
+$$
 CREATE PROCEDURE t_role_points_rebuild(IN p_entity VARCHAR(64), IN p_role VARCHAR(64), IN p_perms TEXT)
 BEGIN
   DELETE FROM mch_role_point WHERE entity_no=p_entity AND role_code=p_role;

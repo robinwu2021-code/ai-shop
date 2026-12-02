@@ -114,6 +114,22 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
                         .add(String.valueOf(row.get("permission_code")));
             }
         }
+        // 门店分组上的授权（区域角色，n_base 四域 AC10）：展开到组内、仍是该连锁生效成员的本主体门店，与管理授权判 STORE 同一口径
+        for (var row : managementDb.rows("SELECT g.*, sm.store_no AS covered_store_no FROM mch_grant g"
+                + " JOIN mch_store_group sg ON sg.tenant_no=g.tenant_no AND sg.group_no=g.resource_no AND sg.deleted=0"
+                + " JOIN mch_store_group_member sm ON sm.tenant_no=sg.tenant_no AND sm.group_no=sg.group_no"
+                + " JOIN mch_chain_store cs ON cs.tenant_no=sm.tenant_no AND cs.chain_no=sg.chain_no AND cs.store_no=sm.store_no"
+                + " AND cs.status='ACTIVE' AND cs.deleted=0"
+                + " JOIN mch_store s ON s.tenant_no=sm.tenant_no AND s.store_no=sm.store_no AND s.deleted=0"
+                + " WHERE g.grant_kind='PERMISSION' AND g.tenant_no='MAIN' AND g.resource_type='STORE_GROUP' AND g.status='ACTIVE'"
+                + " AND g.deleted=0 AND g.actor_no IN (" + marks + ") AND s.entity_no=?", args.toArray())) {
+            String actor = String.valueOf(row.get("actor_no"));
+            if (managementScopes.valid(new ai.neargo.shop.merchant.brand.ManagementModels.Actor("MAIN", actor), row,
+                    new java.util.HashSet<>())) {
+                out.computeIfAbsent(String.valueOf(row.get("covered_store_no")), k -> new java.util.HashSet<>())
+                        .add(String.valueOf(row.get("permission_code")));
+            }
+        }
         return out;
     }
 

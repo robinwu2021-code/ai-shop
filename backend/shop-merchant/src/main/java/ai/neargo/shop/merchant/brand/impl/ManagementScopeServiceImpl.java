@@ -34,6 +34,8 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
   // 连锁运营（n_base 四域）：建 / 改连锁、下发、结算指定与确认；储值、营销码仍挂 BRAND（资源号 = 连锁号）
   "CHAIN",Set.of("chain.manage","chain.goods.release","settlement.designate","settlement.accept"),
   "STORE",Set.of("promotion.participate","store.read","store.brand.change","sv.issuer.read","sv.issuer.configure","sv.policy.read","sv.policy.manage","sv.store.activity.read","sv.store.activity.manage","sv.store.activity.publish","sv.store.report","sv.activity.report"),
+  // 连锁内门店分组（n_base 四域 05 §4.4）：组上的授权覆盖它的成员门店（区域经理），能力码与 STORE 相同
+  "STORE_GROUP",Set.of("promotion.participate","store.read","store.brand.change","sv.issuer.read","sv.issuer.configure","sv.policy.read","sv.policy.manage","sv.store.activity.read","sv.store.activity.manage","sv.store.activity.publish","sv.store.report","sv.activity.report"),
   "ENTITY",Set.of("promotion.sponsor.authorize","promotion.cost.read","promotion.cost.authorize","promotion.cost.confirm","entity.read","payment.merchant.read","sv.issuer.settlement.authorize","sv.issuer.collection.confirm","sv.settlement.read","sv.settlement.generate","sv.settlement.reconcile","sv.settlement.dispute","sv.settlement.dispute.resolve","sv.settlement.adjust","sv.settlement.payment.register","sv.settlement.receipt.confirm","sv.settlement.payment.void","sv.settlement.audit"),
   "PAYMENT_MERCHANT",Set.of("payment.merchant.read"));
  public ManagementScopeServiceImpl(ManagementRepository db){this.db=db;}
@@ -53,6 +55,16 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
    if(ownedChainOrBrand(a,m,type,no))return true;
   }
   for(var g:db.rows("SELECT * FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=? AND management_no=? AND actor_no=? AND resource_type=? AND resource_no=? AND permission_code=? AND deleted=0",a.tenantNo(),m,a.actorKey(),type,no,permission))
+   if(valid(a,g,new HashSet<>()))return true;
+  return "STORE".equals(type)&&groupGrantCovers(a,m,no,permission);
+ }
+ /** 门店分组上的授权覆盖组内、且仍是该连锁生效成员的门店（n_base 四域 AC10） */
+ private boolean groupGrantCovers(Actor a,String m,String store,String permission){
+  for(var g:db.rows("SELECT g.* FROM mch_grant g JOIN mch_store_group sg ON sg.tenant_no=g.tenant_no AND sg.group_no=g.resource_no AND sg.deleted=0"
+    +" JOIN mch_store_group_member sm ON sm.tenant_no=sg.tenant_no AND sm.group_no=sg.group_no"
+    +" JOIN mch_chain_store cs ON cs.tenant_no=sm.tenant_no AND cs.chain_no=sg.chain_no AND cs.store_no=sm.store_no AND cs.status='ACTIVE' AND cs.deleted=0"
+    +" WHERE g.grant_kind='PERMISSION' AND g.tenant_no=? AND g.management_no=? AND g.actor_no=? AND g.resource_type='STORE_GROUP' AND sm.store_no=? AND g.permission_code=? AND g.deleted=0",
+    a.tenantNo(),m,a.actorKey(),store,permission))
    if(valid(a,g,new HashSet<>()))return true;
   return false;
  }
@@ -81,6 +93,7 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
  /** 集团下的品牌或连锁。储值、营销码仍挂 BRAND 资源、资源号是连锁号（迁移令连锁号 = 原品牌号），所以 BRAND 也认连锁号 */
  private boolean ownedChainOrBrand(Actor a,String m,String type,String no){
   boolean chain=("CHAIN".equals(type)||"BRAND".equals(type))&&db.one("SELECT chain_no FROM mch_chain WHERE tenant_no=? AND management_no=? AND chain_no=? AND deleted=0",a.tenantNo(),m,no)!=null;
+  if("STORE_GROUP".equals(type))return db.one("SELECT g.group_no FROM mch_store_group g JOIN mch_chain c ON c.tenant_no=g.tenant_no AND c.chain_no=g.chain_no AND c.deleted=0 WHERE g.tenant_no=? AND c.management_no=? AND g.group_no=? AND g.deleted=0",a.tenantNo(),m,no)!=null;
   return chain||"BRAND".equals(type)&&db.one("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND brand_no=? AND deleted=0",a.tenantNo(),m,no)!=null;
  }
  public String resourceEntity(Actor a,String type,String no){

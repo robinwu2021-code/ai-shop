@@ -104,7 +104,7 @@
 | AC1–AC5 | WP2 `ChainServiceTest`(17)、`ChainManagementAdmissionFlowTest`(4)、`ManagementOrganizationHttpFlowTest`、`BrandPromotionAuthorityTest`、`MemberBrandScopeTest`、`StoreRelinkPrecheckFlowTest` | ✅ 2026-12-02 合并后 MySQL：30 类全绿（见下） |
 | AC6–AC7 | 子 TDD §5：`StoreStateSplitFlowTest`(5)、`StoreCloseGuardTest`(3)、`OpsStoreGovernFlowTest`、`OpsMerchantPlanFlowTest` | ✅ 同上 |
 | AC8 | 子 TDD §5：`BizRoleSingleSourceFlowTest`(10)、`BizEndpointPermTest` | ✅ 同上 |
-| AC9–AC11 | WP6 `ChainOperationsTest`（加盟、邀请、分组、默认连锁、总部角色） | |
+| AC9–AC11 | WP6 `ChainOperationsTest`(4：分组整组替换 + 区域授权覆盖成员店、跨集团邀请 → 加盟主接受同单入连锁、拒绝后不可接受、开通连锁版建默认品牌 + 连锁且只建一次) | ✅ 2026-12-02 WP6 本机 MySQL：`ChainOperationsTest` 4、`ChainServiceTest` 17(1 skip)、`ChainManagementAdmissionFlowTest` 4、`BizEndpointPermTest` 12、`ArchitectureTest` 27(1 skip)、`BackendI18nParityTest` 6、`MapperSmokeTest` 2、`ManagementOrganizationHttpFlowTest` 1、`ManagementAccountRoutePolicyTest` 5 —— 78 条 0 失败 |
 | AC12 | WP5 连锁部分：`ChainDispatchServiceTest`(9)、`ChainPeerServiceTest`(5)、`ChainDispatchHttpFlowTest`(2)；守卫 `BizEndpointPermTest`(12)、`ManagementAccountRoutePolicyTest`(5)、`ArchitectureTest`、`BackendI18nParityTest`(6)、`MapperSmokeTest`(2)；回归 `ChainServiceTest`(17)、`ChainManagementAdmissionFlowTest`(4)、`DeviceStoreSwitchTest`(2) | ✅ 2026-12-02 MySQL 13 类：shop-app 55 条（1 跳过）、shop-merchant 31 条（1 跳过），0 失败；按分组下发待 WP6 合入后接 |
 | AC13 | WP5 `DeviceStoreSwitchTest`(2)、`StoreCreationChoicesTest`(2)、`EntityManagementFlowTest`(2) | ✅ 同上 |
 | AC14 | WP7 `OpsChainControllerTest` | |
@@ -133,3 +133,20 @@ WP5 连锁部分 pre-push（2026-12-02，HEAD `f4926e880`）：文档 / 契约 /
 | 7 | 持久层用 `ManagementRepository`（JdbcTemplate）而非 MyBatis-Plus | 同 WP2：要复用其命令重放、作用域锁与提交后事件 |
 
 改动文件：`git show --stat` 见该分支 WP5 连锁部分提交；库改动 `deploy/ume/n-base-four-domains/08-hq-dispatch.sql`（回滚语句在文件头）。
+
+### WP6 偏差（2026-12-02）
+
+| 计划 | 实际 | 原因 |
+|---|---|---|
+| `ChainService#ensureDefault` | 独立 `ChainDefaultService#ensureDefault(entityNo)` | 编号预留须在事务外，`ChainServiceImpl` 按包边界只做最小改动 |
+| 套餐开通钩子 | 只挂在运营端 `OpsMerchantPlanController.grant`（服务事务提交后）；付费购买 `EntityPlanPurchaseServiceImpl`（待退役）与商城交付未挂 | 商城交付落地时直接调 `ChainDefaultService`；钩子本身无独立测试，`ChainOperationsTest` 直接调服务 |
+| 错误码 70110、70120–70122、70130 | 另增 70127–70129、70131–70134（三语 + 响应格式规范 §3）；70135 未用 | 加盟 / 分组 / 邀请的业务失败需可区分 |
+| 授权资源 `STORE_GROUP` | `ManagementScopeServiceImpl.can`、`BizIdentityResolverImpl.storePermissionGrants`、`ManagementAuthorityBridge.canAny` 三处把分组授权展开到成员店（仅 ACTIVE 连锁成员） | 区域角色挂分组即覆盖成员店 |
+| `PUT /biz/chain/store-groups` 请求体 | 裸数组 `[{groupNo?, name, storeNos, rule, floatBp?}]` | 整组替换语义；不带 `groupNo` 为新建，未列出的分组连成员硬删 |
+| 入连锁写法 | 抽出 `ChainMembership`（`ChainServiceImpl.submit` 与邀请接受共用），持久层沿用 `ManagementRepository` | 与改连锁同一事务 / 锁 / 幂等 / 审计模型，Javadoc 已说明 |
+| 跨集团授权 | 接受时在连锁集团下授 `STORE/<店> store.read`，来源 `OWNER_ACCOUNT` = 加盟主账号 | 总部读加盟店走既有 `valid()` 校验 |
+| 端点路径 | `GET/PATCH /biz/chain/franchise?storeNo=`、`POST /biz/chain/franchise-invitations`、`POST /biz/store/chain-invitations/accept|decline {franchiseNo}` | §0.6 路径不带标识 |
+| 前端 | 无界面；登记 `docs/api/backend-ui-delivery-chain-franchise.json` + `docs/api/chain-franchise.openapi.json`（消费方 pocket） | pocket 166 发布后切换 |
+
+未完成：加盟店退出连锁时未同单结束合约、撤销跨集团授权；分组被删后其 `STORE_GROUP` 授权留为悬空（不再覆盖任何店）；
+`dispatches` 的 `scope=GROUPS` 由 WP5 合入后接分组表。

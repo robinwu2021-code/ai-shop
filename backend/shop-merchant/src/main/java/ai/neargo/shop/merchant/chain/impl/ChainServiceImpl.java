@@ -60,6 +60,7 @@ public class ChainServiceImpl implements ChainService {
     private final BrandChangeImpactPort impacts;
     private final DocumentNumberCoordinator numbers;
     private final ChainAdmissionPolicy admission;
+    private final ChainMembership membership;
 
     public ChainServiceImpl(ManagementRepository db, ManagementScopeService scopes, ManagementTokenCodec tokens,
             BrandChangeImpactPort impacts, @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
@@ -69,6 +70,7 @@ public class ChainServiceImpl implements ChainService {
         this.impacts = impacts;
         this.numbers = numbers;
         this.admission = new ChainAdmissionPolicy(db);
+        this.membership = new ChainMembership(db);
     }
 
     // ---------------------------------------------------------------- 连锁本身
@@ -467,36 +469,12 @@ public class ChainServiceImpl implements ChainService {
             if (replay != null) return replay;
             lockChainsAndStore(a, facts);
             verifyFacts(facts, facts(a, store, request));
-            // 储值期间入退在途的门店不能再走普通入退
-            if (db.one("SELECT change_no FROM mch_brand_financial_change WHERE tenant_no=? AND in_flight_store_no=? AND deleted=0", a.tenantNo(), store) != null)
-                throw BizException.of(ErrorCode.CONFLICT);
+            membership.requireNoFinancialChange(a, store);
             String from = (String) facts.get("fromChainNo");
             var basis = to == null ? null : admission.admit(a.tenantNo(), store);
             if (basis != null && !basis.allowed()) throw BizException.of(ErrorCode.CONFLICT);
             String no = numbers.bind(DocumentType.BRAND_CHANGE, new DocumentSource(a.tenantNo(), "MERCHANT", "CHAIN_CHANGE", commandId));
-            var at = Timestamp.from(Instant.now());
-            db.update("UPDATE mch_chain_store SET status='ENDED',active_store_no=NULL,effective_to=?,updated_at=?,updated_by=?,version=version+1 WHERE tenant_no=? AND store_no=? AND status='ACTIVE'",
-                    at, at, a.actorKey(), a.tenantNo(), store);
-            for (String chain : new String[] {from, to})
-                if (chain != null)
-                    db.update("UPDATE mch_chain SET scope_revision=scope_revision+1,version=version+1,updated_at=?,updated_by=? WHERE tenant_no=? AND chain_no=?",
-                            at, a.actorKey(), a.tenantNo(), chain);
-            String bindingNo = null;
-            if (to != null) {
-                var binding = db.base(a);
-                bindingNo = BizKey.next(BizKey.BRAND_BINDING);
-                binding.put("binding_no", bindingNo);
-                binding.put("chain_no", to);
-                binding.put("store_no", store);
-                binding.put("status", "ACTIVE");
-                binding.put("active_store_no", store);
-                binding.put("effective_from", at);
-                binding.put("effective_to", null);
-                binding.put("scope_revision", num(raw(a, to), "scope_revision"));
-                binding.put("change_no", no);
-                binding.put("admission_basis", basis.basis());
-                db.insert("mch_chain_store", binding);
-            }
+            String bindingNo = membership.move(a, store, from, to, no, basis == null ? null : basis.basis());
             if (db.update("UPDATE mch_store SET version=version+1 WHERE tenant_no=? AND store_no=? AND version=?", a.tenantNo(), store, c.expectedStoreRevision()) != 1)
                 throw BizException.of(ErrorCode.CONFLICT);
             var result = outcome(store, facts, no, bindingNo, basis);
@@ -510,10 +488,7 @@ public class ChainServiceImpl implements ChainService {
     }
 
     private static List<String> blockers(BrandChangeImpactPort.Impact impact, ChainAdmissionPolicy.Admission admitted) {
-        var out = new ArrayList<String>();
-        if (impact.blocker() != null) out.add(impact.blocker());
-        if (admitted != null && !admitted.allowed()) out.add(ChainAdmissionPolicy.BLOCKER);
-        return out;
+        return ChainMembership.blockers(impact, admitted);
     }
 
     private static Map<String, Object> admissionView(ChainAdmissionPolicy.Admission admitted) {

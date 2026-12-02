@@ -1,0 +1,845 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Chain franchise, store groups and HQ roles (n_base four domains WP6)",
+    "version": "2026-12-02",
+    "description": "Franchise contracts for stores of another group, chain store groups (release scope and regional roles via grants on STORE_GROUP), the franchisee's accept/decline of a chain invitation, and the list of HQ role grants. Source: docs/technical/design/数据库设计/n_base/09-API设计.md §5.3; no identifiers in the path (§0.6)."
+  },
+  "paths": {
+    "/biz/chain/store-groups": {
+      "get": {
+        "operationId": "chainStoreGroups",
+        "description": "Store groups of the current chain (chain.manage).",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StoreGroup"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceChainStoreGroups",
+        "description": "Replace all store groups of the current chain. Items without groupNo are created, items with groupNo are kept and updated, groups not listed are deleted with their members. Members must be active member stores of the chain (chain.manage).",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Stable command key. Reuse the exact body on retry; a different body conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "$ref": "#/components/schemas/StoreGroupInput"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied, 70131 member is not a chain store, 70132 duplicate name or FLOAT/floatBp mismatch).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StoreGroup"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/chain/hq-roles": {
+      "get": {
+        "operationId": "chainHqRoles",
+        "description": "Active grants on the current chain (CHAIN) and on its store groups (STORE_GROUP) (chain.manage).",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Grant"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/chain/franchise": {
+      "get": {
+        "operationId": "chainFranchise",
+        "description": "Latest franchise contract of a store in the current chain (chain.manage).",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          },
+          {
+            "name": "storeNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Franchise"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchChainFranchise",
+        "description": "Change the fee rule or bill day, or switch one permission flag (perm + on together). The contract must be INVITED or ACTIVE (chain.manage).",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "storeNo"
+                ],
+                "properties": {
+                  "storeNo": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "feeRule": {
+                    "type": "object"
+                  },
+                  "billDay": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 28
+                  },
+                  "perm": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied, 70128 contract is not INVITED/ACTIVE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Franchise"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/chain/franchise-invitations": {
+      "post": {
+        "operationId": "inviteChainFranchise",
+        "description": "Invite a store of another group into the current chain as a franchise. franchiseeEntityNo must be the store's entity; the store must not be in a chain. Creates an INVITED contract (chain.manage).",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Stable command key. Reuse the exact body on retry; a different body conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "storeNo",
+                  "franchiseeEntityNo"
+                ],
+                "properties": {
+                  "storeNo": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "franchiseeEntityNo": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "feeRule": {
+                    "type": "object"
+                  },
+                  "billDay": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 28
+                  },
+                  "permissions": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied, 70127 same group or entity is not the store's, 70133 store already in a chain).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Franchise"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/store/chain-invitations/accept": {
+      "post": {
+        "operationId": "acceptChainInvitation",
+        "description": "The owner of the store's group accepts the invitation: cross-group grant, chain membership and ACTIVE contract in one transaction. Admission is the same as joining a chain.",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "The franchisee's store that received the invitation."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Stable command key. Reuse the exact body on retry; a different body conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "franchiseNo"
+                ],
+                "properties": {
+                  "franchiseNo": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70129 not the owner of the store's group, 70128 not INVITED, 70102 no chain entitlement, 70133 store already in a chain, 70134 blocked by impact check).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Franchise"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "bindingNo": {
+                              "type": "string"
+                            },
+                            "changeNo": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/store/chain-invitations/decline": {
+      "post": {
+        "operationId": "declineChainInvitation",
+        "description": "The owner of the store's group declines the invitation (contract DECLINED).",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "The franchisee's store that received the invitation."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Stable command key. Reuse the exact body on retry; a different body conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "franchiseNo"
+                ],
+                "properties": {
+                  "franchiseNo": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70129 not the owner of the store's group, 70128 not INVITED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Franchise"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "merchantBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "StoreGroupInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "storeNos",
+          "rule"
+        ],
+        "properties": {
+          "groupNo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "storeNos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          "rule": {
+            "type": "string",
+            "enum": [
+              "UNIFIED",
+              "FLOAT",
+              "PROMOTION_ONLY"
+            ]
+          },
+          "floatBp": {
+            "type": "integer",
+            "minimum": -10000,
+            "maximum": 10000,
+            "description": "Required for FLOAT, absent otherwise (basis points)."
+          }
+        }
+      },
+      "StoreGroup": {
+        "type": "object",
+        "properties": {
+          "groupNo": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "storeNos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rule": {
+            "type": "string"
+          },
+          "floatBp": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "Franchise": {
+        "type": "object",
+        "properties": {
+          "franchiseNo": {
+            "type": "string"
+          },
+          "chainNo": {
+            "type": "string"
+          },
+          "storeNo": {
+            "type": "string"
+          },
+          "franchiseeEntityNo": {
+            "type": "string"
+          },
+          "franchiseeManagementNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "INVITED",
+              "ACTIVE",
+              "DECLINED",
+              "ENDED"
+            ]
+          },
+          "effectiveFrom": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effectiveTo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feeRule": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "billDay": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "permissions": {
+            "type": "object"
+          },
+          "grantNo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "Grant": {
+        "type": "object",
+        "properties": {
+          "grantNo": {
+            "type": "string"
+          },
+          "actorNo": {
+            "type": "string"
+          },
+          "actorLabel": {
+            "type": "string"
+          },
+          "resourceType": {
+            "type": "string",
+            "enum": [
+              "CHAIN",
+              "STORE_GROUP"
+            ]
+          },
+          "resourceNo": {
+            "type": "string"
+          },
+          "resourceName": {
+            "type": "string"
+          },
+          "grantKind": {
+            "type": "string"
+          },
+          "roleCode": {
+            "type": "string"
+          },
+          "permissionCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
