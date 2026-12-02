@@ -898,7 +898,7 @@
 储值	B端	POST	/biz/management/brands/{brandNo}/stored-value/issuer/activation	/biz/brand/stored-value/issuer/activation	brandNo	body	按规则推导		BizStoredValueBrandActivationController#activate	
 储值	B端	GET	/biz/management/brands/{brandNo}/stored-value/store-breakdown	/biz/brand/stored-value/store-breakdown	brandNo	查询串	按规则推导		BizStoredValueReportController#stores	
 储值	B端	GET	/biz/management/brands/{brandNo}/stored-value/summary	/biz/brand/stored-value/summary	brandNo	查询串	按规则推导		BizStoredValueReportController#brand	
-储值	B端	POST	/biz/management/entities/{entityNo}/stored-value/financial-permissions	/biz/entity/stored-value/financial-permissions	entityNo	body	07 已定		BizStoredValueSettlementController#preparePermissions	sys_audit_log
+储值	B端	POST	/biz/entity/stored-value/financial-permissions	/biz/entity/stored-value/financial-permissions			不变		BizStoredValueSettlementController#preparePermissions	sys_audit_log
 储值	B端	GET	/biz/stores/{storeNo}/stored-value/activities	/biz/store/stored-value/activities	storeNo	查询串	按规则推导		BizStoredValueActivityController#list	
 储值	B端	POST	/biz/stores/{storeNo}/stored-value/activities	/biz/store/stored-value/activities	storeNo	body	按规则推导		BizStoredValueActivityController#create	mbr_segment, mch_entity, mch_store, pmt_activity, pmt_preset_template, prd_category, prd_goods
 储值	B端	GET	/biz/stores/{storeNo}/stored-value/activities/{activityNo}	/biz/store/stored-value/activity	storeNo、activityNo	查询串	按规则推导		BizStoredValueActivityController#get	
@@ -956,7 +956,7 @@
 储值	B端	GET	/biz/management/stored-value/issuers/{issuerNo}	/biz/stored-value/issuer	issuerNo	查询串	按规则推导		BizStoredValueIssuerController#issuer	
 储值	B端	GET	/biz/management/stored-value/issuers/{issuerNo}/collection-routes	/biz/stored-value/issuer/collection-routes	issuerNo	查询串	按规则推导		BizStoredValueIssuerController#routes	
 储值	B端	POST	/biz/management/stored-value/issuers/{issuerNo}/configuration-checks	/biz/stored-value/issuer/configuration-checks	issuerNo	body	按规则推导		BizStoredValueIssuerController#check	
-储值	B端	POST	/biz/management/stored-value/issuers/{issuerNo}/configuration-versions	/biz/stored-value/issuer/configuration-versions	issuerNo	body	07 已定		BizStoredValueIssuerController#version	
+储值	B端	POST	/biz/stored-value/issuer/configuration-versions	/biz/stored-value/issuer/configuration-versions			不变		BizStoredValueIssuerController#version	
 储值	B端	POST	/biz/management/stored-value/migration-manifests/{manifestNo}/map	/biz/stored-value/migration-manifest/map	manifestNo	body	按规则推导		BizStoredValueMigrationController#map	usr_person
 储值	B端	POST	/biz/management/stored-value/migration-manifests/{manifestNo}/pause	/biz/stored-value/migration-manifest/pause	manifestNo	body	按规则推导		BizStoredValueMigrationController#pause	usr_person
 储值	B端	POST	/biz/management/stored-value/migration-manifests	/biz/stored-value/migration-manifests			按规则推导		BizStoredValueMigrationController#prepare	usr_person
@@ -1279,10 +1279,9 @@
 积分	C端	GET	/mp/points/accounts	/mp/points/accounts			不变		MpBuyerPointsController#accounts	
 积分	C端	GET	/mp/points/entries	/mp/points/entries			不变		MpBuyerPointsController#entries	
 积分	运营端	PUT	/ops/biz-role/points	/ops/biz-role/points			不变		OpsBizRoleController#replacePoints	mch_role
-积分	运营端	POST	/ops/perm/points/{pointCode}/move	/ops/perm/point/move	pointCode	body	07 已定		OpsPermConfigController#movePoint	sys_audit_log, sys_function_point
 积分	运营端	POST	/ops/perm/points/reorder	/ops/perm/points/reorder			不变		OpsPermConfigController#reorderPoints	sys_audit_log, sys_function_point
-积分	运营端	GET	/ops/perm/roles/{roleCode}/points	/ops/perm/role/points	roleCode	查询串	07 已定		OpsPermConfigController#rolePoints	sys_role_point
-积分	运营端	POST	/ops/perm/roles/{roleCode}/points	/ops/perm/role/points	roleCode	body	07 已定		OpsPermConfigController#setRolePoints	sys_audit_log, sys_function_point, sys_role, sys_role_member, sys_role_point
+积分	运营端	GET	/ops/perm/role/points	/ops/perm/role/points			不变		OpsPermConfigController#rolePoints	sys_role_point
+积分	运营端	POST	/ops/perm/role/points	/ops/perm/role/points			不变		OpsPermConfigController#setRolePoints	sys_audit_log, sys_function_point, sys_role, sys_role_member, sys_role_point
 积分	运营端	GET	/ops/points/account	/ops/points/account			不变		OpsPointsInspectionController#account	
 积分	运营端	POST	/ops/points/account-freeze	/ops/points/account-freeze			不变		OpsPointsInspectionController#freeze	
 积分	运营端	GET	/ops/points/accounts	/ops/points/accounts			不变		OpsPointsInspectionController#accounts	
@@ -1619,7 +1618,7 @@
 收款支付	B端	GET	/biz/payment/orders/summary	/biz/payment/orders/summary			不变		BizPaymentController#paymentSummary	mch_entity, mch_store, pay_app, pay_merchant, pay_order, pay_refund, stl_payment, sys_audit_log
 收款支付	B端	GET	/biz/payment/qr-code	/biz/payment/qr-code			不变		BizPaymentController#qrCodes	mch_entity, mch_store, pay_app, pay_qr_code, sys_audit_log
 收款支付	B端	POST	/biz/payment/qr-code	/biz/payment/qr-code			不变		BizPaymentController#createQrCode	mch_entity, mch_store, pay_app, pay_qr_code, sys_audit_log
-收款支付	B端	PUT	/biz/payment/qr-code/{qrCode}/disabled	/biz/payment/qr-code/disabled	qrCode	body	07 已定		BizPaymentController#disableQrCode	mch_entity, mch_store, pay_app, pay_qr_code, sys_audit_log
+收款支付	B端	PUT	/biz/payment/qr-code/disabled	/biz/payment/qr-code/disabled			不变		BizPaymentController#disableQrCode	mch_entity, mch_store, pay_app, pay_qr_code, sys_audit_log
 收款支付	B端	GET	/biz/payment/statement	/biz/payment/statement			不变		BizPaymentController#statement	mch_entity, mch_store, pay_app, pay_order, pay_refund, sys_audit_log
 收款支付	B端	GET	/biz/payment/store-method	/biz/payment/store-method			不变		BizPaymentController#storeMethods	
 收款支付	B端	PUT	/biz/payment/store-method	/biz/payment/store-method			不变		BizPaymentController#saveStoreMethods	
@@ -1628,7 +1627,7 @@
 收款支付	B端	GET	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments	/biz/store/mall/order/payments	storeNo、orderNo	查询串	按规则推导		CommerceBuyerMallHttpController#paymentStatus	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 收款支付	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments	/biz/store/mall/order/payments	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#pay	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 收款支付	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments/refresh	/biz/store/mall/order/payments/refresh	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#refresh	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
-收款支付	B端	POST	/biz/store/{storeNo}/payment	/biz/store/payment	storeNo	body	07 已定		BizMerchantController#setStorePayment	mch_entity, mch_payment_merchant, mch_store
+收款支付	B端	POST	/biz/store/payment	/biz/store/payment			不变		BizMerchantController#setStorePayment	mch_entity, mch_payment_merchant, mch_store
 收款支付	checkout	GET	/checkout/v1/codes/{qrCode}	/checkout/v1/codes/{qrCode}			外部契约，不改		CheckoutController#code	mch_entity, mch_store, pay_qr_code, sys_market
 收款支付	checkout	POST	/checkout/v1/codes/{qrCode}/orders	/checkout/v1/codes/{qrCode}/orders			外部契约，不改		CheckoutController#orderByCode	mch_entity, mch_store, pay_app, pay_checkout_session, pay_order, pay_qr_code
 收款支付	checkout	GET	/checkout/v1/sessions/{token}	/checkout/v1/sessions/{token}			外部契约，不改		CheckoutController#session	pay_channel_product, pay_checkout_session, pay_merchant, pay_merchant_binding, pay_merchant_product, pay_order, sys_market
@@ -1779,8 +1778,8 @@
 履约与物流	B端	POST	/biz/pickup/verify/batch	/biz/pickup/verify/batch			不变		BizPickupController#verifyBatch	ful_verify_log, ord_after_sale, ord_industry_order_source, ord_item, ord_order, ord_points_refund_binding, ord_print_fact, ord_sub_order, sys_outbox
 履约与物流	B端	GET	/biz/pickup/verify/search	/biz/pickup/verify/search			不变		BizPickupController#search	ord_sub_order
 履约与物流	B端	GET	/biz/store/{storeNo}/freight-template	/biz/store/freight-template	storeNo	查询串	按规则推导		BizExpressController#freightTemplate	ful_freight_template, mch_store_fulfillment
-履约与物流	B端	GET	/biz/stores/{storeNo}/fulfillment	/biz/store/fulfillment	storeNo	查询串	07 已定		BizStoreFulfillmentController#storeFulfillment	cmt_pickup_point, mch_entity, mch_store, mch_store_fulfillment, mch_store_service_area
-履约与物流	B端	PUT	/biz/stores/{storeNo}/fulfillment	/biz/store/fulfillment	storeNo	body	07 已定		BizStoreFulfillmentController#saveStoreFulfillment	cmt_pickup_point, mch_entity, mch_service_area_cell, mch_store, mch_store_fulfillment, mch_store_service_area
+履约与物流	B端	GET	/biz/store/fulfillment	/biz/store/fulfillment			不变		BizStoreFulfillmentController#storeFulfillment	cmt_pickup_point, mch_entity, mch_store, mch_store_fulfillment, mch_store_service_area
+履约与物流	B端	PUT	/biz/store/fulfillment	/biz/store/fulfillment			不变		BizStoreFulfillmentController#saveStoreFulfillment	cmt_pickup_point, mch_entity, mch_service_area_cell, mch_store, mch_store_fulfillment, mch_store_service_area
 履约与物流	B端	GET	/biz/stores/{storeNo}/fulfillment/{channel}/impact	/biz/store/fulfillment/impact	storeNo、channel	查询串	按规则推导		BizGoodsShelfController#fulfillmentImpact	prd_catalog_item, prd_goods
 履约与物流	回调	POST	/callback/express/kuaidi100	/callback/express/kuaidi100			外部契约，不改		Kuaidi100CallbackController#callback	mch_debt, mch_debt_txn, ord_after_sale, ord_express_pickup, ord_industry_order_source, ord_item, ord_order, ord_points_refund_binding, ord_print_fact, ord_shipment, ord_status_log, ord_sub_order, stl_payment, sys_outbox, trd_shipping_upload, usr_account
 履约与物流	回调	POST	/callback/logistics/{channel}	/callback/logistics/{channel}			外部契约，不改		LogisticsCallbackController#push	lgs_carrier_code, lgs_channel_subscription, lgs_kd100_sub_attempt, lgs_waybill, lgs_waybill_node, ord_shipment, sys_outbox
@@ -1805,7 +1804,7 @@
 履约与物流	运营端	GET	/ops/fulfillment/redeem	/ops/fulfillment/redeem			不变		OpsDispatchController#redeemStats	
 履约与物流	运营端	GET	/ops/fulfillment/sorting	/ops/fulfillment/sorting			不变		OpsDispatchController#sorting	
 履约与物流	运营端	GET	/ops/logistics/channels	/ops/logistics/channels			不变		OpsShipmentController#channels	lgs_carrier_code
-履约与物流	运营端	GET	/ops/merchants/{merchantNo}/fulfillment	/ops/merchant/fulfillment	merchantNo	查询串	07 已定		OpsStoreController#fulfillment	cmt_pickup_point, mch_entity, mch_store, mch_store_fulfillment, mch_store_service_area
+履约与物流	运营端	GET	/ops/merchant/fulfillment	/ops/merchant/fulfillment			不变		OpsStoreController#fulfillment	cmt_pickup_point, mch_entity, mch_store, mch_store_fulfillment, mch_store_service_area
 履约与物流	运营端	POST	/ops/pickups/{pickupNo}/archive	/ops/pickup/archive	pickupNo	body	按规则推导		OpsCommunityController#archivePickup	ent_issue_recipient, ent_template, ent_template_version, mkt_coupon
 履约与物流	运营端	POST	/ops/pickups/{pickupNo}/decide	/ops/pickup/decide	pickupNo	body	按规则推导		OpsCommunityController#decidePickup	cmt_pickup_point, sys_audit_log, sys_region
 履约与物流	运营端	POST	/ops/pickups/{pickupNo}/service-fee	/ops/pickup/service-fee	pickupNo	body	按规则推导		OpsCommunityController#setServiceFee	cmt_pickup_point, sys_audit_log, sys_region
@@ -2266,8 +2265,8 @@
 规格与类目	B端	POST	/biz/spec-values	/biz/spec-values			不变		BizSpecDimController#addSpecValue	prd_spec_dim, prd_spec_value
 规格与类目	B端	GET	/biz/spu-std	/biz/spu-std			不变		BizGoodsQueryController#spuStd	prd_category, prd_goods, prd_standard_goods
 规格与类目	B端	GET	/biz/store-spec-dims	/biz/store-spec-dims			不变		BizSpecDimController#dimsByStore	prd_category, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_category
-规格与类目	B端	GET	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	查询串	07 已定		BizMerchantController#storeCategories	mch_entity, mch_store, prd_category, prd_goods, prd_store_category
-规格与类目	B端	POST	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	body	07 已定		BizMerchantController#saveStoreCategories	mch_entity, mch_store, prd_category, prd_goods, prd_store_category
+规格与类目	B端	GET	/biz/store/categories	/biz/store/categories			不变		BizMerchantController#storeCategories	mch_entity, mch_store, prd_category, prd_goods, prd_store_category
+规格与类目	B端	POST	/biz/store/categories	/biz/store/categories			不变		BizMerchantController#saveStoreCategories	mch_entity, mch_store, prd_category, prd_goods, prd_store_category
 规格与类目	内部	POST	/internal/opskit/introspect	/internal/opskit/introspect			外部契约，不改		OpsKitIntrospectEndpoint#introspect	
 规格与类目	内部	POST	/internal/product/catalog/spec-values/batch	/internal/product/catalog/spec-values/batch			外部契约，不改		InternalSpecValueCatalogEndpoint#lookupBatch	prd_spec_dim, prd_spec_value
 规格与类目	内部	POST	/internal/trade/industry-amendment/amend	/internal/trade/industry-amendment/amend			外部契约，不改		InternalIndustryOrderAmendmentEndpoint#amend	mch_entity, mch_store, ord_after_sale, ord_industry_order_source, ord_item, ord_order, ord_points_refund_binding, ord_print_fact, ord_sub_order, sys_outbox
@@ -2612,11 +2611,11 @@
 会员	C端	POST	/mp/user/profile	/mp/user/profile			不变		MpUserController#updateProfile	usr_account
 会员	C端	POST	/mp/user/switch-to-merchant	/mp/user/switch-to-merchant			不变		MpUserController#switchToMerchant	usr_account, usr_identity
 会员	C端	POST	/mp/user/token/refresh	/mp/user/token/refresh			不变		MpUserController#refresh	usr_account
-会员	运营端	GET	/ops/customers/chains	/ops/customers/chains			不变		OpsCustomerController#chains	
 会员	运营端	GET	/ops/customers/members/{personNo}	/ops/customers/member	personNo	查询串	按规则推导		OpsCustomerController#member	
 会员	运营端	GET	/ops/customers/members	/ops/customers/members			不变		OpsCustomerController#members	
-会员	运营端	GET	/ops/customers/operating-entities/{id}	/ops/customers/operating-entity	id	查询串	07 已定		OpsOperatingEntityController#operatingEntity	
-会员	运营端	GET	/ops/customers/users/{userNo}/stores	/ops/customers/user/stores	userNo	查询串	07 已定		OpsCustomerController#userStores	
+会员	运营端	GET	/ops/customers/operating-entities/{id}	/ops/customers/operating-entity	id	查询串	07 已定		OpsOperatingEntityController#operatingEntityByPath	
+会员	运营端	GET	/ops/customers/operating-entity	/ops/customers/operating-entity			不变		OpsOperatingEntityController#operatingEntity	
+会员	运营端	GET	/ops/customers/user/stores	/ops/customers/user/stores			不变		OpsCustomerController#userStores	
 会员	运营端	GET	/ops/customers/users	/ops/customers/users			不变		OpsCustomerController#users	
 会员	运营端	GET	/ops/members	/ops/members			不变		OpsMemberController#members	mbr_member, usr_person
 会员	运营端	GET	/ops/members/level-policy	/ops/members/level-policy			不变		OpsMemberLevelPolicyController#policy	
@@ -2720,7 +2719,7 @@
 打印与设备	运营端	GET	/ops/print/incidents	/ops/print/incidents			不变		OpsPrintController#listIncidents	mch_store, prn_incident, prn_printer
 打印与设备	运营端	GET	/ops/print/operations/{operationNo}	/ops/print/operation	operationNo	查询串	按规则推导		OpsPrintController#getOperation	mch_store, prn_attempt, prn_operation
 打印与设备	运营端	POST	/ops/print/reconciliations	/ops/print/reconciliations			不变		OpsPrintController#reconcile	mch_store, prn_action_log, prn_batch, prn_device, prn_export_task, prn_job, prn_operation, prn_policy_version, prn_printer, prn_printer_runtime, prn_reconcile_cursor, prn_request, prn_route_catalog, prn_route_version, prn_scene_policy, prn_simulation_run, prn_store_stream, prn_template_catalog, prn_template_version
-打印与设备	运营端	POST	/ops/stores/{merchantNo}/qrcode/print	/ops/store/qrcode/print	merchantNo	body	07 已定		OpsStoreQrcodeController#recordPrint	mch_store, mch_store_qrcode_print, sys_audit_log
+打印与设备	运营端	POST	/ops/store/qrcode/print	/ops/store/qrcode/print			不变		OpsStoreQrcodeController#recordPrint	mch_store, mch_store_qrcode_print, sys_audit_log
 打印与设备	private	GET	/private/print-artifacts	/private/print-artifacts			外部契约，不改		PrintArtifactDownloadController#download	
 消息通知	B端	GET	/biz/message	/biz/message			不变		BizMessageController#messages	notify_message
 消息通知	B端	POST	/biz/message/{messageNo}/read	/biz/message/read	messageNo	body	按规则推导		BizMessageController#read	notify_message
@@ -2772,7 +2771,8 @@
 消息通知	运营端	POST	/ops/push-tasks	/ops/push-tasks			不变		OpsPushTaskController#create	notify_push_task, notify_push_token, sys_audit_log
 消息通知	运营端	GET	/ops/push-tasks/estimate	/ops/push-tasks/estimate			不变		OpsPushTaskController#estimate	notify_push_token
 消息通知	运营端	GET	/ops/stream	/ops/stream			不变		OpsStreamController#stream	notify_message
-评价与客服	B端	POST	/biz/entities/{entity}/review-submissions	/biz/entity/review-submissions	entityNo	body	07 已定		BizEntityProfileController#submit	
+评价与客服	B端	POST	/biz/entities/{entity}/review-submissions	/biz/entity/review-submissions	entityNo	body	07 已定		BizEntityProfileController#legacySubmit	
+评价与客服	B端	POST	/biz/entity/review-submissions	/biz/entity/review-submissions			不变		BizEntityProfileController#submit	
 评价与客服	B端	POST	/biz/feedback	/biz/feedback			不变		BizFeedbackController#submit	mch_account, mch_entity, mch_store, notify_message, notify_ticket, ops_staff, sys_function_point, sys_market, sys_role, sys_role_point
 评价与客服	B端	GET	/biz/feedback/mine	/biz/feedback/mine			不变		BizFeedbackController#mine	notify_ticket
 评价与客服	B端	GET	/biz/review	/biz/review			不变		BizReviewController#list	rvw_appeal, rvw_review, rvw_review_like
@@ -2814,7 +2814,7 @@
 内容与媒体	运营端	POST	/ops/appearance	/ops/appearance			不变		OpsPlatformConfigController#saveAppearance	sys_audit_log, sys_setting
 内容与媒体	运营端	GET	/ops/banned-word	/ops/banned-word			不变		OpsBannedWordController#list	sys_banned_word
 内容与媒体	运营端	POST	/ops/banned-word	/ops/banned-word			不变		OpsBannedWordController#add	sys_audit_log, sys_banned_word
-内容与媒体	运营端	POST	/ops/banned-word/{id}/remove	/ops/banned-word/remove	id	body	07 已定		OpsBannedWordController#remove	sys_audit_log, sys_banned_word
+内容与媒体	运营端	POST	/ops/banned-word/remove	/ops/banned-word/remove			不变		OpsBannedWordController#remove	sys_audit_log, sys_banned_word
 内容与媒体	运营端	POST	/ops/content-slots/{slotNo}/archive	/ops/content-slot/archive	slotNo	body	按规则推导		OpsContentSlotController#archive	ent_issue_recipient, ent_template, ent_template_version, mkt_coupon
 内容与媒体	运营端	POST	/ops/content-slots/{slotNo}/enabled	/ops/content-slot/enabled	slotNo	body	按规则推导		OpsContentSlotController#setEnabled	mkt_content_slot, sys_audit_log
 内容与媒体	运营端	POST	/ops/content-slots/{slotNo}/unarchive	/ops/content-slot/unarchive	slotNo	body	按规则推导		OpsContentSlotController#unarchive	ent_issue_recipient, ent_template, ent_template_version, mkt_coupon
@@ -2879,6 +2879,10 @@
 连锁与品牌	B端	POST	/biz/store/chain-changes/check	/biz/store/chain-changes/check			不变		BizChainController#check	
 连锁与品牌	B端	POST	/biz/store/chain-invitations/accept	/biz/store/chain-invitations/accept			不变		BizStoreChainInvitationController#accept	sys_audit_log
 连锁与品牌	B端	POST	/biz/store/chain-invitations/decline	/biz/store/chain-invitations/decline			不变		BizStoreChainInvitationController#decline	sys_audit_log
+连锁与品牌	运营端	GET	/ops/brands	/ops/brands			不变		OpsChainController#brands	mch_brand, mch_chain, mch_group
+连锁与品牌	运营端	GET	/ops/chain	/ops/chain			不变		OpsChainController#chain	mch_entity, mch_settlement_designation
+连锁与品牌	运营端	GET	/ops/chain/stores	/ops/chain/stores			不变		OpsChainController#stores	mch_chain_store, mch_entity, mch_store
+连锁与品牌	运营端	GET	/ops/chains	/ops/chains			不变		OpsChainController#chains	mch_chain
 连锁与品牌	运营端	GET	/ops/merchant/chain	/ops/merchant/chain			不变		OpsMerchantChainController#chain	inv_item_ref, inv_ledger, inv_owner, mch_entity, prd_goods
 套餐与计划	B端	GET	/biz/plan	/biz/plan			不变		BizPlanController#plan	mch_account, mch_entity_plan, mch_store, ord_sub_order, sys_merchant_plan_def
 套餐与计划	B端	GET	/biz/plan/purchases	/biz/plan/purchases			不变		BizPlanPurchaseController#orders	
@@ -2896,41 +2900,48 @@
 套餐与计划	运营端	GET	/ops/merchant-plans/upgrade-signals	/ops/merchant-plans/upgrade-signals			不变		OpsMerchantPlanController#upgradeSignals	mch_entity
 套餐与计划	运营端	PUT	/ops/plan-defs/{planCode}	/ops/plan-def	planCode	body	按规则推导		OpsMerchantPlanController#saveDef	mch_entity_plan, sys_audit_log, sys_merchant_plan_def
 套餐与计划	运营端	GET	/ops/plan-defs	/ops/plan-defs			不变		OpsMerchantPlanController#defs	mch_entity_plan, sys_merchant_plan_def
-员工与角色	B端	POST	/biz/role/{roleCode}	/biz/role	roleCode	body	07 已定		BizStaffController#updateRole	mch_role, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/role	/biz/role			不变		BizStaffController#updateRole	mch_role, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/role/{roleCode}	/biz/role	roleCode	body	07 已定		BizStaffController#legacyUpdateRole	mch_role, mch_store, sys_audit_log
 员工与角色	B端	GET	/biz/role-perms	/biz/role-perms			不变		BizStaffController#rolePerms	sys_function, sys_function_point
-员工与角色	B端	POST	/biz/role/{roleCode}/delete	/biz/role/delete	roleCode	body	07 已定		BizStaffController#deleteRole	mch_role, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/role/delete	/biz/role/delete			不变		BizStaffController#deleteRole	mch_role, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/role/{roleCode}/delete	/biz/role/delete	roleCode	body	07 已定		BizStaffController#legacyDeleteRole	mch_role, mch_store, sys_audit_log
 员工与角色	B端	GET	/biz/roles	/biz/roles			不变		BizStaffController#roles	mch_role, mch_store
 员工与角色	B端	POST	/biz/roles	/biz/roles			不变		BizStaffController#createRole	mch_role, sys_audit_log
-员工与角色	B端	GET	/biz/management/spaces/{managementNo}/entities	/biz/space/entities	managementNo	查询串	07 已定		BizManagementController#entities	
-员工与角色	B端	DELETE	/biz/management/spaces/{managementNo}/grants/{grantNo}	/biz/space/grant	managementNo、grantNo	查询串	07 已定		BizManagementController#revoke	sys_audit_log
-员工与角色	B端	GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	/biz/space/grant-command	managementNo、action	查询串	07 已定		BizManagementController#grantResult	
-员工与角色	B端	GET	/biz/management/spaces/{managementNo}/grant-options	/biz/space/grant-options	managementNo	查询串	07 已定		BizManagementController#grantOptions	
-员工与角色	B端	POST	/biz/management/spaces/{managementNo}/grants	/biz/space/grants	managementNo	body	07 已定		BizManagementController#grant	sys_audit_log
-员工与角色	B端	GET	/biz/management/spaces/{managementNo}/recipients	/biz/space/recipients	managementNo	查询串	07 已定		BizManagementController#recipients	
-员工与角色	B端	GET	/biz/management/spaces/{managementNo}/resources	/biz/space/resources	managementNo	查询串	07 已定		BizManagementController#resources	
-员工与角色	B端	GET	/biz/management/spaces/{managementNo}/stores	/biz/space/stores	managementNo	查询串	07 已定		BizManagementController#stores	
+员工与角色	B端	GET	/biz/space/entities	/biz/space/entities			不变		BizManagementController#entities	
+员工与角色	B端	DELETE	/biz/space/grant	/biz/space/grant			不变		BizManagementController#revoke	sys_audit_log
+员工与角色	B端	GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	/biz/space/grant-command	managementNo、action	查询串	07 已定		BizManagementController#legacyGrantResult	
+员工与角色	B端	GET	/biz/space/grant-command	/biz/space/grant-command			不变		BizManagementController#grantResult	
+员工与角色	B端	GET	/biz/management/spaces/{managementNo}/grant-options	/biz/space/grant-options	managementNo	查询串	07 已定		BizManagementController#legacyGrantOptions	
+员工与角色	B端	GET	/biz/space/grant-options	/biz/space/grant-options			不变		BizManagementController#grantOptions	
+员工与角色	B端	POST	/biz/space/grants	/biz/space/grants			不变		BizManagementController#grant	sys_audit_log
+员工与角色	B端	GET	/biz/space/recipients	/biz/space/recipients			不变		BizManagementController#recipients	
+员工与角色	B端	GET	/biz/space/resources	/biz/space/resources			不变		BizManagementController#resources	
+员工与角色	B端	GET	/biz/space/stores	/biz/space/stores			不变		BizManagementController#stores	
 员工与角色	B端	POST	/biz/management/spaces	/biz/spaces			按规则推导		BizManagementController#create	sys_audit_log
 员工与角色	B端	GET	/biz/staff	/biz/staff			不变		BizStaffController#staffList	mch_account, mch_store
 员工与角色	B端	POST	/biz/staff	/biz/staff			不变		BizStaffController#addStaff	mch_account, mch_entity, mch_role, mch_store, sys_audit_log
 员工与角色	B端	POST	/biz/staff/login	/biz/staff/login			不变		BizStaffController#updateStaffLogin	
 员工与角色	B端	GET	/biz/staff/logs	/biz/staff/logs			不变		BizStaffController#staffLogs	mch_account, mch_store, sys_audit_log
-员工与角色	B端	POST	/biz/staff/{mchAccountNo}/status	/biz/staff/status	mchAccountNo	body	07 已定		BizStaffController#setStaffStatus	mch_account, mch_store, sys_audit_log
-员工与角色	B端	POST	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	body	07 已定		BizStaffController#grantStore	mch_account, mch_role, mch_store, sys_audit_log
-员工与角色	运营端	GET	/ops/merchants/{merchantNo}/staff	/ops/merchant/staff	merchantNo	查询串	07 已定		OpsMerchantStaffController#staff	mch_account, mch_store
-员工与角色	运营端	POST	/ops/perm/functions/{functionCode}/move	/ops/perm/function/move	functionCode	body	07 已定		OpsPermConfigController#moveFunction	sys_audit_log, sys_function
+员工与角色	B端	POST	/biz/staff/status	/biz/staff/status			不变		BizStaffController#setStaffStatus	mch_account, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/staff/{mchAccountNo}/status	/biz/staff/status	mchAccountNo	body	07 已定		BizStaffController#legacySetStaffStatus	mch_account, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/staff/store	/biz/staff/store			不变		BizStaffController#grantStore	mch_account, mch_role, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	body	07 已定		BizStaffController#legacyGrantStore	mch_account, mch_role, mch_store, sys_audit_log
+员工与角色	运营端	GET	/ops/merchant/staff	/ops/merchant/staff			不变		OpsMerchantStaffController#staff	mch_account, mch_store
+员工与角色	运营端	POST	/ops/perm/function/move	/ops/perm/function/move			不变		OpsPermConfigController#moveFunction	sys_audit_log, sys_function
 员工与角色	运营端	GET	/ops/perm/functions	/ops/perm/functions			不变		OpsPermConfigController#functions	sys_function, sys_function_point
-员工与角色	运营端	POST	/ops/perm/roles/{roleCode}/delete	/ops/perm/role/delete	roleCode	body	07 已定		OpsPermConfigController#deleteRole	sys_audit_log, sys_role, sys_role_member, sys_role_point
-员工与角色	运营端	POST	/ops/perm/roles/{roleCode}/force-logout	/ops/perm/role/force-logout	roleCode	body	07 已定		OpsPermConfigController#forceLogout	sys_audit_log, sys_role, sys_role_member
-员工与角色	运营端	POST	/ops/perm/roles/{roleCode}/rename	/ops/perm/role/rename	roleCode	body	07 已定		OpsPermConfigController#renameRole	sys_audit_log, sys_role, sys_role_member, sys_role_point
+员工与角色	运营端	POST	/ops/perm/point/move	/ops/perm/point/move			不变		OpsPermConfigController#movePoint	sys_audit_log, sys_function_point
+员工与角色	运营端	POST	/ops/perm/role/delete	/ops/perm/role/delete			不变		OpsPermConfigController#deleteRole	sys_audit_log, sys_role, sys_role_member, sys_role_point
+员工与角色	运营端	POST	/ops/perm/role/force-logout	/ops/perm/role/force-logout			不变		OpsPermConfigController#forceLogout	sys_audit_log, sys_role, sys_role_member
+员工与角色	运营端	POST	/ops/perm/role/rename	/ops/perm/role/rename			不变		OpsPermConfigController#renameRole	sys_audit_log, sys_role, sys_role_member, sys_role_point
 员工与角色	运营端	GET	/ops/perm/roles	/ops/perm/roles			不变		OpsPermConfigController#roles	sys_role, sys_role_member, sys_role_point
 员工与角色	运营端	POST	/ops/perm/roles	/ops/perm/roles			不变		OpsPermConfigController#createRole	sys_audit_log, sys_role
 员工与角色	运营端	POST	/ops/staffs/{staffNo}/api-keys/{keyNo}/revoke	/ops/staff/api-key/revoke	staffNo、keyNo	body	按规则推导		OpsApiKeyController#revoke	sys_audit_log
 员工与角色	运营端	GET	/ops/staffs/{staffNo}/api-keys	/ops/staff/api-keys	staffNo	查询串	按规则推导		OpsApiKeyController#list	
 员工与角色	运营端	POST	/ops/staffs/{staffNo}/api-keys	/ops/staff/api-keys	staffNo	body	按规则推导		OpsApiKeyController#issue	sys_audit_log
-员工与角色	运营端	POST	/ops/staffs/{staffNo}/enabled	/ops/staff/enabled	staffNo	body	07 已定		OpsPlatformController#setStaffEnabled	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_point
-员工与角色	运营端	POST	/ops/staffs/{staffNo}/roles	/ops/staff/roles	staffNo	body	07 已定		OpsPlatformController#setStaffRoles	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_member, sys_role_point
-员工与角色	运营端	POST	/ops/staffs/{staffNo}/scope	/ops/staff/scope	staffNo	body	07 已定		OpsPlatformController#setStaffScope	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_point
-员工与角色	运营端	POST	/ops/staffs/{staffNo}/second-factor-exempt	/ops/staff/second-factor-exempt	staffNo	body	07 已定		OpsPlatformController#setStaffSecondFactorExempt	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_point
+员工与角色	运营端	POST	/ops/staff/enabled	/ops/staff/enabled			不变		OpsPlatformController#setStaffEnabled	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_point
+员工与角色	运营端	POST	/ops/staff/roles	/ops/staff/roles			不变		OpsPlatformController#setStaffRoles	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_member, sys_role_point
+员工与角色	运营端	POST	/ops/staff/scope	/ops/staff/scope			不变		OpsPlatformController#setStaffScope	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_point
+员工与角色	运营端	POST	/ops/staff/second-factor-exempt	/ops/staff/second-factor-exempt			不变		OpsPlatformController#setStaffSecondFactorExempt	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_point
 员工与角色	运营端	GET	/ops/staffs	/ops/staffs			不变		OpsPlatformController#staff	ops_staff, sys_function_point, sys_role, sys_role_point
 员工与角色	运营端	POST	/ops/staffs	/ops/staffs			不变		OpsPlatformController#createStaff	notify_template, ops_staff, sys_audit_log, sys_function_point, sys_notify_log, sys_role, sys_role_member, sys_role_point
 员工与角色	运营端	POST	/ops/staffs/me/api-keys/{keyNo}/revoke	/ops/staffs/me/api-key/revoke	keyNo	body	按规则推导		OpsApiKeyController#revokeMyApiKey	sys_audit_log
@@ -2942,31 +2953,37 @@
 主体	B端	GET	/biz/app/operating-entities	/biz/app/operating-entities			不变		BizAppOperatingEntityController#list	
 主体	B端	POST	/biz/app/operating-entities	/biz/app/operating-entities			不变		BizAppOperatingEntityController#create	
 主体	B端	GET	/biz/app/operating-entities/context	/biz/app/operating-entities/context			不变		BizAppOperatingEntityController#context	
-主体	B端	GET	/biz/app/operating-entities/create-results/{key}	/biz/app/operating-entities/create-result	requestNo	查询串	07 已定		BizAppOperatingEntityController#result	
-主体	B端	GET	/biz/app/operating-entities/{id}	/biz/app/operating-entity	id	查询串	07 已定		BizAppOperatingEntityController#detail	
+主体	B端	GET	/biz/app/operating-entities/create-result	/biz/app/operating-entities/create-result			不变		BizAppOperatingEntityController#result	
+主体	B端	GET	/biz/app/operating-entities/create-results/{key}	/biz/app/operating-entities/create-result	requestNo	查询串	07 已定		BizAppOperatingEntityController#legacyResult	
+主体	B端	GET	/biz/app/operating-entities/{id}	/biz/app/operating-entity	id	查询串	07 已定		BizAppOperatingEntityController#legacyDetail	
+主体	B端	GET	/biz/app/operating-entity	/biz/app/operating-entity			不变		BizAppOperatingEntityController#detail	
 主体	B端	GET	/biz/entities	/biz/entities			不变		BizEntityController#myEntities	mch_account, mch_entity, mch_entity_apply, mch_qualification, mch_store, sys_market
 主体	B端	POST	/biz/entities	/biz/entities			不变		BizEntityController#create	mch_account, mch_entity, mch_entity_apply, mch_entity_plan, mch_qualification, mch_store, sys_legal_form, sys_market, sys_merchant_plan_def
 主体	B端	GET	/biz/entities/create-results/{requestNo}	/biz/entities/create-result	requestNo	查询串	按规则推导		BizEntityController#createResult	
-主体	B端	GET	/biz/entity/{entityNo}	/biz/entity	entityNo	查询串	07 已定		BizEntityController#detail	mch_account, mch_entity, mch_entity_apply, mch_qualification, mch_store, sys_market
+主体	B端	GET	/biz/entity	/biz/entity			不变		BizEntityController#detail	mch_account, mch_entity, mch_entity_apply, mch_qualification, mch_store, sys_market
 主体	B端	POST	/biz/entity-recognitions	/biz/entity-recognitions			不变		BizEntityRecognitionController#beforeCreate	
 主体	B端	POST	/biz/entities/{entity}/channel-requests	/biz/entity/channel-requests	entity	body	按规则推导		BizEntityProfileController#addChannels	
 主体	B端	GET	/biz/entities/{entity}/commands/{request}	/biz/entity/command	entity、request	查询串	按规则推导		BizEntityProfileController#result	
 主体	B端	POST	/biz/entities/{entity}/contact	/biz/entity/contact	entity	body	按规则推导		BizEntityProfileController#contact	
 主体	B端	GET	/biz/entities/{entity}/files/{file}/preview	/biz/entity/file/preview	entity、file	查询串	按规则推导		BizEntityProfileController#preview	
 主体	B端	POST	/biz/entities/{entity}/files	/biz/entity/files	entity	body	按规则推导		BizEntityProfileController#upload	
-主体	B端	GET	/biz/management/entities/{entityNo}/payment-merchants	/biz/entity/payment-merchants	entityNo	查询串	07 已定		BizManagementController#merchants	
+主体	B端	GET	/biz/entity/payment-merchants	/biz/entity/payment-merchants			不变		BizManagementController#merchants	
 主体	B端	GET	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entity	查询串	按规则推导		BizEntityProfileController#read	
-主体	B端	POST	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entityNo	body	07 已定		BizEntityProfileController#save	
+主体	B端	POST	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entityNo	body	07 已定		BizEntityProfileController#legacySave	
+主体	B端	POST	/biz/entity/profile-draft	/biz/entity/profile-draft			不变		BizEntityProfileController#save	
 主体	B端	GET	/biz/entities/{entity}/profile-template	/biz/entity/profile-template	entity	查询串	按规则推导		BizEntityProfileController#template	
 主体	B端	POST	/biz/entities/{entity}/recognitions	/biz/entity/recognitions	entity	body	按规则推导		BizEntityRecognitionController#uploaded	
 主体	B端	POST	/biz/entities/{entity}/revision-discards	/biz/entity/revision-discards	entity	body	按规则推导		BizEntityProfileController#discardRevision	
-主体	B端	POST	/biz/entities/{entity}/revisions	/biz/entity/revisions	entityNo	body	07 已定		BizEntityProfileController#revise	
+主体	B端	POST	/biz/entities/{entity}/revisions	/biz/entity/revisions	entityNo	body	07 已定		BizEntityProfileController#legacyRevise	
+主体	B端	POST	/biz/entity/revisions	/biz/entity/revisions			不变		BizEntityProfileController#revise	
 主体	B端	POST	/biz/merchant/onboarding	/biz/merchant/onboarding			不变		BizMerchantOnboardingController#submit	cmt_pickup_point, mch_account, mch_entity, mch_entity_apply, mch_role, mch_store, notify_message, ops_staff, sys_audit_log, sys_industry, sys_legal_form, sys_market, sys_notify_log, sys_pay_channel, sys_pay_channel_market, sys_setting
 主体	B端	GET	/biz/qualifications	/biz/qualifications			不变		BizMerchantController#qualifications	mch_account, mch_qualification, prd_category
 主体	B端	POST	/biz/qualifications/recognize	/biz/qualifications/recognize			不变		BizCertController#recognize	
 主体	B端	POST	/biz/qualifications/save	/biz/qualifications/save			不变		BizMerchantController#saveQualification	mch_account, mch_entity, mch_qualification
-主体	B端	POST	/biz/store/{storeNo}/entity	/biz/store/entity	storeNo	body	07 已定		BizStoreEntityController#claim	
-主体	B端	GET	/biz/store/{storeNo}/entity/relink-check	/biz/store/entity/relink-check	storeNo	查询串	07 已定		BizStoreEntityController#check	
+主体	B端	POST	/biz/store/entity	/biz/store/entity			不变		BizStoreEntityController#claim	
+主体	B端	POST	/biz/store/{storeNo}/entity	/biz/store/entity	storeNo	body	07 已定		BizStoreEntityController#legacyClaim	
+主体	B端	GET	/biz/store/entity/relink-check	/biz/store/entity/relink-check			不变		BizStoreEntityController#check	
+主体	B端	GET	/biz/store/{storeNo}/entity/relink-check	/biz/store/entity/relink-check	storeNo	查询串	07 已定		BizStoreEntityController#legacyCheck	
 主体	内部	POST	/internal/customer-identity/resolve-claim-reference	/internal/customer-identity/resolve-claim-reference			外部契约，不改		InternalCustomerIdentityController#resolveClaimReference	mbr_identity_ticket, mch_account, mch_entity, mch_grant, mch_group, mch_role, mch_role_point, mch_store, usr_account
 主体	内部	POST	/internal/customer-identity/resolve-counter-reference	/internal/customer-identity/resolve-counter-reference			外部契约，不改		InternalCustomerIdentityController#resolveCounterReference	mch_account, mch_entity, mch_grant, mch_group, mch_role, mch_role_point, mch_store, usr_account, usr_person
 主体	内部	POST	/internal/customer-identity/resolve-reference	/internal/customer-identity/resolve-reference			外部契约，不改		InternalCustomerIdentityController#resolve	mbr_identity_ticket, mch_entity, mch_store, usr_account, usr_person
@@ -2975,14 +2992,14 @@
 主体	运营端	GET	/ops/merchant/{entityNo}/pay-service	/ops/merchant/pay-service	entityNo	查询串	按规则推导		OpsPayServiceController#status	
 主体	运营端	POST	/ops/merchant/{entityNo}/pay-service/apply	/ops/merchant/pay-service/apply	entityNo	body	按规则推导		OpsPayServiceController#apply	
 主体	运营端	POST	/ops/merchant/{entityNo}/pay-service/migrate	/ops/merchant/pay-service/migrate	entityNo	body	按规则推导		OpsPayServiceController#migrate	
-主体	运营端	POST	/ops/merchants/{merchantNo}/qualification-creations	/ops/merchant/qualification-creations	merchantNo	body	07 已定		OpsQualificationController#create	mch_entity, mch_qualification, sys_audit_log
-主体	运营端	GET	/ops/merchants/{merchantNo}/qualifications	/ops/merchant/qualifications	merchantNo	查询串	07 已定		OpsQualificationController#list	mch_qualification
-主体	运营端	POST	/ops/merchants/{merchantNo}/qualifications	/ops/merchant/qualifications	merchantNo	body	07 已定		OpsQualificationController#save	mch_entity, mch_qualification, sys_audit_log
+主体	运营端	POST	/ops/merchant/qualification-creations	/ops/merchant/qualification-creations			不变		OpsQualificationController#create	mch_entity, mch_qualification, sys_audit_log
+主体	运营端	GET	/ops/merchant/qualifications	/ops/merchant/qualifications			不变		OpsQualificationController#list	mch_qualification
+主体	运营端	POST	/ops/merchant/qualifications	/ops/merchant/qualifications			不变		OpsQualificationController#save	mch_entity, mch_qualification, sys_audit_log
 主体	运营端	GET	/ops/onboarding	/ops/onboarding			不变		OpsOnboardingController#board	mch_entity, mch_payment_merchant
 主体	运营端	POST	/ops/onboarding-documents/recognize	/ops/onboarding-documents/recognize			不变		OpsOnboardingDocumentController#recognize	
 主体	运营端	POST	/ops/onboarding/refresh	/ops/onboarding/refresh			不变		OpsOnboardingController#refresh	mch_entity, mch_payment_merchant, sys_audit_log, sys_legal_form, sys_pay_channel
 主体	运营端	GET	/ops/payment-onboardings	/ops/payment-onboardings			不变		OpsPayServiceOnboardingController#list	mch_entity, mch_store_service_area
-主体	运营端	POST	/ops/qualifications/{qualNo}/revoke	/ops/qualification/revoke	qualNo	body	07 已定		OpsQualificationController#revoke	mch_qualification, sys_audit_log
+主体	运营端	POST	/ops/qualification/revoke	/ops/qualification/revoke			不变		OpsQualificationController#revoke	mch_qualification, sys_audit_log
 风控	C端	POST	/mp/risk/appeal	/mp/risk/appeal			不变		MpRiskController#appeal	risk_blacklist
 风控	运营端	POST	/ops/blacklists/{blackNo}/appeal	/ops/blacklist/appeal	blackNo	body	按规则推导		OpsRiskController#decideBlacklistAppeal	risk_blacklist, sys_audit_log
 风控	运营端	GET	/ops/blacklists	/ops/blacklists			不变		OpsRiskController#blacklists	risk_blacklist
@@ -3030,9 +3047,10 @@
 门店	B端	POST	/biz/store	/biz/store			不变		BizMerchantController#saveStore	cmt_community, mch_entity, mch_service_area_cell, mch_store, mch_store_audit, mch_store_service_area, sys_banned_word, sys_region, sys_setting
 门店	B端	POST	/biz/store/announcement	/biz/store/announcement			不变		BizMerchantController#saveAnnouncement	cmt_community, mch_entity, mch_store, mch_store_audit, mch_store_service_area, sys_banned_word, sys_region
 门店	B端	POST	/biz/store/announcement/recent/remove	/biz/store/announcement/recent/remove			不变		BizMerchantController#dropRecentAnnouncement	cmt_community, mch_entity, mch_store, mch_store_audit, mch_store_service_area, sys_region
-门店	B端	GET	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	查询串	07 已定		BizFoundationController#context	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+门店	B端	GET	/biz/store/context	/biz/store/context			不变		BizFoundationController#context	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+门店	B端	GET	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	查询串	07 已定		BizFoundationController#legacyContext	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 门店	B端	POST	/biz/store/create	/biz/store/create			不变		BizMerchantController#createStore	mch_account, mch_entity, mch_entity_plan, mch_service_area_cell, mch_store, mch_store_service_area, prd_category, prd_goods, prd_store_category
-门店	B端	POST	/biz/store/{storeNo}/default	/biz/store/default	storeNo	body	07 已定		BizMerchantController#setDefaultStore	mch_entity, mch_store
+门店	B端	POST	/biz/store/default	/biz/store/default			不变		BizMerchantController#setDefaultStore	mch_entity, mch_store
 门店	B端	GET	/biz/stores/{storeNo}/end-access	/biz/store/end-access	storeNo	查询串	按规则推导		CommerceEndController#status	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 门店	B端	POST	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	body	按规则推导		CommerceEndController#issue	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 门店	B端	GET	/biz/stores/{storeNo}/features	/biz/store/features	storeNo	查询串	按规则推导		BizStoreFeatureController#features	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, pay_app, pay_merchant_binding, sys_audit_log
@@ -3043,13 +3061,13 @@
 门店	B端	POST	/biz/store/{storeNo}/offline-sale	/biz/store/offline-sale	storeNo	body	按规则推导		BizOfflineSaleController#sell	inv_item, inv_item_ref, inv_ledger, inv_location, inv_outbound_line, inv_outbound_order, inv_outbox, inv_owner, inv_stock_balance, inv_stock_count, inv_stock_count_line, inv_supplier, mch_store
 门店	B端	POST	/biz/store/{storeNo}/offline-sale/{docNo}/revoke	/biz/store/offline-sale/revoke	storeNo、docNo	body	按规则推导		BizOfflineSaleController#revoke	inv_inbound_line, inv_inbound_order, inv_item, inv_ledger, inv_location, inv_outbound_line, inv_outbound_order, inv_outbox, inv_owner, inv_stock_balance, inv_stock_count, inv_stock_count_line, mch_store
 门店	B端	GET	/biz/stores/{storeNo}/operating-context	/biz/store/operating-context	storeNo	查询串	按规则推导		BizStoreOperatingContextController#context	
-门店	B端	GET	/biz/store/{storeNo}/pay-setting	/biz/store/pay-setting	storeNo	查询串	07 已定		BizStorePayController#get	mch_entity, mch_qualification, mch_store
-门店	B端	PUT	/biz/store/{storeNo}/pay-setting	/biz/store/pay-setting	storeNo	body	07 已定		BizStorePayController#save	mch_entity, mch_qualification, mch_store
+门店	B端	GET	/biz/store/pay-setting	/biz/store/pay-setting			不变		BizStorePayController#get	mch_entity, mch_qualification, mch_store
+门店	B端	PUT	/biz/store/pay-setting	/biz/store/pay-setting			不变		BizStorePayController#save	mch_entity, mch_qualification, mch_store
 门店	B端	GET	/biz/stores/{storeNo}/pos/access	/biz/store/pos/access	storeNo	查询串	按规则推导		CommerceEndController#pos	
 门店	B端	GET	/biz/store/poster	/biz/store/poster			不变		BizDashboardController#poster	mch_entity, mch_store, prd_catalog_item, prd_goods, prd_sku, prd_store_sku
 门店	B端	GET	/biz/store/qrcode	/biz/store/qrcode			不变		BizPickupController#qrcode	mch_entity, mch_store
 门店	B端	GET	/biz/stores/{storeNo}/receivables/{bizNo}	/biz/store/receivable	storeNo、bizNo	查询串	按规则推导		BizReceivableController#summary	ent_usage, mch_account, mch_entity, mch_store, ord_offline_record, ord_offline_record_event, pay_app, pay_checkout_session, pay_order, sys_audit_log, sys_market, usr_account
-门店	B端	POST	/biz/store/{storeNo}/rename	/biz/store/rename	storeNo	body	07 已定		BizMerchantController#renameStore	mch_entity, mch_store
+门店	B端	POST	/biz/store/rename	/biz/store/rename			不变		BizMerchantController#renameStore	mch_entity, mch_store
 门店	B端	POST	/biz/store/scope-preview	/biz/store/scope-preview			不变		BizMerchantController#scopePreview	cmt_community, mch_entity, mch_service_area_cell, mch_store, mch_store_fulfillment, mch_store_service_area, usr_address
 门店	B端	GET	/biz/store/{storeNo}/sell-rules	/biz/store/sell-rules	storeNo	查询串	按规则推导		BizStockSyncController#rules	mch_store, prd_sellable_rule
 门店	B端	PUT	/biz/store/{storeNo}/sell-rules	/biz/store/sell-rules	storeNo	body	按规则推导		BizStockSyncController#saveRule	inv_item, inv_item_ref, inv_location, inv_owner, inv_stock_balance, mch_store, prd_category, prd_goods, prd_sellable_rule, prd_sku, prd_stock_lock, prd_stock_sync_log, prd_store_category, prd_store_sku, prd_store_stock_sync
@@ -3059,9 +3077,9 @@
 门店	B端	POST	/biz/store/settings/hours	/biz/store/settings/hours			不变		BizStoreSettingsController#hours	mch_store
 门店	B端	GET	/biz/store/share-kit	/biz/store/share-kit			不变		BizDashboardController#shareKit	mch_entity, mch_store, rvw_review
 门店	B端	GET	/biz/store/{storeNo}/ship-setting	/biz/store/ship-setting	storeNo	查询串	按规则推导		BizStoreShipController#get	mch_account, mch_store, sys_region
-门店	B端	PUT	/biz/store/{storeNo}/ship-setting	/biz/store/ship-setting	storeNo	body	07 已定		BizStoreShipController#save	mch_account, mch_store, sys_region
-门店	B端	POST	/biz/store/{storeNo}/slug	/biz/store/slug	storeNo	body	07 已定		BizMerchantController#setStoreSlug	mch_entity, mch_store
-门店	B端	POST	/biz/store/{storeNo}/status	/biz/store/status	storeNo	body	07 已定		BizMerchantController#setStoreStatus	mch_entity, mch_entity_plan, mch_store
+门店	B端	PUT	/biz/store/ship-setting	/biz/store/ship-setting			不变		BizStoreShipController#save	mch_account, mch_store, sys_region
+门店	B端	POST	/biz/store/slug	/biz/store/slug			不变		BizMerchantController#setStoreSlug	mch_entity, mch_store
+门店	B端	POST	/biz/store/status	/biz/store/status			不变		BizMerchantController#setStoreStatus	mch_entity, mch_entity_plan, mch_store
 门店	B端	GET	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	查询串	按规则推导		BizFoundationController#subscription	
 门店	B端	GET	/biz/stores/mine	/biz/stores/mine			不变		BizEntityController#myStores、BizEntityController#selectableStores	mch_account, mch_entity, mch_store, sys_market
 门店	内部	POST	/internal/ai/v1/stores/list	/internal/ai/v1/stores/list			外部契约，不改		AiDataEndpoint#storesList	mch_store
@@ -3095,12 +3113,11 @@
 门店	C端	GET	/mp/store/mine	/mp/store/mine			不变		MpStoreController#myStores	ord_sub_order, usr_store_view
 门店	C端	GET	/mp/store/nearby	/mp/store/nearby			不变		MpStoreController#nearby	ord_sub_order, usr_store_view
 门店	C端	POST	/mp/store/{no}/rebuy	/mp/store/rebuy	no	body	按规则推导		MpStoreController#rebuy	ord_cart_item, ord_item, ord_sub_order, pmt_activity, pmt_activity_goods, pmt_period, prd_catalog_item, prd_goods, prd_sku, prd_store_sku
-门店	运营端	POST	/ops/auth-codes/{code}/enabled	/ops/auth-code/enabled	code	body	07 已定		OpsAuthCodeController#setEnabled	prd_category, sys_audit_log, sys_auth_code
 门店	运营端	GET	/ops/auth-codes	/ops/auth-codes			不变		OpsAuthCodeController#list	sys_auth_code
 门店	运营端	POST	/ops/auth-codes	/ops/auth-codes			不变		OpsAuthCodeController#save	prd_category, sys_audit_log, sys_auth_code
 门店	运营端	GET	/ops/communities	/ops/communities			不变		OpsCommunityController#communities	cmt_community, cmt_pickup_point, sys_region
 门店	运营端	GET	/ops/communities/applies	/ops/communities/applies			不变		OpsCommunityController#applies	cmt_community_apply
-门店	运营端	POST	/ops/communities/applies/{applyNo}/decide	/ops/communities/apply/decide	applyNo	body	07 已定		OpsCommunityController#decideApply	cmt_community, cmt_community_apply, mch_entity, rvw_review, sys_audit_log, sys_region
+门店	运营端	POST	/ops/communities/apply/decide	/ops/communities/apply/decide			不变		OpsCommunityController#decideApply	cmt_community, cmt_community_apply, mch_entity, rvw_review, sys_audit_log, sys_region
 门店	运营端	POST	/ops/communities/buildings	/ops/communities/buildings			不变		OpsCommunityController#createBuilding	cmt_community, sys_audit_log, sys_region
 门店	运营端	GET	/ops/communities/duplicates	/ops/communities/duplicates			不变		OpsCommunityController#duplicates	cmt_community, sys_region
 门店	运营端	POST	/ops/communities/import-estates	/ops/communities/import-estates			不变		OpsCommunityController#importEstates	cmt_community, sys_audit_log
@@ -3120,20 +3137,20 @@
 门店	运营端	GET	/ops/dashboard/stores	/ops/dashboard/stores			不变		OpsStoreRankController#storeRanking	mch_entity, mch_store, ord_sub_order, rvw_review
 门店	运营端	GET	/ops/geo/places	/ops/geo/places			不变		OpsGeoPlaceController#places	geo_place
 门店	运营端	POST	/ops/geo/places/promote	/ops/geo/places/promote			不变		OpsGeoPlaceController#promotePlaces	cmt_community, geo_place, sys_audit_log
-门店	运营端	GET	/ops/merchants/{merchantNo}	/ops/merchant	merchantNo	查询串	07 已定		OpsMerchantAuthController#merchant	mch_entity, mch_entity_apply, mch_payment_merchant, mch_qualification, mch_store_service_area
+门店	运营端	GET	/ops/merchant	/ops/merchant			不变		OpsMerchantAuthController#merchant	mch_entity, mch_entity_apply, mch_payment_merchant, mch_qualification, mch_store_service_area
 门店	运营端	GET	/ops/merchant/apply	/ops/merchant/apply			不变		OpsPlatformController#applyQueue	mch_entity_apply
 门店	运营端	POST	/ops/merchant/apply/{applyNo}/accept	/ops/merchant/apply/accept	applyNo	body	按规则推导		OpsPlatformController#acceptApply	mch_entity_apply, sys_audit_log
 门店	运营端	POST	/ops/merchant/apply/{applyNo}/audit	/ops/merchant/apply/audit	applyNo	body	按规则推导		OpsPlatformController#auditApply	mch_account, mch_entity, mch_entity_apply, mch_entity_plan, mch_payment_merchant, mch_qualification, mch_service_area_cell, mch_store, mch_store_service_area, prd_category, prd_goods, sys_audit_log, sys_auth_code, sys_legal_form, sys_merchant_plan_def, sys_outbox, sys_setting
 门店	运营端	GET	/ops/merchant/apply/search	/ops/merchant/apply/search			不变		OpsPlatformController#searchApplies	mch_entity_apply
-门店	运营端	POST	/ops/merchants/{merchantNo}/archive	/ops/merchant/archive	merchantNo	body	07 已定		OpsMerchantAuthController#archiveMerchant	mch_entity, sys_audit_log
-门店	运营端	PUT	/ops/merchants/{merchantNo}/auth-codes	/ops/merchant/auth-codes	merchantNo	body	07 已定		OpsMerchantAuthController#setCodes	mch_entity, prd_category, prd_goods, sys_audit_log, sys_auth_code
-门店	运营端	PUT	/ops/merchants/{merchantNo}/funds-mode	/ops/merchant/funds-mode	merchantNo	body	07 已定		OpsStoreModeController#setFundsMode	mch_entity, mch_entity_apply, mch_payment_merchant, mch_qualification, mch_store_service_area, sys_audit_log, sys_legal_form
-门店	运营端	POST	/ops/merchants/{merchantNo}/status	/ops/merchant/status	merchantNo	body	07 已定		OpsMerchantAuthController#setStatus	mch_entity, mch_entity_apply, mch_payment_merchant, mch_qualification, mch_store, mch_store_service_area, sys_audit_log
-门店	运营端	GET	/ops/merchants/{merchantNo}/store-modes	/ops/merchant/store-modes	merchantNo	查询串	07 已定		OpsStoreModeController#storeModes	mch_payment_merchant, mch_store
-门店	运营端	POST	/ops/merchants/{merchantNo}/stores	/ops/merchant/stores	merchantNo	body	07 已定		OpsSelfOperatedController#addStore	mch_entity, mch_entity_plan, mch_payment_merchant, mch_store, prd_category, prd_goods, prd_store_category, sys_audit_log
-门店	运营端	POST	/ops/merchants/{merchantNo}/unarchive	/ops/merchant/unarchive	merchantNo	body	07 已定		OpsMerchantAuthController#unarchiveMerchant	mch_entity, sys_audit_log
-门店	运营端	POST	/ops/merchants/{merchantNo}/verified	/ops/merchant/verified	merchantNo	body	07 已定		OpsMerchantAuthController#setVerified	mch_entity, mch_entity_apply, mch_payment_merchant, mch_qualification, mch_store_service_area, sys_audit_log
-门店	运营端	POST	/ops/merchants/{merchantNo}/violations	/ops/merchant/violations	merchantNo	body	07 已定		OpsMerchantAuthController#recordViolation	mch_entity, mch_store, mch_violation, sys_audit_log
+门店	运营端	POST	/ops/merchant/archive	/ops/merchant/archive			不变		OpsMerchantAuthController#archiveMerchant	mch_entity, sys_audit_log
+门店	运营端	PUT	/ops/merchant/auth-codes	/ops/merchant/auth-codes			不变		OpsMerchantAuthController#setCodes	mch_entity, prd_category, prd_goods, sys_audit_log, sys_auth_code
+门店	运营端	PUT	/ops/merchant/funds-mode	/ops/merchant/funds-mode			不变		OpsStoreModeController#setFundsMode	mch_entity, mch_entity_apply, mch_payment_merchant, mch_qualification, mch_store_service_area, sys_audit_log, sys_legal_form
+门店	运营端	POST	/ops/merchant/status	/ops/merchant/status			不变		OpsMerchantAuthController#setStatus	mch_entity, mch_entity_apply, mch_payment_merchant, mch_qualification, mch_store, mch_store_service_area, sys_audit_log
+门店	运营端	GET	/ops/merchant/store-modes	/ops/merchant/store-modes			不变		OpsStoreModeController#storeModes	mch_payment_merchant, mch_store
+门店	运营端	POST	/ops/merchant/stores	/ops/merchant/stores			不变		OpsSelfOperatedController#addStore	mch_entity, mch_entity_plan, mch_payment_merchant, mch_store, prd_category, prd_goods, prd_store_category, sys_audit_log
+门店	运营端	POST	/ops/merchant/unarchive	/ops/merchant/unarchive			不变		OpsMerchantAuthController#unarchiveMerchant	mch_entity, sys_audit_log
+门店	运营端	POST	/ops/merchant/verified	/ops/merchant/verified			不变		OpsMerchantAuthController#setVerified	mch_entity, mch_entity_apply, mch_payment_merchant, mch_qualification, mch_store_service_area, sys_audit_log
+门店	运营端	POST	/ops/merchant/violations	/ops/merchant/violations			不变		OpsMerchantAuthController#recordViolation	mch_entity, mch_store, mch_violation, sys_audit_log
 门店	运营端	GET	/ops/merchants	/ops/merchants			不变		OpsMerchantAuthController#merchants	mch_entity, mch_store_service_area
 门店	运营端	POST	/ops/merchants/apply-on-behalf	/ops/merchants/apply-on-behalf			不变		OpsMerchantApplyController#applyOnBehalf	mch_account, mch_entity, mch_entity_apply, mch_store, mkt_attribution_rule, mkt_fission_campaign, mkt_fission_invite, notify_message, ops_staff, sys_audit_log, sys_industry, sys_legal_form, sys_notify_log, sys_setting, usr_account, usr_identity, usr_person
 门店	运营端	GET	/ops/merchants/apply-on-behalf/context	/ops/merchants/apply-on-behalf/context			不变		OpsMerchantApplyController#context	
@@ -3148,27 +3165,27 @@
 门店	运营端	POST	/ops/regions	/ops/regions			不变		OpsRegionController#create	sys_region
 门店	运营端	GET	/ops/regions/path	/ops/regions/path			不变		OpsRegionController#path	sys_region
 门店	运营端	GET	/ops/regions/resolve	/ops/regions/resolve			不变		OpsCommunityController#resolveRegion	sys_region
-门店	运营端	POST	/ops/service-scopes/{scope}/enabled	/ops/service-scope/enabled	scope	body	07 已定		OpsPlatformController#setServiceScopeEnabled	mch_entity, sys_audit_log, sys_setting
+门店	运营端	POST	/ops/service-scope/enabled	/ops/service-scope/enabled			不变		OpsPlatformController#setServiceScopeEnabled	mch_entity, sys_audit_log, sys_setting
 门店	运营端	GET	/ops/service-scopes	/ops/service-scopes			不变		OpsPlatformController#serviceScopes	mch_entity, sys_setting
-门店	运营端	GET	/ops/stores/{storeNo}	/ops/store	storeNo	查询串	07 已定		OpsStoreController#storeDetail	cmt_community, cmt_pickup_point, mch_entity, mch_store, mch_store_service_area, sys_region
-门店	运营端	PUT	/ops/stores/{storeNo}/basics	/ops/store/basics	storeNo	body	07 已定		OpsStoreBasicsController#update	mch_entity, mch_store, sys_audit_log
-门店	运营端	PUT	/ops/stores/{storeNo}/business-mode	/ops/store/business-mode	storeNo	body	07 已定		OpsStoreModeController#setBusinessMode	mch_payment_merchant, mch_store, sys_audit_log
-门店	运营端	POST	/ops/store/business-state	/ops/store/business-state			不变		OpsStoreController#businessState	mch_entity, mch_store, sys_audit_log
-门店	运营端	POST	/ops/stores/{storeNo}/channels/{channel}/lock	/ops/store/channel/lock	storeNo、channel	body	07 已定		OpsStoreController#lockChannel	mch_store, mch_store_fulfillment, sys_audit_log
-门店	运营端	POST	/ops/stores/{storeNo}/channels/{channel}/unlock	/ops/store/channel/unlock	storeNo、channel	body	07 已定		OpsStoreController#unlockChannel	mch_store, mch_store_fulfillment, sys_audit_log
-门店	运营端	POST	/ops/store/close	/ops/store/close			不变		OpsStoreController#close	mch_entity, mch_store, sys_audit_log
+门店	运营端	GET	/ops/store	/ops/store			不变		OpsStoreController#storeDetail	cmt_community, cmt_pickup_point, mch_chain, mch_chain_store, mch_entity, mch_store, mch_store_service_area, sys_region
+门店	运营端	PUT	/ops/store/basics	/ops/store/basics			不变		OpsStoreBasicsController#update	mch_entity, mch_store, sys_audit_log
+门店	运营端	PUT	/ops/store/business-mode	/ops/store/business-mode			不变		OpsStoreModeController#setBusinessMode	mch_payment_merchant, mch_store, sys_audit_log
+门店	运营端	POST	/ops/store/business-state	/ops/store/business-state			不变		OpsStoreController#businessState	mch_chain, mch_chain_store, mch_entity, mch_store, sys_audit_log
+门店	运营端	POST	/ops/store/channel/lock	/ops/store/channel/lock			不变		OpsStoreController#lockChannel	mch_store, mch_store_fulfillment, sys_audit_log
+门店	运营端	POST	/ops/store/channel/unlock	/ops/store/channel/unlock			不变		OpsStoreController#unlockChannel	mch_store, mch_store_fulfillment, sys_audit_log
+门店	运营端	POST	/ops/store/close	/ops/store/close			不变		OpsStoreController#close	mch_chain, mch_chain_store, mch_entity, mch_store, sys_audit_log
 门店	运营端	GET	/ops/stores/{storeNo}/operational-review	/ops/store/operational-review	storeNo	查询串	按规则推导		OpsStoreController#operationalReview	
 门店	运营端	POST	/ops/stores/{storeNo}/operational-review/decide	/ops/store/operational-review/decide	storeNo	body	按规则推导		OpsStoreController#decideOperationalReview	
 门店	运营端	POST	/ops/stores/{storeNo}/operational-review/submit	/ops/store/operational-review/submit	storeNo	body	按规则推导		OpsStoreController#submitOperationalReview	
-门店	运营端	POST	/ops/stores/{merchantNo}/qrcode/issue	/ops/store/qrcode/issue	merchantNo	body	07 已定		OpsStoreQrcodeController#issue	mch_entity, mch_store, sys_audit_log
-门店	运营端	POST	/ops/stores/{merchantNo}/qrcode/reissue	/ops/store/qrcode/reissue	merchantNo	body	07 已定		OpsStoreQrcodeController#reissue	mch_entity, mch_store, sys_audit_log
-门店	运营端	POST	/ops/stores/{storeNo}/restore	/ops/store/restore	storeNo	body	07 已定		OpsStoreController#restore	mch_entity, mch_store, sys_audit_log
-门店	运营端	GET	/ops/stores/{storeNo}/stats	/ops/store/stats	storeNo	查询串	07 已定		OpsStoreStatsController#storeStats	mch_store, ord_after_sale, ord_sub_order
+门店	运营端	POST	/ops/store/qrcode/issue	/ops/store/qrcode/issue			不变		OpsStoreQrcodeController#issue	mch_entity, mch_store, sys_audit_log
+门店	运营端	POST	/ops/store/qrcode/reissue	/ops/store/qrcode/reissue			不变		OpsStoreQrcodeController#reissue	mch_entity, mch_store, sys_audit_log
+门店	运营端	POST	/ops/store/restore	/ops/store/restore			不变		OpsStoreController#restore	mch_chain, mch_chain_store, mch_entity, mch_store, sys_audit_log
+门店	运营端	GET	/ops/store/stats	/ops/store/stats			不变		OpsStoreStatsController#storeStats	mch_store, ord_after_sale, ord_sub_order
 门店	运营端	GET	/ops/stores/{storeNo}/subscription	/ops/store/subscription	storeNo	查询串	按规则推导		CommerceSourceHttpController#read	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 门店	运营端	POST	/ops/stores/{storeNo}/subscription/sources/{sourceNo}/revoke	/ops/store/subscription/source/revoke	storeNo、sourceNo	body	按规则推导		CommerceSourceHttpController#revoke	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
-门店	运营端	GET	/ops/stores	/ops/stores			不变		OpsStoreController#stores	mch_entity, mch_store, mch_store_service_area
+门店	运营端	GET	/ops/stores	/ops/stores			不变		OpsStoreController#stores	mch_chain, mch_chain_store, mch_entity, mch_store, mch_store_service_area
 门店	运营端	GET	/ops/stores/acquisition	/ops/stores/acquisition			不变		OpsStoreAcquisitionController#acquisition	mch_entity, mch_store, mkt_attribution_log, mkt_store_visit, rvw_review
-门店	运营端	POST	/ops/stores/audits/{auditNo}/decide	/ops/stores/audit/decide	auditNo	body	07 已定		OpsMerchantAuthController#decideStoreAudit	cmt_community, mch_entity, mch_store, mch_store_audit, mch_store_service_area, sys_audit_log, sys_region
+门店	运营端	POST	/ops/stores/audit/decide	/ops/stores/audit/decide			不变		OpsMerchantAuthController#decideStoreAudit	cmt_community, mch_entity, mch_store, mch_store_audit, mch_store_service_area, sys_audit_log, sys_region
 门店	运营端	GET	/ops/stores/audits	/ops/stores/audits			不变		OpsMerchantAuthController#storeAudits	mch_store_audit
 门店	运营端	POST	/ops/stores/nearpay-sync	/ops/stores/nearpay-sync			不变		OpsStoreSyncController#sync	
 门店	运营端	GET	/ops/stores/qrcodes	/ops/stores/qrcodes			不变		OpsStoreQrcodeController#qrcodes	mch_entity, mch_store, mch_store_qrcode_print, mch_store_service_area
@@ -3205,8 +3222,6 @@ AI	内部	POST	/internal/ai/v1/session/verify	/internal/ai/v1/session/verify			�
 系统	C端	GET	/mp/search/suggest	/mp/search/suggest			不变		MpCatalogController#suggest	ord_item, ord_sub_order, pmt_activity, pmt_activity_goods, pmt_period, prd_goods
 系统	C端	GET	/mp/wx/callback	/mp/wx/callback			不变		MpWxCallbackController#verify	
 系统	C端	POST	/mp/wx/callback	/mp/wx/callback			不变		MpWxCallbackController#receive	lgs_carrier_code, lgs_channel_subscription, lgs_waybill, lgs_waybill_node, mbr_guest_registration, mch_store, mkt_coupon, mkt_user_coupon, ord_after_sale, ord_industry_fulfillment, ord_industry_order_source, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment_resolution, ord_points_refund_binding, ord_print_fact, ord_shipment, ord_status_log, ord_sub_order, pmt_period, rvw_review, sys_outbox, usr_account
-系统	运营端	POST	/ops/api-resources/{id}/rule	/ops/api-resource/rule	id	body	07 已定		OpsApiResourceController#adjustRule	sys_audit_log
-系统	运营端	POST	/ops/api-resources/{id}/status	/ops/api-resource/status	id	body	07 已定		OpsApiResourceController#setStatus	sys_audit_log
 系统	运营端	GET	/ops/api-resources	/ops/api-resources			不变		OpsApiResourceController#list	
 系统	运营端	GET	/ops/api-resources/summary	/ops/api-resources/summary			不变		OpsApiResourceController#summary	
 系统	运营端	PUT	/ops/app-versions/{appCode}/{platform}	/ops/app-version	appCode、platform	body	按规则推导		OpsAppVersionController#save	sys_app_version, sys_audit_log
@@ -3230,3 +3245,7 @@ AI	内部	POST	/internal/ai/v1/session/verify	/internal/ai/v1/session/verify			�
 系统	运营端	GET	/ops/scene-channel	/ops/scene-channel			不变		OpsNotifyController#sceneChannels	notify_scene_channel
 系统	运营端	POST	/ops/scene-channel/{scene}/{audience}/{channel}	/ops/scene-channel	scene、audience、channel	body	按规则推导		OpsNotifyController#setSceneChannel	notify_scene_channel, sys_audit_log
 其他	B端	DELETE	/biz/devices/current	/biz/devices/current			不变		BizDeviceController#unbind	cmt_pickup_point, mch_account, mch_device_binding, mch_entity, mch_role, mch_store
+其他	运营端	POST	/ops/api-resource/rule	/ops/api-resource/rule			不变		OpsApiResourceController#adjustRule	sys_audit_log
+其他	运营端	POST	/ops/api-resource/status	/ops/api-resource/status			不变		OpsApiResourceController#setStatus	sys_audit_log
+其他	运营端	POST	/ops/auth-code/enabled	/ops/auth-code/enabled			不变		OpsAuthCodeController#setEnabled	prd_category, sys_audit_log, sys_auth_code
+其他	运营端	GET	/ops/biz-roles	/ops/biz-roles			不变		OpsBizRoleController#builtinRoles	mch_role
