@@ -187,7 +187,7 @@ class NoIdPathAliasFlowTest {
         assertEquals(bad, call(token, a, body(post("/biz/my-spec-dim/archive"), "{\"dimNo\":\"D-NONE\"}"))
                 .path("code").asInt());
         // 权限码按 X-Store-No=A 判，路径写 B 的线下销售记账要拒
-        assertEquals(forbidden, call(token, a, body(post("/biz/store/" + b + "/offline-sale"), "{\"lines\":[]}"))
+        assertEquals(forbidden, call(token, a, body(post("/biz/store/" + b + "/offline-sale"), "{\"lines\":[{\"skuNo\":\"K1\",\"qty\":1}]}"))
                 .path("code").asInt());
 
         // 只授权到 A 店的店长看不到 B 店的货架类目

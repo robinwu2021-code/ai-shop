@@ -355,9 +355,14 @@ public class StockCountServiceImpl implements StockCountService {
                 .orderByAsc(InvStockCountLine::getLineNo));
     }
 
+    /**
+     * 加锁读单头。调用方全是改状态的方法（录入、作废、过账）：弱网重试并发到达时，后到的等先到的提交，
+     * 读到新状态再走幂等分支 —— 否则两边都读到 COUNTING，各写一套盘盈盘亏单。
+     */
     private InvStockCount mine(String ownerId, String countNo) {
         InvStockCount head = countMapper.selectOne(Wrappers.<InvStockCount>lambdaQuery()
-                .eq(InvStockCount::getOwnerId, ownerId).eq(InvStockCount::getCountNo, countNo));
+                .eq(InvStockCount::getOwnerId, ownerId).eq(InvStockCount::getCountNo, countNo)
+                .last("FOR UPDATE"));
         if (head == null) {
             throw InventoryException.of(InventoryError.NOT_FOUND);
         }
