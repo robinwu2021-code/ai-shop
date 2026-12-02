@@ -101,7 +101,7 @@ public class StoredValuePolicyAuthorityServiceImpl implements StoredValuePolicyA
     public void requireApproval(Actor actor,String management){scopes.resolve(actor,management);scopes.require(actor,management,"SPACE",management,"sv.store.activity.approve");}
     public ActivityAuthority approval(Actor actor,String management,String store,String currency){requireApproval(actor,management);return activityFacts(actor,management,store,currency);}
     private ActivityAuthority activityFacts(Actor actor,String management,String store,String currency){
-        String brand=storeBrand(actor,management,store);var row=db.one("SELECT entity_no,version FROM mch_store WHERE tenant_no=? AND store_no=? AND status='ACTIVE' AND deleted=0",actor.tenantNo(),store);
+        String brand=storeBrand(actor,management,store);var row=db.one("SELECT entity_no,version FROM mch_store WHERE tenant_no=? AND store_no=? AND accepting_orders=1 AND deleted=0",actor.tenantNo(),store);
         String principal=actor.actorKey();
         if(principal.startsWith("MCH:")){var account=db.one("SELECT user_no FROM mch_account WHERE tenant_no=? AND mch_account_no=? AND status='ACTIVE' AND deleted=0",actor.tenantNo(),principal.substring(4));if(account==null)throw BizException.of(ErrorCode.FORBIDDEN);if(str(account,"user_no")!=null)principal="USER:"+str(account,"user_no");}
         return new ActivityAuthority(new StoreScope(actor.tenantNo(),management,store,brand,currency,num(row,"version")),str(row,"entity_no"),actor.actorKey(),principal,num(scopes.space(actor,management),"auth_revision"));

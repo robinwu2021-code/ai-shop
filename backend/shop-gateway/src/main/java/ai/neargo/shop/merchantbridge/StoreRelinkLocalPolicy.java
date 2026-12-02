@@ -54,7 +54,7 @@ public class StoreRelinkLocalPolicy {
             else {
                 if(next.getFirst().get("ownership_change_no")!=null) blockers.add("CLAIM_IN_PROGRESS");
                 if(!Objects.equals(old.get("market"),next.getFirst().get("market"))) blockers.add("TARGET_MARKET_MISMATCH");
-                int current=jdbc.queryForObject("SELECT COUNT(*) FROM mch_store WHERE tenant_no=? AND entity_no=? AND status='ACTIVE' AND deleted=0",Integer.class,tenant,target);
+                int current=jdbc.queryForObject("SELECT COUNT(*) FROM mch_store WHERE tenant_no=? AND entity_no=? AND accepting_orders=1 AND deleted=0",Integer.class,tenant,target);
                 if("ACTIVE".equals(st.get("status")) && current>=plans.current(target).storeQuota()) blockers.add("TARGET_STORE_QUOTA_EXCEEDED");
             }
         }

@@ -21,7 +21,7 @@ public class StoredValueExecutionScopeServiceImpl implements StoredValueExecutio
     public StoredValueExecutionScopeServiceImpl(ManagementRepository db){this.db=db;}
     public StoredValueWallets.ExecutionScope current(String tenant,String actor,String entity,String store,String currency){
         for(String value:List.of(tenant,actor,entity,store))ContractChecks.id(value);ContractChecks.currency(currency);
-        var row=db.one("SELECT s.version FROM mch_store s JOIN mch_entity e ON CAST(e.tenant_no AS BINARY(256))=CAST(s.tenant_no AS BINARY(256)) AND CAST(e.entity_no AS BINARY(256))=CAST(s.entity_no AS BINARY(256)) WHERE s.tenant_no=? AND s.store_no=? AND s.entity_no=? AND s.status='ACTIVE' AND s.deleted=0 AND e.status='ACTIVE' AND e.deleted=0",tenant,store,entity);
+        var row=db.one("SELECT s.version FROM mch_store s JOIN mch_entity e ON CAST(e.tenant_no AS BINARY(256))=CAST(s.tenant_no AS BINARY(256)) AND CAST(e.entity_no AS BINARY(256))=CAST(s.entity_no AS BINARY(256)) WHERE s.tenant_no=? AND s.store_no=? AND s.entity_no=? AND s.accepting_orders=1 AND s.deleted=0 AND e.status='ACTIVE' AND e.deleted=0",tenant,store,entity);
         if(row==null)throw BizException.of(ErrorCode.NOT_FOUND);
         if(db.one("SELECT binding_no FROM mch_chain_store WHERE tenant_no=? AND store_no=? AND status='PREPARING' AND deleted=0 LIMIT 1",tenant,store)!=null)throw BizException.of(ErrorCode.CONFLICT);
         var binding=db.one("SELECT * FROM mch_chain_store WHERE tenant_no=? AND store_no=? AND status='ACTIVE' AND deleted=0",tenant,store);
