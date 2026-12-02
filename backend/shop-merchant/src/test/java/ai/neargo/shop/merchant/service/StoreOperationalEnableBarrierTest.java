@@ -39,7 +39,7 @@ class StoreOperationalEnableBarrierTest {
             ReflectionTestUtils.setField(service,"storeProfileMapper",mapper);
             ReflectionTestUtils.setField(service,"merchantMapper",mock(MchEntityMapper.class));
             ObjectProvider<StoreShelfPort> shelf=mock(ObjectProvider.class);when(shelf.getObject()).thenReturn(mock(StoreShelfPort.class));
-            ReflectionTestUtils.setField(service,"shelfPort",shelf);
+            ReflectionTestUtils.setField(service,"shelfPort",shelf);ReflectionTestUtils.setField(service,"chainQueries",mock(ai.neargo.shop.merchant.chain.OpsChainQueryService.class));
             assertEquals("PENDING_OPEN",service.restoreStore("S1","OP1").status());
             verify(mapper,never()).updateById(any(MchStore.class));
             verify(mapper).update(isNull(),any(com.baomidou.mybatisplus.core.conditions.Wrapper.class));
