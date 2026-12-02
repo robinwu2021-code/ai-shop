@@ -176,7 +176,7 @@ H01f	選擇門店	GET	/biz/entities	/biz/entities	/biz/entities		主体	否
 H01f	選擇門店	GET	/biz/entities/:entity/commands/:request	/biz/entities/{entity}/commands/{request}	/biz/entity/command	entityNo、requestNo	主体	是·后端已上线
 H01f	選擇門店	GET	/biz/entities/:entity/profile-draft	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entityNo	主体	是·后端已上线
 H01f	選擇門店	GET	/biz/entities/:entity/profile-template	/biz/entities/{entity}/profile-template	/biz/entity/profile-template	entityNo	主体	是·后端已上线
-H01f	選擇門店	GET	/biz/entities/create-results/:requestNo	/biz/entities/create-results/{requestNo}	/biz/entities/create-result	requestNo	主体	是·后端已上线
+H01f	選擇門店	GET	/biz/entities/create-results/:requestNo	/biz/entities/create-results/{requestNo}	/biz/entity/create-result	requestNo	主体	是·后端已上线
 H01f	選擇門店	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
 H01f	選擇門店	GET	/biz/merchant/store-creation-context	/biz/merchant/store-creation-context	/biz/merchant/store-creation-context		门店	否
 H01f	選擇門店	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
@@ -746,7 +746,6 @@ SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/store/s
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu		门店	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/store/snapshots/members	/biz/store/snapshots/members	/biz/store/snapshots/members		会员	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/invoices	/biz/invoices	/biz/invoices		发票	否
-SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/member/points/credit	（后端没有）	/biz/member/points/credit（建议）		积分	后端缺
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/members	/biz/members	/biz/members		会员	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/payment/offline-records/:recordNo/refund	/biz/payment/offline-records/{recordNo}/refund	/biz/payment/offline-record/refund	recordNo	售后退款	是·后端已上线

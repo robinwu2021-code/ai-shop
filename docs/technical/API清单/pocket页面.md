@@ -320,7 +320,7 @@
 | GET | `/biz/entities/:entity/commands/:request` | `/biz/entity/command` | entityNo、requestNo | 主体 | 是·后端已上线 |
 | GET | `/biz/entities/:entity/profile-draft` | `/biz/entity/profile-draft` | entityNo | 主体 | 是·后端已上线 |
 | GET | `/biz/entities/:entity/profile-template` | `/biz/entity/profile-template` | entityNo | 主体 | 是·后端已上线 |
-| GET | `/biz/entities/create-results/:requestNo` | `/biz/entities/create-result` | requestNo | 主体 | 是·后端已上线 |
+| GET | `/biz/entities/create-results/:requestNo` | `/biz/entity/create-result` | requestNo | 主体 | 是·后端已上线 |
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/merchant/store-creation-context` | `/biz/merchant/store-creation-context` |  | 门店 | 否 |
 | GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
@@ -1204,7 +1204,7 @@
 | GET | `/biz/store/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu` |  | 门店 | 否 |
 | GET | `/biz/store/snapshots/members` | `/biz/store/snapshots/members` |  | 会员 | 否 |
 
-## SYS-SYNC 背景補傳（離線單據、補開發票、沽清）（19 个接口，5 处要动）
+## SYS-SYNC 背景補傳（離線單據、補開發票、沽清）（18 个接口，4 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -1220,7 +1220,6 @@
 | GET | `/biz/store/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu` |  | 门店 | 否 |
 | GET | `/biz/store/snapshots/members` | `/biz/store/snapshots/members` |  | 会员 | 否 |
 | POST | `/biz/invoices` | `/biz/invoices` |  | 发票 | 否 |
-| POST | `/biz/member/points/credit` | `/biz/member/points/credit（建议）` |  | 积分 | 后端缺 |
 | POST | `/biz/members` | `/biz/members` |  | 会员 | 否 |
 | POST | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | POST | `/biz/payment/offline-records/:recordNo/refund` | `/biz/payment/offline-record/refund` | recordNo | 售后退款 | 是·后端已上线 |

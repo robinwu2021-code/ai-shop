@@ -25,7 +25,7 @@
 | 推导后撞名、已加后缀 | 23 |
 | 仍撞名（要人工定） | 0 |
 | 外部契约不改 | 1076 |
-| pocket 在调的接口 | 223（221 个后端有，2 个后端没有） |
+| pocket 在调的接口 | 222（221 个后端有，1 个后端没有） |
 | pocket 已关联接口的页面 | 137 |
 | pocket 要换路径的接口 | 100 |
 | 其中后端新路径已上线（旧路径留作别名） | 99 |
@@ -71,11 +71,10 @@
 
 逐页逐接口见 [pocket页面.md](pocket页面.md)（数据版 [pocket页面.tsv](pocket页面.tsv)：页面编号、页面名、pocket 现调用 → 后端现路径 → 新路径）。pocket 侧怎么改交给 pocket 会话；节奏同 [10-pocket接口对照表](../design/数据库设计/n_base/10-pocket接口对照表.md)：后端新路径上线并在 166 冒烟后再交付，旧路径保留别名到 pocket 发版。
 
-### pocket 在调、后端没有的接口（2）
+### pocket 在调、后端没有的接口（1）
 
 后端补这些时直接按建议路径做（同一规则），pocket 也直接接新路径，不再经过旧路径。
 
 | 方法 | pocket 现调用 | 建议路径 | 编号参数 | 页面 |
 |---|---|---|---|---|
-| POST | `/biz/member/points/credit` | `/biz/member/points/credit` |  | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
 | POST | `/biz/store-orders/offline-import` | `/biz/store-orders/offline-import` |  | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |

@@ -429,7 +429,7 @@ portal.biz.BizMemberController	shop-gateway	基座	560	26	15		MemberAudienceServ
 portal.biz.BizMemberScopeController	shop-gateway	基座	17	3	2		EntitlementScopeResolver MemberScopeQueryService MemberScopeService MemberService ScopedStoredValueMemberService	0	是	
 portal.biz.BizMerchantController	shop-gateway	基座	1313	30	22		BizIdentityResolver CommunityQueryPort DictionaryPort FoundationPaymentAccess LoginIdentityService MerchantAdminPort MerchantChannelListing MerchantPaymentService MerchantQueryPort MerchantService MerchantStaffService MerchantStoreService OpsService StoreAdminService StoreCategoryService StoreOpeningService UserService	6	是	R6,T8
 portal.biz.BizMerchantOnboardingController	shop-gateway	基座	86	1	1		FoundationPaymentAccess MediaStore MerchantEntityService OpsService	0	是	
-portal.biz.BizOfflineSaleController	shop-gateway	基座	89	3	1		OfflineSaleService StockSyncAppService	1	是	T1
+portal.biz.BizOfflineSaleController	shop-gateway	基座	90	3	1		OfflineSaleService StockSyncAppService	1	是	T1
 portal.biz.BizOrderInventoryTraceController	shop-gateway	基座	38	1	1		InventoryTraceSyncProjection MerchantOrderService	0	是	R3,R4,R6,T1,T2,T3,T4,T8
 portal.biz.BizPayMerchantChannelController	shop-gateway	基座	39	1	1		BizOnboardingForwarder	0	否	
 portal.biz.BizPayMerchantController	shop-gateway	基座	53	6	1		BizOnboardingForwarder	0	否	

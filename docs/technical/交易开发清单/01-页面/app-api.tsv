@@ -336,7 +336,7 @@ feature/staff	feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteSt
 feature/store	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:29	list	GET	/biz/entities	GET /biz/entities	portal.biz.BizEntityController#myEntities	B端	零售	
 feature/store	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:56	create	POST	/biz/entities	POST /biz/entities	portal.biz.BizEntityController#create	B端	零售	
 feature/store	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:63	result	GET	/biz/entities/create-results/:requestNo	GET /biz/entities/create-results/{}	portal.biz.BizEntityController#createResult	B端	零售	
-feature/store	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:65	result	GET	/biz/entities/create-result	GET /biz/entities/create-result	portal.biz.BizEntityController#createResult（网关别名）	B端	零售	
+feature/store	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:65	result	GET	/biz/entity/create-result	GET /biz/entity/create-result	portal.biz.BizEntityController#createResult（网关别名）	B端	零售	
 feature/store	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:104	submit	POST	/biz/entities/:entity/review-submissions	POST /biz/entities/{}/review-submissions	缺失			
 feature/store	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:106	submit	POST	/biz/entity/review-submissions	POST /biz/entity/review-submissions	缺失			
 feature/store	feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:107	create	POST	/biz/merchant/store-openings	POST /biz/merchant/store-openings	portal.biz.BizMerchantController#openStore	B端	零售	R6

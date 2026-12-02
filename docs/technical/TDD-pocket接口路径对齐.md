@@ -124,6 +124,7 @@ b-app 等迁完、pocket 发版之后（规则 6 的第二期），控制器把�
 | 设计 | 实际 | 为什么 |
 |---|---|---|
 | 别名落点用本进程 HandlerMapping 核对 | 改为对照全量端点清单 | 美业插件、发票、商城控制器不在 shop-app 测试容器里，HandlerMapping 看不全 |
+| 主体建店结果 `GET /biz/entities/create-result` | 改为单数 `GET /biz/entity/create-result`（2026-12-02） | 与其他 `/biz/entity/*` 新路径和 [10-pocket接口对照表](design/数据库设计/n_base/10-pocket接口对照表.md) 一致，pocket 已按单数接；复数从未有调用方 |
 | 只改路径 | 顺带修 review 的 8 个缺陷与快照准入 | 用户要求整条链路 review 并符合规范；缺陷都在这批 pocket 接口上 |
 
 交付：166 部署冒烟后，把 [pocket页面.md](API清单/pocket页面.md) 中「是·后端已上线」的行交给 pocket（盘点录入的 `countNo` 走查询串，`challengeId` 放 body）。

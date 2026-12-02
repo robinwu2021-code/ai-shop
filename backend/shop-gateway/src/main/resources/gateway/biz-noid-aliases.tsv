@@ -2,7 +2,7 @@
 # 列：方法 新路径 现有端点模板。模板里的 {名} 即端上参数名：GET/DELETE 取查询串，写操作取 JSON body（也认查询串）；storeNo/entityNo 不传取 X-Store-No/X-Entity-No。
 GET	/biz/business-type/feature-matrix	/biz/business-types/{typeCode}/feature-matrix
 GET	/biz/business-type/plans	/biz/business-types/{typeCode}/plans
-GET	/biz/entities/create-result	/biz/entities/create-results/{requestNo}
+GET	/biz/entity/create-result	/biz/entities/create-results/{requestNo}
 GET	/biz/entity/command	/biz/entities/{entityNo}/commands/{requestNo}
 GET	/biz/entity/profile-draft	/biz/entities/{entityNo}/profile-draft
 GET	/biz/entity/profile-template	/biz/entities/{entityNo}/profile-template
