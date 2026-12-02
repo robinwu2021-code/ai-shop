@@ -884,7 +884,7 @@ export interface StorePointStatementLinesQuery extends StorePointStatementQuery 
 }
 
 // P1 organization request bodies and query strings; authenticated identity is never a wire field.
-export type {GrantCommand as ManagementGrantReq,BrandDraft as ManagementBrandCreateReq,BrandEdit as ManagementBrandEditReq,BrandChangeSubmit as ManagementBrandChangeSubmitReq} from './management-types';
+export type {GrantCommand as ManagementGrantReq,BrandDraft as ManagementBrandCreateReq,BrandEdit as ManagementBrandEditReq,ChainChangeSubmit as ManagementChainChangeSubmitReq} from './management-types';
 export interface ManagementSpaceCreateReq {
   /** Human-readable name displayed for this business resource. */
   name:string;
@@ -930,7 +930,15 @@ export interface ManagementBrandsQuery extends ManagementPageQuery {
   status?:string;
   /** Search text used to match resource names. */
   keyword?:string}
+export interface ManagementBrandQuery {
+  /** Brand identifier; scope identifiers go in the query string or body, never the path. */
+  brandNo:string}
+export interface ManagementBrandAuditQuery extends ManagementPageQuery {
+  /** Brand identifier; scope identifiers go in the query string or body, never the path. */
+  brandNo:string}
 export interface ManagementBrandStatusReq {
+  /** Brand identifier; scope identifiers go in the query string or body, never the path. */
+  brandNo:string;
   /** Requested lifecycle state; server checks permitted transitions. */
   targetStatus:'ACTIVE'|'INACTIVE';
   /** Previously observed resource revision; stale writes are rejected. */
@@ -940,11 +948,12 @@ export interface ManagementBrandStatusReq {
 export interface ManagementStoreContextQuery {
   /** Management-space identifier under which the operation is authorized. */
   managementNo:string}
-export interface ManagementBrandCheckReq {
-  /** Management-space identifier under which the operation is authorized. */
-  managementNo:string;
-  /** Destination brand identifier; null removes the store's brand binding. */
-  toBrandNo:string|null}
+/** Store chain-change check; the store is the X-Store-No header, not a path or body field. */
+export interface ManagementChainCheckReq {
+  /** JOIN a chain, SWITCH to another chain, or LEAVE the current one. */
+  action:'JOIN'|'LEAVE'|'SWITCH';
+  /** Destination chain identifier; omitted when leaving. */
+  chainNo?:string|null}
 export interface ManagementBrandDecisionReq {
   /** Approval or return decision submitted for the current revision. */
   decision:'APPROVE'|'REJECT';

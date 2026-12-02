@@ -5,7 +5,7 @@ import './component-setup';
 import {createPinia} from 'pinia';
 const mocks=vi.hoisted(()=>({context:vi.fn(),resources:vi.fn(),recipients:vi.fn(),grant:vi.fn(),brand:vi.fn(),status:vi.fn()}));
 vi.mock('@dcloudio/uni-app',()=>({onLoad:(f:(q:unknown)=>void)=>f({m:'M1',b:'B1'}),onShow:(f:()=>void)=>f()}));
-vi.mock('@/api',()=>({api:{mManagementContext:mocks.context,mManagementResources:mocks.resources,mManagementRecipients:mocks.recipients,mManagementGrant:mocks.grant,mBrand:mocks.brand,mBrandStatus:mocks.status,mBrandStores:async()=>({items:[],nextCursor:null}),mBrandAudit:async()=>({items:[],nextCursor:null})}}));
+vi.mock('@/api',()=>({api:{mManagementContext:mocks.context,mManagementResources:mocks.resources,mManagementRecipients:mocks.recipients,mManagementGrant:mocks.grant,mBrand:mocks.brand,mBrandStatus:mocks.status,mBrandAudit:async()=>({items:[],nextCursor:null})}}));
 vi.mock('vue-i18n',()=>({useI18n:()=>({t:(s:string)=>s})}));
 vi.mock('@ai-shop/ui/prompt',async importOriginal=>({...await importOriginal<typeof import('@ai-shop/ui/prompt')>(),confirm:async()=>true}));
 import Grants from '@/pages/management-grants/index.vue';

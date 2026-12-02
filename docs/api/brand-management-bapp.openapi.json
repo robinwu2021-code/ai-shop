@@ -6,7 +6,7 @@
     "description": "Existing authenticated 166 routes consumed by ai-shop-bapp. Scoped validation and transaction rules remain authoritative."
   },
   "paths": {
-    "/biz/management/brands/{brandNo}/commands": {
+    "/biz/brand/commands": {
       "get": {
         "operationId": "brandEditCommandResult",
         "description": "Read the original brand edit result under current space and brand authority.",
@@ -18,7 +18,7 @@
         "parameters": [
           {
             "name": "brandNo",
-            "in": "path",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string",
@@ -65,7 +65,7 @@
         }
       }
     },
-    "/biz/management/brands/{brandNo}/legal-entity-candidates": {
+    "/biz/brand/legal-entity-candidates": {
       "get": {
         "operationId": "brandLegalEntityCandidates",
         "description": "Active owned or explicitly authorized legal entities only; candidates are revalidated during binding.",
@@ -77,7 +77,7 @@
         "parameters": [
           {
             "name": "brandNo",
-            "in": "path",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string",
@@ -118,7 +118,7 @@
         }
       }
     },
-    "/biz/management/brands/{brandNo}/legal-entity": {
+    "/biz/brand/legal-entity": {
       "put": {
         "operationId": "bindBrandLegalEntity",
         "description": "Bind an unbound brand to an ACTIVE authorized entity. Uses current brand revision and transactional authority checks; does not move stores.",
@@ -128,16 +128,6 @@
           }
         ],
         "parameters": [
-          {
-            "name": "brandNo",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$"
-            },
-            "description": "Brand visible to the authenticated management actor."
-          },
           {
             "name": "Idempotency-Key",
             "in": "header",
@@ -188,7 +178,7 @@
         }
       }
     },
-    "/biz/management/brands/{brandNo}/legal-entity/commands": {
+    "/biz/brand/legal-entity/commands": {
       "get": {
         "operationId": "brandLegalEntityCommandResult",
         "description": "Read the original legal binding command snapshot; missing result is business 10404.",
@@ -200,7 +190,7 @@
         "parameters": [
           {
             "name": "brandNo",
-            "in": "path",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string",
@@ -482,10 +472,16 @@
       "LegalEntityBinding": {
         "type": "object",
         "required": [
+          "brandNo",
           "entityNo",
           "expectedRevision"
         ],
         "properties": {
+          "brandNo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Brand visible to the authenticated management actor; scope identifiers never go in the path."
+          },
           "entityNo": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$"

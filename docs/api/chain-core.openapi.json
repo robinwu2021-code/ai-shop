@@ -1,0 +1,750 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Chain core (n_base four domains WP2)",
+    "version": "2026-12-02",
+    "description": "Current-chain endpoints. Scope identifiers (chain, store, entity) never appear in the path: the chain comes from X-Chain-No, then the X-Store-No store's chain, then the actor's only chain. A chain's collecting entity changes only through an accepted settlement designation."
+  },
+  "paths": {
+    "/biz/chain": {
+      "get": {
+        "operationId": "chainDetail",
+        "description": "Current chain with brand, entity, store count and allowed actions (chain.manage).",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied, 70122 brand/entity not eligible).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Chain"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "editChain",
+        "description": "Rename the current chain or change its brand (same group); the entity is not editable here.",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Stable command key. Reuse the exact body on retry; a different body conflicts."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied, 70122 brand/entity not eligible).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Chain"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChainEdit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/chain/status-changes": {
+      "post": {
+        "operationId": "changeChainStatus",
+        "description": "Activate or deactivate the current chain. Deactivation is refused while stored value is live or stores are still members.",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Stable command key. Reuse the exact body on retry; a different body conflicts."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied, 70122 brand/entity not eligible).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Chain"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChainStatusChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/chain/stores": {
+      "get": {
+        "operationId": "chainStores",
+        "description": "Member stores of the current chain with DIRECT/FRANCHISE ownership and whether clearing applies.",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied, 70122 brand/entity not eligible).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ChainStore"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/chain/entity-candidates": {
+      "get": {
+        "operationId": "chainEntityCandidates",
+        "description": "ACTIVE entities of the chain's group without an ownership change in flight (settlement.designate).",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied, 70122 brand/entity not eligible).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EntityCandidate"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/chain/settlement-designations": {
+      "get": {
+        "operationId": "chainSettlementDesignations",
+        "description": "Settlement designations of the current chain, newest first (settlement.designate).",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied, 70122 brand/entity not eligible).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SettlementDesignation"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "designateChainSettlement",
+        "description": "Propose another entity to collect for the current chain; stays DRAFT until that entity accepts.",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Chain-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Chain to act on. Without it the chain of the X-Store-No store, then the actor's only chain, is used; otherwise 70120."
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Store whose chain is the current chain when X-Chain-No is absent."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Stable command key. Reuse the exact body on retry; a different body conflicts."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied, 70122 brand/entity not eligible).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SettlementDesignation"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "entityNo"
+                ],
+                "properties": {
+                  "entityNo": {
+                    "type": "string"
+                  },
+                  "effectiveAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/chain/settlement-designations/accept": {
+      "post": {
+        "operationId": "acceptChainSettlement",
+        "description": "The designated entity's owner (or settlement.accept holder) accepts; the previous designation is superseded and the chain's entity changes.",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Stable command key. Reuse the exact body on retry; a different body conflicts."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Business failures carry nonzero code (70120 no current chain, 70121 chain permission denied, 70122 brand/entity not eligible).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SettlementDesignation"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "designationNo"
+                ],
+                "properties": {
+                  "designationNo": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "merchantBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Chain": {
+        "type": "object",
+        "required": [
+          "chainNo",
+          "managementNo",
+          "brandNo",
+          "entityNo",
+          "name",
+          "status",
+          "revision"
+        ],
+        "properties": {
+          "chainNo": {
+            "type": "string"
+          },
+          "managementNo": {
+            "type": "string"
+          },
+          "brandNo": {
+            "type": "string"
+          },
+          "brandName": {
+            "type": "string"
+          },
+          "entityNo": {
+            "type": "string"
+          },
+          "entityName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ]
+          },
+          "storedValueStatus": {
+            "type": "string"
+          },
+          "scopeRevision": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "storeCount": {
+            "type": "integer"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ChainEdit": {
+        "type": "object",
+        "required": [
+          "expectedRevision"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "brandNo": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          }
+        }
+      },
+      "ChainStatusChange": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          }
+        }
+      },
+      "ChainStore": {
+        "type": "object",
+        "properties": {
+          "storeNo": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "entityNo": {
+            "type": "string"
+          },
+          "ownership": {
+            "type": "string",
+            "enum": [
+              "DIRECT",
+              "FRANCHISE"
+            ]
+          },
+          "clearingRequired": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EntityCandidate": {
+        "type": "object",
+        "properties": {
+          "entityNo": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SettlementDesignation": {
+        "type": "object",
+        "properties": {
+          "designationNo": {
+            "type": "string"
+          },
+          "chainNo": {
+            "type": "string"
+          },
+          "entityNo": {
+            "type": "string"
+          },
+          "versionIndex": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "SUPERSEDED"
+            ]
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}

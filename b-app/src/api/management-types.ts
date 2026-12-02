@@ -160,21 +160,34 @@ export interface BrandImpact {
   admission?:{required:string;basis:'ENTITLEMENT'|'LEGACY'|null;entitledUntil:number|null};
   /** BUY when the store must purchase the chain entitlement in the mall first. */
   nextAction?:'BUY'|null}
-export interface BrandChangeSubmit {
-  /** Management-space identifier under which the operation is authorized. */
-  managementNo:string;
-  /** Destination brand identifier; null removes the store's brand binding. */
-  toBrandNo:string|null;
+/** A chain: brand plus the operating entity that collects for it; stores join chains, not brands. */
+export interface Chain extends ManagementResource {
+  /** Chain identifier. */
+  chainNo:string;
+  /** Brand the chain trades under. */
+  brandNo:string;
+  /** Operating entity that collects payments for the chain. */
+  entityNo:string;
+  /** Current revision of the chain's store membership. */
+  scopeRevision:number;
+  /** Server-owned stored-value activation state of this chain. */
+  storedValueStatus?:string}
+export type ChainChangeAction='JOIN'|'LEAVE'|'SWITCH';
+export interface ChainChangeSubmit {
+  /** JOIN a chain, SWITCH to another chain, or LEAVE the current one. */
+  action:ChainChangeAction;
+  /** Destination chain identifier; omitted when leaving. */
+  chainNo?:string|null;
   /** Server-issued token binding submission to the validated change preview. */
   checkToken:string;
   /** Previously observed store revision for the binding change. */
   expectedStoreRevision:number;
   /** Previously observed management-scope revision for the binding change. */
   expectedScopeRevision:number;
-  /** Previously observed source-brand revision; null when there was no source brand. */
-  expectedFromBrandRevision:number|null;
-  /** Previously observed destination-brand revision; null when removing the binding. */
-  expectedToBrandRevision:number|null;
+  /** Previously observed source-chain revision; null when the store had no chain. */
+  expectedFromChainRevision:number|null;
+  /** Previously observed destination-chain revision; null when leaving. */
+  expectedToChainRevision:number|null;
   /** Business reason recorded for the operation, rejection or manual recovery. */
   reason:string}
 /** Result of a brand change: applied at once when checks pass (no approval step). */
@@ -293,22 +306,28 @@ export interface ManagementApi {
   /** Opaque continuation cursor from the preceding page; omit for the first page. */
   cursor?:string}):Promise<ManagementPage<Brand>>;
  mCreateBrand(body:BrandDraft,key:string):Promise<Brand>;
- mBrand(b:string):Promise<Brand>;
- mEditBrand(b:string,body:BrandEdit,key:string):Promise<Brand>;
- mBrandStatus(b:string,body:{
+ mBrand(brandNo:string):Promise<Brand>;
+ mEditBrand(brandNo:string,body:BrandEdit,key:string):Promise<Brand>;
+ mBrandStatus(brandNo:string,body:{
   /** Requested lifecycle state; server checks permitted transitions. */
   targetStatus:'ACTIVE'|'INACTIVE';
   /** Previously observed resource revision; stale writes are rejected. */
   expectedRevision:number;
   /** Business reason recorded for the operation, rejection or manual recovery. */
   reason:string},key:string):Promise<Brand>;
- mBrandStores(b:string,cursor?:string):Promise<ManagementPage<ManagementResource>>;
- mBrandAudit(b:string,cursor?:string):Promise<ManagementPage<ManagementAudit>>;
+ mBrandAudit(brandNo:string,cursor?:string):Promise<ManagementPage<ManagementAudit>>;
+ mChains(m:string,query?:{
+  /** Current server-owned lifecycle state of this resource. */
+  status?:string;
+  /** Search text used to match resource names. */
+  keyword?:string;
+  /** Opaque continuation cursor from the preceding page; omit for the first page. */
+  cursor?:string}):Promise<ManagementPage<Chain>>;
  mStoreOperatingContext(s:string,m:string):Promise<OperatingContext>;
- mCheckBrandChange(s:string,body:{
-  /** Management-space identifier under which the operation is authorized. */
-  managementNo:string;
-  /** Destination brand identifier; null removes the store's brand binding. */
-  toBrandNo:string|null}):Promise<BrandImpact>;
- mSubmitBrandChange(s:string,body:BrandChangeSubmit,key:string):Promise<BrandChange>;
+ mCheckChainChange(s:string,body:{
+  /** JOIN a chain, SWITCH to another chain, or LEAVE the current one. */
+  action:ChainChangeAction;
+  /** Destination chain identifier; omitted when leaving. */
+  chainNo?:string|null}):Promise<BrandImpact>;
+ mSubmitChainChange(s:string,body:ChainChangeSubmit,key:string):Promise<BrandChange>;
 }

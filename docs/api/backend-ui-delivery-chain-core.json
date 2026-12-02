@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "n_base four domains WP2 ships the chain core backend first; the Vue b-app only switched its store chain-change sheet and chain list in this step. Chain detail, edit, status, members and settlement designation screens follow in the frontend task of the plan.",
+  "plan": "docs/technical/TDD-n_base四域落地.md",
+  "contract": "docs/api/chain-core.openapi.json",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/chain"
+    },
+    {
+      "app": "b-app",
+      "method": "PUT",
+      "path": "/biz/chain"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/chain/status-changes"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/chain/stores"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/chain/entity-candidates"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/chain/settlement-designations"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/chain/settlement-designations"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/chain/settlement-designations/accept"
+    }
+  ]
+}

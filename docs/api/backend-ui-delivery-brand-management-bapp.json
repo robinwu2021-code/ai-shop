@@ -21,22 +21,22 @@
     {
       "app": "b-app",
       "method": "GET",
-      "path": "/biz/management/brands/{brandNo}/commands"
+      "path": "/biz/brand/commands"
     },
     {
       "app": "b-app",
       "method": "GET",
-      "path": "/biz/management/brands/{brandNo}/legal-entity-candidates"
+      "path": "/biz/brand/legal-entity-candidates"
     },
     {
       "app": "b-app",
       "method": "PUT",
-      "path": "/biz/management/brands/{brandNo}/legal-entity"
+      "path": "/biz/brand/legal-entity"
     },
     {
       "app": "b-app",
       "method": "GET",
-      "path": "/biz/management/brands/{brandNo}/legal-entity/commands"
+      "path": "/biz/brand/legal-entity/commands"
     },
     {
       "app": "b-app",

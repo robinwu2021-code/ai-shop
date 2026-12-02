@@ -166,11 +166,12 @@ export interface MerchantInventoryTrace {
 }
 
 // P1 organization management response contracts.
-export type {ManagementContext,ManagementSpace,ManagementGrant,ManagementResource,Brand,BrandImpact,BrandChange,OperatingContext,PaymentMerchant,ManagementAudit,ManagementRecipient} from './management-types';
-import type {ManagementPage,ManagementGrant,ManagementResource,Brand,ManagementAudit,ManagementRecipient} from './management-types';
+export type {ManagementContext,ManagementSpace,ManagementGrant,ManagementResource,Brand,Chain,BrandImpact,BrandChange,OperatingContext,PaymentMerchant,ManagementAudit,ManagementRecipient} from './management-types';
+import type {ManagementPage,ManagementGrant,ManagementResource,Brand,Chain,ManagementAudit,ManagementRecipient} from './management-types';
 export type ManagementGrantPage=ManagementPage<ManagementGrant>;
 export type ManagementResourcePage=ManagementPage<ManagementResource>;
 export type ManagementBrandPage=ManagementPage<Brand>;
+export type ManagementChainPage=ManagementPage<Chain>;
 export type ManagementAuditPage=ManagementPage<ManagementAudit>;
 
 // Existing single-store stored-value contracts, now visible to the API generator.

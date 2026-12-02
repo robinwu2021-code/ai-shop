@@ -15,9 +15,9 @@ export const managementMock:ManagementApi={
  mBrand: unavailable,
  mEditBrand: unavailable,
  mBrandStatus: unavailable,
- mBrandStores: unavailable,
  mBrandAudit: unavailable,
  mStoreOperatingContext: unavailable,
- mCheckBrandChange: unavailable,
- mSubmitBrandChange: unavailable,
+ mChains: unavailable,
+ mCheckChainChange: unavailable,
+ mSubmitChainChange: unavailable,
 };
