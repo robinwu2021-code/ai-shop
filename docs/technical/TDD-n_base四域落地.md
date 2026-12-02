@@ -26,6 +26,7 @@
 | AC13 | pocket 能切店、给已有主体加店、读建店上下文 | `POST /biz/devices/current/store`；`store-openings` 的 `sourceStoreNo` 可选；`store-creation-context` 字段别名 |
 | AC14 | 运营端看连锁、品牌列表与成员 | `GET /ops/chains`、`/ops/chain?chainNo=`、`/ops/chain/stores?chainNo=`、`/ops/brands`；`/ops/stores` 加 `chainNo` 筛与 `chain` 块 |
 | AC15 | 数据库在 .61 一次切到目标结构，迁移前后每店能否接单一致 | 发布包 `deploy/ume/n-base-four-domains/` |
+| AC16 | 四域端点路径不带编号（09 §0.6）；外部客户端（pocket、ai-shop-bapp、near-pay）在用的旧路径留别名到切换 | `/biz` 37 条、`/ops` 46 条改路径；15 条 `@Deprecated` 别名；07 / 10 表「落地」列 |
 
 **孤立项**：07 中运营治理 7 个（清退、注销、整改、导出、标签、划行业）与运营账号 4 个属需求矩阵 P1/P2，本 TDD 只做 P0 的停业 / 关店 / 解除下线，其余随 WP7 另评；`brand-members*` 属会员域，不做。
 
@@ -109,6 +110,7 @@
 | AC13 | WP5 `DeviceStoreSwitchTest`(2)、`StoreCreationChoicesTest`(2)、`EntityManagementFlowTest`(2) | ✅ 同上 |
 | AC14 | WP7 `OpsChainControllerTest`(3：连锁列表四个筛选 + 详情带生效结算指定 + 成员直营 `DIRECT`/不清分与加盟 `FRANCHISE`/要清分；品牌列表带商标主体与连锁数 + `/ops/stores?chainNo=` 只列成员且带 `chain` 块、退出连锁后 `chain=null`；`GET /ops/biz-roles` 不含 OWNER）；回归 `OpsStoreGovernFlowTest`(6)、`StoreStateSplitFlowTest`(5)、`BizRoleSingleSourceFlowTest`(10)、`ChainServiceTest`(17，1 skip)、`ArchitectureTest`(27，1 skip)、`BackendI18nParityTest`(6)、`MapperSmokeTest`(2)；ops-web `customer-read-tabs`/`customer`(https)/`platform-nav` 27 条；packages/shared `ops-perm-matrix`、`ops-data-scope` G1/G3/G4、`nav-function-point`、`enum-registry`、`perm-doc-fresh` | ✅ 2026-12-02 WP7 本机 MySQL：shop-app 8 类 66 条 + shop-merchant `ChainServiceTest` 17 条，0 失败（跳过：`CustomerReportingMysqlTest` 7、`ArchitectureTest` 1、`ChainServiceTest` 1）；ops-web 上述 27 条全过；shared 守卫只剩基线已有的 G2 死条目 |
 | AC15 | WP1 本机 MySQL 演练记录（发布包 README） | ✅ 本机演练；.61 真数据待窗口 |
+| AC16 | 路径清扫：`BizNoIdPathAliasTest`（别名仍通）、`StoreRelinkPrecheckFlowTest`、`StoreAndStaffFlowTest`（旧员工状态路径 + 显式他店 `storeNo` → 10403）；守卫 `BizEndpointPermTest`、`CommerceRoutePolicy`/`ShopStoreMemberRoutes` 路由策略测试、`check-app-contract`、`check-app-backend-orphan`（88 条不变）、`check-ops-orphan`、`ops-perm-matrix` | 合并后整体结果见下「路径清扫」 |
 
 合并记录（2026-12-02，分支 `n-base-four-domains`，基于 v2 `00d8a07a9`）：WP4 → WP5a → WP3 → WP2 依次合入，
 `SHOP_TEST_DB=mysql TZ=UTC mvn -pl shop-app -am test -Dsurefire.forkCount=2` 跑 30 个类 151 条（含 `ArchitectureTest`、`BackendI18nParityTest`、`MapperSmokeTest`），0 失败；b-app / c-app `vue-tsc` 0 错。
@@ -165,3 +167,17 @@ WP5 连锁部分 pre-push（2026-12-02，HEAD `f4926e880`）：文档 / 契约 /
 
 生产注意：`V728` 是 Flyway 迁移（`sys_function_point` / `sys_role_point`）；若 166 的运营库不跑 Flyway，窗口里照这三条 INSERT 手工执行。
 
+
+### 路径清扫（2026-12-02，09 §0.6）
+
+| 计划 | 实际 | 说明 |
+|---|---|---|
+| 07 里四域 `/biz` 端点改路径 | 37 条：GET/DELETE 编号进查询串，POST/PUT 进请求体；`storeNo` 缺省取 `X-Store-No`（`BizContext.requestedStore()`，显式值照样过门店权限），`managementNo` 缺省取本人集团（`ChainScopeResolver.group`） | 提交 `3b1d14a9a`、`a769fb1cb`、`ace86d26e`、`4edf2e098` |
+| 07 里四域 `/ops` 端点改路径 | 46 条；`OpsApiKeyRoutes` 白名单 8 条同改；`ApiResourceAdmin` 自保护补上单数前缀 `/ops/api-resource` | 提交 `1fab4af0c` |
+| 外部客户端旧路径 | 留 `@Deprecated` 别名（同服务、同权限码），客户端切换后删：pocket 8、ai-shop-bapp 6、near-pay 1（`GET /ops/customers/operating-entities/{id}`，`AiShopBizIdentityClient`） | 系统 API 清单「仍撞名」15 条即这 15 个别名，不是新撞名 |
+| 07 之外 | 主体资料 8 条（`/biz/entities/{entity}/…`）+ 建主体结果 + 开店结果共 10 条，pocket 在调却不在 07 行里，首轮漏掉，补扫中 | 10 表「落地」列标「未改」的即这批 |
+
+行为变化：显式传他店 `storeNo` 由 10404 改 10403（不存在的店同样 10403，不泄露门店是否存在）；b-app 不再给 pay-setting 传 `storeNo="default"`。
+部署脚本 `deploy/ume/oscar-sync/sync.py`、`deploy/ume/store-codes/import.py`、`scripts/automation/verify_v2_store_writes.py` 已改调新路径 —— **新版本部署到 166 之前不要对 166 跑**。
+未改：`GET /biz/store/{storeNo}/ship-setting`（不在 07）；`docs/api` 下手写的对接说明（如 `B端基础链路-对接文档.md`）与 `gateway-prod-index` 快照仍是旧路径。
+旁改：`docs/technical/TDD-活动卡券储值-API契约.md` P135 换新路径、新增 P140（`EntitlementApiContractCoverageTest` 要求 `/biz/stored-value/` 下的端点都登记）。
