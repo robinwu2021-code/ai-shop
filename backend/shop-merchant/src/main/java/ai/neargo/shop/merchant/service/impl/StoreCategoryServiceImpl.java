@@ -61,9 +61,6 @@ public class StoreCategoryServiceImpl implements StoreCategoryService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public List<StoreCategoryVO> replace(String merchantNo, String storeNo, List<Item> items) {
-        if (storeNo == null || storeNo.isBlank()) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
         List<Item> want = items == null ? List.of() : items;
         boolean selfOperated = isSelfOperated(merchantNo, storeNo);
         want.forEach(it -> requireSelectable(merchantNo, it.categoryNo(), selfOperated));
@@ -133,6 +130,7 @@ public class StoreCategoryServiceImpl implements StoreCategoryService {
     }
 
     private void requireSelectable(String merchantNo, String categoryNo, boolean selfOperated) {
+        // HTTP 整份替换由 StoreCategoryItemReq 校验；建店带入的 categoryNos 没有入参约束，仍靠这一道
         if (categoryNo == null || categoryNo.isBlank()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }

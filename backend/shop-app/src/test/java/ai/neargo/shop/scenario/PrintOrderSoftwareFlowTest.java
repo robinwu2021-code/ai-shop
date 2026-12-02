@@ -227,6 +227,25 @@ class PrintOrderSoftwareFlowTest {
                 .andExpect(jsonPath("$.code").value(70006));
     }
 
+    /** 补印缺必填字段、防重键为空：由框架统一回 10400，不进服务（TDD-pocket接口规范整理 AC1）。 */
+    @Test
+    void reprintAndGenerationRetryRejectMissingRequiredFieldsWithBadRequest() throws Exception {
+        var owner = merchant("19600825104", "打印校验验收店");
+        for (String[] r : new String[][] {
+                {"/biz/print/jobs/PJ-NO-SUCH/reprints", "{\"reason\":\"纸张损坏\"}", "reprint-no-revision"},
+                {"/biz/print/jobs/PJ-NO-SUCH/reprints", "{\"expectedRevision\":1}", "reprint-no-reason"},
+                {"/biz/print/jobs/PJ-NO-SUCH/reprints", "{\"expectedRevision\":1,\"reason\":\"" + "长".repeat(61) + "\"}",
+                        "reprint-long-reason"},
+                {"/biz/print/requests/PR-NO-SUCH/generation-retries", "{\"reason\":\"CONFIGURATION_FIXED\"}",
+                        "retry-no-revision"},
+                {"/biz/print/jobs/PJ-NO-SUCH/reprints", "{\"expectedRevision\":1,\"reason\":\"纸张损坏\"}", " "}}) {
+            mvc.perform(post(r[0]).header("Authorization", "Bearer " + owner.token())
+                            .header("X-Store-No", owner.store()).header("Idempotency-Key", r[2])
+                            .contentType(MediaType.APPLICATION_JSON).content(r[1]))
+                    .andExpect(jsonPath("$.code").value(10400));
+        }
+    }
+
     @Test
     void authenticatedCanonicalMerchantAccountIsRetainedInPrintRequestAndAudit() throws Exception {
         String account = "A".repeat(64), entity = "PRINT-ACTOR-ENTITY", store = "PRINT-ACTOR-STORE";

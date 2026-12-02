@@ -129,19 +129,21 @@ public class BizGoodsShelfController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/goods/{goodsNo}/store-price")
-    public GoodsVO storePrice(@PathVariable String goodsNo, @RequestBody StorePriceReq req) {
+    public GoodsVO storePrice(@PathVariable String goodsNo, @RequestBody @jakarta.validation.Valid StorePriceReq req) {
         var ctx = BizContext.current();
         return goodsStore.saveStorePrice(ctx.requireMerchantNo(), ctx.currentStoreNo(), goodsNo,
                 req.skuNo(), req.price(), req.originPrice());
     }
 
     /** @param price 空 = 取消本店单独定价，回到主体价（合法操作，不是漏填） */
-    public record StorePriceReq(String skuNo, Long price, Long originPrice) {
+    public record StorePriceReq(String skuNo, @jakarta.validation.constraints.PositiveOrZero Long price,
+                                @jakarta.validation.constraints.PositiveOrZero Long originPrice) {
     }
 
     public record ToggleReq(@jakarta.validation.constraints.NotNull Boolean onSale) {
     }
 
-    public record StockReq(String skuNo, @jakarta.validation.constraints.NotNull Integer stock) {
+    public record StockReq(String skuNo,
+                           @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.PositiveOrZero Integer stock) {
     }
 }

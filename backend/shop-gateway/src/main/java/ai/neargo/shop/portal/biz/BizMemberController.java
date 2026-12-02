@@ -23,7 +23,9 @@ import ai.neargo.shop.member.dto.MemberVOs;
 import ai.neargo.shop.member.service.MemberReachService;
 import ai.neargo.shop.member.service.ScheduledReachService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.validation.annotation.Validated;
 import ai.neargo.shop.member.service.MemberAudienceService;
@@ -201,7 +203,7 @@ public class BizMemberController {
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CUSTOMER + "')")
     @PostMapping("/biz/member-tags")
-    public TagVO createTag(@RequestBody TagEditReq req) {
+    public TagVO createTag(@RequestBody @Validated(TagEditReq.Create.class) TagEditReq req) {
         return noScope(() -> {
             return tagService.create(BizContext.requireMerchantNo(), req.name(),
                     SecurityUtils.currentUserNo());
@@ -542,8 +544,13 @@ public class BizMemberController {
     public record TagReq(List<String> memberNos, List<String> add, List<String> remove) {
     }
 
-    /** {@code enabled} 非空 = 停用/恢复；否则按 {@code name} 改名 */
-    public record TagEditReq(String name, Boolean enabled) {
+    /**
+     * {@code enabled} 非空 = 停用/恢复；否则按 {@code name} 改名。
+     * 名字约束只挂在建标签（{@link Create}）上：编辑可只传 {@code enabled}，改名路径的名字由服务判
+     */
+    public record TagEditReq(@NotBlank(groups = Create.class) @Size(max = 32, groups = Create.class) String name,
+                             Boolean enabled) {
+        public interface Create { }
     }
 
     /** @param confirm 空或 false = 只试算，返回影响面不落库 */

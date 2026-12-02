@@ -414,7 +414,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 throw BizException.of(ErrorCode.INVOICE_DATA_LOCKED);
             var lines = linesOf(sub.getSubOrderNo());
             for (var fill : cmd.lines()) {
-                if (fill.lineNo() < 1 || fill.lineNo() > lines.size()) throw BizException.of(ErrorCode.BAD_REQUEST);
+                // 下限由 FillLineBody.lineNo @Min(1) 挡；上限要看这单有几行，是业务判断
+                if (fill.lineNo() > lines.size()) throw BizException.of(ErrorCode.BAD_REQUEST);
                 var item = lines.get(fill.lineNo() - 1);
                 String name = fill.name();
                 String taxType = fill.taxType();

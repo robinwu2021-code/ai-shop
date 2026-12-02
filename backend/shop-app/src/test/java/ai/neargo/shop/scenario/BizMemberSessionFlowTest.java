@@ -71,7 +71,8 @@ class BizMemberSessionFlowTest {
     }
 
     private JsonNode call(String method, String path, String token, String body) throws Exception {
-        var req = "GET".equals(method) ? get(path) : post(path);
+        var req = "GET".equals(method) ? get(path) : "PUT".equals(method)
+                ? org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path) : post(path);
         req.header("Authorization", "Bearer " + token);
         if (body != null) {
             req.contentType(MediaType.APPLICATION_JSON).content(body);
@@ -119,6 +120,18 @@ class BizMemberSessionFlowTest {
         JsonNode again = call("POST", "/biz/member-tags", token, "{\"name\":\"爱囤货\"}");
         assertThat(again.get("code").asInt()).as("同名再建：返回已有的那个，不撞唯一键").isZero();
         assertThat(again.get("data").get("tagNo").asString()).isEqualTo(tagNo);
+    }
+
+    @Test
+    @DisplayName("★★ 建标签名字空或超长按入参拒（10400）；编辑只传 enabled 不受名字约束")
+    void tagNameConstraintsOnlyOnCreate() throws Exception {
+        String token = merchant();
+        assertThat(call("POST", "/biz/member-tags", token, "{\"name\":\"  \"}").get("code").asInt()).isEqualTo(10400);
+        assertThat(call("POST", "/biz/member-tags", token, "{\"name\":\"" + "标".repeat(33) + "\"}")
+                .get("code").asInt()).isEqualTo(10400);
+        String tagNo = call("POST", "/biz/member-tags", token, "{\"name\":\"停用检查\"}").get("data").get("tagNo").asString();
+        JsonNode disabled = call("PUT", "/biz/member-tags/" + tagNo, token, "{\"enabled\":false}");
+        assertThat(disabled.get("code").asInt()).as("停用：%s", disabled).isZero();
     }
 
     @Test

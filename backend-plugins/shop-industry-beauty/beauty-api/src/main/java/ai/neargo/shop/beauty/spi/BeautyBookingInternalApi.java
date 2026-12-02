@@ -27,6 +27,7 @@ import ai.neargo.shop.beauty.dto.PublicAvailabilityVO;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.service.annotation.PostExchange;
 
@@ -58,19 +59,19 @@ public interface BeautyBookingInternalApi {
     @PostExchange("/internal/beauty/booking/previewAppointmentChange")
     AppointmentChangePreviewVO previewAppointmentChange(@RequestBody PreviewAppointmentChange request);
     record PreviewAppointmentChange(String entityNo, String currentStoreNo, String actorNo, String
-            appointmentNo, PreviewAppointmentChangeReq req, DelegatedIdentity identity) { }
+            appointmentNo, @Valid PreviewAppointmentChangeReq req, DelegatedIdentity identity) { }
     @PostExchange("/internal/beauty/booking/changeAppointment")
     AppointmentVO changeAppointment(@RequestBody ChangeAppointment request);
     record ChangeAppointment(String entityNo, String currentStoreNo, String actorNo, String appointmentNo,
-            ChangeAppointmentReq req, String idempotencyKey, DelegatedIdentity identity) { }
+            @Valid ChangeAppointmentReq req, String idempotencyKey, DelegatedIdentity identity) { }
     @PostExchange("/internal/beauty/booking/cancelAppointment")
     CancellationVO cancelAppointment(@RequestBody CancelAppointment request);
     record CancelAppointment(String entityNo, String currentStoreNo, String actorNo, String appointmentNo,
-            CancelAppointmentReq req, String idempotencyKey, DelegatedIdentity identity) { }
+            @Valid CancelAppointmentReq req, String idempotencyKey, DelegatedIdentity identity) { }
     @PostExchange("/internal/beauty/booking/recordNoShow")
     NoShowVO recordNoShow(@RequestBody RecordNoShow request);
     record RecordNoShow(String entityNo, String currentStoreNo, String actorNo, String appointmentNo,
-            RecordNoShowReq req, String idempotencyKey, DelegatedIdentity identity) { }
+            @Valid RecordNoShowReq req, String idempotencyKey, DelegatedIdentity identity) { }
     @PostExchange("/internal/beauty/booking/previewMyAppointment")
     AppointmentPreviewVO previewMyAppointment(@RequestBody PreviewMyAppointment request);
     record PreviewMyAppointment(String userNo, PreviewMyAppointmentReq req, DelegatedIdentity identity) { }
@@ -90,11 +91,11 @@ public interface BeautyBookingInternalApi {
             DelegatedIdentity identity) { }
     @PostExchange("/internal/beauty/booking/changeMyAppointment")
     MyAppointmentVO changeMyAppointment(@RequestBody ChangeMyAppointment request);
-    record ChangeMyAppointment(String userNo, String appointmentNo, ChangeAppointmentReq req, String
+    record ChangeMyAppointment(String userNo, String appointmentNo, @Valid ChangeAppointmentReq req, String
             idempotencyKey, DelegatedIdentity identity) { }
     @PostExchange("/internal/beauty/booking/cancelMyAppointment")
     CancellationVO cancelMyAppointment(@RequestBody CancelMyAppointment request);
-    record CancelMyAppointment(String userNo, String appointmentNo, CancelAppointmentReq req, String
+    record CancelMyAppointment(String userNo, String appointmentNo, @Valid CancelAppointmentReq req, String
             idempotencyKey, DelegatedIdentity identity) { }
     @PostExchange("/internal/beauty/booking/getOperation")
     OperationVO getOperation(@RequestBody GetOperation request);

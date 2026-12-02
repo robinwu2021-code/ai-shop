@@ -8,6 +8,9 @@ import ai.neargo.shop.beauty.dto.ArrivalChallengeVO;
 import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
@@ -41,11 +44,11 @@ public class BizArrivalChallengeController {
      */
     @PostMapping
     public ArrivalChallengeVO issueArrivalChallenge(
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireKey(idempotencyKey);
         return receptionService
                 .getObject()
                 .issueArrivalChallenge(

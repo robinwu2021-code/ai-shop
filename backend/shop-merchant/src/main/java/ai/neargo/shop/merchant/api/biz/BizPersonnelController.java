@@ -19,6 +19,8 @@ import ai.neargo.shop.merchant.dto.PersonnelVO;
 import ai.neargo.shop.merchant.service.PersonnelService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -38,6 +40,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("api")
 @RequestMapping("/biz/personnel")
 public class BizPersonnelController {
+    /** 人员号：非空、首尾不带空白或控制字符（与原服务层 trim 口径一致） */
+    private static final String PERSONNEL_NO = "(?s)[^\\x00-\\x20](.*[^\\x00-\\x20])?";
     private final PersonnelService service;
     private final StoreDirectoryPort stores;
     public BizPersonnelController(PersonnelService service, StoreDirectoryPort stores) {
@@ -66,7 +70,7 @@ public class BizPersonnelController {
     /** Employment qualifications remain business facts, separate from existing account roles. */
     @PostMapping("/{personnelNo}/assignments")
     @PreAuthorize("@perm.canBiz('biz:store:admin')")
-    public PersonnelAssignmentVO assignPersonnel(@PathVariable String personnelNo,
+    public PersonnelAssignmentVO assignPersonnel(@PathVariable @Size(max = 32) @Pattern(regexp = PERSONNEL_NO) String personnelNo,
             @Valid @RequestBody AssignPersonnelReq request, @RequestHeader("Idempotency-Key") String key,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
         requireStore(requestedStore, false);
@@ -76,7 +80,7 @@ public class BizPersonnelController {
     /** Entity-wide identity binding requires the owner, even when store management is delegated later. */
     @PostMapping("/{personnelNo}/account-links")
     @PreAuthorize("@perm.canBiz('biz:store:admin')")
-    public PersonnelAccountLinkVO linkPersonnelAccount(@PathVariable String personnelNo,
+    public PersonnelAccountLinkVO linkPersonnelAccount(@PathVariable @Size(max = 32) @Pattern(regexp = PERSONNEL_NO) String personnelNo,
             @Valid @RequestBody LinkPersonnelAccountReq request, @RequestHeader("Idempotency-Key") String key,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
         requireStore(requestedStore, true);
@@ -86,7 +90,7 @@ public class BizPersonnelController {
     /** Suspension affects every store and the linked login; it cannot be delegated through one store grant. */
     @PostMapping("/{personnelNo}/status-changes")
     @PreAuthorize("@perm.canBiz('biz:store:admin')")
-    public PersonnelChangeVO changePersonnelStatus(@PathVariable String personnelNo,
+    public PersonnelChangeVO changePersonnelStatus(@PathVariable @Size(max = 32) @Pattern(regexp = PERSONNEL_NO) String personnelNo,
             @Valid @RequestBody ChangePersonnelStatusReq request, @RequestHeader("Idempotency-Key") String key,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
         requireStore(requestedStore, true);

@@ -14,6 +14,7 @@ import ai.neargo.shop.merchant.service.MerchantRoleService;
 import ai.neargo.shop.merchant.service.MerchantStaffService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,6 +46,7 @@ import java.util.List;
  */
 @Profile("api")
 @RestController
+@Validated
 public class BizStaffController {
 
     private final MerchantStaffService staffService;
@@ -120,7 +122,8 @@ public class BizStaffController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/staff/{mchAccountNo}/store")
-    public StaffVO grantStore(@PathVariable String mchAccountNo, @RequestBody GrantReq req) {
+    public StaffVO grantStore(@PathVariable String mchAccountNo,
+                             @RequestBody @jakarta.validation.Valid GrantReq req) {
         return staffService.grantStore(BizContext.requireMerchantNo(), mchAccountNo,
                 req.storeNo(), req.role(), req.granted() == null || req.granted());
     }
@@ -187,7 +190,7 @@ public class BizStaffController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/roles")
-    public RoleVO createRole(@RequestBody RoleReq req) {
+    public RoleVO createRole(@RequestBody @jakarta.validation.Valid RoleReq req) {
         return roleService.create(BizContext.requireMerchantNo(), req.name(), req.perms());
     }
 
@@ -195,7 +198,7 @@ public class BizStaffController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/role/{roleCode}")
     public RoleVO updateRole(@PathVariable String roleCode,
-                                                        @RequestBody RoleReq req) {
+                             @RequestBody @jakarta.validation.Valid RoleReq req) {
         return roleService.update(BizContext.requireMerchantNo(), roleCode,
                 req.name(), req.perms());
     }
@@ -208,7 +211,7 @@ public class BizStaffController {
     }
 
     /** @param perms 权限码。不含 {@code biz:store:admin} —— 见 {@link #createRole} */
-    public record RoleReq(String name, List<String> perms) {
+    public record RoleReq(@jakarta.validation.constraints.NotBlank String name, List<String> perms) {
     }
 
     /** @param displayName 备注名。为空时端上回落脱敏号 —— 不强制，但强烈建议填 */
@@ -223,6 +226,8 @@ public class BizStaffController {
         }
     }
 
-    public record GrantReq(String storeNo, String role, Boolean granted) {
+    public record GrantReq(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 64) String storeNo,
+                           @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 32) String role,
+                           Boolean granted) {
     }
 }

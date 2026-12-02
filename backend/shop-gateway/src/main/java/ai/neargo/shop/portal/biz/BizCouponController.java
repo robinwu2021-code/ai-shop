@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestHeader;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -69,7 +71,7 @@ public class BizCouponController {
     /** 暂停 / 恢复 / 结束。**不动已经发到用户手上的券** —— 那是他已有的权益 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PutMapping("/biz/coupons/{couponNo}/status")
-    public CouponVO setStatus(@PathVariable String couponNo, @RequestBody StatusReq req) {
+    public CouponVO setStatus(@PathVariable String couponNo, @RequestBody @Valid StatusReq req) {
         return couponService.setStatus(BizContext.requireMerchantNo(), couponNo, req.status());
     }
 
@@ -129,7 +131,7 @@ public class BizCouponController {
     public record RedeemReq(String code) {
     }
 
-    public record StatusReq(String status) {
+    public record StatusReq(@NotBlank @Pattern(regexp = "ACTIVE|PAUSED|ENDED") String status) {
     }
 
     /**

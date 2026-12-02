@@ -68,9 +68,6 @@ public class MerchantGoodsStoreServiceImpl implements MerchantGoodsStoreService 
             }
             return query.detail(merchantNo, goodsNo, storeNo);
         }
-        if (price < 0 || (originPrice != null && originPrice < 0)) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
         if (existing == null) {
             PrdStoreSku row = new PrdStoreSku();
             row.setStoreNo(storeNo);
@@ -94,9 +91,6 @@ public class MerchantGoodsStoreServiceImpl implements MerchantGoodsStoreService 
         String current = BizContext.current().currentStoreNo();
         writes.lockOwnership(merchantNo, current);
         PrdGoods g = writes.mine(merchantNo, goodsNo, false);
-        if (qty < 0) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
         // 接入进销存且同步开着时，这个数是线上额度（门店由实现解析）
         OnlineQuotaPort q = quota.getIfAvailable();
         if (q != null && q.setOnlineQuota(merchantNo, null, goodsNo, skuNo, qty)) {
@@ -120,7 +114,8 @@ public class MerchantGoodsStoreServiceImpl implements MerchantGoodsStoreService 
     public GoodsVO saveStoreStock(String merchantNo, String storeNo, String goodsNo, String skuNo, int qty) {
         writes.lockOwnership(merchantNo, storeNo);
         writes.mine(merchantNo, goodsNo, true);
-        if (qty < 0 || storeNo == null || storeNo.isBlank()) {
+        // 门店取自上下文，主体名下可能还没有门店；数量格式由 StockReq 约束
+        if (storeNo == null || storeNo.isBlank()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         requireSku(goodsNo, skuNo);

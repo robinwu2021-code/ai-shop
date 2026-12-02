@@ -1,23 +1,21 @@
 package ai.neargo.shop.beauty.dto;
 
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
-import java.util.List;
-import java.util.Objects;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /** Appointment protocol projection; resource evidence stays on trusted server links. */
-public record PreviewAppointmentChangeReq(Long expectedRevision, List<AppointmentItemReq> items, OffsetDateTime
-        startAt, List<AppointmentAssignmentReq> assignments) {
+public record PreviewAppointmentChangeReq(
+        @NotNull @PositiveOrZero Long expectedRevision,
+        @NotEmpty @Size(max = 10) List<@NotNull AppointmentItemReq> items,
+        @NotNull OffsetDateTime startAt,
+        @Size(max = 30) List<AppointmentAssignmentReq> assignments) {
     public PreviewAppointmentChangeReq {
-        if ((items == null || items.isEmpty() || items.size() > 10 || items.stream().anyMatch(Objects::isNull))
-                || (startAt == null)
-                || (expectedRevision == null || expectedRevision < 0)
-                || (assignments != null && assignments.size() > 30)) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        items = List.copyOf(items);
+        // 只做归一：没传指派按空列表处理；形状校验在注解上
         assignments = assignments == null ? List.of() : List.copyOf(assignments);
     }
 }

@@ -14,6 +14,8 @@ import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
@@ -48,11 +50,11 @@ public class BizReceptionController {
     @PostMapping("/arrivals")
     public ArrivalVO checkIn(
             @Valid @RequestBody CheckInReq req,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireKey(idempotencyKey);
         return receptionService
                 .getObject()
                 .checkIn(
@@ -67,11 +69,11 @@ public class BizReceptionController {
     @PostMapping("/walk-ins")
     public WalkInVO receiveWalkIn(
             @Valid @RequestBody ReceiveWalkInReq req,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireKey(idempotencyKey);
         BookingStoreScope.requireBodyStore(req.storeNo());
         return receptionService
                 .getObject()
@@ -87,11 +89,11 @@ public class BizReceptionController {
     @PostMapping("/reception-exceptions")
     public ReceptionExceptionVO coordinateReceptionException(
             @Valid @RequestBody ReceptionExceptionReq req,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireKey(idempotencyKey);
         return receptionService
                 .getObject()
                 .coordinateReceptionException(

@@ -14,6 +14,7 @@ import ai.neargo.shop.common.ErrorCode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizIdentityResolver;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -69,6 +70,7 @@ import java.util.Map;
  */
 @Profile("api")
 @RestController
+@Validated
 public class BizMerchantController {
 
     private final boolean typedCreation;
@@ -391,7 +393,8 @@ public class BizMerchantController {
     }
     @GetMapping("/biz/merchant/store-openings/{requestNo}")
     @PreAuthorize("@perm.merchantAccount()")
-    public StoreOpeningService.Receipt openingResult(@PathVariable String requestNo) {
+    public StoreOpeningService.Receipt openingResult(
+            @PathVariable @jakarta.validation.constraints.Pattern(regexp="[A-Za-z0-9_-]{1,64}") String requestNo) {
         return openings.find(SecurityUtils.requireUser(),requestNo);
     }
 
@@ -1038,7 +1041,7 @@ public class BizMerchantController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/store/{storeNo}/categories")
     public List<StoreCategoryService.StoreCategoryVO> saveStoreCategories(
-            @PathVariable String storeNo, @RequestBody StoreCategoriesReq req) {
+            @PathVariable String storeNo, @RequestBody @Valid StoreCategoriesReq req) {
         var items = req.items() == null ? List.<StoreCategoryService.Item>of()
                 : req.items().stream()
                         .map(i -> new StoreCategoryService.Item(
@@ -1107,10 +1110,11 @@ public class BizMerchantController {
                                  String entityNo, String businessTypeCode, String operationNo, String storeNo) {
     }
 
-    public record StoreCategoriesReq(List<StoreCategoryItemReq> items) {
+    public record StoreCategoriesReq(List<@jakarta.validation.constraints.NotNull @Valid StoreCategoryItemReq> items) {
     }
 
-    public record StoreCategoryItemReq(String categoryNo, String displayName, Integer sort) {
+    public record StoreCategoryItemReq(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 64) String categoryNo,
+                                       String displayName, Integer sort) {
     }
 
     /** 门店代码。**null 与空串都表示清掉** —— 取错名字想撤回是真会发生的动作 */

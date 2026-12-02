@@ -1182,6 +1182,8 @@ class InvoiceServiceMysqlTest {
         assertEquals(1, provider.sends.get(), "被拒的报文不自动重发");
 
         provider.sendCode = null;
+        assertCode(ErrorCode.INVOICE_NOT_FOUND,
+                () -> transmissions.retry(new Scope("T1", "E1", "S2", "U1"), r.invoiceNo()));   // 不是本店的票
         assertEquals(1, transmissions.retry(SCOPE, r.invoiceNo()));
         assertEquals(1, transmissions.transmitDue(10));
         assertEquals("SENT", invoices.get(SCOPE, r.invoiceNo()).uploadStatus());

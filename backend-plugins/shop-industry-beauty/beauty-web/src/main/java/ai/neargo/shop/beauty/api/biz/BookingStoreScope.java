@@ -16,6 +16,9 @@ import java.util.List;
  * decisions.
  */
 public final class BookingStoreScope {
+    /** 幂等键：非空白、首尾不带空白；长度另由 {@code @Size(max = 128)} 约束。 */
+    public static final String KEY = "\\S(?:.*\\S)?";
+
     private BookingStoreScope() { }
 
     static void require(ObjectProvider<StoreDirectoryPort> directories, String requestedStore) {
@@ -31,19 +34,6 @@ public final class BookingStoreScope {
         if (target == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         StoreRequestScopeValidator.requireStoreTarget(entity, store, target.entityNo(), target.storeNo(),
                 requestedStore, context.storeNos());
-    }
-
-    /** Reject malformed public resource identities before selecting a local or remote owner. */
-    public static void requireResourceNo(String number) {
-        if (number == null || number.isBlank() || number.length() > 32) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-    }
-
-    static void requireKey(String key) {
-        if (key == null || key.isBlank() || key.length() > 128 || !key.equals(key.strip())) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
     }
 
     static void requireBodyStore(String store) {

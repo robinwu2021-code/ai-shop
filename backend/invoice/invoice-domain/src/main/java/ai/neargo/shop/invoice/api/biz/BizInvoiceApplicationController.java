@@ -20,9 +20,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -39,18 +36,15 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class BizInvoiceApplicationController {
 
-    private static final Logger log = LoggerFactory.getLogger(BizInvoiceApplicationController.class);
     private final InvoiceApplicationService applications;
     private final InvoiceService invoices;
     private final InvoiceTransmissionService transmissions;
-    private final boolean syncUpload;
 
     public BizInvoiceApplicationController(InvoiceApplicationService applications, InvoiceService invoices,
-            InvoiceTransmissionService transmissions, @Value("${shop.invoice.transmission.sync:false}") boolean syncUpload) {
+            InvoiceTransmissionService transmissions) {
         this.applications = applications;
         this.invoices = invoices;
         this.transmissions = transmissions;
-        this.syncUpload = syncUpload;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_ISSUE + "')")
@@ -120,13 +114,7 @@ public class BizInvoiceApplicationController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key) {
         var scope = BizInvoiceScope.current();
         var receipt = applications.issue(scope, applicationNo, request, key);
-        if (syncUpload) {
-            try {
-                transmissions.transmitNow(scope, receipt.invoiceNo());
-            } catch (RuntimeException e) {
-                log.warn("INVOICE_APPLICATION_UPLOAD_FAILED invoiceNo={}", receipt.invoiceNo(), e);
-            }
-        }
+        transmissions.transmitAfterAction(scope, receipt.invoiceNo(), "APPLICATION_ISSUE");
         return invoices.get(scope, receipt.invoiceNo());
     }
 }

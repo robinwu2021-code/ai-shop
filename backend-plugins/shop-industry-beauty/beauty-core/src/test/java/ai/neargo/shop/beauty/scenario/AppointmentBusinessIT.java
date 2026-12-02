@@ -688,6 +688,31 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     .containsExactly("CANCELLED");
         });
     }
+    @Test
+    void foreignStoreAppointmentLooksLikeAMissingOne() {
+        business().run(context -> {
+            owner.authority = context.getBean(ResourceSourceAuthorityPort.class);
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.merchantByUser("OWNER_USER", "owner"));
+            var p = service.previewAppointment("E", "S", "OWNER_USER", new PreviewAppointmentReq("S", "MEMBER_TICKET",
+                    List.of(new AppointmentItemReq("SKU", 1)), List.of(), start));
+            var root = service.createAppointment("E", "S", "OWNER_USER",
+                    new CreateAppointmentReq(p.previewNo(), "MEMBER_TICKET", List.of(), null), "FOREIGN_STORE");
+            // 别的门店、别的主体取本店的预约，与取不存在的单号一样回 NOT_FOUND，不泄露单号是否存在
+            assertThatThrownBy(() -> service.getAppointment("E", "S2", "OWNER_USER", root.appointmentNo()))
+                    .isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+            assertThatThrownBy(() -> service.cancelAppointment("E2", "S", "OWNER_USER", root.appointmentNo(),
+                    new CancelAppointmentReq(root.revision(), "foreign"), "FOREIGN_CANCEL"))
+                    .isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+            assertThatThrownBy(() -> service.getAppointment("E", "S", "OWNER_USER", "MISSING"))
+                    .isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+            assertThat(service.getAppointment("E", "S", "OWNER_USER", root.appointmentNo()).appointment()
+                    .status()).isEqualTo("CONFIRMED");
+        });
+    }
 
     @Test
     void explicitOwnerGuestIdentitySurvivesCreationAndClaimedGuestMapsToUser() {

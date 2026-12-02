@@ -1,15 +1,11 @@
 package ai.neargo.shop.beauty.dto;
 
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
-
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 /** Appointment protocol projection; resource evidence stays on trusted server links. */
-public record CancelAppointmentReq(Long expectedRevision, String reason) {
-    public CancelAppointmentReq {
-        if ((expectedRevision == null || expectedRevision < 0)
-                || (reason == null || reason.isBlank() || reason.length() > 500)) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-    }
-}
+public record CancelAppointmentReq(
+        @NotNull @PositiveOrZero Long expectedRevision,
+        @NotBlank @Size(max = 500) String reason) { }

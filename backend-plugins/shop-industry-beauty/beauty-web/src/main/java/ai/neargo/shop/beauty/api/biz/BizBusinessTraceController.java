@@ -8,6 +8,9 @@ import ai.neargo.shop.beauty.dto.BusinessTraceVO;
 import ai.neargo.shop.beauty.service.WorkOrderBillService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
@@ -40,10 +43,9 @@ public class BizBusinessTraceController {
     /** Delegates GET_TRACE without creating alternative business state or authority. */
     @GetMapping("/{businessNo}")
     public BusinessTraceVO getTrace(
-            @PathVariable("businessNo") String businessNo,
+            @PathVariable("businessNo") @NotBlank @Size(max = 32) String businessNo,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
-        BookingStoreScope.requireResourceNo(businessNo);
         BookingStoreScope.require(directories, requestedStore);
         return workOrderBillService
                 .getObject()

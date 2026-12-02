@@ -14,12 +14,10 @@ import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.List;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
 /** 商家商品详情与草稿，读门店交易库生成的 Mapper（重构方案 S1 商品读取 3a）。 */
-@Slf4j
 @Service
 public class MerchantGoodsQueryServiceImpl implements MerchantGoodsQueryService {
 
@@ -50,12 +48,8 @@ public class MerchantGoodsQueryServiceImpl implements MerchantGoodsQueryService 
         if (draft == null) {
             return null;
         }
-        try {
-            return json.readValue(draft.getPayload(), SaveCommand.class);
-        } catch (RuntimeException e) {
-            log.warn("[草稿] payload 解析失败，按无草稿返回：goods={}", goodsNo, e);
-            return null;
-        }
+        // 解析失败是数据损坏，交给框架层按系统错误处理，不能当成「无草稿」
+        return json.readValue(draft.getPayload(), SaveCommand.class);
     }
 
     private PrdGoods mine(String merchantNo, String goodsNo) {

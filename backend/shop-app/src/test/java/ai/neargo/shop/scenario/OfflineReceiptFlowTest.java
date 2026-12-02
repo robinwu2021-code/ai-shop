@@ -277,6 +277,20 @@ class OfflineReceiptFlowTest extends CheckoutFlowFixture {
                                         .asInt())
                         .isEqualTo(10400);
             }
+            // 收款事实由 OfflineReceiptReq 构造器一处校验：缺方式、转账缺凭证、备注首尾带空白都是 10400
+            var noMethod = new HashMap<>(cashBody());
+            noMethod.remove("method");
+            var bankNoEvidence = new HashMap<>(cashBody());
+            bankNoEvidence.put("method", "BANK_TRANSFER");
+            var paddedNote = new HashMap<>(cashBody());
+            paddedNote.put("note", " received ");
+            for (var entry :
+                    Map.of("no-method", noMethod, "bank-no-evidence", bankNoEvidence,
+                                    "padded-note", paddedNote)
+                            .entrySet()) {
+                assertThat(confirm(token, placed, entry.getKey(), entry.getValue()).path("code").asInt())
+                        .isEqualTo(10400);
+            }
             var consumed =
                     jdbc.queryForObject(
                                     "SELECT consumed_at FROM ord_checkout_confirmation WHERE"

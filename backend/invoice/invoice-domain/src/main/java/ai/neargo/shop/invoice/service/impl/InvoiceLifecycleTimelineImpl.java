@@ -1,10 +1,10 @@
 package ai.neargo.shop.invoice.service.impl;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.invoice.mapper.InvoiceMappers.InvoiceMapper;
 import ai.neargo.shop.invoice.service.InvoiceApplicationService;
 import ai.neargo.shop.invoice.service.InvoiceDeliveryService;
 import ai.neargo.shop.invoice.service.InvoiceLifecycleTimeline;
-import ai.neargo.shop.invoice.service.InvoiceService;
 import ai.neargo.shop.invoice.service.InvoiceTransmissionAuditService;
 import ai.neargo.shop.print.api.PrintActor;
 import ai.neargo.shop.print.api.PrintQueryService;
@@ -20,13 +20,13 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class InvoiceLifecycleTimelineImpl implements InvoiceLifecycleTimeline {
-    private final InvoiceService invoices;
+    private final InvoiceMapper invoices;
     private final InvoiceApplicationService applications;
     private final InvoiceTransmissionAuditService transmissions;
     private final ObjectProvider<InvoiceDeliveryService> deliveries;
     private final ObjectProvider<PrintQueryService> printing;
 
-    public InvoiceLifecycleTimelineImpl(InvoiceService invoices, InvoiceApplicationService applications,
+    public InvoiceLifecycleTimelineImpl(InvoiceMapper invoices, InvoiceApplicationService applications,
             InvoiceTransmissionAuditService transmissions, ObjectProvider<InvoiceDeliveryService> deliveries,
             ObjectProvider<PrintQueryService> printing) {
         this.invoices = invoices;
@@ -38,12 +38,14 @@ public class InvoiceLifecycleTimelineImpl implements InvoiceLifecycleTimeline {
 
     @Override
     public PageData<Event> list(Scope scope, String invoiceNo, boolean printRead, boolean printExport, int page, int size) {
-        var invoice = invoices.get(scope, invoiceNo);
+        // 只要申请单号并确认这张票在本店范围内（不在则 404）：查发票行即可，不拼明细；后面的投递翻页不再逐页查发票
+        String applicationNo = InvoiceDocumentServiceImpl.scopedInvoice(invoices, scope, invoiceNo, false)
+                .getApplicationNo();
         var events = new ArrayList<Event>();
-        if (invoice.applicationNo() != null) {
-            for (var event : applications.events(scope, invoice.applicationNo())) {
+        if (applicationNo != null) {
+            for (var event : applications.events(scope, applicationNo)) {
                 events.add(new Event("APPLICATION", event.action(), event.toStatus(), utc(event.occurredAt()),
-                        event.actorNo(), invoice.applicationNo() + "/" + event.revisionNo(), invoiceNo));
+                        event.actorNo(), applicationNo + "/" + event.revisionNo(), invoiceNo));
             }
         }
         for (var attempt : transmissions.list(scope, invoiceNo)) {
@@ -78,7 +80,7 @@ public class InvoiceLifecycleTimelineImpl implements InvoiceLifecycleTimeline {
         var mail = deliveries.getIfAvailable();
         if (mail != null) {
             for (int p = 1; ; p++) {
-                var rows = mail.list(scope, invoiceNo, p, 100);
+                var rows = mail.listOfCheckedInvoice(scope, invoiceNo, p, 100);
                 for (var row : rows.records()) {
                     events.add(new Event("MAIL", row.parentDeliveryNo() == null ? "QUEUED" : "RESEND",
                             "PENDING", utc(row.createdAt()), row.actorNo(), row.deliveryNo(), row.parentDeliveryNo()));

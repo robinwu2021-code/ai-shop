@@ -202,15 +202,11 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
     @Transactional("transactionManager")
     public ActivityView changeStatus(ActivityActor actor, String activityNo, long expectedRevision,
                                       String status, String reason, String requestKey) {
-        if (status == null || !Set.of("RUNNING", "PAUSED", "ENDED").contains(status)
-                || reason == null || reason.isBlank() || reason.length() > 500) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        owned(actor, activityNo, false);
+        // status/reason 的格式由 StatusRequest 约束；归属检查在回放前做一次，结果复用
+        var candidate = owned(actor, activityNo, false);
         var replay = commands.replay(actor, "ACTIVITY_STATUS", requestKey,
                 List.of(activityNo, expectedRevision, status, reason), ActivityView.class);
         if (replay.isPresent()) return replay.get();
-        var candidate = owned(actor, activityNo, false);
         boolean publishDraft = "DRAFT".equals(candidate.getStatus()) && "RUNNING".equals(status);
         if((storedValueGovernance||"BRAND".equals(candidate.getOwner()))&&"RECHARGE".equals(candidate.getScene())&&!publishDraft)throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
         if (publishDraft) {

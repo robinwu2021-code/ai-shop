@@ -1735,6 +1735,34 @@ class M9bBizGoodsFlowTest {
     }
 
     @Test
+    @DisplayName("★★ 草稿损坏：payload 解析失败按系统错误返回，不能伪装成「无草稿」")
+    void corruptDraftIsNotReportedAsEmpty() throws Exception {
+        String ops = opsLogin("admin", "admin123");
+        mvc().perform(post("/ops/feature-flags/goods.audit").header("Authorization", "Bearer " + ops)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":false,\"rolloutPercent\":0}"))
+                .andExpect(jsonPath("$.code").value(0));
+        try {
+            String goodsNo = onSaleGoodsWithDraft("18600199212", "草稿损坏店");
+            ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
+                    draftMapper.update(null, com.baomidou.mybatisplus.core.toolkit.Wrappers
+                            .<ai.neargo.shop.product.entity.PrdGoodsRevision>lambdaUpdate()
+                            .eq(ai.neargo.shop.product.entity.PrdGoodsRevision::getGoodsNo, goodsNo)
+                            .in(ai.neargo.shop.product.entity.PrdGoodsRevision::getStatus,
+                                    ai.neargo.shop.product.entity.PrdGoodsRevision.DRAFT_STATES)
+                            .set(ai.neargo.shop.product.entity.PrdGoodsRevision::getPayload, "{not-json")));
+            mvc().perform(get("/biz/goods/" + goodsNo + "/draft")
+                            .header("Authorization", "Bearer " + lastBiz))
+                    .andExpect(jsonPath("$.code").value(10500));
+        } finally {
+            mvc().perform(post("/ops/feature-flags/goods.audit").header("Authorization", "Bearer " + ops)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"enabled\":true,\"rolloutPercent\":0}"))
+                    .andExpect(jsonPath("$.code").value(0));
+        }
+    }
+
+    @Test
     @DisplayName("★★★ 冲突有出路：toggle 把基版推陈后，确认 baseVersion 可发布，瞎确认仍拒")
     void staleDraftPublishableAfterConfirm() throws Exception {
         String ops = opsLogin("admin", "admin123");

@@ -11,6 +11,9 @@ import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
@@ -46,10 +49,9 @@ public class BizServiceSubmissionController {
     /** Delegates GET_SUBMISSION without creating alternative business state or authority. */
     @GetMapping("/{submissionNo}")
     public ServiceSubmissionVO getSubmission(
-            @PathVariable("submissionNo") String submissionNo,
+            @PathVariable("submissionNo") @NotBlank @Size(max = 32) String submissionNo,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
-        BookingStoreScope.requireResourceNo(submissionNo);
         BookingStoreScope.require(directories, requestedStore);
         return serviceSubmissionService
                 .getObject()
@@ -66,14 +68,13 @@ public class BizServiceSubmissionController {
      */
     @PostMapping("/{submissionNo}/recovery-requests")
     public RecoveryRequestVO requestSubmissionRecovery(
-            @PathVariable("submissionNo") String submissionNo,
+            @PathVariable("submissionNo") @NotBlank @Size(max = 32) String submissionNo,
             @Valid @RequestBody RecoverSubmissionReq req,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
-        BookingStoreScope.requireResourceNo(submissionNo);
         BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireKey(idempotencyKey);
         return serviceSubmissionService
                 .getObject()
                 .requestSubmissionRecovery(

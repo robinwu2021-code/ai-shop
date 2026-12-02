@@ -108,7 +108,7 @@ public class OfflineReceiptServiceImpl implements OfflineReceiptService {
     @Override
     public PaymentAttemptView confirm(CheckoutScope scope, OfflineReceiptReq request) {
         var actor = access.requireCurrentCashier(scope);
-        operation(scope, request.operation());
+        var op = operation(scope, request.operation());
         String key = CheckoutDigests.hash(request.requestKey());
         var row =
                 unscoped(
@@ -120,7 +120,6 @@ public class OfflineReceiptServiceImpl implements OfflineReceiptService {
                                         ACTION,
                                         key));
         if (row == null) {
-            var op = operation(scope, request.operation());
             // Original offline consent and economics, not today's goods availability or store sale
             // switch.
             var instruction =

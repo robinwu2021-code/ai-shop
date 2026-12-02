@@ -402,8 +402,11 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
          *
          * <p><b>OWNER 授不出去</b>：老板不在 mch_store_role 里，
          * 把它当角色授给别人等于凭空造一个第二老板。
+         *
+         * <p>空角色由入参校验挡（{@code GrantReq.role @NotBlank}）；
+         * 加员工顺带授权那条路传进来的空角色查不到定义，下面「可用角色」一样拒。
          */
-        if (role == null || role.isBlank() || MchStoreRole.OWNER_CODE.equals(role)) {
+        if (MchStoreRole.OWNER_CODE.equals(role)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         // 用 selectList 判有无而不是 exists()：后者生成 SELECT EXISTS(...)，

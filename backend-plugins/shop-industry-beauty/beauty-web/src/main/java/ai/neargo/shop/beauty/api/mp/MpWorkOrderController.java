@@ -1,12 +1,14 @@
 package ai.neargo.shop.beauty.api.mp;
 
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.beauty.api.biz.BookingStoreScope;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyWebEnabled;
 import ai.neargo.shop.beauty.dto.MyWorkOrderVO;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
@@ -34,8 +36,7 @@ public class MpWorkOrderController {
 
     /** Delegates GET_MY_WORK_ORDER without creating alternative business state or authority. */
     @GetMapping("/{workOrderNo}")
-    public MyWorkOrderVO getMyWorkOrder(@PathVariable("workOrderNo") String workOrderNo) {
-        BookingStoreScope.requireResourceNo(workOrderNo);
+    public MyWorkOrderVO getMyWorkOrder(@PathVariable("workOrderNo") @NotBlank @Size(max = 32) String workOrderNo) {
         requireConsumer();
         return workOrderService
                 .getObject()

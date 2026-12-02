@@ -10,6 +10,10 @@ import ai.neargo.shop.print.api.dto.PrintMonitorDtos.*;
 import ai.neargo.shop.print.api.dto.PrintProtocolDtos.*;
 import ai.neargo.shop.print.api.dto.PrintSimulationDtos.*;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
 import java.math.*;
 import java.time.*;
 import java.util.*;
@@ -55,7 +59,7 @@ public final class PrintJobDtos {
             PrintMode printMode,
             PrintOutputOptions outputOptions) {}
 
-    public record RetryGenerationReq(Long expectedRevision, String reason) {}
+    public record RetryGenerationReq(@NotNull Long expectedRevision, String reason) {}
 
     public record PrintBatchVO(
             String batchNo,
@@ -173,15 +177,15 @@ public final class PrintJobDtos {
             List<PrintFactRef> sourceFacts) {}
 
     public record ReprintReq(
-            Long expectedRevision,
-            String reason,
+            @NotNull Long expectedRevision,
+            @NotBlank @Size(max = 60) String reason,
             String targetPrinterNo,
             boolean riskAcknowledged) {}
 
     public record BatchReprintReq(
             String storeNo,
             List<JobRevision> jobs,
-            String reason,
+            @NotBlank @Size(max = 60) String reason,
             String targetPrinterNo,
             boolean riskAcknowledged) {
         public BatchReprintReq {
@@ -190,7 +194,8 @@ public final class PrintJobDtos {
     }
 
     public record ExtraCopiesReq(
-            Long expectedRevision, Integer copies, String reason, String targetPrinterNo) {}
+            @NotNull Long expectedRevision, Integer copies, @NotBlank @Size(max = 60) String reason,
+            String targetPrinterNo) {}
 
     public record RetryJobReq(Long expectedRevision, String reason) {}
 

@@ -15,11 +15,19 @@ public interface InvoiceTransmissionService {
     /** 账号核验通过后解除主体的上传暂停，把 HELD 任务放回待发。@return 放回的条数 */
     int releaseHeld(String tenantNo, String entityNo, String regimeCode);
 
-    /** 把一张发票（含其折让）待人工处理的上传任务放回待发；没有可重传的任务时拒绝。@return 放回的条数 */
+    /** 把一张发票（含其折让）待人工处理的上传任务放回待发；不是本店的票 404，没有可重传的任务时拒绝。@return 放回的条数 */
     int retry(Scope scope, String invoiceNo);
 
     /** 同步上传：这张票（含折让）待传的任务立刻送出，返回被通道接受的条数（shop.invoice.transmission.sync）。 */
     int transmitNow(Scope scope, String invoiceNo);
+
+    /**
+     * 业务动作（开立 / 作废 / 折让）已提交后的同步上传：没开 shop.invoice.transmission.sync 时什么都不做；
+     * 失败只记日志（事件名、单号、动作、异常类名），不抛，任务留在库里由重试补发。
+     * @param type 触发的业务动作，只进日志
+     * @return 是否做了同步上传（做了，发票的上传状态可能已变）
+     */
+    boolean transmitAfterAction(Scope scope, String invoiceNo, String type);
 
     /**
      * 期限巡检：未送达的任务到预警时点告警一次（WARN），过了法定期限再告警一次（ERROR）。

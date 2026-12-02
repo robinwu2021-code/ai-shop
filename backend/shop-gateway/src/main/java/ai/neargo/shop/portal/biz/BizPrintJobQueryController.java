@@ -24,11 +24,11 @@ import java.util.*;
 @RestController
 @ConditionalOnProperty(name = "shop.print.enabled", havingValue = "true")
 public class BizPrintJobQueryController {
-    private final PrintQueryService service0;
+    private final PrintQueryService queries;
     private final PrintActorFactory actors;
 
-    public BizPrintJobQueryController(PrintQueryService service0, PrintActorFactory actors) {
-        this.service0 = service0;
+    public BizPrintJobQueryController(PrintQueryService queries, PrintActorFactory actors) {
+        this.queries = queries;
         this.actors = actors;
     }
 
@@ -36,14 +36,14 @@ public class BizPrintJobQueryController {
     @GetMapping("/biz/print/batches/{batchNo}")
     public PrintBatchVO getBatch(@PathVariable("batchNo") String batchNo) {
         var actor = actors.merchant(null);
-        return service0.getBatch(batchNo, actor);
+        return queries.getBatch(batchNo, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:read')")
     @GetMapping("/biz/print/jobs")
     public PageData<PrintJobVO> listJobs(@ModelAttribute ListJobsQuery query) {
         var actor = actors.merchant(null);
-        return service0.listJobs(query, actor);
+        return queries.listJobs(query, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:read')")
@@ -51,14 +51,14 @@ public class BizPrintJobQueryController {
     public InvoiceProofHistory invoiceProofHistory(
             @PathVariable("invoiceNo") String invoiceNo,
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
-        return service0.invoiceProofHistory(invoiceNo, page, size, actors.merchant(null));
+        return queries.invoiceProofHistory(invoiceNo, page, size, actors.merchant(null));
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:read')")
     @GetMapping("/biz/print/jobs/{jobNo}")
     public PrintJobView getJob(@PathVariable("jobNo") String jobNo) {
         var actor = actors.merchant(null);
-        return service0.getJob(
+        return queries.getJob(
                 new PrintJobRef(actor.tenantNo(), actor.entityNo(), actor.storeNo(), jobNo, null),
                 actor);
     }
@@ -68,7 +68,7 @@ public class BizPrintJobQueryController {
     public PageData<PrintAttemptVO> listAttempts(
             @PathVariable("jobNo") String jobNo, @ModelAttribute ListAttemptsQuery query) {
         var actor = actors.merchant(null);
-        return service0.listAttempts(jobNo, query, actor);
+        return queries.listAttempts(jobNo, query, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:resolve')")
@@ -76,14 +76,14 @@ public class BizPrintJobQueryController {
     public PageData<PrintReceiptVO> listReceipts(
             @PathVariable("jobNo") String jobNo, @ModelAttribute ListReceiptsQuery query) {
         var actor = actors.merchant(null);
-        return service0.listReceipts(jobNo, query, actor);
+        return queries.listReceipts(jobNo, query, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:read')")
     @GetMapping("/biz/print/jobs/{jobNo}/document")
     public DocumentPreviewVO getDocument(@PathVariable("jobNo") String jobNo) {
         var actor = actors.merchant(null);
-        return service0.getDocument(jobNo, actor);
+        return queries.getDocument(jobNo, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:read')")
@@ -93,13 +93,13 @@ public class BizPrintJobQueryController {
         var actor = actors.merchant(null);
         if (!PrintSourceDataScopes.hasAnySource(actor.dataScopes()))
             throw new PrintFailure("print.forbidden");
-        return service0.getOrderSummary(orderNo, query, actor);
+        return queries.getOrderSummary(orderNo, query, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:read')")
     @GetMapping("/biz/print/operations/{operationNo}")
     public PrintOperation getOperation(@PathVariable("operationNo") String operationNo) {
         var actor = actors.merchant(null);
-        return service0.getOperation(operationNo, actor);
+        return queries.getOperation(operationNo, actor);
     }
 }

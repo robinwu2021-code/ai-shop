@@ -24,11 +24,11 @@ import java.util.*;
 @RestController
 @ConditionalOnProperty(name = "shop.print.enabled", havingValue = "true")
 public class BizPrintExportController {
-    private final PrintExportFacade service0;
+    private final PrintExportFacade exports;
     private final PrintActorFactory actors;
 
-    public BizPrintExportController(PrintExportFacade service0, PrintActorFactory actors) {
-        this.service0 = service0;
+    public BizPrintExportController(PrintExportFacade exports, PrintActorFactory actors) {
+        this.exports = exports;
         this.actors = actors;
     }
 
@@ -39,7 +39,7 @@ public class BizPrintExportController {
             @RequestHeader("Idempotency-Key") String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         if (!actor.storeNo().equals(request.storeNo())) throw new PrintFailure("print.forbidden");
-        return service0.create(
+        return exports.create(
                 new ExportCommand(
                         new PrintScope(actor.tenantNo(), actor.entityNo(), actor.storeNo()),
                         request.source(),
@@ -51,20 +51,20 @@ public class BizPrintExportController {
     @GetMapping("/biz/print/exports")
     public PageData<ExportView> page(@ModelAttribute ExportQuery query) {
         var actor = actors.merchant(null);
-        return service0.page(query, actor);
+        return exports.page(query, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:export')")
     @GetMapping("/biz/print/exports/{exportNo}")
     public ExportView get(@PathVariable("exportNo") String exportNo) {
         var actor = actors.merchant(null);
-        return service0.get(exportNo, actor);
+        return exports.get(exportNo, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:export')")
     @PostMapping("/biz/print/exports/{exportNo}/download-grants")
     public DownloadGrant download(@PathVariable("exportNo") String exportNo) {
         var actor = actors.merchant(null);
-        return service0.download(exportNo, actor);
+        return exports.download(exportNo, actor);
     }
 }
