@@ -12,6 +12,8 @@ import java.time.Instant;
 
 public final class ShopCommerceActorAdapter
         implements EndAccessAuthorityPort, FoundationAuthorityPort {
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(ShopCommerceActorAdapter.class);
     private final AccountSessionVerifier sessions;
     private final BizIdentityResolver resolver;
     private final ShopCommerceStoreAdapter stores;
@@ -104,9 +106,11 @@ public final class ShopCommerceActorAdapter
                 now,
                 session -> {
                     var user = session.user();
-                    var facts =
-                            stores.find(store)
-                                    .orElseThrow(() -> new AccessDenied(AccessStatus.FORBIDDEN));
+                    var facts = stores.find(store).orElse(null);
+                    if (facts == null) {
+                        log.warn("业务端签发不放行 {} · 门店 {} · 门店事实查不到", entitlement, store.storeNo());
+                        throw new AccessDenied(AccessStatus.FORBIDDEN);
+                    }
                     var ctx = resolver.resolveStrict(user, store.storeNo());
                     String entry = CommerceRoutePolicy.entryPermission(entitlement);
                     boolean selected =
@@ -117,6 +121,18 @@ public final class ShopCommerceActorAdapter
                                     && ctx.can(entry)
                                     && (EndAccessFacade.ENTER_END.equals(capability)
                                             || ctx.can(capability));
+                    if (!allowed)
+                        // 这一步的拒绝与「角色不够」同码（70006），不留原因就分不出是哪一项没对上
+                        log.warn(
+                                "业务端签发不放行 {} · 门店 {} · 身份 {} · 主体 {}/{} · 当前店 {} · {}={}",
+                                entitlement,
+                                store.storeNo(),
+                                user.subjectKind(),
+                                facts.merchantNo(),
+                                ctx.merchantNo(),
+                                ctx.currentStoreNo(),
+                                entry,
+                                ctx.can(entry));
                     return new Authority(
                             facts,
                             session.expiresAt(),

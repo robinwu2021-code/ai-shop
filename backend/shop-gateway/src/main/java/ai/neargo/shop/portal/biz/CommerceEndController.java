@@ -15,6 +15,8 @@ import java.util.Map;
 @Profile("api")
 @ConditionalOnProperty(name = "commerce.enabled", havingValue = "true")
 public class CommerceEndController {
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(CommerceEndController.class);
     private final ShopCommerceEndContextAdapter bridge;
     private final EndAccessFacade access;
 
@@ -28,7 +30,13 @@ public class CommerceEndController {
     @PreAuthorize("@perm.canBiz(@commerceRoutePolicy.entryDuty(#body.endCode()))")
     @PostMapping("/biz/stores/{storeNo}/end-sessions")
     public EndContextToken issue(@PathVariable String storeNo, @RequestBody Enter body) {
-        return access.issueEndContext(bridge.command(storeNo, body.endCode(), body.clientId()));
+        try {
+            return access.issueEndContext(bridge.command(storeNo, body.endCode(), body.clientId()));
+        } catch (AccessDenied denied) {
+            // 签发拒绝走全局异常处理，不留日志；与「角色不够」同码，没有这一行就分不出拒在哪
+            log.warn("业务端签发拒绝 {} · 门店 {} · {}", body.endCode(), storeNo, denied.status());
+            throw denied;
+        }
     }
 
     @PreAuthorize("@perm.canBiz(@commerceRoutePolicy.entryDuty(#endCode))")
