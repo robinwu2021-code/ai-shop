@@ -34,13 +34,10 @@ class ChainOpsFixture {
             if (!m.find()) throw new IllegalStateException("平台测试建表脚本里没有 " + table);
             f.jdbc.execute(m.group().replace("CONSTRAINT " + table + "__", "CONSTRAINT " + table + "_x_"));
         }
-        for (String column : List.of("business_state varchar(8) DEFAULT 'OPEN'", "pause_reason varchar(16)",
-                "offline_violation_no varchar(32)", "plan_suspended tinyint DEFAULT 0", "accepting_orders tinyint DEFAULT 1"))
-            f.jdbc.execute("ALTER TABLE mch_store ADD COLUMN " + column);
+        // 三维状态列与生成列 accepting_orders 由 BrandFixture 按真库定义建（CLOSED / PAUSED 自然不接单）
         f.jdbc.update("INSERT INTO mch_store(tenant_no,store_no,entity_no,name,status) VALUES"
                 + "('MAIN','S3','E1','丙店','ACTIVE'),('MAIN','S4','E1','丁店','CLOSED'),('MAIN','S5','E1','戊店','ACTIVE'),('MAIN','S6','E1','己店','ACTIVE')");
-        f.jdbc.update("UPDATE mch_store SET accepting_orders=0 WHERE store_no='S4'");
-        f.jdbc.update("UPDATE mch_store SET business_state='PAUSED',pause_reason='OPS',accepting_orders=0 WHERE store_no='S5'");
+        f.jdbc.update("UPDATE mch_store SET business_state='PAUSED',pause_reason='OPS' WHERE store_no='S5'");
         f.jdbc.update("UPDATE mch_entity SET management_no='OTHER' WHERE entity_no='E2'");
         for (String store : List.of("S1", "S2", "S3", "S4", "S5")) {
             f.jdbc.update("INSERT INTO mch_chain_store(tenant_no,binding_no,chain_no,store_no,status,effective_from,scope_revision,change_no,active_store_no)"
