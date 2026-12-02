@@ -293,3 +293,19 @@ Body fields that clash with the ID being moved into the body: none of the bodies
 - Every pocket endpoint here already gets entity/store from ctx except: the commerce `{storeNo}` routes (rows 37–41), which require path == ctx store; `/biz/store/{storeNo}/categories` (F1/F2); and `refreshPayment` (F17). Dropping `{storeNo}` from those paths removes scope input instead of adding risk.
 - The commerce strict JSON reader means any ID moved into a POST body must be added to the `*Request` record in the same change (see row 40).
 - Beauty Idempotency-Key and the service-side hashing include the appointment/work-order number (e.g. `IdempotencyScope.requestHash("CHANGE", root.getAppointmentNo(), …)`). Moving the number into the body changes the serialized request JSON, so the hash for the same key changes too. A retry that spans the deploy would see a hash mismatch.
+
+## 五、剩余任务（2026-12-02 汇总）
+
+P0–P2、订单域对齐都已提交并发到 81（`ai-shop-v2-beauty`）。剩下的按「谁来定 / 谁来做」排：
+
+| # | 项 | 状态 | 谁 | 出处 |
+|---|---|---|---|---|
+| R1 | 订单域待裁决 Q1（Pocket 订单的主体）、Q2（现金收款真源开关）、Q3（12 张设计与 DDL 不一致的表） | 待用户定；pocket 解析 `bizNo` 等 Q1 | 用户 | [订单专题](交易开发清单/10-关联/订单.md) §6 |
+| R2 | 订单域 7 个缺陷与首屏性能 | 待 Q1 定后按 T0–T7 切换 | 后端 + pocket | 同上 §4、§5 |
+| R3 | 离线同步第二批（离线记录导入）+ pocket D03 两条：RecordBody 加 `receivedMinor` 等五个字段、按防重键取单条 | TDD 待评审 | 后端 | [TDD-手持收银机离线同步-第二批](TDD-手持收银机离线同步-第二批.md) |
+| R4 | 81 冒烟后把别名映射交给 pocket；pocket 正式包打开 v2 路径 | 本次发布后 | pocket | [TDD-pocket接口路径对齐](TDD-pocket接口路径对齐.md) |
+| R5 | 路径迁移第二期，连同 P2 延后四条：A-F5 重试生成 `reason`、A-F9 发票 `revise` 防重键、C-F13 去 `ServiceDetailQuery.storeNo`、C-F17 `refreshPayment` 只从上下文取门店 | 改端点契约，需 TDD | 后端 | [TDD-pocket接口规范整理](TDD-pocket接口规范整理.md) §1 |
+| R6 | P1 同类两处：`PUT /biz/members/{memberNo}`、`POST /biz/member-segments` 覆盖已有人群时没核对原范围 | 待排 | 后端 | [TDD-pocket接口权限与作用域收口](TDD-pocket接口权限与作用域收口.md) §6 |
+| R7 | 线下卖出残余：进销存先提交、主库回执失败时重试会再扣；彻底消除要给 `inv_outbound_order.source_ref` 加唯一键 | 另议 | 后端 | [TDD-库存过账并发与线下销售防重](TDD-库存过账并发与线下销售防重.md) §1.2 |
+| R8 | shop-app 72 个原有失败测试类（MySQL 方言、上下文装配、booking 越界） | 原有，未修 | 后端 | [TDD-pocket接口规范整理](TDD-pocket接口规范整理.md) §6.4 |
+| R9 | pre-push 守卫在 origin/v2 上已红 7 条：packages/shared 5 条（文档 mermaid、README 索引、状态行、对账血缘、G2 豁免），ops-web 2 条（导航英繁、门店行业 mock） | 原有，未修 | 各自负责人 | `.githooks/pre-push` |
