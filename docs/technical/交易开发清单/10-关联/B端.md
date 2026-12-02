@@ -2,7 +2,7 @@
 
 > 生成：`python3 backend/scripts/trade-dev-inventory.py`。方案编号见 [README](../README.md)。每个入口列：端点 → 直接依赖的服务/端口实现（行数、方案、该类直接读写的表与句柄）→ 4 层内可达的交易域表。
 
-共 186 个 Controller、958 个端点。
+共 187 个 Controller、964 个端点。
 
 ### `ai.neargo.commerce.starter.http.CommerceBuyerMallHttpController`（11 个端点；零售）
 
@@ -1039,7 +1039,7 @@
 | 服务 | `InventoryAclService` → `InventoryAclServiceImpl` | 1028 | T1,T8 | inv_inbound_line, inv_inbound_order, inv_item_ref, inv_ledger, inv_location, inv_outbound_line, inv_outbound_order, inv_owner, inv_reservation, inv_reservation_line, inv_stock_balance, inv_stock_count, inv_stock_count_line, inv_transfer_order, ord_item（inventory,trade） |
 | 服务 | `ItemService` → `ItemServiceImpl` | 71 | T1 | inv_stock_balance, ord_item（inventory,trade） |
 | 服务 | `LocationService` → `LocationServiceImpl` | 185 |  | inv_location（inventory） |
-| 服务 | `StockCountService` → `StockCountServiceImpl` | 364 | T1,T8 | inv_stock_balance, inv_stock_count, inv_stock_count_line, inv_stock_count_operation, ord_item（inventory,trade） |
+| 服务 | `StockCountService` → `StockCountServiceImpl` | 372 | T1,T8 | inv_stock_balance, inv_stock_count, inv_stock_count_line, inv_stock_count_operation, ord_item（inventory,trade） |
 | 服务 | `StockQueryService` → `StockQueryServiceImpl` | 575 | T1,T8 | inv_inbound_order, inv_item_ref, inv_ledger, inv_location, inv_outbound_order, inv_stock_balance, inv_stock_count, inv_transfer_order, ord_item（inventory,trade） |
 | 服务 | `InventoryConsoleRoute` | 115 |  |  |
 
@@ -1055,8 +1055,8 @@
 | 服务 | `InventoryAclService` → `InventoryAclServiceImpl` | 1028 | T1,T8 | inv_inbound_line, inv_inbound_order, inv_item_ref, inv_ledger, inv_location, inv_outbound_line, inv_outbound_order, inv_owner, inv_reservation, inv_reservation_line, inv_stock_balance, inv_stock_count, inv_stock_count_line, inv_transfer_order, ord_item（inventory,trade） |
 | 服务 | `LocationService` → `LocationServiceImpl` | 185 |  | inv_location（inventory） |
 | 服务 | `OutboundService` → `OutboundServiceImpl` | 290 | T1,T8 | inv_outbound_line, inv_outbound_order, inv_supplier, ord_item（inventory,trade） |
-| 服务 | `StockCountService` → `StockCountServiceImpl` | 364 | T1,T8 | inv_stock_balance, inv_stock_count, inv_stock_count_line, inv_stock_count_operation, ord_item（inventory,trade） |
-| 服务 | `TransferService` → `TransferServiceImpl` | 249 | T1,T8 | inv_outbound_line, inv_transfer_order, ord_item（inventory,trade） |
+| 服务 | `StockCountService` → `StockCountServiceImpl` | 372 | T1,T8 | inv_stock_balance, inv_stock_count, inv_stock_count_line, inv_stock_count_operation, ord_item（inventory,trade） |
+| 服务 | `TransferService` → `TransferServiceImpl` | 254 | T1,T8 | inv_outbound_line, inv_transfer_order, ord_item（inventory,trade） |
 | 服务 | `InventoryConsoleRoute` | 115 |  |  |
 
 可达交易域表（4 层内）：ord_item, prd_execution_retention
@@ -1095,7 +1095,7 @@
 |---|---|---:|---|---|
 | 服务 | `InvoiceApplicationService` → `InvoiceApplicationServiceImpl` | 359 | T8 | ivc_invoice_application, ivc_invoice_application_event, ivc_invoice_application_revision（invoice,main） |
 | 服务 | `InvoiceService` → `InvoiceServiceImpl` | 824 | T8 | ivc_allowance, ivc_buyer_preference, ivc_invoice, ivc_invoice_line, ivc_number_range, ivc_regime_profile, ivc_transmission（invoice） |
-| 服务 | `InvoiceTransmissionService` → `InvoiceTransmissionServiceImpl` | 476 | T8 | ivc_allowance, ivc_invoice, ivc_regime_profile, ivc_transmission（invoice） |
+| 服务 | `InvoiceTransmissionService` → `InvoiceTransmissionServiceImpl` | 499 | T8 | ivc_allowance, ivc_invoice, ivc_regime_profile, ivc_transmission（invoice） |
 
 可达交易域表（4 层内）：—
 
@@ -1116,7 +1116,7 @@
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `InvoiceService` → `InvoiceServiceImpl` | 824 | T8 | ivc_allowance, ivc_buyer_preference, ivc_invoice, ivc_invoice_line, ivc_number_range, ivc_regime_profile, ivc_transmission（invoice） |
-| 服务 | `InvoiceTransmissionService` → `InvoiceTransmissionServiceImpl` | 476 | T8 | ivc_allowance, ivc_invoice, ivc_regime_profile, ivc_transmission（invoice） |
+| 服务 | `InvoiceTransmissionService` → `InvoiceTransmissionServiceImpl` | 499 | T8 | ivc_allowance, ivc_invoice, ivc_regime_profile, ivc_transmission（invoice） |
 
 可达交易域表（4 层内）：—
 
@@ -1156,7 +1156,7 @@
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
-| 服务 | `InvoiceLifecycleTimeline` → `InvoiceLifecycleTimelineImpl` | 100 |  |  |
+| 服务 | `InvoiceLifecycleTimeline` → `InvoiceLifecycleTimelineImpl` | 102 |  | ivc_invoice（invoice） |
 
 可达交易域表（4 层内）：—
 
@@ -1189,7 +1189,7 @@
 |---|---|---:|---|---|
 | 服务 | `StoreDirectoryPort` → `ShopCommerceStoreAdapter` | 208 |  |  |
 | 服务 | `StoreDirectoryPort` → `StoreDirectoryPortImpl` | 250 | T8 | mch_entity, mch_store（platform） |
-| 服务 | `PersonnelService` → `PersonnelServiceImpl` | 561 | R5,T8 | mch_account, mch_booking_hold_unit, mch_entity, mch_personnel, mch_personnel_position, mch_personnel_store, mch_resource_bucket, mch_resource_command, mch_store（platform） |
+| 服务 | `PersonnelService` → `PersonnelServiceImpl` | 554 | R5,T8 | mch_account, mch_booking_hold_unit, mch_entity, mch_personnel, mch_personnel_position, mch_personnel_store, mch_resource_bucket, mch_resource_command, mch_store（platform） |
 
 可达交易域表（4 层内）：mch_booking_hold, mch_booking_hold_unit, mch_booking_owner, mch_personnel, mch_personnel_position, mch_personnel_store, mch_resource, mch_resource_bucket, mch_resource_command, mch_resource_occupation, mch_resource_occupation_bucket, mch_resource_occupation_segment, mch_resource_occupation_unit, prd_catalog_item, prd_goods, prd_sku, prd_store_sku
 
@@ -1290,7 +1290,7 @@
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
-| 服务 | `ActivityService` → `ActivityServiceImpl` | 744 | T8 | pmt_activity, pmt_activity_audience, pmt_activity_goods（main） |
+| 服务 | `ActivityService` → `ActivityServiceImpl` | 741 | T8 | pmt_activity, pmt_activity_audience, pmt_activity_goods（main） |
 | 服务 | `PlatformSwitchPort` → `PlatformSwitchPortImpl` | 57 |  |  |
 
 可达交易域表（4 层内）：prd_catalog_item, prd_goods, prd_sku, prd_store_sku
@@ -1320,8 +1320,8 @@
 | 服务 | `TokenStore` → `RedisTokenStore` | 143 |  |  |
 | 服务 | `OtpSendService` → `OtpSendServiceImpl` | 54 |  |  |
 | 服务 | `CommunityService` → `CommunityServiceImpl` | 822 | R6,T8 | cmt_community, cmt_pickup_point（main,trade） |
-| 服务 | `MerchantStaffService` → `MerchantStaffServiceImpl` | 749 | T8 | mch_account, mch_entity, mch_role, mch_store（platform） |
-| 服务 | `BizMerchantController` | 1307 | T8 |  |
+| 服务 | `MerchantStaffService` → `MerchantStaffServiceImpl` | 752 | T8 | mch_account, mch_entity, mch_role, mch_store（platform） |
+| 服务 | `BizMerchantController` | 1313 | T8 |  |
 | 服务 | `AuthService` → `AuthServiceImpl` | 887 | T8 | usr_account, usr_identity（platform） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ord_after_sale, ord_industry_fulfillment, ord_industry_order_source, ord_sub_order, prd_category, prd_goods, prd_store_category, usr_address
@@ -1413,7 +1413,7 @@
 | 服务 | `CouponService` → `CouponServiceImpl` | 654 | R2f,T8 | mkt_coupon_issue, pmt_coupon, pmt_user_coupon（main） |
 | 服务 | `CouponService` → `LegacyCouponCompatibilityServiceImpl` | 200 |  |  |
 | 服务 | `CouponService` → `MktCouponCompatibilityServiceImpl` | 215 | T8 |  |
-| 服务 | `CouponService` → `PmtCouponServiceImpl` | 1069 | R2f,T8 | pmt_coupon, pmt_coupon_issue, pmt_coupon_scope, pmt_user_coupon（main） |
+| 服务 | `CouponService` → `PmtCouponServiceImpl` | 1067 | R2f,T8 | pmt_coupon, pmt_coupon_issue, pmt_coupon_scope, pmt_user_coupon（main） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ord_order, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_goods, prd_sku, prd_store_sku, usr_address
 
@@ -1427,7 +1427,7 @@
 | 服务 | `StoreAdminService` → `StoreAdminServiceImpl` | 440 | T8 | mch_entity, mch_store, mch_store_service_area（platform） |
 | 服务 | `MerchantShelfQueryService` → `MerchantShelfQueryServiceImpl` | 94 | P1 | prd_catalog_item, prd_goods, prd_store_sku（product） |
 | 服务 | `MerchantQueryPort` → `MerchantPortImpl` | 2204 | T8 | mch_account, mch_entity, mch_qualification, mch_store, mch_store_fulfillment, mch_store_service_area（platform） |
-| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1674 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
+| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1678 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ful_freight_template, mch_appointment_slot, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_channel_import, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_points_refund_execution, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_category, prd_goods, prd_sku, prd_stock_lock, prd_store_category, prd_store_sku, trd_shipping_upload, usr_address
 
@@ -1446,7 +1446,7 @@
 | 服务 | `ReviewService` → `ReviewServiceImpl` | 775 | P1,T8 | prd_goods, rvw_appeal, rvw_review, rvw_review_like（main,product） |
 | 服务 | `MerchantQueryPort` → `MerchantPortImpl` | 2204 | T8 | mch_account, mch_entity, mch_qualification, mch_store, mch_store_fulfillment, mch_store_service_area（platform） |
 | 服务 | `AfterSaleService` → `AfterSaleServiceImpl` | 2038 | R3,R4,T1,T4,T8 | ord_after_sale, ord_industry_fulfillment, ord_industry_order_source, ord_item, ord_status_log, ord_sub_order（main,trade） |
-| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1674 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
+| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1678 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, fnb_action_log, fnb_reservation, fnb_reservation_table, fnb_table_occupancy, ful_freight_template, ful_group_pickup, mch_appointment_slot, mkt_quote_revision, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_channel_import, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_points_binding, ord_points_command, ord_points_integration_policy, ord_points_refund_binding, ord_points_refund_execution, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_category, prd_execution_retention, prd_goods, prd_sku, prd_stock_lock, prd_stock_restore, prd_store_sku, rfq_quote, rfq_request, rfq_request_interest, trd_shipping_upload, usr_address
 
@@ -1502,9 +1502,9 @@
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point
 
-### `portal.biz.BizFoundationController`（6 个端点；零售）
+### `portal.biz.BizFoundationController`（7 个端点；零售）
 
-端点：`GET /biz/merchant/store-setup`；`GET /biz/business-types`；`GET /biz/business-types/{typeCode}/plans`；`GET /biz/stores/{storeNo}/context`；`GET /biz/stores/{storeNo}/subscription`；`GET /biz/stores/{storeNo}/entitlements`
+端点：`GET /biz/merchant/store-setup`；`GET /biz/business-types`；`GET /biz/business-types/{typeCode}/plans`；`GET /biz/stores/{storeNo}/context`；`GET /biz/stores/{storeNo}/subscription`；`GET /biz/store/plan-status`；`GET /biz/stores/{storeNo}/entitlements`
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
@@ -1529,7 +1529,7 @@
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `LoginIdentityService` → `LoginIdentityServiceImpl` | 389 | T8 | mch_account, mch_entity, mch_store, usr_account, usr_identity（platform） |
-| 服务 | `BizMerchantController` | 1307 | T8 |  |
+| 服务 | `BizMerchantController` | 1313 | T8 |  |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ord_after_sale, ord_industry_fulfillment, ord_industry_order_source, ord_sub_order, prd_category, prd_goods, prd_store_category, usr_address
 
@@ -1553,8 +1553,8 @@
 | 服务 | `MemberAudienceService` → `MemberAudienceServiceImpl` | 140 |  | mbr_member_tag（main） |
 | 服务 | `MemberReachService` → `MemberReachServiceImpl` | 273 | T8 | mbr_member, mbr_reach_log, mbr_reach_task, mbr_store_profile（main） |
 | 服务 | `MemberSegmentService` → `MemberSegmentServiceImpl` | 261 | T8 | mbr_segment（main） |
-| 服务 | `MemberService` → `MemberServiceImpl` | 909 | T8 | mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_store_profile, sys_setting（common,main） |
-| 服务 | `MemberTagService` → `MemberTagServiceImpl` | 395 | T8 | mbr_member, mbr_member_tag, mbr_store_profile, mbr_tag, mbr_tag_merge_log（main） |
+| 服务 | `MemberService` → `MemberServiceImpl` | 911 | T8 | mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_store_profile, sys_setting（common,main） |
+| 服务 | `MemberTagService` → `MemberTagServiceImpl` | 393 | T8 | mbr_member, mbr_member_tag, mbr_store_profile, mbr_tag, mbr_tag_merge_log（main） |
 | 服务 | `ScheduledReachService` → `ScheduledReachServiceImpl` | 209 | T8 | mbr_reach_log, mbr_reach_recipient, mbr_reach_task（main） |
 | 服务 | `MerchantQueryPort` → `MerchantPortImpl` | 2204 | T8 | mch_account, mch_entity, mch_qualification, mch_store, mch_store_fulfillment, mch_store_service_area（platform） |
 
@@ -1568,7 +1568,7 @@
 |---|---|---:|---|---|
 | 服务 | `MemberScopeQueryService` → `MemberScopeQueryServiceImpl` | 57 |  |  |
 | 服务 | `MemberScopeService` → `MemberScopeServiceImpl` | 76 |  |  |
-| 服务 | `MemberService` → `MemberServiceImpl` | 909 | T8 | mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_store_profile, sys_setting（common,main） |
+| 服务 | `MemberService` → `MemberServiceImpl` | 911 | T8 | mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_store_profile, sys_setting（common,main） |
 | 服务 | `EntitlementScopeResolver` | 52 |  |  |
 | 服务 | `ScopedStoredValueMemberService` | 66 |  |  |
 
@@ -1585,10 +1585,10 @@
 | 服务 | `LoginIdentityService` → `LoginIdentityServiceImpl` | 389 | T8 | mch_account, mch_entity, mch_store, usr_account, usr_identity（platform） |
 | 服务 | `MerchantPaymentService` → `MerchantPaymentServiceImpl` | 591 | T8 | mch_entity, mch_payment_merchant（main,platform） |
 | 服务 | `MerchantService` → `MerchantServiceImpl` | 250 | T8 | mch_entity, mch_store（platform） |
-| 服务 | `MerchantStaffService` → `MerchantStaffServiceImpl` | 749 | T8 | mch_account, mch_entity, mch_role, mch_store（platform） |
+| 服务 | `MerchantStaffService` → `MerchantStaffServiceImpl` | 752 | T8 | mch_account, mch_entity, mch_role, mch_store（platform） |
 | 服务 | `MerchantStoreService` → `MerchantStoreServiceImpl` | 938 | T8 | mch_entity, mch_store, mch_store_audit, mch_store_service_area（main,platform） |
 | 服务 | `StoreAdminService` → `StoreAdminServiceImpl` | 440 | T8 | mch_entity, mch_store, mch_store_service_area（platform） |
-| 服务 | `StoreCategoryService` → `StoreCategoryServiceImpl` | 182 |  | mch_entity, mch_store（platform） |
+| 服务 | `StoreCategoryService` → `StoreCategoryServiceImpl` | 180 |  | mch_entity, mch_store（platform） |
 | 服务 | `StoreOpeningService` → `StoreOpeningServiceImpl` | 74 |  |  |
 | 服务 | `MerchantChannelListing` | 38 |  |  |
 | 服务 | `OpsService` → `OpsServiceImpl` | 1700 | T8 | mch_entity_apply, ops_staff（main,platform） |
@@ -1620,7 +1620,7 @@
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
-| 服务 | `OfflineSaleService` | 231 | T1,T8 | inv_inbound_order, inv_item_ref, inv_outbound_line, inv_outbound_order, ord_item（inventory,trade） |
+| 服务 | `OfflineSaleService` | 261 | T1,T8 | inv_inbound_order, inv_item_ref, inv_outbound_line, inv_outbound_order, ord_item（inventory,trade） |
 | 服务 | `StockSyncAppService` | 184 |  |  |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ord_item, prd_category, prd_execution_retention, prd_goods, prd_sellable_rule, prd_sku, prd_stock_lock, prd_stock_sync_log, prd_store_category, prd_store_sku, prd_store_stock_sync
@@ -1632,7 +1632,7 @@
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `InventoryTraceSyncProjection` | 98 |  | sys_outbox（common） |
-| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1674 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
+| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1678 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ful_freight_template, mch_appointment_slot, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_channel_import, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_points_refund_execution, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_goods, prd_sku, prd_stock_lock, prd_store_sku, trd_shipping_upload, usr_address
 
@@ -1712,7 +1712,7 @@
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
-| 服务 | `PosStaffPinService` → `PosStaffPinServiceImpl` | 160 |  |  |
+| 服务 | `PosStaffPinService` → `PosStaffPinServiceImpl` | 174 |  |  |
 | 服务 | `PosPinRecoveryService` | 215 | T8 |  |
 | 服务 | `AuditLogPort` → `AuditLogPortImpl` | 155 |  | sys_audit_log（common） |
 
@@ -1748,7 +1748,7 @@
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `PrintJobCommandService` → `PrintJobCommandServiceImpl` | 389 | T8 | prn_attempt, prn_job, prn_printer, prn_printer_runtime, prn_request（print） |
-| 服务 | `PrintReprintService` → `PrintReprintServiceImpl` | 316 | T8 | prn_batch, prn_job, prn_printer, prn_printer_runtime, prn_request（print） |
+| 服务 | `PrintReprintService` → `PrintReprintServiceImpl` | 313 | T8 | prn_batch, prn_job, prn_printer, prn_printer_runtime, prn_request（print） |
 | 服务 | `PrintActorFactory` | 98 |  | mch_entity, mch_store（platform） |
 
 可达交易域表（4 层内）：—
@@ -1817,7 +1817,7 @@
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `MerchantRoleService` → `MerchantRoleServiceImpl` | 229 | T8 | mch_entity, mch_role, mch_store（platform） |
-| 服务 | `MerchantStaffService` → `MerchantStaffServiceImpl` | 749 | T8 | mch_account, mch_entity, mch_role, mch_store（platform） |
+| 服务 | `MerchantStaffService` → `MerchantStaffServiceImpl` | 752 | T8 | mch_account, mch_entity, mch_role, mch_store（platform） |
 
 可达交易域表（4 层内）：—
 
@@ -1878,6 +1878,16 @@
 | 服务 | `StoreSettingsService` → `StoreSettingsServiceImpl` | 73 |  | mch_entity, mch_store（platform） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point
+
+### `portal.biz.BizStoreSyncController`（5 个端点；美业、零售）
+
+端点：`GET /biz/store/staff-roster`；`GET /biz/store/snapshots/members`；`GET /biz/store/snapshots/beauty-services`；`GET /biz/store/snapshots/beauty-products`；`GET /biz/store/snapshots/dine-menu`
+
+| 层 | 类 | 行数 | 方案 | 读写表（句柄） |
+|---|---|---:|---|---|
+| 服务 | `StoreStaffRoster` | 87 |  |  |
+
+可达交易域表（4 层内）：cmt_pickup_point
 
 ### `portal.biz.BizStoredValueActivityController`（14 个端点；零售）
 
@@ -2018,7 +2028,7 @@
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
-| 服务 | `ActivityVersionService` → `ActivityVersionServiceImpl` | 418 | T8 | pmt_activity, pmt_activity_scope, pmt_activity_version, pmt_enrollment_goods, pmt_preset_template, pmt_quota, pmt_recharge_tier（main） |
+| 服务 | `ActivityVersionService` → `ActivityVersionServiceImpl` | 414 | T8 | pmt_activity, pmt_activity_scope, pmt_activity_version, pmt_enrollment_goods, pmt_preset_template, pmt_quota, pmt_recharge_tier（main） |
 
 可达交易域表（4 层内）：prd_category, prd_goods
 
@@ -2031,7 +2041,7 @@
 | 服务 | `StoreMarkets` | 43 |  |  |
 | 服务 | `LogisticsAdminPort` → `LogisticsAdminPortImpl` | 427 | T8 | lgs_carrier_code, lgs_channel_subscription, lgs_waybill, lgs_waybill_node（logistics） |
 | 服务 | `LogisticsPort` → `LogisticsPortImpl` | 440 | T8 | lgs_channel_subscription, lgs_waybill, lgs_waybill_node（logistics） |
-| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1674 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
+| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1678 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ful_freight_template, mch_appointment_slot, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_channel_import, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_points_refund_execution, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_goods, prd_sku, prd_stock_lock, prd_store_sku, trd_shipping_upload, usr_address
 
@@ -2110,7 +2120,7 @@
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `OrderPointsEarningViewService` | 108 | R3,T1 | ord_points_refund_binding, ord_sub_order（trade） |
-| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1674 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
+| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1678 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
 | 服务 | `OrderService` → `OrderServiceImpl` | 5802 | R2c,R3,R4,T1,T2,T4,T8 | ord_after_sale, ord_cart_item, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_industry_fulfillment, ord_industry_order_source, ord_item, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_status_log, ord_sub_order（main,trade） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, fnb_action_log, fnb_reservation, fnb_reservation_table, fnb_table_occupancy, ful_freight_template, mch_appointment_slot, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_channel_import, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_ent_source_decision, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_points_binding, ord_points_command, ord_points_integration_policy, ord_points_refund_binding, ord_points_refund_execution, ord_points_source_counter, ord_points_source_fact, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_category, prd_execution_retention, prd_goods, prd_sku, prd_stock_lock, prd_stock_restore, prd_store_sku, trd_shipping_upload, usr_address
@@ -2157,7 +2167,7 @@
 |---|---|---:|---|---|
 | 服务 | `CategoryTreeService` → `CategoryTreeServiceImpl` | 86 | P1 | prd_category（product） |
 | 服务 | `MerchantGoodsListService` → `MerchantGoodsListServiceImpl` | 110 | P1 | prd_goods（product） |
-| 服务 | `MerchantGoodsQueryService` → `MerchantGoodsQueryServiceImpl` | 70 | P1 | prd_goods（product） |
+| 服务 | `MerchantGoodsQueryService` → `MerchantGoodsQueryServiceImpl` | 64 | P1 | prd_goods（product） |
 | 服务 | `StandardGoodsService` → `StandardGoodsServiceImpl` | 81 | P1 | prd_standard_goods（product） |
 
 可达交易域表（4 层内）：prd_catalog_item, prd_category, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_standard_goods, prd_store_sku
@@ -2169,7 +2179,7 @@
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `MerchantGoodsSettingsService` → `MerchantGoodsSettingsServiceImpl` | 99 | P1 | prd_goods（product） |
-| 服务 | `MerchantGoodsStoreService` → `MerchantGoodsStoreServiceImpl` | 145 | P1 | prd_sku（product） |
+| 服务 | `MerchantGoodsStoreService` → `MerchantGoodsStoreServiceImpl` | 140 | P1 | prd_sku（product） |
 | 服务 | `MerchantGoodsToggleService` → `MerchantGoodsToggleServiceImpl` | 70 |  |  |
 | 服务 | `MerchantShelfQueryService` → `MerchantShelfQueryServiceImpl` | 94 | P1 | prd_catalog_item, prd_goods, prd_store_sku（product） |
 
@@ -2248,7 +2258,7 @@
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `AfterSaleService` → `AfterSaleServiceImpl` | 2038 | R3,R4,T1,T4,T8 | ord_after_sale, ord_industry_fulfillment, ord_industry_order_source, ord_item, ord_status_log, ord_sub_order（main,trade） |
-| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1674 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
+| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1678 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, fnb_action_log, fnb_reservation, fnb_reservation_table, fnb_table_occupancy, ful_freight_template, mch_appointment_slot, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_channel_import, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_points_binding, ord_points_command, ord_points_integration_policy, ord_points_refund_binding, ord_points_refund_execution, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_execution_retention, prd_goods, prd_sku, prd_stock_lock, prd_stock_restore, prd_store_sku, trd_shipping_upload, usr_address
 
@@ -2293,7 +2303,7 @@
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
-| 服务 | `OfflineReceiptService` → `OfflineReceiptServiceImpl` | 451 | R2c,T1,T2,T8 | ord_checkout_confirmation, ord_checkout_operation, ord_checkout_payment_request, ord_order（main,trade） |
+| 服务 | `OfflineReceiptService` → `OfflineReceiptServiceImpl` | 450 | R2c,T1,T2,T8 | ord_checkout_confirmation, ord_checkout_operation, ord_checkout_payment_request, ord_order（main,trade） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ful_freight_template, mch_appointment_slot, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_industry_fulfillment, ord_industry_order_source, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_points_refund_execution, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_goods, prd_sku, prd_stock_lock, prd_store_sku, usr_address
 
@@ -2315,7 +2325,7 @@
 |---|---|---:|---|---|
 | 服务 | `LogisticsPort` → `LogisticsPortImpl` | 440 | T8 | lgs_channel_subscription, lgs_waybill, lgs_waybill_node（logistics） |
 | 服务 | `FulfillmentChangeService` → `FulfillmentChangeServiceImpl` | 238 | R3,R4,R6,T1,T4,T8 | ord_after_sale, ord_channel_import, ord_express_pickup, ord_industry_fulfillment, ord_industry_order_source, ord_item, ord_order, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
-| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1674 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
+| 服务 | `MerchantOrderService` → `MerchantOrderServiceImpl` | 1678 | R3,R4,R6,T1,T2,T3,T4,T8 | ord_after_sale, ord_channel_import, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_order, ord_payment, ord_shipment, ord_status_log, ord_sub_order（main,trade） |
 
 可达交易域表（4 层内）：cmt_community, cmt_pickup_point, ful_freight_template, mch_appointment_slot, ord_after_sale, ord_after_sale_item, ord_cart_item, ord_channel_import, ord_checkout_confirmation, ord_checkout_line, ord_checkout_operation, ord_checkout_payment_request, ord_checkout_quote, ord_create_intent, ord_ent_authorization, ord_ent_order_use, ord_ent_payment_seal, ord_express_pickup, ord_industry_fulfillment, ord_industry_order_source, ord_invoice_request, ord_item, ord_legacy_coupon_checkout, ord_manual_service_admission, ord_order, ord_payment, ord_payment_resolution, ord_points_refund_execution, ord_refund_execution, ord_refund_obligation, ord_shipment, ord_status_log, ord_sub_order, pmt_user_coupon, prd_catalog_item, prd_goods, prd_sku, prd_stock_lock, prd_store_sku, trd_shipping_upload, usr_address
 
@@ -2346,7 +2356,7 @@
 
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
-| 服务 | `StoreOrderService` → `StoreOrderServiceImpl` | 599 | R2d,R3,T0,T1,T2,T4,T8 | ord_after_sale, ord_after_sale_item, ord_invoice_data_fill, ord_item, ord_offline_record, ord_offline_record_event, ord_order, ord_payment, ord_pos_activity_line, ord_price_quote, ord_price_quote_allocation, ord_price_quote_line, ord_sub_order（main,trade） |
+| 服务 | `StoreOrderService` → `StoreOrderServiceImpl` | 600 | R2d,R3,T0,T1,T2,T4,T8 | ord_after_sale, ord_after_sale_item, ord_invoice_data_fill, ord_item, ord_offline_record, ord_offline_record_event, ord_order, ord_payment, ord_pos_activity_line, ord_price_quote, ord_price_quote_allocation, ord_price_quote_line, ord_sub_order（main,trade） |
 
 可达交易域表（4 层内）：ord_after_sale, ord_after_sale_item, ord_invoice_data_fill, ord_item, ord_offline_record, ord_offline_record_event, ord_order, ord_payment, ord_pos_activity_line, ord_price_quote, ord_price_quote_allocation, ord_price_quote_line, ord_store_collection, ord_sub_order, prd_catalog_item, prd_goods, prd_sku, prd_store_sku
 

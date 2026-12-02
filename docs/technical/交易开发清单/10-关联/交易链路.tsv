@@ -1459,6 +1459,7 @@ B端	零售	portal.biz.BizFoundationController	GET	/biz/business-types	Foundatio
 B端	零售	portal.biz.BizFoundationController	GET	/biz/business-types/{typeCode}/plans	FoundationQueryFacade		
 B端	零售	portal.biz.BizFoundationController	GET	/biz/stores/{storeNo}/context	FoundationQueryFacade		
 B端	零售	portal.biz.BizFoundationController	GET	/biz/stores/{storeNo}/subscription	FoundationQueryFacade		
+B端	零售	portal.biz.BizFoundationController	GET	/biz/store/plan-status	FoundationQueryFacade		
 B端	零售	portal.biz.BizFoundationController	GET	/biz/stores/{storeNo}/entitlements	FoundationQueryFacade		
 B端	零售	portal.biz.BizGroupPickupController	GET	/biz/group/pickups	StoreFulfillmentService	cmt_pickup_point	
 B端	零售	portal.biz.BizIdentityController	POST	/biz/auth/identities	BizMerchantController LoginIdentityService	cmt_community,cmt_pickup_point,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_sub_order,prd_category,prd_goods,prd_store_category,usr_address	
@@ -1640,6 +1641,11 @@ B端	零售	portal.biz.BizStoreSettingsController	GET	/biz/store/settings	PermCh
 B端	零售	portal.biz.BizStoreSettingsController	POST	/biz/store/settings/basic	PermChecker StoreSettingsService	cmt_community,cmt_pickup_point	
 B端	零售	portal.biz.BizStoreSettingsController	POST	/biz/store/settings/contact	PermChecker StoreSettingsService	cmt_community,cmt_pickup_point	
 B端	零售	portal.biz.BizStoreSettingsController	POST	/biz/store/settings/hours	PermChecker StoreSettingsService	cmt_community,cmt_pickup_point	
+B端	零售	portal.biz.BizStoreSyncController	GET	/biz/store/staff-roster	StoreStaffRoster	cmt_pickup_point	
+B端	零售	portal.biz.BizStoreSyncController	GET	/biz/store/snapshots/members	StoreStaffRoster	cmt_pickup_point	
+B端	美业	portal.biz.BizStoreSyncController	GET	/biz/store/snapshots/beauty-services	StoreStaffRoster	cmt_pickup_point	
+B端	美业	portal.biz.BizStoreSyncController	GET	/biz/store/snapshots/beauty-products	StoreStaffRoster	cmt_pickup_point	
+B端	零售	portal.biz.BizStoreSyncController	GET	/biz/store/snapshots/dine-menu	StoreStaffRoster	cmt_pickup_point	
 B端	零售	portal.biz.BizStoredValueActivityController	GET	/biz/stores/{storeNo}/stored-value/activity-context	ActivityPresetService BrandStoredValueActivityAuthority BrandStoredValueActivityContextService ManagementAccess StoredValueActivityJournal StoredValueActivityScheduleService StoredValueActivityService StoredValuePolicyAuthorityService	cmt_community,cmt_pickup_point,prd_category,prd_goods	
 B端	零售	portal.biz.BizStoredValueActivityController	GET	/biz/stores/{storeNo}/stored-value/activity-presets	ActivityPresetService BrandStoredValueActivityAuthority BrandStoredValueActivityContextService ManagementAccess StoredValueActivityJournal StoredValueActivityScheduleService StoredValueActivityService StoredValuePolicyAuthorityService	cmt_community,cmt_pickup_point,prd_category,prd_goods	
 B端	零售	portal.biz.BizStoredValueActivityController	GET	/biz/stores/{storeNo}/stored-value/activity-schedules	ActivityPresetService BrandStoredValueActivityAuthority BrandStoredValueActivityContextService ManagementAccess StoredValueActivityJournal StoredValueActivityScheduleService StoredValueActivityService StoredValuePolicyAuthorityService	cmt_community,cmt_pickup_point,prd_category,prd_goods	

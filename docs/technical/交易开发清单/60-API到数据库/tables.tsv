@@ -244,7 +244,7 @@ mch_account	平台基础库（旧表）		是	是	193	MchAccountMapper, OperatorA
 mch_admission_policy	主库（旧表）		是		13	AdmissionPolicyMapper
 mch_appointment_slot	主库（旧表）		是	是	8	AppointmentSlotMapper
 mch_booking_hold	门店交易库（旧表）		是	是	14	BookingHoldMapper, BookingHoldUnitMapper, ResourceBucketMapper, ResourceOccupationMapper
-mch_booking_hold_unit	平台基础库（旧表）		是	是	15	BookingHoldMapper, BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceOccupationMapper
+mch_booking_hold_unit	门店交易库（旧表）		是	是	15	BookingHoldMapper, BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceOccupationMapper
 mch_booking_owner	门店交易库（旧表）		是	是	15	BookingHoldUnitMapper, BookingOwnerMapper, ResourceBucketMapper, ResourceCommandMapper, ResourceOccupationMapper
 mch_brand	平台基础库（旧表）			是	1	OpsChainMapper
 mch_chain	平台基础库（旧表）			是	7	OpsChainMapper

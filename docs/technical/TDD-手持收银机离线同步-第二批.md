@@ -34,6 +34,17 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 | Q3 | 离线单的时间窗 | 下单时间（`orderedAt`）最早可回溯多久 | **30 天**；晚于服务端当前时间 5 分钟以上视为设备钟错，拒收 |
 | Q4 | 含储值卡 / 次卡等卡类商品的行 | **A** 拒收（卡要服务端开卡，离线卖不了）· **B** 当普通商品记账，不开卡 | **A**；pocket 离线时本来就不该卖卡 |
 
+## 待并入（2026-12-02 pocket 提出，未审定）
+
+订单域对齐（[专题 · 订单域](交易开发清单/10-关联/订单.md) §4 第 2、4 条）发现 D03 补传付款记录与服务端契约不合，pocket 要求：
+
+| # | 端点 | 现状 | pocket 要的 | 待定 |
+|---|---|---|---|---|
+| A | `POST /biz/payment/offline-records` | `RecordBody` 只收 `amountMinor`、`currency`、`method`、`orderNo`、`bizNo`、`note`、`receivedAt`，未知字段一律 10400 | 另收 `receivedMinor`（实收，找零用）、`staffId`、`otherVia`（刷卡机 / 门店 QR / 转账）、`otherNote`、`reference`（凭证号） | 哪些落库（`ord_offline_record` 还是 `ord_payment`，受 `canonical-offline-records` 影响）；`staffId` 与登录人的关系（服务端以会话为准，端上传的只能作「代记人」快照）；`otherVia` 与 `method` 是否合并成一个枚举 |
+| B | 按防重键回查付款记录 | `GET /biz/payment/offline-records` 没有 `idempotencyKey` 参数，返回分页 | 查不到回空、查到回单条 | 新加 `GET /biz/payment/offline-record?idempotencyKey=`（单条）还是在列表上加过滤参数 |
+
+现金退款的 `expectedVersion`：取付款记录回应里的 `version`（`OfflineRecordView.version`），不改契约。
+
 ## §0 对账一 · 需求 → 设计
 
 | AC | Given / When / Then | 落点 |

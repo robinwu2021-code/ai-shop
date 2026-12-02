@@ -3,7 +3,6 @@
 # 新路径若已有真处理器（n_base 四域路径清扫，TDD-n_base四域落地 §6）就不要再登记 —— 过滤器排在前面，会把请求改写到旧路径上。
 GET	/biz/business-type/feature-matrix	/biz/business-types/{typeCode}/feature-matrix
 GET	/biz/business-type/plans	/biz/business-types/{typeCode}/plans
-GET	/biz/entities/create-result	/biz/entities/create-results/{requestNo}
 GET	/biz/goods/detail	/biz/goods/{goodsNo}
 GET	/biz/goods/draft	/biz/goods/{goodsNo}/draft
 GET	/biz/goods/skus/pricing-policy	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy
