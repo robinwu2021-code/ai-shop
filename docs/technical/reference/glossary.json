@@ -6532,6 +6532,36 @@
           "ar": "زرتها"
         },
         {
+          "key": "shops.stateClosed",
+          "zh-CN": "已关店",
+          "en": "Closed",
+          "ar": "مغلق نهائيًا"
+        },
+        {
+          "key": "shops.stateDisabled",
+          "zh-CN": "已停用",
+          "en": "Disabled",
+          "ar": "معطّل"
+        },
+        {
+          "key": "shops.stateOffline",
+          "zh-CN": "已下线",
+          "en": "Taken offline",
+          "ar": "موقوف من المنصة"
+        },
+        {
+          "key": "shops.statePaused",
+          "zh-CN": "停业",
+          "en": "Paused",
+          "ar": "متوقف مؤقتًا"
+        },
+        {
+          "key": "shops.statePendingOpen",
+          "zh-CN": "待开业",
+          "en": "Opening soon",
+          "ar": "يفتتح قريبًا"
+        },
+        {
           "key": "shops.title",
           "zh-CN": "店铺",
           "en": "Shops",
@@ -29750,6 +29780,42 @@
           "ar": "{n}"
         },
         {
+          "key": "stores.stateClosed",
+          "zh-CN": "已关店",
+          "en": "Closed",
+          "ar": "مغلق نهائيًا"
+        },
+        {
+          "key": "stores.stateOffline",
+          "zh-CN": "已下线",
+          "en": "Taken offline",
+          "ar": "موقوف من المنصة"
+        },
+        {
+          "key": "stores.statePaused",
+          "zh-CN": "停业",
+          "en": "Paused",
+          "ar": "متوقف مؤقتًا"
+        },
+        {
+          "key": "stores.statePausedEntityFrozen",
+          "zh-CN": "停业 · 主体冻结",
+          "en": "Paused · entity frozen",
+          "ar": "متوقف مؤقتًا · الكيان مجمّد"
+        },
+        {
+          "key": "stores.statePausedOps",
+          "zh-CN": "停业 · 运营暂停",
+          "en": "Paused · by platform",
+          "ar": "متوقف مؤقتًا · من المنصة"
+        },
+        {
+          "key": "stores.statePendingOpen",
+          "zh-CN": "待开业",
+          "en": "Pending opening",
+          "ar": "بانتظار الافتتاح"
+        },
+        {
           "key": "stores.switchTo",
           "zh-CN": "切换至此店",
           "en": "Switch to this store",
@@ -34089,6 +34155,12 @@
           "ar": "لا يمكن استخدام قسائم المنصة مع الدفع غير المتصل"
         },
         {
+          "key": "err.device.offline_orders_pending",
+          "zh-CN": "本机还有未上传的离线单，请先上传再切换门店。",
+          "en": "This device still has offline orders that have not been uploaded. Upload them before switching stores.",
+          "ar": "لا تزال على هذا الجهاز طلبات غير متصلة لم تُرفع بعد. ارفعها قبل تبديل المتجر."
+        },
+        {
           "key": "err.entitlement.feature_unavailable",
           "zh-CN": "此权益功能暂未开放，请稍后再试",
           "en": "This benefits feature is not available yet. Please try again later.",
@@ -34725,6 +34797,24 @@
           "ar": "لا يملك هذا المتجر صلاحية السلسلة بعد. اشترِ له باقة السلسلة أو إضافة السلسلة من المتجر، ثم أضِفه إلى العلامة التجارية."
         },
         {
+          "key": "err.merchant.chain_entity_not_eligible",
+          "zh-CN": "这个经营主体不能做连锁主体：须与连锁同集团、状态正常且进件就绪。",
+          "en": "This entity cannot be the chain entity: it must be in the same group as the chain, active, and ready to collect payments.",
+          "ar": "لا يمكن أن يكون هذا الكيان كيان السلسلة: يجب أن يكون في نفس المجموعة ونشطاً وجاهزاً لتحصيل المدفوعات."
+        },
+        {
+          "key": "err.merchant.chain_permission_denied",
+          "zh-CN": "你没有这个连锁的该项权限。",
+          "en": "You do not have this permission for the chain.",
+          "ar": "ليست لديك هذه الصلاحية لهذه السلسلة."
+        },
+        {
+          "key": "err.merchant.chain_store_not_in_chain",
+          "zh-CN": "当前门店不在任何连锁里，请先选择连锁。",
+          "en": "The current store is not in any chain. Choose a chain first.",
+          "ar": "المتجر الحالي ليس ضمن أي سلسلة. اختر سلسلة أولاً."
+        },
+        {
           "key": "err.merchant.channel_locked",
           "zh-CN": "这条送货方式已被平台暂停，请联系运营",
           "en": "This delivery method was suspended by the platform — contact ops",
@@ -34819,6 +34909,18 @@
           "zh-CN": "门店还没填地址，先到「店铺与获客」填门店地址再开门店自取",
           "en": "Add the store address under “Shop & reach” before turning on in-store pickup",
           "ar": "أضف عنوان الفرع في «المتجر والوصول» قبل تفعيل الاستلام من الفرع"
+        },
+        {
+          "key": "err.merchant.store_close_blocked",
+          "zh-CN": "该门店还有未完成订单或未结资金，处理完才能关店",
+          "en": "This store still has unfinished orders or unsettled funds. Resolve them before closing it.",
+          "ar": "لا تزال لدى هذا المتجر طلبات غير مكتملة أو أموال غير مسوّاة. عالجها قبل إغلاقه."
+        },
+        {
+          "key": "err.merchant.store_not_accepting_orders",
+          "zh-CN": "该门店当前不能接单（未开业、已停用、停业、被平台下线或套餐只读）",
+          "en": "This store can't take orders right now (not open yet, disabled, paused, taken offline by the platform, or read-only on its plan).",
+          "ar": "لا يمكن لهذا المتجر استقبال الطلبات حاليًا (لم يُفتتح بعد، أو موقوف، أو متوقف مؤقتًا، أو أوقفته المنصة، أو للقراءة فقط بسبب الباقة)."
         },
         {
           "key": "err.merchant.store_quota_exceeded",
@@ -35792,6 +35894,48 @@
       "package": "ai.neargo.shop.trade.order.printing"
     },
     {
+      "table": "chn_account",
+      "class": "ChnAccount",
+      "zh": "渠道账号：商家在某个平台产品上的账号与当前授权状态，凭据在密钥库。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "chn_catalog_scope",
+      "class": "ChnCatalogScope",
+      "zh": "同步范围：哪些商品同步到渠道、何时同步、选品结果 表 chn_catalog_scope（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "chn_connection",
+      "class": "ChnConnection",
+      "zh": "渠道连接：门店与平台门店的对应，及其收款策略、对平台单的限制 表 chn_connection（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "chn_order",
+      "class": "ChnOrder",
+      "zh": "渠道订单：平台推来的一张单，记平台状态、接单状态与时限、导入结果与失败原因、平台侧金额、对应的商家订单号。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "chn_resource_mapping",
+      "class": "ChnResourceMapping",
+      "zh": "资源映射：本地的门店、目录、商品对应渠道上的哪个对象 表 chn_resource_mapping（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "cmt_arrival_batch",
+      "class": "CmtArrivalBatch",
+      "zh": "到货批次：一个自提点一天的到货，团长按批次收货 表 cmt_arrival_batch（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "cmt_community",
       "class": "CmtCommunity",
       "zh": "社区（小区/网格）。",
@@ -35806,11 +35950,25 @@
       "package": "ai.neargo.shop.community.entity"
     },
     {
+      "table": "cmt_period",
+      "class": "CmtPeriod",
+      "zh": "团购周期：截单时间、提货日 表 cmt_period（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "cmt_pickup_point",
       "class": "CmtPickupPoint",
       "zh": "自提点（ADR-005 / E14）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.community.entity"
+    },
+    {
+      "table": "cmt_pickup_point",
+      "class": "CmtPickupPoint",
+      "zh": "自提点：小区下的提货点 表 cmt_pickup_point（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "cnt_material",
@@ -36702,6 +36860,13 @@
       "package": "ai.neargo.shop.merchant.funds.entity"
     },
     {
+      "table": "mch_device_binding",
+      "class": "MchDeviceBinding",
+      "zh": "设备当前门店（09-API设计 §4）：一台设备（X-Device-Id）一行，记它现在绑在哪家店。",
+      "module": "shop-merchant",
+      "package": "ai.neargo.shop.merchant.entity"
+    },
+    {
       "table": "mch_entity",
       "class": "MchEntity",
       "zh": "商家主体。",
@@ -37108,6 +37273,13 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
+      "table": "ord_after_sale",
+      "class": "OrdAfterSale",
+      "zh": "售后单：类型（退货、仅退款、修改）、原因、状态、退款金额 表 ord_after_sale（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "ord_after_sale_item",
       "class": "OrdAfterSaleItem",
       "zh": "售后行（V404）：一张售后单退的是哪几行、各几件、各多少钱。",
@@ -37115,11 +37287,74 @@
       "package": "ai.neargo.shop.trade.order.entity"
     },
     {
+      "table": "ord_after_sale_item",
+      "class": "OrdAfterSaleItem",
+      "zh": "售后行：退哪一行、退几份、退多少钱。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_appointment",
+      "class": "OrdAppointment",
+      "zh": "预约单：时间、顾客、人数、订金、状态。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_appointment_command",
+      "class": "OrdAppointmentCommand",
+      "zh": "预约的资源命令：一次预约变更发给资源方的每条命令一行，记受理请求、回执、许可与终态。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_appointment_item",
+      "class": "OrdAppointmentItem",
+      "zh": "预约内容：预约的内容 表 ord_appointment_item（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_appointment_revision",
+      "class": "OrdAppointmentRevision",
+      "zh": "预约修订：每次改约一行，记当时的时间、人数、内容和对应的占用。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_business_day",
+      "class": "OrdBusinessDay",
+      "zh": "营业日：订单归属哪一天（跨零点营业按门店的切日时间算） 表 ord_business_day（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "ord_card_sale_snapshot",
       "class": "OrdCardSaleSnapshot",
       "zh": "",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.entitlement.entity"
+    },
+    {
+      "table": "ord_cart",
+      "class": "OrdCart",
+      "zh": "购物车：谁、在哪家店、哪种履约方式、配送信息。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_cart_item",
+      "class": "OrdCartItem",
+      "zh": "购物车行（服务端购物车）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.entity"
+    },
+    {
+      "table": "ord_cart_item",
+      "class": "OrdCartItem",
+      "zh": "购物车行：商品、SKU、数量、选配取值 表 ord_cart_item（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "ord_channel_admission_guard",
@@ -37262,6 +37497,13 @@
       "package": "ai.neargo.shop.trade.entitlement.entity"
     },
     {
+      "table": "ord_execution",
+      "class": "OrdExecution",
+      "zh": "执行：谁（人或工位）在什么时候做了哪一份，开始、完成、凭据 表 ord_execution（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "ord_express_pickup",
       "class": "OrdExpressPickup",
       "zh": "快递代下单的取件单（TDD-快递100商家寄件）。",
@@ -37274,6 +37516,20 @@
       "zh": "Original external-certificate consumption decision, independent from local assets and payment status.",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.entitlement.entity"
+    },
+    {
+      "table": "ord_fulfillment",
+      "class": "OrdFulfillment",
+      "zh": "履约单：一张商家订单的一次交付，类型有发货、自提、堂食、服务 表 ord_fulfillment（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_fulfillment_unit",
+      "class": "OrdFulfillmentUnit",
+      "zh": "履约单元：一个订单行里可以单独交付的一份，记是否已交付。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "ord_industry_fulfillment",
@@ -37311,6 +37567,20 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
+      "table": "ord_item",
+      "class": "OrdItem",
+      "zh": "订单行：买了什么、单价、数量、金额、已发已退。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_item_component",
+      "class": "OrdItemComponent",
+      "zh": "订单行组成：这一行选了套餐里的哪几样、加了什么料 表 ord_item_component（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "ord_legacy_coupon_checkout",
       "class": "OrdLegacyCouponCheckout",
       "zh": "",
@@ -37346,6 +37616,13 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
+      "table": "ord_offline_draft",
+      "class": "OrdOfflineDraft",
+      "zh": "离线草稿单：断网时在设备上签名暂存的订单，联网后转正 表 ord_offline_draft（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "ord_offline_record",
       "class": "OrdOfflineRecord",
       "zh": "商家自报的一笔 App 外收款（TDD-商户App外部记账）。",
@@ -37367,6 +37644,27 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
+      "table": "ord_order",
+      "class": "OrdOrder",
+      "zh": "支付单：一次结账付的一笔钱，记总金额、支付渠道、支付流水 表 ord_order（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_payment",
+      "class": "OrdPayment",
+      "zh": "订单收款记录：线上支付回执、线下记账、门店代收、外部凭证核销，用来源区分 表 ord_payment（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_payment_redemption_item",
+      "class": "OrdPaymentRedemptionItem",
+      "zh": "外部凭证核销明细：一次核销用了哪几张券 表 ord_payment_redemption_item（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "ord_payment_resolution",
       "class": "OrdPaymentResolution",
       "zh": "Original financial evidence for a cash payment that cannot be applied to its order.",
@@ -37381,6 +37679,13 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
+      "table": "ord_price_quote",
+      "class": "OrdPriceQuote",
+      "zh": "报价：对一辆购物车或一张到店单算出的应付结果，带有效期 表 ord_price_quote（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "ord_price_quote_allocation",
       "class": "OrdPriceQuoteAllocation",
       "zh": "Insert-only economic fields; only the head lifecycle may be transitioned by PricingQuoteService.",
@@ -37388,11 +37693,32 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
+      "table": "ord_price_quote_allocation",
+      "class": "OrdPriceQuoteAllocation",
+      "zh": "报价分摊：每一笔优惠、费用、改价、用券、积分抵扣落在哪一行、由谁出钱 表 ord_price_quote_allocation（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "ord_price_quote_line",
       "class": "OrdPriceQuoteLine",
       "zh": "Insert-only economic fields; only the head lifecycle may be transitioned by PricingQuoteService.",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.entity"
+    },
+    {
+      "table": "ord_price_quote_line",
+      "class": "OrdPriceQuoteLine",
+      "zh": "报价行：每个订单行算出来的价 表 ord_price_quote_line（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_pricing_definition",
+      "class": "OrdPricingDefinition",
+      "zh": "计价定义：行业模板、门店配置、费用规则、人工改价权限，用类型和范围区分。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "ord_pricing_funding_source",
@@ -37430,6 +37756,13 @@
       "package": "ai.neargo.shop.trade.order.entity"
     },
     {
+      "table": "ord_refund_obligation",
+      "class": "OrdRefundObligation",
+      "zh": "退款义务：一次售后要退的各项——现金、券、积分、库存，各自执行、各自重试 表 ord_refund_obligation（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "ord_service_execution",
       "class": "OrdServiceExecution",
       "zh": "Durable original execution evidence; immutable associations survive every terminal state.",
@@ -37456,6 +37789,20 @@
       "zh": "发货单（交易域，订单服务 2.0）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.order.entity"
+    },
+    {
+      "table": "ord_split_plan",
+      "class": "OrdSplitPlan",
+      "zh": "分摊方案：一张到店单怎么分给几个人付 表 ord_split_plan（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_split_share",
+      "class": "OrdSplitShare",
+      "zh": "分摊份额：一个分摊方案下每个付款人一行，记应付、已付、对应哪一笔收款 表 ord_split_share（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "ord_status_log",
@@ -37491,6 +37838,34 @@
       "zh": "子订单：**商家视角**——一个 entityNo、一次分账、一条履约链、一条售后链。",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.entity"
+    },
+    {
+      "table": "ord_sub_order",
+      "class": "OrdSubOrder",
+      "zh": "商家订单：属于某个商家的那部分，记金额、优惠、履约方式、状态、来源（自有、渠道及外部单号） 表 ord_sub_order（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_visit",
+      "class": "OrdVisit",
+      "zh": "到店单：一次到店消费的容器，从开始到结清。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_visit_attendee",
+      "class": "OrdVisitAttendee",
+      "zh": "同行人：一张到店单上的每个人或每个座位，成人或儿童。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_visit_line",
+      "class": "OrdVisitLine",
+      "zh": "到店单行归属：订单行属于哪张到店单。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "pay_api_nonce",
@@ -37983,6 +38358,20 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
+      "table": "prd_bundle_choice",
+      "class": "PrdBundleChoice",
+      "zh": "套餐可选项：每组里可以选哪些 SKU、默认数量、是否加价 表 prd_bundle_choice（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "prd_bundle_group",
+      "class": "PrdBundleGroup",
+      "zh": "套餐分组：一个套餐 SKU 由哪几组构成，每组最少最多选几样 表 prd_bundle_group（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "prd_catalog_item",
       "class": "PrdStoreGoods",
       "zh": "门店级上架关系：这家店卖不卖这件货。",
@@ -37990,11 +38379,32 @@
       "package": "ai.neargo.shop.product.entity"
     },
     {
+      "table": "prd_catalog_item",
+      "class": "PrdCatalogItem",
+      "zh": "目录条目：目录里的一个商品，带排序与展示 表 prd_catalog_item（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "prd_catalog_item_sku",
+      "class": "PrdCatalogItemSku",
+      "zh": "目录条目的 SKU：这个条目卖哪几个 SKU、在这份目录里各卖多少钱 表 prd_catalog_item_sku（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "prd_catalog_schedule",
+      "class": "PrdCatalogSchedule",
+      "zh": "目录的生效时段：每周的售卖时段（周几、几点到几点）和按日期的例外，用类型区分 表 prd_catalog_schedule（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "prd_category",
       "class": "PrdCategory",
-      "zh": "平台类目（**两级封顶**，V168）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "zh": "平台类目：全平台统一的商品分类树，决定规格模板、资质要求、可用支付方式 表 prd_category（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_execution_retention",
@@ -38006,9 +38416,9 @@
     {
       "table": "prd_fulfillment_requirement",
       "class": "PrdFulfillmentRequirement",
-      "zh": "交付要求（prd_fulfillment_requirement）：一个商品需要哪类角色、资源或工位，各几个、什么顺序。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "zh": "交付要求：一个商品需要哪类资源、工位或角色，各几个、什么顺序 表 prd_fulfillment_requirement（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_goods",
@@ -38018,11 +38428,32 @@
       "package": "ai.neargo.shop.product.entity"
     },
     {
+      "table": "prd_goods",
+      "class": "PrdGoods",
+      "zh": "商品：标题、图文、类目、履约方式。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "prd_goods_revision",
       "class": "PrdGoodsRevision",
       "zh": "商品提交历史：一次保存一行快照（TDD-商品编辑页-录入落点与发布历史 §5.1）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.product.entity"
+    },
+    {
+      "table": "prd_goods_revision",
+      "class": "PrdGoodsRevision",
+      "zh": "商品修订：商品每次修改的草稿、审核与发布版本 表 prd_goods_revision（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "prd_sales_quota",
+      "class": "PrdSalesQuota",
+      "zh": "限量与估清：门店、SKU、营业日或时段、总量、已占、已售 表 prd_sales_quota（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_sellable_rule",
@@ -38032,11 +38463,18 @@
       "package": "ai.neargo.shop.product.entity"
     },
     {
+      "table": "prd_sellable_rule",
+      "class": "PrdSellableRule",
+      "zh": "可售量规则：库存里拿多少出来卖——全部、给线下留几件、按比例。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "prd_service_definition",
       "class": "PrdServiceDefinition",
-      "zh": "服务定义的一行（prd_service_definition，TDD-美业域迁移新库 §2.8）：商品默认行（skuNo=\"\"） 或某个 SKU 的覆盖行。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "zh": "服务定义：服务做这一档要多久、前后缓冲、步骤、注意事项。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_sku",
@@ -38046,32 +38484,46 @@
       "package": "ai.neargo.shop.product.entity"
     },
     {
+      "table": "prd_sku",
+      "class": "PrdSku",
+      "zh": "SKU：具体可售的一款，带规格取值、默认价、税类、是否可参加促销 表 prd_sku（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "prd_sku_barcode",
+      "class": "PrdSkuBarcode",
+      "zh": "SKU 条码：一个 SKU 可以有多个条码，记码的类型（单品码、箱码）与换算数量 表 prd_sku_barcode（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "prd_spec_dim",
       "class": "PrdSpecDim",
-      "zh": "规格项（维度）：颜色、重量、口径、材质。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "zh": "规格维度：如“份量”“辣度”“发长”。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_spec_usage",
       "class": "PrdSpecUsage",
-      "zh": "规格的使用范围：哪个范围用哪些维度、哪些取值，在那里叫什么、排第几。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "zh": "规格维度的使用范围：哪个类目、哪个商家、哪个商品用哪些维度 表 prd_spec_usage（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_spec_value",
       "class": "PrdSpecValue",
-      "zh": "规格值：黑色、500g、24cm。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "zh": "规格值：维度下的取值，如“微辣、中辣”。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_standard_goods",
-      "class": "PrdSpuStd",
-      "zh": "平台标准品：商家引用建品的**模子**。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "class": "PrdStandardGoods",
+      "zh": "标准品：平台维护的商品模板，按条码唯一，没有价格、不上下架。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_stock_lock",
@@ -38079,6 +38531,13 @@
       "zh": "库存锁定明细。",
       "module": "shop-core",
       "package": "ai.neargo.shop.product.entity"
+    },
+    {
+      "table": "prd_stock_lock",
+      "class": "PrdStockLock",
+      "zh": "下单锁量：下单时先锁住数量，支付后扣减、取消后释放 表 prd_stock_lock（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_stock_restore",
@@ -38097,9 +38556,9 @@
     {
       "table": "prd_store_catalog",
       "class": "PrdStoreCatalog",
-      "zh": "门店销售目录的一个版本（门店交易库 prd_store_catalog，TDD-商品领域迁到门店交易库 批次 2-g）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "zh": "门店目录：一家店的一份在售清单，一家店可以有多份。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_store_category",
@@ -38110,10 +38569,10 @@
     },
     {
       "table": "prd_store_category",
-      "class": "MchStoreCategory",
-      "zh": "门店经营类目：这家店打算卖哪几类（TDD-品类约束全链路 §3.1）。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.entity"
+      "class": "PrdStoreCategory",
+      "zh": "门店展示分类：门店自己定义的分组、名称和排序 表 prd_store_category（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_store_sku",
@@ -38121,6 +38580,13 @@
       "zh": "门店 SKU（门店交易库 prd_store_sku）：这家店对某个 SKU 的门店价与门店库存，一店一 SKU 一行。",
       "module": "shop-core",
       "package": "ai.neargo.shop.product.entity"
+    },
+    {
+      "table": "prd_store_sku",
+      "class": "PrdStoreSku",
+      "zh": "门店 SKU：这家店对某个 SKU 的门店价、是否在售和常规可售量。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "prd_store_stock_sync",
@@ -38333,6 +38799,27 @@
       "package": "ai.neargo.shop.pay.entity"
     },
     {
+      "table": "rfq_quote",
+      "class": "RfqQuote",
+      "zh": "报价回复：商家对求购给出的价格 表 rfq_quote（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rfq_request",
+      "class": "RfqRequest",
+      "zh": "求购：买家发布想买什么 表 rfq_request（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rfq_request_interest",
+      "class": "RfqRequestInterest",
+      "zh": "求购的关注：谁对这条求购感兴趣 表 rfq_request_interest（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "risk_blacklist",
       "class": "RiskBlacklist",
       "zh": "黑名单与解禁申诉（P-16.2.4）。",
@@ -38359,6 +38846,55 @@
       "zh": "风控命中流水（append-only）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.risk.entity"
+    },
+    {
+      "table": "rsv_booking",
+      "class": "RsvBooking",
+      "zh": "一次预约占用：为哪张预约单或到店单占的、是否当前有效。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rsv_booking_segment",
+      "class": "RsvBookingSegment",
+      "zh": "预约的分段：中途换人、换资源 表 rsv_booking_segment（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rsv_booking_unit",
+      "class": "RsvBookingUnit",
+      "zh": "占用的资源时段单元：占了哪个资源的哪一段 表 rsv_booking_unit（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rsv_personnel_skill",
+      "class": "RsvPersonnelSkill",
+      "zh": "服务资格：这位人员能做哪个商品、什么级别 表 rsv_personnel_skill（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rsv_resource",
+      "class": "RsvResource",
+      "zh": "资源：可以被预约的东西——技师、房间、设备、桌台 表 rsv_resource（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rsv_resource_bucket",
+      "class": "RsvResourceBucket",
+      "zh": "时段容量：某个资源某个时段还能约几个 表 rsv_resource_bucket（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "rsv_schedule_rule",
+      "class": "RsvScheduleRule",
+      "zh": "班表：资源什么时候可约，每周规则与日期例外（请假、调班、临时歇业、加班）用类型区分 表 rsv_schedule_rule（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "rvw_appeal",
@@ -38807,20 +39343,6 @@
       "zh": "平台可调参数：一行一组，值是 JSON。",
       "module": "shop-core",
       "package": "ai.neargo.shop.platform.entity"
-    },
-    {
-      "table": "sys_store_industry",
-      "class": "SysStoreIndustry",
-      "zh": "平台行业与子行业（V643，TDD-子行业与能力端验收）。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.dictionary.entity"
-    },
-    {
-      "table": "trd_cart_item",
-      "class": "TrdCartItem",
-      "zh": "购物车行（服务端购物车）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
     },
     {
       "table": "trd_shipping_upload",
@@ -40815,6 +41337,20 @@
       },
       {
         "host": "BizKey",
+        "name": "CHAIN",
+        "value": "CHN",
+        "zh": "连锁（mch_chain.chain_no）。",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "SETTLEMENT_DESIGNATION",
+        "value": "SDN",
+        "zh": "结算指定（mch_settlement_designation.designation_no）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
         "name": "ACTIVITY_VERSION",
         "value": "AV",
         "zh": "前缀是语义的一部分：看到 SUB 就知道这是子订单，不用去查表。",
@@ -40839,6 +41375,13 @@
         "name": "AFTER_SALE",
         "value": "AS",
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "CART_ITEM",
+        "value": "CRT",
+        "zh": "购物车行（ord_cart_item.cart_item_no）",
         "module": "shop-base"
       },
       {
@@ -42315,6 +42858,104 @@
         "host": "ServiceExecutionContract",
         "name": "UOM",
         "value": "COUNT",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "PENDING_OPEN",
+        "value": "PENDING_OPEN",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "DISABLED",
+        "value": "DISABLED",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "CLOSED",
+        "value": "CLOSED",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "OPEN",
+        "value": "OPEN",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "PAUSED",
+        "value": "PAUSED",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "PAUSE_OPS",
+        "value": "OPS",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "PAUSE_ENTITY_FROZEN",
+        "value": "ENTITY_FROZEN",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "CODE_READONLY",
+        "value": "READONLY",
+        "zh": "端口里的「可用度码」（StoreDirectoryPort.StoreCard#status()、StoreDirectoryPort#statuses、 StoreFront.status、StoreProfile.status）：只回答买家侧要的那件事。",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "CODE_SUSPENDED",
+        "value": "SUSPENDED",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "REASON_LIFECYCLE",
+        "value": "LIFECYCLE",
+        "zh": "不能接单的原因（错误码 70110 的 data.reason）",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "REASON_PAUSED",
+        "value": "PAUSED",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "REASON_OFFLINE",
+        "value": "OFFLINE",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "StoreAvailability",
+        "name": "REASON_PLAN",
+        "value": "PLAN",
         "zh": "",
         "module": "shop-base"
       },
@@ -44335,55 +44976,6 @@
         "module": "shop-core"
       },
       {
-        "host": "PrdCategory",
-        "name": "TEMPLATE_STANDARD",
-        "value": "STANDARD",
-        "zh": "── 录入模板（`template` 列）───────────────────────────────────────── 决定商家录入时看到哪些字段。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdCategory",
-        "name": "TEMPLATE_FRESH",
-        "value": "FRESH",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdCategory",
-        "name": "TEMPLATE_SERVICE",
-        "value": "SERVICE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdCategory",
-        "name": "TEMPLATE_VIRTUAL",
-        "value": "VIRTUAL",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdCategory",
-        "name": "TEMPLATE_VOUCHER",
-        "value": "VOUCHER",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdFulfillmentRequirement",
-        "name": "TYPE_ROLE",
-        "value": "ROLE",
-        "zh": "要求类型：执行角色。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdFulfillmentRequirement",
-        "name": "TYPE_RESOURCE",
-        "value": "RESOURCE",
-        "zh": "要求类型：资源（床位、房间、设备）。",
-        "module": "shop-core"
-      },
-      {
         "host": "PrdGoods",
         "name": "TYPE_NORMAL",
         "value": "NORMAL",
@@ -44615,132 +45207,6 @@
         "module": "shop-core"
       },
       {
-        "host": "PrdSpecDim",
-        "name": "PLATFORM",
-        "value": "PLATFORM",
-        "zh": "平台统一维护",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecDim",
-        "name": "MERCHANT",
-        "value": "MERCHANT",
-        "zh": "商家自建：只对这家店下发，且不参与跨店聚合 —— 这是它的定义，不是缺陷",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecDim",
-        "name": "ENUM",
-        "value": "ENUM",
-        "zh": "枚举取值（颜色、包装）",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecDim",
-        "name": "QUANT",
-        "value": "QUANT",
-        "zh": "数值 + 单位（重量、容量、时长）。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecDim",
-        "name": "TEXT",
-        "value": "TEXT",
-        "zh": "自由文本：值几乎每件唯一（配料、厂名厂址、生产许可证、执行标准），不入平台值池。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecDim",
-        "name": "SALE",
-        "value": "SALE",
-        "zh": "销售规格：参与 SKU 笛卡尔积，每个组合各有价与库存",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecDim",
-        "name": "PROP",
-        "value": "PROP",
-        "zh": "描述属性：整件商品一个值，不生成 SKU。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecDim",
-        "name": "ACTIVE",
-        "value": "ACTIVE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecDim",
-        "name": "ARCHIVED",
-        "value": "ARCHIVED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecUsage",
-        "name": "CATEGORY",
-        "value": "CATEGORY",
-        "zh": "类目绑定与类目取值子集",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecUsage",
-        "name": "MERCHANT_CATEGORY",
-        "value": "MCH_CATEGORY",
-        "zh": "商家在某一类目下对平台规格的覆盖（scope_type 列 16 字符，故不用 MERCHANT_CATEGORY 全称）",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecUsage",
-        "name": "CATEGORY_TYPE",
-        "value": "CATEGORY_TYPE",
-        "zh": "品类推荐（原平台规格模板 prd_spec_template 的品类兜底）：scope_ref = 品类， ALL_TYPES 表示不限品类。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecUsage",
-        "name": "MERCHANT",
-        "value": "MERCHANT",
-        "zh": "商家常用维度与取值。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecUsage",
-        "name": "ACTIVE",
-        "value": "ACTIVE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecUsage",
-        "name": "DISABLED",
-        "value": "DISABLED",
-        "zh": "覆盖里「本店不用」：旧表的 enabled=false",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpecValue",
-        "name": "MERGED",
-        "value": "MERGED",
-        "zh": "已被合并进别的值，读侧不再下发",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpuStd",
-        "name": "ACTIVE",
-        "value": "ACTIVE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSpuStd",
-        "name": "ARCHIVED",
-        "value": "ARCHIVED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "host": "PrdStockLock",
         "name": "LOCKED",
         "value": "LOCKED",
@@ -44769,13 +45235,6 @@
         "module": "shop-core"
       },
       {
-        "host": "PrdStoreCatalog",
-        "name": "STAGE_PUBLISHED",
-        "value": "PUBLISHED",
-        "zh": "已发布。",
-        "module": "shop-core"
-      },
-      {
         "host": "PrdStoreStockSync",
         "name": "ALIGN_MALL",
         "value": "MALL",
@@ -44794,6 +45253,328 @@
         "name": "TYPE_TOPIC",
         "value": "TOPIC",
         "zh": "主题专题。",
+        "module": "shop-core"
+      },
+      {
+        "host": "CategoryTemplates",
+        "name": "TEMPLATE_STANDARD",
+        "value": "STANDARD",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "CategoryTemplates",
+        "name": "TEMPLATE_FRESH",
+        "value": "FRESH",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "CategoryTemplates",
+        "name": "TEMPLATE_SERVICE",
+        "value": "SERVICE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "CategoryTemplates",
+        "name": "TEMPLATE_VIRTUAL",
+        "value": "VIRTUAL",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "CategoryTemplates",
+        "name": "TEMPLATE_VOUCHER",
+        "value": "VOUCHER",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "TYPE_NORMAL",
+        "value": "NORMAL",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "TYPE_FRESH",
+        "value": "FRESH",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "TYPE_SERVICE",
+        "value": "SERVICE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "TYPE_VIRTUAL",
+        "value": "VIRTUAL",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "TYPE_CARD",
+        "value": "CARD",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "INV_INHERIT",
+        "value": "INHERIT",
+        "zh": "库存管控：跟随门店 / 强制开 / 强制关",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "INV_ON",
+        "value": "ON",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "INV_OFF",
+        "value": "OFF",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "SKU_ACTIVE",
+        "value": "ACTIVE",
+        "zh": "SKU 状态",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "SKU_DISABLED",
+        "value": "DISABLED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "REQUIREMENT_ROLE",
+        "value": "ROLE",
+        "zh": "服务交付要求的类型：岗位 / 资源",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "REQUIREMENT_RESOURCE",
+        "value": "RESOURCE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "SALE_NORMAL",
+        "value": "NORMAL",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "SALE_ACTIVITY_ONLY",
+        "value": "ACTIVITY_ONLY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "DRAFT",
+        "value": "DRAFT",
+        "zh": "审核状态：草稿（不进待审队列，上不了架）/ 待审 / 已过审",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "AUDITING",
+        "value": "AUDITING",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "GoodsKinds",
+        "name": "APPROVED",
+        "value": "APPROVED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "RevisionStates",
+        "name": "DRAFT",
+        "value": "DRAFT",
+        "zh": "旧链路「保存即一版」的待审版本",
+        "module": "shop-core"
+      },
+      {
+        "host": "RevisionStates",
+        "name": "EDITING",
+        "value": "EDITING",
+        "zh": "草稿：编辑中",
+        "module": "shop-core"
+      },
+      {
+        "host": "RevisionStates",
+        "name": "SUBMITTED",
+        "value": "SUBMITTED",
+        "zh": "草稿：已提交待审",
+        "module": "shop-core"
+      },
+      {
+        "host": "RevisionStates",
+        "name": "DISCARDED",
+        "value": "DISCARDED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "RevisionStates",
+        "name": "ONLINE",
+        "value": "ONLINE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "RevisionStates",
+        "name": "SUPERSEDED",
+        "value": "SUPERSEDED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "RevisionStates",
+        "name": "REJECTED",
+        "value": "REJECTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "RevisionStates",
+        "name": "SRC_MANUAL",
+        "value": "MANUAL",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecDimRules",
+        "name": "PLATFORM",
+        "value": "PLATFORM",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecDimRules",
+        "name": "MERCHANT",
+        "value": "MERCHANT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecDimRules",
+        "name": "ENUM",
+        "value": "ENUM",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecDimRules",
+        "name": "QUANT",
+        "value": "QUANT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecDimRules",
+        "name": "SALE",
+        "value": "SALE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecDimRules",
+        "name": "PROP",
+        "value": "PROP",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecDimRules",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecDimRules",
+        "name": "ARCHIVED",
+        "value": "ARCHIVED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecDimRules",
+        "name": "TEXT",
+        "value": "TEXT",
+        "zh": "文本型维度（不枚举取值）",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecDimRules",
+        "name": "MERGED",
+        "value": "MERGED",
+        "zh": "规格值已并入另一个值（同义合并后留下的旧值）",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecUsages",
+        "name": "CATEGORY",
+        "value": "CATEGORY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecUsages",
+        "name": "MERCHANT_CATEGORY",
+        "value": "MCH_CATEGORY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecUsages",
+        "name": "CATEGORY_TYPE",
+        "value": "CATEGORY_TYPE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecUsages",
+        "name": "MERCHANT",
+        "value": "MERCHANT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecUsages",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SpecUsages",
+        "name": "DISABLED",
+        "value": "DISABLED",
+        "zh": "",
         "module": "shop-core"
       },
       {
@@ -46904,6 +47685,20 @@
         "module": "shop-merchant"
       },
       {
+        "host": "MchDeviceBinding",
+        "name": "BOUND",
+        "value": "BOUND",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchDeviceBinding",
+        "name": "UNBOUND",
+        "value": "UNBOUND",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
         "host": "MchEntity",
         "name": "PENDING_LICENSE",
         "value": "PENDING_LICENSE",
@@ -47073,23 +47868,16 @@
       },
       {
         "host": "MchStore",
-        "name": "ACTIVE",
-        "value": "ACTIVE",
-        "zh": "ACTIVE / SUSPENDED / READONLY（Plan 降级：不接新单，但未完成的单照常核销）。",
-        "module": "shop-merchant"
-      },
-      {
-        "host": "MchStore",
         "name": "READONLY",
         "value": "READONLY",
-        "zh": "",
+        "zh": "旧值，迁移后库里不再出现：商家停用改 DISABLED，套餐只读只看 planSuspended。",
         "module": "shop-merchant"
       },
       {
         "host": "MchStore",
         "name": "SUSPENDED",
         "value": "SUSPENDED",
-        "zh": "平台强制下线（V96 起收编 DDL 里既有的取值）。",
+        "zh": "旧值，迁移后库里不再出现：强制下线改看 offlineViolationNo。",
         "module": "shop-merchant"
       },
       {
@@ -49004,9 +49792,15 @@
           "STORE_BUSINESS_TYPE_REQUIRED",
           "STORE_COMMERCE_MIGRATION_REQUIRED",
           "STORE_SUSPENDED_BY_PLATFORM",
+          "STORE_NOT_ACCEPTING_ORDERS",
+          "STORE_CLOSE_BLOCKED",
           "STAFF_QUOTA_EXCEEDED",
           "PLAN_CAPABILITY_REQUIRED",
           "CHAIN_ENTITLEMENT_REQUIRED",
+          "DEVICE_OFFLINE_ORDERS_PENDING",
+          "CHAIN_NOT_FOUND_FOR_STORE",
+          "CHAIN_PERMISSION_DENIED",
+          "CHAIN_ENTITY_NOT_ELIGIBLE",
           "CATEGORY_TOO_DEEP",
           "CATEGORY_IN_USE",
           "CATEGORY_PARENT_ARCHIVED",
@@ -50274,6 +51068,15 @@
           "PAY"
         ],
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "name": "Ownership",
+        "values": [
+          "DIRECT",
+          "FRANCHISE"
+        ],
+        "zh": "直营 / 加盟：按集团判，不存列",
         "module": "shop-base"
       },
       {
@@ -55342,15 +56145,57 @@
         "zh": ""
       },
       {
+        "name": "StoreBusinessState",
+        "client": "ops-web",
+        "values": [
+          "OPEN",
+          "PAUSED"
+        ],
+        "zh": "营业 / 停业"
+      },
+      {
+        "name": "StoreBusinessState",
+        "client": "shared",
+        "values": [
+          "OPEN",
+          "PAUSED"
+        ],
+        "zh": "营业：营业 / 停业"
+      },
+      {
         "name": "StoreGovernStatus",
         "client": "ops-web",
         "values": [
+          "PENDING_OPEN",
           "ACTIVE",
+          "DISABLED",
+          "CLOSED",
           "READONLY",
-          "SUSPENDED",
-          "PENDING_OPEN"
+          "SUSPENDED"
         ],
         "zh": "门店经营状态。"
+      },
+      {
+        "name": "StoreLifecycle",
+        "client": "ops-web",
+        "values": [
+          "PENDING_OPEN",
+          "ACTIVE",
+          "DISABLED",
+          "CLOSED"
+        ],
+        "zh": "门店状态三维（TDD-门店状态三维拆分。"
+      },
+      {
+        "name": "StoreLifecycle",
+        "client": "shared",
+        "values": [
+          "PENDING_OPEN",
+          "ACTIVE",
+          "DISABLED",
+          "CLOSED"
+        ],
+        "zh": "门店生命周期：待开业 / 在用 / 商家停用 / 已关店（终态）"
       },
       {
         "name": "StoreOperationalReviewSource",
@@ -55373,6 +56218,24 @@
         "zh": "开业审核结论。"
       },
       {
+        "name": "StorePauseReason",
+        "client": "ops-web",
+        "values": [
+          "OPS",
+          "ENTITY_FROZEN"
+        ],
+        "zh": "停业原因：运营 / 主体冻结"
+      },
+      {
+        "name": "StorePauseReason",
+        "client": "shared",
+        "values": [
+          "OPS",
+          "ENTITY_FROZEN"
+        ],
+        "zh": "停业原因：运营 / 主体冻结"
+      },
+      {
         "name": "StorePointAgreementSettleMode",
         "client": "shared",
         "values": [
@@ -55393,14 +56256,45 @@
         "zh": "StorePointType 的 status 取值域，按服务端契约校验。"
       },
       {
+        "name": "StoreStateLabel",
+        "client": "ops-web",
+        "values": [
+          "CLOSED",
+          "OFFLINE",
+          "DISABLED",
+          "PENDING_OPEN",
+          "PAUSED",
+          "PLAN_SUSPENDED",
+          "OPEN"
+        ],
+        "zh": "门店展示标签，按优先级取第一个命中的"
+      },
+      {
+        "name": "StoreStateLabel",
+        "client": "shared",
+        "values": [
+          "CLOSED",
+          "OFFLINE",
+          "DISABLED",
+          "PENDING_OPEN",
+          "PAUSED",
+          "PLAN_SUSPENDED",
+          "OPEN"
+        ],
+        "zh": "门店展示标签，按优先级取第一个命中的"
+      },
+      {
         "name": "StoreStatus",
         "client": "shared",
         "values": [
           "ACTIVE",
           "READONLY",
-          "SUSPENDED"
+          "SUSPENDED",
+          "PENDING_OPEN",
+          "DISABLED",
+          "CLOSED"
         ],
-        "zh": "门店状态。"
+        "zh": "门店状态（旧 `status` 字段）。"
       },
       {
         "name": "StoreVisitSource",
@@ -58573,14 +59467,6 @@
     },
     {
       "host": "DictItem",
-      "name": "ATTR_BUSINESS_TYPE_CODE",
-      "type": "String",
-      "value": "\"business_type_code\"",
-      "zh": "DictType#BUSINESS_TYPE 的子行业条目：它决定的经营类型",
-      "module": "shop-base"
-    },
-    {
-      "host": "DictItem",
       "name": "ATTR_MICRO_ALLOWED",
       "type": "String",
       "value": "\"micro_allowed\"",
@@ -58836,6 +59722,14 @@
       "module": "shop-base"
     },
     {
+      "host": "StoreAvailability",
+      "name": "SERVES_EXISTING_SQL",
+      "type": "String",
+      "value": "servesExistingSql(\"\")",
+      "zh": "",
+      "module": "shop-base"
+    },
+    {
       "host": "InternalHttp",
       "name": "TOKEN_HEADER",
       "type": "String",
@@ -58855,7 +59749,7 @@
       "host": "BizContext",
       "name": "NONE",
       "type": "BizContext",
-      "value": "new BizContext(null, Set.of(), Set.of(), Set.of(), null, false, java.util.Map.of(), java.util.Map.of())",
+      "value": "new BizContext(null, Set.of(), Set.of(), Set.of(), null, false, java.util.Map.of(), java.util.Map.of(), Set.of())",
       "zh": "",
       "module": "shop-base-auth"
     },
@@ -61452,22 +62346,6 @@
       "module": "shop-core"
     },
     {
-      "host": "PrdSpecUsage",
-      "name": "ALL_TYPES",
-      "type": "String",
-      "value": "\"*\"",
-      "zh": "CATEGORY_TYPE 范围里「不限品类」的 scope_ref",
-      "module": "shop-core"
-    },
-    {
-      "host": "PrdSpecUsage",
-      "name": "DIM_LEVEL",
-      "type": "String",
-      "value": "\"\"",
-      "zh": "维度级行的 value_no",
-      "module": "shop-core"
-    },
-    {
       "host": "PrdStoreGoods",
       "name": "STORE_LEVEL",
       "type": "String",
@@ -61481,6 +62359,62 @@
       "type": "String",
       "value": "\"\"",
       "zh": "The entity-wide fallback pool has a unique, non-null key even on MySQL.",
+      "module": "shop-core"
+    },
+    {
+      "host": "CatalogItems",
+      "name": "STORE_LEVEL",
+      "type": "String",
+      "value": "\"\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "RevisionStates",
+      "name": "DRAFT_STATES",
+      "type": "List<String>",
+      "value": "List.of(EDITING, SUBMITTED)",
+      "zh": "仍算「草稿」的两个状态",
+      "module": "shop-core"
+    },
+    {
+      "host": "SpecDimRules",
+      "name": "MERCHANT_DIM_LIMIT",
+      "type": "int",
+      "value": "10",
+      "zh": "一家商家最多启用的自建维度数、一个维度下最多的自有值数",
+      "module": "shop-core"
+    },
+    {
+      "host": "SpecDimRules",
+      "name": "MERCHANT_VALUE_LIMIT",
+      "type": "int",
+      "value": "20",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "SpecDimRules",
+      "name": "BANNED_DIM_NAMES",
+      "type": "Set<String>",
+      "value": "Set.of(\"规格\", \"型号\", \"类型\", \"属性\", \"参数\")",
+      "zh": "万能词不能当维度名：它们说不出这根轴在区分什么",
+      "module": "shop-core"
+    },
+    {
+      "host": "SpecUsages",
+      "name": "ALL_TYPES",
+      "type": "String",
+      "value": "\"*\"",
+      "zh": "品类推荐里「所有品类都用」",
+      "module": "shop-core"
+    },
+    {
+      "host": "SpecUsages",
+      "name": "DIM_LEVEL",
+      "type": "String",
+      "value": "\"\"",
+      "zh": "",
       "module": "shop-core"
     },
     {
@@ -62284,6 +63218,30 @@
       "module": "shop-merchant"
     },
     {
+      "host": "ChainScopeResolver",
+      "name": "CHAIN_HEADER",
+      "type": "String",
+      "value": "\"X-Chain-No\"",
+      "zh": "",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "ChainScopeResolver",
+      "name": "STORE_HEADER",
+      "type": "String",
+      "value": "\"X-Store-No\"",
+      "zh": "",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "LegalForms",
+      "name": "WRITABLE",
+      "type": "String",
+      "value": "\"ENTERPRISE|INDIVIDUAL|NATURAL_PERSON\"",
+      "zh": "写入时接受的值，给 Bean Validation 的 @Pattern 用",
+      "module": "shop-merchant"
+    },
+    {
       "host": "MchRole",
       "name": "BUILTIN_ENTITY",
       "type": "String",
@@ -62340,6 +63298,62 @@
       "module": "shop-merchant"
     },
     {
+      "host": "MchStore",
+      "name": "ACTIVE",
+      "type": "String",
+      "value": "ai.neargo.shop.spi.user.StoreAvailability.ACTIVE",
+      "zh": "生命周期：在用",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "MchStore",
+      "name": "DISABLED",
+      "type": "String",
+      "value": "ai.neargo.shop.spi.user.StoreAvailability.DISABLED",
+      "zh": "生命周期：商家停用（不接新单，已有单照常）",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "MchStore",
+      "name": "CLOSED",
+      "type": "String",
+      "value": "ai.neargo.shop.spi.user.StoreAvailability.CLOSED",
+      "zh": "生命周期：已关店（终态，运营端关）",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "MchStore",
+      "name": "OPEN",
+      "type": "String",
+      "value": "ai.neargo.shop.spi.user.StoreAvailability.OPEN",
+      "zh": "",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "MchStore",
+      "name": "PAUSED",
+      "type": "String",
+      "value": "ai.neargo.shop.spi.user.StoreAvailability.PAUSED",
+      "zh": "",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "MchStore",
+      "name": "PAUSE_OPS",
+      "type": "String",
+      "value": "ai.neargo.shop.spi.user.StoreAvailability.PAUSE_OPS",
+      "zh": "",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "MchStore",
+      "name": "PAUSE_ENTITY_FROZEN",
+      "type": "String",
+      "value": "ai.neargo.shop.spi.user.StoreAvailability.PAUSE_ENTITY_FROZEN",
+      "zh": "",
+      "module": "shop-merchant"
+    },
+    {
       "host": "MchStoreRole",
       "name": "GRANTABLE",
       "type": "java.util.Set<String>",
@@ -62369,6 +63383,14 @@
       "type": "long",
       "value": "1",
       "zh": "门店资料的结构版本，加在推给 near-pay 的修订号上。",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "Contact",
+      "name": "NONE",
+      "type": "Contact",
+      "value": "new Contact(null, null)",
+      "zh": "",
       "module": "shop-merchant"
     },
     {
@@ -62505,6 +63527,14 @@
       "type": "String",
       "value": "\"common\"",
       "zh": "基础能力库上的公共能力：权限（运营端角色、功能点、接口资源），以及随后收进来的审计、设置、发号、字典、审批、开放应用 （TDD-基础能力库对齐 Q2：独立句柄，未绑定时指向主库）。",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "NOTIFICATION",
+      "type": "String",
+      "value": "\"notification\"",
+      "zh": "服务库上的通知模块（ai.neargo.shop.message）：站内信、推送任务与令牌、订阅、渠道与模板、商家通知开关与收件地址 （TDD-通知与基础能力换句柄）。",
       "module": "shop-store-mybatis"
     },
     {
@@ -62749,9 +63779,33 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "NOTIFICATION_TX_MANAGER",
+      "type": "String",
+      "value": "\"notificationTxManager\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "NOTIFICATION_DATA_SOURCE",
+      "type": "String",
+      "value": "\"notificationDataSource\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "NOTIFICATION_SQL_SESSION_FACTORY",
+      "type": "String",
+      "value": "\"notificationSqlSessionFactory\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MODULES",
       "type": "List<String>",
-      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING)",
+      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION)",
       "zh": "守卫测试也读这份清单。",
       "module": "shop-store-mybatis"
     },
@@ -62895,6 +63949,7 @@
   "dependencies": {
     "maven": {
       "properties": {
+        "surefire.forkCount": "1",
         "commerce.version": "0.1.0-SNAPSHOT",
         "opskit.version": "0.1.0-SNAPSHOT",
         "archunit.version": "1.3.0",

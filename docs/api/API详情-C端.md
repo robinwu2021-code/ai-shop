@@ -5938,6 +5938,15 @@ C 端点推送进店的回写结果。`counted=false` 不区分原因（对不�
 | `merchantNo` | `string` | 是 | 码所属的商家。一店一码、生成一次落库复用，所以它就是这张码的身份 |
 | `imageBase64` | `string,null` | 是 | PNG 的 base64（不含 `data:` 前缀）。**通道未开启时为 null** —— 端上画一张不带码的海报 |
 
+### StoreBusinessState
+
+营业：营业 / 停业
+
+枚举取值：
+
+- `OPEN`
+- `PAUSED`
+
 ### StoreCard
 
 C 端门店卡片（TDD-C端门店化与门店门户）。**单位是门店，不是主体** —— 同一主体下的几家店各是一张卡，标题是门店名。
@@ -5949,6 +5958,7 @@ C 端门店卡片（TDD-C端门店化与门店门户）。**单位是门店，�
 | `entityNo` | `string` | 是 | 所属主体。资质页、老接口用 |
 | `logo` | `string` | 是 | 品牌标，取主体的；门店没有自己的标。可能为空串 |
 | `status` | [`StoreStatus`](#storestatus) | 是 | READONLY 只会出现在「我的店」里（压淡显示），附近不列 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）；老后端不发，端上按 status 判 |
 | `openNow` | `boolean,null` | 否 | 此刻营业与否。营业时间写得认不出来时为空 —— 端上不画这个标签，不猜 |
 | `openHours` | `string` | 是 | 营业时间文案，店主自填 |
 | `address` | `string` | 是 | 店铺地址 |
@@ -6010,6 +6020,26 @@ C 端门店卡片（TDD-C端门店化与门店门户）。**单位是门店，�
 | `portal` | [`StorePortal`](#storeportal) \| `null` | 否 | 门户的门头（TDD-C端门店化与门店门户）：**这家门店**的名字、状态、评分。 标题读它，不读 `merchant.name`（那是主体名，只在资质页出现）。 按主体号进来、而主体一家门店都没有时为空 —— 端上退回 `merchant`。 |
 | `sibling` | [`StoreSibling`](#storesibling) \| `null` | 否 | 暂停营业时：同主体离这家最近的营业店。营业中、或没有别的店时为空 |
 
+### StoreLifecycle
+
+门店生命周期：待开业 / 在用 / 商家停用 / 已关店（终态）
+
+枚举取值：
+
+- `PENDING_OPEN`
+- `ACTIVE`
+- `DISABLED`
+- `CLOSED`
+
+### StorePauseReason
+
+停业原因：运营 / 主体冻结
+
+枚举取值：
+
+- `OPS`
+- `ENTITY_FROZEN`
+
 ### StorePortal
 
 门户门头
@@ -6056,15 +6086,31 @@ C 端门店卡片（TDD-C端门店化与门店门户）。**单位是门店，�
 | `storeName` | `string` | 是 | 门店名 |
 | `distanceM` | `number,null` | 否 | 两家店之间的距离（米）。任一家没标坐标时为空 |
 
+### StoreState
+
+门店状态三维（09-API设计 §0.4）。凡返回门店的接口都带这一块
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `lifecycle` | [`StoreLifecycle`](#storelifecycle) | 是 | 生命周期 |
+| `businessState` | [`StoreBusinessState`](#storebusinessstate) | 是 | 营业状态 |
+| `pauseReason` | [`StorePauseReason`](#storepausereason) \| `null` | 否 | 停业原因；营业时为空 |
+| `offline` | `boolean` | 是 | 是否被运营强制下线 |
+| `planSuspended` | `boolean` | 是 | 是否被套餐降级压成只读 |
+| `acceptingOrders` | `boolean` | 是 | 能否接新单（读 mch_store.accepting_orders，唯一口径） |
+
 ### StoreStatus
 
-门店状态。READONLY = 已停用（商家自停或方案降级；不再接新单，已有单照常履约）； SUSPENDED = 平台强制下线（只能由平台解除，商家点「启用」无效）。
+门店状态（旧 `status` 字段）。 门店状态三维拆分（TDD-门店状态三维拆分）之后，管理类接口的 `status` = 生命周期 `PENDING_OPEN / ACTIVE / DISABLED / CLOSED`，营业、下线、套餐只读看  {@link  StoreState } ； C 端门户 / 卡片仍给「能不能接单」口径的 `ACTIVE / READONLY`。 `SUSPENDED` 是拆分前的平台强制下线，老后端还会发，保留一版兼容。
 
 枚举取值：
 
 - `ACTIVE`
 - `READONLY`
 - `SUSPENDED`
+- `PENDING_OPEN`
+- `DISABLED`
+- `CLOSED`
 
 ### StoreVisitSource
 

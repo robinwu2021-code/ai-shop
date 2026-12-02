@@ -3800,11 +3800,63 @@ components:
     StoreGovernStatus:
       type: "string"
       enum:
+        - "PENDING_OPEN"
         - "ACTIVE"
+        - "DISABLED"
+        - "CLOSED"
         - "READONLY"
         - "SUSPENDED"
-        - "PENDING_OPEN"
       description: "门店经营状态。三档**不是同一个人在管**，所以不能压成一个 `enabled` 布尔：\n\n- `ACTIVE`    正常营业；\n- `READONLY`  商家自助停用（自己关的，自己能开回来）；\n- `SUSPENDED` 平台强制下线 —— **只有平台解得开**，商家侧的启停对它一律拒绝。\n\n压成布尔的后果是运营看不出「这家店是自己歇业还是被我们压下去的」， 而这两件事该做的动作完全相反。"
+    StoreLifecycle:
+      type: "string"
+      enum:
+        - "PENDING_OPEN"
+        - "ACTIVE"
+        - "DISABLED"
+        - "CLOSED"
+      description: "门店状态三维（TDD-门店状态三维拆分；09-API设计 §0.4）。\n\n拆分之后 `status` = 生命周期（待开业 / 在用 / 商家停用 / 已关店）， 运营停业、强制下线、套餐只读各是一维，「能不能接单」由后端生成列给出，端上不自己算。 上面 `READONLY` / `SUSPENDED` 是拆分前的旧值，老后端还会发，保留一版。"
+    StoreBusinessState:
+      type: "string"
+      enum:
+        - "OPEN"
+        - "PAUSED"
+      description: "营业 / 停业"
+    StorePauseReason:
+      type: "string"
+      enum:
+        - "OPS"
+        - "ENTITY_FROZEN"
+      description: "停业原因：运营 / 主体冻结"
+    StoreState:
+      type: "object"
+      properties:
+        lifecycle:
+          "$ref": "#/components/schemas/StoreLifecycle"
+          description: "生命周期"
+        businessState:
+          "$ref": "#/components/schemas/StoreBusinessState"
+          description: "营业状态"
+        pauseReason:
+          anyOf:
+            - "$ref": "#/components/schemas/StorePauseReason"
+            - type: "null"
+          description: "停业原因；营业时为空"
+        offline:
+          type: "boolean"
+          description: "是否被运营强制下线"
+        planSuspended:
+          type: "boolean"
+          description: "是否被套餐降级压成只读"
+        acceptingOrders:
+          type: "boolean"
+          description: "能否接新单（后端 accepting_orders，唯一口径）"
+      required:
+        - "lifecycle"
+        - "businessState"
+        - "offline"
+        - "planSuspended"
+        - "acceptingOrders"
+      additionalProperties: false
     StoreGovernDetail:
       type: "object"
       properties:
@@ -3852,7 +3904,22 @@ components:
           description: "是否主体的默认门店。默认店承接「没指定门店」的那些流量"
         status:
           "$ref": "#/components/schemas/StoreGovernStatus"
-          description: "经营状态，见  {@link  StoreGovernStatus }"
+          description: "生命周期（旧字段，保留一版），见  {@link  StoreGovernStatus } 。新代码读 `state`"
+        state:
+          anyOf:
+            - "$ref": "#/components/schemas/StoreState"
+            - type: "null"
+          description: "门店状态三维；老后端不发 —— 用 `storeStateOf` 读"
+        offlineViolationNo:
+          type:
+            - "string"
+            - "null"
+          description: "强制下线所挂的违规记录号；未下线为空"
+        pausedAt:
+          type:
+            - "number"
+            - "null"
+          description: "停业时间（epoch 毫秒）；营业时为空"
         businessMode:
           "$ref": "#/components/schemas/BusinessMode"
           description: "自营 / 第三方。决定这家店的钱怎么走、票怎么开"
@@ -12423,7 +12490,7 @@ components:
           description: "子业态码，与行业码共同标识一条配置"
         businessTypeCode:
           type: "string"
-          description: "对应的门店经营类型码"
+          description: "对应的门店经营类型码；恒等于行业码（经营类型即行业，子行业挂在它下面）"
         nameZh:
           type: "string"
           description: "简体中文名称"
@@ -12464,9 +12531,6 @@ components:
         subIndustryCode:
           type: "string"
           description: "子业态码，与行业码共同标识一条配置"
-        businessTypeCode:
-          type: "string"
-          description: "对应的门店经营类型码"
         nameZh:
           type: "string"
           description: "简体中文名称"
@@ -12493,7 +12557,6 @@ components:
           type: "string"
           description: "本次配置变更的审计原因"
       required:
-        - "businessTypeCode"
         - "enabled"
         - "expectedVersion"
         - "industryCode"
@@ -12503,6 +12566,7 @@ components:
         - "sort"
         - "subIndustryCode"
       additionalProperties: false
+      description: "只保存子行业：经营类型由所属上级决定，不另填"
     RuleTexts:
       type: "object"
       properties:
@@ -37356,6 +37420,70 @@ paths:
           required: true
           schema:
             type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/store/business-state":
+    post:
+      operationId: "setStoreBusinessState"
+      summary: "运营让门店停业 / 恢复营业（`POST /ops/store/business-state`，门店号在请求体里（09 §0.6 路径不带编号）），必须写原因"
+      tags:
+        - "store"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/StoreGovern"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/store/close":
+    post:
+      operationId: "closeStore"
+      summary: "关店（`POST /ops/store/close`，门店号在请求体里），终态，门店号不复用"
+      tags:
+        - "store"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/StoreGovern"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
       requestBody:
         required: true
         content:

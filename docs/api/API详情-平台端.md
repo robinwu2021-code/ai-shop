@@ -13159,6 +13159,78 @@ _无字段_
 
 ### store
 
+#### POST `/ops/store/business-state`
+
+运营让门店停业 / 恢复营业（`POST /ops/store/business-state`，门店号在请求体里（09 §0.6 路径不带编号）），必须写原因
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`StoreGovern`](#storegovern)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 门店号 |
+| `name` | `string` | 是 | 门店名 |
+| `address` | `string` | 是 | 门店地址 |
+| `merchantNo` | `string` | 是 | 所属商家主体 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `isDefault` | `boolean` | 是 | 是否主体的默认门店。默认店承接「没指定门店」的那些流量 |
+| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 生命周期（旧字段，保留一版），见  {@link  StoreGovernStatus } 。新代码读 `state` |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维；老后端不发 —— 用 `storeStateOf` 读 |
+| `offlineViolationNo` | `string,null` | 否 | 强制下线所挂的违规记录号；未下线为空 |
+| `pausedAt` | `number,null` | 否 | 停业时间（epoch 毫秒）；营业时为空 |
+| `businessMode` | [`BusinessMode`](#businessmode) | 是 | 自营 / 第三方。决定这家店的钱怎么走、票怎么开 |
+| `payMerchantNo` | `string,null` | 是 | 本店专属收款商户号。 **`null` 不是「没配」，是「用主体默认收款号」** —— 显示成空白会被读成前者。 |
+| `rating` | `number,null` | 是 | 门店评分，**×10 的整数**（85 = 8.5 分）。与主体那几列同口径 |
+| `ratingCount` | `number,null` | 是 | 评价条数。 ⚠️ **0 = 暂无评价，不是 0 分** —— 新店与还没重算过的店都是这个形状。 判空要按**条数**，按分值判会把「没人评过」显示成「0 分」。 |
+| `announcement` | `string` | 是 | 门店公告（走 P-10.1 的机审 + 人审） |
+| `openHours` | `string` | 是 | 营业时间，展示串 |
+| `deliveryRadiusM` | `number` | 是 | 配送半径（米） |
+| `deliveryMinOrderMinor` | `number` | 是 | 起送价（分） |
+| `deliveryFeeMinor` | `number` | 是 | 配送费（分） |
+| `deliveryFreeThresholdMinor` | `number` | 是 | 免配送费门槛（分） |
+
+
+#### POST `/ops/store/close`
+
+关店（`POST /ops/store/close`，门店号在请求体里），终态，门店号不复用
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`StoreGovern`](#storegovern)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 门店号 |
+| `name` | `string` | 是 | 门店名 |
+| `address` | `string` | 是 | 门店地址 |
+| `merchantNo` | `string` | 是 | 所属商家主体 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `isDefault` | `boolean` | 是 | 是否主体的默认门店。默认店承接「没指定门店」的那些流量 |
+| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 生命周期（旧字段，保留一版），见  {@link  StoreGovernStatus } 。新代码读 `state` |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维；老后端不发 —— 用 `storeStateOf` 读 |
+| `offlineViolationNo` | `string,null` | 否 | 强制下线所挂的违规记录号；未下线为空 |
+| `pausedAt` | `number,null` | 否 | 停业时间（epoch 毫秒）；营业时为空 |
+| `businessMode` | [`BusinessMode`](#businessmode) | 是 | 自营 / 第三方。决定这家店的钱怎么走、票怎么开 |
+| `payMerchantNo` | `string,null` | 是 | 本店专属收款商户号。 **`null` 不是「没配」，是「用主体默认收款号」** —— 显示成空白会被读成前者。 |
+| `rating` | `number,null` | 是 | 门店评分，**×10 的整数**（85 = 8.5 分）。与主体那几列同口径 |
+| `ratingCount` | `number,null` | 是 | 评价条数。 ⚠️ **0 = 暂无评价，不是 0 分** —— 新店与还没重算过的店都是这个形状。 判空要按**条数**，按分值判会把「没人评过」显示成「0 分」。 |
+| `announcement` | `string` | 是 | 门店公告（走 P-10.1 的机审 + 人审） |
+| `openHours` | `string` | 是 | 营业时间，展示串 |
+| `deliveryRadiusM` | `number` | 是 | 配送半径（米） |
+| `deliveryMinOrderMinor` | `number` | 是 | 起送价（分） |
+| `deliveryFeeMinor` | `number` | 是 | 配送费（分） |
+| `deliveryFreeThresholdMinor` | `number` | 是 | 免配送费门槛（分） |
+
+
 #### GET `/ops/stores`
 
 跨主体门店检索
@@ -13359,7 +13431,10 @@ _无字段_
 | `merchantNo` | `string` | 是 | 所属商家主体 |
 | `merchantName` | `string` | 是 | 商家名快照 |
 | `isDefault` | `boolean` | 是 | 是否主体的默认门店。默认店承接「没指定门店」的那些流量 |
-| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 经营状态，见  {@link  StoreGovernStatus } |
+| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 生命周期（旧字段，保留一版），见  {@link  StoreGovernStatus } 。新代码读 `state` |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维；老后端不发 —— 用 `storeStateOf` 读 |
+| `offlineViolationNo` | `string,null` | 否 | 强制下线所挂的违规记录号；未下线为空 |
+| `pausedAt` | `number,null` | 否 | 停业时间（epoch 毫秒）；营业时为空 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 是 | 自营 / 第三方。决定这家店的钱怎么走、票怎么开 |
 | `payMerchantNo` | `string,null` | 是 | 本店专属收款商户号。 **`null` 不是「没配」，是「用主体默认收款号」** —— 显示成空白会被读成前者。 |
 | `rating` | `number,null` | 是 | 门店评分，**×10 的整数**（85 = 8.5 分）。与主体那几列同口径 |
@@ -14314,7 +14389,7 @@ _无字段_
 |---|---|:---:|---|
 | `industryCode` | `string` | 是 | 行业码 |
 | `subIndustryCode` | `string` | 是 | 子业态码，与行业码共同标识一条配置 |
-| `businessTypeCode` | `string` | 是 | 对应的门店经营类型码 |
+| `businessTypeCode` | `string` | 是 | 对应的门店经营类型码；恒等于行业码（经营类型即行业，子行业挂在它下面） |
 | `nameZh` | `string` | 是 | 简体中文名称 |
 | `nameTw` | `string` | 是 | 繁体中文名称 |
 | `nameEn` | `string,null` | 否 | 英文名称；未配置时为空 |
@@ -20405,6 +20480,15 @@ REJECTED 不是终态：商家改完可以重新提审。
 - `PASSED`
 - `REJECTED`
 
+### StoreBusinessState
+
+营业 / 停业
+
+枚举取值：
+
+- `OPEN`
+- `PAUSED`
+
 ### StoreFulfillmentRow
 
 门店送货方式（方案 v4，P0 只读）：每店四路开关的快照。 channel 值域 = STORE_PICKUP / NEIGHBOR_PICKUP / MERCHANT_DELIVERY / EXPRESS。
@@ -20438,7 +20522,10 @@ REJECTED 不是终态：商家改完可以重新提审。
 | `merchantNo` | `string` | 是 | 所属商家主体 |
 | `merchantName` | `string` | 是 | 商家名快照 |
 | `isDefault` | `boolean` | 是 | 是否主体的默认门店。默认店承接「没指定门店」的那些流量 |
-| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 经营状态，见  {@link  StoreGovernStatus } |
+| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 生命周期（旧字段，保留一版），见  {@link  StoreGovernStatus } 。新代码读 `state` |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维；老后端不发 —— 用 `storeStateOf` 读 |
+| `offlineViolationNo` | `string,null` | 否 | 强制下线所挂的违规记录号；未下线为空 |
+| `pausedAt` | `number,null` | 否 | 停业时间（epoch 毫秒）；营业时为空 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 是 | 自营 / 第三方。决定这家店的钱怎么走、票怎么开 |
 | `payMerchantNo` | `string,null` | 是 | 本店专属收款商户号。 **`null` 不是「没配」，是「用主体默认收款号」** —— 显示成空白会被读成前者。 |
 | `rating` | `number,null` | 是 | 门店评分，**×10 的整数**（85 = 8.5 分）。与主体那几列同口径 |
@@ -20467,10 +20554,12 @@ REJECTED 不是终态：商家改完可以重新提审。
 
 枚举取值：
 
+- `PENDING_OPEN`
 - `ACTIVE`
+- `DISABLED`
+- `CLOSED`
 - `READONLY`
 - `SUSPENDED`
-- `PENDING_OPEN`
 
 ### StoreIndustry
 
@@ -20480,13 +20569,24 @@ REJECTED 不是终态：商家改完可以重新提审。
 |---|---|:---:|---|
 | `industryCode` | `string` | 是 | 行业码 |
 | `subIndustryCode` | `string` | 是 | 子业态码，与行业码共同标识一条配置 |
-| `businessTypeCode` | `string` | 是 | 对应的门店经营类型码 |
+| `businessTypeCode` | `string` | 是 | 对应的门店经营类型码；恒等于行业码（经营类型即行业，子行业挂在它下面） |
 | `nameZh` | `string` | 是 | 简体中文名称 |
 | `nameTw` | `string` | 是 | 繁体中文名称 |
 | `nameEn` | `string,null` | 否 | 英文名称；未配置时为空 |
 | `sort` | `number` | 是 | 展示顺序，数值越小越靠前 |
 | `enabled` | `boolean` | 是 | 是否允许建店时选择此项 |
 | `version` | `number` | 是 | 当前配置版本，修改时带回 expectedVersion |
+
+### StoreLifecycle
+
+门店状态三维（TDD-门店状态三维拆分；09-API设计 §0.4）。 拆分之后 `status` = 生命周期（待开业 / 在用 / 商家停用 / 已关店）， 运营停业、强制下线、套餐只读各是一维，「能不能接单」由后端生成列给出，端上不自己算。 上面 `READONLY` / `SUSPENDED` 是拆分前的旧值，老后端还会发，保留一版。
+
+枚举取值：
+
+- `PENDING_OPEN`
+- `ACTIVE`
+- `DISABLED`
+- `CLOSED`
 
 ### StoreMode
 
@@ -20546,6 +20646,15 @@ REJECTED 不是终态：商家改完可以重新提审。
 | `submittedAt` | `string` | 是 | 提审时间 |
 | `reason` | `string` | 否 | 驳回原因：**原样出现在商家 B 端**，所以驳回必须填 |
 
+### StorePauseReason
+
+停业原因：运营 / 主体冻结
+
+枚举取值：
+
+- `OPS`
+- `ENTITY_FROZEN`
+
 ### StoreQrcode
 
 店铺码批量生成与导出（P-10.1.3，供 BD 地推）。
@@ -20577,6 +20686,17 @@ REJECTED 不是终态：商家改完可以重新提审。
 | `avgOrderValue` | `number` | 是 | 平均订单金额，最小货币单位 |
 | `refundedCount` | `number` | 是 | 已退款订单数量 |
 | `refundedRate` | `number` | 是 | 退款率 0–1。分母是总成交单数（在售的 + 已退的） |
+
+### StoreState
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `lifecycle` | [`StoreLifecycle`](#storelifecycle) | 是 | 生命周期 |
+| `businessState` | [`StoreBusinessState`](#storebusinessstate) | 是 | 营业状态 |
+| `pauseReason` | [`StorePauseReason`](#storepausereason) \| `null` | 否 | 停业原因；营业时为空 |
+| `offline` | `boolean` | 是 | 是否被运营强制下线 |
+| `planSuspended` | `boolean` | 是 | 是否被套餐降级压成只读 |
+| `acceptingOrders` | `boolean` | 是 | 能否接新单（后端 accepting_orders，唯一口径） |
 
 ### StoreStats
 

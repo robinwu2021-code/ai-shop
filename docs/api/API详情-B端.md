@@ -752,6 +752,207 @@
 类型：[`AutomationSession`](#automationsession)
 
 
+### brand
+
+#### GET `/biz/brand`
+
+品牌详情（brandNo 走查询串）　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `brandNo` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`Brand`](#brand)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `canPrepareFinance` | `boolean` | 否 | Whether the authenticated operator may prepare financial permissions for this resource. |
+| `canManageLegacy` | `boolean` | 否 | Whether the operator retains management access to legacy resources. |
+| `canConfigureBrand` | `boolean` | 否 | Whether the operator may configure the resource's brand binding. |
+| `resourceType` | `string` | 否 | Business resource category used to resolve resourceNo and enforce authorization. |
+| `resourceNo` | `string` | 否 | Business identifier of the resource covered by the capability grant. |
+| `name` | `string` | 是 | Human-readable name displayed for this business resource. |
+| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
+| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
+| `brandNo` | `string` | 是 | Brand identifier; null when the scope has no brand binding. |
+| `entityNo` | `string` | 否 | Operating entity identifier; authorization remains server-derived. |
+| `storeNo` | `string` | 否 | Store identifier scoping the requested operation or returned business record. |
+| `scopeRevision` | `number` | 是 | Current revision of the resource's management-scope bindings. |
+| `storedValueStatus` | `string` | 否 | Server-owned stored-value activation state of this brand. |
+| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
+| `logo` | `string` | 否 | Brand logo URL; null clears the configured logo. |
+| `storeCount` | `number` | 否 | Number of stores currently bound to this brand. |
+| `createdAt` | `string` | 否 | Resource creation time returned by the server. |
+| `updatedAt` | `string` | 否 | Time the resource was last updated; null when it has never changed. |
+| `createdByLabel` | `string` | 否 | Display label of the operator who created the resource. |
+| `updatedByLabel` | `string` | 否 | Display label of the operator who last updated the resource. |
+| `actions` | `string`\[\] | 否 | Actions currently permitted by the server for this resource. |
+
+
+#### PUT `/biz/brand`
+
+修改品牌（brandNo 走请求体）　🔒
+
+**入参**
+
+请求体：[`ManagementBrandEditReq`](#managementbrandeditreq)
+
+**出参**（`data`）
+
+类型：[`Brand`](#brand)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `canPrepareFinance` | `boolean` | 否 | Whether the authenticated operator may prepare financial permissions for this resource. |
+| `canManageLegacy` | `boolean` | 否 | Whether the operator retains management access to legacy resources. |
+| `canConfigureBrand` | `boolean` | 否 | Whether the operator may configure the resource's brand binding. |
+| `resourceType` | `string` | 否 | Business resource category used to resolve resourceNo and enforce authorization. |
+| `resourceNo` | `string` | 否 | Business identifier of the resource covered by the capability grant. |
+| `name` | `string` | 是 | Human-readable name displayed for this business resource. |
+| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
+| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
+| `brandNo` | `string` | 是 | Brand identifier; null when the scope has no brand binding. |
+| `entityNo` | `string` | 否 | Operating entity identifier; authorization remains server-derived. |
+| `storeNo` | `string` | 否 | Store identifier scoping the requested operation or returned business record. |
+| `scopeRevision` | `number` | 是 | Current revision of the resource's management-scope bindings. |
+| `storedValueStatus` | `string` | 否 | Server-owned stored-value activation state of this brand. |
+| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
+| `logo` | `string` | 否 | Brand logo URL; null clears the configured logo. |
+| `storeCount` | `number` | 否 | Number of stores currently bound to this brand. |
+| `createdAt` | `string` | 否 | Resource creation time returned by the server. |
+| `updatedAt` | `string` | 否 | Time the resource was last updated; null when it has never changed. |
+| `createdByLabel` | `string` | 否 | Display label of the operator who created the resource. |
+| `updatedByLabel` | `string` | 否 | Display label of the operator who last updated the resource. |
+| `actions` | `string`\[\] | 否 | Actions currently permitted by the server for this resource. |
+
+
+#### GET `/biz/brand/audit-events`
+
+品牌操作记录　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `cursor` | query | `string` | 否 | — |
+| `size` | query | `number` | 否 | 每页条数 |
+| `brandNo` | query | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：[`ManagementAuditPage`](#managementauditpage)
+
+_无字段_
+
+
+#### POST `/biz/brand/status-changes`
+
+品牌启停　🔒
+
+**入参**
+
+请求体：[`ManagementBrandStatusReq`](#managementbrandstatusreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `brandNo` | `string` | 是 | Brand identifier; scope identifiers go in the query string or body, never the path. |
+| `targetStatus` | `ACTIVE` \| `INACTIVE` | 是 | Requested lifecycle state; server checks permitted transitions. |
+| `expectedRevision` | `number` | 是 | Previously observed resource revision; stale writes are rejected. |
+| `reason` | `string` | 是 | Business reason recorded for the operation, rejection or manual recovery. |
+
+**出参**（`data`）
+
+类型：[`Brand`](#brand)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `canPrepareFinance` | `boolean` | 否 | Whether the authenticated operator may prepare financial permissions for this resource. |
+| `canManageLegacy` | `boolean` | 否 | Whether the operator retains management access to legacy resources. |
+| `canConfigureBrand` | `boolean` | 否 | Whether the operator may configure the resource's brand binding. |
+| `resourceType` | `string` | 否 | Business resource category used to resolve resourceNo and enforce authorization. |
+| `resourceNo` | `string` | 否 | Business identifier of the resource covered by the capability grant. |
+| `name` | `string` | 是 | Human-readable name displayed for this business resource. |
+| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
+| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
+| `brandNo` | `string` | 是 | Brand identifier; null when the scope has no brand binding. |
+| `entityNo` | `string` | 否 | Operating entity identifier; authorization remains server-derived. |
+| `storeNo` | `string` | 否 | Store identifier scoping the requested operation or returned business record. |
+| `scopeRevision` | `number` | 是 | Current revision of the resource's management-scope bindings. |
+| `storedValueStatus` | `string` | 否 | Server-owned stored-value activation state of this brand. |
+| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
+| `logo` | `string` | 否 | Brand logo URL; null clears the configured logo. |
+| `storeCount` | `number` | 否 | Number of stores currently bound to this brand. |
+| `createdAt` | `string` | 否 | Resource creation time returned by the server. |
+| `updatedAt` | `string` | 否 | Time the resource was last updated; null when it has never changed. |
+| `createdByLabel` | `string` | 否 | Display label of the operator who created the resource. |
+| `updatedByLabel` | `string` | 否 | Display label of the operator who last updated the resource. |
+| `actions` | `string`\[\] | 否 | Actions currently permitted by the server for this resource. |
+
+
+### brands
+
+#### GET `/biz/brands`
+
+品牌列表　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `cursor` | query | `string` | 否 | — |
+| `size` | query | `number` | 否 | 每页条数 |
+| `managementNo` | query | `string` | 是 | — |
+| `status` | query | `string` | 否 | 状态筛选，取值见对应枚举 |
+| `keyword` | query | `string` | 否 | 搜索关键词 |
+
+**出参**（`data`）
+
+类型：[`ManagementBrandPage`](#managementbrandpage)
+
+_无字段_
+
+
+#### POST `/biz/brands`
+
+创建品牌　🔒
+
+**入参**
+
+请求体：[`ManagementBrandCreateReq`](#managementbrandcreatereq)
+
+**出参**（`data`）
+
+类型：[`Brand`](#brand)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `canPrepareFinance` | `boolean` | 否 | Whether the authenticated operator may prepare financial permissions for this resource. |
+| `canManageLegacy` | `boolean` | 否 | Whether the operator retains management access to legacy resources. |
+| `canConfigureBrand` | `boolean` | 否 | Whether the operator may configure the resource's brand binding. |
+| `resourceType` | `string` | 否 | Business resource category used to resolve resourceNo and enforce authorization. |
+| `resourceNo` | `string` | 否 | Business identifier of the resource covered by the capability grant. |
+| `name` | `string` | 是 | Human-readable name displayed for this business resource. |
+| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
+| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
+| `brandNo` | `string` | 是 | Brand identifier; null when the scope has no brand binding. |
+| `entityNo` | `string` | 否 | Operating entity identifier; authorization remains server-derived. |
+| `storeNo` | `string` | 否 | Store identifier scoping the requested operation or returned business record. |
+| `scopeRevision` | `number` | 是 | Current revision of the resource's management-scope bindings. |
+| `storedValueStatus` | `string` | 否 | Server-owned stored-value activation state of this brand. |
+| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
+| `logo` | `string` | 否 | Brand logo URL; null clears the configured logo. |
+| `storeCount` | `number` | 否 | Number of stores currently bound to this brand. |
+| `createdAt` | `string` | 否 | Resource creation time returned by the server. |
+| `updatedAt` | `string` | 否 | Time the resource was last updated; null when it has never changed. |
+| `createdByLabel` | `string` | 否 | Display label of the operator who created the resource. |
+| `updatedByLabel` | `string` | 否 | Display label of the operator who last updated the resource. |
+| `actions` | `string`\[\] | 否 | Actions currently permitted by the server for this resource. |
+
+
 ### campaign
 
 #### GET `/biz/campaign`
@@ -854,6 +1055,29 @@ _无字段_
 **出参**（`data`）
 
 类型：[`Category`](#category)\[\]
+
+
+### chains
+
+#### GET `/biz/chains`
+
+连锁列表　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `cursor` | query | `string` | 否 | — |
+| `size` | query | `number` | 否 | 每页条数 |
+| `managementNo` | query | `string` | 是 | — |
+| `status` | query | `string` | 否 | 状态筛选，取值见对应枚举 |
+| `keyword` | query | `string` | 否 | 搜索关键词 |
+
+**出参**（`data`）
+
+类型：[`ManagementChainPage`](#managementchainpage)
+
+_无字段_
 
 
 ### communities
@@ -3849,229 +4073,6 @@ _无字段_
 
 
 ### management
-
-#### GET `/biz/management/brands`
-
-品牌列表　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `cursor` | query | `string` | 否 | — |
-| `size` | query | `number` | 否 | 每页条数 |
-| `managementNo` | query | `string` | 是 | — |
-| `status` | query | `string` | 否 | 状态筛选，取值见对应枚举 |
-| `keyword` | query | `string` | 否 | 搜索关键词 |
-
-**出参**（`data`）
-
-类型：[`ManagementBrandPage`](#managementbrandpage)
-
-_无字段_
-
-
-#### POST `/biz/management/brands`
-
-创建品牌　🔒
-
-**入参**
-
-请求体：[`ManagementBrandCreateReq`](#managementbrandcreatereq)
-
-**出参**（`data`）
-
-类型：[`Brand`](#brand)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `canPrepareFinance` | `boolean` | 否 | Whether the authenticated operator may prepare financial permissions for this resource. |
-| `canManageLegacy` | `boolean` | 否 | Whether the operator retains management access to legacy resources. |
-| `canConfigureBrand` | `boolean` | 否 | Whether the operator may configure the resource's brand binding. |
-| `resourceType` | `string` | 否 | Business resource category used to resolve resourceNo and enforce authorization. |
-| `resourceNo` | `string` | 否 | Business identifier of the resource covered by the capability grant. |
-| `name` | `string` | 是 | Human-readable name displayed for this business resource. |
-| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
-| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
-| `brandNo` | `string` | 是 | Brand identifier; null when the scope has no brand binding. |
-| `entityNo` | `string` | 否 | Operating entity identifier; authorization remains server-derived. |
-| `storeNo` | `string` | 否 | Store identifier scoping the requested operation or returned business record. |
-| `scopeRevision` | `number` | 是 | Current revision of the resource's management-scope bindings. |
-| `storedValueStatus` | `string` | 否 | Server-owned stored-value activation state of this brand. |
-| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
-| `logo` | `string` | 否 | Brand logo URL; null clears the configured logo. |
-| `storeCount` | `number` | 否 | Number of stores currently bound to this brand. |
-| `createdAt` | `string` | 否 | Resource creation time returned by the server. |
-| `updatedAt` | `string` | 否 | Time the resource was last updated; null when it has never changed. |
-| `createdByLabel` | `string` | 否 | Display label of the operator who created the resource. |
-| `updatedByLabel` | `string` | 否 | Display label of the operator who last updated the resource. |
-| `actions` | `string`\[\] | 否 | Actions currently permitted by the server for this resource. |
-
-
-#### GET `/biz/management/brands/{b}`
-
-品牌详情　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `b` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`Brand`](#brand)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `canPrepareFinance` | `boolean` | 否 | Whether the authenticated operator may prepare financial permissions for this resource. |
-| `canManageLegacy` | `boolean` | 否 | Whether the operator retains management access to legacy resources. |
-| `canConfigureBrand` | `boolean` | 否 | Whether the operator may configure the resource's brand binding. |
-| `resourceType` | `string` | 否 | Business resource category used to resolve resourceNo and enforce authorization. |
-| `resourceNo` | `string` | 否 | Business identifier of the resource covered by the capability grant. |
-| `name` | `string` | 是 | Human-readable name displayed for this business resource. |
-| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
-| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
-| `brandNo` | `string` | 是 | Brand identifier; null when the scope has no brand binding. |
-| `entityNo` | `string` | 否 | Operating entity identifier; authorization remains server-derived. |
-| `storeNo` | `string` | 否 | Store identifier scoping the requested operation or returned business record. |
-| `scopeRevision` | `number` | 是 | Current revision of the resource's management-scope bindings. |
-| `storedValueStatus` | `string` | 否 | Server-owned stored-value activation state of this brand. |
-| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
-| `logo` | `string` | 否 | Brand logo URL; null clears the configured logo. |
-| `storeCount` | `number` | 否 | Number of stores currently bound to this brand. |
-| `createdAt` | `string` | 否 | Resource creation time returned by the server. |
-| `updatedAt` | `string` | 否 | Time the resource was last updated; null when it has never changed. |
-| `createdByLabel` | `string` | 否 | Display label of the operator who created the resource. |
-| `updatedByLabel` | `string` | 否 | Display label of the operator who last updated the resource. |
-| `actions` | `string`\[\] | 否 | Actions currently permitted by the server for this resource. |
-
-
-#### PUT `/biz/management/brands/{b}`
-
-修改品牌　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `b` | path | `string` | 是 | — |
-
-请求体：[`ManagementBrandEditReq`](#managementbrandeditreq)
-
-**出参**（`data`）
-
-类型：[`Brand`](#brand)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `canPrepareFinance` | `boolean` | 否 | Whether the authenticated operator may prepare financial permissions for this resource. |
-| `canManageLegacy` | `boolean` | 否 | Whether the operator retains management access to legacy resources. |
-| `canConfigureBrand` | `boolean` | 否 | Whether the operator may configure the resource's brand binding. |
-| `resourceType` | `string` | 否 | Business resource category used to resolve resourceNo and enforce authorization. |
-| `resourceNo` | `string` | 否 | Business identifier of the resource covered by the capability grant. |
-| `name` | `string` | 是 | Human-readable name displayed for this business resource. |
-| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
-| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
-| `brandNo` | `string` | 是 | Brand identifier; null when the scope has no brand binding. |
-| `entityNo` | `string` | 否 | Operating entity identifier; authorization remains server-derived. |
-| `storeNo` | `string` | 否 | Store identifier scoping the requested operation or returned business record. |
-| `scopeRevision` | `number` | 是 | Current revision of the resource's management-scope bindings. |
-| `storedValueStatus` | `string` | 否 | Server-owned stored-value activation state of this brand. |
-| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
-| `logo` | `string` | 否 | Brand logo URL; null clears the configured logo. |
-| `storeCount` | `number` | 否 | Number of stores currently bound to this brand. |
-| `createdAt` | `string` | 否 | Resource creation time returned by the server. |
-| `updatedAt` | `string` | 否 | Time the resource was last updated; null when it has never changed. |
-| `createdByLabel` | `string` | 否 | Display label of the operator who created the resource. |
-| `updatedByLabel` | `string` | 否 | Display label of the operator who last updated the resource. |
-| `actions` | `string`\[\] | 否 | Actions currently permitted by the server for this resource. |
-
-
-#### GET `/biz/management/brands/{b}/audit-events`
-
-品牌操作记录　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `b` | path | `string` | 是 | — |
-| `cursor` | query | `string` | 否 | — |
-| `size` | query | `number` | 否 | 每页条数 |
-
-**出参**（`data`）
-
-类型：[`ManagementAuditPage`](#managementauditpage)
-
-_无字段_
-
-
-#### POST `/biz/management/brands/{b}/status-changes`
-
-品牌启停　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `b` | path | `string` | 是 | — |
-
-请求体：[`ManagementBrandStatusReq`](#managementbrandstatusreq)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `targetStatus` | `ACTIVE` \| `INACTIVE` | 是 | Requested lifecycle state; server checks permitted transitions. |
-| `expectedRevision` | `number` | 是 | Previously observed resource revision; stale writes are rejected. |
-| `reason` | `string` | 是 | Business reason recorded for the operation, rejection or manual recovery. |
-
-**出参**（`data`）
-
-类型：[`Brand`](#brand)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `canPrepareFinance` | `boolean` | 否 | Whether the authenticated operator may prepare financial permissions for this resource. |
-| `canManageLegacy` | `boolean` | 否 | Whether the operator retains management access to legacy resources. |
-| `canConfigureBrand` | `boolean` | 否 | Whether the operator may configure the resource's brand binding. |
-| `resourceType` | `string` | 否 | Business resource category used to resolve resourceNo and enforce authorization. |
-| `resourceNo` | `string` | 否 | Business identifier of the resource covered by the capability grant. |
-| `name` | `string` | 是 | Human-readable name displayed for this business resource. |
-| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
-| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
-| `brandNo` | `string` | 是 | Brand identifier; null when the scope has no brand binding. |
-| `entityNo` | `string` | 否 | Operating entity identifier; authorization remains server-derived. |
-| `storeNo` | `string` | 否 | Store identifier scoping the requested operation or returned business record. |
-| `scopeRevision` | `number` | 是 | Current revision of the resource's management-scope bindings. |
-| `storedValueStatus` | `string` | 否 | Server-owned stored-value activation state of this brand. |
-| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
-| `logo` | `string` | 否 | Brand logo URL; null clears the configured logo. |
-| `storeCount` | `number` | 否 | Number of stores currently bound to this brand. |
-| `createdAt` | `string` | 否 | Resource creation time returned by the server. |
-| `updatedAt` | `string` | 否 | Time the resource was last updated; null when it has never changed. |
-| `createdByLabel` | `string` | 否 | Display label of the operator who created the resource. |
-| `updatedByLabel` | `string` | 否 | Display label of the operator who last updated the resource. |
-| `actions` | `string`\[\] | 否 | Actions currently permitted by the server for this resource. |
-
-
-#### GET `/biz/management/brands/{b}/stores`
-
-品牌门店　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `b` | path | `string` | 是 | — |
-| `cursor` | query | `string` | 否 | — |
-| `size` | query | `number` | 否 | 每页条数 |
-
-**出参**（`data`）
-
-类型：[`ManagementResourcePage`](#managementresourcepage)
-
-_无字段_
-
 
 #### POST `/biz/management/brands/{brandNo}/stored-value/issuer/activation`
 
@@ -10133,6 +10134,7 @@ App 外收款合计　🔒
 | `status` | [`StoreStatus`](#storestatus) \| `null` | 否 | 门店状态（只读）：`ACTIVE` 营业中 / `READONLY` 已停用（不接新单，已有单照常履约）。 商家自停与方案压店都是 `READONLY`，**靠同一次读出的 `planSuspended` 区分**。 |
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
 
 
 #### POST `/biz/store`
@@ -10174,6 +10176,7 @@ _无字段_
 | `status` | [`StoreStatus`](#storestatus) \| `null` | 否 | 门店状态（只读）：`ACTIVE` 营业中 / `READONLY` 已停用（不接新单，已有单照常履约）。 商家自停与方案压店都是 `READONLY`，**靠同一次读出的 `planSuspended` 区分**。 |
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
 
 
 #### GET `/biz/store/{storeNo}/categories`
@@ -10242,6 +10245,7 @@ _无字段_
 | `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
 | `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
 | `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
@@ -10381,6 +10385,7 @@ _无字段_
 | `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
 | `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
 | `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
@@ -10432,6 +10437,7 @@ _无字段_
 | `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
 | `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
 | `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
@@ -10557,6 +10563,7 @@ _无字段_
 | `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
 | `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
 | `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
@@ -10573,11 +10580,11 @@ _无字段_
 |---|---|---|:---:|---|
 | `storeNo` | path | `string` | 是 | — |
 
-请求体：[`SetActiveReq`](#setactivereq)
+请求体：[`SetStoreLifecycleReq`](#setstorelifecyclereq)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `active` | `boolean` | 是 | true 启用 / false 停用 |
+| `lifecycle` | [`StoreLifecycle`](#storelifecycle) | 是 | 只收 ACTIVE 启用 / DISABLED 停用；PENDING_OPEN、CLOSED 后端拒 |
 
 **出参**（`data`）
 
@@ -10605,6 +10612,7 @@ _无字段_
 | `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
 | `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
 | `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
@@ -10933,6 +10941,7 @@ _无字段_
 | `status` | [`StoreStatus`](#storestatus) \| `null` | 否 | 门店状态（只读）：`ACTIVE` 营业中 / `READONLY` 已停用（不接新单，已有单照常履约）。 商家自停与方案压店都是 `READONLY`，**靠同一次读出的 `planSuspended` 区分**。 |
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
 
 
 #### POST `/biz/store/announcement/recent/remove`
@@ -10970,6 +10979,70 @@ _无字段_
 | `status` | [`StoreStatus`](#storestatus) \| `null` | 否 | 门店状态（只读）：`ACTIVE` 营业中 / `READONLY` 已停用（不接新单，已有单照常履约）。 商家自停与方案压店都是 `READONLY`，**靠同一次读出的 `planSuspended` 区分**。 |
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+
+
+#### POST `/biz/store/chain-changes`
+
+门店入退换连锁（校验通过当场生效）　🔒
+
+**入参**
+
+请求体：[`ManagementChainChangeSubmitReq`](#managementchainchangesubmitreq)
+
+**出参**（`data`）
+
+类型：[`BrandChange`](#brandchange)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `changeNo` | `string,null` | 是 | Identifier of the applied brand/store binding change; null when not applied. |
+| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
+| `storeNo` | `string` | 是 | Store identifier scoping the requested operation or returned business record. |
+| `fromBrandNo` | `string` | 否 | Previous brand identifier; absent when the store was unbranded. |
+| `toBrandNo` | `string` | 否 | Destination brand identifier; null removes the store's brand binding. |
+| `bindingNo` | `string,null` | 否 | New binding created by the change; null when leaving or not applied. |
+| `applied` | `boolean` | 是 | Whether the change has been applied to the store's current binding. |
+| `admissionBasis` | `string,null` | 否 | Why the store was admitted to the chain (ENTITLEMENT or LEGACY); null when leaving. |
+| `blockers` | `string`\[\] | 是 | Server-provided reasons preventing the requested operation. |
+
+
+#### POST `/biz/store/chain-changes/check`
+
+门店入退换连锁影响检查（门店取 X-Store-No）　🔒
+
+**入参**
+
+请求体：[`ManagementChainCheckReq`](#managementchaincheckreq)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `action` | `JOIN` \| `LEAVE` \| `SWITCH` | 是 | JOIN a chain, SWITCH to another chain, or LEAVE the current one. |
+| `chainNo` | `string,null` | 否 | Destination chain identifier; omitted when leaving. |
+
+**出参**（`data`）
+
+类型：[`BrandImpact`](#brandimpact)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `allowed` | `boolean` | 是 | Whether the server permits this operation after checking all constraints. |
+| `blockers` | `string`\[\] | 是 | Server-provided reasons preventing the requested operation. |
+| `checkToken` | `string` | 是 | Server-issued token binding submission to the validated change preview. |
+| `storeVersion` | `number` | 是 | Store revision validated by the impact check. |
+| `bindingRevision` | `number` | 是 | Expected revision of the existing brand/store binding. |
+| `fromRevision` | `number,null` | 是 | Revision of the source brand validated by the impact check. |
+| `toRevision` | `number,null` | 是 | Scope revision of the destination brand validated by the impact check, or null when leaving a brand. |
+| `admission` | `object`（见下） | 否 | Chain admission: joining a brand needs the store's END_CHAIN entitlement; basis is null when not admitted. |
+| `nextAction` | `BUY` \| `null` | 否 | BUY when the store must purchase the chain entitlement in the mall first. |
+
+`admission` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `required` | `string` | 是 | — |
+| `basis` | `ENTITLEMENT` \| `LEGACY` \| `null` | 是 | — |
+| `entitledUntil` | `number,null` | 是 | — |
 
 
 #### POST `/biz/store/create`
@@ -11013,6 +11086,7 @@ _无字段_
 | `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
 | `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
 | `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
@@ -11787,77 +11861,6 @@ mSvStoreSummary　🔒
 |---|---|:---:|---|
 | `from` | `string` | 是 | — |
 | `to` | `string` | 是 | — |
-
-
-#### POST `/biz/stores/{s}/brand-changes`
-
-品牌变更（校验通过当场生效）　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `s` | path | `string` | 是 | — |
-
-请求体：[`ManagementBrandChangeSubmitReq`](#managementbrandchangesubmitreq)
-
-**出参**（`data`）
-
-类型：[`BrandChange`](#brandchange)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `changeNo` | `string,null` | 是 | Identifier of the applied brand/store binding change; null when not applied. |
-| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
-| `storeNo` | `string` | 是 | Store identifier scoping the requested operation or returned business record. |
-| `fromBrandNo` | `string` | 否 | Previous brand identifier; absent when the store was unbranded. |
-| `toBrandNo` | `string` | 否 | Destination brand identifier; null removes the store's brand binding. |
-| `bindingNo` | `string,null` | 否 | New binding created by the change; null when leaving or not applied. |
-| `applied` | `boolean` | 是 | Whether the change has been applied to the store's current binding. |
-| `admissionBasis` | `string,null` | 否 | Why the store was admitted to the chain (ENTITLEMENT or LEGACY); null when leaving. |
-| `blockers` | `string`\[\] | 是 | Server-provided reasons preventing the requested operation. |
-
-
-#### POST `/biz/stores/{s}/brand-changes/check`
-
-品牌变更影响检查　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `s` | path | `string` | 是 | — |
-
-请求体：[`ManagementBrandCheckReq`](#managementbrandcheckreq)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
-| `toBrandNo` | `string,null` | 是 | Destination brand identifier; null removes the store's brand binding. |
-
-**出参**（`data`）
-
-类型：[`BrandImpact`](#brandimpact)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `allowed` | `boolean` | 是 | Whether the server permits this operation after checking all constraints. |
-| `blockers` | `string`\[\] | 是 | Server-provided reasons preventing the requested operation. |
-| `checkToken` | `string` | 是 | Server-issued token binding submission to the validated change preview. |
-| `storeVersion` | `number` | 是 | Store revision validated by the impact check. |
-| `bindingRevision` | `number` | 是 | Expected revision of the existing brand/store binding. |
-| `fromRevision` | `number,null` | 是 | Revision of the source brand validated by the impact check. |
-| `toRevision` | `number,null` | 是 | Scope revision of the destination brand validated by the impact check, or null when leaving a brand. |
-| `admission` | `object`（见下） | 否 | Chain admission: joining a brand needs the store's END_CHAIN entitlement; basis is null when not admitted. |
-| `nextAction` | `BUY` \| `null` | 否 | BUY when the store must purchase the chain entitlement in the mall first. |
-
-`admission` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `required` | `string` | 是 | — |
-| `basis` | `ENTITLEMENT` \| `LEGACY` \| `null` | 是 | — |
-| `entitledUntil` | `number,null` | 是 | — |
 
 
 #### GET `/biz/stores/{s}/operating-context`
@@ -13703,6 +13706,27 @@ Result of a brand change: applied at once when checks pass (no approval step).
 | `validTo` | `string,null` | 是 | 有效期止。`YYYY-MM-DD`，或字面量 `长期` |
 | `confidence` | `number` | 是 | 模型自评 0–1。**只用来决定「预填还是仅提示」**，不作为放行依据 |
 
+### Chain
+
+A chain: brand plus the operating entity that collects for it; stores join chains, not brands.
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `canPrepareFinance` | `boolean` | 否 | Whether the authenticated operator may prepare financial permissions for this resource. |
+| `canManageLegacy` | `boolean` | 否 | Whether the operator retains management access to legacy resources. |
+| `canConfigureBrand` | `boolean` | 否 | Whether the operator may configure the resource's brand binding. |
+| `resourceType` | `string` | 否 | Business resource category used to resolve resourceNo and enforce authorization. |
+| `resourceNo` | `string` | 否 | Business identifier of the resource covered by the capability grant. |
+| `name` | `string` | 是 | Human-readable name displayed for this business resource. |
+| `status` | `string` | 是 | Current server-owned lifecycle state of this resource. |
+| `revision` | `number` | 是 | Current revision used for optimistic concurrency or snapshot traceability. |
+| `brandNo` | `string` | 是 | Brand the chain trades under. |
+| `entityNo` | `string` | 是 | Operating entity that collects payments for the chain. |
+| `storeNo` | `string` | 否 | Store identifier scoping the requested operation or returned business record. |
+| `scopeRevision` | `number` | 是 | Current revision of the chain's store membership. |
+| `chainNo` | `string` | 是 | Chain identifier. |
+| `storedValueStatus` | `string` | 否 | Server-owned stored-value activation state of this chain. |
+
 ### CheckoutOffers
 
 下单页的优惠选项（后端 `OrderVO.Offers`）
@@ -13907,7 +13931,8 @@ Result of a brand change: applied at once when checks pass (no approval step).
 | `storeNo` | `string` | 是 | 门店号。点进去切门店时用它 |
 | `storeName` | `string` | 是 | 门店名。列表里认店靠它，不要拿门店号显示 |
 | `isDefault` | `boolean` | 是 | 是否默认店。**一个主体恰好一家**，界面上要标出来 |
-| `status` | [`StoreStatus`](#storestatus) | 是 | ACTIVE 正常营业 / READONLY 已停用。停用的店仍在列表里 —— 看不见会被当成「店被删了」 |
+| `status` | [`StoreStatus`](#storestatus) | 是 | 生命周期（旧口径 ACTIVE / READONLY）。停用的店仍在列表里 —— 看不见会被当成「店被删了」 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）；老后端不发 |
 | `todayOrders` | `number` | 是 | 今日订单数（自然日，按市场本地时区切分） |
 | `todayGmvMinor` | `number` | 是 | 今日成交额（最小货币单位） |
 | `monthOrders` | `number` | 是 | 本月订单数 |
@@ -15164,13 +15189,6 @@ SKU 组件：一件 SKU 交付哪些东西
 
 类型：`ManagementPage_ManagementAudit`
 
-### ManagementBrandCheckReq
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `managementNo` | `string` | 是 | Management-space identifier under which the operation is authorized. |
-| `toBrandNo` | `string,null` | 是 | Destination brand identifier; null removes the store's brand binding. |
-
 ### ManagementBrandPage
 
 类型：`ManagementPage_Brand`
@@ -15179,9 +15197,23 @@ SKU 组件：一件 SKU 交付哪些东西
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `brandNo` | `string` | 是 | Brand identifier; scope identifiers go in the query string or body, never the path. |
 | `targetStatus` | `ACTIVE` \| `INACTIVE` | 是 | Requested lifecycle state; server checks permitted transitions. |
 | `expectedRevision` | `number` | 是 | Previously observed resource revision; stale writes are rejected. |
 | `reason` | `string` | 是 | Business reason recorded for the operation, rejection or manual recovery. |
+
+### ManagementChainCheckReq
+
+Store chain-change check; the store is the X-Store-No header, not a path or body field.
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `action` | `JOIN` \| `LEAVE` \| `SWITCH` | 是 | JOIN a chain, SWITCH to another chain, or LEAVE the current one. |
+| `chainNo` | `string,null` | 否 | Destination chain identifier; omitted when leaving. |
+
+### ManagementChainPage
+
+类型：`ManagementPage_Chain`
 
 ### ManagementContext
 
@@ -15240,6 +15272,13 @@ SKU 组件：一件 SKU 交付哪些东西
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `items` | [`Brand`](#brand)\[\] | 是 | Records returned for the current continuation-cursor page. |
+| `nextCursor` | `string,null` | 是 | Opaque cursor for the next page; null when the result is exhausted. |
+
+### ManagementPage_Chain
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `items` | [`Chain`](#chain)\[\] | 是 | Records returned for the current continuation-cursor page. |
 | `nextCursor` | `string,null` | 是 | Opaque cursor for the next page; null when the result is exhausted. |
 
 ### ManagementPage_ManagementAudit
@@ -17765,6 +17804,14 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 |---|---|:---:|---|
 | `active` | `boolean` | 是 | true 启用 / false 停用 |
 
+### SetStoreLifecycleReq
+
+门店启用 / 停用：只动生命周期（TDD-门店状态三维拆分）。关店只能运营端做
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `lifecycle` | [`StoreLifecycle`](#storelifecycle) | 是 | 只收 ACTIVE 启用 / DISABLED 停用；PENDING_OPEN、CLOSED 后端拒 |
+
 ### SetStorePaymentReq
 
 换门店收款号。**不传或传空 = 回到主体默认号**，这是合法操作不是清空错误
@@ -18581,6 +18628,7 @@ Processing state of a persisted stock synchronization command.
 | `rating` | `number` | 否 | 门店评分 ×10（V155）。与主体评分是两个数：主体分是各店的合成，反过来推不回去 |
 | `ratingCount` | `number` | 否 | 计入门店评分的条数。**0 = 暂无评价**，不是 0 分 |
 | `planSuspended` | `boolean` | 否 | 这家店的只读**是套餐降级压下来的**，不是店主自己停的。 <p>两者的 `status` 一模一样（都是 `READONLY`），而端上要给的下一步完全不同： 降级压的要**补缴/升档**，自己停的**点一下启用就开**。 不分开的表现是店主反复点那个对降级店无效的启用按钮。 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（09 §0.4）：生命周期、营业、下线、套餐只读与「能否接单」。 老后端不发 —— 端上用 `storeStateOf` 从 status/planSuspended 推一份。 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 否 | 经营模式（门店级）。自营门店加经营类目不判资质，「调整经营类目」面板因此不标「需资质」 （TDD-门店经营类目）。老后端不发 —— 端上按「不是自营」处理，宁可多提示不少提示。 |
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
@@ -18631,6 +18679,15 @@ Processing state of a persisted stock synchronization command.
 |---|---|:---:|---|
 | `type` | `string` | 是 | — |
 | `value` | `string` | 是 | — |
+
+### StoreBusinessState
+
+营业：营业 / 停业
+
+枚举取值：
+
+- `OPEN`
+- `PAUSED`
 
 ### StoreCategory
 
@@ -18712,6 +18769,26 @@ Processing state of a persisted stock synchronization command.
 | `storeNo` | `string` | 是 | Store identifier scoping the requested operation or returned business record. |
 | `legacyMode` | `boolean` | 是 | Whether this store still uses the compatibility issuer arrangement. |
 | `issuers` | [`StoreIssuerOption`](#storeissueroption)\[\] | 是 | Issuer options applicable to the current store. |
+
+### StoreLifecycle
+
+门店生命周期：待开业 / 在用 / 商家停用 / 已关店（终态）
+
+枚举取值：
+
+- `PENDING_OPEN`
+- `ACTIVE`
+- `DISABLED`
+- `CLOSED`
+
+### StorePauseReason
+
+停业原因：运营 / 主体冻结
+
+枚举取值：
+
+- `OPS`
+- `ENTITY_FROZEN`
 
 ### StorePointAccount
 
@@ -18952,6 +19029,7 @@ StorePointType 的 status 取值域，按服务端契约校验。
 | `status` | [`StoreStatus`](#storestatus) \| `null` | 否 | 门店状态（只读）：`ACTIVE` 营业中 / `READONLY` 已停用（不接新单，已有单照常履约）。 商家自停与方案压店都是 `READONLY`，**靠同一次读出的 `planSuspended` 区分**。 |
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
 
 ### StoreQrcode
 
@@ -18974,15 +19052,31 @@ StorePointType 的 status 取值域，按服务端契约校验。
 | `storeName` | `string` | 是 | 门店名快照，列表直接显示，省一次查询 |
 | `role` | [`StaffRole`](#staffrole) | 是 | 角色码：预置（MANAGER 店长 / CLERK 店员 / PICKER / COURIER / CS）或本商户的自定义角色码 |
 
+### StoreState
+
+门店状态三维（09-API设计 §0.4）。凡返回门店的接口都带这一块
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `lifecycle` | [`StoreLifecycle`](#storelifecycle) | 是 | 生命周期 |
+| `businessState` | [`StoreBusinessState`](#storebusinessstate) | 是 | 营业状态 |
+| `pauseReason` | [`StorePauseReason`](#storepausereason) \| `null` | 否 | 停业原因；营业时为空 |
+| `offline` | `boolean` | 是 | 是否被运营强制下线 |
+| `planSuspended` | `boolean` | 是 | 是否被套餐降级压成只读 |
+| `acceptingOrders` | `boolean` | 是 | 能否接新单（读 mch_store.accepting_orders，唯一口径） |
+
 ### StoreStatus
 
-门店状态。READONLY = 已停用（商家自停或方案降级；不再接新单，已有单照常履约）； SUSPENDED = 平台强制下线（只能由平台解除，商家点「启用」无效）。
+门店状态（旧 `status` 字段）。 门店状态三维拆分（TDD-门店状态三维拆分）之后，管理类接口的 `status` = 生命周期 `PENDING_OPEN / ACTIVE / DISABLED / CLOSED`，营业、下线、套餐只读看  {@link  StoreState } ； C 端门户 / 卡片仍给「能不能接单」口径的 `ACTIVE / READONLY`。 `SUSPENDED` 是拆分前的平台强制下线，老后端还会发，保留一版兼容。
 
 枚举取值：
 
 - `ACTIVE`
 - `READONLY`
 - `SUSPENDED`
+- `PENDING_OPEN`
+- `DISABLED`
+- `CLOSED`
 
 ### SubmitFeedbackReq
 

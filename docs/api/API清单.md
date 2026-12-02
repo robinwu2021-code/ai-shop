@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1273 个接口**：后端已实现 1017（80%）· 前端在调 1090
+**合计 1275 个接口**：后端已实现 1026（80%）· 前端在调 1092
 
 ---
 
@@ -332,7 +332,7 @@
 
 ## B 端 `/biz/**` · b-app（商家）
 
-共 **509** 个接口 ｜ 后端已实现 **402**（79%）｜ 前端在调 **507**
+共 **509** 个接口 ｜ 后端已实现 **409**（80%）｜ 前端在调 **507**
 
 ### activities（4）
 
@@ -378,6 +378,22 @@
 | GET | `/biz/auth/password` | 是否已设密码 | — | `HasPasswordResp` | 🔒 | ✅ | ✅ |
 | POST | `/biz/auth/staff-login` | 员工登录 | `StaffLoginReq` | `MerchantLoginResp` | — | ✅ | ✅ |
 
+### brand（4）
+
+| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
+|---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/biz/brand` | 品牌详情（brandNo 走查询串） | — | `Brand` | 🔒 | ✅ | ✅ |
+| PUT | `/biz/brand` | 修改品牌（brandNo 走请求体） | `ManagementBrandEditReq` | `Brand` | 🔒 | ✅ | ✅ |
+| GET | `/biz/brand/audit-events` | 品牌操作记录 | — | `ManagementAuditPage` | 🔒 | ✅ | ✅ |
+| POST | `/biz/brand/status-changes` | 品牌启停 | `ManagementBrandStatusReq` | `Brand` | 🔒 | ✅ | ✅ |
+
+### brands（2）
+
+| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
+|---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/biz/brands` | 品牌列表 | — | `ManagementBrandPage` | 🔒 | ✅ | ✅ |
+| POST | `/biz/brands` | 创建品牌 | `ManagementBrandCreateReq` | `Brand` | 🔒 | ✅ | ✅ |
+
 ### campaign（3）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
@@ -391,6 +407,12 @@
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/biz/category/tree` | 类目树（选类目） | — | `数组` | 🔒 | ✅ | ✅ |
+
+### chains（1）
+
+| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
+|---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/biz/chains` | 连锁列表 | — | `ManagementChainPage` | 🔒 | ✅ | ✅ |
 
 ### communities（4）
 
@@ -638,17 +660,10 @@
 | PUT | `/biz/invoices/buyer-preferences` | 销售发票：付款前预存买受人 | — | — | 🔒 | ✅ | ✅ |
 | GET | `/biz/invoices/upload-backlog` | 销售发票：本门店上传积压 | — | `SiUploadBacklog` | 🔒 | ✅ | ✅ |
 
-### management（72）
+### management（65）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/biz/management/brands` | 品牌列表 | — | `ManagementBrandPage` | 🔒 | ✅ | ✅ |
-| POST | `/biz/management/brands` | 创建品牌 | `ManagementBrandCreateReq` | `Brand` | 🔒 | ✅ | ✅ |
-| GET | `/biz/management/brands/{b}` | 品牌详情 | — | `Brand` | 🔒 | ⬜ | ✅ |
-| PUT | `/biz/management/brands/{b}` | 修改品牌 | `ManagementBrandEditReq` | `Brand` | 🔒 | ⬜ | ✅ |
-| GET | `/biz/management/brands/{b}/audit-events` | 品牌操作记录 | — | `ManagementAuditPage` | 🔒 | ⬜ | ✅ |
-| POST | `/biz/management/brands/{b}/status-changes` | 品牌启停 | `ManagementBrandStatusReq` | `Brand` | 🔒 | ⬜ | ✅ |
-| GET | `/biz/management/brands/{b}/stores` | 品牌门店 | — | `ManagementResourcePage` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/brands/{brandNo}/stored-value/issuer/activation` | Activate original brand snapshot | `SvBrandActivationRequest` | `SvBrandActivation` | 🔒 | ✅ | ✅ |
 | GET | `/biz/management/brands/{no}/stored-value/issuer` | 品牌储值发行设置 | — | `SvIssuerLookup` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/brands/{no}/stored-value/issuer` | 保存品牌发行草稿 | `IssuerConfigureRequest` | `IssuerView` | 🔒 | ⬜ | ✅ |
@@ -1081,7 +1096,7 @@
 | POST | `/biz/staff/{mchAccountNo}/store` | 授权到店 | `GrantStoreReq` | `MerchantStaff` | 🔒 | ✅ | ✅ |
 | GET | `/biz/staff/logs` | 员工与授权变更记录 | — | `数组` | 🔒 | ✅ | ✅ |
 
-### store（37）
+### store（39）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1103,7 +1118,7 @@
 | GET | `/biz/store/{storeNo}/ship-setting` | 发货设置 | — | `ShipSetting` | 🔒 | ✅ | ✅ |
 | PUT | `/biz/store/{storeNo}/ship-setting` | 改发货设置 | `SaveShipSettingReq` | `ShipSetting` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/{storeNo}/slug` | 设门店代码（对外链接那一段） | `SetStoreSlugReq` | `Store` | 🔒 | ✅ | ✅ |
-| POST | `/biz/store/{storeNo}/status` | 停用/启用门店 | `SetActiveReq` | `Store` | 🔒 | ✅ | ✅ |
+| POST | `/biz/store/{storeNo}/status` | 停用/启用门店 | `SetStoreLifecycleReq` | `Store` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/{storeNo}/stock-alignment` | 期初对齐清单：实存与商城库存逐件对照 | — | `数组` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/{storeNo}/stock-alignment/batch/{batchNo}` | 查询期初对齐批次结果 | — | `StockAlignmentBatch` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm` | 确认期初对齐批次 | — | `StockAlignmentBatch` | 🔒 | ✅ | ✅ |
@@ -1116,6 +1131,8 @@
 | PUT | `/biz/store/{storeNo}/stock-sync` | 开 / 关本店库存同步（要先期初对齐） | — | `StockSyncState` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/announcement` | 只改公告（含有效期，可同时发到别的门店） | — | `StoreProfile` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/announcement/recent/remove` | 从常用里删一条 | — | `StoreProfile` | 🔒 | ✅ | ✅ |
+| POST | `/biz/store/chain-changes` | 门店入退换连锁（校验通过当场生效） | `ManagementChainChangeSubmitReq` | `BrandChange` | 🔒 | ✅ | ✅ |
+| POST | `/biz/store/chain-changes/check` | 门店入退换连锁影响检查（门店取 X-Store-No） | `ManagementChainCheckReq` | `BrandImpact` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/create` | 新建门店 | `StoreEditReq` | `Store` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/list` | 我的门店 | — | `数组` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/poster` | 分享海报 | — | `Poster` | 🔒 | ✅ | ✅ |
@@ -1156,13 +1173,11 @@
 | GET | `/biz/stored-value/plans/{planNo}` | 储值方案详情 | — | `SvPlan` | 🔒 | ✅ | ✅ |
 | PUT | `/biz/stored-value/plans/{planNo}/status` | 启停门店储值方案 | `SvPlanStatusReq` | `SvPlan` | 🔒 | ✅ | ✅ |
 
-### stores（51）
+### stores（49）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/biz/stores/{no}/stored-value/store-summary` | mSvStoreSummary | — | `SvSummary` | 🔒 | ⬜ | ✅ |
-| POST | `/biz/stores/{s}/brand-changes` | 品牌变更（校验通过当场生效） | `ManagementBrandChangeSubmitReq` | `BrandChange` | 🔒 | ⬜ | ✅ |
-| POST | `/biz/stores/{s}/brand-changes/check` | 品牌变更影响检查 | `ManagementBrandCheckReq` | `BrandImpact` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/stores/{s}/operating-context` | 门店组织上下文 | — | `OperatingContext` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/stores/{store}/members` | 在当前品牌或门店录入会员 | `ScopeMemberCreateReq` | `ScopeMemberSummary` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/stores/{store}/stored-value/activities` | 门店储值活动 | — | `SvGovernanceActivitiesPage` | 🔒 | ⬜ | ✅ |
@@ -1220,7 +1235,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **625** 个接口 ｜ 后端已实现 **478**（76%）｜ 前端在调 **444**
+共 **627** 个接口 ｜ 后端已实现 **480**（77%）｜ 前端在调 **446**
 
 ### aftersale（5）
 
@@ -1910,10 +1925,12 @@
 | GET | `/ops/risk-rules` | listRiskRules | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/risk-rules/{type}` | 拦截规则（P-16.2.5） | — | `RiskRule` | — | ✅ | ✅ |
 
-### store（18）
+### store（20）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/ops/store/business-state` | 运营让门店停业 / 恢复营业（`POST /ops/store/business-state`，门店号在请求体里（09 §0.6 路径不带编号）），必须写原因 | — | `StoreGovern` | — | ✅ | ✅ |
+| POST | `/ops/store/close` | 关店（`POST /ops/store/close`，门店号在请求体里），终态，门店号不复用 | — | `StoreGovern` | — | ✅ | ✅ |
 | GET | `/ops/stores` | 跨主体门店检索 | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/stores/{merchantNo}/qrcode/issue` | 给这家门店发码 | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/stores/{merchantNo}/qrcode/print` | 登记一次店铺码印刷量（线下事实，系统无从自动知道） | — | `object` | — | ✅ | ✅ |
