@@ -116,7 +116,7 @@ class BeautyEmbeddedWiringTest {
                 configs.add(ClassUtils.resolveClassName(name, getClass().getClassLoader()));
             }
         }
-        return new ApplicationContextRunner().withPropertyValues("shop.beauty.migration.mode=validate")
+        return new ApplicationContextRunner()
                 .withUserConfiguration(deploymentConfiguration())
                 .withConfiguration(AutoConfigurations.of(configs.toArray(Class<?>[]::new)));
     }

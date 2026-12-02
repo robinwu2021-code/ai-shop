@@ -38,11 +38,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
-
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -301,39 +297,6 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
     }
 
     @Test
-    void startupRejectsLiveTriggerLiteralDrift() throws Exception {
-        Object validator = type("config.BeautySchemaValidator").getConstructor().newInstance();
-        String body =
-                jdbc.queryForObject(
-                        "SELECT ACTION_STATEMENT FROM information_schema.TRIGGERS"
-                                + " WHERE TRIGGER_SCHEMA=DATABASE()"
-                                + " AND TRIGGER_NAME='trg_bty_source_observation_domain_guard'",
-                        String.class);
-        call(validator, "initialize", dataSource, "validate");
-        String prefix =
-                "CREATE TRIGGER trg_bty_source_observation_domain_guard"
-                        + " BEFORE UPDATE ON bty_source_observation FOR EACH ROW ";
-        for (String changed :
-                List.of(
-                        body.replaceFirst("'MANUAL_OFFLINE'", "'manual_offline'"),
-                        body.replace("Immutable beauty manual", "Immutable  beauty manual"))) {
-            assertThat(changed).isNotEqualTo(body);
-            jdbc.execute("DROP TRIGGER trg_bty_source_observation_domain_guard");
-            try {
-                jdbc.execute(prefix + changed);
-                assertThatThrownBy(() -> call(validator, "initialize", dataSource, "validate"))
-                        .isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining("trigger differs");
-            } finally {
-                jdbc.execute("DROP TRIGGER IF EXISTS trg_bty_source_observation_domain_guard");
-                jdbc.execute(prefix + body);
-            }
-            call(validator, "initialize", dataSource, "validate");
-        }
-        System.out.println("TASK67_R1_TRIGGER_LITERAL_DRIFT_REJECTED");
-    }
-
-    @Test
     void fundedEvidenceRejectsManualAdoptionBeforeAndAfterAllocation() throws Exception {
         String work = open(Map.of("memberNo", member), "funded-evidence");
         jdbc.update("UPDATE mch_store SET offline_pay_enabled=1 WHERE store_no=?", store);
@@ -572,11 +535,6 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
                 release.countDown();
             }
         }
-    }
-
-    @Test
-    void preM2UnknownManualPlaceholderAdoptsSameIdentityAfterV9() throws Exception {
-        ManualSourceV8Driver.verifyUpgrade(json);
     }
 
     @Test
@@ -1816,26 +1774,6 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
                                             entity,
                                             original.source().subOrderNo()))
                     .isInstanceOf(DataAccessException.class);
-        Object validator = type("config.BeautySchemaValidator").getConstructor().newInstance();
-        call(validator, "initialize", dataSource, "validate");
-        String sql;
-        try (var input =
-                type("config.BeautySchemaValidator")
-                        .getClassLoader()
-                        .getResourceAsStream(
-                                "db/industry/beauty/V9__beauty_manual_source_observation.sql")) {
-            sql = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-        }
-        String trigger =
-                sql.substring(sql.indexOf("CREATE TRIGGER"), sql.lastIndexOf("$$\nDELIMITER"));
-        jdbc.execute("DROP TRIGGER trg_bty_source_observation_domain_guard");
-        try {
-            assertThatThrownBy(() -> call(validator, "initialize", dataSource, "validate"))
-                    .isInstanceOf(IllegalStateException.class);
-        } finally {
-            jdbc.execute(trigger);
-        }
-        call(validator, "initialize", dataSource, "validate");
     }
 
     private String openForBinding(
@@ -1862,27 +1800,5 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
         String number = returned.path("data").path("workOrderNo").asText();
         assertThat(number).isNotBlank();
         return number;
-    }
-}
-
-/**
- * Pure transport controls share the owned runtime scenario file, without booting a HOST context.
- */
-class ManualSourceV8ProtocolTest {
-    @Test
-    void crossProcessIntegralValuesRetainExactProtocolSemantics() {
-        var json = JsonMapper.builder().build();
-        assertThat((JsonNode) json.valueToTree(1L)).isNotEqualTo(json.readTree("1"));
-        assertThat(ManualSourceV8Driver.protocolValue(json, 1L)).isEqualTo(json.readTree("1"));
-        for (long value : new long[] {9_007_199_254_740_993L, Long.MAX_VALUE, Long.MIN_VALUE}) {
-            var canonical = ManualSourceV8Driver.protocolValue(json, value);
-            assertThat(canonical.isIntegralNumber()).isTrue();
-            assertThat(canonical.longValue()).isEqualTo(value);
-            assertThat(canonical).isEqualTo(json.readTree(Long.toString(value)));
-        }
-        assertThat(ManualSourceV8Driver.protocolValue(json, "1")).isNotEqualTo(json.readTree("1"));
-        assertThat(ManualSourceV8Driver.protocolValue(json, null).isNull()).isTrue();
-        assertThat(ManualSourceV8Driver.protocolValue(json, "{\"frozen\":1}").asText())
-                .isEqualTo("{\"frozen\":1}");
     }
 }

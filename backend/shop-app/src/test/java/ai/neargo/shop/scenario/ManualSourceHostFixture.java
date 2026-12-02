@@ -88,7 +88,6 @@ import javax.sql.DataSource;
             "shop.member.guest.credential-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             "shop.beauty.enabled=true",
             "shop.beauty.deployment=embedded",
-            "shop.beauty.migration.mode=migrate",
             "shop.inventory.enabled=true",
             "shop.inventory.flyway-enabled=false",
             "shop.inventory.datasource.url=${MANUAL_INVENTORY_MYSQL_URL}",

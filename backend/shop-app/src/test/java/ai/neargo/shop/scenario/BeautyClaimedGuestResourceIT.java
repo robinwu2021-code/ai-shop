@@ -57,8 +57,7 @@ import java.util.function.Supplier;
 @TestPropertySource(
         properties = {
             "shop.beauty.enabled=true",
-            "shop.beauty.deployment=embedded",
-            "shop.beauty.migration.mode=migrate"
+            "shop.beauty.deployment=embedded"
         })
 @EnabledIfSystemProperty(named = "beauty.source.test.native", matches = "true")
 class BeautyClaimedGuestResourceIT extends CheckoutFlowFixture {
