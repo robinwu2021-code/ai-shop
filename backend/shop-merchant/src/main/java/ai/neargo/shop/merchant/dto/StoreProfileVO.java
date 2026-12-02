@@ -35,13 +35,13 @@ public record StoreProfileVO(String announcement, Long announcementUntil,
                              String bannerUrl,
                              /*
                               * 以下 5 个与 /biz/stores/mine 门店行同义（商户 App 字段对齐 A1），
-                              * 取自同一行 mch_store、同一次读取：商家自停与方案压店在 status 里都是
-                              * READONLY，App 只能靠 planSuspended 区分 —— 两个字段若分两次读，
-                              * 中间被压店的那一刻会给出「READONLY + 不是平台压的」，App 就把续费引成了「恢复营业」。
+                              * 取自同一行 mch_store、同一次读取。status = 生命周期（拆三维后，保留一个版本），
+                              * 停用 / 停业 / 下线 / 套餐只读读 state 块（09-API设计 §0.4）。
                               */
                              String name, String slug, String status,
                              Boolean isDefault, Boolean planSuspended,
-                             String contactName, String contactPhone) {
+                             String contactName, String contactPhone,
+                             ai.neargo.shop.spi.user.StoreState state) {
 
     /**
      * 一条覆盖项。

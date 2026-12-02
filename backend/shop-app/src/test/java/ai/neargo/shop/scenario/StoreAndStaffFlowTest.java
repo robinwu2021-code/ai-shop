@@ -130,7 +130,7 @@ class StoreAndStaffFlowTest {
                 .andExpect(jsonPath("$.data.isDefault").value(true));
         mvc().perform(post("/biz/store/" + def + "/status").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
-                .andExpect(jsonPath("$.data.status").value("READONLY"));
+                .andExpect(jsonPath("$.data.status").value("DISABLED"));
     }
 
     @Test

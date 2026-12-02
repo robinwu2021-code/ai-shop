@@ -658,7 +658,7 @@ public final class BookingMappers {
                 AND a.deleted=0 AND a.status='ACTIVE' AND a.valid_from &lt;= #{at}
                 AND (a.valid_to IS NULL OR a.valid_to>#{at})
                 WHERE r.tenant_no=#{tenantNo} AND r.entity_no=#{entityNo} AND r.deleted=0 AND r.status='ACTIVE'
-                AND e.deleted=0 AND e.status='ACTIVE' AND e.archived_at IS NULL AND s.deleted=0 AND s.status='ACTIVE'
+                AND e.deleted=0 AND e.status='ACTIVE' AND e.archived_at IS NULL AND s.deleted=0 AND s.accepting_orders=1
                 AND ((r.resource_type='STAFF' AND a.assignment_no IS NOT NULL)
                 OR (r.resource_type IN ('ROOM','SEAT','DEVICE') AND r.store_no=s.store_no))
                 AND r.resource_no IN
@@ -677,7 +677,7 @@ public final class BookingMappers {
                 JOIN mch_store s ON s.tenant_no=r.tenant_no AND s.entity_no=r.entity_no AND s.store_no=#{store}
                 WHERE r.tenant_no=#{tenant} AND r.entity_no=#{entity} AND r.deleted=0 AND r.status='ACTIVE'
                   AND e.deleted=0 AND e.status='ACTIVE' AND e.archived_at IS NULL
-                  AND s.deleted=0 AND s.status='ACTIVE'
+                  AND s.deleted=0 AND s.accepting_orders=1
                   AND ((r.resource_type IN ('ROOM','SEAT','DEVICE') AND r.store_no=s.store_no)
                     OR (r.resource_type='STAFF' AND EXISTS (SELECT 1 FROM mch_personnel p
                       JOIN mch_personnel_store a ON a.tenant_no=p.tenant_no AND a.entity_no=p.entity_no
@@ -718,7 +718,7 @@ public final class BookingMappers {
                 AND (a.valid_to IS NULL OR a.valid_to>#{from})
                 WHERE w.tenant_no=#{tenantNo} AND w.entity_no=#{entityNo} AND w.deleted=0 AND w.status='ACTIVE'
                 AND r.deleted=0 AND r.status='ACTIVE' AND e.deleted=0 AND e.status='ACTIVE' AND e.archived_at IS NULL
-                AND s.deleted=0 AND s.status='ACTIVE' AND q.deleted=0 AND q.status='ACTIVE'
+                AND s.deleted=0 AND s.accepting_orders=1 AND q.deleted=0 AND q.status='ACTIVE'
                 AND ((r.resource_type='STAFF' AND a.assignment_no IS NOT NULL)
                 OR (r.resource_type IN ('ROOM','SEAT','DEVICE') AND r.store_no=s.store_no AND s.store_no=q.store_no))
                 AND w.valid_from &lt;= #{lastAnchor} AND (w.valid_to IS NULL OR w.valid_to>=#{firstAnchor})

@@ -96,7 +96,7 @@ public final class MerchantMappers {
                   AND CAST(e.entity_no AS BINARY)=CAST(#{q.entityNo} AS BINARY)
                   AND CAST(s.store_no AS BINARY)=CAST(#{q.storeNo} AS BINARY)
                   AND e.status='ACTIVE' AND e.archived_at IS NULL AND e.deleted=0
-                  AND s.status='ACTIVE' AND s.deleted=0 AND a.status='ACTIVE' AND a.deleted=0
+                  AND s.accepting_orders=1 AND s.deleted=0 AND a.status='ACTIVE' AND a.deleted=0
                   AND ((#{q.subjectKind}='MCH' AND CAST(a.mch_account_no AS BINARY)=CAST(#{q.operatorNo} AS BINARY))
                     OR (#{q.subjectKind}='USR' AND CAST(a.user_no AS BINARY)=CAST(#{q.operatorNo} AS BINARY)))
                 LIMIT 2
@@ -198,7 +198,7 @@ public final class MerchantMappers {
                 JOIN mch_store s ON s.tenant_no=e.tenant_no AND s.entity_no=e.entity_no
                 WHERE e.tenant_no=#{tenantNo} AND e.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                   AND e.status='ACTIVE' AND e.archived_at IS NULL AND e.deleted=0
-                  AND s.status='ACTIVE' AND s.deleted=0
+                  AND s.accepting_orders=1 AND s.deleted=0
                 """)
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
         ResourceCommandScopeRow selectActiveScope(@Param("tenantNo") String tenantNo,
@@ -214,7 +214,7 @@ public final class MerchantMappers {
                 JOIN mch_store s ON s.tenant_no=e.tenant_no AND s.entity_no=e.entity_no
                 WHERE e.tenant_no=#{tenantNo} AND e.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                   AND e.status='ACTIVE' AND e.archived_at IS NULL AND e.deleted=0
-                  AND s.status='ACTIVE' AND s.deleted=0 LOCK IN SHARE MODE
+                  AND s.accepting_orders=1 AND s.deleted=0 LOCK IN SHARE MODE
                 """)
         ResourceCommandScopeRow lockActiveScope(@Param("tenantNo") String tenantNo,
                 @Param("entityNo") String entityNo, @Param("storeNo") String storeNo);
@@ -298,7 +298,7 @@ WHERE CAST(p.tenant_no AS BINARY)=CAST(#{tenantNo} AS BINARY)
   AND CAST(s.store_no AS BINARY)=CAST(#{storeNo} AS BINARY)
   AND CAST(p.mch_account_no AS BINARY)=CAST(#{accountNo} AS BINARY)
   AND p.deleted=0 AND a.deleted=0 AND s.deleted=0 AND e.deleted=0
-  AND p.status='ACTIVE' AND a.status='ACTIVE' AND s.status='ACTIVE' AND e.status='ACTIVE'
+  AND p.status='ACTIVE' AND a.status='ACTIVE' AND s.accepting_orders=1 AND e.status='ACTIVE'
   AND e.archived_at IS NULL AND a.valid_from<=#{at}
   AND (a.valid_to IS NULL OR #{at}<a.valid_to)
 LIMIT 2
@@ -362,7 +362,7 @@ LIMIT 2
                 JOIN mch_entity e ON e.tenant_no=a.tenant_no AND e.entity_no=a.entity_no
                 WHERE a.tenant_no=#{tenantNo} AND a.entity_no=#{entityNo} AND a.store_no=#{storeNo}
                 AND a.deleted=0 AND p.deleted=0 AND s.deleted=0 AND e.deleted=0
-                AND a.status='ACTIVE' AND p.status='ACTIVE' AND s.status='ACTIVE' AND e.status='ACTIVE'
+                AND a.status='ACTIVE' AND p.status='ACTIVE' AND s.accepting_orders=1 AND e.status='ACTIVE'
                 AND e.archived_at IS NULL AND a.valid_from &lt;= #{at} AND (a.valid_to IS NULL OR a.valid_to>#{at})
                 AND a.personnel_no IN
                 <foreach collection="personnelNos" item="person" open="(" separator="," close=")">#{person}</foreach>

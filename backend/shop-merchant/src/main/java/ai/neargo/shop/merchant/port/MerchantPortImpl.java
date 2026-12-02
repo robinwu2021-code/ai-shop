@@ -609,7 +609,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
                         // 过期的公告连时间也不给：那一行整个不该出现，给了时间反而像它还在
                         store.effectiveAnnouncement().isEmpty() ? null : store.getAnnouncementAt(),
                         nvl(store.getOpenHours()), nvl(store.getAddress()),
-                        nvl(store.getStatus()), store.getLatE6(), store.getLngE6(),
+                        store.availabilityCode(), store.getLatE6(), store.getLngE6(),
                         nvl(store.getBannerUrl())));
     }
 
@@ -923,8 +923,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
                         storeMapper.selectList(Wrappers.<ai.neargo.shop.merchant.entity.MchStore>lambdaQuery()
                                 .select(MchStore::getStoreNo)
                                 .eq(ai.neargo.shop.merchant.entity.MchStore::getEntityNo, merchantNo)
-                                .eq(ai.neargo.shop.merchant.entity.MchStore::getStatus,
-                                        ai.neargo.shop.merchant.entity.MchStore.ACTIVE)
+                                .eq(ai.neargo.shop.merchant.entity.MchStore::getAcceptingOrders, true)
                                 .orderByAsc(ai.neargo.shop.merchant.entity.MchStore::getId)))
                 .stream().map(ai.neargo.shop.merchant.entity.MchStore::getStoreNo).toList();
     }
@@ -1029,7 +1028,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         return DataScopeContext.executeWithoutScope(() -> {
             MchStore store = storeMapper.selectOne(Wrappers.<MchStore>lambdaQuery()
                     .eq(MchStore::getEntityNo, merchantNo).eq(MchStore::getStoreNo, storeNo)
-                    .eq(MchStore::getStatus, ACTIVE));
+                    .eq(MchStore::getAcceptingOrders, true));
             if (store == null || store.getPayMerchantNo() == null || store.getPayMerchantNo().isBlank()) {
                 return Optional.empty();
             }
@@ -2117,7 +2116,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         }
         return Optional.ofNullable(DataScopeContext.executeWithoutScope(() -> storeMapper.selectOne(
                 Wrappers.<MchStore>lambdaQuery().eq(MchStore::getEntityNo, merchantNo).eq(MchStore::getStoreNo, sNo)
-                        .eq(activeOnly, MchStore::getStatus, ACTIVE).last("LIMIT 1"))));
+                        .eq(activeOnly, MchStore::getAcceptingOrders, true).last("LIMIT 1"))));
     }
 
     private Optional<PayMerchantQueryPort.PayRoute> payRouteOf(String merchantNo, String storeNo, String channel,

@@ -180,7 +180,7 @@ class MyStoreFlowTest {
         MchStore far = addStore(entityNo, "STMYS0005F", "戊 · 远店", "ACTIVE", 22_560_000, 114_050_000);
         MchStore near = addStore(entityNo, "STMYS0005N", "戊 · 近店", "ACTIVE", 22_541_000, 114_050_000);
         MchStore visited = addStore(entityNo, "STMYS0005V", "戊 · 逛过", "ACTIVE", 22_540_100, 114_050_000);
-        MchStore closed = addStore(entityNo, "STMYS0005R", "戊 · 停用", "READONLY", 22_540_000, 114_050_000);
+        MchStore closed = addStore(entityNo, "STMYS0005R", "戊 · 停用", "DISABLED", 22_540_000, 114_050_000);
         String buyer = TestLogin.consumer(mvc(), json, otpStore, "18600136105");
         call(post("/mp/store/" + visited.getStoreNo() + "/enter"), buyer, "{\"source\":\"LIST\"}");
         call(post("/mp/store/" + closed.getStoreNo() + "/enter"), buyer, "{\"source\":\"LIST\"}");

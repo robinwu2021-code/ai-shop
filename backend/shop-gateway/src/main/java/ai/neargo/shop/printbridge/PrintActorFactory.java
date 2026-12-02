@@ -81,7 +81,7 @@ public class PrintActorFactory {
                 .eq(MchStore::getTenantNo, user.tenantNo())
                 .eq(MchStore::getEntityNo, entity)
                 .eq(MchStore::getStoreNo, store)
-                .in(MchStore::getStatus, MchStore.ACTIVE, MchStore.READONLY));
+                .and(w -> MchStore.servingExisting(w)));
         if (authorized == null
                 || !Objects.equals(user.tenantNo(), authorized.getTenantNo())
                 || !Objects.equals(entity, authorized.getEntityNo())

@@ -88,7 +88,8 @@ public class MerchantEntityServiceImpl implements MerchantEntityService {
                             store.getStatus(), store.getBusinessTypeCode(), market,
                             brief.map(MarketPort.MarketBrief::currency).orElse(null),
                             brief.map(MarketPort.MarketBrief::currencyScale).orElse(null),
-                            brief.map(MarketPort.MarketBrief::timeZone).orElse(null)))
+                            brief.map(MarketPort.MarketBrief::timeZone).orElse(null),
+                            store.state()))
                     .toList();
             return new StoreSelectionGroupVO(group.toEntityVO(stores.size()), stores);
         }).toList();

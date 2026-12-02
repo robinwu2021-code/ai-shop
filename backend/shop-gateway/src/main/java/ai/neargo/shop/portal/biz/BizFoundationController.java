@@ -2,6 +2,8 @@ package ai.neargo.shop.portal.biz;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.spi.dict.DictionaryPort;
+import ai.neargo.shop.spi.user.StoreDirectoryPort;
+import ai.neargo.shop.spi.user.StoreState;
 import ai.neargo.shop.spi.dict.DictionaryPort.IndustryRow;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.pay.MarketPort;
@@ -194,7 +196,17 @@ public class BizFoundationController {
         var market = marketPort == null ? Optional.<MarketPort.MarketBrief>empty()
                 : profile.map(MerchantQueryPort.StoreProfile::market)
                         .flatMap(marketPort::find);
-        return HostStoreContext.of(context, profile, market);
+        var directory = storeDirectory == null ? null : storeDirectory.getIfAvailable();
+        var state = directory == null ? Optional.<StoreState>empty()
+                : directory.state(context.storeNo());
+        return HostStoreContext.of(context, profile, market, state);
+    }
+
+    private ObjectProvider<StoreDirectoryPort> storeDirectory;
+
+    @Autowired
+    void setStoreDirectory(ObjectProvider<StoreDirectoryPort> storeDirectory) {
+        this.storeDirectory = storeDirectory;
     }
 
     private ObjectProvider<MerchantQueryPort> merchants;

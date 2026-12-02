@@ -391,7 +391,7 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
         Set<String> activeStoreNos = DataScopeContext.executeWithoutScope(() ->
                         storeMapper.selectList(Wrappers.<MchStore>lambdaQuery()
                                 .eq(MchStore::getEntityNo, merchant.getEntityNo())
-                                .eq(MchStore::getStatus, MchStore.ACTIVE))).stream()
+                                .eq(MchStore::getAcceptingOrders, true))).stream()
                 .map(MchStore::getStoreNo)
                 .filter(storeNos::contains)
                 .collect(Collectors.toCollection(java.util.LinkedHashSet::new));

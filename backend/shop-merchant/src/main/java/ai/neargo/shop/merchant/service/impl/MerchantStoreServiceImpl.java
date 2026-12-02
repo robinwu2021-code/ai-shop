@@ -129,7 +129,8 @@ public class MerchantStoreServiceImpl implements MerchantStoreService {
                 store == null ? null : Boolean.TRUE.equals(store.getIsDefault()),
                 store == null ? null : Boolean.TRUE.equals(store.getPlanSuspended()),
                 store == null ? null : store.getContactName(),
-                store == null ? null : store.getContactPhone());
+                store == null ? null : store.getContactPhone(),
+                store == null ? null : store.state());
     }
 
     /** 背景图地址的上限：与列宽（V368，VARCHAR(512)）一致，超了是端上传错了东西 */

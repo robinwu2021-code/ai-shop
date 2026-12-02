@@ -81,18 +81,53 @@ public interface MerchantGovernService {
      *                    所以这一维筛的是「覆盖该社区的主体」名下的门店 ——
      *                    BD 的问题是「这个片区有哪些店」，而片区是他跑的单位
      */
-    ai.neargo.shop.common.PageData<StoreGovernVO> searchStores(String merchantNo, String status,
+    default ai.neargo.shop.common.PageData<StoreGovernVO> searchStores(String merchantNo, String status,
+                                                               String businessMode, String communityNo,
+                                                               String keyword,
+                                                               long page, long size) {
+        return searchStores(merchantNo, new StoreStateFilter(status, null, null, null), businessMode,
+                communityNo, keyword, page, size);
+    }
+
+    /** 按门店状态三维筛（09-API设计 §7）；{@code state} 各项为空 = 不按这一维筛 */
+    ai.neargo.shop.common.PageData<StoreGovernVO> searchStores(String merchantNo, StoreStateFilter state,
                                                                String businessMode, String communityNo,
                                                                String keyword,
                                                                long page, long size);
 
+    /**
+     * @param lifecycle       PENDING_OPEN / ACTIVE / DISABLED / CLOSED
+     * @param businessState   OPEN / PAUSED
+     * @param offline         true = 只看被强制下线的；false = 只看没下线的
+     * @param acceptingOrders true / false = 按能否接单筛
+     */
+    record StoreStateFilter(String lifecycle, String businessState, Boolean offline, Boolean acceptingOrders) {
+    }
+
     /** 门店详情：门面 + 配送规则 + 经营模式 + 收款商户号。 */
 
     /**
-     * 解除门店强制下线（{@code SUSPENDED → ACTIVE}），并恢复被平台压下的货架行。
-     * <b>只有平台能做</b> —— 商家侧的启停对 SUSPENDED 一律拒绝（70021）。
+     * 解除门店强制下线：<b>只清 {@code offline_violation_no}</b>，并恢复被平台压下的货架行。
+     * 生命周期、营业状态不动（TDD-门店状态三维拆分 AC4）。
+     * <b>只有平台能做</b> —— 商家侧的启停对下线门店一律拒绝（70021）。
      */
     StoreGovernVO restoreStore(String storeNo, String operatorNo);
+
+    /**
+     * 运营停业 / 恢复营业（O-D2-10/11）：{@code PAUSED} 写 {@code pause_reason=OPS}；
+     * {@code OPEN} 恢复任何原因的停业（主体冻结中的店不能恢复：主体解冻会一起恢复）。原因必填，留痕。
+     */
+    StoreGovernVO setBusinessState(String storeNo, String state, String reason, String operatorNo);
+
+    /**
+     * 关店（O-D2-14）：生命周期写 {@code CLOSED}，终态。前置检查未完成订单与售后（{@code OpenOrderPort}），
+     * 不过返回 70111 + 检查项清单。门店号不复用（唯一键本来如此）。
+     */
+    StoreGovernVO closeStore(String storeNo, String reason, String operatorNo);
+
+    /** 关店前置检查的一项：{@code type} = OPEN_ORDERS / OPEN_AFTER_SALES，{@code count} 件数 */
+    record CloseBlocker(String type, long count) {
+    }
 
     // ---------------------------------------------------------------- 进件看板（运营端·只读 + 人工回查）
 
@@ -184,7 +219,13 @@ public interface MerchantGovernService {
                          String payMerchantNo, String announcement, String openHours,
                          Integer deliveryRadiusM, Long deliveryMinOrderMinor,
                          Long deliveryFeeMinor, Long deliveryFreeThresholdMinor,
-                         Integer rating, Integer ratingCount) {
+                         Integer rating, Integer ratingCount,
+                         /** 门店状态块（09-API设计 §0.4）；{@code status} 保留一个版本，值 = state.lifecycle */
+                         ai.neargo.shop.spi.user.StoreState state,
+                         /** 强制下线所挂的违规号；空 = 未下线 */
+                         String offlineViolationNo,
+                         /** 停业时刻（epoch 毫秒）；营业时为空 */
+                         Long pausedAt) {
     }
 
     /**

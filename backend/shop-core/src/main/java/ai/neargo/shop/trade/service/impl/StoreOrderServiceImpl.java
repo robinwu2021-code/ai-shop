@@ -81,6 +81,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     @Autowired private PosActivityPort posActivities;
     @Autowired private PosSaleMemberPort posMembers;
+    /** 建单前判门店能不能接单（70110）；缺装配时不拦 —— 与下单落店「查不到按营业」同一口径 */
+    @Autowired(required = false) private ai.neargo.shop.spi.user.StoreDirectoryPort storeDirectory;
     @Autowired private PosActivitySaleMapper posFacts;
     @Value("${shop.trade.canonical-storage:false}") private boolean canonicalStorage;
 
@@ -127,6 +129,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         if (prior != null) return view(scope, prior);
         var reused = unscoped(() -> orders.selectOne(storeOrders(scope).eq("operation_no", keyHash).last("LIMIT 1")));
         if (reused != null) throw BizException.of(ErrorCode.CONFLICT);
+        // 停用 / 停业 / 下线 / 套餐只读的店不开新单（TDD-门店状态三维拆分 AC8）；重放（上面两条）照常回原单
+        if (storeDirectory != null) {
+            storeDirectory.state(scope.storeNo())
+                    .ifPresent(ai.neargo.shop.spi.user.StoreAvailability::requireAcceptingOrders);
+        }
 
         var plan = plan(scope, cmd);
         String orderNo;

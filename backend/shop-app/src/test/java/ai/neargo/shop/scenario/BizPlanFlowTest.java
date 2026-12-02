@@ -237,7 +237,7 @@ class BizPlanFlowTest {
         assertThat(names).doesNotContain(selfPausedName);
 
         /*
-         * ★ 门店列表要能区分两种只读：`status` 都是 READONLY，
+         * ★ 门店列表要能区分两种只读：三维拆分后商家自停是 DISABLED、套餐压的仍是 ACTIVE，
          * 靠 planSuspended 区分「谁压的」—— 而它决定端上给的下一步：
          * 补缴，还是点一下启用。
          */
@@ -268,16 +268,19 @@ class BizPlanFlowTest {
 
         /*
          * A1：/biz/store 带上 name / slug / status / isDefault / planSuspended，
-         * 两种只读的 status 都是 READONLY，只能靠同一次读出的 planSuspended 区分。
+         * 三维拆分后 status = 生命周期：套餐压的店仍是 ACTIVE（state.planSuspended、不接单），商家自停是 DISABLED。
          */
         JsonNode pressedProfile = storeProfile(biz, pressedNo);
-        assertThat(pressedProfile.get("status").asString()).isEqualTo("READONLY");
+        assertThat(pressedProfile.get("status").asString()).isEqualTo("ACTIVE");
+        assertThat(pressedProfile.get("state").get("planSuspended").asBoolean()).isTrue();
+        assertThat(pressedProfile.get("state").get("acceptingOrders").asBoolean()).isFalse();
         assertThat(pressedProfile.get("planSuspended").asBoolean()).isTrue();
         assertThat(pressedProfile.get("isDefault").asBoolean()).isFalse();
         assertThat(pressedProfile.get("name").asString()).isEqualTo(names.get(0));
         assertThat(pressedProfile.has("slug")).as("slug 没设过也要回（null）").isTrue();
         JsonNode pausedProfile = storeProfile(biz, selfPaused);
-        assertThat(pausedProfile.get("status").asString()).isEqualTo("READONLY");
+        assertThat(pausedProfile.get("status").asString()).isEqualTo("DISABLED");
+        assertThat(pausedProfile.get("state").get("lifecycle").asString()).isEqualTo("DISABLED");
         assertThat(pausedProfile.get("planSuspended").asBoolean()).as("商家自停不是平台压的").isFalse();
         assertThat(pausedProfile.get("name").asString()).isEqualTo(selfPausedName);
     }

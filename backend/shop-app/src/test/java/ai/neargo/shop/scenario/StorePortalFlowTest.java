@@ -114,7 +114,7 @@ class StorePortalFlowTest {
     @Test
     @DisplayName("★ AC7 暂停营业的店：门户照样打开、closed=true，并给同主体的营业店")
     void pausedStoreShowsSibling() throws Exception {
-        MchStore paused = addStore("分店丙 · 暂停", "READONLY", "");
+        MchStore paused = addStore("分店丙 · 暂停", "DISABLED", "");
 
         JsonNode home = data(get("/mp/store/" + paused.getStoreNo()));
         assertThat(home.get("closed").asBoolean()).isTrue();

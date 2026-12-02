@@ -1083,8 +1083,7 @@ public class BizMerchantController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/store/{storeNo}/status")
     public StoreVO setStoreStatus(@PathVariable String storeNo, @RequestBody StatusReq req) {
-        return storeAdminService.setStatus(BizContext.requireMerchantNo(), storeNo,
-                Boolean.TRUE.equals(req.active()));
+        return storeAdminService.setStatus(BizContext.requireMerchantNo(), storeNo, req.enable());
     }
 
     /** 转移默认店。显式动作 —— 「新店可勾选默认」会出现两家默认或零家默认的中间态。 */
@@ -1128,7 +1127,30 @@ public class BizMerchantController {
     public record SlugReq(String slug) {
     }
 
-    public record StatusReq(Boolean active) {
+    /**
+     * 门店启停（09-API设计 §3.3）：新形状 {@code {lifecycle: ACTIVE | DISABLED}}，只动生命周期。
+     * 过渡期还收旧形状 {@code {active: bool}} 与 {@code lifecycle=READONLY}（= DISABLED）；响应只回新值。
+     */
+    public record StatusReq(Boolean active, String lifecycle, String status) {
+        public StatusReq(Boolean active) {
+            this(active, null, null);
+        }
+
+        /**
+         * 要不要启用。优先读 {@code lifecycle}（旧端发的 {@code status} 同义）；值不认识 → 400。
+         * 都没带时沿用旧口径：{@code active} 不是 true 就是停用。
+         */
+        public boolean enable() {
+            String v = lifecycle != null && !lifecycle.isBlank() ? lifecycle : status;
+            if (v != null && !v.isBlank()) {
+                return switch (v) {
+                    case "ACTIVE" -> true;
+                    case "DISABLED", "READONLY" -> false;
+                    default -> throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
+                };
+            }
+            return Boolean.TRUE.equals(active);
+        }
     }
 
     public record StorePaymentReq(String payMerchantNo) {

@@ -401,8 +401,9 @@ public class MerchantPlanServiceImpl implements MerchantPlanService {
         List<ai.neargo.shop.merchant.entity.MchStore> stores = DataScopeContext.executeWithoutScope(() ->
                 storeMapper.selectList(Wrappers.<ai.neargo.shop.merchant.entity.MchStore>lambdaQuery()
                         .eq(ai.neargo.shop.merchant.entity.MchStore::getEntityNo, merchantNo)
-                        .eq(ai.neargo.shop.merchant.entity.MchStore::getStatus,
-                                ai.neargo.shop.merchant.entity.MchStore.ACTIVE)
+                        // 占额度的那批（生命周期在用、还没被套餐压）；停业 / 下线与套餐正交，照样占额度
+                        .eq(ai.neargo.shop.merchant.entity.MchStore::getStatus, ai.neargo.shop.merchant.entity.MchStore.ACTIVE)
+                        .and(w -> w.eq(ai.neargo.shop.merchant.entity.MchStore::getPlanSuspended, false).or().isNull(ai.neargo.shop.merchant.entity.MchStore::getPlanSuspended))
                         .orderByAsc(ai.neargo.shop.merchant.entity.MchStore::getId)));
 
         // 默认店排到最前，其余按建店时间（id 递增）——保留集就是这个序列的前 freeQuota 个
@@ -416,8 +417,8 @@ public class MerchantPlanServiceImpl implements MerchantPlanService {
         int n = 0;
         for (int i = freeQuota; i < ordered.size(); i++) {
             var st = ordered.get(i);
-            st.setStatus(ai.neargo.shop.merchant.entity.MchStore.READONLY);
-            // ★ 标记「这是平台压的」—— 补缴恢复时只回这一批，商家自己停的不动
+            // ★ 只写套餐只读这一维（TDD-门店状态三维拆分 AC7）：生命周期不动，补缴恢复时只清这一列，
+            // 商家自己停用的（DISABLED）与运营下线 / 停业的都不受影响
             st.setPlanSuspended(true);
             DataScopeContext.executeWithoutScope(() -> storeMapper.updateById(st));
             n++;
@@ -444,9 +445,7 @@ public class MerchantPlanServiceImpl implements MerchantPlanService {
                 storeMapper.selectList(Wrappers.<ai.neargo.shop.merchant.entity.MchStore>lambdaQuery()
                         .eq(ai.neargo.shop.merchant.entity.MchStore::getEntityNo, merchantNo)
                         .eq(ai.neargo.shop.merchant.entity.MchStore::getPlanSuspended, true)))) {
-            if (!ai.neargo.shop.merchant.entity.MchStore.SUSPENDED.equals(st.getStatus()))
-                st.setStatus("PENDING".equals(st.getOperationalReview()) || "REJECTED".equals(st.getOperationalReview())
-                    ? ai.neargo.shop.merchant.entity.MchStore.PENDING_OPEN : ai.neargo.shop.merchant.entity.MchStore.ACTIVE);
+            // 只清套餐只读；生命周期、营业、下线都不是套餐压的，不替商家 / 运营做决定
             st.setPlanSuspended(false);
             DataScopeContext.executeWithoutScope(() -> storeMapper.updateById(st));
         }
@@ -617,8 +616,8 @@ public class MerchantPlanServiceImpl implements MerchantPlanService {
         return (int) DataScopeContext.executeWithoutScope(() ->
                 storeMapper.selectCount(Wrappers.<ai.neargo.shop.merchant.entity.MchStore>lambdaQuery()
                         .eq(ai.neargo.shop.merchant.entity.MchStore::getEntityNo, merchantNo)
-                        .eq(ai.neargo.shop.merchant.entity.MchStore::getStatus,
-                                ai.neargo.shop.merchant.entity.MchStore.ACTIVE))).longValue();
+                        .eq(ai.neargo.shop.merchant.entity.MchStore::getStatus, ai.neargo.shop.merchant.entity.MchStore.ACTIVE)
+                        .and(w -> w.eq(ai.neargo.shop.merchant.entity.MchStore::getPlanSuspended, false).or().isNull(ai.neargo.shop.merchant.entity.MchStore::getPlanSuspended)))).longValue();
     }
 
     private int countActiveStaff(String merchantNo) {

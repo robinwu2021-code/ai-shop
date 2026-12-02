@@ -1226,6 +1226,19 @@ public enum ErrorCode {
     STORE_SUSPENDED_BY_PLATFORM(70021, "err.merchant.store_suspended_by_platform"),
 
     /**
+     * 门店不能接单（09-API设计 §0.1，TDD-门店状态三维拆分）。响应 {@code data.reason}：
+     * {@code LIFECYCLE}（未开业 / 停用 / 已关店）、{@code PAUSED}（停业）、{@code OFFLINE}（强制下线）、
+     * {@code PLAN}（套餐只读）。判断只在 {@code StoreAvailability} 一处。
+     */
+    STORE_NOT_ACCEPTING_ORDERS(70110, "err.merchant.store_not_accepting_orders"),
+
+    /**
+     * 关店前置检查没过：还有未完成订单或未结资金。响应 {@code data.blockers} 列出检查项
+     * （{@code [{type, count}]}），运营据此处理完再关 —— 关店是终态，不能先关后补。
+     */
+    STORE_CLOSE_BLOCKED(70111, "err.merchant.store_close_blocked"),
+
+    /**
      * 子账号数量已达套餐上限（P-11.2）。
      *
      * <p>与 {@link #STORE_QUOTA_EXCEEDED} 分成两个码而不是共用一个「额度不足」：

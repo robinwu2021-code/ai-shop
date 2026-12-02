@@ -6,7 +6,7 @@ package ai.neargo.shop.merchant.dto;
  * @param storeNo       门店号。**一旦生成就不再变** —— 评价、订单、顾客的「我常逛的店」
  *                      都挂在它上面；换主体只换 entityNo，不换它
  * @param isDefault     是否默认店。一个主体<b>恰好一家</b>
- * @param status        ACTIVE / READONLY
+ * @param status        生命周期 PENDING_OPEN / ACTIVE / DISABLED / CLOSED（= state.lifecycle，保留一个版本）
  * @param payMerchantNo 这家店用哪个收款号。**空 = 用主体的默认收款号**，
  *                      不是"没配"——单通道时永远为空，行为与今天一致
  * @param payReady      这家店现在能不能收钱。端上照它显示，别自己去比状态串
@@ -68,7 +68,22 @@ public record StoreVO(String storeNo, String name, String address, boolean isDef
                        * 有文字的那一级，industryCode / subIndustryCode 报 OTHER（见 withMarket）。
                        */
                       String industryText,
-                      String subIndustryText) {
+                      String subIndustryText,
+                      /** 门店状态块（09-API设计 §0.4）：生命周期、营业、下线、套餐只读、能否接单 */
+                      ai.neargo.shop.spi.user.StoreState state) {
+
+    /** 不带状态块的构造（拆三维之前的形状）。 */
+    public StoreVO(String storeNo, String name, String address, boolean isDefault,
+                   String status, String payMerchantNo, boolean payReady, int staffCount,
+                   boolean planSuspended, int rating, int ratingCount, String businessMode,
+                   boolean selfOperated, String slug, String shareUrl, String market, String currency,
+                   Integer currencyScale, String timeZone, String industryCode, String subIndustryCode,
+                   String businessTypeCode, String industryText, String subIndustryText) {
+        this(storeNo, name, address, isDefault, status, payMerchantNo, payReady, staffCount,
+                planSuspended, rating, ratingCount, businessMode, selfOperated, slug, shareUrl,
+                market, currency, currencyScale, timeZone, industryCode, subIndustryCode, businessTypeCode,
+                industryText, subIndustryText, null);
+    }
 
     /** 不带经营上下文的旧构造：其它门店列表照旧用它。 */
     public StoreVO(String storeNo, String name, String address, boolean isDefault,
@@ -77,7 +92,7 @@ public record StoreVO(String storeNo, String name, String address, boolean isDef
                    boolean selfOperated, String slug, String shareUrl) {
         this(storeNo, name, address, isDefault, status, payMerchantNo, payReady, staffCount,
                 planSuspended, rating, ratingCount, businessMode, selfOperated, slug, shareUrl,
-                null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null);
     }
 
     /** 不带自填行业的构造（TDD-B端建店默认经营市场 那一版的形状）。 */
@@ -90,7 +105,7 @@ public record StoreVO(String storeNo, String name, String address, boolean isDef
         this(storeNo, name, address, isDefault, status, payMerchantNo, payReady, staffCount,
                 planSuspended, rating, ratingCount, businessMode, selfOperated, slug, shareUrl,
                 market, currency, currencyScale, timeZone, industryCode, subIndustryCode, businessTypeCode,
-                null, null);
+                null, null, null);
     }
 
     /** 行业或子业态选了「其他」时报的码，与 store-setup / quick-start 同一个 */
@@ -107,6 +122,14 @@ public record StoreVO(String storeNo, String name, String address, boolean isDef
         return new StoreVO(storeNo, name, address, isDefault, status, payMerchantNo, payReady, staffCount,
                 planSuspended, rating, ratingCount, businessMode, selfOperated, slug, shareUrl,
                 market, currency, currencyScale, timeZone, industry, sub, businessTypeCode,
-                industryText, subIndustryText);
+                industryText, subIndustryText, state);
+    }
+
+    /** 补上状态块 */
+    public StoreVO withState(ai.neargo.shop.spi.user.StoreState s) {
+        return new StoreVO(storeNo, name, address, isDefault, status, payMerchantNo, payReady, staffCount,
+                planSuspended, rating, ratingCount, businessMode, selfOperated, slug, shareUrl,
+                market, currency, currencyScale, timeZone, industryCode, subIndustryCode, businessTypeCode,
+                industryText, subIndustryText, s);
     }
 }

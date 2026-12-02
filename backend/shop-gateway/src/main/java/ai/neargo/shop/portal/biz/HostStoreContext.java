@@ -2,6 +2,7 @@ package ai.neargo.shop.portal.biz;
 
 import ai.neargo.commerce.api.foundation.FoundationQueryFacade.StoreContext;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.user.StoreState;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
@@ -24,10 +25,18 @@ public record HostStoreContext(
         Integer currencyScale,
         String timeZone,
         String industryCode,
-        String subIndustryCode) {
+        String subIndustryCode,
+        /** 门店状态块（09-API设计 §0.4）；取不到为空 */
+        StoreState state) {
 
     static HostStoreContext of(StoreContext context, Optional<MerchantQueryPort.StoreProfile> profile,
                                Optional<MarketPort.MarketBrief> market) {
+        return of(context, profile, market, Optional.empty());
+    }
+
+    static HostStoreContext of(StoreContext context, Optional<MerchantQueryPort.StoreProfile> profile,
+                               Optional<MarketPort.MarketBrief> market,
+                               Optional<StoreState> state) {
         var p = profile.orElse(null);
         var m = market.orElse(null);
         String type = context.businessTypeCode();
@@ -40,6 +49,7 @@ public record HostStoreContext(
                 m == null ? null : m.timeZone(),
                 // 建店存了行业码（V643，TDD-子行业与能力端验收 B6）就用存的，否则按默认映射等于经营类型
                 p != null && p.industryCode() != null ? p.industryCode() : type,
-                p != null && p.subIndustryCode() != null ? p.subIndustryCode() : type);
+                p != null && p.subIndustryCode() != null ? p.subIndustryCode() : type,
+                state.orElse(null));
     }
 }

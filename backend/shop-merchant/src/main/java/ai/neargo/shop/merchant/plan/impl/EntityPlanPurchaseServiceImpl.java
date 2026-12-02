@@ -1290,7 +1290,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
                     s.entityNo());
               db.update(
                   "UPDATE mch_store SET"
-                      + " status=CASE WHEN status='SUSPENDED' THEN status WHEN operational_review IN ('PENDING','REJECTED') THEN 'PENDING_OPEN' ELSE 'ACTIVE' END,plan_suspended=0,version=version+1,updated_at=NOW() WHERE"
+                      + " plan_suspended=0,version=version+1,updated_at=NOW() WHERE"
                       + " tenant_no=? AND entity_no=? AND plan_suspended=1 AND deleted=0",
                   TENANT,
                   s.entityNo());

@@ -33,7 +33,7 @@ public class IssuerAuthorityServiceImpl implements IssuerAuthorityService {
     /** Existing store owners may prepare original liability metadata, never activate brand finance. */
     public StoreAuthority storePreparationScope(Actor actor,String storeNo) {
         ai.neargo.shop.spi.entitlement.ContractChecks.id(storeNo);
-        var row=db.one("SELECT s.store_no,s.entity_no,s.name,s.version FROM mch_store s JOIN mch_entity e ON e.tenant_no=s.tenant_no AND e.entity_no=s.entity_no WHERE s.tenant_no=? AND s.store_no=? AND s.status='ACTIVE' AND s.deleted=0 AND e.status='ACTIVE' AND e.deleted=0",actor.tenantNo(),storeNo);
+        var row=db.one("SELECT s.store_no,s.entity_no,s.name,s.version FROM mch_store s JOIN mch_entity e ON e.tenant_no=s.tenant_no AND e.entity_no=s.entity_no WHERE s.tenant_no=? AND s.store_no=? AND s.accepting_orders=1 AND s.deleted=0 AND e.status='ACTIVE' AND e.deleted=0",actor.tenantNo(),storeNo);
         if(row==null)throw BizException.of(ErrorCode.NOT_FOUND);
         String entity=str(row,"entity_no");
         if(scopes.ownerAccounts(actor).stream().noneMatch(account->entity.equals(str(account,"entity_no"))))throw BizException.of(ErrorCode.FORBIDDEN);
@@ -77,7 +77,7 @@ public class IssuerAuthorityServiceImpl implements IssuerAuthorityService {
         var seen=new HashSet<List<String>>();
         for(var source:sources){
             if(!seen.add(List.of(source.tenantNo(),source.storeNo())))throw BizException.of(ErrorCode.CONFLICT);
-            var row=db.one("SELECT s.entity_no,s.version FROM mch_store s JOIN mch_entity e ON e.tenant_no=s.tenant_no AND e.entity_no=s.entity_no WHERE s.tenant_no=? AND s.store_no=? AND s.status='ACTIVE' AND s.deleted=0 AND e.status='ACTIVE' AND e.deleted=0",source.tenantNo(),source.storeNo());
+            var row=db.one("SELECT s.entity_no,s.version FROM mch_store s JOIN mch_entity e ON e.tenant_no=s.tenant_no AND e.entity_no=s.entity_no WHERE s.tenant_no=? AND s.store_no=? AND s.accepting_orders=1 AND s.deleted=0 AND e.status='ACTIVE' AND e.deleted=0",source.tenantNo(),source.storeNo());
             if(row==null||!source.entityNo().equals(str(row,"entity_no"))||source.storeRevision()!=num(row,"version"))throw BizException.of(ErrorCode.CONFLICT);
         }
     }
@@ -111,7 +111,7 @@ public class IssuerAuthorityServiceImpl implements IssuerAuthorityService {
         scopes.resolve(actor,management); scopes.require(actor,management,type,no,permission);
         String entity=null;
         if("STORE".equals(type)) {
-            var store=db.one("SELECT s.entity_no FROM mch_store s JOIN mch_entity e ON e.tenant_no=s.tenant_no AND e.entity_no=s.entity_no WHERE s.tenant_no=? AND s.store_no=? AND s.status='ACTIVE' AND s.deleted=0 AND e.status='ACTIVE' AND e.deleted=0",actor.tenantNo(),no);
+            var store=db.one("SELECT s.entity_no FROM mch_store s JOIN mch_entity e ON e.tenant_no=s.tenant_no AND e.entity_no=s.entity_no WHERE s.tenant_no=? AND s.store_no=? AND s.accepting_orders=1 AND s.deleted=0 AND e.status='ACTIVE' AND e.deleted=0",actor.tenantNo(),no);
             if(store==null) throw BizException.of(ErrorCode.NOT_FOUND);
             entity=str(store,"entity_no");
         } else {

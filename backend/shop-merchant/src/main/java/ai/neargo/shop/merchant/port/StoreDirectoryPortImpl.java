@@ -84,7 +84,7 @@ public class StoreDirectoryPortImpl implements StoreDirectoryPort {
         List<MchStore> stores = DataScopeContext.executeWithoutScope(() ->
                 storeMapper.selectList(Wrappers.<MchStore>lambdaQuery()
                         .in(MchStore::getStoreNo, storeNos)
-                        .in(MchStore::getStatus, STORE_ACTIVE, STORE_READONLY)));
+                        .and(w -> MchStore.servingExisting(w))));
         Map<String, MchEntity> entities = activeEntities(
                 stores.stream().map(MchStore::getEntityNo).distinct().toList());
         Map<String, StoreCard> out = new LinkedHashMap<>();
@@ -109,7 +109,7 @@ public class StoreDirectoryPortImpl implements StoreDirectoryPort {
         }
         var q = Wrappers.<MchStore>lambdaQuery()
                 .in(MchStore::getEntityNo, entities.keySet())
-                .eq(MchStore::getStatus, STORE_ACTIVE);
+                .eq(MchStore::getAcceptingOrders, true);
         if (keyword != null && !keyword.isBlank()) {
             q.like(MchStore::getName, keyword.strip());
         }
@@ -183,7 +183,7 @@ public class StoreDirectoryPortImpl implements StoreDirectoryPort {
                 ann.isEmpty() ? null : s.getAnnouncementAt(),
                 Objects.requireNonNullElse(s.getOpenHours(), ""),
                 Objects.requireNonNullElse(s.getAddress(), ""),
-                Objects.requireNonNullElse(s.getStatus(), ""), s.getLatE6(), s.getLngE6(),
+                s.availabilityCode(), s.getLatE6(), s.getLngE6(),
                 Objects.requireNonNullElse(s.getBannerUrl(), "")));
     }
 
@@ -194,11 +194,22 @@ public class StoreDirectoryPortImpl implements StoreDirectoryPort {
         }
         return DataScopeContext.executeWithoutScope(() ->
                         storeMapper.selectList(Wrappers.<MchStore>lambdaQuery()
-                                .select(MchStore::getStoreNo, MchStore::getStatus)
                                 .in(MchStore::getStoreNo, storeNos)))
                 .stream()
                 .collect(Collectors.toMap(MchStore::getStoreNo,
-                        s -> Objects.requireNonNullElse(s.getStatus(), ""), (a, b) -> a));
+                        // 可用度码（StoreAvailability.code）：ACTIVE 才接单；下单落店读的就是这一个判断
+                        MchStore::availabilityCode, (a, b) -> a));
+    }
+
+    @Override
+    public Optional<ai.neargo.shop.spi.user.StoreState> state(String storeNo) {
+        if (storeNo == null || storeNo.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(DataScopeContext.executeWithoutScope(() ->
+                        storeMapper.selectOne(Wrappers.<MchStore>lambdaQuery()
+                                .eq(MchStore::getStoreNo, storeNo).last("limit 1"))))
+                .map(MchStore::state);
     }
 
     /** 老链接的落点：默认门店（要 ACTIVE）→ 任一 ACTIVE → 任一门店（门户显示暂停营业） */
@@ -218,7 +229,7 @@ public class StoreDirectoryPortImpl implements StoreDirectoryPort {
         return DataScopeContext.executeWithoutScope(() ->
                         storeMapper.selectList(Wrappers.<MchStore>lambdaQuery()
                                 .eq(MchStore::getEntityNo, entityNo)
-                                .in(MchStore::getStatus, STORE_ACTIVE, STORE_READONLY)
+                                .and(w -> MchStore.servingExisting(w))
                                 .orderByDesc(MchStore::getIsDefault)
                                 .orderByAsc(MchStore::getId)))
                 .stream().map(s -> card(s, e)).toList();
@@ -239,7 +250,7 @@ public class StoreDirectoryPortImpl implements StoreDirectoryPort {
     private static StoreCard card(MchStore s, MchEntity e) {
         return new StoreCard(s.getStoreNo(), s.getName(), s.getEntityNo(),
                 Objects.requireNonNullElse(e.getLogo(), ""),
-                s.getStatus(), Boolean.TRUE.equals(s.getIsDefault()),
+                s.availabilityCode(), Boolean.TRUE.equals(s.getIsDefault()),
                 Objects.requireNonNullElse(s.getOpenHours(), ""),
                 Objects.requireNonNullElse(s.getAddress(), ""),
                 s.getLatE6(), s.getLngE6(),

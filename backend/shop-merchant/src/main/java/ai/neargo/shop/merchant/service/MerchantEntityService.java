@@ -51,8 +51,10 @@ public interface MerchantEntityService {
 
     record StoreSelectionGroupVO(EntityVO entity, List<StoreSelectionVO> stores) {}
 
+    /** @param status 生命周期（= state.lifecycle，保留一个版本）；@param state 09-API设计 §0.4 */
     record StoreSelectionVO(String storeNo, String name, String status, String businessTypeCode,
-                            String market, String currency, Integer currencyScale, String timeZone) {}
+                            String market, String currency, Integer currencyScale, String timeZone,
+                            ai.neargo.shop.spi.user.StoreState state) {}
 
     /**
      * 一张证照的详情（04 屏）。

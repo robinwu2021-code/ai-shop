@@ -81,7 +81,7 @@ public class StoreReachLoader {
         List<MchStore> stores = DataScopeContext.executeWithoutScope(() ->
                 storeMapper.selectList(Wrappers.<MchStore>lambdaQuery().select(MchStore::getStoreNo)
                         .eq(MchStore::getEntityNo, m.getEntityNo())
-                        .eq(MchStore::getStatus, MchStore.ACTIVE)
+                        .eq(MchStore::getAcceptingOrders, true)
                         .orderByAsc(MchStore::getId)));
         if (stores.isEmpty()) {
             return List.of();
@@ -142,7 +142,7 @@ public class StoreReachLoader {
         List<MchStore> stores = DataScopeContext.executeWithoutScope(() ->
                 storeMapper.selectList(Wrappers.<MchStore>lambdaQuery().select(MchStore::getStoreNo, MchStore::getEntityNo)
                         .in(MchStore::getEntityNo, entityNos)
-                        .eq(MchStore::getStatus, MchStore.ACTIVE)
+                        .eq(MchStore::getAcceptingOrders, true)
                         .orderByAsc(MchStore::getId)));
         if (stores.isEmpty()) {
             return List.of();

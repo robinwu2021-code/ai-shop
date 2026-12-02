@@ -25,11 +25,14 @@ public interface StoreDirectoryPort {
         throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
     }
 
-    /** 门店状态：营业中 */
+    /**
+     * 可用度码：能接单（{@link StoreAvailability#code}）。本端口里的 {@code status} 都是可用度码，
+     * 不是 {@code mch_store.status}（生命周期）。
+     */
     String STORE_ACTIVE = "ACTIVE";
 
-    /** 门店状态：商家自助停用。买家侧可见但不可下单（直达链接显示暂停营业） */
-    String STORE_READONLY = "READONLY";
+    /** 可用度码：不接新单、已有单照常（停用 / 停业 / 套餐只读）。买家侧可见但不可下单（直达链接显示暂停营业） */
+    String STORE_READONLY = StoreAvailability.CODE_READONLY;
 
     /**
      * 按门店号取卡片。<b>包含停用（READONLY）的门店</b> —— 「我的店」里它要压淡显示，
@@ -82,6 +85,14 @@ public interface StoreDirectoryPort {
      * 查不到的门店不在结果里；空串状态是历史数据，调用方按营业处理（与门户的 closed 判断同一口径）。
      */
     Map<String, String> statuses(Collection<String> storeNos);
+
+    /**
+     * 这家店的状态块（09-API设计 §0.4），<b>不看主体状态</b>。查不到 → 空。
+     * 要判「能不能接单」用 {@link StoreAvailability#requireAcceptingOrders}，不要自己比字段。
+     */
+    default Optional<StoreState> state(String storeNo) {
+        return Optional.empty();
+    }
 
     /**
      * @param status    {@link #STORE_ACTIVE} / {@link #STORE_READONLY}

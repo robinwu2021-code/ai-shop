@@ -298,7 +298,7 @@ class BizAccountFlowTest {
         JsonNode done = call("POST", "/biz/auth/deregister", token,
                 "{\"code\":\"" + smsCode(phone) + "\",\"confirm\":true}");
         assertThat(done.path("code").asInt()).as(done.toString()).isZero();
-        assertThat(status("mch_store", "store_no", store)).isEqualTo("READONLY");
+        assertThat(status("mch_store", "store_no", store)).isEqualTo("DISABLED");
         assertThat(status("mch_account", "mch_account_no", own)).isEqualTo("DISABLED");
         assertThat(status("mch_account", "mch_account_no", staff)).isEqualTo("DISABLED");
         assertThat(status("mch_account", "mch_account_no", foreign)).isEqualTo("ACTIVE");

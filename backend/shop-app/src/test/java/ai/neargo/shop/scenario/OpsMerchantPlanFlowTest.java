@@ -251,13 +251,14 @@ class OpsMerchantPlanFlowTest {
         assertThat(active).hasSize(1);
         assertThat(active.get(0).getStoreNo()).isEqualTo(defaultNo);
 
-        // ★ 被压的那两家：状态只读，且带着「是平台压的」这个标记
+        // ★ 被压的那两家：生命周期不动（AC7），只带着「是平台压的」这个标记，不接单
         List<MchStore> pressed = storesOf(merchantNo).stream()
                 .filter(s -> !s.getStoreNo().equals(defaultNo)).toList();
         assertThat(pressed).hasSize(2);
         assertThat(pressed).allSatisfy(s -> {
-            assertThat(s.getStatus()).isEqualTo(MchStore.READONLY);
+            assertThat(s.getStatus()).isEqualTo(MchStore.ACTIVE);
             assertThat(s.getPlanSuspended()).as("不标记的话补缴时分不清谁是平台压的").isTrue();
+            assertThat(s.getAcceptingOrders()).isFalse();
         });
     }
 
@@ -298,7 +299,7 @@ class OpsMerchantPlanFlowTest {
         // 全恢复等于平台替商家做了开店决定，全不恢复等于他买的东西没还给他
         List<MchStore> all = storesOf(merchantNo);
         MchStore self = all.stream().filter(s -> s.getStoreNo().equals(selfPaused)).findFirst().orElseThrow();
-        assertThat(self.getStatus()).as("商家自停的店不该被平台开回来").isEqualTo(MchStore.READONLY);
+        assertThat(self.getStatus()).as("商家自停的店不该被平台开回来").isEqualTo(MchStore.DISABLED);
         assertThat(activeStores(merchantNo))
                 .as("默认店 + 平台压过的那家").hasSize(2);
     }
@@ -526,7 +527,7 @@ class OpsMerchantPlanFlowTest {
 
     private List<MchStore> activeStores(String merchantNo) {
         return storesOf(merchantNo).stream()
-                .filter(s -> MchStore.ACTIVE.equals(s.getStatus())).toList();
+                .filter(s -> Boolean.TRUE.equals(s.getAcceptingOrders())).toList();
     }
 
     private String defaultStoreNo(String merchantNo) {

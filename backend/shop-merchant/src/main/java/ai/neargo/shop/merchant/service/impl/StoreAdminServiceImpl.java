@@ -137,7 +137,7 @@ public class StoreAdminServiceImpl implements StoreAdminService {
         }
         planService.requireStoreQuota(merchantNo,
                 () -> (int) stores(merchantNo, actor != null).stream()
-                        .filter(x -> MchStore.ACTIVE.equals(x.getStatus())).count());
+                        .filter(MchStore::countsTowardQuota).count());
         // 数完之后才读列表：第一家店要自动成为默认店，这个判断不能用加锁前的快照
         List<MchStore> existing = stores(merchantNo, actor != null);
         s.setEntityNo(merchantNo);
@@ -263,12 +263,23 @@ public class StoreAdminServiceImpl implements StoreAdminService {
          * 平台强制下线（SUSPENDED）商家不能自救：解除只能由平台做（V96）。
          * 不拦的话，处置就是「商家点两下启用」能绕开的东西。
          */
-        if (MchStore.PENDING_OPEN.equals(s.getStatus()) || "PENDING".equals(s.getOperationalReview())
+        if (MchStore.PENDING_OPEN.equals(s.getStatus()) || MchStore.CLOSED.equals(s.getStatus())
+                || "PENDING".equals(s.getOperationalReview())
                 || "REJECTED".equals(s.getOperationalReview())) {
+            // 待开业走开业审核；已关店是终态 —— 都不是商家启停能改的
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        if (MchStore.SUSPENDED.equals(s.getStatus())) {
+        if (s.getOfflineViolationNo() != null && !s.getOfflineViolationNo().isBlank()) {
             throw BizException.of(ErrorCode.STORE_SUSPENDED_BY_PLATFORM);
+        }
+        /*
+         * 套餐只读的店不能靠「启用」解开（TDD-门店状态三维拆分 AC2）：解法是补缴 / 升档，
+         * 恢复由套餐域清 plan_suspended。这里放行的话启用成功了店还是不接单，商家只会更困惑。
+         */
+        if (active && Boolean.TRUE.equals(s.getPlanSuspended())) {
+            var plan = planService.current(merchantNo);
+            long counted = stores(merchantNo, false).stream().filter(MchStore::countsTowardQuota).count();
+            throw BizException.of(ErrorCode.STORE_QUOTA_EXCEEDED, counted, plan.storeQuota(), plan.planCode());
         }
         /*
          * 默认店不能停用：主体必须恰好有一家默认店，停掉之后
@@ -277,13 +288,15 @@ public class StoreAdminServiceImpl implements StoreAdminService {
         if (!active && Boolean.TRUE.equals(s.getIsDefault())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        s.setStatus(active ? MchStore.ACTIVE : MchStore.READONLY);
+        // 只动生命周期（ACTIVE ⇄ DISABLED）；营业、下线、套餐只读各有各的主人
+        s.setStatus(active ? MchStore.ACTIVE : MchStore.DISABLED);
         DataScopeContext.executeWithoutScope(() -> storeMapper.updateById(s));
+        s.setAcceptingOrders(null); // 生成列随这次写变了：交给 StoreState 按同一定义重算
         /*
-         * 门店状态只写这一行。买家侧在查询时只认 ACTIVE 门店（方案-商品可见性改查询时关联 R2），
+         * 门店状态只写这一行。买家侧在查询时只认能接单的门店（accepting_orders，方案-商品可见性改查询时关联 R2），
          * 停用的店它的货当场不可见、恢复当场可见 —— 不再有「池里还留着」这回事。
          *
-         * 平台强制下线（SUSPENDED）另走 {@code StoreShelfPort.platformOffline} 压店级货架，那是真源。
+         * 平台强制下线另走 {@code StoreShelfPort.platformOffline} 压店级货架，那是真源。
          */
         return toVO(s, activePayMerchantNos(merchantNo), staffCountOf(storeNo));
     }
@@ -294,14 +307,24 @@ public class StoreAdminServiceImpl implements StoreAdminService {
         MchStore target = require(merchantNo, storeNo);
         // 停用的店不能当默认店：默认店是「找不到具体门店时去哪」的答案，
         // 而这个答案不能是一家已经关门的店
-        if (!MchStore.ACTIVE.equals(target.getStatus())) {
+        if (!target.state().acceptingOrders()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         DataScopeContext.executeWithoutScope(() -> {
-            for (MchStore s : stores(merchantNo)) {
-                boolean want = s.getStoreNo().equals(storeNo);
-                if (Boolean.TRUE.equals(s.getIsDefault()) != want) {
-                    s.setIsDefault(want);
+            /*
+             * 先摘旧默认、再挂新默认：uk_store_default_entity（生成列 default_entity_no）保证一主体至多一个默认店，
+             * 顺序反过来那一瞬间就是两个默认店，唯一键直接拒。
+             */
+            List<MchStore> all = stores(merchantNo);
+            for (MchStore s : all) {
+                if (Boolean.TRUE.equals(s.getIsDefault()) && !s.getStoreNo().equals(storeNo)) {
+                    s.setIsDefault(false);
+                    storeMapper.updateById(s);
+                }
+            }
+            for (MchStore s : all) {
+                if (!Boolean.TRUE.equals(s.getIsDefault()) && s.getStoreNo().equals(storeNo)) {
+                    s.setIsDefault(true);
                     storeMapper.updateById(s);
                 }
             }
@@ -422,7 +445,7 @@ public class StoreAdminServiceImpl implements StoreAdminService {
                         null),
                 // 经营市场由调用方按主体补（StoreVO#withMarket）；这里带门店自己的经营类型与建店选的行业码（V643）
                 null, null, null, null, s.getIndustryCode(), s.getSubIndustryCode(), s.getBusinessTypeCode(),
-                s.getIndustryText(), s.getSubIndustryText());
+                s.getIndustryText(), s.getSubIndustryText(), s.state());
     }
 
     /** 主体是不是平台自营（V329）。与 StoreCategoryServiceImpl 免资质同一个判据 */

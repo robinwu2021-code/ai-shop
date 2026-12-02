@@ -767,7 +767,7 @@ class StoreScopedVisibilityFlowTest {
                         .header("Authorization", "Bearer " + biz)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
                 .andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.status").value("READONLY"));
+                .andExpect(jsonPath("$.data.status").value("DISABLED"));
 
         /*
          * 停用只写 mch_store.status 一行；买家侧在查询时只认 ACTIVE 门店（StoreReachLoader.allServing）。

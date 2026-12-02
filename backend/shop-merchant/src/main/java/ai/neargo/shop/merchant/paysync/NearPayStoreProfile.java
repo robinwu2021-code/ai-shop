@@ -58,6 +58,8 @@ public final class NearPayStoreProfile {
         return switch (s.status() == null ? "" : s.status()) {
             case "ACTIVE" -> "ACTIVE";
             case "READONLY" -> "READONLY";
+            // 已关店是终态：对 near-pay 等同删除（StoreSnapshotReader.nearPayStatus）
+            case "CLOSED" -> "DELETED";
             default -> "DISABLED";
         };
     }

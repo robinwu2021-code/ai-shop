@@ -77,7 +77,7 @@ public class MerchantScopeFactsPortImpl implements MerchantScopeFactsPort {
             long count = DataScopeContext.executeWithoutScope(() -> stores.selectCount(
                     Wrappers.<MchStore>lambdaQuery().eq(MchStore::getTenantNo, tenantNo)
                             .eq(MchStore::getEntityNo, entityNo).in(MchStore::getStoreNo, batch)
-                            .in(MchStore::getStatus, MchStore.ACTIVE, MchStore.READONLY)));
+                            .and(w -> MchStore.servingExisting(w))));
             if (count != batch.size()) {
                 return false;
             }

@@ -1,6 +1,7 @@
 package ai.neargo.shop.portal.biz;
 
 import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.spi.user.StoreState;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -101,7 +102,7 @@ public class BizCrossStoreController {
                     st == null ? 0L : st.monthGmvMinor(),
                     td == null ? 0 : td.toShip(),
                     td == null ? 0 : td.toDeliver(),
-                    td == null ? 0 : td.toStock()));
+                    td == null ? 0 : td.toStock(), s.state()));
         }
         return new OverviewVO("CNY", rows);
     }
@@ -228,13 +229,15 @@ public class BizCrossStoreController {
      * 一个自提点承接多家商家的货（ADR-005）。把它们摆进「门店」这一列，
      * 商家会读成「这家店的活」，点进去却是别人的货。
      *
-     * @param status ACTIVE / READONLY。停用的店也在列表里 ——
+     * @param status 生命周期（= state.lifecycle，保留一个版本）。停用的店也在列表里 ——
      *               看不见的话商家会以为店被删了，而它的历史数字还在
+     * @param state  门店状态块（09-API设计 §0.4）
      */
     public record StoreRow(String storeNo, String storeName, boolean isDefault, String status,
                            int todayOrders, long todayGmvMinor,
                            int monthOrders, long monthGmvMinor,
-                           int toShip, int toDeliver, int toStock) {
+                           int toShip, int toDeliver, int toStock,
+                           StoreState state) {
     }
 
     /**

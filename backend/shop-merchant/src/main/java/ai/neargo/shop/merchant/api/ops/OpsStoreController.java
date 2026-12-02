@@ -135,13 +135,54 @@ public class OpsStoreController {
     public PageData<MerchantGovernService.StoreGovernVO> stores(
             @RequestParam(required = false) String merchantNo,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String lifecycle,
+            @RequestParam(required = false) String businessState,
+            @RequestParam(required = false) Boolean offline,
+            @RequestParam(required = false) Boolean acceptingOrders,
             @RequestParam(required = false) String businessMode,
             @RequestParam(required = false) String communityNo,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return governService.searchStores(merchantNo, status, businessMode, communityNo, keyword,
-                page, Math.min(size, 100));
+        // 旧参数 status 过渡期按生命周期收（09-API设计 §7）；两个都带以 lifecycle 为准
+        String life = lifecycle != null && !lifecycle.isBlank() ? lifecycle : status;
+        return governService.searchStores(merchantNo,
+                new MerchantGovernService.StoreStateFilter(life, businessState, offline, acceptingOrders),
+                businessMode, communityNo, keyword, page, Math.min(size, 100));
+    }
+
+    /**
+     * 运营停业 / 恢复营业（09-API设计 §7，O-D2-10/11）。路径不带编号（09 §0.6）：门店号在请求体里。
+     * 原因必填并留痕（critical）—— 它改变一家店能不能卖。
+     */
+    @PostMapping("/ops/store/business-state")
+    @PreAuthorize("@perm.can('" + Perms.MERCHANT_BAN + "')")
+    public MerchantGovernService.StoreGovernVO businessState(@Valid @RequestBody BusinessStateReq req) {
+        var vo = governService.setBusinessState(req.storeNo(), req.state(), req.reason(),
+                SecurityUtils.currentUserNo());
+        auditLogPort.record("STORE_BUSINESS_STATE", req.storeNo(), req.state() + "：" + req.reason(), true);
+        return vo;
+    }
+
+    public record BusinessStateReq(@NotBlank @Size(max = 64) String storeNo,
+                                   @NotBlank @jakarta.validation.constraints.Pattern(regexp = "OPEN|PAUSED") String state,
+                                   @NotBlank @Size(max = 500) String reason) {
+    }
+
+    /**
+     * 关店（09-API设计 §7，O-D2-14）：终态。前置检查未完成订单 / 售后，不过返回 70111 + 检查项清单。
+     * P1 后接双人复核（O-D9-25）。
+     */
+    @PostMapping("/ops/store/close")
+    @PreAuthorize("@perm.can('" + Perms.MERCHANT_BAN + "')")
+    public MerchantGovernService.StoreGovernVO close(@Valid @RequestBody CloseReq req) {
+        var vo = governService.closeStore(req.storeNo(), req.reason(), SecurityUtils.currentUserNo());
+        auditLogPort.record("STORE_CLOSE", req.storeNo(),
+                req.reason() == null || req.reason().isBlank() ? "关店" : "关店：" + req.reason(), true);
+        return vo;
+    }
+
+    public record CloseReq(@NotBlank @Size(max = 64) String storeNo, @Size(max = 500) String reason) {
     }
 
     /** 门店详情：门面 + 配送规则 + 经营模式 + 收款商户号。 */
@@ -152,7 +193,7 @@ public class OpsStoreController {
     }
 
     /**
-     * 解除门店强制下线（SUSPENDED → ACTIVE），恢复被平台压下的货架行。
+     * 解除门店强制下线（只清 offline_violation_no），恢复被平台压下的货架行。
      * 商家在处置期间自主下架的商品不动。
      */
     @PostMapping("/ops/stores/{storeNo}/restore")

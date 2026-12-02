@@ -226,9 +226,44 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
         if (!ACTIVE.equals(status) && (remark == null || remark.isBlank())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
+        boolean wasActive = ACTIVE.equals(m.getStatus());
         m.setStatus(status);
         DataScopeContext.executeWithoutScope(() -> merchantMapper.updateById(m));
+        // 冻结 / 封禁主体 → 名下营业的门店级联停业；解冻只恢复因主体冻结停的（O-D2-15，AC6）
+        if (wasActive != ACTIVE.equals(status)) {
+            cascadeEntityFrozen(merchantNo, !ACTIVE.equals(status));
+        }
         return toVO(m);
+    }
+
+    /**
+     * 主体冻结的门店级联（TDD-门店状态三维拆分 AC6）。
+     *
+     * <p>冻结：只压 {@code business_state=OPEN} 的店，原因记 {@code ENTITY_FROZEN}；
+     * 解冻：只恢复 {@code pause_reason=ENTITY_FROZEN} 的 —— 运营单独停的店（OPS）不跟着开，
+     * 不然解冻主体等于替运营撤销了另一件处置。
+     */
+    private void cascadeEntityFrozen(String entityNo, boolean frozen) {
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        DataScopeContext.executeWithoutScope(() -> frozen
+                ? storeProfileMapper.update(null, Wrappers.<MchStore>lambdaUpdate()
+                        .set(MchStore::getBusinessState, MchStore.PAUSED)
+                        .set(MchStore::getPauseReason, MchStore.PAUSE_ENTITY_FROZEN)
+                        .set(MchStore::getPausedAt, now)
+                        .set(MchStore::getUpdatedAt, now)
+                        .setSql("version = version + 1")
+                        .eq(MchStore::getEntityNo, entityNo)
+                        .eq(MchStore::getBusinessState, MchStore.OPEN)
+                        .ne(MchStore::getStatus, MchStore.CLOSED))
+                : storeProfileMapper.update(null, Wrappers.<MchStore>lambdaUpdate()
+                        .set(MchStore::getBusinessState, MchStore.OPEN)
+                        .set(MchStore::getPauseReason, null)
+                        .set(MchStore::getPausedAt, null)
+                        .set(MchStore::getUpdatedAt, now)
+                        .setSql("version = version + 1")
+                        .eq(MchStore::getEntityNo, entityNo)
+                        .eq(MchStore::getBusinessState, MchStore.PAUSED)
+                        .eq(MchStore::getPauseReason, MchStore.PAUSE_ENTITY_FROZEN)));
     }
 
     @Override
@@ -302,10 +337,12 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
         }
         MchEntity m = require(merchantNo);
         MchStore store = storeLevel ? requireStoreOf(merchantNo, storeNo) : null;
-        if (storeLevel && !MchStore.ACTIVE.equals(store.getStatus())) {
+        if (storeLevel && (MchStore.CLOSED.equals(store.getStatus())
+                || store.getOfflineViolationNo() != null && !store.getOfflineViolationNo().isBlank())) {
             /*
-             * 只处置 ACTIVE 的店（TDD T4）：对 READONLY（商家自己已停）再压一层，
-             * 解除时「恢复到什么状态」就没有答案了 —— 从源头消掉这个分支。
+             * 下线是独立的一维（TDD-门店状态三维拆分 AC4）：停用、停业、套餐只读的店照样能被下线，
+             * 解除时只清这一列，别的维度原样还在 —— 不再有「恢复到什么状态」的问题。
+             * 已下线的店不重复下线（一店只挂一条违规号）；已关店的店没有可处置的对象。
              */
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
@@ -334,16 +371,26 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
             m.setBreachCount(nz(m.getBreachCount()) + 1);
             changed = true;
         }
+        boolean entitySuspended = false;
         if (MchViolation.SUSPEND.equals(action) && ACTIVE.equals(m.getStatus())) {
             m.setStatus(SUSPENDED);
             changed = true;
+            entitySuspended = true;
         }
         if (changed) {
             DataScopeContext.executeWithoutScope(() -> merchantMapper.updateById(m));
         }
+        if (entitySuspended) {
+            cascadeEntityFrozen(merchantNo, true);
+        }
         if (storeLevel) {
-            store.setStatus(MchStore.SUSPENDED);
-            DataScopeContext.executeWithoutScope(() -> storeProfileMapper.updateById(store));
+            // 下线挂在这条违规上（AC4）：生命周期、营业都不动，解除只清这一列
+            java.time.LocalDateTime now = java.time.LocalDateTime.now();
+            DataScopeContext.executeWithoutScope(() -> storeProfileMapper.update(null, Wrappers.<MchStore>lambdaUpdate()
+                    .set(MchStore::getOfflineViolationNo, v.getViolationNo())
+                    .set(MchStore::getUpdatedAt, now)
+                    .setSql("version = version + 1")
+                    .eq(MchStore::getId, store.getId())));
             /*
              * 撤货架必须跟上（TDD D3）：停业的门店在查询时已经不算服务门店，
              * 但处置要留下「平台压下的」标记，解除时才能只恢复这一批 —— 那是店级货架上的事。
@@ -357,7 +404,7 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
     // ---------------------------------------------------------------- 门店档案（P-11.2.1）
 
     @Override
-    public ai.neargo.shop.common.PageData<StoreGovernVO> searchStores(String merchantNo, String status,
+    public ai.neargo.shop.common.PageData<StoreGovernVO> searchStores(String merchantNo, StoreStateFilter status,
                                                                       String businessMode, String communityNo,
                                                                       String keyword,
                                                                       long page, long size) {
@@ -388,11 +435,17 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
 
     private ai.neargo.shop.common.PageData<StoreGovernVO> searchStoresWith(
             com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<MchStore> w0,
-            String merchantNo, String status, String businessMode, String keyword,
+            String merchantNo, StoreStateFilter state, String businessMode, String keyword,
             long page, long size) {
+        StoreStateFilter f = state == null ? new StoreStateFilter(null, null, null, null) : state;
         var w = w0
                 .eq(merchantNo != null && !merchantNo.isBlank(), MchStore::getEntityNo, merchantNo)
-                .eq(status != null && !status.isBlank(), MchStore::getStatus, status)
+                // 三维各筛各的（09-API设计 §7）
+                .eq(f.lifecycle() != null && !f.lifecycle().isBlank(), MchStore::getStatus, f.lifecycle())
+                .eq(f.businessState() != null && !f.businessState().isBlank(), MchStore::getBusinessState, f.businessState())
+                .isNotNull(Boolean.TRUE.equals(f.offline()), MchStore::getOfflineViolationNo)
+                .isNull(Boolean.FALSE.equals(f.offline()), MchStore::getOfflineViolationNo)
+                .eq(f.acceptingOrders() != null, MchStore::getAcceptingOrders, f.acceptingOrders())
                 .eq(businessMode != null && !businessMode.isBlank(), MchStore::getBusinessMode, businessMode);
         if (keyword != null && !keyword.isBlank()) {
             w.and(q -> q.like(MchStore::getName, keyword).or().eq(MchStore::getStoreNo, keyword));
@@ -555,16 +608,103 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     public StoreGovernVO restoreStore(String storeNo, String operatorNo) {
         MchStore s = requireStore(storeNo);
-        if (!MchStore.SUSPENDED.equals(s.getStatus())) {
-            // 只有平台压下去的才由平台解除；对 ACTIVE/READONLY 的店「解除」没有意义
+        if (s.getOfflineViolationNo() == null || s.getOfflineViolationNo().isBlank()) {
+            // 只有平台压下去的才由平台解除；没下线的店「解除」没有意义
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
-        s.setStatus("PENDING".equals(s.getOperationalReview()) || "REJECTED".equals(s.getOperationalReview())
-                ? MchStore.PENDING_OPEN : MchStore.ACTIVE);
-        DataScopeContext.executeWithoutScope(() -> storeProfileMapper.updateById(s));
+        // 只清下线这一维（AC4）：生命周期、营业、套餐只读原样保留
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        DataScopeContext.executeWithoutScope(() -> storeProfileMapper.update(null, Wrappers.<MchStore>lambdaUpdate()
+                .set(MchStore::getOfflineViolationNo, null)
+                .set(MchStore::getUpdatedAt, now)
+                .setSql("version = version + 1")
+                .eq(MchStore::getId, s.getId())));
         // 只回带 platform_suspended 标记的行 —— 商家在处置期间自己下架的不动
         shelfPort.getObject().platformRestore(s.getEntityNo(), storeNo);
-        return toStoreGovernVO(s, nameOf(s.getEntityNo()));
+        return toStoreGovernVO(requireStore(storeNo), nameOf(s.getEntityNo()));
+    }
+
+    /** 关店前置检查用：未完成订单与售后（交易域，延迟取 —— 理由同 shelfPort） */
+    private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.spi.trade.OpenOrderPort> openOrders;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setOpenOrders(
+            org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.spi.trade.OpenOrderPort> openOrders) {
+        this.openOrders = openOrders;
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StoreGovernVO setBusinessState(String storeNo, String state, String reason, String operatorNo) {
+        if (!MchStore.OPEN.equals(state) && !MchStore.PAUSED.equals(state)) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        if (reason == null || reason.isBlank()) {
+            // 停业与恢复都改「能不能卖」：没有原因的处置在申诉时站不住（AC3）
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        MchStore s = requireStore(storeNo);
+        if (MchStore.CLOSED.equals(s.getStatus())) {
+            throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
+        }
+        boolean paused = MchStore.PAUSED.equals(s.getBusinessState());
+        if (MchStore.PAUSED.equals(state) == paused) {
+            return toStoreGovernVO(s, nameOf(s.getEntityNo()));   // 已经是这个状态：幂等
+        }
+        if (MchStore.OPEN.equals(state) && MchStore.PAUSE_ENTITY_FROZEN.equals(s.getPauseReason())) {
+            // 主体冻结停的店跟着主体解冻恢复；单店恢复等于绕过了主体处置
+            throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
+        }
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        boolean pause = MchStore.PAUSED.equals(state);
+        DataScopeContext.executeWithoutScope(() -> storeProfileMapper.update(null, Wrappers.<MchStore>lambdaUpdate()
+                .set(MchStore::getBusinessState, state)
+                .set(MchStore::getPauseReason, pause ? MchStore.PAUSE_OPS : null)
+                .set(MchStore::getPausedAt, pause ? now : null)
+                .set(MchStore::getUpdatedAt, now)
+                .setSql("version = version + 1")
+                .eq(MchStore::getId, s.getId())));
+        return toStoreGovernVO(requireStore(storeNo), nameOf(s.getEntityNo()));
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StoreGovernVO closeStore(String storeNo, String reason, String operatorNo) {
+        MchStore s = requireStore(storeNo);
+        if (MchStore.CLOSED.equals(s.getStatus())) {
+            return toStoreGovernVO(s, nameOf(s.getEntityNo()));   // 终态：重复关幂等
+        }
+        if (Boolean.TRUE.equals(s.getIsDefault())) {
+            // 默认店是「这个主体的店在哪」的答案：先把默认标转给别家，再关
+            throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
+        }
+        /*
+         * 前置检查（AC5）：未完成订单、未完成售后。未结资金暂无按门店的端口（结算按主体出账），
+         * 见 TDD-门店状态三维拆分 §6 遗留项；关店只停这一家，主体的结算照常走。
+         */
+        var port = openOrders == null ? null : openOrders.getIfAvailable();
+        if (port == null) {
+            // 查不了就不关：终态动作不能在「不知道有没有单」的时候做
+            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
+        }
+        List<CloseBlocker> blockers = new java.util.ArrayList<>();
+        long open = port.countOpenByStore(storeNo);
+        if (open > 0) blockers.add(new CloseBlocker("OPEN_ORDERS", open));
+        long afterSales = port.countOpenAfterSalesByStore(storeNo);
+        if (afterSales > 0) blockers.add(new CloseBlocker("OPEN_AFTER_SALES", afterSales));
+        if (!blockers.isEmpty()) {
+            throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.STORE_CLOSE_BLOCKED,
+                    Map.of("blockers", blockers.stream()
+                            .map(b -> Map.<String, Object>of("type", b.type(), "count", b.count())).toList()));
+        }
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        DataScopeContext.executeWithoutScope(() -> storeProfileMapper.update(null, Wrappers.<MchStore>lambdaUpdate()
+                .set(MchStore::getStatus, MchStore.CLOSED)
+                .set(MchStore::getUpdatedAt, now)
+                .setSql("version = version + 1")
+                .eq(MchStore::getId, s.getId())
+                .ne(MchStore::getStatus, MchStore.CLOSED)));
+        return toStoreGovernVO(requireStore(storeNo), nameOf(s.getEntityNo()));
     }
 
     // ---------------------------------------------------------------- 进件看板（运营端·只读）
@@ -614,7 +754,10 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
                 s.getDeliveryRadiusM(), s.getDeliveryMinOrderMinor(),
                 s.getDeliveryFeeMinor(), s.getDeliveryFreeThresholdMinor(),
                 // 评分就在这一行上（V155 已由 recomputeRating 维护），不额外查
-                s.getRating(), s.getRatingCount());
+                s.getRating(), s.getRatingCount(),
+                s.state(), s.getOfflineViolationNo(),
+                s.getPausedAt() == null ? null
+                        : s.getPausedAt().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli());
     }
 
     private MchStore requireStore(String storeNo) {

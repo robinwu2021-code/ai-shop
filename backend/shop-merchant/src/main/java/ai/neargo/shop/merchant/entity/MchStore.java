@@ -35,14 +35,66 @@ public class MchStore extends BaseEntity {
     /** 第三方：商家是销售主体，平台收佣金。需要 EDI 与收付通。 */
     public static final String THIRD_PARTY = ai.neargo.shop.spi.user.MerchantQueryPort.MODE_THIRD_PARTY;
 
-    /** ACTIVE / SUSPENDED / READONLY（Plan 降级：不接新单，但未完成的单照常核销）。 */
-    public static final String ACTIVE = "ACTIVE";
-    public static final String READONLY = "READONLY";
-    /**
-     * 平台强制下线（V96 起收编 DDL 里既有的取值）。与 {@link #READONLY}（商家自助停用/Plan 降级）
-     * 必须是两个值：处置中的店商家不能自己点两下启用就解除 —— 解除只能由平台做。
+    /*
+     * 门店状态三维（TDD-门店状态三维拆分）：生命周期 status、营业 businessState、下线 offlineViolationNo，
+     * 外加套餐只读 planSuspended。「能接单」= 生成列 accepting_orders；判断只在 StoreAvailability。
      */
+    /** 生命周期：在用 */
+    public static final String ACTIVE = ai.neargo.shop.spi.user.StoreAvailability.ACTIVE;
+    /** 生命周期：商家停用（不接新单，已有单照常） */
+    public static final String DISABLED = ai.neargo.shop.spi.user.StoreAvailability.DISABLED;
+    /** 生命周期：已关店（终态，运营端关） */
+    public static final String CLOSED = ai.neargo.shop.spi.user.StoreAvailability.CLOSED;
+    public static final String OPEN = ai.neargo.shop.spi.user.StoreAvailability.OPEN;
+    public static final String PAUSED = ai.neargo.shop.spi.user.StoreAvailability.PAUSED;
+    public static final String PAUSE_OPS = ai.neargo.shop.spi.user.StoreAvailability.PAUSE_OPS;
+    public static final String PAUSE_ENTITY_FROZEN = ai.neargo.shop.spi.user.StoreAvailability.PAUSE_ENTITY_FROZEN;
+    /**
+     * 旧值，迁移后库里不再出现：商家停用改 {@link #DISABLED}，套餐只读只看 {@link #planSuspended}。
+     * 只剩 B 端过渡期把请求里的 READONLY 当 DISABLED 收。
+     */
+    @Deprecated
+    public static final String READONLY = "READONLY";
+    /** 旧值，迁移后库里不再出现：强制下线改看 {@link #offlineViolationNo}。 */
+    @Deprecated
     public static final String SUSPENDED = "SUSPENDED";
+
+    /** 营业：OPEN / PAUSED */
+    private String businessState;
+    /** 停业原因：OPS / ENTITY_FROZEN；营业时为空 */
+    private String pauseReason;
+    private java.time.LocalDateTime pausedAt;
+    /** 强制下线所挂的违规号；空 = 未下线。解除只清这一列 */
+    private String offlineViolationNo;
+    /** 生成列：能否接新单。只读 —— 写它库会报错 */
+    @TableField(insertStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.NEVER,
+            updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.NEVER)
+    private Boolean acceptingOrders;
+
+    /** 响应里的 state 块（09 §0.4） */
+    public ai.neargo.shop.spi.user.StoreState state() {
+        return ai.neargo.shop.spi.user.StoreState.of(status, businessState, pauseReason, offlineViolationNo,
+                planSuspended, acceptingOrders);
+    }
+
+    /** 端口可用度码（ACTIVE 能接单 / READONLY 只履约 / SUSPENDED 下线 / 生命周期），见 StoreAvailability.code */
+    public String availabilityCode() {
+        return ai.neargo.shop.spi.user.StoreAvailability.code(state());
+    }
+
+    /**
+     * 计入门店额度：生命周期在用且不是套餐压下的（与拆分前「status=ACTIVE」同一批 ——
+     * 套餐只读的店旧值是 READONLY，不占额度）。停业 / 下线不影响额度：它们与套餐正交。
+     */
+    public boolean countsTowardQuota() {
+        return ACTIVE.equals(status) && !Boolean.TRUE.equals(planSuspended);
+    }
+
+    /** 已有单照常履约的门店（替代旧的 status IN (ACTIVE, READONLY)） */
+    public static com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<MchStore> servingExisting(
+            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<MchStore> w) {
+        return w.in(MchStore::getStatus, ACTIVE, DISABLED).isNull(MchStore::getOfflineViolationNo);
+    }
 
     private String entityNo;
 

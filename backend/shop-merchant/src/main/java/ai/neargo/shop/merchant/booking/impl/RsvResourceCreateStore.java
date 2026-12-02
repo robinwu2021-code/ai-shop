@@ -221,7 +221,7 @@ public class RsvResourceCreateStore {
                 WHERE w.tenant_no=? AND w.entity_no=? AND r.resource_no=? AND w.deleted=0 AND w.status='ACTIVE'
                   AND w.local_date IS NULL AND w.weekday_mask IS NOT NULL
                   AND r.deleted=0 AND r.status='ACTIVE' AND e.deleted=0 AND e.status='ACTIVE' AND e.archived_at IS NULL
-                  AND s.deleted=0 AND s.status='ACTIVE' AND q.deleted=0 AND q.status='ACTIVE'
+                  AND s.deleted=0 AND s.accepting_orders=1 AND q.deleted=0 AND q.status='ACTIVE'
                   AND ((r.resource_type='STAFF' AND a.assignment_no IS NOT NULL)
                     OR (r.resource_type IN ('ROOM','SEAT','DEVICE') AND r.store_no=s.store_no AND s.store_no=q.store_no))
                   AND w.valid_from<=? AND (w.valid_to IS NULL OR w.valid_to>=?)

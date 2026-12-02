@@ -30,10 +30,29 @@ public class StoreSnapshotReader {
 
     private static final String SELECT = "SELECT s.id, s.store_no, s.entity_no, e.name AS entity_name, e.logo, e.market, s.name, s.slug,"
             + " s.banner_url, s.open_hours, s.address, s.address_detail, s.status, s.deleted,"
+            + " s.business_state, s.pause_reason, s.offline_violation_no, s.plan_suspended, s.accepting_orders,"
             + " GREATEST(COALESCE(s.updated_at, s.created_at), COALESCE(e.updated_at, e.created_at)) AS changed_at"
             + " FROM mch_store s JOIN mch_entity e ON e.entity_no = s.entity_no";
 
     private final JdbcTemplate jdbc;
+
+    /**
+     * 门店三维状态 → near-pay 的门店状态（TDD-门店状态三维拆分「契约变更」）：取值集合与拆分前相同，不改对方。
+     * 能接单 → ACTIVE；下线、停业、待开业 → DISABLED；商家停用或套餐只读 → READONLY；
+     * 已关店给 CLOSED，由 {@link NearPayStoreProfile#status} 映射成 DELETED。
+     */
+    static String nearPayStatus(java.sql.ResultSet r) throws java.sql.SQLException {
+        var state = ai.neargo.shop.spi.user.StoreState.of(r.getString("status"), r.getString("business_state"),
+                r.getString("pause_reason"), r.getString("offline_violation_no"), r.getInt("plan_suspended") != 0,
+                r.getInt("accepting_orders") != 0);
+        String life = state.lifecycle();
+        if (ai.neargo.shop.spi.user.StoreAvailability.CLOSED.equals(life)) return "CLOSED";
+        if (state.acceptingOrders()) return "ACTIVE";
+        if (state.offline() || ai.neargo.shop.spi.user.StoreAvailability.PAUSED.equals(state.businessState())
+                || !ai.neargo.shop.spi.user.StoreAvailability.ACTIVE.equals(life)
+                && !ai.neargo.shop.spi.user.StoreAvailability.DISABLED.equals(life)) return "DISABLED";
+        return "READONLY";
+    }
 
     public StoreSnapshotReader(@Qualifier(ModuleDataSources.PLATFORM_DATA_SOURCE) DataSource dataSource) {
         this.jdbc = new JdbcTemplate(dataSource);
@@ -43,7 +62,7 @@ public class StoreSnapshotReader {
         return jdbc.query(SELECT + " WHERE s.store_no = ?", (r, i) -> new Snapshot(r.getLong("id"), r.getString("store_no"),
                 r.getString("entity_no"), r.getString("entity_name"), r.getString("logo"), r.getString("market"), r.getString("name"),
                 r.getString("slug"), r.getString("banner_url"), r.getString("open_hours"), r.getString("address"),
-                r.getString("address_detail"), r.getString("status"), r.getInt("deleted") != 0, millis(r.getTimestamp("changed_at").toLocalDateTime())),
+                r.getString("address_detail"), nearPayStatus(r), r.getInt("deleted") != 0, millis(r.getTimestamp("changed_at").toLocalDateTime())),
                 storeNo).stream().findFirst();
     }
 
@@ -64,7 +83,7 @@ public class StoreSnapshotReader {
         return jdbc.query(SELECT + " WHERE s.entity_no = ? AND s.deleted = 0 ORDER BY s.id", (r, i) -> new Snapshot(r.getLong("id"),
                 r.getString("store_no"), r.getString("entity_no"), r.getString("entity_name"), r.getString("logo"),
                 r.getString("market"), r.getString("name"), r.getString("slug"), r.getString("banner_url"),
-                r.getString("open_hours"), r.getString("address"), r.getString("address_detail"), r.getString("status"),
+                r.getString("open_hours"), r.getString("address"), r.getString("address_detail"), nearPayStatus(r),
                 r.getInt("deleted") != 0, millis(r.getTimestamp("changed_at").toLocalDateTime())), entityNo);
     }
 

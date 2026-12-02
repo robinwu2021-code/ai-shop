@@ -91,7 +91,7 @@ class OpsStoreGovernFlowTest {
             assertThat(r.get("merchantNo").asString()).isEqualTo(merchantNo);
         }
 
-        JsonNode readonly = findByStatus(rows, "READONLY");
+        JsonNode readonly = findByStatus(rows, "DISABLED");
         assertThat(readonly.get("storeNo").asString()).isEqualTo(storeB);
         assertThat(readonly.get("merchantName").asString()).contains("门店档案");
 

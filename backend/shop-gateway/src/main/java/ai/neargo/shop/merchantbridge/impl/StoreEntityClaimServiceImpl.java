@@ -163,8 +163,9 @@ public class StoreEntityClaimServiceImpl implements StoreEntityClaimService {
                 || number(st,"version")!=number(c,"expected_store_version")+1) throw BizException.of(ErrorCode.CONFLICT);
         var checked=policy.inspect(tenant,owner,source,store,target,no);
         if(!checked.blockers().isEmpty()) throw BizException.of(ErrorCode.CONFLICT);
-        if("ACTIVE".equals(st.get("status"))) plans.requireStoreQuota(target,()->jdbc.queryForObject(
-                "SELECT COUNT(*) FROM mch_store WHERE tenant_no=? AND entity_no=? AND status='ACTIVE' AND deleted=0",Integer.class,tenant,target));
+        // 占额度口径 = 生命周期在用且非套餐只读（MchStore.countsTowardQuota，TDD-门店状态三维拆分）
+        if("ACTIVE".equals(st.get("status")) && !(st.get("plan_suspended") instanceof Number ps && ps.intValue()!=0) && !Boolean.TRUE.equals(st.get("plan_suspended"))) plans.requireStoreQuota(target,()->jdbc.queryForObject(
+                "SELECT COUNT(*) FROM mch_store WHERE tenant_no=? AND entity_no=? AND status='ACTIVE' AND IFNULL(plan_suspended,0)=0 AND deleted=0",Integer.class,tenant,target));
         subscriptions.getObject().relinkFree(new StoreRelinkFacade.Command(new StoreRef(tenant,store),source,target,no));
         jdbc.update("UPDATE mch_store SET entity_no=?,is_default=0,pay_merchant_no=NULL,payment_changed_at=?,updated_at=GREATEST(CURRENT_TIMESTAMP(3),?),version=version+1 WHERE tenant_no=? AND store_no=? AND ownership_change_no=?",
                 target,System.currentTimeMillis(),LocalDateTime.ofInstant(Instant.ofEpochMilli(number(c,"expected_pay_revision")-NearPayStoreProfile.PROFILE_VERSION+1),ZoneOffset.UTC),tenant,store,no);

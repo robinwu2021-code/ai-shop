@@ -267,3 +267,15 @@ CREATE TABLE `mch_device_binding` (
   UNIQUE KEY `uk_device_binding_device` (`tenant_no`, `device_id`),
   KEY `ix_device_binding_store` (`tenant_no`, `store_no`)
 ) COMMENT='设备当前门店：一台设备一行，记它现在绑在哪家店、谁绑的';
+
+-- 门店状态三维（TDD-门店状态三维拆分；与 deploy/ume/n-base-four-domains/02-migrate.sql「mch_store」同构。
+-- 测试副本用 CASE 而不是 IF、不写 STORED：H2 不认这两处写法；生成列取值与发布包一致。CHECK 约束生成器不带进测试库）
+ALTER TABLE `mch_store` MODIFY COLUMN `status` varchar(16) DEFAULT 'ACTIVE' COMMENT '生命周期：PENDING_OPEN 待开业 / ACTIVE 在用 / DISABLED 商家停用 / CLOSED 已关店';
+ALTER TABLE `mch_store` ADD COLUMN `business_state` varchar(8) NOT NULL DEFAULT 'OPEN' COMMENT '营业：OPEN 营业 / PAUSED 停业' AFTER `status`;
+ALTER TABLE `mch_store` ADD COLUMN `pause_reason` varchar(16) DEFAULT NULL COMMENT '停业原因：OPS 运营 / ENTITY_FROZEN 主体冻结' AFTER `business_state`;
+ALTER TABLE `mch_store` ADD COLUMN `paused_at` datetime(3) DEFAULT NULL COMMENT '停业时间' AFTER `pause_reason`;
+ALTER TABLE `mch_store` ADD COLUMN `offline_violation_no` varchar(32) DEFAULT NULL COMMENT '强制下线所挂的违规记录号；空 = 未下线' AFTER `paused_at`;
+ALTER TABLE `mch_store` ADD COLUMN `accepting_orders` tinyint GENERATED ALWAYS AS (CASE WHEN `status` = 'ACTIVE' AND `business_state` = 'OPEN' AND `offline_violation_no` IS NULL AND COALESCE(`plan_suspended`, 0) = 0 AND COALESCE(`deleted`, 0) = 0 THEN 1 ELSE 0 END) COMMENT '能否接新单（生成列）' AFTER `offline_violation_no`;
+ALTER TABLE `mch_store` ADD COLUMN `default_entity_no` varchar(32) GENERATED ALWAYS AS (CASE WHEN `is_default` = 1 AND COALESCE(`deleted`, 0) = 0 AND `status` <> 'CLOSED' THEN `entity_no` ELSE NULL END) COMMENT '生成列：每主体至多一个默认店' AFTER `accepting_orders`;
+ALTER TABLE `mch_store` ADD KEY `idx_store_accepting` (`entity_no`, `accepting_orders`);
+ALTER TABLE `mch_store` ADD UNIQUE KEY `uk_store_default_entity` (`default_entity_no`);

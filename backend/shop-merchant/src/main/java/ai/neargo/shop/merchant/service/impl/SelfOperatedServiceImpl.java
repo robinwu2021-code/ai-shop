@@ -231,7 +231,7 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
                     () -> (int) DataScopeContext.executeWithoutScope(() ->
                             storeMapper.selectList(Wrappers.<MchStore>lambdaQuery()
                                     .eq(MchStore::getEntityNo, cmd.merchantNo())))
-                            .stream().filter(x -> MchStore.ACTIVE.equals(x.getStatus())).count());
+                            .stream().filter(MchStore::countsTowardQuota).count());
         }
 
         /*

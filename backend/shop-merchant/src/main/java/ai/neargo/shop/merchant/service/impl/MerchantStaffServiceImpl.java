@@ -650,7 +650,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         if (!stores.isEmpty()) {
             DataScopeContext.executeWithoutScope(() -> storeMapper.update(null, Wrappers.<MchStore>lambdaUpdate()
                     .in(MchStore::getStoreNo, stores).eq(MchStore::getStatus, MchStore.ACTIVE)
-                    .set(MchStore::getStatus, MchStore.READONLY)));
+                    .set(MchStore::getStatus, MchStore.DISABLED).setSql("version = version + 1")));
         }
     }
 

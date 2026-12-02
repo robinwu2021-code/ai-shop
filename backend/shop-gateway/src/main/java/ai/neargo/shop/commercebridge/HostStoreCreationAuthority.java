@@ -174,7 +174,7 @@ SELECT s.entity_no,s.business_type_code,m.market FROM mch_store s
 JOIN mch_entity m ON m.tenant_no=s.tenant_no AND m.entity_no=s.entity_no AND m.deleted=0
 JOIN mch_account a ON a.tenant_no=m.tenant_no AND a.entity_no=m.entity_no AND a.user_no=m.owner_user_no
 JOIN usr_account u ON u.tenant_no=a.tenant_no AND u.user_no=a.user_no AND u.status='NORMAL' AND u.deleted=0
-WHERE s.tenant_no=? AND s.store_no=? AND s.commerce_model='STORE_V1' AND s.status='ACTIVE' AND s.deleted=0
+WHERE s.tenant_no=? AND s.store_no=? AND s.commerce_model='STORE_V1' AND s.accepting_orders=1 AND s.deleted=0
  AND s.ownership_change_no IS NULL AND m.ownership_change_no IS NULL AND a.user_no=?
  AND a.is_owner=1 AND a.status='ACTIVE' AND a.deleted=0 FOR SHARE
 """,(r,i)->new StoreProvisioningService.CreationFacts(new StoreSnapshot(cmd.store(),r.getString(1),r.getString(2),
@@ -189,7 +189,7 @@ WHERE s.tenant_no=? AND s.store_no=? AND s.commerce_model='STORE_V1' AND s.statu
 SELECT s.entity_no,s.business_type_code,m.market FROM mch_store s
 JOIN mch_entity m ON m.tenant_no=s.tenant_no AND m.entity_no=s.entity_no AND m.deleted=0
 JOIN mch_account a ON a.tenant_no=s.tenant_no AND a.entity_no=s.entity_no
-WHERE s.tenant_no=? AND s.store_no=? AND s.commerce_model='STORE_V1' AND s.status='ACTIVE'
+WHERE s.tenant_no=? AND s.store_no=? AND s.commerce_model='STORE_V1' AND s.accepting_orders=1
   AND s.deleted=0 AND s.ownership_change_no IS NULL AND m.ownership_change_no IS NULL AND %s=? AND a.is_owner=1 AND a.status='ACTIVE' AND a.deleted=0 FOR SHARE
 """
                                 .formatted(ownerKey()),

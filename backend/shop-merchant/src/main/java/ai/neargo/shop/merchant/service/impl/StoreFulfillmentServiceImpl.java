@@ -34,7 +34,6 @@ public class StoreFulfillmentServiceImpl implements StoreFulfillmentService {
             Fulfillments.STORE_PICKUP, Fulfillments.NEIGHBOR_PICKUP,
             Fulfillments.MERCHANT_DELIVERY, Fulfillments.EXPRESS);
 
-    private static final String READONLY = "READONLY";
 
     private ai.neargo.shop.spi.user.StoreOwnershipWritePort ownership;
     @org.springframework.beans.factory.annotation.Autowired
@@ -141,11 +140,11 @@ public class StoreFulfillmentServiceImpl implements StoreFulfillmentService {
         }
 
         boolean anyEnabled = byChannel.values().stream().anyMatch(ChannelCmd::enabled);
-        if (!anyEnabled && !READONLY.equals(store.getStatus())) {
+        if (!anyEnabled && store.state().acceptingOrders()) {
             /*
              * 一路都不开的店等于开不了张 —— 与「PICKUP 且清空覆盖项」同一形状的硬规则，
              * 同样没有任何报错症状（商品在架、订单为零），所以必须在写入口拦。
-             * READONLY（套餐降级）的店除外：它本来就不接新单。
+             * 不接新单的店（停用、停业、下线、套餐只读）除外：它本来就不接新单。
              */
             throw BizException.of(ErrorCode.FULFILLMENT_NONE_ENABLED);
         }

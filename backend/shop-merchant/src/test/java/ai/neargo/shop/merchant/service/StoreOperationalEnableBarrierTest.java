@@ -29,8 +29,11 @@ class StoreOperationalEnableBarrierTest {
         }
     }
     @Test void platformRestorePreservesUnfinishedReviewInsteadOfOpeningStore() {
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(new com.baomidou.mybatisplus.core.MybatisConfiguration(),""),MchStore.class);
         for(var review:List.of("PENDING","REJECTED")) {
-            var store=new MchStore();store.setEntityNo("E1");store.setStoreNo("S1");store.setStatus("SUSPENDED");store.setOperationalReview(review);
+            // 三维拆分后：下线挂在 offline_violation_no 上，生命周期留在 PENDING_OPEN；解除只清下线那一列
+            var store=new MchStore();store.setEntityNo("E1");store.setStoreNo("S1");store.setStatus("PENDING_OPEN");store.setOfflineViolationNo("V1");store.setOperationalReview(review);
             var mapper=mock(MchStoreMapper.class);when(mapper.selectOne(any())).thenReturn(store);
             var service=mock(MerchantGovernServiceImpl.class,CALLS_REAL_METHODS);
             ReflectionTestUtils.setField(service,"storeProfileMapper",mapper);
@@ -38,7 +41,8 @@ class StoreOperationalEnableBarrierTest {
             ObjectProvider<StoreShelfPort> shelf=mock(ObjectProvider.class);when(shelf.getObject()).thenReturn(mock(StoreShelfPort.class));
             ReflectionTestUtils.setField(service,"shelfPort",shelf);
             assertEquals("PENDING_OPEN",service.restoreStore("S1","OP1").status());
-            verify(mapper).updateById(argThat((MchStore row)->"PENDING_OPEN".equals(row.getStatus())));
+            verify(mapper,never()).updateById(any(MchStore.class));
+            verify(mapper).update(isNull(),any(com.baomidou.mybatisplus.core.conditions.Wrapper.class));
         }
     }
 }

@@ -283,7 +283,13 @@ CREATE TABLE IF NOT EXISTS mch_store (
   entity_no varchar(64) DEFAULT NULL,
   name varchar(128) DEFAULT NULL,
   is_default tinyint DEFAULT 0,
-  status varchar(10) DEFAULT 'ACTIVE',
+  status varchar(16) DEFAULT 'ACTIVE',
+  business_state varchar(8) NOT NULL DEFAULT 'OPEN',
+  pause_reason varchar(16) DEFAULT NULL,
+  paused_at datetime(3) DEFAULT NULL,
+  offline_violation_no varchar(64) DEFAULT NULL,
+  accepting_orders tinyint GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE' AND business_state = 'OPEN' AND offline_violation_no IS NULL AND COALESCE(plan_suspended, 0) = 0 AND COALESCE(deleted, 0) = 0 THEN 1 ELSE 0 END),
+  default_entity_no varchar(64) GENERATED ALWAYS AS (CASE WHEN is_default = 1 AND COALESCE(deleted, 0) = 0 AND status <> 'CLOSED' THEN entity_no ELSE NULL END),
   plan_suspended tinyint DEFAULT 0,
   slug varchar(32) DEFAULT NULL,
   store_code varchar(32) DEFAULT NULL,
@@ -347,7 +353,8 @@ CREATE TABLE IF NOT EXISTS mch_store (
   PRIMARY KEY (id),
   CONSTRAINT mch_store__uk_store_no UNIQUE (store_no),
   CONSTRAINT mch_store__uk_mch_store_code UNIQUE (store_code),
-  CONSTRAINT mch_store__uk_mch_store_slug UNIQUE (slug)
+  CONSTRAINT mch_store__uk_mch_store_slug UNIQUE (slug),
+  CONSTRAINT mch_store__uk_store_default_entity UNIQUE (default_entity_no)
 )
 $$
 CREATE TABLE IF NOT EXISTS mch_personnel (

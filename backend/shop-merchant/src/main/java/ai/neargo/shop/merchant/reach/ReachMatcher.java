@@ -352,8 +352,7 @@ public class ReachMatcher {
         return DataScopeContext.executeWithoutScope(() -> storeMapper.selectList(
                         Wrappers.<MchStore>lambdaQuery().select(MchStore::getStoreNo)
                                 .eq(ai.neargo.shop.merchant.entity.MchStore::getEntityNo, entityNo)
-                                .eq(ai.neargo.shop.merchant.entity.MchStore::getStatus,
-                                        ai.neargo.shop.merchant.entity.MchStore.ACTIVE)
+                                .eq(ai.neargo.shop.merchant.entity.MchStore::getAcceptingOrders, true)
                                 .orderByAsc(ai.neargo.shop.merchant.entity.MchStore::getId)))
                 .stream().map(ai.neargo.shop.merchant.entity.MchStore::getStoreNo).toList();
     }

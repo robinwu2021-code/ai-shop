@@ -81,7 +81,7 @@ final class ShopCommerceStoreAdapter implements StoreDirectoryPort {
             List<StoreFacts> targets;
             try {
                 targets = jdbc.query("""
-SELECT s.store_no,s.entity_no,s.business_type_code,s.commerce_model,s.status,m.status
+SELECT s.store_no,s.entity_no,s.business_type_code,s.commerce_model,s.status,m.status,s.accepting_orders
 FROM mch_store s LEFT JOIN mch_entity m ON m.tenant_no=s.tenant_no AND m.entity_no=s.entity_no AND m.deleted=0
 WHERE s.tenant_no=? AND s.entity_no=? AND s.deleted=0 AND (? IS NULL OR s.store_no=?)
 """, (rs, i) -> readFacts(tenantNo, rs), tenantNo, entityNo, target, target);
@@ -182,7 +182,7 @@ WHERE a.tenant_no=s.tenant_no AND a.entity_no=s.entity_no AND ? IN (%s) AND a.st
         return jdbc
                 .query(
                         """
-SELECT s.store_no,s.entity_no,s.business_type_code,s.commerce_model,s.status,m.status
+SELECT s.store_no,s.entity_no,s.business_type_code,s.commerce_model,s.status,m.status,s.accepting_orders
 FROM mch_store s LEFT JOIN mch_entity m ON m.tenant_no=s.tenant_no AND m.entity_no=s.entity_no AND m.deleted=0
 WHERE s.tenant_no=? AND s.store_no=? AND s.deleted=0
 """,
@@ -197,7 +197,8 @@ WHERE s.tenant_no=? AND s.store_no=? AND s.deleted=0
         var actual = new StoreRef(tenantNo, rs.getString(1));
         var model = rs.getString(4);
         var entityActive = "ACTIVE".equals(rs.getString(6)) || "PENDING_LICENSE".equals(rs.getString(6));
-        var status = entityActive && "ACTIVE".equals(rs.getString(5)) ? StoreStatus.ACTIVE
+        // ACTIVE = 能接单（生成列 accepting_orders，TDD-门店状态三维拆分）：停用 / 停业 / 下线 / 套餐只读都不是
+        var status = entityActive && "ACTIVE".equals(rs.getString(5)) && rs.getInt(7) == 1 ? StoreStatus.ACTIVE
                 : entityActive && "PENDING_OPEN".equals(rs.getString(5)) ? StoreStatus.SETUP : StoreStatus.DISABLED;
         return new StoreFacts(new StoreSnapshot(actual, rs.getString(2), rs.getString(3),
                 status,

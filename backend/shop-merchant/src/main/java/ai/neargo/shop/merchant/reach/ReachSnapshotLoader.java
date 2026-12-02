@@ -55,7 +55,7 @@ public class ReachSnapshotLoader {
         List<MchStore> stores = DataScopeContext.executeWithoutScope(() ->
                 storeMapper.selectList(Wrappers.<MchStore>lambdaQuery()
                         .in(MchStore::getEntityNo, entityNos)
-                        .eq(MchStore::getStatus, MchStore.ACTIVE)
+                        .eq(MchStore::getAcceptingOrders, true)
                         .orderByAsc(MchStore::getId)));
         if (stores.isEmpty()) {
             return new ReachSnapshot(Map.of(), Set.of());
