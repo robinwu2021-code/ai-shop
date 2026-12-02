@@ -1908,6 +1908,99 @@
         "type": "object",
         "x-java-type": "ai.neargo.shop.portal.biz.BizBrandStoredValueActivityController$Command"
       },
+      "Config_b2899ed8dd": {
+        "properties": {
+          "clearingMode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "collectionMode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "debitAllocationMode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectedRevision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "marketZone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "routes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Route_b8a239a578"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settlementEntityNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "x-java-type": "ai.neargo.shop.spi.storedvalue.StoredValueIssuers$Config"
+      },
       "Confirmation_7b97af23d3": {
         "properties": {
           "expiresAt": {
@@ -5780,6 +5873,16 @@
       },
       "PermissionRequest_a3e95a1a19": {
         "properties": {
+          "entityNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "managementNo": {
             "anyOf": [
               {
@@ -7324,6 +7427,62 @@
         "x-java-type": "ai.neargo.shop.portal.biz.BizBrandFinancialChangeController$Resume"
       },
       "Route_2dd9a77067": {
+        "properties": {
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entityNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paymentMerchantNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "storeNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "x-java-type": "ai.neargo.shop.spi.storedvalue.StoredValueIssuers$Route"
+      },
+      "Route_b8a239a578": {
         "properties": {
           "channel": {
             "anyOf": [
@@ -10289,6 +10448,42 @@
         "type": "object",
         "x-java-type": "ai.neargo.shop.spi.entitlement.EntitlementDefinition$Validity"
       },
+      "VersionRequest_ab36ffae24": {
+        "properties": {
+          "configuration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Config_b2899ed8dd"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issuerNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "managementNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "x-java-type": "ai.neargo.shop.portal.biz.BizStoredValueIssuerController$VersionRequest"
+      },
       "VersionView_0c9d33a791": {
         "properties": {
           "activityNo": {
@@ -12557,6 +12752,71 @@
         "x-permission-expression": "@perm.canBiz('pay:ent:read')"
       }
     },
+    "/biz/entity/stored-value/financial-permissions": {
+      "post": {
+        "operationId": "BizStoredValueSettlementController_preparePermissions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermissionRequest_a3e95a1a19"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {},
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Business envelope: code=0 succeeds; validation and business failures use nonzero code. Constructor and contextual business validation remain defined by the API TDD."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Authorization denied"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "biz"
+        ],
+        "x-permission-expression": "@managementAccess.authenticated()"
+      }
+    },
     "/biz/management/brands/{brandNo}/stored-value/activities": {
       "get": {
         "operationId": "BizBrandStoredValueActivityController_list",
@@ -13818,81 +14078,6 @@
                       "anyOf": [
                         {
                           "$ref": "#/components/schemas/Summary_6d22377cfc"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "msg": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "msg"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Business envelope: code=0 succeeds; validation and business failures use nonzero code. Constructor and contextual business validation remain defined by the API TDD."
-          },
-          "401": {
-            "description": "Authentication required"
-          },
-          "403": {
-            "description": "Authorization denied"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "tags": [
-          "biz"
-        ],
-        "x-permission-expression": "@managementAccess.authenticated()"
-      }
-    },
-    "/biz/management/entities/{entityNo}/stored-value/financial-permissions": {
-      "post": {
-        "operationId": "BizStoredValueSettlementController_preparePermissions",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "entityNo",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PermissionRequest_a3e95a1a19"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "code": {
-                      "type": "integer"
-                    },
-                    "data": {
-                      "anyOf": [
-                        {
-                          "additionalProperties": {},
-                          "type": "object"
                         },
                         {
                           "type": "null"
@@ -17289,6 +17474,80 @@
                       "anyOf": [
                         {
                           "$ref": "#/components/schemas/Capability_a465388507"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "msg"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Business envelope: code=0 succeeds; validation and business failures use nonzero code. Constructor and contextual business validation remain defined by the API TDD."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Authorization denied"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "biz"
+        ],
+        "x-permission-expression": "@managementAccess.authenticated()"
+      }
+    },
+    "/biz/stored-value/issuer/configuration-versions": {
+      "post": {
+        "operationId": "BizStoredValueIssuerController_version",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest_ab36ffae24"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/View_ffb58b55b6"
                         },
                         {
                           "type": "null"

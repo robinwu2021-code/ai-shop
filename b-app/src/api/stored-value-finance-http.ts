@@ -1,11 +1,12 @@
 import {http} from '@shared/net/http-client';
 import {ENDPOINTS as E,buildPath} from './endpoints';
 import type {StoredValueFinanceApi} from './stored-value-finance';
+import type {SvFinancePermissionReq} from './requests';
 const h=(key:string)=>({'Idempotency-Key':key});
 const path=(endpoint:{path:string},params:Record<string,string>)=>buildPath(endpoint.path,params);
 export const storedValueFinanceHttp:StoredValueFinanceApi={
  mSvFinancialBrandOriginal:(store,managementNo,commandKey)=>http.get(path(E.mSvFinancialBrandOriginal,{store}),{managementNo,commandKey}),
- mSvPrepareFinancePermissions:(entity,body)=>http.post(path(E.mSvPrepareFinancePermissions,{entity}),body),
+ mSvPrepareFinancePermissions:(entity,body)=>http.post(E.mSvPrepareFinancePermissions.path,{...body,entityNo:entity} satisfies SvFinancePermissionReq),
  mSvFinancialBrandStart:(store,body,key)=>http.post(path(E.mSvFinancialBrandStart,{store}),body,h(key)),
  mSvFinancialBrandChange:(no,managementNo)=>http.get(path(E.mSvFinancialBrandChange,{no}),{managementNo}),
  mSvFinancialBrandResume:(no,body)=>http.post(path(E.mSvFinancialBrandResume,{no}),body),

@@ -25,7 +25,17 @@
     {
       "app": "b-app",
       "method": "GET",
+      "path": "/biz/space/grant-options"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
       "path": "/biz/management/spaces/{managementNo}/grant-commands/{action}"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/space/grant-command"
     }
   ]
 }

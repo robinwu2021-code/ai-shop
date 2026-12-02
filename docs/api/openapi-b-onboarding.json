@@ -4019,11 +4019,259 @@
         ]
       }
     },
+    "/biz/store/context": {
+      "get": {
+        "operationId": "getSelectedStoreCommercialContextV2",
+        "summary": "读取所选门店商业与治理汇总",
+        "description": "有效所选店成员可读，不需要采购权或端证明。查询串店号（如有）必须是本人有权访问的门店。无主体阶段不调用。商业资格到期不使账号失效；切店后重读。",
+        "tags": [
+          "store"
+        ],
+        "x-scope": "store",
+        "x-role": "有效所选店成员",
+        "x-retry": "只读可重试；丢弃切店或换账号后的迟到响应。",
+        "x-business-error-codes": [
+          10401,
+          10402,
+          10403,
+          70006,
+          10500
+        ],
+        "responses": {
+          "200": {
+            "description": "成功信封；宿主业务错误也可能使用 HTTP 200，请同时判断 code。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer",
+                          "const": 0
+                        },
+                        "msg": {
+                          "type": "string",
+                          "description": "成功文案不作为判断条件。"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/CurrentStoreCommercialContext"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "msg",
+                        "data"
+                      ],
+                      "description": ""
+                    },
+                    {
+                      "$ref": "#/components/schemas/OnboardingError"
+                    }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "success",
+                  "data": {
+                    "storeNo": "STORE-EXAMPLE",
+                    "entityNo": "ENTITY-EXAMPLE",
+                    "commerceModel": "STORE_V1",
+                    "businessTypeCode": "RETAIL",
+                    "storeStatus": "ACTIVE",
+                    "entityStatus": "PENDING_LICENSE",
+                    "owner": true,
+                    "roles": [
+                      "OWNER"
+                    ],
+                    "canProcure": true,
+                    "subscription": {
+                      "storeNo": "STORE-EXAMPLE",
+                      "commerceModel": "STORE_V1",
+                      "entitlementVersion": 1,
+                      "free": {
+                        "sourceNo": "SOURCE-EXAMPLE",
+                        "sourceType": "FREE",
+                        "planNo": "FREE",
+                        "planVersionNo": "FREE-v",
+                        "tier": "FREE",
+                        "displayName": "FREE",
+                        "planStartsAt": 1793717808348,
+                        "planEndsAt": null,
+                        "grantedDurationMs": null,
+                        "entitlementCodes": [
+                          "BASE"
+                        ],
+                        "gift": false
+                      },
+                      "currentPlan": {
+                        "sourceNo": "SOURCE-EXAMPLE",
+                        "sourceType": "FREE",
+                        "planNo": "FREE",
+                        "planVersionNo": "FREE-v",
+                        "tier": "FREE",
+                        "displayName": "FREE",
+                        "planStartsAt": 1793717808348,
+                        "planEndsAt": null,
+                        "grantedDurationMs": null,
+                        "entitlementCodes": [
+                          "BASE"
+                        ],
+                        "gift": false
+                      },
+                      "sources": [
+                        {
+                          "sourceNo": "SOURCE-EXAMPLE",
+                          "sourceType": "FREE",
+                          "planNo": "FREE",
+                          "planVersionNo": "FREE-v",
+                          "tier": "FREE",
+                          "displayName": "FREE",
+                          "planStartsAt": 1793717808348,
+                          "planEndsAt": null,
+                          "grantedDurationMs": null,
+                          "entitlementCodes": [
+                            "BASE"
+                          ],
+                          "gift": false
+                        }
+                      ],
+                      "serverNow": 1793717808626,
+                      "nextBoundaryAt": null,
+                      "purchaseAvailable": false,
+                      "nextAction": "VIEW_ENTITLEMENTS"
+                    },
+                    "entitlements": {
+                      "storeNo": "STORE-EXAMPLE",
+                      "commerceModel": "STORE_V1",
+                      "entitlementVersion": 1,
+                      "items": [
+                        {
+                          "entitlementCode": "BASE",
+                          "endCode": "desk",
+                          "commercialStatus": "ACTIVE",
+                          "current": {
+                            "startsAt": 1793717808348,
+                            "endsAt": null
+                          },
+                          "future": [],
+                          "slices": [
+                            {
+                              "sourceNo": "SOURCE-EXAMPLE",
+                              "startsAt": 1793717808348,
+                              "endsAt": null
+                            }
+                          ],
+                          "remainingMs": null,
+                          "nextBoundaryAt": null,
+                          "nextAction": "CHECK_END_ACCESS"
+                        }
+                      ],
+                      "serverNow": 1793717808626,
+                      "nextBoundaryAt": null
+                    },
+                    "serverNow": 1793717808626,
+                    "entitlementVersion": 1,
+                    "nextBoundaryAt": null
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求格式/规范路径错误。 具体 HTTP 形态取决于宿主/门禁，业务码见错误表。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "账号会话失效。 具体 HTTP 形态取决于宿主/门禁，业务码见错误表。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "成员、岗位或目标不匹配。 具体 HTTP 形态取决于宿主/门禁，业务码见错误表。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "参数/上下文冲突。 具体 HTTP 形态取决于宿主/门禁，业务码见错误表。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "无法核验或通道暂不可用。 具体 HTTP 形态取决于宿主/门禁，业务码见错误表。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "本次精确选店。"
+          },
+          {
+            "name": "X-Entity-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "出现时必须属于该店主体。"
+          },
+          {
+            "name": "storeNo",
+            "in": "query",
+            "required": false,
+            "description": "要读的门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No）。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/biz/stores/{storeNo}/context": {
       "get": {
         "operationId": "getSelectedStoreCommercialContext",
         "summary": "读取所选门店商业与治理汇总",
-        "description": "有效所选店成员可读，不需要采购权或端证明。路径店号（如有）必须等于 X-Store-No。无主体阶段不调用。商业资格到期不使账号失效；切店后重读。",
+        "description": "有效所选店成员可读，不需要采购权或端证明。路径店号（如有）必须等于 X-Store-No。无主体阶段不调用。商业资格到期不使账号失效；切店后重读。 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/store/context。",
+        "deprecated": true,
         "tags": [
           "store"
         ],

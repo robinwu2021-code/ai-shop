@@ -199,6 +199,56 @@
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
             }
           }
+        ],
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/app/operating-entity。"
+      }
+    },
+    "/biz/app/operating-entity": {
+      "get": {
+        "operationId": "operatingEntityDetail_v2",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "检查 envelope.code；0 为成功，10400/10403/10404/10409 等为业务拒绝。HTTP 非2xx同样不能读取成功 data。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/OperatingEntity"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
         ]
       }
     },
@@ -241,6 +291,56 @@
           {
             "name": "key",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/app/operating-entities/create-result。"
+      }
+    },
+    "/biz/app/operating-entities/create-result": {
+      "get": {
+        "operationId": "operatingEntityCreationResult_v2",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "检查 envelope.code；0 为成功，10400/10403/10404/10409 等为业务拒绝。HTTP 非2xx同样不能读取成功 data。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/OperatingEntity"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string",

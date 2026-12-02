@@ -136,6 +136,63 @@
               }
             }
           }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/profile-draft。"
+      }
+    },
+    "/biz/entity/profile-draft": {
+      "post": {
+        "operationId": "postEntityprofile_draft_v2",
+        "summary": "Save draft",
+        "responses": {
+          "200": {
+            "description": "Standard shop success envelope; authorization and business errors use existing shop error codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Profile"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Command"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "entityNo": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      }
+                    },
+                    "required": [
+                      "entityNo"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         }
       }
     },
@@ -186,6 +243,63 @@
               }
             }
           }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/review-submissions。"
+      }
+    },
+    "/biz/entity/review-submissions": {
+      "post": {
+        "operationId": "postEntityreview_submissions_v2",
+        "summary": "Freeze material and chosen channels for platform review",
+        "responses": {
+          "200": {
+            "description": "Standard shop success envelope; authorization and business errors use existing shop error codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Profile"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Command"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "entityNo": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      }
+                    },
+                    "required": [
+                      "entityNo"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         }
       }
     },
@@ -233,6 +347,63 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Command"
+              }
+            }
+          }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/revisions。"
+      }
+    },
+    "/biz/entity/revisions": {
+      "post": {
+        "operationId": "postEntityrevisions_v2",
+        "summary": "Start approved/rejected revision or requested supplementation",
+        "responses": {
+          "200": {
+            "description": "Standard shop success envelope; authorization and business errors use existing shop error codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Profile"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Command"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "entityNo": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      }
+                    },
+                    "required": [
+                      "entityNo"
+                    ]
+                  }
+                ]
               }
             }
           }

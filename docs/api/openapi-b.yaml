@@ -12558,6 +12558,9 @@ components:
     StoreFulfillmentSaveReq:
       type: "object"
       properties:
+        storeNo:
+          type: "string"
+          description: "门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No）"
         channels:
           type: "array"
           items:
@@ -13332,6 +13335,9 @@ components:
     SaveShipSettingReq:
       type: "object"
       properties:
+        storeNo:
+          type: "string"
+          description: "门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No）"
         senderName:
           type: "string"
           description: "寄件人，≤64 字。空 = 门店名"
@@ -13636,6 +13642,9 @@ components:
     StoreEditReq:
       type: "object"
       properties:
+        storeNo:
+          type: "string"
+          description: "改名时要改的门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店。新建时不用传"
         name:
           type: "string"
           description: "门店名"
@@ -13663,9 +13672,26 @@ components:
         - "active"
       additionalProperties: false
       description: "停用/启用（门店与员工共用同一个形状）"
+    SetStaffStatusReq:
+      type: "object"
+      properties:
+        active:
+          type: "boolean"
+          description: "true 启用 / false 停用"
+        mchAccountNo:
+          type: "string"
+          description: "员工账号号"
+      required:
+        - "active"
+        - "mchAccountNo"
+      additionalProperties: false
+      description: "停用/启用员工：员工账号号走请求体（09-API设计 §0.6）"
     SetStoreLifecycleReq:
       type: "object"
       properties:
+        storeNo:
+          type: "string"
+          description: "门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No）"
         lifecycle:
           "$ref": "#/components/schemas/StoreLifecycle"
           description: "只收 ACTIVE 启用 / DISABLED 停用；PENDING_OPEN、CLOSED 后端拒"
@@ -13676,6 +13702,9 @@ components:
     SetStorePaymentReq:
       type: "object"
       properties:
+        storeNo:
+          type: "string"
+          description: "门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No）"
         payMerchantNo:
           type: "string"
           description: "目标收款商户号。只能是本主体已开通的号；空 = 回到主体默认号"
@@ -13684,6 +13713,9 @@ components:
     SetStoreSlugReq:
       type: "object"
       properties:
+        storeNo:
+          type: "string"
+          description: "门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No）"
         slug:
           type: "string"
           description: "门店代码。小写字母/数字/连字符，3-32 位，首尾不是连字符；空串 = 清掉"
@@ -13717,6 +13749,9 @@ components:
     GrantStoreReq:
       type: "object"
       properties:
+        mchAccountNo:
+          type: "string"
+          description: "员工账号号（09-API设计 §0.6：不进路径）"
         storeNo:
           type: "string"
           description: "授权到哪家店。只能是本主体的门店"
@@ -13729,6 +13764,7 @@ components:
           type: "boolean"
           description: "true 授予（默认）、false 撤销。撤到一个不剩 = 从这家店移除他"
       required:
+        - "mchAccountNo"
         - "storeNo"
         - "role"
       additionalProperties: false
@@ -13892,7 +13928,7 @@ components:
         - "statementNo"
         - "typeCode"
       additionalProperties: false
-    GrantCommand:
+    ManagementGrantReq:
       type: "object"
       properties:
         actorNo:
@@ -13922,12 +13958,16 @@ components:
         reactivate:
           type: "boolean"
           description: "Whether an existing revoked grant should be reactivated instead of duplicated."
+        managementNo:
+          type: "string"
+          description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
+      additionalProperties: false
       required:
         - "actorNo"
-        - "resourceType"
-        - "resourceNo"
         - "permissionCode"
-      additionalProperties: false
+        - "resourceNo"
+        - "resourceType"
+      description: "Grant one resource capability; the management space travels in the body (09-API设计 §0.6)."
     BrandDraft:
       type: "object"
       properties:
@@ -14034,6 +14074,9 @@ components:
     ManagementResourcesQuery:
       type: "object"
       properties:
+        managementNo:
+          type: "string"
+          description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
         resourceType:
           type: "string"
           description: "Business resource category used to resolve resourceNo and enforce authorization."
@@ -14056,6 +14099,12 @@ components:
     ManagementRevokeQuery:
       type: "object"
       properties:
+        managementNo:
+          type: "string"
+          description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
+        grantNo:
+          type: "string"
+          description: "Grant to revoke."
         expectedRevision:
           type: "number"
           description: "Previously observed resource revision; stale writes are rejected."
@@ -14063,12 +14112,16 @@ components:
           type: "string"
           description: "Business reason recorded for the operation, rejection or manual recovery."
       required:
+        - "grantNo"
         - "expectedRevision"
         - "reason"
       additionalProperties: false
     ManagementPageQuery:
       type: "object"
       properties:
+        managementNo:
+          type: "string"
+          description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
         cursor:
           type: "string"
           description: "Opaque continuation cursor from the preceding page; omit for the first page."
@@ -14079,6 +14132,9 @@ components:
     ManagementStoresQuery:
       type: "object"
       properties:
+        managementNo:
+          type: "string"
+          description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
         cursor:
           type: "string"
           description: "Opaque continuation cursor from the preceding page; omit for the first page."
@@ -14092,6 +14148,9 @@ components:
     ManagementMerchantsQuery:
       type: "object"
       properties:
+        entityNo:
+          type: "string"
+          description: "Operating entity whose payment merchants are listed."
         managementNo:
           type: "string"
           description: "Management-space identifier under which the operation is authorized."
@@ -14105,20 +14164,21 @@ components:
           type: "string"
           description: "Store identifier scoping the requested operation or returned business record."
       required:
+        - "entityNo"
         - "managementNo"
       additionalProperties: false
     ManagementBrandsQuery:
       type: "object"
       properties:
+        managementNo:
+          type: "string"
+          description: "Management-space identifier under which the operation is authorized."
         cursor:
           type: "string"
           description: "Opaque continuation cursor from the preceding page; omit for the first page."
         size:
           type: "number"
           description: "Maximum records per page requested or returned by the server."
-        managementNo:
-          type: "string"
-          description: "Management-space identifier under which the operation is authorized."
         status:
           type: "string"
           description: "Current server-owned lifecycle state of this resource."
@@ -14140,6 +14200,9 @@ components:
     ManagementBrandAuditQuery:
       type: "object"
       properties:
+        managementNo:
+          type: "string"
+          description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
         cursor:
           type: "string"
           description: "Opaque continuation cursor from the preceding page; omit for the first page."
@@ -14678,6 +14741,24 @@ components:
         - "channel"
         - "scene"
       additionalProperties: false
+    IssuerVersionReq:
+      type: "object"
+      properties:
+        managementNo:
+          type: "string"
+          description: "Management-space identifier under which the operation is authorized."
+        configuration:
+          "$ref": "#/components/schemas/IssuerConfiguration"
+          description: "Versioned issuer configuration to validate or apply."
+        issuerNo:
+          type: "string"
+          description: "Issuer receiving the new configuration version."
+      required:
+        - "configuration"
+        - "issuerNo"
+        - "managementNo"
+      additionalProperties: false
+      description: "Save a new configuration version of an existing issuer; the issuer number travels in the body (09-API设计 §0.6)."
     SvIssuerManagementQuery:
       type: "object"
       properties:
@@ -15584,6 +15665,20 @@ components:
       required:
         - "managementNo"
       additionalProperties: false
+    SvFinancePermissionReq:
+      type: "object"
+      properties:
+        managementNo:
+          type: "string"
+          description: "Management space authorizing this financial query or command; the server verifies access."
+        entityNo:
+          type: "string"
+          description: "Operating entity whose settlement permissions are prepared."
+      required:
+        - "entityNo"
+        - "managementNo"
+      additionalProperties: false
+      description: "Prepare the owner's settlement permissions for one entity (09-API设计 §0.6: entity in the body)."
     SvFinanceDirectoryQuery:
       type: "object"
       properties:
@@ -16109,6 +16204,113 @@ components:
         - "body"
         - "localTime"
       additionalProperties: false
+    StoreScopeQuery:
+      type: "object"
+      properties:
+        storeNo:
+          type: "string"
+          description: "门店号"
+      additionalProperties: false
+      description: "只带门店号的查询 / 请求体：不传 = 所选门店（X-Store-No）；`default` = 主体默认店（类目、送货方式认）"
+    StoreRefReq:
+      type: "object"
+      properties:
+        storeNo:
+          type: "string"
+          description: "要设为默认的门店号"
+      required:
+        - "storeNo"
+      additionalProperties: false
+      description: "设为默认店（`mSetDefaultStore`）"
+    StoreCategoriesSaveReq:
+      type: "object"
+      properties:
+        storeNo:
+          type: "string"
+          description: "门店号"
+        items:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              categoryNo:
+                type: "string"
+              displayName:
+                type: "string"
+              sort:
+                type: "number"
+            required:
+              - "categoryNo"
+            additionalProperties: false
+          description: "全量类目，顺序即展示顺序"
+      required:
+        - "items"
+      additionalProperties: false
+      description: "整份替换本店经营类目（`mSaveStoreCategories`）"
+    StorePaySettingReq:
+      type: "object"
+      properties:
+        storeNo:
+          type: "string"
+          description: "门店号"
+        offlinePayEnabled:
+          type: "boolean"
+          description: "线下收款"
+        codEnabled:
+          type: "boolean"
+          description: "货到付款"
+      additionalProperties: false
+      description: "开 / 关线下收款与货到付款（`mSaveStorePaySetting`）；不传的开关 = 不改"
+    EntityDetailQuery:
+      type: "object"
+      properties:
+        entityNo:
+          type: "string"
+          description: "证照（经营主体）号"
+      required:
+        - "entityNo"
+      additionalProperties: false
+      description: "一张证照的详情（`mEntity`）"
+    RoleUpdateReq:
+      type: "object"
+      properties:
+        roleCode:
+          type: "string"
+          description: "角色码"
+        name:
+          type: "string"
+          description: "角色名"
+        perms:
+          type: "array"
+          items:
+            type: "string"
+          description: "权限点"
+      required:
+        - "roleCode"
+        - "name"
+        - "perms"
+      additionalProperties: false
+      description: "改角色（`mUpdateRole`）"
+    RoleRefReq:
+      type: "object"
+      properties:
+        roleCode:
+          type: "string"
+          description: "角色码"
+      required:
+        - "roleCode"
+      additionalProperties: false
+      description: "删除自定义角色（`mDeleteRole`）"
+    QrCodeRefReq:
+      type: "object"
+      properties:
+        qrCode:
+          type: "string"
+          description: "收款码"
+      required:
+        - "qrCode"
+      additionalProperties: false
+      description: "停用收款码（`mPayDisableQrCode`）"
     PayServiceStatus:
       type: "object"
       properties:
@@ -21484,20 +21686,15 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/management/entities/{entity}/stored-value/financial-permissions":
+  "/biz/entity/stored-value/financial-permissions":
     post:
       operationId: "mSvPrepareFinancePermissions"
       summary: "准备所有人结算权限"
       tags:
-        - "management"
+        - "entity"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "entity"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -21522,7 +21719,7 @@ paths:
         content:
           "application/json":
             schema:
-              "$ref": "#/components/schemas/SvFinanceManagementQuery"
+              "$ref": "#/components/schemas/SvFinancePermissionReq"
   "/biz/management/stores/{store}/stored-value/financial-brand-changes":
     post:
       operationId: "mSvFinancialBrandStart"
@@ -24882,20 +25079,15 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/IssuerConfigureRequest"
-  "/biz/management/stored-value/issuers/{no}/configuration-versions":
+  "/biz/stored-value/issuer/configuration-versions":
     post:
       operationId: "mSvIssuerVersion"
       summary: "保存发行配置版本"
       tags:
-        - "management"
+        - "stored-value"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "no"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -24920,7 +25112,7 @@ paths:
         content:
           "application/json":
             schema:
-              "$ref": "#/components/schemas/IssuerConfigureRequest"
+              "$ref": "#/components/schemas/IssuerVersionReq"
   "/biz/management/stored-value/settlement-entity-candidates":
     get:
       operationId: "mSvIssuerEntities"
@@ -25405,15 +25597,21 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/ScopeMemberCreateReq"
-  "/biz/management/spaces/{m}/recipients":
+  "/biz/space/recipients":
     get:
       operationId: "mManagementRecipients"
       summary: "管理空间可授权人员"
       tags:
-        - "management"
+        - "space"
       security:
         - bearerAuth: []
       parameters:
+        - name: "managementNo"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
         - name: "resourceType"
           in: "query"
           required: false
@@ -25528,20 +25726,21 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/ManagementSpaceCreateReq"
-  "/biz/management/spaces/{m}/resources":
+  "/biz/space/resources":
     get:
       operationId: "mManagementResources"
       summary: "资源与授权列表"
       tags:
-        - "management"
+        - "space"
       security:
         - bearerAuth: []
       parameters:
-        - name: "m"
-          in: "path"
-          required: true
+        - name: "managementNo"
+          in: "query"
+          required: false
           schema:
             type: "string"
+            description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
         - name: "resourceType"
           in: "query"
           required: false
@@ -25594,20 +25793,15 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/management/spaces/{m}/grants":
+  "/biz/space/grants":
     post:
       operationId: "mManagementGrant"
       summary: "授予资源能力"
       tags:
-        - "management"
+        - "space"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "m"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -25633,25 +25827,27 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/ManagementGrantReq"
-  "/biz/management/spaces/{m}/grants/{g}":
+  "/biz/space/grant":
     delete:
       operationId: "mRevokeManagementGrant"
       summary: "撤销资源授权"
       tags:
-        - "management"
+        - "space"
       security:
         - bearerAuth: []
       parameters:
-        - name: "m"
-          in: "path"
+        - name: "managementNo"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
+        - name: "grantNo"
+          in: "query"
           required: true
           schema:
             type: "string"
-        - name: "g"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+            description: "Grant to revoke."
         - name: "expectedRevision"
           in: "query"
           required: true
@@ -25683,20 +25879,21 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/management/spaces/{m}/entities":
+  "/biz/space/entities":
     get:
       operationId: "mManagementEntities"
       summary: "管理主体列表"
       tags:
-        - "management"
+        - "space"
       security:
         - bearerAuth: []
       parameters:
-        - name: "m"
-          in: "path"
-          required: true
+        - name: "managementNo"
+          in: "query"
+          required: false
           schema:
             type: "string"
+            description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
         - name: "cursor"
           in: "query"
           required: false
@@ -25728,20 +25925,21 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/management/spaces/{m}/stores":
+  "/biz/space/stores":
     get:
       operationId: "mManagementStores"
       summary: "管理门店列表"
       tags:
-        - "management"
+        - "space"
       security:
         - bearerAuth: []
       parameters:
-        - name: "m"
-          in: "path"
-          required: true
+        - name: "managementNo"
+          in: "query"
+          required: false
           schema:
             type: "string"
+            description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
         - name: "cursor"
           in: "query"
           required: false
@@ -25779,20 +25977,21 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/management/entities/{e}/payment-merchants":
+  "/biz/entity/payment-merchants":
     get:
       operationId: "mPaymentMerchantCandidates"
       summary: "支付商户候选"
       tags:
-        - "management"
+        - "entity"
       security:
         - bearerAuth: []
       parameters:
-        - name: "e"
-          in: "path"
+        - name: "entityNo"
+          in: "query"
           required: true
           schema:
             type: "string"
+            description: "Operating entity whose payment merchants are listed."
         - name: "managementNo"
           in: "query"
           required: true
@@ -25847,6 +26046,12 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - name: "managementNo"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            description: "Management-space identifier under which the operation is authorized."
         - name: "cursor"
           in: "query"
           required: false
@@ -25859,12 +26064,6 @@ paths:
           schema:
             type: "number"
             description: "Maximum records per page requested or returned by the server."
-        - name: "managementNo"
-          in: "query"
-          required: true
-          schema:
-            type: "string"
-            description: "Management-space identifier under which the operation is authorized."
         - name: "status"
           in: "query"
           required: false
@@ -26039,6 +26238,12 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - name: "managementNo"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            description: "Management space (09-API设计 §0.6: never in the path); omitted = the account's own space."
         - name: "cursor"
           in: "query"
           required: false
@@ -26085,6 +26290,12 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - name: "managementNo"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+            description: "Management-space identifier under which the operation is authorized."
         - name: "cursor"
           in: "query"
           required: false
@@ -26097,12 +26308,6 @@ paths:
           schema:
             type: "number"
             description: "Maximum records per page requested or returned by the server."
-        - name: "managementNo"
-          in: "query"
-          required: true
-          schema:
-            type: "string"
-            description: "Management-space identifier under which the operation is authorized."
         - name: "status"
           in: "query"
           required: false
@@ -28068,20 +28273,21 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/stores/{storeNo}/fulfillment":
+  "/biz/store/fulfillment":
     get:
       operationId: "mStoreFulfillment"
       summary: "门店送货方式"
       tags:
-        - "stores"
+        - "store"
       security:
         - bearerAuth: []
       parameters:
         - name: "storeNo"
-          in: "path"
-          required: true
+          in: "query"
+          required: false
           schema:
             type: "string"
+            description: "门店号"
       responses:
         "200":
           description: "OK"
@@ -28105,15 +28311,10 @@ paths:
       operationId: "mSaveStoreFulfillment"
       summary: "保存门店送货方式"
       tags:
-        - "stores"
+        - "store"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -28133,6 +28334,12 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/StoreFulfillmentSaveReq"
   "/biz/stores/{storeNo}/fulfillment/{channel}/impact":
     get:
       operationId: "mFulfillmentImpact"
@@ -28321,7 +28528,7 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/entity/{entityNo}":
+  "/biz/entity":
     get:
       operationId: "mEntity"
       summary: "一张证照的详情与门店"
@@ -28331,10 +28538,11 @@ paths:
         - bearerAuth: []
       parameters:
         - name: "entityNo"
-          in: "path"
+          in: "query"
           required: true
           schema:
             type: "string"
+            description: "证照（经营主体）号"
       responses:
         "200":
           description: "OK"
@@ -28388,7 +28596,7 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/StoreEditReq"
-  "/biz/store/{storeNo}/rename":
+  "/biz/store/rename":
     post:
       operationId: "mRenameStore"
       summary: "改门店名与地址"
@@ -28396,12 +28604,7 @@ paths:
         - "store"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -28427,7 +28630,7 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/StoreEditReq"
-  "/biz/store/{storeNo}/status":
+  "/biz/store/status":
     post:
       operationId: "mSetStoreStatus"
       summary: "停用/启用门店"
@@ -28435,12 +28638,7 @@ paths:
         - "store"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -28466,7 +28664,7 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/SetStoreLifecycleReq"
-  "/biz/store/{storeNo}/default":
+  "/biz/store/default":
     post:
       operationId: "mSetDefaultStore"
       summary: "设为默认店"
@@ -28474,12 +28672,7 @@ paths:
         - "store"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -28499,7 +28692,13 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/store/{storeNo}/slug":
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/StoreRefReq"
+  "/biz/store/slug":
     post:
       operationId: "mSetStoreSlug"
       summary: "设门店代码（对外链接那一段）"
@@ -28507,12 +28706,7 @@ paths:
         - "store"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -28538,7 +28732,7 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/SetStoreSlugReq"
-  "/biz/store/{storeNo}/payment":
+  "/biz/store/payment":
     post:
       operationId: "mSetStorePayment"
       summary: "换门店收款号"
@@ -28546,12 +28740,7 @@ paths:
         - "store"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -28577,7 +28766,7 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/SetStorePaymentReq"
-  "/biz/store/{storeNo}/categories":
+  "/biz/store/categories":
     get:
       operationId: "mStoreCategories"
       summary: "本店经营类目"
@@ -28587,10 +28776,11 @@ paths:
         - bearerAuth: []
       parameters:
         - name: "storeNo"
-          in: "path"
-          required: true
+          in: "query"
+          required: false
           schema:
             type: "string"
+            description: "门店号"
       responses:
         "200":
           description: "OK"
@@ -28619,12 +28809,7 @@ paths:
         - "store"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -28646,6 +28831,12 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/StoreCategoriesSaveReq"
   "/biz/qualifications":
     get:
       operationId: "mQualifications"
@@ -28793,7 +28984,7 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/AddStaffReq"
-  "/biz/staff/{mchAccountNo}/status":
+  "/biz/staff/status":
     post:
       operationId: "mSetStaffStatus"
       summary: "停用/启用员工"
@@ -28801,12 +28992,7 @@ paths:
         - "staff"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "mchAccountNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -28831,7 +29017,7 @@ paths:
         content:
           "application/json":
             schema:
-              "$ref": "#/components/schemas/SetActiveReq"
+              "$ref": "#/components/schemas/SetStaffStatusReq"
   "/biz/context":
     get:
       operationId: "mBizScope"
@@ -28977,7 +29163,7 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/role/{roleCode}":
+  "/biz/role":
     post:
       operationId: "mUpdateRole"
       summary: "改角色"
@@ -28985,12 +29171,7 @@ paths:
         - "role"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "roleCode"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -29010,7 +29191,13 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/role/{roleCode}/delete":
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/RoleUpdateReq"
+  "/biz/role/delete":
     post:
       operationId: "mDeleteRole"
       summary: "删除自定义角色"
@@ -29018,12 +29205,7 @@ paths:
         - "role"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "roleCode"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -29044,7 +29226,13 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/staff/{mchAccountNo}/store":
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/RoleRefReq"
+  "/biz/staff/store":
     post:
       operationId: "mGrantStore"
       summary: "授权到店"
@@ -29052,12 +29240,7 @@ paths:
         - "staff"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "mchAccountNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -31519,44 +31702,6 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-    put:
-      operationId: "mSaveShipSetting"
-      summary: "改发货设置"
-      tags:
-        - "store"
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-      responses:
-        "200":
-          description: "OK"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/ShipSetting"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              "$ref": "#/components/schemas/SaveShipSettingReq"
   "/biz/store/{storeNo}/freight-template":
     get:
       operationId: "mFreightTemplate"
@@ -31620,6 +31765,40 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
+  "/biz/store/ship-setting":
+    put:
+      operationId: "mSaveShipSetting"
+      summary: "改发货设置"
+      tags:
+        - "store"
+      security:
+        - bearerAuth: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/ShipSetting"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/SaveShipSettingReq"
   "/biz/delivery/rule":
     get:
       operationId: "mDeliveryRule"
@@ -32400,7 +32579,7 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/payment/qr-code/{qrCode}/disabled":
+  "/biz/payment/qr-code/disabled":
     put:
       operationId: "mPayDisableQrCode"
       summary: "停用收款码"
@@ -32429,6 +32608,12 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/QrCodeRefReq"
   "/biz/payment/app-grant":
     get:
       operationId: "mPayAppGrants"
@@ -37751,7 +37936,7 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/store/{storeNo}/pay-setting":
+  "/biz/store/pay-setting":
     get:
       operationId: "mStorePaySetting"
       summary: "本店收款方式（线下收款 / 货到付款）"
@@ -37761,10 +37946,11 @@ paths:
         - bearerAuth: []
       parameters:
         - name: "storeNo"
-          in: "path"
-          required: true
+          in: "query"
+          required: false
           schema:
             type: "string"
+            description: "门店号"
       responses:
         "200":
           description: "OK"
@@ -37791,12 +37977,7 @@ paths:
         - "store"
       security:
         - bearerAuth: []
-      parameters:
-        - name: "storeNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
+      parameters: []
       responses:
         "200":
           description: "OK"
@@ -37816,6 +37997,12 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/StorePaySettingReq"
   "/biz/goods/{goodsNo}/pay-mode":
     get:
       operationId: "mGoodsPayMode"

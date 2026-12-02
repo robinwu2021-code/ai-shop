@@ -59,6 +59,8 @@ export interface AppointmentSlotOpenReq {
 // ---------------------------------------------------------------- 门店送货方式（方案 v4）
 
 export interface StoreFulfillmentSaveReq {
+  /** 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） */
+  storeNo?: string;
   /** 全量：四路各一条。channel 值域 = 商家可配四路，服务端在写入口拦越界 */
   channels: Array<{
     channel: string;
@@ -482,6 +484,8 @@ export interface OrderListQuery {
 
 /** 改门店发货设置（`mSaveShipSetting`）。**空串 = 改回默认**（门店名 / 店主手机 / 门店地址） */
 export interface SaveShipSettingReq {
+  /** 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） */
+  storeNo?: string;
   /** 寄件人，≤64 字。空 = 门店名 */
   senderName: string;
   /** 寄件电话：手机或座机，数字与短横 7–20 位。空 = 店主登录手机 */
@@ -702,6 +706,8 @@ export interface OpenFromMapReq {
 }
 
 export interface StoreEditReq {
+  /** 改名时要改的门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店。新建时不用传 */
+  storeNo?: string;
   /** 门店名 */
   name: string;
   /** 门店地址 */
@@ -731,14 +737,24 @@ export interface SetActiveReq {
   active: boolean;
 }
 
+/** 停用/启用员工：员工账号号走请求体（09-API设计 §0.6） */
+export interface SetStaffStatusReq extends SetActiveReq {
+  /** 员工账号号 */
+  mchAccountNo: string;
+}
+
 /** 门店启用 / 停用：只动生命周期（TDD-门店状态三维拆分）。关店只能运营端做 */
 export interface SetStoreLifecycleReq {
+  /** 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） */
+  storeNo?: string;
   /** 只收 ACTIVE 启用 / DISABLED 停用；PENDING_OPEN、CLOSED 后端拒 */
   lifecycle: StoreLifecycle;
 }
 
 /** 换门店收款号。**不传或传空 = 回到主体默认号**，这是合法操作不是清空错误 */
 export interface SetStorePaymentReq {
+  /** 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） */
+  storeNo?: string;
   /** 目标收款商户号。只能是本主体已开通的号；空 = 回到主体默认号 */
   payMerchantNo?: string;
 }
@@ -751,6 +767,8 @@ export interface SetStorePaymentReq {
  * 而后端对这两种情况的处理不同。
  */
 export interface SetStoreSlugReq {
+  /** 门店号（09-API设计 §0.6：不进路径）；不传 = 所选门店（X-Store-No） */
+  storeNo?: string;
   /** 门店代码。小写字母/数字/连字符，3-32 位，首尾不是连字符；空串 = 清掉 */
   slug: string;
 }
@@ -778,6 +796,8 @@ export interface AddStaffReq {
  * 覆盖式在多角色下是错的 —— 老板想「再加一个配送员」，结果把「店员」冲掉了。
  */
 export interface GrantStoreReq {
+  /** 员工账号号（09-API设计 §0.6：不进路径） */
+  mchAccountNo: string;
   /** 授权到哪家店。只能是本主体的门店 */
   storeNo: string;
   /**
@@ -884,13 +904,21 @@ export interface StorePointStatementLinesQuery extends StorePointStatementQuery 
 }
 
 // P1 organization request bodies and query strings; authenticated identity is never a wire field.
-export type {GrantCommand as ManagementGrantReq,BrandDraft as ManagementBrandCreateReq,BrandEdit as ManagementBrandEditReq,ChainChangeSubmit as ManagementChainChangeSubmitReq} from './management-types';
+import type {GrantCommand} from './management-types';
+import type {IssuerConfigureRequest as IssuerConfigureBody} from './stored-value-issuers';
+/** Grant one resource capability; the management space travels in the body (09-API设计 §0.6). */
+export interface ManagementGrantReq extends GrantCommand {
+  /** Management space (09-API设计 §0.6: never in the path); omitted = the account's own space. */
+  managementNo?:string;}
+export type {BrandDraft as ManagementBrandCreateReq,BrandEdit as ManagementBrandEditReq,ChainChangeSubmit as ManagementChainChangeSubmitReq} from './management-types';
 export interface ManagementSpaceCreateReq {
   /** Human-readable name displayed for this business resource. */
   name:string;
   /** Authority-source account used to bootstrap the management space. */
   sourceAccountNo:string}
 export interface ManagementResourcesQuery {
+  /** Management space (09-API设计 §0.6: never in the path); omitted = the account's own space. */
+  managementNo?:string;
   /** Business resource category used to resolve resourceNo and enforce authorization. */
   resourceType?:string;
   /** Whether to query effective resources or explicit capability grants. */
@@ -902,11 +930,17 @@ export interface ManagementResourcesQuery {
   /** Maximum records per page requested or returned by the server. */
   size?:number}
 export interface ManagementRevokeQuery {
+  /** Management space (09-API设计 §0.6: never in the path); omitted = the account's own space. */
+  managementNo?:string;
+  /** Grant to revoke. */
+  grantNo:string;
   /** Previously observed resource revision; stale writes are rejected. */
   expectedRevision:number;
   /** Business reason recorded for the operation, rejection or manual recovery. */
   reason:string}
 export interface ManagementPageQuery {
+  /** Management space (09-API设计 §0.6: never in the path); omitted = the account's own space. */
+  managementNo?:string;
   /** Opaque continuation cursor from the preceding page; omit for the first page. */
   cursor?:string;
   /** Maximum records per page requested or returned by the server. */
@@ -915,6 +949,8 @@ export interface ManagementStoresQuery extends ManagementPageQuery {
   /** Brand identifier; null when the scope has no brand binding. */
   brandNo?:string}
 export interface ManagementMerchantsQuery {
+  /** Operating entity whose payment merchants are listed. */
+  entityNo:string;
   /** Management-space identifier under which the operation is authorized. */
   managementNo:string;
   /** Payment channel used by this payment-merchant capability. */
@@ -1031,6 +1067,10 @@ export interface ScopeMemberCreateReq {
 
 // P3 issuer configuration and store-scoped recharge contracts.
 export type {IssuerConfigureRequest} from './stored-value-issuers';
+/** Save a new configuration version of an existing issuer; the issuer number travels in the body (09-API设计 §0.6). */
+export interface IssuerVersionReq extends IssuerConfigureBody {
+  /** Issuer receiving the new configuration version. */
+  issuerNo:string}
 export interface SvIssuerManagementQuery {
   /** Management-space identifier under which the operation is authorized. */
   managementNo:string}
@@ -1159,6 +1199,10 @@ import type {SvReportQuery} from "./stored-value-finance";
 export interface SvFinanceManagementQuery {
   /** Management space authorizing this financial query or command; the server verifies access. */
   managementNo:string}
+/** Prepare the owner's settlement permissions for one entity (09-API设计 §0.6: entity in the body). */
+export interface SvFinancePermissionReq extends SvFinanceManagementQuery {
+  /** Operating entity whose settlement permissions are prepared. */
+  entityNo:string}
 export interface SvFinanceDirectoryQuery extends SvFinanceManagementQuery {
   /** Whether the stored-value issuer belongs to a store or a brand. */
   scopeType?:"STORE"|"BRAND"}
@@ -1332,4 +1376,60 @@ export interface ScheduledReachReq {
   body: string;
   /** 门店市场时区下的预约日期和时间。 */
   localTime: string;
+}
+
+// ---------------------------------------------------------------- 编号不进路径（09-API设计 §0.6）
+
+/** 只带门店号的查询 / 请求体：不传 = 所选门店（X-Store-No）；`default` = 主体默认店（类目、送货方式认） */
+export interface StoreScopeQuery {
+  /** 门店号 */
+  storeNo?: string;
+}
+
+/** 设为默认店（`mSetDefaultStore`） */
+export interface StoreRefReq {
+  /** 要设为默认的门店号 */
+  storeNo: string;
+}
+
+/** 整份替换本店经营类目（`mSaveStoreCategories`） */
+export interface StoreCategoriesSaveReq extends StoreScopeQuery {
+  /** 全量类目，顺序即展示顺序 */
+  items: { categoryNo: string; displayName?: string; sort?: number }[];
+}
+
+/** 开 / 关线下收款与货到付款（`mSaveStorePaySetting`）；不传的开关 = 不改 */
+export interface StorePaySettingReq extends StoreScopeQuery {
+  /** 线下收款 */
+  offlinePayEnabled?: boolean;
+  /** 货到付款 */
+  codEnabled?: boolean;
+}
+
+/** 一张证照的详情（`mEntity`） */
+export interface EntityDetailQuery {
+  /** 证照（经营主体）号 */
+  entityNo: string;
+}
+
+/** 改角色（`mUpdateRole`） */
+export interface RoleUpdateReq {
+  /** 角色码 */
+  roleCode: string;
+  /** 角色名 */
+  name: string;
+  /** 权限点 */
+  perms: string[];
+}
+
+/** 删除自定义角色（`mDeleteRole`） */
+export interface RoleRefReq {
+  /** 角色码 */
+  roleCode: string;
+}
+
+/** 停用收款码（`mPayDisableQrCode`） */
+export interface QrCodeRefReq {
+  /** 收款码 */
+  qrCode: string;
 }

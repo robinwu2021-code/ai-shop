@@ -1,7 +1,7 @@
 import { http } from "@shared/net/http-client";
 import { ENDPOINTS as E, buildPath } from "./endpoints";
 import type { PayApi } from "./pay";
-import type { OfflineRecordCreateReq, OfflineRecordListQuery, OfflineRecordSummaryQuery, PayStoreMethodPreferencesReq, PayStoreMethodReq } from "./requests";
+import type { QrCodeRefReq, OfflineRecordCreateReq, OfflineRecordListQuery, OfflineRecordSummaryQuery, PayStoreMethodPreferencesReq, PayStoreMethodReq } from "./requests";
 
 export const payHttp: PayApi = {
   mPayServiceStatus: () => http.get(E.mPayServiceStatus.path),
@@ -11,7 +11,7 @@ export const payHttp: PayApi = {
   mPayStatement: (day) => http.get(E.mPayStatement.path, day ? { day } : undefined),
   mPayQrCodes: () => http.get(E.mPayQrCodes.path),
   mPayCreateQrCode: (v) => http.post(E.mPayCreateQrCode.path, v),
-  mPayDisableQrCode: (qrCode) => http.put(buildPath(E.mPayDisableQrCode.path, { qrCode })),
+  mPayDisableQrCode: (qrCode) => http.put(E.mPayDisableQrCode.path, { qrCode } satisfies QrCodeRefReq),
   mPayAppGrants: () => http.get(E.mPayAppGrants.path),
   mPayGrantApp: (v) => http.post(E.mPayGrantApp.path, v),
   mPayRevokeGrant: (id) => http.del(buildPath(E.mPayRevokeGrant.path, { id })),

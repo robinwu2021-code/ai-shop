@@ -293,9 +293,9 @@ export interface StoreProfile {
    * 保存时：不传 = 这次不改（老版本 B 端），空串 = 清掉
    */
   bannerUrl?: string;
-  /** 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/{storeNo}/rename` */
+  /** 门店名（只读，与 `/biz/stores/mine` 门店行同义）。改名走 `POST /biz/store/rename`（门店号在请求体） */
   name?: string | null;
-  /** 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/{storeNo}/slug` */
+  /** 门店代码（立牌链接 /h5/s/{代码}）；没设过为 null。只读，设置走 `POST /biz/store/slug`（门店号在请求体） */
   slug?: string | null;
   /**
    * 门店状态（只读）：`ACTIVE` 营业中 / `READONLY` 已停用（不接新单，已有单照常履约）。

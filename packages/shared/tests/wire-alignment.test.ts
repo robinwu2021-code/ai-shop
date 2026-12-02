@@ -138,7 +138,7 @@ function frontendBodies(app: string): Map<string, { type: string; fields: string
  * 且每条必须写清「差在哪 / 谁该改 / 为什么」。空着理由的条目下次就没人看得懂了。
  */
 const KNOWN_BODY_DRIFT: Record<string, string> = {
-  "/biz/store/{storeNo}/status":
+  "/biz/store/status":
     "端上只发 lifecycle（ACTIVE|DISABLED）。后端 StatusReq 另收 active / status 两个旧形状，" +
     "过渡期给未升级的端与员工启停共用的 {active} 用（TDD-门店状态三维拆分 §3），不算漂移。",
   "/mp/order/{orderNo}/after-sale":
@@ -151,8 +151,8 @@ const KNOWN_BODY_DRIFT: Record<string, string> = {
     "businessTypeCode / operationNo / storeNo 由 Flutter B 端（ai-shop-bapp，openapi-b-onboarding）发；" +
     "uni-app b-app 的建店表单不收经营类型。商城开关（commerce）开启的部署里 uni-app 建店会得 70198 " +
     "STORE_BUSINESS_TYPE_REQUIRED —— 建店入口以 Flutter 为准，uni-app 要么补经营类型选择、要么下线该入口（待定）。",
-  "/biz/store/{storeNo}/rename":
-    "与建店共用 StoreCreateReq，改名只读 name/address/categoryNos，多出的三个字段后端不读，不算漂移。",
+  "/biz/store/rename":
+    "与建店共用 StoreCreateReq，改名只读 storeNo/name/address/categoryNos，多出的三个字段后端不读，不算漂移。",
 };
 
 describe.each([

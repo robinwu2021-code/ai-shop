@@ -54,7 +54,7 @@
             "merchantBearer": []
           }
         ],
-        "description": "Authenticated management account. Requires management.resource.read, management.grant.manage and brand.read; only presently delegatable resource permissions are returned. Cursor is bound to actor, space and brand.",
+        "description": "Authenticated management account. Requires management.resource.read, management.grant.manage and brand.read; only presently delegatable resource permissions are returned. Cursor is bound to actor, space and brand. 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/space/grant-options。",
         "parameters": [
           {
             "name": "managementNo",
@@ -119,6 +119,83 @@
               }
             }
           }
+        },
+        "deprecated": true
+      }
+    },
+    "/biz/space/grant-options": {
+      "get": {
+        "operationId": "managementGrantOptions_v2",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "description": "Authenticated management account. Requires management.resource.read, management.grant.manage and brand.read; only presently delegatable resource permissions are returned. Cursor is bound to actor, space and brand.",
+        "parameters": [
+          {
+            "name": "brandNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "managementNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Current typed account authorization is mandatory.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/GrantOptionPage"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "msg",
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -130,7 +207,7 @@
             "merchantBearer": []
           }
         ],
-        "description": "Read the original persisted grant command result. Requires management.enter, management.resource.read, management.grant.manage and current resource delegation authority; missing receipt is not a new command.",
+        "description": "Read the original persisted grant command result. Requires management.enter, management.resource.read, management.grant.manage and current resource delegation authority; missing receipt is not a new command. 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/space/grant-command。",
         "parameters": [
           {
             "name": "managementNo",
@@ -158,6 +235,76 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host envelope; check code=0. Current typed account authorization is mandatory.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/GrantCommandResult"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "msg",
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "deprecated": true
+      }
+    },
+    "/biz/space/grant-command": {
+      "get": {
+        "operationId": "managementGrantCommandResult_v2",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "description": "Read the original persisted grant command result. Requires management.enter, management.resource.read, management.grant.manage and current resource delegation authority; missing receipt is not a new command.",
+        "parameters": [
+          {
+            "name": "operationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "managementNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GRANT_ISSUE",
+                "GRANT_REVOKE"
+              ]
             }
           }
         ],

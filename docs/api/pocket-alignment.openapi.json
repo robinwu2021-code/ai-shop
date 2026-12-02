@@ -40,6 +40,45 @@
         }}}}},
         "responses": {"200": {"description": "Updated staff"}, "409": {"description": "Login already used"}}
       }
+    },
+    "/biz/staff/{mchAccountNo}/status": {
+      "post": {
+        "summary": "Enable or disable a staff member",
+        "description": "Deprecated alias kept for pocket: 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）. Replacement: /biz/staff/status (id in the JSON body, 09-API设计 §0.6).",
+        "deprecated": true,
+        "parameters": [{"name": "mchAccountNo", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"active": {"type": "boolean"}}}}}},
+        "responses": {"200": {"description": "Same envelope as the replacement path"}}
+      }
+    },
+    "/biz/staff/{mchAccountNo}/store": {
+      "post": {
+        "summary": "Grant or revoke one store role of a staff member",
+        "description": "Deprecated alias kept for pocket: 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）. Replacement: /biz/staff/store (id in the JSON body, 09-API设计 §0.6).",
+        "deprecated": true,
+        "parameters": [{"name": "mchAccountNo", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["storeNo", "role"], "properties": {"storeNo": {"type": "string"}, "role": {"type": "string"}, "granted": {"type": "boolean"}}}}}},
+        "responses": {"200": {"description": "Same envelope as the replacement path"}}
+      }
+    },
+    "/biz/role/{roleCode}": {
+      "post": {
+        "summary": "Update a custom role",
+        "description": "Deprecated alias kept for pocket: 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）. Replacement: /biz/role (id in the JSON body, 09-API设计 §0.6).",
+        "deprecated": true,
+        "parameters": [{"name": "roleCode", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}, "perms": {"type": "array", "items": {"type": "string"}}}}}}},
+        "responses": {"200": {"description": "Same envelope as the replacement path"}}
+      }
+    },
+    "/biz/role/{roleCode}/delete": {
+      "post": {
+        "summary": "Delete a custom role",
+        "description": "Deprecated alias kept for pocket: 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）. Replacement: /biz/role/delete (id in the JSON body, 09-API设计 §0.6).",
+        "deprecated": true,
+        "parameters": [{"name": "roleCode", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "Same envelope as the replacement path"}}
+      }
     }
   }
 }

@@ -1165,11 +1165,12 @@ Command包含精确模板Reference、TARGETED/CENTER及人群/标签选择条件
 |---|---|---|---|---|---|---|
 | P133 | GET | /biz/management/stored-value/financial-capability | 实际能力和阻断原因 | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
 | P134 | GET | /biz/management/stored-value/settlement-bills/{billNo}/actions | 按账单双方实际主体权限返回动作 | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
-| P135 | POST | /biz/management/entities/{entityNo}/stored-value/financial-permissions | 主体所有人显式准备财务权限 | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
+| P135 | POST | /biz/entity/stored-value/financial-permissions | 主体所有人显式准备财务权限（entityNo 走请求体，09-API设计 §0.6） | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
 | P136 | POST | /biz/management/stores/{storeNo}/stored-value/financial-brand-changes | Start + Idempotency-Key；Core 持久原单 | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
 | P137 | GET | /biz/management/stored-value/financial-brand-changes/{changeNo} | 金融品牌变更状态与暂存标记 | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
 | P138 | POST | /biz/management/stored-value/financial-brand-changes/{changeNo}/resumptions | 按原单恢复，不新建资金操作 | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
 | P139 | GET | /biz/management/stores/{storeNo}/stored-value/financial-brand-change-original | managementNo/commandKey → 原请求定位，未建单返回 original=null | Core/BFF → Merchant | managementAccess.authenticated；实际操作人和门店授权 | P6 closure |
+| P140 | POST | /biz/stored-value/issuer/configuration-versions | VersionRequest(issuerNo,managementNo,configuration) + Idempotency-Key → 已有发行主体保存新配置版本；编号走请求体（09-API设计 §0.6），原路径 /biz/management/stored-value/issuers/{issuerNo}/configuration-versions 已删 | Core/BFF → Pay | managementAccess.authenticated；实际发行主体配置授权 | n_base 编号不进路径 |
 
 首批商家券迁移计划传 `cohort=UNUSED_MERCHANT_COUPONS`。按冻结快照核验整族券的来源、模板版本及零核销记录；省略该字段沿用已有计划契约。门店限定单发行版改传 `UNUSED_STORE_COUPONS`；同族使用多个有据发行版时传 `UNUSED_VERSIONED_COUPONS`。指定范围由 Core 冻结清单提供，报价只向命中门店分摊。多版本批次按原实例确认核销规则及累计敞口。商家定向发放与 PMT 领券中心的领取入口接受可选 `Idempotency-Key`，同一次操作重试应复用原键。详见[首批商家自发券的实施范围](design/数据库设计/库/07-会员营销库.md#首批商家自发券的实施范围)。
 

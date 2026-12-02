@@ -16,6 +16,9 @@ import type { StorePointStatementPage, StorePointStatementChange, StorePointStat
 // 迁移时这个文件基本不用改，改的是 .env 里的开关。
 import { http } from "@shared/net/http-client";
 import { buildPath, ENDPOINTS as E } from "./endpoints";
+
+/** 门店号不进路径（09-API设计 §0.6）：没给或给 "default" 就不传，后端取所选门店（X-Store-No）。 */
+const selectedOr = (storeNo?: string) => (storeNo && storeNo !== "default" ? { storeNo } : {});
 import type { AutomationSession, GoodsPayMode, PayMode, StorePaySetting, EstateList, GoodsDraft, GoodsGuess, MerchantApi, PublishPreview,
   GoodsRevision,
   DepositAccount, DepositTxn, PendingInvoice, PlatformInvoiceTitle,
@@ -62,7 +65,14 @@ import type {
   SaveShipSettingReq,
   SaveSpecTemplateReq,
   SaveStockReq,
-  SetActiveReq,
+  SetStaffStatusReq,
+  StoreScopeQuery,
+  EntityDetailQuery,
+  StoreRefReq,
+  StoreCategoriesSaveReq,
+  RoleUpdateReq,
+  RoleRefReq,
+  StorePaySettingReq,
   SetStoreLifecycleReq,
   SetStorePaymentReq,
   SetStoreSlugReq,
@@ -295,12 +305,12 @@ export const httpApi: MerchantApi = {
   mSaveAnnouncement: (payload) => http.post<StoreProfile>(E.mSaveAnnouncement.path, payload),
   mDropNoticeRecent: (text) => http.post<StoreProfile>(E.mDropNoticeRecent.path, { text }),
   mStoreFulfillment: (storeNo) =>
-    http.get<StoreFulfillment>(buildPath(E.mStoreFulfillment.path, { storeNo })),
+    http.get<StoreFulfillment>(E.mStoreFulfillment.path, { storeNo } satisfies StoreScopeQuery),
   mSaveStoreFulfillment: (storeNo, payload) =>
-    http.put<StoreFulfillment>(
-      buildPath(E.mSaveStoreFulfillment.path, { storeNo }),
-      payload satisfies StoreFulfillmentSaveReq,
-    ),
+    http.put<StoreFulfillment>(E.mSaveStoreFulfillment.path, {
+      storeNo,
+      ...(payload satisfies StoreFulfillmentSaveReq),
+    }),
   mFulfillmentImpact: (storeNo, channel) =>
     http.get<Array<{ goodsNo: string; title: string }>>(
       buildPath(E.mFulfillmentImpact.path, { storeNo, channel }),
@@ -322,40 +332,37 @@ export const httpApi: MerchantApi = {
   mStoreList: () => http.get<Store[]>(E.mStoreList.path),
   mMyStores: () => http.get<EntityStores[]>(E.mMyStores.path),
   mEntities: () => http.get<Entity[]>(E.mEntities.path),
-  mEntity: (entityNo) => http.get<EntityStores>(buildPath(E.mEntity.path, { entityNo })),
+  mEntity: (entityNo) => http.get<EntityStores>(E.mEntity.path, { entityNo } satisfies EntityDetailQuery),
   mCreateStore: (payload) =>
     http.post<Store>(E.mCreateStore.path, payload satisfies StoreEditReq),
   mRenameStore: (storeNo, payload) =>
-    http.post<Store>(buildPath(E.mRenameStore.path, { storeNo }), payload satisfies StoreEditReq),
+    http.post<Store>(E.mRenameStore.path, { storeNo, ...(payload satisfies StoreEditReq) }),
   mSetStoreStatus: (storeNo, lifecycle) =>
-    http.post<Store>(buildPath(E.mSetStoreStatus.path, { storeNo }), { lifecycle } satisfies SetStoreLifecycleReq),
+    http.post<Store>(E.mSetStoreStatus.path, { storeNo, lifecycle } satisfies SetStoreLifecycleReq),
   mSetDefaultStore: (storeNo) =>
-    http.post<Store>(buildPath(E.mSetDefaultStore.path, { storeNo })),
+    http.post<Store>(E.mSetDefaultStore.path, { storeNo } satisfies StoreRefReq),
   mSetStoreSlug: (storeNo, slug) =>
-    http.post<Store>(buildPath(E.mSetStoreSlug.path, { storeNo }), { slug } satisfies SetStoreSlugReq),
+    http.post<Store>(E.mSetStoreSlug.path, { storeNo, slug } satisfies SetStoreSlugReq),
   mSetStorePayment: (storeNo, payMerchantNo) =>
-    http.post<Store>(buildPath(E.mSetStorePayment.path, { storeNo }),
-      { payMerchantNo } satisfies SetStorePaymentReq),
+    http.post<Store>(E.mSetStorePayment.path, { storeNo, payMerchantNo } satisfies SetStorePaymentReq),
   mQualifications: (entityNo) =>
     http.get<MyQualifications>(E.mQualifications.path, entityNo ? { entityNo } : undefined),
   mSaveQualification: (payload) =>
     http.post<Qualification>(E.mSaveQualification.path, { ...payload }),
   mStoreCategories: (storeNo) =>
-    http.get<StoreCategory[]>(buildPath(E.mStoreCategories.path, { storeNo })),
+    http.get<StoreCategory[]>(E.mStoreCategories.path, { storeNo } satisfies StoreScopeQuery),
   mSaveStoreCategories: (storeNo, items) =>
-    http.post<StoreCategory[]>(buildPath(E.mSaveStoreCategories.path, { storeNo }), { items }),
+    http.post<StoreCategory[]>(E.mSaveStoreCategories.path, { storeNo, items } satisfies StoreCategoriesSaveReq),
 
   mStaffList: () => http.get<MerchantStaff[]>(E.mStaffList.path),
   mAddStaff: (loginPhone, displayName) =>
     http.post<MerchantStaff>(E.mAddStaff.path,
       { loginPhone, displayName } satisfies AddStaffReq),
   mSetStaffStatus: (mchAccountNo, active) =>
-    http.post<MerchantStaff>(buildPath(E.mSetStaffStatus.path, { mchAccountNo }),
-      { active } satisfies SetActiveReq),
+    http.post<MerchantStaff>(E.mSetStaffStatus.path, { mchAccountNo, active } satisfies SetStaffStatusReq),
   mBizScope: () => http.get<BizScope>(E.mBizScope.path),
   mGrantStore: (mchAccountNo, storeNo, role, granted) =>
-    http.post<MerchantStaff>(buildPath(E.mGrantStore.path, { mchAccountNo }),
-      { storeNo, role, granted } satisfies GrantStoreReq),
+    http.post<MerchantStaff>(E.mGrantStore.path, { mchAccountNo, storeNo, role, granted } satisfies GrantStoreReq),
   // 只看某个人的时候才带参数：后端把空串当成「全部」也行，但少发一个空参数少一处歧义
   mStaffLogs: (mchAccountNo) =>
     http.get<StaffLog[]>(E.mStaffLogs.path, mchAccountNo ? { mchAccountNo } : undefined),
@@ -364,9 +371,9 @@ export const httpApi: MerchantApi = {
   mRolePerms: () => http.get<PermOption[]>(E.mRolePerms.path),
   mCreateRole: (payload) => http.post<MerchantRole>(E.mCreateRole.path, payload),
   mUpdateRole: (roleCode, payload) =>
-    http.post<MerchantRole>(buildPath(E.mUpdateRole.path, { roleCode }), payload),
+    http.post<MerchantRole>(E.mUpdateRole.path, { roleCode, ...payload } satisfies RoleUpdateReq),
   mDeleteRole: (roleCode) =>
-    http.post<void>(buildPath(E.mDeleteRole.path, { roleCode }), {}),
+    http.post<void>(E.mDeleteRole.path, { roleCode } satisfies RoleRefReq),
 
   mStoreQrcode: () => http.get<StoreQrcode>(E.mStoreQrcode.path),
   mShareKit: (goodsNo) =>
@@ -579,7 +586,7 @@ export const httpApi: MerchantApi = {
     http.get<StoreFreightTemplate | null>(buildPath(E.mFreightTemplate.path, { storeNo })),
   mFreightTemplates: () => http.get<StoreFreightTemplate[]>(E.mFreightTemplates.path),
   mSaveShipSetting: (storeNo, body) =>
-    http.put<ShipSetting>(buildPath(E.mSaveShipSetting.path, { storeNo }), body satisfies SaveShipSettingReq),
+    http.put<ShipSetting>(E.mSaveShipSetting.path, { storeNo, ...(body satisfies SaveShipSettingReq) }),
   mAppointmentSlots: (storeNo, from, to) =>
     http.get<AppointmentSlot[]>(buildPath(E.mAppointmentSlots.path, { storeNo }), { from, to }),
   mOpenAppointmentSlot: (storeNo, slot) =>
@@ -895,9 +902,11 @@ export const httpApi: MerchantApi = {
     http.get<StockSyncOperationRecord[]>(buildPath(E.mStockSyncRecords.path, { storeNo }), q),
   mSetStockSync: (storeNo, enabled) =>
     http.put<StockSyncState>(buildPath(E.mSetStockSync.path, { storeNo }), { enabled }),
-  mStorePaySetting: (storeNo) => http.get<StorePaySetting>(buildPath(E.mStorePaySetting.path, { storeNo })),
+  // 门店号走查询串 / 请求体（09-API设计 §0.6）；不传或 "default" = 所选门店（X-Store-No）
+  mStorePaySetting: (storeNo) =>
+    http.get<StorePaySetting>(E.mStorePaySetting.path, selectedOr(storeNo) satisfies StoreScopeQuery),
   mSaveStorePaySetting: (storeNo, body) =>
-    http.put<StorePaySetting>(buildPath(E.mSaveStorePaySetting.path, { storeNo }), body),
+    http.put<StorePaySetting>(E.mSaveStorePaySetting.path, { ...selectedOr(storeNo), ...body } satisfies StorePaySettingReq),
   mGoodsPayMode: (goodsNo) => http.get<GoodsPayMode>(buildPath(E.mGoodsPayMode.path, { goodsNo })),
   mSetGoodsPayMode: (goodsNo, payModes: PayMode[]) =>
     http.put<GoodsPayMode>(buildPath(E.mSetGoodsPayMode.path, { goodsNo }), { payModes }),

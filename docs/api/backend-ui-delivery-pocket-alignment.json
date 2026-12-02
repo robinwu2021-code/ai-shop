@@ -9,6 +9,10 @@
   "entries": [
     {"app": "b-app", "method": "POST", "path": "/biz/devices/current/store"},
     {"app": "b-app", "method": "DELETE", "path": "/biz/devices/current"},
-    {"app": "b-app", "method": "POST", "path": "/biz/staff/login"}
+    {"app": "b-app", "method": "POST", "path": "/biz/staff/login"},
+    {"app": "b-app", "method": "POST", "path": "/biz/staff/{mchAccountNo}/status"},
+    {"app": "b-app", "method": "POST", "path": "/biz/staff/{mchAccountNo}/store"},
+    {"app": "b-app", "method": "POST", "path": "/biz/role/{roleCode}"},
+    {"app": "b-app", "method": "POST", "path": "/biz/role/{roleCode}/delete"}
   ]
 }

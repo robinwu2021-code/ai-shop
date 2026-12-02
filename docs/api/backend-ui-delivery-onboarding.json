@@ -23,6 +23,11 @@
     {
       "app": "b-app",
       "method": "GET",
+      "path": "/biz/store/context"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
       "path": "/biz/stores/{storeNo}/entitlements"
     },
     {

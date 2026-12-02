@@ -1,17 +1,18 @@
 import {http} from '@shared/net/http-client';
 import {buildPath,ENDPOINTS as E} from './endpoints';
 import type {ManagementApi} from './management-types';
+import type {ManagementGrantReq,ManagementMerchantsQuery,ManagementPageQuery,ManagementResourcesQuery,ManagementStoresQuery} from './requests';
 const headers=(key:string)=>({'Idempotency-Key':key});
 export const managementHttpApi:ManagementApi={
- mManagementRecipients:(m,cursor)=>http.get(buildPath(E.mManagementRecipients.path,{m}),{cursor}),
+ mManagementRecipients:(m,cursor)=>http.get(E.mManagementRecipients.path,{managementNo:m,cursor} satisfies ManagementResourcesQuery),
  mManagementContext:()=>http.get(E.mManagementContext.path),
  mCreateManagementSpace:(body,key)=>http.post(E.mCreateManagementSpace.path,body,headers(key)),
- mManagementResources:(m,query)=>http.get(buildPath(E.mManagementResources.path,{m}),query),
- mManagementGrant:(m,body)=>http.post(buildPath(E.mManagementGrant.path,{m}),body),
- mRevokeManagementGrant:(m,g,expectedRevision,reason)=>http.del(buildPath(E.mRevokeManagementGrant.path,{m,g})+'?expectedRevision='+expectedRevision+'&reason='+encodeURIComponent(reason)),
- mManagementEntities:(m,cursor)=>http.get(buildPath(E.mManagementEntities.path,{m}),{cursor}),
- mManagementStores:(m,query)=>http.get(buildPath(E.mManagementStores.path,{m}),query),
- mPaymentMerchantCandidates:(e,managementNo,query)=>http.get(buildPath(E.mPaymentMerchantCandidates.path,{e}),{managementNo,...query}),
+ mManagementResources:(m,query)=>http.get(E.mManagementResources.path,{managementNo:m,...query} satisfies ManagementResourcesQuery),
+ mManagementGrant:(m,body)=>http.post(E.mManagementGrant.path,{managementNo:m,...body} satisfies ManagementGrantReq),
+ mRevokeManagementGrant:(m,g,expectedRevision,reason)=>http.del(E.mRevokeManagementGrant.path+'?managementNo='+encodeURIComponent(m)+'&grantNo='+encodeURIComponent(g)+'&expectedRevision='+expectedRevision+'&reason='+encodeURIComponent(reason)),
+ mManagementEntities:(m,cursor)=>http.get(E.mManagementEntities.path,{managementNo:m,cursor} satisfies ManagementPageQuery),
+ mManagementStores:(m,query)=>http.get(E.mManagementStores.path,{managementNo:m,...query} satisfies ManagementStoresQuery),
+ mPaymentMerchantCandidates:(e,managementNo,query)=>http.get(E.mPaymentMerchantCandidates.path,{entityNo:e,managementNo,...query} satisfies ManagementMerchantsQuery),
  mBrands:(managementNo,query)=>http.get(E.mBrands.path,{managementNo,...query}),
  mCreateBrand:(body,key)=>http.post(E.mCreateBrand.path,body,headers(key)),
  mBrand:brandNo=>http.get(E.mBrand.path,{brandNo}),

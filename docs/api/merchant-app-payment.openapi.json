@@ -186,7 +186,7 @@
         }
       }
     },
-    "/biz/payment/qr-code/{qrCode}/disabled": {
+    "/biz/payment/qr-code/disabled": {
       "put": {
         "operationId": "payDisableQrCode",
         "summary": "Disable a QR code (legacy)",
@@ -203,15 +203,6 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/XStoreNo"
-          },
-          {
-            "in": "path",
-            "name": "qrCode",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "QR code value"
           }
         ],
         "responses": {
@@ -242,6 +233,24 @@
                     }
                   }
                 }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "qrCode": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "qrCode"
+                ]
               }
             }
           }

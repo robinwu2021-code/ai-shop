@@ -24,12 +24,22 @@
     {
       "app": "b-app",
       "method": "GET",
+      "path": "/biz/app/operating-entity"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
       "path": "/biz/app/operating-entities/context"
     },
     {
       "app": "b-app",
       "method": "GET",
       "path": "/biz/app/operating-entities/create-results/{key}"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/app/operating-entities/create-result"
     },
     {
       "app": "b-app",
@@ -118,6 +128,11 @@
     },
     {
       "app": "b-app",
+      "method": "GET",
+      "path": "/biz/store/entity/relink-check"
+    },
+    {
+      "app": "b-app",
       "method": "POST",
       "path": "/biz/app/operating-entities"
     },
@@ -180,6 +195,11 @@
       "app": "b-app",
       "method": "POST",
       "path": "/biz/store/{storeNo}/entity"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/store/entity"
     },
     {
       "app": "b-app",

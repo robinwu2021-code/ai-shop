@@ -187,7 +187,9 @@
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
             }
           }
-        ]
+        ],
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/app/operating-entity。"
       },
       "parameters": [
         {
@@ -199,6 +201,53 @@
           }
         }
       ]
+    },
+    "/biz/app/operating-entity": {
+      "get": {
+        "operationId": "get__biz_app_operating_entities__id__65de65_v2",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "检查 envelope.code；0 为成功，10400/10403/10404/10409 等为业务拒绝。HTTP 非2xx同样不能读取成功 data。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/OperatingEntity"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     },
     "/biz/app/operating-entities/context": {
       "get": {
@@ -297,7 +346,9 @@
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
             }
           }
-        ]
+        ],
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/app/operating-entities/create-result。"
       },
       "parameters": [
         {
@@ -309,6 +360,53 @@
           }
         }
       ]
+    },
+    "/biz/app/operating-entities/create-result": {
+      "get": {
+        "operationId": "get__biz_app_operating_entities_create_results__key__5eda62_v2",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "检查 envelope.code；0 为成功，10400/10403/10404/10409 等为业务拒绝。HTTP 非2xx同样不能读取成功 data。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/OperatingEntity"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     },
     "/biz/auth/identities/mine": {
       "get": {
@@ -829,7 +927,7 @@
         "x-source-commit": "5c08fc760b4aba05c15aad4b6a709b99229ce015",
         "x-source-file": "backend/shop-app/src/main/java/ai/neargo/shop/portal/biz/BizStoreEntityController.java",
         "summary": "Precheck moving the selected store under another owned entity",
-        "description": "Personal (USR) merchant session with biz:store:admin on the selected store. Read-only.",
+        "description": "Personal (USR) merchant session with biz:store:admin on the selected store. Read-only. 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/store/entity/relink-check。",
         "security": [
           {
             "merchantBearer": []
@@ -885,13 +983,87 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       },
       "parameters": [
         {
           "$ref": "#/components/parameters/StoreNoPath"
         }
       ]
+    },
+    "/biz/store/entity/relink-check": {
+      "get": {
+        "operationId": "get__biz_store__storeNo__entity_relink_check_55c455_v2",
+        "x-source-commit": "5c08fc760b4aba05c15aad4b6a709b99229ce015",
+        "x-source-file": "backend/shop-app/src/main/java/ai/neargo/shop/portal/biz/BizStoreEntityController.java",
+        "summary": "Precheck moving the selected store under another owned entity",
+        "description": "Personal (USR) merchant session with biz:store:admin on the selected store. Read-only.",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/StoreNoHeader"
+          },
+          {
+            "name": "entityNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Target entity."
+          },
+          {
+            "name": "storeNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Envelope. code=0 success; 10403 MCH session, missing permission, or path storeNo != X-Store-No / selected store; 10400 validation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer",
+                          "const": 0
+                        },
+                        "msg": {
+                          "type": "string"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/StoreRelinkInspection"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "msg",
+                        "data"
+                      ]
+                    },
+                    {
+                      "$ref": "#/components/schemas/BizError"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "/biz/auth/identities": {
       "post": {
@@ -1263,7 +1435,7 @@
         "x-source-commit": "5c08fc760b4aba05c15aad4b6a709b99229ce015",
         "x-source-file": "backend/shop-app/src/main/java/ai/neargo/shop/portal/biz/BizStoreEntityController.java",
         "summary": "Claim: move the selected store under another owned entity",
-        "description": "Personal (USR) merchant session with biz:store:admin on the selected store. Freezes the store, then advances the pay reservation and local commit synchronously (up to 5 phases); a non-terminal state is resumed via /biz/merchant/store-claims/{claimNo}/resume or the background recovery.",
+        "description": "Personal (USR) merchant session with biz:store:admin on the selected store. Freezes the store, then advances the pay reservation and local commit synchronously (up to 5 phases); a non-terminal state is resumed via /biz/merchant/store-claims/{claimNo}/resume or the background recovery. 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/store/entity。",
         "security": [
           {
             "merchantBearer": []
@@ -1319,7 +1491,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       },
       "parameters": [
         {
@@ -1327,7 +1500,84 @@
         }
       ]
     },
-    "/biz/entity/{entityNo}": {
+    "/biz/store/entity": {
+      "post": {
+        "operationId": "post__biz_store__storeNo__entity_76adf8_v2",
+        "x-source-commit": "5c08fc760b4aba05c15aad4b6a709b99229ce015",
+        "x-source-file": "backend/shop-app/src/main/java/ai/neargo/shop/portal/biz/BizStoreEntityController.java",
+        "summary": "Claim: move the selected store under another owned entity",
+        "description": "Personal (USR) merchant session with biz:store:admin on the selected store. Freezes the store, then advances the pay reservation and local commit synchronously (up to 5 phases); a non-terminal state is resumed via /biz/merchant/store-claims/{claimNo}/resume or the background recovery.",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/StoreNoHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/StoreEntityClaimRequest"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "storeNo": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Envelope. code=0 (inspect state/lastError); 10403 MCH session, missing permission or storeNo mismatch; 10409 store not under the current entity, version mismatch, any blocker, or requestNo reused with a different body; 10505 feature disabled (shop.merchant.store-claim.enabled) or pay/subscription bridge unavailable; 10404 store snapshot missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer",
+                          "const": 0
+                        },
+                        "msg": {
+                          "type": "string"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/StoreEntityClaim"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "msg",
+                        "data"
+                      ]
+                    },
+                    {
+                      "$ref": "#/components/schemas/BizError"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/entity": {
       "get": {
         "operationId": "get__biz_entity__entityNo_",
         "summary": "One owned entity with its stores",
@@ -1373,18 +1623,18 @@
             }
           }
         },
-        "x-source-file": "backend/shop-app/src/main/java/ai/neargo/shop/portal/biz/BizEntityController.java"
-      },
-      "parameters": [
-        {
-          "name": "entityNo",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
+        "x-source-file": "backend/shop-app/src/main/java/ai/neargo/shop/portal/biz/BizEntityController.java",
+        "parameters": [
+          {
+            "name": "entityNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
-        }
-      ]
+        ]
+      }
     }
   },
   "components": {

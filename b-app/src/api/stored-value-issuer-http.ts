@@ -1,6 +1,7 @@
 import {http} from '@shared/net/http-client';
 import {buildPath,ENDPOINTS as E} from './endpoints';
 import type {IssuerApi} from './stored-value-issuers';
+import type {IssuerVersionReq} from './requests';
 const headers=(key:string)=>({'Idempotency-Key':key});
 export const issuerHttpApi:IssuerApi={
  mSvStoreIssuerConfiguration:(no,managementNo)=>http.get(buildPath(E.mSvStoreIssuerConfiguration.path,{no}),{managementNo}),
@@ -8,7 +9,7 @@ export const issuerHttpApi:IssuerApi={
  mSvIssuer:(type,no,managementNo)=>http.get(buildPath(type==='BRAND'?E.mSvIssuer.path:E.mSvStoreIssuerConfiguration.path,{no}),{managementNo}),
  mSvConfigureIssuer:(type,no,body,key)=>http.post(buildPath(type==='BRAND'?E.mSvConfigureIssuer.path:E.mSvConfigureStoreIssuer.path,{no}),body,headers(key)),
  mSvIssuerImpact:(no,body)=>http.post(buildPath(E.mSvIssuerImpact.path,{no}),body),
- mSvIssuerVersion:(no,body,key)=>http.post(buildPath(E.mSvIssuerVersion.path,{no}),body,headers(key)),
+ mSvIssuerVersion:(no,body,key)=>http.post(E.mSvIssuerVersion.path,{issuerNo:no,...body} satisfies IssuerVersionReq,headers(key)),
  mSvIssuerEntities:(managementNo,scopeType,scopeNo)=>http.get(E.mSvIssuerEntities.path,{managementNo,scopeType,scopeNo}),
  mSvWalletRecords:(storeNo,customerRef,q)=>http.get(buildPath(E.mSvWalletRecords.path,{storeNo,customerRef}),q),
  mSvConsumptionRefund:(orderNo,storeNo)=>http.post(buildPath(E.mSvConsumptionRefund.path,{orderNo}),{storeNo}),
