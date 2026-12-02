@@ -1,6 +1,6 @@
 # n_base API 清单 · 先做的四个域
 
-状态：草稿（2026-12-02）。逐条明细：[`07-API清单.tsv`](07-API清单.tsv)（255 行：现有 212 + 新增 43）。
+状态：草稿（2026-12-02）。逐条明细：[`07-API清单.tsv`](07-API清单.tsv)（269 行：现有 215 + 新增 54）。按业务模块的契约见 [09 API 设计](09-API设计.md)，连锁运营路径已按 pocket 改为 `/biz/chain/*`。
 现有端点来自 [现状宽表](02-现状-端点宽表.tsv) 与 [需求矩阵](02-需求矩阵.tsv) 的现状映射；处置依据 [关系方案](05-集团主体连锁品牌门店关系方案.md)、[TDD-门店状态三维拆分](../../../TDD-门店状态三维拆分.md)、[TDD-B端角色授权单一真源](../../../TDD-B端角色授权单一真源.md)、[缺口清单](04-缺口清单.tsv)。
 
 列：域、端、方法、路径、功能、**处置**（保留 / 改 / 新增 / 删除 / 待定 / 移出）、改什么、需求编号、写表、权限码、依据。
@@ -9,15 +9,17 @@
 
 | 域 | 保留 | 改 | 新增 | 删除 | 待定 | 移出 |
 |---|---:|---:|---:|---:|---:|---:|
-| 1 商户组织 | 49 | 14 | 22 | — | 6 | 15 |
-| 2 门店 | 53 | 6 | 12 | — | 1 | 16 |
-| 5 B 端角色与授权 | 18 | 2 | 5 | — | — | — |
+| 1 商户组织 | 47 | 16 | 26 | 1 | 6 | 14 |
+| 2 门店 | 53 | 8 | 18 | — | 1 | 16 |
+| 5 B 端角色与授权 | 16 | 5 | 6 | — | — | — |
 | 9 运营端账号与权限 | 30 | 1 | 4 | 1 | — | — |
-| **合计** | **150** | **23** | **43** | **1** | **7** | **31** |
+| **合计** | **146** | **30** | **54** | **2** | **7** | **30** |
 
 「移出」= 读写了四个域的表，但业务属入驻、套餐、进销存、评价、商品订单等其他域（如开店申请、库存对账、评价裁决）；保留原样，不在本清单展开。
 
-## 改（23）
+## 改（30）
+
+09 对齐 pocket 后另改 7 个：`/biz/entities`（GET、POST）、`identities/mine`、`role-perms`、`/biz/auth/session`、`/biz/stores/{storeNo}/context`、`store-creation-context`、`store-openings`（自「移出」转入）；`operating-context` 改为删除。下表为原 23 个。
 
 | 主题 | 端点 | 改什么 |
 |---|---|---|
@@ -34,7 +36,9 @@
 | | `POST /ops/stores/nearpay-sync` | 按新映射同步 near-pay |
 | 角色单一真源 | `POST /ops/staffs` | 不再写 `ops_staff.roles` |
 
-## 新增（43）
+## 新增（54）
+
+09 对齐 pocket 后另增 11 个：切店 `POST /biz/devices/current/store`、`DELETE /biz/devices/current`；连锁 `/biz/chain/overview`、`stores`、`stores/{storeNo}`、`stores/{storeNo}/stock`、`store-dispatches/{dispatchNo}`、`dispatches` 列表、`preview`、`nudge`、`hq-roles`。下表为原 43 个（下发、分组、加盟合约路径已改到 `/biz/chain/*`）。
 
 | 主题 | 数 | 端点（前缀省略见 TSV） |
 |---|---:|---|
@@ -50,7 +54,7 @@
 
 ## 删除与待定
 
-- 删除：`POST /ops/staffs/{staffNo}/role`（旧单角色接口，无页面）。
+- 删除：`POST /ops/staffs/{staffNo}/role`（旧单角色接口，无页面）；`GET /biz/stores/{storeNo}/operating-context`（并入 `context`）。
 - 待定：`PUT /ops/stores/{storeNo}/basics`（与「平台不代改门店资料」相反，删或改需求）；`/biz/app/operating-entities*` 与 `/biz/app/legal-subjects` 共 6 个（写过渡表，G41）。
 
 ## 权限码变化
