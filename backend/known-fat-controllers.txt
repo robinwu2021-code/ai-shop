@@ -43,4 +43,3 @@ StockProjectionController
 # One account-owned entity material aggregate: template/draft/files/submission/revisions/channel intents/command receipts.
 # All routes share the same entity ownership, trusted source mapping, profile version and recovery boundary.
 # Splitting these lifecycle actions solely by URL prefix would duplicate the security boundary; unrelated store/transaction resources remain outside.
-BizEntityProfileController
