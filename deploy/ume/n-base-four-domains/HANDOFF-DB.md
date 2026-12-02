@@ -64,6 +64,15 @@ cd $KIT && sha256sum n-base-merge/0*.sql n-base-four-domains/0*.sql V728__ops_cu
 $MYSQL < $KIT/n-base-merge/01-preflight.sql
 ```
 
+预检第一行是 `USE n_base`，并检查它存在且为空 —— 所以要先有空库（2026-12-02 已建）。先核一下字符集：
+
+```sh
+$MYSQL -e "SELECT default_character_set_name, default_collation_name FROM information_schema.schemata WHERE schema_name='n_base'"   # utf8mb4 / utf8mb4_0900_ai_ci
+$MYSQL -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='n_base'"   # 0
+```
+
+字符集不对就 `ALTER DATABASE n_base DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci`（空库，无副作用）。
+
 期望：`preflight passed`，末尾列出连接与授权名单。**把名单交回**：它决定第 1 步停哪些应用、第 3 步给哪些账号授权。
 
 ### 第 1 步 · 停写（应用侧负责人执行，数据库侧核对）
@@ -92,7 +101,7 @@ $MYSQL -N -e "SELECT table_schema, table_name, table_rows FROM information_schem
 ### 第 3 步 · 合库
 
 ```sh
-$MYSQL -e "CREATE DATABASE n_base DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+# n_base 空库已于 2026-12-02 建好，不再 CREATE
 # 每个应用账号（第 0 步名单）：
 $MYSQL -e "GRANT SELECT, INSERT, UPDATE, DELETE ON n_base.* TO 'shop80_retail_45f2'@'%'"   # host 按名单里该账号的实际 host
 $MYSQL < $KIT/n-base-merge/01-preflight.sql     # preflight passed
@@ -142,7 +151,7 @@ $MYSQL < $KIT/n-base-merge/03-rollback.sql      # rolled back | 97
 
 | 步 | 时间（UTC） | 执行人 | 输出摘要 |
 |---|---|---|---|
-| 0 |  |  |  |
+| 0 |  |  | 前置：2026-12-02 用户已建空库 `n_base`；预检待跑 |
 | 1 |  |  |  |
 | 2 |  |  | 备份目录、SHA-256 |
 | 3 |  |  | moved 97 |
