@@ -18,14 +18,14 @@
 
 | 项 | 数 |
 |---|---:|
-| 端点 | 3197 |
+| 端点 | 3203 |
 | 路径要改 | 1181 |
 | 其中沿用 n_base 07 已定 | 85 |
 | 其中按规则推导 | 1096 |
 | 推导后撞名、已加后缀 | 24 |
 | 仍撞名（要人工定） | 0 |
 | 外部契约不改 | 1076 |
-| pocket 在调的接口 | 223（214 个后端有，9 个后端没有） |
+| pocket 在调的接口 | 223（220 个后端有，3 个后端没有） |
 | pocket 已关联接口的页面 | 136 |
 | pocket 要换路径的接口 | 99 |
 
@@ -51,17 +51,17 @@
 | [规格与类目](模块/规格与类目.md) | 77 | 30 | 24 | 44 | 1 | 8 | 12 |
 | [商品](模块/商品.md) | 130 | 63 | 51 | 40 | 11 | 28 | 9 |
 | [营销活动](模块/营销活动.md) | 106 | 49 | 38 | 33 | 28 | 7 | 8 |
-| [会员](模块/会员.md) | 65 | 18 | 28 | 10 | 26 | 1 | 15 |
+| [会员](模块/会员.md) | 66 | 18 | 29 | 10 | 26 | 1 | 16 |
 | [打印与设备](模块/打印与设备.md) | 100 | 46 | 68 | 5 | 0 | 27 | 8 |
 | [消息通知](模块/消息通知.md) | 50 | 7 | 13 | 30 | 7 | 0 | 4 |
 | [评价与客服](模块/评价与客服.md) | 34 | 16 | 8 | 18 | 8 | 0 | 1 |
 | [内容与媒体](模块/内容与媒体.md) | 35 | 8 | 1 | 31 | 1 | 2 | 0 |
 | [连锁与品牌](模块/连锁与品牌.md) | 14 | 13 | 13 | 1 | 0 | 0 | 0 |
-| [套餐与计划](模块/套餐与计划.md) | 16 | 8 | 5 | 11 | 0 | 0 | 0 |
-| [员工与角色](模块/员工与角色.md) | 42 | 28 | 19 | 23 | 0 | 0 | 9 |
+| [套餐与计划](模块/套餐与计划.md) | 17 | 8 | 6 | 11 | 0 | 0 | 1 |
+| [员工与角色](模块/员工与角色.md) | 43 | 28 | 20 | 23 | 0 | 0 | 10 |
 | [主体](模块/主体.md) | 45 | 26 | 29 | 12 | 0 | 4 | 8 |
 | [风控](模块/风控.md) | 11 | 4 | 0 | 10 | 1 | 0 | 0 |
-| [门店](模块/门店.md) | 177 | 75 | 69 | 76 | 24 | 8 | 10 |
+| [门店](模块/门店.md) | 180 | 75 | 72 | 76 | 24 | 8 | 13 |
 | [报表](模块/报表.md) | 15 | 0 | 6 | 3 | 0 | 6 | 0 |
 | [AI](模块/AI.md) | 3 | 0 | 0 | 0 | 0 | 3 | 0 |
 | [系统](模块/系统.md) | 37 | 12 | 0 | 24 | 5 | 8 | 1 |
@@ -70,18 +70,12 @@
 
 逐页逐接口见 [pocket页面.md](pocket页面.md)（数据版 [pocket页面.tsv](pocket页面.tsv)：页面编号、页面名、pocket 现调用 → 后端现路径 → 新路径）。pocket 侧怎么改交给 pocket 会话；节奏同 [10-pocket接口对照表](../design/数据库设计/n_base/10-pocket接口对照表.md)：后端新路径上线并在 166 冒烟后再交付，旧路径保留别名到 pocket 发版。
 
-### pocket 在调、后端没有的接口（9）
+### pocket 在调、后端没有的接口（3）
 
 后端补这些时直接按建议路径做（同一规则），pocket 也直接接新路径，不再经过旧路径。
 
 | 方法 | pocket 现调用 | 建议路径 | 编号参数 | 页面 |
 |---|---|---|---|---|
-| PUT | `/biz/fnb/dishes/:dishNo/sold-out` | `/biz/fnb/dish/sold-out` | dishNo | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
-| POST | `/biz/members/:memberNo/points:credit` | `/biz/member/points/credit` | memberNo | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
+| PUT | `/biz/fnb/dish/sold-out` | `/biz/fnb/dish/sold-out` |  | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
+| POST | `/biz/member/points/credit` | `/biz/member/points/credit` |  | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
 | POST | `/biz/store-orders/offline-import` | `/biz/store-orders/offline-import` |  | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
-| GET | `/biz/stores/:storeNo/plan-status` | `/biz/store/plan-status` | storeNo | H04 門店、H04p 純收款門店、L01 方案、Y02 門店詳情 |
-| GET | `/biz/stores/:storeNo/snapshots/beauty-products` | `/biz/store/snapshots/beauty-products` | storeNo | M08 離線資料、SYS-SNAPSHOT 離線快照下載（商品、會員、訂單、美業）、SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
-| GET | `/biz/stores/:storeNo/snapshots/beauty-services` | `/biz/store/snapshots/beauty-services` | storeNo | M08 離線資料、SYS-SNAPSHOT 離線快照下載（商品、會員、訂單、美業）、SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
-| GET | `/biz/stores/:storeNo/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu` | storeNo | M08 離線資料、SYS-SNAPSHOT 離線快照下載（商品、會員、訂單、美業）、SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
-| GET | `/biz/stores/:storeNo/snapshots/members` | `/biz/store/snapshots/members` | storeNo | M08 離線資料、SYS-SNAPSHOT 離線快照下載（商品、會員、訂單、美業）、SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
-| GET | `/biz/stores/:storeNo/staff-roster` | `/biz/store/staff-roster` | storeNo | H01 員工登入、H01b 輸入員工編號、H04 門店、H04p 純收款門店、SYS-ROSTER 員工清單與 PIN 資料刷新、U02 員工詳情、U03 新增員工、W00 商品、Z02 門店概況 |

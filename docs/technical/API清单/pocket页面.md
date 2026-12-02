@@ -283,19 +283,19 @@
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | GET | `/common/app/version` | `/common/app/version` |  | 系统 | 否 |
 
-## H01 員工登入（2 个接口，1 处要动）
+## H01 員工登入（2 个接口）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
-| GET | `/biz/stores/:storeNo/staff-roster` | `/biz/store/staff-roster（建议）` | storeNo | 员工与角色 | 后端缺 |
+| GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 
-## H01b 輸入員工編號（2 个接口，1 处要动）
+## H01b 輸入員工編號（2 个接口）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
-| GET | `/biz/stores/:storeNo/staff-roster` | `/biz/store/staff-roster（建议）` | storeNo | 员工与角色 | 后端缺 |
+| GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 
 ## H01c 帳號登入（4 个接口）
 
@@ -384,7 +384,7 @@
 | GET | `/biz/stores/:storeNo/features` | `/biz/store/features` | storeNo | 门店 | 是 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 
-## H04 門店（24 个接口，7 处要动）
+## H04 門店（24 个接口，5 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -405,15 +405,15 @@
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
+| GET | `/biz/store/plan-status` | `/biz/store/plan-status` |  | 套餐与计划 | 否 |
+| GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 | GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是 |
-| GET | `/biz/stores/:storeNo/plan-status` | `/biz/store/plan-status（建议）` | storeNo | 套餐与计划 | 后端缺 |
-| GET | `/biz/stores/:storeNo/staff-roster` | `/biz/store/staff-roster（建议）` | storeNo | 员工与角色 | 后端缺 |
 | GET | `/biz/stores/:storeNo/subscription` | `/biz/store/subscription` | storeNo | 门店 | 是 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是 |
 
-## H04p 純收款門店（24 个接口，7 处要动）
+## H04p 純收款門店（24 个接口，5 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -434,10 +434,10 @@
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
+| GET | `/biz/store/plan-status` | `/biz/store/plan-status` |  | 套餐与计划 | 否 |
+| GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 | GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是 |
-| GET | `/biz/stores/:storeNo/plan-status` | `/biz/store/plan-status（建议）` | storeNo | 套餐与计划 | 后端缺 |
-| GET | `/biz/stores/:storeNo/staff-roster` | `/biz/store/staff-roster（建议）` | storeNo | 员工与角色 | 后端缺 |
 | GET | `/biz/stores/:storeNo/subscription` | `/biz/store/subscription` | storeNo | 门店 | 是 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是 |
@@ -966,16 +966,16 @@
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是 |
 
-## L01 方案（8 个接口，6 处要动）
+## L01 方案（8 个接口，5 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/business-types/:typeCode/feature-matrix` | `/biz/business-type/feature-matrix` | typeCode | 规格与类目 | 是 |
 | GET | `/biz/business-types/:typeCode/plans` | `/biz/business-type/plans` | typeCode | 规格与类目 | 是 |
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
+| GET | `/biz/store/plan-status` | `/biz/store/plan-status` |  | 套餐与计划 | 否 |
 | GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是 |
-| GET | `/biz/stores/:storeNo/plan-status` | `/biz/store/plan-status（建议）` | storeNo | 套餐与计划 | 后端缺 |
 | GET | `/biz/stores/:storeNo/subscription` | `/biz/store/subscription` | storeNo | 门店 | 是 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 
@@ -1014,7 +1014,7 @@
 | POST | `/biz/message/:no/read` | `/biz/message/read` | messageNo | 消息通知 | 是 |
 | POST | `/biz/message/read-all` | `/biz/message/read-all` |  | 消息通知 | 否 |
 
-## M08 離線資料（10 个接口，5 处要动）
+## M08 離線資料（10 个接口，1 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -1024,10 +1024,10 @@
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
-| GET | `/biz/stores/:storeNo/snapshots/beauty-products` | `/biz/store/snapshots/beauty-products（建议）` | storeNo | 门店 | 后端缺 |
-| GET | `/biz/stores/:storeNo/snapshots/beauty-services` | `/biz/store/snapshots/beauty-services（建议）` | storeNo | 门店 | 后端缺 |
-| GET | `/biz/stores/:storeNo/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu（建议）` | storeNo | 门店 | 后端缺 |
-| GET | `/biz/stores/:storeNo/snapshots/members` | `/biz/store/snapshots/members（建议）` | storeNo | 会员 | 后端缺 |
+| GET | `/biz/store/snapshots/beauty-products` | `/biz/store/snapshots/beauty-products` |  | 门店 | 否 |
+| GET | `/biz/store/snapshots/beauty-services` | `/biz/store/snapshots/beauty-services` |  | 门店 | 否 |
+| GET | `/biz/store/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu` |  | 门店 | 否 |
+| GET | `/biz/store/snapshots/members` | `/biz/store/snapshots/members` |  | 会员 | 否 |
 
 ## M12 員工 PIN（3 个接口）
 
@@ -1173,12 +1173,12 @@
 | POST | `/biz/store-orders/:no/cancel` | `/biz/store-order/cancel` | orderNo | 订单 | 是 |
 | PUT | `/biz/invoice-setup/profile` | `/biz/invoice-setup/profile` |  | 发票 | 否 |
 
-## SYS-ROSTER 員工清單與 PIN 資料刷新（2 个接口，1 处要动）
+## SYS-ROSTER 員工清單與 PIN 資料刷新（2 个接口）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
-| GET | `/biz/stores/:storeNo/staff-roster` | `/biz/store/staff-roster（建议）` | storeNo | 员工与角色 | 后端缺 |
+| GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 
 ## SYS-SESSION 登入後的門店上下文與行業端頭（3 个接口，3 处要动）
 
@@ -1188,7 +1188,7 @@
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是 |
 
-## SYS-SNAPSHOT 離線快照下載（商品、會員、訂單、美業）（10 个接口，5 处要动）
+## SYS-SNAPSHOT 離線快照下載（商品、會員、訂單、美業）（10 个接口，1 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -1198,12 +1198,12 @@
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
-| GET | `/biz/stores/:storeNo/snapshots/beauty-products` | `/biz/store/snapshots/beauty-products（建议）` | storeNo | 门店 | 后端缺 |
-| GET | `/biz/stores/:storeNo/snapshots/beauty-services` | `/biz/store/snapshots/beauty-services（建议）` | storeNo | 门店 | 后端缺 |
-| GET | `/biz/stores/:storeNo/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu（建议）` | storeNo | 门店 | 后端缺 |
-| GET | `/biz/stores/:storeNo/snapshots/members` | `/biz/store/snapshots/members（建议）` | storeNo | 会员 | 后端缺 |
+| GET | `/biz/store/snapshots/beauty-products` | `/biz/store/snapshots/beauty-products` |  | 门店 | 否 |
+| GET | `/biz/store/snapshots/beauty-services` | `/biz/store/snapshots/beauty-services` |  | 门店 | 否 |
+| GET | `/biz/store/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu` |  | 门店 | 否 |
+| GET | `/biz/store/snapshots/members` | `/biz/store/snapshots/members` |  | 会员 | 否 |
 
-## SYS-SYNC 背景補傳（離線單據、補開發票、沽清）（19 个接口，9 处要动）
+## SYS-SYNC 背景補傳（離線單據、補開發票、沽清）（19 个接口，5 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -1214,18 +1214,18 @@
 | GET | `/biz/invoice-setup/ranges` | `/biz/invoice-setup/ranges` |  | 发票 | 否 |
 | GET | `/biz/invoice-setup/store-settings` | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
-| GET | `/biz/stores/:storeNo/snapshots/beauty-products` | `/biz/store/snapshots/beauty-products（建议）` | storeNo | 门店 | 后端缺 |
-| GET | `/biz/stores/:storeNo/snapshots/beauty-services` | `/biz/store/snapshots/beauty-services（建议）` | storeNo | 门店 | 后端缺 |
-| GET | `/biz/stores/:storeNo/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu（建议）` | storeNo | 门店 | 后端缺 |
-| GET | `/biz/stores/:storeNo/snapshots/members` | `/biz/store/snapshots/members（建议）` | storeNo | 会员 | 后端缺 |
+| GET | `/biz/store/snapshots/beauty-products` | `/biz/store/snapshots/beauty-products` |  | 门店 | 否 |
+| GET | `/biz/store/snapshots/beauty-services` | `/biz/store/snapshots/beauty-services` |  | 门店 | 否 |
+| GET | `/biz/store/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu` |  | 门店 | 否 |
+| GET | `/biz/store/snapshots/members` | `/biz/store/snapshots/members` |  | 会员 | 否 |
 | POST | `/biz/invoices` | `/biz/invoices` |  | 发票 | 否 |
+| POST | `/biz/member/points/credit` | `/biz/member/points/credit（建议）` |  | 积分 | 后端缺 |
 | POST | `/biz/members` | `/biz/members` |  | 会员 | 否 |
-| POST | `/biz/members/:memberNo/points:credit` | `/biz/member/points/credit（建议）` | memberNo | 会员 | 后端缺 |
 | POST | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | POST | `/biz/payment/offline-records/:recordNo/refund` | `/biz/payment/offline-record/refund` | recordNo | 售后退款 | 是 |
 | POST | `/biz/store-orders/offline-import` | `/biz/store-orders/offline-import（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/store/:storeNo/offline-sale` | `/biz/store/offline-sale` | storeNo | 门店 | 是 |
-| PUT | `/biz/fnb/dishes/:dishNo/sold-out` | `/biz/fnb/dish/sold-out（建议）` | dishNo | 餐饮 | 后端缺 |
+| PUT | `/biz/fnb/dish/sold-out` | `/biz/fnb/dish/sold-out（建议）` |  | 餐饮 | 后端缺 |
 
 ## T01 活動與優惠券（7 个接口，2 处要动）
 
@@ -1356,21 +1356,21 @@
 | GET | `/biz/roles` | `/biz/roles` |  | 员工与角色 | 否 |
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
 
-## U02 員工詳情（4 个接口，3 处要动）
+## U02 員工詳情（4 个接口，2 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
-| GET | `/biz/stores/:storeNo/staff-roster` | `/biz/store/staff-roster（建议）` | storeNo | 员工与角色 | 后端缺 |
+| GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 | POST | `/biz/staff/:no/status` | `/biz/staff/status` | mchAccountNo | 员工与角色 | 是 |
 | POST | `/biz/staff/:no/store` | `/biz/staff/store` | mchAccountNo | 员工与角色 | 是 |
 
-## U03 新增員工（4 个接口，2 处要动）
+## U03 新增員工（4 个接口，1 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
-| GET | `/biz/stores/:storeNo/staff-roster` | `/biz/store/staff-roster（建议）` | storeNo | 员工与角色 | 后端缺 |
+| GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 | POST | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
 | POST | `/biz/staff/:no/store` | `/biz/staff/store` | mchAccountNo | 员工与角色 | 是 |
 
@@ -1516,7 +1516,7 @@
 | POST | `/biz/member-segments/:no/remove` | `/biz/member-segment/remove` | segmentNo | 会员 | 是 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是 |
 
-## W00 商品（25 个接口，5 处要动）
+## W00 商品（25 个接口，4 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -1540,8 +1540,8 @@
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
 | GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是 |
-| GET | `/biz/stores/:storeNo/staff-roster` | `/biz/store/staff-roster（建议）` | storeNo | 员工与角色 | 后端缺 |
 | GET | `/biz/stores/:storeNo/subscription` | `/biz/store/subscription` | storeNo | 门店 | 是 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是 |
@@ -1641,13 +1641,13 @@
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 
-## Y02 門店詳情（4 个接口，4 处要动）
+## Y02 門店詳情（4 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/business-types/:typeCode/feature-matrix` | `/biz/business-type/feature-matrix` | typeCode | 规格与类目 | 是 |
+| GET | `/biz/store/plan-status` | `/biz/store/plan-status` |  | 套餐与计划 | 否 |
 | GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
-| GET | `/biz/stores/:storeNo/plan-status` | `/biz/store/plan-status（建议）` | storeNo | 套餐与计划 | 后端缺 |
 | GET | `/biz/stores/:storeNo/subscription` | `/biz/store/subscription` | storeNo | 门店 | 是 |
 
 ## Y03 新增門店（6 个接口，1 处要动）
@@ -1692,7 +1692,7 @@
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 
-## Z02 門店概況（16 个接口，4 处要动）
+## Z02 門店概況（16 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -1708,7 +1708,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
 | GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是 |
-| GET | `/biz/stores/:storeNo/staff-roster` | `/biz/store/staff-roster（建议）` | storeNo | 员工与角色 | 后端缺 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是 |

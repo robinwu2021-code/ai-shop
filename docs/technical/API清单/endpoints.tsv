@@ -2580,6 +2580,7 @@
 会员	B端	POST	/biz/members/tags	/biz/members/tags			不变	V02	BizMemberController#tag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
 会员	B端	POST	/biz/members/tags/batch	/biz/members/tags/batch			不变		BizMemberController#batchTag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
 会员	B端	POST	/biz/stores/{storeNo}/members	/biz/store/members	storeNo	body	按规则推导		BizMemberScopeController#create	mbr_member, mbr_member_source, mbr_member_tag, mbr_tag, mch_entity, mch_store, prd_category, prd_goods, usr_person
+会员	B端	GET	/biz/store/snapshots/members	/biz/store/snapshots/members			不变	M08、SYS-SNAPSHOT、SYS-SYNC	BizStoreSyncController#snapshot	
 会员	内部	POST	/internal/customers/account-existence	/internal/customers/account-existence			外部契约，不改		InternalCustomerAccountEndpoint#find	usr_account
 会员	C端	POST	/mp/member-code	/mp/member-code			不变		MpMemberCodeController#issue	mbr_identity_ticket, usr_account
 会员	C端	POST	/mp/member-reach/{reachNo}/opened	/mp/member-reach/opened	reachNo	body	按规则推导		MpMemberReachController#opened	mbr_member, mbr_reach_log, mbr_reach_task, usr_person
@@ -2855,6 +2856,7 @@
 套餐与计划	B端	POST	/biz/plan/purchases	/biz/plan/purchases			不变		BizPlanPurchaseController#buy	cmt_pickup_point, mch_account, mch_entity, mch_store
 套餐与计划	B端	GET	/biz/plan/purchases/offers	/biz/plan/purchases/offers			不变		BizPlanPurchaseController#offers	
 套餐与计划	B端	POST	/biz/plan/trial	/biz/plan/trial			不变		BizPlanController#startTrial	mch_account, mch_entity_plan, mch_store, ord_sub_order, sys_merchant_plan_def
+套餐与计划	B端	GET	/biz/store/plan-status	/biz/store/plan-status			不变	H04、H04p、L01、Y02	BizFoundationController#planStatus	
 套餐与计划	运营端	GET	/ops/merchant-plan-purchases/{entityNo}	/ops/merchant-plan-purchase	entityNo	查询串	按规则推导		OpsPlanPurchaseController#orders	
 套餐与计划	运营端	GET	/ops/merchant-plan-purchases/{entityNo}/assistance-context	/ops/merchant-plan-purchase/assistance-context	entityNo	查询串	按规则推导		OpsPlanPurchaseController#assistanceContext	
 套餐与计划	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/assisted	/ops/merchant-plan-purchase/assisted	entityNo	body	按规则推导		OpsPlanPurchaseController#assistedBuy	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_audit_log
@@ -2885,6 +2887,7 @@
 员工与角色	B端	GET	/biz/staff/logs	/biz/staff/logs			不变	U06	BizStaffController#staffLogs	mch_account, mch_store, sys_audit_log
 员工与角色	B端	POST	/biz/staff/{mchAccountNo}/status	/biz/staff/status	mchAccountNo	body	07 已定	U02	BizStaffController#setStaffStatus	mch_account, mch_store, sys_audit_log
 员工与角色	B端	POST	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	body	07 已定	U02、U03	BizStaffController#grantStore	mch_account, mch_role, mch_store, sys_audit_log
+员工与角色	B端	GET	/biz/store/staff-roster	/biz/store/staff-roster			不变	H01、H01b、H04、H04p、SYS-ROSTER、U02、U03、W00、Z02	BizStoreSyncController#staffRoster	cmt_pickup_point, mch_account, mch_entity, mch_store
 员工与角色	运营端	GET	/ops/merchants/{merchantNo}/staff	/ops/merchant/staff	merchantNo	查询串	07 已定		OpsMerchantStaffController#staff	mch_account, mch_store
 员工与角色	运营端	POST	/ops/perm/functions/{functionCode}/move	/ops/perm/function/move	functionCode	body	07 已定		OpsPermConfigController#moveFunction	sys_audit_log, sys_function
 员工与角色	运营端	GET	/ops/perm/functions	/ops/perm/functions			不变		OpsPermConfigController#functions	sys_function, sys_function_point
@@ -3030,6 +3033,9 @@
 门店	B端	GET	/biz/store/{storeNo}/ship-setting	/biz/store/ship-setting	storeNo	查询串	按规则推导		BizStoreShipController#get	mch_account, mch_store, sys_region
 门店	B端	PUT	/biz/store/{storeNo}/ship-setting	/biz/store/ship-setting	storeNo	body	07 已定		BizStoreShipController#save	mch_account, mch_store, sys_region
 门店	B端	POST	/biz/store/{storeNo}/slug	/biz/store/slug	storeNo	body	07 已定		BizMerchantController#setStoreSlug	mch_entity, mch_store
+门店	B端	GET	/biz/store/snapshots/beauty-products	/biz/store/snapshots/beauty-products			不变	M08、SYS-SNAPSHOT、SYS-SYNC	BizStoreSyncController#snapshot	
+门店	B端	GET	/biz/store/snapshots/beauty-services	/biz/store/snapshots/beauty-services			不变	M08、SYS-SNAPSHOT、SYS-SYNC	BizStoreSyncController#snapshot	
+门店	B端	GET	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu			不变	M08、SYS-SNAPSHOT、SYS-SYNC	BizStoreSyncController#snapshot	
 门店	B端	POST	/biz/store/{storeNo}/status	/biz/store/status	storeNo	body	07 已定		BizMerchantController#setStoreStatus	mch_entity, mch_store
 门店	B端	GET	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	查询串	按规则推导	H04、H04p、L01、L02、L03、W00、Y02	BizFoundationController#subscription	
 门店	B端	GET	/biz/stores/mine	/biz/stores/mine			不变	B02、B03、B05、H00a、H01f、H02、H02d、H03、H04、H04p、L01、L02、L03、W00、Y01、Y03、Y04、Y05、Y06、Y08、Z02	BizEntityController#myStores、BizEntityController#selectableStores	mch_account, mch_entity, mch_store, sys_market

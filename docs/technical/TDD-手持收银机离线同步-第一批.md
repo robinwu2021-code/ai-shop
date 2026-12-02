@@ -1,6 +1,6 @@
 # TDD-手持收银机离线同步-第一批
 
-状态：已确认（2026-12-02 用户逐项拍板）· 实现中
+状态：已实现（2026-12-02）
 关联需求：pocket 页面对后端的 9 个缺口（[API清单/pocket页面](API清单/pocket页面.md) 中「后端缺」行）；
 pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（E6 员工名册、E8 门店快照、售罄）、
 `feature/mall/.../RemoteStorePlanApi.kt`（plan-status）。
@@ -27,7 +27,7 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（E6 员工
 | AC2 | Given 非本店成员（X-Store-No 指向别家）When 调本篇任一端点 Then 403，不回资料 | `@perm.memberOfSelectedStore` / `canBiz` + 门店头校验 |
 | AC3 | Given 本店有店员 A（已设 PIN）、B（未设）、别店店员 C When `GET /biz/store/staff-roster` Then 只回老板与 A、B；A `pinSet=true`、B `pinSet=false`；**任何一项都不含 PIN 哈希 / 盐** | `StoreStaffRosterServiceImpl#roster` |
 | AC4 | Given 店员 A 只被授了自定义角色 When 取名册 Then A 的 `permissions` 与他本人登录时 `/biz/context` 下发的一致（同一来源） | `BizIdentityResolver#resolve(mchAccountNo, storeNo).effectivePerms()` |
-| AC5 | Given 门店有 N 条资料 When 按 `limit` 逐页拉 `GET /biz/store/snapshots/{kind}` 到 `nextCursor` 为空 Then 恰好 N 条不重不漏，最后一页带 `syncToken` | `StoreSnapshotService#page` 键集分页 |
+| AC5 | Given 门店有 N 条资料 When 按 `limit` 逐页拉 `GET /biz/store/snapshots/<类别>` 到 `nextCursor` 为空 Then 恰好 N 条不重不漏，最后一页带 `syncToken` | `BizStoreSyncController#snapshot` + 各 `StoreSnapshotSource` 键集分页 |
 | AC6 | Given 上次拿到 syncToken 之后改了一条、删了一条 When 带 `since=<syncToken>` 再拉 Then 回这两条，删的那条 `deleted=true`；没变的不回 | 同上，`since` 走 `updated_at`、含 `deleted=1` 行 |
 | AC7 | Given `cursor` / `since` 被篡改或格式不对 When 拉快照 Then 400 `BAD_REQUEST`（pocket 据此从头重拉） | `SnapshotCursor#decode` |
 | AC8 | Given 会员快照 Then `phone` 为明文完整号，`name` 非空字符串 | `MemberStoreSnapshotSource` ← `PersonPort#revealPhone` |
@@ -57,7 +57,7 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（E6 员工
 - 端点（新增 3 个，均按无编号路径）：
   - `GET /biz/store/plan-status`
   - `GET /biz/store/staff-roster`
-  - `GET /biz/store/snapshots/{kind}`，`kind ∈ members | beauty-services | beauty-products | dine-menu`；查询串 `cursor`、`since`、`limit`（1–500，默认 200）
+  - `GET /biz/store/snapshots/members`、`…/beauty-services`、`…/beauty-products`、`…/dine-menu`（四条字面路径：类别不是编号，不做路径变量）；查询串 `cursor`、`since`、`limit`（1–500，默认 200）
   - 门店一律取 `X-Store-No`；带了 `storeNo` 查询串时必须与请求头相同，否则 403。
 - 售罄：**不新增**，pocket 改调 `POST /biz/x/food/stores/{storeNo}/sales-restrictions`。
 - 库表 / 迁移：无。i18n：无（只用既有 `BAD_REQUEST`、`FORBIDDEN`）。配置项：无。
@@ -110,18 +110,53 @@ SnapshotPage { items[], nextCursor?, syncToken? }
 
 | AC | 测试方法 | 跑过 |
 |---|---|---|
-| AC1 | `StoreSyncFlowTest#plan_status_projects_subscription_and_staff_usage` | |
-| AC2 | `StoreSyncFlowTest#other_store_is_forbidden` | |
-| AC3 | `StoreSyncFlowTest#roster_lists_store_staff_with_pin_flag_and_no_pin_material` | |
-| AC4 | `StoreSyncFlowTest#roster_permissions_match_custom_role_runtime` | |
-| AC5 | `StoreSyncFlowTest#snapshot_pages_cover_all_rows_once` | |
-| AC6 | `StoreSyncFlowTest#since_returns_changes_and_tombstones_only` | |
-| AC7 | `StoreSyncFlowTest#tampered_cursor_is_bad_request` | |
-| AC8 | `StoreSyncFlowTest#member_snapshot_has_plain_phone` | |
-| AC9 | `DineMenuSnapshotSourceTest#sold_out_dish_carries_restriction_ref` | |
+| AC1 | `StoreSyncFlowTest#plan_status_projects_subscription_and_staff_usage` | ✅ 2026-12-02 MySQL |
+| AC2 | `StoreSyncFlowTest#other_store_is_forbidden` | ✅ 2026-12-02 MySQL |
+| AC3 | `StoreSyncFlowTest#roster_lists_store_staff_with_pin_flag_and_no_pin_material` | ✅ 2026-12-02 MySQL |
+| AC4 | `StoreSyncFlowTest#roster_permissions_match_custom_role_runtime` | ✅ 2026-12-02 MySQL |
+| AC5 | `StoreSyncFlowTest#snapshot_pages_cover_all_rows_once` | ✅ 2026-12-02 MySQL |
+| AC6 | `StoreSyncFlowTest#since_returns_changes_and_tombstones_only` | ✅ 2026-12-02 MySQL |
+| AC7 | `StoreSyncFlowTest#tampered_cursor_is_bad_request` | ✅ 2026-12-02 MySQL |
+| AC8 | `StoreSyncFlowTest#member_snapshot_has_plain_phone` | ✅ 2026-12-02 MySQL |
+| AC9 | `DineMenuSnapshotSourceTest#sold_out_dish_carries_restriction_ref`（另 `#incremental_includes_deleted_dishes_as_tombstones`） | ✅ 2026-12-02 单测 |
 | AC10 | 不改代码，沿用现有 `sales-restrictions` 测试 | — |
 
+另有 `StoreSyncFlowTest#goods_snapshots_split_services_and_products`（服务 / 商品分流）。实测输出：
+`StoreSyncFlowTest Tests run: 9, Failures: 0`；`DineMenuSnapshotSourceTest Tests run: 2, Failures: 0`；
+`BizEndpointPermTest Tests run: 12, Failures: 0`。arch 全包另有 3 个红（MerchantSubdomainBoundary、PlatformTableAccess、TableHasProducer），
+均指向预约 / 其他表，与本篇无关，已在既有基线里。
+
 ## §6 对账二 · 设计 → 实现
+
+实现提交 `1d7e6b9ad`（随后一笔改快照为四条字面路径并刷新 API 清单）：
+
+```
+1d7e6b9ad Add handheld POS offline sync endpoints: plan-status, staff roster, store snapshots
+
+ .../shop/food/config/FoodAutoConfiguration.java    |   9 +
+ .../ai/neargo/shop/food/mapper/FoodMappers.java    |   9 +-
+ .../shop/food/port/DineMenuSnapshotSource.java     |  90 ++++++
+ .../shop/food/port/DineMenuSnapshotSourceTest.java |  93 ++++++
+ .../ai/neargo/shop/arch/BizEndpointPermTest.java   |   6 +-
+ .../ai/neargo/shop/store/StoreSyncFlowTest.java    | 312 +++++++++++++++++++++
+ .../ai/neargo/shop/spi/store/SnapshotCursor.java   |  73 +++++
+ .../shop/spi/store/StoreGoodsSnapshotPort.java     |  25 ++
+ .../neargo/shop/spi/store/StoreSnapshotSource.java |  35 +++
+ .../neargo/shop/member/mapper/MemberMappers.java   |  25 ++
+ .../shop/member/port/MemberSnapshotSource.java     |  52 ++++
+ .../member/service/impl/MemberServiceImpl.java     |   4 +-
+ .../product/mapper/StoreSnapshotSqlMapper.java     |  58 ++++
+ .../shop/product/port/GoodsSnapshotSources.java    |  94 +++++++
+ .../shop/portal/biz/BizFoundationController.java   |  33 +++
+ .../shop/portal/biz/BizStoreSyncController.java    |  96 +++++++
+ .../neargo/shop/portal/biz/StoreStaffRoster.java   |  86 ++++++
+ .../shop/merchant/service/PosStaffPinService.java  |   8 +
+ .../service/impl/PosStaffPinServiceImpl.java       |  14 +
+ docs/technical/TDD-手持收银机离线同步-第一批.md    | 149 ++++++++++
+ 20 files changed, 1268 insertions(+), 3 deletions(-)
+```
+
+与 §2 逐行比：§2 列的文件都动了；多出的见下表。
 
 ### 偏差说明
 
@@ -135,6 +170,7 @@ SnapshotPage { items[], nextCursor?, syncToken? }
 | 会员 `levelName` | 回 `level`（NEW / REGULAR / LOYAL / SLEEPING 代码） | 后端没有分层显示名，b-app 也是端上翻译；pocket 需按代码映射 |
 | 会员范围 | 只回**正式会员**（`status=ACTIVE`），商家录入的线索（LEAD）不回 | 与收银挂会员的 `PosSaleMemberPort` 同口径：线索挂不上单 |
 | — | 修 `MemberServiceImpl#patch`：显式写 `updated_at` | 条件更新不走审计填充，改备注 / 拉黑从不更新时间，增量快照会漏（测试 `since_returns_changes_and_tombstones_only` 抓到） |
+| 快照路径 `/snapshots/{kind}` | 四条字面路径 | 路径变量在 §0.6 一律视为编号，API 清单会把它改写进查询串；类别本就是固定四个 |
 | — | SKU 按本市场（`shop.merchant.default-market`）取、上架需 `audit_status=APPROVED` | 同一 SKU 号各市场各一行，不过滤翻页键不唯一；与 `DishOfferQueryPortImpl` 同口径 |
 
 ### 已知边界
@@ -147,3 +183,4 @@ SnapshotPage { items[], nextCursor?, syncToken? }
 | 日期 | 事件 |
 |---|---|
 | 2026-12-02 | D1–D4 用户拍板；本篇写成，开始实现 |
+| 2026-12-02 | 已实现；StoreSyncFlowTest 9/9、DineMenuSnapshotSourceTest 2/2、BizEndpointPermTest 12/12（MySQL）；API 清单 pocket 缺口 9 → 3（余离线导入、积分入账属第二批，售罄待 pocket 改调 sales-restrictions） |

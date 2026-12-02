@@ -1128,7 +1128,10 @@ class BizEndpointPermTest {
             // 手持收银机离线同步（TDD-手持收银机离线同步-第一批）：门店取 X-Store-No；快照另要 biz:order:create
             Map.entry("/biz/store/plan-status", "@perm.memberOfSelectedStore(#store)"),
             Map.entry("/biz/store/staff-roster", "@perm.memberOfSelectedStore(#store)"),
-            Map.entry("/biz/store/snapshots/{kind}", "@perm.memberOfSelectedStore(#store)"));
+            Map.entry("/biz/store/snapshots/members", "@perm.memberOfSelectedStore(#store)"),
+            Map.entry("/biz/store/snapshots/beauty-services", "@perm.memberOfSelectedStore(#store)"),
+            Map.entry("/biz/store/snapshots/beauty-products", "@perm.memberOfSelectedStore(#store)"),
+            Map.entry("/biz/store/snapshots/dine-menu", "@perm.memberOfSelectedStore(#store)"));
 
     private static final Set<String> END_ENTRY_DUTY =
             Set.of("/biz/stores/{storeNo}/end-sessions", "/biz/stores/{storeNo}/end-access");

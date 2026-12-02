@@ -164,9 +164,9 @@ H00a	啟動與版本檢查	GET	/biz/stores/:storeNo/features	/biz/stores/{storeN
 H00a	啟動與版本檢查	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 H00a	啟動與版本檢查	GET	/common/app/version	/common/app/version	/common/app/version		系统	否
 H01	員工登入	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
-H01	員工登入	GET	/biz/stores/:storeNo/staff-roster	（后端没有）	/biz/store/staff-roster（建议）	storeNo	员工与角色	后端缺
+H01	員工登入	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 H01b	輸入員工編號	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
-H01b	輸入員工編號	GET	/biz/stores/:storeNo/staff-roster	（后端没有）	/biz/store/staff-roster（建议）	storeNo	员工与角色	后端缺
+H01b	輸入員工編號	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 H01c	帳號登入	POST	/biz/auth/email-otp/send	/biz/auth/email-otp/send	/biz/auth/email-otp/send		登录与身分	否
 H01c	帳號登入	POST	/biz/auth/identities	/biz/auth/identities	/biz/auth/identities		登录与身分	否
 H01c	帳號登入	POST	/biz/auth/identities/enter	/biz/auth/identities/enter	/biz/auth/identities/enter		登录与身分	否
@@ -226,10 +226,10 @@ H04	門店	GET	/biz/message/unread-count	/biz/message/unread-count	/biz/message/
 H04	門店	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 H04	門店	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
 H04	門店	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
+H04	門店	GET	/biz/store/plan-status	/biz/store/plan-status	/biz/store/plan-status		套餐与计划	否
+H04	門店	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 H04	門店	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
 H04	門店	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是
-H04	門店	GET	/biz/stores/:storeNo/plan-status	（后端没有）	/biz/store/plan-status（建议）	storeNo	套餐与计划	后端缺
-H04	門店	GET	/biz/stores/:storeNo/staff-roster	（后端没有）	/biz/store/staff-roster（建议）	storeNo	员工与角色	后端缺
 H04	門店	GET	/biz/stores/:storeNo/subscription	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	门店	是
 H04	門店	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 H04	門店	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是
@@ -250,10 +250,10 @@ H04p	純收款門店	GET	/biz/message/unread-count	/biz/message/unread-count	/bi
 H04p	純收款門店	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 H04p	純收款門店	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
 H04p	純收款門店	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
+H04p	純收款門店	GET	/biz/store/plan-status	/biz/store/plan-status	/biz/store/plan-status		套餐与计划	否
+H04p	純收款門店	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 H04p	純收款門店	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
 H04p	純收款門店	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是
-H04p	純收款門店	GET	/biz/stores/:storeNo/plan-status	（后端没有）	/biz/store/plan-status（建议）	storeNo	套餐与计划	后端缺
-H04p	純收款門店	GET	/biz/stores/:storeNo/staff-roster	（后端没有）	/biz/store/staff-roster（建议）	storeNo	员工与角色	后端缺
 H04p	純收款門店	GET	/biz/stores/:storeNo/subscription	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	门店	是
 H04p	純收款門店	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 H04p	純收款門店	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是
@@ -614,9 +614,9 @@ J13	申請調貨	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/en
 L01	方案	GET	/biz/business-types/:typeCode/feature-matrix	/biz/business-types/{typeCode}/feature-matrix	/biz/business-type/feature-matrix	typeCode	规格与类目	是
 L01	方案	GET	/biz/business-types/:typeCode/plans	/biz/business-types/{typeCode}/plans	/biz/business-type/plans	typeCode	规格与类目	是
 L01	方案	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
+L01	方案	GET	/biz/store/plan-status	/biz/store/plan-status	/biz/store/plan-status		套餐与计划	否
 L01	方案	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
 L01	方案	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是
-L01	方案	GET	/biz/stores/:storeNo/plan-status	（后端没有）	/biz/store/plan-status（建议）	storeNo	套餐与计划	后端缺
 L01	方案	GET	/biz/stores/:storeNo/subscription	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	门店	是
 L01	方案	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 L02	比較方案	GET	/biz/business-types/:typeCode/feature-matrix	/biz/business-types/{typeCode}/feature-matrix	/biz/business-type/feature-matrix	typeCode	规格与类目	是
@@ -640,10 +640,10 @@ M08	離線資料	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规�
 M08	離線資料	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 M08	離線資料	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
 M08	離線資料	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
-M08	離線資料	GET	/biz/stores/:storeNo/snapshots/beauty-products	（后端没有）	/biz/store/snapshots/beauty-products（建议）	storeNo	门店	后端缺
-M08	離線資料	GET	/biz/stores/:storeNo/snapshots/beauty-services	（后端没有）	/biz/store/snapshots/beauty-services（建议）	storeNo	门店	后端缺
-M08	離線資料	GET	/biz/stores/:storeNo/snapshots/dine-menu	（后端没有）	/biz/store/snapshots/dine-menu（建议）	storeNo	门店	后端缺
-M08	離線資料	GET	/biz/stores/:storeNo/snapshots/members	（后端没有）	/biz/store/snapshots/members（建议）	storeNo	会员	后端缺
+M08	離線資料	GET	/biz/store/snapshots/beauty-products	/biz/store/snapshots/beauty-products	/biz/store/snapshots/beauty-products		门店	否
+M08	離線資料	GET	/biz/store/snapshots/beauty-services	/biz/store/snapshots/beauty-services	/biz/store/snapshots/beauty-services		门店	否
+M08	離線資料	GET	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu		门店	否
+M08	離線資料	GET	/biz/store/snapshots/members	/biz/store/snapshots/members	/biz/store/snapshots/members		会员	否
 M12	員工 PIN	GET	/biz/auth/pos-pin	/biz/auth/pos-pin	/biz/auth/pos-pin		登录与身分	否
 M12	員工 PIN	PUT	/biz/auth/pos-pin	/biz/auth/pos-pin	/biz/auth/pos-pin		登录与身分	否
 M12	員工 PIN	PUT	/biz/auth/pos-pin/policy	/biz/auth/pos-pin/policy	/biz/auth/pos-pin/policy		登录与身分	否
@@ -724,7 +724,7 @@ SYS-OTHER	未歸屬（沒有頁面或系統資源追到）	POST	/biz/print/simul
 SYS-OTHER	未歸屬（沒有頁面或系統資源追到）	POST	/biz/store-orders/:no/cancel	/biz/store-orders/{orderNo}/cancel	/biz/store-order/cancel	orderNo	订单	是
 SYS-OTHER	未歸屬（沒有頁面或系統資源追到）	PUT	/biz/invoice-setup/profile	/biz/invoice-setup/profile	/biz/invoice-setup/profile		发票	否
 SYS-ROSTER	員工清單與 PIN 資料刷新	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
-SYS-ROSTER	員工清單與 PIN 資料刷新	GET	/biz/stores/:storeNo/staff-roster	（后端没有）	/biz/store/staff-roster（建议）	storeNo	员工与角色	后端缺
+SYS-ROSTER	員工清單與 PIN 資料刷新	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 SYS-SESSION	登入後的門店上下文與行業端頭	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
 SYS-SESSION	登入後的門店上下文與行業端頭	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是
 SYS-SESSION	登入後的門店上下文與行業端頭	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是
@@ -734,10 +734,10 @@ SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/
 SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
 SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
-SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/stores/:storeNo/snapshots/beauty-products	（后端没有）	/biz/store/snapshots/beauty-products（建议）	storeNo	门店	后端缺
-SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/stores/:storeNo/snapshots/beauty-services	（后端没有）	/biz/store/snapshots/beauty-services（建议）	storeNo	门店	后端缺
-SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/stores/:storeNo/snapshots/dine-menu	（后端没有）	/biz/store/snapshots/dine-menu（建议）	storeNo	门店	后端缺
-SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/stores/:storeNo/snapshots/members	（后端没有）	/biz/store/snapshots/members（建议）	storeNo	会员	后端缺
+SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/store/snapshots/beauty-products	/biz/store/snapshots/beauty-products	/biz/store/snapshots/beauty-products		门店	否
+SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/store/snapshots/beauty-services	/biz/store/snapshots/beauty-services	/biz/store/snapshots/beauty-services		门店	否
+SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu		门店	否
+SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/store/snapshots/members	/biz/store/snapshots/members	/biz/store/snapshots/members		会员	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/invoice-channel-accounts	/biz/invoice-channel-accounts	/biz/invoice-channel-accounts		发票	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/invoice-channel-routes	/biz/invoice-channel-routes	/biz/invoice-channel-routes		发票	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/invoice-setup/profile	/biz/invoice-setup/profile	/biz/invoice-setup/profile		发票	否
@@ -745,18 +745,18 @@ SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/invoice
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/invoice-setup/ranges	/biz/invoice-setup/ranges	/biz/invoice-setup/ranges		发票	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/invoice-setup/store-settings	/biz/invoice-setup/store-settings	/biz/invoice-setup/store-settings		发票	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
-SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/stores/:storeNo/snapshots/beauty-products	（后端没有）	/biz/store/snapshots/beauty-products（建议）	storeNo	门店	后端缺
-SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/stores/:storeNo/snapshots/beauty-services	（后端没有）	/biz/store/snapshots/beauty-services（建议）	storeNo	门店	后端缺
-SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/stores/:storeNo/snapshots/dine-menu	（后端没有）	/biz/store/snapshots/dine-menu（建议）	storeNo	门店	后端缺
-SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/stores/:storeNo/snapshots/members	（后端没有）	/biz/store/snapshots/members（建议）	storeNo	会员	后端缺
+SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/store/snapshots/beauty-products	/biz/store/snapshots/beauty-products	/biz/store/snapshots/beauty-products		门店	否
+SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/store/snapshots/beauty-services	/biz/store/snapshots/beauty-services	/biz/store/snapshots/beauty-services		门店	否
+SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu		门店	否
+SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/store/snapshots/members	/biz/store/snapshots/members	/biz/store/snapshots/members		会员	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/invoices	/biz/invoices	/biz/invoices		发票	否
+SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/member/points/credit	（后端没有）	/biz/member/points/credit（建议）		积分	后端缺
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/members	/biz/members	/biz/members		会员	否
-SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/members/:memberNo/points:credit	（后端没有）	/biz/member/points/credit（建议）	memberNo	会员	后端缺
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/payment/offline-records/:recordNo/refund	/biz/payment/offline-records/{recordNo}/refund	/biz/payment/offline-record/refund	recordNo	售后退款	是
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/store-orders/offline-import	（后端没有）	/biz/store-orders/offline-import（建议）		订单	后端缺
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/store/:storeNo/offline-sale	/biz/store/{storeNo}/offline-sale	/biz/store/offline-sale	storeNo	门店	是
-SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	PUT	/biz/fnb/dishes/:dishNo/sold-out	（后端没有）	/biz/fnb/dish/sold-out（建议）	dishNo	餐饮	后端缺
+SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	PUT	/biz/fnb/dish/sold-out	（后端没有）	/biz/fnb/dish/sold-out（建议）		餐饮	后端缺
 T01	活動與優惠券	GET	/biz/activities	/biz/activities	/biz/activities		营销活动	否
 T01	活動與優惠券	GET	/biz/coupons	/biz/coupons	/biz/coupons		营销活动	否
 T01	活動與優惠券	GET	/biz/member-segments	/biz/member-segments	/biz/member-segments		会员	否
@@ -832,11 +832,11 @@ T10	活動成效	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/en
 U01	員工與權限	GET	/biz/roles	/biz/roles	/biz/roles		员工与角色	否
 U01	員工與權限	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
 U02	員工詳情	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
-U02	員工詳情	GET	/biz/stores/:storeNo/staff-roster	（后端没有）	/biz/store/staff-roster（建议）	storeNo	员工与角色	后端缺
+U02	員工詳情	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 U02	員工詳情	POST	/biz/staff/:no/status	/biz/staff/{mchAccountNo}/status	/biz/staff/status	mchAccountNo	员工与角色	是
 U02	員工詳情	POST	/biz/staff/:no/store	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	员工与角色	是
 U03	新增員工	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
-U03	新增員工	GET	/biz/stores/:storeNo/staff-roster	（后端没有）	/biz/store/staff-roster（建议）	storeNo	员工与角色	后端缺
+U03	新增員工	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 U03	新增員工	POST	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
 U03	新增員工	POST	/biz/staff/:no/store	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	员工与角色	是
 U04	角色與權限	GET	/biz/roles	/biz/roles	/biz/roles		员工与角色	否
@@ -926,8 +926,8 @@ W00	商品	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/pa
 W00	商品	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
 W00	商品	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
 W00	商品	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+W00	商品	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 W00	商品	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是
-W00	商品	GET	/biz/stores/:storeNo/staff-roster	（后端没有）	/biz/store/staff-roster（建议）	storeNo	员工与角色	后端缺
 W00	商品	GET	/biz/stores/:storeNo/subscription	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	门店	是
 W00	商品	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 W00	商品	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是
@@ -992,8 +992,8 @@ W07	規格管理	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/en
 Y01	門店管理	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
 Y01	門店管理	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 Y02	門店詳情	GET	/biz/business-types/:typeCode/feature-matrix	/biz/business-types/{typeCode}/feature-matrix	/biz/business-type/feature-matrix	typeCode	规格与类目	是
+Y02	門店詳情	GET	/biz/store/plan-status	/biz/store/plan-status	/biz/store/plan-status		套餐与计划	否
 Y02	門店詳情	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
-Y02	門店詳情	GET	/biz/stores/:storeNo/plan-status	（后端没有）	/biz/store/plan-status（建议）	storeNo	套餐与计划	后端缺
 Y02	門店詳情	GET	/biz/stores/:storeNo/subscription	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	门店	是
 Y03	新增門店	GET	/biz/business-types	/biz/business-types	/biz/business-types		规格与类目	否
 Y03	新增門店	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
@@ -1024,7 +1024,7 @@ Z02	門店概況	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/p
 Z02	門店概況	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 Z02	門店概況	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
 Z02	門店概況	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+Z02	門店概況	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 Z02	門店概況	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是
-Z02	門店概況	GET	/biz/stores/:storeNo/staff-roster	（后端没有）	/biz/store/staff-roster（建议）	storeNo	员工与角色	后端缺
 Z02	門店概況	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 Z02	門店概況	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是

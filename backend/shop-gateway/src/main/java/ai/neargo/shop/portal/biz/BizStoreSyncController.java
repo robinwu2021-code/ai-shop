@@ -12,7 +12,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -53,16 +52,22 @@ public class BizStoreSyncController {
         return roster.roster(SecurityUtils.requireUser().tenantNo(), BizContext.requireMerchantNo(), store);
     }
 
+    /**
+     * 四类快照各一条字面路径（类别不是编号，不做路径变量：09-API设计 §0.6 把路径变量一律当编号）。
+     * 由请求路径的最后一段决定取哪一类。
+     */
     @PreAuthorize("@perm.memberOfSelectedStore(#store) and @perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
-    @GetMapping("/biz/store/snapshots/{kind}")
+    @GetMapping({"/biz/store/snapshots/members", "/biz/store/snapshots/beauty-services",
+            "/biz/store/snapshots/beauty-products", "/biz/store/snapshots/dine-menu"})
     public SnapshotPage snapshot(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
-                                 @PathVariable String kind,
+                                 jakarta.servlet.http.HttpServletRequest request,
                                  @RequestParam(required = false) String storeNo,
                                  @RequestParam(required = false) String cursor,
                                  @RequestParam(required = false) String since,
                                  @RequestParam(defaultValue = "200") int limit) {
         sameStore(store, storeNo);
-        var source = sources.get(kind);
+        String uri = request.getRequestURI();
+        var source = sources.get(uri.substring(uri.lastIndexOf('/') + 1));
         if (source == null) throw BizException.of(ErrorCode.NOT_FOUND);
         if (limit < 1 || limit > 500) throw BizException.of(ErrorCode.BAD_REQUEST);
 
