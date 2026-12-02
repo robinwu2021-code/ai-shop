@@ -11,8 +11,8 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**56 个权限码 × 6 个角色 × 544 个受控功能点**
-（另有 0 个登录即可、42 个「任一权限即可」）。
+统计：**56 个权限码 × 6 个角色 × 548 个受控功能点**
+（另有 0 个登录即可、44 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
 > 不在这份生成物里 —— 但它们能勾的权限点就是本表第一列（少一个 `biz:store:admin`）。
@@ -23,7 +23,7 @@
 |---|---|---|---|---|---|---|---|---|---|
 | `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 81 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 53 | ✅ | ✅ | ✅ | ✅ | — | — |
-| `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 40 | ✅ | ✅ | — | — | — | — |
+| `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 40 | ✅ | — | — | — | — | — |
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | ✅ | — | — | — | — |
@@ -289,6 +289,10 @@
 | —（b-app 未接） | — | `/biz/card-product-bindings` | — | — |
 | —（b-app 未接） | — | `/biz/card-product-presets` | — | — |
 | —（b-app 未接） | — | `/biz/store-sales-catalog` | — | — |
+| —（b-app 未接） | — | `/biz/chain/peer-stock` | — | — |
+| —（b-app 未接） | — | `/biz/chain/store-dispatches` | — | — |
+| —（b-app 未接） | — | `/biz/chain/store-dispatch` | — | — |
+| —（b-app 未接） | — | `/biz/chain/store-dispatches/apply` | — | — |
 
 ### `biz:finance`　结算账单、费率卡、收款进件、积分开关
 
@@ -1042,6 +1046,10 @@
 | `/biz/auth/pos-pin/verify` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/card-product-bindings` | `biz:goods` | 老板、店长 |
 | `/biz/card-product-presets` | `biz:goods` | 老板、店长 |
+| `/biz/chain/peer-stock` | `biz:goods` | 老板、店长 |
+| `/biz/chain/store-dispatch` | `biz:goods` | 老板、店长 |
+| `/biz/chain/store-dispatches` | `biz:goods` | 老板、店长 |
+| `/biz/chain/store-dispatches/apply` | `biz:goods` | 老板、店长 |
 | `/biz/checkout/{}/offline-receipts` | `pay:cash:receive` | 老板 |
 | `/biz/checkout/{}/offline-receipts/lookup` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/checkout/{}/offline-receipts/{}` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
@@ -1349,6 +1357,8 @@
 - `/biz/business-types`　
 - `/biz/business-types/{}/feature-matrix`　
 - `/biz/business-types/{}/plans`　
+- `/biz/chain/overview`　
+- `/biz/chain/peer`　
 - `/biz/dashboard/todo`　工作台待办
 - `/biz/devices/current`　
 - `/biz/devices/current/store`　

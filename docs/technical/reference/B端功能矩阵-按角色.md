@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 56 个权限点 × 595 个受控端点**。
+统计：**6 个角色 × 56 个权限点 × 599 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -18,8 +18,8 @@
 |---|---|---|---|---|---|---|---|---|
 | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 104 | ✅ | — | — | — | — | — |
 | `STOCK` | 改库存（含门店库存） | 53 | ✅ | ✅ | ✅ | ✅ | — | — |
+| `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
 | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 42 | ✅ | — | — | — | — | — |
-| `GOODS` | 建/改商品、上下架、规格模板、识图 | 40 | ✅ | ✅ | — | — | — | — |
 | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
 | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | ✅ | — | — | — | — |
 | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 25 | ✅ | ✅ | — | — | — | — |
@@ -241,6 +241,53 @@
 - `/biz/store/{storeNo}/stock-reconcile/{operationNo}`
 - `/biz/store/{storeNo}/stock-sync`
 
+### `GOODS`　（OWNER、MANAGER）
+
+- `/biz/card-product-bindings`
+- `/biz/card-product-presets`
+- `/biz/chain/peer-stock`
+- `/biz/chain/store-dispatch`
+- `/biz/chain/store-dispatches`
+- `/biz/chain/store-dispatches/apply`
+- `/biz/goods/describe`
+- `/biz/goods/parse-text`
+- `/biz/goods/recognize`
+- `/biz/goods/save`
+- `/biz/goods/zip-import`
+- `/biz/goods/zip-plan`
+- `/biz/goods/{goodsNo}/draft`
+- `/biz/goods/{goodsNo}/draft/discard`
+- `/biz/goods/{goodsNo}/inv-mode`
+- `/biz/goods/{goodsNo}/pay-mode`
+- `/biz/goods/{goodsNo}/presale`
+- `/biz/goods/{goodsNo}/publish`
+- `/biz/goods/{goodsNo}/publish-preview`
+- `/biz/goods/{goodsNo}/revisions`
+- `/biz/goods/{goodsNo}/revisions/{revisionNo}`
+- `/biz/goods/{goodsNo}/revisions/{revisionNo}/fork`
+- `/biz/goods/{goodsNo}/store-price`
+- `/biz/goods/{goodsNo}/submit`
+- `/biz/goods/{goodsNo}/toggle`
+- `/biz/inventory/category-setting/{categoryNo}`
+- `/biz/my-spec-dims`
+- `/biz/my-spec-dims/{dimNo}/archive`
+- `/biz/my-spec-dims/{dimNo}/rename`
+- `/biz/pickable-props`
+- `/biz/sku-identity/barcode`
+- `/biz/sku-identity/export`
+- `/biz/sku-identity/import`
+- `/biz/sku-identity/import/plan`
+- `/biz/spec-dims`
+- `/biz/spec-dims/{dimNo}/values`
+- `/biz/spec-override/{categoryNo}`
+- `/biz/spec-props`
+- `/biz/spec-templates`
+- `/biz/spec-values`
+- `/biz/spu-std`
+- `/biz/store-sales-catalog`
+- `/biz/store-sales-catalog/versions`
+- `/biz/store-spec-dims`
+
 ### `FINANCE`　（OWNER）
 
 - `/biz/deposit`
@@ -285,49 +332,6 @@
 - `/biz/settle/invoices`
 - `/biz/settle/rate-card`
 - `/biz/settle/statement`
-
-### `GOODS`　（OWNER、MANAGER）
-
-- `/biz/card-product-bindings`
-- `/biz/card-product-presets`
-- `/biz/goods/describe`
-- `/biz/goods/parse-text`
-- `/biz/goods/recognize`
-- `/biz/goods/save`
-- `/biz/goods/zip-import`
-- `/biz/goods/zip-plan`
-- `/biz/goods/{goodsNo}/draft`
-- `/biz/goods/{goodsNo}/draft/discard`
-- `/biz/goods/{goodsNo}/inv-mode`
-- `/biz/goods/{goodsNo}/pay-mode`
-- `/biz/goods/{goodsNo}/presale`
-- `/biz/goods/{goodsNo}/publish`
-- `/biz/goods/{goodsNo}/publish-preview`
-- `/biz/goods/{goodsNo}/revisions`
-- `/biz/goods/{goodsNo}/revisions/{revisionNo}`
-- `/biz/goods/{goodsNo}/revisions/{revisionNo}/fork`
-- `/biz/goods/{goodsNo}/store-price`
-- `/biz/goods/{goodsNo}/submit`
-- `/biz/goods/{goodsNo}/toggle`
-- `/biz/inventory/category-setting/{categoryNo}`
-- `/biz/my-spec-dims`
-- `/biz/my-spec-dims/{dimNo}/archive`
-- `/biz/my-spec-dims/{dimNo}/rename`
-- `/biz/pickable-props`
-- `/biz/sku-identity/barcode`
-- `/biz/sku-identity/export`
-- `/biz/sku-identity/import`
-- `/biz/sku-identity/import/plan`
-- `/biz/spec-dims`
-- `/biz/spec-dims/{dimNo}/values`
-- `/biz/spec-override/{categoryNo}`
-- `/biz/spec-props`
-- `/biz/spec-templates`
-- `/biz/spec-values`
-- `/biz/spu-std`
-- `/biz/store-sales-catalog`
-- `/biz/store-sales-catalog/versions`
-- `/biz/store-spec-dims`
 
 ### `CAMPAIGN`　（OWNER、MANAGER）
 
