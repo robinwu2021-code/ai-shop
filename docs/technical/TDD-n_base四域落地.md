@@ -174,8 +174,8 @@ WP5 连锁部分 pre-push（2026-12-02，HEAD `f4926e880`）：文档 / 契约 /
 |---|---|---|
 | 07 里四域 `/biz` 端点改路径 | 37 条：GET/DELETE 编号进查询串，POST/PUT 进请求体；`storeNo` 缺省取 `X-Store-No`（`BizContext.requestedStore()`，显式值照样过门店权限），`managementNo` 缺省取本人集团（`ChainScopeResolver.group`） | 提交 `3b1d14a9a`、`a769fb1cb`、`ace86d26e`、`4edf2e098` |
 | 07 里四域 `/ops` 端点改路径 | 46 条；`OpsApiKeyRoutes` 白名单 8 条同改；`ApiResourceAdmin` 自保护补上单数前缀 `/ops/api-resource` | 提交 `1fab4af0c` |
-| 外部客户端旧路径 | 留 `@Deprecated` 别名（同服务、同权限码），客户端切换后删：pocket 8、ai-shop-bapp 6、near-pay 1（`GET /ops/customers/operating-entities/{id}`，`AiShopBizIdentityClient`） | 系统 API 清单「仍撞名」15 条即这 15 个别名，不是新撞名 |
-| 07 之外 | 主体资料 8 条（`/biz/entities/{entity}/…`）+ 建主体结果 + 开店结果共 10 条，pocket 在调却不在 07 行里，首轮漏掉，补扫中 | 10 表「落地」列标「未改」的即这批 |
+| 外部客户端旧路径 | 留 `@Deprecated` 别名（同服务、同权限码），客户端切换后删：07 内 pocket 8、ai-shop-bapp 6、near-pay 1，另加下行 10 条，共 25（`GET /ops/customers/operating-entities/{id}`，`AiShopBizIdentityClient`） | 系统 API 清单「仍撞名」15 条即这 15 个别名，不是新撞名 |
+| 07 之外 | 主体资料 8 条（`/biz/entities/{entity}/…` → `/biz/entity/…`，上传的 `entityNo` 走 multipart 表单字段）+ `GET /biz/entity/create-result` + `GET /biz/merchant/store-opening`：pocket 在调却不在 07 行里，首轮漏掉后补扫；10 条旧路径全留别名（pocket + ai-shop-bapp 6、仅 ai-shop-bapp 4） | 提交 `c44b09d49`、`6d4b161c5`（cherry-pick 后号不同）；`EntityProfileAccountFlowTest` 新增新旧路径同调 pay 的用例；开店结果新旧路径只有 `StoreOpeningRoutePolicyTest` 覆盖（`FoundationQueryMysqlTest` 本机跳过） |
 
 行为变化：显式传他店 `storeNo` 由 10404 改 10403（不存在的店同样 10403，不泄露门店是否存在）；b-app 不再给 pay-setting 传 `storeNo="default"`。
 部署脚本 `deploy/ume/oscar-sync/sync.py`、`deploy/ume/store-codes/import.py`、`scripts/automation/verify_v2_store_writes.py` 已改调新路径 —— **新版本部署到 166 之前不要对 166 跑**。

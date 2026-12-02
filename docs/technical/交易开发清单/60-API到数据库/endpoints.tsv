@@ -130,18 +130,18 @@ B端	DELETE	/biz/devices/current	BizDeviceController#unbind	cmt_pickup_point, mc
 B端	POST	/biz/devices/current/store	BizDeviceController#switchStore	cmt_pickup_point, mch_account, mch_device_binding, mch_entity, mch_role, mch_store		PickupPointMapper.selectList	DeviceBindingMapper.insert, DeviceBindingMapper.selectOne, DeviceBindingMapper.updateById, MchAccountMapper.selectList, MchEntityMapper.selectOne, MchRoleMapper.selectList, MchStoreMapper.selectList, MchStoreMapper.selectOne		
 B端	GET	/biz/entities	BizEntityController#myEntities	mch_account, mch_entity, mch_entity_apply, mch_qualification, mch_store, sys_market			MarketMapper.selectOne, MchAccountMapper.selectList, MchEntityMapper.selectList, MchEntityMapper.selectOne, MchStoreMapper.selectList, MerchantApplyMapper.selectList, QualificationMapper.selectList		
 B端	POST	/biz/entities	BizEntityController#create	mch_account, mch_entity, mch_entity_apply, mch_entity_plan, mch_qualification, mch_store, sys_legal_form, sys_market, sys_merchant_plan_def			EntityPlanMapper.exists, EntityPlanMapper.insert, MarketMapper.selectOne, MchAccountMapper.exists, MchAccountMapper.insert, MchAccountMapper.selectList, MchEntityMapper.insert, MchEntityMapper.selectList, MchEntityMapper.selectOne, MchStoreMapper.selectList, MerchantApplyMapper.selectList, MerchantSubjectMapper.selectOne, PlanDefMapper.selectOne, QualificationMapper.selectList		
-B端	GET	/biz/entities/create-results/{requestNo}	BizEntityController#createResult						
-B端	POST	/biz/entities/{entity}/channel-requests	BizEntityProfileController#addChannels						
-B端	GET	/biz/entities/{entity}/commands/{request}	BizEntityProfileController#result						
-B端	POST	/biz/entities/{entity}/contact	BizEntityProfileController#contact						
-B端	POST	/biz/entities/{entity}/files	BizEntityProfileController#upload						
-B端	GET	/biz/entities/{entity}/files/{file}/preview	BizEntityProfileController#preview						
-B端	GET	/biz/entities/{entity}/profile-draft	BizEntityProfileController#read						
+B端	GET	/biz/entities/create-results/{requestNo}	BizEntityController#legacyCreateResult						
+B端	POST	/biz/entities/{entity}/channel-requests	BizEntityProfileController#legacyAddChannels						
+B端	GET	/biz/entities/{entity}/commands/{request}	BizEntityProfileController#legacyResult						
+B端	POST	/biz/entities/{entity}/contact	BizEntityProfileController#legacyContact						
+B端	POST	/biz/entities/{entity}/files	BizEntityProfileController#legacyUpload						
+B端	GET	/biz/entities/{entity}/files/{file}/preview	BizEntityProfileController#legacyPreview						
+B端	GET	/biz/entities/{entity}/profile-draft	BizEntityProfileController#legacyRead						
 B端	POST	/biz/entities/{entity}/profile-draft	BizEntityProfileController#legacySave						
-B端	GET	/biz/entities/{entity}/profile-template	BizEntityProfileController#template						
+B端	GET	/biz/entities/{entity}/profile-template	BizEntityProfileController#legacyTemplate						
 B端	POST	/biz/entities/{entity}/recognitions	BizEntityRecognitionController#uploaded						
 B端	POST	/biz/entities/{entity}/review-submissions	BizEntityProfileController#legacySubmit						
-B端	POST	/biz/entities/{entity}/revision-discards	BizEntityProfileController#discardRevision						
+B端	POST	/biz/entities/{entity}/revision-discards	BizEntityProfileController#legacyDiscardRevision						
 B端	POST	/biz/entities/{entity}/revisions	BizEntityProfileController#legacyRevise						
 B端	POST	/biz/entitlement-issue-batches	BizEntitlementIssueController#create	mch_entity, mch_store, prd_category, prd_goods	CategoryMapper.selectCount, GoodsMapper.selectCount		MchEntityMapper.selectCount, MchStoreMapper.selectCount		
 B端	GET	/biz/entitlement-issue-batches/{batchNo}	BizEntitlementIssueController#get	mch_entity, mch_store, prd_category, prd_goods	CategoryMapper.selectCount, GoodsMapper.selectCount		MchEntityMapper.selectCount, MchStoreMapper.selectCount		
@@ -159,9 +159,18 @@ B端	POST	/biz/entitlement-uses/{operationNo}/cancel	BizEntitlementUseController
 B端	GET	/biz/entitlements/{instanceNo}	BizEntitlementQueryController#detail	ent_instance, ent_period_bucket, ent_usage, ent_use_allocation, mbr_identity_ticket, mch_entity, mch_store, usr_account, usr_person			EntInstanceMapper.selectOne, EntPeriodBucketMapper.selectOne, MchEntityMapper.selectCount, MchStoreMapper.selectCount, MemberIdentityTicketMapper.selectOne, PersonMapper.selectOne, UserMapper.selectOne	EntUsageMapper.recent	
 B端	GET	/biz/entity	BizEntityController#detail	mch_account, mch_entity, mch_entity_apply, mch_qualification, mch_store, sys_market			MarketMapper.selectOne, MchAccountMapper.selectList, MchEntityMapper.selectList, MchEntityMapper.selectOne, MchStoreMapper.selectList, MerchantApplyMapper.selectList, QualificationMapper.selectList		
 B端	POST	/biz/entity-recognitions	BizEntityRecognitionController#beforeCreate						
+B端	POST	/biz/entity/channel-requests	BizEntityProfileController#addChannels						
+B端	GET	/biz/entity/command	BizEntityProfileController#result						
+B端	POST	/biz/entity/contact	BizEntityProfileController#contact						
+B端	GET	/biz/entity/create-result	BizEntityController#createResult						
+B端	GET	/biz/entity/file/preview	BizEntityProfileController#preview						
+B端	POST	/biz/entity/files	BizEntityProfileController#upload						
 B端	GET	/biz/entity/payment-merchants	BizManagementController#merchants						
+B端	GET	/biz/entity/profile-draft	BizEntityProfileController#read						
 B端	POST	/biz/entity/profile-draft	BizEntityProfileController#save						
+B端	GET	/biz/entity/profile-template	BizEntityProfileController#template						
 B端	POST	/biz/entity/review-submissions	BizEntityProfileController#submit						
+B端	POST	/biz/entity/revision-discards	BizEntityProfileController#discardRevision						
 B端	POST	/biz/entity/revisions	BizEntityProfileController#revise						
 B端	POST	/biz/entity/stored-value/financial-permissions	BizStoredValueSettlementController#preparePermissions	sys_audit_log			AuditLogMapper.insert		
 B端	GET	/biz/express/companies	BizExpressCompanyController#list						
@@ -419,8 +428,9 @@ B端	GET	/biz/merchant/store-claims/by-request/{requestNo}	BizStoreClaimRecovery
 B端	GET	/biz/merchant/store-claims/{claimNo}	BizStoreClaimRecoveryController#get						
 B端	POST	/biz/merchant/store-claims/{claimNo}/resume	BizStoreClaimRecoveryController#resume						
 B端	GET	/biz/merchant/store-creation-context	BizStoreCreationAccessController#access	mch_account, mch_entity, mch_entity_plan, mch_store, ord_sub_order, sys_market, sys_merchant_plan_def		StoreOrderMapper.selectCount	EntityPlanMapper.insert, EntityPlanMapper.selectOne, MarketMapper.selectOne, MchAccountMapper.selectCount, MchAccountMapper.selectList, MchEntityMapper.selectList, MchEntityMapper.selectOne, MchStoreMapper.selectCount, MchStoreMapper.selectList, PlanDefMapper.selectList, PlanDefMapper.selectOne		
+B端	GET	/biz/merchant/store-opening	BizMerchantController#openingResult						
 B端	POST	/biz/merchant/store-openings	BizMerchantController#openStore	mch_account, mch_entity, mch_entity_plan, mch_service_area_cell, mch_store, mch_store_service_area, ord_sub_order, prd_category, prd_goods, prd_store_category, sys_market, sys_merchant_plan_def	CategoryMapper.selectOne, GoodsMapper.selectCount, GoodsMapper.selectList, StoreCategoryMapper.delete, StoreCategoryMapper.insert, StoreCategoryMapper.selectList, StoreCategoryMapper.selectOne, StoreCategoryMapper.update	StoreOrderMapper.selectCount	EntityPlanMapper.exists, EntityPlanMapper.insert, EntityPlanMapper.selectOne, MarketMapper.selectOne, MchAccountMapper.exists, MchAccountMapper.insert, MchAccountMapper.selectCount, MchAccountMapper.selectList, MchEntityMapper.insert, MchEntityMapper.selectList, MchEntityMapper.selectOne, MchStoreMapper.exists, MchStoreMapper.insert, MchStoreMapper.selectCount, MchStoreMapper.selectList, MchStoreMapper.selectOne, MchStoreMapper.update, PlanDefMapper.selectList, PlanDefMapper.selectOne, ServiceAreaCellMapper.insert, ServiceAreaCellMapper.purgeByAreaNos, ServiceAreaMapper.insert, ServiceAreaMapper.selectList	StoreCategorySqlMapper.removedShelf, StoreCategorySqlMapper.revive	
-B端	GET	/biz/merchant/store-openings/{requestNo}	BizMerchantController#openingResult						
+B端	GET	/biz/merchant/store-openings/{requestNo}	BizMerchantController#legacyOpeningResult						
 B端	GET	/biz/merchant/store-setup	BizFoundationController#storeSetup	usr_account			UserMapper.selectOne		
 B端	GET	/biz/message	BizMessageController#messages	notify_message			MessageMapper.selectList		
 B端	POST	/biz/message/read-all	BizMessageController#readAll	notify_message			MessageMapper.selectList, MessageMapper.update		

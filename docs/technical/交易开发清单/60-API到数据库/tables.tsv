@@ -270,7 +270,7 @@ mch_personnel_store	平台基础库（旧表）		是	是	12	PersonnelMapper, Per
 mch_qualification	平台基础库（旧表）		是		27	QualificationMapper
 mch_resource	门店交易库（旧表）		是	是	14	ResourceMapper, ResourceOccupationMapper, ScheduleRuleMapper
 mch_resource_bucket	平台基础库（旧表）		是	是	15	BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceMapper, ResourceOccupationMapper
-mch_resource_command	平台基础库（旧表）		是	是	15	PersonnelMapper, ResourceCommandMapper, ResourceOccupationMapper
+mch_resource_command	门店交易库（旧表）		是	是	15	PersonnelMapper, ResourceCommandMapper, ResourceOccupationMapper
 mch_resource_occupation	门店交易库（旧表）			是	9	ResourceOccupationMapper
 mch_resource_occupation_bucket	门店交易库（旧表）			是	9	ResourceOccupationMapper
 mch_resource_occupation_segment	门店交易库（旧表）			是	9	ResourceOccupationMapper

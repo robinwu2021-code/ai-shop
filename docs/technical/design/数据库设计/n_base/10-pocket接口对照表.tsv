@@ -16,14 +16,14 @@
 登录与身分	文档要	— （未定）token 续期	— （未定）token 续期	—	不做	维持过期重登	android/app/src/main/kotlin/ai/neargo/pos/handheld/di/AppModule.kt:63	
 主体	已接	GET /biz/entities	GET /biz/entities	—	加字段	每项加 managementNo、paymentReady；status 可能为 EVICTED / CANCELLED	android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:29；android/feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:53	已在代码
 主体	已接	POST /biz/entities	POST /biz/entities	—	服务端修正	服务端写入集团归属	android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:56	已在代码
-主体	已接	GET /biz/entities/create-results/{requestNo}	GET /biz/entity/create-result	requestNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:62	未改
-主体	已接	GET /biz/entities/{entityNo}/profile-template	GET /biz/entity/profile-template	entityNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:35	未改
-主体	已接	GET /biz/entities/{entityNo}/profile-draft	GET /biz/entity/profile-draft	entityNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:59	未改
+主体	已接	GET /biz/entities/create-results/{requestNo}	GET /biz/entity/create-result	requestNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:62	已改·旧路径留别名（pocket+ai-shop-bapp）
+主体	已接	GET /biz/entities/{entityNo}/profile-template	GET /biz/entity/profile-template	entityNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:35	已改·旧路径留别名（pocket+ai-shop-bapp）
+主体	已接	GET /biz/entities/{entityNo}/profile-draft	GET /biz/entity/profile-draft	entityNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:59	已改·旧路径留别名（pocket+ai-shop-bapp）
 主体	已接	POST /biz/entities/{entityNo}/profile-draft	POST /biz/entity/profile-draft	entityNo 进 body	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:74	已改·旧路径留别名（pocket）
-主体	已接	POST /biz/entities/{entityNo}/files	POST /biz/entity/files	entityNo 作 multipart 表单字段	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:112	未改
-主体	已接	GET /biz/entities/{entityNo}/commands/{requestNo}	GET /biz/entity/command	entityNo、requestNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:94	未改
+主体	已接	POST /biz/entities/{entityNo}/files	POST /biz/entity/files	entityNo 作 multipart 表单字段	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:112	已改·旧路径留别名（pocket+ai-shop-bapp）
+主体	已接	GET /biz/entities/{entityNo}/commands/{requestNo}	GET /biz/entity/command	entityNo、requestNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:94	已改·旧路径留别名（pocket+ai-shop-bapp）
 主体	已接	POST /biz/entities/{entityNo}/review-submissions	POST /biz/entity/review-submissions	entityNo 进 body	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:87	已改·旧路径留别名（pocket）
-主体	文档要	POST /biz/entities/{entityNo}/channel-requests	POST /biz/entity/channel-requests	entityNo 进 body	改路径	进件域落地时按此路径	docs/建店到主体与收款渠道-服务端API对齐-v58.md:19	未改
+主体	文档要	POST /biz/entities/{entityNo}/channel-requests	POST /biz/entity/channel-requests	entityNo 进 body	改路径	进件域落地时按此路径	docs/建店到主体与收款渠道-服务端API对齐-v58.md:19	已改·旧路径留别名（ai-shop-bapp）
 主体	文档要	POST /biz/entities/{entityNo}/revisions	POST /biz/entity/revisions	entityNo 进 body	改路径	进件域落地时按此路径	docs/建店到主体与收款渠道-服务端API对齐-v58.md:22	已改·旧路径留别名（pocket）
 主体	文档要	GET /biz/plan	GET /biz/plan	—	不在四域	套餐域	docs/套餐权益与权限管理总览及验收计划.md:10	已在代码
 门店	已接	GET /biz/stores/mine	GET /biz/stores/mine	—	加字段	stores[] 加 state、chain	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:223；android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:37；android/feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:43	已在代码
@@ -32,7 +32,7 @@
 门店	已接	GET /biz/merchant/store-setup	GET /biz/merchant/store-setup	—	不变		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:76	已在代码
 门店	已接	GET /biz/business-types	GET /biz/business-types	—	不变		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:82	已在代码
 门店	已接	POST /biz/merchant/store-openings	POST /biz/merchant/store-openings	—	服务端修正	sourceStoreNo 改可选（给已有主体加店不再失败）；fields 增 phone、hours	android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:102	已在代码
-门店	已接	GET /biz/merchant/store-openings/{requestNo}	GET /biz/merchant/store-opening	requestNo 查询串	改路径	响应带 state	android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:115	未改
+门店	已接	GET /biz/merchant/store-openings/{requestNo}	GET /biz/merchant/store-opening	requestNo 查询串	改路径	响应带 state	android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:115	已改·旧路径留别名（pocket+ai-shop-bapp）
 门店	已接	GET /biz/stores/{storeNo}/entitlements	—	—	不改	套餐域，不在本次四域	android/core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:40；android/feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:111	已在代码
 门店	已接	POST /biz/stores/{storeNo}/end-sessions	—	—	不改	套餐域，不在本次四域	android/core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:43	已在代码
 门店	文档要	GET/PUT /biz/stores/{storeNo}/setup-progress	GET/PUT /biz/store/setup-progress	storeNo 查询串 / body（不传取 X-Store-No）	改路径	未实现，登记	docs/NearShop-Pocket后端能力需求-2026-11-30.md:232	未实现

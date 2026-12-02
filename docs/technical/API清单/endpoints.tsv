@@ -2959,21 +2959,30 @@
 主体	B端	GET	/biz/app/operating-entity	/biz/app/operating-entity			不变		BizAppOperatingEntityController#detail	
 主体	B端	GET	/biz/entities	/biz/entities			不变		BizEntityController#myEntities	mch_account, mch_entity, mch_entity_apply, mch_qualification, mch_store, sys_market
 主体	B端	POST	/biz/entities	/biz/entities			不变		BizEntityController#create	mch_account, mch_entity, mch_entity_apply, mch_entity_plan, mch_qualification, mch_store, sys_legal_form, sys_market, sys_merchant_plan_def
-主体	B端	GET	/biz/entities/create-results/{requestNo}	/biz/entities/create-result	requestNo	查询串	按规则推导		BizEntityController#createResult	
+主体	B端	GET	/biz/entities/create-results/{requestNo}	/biz/entities/create-result	requestNo	查询串	按规则推导		BizEntityController#legacyCreateResult	
 主体	B端	GET	/biz/entity	/biz/entity			不变		BizEntityController#detail	mch_account, mch_entity, mch_entity_apply, mch_qualification, mch_store, sys_market
 主体	B端	POST	/biz/entity-recognitions	/biz/entity-recognitions			不变		BizEntityRecognitionController#beforeCreate	
-主体	B端	POST	/biz/entities/{entity}/channel-requests	/biz/entity/channel-requests	entity	body	按规则推导		BizEntityProfileController#addChannels	
-主体	B端	GET	/biz/entities/{entity}/commands/{request}	/biz/entity/command	entity、request	查询串	按规则推导		BizEntityProfileController#result	
-主体	B端	POST	/biz/entities/{entity}/contact	/biz/entity/contact	entity	body	按规则推导		BizEntityProfileController#contact	
-主体	B端	GET	/biz/entities/{entity}/files/{file}/preview	/biz/entity/file/preview	entity、file	查询串	按规则推导		BizEntityProfileController#preview	
-主体	B端	POST	/biz/entities/{entity}/files	/biz/entity/files	entity	body	按规则推导		BizEntityProfileController#upload	
+主体	B端	POST	/biz/entity/channel-requests	/biz/entity/channel-requests			不变		BizEntityProfileController#addChannels	
+主体	B端	POST	/biz/entities/{entity}/channel-requests	/biz/entity/channel-requests/update	entity	body	按规则推导（避撞名）		BizEntityProfileController#legacyAddChannels	
+主体	B端	GET	/biz/entity/command	/biz/entity/command			不变		BizEntityProfileController#result	
+主体	B端	GET	/biz/entities/{entity}/commands/{request}	/biz/entity/command/detail	entity、request	查询串	按规则推导（避撞名）		BizEntityProfileController#legacyResult	
+主体	B端	POST	/biz/entity/contact	/biz/entity/contact			不变		BizEntityProfileController#contact	
+主体	B端	POST	/biz/entities/{entity}/contact	/biz/entity/contact/update	entity	body	按规则推导（避撞名）		BizEntityProfileController#legacyContact	
+主体	B端	GET	/biz/entity/create-result	/biz/entity/create-result			不变		BizEntityController#createResult	
+主体	B端	GET	/biz/entity/file/preview	/biz/entity/file/preview			不变		BizEntityProfileController#preview	
+主体	B端	GET	/biz/entities/{entity}/files/{file}/preview	/biz/entity/file/preview/detail	entity、file	查询串	按规则推导（避撞名）		BizEntityProfileController#legacyPreview	
+主体	B端	POST	/biz/entity/files	/biz/entity/files			不变		BizEntityProfileController#upload	
+主体	B端	POST	/biz/entities/{entity}/files	/biz/entity/files/update	entity	body	按规则推导（避撞名）		BizEntityProfileController#legacyUpload	
 主体	B端	GET	/biz/entity/payment-merchants	/biz/entity/payment-merchants			不变		BizManagementController#merchants	
-主体	B端	GET	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entity	查询串	按规则推导		BizEntityProfileController#read	
+主体	B端	GET	/biz/entity/profile-draft	/biz/entity/profile-draft			不变		BizEntityProfileController#read	
 主体	B端	POST	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entityNo	body	07 已定		BizEntityProfileController#legacySave	
 主体	B端	POST	/biz/entity/profile-draft	/biz/entity/profile-draft			不变		BizEntityProfileController#save	
-主体	B端	GET	/biz/entities/{entity}/profile-template	/biz/entity/profile-template	entity	查询串	按规则推导		BizEntityProfileController#template	
+主体	B端	GET	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft/detail	entity	查询串	按规则推导（避撞名）		BizEntityProfileController#legacyRead	
+主体	B端	GET	/biz/entity/profile-template	/biz/entity/profile-template			不变		BizEntityProfileController#template	
+主体	B端	GET	/biz/entities/{entity}/profile-template	/biz/entity/profile-template/detail	entity	查询串	按规则推导（避撞名）		BizEntityProfileController#legacyTemplate	
 主体	B端	POST	/biz/entities/{entity}/recognitions	/biz/entity/recognitions	entity	body	按规则推导		BizEntityRecognitionController#uploaded	
-主体	B端	POST	/biz/entities/{entity}/revision-discards	/biz/entity/revision-discards	entity	body	按规则推导		BizEntityProfileController#discardRevision	
+主体	B端	POST	/biz/entity/revision-discards	/biz/entity/revision-discards			不变		BizEntityProfileController#discardRevision	
+主体	B端	POST	/biz/entities/{entity}/revision-discards	/biz/entity/revision-discards/update	entity	body	按规则推导（避撞名）		BizEntityProfileController#legacyDiscardRevision	
 主体	B端	POST	/biz/entities/{entity}/revisions	/biz/entity/revisions	entityNo	body	07 已定		BizEntityProfileController#legacyRevise	
 主体	B端	POST	/biz/entity/revisions	/biz/entity/revisions			不变		BizEntityProfileController#revise	
 主体	B端	POST	/biz/merchant/onboarding	/biz/merchant/onboarding			不变		BizMerchantOnboardingController#submit	cmt_pickup_point, mch_account, mch_entity, mch_entity_apply, mch_role, mch_store, notify_message, ops_staff, sys_audit_log, sys_industry, sys_legal_form, sys_market, sys_notify_log, sys_pay_channel, sys_pay_channel_market, sys_setting
@@ -3035,7 +3044,8 @@
 门店	B端	POST	/biz/merchant/store-claims/{claimNo}/resume	/biz/merchant/store-claim/resume	claimNo	body	按规则推导		BizStoreClaimRecoveryController#resume	
 门店	B端	GET	/biz/merchant/store-claims/by-request/{requestNo}	/biz/merchant/store-claims/by-request	requestNo	查询串	按规则推导		BizStoreClaimRecoveryController#byRequest	
 门店	B端	GET	/biz/merchant/store-creation-context	/biz/merchant/store-creation-context			不变		BizStoreCreationAccessController#access	mch_account, mch_entity, mch_entity_plan, mch_store, ord_sub_order, sys_market, sys_merchant_plan_def
-门店	B端	GET	/biz/merchant/store-openings/{requestNo}	/biz/merchant/store-opening	requestNo	查询串	按规则推导		BizMerchantController#openingResult	
+门店	B端	GET	/biz/merchant/store-opening	/biz/merchant/store-opening			不变		BizMerchantController#openingResult	
+门店	B端	GET	/biz/merchant/store-openings/{requestNo}	/biz/merchant/store-opening/detail	requestNo	查询串	按规则推导（避撞名）		BizMerchantController#legacyOpeningResult	
 门店	B端	POST	/biz/merchant/store-openings	/biz/merchant/store-openings			不变		BizMerchantController#openStore	mch_account, mch_entity, mch_entity_plan, mch_service_area_cell, mch_store, mch_store_service_area, ord_sub_order, prd_category, prd_goods, prd_store_category, sys_market, sys_merchant_plan_def
 门店	B端	GET	/biz/merchant/store-setup	/biz/merchant/store-setup			不变		BizFoundationController#storeSetup	usr_account
 门店	B端	GET	/biz/regions	/biz/regions			不变		BizRegionController#children	sys_region
