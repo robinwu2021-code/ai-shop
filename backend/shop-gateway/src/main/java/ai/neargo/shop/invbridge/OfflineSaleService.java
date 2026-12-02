@@ -98,7 +98,8 @@ public class OfflineSaleService {
      * 记一笔线下卖出并当场过账。行已由请求体校验（至少一行、SKU 必填、件数 ≥ 1），这里不再筛。
      *
      * <p>带 {@code idempotencyKey} 时同键只扣一次库存（TDD-库存过账并发与线下销售防重 AC2）：
-     * 重放回首次的单号；同键换了内容、或首次还在执行 → {@code CONFLICT}。不带键照旧直接执行。
+     * 重放回首次的单号；同键换了内容 → {@code CONFLICT}（不要重试）；首次还在执行 → {@code REQUEST_IN_PROGRESS}
+     * （稍后用同一个键重试）。不带键照旧直接执行。
      *
      * @return 出库单号
      * @throws BizException {@code NOT_FOUND} 这件货在进销存里没有账
@@ -111,7 +112,7 @@ public class OfflineSaleService {
             return idempotency.execute(idempotencyKey, SELL_ENDPOINT, operator, hash, String.class,
                     () -> post(entityNo, storeNo, saleLines, remark, operator));
         } catch (RequestIdempotencyPort.ConcurrentRequestException inFlight) {
-            throw BizException.of(ErrorCode.CONFLICT);   // 首次还没完成：端上稍后用同一个键重试，拿到首次结果
+            throw BizException.of(ErrorCode.REQUEST_IN_PROGRESS);   // 首次还没完成：端上稍后用同一个键重试，拿到首次结果
         }
     }
 

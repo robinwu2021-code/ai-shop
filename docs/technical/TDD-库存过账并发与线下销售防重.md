@@ -13,10 +13,10 @@
 | AC | 内容 | 落点 |
 |---|---|---|
 | AC1 | 调拨发货、调拨收货、盘点过账并发重试只过账一次；作废与之并发也只有一方生效 | 单头加锁读（`FOR UPDATE`），后到的等先到的提交后看到新状态，按幂等返回或拒绝 |
-| AC2 | 线下卖出带 `Idempotency-Key` 时同键只扣一次库存，重放返回首次的单号；同键换内容回 `CONFLICT`；首次还在执行时的重复回 `CONFLICT`，稍后重试即拿到首次结果 | `RequestIdempotencyPort`（端点 `POST /biz/store/offline-sale`，人 = 当前登录人，摘要 = 门店 + 行 + 备注） |
+| AC2 | 线下卖出带 `Idempotency-Key` 时同键只扣一次库存，重放返回首次的单号；同键换内容回 `CONFLICT`（10409，不要重试）；首次还在执行时的重复回 `REQUEST_IN_PROGRESS`（10410，新增错误码），稍后用同一个键重试即拿到首次结果 | `RequestIdempotencyPort`（端点 `POST /biz/store/offline-sale`，人 = 当前登录人，摘要 = 门店 + 行 + 备注） |
 | AC3 | 线下卖出有一行非法（缺 SKU、件数 ≤ 0）就整单拒收（400），不再静默丢掉这一行照样过账 | 请求体 Bean Validation |
 
-契约变化：
+契约变化（另含新增错误码 `REQUEST_IN_PROGRESS` 10410 与三语文案）：
 
 - `POST /biz/store/{storeNo}/offline-sale`（新路径 `POST /biz/store/offline-sale`）新增**可选**请求头 `Idempotency-Key`（≤ 64 字符）。
   不带照旧执行（b-app 现在不带）；pocket 必须带，一笔卖出一个键，重试沿用同一个键。
@@ -43,7 +43,8 @@
 已知残余：进销存先提交、主库回执提交失败（主库在这一刻宕掉），回执回滚而库存已扣，此时重试会再扣一次。
 概率极低，且能从当天卖出列表看到重复单、用撤销恢复；要彻底消除得给 `inv_outbound_order.source_ref` 加唯一键，另议。
 
-`ConcurrentRequestException`（首次仍在执行）转成 `CONFLICT`，不让它落到兜底的 500。
+`ConcurrentRequestException`（首次仍在执行）转成新增的 `REQUEST_IN_PROGRESS`（10410），不让它落到兜底的 500，
+也不和「同键不同内容」的 `CONFLICT` 混成一个码：前者端上该退避重试，后者该进冲突页（2026-12-02 pocket 提出）。
 
 ## 2. 模块设计与计划
 
@@ -63,6 +64,7 @@
 | AC1 | `InventoryFlowTest#concurrentReceiveAndPostEachHappenOnce` |
 | AC2 | `StockSyncWritebackTest#sameKeyDeductsOnceAndReplaysTheDocNo`（含同键换内容 → CONFLICT） |
 | AC3 | `StockSyncWritebackTest#invalidLineRejectsTheWholeSale` |
+| AC2（处理中） | `OfflineSaleInFlightTest#duplicate_while_first_is_in_flight_is_request_in_progress`；`ErrorCodeUniqueTest`、`BackendI18nParityTest` 覆盖新码与三语文案 |
 
 结果：见 §6。
 

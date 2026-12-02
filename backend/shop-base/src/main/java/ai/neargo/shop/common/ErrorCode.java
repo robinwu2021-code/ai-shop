@@ -37,6 +37,11 @@ public enum ErrorCode {
     /** Operator owner selection failed; registration and email verification are separate facts. */
     OWNER_ACCOUNT_UNAVAILABLE(10425, "err.user.owner_account_unavailable"),
     CONFLICT(10409, "err.conflict"),
+    /**
+     * 同一个 Idempotency-Key 的首次请求还没处理完。与 {@link #CONFLICT}（同键不同内容）分开：
+     * 这个要端上稍后用同一个键重试（会拿到首次结果），那个不该重试（TDD-库存过账并发与线下销售防重 AC2）。
+     */
+    REQUEST_IN_PROGRESS(10410, "err.request_in_progress"),
     TOO_MANY_REQUESTS(10429, "err.too_many_requests"),
     /**
      * 客户端版本低于运营端配的「最低支持版本」，写请求被拒（TDD-商户App问题回报与版本 V7）。
