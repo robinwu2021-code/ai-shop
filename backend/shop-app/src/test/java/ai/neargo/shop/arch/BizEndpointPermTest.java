@@ -148,7 +148,8 @@ class BizEndpointPermTest {
                     "/biz/regions/villages",
                     "/biz/upload/image",
                     // 消息收件箱：按当前 userNo 隔离，别人的本来就查不到。
-                    // 要 biz 权限的话，收到「新订单」通知的店员反而打不开消息中心
+                    // 要 biz 权限的话，收到「新订单」通知的店员反而打不开消息中心。
+                    // 方法上挂的是 @perm.merchantAccount()：把「商家账号登录即可」写进代码，放行的人不变
                     "/biz/message",
                     "/biz/message/unread-count",
                     "/biz/message/{messageNo}/read",
@@ -908,7 +909,8 @@ class BizEndpointPermTest {
                     put("/biz/pricing-manual-adjustments/{no}", BizPerms.CAMPAIGN);
                     put("/biz/pricing-manual-adjustments/{no}:approve", BizPerms.FINANCE);
                     put("/biz/pricing-manual-adjustments/{no}:quote", BizPerms.CAMPAIGN);
-                    put("/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy", BizPerms.STOCK);
+                    // PUT 课税别与商家税配置同码；GET 在方法上仍是 biz:stock（店员看商品要看到课税别）
+                    put("/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy", BizPerms.PRICING_TAX_UPDATE);
                     put(
                             "/biz/stored-value/plan-recharges/confirm-offline",
                             BizPerms.SV_RECHARGE_CREATE);
@@ -1162,7 +1164,14 @@ class BizEndpointPermTest {
             Map.entry("/biz/stores/{storeNo}/features", "@perm.memberOfSelectedStore(#storeNo)"),
             // 连锁门店侧概况（09 §5.2）：所在连锁与同连锁他店，门店成员即可看；门店取 X-Store-No（BizContext 已核成员）
             Map.entry("/biz/chain/overview", "@perm.memberOfSelectedStore(#store)"),
-            Map.entry("/biz/chain/peer", "@perm.memberOfSelectedStore(#store)"));
+            Map.entry("/biz/chain/peer", "@perm.memberOfSelectedStore(#store)"),
+            // 手持收银机离线同步（TDD-手持收银机离线同步-第一批）：门店取 X-Store-No；快照另要 biz:order:create
+            Map.entry("/biz/store/plan-status", "@perm.memberOfSelectedStore(#store)"),
+            Map.entry("/biz/store/staff-roster", "@perm.memberOfSelectedStore(#store)"),
+            Map.entry("/biz/store/snapshots/members", "@perm.memberOfSelectedStore(#store)"),
+            Map.entry("/biz/store/snapshots/beauty-services", "@perm.memberOfSelectedStore(#store)"),
+            Map.entry("/biz/store/snapshots/beauty-products", "@perm.memberOfSelectedStore(#store)"),
+            Map.entry("/biz/store/snapshots/dine-menu", "@perm.memberOfSelectedStore(#store)"));
 
     private static final Set<String> END_ENTRY_DUTY =
             Set.of("/biz/stores/{storeNo}/end-sessions", "/biz/stores/{storeNo}/end-access");

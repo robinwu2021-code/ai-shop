@@ -38,8 +38,8 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
 
     @PostMapping("/biz/stores/{storeNo}/mall/offline/quotes")
     public Object quote(@PathVariable("storeNo") String store, @RequestBody String body) {
-        var d = json.read(body, QuoteRequest.class);
         var c = context.buyer(store, "commerce:mall:purchase");
+        var d = json.read(body, QuoteRequest.class);
         return ok(offline.quote(c.actor(), new QuoteCommand(c.store(), d.lines(), d.currency()),d.collectionMethod()));
     }
 
@@ -48,8 +48,8 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
 
     @PostMapping("/biz/stores/{storeNo}/mall/offline/upgrade-quotes")
     public Object upgrade(@PathVariable("storeNo") String store, @RequestBody String body) {
-        var d = json.read(body, UpgradeRequest.class);
         var c = context.buyer(store, "commerce:mall:purchase");
+        var d = json.read(body, UpgradeRequest.class);
         return ok(offline.quoteUpgrade(c.actor(), new UpgradeCommand(c.store(), d.targetPlanVersionNo(),
                 d.operationNo(), d.expectedEntitlementVersion(), d.targetSkuVersionNo()), d.currency(),d.collectionMethod()));
     }
@@ -61,8 +61,8 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        json.read(body, EmptyRequest.class);
         var c = context.buyer(store, "commerce:mall:purchase");
+        json.read(body, EmptyRequest.class);
         return ok(offline.issue(c.actor(), new OrderQuery(c.store(), code(order))));
     }
 
@@ -78,8 +78,8 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        json.read(body, EmptyRequest.class);
         var c = context.buyer(store, "commerce:mall:purchase");
+        json.read(body, EmptyRequest.class);
         return ok(
                 offline.reserveEvidence(
                         c.actor(), new OrderQuery(c.store(), code(order)), "BUYER_RECEIPT"));
@@ -123,8 +123,8 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        var d = json.read(body, ClaimRequest.class);
         var c = context.buyer(store, "commerce:mall:purchase");
+        var d = json.read(body, ClaimRequest.class);
         return ok(
                 offline.submit(
                         c.actor(),

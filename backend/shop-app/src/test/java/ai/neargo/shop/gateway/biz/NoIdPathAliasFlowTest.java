@@ -1,0 +1,200 @@
+package ai.neargo.shop.gateway.biz;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import ai.neargo.commerce.api.common.CommerceModel;
+import ai.neargo.commerce.api.foundation.FoundationQueryFacade;
+import ai.neargo.shop.common.OtpStore;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * TDD-pocket接口路径对齐 §5：新模型门店上新旧路径结果一致、准入一致。
+ *
+ * <p>{@code webAppContextSetup} 不装 {@code FilterRegistrationBean} 的过滤器，这里显式把别名过滤器排在安全链前面。
+ */
+@SpringBootTest(
+        properties = {
+            "shop.auth.token-store=db",
+            "shop.pos-pin.pepper=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "shop.sms.stub=true",
+            "commerce.enabled=true",
+            "commerce.access.active-key-id=test",
+            "commerce.access.keys.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "spring.autoconfigure.exclude=ai.neargo.commerce.starter.CommercePersistenceAutoConfiguration,"
+                + "ai.neargo.commerce.starter.CommerceStoreRelinkAutoConfiguration,"
+                + "ai.neargo.common.security.SecurityAutoConfiguration,ai.neargo.common.security.SessionStoreAutoConfiguration,"
+                + "ai.neargo.common.data.DataAutoConfiguration"
+        })
+@ActiveProfiles("test")
+class NoIdPathAliasFlowTest {
+
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+    static class TestPersistence {
+        @org.springframework.context.annotation.Bean
+        ai.neargo.commerce.core.spi.CommerceUnitOfWork uow(
+                javax.sql.DataSource ds, org.springframework.transaction.PlatformTransactionManager manager) {
+            return new ai.neargo.commerce.persistence.JdbcCommerceUnitOfWork(ds, manager);
+        }
+    }
+
+    @Autowired WebApplicationContext context;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired OtpStore otp;
+    @Autowired NoIdPathAliasFilter aliases;
+    @MockitoBean FoundationQueryFacade foundation;
+    MockMvc mvc;
+
+    @BeforeEach
+    void setup() {
+        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(aliases).apply(springSecurity()).build();
+    }
+
+    // ------------------------------------------------------------------ fixture
+
+    private String login(String phone) throws Exception {
+        mvc.perform(post("/biz/auth/otp/send").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"" + phone + "\"}"));
+        var body = mvc.perform(post("/biz/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"grantType\":\"PHONE_OTP\",\"principal\":\"" + phone + "\",\"agreed\":true,"
+                                + "\"credential\":\"" + otp.peek(phone).orElseThrow() + "\"}"))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode env = json.readTree(body);
+        assertEquals(0, env.path("code").asInt(), body);
+        return env.path("data").path("token").asText();
+    }
+
+    /** 新模型（STORE_V1）门店的店主：准入按路由登记表放行，没登记的路径一律拒绝。回 {token, storeNo} */
+    private String[] newModelOwner(String phone) throws Exception {
+        String first = login(phone);
+        JsonNode profile = json.readTree(mvc.perform(post("/biz/merchant/quick-start")
+                        .header("Authorization", "Bearer " + first).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"storeName\":\"Alias shop\"}"))
+                .andReturn().getResponse().getContentAsString()).path("data");
+        String store = profile.path("currentStoreNo").asText();
+        assertFalse(store.isBlank(), profile.toString());
+        jdbc.update("update mch_store set commerce_model='STORE_V1', business_type_code='RETAIL' where store_no=?",
+                store);
+        return new String[] {login(phone), store};
+    }
+
+    private JsonNode call(String token, String store, MockHttpServletRequestBuilder req) throws Exception {
+        req.header("Authorization", "Bearer " + token);
+        if (store != null) req.header("X-Store-No", store);
+        return json.readTree(mvc.perform(req).andReturn().getResponse().getContentAsString());
+    }
+
+    private JsonNode ok(String token, String store, MockHttpServletRequestBuilder req) throws Exception {
+        JsonNode env = call(token, store, req);
+        assertEquals(0, env.path("code").asInt(-1), env.toString());
+        return env.path("data");
+    }
+
+    private static MockHttpServletRequestBuilder body(MockHttpServletRequestBuilder req, String content) {
+        return req.contentType(MediaType.APPLICATION_JSON).content(content);
+    }
+
+    @Test
+    void new_paths_behave_like_old_ones_on_a_new_model_store() throws Exception {
+        String[] o = newModelOwner("15965031001");
+        String[] other = newModelOwner("15965031002");
+
+        // 读：编号走查询串，与旧路径同一份数据
+        String member = ok(o[0], o[1], body(post("/biz/members"), "{\"phone\":\"15965031021\",\"remark\":\"甲\"}"))
+                .path("memberNo").asText();
+        JsonNode viaOld = ok(o[0], o[1], get("/biz/members/" + member));
+        JsonNode viaNew = ok(o[0], o[1], get("/biz/member").param("memberNo", member));
+        assertEquals(viaOld, viaNew);
+        assertNotEquals(0, call(other[0], other[1], get("/biz/member").param("memberNo", member)).path("code").asInt(),
+                "别家门店照旧看不到");
+
+        // 写：编号进 body；门店号不传取 X-Store-No 的那一类之外，body 其余字段原样到达
+        String clerk = ok(o[0], o[1], body(post("/biz/staff"), "{\"loginPhone\":\"15965031003\"}"))
+                .path("mchAccountNo").asText();
+        ok(o[0], o[1], body(post("/biz/staff/store"),
+                "{\"mchAccountNo\":\"" + clerk + "\",\"storeNo\":\"" + o[1] + "\",\"role\":\"CLERK\"}"));
+        JsonNode roster = ok(o[0], o[1], get("/biz/store/staff-roster")).path("staff");
+        boolean granted = false;
+        for (JsonNode s : roster) granted |= clerk.equals(s.path("staffId").asText()) && s.path("roles").toString().contains("CLERK");
+        assertTrue(granted, roster.toString());
+
+        // 别家门店的店主拿新路径改不了这名员工
+        assertNotEquals(0, call(other[0], other[1], body(post("/biz/staff/status"),
+                "{\"mchAccountNo\":\"" + clerk + "\",\"active\":false}")).path("code").asInt());
+        // 缺编号回 400
+        assertEquals(400, mvc.perform(get("/biz/member").header("Authorization", "Bearer " + o[0])
+                .header("X-Store-No", o[1])).andReturn().getResponse().getStatus());
+    }
+
+    @Test
+    void handheld_sync_endpoints_are_admitted_on_a_new_model_store() throws Exception {
+        String[] o = newModelOwner("15965031011");
+        var plan = new FoundationQueryFacade.Source("SRC1", "PURCHASE", "P1", "PV1", "PRO", "專業版", false,
+                1L, 1_900_000_000_000L, null, List.of());
+        when(foundation.subscription(any(), any())).thenReturn(new FoundationQueryFacade.Subscription(
+                o[1], CommerceModel.values()[0], 1L, null, plan, List.of(plan), 1_800_000_000_000L, null, true, null));
+        ok(o[0], o[1], get("/biz/store/plan-status"));
+        ok(o[0], o[1], get("/biz/store/staff-roster"));
+        ok(o[0], o[1], get("/biz/store/snapshots/members"));
+    }
+
+    /** 链路 review 修掉的缺陷（TDD-pocket接口路径对齐 §3）：空 body 不再默认成停用 / 清零，路径门店必须是当前门店 */
+    @Test
+    void review_fixes_reject_empty_bodies_and_foreign_store_paths() throws Exception {
+        String first = login("15965031031");
+        String a = json.readTree(mvc.perform(post("/biz/merchant/quick-start")
+                        .header("Authorization", "Bearer " + first).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"storeName\":\"Review A\"}"))
+                .andReturn().getResponse().getContentAsString()).path("data").path("currentStoreNo").asText();
+        String token = login("15965031031");
+        String b = ok(token, a, body(post("/biz/store/create"), "{\"name\":\"Review B\",\"address\":\"某某路 5 号\"}"))
+                .path("storeNo").asText();
+        int bad = ai.neargo.shop.common.ErrorCode.BAD_REQUEST.code();
+        int forbidden = ai.neargo.shop.common.ErrorCode.FORBIDDEN.code();
+
+        // {} 以前等于 active=false：停用员工并踢下线
+        String staff = ok(token, a, body(post("/biz/staff"), "{\"loginPhone\":\"15965031032\"}"))
+                .path("mchAccountNo").asText();
+        assertEquals(bad, call(token, a, body(post("/biz/staff/status"), "{\"mchAccountNo\":\"" + staff + "\"}"))
+                .path("code").asInt());
+        // 没带 stock 以前等于把库存设成 0
+        assertEquals(bad, call(token, a, body(post("/biz/goods/G-NONE/store-stock"), "{\"skuNo\":\"K1\"}"))
+                .path("code").asInt());
+        // 没带 onSale 以前等于下架；没带 archived 以前等于取消归档
+        assertEquals(bad, call(token, a, body(post("/biz/goods/toggle"), "{\"goodsNo\":\"G-NONE\"}")).path("code").asInt());
+        assertEquals(bad, call(token, a, body(post("/biz/my-spec-dim/archive"), "{\"dimNo\":\"D-NONE\"}"))
+                .path("code").asInt());
+        // 权限码按 X-Store-No=A 判，路径写 B 的线下销售记账要拒
+        assertEquals(forbidden, call(token, a, body(post("/biz/store/" + b + "/offline-sale"), "{\"lines\":[{\"skuNo\":\"K1\",\"qty\":1}]}"))
+                .path("code").asInt());
+
+        // 只授权到 A 店的店长看不到 B 店的货架类目
+        ok(token, a, body(post("/biz/staff/store"),
+                "{\"mchAccountNo\":\"" + staff + "\",\"storeNo\":\"" + a + "\",\"role\":\"MANAGER\"}"));
+        String manager = login("15965031032");
+        ok(manager, a, get("/biz/store/" + a + "/categories"));
+        assertNotEquals(0, call(manager, a, get("/biz/store/" + b + "/categories")).path("code").asInt());
+    }
+}

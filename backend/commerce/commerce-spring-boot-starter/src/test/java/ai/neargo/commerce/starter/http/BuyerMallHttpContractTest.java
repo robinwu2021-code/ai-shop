@@ -162,4 +162,58 @@ class BuyerMallHttpContractTest {
                         .getResponse()
                         .getStatus());
     }
+
+    /** 先认人再读体：没权限的调用方带一份坏请求体，拿到的是 403 而不是「请求有误」。 */
+    @Test
+    void unauthorizedBuyerWithBadBodyIsForbiddenBeforeParsing() throws Exception {
+        var context =
+                new MallHttpContextPort() {
+                    public ActorContext operator(String c) {
+                        throw new AssertionError();
+                    }
+
+                    public Buyer buyer(String no, String cap) {
+                        throw new MallException("FORBIDDEN");
+                    }
+
+                    public String payerReference(String c, String m) {
+                        throw new AssertionError();
+                    }
+                };
+        var envelope =
+                new MallHttpEnvelopePort() {
+                    public Object success(Object data) {
+                        throw new AssertionError();
+                    }
+
+                    public Failure failure(String code) {
+                        return "FORBIDDEN".equals(code)
+                                ? new Failure(403, Map.of("code", 10403))
+                                : new Failure(400, Map.of("code", 10400));
+                    }
+                };
+        var offline =
+                (ai.neargo.commerce.api.offline.OfflinePurchaseFacade)
+                        java.lang.reflect.Proxy.newProxyInstance(
+                                getClass().getClassLoader(),
+                                new Class[] {ai.neargo.commerce.api.offline.OfflinePurchaseFacade.class},
+                                (p, m, a) -> {
+                                    throw new AssertionError(m);
+                                });
+        var mvc =
+                MockMvcBuilders.standaloneSetup(
+                                new CommerceBuyerMallHttpController(null, null, null, null, context, envelope),
+                                new CommerceOfflineBuyerHttpController(offline, context, envelope))
+                        .build();
+        for (String route :
+                List.of("/biz/stores/S/mall/quotes", "/biz/stores/S/mall/offline/quotes")) {
+            assertEquals(
+                    403,
+                    mvc.perform(post(route).contentType("application/json").content("{not json"))
+                            .andReturn()
+                            .getResponse()
+                            .getStatus(),
+                    route);
+        }
+    }
 }

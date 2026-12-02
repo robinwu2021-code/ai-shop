@@ -34,8 +34,8 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
 
     @PostMapping("/quotes")
     public Object quote(@PathVariable("storeNo") String store, @RequestBody String body) {
-        var d = json.read(body, QuoteRequest.class);
         var c = context.buyer(store, "commerce:mall:purchase");
+        var d = json.read(body, QuoteRequest.class);
         return ok(mall.quote(c.actor(), new QuoteCommand(c.store(), d.lines(), d.currency())));
     }
 
@@ -47,8 +47,8 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
 
     @PostMapping("/upgrade-quotes")
     public Object upgrade(@PathVariable("storeNo") String store, @RequestBody String body) {
-        var d = json.read(body, UpgradeRequest.class);
         var c = context.buyer(store, "commerce:mall:purchase");
+        var d = json.read(body, UpgradeRequest.class);
         return ok(
                 mall.quoteUpgrade(
                         c.actor(),
@@ -65,8 +65,8 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
 
     @PostMapping("/orders")
     public Object place(@PathVariable("storeNo") String store, @RequestBody String body) {
-        var d = json.read(body, PlaceRequest.class);
         var c = context.buyer(store, "commerce:mall:purchase");
+        var d = json.read(body, PlaceRequest.class);
         return ok(
                 mall.placeOrder(
                         c.actor(),
@@ -108,8 +108,8 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        json.read(body, RefreshRequest.class);
         var c = context.buyer(store, "commerce:mall:read");
+        json.read(body, RefreshRequest.class);
         var query = new OrderQuery(c.store(), code(order));
         queries.order(c.actor(), query);
         if (payments == null) throw new MallException("PAYMENT_UNAVAILABLE");
@@ -124,8 +124,8 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        var d = json.read(body, CancelRequest.class);
         var c = context.buyer(store, "commerce:mall:purchase");
+        var d = json.read(body, CancelRequest.class);
         return ok(
                 mall.cancelOrder(
                         c.actor(),
@@ -140,8 +140,8 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        var d = json.read(body, PaymentRequest.class);
         var c = context.buyer(store, "commerce:mall:purchase");
+        var d = json.read(body, PaymentRequest.class);
         if (payments == null) throw new MallException("PAYMENT_UNAVAILABLE");
         return ok(
                 payments.startPayment(
@@ -162,8 +162,8 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        var d = json.read(body, RefundPreviewRequest.class);
         var c = context.buyer(store, "commerce:mall:refund:request");
+        var d = json.read(body, RefundPreviewRequest.class);
         if (refunds == null) throw new MallException("REFUND_UNAVAILABLE");
         return ok(
                 refunds.preview(
@@ -188,8 +188,8 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        var d = json.read(body, RefundRequest.class);
         var c = context.buyer(store, "commerce:mall:refund:request");
+        var d = json.read(body, RefundRequest.class);
         if (refunds == null) throw new MallException("REFUND_UNAVAILABLE");
         return ok(
                 refunds.request(

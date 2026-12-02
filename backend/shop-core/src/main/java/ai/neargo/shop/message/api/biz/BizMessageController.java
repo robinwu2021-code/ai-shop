@@ -13,6 +13,7 @@ import ai.neargo.shop.message.dto.MessageVOs.MessageVO;
 import ai.neargo.shop.message.entity.MsgMessage;
 import ai.neargo.shop.spi.trade.AfterSalePendingQueryPort;
 import org.springframework.context.annotation.Profile;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -73,6 +74,7 @@ public class BizMessageController {
                                String bizType, String bizNo, String storeNo, String entityNo,
                                boolean actionPending) { }
 
+    @PreAuthorize("@perm.merchantAccount()")
     @GetMapping("/biz/message")
     public List<BizMessageVO> messages() {
         List<MessageVO> messages = authorizedPayments(messageService.list(MsgMessage.RECEIVER_STAFF));
@@ -109,6 +111,7 @@ public class BizMessageController {
     }
 
     /** 未读角标。b-app 30s 轮询用，只给一个数。 */
+    @PreAuthorize("@perm.merchantAccount()")
     @GetMapping("/biz/message/unread-count")
     public long unreadCount() {
         var scopes = messageService.paymentUnreadScopes();
@@ -121,11 +124,13 @@ public class BizMessageController {
         return total - hidden;
     }
 
+    @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/message/{messageNo}/read")
     public List<MessageVO> read(@PathVariable String messageNo) {
         return authorizedPayments(messageService.markRead(MsgMessage.RECEIVER_STAFF, messageNo));
     }
 
+    @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/message/read-all")
     public List<MessageVO> readAll() {
         return authorizedPayments(messageService.markAllRead(MsgMessage.RECEIVER_STAFF));
@@ -136,6 +141,7 @@ public class BizMessageController {
      * 店主的商家账号与 C 端同一个 user_no，发送时按这个号查小程序 openid、扣这里攒的额度。
      * App 里调不起 {@code uni.requestSubscribeMessage}，根本不会走到这里。
      */
+    @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/message/subscribe")
     public void subscribe(@RequestBody SubscribeReq req) {
         messageService.subscribe(req.templateIds(), Boolean.TRUE.equals(req.accepted()));

@@ -543,6 +543,19 @@ class InventoryFlowTest {
     }
 
     @Test
+    @DisplayName("作废的盘点单不能再过账 —— 否则盈亏单照写、状态翻回 POSTED（TDD-pocket接口路径对齐 §3）")
+    void voidedCountCannotBePosted() {
+        Fixture f = fixture();
+        inbound.postDirectly(purchase(f, 2), "老板");
+        String countNo = counts.open(f.owner, f.location, List.of(f.item), "老板");
+        counts.fill(f.owner, countNo, List.of(new StockCountService.Filled(f.item, 5, InvEnums.Reason.CHECK)));   // 盘盈 3
+        counts.cancel(f.owner, countNo, "老板");
+
+        assertThatThrownBy(() -> counts.post(f.owner, countNo, "老板")).isInstanceOf(RuntimeException.class);
+        assertThat(onHand(f)).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("★★★ 出库不许把实存扣成负数 —— 错误停在录入处，不流进报表")
     void cannotGoNegative() {
         Fixture f = fixture();
@@ -616,6 +629,45 @@ class InventoryFlowTest {
         assertThat(query.ledger(f.owner, f.item, null, f.location, null, 50).entries()).hasSize(ledgerAfterFirst);
         assertThatThrownBy(() -> counts.adjustOneIdempotent(f.owner, f.location, f.item, 7,
                 InvEnums.Reason.CHECK, "Codex", "ALIGN-LINE-1")).isInstanceOf(BizException.class);
+    }
+
+    @Test
+    @DisplayName("弱网重试并发到达：盘点过账、调拨收货各只过账一次（TDD-库存过账并发与线下销售防重 AC1）")
+    void concurrentReceiveAndPostEachHappenOnce() throws Exception {
+        Fixture f = fixture();
+        inbound.postDirectly(purchase(f, 2), "老板");
+        String countNo = counts.open(f.owner, f.location, List.of(f.item), "老板");
+        counts.fill(f.owner, countNo, List.of(new StockCountService.Filled(f.item, 5, InvEnums.Reason.CHECK)));
+        twice(() -> counts.post(f.owner, countNo, "老板"));
+        assertThat(onHand(f)).as("盘盈 3 只记一次：2 → 5，不是 8").isEqualTo(5);
+
+        Fixture g = fixture();
+        String to = locations.createWarehouse(g.owner, "二店-" + g.seq, "老板");
+        inbound.postDirectly(purchase(g, 20), "老板");
+        String no = transfers.create(g.owner, g.location, to, List.of(new TransferService.Line(g.item, 8)), "老板");
+        transfers.ship(g.owner, no, null, null, null, "老板");
+        twice(() -> transfers.receive(g.owner, no, "老板"));
+        assertThat(locationOnHand(g.owner, to, g.item)).isEqualTo(8);
+        assertThat(locationOnHand(g.owner, locations.transitLocation(g.owner), g.item)).isZero();
+    }
+
+    /** 两个线程同时起跑执行同一个动作；任何一边抛错都算失败 */
+    private static void twice(Runnable action) throws Exception {
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < 2; i++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    action.run();
+                    return null;
+                }));
+            }
+            for (var future : futures) future.get(30, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

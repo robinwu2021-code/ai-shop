@@ -11,10 +11,12 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.InternalServiceResponses;
+import jakarta.validation.Valid;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -92,7 +94,7 @@ public class InternalBeautyBookingController {
         }));
     }
     @PostMapping("/internal/beauty/booking/previewAppointmentChange")
-    public ResponseEntity<?> previewAppointmentChange(@RequestBody
+    public ResponseEntity<?> previewAppointmentChange(@Valid @RequestBody
             BeautyBookingInternalApi.PreviewAppointmentChange request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return invoke(given, () -> DelegatedIdentityContext.call(request.identity(), () -> {
@@ -102,7 +104,8 @@ public class InternalBeautyBookingController {
         }));
     }
     @PostMapping("/internal/beauty/booking/changeAppointment")
-    public ResponseEntity<?> changeAppointment(@RequestBody BeautyBookingInternalApi.ChangeAppointment request,
+    public ResponseEntity<?> changeAppointment(@Valid @RequestBody
+            BeautyBookingInternalApi.ChangeAppointment request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return invoke(given, () -> DelegatedIdentityContext.call(request.identity(), () -> {
             if (!request.identity().actorNo().equals(request.actorNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
@@ -111,7 +114,8 @@ public class InternalBeautyBookingController {
         }));
     }
     @PostMapping("/internal/beauty/booking/cancelAppointment")
-    public ResponseEntity<?> cancelAppointment(@RequestBody BeautyBookingInternalApi.CancelAppointment request,
+    public ResponseEntity<?> cancelAppointment(@Valid @RequestBody
+            BeautyBookingInternalApi.CancelAppointment request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return invoke(given, () -> DelegatedIdentityContext.call(request.identity(), () -> {
             if (!request.identity().actorNo().equals(request.actorNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
@@ -120,7 +124,8 @@ public class InternalBeautyBookingController {
         }));
     }
     @PostMapping("/internal/beauty/booking/recordNoShow")
-    public ResponseEntity<?> recordNoShow(@RequestBody BeautyBookingInternalApi.RecordNoShow request,
+    public ResponseEntity<?> recordNoShow(@Valid @RequestBody
+            BeautyBookingInternalApi.RecordNoShow request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return invoke(given, () -> DelegatedIdentityContext.call(request.identity(), () -> {
             if (!request.identity().actorNo().equals(request.actorNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
@@ -171,7 +176,8 @@ public class InternalBeautyBookingController {
         }));
     }
     @PostMapping("/internal/beauty/booking/changeMyAppointment")
-    public ResponseEntity<?> changeMyAppointment(@RequestBody BeautyBookingInternalApi.ChangeMyAppointment request,
+    public ResponseEntity<?> changeMyAppointment(@Valid @RequestBody
+            BeautyBookingInternalApi.ChangeMyAppointment request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return invoke(given, () -> DelegatedIdentityContext.call(request.identity(), () -> {
             if (!request.identity().actorNo().equals(request.userNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
@@ -180,7 +186,8 @@ public class InternalBeautyBookingController {
         }));
     }
     @PostMapping("/internal/beauty/booking/cancelMyAppointment")
-    public ResponseEntity<?> cancelMyAppointment(@RequestBody BeautyBookingInternalApi.CancelMyAppointment request,
+    public ResponseEntity<?> cancelMyAppointment(@Valid @RequestBody
+            BeautyBookingInternalApi.CancelMyAppointment request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return invoke(given, () -> DelegatedIdentityContext.call(request.identity(), () -> {
             if (!request.identity().actorNo().equals(request.userNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
@@ -210,9 +217,9 @@ public class InternalBeautyBookingController {
         try { return InternalServiceResponses.invoke(token, given, operation); }
         catch (RuntimeException unavailable) { return ResponseEntity.status(503).build(); }
     }
-    /** Internal decode failures use real status codes even when the host has public HTTP200 error advice. */
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Void> malformedRequest(HttpMessageNotReadableException failure) {
+    /** Internal decode and shape failures use real status codes even when the host has public HTTP200 error advice. */
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentNotValidException.class})
+    public ResponseEntity<Void> malformedRequest(Exception failure) {
         return ResponseEntity.badRequest().build();
     }
 }

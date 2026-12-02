@@ -293,6 +293,41 @@ class StockSyncWritebackTest {
     }
 
     @Test
+    @DisplayName("线下卖出带同一个 Idempotency-Key 重试：只扣一次，回首次的单号（TDD-库存过账并发与线下销售防重 AC2）")
+    void sameKeyDeductsOnceAndReplaysTheDocNo() throws Exception {
+        Shop s = syncingShop();
+        postInbound(s, 10);
+        pump();
+        String sale = "{\"lines\":[{\"skuNo\":\"" + s.skuNo + "\",\"qty\":3}]}";
+        String first = ok(post("/biz/store/" + s.storeNo + "/offline-sale").header("Idempotency-Key", "SALE-K1")
+                .content(sale), s.token).get("docNo").asString();
+        String again = ok(post("/biz/store/" + s.storeNo + "/offline-sale").header("Idempotency-Key", "SALE-K1")
+                .content(sale), s.token).get("docNo").asString();
+        assertThat(again).isEqualTo(first);
+        assertThat(acl.stockAt(s.entityNo, s.storeNo, s.skuNo).onHand()).as("10 − 3，只扣一次").isEqualTo(7);
+
+        // 同一个键换了内容：拒，不当成新的一笔
+        JsonNode changed = json.readTree(send(post("/biz/store/" + s.storeNo + "/offline-sale")
+                .header("Idempotency-Key", "SALE-K1")
+                .content("{\"lines\":[{\"skuNo\":\"" + s.skuNo + "\",\"qty\":4}]}"), s.token));
+        assertThat(changed.get("code").asInt()).isEqualTo(ai.neargo.shop.common.ErrorCode.CONFLICT.code());
+        assertThat(acl.stockAt(s.entityNo, s.storeNo, s.skuNo).onHand()).isEqualTo(7);
+    }
+
+    @Test
+    @DisplayName("线下卖出有一行不合法就整单拒收，不再丢掉那一行照样过账（TDD-库存过账并发与线下销售防重 AC3）")
+    void invalidLineRejectsTheWholeSale() throws Exception {
+        Shop s = syncingShop();
+        postInbound(s, 10);
+        pump();
+        JsonNode env = json.readTree(send(post("/biz/store/" + s.storeNo + "/offline-sale").content(
+                "{\"lines\":[{\"skuNo\":\"" + s.skuNo + "\",\"qty\":3},{\"skuNo\":\"" + s.skuNo + "\",\"qty\":0}]}"),
+                s.token));
+        assertThat(env.get("code").asInt()).isEqualTo(ai.neargo.shop.common.ErrorCode.BAD_REQUEST.code());
+        assertThat(acl.stockAt(s.entityNo, s.storeNo, s.skuNo).onHand()).as("一件都没扣").isEqualTo(10);
+    }
+
+    @Test
     @DisplayName("★★★ 并发撤销同一笔线下卖出：只加回一次")
     void concurrentRevokeReturnsGoodsOnce() throws Exception {
         /*

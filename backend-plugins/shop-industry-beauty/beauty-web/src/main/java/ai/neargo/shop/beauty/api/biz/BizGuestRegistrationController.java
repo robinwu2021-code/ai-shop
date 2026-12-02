@@ -12,6 +12,9 @@ import ai.neargo.shop.beauty.service.GuestRegistrationService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
@@ -47,11 +50,11 @@ public class BizGuestRegistrationController {
     @PostMapping
     public GuestRegistrationVO registerGuest(
             @Valid @RequestBody RegisterGuestReq req,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireKey(idempotencyKey);
         return guestRegistrationService
                 .getObject()
                 .registerGuest(
@@ -65,14 +68,13 @@ public class BizGuestRegistrationController {
     /** Delegates CLAIM_GUEST without creating alternative business state or authority. */
     @PostMapping("/{guestNo}/claims")
     public GuestClaimVO claimGuest(
-            @PathVariable("guestNo") String guestNo,
+            @PathVariable("guestNo") @NotBlank @Size(max = 32) String guestNo,
             @Valid @RequestBody ClaimGuestReq req,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
-        BookingStoreScope.requireResourceNo(guestNo);
         BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireKey(idempotencyKey);
         return guestRegistrationService
                 .getObject()
                 .claimGuest(

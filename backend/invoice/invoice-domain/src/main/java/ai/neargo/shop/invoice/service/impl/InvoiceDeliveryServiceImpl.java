@@ -101,6 +101,11 @@ public class InvoiceDeliveryServiceImpl implements InvoiceDeliveryService {
     @Override
     public PageData<Delivery> list(Scope scope, String invoiceNo, int page, int size) {
         invoice(scope, invoiceNo, false);
+        return listOfCheckedInvoice(scope, invoiceNo, page, size);
+    }
+
+    @Override
+    public PageData<Delivery> listOfCheckedInvoice(Scope scope, String invoiceNo, int page, int size) {
         var slice = deliveries.selectPage(new Page<>(page, size), scoped(scope, invoiceNo).orderByDesc("id"));
         return PageData.of(slice.getRecords().stream().map(InvoiceDeliveryServiceImpl::view).toList(),
                 slice.getTotal(), slice.getCurrent(), slice.getSize());

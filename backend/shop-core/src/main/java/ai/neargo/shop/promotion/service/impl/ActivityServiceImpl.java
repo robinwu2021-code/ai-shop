@@ -632,10 +632,7 @@ public class ActivityServiceImpl implements ActivityService {
             // 已结束不可复活：ended_reason 会被覆盖，商家再也查不到当初为什么停
             throw BizException.of(ErrorCode.ACTIVITY_ENDED_IMMUTABLE);
         }
-        if (!PmtActivity.RUNNING.equals(status) && !PmtActivity.PAUSED.equals(status)
-                && !PmtActivity.ENDED.equals(status)) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
+        // status 取值由入口 StatusReq 约束（RUNNING/PAUSED/ENDED）
         a.setStatus(status);
         if (PmtActivity.ENDED.equals(status)) {
             a.setEndedReason(PmtActivity.ENDED_MANUAL);

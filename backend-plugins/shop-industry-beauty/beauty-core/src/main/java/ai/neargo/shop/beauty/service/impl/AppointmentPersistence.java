@@ -102,6 +102,12 @@ public final class AppointmentPersistence {
         return read(() -> roots.selectOne(Wrappers.<BtyAppointment>lambdaQuery()
                 .eq(BtyAppointment::getTenantNo, "MAIN").eq(BtyAppointment::getAppointmentNo, number)));
     }
+    /** 按主体与门店取预约：别的门店的预约与不存在的一样查不到。 */
+    public BtyAppointment root(String entity, String store, String number) {
+        return read(() -> roots.selectOne(Wrappers.<BtyAppointment>lambdaQuery()
+                .eq(BtyAppointment::getTenantNo, "MAIN").eq(BtyAppointment::getEntityNo, entity)
+                .eq(BtyAppointment::getStoreNo, store).eq(BtyAppointment::getAppointmentNo, number)));
+    }
     public BtyAppointment lock(BtyAppointment root) {
         return roots.selectScopedForUpdate(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo());
     }

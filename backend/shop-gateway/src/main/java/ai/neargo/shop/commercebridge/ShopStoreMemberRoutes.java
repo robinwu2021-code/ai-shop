@@ -79,6 +79,9 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET,POST", "/biz/store"),
             HostRoute.of("POST", "/biz/store/(?:announcement|announcement/recent/remove|scope-preview)"),
             HostRoute.of("GET", "/biz/store/(?:share-kit|poster|qrcode)"),
+            // 手持收银机离线同步（TDD-手持收银机离线同步-第一批）：方案状态、员工名册、四类门店快照
+            HostRoute.of("GET", "/biz/store/(?:plan-status|staff-roster)"),
+            HostRoute.storeless("GET", "/biz/store/snapshots/(?:members|beauty-services|beauty-products|dine-menu)"),
             HostRoute.of("POST", "/biz/store/(?:rename|status)"),
             // 方案（含试用）
             HostRoute.of("GET", "/biz/plan"),

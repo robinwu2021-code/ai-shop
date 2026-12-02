@@ -290,7 +290,14 @@ public final class FoodMappers {
         int replaceDraftRows(@Param("entity") String entity, @Param("combo") String combo);
     }
 
-    public interface DishMapper extends TradeTableMapper<FnbDish> { }
+    public interface DishMapper extends TradeTableMapper<FnbDish> {
+        /** 收银机菜单快照用：本主体全部菜品的商品号（含已删除，增量要回删除标记）。 */
+        @org.apache.ibatis.annotations.Select("SELECT goods_no FROM fnb_dish WHERE tenant_no=#{tenant} AND entity_no=#{entity}"
+                + " AND (#{includeDeleted} OR deleted=0) ORDER BY goods_no")
+        java.util.List<String> snapshotGoodsNos(@org.apache.ibatis.annotations.Param("tenant") String tenant,
+                @org.apache.ibatis.annotations.Param("entity") String entity,
+                @org.apache.ibatis.annotations.Param("includeDeleted") boolean includeDeleted);
+    }
 
     public interface TableTokenMapper extends BaseMapper<FnbTableToken> { }
 

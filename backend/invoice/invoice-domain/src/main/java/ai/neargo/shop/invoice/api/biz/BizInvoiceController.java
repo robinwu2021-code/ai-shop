@@ -15,10 +15,8 @@ import ai.neargo.shop.invoice.service.InvoiceService;
 import ai.neargo.shop.invoice.service.InvoiceTransmissionService;
 import ai.neargo.shop.spi.invoice.InvoicePort.Buyer;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -44,30 +42,21 @@ import ai.neargo.shop.invoice.dto.InvoiceDtos.RevokeReq;
 @RestController
 @Validated
 public class BizInvoiceController {
-    private static final Logger log = LoggerFactory.getLogger(BizInvoiceController.class);
-
     private final InvoiceService invoices;
     private final InvoiceTransmissionService transmissions;
-    /** 同步上传（发票模块 §25）：开立 / 作废 / 折让提交后当场送服务商，不等定时任务；失败留给重试 */
-    private final boolean syncUpload;
 
-    public BizInvoiceController(InvoiceService invoices, InvoiceTransmissionService transmissions,
-            @Value("${shop.invoice.transmission.sync:false}") boolean syncUpload) {
+    public BizInvoiceController(InvoiceService invoices, InvoiceTransmissionService transmissions) {
         this.invoices = invoices;
         this.transmissions = transmissions;
-        this.syncUpload = syncUpload;
     }
 
-    /** 业务动作已提交；同步上传失败只记日志，任务留在库里由重试补发，不影响已完成的开立 / 作废 */
-    private InvoiceVO uploaded(Scope scope, String invoiceNo) {
-        if (syncUpload) {
-            try {
-                transmissions.transmitNow(scope, invoiceNo);
-            } catch (RuntimeException e) {
-                log.warn("INVOICE_SYNC_UPLOAD_FAILED invoice={} error={}", invoiceNo, e.toString());
-            }
-        }
-        return invoices.get(scope, invoiceNo);
+    /**
+     * 业务动作已提交，{@code done} 是服务返回的结果；同步上传失败只记日志，任务留在库里由重试补发，
+     * 不影响已完成的开立 / 作废。只有真做了同步上传（上传状态可能已变）才重读一次。
+     */
+    private InvoiceVO uploaded(Scope scope, InvoiceVO done, String type) {
+        return transmissions.transmitAfterAction(scope, done.invoiceNo(), type)
+                ? invoices.get(scope, done.invoiceNo()) : done;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_ISSUE + "')")
@@ -78,7 +67,8 @@ public class BizInvoiceController {
         var buyer = b == null ? Buyer.consumer()
                 : new Buyer(b.taxId(), b.name(), b.carrierType(), b.carrierId(), b.donateCode());
         var receipt = invoices.issue(scope, req.sourceType(), req.sourceNo(), buyer);
-        return uploaded(scope, receipt.invoiceNo());
+        transmissions.transmitAfterAction(scope, receipt.invoiceNo(), "ISSUE");
+        return invoices.get(scope, receipt.invoiceNo());
     }
 
     /** 付款前记下买受人（载具 / 统编 / 捐赠）；主体打开自动开立时，付款成功即按它开票。 */
@@ -105,29 +95,29 @@ public class BizInvoiceController {
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_READ + "')")
     @GetMapping("/biz/invoices/{invoiceNo}")
-    public InvoiceVO get(@PathVariable String invoiceNo) {
+    public InvoiceVO get(@PathVariable @Size(max = 64) String invoiceNo) {
         return invoices.get(BizInvoiceScope.current(), invoiceNo);
     }
 
     /** 本张发票可模拟打印的打印件（发票打印模拟页用其 factRef 生成 PDF，不出纸、不建正式打印任务）。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_READ + "')")
     @GetMapping("/biz/invoices/{invoiceNo}/print-facts")
-    public List<InvoicePrintFactVO> printFacts(@PathVariable String invoiceNo) {
+    public List<InvoicePrintFactVO> printFacts(@PathVariable @Size(max = 64) String invoiceNo) {
         return invoices.printFacts(BizInvoiceScope.current(), invoiceNo);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_VOID + "')")
     @PostMapping("/biz/invoices/{invoiceNo}/void")
-    public InvoiceVO voidInvoice(@PathVariable String invoiceNo, @Valid @RequestBody VoidInvoiceReq req) {
+    public InvoiceVO voidInvoice(@PathVariable @Size(max = 64) String invoiceNo,
+            @Valid @RequestBody VoidInvoiceReq req) {
         var scope = BizInvoiceScope.current();
-        invoices.voidInvoice(scope, invoiceNo, req.reason());
-        return uploaded(scope, invoiceNo);
+        return uploaded(scope, invoices.voidInvoice(scope, invoiceNo, req.reason()), "VOID");
     }
 
     /** 注销（TDD-发票-注销与同号重开）：开错了的票撤回，完成后可用原号码重开。与作废同属处置类权限。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_VOID + "')")
     @PostMapping("/biz/invoices/{invoiceNo}/revocation")
-    public InvoiceVO revoke(@PathVariable String invoiceNo,
+    public InvoiceVO revoke(@PathVariable @Size(max = 64) String invoiceNo,
             @Valid @RequestBody RevokeReq req) {
         return invoices.revoke(BizInvoiceScope.current(), invoiceNo, req.reason());
     }
@@ -135,30 +125,29 @@ public class BizInvoiceController {
     /** 同号重开：已注销的票用原号码重开一张；买受人不传沿用原票。返回新票。重开即开立，要开票权限。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_ISSUE + "')")
     @PostMapping("/biz/invoices/{invoiceNo}/reissue")
-    public InvoiceVO reissue(@PathVariable String invoiceNo,
+    public InvoiceVO reissue(@PathVariable @Size(max = 64) String invoiceNo,
             @Valid @RequestBody(required = false) ReissueReq req) {
         var b = req == null ? null : req.buyer();
         var buyer = b == null ? null : new Buyer(b.taxId(), b.name(), b.carrierType(), b.carrierId(), b.donateCode());
         var scope = BizInvoiceScope.current();
-        var issued = invoices.reissue(scope, invoiceNo, buyer);
-        return uploaded(scope, issued.invoiceNo());
+        return uploaded(scope, invoices.reissue(scope, invoiceNo, buyer), "REISSUE");
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_VOID + "')")
     @PostMapping("/biz/invoices/{invoiceNo}/allowances")
-    public InvoiceVO allowance(@PathVariable String invoiceNo, @Valid @RequestBody AllowanceReq req) {
+    public InvoiceVO allowance(@PathVariable @Size(max = 64) String invoiceNo,
+            @Valid @RequestBody AllowanceReq req) {
         var scope = BizInvoiceScope.current();
-        invoices.allowance(scope, invoiceNo, req.amountMinor(), req.reason());
-        return uploaded(scope, invoiceNo);
+        return uploaded(scope, invoices.allowance(scope, invoiceNo, req.amountMinor(), req.reason()), "ALLOWANCE");
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_VOID + "')")
     @PostMapping("/biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void")
-    public InvoiceVO voidAllowance(@PathVariable String invoiceNo, @PathVariable String allowanceNo,
-            @Valid @RequestBody VoidInvoiceReq req) {
+    public InvoiceVO voidAllowance(@PathVariable @Size(max = 64) String invoiceNo,
+            @PathVariable @Size(max = 64) String allowanceNo, @Valid @RequestBody VoidInvoiceReq req) {
         var scope = BizInvoiceScope.current();
-        invoices.voidAllowance(scope, invoiceNo, allowanceNo, req.reason());
-        return uploaded(scope, invoiceNo);
+        return uploaded(scope, invoices.voidAllowance(scope, invoiceNo, allowanceNo, req.reason()),
+                "ALLOWANCE_VOID");
     }
 
     /**
@@ -167,7 +156,7 @@ public class BizInvoiceController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_ISSUE + "')")
     @PostMapping("/biz/invoices/{invoiceNo}/provider-checks")
-    public ProviderCheckVO checkWithProvider(@PathVariable String invoiceNo) {
+    public ProviderCheckVO checkWithProvider(@PathVariable @Size(max = 64) String invoiceNo) {
         return transmissions.checkWithProvider(BizInvoiceScope.current(), invoiceNo);
     }
 
@@ -177,10 +166,9 @@ public class BizInvoiceController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_ISSUE + "')")
     @PostMapping("/biz/invoices/{invoiceNo}/retransmissions")
-    public InvoiceVO retransmit(@PathVariable String invoiceNo) {
+    public InvoiceVO retransmit(@PathVariable @Size(max = 64) String invoiceNo) {
         var scope = BizInvoiceScope.current();
-        invoices.get(scope, invoiceNo);   // 门店范围校验：不是本店的票直接 404
-        transmissions.retry(scope, invoiceNo);
+        transmissions.retry(scope, invoiceNo);   // 不是本店的票 retry 里直接 404
         return invoices.get(scope, invoiceNo);
     }
 }

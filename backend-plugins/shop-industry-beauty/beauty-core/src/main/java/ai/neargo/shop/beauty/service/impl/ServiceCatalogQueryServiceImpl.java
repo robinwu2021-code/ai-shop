@@ -73,15 +73,13 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
     @Override
     public ServiceDetailVO getService(String entityNo, String currentStoreNo, String actorNo,
             String skuNo, ServiceDetailQuery query) {
-        if (entityNo == null || entityNo.isBlank() || currentStoreNo == null || currentStoreNo.isBlank()
-                || actorNo == null || actorNo.isBlank() || query == null
-                || !currentStoreNo.equals(query.storeNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
+        // 主体、门店、操作人与查询已由接入边界给出（当前上下文或内部协议记录），这里只核对门店一致
+        if (!currentStoreNo.equals(query.storeNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
         return detail(entityNo, currentStoreNo, skuNo, query);
     }
 
     private ServiceDetailVO detail(String entity, String storeNo, String skuNo, ServiceDetailQuery query) {
         outsideTransaction();
-        if (query == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         new ServiceCatalogFactsInternalApi.ServiceLookup(query.storeNo(), skuNo);
         var product = facts.getObject().service(query.storeNo(), skuNo);
         if (product == null) { throw BizException.of(ErrorCode.NOT_FOUND); }

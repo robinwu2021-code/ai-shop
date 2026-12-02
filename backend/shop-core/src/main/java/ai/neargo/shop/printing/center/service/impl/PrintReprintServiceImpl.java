@@ -126,9 +126,6 @@ public class PrintReprintServiceImpl implements PrintReprintService {
                         && refs.size() <= 50
                         && refs.stream().map(JobRevision::jobNo).distinct().count() == refs.size(),
                 "print.copyLimit");
-        require(
-                reason != null && !reason.isBlank() && reason.length() <= 60,
-                "print.reasonRequired");
         var scope = scope(a);
         var batchByRequest = new LinkedHashMap<String, PrnBatch>();
         var created = new ArrayList<String>();

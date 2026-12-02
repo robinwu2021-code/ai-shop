@@ -631,10 +631,7 @@ public class PmtCouponServiceImpl implements CouponService {
     }
 
     private CouponVO setStatusScoped(String entityNo, String couponNo, String status) {
-        if (!PmtCoupon.ACTIVE.equals(status) && !PmtCoupon.PAUSED.equals(status)
-                && !PmtCoupon.ENDED.equals(status)) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
+        // status 取值由入口 StatusReq 约束（ACTIVE/PAUSED/ENDED）
         PmtCoupon c = require(entityNo, couponNo);
         if (c.getEntityNo() != null) ownershipWrites.lockEntityAndCheck("MAIN", c.getEntityNo());
         sourceFence.requireWritable(c.getTenantNo(), SourceSystem.PMT, c.getCouponNo(), false);
@@ -662,6 +659,7 @@ public class PmtCouponServiceImpl implements CouponService {
     private CouponIssueVO issueScoped(String entityNo, String couponNo, String segmentNo,
             List<MemberQueryPort.AudienceItem> audiences, String operatorNo, String requestKey, boolean reachableOnly) {
         String hash = requestHash(entityNo, couponNo, segmentNo, audiences, operatorNo, requestKey, reachableOnly);
+        // 预检必须留在受众解析之前：回放与不可发放要在解析人群、按人数预留单号之前返回；锁内 issueNumbered 再按当前事实判一次
         CouponIssueVO replay = documentNumbers.transaction(Map.of(), () -> {
             PmtCoupon candidate = require(entityNo, couponNo);
             if (candidate.getEntityNo() != null) ownershipWrites.lockEntityAndCheck("MAIN", candidate.getEntityNo());

@@ -1,6 +1,7 @@
 package ai.neargo.shop.beauty.api.mp;
 
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.beauty.api.biz.BookingStoreScope;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyWebEnabled;
 import ai.neargo.shop.beauty.dto.MyArrivalVO;
 import ai.neargo.shop.beauty.dto.MyCheckInReq;
@@ -9,6 +10,8 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
@@ -41,9 +44,9 @@ public class MpReceptionController {
     @PostMapping
     public MyArrivalVO checkInMyAppointment(
             @Valid @RequestBody MyCheckInReq req,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey) {
         requireConsumer();
-        requireKey(idempotencyKey);
         return receptionService
                 .getObject()
                 .checkInMyAppointment(SecurityUtils.currentUserNo(), req, idempotencyKey);
@@ -55,12 +58,6 @@ public class MpReceptionController {
                 || !"CONSUMER".equals(user.realm().name())
                 || !"USR".equals(user.subjectKind().name())) {
             throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-    }
-
-    private void requireKey(String key) {
-        if (key == null || key.isBlank() || key.length() > 128 || !key.equals(key.strip())) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
         }
     }
 }

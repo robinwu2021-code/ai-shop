@@ -311,6 +311,20 @@ class BizDashboardAndReviewFlowTest {
                 .andExpect(jsonPath("$.code").value(10404));
     }
 
+    @Test
+    @DisplayName("活动 / 券启停：status 缺失或不在取值内按入参拒（10400）")
+    void activityAndCouponStatusMustBeKnown() throws Exception {
+        String token = merchant("18600143006", "营销测试·启停入参");
+        for (String[] r : new String[][] {
+                {"/biz/activities/NO-SUCH/status", "{}"}, {"/biz/activities/NO-SUCH/status", "{\"status\":\"ACTIVE\"}"},
+                {"/biz/coupons/NO-SUCH/status", "{}"}, {"/biz/coupons/NO-SUCH/status", "{\"status\":\"RUNNING\"}"}}) {
+            mvc().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(r[0])
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON).content(r[1]))
+                    .andExpect(jsonPath("$.code").value(10400));
+        }
+    }
+
     // ---------------------------------------------------------------- 商家团（D11）
 
     @Test

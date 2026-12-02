@@ -169,7 +169,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     @Override
     public OrderVO detail(String merchantNo, String storeNo, String subOrderNo) {
-        OrdSubOrder sub = require(merchantNo, storeNo, subOrderNo);
+        return detailOf(require(merchantNo, storeNo, subOrderNo));
+    }
+
+    /** 已读到、已判过归属的子单拼详情 —— 完整详情复用它，不再读第二遍 */
+    private OrderVO detailOf(OrdSubOrder sub) {
         // 已取消 / 已退款：券与积分的去向（P3）—— 商家客服接到「我的券呢」时要看得到
         // 优惠明细（批 3 · B8）：此前 B 端详情只有应付，商家看不到这单减了什么、谁出的钱
         return toVO(sub)
@@ -194,8 +198,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     @Override
     public MerchantOrderFullVO full(String merchantNo, String storeNo, String subOrderNo) {
-        OrderVO order = detail(merchantNo, storeNo, subOrderNo);
         OrdSubOrder sub = require(merchantNo, storeNo, subOrderNo);
+        OrderVO order = detailOf(sub);
         OrdOrder main = DataScopeContext.executeWithoutScope(() -> orderMapper.selectOne(
                 Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, sub.getOrderNo()).last("limit 1")));
         String currency = main == null || main.getCurrency() == null ? "CNY" : main.getCurrency();

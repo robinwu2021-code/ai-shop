@@ -87,6 +87,8 @@ class StoreCategoryFlowTest {
 
         // 整份替换成空 = 把 CAT210 撤掉
         assertThat(codeOf(replace(token, storeNo, "{\"items\":[]}"))).isEqualTo(80008);
+        // 类目号缺失是入参错误（StoreCategoryItemReq 约束），统一 10400，且不动货架
+        assertThat(codeOf(replace(token, storeNo, "{\"items\":[{\"displayName\":\"x\"}]}"))).isEqualTo(10400);
 
         // 撤不掉，货架还在
         assertThat(categories(token, storeNo)).hasSize(1);

@@ -18,6 +18,9 @@ import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
@@ -61,11 +64,11 @@ public class BizWorkOrderController {
     @PostMapping
     public WorkOrderVO openWorkOrder(
             @Valid @RequestBody OpenWorkOrderReq req,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireKey(idempotencyKey);
         BookingStoreScope.requireBodyStore(req.storeNo());
         return workOrderService
                 .getObject()
@@ -80,10 +83,9 @@ public class BizWorkOrderController {
     /** Delegates GET_WORK_ORDER without creating alternative business state or authority. */
     @GetMapping("/{workOrderNo}")
     public WorkOrderDetailVO getWorkOrder(
-            @PathVariable("workOrderNo") String workOrderNo,
+            @PathVariable("workOrderNo") @NotBlank @Size(max = 32) String workOrderNo,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
-        BookingStoreScope.requireResourceNo(workOrderNo);
         BookingStoreScope.require(directories, requestedStore);
         return workOrderService
                 .getObject()
@@ -97,14 +99,13 @@ public class BizWorkOrderController {
     /** Delegates SUBMIT_SERVICES without creating alternative business state or authority. */
     @PostMapping("/{workOrderNo}/service-submissions")
     public ServiceSubmissionVO submitServices(
-            @PathVariable("workOrderNo") String workOrderNo,
+            @PathVariable("workOrderNo") @NotBlank @Size(max = 32) String workOrderNo,
             @Valid @RequestBody SubmitServicesReq req,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
-        BookingStoreScope.requireResourceNo(workOrderNo);
         BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireKey(idempotencyKey);
         return workOrderService
                 .getObject()
                 .submitServices(
@@ -119,16 +120,14 @@ public class BizWorkOrderController {
     /** Prepares original quantity and stock only; actual resource execution remains unavailable. */
     @PostMapping("/{workOrderNo}/tasks/{taskNo}/preparations")
     public ServiceTaskPreparationVO prepareTask(
-            @PathVariable("workOrderNo") String workOrderNo,
-            @PathVariable("taskNo") String taskNo,
+            @PathVariable("workOrderNo") @NotBlank @Size(max = 32) String workOrderNo,
+            @PathVariable("taskNo") @NotBlank @Size(max = 32) String taskNo,
             @Valid @RequestBody PrepareServiceTaskReq req,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
-        BookingStoreScope.requireResourceNo(workOrderNo);
-        BookingStoreScope.requireResourceNo(taskNo);
         BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireKey(idempotencyKey);
         return taskPreparations
                 .getObject()
                 .prepareTask(
@@ -144,10 +143,9 @@ public class BizWorkOrderController {
     /** Delegates GET_BILL without creating alternative business state or authority. */
     @GetMapping("/{workOrderNo}/bill")
     public WorkOrderBillVO getBill(
-            @PathVariable("workOrderNo") String workOrderNo,
+            @PathVariable("workOrderNo") @NotBlank @Size(max = 32) String workOrderNo,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
-        BookingStoreScope.requireResourceNo(workOrderNo);
         BookingStoreScope.require(directories, requestedStore);
         return workOrderService
                 .getObject()

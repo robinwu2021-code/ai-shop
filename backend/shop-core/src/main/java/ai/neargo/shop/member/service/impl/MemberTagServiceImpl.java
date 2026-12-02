@@ -84,10 +84,8 @@ public class MemberTagServiceImpl implements MemberTagService {
     @Override
     @Transactional
     public TagVO create(String entityNo, String name, String operatorNo) {
-        String n = name == null ? "" : name.trim();
-        if (n.isEmpty() || n.length() > 32) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
+        // 非空与长度由入口 TagEditReq（Create 组）约束
+        String n = name.trim();
         MbrTag exist = byName(entityNo, n);
         if (exist != null) {
             /*

@@ -236,10 +236,15 @@ public class TransferServiceImpl implements TransferService {
         return v == null || v.isBlank() ? null : v;
     }
 
+    /**
+     * 加锁读单头。调用方全是改状态的方法（发货、作废、收货）：并发重试时后到的等先到的提交，
+     * 读到新状态再走幂等分支 —— 否则两边都读到 SHIPPED，各写一套在途出 / 目标入。
+     */
     private InvTransferOrder mine(String ownerId, String transferNo) {
         InvTransferOrder head = transferMapper.selectOne(Wrappers.<InvTransferOrder>lambdaQuery()
                 .eq(InvTransferOrder::getOwnerId, ownerId)
-                .eq(InvTransferOrder::getTransferNo, transferNo));
+                .eq(InvTransferOrder::getTransferNo, transferNo)
+                .last("FOR UPDATE"));
         if (head == null) {
             throw InventoryException.of(InventoryError.NOT_FOUND);
         }

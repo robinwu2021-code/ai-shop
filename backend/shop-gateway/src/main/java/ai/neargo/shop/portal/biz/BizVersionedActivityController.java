@@ -17,6 +17,7 @@ import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
@@ -95,6 +96,7 @@ public class BizVersionedActivityController {
         }
     }
     public record PublishRequest(@NotNull @PositiveOrZero Long expectedRevision) { }
-    public record StatusRequest(@NotNull @PositiveOrZero Long expectedRevision, @NotBlank String status,
+    public record StatusRequest(@NotNull @PositiveOrZero Long expectedRevision,
+                                @NotBlank @Pattern(regexp = "RUNNING|PAUSED|ENDED") String status,
                                 @NotBlank @Size(max = 500) String reason) { }
 }

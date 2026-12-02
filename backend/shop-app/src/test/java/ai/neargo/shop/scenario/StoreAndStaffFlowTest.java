@@ -302,6 +302,13 @@ class StoreAndStaffFlowTest {
         revoke(token, staff, storeA, "MANAGER");
         assertThat(rolesOf(token, staff, storeA)).isEmpty();
         assertThat(rolesOf(token, staff, storeB)).containsExactly("CLERK");
+
+        // 不带角色是入参错误：由 GrantReq 的约束挡，统一 10400
+        mvc().perform(post("/biz/staff/" + staff + "/store").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"storeNo\":\"" + storeA + "\"}"))
+                .andExpect(jsonPath("$.code").value(10400));
+        assertThat(rolesOf(token, staff, storeA)).isEmpty();
     }
 
     @Test

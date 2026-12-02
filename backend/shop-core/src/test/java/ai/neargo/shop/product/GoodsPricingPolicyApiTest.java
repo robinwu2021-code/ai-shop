@@ -58,11 +58,17 @@ class GoodsPricingPolicyApiTest {
         BizContext.set(new BizContext("E", Set.of(), Set.of(), Set.of("S"), "S", owner,
                 Map.of(), Map.of("S", Set.of(permission))));
     }
+    /** TDD-pocket接口权限与作用域收口 AC3/AC4：读仍是 biz:stock（店员要看课税别），写要税配置码且只给属主。 */
     @Test void stockReadersCannotChangeTaxClassificationWithoutMerchantOwnership() {
         merchant(false, BizPerms.STOCK); api.get("G", "A");
         verify(service).get(any(), eq("G"), eq("A"));
         assertThatThrownBy(() -> api.save("G", "A", new SaveReq(0, true, TaxClass.STANDARD), "K"))
+                .isInstanceOf(AccessDeniedException.class);
+        merchant(false, BizPerms.PRICING_TAX_UPDATE);
+        assertThatThrownBy(() -> api.save("G", "A", new SaveReq(0, true, TaxClass.STANDARD), "K"))
                 .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> api.get("G", "A")).isInstanceOf(AccessDeniedException.class);
+        verify(service, org.mockito.Mockito.never()).save(any(), any(), any(), any(), any());
     }
     @Test void noPermissionAndChangedStoreOwnershipCannotReachProductService() {
         merchant(false, "OTHER");

@@ -11,6 +11,9 @@ import ai.neargo.shop.promotion.dto.ActivityVOs.ConflictVO;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.service.ActivityService;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -81,7 +84,7 @@ public class BizActivityController {
     /** 启停。**已结束的不能复活** —— ended_reason 被覆盖就再也查不到当初为什么停 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PutMapping(value = "/biz/activities/{activityNo}/status", params = "model!=unified")
-    public ActivityVO setStatus(@PathVariable String activityNo, @RequestBody StatusReq req) {
+    public ActivityVO setStatus(@PathVariable String activityNo, @RequestBody @Valid StatusReq req) {
         return activityService.setStatus(BizContext.requireMerchantNo(), activityNo, req.status());
     }
 
@@ -97,7 +100,7 @@ public class BizActivityController {
         return activityService.conflicts(BizContext.requireMerchantNo(), req.goodsNos());
     }
 
-    public record StatusReq(String status) {
+    public record StatusReq(@NotBlank @Pattern(regexp = "RUNNING|PAUSED|ENDED") String status) {
     }
 
     public record ConflictReq(List<String> goodsNos) {

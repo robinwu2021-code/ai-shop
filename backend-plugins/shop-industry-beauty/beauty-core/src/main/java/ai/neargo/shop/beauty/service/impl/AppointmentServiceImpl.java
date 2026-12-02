@@ -306,9 +306,10 @@ public final class AppointmentServiceImpl implements AppointmentService {
                 current == null ? null : current.getArrangementRevision());
     }
     private BtyAppointment merchantRoot(String entity, String store, String actor, String number, boolean write) {
-        access.merchant(entity, store, actor, write); var root = owned(number, write);
-        if (!entity.equals(root.getEntityNo()) || !store.equals(root.getStoreNo())) { throw
-                BizException.of(ErrorCode.FORBIDDEN); }
+        // 权限只查一次；按主体+门店取单，别的门店的预约与不存在的一样回 404
+        access.merchant(entity, store, actor, write);
+        var root = db.root(entity, store, number);
+        if (root == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         return root;
     }
     private BtyAppointment owned(String number, boolean write) {

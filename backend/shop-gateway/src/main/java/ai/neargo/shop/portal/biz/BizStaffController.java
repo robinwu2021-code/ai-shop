@@ -75,11 +75,11 @@ public class BizStaffController {
      * 现在长得一样是巧合 —— 共用的话，将来门店停业要加一个「停业公告」字段，
      * 就会顺手加到员工停用的请求体上。
      */
-    public record StatusReq(Boolean active) {
+    public record StatusReq(@jakarta.validation.constraints.NotNull Boolean active) {
     }
 
     /** 新路径（09-API设计 §0.6）的员工号在请求体里 */
-    public record StaffStatusReq(@jakarta.validation.constraints.NotBlank String mchAccountNo, Boolean active) {
+    public record StaffStatusReq(@jakarta.validation.constraints.NotBlank String mchAccountNo, @jakarta.validation.constraints.NotNull Boolean active) {
     }
 
     // ---------------------------------------------------------------- 员工与授权（B-11.10）
@@ -120,9 +120,9 @@ public class BizStaffController {
     @Deprecated
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/staff/{mchAccountNo}/status")
-    public StaffVO legacySetStaffStatus(@PathVariable String mchAccountNo, @RequestBody StatusReq req) {
-        return staffService.setStatus(BizContext.requireMerchantNo(), mchAccountNo,
-                Boolean.TRUE.equals(req.active()));
+    public StaffVO legacySetStaffStatus(@PathVariable String mchAccountNo,
+                                  @RequestBody @jakarta.validation.Valid StatusReq req) {
+        return staffService.setStatus(BizContext.requireMerchantNo(), mchAccountNo, req.active());
     }
 
     /**
@@ -182,7 +182,8 @@ public class BizStaffController {
     @Deprecated
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/staff/{mchAccountNo}/store")
-    public StaffVO legacyGrantStore(@PathVariable String mchAccountNo, @RequestBody GrantReq req) {
+    public StaffVO legacyGrantStore(@PathVariable String mchAccountNo,
+                             @RequestBody @jakarta.validation.Valid GrantReq req) {
         return staffService.grantStore(BizContext.requireMerchantNo(), mchAccountNo,
                 req.storeNo(), req.role(), req.granted() == null || req.granted());
     }
@@ -255,7 +256,7 @@ public class BizStaffController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/roles")
-    public RoleVO createRole(@RequestBody RoleReq req) {
+    public RoleVO createRole(@RequestBody @jakarta.validation.Valid RoleReq req) {
         return roleService.create(BizContext.requireMerchantNo(), req.name(), req.perms());
     }
 
@@ -275,7 +276,7 @@ public class BizStaffController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/role/{roleCode}")
     public RoleVO legacyUpdateRole(@PathVariable String roleCode,
-                                   @RequestBody RoleReq req) {
+                             @RequestBody @jakarta.validation.Valid RoleReq req) {
         return roleService.update(BizContext.requireMerchantNo(), roleCode,
                 req.name(), req.perms());
     }
@@ -299,11 +300,11 @@ public class BizStaffController {
     }
 
     /** @param perms 权限码。不含 {@code biz:store:admin} —— 见 {@link #createRole} */
-    public record RoleReq(String name, List<String> perms) {
+    public record RoleReq(@jakarta.validation.constraints.NotBlank String name, List<String> perms) {
     }
 
     /** 改角色：角色码在请求体里（09-API设计 §0.6） */
-    public record RoleUpdateReq(@jakarta.validation.constraints.NotBlank String roleCode, String name, List<String> perms) {
+    public record RoleUpdateReq(@jakarta.validation.constraints.NotBlank String roleCode, @jakarta.validation.constraints.NotBlank String name, List<String> perms) {
     }
 
     /** 删角色：只带角色码 */
@@ -322,11 +323,14 @@ public class BizStaffController {
         }
     }
 
-    public record GrantReq(String storeNo, String role, Boolean granted) {
+    public record GrantReq(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 64) String storeNo,
+                           @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 32) String role,
+                           Boolean granted) {
     }
 
     /** 逐店授权：员工号在请求体里（09-API设计 §0.6） */
     public record StaffGrantReq(@jakarta.validation.constraints.NotBlank String mchAccountNo,
-                                String storeNo, String role, Boolean granted) {
+                                @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 64) String storeNo,
+                                @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 32) String role, Boolean granted) {
     }
 }

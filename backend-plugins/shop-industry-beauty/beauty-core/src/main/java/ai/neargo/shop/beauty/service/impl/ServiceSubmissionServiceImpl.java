@@ -260,13 +260,11 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             String workOrder,
             SubmitServicesReq req,
             String key) {
-        if (req == null) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
+        // 请求体与幂等键的形状已在接入边界校验（公开端点注解、内部协议记录），这里不再重复
         var user = access.authorize(entity, store, actor, true, preparing(req.source().mode()));
         var root = query.root(entity, store, workOrder);
         String action = req.additions().isEmpty() ? "SUBMIT_SOURCE" : "ADD_SOURCE";
-        String keyHash = IdempotencyScope.requestHash(IdempotencyScope.requireKey(key));
+        String keyHash = IdempotencyScope.requestHash(key);
         String namespace =
                 IdempotencyScope.requestHash(
                         manual(req.source().mode())

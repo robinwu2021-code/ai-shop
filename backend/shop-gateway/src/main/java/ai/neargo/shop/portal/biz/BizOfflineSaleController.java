@@ -3,6 +3,8 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.inventory.config.ConditionalOnInventory;
 import ai.neargo.shop.invbridge.OfflineSaleService;
 import ai.neargo.shop.invbridge.StockSyncAppService;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,6 +31,7 @@ import java.util.List;
 @Profile("api")
 @ConditionalOnInventory
 @RestController
+@org.springframework.validation.annotation.Validated
 public class BizOfflineSaleController {
 
     private final OfflineSaleService service;
@@ -41,6 +45,8 @@ public class BizOfflineSaleController {
     /** 门店属于本主体（不是就 404），且这个人被授权到了这家店（不是就 403）—— 只管 A 店的店员记不了 B 店的账 */
     private String entity(String storeNo) {
         String entityNo = BizContext.requireMerchantNo();
+        // 权限码按 X-Store-No 那家店判；路径里的门店必须就是它，否则 A 店的 biz:stock 能记 B 店的账
+        if (!storeNo.equals(BizContext.requireStoreNo())) throw BizException.of(ErrorCode.FORBIDDEN);
         stores.requireStore(entityNo, storeNo);
         BizContext.requireStoreAccess(storeNo);
         return entityNo;
@@ -56,9 +62,12 @@ public class BizOfflineSaleController {
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PostMapping("/biz/store/{storeNo}/offline-sale")
-    public SaleResult sell(@PathVariable String storeNo, @RequestBody SaleReq req) {
+    public SaleResult sell(@PathVariable String storeNo,
+                           @RequestHeader(value = "Idempotency-Key", required = false)
+                           @jakarta.validation.constraints.Size(max = 64) String idempotencyKey,
+                           @RequestBody @jakarta.validation.Valid SaleReq req) {
         return new SaleResult(service.sell(entity(storeNo), storeNo, req.lines(), req.remark(),
-                SecurityUtils.currentUserNo()));
+                SecurityUtils.currentUserNo(), idempotencyKey));
     }
 
     /** 撤销：开一张退回入库单，原单留着 */
@@ -68,7 +77,9 @@ public class BizOfflineSaleController {
         return new SaleResult(service.revoke(entity(storeNo), storeNo, docNo, SecurityUtils.currentUserNo()));
     }
 
-    public record SaleReq(List<OfflineSaleService.SaleLine> lines, String remark) {
+    /** 有一行不合法就整单拒收（缺 SKU、件数 ≤ 0）：以前静默丢掉那一行照样过账，账上少扣了也看不出来 */
+    public record SaleReq(@jakarta.validation.constraints.NotEmpty @jakarta.validation.Valid List<OfflineSaleService.SaleLine> lines,
+                          String remark) {
     }
 
     /** @param docNo 新开的那张单：卖出是出库单号，撤销是退回入库单号 */

@@ -25,6 +25,7 @@ import ai.neargo.shop.invoice.mapper.InvoiceMappers.TransmissionMapper;
 import ai.neargo.shop.invoice.service.InvoiceChannelService;
 import ai.neargo.shop.invoice.service.InvoiceTransmissionService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
@@ -75,12 +76,16 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
     private final InvoiceMapper invoices;
     private final InvoiceRegimes regimes;
     private final InvoiceTransmissionJournal journal;
+    /** 同步上传（发票模块 §25）：开立 / 作废 / 折让提交后当场送服务商，不等定时任务；失败留给重试 */
+    private final boolean syncUpload;
 
     private record AccountContext(IvcRegimeProfile profile, Long revision) {}
 
     public InvoiceTransmissionServiceImpl(TransmissionMapper transmissions, RegimeProfileMapper profiles,
             AllowanceMapper allowances, InvoiceProviderAccounts accounts, InvoiceGateways gateways,
-            InvoiceMapper invoices, InvoiceRegimes regimes, InvoiceTransmissionJournal journal) {
+            InvoiceMapper invoices, InvoiceRegimes regimes, InvoiceTransmissionJournal journal,
+            @Value("${shop.invoice.transmission.sync:false}") boolean syncUpload) {
+        this.syncUpload = syncUpload;
         this.transmissions = transmissions;
         this.profiles = profiles;
         this.allowances = allowances;
@@ -130,6 +135,19 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
             if (transmitOne(t, profileCache, scope.actorNo())) sent++;
         }
         return sent;
+    }
+
+    @Override
+    public boolean transmitAfterAction(Scope scope, String invoiceNo, String type) {
+        if (!syncUpload) return false;
+        try {
+            transmitNow(scope, invoiceNo);
+        } catch (RuntimeException e) {
+            // 异常信息可能带服务商原文，只记异常类名
+            log.warn("invoice.sync_upload_failed invoiceNo={} type={} error={}", invoiceNo, type,
+                    e.getClass().getSimpleName());
+        }
+        return true;
     }
 
     /** The committed claim fences this network attempt from stale workers and concurrent checks. */
@@ -187,6 +205,11 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
 
     @Override
     public int retry(Scope scope, String invoiceNo) {
+        // 门店范围校验：不是本店的票直接 404
+        if (invoices.selectCount(new QueryWrapper<IvcInvoice>().eq("tenant_no", scope.tenantNo())
+                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
+                .eq("invoice_no", invoiceNo)) == 0)
+            throw BizException.of(ErrorCode.INVOICE_NOT_FOUND);
         // 一张发票的全部上传任务：开立、作废，以及它的每张折让
         var refs = new ArrayList<String>();
         refs.add(invoiceNo);

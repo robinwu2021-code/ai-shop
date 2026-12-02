@@ -114,7 +114,6 @@ public class PersonnelServiceImpl implements PersonnelService {
     @Override
     public PageData<PersonnelVO> listPersonnel(String entity, String store, String actor, PersonnelQuery query) {
         identity(entity, store, actor);
-        if (query == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         if (query.storeNo() != null && !store.equals(query.storeNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
         return DataScopeContext.executeWithoutScope(() -> reads.execute(status -> BookingReadTables.read(() -> {
             scope(entity, store);
@@ -142,7 +141,6 @@ public class PersonnelServiceImpl implements PersonnelService {
     public PersonnelVO createPersonnel(String entity, String store, String actor, CreatePersonnelReq request,
             String key) {
         identity(entity, store, actor);
-        if (request == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         RuntimeException productFailure = productFailure(entity, store, request.assignment());
         return command(entity, store, actor, "CREATE", request, key, PersonnelVO.class, trusted -> {
             if (productFailure != null) { throw productFailure; }
@@ -166,8 +164,6 @@ public class PersonnelServiceImpl implements PersonnelService {
     public PersonnelAssignmentVO assignPersonnel(String entity, String store, String actor, String personnelNo,
             AssignPersonnelReq request, String key) {
         identity(entity, store, actor);
-        reference(personnelNo);
-        if (request == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         RuntimeException productFailure = productFailure(entity, store, request);
         return command(entity, store, actor, "ASSIGN:" + personnelNo, request, key,
                 PersonnelAssignmentVO.class, trusted -> {
@@ -193,8 +189,6 @@ public class PersonnelServiceImpl implements PersonnelService {
     public PersonnelAccountLinkVO linkPersonnelAccount(String entity, String store, String actor, String personnelNo,
             LinkPersonnelAccountReq request, String key) {
         identity(entity, store, actor);
-        reference(personnelNo);
-        if (request == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         return command(entity, store, actor, "ACCOUNT:" + personnelNo, request, key,
                 PersonnelAccountLinkVO.class, trusted -> {
                     var person = lock(trusted, personnelNo, request.expectedRevision());
@@ -231,8 +225,6 @@ public class PersonnelServiceImpl implements PersonnelService {
     public PersonnelChangeVO changePersonnelStatus(String entity, String store, String actor, String personnelNo,
             ChangePersonnelStatusReq request, String key) {
         identity(entity, store, actor);
-        reference(personnelNo);
-        if (request == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         return command(entity, store, actor, "STATUS:" + personnelNo, request, key,
                 PersonnelChangeVO.class, trusted -> {
             var person = lock(trusted, personnelNo, request.expectedRevision());
@@ -537,6 +529,7 @@ public class PersonnelServiceImpl implements PersonnelService {
                 .and(q -> q.isNull(MchPersonnelSkill::getValidTo).or().gt(MchPersonnelSkill::getValidTo, now())));
         if (assignmentCount > 200 || skillCount > 200) { throw BizException.of(ErrorCode.CONFLICT); }
     }
+    /** 主体、门店、操作人取自服务端上下文而非入参，这里守的是直接调本服务的路径；人员号与请求体由控制器入参校验 */
     private void identity(String entity, String store, String actor) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Personnel owner queries must start outside a caller transaction");

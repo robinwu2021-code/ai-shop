@@ -33,8 +33,9 @@ public class BizGoodsPricingPolicyController {
     public PolicyVO get(@PathVariable String goodsNo, @PathVariable String skuNo) {
         return service.get(access.context(false), goodsNo, skuNo);
     }
+    /** 读仍是 biz:stock：店长、店员看商品要看到课税别；写与商家税配置同码，方法里再限属主。 */
     @PutMapping("/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PRICING_TAX_UPDATE + "')")
     public PolicyVO save(@PathVariable String goodsNo, @PathVariable String skuNo, @Valid @RequestBody SaveReq request,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key) {
         return service.save(access.context(true), goodsNo, skuNo, request, key);

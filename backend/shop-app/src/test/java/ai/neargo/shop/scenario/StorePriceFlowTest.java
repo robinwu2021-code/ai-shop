@@ -103,6 +103,21 @@ class StorePriceFlowTest {
     }
 
     @Test
+    @DisplayName("负价、负库存由请求体约束拒绝（10400），不进服务")
+    void negativePriceAndStockAreRejected() throws Exception {
+        String biz = merchant("19609151009", "门店定价·负数");
+        for (String[] r : new String[][] {
+                {"/biz/goods/G-NO-SUCH/store-price", "{\"skuNo\":\"S1\",\"price\":-1}"},
+                {"/biz/goods/G-NO-SUCH/store-price", "{\"skuNo\":\"S1\",\"price\":100,\"originPrice\":-1}"},
+                {"/biz/goods/G-NO-SUCH/store-stock", "{\"skuNo\":\"S1\",\"stock\":-1}"},
+                {"/biz/goods/G-NO-SUCH/stock", "{\"skuNo\":\"S1\",\"stock\":-1}"}}) {
+            mvc().perform(post(r[0]).header("Authorization", "Bearer " + biz)
+                            .contentType(MediaType.APPLICATION_JSON).content(r[1]))
+                    .andExpect(jsonPath("$.code").value(10400));
+        }
+    }
+
+    @Test
     void legacyCancelledPriceRowCanBeRepricedAndThenUsedForStock() throws Exception {
         String biz = merchant("19609151007", "门店定价·历史取消记录");
         String goodsNo = saveGoods(biz, 1000);

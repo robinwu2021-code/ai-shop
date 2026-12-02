@@ -70,6 +70,7 @@ import ai.neargo.shop.beauty.spi.BeautyReceptionInternalApi;
 import ai.neargo.shop.common.GlobalExceptionHandler;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
+import jakarta.validation.Validation;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -77,12 +78,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.stubbing.Answer;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.validation.beanvalidation.MethodValidationInterceptor;
 
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -618,7 +621,7 @@ class BeautyBm04IngressTest {
         beans.registerSingleton("directory", directory);
         var directoryProvider = beans.getBeanProvider(StoreDirectoryPort.class);
         var mvc =
-                MockMvcBuilders.standaloneSetup(
+                MockMvcBuilders.standaloneSetup(validated(
                                 new BizArrivalChallengeController(
                                         beans.getBeanProvider(ReceptionService.class),
                                         directoryProvider),
@@ -648,10 +651,77 @@ class BeautyBm04IngressTest {
                                         beans.getBeanProvider(ServiceOperationQueryService.class),
                                         beans.getBeanProvider(
                                                 ServiceOperationRecoveryService.class),
-                                        directoryProvider))
+                                        directoryProvider)))
                         .setControllerAdvice(new GlobalExceptionHandler())
                         .build();
         return new Harness(mvc, calls, invoked, directory);
+    }
+
+    /** 与运行时一致：@Validated 控制器经方法校验代理，路径变量与请求头的约束才生效。 */
+    private static Object[] validated(Object... controllers) {
+        var validator = Validation.buildDefaultValidatorFactory().getValidator();
+        return Stream.of(controllers)
+                .map(
+                        controller -> {
+                            var proxy = new ProxyFactory(controller);
+                            proxy.setProxyTargetClass(true);
+                            proxy.addAdvice(new MethodValidationInterceptor(validator));
+                            return proxy.getProxy();
+                        })
+                .toArray();
+    }
+
+    /** 改约、取消、爽约与改约预览的请求体缺字段或越界：框架校验回 10400，不进服务。 */
+    @Test
+    void appointmentBodiesWithMissingOrInvalidFieldsAreRejectedBeforeService() {
+        var harness = harness();
+        BizContext.set(new BizContext("E", Set.of(), Set.of(), Set.of("S"), "S", false));
+        var bodies =
+                Map.of(
+                        "/biz/x/beauty/appointments/A/cancellations",
+                        List.of(
+                                "{\"reason\":\"r\"}",
+                                "{\"expectedRevision\":-1,\"reason\":\"r\"}",
+                                "{\"expectedRevision\":1,\"reason\":\" \"}",
+                                "{\"expectedRevision\":1,\"reason\":\"" + "r".repeat(501) + "\"}"),
+                        "/biz/x/beauty/appointments/A/changes",
+                        List.of(
+                                "{\"expectedRevision\":1}",
+                                "{\"previewNo\":\"P\",\"expectedRevision\":1,\"reason\":\" \"}",
+                                "{\"previewNo\":\"" + "P".repeat(33) + "\",\"expectedRevision\":1}"),
+                        "/biz/x/beauty/appointments/A/no-shows",
+                        List.of(
+                                "{\"expectedRevision\":1}",
+                                "{\"expectedRevision\":1,\"reason\":\"r\",\"evidenceRef\":\" \"}"),
+                        "/biz/x/beauty/appointments/A/changes/previews",
+                        List.of(
+                                "{\"expectedRevision\":1,\"items\":[],"
+                                        + "\"startAt\":\"2026-10-20T10:00:00Z\"}",
+                                "{\"expectedRevision\":1,"
+                                        + "\"items\":[{\"skuNo\":\"SKU\",\"qty\":1}]}"));
+        DelegatedIdentityContext.call(
+                new DelegatedIdentity("MAIN", "MERCHANT", "USR", "actor"),
+                () -> {
+                    bodies.forEach(
+                            (route, list) -> {
+                                for (String body : list) {
+                                    try {
+                                        harness.mvc()
+                                                .perform(
+                                                        post(route)
+                                                                .header("X-Store-No", "S")
+                                                                .header("Idempotency-Key", "key")
+                                                                .contentType("application/json")
+                                                                .content(body))
+                                                .andExpect(jsonPath("$.code").value(10400));
+                                    } catch (Exception failure) {
+                                        throw new AssertionError(route + " " + body, failure);
+                                    }
+                                }
+                            });
+                    return null;
+                });
+        assertThat(harness.calls()).hasValue(0);
     }
 
     private MockHttpServletRequestBuilder request(WireCase item) {

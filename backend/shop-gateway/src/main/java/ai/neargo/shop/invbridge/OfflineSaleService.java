@@ -18,10 +18,14 @@ import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.service.LocationService;
 import ai.neargo.inventory.domain.service.OutboundService;
 import ai.neargo.inventory.domain.support.InvEnums;
+import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -56,10 +60,15 @@ public class OfflineSaleService {
     private final InboundOrderMapper inbounds;
     private final ItemMapper items;
     private final ItemRefMapper refs;
+    private final RequestIdempotencyPort idempotency;
+
+    /** 防重回执的端点名：新旧两条路径是同一个接口，回执只认这一个名字 */
+    static final String SELL_ENDPOINT = "POST /biz/store/offline-sale";
 
     public OfflineSaleService(InventoryAclService acl, LocationService locations, OutboundService outbound,
                               InboundService inbound, OutboundOrderMapper orders, OutboundLineMapper lines,
-                              InboundOrderMapper inbounds, ItemMapper items, ItemRefMapper refs) {
+                              InboundOrderMapper inbounds, ItemMapper items, ItemRefMapper refs,
+                              RequestIdempotencyPort idempotency) {
         this.acl = acl;
         this.locations = locations;
         this.outbound = outbound;
@@ -69,10 +78,12 @@ public class OfflineSaleService {
         this.inbounds = inbounds;
         this.items = items;
         this.refs = refs;
+        this.idempotency = idempotency;
     }
 
     /** @param qty 卖出件数，必须为正 —— 负数「卖出」是撤销，走 {@link #revoke} */
-    public record SaleLine(String skuNo, int qty) {
+    public record SaleLine(@jakarta.validation.constraints.NotBlank String skuNo,
+                           @jakarta.validation.constraints.Positive int qty) {
     }
 
     /** 一行卖出记录（当天列表用）。{@code revoked} 为真时这一单已被撤销 */
@@ -84,18 +95,37 @@ public class OfflineSaleService {
     }
 
     /**
-     * 记一笔线下卖出并当场过账。
+     * 记一笔线下卖出并当场过账。行已由请求体校验（至少一行、SKU 必填、件数 ≥ 1），这里不再筛。
+     *
+     * <p>带 {@code idempotencyKey} 时同键只扣一次库存（TDD-库存过账并发与线下销售防重 AC2）：
+     * 重放回首次的单号；同键换了内容 → {@code CONFLICT}（不要重试）；首次还在执行 → {@code REQUEST_IN_PROGRESS}
+     * （稍后用同一个键重试）。不带键照旧直接执行。
      *
      * @return 出库单号
-     * @throws BizException {@code BAD_REQUEST} 没有有效行；{@code NOT_FOUND} 这件货在进销存里没有账
+     * @throws BizException {@code NOT_FOUND} 这件货在进销存里没有账
      */
     @Transactional
-    public String sell(String entityNo, String storeNo, List<SaleLine> saleLines, String remark, String operator) {
-        List<SaleLine> valid = saleLines == null ? List.of()
-                : saleLines.stream().filter(l -> l.skuNo() != null && l.qty() > 0).toList();
-        if (valid.isEmpty()) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
+    public String sell(String entityNo, String storeNo, List<SaleLine> saleLines, String remark, String operator,
+                       String idempotencyKey) {
+        String hash = sha256(storeNo + "\n" + remark + "\n" + saleLines);
+        try {
+            return idempotency.execute(idempotencyKey, SELL_ENDPOINT, operator, hash, String.class,
+                    () -> post(entityNo, storeNo, saleLines, remark, operator));
+        } catch (RequestIdempotencyPort.ConcurrentRequestException inFlight) {
+            throw BizException.of(ErrorCode.REQUEST_IN_PROGRESS);   // 首次还没完成：端上稍后用同一个键重试，拿到首次结果
         }
+    }
+
+    private static String sha256(String value) {
+        try {
+            return java.util.HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private String post(String entityNo, String storeNo, List<SaleLine> valid, String remark, String operator) {
         String ownerId = acl.ownerIdOf(entityNo);
         // 写路径：按需建库位，与进货、盘点同一套解析（只读的 stockLocationOf 在新店上是空）
         String locationId = locations.resolveStockLocation(ownerId, acl.locationIdOf(entityNo, storeNo));

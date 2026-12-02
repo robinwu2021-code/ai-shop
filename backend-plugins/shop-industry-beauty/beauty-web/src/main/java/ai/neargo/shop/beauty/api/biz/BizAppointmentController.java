@@ -25,6 +25,9 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
@@ -149,14 +152,13 @@ public class BizAppointmentController {
      */
     @PostMapping("/{appointmentNo}/work-orders")
     public WorkOrderVO openWorkOrderFromAppointment(
-            @PathVariable("appointmentNo") String appointmentNo,
+            @PathVariable("appointmentNo") @NotBlank @Size(max = 32) String appointmentNo,
             @Valid @RequestBody OpenAppointmentWorkOrderReq req,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
                     String requestedStore) {
-        BookingStoreScope.requireResourceNo(appointmentNo);
         BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireKey(idempotencyKey);
         return appointmentService
                 .getObject()
                 .openWorkOrderFromAppointment(
