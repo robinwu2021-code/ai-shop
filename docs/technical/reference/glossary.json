@@ -34791,6 +34791,18 @@
           "ar": "لا تملك ترخيصًا لهذه الفئة، قدّم طلبًا من «تراخيص النشاط» أولًا"
         },
         {
+          "key": "err.merchant.chain_dispatch_closed",
+          "zh-CN": "这次下发已撤回或本店已套用，不能再操作。",
+          "en": "This dispatch has been withdrawn or already applied by this store.",
+          "ar": "تم سحب هذا الإرسال أو طبّقه هذا المتجر بالفعل."
+        },
+        {
+          "key": "err.merchant.chain_dispatch_store_not_target",
+          "zh-CN": "所选门店不能接收这次下发：须是本连锁在用、营业中的门店。",
+          "en": "A selected store cannot receive this dispatch: it must be an active, operating store in this chain.",
+          "ar": "لا يمكن لمتجر محدد استلام هذا الإرسال: يجب أن يكون متجراً نشطاً وعاملاً في هذه السلسلة."
+        },
+        {
           "key": "err.merchant.chain_entitlement_required",
           "zh-CN": "这家门店还没有连锁权益，先在商城给它购买连锁版套餐或连锁端包，再加入品牌。",
           "en": "This store has no chain entitlement yet. Buy the chain plan or the chain add-on for it in the mall, then add it to the brand.",
@@ -34803,10 +34815,58 @@
           "ar": "لا يمكن أن يكون هذا الكيان كيان السلسلة: يجب أن يكون في نفس المجموعة ونشطاً وجاهزاً لتحصيل المدفوعات."
         },
         {
+          "key": "err.merchant.chain_franchise_not_cross_group",
+          "zh-CN": "加盟邀请只给别的集团的门店，且加盟主体须是这家门店的主体；同集团的门店请直接入连锁。",
+          "en": "Franchise invitations are only for stores of another group, and the franchisee entity must be the store's entity. Stores of the same group join the chain directly.",
+          "ar": "دعوات الامتياز مخصصة فقط لمتاجر مجموعة أخرى، ويجب أن يكون كيان صاحب الامتياز هو كيان المتجر. متاجر المجموعة نفسها تنضم إلى السلسلة مباشرة."
+        },
+        {
+          "key": "err.merchant.chain_franchise_state_invalid",
+          "zh-CN": "这份加盟合约现在的状态不能做这一步。",
+          "en": "This franchise contract is not in a state that allows this action.",
+          "ar": "حالة عقد الامتياز هذا لا تسمح بهذا الإجراء."
+        },
+        {
+          "key": "err.merchant.chain_invitation_owner_required",
+          "zh-CN": "只有门店所在集团的所有人能接受或拒绝入连锁邀请。",
+          "en": "Only the owner of the store's group can accept or decline a chain invitation.",
+          "ar": "فقط مالك مجموعة المتجر يمكنه قبول دعوة السلسلة أو رفضها."
+        },
+        {
+          "key": "err.merchant.chain_join_blocked",
+          "zh-CN": "这家门店现在不能入连锁（如储值处理中或门店未在营业），处理完再试。",
+          "en": "This store cannot join a chain right now (for example a stored-value change is in progress or the store is not open). Try again once that is resolved.",
+          "ar": "لا يمكن لهذا المتجر الانضمام إلى سلسلة الآن (مثلاً يوجد تغيير في الرصيد المخزن قيد التنفيذ أو المتجر غير مفتوح). حاول مرة أخرى بعد حل ذلك."
+        },
+        {
+          "key": "err.merchant.chain_peer_not_in_chain",
+          "zh-CN": "这家门店不在本连锁里。",
+          "en": "This store is not in your chain.",
+          "ar": "هذا المتجر ليس ضمن سلسلتك."
+        },
+        {
           "key": "err.merchant.chain_permission_denied",
           "zh-CN": "你没有这个连锁的该项权限。",
           "en": "You do not have this permission for the chain.",
           "ar": "ليست لديك هذه الصلاحية لهذه السلسلة."
+        },
+        {
+          "key": "err.merchant.chain_store_already_in_chain",
+          "zh-CN": "这家门店已在一个连锁里，先退出原连锁。",
+          "en": "This store is already in a chain. Leave that chain first.",
+          "ar": "هذا المتجر موجود بالفعل في سلسلة. غادر تلك السلسلة أولاً."
+        },
+        {
+          "key": "err.merchant.chain_store_group_member_invalid",
+          "zh-CN": "分组里的门店须是这个连锁的成员门店。",
+          "en": "Stores in a group must be member stores of this chain.",
+          "ar": "يجب أن تكون متاجر المجموعة من متاجر هذه السلسلة."
+        },
+        {
+          "key": "err.merchant.chain_store_group_rule_invalid",
+          "zh-CN": "门店分组不合法：分组名不能重复，浮动规则须填浮动幅度，其他规则不填。",
+          "en": "Invalid store group: names must be unique, a FLOAT rule needs a float range, and other rules must not have one.",
+          "ar": "مجموعة متاجر غير صالحة: يجب ألا تتكرر الأسماء، وقاعدة FLOAT تحتاج إلى نطاق التعويم، والقواعد الأخرى بدونه."
         },
         {
           "key": "err.merchant.chain_store_not_in_chain",
@@ -41347,6 +41407,27 @@
         "name": "SETTLEMENT_DESIGNATION",
         "value": "SDN",
         "zh": "结算指定（mch_settlement_designation.designation_no）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "HQ_DISPATCH",
+        "value": "HQD",
+        "zh": "总部下发（mch_hq_release.release_no，对外叫 dispatchNo）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "CHAIN_FRANCHISE",
+        "value": "CFR",
+        "zh": "加盟合约（mch_chain_franchise.franchise_no）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "STORE_GROUP",
+        "value": "SGP",
+        "zh": "连锁内门店分组（mch_store_group.group_no）",
         "module": "shop-base"
       },
       {
@@ -49801,6 +49882,16 @@
           "CHAIN_NOT_FOUND_FOR_STORE",
           "CHAIN_PERMISSION_DENIED",
           "CHAIN_ENTITY_NOT_ELIGIBLE",
+          "CHAIN_DISPATCH_STORE_NOT_TARGET",
+          "CHAIN_DISPATCH_CLOSED",
+          "CHAIN_PEER_NOT_IN_CHAIN",
+          "CHAIN_FRANCHISE_NOT_CROSS_GROUP",
+          "CHAIN_FRANCHISE_STATE_INVALID",
+          "CHAIN_INVITATION_OWNER_REQUIRED",
+          "CHAIN_STORE_GROUP_MEMBER_INVALID",
+          "CHAIN_STORE_GROUP_RULE_INVALID",
+          "CHAIN_STORE_ALREADY_IN_CHAIN",
+          "CHAIN_JOIN_BLOCKED",
           "CATEGORY_TOO_DEEP",
           "CATEGORY_IN_USE",
           "CATEGORY_PARENT_ARCHIVED",
@@ -63218,6 +63309,14 @@
       "module": "shop-merchant"
     },
     {
+      "host": "ChainOperationModels",
+      "name": "NO",
+      "type": "String",
+      "value": "\"^[A-Za-z0-9_-]{1,64}$\"",
+      "zh": "编号：与 BizKey 及存量编号同一字符集",
+      "module": "shop-merchant"
+    },
+    {
       "host": "ChainScopeResolver",
       "name": "CHAIN_HEADER",
       "type": "String",
@@ -63231,6 +63330,14 @@
       "type": "String",
       "value": "\"X-Store-No\"",
       "zh": "",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "ChainPeerServiceImpl",
+      "name": "LOW_STOCK_THRESHOLD",
+      "type": "int",
+      "value": "10",
+      "zh": "偏低库存的线：可售量 ≤ 它。",
       "module": "shop-merchant"
     },
     {

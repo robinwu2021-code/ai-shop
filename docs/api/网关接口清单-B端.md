@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1238** 个入口：支付 269、零售 593、餐饮 262、服务业 32、库存 45、平台与通用 37。
+共 **1258** 个入口：支付 269、零售 613、餐饮 262、服务业 32、库存 45、平台与通用 37。
 
 ## 支付（269）
 
@@ -378,9 +378,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（593）
+## 零售（613）
 
-网关判权：能提前判 455、只要求登录 132、留给入口判 6。构建：默认构建 525、插件 shop-commerce-integration 68。生产：已入网关 453、未部署 140。
+网关判权：能提前判 459、只要求登录 146、留给入口判 8。构建：默认构建 545、插件 shop-commerce-integration 68。生产：已入网关 453、未部署 160。
 
 ### activities（6）
 
@@ -489,17 +489,35 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/category/tree` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizGoodsQueryController |
 
-### chain（8）
+### chain（26）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/chain` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
 | PUT | `/biz/chain` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
+| GET | `/biz/chain/dispatch-progress` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainDispatchController |
+| GET | `/biz/chain/dispatches` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainDispatchController |
+| POST | `/biz/chain/dispatches` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainDispatchController |
+| POST | `/biz/chain/dispatches/nudge` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainDispatchController |
+| POST | `/biz/chain/dispatches/preview` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainDispatchController |
+| POST | `/biz/chain/dispatches/withdraw` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainDispatchController |
 | GET | `/biz/chain/entity-candidates` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
+| GET | `/biz/chain/franchise` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainFranchiseController |
+| PATCH | `/biz/chain/franchise` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainFranchiseController |
+| POST | `/biz/chain/franchise-invitations` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainFranchiseController |
+| GET | `/biz/chain/hq-roles` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainStoreGroupController |
+| GET | `/biz/chain/overview` | `@perm.memberOfSelectedStore(#store)` | 留给入口判 | 默认构建 | 未部署 | BizChainStoreSideController |
+| GET | `/biz/chain/peer` | `@perm.memberOfSelectedStore(#store)` | 留给入口判 | 默认构建 | 未部署 | BizChainStoreSideController |
+| POST | `/biz/chain/peer-stock` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 未部署 | BizChainStoreSideController |
 | GET | `/biz/chain/settlement-designations` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
 | POST | `/biz/chain/settlement-designations` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
 | POST | `/biz/chain/settlement-designations/accept` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
 | POST | `/biz/chain/status-changes` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
+| GET | `/biz/chain/store-dispatch` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 未部署 | BizChainStoreSideController |
+| GET | `/biz/chain/store-dispatches` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 未部署 | BizChainStoreSideController |
+| POST | `/biz/chain/store-dispatches/apply` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 未部署 | BizChainStoreSideController |
+| GET | `/biz/chain/store-groups` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainStoreGroupController |
+| PUT | `/biz/chain/store-groups` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainStoreGroupController |
 | GET | `/biz/chain/stores` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
 
 ### chains（2）
@@ -1240,7 +1258,7 @@
 | POST | `/biz/staff/{mchAccountNo}/status` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStaffController |
 | POST | `/biz/staff/{mchAccountNo}/store` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStaffController |
 
-### store（47）
+### store（49）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1250,6 +1268,8 @@
 | POST | `/biz/store/announcement/recent/remove` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizMerchantController |
 | POST | `/biz/store/chain-changes` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
 | POST | `/biz/store/chain-changes/check` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizChainController |
+| POST | `/biz/store/chain-invitations/accept` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreChainInvitationController |
+| POST | `/biz/store/chain-invitations/decline` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreChainInvitationController |
 | POST | `/biz/store/create` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizMerchantController |
 | GET | `/biz/store/list` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizMerchantController |
 | GET | `/biz/store/poster` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizDashboardController |
