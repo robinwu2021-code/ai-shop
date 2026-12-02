@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """API → 数据库 全量映射（方法级）。
 
-对 backend 全部控制器的每个端点，按方法追踪：
+对 backend 与 backend-plugins 全部控制器的每个端点，按方法追踪：
   端点 → Controller#方法 → 服务方法（含同类辅助方法，递归）→ Mapper 方法 → 表
 并标注 Mapper 种类（生成 = shop-store-mybatis 的 store 包；旧 = 其余实体 Mapper；手写 SQL = 方法上有 @Select/@Update…）
 与表归属（设计 = n_trade_full 的 69 张设计表；其余按 Mapper 句柄判库）。
@@ -24,7 +24,50 @@ BACK = ROOT / "backend"
 OUT = ROOT / "docs/technical/交易开发清单/60-API到数据库"
 DDL = ROOT / "docs/technical/design/schema/ddl/05-n_trade.sql"
 
-MAPPING = re.compile(r'@(?:[\w.]+\.)?(Get|Post|Put|Delete|Patch)Mapping\(\s*(?:value\s*=\s*|path\s*=\s*)?"([^"]*)"')
+MAPPING = re.compile(r'@(?:[\w.]+\.)?(Get|Post|Put|Delete|Patch)Mapping\b(\s*\(([^()]*)\))?')
+
+
+def path_exprs(args):
+    """注解参数 → 路径表达式列表（字面量、常量、拼接都原样留着，交给 const_value 求值）。"""
+    args = args or ""
+    named = re.search(r'\b(?:value|path)\s*=\s*(\{[^}]*\}|[^,]+)', args)
+    part = named.group(1) if named else ("" if re.match(r'\s*\w+\s*=', args) else args)
+    part = part.strip()
+    if part.startswith("{"):
+        return [p.strip() for p in part.strip("{}").split(",") if p.strip()] or [""]
+    return [part] if part else [""]
+
+
+def const_value(expr, src, ix, depth=0):
+    """把 "a" + Foo.BAR + "/x" 这类常量表达式求成字符串；求不出返回 None。"""
+    out = ""
+    for term in re.split(r"\s*\+\s*", expr.strip()):
+        if not term:
+            continue
+        lit = re.fullmatch(r'"([^"]*)"', term)
+        if lit:
+            out += lit.group(1)
+            continue
+        ref = re.fullmatch(r"(?:([\w.]+)\.)?([A-Z_][A-Z0-9_]*)", term)
+        if not ref or depth > 5:
+            return None
+        owner = ref.group(1).split(".")[-1] if ref.group(1) else None
+        where = ix.cls.get(owner, (None, ""))[1] if owner else src
+        d = re.search(r"\b" + ref.group(2) + r"\s*=\s*([^;]+);", where or "")
+        v = const_value(d.group(1), where, ix, depth + 1) if d else None
+        if v is None:
+            return None
+        out += v
+    return out
+
+
+def mappings(src, ix):
+    """方法级映射：(动词, 子路径, 注解结束位置)。不带路径（全在类上）记为空串；多路径各出一行；求不出的常量跳过。"""
+    for m in MAPPING.finditer(src):
+        for e in path_exprs(m.group(3)):
+            p = const_value(e, src, ix) if e else ""
+            if p is not None:
+                yield m.group(1), p, m.end()
 CLASS_MAPPING = re.compile(r'@(?:[\w.]+\.)?RequestMapping\(\s*(?:value\s*=\s*|path\s*=\s*)?"([^"]*)"')
 FIELD = re.compile(r'(?:private|protected|public)?\s*(?:final\s+)?((?:[a-z]\w*\.)*[A-Z]\w*(?:\.[A-Z]\w*)*)(?:<[^>;=]*>)?\s+(\w+)\s*[;,)]')
 SQL_ANN = re.compile(r'@(Select|Update|Insert|Delete)\(\s*(?:value\s*=\s*)?((?:"""[\s\S]*?"""|"(?:\\.|[^"\\])*"(?:\s*\+\s*"(?:\\.|[^"\\])*")*))')
@@ -90,14 +133,19 @@ def fields(src):
 
 class Index:
     def __init__(self):
-        files = [f for f in subprocess.check_output(["git", "ls-files", "*.java"], cwd=BACK).decode().split()
+        # 主后端在前（同名类以主后端为准），行业插件在后；路径相对仓库根
+        files = [f for root in ("backend", "backend-plugins")
+                 for f in subprocess.check_output(["git", "ls-files", "--", root + "/*.java"], cwd=ROOT).decode().split()
                  if "/src/main/java/" in f]
         self._parsed = {}
         self.cls = {}      # 简名 → (相对路径, 去注释源码)；同名取第一个（够用：同名类罕见且多在不同端）
         self.raw = {}
+        self.controllers = []   # (文件, 类名, 源码)：按文件列，插件里与主后端同名的控制器也不丢
         for f in files:
-            raw = read(BACK / f)
+            raw = read(ROOT / f)
             src = strip_comments(raw)
+            if "@RestController" in src or "@Controller" in src:
+                self.controllers.append((f, Path(f).stem, src))
             for m in re.finditer(r"\b(?:class|interface|record|enum)\s+(\w+)", src):
                 self.cls.setdefault(m.group(1), (f, src))
                 self.raw.setdefault(m.group(1), raw)
@@ -115,14 +163,14 @@ class Index:
         self.mappers = {}  # 「外层.接口」或「接口」 → dict(kind, handle, table, sql: {方法: [表]})
         self.imports = {}  # 文件 → {简名: 全限定名}
         for f in files:
-            raw = read(BACK / f)
+            raw = read(ROOT / f)
             self.imports[f] = {i.split(".")[-1]: i for i in re.findall(r"(?m)^import\s+([\w.]+);", raw)}
         mapper_files = defaultdict(list)
         for f in files:
             if "Mapper" in f:
                 mapper_files[f].append(f)
         for f in mapper_files:
-            raw = read(BACK / f)
+            raw = read(ROOT / f)
             src = strip_comments(raw)
             pkg = (re.search(r"(?m)^package\s+([\w.]+);", raw) or [None, ""])[1]
             outer = Path(f).stem
@@ -174,12 +222,13 @@ class Index:
     def resolve(self, t):
         return self.impl.get(t, t)
 
-    def parsed(self, cls):
-        """(fields, methods) 按类缓存"""
-        if cls not in self._parsed:
-            src = self.cls[cls][1]
-            self._parsed[cls] = (fields(src), methods(src))
-        return self._parsed[cls]
+    def parsed(self, cls, src=None):
+        """(fields, methods) 按类缓存；传 src 时按那份源码解析（同名控制器）"""
+        key = cls if src is None else (cls, id(src))
+        if key not in self._parsed:
+            src = self.cls[cls][1] if src is None else src
+            self._parsed[key] = (fields(src), methods(src))
+        return self._parsed[key]
 
 
 class Tracer:
@@ -235,21 +284,25 @@ def end_of(path):
 
 def endpoints(ix, tr):
     rows = []
-    for name, (f, src) in sorted(ix.cls.items()):
-        if Path(f).stem != name or ("@RestController" not in src and "@Controller" not in src):
+    for f, name, src in sorted(ix.controllers, key=lambda c: (c[1], c[0])):
+        if not re.search(r"\bclass\s+" + name + r"\b", src):
             continue
-        cm = CLASS_MAPPING.search(src[:src.find("class " + name)] if ("class " + name) in src else src)
-        prefix = cm.group(1) if cm else ""
-        flds, meths = ix.parsed(name)
-        for m in MAPPING.finditer(src):
-            head = src[m.end():m.end() + 800]
+        head_src = src[:src.find("class " + name)] if ("class " + name) in src else src
+        cm = re.search(r'@(?:[\w.]+\.)?RequestMapping\(([^()]*)\)', head_src)
+        prefix = const_value(path_exprs(cm.group(1))[0], src, ix) if cm else ""
+        if prefix is None:
+            continue
+        flds, meths = ix.parsed(name, src)
+        for verb, sub, at in mappings(src, ix):
+            head = src[at:at + 800]
             nm = re.search(r"\b(?:public|protected)\s+[\w<>\[\],.? ]+\s+(\w+)\s*\(", head)
             if not nm:
                 continue
-            path = (prefix.rstrip("/") + "/" + m.group(2).lstrip("/")) if prefix and not m.group(2).startswith("/") \
-                else (prefix + m.group(2) if prefix else m.group(2))
+            path = (prefix.rstrip("/") + ("/" + sub.lstrip("/") if sub else "")) if prefix else sub
+            if not path.startswith("/"):
+                continue
             calls, ports = set(), set()
-            body = body_at(src, m.end() + nm.end())
+            body = body_at(src, at + nm.end())
             bodies = [body] + [b for h in re.findall(r"(?<![.\w])(\w+)\(", body) if h in meths for b in meths[h]]
             for b in bodies:
                 for fld, call in re.findall(r"\b(\w+)\.(\w+)\(", b):
@@ -269,7 +322,7 @@ def endpoints(ix, tr):
                         ports |= p2
                     elif t.endswith(("Port", "Facade")):
                         ports.add(t + "." + call)
-            rows.append({"end": end_of(path), "verb": m.group(1).upper(), "path": path, "ctl": name + "#" + nm.group(1),
+            rows.append({"end": end_of(path), "verb": verb.upper(), "path": path, "ctl": name + "#" + nm.group(1),
                          "file": f, "calls": calls, "ports": ports})
     return rows
 

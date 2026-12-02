@@ -6,8 +6,8 @@
 
 ## 1 统计
 
-- 端点 **1843** 个，触达库表 **1432** 个；触达门店交易库 **512** 个，其中交易库表全走生成 Mapper **122** 个、仍有旧 Mapper **390** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
-- 被触达的表 **361** 张；其中设计表（n_trade_full）**26** / 69 张。
+- 端点 **3205** 个，触达库表 **2176** 个；触达门店交易库 **919** 个，其中交易库表全走生成 Mapper **167** 个、仍有旧 Mapper **752** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
+- 被触达的表 **520** 张；其中设计表（n_trade_full）**28** / 69 张。
 - 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **25** 个（[legacy.tsv](legacy.tsv)）。
 - 判定口径：Mapper 定义在 `shop-store-mybatis` 的 `store` 包 = 生成；方法上带 `@Select/@Update/...` = 手写 SQL；其余实体 Mapper = 旧。调用经端口（Port/Facade）跨模块的只记端口名，不再展开。
 
@@ -15,27 +15,23 @@
 
 | 端 | 端点 | 触达门店交易库 | 交易库全走新 Mapper | 交易库仍有旧 Mapper |
 |---|---:|---:|---:|---:|
-| B端 | 836 | 280 | 89 | 191 |
-| 运营端 | 664 | 149 | 32 | 117 |
-| C端 | 180 | 73 | 1 | 72 |
-| api | 80 | 0 | 0 | 0 |
-| 内部 | 23 | 8 | 0 | 8 |
+| B端 | 1231 | 446 | 93 | 353 |
+| 内部 | 879 | 223 | 36 | 187 |
+| 运营端 | 673 | 151 | 32 | 119 |
+| C端 | 221 | 96 | 6 | 90 |
+| api | 133 | 0 | 0 | 0 |
+| open | 11 | 0 | 0 | 0 |
+| terminal | 11 | 0 | 0 | 0 |
 | device | 10 | 0 | 0 | 0 |
-| open | 9 | 0 | 0 | 0 |
-| terminal | 9 | 0 | 0 | 0 |
-| pay-ops | 6 | 0 | 0 | 0 |
+| pay-ops | 10 | 0 | 0 | 0 |
 | pay | 5 | 1 | 0 | 1 |
 | checkout | 5 | 0 | 0 | 0 |
+| 回调 | 4 | 2 | 0 | 2 |
 | common | 3 | 0 | 0 | 0 |
 | public | 3 | 0 | 0 | 0 |
-| 回调 | 2 | 1 | 0 | 1 |
-| reserve | 1 | 0 | 0 | 0 |
-| confirm | 1 | 0 | 0 | 0 |
-| release | 1 | 0 | 0 | 0 |
-| query | 1 | 0 | 0 | 0 |
+| l | 3 | 0 | 0 | 0 |
 | private | 1 | 0 | 0 | 0 |
 | callbacks | 1 | 0 | 0 | 0 |
-| l | 1 | 0 | 0 | 0 |
 | s | 1 | 0 | 0 | 0 |
 
 ## 3 设计表的接入情况
@@ -49,9 +45,9 @@
 | `chn_resource_mapping` |  |  | 0 |
 | `cmt_arrival_batch` |  |  | 0 |
 | `cmt_period` |  |  | 0 |
-| `cmt_pickup_point` |  | ✓ | 171 |
-| `ord_after_sale` |  | ✓ | 64 |
-| `ord_after_sale_item` |  | ✓ | 26 |
+| `cmt_pickup_point` |  | ✓ | 186 |
+| `ord_after_sale` |  | ✓ | 76 |
+| `ord_after_sale_item` |  | ✓ | 30 |
 | `ord_appointment` |  |  | 0 |
 | `ord_appointment_command` |  |  | 0 |
 | `ord_appointment_item` |  |  | 0 |
@@ -62,10 +58,10 @@
 | `ord_execution` |  |  | 0 |
 | `ord_fulfillment` |  |  | 0 |
 | `ord_fulfillment_unit` |  |  | 0 |
-| `ord_item` |  | ✓ | 100 |
+| `ord_item` |  | ✓ | 116 |
 | `ord_item_component` |  |  | 0 |
-| `ord_offline_draft` |  |  | 0 |
-| `ord_order` |  | ✓ | 74 |
+| `ord_offline_draft` | ✓ |  | 12 |
+| `ord_order` |  | ✓ | 86 |
 | `ord_payment` |  |  | 9 |
 | `ord_payment_redemption_item` |  |  | 0 |
 | `ord_price_quote` |  |  | 4 |
@@ -75,32 +71,32 @@
 | `ord_refund_obligation` |  |  | 14 |
 | `ord_split_plan` |  |  | 0 |
 | `ord_split_share` |  |  | 0 |
-| `ord_sub_order` |  | ✓ | 146 |
+| `ord_sub_order` |  | ✓ | 162 |
 | `ord_visit` |  |  | 0 |
 | `ord_visit_attendee` |  |  | 0 |
 | `ord_visit_line` |  |  | 0 |
 | `prd_bundle_choice` |  |  | 0 |
 | `prd_bundle_group` |  |  | 0 |
-| `prd_catalog_item` | ✓ |  | 54 |
+| `prd_catalog_item` | ✓ |  | 69 |
 | `prd_catalog_item_sku` |  |  | 0 |
 | `prd_catalog_schedule` |  |  | 0 |
 | `prd_category` | ✓ |  | 130 |
-| `prd_fulfillment_requirement` |  |  | 0 |
-| `prd_goods` | ✓ | ✓ | 196 |
-| `prd_goods_revision` | ✓ |  | 24 |
+| `prd_fulfillment_requirement` | ✓ |  | 4 |
+| `prd_goods` | ✓ | ✓ | 342 |
+| `prd_goods_revision` | ✓ |  | 27 |
 | `prd_sales_quota` |  |  | 0 |
 | `prd_sellable_rule` |  | ✓ | 9 |
-| `prd_service_definition` | ✓ |  | 17 |
-| `prd_sku` | ✓ | ✓ | 113 |
+| `prd_service_definition` | ✓ | ✓ | 23 |
+| `prd_sku` | ✓ | ✓ | 256 |
 | `prd_sku_barcode` |  |  | 0 |
-| `prd_spec_dim` | ✓ |  | 35 |
+| `prd_spec_dim` | ✓ |  | 52 |
 | `prd_spec_usage` | ✓ |  | 26 |
-| `prd_spec_value` | ✓ |  | 33 |
+| `prd_spec_value` | ✓ |  | 50 |
 | `prd_standard_goods` | ✓ |  | 10 |
-| `prd_stock_lock` |  | ✓ | 29 |
-| `prd_store_catalog` | ✓ |  | 3 |
+| `prd_stock_lock` |  | ✓ | 37 |
+| `prd_store_catalog` | ✓ |  | 6 |
 | `prd_store_category` | ✓ | ✓ | 32 |
-| `prd_store_sku` | ✓ | ✓ | 92 |
+| `prd_store_sku` | ✓ | ✓ | 194 |
 | `rfq_quote` |  |  | 0 |
 | `rfq_request` |  |  | 0 |
 | `rfq_request_interest` |  |  | 0 |
