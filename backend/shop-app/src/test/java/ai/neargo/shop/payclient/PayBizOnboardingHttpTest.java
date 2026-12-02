@@ -158,12 +158,33 @@ class PayBizOnboardingHttpTest {
         .andExpect(jsonPath("$.data.subjectRef").value("SAME"))
         .andExpect(jsonPath("$.data.tenantNo").value("MAIN"))
         .andExpect(jsonPath("$.data.status").value("ACTIVE"))
-        .andExpect(jsonPath("$.data.length()").value(5));
+        .andExpect(jsonPath("$.data.length()").value(8));
     mvc.perform(get("/biz/auth/session").header("Authorization", "Bearer btk_staff"))
         .andExpect(jsonPath("$.data.subjectType").value("MCH_ACCOUNT"));
     assertEquals(0, calls.get());
-    verifyNoInteractions(
-        context.getBean(BizIdentityResolver.class), context.getBean(TokenStore.class));
+    // 默认门店按会话现算：解析器只以「不带门店」调用，X-Store-No 不参与（09-API设计 §1）
+    org.mockito.Mockito.verify(context.getBean(BizIdentityResolver.class), org.mockito.Mockito.never())
+        .resolveAuthenticated(any(), org.mockito.ArgumentMatchers.notNull());
+    verifyNoInteractions(context.getBean(TokenStore.class));
+  }
+
+  @Test
+  void sessionCarriesManagementAndDefaultStoreResolvedWithoutTheStoreHeader() throws Exception {
+    var resolver = context.getBean(BizIdentityResolver.class);
+    when(resolver.resolveAuthenticated(any(), org.mockito.ArgumentMatchers.isNull()))
+        .thenReturn(
+            new ai.neargo.shop.auth.BizContext(
+                "E1", java.util.Set.of(), java.util.Set.of(), java.util.Set.of("S1", "S2"), "S1", true));
+    when(context.getBean(ai.neargo.shop.merchant.service.MerchantEntityService.class).managementNoOf("E1"))
+        .thenReturn("MG1");
+    mvc.perform(
+            get("/biz/auth/session")
+                .header("Authorization", "Bearer btk_user")
+                .header("X-Store-No", "S2"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.managementNo").value("MG1"))
+        .andExpect(jsonPath("$.data.defaultEntityNo").value("E1"))
+        .andExpect(jsonPath("$.data.defaultStoreNo").value("S1"));
   }
 
   @Test
@@ -456,6 +477,11 @@ class PayBizOnboardingHttpTest {
     @Bean
     BizIdentityResolver bizIdentityResolver() {
       return mock(BizIdentityResolver.class);
+    }
+
+    @Bean
+    ai.neargo.shop.merchant.service.MerchantEntityService merchantEntityService() {
+      return mock(ai.neargo.shop.merchant.service.MerchantEntityService.class);
     }
 
     @Bean

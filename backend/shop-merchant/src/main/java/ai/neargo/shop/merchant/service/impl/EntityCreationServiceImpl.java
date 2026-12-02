@@ -27,14 +27,16 @@ public class EntityCreationServiceImpl implements EntityCreationService {
     private final MerchantAdminPort merchants;
     private final MerchantEntityService entities;
     private final MasterDataPort master;
+    private final StoreRoleGrants groups;
 
     public EntityCreationServiceImpl(@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate jdbc, ObjectMapper json, MerchantAdminPort merchants,
-                                    MerchantEntityService entities, MasterDataPort master) {
+                                    MerchantEntityService entities, MasterDataPort master, StoreRoleGrants groups) {
         this.jdbc = jdbc;
         this.json = json;
         this.merchants = merchants;
         this.entities = entities;
         this.master = master;
+        this.groups = groups;
     }
 
     private void personal(LoginUser user) {
@@ -65,6 +67,8 @@ public class EntityCreationServiceImpl implements EntityCreationService {
         String canonical = legalForm == null ? null : master.canonicalSubject(legalForm);
         if (legalForm != null && canonical == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         String entityNo = merchants.createPendingEntity(user.userNo(), name.trim(), canonical, accounts.getFirst());
+        // 新主体归进建它的人所在的集团（09-API设计 §2，G02）；请求不带集团号，不由调用方声明
+        groups.ensureGroupOfEntity(entityNo);
         jdbc.update("INSERT INTO mch_entity_creation_request "
                 + "(tenant_no,user_no,request_no,intent_hash,entity_no,created_at,initial_profile_hash,profile_request_no) VALUES(?,?,?,?,?,?,?,?)",
                 user.tenantNo(), user.userNo(), requestNo, hash, entityNo, System.currentTimeMillis(),initialProfileHash,initialProfileHash==null?null:"INIT-"+StoreContentVersion.hash(requestNo).substring(0,48));

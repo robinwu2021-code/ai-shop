@@ -109,7 +109,9 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
         int count = entityNos.isEmpty() ? 0 : Math.toIntExact(stores.selectCount(Wrappers.<MchStore>lambdaQuery()
                 .in(MchStore::getEntityNo, entityNos)));
         return new Identity("OWNER", "OWNER", first, entityNos.size() == 1 && entity != null ? entity.getName() : null,
-                entityNos.size(), label("OWNER", locale), List.of("OWNER"), count);
+                entityNos.size(), label("OWNER", locale), List.of("OWNER"), count,
+                entity == null ? null : entity.getManagementNo(),
+                !memberships.isEmpty() && Boolean.TRUE.equals(memberships.getFirst().getIsPrimary()));
     }
 
     private Identity staff(MchAccount row, Locale locale) {
@@ -119,7 +121,22 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
         return new Identity("STAFF-" + row.getMchAccountNo(), "STAFF", row.getEntityNo(),
                 entity == null ? null : entity.getName(), 1,
                 String.join("、", codes.stream().map(c -> label(c, locale)).toList()), codes,
-                (int) grants.stream().map(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.StoreRole::storeNo).distinct().count());
+                (int) grants.stream().map(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.StoreRole::storeNo).distinct().count(),
+                entity == null ? null : entity.getManagementNo(), Boolean.TRUE.equals(row.getIsPrimary()));
+    }
+
+    /** 恰好一个默认身分：第一个带默认标的；都没有时列表第一个（09-API设计 §1） */
+    private static List<Identity> withOneDefault(List<Identity> identities) {
+        int chosen = 0;
+        for (int i = 0; i < identities.size(); i++) {
+            if (identities.get(i).isDefault()) {
+                chosen = i;
+                break;
+            }
+        }
+        var out = new ArrayList<Identity>(identities.size());
+        for (int i = 0; i < identities.size(); i++) out.add(identities.get(i).withDefault(i == chosen));
+        return List.copyOf(out);
     }
 
     private List<MchAccount> memberships(String no) {
@@ -142,7 +159,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
             String[] key = principal.value().split(":", 2);
             MchAccount employee = employeeByCode(key[0], key[1], lock);
             if (employee == null || !matchesEmployeeCredential(employee, principal.userNo())) return List.of();
-            return List.of(staff(employee, locale));
+            return withOneDefault(List.of(staff(employee, locale)));
         }
         var p = effective(principal);
         var result = new ArrayList<Identity>();
@@ -173,7 +190,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
                 }
             }
         }
-        return List.copyOf(result);
+        return withOneDefault(result);
     }
 
     @Override
@@ -285,7 +302,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
                     if (c == null || !row.getLoginUserNo().equals(c.getUserNo()))
                         throw BizException.of(ErrorCode.TOKEN_EXPIRED);
                     // A merchant staff session cannot turn into a personal owner session.
-                    var own = staff(row, locale);
+                    var own = staff(row, locale).withDefault(true);
                     return new IdentityChoice(null, 0, List.of(own), false, own.identityNo());
                 }
                 if (row.getLoginPhone() == null) throw BizException.of(ErrorCode.TOKEN_EXPIRED);

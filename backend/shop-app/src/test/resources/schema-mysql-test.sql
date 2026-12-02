@@ -615,6 +615,26 @@ CREATE TABLE IF NOT EXISTS mch_operating_entity (
   CONSTRAINT mch_operating_entity__uk_operating_entity_no UNIQUE (tenant_no, operating_entity_no)
 )
 $$
+CREATE TABLE IF NOT EXISTS mch_device_binding (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  device_id varchar(64) NOT NULL,
+  actor_no varchar(64) NOT NULL,
+  entity_no varchar(64) DEFAULT NULL,
+  store_no varchar(64) DEFAULT NULL,
+  status varchar(16) NOT NULL,
+  request_key varchar(128) DEFAULT NULL,
+  bound_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(64) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_device_binding__uk_device_binding_device UNIQUE (tenant_no, device_id)
+)
+$$
 CREATE PROCEDURE t_role_points_rebuild(IN p_entity VARCHAR(64), IN p_role VARCHAR(64), IN p_perms TEXT)
 BEGIN
   DELETE FROM mch_role_point WHERE entity_no=p_entity AND role_code=p_role;

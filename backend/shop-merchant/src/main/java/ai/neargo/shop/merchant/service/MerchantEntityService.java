@@ -101,4 +101,7 @@ public interface MerchantEntityService {
      * @return 本次操作真正作用到的证照号
      */
     String requireOwned(String userNo, String entityNoParam);
+
+    /** 主体所在集团号；主体不存在或还没归集团时为空。调用方须已确定这个主体是当前登录人的（如解析出的默认主体） */
+    String managementNoOf(String entityNo);
 }

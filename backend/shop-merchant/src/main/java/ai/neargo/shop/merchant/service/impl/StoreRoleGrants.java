@@ -161,6 +161,25 @@ public class StoreRoleGrants {
         if (management != null && !management.isBlank()) {
             return management;
         }
+        return assignGroup(entity);
+    }
+
+    /**
+     * 主体的集团号；还没有就按老板归进他的默认集团（没有就建）并回填（7.1）。
+     * 新建主体（{@code POST /biz/entities}）时调用，与授角色走同一条归集团规则（09-API设计 §2，G02）。
+     */
+    public String ensureGroupOfEntity(String entityNo) {
+        var rows = jdbc.queryForList("SELECT management_no FROM mch_entity WHERE tenant_no='MAIN' AND entity_no=:e"
+                + " AND deleted=0 FOR UPDATE", new MapSqlParameterSource("e", entityNo));
+        if (rows.isEmpty()) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        String management = (String) rows.getFirst().get("management_no");
+        return management != null && !management.isBlank() ? management : assignGroup(entityNo);
+    }
+
+    private String assignGroup(String entity) {
+        String management;
         Map<String, Object> owner = ownerOf(entity);
         if (owner == null) {
             throw BizException.of(ErrorCode.CONFLICT);   // 主体还没有老板账号：不能凭空建集团

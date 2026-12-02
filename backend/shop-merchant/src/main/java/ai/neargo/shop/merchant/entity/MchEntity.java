@@ -21,6 +21,8 @@ import lombok.Setter;
 public class MchEntity extends BaseEntity {
 
     private String entityNo;
+    /** 所属集团（mch_group.management_no）；还没归集团时为空，授角色或建主体时按老板补上（StoreRoleGrants） */
+    private String managementNo;
     private String name;
     private String logo;
 

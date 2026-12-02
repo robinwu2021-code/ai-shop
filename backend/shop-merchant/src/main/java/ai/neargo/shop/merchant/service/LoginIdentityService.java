@@ -6,8 +6,18 @@ import java.util.Locale;
 import java.util.function.BiFunction;
 
 public interface LoginIdentityService {
+    /**
+     * @param managementNo 身分所在集团（老板 = 默认主体的集团；店员 = 所属主体的集团），未归集团为空
+     * @param isDefault    默认身分：成员行带默认标（is_primary）的第一个；都没有时为列表第一个。列表里恰好一个为 true
+     */
     record Identity(String identityNo, String type, String merchantNo, String merchantName,
-                    int entityCount, String role, List<String> roleCodes, int storeCount) {}
+                    int entityCount, String role, List<String> roleCodes, int storeCount,
+                    String managementNo, boolean isDefault) {
+        public Identity withDefault(boolean isDefault) {
+            return new Identity(identityNo, type, merchantNo, merchantName, entityCount, role, roleCodes, storeCount,
+                    managementNo, isDefault);
+        }
+    }
     final class IdentityUnavailable extends ai.neargo.shop.common.BizException {
         private final List<Identity> identities;
         public IdentityUnavailable(List<Identity> identities) {

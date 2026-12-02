@@ -25,6 +25,7 @@ import ai.neargo.shop.merchant.booking.entity.MchResourceCommand;
 import ai.neargo.shop.merchant.booking.entity.MchResourceBucket;
 import ai.neargo.shop.merchant.booking.entity.MchBookingHold;
 import ai.neargo.shop.merchant.booking.entity.MchBookingHoldUnit;
+import ai.neargo.shop.merchant.entity.MchDeviceBinding;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPaymentMerchant;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPayoutAccount;
@@ -110,6 +111,10 @@ public final class MerchantMappers {
 
 
 
+
+    /** 设备当前门店（09-API设计 §4 切店） */
+    public interface DeviceBindingMapper extends PlatformTableMapper<MchDeviceBinding> {
+    }
 
     public interface MchEntityMapper extends PlatformTableMapper<MchEntity> {
         /** Financial history remains scoped but readable after soft deletion; MP data-scope still applies. */

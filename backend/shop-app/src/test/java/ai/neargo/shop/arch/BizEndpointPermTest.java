@@ -1097,6 +1097,9 @@ class BizEndpointPermTest {
             Map.entry("/biz/merchant/store-creation-context", "@perm.merchantAccount()"),
             Map.entry("/biz/merchant/store-openings", "@perm.merchantAccount()"),
             Map.entry("/biz/merchant/store-openings/{requestNo}", "@perm.merchantAccount()"),
+            // 本机切店/解绑（09-API设计 §4）：账号级进门，目标店授权在方法内按 resolveStrict 再核
+            Map.entry("/biz/devices/current/store", "@perm.merchantAccount()"),
+            Map.entry("/biz/devices/current", "@perm.merchantAccount()"),
             Map.entry("/biz/store/settings", "@perm.merchantAccount()"),
             Map.entry("/biz/business-types", "@perm.merchantAccount()"),
             Map.entry("/biz/business-types/{typeCode}/plans", "@perm.merchantAccount()"),

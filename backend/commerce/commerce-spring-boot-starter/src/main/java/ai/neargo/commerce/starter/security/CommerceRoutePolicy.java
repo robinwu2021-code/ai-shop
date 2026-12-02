@@ -105,7 +105,10 @@ public final class CommerceRoutePolicy {
                     "POST /biz/push-token/unregister",
                     // 问题回报（TDD-商户App问题回报与版本 F10）：账号级。「选不了店」本身就是要回报的问题，不能逼人先选店
                     "POST /biz/feedback",
-                    "GET /biz/feedback/mine");
+                    "GET /biz/feedback/mine",
+                    // 本机切店 / 解绑（09-API设计 §4）：目标门店由宿主按登录人严格解析，不看当前选的店
+                    "POST /biz/devices/current/store",
+                    "DELETE /biz/devices/current");
     private static final String ID = "[A-Za-z0-9_-]{1,64}";
     // P1 management resources have their own actor/scope authorization, independent of store selection.
     private static final List<HostRoute> MANAGEMENT_ACCOUNT = List.of(

@@ -10,6 +10,7 @@
 | `01-preflight.sql` | 只读预检：未迁移过、合库已完成、品牌都有总部主体、身份列无空值、将加的唯一键无存量重复、角色表干净、门店旧状态只有已知值 |
 | `02-migrate.sql` | 扩展（新表、新列、`mch_brand_store_binding` → `mch_chain_store`）→ 存原值快照 `nf_bak_*` → 回填（主体归集团、品牌 → 同号连锁 + 结算指定第一版、授权改挂 `CHAIN`、门店状态映射）→ 生成列与约束 → 结果检查 |
 | `05-seed-biz-roles.sql` | B 端预置角色（`entity_no='*'`）与其权限码、B 端可勾权限点补种（TDD-B端角色授权单一真源）：判权不再回落代码静态表，库里缺行的角色发布后会零权限。全部 `INSERT … SELECT … WHERE NOT EXISTS`，可重复执行；已有码的预置角色不覆盖。回退不用删（只补原本缺的行，旧版本照样能用） |
+| `06-device-binding.sql` | 新表 `mch_device_binding`（设备当前门店，pocket 切店，TDD WP5）；空表、可重复执行；回退 = `DROP TABLE` |
 | `09-rollback.sql` | 回到 02 之前（按 `nf_bak_*` 还原数据、删新表新列、表名改回）。04 执行后不可用 |
 | `04-contract.sql` | 观察期后另约窗口：删旧列 `brand_no` 等与快照表 |
 
@@ -22,10 +23,10 @@
 1. 停 166 上所有连 `n_platform` / `n_common` 的应用（含 near-pay，见下「near-pay」）。
 2. 备份 `n_platform`、`n_common`（结构 + 数据，存 SHA-256）。
 3. `n-base-merge`：`01-preflight.sql` → `02-move.sql`（看到 `moved 97`）。
-4. 本包：`01-preflight.sql`（看到 `preflight passed`）→ `02-migrate.sql`（看到 `migrated`；记下末尾「无老板账号的主体」清单）→ `05-seed-biz-roles.sql`（看到 `seeded`）。
+4. 本包：`01-preflight.sql`（看到 `preflight passed`）→ `02-migrate.sql`（看到 `migrated`；记下末尾「无老板账号的主体」清单）→ `05-seed-biz-roles.sql`（看到 `seeded`）→ `06-device-binding.sql`（看到 `device binding ready`）。
 5. 改配置指向 `n_base`（合库 README 第 6 步），启动 166 新版本（TDD WP2–WP7 的代码）。
 6. 冒烟：B 端登录选店、门店上下文带 `state` / `chain`、连锁列表、运营门店列表筛选、停业 / 恢复、下单（能接单的门店数与 02 末尾 `accepting_stores` 一致）。
-7. 回退：停新版本 → `09-rollback.sql` → 合库 `03-rollback.sql` → 配置改回 → 启动旧版本。
+7. 回退：停新版本 → `DROP TABLE n_base.mch_device_binding`（06 的表）→ `09-rollback.sql` → 合库 `03-rollback.sql` → 配置改回 → 启动旧版本。
 
 ## near-pay
 

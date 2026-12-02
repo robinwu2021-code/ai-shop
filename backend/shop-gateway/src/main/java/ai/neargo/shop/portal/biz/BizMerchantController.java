@@ -384,10 +384,11 @@ public class BizMerchantController {
     public StoreOpeningService.Receipt openStore(@jakarta.validation.Valid @RequestBody OpeningReq req) {
         var user=SecurityUtils.requireUser();
         if(req.entityNo()==null) BizAuthController.personalUser();
-        if(req.entityNo()!=null && (req.sourceStoreNo()==null || req.sourceStoreNo().isBlank())) throw BizException.of(ErrorCode.BAD_REQUEST);
+        // sourceStoreNo is optional with entityNo (09-API设计 §3.2): pocket adds a store to an existing entity without it
         String market=req.entityNo()==null ? marketFor(user.userNo(),req.fields())
             : resolveMarket(Objects.requireNonNullElse(req.fields().market(),defaultMarket),markets.getIfAvailable(),req.fields(),otherBusinessType,industries());
-        return openings.open(user,req.requestNo(),req.entityNo(),req.sourceStoreNo(),quickStartCommand(user.userNo(),market,req.fields(),industries()));
+        return openings.open(user,req.requestNo(),req.entityNo(),req.sourceStoreNo(),quickStartCommand(user.userNo(),market,req.fields(),industries()),
+            new StoreOpeningService.Contact(trimmed(req.fields().phone()),trimmed(req.fields().hours())));
     }
     @GetMapping("/biz/merchant/store-openings/{requestNo}")
     @PreAuthorize("@perm.merchantAccount()")
@@ -409,11 +410,23 @@ public class BizMerchantController {
      * @param latE6           地图选点的纬度 ×1e6（TDD-双地图提供方与门店选点 AC5），可空；与 lngE6 要么都给要么都不给
      * @param lngE6           经度 ×1e6，同上
      * @param coordSys        坐标系：{@code gcj02}（高德）/ {@code wgs84}（Google）；给了坐标就必填，没给坐标时忽略
+     * @param phone           门店电话，可空；只有 {@code store-openings} 存（mch_store.contact_phone，09-API设计 §3.2）
+     * @param hours           营业时间文字，可空；同上（mch_store.open_hours）
      */
     public record QuickStartReq(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=64) String storeName, String address, String businessTypeCode,
                                 String market, String industryCode, String subIndustryCode,
                                 String industryText, String subIndustryText, String addressDetail,
-                                Integer latE6, Integer lngE6, String coordSys, String entityName) {
+                                Integer latE6, Integer lngE6, String coordSys, String entityName,
+                                @jakarta.validation.constraints.Size(max=32) @jakarta.validation.constraints.Pattern(regexp="[0-9+().\\s-]*") String phone,
+                                @jakarta.validation.constraints.Size(max=64) String hours) {
+        /** Without the store contact (phone, hours) that only {@code store-openings} persists. */
+        public QuickStartReq(String storeName, String address, String businessTypeCode,
+                             String market, String industryCode, String subIndustryCode,
+                             String industryText, String subIndustryText, String addressDetail,
+                             Integer latE6, Integer lngE6, String coordSys, String entityName) {
+            this(storeName, address, businessTypeCode, market, industryCode, subIndustryCode,
+                 industryText, subIndustryText, addressDetail, latE6, lngE6, coordSys, entityName, null, null);
+        }
         public QuickStartReq(String storeName, String address, String businessTypeCode,
                              String market, String industryCode, String subIndustryCode,
                              String industryText, String subIndustryText, String addressDetail,

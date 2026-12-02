@@ -5,10 +5,12 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.dto.EntityStoresVO;
 import ai.neargo.shop.merchant.dto.EntityVO;
+import ai.neargo.shop.merchant.dto.LegalForms;
 import ai.neargo.shop.merchant.service.EntityCreationService;
 import ai.neargo.shop.merchant.service.MerchantEntityService;
 import ai.neargo.shop.merchantbridge.EntityCreationProfileInitializer;
 import ai.neargo.shop.merchantbridge.EntityReviewAssembler;
+import ai.neargo.shop.spi.pay.CollectingAccountPort;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -47,13 +49,16 @@ public class BizEntityController {
     private final EntityReviewAssembler reviews;
     private final EntityCreationService creations;
     private final ObjectProvider<EntityCreationProfileInitializer> initializer;
+    private final CollectingAccountPort collecting;
 
     public BizEntityController(MerchantEntityService entityService, EntityReviewAssembler reviews,
-                               EntityCreationService creations, ObjectProvider<EntityCreationProfileInitializer> initializer) {
+                               EntityCreationService creations, ObjectProvider<EntityCreationProfileInitializer> initializer,
+                               CollectingAccountPort collecting) {
         this.entityService = entityService;
         this.reviews = reviews;
         this.creations = creations;
         this.initializer = initializer;
+        this.collecting = collecting;
     }
 
     /** taxNo is required except for a natural person, who has none (checked in {@link #create}). */
@@ -69,7 +74,7 @@ public class BizEntityController {
         @Override public String toString(){return "InitialProfile[REDACTED]";}
     }
     public record CreateEntityReq(@NotBlank @Pattern(regexp="[A-Za-z0-9_-]{1,64}") String requestNo,
-                                  @NotBlank @Size(max=64) String name, @Size(max=32) String legalForm,
+                                  @NotBlank @Size(max=64) String name, @Pattern(regexp=LegalForms.WRITABLE) String legalForm,
                                   @Valid InitialProfile profileFields) {}
 
     /** Creates a pending platform entity for the personal account without selecting or creating a store. */
@@ -137,7 +142,10 @@ public class BizEntityController {
     @GetMapping("/biz/entities")
     public List<EntityVO> myEntities() {
         var user = BizAuthController.personalUser();
-        return reviews.enrich(user.userNo(), entityService.myEntities(user.userNo()));
+        // paymentReady（进件就绪）只在这里算：选连锁主体时用，其余读证照的地方不为它多问一次支付侧
+        return reviews.enrich(user.userNo(), entityService.myEntities(user.userNo())).stream()
+                .map(e -> e.withPaymentReady(!collecting.livePayMerchantNos(e.entityNo()).isEmpty()))
+                .toList();
     }
 
     /**

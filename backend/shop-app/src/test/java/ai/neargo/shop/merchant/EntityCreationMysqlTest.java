@@ -15,6 +15,7 @@ import ai.neargo.shop.merchant.port.MerchantPortImpl;
 import ai.neargo.shop.merchant.service.EntityCreationService;
 import ai.neargo.shop.merchant.service.MerchantEntityService;
 import ai.neargo.shop.merchant.service.impl.EntityCreationServiceImpl;
+import ai.neargo.shop.merchant.service.impl.StoreRoleGrants;
 import ai.neargo.shop.spi.platform.MasterDataPort;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
@@ -95,7 +96,8 @@ class EntityCreationMysqlTest {
                             rs.getBoolean(4),rs.getString(5),0,true,true),List.of()),no);
         });
         var master=mock(MasterDataPort.class);when(master.canonicalSubject("ENTERPRISE")).thenReturn("ENTERPRISE");
-        service=new EntityCreationServiceImpl(jdbc,new ObjectMapper(),merchants,entities,master);
+        service=new EntityCreationServiceImpl(jdbc,new ObjectMapper(),merchants,entities,master,
+                new StoreRoleGrants(jdbc));
     }
     @AfterEach void cleanup(){if(admin!=null && schema!=null)admin.execute("DROP DATABASE "+schema);}
     EntityCreationService.Result create(String key,String name){return tx.execute(s->service.create(user,key,name,"ENTERPRISE"));}

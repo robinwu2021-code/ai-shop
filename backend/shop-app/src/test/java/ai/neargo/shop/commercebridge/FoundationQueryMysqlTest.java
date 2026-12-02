@@ -129,8 +129,9 @@ class FoundationQueryMysqlTest {
                 f.jdbc,new tools.jackson.databind.ObjectMapper(),services.getBean(MerchantAdminPort.class),mock(StoreAdminService.class),openingAccess);
             var openingTx=new org.springframework.transaction.support.TransactionTemplate(f.manager);
             StoreOpeningService openingService=new StoreOpeningService() {
-                public Receipt open(LoginUser user,String requestNo,String entity,String anchor,MerchantAdminPort.QuickStartCommand cmd) {
-                    return openingTx.execute(status->openingImpl.open(user,requestNo,entity,anchor,cmd));
+                public Receipt open(LoginUser user,String requestNo,String entity,String anchor,MerchantAdminPort.QuickStartCommand cmd,
+                                    Contact contact) {
+                    return openingTx.execute(status->openingImpl.open(user,requestNo,entity,anchor,cmd,contact));
                 }
                 public Receipt find(LoginUser user,String requestNo) {return openingImpl.find(user,requestNo);}
             };

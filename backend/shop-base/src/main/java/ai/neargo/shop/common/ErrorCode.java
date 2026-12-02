@@ -1257,6 +1257,13 @@ public enum ErrorCode {
      */
     CHAIN_ENTITLEMENT_REQUIRED(70102, "err.merchant.chain_entitlement_required"),
 
+    /**
+     * 本机还有没上传的离线单，不能切店（09-API设计 §0.1、§4 {@code POST /biz/devices/current/store}）。
+     * 离线单在上传前只在设备上，服务端没有它的记录 —— 这个码留给 App 本地拦截时与服务端同义使用，
+     * 服务端目前不会抛出它。一经发布不改义。
+     */
+    DEVICE_OFFLINE_ORDERS_PENDING(70130, "err.device.offline_orders_pending"),
+
     // ---- 8xxxx 类目维护 ----
     /** 类目最多两级（V168 由三级收敛）—— 端上的选择器只渲染两层，更深的节点查得到、选不到。 */
     CATEGORY_TOO_DEEP(80001, "err.category.too_deep"),

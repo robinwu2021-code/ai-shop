@@ -150,6 +150,14 @@ public class MerchantEntityServiceImpl implements MerchantEntityService {
         return entityNoParam;
     }
 
+    @Override
+    public String managementNoOf(String entityNo) {
+        if (entityNo == null || entityNo.isBlank()) return null;
+        MchEntity entity = DataScopeContext.executeWithoutScope(() -> entityMapper.selectOne(
+                Wrappers.<MchEntity>lambdaQuery().eq(MchEntity::getEntityNo, entityNo).last("LIMIT 1")));
+        return entity == null ? null : entity.getManagementNo();
+    }
+
     /**
      * 已登录的商家请求按会话中的身份种类读成员。只有没有登录上下文的可信旧调用方
      * 仍传裸编号，需要兼容历史的两列匹配。
@@ -217,7 +225,8 @@ public class MerchantEntityServiceImpl implements MerchantEntityService {
 
         EntityVO toEntityVO(int storeCount) {
             return new EntityVO(entity.getEntityNo(), entity.getName(), entity.getStatus(),
-                    Boolean.TRUE.equals(entity.getVerified()), entity.getLegalForm(), storeCount, primary, owner);
+                    Boolean.TRUE.equals(entity.getVerified()), entity.getLegalForm(), storeCount, primary, owner)
+                    .withManagement(entity.getManagementNo());
         }
     }
 
