@@ -53309,6 +53309,15 @@
         "zh": "品类属性模板（P-3.1.2）：五品类的字段结构不同，模板决定商家录入时看到哪些字段。"
       },
       {
+        "name": "ChainOwnership",
+        "client": "ops-web",
+        "values": [
+          "DIRECT",
+          "FRANCHISE"
+        ],
+        "zh": "直营（门店主体属连锁所在集团）/ 加盟。"
+      },
+      {
         "name": "CommunityApplyStatus",
         "client": "ops-web",
         "values": [

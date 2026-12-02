@@ -26662,6 +26662,12 @@ INSERT IGNORE INTO ord_service_refund_recovery_owner (tenant_no, scan_owner) VAL
 $$
 UPDATE ord_cart_item SET cart_item_no = CONCAT('CRT', LPAD(CAST(id AS CHAR), 20, '0')) WHERE cart_item_no IS NULL
 $$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_CUSTOMERS__TAB_BRANDS','OPS_MERCHANT','品牌数据','门店连锁','/customers?tab=brands','merchant:merchant:read','merchant:merchant:read','IMPLEMENTED',1,NULL,'MENU',505,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','OPS_CUSTOMERS__TAB_BRANDS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_CUSTOMERS__TAB_BRANDS' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT source.role_code,'OPS_CUSTOMERS__TAB_BRANDS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM sys_role_point source WHERE source.point_code='OPS_CUSTOMERS__TAB_CHAINS' AND source.end_code='OPS' AND NOT EXISTS(SELECT 1 FROM sys_role_point target WHERE target.role_code=source.role_code AND target.point_code='OPS_CUSTOMERS__TAB_BRANDS' AND target.end_code='OPS')
+$$
 INSERT IGNORE INTO pay_channel_product (product_code, pay_channel, access_mode, pay_type, pay_method, channel_method,
     allowed_funds_paths, refund_mode, partial_refund, max_partial_refunds, refund_interval_seconds, refund_window_days,
     two_phase, status, sort_no, created_at, updated_at) VALUES
@@ -26755,12 +26761,6 @@ $$
 UPDATE ivc_invoice SET active_fiscal_key = fiscal_number
 $$
 UPDATE sys_function_point SET function_code='OPS_FINANCE',name='电子发票',group_name='应付发票',sort=105,updated_at=NOW() WHERE point_code='OPS_FINANCE__E_INVOICES' AND point_type='MENU'
-$$
-INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_CUSTOMERS__TAB_BRANDS','OPS_MERCHANT','品牌数据','门店连锁','/customers?tab=brands','merchant:merchant:read','merchant:merchant:read','IMPLEMENTED',1,NULL,'MENU',505,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
-$$
-INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','OPS_CUSTOMERS__TAB_BRANDS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_CUSTOMERS__TAB_BRANDS' AND end_code='OPS')
-$$
-INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT source.role_code,'OPS_CUSTOMERS__TAB_BRANDS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM sys_role_point source WHERE source.point_code='OPS_CUSTOMERS__TAB_CHAINS' AND source.end_code='OPS' AND NOT EXISTS(SELECT 1 FROM sys_role_point target WHERE target.role_code=source.role_code AND target.point_code='OPS_CUSTOMERS__TAB_BRANDS' AND target.end_code='OPS')
 $$
 -- ===== schema-platform-test-after.sql
 CREATE PROCEDURE t_store_role_revoke(IN p_account VARCHAR(64), IN p_store VARCHAR(64), IN p_role VARCHAR(64))

@@ -3920,6 +3920,11 @@ components:
             - "number"
             - "null"
           description: "停业时间（epoch 毫秒）；营业时为空"
+        chain:
+          anyOf:
+            - "$ref": "#/components/schemas/StoreChainRef"
+            - type: "null"
+          description: "所在连锁（09 §0.5）；不在连锁为 null（此时也没有品牌）。直营 / 加盟由后端按集团判"
         businessMode:
           "$ref": "#/components/schemas/BusinessMode"
           description: "自营 / 第三方。决定这家店的钱怎么走、票怎么开"
@@ -3975,6 +3980,28 @@ components:
         - "deliveryFeeMinor"
         - "deliveryFreeThresholdMinor"
       additionalProperties: false
+    StoreChainRef:
+      type: "object"
+      properties:
+        chainNo:
+          type: "string"
+        name:
+          type: "string"
+        ownership:
+          "$ref": "#/components/schemas/ChainOwnership"
+          description: "DIRECT 直营 / FRANCHISE 加盟"
+      required:
+        - "chainNo"
+        - "name"
+        - "ownership"
+      additionalProperties: false
+      description: "门店的连锁归属（`GET /ops/stores` 行与详情的 `chain` 块）"
+    ChainOwnership:
+      type: "string"
+      enum:
+        - "DIRECT"
+        - "FRANCHISE"
+      description: "直营（门店主体属连锁所在集团）/ 加盟；后端按 StoreChainPort 判"
     MerchantCoverage:
       type: "object"
       properties:
@@ -21633,10 +21660,106 @@ paths:
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/customers/chains":
+  "/ops/chains":
     get:
-      operationId: "customerBrands"
-      summary: "customerBrands"
+      operationId: "opsChains"
+      summary: "连锁列表（替代已退役的 `/ops/customers/chains`） */"
+      tags:
+        - "customer"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                    properties:
+                      records:
+                        type: "array"
+                        items:
+                          type: "object"
+                      total:
+                        type: "integer"
+                      page:
+                        type: "integer"
+                      size:
+                        type: "integer"
+                    required:
+                      - "records"
+                      - "total"
+                      - "page"
+                      - "size"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/chain":
+    get:
+      operationId: "opsChain"
+      summary: "opsChain"
+      tags:
+        - "customer"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/chain/stores":
+    get:
+      operationId: "opsChainStores"
+      summary: "opsChainStores"
+      tags:
+        - "customer"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "array"
+                    items:
+                      type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/brands":
+    get:
+      operationId: "opsBrands"
+      summary: "opsBrands"
       tags:
         - "customer"
       responses:
@@ -27211,6 +27334,64 @@ paths:
           required: true
           schema:
             type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/biz-roles":
+    get:
+      operationId: "listBizRoles"
+      summary: "平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`）"
+      tags:
+        - "iam"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/biz-role/points":
+    put:
+      operationId: "setBizRolePoints"
+      summary: "整体替换一个预置 B 端角色的权限码（`PUT /ops/biz-role/points`）"
+      tags:
+        - "iam"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
       requestBody:
         required: true
         content:

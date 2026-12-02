@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1275 个接口**：后端已实现 1026（80%）· 前端在调 1092
+**合计 1275 个接口**：后端已实现 1025（80%）· 前端在调 1091
 
 ---
 
@@ -1235,7 +1235,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **627** 个接口 ｜ 后端已实现 **480**（77%）｜ 前端在调 **446**
+共 **627** 个接口 ｜ 后端已实现 **479**（76%）｜ 前端在调 **445**
 
 ### aftersale（5）
 
@@ -1369,7 +1369,7 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/ops/customers/chains` | customerBrands | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/customers/chains` | customerBrands | — | `object` | — | ⬜ | ⬜ |
 | GET | `/ops/customers/members` | platformMembers | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/customers/members/{personNo}` | platformMember | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/customers/users` | customerRegistrations | — | `object` | — | ✅ | ✅ |
