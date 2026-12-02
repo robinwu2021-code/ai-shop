@@ -361,8 +361,8 @@ class ChainOperationsTest {
     }
 
     private void grant(String[] owner, String m, String actor, String type, String no, String permission) throws Exception {
-        success(owner, "POST", "/biz/management/spaces/" + m + "/grants",
-                Map.of("actorNo", actor, "resourceType", type, "resourceNo", no, "permissionCode", permission), null, null);
+        success(owner, "POST", "/biz/space/grants",
+                Map.of("managementNo", m, "actorNo", actor, "resourceType", type, "resourceNo", no, "permissionCode", permission), null, null);
     }
 
     private void entitleChain(String store) {

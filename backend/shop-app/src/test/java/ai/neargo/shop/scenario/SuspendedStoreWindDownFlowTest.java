@@ -170,10 +170,10 @@ class SuspendedStoreWindDownFlowTest {
     }
 
     private ResultActions setStatus(String token, String storeNo, String status) throws Exception {
-        return mvc().perform(post("/biz/store/" + storeNo + "/status")
+        return mvc().perform(post("/biz/store/status")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"" + status + "\"}"));
+                .content("{\"storeNo\":\"" + storeNo + "\",\"status\":\"" + status + "\"}"));
     }
 
     private ResultActions toggle(String token, String storeNo, String goodsNo, boolean onSale)

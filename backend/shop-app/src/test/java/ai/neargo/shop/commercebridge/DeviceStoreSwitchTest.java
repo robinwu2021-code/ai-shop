@@ -33,7 +33,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * 本机切店（09-API设计 §4，TDD-n_base四域落地 AC13）：服务端改绑设备当前门店，返回新店上下文。
  *
- * <p>上下文本身由 {@code GET /biz/stores/{storeNo}/context} 渲染（这里替身掉，它要整套商城持久层）；
+ * <p>上下文本身由 {@code GET /biz/store/context} 渲染（这里替身掉，它要整套商城持久层）；
  * 测的是改绑、授权、幂等、门店状态，以及渲染那一刻本次请求已经站在新店里。
  */
 @SpringBootTest(
@@ -75,7 +75,7 @@ class DeviceStoreSwitchTest {
     void setup() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         renderedIn.clear();
-        when(foundation.context(anyString())).thenAnswer(call -> {
+        when(foundation.context(anyString(), org.mockito.ArgumentMatchers.isNull())).thenAnswer(call -> {
             renderedIn.add(call.getArgument(0) + "@" + BizContext.current().currentStoreNo());
             return null;
         });

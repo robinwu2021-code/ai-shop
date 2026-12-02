@@ -34,7 +34,7 @@ public final class TestStoreCategory {
     /** 给指定门店开一个经营类目 */
     public static void open(MockMvc mvc, ObjectMapper json, String token, String storeNo, String categoryNo)
             throws Exception {
-        JsonNode current = json.readTree(mvc.perform(get("/biz/store/" + storeNo + "/categories")
+        JsonNode current = json.readTree(mvc.perform(get("/biz/store/categories").param("storeNo", storeNo)
                         .header("Authorization", "Bearer " + token))
                 .andReturn().getResponse().getContentAsString()).get("data");
         StringBuilder items = new StringBuilder();
@@ -50,10 +50,10 @@ public final class TestStoreCategory {
             items.append("},");
         }
         items.append("{\"categoryNo\":\"").append(categoryNo).append("\"}");
-        String body = mvc.perform(post("/biz/store/" + storeNo + "/categories")
+        String body = mvc.perform(post("/biz/store/categories")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"items\":[" + items + "]}"))
+                        .content("{\"storeNo\":\"" + storeNo + "\",\"items\":[" + items + "]}"))
                 .andReturn().getResponse().getContentAsString();
         int code = json.readTree(body).get("code").asInt();
         if (code != 0) {

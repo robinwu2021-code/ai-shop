@@ -112,6 +112,7 @@ class BizRoleForbiddenFlowTest {
         forbidden(s, post("/biz/store/create")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"我自己开的店\"}"));
         forbidden(s, get("/biz/staff"));
+        // 旧路径别名（pocket 切换后删除）仍受同一权限
         forbidden(s, post("/biz/staff/X/store")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"storeNo\":\"X\",\"role\":\"MANAGER\"}"));
@@ -196,10 +197,10 @@ class BizRoleForbiddenFlowTest {
                         .content("{\"loginPhone\":\"18600250091\"}"))
                 .andReturn().getResponse().getContentAsString())
                 .get("data").get("mchAccountNo").asString();
-        mvc().perform(post("/biz/staff/" + staffNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                 .header("Authorization", "Bearer " + owner)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"storeNo\":\"" + a + "\",\"role\":\"CLERK\"}"));
+                .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + a + "\",\"role\":\"CLERK\"}"));
 
         // 门店切换器靠它。要 biz:store 的话店员一家都切不了 ——
         // 而「A 店店长 + B 店店员」正是多门店授权的主要用途
@@ -274,9 +275,9 @@ class BizRoleForbiddenFlowTest {
         // 给一个角色，再撤掉 —— 撤销尤其要留痕：它是「权限没了」的唯一解释
         grant(owner, staffNo, store, "MANAGER", true);
         grant(owner, staffNo, store, "MANAGER", false);
-        mvc().perform(post("/biz/staff/" + staffNo + "/status")
+        mvc().perform(post("/biz/staff/status")
                 .header("Authorization", "Bearer " + owner)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"));
+                .contentType(MediaType.APPLICATION_JSON).content("{\"mchAccountNo\":\"" + staffNo + "\",\"active\":false}"));
 
         var logs = logsOf(staffNo);
 
@@ -342,10 +343,10 @@ class BizRoleForbiddenFlowTest {
 
     private void grant(String owner, String staffNo, String store, String role, boolean granted)
             throws Exception {
-        mvc().perform(post("/biz/staff/" + staffNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                         .header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + store + "\",\"role\":\"" + role
+                        .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + store + "\",\"role\":\"" + role
                                 + "\",\"granted\":" + granted + "}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
@@ -455,10 +456,10 @@ class BizRoleForbiddenFlowTest {
                 .get("data").get("mchAccountNo").asString();
 
         for (String role : roles) {
-            mvc().perform(post("/biz/staff/" + staffNo + "/store")
+            mvc().perform(post("/biz/staff/store")
                             .header("Authorization", "Bearer " + owner)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"storeNo\":\"" + store + "\",\"role\":\"" + role + "\"}"))
+                            .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + store + "\",\"role\":\"" + role + "\"}"))
                     .andExpect(jsonPath("$.code").value(0));
         }
         return new Staff(staffLogin(staffPhone));

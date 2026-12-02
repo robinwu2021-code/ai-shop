@@ -763,9 +763,9 @@ class StoreScopedVisibilityFlowTest {
                 .isTrue();
 
         // 商家在「门店管理」里把 B 店停用
-        mvc().perform(post("/biz/store/" + storeB + "/status")
+        mvc().perform(post("/biz/store/status")
                         .header("Authorization", "Bearer " + biz)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + storeB + "\",\"active\":false}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.status").value("DISABLED"));
 
@@ -781,9 +781,9 @@ class StoreScopedVisibilityFlowTest {
                 .isFalse();
 
         // 再启用回来，货要当场回来：停用不是单向门
-        mvc().perform(post("/biz/store/" + storeB + "/status")
+        mvc().perform(post("/biz/store/status")
                         .header("Authorization", "Bearer " + biz)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":true}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + storeB + "\",\"active\":true}"))
                 .andExpect(jsonPath("$.code").value(0));
         assertThat(buyerSees("CM001", goodsNo))
                 .as("重新启用后要能再被搜到 —— 否则停用一次就等于永久下架")

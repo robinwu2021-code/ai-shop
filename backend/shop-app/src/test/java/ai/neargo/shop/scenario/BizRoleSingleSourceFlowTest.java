@@ -120,8 +120,8 @@ class BizRoleSingleSourceFlowTest {
         String owner = merchant("18700280002", "老板停用店");
         String ownerAccount = jdbc.queryForObject("SELECT mch_account_no FROM mch_account WHERE entity_no=? AND is_owner=1",
                 String.class, entityOf(owner));
-        mvc().perform(post("/biz/staff/" + ownerAccount + "/status").header("Authorization", "Bearer " + owner)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+        mvc().perform(post("/biz/staff/status").header("Authorization", "Bearer " + owner)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mchAccountNo\":\"" + ownerAccount + "\",\"active\":false}"))
                 .andExpect(jsonPath("$.code").value(10400));
         assertThat(jdbc.queryForObject("SELECT status FROM mch_account WHERE mch_account_no=?", String.class,
                 ownerAccount)).isEqualTo("ACTIVE");
@@ -229,6 +229,7 @@ class BizRoleSingleSourceFlowTest {
         assertThat(codes).containsAll(List.of("OWNER", "MANAGER", "CLERK", "PICKER", "COURIER", "CS", myRole))
                 .doesNotContain(otherRole);
 
+        // 旧路径别名（pocket 切换后删除）：改/删角色仍受同一权限
         mvc().perform(post("/biz/role/MANAGER").header("Authorization", "Bearer " + mine)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"改过的店长\",\"perms\":[\"biz:order:view\"]}"))
@@ -239,11 +240,11 @@ class BizRoleSingleSourceFlowTest {
         String store = firstStore(mine);
         String staffNo = addStaff(mine, "18700280016");
         grant(mine, staffNo, store, myRole, true);
-        mvc().perform(post("/biz/role/" + myRole + "/delete").header("Authorization", "Bearer " + mine))
+        mvc().perform(post("/biz/role/delete").contentType(MediaType.APPLICATION_JSON).content("{\"roleCode\":\"" + myRole + "\"}").header("Authorization", "Bearer " + mine))
                 .andExpect(jsonPath("$.code").value(10409));
         // 收回之后（授权行 REVOKED）就能删
         grant(mine, staffNo, store, myRole, false);
-        mvc().perform(post("/biz/role/" + myRole + "/delete").header("Authorization", "Bearer " + mine))
+        mvc().perform(post("/biz/role/delete").contentType(MediaType.APPLICATION_JSON).content("{\"roleCode\":\"" + myRole + "\"}").header("Authorization", "Bearer " + mine))
                 .andExpect(jsonPath("$.code").value(0));
     }
 
@@ -360,9 +361,9 @@ class BizRoleSingleSourceFlowTest {
     }
 
     private void grant(String owner, String staffNo, String store, String role, boolean granted) throws Exception {
-        mvc().perform(post("/biz/staff/" + staffNo + "/store").header("Authorization", "Bearer " + owner)
+        mvc().perform(post("/biz/staff/store").header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + store + "\",\"role\":\"" + role + "\",\"granted\":" + granted + "}"))
+                        .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + store + "\",\"role\":\"" + role + "\",\"granted\":" + granted + "}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
 

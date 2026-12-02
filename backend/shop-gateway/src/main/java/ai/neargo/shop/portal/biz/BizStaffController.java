@@ -78,6 +78,10 @@ public class BizStaffController {
     public record StatusReq(Boolean active) {
     }
 
+    /** 新路径（09-API设计 §0.6）的员工号在请求体里 */
+    public record StaffStatusReq(@jakarta.validation.constraints.NotBlank String mchAccountNo, Boolean active) {
+    }
+
     // ---------------------------------------------------------------- 员工与授权（B-11.10）
 
     /** 员工列表（含停用的）。手机号脱敏 —— 完整号回显等于一次交出全体员工的通讯录。 */
@@ -103,8 +107,20 @@ public class BizStaffController {
 
     /** 停用 / 启用。**老板不能被停用** —— 那是个能把自己锁在门外的按钮。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PostMapping("/biz/staff/status")
+    public StaffVO setStaffStatus(@RequestBody @jakarta.validation.Valid StaffStatusReq req) {
+        return staffService.setStatus(BizContext.requireMerchantNo(), req.mchAccountNo(),
+                Boolean.TRUE.equals(req.active()));
+    }
+
+    /**
+     * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+     * @deprecated 用 {@code POST /biz/staff/status}
+     */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/staff/{mchAccountNo}/status")
-    public StaffVO setStaffStatus(@PathVariable String mchAccountNo, @RequestBody StatusReq req) {
+    public StaffVO legacySetStaffStatus(@PathVariable String mchAccountNo, @RequestBody StatusReq req) {
         return staffService.setStatus(BizContext.requireMerchantNo(), mchAccountNo,
                 Boolean.TRUE.equals(req.active()));
     }
@@ -153,8 +169,20 @@ public class BizStaffController {
      * 不传 granted 视为授予 —— 老接口只有「给」这一个语义，保持兼容。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PostMapping("/biz/staff/store")
+    public StaffVO grantStore(@RequestBody @jakarta.validation.Valid StaffGrantReq req) {
+        return staffService.grantStore(BizContext.requireMerchantNo(), req.mchAccountNo(),
+                req.storeNo(), req.role(), req.granted() == null || req.granted());
+    }
+
+    /**
+     * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+     * @deprecated 用 {@code POST /biz/staff/store}
+     */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/staff/{mchAccountNo}/store")
-    public StaffVO grantStore(@PathVariable String mchAccountNo, @RequestBody GrantReq req) {
+    public StaffVO legacyGrantStore(@PathVariable String mchAccountNo, @RequestBody GrantReq req) {
         return staffService.grantStore(BizContext.requireMerchantNo(), mchAccountNo,
                 req.storeNo(), req.role(), req.granted() == null || req.granted());
     }
@@ -233,22 +261,53 @@ public class BizStaffController {
 
     /** 改名 / 改权限码。**预置角色拒** —— 要改先「复制为自定义角色」 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PostMapping("/biz/role")
+    public RoleVO updateRole(@RequestBody @jakarta.validation.Valid RoleUpdateReq req) {
+        return roleService.update(BizContext.requireMerchantNo(), req.roleCode(),
+                req.name(), req.perms());
+    }
+
+    /**
+     * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+     * @deprecated 用 {@code POST /biz/role}
+     */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/role/{roleCode}")
-    public RoleVO updateRole(@PathVariable String roleCode,
-                                                        @RequestBody RoleReq req) {
+    public RoleVO legacyUpdateRole(@PathVariable String roleCode,
+                                   @RequestBody RoleReq req) {
         return roleService.update(BizContext.requireMerchantNo(), roleCode,
                 req.name(), req.perms());
     }
 
     /** 删除。**还有人持有时拒** —— 删掉等于那些人的权限凭空消失，而他们看不到任何解释 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PostMapping("/biz/role/delete")
+    public void deleteRole(@RequestBody @jakarta.validation.Valid RoleRefReq req) {
+        roleService.delete(BizContext.requireMerchantNo(), req.roleCode());
+    }
+
+    /**
+     * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+     * @deprecated 用 {@code POST /biz/role/delete}
+     */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/role/{roleCode}/delete")
-    public void deleteRole(@PathVariable String roleCode) {
+    public void legacyDeleteRole(@PathVariable String roleCode) {
         roleService.delete(BizContext.requireMerchantNo(), roleCode);
     }
 
     /** @param perms 权限码。不含 {@code biz:store:admin} —— 见 {@link #createRole} */
     public record RoleReq(String name, List<String> perms) {
+    }
+
+    /** 改角色：角色码在请求体里（09-API设计 §0.6） */
+    public record RoleUpdateReq(@jakarta.validation.constraints.NotBlank String roleCode, String name, List<String> perms) {
+    }
+
+    /** 删角色：只带角色码 */
+    public record RoleRefReq(@jakarta.validation.constraints.NotBlank String roleCode) {
     }
 
     /** @param displayName 备注名。为空时端上回落脱敏号 —— 不强制，但强烈建议填 */
@@ -264,5 +323,10 @@ public class BizStaffController {
     }
 
     public record GrantReq(String storeNo, String role, Boolean granted) {
+    }
+
+    /** 逐店授权：员工号在请求体里（09-API设计 §0.6） */
+    public record StaffGrantReq(@jakarta.validation.constraints.NotBlank String mchAccountNo,
+                                String storeNo, String role, Boolean granted) {
     }
 }

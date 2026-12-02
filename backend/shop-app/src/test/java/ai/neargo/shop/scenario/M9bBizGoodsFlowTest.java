@@ -923,10 +923,10 @@ class M9bBizGoodsFlowTest {
                         .content("{\"loginPhone\":\"" + staffPhone + "\"}"))
                 .andReturn().getResponse().getContentAsString())
                 .get("data").get("mchAccountNo").asString();
-        mvc().perform(post("/biz/staff/" + accountNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"storeNo\":\"" + branch + "\",\"role\":\"CLERK\"}"));
+                .content("{\"mchAccountNo\":\"" + accountNo + "\",\"storeNo\":\"" + branch + "\",\"role\":\"CLERK\"}"));
 
         String staffToken = staffLogin(staffPhone);
 

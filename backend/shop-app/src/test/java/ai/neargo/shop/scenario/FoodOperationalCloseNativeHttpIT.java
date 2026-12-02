@@ -132,8 +132,8 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                         owner,
                         key());
         post(
-                "/biz/staff/" + reviewerNo + "/store",
-                Map.of("storeNo", STORE, "role", role.path("roleCode").asString(), "granted", true),
+                "/biz/staff/store",
+                Map.of("mchAccountNo", reviewerNo, "storeNo", STORE, "role", role.path("roleCode").asString(), "granted", true),
                 owner,
                 key());
         String reviewer = token(reviewerNo);

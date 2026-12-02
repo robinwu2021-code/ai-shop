@@ -33,9 +33,9 @@ class ManagementOrganizationHttpFlowTest {
   assertThat(json.readTree(replay.getContentAsString()).path("data").path("brandNo").asString()).isEqualTo(b);
   var audit=mvc.perform(get("/biz/brand/audit-events").param("brandNo",b).header("Authorization","Bearer "+token)).andReturn().getResponse();
   assertThat(json.readTree(audit.getContentAsString()).path("data").path("items").size()).isPositive();
-  var denied=mvc.perform(get("/biz/management/entities/"+entity+"/payment-merchants").param("managementNo",m).header("Authorization","Bearer "+token)).andReturn().getResponse();assertThat(json.readTree(denied.getContentAsString()).path("code").asInt()).isNotZero();
+  var denied=mvc.perform(get("/biz/entity/payment-merchants").param("entityNo",entity).param("managementNo",m).header("Authorization","Bearer "+token)).andReturn().getResponse();assertThat(json.readTree(denied.getContentAsString()).path("code").asInt()).isNotZero();
   for(String permission:List.of("store.read","store.brand.change")){
-   var grant=mvc.perform(post("/biz/management/spaces/"+m+"/grants").header("Authorization","Bearer "+token).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("actorNo","MCH:"+account,"resourceType","STORE","resourceNo",store,"permissionCode",permission)))).andReturn().getResponse();assertThat(json.readTree(grant.getContentAsString()).path("code").asInt()).as(grant.getContentAsString()).isZero();
+   var grant=mvc.perform(post("/biz/space/grants").header("Authorization","Bearer "+token).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("managementNo",m,"actorNo","MCH:"+account,"resourceType","STORE","resourceNo",store,"permissionCode",permission)))).andReturn().getResponse();assertThat(json.readTree(grant.getContentAsString()).path("code").asInt()).as(grant.getContentAsString()).isZero();
   }
   // 建连锁：品牌 + 结算主体（负责人自己的主体），作用域编号不进路径
   var chained=mvc.perform(post("/biz/chains").header("Authorization","Bearer "+token).header("Idempotency-Key","create-chain").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("managementNo",m,"name","连锁联调","brandNo",b,"entityNo",entity)))).andReturn().getResponse();

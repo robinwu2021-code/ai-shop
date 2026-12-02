@@ -119,17 +119,17 @@ class StoreAndStaffFlowTest {
         TestPlan.grantPro(mvc(), json, planMapper, token);
         String def = storeNoOf(token, 0);
 
-        mvc().perform(post("/biz/store/" + def + "/status").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+        mvc().perform(post("/biz/store/status").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + def + "\",\"active\":false}"))
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
 
         // 转移默认标之后就能停了
         String second = create(token, "二店", "");
-        mvc().perform(post("/biz/store/" + second + "/default")
+        mvc().perform(post("/biz/store/default").contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + second + "\"}")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.data.isDefault").value(true));
-        mvc().perform(post("/biz/store/" + def + "/status").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+        mvc().perform(post("/biz/store/status").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + def + "\",\"active\":false}"))
                 .andExpect(jsonPath("$.data.status").value("DISABLED"));
     }
 
@@ -140,36 +140,39 @@ class StoreAndStaffFlowTest {
         String def = storeNoOf(token, 0);
 
         // 还没进件成功：任何号都挂不上
-        mvc().perform(post("/biz/store/" + def + "/payment").header("Authorization", "Bearer " + token)
+        mvc().perform(post("/biz/store/payment").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"payMerchantNo\":\"PM-别人家的号\"}"))
+                        .content("{\"storeNo\":\"" + def + "\",\"payMerchantNo\":\"PM-别人家的号\"}"))
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
 
         // 进件成功后拿到本主体的号，就能挂上
         String pm = activatePayment(token);
-        mvc().perform(post("/biz/store/" + def + "/payment").header("Authorization", "Bearer " + token)
+        mvc().perform(post("/biz/store/payment").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"payMerchantNo\":\"" + pm + "\"}"))
+                        .content("{\"storeNo\":\"" + def + "\",\"payMerchantNo\":\"" + pm + "\"}"))
                 .andExpect(jsonPath("$.data.payMerchantNo").value(pm))
                 .andExpect(jsonPath("$.data.payReady").value(true));
 
         // 传空 = 回到主体默认号，这是合法操作不是清空错误
-        mvc().perform(post("/biz/store/" + def + "/payment").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc().perform(post("/biz/store/payment").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + def + "\"}"))
                 .andExpect(jsonPath("$.data.payMerchantNo").doesNotExist())
                 .andExpect(jsonPath("$.data.payReady").value(true));
     }
 
     @Test
-    @DisplayName("别家的门店号一律 404 —— 403 等于确认这个号存在")
+    @DisplayName("别家的门店号与不存在的门店号同一个 403 —— 门店号不进路径后统一由门店级访问判定，不泄露号是否存在")
     void othersStoreIsNotFound() throws Exception {
         String a = merchant("19600129005", "门店测试店E");
         String b = merchant("19600129006", "门店测试店F");
         String bStore = storeNoOf(b, 0);
 
-        mvc().perform(post("/biz/store/" + bStore + "/rename").header("Authorization", "Bearer " + a)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"改别人的店\"}"))
-                .andExpect(jsonPath("$.code").value(10404));
+        mvc().perform(post("/biz/store/rename").header("Authorization", "Bearer " + a)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + bStore + "\",\"name\":\"改别人的店\"}"))
+                .andExpect(jsonPath("$.code").value(10403));
+        mvc().perform(post("/biz/store/rename").header("Authorization", "Bearer " + a)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"S_NO_SUCH_STORE\",\"name\":\"改不存在的店\"}"))
+                .andExpect(jsonPath("$.code").value(10403));
     }
 
     // ---------------------------------------------------------------- 员工
@@ -223,8 +226,8 @@ class StoreAndStaffFlowTest {
         mvc().perform(get("/biz/merchant/profile").header("Authorization", "Bearer " + staffToken))
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(10401)));
 
-        mvc().perform(post("/biz/staff/" + staffNo + "/status").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+        mvc().perform(post("/biz/staff/status").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mchAccountNo\":\"" + staffNo + "\",\"active\":false}"))
                 .andExpect(jsonPath("$.data.status").value("DISABLED"));
 
         /*
@@ -244,8 +247,8 @@ class StoreAndStaffFlowTest {
         String token = merchant("19600129008", "员工测试店B");
         String no = addStaff(token, "13600002345");
 
-        mvc().perform(post("/biz/staff/" + no + "/status").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+        mvc().perform(post("/biz/staff/status").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mchAccountNo\":\"" + no + "\",\"active\":false}"))
                 .andExpect(jsonPath("$.data.status").value("DISABLED"));
 
         // 报错的话，店长只会去建一个带后缀的假号码 —— 而那个号码收不到验证码
@@ -266,6 +269,11 @@ class StoreAndStaffFlowTest {
         var owner = json.readTree(body).get("data").get(0);
         assertThat(owner.get("isOwner").asBoolean()).isTrue();
 
+        mvc().perform(post("/biz/staff/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mchAccountNo\":\"" + owner.get("mchAccountNo").asString() + "\",\"active\":false}"))
+                .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
+        // 旧路径别名（pocket 切换后删除）：走同一服务，同样拒绝
         mvc().perform(post("/biz/staff/" + owner.get("mchAccountNo").asString() + "/status")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
@@ -304,9 +312,9 @@ class StoreAndStaffFlowTest {
         String staff = addStaff(a, "13600004567");
         String bStore = storeNoOf(b, 0);
 
-        mvc().perform(post("/biz/staff/" + staff + "/store").header("Authorization", "Bearer " + a)
+        mvc().perform(post("/biz/staff/store").header("Authorization", "Bearer " + a)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + bStore + "\",\"role\":\"MANAGER\"}"))
+                        .content("{\"mchAccountNo\":\"" + staff + "\",\"storeNo\":\"" + bStore + "\",\"role\":\"MANAGER\"}"))
                 .andExpect(jsonPath("$.code").value(10404));
     }
 
@@ -434,10 +442,10 @@ class StoreAndStaffFlowTest {
     }
 
     private void revoke(String token, String staffNo, String storeNo, String role) throws Exception {
-        mvc().perform(post("/biz/staff/" + staffNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + storeNo + "\",\"role\":\"" + role
+                        .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + storeNo + "\",\"role\":\"" + role
                                 + "\",\"granted\":false}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
@@ -453,10 +461,10 @@ class StoreAndStaffFlowTest {
 
     private String grant(String token, String staffNo, String storeNo, String role) throws Exception {
         String roleJson = role == null ? "null" : "\"" + role + "\"";
-        return mvc().perform(post("/biz/staff/" + staffNo + "/store")
+        return mvc().perform(post("/biz/staff/store")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + storeNo + "\",\"role\":" + roleJson + "}"))
+                        .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + storeNo + "\",\"role\":" + roleJson + "}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
     }

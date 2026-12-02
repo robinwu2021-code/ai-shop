@@ -275,10 +275,10 @@ class StoreSettleFlowTest {
         String storeB = createStore(biz, "绑号校验·分店");
         String storeBPm = activatePayment(biz, storeB);
 
-        mvc().perform(post("/biz/store/" + storeA + "/payment")
+        mvc().perform(post("/biz/store/payment")
                         .header("Authorization", "Bearer " + biz)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"payMerchantNo\":\"" + storeBPm + "\"}"))
+                        .content("{\"storeNo\":\"" + storeA + "\",\"payMerchantNo\":\"" + storeBPm + "\"}"))
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
         // 对照：主体级号给哪家店都行，B 店的号绑回 B 店也行
         setStorePayment(biz, storeA, entityPm);
@@ -450,10 +450,10 @@ class StoreSettleFlowTest {
     }
 
     private void setStorePayment(String token, String storeNo, String payMerchantNo) throws Exception {
-        mvc().perform(post("/biz/store/" + storeNo + "/payment")
+        mvc().perform(post("/biz/store/payment")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"payMerchantNo\":\"" + payMerchantNo + "\"}"))
+                        .content("{\"storeNo\":\"" + storeNo + "\",\"payMerchantNo\":\"" + payMerchantNo + "\"}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
 

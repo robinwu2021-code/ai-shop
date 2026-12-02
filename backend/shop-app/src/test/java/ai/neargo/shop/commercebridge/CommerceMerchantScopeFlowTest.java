@@ -102,7 +102,7 @@ class CommerceMerchantScopeFlowTest {
                     () -> mvc.perform(preview).andExpect(status().is(rejection)),
                     () ->
                             mvc.perform(
-                                            get("/biz/store/S/pay-setting")
+                                            get("/biz/store/pay-setting")
                                                     .header("Authorization", bearer)
                                                     .header("X-Store-No", "S"))
                                     .andExpect(status().is(rejection)),
@@ -163,8 +163,8 @@ class CommerceMerchantScopeFlowTest {
                     "ACTIVE", null, false, 0, false, 0, 0, "SELF_OPERATED", false, null, null)));
             when(stores.list("OTHER")).thenReturn(List.of(new StoreVO("N", null, null, false,
                     "ACTIVE", null, false, 0, false, 0, 0, "SELF_OPERATED", false, null, null)));
-            var own = get("/biz/entity/M").header("Authorization", bearer);
-            var other = get("/biz/entity/OTHER").header("Authorization", bearer);
+            var own = get("/biz/entity").param("entityNo", "M").header("Authorization", bearer);
+            var other = get("/biz/entity").param("entityNo", "OTHER").header("Authorization", bearer);
             var preview =
                     get("/biz/stores/default/fulfillment/EXPRESS/impact")
                             .header("Authorization", bearer);
@@ -538,7 +538,7 @@ class CommerceMerchantScopeFlowTest {
                         () ->
                                 commercialDenial(
                                         mvc,
-                                        get("/biz/store/S/pay-setting")
+                                        get("/biz/store/pay-setting")
                                                 .header("Authorization", bearer)
                                                 .header("X-Store-No", "S")
                                                 .header("X-Client-Id", "biz-app"),

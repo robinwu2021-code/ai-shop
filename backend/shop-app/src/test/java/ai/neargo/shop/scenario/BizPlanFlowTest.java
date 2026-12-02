@@ -110,9 +110,9 @@ class BizPlanFlowTest {
          * 反过来（页面显示 2/3 而闸门拒绝）更糟：他会觉得系统在骗他。
          */
         String some = nonDefaultStoreNo(biz);
-        mvc().perform(post("/biz/store/" + some + "/status")
+        mvc().perform(post("/biz/store/status")
                         .header("Authorization", "Bearer " + biz)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + some + "\",\"active\":false}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         assertThat(plan(biz).get("storeUsed").asInt())
@@ -200,9 +200,9 @@ class BizPlanFlowTest {
 
         // 商家自己停用一家 —— 它与被降级压下的店 status 一模一样，混在一起才测得出区别
         String selfPaused = nonDefaultStoreNo(biz);
-        mvc().perform(post("/biz/store/" + selfPaused + "/status")
+        mvc().perform(post("/biz/store/status")
                         .header("Authorization", "Bearer " + biz)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + selfPaused + "\",\"active\":false}"))
                 .andExpect(jsonPath("$.code").value(0));
         String selfPausedName = storeNameOf(biz, selfPaused);
 
@@ -316,10 +316,10 @@ class BizPlanFlowTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString())
                 .get("data").get("mchAccountNo").asString();
-        mvc().perform(post("/biz/staff/" + staffNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                         .header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + store + "\",\"role\":\"MANAGER\",\"granted\":true}"))
+                        .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + store + "\",\"role\":\"MANAGER\",\"granted\":true}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         String manager = TestLogin.merchantStaff(mvc(), json, otpStore, "18601200051");

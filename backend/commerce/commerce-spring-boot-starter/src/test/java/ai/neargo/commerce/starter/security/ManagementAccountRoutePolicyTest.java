@@ -16,12 +16,17 @@ class ManagementAccountRoutePolicyTest {
         for (String endpoint : List.of(
                 "GET /biz/management/context",
                 "POST /biz/management/spaces",
-                "GET /biz/management/spaces/M1/resources",
-                "GET /biz/management/spaces/M1/recipients",
-                "GET /biz/management/spaces/M1/entities",
-                "GET /biz/management/spaces/M1/stores",
-                "POST /biz/management/spaces/M1/grants",
-                "DELETE /biz/management/spaces/M1/grants/G1",
+                "GET /biz/space/resources",
+                "GET /biz/space/recipients",
+                "GET /biz/space/entities",
+                "GET /biz/space/stores",
+                "GET /biz/space/grant-options",
+                "GET /biz/space/grant-command",
+                "POST /biz/space/grants",
+                "DELETE /biz/space/grant",
+                // 旧路径别名（pocket/ai-shop-bapp 切换后删除）
+                "GET /biz/management/spaces/M1/grant-options",
+                "GET /biz/management/spaces/M1/grant-commands/GRANT_ISSUE",
                 "GET /biz/brands",
                 "POST /biz/brands",
                 "GET /biz/brand",
@@ -55,7 +60,7 @@ class ManagementAccountRoutePolicyTest {
                 "GET /biz/stores/S1/operating-context",
                 "GET /biz/management/brand-changes/C1",
                 "POST /biz/management/brand-changes/C1/decisions",
-                "GET /biz/management/entities/E1/payment-merchants")) {
+                "GET /biz/entity/payment-merchants")) {
             String[] parts = endpoint.split(" ");
             var route = policy.match(parts[0], parts[1]);
             assertEquals(CommerceRoutePolicy.Lane.ACCOUNT, route.lane(), endpoint);
@@ -85,6 +90,11 @@ class ManagementAccountRoutePolicyTest {
                 "POST /biz/management/context",
                 "GET /biz/management/spaces",
                 "DELETE /biz/management/spaces/M1/entities",
+                "GET /biz/management/spaces/M1/resources",
+                "POST /biz/management/spaces/M1/grants",
+                "GET /biz/management/entities/E1/payment-merchants",
+                "POST /biz/space/grant",
+                "DELETE /biz/space/grants",
                 "POST /biz/management/spaces/M1/resources",
                 "GET /biz/management/spaces/M1/grants",
                 "POST /biz/management/spaces/M1/grants/G1",
@@ -109,8 +119,8 @@ class ManagementAccountRoutePolicyTest {
                 "PUT /biz/stores/S1/operating-context",
                 "POST /biz/management/brand-changes/C1",
                 "GET /biz/management/brand-changes/C1/decisions",
-                "POST /biz/management/entities/E1/payment-merchants",
-                "GET /biz/management/entities/E1/payment-merchants/unknown",
+                "POST /biz/entity/payment-merchants",
+                "GET /biz/entity/payment-merchants/unknown",
                 "GET /biz/management/brands/B1/",
                 "GET /biz/management/brands/" + "b".repeat(65),
                 "GET /biz/ops/chain")) {
@@ -124,9 +134,12 @@ class ManagementAccountRoutePolicyTest {
         var store = policy.match("GET", "/biz/stores/S1/context");
         assertEquals(CommerceRoutePolicy.Lane.BOOTSTRAP, store.lane());
         assertEquals("S1", store.pathStore());
-        var setting = policy.match("PUT", "/biz/store/S1/pay-setting");
+        var current = policy.match("GET", "/biz/store/context");
+        assertEquals(CommerceRoutePolicy.Lane.BOOTSTRAP, current.lane());
+        assertNull(current.pathStore());
+        var setting = policy.match("PUT", "/biz/store/pay-setting");
         assertEquals(CommerceRoutePolicy.Lane.END_PROTECTED, setting.lane());
-        assertEquals("S1", setting.pathStore());
+        assertNull(setting.pathStore());
         assertEquals("biz:store:admin", setting.capability());
         var memberPolicy = new CommerceRoutePolicy(List.of(
                 CommerceRoutePolicy.HostRoute.of("GET", "/biz/stores/[A-Za-z0-9_-]{1,64}/receivables/R1")));
@@ -143,7 +156,7 @@ class ManagementAccountRoutePolicyTest {
                 "POST /biz/management/brands/B1/stored-value/activities",
                 "PUT /biz/management/brands/B1/stored-value/activities/A1/draft",
                 "POST /biz/management/brands/B1/stored-value/issuer/activation",
-                "POST /biz/management/entities/E1/stored-value/financial-permissions",
+                "POST /biz/entity/stored-value/financial-permissions",
                 "GET /biz/management/stored-value/settlement-bills",
                 "POST /biz/management/stored-value/settlement-bills/BILL1/payments",
                 "POST /biz/management/stored-value/settlement-payments/P1/voids",

@@ -64,7 +64,7 @@ public class BizDeviceController {
         devices.bind(user, deviceId, key, target.merchantNo(), req.storeNo());
         // 本次请求从这里起站在新店里（过滤器在请求结束时清掉），新店上下文照 GET 端点的口径渲染
         BizContext.set(target);
-        return foundation.context(req.storeNo());
+        return foundation.context(req.storeNo(), null);
     }
 
     /** 解绑本机；没绑过或已解绑时照常成功。只有对本机当前门店有授权的人能解。 */

@@ -101,16 +101,16 @@ class StoreLevelAccessFlowTest {
     @DisplayName("★★★ 送货方式：B 店的读不了、改不了；A 店（含 default）照常")
     void fulfillmentSettingsAreStoreScoped() throws Exception {
         Shop s = shop();
-        String body = "{\"channels\":[{\"channel\":\"STORE_PICKUP\",\"enabled\":true}]}";
+        String body = "{\"storeNo\":\"" + s.storeB() + "\",\"channels\":[{\"channel\":\"STORE_PICKUP\",\"enabled\":true}]}";
 
-        assertThat(code(put("/biz/stores/" + s.storeB() + "/fulfillment").content(body), s.staff()))
+        assertThat(code(put("/biz/store/fulfillment").content(body), s.staff()))
                 .as("改 B 店送货方式").isEqualTo(FORBIDDEN);
-        assertThat(code(get("/biz/stores/" + s.storeB() + "/fulfillment"), s.staff())).isEqualTo(FORBIDDEN);
+        assertThat(code(get("/biz/store/fulfillment").param("storeNo", s.storeB()), s.staff())).isEqualTo(FORBIDDEN);
 
-        assertThat(code(get("/biz/stores/" + s.storeA() + "/fulfillment"), s.staff())).isZero();
-        assertThat(code(get("/biz/stores/default/fulfillment"), s.staff()))
+        assertThat(code(get("/biz/store/fulfillment").param("storeNo", s.storeA()), s.staff())).isZero();
+        assertThat(code(get("/biz/store/fulfillment").param("storeNo", "default"), s.staff()))
                 .as("default = 主体默认店 = A 店，他有权").isZero();
-        assertThat(code(put("/biz/stores/" + s.storeB() + "/fulfillment").content(body), s.owner()))
+        assertThat(code(put("/biz/store/fulfillment").content(body), s.owner()))
                 .as("老板改 B 店照常 —— 闸只拦没授权的人").isZero();
     }
 
@@ -246,10 +246,10 @@ class StoreLevelAccessFlowTest {
 
         String accountNo = data(post("/biz/staff").content("{\"loginPhone\":\"" + staffPhone + "\"}"), owner)
                 .get("mchAccountNo").asString();
-        mvc().perform(post("/biz/staff/" + accountNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                         .header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + storeA + "\",\"role\":\"MANAGER\"}"))
+                        .content("{\"mchAccountNo\":\"" + accountNo + "\",\"storeNo\":\"" + storeA + "\",\"role\":\"MANAGER\"}"))
                 .andExpect(jsonPath("$.code").value(0));
         String staff = TestLogin.merchantStaff(mvc(), json, otpStore, staffPhone);
         return new Shop(owner, staff, entityNo, storeA, storeB);

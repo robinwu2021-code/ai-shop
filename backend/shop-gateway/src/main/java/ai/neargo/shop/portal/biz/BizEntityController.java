@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -149,13 +150,13 @@ public class BizEntityController {
     }
 
     /**
-     * 一张证照的详情 + 它的门店（04 屏）。
+     * 一张证照的详情 + 它的门店（04 屏）。证照号走查询串（09-API设计 §0.6）。
      *
      * <p>不是我名下的证照 → 403（不是 404）：它确实存在，只是不属于他。
      */
     @PreAuthorize("@perm.merchantAccount()")
-    @GetMapping("/biz/entity/{entityNo}")
-    public EntityStoresVO detail(@PathVariable String entityNo) {
+    @GetMapping("/biz/entity")
+    public EntityStoresVO detail(@RequestParam String entityNo) {
         var user = BizAuthController.personalUser();
         var detail = entityService.detail(user.userNo(), entityNo);
         return new EntityStoresVO(reviews.enrich(SecurityUtils.currentUserNo(), List.of(detail.entity())).getFirst(), detail.stores());

@@ -35,13 +35,19 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET,POST,PUT,DELETE", "/biz/payment(?:/.*)?"),
             // 商户主体（「我的门店 › 商户」）
             HostRoute.of("GET,POST,PUT", "/biz/entities(?:/.*)?"),
-            HostRoute.of("GET", "/biz/entity/[A-Za-z0-9_-]{1,64}"),
+            HostRoute.of("GET", "/biz/entity"),
             // 本店的分类、发货设置、运费模板、线上售卖规则、库存同步
-            HostRoute.of("GET,POST,PUT", STORE + "(?:categories|ship-setting|freight-template|sell-rules|stock-sync)"),
+            // （09-API设计 §0.6 起门店号不进路径的几条：门店号走查询串 / 请求体，不传 = 所选门店）
+            HostRoute.of("GET,POST,PUT", STORE + "(?:ship-setting|freight-template|sell-rules|stock-sync)"),
+            HostRoute.of("GET,POST", "/biz/store/categories"),
+            HostRoute.of("PUT", "/biz/store/ship-setting"),
             // 本店门店代码（立牌链接 /h5/s/{代码}；2026-11-07 台北早餐 166 上 70006）
-            HostRoute.of("POST", STORE + "slug"),
+            HostRoute.of("POST", "/biz/store/slug"),
             // 本店开通收款：把收款商户挂到这家店
-            HostRoute.of("POST", STORE + "payment"),
+            HostRoute.of("POST", "/biz/store/payment"),
+            HostRoute.of("GET", "/biz/store/entity/relink-check"),
+            HostRoute.of("POST", "/biz/store/entity"),
+            // 旧路径：pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）
             HostRoute.of("GET", STORE + "entity/relink-check"),
             HostRoute.of("POST", STORE + "entity"),
             HostRoute.of("GET,PUT", "/biz/auth/pos-pin"),
@@ -51,9 +57,10 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/auth/pos-pin/recovery/challenges(?:/" + ID + "/verify)?"),
             HostRoute.of("PUT", "/biz/auth/pos-pin/recovery"),
             // 店员与角色（「我的 › 店员管理」）：权限码由控制器判，这里只放进门店上下文
-            HostRoute.of("GET,POST", "/biz/staff(?:/logs|/[A-Za-z0-9_-]{1,64}/(?:status|store))?"),
+            // 员工号、角色码在请求体（09-API设计 §0.6）；带编号的旧路径留给 pocket，切换后删除（10-pocket接口对照表）
+            HostRoute.of("GET,POST", "/biz/staff(?:/logs|/status|/store|/[A-Za-z0-9_-]{1,64}/(?:status|store))?"),
             HostRoute.of("GET,POST", "/biz/(?:roles|role-perms)"),
-            HostRoute.of("POST", "/biz/role/[A-Za-z0-9_.:-]{1,64}(?:/delete)?"),
+            HostRoute.of("POST", "/biz/role(?:/[A-Za-z0-9_.:-]{1,64}(?:/delete)?)?"),
             // P1 管理空间/品牌/组织上下文按 actor + 目标资源授权，精确 ACCOUNT 路由见 CommerceRoutePolicy。
             // 证照、协议与收款渠道（标准开店：选了门店之后补证照）
             HostRoute.of("GET,POST", "/biz/qualifications(?:/recognize|/save)?"),
@@ -72,7 +79,7 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET,POST", "/biz/store"),
             HostRoute.of("POST", "/biz/store/(?:announcement|announcement/recent/remove|scope-preview)"),
             HostRoute.of("GET", "/biz/store/(?:share-kit|poster|qrcode)"),
-            HostRoute.of("POST", STORE + "(?:rename|status)"),
+            HostRoute.of("POST", "/biz/store/(?:rename|status)"),
             // 方案（含试用）
             HostRoute.of("GET", "/biz/plan"),
             HostRoute.of("GET,POST", "/biz/plan/purchases(?:/.*)?"),
@@ -111,7 +118,7 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET,POST,PUT", "/biz/inventory/.+"),
             HostRoute.of("GET,POST", STORE + "(?:offline-sale|stock-overview|stock-alignment|stock-reconcile)(?:/.*)?"),
             // 门店级配送方式（App W05 多选；取代主体级 fulfillmentReach 单选。TDD-商户App接口字段对齐「已拍板 2」）
-            HostRoute.of("GET,PUT", "/biz/stores/[A-Za-z0-9_-]{1,64}/fulfillment"),
+            HostRoute.of("GET,PUT", "/biz/store/fulfillment"),
             // 关掉一路前的影响清单（…/fulfillment/{channel}/impact）**刻意不在这里登记**：它走 LEGACY_PREVIEW，
             // 老模型账号的「目标店必须在本人范围内」靠那条通道校验（CommerceAccessSecurityFlowTest#assertLegacyImpact）。
             // 登记成门店成员路由会让老账号跳过它。新模型门店怎么开放另行处理（TDD-商户App接口字段对齐 §6）
@@ -167,8 +174,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("PUT", "/biz/activities/[A-Za-z0-9_-]{1,64}/status"),
             HostRoute.of("GET", "/biz/(?:store-spec-dims|fulfillment/carriers)"),
             HostRoute.of("POST", "/biz/(?:notify/wecom/test|message/subscribe)"),
-            // 设默认门店：/biz/store 不按族登记（pay-setting 要业务端权益），这一条单列；路径里的门店须等于所选门店
-            HostRoute.of("POST", STORE + "default"),
+            // 设默认门店：/biz/store 不按族登记（pay-setting 要业务端权益），这一条单列；门店号在请求体（09-API设计 §0.6）
+            HostRoute.of("POST", "/biz/store/default"),
             // —— 储值（门店侧）：2026-11-19 用户确认对新模型门店开放（docs/api/B端门店准入-补登记建议.md 第二组）——
             // 方案、充值、消费、账户查询。逐条登记，不按族放开：以后新增的储值入口仍然默认关闭，要用时在这里加。
             // 权限码 pay:sv:* 由控制器判；/biz/stores/{门店}/… 下的，路径里的门店须等于所选门店

@@ -25,10 +25,26 @@ public class BizAppOperatingEntityController {
     public List<View> list() { return service.list(access.actor()); }
     @GetMapping("/biz/app/legal-subjects")
     public List<LegalSubject> legalSubjects() { return service.legalSubjects(access.actor()); }
+    /** 经营主体详情；编号走查询串（09-API设计 §0.6）。 */
+    @GetMapping("/biz/app/operating-entity")
+    public View detail(@RequestParam @NotBlank String id) { return service.get(access.actor(),id); }
+    /**
+     * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+     * @deprecated 用 {@code GET /biz/app/operating-entity?id=}
+     */
+    @Deprecated
     @GetMapping("/biz/app/operating-entities/{id}")
-    public View detail(@PathVariable String id) { return service.get(access.actor(),id); }
+    public View legacyDetail(@PathVariable String id) { return service.get(access.actor(),id); }
+    /** 建主体的结果；幂等键走查询串（09-API设计 §0.6）。 */
+    @GetMapping("/biz/app/operating-entities/create-result")
+    public View result(@RequestParam @NotBlank String key) { return service.result(access.actor(),key); }
+    /**
+     * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+     * @deprecated 用 {@code GET /biz/app/operating-entities/create-result?key=}
+     */
+    @Deprecated
     @GetMapping("/biz/app/operating-entities/create-results/{key}")
-    public View result(@PathVariable String key) { return service.result(access.actor(),key); }
+    public View legacyResult(@PathVariable String key) { return service.result(access.actor(),key); }
     @PostMapping("/biz/app/operating-entities")
     public View create(@RequestBody @Valid Create command,
                        @RequestHeader("Idempotency-Key") @NotBlank @Pattern(regexp="[A-Za-z0-9_-]{1,64}") String key) {

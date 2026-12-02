@@ -703,9 +703,9 @@ class BizOfflineRecordFlowTest {
         String accountNo = data(mvc().perform(post("/biz/staff").header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"loginPhone\":\"" + phone + "\"}"))
                 .andReturn().getResponse().getContentAsString()).get("mchAccountNo").asString();
-        data(mvc().perform(post("/biz/staff/" + accountNo + "/store").header("Authorization", "Bearer " + owner)
+        data(mvc().perform(post("/biz/staff/store").header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + storeNo + "\",\"role\":\"" + role + "\",\"granted\":true}"))
+                        .content("{\"mchAccountNo\":\"" + accountNo + "\",\"storeNo\":\"" + storeNo + "\",\"role\":\"" + role + "\",\"granted\":true}"))
                 .andReturn().getResponse().getContentAsString());
         return TestLogin.merchantStaff(mvc(), json, otpStore, phone);
     }

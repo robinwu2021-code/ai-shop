@@ -88,7 +88,7 @@ class CommerceAccessSecurityFlowTest {
         assertEquals("END_APP_POS", pos.entitlement());
         assertEquals("S", pos.pathStore());
         assertEquals(
-                "biz:store:admin", policy.match("PUT", "/biz/store/S/pay-setting").capability());
+                "biz:store:admin", policy.match("PUT", "/biz/store/pay-setting").capability());
     }
 
     @Test
@@ -300,7 +300,7 @@ class CommerceAccessSecurityFlowTest {
                                     .content("{\"storeNo\":\"S\"}"))
                     .andExpect(status().isForbidden());
             mvc.perform(
-                            get("/biz/store/legacy/pay-setting")
+                            get("/biz/store/pay-setting")
                                     .header("Authorization", "Bearer " + token)
                                     .header("X-Store-No", "legacy"))
                     .andExpect(status().isOk());
@@ -335,7 +335,7 @@ class CommerceAccessSecurityFlowTest {
                             .get("value")
                             .asString();
             var write =
-                    put("/biz/store/S/pay-setting")
+                    put("/biz/store/pay-setting")
                             .header("Authorization", "Bearer " + token)
                             .header("X-Store-No", "S")
                             .header("X-Client-Id", "biz-app")
@@ -343,11 +343,13 @@ class CommerceAccessSecurityFlowTest {
                             .contentType("application/json")
                             .content("{\"offlinePayEnabled\":true,\"codEnabled\":true}");
             mvc.perform(
-                            get("/biz/store/O/pay-setting")
+                            get("/biz/store/pay-setting")
+                                    .param("storeNo", "O")
                                     .header("Authorization", "Bearer " + token)
                                     .header("X-Store-No", "S")
+                                    .header("X-Client-Id", "biz-app")
                                     .header("X-End-Context", proof))
-                    .andExpect(status().isForbidden());
+                    .andExpect(jsonPath("$.code").value(ErrorCode.FORBIDDEN.code()));
             mvc.perform(
                             get("/biz/stores/S/pos/access")
                                     .header("Authorization", "Bearer " + token)
@@ -388,7 +390,7 @@ class CommerceAccessSecurityFlowTest {
                     .andExpect(jsonPath("$.code").value(ErrorCode.BIZ_ROLE_FORBIDDEN.code()))
                     .andExpect(jsonPath("$.value").doesNotExist());
             mvc.perform(
-                            put("/biz/store/S/pay-setting")
+                            put("/biz/store/pay-setting")
                                     .header("Authorization", bearer)
                                     .header("X-Store-No", "S")
                                     .header("X-Client-Id", "biz-app")

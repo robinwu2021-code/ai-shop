@@ -40,9 +40,9 @@ class OrderShippingOperatorFlowTest {
                 .content("{\"loginPhone\":\"" + phone + "\",\"displayName\":\"发货员工\"}"))
                 .andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
         String staff = json.readTree(body).get("data").get("mchAccountNo").asString();
-        mvc.perform(post("/biz/staff/" + staff + "/store")
+        mvc.perform(post("/biz/staff/store")
                 .header("Authorization", "Bearer " + scope.token()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"storeNo\":\"" + scope.store() + "\",\"role\":\"CLERK\"}"))
+                .content("{\"mchAccountNo\":\"" + staff + "\",\"storeNo\":\"" + scope.store() + "\",\"role\":\"CLERK\"}"))
                 .andExpect(jsonPath("$.code").value(0));
         String token = TestLogin.merchantStaff(mvc, json, otp, phone);
         String sub = seed(scope);

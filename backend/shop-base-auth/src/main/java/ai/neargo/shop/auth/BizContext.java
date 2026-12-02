@@ -282,6 +282,14 @@ public record BizContext(String merchantNo, Set<String> pickupNos, Set<String> g
         return storeNo;
     }
 
+    /**
+     * 门店号不进路径（09-API设计 §0.6）：查询串 / 请求体里的 {@code storeNo} 不传 = 本次请求的门店（{@code X-Store-No}），
+     * 传了以传的为准，照常判门店级访问（{@link #requireStoreAccess}）。
+     */
+    public static String requestedStore(String storeNo) {
+        return storeNo == null || storeNo.isBlank() ? requireStoreNo() : requireStoreAccess(storeNo);
+    }
+
     public static String requirePickupNo(String pickupNo) {
         if (!current().pickupNos().contains(pickupNo)) {
             throw BizException.of(ErrorCode.NOT_THIS_PICKUP_POINT);

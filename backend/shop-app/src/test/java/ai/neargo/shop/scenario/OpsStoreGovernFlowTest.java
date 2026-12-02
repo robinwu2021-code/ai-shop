@@ -68,9 +68,9 @@ class OpsStoreGovernFlowTest {
         String ops = opsLogin();
 
         // 分店先停掉 —— 治理视角必须看得见停用的店
-        mvc().perform(post("/biz/store/" + storeB + "/status")
+        mvc().perform(post("/biz/store/status")
                         .header("Authorization", "Bearer " + biz)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + storeB + "\",\"active\":false}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         String body = mvc().perform(get("/ops/stores").param("merchantNo", merchantNo)
@@ -272,9 +272,9 @@ class OpsStoreGovernFlowTest {
         assertThat(buy("13000270022", goodsNo, skuNo, 1, "so-2")).isNotEqualTo(0);
 
         // 商家自救被拒（70021 专用码 —— 他该联系平台，不是反复点启用）
-        String rescue = mvc().perform(post("/biz/store/" + storeNo + "/status")
+        String rescue = mvc().perform(post("/biz/store/status")
                         .header("Authorization", "Bearer " + biz)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":true}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + storeNo + "\",\"active\":true}"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(rescue).get("code").asInt()).isEqualTo(70021);
 

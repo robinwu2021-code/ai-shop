@@ -124,9 +124,10 @@ class StoreScopedDailyRoutesFlowTest {
         JsonNode staff = write(HttpMethod.POST, owner[0], store, "/biz/staff",
                 json.createObjectNode().put("loginPhone", staffPhone));
         assertEquals(0, staff.path("code").asInt(-1), staff.toString());
-        String staffPath = "/biz/staff/" + staff.path("data").path("mchAccountNo").asText() + "/store";
-        var clerk = json.createObjectNode().put("storeNo", store).put("role", "CLERK");
-        var manager = json.createObjectNode().put("storeNo", store).put("role", "MANAGER");
+        String staffPath = "/biz/staff/store";
+        String staffNo = staff.path("data").path("mchAccountNo").asText();
+        var clerk = json.createObjectNode().put("mchAccountNo", staffNo).put("storeNo", store).put("role", "CLERK");
+        var manager = json.createObjectNode().put("mchAccountNo", staffNo).put("storeNo", store).put("role", "MANAGER");
         assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, clerk).path("code").asInt(-1));
         assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, manager).path("code").asInt(-1));
         String session = login(staffPhone);
@@ -170,8 +171,8 @@ class StoreScopedDailyRoutesFlowTest {
         assertEquals(0, staff.path("code").asInt(-1), staff.toString());
         String staffNo = staff.path("data").path("mchAccountNo").asText();
         assertFalse(staffNo.isBlank());
-        JsonNode grant = write(HttpMethod.POST, owner[0], owner[1], "/biz/staff/" + staffNo + "/store",
-                json.createObjectNode().put("storeNo", owner[1]).put("role", "CLERK"));
+        JsonNode grant = write(HttpMethod.POST, owner[0], owner[1], "/biz/staff/store",
+                json.createObjectNode().put("mchAccountNo", staffNo).put("storeNo", owner[1]).put("role", "CLERK"));
         assertEquals(0, grant.path("code").asInt(-1), grant.toString());
         String staffToken = login(staffPhone);
 
@@ -277,7 +278,7 @@ class StoreScopedDailyRoutesFlowTest {
     @Test
     void selectedNewModelStoreCanReadClaimDiagnosticsWithoutOpeningMutation() throws Exception {
         String[] owner = newModelOwner("15965020129");
-        var result = call(owner[0], owner[1], "/biz/store/"+owner[1]+"/entity/relink-check?entityNo=OTHER");
+        var result = call(owner[0], owner[1], "/biz/store/entity/relink-check?entityNo=OTHER");
         assertEquals(0, result.path("code").asInt(), result.toString());
         assertFalse(result.path("data").path("executionReady").asBoolean());
         assertFalse(result.path("data").path("allowed").asBoolean());
@@ -294,7 +295,7 @@ class StoreScopedDailyRoutesFlowTest {
             assertEquals(0, r.path("code").asInt(), path + " → " + r);
         }
         String entity = call(o[0], o[1], "/biz/merchant/profile").path("data").path("merchantNo").asText();
-        JsonNode e = call(o[0], o[1], "/biz/entity/" + entity);
+        JsonNode e = call(o[0], o[1], "/biz/entity?entityNo=" + entity);
         assertEquals(0, e.path("code").asInt(), e.toString());
     }
 
@@ -331,7 +332,7 @@ class StoreScopedDailyRoutesFlowTest {
     void appAdminAndOnboardingRoutesPassAdmission() throws Exception {
         String[] o = newModelOwner("15965020107");
         for (String path : new String[] {"/biz/staff", "/biz/roles", "/biz/role-perms", "/biz/management/context",
-                "/biz/management/spaces/M1/stores", "/biz/qualifications", "/biz/merchant/pay-channel",
+                "/biz/space/stores", "/biz/qualifications", "/biz/merchant/pay-channel",
                 "/biz/geo/tips?keyword=taipei", "/biz/geo/reverse?lat=25.03&lng=121.56",
                 "/biz/dashboard/todo", "/biz/dashboard/stats", "/biz/merchant/pay-service"}) {
             JsonNode r = call(o[0], o[1], path);
@@ -380,7 +381,7 @@ class StoreScopedDailyRoutesFlowTest {
                 {"POST", "/biz/settle/invoices"}, {"POST", "/biz/delivery/rule"}, {"POST", "/biz/communities/apply"},
                 {"POST", "/biz/communities/from-map"}, {"POST", "/biz/member-code/resolve"},
                 {"POST", "/biz/regions/parse"}, {"POST", "/biz/notify/wecom/test"}, {"POST", "/biz/message/subscribe"},
-                {"PUT", "/biz/activities/NO-SUCH-ACTIVITY/status"}, {"POST", "/biz/store/" + o[1] + "/default"}}) {
+                {"PUT", "/biz/activities/NO-SUCH-ACTIVITY/status"}, {"POST", "/biz/store/default"}}) {
             var request = "PUT".equals(write[0])
                     ? org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(write[1]) : post(write[1]);
             var response = mvc.perform(request.header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])
@@ -501,7 +502,7 @@ class StoreScopedDailyRoutesFlowTest {
     @DisplayName("★★ App 第二批写接口（门店公告、改店名、评价回复、加打印机）在新模型门店上能进门店（不是 70006）")
     void appSecondBatchWritesPassAdmission() throws Exception {
         String[] o = newModelOwner("15965020111");
-        for (String path : new String[] {"/biz/store/announcement", "/biz/store/" + o[1] + "/rename",
+        for (String path : new String[] {"/biz/store/announcement", "/biz/store/rename",
                 "/biz/review/R1/reply", "/biz/print/printers", "/biz/coupons", "/biz/member-tags"}) {
             String body = mvc.perform(post(path).header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -566,7 +567,8 @@ class StoreScopedDailyRoutesFlowTest {
     @DisplayName("★★★ 门店级配送方式（App W05 多选）在新模型门店上能读能存；没配过的店如实回「沿用商户设置」那一路")
     void storeFulfillmentWorksOnNewModelStores() throws Exception {
         String[] o = newModelOwner("15965020115");
-        String path = "/biz/stores/" + o[1] + "/fulfillment";
+        // 门店号不进路径（09-API设计 §0.6）：不带 storeNo = 所选门店
+        String path = "/biz/store/fulfillment";
 
         JsonNode before = call(o[0], o[1], path);
         assertEquals(0, before.path("code").asInt(), before.toString());
@@ -600,7 +602,7 @@ class StoreScopedDailyRoutesFlowTest {
          * 关路前的影响清单仍走 LEGACY_PREVIEW、只给老模型门店（见 ShopStoreMemberRoutes 的说明），
          * 新模型门店上是 70006。这里钉住现状：哪天开放了，这条会变红提醒同步改 App 与 TDD。
          */
-        JsonNode impact = call(o[0], o[1], path + "/EXPRESS/impact");
+        JsonNode impact = call(o[0], o[1], "/biz/stores/" + o[1] + "/fulfillment/EXPRESS/impact");
         assertEquals(70006, impact.path("code").asInt(), impact.toString());
     }
 
@@ -708,7 +710,7 @@ class StoreScopedDailyRoutesFlowTest {
     void ownerSetsStoreSlugAndTriggersPaySync() throws Exception {
         String[] o = newModelOwner("15965020109");
         jdbc.update("update mch_store set updated_at='2026-01-01 00:00:00' where store_no=?", o[1]);
-        String body = mvc.perform(post("/biz/store/" + o[1] + "/slug")
+        String body = mvc.perform(post("/biz/store/slug")
                         .header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])
                         .contentType(MediaType.APPLICATION_JSON).content("{\"slug\":\"daily-routes-shop\"}"))
                 .andReturn().getResponse().getContentAsString();
@@ -724,7 +726,7 @@ class StoreScopedDailyRoutesFlowTest {
     @DisplayName("★★ 新店主给自己的店设货架类目（POST）：同样按门店成员放行")
     void ownerSetsStoreCategories() throws Exception {
         String[] o = newModelOwner("15965020104");
-        String body = mvc.perform(post("/biz/store/" + o[1] + "/categories")
+        String body = mvc.perform(post("/biz/store/categories")
                         .header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])
                         .contentType(MediaType.APPLICATION_JSON).content("{\"items\":[{\"categoryNo\":\"CAT210\",\"sort\":1}]}"))
                 .andReturn().getResponse().getContentAsString();

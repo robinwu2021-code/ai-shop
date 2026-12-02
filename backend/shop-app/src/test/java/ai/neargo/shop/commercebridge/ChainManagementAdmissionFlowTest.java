@@ -139,8 +139,8 @@ class ChainManagementAdmissionFlowTest {
     private void grant(String[] owner, String management, String type, String no, String permission)
             throws Exception {
         String actor = success(owner, "GET", "/biz/management/context", null, null).path("actorKey").asText();
-        success(owner, "POST", "/biz/management/spaces/" + management + "/grants",
-                Map.of("actorNo", actor, "resourceType", type, "resourceNo", no, "permissionCode", permission), null);
+        success(owner, "POST", "/biz/space/grants",
+                Map.of("managementNo", management, "actorNo", actor, "resourceType", type, "resourceNo", no, "permissionCode", permission), null);
     }
 
     @Test
@@ -213,8 +213,8 @@ class ChainManagementAdmissionFlowTest {
         assertFalse(success(owner, "GET", "/biz/brand/audit-events?brandNo=" + brand, null, null).path("items").isEmpty());
         for (String permission : List.of("entity.read", "payment.merchant.read"))
             grant(owner, management, "ENTITY", entity, permission);
-        JsonNode candidates = success(owner, "GET", "/biz/management/entities/" + entity
-                + "/payment-merchants?managementNo=" + management + "&storeNo=" + owner[1], null, null);
+        JsonNode candidates = success(owner, "GET", "/biz/entity/payment-merchants?entityNo=" + entity
+                + "&managementNo=" + management + "&storeNo=" + owner[1], null, null);
         assertTrue(candidates.isArray(), candidates.toString());
         assertEquals(entity, jdbc.queryForObject("select entity_no from mch_store where store_no=?", String.class, owner[1]));
     }
@@ -238,7 +238,7 @@ class ChainManagementAdmissionFlowTest {
             assertNotEquals(70006, denied.path("code").asInt(), path + " must reach resource authorization → " + denied);
         }
         String entity = jdbc.queryForObject("select entity_no from mch_store where store_no=?", String.class, owner[1]);
-        String merchants = "/biz/management/entities/" + entity + "/payment-merchants?managementNo=" + management;
+        String merchants = "/biz/entity/payment-merchants?entityNo=" + entity + "&managementNo=" + management;
         JsonNode noFinance = request(owner, "GET", merchants, null, null);
         assertNotEquals(0, noFinance.path("code").asInt(), noFinance.toString());
         assertNotEquals(70006, noFinance.path("code").asInt(), noFinance.toString());
@@ -253,7 +253,7 @@ class ChainManagementAdmissionFlowTest {
         assertNotEquals(70006, cross.path("code").asInt(), cross.toString());
         assertNotEquals(entity, foreignEntity);
         for (String path : List.of("/biz/brand/unknown", "/biz/management/brand-changes/C1/unknown",
-                "/biz/management/brands/" + brand, "/biz/management/entities/" + entity + "/payment-merchants/unknown",
+                "/biz/management/brands/" + brand, "/biz/entity/payment-merchants/unknown",
                 "/biz/ops/chain"))
             assertEquals(70006, request(owner, "GET", path, null, null).path("code").asInt(), path);
         assertEquals(70006, request(owner, "DELETE", "/biz/brand?brandNo=" + brand, null, null).path("code").asInt());
@@ -286,8 +286,8 @@ class ChainManagementAdmissionFlowTest {
                 new String[] {"CHAIN", chain, "chain.manage"},
                 new String[] {"STORE", owner[1], "store.read"},
                 new String[] {"STORE", owner[1], "store.brand.change"})) {
-            success(owner, "POST", "/biz/management/spaces/" + management + "/grants",
-                    Map.of("actorNo", actor, "resourceType", permission[0], "resourceNo", permission[1],
+            success(owner, "POST", "/biz/space/grants",
+                    Map.of("managementNo", management, "actorNo", actor, "resourceType", permission[0], "resourceNo", permission[1],
                             "permissionCode", permission[2]), null);
         }
         JsonNode detail = success(administrator, "GET", "/biz/brand?brandNo=" + brand, null, null);
@@ -307,8 +307,8 @@ class ChainManagementAdmissionFlowTest {
                         "expectedToChainRevision", check.path("toRevision").asLong(), "reason", "受托跨店关联"), "delegated-bind", owner[1]);
         assertTrue(submitted.path("applied").asBoolean(), submitted.toString());
         // Management-space and brand authority do not imply entity finance access.
-        JsonNode finance = request(administrator, "GET", "/biz/management/entities/" + entity
-                + "/payment-merchants?managementNo=" + management, null, null);
+        JsonNode finance = request(administrator, "GET", "/biz/entity/payment-merchants?entityNo=" + entity
+                + "&managementNo=" + management, null, null);
         assertNotEquals(0, finance.path("code").asInt(), finance.toString());
         assertNotEquals(70006, finance.path("code").asInt(), finance.toString());
     }

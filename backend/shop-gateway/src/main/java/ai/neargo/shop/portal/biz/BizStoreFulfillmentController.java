@@ -63,6 +63,9 @@ public class BizStoreFulfillmentController {
      * 店员不一定被授权到默认店。返回 {@code null} 交给服务按「默认店」处理，与原约定一致。
      */
     private String accessibleStore(String merchantNo, String storeNo) {
+        if (storeNo == null || storeNo.isBlank()) {
+            return BizContext.requestedStore(storeNo);
+        }
         if ("default".equals(storeNo)) {
             BizContext.requireStoreAccess(merchantPort.defaultStoreNo(merchantNo)
                     .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND)));
@@ -75,11 +78,11 @@ public class BizStoreFulfillmentController {
 
     /**
      * 门店履约全景：四路各一行（开关/置灰原因/快递模板）。
-     * {@code storeNo} 空 = 默认门店 —— 单店商家的端上不用感知门店号。
+     * {@code storeNo} 走查询串（09-API设计 §0.6）：不传 = 所选门店（X-Store-No），{@code default} = 默认门店。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    @GetMapping("/biz/stores/{storeNo}/fulfillment")
-    public StoreFulfillmentService.FulfillmentVO storeFulfillment(@PathVariable String storeNo) {
+    @GetMapping("/biz/store/fulfillment")
+    public StoreFulfillmentService.FulfillmentVO storeFulfillment(@RequestParam(required = false) String storeNo) {
         String merchantNo = BizContext.requireMerchantNo();
         return fulfillmentService.get(merchantNo, accessibleStore(merchantNo, storeNo));
     }
@@ -88,15 +91,14 @@ public class BizStoreFulfillmentController {
      * 全量保存门店送货方式。「关一路」是 enabled=false 不是删行 —— 配置原地保留。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    @PutMapping("/biz/stores/{storeNo}/fulfillment")
-    public StoreFulfillmentService.FulfillmentVO saveStoreFulfillment(
-            @PathVariable String storeNo, @RequestBody FulfillmentReq req) {
+    @PutMapping("/biz/store/fulfillment")
+    public StoreFulfillmentService.FulfillmentVO saveStoreFulfillment(@RequestBody FulfillmentReq req) {
         String merchantNo = BizContext.requireMerchantNo();
-        return fulfillmentService.save(merchantNo, accessibleStore(merchantNo, storeNo), req.channels());
+        return fulfillmentService.save(merchantNo, accessibleStore(merchantNo, req.storeNo()), req.channels());
     }
 
-    /** 对齐 shared {@code StoreFulfillment}。 */
-    public record FulfillmentReq(List<StoreFulfillmentService.ChannelCmd> channels) {
+    /** 对齐 shared {@code StoreFulfillment}；{@code storeNo} 同上（不传 = 所选门店，{@code default} = 默认门店）。 */
+    public record FulfillmentReq(String storeNo, List<StoreFulfillmentService.ChannelCmd> channels) {
     }
 
     // ---------------------------------------------------------------- 预约排期

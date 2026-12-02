@@ -79,8 +79,8 @@ class J2MultiStoreE2eTest extends E2eBase {
         String staffPhone = nextPhone();
         String mchAccountNo = post("/biz/staff", merchantToken,
                 Map.of("loginPhone", staffPhone)).get("mchAccountNo").asString();
-        post("/biz/staff/" + mchAccountNo + "/store", merchantToken,
-                Map.of("storeNo", branch, "role", "CLERK"));
+        post("/biz/staff/store", merchantToken,
+                Map.of("mchAccountNo", mchAccountNo, "storeNo", branch, "role", "CLERK"));
         step(5, "店员授权到分店", mchAccountNo);
 
         // ── 6. ★ 店员登录：只看得到分店的单（分店 0 单）────────────

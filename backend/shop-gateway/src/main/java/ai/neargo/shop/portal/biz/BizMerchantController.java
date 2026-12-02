@@ -1016,9 +1016,9 @@ public class BizMerchantController {
      * （能不能卖这类），这是<b>商家的货架</b>（店里怎么摆）。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    @GetMapping("/biz/store/{storeNo}/categories")
+    @GetMapping("/biz/store/categories")
     public List<StoreCategoryService.StoreCategoryVO> storeCategories(
-            @PathVariable String storeNo) {
+            @RequestParam(required = false) String storeNo) {
         /*
          * **认 "default"**，与同一个控制器里的送货方式那两条一致（见 storeFulfillment）。
          *
@@ -1028,7 +1028,7 @@ public class BizMerchantController {
          * 一个端点认、另一个不认，是最容易在深链场景下露出来的那种不一致。
          */
         String merchantNo = BizContext.requireMerchantNo();
-        String resolved = "default".equals(storeNo) ? defaultStoreNo(merchantNo) : storeNo;
+        String resolved = "default".equals(storeNo) ? defaultStoreNo(merchantNo) : BizContext.requestedStore(storeNo);
         return resolved == null ? List.of() : storeCategoryService.list(merchantNo, resolved);
     }
 
@@ -1048,22 +1048,21 @@ public class BizMerchantController {
      * 这家店已经不存在的货架上，店铺页里就此消失，而商家在商品列表里还看得到它们。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
-    @PostMapping("/biz/store/{storeNo}/categories")
-    public List<StoreCategoryService.StoreCategoryVO> saveStoreCategories(
-            @PathVariable String storeNo, @RequestBody StoreCategoriesReq req) {
+    @PostMapping("/biz/store/categories")
+    public List<StoreCategoryService.StoreCategoryVO> saveStoreCategories(@RequestBody StoreCategoriesReq req) {
         var items = req.items() == null ? List.<StoreCategoryService.Item>of()
                 : req.items().stream()
                         .map(i -> new StoreCategoryService.Item(
                                 i.categoryNo(), i.displayName(), i.sort()))
                         .toList();
-        return storeCategoryService.replace(BizContext.requireMerchantNo(), storeNo, items);
+        return storeCategoryService.replace(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()), items);
     }
 
     /** 改门店名与地址。门面其余部分（公告/营业时间/主推）走 {@code POST /biz/store}。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
-    @PostMapping("/biz/store/{storeNo}/rename")
-    public StoreVO renameStore(@PathVariable String storeNo, @RequestBody StoreCreateReq req) {
-        return storeAdminService.rename(BizContext.requireMerchantNo(), storeNo,
+    @PostMapping("/biz/store/rename")
+    public StoreVO renameStore(@RequestBody StoreCreateReq req) {
+        return storeAdminService.rename(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()),
                 req.name(), req.address());
     }
 
@@ -1074,23 +1073,23 @@ public class BizMerchantController {
      * 格式与保留词由 {@code StoreSlugs} 判，端上那份提示要与它同口径。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
-    @PostMapping("/biz/store/{storeNo}/slug")
-    public StoreVO setStoreSlug(@PathVariable String storeNo, @RequestBody SlugReq req) {
-        return storeAdminService.setSlug(BizContext.requireMerchantNo(), storeNo, req.slug());
+    @PostMapping("/biz/store/slug")
+    public StoreVO setStoreSlug(@RequestBody SlugReq req) {
+        return storeAdminService.setSlug(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()), req.slug());
     }
 
     /** 停用 / 启用。**默认店不能停用** —— 停掉之后「这个主体的店在哪」就没有答案了。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
-    @PostMapping("/biz/store/{storeNo}/status")
-    public StoreVO setStoreStatus(@PathVariable String storeNo, @RequestBody StatusReq req) {
-        return storeAdminService.setStatus(BizContext.requireMerchantNo(), storeNo, req.enable());
+    @PostMapping("/biz/store/status")
+    public StoreVO setStoreStatus(@RequestBody StatusReq req) {
+        return storeAdminService.setStatus(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()), req.enable());
     }
 
     /** 转移默认店。显式动作 —— 「新店可勾选默认」会出现两家默认或零家默认的中间态。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
-    @PostMapping("/biz/store/{storeNo}/default")
-    public StoreVO setDefaultStore(@PathVariable String storeNo) {
-        return storeAdminService.setDefault(BizContext.requireMerchantNo(), storeNo);
+    @PostMapping("/biz/store/default")
+    public StoreVO setDefaultStore(@RequestBody StoreRefReq req) {
+        return storeAdminService.setDefault(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()));
     }
 
     /**
@@ -1099,9 +1098,9 @@ public class BizMerchantController {
      * <p>只能挑本主体已开通的号；传空 = 回到主体默认号（合法操作，不是清空错误）。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
-    @PostMapping("/biz/store/{storeNo}/payment")
-    public StoreVO setStorePayment(@PathVariable String storeNo, @RequestBody StorePaymentReq req) {
-        return storeAdminService.setPayment(BizContext.requireMerchantNo(), storeNo,
+    @PostMapping("/biz/store/payment")
+    public StoreVO setStorePayment(@RequestBody StorePaymentReq req) {
+        return storeAdminService.setPayment(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()),
                 req.payMerchantNo());
     }
 
@@ -1117,23 +1116,24 @@ public class BizMerchantController {
                                  String entityNo, String businessTypeCode, String operationNo, String storeNo) {
     }
 
-    public record StoreCategoriesReq(List<StoreCategoryItemReq> items) {
+    /** @param storeNo 哪家店；不传 = 本次请求的门店（X-Store-No，09-API设计 §0.6） */
+    public record StoreCategoriesReq(String storeNo, List<StoreCategoryItemReq> items) {
     }
 
     public record StoreCategoryItemReq(String categoryNo, String displayName, Integer sort) {
     }
 
     /** 门店代码。**null 与空串都表示清掉** —— 取错名字想撤回是真会发生的动作 */
-    public record SlugReq(String slug) {
+    public record SlugReq(String storeNo, String slug) {
     }
 
     /**
      * 门店启停（09-API设计 §3.3）：新形状 {@code {lifecycle: ACTIVE | DISABLED}}，只动生命周期。
      * 过渡期还收旧形状 {@code {active: bool}} 与 {@code lifecycle=READONLY}（= DISABLED）；响应只回新值。
      */
-    public record StatusReq(Boolean active, String lifecycle, String status) {
+    public record StatusReq(String storeNo, Boolean active, String lifecycle, String status) {
         public StatusReq(Boolean active) {
-            this(active, null, null);
+            this(null, active, null, null);
         }
 
         /**
@@ -1153,7 +1153,11 @@ public class BizMerchantController {
         }
     }
 
-    public record StorePaymentReq(String payMerchantNo) {
+    public record StorePaymentReq(String storeNo, String payMerchantNo) {
+    }
+
+    /** 只带门店号的写操作（设默认店）；不传 = 本次请求的门店（X-Store-No，09-API设计 §0.6） */
+    public record StoreRefReq(String storeNo) {
     }
 
     /** 对齐 shared {@code StoreProfile}。 */

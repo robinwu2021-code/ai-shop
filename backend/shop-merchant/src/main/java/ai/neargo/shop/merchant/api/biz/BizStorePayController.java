@@ -7,7 +7,7 @@ import ai.neargo.shop.merchant.service.StorePaySettingService.PaySettingVO;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,18 +29,19 @@ public class BizStorePayController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    @GetMapping("/biz/store/{storeNo}/pay-setting")
-    public PaySettingVO get(@PathVariable String storeNo) {
-        return service.get(BizContext.requireMerchantNo(), storeNo);
+    @GetMapping("/biz/store/pay-setting")
+    public PaySettingVO get(@RequestParam(required = false) String storeNo) {
+        return service.get(BizContext.requireMerchantNo(), BizContext.requestedStore(storeNo));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
-    @PutMapping("/biz/store/{storeNo}/pay-setting")
-    public PaySettingVO save(@PathVariable String storeNo, @RequestBody PaySettingReq req) {
-        return service.save(BizContext.requireMerchantNo(), storeNo, req.offlinePayEnabled(), req.codEnabled());
+    @PutMapping("/biz/store/pay-setting")
+    public PaySettingVO save(@RequestBody PaySettingReq req) {
+        return service.save(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()),
+                req.offlinePayEnabled(), req.codEnabled());
     }
 
-    /** 两个字段都是「null = 不改」 */
-    public record PaySettingReq(Boolean offlinePayEnabled, Boolean codEnabled) {
+    /** 两个开关都是「null = 不改」；{@code storeNo} 不传 = 所选门店（X-Store-No，09-API设计 §0.6） */
+    public record PaySettingReq(String storeNo, Boolean offlinePayEnabled, Boolean codEnabled) {
     }
 }

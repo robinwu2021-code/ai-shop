@@ -79,6 +79,9 @@ class BizEndpointPermTest {
                     "/biz/app/legal-subjects",
                     "/biz/app/operating-entities",
                     "/biz/app/operating-entities/context",
+                    "/biz/app/operating-entity",
+                    "/biz/app/operating-entities/create-result",
+                    // 旧路径别名，ai-shop-bapp 切换后删除（10-pocket接口对照表）
                     "/biz/app/operating-entities/{id}",
                     "/biz/app/operating-entities/create-results/{key}",
                     // Relay authenticates the account; PAY retains typed member and action checks.
@@ -377,12 +380,13 @@ class BizEndpointPermTest {
                     put("/biz/store/{storeNo}/stock-reconcile/{operationNo}", BizPerms.STOCK);
                     put("/biz/store/{storeNo}/sell-rules", BizPerms.STOCK);
                     // 门店收款方式（线下收款 / 货到付款）：看用门店的码，改是店主级（控制器里 PUT 挂 store:admin）
-                    put("/biz/store/{storeNo}/pay-setting", BizPerms.STORE);
+                    put("/biz/store/pay-setting", BizPerms.STORE);
                     // 发货设置（TDD-快递100商家寄件 §7）：读 biz:store、写 biz:store:admin，同收款设置
                     put("/biz/store/{storeNo}/ship-setting", BizPerms.STORE);
+                    put("/biz/store/ship-setting", BizPerms.STORE);
                     // 门店代码（V357）：它是对外链接 /s/<代码> 里露出来的那一段，改掉等于换掉店铺的门牌 ——
                     // 店主级，与改店名（rename）同档，不是理货员能动的
-                    put("/biz/store/{storeNo}/slug", BizPerms.STORE_ADMIN);
+                    put("/biz/store/slug", BizPerms.STORE_ADMIN);
                     // 商品支持哪几种付款：与上下架同档的经营开关，不进草稿、不重审
                     put("/biz/goods/{goodsNo}/pay-mode", BizPerms.GOODS);
                     // 线下卖出（第三期）：柜台每天在做的事，判库存的码 —— 要店主权限的话店里就没人记得上账
@@ -699,7 +703,7 @@ class BizEndpointPermTest {
                     // 删一条常用语：还是那张表那一家店，同一个码
                     put("/biz/store/announcement/recent/remove", BizPerms.STORE);
                     // 门店送货方式（方案 v4）：GET/PUT 同路径同进退，都归门店管理面
-                    put("/biz/stores/{storeNo}/fulfillment", BizPerms.STORE);
+                    put("/biz/store/fulfillment", BizPerms.STORE);
                     // POS 端入口：收银岗位（CommerceEndController#pos）
                     put("/biz/stores/{storeNo}/pos/access", BizPerms.RECEIVE);
                     // 预约排期与送货方式同类：都是「这家店怎么履约」的配置，所以共用 STORE
@@ -722,16 +726,16 @@ class BizEndpointPermTest {
 
                     // ---- 门店结构：改的是主体 ----
                     put("/biz/store/create", BizPerms.STORE_ADMIN);
-                    put("/biz/store/{storeNo}/rename", BizPerms.STORE_ADMIN);
+                    put("/biz/store/rename", BizPerms.STORE_ADMIN);
                     put("/biz/store/settings/basic", BizPerms.STORE_ADMIN);
                     // 联系人与基本资料同档：改的是对外展示的主体联系信息
                     put("/biz/store/settings/contact", BizPerms.STORE_ADMIN);
                     put("/biz/store/settings/hours", BizPerms.STORE);
-                    put("/biz/store/{storeNo}/status", BizPerms.STORE_ADMIN);
-                    put("/biz/store/{storeNo}/default", BizPerms.STORE_ADMIN);
-                    put("/biz/store/{storeNo}/payment", BizPerms.STORE_ADMIN);
+                    put("/biz/store/status", BizPerms.STORE_ADMIN);
+                    put("/biz/store/default", BizPerms.STORE_ADMIN);
+                    put("/biz/store/payment", BizPerms.STORE_ADMIN);
                     // 货架读：店长要看得见本店卖哪几类；改货架是店铺配置，收紧到 STORE_ADMIN
-                    put("/biz/store/{storeNo}/categories", BizPerms.STORE);
+                    put("/biz/store/categories", BizPerms.STORE);
                     put("/biz/auth/pos-pin", BizPerms.ORDER_VIEW);
                     put("/biz/auth/pos-pin/policy", BizPerms.STORE_ADMIN);
                     put("/biz/auth/pos-pin/verify", BizPerms.ORDER_VIEW);
@@ -740,8 +744,10 @@ class BizEndpointPermTest {
                     put("/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify", BizPerms.ORDER_VIEW);
                     put("/biz/auth/pos-pin/recovery", BizPerms.ORDER_VIEW);
                     put("/biz/staff", BizPerms.STORE_ADMIN);
-                    put("/biz/staff/{mchAccountNo}/status", BizPerms.STORE_ADMIN);
-                    put("/biz/staff/{mchAccountNo}/store", BizPerms.STORE_ADMIN);
+                    put("/biz/staff/status", BizPerms.STORE_ADMIN);
+                    put("/biz/staff/{mchAccountNo}/status", BizPerms.STORE_ADMIN); // 旧路径别名，pocket 切换后删除
+                    put("/biz/staff/store", BizPerms.STORE_ADMIN);
+                    put("/biz/staff/{mchAccountNo}/store", BizPerms.STORE_ADMIN); // 旧路径别名，pocket 切换后删除
                     put("/biz/staff/login", BizPerms.STORE_ADMIN);
                     // 「谁给谁加了什么权限」本身就是权限信息：能看它的人不该比能改它的人多
                     put("/biz/staff/logs", BizPerms.STORE_ADMIN);
@@ -749,8 +755,10 @@ class BizEndpointPermTest {
                     // **能改角色 = 能一次性改掉所有持有者的能力**，比给某个人授权影响更大
                     put("/biz/roles", BizPerms.STORE_ADMIN);
                     put("/biz/role-perms", BizPerms.STORE_ADMIN);
-                    put("/biz/role/{roleCode}", BizPerms.STORE_ADMIN);
-                    put("/biz/role/{roleCode}/delete", BizPerms.STORE_ADMIN);
+                    put("/biz/role", BizPerms.STORE_ADMIN);
+                    put("/biz/role/{roleCode}", BizPerms.STORE_ADMIN); // 旧路径别名，pocket 切换后删除
+                    put("/biz/role/delete", BizPerms.STORE_ADMIN);
+                    put("/biz/role/{roleCode}/delete", BizPerms.STORE_ADMIN); // 旧路径别名，pocket 切换后删除
 
                     // ---- 钱 ----
                     // 提现（V288 新增）：与结算同一把权限 —— 能看账的才能提钱
@@ -767,7 +775,7 @@ class BizEndpointPermTest {
                     put("/biz/payment/refund", BizPerms.PAY_REFUND);
                     put("/biz/payment/statement", BizPerms.PAY_STATEMENT);
                     put("/biz/payment/qr-code", BizPerms.PAY_QR);
-                    put("/biz/payment/qr-code/{qrCode}/disabled", BizPerms.PAY_QR);
+                    put("/biz/payment/qr-code/disabled", BizPerms.PAY_QR);
                     put("/biz/payment/app-grant", BizPerms.PAY_APP_GRANT);
                     put("/biz/payment/app-grant/{id}", BizPerms.PAY_APP_GRANT);
                     // 「收款」Tab（TDD-B端收款订单与商城接口对齐 P1）：列表、查找、详情、查单只读；汇总仍归看账的码
@@ -809,6 +817,9 @@ class BizEndpointPermTest {
                     // 申请支付服务（near-pay 平台商户）：与提交进件同一个财务码
                     put("/biz/merchant/pay-service/apply", BizPerms.FINANCE);
                     put("/biz/merchant/onboarding", BizPerms.FINANCE);
+                    put("/biz/store/entity/relink-check", BizPerms.STORE_ADMIN);
+                    put("/biz/store/entity", BizPerms.STORE_ADMIN);
+                    // 旧路径别名，ai-shop-bapp 切换后删除（10-pocket接口对照表）
                     put("/biz/store/{storeNo}/entity/relink-check", BizPerms.STORE_ADMIN);
                     put("/biz/store/{storeNo}/entity", BizPerms.STORE_ADMIN);
                     put("/biz/merchant/pay-service", BizPerms.FINANCE);
@@ -1116,10 +1127,13 @@ class BizEndpointPermTest {
             // 归属在方法内按 personalUser() 再核：MCH 员工会话 10403，非本人名下 403
             Map.entry("/biz/entities", "@perm.merchantAccount()"),
             Map.entry("/biz/entities/create-results/{requestNo}", "@perm.merchantAccount()"),
-            Map.entry("/biz/entity/{entityNo}", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity", "@perm.merchantAccount()"),
             // 账号级经营实体资料（BizEntityProfileController 类级 @perm.merchantAccount()，owner 在方法内再核）
             Map.entry("/biz/entities/{entity}/profile-template", "@perm.merchantAccount()"),
             Map.entry("/biz/entities/{entity}/profile-draft", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity/profile-draft", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity/review-submissions", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity/revisions", "@perm.merchantAccount()"),
             Map.entry("/biz/entities/{entity}/review-submissions", "@perm.merchantAccount()"),
             Map.entry("/biz/entities/{entity}/commands/{request}", "@perm.merchantAccount()"),
             Map.entry("/biz/entities/{entity}/files", "@perm.merchantAccount()"),
@@ -1130,6 +1144,8 @@ class BizEndpointPermTest {
             Map.entry("/biz/entities/{entity}/recognitions", "@perm.merchantAccount()"),
             Map.entry("/biz/entity-recognitions", "@perm.merchantAccount()"),
             Map.entry("/biz/entities/{entity}/files/{file}/preview", "@perm.merchantAccount()"),
+            Map.entry("/biz/store/context", "@perm.memberOfSelectedStore(#storeNo?:#selected)"),
+            // 旧路径别名，pocket 切换后删除（10-pocket接口对照表）
             Map.entry("/biz/stores/{storeNo}/context", "@perm.memberOfSelectedStore(#storeNo)"),
             Map.entry("/biz/stores/{storeNo}/subscription", "@perm.memberOfSelectedStore(#storeNo)"),
             Map.entry("/biz/stores/{storeNo}/entitlements", "@perm.memberOfSelectedStore(#storeNo)"),

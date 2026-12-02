@@ -102,7 +102,7 @@ class MerchantPlatformOnboardingFlowTest {
         assertThat(submit(s,company.replace(s.entity()+"/_ENTITY", "FOREIGN/_ENTITY")).path("code").asInt()).isEqualTo(10400);
         var result=submit(s,company); assertThat(result.path("code").asInt()).as(result.toString()).isZero();
         assertThat(entities(s).get(0).path("taxNo").asString()).isEqualTo("12345678");
-        var detail=json.readTree(mvc().perform(get("/biz/entity/"+s.entity()).header("Authorization","Bearer "+s.token())
+        var detail=json.readTree(mvc().perform(get("/biz/entity").param("entityNo", s.entity()).header("Authorization","Bearer "+s.token())
                 .header("X-Store-No",s.store())).andReturn().getResponse().getContentAsString());
         assertThat(detail.path("data").path("entity").path("applyNo").asString()).isEqualTo(result.path("data").path("applyNo").asString());
         jdbc.update("UPDATE mch_entity SET status='ACTIVE' WHERE entity_no=?",s.entity());

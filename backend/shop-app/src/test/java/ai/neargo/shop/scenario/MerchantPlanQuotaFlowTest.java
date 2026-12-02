@@ -116,9 +116,9 @@ class MerchantPlanQuotaFlowTest {
 
         // 停用一家非默认店 → 腾出一个额度
         String someNonDefault = nonDefaultStoreNo(biz);
-        mvc().perform(post("/biz/store/" + someNonDefault + "/status")
+        mvc().perform(post("/biz/store/status")
                         .header("Authorization", "Bearer " + biz)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + someNonDefault + "\",\"active\":false}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         assertThat(createStore(biz, "顶上来的第四家")).isEqualTo(0);

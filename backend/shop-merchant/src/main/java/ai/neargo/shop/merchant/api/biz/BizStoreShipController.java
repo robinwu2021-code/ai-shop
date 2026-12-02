@@ -34,8 +34,17 @@ public class BizStoreShipController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
-    @PutMapping("/biz/store/{storeNo}/ship-setting")
-    public ShipSettingVO save(@PathVariable String storeNo, @RequestBody ShipSettingCmd req) {
-        return service.save(BizContext.requireMerchantNo(), storeNo, req);
+    /** 门店号在请求体 {@code storeNo}，不传 = 所选门店（X-Store-No，09-API设计 §0.6） */
+    @PutMapping("/biz/store/ship-setting")
+    public ShipSettingVO save(@RequestBody ShipSettingReq req) {
+        return service.save(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()), req.command());
+    }
+
+    /** {@link ShipSettingCmd} 加上门店号 */
+    public record ShipSettingReq(String storeNo, String senderName, String senderPhone, String address, String carrier,
+                                 Integer weightG) {
+        ShipSettingCmd command() {
+            return new ShipSettingCmd(senderName, senderPhone, address, carrier, weightG);
+        }
     }
 }

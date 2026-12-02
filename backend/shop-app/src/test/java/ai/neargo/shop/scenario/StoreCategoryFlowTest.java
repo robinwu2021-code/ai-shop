@@ -296,7 +296,7 @@ class StoreCategoryFlowTest {
     // ---------------------------------------------------------------- helpers
 
     private JsonNode categories(String token, String storeNo) throws Exception {
-        String body = mvc().perform(get("/biz/store/" + storeNo + "/categories")
+        String body = mvc().perform(get("/biz/store/categories").param("storeNo", storeNo)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
@@ -304,9 +304,10 @@ class StoreCategoryFlowTest {
     }
 
     private String replace(String token, String storeNo, String content) throws Exception {
-        return mvc().perform(post("/biz/store/" + storeNo + "/categories")
+        return mvc().perform(post("/biz/store/categories")
                         .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content(content))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(content.replaceFirst("\\{", "{\"storeNo\":\"" + storeNo + "\",")))
                 .andReturn().getResponse().getContentAsString();
     }
 

@@ -18,6 +18,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import jakarta.validation.groups.Default;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -27,7 +28,6 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @Validated
 @ConditionalOnProperty(name = "shop.pay.entity-profiles.enabled", havingValue = "true")
-@RequestMapping("/biz/entities/{entity}")
 @PreAuthorize("@perm.merchantAccount()")
 public class BizEntityProfileController {
   private final MerchantEntityService entities;
@@ -46,7 +46,11 @@ public class BizEntityProfileController {
     this.registration = registration;
   }
 
+  /** 新路径（09-API设计 §0.6）的主体号在请求体里：只在这一组校验里必填，旧路径从路径取。 */
+  public interface EntityInBody {}
+
   public record Command(
+      @NotBlank(groups = EntityInBody.class) @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entityNo,
       @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String requestNo,
       @Min(0) long expectedVersion,
       @NotBlank @Size(max = 32) String schemaVersion,
@@ -121,7 +125,7 @@ public class BizEntityProfileController {
     return intl.matches() ? "0" + intl.group(1) : null;
   }
 
-  @PostMapping("/contact")
+  @PostMapping("/biz/entities/{entity}/contact")
   public Map<String, Object> contact(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestBody @Valid ContactCommand c) {
@@ -152,7 +156,7 @@ public class BizEntityProfileController {
     return EntityProfileRemoteCalls.call(() -> pay.contact(entity, body));
   }
 
-  @PostMapping("/revision-discards")
+  @PostMapping("/biz/entities/{entity}/revision-discards")
   public Map<String, Object> discardRevision(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestBody @Valid Command c) {
@@ -163,7 +167,7 @@ public class BizEntityProfileController {
    * Owner-only thumbnail; the path carries the file id (the reference's 32 hex characters). A
    * {@link org.springframework.core.io.Resource} body is not wrapped in the API envelope.
    */
-  @GetMapping("/files/{file}/preview")
+  @GetMapping("/biz/entities/{entity}/files/{file}/preview")
   public ResponseEntity<org.springframework.core.io.Resource> preview(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @PathVariable @Pattern(regexp = "[a-f0-9]{32}") String file) {
@@ -180,14 +184,14 @@ public class BizEntityProfileController {
         .body(new ByteArrayResource(bytes));
   }
 
-  @GetMapping("/profile-template")
+  @GetMapping("/biz/entities/{entity}/profile-template")
   public Map<String, Object> template(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity) {
     owner(entity);
     return EntityProfileRemoteCalls.call(() -> pay.template(entity, properties.sourceScope()));
   }
 
-  @GetMapping("/profile-draft")
+  @GetMapping("/biz/entities/{entity}/profile-draft")
   public Map<String, Object> read(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity) {
     var user = BizAuthController.personalUser();
@@ -204,17 +208,46 @@ public class BizEntityProfileController {
     return result;
   }
 
-  @PostMapping("/profile-draft")
+  /** 主体号在请求体 {@code entityNo}（09-API设计 §0.6）。 */
+  @PostMapping("/biz/entity/profile-draft")
   public Map<String, Object> save(
+      @RequestBody @Validated({Default.class, EntityInBody.class}) Command c) {
+    String entity = c.entityNo();
+    return EntityProfileRemoteCalls.call(() -> pay.save(entity, command(entity, c)));
+  }
+
+  /**
+   * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+   * @deprecated 用 {@code POST /biz/entity/profile-draft}
+   */
+  @Deprecated
+  @PostMapping("/biz/entities/{entity}/profile-draft")
+  public Map<String, Object> legacySave(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestBody @Valid Command c) {
     return EntityProfileRemoteCalls.call(() -> pay.save(entity, command(entity, c)));
   }
 
-  @PostMapping("/review-submissions")
+  /** 主体号在请求体 {@code entityNo}（09-API设计 §0.6）。 */
+  @PostMapping("/biz/entity/review-submissions")
   public Map<String, Object> submit(
+      @RequestBody @Validated({Default.class, EntityInBody.class}) Command c) {
+    return submitted(c.entityNo(), c);
+  }
+
+  /**
+   * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+   * @deprecated 用 {@code POST /biz/entity/review-submissions}
+   */
+  @Deprecated
+  @PostMapping("/biz/entities/{entity}/review-submissions")
+  public Map<String, Object> legacySubmit(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestBody @Valid Command c) {
+    return submitted(entity, c);
+  }
+
+  private Map<String, Object> submitted(String entity, Command c) {
     var body = command(entity, c);
     registration.observe(
         BizAuthController.personalUser().tenantNo(),
@@ -224,7 +257,7 @@ public class BizEntityProfileController {
     return EntityProfileRemoteCalls.call(() -> pay.submit(entity, body));
   }
 
-  @GetMapping("/commands/{request}")
+  @GetMapping("/biz/entities/{entity}/commands/{request}")
   public Map<String, Object> result(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String request) {
@@ -232,7 +265,7 @@ public class BizEntityProfileController {
         () -> pay.result(entity, request, properties.sourceScope(), owner(entity)));
   }
 
-  @PostMapping(value = "/files", consumes = "multipart/form-data")
+  @PostMapping(value = "/biz/entities/{entity}/files", consumes = "multipart/form-data")
   public Map<String, Object> upload(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestParam @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String requestNo,
@@ -257,14 +290,27 @@ public class BizEntityProfileController {
     }
   }
 
-  @PostMapping("/revisions")
+  /** 主体号在请求体 {@code entityNo}（09-API设计 §0.6）。 */
+  @PostMapping("/biz/entity/revisions")
   public Map<String, Object> revise(
+      @RequestBody @Validated({Default.class, EntityInBody.class}) Command c) {
+    String entity = c.entityNo();
+    return EntityProfileRemoteCalls.call(() -> pay.revise(entity, command(entity, c)));
+  }
+
+  /**
+   * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+   * @deprecated 用 {@code POST /biz/entity/revisions}
+   */
+  @Deprecated
+  @PostMapping("/biz/entities/{entity}/revisions")
+  public Map<String, Object> legacyRevise(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestBody @Valid Command c) {
     return EntityProfileRemoteCalls.call(() -> pay.revise(entity, command(entity, c)));
   }
 
-  @PostMapping("/channel-requests")
+  @PostMapping("/biz/entities/{entity}/channel-requests")
   public Map<String, Object> addChannels(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestBody @Valid Command c) {

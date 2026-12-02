@@ -276,9 +276,9 @@ class OpsMerchantPlanFlowTest {
          * 两种只读混在一起，才测得出「补缴恢复」认不认得出区别。
          */
         String selfPaused = nonDefaultStoreNos(merchantNo).get(0);
-        mvc().perform(post("/biz/store/" + selfPaused + "/status")
+        mvc().perform(post("/biz/store/status")
                         .header("Authorization", "Bearer " + biz)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + selfPaused + "\",\"active\":false}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         // 欠费降级：只剩默认店，另一家非默认店被平台压下。

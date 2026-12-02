@@ -374,10 +374,10 @@ class BizCrossStoreFlowTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString())
                 .get("data").get("mchAccountNo").asString();
-        mvc().perform(post("/biz/staff/" + accountNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                         .header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + storeA + "\",\"role\":\"MANAGER\"}"))
+                        .content("{\"mchAccountNo\":\"" + accountNo + "\",\"storeNo\":\"" + storeA + "\",\"role\":\"MANAGER\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         String staff = TestLogin.merchantStaff(mvc(), json, otpStore, staffPhone);

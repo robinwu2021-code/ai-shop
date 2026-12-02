@@ -251,9 +251,10 @@ class StoreStateSplitFlowTest {
     // ---------------------------------------------------------------- 装配
 
     private JsonNode setStatus(String biz, String storeNo, String body) throws Exception {
-        return json.readTree(mvc().perform(post("/biz/store/" + storeNo + "/status")
+        return json.readTree(mvc().perform(post("/biz/store/status")
                         .header("Authorization", "Bearer " + biz)
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replaceFirst("\\{", "{\"storeNo\":\"" + storeNo + "\",")))
                 .andReturn().getResponse().getContentAsString());
     }
 

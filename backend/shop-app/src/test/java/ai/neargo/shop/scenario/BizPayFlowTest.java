@@ -233,11 +233,13 @@ class BizPayFlowTest {
         assertThat(data(call(s.token(), s.storeNo(), get("/biz/payment/qr-code"))).toString()).contains(code);
         assertThat(mvc().perform(get("/checkout/v1/codes/" + code)).andReturn().getResponse().getStatus()).isEqualTo(200);
 
-        data(call(s.token(), s.storeNo(), put("/biz/payment/qr-code/" + code + "/disabled")));
+        data(call(s.token(), s.storeNo(), put("/biz/payment/qr-code/disabled")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"qrCode\":\"" + code + "\"}")));
         assertThat(mvc().perform(get("/checkout/v1/codes/" + code)).andReturn().getResponse().getStatus()).isEqualTo(404);
 
         Shop other = shop();
-        assertThat(code(call(other.token(), other.storeNo(), put("/biz/payment/qr-code/" + code + "/disabled"))))
+        assertThat(code(call(other.token(), other.storeNo(), put("/biz/payment/qr-code/disabled")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"qrCode\":\"" + code + "\"}"))))
                 .as("别家的码停不了").isNotZero();
     }
 

@@ -123,13 +123,13 @@ class MerchantRoleFlowTest {
                         .content("{\"loginPhone\":\"18700270013\"}"))
                 .andReturn().getResponse().getContentAsString())
                 .get("data").get("mchAccountNo").asString();
-        mvc().perform(post("/biz/staff/" + staffNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                         .header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + store + "\",\"role\":\"" + roleCode + "\"}"))
+                        .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + store + "\",\"role\":\"" + roleCode + "\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
-        mvc().perform(post("/biz/role/" + roleCode + "/delete")
+        mvc().perform(post("/biz/role/delete").contentType(MediaType.APPLICATION_JSON).content("{\"roleCode\":\"" + roleCode + "\"}")
                         .header("Authorization", "Bearer " + owner))
                 .andExpect(jsonPath("$.code").value(10409));
     }
@@ -179,10 +179,10 @@ class MerchantRoleFlowTest {
                         .content("{\"loginPhone\":\"18700270014\"}"))
                 .andReturn().getResponse().getContentAsString())
                 .get("data").get("mchAccountNo").asString();
-        mvc().perform(post("/biz/staff/" + staffNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                 .header("Authorization", "Bearer " + owner)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"storeNo\":\"" + store + "\",\"role\":\"" + roleCode + "\"}"));
+                .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + store + "\",\"role\":\"" + roleCode + "\"}"));
 
         String staff = staffLogin("18700270014");
         // 有 order:view → 通
@@ -199,9 +199,9 @@ class MerchantRoleFlowTest {
          * 收回权限必须立刻生效，而写进 token 的话要等他下次登录 ——
          * 那中间的窗口里，一个已经被收回权限的人还在用着旧 token。
          */
-        mvc().perform(post("/biz/role/" + roleCode).header("Authorization", "Bearer " + owner)
+        mvc().perform(post("/biz/role").header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"夜班\",\"perms\":[\"biz:order:view\",\"biz:stock\"]}"))
+                        .content("{\"roleCode\":\"" + roleCode + "\",\"name\":\"夜班\",\"perms\":[\"biz:order:view\",\"biz:stock\"]}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         mvc().perform(get("/biz/goods").header("Authorization", "Bearer " + staff))
@@ -213,9 +213,9 @@ class MerchantRoleFlowTest {
     void roleChangesAreAudited() throws Exception {
         String owner = merchant("18700270005", "角色留痕店");
         String roleCode = createRole(owner, "对账员", "\"biz:finance\"");
-        mvc().perform(post("/biz/role/" + roleCode).header("Authorization", "Bearer " + owner)
+        mvc().perform(post("/biz/role").header("Authorization", "Bearer " + owner)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"对账员\",\"perms\":[\"biz:finance\",\"biz:order:view\"]}"));
+                .content("{\"roleCode\":\"" + roleCode + "\",\"name\":\"对账员\",\"perms\":[\"biz:finance\",\"biz:order:view\"]}"));
 
         String body = mvc().perform(get("/biz/staff/logs").header("Authorization", "Bearer " + owner))
                 .andExpect(jsonPath("$.code").value(0))
@@ -248,10 +248,10 @@ class MerchantRoleFlowTest {
                         .content("{\"loginPhone\":\"18700270032\"}"))
                 .andReturn().getResponse().getContentAsString())
                 .get("data").get("mchAccountNo").asString();
-        mvc().perform(post("/biz/staff/" + otherStaff + "/store")
+        mvc().perform(post("/biz/staff/store")
                         .header("Authorization", "Bearer " + other)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + firstStore(other) + "\",\"role\":\"MANAGER\"}"))
+                        .content("{\"mchAccountNo\":\"" + otherStaff + "\",\"storeNo\":\"" + firstStore(other) + "\",\"role\":\"MANAGER\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         String owner = merchant("18700270033", "本家店");
@@ -312,10 +312,10 @@ class MerchantRoleFlowTest {
                 .andReturn().getResponse().getContentAsString())
                 .get("data").get(1).get("mchAccountNo").asString();
 
-        mvc().perform(post("/biz/staff/" + accountNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                         .header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + firstStore(owner) + "\",\"role\":\""
+                        .content("{\"mchAccountNo\":\"" + accountNo + "\",\"storeNo\":\"" + firstStore(owner) + "\",\"role\":\""
                                 + roleCode + "\",\"granted\":true}"))
                 .andExpect(jsonPath("$.code").value(0));
 
@@ -342,10 +342,10 @@ class MerchantRoleFlowTest {
                         .header("Authorization", "Bearer " + owner))
                 .andReturn().getResponse().getContentAsString())
                 .get("data").get(1).get("mchAccountNo").asString();
-        mvc().perform(post("/biz/staff/" + accountNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                 .header("Authorization", "Bearer " + owner)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"storeNo\":\"" + store + "\",\"role\":\"" + roleCode + "\"}"));
+                .content("{\"mchAccountNo\":\"" + accountNo + "\",\"storeNo\":\"" + store + "\",\"role\":\"" + roleCode + "\"}"));
 
         String staff = staffLogin(phone);
         String scope = mvc().perform(get("/biz/context").header("Authorization", "Bearer " + staff))

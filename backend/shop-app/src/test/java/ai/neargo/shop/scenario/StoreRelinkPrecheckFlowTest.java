@@ -32,7 +32,7 @@ class StoreRelinkPrecheckFlowTest {
         return no;
     }
     JsonNode check(MerchantPlatformOnboardingFlowTest.Shop s,String target) throws Exception {
-        var result=fixture().mvc().perform(get("/biz/store/"+s.store()+"/entity/relink-check")
+        var result=fixture().mvc().perform(get("/biz/store/entity/relink-check")
                 .header("Authorization","Bearer "+s.token()).header("X-Store-No",s.store()).header("X-Entity-No",s.entity())
                 .param("entityNo",target)).andReturn().getResponse();
         return json.readTree(result.getContentAsString());
@@ -47,7 +47,7 @@ class StoreRelinkPrecheckFlowTest {
         assertThat(data.path("blockers").toString()).doesNotContain("TARGET_NOT_OWNED","TARGET_NOT_ACTIVE","SOURCE_NOT_PLACEHOLDER","HAS_TRADES","APPLY_PENDING");
         assertThat(jdbc.queryForObject("SELECT entity_no FROM mch_store WHERE store_no=?",String.class,s.store())).isEqualTo(s.entity());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_store_role WHERE store_no=?",Integer.class,s.store())).isEqualTo(before);
-        var rejected=fixture().mvc().perform(post("/biz/store/"+s.store()+"/entity")
+        var rejected=fixture().mvc().perform(post("/biz/store/entity")
                 .header("Authorization","Bearer "+s.token()).header("X-Store-No",s.store()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"entityNo\":\""+to+"\"}")).andReturn().getResponse();
         assertThat(json.readTree(rejected.getContentAsString()).path("code").asInt()).isNotZero();
@@ -76,9 +76,26 @@ class StoreRelinkPrecheckFlowTest {
     }
     @Test void mismatchedSelectedStoreCannotReadAnotherStoresDiagnostics() throws Exception {
         var s=fixture().shop();String to=target(s);
-        var result=fixture().mvc().perform(get("/biz/store/"+s.store()+"/entity/relink-check")
+        var result=fixture().mvc().perform(get("/biz/store/entity/relink-check").param("storeNo",s.store())
                 .header("Authorization","Bearer "+s.token()).header("X-Store-No","FOREIGN").param("entityNo",to)).andReturn().getResponse();
         var body=json.readTree(result.getContentAsString());assertThat(body.path("code").asInt()).isNotZero();
         assertThat(body.path("data").isNull()).isTrue();
+    }
+    /** 旧路径（ai-shop-bapp 切换前的弃用别名，10-pocket接口对照表）仍走同一套判定。 */
+    @Test void legacyStorePathStillChecksTheSelectedStore() throws Exception {
+        var s=fixture().shop();String to=target(s);
+        var ok=json.readTree(fixture().mvc().perform(get("/biz/store/"+s.store()+"/entity/relink-check")
+                .header("Authorization","Bearer "+s.token()).header("X-Store-No",s.store()).param("entityNo",to))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(ok.path("code").asInt()).as(ok.toString()).isZero();
+        var foreign=json.readTree(fixture().mvc().perform(get("/biz/store/"+s.store()+"/entity/relink-check")
+                .header("Authorization","Bearer "+s.token()).header("X-Store-No","FOREIGN").param("entityNo",to))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(foreign.path("code").asInt()).isNotZero();
+        var claim=json.readTree(fixture().mvc().perform(post("/biz/store/"+s.store()+"/entity")
+                .header("Authorization","Bearer "+s.token()).header("X-Store-No",s.store()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"entityNo\":\""+to+"\"}")).andReturn().getResponse().getContentAsString());
+        assertThat(claim.path("code").asInt()).as("旧路径与新路径同一判定：预检未放行就不认领").isNotZero();
+        assertThat(jdbc.queryForObject("SELECT entity_no FROM mch_store WHERE store_no=?",String.class,s.store())).isEqualTo(s.entity());
     }
 }

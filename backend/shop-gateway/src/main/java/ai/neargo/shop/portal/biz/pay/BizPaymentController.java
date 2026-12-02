@@ -156,9 +156,13 @@ public class BizPaymentController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_QR + "')")
-    @PutMapping("/biz/payment/qr-code/{qrCode}/disabled")
-    public void disableQrCode(@PathVariable String qrCode) {
-        app.disableQrCode(BizContext.requireStoreNo(), qrCode);
+    @PutMapping("/biz/payment/qr-code/disabled")
+    public void disableQrCode(@RequestBody @Valid QrRefReq req) {
+        app.disableQrCode(BizContext.requireStoreNo(), req.qrCode());
+    }
+
+    /** 停用收款码：码号在请求体里（09-API设计 §0.6） */
+    public record QrRefReq(@NotBlank String qrCode) {
     }
 
     // ---- 原路退款（F40）：与开放 API 同一条退款单流程；命中复核时状态是「待平台复核」 ----

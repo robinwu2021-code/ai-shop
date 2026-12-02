@@ -180,10 +180,10 @@ class BizExpressCompanyFlowTest {
     }
 
     private JsonNode saveCarrier(ShippingMerchantFixture.Scope s, String carrier) throws Exception {
-        return json.readTree(mvc.perform(put("/biz/store/" + s.store() + "/ship-setting")
+        return json.readTree(mvc.perform(put("/biz/store/ship-setting")
                         .header("Authorization", "Bearer " + s.token()).header("X-Store-No", s.store())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(java.util.Map.of("carrier", carrier))))
+                        .content(json.writeValueAsString(java.util.Map.of("storeNo", s.store(), "carrier", carrier))))
                 .andReturn().getResponse().getContentAsString());
     }
 
@@ -200,10 +200,10 @@ class BizExpressCompanyFlowTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString())
                 .get("data").get("mchAccountNo").asString();
-        mvc.perform(post("/biz/staff/" + staffNo + "/store")
+        mvc.perform(post("/biz/staff/store")
                         .header("Authorization", "Bearer " + owner.token())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + owner.store() + "\",\"role\":\"" + role + "\"}"))
+                        .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + owner.store() + "\",\"role\":\"" + role + "\"}"))
                 .andExpect(jsonPath("$.code").value(0));
         return TestLogin.merchantStaff(mvc, json, otp, phone);
     }

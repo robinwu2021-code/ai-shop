@@ -61,9 +61,11 @@ public class BizStoredValueIssuerController {
         var actor=access.actor();var scope=issuers.locate(actor.tenantNo(),issuerNo);
         return issuers.check(authority.configureScope(actor,request.managementNo(),scope.scopeType(),scope.scopeNo(),request.configuration()),issuerNo,request.configuration());
     }
-    @PostMapping("/biz/management/stored-value/issuers/{issuerNo}/configuration-versions")
-    public View version(@PathVariable String issuerNo,@RequestBody ConfigureRequest request,@RequestHeader("Idempotency-Key")String key){
-        var actor=access.actor();var scope=issuers.locate(actor.tenantNo(),issuerNo);
+    /** 保存发行配置版本：发行方号在请求体里（09-API设计 §0.6）。 */
+    public record VersionRequest(String issuerNo,String managementNo,Config configuration) { public VersionRequest{ContractChecks.id(issuerNo);ContractChecks.id(managementNo);ContractChecks.present(configuration);} }
+    @PostMapping("/biz/stored-value/issuer/configuration-versions")
+    public View version(@RequestBody VersionRequest request,@RequestHeader("Idempotency-Key")String key){
+        var actor=access.actor();var scope=issuers.locate(actor.tenantNo(),request.issuerNo());
         authority.requireConfigurationWritable(actor,request.managementNo(),scope.scopeType(),scope.scopeNo());
         return issuers.configure(authority.configureScope(actor,request.managementNo(),scope.scopeType(),scope.scopeNo(),request.configuration()),request.configuration(),key);
     }

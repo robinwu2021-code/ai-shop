@@ -23,9 +23,10 @@ public class BizStoredValueSettlementController {
  }
  public record ReceiptRequest(String managementNo,long expectedRevision,Instant receivedAt){}
  public record VoidRequest(String managementNo,long expectedRevision,String reason){}
- public record PermissionRequest(String managementNo){public PermissionRequest{ContractChecks.id(managementNo);}}
- @PostMapping("/biz/management/entities/{entityNo}/stored-value/financial-permissions")
- public Map<String,Object> preparePermissions(@PathVariable String entityNo,@RequestBody PermissionRequest c){return context.prepare(c.managementNo(),entityNo);}
+ /** 准备所有人结算权限：主体号在请求体里（09-API设计 §0.6）。 */
+ public record PermissionRequest(String managementNo,String entityNo){public PermissionRequest{ContractChecks.id(managementNo);ContractChecks.id(entityNo);}}
+ @PostMapping("/biz/entity/stored-value/financial-permissions")
+ public Map<String,Object> preparePermissions(@RequestBody PermissionRequest c){return context.prepare(c.managementNo(),c.entityNo());}
  public record FinancialResource(String issuerNo,String scopeType,String scopeNo,String name,String currency,String businessTimeZone,boolean canGenerate){}
  public record BillAccess(Set<String> payerActions,Set<String> payeeActions){}
  @GetMapping("/biz/management/stored-value/financial-capability")

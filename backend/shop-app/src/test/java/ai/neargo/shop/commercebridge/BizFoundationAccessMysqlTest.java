@@ -130,7 +130,7 @@ class BizFoundationAccessMysqlTest {
                             .asText();
             assertFalse(proof.isBlank());
             var protectedRead =
-                    get("/biz/store/S/pay-setting")
+                    get("/biz/store/pay-setting")
                             .header("Authorization", bearer)
                             .header("X-Store-No", "S")
                             .header("X-Client-Id", "biz-app")
@@ -146,7 +146,7 @@ class BizFoundationAccessMysqlTest {
             assertTrue(f.store.get(other).isPresent());
             mvc.perform(protectedRead).andExpect(status().isUnauthorized());
             mvc.perform(
-                            get("/biz/store/S/pay-setting")
+                            get("/biz/store/pay-setting")
                                     .header("Authorization", "Bearer " + other)
                                     .header("X-Store-No", "S")
                                     .header("X-Client-Id", "biz-app")

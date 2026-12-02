@@ -191,10 +191,10 @@ class MultiEntityIdentityFlowTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString())
                 .get("data").get("mchAccountNo").asString();
-        mvc().perform(post("/biz/staff/" + staffNo + "/store")
+        mvc().perform(post("/biz/staff/store")
                         .header("Authorization", "Bearer " + boss)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + secondStore + "\",\"role\":\"CLERK\"}"))
+                        .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + secondStore + "\",\"role\":\"CLERK\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         // 店员是独立登录（principal 是 mch_account_no，不是 C 端 userNo）
@@ -227,14 +227,14 @@ class MultiEntityIdentityFlowTest {
         String others = merchant("18600170051", "详情·别人的");
         String othersEntity = merchantNoOf(others, null);
 
-        assertThat(okData(mine, "/biz/entity/" + myEntity).get("entity").get("entityNo").asString())
+        assertThat(okData(mine, "/biz/entity?entityNo=" + myEntity).get("entity").get("entityNo").asString())
                 .isEqualTo(myEntity);
 
         /*
          * 给 404 的话他会以为自己记错了证照号而反复去找 —— 而真正该说的是「这不是你的」。
          * 这一条同时是越权断言：详情里带着门店列表与收款信息，漏出去就是别人家的经营数据。
          */
-        String body = mvc().perform(get("/biz/entity/" + othersEntity)
+        String body = mvc().perform(get("/biz/entity").param("entityNo", othersEntity)
                         .header("Authorization", "Bearer " + mine))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(body).get("code").asInt())

@@ -50,11 +50,11 @@ class PlatformEntityCreationFlowTest {
         assertThat(entity.path("verified").asBoolean()).isFalse();
         assertThat(entity.path("canManage").asBoolean()).isTrue();
         assertThat(entity.path("storeCount").asInt()).isZero();
-        var detail=json.readTree(mvc().perform(get("/biz/entity/"+no)
+        var detail=json.readTree(mvc().perform(get("/biz/entity").param("entityNo", no)
                 .header("Authorization","Bearer "+token)).andReturn().getResponse().getContentAsString());
         assertThat(detail.path("code").asInt()).as(detail.toString()).isZero();
         assertThat(detail.path("data").path("entity").path("entityNo").asString()).isEqualTo(no);
-        var forbidden=json.readTree(mvc().perform(get("/biz/entity/"+no)
+        var forbidden=json.readTree(mvc().perform(get("/biz/entity").param("entityNo", no)
                 .header("Authorization","Bearer "+login())).andReturn().getResponse().getContentAsString());
         assertThat(forbidden.path("code").asInt()).as(forbidden.toString()).isEqualTo(10403);
 

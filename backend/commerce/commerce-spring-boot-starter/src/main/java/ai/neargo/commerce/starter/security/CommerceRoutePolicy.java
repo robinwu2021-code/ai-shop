@@ -129,7 +129,7 @@ public final class CommerceRoutePolicy {
             HostRoute.of("POST", "/biz/management/brands/" + ID + "/stored-value/issuer/activation"),
             HostRoute.of("GET", "/biz/management/brands/" + ID + "/stored-value/store-breakdown"),
             HostRoute.of("GET", "/biz/management/brands/" + ID + "/stored-value/summary"),
-            HostRoute.of("POST", "/biz/management/entities/" + ID + "/stored-value/financial-permissions"),
+            HostRoute.of("POST", "/biz/entity/stored-value/financial-permissions"),
             HostRoute.of("GET", "/biz/management/stored-value/activities/" + ID + "/summary"),
             HostRoute.of("GET", "/biz/management/stored-value/financial-brand-changes/" + ID),
             HostRoute.of("POST", "/biz/management/stored-value/financial-brand-changes/" + ID + "/resumptions"),
@@ -137,7 +137,7 @@ public final class CommerceRoutePolicy {
             HostRoute.of("GET", "/biz/management/stored-value/financial-resources"),
             HostRoute.of("GET", "/biz/management/stored-value/issuers/" + ID + "/collection-routes"),
             HostRoute.of("POST", "/biz/management/stored-value/issuers/" + ID + "/configuration-checks"),
-            HostRoute.of("POST", "/biz/management/stored-value/issuers/" + ID + "/configuration-versions"),
+            HostRoute.of("POST", "/biz/stored-value/issuer/configuration-versions"),
             HostRoute.of("GET", "/biz/management/stored-value/settlement-bills"),
             HostRoute.of("POST", "/biz/management/stored-value/settlement-bills/generations"),
             HostRoute.of("GET", "/biz/management/stored-value/settlement-bills/" + ID),
@@ -188,6 +188,9 @@ public final class CommerceRoutePolicy {
             HostRoute.of("GET", "/biz/merchant/store-creation-context"),
             HostRoute.of("GET", "/biz/app/legal-subjects"),
             HostRoute.of("GET,POST", "/biz/app/operating-entities"),
+            HostRoute.of("GET", "/biz/app/operating-entity"),
+            HostRoute.of("GET", "/biz/app/operating-entities/create-result"),
+            // 旧路径：pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）
             HostRoute.of("GET", "/biz/app/operating-entities/" + ID),
             HostRoute.of("GET", "/biz/app/operating-entities/create-results/" + ID),
             HostRoute.of("GET", "/biz/merchant/store-claims/by-request/" + ID),
@@ -195,14 +198,17 @@ public final class CommerceRoutePolicy {
             HostRoute.of("POST", "/biz/merchant/store-claims/" + ID + "/resume"),
             HostRoute.of("GET", "/biz/management/context"),
             HostRoute.of("POST", "/biz/management/spaces"),
-            HostRoute.of("GET", "/biz/management/spaces/" + ID + "/(?:resources|recipients|entities|stores|grant-options)"),
+            // 管理空间（09-API设计 §0.6）：空间号与授权号走查询串 / 请求体
+            HostRoute.of("GET", "/biz/space/(?:resources|recipients|entities|stores|grant-options|grant-command)"),
+            HostRoute.of("POST", "/biz/space/grants"),
+            HostRoute.of("DELETE", "/biz/space/grant"),
+            // 旧路径：pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）
+            HostRoute.of("GET", "/biz/management/spaces/" + ID + "/grant-options"),
             HostRoute.of("GET", "/biz/management/spaces/" + ID + "/grant-commands/(?:GRANT_ISSUE|GRANT_REVOKE)"),
-            HostRoute.of("POST", "/biz/management/spaces/" + ID + "/grants"),
-            HostRoute.of("DELETE", "/biz/management/spaces/" + ID + "/grants/" + ID),
             HostRoute.of("GET", "/biz/stores/" + ID + "/operating-context"),
             HostRoute.of("GET", "/biz/management/brand-changes/" + ID),
             HostRoute.of("POST", "/biz/management/brand-changes/" + ID + "/decisions"),
-            HostRoute.of("GET", "/biz/management/entities/" + ID + "/payment-merchants"));
+            HostRoute.of("GET", "/biz/entity/payment-merchants"));
     // 这几条管理路由上的 X-Store-No / X-Chain-No 是「操作对象」（入退连锁的门店、当前连锁），不是会话选店：
     // 授权在业务层按管理授权判（store.brand.change、chain.manage…），不要求操作人能进这家店（受托管理员不是门店成员）。
     private static final List<HostRoute> MANAGEMENT_SCOPE_HEADER = List.of(
@@ -220,6 +226,8 @@ public final class CommerceRoutePolicy {
             HostRoute.of("POST", "/biz/chain/franchise-invitations"),
             HostRoute.of("POST", "/biz/store/chain-invitations/(?:accept|decline)"));
     private static final Pattern STORE = Pattern.compile("/biz/(?:store|stores)/([^/]+)/(.+)");
+    /** 门店号不进路径（09-API设计 §0.6）后，{@code /biz/store/} 下的这些段是资源名，不是门店号 */
+    private static final Set<String> NOT_A_STORE = Set.of("entity");
 
     /** Recovery routes may be used without a selection. An explicit selection must be verified. */
     public boolean isStoreSelection(String method, String path) {
@@ -262,11 +270,12 @@ public final class CommerceRoutePolicy {
             return new Route(Lane.ACCOUNT, null, null, null);
         if (method.equals("GET") && (path.matches("/biz/merchant/store-openings/" + ID)
                 || path.matches("/biz/entities/create-results/" + ID)
-                || path.matches("/biz/entity/" + ID)))
+                || path.equals("/biz/entity")))
             return new Route(Lane.ACCOUNT, null, null, null);
         // Every BizEntityProfileController route; a missing one falls through to DENY (403) for commerce stores.
         if ((method.equals("GET") && path.matches("/biz/entities/"+ID+"/(?:profile-template|profile-draft|commands/"+ID+"|files/"+ID+"/preview)"))
-                || (method.equals("POST") && path.matches("/biz/entities/"+ID+"/(?:profile-draft|review-submissions|files|revisions|channel-requests|contact|revision-discards|recognitions)")))
+                || (method.equals("POST") && path.matches("/biz/entities/"+ID+"/(?:profile-draft|review-submissions|files|revisions|channel-requests|contact|revision-discards|recognitions)"))
+                || (method.equals("POST") && path.matches("/biz/entity/(?:profile-draft|review-submissions|revisions)")))
             return new Route(Lane.ACCOUNT, null, null, null);
         // Settings is a selected-store namespace, not a path containing a store ID.
         if (method.equals("GET") && path.equals("/biz/store/settings")
@@ -326,24 +335,22 @@ public final class CommerceRoutePolicy {
                         && (path.equals("/biz/message/read-all")
                                 || path.matches("/biz/message/" + ID + "/read")))
             return new Route(Lane.BOOTSTRAP, null, null, null);
+        // 门店号不进路径（09-API设计 §0.6）：门店取所选门店（X-Store-No），与原来 /{门店}/pay-setting、/{门店}/context 同一判法
+        if (Set.of("GET", "PUT").contains(method) && path.equals("/biz/store/pay-setting"))
+            return new Route(Lane.END_PROTECTED, null, BIZ, method.equals("PUT") ? "biz:store:admin" : "biz:store");
+        if (method.equals("GET") && path.equals("/biz/store/context"))
+            return new Route(Lane.BOOTSTRAP, null, null, null, false, true);
         for (HostRoute h : hostRoutes) {
             if (h.matches(method, path)) {
                 var inPath = STORE.matcher(path);
-                return new Route(Lane.BOOTSTRAP, inPath.matches() ? inPath.group(1) : null, null, null, false);
+                boolean storeInPath = inPath.matches() && !NOT_A_STORE.contains(inPath.group(1));
+                return new Route(Lane.BOOTSTRAP, storeInPath ? inPath.group(1) : null, null, null, false);
             }
         }
         var m = STORE.matcher(path);
         if (!m.matches())
             return new Route(Lane.DENY, null, null, null, path.startsWith("/biz/stores/"));
         String store = m.group(1), tail = m.group(2);
-        if (path.startsWith("/biz/store/")
-                && tail.equals("pay-setting")
-                && Set.of("GET", "PUT").contains(method))
-            return new Route(
-                    Lane.END_PROTECTED,
-                    store,
-                    BIZ,
-                    method.equals("PUT") ? "biz:store:admin" : "biz:store");
         if (path.startsWith("/biz/stores/")) {
             if (tail.startsWith("mall/")) {
                 if (!store.matches(ID)) return new Route(Lane.DENY, store, null, null, true);
@@ -378,9 +385,7 @@ public final class CommerceRoutePolicy {
             if (Set.of("GET", "HEAD").contains(method) && tail.matches("fulfillment/[^/]+/impact"))
                 return new Route(Lane.LEGACY_PREVIEW, store, null, null);
             boolean legacy =
-                    tail.equals("fulfillment") && Set.of("GET", "HEAD", "PUT").contains(method)
-                            || tail.equals("appointment-slots")
-                                    && Set.of("GET", "HEAD", "POST").contains(method);
+                    tail.equals("appointment-slots") && Set.of("GET", "HEAD", "POST").contains(method);
             return new Route(Lane.DENY, store, null, null, !legacy);
         }
         return new Route(Lane.DENY, store, null, null);

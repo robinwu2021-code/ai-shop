@@ -83,7 +83,7 @@ class ReviewStoreAttributionFlowTest {
          * 全部搬到 B 上 —— 两家店的分同时变，而没有任何人评过新的一条。
          */
         String storeB = createStore(biz, "评价归店·分店");
-        mvc().perform(post("/biz/store/" + storeB + "/default")
+        mvc().perform(post("/biz/store/default").contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + storeB + "\"}")
                         .header("Authorization", "Bearer " + biz))
                 .andExpect(jsonPath("$.code").value(0));
 

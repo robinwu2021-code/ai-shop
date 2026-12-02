@@ -183,9 +183,26 @@ public class BizFoundationController {
         return queries.plans(ShopCommerceActorAdapter.current(), typeCode);
     }
 
+    /** 门店上下文；门店号走查询串，不传 = 所选门店（X-Store-No，09-API设计 §0.6）。 */
+    @PreAuthorize("@perm.memberOfSelectedStore(#storeNo?:#selected)")
+    @GetMapping("/biz/store/context")
+    public HostStoreContext context(@RequestParam(required = false) String storeNo,
+                                    @RequestHeader(value = "X-Store-No", required = false) String selected) {
+        return storeContext(storeNo == null ? selected : storeNo);
+    }
+
+    /**
+     * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+     * @deprecated 用 {@code GET /biz/store/context}
+     */
+    @Deprecated
     @PreAuthorize("@perm.memberOfSelectedStore(#storeNo)")
     @GetMapping("/biz/stores/{storeNo}/context")
-    public HostStoreContext context(@PathVariable String storeNo) {
+    public HostStoreContext legacyContext(@PathVariable String storeNo) {
+        return storeContext(storeNo);
+    }
+
+    private HostStoreContext storeContext(String storeNo) {
         var actor = ShopCommerceActorAdapter.current();
         var context = queries.store(actor, new StoreRef(actor.tenantNo(), storeNo));
         // 宿主字段（TDD-B端建店默认经营市场 AC6）：门店名/地址/主体市场与市场元数据，取不到为空

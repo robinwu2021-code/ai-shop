@@ -64,15 +64,16 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
         json.readTree(
             mvc()
                 .perform(
-                    post("/biz/entities/" + no + "/profile-draft")
+                    post("/biz/entity/profile-draft")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
-                            "{\"requestNo\":\"r1\",\"expectedVersion\":0,\"schemaVersion\":\"TW_ENTITY_1\",\"sourceScope\":\"ATTACK\",\"actorRef\":\"OTHER\",\"fields\":{\"name\":\"NearGo\"},\"documents\":{}}"))
+                            "{\"entityNo\":\"" + no + "\",\"requestNo\":\"r1\",\"expectedVersion\":0,\"schemaVersion\":\"TW_ENTITY_1\",\"sourceScope\":\"ATTACK\",\"actorRef\":\"OTHER\",\"fields\":{\"name\":\"NearGo\"},\"documents\":{}}"))
                 .andReturn()
                 .getResponse()
                 .getContentAsString());
     assertThat(saved.path("code").asInt()).as(saved.toString()).isZero();
+    // 旧路径（pocket 切换前的弃用别名，10-pocket接口对照表）：同一份保存，同一个幂等键重放
     saved =
         json.readTree(
             mvc()
@@ -86,6 +87,12 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
                 .getResponse()
                 .getContentAsString());
     assertThat(saved.path("code").asInt()).as(saved.toString()).isZero();
+    var noEntity =
+        postJson(
+            token,
+            "/biz/entity/profile-draft",
+            "{\"requestNo\":\"r2\",\"expectedVersion\":0,\"schemaVersion\":\"TW_ENTITY_1\",\"fields\":{},\"documents\":{}}");
+    assertThat(noEntity.path("code").asInt()).as("新路径不带主体号").isEqualTo(10400);
     var body = ArgumentCaptor.forClass(Map.class);
     verify(pay, times(2)).save(eq(no), body.capture());
     assertThat(body.getValue().get("sourceScope")).isNotEqualTo("ATTACK");
@@ -97,11 +104,11 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
         json.readTree(
             mvc()
                 .perform(
-                    post("/biz/entities/" + no + "/profile-draft")
+                    post("/biz/entity/profile-draft")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
-                            "{\"requestNo\":\"stale\",\"expectedVersion\":0,\"schemaVersion\":\"TW_ENTITY_1\",\"fields\":{},\"documents\":{}}"))
+                            "{\"entityNo\":\"" + no + "\",\"requestNo\":\"stale\",\"expectedVersion\":0,\"schemaVersion\":\"TW_ENTITY_1\",\"fields\":{},\"documents\":{}}"))
                 .andReturn()
                 .getResponse()
                 .getContentAsString());
@@ -550,8 +557,8 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
     var saved =
         postJson(
             token,
-            "/biz/entities/" + no + "/profile-draft",
-            "{\"requestNo\":\"cm1\",\"expectedVersion\":0,\"schemaVersion\":\"TW_ENTITY_2\","
+            "/biz/entity/profile-draft",
+            "{\"entityNo\":\"" + no + "\",\"requestNo\":\"cm1\",\"expectedVersion\":0,\"schemaVersion\":\"TW_ENTITY_2\","
                 + "\"channelMaterials\":{\"NEWEBPAY\":{\"merchantName\":\"日常選物\",\"methods\":\"CREDIT,MOBILE\"}}}");
     assertThat(saved.path("code").asInt()).as(saved.toString()).isZero();
     var body = ArgumentCaptor.forClass(Map.class);
@@ -565,8 +572,8 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
     var unknown =
         postJson(
             token,
-            "/biz/entities/" + no + "/profile-draft",
-            "{\"requestNo\":\"cm2\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\","
+            "/biz/entity/profile-draft",
+            "{\"entityNo\":\"" + no + "\",\"requestNo\":\"cm2\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\","
                 + "\"channelMaterials\":{\"PAYPAL\":{\"a\":\"b\"}}}");
     assertThat(unknown.path("code").asInt()).as(unknown.toString()).isEqualTo(10400);
     var tooMany = new StringBuilder("{");
@@ -575,8 +582,8 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
     var bounded =
         postJson(
             token,
-            "/biz/entities/" + no + "/profile-draft",
-            "{\"requestNo\":\"cm3\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\","
+            "/biz/entity/profile-draft",
+            "{\"entityNo\":\"" + no + "\",\"requestNo\":\"cm3\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\","
                 + "\"channelMaterials\":{\"NEWEBPAY\":"
                 + tooMany
                 + "}}");

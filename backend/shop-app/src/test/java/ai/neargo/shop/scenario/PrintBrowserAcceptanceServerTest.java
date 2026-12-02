@@ -232,9 +232,9 @@ class PrintBrowserAcceptanceServerTest {
                         .content(json.writeValueAsString(Map.of("loginPhone", phone, "displayName", "无打印权配送员"))))
                 .andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
         String account = json.readTree(response).path("data").path("mchAccountNo").asString();
-        mvc.perform(post("/biz/staff/" + account + "/store").header("Authorization", "Bearer " + owner)
+        mvc.perform(post("/biz/staff/store").header("Authorization", "Bearer " + owner)
                         .header("X-Store-No", store).contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("storeNo", store, "role", "COURIER", "granted", true))))
+                        .content(json.writeValueAsString(Map.of("mchAccountNo", account, "storeNo", store, "role", "COURIER", "granted", true))))
                 .andExpect(jsonPath("$.code").value(0));
         return TestLogin.merchantStaff(mvc, json, otp, phone);
     }

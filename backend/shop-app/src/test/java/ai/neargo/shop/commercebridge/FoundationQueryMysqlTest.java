@@ -174,6 +174,7 @@ class FoundationQueryMysqlTest {
             assertEquals(store, ok(mvc, create, bearer).get("storeNo").asText());
             assertEquals(store,ok(mvc,get("/biz/merchant/store-openings/OPEN-HTTP-1"),bearer).get("storeNo").asText());
             var scope = "/biz/stores/" + store;
+            // 旧路径（pocket 切换前的弃用别名，10-pocket接口对照表）；新路径见下面各处 /biz/store/context
             var ctx = ok(mvc, get(scope + "/context").header("X-Store-No", store), bearer);
             assertEquals("PENDING_LICENSE", ctx.get("entityStatus").asText());
             assertEquals("ACTIVE", ctx.get("storeStatus").asText());
@@ -236,7 +237,7 @@ class FoundationQueryMysqlTest {
                             + f.store.issue(
                                     TokenStore.SessionData.of(
                                             LoginUser.merchant("worker", "worker")));
-            var selected = get(scope + "/context").header("X-Store-No", store);
+            var selected = get("/biz/store/context").param("storeNo", store).header("X-Store-No", store);
             var staff = ok(mvc, selected, worker);
             assertFalse(staff.get("canProcure").asBoolean());
             assertEquals("VIEWER", staff.at("/roles/0").asText());
@@ -253,12 +254,12 @@ class FoundationQueryMysqlTest {
                 assertFalse(staff.toString().contains("\"" + privateKey + "\""));
             for (var request :
                     List.of(
-                            get(scope + "/context"),
+                            get("/biz/store/context").param("storeNo", store),
                             get(scope + "/subscription").header("X-Store-No", "S"),
                             get(scope + "/entitlements")
                                     .header("X-Store-No", store)
                                     .param("entityNo", "M"),
-                            get("/biz/stores/S/context").header("X-Store-No", "S")))
+                            get("/biz/store/context").header("X-Store-No", "S")))
                 mvc.perform(request.header("Authorization", worker))
                         .andExpect(status().isForbidden());
             f.jdbc.update(
@@ -277,7 +278,7 @@ VALUES ('MAIN',NOW(),NOW(),1,0,'EXTRA','EXTRA','extra','STORE','["RETAIL"]','VER
                             .size());
             assertEquals(
                     1,
-                    ok(mvc, get(scope + "/context").header("X-Store-No", store), bearer)
+                    ok(mvc, get("/biz/store/context").param("storeNo", store).header("X-Store-No", store), bearer)
                             .at("/entitlements/items")
                             .size());
 
@@ -422,7 +423,7 @@ VALUES ('MAIN',now(),now(),1,0,?,?,?,?)
                         var result =
                                 ok(
                                         mvc,
-                                        get(scope + "/context").header("X-Store-No", store),
+                                        get("/biz/store/context").param("storeNo", store).header("X-Store-No", store),
                                         worker);
                         assertEquals(2, result.get("entitlementVersion").asLong());
                         assertEquals(2, result.at("/subscription/sources").size());
