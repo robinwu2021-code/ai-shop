@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1275 个接口**：后端已实现 1025（80%）· 前端在调 1091
+**合计 1280 个接口**：后端已实现 1031（81%）· 前端在调 1097
 
 ---
 
@@ -1235,7 +1235,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **627** 个接口 ｜ 后端已实现 **479**（76%）｜ 前端在调 **445**
+共 **632** 个接口 ｜ 后端已实现 **485**（77%）｜ 前端在调 **451**
 
 ### aftersale（5）
 
@@ -1365,11 +1365,14 @@
 | POST | `/ops/materials` | 保存素材（P-15.1.1–15.1.4） | — | `Material` | — | ✅ | ✅ |
 | POST | `/ops/materials/{no}/published` | setMaterialPublished | — | `Material` | — | ⬜ | ✅ |
 
-### customer（5）
+### customer（8）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/ops/customers/chains` | customerBrands | — | `object` | — | ⬜ | ⬜ |
+| GET | `/ops/brands` | opsBrands | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/chain` | opsChain | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/chain/stores` | opsChainStores | — | `数组` | — | ✅ | ✅ |
+| GET | `/ops/chains` | 连锁列表（替代已退役的 `/ops/customers/chains`） */ | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/customers/members` | platformMembers | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/customers/members/{personNo}` | platformMember | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/customers/users` | customerRegistrations | — | `object` | — | ✅ | ✅ |
@@ -1547,11 +1550,13 @@
 | POST | `/ops/fission-campaigns` | 邀请有礼（P-9.2.1） | — | `FissionCampaign` | — | ✅ | ✅ |
 | POST | `/ops/fission-campaigns/{no}/enabled` | setFissionEnabled | — | `FissionCampaign` | — | ⬜ | ✅ |
 
-### iam（22）
+### iam（24）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/ops/audit-log` | 审计日志（P-1.1.4） | — | `object` | — | ✅ | ⬜ |
+| PUT | `/ops/biz-role/points` | 整体替换一个预置 B 端角色的权限码（`PUT /ops/biz-role/points`） | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/biz-roles` | 平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`） | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/perm/functions` | 功能与功能点全集 —— 权限树的数据源 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/perm/functions/{functionCode}/move` | 菜单调序：同级内上移/下移 | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/perm/functions/reorder` | 整段重排（拖动用）：传该父级下的**完整顺序** | — | `object` | — | ✅ | ✅ |

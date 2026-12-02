@@ -296,6 +296,17 @@
             ],
             "description": "停业时间（epoch 毫秒）；营业时为空"
           },
+          "chain": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreChainRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "所在连锁（09 §0.5）；不在连锁为 null（此时也没有品牌）。直营 / 加盟由后端按集团判"
+          },
           "businessMode": {
             "$ref": "#/components/schemas/BusinessMode",
             "description": "自营 / 第三方。决定这家店的钱怎么走、票怎么开"
@@ -448,6 +459,36 @@
           "ENTITY_FROZEN"
         ],
         "description": "停业原因：运营 / 主体冻结"
+      },
+      "StoreChainRef": {
+        "type": "object",
+        "properties": {
+          "chainNo": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownership": {
+            "$ref": "#/components/schemas/ChainOwnership",
+            "description": "DIRECT 直营 / FRANCHISE 加盟"
+          }
+        },
+        "required": [
+          "chainNo",
+          "name",
+          "ownership"
+        ],
+        "additionalProperties": false,
+        "description": "门店的连锁归属（`GET /ops/stores` 行与详情的 `chain` 块）"
+      },
+      "ChainOwnership": {
+        "type": "string",
+        "enum": [
+          "DIRECT",
+          "FRANCHISE"
+        ],
+        "description": "直营（门店主体属连锁所在集团）/ 加盟；后端按 StoreChainPort 判"
       },
       "BusinessMode": {
         "type": "string",

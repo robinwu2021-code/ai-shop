@@ -2680,9 +2680,55 @@ _无字段_
 
 ### customer
 
-#### GET `/ops/customers/chains`
+#### GET `/ops/brands`
 
-customerBrands
+opsBrands
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`（见下）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `records` | `object`\[\] | 是 | — |
+| `total` | `integer` | 是 | — |
+| `page` | `integer` | 是 | — |
+| `size` | `integer` | 是 | — |
+
+
+#### GET `/ops/chain`
+
+opsChain
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/chain/stores`
+
+opsChainStores
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`\[\]
+
+
+#### GET `/ops/chains`
+
+连锁列表（替代已退役的 `/ops/customers/chains`） */
 
 > 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
 
@@ -6188,6 +6234,32 @@ _无字段_
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
+
+
+#### PUT `/ops/biz-role/points`
+
+整体替换一个预置 B 端角色的权限码（`PUT /ops/biz-role/points`）
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/biz-roles`
+
+平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`）
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`
 
 
 #### GET `/ops/perm/functions`
@@ -13183,6 +13255,7 @@ _无字段_
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维；老后端不发 —— 用 `storeStateOf` 读 |
 | `offlineViolationNo` | `string,null` | 否 | 强制下线所挂的违规记录号；未下线为空 |
 | `pausedAt` | `number,null` | 否 | 停业时间（epoch 毫秒）；营业时为空 |
+| `chain` | [`StoreChainRef`](#storechainref) \| `null` | 否 | 所在连锁（09 §0.5）；不在连锁为 null（此时也没有品牌）。直营 / 加盟由后端按集团判 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 是 | 自营 / 第三方。决定这家店的钱怎么走、票怎么开 |
 | `payMerchantNo` | `string,null` | 是 | 本店专属收款商户号。 **`null` 不是「没配」，是「用主体默认收款号」** —— 显示成空白会被读成前者。 |
 | `rating` | `number,null` | 是 | 门店评分，**×10 的整数**（85 = 8.5 分）。与主体那几列同口径 |
@@ -13219,6 +13292,7 @@ _无字段_
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维；老后端不发 —— 用 `storeStateOf` 读 |
 | `offlineViolationNo` | `string,null` | 否 | 强制下线所挂的违规记录号；未下线为空 |
 | `pausedAt` | `number,null` | 否 | 停业时间（epoch 毫秒）；营业时为空 |
+| `chain` | [`StoreChainRef`](#storechainref) \| `null` | 否 | 所在连锁（09 §0.5）；不在连锁为 null（此时也没有品牌）。直营 / 加盟由后端按集团判 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 是 | 自营 / 第三方。决定这家店的钱怎么走、票怎么开 |
 | `payMerchantNo` | `string,null` | 是 | 本店专属收款商户号。 **`null` 不是「没配」，是「用主体默认收款号」** —— 显示成空白会被读成前者。 |
 | `rating` | `number,null` | 是 | 门店评分，**×10 的整数**（85 = 8.5 分）。与主体那几列同口径 |
@@ -13435,6 +13509,7 @@ _无字段_
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维；老后端不发 —— 用 `storeStateOf` 读 |
 | `offlineViolationNo` | `string,null` | 否 | 强制下线所挂的违规记录号；未下线为空 |
 | `pausedAt` | `number,null` | 否 | 停业时间（epoch 毫秒）；营业时为空 |
+| `chain` | [`StoreChainRef`](#storechainref) \| `null` | 否 | 所在连锁（09 §0.5）；不在连锁为 null（此时也没有品牌）。直营 / 加盟由后端按集团判 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 是 | 自营 / 第三方。决定这家店的钱怎么走、票怎么开 |
 | `payMerchantNo` | `string,null` | 是 | 本店专属收款商户号。 **`null` 不是「没配」，是「用主体默认收款号」** —— 显示成空白会被读成前者。 |
 | `rating` | `number,null` | 是 | 门店评分，**×10 的整数**（85 = 8.5 分）。与主体那几列同口径 |
@@ -15167,6 +15242,15 @@ Trusted bank cash, independent of the sales quote.
 - `SERVICE`
 - `VIRTUAL`
 - `VOUCHER`
+
+### ChainOwnership
+
+直营（门店主体属连锁所在集团）/ 加盟；后端按 StoreChainPort 判
+
+枚举取值：
+
+- `DIRECT`
+- `FRANCHISE`
 
 ### ChannelMessage
 
@@ -20489,6 +20573,16 @@ REJECTED 不是终态：商家改完可以重新提审。
 - `OPEN`
 - `PAUSED`
 
+### StoreChainRef
+
+门店的连锁归属（`GET /ops/stores` 行与详情的 `chain` 块）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `chainNo` | `string` | 是 | — |
+| `name` | `string` | 是 | — |
+| `ownership` | [`ChainOwnership`](#chainownership) | 是 | DIRECT 直营 / FRANCHISE 加盟 |
+
 ### StoreFulfillmentRow
 
 门店送货方式（方案 v4，P0 只读）：每店四路开关的快照。 channel 值域 = STORE_PICKUP / NEIGHBOR_PICKUP / MERCHANT_DELIVERY / EXPRESS。
@@ -20526,6 +20620,7 @@ REJECTED 不是终态：商家改完可以重新提审。
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维；老后端不发 —— 用 `storeStateOf` 读 |
 | `offlineViolationNo` | `string,null` | 否 | 强制下线所挂的违规记录号；未下线为空 |
 | `pausedAt` | `number,null` | 否 | 停业时间（epoch 毫秒）；营业时为空 |
+| `chain` | [`StoreChainRef`](#storechainref) \| `null` | 否 | 所在连锁（09 §0.5）；不在连锁为 null（此时也没有品牌）。直营 / 加盟由后端按集团判 |
 | `businessMode` | [`BusinessMode`](#businessmode) | 是 | 自营 / 第三方。决定这家店的钱怎么走、票怎么开 |
 | `payMerchantNo` | `string,null` | 是 | 本店专属收款商户号。 **`null` 不是「没配」，是「用主体默认收款号」** —— 显示成空白会被读成前者。 |
 | `rating` | `number,null` | 是 | 门店评分，**×10 的整数**（85 = 8.5 分）。与主体那几列同口径 |
