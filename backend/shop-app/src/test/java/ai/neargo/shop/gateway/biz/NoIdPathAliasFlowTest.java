@@ -196,5 +196,8 @@ class NoIdPathAliasFlowTest {
         String manager = login("15965031032");
         ok(manager, a, get("/biz/store/categories").param("storeNo", a));
         assertNotEquals(0, call(manager, a, get("/biz/store/categories").param("storeNo", b)).path("code").asInt());
+        // pocket 现版本还调旧路径（别名，切换后删）：同样只认本店
+        ok(manager, a, get("/biz/store/" + a + "/categories"));
+        assertNotEquals(0, call(manager, a, get("/biz/store/" + b + "/categories")).path("code").asInt());
     }
 }

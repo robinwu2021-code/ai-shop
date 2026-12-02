@@ -79,6 +79,66 @@
         "parameters": [{"name": "roleCode", "in": "path", "required": true, "schema": {"type": "string"}}],
         "responses": {"200": {"description": "Same envelope as the replacement path"}}
       }
+    },  
+    "/biz/store/{storeNo}/categories": {
+      "get": {
+        "deprecated": true,
+        "summary": "Old path kept for pocket; use GET /biz/store/categories?storeNo=",
+        "parameters": [
+          {
+            "name": "storeNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Store shelf categories"
+          }
+        }
+      },
+      "post": {
+        "deprecated": true,
+        "summary": "Old path kept for pocket; use POST /biz/store/categories",
+        "parameters": [
+          {
+            "name": "storeNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Store shelf categories after replacement"
+          }
+        }
+      }
     }
   }
 }

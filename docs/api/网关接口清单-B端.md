@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1288** 个入口：支付 269、零售 643、餐饮 262、服务业 32、库存 45、平台与通用 37。
+共 **1290** 个入口：支付 269、零售 645、餐饮 262、服务业 32、库存 45、平台与通用 37。
 
 ## 支付（269）
 
@@ -383,9 +383,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（643）
+## 零售（645）
 
-网关判权：能提前判 465、只要求登录 163、留给入口判 15。构建：默认构建 575、插件 shop-commerce-integration 68。生产：已入网关 433、未部署 210。
+网关判权：能提前判 467、只要求登录 163、留给入口判 15。构建：默认构建 577、插件 shop-commerce-integration 68。生产：已入网关 435、未部署 210。
 
 ### activities（6）
 
@@ -1289,7 +1289,7 @@
 | POST | `/biz/staff/{mchAccountNo}/status` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStaffController |
 | POST | `/biz/staff/{mchAccountNo}/store` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStaffController |
 
-### store（60）
+### store（62）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1332,6 +1332,8 @@
 | GET | `/biz/store/snapshots/members` | `@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:order:create')` | 留给入口判 | 默认构建 | 未部署 | BizStoreSyncController |
 | GET | `/biz/store/staff-roster` | `@perm.memberOfSelectedStore(#store)` | 留给入口判 | 默认构建 | 未部署 | BizStoreSyncController |
 | POST | `/biz/store/status` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizMerchantController |
+| GET | `/biz/store/{storeNo}/categories` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizMerchantController |
+| POST | `/biz/store/{storeNo}/categories` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizMerchantController |
 | POST | `/biz/store/{storeNo}/entity` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStoreEntityController |
 | GET | `/biz/store/{storeNo}/entity/relink-check` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStoreEntityController |
 | GET | `/biz/store/{storeNo}/freight-template` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizExpressController |

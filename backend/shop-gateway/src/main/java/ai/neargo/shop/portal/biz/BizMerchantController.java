@@ -1073,6 +1073,29 @@ public class BizMerchantController {
         return storeCategoryService.replace(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()), items);
     }
 
+    /**
+     * 旧路径，pocket 切换后删除（n_base 路径对照表）。
+     * @deprecated 用 {@code GET /biz/store/categories?storeNo=}
+     */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
+    @GetMapping("/biz/store/{storeNo}/categories")
+    public List<StoreCategoryService.StoreCategoryVO> legacyStoreCategories(@PathVariable String storeNo) {
+        return storeCategories(storeNo);
+    }
+
+    /**
+     * 旧路径，pocket 切换后删除（n_base 路径对照表）。
+     * @deprecated 用 {@code POST /biz/store/categories}（storeNo 在请求体）
+     */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PostMapping("/biz/store/{storeNo}/categories")
+    public List<StoreCategoryService.StoreCategoryVO> legacySaveStoreCategories(
+            @PathVariable String storeNo, @RequestBody @Valid StoreCategoriesReq req) {
+        return saveStoreCategories(new StoreCategoriesReq(storeNo, req.items()));
+    }
+
     /** 改门店名与地址。门面其余部分（公告/营业时间/主推）走 {@code POST /biz/store}。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/store/rename")

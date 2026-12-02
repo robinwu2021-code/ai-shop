@@ -40,6 +40,7 @@ final class ShopStoreMemberRoutes {
             // （09-API设计 §0.6 起门店号不进路径的几条：门店号走查询串 / 请求体，不传 = 所选门店）
             HostRoute.of("GET,POST,PUT", STORE + "(?:ship-setting|freight-template|sell-rules|stock-sync)"),
             HostRoute.of("GET,POST", "/biz/store/categories"),
+            HostRoute.of("GET,POST", STORE + "categories"),   // 旧路径别名，pocket 切换后删
             HostRoute.of("PUT", "/biz/store/ship-setting"),
             // 本店门店代码（立牌链接 /h5/s/{代码}；2026-11-07 台北早餐 166 上 70006）
             HostRoute.of("POST", "/biz/store/slug"),

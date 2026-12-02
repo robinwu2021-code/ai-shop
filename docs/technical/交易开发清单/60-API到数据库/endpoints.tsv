@@ -805,6 +805,8 @@ B端	GET	/biz/store/snapshots/dine-menu	BizStoreSyncController#snapshot
 B端	GET	/biz/store/snapshots/members	BizStoreSyncController#snapshot						
 B端	GET	/biz/store/staff-roster	BizStoreSyncController#staffRoster	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store		PickupPointMapper.selectList	MchAccountMapper.selectList, MchEntityMapper.selectOne, MchRoleMapper.selectList, MchStoreMapper.selectList, MchStoreMapper.selectOne		
 B端	POST	/biz/store/status	BizMerchantController#setStoreStatus	mch_entity, mch_entity_plan, mch_store			EntityPlanMapper.selectOne, MchEntityMapper.selectOne, MchStoreMapper.selectList, MchStoreMapper.updateById		
+B端	GET	/biz/store/{storeNo}/categories	BizMerchantController#legacyStoreCategories	prd_category, prd_goods, prd_store_category	CategoryMapper.selectOne, GoodsMapper.selectList, StoreCategoryMapper.selectList				
+B端	POST	/biz/store/{storeNo}/categories	BizMerchantController#legacySaveStoreCategories	mch_entity, mch_store, prd_category, prd_goods, prd_store_category	CategoryMapper.selectOne, GoodsMapper.selectCount, GoodsMapper.selectList, StoreCategoryMapper.delete, StoreCategoryMapper.insert, StoreCategoryMapper.selectList, StoreCategoryMapper.selectOne, StoreCategoryMapper.update		MchEntityMapper.selectOne, MchStoreMapper.selectOne	StoreCategorySqlMapper.removedShelf, StoreCategorySqlMapper.revive	
 B端	POST	/biz/store/{storeNo}/entity	BizStoreEntityController#legacyClaim						
 B端	GET	/biz/store/{storeNo}/entity/relink-check	BizStoreEntityController#legacyCheck						
 B端	GET	/biz/store/{storeNo}/freight-template	BizExpressController#freightTemplate	ful_freight_template, mch_store_fulfillment			FreightTemplateMapper.selectOne, FulfillmentChannelMapper.selectOne		
