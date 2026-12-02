@@ -2,7 +2,7 @@
 
 档位：1（配置与数据源契约）· 依据：任务「确认旧库已迁移完毕，移除代码与仓库里的旧库配置，并验证」（2026-12-02）；用户 2026-11-27「业务不再访问旧库」
 
-状态：**草稿**：本轮盘点结论为「无可删项」，删除步骤待 Q4–Q6 裁决
+状态：**草稿**：本轮盘点结论为「无可删项」；Q4 已定甲，81 已执行，待 pocket 回归；删除步骤待 Q5–Q6 裁决
 
 盘点：[商品到订单-三业态](交易开发清单/10-关联/商品到订单-三业态.md)（含 TSV）· 只读核对：[`deploy/ume/trade-legacy-verify`](../../deploy/ume/trade-legacy-verify/README.md) · 前序：[TDD-零售域对齐门店交易库](TDD-零售域对齐门店交易库.md) §2.12、[TDD-商品领域迁到门店交易库](TDD-商品领域迁到门店交易库.md) §2.5、[旧库调用清单](design/旧库调用清单.md)
 
@@ -35,7 +35,7 @@
 | # | 位置 | 作用 | 引用方（证据） | 现在能删吗 |
 |---|---|---|---|---|
 | L1 | `ModuleDataSources.unboundTarget` / `ModuleDataSourceRegistrar` | 句柄没绑定就落回主库 `dataSource` | 主库句柄上还有 195 个 Mapper（基座 165、餐饮 30，`05-Mapper/mappers.tsv` 句柄列 = `main`）；测试的 h2db/MySQL 测试库就是单个主库 | 否 |
-| L2 | `shop.trade.canonical-storage`（默认 `false` = 旧表） | 门店单、活动事实、退款执行与义务、积分退款在新旧存储之间切换 | 7 个类：`StoreOrderServiceImpl`、`StoreOrderSettlementServiceImpl`、`PosActivityEffectServiceImpl`、`RefundExecutionStore`、`RefundObligationServiceImpl`、`PointsRefundResourceServiceImpl`、`RefundQuantityFactsPortImpl` | 否。12-02 已核实：.81 把键名配成了 `canonical-pos-storage`（没有代码读它），实际是 false，旧分支在 `n_trade_full` 上每次付清都报 1054（专题 §5.1）。.80 未核实 |
+| L2 | `shop.trade.canonical-storage`（默认 `false` = 旧表） | 门店单、活动事实、退款执行与义务、积分退款在新旧存储之间切换 | 7 个类：`StoreOrderServiceImpl`、`StoreOrderSettlementServiceImpl`、`PosActivityEffectServiceImpl`、`RefundExecutionStore`、`RefundObligationServiceImpl`、`PointsRefundResourceServiceImpl`、`RefundQuantityFactsPortImpl` | 否。12-02 已核实：.81 把键名配成了 `canonical-pos-storage`（没有代码读它），实际是 false，旧分支在 `n_trade_full` 上每次付清都报 1054（专题 §5.1）；12-02 13:20Z 已改正键名并重启，待 pocket 回归。.80 未核实 |
 | L3 | `shop.trade.canonical-offline-records`（默认 `false` = `ord_offline_record`） | 线下收款真源 | 3 个类：`OfflineRecordServiceImpl`、`StoreOrderSettlementServiceImpl`、`OfflineRecordInvoiceSourcePortImpl` | 否：订单.md Q2 待裁决 |
 | L4 | `ModuleDataSources.LEGACY_DATABASES` | 具名数据源连到旧库就拒绝启动 | 名单里没有过渡库 `n_trade_v2`、`n_trade_retail` | 不是删除项；加入名单会让 .80 下次启动失败（交易句柄仍连 `n_trade_v2`），Q6 |
 | L5 | 餐饮私有迁移 `food-core/db/industry/food`、历史表 `fnb_flyway_history`、`FoodSchemaValidator` | 在交易句柄所连库里建、校验 `fnb_*` 私有表 | 餐饮插件 89 个旧表 Mapper（F1–F5 未开工）；.80 的 `n_trade_v2` 有 38 行历史 | 否 |
@@ -93,7 +93,7 @@ L6、L9–L11 不在交易域清理范围：L6 要等全部模块离开主库，
 
 | 编号 | 问题 | 推荐 |
 |---|---|---|
-| Q4 | .81 `canonical-storage` 键名配错（实为 false）；`canonical-offline-records` 已开；.80 未核实 | 甲：改 .81 键名后回归（专题 §5.1、§7 #5）；乙（代码兼容旧键）不推荐；丙 = C2 |
+| Q4 | .81 `canonical-storage` 键名配错（实为 false）；`canonical-offline-records` 已开；.80 未核实 | **已定甲，81 已执行，待 pocket 回归**：12-02 13:20Z「商品訂單域」改键名并重启（备份 `retail-v2-notification.env.before-canonical-storage-20261202`，13:21:44Z 启动完成，health 200）；生效值等 pocket 现金收款付清实测确认（专题 §5.1） |
 | Q5 | `n_trade_v2` 已有数据迁不迁 | A：联调数据不迁，看 Q3 差集再定 |
 | Q6 | 何时把 `n_trade_v2`、`n_trade_retail` 列入旧库黑名单 | .80/166 切到 `n_trade_full` 之后（C3） |
 | — | L7 的美业测试由谁删 | 交美业域确认后按 C1 删 |
