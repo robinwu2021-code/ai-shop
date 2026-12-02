@@ -110,7 +110,7 @@
 | AC13 | WP5 `DeviceStoreSwitchTest`(2)、`StoreCreationChoicesTest`(2)、`EntityManagementFlowTest`(2) | ✅ 同上 |
 | AC14 | WP7 `OpsChainControllerTest`(3：连锁列表四个筛选 + 详情带生效结算指定 + 成员直营 `DIRECT`/不清分与加盟 `FRANCHISE`/要清分；品牌列表带商标主体与连锁数 + `/ops/stores?chainNo=` 只列成员且带 `chain` 块、退出连锁后 `chain=null`；`GET /ops/biz-roles` 不含 OWNER）；回归 `OpsStoreGovernFlowTest`(6)、`StoreStateSplitFlowTest`(5)、`BizRoleSingleSourceFlowTest`(10)、`ChainServiceTest`(17，1 skip)、`ArchitectureTest`(27，1 skip)、`BackendI18nParityTest`(6)、`MapperSmokeTest`(2)；ops-web `customer-read-tabs`/`customer`(https)/`platform-nav` 27 条；packages/shared `ops-perm-matrix`、`ops-data-scope` G1/G3/G4、`nav-function-point`、`enum-registry`、`perm-doc-fresh` | ✅ 2026-12-02 WP7 本机 MySQL：shop-app 8 类 66 条 + shop-merchant `ChainServiceTest` 17 条，0 失败（跳过：`CustomerReportingMysqlTest` 7、`ArchitectureTest` 1、`ChainServiceTest` 1）；ops-web 上述 27 条全过；shared 守卫只剩基线已有的 G2 死条目 |
 | AC15 | WP1 本机 MySQL 演练记录（发布包 README） | ✅ 本机演练；.61 真数据待窗口 |
-| AC16 | 路径清扫：`BizNoIdPathAliasTest`（别名仍通）、`StoreRelinkPrecheckFlowTest`、`StoreAndStaffFlowTest`（旧员工状态路径 + 显式他店 `storeNo` → 10403）；守卫 `BizEndpointPermTest`、`CommerceRoutePolicy`/`ShopStoreMemberRoutes` 路由策略测试、`check-app-contract`、`check-app-backend-orphan`（88 条不变）、`check-ops-orphan`、`ops-perm-matrix` | 合并后整体结果见下「路径清扫」 |
+| AC16 | 路径清扫：`BizNoIdPathAliasTest`（别名仍通）、`StoreRelinkPrecheckFlowTest`、`StoreAndStaffFlowTest`（旧员工状态路径 + 显式他店 `storeNo` → 10403）；守卫 `BizEndpointPermTest`、`CommerceRoutePolicy`/`ShopStoreMemberRoutes` 路由策略测试、`check-app-contract`、`check-app-backend-orphan`（88 条不变）、`check-ops-orphan`、`ops-perm-matrix` | ✅ 2026-12-02 合入 v2 后：MySQL 276 条（只剩 v2 自带的 `ArchitectureTest` 全限定名一条，随后 v2 已修）、`shop-merchant` H2 全过、b-app / c-app `vue-tsc` 0 错、vitest 418 / 642 全过；补 categories 别名后相关 68 条全过 |
 
 合并记录（2026-12-02，分支 `n-base-four-domains`，基于 v2 `00d8a07a9`）：WP4 → WP5a → WP3 → WP2 依次合入，
 `SHOP_TEST_DB=mysql TZ=UTC mvn -pl shop-app -am test -Dsurefire.forkCount=2` 跑 30 个类 151 条（含 `ArchitectureTest`、`BackendI18nParityTest`、`MapperSmokeTest`），0 失败；b-app / c-app `vue-tsc` 0 错。
@@ -181,3 +181,21 @@ WP5 连锁部分 pre-push（2026-12-02，HEAD `f4926e880`）：文档 / 契约 /
 部署脚本 `deploy/ume/oscar-sync/sync.py`、`deploy/ume/store-codes/import.py`、`scripts/automation/verify_v2_store_writes.py` 已改调新路径 —— **新版本部署到 166 之前不要对 166 跑**。
 未改：`GET /biz/store/{storeNo}/ship-setting`（不在 07）；`docs/api` 下手写的对接说明（如 `B端基础链路-对接文档.md`）与 `gateway-prod-index` 快照仍是旧路径。
 旁改：`docs/technical/TDD-活动卡券储值-API契约.md` P135 换新路径、新增 P140（`EntitlementApiContractCoverageTest` 要求 `/biz/stored-value/` 下的端点都登记）。
+
+### 合入 v2（2026-12-02）
+
+| 事项 | 处理 |
+|---|---|
+| v2 的 pocket 别名表 `biz-noid-aliases.tsv`（`NoIdPathAliasFilter` 在安全链前把新路径改写成旧路径） | 删 15 行新路径已有真处理器的（其中 `/biz/store/categories` GET/POST 旧处理器已删，留着会 404）；`NoIdPathAliasFilterTest` 加断言：别名表的新路径不准已有处理器 |
+| pocket 现版本仍调 `GET/POST /biz/store/{storeNo}/categories`（10 表漏列） | 恢复为 `@Deprecated` 别名，同权限、同门店校验；登记 `pocket-alignment`；`NoIdPathAliasFlowTest` 覆盖本店可读、他店拒 |
+| 合并冲突 | `CommerceRoutePolicy` 同时要 `HostRoute.storeInPath()` 与 `NOT_A_STORE`；`BizStaffController`/`BizMerchantController` 保留无编号路径与别名，并把 v2 的请求体校验带到新路径（空 body 不再停用员工、清空角色或授权） |
+| v2 自带的闸门红 | 补 `10410 REQUEST_IN_PROGRESS` 进响应格式规范；`plan-status`、`staff-roster` 登记为 pocket 消费（`backend-ui-delivery-handheld-offline-sync.json`） |
+| 系统 API 清单的 pocket 列 | 生成器按 `<checkout>/../pocket` 找 pocket 的 `api-catalog.json`，在 worktree 里找不到会把 `pocket页面.tsv` 清空；已带上 pocket 目录重生成（1023 行，pocket 缺口只剩 v2 原有的 `store-orders/offline-import`） |
+| pre-push | 只剩 v2 基线已有 6 条守卫红（doc-standard ×2、ops-data-scope G2、schema-lineage、ops-web 两条），与本域无关 |
+
+推送：`origin/v2` `c35ee58b2`（商品訂單域会话推送，含本域 `dd19eefdc`），之后 `f6ff508f2` 加窗口执行单；`release/166-live-20261117` 快进到 `f6ff508f2`，166 包已干净构建（`shop-app` SHA-256 `f314a7afd8e73ddd…`）。
+
+### 上线窗口（未执行）
+
+执行单 [`RUNBOOK-166.md`](../../deploy/ume/n-base-four-domains/RUNBOOK-166.md)。`.61` `n_platform` 同时是线上 .80 与测试机 81 的主库：`origin/v2` 自 `c35ee58b2` 起的任何构建都只能跑在迁移后的库上。
+81 由商品訂單域会话备好（`shop-app-v2-f6ff508f2-beauty.jar`，切换脚本改 4 项 5 处，未切换）；.80 上哪些容器连这两个库未确认，负责人待用户指定；以第 0 步预检的连接与授权名单为准。
