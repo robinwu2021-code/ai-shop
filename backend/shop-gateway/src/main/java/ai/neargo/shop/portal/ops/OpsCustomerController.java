@@ -8,6 +8,7 @@ import ai.neargo.shop.portal.service.CustomerReportingService;
 import ai.neargo.shop.portal.service.CustomerReportingService.*;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -29,9 +30,9 @@ public class OpsCustomerController {
       @RequestParam(defaultValue="1") @Min(1) long page,@RequestParam(defaultValue="20") @Min(1) @Max(100) long size) {
     return reporting.registrations(access.require(Perms.CUSTOMER_USER_READ),new Filter(keyword,null,null,page,size));
   }
-  @GetMapping("/users/{userNo}/stores")
+  @GetMapping("/user/stores")
   @PreAuthorize("@perm.can('" + Perms.CUSTOMER_USER_READ + "')")
-  public List<StoreLink> userStores(@PathVariable @Size(min=1,max=64) String userNo) {
+  public List<StoreLink> userStores(@RequestParam @NotBlank @Size(max=64) String userNo) {
     return reporting.registrationStores(access.require(Perms.CUSTOMER_USER_READ),userNo);
   }
   @GetMapping("/members")

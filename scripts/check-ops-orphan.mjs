@@ -65,7 +65,7 @@ export function calledPaths() {
 // Covered by CustomerReportingMysqlTest and the actual two-main browser recovery acceptance.
 // Independent PAY OPS frontend: ops-web/lib/onboarding/recognition.ts, DocumentRecognition in the material form.
 // Host permission and Taiwan scope remain enforced by OpsOnboardingDocumentController.
-const SERVICE_CONSUMERS = new Set(["GET /ops/customers/operating-entities/*", "POST /ops/onboarding-documents/recognize"]);
+const SERVICE_CONSUMERS = new Set(["GET /ops/customers/operating-entity", "POST /ops/onboarding-documents/recognize"]);
 // Administrator credential management is a direct API consumer contract, documented for operational tooling.
 const operatorToolSpec = join(ROOT, "docs/api/ops-management.openapi.json");
 if (existsSync(operatorToolSpec)) {

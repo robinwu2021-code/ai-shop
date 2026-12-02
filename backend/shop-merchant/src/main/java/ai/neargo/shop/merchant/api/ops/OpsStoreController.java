@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p><b>只读为主</b>：门店资料、价格、库存运营一律不改 —— 平台的边界是
  * 「裁、定、兜」，不替商家运营。仅有的写动作是解除强制下线（{@link #restore}），
- * 压下那一侧走违规处置（{@code POST /ops/merchants/{merchantNo}/violations}，
+ * 压下那一侧走违规处置（{@code POST /ops/merchant/violations}，
  * {@code action=STORE_OFFLINE}）—— 处置动作与留痕必须是同一次提交。
  *
  * <p>门店的**经营数据**不在这里：{@code MerchantOrderService} 在 trade 域
@@ -94,10 +94,10 @@ public class OpsStoreController {
      * 商家履约配置（方案 v4，P0 只读）：门店 × 送货方式矩阵。
      * 运营接到履约投诉时的第一入口 —— 先看这家店到底开了哪几路，再谈处置。
      */
-    @GetMapping("/ops/merchants/{merchantNo}/fulfillment")
+    @GetMapping("/ops/merchant/fulfillment")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_READ + "')")
     public java.util.List<ai.neargo.shop.merchant.service.StoreFulfillmentService.StoreFulfillmentVO> fulfillment(
-            @PathVariable String merchantNo) {
+            @RequestParam @NotBlank String merchantNo) {
         return fulfillmentService.byMerchant(merchantNo);
     }
 
@@ -109,25 +109,34 @@ public class OpsStoreController {
      * 锁路 / 解锁（P2）。**用锁不用删**：商家配置原样保留，处置结束一键恢复。
      * 锁着时买家侧不可选、商家侧置灰不可自行打开。
      */
-    @PostMapping("/ops/stores/{storeNo}/channels/{channel}/lock")
+    @PostMapping("/ops/store/channel/lock")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_FULFILLMENT_UPDATE + "')")
-    public java.util.Map<String, Object> lockChannel(@PathVariable String storeNo, @PathVariable String channel,
-                                                     @org.springframework.web.bind.annotation.RequestBody(required = false) LockReq req) {
+    public java.util.Map<String, Object> lockChannel(@Valid @RequestBody ChannelReq req) {
+        String storeNo = req.storeNo();
+        String channel = req.channel();
         fulfillmentService.setLocked(storeNo, channel, true);
         auditLogPort.record("CHANNEL_LOCK", storeNo + ":" + channel,
-                req == null || req.reason() == null ? "锁路" : "锁路：" + req.reason(), true);
+                req.reason() == null ? "锁路" : "锁路：" + req.reason(), true);
         return java.util.Map.of("storeNo", storeNo, "channel", channel, "locked", true);
     }
 
-    @PostMapping("/ops/stores/{storeNo}/channels/{channel}/unlock")
+    @PostMapping("/ops/store/channel/unlock")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_FULFILLMENT_UPDATE + "')")
-    public java.util.Map<String, Object> unlockChannel(@PathVariable String storeNo, @PathVariable String channel) {
+    public java.util.Map<String, Object> unlockChannel(@Valid @RequestBody ChannelReq req) {
+        String storeNo = req.storeNo();
+        String channel = req.channel();
         fulfillmentService.setLocked(storeNo, channel, false);
         auditLogPort.record("CHANNEL_UNLOCK", storeNo + ":" + channel, "解锁", true);
         return java.util.Map.of("storeNo", storeNo, "channel", channel, "locked", false);
     }
 
-    public record LockReq(String reason) {
+    /** 门店号与送货方式都在请求体里（09-API设计 §0.6）；{@code reason} 只有锁路时用。 */
+    public record ChannelReq(@NotBlank @Size(max = 64) String storeNo,
+                             @NotBlank @Size(max = 32) String channel, String reason) {
+    }
+
+    /** 只带门店号的写请求体（路径不放编号，09-API设计 §0.6）。 */
+    public record StoreNoReq(@NotBlank @Size(max = 64) String storeNo) {
     }
 
     @GetMapping("/ops/stores")
@@ -187,9 +196,9 @@ public class OpsStoreController {
     }
 
     /** 门店详情：门面 + 配送规则 + 经营模式 + 收款商户号。 */
-    @GetMapping("/ops/stores/{storeNo}")
+    @GetMapping("/ops/store")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_READ + "')")
-    public MerchantGovernService.StoreDetailVO storeDetail(@PathVariable String storeNo) {
+    public MerchantGovernService.StoreDetailVO storeDetail(@RequestParam @NotBlank String storeNo) {
         return governService.storeDetail(storeNo);
     }
 
@@ -197,9 +206,10 @@ public class OpsStoreController {
      * 解除门店强制下线（只清 offline_violation_no），恢复被平台压下的货架行。
      * 商家在处置期间自主下架的商品不动。
      */
-    @PostMapping("/ops/stores/{storeNo}/restore")
+    @PostMapping("/ops/store/restore")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_BAN + "')")
-    public MerchantGovernService.StoreGovernVO restore(@PathVariable String storeNo) {
+    public MerchantGovernService.StoreGovernVO restore(@Valid @RequestBody StoreNoReq req) {
+        String storeNo = req.storeNo();
         var vo = governService.restoreStore(storeNo, SecurityUtils.currentUserNo());
         // 解除与压下同样要留痕：critical —— 它改变一家店能不能卖
         auditLogPort.record("STORE_RESTORE", storeNo, "解除门店强制下线", true);

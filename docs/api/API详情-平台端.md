@@ -1715,15 +1715,11 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
-#### POST `/ops/communities/applies/{applyNo}/decide`
+#### POST `/ops/communities/apply/decide`
 
 裁决
 
 **入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `applyNo` | path | `string` | 是 | — |
 
 _无字段_
 
@@ -2783,6 +2779,19 @@ platformMember
 类型：`object`
 
 
+#### GET `/ops/customers/user/stores`
+
+customerRegistrationStores
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`\[\]
+
+
 #### GET `/ops/customers/users`
 
 customerRegistrations
@@ -2794,23 +2803,6 @@ customerRegistrations
 **出参**（`data`）
 
 类型：`object`
-
-
-#### GET `/ops/customers/users/{userNo}/stores`
-
-customerRegistrationStores
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `userNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：`object`\[\]
 
 
 ### dashboard
@@ -6262,6 +6254,19 @@ _无字段_
 类型：`object`
 
 
+#### POST `/ops/perm/function/move`
+
+菜单调序：同级内上移/下移
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
 #### GET `/ops/perm/functions`
 
 功能与功能点全集 —— 权限树的数据源
@@ -6273,23 +6278,6 @@ _无字段_
 **出参**（`data`）
 
 类型：[`MenuFunction`](#menufunction)\[\]
-
-
-#### POST `/ops/perm/functions/{functionCode}/move`
-
-菜单调序：同级内上移/下移
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `functionCode` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
 
 
 #### POST `/ops/perm/functions/reorder`
@@ -6305,15 +6293,11 @@ _无字段_
 类型：`object`
 
 
-#### POST `/ops/perm/points/{pointCode}/move`
+#### POST `/ops/perm/point/move`
 
 movePermPoint
 
 **入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `pointCode` | path | `string` | 是 | — |
 
 _无字段_
 
@@ -6333,6 +6317,89 @@ _无字段_
 **出参**（`data`）
 
 类型：`object`
+
+
+#### POST `/ops/perm/role/delete`
+
+删角色
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/perm/role/force-logout`
+
+**强制该角色的成员重新登录**（紧急撤回）
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/perm/role/points`
+
+某个角色已勾的功能点码
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`\[\]
+
+
+#### POST `/ops/perm/role/points`
+
+改角色的功能点
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`RoleDef`](#roledef)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `roleCode` | `string` | 是 | 角色码。自定义角色不在 `Role` 联合类型里，所以是 string |
+| `name` | `string` | 是 | 角色展示名 |
+| `endCode` | `string` | 是 | 端。运营端固定 OPS |
+| `builtin` | `boolean` | 是 | 内置角色：是 `Perms.java` 的镜像，改了会与回落表分叉 —— 渲染但禁用 |
+| `pointCount` | `number` | 是 | 已授予的功能点数 |
+| `staffCount` | `number` | 是 | 持有该角色的账号数。 **删角色前唯一能看出「会影响谁」的信息** —— 后端也拦（10441），但那是拦在点下去之后。 |
+
+
+#### POST `/ops/perm/role/rename`
+
+改角色展示名
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`RoleDef`](#roledef)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `roleCode` | `string` | 是 | 角色码。自定义角色不在 `Role` 联合类型里，所以是 string |
+| `name` | `string` | 是 | 角色展示名 |
+| `endCode` | `string` | 是 | 端。运营端固定 OPS |
+| `builtin` | `boolean` | 是 | 内置角色：是 `Perms.java` 的镜像，改了会与回落表分叉 —— 渲染但禁用 |
+| `pointCount` | `number` | 是 | 已授予的功能点数 |
+| `staffCount` | `number` | 是 | 持有该角色的账号数。 **删角色前唯一能看出「会影响谁」的信息** —— 后端也拦（10441），但那是拦在点下去之后。 |
 
 
 #### GET `/ops/perm/roles`
@@ -6370,107 +6437,116 @@ _无字段_
 | `staffCount` | `number` | 是 | 持有该角色的账号数。 **删角色前唯一能看出「会影响谁」的信息** —— 后端也拦（10441），但那是拦在点下去之后。 |
 
 
-#### POST `/ops/perm/roles/{roleCode}/delete`
+#### POST `/ops/staff/enabled`
 
-删角色
+停用/启用（软删除语义，不删账号 —— 审计要能追溯到人）
 
 **入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `roleCode` | path | `string` | 是 | — |
 
 _无字段_
 
 **出参**（`data`）
 
-类型：`object`
-
-
-#### POST `/ops/perm/roles/{roleCode}/force-logout`
-
-**强制该角色的成员重新登录**（紧急撤回）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `roleCode` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### GET `/ops/perm/roles/{roleCode}/points`
-
-某个角色已勾的功能点码
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `roleCode` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：`object`\[\]
-
-
-#### POST `/ops/perm/roles/{roleCode}/points`
-
-改角色的功能点
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `roleCode` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`RoleDef`](#roledef)
+类型：[`Staff`](#staff)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `roleCode` | `string` | 是 | 角色码。自定义角色不在 `Role` 联合类型里，所以是 string |
-| `name` | `string` | 是 | 角色展示名 |
-| `endCode` | `string` | 是 | 端。运营端固定 OPS |
-| `builtin` | `boolean` | 是 | 内置角色：是 `Perms.java` 的镜像，改了会与回落表分叉 —— 渲染但禁用 |
-| `pointCount` | `number` | 是 | 已授予的功能点数 |
-| `staffCount` | `number` | 是 | 持有该角色的账号数。 **删角色前唯一能看出「会影响谁」的信息** —— 后端也拦（10441），但那是拦在点下去之后。 |
+| `staffNo` | `string` | 是 | 员工单号 |
+| `username` | `string` | 是 | 登录名 |
+| `name` | `string` | 是 | 姓名 |
+| `roles` | `string`\[\] | 是 | 服务端原始角色码（**可多个**，含自定义角色）。权限码取所有角色的并集。 <p>2026-08-12 从单值 `role` 换成数组：库早就支持多角色 （`sys_role_member` 唯一键含 role_code、`Perms.of` 取并集）， 是写接口把它压成了单值。 |
+| `merchantNo` | `string` | 否 | 数据域（P-1.1.3）。只对**受限角色**有意义： 社区运营 → communityNo、商家运营 → merchantNo。 给全量角色（超管等）配数据域是配置错误 —— 会让人以为它被限制了，实际没有。 |
+| `communityNo` | `string` | 否 | 社区运营的社区数据域 |
+| `pickupNo` | `string` | 否 | 自提点数据域 |
+| `enabled` | `boolean` | 是 | 是否启用。停用后立即无法登录，历史操作留痕保留 |
+| `mustChangePassword` | `boolean` | 否 | 首登必须改密。 建号时后端生成的一次性初始密码只是「拿到账号」的凭据，不是长期口令。 |
+| `secondFactorExempt` | `boolean` | 否 | 免二次验证白名单。第二因子（邮件验证码）开着时，勾了的账号只凭密码登录。 理由必填、不能给自己勾，变更与每次免验证登录都进审计。 |
+| `lastLoginAt` | `string` | 否 | 最近登录时间。从未登录为空 |
+| `createdAt` | `string` | 是 | 建档时间 |
 
 
-#### POST `/ops/perm/roles/{roleCode}/rename`
+#### POST `/ops/staff/roles`
 
-改角色展示名
+改角色（**多角色**）
 
 **入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `roleCode` | path | `string` | 是 | — |
 
 _无字段_
 
 **出参**（`data`）
 
-类型：[`RoleDef`](#roledef)
+类型：[`Staff`](#staff)
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `roleCode` | `string` | 是 | 角色码。自定义角色不在 `Role` 联合类型里，所以是 string |
-| `name` | `string` | 是 | 角色展示名 |
-| `endCode` | `string` | 是 | 端。运营端固定 OPS |
-| `builtin` | `boolean` | 是 | 内置角色：是 `Perms.java` 的镜像，改了会与回落表分叉 —— 渲染但禁用 |
-| `pointCount` | `number` | 是 | 已授予的功能点数 |
-| `staffCount` | `number` | 是 | 持有该角色的账号数。 **删角色前唯一能看出「会影响谁」的信息** —— 后端也拦（10441），但那是拦在点下去之后。 |
+| `staffNo` | `string` | 是 | 员工单号 |
+| `username` | `string` | 是 | 登录名 |
+| `name` | `string` | 是 | 姓名 |
+| `roles` | `string`\[\] | 是 | 服务端原始角色码（**可多个**，含自定义角色）。权限码取所有角色的并集。 <p>2026-08-12 从单值 `role` 换成数组：库早就支持多角色 （`sys_role_member` 唯一键含 role_code、`Perms.of` 取并集）， 是写接口把它压成了单值。 |
+| `merchantNo` | `string` | 否 | 数据域（P-1.1.3）。只对**受限角色**有意义： 社区运营 → communityNo、商家运营 → merchantNo。 给全量角色（超管等）配数据域是配置错误 —— 会让人以为它被限制了，实际没有。 |
+| `communityNo` | `string` | 否 | 社区运营的社区数据域 |
+| `pickupNo` | `string` | 否 | 自提点数据域 |
+| `enabled` | `boolean` | 是 | 是否启用。停用后立即无法登录，历史操作留痕保留 |
+| `mustChangePassword` | `boolean` | 否 | 首登必须改密。 建号时后端生成的一次性初始密码只是「拿到账号」的凭据，不是长期口令。 |
+| `secondFactorExempt` | `boolean` | 否 | 免二次验证白名单。第二因子（邮件验证码）开着时，勾了的账号只凭密码登录。 理由必填、不能给自己勾，变更与每次免验证登录都进审计。 |
+| `lastLoginAt` | `string` | 否 | 最近登录时间。从未登录为空 |
+| `createdAt` | `string` | 是 | 建档时间 |
+
+
+#### POST `/ops/staff/scope`
+
+数据域授权（P-1.1.3）
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`Staff`](#staff)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `staffNo` | `string` | 是 | 员工单号 |
+| `username` | `string` | 是 | 登录名 |
+| `name` | `string` | 是 | 姓名 |
+| `roles` | `string`\[\] | 是 | 服务端原始角色码（**可多个**，含自定义角色）。权限码取所有角色的并集。 <p>2026-08-12 从单值 `role` 换成数组：库早就支持多角色 （`sys_role_member` 唯一键含 role_code、`Perms.of` 取并集）， 是写接口把它压成了单值。 |
+| `merchantNo` | `string` | 否 | 数据域（P-1.1.3）。只对**受限角色**有意义： 社区运营 → communityNo、商家运营 → merchantNo。 给全量角色（超管等）配数据域是配置错误 —— 会让人以为它被限制了，实际没有。 |
+| `communityNo` | `string` | 否 | 社区运营的社区数据域 |
+| `pickupNo` | `string` | 否 | 自提点数据域 |
+| `enabled` | `boolean` | 是 | 是否启用。停用后立即无法登录，历史操作留痕保留 |
+| `mustChangePassword` | `boolean` | 否 | 首登必须改密。 建号时后端生成的一次性初始密码只是「拿到账号」的凭据，不是长期口令。 |
+| `secondFactorExempt` | `boolean` | 否 | 免二次验证白名单。第二因子（邮件验证码）开着时，勾了的账号只凭密码登录。 理由必填、不能给自己勾，变更与每次免验证登录都进审计。 |
+| `lastLoginAt` | `string` | 否 | 最近登录时间。从未登录为空 |
+| `createdAt` | `string` | 是 | 建档时间 |
+
+
+#### POST `/ops/staff/second-factor-exempt`
+
+免二次验证白名单（`POST /ops/staff/second-factor-exempt`）
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`Staff`](#staff)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `staffNo` | `string` | 是 | 员工单号 |
+| `username` | `string` | 是 | 登录名 |
+| `name` | `string` | 是 | 姓名 |
+| `roles` | `string`\[\] | 是 | 服务端原始角色码（**可多个**，含自定义角色）。权限码取所有角色的并集。 <p>2026-08-12 从单值 `role` 换成数组：库早就支持多角色 （`sys_role_member` 唯一键含 role_code、`Perms.of` 取并集）， 是写接口把它压成了单值。 |
+| `merchantNo` | `string` | 否 | 数据域（P-1.1.3）。只对**受限角色**有意义： 社区运营 → communityNo、商家运营 → merchantNo。 给全量角色（超管等）配数据域是配置错误 —— 会让人以为它被限制了，实际没有。 |
+| `communityNo` | `string` | 否 | 社区运营的社区数据域 |
+| `pickupNo` | `string` | 否 | 自提点数据域 |
+| `enabled` | `boolean` | 是 | 是否启用。停用后立即无法登录，历史操作留痕保留 |
+| `mustChangePassword` | `boolean` | 否 | 首登必须改密。 建号时后端生成的一次性初始密码只是「拿到账号」的凭据，不是长期口令。 |
+| `secondFactorExempt` | `boolean` | 否 | 免二次验证白名单。第二因子（邮件验证码）开着时，勾了的账号只凭密码登录。 理由必填、不能给自己勾，变更与每次免验证登录都进审计。 |
+| `lastLoginAt` | `string` | 否 | 最近登录时间。从未登录为空 |
+| `createdAt` | `string` | 是 | 建档时间 |
 
 
 #### GET `/ops/staffs`
@@ -6510,134 +6586,6 @@ _无字段_
 | `staff` | [`Staff`](#staff) | 是 | 新建的员工资料 |
 | `initialPassword` | `string,null` | 是 | response 模式的一次性密码；mail 模式为 null |
 | `deliveredTo` | `string,null` | 是 | mail 模式的掩码收件邮箱；response 模式为 null，不表示已送达收件箱 |
-
-
-#### POST `/ops/staffs/{no}/enabled`
-
-停用/启用（软删除语义，不删账号 —— 审计要能追溯到人）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Staff`](#staff)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `staffNo` | `string` | 是 | 员工单号 |
-| `username` | `string` | 是 | 登录名 |
-| `name` | `string` | 是 | 姓名 |
-| `roles` | `string`\[\] | 是 | 服务端原始角色码（**可多个**，含自定义角色）。权限码取所有角色的并集。 <p>2026-08-12 从单值 `role` 换成数组：库早就支持多角色 （`sys_role_member` 唯一键含 role_code、`Perms.of` 取并集）， 是写接口把它压成了单值。 |
-| `merchantNo` | `string` | 否 | 数据域（P-1.1.3）。只对**受限角色**有意义： 社区运营 → communityNo、商家运营 → merchantNo。 给全量角色（超管等）配数据域是配置错误 —— 会让人以为它被限制了，实际没有。 |
-| `communityNo` | `string` | 否 | 社区运营的社区数据域 |
-| `pickupNo` | `string` | 否 | 自提点数据域 |
-| `enabled` | `boolean` | 是 | 是否启用。停用后立即无法登录，历史操作留痕保留 |
-| `mustChangePassword` | `boolean` | 否 | 首登必须改密。 建号时后端生成的一次性初始密码只是「拿到账号」的凭据，不是长期口令。 |
-| `secondFactorExempt` | `boolean` | 否 | 免二次验证白名单。第二因子（邮件验证码）开着时，勾了的账号只凭密码登录。 理由必填、不能给自己勾，变更与每次免验证登录都进审计。 |
-| `lastLoginAt` | `string` | 否 | 最近登录时间。从未登录为空 |
-| `createdAt` | `string` | 是 | 建档时间 |
-
-
-#### POST `/ops/staffs/{no}/roles`
-
-改角色（**多角色**）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Staff`](#staff)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `staffNo` | `string` | 是 | 员工单号 |
-| `username` | `string` | 是 | 登录名 |
-| `name` | `string` | 是 | 姓名 |
-| `roles` | `string`\[\] | 是 | 服务端原始角色码（**可多个**，含自定义角色）。权限码取所有角色的并集。 <p>2026-08-12 从单值 `role` 换成数组：库早就支持多角色 （`sys_role_member` 唯一键含 role_code、`Perms.of` 取并集）， 是写接口把它压成了单值。 |
-| `merchantNo` | `string` | 否 | 数据域（P-1.1.3）。只对**受限角色**有意义： 社区运营 → communityNo、商家运营 → merchantNo。 给全量角色（超管等）配数据域是配置错误 —— 会让人以为它被限制了，实际没有。 |
-| `communityNo` | `string` | 否 | 社区运营的社区数据域 |
-| `pickupNo` | `string` | 否 | 自提点数据域 |
-| `enabled` | `boolean` | 是 | 是否启用。停用后立即无法登录，历史操作留痕保留 |
-| `mustChangePassword` | `boolean` | 否 | 首登必须改密。 建号时后端生成的一次性初始密码只是「拿到账号」的凭据，不是长期口令。 |
-| `secondFactorExempt` | `boolean` | 否 | 免二次验证白名单。第二因子（邮件验证码）开着时，勾了的账号只凭密码登录。 理由必填、不能给自己勾，变更与每次免验证登录都进审计。 |
-| `lastLoginAt` | `string` | 否 | 最近登录时间。从未登录为空 |
-| `createdAt` | `string` | 是 | 建档时间 |
-
-
-#### POST `/ops/staffs/{no}/scope`
-
-数据域授权（P-1.1.3）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Staff`](#staff)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `staffNo` | `string` | 是 | 员工单号 |
-| `username` | `string` | 是 | 登录名 |
-| `name` | `string` | 是 | 姓名 |
-| `roles` | `string`\[\] | 是 | 服务端原始角色码（**可多个**，含自定义角色）。权限码取所有角色的并集。 <p>2026-08-12 从单值 `role` 换成数组：库早就支持多角色 （`sys_role_member` 唯一键含 role_code、`Perms.of` 取并集）， 是写接口把它压成了单值。 |
-| `merchantNo` | `string` | 否 | 数据域（P-1.1.3）。只对**受限角色**有意义： 社区运营 → communityNo、商家运营 → merchantNo。 给全量角色（超管等）配数据域是配置错误 —— 会让人以为它被限制了，实际没有。 |
-| `communityNo` | `string` | 否 | 社区运营的社区数据域 |
-| `pickupNo` | `string` | 否 | 自提点数据域 |
-| `enabled` | `boolean` | 是 | 是否启用。停用后立即无法登录，历史操作留痕保留 |
-| `mustChangePassword` | `boolean` | 否 | 首登必须改密。 建号时后端生成的一次性初始密码只是「拿到账号」的凭据，不是长期口令。 |
-| `secondFactorExempt` | `boolean` | 否 | 免二次验证白名单。第二因子（邮件验证码）开着时，勾了的账号只凭密码登录。 理由必填、不能给自己勾，变更与每次免验证登录都进审计。 |
-| `lastLoginAt` | `string` | 否 | 最近登录时间。从未登录为空 |
-| `createdAt` | `string` | 是 | 建档时间 |
-
-
-#### POST `/ops/staffs/{no}/second-factor-exempt`
-
-免二次验证白名单（`POST /ops/staffs/{staffNo}/second-factor-exempt`）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `no` | path | `string` | 是 | 该资源的业务单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Staff`](#staff)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `staffNo` | `string` | 是 | 员工单号 |
-| `username` | `string` | 是 | 登录名 |
-| `name` | `string` | 是 | 姓名 |
-| `roles` | `string`\[\] | 是 | 服务端原始角色码（**可多个**，含自定义角色）。权限码取所有角色的并集。 <p>2026-08-12 从单值 `role` 换成数组：库早就支持多角色 （`sys_role_member` 唯一键含 role_code、`Perms.of` 取并集）， 是写接口把它压成了单值。 |
-| `merchantNo` | `string` | 否 | 数据域（P-1.1.3）。只对**受限角色**有意义： 社区运营 → communityNo、商家运营 → merchantNo。 给全量角色（超管等）配数据域是配置错误 —— 会让人以为它被限制了，实际没有。 |
-| `communityNo` | `string` | 否 | 社区运营的社区数据域 |
-| `pickupNo` | `string` | 否 | 自提点数据域 |
-| `enabled` | `boolean` | 是 | 是否启用。停用后立即无法登录，历史操作留痕保留 |
-| `mustChangePassword` | `boolean` | 否 | 首登必须改密。 建号时后端生成的一次性初始密码只是「拿到账号」的凭据，不是长期口令。 |
-| `secondFactorExempt` | `boolean` | 否 | 免二次验证白名单。第二因子（邮件验证码）开着时，勾了的账号只凭密码登录。 理由必填、不能给自己勾，变更与每次免验证登录都进审计。 |
-| `lastLoginAt` | `string` | 否 | 最近登录时间。从未登录为空 |
-| `createdAt` | `string` | 是 | 建档时间 |
 
 
 #### GET `/ops/staffs/me/api-keys`
@@ -8366,6 +8314,42 @@ _无字段_
 类型：`object`
 
 
+#### GET `/ops/merchant`
+
+getMerchant
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`Merchant`](#merchant)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `merchantNo` | `string` | 是 | 商家单号 |
+| `name` | `string` | 是 | 店铺名 |
+| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
+| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
+| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
+| `contactName` | `string` | 是 | 联系人姓名 |
+| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
+| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
+| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
+| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
+| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
+| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `createdAt` | `string` | 是 | 入驻申请提交时间 |
+| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
+| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
+| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
+| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
+| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
+| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
+
+
 #### GET `/ops/merchant-plan-purchases/{e}`
 
 Authorized operator page; orderNo cursor, limit1..100. No legacy100-row fallback. */
@@ -9170,6 +9154,61 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
+#### POST `/ops/merchant/archive`
+
+archiveMerchant
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`Merchant`](#merchant)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `merchantNo` | `string` | 是 | 商家单号 |
+| `name` | `string` | 是 | 店铺名 |
+| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
+| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
+| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
+| `contactName` | `string` | 是 | 联系人姓名 |
+| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
+| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
+| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
+| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
+| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
+| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `createdAt` | `string` | 是 | 入驻申请提交时间 |
+| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
+| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
+| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
+| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
+| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
+| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
+
+
+#### PUT `/ops/merchant/auth-codes`
+
+全量覆盖经营授权码
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`AuthCodeSetResult`](#authcodesetresult)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `codes` | `string`\[\] | 是 | 改完之后持有的码（全量） |
+| `revoked` | `string`\[\] | 是 | 这次撤掉的码。空数组 = 只加不减 |
+| `affected` | `number` | 是 | 因撤码而下次上架会被拒的在架商品数 |
+
+
 #### GET `/ops/merchant/chain`
 
 商家链条画像（M1）：一家一行，建品 → 提审 → 上架 → 建账 → 首次进货 → 持续记账
@@ -9181,6 +9220,273 @@ _无字段_
 **出参**（`data`）
 
 类型：[`MerchantChainRow`](#merchantchainrow)\[\]
+
+
+#### GET `/ops/merchant/fulfillment`
+
+商家履约配置（方案 v4，**只读**）：门店 × 送货方式矩阵
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`StoreFulfillmentRow`](#storefulfillmentrow)\[\]
+
+
+#### PUT `/ops/merchant/funds-mode`
+
+改资金路径
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`Merchant`](#merchant)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `merchantNo` | `string` | 是 | 商家单号 |
+| `name` | `string` | 是 | 店铺名 |
+| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
+| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
+| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
+| `contactName` | `string` | 是 | 联系人姓名 |
+| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
+| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
+| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
+| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
+| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
+| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `createdAt` | `string` | 是 | 入驻申请提交时间 |
+| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
+| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
+| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
+| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
+| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
+| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
+
+
+#### GET `/ops/merchant/qualifications`
+
+某商家已登记的资质
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`Qualification`](#qualification)\[\]
+
+
+#### POST `/ops/merchant/qualifications`
+
+登记或更新
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`Qualification`](#qualification)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `qualNo` | `string` | 是 | 资质记录号 |
+| `entityNo` | `string` | 是 | 所属商家 |
+| `qualType` | `string` | 是 | 证件类型 |
+| `qualName` | `string` | 是 | 证件名。**要与 sys_auth_code.required_qualification 同一套字面量** —— 类目授权按名字比对 |
+| `qualNumber` | `string` | 否 | 证件编号，证上印的那一串 |
+| `imageUrl` | `string` | 否 | 图片地址 |
+| `expireAt` | `number,null` | 否 | null = 长期有效。与「已过期」是两回事，扫描任务不碰它 |
+| `status` | `string` | 是 | VALID / EXPIRED / REVOKED |
+
+
+#### GET `/ops/merchant/staff`
+
+这家商家的员工与门店授权（**只读**）
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`MerchantStaffRow`](#merchantstaffrow)\[\]
+
+
+#### POST `/ops/merchant/status`
+
+审核推进
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`Merchant`](#merchant)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `merchantNo` | `string` | 是 | 商家单号 |
+| `name` | `string` | 是 | 店铺名 |
+| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
+| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
+| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
+| `contactName` | `string` | 是 | 联系人姓名 |
+| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
+| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
+| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
+| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
+| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
+| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `createdAt` | `string` | 是 | 入驻申请提交时间 |
+| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
+| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
+| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
+| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
+| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
+| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
+
+
+#### GET `/ops/merchant/store-modes`
+
+storeModes
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`StoreMode`](#storemode)\[\]
+
+
+#### POST `/ops/merchant/stores`
+
+给**平台自营主体**再开一家门店
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`SelfOperatedStore`](#selfoperatedstore)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 门店业务键 |
+| `merchantNo` | `string` | 是 | 它挂在哪个主体下 |
+| `name` | `string` | 是 | 门店名。与主体名可以不同（分店） |
+| `address` | `string,null` | 否 | 门店地址，可空 |
+| `businessMode` | `string` | 是 | 回读值，应为 `SELF_OPERATED` |
+| `payMerchantNo` | `string,null` | 否 | 收款号。**为空是正常的** —— 自营门店不进件，钱先进平台户； 只有第三方模式下它为空才是硬阻塞。 |
+
+
+#### POST `/ops/merchant/unarchive`
+
+unarchiveMerchant
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`Merchant`](#merchant)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `merchantNo` | `string` | 是 | 商家单号 |
+| `name` | `string` | 是 | 店铺名 |
+| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
+| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
+| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
+| `contactName` | `string` | 是 | 联系人姓名 |
+| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
+| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
+| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
+| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
+| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
+| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `createdAt` | `string` | 是 | 入驻申请提交时间 |
+| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
+| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
+| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
+| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
+| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
+| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
+
+
+#### POST `/ops/merchant/verified`
+
+认证标授予/撤销（P-11.1.2）
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`Merchant`](#merchant)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
+| `merchantNo` | `string` | 是 | 商家单号 |
+| `name` | `string` | 是 | 店铺名 |
+| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
+| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
+| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
+| `contactName` | `string` | 是 | 联系人姓名 |
+| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
+| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
+| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
+| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
+| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
+| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
+| `createdAt` | `string` | 是 | 入驻申请提交时间 |
+| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
+| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
+| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
+| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
+| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
+| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
+
+
+#### POST `/ops/merchant/violations`
+
+记一条违规并执行处置
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`Violation`](#violation)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `violationNo` | `string` | 是 | 违规记录单号 |
+| `merchantNo` | `string` | 是 | 涉事商家 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `type` | [`ViolationType`](#violationtype) | 是 | 违规类型。**只有 `BREACH` 计入 breachCount** |
+| `action` | [`ViolationAction`](#violationaction) | 是 | 处置动作。`SUSPEND` 会真的把商家状态推到 SUSPENDED |
+| `storeNo` | `string,null` | 否 | 门店级处置的对象门店。**`STORE_OFFLINE` 必有、其余动作必空** —— 主体级处置带上门店号会让人以为只压了那一家。 |
+| `detail` | `string` | 是 | 事实描述与证据出处。必填 —— 没有事实的处置在申诉时站不住 |
+| `operator` | `string` | 是 | 处置人（STAFF 账号） |
+| `at` | `string` | 是 | 处置时间 |
 
 
 #### GET `/ops/merchants`
@@ -9201,420 +9507,6 @@ listMerchants
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### GET `/ops/merchants/{merchantNo}`
-
-getMerchant
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-**出参**（`data`）
-
-类型：[`Merchant`](#merchant)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `merchantNo` | `string` | 是 | 商家单号 |
-| `name` | `string` | 是 | 店铺名 |
-| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
-| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
-| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
-| `contactName` | `string` | 是 | 联系人姓名 |
-| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
-| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
-| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
-| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
-| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
-| `createdAt` | `string` | 是 | 入驻申请提交时间 |
-| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
-| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
-| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
-| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
-| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
-| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
-
-
-#### POST `/ops/merchants/{merchantNo}/archive`
-
-archiveMerchant
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Merchant`](#merchant)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `merchantNo` | `string` | 是 | 商家单号 |
-| `name` | `string` | 是 | 店铺名 |
-| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
-| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
-| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
-| `contactName` | `string` | 是 | 联系人姓名 |
-| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
-| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
-| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
-| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
-| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
-| `createdAt` | `string` | 是 | 入驻申请提交时间 |
-| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
-| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
-| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
-| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
-| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
-| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
-
-
-#### PUT `/ops/merchants/{merchantNo}/auth-codes`
-
-全量覆盖经营授权码
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`AuthCodeSetResult`](#authcodesetresult)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `codes` | `string`\[\] | 是 | 改完之后持有的码（全量） |
-| `revoked` | `string`\[\] | 是 | 这次撤掉的码。空数组 = 只加不减 |
-| `affected` | `number` | 是 | 因撤码而下次上架会被拒的在架商品数 |
-
-
-#### GET `/ops/merchants/{merchantNo}/fulfillment`
-
-商家履约配置（方案 v4，**只读**）：门店 × 送货方式矩阵
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-**出参**（`data`）
-
-类型：[`StoreFulfillmentRow`](#storefulfillmentrow)\[\]
-
-
-#### PUT `/ops/merchants/{merchantNo}/funds-mode`
-
-改资金路径
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Merchant`](#merchant)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `merchantNo` | `string` | 是 | 商家单号 |
-| `name` | `string` | 是 | 店铺名 |
-| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
-| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
-| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
-| `contactName` | `string` | 是 | 联系人姓名 |
-| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
-| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
-| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
-| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
-| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
-| `createdAt` | `string` | 是 | 入驻申请提交时间 |
-| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
-| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
-| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
-| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
-| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
-| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
-
-
-#### GET `/ops/merchants/{merchantNo}/qualifications`
-
-某商家已登记的资质
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-**出参**（`data`）
-
-类型：[`Qualification`](#qualification)\[\]
-
-
-#### POST `/ops/merchants/{merchantNo}/qualifications`
-
-登记或更新
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Qualification`](#qualification)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `qualNo` | `string` | 是 | 资质记录号 |
-| `entityNo` | `string` | 是 | 所属商家 |
-| `qualType` | `string` | 是 | 证件类型 |
-| `qualName` | `string` | 是 | 证件名。**要与 sys_auth_code.required_qualification 同一套字面量** —— 类目授权按名字比对 |
-| `qualNumber` | `string` | 否 | 证件编号，证上印的那一串 |
-| `imageUrl` | `string` | 否 | 图片地址 |
-| `expireAt` | `number,null` | 否 | null = 长期有效。与「已过期」是两回事，扫描任务不碰它 |
-| `status` | `string` | 是 | VALID / EXPIRED / REVOKED |
-
-
-#### GET `/ops/merchants/{merchantNo}/staff`
-
-这家商家的员工与门店授权（**只读**）
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-**出参**（`data`）
-
-类型：[`MerchantStaffRow`](#merchantstaffrow)\[\]
-
-
-#### POST `/ops/merchants/{merchantNo}/status`
-
-审核推进
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Merchant`](#merchant)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `merchantNo` | `string` | 是 | 商家单号 |
-| `name` | `string` | 是 | 店铺名 |
-| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
-| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
-| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
-| `contactName` | `string` | 是 | 联系人姓名 |
-| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
-| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
-| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
-| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
-| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
-| `createdAt` | `string` | 是 | 入驻申请提交时间 |
-| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
-| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
-| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
-| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
-| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
-| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
-
-
-#### GET `/ops/merchants/{merchantNo}/store-modes`
-
-storeModes
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-**出参**（`data`）
-
-类型：[`StoreMode`](#storemode)\[\]
-
-
-#### POST `/ops/merchants/{merchantNo}/stores`
-
-给**平台自营主体**再开一家门店
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`SelfOperatedStore`](#selfoperatedstore)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `storeNo` | `string` | 是 | 门店业务键 |
-| `merchantNo` | `string` | 是 | 它挂在哪个主体下 |
-| `name` | `string` | 是 | 门店名。与主体名可以不同（分店） |
-| `address` | `string,null` | 否 | 门店地址，可空 |
-| `businessMode` | `string` | 是 | 回读值，应为 `SELF_OPERATED` |
-| `payMerchantNo` | `string,null` | 否 | 收款号。**为空是正常的** —— 自营门店不进件，钱先进平台户； 只有第三方模式下它为空才是硬阻塞。 |
-
-
-#### POST `/ops/merchants/{merchantNo}/unarchive`
-
-unarchiveMerchant
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Merchant`](#merchant)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `merchantNo` | `string` | 是 | 商家单号 |
-| `name` | `string` | 是 | 店铺名 |
-| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
-| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
-| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
-| `contactName` | `string` | 是 | 联系人姓名 |
-| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
-| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
-| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
-| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
-| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
-| `createdAt` | `string` | 是 | 入驻申请提交时间 |
-| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
-| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
-| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
-| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
-| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
-| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
-
-
-#### POST `/ops/merchants/{merchantNo}/verified`
-
-认证标授予/撤销（P-11.1.2）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Merchant`](#merchant)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `archivedAt` | `string,null` | 否 | 归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。 |
-| `merchantNo` | `string` | 是 | 商家单号 |
-| `name` | `string` | 是 | 店铺名 |
-| `tier` | [`MerchantTier`](#merchanttier) | 是 | 商家分层，为引入大商家预留 |
-| `status` | [`MerchantStatus`](#merchantstatus) | 是 | **经营状态**（不是审核状态 —— 审核在申请单上）。合法迁移见 `MERCHANT_TRANSITIONS` |
-| `communityNos` | `string`\[\] | 是 | 服务的社区。**是列表不是单个** —— 一家店可以服务多个社区 （后端 `mch_entity_community`，服务范围三档见 ADR-009）。 此前这里是单个 `communityNo`，多社区商家只会显示其中一个。 |
-| `contactName` | `string` | 是 | 联系人姓名 |
-| `contactPhone` | `string` | 是 | 展示一律脱敏（中间四位掩码），完整号码不下发前端 |
-| `categoryCodes` | `string`\[\] | 是 | 经营类目编码，审核通过后即类目授权范围（P-11.1.3） |
-| `verified` | `boolean` | 是 | 认证标（P-11.1.2） |
-| `qualifications` | `string`\[\] | 否 | 已登记的结构化资质名。授权需要资质的类目码时要对照它。 **必须是可选的。** 后端 `MerchantProfileVO` 曾经完全没有这个字段， 而这里声明成必填 `string[]` —— 类型检查过得去，真接口下 `m.qualifications.length` 直接抛 TypeError。只有 mock 有这个字段，所以一直没暴露。 「契约有、后端不发」是字段问题，不是类型问题：**别把 `?` 去掉**。 |
-| `breachCount` | `number` | 是 | 信用档案：毁约次数（P-11.1.5 / ADR-003） |
-| `settleAccountReady` | `boolean` | 是 | 分账接收方报备状态（P-12.1.1，ADR-002） |
-| `createdAt` | `string` | 是 | 入驻申请提交时间 |
-| `auditRemark` | `string` | 否 | 最近一次审核意见（驳回原因/补交项） |
-| `asPickupPoint` | `boolean` | 否 | 申请人是否愿意承接自提点（ADR-005）。 **只是意愿，通过审核不会自动建点** —— 自提点的服务费口径是逐点线下谈的， 没有一个默认值能覆盖。放在审核页上是为了让运营**看见有人在等**： 不显示的话，申请人勾了这一项、通过后什么也没发生，而中间没有任何一处会报错。 |
-| `legalForm` | [`LegalForm`](#legalform) \| `null` | 否 | 主体档位。**准入档位完全由它决定** —— 保证金、限额、禁售品类都按它取策略。 此前档案里没有它：运营看得到「这家被限额 500」，看不到「因为它是无照自然人」， 于是只会来问为什么。 |
-| `fundsMode` | [`FundsMode`](#fundsmode) | 否 | 资金路径（轴②）：钱先进谁的账户。 **与经营模式（`StoreMode.businessMode`，轴③）是两件事** —— 这个说钱先进谁的账户，那个说谁是销售主体。两者正交： 「直连 + 自营」（钱进商家户却说平台是卖方）是非法组合，要拦。 而「要不要给积分补差」判的是**这一列** —— 钱在商家账户才需要补进去。 |
-| `agriProducer` | `boolean` | 否 | 农业生产者。**无照主体走归集的唯一例外** —— 平台可自开农产品收购发票，成本有合法凭证。 |
-| `selfOperated` | `boolean` | 否 | 这个主体是不是**平台自己**（V329）。类目授权那几个勾选框据此决定 要不要因为「缺证件」而禁用 —— 自营不问证件，它的证件就是平台自己的证件。 **不能用 `fundsMode` 代替**：归集（AGGREGATED）同时盖着平台自营与 代销第三方，而代销那一档仍然要核验（ADR-017 §3.4：平台先担责、再向商家追偿）。 |
-
-
-#### POST `/ops/merchants/{merchantNo}/violations`
-
-记一条违规并执行处置
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`Violation`](#violation)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `violationNo` | `string` | 是 | 违规记录单号 |
-| `merchantNo` | `string` | 是 | 涉事商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `type` | [`ViolationType`](#violationtype) | 是 | 违规类型。**只有 `BREACH` 计入 breachCount** |
-| `action` | [`ViolationAction`](#violationaction) | 是 | 处置动作。`SUSPEND` 会真的把商家状态推到 SUSPENDED |
-| `storeNo` | `string,null` | 否 | 门店级处置的对象门店。**`STORE_OFFLINE` 必有、其余动作必空** —— 主体级处置带上门店号会让人以为只压了那一家。 |
-| `detail` | `string` | 是 | 事实描述与证据出处。必填 —— 没有事实的处置在申诉时站不住 |
-| `operator` | `string` | 是 | 处置人（STAFF 账号） |
-| `at` | `string` | 是 | 处置时间 |
 
 
 #### GET `/ops/merchants/admissions`
@@ -9872,15 +9764,11 @@ _无字段_
 | `subscriberCount` | `number` | 是 | 当前有几家在用这一档。 **改定义的人必须看得到这个数** —— 它是「只影响之后新订阅的人」那句话的具体量。 不给这个数，改档位的人只能凭感觉判断影响面。 |
 
 
-#### POST `/ops/qualifications/{qualNo}/revoke`
+#### POST `/ops/qualification/revoke`
 
 撤销
 
 **入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `qualNo` | path | `string` | 是 | — |
 
 _无字段_
 
@@ -9900,15 +9788,11 @@ _无字段_
 | `status` | `string` | 是 | VALID / EXPIRED / REVOKED |
 
 
-#### PUT `/ops/stores/{storeNo}/business-mode`
+#### PUT `/ops/store/business-mode`
 
 改门店经营模式
 
 **入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
 
 _无字段_
 
@@ -9925,16 +9809,11 @@ _无字段_
 | `payMerchantNo` | `string,null` | 是 | 该店实际可用的收款号（本店专属号优先，回落到主体默认号）。**空 = 不能切第三方** |
 
 
-#### POST `/ops/stores/{storeNo}/channels/{channel}/lock`
+#### POST `/ops/store/channel/lock`
 
 lockChannel
 
 **入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-| `channel` | path | `string` | 是 | — |
 
 _无字段_
 
@@ -9943,16 +9822,11 @@ _无字段_
 类型：`object`
 
 
-#### POST `/ops/stores/{storeNo}/channels/{channel}/unlock`
+#### POST `/ops/store/channel/unlock`
 
 unlockChannel
 
 **入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-| `channel` | path | `string` | 是 | — |
 
 _无字段_
 
@@ -11667,15 +11541,11 @@ _无字段_
 类型：[`BannedWord`](#bannedword)\[\]
 
 
-#### POST `/ops/banned-word/{id}/remove`
+#### POST `/ops/banned-word/remove`
 
 removeBannedWord
 
 **入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `id` | path | `string` | 是 | — |
 
 _无字段_
 
@@ -13231,6 +13101,26 @@ _无字段_
 
 ### store
 
+#### GET `/ops/store`
+
+门店档案详情：门面 + 配送规则 + 经营模式 + 收款商户号
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`StoreGovernDetail`](#storegoverndetail)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `store` | [`StoreGovern`](#storegovern) | 是 | 门店档案本身（与列表行同一份形状） |
+| `coverage` | [`MerchantCoverage`](#merchantcoverage) | 是 | 经营范围与它的投影结果。挂在**主体**上 —— 同主体的门店看到同一份，界面别写成「本店覆盖」 |
+| `pickupNames` | `string`\[\] | 是 | 这家店挂靠的取货点名。空数组 = 没挂，不是没查到 |
+| `scanCount30d` | `number` | 是 | 近 30 天店铺码扫码次数。与获客看板同一个数据源，不另算一份 |
+
+
 #### POST `/ops/store/business-state`
 
 运营让门店停业 / 恢复营业（`POST /ops/store/business-state`，门店号在请求体里（09 §0.6 路径不带编号）），必须写原因
@@ -13305,6 +13195,109 @@ _无字段_
 | `deliveryFreeThresholdMinor` | `number` | 是 | 免配送费门槛（分） |
 
 
+#### POST `/ops/store/qrcode/issue`
+
+给这家门店发码
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/store/qrcode/print`
+
+登记一次店铺码印刷量（线下事实，系统无从自动知道）
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/store/qrcode/reissue`
+
+<b>换码：旧码当场失效</b>，已经贴在店里的物料全部变成死链
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/store/restore`
+
+解除门店强制下线，恢复被平台压下的货架行
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`StoreGovern`](#storegovern)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 门店号 |
+| `name` | `string` | 是 | 门店名 |
+| `address` | `string` | 是 | 门店地址 |
+| `merchantNo` | `string` | 是 | 所属商家主体 |
+| `merchantName` | `string` | 是 | 商家名快照 |
+| `isDefault` | `boolean` | 是 | 是否主体的默认门店。默认店承接「没指定门店」的那些流量 |
+| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 生命周期（旧字段，保留一版），见  {@link  StoreGovernStatus } 。新代码读 `state` |
+| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维；老后端不发 —— 用 `storeStateOf` 读 |
+| `offlineViolationNo` | `string,null` | 否 | 强制下线所挂的违规记录号；未下线为空 |
+| `pausedAt` | `number,null` | 否 | 停业时间（epoch 毫秒）；营业时为空 |
+| `chain` | [`StoreChainRef`](#storechainref) \| `null` | 否 | 所在连锁（09 §0.5）；不在连锁为 null（此时也没有品牌）。直营 / 加盟由后端按集团判 |
+| `businessMode` | [`BusinessMode`](#businessmode) | 是 | 自营 / 第三方。决定这家店的钱怎么走、票怎么开 |
+| `payMerchantNo` | `string,null` | 是 | 本店专属收款商户号。 **`null` 不是「没配」，是「用主体默认收款号」** —— 显示成空白会被读成前者。 |
+| `rating` | `number,null` | 是 | 门店评分，**×10 的整数**（85 = 8.5 分）。与主体那几列同口径 |
+| `ratingCount` | `number,null` | 是 | 评价条数。 ⚠️ **0 = 暂无评价，不是 0 分** —— 新店与还没重算过的店都是这个形状。 判空要按**条数**，按分值判会把「没人评过」显示成「0 分」。 |
+| `announcement` | `string` | 是 | 门店公告（走 P-10.1 的机审 + 人审） |
+| `openHours` | `string` | 是 | 营业时间，展示串 |
+| `deliveryRadiusM` | `number` | 是 | 配送半径（米） |
+| `deliveryMinOrderMinor` | `number` | 是 | 起送价（分） |
+| `deliveryFeeMinor` | `number` | 是 | 配送费（分） |
+| `deliveryFreeThresholdMinor` | `number` | 是 | 免配送费门槛（分） |
+
+
+#### GET `/ops/store/stats`
+
+门店经营状况：今日/本月订单与 GMV，外加待发货/待自送/缺货三项待办堆积
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`StoreStats`](#storestats)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 门店号 |
+| `merchantNo` | `string` | 是 | 所属商家主体 |
+| `todayOrders` | `number` | 是 | 今日订单数 |
+| `todayGmvMinor` | `number` | 是 | 今日 GMV（分） |
+| `monthOrders` | `number` | 是 | 本月订单数 |
+| `monthGmvMinor` | `number` | 是 | 本月 GMV（分） |
+| `ownedTrafficRate` | `number` | 是 | 自带客流占比，0–1。**直接对应这家店少付的佣金**（ADR-004） |
+| `toShip` | `number` | 是 | 待发货 |
+| `toDeliver` | `number` | 是 | 待自送 |
+| `toStock` | `number` | 是 | 缺货待补。运营看它判断「这家店是不是没人管了」 |
+| `toAfterSale` | `number` | 是 | 待处理售后单数（P-11.2.1d）。 **只含还压着人的两态**（APPLIED / ARBITRATING）：已退款/已驳回/已关闭是了结的事实， 算进「待办堆积」会让处理得快的店看起来积压严重 —— 而运营正是拿这个数判断「这家店是不是没人管了」。 |
+
+
 #### GET `/ops/stores`
 
 跨主体门店检索
@@ -13323,81 +13316,6 @@ _无字段_
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/stores/{merchantNo}/qrcode/issue`
-
-给这家门店发码
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/stores/{merchantNo}/qrcode/print`
-
-登记一次店铺码印刷量（线下事实，系统无从自动知道）
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### POST `/ops/stores/{merchantNo}/qrcode/reissue`
-
-<b>换码：旧码当场失效</b>，已经贴在店里的物料全部变成死链
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `merchantNo` | path | `string` | 是 | 商家单号 |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：`object`
-
-
-#### GET `/ops/stores/{storeNo}`
-
-门店档案详情：门面 + 配送规则 + 经营模式 + 收款商户号
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`StoreGovernDetail`](#storegoverndetail)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `store` | [`StoreGovern`](#storegovern) | 是 | 门店档案本身（与列表行同一份形状） |
-| `coverage` | [`MerchantCoverage`](#merchantcoverage) | 是 | 经营范围与它的投影结果。挂在**主体**上 —— 同主体的门店看到同一份，界面别写成「本店覆盖」 |
-| `pickupNames` | `string`\[\] | 是 | 这家店挂靠的取货点名。空数组 = 没挂，不是没查到 |
-| `scanCount30d` | `number` | 是 | 近 30 天店铺码扫码次数。与获客看板同一个数据源，不另算一份 |
 
 
 #### GET `/ops/stores/{storeNo}/operational-review`
@@ -13481,78 +13399,6 @@ _无字段_
 | `submittedAt` | `number,null` | 是 | 最近送审时间，Unix 毫秒；未送审为空 |
 
 
-#### POST `/ops/stores/{storeNo}/restore`
-
-解除门店强制下线，恢复被平台压下的货架行
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`StoreGovern`](#storegovern)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `storeNo` | `string` | 是 | 门店号 |
-| `name` | `string` | 是 | 门店名 |
-| `address` | `string` | 是 | 门店地址 |
-| `merchantNo` | `string` | 是 | 所属商家主体 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `isDefault` | `boolean` | 是 | 是否主体的默认门店。默认店承接「没指定门店」的那些流量 |
-| `status` | [`StoreGovernStatus`](#storegovernstatus) | 是 | 生命周期（旧字段，保留一版），见  {@link  StoreGovernStatus } 。新代码读 `state` |
-| `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维；老后端不发 —— 用 `storeStateOf` 读 |
-| `offlineViolationNo` | `string,null` | 否 | 强制下线所挂的违规记录号；未下线为空 |
-| `pausedAt` | `number,null` | 否 | 停业时间（epoch 毫秒）；营业时为空 |
-| `chain` | [`StoreChainRef`](#storechainref) \| `null` | 否 | 所在连锁（09 §0.5）；不在连锁为 null（此时也没有品牌）。直营 / 加盟由后端按集团判 |
-| `businessMode` | [`BusinessMode`](#businessmode) | 是 | 自营 / 第三方。决定这家店的钱怎么走、票怎么开 |
-| `payMerchantNo` | `string,null` | 是 | 本店专属收款商户号。 **`null` 不是「没配」，是「用主体默认收款号」** —— 显示成空白会被读成前者。 |
-| `rating` | `number,null` | 是 | 门店评分，**×10 的整数**（85 = 8.5 分）。与主体那几列同口径 |
-| `ratingCount` | `number,null` | 是 | 评价条数。 ⚠️ **0 = 暂无评价，不是 0 分** —— 新店与还没重算过的店都是这个形状。 判空要按**条数**，按分值判会把「没人评过」显示成「0 分」。 |
-| `announcement` | `string` | 是 | 门店公告（走 P-10.1 的机审 + 人审） |
-| `openHours` | `string` | 是 | 营业时间，展示串 |
-| `deliveryRadiusM` | `number` | 是 | 配送半径（米） |
-| `deliveryMinOrderMinor` | `number` | 是 | 起送价（分） |
-| `deliveryFeeMinor` | `number` | 是 | 配送费（分） |
-| `deliveryFreeThresholdMinor` | `number` | 是 | 免配送费门槛（分） |
-
-
-#### GET `/ops/stores/{storeNo}/stats`
-
-门店经营状况：今日/本月订单与 GMV，外加待发货/待自送/缺货三项待办堆积
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `storeNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`StoreStats`](#storestats)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `storeNo` | `string` | 是 | 门店号 |
-| `merchantNo` | `string` | 是 | 所属商家主体 |
-| `todayOrders` | `number` | 是 | 今日订单数 |
-| `todayGmvMinor` | `number` | 是 | 今日 GMV（分） |
-| `monthOrders` | `number` | 是 | 本月订单数 |
-| `monthGmvMinor` | `number` | 是 | 本月 GMV（分） |
-| `ownedTrafficRate` | `number` | 是 | 自带客流占比，0–1。**直接对应这家店少付的佣金**（ADR-004） |
-| `toShip` | `number` | 是 | 待发货 |
-| `toDeliver` | `number` | 是 | 待自送 |
-| `toStock` | `number` | 是 | 缺货待补。运营看它判断「这家店是不是没人管了」 |
-| `toAfterSale` | `number` | 是 | 待处理售后单数（P-11.2.1d）。 **只含还压着人的两态**（APPLIED / ARBITRATING）：已退款/已驳回/已关闭是了结的事实， 算进「待办堆积」会让处理得快的店看起来积压严重 —— 而运营正是拿这个数判断「这家店是不是没人管了」。 |
-
-
 #### GET `/ops/stores/acquisition`
 
 获客漏斗「扫码 → 进店 → 首次归因 → 首单」，按**主体**聚合（P-10.1.4）
@@ -13573,35 +13419,11 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
-#### GET `/ops/stores/audits`
-
-listStoreAudits
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：`object`（见下）
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `records` | [`StorePageAudit`](#storepageaudit)\[\] | 是 | — |
-| `total` | `integer` | 是 | — |
-| `page` | `integer` | 是 | — |
-| `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/stores/audits/{auditNo}/decide`
+#### POST `/ops/stores/audit/decide`
 
 审核裁决（P-10.1.2）
 
 **入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `auditNo` | path | `string` | 是 | 审核单号 |
 
 _无字段_
 
@@ -13622,6 +13444,26 @@ _无字段_
 | `hits` | `string`\[\] | 是 | 机审命中的敏感词/风险项，随数据下发。 人审要看到「机器为什么标它」，否则只能凭感觉判，同一类内容两个人两个结论。 |
 | `submittedAt` | `string` | 是 | 提审时间 |
 | `reason` | `string` | 否 | 驳回原因：**原样出现在商家 B 端**，所以驳回必须填 |
+
+
+#### GET `/ops/stores/audits`
+
+listStoreAudits
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`（见下）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `records` | [`StorePageAudit`](#storepageaudit)\[\] | 是 | — |
+| `total` | `integer` | 是 | — |
+| `page` | `integer` | 是 | — |
+| `size` | `integer` | 是 | — |
 
 
 #### GET `/ops/stores/qrcodes`
@@ -13726,6 +13568,82 @@ _无字段_
 
 ### system
 
+#### POST `/ops/api-resource/rule`
+
+在库里调整一条本系统入口的权限规则，返回改后的那一行
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`ApiResource`](#apiresource)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `id` | `number` | 是 | 行号，改状态时用 |
+| `endCode` | `string` | 是 | 端：ops 运营端主链 / pay-ops 支付运营面 / biz 商户端 / mp 消费者端 |
+| `method` | `string` | 是 | HTTP 方法；`*` 表示不限 |
+| `pattern` | `string` | 是 | 地址模式，如 `/ops/payments/refunds/{payRefundNo}/review` |
+| `source` | [`ApiResourceSource`](#apiresourcesource) | 是 | 来源：SCAN 启动扫描到的本进程入口 / MANUAL 录入的微服务链接 |
+| `location` | `string` | 是 | 位置：LOCAL 或目标服务名 |
+| `targetPath` | `string,null` | 是 | 微服务链接的内部地址；本进程入口为 null |
+| `access` | [`ApiResourceAccess`](#apiresourceaccess) | 是 | 权限要求的类别 |
+| `ruleText` | `string,null` | 是 | 权限码的与或式，给人读；access=POINT 时有值 |
+| `admission` | `string,null` | 否 | 商户端入口在门店准入表里落在哪一类（如 ACCOUNT、BOOTSTRAP、DENY）；这一步排在按角色判权之前。别的端为空 |
+| `handler` | `string,null` | 是 | 本进程入口的类与方法，排查用 |
+| `status` | [`ApiResourceStatus`](#apiresourcestatus) | 是 | 启用 / 停用 |
+| `stale` | `boolean` | 是 | true = 最近一次启动扫描里已经没有这条链接 |
+| `locked` | `boolean` | 是 | true = 这一行不能停用（不带权限码的入口，或本页自己的接口） |
+| `adjustable` | `boolean` | 否 | true = 可以在库里调整规则（本系统入口里除登录、当前用户、菜单这类会话外壳与本页自己的接口） |
+| `appVersion` | `string,null` | 是 | 最近一次写入这一行的应用版本 |
+| `updatedBy` | `string,null` | 是 | 最近一次人工修改的人；没人改过为 null |
+| `updatedAt` | `string,null` | 是 | 最后更新时间（ISO 字符串） |
+| `adjustedAccess` | [`ApiResourceAdjustableAccess`](#apiresourceadjustableaccess) \| `null` | 否 | 在库里调整后的类别；没调整过为 null（此时按入口注解上的规则判） |
+| `adjustedRule` | `string,null` | 否 | 调整后的权限式；adjustedAccess=POINT 时有值 |
+| `adjustedBy` | `string,null` | 否 | 调整人；没调整过为 null |
+| `adjustedAt` | `string,null` | 否 | 调整时间（ISO 字符串） |
+
+
+#### POST `/ops/api-resource/status`
+
+停用或恢复一条链接，返回改后的那一行
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`ApiResource`](#apiresource)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `id` | `number` | 是 | 行号，改状态时用 |
+| `endCode` | `string` | 是 | 端：ops 运营端主链 / pay-ops 支付运营面 / biz 商户端 / mp 消费者端 |
+| `method` | `string` | 是 | HTTP 方法；`*` 表示不限 |
+| `pattern` | `string` | 是 | 地址模式，如 `/ops/payments/refunds/{payRefundNo}/review` |
+| `source` | [`ApiResourceSource`](#apiresourcesource) | 是 | 来源：SCAN 启动扫描到的本进程入口 / MANUAL 录入的微服务链接 |
+| `location` | `string` | 是 | 位置：LOCAL 或目标服务名 |
+| `targetPath` | `string,null` | 是 | 微服务链接的内部地址；本进程入口为 null |
+| `access` | [`ApiResourceAccess`](#apiresourceaccess) | 是 | 权限要求的类别 |
+| `ruleText` | `string,null` | 是 | 权限码的与或式，给人读；access=POINT 时有值 |
+| `admission` | `string,null` | 否 | 商户端入口在门店准入表里落在哪一类（如 ACCOUNT、BOOTSTRAP、DENY）；这一步排在按角色判权之前。别的端为空 |
+| `handler` | `string,null` | 是 | 本进程入口的类与方法，排查用 |
+| `status` | [`ApiResourceStatus`](#apiresourcestatus) | 是 | 启用 / 停用 |
+| `stale` | `boolean` | 是 | true = 最近一次启动扫描里已经没有这条链接 |
+| `locked` | `boolean` | 是 | true = 这一行不能停用（不带权限码的入口，或本页自己的接口） |
+| `adjustable` | `boolean` | 否 | true = 可以在库里调整规则（本系统入口里除登录、当前用户、菜单这类会话外壳与本页自己的接口） |
+| `appVersion` | `string,null` | 是 | 最近一次写入这一行的应用版本 |
+| `updatedBy` | `string,null` | 是 | 最近一次人工修改的人；没人改过为 null |
+| `updatedAt` | `string,null` | 是 | 最后更新时间（ISO 字符串） |
+| `adjustedAccess` | [`ApiResourceAdjustableAccess`](#apiresourceadjustableaccess) \| `null` | 否 | 在库里调整后的类别；没调整过为 null（此时按入口注解上的规则判） |
+| `adjustedRule` | `string,null` | 否 | 调整后的权限式；adjustedAccess=POINT 时有值 |
+| `adjustedBy` | `string,null` | 否 | 调整人；没调整过为 null |
+| `adjustedAt` | `string,null` | 否 | 调整时间（ISO 字符串） |
+
+
 #### GET `/ops/api-resources`
 
 分页列表
@@ -13744,90 +13662,6 @@ _无字段_
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### POST `/ops/api-resources/{id}/rule`
-
-在库里调整一条本系统入口的权限规则，返回改后的那一行
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `id` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`ApiResource`](#apiresource)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `id` | `number` | 是 | 行号，改状态时用 |
-| `endCode` | `string` | 是 | 端：ops 运营端主链 / pay-ops 支付运营面 / biz 商户端 / mp 消费者端 |
-| `method` | `string` | 是 | HTTP 方法；`*` 表示不限 |
-| `pattern` | `string` | 是 | 地址模式，如 `/ops/payments/refunds/{payRefundNo}/review` |
-| `source` | [`ApiResourceSource`](#apiresourcesource) | 是 | 来源：SCAN 启动扫描到的本进程入口 / MANUAL 录入的微服务链接 |
-| `location` | `string` | 是 | 位置：LOCAL 或目标服务名 |
-| `targetPath` | `string,null` | 是 | 微服务链接的内部地址；本进程入口为 null |
-| `access` | [`ApiResourceAccess`](#apiresourceaccess) | 是 | 权限要求的类别 |
-| `ruleText` | `string,null` | 是 | 权限码的与或式，给人读；access=POINT 时有值 |
-| `admission` | `string,null` | 否 | 商户端入口在门店准入表里落在哪一类（如 ACCOUNT、BOOTSTRAP、DENY）；这一步排在按角色判权之前。别的端为空 |
-| `handler` | `string,null` | 是 | 本进程入口的类与方法，排查用 |
-| `status` | [`ApiResourceStatus`](#apiresourcestatus) | 是 | 启用 / 停用 |
-| `stale` | `boolean` | 是 | true = 最近一次启动扫描里已经没有这条链接 |
-| `locked` | `boolean` | 是 | true = 这一行不能停用（不带权限码的入口，或本页自己的接口） |
-| `adjustable` | `boolean` | 否 | true = 可以在库里调整规则（本系统入口里除登录、当前用户、菜单这类会话外壳与本页自己的接口） |
-| `appVersion` | `string,null` | 是 | 最近一次写入这一行的应用版本 |
-| `updatedBy` | `string,null` | 是 | 最近一次人工修改的人；没人改过为 null |
-| `updatedAt` | `string,null` | 是 | 最后更新时间（ISO 字符串） |
-| `adjustedAccess` | [`ApiResourceAdjustableAccess`](#apiresourceadjustableaccess) \| `null` | 否 | 在库里调整后的类别；没调整过为 null（此时按入口注解上的规则判） |
-| `adjustedRule` | `string,null` | 否 | 调整后的权限式；adjustedAccess=POINT 时有值 |
-| `adjustedBy` | `string,null` | 否 | 调整人；没调整过为 null |
-| `adjustedAt` | `string,null` | 否 | 调整时间（ISO 字符串） |
-
-
-#### POST `/ops/api-resources/{id}/status`
-
-停用或恢复一条链接，返回改后的那一行
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `id` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`ApiResource`](#apiresource)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `id` | `number` | 是 | 行号，改状态时用 |
-| `endCode` | `string` | 是 | 端：ops 运营端主链 / pay-ops 支付运营面 / biz 商户端 / mp 消费者端 |
-| `method` | `string` | 是 | HTTP 方法；`*` 表示不限 |
-| `pattern` | `string` | 是 | 地址模式，如 `/ops/payments/refunds/{payRefundNo}/review` |
-| `source` | [`ApiResourceSource`](#apiresourcesource) | 是 | 来源：SCAN 启动扫描到的本进程入口 / MANUAL 录入的微服务链接 |
-| `location` | `string` | 是 | 位置：LOCAL 或目标服务名 |
-| `targetPath` | `string,null` | 是 | 微服务链接的内部地址；本进程入口为 null |
-| `access` | [`ApiResourceAccess`](#apiresourceaccess) | 是 | 权限要求的类别 |
-| `ruleText` | `string,null` | 是 | 权限码的与或式，给人读；access=POINT 时有值 |
-| `admission` | `string,null` | 否 | 商户端入口在门店准入表里落在哪一类（如 ACCOUNT、BOOTSTRAP、DENY）；这一步排在按角色判权之前。别的端为空 |
-| `handler` | `string,null` | 是 | 本进程入口的类与方法，排查用 |
-| `status` | [`ApiResourceStatus`](#apiresourcestatus) | 是 | 启用 / 停用 |
-| `stale` | `boolean` | 是 | true = 最近一次启动扫描里已经没有这条链接 |
-| `locked` | `boolean` | 是 | true = 这一行不能停用（不带权限码的入口，或本页自己的接口） |
-| `adjustable` | `boolean` | 否 | true = 可以在库里调整规则（本系统入口里除登录、当前用户、菜单这类会话外壳与本页自己的接口） |
-| `appVersion` | `string,null` | 是 | 最近一次写入这一行的应用版本 |
-| `updatedBy` | `string,null` | 是 | 最近一次人工修改的人；没人改过为 null |
-| `updatedAt` | `string,null` | 是 | 最后更新时间（ISO 字符串） |
-| `adjustedAccess` | [`ApiResourceAdjustableAccess`](#apiresourceadjustableaccess) \| `null` | 否 | 在库里调整后的类别；没调整过为 null（此时按入口注解上的规则判） |
-| `adjustedRule` | `string,null` | 否 | 调整后的权限式；adjustedAccess=POINT 时有值 |
-| `adjustedBy` | `string,null` | 否 | 调整人；没调整过为 null |
-| `adjustedAt` | `string,null` | 否 | 调整时间（ISO 字符串） |
 
 
 #### GET `/ops/api-resources/summary`
@@ -13941,22 +13775,9 @@ _无字段_
 | `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
 
 
-#### GET `/ops/auth-codes`
+#### POST `/ops/auth-code/enabled`
 
-<b>全量，含停用</b>，带商家数与类目引用数
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：[`AuthCodeAdmin`](#authcodeadmin)\[\]
-
-
-#### POST `/ops/auth-codes`
-
-新建或更新
+启停
 
 **入参**
 
@@ -13977,15 +13798,24 @@ _无字段_
 | `categoryCount` | `number` | 是 | 引用该码的在用类目数。> 0 时停用会被拒（那些类目会变成永远拒绝所有人） |
 
 
-#### POST `/ops/auth-codes/{code}/enabled`
+#### GET `/ops/auth-codes`
 
-启停
+<b>全量，含停用</b>，带商家数与类目引用数
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`AuthCodeAdmin`](#authcodeadmin)\[\]
+
+
+#### POST `/ops/auth-codes`
+
+新建或更新
 
 **入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `code` | path | `string` | 是 | 取货码 / 核销码 |
 
 _无字段_
 
@@ -14405,6 +14235,19 @@ _无字段_
 | `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
 
 
+#### POST `/ops/service-scope/enabled`
+
+开关某一档，返回最新的三档全量
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`ServiceScopeConfig`](#servicescopeconfig)\[\]
+
+
 #### GET `/ops/service-scopes`
 
 listServiceScopes
@@ -14412,23 +14255,6 @@ listServiceScopes
 > 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
 
 **入参**：无
-
-**出参**（`data`）
-
-类型：[`ServiceScopeConfig`](#servicescopeconfig)\[\]
-
-
-#### POST `/ops/service-scopes/{scope}/enabled`
-
-开关某一档，返回最新的三档全量
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `scope` | path | `string` | 是 | — |
-
-_无字段_
 
 **出参**（`data`）
 
@@ -20795,7 +20621,7 @@ REJECTED 不是终态：商家改完可以重新提审。
 
 ### StoreStats
 
-门店经营状况（`GET /ops/stores/{storeNo}/stats`）。 后端复用商家自己在 B 端看的那套统计，不另存计数器 —— 另存的迟早出现「总览说 3 单、点进去只有 2 单」。 待办只有**门店维度**三项：核销与分拣是自提点维度且不限商家， 摆进门店页会被读成「这家店的活」。
+门店经营状况（`GET /ops/store/stats?storeNo=`）。 后端复用商家自己在 B 端看的那套统计，不另存计数器 —— 另存的迟早出现「总览说 3 单、点进去只有 2 单」。 待办只有**门店维度**三项：核销与分拣是自提点维度且不限商家， 摆进门店页会被读成「这家店的活」。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|

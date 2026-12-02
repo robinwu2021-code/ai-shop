@@ -21,7 +21,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class OpsStoreBasicsController {
 
-    public record BasicsReq(@Size(max = 64) String name, @Size(max = 32) String slug,
+    public record BasicsReq(@NotBlank @Size(max = 64) String storeNo, @Size(max = 64) String name, @Size(max = 32) String slug,
                             @NotBlank @Size(max = 255) String reason) {
     }
 
@@ -52,10 +51,11 @@ public class OpsStoreBasicsController {
         this.publisher = publisher;
     }
 
-    @PutMapping("/ops/stores/{storeNo}/basics")
+    @PutMapping("/ops/store/basics")
     @PreAuthorize("@perm.can('" + Perms.STORE_PAGE_AUDIT + "')")
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
-    public StoreVO update(@PathVariable String storeNo, @Valid @RequestBody BasicsReq req) {
+    public StoreVO update(@Valid @RequestBody BasicsReq req) {
+        String storeNo = req.storeNo();
         MchStore s = DataScopeContext.executeWithoutScope(() -> stores.selectOne(Wrappers.<MchStore>lambdaQuery()
                 .eq(MchStore::getStoreNo, storeNo).last("limit 1")));
         if (s == null) throw BizException.of(ErrorCode.NOT_FOUND);

@@ -289,10 +289,10 @@ class Phase1MasterDataTest {
     void cannotDisableAuthCodeStillReferenced() throws Exception {
         String ops = opsLogin("goods", "goods123");
         // HOUSEKEEPING 正被 CAT310 引用
-        String body = mvc().perform(post("/ops/auth-codes/HOUSEKEEPING/enabled")
+        String body = mvc().perform(post("/ops/auth-code/enabled")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"enabled\":false,\"reason\":\"试着停一下\"}"))
+                        .content("{\"code\":\"HOUSEKEEPING\",\"enabled\":false,\"reason\":\"试着停一下\"}"))
                 .andReturn().getResponse().getContentAsString();
         // 此前是 80002 CATEGORY_IN_USE —— 那条文案说的是「类目下还有商品或子类目」，
         // 与「授权码还被类目要求着」不是一回事，运营看到的提示指向错误的对象
@@ -304,10 +304,10 @@ class Phase1MasterDataTest {
     @DisplayName("★ 停用要写理由 —— 它决定一批商家还能不能上新品")
     void disablingAuthCodeNeedsReason() throws Exception {
         String ops = opsLogin("goods", "goods123");
-        String body = mvc().perform(post("/ops/auth-codes/DAILY/enabled")
+        String body = mvc().perform(post("/ops/auth-code/enabled")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"enabled\":false,\"reason\":\"  \"}"))
+                        .content("{\"code\":\"DAILY\",\"enabled\":false,\"reason\":\"  \"}"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(body).get("code").asInt()).isEqualTo(10400);
     }
@@ -354,19 +354,19 @@ class Phase1MasterDataTest {
 
         assertThat(json.readTree(saveStore(token, "PLATFORM")).get("code").asInt()).isEqualTo(ai.neargo.shop.common.ErrorCode.SERVICE_SCOPE_NOT_ALLOWED.code());
 
-        mvc().perform(post("/ops/service-scopes/PLATFORM/enabled")
+        mvc().perform(post("/ops/service-scope/enabled")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"enabled\":true,\"reason\":\"EDI 已下证，切平台模式\"}"))
+                        .content("{\"scope\":\"PLATFORM\",\"enabled\":true,\"reason\":\"EDI 已下证，切平台模式\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         assertThat(json.readTree(saveStore(token, "PLATFORM")).get("code").asInt()).isZero();
 
         // 关回去，免得影响别的用例（平台参数是全局的）
-        mvc().perform(post("/ops/service-scopes/PLATFORM/enabled")
+        mvc().perform(post("/ops/service-scope/enabled")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"enabled\":false,\"reason\":\"用例复原\"}"))
+                        .content("{\"scope\":\"PLATFORM\",\"enabled\":false,\"reason\":\"用例复原\"}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
 
@@ -374,25 +374,25 @@ class Phase1MasterDataTest {
     @DisplayName("★ 不许把经营范围全关 —— 全关等于所有商家都保存不了门店")
     void cannotCloseEveryServiceScope() throws Exception {
         String ops = opsLogin("admin", "admin123");
-        mvc().perform(post("/ops/service-scopes/CITY/enabled")
+        mvc().perform(post("/ops/service-scope/enabled")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"enabled\":false,\"reason\":\"先关一档\"}"))
+                        .content("{\"scope\":\"CITY\",\"enabled\":false,\"reason\":\"先关一档\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
-        String body = mvc().perform(post("/ops/service-scopes/COMMUNITY/enabled")
+        String body = mvc().perform(post("/ops/service-scope/enabled")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"enabled\":false,\"reason\":\"再关最后一档\"}"))
+                        .content("{\"scope\":\"COMMUNITY\",\"enabled\":false,\"reason\":\"再关最后一档\"}"))
                 .andReturn().getResponse().getContentAsString();
         // 此前是 10400「请求参数有误」—— 会让运营去查自己填了什么，方向正好相反
         assertThat(json.readTree(body).get("code").asInt())
                 .isEqualTo(ai.neargo.shop.common.ErrorCode.SERVICE_SCOPE_EMPTY.code());
 
-        mvc().perform(post("/ops/service-scopes/CITY/enabled")
+        mvc().perform(post("/ops/service-scope/enabled")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"enabled\":true,\"reason\":\"用例复原\"}"));
+                        .content("{\"scope\":\"CITY\",\"enabled\":true,\"reason\":\"用例复原\"}"));
     }
 
     @Test
@@ -454,10 +454,10 @@ class Phase1MasterDataTest {
 
     private void authorize(String merchantNo, String code, String reason) throws Exception {
         String bd = opsLogin("bd", "bd123");
-        mvc().perform(put("/ops/merchants/" + merchantNo + "/auth-codes")
+        mvc().perform(put("/ops/merchant/auth-codes")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"codes\":[\"" + code + "\"],\"reason\":\"" + reason + "\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"codes\":[\"" + code + "\"],\"reason\":\"" + reason + "\"}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
 

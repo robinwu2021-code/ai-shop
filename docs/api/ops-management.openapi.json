@@ -1373,7 +1373,7 @@
         ]
       }
     },
-    "/ops/stores/{storeNo}": {
+    "/ops/store": {
       "get": {
         "operationId": "getStore",
         "summary": "门店档案详情：门面 + 配送规则 + 经营模式 + 收款商户号",
@@ -1430,11 +1430,11 @@
         "parameters": [
           {
             "name": "storeNo",
-            "in": "path",
-            "required": true,
+            "in": "query",
             "schema": {
               "type": "string"
-            }
+            },
+            "required": true
           }
         ],
         "security": [
@@ -1453,7 +1453,7 @@
         ]
       }
     },
-    "/ops/stores/{storeNo}/restore": {
+    "/ops/store/restore": {
       "post": {
         "operationId": "restoreStore",
         "summary": "解除门店强制下线，恢复被平台压下的货架行",
@@ -1507,16 +1507,24 @@
             }
           }
         },
-        "parameters": [
-          {
-            "name": "storeNo",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storeNo": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "storeNo"
+                ]
+              }
             }
           }
-        ],
+        },
         "security": [
           {
             "operatorApiKey": []
@@ -1681,7 +1689,7 @@
         ]
       }
     },
-    "/ops/merchants/{merchantNo}": {
+    "/ops/merchant": {
       "get": {
         "operationId": "getMerchant",
         "summary": "查询商户详情",
@@ -1738,11 +1746,11 @@
         "parameters": [
           {
             "name": "merchantNo",
-            "in": "path",
-            "required": true,
+            "in": "query",
             "schema": {
               "type": "string"
-            }
+            },
+            "required": true
           }
         ],
         "security": [
@@ -1761,7 +1769,7 @@
         ]
       }
     },
-    "/ops/merchants/{merchantNo}/status": {
+    "/ops/merchant/status": {
       "post": {
         "operationId": "setMerchantStatus",
         "summary": "调整商户经营状态",
@@ -1815,16 +1823,6 @@
             }
           }
         },
-        "parameters": [
-          {
-            "name": "merchantNo",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1832,6 +1830,9 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "merchantNo": {
+                    "type": "string"
+                  },
                   "status": {
                     "type": "string",
                     "enum": [
@@ -1846,6 +1847,7 @@
                   }
                 },
                 "required": [
+                  "merchantNo",
                   "status"
                 ]
               }
@@ -1867,7 +1869,7 @@
         ]
       }
     },
-    "/ops/merchants/{merchantNo}/fulfillment": {
+    "/ops/merchant/fulfillment": {
       "get": {
         "operationId": "merchantFulfillment",
         "summary": "商家履约配置（方案 v4，**只读**）：门店 × 送货方式矩阵",
@@ -1927,11 +1929,11 @@
         "parameters": [
           {
             "name": "merchantNo",
-            "in": "path",
-            "required": true,
+            "in": "query",
             "schema": {
               "type": "string"
-            }
+            },
+            "required": true
           }
         ],
         "security": [
@@ -1950,7 +1952,7 @@
         ]
       }
     },
-    "/ops/stores/{storeNo}/channels/{channel}/lock": {
+    "/ops/store/channel/lock": {
       "post": {
         "operationId": "lockChannel",
         "summary": "锁定门店履约渠道",
@@ -2018,46 +2020,38 @@
             }
           }
         },
-        "parameters": [
-          {
-            "name": "storeNo",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "channel",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "STORE_PICKUP",
-                "NEIGHBOR_PICKUP",
-                "MERCHANT_DELIVERY",
-                "EXPRESS"
-              ]
-            }
-          }
-        ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
                 "properties": {
+                  "storeNo": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "STORE_PICKUP",
+                      "NEIGHBOR_PICKUP",
+                      "MERCHANT_DELIVERY",
+                      "EXPRESS"
+                    ]
+                  },
                   "reason": {
                     "type": "string"
                   }
                 },
-                "required": []
+                "required": [
+                  "storeNo",
+                  "channel"
+                ]
               }
             }
           }
         },
+        "parameters": [],
         "security": [
           {
             "operatorApiKey": []
@@ -2073,7 +2067,7 @@
         ]
       }
     },
-    "/ops/stores/{storeNo}/channels/{channel}/unlock": {
+    "/ops/store/channel/unlock": {
       "post": {
         "operationId": "unlockChannel",
         "summary": "解锁门店履约渠道",
@@ -2141,30 +2135,35 @@
             }
           }
         },
-        "parameters": [
-          {
-            "name": "storeNo",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "channel",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "STORE_PICKUP",
-                "NEIGHBOR_PICKUP",
-                "MERCHANT_DELIVERY",
-                "EXPRESS"
-              ]
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storeNo": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "STORE_PICKUP",
+                      "NEIGHBOR_PICKUP",
+                      "MERCHANT_DELIVERY",
+                      "EXPRESS"
+                    ]
+                  }
+                },
+                "required": [
+                  "storeNo",
+                  "channel"
+                ]
+              }
             }
           }
-        ],
+        },
+        "parameters": [],
         "security": [
           {
             "operatorApiKey": []
@@ -2565,7 +2564,7 @@
         ]
       }
     },
-    "/ops/service-scopes/{scope}/enabled": {
+    "/ops/service-scope/enabled": {
       "post": {
         "operationId": "setServiceScopeEnabled",
         "summary": "调整经营范围档位",
@@ -2622,16 +2621,6 @@
             }
           }
         },
-        "parameters": [
-          {
-            "name": "scope",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2639,6 +2628,9 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "scope": {
+                    "type": "string"
+                  },
                   "enabled": {
                     "type": "boolean"
                   },
@@ -2647,6 +2639,7 @@
                   }
                 },
                 "required": [
+                  "scope",
                   "enabled",
                   "reason"
                 ]
@@ -2654,6 +2647,7 @@
             }
           }
         },
+        "parameters": [],
         "security": [
           {
             "operatorApiKey": []

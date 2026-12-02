@@ -5,6 +5,9 @@ import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.community.service.CommunityAdminService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -246,10 +249,10 @@ public class OpsCommunityController {
      * <p>用 {@code INDUSTRY_MANAGE} 而不是 {@code COMMUNITY_VIEW}：它建的是一条主数据，
      * 与开城、改归属同一量级 —— 而看队列的人（BD、客服）不该有这个权。
      */
-    @PostMapping("/ops/communities/applies/{applyNo}/decide")
+    @PostMapping("/ops/communities/apply/decide")
     @PreAuthorize("@perm.can('" + Perms.COMMUNITY_UPDATE + "')")
-    public CommunityAdminService.ApplyVO decideApply(@PathVariable String applyNo,
-                                                     @RequestBody ApplyDecideReq req) {
+    public CommunityAdminService.ApplyVO decideApply(@Valid @RequestBody ApplyDecideReq req) {
+        String applyNo = req.applyNo();
         boolean pass = Boolean.TRUE.equals(req.pass());
         var vo = adminService.decideApply(applyNo, pass, req.regionCode(), req.reason(),
                 SecurityUtils.currentUserNo());
@@ -260,7 +263,7 @@ public class OpsCommunityController {
     }
 
     /** @param regionCode 运营最终认定的区划；空则沿用商家填的 */
-    public record ApplyDecideReq(Boolean pass, String regionCode, String reason) {
+    public record ApplyDecideReq(@NotBlank @Size(max = 64) String applyNo, Boolean pass, String regionCode, String reason) {
     }
 
     /** 开城开关。关掉只停获客 —— **已有订单不受影响**。 */

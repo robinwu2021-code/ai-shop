@@ -15,7 +15,7 @@ export interface IamApi {
   /** 停用/启用（软删除语义，不删账号 —— 审计要能追溯到人）。 */
   setStaffEnabled(staffNo: string, enabled: boolean): Promise<Staff>;
   /**
-   * 免二次验证白名单（`POST /ops/staffs/{staffNo}/second-factor-exempt`）。
+   * 免二次验证白名单（`POST /ops/staff/second-factor-exempt`）。
    * 理由必填（进审计）；不能给自己勾（后端 10420）。
    */
   setStaffSecondFactorExempt(staffNo: string, exempt: boolean, reason: string): Promise<Staff>;

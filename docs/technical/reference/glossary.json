@@ -62986,7 +62986,7 @@
       "name": "SELF_PREFIX",
       "type": "String",
       "value": "\"/ops/api-resources\"",
-      "zh": "本页自己的接口都在这个前缀下。",
+      "zh": "本页自己的接口：列表与汇总在复数前缀下，单条的停用 / 调规则路径不带编号（09 §0.6）在单数前缀下。",
       "module": "shop-gateway"
     },
     {

@@ -346,7 +346,7 @@ export interface StoreGovern {
 }
 
 /**
- * 门店经营状况（`GET /ops/stores/{storeNo}/stats`）。
+ * 门店经营状况（`GET /ops/store/stats?storeNo=`）。
  *
  * 后端复用商家自己在 B 端看的那套统计，不另存计数器 ——
  * 另存的迟早出现「总览说 3 单、点进去只有 2 单」。

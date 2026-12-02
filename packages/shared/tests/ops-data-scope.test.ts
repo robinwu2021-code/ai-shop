@@ -159,7 +159,7 @@ const SCOPE_BYPASS_OK: Record<string, string> = {
    * 限品类 / 保证金四道闸在真实下单链路上一道都没跑，零异常零日志。
    * 见 S3AdmissionRealPathTest 与 backend/known-failures.txt 里那段复盘。
    *
-   * <p>ops 侧也会走到它（`GET /ops/merchants/{merchantNo}/fulfillment`）。
+   * <p>ops 侧也会走到它（`GET /ops/merchant/fulfillment`）。
    * **那一侧不构成越权**：该端点真正返回的门店数据来自 `mch_store` /
    * `mch_fulfillment_channel`，两张表都登记了 MERCHANT 维度、照样被裁 ——
    * 绕过只影响准入矩阵的 S 轴（主体档位），配了商家域的运营看别家仍然是空列表。
@@ -1250,7 +1250,7 @@ describe("运营端数据域接入", () => {
       + "（实测：ConsumerScopeParityTest / DataScopeFlowTest 各红一条）；"
       + "代价是这一屏的供给数字对配了域的运营是全平台口径",
     /*
-     * 2026-09-04 · 商家覆盖明细（GET /ops/stores/{storeNo}）读它。
+     * 2026-09-04 · 商家覆盖明细（GET /ops/store?storeNo=）读它。
      *
      * **不能登记**，而理由不在这条查询本身：`MerchantSettlementRefPortImpl
      * #repointServiceAreas`（合并社区那条路）是**不带绕过**地扫全平台的 ——

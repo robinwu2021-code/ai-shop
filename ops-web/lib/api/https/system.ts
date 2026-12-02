@@ -12,8 +12,8 @@ export const systemHttp: SystemApi = {
   // ── 测试号固定验证码白名单 ──
   listApiResources: (q) => client.get("/ops/api-resources", q),
   getApiResourceSummary: () => client.get("/ops/api-resources/summary"),
-  setApiResourceStatus: (id, status) => client.post(`/ops/api-resources/${id}/status`, { status }),
-  adjustApiResourceRule: (id, access, rule) => client.post(`/ops/api-resources/${id}/rule`, { access, rule: rule ?? null }),
+  setApiResourceStatus: (id, status) => client.post("/ops/api-resource/status", { id, status }),
+  adjustApiResourceRule: (id, access, rule) => client.post("/ops/api-resource/rule", { id, access, rule: rule ?? null }),
   listTestPhones: () => client.get("/ops/test-phones"),
   saveTestPhone: (v) => client.post("/ops/test-phones", v),
   setTestPhoneEnabled: (id, enabled) => client.post(`/ops/test-phones/${id}/enabled`, { enabled }),
@@ -41,10 +41,10 @@ export const systemHttp: SystemApi = {
   listAuthCodeDict: () => client.get("/ops/auth-codes"),
   saveAuthCodeDict: (v) => client.post("/ops/auth-codes", v),
   setAuthCodeDictEnabled: (code, enabled, reason) =>
-    client.post(`/ops/auth-codes/${code}/enabled`, { enabled, reason }),
+    client.post("/ops/auth-code/enabled", { code, enabled, reason }),
   listServiceScopes: () => client.get("/ops/service-scopes"),
   setServiceScopeEnabled: (scope, enabled, reason) =>
-    client.post(`/ops/service-scopes/${scope}/enabled`, { enabled, reason }),
+    client.post("/ops/service-scope/enabled", { scope, enabled, reason }),
 
   getAppearance: () => client.get("/ops/appearance"),
   saveAppearance: (v) => client.post("/ops/appearance", v),

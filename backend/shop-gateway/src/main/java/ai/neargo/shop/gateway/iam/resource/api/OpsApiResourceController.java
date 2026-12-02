@@ -6,10 +6,11 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.gateway.iam.resource.ApiResourceAdmin;
 import ai.neargo.shop.gateway.iam.resource.ApiResourceAdmin.ApiResourceVO;
 import ai.neargo.shop.gateway.iam.resource.ApiResourceAdmin.SummaryVO;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -51,9 +52,9 @@ public class OpsApiResourceController {
 
     /** 停用或恢复一条链接；返回改后的那一行。 */
     @PreAuthorize("@perm.can('" + Perms.SYSTEM_API_RESOURCE_UPDATE + "')")
-    @PostMapping("/ops/api-resources/{id}/status")
-    public ApiResourceVO setStatus(@PathVariable long id, @RequestBody StatusReq req) {
-        return admin.setStatus(id, req.status(), SecurityUtils.currentUserNo());
+    @PostMapping("/ops/api-resource/status")
+    public ApiResourceVO setStatus(@Valid @RequestBody StatusReq req) {
+        return admin.setStatus(req.id(), req.status(), SecurityUtils.currentUserNo());
     }
 
     /**
@@ -61,9 +62,9 @@ public class OpsApiResourceController {
      * {@code access} 传空表示撤销调整，回到入口注解上的规则。
      */
     @PreAuthorize("@perm.can('" + Perms.SYSTEM_API_RESOURCE_UPDATE + "')")
-    @PostMapping("/ops/api-resources/{id}/rule")
-    public ApiResourceVO adjustRule(@PathVariable long id, @RequestBody RuleReq req) {
-        return admin.adjust(id, req.access(), req.rule(), SecurityUtils.currentUserNo());
+    @PostMapping("/ops/api-resource/rule")
+    public ApiResourceVO adjustRule(@Valid @RequestBody RuleReq req) {
+        return admin.adjust(req.id(), req.access(), req.rule(), SecurityUtils.currentUserNo());
     }
 
     /**
@@ -71,10 +72,10 @@ public class OpsApiResourceController {
      * @param rule   权限式，{@code access=POINT} 时必填。写法同列表里显示的：{@code a}、{@code (a 或 b)}、{@code (a 且 b)}；
      *               按管理空间判的码写成 {@code 码 @类型(参数名)} 或 {@code 码 @类型(任一)}
      */
-    public record RuleReq(String access, String rule) {
+    public record RuleReq(@NotNull Long id, String access, String rule) {
     }
 
     /** @param status ENABLED 或 DISABLED */
-    public record StatusReq(String status) {
+    public record StatusReq(@NotNull Long id, String status) {
     }
 }

@@ -23,24 +23,24 @@
 | 操作 | HTTP 端点 | 凭据与范围 | 权限码 | 默认角色 |
 |---|---|---|---|---|
 | 跨主体门店检索 | `GET /ops/stores` | 只读／管理，按员工数据域 | merchant:merchant:read | BD、GOODS_OPS、SUPER_ADMIN |
-| 门店档案详情：门面 + 配送规则 + 经营模式 + 收款商户号 | `GET /ops/stores/{storeNo}` | 只读／管理，按员工数据域 | merchant:merchant:read | BD、GOODS_OPS、SUPER_ADMIN |
-| 解除门店强制下线，恢复被平台压下的货架行 | `POST /ops/stores/{storeNo}/restore` | 管理，全量数据域 | merchant:merchant:ban | BD、SUPER_ADMIN |
+| 门店档案详情：门面 + 配送规则 + 经营模式 + 收款商户号 | `GET /ops/store` | 只读／管理，按员工数据域 | merchant:merchant:read | BD、GOODS_OPS、SUPER_ADMIN |
+| 解除门店强制下线，恢复被平台压下的货架行 | `POST /ops/store/restore` | 管理，全量数据域 | merchant:merchant:ban | BD、SUPER_ADMIN |
 
 ## 商户
 
 | 操作 | HTTP 端点 | 凭据与范围 | 权限码 | 默认角色 |
 |---|---|---|---|---|
 | 检索商户 | `GET /ops/merchants` | 只读／管理，按员工数据域 | merchant:merchant:read | BD、GOODS_OPS、SUPER_ADMIN |
-| 查询商户详情 | `GET /ops/merchants/{merchantNo}` | 只读／管理，按员工数据域 | merchant:merchant:read | BD、GOODS_OPS、SUPER_ADMIN |
-| 调整商户经营状态 | `POST /ops/merchants/{merchantNo}/status` | 管理，全量数据域 | merchant:merchant:ban | BD、SUPER_ADMIN |
+| 查询商户详情 | `GET /ops/merchant` | 只读／管理，按员工数据域 | merchant:merchant:read | BD、GOODS_OPS、SUPER_ADMIN |
+| 调整商户经营状态 | `POST /ops/merchant/status` | 管理，全量数据域 | merchant:merchant:ban | BD、SUPER_ADMIN |
 
 ## 渠道
 
 | 操作 | HTTP 端点 | 凭据与范围 | 权限码 | 默认角色 |
 |---|---|---|---|---|
-| 商家履约配置（方案 v4，**只读**）：门店 × 送货方式矩阵 | `GET /ops/merchants/{merchantNo}/fulfillment` | 只读／管理，全量数据域 | merchant:merchant:read | BD、GOODS_OPS、SUPER_ADMIN |
-| 锁定门店履约渠道 | `POST /ops/stores/{storeNo}/channels/{channel}/lock` | 管理，全量数据域 | merchant:fulfillment:update | BD、SUPER_ADMIN |
-| 解锁门店履约渠道 | `POST /ops/stores/{storeNo}/channels/{channel}/unlock` | 管理，全量数据域 | merchant:fulfillment:update | BD、SUPER_ADMIN |
+| 商家履约配置（方案 v4，**只读**）：门店 × 送货方式矩阵 | `GET /ops/merchant/fulfillment` | 只读／管理，全量数据域 | merchant:merchant:read | BD、GOODS_OPS、SUPER_ADMIN |
+| 锁定门店履约渠道 | `POST /ops/store/channel/lock` | 管理，全量数据域 | merchant:fulfillment:update | BD、SUPER_ADMIN |
+| 解锁门店履约渠道 | `POST /ops/store/channel/unlock` | 管理，全量数据域 | merchant:fulfillment:update | BD、SUPER_ADMIN |
 | 物流渠道总览（O4） | `GET /ops/logistics/channels` | 只读／管理，全量数据域 | fulfillment:logistics:read | COMMUNITY_OPS、SUPER_ADMIN |
 | 支付通道设置 + 每个通道的费率版本 | `GET /ops/settle/pay-channels` | 只读／管理，全量数据域 | finance:rate:read | FINANCE、SUPER_ADMIN |
 
@@ -51,7 +51,7 @@
 | 查询行业主数据和在用商家数 | `GET /ops/industries` | 只读／管理，全量数据域 | system:industry:read | COMMUNITY_OPS、SUPER_ADMIN |
 | 查询经营范围档位及在用商家数 | `GET /ops/service-scopes` | 只读／管理，全量数据域 | system:industry:read | COMMUNITY_OPS、SUPER_ADMIN |
 | 调整行业启用状态 | `POST /ops/industries/{industry}/enabled` | 管理，全量数据域 | system:industry:update | COMMUNITY_OPS、SUPER_ADMIN |
-| 调整经营范围档位 | `POST /ops/service-scopes/{scope}/enabled` | 管理，全量数据域 | system:industry:update | COMMUNITY_OPS、SUPER_ADMIN |
+| 调整经营范围档位 | `POST /ops/service-scope/enabled` | 管理，全量数据域 | system:industry:update | COMMUNITY_OPS、SUPER_ADMIN |
 
 ## 按内置角色检索
 

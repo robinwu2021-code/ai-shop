@@ -330,7 +330,7 @@ class MultiEntityIdentityFlowTest {
     void merchantResaveDoesNotResurrectRevokedQualification() throws Exception {
         String mine = merchant("18600170092", "资质·被撤销");
         String qualNo = saveQualAs(mine, null, "被撤销的执照");
-        mvc().perform(post("/ops/qualifications/" + qualNo + "/revoke")
+        mvc().perform(post("/ops/qualification/revoke").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"qualNo\":\"" + qualNo + "\"}")
                         .header("Authorization", "Bearer " + opsLogin()))
                 .andExpect(jsonPath("$.data.status").value("REVOKED"));
 

@@ -17,8 +17,8 @@ export const communityHttp: CommunityApi = {
   setCommunityRegion: (no, regionCode) => client.post(`/ops/communities/${no}/region`, { regionCode }),
   listCommunityApplies: (q) => client.get("/ops/communities/applies", q),
   decideCommunityApply: (applyNo, pass, opts) =>
-    client.post(`/ops/communities/applies/${applyNo}/decide`,
-      { pass, regionCode: opts?.regionCode, reason: opts?.reason }),
+    client.post("/ops/communities/apply/decide",
+      { applyNo, pass, regionCode: opts?.regionCode, reason: opts?.reason }),
   listRegions: (parent, enabledOnly) => client.get("/ops/regions", { parent, enabledOnly }),
   regionPath: (code) => client.get("/ops/regions/path", { code }),
   resolveRegion: (q) => client.get("/ops/regions/resolve", q),

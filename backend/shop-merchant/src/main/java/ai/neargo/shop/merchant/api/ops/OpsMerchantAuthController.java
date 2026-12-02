@@ -4,11 +4,13 @@ import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.merchant.service.MerchantAuthCodeService;
 import ai.neargo.shop.merchant.service.MerchantGovernService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -57,20 +59,26 @@ public class OpsMerchantAuthController {
      * 封禁改 status，商家立刻停业；归档只改可见性，他照常营业。
      * 挤进同一列的话，「已停业的商家想从列表里收起来」就没法表达。
      */
-    @PostMapping("/ops/merchants/{merchantNo}/archive")
+    @PostMapping("/ops/merchant/archive")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_BAN + "')")
-    public java.util.Map<String, Object> archiveMerchant(@PathVariable String merchantNo) {
+    public java.util.Map<String, Object> archiveMerchant(@Valid @RequestBody MerchantNoReq req) {
+        String merchantNo = req.merchantNo();
         long at = governService.archive(merchantNo);
         auditLogPort.record("MERCHANT_ARCHIVE", merchantNo, "归档");
         return java.util.Map.of("merchantNo", merchantNo, "archivedAt", at);
     }
 
-    @PostMapping("/ops/merchants/{merchantNo}/unarchive")
+    @PostMapping("/ops/merchant/unarchive")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_BAN + "')")
-    public java.util.Map<String, Object> unarchiveMerchant(@PathVariable String merchantNo) {
+    public java.util.Map<String, Object> unarchiveMerchant(@Valid @RequestBody MerchantNoReq req) {
+        String merchantNo = req.merchantNo();
         governService.unarchive(merchantNo);
         auditLogPort.record("MERCHANT_UNARCHIVE", merchantNo, "恢复");
         return java.util.Map.of("merchantNo", merchantNo);
+    }
+
+    /** 只带主体号的写请求体（路径不放编号，09-API设计 §0.6）。 */
+    public record MerchantNoReq(@NotBlank @Size(max = 64) String merchantNo) {
     }
 
     @GetMapping("/ops/merchants/auth-codes")
@@ -79,10 +87,10 @@ public class OpsMerchantAuthController {
         return authCodeService.listCodes();
     }
 
-    @PutMapping("/ops/merchants/{merchantNo}/auth-codes")
+    @PutMapping("/ops/merchant/auth-codes")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_CATEGORY_GRANT + "')")
-    public MerchantAuthCodeService.SetResult setCodes(@PathVariable String merchantNo,
-                                                      @RequestBody SetReq req) {
+    public MerchantAuthCodeService.SetResult setCodes(@Valid @RequestBody SetReq req) {
+        String merchantNo = req.merchantNo();
         var result = authCodeService.setCodes(merchantNo, req.codes(), req.reason());
         /*
          * 撤了码就把**影响面一并记进审计**：事后追「这家店的货为什么突然上不去了」，
@@ -97,7 +105,7 @@ public class OpsMerchantAuthController {
     }
 
     /** @param reason 改动原因，必填 —— 它决定商家能上架什么 */
-    public record SetReq(List<String> codes, String reason) {
+    public record SetReq(@NotBlank @Size(max = 64) String merchantNo, List<String> codes, String reason) {
     }
 
     // ---------------------------------------------------------------- 商家治理（P-11.1）
@@ -117,9 +125,9 @@ public class OpsMerchantAuthController {
                 page, Math.min(size, 100));
     }
 
-    @GetMapping("/ops/merchants/{merchantNo}")
+    @GetMapping("/ops/merchant")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_READ + "')")
-    public MerchantGovernService.MerchantProfileVO merchant(@PathVariable String merchantNo) {
+    public MerchantGovernService.MerchantProfileVO merchant(@RequestParam @NotBlank String merchantNo) {
         return governService.detail(merchantNo);
     }
 
@@ -129,10 +137,10 @@ public class OpsMerchantAuthController {
      * <p>不是审核 —— 受理/通过/驳回走 {@code /ops/merchant/apply/{applyNo}/audit}。
      * 两者曾经在 ops-web 上合成一个字段，已拆开。
      */
-    @PostMapping("/ops/merchants/{merchantNo}/status")
+    @PostMapping("/ops/merchant/status")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_BAN + "')")
-    public MerchantGovernService.MerchantProfileVO setStatus(@PathVariable String merchantNo,
-                                                             @RequestBody StatusReq req) {
+    public MerchantGovernService.MerchantProfileVO setStatus(@Valid @RequestBody StatusReq req) {
+        String merchantNo = req.merchantNo();
         var vo = governService.setStatus(merchantNo, req.status(), req.remark(),
                 SecurityUtils.currentUserNo());
         auditLogPort.record("MERCHANT_STATUS", merchantNo, req.status() + "：" + req.remark());
@@ -140,10 +148,10 @@ public class OpsMerchantAuthController {
     }
 
     /** 认证标。只给正常经营中且毁约未达上限的商家 —— 它是平台的背书。 */
-    @PostMapping("/ops/merchants/{merchantNo}/verified")
+    @PostMapping("/ops/merchant/verified")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_VERIFY_GRANT + "')")
-    public MerchantGovernService.MerchantProfileVO setVerified(@PathVariable String merchantNo,
-                                                               @RequestBody VerifiedReq req) {
+    public MerchantGovernService.MerchantProfileVO setVerified(@Valid @RequestBody VerifiedReq req) {
+        String merchantNo = req.merchantNo();
         boolean v = Boolean.TRUE.equals(req.verified());
         var vo = governService.setVerified(merchantNo, v, SecurityUtils.currentUserNo());
         auditLogPort.record("MERCHANT_VERIFIED", merchantNo, v ? "授予认证标" : "撤销认证标");
@@ -165,10 +173,10 @@ public class OpsMerchantAuthController {
      * {@code BREACH} 累加毁约次数（报价卡上公示），{@code SUSPEND} 真的封店，
      * {@code STORE_OFFLINE} 真的把那家门店压到 SUSPENDED 并撤下货架（V96）。
      */
-    @PostMapping("/ops/merchants/{merchantNo}/violations")
+    @PostMapping("/ops/merchant/violations")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_BAN + "')")
-    public MerchantGovernService.ViolationVO recordViolation(@PathVariable String merchantNo,
-                                                             @RequestBody ViolationReq req) {
+    public MerchantGovernService.ViolationVO recordViolation(@Valid @RequestBody ViolationReq req) {
+        String merchantNo = req.merchantNo();
         var vo = governService.recordViolation(merchantNo, req.storeNo(), req.type(), req.action(),
                 req.detail(), SecurityUtils.currentUserNo());
         // 门店级处置是不可逆的状态变更，critical 留痕
@@ -180,10 +188,10 @@ public class OpsMerchantAuthController {
     }
 
     /** @param remark 处置说明。**封禁与冻结必填** —— 商家只看到「店没了」是不行的 */
-    public record StatusReq(String status, String remark) {
+    public record StatusReq(@NotBlank @Size(max = 64) String merchantNo, String status, String remark) {
     }
 
-    public record VerifiedReq(Boolean verified) {
+    public record VerifiedReq(@NotBlank @Size(max = 64) String merchantNo, Boolean verified) {
     }
 
     /**
@@ -191,7 +199,8 @@ public class OpsMerchantAuthController {
      * @param action  WARN / LIMIT / SUSPEND / STORE_OFFLINE
      * @param storeNo 门店级处置（STORE_OFFLINE）必填，其余动作必须为空
      */
-    public record ViolationReq(String type, String action, String detail, String storeNo) {
+    public record ViolationReq(@NotBlank @Size(max = 64) String merchantNo,
+                               String type, String action, String detail, String storeNo) {
     }
 
     // ---------------------------------------------------------------- 门面内容审核（P-10.1）
@@ -218,10 +227,10 @@ public class OpsMerchantAuthController {
     }
 
     /** 裁决。通过 → 内容这时才生效；驳回 → 必须写原因，它原样出现在商家 B 端。 */
-    @PostMapping("/ops/stores/audits/{auditNo}/decide")
+    @PostMapping("/ops/stores/audit/decide")
     @PreAuthorize("@perm.can('" + Perms.STORE_PAGE_AUDIT + "')")
-    public MerchantGovernService.StoreAuditVO decideStoreAudit(@PathVariable String auditNo,
-                                                               @RequestBody StoreAuditDecideReq req) {
+    public MerchantGovernService.StoreAuditVO decideStoreAudit(@Valid @RequestBody StoreAuditDecideReq req) {
+        String auditNo = req.auditNo();
         var port = approvals == null ? null : approvals.getIfAvailable();
         if (port != null && port.enabled(MerchantGovernService.STORE_SIGN_APPROVAL)) {
             // 接入审批后在这里直接裁决会绕过审批中心（T24）
@@ -235,6 +244,6 @@ public class OpsMerchantAuthController {
         return vo;
     }
 
-    public record StoreAuditDecideReq(Boolean pass, String reason) {
+    public record StoreAuditDecideReq(@NotBlank @Size(max = 64) String auditNo, Boolean pass, String reason) {
     }
 }

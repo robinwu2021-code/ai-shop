@@ -23,8 +23,9 @@
 
 /** [方法或 *, 路径正则, 权限码, 理由（只在不显然时写）] */
 export const RULES = [
-  ["GET", /^\/ops\/customers\/users(?:\/\{userNo\}\/stores)?$/, "customer:user:read"],
-  ["GET", /^\/ops\/customers\/operating-entities\/\{id\}$/, "merchant:merchant:read"],
+  // 单个编号走查询串（09 §0.6）：/ops/customers/user/stores?userNo=、/ops/customers/operating-entity?id=
+  ["GET", /^\/ops\/customers\/(?:users|user\/stores)$/, "customer:user:read"],
+  ["GET", /^\/ops\/customers\/operating-entity$/, "merchant:merchant:read"],
   // 连锁与品牌（n_base 四域 WP7，09 §7）：只读，与门店档案同一读码；单个连锁的编号走查询串
   ["GET", /^\/ops\/(?:chains|chain|chain\/stores|brands)$/, "merchant:merchant:read"],
   ["GET", /^\/ops\/customers\/members(?:\/\{personNo\})?$/, "member:member:read"],
@@ -107,7 +108,7 @@ export const RULES = [
   // 2026-10-18：与当前受保护接口逐项对齐；分操作权限用 / 标示，非运行时授权规则。
   ["GET", /^\/ops\/banned-word$/, "product:category:read"],
   ["POST", /^\/ops\/banned-word$/, "product:category:update"],
-  ["POST", /^\/ops\/banned-word\/\{id\}\/remove$/, "product:category:update"],
+  ["POST", /^\/ops\/banned-word\/remove$/, "product:category:update"],
   ["POST", /^\/ops\/inventory\/policy$/, "system:param:update"],
   ["POST", /^\/ops\/inventory\/repair-projection$/, "inventory:projection:repair"],
   ["POST", /^\/ops\/merchant\/\{entityNo\}\/nudge$/, "merchant:merchant:nudge"],
@@ -175,8 +176,9 @@ export const RULES = [
   // ── 商家治理 ───────────────────────────────────────────────────────────
   ["*", /^\/ops\/merchant\/apply/, "merchant:apply:audit"],
   // 封禁 / 归档 / 记违规 = 处置。**与只读档案分开是这次改造最主要的目的之一**
-  ["POST", /^\/ops\/merchants\/[^/]+\/(status|archive|unarchive|violations)$/, "merchant:merchant:ban"],
-  ["POST", /^\/ops\/merchants\/[^/]+\/verified$/, "merchant:verify:grant"],
+  // 单个主体的读写路径不带编号（09 §0.6）：主体号走查询串 / 请求体
+  ["POST", /^\/ops\/merchant\/(status|archive|unarchive|violations)$/, "merchant:merchant:ban"],
+  ["POST", /^\/ops\/merchant\/verified$/, "merchant:verify:grant"],
   // 资质授予：类目上挂着 required_code，授资质等于放行一整类商品的准入。
   // 读单独一个码 —— 商家档案页要显示「这家店有哪些资质」，看不代表能授。
   //
@@ -185,22 +187,22 @@ export const RULES = [
   // 第一版把两者归成同一个码，自检发现它**横跨 category:manage 与 merchant:audit
   // 两个粗码** —— 机械展开时会让只有其中一个粗码的角色白拿另一半，
   // 那正是这次改造要防的静默放宽。
-  ["GET", /^\/ops\/(merchants\/[^/]+\/)?qualifications/, "merchant:category:read"],
-  ["POST", /^\/ops\/merchants\/[^/]+\/qualification-creations$/, "merchant:category:grant"],
-  // 没有 GET /ops/merchants/{no}/auth-codes（只有 PUT）—— 写过一条，被死规则守卫抓出来了。
-  // `GET /ops/merchants/auth-codes` 是另一条路径（少一段），落在下面的档案只读上
-  ["*", /^\/ops\/(merchants\/[^/]+\/)?qualifications/, "merchant:category:grant"],
-  ["*", /^\/ops\/merchants\/[^/]+\/auth-codes/, "merchant:category:grant"],
+  ["GET", /^\/ops\/merchant\/qualifications$/, "merchant:category:read"],
+  ["POST", /^\/ops\/merchant\/(qualifications|qualification-creations)$/, "merchant:category:grant"],
+  // 没有 GET /ops/merchant/auth-codes（只有 PUT）—— 写过一条，被死规则守卫抓出来了。
+  // `GET /ops/merchants/auth-codes`（复数，发证可选项）是另一条路径，落在下面的档案只读上
+  ["PUT", /^\/ops\/merchant\/auth-codes$/, "merchant:category:grant"],
   // 资质码字典本身，与类目树同一个维护面（类目上挂 required_code，改哪个都影响准入）
   ["GET", /^\/ops\/auth-codes/, "product:category:read"],
   ["*", /^\/ops\/auth-codes/, "product:category:update"],
-  ["POST", /^\/ops\/qualifications\/[^/]+\/revoke$/, "merchant:category:grant"],
-  ["GET", /^\/ops\/merchants\/[^/]+\/store-modes$/, "merchant:mode:read"],
-  ["PUT", /^\/ops\/stores\/[^/]+\/business-mode$/, "merchant:mode:update",
+  ["POST", /^\/ops\/auth-code\/enabled$/, "product:category:update"],
+  ["POST", /^\/ops\/qualification\/revoke$/, "merchant:category:grant"],
+  ["GET", /^\/ops\/merchant\/store-modes$/, "merchant:mode:read"],
+  ["PUT", /^\/ops\/store\/business-mode$/, "merchant:mode:update",
     "现在挂在 settle:manage 下 —— 改门店经营模式根本不是结算"],
   // 资金路径（轴②：钱先进谁的账户）。与经营模式共用一组码 ——
   // 两者都决定钱怎么走，分成两套权限只会让配的人漏配其中一半
-  ["PUT", /^\/ops\/merchants\/[^/]+\/funds-mode$/, "merchant:mode:update"],
+  ["PUT", /^\/ops\/merchant\/funds-mode$/, "merchant:mode:update"],
   // 建平台自营商家（跳过进件与审核）。**单独一个码，且不配给任何角色** ——
   // 于是只有持 "*" 的 SUPER_ADMIN 能用。不复用 merchant:admission:update：
   // 那个码 BD 手里有，而「平台成为这批货的销售主体」不该由招商日常决定
@@ -214,7 +216,7 @@ export const RULES = [
   // 在运营端给主体开店。**两个码都放行** —— 自营与第三方两支只差订阅额度，
   // 而「开出来吃不吃额度」由主体的 self_operated 决定，不由调用者持哪个码决定。
   // 让权限码去决定业务语义，是同一个动作有两种结果的开始
-  ["POST", /^\/ops\/merchants\/[^/]+\/stores$/, "merchant:selfop:create"],
+  ["POST", /^\/ops\/merchant\/stores$/, "merchant:selfop:create"],
   // 进件看板与人工回查：与准入同一拨人在管（都决定这家店能不能真把生意做成），
   // 复用 merchant:admission:*，不新增权限码
   ["GET", /^\/ops\/onboarding$/, "merchant:admission:read"],
@@ -222,10 +224,9 @@ export const RULES = [
   ["POST", /^\/ops\/onboarding-documents\/recognize$/, "merchant:admission:update", "OR merchant:apply:onbehalf; independent PAY OPS document recognition"],
   ["POST", /^\/ops\/onboarding\/refresh$/, "merchant:admission:update"],
   // 店铺码印刷量登记：发码的与审店招的是同一拨 BD
-  ["POST", /^\/ops\/stores\/[^/]+\/qrcode\/print$/, "store:page:audit"],
+  ["POST", /^\/ops\/store\/qrcode\/print$/, "store:page:audit"],
   // 发码 / 换码 / 导出（V298 一店一码）。同上，不新增权限码
-  ["POST", /^\/ops\/stores\/[^/]+\/qrcode\/issue$/, "store:page:audit"],
-  ["POST", /^\/ops\/stores\/[^/]+\/qrcode\/reissue$/, "store:page:audit"],
+  ["POST", /^\/ops\/store\/qrcode\/(issue|reissue)$/, "store:page:audit"],
   ["GET", /^\/ops\/stores\/qrcodes\/export$/, "store:page:audit"],
   ["GET", /^\/ops\/merchants\/mode-risk$/, "merchant:mode:read"],
   // 自营应付账款。**制单与付款分权**：确认对账用 settle:execute，
@@ -293,6 +294,8 @@ export const RULES = [
   // 积分端策略（哪个端不发放/不核销、线下能不能抵）。挂在结算码下而不是营销码下：
   // 关掉一个端的发放，减少的是**平台对用户的负债**，那是资金决定不是活动决定
   ["GET", /^\/ops\/merchants/, "merchant:merchant:read"],
+  // 单个主体的档案、履约矩阵、人员（只读）：主体号走查询串
+  ["GET", /^\/ops\/merchant(\/(fulfillment|staff))?$/, "merchant:merchant:read"],
 
   // 店招公告审核。**后端其实有**，而 P-10.1 在三方对齐里被记成「后端零实现」——
   // 那份 review 这一条是错的，门店主页域里审核这两条一直在跑。
@@ -301,11 +304,11 @@ export const RULES = [
   // 拆出来会得到一个只有审核员用、且审核员必然同时持有的码 —— 那种码只增加配置负担。
   // 对比 `GET /ops/goods/audit-queue` 归 `product:sku:read`：商品池本身是个浏览场景，
   // 有人只看不审；店招待审队列没有这种角色。
-  ["*", /^\/ops\/stores\/audits/, "store:page:audit"],
+  ["*", /^\/ops\/stores\/audits?(\/|$)/, "store:page:audit"],
 
   // ── 门店档案（P-11.2.1，V96）────────────────────────────────────────────
   // 解除强制下线 = 处置动作的另一半，与压下（violations 里的 STORE_OFFLINE）同码
-  ["POST", /^\/ops\/stores\/[^/]+\/restore$/, "merchant:merchant:ban"],
+  ["POST", /^\/ops\/store\/restore$/, "merchant:merchant:ban"],
   // 门店状态三维拆分（TDD-门店状态三维拆分）：运营停业/恢复、关店同属处置动作，与强制下线同码
   ["POST", /^\/ops\/store\/(business-state|close)$/, "merchant:merchant:ban"],
   // 档案与经营数据挂商家治理的只读码：门店维度的端点按「这件事属于哪条业务线」归码，
@@ -313,9 +316,11 @@ export const RULES = [
   // store:page:audit 不能借 —— 那是店招审核动作的钥匙，塞进只读档案等于「能查店 = 能审店」。
   // 全量同步门店到 near-pay（Perms.MERCHANT_STORE_NEARPAY_SYNC）
   ["POST", /^\/ops\/stores\/nearpay-sync$/, "merchant:store:nearpay-sync"],
-  ["PUT", /^\/ops\/stores\/[^/]+\/basics$/, "store:page:audit"],
+  ["PUT", /^\/ops\/store\/basics$/, "store:page:audit"],
   // 必须排在 /ops/stores/audits 与 business-mode 之后：规则第一条命中生效
   ["GET", /^\/ops\/stores(\/|$)/, "merchant:merchant:read"],
+  // 单店档案与经营数据：门店号走查询串（09 §0.6）
+  ["GET", /^\/ops\/store(\/stats)?$/, "merchant:merchant:read"],
 
   // ── 增值包与门店额度（P-11.2.2~11.2.6，V150）────────────────────────────
   // 授予套餐 / 覆盖额度 = 处置面：决定一家商家能开几家店，与决定他能不能营业同一量级
@@ -641,6 +646,8 @@ export const RULES = [
   ["*", /^\/ops\/staffs\/\{staffNo\}\/api-keys(?:\/|$)/, "iam:staff:api-key-manage"],
   ["GET", /^\/ops\/staffs/, "iam:staff:read"],
   ["*", /^\/ops\/staffs/, "iam:staff:update"],
+  // 单个员工的启停 / 角色 / 数据域 / 免二次验证：员工号在请求体（09 §0.6）
+  ["POST", /^\/ops\/staff\/(enabled|roles|scope|second-factor-exempt)$/, "iam:staff:update"],
   ["GET", /^\/ops\/audit-log/, "iam:audit:read"],
 
   // 与 Controller 现有权限一致；电话策略读取另允许代申请，运行时复合授权保持不变。
@@ -651,7 +658,7 @@ export const RULES = [
 
   // ── 平台配置与主数据 ───────────────────────────────────────────────────
   ["GET", /^\/ops\/(industries|service-scopes)/, "system:industry:read"],
-  ["*", /^\/ops\/(industries|service-scopes)/, "system:industry:update",
+  ["*", /^\/ops\/(industries|service-scopes?)(\/|$)/, "system:industry:update",
     "改的是「哪些行业能开小微」，改错一批商家进件被拒 —— 与外观配置不是一回事"],
   ["GET", /^\/ops\/(appearance|rule-texts)/, "system:theme:read"],
   ["*", /^\/ops\/(appearance|rule-texts)/, "system:theme:update"],
@@ -686,7 +693,7 @@ export const RULES = [
   ["PUT", /^\/ops\/app-versions\//, "system:app-version:update"],
   // 接口资源：看用 param:read；停用与恢复用单独的 api-resource:update，只有超管（TDD-网关层与统一权限 §2.23）
   ["GET", /^\/ops\/api-resources/, "system:param:read"],
-  ["POST", /^\/ops\/api-resources\//, "system:api-resource:update"],
+  ["POST", /^\/ops\/api-resource\/(status|rule)$/, "system:api-resource:update"],
 
   // ── 会员与人档（P-13）──────────────────────────────────────────────────
   ["GET", /^\/ops\/members/, "member:member:read"],
@@ -701,7 +708,7 @@ export const RULES = [
   // ── 门店渠道锁（无菜单入口）─────────────────────────────────────────────
   // 锁一个渠道 = 让这家店在该渠道上立刻不可售。它与「改经营模式」同一量级，
   // 但不是同一件事：那个改的是钱怎么走，这个改的是还卖不卖
-  ["POST", /^\/ops\/stores\/[^/]+\/channels\/[^/]+\/(lock|unlock)$/, "merchant:channel:lock"],
+  ["POST", /^\/ops\/store\/channel\/(lock|unlock)$/, "merchant:channel:lock"],
 
 ];
 
@@ -719,14 +726,14 @@ export const NO_UI_PREFIXES = [
   "/ops/industries",              // 行业开关（能否开小微、是否强制积分）
   "/ops/service-scopes",          // 服务范围开关
   "/ops/notify-quota",            // 推送额度
-  "/ops/stores/{storeNo}/business-mode", // 经营模式切换
-  "/ops/merchants/{merchantNo}/store-modes",
+  "/ops/store/business-mode",     // 经营模式切换
+  "/ops/merchant/store-modes",
   // 资金路径（轴②：钱先进谁的账户）。与经营模式同一批人在配，共用同一组码 ——
   // 两者都决定钱怎么走，不该分成两套权限
-  "/ops/merchants/{merchantNo}/funds-mode",
+  "/ops/merchant/funds-mode",
   "/ops/merchants/mode-risk",
   // 门店渠道锁：后端能锁，ops-web 没有入口
-  "/ops/stores/{storeNo}/channels/{channel}/lock",
+  "/ops/store/channel/lock",
 ];
 
 /**

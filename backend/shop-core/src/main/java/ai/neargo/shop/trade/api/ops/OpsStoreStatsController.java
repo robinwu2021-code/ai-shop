@@ -13,7 +13,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import jakarta.validation.constraints.NotBlank;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -54,9 +55,9 @@ public class OpsStoreStatsController {
      * <p>待办只取**门店维度**三项（待发货/待自送/缺货）——
      * 核销与分拣是自提点维度且不限商家（B-6 的形状），摆进门店页会被读成「这家店的活」。
      */
-    @GetMapping("/ops/stores/{storeNo}/stats")
+    @GetMapping("/ops/store/stats")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_READ + "')")
-    public StoreStatsVO storeStats(@PathVariable String storeNo) {
+    public StoreStatsVO storeStats(@RequestParam @NotBlank String storeNo) {
         String entityNo = merchantPort.entityOfStores(List.of(storeNo)).get(storeNo);
         if (entityNo == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);

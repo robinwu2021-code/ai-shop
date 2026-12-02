@@ -95,7 +95,7 @@ class OpsPermConfigFlowTest {
                 """, String.class)).as("API-only 权限点不得自动扩大任何既有角色授权").isEmpty();
         Set<String> expected = new HashSet<>(all);
         expected.removeAll(unassignedPricing);
-        String body = mvc().perform(get("/ops/perm/roles/SUPER_ADMIN/points")
+        String body = mvc().perform(get("/ops/perm/role/points").param("roleCode", "SUPER_ADMIN")
                         .header("Authorization", "Bearer " + admin))
                 .andReturn().getResponse().getContentAsString();
         Set<String> actual = new HashSet<>();
@@ -211,10 +211,10 @@ class OpsPermConfigFlowTest {
              * 这两条要一起断言。只断言「没被踢」，把身份改回读会话快照也能过；
              * 只断言「权限变了」，把 revokeUser 加回来同样能过 —— 而那正是刚去掉的。
              */
-            mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
+            mvc().perform(post("/ops/staff/roles")
                             .header("Authorization", "Bearer " + admin)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"roles\":[\"FINANCE\"]}"))
+                            .content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"FINANCE\"]}"))
                     .andExpect(jsonPath("$.code").value(0));
 
             mvc().perform(get("/ops/auth/me").header("Authorization", "Bearer " + victim))
@@ -228,9 +228,9 @@ class OpsPermConfigFlowTest {
             assertThat(now).as("而财务该有的要有").contains("finance:payout:execute");
         } finally {
             // 还原放 finally：中间断言失败时不还原，会把后面所有用 goods 账号的用例一起带红
-            mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
+            mvc().perform(post("/ops/staff/roles")
                     .header("Authorization", "Bearer " + admin)
-                    .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"GOODS_OPS\"]}"));
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"GOODS_OPS\"]}"));
         }
     }
 
@@ -300,7 +300,7 @@ class OpsPermConfigFlowTest {
                 .andExpect(jsonPath("$.code").value(0));
 
         // 点了这个按钮才踢 —— 而且要告诉他踢了几个（一个人可能有多个标签页）
-        mvc().perform(post("/ops/perm/roles/" + roleCode + "/force-logout")
+        mvc().perform(post("/ops/perm/role/force-logout").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"roleCode\":\"" + roleCode + "\"}")
                         .header("Authorization", "Bearer " + admin))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.kicked").value(1));
@@ -313,7 +313,7 @@ class OpsPermConfigFlowTest {
     @DisplayName("★★ 角色码打错要报错，不能返回「踢了 0 个」—— 那会被当成「没人在线」")
     void forceLogoutRejectsUnknownRole() throws Exception {
         String admin = opsLogin("admin", "admin123");
-        mvc().perform(post("/ops/perm/roles/NO_SUCH_ROLE/force-logout")
+        mvc().perform(post("/ops/perm/role/force-logout").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"roleCode\":\"NO_SUCH_ROLE\"}")
                         .header("Authorization", "Bearer " + admin))
                 .andExpect(jsonPath("$.code").value(10404));
     }
@@ -349,10 +349,10 @@ class OpsPermConfigFlowTest {
     }
 
     private void grantPoints(String admin, String roleCode, String codes) throws Exception {
-        mvc().perform(post("/ops/perm/roles/" + roleCode + "/points")
+        mvc().perform(post("/ops/perm/role/points")
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"pointCodes\":[" + codes + "]}"))
+                        .content("{\"roleCode\":\"" + roleCode + "\",\"pointCodes\":[" + codes + "]}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
 
@@ -363,9 +363,9 @@ class OpsPermConfigFlowTest {
         String staffNo = staffNoOf(admin, "goods");
 
         Set<String> before = menuFunctions(opsLogin("goods", "goods123"));
-        mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
+        mvc().perform(post("/ops/staff/roles")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"FINANCE\"]}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"FINANCE\"]}"))
                 .andExpect(jsonPath("$.code").value(0));
         Set<String> after = menuFunctions(opsLogin("goods", "goods123"));
 
@@ -376,9 +376,9 @@ class OpsPermConfigFlowTest {
         assertThat(after).isNotEqualTo(before);
 
         // 还原：整套跑在同一份 H2 上，不还原会污染后面用 goods 账号的用例
-        mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
+        mvc().perform(post("/ops/staff/roles")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"GOODS_OPS\"]}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"GOODS_OPS\"]}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
 
@@ -451,9 +451,9 @@ class OpsPermConfigFlowTest {
         assertThat(before.size()).as("前置条件：商家域应当有多个菜单点").isGreaterThan(2);
         List<String> otherBefore = pointOrder("OPS_ORDER");
 
-        mvc().perform(post("/ops/perm/points/" + before.get(0) + "/move")
+        mvc().perform(post("/ops/perm/point/move")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"direction\":\"DOWN\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"pointCode\":\"" + before.get(0) + "\",\"direction\":\"DOWN\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         List<String> after = pointOrder("OPS_MERCHANT");
@@ -463,9 +463,9 @@ class OpsPermConfigFlowTest {
         assertThat(pointOrder("OPS_ORDER")).as("别的分区不该被牵动").isEqualTo(otherBefore);
 
         // 还原：整套共享一份库，不还原会让后面依赖顺序的用例莫名其妙
-        mvc().perform(post("/ops/perm/points/" + before.get(0) + "/move")
+        mvc().perform(post("/ops/perm/point/move")
                 .header("Authorization", "Bearer " + admin)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"direction\":\"UP\"}"));
+                .contentType(MediaType.APPLICATION_JSON).content("{\"pointCode\":\"" + before.get(0) + "\",\"direction\":\"UP\"}"));
         assertThat(pointOrder("OPS_MERCHANT")).isEqualTo(before);
     }
 
@@ -552,10 +552,10 @@ class OpsPermConfigFlowTest {
 
         for (String[] c : new String[][]{{before.get(0), "UP"},
                                          {before.get(before.size() - 1), "DOWN"}}) {
-            mvc().perform(post("/ops/perm/points/" + c[0] + "/move")
+            mvc().perform(post("/ops/perm/point/move")
                             .header("Authorization", "Bearer " + admin)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"direction\":\"%s\"}".formatted(c[1])))
+                            .content("{\"pointCode\":\"" + c[0] + "\",\"direction\":\"%s\"}".formatted(c[1])))
                     // 「已经到头了」不是错误：做成报错只会让人以为自己点坏了什么
                     .andExpect(jsonPath("$.code").value(0));
         }
@@ -568,9 +568,9 @@ class OpsPermConfigFlowTest {
         String admin = opsLogin("admin", "admin123");
         List<String> before = pointOrder("OPS_MERCHANT");
         try {
-            mvc().perform(post("/ops/perm/points/" + before.get(0) + "/move")
+            mvc().perform(post("/ops/perm/point/move")
                     .header("Authorization", "Bearer " + admin)
-                    .contentType(MediaType.APPLICATION_JSON).content("{\"direction\":\"DOWN\"}"));
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"pointCode\":\"" + before.get(0) + "\",\"direction\":\"DOWN\"}"));
 
             String body = mvc().perform(get("/ops/menu").header("Authorization", "Bearer " + admin))
                     .andReturn().getResponse().getContentAsString();
@@ -584,9 +584,9 @@ class OpsPermConfigFlowTest {
                             + "不然就是菜单还在读某个缓存")
                     .isLessThan(fromApi.indexOf(before.get(0)));
         } finally {
-            mvc().perform(post("/ops/perm/points/" + before.get(0) + "/move")
+            mvc().perform(post("/ops/perm/point/move")
                     .header("Authorization", "Bearer " + admin)
-                    .contentType(MediaType.APPLICATION_JSON).content("{\"direction\":\"UP\"}"));
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"pointCode\":\"" + before.get(0) + "\",\"direction\":\"UP\"}"));
         }
         assertThat(pointOrder("OPS_MERCHANT")).isEqualTo(before);
     }
@@ -678,8 +678,8 @@ class OpsPermConfigFlowTest {
         String admin = opsLogin("admin", "admin123");
         String staffNo = staffNoOf(admin, "techops");
         try {
-            call("/ops/staffs/" + staffNo + "/roles", admin,
-                    "{\"roles\":[\"TECH_OPS\",\"RISK\"]}", 0);
+            call("/ops/staff/roles", admin,
+                    "{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"TECH_OPS\",\"RISK\"]}", 0);
             Set<String> perms = permsOf(opsLogin("techops", "techops123"));
             assertThat(perms)
                     .as("**库早就支持多角色**（sys_role_member 唯一键含 role_code、"
@@ -687,7 +687,7 @@ class OpsPermConfigFlowTest {
                     .contains("iam:audit:read")      // 来自 TECH_OPS
                     .contains("order:order:read");   // 来自 RISK
         } finally {
-            call("/ops/staffs/" + staffNo + "/roles", admin, "{\"roles\":[\"TECH_OPS\"]}", 0);
+            call("/ops/staff/roles", admin, "{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"TECH_OPS\"]}", 0);
         }
     }
 
@@ -700,7 +700,7 @@ class OpsPermConfigFlowTest {
          * 单角色版靠「不能改自己」挡住了这件事，改成多角色时最容易漏掉它。
          * 降权是自己倒霉，提权是所有人的事 —— 两者不对称。
          */
-        call("/ops/staffs/" + self + "/roles", admin, "{\"roles\":[\"SUPER_ADMIN\"]}", 10420);
+        call("/ops/staff/roles", admin, "{\"staffNo\":\"" + self + "\",\"roles\":[\"SUPER_ADMIN\"]}", 10420);
     }
 
     @Test
@@ -768,8 +768,8 @@ class OpsPermConfigFlowTest {
                         + "WHERE subject_no = ? AND role_code = 'TECH_OPS' AND deleted = 0",
                 Long.class, staffNo);
         try {
-            call("/ops/staffs/" + staffNo + "/roles", admin,
-                    "{\"roles\":[\"TECH_OPS\",\"RISK\"]}", 0);
+            call("/ops/staff/roles", admin,
+                    "{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"TECH_OPS\",\"RISK\"]}", 0);
             Long after = jdbc.queryForObject(
                     "SELECT granted_at FROM sys_role_member "
                             + "WHERE subject_no = ? AND role_code = 'TECH_OPS' AND deleted = 0",
@@ -778,7 +778,7 @@ class OpsPermConfigFlowTest {
                     .as("清空重插会把「这个角色是三个月前谁给的」改成「今天我给的」")
                     .isEqualTo(before);
         } finally {
-            call("/ops/staffs/" + staffNo + "/roles", admin, "{\"roles\":[\"TECH_OPS\"]}", 0);
+            call("/ops/staff/roles", admin, "{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"TECH_OPS\"]}", 0);
         }
     }
 
@@ -794,16 +794,16 @@ class OpsPermConfigFlowTest {
                     "{\"roleCode\":\"" + code + "\",\"name\":\"临时角色\"}", 0);
             // 勾一个带 order:view 的功能点
             String pc = pointWithPerm(admin, "order:order:read");
-            call("/ops/perm/roles/" + code + "/points", admin,
-                    "{\"pointCodes\":[\"" + pc + "\"]}", 0);
+            call("/ops/perm/role/points", admin,
+                    "{\"roleCode\":\"" + code + "\",\"pointCodes\":[\"" + pc + "\"]}", 0);
 
             // 授予 techops（他本来没有 order:view）
             String staffNo = staffNoOf(admin, "techops");
             assertThat(permsOf(opsLogin("techops", "techops123"))).doesNotContain("order:order:read");
-            mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
+            mvc().perform(post("/ops/staff/roles")
                             .header("Authorization", "Bearer " + admin)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"roles\":[\"" + code + "\"]}"))
+                            .content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"" + code + "\"]}"))
                     .andExpect(jsonPath("$.code").value(0));
 
             assertThat(permsOf(opsLogin("techops", "techops123")))
@@ -812,10 +812,10 @@ class OpsPermConfigFlowTest {
                     .contains("order:order:read");
         } finally {
             String staffNo = staffNoOf(admin, "techops");
-            mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
+            mvc().perform(post("/ops/staff/roles")
                     .header("Authorization", "Bearer " + admin)
-                    .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"TECH_OPS\"]}"));
-            call("/ops/perm/roles/" + code + "/delete", admin, "{}", 0);
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"TECH_OPS\"]}"));
+            call("/ops/perm/role/delete", admin, "{\"roleCode\":\"" + code + "\"}", 0);
         }
     }
 
@@ -828,8 +828,8 @@ class OpsPermConfigFlowTest {
          * 库里存的是 Perms.ROLE_PERMS 的键（历史遗留的三个异名同义之一），
          * ops-web 那侧才翻译成 MERCHANT_BD。第一次写这条断言时用错了，得到 10404。
          */
-        call("/ops/perm/roles/BD/points", admin, "{\"pointCodes\":[]}", 10440);
-        call("/ops/perm/roles/BD/delete", admin, "{}", 10440);
+        call("/ops/perm/role/points", admin, "{\"roleCode\":\"BD\",\"pointCodes\":[]}", 10440);
+        call("/ops/perm/role/delete", admin, "{\"roleCode\":\"BD\"}", 10440);
     }
 
     @Test
@@ -842,17 +842,17 @@ class OpsPermConfigFlowTest {
             call("/ops/perm/roles", admin,
                     "{\"roleCode\":\"" + code + "\",\"name\":\"占用中\"}", 0);
             String pc = pointWithPerm(admin, "order:order:read");
-            call("/ops/perm/roles/" + code + "/points", admin,
-                    "{\"pointCodes\":[\"" + pc + "\"]}", 0);
-            mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
+            call("/ops/perm/role/points", admin,
+                    "{\"roleCode\":\"" + code + "\",\"pointCodes\":[\"" + pc + "\"]}", 0);
+            mvc().perform(post("/ops/staff/roles")
                     .header("Authorization", "Bearer " + admin)
-                    .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"" + code + "\"]}"));
-            call("/ops/perm/roles/" + code + "/delete", admin, "{}", 10441);
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"" + code + "\"]}"));
+            call("/ops/perm/role/delete", admin, "{\"roleCode\":\"" + code + "\"}", 10441);
         } finally {
-            mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
+            mvc().perform(post("/ops/staff/roles")
                     .header("Authorization", "Bearer " + admin)
-                    .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"TECH_OPS\"]}"));
-            call("/ops/perm/roles/" + code + "/delete", admin, "{}", 0);
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"TECH_OPS\"]}"));
+            call("/ops/perm/role/delete", admin, "{\"roleCode\":\"" + code + "\"}", 0);
         }
     }
 
@@ -880,7 +880,7 @@ class OpsPermConfigFlowTest {
 
     /** 某角色在库里被授予的全部功能点，映射回后端权限码 */
     private Set<String> permCodesOf(String adminToken, String role) throws Exception {
-        String pts = mvc().perform(get("/ops/perm/roles/" + role + "/points")
+        String pts = mvc().perform(get("/ops/perm/role/points").param("roleCode", role)
                         .header("Authorization", "Bearer " + adminToken))
                 .andReturn().getResponse().getContentAsString();
         Set<String> codes = new HashSet<>();

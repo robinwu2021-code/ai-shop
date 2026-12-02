@@ -65,7 +65,7 @@ class OpsMerchantStaffViewTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"loginPhone\":\"18700270111\",\"displayName\":\"小周\"}"));
 
-        String body = mvc().perform(get("/ops/merchants/" + merchantNo + "/staff")
+        String body = mvc().perform(get("/ops/merchant/staff").param("merchantNo", merchantNo)
                         .header("Authorization", "Bearer " + admin))
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
@@ -96,10 +96,10 @@ class OpsMerchantStaffViewTest {
          *
          * 这条断言防的是<b>以后有人顺手加一个写端点</b>：加了它就变红。
          */
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/staff")
+        mvc().perform(post("/ops/merchant/staff")
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"mchAccountNo\":\"X\",\"role\":\"MANAGER\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"mchAccountNo\":\"X\",\"role\":\"MANAGER\"}"))
                 .andExpect(result -> assertThat(result.getResponse().getStatus())
                         .as("这条路径上不该有写端点")
                         .isIn(404, 405));
@@ -112,7 +112,7 @@ class OpsMerchantStaffViewTest {
         // finance 只管钱，不该顺带拿到全平台商家的员工名单
         String finance = opsLogin("finance", "finance123");
 
-        mvc().perform(get("/ops/merchants/" + merchantNo + "/staff")
+        mvc().perform(get("/ops/merchant/staff").param("merchantNo", merchantNo)
                         .header("Authorization", "Bearer " + finance))
                 .andExpect(jsonPath("$.code").value(10403));
     }

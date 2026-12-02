@@ -12,7 +12,9 @@ import ai.neargo.shop.platform.dto.OpsVOs.LoginResultVO;
 import ai.neargo.shop.platform.dto.OpsVOs.MerchantApplyVO;
 import ai.neargo.shop.platform.dto.OpsVOs.StaffVO;
 import ai.neargo.shop.platform.OpsService.CreatedStaffVO;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -182,20 +184,20 @@ public class OpsPlatformController {
      * 启停员工。停用会**立刻踢掉在线会话** —— 只改库里的状态，
      * 已经登录的人在 token 过期前照常操作，而按下停用的那个人以为生效了。
      */
-    @PostMapping("/ops/staffs/{staffNo}/enabled")
+    @PostMapping("/ops/staff/enabled")
     @PreAuthorize("@perm.can('" + Perms.IAM_STAFF_UPDATE + "')")
-    public StaffVO setStaffEnabled(@PathVariable String staffNo, @RequestBody EnabledReq req) {
-        return opsService.setStaffEnabled(staffNo, Boolean.TRUE.equals(req.enabled()));
+    public StaffVO setStaffEnabled(@Valid @RequestBody StaffEnabledReq req) {
+        return opsService.setStaffEnabled(req.staffNo(), Boolean.TRUE.equals(req.enabled()));
     }
 
     /**
      * 免二次验证白名单。第二因子整体开着（生产只能开着）时，勾了的账号只凭密码登录。
      * 理由必填、不能给自己勾，变更与每次免验证登录都进审计。
      */
-    @PostMapping("/ops/staffs/{staffNo}/second-factor-exempt")
+    @PostMapping("/ops/staff/second-factor-exempt")
     @PreAuthorize("@perm.can('" + Perms.IAM_STAFF_UPDATE + "')")
-    public StaffVO setStaffSecondFactorExempt(@PathVariable String staffNo, @RequestBody SecondFactorExemptReq req) {
-        return opsService.setStaffSecondFactorExempt(staffNo, Boolean.TRUE.equals(req.exempt()), req.reason());
+    public StaffVO setStaffSecondFactorExempt(@Valid @RequestBody SecondFactorExemptReq req) {
+        return opsService.setStaffSecondFactorExempt(req.staffNo(), Boolean.TRUE.equals(req.exempt()), req.reason());
     }
 
     /**
@@ -216,10 +218,10 @@ public class OpsPlatformController {
      * <p>角色码必须在库里真实存在，否则这个账号 perms 为空 ——
      * 能登录、导航全空、看不出原因。
      */
-    @PostMapping("/ops/staffs/{staffNo}/roles")
+    @PostMapping("/ops/staff/roles")
     @PreAuthorize("@perm.can('" + Perms.IAM_STAFF_UPDATE + "')")
-    public StaffVO setStaffRoles(@PathVariable String staffNo, @RequestBody RolesReq req) {
-        return opsService.setStaffRoles(staffNo, req.roles());
+    public StaffVO setStaffRoles(@Valid @RequestBody RolesReq req) {
+        return opsService.setStaffRoles(req.staffNo(), req.roles());
     }
 
     /** 改自己的密码。首登被 mustChangePassword 卡住时也走这条。 */
@@ -242,23 +244,23 @@ public class OpsPlatformController {
      * <p>写路径**刻意不受数据域约束**（§5 T2）：越权由 {@code @PreAuthorize} +
      * Service 内归属校验挡。写路径也走数据域会把「处置域外主体」变成静默失败。
      */
-    @PostMapping("/ops/staffs/{staffNo}/scope")
+    @PostMapping("/ops/staff/scope")
     @PreAuthorize("@perm.can('" + Perms.IAM_STAFF_UPDATE + "')")
-    public StaffVO setStaffScope(@PathVariable String staffNo, @RequestBody ScopeReq req) {
-        return opsService.setStaffScope(staffNo, req.merchantNo(), req.communityNo(), req.pickupNo());
+    public StaffVO setStaffScope(@Valid @RequestBody ScopeReq req) {
+        return opsService.setStaffScope(req.staffNo(), req.merchantNo(), req.communityNo(), req.pickupNo());
     }
 
     public record CreateStaffReq(String username, String realName, java.util.List<String> roles) {
     }
 
-    public record RolesReq(java.util.List<String> roles) {
+    public record RolesReq(@NotBlank @Size(max = 64) String staffNo, java.util.List<String> roles) {
     }
 
     public record ChangePasswordReq(String oldPassword, String newPassword) {
     }
 
 
-    public record ScopeReq(String merchantNo, String communityNo, String pickupNo) {
+    public record ScopeReq(@NotBlank @Size(max = 64) String staffNo, String merchantNo, String communityNo, String pickupNo) {
     }
 
     @GetMapping("/ops/audit-log")
@@ -382,10 +384,11 @@ public class OpsPlatformController {
      * <p>一期自营模式关掉了 PLATFORM（没有虚拟商品/卡券/自营快递品支撑它）。
      * 拿到 EDI 切平台模式时在这里打开，不用改代码、不用发版 —— 这正是这个开关存在的理由。
      */
-    @PostMapping("/ops/service-scopes/{scope}/enabled")
+    @PostMapping("/ops/service-scope/enabled")
     @PreAuthorize("@perm.can('" + Perms.SYSTEM_INDUSTRY_UPDATE + "')")
     public List<ai.neargo.shop.platform.ServiceScopeAdminService.ServiceScopeVO> setServiceScopeEnabled(
-            @PathVariable String scope, @RequestBody ScopeEnabledReq req) {
+            @Valid @RequestBody ScopeEnabledReq req) {
+        String scope = req.scope();
         var vos = serviceScopeAdminService.setEnabled(scope, Boolean.TRUE.equals(req.enabled()), req.reason());
         opsService.audit("SERVICE_SCOPE_ENABLED", scope, req.enabled() + "｜原因：" + req.reason());
         return vos;
@@ -395,10 +398,13 @@ public class OpsPlatformController {
     }
 
     /** @param reason 必填 —— 关掉一档等于把一类商家挡在门外 */
-    public record ScopeEnabledReq(Boolean enabled, String reason) {
+    public record ScopeEnabledReq(@NotBlank String scope, Boolean enabled, String reason) {
     }
 
-    public record SecondFactorExemptReq(Boolean exempt, String reason) {
+    public record SecondFactorExemptReq(@NotBlank @Size(max = 64) String staffNo, Boolean exempt, String reason) {
+    }
+
+    public record StaffEnabledReq(@NotBlank @Size(max = 64) String staffNo, Boolean enabled) {
     }
 
     public record EnabledReq(Boolean enabled) {

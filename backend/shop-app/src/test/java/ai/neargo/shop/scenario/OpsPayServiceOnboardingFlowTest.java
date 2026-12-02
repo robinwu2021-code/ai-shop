@@ -45,8 +45,8 @@ class OpsPayServiceOnboardingFlowTest {
                         "username", username, "realName", "进件看板域测试", "roles", List.of("FINANCE")))))
                 .andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString()).get("data");
         String staff = created.get("staff").get("staffNo").asString();
-        mvc.perform(post("/ops/staffs/" + staff + "/scope").header("Authorization", "Bearer " + admin)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"merchantNo\":\"M0001\"}"))
+        mvc.perform(post("/ops/staff/scope").header("Authorization", "Bearer " + admin)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staff + "\",\"merchantNo\":\"M0001\"}"))
                 .andExpect(jsonPath("$.code").value(0));
         String token = TestLogin.operator(mvc, json, username, created.get("initialPassword").asString());
         clearInvocations(pay);

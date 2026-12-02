@@ -31,7 +31,7 @@ class OpsStoreBasicsControllerTest {
     @Test void renamesAndSetsSlugUnderOwningEntityThenSyncs() {
         var s = new MchStore(); s.setStoreNo("S1"); s.setEntityNo("E1"); s.setName("ume 早餐店");
         when(stores.selectOne(any())).thenReturn(s);
-        controller.update("S1", new OpsStoreBasicsController.BasicsReq("ume早餐店", "ume-breakfast", "迁移店名"));
+        controller.update(new OpsStoreBasicsController.BasicsReq("S1", "ume早餐店", "ume-breakfast", "迁移店名"));
         verify(admin).rename("E1", "S1", "ume早餐店", null);
         verify(admin).setSlug("E1", "S1", "ume-breakfast");
         verify(sync).publishAll(List.of("S1"));
@@ -39,10 +39,10 @@ class OpsStoreBasicsControllerTest {
     }
 
     @Test void unknownStoreOrEmptyChangeIsRejected() {
-        assertThrows(BizException.class, () -> controller.update("X", new OpsStoreBasicsController.BasicsReq("n", null, "r")));
+        assertThrows(BizException.class, () -> controller.update(new OpsStoreBasicsController.BasicsReq("X", "n", null, "r")));
         var s = new MchStore(); s.setStoreNo("S1"); s.setEntityNo("E1");
         when(stores.selectOne(any())).thenReturn(s);
-        assertThrows(BizException.class, () -> controller.update("S1", new OpsStoreBasicsController.BasicsReq(" ", null, "r")));
+        assertThrows(BizException.class, () -> controller.update(new OpsStoreBasicsController.BasicsReq("S1", " ", null, "r")));
         verifyNoInteractions(admin);
     }
 }

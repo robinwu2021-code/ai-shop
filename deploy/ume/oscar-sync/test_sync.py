@@ -56,8 +56,8 @@ def healthy_shop():
         '/ops/customers/users': {'page': page({'userNo': 'U1'}), 'total': 1},
         '/ops/merchants': page({'merchantNo': 'M_NEW', 'name': '創勢', 'status': 'ACTIVE'},
                                {'merchantNo': 'MT', 'name': 'TEST ONLY 創勢'}),
-        '/ops/customers/users/U1/stores': [{'storeNo': 'ST1', 'entityNo': 'M_NEW'}],
-        '/ops/merchants/M_NEW/qualifications': [],
+        '/ops/customers/user/stores': [{'storeNo': 'ST1', 'entityNo': 'M_NEW'}],
+        '/ops/merchant/qualifications': [],
         '/ops/stores': page({'storeNo': 'ST1', 'name': 'ume 早餐店', 'merchantNo': 'M_NEW'}),
     }
 
@@ -244,7 +244,7 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(v['O3:BIZ_LICENSE'], sync.BLOCKED)
         self.assertEqual(posted, [])
         t = dict(TARGET, qualifications=[{'qualType': 'BIZ_LICENSE', 'qualName': '營業登記', 'qualNumber': '12345678'}])
-        v, _, posted = run_apply(healthy_shop(), healthy_pay(), {'/ops/merchants/M_NEW/qualification-creations': {'qualNo': 'Q1'}}, t)
+        v, _, posted = run_apply(healthy_shop(), healthy_pay(), {'/ops/merchant/qualification-creations': {'qualNo': 'Q1'}}, t)
         self.assertEqual(v['O3:BIZ_LICENSE'], sync.APPLIED)
 
 

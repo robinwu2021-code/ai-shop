@@ -128,11 +128,11 @@ class OpsDataScopeFlowTest {
         String admin = TestLogin.admin(mvc(), json);
         var scoped = staffWithScope(admin, "ds-fulfillment", "BD", "M0001", null, null);
 
-        mvc().perform(get("/ops/merchants/M0001/fulfillment")
+        mvc().perform(get("/ops/merchant/fulfillment").param("merchantNo", "M0001")
                         .header("Authorization", "Bearer " + scoped.token()))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data").isNotEmpty());
-        mvc().perform(get("/ops/merchants/M0002/fulfillment")
+        mvc().perform(get("/ops/merchant/fulfillment").param("merchantNo", "M0002")
                         .header("Authorization", "Bearer " + scoped.token()))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data").isEmpty());
@@ -583,10 +583,10 @@ class OpsDataScopeFlowTest {
 
         // 而且**根本不让配**：存下来的后果是配置页显示「已限定」、实际全量
         String adminNo = staffNoOf(admin, "admin");
-        mvc().perform(post("/ops/staffs/" + adminNo + "/scope")
+        mvc().perform(post("/ops/staff/scope")
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"merchantNo\":\"M0001\"}"))
+                        .content("{\"staffNo\":\"" + adminNo + "\",\"merchantNo\":\"M0001\"}"))
                 .andExpect(jsonPath("$.code").value(
                         ai.neargo.shop.common.ErrorCode.STAFF_SCOPE_ON_FULL_ACCESS.code()));
 
@@ -931,10 +931,10 @@ class OpsDataScopeFlowTest {
         JsonNode created = json.readTree(body).get("data");
         String staffNo = created.get("staff").get("staffNo").asString();
         String password = created.get("initialPassword").asString();
-        mvc().perform(post("/ops/staffs/" + staffNo + "/scope")
+        mvc().perform(post("/ops/staff/scope")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{" + field("merchantNo", merchantNo) + ","
+                        .content("{\"staffNo\":\"" + staffNo + "\"," + field("merchantNo", merchantNo) + ","
                                 + field("communityNo", communityNo) + ","
                                 + field("pickupNo", pickupNo) + "}"))
                 .andExpect(jsonPath("$.code").value(0));

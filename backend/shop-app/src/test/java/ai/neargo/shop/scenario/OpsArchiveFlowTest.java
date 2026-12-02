@@ -112,7 +112,7 @@ class OpsArchiveFlowTest {
         mvc().perform(post("/ops/coupons/CP-NOT-EXIST/archive")
                         .header("Authorization", "Bearer " + ops))
                 .andExpect(jsonPath("$.code").value(10404));
-        mvc().perform(post("/ops/merchants/M-NOT-EXIST/archive")
+        mvc().perform(post("/ops/merchant/archive").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"merchantNo\":\"M-NOT-EXIST\"}")
                         .header("Authorization", "Bearer " + ops))
                 .andExpect(jsonPath("$.code").value(10404));
     }
@@ -146,9 +146,9 @@ class OpsArchiveFlowTest {
         mvc().perform(post("/ops/pickups/PP0001/unarchive").header("Authorization", "Bearer " + ops))
                 .andExpect(jsonPath("$.code").value(0));
 
-        mvc().perform(post("/ops/merchants/M0001/archive").header("Authorization", "Bearer " + ops))
+        mvc().perform(post("/ops/merchant/archive").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"merchantNo\":\"M0001\"}").header("Authorization", "Bearer " + ops))
                 .andExpect(jsonPath("$.code").value(0));
-        mvc().perform(post("/ops/merchants/M0001/unarchive").header("Authorization", "Bearer " + ops))
+        mvc().perform(post("/ops/merchant/unarchive").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"merchantNo\":\"M0001\"}").header("Authorization", "Bearer " + ops))
                 .andExpect(jsonPath("$.code").value(0));
 
         /*

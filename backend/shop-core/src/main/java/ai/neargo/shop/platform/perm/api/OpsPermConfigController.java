@@ -4,12 +4,14 @@ import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.platform.perm.PermConfigService;
 import ai.neargo.shop.platform.perm.PermConfigService.MenuFunctionVO;
 import ai.neargo.shop.platform.perm.PermConfigService.RoleVO;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import ai.neargo.shop.auth.SecurityUtils;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -62,9 +64,9 @@ public class OpsPermConfigController {
         return permConfigService.roles(end);
     }
 
-    @GetMapping("/ops/perm/roles/{roleCode}/points")
+    @GetMapping("/ops/perm/role/points")
     @PreAuthorize("@perm.can('" + Perms.IAM_ROLE_READ + "')")
-    public List<String> rolePoints(@PathVariable String roleCode) {
+    public List<String> rolePoints(@RequestParam @NotBlank String roleCode) {
         return permConfigService.rolePoints(roleCode);
     }
 
@@ -91,17 +93,17 @@ public class OpsPermConfigController {
      * <p>挂 {@code IAM_ROLE_GRANT}：能配权限的人才该动菜单结构。
      * 排序影响**所有人**看到的菜单，不是个人偏好。
      */
-    @PostMapping("/ops/perm/functions/{functionCode}/move")
+    @PostMapping("/ops/perm/function/move")
     @PreAuthorize("@perm.can('" + Perms.IAM_ROLE_GRANT + "')")
-    public void moveFunction(@PathVariable String functionCode, @RequestBody MoveReq req) {
-        permConfigService.moveFunction(functionCode, req.direction(), SecurityUtils.currentUserNo());
+    public void moveFunction(@Valid @RequestBody FunctionMoveReq req) {
+        permConfigService.moveFunction(req.functionCode(), req.direction(), SecurityUtils.currentUserNo());
     }
 
     /** 功能点（菜单叶子 / 页面 tab）上移 / 下移。 */
-    @PostMapping("/ops/perm/points/{pointCode}/move")
+    @PostMapping("/ops/perm/point/move")
     @PreAuthorize("@perm.can('" + Perms.IAM_ROLE_GRANT + "')")
-    public void movePoint(@PathVariable String pointCode, @RequestBody MoveReq req) {
-        permConfigService.movePoint(pointCode, req.direction(), SecurityUtils.currentUserNo());
+    public void movePoint(@Valid @RequestBody PointMoveReq req) {
+        permConfigService.movePoint(req.pointCode(), req.direction(), SecurityUtils.currentUserNo());
     }
 
     /**
@@ -128,14 +130,23 @@ public class OpsPermConfigController {
     public record ReorderPointsReq(String functionCode, List<String> codes) {
     }
 
-    public record MoveReq(PermConfigService.MoveDirection direction) {
+    public record FunctionMoveReq(@NotBlank String functionCode,
+                                  PermConfigService.MoveDirection direction) {
+    }
+
+    public record PointMoveReq(@NotBlank String pointCode,
+                               PermConfigService.MoveDirection direction) {
+    }
+
+    /** 只带角色码的写请求体（路径不放编号，09-API设计 §0.6）。 */
+    public record RoleCodeReq(@NotBlank @Size(max = 64) String roleCode) {
     }
 
     /** 设置角色的功能点（整体替换）。**预置角色拒绝修改**。 */
-    @PostMapping("/ops/perm/roles/{roleCode}/points")
+    @PostMapping("/ops/perm/role/points")
     @PreAuthorize("@perm.can('" + Perms.IAM_ROLE_GRANT + "')")
-    public RoleVO setRolePoints(@PathVariable String roleCode, @RequestBody PointsReq req) {
-        return permConfigService.setRolePoints(roleCode, req.pointCodes(),
+    public RoleVO setRolePoints(@Valid @RequestBody PointsReq req) {
+        return permConfigService.setRolePoints(req.roleCode(), req.pointCodes(),
                 SecurityUtils.currentUserNo());
     }
 
@@ -148,11 +159,11 @@ public class OpsPermConfigController {
      *
      * <p>用 {@code iam:role:grant}：能改这个角色权限的人，才有资格把它的成员踢下线。
      */
-    @PostMapping("/ops/perm/roles/{roleCode}/force-logout")
+    @PostMapping("/ops/perm/role/force-logout")
     @PreAuthorize("@perm.can('" + Perms.IAM_ROLE_GRANT + "')")
-    public ForceLogoutVO forceLogout(@PathVariable String roleCode) {
+    public ForceLogoutVO forceLogout(@Valid @RequestBody RoleCodeReq req) {
         return new ForceLogoutVO(
-                permConfigService.forceLogoutRole(roleCode, SecurityUtils.currentUserNo()));
+                permConfigService.forceLogoutRole(req.roleCode(), SecurityUtils.currentUserNo()));
     }
 
     /** @param kicked 实际踢掉的会话数 —— 一个人可能有多个设备/标签页 */
@@ -161,25 +172,24 @@ public class OpsPermConfigController {
 
     /** 删除自定义角色。预置角色、以及**还有人在用的**都拒绝。 */
     /** 改角色展示名。**只改名不改码** —— 码是授权的键，改了等于换一个角色。 */
-    @PostMapping("/ops/perm/roles/{roleCode}/rename")
+    @PostMapping("/ops/perm/role/rename")
     @PreAuthorize("@perm.can('" + Perms.IAM_ROLE_GRANT + "')")
-    public PermConfigService.RoleVO renameRole(@PathVariable String roleCode,
-                                               @RequestBody RenameReq req) {
-        return permConfigService.renameRole(roleCode, req.name(), SecurityUtils.currentUserNo());
+    public PermConfigService.RoleVO renameRole(@Valid @RequestBody RenameReq req) {
+        return permConfigService.renameRole(req.roleCode(), req.name(), SecurityUtils.currentUserNo());
     }
 
-    @PostMapping("/ops/perm/roles/{roleCode}/delete")
+    @PostMapping("/ops/perm/role/delete")
     @PreAuthorize("@perm.can('" + Perms.IAM_ROLE_GRANT + "')")
-    public void deleteRole(@PathVariable String roleCode) {
-        permConfigService.deleteRole(roleCode, SecurityUtils.currentUserNo());
+    public void deleteRole(@Valid @RequestBody RoleCodeReq req) {
+        permConfigService.deleteRole(req.roleCode(), SecurityUtils.currentUserNo());
     }
 
-    public record RenameReq(String name) {
+    public record RenameReq(@NotBlank @Size(max = 64) String roleCode, String name) {
     }
 
     public record CreateRoleReq(String roleCode, String name) {
     }
 
-    public record PointsReq(List<String> pointCodes) {
+    public record PointsReq(@NotBlank @Size(max = 64) String roleCode, List<String> pointCodes) {
     }
 }

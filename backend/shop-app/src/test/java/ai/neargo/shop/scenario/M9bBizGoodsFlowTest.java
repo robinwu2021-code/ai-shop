@@ -196,10 +196,10 @@ class M9bBizGoodsFlowTest {
         // CAT110 蔬菜要 FRESH_VEG，先把码授了，否则卡在上架准入而不是本条要测的东西
         String merchantNo = merchantNoOf(token);
         mvc().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .put("/ops/merchants/" + merchantNo + "/auth-codes")
+                        .put("/ops/merchant/auth-codes")
                         .header("Authorization", "Bearer " + opsLogin("bd", "bd123"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"codes\":[\"FRESH_VEG\"],\"reason\":\"已核验\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"codes\":[\"FRESH_VEG\"],\"reason\":\"已核验\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         String body = mvc().perform(post("/biz/goods/save").header("Authorization", "Bearer " + token)

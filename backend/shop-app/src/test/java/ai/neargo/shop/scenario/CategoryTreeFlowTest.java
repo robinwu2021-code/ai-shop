@@ -474,10 +474,10 @@ class CategoryTreeFlowTest {
 
         String bd = opsLogin("bd", "bd123");
         mvc().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .put("/ops/merchants/" + merchantNo + "/auth-codes")
+                        .put("/ops/merchant/auth-codes")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"codes\":[\"FRESH_VEG\"],\"reason\":\"已核验食品经营许可证\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"codes\":[\"FRESH_VEG\"],\"reason\":\"已核验食品经营许可证\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         mvc().perform(post("/biz/goods/" + goodsNo + "/toggle")
@@ -546,10 +546,10 @@ class CategoryTreeFlowTest {
     private String grantCodes(String opsToken, String merchantNo, String codesJson, String reason)
             throws Exception {
         return mvc().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .put("/ops/merchants/" + merchantNo + "/auth-codes")
+                        .put("/ops/merchant/auth-codes")
                         .header("Authorization", "Bearer " + opsToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"codes\":" + codesJson + ",\"reason\":\"" + reason + "\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"codes\":" + codesJson + ",\"reason\":\"" + reason + "\"}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
     }
@@ -575,10 +575,10 @@ class CategoryTreeFlowTest {
         String bd = opsLogin("bd", "bd123");
 
         String body = mvc().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .put("/ops/merchants/" + merchantNo + "/auth-codes")
+                        .put("/ops/merchant/auth-codes")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"codes\":[],\"reason\":\"停一停\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"codes\":[],\"reason\":\"停一停\"}"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(body).get("code").asInt()).isNotEqualTo(0);
     }
@@ -591,10 +591,10 @@ class CategoryTreeFlowTest {
         String bd = opsLogin("bd", "bd123");
 
         String body = mvc().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .put("/ops/merchants/" + merchantNo + "/auth-codes")
+                        .put("/ops/merchant/auth-codes")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"codes\":[\"FRESH_VEG\"],\"reason\":\"  \"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"codes\":[\"FRESH_VEG\"],\"reason\":\"  \"}"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(body).get("code").asInt()).isNotEqualTo(0);
     }
@@ -631,14 +631,14 @@ class CategoryTreeFlowTest {
         String merchantNo = merchantNoOf(token);
         String bd = opsLogin("bd", "bd123");
 
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/violations")
+        mvc().perform(post("/ops/merchant/violations")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"BREACH\",\"action\":\"SUSPEND\","
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"type\":\"BREACH\",\"action\":\"SUSPEND\","
                                 + "\"detail\":\"成团后跑单，订单 SO123，聊天记录已存档\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
-        String body = mvc().perform(get("/ops/merchants/" + merchantNo)
+        String body = mvc().perform(get("/ops/merchant").param("merchantNo", merchantNo)
                         .header("Authorization", "Bearer " + bd))
                 .andReturn().getResponse().getContentAsString();
         JsonNode m = json.readTree(body).get("data");
@@ -654,10 +654,10 @@ class CategoryTreeFlowTest {
         String merchantNo = merchantNoOf(token);
         String bd = opsLogin("bd", "bd123");
 
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/violations")
+        mvc().perform(post("/ops/merchant/violations")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"SERVICE\",\"action\":\"WARN\",\"detail\":\"  \"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"type\":\"SERVICE\",\"action\":\"WARN\",\"detail\":\"  \"}"))
                 .andExpect(jsonPath("$.code").value(10400));
     }
 
@@ -669,20 +669,20 @@ class CategoryTreeFlowTest {
         String bd = opsLogin("bd", "bd123");
 
         // 正常经营时可以授标
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/verified")
+        mvc().perform(post("/ops/merchant/verified")
                         .header("Authorization", "Bearer " + bd)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"verified\":true}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"merchantNo\":\"" + merchantNo + "\",\"verified\":true}"))
                 .andExpect(jsonPath("$.data.verified").value(true));
 
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/status")
+        mvc().perform(post("/ops/merchant/status")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"SUSPENDED\",\"remark\":\"售假处罚\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"status\":\"SUSPENDED\",\"remark\":\"售假处罚\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/verified")
+        mvc().perform(post("/ops/merchant/verified")
                         .header("Authorization", "Bearer " + bd)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"verified\":true}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"merchantNo\":\"" + merchantNo + "\",\"verified\":true}"))
                 .andExpect(jsonPath("$.code").value(10409));
     }
 
@@ -693,10 +693,10 @@ class CategoryTreeFlowTest {
         String merchantNo = merchantNoOf(token);
         String bd = opsLogin("bd", "bd123");
 
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/status")
+        mvc().perform(post("/ops/merchant/status")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"SUSPENDED\",\"remark\":\"\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"status\":\"SUSPENDED\",\"remark\":\"\"}"))
                 .andExpect(jsonPath("$.code").value(10400));
     }
 
@@ -707,14 +707,14 @@ class CategoryTreeFlowTest {
         String merchantNo = merchantNoOf(token);
         String bd = opsLogin("bd", "bd123");
 
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/status")
+        mvc().perform(post("/ops/merchant/status")
                 .header("Authorization", "Bearer " + bd)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"SUSPENDED\",\"remark\":\"售假\"}"));
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/status")
+                .content("{\"merchantNo\":\"" + merchantNo + "\",\"status\":\"SUSPENDED\",\"remark\":\"售假\"}"));
+        mvc().perform(post("/ops/merchant/status")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"FROZEN\",\"remark\":\"再冻一下\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"status\":\"FROZEN\",\"remark\":\"再冻一下\"}"))
                 .andExpect(jsonPath("$.code").value(20004));
     }
 
@@ -725,7 +725,7 @@ class CategoryTreeFlowTest {
         String merchantNo = merchantNoOf(token);
         String bd = opsLogin("bd", "bd123");
 
-        String body = mvc().perform(get("/ops/merchants/" + merchantNo)
+        String body = mvc().perform(get("/ops/merchant").param("merchantNo", merchantNo)
                         .header("Authorization", "Bearer " + bd))
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).doesNotContain("13900000000").contains("139****0000");
@@ -791,9 +791,9 @@ class CategoryTreeFlowTest {
 
         String bd = opsLogin("bd", "bd123");
         String auditNo = pendingAuditOf(bd, merchantNo);
-        mvc().perform(post("/ops/stores/audits/" + auditNo + "/decide")
+        mvc().perform(post("/ops/stores/audit/decide")
                         .header("Authorization", "Bearer " + bd)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"pass\":true}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"auditNo\":\"" + auditNo + "\",\"pass\":true}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         mvc().perform(get("/biz/store").header("Authorization", "Bearer " + token))
@@ -809,22 +809,22 @@ class CategoryTreeFlowTest {
 
         String bd = opsLogin("bd", "bd123");
         String auditNo = pendingAuditOf(bd, merchantNo);
-        mvc().perform(post("/ops/stores/audits/" + auditNo + "/decide")
+        mvc().perform(post("/ops/stores/audit/decide")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"pass\":false,\"reason\":\"  \"}"))
+                        .content("{\"auditNo\":\"" + auditNo + "\",\"pass\":false,\"reason\":\"  \"}"))
                 .andExpect(jsonPath("$.code").value(10400));
 
         // 裁完是终态，不能再裁一次（同一条公告不该有两个结论）
-        mvc().perform(post("/ops/stores/audits/" + auditNo + "/decide")
+        mvc().perform(post("/ops/stores/audit/decide")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"pass\":false,\"reason\":\"违反广告法极限词\"}"))
+                        .content("{\"auditNo\":\"" + auditNo + "\",\"pass\":false,\"reason\":\"违反广告法极限词\"}"))
                 .andExpect(jsonPath("$.code").value(0));
-        mvc().perform(post("/ops/stores/audits/" + auditNo + "/decide")
+        mvc().perform(post("/ops/stores/audit/decide")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"pass\":true}"))
+                        .content("{\"auditNo\":\"" + auditNo + "\",\"pass\":true}"))
                 .andExpect(jsonPath("$.code").value(10409));
     }
 

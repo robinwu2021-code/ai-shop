@@ -127,18 +127,18 @@ class OpsSecondFactorExemptFlowTest {
     void requiresStaffUpdatePermission() throws Exception {
         secondFactor("off");
         String support = token(login("support", "support123"));
-        String body = mvc.perform(post("/ops/staffs/" + staffNo + "/second-factor-exempt")
+        String body = mvc.perform(post("/ops/staff/second-factor-exempt")
                         .header("Authorization", "Bearer " + support)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"exempt\":true,\"reason\":\"x\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"exempt\":true,\"reason\":\"x\"}"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(body).get("code").asInt()).isEqualTo(ErrorCode.FORBIDDEN.code());
     }
 
     private JsonNode exempt(String target, boolean on, String reason) throws Exception {
-        String body = mvc.perform(post("/ops/staffs/" + target + "/second-factor-exempt")
+        String body = mvc.perform(post("/ops/staff/second-factor-exempt")
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("exempt", on, "reason", reason))))
+                        .content(json.writeValueAsString(Map.of("staffNo", target, "exempt", on, "reason", reason))))
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(body);
     }

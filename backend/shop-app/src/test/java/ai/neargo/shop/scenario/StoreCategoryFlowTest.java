@@ -239,10 +239,10 @@ class StoreCategoryFlowTest {
         // 运营在「类目授权」里授码 —— 这就是「增加 / 放行」的那一下，带 reason 留痕
         String bd = opsLogin("bd", "bd123");
         mvc().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .put("/ops/merchants/" + merchantNoOf(token) + "/auth-codes")
+                        .put("/ops/merchant/auth-codes")
                         .header("Authorization", "Bearer " + bd)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"codes\":[\"FRESH_VEG\"],\"reason\":\"已核验食品经营许可证\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNoOf(token) + "\",\"codes\":[\"FRESH_VEG\"],\"reason\":\"已核验食品经营许可证\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
         assertThat(codeOf(replace(token, storeNo,

@@ -7,7 +7,9 @@ import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import jakarta.validation.constraints.NotBlank;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Profile("ops")
 @RestController
+@Validated
 public class OpsMerchantStaffController {
 
     private final MerchantStaffService staffService;
@@ -43,9 +46,9 @@ public class OpsMerchantStaffController {
      * 「看得到这家商家」和「看得到这家商家有哪些人」是同一件事的粗细两档，
      * 为它单开一个码只会让权限表多一行没人配的东西。
      */
-    @GetMapping("/ops/merchants/{merchantNo}/staff")
+    @GetMapping("/ops/merchant/staff")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_READ + "')")
-    public List<StaffVO> staff(@PathVariable String merchantNo) {
+    public List<StaffVO> staff(@RequestParam @NotBlank String merchantNo) {
         return staffService.list(merchantNo);
     }
 }

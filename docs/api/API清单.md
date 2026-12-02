@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1280 个接口**：后端已实现 1031（81%）· 前端在调 1097
+**合计 1280 个接口**：后端已实现 1035（81%）· 前端在调 1100
 
 ---
 
@@ -1235,7 +1235,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **632** 个接口 ｜ 后端已实现 **485**（77%）｜ 前端在调 **451**
+共 **632** 个接口 ｜ 后端已实现 **489**（77%）｜ 前端在调 **454**
 
 ### aftersale（5）
 
@@ -1322,7 +1322,7 @@
 | POST | `/ops/communities/{no}/region` | 把社区挂到行政区划下（ADR-013） | — | `Community` | — | ⬜ | ✅ |
 | POST | `/ops/communities/{no}/unarchive` | unarchiveCommunity | — | `Community` | — | ⬜ | ✅ |
 | GET | `/ops/communities/applies` | 提报队列 | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/communities/applies/{applyNo}/decide` | 裁决 | — | `CommunityApply` | — | ✅ | ✅ |
+| POST | `/ops/communities/apply/decide` | 裁决 | — | `CommunityApply` | — | ✅ | ✅ |
 | POST | `/ops/communities/buildings` | 建一栋楼 | — | `Community` | — | ✅ | ✅ |
 | GET | `/ops/communities/duplicates` | duplicateCommunities | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/communities/merge` | 合并：把 fromNo 并进 intoNo | — | `Community` | — | ✅ | ✅ |
@@ -1375,8 +1375,8 @@
 | GET | `/ops/chains` | 连锁列表（替代已退役的 `/ops/customers/chains`） */ | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/customers/members` | platformMembers | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/customers/members/{personNo}` | platformMember | — | `object` | — | ✅ | ⬜ |
+| GET | `/ops/customers/user/stores` | customerRegistrationStores | — | `数组` | — | ✅ | ✅ |
 | GET | `/ops/customers/users` | customerRegistrations | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/customers/users/{userNo}/stores` | customerRegistrationStores | — | `数组` | — | ✅ | ⬜ |
 
 ### dashboard（12）
 
@@ -1557,24 +1557,24 @@
 | GET | `/ops/audit-log` | 审计日志（P-1.1.4） | — | `object` | — | ✅ | ⬜ |
 | PUT | `/ops/biz-role/points` | 整体替换一个预置 B 端角色的权限码（`PUT /ops/biz-role/points`） | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/biz-roles` | 平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`） | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/perm/function/move` | 菜单调序：同级内上移/下移 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/perm/functions` | 功能与功能点全集 —— 权限树的数据源 | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/perm/functions/{functionCode}/move` | 菜单调序：同级内上移/下移 | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/perm/functions/reorder` | 整段重排（拖动用）：传该父级下的**完整顺序** | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/perm/points/{pointCode}/move` | movePermPoint | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/perm/point/move` | movePermPoint | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/perm/points/reorder` | reorderPermPoints | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/perm/role/delete` | 删角色 | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/perm/role/force-logout` | **强制该角色的成员重新登录**（紧急撤回） | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/perm/role/points` | 某个角色已勾的功能点码 | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/perm/role/points` | 改角色的功能点 | — | `RoleDef` | — | ✅ | ✅ |
+| POST | `/ops/perm/role/rename` | 改角色展示名 | — | `RoleDef` | — | ✅ | ✅ |
 | GET | `/ops/perm/roles` | listRoles | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/perm/roles` | createRole | — | `RoleDef` | — | ✅ | ✅ |
-| POST | `/ops/perm/roles/{roleCode}/delete` | 删角色 | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/perm/roles/{roleCode}/force-logout` | **强制该角色的成员重新登录**（紧急撤回） | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/perm/roles/{roleCode}/points` | 某个角色已勾的功能点码 | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/perm/roles/{roleCode}/points` | 改角色的功能点 | — | `RoleDef` | — | ✅ | ✅ |
-| POST | `/ops/perm/roles/{roleCode}/rename` | 改角色展示名 | — | `RoleDef` | — | ✅ | ✅ |
+| POST | `/ops/staff/enabled` | 停用/启用（软删除语义，不删账号 —— 审计要能追溯到人） | — | `Staff` | — | ✅ | ⬜ |
+| POST | `/ops/staff/roles` | 改角色（**多角色**） | — | `Staff` | — | ✅ | ⬜ |
+| POST | `/ops/staff/scope` | 数据域授权（P-1.1.3） | — | `Staff` | — | ✅ | ⬜ |
+| POST | `/ops/staff/second-factor-exempt` | 免二次验证白名单（`POST /ops/staff/second-factor-exempt`） | — | `Staff` | — | ✅ | ⬜ |
 | GET | `/ops/staffs` | listStaffs | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/staffs` | 新建员工 | — | `CreatedStaff` | — | ✅ | ⬜ |
-| POST | `/ops/staffs/{no}/enabled` | 停用/启用（软删除语义，不删账号 —— 审计要能追溯到人） | — | `Staff` | — | ⬜ | ⬜ |
-| POST | `/ops/staffs/{no}/roles` | 改角色（**多角色**） | — | `Staff` | — | ⬜ | ⬜ |
-| POST | `/ops/staffs/{no}/scope` | 数据域授权（P-1.1.3） | — | `Staff` | — | ⬜ | ⬜ |
-| POST | `/ops/staffs/{no}/second-factor-exempt` | 免二次验证白名单（`POST /ops/staffs/{staffNo}/second-factor-exempt`） | — | `Staff` | — | ⬜ | ⬜ |
 | GET | `/ops/staffs/me/api-keys` | 查询本人的 API 密钥元数据 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/staffs/me/api-keys` | 绑定本机生成的密钥摘要 | `RegisterOpsApiKey` | `MyOpsApiKey` | — | ✅ | ✅ |
 | POST | `/ops/staffs/me/api-keys/{keyNo}/revoke` | 撤销本人持有的 API 密钥 | — | `object` | — | ✅ | ⬜ |
@@ -1679,6 +1679,7 @@
 | PUT | `/ops/admission/pay-quotas/{merchantNo}` | 设置收款额度上限 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/admission/policies` | 三档准入策略 | — | `数组` | — | ✅ | ✅ |
 | PUT | `/ops/admission/policies/{legalForm}` | updateAdmissionPolicy | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/merchant` | getMerchant | — | `Merchant` | — | ✅ | ✅ |
 | GET | `/ops/merchant-plan-purchases/{e}` | Authorized operator page; orderNo cursor, limit1..100. No legacy100-row fallback. */ | — | `数组` | — | ⬜ | ⬜ |
 | GET | `/ops/merchant-plan-purchases/{e}/{o}` | entityPlanPurchase | — | `EntityPlanPurchase` | — | ⬜ | ⬜ |
 | POST | `/ops/merchant-plan-purchases/{e}/{o}/cancel` | cancelEntityPlanPurchase | — | `EntityPlanPurchase` | — | ⬜ | ⬜ |
@@ -1709,22 +1710,21 @@
 | POST | `/ops/merchant/apply/{applyNo}/accept` | 受理：告诉商家「有人在看了」 | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/merchant/apply/{applyNo}/audit` | 审核 | — | `MerchantApply` | — | ✅ | ✅ |
 | GET | `/ops/merchant/apply/search` | 入驻申请检索 | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/merchant/archive` | archiveMerchant | — | `Merchant` | — | ✅ | ✅ |
+| PUT | `/ops/merchant/auth-codes` | 全量覆盖经营授权码 | — | `AuthCodeSetResult` | — | ✅ | ✅ |
 | GET | `/ops/merchant/chain` | 商家链条画像（M1）：一家一行，建品 → 提审 → 上架 → 建账 → 首次进货 → 持续记账 | — | `数组` | — | ✅ | ✅ |
+| GET | `/ops/merchant/fulfillment` | 商家履约配置（方案 v4，**只读**）：门店 × 送货方式矩阵 | — | `数组` | — | ✅ | ✅ |
+| PUT | `/ops/merchant/funds-mode` | 改资金路径 | — | `Merchant` | — | ✅ | ✅ |
+| GET | `/ops/merchant/qualifications` | 某商家已登记的资质 | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/merchant/qualifications` | 登记或更新 | — | `Qualification` | — | ✅ | ✅ |
+| GET | `/ops/merchant/staff` | 这家商家的员工与门店授权（**只读**） | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/merchant/status` | 审核推进 | — | `Merchant` | — | ✅ | ✅ |
+| GET | `/ops/merchant/store-modes` | storeModes | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/merchant/stores` | 给**平台自营主体**再开一家门店 | — | `SelfOperatedStore` | — | ✅ | ✅ |
+| POST | `/ops/merchant/unarchive` | unarchiveMerchant | — | `Merchant` | — | ✅ | ✅ |
+| POST | `/ops/merchant/verified` | 认证标授予/撤销（P-11.1.2） | — | `Merchant` | — | ✅ | ✅ |
+| POST | `/ops/merchant/violations` | 记一条违规并执行处置 | — | `Violation` | — | ✅ | ✅ |
 | GET | `/ops/merchants` | listMerchants | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/merchants/{merchantNo}` | getMerchant | — | `Merchant` | — | ✅ | ✅ |
-| POST | `/ops/merchants/{merchantNo}/archive` | archiveMerchant | — | `Merchant` | — | ✅ | ✅ |
-| PUT | `/ops/merchants/{merchantNo}/auth-codes` | 全量覆盖经营授权码 | — | `AuthCodeSetResult` | — | ✅ | ✅ |
-| GET | `/ops/merchants/{merchantNo}/fulfillment` | 商家履约配置（方案 v4，**只读**）：门店 × 送货方式矩阵 | — | `数组` | — | ✅ | ✅ |
-| PUT | `/ops/merchants/{merchantNo}/funds-mode` | 改资金路径 | — | `Merchant` | — | ✅ | ✅ |
-| GET | `/ops/merchants/{merchantNo}/qualifications` | 某商家已登记的资质 | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/merchants/{merchantNo}/qualifications` | 登记或更新 | — | `Qualification` | — | ✅ | ✅ |
-| GET | `/ops/merchants/{merchantNo}/staff` | 这家商家的员工与门店授权（**只读**） | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/merchants/{merchantNo}/status` | 审核推进 | — | `Merchant` | — | ✅ | ✅ |
-| GET | `/ops/merchants/{merchantNo}/store-modes` | storeModes | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/merchants/{merchantNo}/stores` | 给**平台自营主体**再开一家门店 | — | `SelfOperatedStore` | — | ✅ | ✅ |
-| POST | `/ops/merchants/{merchantNo}/unarchive` | unarchiveMerchant | — | `Merchant` | — | ✅ | ✅ |
-| POST | `/ops/merchants/{merchantNo}/verified` | 认证标授予/撤销（P-11.1.2） | — | `Merchant` | — | ✅ | ✅ |
-| POST | `/ops/merchants/{merchantNo}/violations` | 记一条违规并执行处置 | — | `Violation` | — | ✅ | ✅ |
 | GET | `/ops/merchants/admissions` | System-region admission list, trimmed by existing application/self-operation permissions. */ | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/merchants/apply-on-behalf` | **代商家提交入驻申请**（三期） | — | `ApplyOnBehalfResult` | — | ✅ | ✅ |
 | GET | `/ops/merchants/apply-on-behalf/context` | 当前登录环境统一配置的入驻地区与电话策略 | — | `object` | — | ✅ | ✅ |
@@ -1740,10 +1740,10 @@
 | GET | `/ops/payment-onboardings` | 按可见主体分页读取 NearPay 已存进件事实，不向通道回查 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/plan-defs` | 档位定义 | — | `数组` | — | ✅ | ✅ |
 | PUT | `/ops/plan-defs/{planCode}` | 改档位定义 | — | `PlanDef` | — | ✅ | ✅ |
-| POST | `/ops/qualifications/{qualNo}/revoke` | 撤销 | — | `Qualification` | — | ✅ | ✅ |
-| PUT | `/ops/stores/{storeNo}/business-mode` | 改门店经营模式 | — | `StoreMode` | — | ✅ | ✅ |
-| POST | `/ops/stores/{storeNo}/channels/{channel}/lock` | lockChannel | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/stores/{storeNo}/channels/{channel}/unlock` | unlockChannel | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/qualification/revoke` | 撤销 | — | `Qualification` | — | ✅ | ✅ |
+| PUT | `/ops/store/business-mode` | 改门店经营模式 | — | `StoreMode` | — | ✅ | ✅ |
+| POST | `/ops/store/channel/lock` | lockChannel | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/store/channel/unlock` | unlockChannel | — | `object` | — | ✅ | ✅ |
 
 ### message（37）
 
@@ -1859,7 +1859,7 @@
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/ops/banned-word` | 平台禁售词（商品①） | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/banned-word` | addBannedWord | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/banned-word/{id}/remove` | removeBannedWord | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/banned-word/remove` | removeBannedWord | — | `数组` | — | ✅ | ✅ |
 | GET | `/ops/categories` | 类目树：一次给全量（三级树总量有限，前端自己组树比逐层拉更快） | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/categories` | 新建 / 改类目 | — | `Category` | — | ✅ | ✅ |
 | POST | `/ops/categories/{no}/archive` | 有子类目或有在售商品的类目不能归档 —— 归档后 C 端类目树会断枝 | — | `Category` | — | ⬜ | ✅ |
@@ -1934,21 +1934,21 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/ops/store` | 门店档案详情：门面 + 配送规则 + 经营模式 + 收款商户号 | — | `StoreGovernDetail` | — | ✅ | ✅ |
 | POST | `/ops/store/business-state` | 运营让门店停业 / 恢复营业（`POST /ops/store/business-state`，门店号在请求体里（09 §0.6 路径不带编号）），必须写原因 | — | `StoreGovern` | — | ✅ | ✅ |
 | POST | `/ops/store/close` | 关店（`POST /ops/store/close`，门店号在请求体里），终态，门店号不复用 | — | `StoreGovern` | — | ✅ | ✅ |
+| POST | `/ops/store/qrcode/issue` | 给这家门店发码 | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/store/qrcode/print` | 登记一次店铺码印刷量（线下事实，系统无从自动知道） | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/store/qrcode/reissue` | <b>换码：旧码当场失效</b>，已经贴在店里的物料全部变成死链 | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/store/restore` | 解除门店强制下线，恢复被平台压下的货架行 | — | `StoreGovern` | — | ✅ | ✅ |
+| GET | `/ops/store/stats` | 门店经营状况：今日/本月订单与 GMV，外加待发货/待自送/缺货三项待办堆积 | — | `StoreStats` | — | ✅ | ✅ |
 | GET | `/ops/stores` | 跨主体门店检索 | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/stores/{merchantNo}/qrcode/issue` | 给这家门店发码 | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/stores/{merchantNo}/qrcode/print` | 登记一次店铺码印刷量（线下事实，系统无从自动知道） | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/stores/{merchantNo}/qrcode/reissue` | <b>换码：旧码当场失效</b>，已经贴在店里的物料全部变成死链 | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/stores/{storeNo}` | 门店档案详情：门面 + 配送规则 + 经营模式 + 收款商户号 | — | `StoreGovernDetail` | — | ✅ | ✅ |
 | GET | `/ops/stores/{storeNo}/operational-review` | Read explicit store operating admission; historic unsubmitted review stays null. */ | — | `StoreOperationalReview` | — | ✅ | ✅ |
 | POST | `/ops/stores/{storeNo}/operational-review/decide` | Decide explicit operating admission with the existing application audit authority. */ | — | `StoreOperationalReview` | — | ✅ | ✅ |
 | POST | `/ops/stores/{storeNo}/operational-review/submit` | Submit this store for operating admission without changing legal or payment review. */ | — | `StoreOperationalReview` | — | ✅ | ✅ |
-| POST | `/ops/stores/{storeNo}/restore` | 解除门店强制下线，恢复被平台压下的货架行 | — | `StoreGovern` | — | ✅ | ✅ |
-| GET | `/ops/stores/{storeNo}/stats` | 门店经营状况：今日/本月订单与 GMV，外加待发货/待自送/缺货三项待办堆积 | — | `StoreStats` | — | ✅ | ✅ |
 | GET | `/ops/stores/acquisition` | 获客漏斗「扫码 → 进店 → 首次归因 → 首单」，按**主体**聚合（P-10.1.4） | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/stores/audit/decide` | 审核裁决（P-10.1.2） | — | `StorePageAudit` | — | ✅ | ✅ |
 | GET | `/ops/stores/audits` | listStoreAudits | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/stores/audits/{auditNo}/decide` | 审核裁决（P-10.1.2） | — | `StorePageAudit` | — | ✅ | ✅ |
 | GET | `/ops/stores/qrcodes` | 店铺码（P-10.1.3），供 BD 批量导出去印刷 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/stores/qrcodes/export` | 导出用：列表那几列 + <b>可直接印的码图</b> | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/stores/templates` | listStoreTemplates | — | `数组` | — | ⬜ | ✅ |
@@ -1959,17 +1959,17 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/ops/api-resource/rule` | 在库里调整一条本系统入口的权限规则，返回改后的那一行 | — | `ApiResource` | — | ✅ | ✅ |
+| POST | `/ops/api-resource/status` | 停用或恢复一条链接，返回改后的那一行 | — | `ApiResource` | — | ✅ | ✅ |
 | GET | `/ops/api-resources` | 分页列表 | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/api-resources/{id}/rule` | 在库里调整一条本系统入口的权限规则，返回改后的那一行 | — | `ApiResource` | — | ✅ | ✅ |
-| POST | `/ops/api-resources/{id}/status` | 停用或恢复一条链接，返回改后的那一行 | — | `ApiResource` | — | ✅ | ✅ |
 | GET | `/ops/api-resources/summary` | 各类条数，以及当前部署的提前判权档位与转发开关 */ | — | `ApiResourceSummary` | — | ✅ | ✅ |
 | GET | `/ops/app-versions` | 每个平台一行，没配过的也列出来（revision=0） */ | — | `数组` | — | ✅ | ✅ |
 | PUT | `/ops/app-versions/{appCode}/{platform}` | 改一行 | — | `AppVersionPolicy` | — | ✅ | ✅ |
 | GET | `/ops/appearance` | getAppearance | — | `AppearanceConfig` | — | ✅ | ✅ |
 | POST | `/ops/appearance` | 皮肤下发（P-17.1.1 / C-TH-05） | — | `AppearanceConfig` | — | ✅ | ✅ |
+| POST | `/ops/auth-code/enabled` | 启停 | — | `AuthCodeAdmin` | — | ✅ | ✅ |
 | GET | `/ops/auth-codes` | <b>全量，含停用</b>，带商家数与类目引用数 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/auth-codes` | 新建或更新 | — | `AuthCodeAdmin` | — | ✅ | ✅ |
-| POST | `/ops/auth-codes/{code}/enabled` | 启停 | — | `AuthCodeAdmin` | — | ✅ | ✅ |
 | GET | `/ops/feature-flags` | listFeatureFlags | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/feature-flags/{key}` | 开关与灰度（P-17.1.5） | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/industries` | listIndustries | — | `数组` | — | ✅ | ✅ |
@@ -1991,8 +1991,8 @@
 | GET | `/ops/media/stores` | 门店占用 | — | `数组` | — | ✅ | ✅ |
 | GET | `/ops/rule-texts` | getRuleTexts | — | `RuleTexts` | — | ✅ | ✅ |
 | POST | `/ops/rule-texts` | 规则文案（P-17.1.4） | — | `RuleTexts` | — | ✅ | ✅ |
+| POST | `/ops/service-scope/enabled` | 开关某一档，返回最新的三档全量 | — | `数组` | — | ✅ | ✅ |
 | GET | `/ops/service-scopes` | listServiceScopes | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/service-scopes/{scope}/enabled` | 开关某一档，返回最新的三档全量 | — | `数组` | — | ✅ | ✅ |
 | GET | `/ops/store-industries` | 门店行业配置全量，含停用项 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/store-industries` | expectedVersion=null 新建 | — | `StoreIndustry` | — | ✅ | ✅ |
 | GET | `/ops/test-identities` | listTestIdentities | — | `TestIdentityList` | — | ✅ | ✅ |

@@ -7,11 +7,12 @@ import ai.neargo.shop.merchant.service.MerchantGovernService.QualificationVO;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,9 +41,9 @@ public class OpsQualificationController {
         this.auditLogPort = auditLogPort;
     }
 
-    @GetMapping("/ops/merchants/{merchantNo}/qualifications")
+    @GetMapping("/ops/merchant/qualifications")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_CATEGORY_READ + "')")
-    public List<QualificationVO> list(@PathVariable String merchantNo) {
+    public List<QualificationVO> list(@RequestParam @NotBlank String merchantNo) {
         return governService.qualifications(merchantNo);
     }
 
@@ -50,9 +51,10 @@ public class OpsQualificationController {
      * 登记或更新一条资质。{@code expireAt} 留空表示**长期有效**——
      * 与「已过期」是两回事，扫描任务不会碰它。
      */
-    @PostMapping("/ops/merchants/{merchantNo}/qualifications")
+    @PostMapping("/ops/merchant/qualifications")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_CATEGORY_GRANT + "')")
-    public QualificationVO save(@PathVariable String merchantNo, @RequestBody SaveReq req) {
+    public QualificationVO save(@Valid @RequestBody SaveReq req) {
+        String merchantNo = req.merchantNo();
         String operator = SecurityUtils.currentUserNo();
         QualificationVO vo = governService.saveQualification(merchantNo,
                 new MerchantGovernService.SaveQualificationCommand(req.qualNo(), req.qualType(),
@@ -66,9 +68,10 @@ public class OpsQualificationController {
     /**
      * 只新建：同类型已有有效资质返回冲突，不覆盖（迁移脚本「先查、零条才建」用这个，不用上面的登记或更新）。
      */
-    @PostMapping("/ops/merchants/{merchantNo}/qualification-creations")
+    @PostMapping("/ops/merchant/qualification-creations")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_CATEGORY_GRANT + "')")
-    public QualificationVO create(@PathVariable String merchantNo, @RequestBody @Valid CreateReq req) {
+    public QualificationVO create(@RequestBody @Valid CreateReq req) {
+        String merchantNo = req.merchantNo();
         QualificationVO vo = governService.createQualification(merchantNo,
                 new MerchantGovernService.SaveQualificationCommand(null, req.qualType(),
                         req.qualName(), req.qualNumber(), req.imageUrl(), req.expireAt()),
@@ -79,19 +82,23 @@ public class OpsQualificationController {
     }
 
     /** 撤销。不物理删——「当初有没有这张证」是要能查的。 */
-    @PostMapping("/ops/qualifications/{qualNo}/revoke")
+    @PostMapping("/ops/qualification/revoke")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_CATEGORY_GRANT + "')")
-    public QualificationVO revoke(@PathVariable String qualNo) {
+    public QualificationVO revoke(@Valid @RequestBody RevokeReq req) {
+        String qualNo = req.qualNo();
         QualificationVO vo = governService.revokeQualification(qualNo, SecurityUtils.currentUserNo());
         auditLogPort.record("QUALIFICATION_REVOKE", qualNo, vo.qualName());
         return vo;
     }
 
-    public record CreateReq(@NotBlank String qualType, @NotBlank String qualName,
+    public record RevokeReq(@NotBlank @Size(max = 64) String qualNo) {
+    }
+
+    public record CreateReq(@NotBlank @Size(max = 64) String merchantNo, @NotBlank String qualType, @NotBlank String qualName,
                             String qualNumber, String imageUrl, Long expireAt) {
     }
 
-    public record SaveReq(String qualNo, String qualType, String qualName,
+    public record SaveReq(@NotBlank @Size(max = 64) String merchantNo, String qualNo, String qualType, String qualName,
                           String qualNumber, String imageUrl, Long expireAt) {
     }
 }

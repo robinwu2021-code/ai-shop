@@ -27,28 +27,25 @@ export const merchantHttp: MerchantApi = {
   uploadEntityPlanEvidence: (e,o,key,file) => client.post(`/ops/merchant-plan-purchases/${encodeURIComponent(e)}/${encodeURIComponent(o)}/evidence/content`,file,{assetKey:key}),
   entityPlanEvidenceUrl: (e,o,key) => client.get(`/ops/merchant-plan-purchases/${encodeURIComponent(e)}/${encodeURIComponent(o)}/evidence/url`,{assetKey:key}),
 
-  storeModes: (merchantNo) => client.get(`/ops/merchants/${merchantNo}/store-modes`),
-  merchantFulfillment: (merchantNo) => client.get(`/ops/merchants/${merchantNo}/fulfillment`),
+  storeModes: (merchantNo) => client.get("/ops/merchant/store-modes", { merchantNo }),
+  merchantFulfillment: (merchantNo) => client.get("/ops/merchant/fulfillment", { merchantNo }),
   lockChannel: (storeNo, channel, reason) =>
-    client.post(`/ops/stores/${storeNo}/channels/${channel}/lock`, { reason }),
+    client.post("/ops/store/channel/lock", { storeNo, channel, reason }),
   unlockChannel: (storeNo, channel) =>
-    client.post(`/ops/stores/${storeNo}/channels/${channel}/unlock`),
+    client.post("/ops/store/channel/unlock", { storeNo, channel }),
   modeRisk: () => client.get("/ops/merchants/mode-risk"),
-  setFundsMode: ({ merchantNo, ...body }) =>
-    client.put(`/ops/merchants/${merchantNo}/funds-mode`, body),
+  setFundsMode: (v) => client.put("/ops/merchant/funds-mode", v),
   selfOperatedContext: () => client.get("/ops/merchants/self-operated/context"),
   createSelfOperated: (v) => client.post("/ops/merchants/self-operated", v),
   onBehalfContext: () => client.get("/ops/merchants/apply-on-behalf/context"),
   listOnBehalfApplies: (q) => client.get("/ops/merchants/apply-on-behalf/search", q),
   applyOnBehalf: (v) => client.post("/ops/merchants/apply-on-behalf", v),
-  addSelfOperatedStore: ({ merchantNo, ...body }) =>
-    client.post(`/ops/merchants/${merchantNo}/stores`, body),
-  qualifications: (merchantNo) => client.get(`/ops/merchants/${merchantNo}/qualifications`),
-  saveQualification: ({ merchantNo, ...body }) =>
-    client.post(`/ops/merchants/${merchantNo}/qualifications`, body),
-  revokeQualification: (qualNo) => client.post(`/ops/qualifications/${qualNo}/revoke`, {}),
-  merchantStaff: (merchantNo) => client.get(`/ops/merchants/${merchantNo}/staff`),
-  setStoreBusinessMode: (v) => client.put(`/ops/stores/${v.storeNo}/business-mode`, v),
+  addSelfOperatedStore: (v) => client.post("/ops/merchant/stores", v),
+  qualifications: (merchantNo) => client.get("/ops/merchant/qualifications", { merchantNo }),
+  saveQualification: (v) => client.post("/ops/merchant/qualifications", v),
+  revokeQualification: (qualNo) => client.post("/ops/qualification/revoke", { qualNo }),
+  merchantStaff: (merchantNo) => client.get("/ops/merchant/staff", { merchantNo }),
+  setStoreBusinessMode: (v) => client.put("/ops/store/business-mode", v),
   admissionPolicies: () => client.get("/ops/admission/policies"),
   updateAdmissionPolicy: (v) => client.put(`/ops/admission/policies/${v.legalForm}`, v),
   merchantDeposit: (merchantNo) => client.get(`/ops/admission/deposits/${merchantNo}`),
@@ -78,24 +75,24 @@ export const merchantHttp: MerchantApi = {
   merchantChain: (q = {}) => client.get("/ops/merchant/chain", q),
   nudgeMerchant: ({ entityNo, ...body }) =>
     client.post(`/ops/merchant/${encodeURIComponent(entityNo)}/nudge`, body),
-  getMerchant: (merchantNo) => client.get(`/ops/merchants/${merchantNo}`),
+  getMerchant: (merchantNo) => client.get("/ops/merchant", { merchantNo }),
 
   // 进件看板（WS-C）：只读 + 人工回查。不碰通道 —— 回查转调后端已有的 refresh。
   nearPayOnboardingBoard: (q) => client.get("/ops/payment-onboardings", q),
   onboardingBoard: (q) => client.get("/ops/onboarding", q),
   refreshOnboarding: (v) => client.post("/ops/onboarding/refresh", v),
   setMerchantStatus: (merchantNo, status, remark, communityNos) =>
-    client.post(`/ops/merchants/${merchantNo}/status`, { status, remark, communityNos }),
+    client.post("/ops/merchant/status", { merchantNo, status, remark, communityNos }),
   setMerchantVerified: (merchantNo, verified) =>
-    client.post(`/ops/merchants/${merchantNo}/verified`, { verified }),
+    client.post("/ops/merchant/verified", { merchantNo, verified }),
   applyPayService: (merchantNo, form) => client.post(`/ops/merchant/${encodeURIComponent(merchantNo)}/pay-service/apply`, form),
   payServiceStatus: (merchantNo) => client.get(`/ops/merchant/${encodeURIComponent(merchantNo)}/pay-service`),
-  archiveMerchant: (merchantNo) => client.post(`/ops/merchants/${merchantNo}/archive`),
-  unarchiveMerchant: (merchantNo) => client.post(`/ops/merchants/${merchantNo}/unarchive`),
+  archiveMerchant: (merchantNo) => client.post("/ops/merchant/archive", { merchantNo }),
+  unarchiveMerchant: (merchantNo) => client.post("/ops/merchant/unarchive", { merchantNo }),
   listAuthCodes: () => client.get("/ops/merchants/auth-codes"),
-  setMerchantAuthCodes: (v) => client.put(`/ops/merchants/${v.merchantNo}/auth-codes`, v),
+  setMerchantAuthCodes: (v) => client.put("/ops/merchant/auth-codes", v),
   listViolations: (q) => client.get("/ops/merchants/violations", q),
-  recordViolation: (v) => client.post(`/ops/merchants/${v.merchantNo}/violations`, v),
+  recordViolation: (v) => client.post("/ops/merchant/violations", v),
 
   // 增值包（P-11.2.2~11.2.6）。**路径是 `/ops/merchant-plans` 而不是
   // `/ops/merchants/plans`**：后端 `/ops/merchants/{merchantNo}` 会把 `plans` 当成一个

@@ -63,7 +63,6 @@
 ## These established ops actions use singular resource segments under the legacy
 ## permission/controller layout. Keep routes stable; pluralization requires matching
 ## controller, permission-matrix, and client migration with backward-compatible aliases.
-/ops/banned-word/{id}/remove  banned-word
 /ops/merchant/{entityNo}/nudge  merchant
 /ops/merchant/{entityNo}/stock-doubt  merchant
 /ops/product/{goodsNo}/chain  product

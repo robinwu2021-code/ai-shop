@@ -138,10 +138,10 @@ class OpsMemberScopeTest {
         var created = json.readTree(body).get("data");
         String staffNo = created.get("staff").get("staffNo").asString();
         String password = created.get("initialPassword").asString();
-        mvc().perform(post("/ops/staffs/" + staffNo + "/scope")
+        mvc().perform(post("/ops/staff/scope")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"merchantNo\":\"" + merchantNo + "\"}"))
+                        .content("{\"staffNo\":\"" + staffNo + "\",\"merchantNo\":\"" + merchantNo + "\"}"))
                 .andExpect(jsonPath("$.code").value(0));
         return TestLogin.operator(mvc(), json, username, password);
     }

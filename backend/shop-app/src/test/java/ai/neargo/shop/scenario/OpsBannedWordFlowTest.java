@@ -85,7 +85,7 @@ class OpsBannedWordFlowTest {
                     .as("不给理由的话，商家收到的还是一句「有违禁词」")
                     .isEqualTo("探针");
         } finally {
-            mvc().perform(post("/ops/banned-word/" + id + "/remove")
+            mvc().perform(post("/ops/banned-word/remove").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"id\":" + id + "}")
                     .header("Authorization", "Bearer " + token));
         }
         // 删完也要当场失效，否则「删了还拦着」同样说不清
@@ -120,7 +120,7 @@ class OpsBannedWordFlowTest {
                     .as("店招公告这一侧读的是同一个 Port —— 没命中说明两处又分叉了")
                     .isPresent();
         } finally {
-            mvc().perform(post("/ops/banned-word/" + id + "/remove")
+            mvc().perform(post("/ops/banned-word/remove").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"id\":" + id + "}")
                     .header("Authorization", "Bearer " + token));
         }
     }

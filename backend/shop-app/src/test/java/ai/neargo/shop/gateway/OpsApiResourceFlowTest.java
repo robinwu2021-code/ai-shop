@@ -110,7 +110,7 @@ class OpsApiResourceFlowTest {
         Long publicRow = jdbc.queryForObject("select min(id) from sys_api_resource where end_code='ops'"
                 + " and source='SCAN' and access='LOGIN'", Long.class);
         assertThat(publicRow).as("运营端应当有不带权限码的入口（登录、当前用户）").isNotNull();
-        for (long id : new long[] {publicRow, id("POST", "/ops/api-resources/{id}/status"),
+        for (long id : new long[] {publicRow, id("POST", "/ops/api-resource/status"),
                 id("GET", "/ops/api-resources")}) {
             assertThat(setStatus(admin, id, "DISABLED").path("code").asInt()).isEqualTo(10400);
             assertThat(status(id)).isEqualTo("ENABLED");
@@ -140,9 +140,9 @@ class OpsApiResourceFlowTest {
     }
 
     private JsonNode setStatus(String token, long id, String status) throws Exception {
-        return json.readTree(mvc.perform(post("/ops/api-resources/" + id + "/status")
+        return json.readTree(mvc.perform(post("/ops/api-resource/status")
                         .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"" + status + "\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"id\":" + id + ",\"status\":\"" + status + "\"}"))
                 .andReturn().getResponse().getContentAsString());
     }
 }

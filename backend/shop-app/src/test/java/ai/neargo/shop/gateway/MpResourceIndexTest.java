@@ -110,9 +110,9 @@ class MpResourceIndexTest {
     }
 
     private JsonNode setStatus(String token, long id, String status) throws Exception {
-        return json.readTree(mvc.perform(post("/ops/api-resources/" + id + "/status")
+        return json.readTree(mvc.perform(post("/ops/api-resource/status")
                         .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"" + status + "\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"id\":" + id + ",\"status\":\"" + status + "\"}"))
                 .andReturn().getResponse().getContentAsString());
     }
 }

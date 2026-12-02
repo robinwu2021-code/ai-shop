@@ -129,7 +129,7 @@ class OnboardingBoardFlowTest {
         // 归档前：在默认列表里
         assertThat(merchantsHas(admin, name, null)).as("归档前就找不到，后面的断言等于没测").isTrue();
 
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/archive")
+        mvc().perform(post("/ops/merchant/archive").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"merchantNo\":\"" + merchantNo + "\"}")
                         .header("Authorization", "Bearer " + admin))
                 .andExpect(jsonPath("$.code").value(0));
 

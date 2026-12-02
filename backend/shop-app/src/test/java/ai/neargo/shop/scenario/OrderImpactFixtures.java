@@ -29,8 +29,8 @@ final class OrderImpactFixtures {
                 .andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
         JsonNode created = json.readTree(body).get("data");
         String staffNo = created.get("staff").get("staffNo").asString();
-        mvc.perform(post("/ops/staffs/" + staffNo + "/scope").header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"merchantNo\":\"M0001\"}"))
+        mvc.perform(post("/ops/staff/scope").header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"merchantNo\":\"M0001\"}"))
                 .andExpect(jsonPath("$.code").value(0));
         return TestLogin.operator(mvc, json, username, created.get("initialPassword").asString());
     }

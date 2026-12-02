@@ -27,8 +27,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class ApiResourceAdmin {
 
-    /** 本页自己的接口都在这个前缀下。 */
+    /** 本页自己的接口：列表与汇总在复数前缀下，单条的停用 / 调规则路径不带编号（09 §0.6）在单数前缀下。 */
     public static final String SELF_PREFIX = "/ops/api-resources";
+    private static final String SELF_ITEM_PREFIX = "/ops/api-resource/";
     private static final Set<String> STATUSES = Set.of("ENABLED", "DISABLED");
     private static final Pattern CONSUMER_LOGIN = Pattern.compile("/(login|logout|otp|token|captcha|auth)(/|$)");
     /**
@@ -111,12 +112,16 @@ public class ApiResourceAdmin {
                 && (row.ruleText() == null || row.ruleText().isBlank());
         // C 端的入口都记成「留给入口判」，上面那条认不出登录；按地址把登录、验证码、令牌这几类单独锁住
         boolean consumerLogin = "mp".equals(row.endCode()) && CONSUMER_LOGIN.matcher(row.pattern()).find();
-        return shell || consumerLogin || row.pattern().startsWith(SELF_PREFIX);
+        return shell || consumerLogin || self(row.pattern());
+    }
+
+    private static boolean self(String pattern) {
+        return pattern.startsWith(SELF_PREFIX) || pattern.startsWith(SELF_ITEM_PREFIX);
     }
 
     /** 能不能在库里调规则：只调本进程入口；会话外壳与本页自己的接口不能调。 */
     private static boolean adjustable(AdminRow row) {
-        return "SCAN".equals(row.source()) && !"PUBLIC".equals(row.access()) && !row.pattern().startsWith(SELF_PREFIX)
+        return "SCAN".equals(row.source()) && !"PUBLIC".equals(row.access()) && !self(row.pattern())
                 && !SESSION_SHELL.matcher(row.pattern()).find();
     }
 

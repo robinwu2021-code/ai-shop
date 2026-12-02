@@ -123,7 +123,7 @@ class RejectionIsVisibleTest {
             try {
                 // 用一个需要具体权限码的 ops 端点；这个账号有没有权限不重要 ——
                 // 有权限时这条断言会因为 warns 为空而红，那也是一个真实信号
-                mvc().perform(get("/ops/perm/roles/SUPER_ADMIN/points")
+                mvc().perform(get("/ops/perm/role/points").param("roleCode", "SUPER_ADMIN")
                         .header("Authorization", "Bearer " + ops));
             } catch (Exception e) {
                 throw new IllegalStateException(e);

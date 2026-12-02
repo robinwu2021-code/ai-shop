@@ -180,12 +180,12 @@ class OpsChainControllerTest {
         // 不在任何连锁的筛选值：空页，不是全量
         assertThat(ok(ops, get("/ops/stores").param("chainNo", "CH_NOPE" + sfx)).path("total").asLong()).isZero();
 
-        JsonNode detail = ok(ops, get("/ops/stores/" + f.storeB()));
+        JsonNode detail = ok(ops, get("/ops/store").param("storeNo", f.storeB()));
         assertThat(detail.path("store").path("chain").path("ownership").asString()).isEqualTo("FRANCHISE");
 
         // 退出连锁后门店的 chain 为 null（不在连锁的门店没有品牌）
         jdbc.update("UPDATE mch_chain_store SET status='ENDED',active_store_no=NULL WHERE store_no=?", f.storeB());
-        JsonNode after = ok(ops, get("/ops/stores/" + f.storeB()));
+        JsonNode after = ok(ops, get("/ops/store").param("storeNo", f.storeB()));
         assertThat(after.path("store").path("chain").isNull()).isTrue();
     }
 

@@ -52,7 +52,7 @@ it("shows custom role names and unknown raw codes while keeping canonical labels
   // SUPPORT must be selected on opening. Removing it should preserve the custom role unchanged.
   await act(async () => [...host.querySelectorAll("aside button")].find((button) => button.textContent === "客服")!.click());
   await act(async () => [...host.querySelectorAll("aside button")].find((button) => button.textContent === "保存")!.click());
-  expect(http.post).toHaveBeenCalledWith("/ops/staffs/review/roles", { roles: ["STORE_APPLY_REVIEW"] });
+  expect(http.post).toHaveBeenCalledWith("/ops/staff/roles", { staffNo: "review", roles: ["STORE_APPLY_REVIEW"] });
 });
 
 async function createStaffFromPage(initialPassword: string | null, deliveredTo: string | null) {

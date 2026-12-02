@@ -103,7 +103,7 @@ class OpsInventoryRepairFlowTest {
 
     private String merchantStatus(String token, String entityNo) throws Exception {
         String body = mvc().perform(org.springframework.test.web.servlet.request
-                        .MockMvcRequestBuilders.get("/ops/merchants/" + entityNo)
+                        .MockMvcRequestBuilders.get("/ops/merchant").param("merchantNo", entityNo)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();

@@ -3,11 +3,13 @@ package ai.neargo.shop.merchant.api.ops;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.merchant.service.AuthCodeAdminService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -63,10 +65,10 @@ public class OpsAuthCodeController {
      * 启停。<b>停用不撤销存量商家的授权</b>（与行业同一口径）——
      * 它只是不再发放，已经持有的店照常上架。
      */
-    @PostMapping("/ops/auth-codes/{code}/enabled")
+    @PostMapping("/ops/auth-code/enabled")
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_CATEGORY_UPDATE + "')")
-    public AuthCodeAdminService.AuthCodeAdminVO setEnabled(@PathVariable String code,
-                                                           @RequestBody EnabledReq req) {
+    public AuthCodeAdminService.AuthCodeAdminVO setEnabled(@Valid @RequestBody EnabledReq req) {
+        String code = req.code();
         var vo = adminService.setEnabled(code, Boolean.TRUE.equals(req.enabled()), req.reason());
         auditLogPort.record("AUTH_CODE_ENABLED", code, req.enabled() + "｜原因：" + req.reason());
         return vo;
@@ -81,6 +83,6 @@ public class OpsAuthCodeController {
      *               却已经生成不出来了，见 TDD-一期主数据收敛 §8.1）。
      *               审计日志本来就是查「谁在什么时候改了什么」的地方，够用。
      */
-    record EnabledReq(Boolean enabled, String reason) {
+    record EnabledReq(@NotBlank @Size(max = 64) String code, Boolean enabled, String reason) {
     }
 }

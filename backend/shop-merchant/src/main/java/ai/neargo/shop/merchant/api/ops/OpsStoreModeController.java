@@ -6,11 +6,14 @@ import ai.neargo.shop.merchant.service.MerchantGovernService;
 import ai.neargo.shop.merchant.service.MerchantGovernService.StoreModeVO;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import java.util.List;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,9 +45,9 @@ public class OpsStoreModeController {
         this.auditLogPort = auditLogPort;
     }
 
-    @GetMapping("/ops/merchants/{merchantNo}/store-modes")
+    @GetMapping("/ops/merchant/store-modes")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_MODE_READ + "')")
-    public List<StoreModeVO> storeModes(@PathVariable String merchantNo) {
+    public List<StoreModeVO> storeModes(@RequestParam @NotBlank String merchantNo) {
         return governService.storeModes(merchantNo);
     }
 
@@ -76,10 +79,10 @@ public class OpsStoreModeController {
      * <p>拒的两种情形：取值不在枚举里（400）、无照主体要走归集（409）。
      * 后者的理由不是税负偏高，是**成本不可税前扣除**，走一单亏一单。
      */
-    @PutMapping("/ops/merchants/{merchantNo}/funds-mode")
+    @PutMapping("/ops/merchant/funds-mode")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_MODE_UPDATE + "')")
-    public MerchantGovernService.MerchantProfileVO setFundsMode(
-            @PathVariable String merchantNo, @RequestBody FundsModeReq req) {
+    public MerchantGovernService.MerchantProfileVO setFundsMode(@Valid @RequestBody FundsModeReq req) {
+        String merchantNo = req.merchantNo();
         String operator = SecurityUtils.currentUserNo();
         var vo = governService.setFundsMode(merchantNo, req.fundsMode(), operator);
         auditLogPort.record("MERCHANT_FUNDS_MODE", merchantNo, "资金路径改为 " + req.fundsMode());
@@ -87,7 +90,7 @@ public class OpsStoreModeController {
     }
 
     /** @param fundsMode {@code AGGREGATED} 归集 / {@code DIRECT} 直连 */
-    public record FundsModeReq(String fundsMode) {
+    public record FundsModeReq(@NotBlank @Size(max = 64) String merchantNo, String fundsMode) {
     }
 
 
@@ -96,15 +99,16 @@ public class OpsStoreModeController {
      * 历史账单不会被改动——端上必须把这句话显示出来，
      * 否则运营会以为改了模式能一并修正历史。
      */
-    @PutMapping("/ops/stores/{storeNo}/business-mode")
+    @PutMapping("/ops/store/business-mode")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_MODE_UPDATE + "')")
-    public StoreModeVO setBusinessMode(@PathVariable String storeNo, @RequestBody ModeReq req) {
+    public StoreModeVO setBusinessMode(@Valid @RequestBody ModeReq req) {
+        String storeNo = req.storeNo();
         String operator = SecurityUtils.currentUserNo();
         StoreModeVO vo = governService.setBusinessMode(storeNo, req.businessMode(), operator);
         auditLogPort.record("STORE_BUSINESS_MODE", storeNo + ":" + req.businessMode(), operator);
         return vo;
     }
 
-    public record ModeReq(String businessMode) {
+    public record ModeReq(@NotBlank @Size(max = 64) String storeNo, String businessMode) {
     }
 }

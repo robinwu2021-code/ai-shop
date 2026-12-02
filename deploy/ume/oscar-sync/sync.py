@@ -167,7 +167,7 @@ def run(api, t, apply=False, execute_repair=False):
     def owner():
         if 'userNo' not in ids or 'entityNo' not in ids:
             raise Blocked('账号或主体未定')
-        links = api.shop('/ops/customers/users/%s/stores' % ids['userNo'])
+        links = api.shop('/ops/customers/user/stores', userNo=ids['userNo'])
         ok = any(x.get('entityNo') == ids['entityNo'] for x in links or [])
         r.add('A', '账号↔主体', REUSE if ok else PLAN_CREATE, {}, '' if ok else '账号名下无该主体门店；补店主接口待定')
     step(r, 'A', '账号↔主体', owner)
@@ -175,7 +175,7 @@ def run(api, t, apply=False, execute_repair=False):
     def qualifications():
         if 'entityNo' not in ids:
             raise Blocked('主体未定')
-        rows = api.shop('/ops/merchants/%s/qualifications' % ids['entityNo']) or []
+        rows = api.shop('/ops/merchant/qualifications', merchantNo=ids['entityNo']) or []
         have = {}
         for q in rows:
             if str(q.get('status', 'ACTIVE')).upper() in ('ACTIVE', 'VALID', 'EFFECTIVE'):
@@ -188,8 +188,8 @@ def run(api, t, apply=False, execute_repair=False):
                     r.add('O3:' + qt, '资质 ' + qt, BLOCKED, {}, '配置缺资质资料，不生成假资料')
                     continue
                 q = specs[qt]
-                vo = api.shop_post('/ops/merchants/%s/qualification-creations' % ids['entityNo'],
-                                   {k: q.get(k) for k in ('qualType', 'qualName', 'qualNumber', 'imageUrl', 'expireAt')})
+                body = {k: q.get(k) for k in ('qualType', 'qualName', 'qualNumber', 'imageUrl', 'expireAt')}
+                vo = api.shop_post('/ops/merchant/qualification-creations', dict(body, merchantNo=ids['entityNo']))
                 r.add('O3:' + qt, '资质 ' + qt, APPLIED, {'qualNo': vo.get('qualNo')})
                 continue
             r.add('O3:' + qt, '资质 ' + qt, v, {}, '新建须 N2 只新建接口' if v == PLAN_CREATE else '')

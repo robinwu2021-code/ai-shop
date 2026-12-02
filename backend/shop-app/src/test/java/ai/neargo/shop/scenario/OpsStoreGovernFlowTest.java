@@ -105,7 +105,7 @@ class OpsStoreGovernFlowTest {
          * 纳入 / 排除 / 实际展开三块分开，见 {@code MerchantCoverageDetailTest}。
          */
         String storeA = findByStatus(rows, "ACTIVE").get("storeNo").asString();
-        mvc().perform(get("/ops/stores/" + storeA).header("Authorization", "Bearer " + ops))
+        mvc().perform(get("/ops/store").param("storeNo", storeA).header("Authorization", "Bearer " + ops))
                 .andExpect(jsonPath("$.data.store.isDefault").value(true))
                 .andExpect(jsonPath("$.data.store.merchantNo").value(merchantNo))
                 // ★ 三项必须**存在**：缺字段与「空」在端上长得一样，而含义相反
@@ -116,12 +116,12 @@ class OpsStoreGovernFlowTest {
                 .andExpect(jsonPath("$.data.scanCount30d").exists());
 
         // 经营数据：复用 B 端那套 stats（不另存计数器），刚开的店全是 0
-        mvc().perform(get("/ops/stores/" + storeA + "/stats").header("Authorization", "Bearer " + ops))
+        mvc().perform(get("/ops/store/stats").param("storeNo", storeA).header("Authorization", "Bearer " + ops))
                 .andExpect(jsonPath("$.data.todayOrders").value(0))
                 .andExpect(jsonPath("$.data.merchantNo").value(merchantNo));
 
         // 不存在的门店 404 语义（业务码非 0），不是 500
-        String miss = mvc().perform(get("/ops/stores/ST_NOPE/stats").header("Authorization", "Bearer " + ops))
+        String miss = mvc().perform(get("/ops/store/stats").param("storeNo", "ST_NOPE").header("Authorization", "Bearer " + ops))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(miss).get("code").asInt()).isNotEqualTo(0);
     }
@@ -248,18 +248,18 @@ class OpsStoreGovernFlowTest {
         assertThat(buy("13000270021", goodsNo, skuNo, 1, "so-1")).isEqualTo(0);
 
         // 门店级处置必须带门店号；主体级处置不能带 —— 两个方向都拦
-        String badReq = mvc().perform(post("/ops/merchants/" + merchantNo + "/violations")
+        String badReq = mvc().perform(post("/ops/merchant/violations")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"SERVICE\",\"action\":\"STORE_OFFLINE\","
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"type\":\"SERVICE\",\"action\":\"STORE_OFFLINE\","
                                 + "\"detail\":\"少了门店号\"}"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(badReq).get("code").asInt()).isNotEqualTo(0);
 
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/violations")
+        mvc().perform(post("/ops/merchant/violations")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"SERVICE\",\"action\":\"STORE_OFFLINE\","
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"type\":\"SERVICE\",\"action\":\"STORE_OFFLINE\","
                                 + "\"storeNo\":\"" + storeNo + "\",\"detail\":\"卫生投诉核实\"}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.storeNo").value(storeNo));
@@ -288,7 +288,7 @@ class OpsStoreGovernFlowTest {
         assertThat(row.get("action").asString()).isEqualTo("STORE_OFFLINE");
 
         // 解除 → 已停业消失、货架原样回来
-        mvc().perform(post("/ops/stores/" + storeNo + "/restore")
+        mvc().perform(post("/ops/store/restore").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + storeNo + "\"}")
                         .header("Authorization", "Bearer " + ops))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"));
@@ -313,13 +313,13 @@ class OpsStoreGovernFlowTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"onSale\":false}"))
                 .andExpect(jsonPath("$.code").value(0));
 
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/violations")
+        mvc().perform(post("/ops/merchant/violations")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"SERVICE\",\"action\":\"STORE_OFFLINE\","
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"type\":\"SERVICE\",\"action\":\"STORE_OFFLINE\","
                                 + "\"storeNo\":\"" + storeNo + "\",\"detail\":\"处置理由\"}"))
                 .andExpect(jsonPath("$.code").value(0));
-        mvc().perform(post("/ops/stores/" + storeNo + "/restore")
+        mvc().perform(post("/ops/store/restore").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + storeNo + "\"}")
                         .header("Authorization", "Bearer " + ops))
                 .andExpect(jsonPath("$.code").value(0));
 
@@ -335,7 +335,7 @@ class OpsStoreGovernFlowTest {
     void restoreRequiresSuspended() throws Exception {
         String biz = merchant("18600270040", "无处置可解除");
         String storeNo = defaultStoreNo(biz);
-        String body = mvc().perform(post("/ops/stores/" + storeNo + "/restore")
+        String body = mvc().perform(post("/ops/store/restore").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + storeNo + "\"}")
                         .header("Authorization", "Bearer " + opsLogin()))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(body).get("code").asInt()).isNotEqualTo(0);

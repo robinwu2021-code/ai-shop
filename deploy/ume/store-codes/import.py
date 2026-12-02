@@ -1,6 +1,6 @@
 """门店英文代码批量导入（TDD-门店代码与商户渠道展示 A3）。
 
-读 CSV（表头 storeNo,code），逐行校验后调运营接口 PUT /ops/stores/{storeNo}/basics 写入 slug；
+读 CSV（表头 storeNo,code），逐行校验后调运营接口 PUT /ops/store/basics（门店号在请求体）写入 slug；
 门店同步会把代码挂到该门店启用中的整店收款码上，形成 tpay…/s/<code>。
 
 默认只校验、不写；加 --apply 才写。每行一个结论：
@@ -35,7 +35,7 @@ class Api:
         self.base, self.token, self.timeout = base.rstrip('/'), token, timeout
 
     def set_code(self, store_no, code):
-        return self._call('PUT', '/ops/stores/%s/basics' % urllib.parse.quote(store_no), {'slug': code, 'reason': REASON})
+        return self._call('PUT', '/ops/store/basics', {'storeNo': store_no, 'slug': code, 'reason': REASON})
 
     def _call(self, method, path, body):
         headers = {'Authorization': 'Bearer ' + self.token, 'Accept': 'application/json'}

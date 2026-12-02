@@ -29,20 +29,20 @@ class OpsApiKeyRoutes implements WebMvcConfigurer {
     private static final Map<String, Admission> ROUTES = Map.ofEntries(
             Map.entry("GET /ops/auth/me", Admission.SCOPED_READ),
             Map.entry("GET /ops/stores", Admission.SCOPED_READ),
-            Map.entry("GET /ops/stores/{storeNo}", Admission.SCOPED_READ),
-            Map.entry("POST /ops/stores/{storeNo}/restore", Admission.PLATFORM_MANAGE),
+            Map.entry("GET /ops/store", Admission.SCOPED_READ),
+            Map.entry("POST /ops/store/restore", Admission.PLATFORM_MANAGE),
             Map.entry("GET /ops/merchants", Admission.SCOPED_READ),
-            Map.entry("GET /ops/merchants/{merchantNo}", Admission.SCOPED_READ),
-            Map.entry("POST /ops/merchants/{merchantNo}/status", Admission.PLATFORM_MANAGE),
-            Map.entry("GET /ops/merchants/{merchantNo}/fulfillment", Admission.PLATFORM_READ),
-            Map.entry("POST /ops/stores/{storeNo}/channels/{channel}/lock", Admission.PLATFORM_MANAGE),
-            Map.entry("POST /ops/stores/{storeNo}/channels/{channel}/unlock", Admission.PLATFORM_MANAGE),
+            Map.entry("GET /ops/merchant", Admission.SCOPED_READ),
+            Map.entry("POST /ops/merchant/status", Admission.PLATFORM_MANAGE),
+            Map.entry("GET /ops/merchant/fulfillment", Admission.PLATFORM_READ),
+            Map.entry("POST /ops/store/channel/lock", Admission.PLATFORM_MANAGE),
+            Map.entry("POST /ops/store/channel/unlock", Admission.PLATFORM_MANAGE),
             Map.entry("GET /ops/logistics/channels", Admission.PLATFORM_READ),
             Map.entry("GET /ops/settle/pay-channels", Admission.PLATFORM_READ),
             Map.entry("GET /ops/industries", Admission.PLATFORM_READ),
             Map.entry("GET /ops/service-scopes", Admission.PLATFORM_READ),
             Map.entry("POST /ops/industries/{industry}/enabled", Admission.PLATFORM_MANAGE),
-            Map.entry("POST /ops/service-scopes/{scope}/enabled", Admission.PLATFORM_MANAGE));
+            Map.entry("POST /ops/service-scope/enabled", Admission.PLATFORM_MANAGE));
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {

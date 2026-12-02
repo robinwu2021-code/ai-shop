@@ -2,7 +2,7 @@ import { client } from "../http-client";
 import type { CustomerApi } from "../contracts/customer";
 export const customerHttp: CustomerApi = {
   customerRegistrations: q => client.get("/ops/customers/users", q),
-  customerRegistrationStores: userNo => client.get(`/ops/customers/users/${encodeURIComponent(userNo)}/stores`),
+  customerRegistrationStores: userNo => client.get("/ops/customers/user/stores", { userNo }),
   // 路径不带编号（09 §0.6）：单个连锁的编号走查询串
   opsChains: q => client.get("/ops/chains", q),
   opsChain: chainNo => client.get("/ops/chain", { chainNo }),

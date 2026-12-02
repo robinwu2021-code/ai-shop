@@ -90,13 +90,13 @@ class StoreStateSplitFlowTest {
         assertThat(setStatus(biz, storeB, "{\"lifecycle\":\"ACTIVE\"}").get("code").asInt()).isEqualTo(70021);
 
         // AC4：解除只清 offline_violation_no —— 商家自停的 DISABLED 不能被平台顺手开回来
-        mvc().perform(post("/ops/stores/" + storeB + "/restore").header("Authorization", "Bearer " + ops))
+        mvc().perform(post("/ops/store/restore").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + storeB + "\"}").header("Authorization", "Bearer " + ops))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.status").value("DISABLED"))
                 .andExpect(jsonPath("$.data.state.offline").value(false))
                 .andExpect(jsonPath("$.data.offlineViolationNo").doesNotExist());
         // 没下线的店再解除 → 拒
-        String again = mvc().perform(post("/ops/stores/" + storeB + "/restore")
+        String again = mvc().perform(post("/ops/store/restore").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + storeB + "\"}")
                         .header("Authorization", "Bearer " + ops))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(again).get("code").asInt()).isNotEqualTo(0);
@@ -125,10 +125,10 @@ class StoreStateSplitFlowTest {
         assertThat(storeDirectory.statuses(java.util.List.of(store))).containsEntry(store, "SUSPENDED");
 
         // 同一家店再下线一次 → 拒（违规号只挂一个，解除才能再处置）
-        String twice = mvc().perform(post("/ops/merchants/" + merchantNo + "/violations")
+        String twice = mvc().perform(post("/ops/merchant/violations")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"SERVICE\",\"action\":\"STORE_OFFLINE\","
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"type\":\"SERVICE\",\"action\":\"STORE_OFFLINE\","
                                 + "\"storeNo\":\"" + store + "\",\"detail\":\"重复\"}"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(twice).get("code").asInt()).isNotEqualTo(0);
@@ -275,18 +275,18 @@ class StoreStateSplitFlowTest {
     }
 
     private void merchantStatus(String ops, String merchantNo, String status) throws Exception {
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/status")
+        mvc().perform(post("/ops/merchant/status")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"" + status + "\",\"remark\":\"三维拆分测试\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"status\":\"" + status + "\",\"remark\":\"三维拆分测试\"}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
 
     private void violateOffline(String ops, String merchantNo, String storeNo) throws Exception {
-        mvc().perform(post("/ops/merchants/" + merchantNo + "/violations")
+        mvc().perform(post("/ops/merchant/violations")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"SERVICE\",\"action\":\"STORE_OFFLINE\","
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"type\":\"SERVICE\",\"action\":\"STORE_OFFLINE\","
                                 + "\"storeNo\":\"" + storeNo + "\",\"detail\":\"三维拆分测试\"}"))
                 .andExpect(jsonPath("$.code").value(0));
     }

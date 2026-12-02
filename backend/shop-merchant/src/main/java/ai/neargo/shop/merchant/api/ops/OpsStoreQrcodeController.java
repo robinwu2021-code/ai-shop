@@ -5,11 +5,13 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.merchant.service.StoreQrcodeService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -73,10 +75,11 @@ public class OpsStoreQrcodeController {
      * 发码。<b>幂等</b>：已经有码就把原码给回来，重复点不会把码换掉 ——
      * 换码要走 {@code /reissue}，那条会让已印物料失效，不能靠点两次「发码」误触发。
      */
-    @PostMapping("/ops/stores/{merchantNo}/qrcode/issue")
+    @PostMapping("/ops/store/qrcode/issue")
     @PreAuthorize("@perm.can('" + Perms.STORE_PAGE_AUDIT + "')")
-    public IssuedVO issue(@PathVariable String merchantNo,
-                          @RequestParam(required = false) String storeNo) {
+    public IssuedVO issue(@Valid @RequestBody IssueReq req) {
+        String merchantNo = req.merchantNo();
+        String storeNo = req.storeNo();
         String operator = SecurityUtils.currentUserNo();
         String code = qrcodeService.issue(merchantNo, storeNo, operator);
         auditLogPort.record("STORE_QRCODE_ISSUE", merchantNo + (storeNo == null ? "" : ":" + storeNo),
@@ -90,9 +93,10 @@ public class OpsStoreQrcodeController {
      * <p>留痕写的是新旧两个码：事后追「这张贴纸为什么扫不出来」时，
      * 光有「换过码」这句话没用，要能对上手里那张纸上的码。
      */
-    @PostMapping("/ops/stores/{merchantNo}/qrcode/reissue")
+    @PostMapping("/ops/store/qrcode/reissue")
     @PreAuthorize("@perm.can('" + Perms.STORE_PAGE_AUDIT + "')")
-    public IssuedVO reissue(@PathVariable String merchantNo, @RequestBody ReissueReq req) {
+    public IssuedVO reissue(@Valid @RequestBody ReissueReq req) {
+        String merchantNo = req.merchantNo();
         String operator = SecurityUtils.currentUserNo();
         String code = qrcodeService.reissue(merchantNo, req.storeNo(), req.reason(), operator);
         auditLogPort.record("STORE_QRCODE_REISSUE",
@@ -128,9 +132,10 @@ public class OpsStoreQrcodeController {
      * 登记一次印刷。<b>留痕</b> —— 这是一笔会进成本对账的数，
      * 事后要能回答「这 500 张是谁登记的」。
      */
-    @PostMapping("/ops/stores/{merchantNo}/qrcode/print")
+    @PostMapping("/ops/store/qrcode/print")
     @PreAuthorize("@perm.can('" + Perms.STORE_PAGE_AUDIT + "')")
-    public void recordPrint(@PathVariable String merchantNo, @RequestBody PrintReq req) {
+    public void recordPrint(@Valid @RequestBody PrintReq req) {
+        String merchantNo = req.merchantNo();
         int qty = req.qty() == null ? 0 : req.qty();
         qrcodeService.recordPrint(merchantNo, req.storeNo(), qty, req.size(), req.remark(),
                 SecurityUtils.currentUserNo());
@@ -144,7 +149,7 @@ public class OpsStoreQrcodeController {
      * @param storeNo 印的是哪家店的码；<b>空 = 该主体的默认店</b>（单店商家不必先查门店号）
      * @param qty     <b>有符号</b>：印多了冲减传负数，补一行而不是改历史行。0 会被拒
      */
-    public record PrintReq(String storeNo, Integer qty, String size, String remark) {
+    public record PrintReq(@NotBlank @Size(max = 64) String merchantNo, String storeNo, Integer qty, String size, String remark) {
     }
 
     /**
@@ -152,7 +157,11 @@ public class OpsStoreQrcodeController {
      * @param reason  <b>必填</b>。换码会让已印物料失效，线下代价与「点一下」完全不匹配，
      *                不留理由的话事后没人说得清那批贴纸是为什么废的
      */
-    public record ReissueReq(String storeNo, String reason) {
+    public record ReissueReq(@NotBlank @Size(max = 64) String merchantNo, String storeNo, String reason) {
+    }
+
+    /** @param storeNo 发哪家店的码；空 = 默认店 */
+    public record IssueReq(@NotBlank @Size(max = 64) String merchantNo, String storeNo) {
     }
 
     /** @param storeCode 这家店现在的码 */

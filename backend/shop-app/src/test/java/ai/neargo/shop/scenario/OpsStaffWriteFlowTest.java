@@ -60,9 +60,9 @@ class OpsStaffWriteFlowTest {
                 .andExpect(jsonPath("$.code").value(0));
 
         String staffNo = staffNoOf(admin, "support");
-        mvc().perform(post("/ops/staffs/" + staffNo + "/enabled")
+        mvc().perform(post("/ops/staff/enabled")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"enabled\":false}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.status").value("DISABLED"));
 
@@ -86,9 +86,9 @@ class OpsStaffWriteFlowTest {
          * 而它们与本用例毫无关系。这类「污染共享状态」的失败最费时间：
          * 报错指向的是别人的测试。
          */
-        mvc().perform(post("/ops/staffs/" + staffNo + "/enabled")
+        mvc().perform(post("/ops/staff/enabled")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"enabled\":true}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
 
@@ -97,9 +97,9 @@ class OpsStaffWriteFlowTest {
     void cannotDisableSelf() throws Exception {
         String admin = opsLogin("admin", "admin123");
         String self = staffNoOf(admin, "admin");
-        mvc().perform(post("/ops/staffs/" + self + "/enabled")
+        mvc().perform(post("/ops/staff/enabled")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + self + "\",\"enabled\":false}"))
                 .andExpect(jsonPath("$.code").value(10420));
     }
 
@@ -110,9 +110,9 @@ class OpsStaffWriteFlowTest {
     void unknownRoleIsRejected() throws Exception {
         String admin = opsLogin("admin", "admin123");
         String staffNo = staffNoOf(admin, "goods");
-        mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
+        mvc().perform(post("/ops/staff/roles")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"NOT_A_ROLE\"]}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"NOT_A_ROLE\"]}"))
                 .andExpect(jsonPath("$.code").value(10421));
     }
 
@@ -121,9 +121,9 @@ class OpsStaffWriteFlowTest {
     void newlyConfiguredRoleIsAccepted() throws Exception {
         String admin = opsLogin("admin", "admin123");
         String staffNo = staffNoOf(admin, "goods");
-        mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
+        mvc().perform(post("/ops/staff/roles")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"AUDITOR\"]}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"AUDITOR\"]}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.roles[0]").value("AUDITOR"))
                 // perms 跟着换：改角色不换权限的话，这个操作只是改了个标签
@@ -131,9 +131,9 @@ class OpsStaffWriteFlowTest {
 
         // 还原成 GOODS_OPS —— 不还原的话，后面用 goods 账号审商品/类目的用例
         // 全都会 10403，而它们与本用例无关
-        mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
+        mvc().perform(post("/ops/staff/roles")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"GOODS_OPS\"]}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"GOODS_OPS\"]}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
 
@@ -142,9 +142,9 @@ class OpsStaffWriteFlowTest {
     void cannotChangeOwnRole() throws Exception {
         String admin = opsLogin("admin", "admin123");
         String self = staffNoOf(admin, "admin");
-        mvc().perform(post("/ops/staffs/" + self + "/roles")
+        mvc().perform(post("/ops/staff/roles")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"SUPPORT\"]}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + self + "\",\"roles\":[\"SUPPORT\"]}"))
                 .andExpect(jsonPath("$.code").value(10420));
     }
 
@@ -155,10 +155,10 @@ class OpsStaffWriteFlowTest {
     void scopeOnFullAccessRoleIsRejected() throws Exception {
         String admin = opsLogin("admin", "admin123");
         String self = staffNoOf(admin, "admin");
-        mvc().perform(post("/ops/staffs/" + self + "/scope")
+        mvc().perform(post("/ops/staff/scope")
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"merchantNo\":\"M0001\"}"))
+                        .content("{\"staffNo\":\"" + self + "\",\"merchantNo\":\"M0001\"}"))
                 .andExpect(jsonPath("$.code").value(10422));
     }
 
@@ -168,10 +168,10 @@ class OpsStaffWriteFlowTest {
         String admin = opsLogin("admin", "admin123");
         String staffNo = staffNoOf(admin, "bd");
 
-        mvc().perform(post("/ops/staffs/" + staffNo + "/scope")
+        mvc().perform(post("/ops/staff/scope")
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"merchantNo\":\"M0001\",\"communityNo\":\"\"}"))
+                        .content("{\"staffNo\":\"" + staffNo + "\",\"merchantNo\":\"M0001\",\"communityNo\":\"\"}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.merchantNo").value("M0001"))
                 // 空字符串与 null 在库里必须长一样，否则「不限定」有两种写法，
@@ -179,9 +179,9 @@ class OpsStaffWriteFlowTest {
                 .andExpect(jsonPath("$.data.communityNo").doesNotExist());
 
         // 清空（也是还原：BD 账号后面还有别的用例要用）
-        mvc().perform(post("/ops/staffs/" + staffNo + "/scope")
+        mvc().perform(post("/ops/staff/scope")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\"}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.merchantNo").doesNotExist());
 
@@ -222,9 +222,9 @@ class OpsStaffWriteFlowTest {
         String support = opsLogin("support", "support123");
 
         for (String path : new String[]{"/enabled", "/roles", "/scope"}) {
-            mvc().perform(post("/ops/staffs/" + staffNo + path)
+            mvc().perform(post("/ops/staff" + path)
                             .header("Authorization", "Bearer " + support)
-                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\"}"))
                     .andExpect(jsonPath("$.code").value(10403));
         }
     }

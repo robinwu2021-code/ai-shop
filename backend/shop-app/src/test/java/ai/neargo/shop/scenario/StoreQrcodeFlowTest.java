@@ -91,10 +91,10 @@ class StoreQrcodeFlowTest {
     void zeroQtyRejected() throws Exception {
         String merchantNo = approvedMerchantNo("19600130003", "店铺码测试店C", "CM-QR-C");
         String admin = opsLogin("admin", "admin123");
-        mvc().perform(post("/ops/stores/" + merchantNo + "/qrcode/print")
+        mvc().perform(post("/ops/store/qrcode/print")
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"qty\":0}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"qty\":0}"))
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
     }
 
@@ -242,17 +242,17 @@ class StoreQrcodeFlowTest {
         assertThat(again).as("重复点「发码」把码换掉了 —— 上一批贴纸当场作废").isEqualTo(first);
 
         // 没给理由：拒
-        mvc().perform(post("/ops/stores/" + merchantNo + "/qrcode/reissue")
+        mvc().perform(post("/ops/store/qrcode/reissue")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"merchantNo\":\"" + merchantNo + "\"}"))
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
         assertThat(issue(admin, merchantNo)).as("被拒的换码却把码改了").isEqualTo(first);
 
         // 给了理由：换
-        String body = mvc().perform(post("/ops/stores/" + merchantNo + "/qrcode/reissue")
+        String body = mvc().perform(post("/ops/store/qrcode/reissue")
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"贴纸印错了地址，整批重做\"}"))
+                        .content("{\"merchantNo\":\"" + merchantNo + "\",\"reason\":\"贴纸印错了地址，整批重做\"}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
         String reissued = json.readTree(body).get("data").get("storeCode").asString();
@@ -277,11 +277,11 @@ class StoreQrcodeFlowTest {
     }
 
     private String issueForStore(String opsToken, String merchantNo, String storeNo) throws Exception {
-        var req = post("/ops/stores/" + merchantNo + "/qrcode/issue")
-                .header("Authorization", "Bearer " + opsToken);
-        if (storeNo != null) {
-            req = req.param("storeNo", storeNo);
-        }
+        String issueBody = "{\"merchantNo\":\"" + merchantNo + "\""
+                + (storeNo == null ? "" : ",\"storeNo\":\"" + storeNo + "\"") + "}";
+        var req = post("/ops/store/qrcode/issue")
+                .header("Authorization", "Bearer " + opsToken)
+                .contentType(MediaType.APPLICATION_JSON).content(issueBody);
         String body = mvc().perform(req).andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(body).get("data").get("storeCode").asString();
@@ -336,10 +336,9 @@ class StoreQrcodeFlowTest {
     // ---------------------------------------------------------------- helpers
 
     private void recordPrint(String opsToken, String merchantNo, int qty, String size) throws Exception {
-        String body = size == null
-                ? "{\"qty\":" + qty + "}"
-                : "{\"qty\":" + qty + ",\"size\":\"" + size + "\"}";
-        mvc().perform(post("/ops/stores/" + merchantNo + "/qrcode/print")
+        String head = "{\"merchantNo\":\"" + merchantNo + "\",\"qty\":" + qty;
+        String body = size == null ? head + "}" : head + ",\"size\":\"" + size + "\"}";
+        mvc().perform(post("/ops/store/qrcode/print")
                         .header("Authorization", "Bearer " + opsToken)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(jsonPath("$.code").value(0));

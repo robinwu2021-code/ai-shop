@@ -74,37 +74,37 @@ export const iamHttp: IamApi = {
     return { ...p, records: (p?.records ?? []).map(toStaff) };
   },
   setStaffEnabled: async (no, enabled) =>
-    toStaff(await client.post<BackendStaff>(`/ops/staffs/${no}/enabled`, { enabled })),
+    toStaff(await client.post<BackendStaff>("/ops/staff/enabled", { staffNo: no, enabled })),
   setStaffSecondFactorExempt: async (no, exempt, reason) =>
-    toStaff(await client.post<BackendStaff>(`/ops/staffs/${no}/second-factor-exempt`, { exempt, reason })),
+    toStaff(await client.post<BackendStaff>("/ops/staff/second-factor-exempt", { staffNo: no, exempt, reason })),
   createStaff: async (username, realName, roles) => {
     const r = await client.post<{ staff: BackendStaff; initialPassword: string | null; deliveredTo: string | null }>(
       "/ops/staffs", { username, realName, roles });
     return { staff: toStaff(r.staff), initialPassword: r.initialPassword, deliveredTo: r.deliveredTo };
   },
   setStaffRoles: async (no, roles) =>
-    toStaff(await client.post<BackendStaff>(`/ops/staffs/${no}/roles`, { roles })),
+    toStaff(await client.post<BackendStaff>("/ops/staff/roles", { staffNo: no, roles })),
   setStaffScope: async (no, scope) =>
-    toStaff(await client.post<BackendStaff>(`/ops/staffs/${no}/scope`, scope)),
+    toStaff(await client.post<BackendStaff>("/ops/staff/scope", { ...scope, staffNo: no })),
   // 角色与功能点。**路径是 /ops/perm/** 而不是 /ops/roles** ——
   // 后端从来没有过 /ops/roles，这一整块此前点下去 404
   listRoles: () => client.get("/ops/perm/roles", { end: "OPS" }),
   listPermFunctions: () => client.get("/ops/perm/functions", { end: "OPS" }),
   movePermFunction: (functionCode: string, direction: "UP" | "DOWN") =>
-    client.post(`/ops/perm/functions/${encodeURIComponent(functionCode)}/move`, { direction }),
+    client.post("/ops/perm/function/move", { functionCode, direction }),
   movePermPoint: (pointCode: string, direction: "UP" | "DOWN") =>
-    client.post(`/ops/perm/points/${encodeURIComponent(pointCode)}/move`, { direction }),
+    client.post("/ops/perm/point/move", { pointCode, direction }),
   reorderPermFunctions: (codes: string[]) =>
     client.post("/ops/perm/functions/reorder", { codes }),
   reorderPermPoints: (functionCode: string, codes: string[]) =>
     client.post("/ops/perm/points/reorder", { functionCode, codes }),
-  getRolePoints: (roleCode) => client.get(`/ops/perm/roles/${roleCode}/points`),
+  getRolePoints: (roleCode) => client.get("/ops/perm/role/points", { roleCode }),
   setRolePoints: (roleCode, pointCodes) =>
-    client.post(`/ops/perm/roles/${roleCode}/points`, { pointCodes }),
+    client.post("/ops/perm/role/points", { roleCode, pointCodes }),
   createRole: (roleCode, name) => client.post("/ops/perm/roles", { roleCode, name }),
-  renameRole: (roleCode, name) => client.post(`/ops/perm/roles/${roleCode}/rename`, { name }),
-  removeRole: (roleCode) => client.post(`/ops/perm/roles/${roleCode}/delete`, {}),
-  forceLogoutRole: (roleCode) => client.post(`/ops/perm/roles/${roleCode}/force-logout`, {}),
+  renameRole: (roleCode, name) => client.post("/ops/perm/role/rename", { roleCode, name }),
+  removeRole: (roleCode) => client.post("/ops/perm/role/delete", { roleCode }),
+  forceLogoutRole: (roleCode) => client.post("/ops/perm/role/force-logout", { roleCode }),
   // B 端预置角色（n_base 四域 WP4 / WP7）：路径不带编号，角色码在请求体（09 §0.6）
   listBizRoles: () => client.get("/ops/biz-roles"),
   setBizRolePoints: (roleCode, points) => client.put("/ops/biz-role/points", { roleCode, points }),

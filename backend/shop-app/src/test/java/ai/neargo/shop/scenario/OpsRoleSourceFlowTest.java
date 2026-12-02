@@ -63,8 +63,8 @@ class OpsRoleSourceFlowTest {
         String staffNo = jdbc.queryForObject("SELECT staff_no FROM ops_staff WHERE username = 'goods'", String.class);
         String before = jdbc.queryForObject("SELECT roles FROM ops_staff WHERE staff_no = ?", String.class, staffNo);
         try {
-            mvc().perform(post("/ops/staffs/" + staffNo + "/roles").header("Authorization", "Bearer " + admin)
-                            .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"AUDITOR\"]}"))
+            mvc().perform(post("/ops/staff/roles").header("Authorization", "Bearer " + admin)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"AUDITOR\"]}"))
                     .andExpect(jsonPath("$.code").value(0))
                     .andExpect(jsonPath("$.data.roles[0]").value("AUDITOR"));
 
@@ -73,8 +73,8 @@ class OpsRoleSourceFlowTest {
             assertThat(jdbc.queryForList("SELECT role_code FROM sys_role_member WHERE end_code = 'OPS' AND subject_no = ?"
                     + " AND deleted = 0", String.class, staffNo)).isEqualTo(List.of("AUDITOR"));
         } finally {
-            mvc().perform(post("/ops/staffs/" + staffNo + "/roles").header("Authorization", "Bearer " + admin)
-                    .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"GOODS_OPS\"]}"));
+            mvc().perform(post("/ops/staff/roles").header("Authorization", "Bearer " + admin)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"staffNo\":\"" + staffNo + "\",\"roles\":[\"GOODS_OPS\"]}"));
         }
     }
 

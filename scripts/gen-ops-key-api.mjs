@@ -112,7 +112,10 @@ const overrides = {
     summary: "查询当前运营员工身份",
     responses: { "200": response(ref("OperatorIdentity")) },
   },
-  "POST /ops/stores/{storeNo}/restore": { requestBody: undefined },
+  "GET /ops/store": { parameters: [{ ...queryParam("storeNo"), required: true }] },
+  "POST /ops/store/restore": {
+    requestBody: body(object({ storeNo: string }, ["storeNo"])),
+  },
   "GET /ops/stores": {
     parameters: [...["merchantNo", "status", "businessMode", "communityNo", "keyword"].map((name) => queryParam(name)),
       ...pagination],
@@ -122,21 +125,22 @@ const overrides = {
     parameters: [...["status", "communityNo", "keyword", "tier"].map((name) => queryParam(name)),
       queryParam("showArchived", boolean), ...pagination],
   },
-  "GET /ops/merchants/{merchantNo}": { summary: "查询商户详情" },
-  "POST /ops/merchants/{merchantNo}/status": {
+  "GET /ops/merchant": { summary: "查询商户详情", parameters: [{ ...queryParam("merchantNo"), required: true }] },
+  "GET /ops/merchant/fulfillment": { parameters: [{ ...queryParam("merchantNo"), required: true }] },
+  "POST /ops/merchant/status": {
     summary: "调整商户经营状态",
-    requestBody: body(object({ status: enumString("ACTIVE", "SUSPENDED", "FROZEN"), remark: { ...string, description: "暂停或冻结时必填" } }, ["status"])),
+    requestBody: body(object({ merchantNo: string, status: enumString("ACTIVE", "SUSPENDED", "FROZEN"), remark: { ...string, description: "暂停或冻结时必填" } }, ["merchantNo", "status"])),
   },
-  "POST /ops/stores/{storeNo}/channels/{channel}/lock": {
+  "POST /ops/store/channel/lock": {
     summary: "锁定门店履约渠道",
-    parameters: [pathParam("storeNo"), pathParam("channel", fulfillmentChannels)],
-    requestBody: body(object({ reason: string }), false),
+    parameters: [],
+    requestBody: body(object({ storeNo: string, channel: fulfillmentChannels, reason: string }, ["storeNo", "channel"])),
     responses: { "200": response(channelState) },
   },
-  "POST /ops/stores/{storeNo}/channels/{channel}/unlock": {
+  "POST /ops/store/channel/unlock": {
     summary: "解锁门店履约渠道",
-    parameters: [pathParam("storeNo"), pathParam("channel", fulfillmentChannels)],
-    requestBody: undefined,
+    parameters: [],
+    requestBody: body(object({ storeNo: string, channel: fulfillmentChannels }, ["storeNo", "channel"])),
     responses: { "200": response(channelState) },
   },
   "GET /ops/service-scopes": { summary: "查询经营范围档位及在用商家数" },
@@ -144,16 +148,17 @@ const overrides = {
   "POST /ops/industries/{industry}/enabled": {
     summary: "调整行业启用状态", requestBody: body(object({ enabled: boolean }, ["enabled"])),
   },
-  "POST /ops/service-scopes/{scope}/enabled": {
-    summary: "调整经营范围档位", requestBody: body(object({ enabled: boolean, reason: string }, ["enabled", "reason"])),
+  "POST /ops/service-scope/enabled": {
+    summary: "调整经营范围档位", parameters: [],
+    requestBody: body(object({ scope: string, enabled: boolean, reason: string }, ["scope", "enabled", "reason"])),
   },
 };
 
 function moduleOf(path) {
   if (path === "/ops/auth/me" || path.startsWith("/ops/staffs/")) return "身份与密钥";
-  if (/\/(channels|fulfillment|pay-channels)(\/|$)/.test(path)) return "渠道";
-  if (path.startsWith("/ops/stores")) return "门店";
-  if (path.startsWith("/ops/merchants")) return "商户";
+  if (/\/(channels?|fulfillment|pay-channels)(\/|$)/.test(path)) return "渠道";
+  if (path.startsWith("/ops/store")) return "门店";
+  if (path.startsWith("/ops/merchant")) return "商户";
   return "行业与经营范围";
 }
 

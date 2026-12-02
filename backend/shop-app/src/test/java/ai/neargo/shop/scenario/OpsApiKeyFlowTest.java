@@ -85,7 +85,7 @@ class OpsApiKeyFlowTest {
         String key = issueKey(keyNo, "MANAGE");
         getAs(keys, key).andExpect(jsonPath("$.code").value(10403));
         getAs("/ops/stores/qrcodes", key).andExpect(jsonPath("$.code").value(10403));
-        postAs("/ops/stores/KEY-TEST-MISSING/channels/EXPRESS/lock", key, "{}")
+        postAs("/ops/store/channel/lock", key, "{\"storeNo\":\"KEY-TEST-MISSING\",\"channel\":\"EXPRESS\"}")
                 .andExpect(jsonPath("$.code").value(10404));
         postAs(keys + "/" + keyNo + "/revoke", admin, null).andExpect(jsonPath("$.code").value(0));
         postAs(keys + "/" + keyNo + "/revoke", admin, null).andExpect(jsonPath("$.code").value(0));
@@ -118,10 +118,10 @@ class OpsApiKeyFlowTest {
     @Test
     void disablingStaffRevokesKeysPermanently() throws Exception {
         String key = issueKey(UUID.randomUUID().toString(), "READ_ONLY");
-        postAs("/ops/staffs/" + staffNo + "/enabled", admin, "{\"enabled\":false}")
+        postAs("/ops/staff/enabled", admin, "{\"staffNo\":\"" + staffNo + "\",\"enabled\":false}")
                 .andExpect(jsonPath("$.code").value(0));
         getAs("/ops/auth/me", key).andExpect(status().isUnauthorized());
-        postAs("/ops/staffs/" + staffNo + "/enabled", admin, "{\"enabled\":true}")
+        postAs("/ops/staff/enabled", admin, "{\"staffNo\":\"" + staffNo + "\",\"enabled\":true}")
                 .andExpect(jsonPath("$.code").value(0));
         getAs("/ops/auth/me", key).andExpect(status().isUnauthorized());
     }
@@ -129,12 +129,13 @@ class OpsApiKeyFlowTest {
     @Test
     void limitedDataScopeBlocksCrossPlatformOperations() throws Exception {
         String key = issueKey(UUID.randomUUID().toString(), "MANAGE");
-        String lock = "/ops/stores/KEY-TEST-MISSING/channels/EXPRESS/lock";
-        postAs(lock, key, null).andExpect(jsonPath("$.code").value(10404));
+        String lock = "/ops/store/channel/lock";
+        String lockBody = "{\"storeNo\":\"KEY-TEST-MISSING\",\"channel\":\"EXPRESS\"}";
+        postAs(lock, key, lockBody).andExpect(jsonPath("$.code").value(10404));
         jdbc.update("UPDATE ops_staff SET merchant_no='KEY-TEST-BOUND' WHERE staff_no=?", staffNo);
         getAs("/ops/stores?merchantNo=KEY-TEST-OTHER", key)
                 .andExpect(jsonPath("$.data.total").value(0));
-        postAs(lock, key, null).andExpect(jsonPath("$.code").value(10403));
+        postAs(lock, key, lockBody).andExpect(jsonPath("$.code").value(10403));
     }
 
     @Test

@@ -13,30 +13,30 @@ def c(who,m,p,body=None):
     msg=b.get("msg") or b.get("message") if isinstance(b,dict) else None
     print(f"{who:5} {m:4} {p} -> {s} code={code} msg={msg}")
     return s,code,d
-def store(): return c("ADMIN","GET",f"/ops/stores/{ST}")[2]["store"]
+def store(): return c("ADMIN","GET",f"/ops/store?storeNo={ST}")[2]["store"]
 def chan():
-    d=c("ADMIN","GET",f"/ops/merchants/{M}/fulfillment")[2]
+    d=c("ADMIN","GET",f"/ops/merchant/fulfillment?merchantNo={M}")[2]
     return [x for x in d[0]["channels"] if x.get("channel",x.get("code"))==CH] if d else d
 before=store(); print("BEFORE name/mode/status:",before["name"],before["businessMode"],before["status"])
 print("BEFORE channel:",json.dumps(chan(),ensure_ascii=False))
 print("\n== A 锁路/解锁")
-for w in ("GOODS","FIN"): c(w,"POST",f"/ops/stores/{ST}/channels/{CH}/lock",{"reason":"网关验证"})
-s,_,_=c("BD","POST",f"/ops/stores/{ST}/channels/{CH}/lock",{"reason":"网关验证·写操作测试"})
+for w in ("GOODS","FIN"): c(w,"POST","/ops/store/channel/lock",{"storeNo":ST,"channel":CH,"reason":"网关验证"})
+s,_,_=c("BD","POST","/ops/store/channel/lock",{"storeNo":ST,"channel":CH,"reason":"网关验证·写操作测试"})
 print(" after lock:",json.dumps(chan(),ensure_ascii=False))
-c("BD" if s==200 else "ADMIN","POST",f"/ops/stores/{ST}/channels/{CH}/unlock")
+c("BD" if s==200 else "ADMIN","POST","/ops/store/channel/unlock",{"storeNo":ST,"channel":CH})
 print(" after unlock:",json.dumps(chan(),ensure_ascii=False))
 print("\n== B 改门店名")
-nb={"name":before["name"]+"·改名测试","reason":"网关验证·写操作测试"}
-for w in ("GOODS","FIN"): c(w,"PUT",f"/ops/stores/{ST}/basics",nb)
-s,_,_=c("BD","PUT",f"/ops/stores/{ST}/basics",nb)
+nb={"storeNo":ST,"name":before["name"]+"·改名测试","reason":"网关验证·写操作测试"}
+for w in ("GOODS","FIN"): c(w,"PUT","/ops/store/basics",nb)
+s,_,_=c("BD","PUT","/ops/store/basics",nb)
 print(" after rename:",store()["name"])
-c("BD" if s==200 else "ADMIN","PUT",f"/ops/stores/{ST}/basics",{"name":before["name"],"reason":"网关验证·改回原名"})
+c("BD" if s==200 else "ADMIN","PUT","/ops/store/basics",{"storeNo":ST,"name":before["name"],"reason":"网关验证·改回原名"})
 print(" after restore:",store()["name"])
 print("\n== C 经营模式")
-for w in ("GOODS","FIN"): c(w,"PUT",f"/ops/stores/{ST}/business-mode",{"businessMode":"SELF_OPERATED"})
-c("BD","PUT",f"/ops/stores/{ST}/business-mode",{"businessMode":"THIRD_PARTY"})
+for w in ("GOODS","FIN"): c(w,"PUT","/ops/store/business-mode",{"storeNo":ST,"businessMode":"SELF_OPERATED"})
+c("BD","PUT","/ops/store/business-mode",{"storeNo":ST,"businessMode":"THIRD_PARTY"})
 print(" after THIRD_PARTY attempt:",store()["businessMode"])
-c("BD","PUT",f"/ops/stores/{ST}/business-mode",{"businessMode":"SELF_OPERATED"})
+c("BD","PUT","/ops/store/business-mode",{"storeNo":ST,"businessMode":"SELF_OPERATED"})
 after=store()
 print("\nAFTER name/mode/status:",after["name"],after["businessMode"],after["status"])
 print("UNCHANGED:",{k:before[k]==after[k] for k in before})

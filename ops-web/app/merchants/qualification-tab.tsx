@@ -54,7 +54,7 @@ export function QualificationTab({ c }: { c: MerchantsCopy }) {
   });
 
   /*
-   * 补录 / 更新。**写接口 `POST /ops/merchants/{no}/qualifications` 一直都在，
+   * 补录 / 更新。**写接口 `POST /ops/merchant/qualifications` 一直都在，
    * 调用方一个都没有** —— 于是这一页顶上那句「补录历史资质、证件换发后更新」
    * 只兑现了「撤销」那三分之一。
    *

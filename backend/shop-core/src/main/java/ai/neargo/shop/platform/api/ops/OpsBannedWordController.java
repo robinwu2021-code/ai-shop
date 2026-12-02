@@ -9,10 +9,11 @@ import ai.neargo.shop.platform.mapper.PlatformMappers.BannedWordMapper;
 import ai.neargo.shop.platform.port.BannedWordPortImpl;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -97,8 +98,9 @@ public class OpsBannedWordController {
      * 于是这条端点被算成「裸奔」——生成器当场拒跑，而症状与真的忘了判权一模一样。
      */
     @PreAuthorize("@perm.can('" + Perms.PRODUCT_CATEGORY_UPDATE + "')")
-    @PostMapping("/ops/banned-word/{id}/remove")
-    public List<WordVO> remove(@PathVariable Long id) {
+    @PostMapping("/ops/banned-word/remove")
+    public List<WordVO> remove(@Valid @RequestBody RemoveReq req) {
+        Long id = req.id();
         SysBannedWord row = mapper.selectById(id);
         if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
@@ -112,6 +114,9 @@ public class OpsBannedWordController {
 
     /** @param reason 为什么禁。**会原样出现在给商家的报错里** */
     public record WordVO(Long id, String word, String reason, boolean enabled) {
+    }
+
+    public record RemoveReq(@NotNull Long id) {
     }
 
     public record WordReq(String word, String reason) {

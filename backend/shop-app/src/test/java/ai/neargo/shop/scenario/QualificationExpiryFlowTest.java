@@ -90,10 +90,10 @@ class QualificationExpiryFlowTest {
         assertThat(governService.hasExpiredQualification("M0002")).isTrue();
 
         // 商家续了证，运营更新有效期
-        mvc().perform(post("/ops/merchants/M0002/qualifications")
+        mvc().perform(post("/ops/merchant/qualifications")
                         .header("Authorization", "Bearer " + ops)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"qualNo\":\"" + qualNo + "\",\"qualType\":\"FOOD_PERMIT\","
+                        .content("{\"merchantNo\":\"M0002\",\"qualNo\":\"" + qualNo + "\",\"qualType\":\"FOOD_PERMIT\","
                                 + "\"qualName\":\"食品经营许可证\",\"expireAt\":"
                                 + (System.currentTimeMillis() + 86_400_000L) + "}"))
                 .andExpect(jsonPath("$.data.status").value("VALID"));
@@ -109,7 +109,7 @@ class QualificationExpiryFlowTest {
                 .andReturn().getResponse().getContentAsString();
         String qualNo = json.readTree(body).get("data").get("qualNo").asString();
 
-        mvc().perform(post("/ops/qualifications/" + qualNo + "/revoke")
+        mvc().perform(post("/ops/qualification/revoke").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"qualNo\":\"" + qualNo + "\"}")
                         .header("Authorization", "Bearer " + ops))
                 .andExpect(jsonPath("$.data.status").value("REVOKED"));
 
@@ -141,10 +141,10 @@ class QualificationExpiryFlowTest {
     private org.springframework.test.web.servlet.ResultActions saveQual(
             String ops, String merchantNo, String name, Long expireAt) throws Exception {
         String expire = expireAt == null ? "null" : String.valueOf(expireAt);
-        return mvc().perform(post("/ops/merchants/" + merchantNo + "/qualifications")
+        return mvc().perform(post("/ops/merchant/qualifications")
                 .header("Authorization", "Bearer " + ops)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"qualType\":\"FOOD_PERMIT\",\"qualName\":\"" + name
+                .content("{\"merchantNo\":\"" + merchantNo + "\",\"qualType\":\"FOOD_PERMIT\",\"qualName\":\"" + name
                         + "\",\"expireAt\":" + expire + "}"));
     }
 

@@ -14,7 +14,6 @@ import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -90,11 +89,11 @@ public class OpsSelfOperatedController {
      * {@code self_operated} 决定，不由调用者持哪个码决定。
      * 让权限码去决定业务语义，是同一个动作有两种结果的开始。
      */
-    @PostMapping("/ops/merchants/{merchantNo}/stores")
+    @PostMapping("/ops/merchant/stores")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_SELFOP_CREATE + "')"
             + " or @perm.can('" + Perms.MERCHANT_APPLY_ONBEHALF + "')")
-    public SelfOperatedService.StoreVO addStore(@PathVariable String merchantNo,
-                                                @Valid @RequestBody AddStoreReq req) {
+    public SelfOperatedService.StoreVO addStore(@Valid @RequestBody AddStoreReq req) {
+        String merchantNo = req.merchantNo();
         String operator = SecurityUtils.currentUserNo();
         var vo = selfOperatedService.addStore(new SelfOperatedService.AddStoreCommand(
                 merchantNo, req.name(), req.address(), req.categoryNos()), operator);
@@ -104,7 +103,7 @@ public class OpsSelfOperatedController {
     }
 
     /** @param categoryNos 这家店的货架；空 = 复制默认店的 */
-    public record AddStoreReq(@NotBlank String name, String address, List<String> categoryNos) {
+    public record AddStoreReq(@NotBlank @Size(max = 64) String merchantNo, @NotBlank String name, String address, List<String> categoryNos) {
     }
 
     /**

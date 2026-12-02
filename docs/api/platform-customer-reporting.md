@@ -7,11 +7,11 @@
 | 路径 | 必需权限 | 参数 | 返回 data |
 |---|---|---|---|
 | `/ops/customers/users` | `customer:user:read` | keyword（账号编号/昵称，≤64字）、page≥1、size=1..100 | `{page:PageData<Registration>,total,withoutStores,newLast30Days,trend:[{date,count}]}` |
-| `/ops/customers/users/{userNo}/stores` | `customer:user:read` | userNo | `StoreLink[]` |
+| `/ops/customers/user/stores` | `customer:user:read` | userNo（查询串） | `StoreLink[]` |
 | `/ops/customers/members` | `member:member:read` | keyword（恰好4位号码尾号，或3..64位人档编号）、storeNo、brandNo、page、size | `PageData<Person>` |
 | `/ops/customers/members/{personNo}` | `member:member:read` | personNo | `{person,memberships:Membership[],sources:Source[],stores:StoreLink[]}` |
 | `/ops/customers/chains` | `merchant:merchant:read` | keyword（品牌编号/名称）、page、size | `PageData<Brand>` |
-| `/ops/customers/operating-entities/{id}` | `merchant:merchant:read` | 独立经营主体号 | `{operatingEntityId,name,market,status,version,legalSubjectId,ownerUserNo,allowedActions}` |
+| `/ops/customers/operating-entity` | `merchant:merchant:read` | id（查询串，独立经营主体号） | `{operatingEntityId,name,market,status,version,legalSubjectId,ownerUserNo,allowedActions}` |
 
 分页默认 page=1、size=20。所有列表计数及页选取在授权范围内进行；同一响应的组合查询使用只读可重复读事务。无可用 MERCHANT 锚点且非全量范围的会话得到空列表与零计数。
 
