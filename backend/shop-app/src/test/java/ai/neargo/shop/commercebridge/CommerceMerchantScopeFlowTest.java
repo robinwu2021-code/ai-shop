@@ -322,6 +322,61 @@ class CommerceMerchantScopeFlowTest {
         }
     }
 
+    /**
+     * TDD-pocket接口权限与作用域收口 AC1/AC2：会员详情、标签改名与合并、主体人群与不带门店的列表同口径
+     * （新模型门店 S 没有 biz:customer 就拒）；门店人群按它自己的门店判，只管 L 的人仍能看、能删。
+     */
+    @Test
+    void memberDetailTagsAndEntitySegmentsNeedEveryNewStore() throws Exception {
+        try (var f = new AccessMysqlFixture();
+                var web = new AnnotationConfigWebApplicationContext()) {
+            // 当前所在店 L 为旧模型，兄弟店 S 为新模型：主体级口径要求 S 也有 biz:customer
+            f.jdbc.update("UPDATE mch_store SET commerce_model='STORE_V1'");
+            f.jdbc.update("INSERT INTO mch_store(entity_no,store_no,commerce_model,created_at,updated_at)"
+                    + " VALUES ('M','L','LEGACY',NOW(),NOW())");
+            f.jdbc.update("INSERT INTO mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
+                    + " VALUES ('M','CUSTOMER_L','customer','[\"biz:customer\"]',NOW(),NOW())");
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant("L", "MA", "CUSTOMER_L", "SYSTEM");
+            new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "CUSTOMER_L", Set.of("biz:customer"));
+            f.jdbc.update("UPDATE mch_account SET is_owner=0 WHERE mch_account_no='MA'");
+            var mvc = CommerceAccessSecurityFlowTest.merchantMvc(f, web, true);
+            var token = bearer(f);
+            var members = web.getBean(MemberService.class);
+            var audience = web.getBean(MemberAudienceService.class);
+            var segments = web.getBean(MemberSegmentService.class);
+            var tags = web.getBean(ai.neargo.shop.member.service.MemberTagService.class);
+            when(segments.list("M")).thenReturn(List.of(
+                    new ai.neargo.shop.member.dto.MemberVOs.SegmentVO("SEG_ALL", "all", null, null, 0, null),
+                    new ai.neargo.shop.member.dto.MemberVOs.SegmentVO("SEG_L", "l", "L", null, 0, null)));
+
+            assertMemberDenied(mvc, memberRead(token, "/biz/members/MB1"), true);
+            assertMemberDenied(mvc, put("/biz/member-tags/T1").header("Authorization", token)
+                    .header("X-Store-No", "L").contentType("application/json").content("{\"name\":\"x\"}"), true);
+            assertMemberDenied(mvc, post("/biz/member-tags/T1/merge").header("Authorization", token)
+                    .header("X-Store-No", "L").contentType("application/json")
+                    .content("{\"intoTagNo\":\"T2\",\"confirm\":true}"), true);
+            assertMemberDenied(mvc, memberRead(token, "/biz/member-segments/SEG_ALL"), true);
+            assertMemberDenied(mvc, post("/biz/member-segments/SEG_ALL/remove").header("Authorization", token)
+                    .header("X-Store-No", "L"), true);
+            verifyNoInteractions(members, audience, tags);
+            verify(segments, never()).remove(any(), any());
+
+            // 门店人群：只要求那家店的 biz:customer
+            mvc.perform(memberRead(token, "/biz/member-segments/SEG_L")).andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("\"code\""))));
+            verify(audience).segmentDetail("M", "SEG_L");
+            mvc.perform(post("/biz/member-segments/SEG_L/remove").header("Authorization", token)
+                    .header("X-Store-No", "L")).andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("\"code\""))));
+            verify(segments).remove("M", "SEG_L");
+
+            // 每家新模型门店都有 biz:customer 时照旧放行
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant("S", "MA", "CUSTOMER_L", "SYSTEM");
+            mvc.perform(memberRead(token, "/biz/members/MB1")).andExpect(jsonPath("$.code").value(10404));
+            verify(members).detail("M", "MB1");
+        }
+    }
+
     private static MockHttpServletRequestBuilder memberRead(
             String token, String path) {
         return get(path).header("Authorization", token).header("X-Store-No", "L");

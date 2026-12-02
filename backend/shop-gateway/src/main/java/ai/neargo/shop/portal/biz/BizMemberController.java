@@ -129,6 +129,7 @@ public class BizMemberController {
     @GetMapping("/biz/members/{memberNo}")
     public MemberDetailVO detail(@PathVariable String memberNo) {
         return noScope(() -> {
+            queryScope.require(null); // 详情是会员在各店的往来，与不带门店的列表同口径
             return memberService.detail(BizContext.requireMerchantNo(), memberNo)
                     .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
         });
@@ -212,6 +213,7 @@ public class BizMemberController {
     @PutMapping("/biz/member-tags/{tagNo}")
     public TagVO editTag(@PathVariable String tagNo, @RequestBody TagEditReq req) {
         return noScope(() -> {
+            queryScope.require(null); // 标签是主体级对象
             String entityNo = BizContext.requireMerchantNo();
             if (req.enabled() != null) {
                 return tagService.setEnabled(entityNo, tagNo, req.enabled());
@@ -230,6 +232,7 @@ public class BizMemberController {
     @PostMapping("/biz/member-tags/{tagNo}/merge")
     public MergePreviewVO mergeTag(@PathVariable String tagNo, @RequestBody MergeReq req) {
         return noScope(() -> {
+            queryScope.require(null); // 标签是主体级对象
             // 走编排层：合并的同时把引用源标签的人群条件与活动受众改指过去，否则它们从此一个人都命中不了
             return audienceService.mergeTag(BizContext.requireMerchantNo(), tagNo, req.intoTagNo(),
                     Boolean.TRUE.equals(req.confirm()), SecurityUtils.currentUserNo());
@@ -416,6 +419,7 @@ public class BizMemberController {
     @GetMapping("/biz/member-segments/{segmentNo}")
     public SegmentDetailVO segmentDetail(@PathVariable String segmentNo) {
         return noScope(() -> {
+            queryScope.require(segmentScope(segmentNo));
             return audienceService.segmentDetail(BizContext.requireMerchantNo(), segmentNo);
         });
     }
@@ -479,6 +483,7 @@ public class BizMemberController {
     @PostMapping("/biz/member-segments/{segmentNo}/remove")
     public void removeSegment(@PathVariable String segmentNo) {
         noScope(() -> {
+            queryScope.require(segmentScope(segmentNo));
             segmentService.remove(BizContext.requireMerchantNo(), segmentNo);
         });
     }
@@ -492,6 +497,13 @@ public class BizMemberController {
             return segmentService.preview(BizContext.requireMerchantNo(), req.scopeStoreNo(),
                     req.rule() == null ? emptyRule() : req.rule());
         });
+    }
+
+    /** 人群自己的门店范围；查不到按主体级（null）判，再交给原逻辑。 */
+    private String segmentScope(String segmentNo) {
+        return segmentService.list(BizContext.requireMerchantNo()).stream()
+                .filter(s -> s.segmentNo().equals(segmentNo)).findFirst()
+                .map(MemberVOs.SegmentVO::scopeStoreNo).orElse(null); // 主体人群的范围本来就是 null
     }
 
     private static MemberQuery emptyRule() {
