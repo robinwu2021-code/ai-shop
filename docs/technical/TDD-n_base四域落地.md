@@ -60,6 +60,26 @@
 | 7 | 运营端 `/ops/chains`、`/ops/brands`、停业 / 关店；ops-web 页面与界面清单 | `shop-ops/**`、`ops-web/**`、`docs/technical/design/ui-catalog.json` |
 | 8 | 窗口：备份 → 合库 → 四域迁移 → 166 发布 → 冒烟 | `deploy/ume/n-base-merge`、`n-base-four-domains` |
 
+### WP5 连锁部分（门店侧 + 总部下发，09 §5.2 / §5.3）
+
+端点（路径不带编号）：门店侧 `GET /biz/chain/overview`、`GET /biz/chain/peer?storeNo=`、`POST /biz/chain/peer-stock`、
+`GET /biz/chain/store-dispatches`、`GET /biz/chain/store-dispatch?dispatchNo=`、`POST /biz/chain/store-dispatches/apply`；
+总部侧 `GET/POST /biz/chain/dispatches`、`POST /biz/chain/dispatches/preview`、`GET /biz/chain/dispatch-progress?dispatchNo=`、
+`POST /biz/chain/dispatches/nudge`、`POST /biz/chain/dispatches/withdraw`。
+
+| 项 | 决定 |
+|---|---|
+| 代码位置 | `shop-gateway/portal/biz/BizChainStoreSideController`（门店侧 6 条）、`BizChainDispatchController`（总部侧 6 条）；`shop-merchant/merchant/chain/ChainPeerService(+Impl)`、`ChainDispatchService(+Impl)`。不动 `BizChainController` / `ChainServiceImpl` |
+| 当前门店 / 连锁 | 门店侧 = `X-Store-No`（BizContext 已核成员），所在连锁经 `ChainScopeResolver`（只给门店头，不认 `X-Chain-No`）；总部侧同 `BizChainController`：`X-Chain-No` → `X-Store-No` 所在 → 唯一可管 |
+| 权限 | 门店侧 overview / peer：`@perm.memberOfSelectedStore`（门店成员）；peer-stock、store-dispatch*：`biz:goods`。总部侧：`@managementAccess.authenticated()` + 连锁资源 `chain.goods.release`（集团所有人天然有） |
+| 同连锁他店 | 只认本连锁 `mch_chain_store(ACTIVE)` 成员，非成员 → 70126；今日数字只在本店与他店都是直营（同集团）时给，加盟店的经营数字不互看；今日成交走 `TradeStatsPort#storeTotals(from, storeNos)`、偏低库存数走 `GoodsQueryPort#lowStockCount`、他店库存走 `GoodsQueryPort#snapshot(skuNos, {主体: 门店})`，不直查订单 / 商品表 |
+| 下发对象 | 本连锁 ACTIVE 成员且门店生命周期 `ACTIVE`（不用 `accepting_orders`）：停业、下线、套餐只读是暂时不接单，恢复营业时价格 / 新品应已对齐；待开业、停用、关店不收 |
+| 下发范围 | `ALL` / `STORES`（所选门店须都是下发对象，否则 70124）；`GROUPS` 先拒（70123），门店分组表由 WP6 建，合并后接 |
+| 持久化 | `mch_hq_release(+_store)`；补列 `payload`、`dispatch_scope`、`keep_local_price`、`_store.kept`、`_store.nudged_at`（发布包 `08-hq-dispatch.sql`）。沿用 `ManagementRepository`（JdbcTemplate）：下发与连锁命令共用集团行锁、统一防重重放与统一审计，同 WP2 的理由 |
+| 幂等 | 新建下发、门店套用带 `Idempotency-Key`（统一防重，同键异体 → 409）；催办、撤回天然幂等（重复撤回返回当前状态） |
+| 套用 | 记录门店确认（`APPLIED`、套用人、保留项 `keep[]`）；`keep[]` 只在下发 `keepLocalPrice=true` 时可填。把内容写进商品 / 营销 / 会员域留待各域端口（见 §6） |
+| 错误码 | 70123 按分组下发暂未开放；70124 所选门店不能接收本次下发；70125 下发已撤回或已套用，不能再操作；70126 该门店不在本连锁 |
+
 ## §3 选型
 
 | 方案 | 结论 |
@@ -84,7 +104,8 @@
 | AC1–AC5 | WP2 `ChainServiceTest`(17)、`ChainManagementAdmissionFlowTest`(4)、`ManagementOrganizationHttpFlowTest`、`BrandPromotionAuthorityTest`、`MemberBrandScopeTest`、`StoreRelinkPrecheckFlowTest` | ✅ 2026-12-02 合并后 MySQL：30 类全绿（见下） |
 | AC6–AC7 | 子 TDD §5：`StoreStateSplitFlowTest`(5)、`StoreCloseGuardTest`(3)、`OpsStoreGovernFlowTest`、`OpsMerchantPlanFlowTest` | ✅ 同上 |
 | AC8 | 子 TDD §5：`BizRoleSingleSourceFlowTest`(10)、`BizEndpointPermTest` | ✅ 同上 |
-| AC9–AC12 | WP5–6 `ChainOperationsTest` | |
+| AC9–AC11 | WP6 `ChainOperationsTest`（加盟、邀请、分组、默认连锁、总部角色） | |
+| AC12 | WP5 连锁部分：`ChainDispatchServiceTest`(9)、`ChainPeerServiceTest`(5)、`ChainDispatchHttpFlowTest`(2)；守卫 `BizEndpointPermTest`(12)、`ManagementAccountRoutePolicyTest`(5)、`ArchitectureTest`、`BackendI18nParityTest`(6)、`MapperSmokeTest`(2)；回归 `ChainServiceTest`(17)、`ChainManagementAdmissionFlowTest`(4)、`DeviceStoreSwitchTest`(2) | ✅ 2026-12-02 MySQL 13 类：shop-app 55 条（1 跳过）、shop-merchant 31 条（1 跳过），0 失败；按分组下发待 WP6 合入后接 |
 | AC13 | WP5 `DeviceStoreSwitchTest`(2)、`StoreCreationChoicesTest`(2)、`EntityManagementFlowTest`(2) | ✅ 同上 |
 | AC14 | WP7 `OpsChainControllerTest` | |
 | AC15 | WP1 本机 MySQL 演练记录（发布包 README） | ✅ 本机演练；.61 真数据待窗口 |
@@ -94,3 +115,19 @@
 pre-push 剩 7 条守卫红，均为 v2 基线已有、与本分支无关（mermaid、`数据库v2` 无状态行、`ops-data-scope` 死条目、`schema-lineage` 的 `sys_region`/`sort_no`、ops-web 三条）。
 
 ## §6 对账二（实现完再填）
+
+### WP5 连锁部分（分支 `worktree-agent-a73b1b581e6af16d1`）
+
+与 §2「WP5 连锁部分」的偏差：
+
+| # | 偏差 | 原因 / 后续 |
+|---|---|---|
+| 1 | 门店「套用」只把 `mch_hq_release_store` 记为 `APPLIED`（含 `kept`、`applied_at`），**不回写**商品价、上下架、活动、会员规则 | 写进商品 / 营销 / 会员域要各域端口，超出本包；套用执行器另立包 |
+| 2 | 「催一下」只记 `nudged_at`，不推送消息 | 推送通道（门店消息 / 设备推送）未接 |
+| 3 | `scope=GROUPS` 一律 70123 | 分组表 `mch_store_group*` 属 WP6；合入后在 `ChainDispatchServiceImpl#targets` 解析 `groupNos` → 成员门店，并写 `group_nos` |
+| 4 | `mch_hq_release` 无 `tenant_no` | 沿用原表；按 `chain_no` 隔离，`release_no` 全局唯一 |
+| 5 | 他店库存的 `codes` 按对方主体的 SKU 编号匹配 | 跨主体没有统一商品编码；条码匹配待商品域给端口 |
+| 6 | `TradeStatsPort.storeTotals(from, storeNos)`、`GoodsQueryPort.lowStockCount(entityNo, storeNo, threshold)` 两个端口新方法 | 他店数字经端口取，不读别域表；低库存阈值暂定 10 |
+| 7 | 持久层用 `ManagementRepository`（JdbcTemplate）而非 MyBatis-Plus | 同 WP2：要复用其命令重放、作用域锁与提交后事件 |
+
+改动文件：`git show --stat` 见该分支 WP5 连锁部分提交；库改动 `deploy/ume/n-base-four-domains/08-hq-dispatch.sql`（回滚语句在文件头）。

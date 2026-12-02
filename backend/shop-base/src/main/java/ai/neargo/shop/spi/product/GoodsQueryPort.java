@@ -85,6 +85,14 @@ public interface GoodsQueryPort {
     Map<String, Long> storePrices(Map<String, String> storeByEntity, List<String> skuNos);
 
     /**
+     * 这家店在售商品里，可售量 ≤ {@code threshold} 的 SKU 有几个（连锁「同连锁他店」的偏低库存数，TDD-n_base四域落地 WP5）。
+     * 可售量按门店覆盖层规则算，与下单扣减同一份判据。
+     *
+     * @param entityNo 门店所属主体（商品按主体建）
+     */
+    long lowStockCount(String entityNo, String storeNo, int threshold);
+
+    /**
      * 按**商品**取一份快照（取它的首个 SKU）。
      *
      * <p>为什么需要它：开团给的是 goodsNo（用户是在商品页点「开团」的），

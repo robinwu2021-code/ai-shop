@@ -20,6 +20,9 @@ final class ShopStoreMemberRoutes {
     static final List<HostRoute> ALL = List.of(
             // 商品：列表、编辑、草稿与发布、版本、库存与本店价、识别与规格
             HostRoute.of("GET,POST,PUT", "/biz/goods(?:/.*)?"),
+            // 连锁门店侧（n_base 四域 WP5，09 §5.2）：所在连锁与同连锁他店、他店库存、总部下发的查看与套用
+            HostRoute.of("GET", "/biz/chain/(?:overview|peer|store-dispatches|store-dispatch)"),
+            HostRoute.of("POST", "/biz/chain/(?:peer-stock|store-dispatches/apply)"),
             HostRoute.of("GET,POST", "/biz/sku-identity(?:/.*)?"),
             HostRoute.of("GET,POST", "/biz/(?:spec-dims|spec-props|spec-values|spec-templates|spec-override|my-spec-dims)(?:/.*)?"),
             HostRoute.of("GET", "/biz/(?:spu-std|pickable-props|category/tree|freight-template/list)"),

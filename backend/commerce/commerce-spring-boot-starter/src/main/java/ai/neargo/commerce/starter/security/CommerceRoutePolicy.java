@@ -175,6 +175,10 @@ public final class CommerceRoutePolicy {
             HostRoute.of("GET,POST", "/biz/chain/settlement-designations"),
             HostRoute.of("POST", "/biz/chain/settlement-designations/accept"),
             HostRoute.of("POST", "/biz/store/chain-changes(?:/check)?"),
+            // 总部下发（n_base 四域 WP5，09 §5.3）：当前连锁同上，下发号走查询串 / 请求体
+            HostRoute.of("GET,POST", "/biz/chain/dispatches"),
+            HostRoute.of("POST", "/biz/chain/dispatches/(?:preview|nudge|withdraw)"),
+            HostRoute.of("GET", "/biz/chain/dispatch-progress"),
             HostRoute.of("GET", "/biz/merchant/store-creation-context"),
             HostRoute.of("GET", "/biz/app/legal-subjects"),
             HostRoute.of("GET,POST", "/biz/app/operating-entities"),
@@ -200,7 +204,10 @@ public final class CommerceRoutePolicy {
             HostRoute.of("GET,PUT", "/biz/chain"),
             HostRoute.of("POST", "/biz/chain/status-changes"),
             HostRoute.of("GET", "/biz/chain/(?:stores|entity-candidates)"),
-            HostRoute.of("GET,POST", "/biz/chain/settlement-designations"));
+            HostRoute.of("GET,POST", "/biz/chain/settlement-designations"),
+            HostRoute.of("GET,POST", "/biz/chain/dispatches"),
+            HostRoute.of("POST", "/biz/chain/dispatches/(?:preview|nudge|withdraw)"),
+            HostRoute.of("GET", "/biz/chain/dispatch-progress"));
     private static final Pattern STORE = Pattern.compile("/biz/(?:store|stores)/([^/]+)/(.+)");
 
     /** Recovery routes may be used without a selection. An explicit selection must be verified. */

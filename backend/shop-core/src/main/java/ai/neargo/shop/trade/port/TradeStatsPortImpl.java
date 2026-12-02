@@ -6,11 +6,13 @@ import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -125,11 +127,32 @@ public class TradeStatsPortImpl implements TradeStatsPort {
      */
     @Override
     public List<StoreTotal> storeTotals(LocalDate from) {
-        List<OrdSubOrder> rows = subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
+        return byStore(subOrderMapper.selectList(storeQuery(from)));
+    }
+
+    /**
+     * 指定几家店的同口径聚合（连锁「同连锁他店」今日数字，TDD-n_base四域落地 WP5）。
+     *
+     * <p>解除数据域：调用方是 B 端连锁页，看的是<b>别的主体</b>的店，授权已在连锁成员关系上判过；
+     * 留着数据域，B 端会话的主体范围会把他店的单整行滤掉，数字恒为 0 —— 而 0 在这张卡片上是「今天没开张」。
+     */
+    @Override
+    public List<StoreTotal> storeTotals(LocalDate from, Collection<String> storeNos) {
+        if (storeNos.isEmpty()) {
+            return List.of();
+        }
+        return byStore(DataScopeContext.executeWithoutScope(() ->
+                subOrderMapper.selectList(storeQuery(from).in(OrdSubOrder::getStoreNo, storeNos))));
+    }
+
+    private static LambdaQueryWrapper<OrdSubOrder> storeQuery(LocalDate from) {
+        return Wrappers.<OrdSubOrder>lambdaQuery()
                 .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
                 .ge(from != null, OrdSubOrder::getCreatedAt,
-                        from == null ? null : from.atStartOfDay()));
+                        from == null ? null : from.atStartOfDay());
+    }
 
+    private static List<StoreTotal> byStore(List<OrdSubOrder> rows) {
         record Cell(String merchantNo, long[] v) {
         }
         Map<String, Cell> byStore = new LinkedHashMap<>();

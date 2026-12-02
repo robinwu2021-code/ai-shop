@@ -1,0 +1,133 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Chain store side and HQ dispatch (n_base four domains WP5)",
+    "version": "1.0.0",
+    "description": "Endpoints for the pocket POS app. Source of truth: docs/technical/design/数据库设计/n_base/09-API设计.md §5.2 (store side, current store = X-Store-No) and §5.3 (HQ side, current chain = X-Chain-No → chain of X-Store-No → only manageable chain). No IDs in paths (§0.6). Errors: 70120 store not in a chain, 70121 no chain permission, 70123 GROUPS scope not available yet, 70124 a selected store cannot receive the dispatch, 70125 dispatch withdrawn or already applied, 70126 store not in this chain."
+  },
+  "components": {
+    "parameters": {
+      "StoreNo": {"name": "X-Store-No", "in": "header", "required": true, "schema": {"type": "string", "maxLength": 64}},
+      "ChainNo": {"name": "X-Chain-No", "in": "header", "required": false, "schema": {"type": "string", "maxLength": 64}},
+      "OptionalStoreNo": {"name": "X-Store-No", "in": "header", "required": false, "schema": {"type": "string", "maxLength": 64}},
+      "IdempotencyKey": {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "maxLength": 64}}
+    },
+    "schemas": {
+      "StoreState": {"type": "object", "properties": {
+        "lifecycle": {"type": "string", "enum": ["PENDING_OPEN", "ACTIVE", "DISABLED", "CLOSED"]},
+        "businessState": {"type": "string", "enum": ["OPEN", "PAUSED"]},
+        "pauseReason": {"type": "string", "nullable": true},
+        "offline": {"type": "boolean"},
+        "planSuspended": {"type": "boolean"},
+        "acceptingOrders": {"type": "boolean"}
+      }},
+      "DispatchCreate": {"type": "object", "required": ["kind", "payload", "scope"], "properties": {
+        "kind": {"type": "string", "enum": ["PRICE", "PRODUCT", "PROMOTION", "MEMBER_RULE"]},
+        "payload": {"type": "object", "description": "Dispatch content by kind; PRICE uses items[{skuNo, price}]"},
+        "scope": {"type": "string", "enum": ["ALL", "GROUPS", "STORES"], "description": "GROUPS is rejected with 70123 until store groups ship"},
+        "groupNos": {"type": "array", "maxItems": 100, "items": {"type": "string"}},
+        "storeNos": {"type": "array", "maxItems": 1000, "items": {"type": "string"}},
+        "effectiveAt": {"type": "string", "format": "date-time", "nullable": true},
+        "keepLocalPrice": {"type": "boolean"},
+        "title": {"type": "string", "maxLength": 128}
+      }},
+      "DispatchRef": {"type": "object", "required": ["dispatchNo"], "properties": {"dispatchNo": {"type": "string", "maxLength": 64}}}
+    }
+  },
+  "paths": {
+    "/biz/chain/overview": {
+      "get": {
+        "summary": "Current store's chain (ChainRef) and peer stores; todaySales only between direct stores (09 §5.2)",
+        "parameters": [{"$ref": "#/components/parameters/StoreNo"}],
+        "responses": {"200": {"description": "{chain: ChainRef, peers: [{storeNo, name, ownership, state, todaySales?}]}"}}
+      }
+    },
+    "/biz/chain/peer": {
+      "get": {
+        "summary": "A peer store in the same chain: state, today's numbers (direct only), low-stock SKU count",
+        "parameters": [{"$ref": "#/components/parameters/StoreNo"}, {"name": "storeNo", "in": "query", "required": true, "schema": {"type": "string", "maxLength": 64}}],
+        "responses": {"200": {"description": "{storeNo, name, ownership, state, todaySales?, todayOrders?, lowStockCount}"}}
+      }
+    },
+    "/biz/chain/peer-stock": {
+      "post": {
+        "summary": "Available quantity of these SKUs at a peer store (biz:goods)",
+        "parameters": [{"$ref": "#/components/parameters/StoreNo"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["storeNo", "codes"], "properties": {
+          "storeNo": {"type": "string", "maxLength": 64},
+          "codes": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "string", "maxLength": 64}}
+        }}}}},
+        "responses": {"200": {"description": "[{code, goodsNo, title, spec, available, onSale}] for the peer entity's SKUs only"}}
+      }
+    },
+    "/biz/chain/store-dispatches": {
+      "get": {
+        "summary": "Dispatches this store received (biz:goods)",
+        "parameters": [{"$ref": "#/components/parameters/StoreNo"}],
+        "responses": {"200": {"description": "[{dispatchNo, kind, title, effectiveAt, status: PENDING|APPLIED|WITHDRAWN|...}]"}}
+      }
+    },
+    "/biz/chain/store-dispatch": {
+      "get": {
+        "summary": "Dispatch detail for this store; first open records readAt (biz:goods)",
+        "parameters": [{"$ref": "#/components/parameters/StoreNo"}, {"name": "dispatchNo", "in": "query", "required": true, "schema": {"type": "string", "maxLength": 64}}],
+        "responses": {"200": {"description": "{dispatchNo, kind, title, summary, payload, effectiveAt, keepLocalPrice, status, appliedAt, kept, readAt, nudgedAt}"}}
+      }
+    },
+    "/biz/chain/store-dispatches/apply": {
+      "post": {
+        "summary": "Apply a dispatch at this store; keep[] only when the dispatch allows keeping local prices (biz:goods)",
+        "parameters": [{"$ref": "#/components/parameters/StoreNo"}, {"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["dispatchNo"], "properties": {
+          "dispatchNo": {"type": "string", "maxLength": 64},
+          "keep": {"type": "array", "maxItems": 500, "items": {"type": "string", "maxLength": 64}}
+        }}}}},
+        "responses": {"200": {"description": "Store dispatch detail with status APPLIED"}}
+      }
+    },
+    "/biz/chain/dispatches": {
+      "get": {
+        "summary": "Dispatches of the current chain, newest first (chain.goods.release)",
+        "parameters": [{"$ref": "#/components/parameters/ChainNo"}, {"$ref": "#/components/parameters/OptionalStoreNo"}],
+        "responses": {"200": {"description": "[{dispatchNo, kind, title, scope, keepLocalPrice, effectiveAt, status, storeCount, applied, pending, releasedAt}]"}}
+      },
+      "post": {
+        "summary": "Create a dispatch to member stores whose lifecycle is ACTIVE (chain.goods.release)",
+        "parameters": [{"$ref": "#/components/parameters/ChainNo"}, {"$ref": "#/components/parameters/OptionalStoreNo"}, {"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DispatchCreate"}}}},
+        "responses": {"200": {"description": "Dispatch summary with dispatchNo"}}
+      }
+    },
+    "/biz/chain/dispatches/preview": {
+      "post": {
+        "summary": "Same body as create; no write; per-store impact and skipped members",
+        "parameters": [{"$ref": "#/components/parameters/ChainNo"}, {"$ref": "#/components/parameters/OptionalStoreNo"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DispatchCreate"}}}},
+        "responses": {"200": {"description": "{kind, scope, total, stores: [{storeNo, name, localPriceSkus?}], skipped: [{storeNo, name, lifecycle}]}"}}
+      }
+    },
+    "/biz/chain/dispatch-progress": {
+      "get": {
+        "summary": "Progress of one dispatch",
+        "parameters": [{"$ref": "#/components/parameters/ChainNo"}, {"$ref": "#/components/parameters/OptionalStoreNo"}, {"name": "dispatchNo", "in": "query", "required": true, "schema": {"type": "string", "maxLength": 64}}],
+        "responses": {"200": {"description": "{dispatchNo, status, total, applied, pending, failed, stores: [{storeNo, name, status, appliedAt, readAt, nudgedAt, failReason}]}"}}
+      }
+    },
+    "/biz/chain/dispatches/nudge": {
+      "post": {
+        "summary": "Record a reminder on stores that have not applied yet",
+        "parameters": [{"$ref": "#/components/parameters/ChainNo"}, {"$ref": "#/components/parameters/OptionalStoreNo"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DispatchRef"}}}},
+        "responses": {"200": {"description": "{dispatchNo, nudged}"}}
+      }
+    },
+    "/biz/chain/dispatches/withdraw": {
+      "post": {
+        "summary": "Withdraw a dispatch; pending stores can no longer apply; repeatable",
+        "parameters": [{"$ref": "#/components/parameters/ChainNo"}, {"$ref": "#/components/parameters/OptionalStoreNo"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DispatchRef"}}}},
+        "responses": {"200": {"description": "Dispatch summary with status WITHDRAWN"}}
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "Chain store-side and HQ dispatch handlers (09-API设计 §5.2 / §5.3) are consumed by the pocket POS app, not this repository's Vue b-app. pocket's chain screens currently use Unavailable repositories and switch to these after the 166 deploy and smoke test (10-pocket接口对照表). This registers the external consumer without changing the orphan baseline.",
+  "plan": "docs/technical/TDD-n_base四域落地.md",
+  "contract": "docs/api/chain-dispatch.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/design/数据库设计/n_base/09-API设计.md",
+  "entries": [
+    {"app": "b-app", "method": "GET", "path": "/biz/chain/overview"},
+    {"app": "b-app", "method": "GET", "path": "/biz/chain/peer"},
+    {"app": "b-app", "method": "POST", "path": "/biz/chain/peer-stock"},
+    {"app": "b-app", "method": "GET", "path": "/biz/chain/store-dispatches"},
+    {"app": "b-app", "method": "GET", "path": "/biz/chain/store-dispatch"},
+    {"app": "b-app", "method": "POST", "path": "/biz/chain/store-dispatches/apply"},
+    {"app": "b-app", "method": "GET", "path": "/biz/chain/dispatches"},
+    {"app": "b-app", "method": "POST", "path": "/biz/chain/dispatches"},
+    {"app": "b-app", "method": "POST", "path": "/biz/chain/dispatches/preview"},
+    {"app": "b-app", "method": "GET", "path": "/biz/chain/dispatch-progress"},
+    {"app": "b-app", "method": "POST", "path": "/biz/chain/dispatches/nudge"},
+    {"app": "b-app", "method": "POST", "path": "/biz/chain/dispatches/withdraw"}
+  ]
+}

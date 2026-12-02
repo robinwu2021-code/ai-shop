@@ -205,6 +205,24 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
         return out;
     }
 
+    /** 在售商品的 SKU 逐个按门店口径取可售量（{@code StoreStockReader}），数 ≤ 阈值的；规则与进销存问答的低库存清单相同 */
+    @Override
+    public long lowStockCount(String entityNo, String storeNo, int threshold) {
+        List<String> onSale = DataScopeContext.executeWithoutScope(() -> goodsMapper.selectList(
+                        Wrappers.<PrdGoods>lambdaQuery().select(PrdGoods::getGoodsNo)
+                                .eq(PrdGoods::getEntityNo, entityNo).eq(PrdGoods::getOnSale, true)))
+                .stream().map(PrdGoods::getGoodsNo).toList();
+        if (onSale.isEmpty()) {
+            return 0;
+        }
+        List<String> skuNos = DataScopeContext.executeWithoutScope(() -> skuMapper.selectList(
+                        Wrappers.<PrdSku>lambdaQuery().select(PrdSku::getSkuNo)
+                                .eq(PrdSku::getEntityNo, entityNo).in(PrdSku::getGoodsNo, onSale)))
+                .stream().map(PrdSku::getSkuNo).toList();
+        Map<String, Integer> available = storeStockReader.available(skuNos, storeNo);
+        return skuNos.stream().filter(no -> available.getOrDefault(no, 0) <= threshold).count();
+    }
+
     /**
      * 这一单要落的那家店里，哪些商品是<b>不卖</b>的。
      *

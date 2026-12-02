@@ -25,6 +25,8 @@ public final class BizKey {
     public static final String CHAIN = "CHN";
     /** 结算指定（mch_settlement_designation.designation_no） */
     public static final String SETTLEMENT_DESIGNATION = "SDN";
+    /** 总部下发（mch_hq_release.release_no，对外叫 dispatchNo） */
+    public static final String HQ_DISPATCH = "HQD";
 
     /** 前缀是语义的一部分：看到 {@code SUB} 就知道这是子订单，不用去查表。 */
     public static final String ACTIVITY_VERSION = "AV";

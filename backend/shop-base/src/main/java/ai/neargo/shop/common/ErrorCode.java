@@ -1286,6 +1286,18 @@ public enum ErrorCode {
     /** 连锁主体不合格：与连锁不同集团、不是 ACTIVE、或进件未就绪。 */
     CHAIN_ENTITY_NOT_ELIGIBLE(70122, "err.merchant.chain_entity_not_eligible"),
 
+    /** 按门店分组下发暂未开放（n_base 四域 WP5）：分组表随 WP6 上线，之前只能选全部门店或指定门店。 */
+    CHAIN_DISPATCH_GROUPS_UNAVAILABLE(70123, "err.merchant.chain_dispatch_groups_unavailable"),
+
+    /** 所选门店不能接收本次下发：不是本连锁的在用成员，或门店不是营业中的生命周期（待开业 / 停用 / 已关店）。 */
+    CHAIN_DISPATCH_STORE_NOT_TARGET(70124, "err.merchant.chain_dispatch_store_not_target"),
+
+    /** 下发已撤回，或本店已套用过：不能再套用 / 催办。 */
+    CHAIN_DISPATCH_CLOSED(70125, "err.merchant.chain_dispatch_closed"),
+
+    /** 要看的门店不在当前门店所在的连锁里（同连锁他店概况与库存只看本连锁成员）。 */
+    CHAIN_PEER_NOT_IN_CHAIN(70126, "err.merchant.chain_peer_not_in_chain"),
+
     // ---- 8xxxx 类目维护 ----
     /** 类目最多两级（V168 由三级收敛）—— 端上的选择器只渲染两层，更深的节点查得到、选不到。 */
     CATEGORY_TOO_DEEP(80001, "err.category.too_deep"),

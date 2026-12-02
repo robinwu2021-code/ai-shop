@@ -1072,6 +1072,11 @@ class BizEndpointPermTest {
                     put("/biz/service-orders/{orderNo}/manual-source", BizPerms.ORDER_VIEW);
                     // 门店可售目录（商品维护用）
                     put("/biz/store-sales-catalog", BizPerms.GOODS);
+                    // 连锁门店侧（n_base 四域 WP5，09 §5.2）：他店库存与总部下发的查看、套用，与改价、上下架同一级
+                    put("/biz/chain/peer-stock", BizPerms.GOODS);
+                    put("/biz/chain/store-dispatches", BizPerms.GOODS);
+                    put("/biz/chain/store-dispatch", BizPerms.GOODS);
+                    put("/biz/chain/store-dispatches/apply", BizPerms.GOODS);
                 }
             };
 
@@ -1128,7 +1133,10 @@ class BizEndpointPermTest {
             Map.entry("/biz/stores/{storeNo}/context", "@perm.memberOfSelectedStore(#storeNo)"),
             Map.entry("/biz/stores/{storeNo}/subscription", "@perm.memberOfSelectedStore(#storeNo)"),
             Map.entry("/biz/stores/{storeNo}/entitlements", "@perm.memberOfSelectedStore(#storeNo)"),
-            Map.entry("/biz/stores/{storeNo}/features", "@perm.memberOfSelectedStore(#storeNo)"));
+            Map.entry("/biz/stores/{storeNo}/features", "@perm.memberOfSelectedStore(#storeNo)"),
+            // 连锁门店侧概况（09 §5.2）：所在连锁与同连锁他店，门店成员即可看；门店取 X-Store-No（BizContext 已核成员）
+            Map.entry("/biz/chain/overview", "@perm.memberOfSelectedStore(#store)"),
+            Map.entry("/biz/chain/peer", "@perm.memberOfSelectedStore(#store)"));
 
     private static final Set<String> END_ENTRY_DUTY =
             Set.of("/biz/stores/{storeNo}/end-sessions", "/biz/stores/{storeNo}/end-access");

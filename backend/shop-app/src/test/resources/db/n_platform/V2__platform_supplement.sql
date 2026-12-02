@@ -338,3 +338,21 @@ CREATE TABLE `mch_settlement_designation` (
   UNIQUE KEY `uk_designation_version` (`tenant_no`, `subject_type`, `subject_no`, `version_index`),
   KEY `ix_designation_entity` (`tenant_no`, `entity_no`, `status`)
 ) COMMENT='结算指定：连锁或发行方统一结算到哪个主体，带版本与主体确认';
+
+-- n_base 四域 WP5 总部下发（09-API设计 §5.2 / §5.3；可执行版 deploy/ume/n-base-four-domains/08-hq-dispatch.sql）：
+-- 下发内容、范围、是否允许门店保留本地价；门店套用时保留的条目与总部催办时间。
+ALTER TABLE `mch_hq_release` MODIFY COLUMN `release_type` varchar(24) DEFAULT NULL COMMENT '下发的是什么：PRICE 调价 / PRODUCT 新品 / PROMOTION 活动 / MEMBER_RULE 会员规则';
+ALTER TABLE `mch_hq_release` ADD COLUMN `payload` json DEFAULT NULL COMMENT '下发内容（按 release_type 解释，如调价的 items[{skuNo, price}]）' AFTER `content_ref`;
+ALTER TABLE `mch_hq_release` ADD COLUMN `dispatch_scope` varchar(8) DEFAULT NULL COMMENT '下发范围：ALL 全部门店 / GROUPS 按分组 / STORES 指定门店' AFTER `payload`;
+ALTER TABLE `mch_hq_release` ADD COLUMN `keep_local_price` tinyint NOT NULL DEFAULT 0 COMMENT '是否允许门店保留本地价：1 = 套用时可选保留项' AFTER `dispatch_scope`;
+ALTER TABLE `mch_hq_release_store` ADD COLUMN `kept` json DEFAULT NULL COMMENT '门店套用时保留本地的条目（如 SKU 号）' AFTER `fail_reason`;
+ALTER TABLE `mch_hq_release_store` ADD COLUMN `nudged_at` datetime DEFAULT NULL COMMENT '总部最近一次催办时间' AFTER `read_at`;
+-- 操作人存带前缀的编号（MCH:… / USER:…），放宽到 64；唯一键与 02-migrate.sql 收缩段一致
+ALTER TABLE `mch_hq_release` MODIFY COLUMN `released_by` varchar(64) DEFAULT NULL COMMENT '下发人（带前缀的操作人编号）';
+ALTER TABLE `mch_hq_release` MODIFY COLUMN `created_by` varchar(64) DEFAULT NULL COMMENT '创建人（带前缀的操作人编号）';
+ALTER TABLE `mch_hq_release` MODIFY COLUMN `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人（带前缀的操作人编号）';
+ALTER TABLE `mch_hq_release_store` MODIFY COLUMN `applied_by` varchar(64) DEFAULT NULL COMMENT '谁套用的（带前缀的操作人编号）；自动套用时为空';
+ALTER TABLE `mch_hq_release_store` MODIFY COLUMN `created_by` varchar(64) DEFAULT NULL COMMENT '创建人（带前缀的操作人编号）';
+ALTER TABLE `mch_hq_release_store` MODIFY COLUMN `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人（带前缀的操作人编号）';
+ALTER TABLE `mch_hq_release` ADD UNIQUE KEY `uk_hq_release_no` (`release_no`);
+ALTER TABLE `mch_hq_release_store` ADD UNIQUE KEY `uk_hq_release_store` (`release_no`, `store_no`);

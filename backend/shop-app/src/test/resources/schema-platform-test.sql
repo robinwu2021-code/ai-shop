@@ -686,4 +686,53 @@ CREATE TABLE IF NOT EXISTS mch_device_binding (
   CONSTRAINT mch_device_binding__uk_device_binding_device UNIQUE (tenant_no, device_id)
 );
 
+CREATE TABLE IF NOT EXISTS mch_hq_release (
+  id bigint NOT NULL AUTO_INCREMENT,
+  release_no varchar(64) DEFAULT NULL,
+  entity_no varchar(64) DEFAULT NULL,
+  brand_no varchar(64) DEFAULT NULL,
+  chain_no varchar(64) NOT NULL,
+  title varchar(128) DEFAULT NULL,
+  release_type varchar(24) DEFAULT NULL,
+  content_summary varchar(512) DEFAULT NULL,
+  content_ref varchar(128) DEFAULT NULL,
+  payload TEXT DEFAULT NULL,
+  dispatch_scope varchar(8) DEFAULT NULL,
+  keep_local_price tinyint NOT NULL DEFAULT 0,
+  apply_mode varchar(16) DEFAULT NULL,
+  effective_at datetime DEFAULT NULL,
+  status varchar(10) DEFAULT NULL,
+  store_count int DEFAULT NULL,
+  group_nos TEXT DEFAULT NULL,
+  released_by varchar(64) DEFAULT NULL,
+  released_at datetime DEFAULT NULL,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(64) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_hq_release__uk_hq_release_no UNIQUE (release_no)
+);
+
+CREATE TABLE IF NOT EXISTS mch_hq_release_store (
+  id bigint NOT NULL AUTO_INCREMENT,
+  release_no varchar(64) DEFAULT NULL,
+  store_no varchar(64) DEFAULT NULL,
+  status varchar(10) DEFAULT NULL,
+  applied_at datetime DEFAULT NULL,
+  applied_by varchar(64) DEFAULT NULL,
+  fail_reason varchar(255) DEFAULT NULL,
+  kept TEXT DEFAULT NULL,
+  read_at datetime DEFAULT NULL,
+  nudged_at datetime DEFAULT NULL,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(64) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_hq_release_store__uk_hq_release_store UNIQUE (release_no, store_no)
+);
+
 CREATE TRIGGER IF NOT EXISTS mch_role_perms_to_points AFTER INSERT, UPDATE, DELETE ON mch_role FOR EACH ROW CALL "ai.neargo.shop.support.RolePermsToPointsTrigger";

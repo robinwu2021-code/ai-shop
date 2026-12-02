@@ -1,6 +1,7 @@
 package ai.neargo.shop.spi.trade;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -76,6 +77,15 @@ public interface TradeStatsPort {
      * @return 按 GMV 降序，<b>只含有成交的门店</b>
      */
     List<StoreTotal> storeTotals(LocalDate from);
+
+    /**
+     * 与 {@link #storeTotals(LocalDate)} 同口径，只算这几家店（连锁「同连锁他店」的今日数字）。
+     * 不受调用方会话的数据域限制：授权由调用方按连锁成员关系先判。
+     *
+     * @param storeNos 要算的门店；空集合返回空
+     * @return 只含有成交或退款的门店，没单的店不在结果里（调用方按 0 显示）
+     */
+    List<StoreTotal> storeTotals(LocalDate from, Collection<String> storeNos);
 
     /**
      * @param storeNo    门店号

@@ -44,6 +44,12 @@ class ManagementAccountRoutePolicyTest {
                 "POST /biz/chain/settlement-designations/accept",
                 "POST /biz/store/chain-changes/check",
                 "POST /biz/store/chain-changes",
+                "GET /biz/chain/dispatches",
+                "POST /biz/chain/dispatches",
+                "POST /biz/chain/dispatches/preview",
+                "GET /biz/chain/dispatch-progress",
+                "POST /biz/chain/dispatches/nudge",
+                "POST /biz/chain/dispatches/withdraw",
                 "GET /biz/management/brands/B1/marketing/context",
                 "POST /biz/management/brands/B1/marketing/commands",
                 "GET /biz/stores/S1/operating-context",
@@ -62,7 +68,8 @@ class ManagementAccountRoutePolicyTest {
     @Test
     void chainScopeHeaderNamesATargetNotASessionSelection() {
         for (String endpoint : List.of("POST /biz/store/chain-changes/check", "POST /biz/store/chain-changes",
-                "GET /biz/chain", "GET /biz/chain/stores", "POST /biz/chain/settlement-designations")) {
+                "GET /biz/chain", "GET /biz/chain/stores", "POST /biz/chain/settlement-designations",
+                "POST /biz/chain/dispatches", "GET /biz/chain/dispatch-progress", "POST /biz/chain/dispatches/withdraw")) {
             String[] parts = endpoint.split(" ");
             var route = policy.match(parts[0], parts[1]);
             assertTrue(policy.allowsAccountRecovery(route, parts[0], parts[1], "S1", "OTHER"), endpoint);
@@ -95,6 +102,9 @@ class ManagementAccountRoutePolicyTest {
                 "GET /biz/chains/C1",
                 "GET /biz/chain/settlement-designations/accept",
                 "POST /biz/chain/stores",
+                "GET /biz/chain/dispatches/preview",
+                "DELETE /biz/chain/dispatches",
+                "GET /biz/chain/dispatches/D1",
                 "DELETE /biz/management/brands/B1/marketing/commands",
                 "PUT /biz/stores/S1/operating-context",
                 "POST /biz/management/brand-changes/C1",
