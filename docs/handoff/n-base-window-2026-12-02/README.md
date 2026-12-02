@@ -1,81 +1,153 @@
-# n_base 上线窗口 · 会话交接（基礎功能域）
+# n_base 上线 · 交接
 
-状态：2026-12-02 代码已在 `origin/v2`；`.61` 只建了空库 `n_base`，**合库与四域迁移都没执行**，166 / 81 / .80 / near-pay 都没切换。
+状态：2026-12-02。代码已在 `origin/v2`，`.61` 上的 `n_base` 目前是空库，**表和数据都还没进去**，各应用也都没有切换。
 
 ## 一句话
 
-把 `n_platform` 与 `n_common` 两个库合并成 `n_base`，并在 `n_base` 上完成四域落地，同时让接口路径不再带编号。代码已经合进 v2，缺的是一次停机窗口：在 `.61` 上执行 SQL，再把各应用切到 `n_base`、部署、冒烟。卡点在数据库执行权限：本会话不能在 `.61` 上执行 SQL（详见第三节）。
+`n_base` 是商户、账号、权限、公共能力共用的一个基础库：上线后共 **102 张业务表**，另有 5 张迁移备份表，等观察期结束后删除。所有应用只连这一个库。要做的是在一个停机窗口里把表和存量数据放进 `n_base`，按四域新模型改造数据，然后各应用切过去。
 
-## 一、目标
+---
 
-| # | 目标 | 设计 |
+## 一、n_base 完整表清单（上线后）
+
+清单里的类别分三种：「设计」表示长期留在 `n_base`；「过渡」表示设计上会迁出或退役，现阶段先放在这里；「暂住」表示属于独立领域「订阅与套餐」，暂时放在这里。
+「窗口里改」一栏为空的表，结构和数据都原样不动。
+
+### 1.1 商户组织（39 张）
+
+| 表 | 类别 | 窗口里改 |
 |---|---|---|
-| 1 | `n_platform` + `n_common` 的 97 张表用一条 `RENAME TABLE` 并入 `n_base` | [TDD-平台基础库与基础能力库合并为n_base](../../technical/TDD-平台基础库与基础能力库合并为n_base.md) |
-| 2 | 四域落地：连锁拆分、门店三维状态（`business_state` + 生成列 `accepting_orders`）、预置角色权限码、设备绑定、总部下发 | [TDD-n_base四域落地](../../technical/TDD-n_base四域落地.md) |
-| 3 | 接口、控制器、服务、Mapper、表一一对齐；四个域的 URL 路径都不带编号，旧路径保留为别名，等各端切换后再删 | 同上 §6「路径清扫」 |
-| 4 | 发版顺序是先代码后库，同一个窗口里一起切。上线后通知 pocket、ai-shop-bapp、near-pay 换成新路径 | [RUNBOOK-166](../../../deploy/ume/n-base-four-domains/RUNBOOK-166.md) |
+| `mch_group` 商户集团 | 设计 | 为没有集团的老板**新建集团**（见二、2.1） |
+| `mch_entity` 经营主体 | 设计 | `status` 增加 `EVICTED` 已清退、`CANCELLED` 已注销；`tenant_no`、`entity_no` 改为 NOT NULL；加索引 `(tenant_no, management_no)`；**回填 `management_no`** |
+| `mch_brand` 品牌 | 设计 | 只剩对外招牌的职责（名称、标志、商标权利人），`legal_entity_no` 改为可空 |
+| **`mch_chain` 连锁** | 设计·**新建** | 每个品牌生成一个同名连锁（见二、2.2） |
+| **`mch_chain_franchise` 连锁加盟** | 设计·**新建** | 空表 |
+| `mch_chain_store` 连锁成员 | 设计 | **由 `mch_brand_store_binding` 改名而来**；加 `chain_no`（NOT NULL）和索引；`brand_no` 废弃 |
+| **`mch_store_group` 门店分组** | 设计·**新建** | 空表 |
+| **`mch_store_group_member` 分组成员** | 设计·**新建** | 空表 |
+| `mch_store` 门店 | 设计 | 状态拆成三维：`status`（PENDING_OPEN / ACTIVE / DISABLED / CLOSED）+ `business_state`（OPEN / PAUSED）+ `pause_reason`、`paused_at`、`offline_violation_no`；生成列 `accepting_orders`、`default_entity_no`；`tenant_no`、`store_no`、`entity_no` 改为 NOT NULL；加 CHECK、唯一键；**改写旧状态**（见二、2.4） |
+| `mch_store_setting` | 设计 | `store_no` 为空的行改成空串；加唯一键 |
+| `mch_store_code` | 设计 | 生成列 `active_store_code`；加三个唯一键 |
+| `mch_category_license` | 设计 | 生成列 `active_key`；加两个唯一键 |
+| `mch_settlement_designation` 结算指定 | 设计 | `subject_type` 改成 CHAIN / ISSUER；生成列 `active_subject`、唯一键、CHECK；**每个连锁补一条生效指定** |
+| `mch_hq_release` 总部下发 | 设计 | 加 `chain_no`（NOT NULL）、`group_nos`、`payload`、`dispatch_scope`、`keep_local_price`；`release_no` 设为唯一；`brand_no` 废弃 |
+| `mch_hq_release_store` | 设计 | 加 `kept`、`nudged_at`；`(release_no, store_no)` 设为唯一 |
+| `mch_role` 角色 | 设计 | 唯一键改为 `(tenant_no, entity_no, role_code)`；**补 6 个预置角色** |
+| `mch_role_point` 角色权限点 | 设计 | **为没有权限码的预置角色补码** |
+| `mch_grant` 授权 | 设计 | `resource_type` 增加 `CHAIN`；身份列改为 NOT NULL；CHECK `ck_grant_kind`；**改挂连锁并补 `chain.manage`** |
+| **`mch_device_binding` 设备当前门店** | 设计·**新建** | 空表 |
+| `mch_account` `mch_session` `mch_login_log` `mch_trusted_device` `mch_pos_staff_pin` `mch_attendance` `mch_personnel` `mch_personnel_position` `mch_personnel_store` `mch_qualification` `mch_store_fulfillment` `mch_store_service_area` `mch_store_end_grant` | 设计 | 不改 |
+| `mch_operating_entity` `mch_service_area` `mch_service_area_cell` `mch_entity_apply` `mch_store_opening_request` `mch_brand_financial_change` `mch_end_schedule_event` | 过渡 | 不改（以后并入 `mch_entity`，或改由审核工单服务承担，或退役） |
 
-用户已定的事（2026-12-02）：
+### 1.2 账号、会话、协议（11 张）
 
-- v2 整体推送，166 发整个 v2；`.61` 的 SQL 由有权限的人执行。
-- 本会话只提交本地 v2，由「商品訂單域」会话统一推送。
-- `.61 + 166` 是正式验收环境：先备份，先看 SQL，再执行，每一步都要登记。
+| 表 | 类别 | 窗口里改 |
+|---|---|---|
+| `usr_account` `usr_person` `usr_identity` `usr_session` `usr_guest_session` `usr_login_log` | 设计 | 不改 |
+| `ops_staff` `ops_session` `ops_login_log` | 设计 | 不改（`ops_staff.roles` 以后退役） |
+| `auth_ticket` | 设计 | 不改 |
+| `usr_store_favorite` | 过渡 | 不改（以后归 `mbr_favorite`） |
 
-## 二、当前状态
+### 1.3 权限与功能目录（9 张）
+
+| 表 | 类别 | 窗口里改 |
+|---|---|---|
+| `sys_function` | 设计 | **补一个 B 端功能 `BIZ_ROLE_PERMS`** |
+| `sys_function_point` | 设计 | `backend_status` 改为 NOT NULL；**补 67 个 B 端权限点，再加 1 个运营端「品牌数据」页签点** |
+| `sys_role` `sys_role_point` | 设计 | 加 CHECK：`end_code <> 'BIZ'`，B 端角色不能写进运营表；`sys_role_point` **给有客户管理权限的运营角色补「品牌数据」页签** |
+| `sys_grant` `sys_api_resource` `sys_api_resource_point` `sys_open_app` `sys_open_app_grant` | 设计 | 不改 |
+
+### 1.4 公共能力（18 张）
+
+| 表 | 类别 |
+|---|---|
+| `sys_outbox` `sys_outbox_stream` `sys_outbox_delivery` `sys_outbox_attempt` `sys_outbox_operation` `sys_event_consumed` | 设计（事件外发） |
+| `sys_sequence`（带 near-pay 的触发器 `protect_pay_global_sequence`）`sys_document_number` | 设计（编号） |
+| `sys_setting` `sys_dict_item` `sys_audit_log` `sys_approval` `agr_agreement_version` `agr_agreement_consent` | 设计 |
+| `sys_idempotent` `sys_auth_captcha_state` `sys_auth_captcha_rate` `sys_app_version` | 过渡（以后退役，或改放缓存） |
+
+窗口里都不改。
+
+### 1.5 暂住与过渡的其他领域（25 张）
+
+| 表 | 类别 |
+|---|---|
+| 订阅与套餐 14 张：`mch_entity_plan` `mch_subscription_account` `mch_subscription_period` `mch_subscription_reservation` `mch_subscription_conversion` `mch_subscription_conversion_item` `mch_subscription_credit_account` `mch_subscription_credit_ledger` `mch_subscription_credit_lot` `mch_subscription_migration_map` `sys_industry_plan` `sys_merchant_plan_def` `sys_plan_version_end` `mall_end_entitlement` | 暂住 |
+| 商城 7 张：`mall_category` `mall_product` `mall_sku` `mall_sku_component` `mall_sku_version` `mall_catalog_change`（归属待定）；`mkt_coupon` | 过渡（设计在 n_mall / 营销） |
+| 交易遗留 4 张：`commerce_outbox` `commerce_event_inbox` `payment_collection_receipt` `payment_collection_source` | 过渡（以后并入公共事件、订单支付、支付库） |
+
+窗口里都不改。
+
+### 1.6 迁移备份表（5 张，观察期后删除）
+
+`nf_bak_store` `nf_bak_entity` `nf_bak_grant` `nf_bak_designation` `nf_bak_setting`：保存改写前的旧值，回退脚本靠它们复原。观察期结束后用 `04-contract.sql` 删除，这个窗口里不执行。
+
+### 1.7 不进 n_base 的表
+
+15 张存档表留在原处，不再使用：`mch_store_device` `sys_ops_staff` `flyway_schema_history` `pay_form_mapping_version` `pay_platform_product` `sys_api_nonce` `sys_event_consumed`（旧副本）`sys_opskit_cutover_inventory` `sys_opskit_delivery_receipt` `sys_opskit_webhook_receipt` `sys_subject_contact` `sys_subject_material_revision` `sys_subject_material_workspace` `sys_wallet_domain` `sys_wallet_identity`。
+
+总数核对：39 + 11 + 9 + 18 + 25 = **102 张业务表**，加 5 张备份表，共 **107 张**。
+
+---
+
+## 二、要迁移的数据
+
+以下 97 张表的存量数据**原样进入 `n_base`**，行数不变；表名只改了一个：`mch_brand_store_binding` 改为 `mch_chain_store`。在此基础上，按四域新模型改写下面这些数据。所有改写都可以回退；生成的行都带前缀，回退时按前缀删除。
+
+| # | 数据 | 怎么改 | 生成 / 影响的行 | 检查（不满足就整步停） |
+|---|---|---|---|---|
+| 2.1 | **主体归属集团** | 还没有 `management_no` 的经营主体：取它的老板账号作为集团所有人；这个老板还没有集团的，就新建一个 | 新集团号 `MGSMIG…`；`mch_entity.management_no` 回填 | 没有老板账号的主体回填不出集团，会列出清单但不阻断 → 计数 `entities_without_group` |
+| 2.2 | **品牌 → 连锁** | 每个未删除的品牌生成一个同名连锁，**连锁号沿用原品牌号**，所以储值、会员、营销库里存的号都不用改；连锁成员和总部下发的 `chain_no` 也取原品牌号 | `mch_chain` 每个品牌 1 行 → 计数 `chains`；`mch_chain_store` → 计数 `members` | 每个品牌都要有连锁 |
+| 2.3 | **结算指定** | 原来挂在 `GROUP` 上的改挂到 `CHAIN`；还没有指定的连锁补一条：第一版就是原来的品牌总部主体 | 新指定号 `SDMIG…` | 每个连锁有且只有一条生效 |
+| 2.4 | **授权改挂连锁** | 原来挂在 BRAND 上的连锁运营码（`chain.goods.release`、`settlement.designate`、`settlement.accept`）改挂到 CHAIN；持有 `brand.manage` 的人另外配一条 `chain.manage` | 新授权号 `GCMIG…` | — |
+| 2.5 | **门店状态三维** | `READONLY` + 套餐停用 → `ACTIVE`（只读由 `plan_suspended` 表达）；其余 `READONLY` → `DISABLED`；`SUSPENDED` + 审核中 / 驳回 → `PENDING_OPEN`；其余 `SUSPENDED` → `ACTIVE` + 强制下线（`offline_violation_no='LEGACY'`） | `mch_store` 中状态是 READONLY 或 SUSPENDED 的行 → 计数 `accepting_stores` | **每家店迁移前后能否接单必须一致**，有任何差异就停 |
+| 2.6 | **门店设置** | `store_no` 为空的行改成空串，表示「主体下各店的默认值」 | — | — |
+| 2.7 | **B 端预置角色与权限点** | 补功能 `BIZ_ROLE_PERMS` 和 67 个权限点；补 6 个预置角色：老板、店长、店员、理货员、配送员、客服。**只给一个码都没有的角色补码**，被运营改过的不覆盖 | 角色码：老板 `*`、店长 33、店员 16、客服 3、理货员 2、配送员 2 | 在用的角色都要有码。如果漏了，发布后那个角色的员工会变成零权限 |
+| 2.8 | **运营端「品牌数据」页签** | 补页签点 `OPS_CUSTOMERS__TAB_BRANDS`；超级管理员，以及已有客户管理权限的运营角色，都授上这个页签 | `sys_function_point` 1 行；`sys_role_point` 若干行 | 可重复执行 |
+
+窗口结束时要交回四个数：`chains`、`members`、`accepting_stores`、`entities_without_group`。冒烟测试时，**能接单的门店数必须等于 `accepting_stores`**。
+
+---
+
+## 三、现状
 
 | 项 | 状态 |
 |---|---|
-| 代码 | 已在 `origin/v2`。n_base 四域 `dd19eefdc`，路径清扫合入后到 `c35ee58b2`，之后是执行单 `f6ff508f2`、TDD `47d129d98`、交接 `85bc9651f`、空库修正 `b99d16309`。**`c35ee58b2` 之后从 v2 构建的任何包都只能跑在迁移后的库上** |
-| 验证 | MySQL 集成测试通过（无关的预存失败：`rvw_review` 缺默认值）。vue-tsc：b-app、c-app 都是 0 错误。vitest：b-app 418、c-app 642 全部通过。pre-push 只剩 v2 原有的 6 个红项 |
-| 路径对齐 | 映射表已发布在 [n_base 路径对齐](https://claude.ai/artifact/ChDCE4U3TXurrHKMeyQ7vM)，已发给 pocket；**ai-shop-bapp、near-pay 还要人工转交**。旧路径别名共 15 条：pocket 8、bapp 6、near-pay 1 |
-| 166 包 | `release/166-live-20261117` 已快进到 `f6ff508f2`。构建产物 shop-app：SHA-256 `f314a7afd8e73ddd…`，153178176 字节，放在会话临时目录（会被清掉，窗口前要按发布基线重新干净构建） |
-| 166 现状 | 在跑 `ai-shop-retail-qa`（11/29 启动）和 `ai-shop-rehearsal-nacos`（11/20 启动），都是旧版本，日志正常 |
-| 81 | 商品訂單域已备好 `releases/shop-app-v2-f6ff508f2-beauty.jar`（SHA-256 `049d41d8…`）和切换脚本 `/tmp/switch81-nbase.sh`（check / apply / revert，改 4 项共 5 处，先备份到 `releases/before-nbase-20261202/`）。81 现在跑旧版 `73e35b30d`，等「81 stop」「81 start」 |
-| 81 另一项改动 | 13:20Z 经用户批准，`retail-v2-notification.env` 的 `canonical-pos-storage` 键名改成了 `canonical-storage`，备份为 `.before-canonical-storage-20261202`。与窗口不冲突 |
-| .61 数据库 | 只有空库 `n_base`。两个包已放在 db61 的 `~/n-base-20261202/`，11 个 SQL 的 SHA-256 与 [HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md) 一致。**一条 SQL 都没跑** |
+| 代码 | 已在 `origin/v2`（`c35ee58b2` 起含 n_base），之后的执行单、交接文档也已推送。**从这一版起构建的任何包都只能连 n_base** |
+| 验证 | MySQL 集成测试通过；vue-tsc 两端 0 错误；vitest：b-app 418、c-app 642 全部通过；pre-push 只剩 v2 原有的 6 个红项 |
+| 接口路径 | 不带编号的新路径已上线到代码，旧路径保留 15 条别名（pocket 8、bapp 6、near-pay 1）。映射表：[n_base 路径对齐](https://claude.ai/artifact/ChDCE4U3TXurrHKMeyQ7vM)，已发给 pocket；bapp、near-pay 还要人工转交 |
+| `.61` | `n_base` 是空库。SQL 包已放在 db61 的 `~/n-base-20261202/`，SHA-256 已核对。**一条 SQL 都没执行** |
+| 166 | 发布分支 `release/166-live-20261117` = `f6ff508f2`。窗口前按发布基线重新干净构建 |
+| 81 | 包和切换脚本由商品訂單域备好，现在跑旧版 `73e35b30d`，等「81 stop」「81 start」 |
+| 卡点 | 本会话无权在 `.61` 执行 SQL（权限判定为 Unauthorized Access）。两种解法：用户在设置里放行，或者由 DBA 按 [HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md) 执行 |
 
-## 三、卡在哪里
-
-本会话想用 db61 上的 `~/deploy/v2-166-release-91ce0a3a6/mysqlw` 跑只读预检，三次都被权限拦下（Unauthorized Access）：读 root 口令文件、读 `mysqlw`、执行 `mysqlw`。不能绕过。解法二选一：
-
-1. 用户在 Claude Code 设置的 `permissions.allow` 里放行 ume-db61 上的 `mysqlw`，会话按 HANDOFF-DB 逐步执行。
-2. 有 `.61` DBA 权限的人按 [HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md) 执行，把输出贴回会话。
-
-## 四、开窗前还没定的事
+## 四、开窗前要定的事
 
 | 事项 | 由谁定 |
 |---|---|
-| **.80（线上）**：`.61 n_platform` 也是 .80 的主库。.80 的 aishop docker 里有 platstore 商品目录、运营网关、`nearpay-prod` 等，分支 `573d7c1fe` 不在 v2 里。要么同窗口换成含 n_base 的版本，要么用预检名单证明它不连这两个库 | 用户 / .80 负责人。看第 0 步名单再定 |
-| **应用账号授权**：已知 `shop80_retail_45f2`（.80 和 81 共用）；166、near-pay 用哪些账号，看第 0 步名单 | DBA |
-| **near-pay**：连 `n_common.sys_sequence`，窗口里数据源要改成 `n_base`。重启 nearpay-prod 会让 ume-breakfast 返回 502 约 40 秒 | 事先通知 Oscar 会话，等它回复 |
+| **.80（线上）**：它的主库也在 `.61`，跑的分支 `573d7c1fe` 不在 v2 里。要么同窗口换成能连 n_base 的版本，要么用预检名单证明它不连这些表 | 用户 / .80 负责人 |
+| **应用账号**：每个要连 n_base 的账号都要授 `n_base` 的增删改查。已知 `shop80_retail_45f2`（.80、81 共用），其余看预检名单 | DBA |
+| **near-pay**：用的是 `sys_sequence`，数据源改连 n_base。重启 nearpay-prod 会让 ume-breakfast 502 约 40 秒，事先通知 Oscar 会话 | 会话 |
 
-## 五、现在要执行的动作（按顺序）
+## 五、现在要执行的动作
 
-| # | 动作 | 谁 | 期望 / 交回 |
+| # | 动作 | 谁 | 交回 |
 |---|---|---|---|
-| 1 | 核对空库 `n_base`：字符集 `utf8mb4` / `utf8mb4_0900_ai_ci`，表数 0 | DBA | 不对就 `ALTER DATABASE`（空库，没有影响） |
-| 2 | **第 0 步只读预检**：`$MYSQL < ~/n-base-20261202/n-base-merge/01-preflight.sql`，不停服 | DBA | `preflight passed`，加上连接与授权名单（db、user、host）。**名单交回会话** |
-| 3 | 按名单定停机范围（166、81、near-pay，.80 是否在内）和窗口时间 | 用户 + 会话 | 窗口时间、应用清单、要授权的账号 |
-| 4 | 开窗：通知 Oscar → 发「81 stop」→ 停 166 和 near-pay（.80 按第 3 步的结论处理） | 会话、商品訂單域、.80 负责人 | 第 1 步两条核对：连接为空，`leased` = 0 |
-| 5 | HANDOFF-DB 第 2–4 步：备份 → 授权 → 合库预检 → `02-move` → 四域 01/02/05/06/08 → V728 | DBA | 备份目录 + SHA-256；`moved \| 97`；`chains` / `members` / `accepting_stores` / `entities_without_group` |
-| 6 | 166 切到 `n_base`（主库 URL、platform 与 common 数据源、`shop.booking.rsv-read.platform-schema=n_base`、mall / foundation），按发布基线部署 `release/166-live-20261117` 的干净构建。near-pay 数据源改 `n_base` 后重启 | 会话 | 改之前留旧配置副本；核对运行 jar 的条目 |
-| 7 | 发「81 start」 | 会话 → 商品訂單域 | 81 起在 `f6ff508f2` + n_base 上 |
-| 8 | 冒烟（RUNBOOK-166 第 6 步） | 会话；数据库那两条由 DBA 核 | 能接单的门店数 = `accepting_stores`；旧库连接为空；pocket 旧路径别名能通 |
-| 9 | 在 HANDOFF-DB 第五节登记执行记录，提交本地 v2，由商品訂單域推送 | 会话 | |
-| 10 | 通知 pocket、ai-shop-bapp、near-pay 换新路径，附映射表链接 | 会话 / 人工 | |
+| 1 | 核对 `n_base`：字符集 `utf8mb4` / `utf8mb4_0900_ai_ci`，表数 0 | DBA | — |
+| 2 | 只读预检（不停服）：`n-base-merge/01-preflight.sql` | DBA | `preflight passed` 和连接、授权名单 |
+| 3 | 按名单定停机范围和窗口时间 | 用户 + 会话 | 应用清单、要授权的账号 |
+| 4 | 开窗：通知 Oscar，发「81 stop」，停 166、near-pay（.80 按第 3 步结论） | 会话 | 确认没有残留连接，`leased` = 0 |
+| 5 | 备份 → 授权 → 表与数据进入 n_base（`moved \| 97`）→ 四域改写（02 / 05 / 06 / 08）→ V728 | DBA，按 [HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md) 第 2–4 步 | 备份 SHA-256；四个数 |
+| 6 | 166 和 near-pay 的配置改连 n_base，部署，重启 | 会话 | — |
+| 7 | 发「81 start」 | 会话 → 商品訂單域 | — |
+| 8 | 冒烟（[RUNBOOK-166](../../../deploy/ume/n-base-four-domains/RUNBOOK-166.md) 第 6 步） | 会话 + DBA | 能接单门店数 = `accepting_stores`；旧路径别名能通 |
+| 9 | 登记执行记录，提交 v2 | 会话 | — |
+| 10 | 通知 pocket、bapp、near-pay 换新路径 | 会话 / 人工 | — |
 
-回退：先停所有连 `n_base` 的应用，再按 HANDOFF-DB 第四节逆序执行（`rolled back | 97`），然后把配置改回、起旧版本（81 回 `73e35b30d`）。脚本回退不成时用第 2 步的备份恢复。`04-contract.sql` 这次不执行。
-
-## 六、必须守的规矩
-
-- DBA 的 cnf 和口令不进仓库，也不贴进任何会话；本会话也不让别的会话代跑被拦下的操作。
-- 每一步都要看到期望输出再往下走。出现任何 `Check constraint '…' is violated` 都停下，不加 `--force`，不手改脚本。
-- 重启 nearpay-prod 之前，先通知 Oscar 会话并等它回复。
-- 共享工作区：只提交自己的行（`git commit -- <paths>`），不用裸 `git stash`，不 `git checkout` 共享文件。
+回退：先停应用，再按 HANDOFF-DB 第四节执行，用备份表复原旧值、删掉带 `MIG` 前缀的行；这一步不成，就用第 5 步的备份恢复。
 
 ## 相关文件
 
-- [HANDOFF-DB.md](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md)：DBA 逐条命令、SHA-256、回退、执行记录
-- [RUNBOOK-166.md](../../../deploy/ume/n-base-four-domains/RUNBOOK-166.md)：窗口全流程与冒烟
-- [n-base-merge](../../../deploy/ume/n-base-merge/README.md)、[n-base-four-domains](../../../deploy/ume/n-base-four-domains/README.md)：两个 SQL 包
-- [TDD-n_base四域落地](../../technical/TDD-n_base四域落地.md) §6：路径清扫、合入 v2、上线窗口
+- 表与数据的逐条依据：[n-base-merge/tables.tsv](../../../deploy/ume/n-base-merge/tables.tsv)（每张表的类别）、[02-migrate.sql](../../../deploy/ume/n-base-four-domains/02-migrate.sql)、[05-seed-biz-roles.sql](../../../deploy/ume/n-base-four-domains/05-seed-biz-roles.sql)、[06](../../../deploy/ume/n-base-four-domains/06-device-binding.sql)、[08](../../../deploy/ume/n-base-four-domains/08-hq-dispatch.sql)
+- 设计：[06-数据库清单](../../technical/design/数据库设计/n_base/06-数据库清单.md)、[08-数据库设计](../../technical/design/数据库设计/n_base/08-数据库设计.md)、[TDD-n_base四域落地](../../technical/TDD-n_base四域落地.md)
+- 执行：[HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md)（逐条命令、SHA-256、回退、执行记录）、[RUNBOOK-166](../../../deploy/ume/n-base-four-domains/RUNBOOK-166.md)
