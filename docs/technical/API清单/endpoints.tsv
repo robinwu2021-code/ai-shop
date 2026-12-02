@@ -2137,6 +2137,7 @@
 库存	api	POST	/api/inventory/v1/warehouses	/api/inventory/v1/warehouses			外部契约，不改		WarehouseController#create	inv_audit, inv_location
 库存	api	PATCH	/api/inventory/v1/warehouses/{locationId}	/api/inventory/v1/warehouses/{locationId}			外部契约，不改		WarehouseController#update	inv_audit, inv_location
 库存	api	POST	/api/inventory/v1/warehouses/{locationId}/disable	/api/inventory/v1/warehouses/{locationId}/disable			外部契约，不改		WarehouseController#disable	inv_audit, inv_inbound_order, inv_location, inv_outbound_order, inv_stock_balance, inv_stock_count, inv_stock_hold, inv_transfer_order
+库存	B端	POST	/biz/chain/peer-stock	/biz/chain/peer-stock			不变		BizChainStoreSideController#peerStock	
 库存	B端	POST	/biz/goods/{goodsNo}/stock	/biz/goods/stock	goodsNo	body	按规则推导		BizGoodsShelfController#stock	mch_entity, mkt_campaign, prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku, rvw_review
 库存	B端	POST	/biz/goods/{goodsNo}/store-stock	/biz/goods/store-stock	goodsNo	body	按规则推导		BizGoodsShelfController#storeStock	mch_entity, mkt_campaign, prd_catalog_item, prd_goods, prd_goods_revision, prd_service_definition, prd_sku, prd_store_sku, rvw_review
 库存	B端	POST	/biz/inventory/adjust	/biz/inventory/adjust			不变		BizStockController#adjust	inv_inbound_line, inv_inbound_order, inv_item, inv_ledger, inv_location, inv_outbound_line, inv_outbound_order, inv_outbox, inv_owner, inv_stock_balance, inv_stock_count, inv_stock_count_line, inv_supplier
@@ -2852,13 +2853,32 @@
 连锁与品牌	B端	POST	/biz/brands	/biz/brands			不变		BizBrandController#create	sys_audit_log
 连锁与品牌	B端	GET	/biz/chain	/biz/chain			不变		BizChainController#detail	
 连锁与品牌	B端	PUT	/biz/chain	/biz/chain			不变		BizChainController#edit	sys_audit_log
+连锁与品牌	B端	GET	/biz/chain/dispatch-progress	/biz/chain/dispatch-progress			不变		BizChainDispatchController#progress	
+连锁与品牌	B端	GET	/biz/chain/dispatches	/biz/chain/dispatches			不变		BizChainDispatchController#list	
+连锁与品牌	B端	POST	/biz/chain/dispatches	/biz/chain/dispatches			不变		BizChainDispatchController#create	sys_audit_log
+连锁与品牌	B端	POST	/biz/chain/dispatches/nudge	/biz/chain/dispatches/nudge			不变		BizChainDispatchController#nudge	
+连锁与品牌	B端	POST	/biz/chain/dispatches/preview	/biz/chain/dispatches/preview			不变		BizChainDispatchController#preview	prd_store_sku
+连锁与品牌	B端	POST	/biz/chain/dispatches/withdraw	/biz/chain/dispatches/withdraw			不变		BizChainDispatchController#withdraw	
 连锁与品牌	B端	GET	/biz/chain/entity-candidates	/biz/chain/entity-candidates			不变		BizChainController#entityCandidates	
+连锁与品牌	B端	GET	/biz/chain/franchise	/biz/chain/franchise			不变		BizChainFranchiseController#detail	
+连锁与品牌	B端	PATCH	/biz/chain/franchise	/biz/chain/franchise			不变		BizChainFranchiseController#patch	
+连锁与品牌	B端	POST	/biz/chain/franchise-invitations	/biz/chain/franchise-invitations			不变		BizChainFranchiseController#invite	sys_audit_log
+连锁与品牌	B端	GET	/biz/chain/hq-roles	/biz/chain/hq-roles			不变		BizChainStoreGroupController#hqRoles	
+连锁与品牌	B端	GET	/biz/chain/overview	/biz/chain/overview			不变		BizChainStoreSideController#overview	ord_sub_order, prd_goods, prd_sku, prd_store_sku
+连锁与品牌	B端	GET	/biz/chain/peer	/biz/chain/peer			不变		BizChainStoreSideController#peer	ord_sub_order, prd_goods, prd_sku, prd_store_sku
 连锁与品牌	B端	POST	/biz/chain/status-changes	/biz/chain/status-changes			不变		BizChainController#status	sys_audit_log
+连锁与品牌	B端	GET	/biz/chain/store-dispatch	/biz/chain/store-dispatch			不变		BizChainStoreSideController#storeDispatch	
+连锁与品牌	B端	GET	/biz/chain/store-dispatches	/biz/chain/store-dispatches			不变		BizChainStoreSideController#storeDispatches	
+连锁与品牌	B端	POST	/biz/chain/store-dispatches/apply	/biz/chain/store-dispatches/apply			不变		BizChainStoreSideController#apply	sys_audit_log
+连锁与品牌	B端	GET	/biz/chain/store-groups	/biz/chain/store-groups			不变		BizChainStoreGroupController#list	
+连锁与品牌	B端	PUT	/biz/chain/store-groups	/biz/chain/store-groups			不变		BizChainStoreGroupController#replace	
 连锁与品牌	B端	GET	/biz/chain/stores	/biz/chain/stores			不变		BizChainController#stores	
 连锁与品牌	B端	GET	/biz/chains	/biz/chains			不变		BizChainController#list	
 连锁与品牌	B端	POST	/biz/chains	/biz/chains			不变		BizChainController#create	sys_audit_log
 连锁与品牌	B端	POST	/biz/store/chain-changes	/biz/store/chain-changes			不变		BizChainController#submit	sys_audit_log
 连锁与品牌	B端	POST	/biz/store/chain-changes/check	/biz/store/chain-changes/check			不变		BizChainController#check	
+连锁与品牌	B端	POST	/biz/store/chain-invitations/accept	/biz/store/chain-invitations/accept			不变		BizStoreChainInvitationController#accept	sys_audit_log
+连锁与品牌	B端	POST	/biz/store/chain-invitations/decline	/biz/store/chain-invitations/decline			不变		BizStoreChainInvitationController#decline	sys_audit_log
 连锁与品牌	运营端	GET	/ops/merchant/chain	/ops/merchant/chain			不变		OpsMerchantChainController#chain	inv_item_ref, inv_ledger, inv_owner, mch_entity, prd_goods
 套餐与计划	B端	GET	/biz/plan	/biz/plan			不变		BizPlanController#plan	mch_account, mch_entity_plan, mch_store, ord_sub_order, sys_merchant_plan_def
 套餐与计划	B端	GET	/biz/plan/purchases	/biz/plan/purchases			不变		BizPlanPurchaseController#orders	

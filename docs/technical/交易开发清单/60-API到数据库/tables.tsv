@@ -38,7 +38,7 @@ cim_sync_run	主库（旧表）		是	是	10	StatisticsMapper, SyncRunMapper
 cim_tax_source_notice	主库（旧表）		是		1	TaxSourceNoticeMapper
 cmt_community	主库（旧表）		是		46	CommunityMapper
 cmt_community_apply	主库（旧表）		是		5	CommunityApplyMapper
-cmt_pickup_point	设计（n_trade_full）		是		189	PickupPointMapper
+cmt_pickup_point	设计（n_trade_full）		是		190	PickupPointMapper
 cnt_material	主库（旧表）		是		3	MaterialMapper
 cnt_post	主库（旧表）		是		3	PostMapper
 cnt_question	主库（旧表）		是		5	QuestionMapper
@@ -240,22 +240,25 @@ mbr_setting	主库（旧表）		是		25	SettingMapper
 mbr_store_profile	主库（旧表）		是		31	MemberStoreMapper
 mbr_tag	主库（旧表）		是		30	TagMapper
 mbr_tag_merge_log	主库（旧表）		是		25	TagMergeLogMapper
-mch_account	平台基础库（旧表）		是	是	189	MchAccountMapper, OperatorAccessMapper
+mch_account	平台基础库（旧表）		是	是	192	MchAccountMapper, OperatorAccessMapper
 mch_admission_policy	主库（旧表）		是		13	AdmissionPolicyMapper
 mch_appointment_slot	主库（旧表）		是	是	8	AppointmentSlotMapper
 mch_booking_hold	门店交易库（旧表）		是	是	14	BookingHoldMapper, BookingHoldUnitMapper, ResourceBucketMapper, ResourceOccupationMapper
 mch_booking_hold_unit	门店交易库（旧表）		是	是	15	BookingHoldMapper, BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceOccupationMapper
 mch_booking_owner	门店交易库（旧表）		是	是	15	BookingHoldUnitMapper, BookingOwnerMapper, ResourceBucketMapper, ResourceCommandMapper, ResourceOccupationMapper
+mch_brand	平台基础库（旧表）			是	1	OpsChainMapper
+mch_chain	平台基础库（旧表）			是	7	OpsChainMapper
+mch_chain_store	平台基础库（旧表）			是	6	OpsChainMapper
 mch_debt	主库（旧表）		是		4	DebtMapper
 mch_debt_txn	主库（旧表）		是		4	DebtTxnMapper
 mch_deposit	主库（旧表）		是		10	DepositMapper
 mch_deposit_txn	主库（旧表）		是		4	DepositTxnMapper
 mch_device_binding	平台基础库（旧表）		是		2	DeviceBindingMapper
-mch_entity	平台基础库（旧表）		是	是	557	MchEntityMapper, MchStoreMapper, OperatorAccessMapper, PersonnelMapper, PersonnelStoreMapper, ResourceMapper, ScheduleRuleMapper
+mch_entity	平台基础库（旧表）		是	是	560	MchEntityMapper, MchStoreMapper, OperatorAccessMapper, OpsChainMapper, PersonnelMapper, PersonnelStoreMapper, ResourceMapper, ScheduleRuleMapper
 mch_entity_apply	主库（旧表）		是		27	MerchantApplyMapper
 mch_entity_plan	主库（旧表）		是		18	EntityPlanMapper
 mch_grant	平台基础库（旧表）			是	15	OperatorAccessMapper
-mch_group	平台基础库（旧表）			是	15	OperatorAccessMapper
+mch_group	平台基础库（旧表）			是	16	OperatorAccessMapper, OpsChainMapper
 mch_notify_pref	主库（旧表）		是		5	MchNotifyPrefMapper
 mch_notify_recipient	主库（旧表）		是		6	MchNotifyRecipientMapper
 mch_payment_merchant	主库（旧表）		是		26	MchPaymentMapper
@@ -266,18 +269,19 @@ mch_personnel_skill	门店交易库（旧表）		是	是	5	PersonnelSkillMapper
 mch_personnel_store	平台基础库（旧表）		是	是	12	PersonnelMapper, PersonnelPositionMapper, PersonnelStoreMapper, ResourceMapper, ScheduleRuleMapper
 mch_qualification	平台基础库（旧表）		是		27	QualificationMapper
 mch_resource	门店交易库（旧表）		是	是	14	ResourceMapper, ResourceOccupationMapper, ScheduleRuleMapper
-mch_resource_bucket	门店交易库（旧表）		是	是	15	BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceMapper, ResourceOccupationMapper
+mch_resource_bucket	平台基础库（旧表）		是	是	15	BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceMapper, ResourceOccupationMapper
 mch_resource_command	平台基础库（旧表）		是	是	15	PersonnelMapper, ResourceCommandMapper, ResourceOccupationMapper
 mch_resource_occupation	门店交易库（旧表）			是	9	ResourceOccupationMapper
 mch_resource_occupation_bucket	门店交易库（旧表）			是	9	ResourceOccupationMapper
 mch_resource_occupation_segment	门店交易库（旧表）			是	9	ResourceOccupationMapper
 mch_resource_occupation_unit	门店交易库（旧表）			是	9	ResourceOccupationMapper
-mch_role	平台基础库（旧表）		是	是	140	MchRoleMapper, OperatorAccessMapper
+mch_role	平台基础库（旧表）		是	是	145	MchRoleMapper, OperatorAccessMapper
 mch_role_point	平台基础库（旧表）			是	15	OperatorAccessMapper
 mch_schedule_change_log	主库（旧表）		是		1	ScheduleChangeLogMapper
 mch_schedule_rule	门店交易库（旧表）		是	是	5	ResourceMapper, ScheduleRuleMapper
 mch_service_area_cell	平台基础库（旧表）		是	是	18	ReachMatchMapper, ServiceAreaCellMapper
-mch_store	平台基础库（旧表）		是	是	464	MchStoreMapper, OperatorAccessMapper, PersonnelMapper, PersonnelStoreMapper, ResourceMapper, ScheduleRuleMapper
+mch_settlement_designation	平台基础库（旧表）			是	1	OpsChainMapper
+mch_store	平台基础库（旧表）		是	是	470	MchStoreMapper, OperatorAccessMapper, OpsChainMapper, PersonnelMapper, PersonnelStoreMapper, ResourceMapper, ScheduleRuleMapper
 mch_store_audit	主库（旧表）		是		6	StoreAuditMapper
 mch_store_fulfillment	平台基础库（旧表）		是		25	FulfillmentChannelMapper
 mch_store_qrcode_print	主库（旧表）		是		3	StoreQrcodePrintMapper
@@ -321,7 +325,7 @@ ord_channel_policy	门店交易库（旧表）		是		16	ChannelPolicyMapper
 ord_channel_preparation	主库（旧表）		是		12	ChannelPreparationMapper
 ord_channel_quote	门店交易库（旧表）		是		12	ChannelQuoteMapper
 ord_checkout_confirmation	主库（旧表）		是	是	13	ConfirmationMapper
-ord_checkout_line	主库（旧表）		是	是	10	LineMapper, ManualAdmissionMapper, ServiceExecutionMapper
+ord_checkout_line	门店交易库（旧表）		是	是	10	LineMapper, ManualAdmissionMapper, ServiceExecutionMapper
 ord_checkout_operation	主库（旧表）		是	是	17	ManualAdmissionMapper, OperationMapper, ServiceExecutionMapper
 ord_checkout_payment_request	主库（旧表）		是	是	11	ManualAdmissionMapper, PaymentRequestMapper
 ord_checkout_quote	主库（旧表）			是	13	QuoteMapper
@@ -488,7 +492,7 @@ sv_recharge_plan_version	主库（旧表）		是		4	SvRechargePlanVersionMapper
 sv_statement	主库（旧表）		是		1	SvStatementMapper
 sv_user_store_index	主库（旧表）		是		1	SvUserStoreIndexMapper
 sys_app_version	主库（旧表）		是		3	AppVersionMapper
-sys_audit_log	基础能力库（旧表）		是		300	AuditLogMapper
+sys_audit_log	基础能力库（旧表）		是		304	AuditLogMapper
 sys_auth_code	主库（旧表）		是		6	SysAuthCodeMapper
 sys_banned_word	主库（旧表）		是		6	BannedWordMapper
 sys_event_consumed	主库（旧表）		是		26	SysEventConsumedMapper

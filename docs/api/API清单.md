@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1280 个接口**：后端已实现 1035（81%）· 前端在调 1100
+**合计 1280 个接口**：后端已实现 1044（82%）· 前端在调 1100
 
 ---
 
@@ -332,7 +332,7 @@
 
 ## B 端 `/biz/**` · b-app（商家）
 
-共 **509** 个接口 ｜ 后端已实现 **409**（80%）｜ 前端在调 **507**
+共 **509** 个接口 ｜ 后端已实现 **418**（82%）｜ 前端在调 **507**
 
 ### activities（4）
 
@@ -492,11 +492,13 @@
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/biz/entities` | 我名下的证照 | — | `数组` | 🔒 | ✅ | ✅ |
 
-### entity（1）
+### entity（3）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/biz/entity/{entityNo}` | 一张证照的详情与门店 | — | `EntityStores` | 🔒 | ✅ | ✅ |
+| GET | `/biz/entity` | 一张证照的详情与门店 | — | `EntityStores` | 🔒 | ✅ | ✅ |
+| GET | `/biz/entity/payment-merchants` | 支付商户候选 | — | `数组` | 🔒 | ✅ | ✅ |
+| POST | `/biz/entity/stored-value/financial-permissions` | 准备所有人结算权限 | `SvFinancePermissionReq` | `SvFinancialPermissionResult` | 🔒 | ✅ | ✅ |
 
 ### express（1）
 
@@ -660,7 +662,7 @@
 | PUT | `/biz/invoices/buyer-preferences` | 销售发票：付款前预存买受人 | — | — | 🔒 | ✅ | ✅ |
 | GET | `/biz/invoices/upload-backlog` | 销售发票：本门店上传积压 | — | `SiUploadBacklog` | 🔒 | ✅ | ✅ |
 
-### management（65）
+### management（56）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -681,15 +683,7 @@
 | GET | `/biz/management/brands/{store}/stored-value/activity-presets` | 可用储值活动类型 | — | `SvGovernancePresetsPage` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/brands/{store}/stored-value/activity-schedules` | 按门店时区换算活动日期 | — | `SvGovernanceSchedule` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/context` | 管理空间上下文 | — | `ManagementContext` | 🔒 | ✅ | ✅ |
-| GET | `/biz/management/entities/{e}/payment-merchants` | 支付商户候选 | — | `数组` | 🔒 | ⬜ | ✅ |
-| POST | `/biz/management/entities/{entity}/stored-value/financial-permissions` | 准备所有人结算权限 | `SvFinanceManagementQuery` | `SvFinancialPermissionResult` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/spaces` | 创建管理空间 | `ManagementSpaceCreateReq` | `ManagementSpace` | 🔒 | ✅ | ✅ |
-| GET | `/biz/management/spaces/{m}/entities` | 管理主体列表 | — | `ManagementResourcePage` | 🔒 | ⬜ | ✅ |
-| POST | `/biz/management/spaces/{m}/grants` | 授予资源能力 | `ManagementGrantReq` | `ManagementGrant` | 🔒 | ⬜ | ✅ |
-| DELETE | `/biz/management/spaces/{m}/grants/{g}` | 撤销资源授权 | — | `ManagementGrant` | 🔒 | ⬜ | ⬜ |
-| GET | `/biz/management/spaces/{m}/recipients` | 管理空间可授权人员 | — | `ManagementRecipientPage` | 🔒 | ⬜ | ✅ |
-| GET | `/biz/management/spaces/{m}/resources` | 资源与授权列表 | — | `ManagementGrantPage` | 🔒 | ⬜ | ✅ |
-| GET | `/biz/management/spaces/{m}/stores` | 管理门店列表 | — | `ManagementResourcePage` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/stored-value/activities/{no}/summary` | mSvActivitySummary | — | `SvFinanceActivityPage` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/stored-value/activity-approvals` | 储值活动审批列表 | — | `SvGovernanceApprovalsPage` | 🔒 | ✅ | ✅ |
 | GET | `/biz/management/stored-value/activity-approvals/{no}` | 储值活动审批详情 | — | `SvApproval` | 🔒 | ⬜ | ✅ |
@@ -700,7 +694,6 @@
 | GET | `/biz/management/stored-value/financial-resources` | mSvFinanceResources | — | `数组` | 🔒 | ✅ | ✅ |
 | GET | `/biz/management/stored-value/issuers/{no}/collection-routes` | 已配置收款路由 | — | `数组` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/management/stored-value/issuers/{no}/configuration-checks` | 检查发行配置影响 | `IssuerConfigureRequest` | `IssuerImpact` | 🔒 | ⬜ | ✅ |
-| POST | `/biz/management/stored-value/issuers/{no}/configuration-versions` | 保存发行配置版本 | `IssuerConfigureRequest` | `IssuerView` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/management/stored-value/policies` | 发行策略目录 | — | `数组` | 🔒 | ✅ | ✅ |
 | POST | `/biz/management/stored-value/policies` | 创建发行策略 | `SvGovernancePolicyCreate` | `SvPolicy` | 🔒 | ✅ | ✅ |
 | PUT | `/biz/management/stored-value/policies/{no}` | 修订发行策略 | `SvGovernancePolicyEdit` | `SvPolicy` | 🔒 | ⬜ | ✅ |
@@ -877,7 +870,7 @@
 | GET | `/biz/payment/offline-records/summary` | App 外收款合计 | — | `OfflineRecordSummary` | 🔒 | ✅ | ✅ |
 | GET | `/biz/payment/qr-code` | 本店收款码 | — | `数组` | 🔒 | ✅ | ✅ |
 | POST | `/biz/payment/qr-code` | 生成收款码 | — | `PayQrCode` | 🔒 | ✅ | ✅ |
-| PUT | `/biz/payment/qr-code/{qrCode}/disabled` | 停用收款码 | — | — | 🔒 | ✅ | ✅ |
+| PUT | `/biz/payment/qr-code/disabled` | 停用收款码 | `QrCodeRefReq` | — | 🔒 | ✅ | ✅ |
 | GET | `/biz/payment/refund` | 本店最近退款 | — | `数组` | 🔒 | ✅ | ✅ |
 | POST | `/biz/payment/refund` | 发起原路退款 | — | `PayRefundItem` | 🔒 | ✅ | ✅ |
 | GET | `/biz/payment/statement` | 本店收款日流水 | — | `PayDailyStatement` | 🔒 | ✅ | ✅ |
@@ -1007,8 +1000,8 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| POST | `/biz/role/{roleCode}` | 改角色 | — | `MerchantRole` | 🔒 | ✅ | ✅ |
-| POST | `/biz/role/{roleCode}/delete` | 删除自定义角色 | — | — | 🔒 | ✅ | ✅ |
+| POST | `/biz/role` | 改角色 | `RoleUpdateReq` | `MerchantRole` | 🔒 | ✅ | ✅ |
+| POST | `/biz/role/delete` | 删除自定义角色 | `RoleRefReq` | — | 🔒 | ✅ | ✅ |
 
 ### role-perms（1）
 
@@ -1046,6 +1039,17 @@
 | GET | `/biz/sku-identity/export` | 导出本店全部规格行的条码/货号/单位 | — | — | 🔒 | ✅ | ✅ |
 | POST | `/biz/sku-identity/import` | 商品编码批量导入 | — | `SkuIdentityReport` | 🔒 | ✅ | ✅ |
 | POST | `/biz/sku-identity/import/plan` | 商品编码导入试算（不写库） | — | `SkuIdentityReport` | 🔒 | ✅ | ✅ |
+
+### space（6）
+
+| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
+|---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/biz/space/entities` | 管理主体列表 | — | `ManagementResourcePage` | 🔒 | ✅ | ✅ |
+| DELETE | `/biz/space/grant` | 撤销资源授权 | — | `ManagementGrant` | 🔒 | ✅ | ⬜ |
+| POST | `/biz/space/grants` | 授予资源能力 | `ManagementGrantReq` | `ManagementGrant` | 🔒 | ✅ | ✅ |
+| GET | `/biz/space/recipients` | 管理空间可授权人员 | — | `ManagementRecipientPage` | 🔒 | ✅ | ✅ |
+| GET | `/biz/space/resources` | 资源与授权列表 | — | `ManagementGrantPage` | 🔒 | ✅ | ✅ |
+| GET | `/biz/space/stores` | 管理门店列表 | — | `ManagementResourcePage` | 🔒 | ✅ | ✅ |
 
 ### spec-dims（3）
 
@@ -1092,33 +1096,23 @@
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/biz/staff` | 员工列表 | — | `数组` | 🔒 | ✅ | ✅ |
 | POST | `/biz/staff` | 加员工 | `AddStaffReq` | `MerchantStaff` | 🔒 | ✅ | ✅ |
-| POST | `/biz/staff/{mchAccountNo}/status` | 停用/启用员工 | `SetActiveReq` | `MerchantStaff` | 🔒 | ✅ | ✅ |
-| POST | `/biz/staff/{mchAccountNo}/store` | 授权到店 | `GrantStoreReq` | `MerchantStaff` | 🔒 | ✅ | ✅ |
 | GET | `/biz/staff/logs` | 员工与授权变更记录 | — | `数组` | 🔒 | ✅ | ✅ |
+| POST | `/biz/staff/status` | 停用/启用员工 | `SetStaffStatusReq` | `MerchantStaff` | 🔒 | ✅ | ✅ |
+| POST | `/biz/staff/store` | 授权到店 | `GrantStoreReq` | `MerchantStaff` | 🔒 | ✅ | ✅ |
 
-### store（39）
+### store（41）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/biz/store` | 店铺门面 | — | `StoreProfile` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store` | 保存店铺门面 | `SaveStoreReqBody` | `StoreProfile` | 🔒 | ✅ | ✅ |
-| GET | `/biz/store/{storeNo}/categories` | 本店经营类目 | — | `数组` | 🔒 | ✅ | ✅ |
-| POST | `/biz/store/{storeNo}/categories` | 整份替换本店经营类目 | — | `数组` | 🔒 | ✅ | ✅ |
-| POST | `/biz/store/{storeNo}/default` | 设为默认店 | — | `Store` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/{storeNo}/freight-template` | 本店运费模板 | — | `StoreFreightTemplate` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/{storeNo}/offline-sale` | 本店某天的线下卖出 | — | `数组` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/{storeNo}/offline-sale` | 记一笔线下卖出并过账 | — | — | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/{storeNo}/offline-sale/{docNo}/revoke` | 撤销一笔线下卖出（开退回入库单） | — | — | 🔒 | ✅ | ✅ |
-| GET | `/biz/store/{storeNo}/pay-setting` | 本店收款方式（线下收款 / 货到付款） | — | `StorePaySetting` | 🔒 | ✅ | ✅ |
-| PUT | `/biz/store/{storeNo}/pay-setting` | 开 / 关线下收款与货到付款（开线下要有有效营业执照） | — | `StorePaySetting` | 🔒 | ✅ | ✅ |
-| POST | `/biz/store/{storeNo}/payment` | 换门店收款号 | `SetStorePaymentReq` | `Store` | 🔒 | ✅ | ✅ |
-| POST | `/biz/store/{storeNo}/rename` | 改门店名与地址 | `StoreEditReq` | `Store` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/{storeNo}/sell-rules` | 本店线上可售规则 | — | `数组` | 🔒 | ✅ | ✅ |
 | PUT | `/biz/store/{storeNo}/sell-rules` | 存一条线上可售规则并重算 | — | `SellRule` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/{storeNo}/ship-setting` | 发货设置 | — | `ShipSetting` | 🔒 | ✅ | ✅ |
-| PUT | `/biz/store/{storeNo}/ship-setting` | 改发货设置 | `SaveShipSettingReq` | `ShipSetting` | 🔒 | ✅ | ✅ |
-| POST | `/biz/store/{storeNo}/slug` | 设门店代码（对外链接那一段） | `SetStoreSlugReq` | `Store` | 🔒 | ✅ | ✅ |
-| POST | `/biz/store/{storeNo}/status` | 停用/启用门店 | `SetStoreLifecycleReq` | `Store` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/{storeNo}/stock-alignment` | 期初对齐清单：实存与商城库存逐件对照 | — | `数组` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/{storeNo}/stock-alignment/batch/{batchNo}` | 查询期初对齐批次结果 | — | `StockAlignmentBatch` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm` | 确认期初对齐批次 | — | `StockAlignmentBatch` | 🔒 | ✅ | ✅ |
@@ -1131,14 +1125,26 @@
 | PUT | `/biz/store/{storeNo}/stock-sync` | 开 / 关本店库存同步（要先期初对齐） | — | `StockSyncState` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/announcement` | 只改公告（含有效期，可同时发到别的门店） | — | `StoreProfile` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/announcement/recent/remove` | 从常用里删一条 | — | `StoreProfile` | 🔒 | ✅ | ✅ |
+| GET | `/biz/store/categories` | 本店经营类目 | — | `数组` | 🔒 | ✅ | ✅ |
+| POST | `/biz/store/categories` | 整份替换本店经营类目 | `StoreCategoriesSaveReq` | `数组` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/chain-changes` | 门店入退换连锁（校验通过当场生效） | `ManagementChainChangeSubmitReq` | `BrandChange` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/chain-changes/check` | 门店入退换连锁影响检查（门店取 X-Store-No） | `ManagementChainCheckReq` | `BrandImpact` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/create` | 新建门店 | `StoreEditReq` | `Store` | 🔒 | ✅ | ✅ |
+| POST | `/biz/store/default` | 设为默认店 | `StoreRefReq` | `Store` | 🔒 | ✅ | ✅ |
+| GET | `/biz/store/fulfillment` | 门店送货方式 | — | `StoreFulfillment` | 🔒 | ✅ | ✅ |
+| PUT | `/biz/store/fulfillment` | 保存门店送货方式 | `StoreFulfillmentSaveReq` | `StoreFulfillment` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/list` | 我的门店 | — | `数组` | 🔒 | ✅ | ✅ |
+| GET | `/biz/store/pay-setting` | 本店收款方式（线下收款 / 货到付款） | — | `StorePaySetting` | 🔒 | ✅ | ✅ |
+| PUT | `/biz/store/pay-setting` | 开 / 关线下收款与货到付款（开线下要有有效营业执照） | `StorePaySettingReq` | `StorePaySetting` | 🔒 | ✅ | ✅ |
+| POST | `/biz/store/payment` | 换门店收款号 | `SetStorePaymentReq` | `Store` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/poster` | 分享海报 | — | `Poster` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/qrcode` | 店铺码 | — | `StoreQrcode` | 🔒 | ✅ | ✅ |
+| POST | `/biz/store/rename` | 改门店名与地址 | `StoreEditReq` | `Store` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/scope-preview` | 范围预览 | — | `ScopePreview` | 🔒 | ✅ | ✅ |
 | GET | `/biz/store/share-kit` | 分享素材 | — | `ShareKit` | 🔒 | ✅ | ✅ |
+| PUT | `/biz/store/ship-setting` | 改发货设置 | `SaveShipSettingReq` | `ShipSetting` | 🔒 | ✅ | ✅ |
+| POST | `/biz/store/slug` | 设门店代码（对外链接那一段） | `SetStoreSlugReq` | `Store` | 🔒 | ✅ | ✅ |
+| POST | `/biz/store/status` | 停用/启用门店 | `SetStoreLifecycleReq` | `Store` | 🔒 | ✅ | ✅ |
 
 ### store-spec-dims（1）
 
@@ -1146,7 +1152,7 @@
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/biz/store-spec-dims` | 本店货架类目各自能用的规格 | — | `数组` | 🔒 | ✅ | ✅ |
 
-### stored-value（22）
+### stored-value（23）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1163,6 +1169,7 @@
 | GET | `/biz/stored-value/customer-candidates` | 查找可办理储值的会员 | — | `object` | 🔒 | ✅ | ✅ |
 | POST | `/biz/stored-value/customer-selections` | 选用储值顾客 | `SvSelectCustomerReq` | `SvSelectedCustomer` | 🔒 | ✅ | ✅ |
 | GET | `/biz/stored-value/governance-capability` | 储值管控能力 | — | `SvGovernanceCapability` | 🔒 | ✅ | ✅ |
+| POST | `/biz/stored-value/issuer/configuration-versions` | 保存发行配置版本 | `IssuerVersionReq` | `IssuerView` | 🔒 | ✅ | ✅ |
 | POST | `/biz/stored-value/plan-recharges` | 按方案办理储值 | `SvRechargeCreate` | `SvProgress` | 🔒 | ✅ | ✅ |
 | GET | `/biz/stored-value/plan-recharges/{rechargeNo}` | 独立储值进度 | — | `SvProgress` | 🔒 | ✅ | ✅ |
 | POST | `/biz/stored-value/plan-recharges/{rechargeNo}/cancel` | 取消未收款储值 | `SvCancelReq` | `SvProgress` | 🔒 | ✅ | ✅ |
@@ -1173,7 +1180,7 @@
 | GET | `/biz/stored-value/plans/{planNo}` | 储值方案详情 | — | `SvPlan` | 🔒 | ✅ | ✅ |
 | PUT | `/biz/stored-value/plans/{planNo}/status` | 启停门店储值方案 | `SvPlanStatusReq` | `SvPlan` | 🔒 | ✅ | ✅ |
 
-### stores（49）
+### stores（47）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1196,8 +1203,6 @@
 | GET | `/biz/stores/{store}/stored-value/effective-policy` | 门店有效策略 | — | `SvEffectivePolicy` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/stores/{storeNo}/appointment-slots` | 预约时段列表 | — | `数组` | 🔒 | ✅ | ✅ |
 | POST | `/biz/stores/{storeNo}/appointment-slots` | 开预约时段 | — | `AppointmentSlot` | 🔒 | ✅ | ✅ |
-| GET | `/biz/stores/{storeNo}/fulfillment` | 门店送货方式 | — | `StoreFulfillment` | 🔒 | ✅ | ✅ |
-| PUT | `/biz/stores/{storeNo}/fulfillment` | 保存门店送货方式 | — | `StoreFulfillment` | 🔒 | ✅ | ✅ |
 | GET | `/biz/stores/{storeNo}/fulfillment/{channel}/impact` | 关掉这一路会影响的在售商品 | — | `数组` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims` | 平台商城：申报已转账 | `MallOfflineClaimRequest` | `MallOfflineClaim` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims` | 平台商城：本单的付款申报 | — | `数组` | 🔒 | ⬜ | ✅ |
