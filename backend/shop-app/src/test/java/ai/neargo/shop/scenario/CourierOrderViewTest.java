@@ -74,7 +74,11 @@ class CourierOrderViewTest {
         BizContext ctx = new BizContext("M-1", Set.of(), Set.of(),
                 Set.of("ST-A", "ST-B"), "ST-A", false,
                 Map.of("ST-A", Set.of(BizPerms.COURIER),
-                        "ST-B", Set.of(BizPerms.COURIER, BizPerms.CLERK)));
+                        "ST-B", Set.of(BizPerms.COURIER, BizPerms.CLERK)),
+                Map.of("ST-A", BizPerms.of(Set.of(BizPerms.COURIER)),
+                        "ST-B", BizPerms.of(Set.of(BizPerms.COURIER, BizPerms.CLERK))),
+                // 由解析器按 mch_role_point 算出（BizIdentityResolverImpl#permsByStore）：A 店只有配送员给了看订单
+                Set.of("ST-A"));
 
         assertThat(ctx.courierOnlyOrderView()).as("A 店：纯配送员").isTrue();
         assertThat(ctx.withStore("ST-B").courierOnlyOrderView()).as("B 店：兼店员").isFalse();

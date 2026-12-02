@@ -71,7 +71,7 @@ TRIGGERS = [
 OLD = ROOT / "backend/shop-app/src/test/resources/schema-test.sql"
 OLD_TABLE = re.compile(r"CREATE TABLE IF NOT EXISTS (\w+)\s*\((.*?)\n\);", re.S)
 TABLE = re.compile(r"CREATE TABLE `(\w+)` \((.*?)\n\)[^;]*;", re.S)
-DROP_INDEX = re.compile(r"ALTER TABLE `(\w+)` DROP INDEX `\w+`;")
+DROP_INDEX = re.compile(r"ALTER TABLE `(\w+)` DROP INDEX `(\w+)`;")
 ADD_INDEX = re.compile(r"ALTER TABLE `(\w+)` ADD KEY `\w+` \(.*\);")
 ADD_UNIQUE = re.compile(r"ALTER TABLE `(\w+)` ADD UNIQUE KEY `(\w+)` (\(.*\));")
 SET_DEFAULT = re.compile(r"ALTER TABLE `(\w+)` ALTER COLUMN `(\w+)` SET DEFAULT (.+);")
@@ -106,7 +106,13 @@ def apply_supplement(tables):
         stmt = raw.strip()
         if not stmt or stmt.startswith("--"):
             continue
-        if DROP_INDEX.fullmatch(stmt) or ADD_INDEX.fullmatch(stmt):   # 普通索引 H2 不建
+        m = DROP_INDEX.fullmatch(stmt)
+        if m:   # 唯一键要真删（随后常有同名重建）；普通索引 H2 本就不建
+            if m.group(1) in tables:
+                tables[m.group(1)][:] = [l for l in tables[m.group(1)]
+                                         if not re.match(rf"\s*UNIQUE KEY `{m.group(2)}` ", l)]
+            continue
+        if ADD_INDEX.fullmatch(stmt):   # 普通索引 H2 不建
             continue
         m = ADD_UNIQUE.fullmatch(stmt)
         if m:

@@ -117,7 +117,9 @@ class BizPermsTest {
     void rolesFollowCurrentStore() {
         BizContext ctx = new BizContext("M1", Set.of(), Set.of(), Set.of("ST-A", "ST-B"),
                 "ST-A", false,
-                Map.of("ST-A", Set.of(BizPerms.MANAGER), "ST-B", Set.of(BizPerms.CLERK)));
+                Map.of("ST-A", Set.of(BizPerms.MANAGER), "ST-B", Set.of(BizPerms.CLERK)),
+                // 权限码由解析器从 mch_role_point 查好；这里用预置基线代替库
+                Map.of("ST-A", BizPerms.of(Set.of(BizPerms.MANAGER)), "ST-B", BizPerms.of(Set.of(BizPerms.CLERK))));
 
         assertThat(ctx.staffRoles()).containsExactly(BizPerms.MANAGER);
         assertThat(ctx.can(BizPerms.GOODS)).as("在 A 店是店长，能改价").isTrue();
@@ -138,7 +140,7 @@ class BizPermsTest {
     @DisplayName("★ 老板不受门店授权限制 —— 他不在 mch_store_role 里")
     void ownerIgnoresStoreGrants() {
         BizContext owner = new BizContext("M1", Set.of(), Set.of(), Set.of("ST-A"),
-                "ST-A", true, Map.of());
+                "ST-A", true);
         assertThat(owner.staffRoles()).containsExactly(BizPerms.OWNER);
         assertThat(owner.can(BizPerms.FINANCE)).isTrue();
         // 切到任何一家店都还是老板

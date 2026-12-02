@@ -45,4 +45,12 @@ public interface MerchantRoleService {
      * 要删就先把人从这个角色上撤下来。
      */
     void delete(String merchantNo, String roleCode);
+
+    /**
+     * 运营维护平台预置 B 端角色的权限码（{@code PUT /ops/biz-role/points}，O-D5-01）。
+     *
+     * <p>预置角色全局一份（{@code entity_no='*'}），改了对所有商家下一个请求就生效。
+     * 老板（OWNER）不可改：老板的权力来自 {@code is_owner}，不来自这张表。
+     */
+    RoleVO updateBuiltinPoints(String roleCode, List<String> perms);
 }

@@ -85,7 +85,7 @@ class OpsNotifyFlowTest {
     @Test
     @DisplayName("没有工单处理权限的运营（BD）收不到 —— 受众按权限码解析")
     void staffWithoutPermIsNotNotified() throws Exception {
-        // 直接落一个 BD 账号：BD 的角色映射里没有 message:ticket:handle
+        // 直接落一个运营账号、不给角色（角色只在 sys_role_member）：没有 message:ticket:handle
         String staffNo = "ST-BD-TEST";
         if (staffMapper.selectCount(Wrappers.<SysOpsStaff>lambdaQuery()
                 .eq(SysOpsStaff::getStaffNo, staffNo)) == 0) {
@@ -94,7 +94,6 @@ class OpsNotifyFlowTest {
             s.setUsername("bd-test");
             s.setRealName("测试BD");
             s.setPassword("x");
-            s.setRoles("[\"BD\"]");
             s.setStatus("ACTIVE");
             staffMapper.insert(s);
         }

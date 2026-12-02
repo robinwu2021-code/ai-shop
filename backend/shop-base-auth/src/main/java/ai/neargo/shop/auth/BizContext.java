@@ -35,51 +35,54 @@ public record BizContext(String merchantNo, Set<String> pickupNos, Set<String> g
                          Set<String> storeNos, String currentStoreNo, boolean owner,
                          java.util.Map<String, Set<String>> rolesByStore,
                          /**
-                          * 每家店上我持有的**权限码并集**（V71）。
+                          * 每家店上我持有的**权限码并集**，来自 {@code mch_role_point}（与 {@code mch_grant} 的权限码行）。
                           *
                           * <p>由 {@code BizIdentityResolver} 解析身份时一次查好 ——
                           * 角色可以是预置的，也可以是这家商家自己建的，
                           * 而判权那一刻不该再关心这个区别，它只需要一组码。
                           *
-                          * <p>为空表示「这个调用点还没接入自定义角色」，
-                          * {@link #can} 会回落到 {@link BizPerms} 的预置语义。
+                          * <p><b>某店不在这里 = 在那家店零权限</b>（TDD-B端角色授权单一真源 AC2）：
+                          * 不再回落到代码里的静态角色表，库里改了角色，判权立刻按库。
                           */
-                         java.util.Map<String, Set<String>> permsByStore) {
+                         java.util.Map<String, Set<String>> permsByStore,
+                         /**
+                          * 订单视图要裁到配送员那一档的门店（见 {@link #courierOnlyOrderView()}）。
+                          * 同样由解析器按 {@code mch_role_point} 算好：给他 {@code biz:order:view} 的只有 COURIER 一个角色。
+                          */
+                         Set<String> courierOnlyStores) {
 
     private static final ThreadLocal<BizContext> HOLDER = new ThreadLocal<>();
 
     public static final BizContext NONE =
             new BizContext(null, Set.of(), Set.of(), Set.of(), null, false,
-                    java.util.Map.of(), java.util.Map.of());
+                    java.util.Map.of(), java.util.Map.of(), Set.of());
 
     /** 兼容三段式构造：门店维度未接入的调用点照旧可用。 */
     public BizContext(String merchantNo, Set<String> pickupNos, Set<String> groupNos) {
         this(merchantNo, pickupNos, groupNos, Set.of(), null, false,
-                java.util.Map.of(), java.util.Map.of());
+                java.util.Map.of(), java.util.Map.of(), Set.of());
     }
 
-    /** 兼容六段式构造：多角色接入前的调用点照旧可用。 */
+    /** 兼容六段式构造：没有门店角色的调用点（老板、无授权）照旧可用 —— 非老板在任何店都是零权限。 */
     public BizContext(String merchantNo, Set<String> pickupNos, Set<String> groupNos,
                       Set<String> storeNos, String currentStoreNo, boolean owner) {
         this(merchantNo, pickupNos, groupNos, storeNos, currentStoreNo, owner,
-                java.util.Map.of(), java.util.Map.of());
+                java.util.Map.of(), java.util.Map.of(), Set.of());
     }
 
-    /**
-     * 兼容七段式构造：自定义角色（V71）接入前的调用点照旧可用 ——
-     * 它们拿到的是预置角色语义（{@link #can} 回落 {@link BizPerms}）。
-     */
+    /** 八段式：没有配送员裁剪的上下文。 */
     public BizContext(String merchantNo, Set<String> pickupNos, Set<String> groupNos,
                       Set<String> storeNos, String currentStoreNo, boolean owner,
-                      java.util.Map<String, Set<String>> rolesByStore) {
+                      java.util.Map<String, Set<String>> rolesByStore,
+                      java.util.Map<String, Set<String>> permsByStore) {
         this(merchantNo, pickupNos, groupNos, storeNos, currentStoreNo, owner,
-                rolesByStore, java.util.Map.of());
+                rolesByStore, permsByStore, Set.of());
     }
 
     /** 换一家当前门店（Filter 解析 X-Store-No 之后调）。 */
     public BizContext withStore(String storeNo) {
         return new BizContext(merchantNo, pickupNos, groupNos, storeNos, storeNo, owner,
-                rolesByStore, permsByStore);
+                rolesByStore, permsByStore, courierOnlyStores);
     }
 
     /**
@@ -105,94 +108,77 @@ public record BizContext(String merchantNo, Set<String> pickupNos, Set<String> g
     }
 
     /**
-     * 当前门店的角色合起来有没有这个权限（取并集）。
+     * 当前门店上有没有这个权限码。
      *
      * <p><b>授权只在 Controller 层判</b>，与运营端同一条原则 ——
      * 散进 Service 的话，同一个业务方法被两个入口调用时就会漏掉一处。
      *
-     * <h2>V71 起先看 {@code permsByStore}，回落 {@link BizPerms}</h2>
-     * 商家可以自定义角色之后，「角色 → 权限码」不再是一张静态表 ——
-     * 由 {@code BizIdentityResolver} 在解析身份时一次查好（含预置 + 自定义），
-     * 放进 {@code permsByStore}。<b>判权这一刻仍然是纯内存比较，零查询。</b>
+     * <h2>只认 {@code permsByStore}</h2>
+     * 「角色 → 权限码」由 {@code BizIdentityResolver} 在解析身份时从 {@code mch_role_point} 一次查好
+     * （含预置 + 自定义），放进 {@code permsByStore}。<b>判权这一刻仍然是纯内存比较，零查询。</b>
+     * 改了角色权限下一次请求就生效，不用等他重新登录。
      *
-     * <p>为什么不在这里查库：判权点在事务之外、每个 {@code @PreAuthorize} 都会走一次，
-     * 在这里查等于把一次请求的判权次数变成查询次数。而放在解析那一步，
-     * 每请求仍然只查一次 —— 且**改了角色权限下一次请求就生效**，
-     * 不需要等他重新登录（收回权限必须立刻生效，这是这个选择的主要理由）。
-     *
-     * <p>回落到 {@code BizPerms} 是给两类调用者留的：<b>六段式构造</b>
-     * （没有 permsByStore 的历史调用点）与单元测试。它们拿到的是预置角色的语义，
-     * 与库里的预置角色由 {@code BizRoleSeedTest} 钉住一致。
+     * <p>此前查不到当前门店的码时会回落到 {@code BizPerms} 的静态角色表 —— 那是第三个来源：
+     * 库里收回了权限，兜底仍按代码里的旧表放行。现已去掉（TDD-B端角色授权单一真源 AC2），
+     * 查不到 = 零权限，与「认不出角色时不给权限」同一条 fail-closed 原则。
      */
     public boolean can(String code) {
-        /*
-         * **currentStoreNo 可能是 null** —— 一个建了账号但一家店都没授权的员工就是这样。
-         * 而 permsByStore 多数时候是 Map.of()，**不可变 Map 的 get(null) 直接抛 NPE**
-         * （不是返回 null）。判权链路上抛异常的表现是 10500「系统开小差」，
-         * 而这条路径本该是最干脆的一个 70006。
-         *
-         * 这一行是真实测试打出来的：`noGrantInThisStoreMeansNothing`（空角色 = 零权限）
-         * 在改造后第一次跑就红 —— 而它恰好是安全性最关键的那条。
-         */
-        Set<String> perms = permsByStore == null || currentStoreNo == null || currentStoreNo.isBlank()
-                ? null : permsByStore.get(currentStoreNo);
+        if (code == null || code.isBlank()) {
+            return false;
+        }
         if (owner) {
-            // 老板恒为通配，不走任何一张表 —— 与 BizPerms 的第一条规则一致
-            return code != null && !code.isBlank();
+            // 老板恒为通配，不走任何一张表
+            return true;
         }
-        if (perms != null) {
-            /*
-             * **精确比对，只额外认一个裸 `*`（老板）—— B 端不支持模块通配。**
-             *
-             * 与运营端刻意不同：那边走 `Permissions.matches`，认 `merchant:*`
-             * （68 个码，超管与模块负责人需要「这个模块全给」）。B 端 13 个码，
-             * 而且给商家角色配模块通配等于把<b>以后新增的码也一并授出去</b> ——
-             * 老板不会知道他哪天多授了一样东西。
-             *
-             * 所以这里不是「还没实现通配」，是**决定不实现**。
-             * 按运营端的直觉往 `mch_role` 里写一个 `biz:*` 会静默变成零权限
-             * （fail-closed，但不报错，表现是「授了角色什么都点不了」），
-             * 种子那一层有守卫直接禁掉：`packages/shared/tests/biz-role-seed.test.ts`。
-             */
-            return code != null && (perms.contains("*") || perms.contains(code));
-        }
-        return BizPerms.can(staffRoles(), code);
+        /*
+         * **精确比对，只额外认一个裸 `*`（老板）—— B 端不支持模块通配。**
+         * 给商家角色配模块通配等于把以后新增的码也一并授出去，老板不会知道他哪天多授了一样东西。
+         * 往 `mch_role_point` 里写一个 `biz:*` 会静默变成零权限（fail-closed），
+         * 种子那一层有守卫直接禁掉：`packages/shared/tests/biz-role-seed.test.ts`。
+         */
+        Set<String> perms = currentPerms();
+        return perms.contains("*") || perms.contains(code);
     }
 
     /**
      * 当前门店上他<b>实际拥有的权限码</b> —— 下发给端上裁剪入口用。
      *
-     * <p>与 {@link #can(String)} <b>必须是同一个来源</b>。此前 {@code /biz/context}
-     * 自己按 {@code BizPerms.of(staffRoles())} 又算了一遍，那张表只认预置角色 ——
-     * 于是一个只被授了自定义角色的人：后端放行，界面却什么入口都不显示。
-     * <b>与「界面显示了、后端拒」是同一个病的两个方向</b>，而这个方向更隐蔽：
-     * 没有任何报错，看起来就像「这个功能还没做」。
+     * <p>与 {@link #can(String)} <b>必须是同一个来源</b>：否则会出现「界面显示了、后端拒」
+     * 或反过来「后端放行、界面什么入口都不显示」。
      *
-     * @return 老板恒为 {@code ["*"]}；查不到当前门店的权限时回落预置角色的并集
-     *         （六段式构造与单元测试走这条）
+     * @return 老板恒为 {@code ["*"]}；当前门店没有权限码时为空集
      */
     public Set<String> effectivePerms() {
-        if (owner) {
-            return Set.of("*");
-        }
-        // get(null) 在不可变 Map 上抛 NPE，不是返回 null —— 与 can() 同一条防线
-        Set<String> perms = permsByStore == null || currentStoreNo == null || currentStoreNo.isBlank()
-                ? null : permsByStore.get(currentStoreNo);
-        return perms != null ? perms : BizPerms.of(staffRoles());
+        return owner ? Set.of("*") : currentPerms();
     }
 
     /**
-     * 当前门店上，他的订单视图要不要裁到配送员那一档。
+     * 当前门店的权限码；没有当前门店或那家店没有授权时为空集。
+     *
+     * <p><b>currentStoreNo 可能是 null</b>（建了账号但一家店都没授权的员工），
+     * 而不可变 Map 的 {@code get(null)} 直接抛 NPE —— 判权链路上的表现是 10500，
+     * 而这条路径本该是最干脆的一个 70006。
+     */
+    private Set<String> currentPerms() {
+        if (permsByStore == null || currentStoreNo == null || currentStoreNo.isBlank()) {
+            return Set.of();
+        }
+        return permsByStore.getOrDefault(currentStoreNo, Set.of());
+    }
+
+    /**
+     * 当前门店上，他的订单视图要不要裁到配送员那一档（不含金额、不含核销码）。
      *
      * <p>判权回答「能不能调这个接口」，这一条回答「同一个接口该给他看多少」——
      * <b>是第三类判断，与授权和数据范围都不同</b>：配送员有 {@code biz:order:view}，
-     * 他能调 {@code /biz/order}；他也确实该看到本店待自送的单（数据范围没问题）；
-     * 但他不该看到那些单的金额与核销码。
+     * 他能调 {@code /biz/order}；但他不该看到那些单的金额与核销码。
      *
-     * @see BizPerms#onlyCourierOrderView(Set)
+     * <p>判的是「给他 {@code biz:order:view} 的是不是只有 COURIER 一个角色」，
+     * 由解析器按 {@code mch_role_point} 算好放进 {@code courierOnlyStores}；老板恒为 false。
      */
     public boolean courierOnlyOrderView() {
-        return BizPerms.onlyCourierOrderView(staffRoles());
+        return !owner && currentStoreNo != null && courierOnlyStores != null
+                && courierOnlyStores.contains(currentStoreNo);
     }
 
     /**

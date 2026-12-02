@@ -101,7 +101,8 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
             /*
              * 还有人持有 —— 删掉的后果是那些人的权限凭空消失，
              * 而他们只会看到「昨天还能做的事今天点不动了」。
-             * 专用码而不是 BAD_REQUEST：端上要据此说清「还有 N 人在用」。
+             * 专用码而不是 BAD_REQUEST：端上要据此说清「还有 N 人在用」（409，09 §6）。
+             * 「在用」= 本主体门店上仍生效的 STORE 级角色授权（mch_grant）。
              */
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -109,6 +110,25 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
         points.delete(r.getEntityNo(), roleCode);
         audit.role(merchantNo, StaffAuditLogger.ROLE_DELETE, roleCode,
                 "删除角色「" + r.getName() + "」");
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public RoleVO updateBuiltinPoints(String roleCode, List<String> perms) {
+        if (BizPerms.OWNER.equals(roleCode)) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
+        MchRole r = DataScopeContext.executeWithoutScope(() ->
+                roleMapper.selectOne(Wrappers.<MchRole>lambdaQuery()
+                        .eq(MchRole::getEntityNo, MchRole.BUILTIN_ENTITY)
+                        .eq(MchRole::getRoleCode, roleCode).last("limit 1")));
+        if (r == null) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        // 与自定义角色同一道边界：管人的码与通配授不出去，认不出的码拒收
+        Set<String> codes = requirePerms(perms);
+        points.replace(MchRole.BUILTIN_ENTITY, roleCode, sorted(codes));
+        return toVO(r, codes, 0);
     }
 
     // ---------------------------------------------------------------- 校验
@@ -175,9 +195,9 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
         if (r == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        if (Boolean.TRUE.equals(r.getBuiltin())) {
-            // 预置角色只读 —— 要改先复制一份，改的是他自己的副本
-            throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (Boolean.TRUE.equals(r.getBuiltin()) || MchRole.BUILTIN_ENTITY.equals(r.getEntityNo())) {
+            // 预置角色对商家只读（403，09 §6）—— 要改先复制一份，改的是他自己的副本；预置角色由运营维护
+            throw BizException.of(ErrorCode.FORBIDDEN);
         }
         return r;
     }

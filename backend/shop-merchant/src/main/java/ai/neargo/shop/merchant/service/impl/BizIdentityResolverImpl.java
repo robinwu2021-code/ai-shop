@@ -130,10 +130,13 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
         return frozen;
     }
 
-    private java.util.Map<String, Set<String>> permsByStore(
-            String entityNo, java.util.Map<String, Set<String>> rolesByStore) {
+    /** 每家店的权限码（来自 {@code mch_role_point}）与订单视图要裁到配送员那一档的门店 */
+    private record StorePerms(java.util.Map<String, Set<String>> permsByStore, Set<String> courierOnlyStores) {
+    }
+
+    private StorePerms permsByStore(String entityNo, java.util.Map<String, Set<String>> rolesByStore) {
         if (rolesByStore.isEmpty()) {
-            return java.util.Map.of();
+            return new StorePerms(java.util.Map.of(), Set.of());
         }
         Set<String> used = rolesByStore.values().stream()
                 .flatMap(Set::stream).collect(Collectors.toSet());
@@ -155,12 +158,24 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
                 new RolePointStore.Key(r.getEntityNo(), r.getRoleCode()), Set.of())));
 
         java.util.Map<String, Set<String>> out = new java.util.HashMap<>();
-        rolesByStore.forEach((storeNo, roles) -> out.put(storeNo, roles.stream()
-                .flatMap(r -> permsOfRole.getOrDefault(r, Set.of()).stream())
-                .collect(Collectors.toUnmodifiableSet())));
-        return out;
+        Set<String> courierOnly = new java.util.HashSet<>();
+        rolesByStore.forEach((storeNo, roles) -> {
+            out.put(storeNo, roles.stream()
+                    .flatMap(r -> permsOfRole.getOrDefault(r, Set.of()).stream())
+                    .collect(Collectors.toUnmodifiableSet()));
+            /*
+             * 配送员视图：给他「看订单」的只有 COURIER 一个角色。小店常态是一人多岗 ——
+             * 店员兼配送时他本来就该看到完整订单，所以判的是「别的角色给没给」，不是「有没有 COURIER」。
+             */
+            if (roles.contains(ai.neargo.shop.auth.BizPerms.COURIER) && roles.stream()
+                    .filter(r -> !ai.neargo.shop.auth.BizPerms.COURIER.equals(r))
+                    .map(r -> permsOfRole.getOrDefault(r, Set.of()))
+                    .noneMatch(p -> p.contains("*") || p.contains(ai.neargo.shop.auth.BizPerms.ORDER_VIEW))) {
+                courierOnly.add(storeNo);
+            }
+        });
+        return new StorePerms(out, Set.copyOf(courierOnly));
     }
-
 
     /**
      * 「他现在站在哪家店里」→「那家店是哪个主体的」→ 用哪条成员关系解析。
@@ -186,10 +201,12 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
      * 「切了门店但主体没变」，而那正是这个方法要修的毛病。
      */
     private ai.neargo.shop.merchant.entity.MchAccount membershipFor(
-            java.util.List<ai.neargo.shop.merchant.entity.MchAccount> memberships, String storeNo, boolean strict) {
+            java.util.List<ai.neargo.shop.merchant.entity.MchAccount> memberships, String storeNo, boolean strict,
+            String userNo, SubjectKind kind) {
         var fallback = strict ? null : memberships.get(0);
-        if (storeNo == null || storeNo.isBlank() || (!strict && memberships.size() == 1)) {
-            // 只有一张执照时连查都不用查 —— 绝大多数商家是这一支，别为多证照给他们加一次查询
+        boolean mayOwnGroup = memberships.stream().anyMatch(m -> Boolean.TRUE.equals(m.getIsOwner()));
+        if (storeNo == null || storeNo.isBlank() || (!strict && memberships.size() == 1 && !mayOwnGroup)) {
+            // 只有一张执照、又不是老板时连查都不用查 —— 绝大多数店员是这一支，别为多证照给他们加一次查询
             return fallback;
         }
         MchStore store = DataScopeContext.executeWithoutScope(() ->
@@ -199,10 +216,40 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
         if (store == null) {
             return fallback;
         }
-        return memberships.stream()
+        var own = memberships.stream()
                 .filter(m -> m.getEntityNo().equals(store.getEntityNo()))
-                .findFirst()
-                .orElse(fallback);
+                .findFirst();
+        if (own.isPresent()) {
+            return own.get();
+        }
+        return mayOwnGroup ? groupOwnerView(memberships, store.getEntityNo(), userNo, kind).orElse(fallback) : fallback;
+    }
+
+    /**
+     * 集团所有人（{@code mch_group.owner_actor_no}）站在集团下<b>另一个主体</b>的门店里：按那个主体的老板解析
+     * （TDD-B端角色授权单一真源 AC4，pocket「店主 · 9 間門店」跨主体）。
+     *
+     * <p>他在那个主体可能没有 {@code mch_account} 行 —— 集团所有人的权力来自集团，不来自成员表，也不入授权表。
+     * 这里给出的只是一份「站在那个主体上的老板」视图：账号号沿用他自己的（日志与会话仍认他本人）。
+     * 集团号必须由他的身份<b>之一</b>持有，且集团 ACTIVE；否则回落，与伪造门店号的越权闸同一口径。
+     */
+    private java.util.Optional<ai.neargo.shop.merchant.entity.MchAccount> groupOwnerView(
+            java.util.List<ai.neargo.shop.merchant.entity.MchAccount> memberships, String entityNo,
+            String userNo, SubjectKind kind) {
+        Set<String> actors = new java.util.LinkedHashSet<>();
+        memberships.forEach(m -> actors.addAll(actorKeys(m, userNo, kind)));
+        if (!storeRoleGrants.groupOwnedBy(entityNo, actors)) {
+            return java.util.Optional.empty();
+        }
+        var self = memberships.get(0);
+        var view = new ai.neargo.shop.merchant.entity.MchAccount();
+        view.setMchAccountNo(self.getMchAccountNo());
+        view.setUserNo(self.getUserNo());
+        view.setEntityNo(entityNo);
+        view.setIsOwner(true);
+        view.setIsPrimary(false);
+        view.setStatus(self.getStatus());
+        return java.util.Optional.of(view);
     }
 
     @Override
@@ -251,7 +298,7 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
          *   而不是那家店的主体。少了这个 filter，伪造一个请求头就能读别人的库存和订单，
          *   且不会有任何报错。
          */
-        var membership = membershipFor(memberships, storeNo, strict);
+        var membership = membershipFor(memberships, storeNo, strict, userNo, kind);
         if (membership == null) return BizContext.NONE;
         /*
          * **必须解除数据域**（mch_entity/mch_store 于批② 注册进 DataScopeRegistration）。
@@ -395,8 +442,9 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
         Set<String> pickupNos =
                 new java.util.LinkedHashSet<>(pickupQueryPort.activeStorePickupNos(activeStoreNos));
 
+        StorePerms rolePerms = permsByStore(merchant.getEntityNo(), rolesByStore);
         return new BizContext(merchant.getEntityNo(), pickupNos, Set.of(), storeNos, defaultStore,
                 Boolean.TRUE.equals(membership.getIsOwner()), rolesByStore,
-                merge(permsByStore(merchant.getEntityNo(), rolesByStore), grantsByStore));
+                merge(rolePerms.permsByStore(), grantsByStore), rolePerms.courierOnlyStores());
     }
 }

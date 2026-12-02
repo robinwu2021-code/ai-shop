@@ -24,8 +24,7 @@ public class SysOpsStaff extends BaseEntity {
 
     private String realName;
 
-    /** JSON 数组：角色码。 */
-    private String roles;
+    // 角色只在 sys_role_member（OpsStaffRoles）；ops_staff.roles 列停读停写，保留一版后删（TDD-B端角色授权单一真源 AC6）
 
     private String status;
 

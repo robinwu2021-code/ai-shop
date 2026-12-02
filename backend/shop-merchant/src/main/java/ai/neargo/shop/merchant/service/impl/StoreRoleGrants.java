@@ -132,6 +132,21 @@ public class StoreRoleGrants {
                         .addValue("by", actor).addValue("now", Timestamp.from(Instant.now())));
     }
 
+    /**
+     * 这个主体所在的集团是不是由这几个身份之一所有（{@code mch_group.owner_actor_no}，集团 ACTIVE）。
+     * 集团所有人对集团下全部主体天然有老板权限，不入授权表（TDD-B端角色授权单一真源 AC4）。
+     */
+    public boolean groupOwnedBy(String entityNo, Collection<String> ownerActors) {
+        if (entityNo == null || ownerActors.isEmpty()) {
+            return false;
+        }
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM mch_entity e JOIN mch_group m ON m.tenant_no=e.tenant_no"
+                        + " AND m.management_no=e.management_no AND m.status='ACTIVE' AND m.deleted=0"
+                        + " WHERE e.tenant_no='MAIN' AND e.entity_no=:entity AND e.deleted=0 AND m.owner_actor_no IN (:actors)",
+                new MapSqlParameterSource("entity", entityNo).addValue("actors", ownerActors), Integer.class);
+        return n != null && n > 0;
+    }
+
     /** 门店所属主体的集团号；主体还没有集团就按老板建默认集团并回填（7.1） */
     String ensureGroupOfStore(String storeNo) {
         var rows = jdbc.queryForList("SELECT e.entity_no, e.management_no FROM mch_store s JOIN mch_entity e"

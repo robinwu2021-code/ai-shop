@@ -233,7 +233,7 @@ CREATE TABLE IF NOT EXISTS mch_role (
   updated_by varchar(32) DEFAULT NULL,
   perms TEXT,
   PRIMARY KEY (id),
-  CONSTRAINT mch_role__uk_mch_role UNIQUE (entity_no, role_code)
+  CONSTRAINT mch_role__uk_mch_role UNIQUE (tenant_no, entity_no, role_code)
 );
 
 CREATE TABLE IF NOT EXISTS mch_role_point (
@@ -426,7 +426,7 @@ CREATE TABLE IF NOT EXISTS mch_grant (
   resource_no varchar(64) DEFAULT NULL,
   grant_kind varchar(16) DEFAULT NULL,
   role_code varchar(32) NOT NULL DEFAULT '',
-  permission_code varchar(32) NOT NULL DEFAULT '',
+  permission_code varchar(64) NOT NULL DEFAULT '',
   status varchar(10) DEFAULT NULL,
   valid_from datetime(3) DEFAULT NULL,
   valid_to datetime(3) DEFAULT NULL,

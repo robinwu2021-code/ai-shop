@@ -95,8 +95,7 @@ class OpsStaffCrossStoreFlowTest {
     @Test
     @DisplayName("改角色只写基础能力库：只开基础能力库的事务")
     void roleChangesUseOnlyTheCommonTransaction() throws NoSuchMethodException {
-        for (var m : List.of(OpsServiceImpl.class.getMethod("setStaffRole", String.class, String.class),
-                OpsServiceImpl.class.getMethod("setStaffRoles", String.class, List.class))) {
+        for (var m : List.of(OpsServiceImpl.class.getMethod("setStaffRoles", String.class, List.class))) {
             assertThat(m.getAnnotation(Transactional.class)).as(m.getName()).isNotNull();
             assertThat(m.getAnnotation(Transactional.class).transactionManager()).as(m.getName())
                     .isEqualTo(ModuleDataSources.COMMON_TX_MANAGER);

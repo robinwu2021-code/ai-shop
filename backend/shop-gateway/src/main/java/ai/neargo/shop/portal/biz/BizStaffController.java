@@ -12,12 +12,15 @@ import ai.neargo.shop.merchant.dto.StaffLogVO;
 import ai.neargo.shop.merchant.dto.StaffVO;
 import ai.neargo.shop.merchant.service.MerchantRoleService;
 import ai.neargo.shop.merchant.service.MerchantStaffService;
+import ai.neargo.shop.platform.perm.PermConfigService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -45,19 +48,23 @@ import java.util.List;
  */
 @Profile("api")
 @RestController
+@Validated
 public class BizStaffController {
 
     private final MerchantStaffService staffService;
     private final MerchantRoleService roleService;
+    private final PermConfigService permConfig;
 
     /** 功能点登记表；字段注入是为了不动构造器。取不到时（切片测试）不过滤。 */
     @Autowired
     private ObjectProvider<FunctionRegistry> registry =
             new StaticListableBeanFactory().getBeanProvider(FunctionRegistry.class);
 
-    public BizStaffController(MerchantStaffService staffService, MerchantRoleService roleService) {
+    public BizStaffController(MerchantStaffService staffService, MerchantRoleService roleService,
+                              PermConfigService permConfig) {
         this.staffService = staffService;
         this.roleService = roleService;
+        this.permConfig = permConfig;
     }
 
     /**
@@ -88,14 +95,8 @@ public class BizStaffController {
     @PostMapping("/biz/staff")
     public StaffVO addStaff(@RequestBody @jakarta.validation.Valid StaffReq req) {
         if (req.loginEmail() != null || req.employeeCode() != null) {
-            String email = req.loginEmail() == null ? null :
-                    ai.neargo.shop.user.service.EmailOtpService.normalize(req.loginEmail());
-            String phone = req.loginPhone();
-            if (phone != null && phone.matches("[+]86" + ai.neargo.shop.common.Phones.CN_MOBILE.substring(1))) {
-                phone = phone.substring(3);
-            }
-            return staffService.addWithLogin(BizContext.requireMerchantNo(), phone,
-                    req.displayName(), email, req.employeeCode(), req.storeNo(), req.role());
+            return staffService.addWithLogin(BizContext.requireMerchantNo(), phoneOf(req.loginPhone()),
+                    req.displayName(), emailOf(req.loginEmail()), req.employeeCode(), req.storeNo(), req.role());
         }
         return staffService.add(BizContext.requireMerchantNo(), req.loginPhone(), req.displayName());
     }
@@ -106,6 +107,39 @@ public class BizStaffController {
     public StaffVO setStaffStatus(@PathVariable String mchAccountNo, @RequestBody StatusReq req) {
         return staffService.setStatus(BizContext.requireMerchantNo(), mchAccountNo,
                 Boolean.TRUE.equals(req.active()));
+    }
+
+    /**
+     * 改员工的登录方式（09 §6）：手机号、邮箱、员工编号，传哪项改哪项。
+     * 路径里不放编号（09 §0.6），员工号在请求体 {@code mchAccountNo}。
+     *
+     * <p>{@code Idempotency-Key} 必带（员工模块按头幂等，09 §0.3）；改的是绝对值，同键重放得到同一结果。
+     */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PostMapping("/biz/staff/login")
+    public StaffVO updateStaffLogin(@RequestHeader("Idempotency-Key")
+                                    @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String key,
+                                    @RequestBody @jakarta.validation.Valid LoginReq req) {
+        return staffService.updateLogin(BizContext.requireMerchantNo(), req.mchAccountNo(), phoneOf(req.loginPhone()),
+                emailOf(req.loginEmail()), req.employeeCode());
+    }
+
+    /** 中国大陆号带 +86 时去掉区号，与加员工同一口径 */
+    private static String phoneOf(String phone) {
+        return phone != null && phone.matches("[+]86" + ai.neargo.shop.common.Phones.CN_MOBILE.substring(1))
+                ? phone.substring(3) : phone;
+    }
+
+    private static String emailOf(String email) {
+        return email == null ? null : ai.neargo.shop.user.service.EmailOtpService.normalize(email);
+    }
+
+    public record LoginReq(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 64)
+                           String mchAccountNo,
+                           @jakarta.validation.constraints.Size(max = 32) String loginPhone,
+                           @jakarta.validation.constraints.Email @jakarta.validation.constraints.Size(min = 1, max = 191)
+                           String loginEmail,
+                           @jakarta.validation.constraints.Pattern(regexp = "[0-9]{4,8}") String employeeCode) {
     }
 
     /**
@@ -154,12 +188,10 @@ public class BizStaffController {
     /**
      * 自定义角色<b>可以勾的权限点</b>，带中文说明。
      *
-     * <p>为什么不让端上「把 6 个预置角色的权限并起来」当选项：那个并集<b>少一条</b> ——
-     * {@code biz:finance}（结算账单与收款进件）只有老板有，而老板那行是 {@code *}。
-     * 于是后端明明收这个码，界面上却根本勾不到，看起来像功能没做。
-     *
-     * <p>{@code biz:store:admin} 不在返回里（{@link BizPerms#assignableCodes()}）——
-     * 与 {@link #createRole} 的拒绝是同一份定义，不是两处各写一遍。
+     * <p>来源是功能点目录：{@code sys_function_point} 里 B 端（{@code sys_function.end_code='BIZ'}）、
+     * 后端已实现的点（09 §6、TDD-B端角色授权单一真源）。目录里没登记、或标了未实现的码不给勾 ——
+     * 勾了也没有入口可用。再与可授出的码取交集：{@code biz:store:admin} 等管人的码目录里登记了也不出现
+     * （与 {@link #createRole} 的拒绝是同一份定义，不是两处各写一遍）。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @GetMapping("/biz/role-perms")
@@ -167,12 +199,20 @@ public class BizStaffController {
         // 模块没装的权限码不给勾：勾了也没有入口可用（TDD-网关层与统一权限 §2.6）
         FunctionRegistry functions = registry.getIfAvailable();
         // App 里还没有入口的码也不给勾（TDD-B端角色页收起未接入App的权限码）；建、改角色的校验仍按 assignableCodes
-        return BizPerms.selectableCodes().stream()
-                .filter(c -> functions == null || functions.registered(Realm.MERCHANT, c))
-                .sorted()
-                .map(c -> new PermOption(c, BizPerms.LABELS.get(c)))
-                .toList();
+        java.util.Set<String> selectable = BizPerms.selectableCodes();
+        java.util.Map<String, PermOption> options = new java.util.TreeMap<>();
+        permConfig.functions(BIZ_END).stream()
+                .flatMap(f -> f.points().stream())
+                .filter(p -> DONE.contains(p.backendStatus()) && p.permCode() != null)
+                .filter(p -> selectable.contains(p.permCode()))
+                .filter(p -> functions == null || functions.registered(Realm.MERCHANT, p.permCode()))
+                .forEach(p -> options.putIfAbsent(p.permCode(), new PermOption(p.permCode(), p.name())));
+        return List.copyOf(options.values());
     }
+
+    private static final String BIZ_END = "BIZ";
+    /** 后端已实现：现网取值是 IMPLEMENTED，目标设计注释写 DONE（缺口 G37 待统一取值），两者都认 */
+    private static final java.util.Set<String> DONE = java.util.Set.of("DONE", "IMPLEMENTED");
 
     /** @param label 中文短说明。端上有自己的中/英/阿三份文案，这份是兜底 */
     public record PermOption(String code, String label) {

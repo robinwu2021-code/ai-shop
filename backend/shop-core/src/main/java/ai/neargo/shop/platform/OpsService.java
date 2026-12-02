@@ -50,16 +50,6 @@ public interface OpsService {
     StaffVO setStaffSecondFactorExempt(String staffNo, boolean exempt, String reason);
 
     /**
-     * 改角色。
-     *
-     * <p><b>必须校验角色码真实存在于 {@code Perms.ROLE_PERMS}</b>：
-     * 写进一个不存在的角色，这个账号的 perms 会是空集 ——
-     * 他能登录、导航全空、页面上看不出任何原因。
-     */
-    @Deprecated(forRemoval = true)
-    StaffVO setStaffRole(String staffNo, String role);
-
-    /**
      * 新建员工。<b>返回一次性初始密码</b>，之后再也取不到。
      *
      * <p>密码由后端生成而不是让调用方传：让界面收明文的问题不是加密与否，
@@ -72,7 +62,7 @@ public interface OpsService {
     /**
      * 改角色（<b>多角色</b>）。权限取所有角色的并集。
      *
-     * <p>取代单角色的 {@link #setStaffRole}：库早就支持多角色
+     * <p>取代已删除的单角色接口 {@code POST /ops/staffs/{staffNo}/role}：库早就支持多角色
      * （{@code sys_role_member} 的唯一键含 role_code、{@code roles} 是 JSON 数组、
      * {@code Perms.of} 收 List 并取并集），是写接口把它压成了单值。
      *

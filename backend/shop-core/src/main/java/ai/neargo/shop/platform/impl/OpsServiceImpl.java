@@ -1192,43 +1192,6 @@ public class OpsServiceImpl implements OpsService {
     }
 
     @Override
-    // 只写基础能力库的角色（K3）：只开基础能力库的事务，账号在平台基础库只读
-    @Transactional(transactionManager = ModuleDataSources.COMMON_TX_MANAGER)
-    public StaffVO setStaffRole(String staffNo, String role) {
-        if (role == null || role.isBlank()) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        /*
-         * **角色码必须真实存在**。写进一个后端没配过的角色（比如前端的
-         * CAMPAIGN_OPS 在后端补配置之前），这个账号的 perms 会是空集 ——
-         * 他能登录、导航一片空白、页面上看不出任何原因。
-         * 那种「界面正常、就是什么都没有」的故障最难查。
-         */
-        if (rolePermResolver.of(List.of(role)).isEmpty()) {
-            throw BizException.of(ErrorCode.STAFF_ROLE_UNKNOWN, role);
-        }
-        SysOpsStaff staff = requireStaff(staffNo);
-        // 不能改自己的角色：与不能停用自己同一个理由（超管把自己降成客服就回不去了）
-        if (staffNo.equals(SecurityUtils.currentUserNo())) {
-            throw BizException.of(ErrorCode.STAFF_SELF_OPERATION);
-        }
-        String before = writeList(staffRoles.of(staffNo));
-        // 角色只在 sys_role_member（TDD-基础能力库对齐 2a、Q3）：判权与菜单读同一处，ops_staff.roles 停写
-        staffRoles.set(staffNo, List.of(role));
-        /*
-         * **不再踢会话**（2026-08-13）：角色与数据域已经改成每请求现算
-         * （`LiveIdentityResolver`），会话里只剩「他是谁」。改完清一次快照，
-         * 同实例下一个请求就是新身份，跨实例最坏一个 TTL —— 而且不打断任何人。
-         *
-         * 要立刻收回权限（开错了），走运营端那个显式的「强制重新登录」按钮。
-         */
-        identityResolver.invalidate();
-        audit("STAFF_ROLE", staffNo, before + " → " + role);
-        List<String> roles = List.of(role);
-        return toVO(staff, roles, rolePermResolver.of(roles));
-    }
-
-    @Override
     @Transactional
     public CreatedStaffVO createStaff(String username, String realName, List<String> roles) {
         if (!notBlank(username) || !notBlank(realName)) {

@@ -222,19 +222,6 @@ public class OpsPlatformController {
         return opsService.setStaffRoles(staffNo, req.roles());
     }
 
-    /**
-     * 改角色（单角色，<b>已弃用</b>）。
-     *
-     * <p>转调多角色版。**不立刻删**：并行会话的前端可能还在调它，
-     * 删掉的表现是「改角色按钮 404」而不是一条清楚的报错。
-     */
-    @Deprecated(forRemoval = true)
-    @PostMapping("/ops/staffs/{staffNo}/role")
-    @PreAuthorize("@perm.can('" + Perms.IAM_STAFF_UPDATE + "')")
-    public StaffVO setStaffRole(@PathVariable String staffNo, @RequestBody RoleReq req) {
-        return opsService.setStaffRoles(staffNo, java.util.List.of(req.role()));
-    }
-
     /** 改自己的密码。首登被 mustChangePassword 卡住时也走这条。 */
     @PostMapping("/ops/staffs/me/password")
     public void changeOwnPassword(@RequestBody ChangePasswordReq req) {
@@ -270,8 +257,6 @@ public class OpsPlatformController {
     public record ChangePasswordReq(String oldPassword, String newPassword) {
     }
 
-    public record RoleReq(String role) {
-    }
 
     public record ScopeReq(String merchantNo, String communityNo, String pickupNo) {
     }

@@ -164,7 +164,7 @@ class PricingManualAuthorityTest {
         final PricingManualAdjustmentServiceImpl service;
         Fixture() throws Exception {
             when(identities.resolve("STAFF","A")).thenReturn(new BizContext("E",Set.of(),Set.of(),Set.of("A"),
-                    "A",false,Map.of("A",Set.of(BizPerms.MANAGER))));
+                    "A",false,Map.of("A",Set.of(BizPerms.MANAGER)),Map.of("A",BizPerms.of(Set.of(BizPerms.MANAGER)))));
             when(identities.resolve("OWNER","A")).thenReturn(
                     new BizContext("E",Set.of(),Set.of(),Set.of("A"),"A",true));
             policy.setPolicyNo("POLICY"); policy.setTenantNo("MAIN"); policy.setEntityNo("E"); policy.setStoreNo("A");

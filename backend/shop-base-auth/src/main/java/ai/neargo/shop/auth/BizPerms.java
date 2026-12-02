@@ -155,7 +155,9 @@ public final class BizPerms {
     public static final String CS = "CS";
 
     /**
-     * 角色 → 权限码。
+     * 预置角色 → 权限码：<b>只是种子与测试基线，不参与运行时判权</b>（TDD-B端角色授权单一真源 AC2）。
+     * 运行时判权只读 {@code mch_role_point}（{@code BizContext#can}）；库里的预置行由
+     * {@code BizRoleSeedTest} 钉住与这里一致，生产补种见 {@code deploy/ume/n-base-four-domains/05-seed-biz-roles.sql}。
      *
      * <p>几条容易被问到的判断：
      * <ul>

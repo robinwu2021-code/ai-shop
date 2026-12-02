@@ -96,6 +96,17 @@ public interface MerchantStaffService {
     StaffVO setStatus(String merchantNo, String mchAccountNo, boolean active);
 
     /**
+     * 改员工的登录方式（{@code POST /biz/staff/login}，09 §6、§0.6）：手机号、邮箱、员工编号，传哪项改哪项。
+     *
+     * <p>与加员工同一套唯一性：本主体内任一登录方式不能撞到别人（409）。老板不走这里 ——
+     * 他用 C 端账号登录，改号走账号自助（{@link #followLoginPhone}）。
+     * 换了手机号或邮箱就踢掉他的在线会话：原来那个号背后可能是另一个人。
+     * 设的是绝对值，同一请求重放得到同一结果。
+     */
+    StaffVO updateLogin(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail,
+                        String employeeCode);
+
+    /**
      * 授权到店：给这个员工在某家门店一个角色。
      *
      * <p><b>逐店授权</b>，A 店店长可以同时是 B 店店员 —— 这是小连锁的常态：

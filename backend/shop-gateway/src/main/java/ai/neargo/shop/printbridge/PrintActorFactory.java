@@ -38,7 +38,7 @@ public class PrintActorFactory {
                 || !ctx.storeNos().contains(store)) throw new PrintFailure("print.forbidden");
         var granted = new HashSet<String>();
         for (var p : PRINT_PERMS) if (ctx.can(p)) granted.add(p);
-        if (ctx.can(BizPerms.ORDER_VIEW) && !BizPerms.onlyCourierOrderView(ctx.staffRoles()))
+        if (ctx.can(BizPerms.ORDER_VIEW) && !ctx.courierOnlyOrderView())
             granted.add("SOURCE_ORDER_READ");
         if (ctx.can(BizPerms.SV_RECHARGE_READ) && ctx.can(BizPerms.SV_ACCOUNT_READ))
             granted.add("SOURCE_RECHARGE_READ");

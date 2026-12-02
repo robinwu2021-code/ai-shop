@@ -110,9 +110,9 @@ class OpsStaffWriteFlowTest {
     void unknownRoleIsRejected() throws Exception {
         String admin = opsLogin("admin", "admin123");
         String staffNo = staffNoOf(admin, "goods");
-        mvc().perform(post("/ops/staffs/" + staffNo + "/role")
+        mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"NOT_A_ROLE\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"NOT_A_ROLE\"]}"))
                 .andExpect(jsonPath("$.code").value(10421));
     }
 
@@ -121,9 +121,9 @@ class OpsStaffWriteFlowTest {
     void newlyConfiguredRoleIsAccepted() throws Exception {
         String admin = opsLogin("admin", "admin123");
         String staffNo = staffNoOf(admin, "goods");
-        mvc().perform(post("/ops/staffs/" + staffNo + "/role")
+        mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"AUDITOR\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"AUDITOR\"]}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.roles[0]").value("AUDITOR"))
                 // perms 跟着换：改角色不换权限的话，这个操作只是改了个标签
@@ -131,9 +131,9 @@ class OpsStaffWriteFlowTest {
 
         // 还原成 GOODS_OPS —— 不还原的话，后面用 goods 账号审商品/类目的用例
         // 全都会 10403，而它们与本用例无关
-        mvc().perform(post("/ops/staffs/" + staffNo + "/role")
+        mvc().perform(post("/ops/staffs/" + staffNo + "/roles")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"GOODS_OPS\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"GOODS_OPS\"]}"))
                 .andExpect(jsonPath("$.code").value(0));
     }
 
@@ -142,9 +142,9 @@ class OpsStaffWriteFlowTest {
     void cannotChangeOwnRole() throws Exception {
         String admin = opsLogin("admin", "admin123");
         String self = staffNoOf(admin, "admin");
-        mvc().perform(post("/ops/staffs/" + self + "/role")
+        mvc().perform(post("/ops/staffs/" + self + "/roles")
                         .header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"SUPPORT\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"SUPPORT\"]}"))
                 .andExpect(jsonPath("$.code").value(10420));
     }
 
@@ -221,7 +221,7 @@ class OpsStaffWriteFlowTest {
         String staffNo = staffNoOf(admin, "bd");
         String support = opsLogin("support", "support123");
 
-        for (String path : new String[]{"/enabled", "/role", "/scope"}) {
+        for (String path : new String[]{"/enabled", "/roles", "/scope"}) {
             mvc().perform(post("/ops/staffs/" + staffNo + path)
                             .header("Authorization", "Bearer " + support)
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))

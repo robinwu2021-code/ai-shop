@@ -104,10 +104,10 @@ class MerchantRoleFlowTest {
         mvc().perform(post("/biz/role/MANAGER").header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"改过的店长\",\"perms\":[\"biz:order:view\"]}"))
-                .andExpect(jsonPath("$.code").value(10400));
+                .andExpect(jsonPath("$.code").value(10403));
 
         mvc().perform(post("/biz/role/CLERK/delete").header("Authorization", "Bearer " + owner))
-                .andExpect(jsonPath("$.code").value(10400));
+                .andExpect(jsonPath("$.code").value(10403));
     }
 
     @Test

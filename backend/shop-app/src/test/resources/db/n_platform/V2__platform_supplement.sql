@@ -143,7 +143,7 @@ CREATE TABLE `mch_service_area_cell` (
 -- G1：操作人编号带前缀（MCH: / USER: + 32 位号），actor_no、owner_actor_no 与这些表的审计列放宽到 64。
 ALTER TABLE `mch_grant` MODIFY COLUMN `actor_no` varchar(64) NOT NULL COMMENT '被授权人：B 端账号号或 C 端用户号，带前缀（MCH: / USER:）';
 ALTER TABLE `mch_grant` MODIFY COLUMN `role_code` varchar(32) NOT NULL DEFAULT '' COMMENT '授予的角色码（grant_kind=ROLE 时有值，PERMISSION 行为空串）';
-ALTER TABLE `mch_grant` MODIFY COLUMN `permission_code` varchar(32) NOT NULL DEFAULT '' COMMENT '授予的权限码（grant_kind=PERMISSION 时有值，ROLE 行为空串）';
+ALTER TABLE `mch_grant` MODIFY COLUMN `permission_code` varchar(64) NOT NULL DEFAULT '' COMMENT '授予的权限码（grant_kind=PERMISSION 时有值，ROLE 行为空串）';
 ALTER TABLE `mch_grant` MODIFY COLUMN `created_by` varchar(64) DEFAULT NULL COMMENT '创建人（带前缀的操作人编号）';
 ALTER TABLE `mch_grant` MODIFY COLUMN `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人（带前缀的操作人编号）';
 ALTER TABLE `mch_grant` ALTER COLUMN `delegatable` SET DEFAULT 0;
@@ -240,3 +240,8 @@ ALTER TABLE `mch_hq_release` ADD KEY `ix_hq_release_brand` (`brand_no`, `status`
 ALTER TABLE `mch_store` MODIFY COLUMN `updated_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新';
 ALTER TABLE `mch_store_end_grant` MODIFY COLUMN `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间';
 ALTER TABLE `mch_store_end_grant` MODIFY COLUMN `updated_at` timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新';
+
+-- n_base 四域（TDD-B端角色授权单一真源，与 deploy/ume/n-base-four-domains/02-migrate.sql 同步）：
+-- 角色码唯一带租户；授权表 ROLE / PERMISSION 两种行互斥的 CHECK 生成器不建，放在 schema-test-extra.sql
+ALTER TABLE `mch_role` DROP INDEX `uk_mch_role`;
+ALTER TABLE `mch_role` ADD UNIQUE KEY `uk_mch_role` (`tenant_no`, `entity_no`, `role_code`);

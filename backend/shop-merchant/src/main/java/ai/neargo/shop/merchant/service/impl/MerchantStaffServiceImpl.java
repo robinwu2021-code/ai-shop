@@ -357,6 +357,53 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         return single(merchantNo, a);
     }
 
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO updateLogin(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail,
+                               String employeeCode) {
+        if (loginPhone == null && loginEmail == null && employeeCode == null
+                || loginPhone != null && !loginPhone.matches(ai.neargo.shop.common.Phones.INTL_MOBILE)) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        ownership.lockEntityAndCheck("MAIN", merchantNo);
+        MchAccount a = require(merchantNo, mchAccountNo);
+        if (Boolean.TRUE.equals(a.getIsOwner())) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        // 与加员工同一套唯一性：本主体内任一登录方式不能撞到别人
+        if (accounts(merchantNo).stream().anyMatch(o -> !o.getMchAccountNo().equals(mchAccountNo)
+                && (loginPhone != null && loginPhone.equals(o.getLoginPhone())
+                || loginEmail != null && loginEmail.equals(o.getLoginEmail())
+                || employeeCode != null && employeeCode.equals(o.getEmployeeCode())))) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        boolean identityChanged = loginPhone != null && !loginPhone.equals(a.getLoginPhone())
+                || loginEmail != null && !loginEmail.equals(a.getLoginEmail());
+        java.util.List<String> changes = new java.util.ArrayList<>();
+        if (loginPhone != null && !loginPhone.equals(a.getLoginPhone())) {
+            changes.add("手机号 " + mask(a.getLoginPhone()) + " → " + mask(loginPhone));
+            a.setLoginPhone(loginPhone);
+        }
+        if (loginEmail != null && !loginEmail.equals(a.getLoginEmail())) {
+            changes.add("邮箱");
+            a.setLoginEmail(loginEmail);
+        }
+        if (employeeCode != null && !employeeCode.equals(a.getEmployeeCode())) {
+            changes.add("員工編號 " + employeeCode);
+            a.setEmployeeCode(employeeCode);
+        }
+        if (changes.isEmpty()) {
+            return single(merchantNo, a);
+        }
+        DataScopeContext.executeWithoutScope(() -> staffMapper.updateById(a));
+        if (identityChanged) {
+            kicked(mchAccountNo);
+        }
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_PHONE_CHANGE, null, null,
+                "修改登录方式：" + String.join("、", changes));
+        return single(merchantNo, a);
+    }
+
     /**
      * 踢掉这个员工的在线会话。
      *

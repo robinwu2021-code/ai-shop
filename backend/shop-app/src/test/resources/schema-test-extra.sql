@@ -97,3 +97,86 @@ VALUES
     ('CATEGORY_TYPE', 'SERVICE', 'SD_HEADCOUNT', 'SV_HEADCOUNT_H1', NULL, 10, 'ACTIVE'),
     ('CATEGORY_TYPE', 'SERVICE', 'SD_HEADCOUNT', 'SV_HEADCOUNT_H2', NULL, 20, 'ACTIVE'),
     ('CATEGORY_TYPE', 'SERVICE', 'SD_HEADCOUNT', 'SV_HEADCOUNT_H3', NULL, 30, 'ACTIVE');
+
+-- TDD-B端角色授权单一真源：与 deploy/ume/n-base-four-domains/02-migrate.sql 的约束同步（平台测试建表生成器不建 CHECK）。
+-- 授权表一行要么是角色、要么是权限码；sys_role / sys_role_point 只管运营端，不许出现 BIZ 行。
+ALTER TABLE mch_grant ADD CONSTRAINT ck_grant_kind CHECK ((grant_kind = 'ROLE' AND permission_code = '') OR (grant_kind = 'PERMISSION' AND role_code = ''));
+ALTER TABLE sys_role ADD CONSTRAINT ck_sys_role_not_biz CHECK (end_code <> 'BIZ');
+ALTER TABLE sys_role_point ADD CONSTRAINT ck_sys_role_point_not_biz CHECK (end_code <> 'BIZ');
+
+-- B 端可勾的权限码登记为功能点（/biz/role-perms 的来源）；生产同一份在 deploy/ume/n-base-four-domains/05-seed-biz-roles.sql。
+INSERT INTO sys_function (function_code, name, end_code, icon, href, sort, enabled, tenant_no, created_at, updated_at)
+SELECT 'BIZ_ROLE_PERMS', 'B 端角色权限点', 'BIZ', NULL, NULL, 0, 1, 'MAIN', NOW(), NOW() FROM (SELECT 1 AS x) d
+ WHERE NOT EXISTS (SELECT 1 FROM sys_function f WHERE f.end_code = 'BIZ' AND f.function_code = 'BIZ_ROLE_PERMS');
+
+INSERT INTO sys_function_point (point_code, function_code, name, perm_code, backend_status, ui_ready, point_type, sort,
+                                tenant_no, created_at, updated_at)
+SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui_ready, 'ACTION', p.sort, 'MAIN', NOW(), NOW()
+  FROM (SELECT 'biz:print:read' AS point_code, '查看打印任务' AS name, 1 AS ui_ready, 10 AS sort
+        UNION ALL SELECT 'biz:print:submit' AS point_code, '提交打印' AS name, 1 AS ui_ready, 20 AS sort
+        UNION ALL SELECT 'biz:print:reprint' AS point_code, '补打小票' AS name, 1 AS ui_ready, 30 AS sort
+        UNION ALL SELECT 'biz:print:extra' AS point_code, '加印小票' AS name, 1 AS ui_ready, 40 AS sort
+        UNION ALL SELECT 'biz:print:device' AS point_code, '管理打印设备' AS name, 1 AS ui_ready, 50 AS sort
+        UNION ALL SELECT 'biz:print:config' AS point_code, '配置打印模板与路由' AS name, 1 AS ui_ready, 60 AS sort
+        UNION ALL SELECT 'biz:print:resolve' AS point_code, '核实打印异常' AS name, 1 AS ui_ready, 70 AS sort
+        UNION ALL SELECT 'biz:print:simulate' AS point_code, '模拟打印' AS name, 1 AS ui_ready, 80 AS sort
+        UNION ALL SELECT 'biz:print:export' AS point_code, '导出打印PDF' AS name, 1 AS ui_ready, 90 AS sort
+        UNION ALL SELECT 'biz:invoice:read' AS point_code, '查看发票' AS name, 1 AS ui_ready, 100 AS sort
+        UNION ALL SELECT 'biz:invoice:issue' AS point_code, '开立发票' AS name, 1 AS ui_ready, 110 AS sort
+        UNION ALL SELECT 'biz:invoice:void' AS point_code, '作废发票与开折让' AS name, 1 AS ui_ready, 120 AS sort
+        UNION ALL SELECT 'biz:invoice:setup' AS point_code, '发票设置（税制与号段）' AS name, 1 AS ui_ready, 130 AS sort
+        UNION ALL SELECT 'biz:invoice:tax-override' AS point_code, '自订品项选零税率或免税' AS name, 0 AS ui_ready, 140 AS sort
+        UNION ALL SELECT 'biz:order:create' AS point_code, '门店收银建单' AS name, 0 AS ui_ready, 150 AS sort
+        UNION ALL SELECT 'biz:order:reprice' AS point_code, '收银时改成交价' AS name, 0 AS ui_ready, 160 AS sort
+        UNION ALL SELECT 'biz:pricing:tax:read' AS point_code, '查看商家税配置' AS name, 0 AS ui_ready, 170 AS sort
+        UNION ALL SELECT 'biz:pricing:tax:update' AS point_code, '维护商家税配置（仅主体属主）' AS name, 0 AS ui_ready, 180 AS sort
+        UNION ALL SELECT 'biz:pricing:config:read' AS point_code, '查看门店结账规则' AS name, 0 AS ui_ready, 190 AS sort
+        UNION ALL SELECT 'biz:pricing:config:update' AS point_code, '编辑门店结账规则草稿' AS name, 0 AS ui_ready, 200 AS sort
+        UNION ALL SELECT 'biz:pricing:config:publish' AS point_code, '发布门店结账规则' AS name, 0 AS ui_ready, 210 AS sort
+        UNION ALL SELECT 'biz:service:task:self' AS point_code, '操作本人服务任务' AS name, 0 AS ui_ready, 220 AS sort
+        UNION ALL SELECT 'biz:service:task:view' AS point_code, '查看门店服务任务' AS name, 0 AS ui_ready, 230 AS sort
+        UNION ALL SELECT 'biz:service:task:coordinate' AS point_code, '协调服务任务' AS name, 0 AS ui_ready, 240 AS sort
+        UNION ALL SELECT 'biz:service:task:approve' AS point_code, '审核服务调整' AS name, 0 AS ui_ready, 250 AS sort
+        UNION ALL SELECT 'biz:service:task:close' AS point_code, '关闭已结清服务工单' AS name, 0 AS ui_ready, 260 AS sort
+        UNION ALL SELECT 'biz:booking:view' AS point_code, '查看预约' AS name, 0 AS ui_ready, 270 AS sort
+        UNION ALL SELECT 'biz:booking:manage' AS point_code, '创建、调整及取消预约' AS name, 0 AS ui_ready, 280 AS sort
+        UNION ALL SELECT 'biz:receive' AS point_code, '到货登记与分拣' AS name, 1 AS ui_ready, 290 AS sort
+        UNION ALL SELECT 'biz:verify' AS point_code, '核销取货' AS name, 1 AS ui_ready, 300 AS sort
+        UNION ALL SELECT 'biz:ship' AS point_code, '发货与标记送达' AS name, 1 AS ui_ready, 310 AS sort
+        UNION ALL SELECT 'biz:order:view' AS point_code, '看订单与金额' AS name, 1 AS ui_ready, 320 AS sort
+        UNION ALL SELECT 'pay:cash:receive' AS point_code, '确认线下实收' AS name, 0 AS ui_ready, 330 AS sort
+        UNION ALL SELECT 'trade:checkout:prepare' AS point_code, '准备服务购买报价' AS name, 0 AS ui_ready, 340 AS sort
+        UNION ALL SELECT 'trade:manual-service:confirm' AS point_code, '人工确认服务收款' AS name, 0 AS ui_ready, 350 AS sort
+        UNION ALL SELECT 'biz:stock' AS point_code, '看商品、改库存' AS name, 1 AS ui_ready, 360 AS sort
+        UNION ALL SELECT 'biz:report:export' AS point_code, '导出经营报表' AS name, 0 AS ui_ready, 370 AS sort
+        UNION ALL SELECT 'biz:goods' AS point_code, '建商品、改价、上下架' AS name, 1 AS ui_ready, 380 AS sort
+        UNION ALL SELECT 'biz:campaign' AS point_code, '营销活动与报价' AS name, 1 AS ui_ready, 390 AS sort
+        UNION ALL SELECT 'biz:review' AS point_code, '回评价、差评申诉' AS name, 1 AS ui_ready, 400 AS sort
+        UNION ALL SELECT 'biz:aftersale' AS point_code, '处理售后' AS name, 1 AS ui_ready, 410 AS sort
+        UNION ALL SELECT 'biz:customer' AS point_code, '顾客列表与经营数据' AS name, 1 AS ui_ready, 420 AS sort
+        UNION ALL SELECT 'biz:store' AS point_code, '店铺装修与配送规则' AS name, 1 AS ui_ready, 430 AS sort
+        UNION ALL SELECT 'biz:store:admin' AS point_code, '建店、停用、挂收款号、管员工' AS name, 1 AS ui_ready, 440 AS sort
+        UNION ALL SELECT 'pay:sv:plan:read' AS point_code, '查看门店储值方案' AS name, 1 AS ui_ready, 450 AS sort
+        UNION ALL SELECT 'pay:sv:plan:manage' AS point_code, '管理门店储值方案' AS name, 1 AS ui_ready, 460 AS sort
+        UNION ALL SELECT 'pay:sv:recharge:create' AS point_code, '办理与取消未实收储值' AS name, 1 AS ui_ready, 470 AS sort
+        UNION ALL SELECT 'pay:sv:recharge:receive' AS point_code, '核验储值实收' AS name, 1 AS ui_ready, 480 AS sort
+        UNION ALL SELECT 'pay:sv:recharge:read' AS point_code, '查看储值办理进度' AS name, 1 AS ui_ready, 490 AS sort
+        UNION ALL SELECT 'pay:sv:account:read' AS point_code, '查看顾客储值可用余额' AS name, 1 AS ui_ready, 500 AS sort
+        UNION ALL SELECT 'pay:sv:consume:create' AS point_code, '使用储值核销服务' AS name, 1 AS ui_ready, 510 AS sort
+        UNION ALL SELECT 'pay:ent:use' AS point_code, '核销权益' AS name, 0 AS ui_ready, 520 AS sort
+        UNION ALL SELECT 'pay:ent:issue' AS point_code, '定向发放权益' AS name, 0 AS ui_ready, 530 AS sort
+        UNION ALL SELECT 'pay:ent:read' AS point_code, '查看权益与核销记录' AS name, 0 AS ui_ready, 540 AS sort
+        UNION ALL SELECT 'pay:ent:template:read' AS point_code, '查看权益模板' AS name, 0 AS ui_ready, 550 AS sort
+        UNION ALL SELECT 'pay:ent:template:write' AS point_code, '编辑权益模板' AS name, 0 AS ui_ready, 560 AS sort
+        UNION ALL SELECT 'pay:ent:template:publish' AS point_code, '发布与停用权益模板' AS name, 0 AS ui_ready, 570 AS sort
+        UNION ALL SELECT 'pay:ent:issue:manage' AS point_code, '管理权益发行规则' AS name, 0 AS ui_ready, 580 AS sort
+        UNION ALL SELECT 'mch:pay:collect' AS point_code, '代客收款（出动态收款码）' AS name, 1 AS ui_ready, 590 AS sort
+        UNION ALL SELECT 'mch:pay:refund' AS point_code, '发起原路退款' AS name, 1 AS ui_ready, 600 AS sort
+        UNION ALL SELECT 'mch:pay:statement' AS point_code, '看本店收款流水' AS name, 1 AS ui_ready, 610 AS sort
+        UNION ALL SELECT 'mch:pay:app-grant' AS point_code, '授权第三方代本店收款或退款' AS name, 1 AS ui_ready, 620 AS sort
+        UNION ALL SELECT 'mch:pay:qr' AS point_code, '生成与停用本店收款码' AS name, 1 AS ui_ready, 630 AS sort
+        UNION ALL SELECT 'mch:pay:order:view' AS point_code, '查看本店收款记录（列表与详情）' AS name, 0 AS ui_ready, 640 AS sort
+        UNION ALL SELECT 'mch:pay:offline:record' AS point_code, '记录 App 外收款' AS name, 0 AS ui_ready, 650 AS sort
+        UNION ALL SELECT 'mch:pay:offline:manage' AS point_code, '更正与作废 App 外收款' AS name, 0 AS ui_ready, 660 AS sort
+        UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort) p
+ WHERE NOT EXISTS (SELECT 1 FROM sys_function_point x WHERE x.point_code = p.point_code);

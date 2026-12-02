@@ -161,7 +161,7 @@ class MerchantReviewReadNativeMysqlTest {
     @Test void bizRoutesUseContextAndExposeRealScoresAndPagination() throws Exception {
         for (int i = 0; i < 51; i++) review("RV-C06-L" + i, "M-C06-L", "PASSED");
         appeal("RV-C06-L0", "M-C06-L", "REJECTED");
-        BizContext.set(new BizContext("M-C06-L", Set.of(), Set.of(), Set.of(), "S", true, Map.of()));
+        BizContext.set(new BizContext("M-C06-L", Set.of(), Set.of(), Set.of(), "S", true));
         var mvc = MockMvcBuilders.standaloneSetup(new BizReviewController(service)).build();
         mvc.perform(get("/biz/review").param("page", "2").param("size", "50"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
