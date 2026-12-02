@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# n_base 上线窗口 · 一键执行（在 db61 上跑）。交接：docs/handoff/n-base-window-2026-12-02/README.md
+# n_base 上线窗口 · 一键执行（在 db61 上跑）。交接：docs/handoff/n-base-window-2026-12-02/n_base上线交接.md
 #
 #   ./run-window.sh check                       只读：核 SHA-256、n_base 空库与字符集、合库预检 + 连接与授权名单。不停服可跑
 #   GRANT_USERS="'u1'@'%' 'u2'@'10.%'" \

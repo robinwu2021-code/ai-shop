@@ -1,6 +1,7 @@
-# n_base 上线 · 交接
+# n_base 上线交接
 
-状态：2026-12-02。代码已在 `origin/v2`，`.61` 上的 `n_base` 目前是空库，**表和数据都还没进去**，各应用也都没有切换。
+状态：2026-12-02。代码、SQL 与一键脚本都已在 `origin/v2`（最新 `ffa3b8532`），脚本和 SQL 已放到 db61；`.61` 上的 `n_base` 仍是空库，**一条 SQL 都没执行**，各应用都没有切换。
+下一步：接手的会话（或 DBA）在 db61 上跑 `run-window.sh check`，把输出交回（见第五节）。
 
 ## 一句话
 
@@ -103,7 +104,7 @@
 | 2.5 | **门店状态三维** | `READONLY` + 套餐停用 → `ACTIVE`（只读由 `plan_suspended` 表达）；其余 `READONLY` → `DISABLED`；`SUSPENDED` + 审核中 / 驳回 → `PENDING_OPEN`；其余 `SUSPENDED` → `ACTIVE` + 强制下线（`offline_violation_no='LEGACY'`） | `mch_store` 中状态是 READONLY 或 SUSPENDED 的行 → 计数 `accepting_stores` | **每家店迁移前后能否接单必须一致**，有任何差异就停 |
 | 2.6 | **门店设置** | `store_no` 为空的行改成空串，表示「主体下各店的默认值」 | — | — |
 | 2.7 | **B 端预置角色与权限点** | 补功能 `BIZ_ROLE_PERMS` 和 67 个权限点；补 6 个预置角色：老板、店长、店员、理货员、配送员、客服。**只给一个码都没有的角色补码**，被运营改过的不覆盖 | 角色码：老板 `*`、店长 33、店员 16、客服 3、理货员 2、配送员 2 | 在用的角色都要有码。如果漏了，发布后那个角色的员工会变成零权限 |
-| 2.8 | **运营端「品牌数据」页签** | 补页签点 `OPS_CUSTOMERS__TAB_BRANDS`；超级管理员，以及已有客户管理权限的运营角色，都授上这个页签 | `sys_function_point` 1 行；`sys_role_point` 若干行 | 可重复执行 |
+| 2.8 | **运营端「品牌数据」页签**（`07-ops-brands-tab.sql`，内容同 V728） | 补页签点 `OPS_CUSTOMERS__TAB_BRANDS`；超级管理员，以及已有客户管理权限的运营角色，都授上这个页签 | `sys_function_point` 1 行；`sys_role_point` 若干行 | 可重复执行 |
 
 窗口结束时要交回四个数：`chains`、`members`、`accepting_stores`、`entities_without_group`。冒烟测试时，**能接单的门店数必须等于 `accepting_stores`**。
 
@@ -113,13 +114,14 @@
 
 | 项 | 状态 |
 |---|---|
-| 代码 | 已在 `origin/v2`（`c35ee58b2` 起含 n_base），之后的执行单、交接文档也已推送。**从这一版起构建的任何包都只能连 n_base** |
+| 代码 | 已在 `origin/v2`：`c35ee58b2` 起含 n_base，最新 `ffa3b8532`（一键脚本、05 / 07 修正）。**从 `c35ee58b2` 起构建的任何包都只能连 n_base** |
 | 验证 | MySQL 集成测试通过；vue-tsc 两端 0 错误；vitest：b-app 418、c-app 642 全部通过；pre-push 只剩 v2 原有的 6 个红项 |
 | 接口路径 | 不带编号的新路径已上线到代码，旧路径保留 15 条别名（pocket 8、bapp 6、near-pay 1）。映射表：[n_base 路径对齐](https://claude.ai/artifact/ChDCE4U3TXurrHKMeyQ7vM)，已发给 pocket；bapp、near-pay 还要人工转交 |
-| `.61` | `n_base` 是空库。SQL 包已放在 db61 的 `~/n-base-20261202/`，SHA-256 已核对。**一条 SQL 都没执行** |
+| `.61` | `n_base` 是空库（用户 2026-12-02 建）。db61 的 `~/n-base-20261202/` 已放好全部 SQL 和 `run-window.sh`，SHA-256 在 db61 上校验通过。**一条 SQL 都没执行** |
+| 演练 | 本机 MySQL 9.7、.61 同源结构（空数据）：`check` → `migrate` 一次跑通，`moved 97`、n_base 107 张；中途停下再跑能续上。修掉两处在 n_base 上会报「没有默认值」的错误（05 补 `ui_kind`；V728 换成 `07-ops-brands-tab.sql`） |
 | 166 | 发布分支 `release/166-live-20261117` = `f6ff508f2`。窗口前按发布基线重新干净构建 |
 | 81 | 包和切换脚本由商品訂單域备好，现在跑旧版 `73e35b30d`，等「81 stop」「81 start」 |
-| 卡点 | 本会话无权在 `.61` 执行 SQL（权限判定为 Unauthorized Access）。两种解法：用户在设置里放行，或者由 DBA 按 [HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md) 执行 |
+| 卡点 | 基礎功能域会话无权在 `.61` 执行 SQL（Unauthorized Access）。由有权限的接手会话或 DBA 执行；或用户在设置里给本会话放行 |
 
 ## 四、开窗前要定的事
 
@@ -143,26 +145,24 @@ GRANT_USERS="'shop80_retail_45f2'@'%' …" ./n-base-four-domains/run-window.sh m
 ```
 
 日志在 `~/n-base-20261202/logs/`，备份在 `/data0/mysql9/backups/n-base-<时间>/`（没权限写时落在 `~/n-base-20261202/backups/`）。
-2026-12-02 本机演练（.61 同源结构、空数据）从空库一次跑通，`moved 97`、`n_base` 107 张；演练还修掉 05 / V728 在 n_base 上「没有默认值」的两处错误（V728 换成 `07-ops-brands-tab.sql`）。**真实数据只有 .61 上才看得到**：预检的存量重复、无老板主体等要在 check 输出里看。
-
+演练是空数据，**真实数据只有 .61 上才看得到**：存量重复、无老板主体等要看 `check` 的输出。
 
 | # | 动作 | 谁 | 交回 |
 |---|---|---|---|
-| 1 | 核对 `n_base`：字符集 `utf8mb4` / `utf8mb4_0900_ai_ci`，表数 0 | DBA | — |
-| 2 | 只读预检（不停服）：`n-base-merge/01-preflight.sql` | DBA | `preflight passed` 和连接、授权名单 |
-| 3 | 按名单定停机范围和窗口时间 | 用户 + 会话 | 应用清单、要授权的账号 |
-| 4 | 开窗：通知 Oscar，发「81 stop」，停 166、near-pay（.80 按第 3 步结论） | 会话 | 确认没有残留连接，`leased` = 0 |
-| 5 | 备份 → 授权 → 表与数据进入 n_base（`moved \| 97`）→ 四域改写（02 / 05 / 06 / 07 / 08） | DBA，按 [HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md) 第 2–4 步 | 备份 SHA-256；四个数 |
-| 6 | 166 和 near-pay 的配置改连 n_base，部署，重启 | 会话 | — |
-| 7 | 发「81 start」 | 会话 → 商品訂單域 | — |
-| 8 | 冒烟（[RUNBOOK-166](../../../deploy/ume/n-base-four-domains/RUNBOOK-166.md) 第 6 步） | 会话 + DBA | 能接单门店数 = `accepting_stores`；旧路径别名能通 |
-| 9 | 登记执行记录，提交 v2 | 会话 | — |
-| 10 | 通知 pocket、bapp、near-pay 换新路径 | 会话 / 人工 | — |
+| 1 | `run-window.sh check`（只读，不停服） | 接手会话 / DBA | 整段输出：`preflight passed`、连接名单、授权名单 |
+| 2 | 按名单定停机范围（.80 在不在内）、要授权的账号、窗口时间 | 用户 + 基礎功能域会话 | — |
+| 3 | 开窗：通知 Oscar 会话并等回复 → 给商品訂單域发「81 stop」→ 停 166、near-pay（.80 按第 2 步结论） | 基礎功能域会话 | — |
+| 4 | `GRANT_USERS=… run-window.sh migrate --i-have-stopped-apps`：停写核对 → 备份 → 授权 → 表与数据进 n_base → 四域改写 02 / 05 / 06 / 07 / 08 | 接手会话 / DBA | 整段输出：备份目录与 SHA-256、`moved 97`、四个数 |
+| 5 | 166、near-pay 的配置改连 n_base；部署 `release/166-live-20261117` 的干净构建；重启 | 基礎功能域会话 | — |
+| 6 | 发「81 start」 | 基礎功能域会话 → 商品訂單域 | — |
+| 7 | 冒烟（[RUNBOOK-166](../../../deploy/ume/n-base-four-domains/RUNBOOK-166.md) 第 6 步）+ `run-window.sh verify` | 基礎功能域会话 + 接手会话 / DBA | 能接单门店数 = `accepting_stores`；旧库连接为空；旧路径别名能通 |
+| 8 | 在 [HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md) 第五节登记执行记录，提交 v2，由商品訂單域推送 | 基礎功能域会话 | — |
+| 9 | 通知 pocket、ai-shop-bapp、near-pay 换新路径，附映射表 | 基礎功能域会话 / 人工 | — |
 
 回退：先停应用，再按 HANDOFF-DB 第四节执行，用备份表复原旧值、删掉带 `MIG` 前缀的行；这一步不成，就用第 5 步的备份恢复。
 
 ## 相关文件
 
-- 表与数据的逐条依据：[n-base-merge/tables.tsv](../../../deploy/ume/n-base-merge/tables.tsv)（每张表的类别）、[02-migrate.sql](../../../deploy/ume/n-base-four-domains/02-migrate.sql)、[05-seed-biz-roles.sql](../../../deploy/ume/n-base-four-domains/05-seed-biz-roles.sql)、[06](../../../deploy/ume/n-base-four-domains/06-device-binding.sql)、[08](../../../deploy/ume/n-base-four-domains/08-hq-dispatch.sql)
+- 表与数据的逐条依据：[n-base-merge/tables.tsv](../../../deploy/ume/n-base-merge/tables.tsv)（每张表的类别）、[02-migrate.sql](../../../deploy/ume/n-base-four-domains/02-migrate.sql)、[05-seed-biz-roles.sql](../../../deploy/ume/n-base-four-domains/05-seed-biz-roles.sql)、[06](../../../deploy/ume/n-base-four-domains/06-device-binding.sql)、[07](../../../deploy/ume/n-base-four-domains/07-ops-brands-tab.sql)、[08](../../../deploy/ume/n-base-four-domains/08-hq-dispatch.sql)
 - 设计：[06-数据库清单](../../technical/design/数据库设计/n_base/06-数据库清单.md)、[08-数据库设计](../../technical/design/数据库设计/n_base/08-数据库设计.md)、[TDD-n_base四域落地](../../technical/TDD-n_base四域落地.md)
-- 执行：[HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md)（逐条命令、SHA-256、回退、执行记录）、[RUNBOOK-166](../../../deploy/ume/n-base-four-domains/RUNBOOK-166.md)
+- 执行：[run-window.sh](../../../deploy/ume/n-base-four-domains/run-window.sh)（一键脚本）、[HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md)（逐条命令、SHA-256、回退、执行记录）、[RUNBOOK-166](../../../deploy/ume/n-base-four-domains/RUNBOOK-166.md)
