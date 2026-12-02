@@ -296,7 +296,7 @@ Body fields that clash with the ID being moved into the body: none of the bodies
 
 ## 五、剩余任务（2026-12-02 汇总）
 
-P0–P2、订单域对齐都已提交并发到 81（`ai-shop-v2-beauty`）。剩下的按「谁来定 / 谁来做」排：
+P0–P2、订单域对齐都已提交（`73e35b30d`），并于 2026-12-02 12:24Z 发到 81（`ai-shop-v2-beauty`，包 `shop-app-v2-73e35b30d-beauty.jar`，SHA-256 `a6f87d51a1fc4164146d0ad2b99162266df232e3d5338fd9190b8f44b41e3200`；回退：`releases/rollback-1202.73e35b30d/` 里的 `release-ref` 与 `run.sh` 拷回后 `run.sh restart`，回到 `0e8b10d9f-latency-qa`）。origin/v2 已到 `c35ee58b2`，其后半段含 n_base 四域，见 R10。剩下的按「谁来定 / 谁来做」排：
 
 | # | 项 | 状态 | 谁 | 出处 |
 |---|---|---|---|---|
@@ -309,3 +309,4 @@ P0–P2、订单域对齐都已提交并发到 81（`ai-shop-v2-beauty`）。剩
 | R7 | 线下卖出残余：进销存先提交、主库回执失败时重试会再扣；彻底消除要给 `inv_outbound_order.source_ref` 加唯一键 | 另议 | 后端 | [TDD-库存过账并发与线下销售防重](TDD-库存过账并发与线下销售防重.md) §1.2 |
 | R8 | shop-app 72 个原有失败测试类（MySQL 方言、上下文装配、booking 越界） | 原有，未修 | 后端 | [TDD-pocket接口规范整理](TDD-pocket接口规范整理.md) §6.4 |
 | R9 | pre-push 守卫在 origin/v2 上已红 7 条：packages/shared 5 条（文档 mermaid、README 索引、状态行、对账血缘、G2 豁免），ops-web 2 条（导航英繁、门店行业 mock） | 原有，未修 | 各自负责人 | `.githooks/pre-push` |
+| R10 | n_base 四域（origin/v2 `ba1ea2ad9`–`c35ee58b2`）依赖 .61 合库与四域迁移（`deploy/ume/n-base-merge`、`deploy/ume/n-base-four-domains`），81 与 .80 共用 `n_platform`，迁移窗口要停 .80 与 near-pay；窗口前 81 / .80 不能从 v2 头部发版 | 待用户定窗口 | 用户 + 基础功能域 | `deploy/ume/n-base-four-domains/README.md` |
