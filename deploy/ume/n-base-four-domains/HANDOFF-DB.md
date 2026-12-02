@@ -30,33 +30,38 @@
 
 ## 三、执行
 
+> **一条命令版**：包里的 `run-window.sh` 把下面第 0–4 步串起来，逐步核对期望输出，对不上就停，可断点续跑。
+> `./n-base-four-domains/run-window.sh check`（只读）→ 停应用 → `GRANT_USERS="'账号'@'host' …" ./n-base-four-domains/run-window.sh migrate --i-have-stopped-apps` → 冒烟时 `verify`。
+> 默认用 db61 上现有的 `mysqlw` / `mysqldumpw`，也可设 `CNF=` 改用 cnf。2026-12-02 本机演练（.61 同源结构，空数据）一次跑通。
+> 演练修掉两处：05 没写 `ui_kind`、V728 没写 `tenant_no` / `ui_kind`，在 n_base 上都会报「没有默认值」—— 05 已补列，V728 换成 `07-ops-brands-tab.sql`。
+
 ### 准备（不停服）
 
 ```sh
 # 本机，把两个包放到 db61
 scp -r deploy/ume/n-base-merge deploy/ume/n-base-four-domains ume-db61:/data0/mysql9/n-base-20261202/
-scp backend/shop-app/src/main/resources/db/migration/V728__ops_customers_brands_menu.sql ume-db61:/data0/mysql9/n-base-20261202/
+
 
 # db61 上
 KIT=/data0/mysql9/n-base-20261202
 CNF=~/.n-base-dba.cnf      # [client] 格式，DBA 账号；不进仓库、不贴进任何会话
 MYSQL="mysql --defaults-extra-file=$CNF --init-command=SET\ SESSION\ internal_tmp_mem_storage_engine=MEMORY"
 # mysql9 容器限 2G，不设内存临时表大查询会 OOM 重启
-cd $KIT && sha256sum n-base-merge/0*.sql n-base-four-domains/0*.sql V728__ops_customers_brands_menu.sql   # 与下表一致才用
+cd $KIT && sha256sum n-base-merge/0*.sql n-base-four-domains/0*.sql   # 与下表一致才用
 ```
 
-| 文件 | SHA-256（`47d129d98`） |
+| 文件 | SHA-256（2026-12-02 演练修正后） |
 |---|---|
 | `n-base-merge/01-preflight.sql` | `d761bdd0143640f343d935cb78e603fb814ba5cbfd6ce02d7e284c1b79b23fd5` |
 | `n-base-merge/02-move.sql` | `62d41e258810d6b0614cb37db1f8000dc38d55165ca53643b800acc56817abc3` |
 | `n-base-merge/03-rollback.sql` | `83b42cca128c0f8c8215da7bb54a40cdf791e93653de3e51724002bfa4339869` |
 | `n-base-four-domains/01-preflight.sql` | `2d989dd5498755c469a99f9c931ad718ba388063977ea87fcf8b454ca1b3d561` |
 | `n-base-four-domains/02-migrate.sql` | `aebf5e30464382e7a147d6dc1989e65c01cc80ed6e9a96a571d6571fd44588dd` |
-| `n-base-four-domains/05-seed-biz-roles.sql` | `42119c232a4c756040873a12620a5c8cdb620d336c97eb257e07aaf0819902d5` |
+| `n-base-four-domains/05-seed-biz-roles.sql` | `02f314bc4a4d51c01ad423bd16ea38b3f6e82b292e408f43a14d20c76d322259` |
 | `n-base-four-domains/06-device-binding.sql` | `8354262aa0ce3b4f0bda7af25e7a06946eebc2dbdff348c93b3510360cbfc0cb` |
 | `n-base-four-domains/08-hq-dispatch.sql` | `7722fa8558057c603a1250a13bbec72fdfac109ec4f3d43705c71dcb61fb062d` |
 | `n-base-four-domains/09-rollback.sql` | `1dc074c6d084cbb608106c67b85eb57277a2fbb1441293be50187aac3a028db9` |
-| `V728__ops_customers_brands_menu.sql`（`backend/shop-app/src/main/resources/db/migration/`） | `b37492e6abce501bccb3dc43ddfa365afd25a9daff717d9a37d689b4d180e0ac` |
+| `n-base-four-domains/07-ops-brands-tab.sql` | `52522ba09f02c5c37877c7fbf9cd720f45107a46804738e0b8d85a69756e38cd` |
 
 ### 第 0 步 · 只读预检（不停服，可提前跑）
 
@@ -118,7 +123,7 @@ $MYSQL < $KIT/n-base-four-domains/02-migrate.sql         # migrated
 $MYSQL < $KIT/n-base-four-domains/05-seed-biz-roles.sql  # seeded（可重复执行）
 $MYSQL < $KIT/n-base-four-domains/06-device-binding.sql  # device binding ready（可重复执行）
 $MYSQL < $KIT/n-base-four-domains/08-hq-dispatch.sql     # hq dispatch ready（不可重复执行）
-$MYSQL n_base < $KIT/V728__ops_customers_brands_menu.sql      # 运营端「品牌数据」页签；166 不跑 Flyway 时手工执行，可重复
+$MYSQL < $KIT/n-base-four-domains/07-ops-brands-tab.sql  # ops brands tab ready：运营端「品牌数据」页签（V728 的 n_base 版，可重复）
 ```
 
 02 末尾会输出 `chains`、`members`、`accepting_stores`、`entities_without_group`，以及无老板账号的主体清单。**`accepting_stores` 要交回**，冒烟时对数：启动后能接单的门店数必须等于它。
@@ -144,7 +149,7 @@ $MYSQL < $KIT/n-base-four-domains/09-rollback.sql
 $MYSQL < $KIT/n-base-merge/03-rollback.sql      # rolled back | 97
 ```
 
-05 与 V728 只补行，不用删，旧版本照样能用。之后应用侧配置改回、启动旧版本（81 回 `73e35b30d`）。脚本回退不成时用第 2 步备份恢复。
+05 与 07 只补行，不用删，旧版本照样能用。之后应用侧配置改回、启动旧版本（81 回 `73e35b30d`）。脚本回退不成时用第 2 步备份恢复。
 `04-contract.sql`（删旧列与快照表）**这次不执行**，观察期后另约窗口。
 
 ## 五、执行记录

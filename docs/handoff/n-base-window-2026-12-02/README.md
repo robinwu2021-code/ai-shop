@@ -131,13 +131,28 @@
 
 ## 五、现在要执行的动作
 
+**接手的会话直接执行**：db61 上 `~/n-base-20261202/` 已放好全部 SQL 和一键脚本 `n-base-four-domains/run-window.sh`（SHA-256 已核）。脚本每步核对期望输出，对不上就停；可断点续跑；不含任何口令，默认用 db61 上现有的 `mysqlw` / `mysqldumpw`。
+
+```sh
+ssh ume-db61
+cd ~/n-base-20261202
+./n-base-four-domains/run-window.sh check            # 只读，不停服：SHA-256、空库与字符集、预检、连接与授权名单
+# —— 按名单停应用（第 4 行）——
+GRANT_USERS="'shop80_retail_45f2'@'%' …" ./n-base-four-domains/run-window.sh migrate --i-have-stopped-apps
+./n-base-four-domains/run-window.sh verify           # 应用切过去后，冒烟时数据库侧核对
+```
+
+日志在 `~/n-base-20261202/logs/`，备份在 `/data0/mysql9/backups/n-base-<时间>/`（没权限写时落在 `~/n-base-20261202/backups/`）。
+2026-12-02 本机演练（.61 同源结构、空数据）从空库一次跑通，`moved 97`、`n_base` 107 张；演练还修掉 05 / V728 在 n_base 上「没有默认值」的两处错误（V728 换成 `07-ops-brands-tab.sql`）。**真实数据只有 .61 上才看得到**：预检的存量重复、无老板主体等要在 check 输出里看。
+
+
 | # | 动作 | 谁 | 交回 |
 |---|---|---|---|
 | 1 | 核对 `n_base`：字符集 `utf8mb4` / `utf8mb4_0900_ai_ci`，表数 0 | DBA | — |
 | 2 | 只读预检（不停服）：`n-base-merge/01-preflight.sql` | DBA | `preflight passed` 和连接、授权名单 |
 | 3 | 按名单定停机范围和窗口时间 | 用户 + 会话 | 应用清单、要授权的账号 |
 | 4 | 开窗：通知 Oscar，发「81 stop」，停 166、near-pay（.80 按第 3 步结论） | 会话 | 确认没有残留连接，`leased` = 0 |
-| 5 | 备份 → 授权 → 表与数据进入 n_base（`moved \| 97`）→ 四域改写（02 / 05 / 06 / 08）→ V728 | DBA，按 [HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md) 第 2–4 步 | 备份 SHA-256；四个数 |
+| 5 | 备份 → 授权 → 表与数据进入 n_base（`moved \| 97`）→ 四域改写（02 / 05 / 06 / 07 / 08） | DBA，按 [HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md) 第 2–4 步 | 备份 SHA-256；四个数 |
 | 6 | 166 和 near-pay 的配置改连 n_base，部署，重启 | 会话 | — |
 | 7 | 发「81 start」 | 会话 → 商品訂單域 | — |
 | 8 | 冒烟（[RUNBOOK-166](../../../deploy/ume/n-base-four-domains/RUNBOOK-166.md) 第 6 步） | 会话 + DBA | 能接单门店数 = `accepting_stores`；旧路径别名能通 |

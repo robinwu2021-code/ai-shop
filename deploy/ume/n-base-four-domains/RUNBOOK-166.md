@@ -79,7 +79,7 @@ $MYSQL < $KIT/n-base-four-domains/08-hq-dispatch.sql     # hq dispatch ready
 
 1. 166 配置：主库 / 具名数据源 URL 改 `n_base`；`platform` 与 `common` 绑同一数据源；`shop.booking.rsv-read.platform-schema=n_base`；商城 mall / foundation 指 `n_base`；near-pay 的 `n_common` 数据源改 `n_base`。改前留旧文件副本。
 2. 部署 `release/166-live-20261117` 构建的新版本（按发布基线：干净构建、只覆盖差异、核对运行 jar 条目）。
-3. 若 166 运营库不跑 Flyway：`V728__ops_customers_brands_menu.sql` 的三条 INSERT 交用户执行。
+3. 运营端「品牌数据」页签由 `07-ops-brands-tab.sql` 写入（V728 的 n_base 版，`run-window.sh migrate` 已含）。
 
 ## 6 冒烟（会话执行，用户看结果）
 

@@ -5,6 +5,7 @@
 -- /biz/role-perms 改为只返回功能点目录里 B 端（sys_function.end_code='BIZ'）、后端已实现的点，目录里要先有这些点。
 --
 -- 何时跑：02-migrate.sql 之后、166 新版本启动之前（同一窗口，库为 n_base）。全部 INSERT ... SELECT ... WHERE NOT EXISTS，可重复执行。
+-- ui_kind 在 n_base 上没有默认值（Flyway 版默认 MENU），必须显式写：有界面 INLINE（页面内按钮）/ 无界面 NONE。
 -- 不覆盖：已经有码的预置角色（可能被运营经 PUT /ops/biz-role/points 改过）；已存在的功能点。
 -- 内容由 BizPerms.java 的 ROLE_PERMS 与 LABELS 生成（2026-12-02），改那两张表时同步本文件。
 --
@@ -20,9 +21,9 @@ INSERT INTO sys_function (function_code, name, end_code, icon, href, sort, enabl
 SELECT 'BIZ_ROLE_PERMS', 'B 端角色权限点', 'BIZ', NULL, NULL, 0, 1, 'MAIN', NOW(), NOW() FROM (SELECT 1 AS x) d
  WHERE NOT EXISTS (SELECT 1 FROM sys_function f WHERE f.end_code = 'BIZ' AND f.function_code = 'BIZ_ROLE_PERMS');
 
-INSERT INTO sys_function_point (point_code, function_code, name, perm_code, backend_status, ui_ready, point_type, sort,
+INSERT INTO sys_function_point (point_code, function_code, name, perm_code, backend_status, ui_ready, ui_kind, point_type, sort,
                                 tenant_no, created_at, updated_at)
-SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui_ready, 'ACTION', p.sort, 'MAIN', NOW(), NOW()
+SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui_ready, IF(p.ui_ready = 1, 'INLINE', 'NONE'), 'ACTION', p.sort, 'MAIN', NOW(), NOW()
   FROM (SELECT 'biz:print:read' AS point_code, '查看打印任务' AS name, 1 AS ui_ready, 10 AS sort
         UNION ALL SELECT 'biz:print:submit' AS point_code, '提交打印' AS name, 1 AS ui_ready, 20 AS sort
         UNION ALL SELECT 'biz:print:reprint' AS point_code, '补打小票' AS name, 1 AS ui_ready, 30 AS sort
