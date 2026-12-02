@@ -233,6 +233,39 @@ public class BizFoundationController {
         return queries.subscription(actor, new StoreRef(actor.tenantNo(), storeNo));
     }
 
+    private ObjectProvider<ai.neargo.shop.merchant.service.MerchantStaffService> staff;
+
+    @Autowired
+    void setStaff(ObjectProvider<ai.neargo.shop.merchant.service.MerchantStaffService> staff) {
+        this.staff = staff;
+    }
+
+    /** 手持收银机的门店方案状态。没有额度配置，quota 不回，端上按档位默认值（TDD-手持收银机离线同步-第一批 AC1）。 */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record PlanStatus(String storeNo, String tier, String planName, Long expiresAt, Usage usage, long serverNow) {}
+
+    public record Usage(int staff) {}
+
+    @PreAuthorize("@perm.memberOfSelectedStore(#store)")
+    @GetMapping("/biz/store/plan-status")
+    public PlanStatus planStatus(@RequestHeader(ai.neargo.shop.auth.BizContextFilter.STORE_HEADER) String store,
+                                 @RequestParam(required = false) String storeNo) {
+        if (storeNo != null && !storeNo.equals(store)) {
+            throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.FORBIDDEN);
+        }
+        var actor = ShopCommerceActorAdapter.current();
+        var sub = queries.subscription(actor, new StoreRef(actor.tenantNo(), store));
+        var plan = sub.currentPlan();
+        String tier = plan == null || plan.tier() == null || "FREE".equals(plan.tier()) ? "BASE" : plan.tier();
+        var service = staff == null ? null : staff.getIfAvailable();
+        int used = service == null ? 0 : (int) service.list(ai.neargo.shop.auth.BizContext.requireMerchantNo()).stream()
+                .filter(s -> !s.isOwner() && "ACTIVE".equals(s.status()) && s.roles() != null
+                        && s.roles().stream().anyMatch(r -> store.equals(r.storeNo())))
+                .count();
+        return new PlanStatus(store, tier, plan == null ? null : plan.displayName(),
+                plan == null ? null : plan.planEndsAt(), new Usage(used), sub.serverNow());
+    }
+
     @PreAuthorize("@perm.memberOfSelectedStore(#storeNo)")
     @GetMapping("/biz/stores/{storeNo}/entitlements")
     public Entitlements entitlements(@PathVariable String storeNo) {

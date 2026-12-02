@@ -311,7 +311,9 @@ public class MemberServiceImpl implements MemberService {
                 .eq(MbrMember::getMemberNo, memberNo)
                 // 显式 set：updateById 默认跳过 null，清空备注那一下会静默失败
                 .set(MbrMember::getRemark, m.getRemark())
-                .set(MbrMember::getStatus, m.getStatus()));
+                .set(MbrMember::getStatus, m.getStatus())
+                // 条件更新不走审计填充：不显式写，updated_at 不动，收银机增量快照就漏掉这次改动
+                .set(MbrMember::getUpdatedAt, java.time.LocalDateTime.now()));
         return m;
     }
 

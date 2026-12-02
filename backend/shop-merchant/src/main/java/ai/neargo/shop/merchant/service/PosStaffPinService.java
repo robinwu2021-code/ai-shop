@@ -10,6 +10,14 @@ public interface PosStaffPinService {
     }
 
     Status status(Scope scope);
+
+    /**
+     * 员工名册用：本店要不要员工设 PIN（主体开了锁屏且服务端配了 pepper），以及已设 PIN 的商家账号号。
+     * <b>只回账号号，不回哈希</b>（TDD-手持收银机离线同步-第一批 D2）。
+     */
+    record StorePins(boolean required, java.util.Set<String> configuredAccounts) {}
+
+    StorePins storePins(String tenant, String entity, String store);
     boolean enabled(Scope scope);
     void setEnabled(Scope scope, boolean enabled);
     Result save(Scope scope, String newPin, String currentPin);

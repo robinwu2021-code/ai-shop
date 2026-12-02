@@ -29,6 +29,31 @@ public final class MemberMappers {
                 """)
         String posMemberPerson(String tenant,String entity,String store,String member);
 
+        /** 门店离线快照的一行（范围同 {@link #posMemberPerson}：首店是本店或在本店有档案）。 */
+        record SnapshotRow(String memberNo, String personNo, String remark, String level, String status,
+                           Integer deleted, LocalDateTime updatedAt) {}
+
+        /**
+         * 收银机离线快照：按 {@code (updated_at, member_no)} 键集翻页。
+         * {@code since} 为空 = 全量，只要在册会员；不为空 = 增量，含已删除 / 停用（端上据此移除）。
+         */
+        @Select("""
+                <script>
+                SELECT m.member_no, m.person_no, m.remark, m.level, m.status, m.deleted, m.updated_at FROM mbr_member m
+                WHERE m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND (m.first_store_no=#{store} OR EXISTS (
+                    SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.entity_no=m.entity_no
+                    AND p.member_no=m.member_no AND p.store_no=#{store} AND p.deleted=0))
+                <if test="since == null"> AND m.deleted=0 AND m.status='ACTIVE'</if>
+                <if test="since != null"> AND m.updated_at &gt;= #{since}</if>
+                <if test="afterAt != null"> AND (m.updated_at &gt; #{afterAt} OR (m.updated_at = #{afterAt} AND m.member_no &gt; #{afterKey}))</if>
+                ORDER BY m.updated_at, m.member_no LIMIT #{limit}
+                </script>
+                """)
+        java.util.List<SnapshotRow> snapshot(@Param("tenant") String tenant, @Param("entity") String entity,
+                                             @Param("store") String store, @Param("since") LocalDateTime since,
+                                             @Param("afterAt") LocalDateTime afterAt, @Param("afterKey") String afterKey,
+                                             @Param("limit") int limit);
+
     }
 
     /** 门店维度。**单店主体没有行** —— 读不到就回落主表 */

@@ -48,6 +48,20 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
         return new Status(pepper != null, enabled && pepper != null && configured(scope), enabled);
     }
 
+    @Override
+    public StorePins storePins(String tenant, String entity, String store) {
+        boolean required = pepper != null && enabled(new Scope(tenant, entity, store, null, null));
+        // 老板用手机号登录时 PIN 行记在 USR+userNo 下，员工账号登录时记在 MCH+mchAccountNo 下
+        var accounts = db.queryForList("""
+                SELECT DISTINCT a.mch_account_no FROM mch_account a JOIN mch_pos_staff_pin p
+                  ON p.tenant_no=? AND p.entity_no=a.entity_no AND p.store_no=?
+                 AND ((p.subject_kind='MCH' AND p.actor_no=a.mch_account_no)
+                   OR (p.subject_kind='USR' AND p.actor_no=a.user_no))
+                WHERE a.entity_no=? AND a.deleted=0
+                """, String.class, tenant, store, entity);
+        return new StorePins(required, java.util.Set.copyOf(accounts));
+    }
+
     private boolean configured(Scope scope) {
         Integer count = db.queryForObject("SELECT COUNT(*) FROM mch_pos_staff_pin" + KEY, Integer.class, scopeArgs(scope));
         return count != null && count > 0;

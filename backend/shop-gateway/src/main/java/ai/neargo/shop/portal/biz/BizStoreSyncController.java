@@ -1,0 +1,96 @@
+package ai.neargo.shop.portal.biz;
+
+import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.auth.BizContextFilter;
+import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.store.SnapshotCursor;
+import ai.neargo.shop.spi.store.StoreSnapshotSource;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import org.springframework.context.annotation.Profile;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * 手持收银机离线同步：员工名册与门店快照（TDD-手持收银机离线同步-第一批）。
+ *
+ * <p>路径不带编号（09-API设计 §0.6）：门店取 {@code X-Store-No}；带了 {@code storeNo} 查询串就必须与请求头相同。
+ */
+@Profile("api")
+@RestController
+public class BizStoreSyncController {
+    /** 增量窗口往回多看 5 秒，吸收应用与库之间的时钟差；重复行由端上 upsert 吸收。 */
+    private static final long OVERLAP_SECONDS = 5;
+
+    private final StoreStaffRoster roster;
+    private final Map<String, StoreSnapshotSource> sources;
+
+    public BizStoreSyncController(StoreStaffRoster roster, List<StoreSnapshotSource> sources) {
+        this.roster = roster;
+        this.sources = sources.stream().collect(Collectors.toUnmodifiableMap(StoreSnapshotSource::kind, Function.identity()));
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record SnapshotPage(List<Object> items, String nextCursor, String syncToken) {}
+
+    @PreAuthorize("@perm.memberOfSelectedStore(#store)")
+    @GetMapping("/biz/store/staff-roster")
+    public StoreStaffRoster.Roster staffRoster(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
+                                               @RequestParam(required = false) String storeNo) {
+        sameStore(store, storeNo);
+        return roster.roster(SecurityUtils.requireUser().tenantNo(), BizContext.requireMerchantNo(), store);
+    }
+
+    @PreAuthorize("@perm.memberOfSelectedStore(#store) and @perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @GetMapping("/biz/store/snapshots/{kind}")
+    public SnapshotPage snapshot(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
+                                 @PathVariable String kind,
+                                 @RequestParam(required = false) String storeNo,
+                                 @RequestParam(required = false) String cursor,
+                                 @RequestParam(required = false) String since,
+                                 @RequestParam(defaultValue = "200") int limit) {
+        sameStore(store, storeNo);
+        var source = sources.get(kind);
+        if (source == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (limit < 1 || limit > 500) throw BizException.of(ErrorCode.BAD_REQUEST);
+
+        LocalDateTime scanStart;
+        LocalDateTime watermark;
+        StoreSnapshotSource.Window window;
+        if (cursor != null) {
+            var p = SnapshotCursor.decodeCursor(cursor);
+            scanStart = p.scanStart();
+            watermark = p.since();
+            window = new StoreSnapshotSource.Window(watermark, p.lastChangedAt(), p.lastKey());
+        } else {
+            scanStart = LocalDateTime.now().withNano(0);
+            watermark = since == null ? null : SnapshotCursor.decodeSince(since).minusSeconds(OVERLAP_SECONDS);
+            window = new StoreSnapshotSource.Window(watermark, null, null);
+        }
+        var scope = new StoreSnapshotSource.Scope(SecurityUtils.requireUser().tenantNo(),
+                BizContext.requireMerchantNo(), store);
+        var rows = source.page(scope, window, limit + 1);
+        boolean more = rows.size() > limit;
+        var page = more ? rows.subList(0, limit) : rows;
+        List<Object> items = page.stream().map(StoreSnapshotSource.Row::item).toList();
+        if (!more) return new SnapshotPage(items, null, SnapshotCursor.syncToken(scanStart));
+        var last = page.get(page.size() - 1);
+        return new SnapshotPage(items, SnapshotCursor.cursor(scanStart, watermark, last.changedAt(), last.key()), null);
+    }
+
+    private static void sameStore(String header, String query) {
+        if (query != null && !query.equals(header)) throw BizException.of(ErrorCode.FORBIDDEN);
+    }
+}
