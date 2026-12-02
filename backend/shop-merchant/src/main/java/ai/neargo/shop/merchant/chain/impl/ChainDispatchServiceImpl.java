@@ -88,10 +88,13 @@ public class ChainDispatchServiceImpl implements ChainDispatchService {
         return "ACTIVE".equals(str(member, "status"));
     }
 
-    /** 按范围挑出这次要发的店；范围里有不能收的店 → 70124，按分组 → 70123（分组表随 WP6 上线后接） */
+    /**
+     * 按范围挑出这次要发的店。ALL = 全部可收成员；STORES = 指定店，其中有不能收的 → 70124；
+     * GROUPS = 本连锁这些分组（{@code mch_store_group}）的成员并集，只取可收的，一家都没有 → 70124，分组不属本连锁 → 404。
+     */
     private List<Map<String, Object>> targets(Actor a, String chainNo, DispatchCreate c) {
-        if ("GROUPS".equals(c.scope())) throw BizException.of(ErrorCode.CHAIN_DISPATCH_GROUPS_UNAVAILABLE);
         var all = members(a, chainNo).stream().filter(ChainDispatchServiceImpl::target).toList();
+        if ("GROUPS".equals(c.scope())) return groupTargets(a, chainNo, c.groupNos(), all);
         if (!"STORES".equals(c.scope())) {
             if (all.isEmpty()) throw BizException.of(ErrorCode.CHAIN_DISPATCH_STORE_NOT_TARGET);
             return all;
@@ -106,6 +109,23 @@ public class ChainDispatchServiceImpl implements ChainDispatchService {
             picked.add(m);
         }
         picked.sort((x, y) -> str(x, "store_no").compareTo(str(y, "store_no")));
+        return picked;
+    }
+
+    private List<Map<String, Object>> groupTargets(Actor a, String chainNo, List<String> groupNos,
+                                                   List<Map<String, Object>> all) {
+        if (groupNos == null || groupNos.isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var wanted = new LinkedHashSet<>(groupNos);
+        var inGroups = new java.util.HashSet<String>();
+        for (String g : wanted) {
+            if (db.one("SELECT group_no FROM mch_store_group WHERE tenant_no=? AND chain_no=? AND group_no=? AND deleted=0",
+                    a.tenantNo(), chainNo, text(g, 64)) == null) throw BizException.of(ErrorCode.NOT_FOUND);
+            db.rows("SELECT store_no FROM mch_store_group_member WHERE tenant_no=? AND group_no=?", a.tenantNo(), g)
+                    .forEach(m -> inGroups.add(str(m, "store_no")));
+        }
+        var picked = all.stream().filter(m -> inGroups.contains(str(m, "store_no")))
+                .sorted((x, y) -> str(x, "store_no").compareTo(str(y, "store_no"))).toList();
+        if (picked.isEmpty()) throw BizException.of(ErrorCode.CHAIN_DISPATCH_STORE_NOT_TARGET);
         return picked;
     }
 
@@ -181,6 +201,7 @@ public class ChainDispatchServiceImpl implements ChainDispatchService {
             row.put("release_type", c.kind());
             row.put("payload", db.encode(c.payload()));
             row.put("dispatch_scope", c.scope());
+            row.put("group_nos", "GROUPS".equals(c.scope()) ? db.encode(List.copyOf(new LinkedHashSet<>(c.groupNos()))) : null);
             row.put("keep_local_price", Boolean.TRUE.equals(c.keepLocalPrice()) ? 1 : 0);
             row.put("apply_mode", "MANUAL");
             row.put("effective_at", c.effectiveAt() == null ? now : Timestamp.from(c.effectiveAt()));

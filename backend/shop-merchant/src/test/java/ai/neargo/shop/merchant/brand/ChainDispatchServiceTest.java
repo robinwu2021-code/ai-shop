@@ -79,16 +79,24 @@ class ChainDispatchServiceTest {
     }
 
     @Test
-    void storesScopeAcceptsOnlyTargetsAndGroupsIsRejected() {
+    void storesScopeAcceptsOnlyTargetsAndGroupsResolveToMembers() {
         String no = create(price("STORES", List.of("S3", "S2"), false), "pick");
         assertThat(targets(no)).containsExactly("S2", "S3");
         code(() -> create(price("STORES", List.of("S3", "S6"), false), "outside"), ErrorCode.CHAIN_DISPATCH_STORE_NOT_TARGET);
         code(() -> create(price("STORES", List.of("S4"), false), "closed"), ErrorCode.CHAIN_DISPATCH_STORE_NOT_TARGET);
         code(() -> create(price("STORES", List.of(), false), "empty"), ErrorCode.BAD_REQUEST);
+        // 分组 G1 = S2 + S4（S4 已关店不收）；按分组下发只发 S2，并记下分组号
+        x.f.jdbc.update("INSERT INTO mch_store_group(tenant_no,group_no,chain_no,name) VALUES('MAIN','G1',?,'华东')", x.chain);
+        x.f.jdbc.update("INSERT INTO mch_store_group_member(tenant_no,group_no,store_no) VALUES('MAIN','G1','S2'),('MAIN','G1','S4')");
         var groups = new DispatchCreate("PRICE", Map.of(), "GROUPS", List.of("G1"), null, null, false, null);
-        code(() -> dispatches.create(x.f.owner, x.chain, groups, "groups"), ErrorCode.CHAIN_DISPATCH_GROUPS_UNAVAILABLE);
-        code(() -> dispatches.preview(x.f.owner, x.chain, groups), ErrorCode.CHAIN_DISPATCH_GROUPS_UNAVAILABLE);
-        assertThat(x.f.jdbc.queryForObject("SELECT count(*) FROM mch_hq_release", Long.class)).isEqualTo(1);
+        String byGroup = create(groups, "groups");
+        assertThat(targets(byGroup)).containsExactly("S2");
+        assertThat(x.f.jdbc.queryForObject("SELECT group_nos FROM mch_hq_release WHERE release_no=?", String.class, byGroup)).contains("G1");
+        var unknown = new DispatchCreate("PRICE", Map.of(), "GROUPS", List.of("G9"), null, null, false, null);
+        code(() -> dispatches.preview(x.f.owner, x.chain, unknown), ErrorCode.NOT_FOUND);
+        var none = new DispatchCreate("PRICE", Map.of(), "GROUPS", List.of(), null, null, false, null);
+        code(() -> dispatches.preview(x.f.owner, x.chain, none), ErrorCode.BAD_REQUEST);
+        assertThat(x.f.jdbc.queryForObject("SELECT count(*) FROM mch_hq_release", Long.class)).isEqualTo(2);
     }
 
     @Test

@@ -160,11 +160,11 @@ class ChainDispatchHttpFlowTest {
     }
 
     @Test
-    void groupsScopeAndBadBodiesAreRejected() throws Exception {
+    void unknownGroupAndBadBodiesAreRejected() throws Exception {
         String[] owner = owner("15965020312");
         chain(owner);
         var groups = Map.of("kind", "PRICE", "payload", Map.of(), "scope", "GROUPS", "groupNos", List.of("G1"));
-        assertEquals(70123, request(owner, "POST", "/biz/chain/dispatches", groups, "groups").path("code").asInt());
+        assertEquals(10404, request(owner, "POST", "/biz/chain/dispatches", groups, "groups").path("code").asInt()); // 本连锁没有分组 G1
         var badKind = Map.of("kind", "NOPE", "payload", Map.of(), "scope", "ALL");
         assertFalse(request(owner, "POST", "/biz/chain/dispatches", badKind, "bad").path("code").asInt() == 0);
         assertEquals(70126, request(owner, "GET", "/biz/chain/peer?storeNo=NOT-IN-CHAIN", null, null).path("code").asInt());

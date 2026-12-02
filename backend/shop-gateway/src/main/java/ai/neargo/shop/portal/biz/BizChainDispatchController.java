@@ -54,7 +54,7 @@ public class BizChainDispatchController {
         return dispatches.list(access.actor(), current(chain, store));
     }
 
-    /** 新建下发 → {@code dispatchNo}；按分组下发暂未开放（70123） */
+    /** 新建下发 → {@code dispatchNo}；按分组下发取本连锁这些分组的成员店 */
     @PostMapping("/biz/chain/dispatches")
     public Map<String, Object> create(@RequestHeader(value = CHAIN, required = false) String chain,
                                       @RequestHeader(value = STORE, required = false) String store,

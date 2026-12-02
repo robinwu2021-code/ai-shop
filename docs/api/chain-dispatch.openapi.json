@@ -3,7 +3,7 @@
   "info": {
     "title": "Chain store side and HQ dispatch (n_base four domains WP5)",
     "version": "1.0.0",
-    "description": "Endpoints for the pocket POS app. Source of truth: docs/technical/design/数据库设计/n_base/09-API设计.md §5.2 (store side, current store = X-Store-No) and §5.3 (HQ side, current chain = X-Chain-No → chain of X-Store-No → only manageable chain). No IDs in paths (§0.6). Errors: 70120 store not in a chain, 70121 no chain permission, 70123 GROUPS scope not available yet, 70124 a selected store cannot receive the dispatch, 70125 dispatch withdrawn or already applied, 70126 store not in this chain."
+    "description": "Endpoints for the pocket POS app. Source of truth: docs/technical/design/数据库设计/n_base/09-API设计.md §5.2 (store side, current store = X-Store-No) and §5.3 (HQ side, current chain = X-Chain-No → chain of X-Store-No → only manageable chain). No IDs in paths (§0.6). Errors: 70120 store not in a chain, 70121 no chain permission, 70124 a selected store cannot receive the dispatch, 70125 dispatch withdrawn or already applied, 70126 store not in this chain."
   },
   "components": {
     "parameters": {
@@ -24,7 +24,7 @@
       "DispatchCreate": {"type": "object", "required": ["kind", "payload", "scope"], "properties": {
         "kind": {"type": "string", "enum": ["PRICE", "PRODUCT", "PROMOTION", "MEMBER_RULE"]},
         "payload": {"type": "object", "description": "Dispatch content by kind; PRICE uses items[{skuNo, price}]"},
-        "scope": {"type": "string", "enum": ["ALL", "GROUPS", "STORES"], "description": "GROUPS is rejected with 70123 until store groups ship"},
+        "scope": {"type": "string", "enum": ["ALL", "GROUPS", "STORES"], "description": "GROUPS = union of the members of groupNos (store groups of this chain); unknown group → 10404"},
         "groupNos": {"type": "array", "maxItems": 100, "items": {"type": "string"}},
         "storeNos": {"type": "array", "maxItems": 1000, "items": {"type": "string"}},
         "effectiveAt": {"type": "string", "format": "date-time", "nullable": true},

@@ -1286,8 +1286,6 @@ public enum ErrorCode {
     /** 连锁主体不合格：与连锁不同集团、不是 ACTIVE、或进件未就绪。 */
     CHAIN_ENTITY_NOT_ELIGIBLE(70122, "err.merchant.chain_entity_not_eligible"),
 
-    /** 按门店分组下发暂未开放（n_base 四域 WP5）：分组表随 WP6 上线，之前只能选全部门店或指定门店。 */
-    CHAIN_DISPATCH_GROUPS_UNAVAILABLE(70123, "err.merchant.chain_dispatch_groups_unavailable"),
 
     /** 所选门店不能接收本次下发：不是本连锁的在用成员，或门店不是营业中的生命周期（待开业 / 停用 / 已关店）。 */
     CHAIN_DISPATCH_STORE_NOT_TARGET(70124, "err.merchant.chain_dispatch_store_not_target"),

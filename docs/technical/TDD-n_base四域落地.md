@@ -126,7 +126,7 @@ WP5 连锁部分 pre-push（2026-12-02，HEAD `f4926e880`）：文档 / 契约 /
 |---|---|---|
 | 1 | 门店「套用」只把 `mch_hq_release_store` 记为 `APPLIED`（含 `kept`、`applied_at`），**不回写**商品价、上下架、活动、会员规则 | 写进商品 / 营销 / 会员域要各域端口，超出本包；套用执行器另立包 |
 | 2 | 「催一下」只记 `nudged_at`，不推送消息 | 推送通道（门店消息 / 设备推送）未接 |
-| 3 | `scope=GROUPS` 一律 70123 | 分组表 `mch_store_group*` 属 WP6；合入后在 `ChainDispatchServiceImpl#targets` 解析 `groupNos` → 成员门店，并写 `group_nos` |
+| 3 | ~~`scope=GROUPS` 一律 70123~~ **已接（WP6 合入后）**：取本连锁这些分组的成员并集，只发能收的店，写 `group_nos`；分组不属本连锁 → 10404；70123 未发布即删除 | `ChainDispatchServiceTest#storesScopeAcceptsOnlyTargetsAndGroupsResolveToMembers` |
 | 4 | `mch_hq_release` 无 `tenant_no` | 沿用原表；按 `chain_no` 隔离，`release_no` 全局唯一 |
 | 5 | 他店库存的 `codes` 按对方主体的 SKU 编号匹配 | 跨主体没有统一商品编码；条码匹配待商品域给端口 |
 | 6 | `TradeStatsPort.storeTotals(from, storeNos)`、`GoodsQueryPort.lowStockCount(entityNo, storeNo, threshold)` 两个端口新方法 | 他店数字经端口取，不读别域表；低库存阈值暂定 10 |
@@ -149,4 +149,4 @@ WP5 连锁部分 pre-push（2026-12-02，HEAD `f4926e880`）：文档 / 契约 /
 | 前端 | 无界面；登记 `docs/api/backend-ui-delivery-chain-franchise.json` + `docs/api/chain-franchise.openapi.json`（消费方 pocket） | pocket 166 发布后切换 |
 
 未完成：加盟店退出连锁时未同单结束合约、撤销跨集团授权；分组被删后其 `STORE_GROUP` 授权留为悬空（不再覆盖任何店）；
-`dispatches` 的 `scope=GROUPS` 由 WP5 合入后接分组表。
+`dispatches` 的 `scope=GROUPS` 已在合并时接上分组表。
