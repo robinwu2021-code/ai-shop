@@ -111,7 +111,8 @@ class NoIdPathAliasFilterTest {
         try (var in = new ClassPathResource(NoIdPathAliasConfiguration.TABLE).getInputStream()) {
             rows = NoIdPathAliasFilter.load(in);
         }
-        assertTrue(rows.size() >= 100, "pocket 要换路径的接口都在表里：" + rows.size());
+        // 104 行减去 n_base 路径清扫后已有真处理器的 14 行（TDD-n_base四域落地 §6）
+        assertTrue(rows.size() >= 90, "pocket 要换路径的接口都在表里：" + rows.size());
         assertEquals(rows.size(), new NoIdPathAliasFilter(rows, JSON).aliases().size());
         assertThrows(IllegalStateException.class, () -> new NoIdPathAliasFilter(List.of(rows.get(0), rows.get(0)), JSON));
     }
@@ -129,12 +130,16 @@ class NoIdPathAliasFilterTest {
             if (c.length > 2) endpoints.add(c[1] + " " + c[2].replaceAll("\\{[^}]+}", "{}"));
         }
         List<String> missing = new java.util.ArrayList<>();
+        // 新路径本身已有真处理器的行不准留：过滤器排在前面，会把请求改写到（可能已删的）旧路径上
+        List<String> shadowing = new java.util.ArrayList<>();
         try (var in = new ClassPathResource(NoIdPathAliasConfiguration.TABLE).getInputStream()) {
             for (var a : NoIdPathAliasFilter.load(in)) {
                 String key = a.method() + " " + a.template().replaceAll("\\{[^}]+}", "{}");
                 if (!endpoints.contains(key)) missing.add(key);
+                if (endpoints.contains(a.method() + " " + a.path())) shadowing.add(a.method() + " " + a.path());
             }
         }
         assertEquals(List.of(), missing);
+        assertEquals(List.of(), shadowing);
     }
 }

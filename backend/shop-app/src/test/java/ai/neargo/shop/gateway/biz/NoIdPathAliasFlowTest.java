@@ -194,7 +194,7 @@ class NoIdPathAliasFlowTest {
         ok(token, a, body(post("/biz/staff/store"),
                 "{\"mchAccountNo\":\"" + staff + "\",\"storeNo\":\"" + a + "\",\"role\":\"MANAGER\"}"));
         String manager = login("15965031032");
-        ok(manager, a, get("/biz/store/" + a + "/categories"));
-        assertNotEquals(0, call(manager, a, get("/biz/store/" + b + "/categories")).path("code").asInt());
+        ok(manager, a, get("/biz/store/categories").param("storeNo", a));
+        assertNotEquals(0, call(manager, a, get("/biz/store/categories").param("storeNo", b)).path("code").asInt());
     }
 }
