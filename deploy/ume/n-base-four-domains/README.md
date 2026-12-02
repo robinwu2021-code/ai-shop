@@ -13,6 +13,7 @@
 | `05-seed-biz-roles.sql` | B 端预置角色（`entity_no='*'`）与其权限码、B 端可勾权限点补种（TDD-B端角色授权单一真源）：判权不再回落代码静态表，库里缺行的角色发布后会零权限。全部 `INSERT … SELECT … WHERE NOT EXISTS`，可重复执行；已有码的预置角色不覆盖。回退不用删（只补原本缺的行，旧版本照样能用） |
 | `06-device-binding.sql` | 新表 `mch_device_binding`（设备当前门店，pocket 切店，TDD WP5）；空表、可重复执行；回退 = `DROP TABLE` |
 | `07-ops-brands-tab.sql` | 运营端「品牌数据」页签点与角色授权，内容同 Flyway `V728`，补上 n_base 没有默认值的 `tenant_no`、`ui_kind`；可重复执行 |
+| `10-code-gap.sql` | 补代码已在用、.61 从没建过的列：`mch_store_end_grant` 按 `db/n_platform/V3__mall_end_activation.sql` 加 `client_id`（商城开通端会话），并把 5 列放宽到 64；`sys_approval.version`（轻量审批经 common 句柄读写）。不可重复执行；**待用户批准后在 .61 执行**。SHA-256 `86c93bde573174c2e710e2b2cf99998ed1156d484369b70ba380612be135d769` |
 | `08-hq-dispatch.sql` | 总部下发补列（`payload`、`dispatch_scope`、`keep_local_price`、门店行 `kept`、`nudged_at`；操作人列放宽到 64；TDD WP5 连锁部分）；表在 .61 上为空；不可重复执行；回退语句见文件头 |
 | `09-rollback.sql` | 回到 02 之前（按 `nf_bak_*` 还原数据、删新表新列、表名改回）。04 执行后不可用 |
 | `04-contract.sql` | 观察期后另约窗口：删旧列 `brand_no` 等与快照表 |
