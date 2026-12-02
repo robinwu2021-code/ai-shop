@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "Consumed by the pocket handheld POS app (offline sync, batch 1), not this repository's Vue b-app. Registers the external consumer without changing the orphan baseline.",
+  "plan": "docs/technical/TDD-手持收银机离线同步-第一批.md",
+  "contract": "docs/api/handheld-offline-sync.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/TDD-手持收银机离线同步-第一批.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/store/plan-status"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/store/staff-roster"
+    }
+  ]
+}

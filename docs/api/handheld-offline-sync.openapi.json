@@ -1,0 +1,71 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Handheld POS offline sync (batch 1)",
+    "version": "1"
+  },
+  "paths": {
+    "/biz/store/plan-status": {
+      "get": {
+        "summary": "Plan tier, expiry and staff usage of the selected store (TDD-手持收银机离线同步-第一批 AC1)",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "storeNo",
+            "in": "query",
+            "required": false,
+            "description": "Optional; must equal X-Store-No",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PlanStatus {storeNo, tier, planName?, expiresAt?, usage{staff}, serverNow}"
+          }
+        }
+      }
+    },
+    "/biz/store/staff-roster": {
+      "get": {
+        "summary": "Staff roster of the selected store for offline PIN login (TDD-手持收银机离线同步-第一批)",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "storeNo",
+            "in": "query",
+            "required": false,
+            "description": "Optional; must equal X-Store-No",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Roster of the store's active staff"
+          }
+        }
+      }
+    }
+  }
+}
