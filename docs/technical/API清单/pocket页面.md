@@ -1203,7 +1203,7 @@
 | GET | `/biz/stores/:storeNo/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu（建议）` | storeNo | 门店 | 后端缺 |
 | GET | `/biz/stores/:storeNo/snapshots/members` | `/biz/store/snapshots/members（建议）` | storeNo | 会员 | 后端缺 |
 
-## SYS-SYNC 背景補傳（離線單據、補開發票、沽清）（18 个接口，10 处要动）
+## SYS-SYNC 背景補傳（離線單據、補開發票、沽清）（19 个接口，9 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -1213,7 +1213,7 @@
 | GET | `/biz/invoice-setup/providers` | `/biz/invoice-setup/providers` |  | 发票 | 否 |
 | GET | `/biz/invoice-setup/ranges` | `/biz/invoice-setup/ranges` |  | 发票 | 否 |
 | GET | `/biz/invoice-setup/store-settings` | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
-| GET | `/biz/store-orders/offline-import` | `/biz/store-orders/offline-import（建议）` |  | 订单 | 后端缺 |
+| GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/stores/:storeNo/snapshots/beauty-products` | `/biz/store/snapshots/beauty-products（建议）` | storeNo | 门店 | 后端缺 |
 | GET | `/biz/stores/:storeNo/snapshots/beauty-services` | `/biz/store/snapshots/beauty-services（建议）` | storeNo | 门店 | 后端缺 |
 | GET | `/biz/stores/:storeNo/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu（建议）` | storeNo | 门店 | 后端缺 |
@@ -1221,6 +1221,7 @@
 | POST | `/biz/invoices` | `/biz/invoices` |  | 发票 | 否 |
 | POST | `/biz/members` | `/biz/members` |  | 会员 | 否 |
 | POST | `/biz/members/:memberNo/points:credit` | `/biz/member/points/credit（建议）` | memberNo | 会员 | 后端缺 |
+| POST | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | POST | `/biz/payment/offline-records/:recordNo/refund` | `/biz/payment/offline-record/refund` | recordNo | 售后退款 | 是 |
 | POST | `/biz/store-orders/offline-import` | `/biz/store-orders/offline-import（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/store/:storeNo/offline-sale` | `/biz/store/offline-sale` | storeNo | 门店 | 是 |

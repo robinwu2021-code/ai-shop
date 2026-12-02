@@ -744,7 +744,7 @@ SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/invoice
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/invoice-setup/providers	/biz/invoice-setup/providers	/biz/invoice-setup/providers		发票	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/invoice-setup/ranges	/biz/invoice-setup/ranges	/biz/invoice-setup/ranges		发票	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/invoice-setup/store-settings	/biz/invoice-setup/store-settings	/biz/invoice-setup/store-settings		发票	否
-SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/store-orders/offline-import	（后端没有）	/biz/store-orders/offline-import（建议）		订单	后端缺
+SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/stores/:storeNo/snapshots/beauty-products	（后端没有）	/biz/store/snapshots/beauty-products（建议）	storeNo	门店	后端缺
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/stores/:storeNo/snapshots/beauty-services	（后端没有）	/biz/store/snapshots/beauty-services（建议）	storeNo	门店	后端缺
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/stores/:storeNo/snapshots/dine-menu	（后端没有）	/biz/store/snapshots/dine-menu（建议）	storeNo	门店	后端缺
@@ -752,6 +752,7 @@ SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	GET	/biz/stores/
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/invoices	/biz/invoices	/biz/invoices		发票	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/members	/biz/members	/biz/members		会员	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/members/:memberNo/points:credit	（后端没有）	/biz/member/points/credit（建议）	memberNo	会员	后端缺
+SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/payment/offline-records/:recordNo/refund	/biz/payment/offline-records/{recordNo}/refund	/biz/payment/offline-record/refund	recordNo	售后退款	是
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/store-orders/offline-import	（后端没有）	/biz/store-orders/offline-import（建议）		订单	后端缺
 SYS-SYNC	背景補傳（離線單據、補開發票、沽清）	POST	/biz/store/:storeNo/offline-sale	/biz/store/{storeNo}/offline-sale	/biz/store/offline-sale	storeNo	门店	是

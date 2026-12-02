@@ -25,7 +25,7 @@
 | 推导后撞名、已加后缀 | 24 |
 | 仍撞名（要人工定） | 0 |
 | 外部契约不改 | 1076 |
-| pocket 在调的接口 | 224（214 个后端有，10 个后端没有） |
+| pocket 在调的接口 | 223（214 个后端有，9 个后端没有） |
 | pocket 已关联接口的页面 | 136 |
 | pocket 要换路径的接口 | 99 |
 
@@ -70,7 +70,7 @@
 
 逐页逐接口见 [pocket页面.md](pocket页面.md)（数据版 [pocket页面.tsv](pocket页面.tsv)：页面编号、页面名、pocket 现调用 → 后端现路径 → 新路径）。pocket 侧怎么改交给 pocket 会话；节奏同 [10-pocket接口对照表](../design/数据库设计/n_base/10-pocket接口对照表.md)：后端新路径上线并在 166 冒烟后再交付，旧路径保留别名到 pocket 发版。
 
-### pocket 在调、后端没有的接口（10）
+### pocket 在调、后端没有的接口（9）
 
 后端补这些时直接按建议路径做（同一规则），pocket 也直接接新路径，不再经过旧路径。
 
@@ -78,7 +78,6 @@
 |---|---|---|---|---|
 | PUT | `/biz/fnb/dishes/:dishNo/sold-out` | `/biz/fnb/dish/sold-out` | dishNo | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
 | POST | `/biz/members/:memberNo/points:credit` | `/biz/member/points/credit` | memberNo | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
-| GET | `/biz/store-orders/offline-import` | `/biz/store-orders/offline-import` |  | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
 | POST | `/biz/store-orders/offline-import` | `/biz/store-orders/offline-import` |  | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
 | GET | `/biz/stores/:storeNo/plan-status` | `/biz/store/plan-status` | storeNo | H04 門店、H04p 純收款門店、L01 方案、Y02 門店詳情 |
 | GET | `/biz/stores/:storeNo/snapshots/beauty-products` | `/biz/store/snapshots/beauty-products` | storeNo | M08 離線資料、SYS-SNAPSHOT 離線快照下載（商品、會員、訂單、美業）、SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
