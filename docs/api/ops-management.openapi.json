@@ -269,7 +269,32 @@
           },
           "status": {
             "$ref": "#/components/schemas/StoreGovernStatus",
-            "description": "经营状态，见  {@link  StoreGovernStatus }"
+            "description": "生命周期（旧字段，保留一版），见  {@link  StoreGovernStatus } 。新代码读 `state`"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "门店状态三维；老后端不发 —— 用 `storeStateOf` 读"
+          },
+          "offlineViolationNo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "强制下线所挂的违规记录号；未下线为空"
+          },
+          "pausedAt": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "停业时间（epoch 毫秒）；营业时为空"
           },
           "businessMode": {
             "$ref": "#/components/schemas/BusinessMode",
@@ -345,12 +370,84 @@
       "StoreGovernStatus": {
         "type": "string",
         "enum": [
+          "PENDING_OPEN",
           "ACTIVE",
+          "DISABLED",
+          "CLOSED",
           "READONLY",
-          "SUSPENDED",
-          "PENDING_OPEN"
+          "SUSPENDED"
         ],
         "description": "门店经营状态。三档**不是同一个人在管**，所以不能压成一个 `enabled` 布尔：\n\n- `ACTIVE`    正常营业；\n- `READONLY`  商家自助停用（自己关的，自己能开回来）；\n- `SUSPENDED` 平台强制下线 —— **只有平台解得开**，商家侧的启停对它一律拒绝。\n\n压成布尔的后果是运营看不出「这家店是自己歇业还是被我们压下去的」， 而这两件事该做的动作完全相反。"
+      },
+      "StoreState": {
+        "type": "object",
+        "properties": {
+          "lifecycle": {
+            "$ref": "#/components/schemas/StoreLifecycle",
+            "description": "生命周期"
+          },
+          "businessState": {
+            "$ref": "#/components/schemas/StoreBusinessState",
+            "description": "营业状态"
+          },
+          "pauseReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorePauseReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "停业原因；营业时为空"
+          },
+          "offline": {
+            "type": "boolean",
+            "description": "是否被运营强制下线"
+          },
+          "planSuspended": {
+            "type": "boolean",
+            "description": "是否被套餐降级压成只读"
+          },
+          "acceptingOrders": {
+            "type": "boolean",
+            "description": "能否接新单（后端 accepting_orders，唯一口径）"
+          }
+        },
+        "required": [
+          "lifecycle",
+          "businessState",
+          "offline",
+          "planSuspended",
+          "acceptingOrders"
+        ],
+        "additionalProperties": false
+      },
+      "StoreLifecycle": {
+        "type": "string",
+        "enum": [
+          "PENDING_OPEN",
+          "ACTIVE",
+          "DISABLED",
+          "CLOSED"
+        ],
+        "description": "门店状态三维（TDD-门店状态三维拆分；09-API设计 §0.4）。\n\n拆分之后 `status` = 生命周期（待开业 / 在用 / 商家停用 / 已关店）， 运营停业、强制下线、套餐只读各是一维，「能不能接单」由后端生成列给出，端上不自己算。 上面 `READONLY` / `SUSPENDED` 是拆分前的旧值，老后端还会发，保留一版。"
+      },
+      "StoreBusinessState": {
+        "type": "string",
+        "enum": [
+          "OPEN",
+          "PAUSED"
+        ],
+        "description": "营业 / 停业"
+      },
+      "StorePauseReason": {
+        "type": "string",
+        "enum": [
+          "OPS",
+          "ENTITY_FROZEN"
+        ],
+        "description": "停业原因：运营 / 主体冻结"
       },
       "BusinessMode": {
         "type": "string",
