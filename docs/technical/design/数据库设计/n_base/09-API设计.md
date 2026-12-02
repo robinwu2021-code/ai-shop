@@ -174,7 +174,7 @@ pocket 连锁功能在正式包里接的是 `Unavailable…Repository`，**19 �
 
 - **作用域不进路径**：当前连锁 = 头 `X-Chain-No`（可选）→ 没带取当前门店（`X-Store-No`）所在连锁 → 再没有取本人集团里唯一的连锁 → 仍定不下返回 70120。解析只在一处（`ChainScopeResolver`）。门店、主体同理走 `X-Store-No` / `X-Entity-No`（§0.2）。
 - **对象编号不进路径**：GET 用查询串，写操作放 JSON body。
-- 只管本次新增的端点；pocket 已接的（`/biz/entities/{entityNo}/…`、`/biz/staff/{mchAccountNo}/…` 等）与 B 端 web 已在用的 `/biz/management/brands/*` 不改。
+- 适用于本次新增的端点与品牌接口（`/biz/management/brands/{brandNo}/*` → `/biz/brands`、`/biz/brand/*`，用户 2026-12-02 定）；pocket 已接的（`/biz/entities/{entityNo}/…`、`/biz/staff/{mchAccountNo}/…` 等）不改。
 - 连锁统一前缀：列表与新建用复数 `/biz/chains`，其余对「当前连锁」操作用单数 `/biz/chain/*`。下发统一叫 dispatch（pocket 门店侧原叫 `updates`）。
 
 ### 5.1 连锁管理（B 端 web；pocket 不用）
@@ -190,7 +190,12 @@ pocket 连锁功能在正式包里接的是 `Unavailable…Repository`，**19 �
 | GET / POST | `/biz/chain/settlement-designations` | 版本列表；POST `{entityNo, effectiveAt?}` → 新版本 DRAFT | `settlement.designate` |
 | POST | `/biz/chain/settlement-designations/accept` | `{designationNo}`；被指定主体确认 → 生效时写 `mch_chain.entity_no` | `settlement.accept`（被指定主体） |
 | POST | `/biz/store/chain-changes/check` · `/biz/store/chain-changes` | 当前门店（`X-Store-No`）`{action: JOIN/LEAVE/SWITCH, chainNo?}`；check 返回影响，提交生成变更单 | `chain.manage` |
-| `brands*` | `/biz/management/brands*`（已有，不改路径） | 只管品牌资料；`legal-entity` 改义为商标权利人 | `brand.manage` |
+| GET / POST | `/biz/brands` | 品牌列表 / 新建（原 `/biz/management/brands`） | `brand.manage` |
+| GET / PUT | `/biz/brand?brandNo=` · `PUT /biz/brand {brandNo, …}` | 品牌详情 / 改资料 | `brand.manage` |
+| GET | `/biz/brand/audit-events?brandNo=` · `/biz/brand/commands?brandNo=` | 操作记录 / 命令结果 | `brand.manage` 读 |
+| POST | `/biz/brand/status-changes` | `{brandNo, status}` | `brand.manage` |
+| PUT / GET | `/biz/brand/legal-entity` · `/legal-entity-candidates?brandNo=` · `/legal-entity/commands?brandNo=` | 商标权利人（原「品牌总部主体」） | `brand.manage` |
+| — | ~~`/biz/management/brands/{brandNo}/stores`~~ | 删除：品牌不关联门店，看 `/biz/chain/stores` | — |
 
 ### 5.2 门店侧（当前门店所在连锁；pocket）
 

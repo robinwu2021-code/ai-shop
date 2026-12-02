@@ -12,17 +12,17 @@ D1 商户组织	B端	POST	/biz/entities/{entity}/profile-draft	提交主体信�
 D1 商户组织	B端	POST	/biz/entities/{entity}/review-submissions	提交主体信息变更（名称、法人、统一编号）	保留		B-D1-07			
 D1 商户组织	B端	POST	/biz/entities/{entity}/revisions	提交主体信息变更（名称、法人、统一编号）	保留		B-D1-07			
 D1 商户组织	B端	GET	/biz/entity/{entityNo}	查看本主体资料（行业、简介、主体类型）；查看本主体认证标状态	保留		B-D1-05 B-D1-09			
-D1 商户组织	B端	GET	/biz/management/brands	查看集团下的经营主体、品牌、支付商户与门店	保留	只管品牌资料（名称、标志、状态）；权限码 brand.manage	B-D1-02		@managementAccess.authenticated()（类）	05 §1
-D1 商户组织	B端	POST	/biz/management/brands	新建品牌	保留	只管品牌资料（名称、标志、状态）；权限码 brand.manage	B-D1-14		@managementAccess.authenticated()（类）	05 §1
-D1 商户组织	B端	GET	/biz/management/brands/{brandNo}	查看品牌详情与成员门店	保留	只管品牌资料（名称、标志、状态）；权限码 brand.manage	B-D1-15		@managementAccess.authenticated()（类）	05 §1
-D1 商户组织	B端	PUT	/biz/management/brands/{brandNo}	编辑品牌资料	保留	只管品牌资料（名称、标志、状态）；权限码 brand.manage	B-D1-16		@managementAccess.authenticated()（类）	05 §1
-D1 商户组织	B端	GET	/biz/management/brands/{brandNo}/audit-events	编辑品牌资料	保留	只管品牌资料（名称、标志、状态）；权限码 brand.manage	B-D1-16		@managementAccess.authenticated()（类）	05 §1
-D1 商户组织	B端	GET	/biz/management/brands/{brandNo}/commands	编辑品牌资料	保留	只管品牌资料（名称、标志、状态）；权限码 brand.manage	B-D1-16		@managementAccess.authenticated()（类）	05 §1
-D1 商户组织	B端	PUT	/biz/management/brands/{brandNo}/legal-entity	设定品牌总部主体	改	语义改为商标权利人（可空）；连锁主体移到 /chains/{chainNo}/settlement-designations	B-D1-17		@managementAccess.authenticated()（类）	05 §2；G09
-D1 商户组织	B端	GET	/biz/management/brands/{brandNo}/legal-entity-candidates	设定品牌总部主体	改	语义改为商标权利人（可空）；连锁主体移到 /chains/{chainNo}/settlement-designations	B-D1-17		@managementAccess.authenticated()（类）	05 §2；G09
-D1 商户组织	B端	GET	/biz/management/brands/{brandNo}/legal-entity/commands	设定品牌总部主体	改	语义改为商标权利人（可空）；连锁主体移到 /chains/{chainNo}/settlement-designations	B-D1-17		@managementAccess.authenticated()（类）	05 §2；G09
-D1 商户组织	B端	POST	/biz/management/brands/{brandNo}/status-changes	停用品牌	保留	只管品牌资料（名称、标志、状态）；权限码 brand.manage	B-D1-18		@managementAccess.authenticated()（类）	05 §1
-D1 商户组织	B端	GET	/biz/management/brands/{brandNo}/stores	查看品牌详情与成员门店	改	改为 GET /biz/management/chains/{chainNo}/stores（成员属于连锁）	B-D1-15		@managementAccess.authenticated()（类）	05 §5；G45
+D1 商户组织	B端	GET	/biz/brands	查看集团下的经营主体、品牌、支付商户与门店	改	只管品牌资料（名称、标志、状态）；权限码 brand.manage；路径去编号：brandNo 走查询串 / body	B-D1-02		@managementAccess.authenticated()（类）	05 §1
+D1 商户组织	B端	POST	/biz/brands	新建品牌	改	只管品牌资料（名称、标志、状态）；权限码 brand.manage；路径去编号：brandNo 走查询串 / body	B-D1-14		@managementAccess.authenticated()（类）	05 §1
+D1 商户组织	B端	GET	/biz/brand	查看品牌详情与成员门店	改	只管品牌资料（名称、标志、状态）；权限码 brand.manage；路径去编号：brandNo 走查询串 / body	B-D1-15		@managementAccess.authenticated()（类）	05 §1
+D1 商户组织	B端	PUT	/biz/brand	编辑品牌资料	改	只管品牌资料（名称、标志、状态）；权限码 brand.manage；路径去编号：brandNo 走查询串 / body	B-D1-16		@managementAccess.authenticated()（类）	05 §1
+D1 商户组织	B端	GET	/biz/brand/audit-events	编辑品牌资料	改	只管品牌资料（名称、标志、状态）；权限码 brand.manage；路径去编号：brandNo 走查询串 / body	B-D1-16		@managementAccess.authenticated()（类）	05 §1
+D1 商户组织	B端	GET	/biz/brand/commands	编辑品牌资料	改	只管品牌资料（名称、标志、状态）；权限码 brand.manage；路径去编号：brandNo 走查询串 / body	B-D1-16		@managementAccess.authenticated()（类）	05 §1
+D1 商户组织	B端	PUT	/biz/brand/legal-entity	设定品牌总部主体	改	语义改为商标权利人（可空）；连锁主体移到 /chains/{chainNo}/settlement-designations；路径去编号：brandNo 走查询串 / body	B-D1-17		@managementAccess.authenticated()（类）	05 §2；G09
+D1 商户组织	B端	GET	/biz/brand/legal-entity-candidates	设定品牌总部主体	改	语义改为商标权利人（可空）；连锁主体移到 /chains/{chainNo}/settlement-designations；路径去编号：brandNo 走查询串 / body	B-D1-17		@managementAccess.authenticated()（类）	05 §2；G09
+D1 商户组织	B端	GET	/biz/brand/legal-entity/commands	设定品牌总部主体	改	语义改为商标权利人（可空）；连锁主体移到 /chains/{chainNo}/settlement-designations；路径去编号：brandNo 走查询串 / body	B-D1-17		@managementAccess.authenticated()（类）	05 §2；G09
+D1 商户组织	B端	POST	/biz/brand/status-changes	停用品牌	改	只管品牌资料（名称、标志、状态）；权限码 brand.manage；路径去编号：brandNo 走查询串 / body	B-D1-18		@managementAccess.authenticated()（类）	05 §1
+D1 商户组织	B端	GET	/biz/management/brands/{brandNo}/stores	查看品牌详情与成员门店	删除	品牌不再直接关联门店，改看 GET /biz/chain/stores	B-D1-15		@managementAccess.authenticated()（类）	05 §5；G45
 D1 商户组织	B端	GET	/biz/management/context	进入经营管理空间（顶层）	保留		B-D1-01		@managementAccess.authenticated()（类）	
 D1 商户组织	B端	GET	/biz/management/entities/{e}/payment-merchants	查看集团下的经营主体、品牌、支付商户与门店	保留		B-D1-02			
 D1 商户组织	B端	POST	/biz/management/spaces	进入经营管理空间（顶层）	保留		B-D1-01		@managementAccess.authenticated()（类）	

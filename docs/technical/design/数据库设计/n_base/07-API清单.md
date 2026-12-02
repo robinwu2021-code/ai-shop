@@ -9,15 +9,17 @@
 
 | 域 | 保留 | 改 | 新增 | 删除 | 待定 | 移出 |
 |---|---:|---:|---:|---:|---:|---:|
-| 1 商户组织 | 47 | 16 | 28 | 1 | 6 | 14 |
+| 1 商户组织 | 40 | 22 | 28 | 2 | 6 | 14 |
 | 2 门店 | 53 | 8 | 18 | — | 1 | 16 |
 | 5 B 端角色与授权 | 16 | 5 | 6 | — | — | — |
 | 9 运营端账号与权限 | 30 | 1 | 4 | 1 | — | — |
-| **合计** | **146** | **30** | **56** | **2** | **7** | **30** |
+| **合计** | **139** | **36** | **56** | **3** | **7** | **30** |
 
 「移出」= 读写了四个域的表，但业务属入驻、套餐、进销存、评价、商品订单等其他域（如开店申请、库存对账、评价裁决）；保留原样，不在本清单展开。
 
-## 改（30）
+## 改（36）
+
+品牌接口 10 个去掉路径里的编号（`/biz/management/brands/{brandNo}/*` → `/biz/brands`、`/biz/brand/*`，`brandNo` 走查询串 / body），其中 7 个由「保留」转「改」；`…/{brandNo}/stores` 删除。
 
 09 对齐 pocket 后另改 7 个：`/biz/entities`（GET、POST）、`identities/mine`、`role-perms`、`/biz/auth/session`、`/biz/stores/{storeNo}/context`、`store-creation-context`、`store-openings`（自「移出」转入）；`operating-context` 改为删除。下表为原 23 个。
 
@@ -56,7 +58,7 @@
 
 ## 删除与待定
 
-- 删除：`POST /ops/staffs/{staffNo}/role`（旧单角色接口，无页面）；`GET /biz/stores/{storeNo}/operating-context`（并入 `context`）。
+- 删除：`POST /ops/staffs/{staffNo}/role`（旧单角色接口，无页面）；`GET /biz/stores/{storeNo}/operating-context`（并入 `context`）；`GET /biz/management/brands/{brandNo}/stores`（品牌不关联门店）。
 - 待定：`PUT /ops/stores/{storeNo}/basics`（与「平台不代改门店资料」相反，删或改需求）；`/biz/app/operating-entities*` 与 `/biz/app/legal-subjects` 共 6 个（写过渡表，G41）。
 
 ## 权限码变化
