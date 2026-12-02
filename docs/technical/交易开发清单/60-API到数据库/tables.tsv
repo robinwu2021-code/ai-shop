@@ -366,7 +366,7 @@ ord_status_log	主库（旧表）		是		53	OrderStatusLogMapper
 ord_store_collection	主库（旧表）		是		8	StoreCollectionMapper
 ord_store_pricing_config	主库（旧表）		是		15	StorePricingConfigMapper
 ord_store_pricing_revision	主库（旧表）		是		15	StorePricingRevisionMapper
-ord_sub_order	设计（n_trade_full）		是	是	162	AfterSaleMapper, AfterSaleSlotMapper, ManualAdmissionMapper, OrderPointsRefundBindingMapper, PosActivitySaleMapper, RefundLedgerMapper, RefundObligationMapper, StatusCasMapper, StoreOrderMapper, SubOrderMapper
+ord_sub_order	设计（n_trade_full）		是	是	164	AfterSaleMapper, AfterSaleSlotMapper, ManualAdmissionMapper, OrderPointsRefundBindingMapper, PosActivitySaleMapper, RefundLedgerMapper, RefundObligationMapper, StatusCasMapper, StoreOrderMapper, SubOrderMapper
 order_no	主库（旧表）			是	20	PaymentOrderGuardMapper
 pay_api_request_log	主库（旧表）		是		4	PayApiRequestLogMapper
 pay_app	主库（旧表）		是		89	PayAppMapper
@@ -415,11 +415,11 @@ pmt_user_coupon	主库（旧表）		是		3	UserCouponMapper
 prd_catalog_item	设计（n_trade_full）	是			69	CatalogItemMapper
 prd_category	设计（n_trade_full）	是			130	CategoryMapper
 prd_fulfillment_requirement	设计（n_trade_full）	是			4	FulfillmentRequirementMapper
-prd_goods	设计（n_trade_full）	是	是		342	GoodsMapper
+prd_goods	设计（n_trade_full）	是	是		344	GoodsMapper
 prd_goods_revision	设计（n_trade_full）	是		是	27	GoodsRevisionMapper, GoodsRevisionSqlMapper
 prd_sellable_rule	设计（n_trade_full）		是		9	SellRuleMapper
 prd_service_definition	设计（n_trade_full）	是	是	是	23	ServiceDefinitionMapper, ServiceDefinitionSqlMapper
-prd_sku	设计（n_trade_full）	是	是	是	256	SkuMapper, SkuSqlMapper
+prd_sku	设计（n_trade_full）	是	是	是	258	SkuMapper, SkuSqlMapper
 prd_spec_dim	设计（n_trade_full）	是			52	SpecDimMapper
 prd_spec_usage	设计（n_trade_full）	是		是	26	SpecUsageMapper, SpecUsageSqlMapper
 prd_spec_value	设计（n_trade_full）	是			50	SpecValueMapper
@@ -429,7 +429,7 @@ prd_stock_restore	主库（旧表）			是	14	StockRestoreMapper
 prd_stock_sync_log	主库（旧表）		是		5	StockSyncLogMapper
 prd_store_catalog	设计（n_trade_full）	是		是	6	StoreCatalogMapper, StoreCatalogSqlMapper
 prd_store_category	设计（n_trade_full）	是	是	是	32	EntityCategoryInvMapper, StoreCategoryMapper, StoreCategorySqlMapper
-prd_store_sku	设计（n_trade_full）	是	是	是	194	SkuMapper, SkuSqlMapper, StoreSkuMapper, StoreSkuSqlMapper
+prd_store_sku	设计（n_trade_full）	是	是	是	197	SkuMapper, SkuSqlMapper, StoreSkuMapper, StoreSkuSqlMapper
 prd_store_stock_sync	主库（旧表）		是		9	StoreStockSyncMapper
 prd_topic	会员营销库（旧表）		是		5	TopicMapper
 prd_topic_goods	会员营销库（旧表）		是		7	TopicGoodsMapper
@@ -488,7 +488,7 @@ sv_recharge_plan_version	主库（旧表）		是		4	SvRechargePlanVersionMapper
 sv_statement	主库（旧表）		是		1	SvStatementMapper
 sv_user_store_index	主库（旧表）		是		1	SvUserStoreIndexMapper
 sys_app_version	主库（旧表）		是		3	AppVersionMapper
-sys_audit_log	基础能力库（旧表）		是		295	AuditLogMapper
+sys_audit_log	基础能力库（旧表）		是		300	AuditLogMapper
 sys_auth_code	主库（旧表）		是		6	SysAuthCodeMapper
 sys_banned_word	主库（旧表）		是		6	BannedWordMapper
 sys_event_consumed	主库（旧表）		是		26	SysEventConsumedMapper

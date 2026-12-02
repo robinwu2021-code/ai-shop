@@ -844,9 +844,9 @@
 登录与身分	B端	POST	/biz/auth/email-otp/send	/biz/auth/email-otp/send			不变		BizAuthController#sendEmailOtp	
 登录与身分	B端	POST	/biz/auth/email/bind	/biz/auth/email/bind			不变		BizAccountController#bindEmail	usr_account, usr_identity, usr_test_identity
 登录与身分	B端	POST	/biz/auth/identities	/biz/auth/identities			不变		BizIdentityController#list	mch_account, mch_entity, mch_store, mkt_attribution_rule, mkt_fission_campaign, mkt_fission_invite, usr_account, usr_identity, usr_person, usr_test_identity
-登录与身分	B端	POST	/biz/auth/identities/enter	/biz/auth/identities/enter			不变		BizIdentityController#enter	cmt_pickup_point, mch_account, mch_entity, mch_entity_apply, mch_store, usr_account, usr_store_favorite
+登录与身分	B端	POST	/biz/auth/identities/enter	/biz/auth/identities/enter			不变		BizIdentityController#enter	cmt_pickup_point, mch_account, mch_entity, mch_entity_apply, mch_role, mch_store, usr_account, usr_store_favorite
 登录与身分	B端	GET	/biz/auth/identities/mine	/biz/auth/identities/mine			不变		BizIdentityController#mine	mch_account, mch_entity, mch_store, usr_account, usr_identity
-登录与身分	B端	POST	/biz/auth/login	/biz/auth/login			不变		BizAuthController#login	cmt_pickup_point, mch_account, mch_entity, mch_entity_apply, mch_store, mkt_attribution_rule, mkt_fission_campaign, mkt_fission_invite, usr_account, usr_identity, usr_person, usr_store_favorite, usr_test_identity
+登录与身分	B端	POST	/biz/auth/login	/biz/auth/login			不变		BizAuthController#login	cmt_pickup_point, mch_account, mch_entity, mch_entity_apply, mch_role, mch_store, mkt_attribution_rule, mkt_fission_campaign, mkt_fission_invite, usr_account, usr_identity, usr_person, usr_store_favorite, usr_test_identity
 登录与身分	B端	POST	/biz/auth/logout	/biz/auth/logout			不变		BizAuthController#logout	
 登录与身分	B端	POST	/biz/auth/otp/send	/biz/auth/otp/send			不变		BizAuthController#sendOtp	
 登录与身分	B端	GET	/biz/auth/password	/biz/auth/password			不变		BizAuthController#hasPassword	usr_identity
@@ -860,12 +860,12 @@
 登录与身分	B端	POST	/biz/auth/pos-pin/recovery/challenges	/biz/auth/pos-pin/recovery/challenges			不变		BizPosStaffPinController#challenge	mch_account, usr_account, usr_identity, usr_test_identity
 登录与身分	B端	GET	/biz/auth/pos-pin/recovery/methods	/biz/auth/pos-pin/recovery/methods			不变		BizPosStaffPinController#methods	mch_account, usr_account, usr_identity, usr_test_identity
 登录与身分	B端	POST	/biz/auth/pos-pin/verify	/biz/auth/pos-pin/verify			不变		BizPosStaffPinController#verify	
-登录与身分	B端	GET	/biz/auth/session	/biz/auth/session			不变		BizPaySessionController#session	
-登录与身分	B端	POST	/biz/auth/staff-login	/biz/auth/staff-login			不变		BizAuthController#staffLogin	cmt_pickup_point, mch_account, mch_entity, mch_entity_apply, mch_store, usr_account, usr_store_favorite
+登录与身分	B端	GET	/biz/auth/session	/biz/auth/session			不变		BizPaySessionController#session	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+登录与身分	B端	POST	/biz/auth/staff-login	/biz/auth/staff-login			不变		BizAuthController#staffLogin	cmt_pickup_point, mch_account, mch_entity, mch_entity_apply, mch_role, mch_store, usr_account, usr_store_favorite
 登录与身分	B端	GET	/biz/context	/biz/context			不变		BizPickupController#context	
 登录与身分	B端	GET	/biz/management/context	/biz/space/context			按规则推导（避撞名）		BizManagementController#context	
 登录与身分	common	POST	/common/auth/automation	/common/auth/automation			不变		AutomationLoginController#exchange	ops_staff, sys_function_point, sys_role, sys_role_point, usr_account
-登录与身分	内部	GET	/internal/auth/v1/merchant-staff	/internal/auth/v1/merchant-staff			外部契约，不改		MerchantStaffIdentityEndpoint#merchantStaff	cmt_pickup_point, mch_account, mch_entity, mch_store
+登录与身分	内部	GET	/internal/auth/v1/merchant-staff	/internal/auth/v1/merchant-staff			外部契约，不改		MerchantStaffIdentityEndpoint#merchantStaff	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 登录与身分	内部	GET	/internal/auth/v1/operator	/internal/auth/v1/operator			外部契约，不改		OperatorIdentityEndpoint#operator	
 登录与身分	运营端	POST	/ops/auth/forgot	/ops/auth/forgot			不变		OpsPlatformController#forgot	notify_template, ops_staff, sys_audit_log, sys_notify_log
 登录与身分	运营端	POST	/ops/auth/login	/ops/auth/login			不变		OpsPlatformController#login	notify_template, ops_staff, sys_audit_log, sys_function_point, sys_notify_log, sys_role, sys_role_point
@@ -1128,7 +1128,7 @@
 权益与卡	B端	POST	/biz/entitlement-uses/{operationNo}/cancel	/biz/entitlement-use/cancel	operationNo	body	按规则推导		BizEntitlementUseController#cancel	
 权益与卡	B端	POST	/biz/entitlement-uses	/biz/entitlement-uses			不变		BizEntitlementUseController#submit	
 权益与卡	B端	POST	/biz/entitlement-uses/preview	/biz/entitlement-uses/preview			不变		BizEntitlementUseController#preview	mbr_identity_ticket, mch_entity, mch_store, ord_ent_service_order, prd_catalog_item, prd_category, prd_goods, prd_sku, prd_store_sku, sys_market, usr_account, usr_person
-权益与卡	B端	GET	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	查询串	按规则推导		BizFoundationController#entitlements	cmt_pickup_point, mch_account, mch_entity, mch_store
+权益与卡	B端	GET	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	查询串	按规则推导		BizFoundationController#entitlements	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 权益与卡	内部	POST	/internal/core/entitlement/audience/resolve	/internal/core/entitlement/audience/resolve			外部契约，不改		InternalEntitlementFactsEndpoint#audience	
 权益与卡	内部	POST	/internal/core/entitlement/authorization/query	/internal/core/entitlement/authorization/query			外部契约，不改		InternalEntitlementFactsEndpoint#authorization	
 权益与卡	内部	POST	/internal/core/entitlement/events/receive	/internal/core/entitlement/events/receive			外部契约，不改		InternalEntitlementFactsEndpoint#receiveEvent	sys_outbox
@@ -1278,6 +1278,7 @@
 积分	B端	GET	/biz/points/store-types	/biz/points/store-types			不变		BizStorePointsController#types	
 积分	C端	GET	/mp/points/accounts	/mp/points/accounts			不变		MpBuyerPointsController#accounts	
 积分	C端	GET	/mp/points/entries	/mp/points/entries			不变		MpBuyerPointsController#entries	
+积分	运营端	PUT	/ops/biz-role/points	/ops/biz-role/points			不变		OpsBizRoleController#replacePoints	mch_role
 积分	运营端	POST	/ops/perm/points/{pointCode}/move	/ops/perm/point/move	pointCode	body	07 已定		OpsPermConfigController#movePoint	sys_audit_log, sys_function_point
 积分	运营端	POST	/ops/perm/points/reorder	/ops/perm/points/reorder			不变		OpsPermConfigController#reorderPoints	sys_audit_log, sys_function_point
 积分	运营端	GET	/ops/perm/roles/{roleCode}/points	/ops/perm/role/points	roleCode	查询串	07 已定		OpsPermConfigController#rolePoints	sys_role_point
@@ -1438,6 +1439,9 @@
 发票	public	POST	/public/invoice-deliveries/access-challenges	/public/invoice-deliveries/access-challenges			外部契约，不改		InvoiceDeliveryAccessController#challenge	ivc_invoice_delivery, prn_export_task, prn_job, prn_request, sec_master_key
 发票	public	POST	/public/invoice-deliveries/accesses	/public/invoice-deliveries/accesses			外部契约，不改		InvoiceDeliveryAccessController#redeem	ivc_invoice_delivery, prn_batch, prn_export_task, prn_job, prn_request, prn_simulation_run, sec_master_key
 发票	public	GET	/public/invoice-deliveries/open	/public/invoice-deliveries/open			外部契约，不改		InvoiceDeliveryAccessController#open	
+结算与财务	B端	GET	/biz/chain/settlement-designations	/biz/chain/settlement-designations			不变		BizChainController#designations	
+结算与财务	B端	POST	/biz/chain/settlement-designations	/biz/chain/settlement-designations			不变		BizChainController#designate	sys_audit_log
+结算与财务	B端	POST	/biz/chain/settlement-designations/accept	/biz/chain/settlement-designations/accept			不变		BizChainController#accept	sys_audit_log
 结算与财务	B端	GET	/biz/payout-account	/biz/payout-account			不变		BizPayoutAccountController#mine	mch_payout_account
 结算与财务	B端	POST	/biz/payout-account	/biz/payout-account			不变		BizPayoutAccountController#submit	mch_entity, mch_payout_account
 结算与财务	B端	GET	/biz/settle/batch	/biz/settle/batch			不变		BizSettleController#batches	stl_payout, stl_settle_batch
@@ -1447,8 +1451,8 @@
 结算与财务	B端	GET	/biz/settle/income	/biz/settle/income			不变		BizSettleController#income	mch_entity, rvw_review, stl_bill, stl_settle_batch
 结算与财务	B端	GET	/biz/settle/rate-card	/biz/settle/rate-card			不变		BizSettleController#rateCard	stl_fee_rule
 结算与财务	B端	GET	/biz/settle/statement	/biz/settle/statement			不变		BizSettleController#statement	stl_bill, stl_split_log
-结算与财务	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds/{refundNo}/payout	/ops/biz-mall/offline/order/cash-refund/payout	orderNo、refundNo	body	按规则推导		CommerceOfflineOpsHttpController#payoutCashRefund	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_media_asset
-结算与财务	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/refunds/{refundNo}/payouts	/ops/biz-mall/offline/order/refund/payouts	orderNo、refundNo	body	按规则推导		CommerceOfflineOpsHttpController#payout	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_media_asset
+结算与财务	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds/{refundNo}/payout	/ops/biz-mall/offline/order/cash-refund/payout	orderNo、refundNo	body	按规则推导		CommerceOfflineOpsHttpController#payoutCashRefund	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_media_asset
+结算与财务	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/refunds/{refundNo}/payouts	/ops/biz-mall/offline/order/refund/payouts	orderNo、refundNo	body	按规则推导		CommerceOfflineOpsHttpController#payout	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_media_asset
 结算与财务	运营端	GET	/ops/debts/{entityNo}	/ops/debt	entityNo	查询串	按规则推导		OpsDebtController#debt	mch_debt, mch_debt_txn
 结算与财务	运营端	POST	/ops/debts/{entityNo}/deposit-offset	/ops/debt/deposit-offset	entityNo	body	按规则推导		OpsDebtController#offsetByDeposit	mch_admission_policy, mch_debt, mch_debt_txn, mch_deposit, mch_deposit_txn, mch_entity
 结算与财务	运营端	GET	/ops/finance/tax-rule	/ops/finance/tax-rule			不变		OpsWithdrawController#taxRule	
@@ -1495,9 +1499,9 @@
 售后退款	B端	GET	/biz/plan/purchases/{orderNo}/cash-refunds	/biz/plan/purchase/cash-refunds	orderNo	查询串	按规则推导		BizEntityPlanRefundController#list	
 售后退款	B端	POST	/biz/stores/{storeNo}/channel-after-sale-decisions	/biz/store/channel-after-sale-decisions	storeNo	body	按规则推导		BizChannelAfterSaleDecisionController#authorize	
 售后退款	B端	POST	/biz/stores/{storeNo}/channel-after-sale-decisions/release-unissued	/biz/store/channel-after-sale-decisions/release-unissued	storeNo	body	按规则推导		BizChannelAfterSaleDecisionController#release	
-售后退款	B端	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/cash-refunds	/biz/store/mall/offline/order/cash-refunds	storeNo、orderNo	查询串	按规则推导		CommerceOfflineBuyerHttpController#cashRefunds	cmt_pickup_point, mch_account, mch_entity, mch_store
-售后退款	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/refund-previews	/biz/store/mall/order/refund-previews	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#refundPreview	cmt_pickup_point, mch_account, mch_entity, mch_store
-售后退款	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/refunds	/biz/store/mall/order/refunds	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#refund	cmt_pickup_point, mch_account, mch_entity, mch_store
+售后退款	B端	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/cash-refunds	/biz/store/mall/offline/order/cash-refunds	storeNo、orderNo	查询串	按规则推导		CommerceOfflineBuyerHttpController#cashRefunds	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+售后退款	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/refund-previews	/biz/store/mall/order/refund-previews	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#refundPreview	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+售后退款	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/refunds	/biz/store/mall/order/refunds	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#refund	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 售后退款	内部	POST	/internal/pay/refunds/query	/internal/pay/refunds/query			外部契约，不改		InternalOrdinaryRefundController#query	stl_payment
 售后退款	内部	POST	/internal/pay/refunds/request	/internal/pay/refunds/request			外部契约，不改		InternalOrdinaryRefundController#request	stl_payment
 售后退款	内部	GET	/internal/pay/v1/biz/stores/{storeNo}/refunds	/internal/pay/v1/biz/stores/{storeNo}/refunds			外部契约，不改		InternalPayBizEndpoint#refunds	mch_entity, mch_store, pay_app, pay_app_grant, pay_qr_code, pay_refund
@@ -1526,12 +1530,12 @@
 售后退款	运营端	GET	/ops/after-sales	/ops/after-sales			不变		OpsAfterSaleController#list	ord_after_sale
 售后退款	运营端	GET	/ops/after-sales/fast-refund-rule	/ops/after-sales/fast-refund-rule			不变		OpsAfterSaleController#fastRefundRule	
 售后退款	运营端	POST	/ops/after-sales/fast-refund-rule	/ops/after-sales/fast-refund-rule			不变		OpsAfterSaleController#saveFastRefundRule	sys_audit_log, sys_setting
-售后退款	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds/{refundNo}/recover	/ops/biz-mall/offline/order/cash-refund/recover	orderNo、refundNo	body	按规则推导		CommerceOfflineOpsHttpController#recoverCashRefund	cmt_pickup_point, mch_account, mch_entity, mch_store
-售后退款	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds	/ops/biz-mall/offline/order/cash-refunds	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#cashRefunds	cmt_pickup_point, mch_account, mch_entity, mch_store
-售后退款	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds	/ops/biz-mall/offline/order/cash-refunds	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#requestCashRefund	cmt_pickup_point, mch_account, mch_entity, mch_store
-售后退款	运营端	POST	/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/approve	/ops/biz-mall/order/refund/approve	orderNo、refundNo	body	按规则推导		CommerceOpsMallHttpController#approve	cmt_pickup_point, mch_account, mch_entity, mch_store
-售后退款	运营端	POST	/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/reject	/ops/biz-mall/order/refund/reject	orderNo、refundNo	body	按规则推导		CommerceOpsMallHttpController#reject	cmt_pickup_point, mch_account, mch_entity, mch_store
-售后退款	运营端	POST	/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/review-quotes	/ops/biz-mall/order/refund/review-quotes	orderNo、refundNo	body	按规则推导		CommerceOpsMallHttpController#review	cmt_pickup_point, mch_account, mch_entity, mch_store
+售后退款	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds/{refundNo}/recover	/ops/biz-mall/offline/order/cash-refund/recover	orderNo、refundNo	body	按规则推导		CommerceOfflineOpsHttpController#recoverCashRefund	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+售后退款	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds	/ops/biz-mall/offline/order/cash-refunds	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#cashRefunds	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+售后退款	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/cash-refunds	/ops/biz-mall/offline/order/cash-refunds	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#requestCashRefund	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+售后退款	运营端	POST	/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/approve	/ops/biz-mall/order/refund/approve	orderNo、refundNo	body	按规则推导		CommerceOpsMallHttpController#approve	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+售后退款	运营端	POST	/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/reject	/ops/biz-mall/order/refund/reject	orderNo、refundNo	body	按规则推导		CommerceOpsMallHttpController#reject	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+售后退款	运营端	POST	/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/review-quotes	/ops/biz-mall/order/refund/review-quotes	orderNo、refundNo	body	按规则推导		CommerceOpsMallHttpController#review	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 售后退款	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cash-refunds/{refundNo}/recover	/ops/merchant-plan-purchase/cash-refund/recover	entityNo、orderNo、refundNo	body	按规则推导		OpsEntityPlanRefundController#recover	
 售后退款	运营端	GET	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cash-refunds	/ops/merchant-plan-purchase/cash-refunds	entityNo、orderNo	查询串	按规则推导		OpsEntityPlanRefundController#list	
 售后退款	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cash-refunds	/ops/merchant-plan-purchase/cash-refunds	entityNo、orderNo	body	按规则推导		OpsEntityPlanRefundController#request	sys_audit_log
@@ -1551,10 +1555,10 @@
 收款支付	B端	POST	/biz/checkout/{operationNo}/offline-receipts/lookup	/biz/checkout/offline-receipts/lookup	operationNo	body	按规则推导		BizOfflineReceiptController#lookup	cmt_pickup_point, mch_account, mch_entity, mch_grant, mch_group, mch_role, mch_role_point, mch_store, ord_checkout_operation, ord_checkout_payment_request, order_no, stl_payment, stl_payment_operation, stl_payment_order_guard
 收款支付	B端	GET	/biz/deposit	/biz/deposit			不变		BizDepositController#deposit	mch_admission_policy, mch_deposit, mch_entity
 收款支付	B端	GET	/biz/deposit/txns	/biz/deposit/txns			不变		BizDepositController#txns	mch_deposit_txn
-收款支付	B端	GET	/biz/merchant/payment	/biz/merchant/payment			不变		BizMerchantController#payments	cmt_pickup_point, mch_account, mch_entity, mch_payment_merchant, mch_store, sys_legal_form, sys_pay_channel, sys_pay_channel_market
-收款支付	B端	POST	/biz/merchant/payment	/biz/merchant/payment			不变		BizMerchantController#submitPayment	cmt_pickup_point, mch_account, mch_entity, mch_payment_merchant, mch_store, sys_legal_form, sys_pay_channel
-收款支付	B端	POST	/biz/merchant/payment/{payChannel}/refresh	/biz/merchant/payment/refresh	payChannel	body	按规则推导		BizMerchantController#refreshPayment	cmt_pickup_point, mch_account, mch_entity, mch_payment_merchant, mch_store, sys_legal_form, sys_pay_channel
-收款支付	B端	POST	/biz/merchant/payment/store/{storeNo}	/biz/merchant/payment/store	storeNo	body	按规则推导		BizMerchantController#openStorePayment	cmt_pickup_point, mch_account, mch_entity, mch_payment_merchant, mch_store, sys_legal_form, sys_pay_channel, sys_pay_channel_market
+收款支付	B端	GET	/biz/merchant/payment	/biz/merchant/payment			不变		BizMerchantController#payments	cmt_pickup_point, mch_account, mch_entity, mch_payment_merchant, mch_role, mch_store, sys_legal_form, sys_pay_channel, sys_pay_channel_market
+收款支付	B端	POST	/biz/merchant/payment	/biz/merchant/payment			不变		BizMerchantController#submitPayment	cmt_pickup_point, mch_account, mch_entity, mch_payment_merchant, mch_role, mch_store, sys_legal_form, sys_pay_channel
+收款支付	B端	POST	/biz/merchant/payment/{payChannel}/refresh	/biz/merchant/payment/refresh	payChannel	body	按规则推导		BizMerchantController#refreshPayment	cmt_pickup_point, mch_account, mch_entity, mch_payment_merchant, mch_role, mch_store, sys_legal_form, sys_pay_channel
+收款支付	B端	POST	/biz/merchant/payment/store/{storeNo}	/biz/merchant/payment/store	storeNo	body	按规则推导		BizMerchantController#openStorePayment	cmt_pickup_point, mch_account, mch_entity, mch_payment_merchant, mch_role, mch_store, sys_legal_form, sys_pay_channel, sys_pay_channel_market
 收款支付	B端	DELETE	/biz/pay/app-grant/{id}	/biz/pay/app-grant	id	查询串	按规则推导		BizPayAppGrantController#revoke	mch_entity, mch_store, pay_app, pay_app_grant
 收款支付	B端	GET	/biz/pay/app-grant	/biz/pay/app-grant			不变		BizPayAppGrantController#list	mch_entity, mch_store, pay_app, pay_app_grant
 收款支付	B端	POST	/biz/pay/app-grant	/biz/pay/app-grant			不变		BizPayAppGrantController#grant	mch_entity, mch_store, pay_app, pay_app_grant
@@ -1564,15 +1568,15 @@
 收款支付	B端	PUT	/biz/pay/qr-code/{qrCode}/disabled	/biz/pay/qr-code/disabled	qrCode	body	按规则推导		BizPayQrCodeController#disable	mch_entity, mch_store, pay_app, pay_qr_code
 收款支付	B端	GET	/biz/pay/statement	/biz/pay/statement			不变		BizPayStatementController#daily	mch_entity, mch_store, pay_app, pay_order, pay_refund
 收款支付	B端	GET	/biz/pay/v2/capability-progress	/biz/pay/v2/capability-progress			不变		BizPayOnboardingController#capabilityProgress	
-收款支付	B端	GET	/biz/pay/v2/channel-account-claims/{claimNo}	/biz/pay/v2/channel-account-claim	claimNo	查询串	按规则推导		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_store
-收款支付	B端	GET	/biz/pay/v2/channel-account-claims/{claimNo}/commands/{requestNo}	/biz/pay/v2/channel-account-claim/command	claimNo、requestNo	查询串	按规则推导		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_store
-收款支付	B端	GET	/biz/pay/v2/channel-account-claims/{claimNo}/files/{fileNo}	/biz/pay/v2/channel-account-claim/file	claimNo、fileNo	查询串	按规则推导		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_store
-收款支付	B端	GET	/biz/pay/v2/channel-account-claims/{claimNo}/files	/biz/pay/v2/channel-account-claim/files	claimNo	查询串	按规则推导		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_store
-收款支付	B端	POST	/biz/pay/v2/channel-account-claims/{claimNo}/files	/biz/pay/v2/channel-account-claim/files	claimNo	body	按规则推导		BizChannelAccountClaimController#write	cmt_pickup_point, mch_account, mch_entity, mch_store
-收款支付	B端	POST	/biz/pay/v2/channel-account-claims/{claimNo}/submit	/biz/pay/v2/channel-account-claim/submit	claimNo	body	按规则推导		BizChannelAccountClaimController#write	cmt_pickup_point, mch_account, mch_entity, mch_store
-收款支付	B端	GET	/biz/pay/v2/channel-account-claims	/biz/pay/v2/channel-account-claims			不变		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_store
-收款支付	B端	POST	/biz/pay/v2/channel-account-claims	/biz/pay/v2/channel-account-claims			不变		BizChannelAccountClaimController#write	cmt_pickup_point, mch_account, mch_entity, mch_store
-收款支付	B端	GET	/biz/pay/v2/channel-account-claims/by-request/{requestNo}	/biz/pay/v2/channel-account-claims/by-request	requestNo	查询串	按规则推导		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_store
+收款支付	B端	GET	/biz/pay/v2/channel-account-claims/{claimNo}	/biz/pay/v2/channel-account-claim	claimNo	查询串	按规则推导		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+收款支付	B端	GET	/biz/pay/v2/channel-account-claims/{claimNo}/commands/{requestNo}	/biz/pay/v2/channel-account-claim/command	claimNo、requestNo	查询串	按规则推导		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+收款支付	B端	GET	/biz/pay/v2/channel-account-claims/{claimNo}/files/{fileNo}	/biz/pay/v2/channel-account-claim/file	claimNo、fileNo	查询串	按规则推导		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+收款支付	B端	GET	/biz/pay/v2/channel-account-claims/{claimNo}/files	/biz/pay/v2/channel-account-claim/files	claimNo	查询串	按规则推导		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+收款支付	B端	POST	/biz/pay/v2/channel-account-claims/{claimNo}/files	/biz/pay/v2/channel-account-claim/files	claimNo	body	按规则推导		BizChannelAccountClaimController#write	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+收款支付	B端	POST	/biz/pay/v2/channel-account-claims/{claimNo}/submit	/biz/pay/v2/channel-account-claim/submit	claimNo	body	按规则推导		BizChannelAccountClaimController#write	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+收款支付	B端	GET	/biz/pay/v2/channel-account-claims	/biz/pay/v2/channel-account-claims			不变		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+收款支付	B端	POST	/biz/pay/v2/channel-account-claims	/biz/pay/v2/channel-account-claims			不变		BizChannelAccountClaimController#write	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+收款支付	B端	GET	/biz/pay/v2/channel-account-claims/by-request/{requestNo}	/biz/pay/v2/channel-account-claims/by-request	requestNo	查询串	按规则推导		BizChannelAccountClaimController#read	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 收款支付	B端	GET	/biz/pay/v2/memberships	/biz/pay/v2/memberships			不变		BizPayOnboardingController#memberships	
 收款支付	B端	GET	/biz/pay/v2/merchant-channels	/biz/pay/v2/merchant-channels			不变		BizPayMerchantChannelController#merchantChannels	
 收款支付	B端	POST	/biz/pay/v2/merchant-creations	/biz/pay/v2/merchant-creations			不变		BizPayMerchantController#createMerchant	
@@ -1621,9 +1625,9 @@
 收款支付	B端	PUT	/biz/payment/store-method	/biz/payment/store-method			不变		BizPaymentController#saveStoreMethods	
 收款支付	B端	GET	/biz/payment/store-method-preference	/biz/payment/store-method-preference			不变		BizPaymentController#methodPreferences	
 收款支付	B端	PUT	/biz/payment/store-method-preference	/biz/payment/store-method-preference			不变		BizPaymentController#saveMethodPreferences	
-收款支付	B端	GET	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments	/biz/store/mall/order/payments	storeNo、orderNo	查询串	按规则推导		CommerceBuyerMallHttpController#paymentStatus	cmt_pickup_point, mch_account, mch_entity, mch_store
-收款支付	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments	/biz/store/mall/order/payments	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#pay	cmt_pickup_point, mch_account, mch_entity, mch_store
-收款支付	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments/refresh	/biz/store/mall/order/payments/refresh	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#refresh	cmt_pickup_point, mch_account, mch_entity, mch_store
+收款支付	B端	GET	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments	/biz/store/mall/order/payments	storeNo、orderNo	查询串	按规则推导		CommerceBuyerMallHttpController#paymentStatus	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+收款支付	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments	/biz/store/mall/order/payments	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#pay	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+收款支付	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments/refresh	/biz/store/mall/order/payments/refresh	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#refresh	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 收款支付	B端	POST	/biz/store/{storeNo}/payment	/biz/store/payment	storeNo	body	07 已定		BizMerchantController#setStorePayment	mch_entity, mch_payment_merchant, mch_store
 收款支付	checkout	GET	/checkout/v1/codes/{qrCode}	/checkout/v1/codes/{qrCode}			外部契约，不改		CheckoutController#code	mch_entity, mch_store, pay_qr_code, sys_market
 收款支付	checkout	POST	/checkout/v1/codes/{qrCode}/orders	/checkout/v1/codes/{qrCode}/orders			外部契约，不改		CheckoutController#orderByCode	mch_entity, mch_store, pay_app, pay_checkout_session, pay_order, pay_qr_code
@@ -1785,7 +1789,7 @@
 履约与物流	内部	POST	/internal/trade/industry-fulfillment/pickup/verify	/internal/trade/industry-fulfillment/pickup/verify			外部契约，不改		InternalIndustryFulfillmentEndpoint#verify	
 履约与物流	内部	POST	/internal/trade/industry-fulfillment/query	/internal/trade/industry-fulfillment/query			外部契约，不改		InternalIndustryFulfillmentEndpoint#query	
 履约与物流	C端	GET	/mp/pickup/{pickupNo}	/mp/pickup	pickupNo	查询串	按规则推导		MpCatalogController#pickupDetail	cmt_pickup_point, mch_entity, mch_store, rvw_review
-履约与物流	运营端	POST	/ops/biz-mall/orders/{orderNo}/shipments	/ops/biz-mall/order/shipments	orderNo	body	按规则推导		CommerceOpsMallHttpController#ship	cmt_pickup_point, mch_account, mch_entity, mch_store
+履约与物流	运营端	POST	/ops/biz-mall/orders/{orderNo}/shipments	/ops/biz-mall/order/shipments	orderNo	body	按规则推导		CommerceOpsMallHttpController#ship	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 履约与物流	运营端	POST	/ops/freight-templates/{templateNo}/archive	/ops/freight-template/archive	templateNo	body	按规则推导		OpsLogisticsController#archiveFreightTemplate	ful_freight_template, sys_audit_log
 履约与物流	运营端	POST	/ops/freight-templates/{templateNo}/unarchive	/ops/freight-template/unarchive	templateNo	body	按规则推导		OpsLogisticsController#unarchiveFreightTemplate	ful_freight_template, sys_audit_log
 履约与物流	运营端	GET	/ops/freight-templates	/ops/freight-templates			不变		OpsLogisticsController#freightTemplates	ful_freight_template
@@ -1853,19 +1857,19 @@
 订单	B端	GET	/biz/store-orders/{orderNo}	/biz/store-order	orderNo	查询串	按规则推导		BizStoreOrderController#get	ord_item, ord_offline_record, ord_order, ord_payment, ord_store_collection, ord_sub_order
 订单	B端	POST	/biz/store-orders/{orderNo}/cancel	/biz/store-order/cancel	orderNo	body	按规则推导		BizStoreOrderController#cancel	ord_item, ord_offline_record, ord_order, ord_payment, ord_price_quote, ord_price_quote_allocation, ord_store_collection, ord_sub_order, pmt_activity, pmt_apply, pmt_enrollment, pmt_quota
 订单	B端	POST	/biz/store-orders	/biz/store-orders			不变		BizStoreOrderController#create	id, mbr_member, mbr_member_tag, mbr_reach_log, mbr_segment, mbr_store_profile, mbr_tag, mch_entity, ord_item, ord_offline_record, ord_order, ord_payment, ord_pos_activity_line, ord_store_collection, ord_sub_order, pmt_activity, pmt_activity_audience, pmt_activity_goods, pmt_activity_rule, pmt_activity_version, pmt_apply, pmt_effect_projection, pmt_quota, pmt_user_coupon, prd_catalog_item, prd_goods, prd_sku, prd_store_sku, sys_market, usr_person
-订单	B端	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	/biz/store/mall/offline/order/claims	storeNo、orderNo	查询串	按规则推导		CommerceOfflineBuyerHttpController#claims	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	B端	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	/biz/store/mall/offline/order/claims	storeNo、orderNo	body	按规则推导		CommerceOfflineBuyerHttpController#claim	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_media_asset
-订单	B端	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence	/biz/store/mall/offline/order/evidence	storeNo、orderNo	body	按规则推导		CommerceOfflineBuyerHttpController#reserve	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	B端	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/content	/biz/store/mall/offline/order/evidence/content	storeNo、orderNo	body	按规则推导		CommerceOfflineBuyerHttpController#uploadBuyer	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_media_asset
-订单	B端	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/url	/biz/store/mall/offline/order/evidence/url	storeNo、orderNo	查询串	按规则推导		CommerceOfflineBuyerHttpController#readBuyer	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_media_asset
-订单	B端	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions	/biz/store/mall/offline/order/instructions	storeNo、orderNo	查询串	按规则推导		CommerceOfflineBuyerHttpController#instructions	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	B端	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions	/biz/store/mall/offline/order/instructions	storeNo、orderNo	body	按规则推导		CommerceOfflineBuyerHttpController#issue	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	B端	POST	/biz/stores/{storeNo}/mall/offline/quotes	/biz/store/mall/offline/quotes	storeNo	body	按规则推导		CommerceOfflineBuyerHttpController#quote	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	B端	GET	/biz/stores/{storeNo}/mall/orders/{orderNo}	/biz/store/mall/order	storeNo、orderNo	查询串	按规则推导		CommerceBuyerMallHttpController#order	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/cancel	/biz/store/mall/order/cancel	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#cancel	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	B端	GET	/biz/stores/{storeNo}/mall/orders	/biz/store/mall/orders	storeNo	查询串	按规则推导		CommerceBuyerMallHttpController#orders	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	B端	POST	/biz/stores/{storeNo}/mall/orders	/biz/store/mall/orders	storeNo	body	按规则推导		CommerceBuyerMallHttpController#place	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	B端	POST	/biz/stores/{storeNo}/mall/quotes	/biz/store/mall/quotes	storeNo	body	按规则推导		CommerceBuyerMallHttpController#quote	cmt_pickup_point, mch_account, mch_entity, mch_store
+订单	B端	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	/biz/store/mall/offline/order/claims	storeNo、orderNo	查询串	按规则推导		CommerceOfflineBuyerHttpController#claims	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	B端	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	/biz/store/mall/offline/order/claims	storeNo、orderNo	body	按规则推导		CommerceOfflineBuyerHttpController#claim	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_media_asset
+订单	B端	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence	/biz/store/mall/offline/order/evidence	storeNo、orderNo	body	按规则推导		CommerceOfflineBuyerHttpController#reserve	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	B端	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/content	/biz/store/mall/offline/order/evidence/content	storeNo、orderNo	body	按规则推导		CommerceOfflineBuyerHttpController#uploadBuyer	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_media_asset
+订单	B端	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/url	/biz/store/mall/offline/order/evidence/url	storeNo、orderNo	查询串	按规则推导		CommerceOfflineBuyerHttpController#readBuyer	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_media_asset
+订单	B端	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions	/biz/store/mall/offline/order/instructions	storeNo、orderNo	查询串	按规则推导		CommerceOfflineBuyerHttpController#instructions	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	B端	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions	/biz/store/mall/offline/order/instructions	storeNo、orderNo	body	按规则推导		CommerceOfflineBuyerHttpController#issue	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	B端	POST	/biz/stores/{storeNo}/mall/offline/quotes	/biz/store/mall/offline/quotes	storeNo	body	按规则推导		CommerceOfflineBuyerHttpController#quote	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	B端	GET	/biz/stores/{storeNo}/mall/orders/{orderNo}	/biz/store/mall/order	storeNo、orderNo	查询串	按规则推导		CommerceBuyerMallHttpController#order	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	B端	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/cancel	/biz/store/mall/order/cancel	storeNo、orderNo	body	按规则推导		CommerceBuyerMallHttpController#cancel	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	B端	GET	/biz/stores/{storeNo}/mall/orders	/biz/store/mall/orders	storeNo	查询串	按规则推导		CommerceBuyerMallHttpController#orders	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	B端	POST	/biz/stores/{storeNo}/mall/orders	/biz/store/mall/orders	storeNo	body	按规则推导		CommerceBuyerMallHttpController#place	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	B端	POST	/biz/stores/{storeNo}/mall/quotes	/biz/store/mall/quotes	storeNo	body	按规则推导		CommerceBuyerMallHttpController#quote	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 订单	内部	POST	/internal/trade/industry-orders/accept-unpaid	/internal/trade/industry-orders/accept-unpaid			外部契约，不改		InternalIndustryOrderEndpoint#acceptUnpaid	
 订单	内部	POST	/internal/trade/industry-orders/cancel	/internal/trade/industry-orders/cancel			外部契约，不改		InternalIndustryOrderEndpoint#cancel	
 订单	内部	POST	/internal/trade/industry-orders/get	/internal/trade/industry-orders/get			外部契约，不改		InternalIndustryOrderEndpoint#get	
@@ -1899,27 +1903,27 @@
 订单	C端	POST	/mp/order/preview	/mp/order/preview			不变		MpTradeController#preview	cmt_community, cmt_pickup_point, ful_freight_template, mch_entity, mch_service_area_cell, mch_store, mch_store_fulfillment, mch_store_service_area, mkt_campaign, mkt_coupon, mkt_group_buy, mkt_group_member, mkt_user_coupon, ord_cart_item, ord_item, ord_legacy_coupon_checkout, ord_sub_order, pmt_activity, pmt_activity_goods, pmt_period, prd_catalog_item, prd_goods, prd_sku, prd_store_sku, rvw_review, usr_account, usr_address
 订单	C端	POST	/mp/order/{orderNo}/reorder	/mp/order/reorder	orderNo	body	按规则推导		MpStoreController#reorderFrom	ord_cart_item, ord_item, ord_sub_order, pmt_activity, pmt_activity_goods, pmt_period, prd_catalog_item, prd_goods, prd_sku, prd_store_sku
 订单	C端	GET	/mp/order/{orderNo}/trace	/mp/order/trace	orderNo	查询串	按规则推导		MpTradeController#orderTrace	lgs_carrier_code, lgs_waybill, lgs_waybill_node, ord_after_sale, ord_industry_fulfillment, ord_industry_order_source, ord_item, ord_order, ord_points_refund_binding, ord_print_fact, ord_shipment, ord_status_log, ord_sub_order, sys_outbox
-订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/actions/{actionNo}	/ops/biz-mall/offline/order/action	orderNo、actionNo	查询串	按规则推导		CommerceOfflineOpsHttpController#action	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/cash-receipts	/ops/biz-mall/offline/order/cash-receipts	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#cashReceipts	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/claims/{claimNo}/decline	/ops/biz-mall/offline/order/claim/decline	orderNo、claimNo	body	按规则推导		CommerceOfflineOpsHttpController#decline	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/claims	/ops/biz-mall/offline/order/claims	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#opsClaims	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/confirmations	/ops/biz-mall/offline/order/confirmations	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#confirm	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_media_asset
-订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/evidence	/ops/biz-mall/offline/order/evidence	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#opsReserve	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/evidence/content	/ops/biz-mall/offline/order/evidence/content	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#opsUpload	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_media_asset
-订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/evidence/url	/ops/biz-mall/offline/order/evidence/url	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#opsRead	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_media_asset
-订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/instructions	/ops/biz-mall/offline/order/instructions	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#opsInstructions	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/instructions	/ops/biz-mall/offline/order/instructions	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#assistedIssue	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/receipt-documentation	/ops/biz-mall/offline/order/receipt-documentation	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#documentation	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/receipt-documentation	/ops/biz-mall/offline/order/receipt-documentation	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#supplement	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_media_asset
-订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/recover	/ops/biz-mall/offline/order/recover	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#recoverOriginal	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/voids	/ops/biz-mall/offline/order/voids	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#voidOrder	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_media_asset
-订单	运营端	POST	/ops/biz-mall/offline/orders	/ops/biz-mall/offline/orders			不变		CommerceOfflineOpsHttpController#assistedPlace	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	POST	/ops/biz-mall/offline/quotes	/ops/biz-mall/offline/quotes			不变		CommerceOfflineOpsHttpController#assistedQuote	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	GET	/ops/biz-mall/orders/{orderNo}	/ops/biz-mall/order	orderNo	查询串	按规则推导		CommerceOpsMallHttpController#order	cmt_pickup_point, mch_account, mch_entity, mch_store
-订单	运营端	GET	/ops/biz-mall/orders	/ops/biz-mall/orders			不变		CommerceOpsMallHttpController#orders	cmt_pickup_point, mch_account, mch_entity, mch_store
+订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/actions/{actionNo}	/ops/biz-mall/offline/order/action	orderNo、actionNo	查询串	按规则推导		CommerceOfflineOpsHttpController#action	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/cash-receipts	/ops/biz-mall/offline/order/cash-receipts	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#cashReceipts	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/claims/{claimNo}/decline	/ops/biz-mall/offline/order/claim/decline	orderNo、claimNo	body	按规则推导		CommerceOfflineOpsHttpController#decline	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/claims	/ops/biz-mall/offline/order/claims	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#opsClaims	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/confirmations	/ops/biz-mall/offline/order/confirmations	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#confirm	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_media_asset
+订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/evidence	/ops/biz-mall/offline/order/evidence	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#opsReserve	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/evidence/content	/ops/biz-mall/offline/order/evidence/content	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#opsUpload	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_media_asset
+订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/evidence/url	/ops/biz-mall/offline/order/evidence/url	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#opsRead	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_media_asset
+订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/instructions	/ops/biz-mall/offline/order/instructions	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#opsInstructions	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/instructions	/ops/biz-mall/offline/order/instructions	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#assistedIssue	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	GET	/ops/biz-mall/offline/orders/{orderNo}/receipt-documentation	/ops/biz-mall/offline/order/receipt-documentation	orderNo	查询串	按规则推导		CommerceOfflineOpsHttpController#documentation	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/receipt-documentation	/ops/biz-mall/offline/order/receipt-documentation	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#supplement	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_media_asset
+订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/recover	/ops/biz-mall/offline/order/recover	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#recoverOriginal	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	POST	/ops/biz-mall/offline/orders/{orderNo}/voids	/ops/biz-mall/offline/order/voids	orderNo	body	按规则推导		CommerceOfflineOpsHttpController#voidOrder	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_media_asset
+订单	运营端	POST	/ops/biz-mall/offline/orders	/ops/biz-mall/offline/orders			不变		CommerceOfflineOpsHttpController#assistedPlace	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	POST	/ops/biz-mall/offline/quotes	/ops/biz-mall/offline/quotes			不变		CommerceOfflineOpsHttpController#assistedQuote	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	GET	/ops/biz-mall/orders/{orderNo}	/ops/biz-mall/order	orderNo	查询串	按规则推导		CommerceOpsMallHttpController#order	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+订单	运营端	GET	/ops/biz-mall/orders	/ops/biz-mall/orders			不变		CommerceOpsMallHttpController#orders	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 订单	运营端	POST	/ops/demands/{demandNo}/quotes	/ops/demand/quotes	demandNo	body	按规则推导		OpsGroupController#assignQuote	mch_entity, mkt_quote, mkt_quote_revision, mkt_request, rvw_review, sys_audit_log
 订单	运营端	GET	/ops/inventory/order-trace	/ops/inventory/order-trace			不变		OpsInventoryOrderTraceController#orderTrace	sys_outbox
-订单	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cancel	/ops/merchant-plan-purchase/cancel	entityNo、orderNo	body	按规则推导		OpsPlanPurchaseController#cancel	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_audit_log, sys_media_asset
+订单	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cancel	/ops/merchant-plan-purchase/cancel	entityNo、orderNo	body	按规则推导		OpsPlanPurchaseController#cancel	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_audit_log, sys_media_asset
 订单	运营端	GET	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/cash-receipts	/ops/merchant-plan-purchase/cash-receipts	entityNo、orderNo	查询串	按规则推导		OpsEntityPlanRefundController#receipts	
 订单	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/confirm	/ops/merchant-plan-purchase/confirm	entityNo、orderNo	body	按规则推导		OpsPlanPurchaseController#confirm	sys_audit_log, sys_media_asset
 订单	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/decline	/ops/merchant-plan-purchase/decline	entityNo、orderNo	body	按规则推导		OpsPlanPurchaseController#decline	sys_audit_log
@@ -1927,7 +1931,7 @@
 订单	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/evidence	/ops/merchant-plan-purchase/evidence	entityNo、orderNo	body	按规则推导		OpsPlanPurchaseController#reserve	
 订单	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/evidence/content	/ops/merchant-plan-purchase/evidence/content	entityNo、orderNo	body	按规则推导		OpsPlanPurchaseController#upload	sys_media_asset
 订单	运营端	GET	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/evidence/url	/ops/merchant-plan-purchase/evidence/url	entityNo、orderNo	查询串	按规则推导		OpsPlanPurchaseController#read	sys_media_asset
-订单	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/recover	/ops/merchant-plan-purchase/recover	entityNo、orderNo	body	按规则推导		OpsPlanPurchaseController#recover	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_audit_log
+订单	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/{orderNo}/recover	/ops/merchant-plan-purchase/recover	entityNo、orderNo	body	按规则推导		OpsPlanPurchaseController#recover	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_audit_log
 订单	运营端	GET	/ops/order	/ops/order			不变		OpsOrderController#legacyOrders	ord_sub_order
 订单	运营端	GET	/ops/orders/{orderNo}/cancel-impact	/ops/order/cancel-impact	orderNo	查询串	按规则推导		OpsOrderController#cancellationImpact	mch_entity, mch_store, ord_order, ord_sub_order, rvw_review
 订单	运营端	GET	/ops/orders/{orderNo}	/ops/order/detail	orderNo	查询串	按规则推导（避撞名）		OpsOrderController#detail	ord_item, ord_order, ord_payment_resolution, ord_status_log, ord_sub_order
@@ -2239,8 +2243,8 @@
 库存	运营端	GET	/ops/inventory/recon	/ops/inventory/recon			不变		OpsInventoryReconController#recon	inv_inbound_line, inv_inbound_order, inv_item, inv_item_ref, inv_ledger, inv_location, inv_outbox, inv_owner, inv_stock_balance, inv_stock_count, inv_stock_count_line, prd_goods, prd_sku, prd_store_sku
 库存	运营端	POST	/ops/inventory/repair-projection	/ops/inventory/repair-projection			不变		OpsInventoryRepairController#repair	inv_inbound_line, inv_inbound_order, inv_item, inv_item_ref, inv_ledger, inv_location, inv_outbox, inv_owner, inv_stock_balance, inv_stock_count, inv_stock_count_line, prd_goods, prd_sku, prd_store_sku, sys_audit_log
 库存	运营端	POST	/ops/merchant/{entityNo}/stock-doubt	/ops/merchant/stock-doubt	entityNo	body	按规则推导		OpsStockDoubtController#mark	mch_entity, mch_store, mch_violation
-规格与类目	B端	GET	/biz/business-types/{typeCode}/feature-matrix	/biz/business-type/feature-matrix	typeCode	查询串	按规则推导		BizStoreFeatureController#matrix	cmt_pickup_point, mch_account, mch_entity, mch_store
-规格与类目	B端	GET	/biz/business-types/{typeCode}/plans	/biz/business-type/plans	typeCode	查询串	按规则推导		BizFoundationController#plans	cmt_pickup_point, mch_account, mch_entity, mch_store
+规格与类目	B端	GET	/biz/business-types/{typeCode}/feature-matrix	/biz/business-type/feature-matrix	typeCode	查询串	按规则推导		BizStoreFeatureController#matrix	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+规格与类目	B端	GET	/biz/business-types/{typeCode}/plans	/biz/business-type/plans	typeCode	查询串	按规则推导		BizFoundationController#plans	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 规格与类目	B端	GET	/biz/business-types	/biz/business-types			不变		BizFoundationController#types	
 规格与类目	B端	GET	/biz/category/tree	/biz/category/tree			不变		BizGoodsQueryController#categoryTree	prd_category
 规格与类目	B端	POST	/biz/my-spec-dims/{dimNo}/archive	/biz/my-spec-dim/archive	dimNo	body	按规则推导		BizMySpecDimController#archiveMyDim	prd_goods, prd_spec_dim
@@ -2366,7 +2370,7 @@
 商品	B端	GET	/biz/report/goods	/biz/report/goods			不变		BizReportController#goods	
 商品	B端	GET	/biz/store-sales-catalog	/biz/store-sales-catalog			不变		BizStoreSalesCatalogController#read	prd_store_catalog
 商品	B端	POST	/biz/store-sales-catalog/versions	/biz/store-sales-catalog/versions			不变		BizStoreSalesCatalogController#publish	prd_catalog_item, prd_goods, prd_sku, prd_store_catalog, prd_store_sku
-商品	B端	GET	/biz/stores/{storeNo}/mall/products	/biz/store/mall/products	storeNo	查询串	按规则推导		CommerceStorefrontHttpController#products	cmt_pickup_point, mch_account, mch_entity, mch_store
+商品	B端	GET	/biz/stores/{storeNo}/mall/products	/biz/store/mall/products	storeNo	查询串	按规则推导		CommerceStorefrontHttpController#products	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 商品	内部	POST	/internal/ai/v1/goods/cumulative-ranking	/internal/ai/v1/goods/cumulative-ranking			外部契约，不改		AiDataEndpoint#cumulativeRanking	mch_store, prd_goods, prd_sku, prd_store_sku
 商品	内部	GET	/internal/ai/v1/goods/detail	/internal/ai/v1/goods/detail			外部契约，不改		AiDataEndpoint#detail	mch_store, prd_goods, prd_sku, prd_store_sku
 商品	内部	GET	/internal/ai/v1/goods/list	/internal/ai/v1/goods/list			外部契约，不改		AiDataEndpoint#list	mch_store, prd_goods, prd_sku, prd_store_sku
@@ -2407,10 +2411,10 @@
 商品	C端	GET	/mp/store/{no}/goods	/mp/store/goods	no	查询串	按规则推导		MpStoreController#goods	mch_entity, mch_store, ord_item, ord_sub_order, pmt_activity, pmt_activity_goods, pmt_period, prd_catalog_item, prd_goods, prd_sku, prd_store_sku, rvw_review
 商品	C端	GET	/mp/topics/{topicNo}/goods	/mp/topic/goods	topicNo	查询串	按规则推导		MpTopicController#goods	mch_entity, prd_goods, prd_sku, prd_topic_goods, rvw_review
 商品	运营端	GET	/ops/biz-mall/catalog	/ops/biz-mall/catalog			不变		CommerceMallProductHttpController#overview	
-商品	运营端	GET	/ops/biz-mall/offline/claims	/ops/biz-mall/offline/claims			不变		CommerceOfflineOpsHttpController#pending	cmt_pickup_point, mch_account, mch_entity, mch_store
-商品	运营端	GET	/ops/biz-mall/offline/collectors	/ops/biz-mall/offline/collectors			不变		CommerceOfflineOpsHttpController#collectors	cmt_pickup_point, mch_account, mch_entity, mch_store
-商品	运营端	GET	/ops/biz-mall/offline/profile	/ops/biz-mall/offline/profile			不变		CommerceOfflineOpsHttpController#profile	cmt_pickup_point, mch_account, mch_entity, mch_store
-商品	运营端	PUT	/ops/biz-mall/offline/profile	/ops/biz-mall/offline/profile			不变		CommerceOfflineOpsHttpController#configure	cmt_pickup_point, mch_account, mch_entity, mch_store
+商品	运营端	GET	/ops/biz-mall/offline/claims	/ops/biz-mall/offline/claims			不变		CommerceOfflineOpsHttpController#pending	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+商品	运营端	GET	/ops/biz-mall/offline/collectors	/ops/biz-mall/offline/collectors			不变		CommerceOfflineOpsHttpController#collectors	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+商品	运营端	GET	/ops/biz-mall/offline/profile	/ops/biz-mall/offline/profile			不变		CommerceOfflineOpsHttpController#profile	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+商品	运营端	PUT	/ops/biz-mall/offline/profile	/ops/biz-mall/offline/profile			不变		CommerceOfflineOpsHttpController#configure	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 商品	运营端	PUT	/ops/biz-mall/products/{productNo}	/ops/biz-mall/product	productNo	body	按规则推导		CommerceMallProductHttpController#product	
 商品	运营端	POST	/ops/biz-mall/products/{productNo}/skus	/ops/biz-mall/product/skus	productNo	body	按规则推导		CommerceMallProductHttpController#sku	
 商品	运营端	GET	/ops/biz-mall/products	/ops/biz-mall/products			不变		CommerceMallProductHttpController#products	
@@ -2553,32 +2557,32 @@
 营销活动	运营端	GET	/ops/topics	/ops/topics			不变		OpsTopicController#list	prd_topic, prd_topic_goods
 营销活动	运营端	POST	/ops/topics	/ops/topics			不变		OpsTopicController#save	prd_topic, prd_topic_goods
 会员	B端	GET	/biz/customers	/biz/customers			不变		BizDashboardController#customers	ord_sub_order, usr_account
-会员	B端	GET	/biz/members/{memberNo}	/biz/member	memberNo	查询串	按规则推导		BizMemberController#detail	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	PUT	/biz/members/{memberNo}	/biz/member	memberNo	body	按规则推导		BizMemberController#patch	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	GET	/biz/members/{memberNo}	/biz/member	memberNo	查询串	按规则推导		BizMemberController#detail	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	PUT	/biz/members/{memberNo}	/biz/member	memberNo	body	按规则推导		BizMemberController#patch	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
 会员	B端	POST	/biz/member-code/resolve	/biz/member-code/resolve			不变		BizMemberCodeController#resolve	mbr_identity_ticket, mch_entity, mch_store, usr_account
-会员	B端	POST	/biz/member-reach/plan	/biz/member-reach/plan			不变		BizMemberController#planReach	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	POST	/biz/member-reach/send	/biz/member-reach/send			不变		BizMemberController#sendReach	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	GET	/biz/member-reach/task	/biz/member-reach/task			不变		BizMemberController#reachTasks	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	POST	/biz/member-reach/task/{taskNo}/cancel	/biz/member-reach/task/cancel	taskNo	body	按规则推导		BizMemberController#cancelScheduledReach	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	GET	/biz/member-reach/task/{taskNo}	/biz/member-reach/task/detail	taskNo	查询串	按规则推导（避撞名）		BizMemberController#reachTask	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	GET	/biz/member-segments/{segmentNo}	/biz/member-segment	segmentNo	查询串	按规则推导		BizMemberController#segmentDetail	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	POST	/biz/member-segments/{segmentNo}/remove	/biz/member-segment/remove	segmentNo	body	按规则推导		BizMemberController#removeSegment	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	GET	/biz/member-segments	/biz/member-segments			不变		BizMemberController#segments	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	POST	/biz/member-segments	/biz/member-segments			不变		BizMemberController#saveSegment	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	POST	/biz/member-segments/preview	/biz/member-segments/preview			不变		BizMemberController#previewSegment	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	GET	/biz/member-settings	/biz/member-settings			不变		BizMemberController#settings	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	PUT	/biz/member-settings	/biz/member-settings			不变		BizMemberController#saveSettings	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	PUT	/biz/member-tags/{tagNo}	/biz/member-tag	tagNo	body	按规则推导		BizMemberController#editTag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	POST	/biz/member-tags/{tagNo}/merge	/biz/member-tag/merge	tagNo	body	按规则推导		BizMemberController#mergeTag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	GET	/biz/member-tags/{tagNo}/usage	/biz/member-tag/usage	tagNo	查询串	按规则推导		BizMemberController#tagUsage	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	GET	/biz/member-tags	/biz/member-tags			不变		BizMemberController#tags	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	POST	/biz/member-tags	/biz/member-tags			不变		BizMemberController#createTag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	GET	/biz/members	/biz/members			不变		BizMemberController#members	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	POST	/biz/members	/biz/members			不变		BizMemberController#enroll	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	POST	/biz/members/audience-preview	/biz/members/audience-preview			不变		BizMemberController#previewAudience	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	GET	/biz/members/stats	/biz/members/stats			不变		BizMemberController#stats	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	POST	/biz/members/tags	/biz/members/tags			不变		BizMemberController#tag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
-会员	B端	POST	/biz/members/tags/batch	/biz/members/tags/batch			不变		BizMemberController#batchTag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/member-reach/plan	/biz/member-reach/plan			不变		BizMemberController#planReach	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/member-reach/send	/biz/member-reach/send			不变		BizMemberController#sendReach	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	GET	/biz/member-reach/task	/biz/member-reach/task			不变		BizMemberController#reachTasks	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/member-reach/task/{taskNo}/cancel	/biz/member-reach/task/cancel	taskNo	body	按规则推导		BizMemberController#cancelScheduledReach	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	GET	/biz/member-reach/task/{taskNo}	/biz/member-reach/task/detail	taskNo	查询串	按规则推导（避撞名）		BizMemberController#reachTask	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	GET	/biz/member-segments/{segmentNo}	/biz/member-segment	segmentNo	查询串	按规则推导		BizMemberController#segmentDetail	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/member-segments/{segmentNo}/remove	/biz/member-segment/remove	segmentNo	body	按规则推导		BizMemberController#removeSegment	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	GET	/biz/member-segments	/biz/member-segments			不变		BizMemberController#segments	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/member-segments	/biz/member-segments			不变		BizMemberController#saveSegment	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/member-segments/preview	/biz/member-segments/preview			不变		BizMemberController#previewSegment	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	GET	/biz/member-settings	/biz/member-settings			不变		BizMemberController#settings	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	PUT	/biz/member-settings	/biz/member-settings			不变		BizMemberController#saveSettings	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	PUT	/biz/member-tags/{tagNo}	/biz/member-tag	tagNo	body	按规则推导		BizMemberController#editTag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/member-tags/{tagNo}/merge	/biz/member-tag/merge	tagNo	body	按规则推导		BizMemberController#mergeTag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	GET	/biz/member-tags/{tagNo}/usage	/biz/member-tag/usage	tagNo	查询串	按规则推导		BizMemberController#tagUsage	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	GET	/biz/member-tags	/biz/member-tags			不变		BizMemberController#tags	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/member-tags	/biz/member-tags			不变		BizMemberController#createTag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	GET	/biz/members	/biz/members			不变		BizMemberController#members	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/members	/biz/members			不变		BizMemberController#enroll	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/members/audience-preview	/biz/members/audience-preview			不变		BizMemberController#previewAudience	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	GET	/biz/members/stats	/biz/members/stats			不变		BizMemberController#stats	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/members/tags	/biz/members/tags			不变		BizMemberController#tag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
+会员	B端	POST	/biz/members/tags/batch	/biz/members/tags/batch			不变		BizMemberController#batchTag	cmt_pickup_point, mbr_level_rule, mbr_member, mbr_member_source, mbr_member_tag, mbr_reach_log, mbr_reach_task, mbr_segment, mbr_setting, mbr_store_profile, mbr_tag, mbr_tag_merge_log, mch_account, mch_entity, mch_role, mch_store, notify_message, notify_push_token, pmt_activity, pmt_activity_audience, pmt_coupon, pmt_coupon_issue, sys_event_consumed, sys_notify_log, usr_person
 会员	B端	POST	/biz/stores/{storeNo}/members	/biz/store/members	storeNo	body	按规则推导		BizMemberScopeController#create	mbr_member, mbr_member_source, mbr_member_tag, mbr_tag, mch_entity, mch_store, prd_category, prd_goods, usr_person
 会员	内部	POST	/internal/customers/account-existence	/internal/customers/account-existence			外部契约，不改		InternalCustomerAccountEndpoint#find	usr_account
 会员	C端	POST	/mp/member-code	/mp/member-code			不变		MpMemberCodeController#issue	mbr_identity_ticket, usr_account
@@ -2721,7 +2725,7 @@
 消息通知	B端	POST	/biz/message/{messageNo}/read	/biz/message/read	messageNo	body	按规则推导		BizMessageController#read	notify_message
 消息通知	B端	POST	/biz/message/read-all	/biz/message/read-all			不变		BizMessageController#readAll	notify_message
 消息通知	B端	POST	/biz/message/subscribe	/biz/message/subscribe			不变		BizMessageController#subscribe	notify_subscribe
-消息通知	B端	GET	/biz/message/unread-count	/biz/message/unread-count			不变		BizMessageController#unreadCount	cmt_pickup_point, mch_account, mch_entity, mch_store, notify_message
+消息通知	B端	GET	/biz/message/unread-count	/biz/message/unread-count			不变		BizMessageController#unreadCount	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, notify_message
 消息通知	B端	PUT	/biz/notify/email	/biz/notify/email			不变		BizNotifySettingController#saveEmail	mch_account, mch_notify_pref, mch_notify_recipient
 消息通知	B端	GET	/biz/notify/setting	/biz/notify/setting			不变		BizNotifySettingController#setting	mch_account, mch_notify_pref, mch_notify_recipient
 消息通知	B端	PUT	/biz/notify/setting	/biz/notify/setting			不变		BizNotifySettingController#save	mch_account, mch_notify_pref, mch_notify_recipient
@@ -2836,28 +2840,34 @@
 内容与媒体	运营端	GET	/ops/rule-texts	/ops/rule-texts			不变		OpsPlatformConfigController#ruleTexts	
 内容与媒体	运营端	POST	/ops/rule-texts	/ops/rule-texts			不变		OpsPlatformConfigController#saveRuleTexts	sys_audit_log, sys_setting
 内容与媒体	运营端	GET	/ops/rule-texts/history	/ops/rule-texts/history			不变		OpsPlatformConfigController#ruleTextsHistory	
-连锁与品牌	B端	GET	/biz/management/brands/{brandNo}	/biz/brand	brandNo	查询串	按规则推导		BizBrandController#detail	
-连锁与品牌	B端	PUT	/biz/management/brands/{brandNo}	/biz/brand	brandNo	body	按规则推导		BizBrandController#edit	sys_audit_log
-连锁与品牌	B端	GET	/biz/management/brands/{brandNo}/audit-events	/biz/brand/audit-events	brandNo	查询串	按规则推导		BizBrandController#audit	
-连锁与品牌	B端	GET	/biz/management/brands/{brandNo}/commands	/biz/brand/commands	brandNo	查询串	按规则推导		BizBrandController#editResult	
-连锁与品牌	B端	PUT	/biz/management/brands/{brandNo}/legal-entity	/biz/brand/legal-entity	brandNo	body	按规则推导		BizBrandController#bindLegalEntity	sys_audit_log
-连锁与品牌	B端	GET	/biz/management/brands/{brandNo}/legal-entity-candidates	/biz/brand/legal-entity-candidates	brandNo	查询串	按规则推导		BizBrandController#legalEntityCandidates	
-连锁与品牌	B端	GET	/biz/management/brands/{brandNo}/legal-entity/commands	/biz/brand/legal-entity/commands	brandNo	查询串	按规则推导		BizBrandController#legalEntityResult	
-连锁与品牌	B端	POST	/biz/management/brands/{brandNo}/status-changes	/biz/brand/status-changes	brandNo	body	按规则推导		BizBrandController#status	sys_audit_log
-连锁与品牌	B端	GET	/biz/management/brands/{brandNo}/stores	/biz/brand/stores	brandNo	查询串	按规则推导		BizBrandController#stores	
-连锁与品牌	B端	GET	/biz/management/brands	/biz/brands			按规则推导		BizBrandController#list	
-连锁与品牌	B端	POST	/biz/management/brands	/biz/brands			按规则推导		BizBrandController#create	sys_audit_log
-连锁与品牌	B端	POST	/biz/stores/{storeNo}/brand-changes	/biz/store/brand-changes	storeNo	body	07 已定		BizStoreOperatingContextController#submit	sys_audit_log
-连锁与品牌	B端	POST	/biz/stores/{storeNo}/brand-changes/check	/biz/store/brand-changes/check	storeNo	body	07 已定		BizStoreOperatingContextController#check	
+连锁与品牌	B端	GET	/biz/brand	/biz/brand			不变		BizBrandController#detail	
+连锁与品牌	B端	PUT	/biz/brand	/biz/brand			不变		BizBrandController#edit	sys_audit_log
+连锁与品牌	B端	GET	/biz/brand/audit-events	/biz/brand/audit-events			不变		BizBrandController#audit	
+连锁与品牌	B端	GET	/biz/brand/commands	/biz/brand/commands			不变		BizBrandController#editResult	
+连锁与品牌	B端	PUT	/biz/brand/legal-entity	/biz/brand/legal-entity			不变		BizBrandController#bindLegalEntity	sys_audit_log
+连锁与品牌	B端	GET	/biz/brand/legal-entity-candidates	/biz/brand/legal-entity-candidates			不变		BizBrandController#legalEntityCandidates	
+连锁与品牌	B端	GET	/biz/brand/legal-entity/commands	/biz/brand/legal-entity/commands			不变		BizBrandController#legalEntityResult	
+连锁与品牌	B端	POST	/biz/brand/status-changes	/biz/brand/status-changes			不变		BizBrandController#status	sys_audit_log
+连锁与品牌	B端	GET	/biz/brands	/biz/brands			不变		BizBrandController#list	
+连锁与品牌	B端	POST	/biz/brands	/biz/brands			不变		BizBrandController#create	sys_audit_log
+连锁与品牌	B端	GET	/biz/chain	/biz/chain			不变		BizChainController#detail	
+连锁与品牌	B端	PUT	/biz/chain	/biz/chain			不变		BizChainController#edit	sys_audit_log
+连锁与品牌	B端	GET	/biz/chain/entity-candidates	/biz/chain/entity-candidates			不变		BizChainController#entityCandidates	
+连锁与品牌	B端	POST	/biz/chain/status-changes	/biz/chain/status-changes			不变		BizChainController#status	sys_audit_log
+连锁与品牌	B端	GET	/biz/chain/stores	/biz/chain/stores			不变		BizChainController#stores	
+连锁与品牌	B端	GET	/biz/chains	/biz/chains			不变		BizChainController#list	
+连锁与品牌	B端	POST	/biz/chains	/biz/chains			不变		BizChainController#create	sys_audit_log
+连锁与品牌	B端	POST	/biz/store/chain-changes	/biz/store/chain-changes			不变		BizChainController#submit	sys_audit_log
+连锁与品牌	B端	POST	/biz/store/chain-changes/check	/biz/store/chain-changes/check			不变		BizChainController#check	
 连锁与品牌	运营端	GET	/ops/merchant/chain	/ops/merchant/chain			不变		OpsMerchantChainController#chain	inv_item_ref, inv_ledger, inv_owner, mch_entity, prd_goods
 套餐与计划	B端	GET	/biz/plan	/biz/plan			不变		BizPlanController#plan	mch_account, mch_entity_plan, mch_store, ord_sub_order, sys_merchant_plan_def
 套餐与计划	B端	GET	/biz/plan/purchases	/biz/plan/purchases			不变		BizPlanPurchaseController#orders	
-套餐与计划	B端	POST	/biz/plan/purchases	/biz/plan/purchases			不变		BizPlanPurchaseController#buy	cmt_pickup_point, mch_account, mch_entity, mch_store
+套餐与计划	B端	POST	/biz/plan/purchases	/biz/plan/purchases			不变		BizPlanPurchaseController#buy	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 套餐与计划	B端	GET	/biz/plan/purchases/offers	/biz/plan/purchases/offers			不变		BizPlanPurchaseController#offers	
 套餐与计划	B端	POST	/biz/plan/trial	/biz/plan/trial			不变		BizPlanController#startTrial	mch_account, mch_entity_plan, mch_store, ord_sub_order, sys_merchant_plan_def
 套餐与计划	运营端	GET	/ops/merchant-plan-purchases/{entityNo}	/ops/merchant-plan-purchase	entityNo	查询串	按规则推导		OpsPlanPurchaseController#orders	
 套餐与计划	运营端	GET	/ops/merchant-plan-purchases/{entityNo}/assistance-context	/ops/merchant-plan-purchase/assistance-context	entityNo	查询串	按规则推导		OpsPlanPurchaseController#assistanceContext	
-套餐与计划	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/assisted	/ops/merchant-plan-purchase/assisted	entityNo	body	按规则推导		OpsPlanPurchaseController#assistedBuy	cmt_pickup_point, mch_account, mch_entity, mch_store, sys_audit_log
+套餐与计划	运营端	POST	/ops/merchant-plan-purchases/{entityNo}/assisted	/ops/merchant-plan-purchase/assisted	entityNo	body	按规则推导		OpsPlanPurchaseController#assistedBuy	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, sys_audit_log
 套餐与计划	运营端	GET	/ops/merchant-plan-purchases/{entityNo}/offers	/ops/merchant-plan-purchase/offers	entityNo	查询串	按规则推导		OpsPlanPurchaseController#offers	
 套餐与计划	运营端	PUT	/ops/merchant-plan-purchases/{entityNo}/offers	/ops/merchant-plan-purchase/offers	entityNo	body	按规则推导		OpsPlanPurchaseController#save	sys_audit_log
 套餐与计划	运营端	POST	/ops/merchant-plans/{merchantNo}/grant	/ops/merchant-plan/grant	merchantNo	body	按规则推导		OpsMerchantPlanController#grant	mch_account, mch_entity, mch_entity_plan, mch_store, sys_audit_log, sys_merchant_plan_def
@@ -2867,7 +2877,7 @@
 套餐与计划	运营端	PUT	/ops/plan-defs/{planCode}	/ops/plan-def	planCode	body	按规则推导		OpsMerchantPlanController#saveDef	mch_entity_plan, sys_audit_log, sys_merchant_plan_def
 套餐与计划	运营端	GET	/ops/plan-defs	/ops/plan-defs			不变		OpsMerchantPlanController#defs	mch_entity_plan, sys_merchant_plan_def
 员工与角色	B端	POST	/biz/role/{roleCode}	/biz/role	roleCode	body	07 已定		BizStaffController#updateRole	mch_role, mch_store, sys_audit_log
-员工与角色	B端	GET	/biz/role-perms	/biz/role-perms			不变		BizStaffController#rolePerms	
+员工与角色	B端	GET	/biz/role-perms	/biz/role-perms			不变		BizStaffController#rolePerms	sys_function, sys_function_point
 员工与角色	B端	POST	/biz/role/{roleCode}/delete	/biz/role/delete	roleCode	body	07 已定		BizStaffController#deleteRole	mch_role, mch_store, sys_audit_log
 员工与角色	B端	GET	/biz/roles	/biz/roles			不变		BizStaffController#roles	mch_role, mch_store
 员工与角色	B端	POST	/biz/roles	/biz/roles			不变		BizStaffController#createRole	mch_role, sys_audit_log
@@ -2882,6 +2892,7 @@
 员工与角色	B端	POST	/biz/management/spaces	/biz/spaces			按规则推导		BizManagementController#create	sys_audit_log
 员工与角色	B端	GET	/biz/staff	/biz/staff			不变		BizStaffController#staffList	mch_account, mch_store
 员工与角色	B端	POST	/biz/staff	/biz/staff			不变		BizStaffController#addStaff	mch_account, mch_entity, mch_role, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/staff/login	/biz/staff/login			不变		BizStaffController#updateStaffLogin	
 员工与角色	B端	GET	/biz/staff/logs	/biz/staff/logs			不变		BizStaffController#staffLogs	mch_account, mch_store, sys_audit_log
 员工与角色	B端	POST	/biz/staff/{mchAccountNo}/status	/biz/staff/status	mchAccountNo	body	07 已定		BizStaffController#setStaffStatus	mch_account, mch_store, sys_audit_log
 员工与角色	B端	POST	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	body	07 已定		BizStaffController#grantStore	mch_account, mch_role, mch_store, sys_audit_log
@@ -2897,7 +2908,6 @@
 员工与角色	运营端	GET	/ops/staffs/{staffNo}/api-keys	/ops/staff/api-keys	staffNo	查询串	按规则推导		OpsApiKeyController#list	
 员工与角色	运营端	POST	/ops/staffs/{staffNo}/api-keys	/ops/staff/api-keys	staffNo	body	按规则推导		OpsApiKeyController#issue	sys_audit_log
 员工与角色	运营端	POST	/ops/staffs/{staffNo}/enabled	/ops/staff/enabled	staffNo	body	07 已定		OpsPlatformController#setStaffEnabled	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_point
-员工与角色	运营端	POST	/ops/staffs/{staffNo}/role	/ops/staff/role	staffNo	body	按规则推导		OpsPlatformController#setStaffRole	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_member, sys_role_point
 员工与角色	运营端	POST	/ops/staffs/{staffNo}/roles	/ops/staff/roles	staffNo	body	07 已定		OpsPlatformController#setStaffRoles	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_member, sys_role_point
 员工与角色	运营端	POST	/ops/staffs/{staffNo}/scope	/ops/staff/scope	staffNo	body	07 已定		OpsPlatformController#setStaffScope	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_point
 员工与角色	运营端	POST	/ops/staffs/{staffNo}/second-factor-exempt	/ops/staff/second-factor-exempt	staffNo	body	07 已定		OpsPlatformController#setStaffSecondFactorExempt	ops_staff, sys_audit_log, sys_function_point, sys_role, sys_role_point
@@ -2907,7 +2917,7 @@
 员工与角色	运营端	GET	/ops/staffs/me/api-keys	/ops/staffs/me/api-keys			不变		OpsApiKeyController#listMyApiKeys	
 员工与角色	运营端	POST	/ops/staffs/me/api-keys	/ops/staffs/me/api-keys			不变		OpsApiKeyController#registerMyApiKey	sys_audit_log
 员工与角色	运营端	POST	/ops/staffs/me/password	/ops/staffs/me/password			不变		OpsPlatformController#changeOwnPassword	ops_staff, sys_audit_log
-员工与角色	运营端	POST	/ops/stores/{storeNo}/subscription/grants	/ops/store/subscription/grants	storeNo	body	按规则推导		CommerceSourceHttpController#grant	cmt_pickup_point, mch_account, mch_entity, mch_store
+员工与角色	运营端	POST	/ops/stores/{storeNo}/subscription/grants	/ops/store/subscription/grants	storeNo	body	按规则推导		CommerceSourceHttpController#grant	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 主体	B端	GET	/biz/app/legal-subjects	/biz/app/legal-subjects			不变		BizAppOperatingEntityController#legalSubjects	
 主体	B端	GET	/biz/app/operating-entities	/biz/app/operating-entities			不变		BizAppOperatingEntityController#list	
 主体	B端	POST	/biz/app/operating-entities	/biz/app/operating-entities			不变		BizAppOperatingEntityController#create	
@@ -2931,7 +2941,7 @@
 主体	B端	POST	/biz/entities/{entity}/recognitions	/biz/entity/recognitions	entity	body	按规则推导		BizEntityRecognitionController#uploaded	
 主体	B端	POST	/biz/entities/{entity}/revision-discards	/biz/entity/revision-discards	entity	body	按规则推导		BizEntityProfileController#discardRevision	
 主体	B端	POST	/biz/entities/{entity}/revisions	/biz/entity/revisions	entityNo	body	07 已定		BizEntityProfileController#revise	
-主体	B端	POST	/biz/merchant/onboarding	/biz/merchant/onboarding			不变		BizMerchantOnboardingController#submit	cmt_pickup_point, mch_account, mch_entity, mch_entity_apply, mch_store, notify_message, ops_staff, sys_audit_log, sys_industry, sys_legal_form, sys_market, sys_notify_log, sys_pay_channel, sys_pay_channel_market, sys_setting
+主体	B端	POST	/biz/merchant/onboarding	/biz/merchant/onboarding			不变		BizMerchantOnboardingController#submit	cmt_pickup_point, mch_account, mch_entity, mch_entity_apply, mch_role, mch_store, notify_message, ops_staff, sys_audit_log, sys_industry, sys_legal_form, sys_market, sys_notify_log, sys_pay_channel, sys_pay_channel_market, sys_setting
 主体	B端	GET	/biz/qualifications	/biz/qualifications			不变		BizMerchantController#qualifications	mch_account, mch_qualification, prd_category
 主体	B端	POST	/biz/qualifications/recognize	/biz/qualifications/recognize			不变		BizCertController#recognize	
 主体	B端	POST	/biz/qualifications/save	/biz/qualifications/save			不变		BizMerchantController#saveQualification	mch_account, mch_entity, mch_qualification
@@ -2968,6 +2978,7 @@
 门店	B端	GET	/biz/communities/applies	/biz/communities/applies			不变		BizCommunityApplyController#myCommunityApplies	cmt_community_apply
 门店	B端	POST	/biz/communities/apply	/biz/communities/apply			不变		BizCommunityApplyController#applyCommunity	cmt_community, cmt_community_apply, mch_entity, rvw_review, sys_region
 门店	B端	POST	/biz/communities/from-map	/biz/communities/from-map			不变		BizCommunityApplyController#openCommunityFromMap	cmt_community, cmt_community_apply, cmt_pickup_point, mch_entity, mch_store, rvw_review, sys_region
+门店	B端	POST	/biz/devices/current/store	/biz/devices/current/store			不变		BizDeviceController#switchStore	cmt_pickup_point, mch_account, mch_device_binding, mch_entity, mch_role, mch_store
 门店	B端	GET	/biz/geo/estates	/biz/geo/estates			不变		BizGeoController#estates	geo_poi_cache, sys_region
 门店	B端	GET	/biz/geo/estates/counts	/biz/geo/estates/counts			不变		BizGeoController#estateCounts	geo_poi_cache
 门店	B端	POST	/biz/geo/geocode	/biz/geo/geocode			不变		BizGeoController#geocode	
@@ -2978,11 +2989,11 @@
 门店	B端	POST	/biz/merchant/apply	/biz/merchant/apply			不变		BizMerchantController#apply	mch_account, mch_entity, mch_entity_apply, mch_store, notify_message, ops_staff, sys_industry, sys_legal_form, sys_notify_log, sys_setting, usr_account
 门店	B端	GET	/biz/merchant/debt	/biz/merchant/debt			不变		BizMerchantController#debt	mch_account, mch_debt, mch_debt_txn
 门店	B端	POST	/biz/merchant/display-name	/biz/merchant/display-name			不变		BizMerchantController#setDisplayName	mch_account
-门店	B端	GET	/biz/merchant/pay-channel	/biz/merchant/pay-channel			不变		BizMerchantController#payChannels	cmt_pickup_point, mch_account, mch_entity, mch_payment_merchant, mch_store, sys_legal_form, sys_pay_channel, sys_pay_channel_market
-门店	B端	GET	/biz/merchant/pay-service	/biz/merchant/pay-service			不变		BizPayServiceController#status	cmt_pickup_point, mch_account, mch_entity, mch_store
-门店	B端	POST	/biz/merchant/pay-service/apply	/biz/merchant/pay-service/apply			不变		BizPayServiceController#apply	cmt_pickup_point, mch_account, mch_entity, mch_store
+门店	B端	GET	/biz/merchant/pay-channel	/biz/merchant/pay-channel			不变		BizMerchantController#payChannels	cmt_pickup_point, mch_account, mch_entity, mch_payment_merchant, mch_role, mch_store, sys_legal_form, sys_pay_channel, sys_pay_channel_market
+门店	B端	GET	/biz/merchant/pay-service	/biz/merchant/pay-service			不变		BizPayServiceController#status	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+门店	B端	POST	/biz/merchant/pay-service/apply	/biz/merchant/pay-service/apply			不变		BizPayServiceController#apply	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 门店	B端	GET	/biz/merchant/profile	/biz/merchant/profile			不变		BizMerchantController#profile	mch_account, mch_entity, mch_entity_apply, mch_store, usr_account
-门店	B端	POST	/biz/merchant/quick-start	/biz/merchant/quick-start			不变		BizMerchantController#quickStart	cmt_pickup_point, mch_account, mch_entity, mch_entity_plan, mch_store, sys_merchant_plan_def, usr_account
+门店	B端	POST	/biz/merchant/quick-start	/biz/merchant/quick-start			不变		BizMerchantController#quickStart	cmt_pickup_point, mch_account, mch_entity, mch_entity_plan, mch_role, mch_store, sys_merchant_plan_def, usr_account
 门店	B端	GET	/biz/merchant/store-claims/{claimNo}	/biz/merchant/store-claim	claimNo	查询串	按规则推导		BizStoreClaimRecoveryController#get	
 门店	B端	POST	/biz/merchant/store-claims/{claimNo}/resume	/biz/merchant/store-claim/resume	claimNo	body	按规则推导		BizStoreClaimRecoveryController#resume	
 门店	B端	GET	/biz/merchant/store-claims/by-request/{requestNo}	/biz/merchant/store-claims/by-request	requestNo	查询串	按规则推导		BizStoreClaimRecoveryController#byRequest	
@@ -2999,15 +3010,15 @@
 门店	B端	POST	/biz/store	/biz/store			不变		BizMerchantController#saveStore	cmt_community, mch_entity, mch_service_area_cell, mch_store, mch_store_audit, mch_store_service_area, sys_banned_word, sys_region, sys_setting
 门店	B端	POST	/biz/store/announcement	/biz/store/announcement			不变		BizMerchantController#saveAnnouncement	cmt_community, mch_entity, mch_store, mch_store_audit, mch_store_service_area, sys_banned_word, sys_region
 门店	B端	POST	/biz/store/announcement/recent/remove	/biz/store/announcement/recent/remove			不变		BizMerchantController#dropRecentAnnouncement	cmt_community, mch_entity, mch_store, mch_store_audit, mch_store_service_area, sys_region
-门店	B端	GET	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	查询串	07 已定		BizFoundationController#context	cmt_pickup_point, mch_account, mch_entity, mch_store
+门店	B端	GET	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	查询串	07 已定		BizFoundationController#context	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 门店	B端	POST	/biz/store/create	/biz/store/create			不变		BizMerchantController#createStore	mch_account, mch_entity, mch_entity_plan, mch_service_area_cell, mch_store, mch_store_service_area, prd_category, prd_goods, prd_store_category
 门店	B端	POST	/biz/store/{storeNo}/default	/biz/store/default	storeNo	body	07 已定		BizMerchantController#setDefaultStore	mch_entity, mch_store
-门店	B端	GET	/biz/stores/{storeNo}/end-access	/biz/store/end-access	storeNo	查询串	按规则推导		CommerceEndController#status	cmt_pickup_point, mch_account, mch_entity, mch_store
-门店	B端	POST	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	body	按规则推导		CommerceEndController#issue	cmt_pickup_point, mch_account, mch_entity, mch_store
-门店	B端	GET	/biz/stores/{storeNo}/features	/biz/store/features	storeNo	查询串	按规则推导		BizStoreFeatureController#features	cmt_pickup_point, mch_account, mch_entity, mch_store, pay_app, pay_merchant_binding, sys_audit_log
+门店	B端	GET	/biz/stores/{storeNo}/end-access	/biz/store/end-access	storeNo	查询串	按规则推导		CommerceEndController#status	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+门店	B端	POST	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	body	按规则推导		CommerceEndController#issue	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+门店	B端	GET	/biz/stores/{storeNo}/features	/biz/store/features	storeNo	查询串	按规则推导		BizStoreFeatureController#features	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store, pay_app, pay_merchant_binding, sys_audit_log
 门店	B端	GET	/biz/store/list	/biz/store/list			不变		BizMerchantController#storeList	mch_entity, mch_store
-门店	B端	POST	/biz/stores/{storeNo}/mall/offline/upgrade-quotes	/biz/store/mall/offline/upgrade-quotes	storeNo	body	按规则推导		CommerceOfflineBuyerHttpController#upgrade	cmt_pickup_point, mch_account, mch_entity, mch_store
-门店	B端	POST	/biz/stores/{storeNo}/mall/upgrade-quotes	/biz/store/mall/upgrade-quotes	storeNo	body	按规则推导		CommerceBuyerMallHttpController#upgrade	cmt_pickup_point, mch_account, mch_entity, mch_store
+门店	B端	POST	/biz/stores/{storeNo}/mall/offline/upgrade-quotes	/biz/store/mall/offline/upgrade-quotes	storeNo	body	按规则推导		CommerceOfflineBuyerHttpController#upgrade	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+门店	B端	POST	/biz/stores/{storeNo}/mall/upgrade-quotes	/biz/store/mall/upgrade-quotes	storeNo	body	按规则推导		CommerceBuyerMallHttpController#upgrade	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 门店	B端	GET	/biz/store/{storeNo}/offline-sale	/biz/store/offline-sale	storeNo	查询串	按规则推导		BizOfflineSaleController#list	inv_inbound_order, inv_item, inv_item_ref, inv_location, inv_outbound_line, inv_outbound_order, inv_owner, mch_store
 门店	B端	POST	/biz/store/{storeNo}/offline-sale	/biz/store/offline-sale	storeNo	body	按规则推导		BizOfflineSaleController#sell	inv_item, inv_item_ref, inv_ledger, inv_location, inv_outbound_line, inv_outbound_order, inv_outbox, inv_owner, inv_stock_balance, inv_stock_count, inv_stock_count_line, inv_supplier, mch_store
 门店	B端	POST	/biz/store/{storeNo}/offline-sale/{docNo}/revoke	/biz/store/offline-sale/revoke	storeNo、docNo	body	按规则推导		BizOfflineSaleController#revoke	inv_inbound_line, inv_inbound_order, inv_item, inv_ledger, inv_location, inv_outbound_line, inv_outbound_order, inv_outbox, inv_owner, inv_stock_balance, inv_stock_count, inv_stock_count_line, mch_store
@@ -3030,7 +3041,7 @@
 门店	B端	GET	/biz/store/{storeNo}/ship-setting	/biz/store/ship-setting	storeNo	查询串	按规则推导		BizStoreShipController#get	mch_account, mch_store, sys_region
 门店	B端	PUT	/biz/store/{storeNo}/ship-setting	/biz/store/ship-setting	storeNo	body	07 已定		BizStoreShipController#save	mch_account, mch_store, sys_region
 门店	B端	POST	/biz/store/{storeNo}/slug	/biz/store/slug	storeNo	body	07 已定		BizMerchantController#setStoreSlug	mch_entity, mch_store
-门店	B端	POST	/biz/store/{storeNo}/status	/biz/store/status	storeNo	body	07 已定		BizMerchantController#setStoreStatus	mch_entity, mch_store
+门店	B端	POST	/biz/store/{storeNo}/status	/biz/store/status	storeNo	body	07 已定		BizMerchantController#setStoreStatus	mch_entity, mch_entity_plan, mch_store
 门店	B端	GET	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	查询串	按规则推导		BizFoundationController#subscription	
 门店	B端	GET	/biz/stores/mine	/biz/stores/mine			不变		BizEntityController#myStores、BizEntityController#selectableStores	mch_account, mch_entity, mch_store, sys_market
 门店	内部	POST	/internal/ai/v1/stores/list	/internal/ai/v1/stores/list			外部契约，不改		AiDataEndpoint#storesList	mch_store
@@ -3097,7 +3108,7 @@
 门店	运营端	POST	/ops/merchants/{merchantNo}/archive	/ops/merchant/archive	merchantNo	body	07 已定		OpsMerchantAuthController#archiveMerchant	mch_entity, sys_audit_log
 门店	运营端	PUT	/ops/merchants/{merchantNo}/auth-codes	/ops/merchant/auth-codes	merchantNo	body	07 已定		OpsMerchantAuthController#setCodes	mch_entity, prd_category, prd_goods, sys_audit_log, sys_auth_code
 门店	运营端	PUT	/ops/merchants/{merchantNo}/funds-mode	/ops/merchant/funds-mode	merchantNo	body	07 已定		OpsStoreModeController#setFundsMode	mch_entity, mch_entity_apply, mch_payment_merchant, mch_qualification, mch_store_service_area, sys_audit_log, sys_legal_form
-门店	运营端	POST	/ops/merchants/{merchantNo}/status	/ops/merchant/status	merchantNo	body	07 已定		OpsMerchantAuthController#setStatus	mch_entity, mch_entity_apply, mch_payment_merchant, mch_qualification, mch_store_service_area, sys_audit_log
+门店	运营端	POST	/ops/merchants/{merchantNo}/status	/ops/merchant/status	merchantNo	body	07 已定		OpsMerchantAuthController#setStatus	mch_entity, mch_entity_apply, mch_payment_merchant, mch_qualification, mch_store, mch_store_service_area, sys_audit_log
 门店	运营端	GET	/ops/merchants/{merchantNo}/store-modes	/ops/merchant/store-modes	merchantNo	查询串	07 已定		OpsStoreModeController#storeModes	mch_payment_merchant, mch_store
 门店	运营端	POST	/ops/merchants/{merchantNo}/stores	/ops/merchant/stores	merchantNo	body	07 已定		OpsSelfOperatedController#addStore	mch_entity, mch_entity_plan, mch_payment_merchant, mch_store, prd_category, prd_goods, prd_store_category, sys_audit_log
 门店	运营端	POST	/ops/merchants/{merchantNo}/unarchive	/ops/merchant/unarchive	merchantNo	body	07 已定		OpsMerchantAuthController#unarchiveMerchant	mch_entity, sys_audit_log
@@ -3122,8 +3133,10 @@
 门店	运营端	GET	/ops/stores/{storeNo}	/ops/store	storeNo	查询串	07 已定		OpsStoreController#storeDetail	cmt_community, cmt_pickup_point, mch_entity, mch_store, mch_store_service_area, sys_region
 门店	运营端	PUT	/ops/stores/{storeNo}/basics	/ops/store/basics	storeNo	body	07 已定		OpsStoreBasicsController#update	mch_entity, mch_store, sys_audit_log
 门店	运营端	PUT	/ops/stores/{storeNo}/business-mode	/ops/store/business-mode	storeNo	body	07 已定		OpsStoreModeController#setBusinessMode	mch_payment_merchant, mch_store, sys_audit_log
+门店	运营端	POST	/ops/store/business-state	/ops/store/business-state			不变		OpsStoreController#businessState	mch_entity, mch_store, sys_audit_log
 门店	运营端	POST	/ops/stores/{storeNo}/channels/{channel}/lock	/ops/store/channel/lock	storeNo、channel	body	07 已定		OpsStoreController#lockChannel	mch_store, mch_store_fulfillment, sys_audit_log
 门店	运营端	POST	/ops/stores/{storeNo}/channels/{channel}/unlock	/ops/store/channel/unlock	storeNo、channel	body	07 已定		OpsStoreController#unlockChannel	mch_store, mch_store_fulfillment, sys_audit_log
+门店	运营端	POST	/ops/store/close	/ops/store/close			不变		OpsStoreController#close	mch_entity, mch_store, sys_audit_log
 门店	运营端	GET	/ops/stores/{storeNo}/operational-review	/ops/store/operational-review	storeNo	查询串	按规则推导		OpsStoreController#operationalReview	
 门店	运营端	POST	/ops/stores/{storeNo}/operational-review/decide	/ops/store/operational-review/decide	storeNo	body	按规则推导		OpsStoreController#decideOperationalReview	
 门店	运营端	POST	/ops/stores/{storeNo}/operational-review/submit	/ops/store/operational-review/submit	storeNo	body	按规则推导		OpsStoreController#submitOperationalReview	
@@ -3131,8 +3144,8 @@
 门店	运营端	POST	/ops/stores/{merchantNo}/qrcode/reissue	/ops/store/qrcode/reissue	merchantNo	body	07 已定		OpsStoreQrcodeController#reissue	mch_entity, mch_store, sys_audit_log
 门店	运营端	POST	/ops/stores/{storeNo}/restore	/ops/store/restore	storeNo	body	07 已定		OpsStoreController#restore	mch_entity, mch_store, sys_audit_log
 门店	运营端	GET	/ops/stores/{storeNo}/stats	/ops/store/stats	storeNo	查询串	07 已定		OpsStoreStatsController#storeStats	mch_store, ord_after_sale, ord_sub_order
-门店	运营端	GET	/ops/stores/{storeNo}/subscription	/ops/store/subscription	storeNo	查询串	按规则推导		CommerceSourceHttpController#read	cmt_pickup_point, mch_account, mch_entity, mch_store
-门店	运营端	POST	/ops/stores/{storeNo}/subscription/sources/{sourceNo}/revoke	/ops/store/subscription/source/revoke	storeNo、sourceNo	body	按规则推导		CommerceSourceHttpController#revoke	cmt_pickup_point, mch_account, mch_entity, mch_store
+门店	运营端	GET	/ops/stores/{storeNo}/subscription	/ops/store/subscription	storeNo	查询串	按规则推导		CommerceSourceHttpController#read	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+门店	运营端	POST	/ops/stores/{storeNo}/subscription/sources/{sourceNo}/revoke	/ops/store/subscription/source/revoke	storeNo、sourceNo	body	按规则推导		CommerceSourceHttpController#revoke	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 门店	运营端	GET	/ops/stores	/ops/stores			不变		OpsStoreController#stores	mch_entity, mch_store, mch_store_service_area
 门店	运营端	GET	/ops/stores/acquisition	/ops/stores/acquisition			不变		OpsStoreAcquisitionController#acquisition	mch_entity, mch_store, mkt_attribution_log, mkt_store_visit, rvw_review
 门店	运营端	POST	/ops/stores/audits/{auditNo}/decide	/ops/stores/audit/decide	auditNo	body	07 已定		OpsMerchantAuthController#decideStoreAudit	cmt_community, mch_entity, mch_store, mch_store_audit, mch_store_service_area, sys_audit_log, sys_region
@@ -3196,3 +3209,4 @@ AI	内部	POST	/internal/ai/v1/session/verify	/internal/ai/v1/session/verify			�
 系统	运营端	GET	/ops/menu	/ops/menu			不变		OpsPermConfigController#menu	sys_function, sys_function_point, sys_role_member, sys_role_point
 系统	运营端	GET	/ops/scene-channel	/ops/scene-channel			不变		OpsNotifyController#sceneChannels	notify_scene_channel
 系统	运营端	POST	/ops/scene-channel/{scene}/{audience}/{channel}	/ops/scene-channel	scene、audience、channel	body	按规则推导		OpsNotifyController#setSceneChannel	notify_scene_channel, sys_audit_log
+其他	B端	DELETE	/biz/devices/current	/biz/devices/current			不变		BizDeviceController#unbind	cmt_pickup_point, mch_account, mch_device_binding, mch_entity, mch_role, mch_store

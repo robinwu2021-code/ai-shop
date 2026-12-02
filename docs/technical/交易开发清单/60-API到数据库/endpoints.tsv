@@ -73,11 +73,29 @@ B端	GET	/biz/card-product-presets	BizActivityPresetController#products	pmt_pres
 B端	GET	/biz/category/tree	BizGoodsQueryController#categoryTree	prd_category	CategoryMapper.selectList				
 B端	GET	/biz/chain	BizChainController#detail						
 B端	PUT	/biz/chain	BizChainController#edit	sys_audit_log			AuditLogMapper.insert		
+B端	GET	/biz/chain/dispatch-progress	BizChainDispatchController#progress						
+B端	GET	/biz/chain/dispatches	BizChainDispatchController#list						
+B端	POST	/biz/chain/dispatches	BizChainDispatchController#create	sys_audit_log			AuditLogMapper.insert		
+B端	POST	/biz/chain/dispatches/nudge	BizChainDispatchController#nudge						
+B端	POST	/biz/chain/dispatches/preview	BizChainDispatchController#preview	prd_store_sku	StoreSkuMapper.selectList				
+B端	POST	/biz/chain/dispatches/withdraw	BizChainDispatchController#withdraw						
 B端	GET	/biz/chain/entity-candidates	BizChainController#entityCandidates						
+B端	GET	/biz/chain/franchise	BizChainFranchiseController#detail						
+B端	PATCH	/biz/chain/franchise	BizChainFranchiseController#patch						
+B端	POST	/biz/chain/franchise-invitations	BizChainFranchiseController#invite	sys_audit_log			AuditLogMapper.insert		
+B端	GET	/biz/chain/hq-roles	BizChainStoreGroupController#hqRoles						
+B端	GET	/biz/chain/overview	BizChainStoreSideController#overview	ord_sub_order, prd_goods, prd_sku, prd_store_sku	GoodsMapper.selectList, SkuMapper.selectList	SkuMapper.selectWithStock, StoreOrderMapper.selectList, StoreSkuMapper.selectList			
+B端	GET	/biz/chain/peer	BizChainStoreSideController#peer	ord_sub_order, prd_goods, prd_sku, prd_store_sku	GoodsMapper.selectList, SkuMapper.selectList	SkuMapper.selectWithStock, StoreOrderMapper.selectList, StoreSkuMapper.selectList			
+B端	POST	/biz/chain/peer-stock	BizChainStoreSideController#peerStock						
 B端	GET	/biz/chain/settlement-designations	BizChainController#designations						
 B端	POST	/biz/chain/settlement-designations	BizChainController#designate	sys_audit_log			AuditLogMapper.insert		
 B端	POST	/biz/chain/settlement-designations/accept	BizChainController#accept	sys_audit_log			AuditLogMapper.insert		
 B端	POST	/biz/chain/status-changes	BizChainController#status	sys_audit_log			AuditLogMapper.insert		
+B端	GET	/biz/chain/store-dispatch	BizChainStoreSideController#storeDispatch						
+B端	GET	/biz/chain/store-dispatches	BizChainStoreSideController#storeDispatches						
+B端	POST	/biz/chain/store-dispatches/apply	BizChainStoreSideController#apply	sys_audit_log			AuditLogMapper.insert		
+B端	GET	/biz/chain/store-groups	BizChainStoreGroupController#list						
+B端	PUT	/biz/chain/store-groups	BizChainStoreGroupController#replace						
 B端	GET	/biz/chain/stores	BizChainController#stores						
 B端	GET	/biz/chains	BizChainController#list						
 B端	POST	/biz/chains	BizChainController#create	sys_audit_log			AuditLogMapper.insert		
@@ -734,6 +752,8 @@ B端	POST	/biz/store/announcement	BizMerchantController#saveAnnouncement	cmt_com
 B端	POST	/biz/store/announcement/recent/remove	BizMerchantController#dropRecentAnnouncement	cmt_community, mch_entity, mch_store, mch_store_audit, mch_store_service_area, sys_region			CommunityMapper.selectOne, MchEntityMapper.selectOne, MchStoreMapper.selectOne, MchStoreMapper.updateById, RegionMapper.selectList, RegionMapper.selectOne, ServiceAreaMapper.selectList, StoreAuditMapper.selectOne		
 B端	POST	/biz/store/chain-changes	BizChainController#submit	sys_audit_log			AuditLogMapper.insert		
 B端	POST	/biz/store/chain-changes/check	BizChainController#check						
+B端	POST	/biz/store/chain-invitations/accept	BizStoreChainInvitationController#accept	sys_audit_log			AuditLogMapper.insert		
+B端	POST	/biz/store/chain-invitations/decline	BizStoreChainInvitationController#decline	sys_audit_log			AuditLogMapper.insert		
 B端	POST	/biz/store/create	BizMerchantController#createStore	mch_account, mch_entity, mch_entity_plan, mch_service_area_cell, mch_store, mch_store_service_area, prd_category, prd_goods, prd_store_category	CategoryMapper.selectOne, GoodsMapper.selectCount, GoodsMapper.selectList, StoreCategoryMapper.delete, StoreCategoryMapper.insert, StoreCategoryMapper.selectList, StoreCategoryMapper.selectOne, StoreCategoryMapper.update		EntityPlanMapper.selectOne, MchAccountMapper.selectList, MchEntityMapper.selectOne, MchStoreMapper.insert, MchStoreMapper.selectList, MchStoreMapper.selectOne, ServiceAreaCellMapper.insert, ServiceAreaCellMapper.purgeByAreaNos, ServiceAreaMapper.insert, ServiceAreaMapper.selectList	StoreCategorySqlMapper.removedShelf, StoreCategorySqlMapper.revive	
 B端	GET	/biz/store/list	BizMerchantController#storeList	mch_entity, mch_store			MchEntityMapper.selectOne, MchStoreMapper.selectList		
 B端	GET	/biz/store/poster	BizDashboardController#poster	mch_entity, mch_store, prd_catalog_item, prd_goods, prd_sku, prd_store_sku	CatalogItemMapper.selectList, GoodsMapper.selectList, SkuMapper.selectList, SkuMapper.selectOne, StoreSkuMapper.selectList	SkuSqlMapper.defaultAvailable	MchEntityMapper.selectOne, MchEntityMapper.updateById, MchStoreMapper.selectOne, MchStoreMapper.updateById		
