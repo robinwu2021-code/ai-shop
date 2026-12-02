@@ -111,8 +111,8 @@ class NoIdPathAliasFilterTest {
         try (var in = new ClassPathResource(NoIdPathAliasConfiguration.TABLE).getInputStream()) {
             rows = NoIdPathAliasFilter.load(in);
         }
-        // 104 行减去 n_base 路径清扫后已有真处理器的 14 行（TDD-n_base四域落地 §6）
-        assertTrue(rows.size() >= 90, "pocket 要换路径的接口都在表里：" + rows.size());
+        // 下限只防表被截断：已有真处理器的行会陆续删掉（n_base 路径清扫，TDD-n_base四域落地 §6），见下一个测试
+        assertTrue(rows.size() >= 80, "pocket 要换路径的接口都在表里：" + rows.size());
         assertEquals(rows.size(), new NoIdPathAliasFilter(rows, JSON).aliases().size());
         assertThrows(IllegalStateException.class, () -> new NoIdPathAliasFilter(List.of(rows.get(0), rows.get(0)), JSON));
     }
