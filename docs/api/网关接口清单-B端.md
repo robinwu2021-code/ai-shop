@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1272** 个入口：支付 269、零售 627、餐饮 262、服务业 32、库存 45、平台与通用 37。
+共 **1282** 个入口：支付 269、零售 637、餐饮 262、服务业 32、库存 45、平台与通用 37。
 
 ## 支付（269）
 
@@ -383,9 +383,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（627）
+## 零售（637）
 
-网关判权：能提前判 465、只要求登录 153、留给入口判 9。构建：默认构建 559、插件 shop-commerce-integration 68。生产：已入网关 433、未部署 194。
+网关判权：能提前判 465、只要求登录 163、留给入口判 9。构建：默认构建 569、插件 shop-commerce-integration 68。生产：已入网关 433、未部署 204。
 
 ### activities（6）
 
@@ -619,14 +619,23 @@
 | POST | `/biz/entities/{entity}/revision-discards` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizEntityProfileController |
 | POST | `/biz/entities/{entity}/revisions` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizEntityProfileController |
 
-### entity（5）
+### entity（14）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/entity` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityController |
+| POST | `/biz/entity/channel-requests` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityProfileController |
+| GET | `/biz/entity/command` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityProfileController |
+| POST | `/biz/entity/contact` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityProfileController |
+| GET | `/biz/entity/create-result` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityController |
+| GET | `/biz/entity/file/preview` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityProfileController |
+| POST | `/biz/entity/files` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityProfileController |
 | GET | `/biz/entity/payment-merchants` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizManagementController |
+| GET | `/biz/entity/profile-draft` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityProfileController |
 | POST | `/biz/entity/profile-draft` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityProfileController |
+| GET | `/biz/entity/profile-template` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityProfileController |
 | POST | `/biz/entity/review-submissions` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityProfileController |
+| POST | `/biz/entity/revision-discards` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityProfileController |
 | POST | `/biz/entity/revisions` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizEntityProfileController |
 
 ### entity-recognitions（1）
@@ -865,7 +874,7 @@
 | GET | `/biz/members/{memberNo}` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 已入网关 | BizMemberController |
 | PUT | `/biz/members/{memberNo}` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 已入网关 | BizMemberController |
 
-### merchant（13）
+### merchant（14）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -879,6 +888,7 @@
 | GET | `/biz/merchant/store-claims/{claimNo}` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizStoreClaimRecoveryController |
 | POST | `/biz/merchant/store-claims/{claimNo}/resume` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizStoreClaimRecoveryController |
 | GET | `/biz/merchant/store-creation-context` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoreCreationAccessController |
+| GET | `/biz/merchant/store-opening` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizMerchantController |
 | POST | `/biz/merchant/store-openings` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizMerchantController |
 | GET | `/biz/merchant/store-openings/{requestNo}` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizMerchantController |
 | GET | `/biz/merchant/store-setup` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizFoundationController |

@@ -12,7 +12,7 @@
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
 统计：**56 个权限码 × 6 个角色 × 555 个受控功能点**
-（另有 0 个登录即可、48 个「任一权限即可」）。
+（另有 0 个登录即可、57 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
 > 不在这份生成物里 —— 但它们能勾的权限点就是本表第一列（少一个 `biz:store:admin`）。
@@ -1389,8 +1389,16 @@
 - `/biz/entities/{}/revisions`　
 - `/biz/entity`　一张证照的详情与门店
 - `/biz/entity-recognitions`　
+- `/biz/entity/channel-requests`　
+- `/biz/entity/command`　
+- `/biz/entity/contact`　
+- `/biz/entity/create-result`　
+- `/biz/entity/file/preview`　
+- `/biz/entity/files`　
 - `/biz/entity/profile-draft`　
+- `/biz/entity/profile-template`　
 - `/biz/entity/review-submissions`　
+- `/biz/entity/revision-discards`　
 - `/biz/entity/revisions`　
 - `/biz/example`　
 - `/biz/example/after`　
@@ -1401,6 +1409,7 @@
 - `/biz/feedback`　提交问题回报（回报号即工单号）
 - `/biz/feedback/mine`　我的回报（最近 50 条，带客服回复）
 - `/biz/merchant/store-creation-context`　
+- `/biz/merchant/store-opening`　
 - `/biz/merchant/store-openings`　
 - `/biz/merchant/store-openings/{}`　
 - `/biz/merchant/store-setup`　
