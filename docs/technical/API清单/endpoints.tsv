@@ -2266,9 +2266,9 @@
 规格与类目	B端	GET	/biz/spu-std	/biz/spu-std			不变	W02、W03	BizGoodsQueryController#spuStd	prd_category, prd_goods, prd_standard_goods
 规格与类目	B端	GET	/biz/store-spec-dims	/biz/store-spec-dims			不变		BizSpecDimController#dimsByStore	prd_category, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_category
 规格与类目	B端	GET	/biz/store/categories	/biz/store/categories			不变		BizMerchantController#storeCategories	mch_entity, mch_store, prd_category, prd_goods, prd_store_category
-规格与类目	B端	GET	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	查询串	07 已定	C07、H05、H05b、H09、J01、J02、J03、J04、J05、J06、J07、J08、J09、J10、J11、J13、M08、O01、O04、Q01、Q02、Q03、Q05、SYS-SNAPSHOT、T09、W00、W01、W02、W03、W05、W06、W07、Z02	BizMerchantController#legacyStoreCategories	prd_category, prd_goods, prd_store_category
+规格与类目	B端	GET	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	查询串	已上线（新路径处理器）	C07、H05、H05b、H09、J01、J02、J03、J04、J05、J06、J07、J08、J09、J10、J11、J13、M08、O01、O04、Q01、Q02、Q03、Q05、SYS-SNAPSHOT、T09、W00、W01、W02、W03、W05、W06、W07、Z02	BizMerchantController#legacyStoreCategories	prd_category, prd_goods, prd_store_category
 规格与类目	B端	POST	/biz/store/categories	/biz/store/categories			不变		BizMerchantController#saveStoreCategories	mch_entity, mch_store, prd_category, prd_goods, prd_store_category
-规格与类目	B端	POST	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	body	07 已定	W06	BizMerchantController#legacySaveStoreCategories	mch_entity, mch_store, prd_category, prd_goods, prd_store_category
+规格与类目	B端	POST	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	body	已上线（新路径处理器）	W06	BizMerchantController#legacySaveStoreCategories	mch_entity, mch_store, prd_category, prd_goods, prd_store_category
 规格与类目	内部	POST	/internal/opskit/introspect	/internal/opskit/introspect			外部契约，不改		OpsKitIntrospectEndpoint#introspect	
 规格与类目	内部	POST	/internal/product/catalog/spec-values/batch	/internal/product/catalog/spec-values/batch			外部契约，不改		InternalSpecValueCatalogEndpoint#lookupBatch	prd_spec_dim, prd_spec_value
 规格与类目	内部	POST	/internal/trade/industry-amendment/amend	/internal/trade/industry-amendment/amend			外部契约，不改		InternalIndustryOrderAmendmentEndpoint#amend	mch_entity, mch_store, ord_after_sale, ord_industry_order_source, ord_item, ord_order, ord_points_refund_binding, ord_print_fact, ord_sub_order, sys_outbox
@@ -2774,7 +2774,7 @@
 消息通知	运营端	POST	/ops/push-tasks	/ops/push-tasks			不变		OpsPushTaskController#create	notify_push_task, notify_push_token, sys_audit_log
 消息通知	运营端	GET	/ops/push-tasks/estimate	/ops/push-tasks/estimate			不变		OpsPushTaskController#estimate	notify_push_token
 消息通知	运营端	GET	/ops/stream	/ops/stream			不变		OpsStreamController#stream	notify_message
-评价与客服	B端	POST	/biz/entities/{entity}/review-submissions	/biz/entity/review-submissions	entityNo	body	07 已定	H01f	BizEntityProfileController#legacySubmit	
+评价与客服	B端	POST	/biz/entities/{entity}/review-submissions	/biz/entity/review-submissions	entity	body	已上线（新路径处理器）	H01f	BizEntityProfileController#legacySubmit	
 评价与客服	B端	POST	/biz/entity/review-submissions	/biz/entity/review-submissions			不变		BizEntityProfileController#submit	
 评价与客服	B端	POST	/biz/feedback	/biz/feedback			不变		BizFeedbackController#submit	mch_account, mch_entity, mch_store, notify_message, notify_ticket, ops_staff, sys_function_point, sys_market, sys_role, sys_role_point
 评价与客服	B端	GET	/biz/feedback/mine	/biz/feedback/mine			不变		BizFeedbackController#mine	notify_ticket
@@ -2905,17 +2905,17 @@
 套餐与计划	运营端	PUT	/ops/plan-defs/{planCode}	/ops/plan-def	planCode	body	按规则推导		OpsMerchantPlanController#saveDef	mch_entity_plan, sys_audit_log, sys_merchant_plan_def
 套餐与计划	运营端	GET	/ops/plan-defs	/ops/plan-defs			不变		OpsMerchantPlanController#defs	mch_entity_plan, sys_merchant_plan_def
 员工与角色	B端	POST	/biz/role	/biz/role			不变		BizStaffController#updateRole	mch_role, mch_store, sys_audit_log
-员工与角色	B端	POST	/biz/role/{roleCode}	/biz/role	roleCode	body	07 已定	U04、U05	BizStaffController#legacyUpdateRole	mch_role, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/role/{roleCode}	/biz/role	roleCode	body	已上线（新路径处理器）	U04、U05	BizStaffController#legacyUpdateRole	mch_role, mch_store, sys_audit_log
 员工与角色	B端	GET	/biz/role-perms	/biz/role-perms			不变		BizStaffController#rolePerms	sys_function, sys_function_point
 员工与角色	B端	POST	/biz/role/delete	/biz/role/delete			不变		BizStaffController#deleteRole	mch_role, mch_store, sys_audit_log
-员工与角色	B端	POST	/biz/role/{roleCode}/delete	/biz/role/delete	roleCode	body	07 已定	U05	BizStaffController#legacyDeleteRole	mch_role, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/role/{roleCode}/delete	/biz/role/delete	roleCode	body	已上线（新路径处理器）	U05	BizStaffController#legacyDeleteRole	mch_role, mch_store, sys_audit_log
 员工与角色	B端	GET	/biz/roles	/biz/roles			不变	U01、U04	BizStaffController#roles	mch_role, mch_store
 员工与角色	B端	POST	/biz/roles	/biz/roles			不变	U04、U05	BizStaffController#createRole	mch_role, sys_audit_log
 员工与角色	B端	GET	/biz/space/entities	/biz/space/entities			不变		BizManagementController#entities	
 员工与角色	B端	DELETE	/biz/space/grant	/biz/space/grant			不变		BizManagementController#revoke	sys_audit_log
-员工与角色	B端	GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	/biz/space/grant-command	managementNo、action	查询串	07 已定		BizManagementController#legacyGrantResult	
+员工与角色	B端	GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	/biz/space/grant-command	managementNo、action	查询串	已上线（新路径处理器）		BizManagementController#legacyGrantResult	
 员工与角色	B端	GET	/biz/space/grant-command	/biz/space/grant-command			不变		BizManagementController#grantResult	
-员工与角色	B端	GET	/biz/management/spaces/{managementNo}/grant-options	/biz/space/grant-options	managementNo	查询串	07 已定		BizManagementController#legacyGrantOptions	
+员工与角色	B端	GET	/biz/management/spaces/{managementNo}/grant-options	/biz/space/grant-options	managementNo	查询串	已上线（新路径处理器）		BizManagementController#legacyGrantOptions	
 员工与角色	B端	GET	/biz/space/grant-options	/biz/space/grant-options			不变		BizManagementController#grantOptions	
 员工与角色	B端	POST	/biz/space/grants	/biz/space/grants			不变		BizManagementController#grant	sys_audit_log
 员工与角色	B端	GET	/biz/space/recipients	/biz/space/recipients			不变		BizManagementController#recipients	
@@ -2927,9 +2927,9 @@
 员工与角色	B端	POST	/biz/staff/login	/biz/staff/login			不变		BizStaffController#updateStaffLogin	
 员工与角色	B端	GET	/biz/staff/logs	/biz/staff/logs			不变	U06	BizStaffController#staffLogs	mch_account, mch_store, sys_audit_log
 员工与角色	B端	POST	/biz/staff/status	/biz/staff/status			不变		BizStaffController#setStaffStatus	mch_account, mch_store, sys_audit_log
-员工与角色	B端	POST	/biz/staff/{mchAccountNo}/status	/biz/staff/status	mchAccountNo	body	07 已定	U02	BizStaffController#legacySetStaffStatus	mch_account, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/staff/{mchAccountNo}/status	/biz/staff/status	mchAccountNo	body	已上线（新路径处理器）	U02	BizStaffController#legacySetStaffStatus	mch_account, mch_store, sys_audit_log
 员工与角色	B端	POST	/biz/staff/store	/biz/staff/store			不变		BizStaffController#grantStore	mch_account, mch_role, mch_store, sys_audit_log
-员工与角色	B端	POST	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	body	07 已定	U02、U03	BizStaffController#legacyGrantStore	mch_account, mch_role, mch_store, sys_audit_log
+员工与角色	B端	POST	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	body	已上线（新路径处理器）	U02、U03	BizStaffController#legacyGrantStore	mch_account, mch_role, mch_store, sys_audit_log
 员工与角色	B端	GET	/biz/store/staff-roster	/biz/store/staff-roster			不变	H01、H01b、H04、H04p、SYS-ROSTER、U02、U03、W00、Z02	BizStoreSyncController#staffRoster	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 员工与角色	运营端	GET	/ops/merchant/staff	/ops/merchant/staff			不变		OpsMerchantStaffController#staff	mch_account, mch_store
 员工与角色	运营端	POST	/ops/perm/function/move	/ops/perm/function/move			不变		OpsPermConfigController#moveFunction	sys_audit_log, sys_function
@@ -2959,45 +2959,45 @@
 主体	B端	POST	/biz/app/operating-entities	/biz/app/operating-entities			不变		BizAppOperatingEntityController#create	
 主体	B端	GET	/biz/app/operating-entities/context	/biz/app/operating-entities/context			不变		BizAppOperatingEntityController#context	
 主体	B端	GET	/biz/app/operating-entities/create-result	/biz/app/operating-entities/create-result			不变		BizAppOperatingEntityController#result	
-主体	B端	GET	/biz/app/operating-entities/create-results/{key}	/biz/app/operating-entities/create-result	requestNo	查询串	07 已定		BizAppOperatingEntityController#legacyResult	
-主体	B端	GET	/biz/app/operating-entities/{id}	/biz/app/operating-entity	id	查询串	07 已定		BizAppOperatingEntityController#legacyDetail	
+主体	B端	GET	/biz/app/operating-entities/create-results/{key}	/biz/app/operating-entities/create-result	key	查询串	已上线（新路径处理器）		BizAppOperatingEntityController#legacyResult	
+主体	B端	GET	/biz/app/operating-entities/{id}	/biz/app/operating-entity	id	查询串	已上线（新路径处理器）		BizAppOperatingEntityController#legacyDetail	
 主体	B端	GET	/biz/app/operating-entity	/biz/app/operating-entity			不变		BizAppOperatingEntityController#detail	
 主体	B端	GET	/biz/entities	/biz/entities			不变	H01f、Y04、Y06	BizEntityController#myEntities	mch_account, mch_entity, mch_entity_apply, mch_qualification, mch_store, sys_market
 主体	B端	POST	/biz/entities	/biz/entities			不变	H01f	BizEntityController#create	mch_account, mch_entity, mch_entity_apply, mch_entity_plan, mch_qualification, mch_store, sys_legal_form, sys_market, sys_merchant_plan_def
-主体	B端	GET	/biz/entities/create-results/{requestNo}	/biz/entities/create-result	requestNo	查询串	按规则推导	H01f	BizEntityController#legacyCreateResult	
 主体	B端	GET	/biz/entity	/biz/entity			不变		BizEntityController#detail	mch_account, mch_entity, mch_entity_apply, mch_qualification, mch_store, sys_market
 主体	B端	POST	/biz/entity-recognitions	/biz/entity-recognitions			不变		BizEntityRecognitionController#beforeCreate	
+主体	B端	POST	/biz/entities/{entity}/channel-requests	/biz/entity/channel-requests	entity	body	已上线（新路径处理器）		BizEntityProfileController#legacyAddChannels	
 主体	B端	POST	/biz/entity/channel-requests	/biz/entity/channel-requests			不变		BizEntityProfileController#addChannels	
-主体	B端	POST	/biz/entities/{entity}/channel-requests	/biz/entity/channel-requests/update	entity	body	按规则推导（避撞名）		BizEntityProfileController#legacyAddChannels	
+主体	B端	GET	/biz/entities/{entity}/commands/{request}	/biz/entity/command	entity、request	查询串	已上线（新路径处理器）	H01f	BizEntityProfileController#legacyResult	
 主体	B端	GET	/biz/entity/command	/biz/entity/command			不变		BizEntityProfileController#result	
-主体	B端	GET	/biz/entities/{entity}/commands/{request}	/biz/entity/command/detail	entity、request	查询串	按规则推导（避撞名）	H01f	BizEntityProfileController#legacyResult	
+主体	B端	POST	/biz/entities/{entity}/contact	/biz/entity/contact	entity	body	已上线（新路径处理器）		BizEntityProfileController#legacyContact	
 主体	B端	POST	/biz/entity/contact	/biz/entity/contact			不变		BizEntityProfileController#contact	
-主体	B端	POST	/biz/entities/{entity}/contact	/biz/entity/contact/update	entity	body	按规则推导（避撞名）		BizEntityProfileController#legacyContact	
+主体	B端	GET	/biz/entities/create-results/{requestNo}	/biz/entity/create-result	requestNo	查询串	已上线（新路径处理器）	H01f	BizEntityController#legacyCreateResult	
 主体	B端	GET	/biz/entity/create-result	/biz/entity/create-result			不变		BizEntityController#createResult	
+主体	B端	GET	/biz/entities/{entity}/files/{file}/preview	/biz/entity/file/preview	entity、file	查询串	已上线（新路径处理器）		BizEntityProfileController#legacyPreview	
 主体	B端	GET	/biz/entity/file/preview	/biz/entity/file/preview			不变		BizEntityProfileController#preview	
-主体	B端	GET	/biz/entities/{entity}/files/{file}/preview	/biz/entity/file/preview/detail	entity、file	查询串	按规则推导（避撞名）		BizEntityProfileController#legacyPreview	
+主体	B端	POST	/biz/entities/{entity}/files	/biz/entity/files	entity	body	已上线（新路径处理器）	H01f	BizEntityProfileController#legacyUpload	
 主体	B端	POST	/biz/entity/files	/biz/entity/files			不变		BizEntityProfileController#upload	
-主体	B端	POST	/biz/entities/{entity}/files	/biz/entity/files/update	entity	body	按规则推导（避撞名）	H01f	BizEntityProfileController#legacyUpload	
 主体	B端	GET	/biz/entity/payment-merchants	/biz/entity/payment-merchants			不变		BizManagementController#merchants	
+主体	B端	GET	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entity	查询串	已上线（新路径处理器）	H01f	BizEntityProfileController#legacyRead	
 主体	B端	GET	/biz/entity/profile-draft	/biz/entity/profile-draft			不变		BizEntityProfileController#read	
-主体	B端	POST	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entityNo	body	07 已定	H01f	BizEntityProfileController#legacySave	
+主体	B端	POST	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entity	body	已上线（新路径处理器）	H01f	BizEntityProfileController#legacySave	
 主体	B端	POST	/biz/entity/profile-draft	/biz/entity/profile-draft			不变		BizEntityProfileController#save	
-主体	B端	GET	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft/detail	entity	查询串	按规则推导（避撞名）	H01f	BizEntityProfileController#legacyRead	
+主体	B端	GET	/biz/entities/{entity}/profile-template	/biz/entity/profile-template	entity	查询串	已上线（新路径处理器）	H01f	BizEntityProfileController#legacyTemplate	
 主体	B端	GET	/biz/entity/profile-template	/biz/entity/profile-template			不变		BizEntityProfileController#template	
-主体	B端	GET	/biz/entities/{entity}/profile-template	/biz/entity/profile-template/detail	entity	查询串	按规则推导（避撞名）	H01f	BizEntityProfileController#legacyTemplate	
 主体	B端	POST	/biz/entities/{entity}/recognitions	/biz/entity/recognitions	entity	body	按规则推导		BizEntityRecognitionController#uploaded	
+主体	B端	POST	/biz/entities/{entity}/revision-discards	/biz/entity/revision-discards	entity	body	已上线（新路径处理器）		BizEntityProfileController#legacyDiscardRevision	
 主体	B端	POST	/biz/entity/revision-discards	/biz/entity/revision-discards			不变		BizEntityProfileController#discardRevision	
-主体	B端	POST	/biz/entities/{entity}/revision-discards	/biz/entity/revision-discards/update	entity	body	按规则推导（避撞名）		BizEntityProfileController#legacyDiscardRevision	
-主体	B端	POST	/biz/entities/{entity}/revisions	/biz/entity/revisions	entityNo	body	07 已定		BizEntityProfileController#legacyRevise	
+主体	B端	POST	/biz/entities/{entity}/revisions	/biz/entity/revisions	entity	body	已上线（新路径处理器）		BizEntityProfileController#legacyRevise	
 主体	B端	POST	/biz/entity/revisions	/biz/entity/revisions			不变		BizEntityProfileController#revise	
 主体	B端	POST	/biz/merchant/onboarding	/biz/merchant/onboarding			不变		BizMerchantOnboardingController#submit	cmt_pickup_point, mch_account, mch_entity, mch_entity_apply, mch_role, mch_store, notify_message, ops_staff, sys_audit_log, sys_industry, sys_legal_form, sys_market, sys_notify_log, sys_pay_channel, sys_pay_channel_market, sys_setting
 主体	B端	GET	/biz/qualifications	/biz/qualifications			不变		BizMerchantController#qualifications	mch_account, mch_qualification, prd_category
 主体	B端	POST	/biz/qualifications/recognize	/biz/qualifications/recognize			不变		BizCertController#recognize	
 主体	B端	POST	/biz/qualifications/save	/biz/qualifications/save			不变		BizMerchantController#saveQualification	mch_account, mch_entity, mch_qualification
 主体	B端	POST	/biz/store/entity	/biz/store/entity			不变		BizStoreEntityController#claim	
-主体	B端	POST	/biz/store/{storeNo}/entity	/biz/store/entity	storeNo	body	07 已定		BizStoreEntityController#legacyClaim	
+主体	B端	POST	/biz/store/{storeNo}/entity	/biz/store/entity	storeNo	body	已上线（新路径处理器）		BizStoreEntityController#legacyClaim	
 主体	B端	GET	/biz/store/entity/relink-check	/biz/store/entity/relink-check			不变		BizStoreEntityController#check	
-主体	B端	GET	/biz/store/{storeNo}/entity/relink-check	/biz/store/entity/relink-check	storeNo	查询串	07 已定		BizStoreEntityController#legacyCheck	
+主体	B端	GET	/biz/store/{storeNo}/entity/relink-check	/biz/store/entity/relink-check	storeNo	查询串	已上线（新路径处理器）		BizStoreEntityController#legacyCheck	
 主体	内部	POST	/internal/customer-identity/resolve-claim-reference	/internal/customer-identity/resolve-claim-reference			外部契约，不改		InternalCustomerIdentityController#resolveClaimReference	mbr_identity_ticket, mch_account, mch_entity, mch_grant, mch_group, mch_role, mch_role_point, mch_store, usr_account
 主体	内部	POST	/internal/customer-identity/resolve-counter-reference	/internal/customer-identity/resolve-counter-reference			外部契约，不改		InternalCustomerIdentityController#resolveCounterReference	mch_account, mch_entity, mch_grant, mch_group, mch_role, mch_role_point, mch_store, usr_account, usr_person
 主体	内部	POST	/internal/customer-identity/resolve-reference	/internal/customer-identity/resolve-reference			外部契约，不改		InternalCustomerIdentityController#resolve	mbr_identity_ticket, mch_entity, mch_store, usr_account, usr_person
@@ -3050,7 +3050,7 @@
 门店	B端	GET	/biz/merchant/store-claims/by-request/{requestNo}	/biz/merchant/store-claims/by-request	requestNo	查询串	按规则推导		BizStoreClaimRecoveryController#byRequest	
 门店	B端	GET	/biz/merchant/store-creation-context	/biz/merchant/store-creation-context			不变	H01f	BizStoreCreationAccessController#access	mch_account, mch_entity, mch_entity_plan, mch_store, ord_sub_order, sys_market, sys_merchant_plan_def
 门店	B端	GET	/biz/merchant/store-opening	/biz/merchant/store-opening			不变		BizMerchantController#openingResult	
-门店	B端	GET	/biz/merchant/store-openings/{requestNo}	/biz/merchant/store-opening/detail	requestNo	查询串	按规则推导（避撞名）	Y03	BizMerchantController#legacyOpeningResult	
+门店	B端	GET	/biz/merchant/store-openings/{requestNo}	/biz/merchant/store-opening	requestNo	查询串	已上线（新路径处理器）	Y03	BizMerchantController#legacyOpeningResult	
 门店	B端	POST	/biz/merchant/store-openings	/biz/merchant/store-openings			不变	Y03	BizMerchantController#openStore	mch_account, mch_entity, mch_entity_plan, mch_service_area_cell, mch_store, mch_store_service_area, ord_sub_order, prd_category, prd_goods, prd_store_category, sys_market, sys_merchant_plan_def
 门店	B端	GET	/biz/merchant/store-setup	/biz/merchant/store-setup			不变	Y03	BizFoundationController#storeSetup	usr_account
 门店	B端	GET	/biz/regions	/biz/regions			不变		BizRegionController#children	sys_region
@@ -3063,7 +3063,7 @@
 门店	B端	POST	/biz/store/announcement	/biz/store/announcement			不变		BizMerchantController#saveAnnouncement	cmt_community, mch_entity, mch_store, mch_store_audit, mch_store_service_area, sys_banned_word, sys_region
 门店	B端	POST	/biz/store/announcement/recent/remove	/biz/store/announcement/recent/remove			不变		BizMerchantController#dropRecentAnnouncement	cmt_community, mch_entity, mch_store, mch_store_audit, mch_store_service_area, sys_region
 门店	B端	GET	/biz/store/context	/biz/store/context			不变		BizFoundationController#context	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
-门店	B端	GET	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	查询串	07 已定	B02、B03、B05、H00a、H01f、H02、H02d、H03、H04、H04p、L01、L02、OpeningPlanRoute、SYS-SESSION、Y02	BizFoundationController#legacyContext	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
+门店	B端	GET	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	查询串	已上线（新路径处理器）	B02、B03、B05、H00a、H01f、H02、H02d、H03、H04、H04p、L01、L02、OpeningPlanRoute、SYS-SESSION、Y02	BizFoundationController#legacyContext	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store
 门店	B端	POST	/biz/store/create	/biz/store/create			不变		BizMerchantController#createStore	mch_account, mch_entity, mch_entity_plan, mch_service_area_cell, mch_store, mch_store_service_area, prd_category, prd_goods, prd_store_category
 门店	B端	POST	/biz/store/default	/biz/store/default			不变		BizMerchantController#setDefaultStore	mch_entity, mch_store
 门店	B端	GET	/biz/stores/{storeNo}/end-access	/biz/store/end-access	storeNo	查询串	按规则推导		CommerceEndController#status	cmt_pickup_point, mch_account, mch_entity, mch_role, mch_store

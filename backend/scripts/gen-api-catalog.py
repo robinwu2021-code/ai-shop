@@ -34,6 +34,8 @@ POCKET = os.path.abspath(os.path.join(ROOT, '..', 'pocket', 'android/app/src/deb
 OUT = os.path.join(ROOT, 'docs/technical/API清单')
 # 已上线的新路径：网关别名表（TDD-pocket接口路径对齐），每行「方法 新路径 现有端点模板」
 ALIASES = os.path.join(ROOT, 'backend/shop-gateway/src/main/resources/gateway/biz-noid-aliases.tsv')
+# 旧路径 legacyXxx ↔ 同控制器 xxx 的无编号新路径（「已上线」开头，pocket页面.tsv 才会标「是·后端已上线」）
+PAIRED = '已上线（新路径处理器）'
 
 # 自家前端用的前缀才改路径；其余是外部契约
 OWN_PREFIXES = ('/biz/', '/ops/', '/mp/', '/common/')
@@ -214,14 +216,36 @@ def build():
         for e in a['_eps']:
             e['pocket'] = sorted(set(e['pocket']) | set(a.get('resources') or []))
 
+    # 路径清理后旧路径单留在 legacyXxx 方法里，与同一控制器的 xxx（挂无编号新路径）成对：
+    # 旧路径的新路径就是那条已上线的真处理器，不再按规则推导（否则与它撞名、被加 /detail、/update）。
+    handler_paths = collections.defaultdict(list)
+    for e in eps:
+        if '{' not in e['路径']:
+            for c in e['ctl']:
+                handler_paths[(e['方法'], c)].append(e['路径'])
+
+    def legacy_pair(e):
+        for c in e['ctl']:
+            cls, _, meth = c.partition('#')
+            if meth.startswith('legacy') and len(meth) > len('legacy'):
+                base = meth[len('legacy'):]
+                hit = handler_paths.get((e['方法'], f'{cls}#{base[:1].lower()}{base[1:]}'), [])
+                if len(hit) == 1:
+                    return hit[0]
+        return None
+
     for e in eps:
         e['模块'] = module_of(e['路径'])
         key = (e['方法'], norm(e['路径']))
+        paired = legacy_pair(e) if '{' in e['路径'] else None
         if not own(e['路径']):
             e['新路径'], e['参数'], e['来源'] = e['路径'], [], '外部契约，不改'
         elif key in aliases:
             e['新路径'], e['参数'] = aliases[key]
             e['来源'] = '已上线（网关别名）'
+        elif paired:
+            e['新路径'], e['参数'] = paired, re.findall(r'\{(\w+)}', e['路径'])
+            e['来源'] = PAIRED
         elif key in fixed:
             e['新路径'], e['参数'] = fixed[key]
             e['来源'] = '07 已定'
@@ -243,7 +267,8 @@ def build():
             # 保留原本就没有编号的那条，其余加后缀
             keep = [g for g in group if g['路径'] == p] or [group[0]]
             for g in group:
-                if g is keep[0] or not own(g['路径']) or g['来源'] == '07 已定' and keep[0]['来源'] != '07 已定':
+                if g is keep[0] or not own(g['路径']) or g['来源'] == PAIRED \
+                        or g['来源'] == '07 已定' and keep[0]['来源'] != '07 已定':
                     continue
                 if g['路径'].startswith('/biz/management/') and not p.startswith('/biz/space/'):
                     g['新路径'] = '/biz/space/' + p[len('/biz/'):]
@@ -254,7 +279,7 @@ def build():
         return hit
     renamed = resolve()
     renamed += resolve()
-    dup = collections.Counter((e['方法'], e['新路径']) for e in eps)
+    dup = collections.Counter((e['方法'], e['新路径']) for e in eps if e['来源'] != PAIRED)
     collisions = sorted(k for k, n in dup.items() if n > 1)
 
     # pocket 页面 → 接口

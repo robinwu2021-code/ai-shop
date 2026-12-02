@@ -20,15 +20,15 @@
 |---|---:|
 | 端点 | 3268 |
 | 路径要改 | 1101 |
-| 其中沿用 n_base 07 已定 | 17 |
-| 其中按规则推导 | 995 |
-| 推导后撞名、已加后缀 | 32 |
-| 仍撞名（要人工定） | 17 |
+| 其中沿用 n_base 07 已定 | 1 |
+| 其中按规则推导 | 985 |
+| 推导后撞名、已加后缀 | 23 |
+| 仍撞名（要人工定） | 1 |
 | 外部契约不改 | 1076 |
 | pocket 在调的接口 | 222（221 个后端有，1 个后端没有） |
 | pocket 已关联接口的页面 | 137 |
 | pocket 要换路径的接口 | 100 |
-| 其中后端新路径已上线（旧路径留作别名） | 84 |
+| 其中后端新路径已上线（旧路径留作别名） | 99 |
 
 ## 按模块
 
@@ -84,20 +84,4 @@
 
 | 方法 | 新路径 | 现路径 |
 |---|---|---|
-| GET | `/biz/app/operating-entities/create-result` | `/biz/app/operating-entities/create-result`<br>`/biz/app/operating-entities/create-results/{key}` |
-| GET | `/biz/app/operating-entity` | `/biz/app/operating-entities/{id}`<br>`/biz/app/operating-entity` |
-| GET | `/biz/space/grant-command` | `/biz/management/spaces/{managementNo}/grant-commands/{action}`<br>`/biz/space/grant-command` |
-| GET | `/biz/space/grant-options` | `/biz/management/spaces/{managementNo}/grant-options`<br>`/biz/space/grant-options` |
-| GET | `/biz/store/categories` | `/biz/store/categories`<br>`/biz/store/{storeNo}/categories` |
-| GET | `/biz/store/context` | `/biz/store/context`<br>`/biz/stores/{storeNo}/context` |
-| GET | `/biz/store/entity/relink-check` | `/biz/store/entity/relink-check`<br>`/biz/store/{storeNo}/entity/relink-check` |
 | GET | `/ops/customers/operating-entity` | `/ops/customers/operating-entities/{id}`<br>`/ops/customers/operating-entity` |
-| POST | `/biz/entity/profile-draft` | `/biz/entities/{entity}/profile-draft`<br>`/biz/entity/profile-draft` |
-| POST | `/biz/entity/review-submissions` | `/biz/entities/{entity}/review-submissions`<br>`/biz/entity/review-submissions` |
-| POST | `/biz/entity/revisions` | `/biz/entities/{entity}/revisions`<br>`/biz/entity/revisions` |
-| POST | `/biz/role` | `/biz/role`<br>`/biz/role/{roleCode}` |
-| POST | `/biz/role/delete` | `/biz/role/delete`<br>`/biz/role/{roleCode}/delete` |
-| POST | `/biz/staff/status` | `/biz/staff/status`<br>`/biz/staff/{mchAccountNo}/status` |
-| POST | `/biz/staff/store` | `/biz/staff/store`<br>`/biz/staff/{mchAccountNo}/store` |
-| POST | `/biz/store/categories` | `/biz/store/categories`<br>`/biz/store/{storeNo}/categories` |
-| POST | `/biz/store/entity` | `/biz/store/entity`<br>`/biz/store/{storeNo}/entity` |

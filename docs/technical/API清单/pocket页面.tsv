@@ -11,7 +11,7 @@ B02	服務中	GET	/biz/members/:no	/biz/members/{memberNo}	/biz/member	memberNo	
 B02	服務中	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
 B02	服務中	GET	/biz/personnel	/biz/personnel	/biz/personnel		预约与排班	否
 B02	服務中	GET	/biz/resources	/biz/resources	/biz/resources		预约与排班	否
-B02	服務中	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+B02	服務中	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 B02	服務中	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 B02	服務中	GET	/biz/x/beauty/appointments	/biz/x/beauty/appointments	/biz/x/beauty/appointments		美业	否
 B02	服務中	GET	/biz/x/beauty/appointments/:no	/biz/x/beauty/appointments/{appointmentNo}	/biz/x/beauty/appointment	appointmentNo	美业	是·后端已上线
@@ -22,7 +22,7 @@ B03	服務單詳情	GET	/biz/members/:no	/biz/members/{memberNo}	/biz/member	mem
 B03	服務單詳情	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
 B03	服務單詳情	GET	/biz/personnel	/biz/personnel	/biz/personnel		预约与排班	否
 B03	服務單詳情	GET	/biz/resources	/biz/resources	/biz/resources		预约与排班	否
-B03	服務單詳情	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+B03	服務單詳情	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 B03	服務單詳情	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 B03	服務單詳情	GET	/biz/x/beauty/appointments	/biz/x/beauty/appointments	/biz/x/beauty/appointments		美业	否
 B03	服務單詳情	GET	/biz/x/beauty/appointments/:no	/biz/x/beauty/appointments/{appointmentNo}	/biz/x/beauty/appointment	appointmentNo	美业	是·后端已上线
@@ -47,7 +47,7 @@ B05	結帳	GET	/biz/members/:no	/biz/members/{memberNo}	/biz/member	memberNo	会
 B05	結帳	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
 B05	結帳	GET	/biz/personnel	/biz/personnel	/biz/personnel		预约与排班	否
 B05	結帳	GET	/biz/resources	/biz/resources	/biz/resources		预约与排班	否
-B05	結帳	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+B05	結帳	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 B05	結帳	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 B05	結帳	GET	/biz/x/beauty/appointments	/biz/x/beauty/appointments	/biz/x/beauty/appointments		美业	否
 B05	結帳	GET	/biz/x/beauty/appointments/:no	/biz/x/beauty/appointments/{appointmentNo}	/biz/x/beauty/appointment	appointmentNo	美业	是·后端已上线
@@ -145,7 +145,7 @@ C07	查價與庫存	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inv
 C07	查價與庫存	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 C07	查價與庫存	GET	/biz/personnel	/biz/personnel	/biz/personnel		预约与排班	否
 C07	查價與庫存	GET	/biz/resources	/biz/resources	/biz/resources		预约与排班	否
-C07	查價與庫存	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+C07	查價與庫存	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 C07	查價與庫存	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 C07	查價與庫存	GET	/biz/x/beauty/appointments	/biz/x/beauty/appointments	/biz/x/beauty/appointments		美业	否
 C07	查價與庫存	GET	/biz/x/beauty/appointments/:no	/biz/x/beauty/appointments/{appointmentNo}	/biz/x/beauty/appointment	appointmentNo	美业	是·后端已上线
@@ -159,7 +159,7 @@ E04	刷卡批次	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders
 E05	日結	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 E05	日結	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
 H00a	啟動與版本檢查	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
-H00a	啟動與版本檢查	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+H00a	啟動與版本檢查	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 H00a	啟動與版本檢查	GET	/biz/stores/:storeNo/features	/biz/stores/{storeNo}/features	/biz/store/features	storeNo	门店	是·后端已上线
 H00a	啟動與版本檢查	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 H00a	啟動與版本檢查	GET	/common/app/version	/common/app/version	/common/app/version		系统	否
@@ -173,26 +173,26 @@ H01e	忘記密碼	POST	/biz/auth/email-otp/send	/biz/auth/email-otp/send	/biz/au
 H01e	忘記密碼	POST	/biz/auth/identities	/biz/auth/identities	/biz/auth/identities		登录与身分	否
 H01e	忘記密碼	POST	/biz/auth/otp/send	/biz/auth/otp/send	/biz/auth/otp/send		登录与身分	否
 H01f	選擇門店	GET	/biz/entities	/biz/entities	/biz/entities		主体	否
-H01f	選擇門店	GET	/biz/entities/:entity/commands/:request	/biz/entities/{entity}/commands/{request}	/biz/entity/command/detail	entity、request	主体	是
-H01f	選擇門店	GET	/biz/entities/:entity/profile-draft	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft/detail	entity	主体	是
-H01f	選擇門店	GET	/biz/entities/:entity/profile-template	/biz/entities/{entity}/profile-template	/biz/entity/profile-template/detail	entity	主体	是
-H01f	選擇門店	GET	/biz/entities/create-results/:requestNo	/biz/entities/create-results/{requestNo}	/biz/entities/create-result	requestNo	主体	是
+H01f	選擇門店	GET	/biz/entities/:entity/commands/:request	/biz/entities/{entity}/commands/{request}	/biz/entity/command	entity、request	主体	是·后端已上线
+H01f	選擇門店	GET	/biz/entities/:entity/profile-draft	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entity	主体	是·后端已上线
+H01f	選擇門店	GET	/biz/entities/:entity/profile-template	/biz/entities/{entity}/profile-template	/biz/entity/profile-template	entity	主体	是·后端已上线
+H01f	選擇門店	GET	/biz/entities/create-results/:requestNo	/biz/entities/create-results/{requestNo}	/biz/entity/create-result	requestNo	主体	是·后端已上线
 H01f	選擇門店	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
 H01f	選擇門店	GET	/biz/merchant/store-creation-context	/biz/merchant/store-creation-context	/biz/merchant/store-creation-context		门店	否
-H01f	選擇門店	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+H01f	選擇門店	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 H01f	選擇門店	GET	/biz/stores/:storeNo/features	/biz/stores/{storeNo}/features	/biz/store/features	storeNo	门店	是·后端已上线
 H01f	選擇門店	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 H01f	選擇門店	POST	/biz/entities	/biz/entities	/biz/entities		主体	否
-H01f	選擇門店	POST	/biz/entities/:entity/files	/biz/entities/{entity}/files	/biz/entity/files/update	entity	主体	是
-H01f	選擇門店	POST	/biz/entities/:entity/profile-draft	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entityNo	主体	是
-H01f	選擇門店	POST	/biz/entities/:entity/review-submissions	/biz/entities/{entity}/review-submissions	/biz/entity/review-submissions	entityNo	评价与客服	是
+H01f	選擇門店	POST	/biz/entities/:entity/files	/biz/entities/{entity}/files	/biz/entity/files	entity	主体	是·后端已上线
+H01f	選擇門店	POST	/biz/entities/:entity/profile-draft	/biz/entities/{entity}/profile-draft	/biz/entity/profile-draft	entity	主体	是·后端已上线
+H01f	選擇門店	POST	/biz/entities/:entity/review-submissions	/biz/entities/{entity}/review-submissions	/biz/entity/review-submissions	entity	评价与客服	是·后端已上线
 H01g	滑塊驗證	POST	/biz/auth/captcha/challenge	/biz/auth/captcha/challenge	/biz/auth/captcha/challenge		登录与身分	否
 H01g	滑塊驗證	POST	/biz/auth/captcha/verify	/biz/auth/captcha/verify	/biz/auth/captcha/verify		登录与身分	否
 H01i	員工設定密碼	POST	/biz/auth/email-otp/send	/biz/auth/email-otp/send	/biz/auth/email-otp/send		登录与身分	否
 H01i	員工設定密碼	POST	/biz/auth/identities	/biz/auth/identities	/biz/auth/identities		登录与身分	否
 H01i	員工設定密碼	POST	/biz/auth/otp/send	/biz/auth/otp/send	/biz/auth/otp/send		登录与身分	否
 H02	輸入 PIN	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
-H02	輸入 PIN	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+H02	輸入 PIN	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 H02	輸入 PIN	GET	/biz/stores/:storeNo/features	/biz/stores/{storeNo}/features	/biz/store/features	storeNo	门店	是·后端已上线
 H02	輸入 PIN	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 H02	輸入 PIN	POST	/biz/auth/pos-pin/verify	/biz/auth/pos-pin/verify	/biz/auth/pos-pin/verify		登录与身分	否
@@ -201,11 +201,11 @@ H02b	忘記 PIN	POST	/biz/auth/pos-pin/recovery/challenges	/biz/auth/pos-pin/rec
 H02b	忘記 PIN	POST	/biz/auth/pos-pin/recovery/challenges/:id/verify	/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	/biz/auth/pos-pin/recovery/challenge/verify	challengeId	登录与身分	是·后端已上线
 H02b	忘記 PIN	PUT	/biz/auth/pos-pin/recovery	/biz/auth/pos-pin/recovery	/biz/auth/pos-pin/recovery		登录与身分	否
 H02d	設定新 PIN	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
-H02d	設定新 PIN	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+H02d	設定新 PIN	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 H02d	設定新 PIN	GET	/biz/stores/:storeNo/features	/biz/stores/{storeNo}/features	/biz/store/features	storeNo	门店	是·后端已上线
 H02d	設定新 PIN	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 H03	開班	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
-H03	開班	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+H03	開班	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 H03	開班	GET	/biz/stores/:storeNo/features	/biz/stores/{storeNo}/features	/biz/store/features	storeNo	门店	是·后端已上线
 H03	開班	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 H04	門店	GET	/biz/activities	/biz/activities	/biz/activities		营销活动	否
@@ -226,7 +226,7 @@ H04	門店	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/pa
 H04	門店	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
 H04	門店	GET	/biz/store/plan-status	/biz/store/plan-status	/biz/store/plan-status		套餐与计划	否
 H04	門店	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
-H04	門店	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+H04	門店	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 H04	門店	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 H04	門店	GET	/biz/stores/:storeNo/subscription	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	门店	是·后端已上线
 H04	門店	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
@@ -249,7 +249,7 @@ H04p	純收款門店	GET	/biz/payment/offline-records	/biz/payment/offline-recor
 H04p	純收款門店	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
 H04p	純收款門店	GET	/biz/store/plan-status	/biz/store/plan-status	/biz/store/plan-status		套餐与计划	否
 H04p	純收款門店	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
-H04p	純收款門店	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+H04p	純收款門店	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 H04p	純收款門店	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 H04p	純收款門店	GET	/biz/stores/:storeNo/subscription	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	门店	是·后端已上线
 H04p	純收款門店	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
@@ -261,7 +261,7 @@ H05	收銀・掃碼	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inv
 H05	收銀・掃碼	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 H05	收銀・掃碼	GET	/biz/personnel	/biz/personnel	/biz/personnel		预约与排班	否
 H05	收銀・掃碼	GET	/biz/resources	/biz/resources	/biz/resources		预约与排班	否
-H05	收銀・掃碼	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+H05	收銀・掃碼	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 H05	收銀・掃碼	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 H05	收銀・掃碼	GET	/biz/x/beauty/appointments	/biz/x/beauty/appointments	/biz/x/beauty/appointments		美业	否
 H05	收銀・掃碼	GET	/biz/x/beauty/appointments/:no	/biz/x/beauty/appointments/{appointmentNo}	/biz/x/beauty/appointment	appointmentNo	美业	是·后端已上线
@@ -275,7 +275,7 @@ H05b	收銀・輸入金額	GET	/biz/inventory/balances	/biz/inventory/balances	/
 H05b	收銀・輸入金額	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 H05b	收銀・輸入金額	GET	/biz/personnel	/biz/personnel	/biz/personnel		预约与排班	否
 H05b	收銀・輸入金額	GET	/biz/resources	/biz/resources	/biz/resources		预约与排班	否
-H05b	收銀・輸入金額	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+H05b	收銀・輸入金額	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 H05b	收銀・輸入金額	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 H05b	收銀・輸入金額	GET	/biz/x/beauty/appointments	/biz/x/beauty/appointments	/biz/x/beauty/appointments		美业	否
 H05b	收銀・輸入金額	GET	/biz/x/beauty/appointments/:no	/biz/x/beauty/appointments/{appointmentNo}	/biz/x/beauty/appointment	appointmentNo	美业	是·后端已上线
@@ -296,7 +296,7 @@ H09	現金	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与�
 H09	現金	GET	/biz/order/:no/full	/biz/order/{subOrderNo}/full	/biz/order/full	subOrderNo	订单	是·后端已上线
 H09	現金	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 H09	現金	GET	/biz/store-orders/:no	/biz/store-orders/{orderNo}	/biz/store-order	orderNo	订单	是·后端已上线
-H09	現金	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+H09	現金	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 H09	現金	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 H09	現金	POST	/biz/goods/:no/store-stock	/biz/goods/{goodsNo}/store-stock	/biz/goods/store-stock	goodsNo	库存	是·后端已上线
 H09	現金	POST	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
@@ -408,14 +408,14 @@ I08	發票通道	POST	/biz/invoice-channel-applications/:no/revisions	/biz/invoi
 J01	庫存	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
 J01	庫存	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 J01	庫存	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J01	庫存	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J01	庫存	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J01	庫存	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J01	庫存	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 J01	庫存	PUT	/biz/inventory/safety-stock	/biz/inventory/safety-stock	/biz/inventory/safety-stock		库存	否
 J02	庫存調整	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
 J02	庫存調整	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 J02	庫存調整	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J02	庫存調整	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J02	庫存調整	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J02	庫存調整	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J02	庫存調整	POST	/biz/inventory/adjust	/biz/inventory/adjust	/biz/inventory/adjust		库存	否
 J02	庫存調整	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
@@ -429,7 +429,7 @@ J03	進貨收貨	GET	/biz/inventory/pickable	/biz/inventory/pickable	/biz/invent
 J03	進貨收貨	GET	/biz/inventory/suppliers	/biz/inventory/suppliers	/biz/inventory/suppliers		库存	否
 J03	進貨收貨	GET	/biz/inventory/transfers/:no	/biz/inventory/transfers/{no}	/biz/inventory/transfer	transferNo	库存	是·后端已上线
 J03	進貨收貨	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J03	進貨收貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J03	進貨收貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J03	進貨收貨	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J03	進貨收貨	POST	/biz/inventory/counts	/biz/inventory/counts	/biz/inventory/counts		库存	否
 J03	進貨收貨	POST	/biz/inventory/counts/:no/:command	/biz/inventory/counts/{no}/post	/biz/inventory/count/post	countNo	库存	是·后端已上线
@@ -456,7 +456,7 @@ J04	收貨	GET	/biz/inventory/pickable	/biz/inventory/pickable	/biz/inventory/pi
 J04	收貨	GET	/biz/inventory/suppliers	/biz/inventory/suppliers	/biz/inventory/suppliers		库存	否
 J04	收貨	GET	/biz/inventory/transfers/:no	/biz/inventory/transfers/{no}	/biz/inventory/transfer	transferNo	库存	是·后端已上线
 J04	收貨	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J04	收貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J04	收貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J04	收貨	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J04	收貨	POST	/biz/inventory/counts	/biz/inventory/counts	/biz/inventory/counts		库存	否
 J04	收貨	POST	/biz/inventory/counts/:no/:command	/biz/inventory/counts/{no}/post	/biz/inventory/count/post	countNo	库存	是·后端已上线
@@ -483,7 +483,7 @@ J05	盤點單	GET	/biz/inventory/pickable	/biz/inventory/pickable	/biz/inventory
 J05	盤點單	GET	/biz/inventory/suppliers	/biz/inventory/suppliers	/biz/inventory/suppliers		库存	否
 J05	盤點單	GET	/biz/inventory/transfers/:no	/biz/inventory/transfers/{no}	/biz/inventory/transfer	transferNo	库存	是·后端已上线
 J05	盤點單	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J05	盤點單	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J05	盤點單	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J05	盤點單	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J05	盤點單	POST	/biz/inventory/counts	/biz/inventory/counts	/biz/inventory/counts		库存	否
 J05	盤點單	POST	/biz/inventory/counts/:no/:command	/biz/inventory/counts/{no}/post	/biz/inventory/count/post	countNo	库存	是·后端已上线
@@ -503,7 +503,7 @@ J05	盤點單	PUT	/biz/inventory/counts/:no/lines	/biz/inventory/counts/{no}/lin
 J06	效期管理	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
 J06	效期管理	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 J06	效期管理	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J06	效期管理	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J06	效期管理	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J06	效期管理	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J06	效期管理	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 J07	調撥	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
@@ -516,7 +516,7 @@ J07	調撥	GET	/biz/inventory/pickable	/biz/inventory/pickable	/biz/inventory/pi
 J07	調撥	GET	/biz/inventory/suppliers	/biz/inventory/suppliers	/biz/inventory/suppliers		库存	否
 J07	調撥	GET	/biz/inventory/transfers/:no	/biz/inventory/transfers/{no}	/biz/inventory/transfer	transferNo	库存	是·后端已上线
 J07	調撥	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J07	調撥	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J07	調撥	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J07	調撥	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J07	調撥	POST	/biz/inventory/counts	/biz/inventory/counts	/biz/inventory/counts		库存	否
 J07	調撥	POST	/biz/inventory/counts/:no/:command	/biz/inventory/counts/{no}/post	/biz/inventory/count/post	countNo	库存	是·后端已上线
@@ -543,7 +543,7 @@ J08	調撥單	GET	/biz/inventory/pickable	/biz/inventory/pickable	/biz/inventory
 J08	調撥單	GET	/biz/inventory/suppliers	/biz/inventory/suppliers	/biz/inventory/suppliers		库存	否
 J08	調撥單	GET	/biz/inventory/transfers/:no	/biz/inventory/transfers/{no}	/biz/inventory/transfer	transferNo	库存	是·后端已上线
 J08	調撥單	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J08	調撥單	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J08	調撥單	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J08	調撥單	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J08	調撥單	POST	/biz/inventory/counts	/biz/inventory/counts	/biz/inventory/counts		库存	否
 J08	調撥單	POST	/biz/inventory/counts/:no/:command	/biz/inventory/counts/{no}/post	/biz/inventory/count/post	countNo	库存	是·后端已上线
@@ -570,7 +570,7 @@ J09	退貨給供應商	GET	/biz/inventory/pickable	/biz/inventory/pickable	/biz/
 J09	退貨給供應商	GET	/biz/inventory/suppliers	/biz/inventory/suppliers	/biz/inventory/suppliers		库存	否
 J09	退貨給供應商	GET	/biz/inventory/transfers/:no	/biz/inventory/transfers/{no}	/biz/inventory/transfer	transferNo	库存	是·后端已上线
 J09	退貨給供應商	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J09	退貨給供應商	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J09	退貨給供應商	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J09	退貨給供應商	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J09	退貨給供應商	POST	/biz/inventory/counts	/biz/inventory/counts	/biz/inventory/counts		库存	否
 J09	退貨給供應商	POST	/biz/inventory/counts/:no/:command	/biz/inventory/counts/{no}/post	/biz/inventory/count/post	countNo	库存	是·后端已上线
@@ -590,13 +590,13 @@ J09	退貨給供應商	PUT	/biz/inventory/counts/:no/lines	/biz/inventory/counts
 J10	庫存同步設定	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
 J10	庫存同步設定	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 J10	庫存同步設定	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J10	庫存同步設定	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J10	庫存同步設定	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J10	庫存同步設定	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J10	庫存同步設定	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 J11	同步紀錄與對帳	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
 J11	同步紀錄與對帳	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 J11	同步紀錄與對帳	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J11	同步紀錄與對帳	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J11	同步紀錄與對帳	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J11	同步紀錄與對帳	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J11	同步紀錄與對帳	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 J12	庫存報表	GET	/biz/inventory/report/monthly	/biz/inventory/report/monthly	/biz/inventory/report/monthly		库存	否
@@ -606,20 +606,20 @@ J12	庫存報表	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/en
 J13	申請調貨	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
 J13	申請調貨	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 J13	申請調貨	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-J13	申請調貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+J13	申請調貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 J13	申請調貨	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 J13	申請調貨	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 L01	方案	GET	/biz/business-types/:typeCode/feature-matrix	/biz/business-types/{typeCode}/feature-matrix	/biz/business-type/feature-matrix	typeCode	规格与类目	是·后端已上线
 L01	方案	GET	/biz/business-types/:typeCode/plans	/biz/business-types/{typeCode}/plans	/biz/business-type/plans	typeCode	规格与类目	是·后端已上线
 L01	方案	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
 L01	方案	GET	/biz/store/plan-status	/biz/store/plan-status	/biz/store/plan-status		套餐与计划	否
-L01	方案	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+L01	方案	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 L01	方案	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 L01	方案	GET	/biz/stores/:storeNo/subscription	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	门店	是·后端已上线
 L01	方案	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 L02	比較方案	GET	/biz/business-types/:typeCode/feature-matrix	/biz/business-types/{typeCode}/feature-matrix	/biz/business-type/feature-matrix	typeCode	规格与类目	是·后端已上线
 L02	比較方案	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
-L02	比較方案	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+L02	比較方案	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 L02	比較方案	GET	/biz/stores/:storeNo/subscription	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	门店	是·后端已上线
 L02	比較方案	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 L03	平台商城	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
@@ -637,7 +637,7 @@ M08	離線資料	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/invent
 M08	離線資料	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 M08	離線資料	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 M08	離線資料	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
-M08	離線資料	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+M08	離線資料	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 M08	離線資料	GET	/biz/store/snapshots/beauty-products	/biz/store/snapshots/beauty-products	/biz/store/snapshots/beauty-products		门店	否
 M08	離線資料	GET	/biz/store/snapshots/beauty-services	/biz/store/snapshots/beauty-services	/biz/store/snapshots/beauty-services		门店	否
 M08	離線資料	GET	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu		门店	否
@@ -651,7 +651,7 @@ O01	無單據退貨	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		�
 O01	無單據退貨	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 O01	無單據退貨	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
 O01	無單據退貨	GET	/biz/payment/orders/:no	/biz/payment/orders/{payOrderNo}	/biz/payment/order	payOrderNo	收款支付	是·后端已上线
-O01	無單據退貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+O01	無單據退貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 O01	無單據退貨	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 O01	無單據退貨	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 O03	退款單	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
@@ -662,11 +662,11 @@ O04	換貨	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/ba
 O04	換貨	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 O04	換貨	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 O04	換貨	GET	/biz/payment/orders/:no	/biz/payment/orders/{payOrderNo}	/biz/payment/order	payOrderNo	收款支付	是·后端已上线
-O04	換貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+O04	換貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 O04	換貨	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 O04	換貨	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 OpeningPlanRoute	（路由，未標頁面編號）	GET	/biz/business-types/:typeCode/plans	/biz/business-types/{typeCode}/plans	/biz/business-type/plans	typeCode	规格与类目	是·后端已上线
-OpeningPlanRoute	（路由，未標頁面編號）	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+OpeningPlanRoute	（路由，未標頁面編號）	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 P01	退款狀態查詢	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 P01	退款狀態查詢	GET	/biz/payment/orders/:no	/biz/payment/orders/{payOrderNo}	/biz/payment/order	payOrderNo	收款支付	是·后端已上线
 P01	退款狀態查詢	POST	/biz/payment/offline-records/:no/refund	/biz/payment/offline-records/{recordNo}/refund	/biz/payment/offline-record/refund	recordNo	售后退款	是·后端已上线
@@ -679,7 +679,7 @@ Q01	營業報表	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/invent
 Q01	營業報表	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 Q01	營業報表	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 Q01	營業報表	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
-Q01	營業報表	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+Q01	營業報表	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 Q01	營業報表	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 Q01	營業報表	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 Q02	商品排行	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
@@ -687,7 +687,7 @@ Q02	商品排行	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/invent
 Q02	商品排行	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 Q02	商品排行	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 Q02	商品排行	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
-Q02	商品排行	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+Q02	商品排行	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 Q02	商品排行	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 Q02	商品排行	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 Q03	退款與折扣	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
@@ -695,7 +695,7 @@ Q03	退款與折扣	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inv
 Q03	退款與折扣	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 Q03	退款與折扣	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 Q03	退款與折扣	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
-Q03	退款與折扣	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+Q03	退款與折扣	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 Q03	退款與折扣	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 Q03	退款與折扣	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 Q05	收款報表	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
@@ -703,7 +703,7 @@ Q05	收款報表	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/invent
 Q05	收款報表	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 Q05	收款報表	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 Q05	收款報表	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
-Q05	收款報表	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+Q05	收款報表	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 Q05	收款報表	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 Q05	收款報表	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 S01	自動鎖屏	POST	/biz/auth/pos-pin/verify	/biz/auth/pos-pin/verify	/biz/auth/pos-pin/verify		登录与身分	否
@@ -722,7 +722,7 @@ SYS-OTHER	未歸屬（沒有頁面或系統資源追到）	POST	/biz/print/simul
 SYS-OTHER	未歸屬（沒有頁面或系統資源追到）	POST	/biz/store-orders/:no/cancel	/biz/store-orders/{orderNo}/cancel	/biz/store-order/cancel	orderNo	订单	是·后端已上线
 SYS-OTHER	未歸屬（沒有頁面或系統資源追到）	PUT	/biz/invoice-setup/profile	/biz/invoice-setup/profile	/biz/invoice-setup/profile		发票	否
 SYS-ROSTER	員工清單與 PIN 資料刷新	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
-SYS-SESSION	登入後的門店上下文與行業端頭	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+SYS-SESSION	登入後的門店上下文與行業端頭	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 SYS-SESSION	登入後的門店上下文與行業端頭	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 SYS-SESSION	登入後的門店上下文與行業端頭	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
@@ -730,7 +730,7 @@ SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/
 SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
-SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/store/snapshots/beauty-products	/biz/store/snapshots/beauty-products	/biz/store/snapshots/beauty-products		门店	否
 SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/store/snapshots/beauty-services	/biz/store/snapshots/beauty-services	/biz/store/snapshots/beauty-services		门店	否
 SYS-SNAPSHOT	離線快照下載（商品、會員、訂單、美業）	GET	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu	/biz/store/snapshots/dine-menu		门店	否
@@ -817,7 +817,7 @@ T09	團購取貨	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
 T09	團購取貨	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 T09	團購取貨	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 T09	團購取貨	GET	/biz/pickup/orders	/biz/pickup/orders	/biz/pickup/orders		履约与物流	否
-T09	團購取貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+T09	團購取貨	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 T09	團購取貨	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 T09	團購取貨	POST	/biz/pickup/verify	/biz/pickup/verify	/biz/pickup/verify		履约与物流	否
 T09	團購取貨	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
@@ -829,19 +829,19 @@ U01	員工與權限	GET	/biz/roles	/biz/roles	/biz/roles		员工与角色	否
 U01	員工與權限	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
 U02	員工詳情	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
 U02	員工詳情	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
-U02	員工詳情	POST	/biz/staff/:no/status	/biz/staff/{mchAccountNo}/status	/biz/staff/status	mchAccountNo	员工与角色	是
-U02	員工詳情	POST	/biz/staff/:no/store	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	员工与角色	是
+U02	員工詳情	POST	/biz/staff/:no/status	/biz/staff/{mchAccountNo}/status	/biz/staff/status	mchAccountNo	员工与角色	是·后端已上线
+U02	員工詳情	POST	/biz/staff/:no/store	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	员工与角色	是·后端已上线
 U03	新增員工	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
 U03	新增員工	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 U03	新增員工	POST	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
-U03	新增員工	POST	/biz/staff/:no/store	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	员工与角色	是
+U03	新增員工	POST	/biz/staff/:no/store	/biz/staff/{mchAccountNo}/store	/biz/staff/store	mchAccountNo	员工与角色	是·后端已上线
 U04	角色與權限	GET	/biz/roles	/biz/roles	/biz/roles		员工与角色	否
 U04	角色與權限	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
-U04	角色與權限	POST	/biz/role/:code	/biz/role/{roleCode}	/biz/role	roleCode	员工与角色	是
+U04	角色與權限	POST	/biz/role/:code	/biz/role/{roleCode}	/biz/role	roleCode	员工与角色	是·后端已上线
 U04	角色與權限	POST	/biz/roles	/biz/roles	/biz/roles		员工与角色	否
 U05	角色權限設定	GET	/biz/staff	/biz/staff	/biz/staff		员工与角色	否
-U05	角色權限設定	POST	/biz/role/:code	/biz/role/{roleCode}	/biz/role	roleCode	员工与角色	是
-U05	角色權限設定	POST	/biz/role/:code/delete	/biz/role/{roleCode}/delete	/biz/role/delete	roleCode	员工与角色	是
+U05	角色權限設定	POST	/biz/role/:code	/biz/role/{roleCode}	/biz/role	roleCode	员工与角色	是·后端已上线
+U05	角色權限設定	POST	/biz/role/:code/delete	/biz/role/{roleCode}/delete	/biz/role/delete	roleCode	员工与角色	是·后端已上线
 U05	角色權限設定	POST	/biz/roles	/biz/roles	/biz/roles		员工与角色	否
 U06	授權與操作紀錄	GET	/biz/staff/logs	/biz/staff/logs	/biz/staff/logs		员工与角色	否
 V01	會員列表	GET	/biz/member-segments	/biz/member-segments	/biz/member-segments		会员	否
@@ -920,7 +920,7 @@ W00	商品	GET	/biz/message/unread-count	/biz/message/unread-count	/biz/message/
 W00	商品	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 W00	商品	GET	/biz/payment/offline-records	/biz/payment/offline-records	/biz/payment/offline-records		收款支付	否
 W00	商品	GET	/biz/payment/orders	/biz/payment/orders	/biz/payment/orders		收款支付	否
-W00	商品	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+W00	商品	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 W00	商品	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 W00	商品	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 W00	商品	GET	/biz/stores/:storeNo/subscription	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	门店	是·后端已上线
@@ -929,7 +929,7 @@ W00	商品	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sess
 W01	商品管理	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
 W01	商品管理	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 W01	商品管理	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-W01	商品管理	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+W01	商品管理	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 W01	商品管理	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 W01	商品管理	POST	/biz/goods/:no/store-price	/biz/goods/{goodsNo}/store-price	/biz/goods/store-price	goodsNo	商品	是·后端已上线
 W01	商品管理	POST	/biz/goods/:no/toggle	/biz/goods/{goodsNo}/toggle	/biz/goods/toggle	goodsNo	商品	是·后端已上线
@@ -941,7 +941,7 @@ W02	編輯商品	GET	/biz/goods/:no/skus/:sku/pricing-policy	/biz/goods/{goodsNo
 W02	編輯商品	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 W02	編輯商品	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 W02	編輯商品	GET	/biz/spu-std	/biz/spu-std	/biz/spu-std		规格与类目	否
-W02	編輯商品	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+W02	編輯商品	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 W02	編輯商品	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 W02	編輯商品	POST	/biz/goods/:no/submit	/biz/goods/{goodsNo}/submit	/biz/goods/submit	goodsNo	商品	是·后端已上线
 W02	編輯商品	POST	/biz/goods/save	/biz/goods/save	/biz/goods/save		商品	否
@@ -954,7 +954,7 @@ W03	新增商品	GET	/biz/goods/:no/skus/:sku/pricing-policy	/biz/goods/{goodsNo
 W03	新增商品	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 W03	新增商品	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
 W03	新增商品	GET	/biz/spu-std	/biz/spu-std	/biz/spu-std		规格与类目	否
-W03	新增商品	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+W03	新增商品	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 W03	新增商品	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 W03	新增商品	POST	/biz/goods/:no/submit	/biz/goods/{goodsNo}/submit	/biz/goods/submit	goodsNo	商品	是·后端已上线
 W03	新增商品	POST	/biz/goods/save	/biz/goods/save	/biz/goods/save		商品	否
@@ -963,21 +963,21 @@ W03	新增商品	PUT	/biz/goods/:no/skus/:sku/pricing-policy	/biz/goods/{goodsNo
 W05	價籤列印	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
 W05	價籤列印	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 W05	價籤列印	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-W05	價籤列印	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+W05	價籤列印	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 W05	價籤列印	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 W05	價籤列印	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 W06	商品分類	GET	/biz/category/tree	/biz/category/tree	/biz/category/tree		规格与类目	否
 W06	商品分類	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
 W06	商品分類	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 W06	商品分類	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-W06	商品分類	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+W06	商品分類	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 W06	商品分類	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
-W06	商品分類	POST	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+W06	商品分類	POST	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 W06	商品分類	POST	/biz/stores/:storeNo/end-sessions	/biz/stores/{storeNo}/end-sessions	/biz/store/end-sessions	storeNo	门店	是·后端已上线
 W07	規格管理	GET	/biz/goods	/biz/goods	/biz/goods		商品	否
 W07	規格管理	GET	/biz/inventory/balances	/biz/inventory/balances	/biz/inventory/balances		库存	否
 W07	規格管理	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-W07	規格管理	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+W07	規格管理	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 W07	規格管理	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 W07	規格管理	POST	/biz/my-spec-dims/:no/archive	/biz/my-spec-dims/{dimNo}/archive	/biz/my-spec-dim/archive	dimNo	规格与类目	是·后端已上线
 W07	規格管理	POST	/biz/my-spec-dims/:no/rename	/biz/my-spec-dims/{dimNo}/rename	/biz/my-spec-dim/rename	dimNo	规格与类目	是·后端已上线
@@ -988,11 +988,11 @@ Y01	門店管理	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/p
 Y01	門店管理	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 Y02	門店詳情	GET	/biz/business-types/:typeCode/feature-matrix	/biz/business-types/{typeCode}/feature-matrix	/biz/business-type/feature-matrix	typeCode	规格与类目	是·后端已上线
 Y02	門店詳情	GET	/biz/store/plan-status	/biz/store/plan-status	/biz/store/plan-status		套餐与计划	否
-Y02	門店詳情	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是
+Y02	門店詳情	GET	/biz/stores/:storeNo/context	/biz/stores/{storeNo}/context	/biz/store/context	storeNo	门店	是·后端已上线
 Y02	門店詳情	GET	/biz/stores/:storeNo/subscription	/biz/stores/{storeNo}/subscription	/biz/store/subscription	storeNo	门店	是·后端已上线
 Y03	新增門店	GET	/biz/business-types	/biz/business-types	/biz/business-types		规格与类目	否
 Y03	新增門店	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
-Y03	新增門店	GET	/biz/merchant/store-openings/:requestNo	/biz/merchant/store-openings/{requestNo}	/biz/merchant/store-opening/detail	requestNo	门店	是
+Y03	新增門店	GET	/biz/merchant/store-openings/:requestNo	/biz/merchant/store-openings/{requestNo}	/biz/merchant/store-opening	requestNo	门店	是·后端已上线
 Y03	新增門店	GET	/biz/merchant/store-setup	/biz/merchant/store-setup	/biz/merchant/store-setup		门店	否
 Y03	新增門店	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否
 Y03	新增門店	POST	/biz/merchant/store-openings	/biz/merchant/store-openings	/biz/merchant/store-openings		门店	否
@@ -1017,7 +1017,7 @@ Z02	門店概況	GET	/biz/invoice-setup/ranges	/biz/invoice-setup/ranges	/biz/in
 Z02	門店概況	GET	/biz/invoice-setup/store-settings	/biz/invoice-setup/store-settings	/biz/invoice-setup/store-settings		发票	否
 Z02	門店概況	GET	/biz/merchant/payment	/biz/merchant/payment	/biz/merchant/payment		收款支付	否
 Z02	門店概況	GET	/biz/my-spec-dims	/biz/my-spec-dims	/biz/my-spec-dims		规格与类目	否
-Z02	門店概況	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是
+Z02	門店概況	GET	/biz/store/:storeNo/categories	/biz/store/{storeNo}/categories	/biz/store/categories	storeNo	规格与类目	是·后端已上线
 Z02	門店概況	GET	/biz/store/staff-roster	/biz/store/staff-roster	/biz/store/staff-roster		员工与角色	否
 Z02	門店概況	GET	/biz/stores/:storeNo/entitlements	/biz/stores/{storeNo}/entitlements	/biz/store/entitlements	storeNo	权益与卡	是·后端已上线
 Z02	門店概況	GET	/biz/stores/mine	/biz/stores/mine	/biz/stores/mine		门店	否

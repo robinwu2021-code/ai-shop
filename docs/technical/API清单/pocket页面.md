@@ -25,7 +25,7 @@
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
@@ -41,7 +41,7 @@
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
@@ -76,7 +76,7 @@
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
@@ -244,7 +244,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
@@ -278,7 +278,7 @@
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/features` | `/biz/store/features` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | GET | `/common/app/version` | `/common/app/version` |  | 系统 | 否 |
@@ -317,19 +317,19 @@
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/entities` | `/biz/entities` |  | 主体 | 否 |
-| GET | `/biz/entities/:entity/commands/:request` | `/biz/entity/command/detail` | entity、request | 主体 | 是 |
-| GET | `/biz/entities/:entity/profile-draft` | `/biz/entity/profile-draft/detail` | entity | 主体 | 是 |
-| GET | `/biz/entities/:entity/profile-template` | `/biz/entity/profile-template/detail` | entity | 主体 | 是 |
-| GET | `/biz/entities/create-results/:requestNo` | `/biz/entities/create-result` | requestNo | 主体 | 是 |
+| GET | `/biz/entities/:entity/commands/:request` | `/biz/entity/command` | entity、request | 主体 | 是·后端已上线 |
+| GET | `/biz/entities/:entity/profile-draft` | `/biz/entity/profile-draft` | entity | 主体 | 是·后端已上线 |
+| GET | `/biz/entities/:entity/profile-template` | `/biz/entity/profile-template` | entity | 主体 | 是·后端已上线 |
+| GET | `/biz/entities/create-results/:requestNo` | `/biz/entity/create-result` | requestNo | 主体 | 是·后端已上线 |
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/merchant/store-creation-context` | `/biz/merchant/store-creation-context` |  | 门店 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/features` | `/biz/store/features` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | POST | `/biz/entities` | `/biz/entities` |  | 主体 | 否 |
-| POST | `/biz/entities/:entity/files` | `/biz/entity/files/update` | entity | 主体 | 是 |
-| POST | `/biz/entities/:entity/profile-draft` | `/biz/entity/profile-draft` | entityNo | 主体 | 是 |
-| POST | `/biz/entities/:entity/review-submissions` | `/biz/entity/review-submissions` | entityNo | 评价与客服 | 是 |
+| POST | `/biz/entities/:entity/files` | `/biz/entity/files` | entity | 主体 | 是·后端已上线 |
+| POST | `/biz/entities/:entity/profile-draft` | `/biz/entity/profile-draft` | entity | 主体 | 是·后端已上线 |
+| POST | `/biz/entities/:entity/review-submissions` | `/biz/entity/review-submissions` | entity | 评价与客服 | 是·后端已上线 |
 
 ## H01g 滑塊驗證（2 个接口）
 
@@ -351,7 +351,7 @@
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/features` | `/biz/store/features` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | POST | `/biz/auth/pos-pin/verify` | `/biz/auth/pos-pin/verify` |  | 登录与身分 | 否 |
@@ -370,7 +370,7 @@
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/features` | `/biz/store/features` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 
@@ -379,7 +379,7 @@
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/features` | `/biz/store/features` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 
@@ -405,7 +405,7 @@
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/store/plan-status` | `/biz/store/plan-status` |  | 套餐与计划 | 否 |
 | GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/subscription` | `/biz/store/subscription` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
@@ -433,7 +433,7 @@
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/store/plan-status` | `/biz/store/plan-status` |  | 套餐与计划 | 否 |
 | GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/subscription` | `/biz/store/subscription` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
@@ -450,7 +450,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
@@ -469,7 +469,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
@@ -505,7 +505,7 @@
 | GET | `/biz/order/:no/full` | `/biz/order/full` | subOrderNo | 订单 | 是·后端已上线 |
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/store-orders/:no` | `/biz/store-order` | orderNo | 订单 | 是·后端已上线 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/goods/:no/store-stock` | `/biz/goods/store-stock` | goodsNo | 库存 | 是·后端已上线 |
 | POST | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
@@ -702,7 +702,7 @@
 | GET | `/biz/goods` | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 | PUT | `/biz/inventory/safety-stock` | `/biz/inventory/safety-stock` |  | 库存 | 否 |
@@ -714,7 +714,7 @@
 | GET | `/biz/goods` | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/inventory/adjust` | `/biz/inventory/adjust` |  | 库存 | 否 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
@@ -733,7 +733,7 @@
 | GET | `/biz/inventory/suppliers` | `/biz/inventory/suppliers` |  | 库存 | 否 |
 | GET | `/biz/inventory/transfers/:no` | `/biz/inventory/transfer` | transferNo | 库存 | 是·后端已上线 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/inventory/counts` | `/biz/inventory/counts` |  | 库存 | 否 |
 | POST | `/biz/inventory/counts/:no/:command` | `/biz/inventory/count/post` | countNo | 库存 | 是·后端已上线 |
@@ -765,7 +765,7 @@
 | GET | `/biz/inventory/suppliers` | `/biz/inventory/suppliers` |  | 库存 | 否 |
 | GET | `/biz/inventory/transfers/:no` | `/biz/inventory/transfer` | transferNo | 库存 | 是·后端已上线 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/inventory/counts` | `/biz/inventory/counts` |  | 库存 | 否 |
 | POST | `/biz/inventory/counts/:no/:command` | `/biz/inventory/count/post` | countNo | 库存 | 是·后端已上线 |
@@ -797,7 +797,7 @@
 | GET | `/biz/inventory/suppliers` | `/biz/inventory/suppliers` |  | 库存 | 否 |
 | GET | `/biz/inventory/transfers/:no` | `/biz/inventory/transfer` | transferNo | 库存 | 是·后端已上线 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/inventory/counts` | `/biz/inventory/counts` |  | 库存 | 否 |
 | POST | `/biz/inventory/counts/:no/:command` | `/biz/inventory/count/post` | countNo | 库存 | 是·后端已上线 |
@@ -822,7 +822,7 @@
 | GET | `/biz/goods` | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -840,7 +840,7 @@
 | GET | `/biz/inventory/suppliers` | `/biz/inventory/suppliers` |  | 库存 | 否 |
 | GET | `/biz/inventory/transfers/:no` | `/biz/inventory/transfer` | transferNo | 库存 | 是·后端已上线 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/inventory/counts` | `/biz/inventory/counts` |  | 库存 | 否 |
 | POST | `/biz/inventory/counts/:no/:command` | `/biz/inventory/count/post` | countNo | 库存 | 是·后端已上线 |
@@ -872,7 +872,7 @@
 | GET | `/biz/inventory/suppliers` | `/biz/inventory/suppliers` |  | 库存 | 否 |
 | GET | `/biz/inventory/transfers/:no` | `/biz/inventory/transfer` | transferNo | 库存 | 是·后端已上线 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/inventory/counts` | `/biz/inventory/counts` |  | 库存 | 否 |
 | POST | `/biz/inventory/counts/:no/:command` | `/biz/inventory/count/post` | countNo | 库存 | 是·后端已上线 |
@@ -904,7 +904,7 @@
 | GET | `/biz/inventory/suppliers` | `/biz/inventory/suppliers` |  | 库存 | 否 |
 | GET | `/biz/inventory/transfers/:no` | `/biz/inventory/transfer` | transferNo | 库存 | 是·后端已上线 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/inventory/counts` | `/biz/inventory/counts` |  | 库存 | 否 |
 | POST | `/biz/inventory/counts/:no/:command` | `/biz/inventory/count/post` | countNo | 库存 | 是·后端已上线 |
@@ -929,7 +929,7 @@
 | GET | `/biz/goods` | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -940,7 +940,7 @@
 | GET | `/biz/goods` | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -960,7 +960,7 @@
 | GET | `/biz/goods` | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -972,7 +972,7 @@
 | GET | `/biz/business-types/:typeCode/plans` | `/biz/business-type/plans` | typeCode | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/store/plan-status` | `/biz/store/plan-status` |  | 套餐与计划 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/subscription` | `/biz/store/subscription` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
@@ -983,7 +983,7 @@
 |---|---|---|---|---|---|
 | GET | `/biz/business-types/:typeCode/feature-matrix` | `/biz/business-type/feature-matrix` | typeCode | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/subscription` | `/biz/store/subscription` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 
@@ -1021,7 +1021,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/store/snapshots/beauty-products` | `/biz/store/snapshots/beauty-products` |  | 门店 | 否 |
 | GET | `/biz/store/snapshots/beauty-services` | `/biz/store/snapshots/beauty-services` |  | 门店 | 否 |
 | GET | `/biz/store/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu` |  | 门店 | 否 |
@@ -1045,7 +1045,7 @@
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders/:no` | `/biz/payment/order` | payOrderNo | 收款支付 | 是·后端已上线 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -1066,7 +1066,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders/:no` | `/biz/payment/order` | payOrderNo | 收款支付 | 是·后端已上线 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -1075,7 +1075,7 @@
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/business-types/:typeCode/plans` | `/biz/business-type/plans` | typeCode | 规格与类目 | 是·后端已上线 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 
 ## P01 退款狀態查詢（4 个接口，2 处要动）
 
@@ -1103,7 +1103,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -1116,7 +1116,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -1129,7 +1129,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -1142,7 +1142,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -1186,7 +1186,7 @@
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -1199,7 +1199,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/store/snapshots/beauty-products` | `/biz/store/snapshots/beauty-products` |  | 门店 | 否 |
 | GET | `/biz/store/snapshots/beauty-services` | `/biz/store/snapshots/beauty-services` |  | 门店 | 否 |
 | GET | `/biz/store/snapshots/dine-menu` | `/biz/store/snapshots/dine-menu` |  | 门店 | 否 |
@@ -1336,7 +1336,7 @@
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/pickup/orders` | `/biz/pickup/orders` |  | 履约与物流 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/pickup/verify` | `/biz/pickup/verify` |  | 履约与物流 | 否 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
@@ -1363,8 +1363,8 @@
 |---|---|---|---|---|---|
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
 | GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
-| POST | `/biz/staff/:no/status` | `/biz/staff/status` | mchAccountNo | 员工与角色 | 是 |
-| POST | `/biz/staff/:no/store` | `/biz/staff/store` | mchAccountNo | 员工与角色 | 是 |
+| POST | `/biz/staff/:no/status` | `/biz/staff/status` | mchAccountNo | 员工与角色 | 是·后端已上线 |
+| POST | `/biz/staff/:no/store` | `/biz/staff/store` | mchAccountNo | 员工与角色 | 是·后端已上线 |
 
 ## U03 新增員工（4 个接口，1 处要动）
 
@@ -1373,7 +1373,7 @@
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
 | GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 | POST | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
-| POST | `/biz/staff/:no/store` | `/biz/staff/store` | mchAccountNo | 员工与角色 | 是 |
+| POST | `/biz/staff/:no/store` | `/biz/staff/store` | mchAccountNo | 员工与角色 | 是·后端已上线 |
 
 ## U04 角色與權限（4 个接口，1 处要动）
 
@@ -1381,7 +1381,7 @@
 |---|---|---|---|---|---|
 | GET | `/biz/roles` | `/biz/roles` |  | 员工与角色 | 否 |
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
-| POST | `/biz/role/:code` | `/biz/role` | roleCode | 员工与角色 | 是 |
+| POST | `/biz/role/:code` | `/biz/role` | roleCode | 员工与角色 | 是·后端已上线 |
 | POST | `/biz/roles` | `/biz/roles` |  | 员工与角色 | 否 |
 
 ## U05 角色權限設定（4 个接口，2 处要动）
@@ -1389,8 +1389,8 @@
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
 | GET | `/biz/staff` | `/biz/staff` |  | 员工与角色 | 否 |
-| POST | `/biz/role/:code` | `/biz/role` | roleCode | 员工与角色 | 是 |
-| POST | `/biz/role/:code/delete` | `/biz/role/delete` | roleCode | 员工与角色 | 是 |
+| POST | `/biz/role/:code` | `/biz/role` | roleCode | 员工与角色 | 是·后端已上线 |
+| POST | `/biz/role/:code/delete` | `/biz/role/delete` | roleCode | 员工与角色 | 是·后端已上线 |
 | POST | `/biz/roles` | `/biz/roles` |  | 员工与角色 | 否 |
 
 ## U06 授權與操作紀錄（1 个接口）
@@ -1539,7 +1539,7 @@
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/subscription` | `/biz/store/subscription` | storeNo | 门店 | 是·后端已上线 |
@@ -1553,7 +1553,7 @@
 | GET | `/biz/goods` | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/goods/:no/store-price` | `/biz/goods/store-price` | goodsNo | 商品 | 是·后端已上线 |
 | POST | `/biz/goods/:no/toggle` | `/biz/goods/toggle` | goodsNo | 商品 | 是·后端已上线 |
@@ -1570,7 +1570,7 @@
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/spu-std` | `/biz/spu-std` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/goods/:no/submit` | `/biz/goods/submit` | goodsNo | 商品 | 是·后端已上线 |
 | POST | `/biz/goods/save` | `/biz/goods/save` |  | 商品 | 否 |
@@ -1588,7 +1588,7 @@
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/spu-std` | `/biz/spu-std` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/goods/:no/submit` | `/biz/goods/submit` | goodsNo | 商品 | 是·后端已上线 |
 | POST | `/biz/goods/save` | `/biz/goods/save` |  | 商品 | 否 |
@@ -1602,7 +1602,7 @@
 | GET | `/biz/goods` | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
@@ -1614,9 +1614,9 @@
 | GET | `/biz/goods` | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
-| POST | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| POST | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
 ## W07 規格管理（10 个接口，5 处要动）
@@ -1626,7 +1626,7 @@
 | GET | `/biz/goods` | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | `/biz/inventory/balances` |  | 库存 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/my-spec-dims/:no/archive` | `/biz/my-spec-dim/archive` | dimNo | 规格与类目 | 是·后端已上线 |
 | POST | `/biz/my-spec-dims/:no/rename` | `/biz/my-spec-dim/rename` | dimNo | 规格与类目 | 是·后端已上线 |
@@ -1647,7 +1647,7 @@
 |---|---|---|---|---|---|
 | GET | `/biz/business-types/:typeCode/feature-matrix` | `/biz/business-type/feature-matrix` | typeCode | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/store/plan-status` | `/biz/store/plan-status` |  | 套餐与计划 | 否 |
-| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是 |
+| GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/subscription` | `/biz/store/subscription` | storeNo | 门店 | 是·后端已上线 |
 
 ## Y03 新增門店（6 个接口，1 处要动）
@@ -1656,7 +1656,7 @@
 |---|---|---|---|---|---|
 | GET | `/biz/business-types` | `/biz/business-types` |  | 规格与类目 | 否 |
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
-| GET | `/biz/merchant/store-openings/:requestNo` | `/biz/merchant/store-opening/detail` | requestNo | 门店 | 是 |
+| GET | `/biz/merchant/store-openings/:requestNo` | `/biz/merchant/store-opening` | requestNo | 门店 | 是·后端已上线 |
 | GET | `/biz/merchant/store-setup` | `/biz/merchant/store-setup` |  | 门店 | 否 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | POST | `/biz/merchant/store-openings` | `/biz/merchant/store-openings` |  | 门店 | 否 |
@@ -1706,7 +1706,7 @@
 | GET | `/biz/invoice-setup/store-settings` | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 | GET | `/biz/merchant/payment` | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/my-spec-dims` | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
-| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是 |
+| GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/store/staff-roster` | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
