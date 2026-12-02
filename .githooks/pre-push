@@ -126,6 +126,13 @@ if ! gate_run python3 backend/scripts/gen-trade-entities.py --check; then
   exit 1
 fi
 
+# 本机测试库 MySQL 版建表脚本（SHOP_TEST_DB=mysql）：由 H2 版测试建表脚本转换得到。重新生成了 H2 版却没重跑这一份，
+# 选 MySQL 的人就会跑在旧结构上，而 H2 那边照常全绿。纯 python。
+if ! gate_run python3 backend/scripts/gen-mysql-test-schema.py --check; then
+  echo "  ↑ 本机重现：python3 backend/scripts/gen-mysql-test-schema.py（改了 schema-*-test.sql 之后要重跑）"
+  exit 1
+fi
+
 # 运营端功能清单（主菜单 → 子菜单 → 角色）。它比上面两道多量一样东西：**谁看得见**。
 # 权限码改一处、角色加减一条、菜单挪一行，这份清单就该变 —— 而这三件事分别在
 # nav.ts、Perms.java、菜单树里，没有任何东西保证它们一起改。

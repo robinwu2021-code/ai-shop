@@ -157,7 +157,10 @@ class MapperSmokeTest {
             String migrations) throws Exception {
         var source = ctx.getBean(bean, DataSource.class);
         try (var connection = source.getConnection()) {
-            if ("H2".equals(connection.getMetaData().getDatabaseProductName())) {
+            // 本机 MySQL 测试库（SHOP_TEST_DB=mysql，库名 shopt_ 开头）也是 H2 版的投影，原生能力同样缺省
+            boolean projection = "H2".equals(connection.getMetaData().getDatabaseProductName())
+                    || (connection.getCatalog() != null && connection.getCatalog().startsWith("shopt_"));
+            if (projection) {
                 result.put(source, H2FixtureProjection.load(repository, repository.resolve(migrations))
                         .nativeTables().keySet());
             }
@@ -166,10 +169,14 @@ class MapperSmokeTest {
 
     private static boolean isMissingNativeTable(Throwable error, String table) {
         var cause = deepestCause(error);
-        return cause instanceof SQLException sql && "42S02".equals(sql.getSQLState())
-                && sql.getMessage() != null
-                && sql.getMessage().toLowerCase(Locale.ROOT)
-                        .startsWith("table \"" + table.toLowerCase(Locale.ROOT) + "\" not found");
+        if (!(cause instanceof SQLException sql) || !"42S02".equals(sql.getSQLState()) || sql.getMessage() == null) {
+            return false;
+        }
+        String message = sql.getMessage().toLowerCase(Locale.ROOT);
+        String name = table.toLowerCase(Locale.ROOT);
+        // H2：Table "x" not found；MySQL 测试库：Table 'db.x' doesn't exist
+        return message.startsWith("table \"" + name + "\" not found")
+                || (message.startsWith("table '") && message.endsWith("." + name + "' doesn't exist"));
     }
 
     @Test
@@ -179,6 +186,10 @@ class MapperSmokeTest {
         assertThat(isMissingNativeTable(new SQLException("Table \"another_owner\" not found", "42S02"), "native_owner"))
                 .isFalse();
         assertThat(isMissingNativeTable(new SQLException("Column \"missing\" not found", "42S22"), "native_owner"))
+                .isFalse();
+        assertThat(isMissingNativeTable(new SQLException("Table 'shopt_x.native_owner' doesn't exist", "42S02"), "native_owner"))
+                .isTrue();
+        assertThat(isMissingNativeTable(new SQLException("Table 'shopt_x.another_owner' doesn't exist", "42S02"), "native_owner"))
                 .isFalse();
     }
 

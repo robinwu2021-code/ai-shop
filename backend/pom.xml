@@ -104,6 +104,8 @@
          下面 maven-enforcer 的 dependencyConvergence 在 validate 阶段看**传递依赖**里的版本分叉 ——
          那是生成器看不见的一层，2026-09-06 挂上时全 reactor 只有上面那一处，钉住即归零。 -->
     <properties>
+        <!-- 测试进程数：默认 1；本机测试库用 MySQL 时（SHOP_TEST_DB=mysql）每个上下文一个独立库，可以 -Dsurefire.forkCount=4 并行 -->
+        <surefire.forkCount>1</surefire.forkCount>
         <commerce.version>0.1.0-SNAPSHOT</commerce.version>
         <!-- OpsKit 审批 client（独立仓库 codeup p2027/opskit）。发布到 Nexus 前需本机从源码 install：mvn -pl approval-client -am install -DskipTests -->
         <opskit.version>0.1.0-SNAPSHOT</opskit.version>
@@ -242,7 +244,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>-Xmx3072m -javaagent:"${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar"</argLine>
-                    <forkCount>1</forkCount>
+                    <forkCount>${surefire.forkCount}</forkCount>
                     <reuseForks>true</reuseForks>
                     <systemPropertyVariables>
                         <spring.test.context.cache.maxSize>8</spring.test.context.cache.maxSize>

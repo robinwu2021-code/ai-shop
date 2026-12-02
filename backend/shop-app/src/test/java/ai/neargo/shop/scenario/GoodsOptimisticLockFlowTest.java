@@ -83,7 +83,8 @@ class GoodsOptimisticLockFlowTest {
                 throw ex;
             }
         }).join();
-        assertThat(vendorCode).as("H2 另一连接应在商品行上遇到锁冲突").isEqualTo(50200);
+        // 另一连接应在商品行上遇到锁冲突：H2 报 50200（锁超时），MySQL 报 3572（NOWAIT 遇锁），测试库两种都可能
+        assertThat(vendorCode).as("另一连接应在商品行上遇到锁冲突").isIn(50200, 3572);
     }
 
     private void invalidateLoadedVersion(String goodsNo) {

@@ -1,1 +1,2 @@
-org.springframework.test.context.ContextCustomizerFactory=ai.neargo.shop.support.IsolatedH2ContextCustomizerFactory
+org.springframework.test.context.ContextCustomizerFactory=ai.neargo.shop.support.IsolatedH2ContextCustomizerFactory,\
+ai.neargo.shop.support.MysqlTestDatabaseContextCustomizerFactory
