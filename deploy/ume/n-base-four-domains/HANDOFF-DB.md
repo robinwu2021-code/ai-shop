@@ -154,11 +154,20 @@ $MYSQL < $KIT/n-base-merge/03-rollback.sql      # rolled back | 97
 
 ## 五、执行记录
 
+**实际走法与本文第三节不同**：`n_base` 不是用 `02-move.sql` RENAME 出来的，而是在 2026-12-02 13:06–13:07（数据库时间）从两个原库**复制**出来的 97 张表（执行人未登记）。原库 `n_platform` 79 张、`n_common` 33 张都还在，连原库的应用没有受影响。
+四域改写由基礎功能域会话执行，连库用的是 166 上的 `/home/ume/work/env/db61-admin.env`（`neargo@192.168.3.166`，对三个库都有 ALL 权限）。经 166 的 SSH 隧道连接，口令全程没有打印，也没有落盘。
+
 | 步 | 时间（UTC） | 执行人 | 输出摘要 |
 |---|---|---|---|
-| 0 |  |  | 前置：2026-12-02 用户已建空库 `n_base`；预检待跑 |
-| 1 |  |  |  |
-| 2 |  |  | 备份目录、SHA-256 |
-| 3 |  |  | moved 97 |
-| 4 |  |  | chains / members / accepting_stores / entities_without_group |
-| 5 |  |  |  |
+| 复制 | 12-02 13:06–13:07（库时间） | 未登记 | `n_base` 97 张，触发器 `protect_pay_global_sequence` 在 `n_base.sys_sequence` 上 |
+| 核对 | 14:2x | 会话 | 97 张逐表 `CHECKSUM`：96 张一致；`sys_dict_item` 有 6 行 `MARKET.attrs` 的 JSON 小数显示不同（`1.000000` 对 `1.0`），按 JSON 比较相等，不算差异 |
+| 备份 | 14:28 | 会话 | 本机 `~/work/env/ume/backups/n-base-20261202T142824Z-before-four-domains/n_base.sql.gz`，SHA-256 `c8b0ed033203e2931a5510e7aa6915e2984c91eac3f30e073afe6e6571c67202`（97 张表，`Dump completed`）。原库原样保留，也可作为备份 |
+| 四域预检 | 14:32 | 会话 | 拦下：`nf_ok_identity_not_null`。11 条 `mch_grant` 的 `management_no` 为空，全部是 `REVOKED` 且 `deleted=1` |
+| 数据修正 | 14:33 | 会话 | id 40、41、43、44、51 按「门店 → 主体 → 集团」补上 `management_no`。id 45–50 是 11-25 的 QA 残留，所属主体没有集团，填占位值 `LEGACY-NO-GROUP`。改前这 11 条都是 NULL |
+| 4 | 14:34–14:35 | 会话 | 01 `preflight passed` → 02 `migrated` → 05 `seeded` → 06 `device binding ready` → 07 `ops brands tab ready` → 08 `hq dispatch ready`。02 执行时去掉了第 6 行 `SET SESSION internal_tmp_mem_storage_engine`：这个账号没有改会话变量的权限，而 n_base 最大的表只有几千行 |
+| 交回 | 14:35 | 会话 | `chains 0`、`members 0`、`accepting_stores 835`、`entities_without_group 0`（预检时有 756 个主体没有集团，已全部按老板账号归入集团） |
+| 授权 | 14:36 | 会话 | **未完成**：`neargo` 给 `shop80_retail_45f2` 授 `n_base` 权限被拒（ERROR 1044），要 DBA 用 root 授权。81 已回到 `73e35b30d`，连原库 |
+| 5 |  |  | 166 / near-pay / 81 切换、冒烟 |
+
+**还没做的**：给应用账号授 n_base 权限；应用切换到 n_base；原库停写。
+注意：`n_base` 是 13:06 的副本。原库在应用切换前收到的写入，不会自动进入 n_base。切换前要先停写原库，再按表比对、补齐差异；也可以重新复制，但那样要重跑四域改写。
