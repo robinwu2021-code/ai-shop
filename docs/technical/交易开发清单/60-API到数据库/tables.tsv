@@ -269,8 +269,8 @@ mch_personnel_skill	门店交易库（旧表）		是	是	5	PersonnelSkillMapper
 mch_personnel_store	平台基础库（旧表）		是	是	12	PersonnelMapper, PersonnelPositionMapper, PersonnelStoreMapper, ResourceMapper, ScheduleRuleMapper
 mch_qualification	平台基础库（旧表）		是		27	QualificationMapper
 mch_resource	门店交易库（旧表）		是	是	14	ResourceMapper, ResourceOccupationMapper, ScheduleRuleMapper
-mch_resource_bucket	门店交易库（旧表）		是	是	15	BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceMapper, ResourceOccupationMapper
-mch_resource_command	门店交易库（旧表）		是	是	15	PersonnelMapper, ResourceCommandMapper, ResourceOccupationMapper
+mch_resource_bucket	平台基础库（旧表）		是	是	15	BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceMapper, ResourceOccupationMapper
+mch_resource_command	平台基础库（旧表）		是	是	15	PersonnelMapper, ResourceCommandMapper, ResourceOccupationMapper
 mch_resource_occupation	门店交易库（旧表）			是	9	ResourceOccupationMapper
 mch_resource_occupation_bucket	门店交易库（旧表）			是	9	ResourceOccupationMapper
 mch_resource_occupation_segment	门店交易库（旧表）			是	9	ResourceOccupationMapper
@@ -325,7 +325,7 @@ ord_channel_policy	门店交易库（旧表）		是		16	ChannelPolicyMapper
 ord_channel_preparation	主库（旧表）		是		12	ChannelPreparationMapper
 ord_channel_quote	门店交易库（旧表）		是		12	ChannelQuoteMapper
 ord_checkout_confirmation	主库（旧表）		是	是	13	ConfirmationMapper
-ord_checkout_line	主库（旧表）		是	是	10	LineMapper, ManualAdmissionMapper, ServiceExecutionMapper
+ord_checkout_line	门店交易库（旧表）		是	是	10	LineMapper, ManualAdmissionMapper, ServiceExecutionMapper
 ord_checkout_operation	主库（旧表）		是	是	17	ManualAdmissionMapper, OperationMapper, ServiceExecutionMapper
 ord_checkout_payment_request	主库（旧表）		是	是	11	ManualAdmissionMapper, PaymentRequestMapper
 ord_checkout_quote	主库（旧表）			是	13	QuoteMapper

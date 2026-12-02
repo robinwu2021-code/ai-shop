@@ -2962,7 +2962,7 @@
 主体	B端	GET	/biz/app/operating-entity	/biz/app/operating-entity			不变		BizAppOperatingEntityController#detail	
 主体	B端	GET	/biz/entities	/biz/entities			不变		BizEntityController#myEntities	mch_account, mch_entity, mch_entity_apply, mch_qualification, mch_store, sys_market
 主体	B端	POST	/biz/entities	/biz/entities			不变		BizEntityController#create	mch_account, mch_entity, mch_entity_apply, mch_entity_plan, mch_qualification, mch_store, sys_legal_form, sys_market, sys_merchant_plan_def
-主体	B端	GET	/biz/entities/create-results/{requestNo}	/biz/entities/create-result	requestNo	查询串	已上线（网关别名）		BizEntityController#legacyCreateResult	
+主体	B端	GET	/biz/entities/create-results/{requestNo}	/biz/entities/create-result	requestNo	查询串	按规则推导		BizEntityController#legacyCreateResult	
 主体	B端	GET	/biz/entity	/biz/entity			不变		BizEntityController#detail	mch_account, mch_entity, mch_entity_apply, mch_qualification, mch_store, sys_market
 主体	B端	POST	/biz/entity-recognitions	/biz/entity-recognitions			不变		BizEntityRecognitionController#beforeCreate	
 主体	B端	POST	/biz/entity/channel-requests	/biz/entity/channel-requests			不变		BizEntityProfileController#addChannels	
