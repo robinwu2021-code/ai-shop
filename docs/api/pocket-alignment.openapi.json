@@ -1,0 +1,45 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "pocket POS alignment (n_base four domains WP4/WP5)",
+    "version": "1.0.0",
+    "description": "Endpoints added for the pocket POS app. Source of truth: docs/technical/design/数据库设计/n_base/09-API设计.md §4 and §6; mapping in 10-pocket接口对照表.md."
+  },
+  "paths": {
+    "/biz/devices/current/store": {
+      "post": {
+        "summary": "Switch the store this device is bound to (09 §4)",
+        "parameters": [
+          {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "maxLength": 128}},
+          {"name": "X-Device-Id", "in": "header", "required": true, "schema": {"type": "string", "maxLength": 64}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["storeNo"], "properties": {"storeNo": {"type": "string", "pattern": "[A-Za-z0-9_-]{1,64}"}}}}}},
+        "responses": {"200": {"description": "Store context of the newly bound store"}}
+      }
+    },
+    "/biz/devices/current": {
+      "delete": {
+        "summary": "Unbind this device from its current store (09 §4)",
+        "parameters": [
+          {"name": "X-Device-Id", "in": "header", "required": true, "schema": {"type": "string", "maxLength": 64}}
+        ],
+        "responses": {"200": {"description": "Unbound"}}
+      }
+    },
+    "/biz/staff/login": {
+      "post": {
+        "summary": "Change a staff member's login: phone, email or employee code (09 §6)",
+        "parameters": [
+          {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "pattern": "[A-Za-z0-9_-]{1,64}"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["mchAccountNo"], "properties": {
+          "mchAccountNo": {"type": "string", "maxLength": 64},
+          "loginPhone": {"type": "string", "maxLength": 32},
+          "loginEmail": {"type": "string", "format": "email", "maxLength": 191},
+          "employeeCode": {"type": "string"}
+        }}}}},
+        "responses": {"200": {"description": "Updated staff"}, "409": {"description": "Login already used"}}
+      }
+    }
+  }
+}

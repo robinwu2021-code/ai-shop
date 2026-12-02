@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "These handlers are consumed by the pocket POS app, not this repository's Vue b-app. Per the user's 2026-12-02 decision pocket switches to them only after the 166 deploy and smoke test (10-pocket接口对照表). This registers the external consumer without changing the orphan baseline.",
+  "plan": "docs/technical/TDD-n_base四域落地.md",
+  "contract": "docs/api/pocket-alignment.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/design/数据库设计/n_base/10-pocket接口对照表.md",
+  "entries": [
+    {"app": "b-app", "method": "POST", "path": "/biz/devices/current/store"},
+    {"app": "b-app", "method": "DELETE", "path": "/biz/devices/current"},
+    {"app": "b-app", "method": "POST", "path": "/biz/staff/login"}
+  ]
+}
