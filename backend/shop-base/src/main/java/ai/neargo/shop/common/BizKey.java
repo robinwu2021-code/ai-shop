@@ -21,6 +21,10 @@ public final class BizKey {
     public static final String BRAND = "BR";
     public static final String BRAND_FINANCIAL_ACTIVATION = "BRFA";
     public static final String BRAND_BINDING = "BRB";
+    /** 连锁（mch_chain.chain_no）；存量迁移的连锁号沿用原品牌号 */
+    public static final String CHAIN = "CHN";
+    /** 结算指定（mch_settlement_designation.designation_no） */
+    public static final String SETTLEMENT_DESIGNATION = "SDN";
 
     /** 前缀是语义的一部分：看到 {@code SUB} 就知道这是子订单，不用去查表。 */
     public static final String ACTIVITY_VERSION = "AV";

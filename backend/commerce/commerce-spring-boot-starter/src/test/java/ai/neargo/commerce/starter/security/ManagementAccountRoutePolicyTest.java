@@ -1,6 +1,7 @@
 package ai.neargo.commerce.starter.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,21 +22,31 @@ class ManagementAccountRoutePolicyTest {
                 "GET /biz/management/spaces/M1/stores",
                 "POST /biz/management/spaces/M1/grants",
                 "DELETE /biz/management/spaces/M1/grants/G1",
-                "GET /biz/management/brands",
-                "POST /biz/management/brands",
-                "GET /biz/management/brands/B1",
-                "PUT /biz/management/brands/B1",
-                "POST /biz/management/brands/B1/status-changes",
-                "GET /biz/management/brands/B1/stores",
-                "GET /biz/management/brands/B1/audit-events",
-                "GET /biz/management/brands/B1/legal-entity-candidates",
-                "PUT /biz/management/brands/B1/legal-entity",
-                "GET /biz/management/brands/B1/legal-entity/commands",
+                "GET /biz/brands",
+                "POST /biz/brands",
+                "GET /biz/brand",
+                "PUT /biz/brand",
+                "GET /biz/brand/commands",
+                "POST /biz/brand/status-changes",
+                "GET /biz/brand/audit-events",
+                "GET /biz/brand/legal-entity-candidates",
+                "PUT /biz/brand/legal-entity",
+                "GET /biz/brand/legal-entity/commands",
+                "GET /biz/chains",
+                "POST /biz/chains",
+                "GET /biz/chain",
+                "PUT /biz/chain",
+                "POST /biz/chain/status-changes",
+                "GET /biz/chain/stores",
+                "GET /biz/chain/entity-candidates",
+                "GET /biz/chain/settlement-designations",
+                "POST /biz/chain/settlement-designations",
+                "POST /biz/chain/settlement-designations/accept",
+                "POST /biz/store/chain-changes/check",
+                "POST /biz/store/chain-changes",
                 "GET /biz/management/brands/B1/marketing/context",
                 "POST /biz/management/brands/B1/marketing/commands",
                 "GET /biz/stores/S1/operating-context",
-                "POST /biz/stores/S1/brand-changes/check",
-                "POST /biz/stores/S1/brand-changes",
                 "GET /biz/management/brand-changes/C1",
                 "POST /biz/management/brand-changes/C1/decisions",
                 "GET /biz/management/entities/E1/payment-merchants")) {
@@ -49,6 +60,19 @@ class ManagementAccountRoutePolicyTest {
     }
 
     @Test
+    void chainScopeHeaderNamesATargetNotASessionSelection() {
+        for (String endpoint : List.of("POST /biz/store/chain-changes/check", "POST /biz/store/chain-changes",
+                "GET /biz/chain", "GET /biz/chain/stores", "POST /biz/chain/settlement-designations")) {
+            String[] parts = endpoint.split(" ");
+            var route = policy.match(parts[0], parts[1]);
+            assertTrue(policy.allowsAccountRecovery(route, parts[0], parts[1], "S1", "OTHER"), endpoint);
+        }
+        // 其余管理路由上的 X-Store-No 仍按会话选店核对
+        var context = policy.match("GET", "/biz/brands");
+        assertFalse(policy.allowsAccountRecovery(context, "GET", "/biz/brands", "S1", "OTHER"));
+    }
+
+    @Test
     void unknownManagementPathsAndMethodsRemainDenied() {
         for (String endpoint : List.of(
                 "POST /biz/management/context",
@@ -58,15 +82,21 @@ class ManagementAccountRoutePolicyTest {
                 "GET /biz/management/spaces/M1/grants",
                 "POST /biz/management/spaces/M1/grants/G1",
                 "GET /biz/management/spaces/M1/unknown",
-                "DELETE /biz/management/brands/B1",
-                "POST /biz/management/brands/B1/stores",
-                "GET /biz/management/brands/B1/status-changes",
-                "GET /biz/management/brands/B1/unknown",
-                "POST /biz/management/brands/B1/legal-entity",
+                "GET /biz/management/brands",
+                "GET /biz/management/brands/B1",
+                "GET /biz/management/brands/B1/stores",
+                "PUT /biz/management/brands/B1/legal-entity",
+                "DELETE /biz/brand",
+                "GET /biz/brand/status-changes",
+                "GET /biz/brand/unknown",
+                "POST /biz/brand/legal-entity",
+                "GET /biz/brands/B1",
+                "DELETE /biz/chain",
+                "GET /biz/chains/C1",
+                "GET /biz/chain/settlement-designations/accept",
+                "POST /biz/chain/stores",
                 "DELETE /biz/management/brands/B1/marketing/commands",
                 "PUT /biz/stores/S1/operating-context",
-                "GET /biz/stores/S1/brand-changes/check",
-                "POST /biz/stores/S1/brand-changes/unknown",
                 "POST /biz/management/brand-changes/C1",
                 "GET /biz/management/brand-changes/C1/decisions",
                 "POST /biz/management/entities/E1/payment-merchants",

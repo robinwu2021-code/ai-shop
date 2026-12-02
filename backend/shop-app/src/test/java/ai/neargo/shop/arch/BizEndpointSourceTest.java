@@ -78,7 +78,7 @@ class BizEndpointSourceTest {
     @Test void anUnregisteredSiblingHandlerCannotReuseAResourcePathDecision() throws Exception {
         var endpoints = BizEndpointSource.parse("""
             class BizBrandController {
-                @DeleteMapping("/biz/management/brands") public void unsafe() { }
+                @DeleteMapping("/biz/brands") public void unsafe() { }
             }
             """).endpoints();
         assertThat(BizResourceAuthorization.covered(endpoints.getFirst())).isFalse();

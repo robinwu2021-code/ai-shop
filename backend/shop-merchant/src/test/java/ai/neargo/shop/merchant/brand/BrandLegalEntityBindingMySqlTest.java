@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.*;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.merchant.brand.impl.BrandServiceImpl;
 import ai.neargo.shop.merchant.port.StoreOwnershipWritePortImpl;
-import ai.neargo.shop.spi.storedvalue.BrandChangeImpactPort;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -17,13 +16,10 @@ class BrandLegalEntityBindingMySqlTest {
     record Setup(BrandFixture f, BrandServiceImpl service, String management, String brand) { }
     private Setup setup() throws Exception {
         var f = new BrandFixture();
-        f.jdbc.execute("ALTER TABLE mch_entity ADD COLUMN ownership_change_no VARCHAR(64) NULL");
         for (String part : Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V651__brand_legal_entity.sql"))
                 .replaceAll("(?m)^--.*$", "").split(";")) if (!part.isBlank()) f.jdbc.execute(part);
         String m = f.no(f.space(), "managementNo");
-        var service = new BrandServiceImpl(f.repo, f.scopes,
-                new ManagementTokenCodec("brand-legal-test-secret-at-least-32", f.repo.json),
-                (a,e,t) -> new BrandChangeImpactPort.Impact(true,false,0,0,0,0), f.numbers());
+        var service = new BrandServiceImpl(f.repo,f.scopes);
         service.setEntityWrites(new StoreOwnershipWritePortImpl(f.jdbc));
         String brand = f.no(service.create(f.owner, new BrandCreate(m, "Chain", null, "ACTIVE"), "create"), "brandNo");
         return new Setup(f, service, m, brand);

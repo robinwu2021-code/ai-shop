@@ -30,7 +30,7 @@ public class StoredValuePolicyAuthorityServiceImpl implements StoredValuePolicyA
         scopes.resolve(actor,management);scopes.require(actor,management,"SPACE",management,"management.grant.manage");
         var targets=new ArrayList<String[]>();
         for(String permission:List.of("sv.policy.read","sv.policy.manage","sv.store.activity.approve"))targets.add(new String[]{"SPACE",management,permission});
-        var brands=db.rows("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND deleted=0 LIMIT 1001",actor.tenantNo(),management);if(brands.size()>1000)throw BizException.of(ErrorCode.CONFLICT);
+        var brands=db.rows("SELECT chain_no AS brand_no FROM mch_chain WHERE tenant_no=? AND management_no=? AND deleted=0 LIMIT 1001",actor.tenantNo(),management);if(brands.size()>1000)throw BizException.of(ErrorCode.CONFLICT);
         for(var brand:brands)for(String permission:List.of("sv.policy.read","sv.policy.manage"))targets.add(new String[]{"BRAND",str(brand,"brand_no"),permission});
         for(var target:targets){
             if(!scopes.can(actor,management,target[0],target[1],target[2])||!scopes.canDelegate(actor,management,target[0],target[1],target[2]))continue;
@@ -48,7 +48,7 @@ public class StoredValuePolicyAuthorityServiceImpl implements StoredValuePolicyA
         String brand=null;
         if("SPACE".equals(type)) {if(!management.equals(no))throw BizException.of(ErrorCode.FORBIDDEN);}
         else if("BRAND_STORES".equals(type)) {
-            if(db.one("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND brand_no=? AND status='ACTIVE' AND deleted=0",actor.tenantNo(),management,no)==null)throw BizException.of(ErrorCode.NOT_FOUND);
+            if(db.one("SELECT chain_no FROM mch_chain WHERE tenant_no=? AND management_no=? AND chain_no=? AND status='ACTIVE' AND deleted=0",actor.tenantNo(),management,no)==null)throw BizException.of(ErrorCode.NOT_FOUND);
         } else brand=storeBrand(actor,management,no);
         return new PolicyAuthority(actor.tenantNo(),actor.actorKey(),management,type,no,brand,currency,num(space,"authRevision"));
     }
@@ -65,7 +65,7 @@ public class StoredValuePolicyAuthorityServiceImpl implements StoredValuePolicyA
         }
         var targets=new ArrayList<Target>();
         if(scopes.can(actor,management,"SPACE",management,"sv.policy.read"))targets.add(new Target("SPACE",management));
-        var brands=db.rows("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND status='ACTIVE' AND deleted=0 LIMIT 1001",actor.tenantNo(),management);
+        var brands=db.rows("SELECT chain_no AS brand_no FROM mch_chain WHERE tenant_no=? AND management_no=? AND status='ACTIVE' AND deleted=0 LIMIT 1001",actor.tenantNo(),management);
         if(brands.size()>1000)throw BizException.of(ErrorCode.CONFLICT);
         for(var b:brands)if(scopes.can(actor,management,"BRAND",str(b,"brand_no"),"sv.policy.read"))targets.add(new Target("BRAND_STORES",str(b,"brand_no")));
         var stores=db.rows("SELECT DISTINCT resource_no FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=? AND management_no=? AND actor_no=? AND resource_type='STORE' AND permission_code='sv.policy.read' AND status='ACTIVE' AND deleted=0 LIMIT 1001",actor.tenantNo(),management,actor.actorKey());
@@ -80,7 +80,7 @@ public class StoredValuePolicyAuthorityServiceImpl implements StoredValuePolicyA
     public List<PolicyTarget> policyTargets(Actor actor,String management){
         scopes.resolve(actor,management);var result=new ArrayList<PolicyTarget>();
         if(scopes.can(actor,management,"SPACE",management,"sv.policy.read")||scopes.can(actor,management,"SPACE",management,"sv.policy.manage"))result.add(new PolicyTarget("SPACE",management,str(scopes.space(actor,management),"name"),scopes.can(actor,management,"SPACE",management,"sv.policy.manage")));
-        var brands=db.rows("SELECT brand_no,name FROM mch_brand WHERE tenant_no=? AND management_no=? AND status='ACTIVE' AND deleted=0 LIMIT 1001",actor.tenantNo(),management);
+        var brands=db.rows("SELECT chain_no AS brand_no,name FROM mch_chain WHERE tenant_no=? AND management_no=? AND status='ACTIVE' AND deleted=0 LIMIT 1001",actor.tenantNo(),management);
         if(brands.size()>1000)throw BizException.of(ErrorCode.CONFLICT);
         for(var brand:brands){String no=str(brand,"brand_no");boolean manage=scopes.can(actor,management,"BRAND",no,"sv.policy.manage");if(manage||scopes.can(actor,management,"BRAND",no,"sv.policy.read"))result.add(new PolicyTarget("BRAND_STORES",no,str(brand,"name"),manage));}
         var stores=db.rows("SELECT DISTINCT resource_no FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=? AND management_no=? AND actor_no=? AND resource_type='STORE' AND permission_code IN ('sv.policy.read','sv.policy.manage') AND status='ACTIVE' AND deleted=0 LIMIT 1001",actor.tenantNo(),management,actor.actorKey());
@@ -118,7 +118,7 @@ public class StoredValuePolicyAuthorityServiceImpl implements StoredValuePolicyA
     private String storeBrand(String tenant,String management,String store) {
         ContractChecks.id(store);
         if(db.one("SELECT s.store_no FROM mch_store s JOIN mch_entity e ON CAST(e.tenant_no AS BINARY(256))=CAST(s.tenant_no AS BINARY(256)) AND CAST(e.entity_no AS BINARY(256))=CAST(s.entity_no AS BINARY(256)) WHERE s.tenant_no=? AND s.store_no=? AND s.status='ACTIVE' AND s.deleted=0 AND e.status='ACTIVE' AND e.deleted=0",tenant,store)==null)throw BizException.of(ErrorCode.NOT_FOUND);
-        var binding=db.one("SELECT b.brand_no,r.management_no FROM mch_brand_store_binding b JOIN mch_brand r ON CAST(r.tenant_no AS BINARY(256))=CAST(b.tenant_no AS BINARY(256)) AND CAST(r.brand_no AS BINARY(256))=CAST(b.brand_no AS BINARY(256)) WHERE b.tenant_no=? AND b.store_no=? AND b.status='ACTIVE' AND b.deleted=0 AND r.status='ACTIVE' AND r.deleted=0",tenant,store);
+        var binding=db.one("SELECT b.chain_no AS brand_no,r.management_no FROM mch_chain_store b JOIN mch_chain r ON CAST(r.tenant_no AS BINARY(256))=CAST(b.tenant_no AS BINARY(256)) AND CAST(r.chain_no AS BINARY(256))=CAST(b.chain_no AS BINARY(256)) WHERE b.tenant_no=? AND b.store_no=? AND b.status='ACTIVE' AND b.deleted=0 AND r.status='ACTIVE' AND r.deleted=0",tenant,store);
         if(binding==null)return null;
         if(!management.equals(str(binding,"management_no")))throw BizException.of(ErrorCode.FORBIDDEN);
         return str(binding,"brand_no");

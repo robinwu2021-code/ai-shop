@@ -4,6 +4,7 @@ import ai.neargo.shop.gateway.biz.ManagementAuthority;
 import ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.ManagementScopeService;
+import ai.neargo.shop.spi.org.ScopeCodes;
 import java.util.HashSet;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -46,6 +47,12 @@ public class ManagementAuthorityBridge implements ManagementAuthority {
                 return true;
             }
             if ("BRAND".equals(resourceType) && db.one("SELECT brand_no FROM mch_brand WHERE tenant_no=?"
+                    + " AND management_no=? AND deleted=0 LIMIT 1", tenantNo, managementNo) != null) {
+                return true;
+            }
+            // 连锁运营能力挂 CHAIN；储值 / 营销仍按 BRAND 码挂连锁号（迁移令连锁号 = 原品牌号）
+            if (("CHAIN".equals(resourceType) || ScopeCodes.isGroup(resourceType))
+                    && db.one("SELECT chain_no FROM mch_chain WHERE tenant_no=?"
                     + " AND management_no=? AND deleted=0 LIMIT 1", tenantNo, managementNo) != null) {
                 return true;
             }

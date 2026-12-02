@@ -162,14 +162,15 @@ public final class StoreEntityClaimLocalLauncher {
         try {
             if (fresh) {
                 historySchema(f);
-                production(f, "V544__brand_management_organization.sql", "mch_brand_store_binding", "mch_brand_change");
+                production(f, "V544__brand_management_organization.sql", "mch_brand_change");
+                ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(f.db.jdbc, "mch_chain_store");
                 production(f, "V576__stored_value_financial_membership_saga.sql", "mch_brand_financial_change");
                 new CommerceMigrationRunner(f.db.ds).migrate();
                 new ResourceDatabasePopulator(new ClassPathResource("db/migration/V645__merchant_login_ticket.sql")).execute(f.db.ds);
             }
             // Fail startup on incomplete owned history instead of interpreting a missing table as clean.
             for (String table : List.of("ord_order", "ord_sub_order", "ord_offline_record", "ord_after_sale",
-                    "mch_brand_store_binding", "mch_brand_change", "mch_brand_financial_change", "mch_store_entity_claim",
+                    "mch_chain_store", "mch_brand_change", "mch_brand_financial_change", "mch_store_entity_claim",
                     "mch_subscription_account", "mch_subscription_period", "usr_login_ticket",
                     "mch_service_area", "mch_fulfillment_channel", "mch_entity_community")) f.db.jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class);
             var sync = new StoreSyncProperties(true, origin, "AI_SHOP_UME", credential, "MAIN", "TW", null,

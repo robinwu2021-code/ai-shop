@@ -29,8 +29,10 @@ import org.springframework.stereotype.Service;
 public class ManagementScopeServiceImpl implements ManagementScopeService {
  final ManagementRepository db;
  private static final Map<String,Set<String>> PERMISSIONS=Map.of(
-  "SPACE",Set.of("management.enter","management.resource.read","management.grant.manage","brand.manage","brand.change.read","brand.change.decide","sv.policy.read","sv.policy.manage","sv.store.activity.approve","sv.store.report.all"),
+  "SPACE",Set.of("management.enter","management.resource.read","management.grant.manage","brand.manage","chain.manage","brand.change.read","brand.change.decide","sv.policy.read","sv.policy.manage","sv.store.activity.approve","sv.store.report.all"),
   "BRAND",Set.of("promotion.activity.read","promotion.activity.manage","promotion.activity.publish","promotion.coupon.read","promotion.coupon.manage","promotion.coupon.issue","promotion.cost.rule.manage","brand.read","brand.manage","brand.audit.read","brand.change.read","brand.change.decide","sv.issuer.read","sv.issuer.configure","sv.policy.read","sv.policy.manage","sv.brand.activity.read","sv.brand.activity.manage","sv.brand.activity.publish","sv.brand.activity.approve","sv.brand.report","sv.activity.report"),
+  // 连锁运营（n_base 四域）：建 / 改连锁、下发、结算指定与确认；储值、营销码仍挂 BRAND（资源号 = 连锁号）
+  "CHAIN",Set.of("chain.manage","chain.goods.release","settlement.designate","settlement.accept"),
   "STORE",Set.of("promotion.participate","store.read","store.brand.change","sv.issuer.read","sv.issuer.configure","sv.policy.read","sv.policy.manage","sv.store.activity.read","sv.store.activity.manage","sv.store.activity.publish","sv.store.report","sv.activity.report"),
   "ENTITY",Set.of("promotion.sponsor.authorize","promotion.cost.read","promotion.cost.authorize","promotion.cost.confirm","entity.read","payment.merchant.read","sv.issuer.settlement.authorize","sv.issuer.collection.confirm","sv.settlement.read","sv.settlement.generate","sv.settlement.reconcile","sv.settlement.dispute","sv.settlement.dispute.resolve","sv.settlement.adjust","sv.settlement.payment.register","sv.settlement.receipt.confirm","sv.settlement.payment.void","sv.settlement.audit"),
   "PAYMENT_MERCHANT",Set.of("payment.merchant.read"));
@@ -48,7 +50,7 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
   var s=space(a,m);if(s==null||!"ACTIVE".equals(str(s,"status"))||!PERMISSIONS.getOrDefault(type,Set.of()).contains(permission))return false;
   if(a.actorKey().equals(str(s,"owner_actor_no"))){
    if("SPACE".equals(type)&&m.equals(no))return true;
-   if("BRAND".equals(type)&&db.one("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND brand_no=? AND deleted=0",a.tenantNo(),m,no)!=null)return true;
+   if(ownedChainOrBrand(a,m,type,no))return true;
   }
   for(var g:db.rows("SELECT * FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=? AND management_no=? AND actor_no=? AND resource_type=? AND resource_no=? AND permission_code=? AND deleted=0",a.tenantNo(),m,a.actorKey(),type,no,permission))
    if(valid(a,g,new HashSet<>()))return true;
@@ -74,7 +76,12 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
    &&Objects.equals(str(g,"permission_code"),str(parent,"permission_code"))&&valid(a,parent,seen);
  }
  boolean ownedBySpace(Actor a,Map<String,Object> space,String type,String no){
-  return "SPACE".equals(type)&&no.equals(str(space,"management_no"))||"BRAND".equals(type)&&db.one("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND brand_no=? AND deleted=0",a.tenantNo(),str(space,"management_no"),no)!=null;
+  return "SPACE".equals(type)&&no.equals(str(space,"management_no"))||ownedChainOrBrand(a,str(space,"management_no"),type,no);
+ }
+ /** 集团下的品牌或连锁。储值、营销码仍挂 BRAND 资源、资源号是连锁号（迁移令连锁号 = 原品牌号），所以 BRAND 也认连锁号 */
+ private boolean ownedChainOrBrand(Actor a,String m,String type,String no){
+  boolean chain=("CHAIN".equals(type)||"BRAND".equals(type))&&db.one("SELECT chain_no FROM mch_chain WHERE tenant_no=? AND management_no=? AND chain_no=? AND deleted=0",a.tenantNo(),m,no)!=null;
+  return chain||"BRAND".equals(type)&&db.one("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND brand_no=? AND deleted=0",a.tenantNo(),m,no)!=null;
  }
  public String resourceEntity(Actor a,String type,String no){
   Map<String,Object> row=switch(type){
@@ -115,6 +122,11 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
   require(a,m,"SPACE",m,"brand.manage");
   if(db.one("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND brand_no=? AND created_by=? AND deleted=0",a.tenantNo(),m,brand,a.actorKey())==null)throw BizException.of(ErrorCode.FORBIDDEN);
   seedOwnedResource(a,m,"BRAND",brand,PERMISSIONS.get("BRAND"));
+ }
+ public void seedChainCreator(Actor a,String m,String chain){
+  require(a,m,"SPACE",m,"chain.manage");
+  if(db.one("SELECT chain_no FROM mch_chain WHERE tenant_no=? AND management_no=? AND chain_no=? AND created_by=? AND deleted=0",a.tenantNo(),m,chain,a.actorKey())==null)throw BizException.of(ErrorCode.FORBIDDEN);
+  seedOwnedResource(a,m,"CHAIN",chain,PERMISSIONS.get("CHAIN"));
  }
  private void seedOwnedResource(Actor a,String m,String type,String no,Set<String> permissions){
   for(String permission:permissions){var g=db.base(a);g.put("grant_no",BizKey.next(BizKey.MANAGEMENT_GRANT));g.put("management_no",m);g.put("actor_no",a.actorKey());g.put("resource_type",type);g.put("resource_no",no);g.put("permission_code",permission);g.put("status","ACTIVE");g.put("valid_from",Timestamp.from(Instant.now()));g.put("delegatable",1);g.put("authority_source_type","SPACE_OWNER");g.put("authority_source_no",m);g.put("authority_snapshot",db.encode(Map.of("actor",a.actorKey(),"creationAuthorized",true)));g.put("grant_kind","PERMISSION");db.insert("mch_grant",g);}

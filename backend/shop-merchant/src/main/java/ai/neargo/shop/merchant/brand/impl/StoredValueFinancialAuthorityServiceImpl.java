@@ -53,7 +53,7 @@ public class StoredValueFinancialAuthorityServiceImpl implements StoredValueFina
  }
  public List<ScopeRef> financeResources(Actor actor,String management,String type){
   scopes.resolve(actor,management);var entities=financialEntities(actor,management);if(entities.isEmpty())throw BizException.of(ErrorCode.FORBIDDEN);var result=new ArrayList<ScopeRef>();
-  if(type==null||"BRAND".equals(type)){var brands=db.rows("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND deleted=0 ORDER BY brand_no LIMIT 1001",actor.tenantNo(),management);if(brands.size()>1000)throw BizException.of(ErrorCode.CONFLICT);for(var b:brands)result.add(new ScopeRef("BRAND",str(b,"brand_no")));}
+  if(type==null||"BRAND".equals(type)){var brands=db.rows("SELECT chain_no AS brand_no FROM mch_chain WHERE tenant_no=? AND management_no=? AND deleted=0 ORDER BY chain_no LIMIT 1001",actor.tenantNo(),management);if(brands.size()>1000)throw BizException.of(ErrorCode.CONFLICT);for(var b:brands)result.add(new ScopeRef("BRAND",str(b,"brand_no")));}
   if(type==null||"STORE".equals(type)){var args=new ArrayList<Object>();args.add(actor.tenantNo());args.addAll(entities.keySet());var stores=db.rows("SELECT store_no FROM mch_store WHERE tenant_no=? AND entity_no IN ("+String.join(",",Collections.nCopies(entities.size(),"?"))+") AND deleted=0 ORDER BY store_no LIMIT 1001",args.toArray());if(stores.size()>1000)throw BizException.of(ErrorCode.CONFLICT);for(var st:stores)result.add(new ScopeRef("STORE",str(st,"store_no")));}
   if(type!=null&&!Set.of("BRAND","STORE").contains(type))throw BizException.of(ErrorCode.BAD_REQUEST);return List.copyOf(result);
  }
@@ -81,7 +81,7 @@ public class StoredValueFinancialAuthorityServiceImpl implements StoredValueFina
  private void requireFinanceStore(ScopeRef ref,String entity,Map<String,Set<String>> entities){if("STORE".equals(ref.scopeType())&&(entity==null||!entities.containsKey(entity)))throw BizException.of(ErrorCode.FORBIDDEN);}
  private AuthorizedScope lookup(Actor actor,String management,ScopeRef ref,String entity){return new AuthorizedScope(actor.tenantNo(),actor.actorKey(),management,ref.scopeType(),ref.scopeNo(),num(scopes.space(actor,management),"auth_revision"),entity,Set.of(),List.of());}
  private String resource(Actor actor,String management,ScopeRef ref){
-  if("BRAND".equals(ref.scopeType())){if(db.one("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND brand_no=? AND deleted=0",actor.tenantNo(),management,ref.scopeNo())==null)throw BizException.of(ErrorCode.NOT_FOUND);return null;}
+  if("BRAND".equals(ref.scopeType())){if(db.one("SELECT chain_no FROM mch_chain WHERE tenant_no=? AND management_no=? AND chain_no=? AND deleted=0",actor.tenantNo(),management,ref.scopeNo())==null)throw BizException.of(ErrorCode.NOT_FOUND);return null;}
   if("STORE".equals(ref.scopeType())){var row=db.one("SELECT entity_no FROM mch_store WHERE tenant_no=? AND store_no=? AND deleted=0",actor.tenantNo(),ref.scopeNo());if(row==null)throw BizException.of(ErrorCode.NOT_FOUND);return str(row,"entity_no");}throw BizException.of(ErrorCode.BAD_REQUEST);
  }
 }

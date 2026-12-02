@@ -161,10 +161,20 @@ public final class CommerceRoutePolicy {
             HostRoute.of("POST", "/biz/management/stores/" + ID + "/stored-value/issuer/prepare"),
             HostRoute.of("GET", "/biz/management/brands/" + ID + "/marketing/(?:context|activities|coupons|coupon-issues|cost-rules|cost-statements|commands)"),
             HostRoute.of("POST", "/biz/management/brands/" + ID + "/marketing/commands"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/commands"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/legal-entity-candidates"),
-            HostRoute.of("PUT", "/biz/management/brands/" + ID + "/legal-entity"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/legal-entity/commands"),
+            // 品牌与连锁（n_base 四域 WP2，用户 2026-12-02 定）：作用域与对象编号不进路径。列表复数、单个对象单数；
+            // 品牌号走查询串 / 请求体，当前连锁走 X-Chain-No / X-Store-No，入退连锁的门店走 X-Store-No。
+            HostRoute.of("GET,POST", "/biz/brands"),
+            HostRoute.of("GET,PUT", "/biz/brand"),
+            HostRoute.of("GET", "/biz/brand/(?:commands|audit-events|legal-entity-candidates|legal-entity/commands)"),
+            HostRoute.of("POST", "/biz/brand/status-changes"),
+            HostRoute.of("PUT", "/biz/brand/legal-entity"),
+            HostRoute.of("GET,POST", "/biz/chains"),
+            HostRoute.of("GET,PUT", "/biz/chain"),
+            HostRoute.of("POST", "/biz/chain/status-changes"),
+            HostRoute.of("GET", "/biz/chain/(?:stores|entity-candidates)"),
+            HostRoute.of("GET,POST", "/biz/chain/settlement-designations"),
+            HostRoute.of("POST", "/biz/chain/settlement-designations/accept"),
+            HostRoute.of("POST", "/biz/store/chain-changes(?:/check)?"),
             HostRoute.of("GET", "/biz/merchant/store-creation-context"),
             HostRoute.of("GET", "/biz/app/legal-subjects"),
             HostRoute.of("GET,POST", "/biz/app/operating-entities"),
@@ -179,15 +189,18 @@ public final class CommerceRoutePolicy {
             HostRoute.of("GET", "/biz/management/spaces/" + ID + "/grant-commands/(?:GRANT_ISSUE|GRANT_REVOKE)"),
             HostRoute.of("POST", "/biz/management/spaces/" + ID + "/grants"),
             HostRoute.of("DELETE", "/biz/management/spaces/" + ID + "/grants/" + ID),
-            HostRoute.of("GET,POST", "/biz/management/brands"),
-            HostRoute.of("GET,PUT", "/biz/management/brands/" + ID),
-            HostRoute.of("POST", "/biz/management/brands/" + ID + "/status-changes"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/(?:stores|audit-events)"),
             HostRoute.of("GET", "/biz/stores/" + ID + "/operating-context"),
-            HostRoute.of("POST", "/biz/stores/" + ID + "/brand-changes(?:/check)?"),
             HostRoute.of("GET", "/biz/management/brand-changes/" + ID),
             HostRoute.of("POST", "/biz/management/brand-changes/" + ID + "/decisions"),
             HostRoute.of("GET", "/biz/management/entities/" + ID + "/payment-merchants"));
+    // 这几条管理路由上的 X-Store-No / X-Chain-No 是「操作对象」（入退连锁的门店、当前连锁），不是会话选店：
+    // 授权在业务层按管理授权判（store.brand.change、chain.manage…），不要求操作人能进这家店（受托管理员不是门店成员）。
+    private static final List<HostRoute> MANAGEMENT_SCOPE_HEADER = List.of(
+            HostRoute.of("POST", "/biz/store/chain-changes(?:/check)?"),
+            HostRoute.of("GET,PUT", "/biz/chain"),
+            HostRoute.of("POST", "/biz/chain/status-changes"),
+            HostRoute.of("GET", "/biz/chain/(?:stores|entity-candidates)"),
+            HostRoute.of("GET,POST", "/biz/chain/settlement-designations"));
     private static final Pattern STORE = Pattern.compile("/biz/(?:store|stores)/([^/]+)/(.+)");
 
     /** Recovery routes may be used without a selection. An explicit selection must be verified. */
@@ -199,6 +212,7 @@ public final class CommerceRoutePolicy {
             Route route, String method, String path, String requested, String selected) {
         return route.lane() == Lane.ACCOUNT
                 && (isSessionEntry(method, path)
+                        || MANAGEMENT_SCOPE_HEADER.stream().anyMatch(r -> r.matches(method, path))
                         || requested == null
                         || requested.isBlank()
                         || !isStoreSelection(method, path) && requested.equals(selected));

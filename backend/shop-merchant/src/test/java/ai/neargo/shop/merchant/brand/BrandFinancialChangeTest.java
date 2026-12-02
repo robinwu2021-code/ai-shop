@@ -1,7 +1,6 @@
 package ai.neargo.shop.merchant.brand;
 import ai.neargo.shop.merchant.brand.impl.BrandFinancialChangeServiceImpl;
 import static ai.neargo.shop.merchant.brand.ManagementModels.*;
-import ai.neargo.shop.spi.storedvalue.BrandChangeImpactPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.spi.storedvalue.StoredValueMembership.*;
 import java.util.*;
@@ -11,7 +10,7 @@ class BrandFinancialChangeTest {
  record F(BrandFixture f,String management,String brand,BrandFinancialChangeService journal){}
  F fixture()throws Exception{
   var f=new BrandFixture();   // mch_brand_financial_change 由夹具按新库结构建（G4，带在途门店列）
-  String m=f.no(f.space(),"managementNo");var brands=new ai.neargo.shop.merchant.brand.impl.BrandServiceImpl(f.repo,f.scopes,new ManagementTokenCodec("financial-change-secret-long-enough-for-tests",f.repo.json),(a,e,s)->new BrandChangeImpactPort.Impact(true,false,0,0,0,0),f.numbers());String b=f.no(brands.create(f.owner,new BrandCreate(m,"Brand",null,"ACTIVE"),"CREATE"),"brandNo");
+  String m=f.no(f.space(),"managementNo");String b=f.chainNo(m,"Brand");
   for(String permission:List.of("store.read","store.brand.change"))f.scopes.grant(f.owner,m,new GrantCommand(f.owner.actorKey(),"STORE","S1",permission,null,null,false,null,false));
   return new F(f,m,b,new BrandFinancialChangeServiceImpl(f.repo,f.scopes,f.numbers()));
  }
@@ -25,7 +24,7 @@ class BrandFinancialChangeTest {
  }
  @Test void membershipIsFencedUntilPayCommitAndOriginalCanResume()throws Exception{
   var f=fixture();var p=register(f);assertThat(register(f)).isEqualTo(p);var a=ack(f,p);f.journal.prepared(f.f.owner,f.management,p.changeNo(),a);f.journal.stage(f.f.owner,f.management,p.changeNo());
-  assertThat(f.f.jdbc.queryForObject("SELECT COUNT(*) FROM mch_brand_store_binding WHERE store_no='S1' AND status='ACTIVE'",Long.class)).isZero();assertThatThrownBy(()->new ai.neargo.shop.merchant.brand.impl.StoredValueExecutionScopeServiceImpl(f.f.repo).current("MAIN","MCH:MA1","E1","S1","CNY")).isInstanceOf(BizException.class);
+  assertThat(f.f.jdbc.queryForObject("SELECT COUNT(*) FROM mch_chain_store WHERE store_no='S1' AND status='ACTIVE'",Long.class)).isZero();assertThatThrownBy(()->new ai.neargo.shop.merchant.brand.impl.StoredValueExecutionScopeServiceImpl(f.f.repo).current("MAIN","MCH:MA1","E1","S1","CNY")).isInstanceOf(BizException.class);
   assertThatThrownBy(()->new ai.neargo.shop.merchant.port.MemberOperatingScopePortImpl(f.f.jdbc).resolve("MAIN","E1","S1")).isInstanceOf(BizException.class);
   var resumed=f.journal.original(f.f.owner,f.management,p.changeNo());assertThat(resumed.staged()).isTrue();var done=f.journal.complete(f.f.owner,f.management,p.changeNo(),new Ack(a.changeNo(),a.snapshotHash(),"ACTIVE",a.issuerNos()));assertThat(done.state()).isEqualTo("COMPLETED");assertThat(f.journal.complete(f.f.owner,f.management,p.changeNo(),new Ack(a.changeNo(),a.snapshotHash(),"ACTIVE",a.issuerNos()))).isEqualTo(done);assertThat(new ai.neargo.shop.merchant.brand.impl.StoredValueExecutionScopeServiceImpl(f.f.repo).current("MAIN","MCH:MA1","E1","S1","CNY").brandNo()).isEqualTo(f.brand);
  }
@@ -41,7 +40,7 @@ class BrandFinancialChangeTest {
   var f=fixture();var joined=register(f);complete(f,joined);var side=joined.command().sides().getFirst();var leaving=f.journal.register(f.f.owner,f.management,"S1",null,0,"leave brand","LEAVE",List.of(new Target("I1","IV1",f.brand,"E1","CNY",side.newBindingNo(),side.newRevision(),"ACTIVE")));var a=ack(f,leaving);f.journal.prepared(f.f.owner,f.management,leaving.changeNo(),a);f.journal.stage(f.f.owner,f.management,leaving.changeNo());assertThatThrownBy(()->new ai.neargo.shop.merchant.brand.impl.StoredValueExecutionScopeServiceImpl(f.f.repo).current("MAIN","MCH:MA1","E1","S1","CNY")).isInstanceOf(BizException.class);f.journal.complete(f.f.owner,f.management,leaving.changeNo(),new Ack(a.changeNo(),a.snapshotHash(),"ACTIVE",a.issuerNos()));assertThat(new ai.neargo.shop.merchant.brand.impl.StoredValueExecutionScopeServiceImpl(f.f.repo).current("MAIN","MCH:MA1","E1","S1","CNY").brandNo()).isNull();
  }
  @Test void switchingBrandCreatesOneNewBindingAndPreservesEndedHistory()throws Exception{
-  var f=fixture();var joined=register(f);complete(f,joined);var first=joined.command().sides().getFirst();var brands=new ai.neargo.shop.merchant.brand.impl.BrandServiceImpl(f.f.repo,f.f.scopes,new ManagementTokenCodec("financial-change-secret-long-enough-for-tests",f.f.repo.json),(a,e,t)->new BrandChangeImpactPort.Impact(true,false,0,0,0,0),f.f.numbers());String next=f.f.no(brands.create(f.f.owner,new BrandCreate(f.management,"Other brand",null,"ACTIVE"),"OTHER-BRAND"),"brandNo");
-  var p=f.journal.register(f.f.owner,f.management,"S1",next,0,"switch","SWITCH",List.of(new Target("I1","IV1",f.brand,"E1","CNY",first.newBindingNo(),first.newRevision(),"ACTIVE"),new Target("I2","IV2",next,"E2","CNY",null,-1,null)));complete(f,p);assertThat(new ai.neargo.shop.merchant.brand.impl.StoredValueExecutionScopeServiceImpl(f.f.repo).current("MAIN","MCH:MA1","E1","S1","CNY").brandNo()).isEqualTo(next);assertThat(f.f.jdbc.queryForObject("SELECT COUNT(*) FROM mch_brand_store_binding WHERE store_no='S1' AND status='ENDED'",Long.class)).isEqualTo(1);assertThat(f.f.jdbc.queryForObject("SELECT COUNT(*) FROM mch_brand_store_binding WHERE store_no='S1' AND status='ACTIVE'",Long.class)).isEqualTo(1);
+  var f=fixture();var joined=register(f);complete(f,joined);var first=joined.command().sides().getFirst();String next=f.f.chainNo(f.management,"Other brand");
+  var p=f.journal.register(f.f.owner,f.management,"S1",next,0,"switch","SWITCH",List.of(new Target("I1","IV1",f.brand,"E1","CNY",first.newBindingNo(),first.newRevision(),"ACTIVE"),new Target("I2","IV2",next,"E2","CNY",null,-1,null)));complete(f,p);assertThat(new ai.neargo.shop.merchant.brand.impl.StoredValueExecutionScopeServiceImpl(f.f.repo).current("MAIN","MCH:MA1","E1","S1","CNY").brandNo()).isEqualTo(next);assertThat(f.f.jdbc.queryForObject("SELECT COUNT(*) FROM mch_chain_store WHERE store_no='S1' AND status='ENDED'",Long.class)).isEqualTo(1);assertThat(f.f.jdbc.queryForObject("SELECT COUNT(*) FROM mch_chain_store WHERE store_no='S1' AND status='ACTIVE'",Long.class)).isEqualTo(1);
  }
 }

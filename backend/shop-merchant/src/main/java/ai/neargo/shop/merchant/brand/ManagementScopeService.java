@@ -41,6 +41,9 @@ public interface ManagementScopeService {
     /** Seed creator capabilities only within the authorized brand creation transaction. */
     void seedBrandCreator(Actor a,String m,String brand);
 
+    /** Seed creator capabilities only within the authorized chain creation transaction. */
+    void seedChainCreator(Actor a,String m,String chain);
+
     /** Create or reactivate the exact authorized resource capability with source-chain checks. */
     Map<String,Object> grant(Actor a,String m,GrantCommand c);
 

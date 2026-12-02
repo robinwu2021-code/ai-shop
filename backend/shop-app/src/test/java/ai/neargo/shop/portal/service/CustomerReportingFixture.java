@@ -19,7 +19,7 @@ public final class CustomerReportingFixture {
     create(db,"V224__mbr_member.sql","mbr_member","mbr_member_store","mbr_member_source");
     create(db,"V545__brand_member_scopes.sql","mbr_store_profile");
     // 集团、品牌、绑定、经营主体按新库结构建（平台换表第 2 步 G 与 I：mch_management_space → mch_group，建品牌与经营主体的幂等改走统一防重）
-    try{ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(db,"mch_group","mch_brand","mch_brand_store_binding","mch_operating_entity");}
+    try{ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(db,"mch_group","mch_brand","mch_chain","mch_chain_store","mch_operating_entity");}
     catch(java.io.IOException e){throw new IllegalStateException(e);}
     // Replay the exact market-column ALTER from its immutable source migration.
     var market=Pattern.compile("(?is)ALTER TABLE usr_account ADD COLUMN market[^;]*;").matcher(source("V629__account_market_and_store_industry_text.sql"));
@@ -77,8 +77,10 @@ public final class CustomerReportingFixture {
   private static void businessAccount(JdbcTemplate db,String tenant,String no,String user,String entity,String status){insert(db,"mch_account","tenant_no,mch_account_no,user_no,entity_no,status,is_owner",tenant,no,user,entity,status,1);}
   private static void store(JdbcTemplate db,String tenant,String no,String entity,String name){insert(db,"mch_store","tenant_no,store_no,entity_no,name",tenant,no,entity,name);}
   private static void management(JdbcTemplate db,String tenant,String no,String name){insert(db,"mch_group","tenant_no,management_no,name,owner_actor_no,status,bootstrap_source_account_no",tenant,no,name,"U1","ACTIVE","A1");}
-  private static void brand(JdbcTemplate db,String tenant,String no,String name,String status){insert(db,"mch_brand","tenant_no,brand_no,management_no,name,status,scope_revision,name_key",tenant,no,"MG1",name,status,1,name);}
-  private static void binding(JdbcTemplate db,String tenant,String no,String brand,String store,String status,LocalDateTime from,LocalDateTime to){insert(db,"mch_brand_store_binding","tenant_no,binding_no,brand_no,store_no,status,effective_from,effective_to,scope_revision,change_no,active_store_no",tenant,no,brand,store,status,from,to,1,"CHANGE_"+no,"ACTIVE".equals(status)?store:null);}
+  private static void brand(JdbcTemplate db,String tenant,String no,String name,String status){insert(db,"mch_brand","tenant_no,brand_no,management_no,name,status,scope_revision,name_key",tenant,no,"MG1",name,status,1,name);
+    // 迁移后每个原品牌一个同号连锁（n_base 四域 WP2）
+    insert(db,"mch_chain","tenant_no,chain_no,management_no,brand_no,entity_no,name,name_key,status",tenant,no,"MG1",no,"E1",name,name,status);}
+  private static void binding(JdbcTemplate db,String tenant,String no,String brand,String store,String status,LocalDateTime from,LocalDateTime to){insert(db,"mch_chain_store","tenant_no,binding_no,chain_no,store_no,status,effective_from,effective_to,scope_revision,change_no,active_store_no",tenant,no,brand,store,status,from,to,1,"CHANGE_"+no,"ACTIVE".equals(status)?store:null);}
   private static void person(JdbcTemplate db,String tenant,String no,String user,String tail){insert(db,"usr_person","tenant_no,person_no,user_no,phone_tail,phone_hash,status",tenant,no,user,tail,no,"ACTIVE");}
   private static void member(JdbcTemplate db,long id,String tenant,String no,String entity,String person,String status,String source,String store,long joined){insert(db,"mbr_member","id,tenant_no,member_no,entity_no,person_no,status,source,first_store_no,joined_at",id,tenant,no,entity,person,status,source,store,joined);}
   private static void memberSource(JdbcTemplate db,long id,String tenant,String no,String member,String entity,String type,String store,long at,boolean first){insert(db,"mbr_member_source","id,tenant_no,source_no,member_no,entity_no,source_type,store_no,occurred_at,is_first",id,tenant,no,member,entity,type,store,at,first);}

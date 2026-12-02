@@ -27,24 +27,30 @@ class ManagementOrganizationHttpFlowTest {
   String token=tokens.of(Realm.MERCHANT).issue(TokenStore.SessionData.of(LoginUser.merchant(account,"负责人")));
   var response=mvc.perform(post("/biz/management/spaces").header("Authorization","Bearer "+token).header("Idempotency-Key","create-space").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("name","组织联调","sourceAccountNo",account)))).andReturn().getResponse();
   var space=json.readTree(response.getContentAsString());assertThat(space.path("code").asInt()).as(response.getContentAsString()).isZero();String m=space.path("data").path("managementNo").asString();
-  var created=mvc.perform(post("/biz/management/brands").header("Authorization","Bearer "+token).header("Idempotency-Key","create-brand").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("managementNo",m,"name","品牌联调","status","ACTIVE")))).andReturn().getResponse();
+  var created=mvc.perform(post("/biz/brands").header("Authorization","Bearer "+token).header("Idempotency-Key","create-brand").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("managementNo",m,"name","品牌联调","status","ACTIVE")))).andReturn().getResponse();
   var brand=json.readTree(created.getContentAsString());assertThat(brand.path("code").asInt()).as(created.getContentAsString()).isZero();String b=brand.path("data").path("brandNo").asString();
-  var replay=mvc.perform(post("/biz/management/brands").header("Authorization","Bearer "+token).header("Idempotency-Key","create-brand").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("managementNo",m,"name","品牌联调","status","ACTIVE")))).andReturn().getResponse();
+  var replay=mvc.perform(post("/biz/brands").header("Authorization","Bearer "+token).header("Idempotency-Key","create-brand").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("managementNo",m,"name","品牌联调","status","ACTIVE")))).andReturn().getResponse();
   assertThat(json.readTree(replay.getContentAsString()).path("data").path("brandNo").asString()).isEqualTo(b);
-  var audit=mvc.perform(get("/biz/management/brands/"+b+"/audit-events").header("Authorization","Bearer "+token)).andReturn().getResponse();
+  var audit=mvc.perform(get("/biz/brand/audit-events").param("brandNo",b).header("Authorization","Bearer "+token)).andReturn().getResponse();
   assertThat(json.readTree(audit.getContentAsString()).path("data").path("items").size()).isPositive();
   var denied=mvc.perform(get("/biz/management/entities/"+entity+"/payment-merchants").param("managementNo",m).header("Authorization","Bearer "+token)).andReturn().getResponse();assertThat(json.readTree(denied.getContentAsString()).path("code").asInt()).isNotZero();
   for(String permission:List.of("store.read","store.brand.change")){
    var grant=mvc.perform(post("/biz/management/spaces/"+m+"/grants").header("Authorization","Bearer "+token).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("actorNo","MCH:"+account,"resourceType","STORE","resourceNo",store,"permissionCode",permission)))).andReturn().getResponse();assertThat(json.readTree(grant.getContentAsString()).path("code").asInt()).as(grant.getContentAsString()).isZero();
   }
-  var checked=mvc.perform(post("/biz/stores/"+store+"/brand-changes/check").header("Authorization","Bearer "+token).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("managementNo",m,"toBrandNo",b)))).andReturn().getResponse();
+  // 建连锁：品牌 + 结算主体（负责人自己的主体），作用域编号不进路径
+  var chained=mvc.perform(post("/biz/chains").header("Authorization","Bearer "+token).header("Idempotency-Key","create-chain").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("managementNo",m,"name","连锁联调","brandNo",b,"entityNo",entity)))).andReturn().getResponse();
+  var chain=json.readTree(chained.getContentAsString());assertThat(chain.path("code").asInt()).as(chained.getContentAsString()).isZero();String c=chain.path("data").path("chainNo").asString();
+  var checked=mvc.perform(post("/biz/store/chain-changes/check").header("Authorization","Bearer "+token).header("X-Store-No",store).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("action","JOIN","chainNo",c)))).andReturn().getResponse();
   var check=json.readTree(checked.getContentAsString());assertThat(check.path("code").asInt()).as(checked.getContentAsString()).isZero();assertThat(check.path("data").path("allowed").asBoolean()).isTrue();
-  var body=new LinkedHashMap<String,Object>();body.put("managementNo",m);body.put("toBrandNo",b);body.put("checkToken",check.path("data").path("checkToken").asString());body.put("expectedStoreRevision",check.path("data").path("storeVersion").asLong());body.put("expectedScopeRevision",0);body.put("expectedFromBrandRevision",null);body.put("expectedToBrandRevision",0);body.put("reason","组织联调");
-  var submitted=mvc.perform(post("/biz/stores/"+store+"/brand-changes").header("Authorization","Bearer "+token).header("Idempotency-Key","bind-store").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andReturn().getResponse();
+  var body=new LinkedHashMap<String,Object>();body.put("action","JOIN");body.put("chainNo",c);body.put("checkToken",check.path("data").path("checkToken").asString());body.put("expectedStoreRevision",check.path("data").path("storeVersion").asLong());body.put("expectedScopeRevision",0);body.put("expectedFromChainRevision",null);body.put("expectedToChainRevision",0);body.put("reason","组织联调");
+  var submitted=mvc.perform(post("/biz/store/chain-changes").header("Authorization","Bearer "+token).header("X-Store-No",store).header("Idempotency-Key","bind-store").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andReturn().getResponse();
   var change=json.readTree(submitted.getContentAsString());assertThat(change.path("code").asInt()).as(submitted.getContentAsString()).isZero();// 入退连锁当场生效，不走审批（TDD「连锁按权益准入」）
   assertThat(change.path("data").path("applied").asBoolean()).as(submitted.getContentAsString()).isTrue();assertThat(change.path("data").path("changeNo").asString()).isNotBlank();
   assertThat(jdbc.queryForObject("SELECT entity_no FROM mch_store WHERE store_no=?",String.class,store)).isEqualTo(entity);
-  var auditAfter=mvc.perform(get("/biz/management/brands/"+b+"/audit-events").header("Authorization","Bearer "+token)).andReturn().getResponse();assertThat(json.readTree(auditAfter.getContentAsString()).path("data").path("items").toString()).contains("BRAND_STORE_CHANGED");
+  // 当前连锁取 X-Store-No 所在的连锁
+  var detail=mvc.perform(get("/biz/chain").header("Authorization","Bearer "+token).header("X-Store-No",store)).andReturn().getResponse();
+  assertThat(json.readTree(detail.getContentAsString()).path("data").path("chainNo").asString()).as(detail.getContentAsString()).isEqualTo(c);
+  assertThat(json.readTree(detail.getContentAsString()).path("data").path("storeCount").asLong()).isEqualTo(1);
   String consumer=tokens.of(Realm.CONSUMER).issue(TokenStore.SessionData.of(LoginUser.consumer(account,"消费者")));
   var wrongRealm=mvc.perform(get("/biz/management/context").header("Authorization","Bearer "+consumer)).andReturn().getResponse();assertThat(wrongRealm.getStatus()==401||json.readTree(wrongRealm.getContentAsString()).path("code").asInt()!=0).isTrue();
  }

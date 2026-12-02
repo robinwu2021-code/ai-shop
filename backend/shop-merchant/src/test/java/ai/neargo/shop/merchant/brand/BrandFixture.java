@@ -36,15 +36,15 @@ class BrandFixture {
         // 平台基础库换表第 2 步 G：管理空间、管理授权、品牌、品牌门店绑定换成新库结构（取平台测试建表脚本里的定义）；
         // 命令日志新库不建，重放与变更历史走统一防重、统一审计（这里用内存实现）；品牌变更单不进新库（入退连锁当场生效）；
         // 门店权益时间片供入连锁准入读（TDD「连锁按权益准入」）
-        for(String old:List.of("mch_management_grant","mch_management_space","mch_brand","mch_brand_change","mch_brand_store_binding"))jdbc.execute("DROP TABLE IF EXISTS "+old);
+        for(String old:List.of("mch_management_grant","mch_management_space","mch_brand","mch_brand_change","mch_brand_store_binding","mch_chain","mch_chain_store","mch_settlement_designation"))jdbc.execute("DROP TABLE IF EXISTS "+old);
         String platform=Files.readString(Path.of("../shop-app/src/test/resources/schema-platform-test.sql"));
-        for(String table:List.of("mch_group","mch_grant","mch_brand","mch_brand_store_binding","mch_brand_financial_change","mch_store_end_grant")){
+        for(String table:List.of("mch_group","mch_grant","mch_brand","mch_chain","mch_chain_store","mch_settlement_designation","mch_brand_financial_change","mch_store_end_grant")){
             var m=java.util.regex.Pattern.compile("(?s)CREATE TABLE IF NOT EXISTS "+table+" \\(.*?\n\\);").matcher(platform);
             if(!m.find())throw new IllegalStateException("平台测试建表脚本里没有 "+table);
             jdbc.execute(m.group());
         }
         jdbc.execute("CREATE TABLE mch_account(tenant_no varchar(32),mch_account_no varchar(64),user_no varchar(64),entity_no varchar(64),display_name varchar(64),is_owner boolean,status varchar(24),deleted int default 0)");
-        jdbc.execute("CREATE TABLE mch_entity(id bigint auto_increment primary key,version bigint default 0,tenant_no varchar(32),entity_no varchar(64),name varchar(100),status varchar(24),management_no varchar(64),deleted int default 0)");
+        jdbc.execute("CREATE TABLE mch_entity(id bigint auto_increment primary key,version bigint default 0,tenant_no varchar(32),entity_no varchar(64),name varchar(100),status varchar(24),management_no varchar(64),ownership_change_no varchar(64),deleted int default 0)");
         jdbc.execute("CREATE TABLE mch_store(id bigint auto_increment primary key,tenant_no varchar(32),store_no varchar(64),entity_no varchar(64),name varchar(100),status varchar(24),commerce_model varchar(16),version bigint default 0,deleted int default 0)");
         jdbc.execute("CREATE TABLE mch_payment_merchant(tenant_no varchar(32),pay_merchant_no varchar(64),entity_no varchar(64),store_no varchar(64),pay_channel varchar(24),apply_status varchar(24),pay_methods varchar(255),deleted int default 0)");
         jdbc.execute("CREATE TABLE sys_outbox(id bigint auto_increment primary key,event_no varchar(64),source_system varchar(32),source_event_no varchar(64),aggregate_type varchar(32),aggregate_id varchar(64),event_type varchar(64),payload longtext,status varchar(24),created_at timestamp,UNIQUE(source_system,source_event_no))");
@@ -62,6 +62,19 @@ class BrandFixture {
         var gen=new ai.neargo.shop.numbering.store.SegmentDocumentNumberGenerator(store,new ai.neargo.shop.numbering.store.DocumentNumberProperties(ZoneId.of("Asia/Shanghai"),10));
         return new ai.neargo.shop.numbering.store.DocumentNumberCoordinator(store,gen,manager);
     }
+    /** 建一个连锁：先建品牌，再以 E1 做连锁主体（E1 回填到本集团） */
+    Map<String,Object> chain(ai.neargo.shop.merchant.chain.ChainService chains,String m,String name) {
+        var brands=new ai.neargo.shop.merchant.brand.impl.BrandServiceImpl(repo,scopes);
+        var brand=brands.create(owner,new ManagementModels.BrandCreate(m,name+"品牌",null,"ACTIVE"),"brand-"+name);
+        jdbc.update("UPDATE mch_entity SET management_no=? WHERE entity_no='E1'",m);
+        return chains.create(owner,new ManagementModels.ChainCreate(m,name,no(brand,"brandNo"),"E1"),"chain-"+name);
+    }
+    ai.neargo.shop.merchant.chain.ChainService chains() {
+        return new ai.neargo.shop.merchant.chain.impl.ChainServiceImpl(repo,scopes,new ManagementTokenCodec("0123456789abcdefghijklmnopqrstuvwxyz-secret",repo.json),
+            (a,e,s)->new ai.neargo.shop.spi.storedvalue.BrandChangeImpactPort.Impact(true,false,0,0,0,0),numbers());
+    }
+    /** 储值、营销仍按「品牌号」入参，值是连锁号（迁移后连锁号 == 原品牌号） */
+    String chainNo(String m,String name) { return no(chain(chains(),m,name),"chainNo"); }
     Map<String,Object> space() { return scopes.create(owner,"经营管理","MA1","boot-1"); }
     String no(Map<String,Object> row,String key) { return String.valueOf(row.get(key)); }
 }

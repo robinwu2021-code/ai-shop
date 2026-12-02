@@ -83,7 +83,7 @@ public class StoreRelinkLocalPolicy {
         if(jdbc.queryForObject("SELECT COUNT(*) FROM mch_entity_plan WHERE tenant_no=? AND entity_no=? AND (plan_code<>'FREE' OR expire_at IS NOT NULL OR downgraded_at IS NOT NULL OR trial_used=1)",Integer.class,tenant,source)>0)
             blockers.add("PAID_PLAN");
         // Existing brand/financial membership is outside placeholder-only ownership migration.
-        if(jdbc.queryForObject("SELECT COUNT(*) FROM mch_brand_store_binding WHERE tenant_no=? AND store_no=?",Integer.class,tenant,store)>0
+        if(jdbc.queryForObject("SELECT COUNT(*) FROM mch_chain_store WHERE tenant_no=? AND store_no=?",Integer.class,tenant,store)>0
                 || jdbc.queryForObject("SELECT COUNT(*) FROM mch_brand_financial_change WHERE tenant_no=? AND store_no=?",Integer.class,tenant,store)>0)
             blockers.add("ORGANIZATION_HISTORY");
         // 只看这家门店自己的范围行与履约设置（11-28 用户定：主体层不再有覆盖，主体那一半拦截去掉）

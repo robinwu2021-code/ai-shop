@@ -35,27 +35,29 @@ public class ManagementQueryServiceImpl implements ManagementQueryService {
   String fingerprint=hash(db.encode(Arrays.asList(a.tenantNo(),a.actorKey(),m,type,brand,keyword,status)));long before=Long.MAX_VALUE;
   if(cursor!=null){var c=tokens.decode("RESOURCE_CURSOR",cursor);if(!fingerprint.equals(c.get("scope")))throw BizException.of(ErrorCode.CONFLICT);before=((Number)c.get("before")).longValue();}
   String table,column,permission;
-  switch(type){case "BRAND"->{table="mch_brand";column="brand_no";permission="brand.read";}case "ENTITY"->{table="mch_entity";column="entity_no";permission="entity.read";}case "STORE"->{table="mch_store";column="store_no";permission="store.read";}default->throw BizException.of(ErrorCode.BAD_REQUEST);}
+  switch(type){case "BRAND"->{table="mch_brand";column="brand_no";permission="brand.read";}case "CHAIN"->{table="mch_chain";column="chain_no";permission="chain.manage";}case "ENTITY"->{table="mch_entity";column="entity_no";permission="entity.read";}case "STORE"->{table="mch_store";column="store_no";permission="store.read";}default->throw BizException.of(ErrorCode.BAD_REQUEST);}
   boolean brandSummary="STORE".equals(type)&&brand!=null;if(brandSummary)scopes.require(a,m,"BRAND",brand,"brand.read");
   String sql="SELECT r.* FROM "+table+" r WHERE r.tenant_no=? AND r.deleted=0 AND r.id<? AND ";
   var args=new ArrayList<Object>(Arrays.asList(a.tenantNo(),before));
-  if("BRAND".equals(type)){sql+="r.management_no=? AND ";args.add(m);}
+  boolean grouped="BRAND".equals(type)||"CHAIN".equals(type);
+  if(grouped){sql+="r.management_no=? AND ";args.add(m);}
   if(brandSummary){sql+="1=1";}else{
   sql+="(EXISTS(SELECT 1 FROM mch_grant g WHERE g.grant_kind='PERMISSION' AND g.tenant_no=r.tenant_no AND g.management_no=? AND g.actor_no=? AND g.resource_type=? AND g.resource_no=r."+column+" AND g.permission_code=? AND g.status='ACTIVE' AND g.deleted=0)";
   args.addAll(Arrays.asList(m,a.actorKey(),type,permission));
-  if("BRAND".equals(type)){sql+=" OR EXISTS(SELECT 1 FROM mch_group s WHERE s.tenant_no=r.tenant_no AND s.management_no=r.management_no AND s.owner_actor_no=? AND s.status='ACTIVE')";args.add(a.actorKey());}
+  if(grouped){sql+=" OR EXISTS(SELECT 1 FROM mch_group s WHERE s.tenant_no=r.tenant_no AND s.management_no=r.management_no AND s.owner_actor_no=? AND s.status='ACTIVE')";args.add(a.actorKey());}
   sql+=")";}
   if(keyword!=null&&!keyword.isBlank()){text(keyword,100);sql+=" AND r.name LIKE ?";args.add("%"+keyword.trim()+"%");}
   if(status!=null){sql+=" AND r.status=?";args.add(text(status,24));}
-  if("STORE".equals(type)&&brand!=null){scopes.require(a,m,"BRAND",brand,"brand.read");sql+=" AND EXISTS(SELECT 1 FROM mch_brand_store_binding b WHERE b.tenant_no=r.tenant_no AND b.store_no=r.store_no AND b.brand_no=? AND b.status='ACTIVE' AND b.deleted=0)";args.add(brand);}
+  if("STORE".equals(type)&&brand!=null){scopes.require(a,m,"BRAND",brand,"brand.read");sql+=" AND EXISTS(SELECT 1 FROM mch_chain_store b JOIN mch_chain c ON c.tenant_no=b.tenant_no AND c.chain_no=b.chain_no AND c.deleted=0 WHERE b.tenant_no=r.tenant_no AND b.store_no=r.store_no AND c.brand_no=? AND b.status='ACTIVE' AND b.deleted=0)";args.add(brand);}
   sql+=" ORDER BY r.id DESC LIMIT ?";args.add(size+1);var raw=db.rows(sql,args.toArray());var chosen=raw.stream().limit(size).toList();
   var items=chosen.stream().filter(row->brandSummary||scopes.can(a,m,type,str(row,column),permission)).map(row->{
    // Organization summaries do not serialize full merchant entity/store rows.
-   var result=new LinkedHashMap<String,Object>();result.put("resourceType",type);result.put("resourceNo",str(row,column));result.put(switch(type){case "BRAND"->"brandNo";case "ENTITY"->"entityNo";default->"storeNo";},str(row,column));result.put("name",str(row,"name"));result.put("status",str(row,"status"));result.put("revision",num(row,"version"));
+   var result=new LinkedHashMap<String,Object>();result.put("resourceType",type);result.put("resourceNo",str(row,column));result.put(switch(type){case "BRAND"->"brandNo";case "CHAIN"->"chainNo";case "ENTITY"->"entityNo";default->"storeNo";},str(row,column));result.put("name",str(row,"name"));result.put("status",str(row,"status"));result.put("revision",num(row,"version"));
    if("ENTITY".equals(type)){boolean owned=scopes.ownerAccounts(a).stream().anyMatch(account->Objects.equals(str(account,"entity_no"),str(row,"entity_no")));result.put("canManageLegacy",owned);result.put("canPrepareFinance",owned&&scopes.can(a,m,"SPACE",m,"management.grant.manage"));}
    if("STORE".equals(type))result.put("canConfigureBrand",scopes.can(a,m,"STORE",str(row,"store_no"),"store.brand.change"));
    if("STORE".equals(type)&&!brandSummary)result.put("entityNo",str(row,"entity_no"));
-   if("BRAND".equals(type)){result.put("scopeRevision",num(row,"scope_revision"));result.put("storedValueStatus",str(row,"stored_value_status"));}return (Map<String,Object>)result;
+   // 门店范围版本与储值状态随连锁走（n_base 四域：自 mch_brand 迁到 mch_chain）
+   if("CHAIN".equals(type)){result.put("brandNo",str(row,"brand_no"));result.put("entityNo",str(row,"entity_no"));result.put("scopeRevision",num(row,"scope_revision"));result.put("storedValueStatus",str(row,"stored_value_status"));}return (Map<String,Object>)result;
   }).toList();
   String next=raw.size()>size?tokens.encode("RESOURCE_CURSOR",Map.of("scope",fingerprint,"before",num(chosen.getLast(),"id")),900):null;return new Page(items,next);
  }
@@ -91,8 +93,8 @@ public class ManagementQueryServiceImpl implements ManagementQueryService {
   var candidates=db.rows("SELECT resource_type,resource_no FROM (SELECT DISTINCT resource_type,resource_no FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=? AND management_no=? AND actor_no=? AND deleted=0 UNION SELECT 'SPACE',? UNION SELECT 'BRAND',?"+owned+") r WHERE CONCAT(resource_type,':',resource_no)>? ORDER BY resource_type,resource_no LIMIT ?",args.toArray());
   var chosen=candidates.stream().limit(size).toList();var items=new ArrayList<Map<String,Object>>();
   for(var row:chosen){String type=str(row,"resource_type"),no=str(row,"resource_no");var permissions=scopes.permissions(type).stream().filter(p->scopes.canDelegate(a,m,type,no,p)).sorted().toList();if(permissions.isEmpty())continue;
-   String table=switch(type){case "BRAND"->"mch_brand";case "STORE"->"mch_store";case "ENTITY"->"mch_entity";case "PAYMENT_MERCHANT"->"mch_payment_merchant";default->null;};
-   String column=switch(type){case "BRAND"->"brand_no";case "STORE"->"store_no";case "ENTITY"->"entity_no";case "PAYMENT_MERCHANT"->"pay_merchant_no";default->null;};
+   String table=switch(type){case "BRAND"->"mch_brand";case "CHAIN"->"mch_chain";case "STORE"->"mch_store";case "ENTITY"->"mch_entity";case "PAYMENT_MERCHANT"->"mch_payment_merchant";default->null;};
+   String column=switch(type){case "BRAND"->"brand_no";case "CHAIN"->"chain_no";case "STORE"->"store_no";case "ENTITY"->"entity_no";case "PAYMENT_MERCHANT"->"pay_merchant_no";default->null;};
    String name=no;if("SPACE".equals(type))name=str(space,"name");else if(table!=null&&!"PAYMENT_MERCHANT".equals(type)){var resource=db.one("SELECT name FROM "+table+" WHERE tenant_no=? AND "+column+"=? AND deleted=0",a.tenantNo(),no);if(resource==null)continue;name=str(resource,"name");}
    items.add(Map.of("resourceType",type,"resourceNo",no,"name",name,"permissions",permissions));
   }
@@ -114,7 +116,8 @@ public class ManagementQueryServiceImpl implements ManagementQueryService {
  }
  public Map<String,Object> operating(Actor a,String m,String store){
   scopes.resolve(a,m);scopes.require(a,m,"STORE",store,"store.read");var row=db.one("SELECT store_no,entity_no,name,status,version FROM mch_store WHERE tenant_no=? AND store_no=? AND deleted=0",a.tenantNo(),store);if(row==null)throw BizException.of(ErrorCode.NOT_FOUND);
-  var binding=db.one("SELECT b.brand_no,b.scope_revision,r.name,r.status,r.stored_value_status FROM mch_brand_store_binding b JOIN mch_brand r ON r.tenant_no=b.tenant_no AND r.brand_no=b.brand_no WHERE b.tenant_no=? AND b.store_no=? AND b.status='ACTIVE' AND b.deleted=0",a.tenantNo(),store);
+  // brandNo 仍给连锁号：储值 / 营销的 /brands/{brandNo}/… 端点按它寻址（迁移令连锁号 = 原品牌号）
+  var binding=db.one("SELECT b.chain_no AS brand_no,b.chain_no,b.scope_revision,r.name,r.status,r.stored_value_status FROM mch_chain_store b JOIN mch_chain r ON r.tenant_no=b.tenant_no AND r.chain_no=b.chain_no WHERE b.tenant_no=? AND b.store_no=? AND b.status='ACTIVE' AND b.deleted=0",a.tenantNo(),store);
   var result=db.view(row);result.put("managementNo",m);
   // 入退连锁已当场生效，只有储值期间的两阶段入退会在途（TDD「连锁按权益准入」）
   var pending=db.one("SELECT change_no,status,version FROM mch_brand_financial_change WHERE tenant_no=? AND in_flight_store_no=? AND deleted=0",a.tenantNo(),store);

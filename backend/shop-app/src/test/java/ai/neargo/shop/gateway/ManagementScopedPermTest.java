@@ -130,7 +130,7 @@ class ManagementScopedPermTest {
                         .header("Idempotency-Key", "rules-space").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("name", "规则在库", "sourceAccountNo", account))))
                 .andReturn().getResponse().getContentAsString()).path("data").path("managementNo").asString();
-        String b = json.readTree(mvc.perform(post("/biz/management/brands").header("Authorization", "Bearer " + owner)
+        String b = json.readTree(mvc.perform(post("/biz/brands").header("Authorization", "Bearer " + owner)
                         .header("Idempotency-Key", "rules-brand").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("managementNo", m, "name", "规则品牌", "status", "ACTIVE"))))
                 .andReturn().getResponse().getContentAsString()).path("data").path("brandNo").asString();

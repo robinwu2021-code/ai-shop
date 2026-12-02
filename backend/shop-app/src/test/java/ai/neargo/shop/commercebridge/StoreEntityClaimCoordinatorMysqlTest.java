@@ -181,7 +181,8 @@ class StoreEntityClaimCoordinatorMysqlTest {
             // 平台换表第 2 步：门店角色并进授权表、服务范围与履约方式换新结构；主体层覆盖小区退役（E/Q6，改挂靠只看门店自己的行）
             ai.neargo.shop.support.MysqlStoreRoleFixture.install(jdbc);
             ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(jdbc,"mch_store_service_area","mch_store_fulfillment");
-            createFromMigration("V544__brand_management_organization.sql","mch_brand_store_binding","mch_brand_change");
+            createFromMigration("V544__brand_management_organization.sql","mch_brand_change");
+            ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(jdbc,"mch_chain_store");   // n_base 四域 WP2：门店成员表
             createFromMigration("V576__stored_value_financial_membership_saga.sql","mch_brand_financial_change");
             new ResourceDatabasePopulator(new ClassPathResource("db/migration/V647__store_entity_claim.sql")).execute(ds);
             Flyway.configure().dataSource(ds).locations("classpath:db/commerce/migration").table("commerce_schema_history")

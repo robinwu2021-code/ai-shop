@@ -4,18 +4,21 @@ import ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import ai.neargo.shop.merchant.brand.ManagementModels.BrandCreate;
 import ai.neargo.shop.merchant.brand.ManagementModels.BrandEdit;
 import ai.neargo.shop.merchant.brand.ManagementModels.BrandLegalEntity;
-import ai.neargo.shop.merchant.brand.ManagementModels.ChangeCheck;
-import ai.neargo.shop.merchant.brand.ManagementModels.ChangeSubmit;
 import ai.neargo.shop.merchant.brand.ManagementModels.StatusChange;
 import java.util.Map;
 import java.util.List;
 
-/** Brand lifecycle and atomic organization binding; authorization remains live and customer funds never move here. */
+/**
+ * 品牌资料：名称、标志、商标权利人（n_base 四域 05 §1）。品牌不直接关联门店、不管钱；
+ * 门店成员、储值状态、连锁主体都在连锁（{@code ai.neargo.shop.merchant.chain.ChainService}）。
+ */
 public interface BrandService {
     /** Read the resource only after current identity and scope checks. */
     Map<String,Object> detail(Actor a,String no);
 
+    /** 可做商标权利人的主体 */
     List<Map<String,Object>> legalEntityCandidates(Actor a,String brand);
+    /** 设商标权利人（{@code mch_brand.legal_entity_no}） */
  Map<String,Object> bindLegalEntity(Actor a,String brand,BrandLegalEntity command,String key);
  Map<String,Object> legalEntityResult(Actor a,String brand,String key);
  Map<String,Object> editResult(Actor a,String no,String key);
@@ -28,11 +31,4 @@ public interface BrandService {
 
     /** Change lifecycle status only through the existing authorized transition. */
     Map<String,Object> status(Actor a,String no,StatusChange c,String key);
-
-    /** Validate current authority and constraints before accepting the proposed operation. */
-    Map<String,Object> check(Actor a,String store,ChangeCheck c);
-
-    /** Apply the store's brand change at once when entitlement and impact checks pass (no approval); replays the original result. */
-    Map<String,Object> submit(Actor a,String store,ChangeSubmit c,String key);
-
 }

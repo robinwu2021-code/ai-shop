@@ -18,7 +18,7 @@ class BrandPromotionAuthorityTest {
     final BrandPromotionScopePort facts = mock(BrandPromotionScopePort.class);
     final BrandPromotionAuthority authority = new BrandPromotionAuthority(db,grants,facts);
     void setup() {
-        when(db.one(anyString(),any(),any(),any())).thenReturn(Map.of("legal_entity_no","HQ"));
+        when(db.one(anyString(),any(),any(),any())).thenReturn(Map.of("entity_no","HQ"));
         when(facts.find("MAIN","M1","B1","HQ")).thenReturn(new BrandPromotionScopePort.Brand("M1","B1","HQ",2,3,
                 List.of(new BrandPromotionScopePort.Store("S1","E2",1,"BD1",1,"CN"))));
     }

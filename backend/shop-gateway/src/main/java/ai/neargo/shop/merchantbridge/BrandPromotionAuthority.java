@@ -57,10 +57,10 @@ public class BrandPromotionAuthority {
     }
 
     private ActivityActor scope(Actor actor, String management, String brand) {
-        var row = db.one("SELECT legal_entity_no FROM mch_brand WHERE tenant_no=? AND management_no=? "
-                + "AND brand_no=? AND status='ACTIVE' AND deleted=0", actor.tenantNo(), management, brand);
+        var row = db.one("SELECT entity_no FROM mch_chain WHERE tenant_no=? AND management_no=? "
+                + "AND chain_no=? AND status='ACTIVE' AND deleted=0", actor.tenantNo(), management, brand);
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        String issuer = str(row, "legal_entity_no");
+        String issuer = str(row, "entity_no");
         if (issuer == null) throw BizException.of(ErrorCode.CONFLICT);
         var facts = organization.find(actor.tenantNo(), management, brand, issuer);
         if (facts == null) throw BizException.of(ErrorCode.CONFLICT);

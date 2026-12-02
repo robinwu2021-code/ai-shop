@@ -1277,6 +1277,15 @@ public enum ErrorCode {
      */
     DEVICE_OFFLINE_ORDERS_PENDING(70130, "err.device.offline_orders_pending"),
 
+    /** 当前门店不在任何连锁里（n_base 四域 09 §0.1）：没有 {@code X-Chain-No}、门店也不属于连锁，或要选的连锁不唯一。 */
+    CHAIN_NOT_FOUND_FOR_STORE(70120, "err.merchant.chain_store_not_in_chain"),
+
+    /** 没有这个连锁的该项权限（{@code mch_grant} 资源类型 CHAIN，或集团所有人）。 */
+    CHAIN_PERMISSION_DENIED(70121, "err.merchant.chain_permission_denied"),
+
+    /** 连锁主体不合格：与连锁不同集团、不是 ACTIVE、或进件未就绪。 */
+    CHAIN_ENTITY_NOT_ELIGIBLE(70122, "err.merchant.chain_entity_not_eligible"),
+
     // ---- 8xxxx 类目维护 ----
     /** 类目最多两级（V168 由三级收敛）—— 端上的选择器只渲染两层，更深的节点查得到、选不到。 */
     CATEGORY_TOO_DEEP(80001, "err.category.too_deep"),

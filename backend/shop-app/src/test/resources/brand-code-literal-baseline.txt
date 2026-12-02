@@ -31,10 +31,10 @@ backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BrandStoredValueRec
 backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/BrandStoredValueActivityAuthority.java 4
 backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/ManagementRepository.java 2
 backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/BrandFinancialActivationServiceImpl.java 4
-backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/BrandFinancialChangeServiceImpl.java 2
-backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/BrandServiceImpl.java 7
+backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/BrandFinancialChangeServiceImpl.java 1
+backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/BrandServiceImpl.java 6
 backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/IssuerAuthorityServiceImpl.java 3
-backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/ManagementQueryServiceImpl.java 11
+backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/ManagementQueryServiceImpl.java 9
 backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/ManagementScopeServiceImpl.java 5
 backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/StoredValueFinancialAuthorityServiceImpl.java 5
 backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/StoredValuePolicyAuthorityServiceImpl.java 5
