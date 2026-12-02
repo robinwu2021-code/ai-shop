@@ -244,7 +244,7 @@ mch_account	平台基础库（旧表）		是	是	193	MchAccountMapper, OperatorA
 mch_admission_policy	主库（旧表）		是		13	AdmissionPolicyMapper
 mch_appointment_slot	主库（旧表）		是	是	8	AppointmentSlotMapper
 mch_booking_hold	门店交易库（旧表）		是	是	14	BookingHoldMapper, BookingHoldUnitMapper, ResourceBucketMapper, ResourceOccupationMapper
-mch_booking_hold_unit	门店交易库（旧表）		是	是	15	BookingHoldMapper, BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceOccupationMapper
+mch_booking_hold_unit	平台基础库（旧表）		是	是	15	BookingHoldMapper, BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceOccupationMapper
 mch_booking_owner	门店交易库（旧表）		是	是	15	BookingHoldUnitMapper, BookingOwnerMapper, ResourceBucketMapper, ResourceCommandMapper, ResourceOccupationMapper
 mch_brand	平台基础库（旧表）			是	1	OpsChainMapper
 mch_chain	平台基础库（旧表）			是	7	OpsChainMapper
@@ -269,8 +269,8 @@ mch_personnel_skill	门店交易库（旧表）		是	是	5	PersonnelSkillMapper
 mch_personnel_store	平台基础库（旧表）		是	是	12	PersonnelMapper, PersonnelPositionMapper, PersonnelStoreMapper, ResourceMapper, ScheduleRuleMapper
 mch_qualification	平台基础库（旧表）		是		27	QualificationMapper
 mch_resource	门店交易库（旧表）		是	是	14	ResourceMapper, ResourceOccupationMapper, ScheduleRuleMapper
-mch_resource_bucket	门店交易库（旧表）		是	是	15	BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceMapper, ResourceOccupationMapper
-mch_resource_command	门店交易库（旧表）		是	是	15	PersonnelMapper, ResourceCommandMapper, ResourceOccupationMapper
+mch_resource_bucket	平台基础库（旧表）		是	是	15	BookingHoldUnitMapper, PersonnelMapper, ResourceBucketMapper, ResourceMapper, ResourceOccupationMapper
+mch_resource_command	平台基础库（旧表）		是	是	15	PersonnelMapper, ResourceCommandMapper, ResourceOccupationMapper
 mch_resource_occupation	门店交易库（旧表）			是	9	ResourceOccupationMapper
 mch_resource_occupation_bucket	门店交易库（旧表）			是	9	ResourceOccupationMapper
 mch_resource_occupation_segment	门店交易库（旧表）			是	9	ResourceOccupationMapper
@@ -325,7 +325,7 @@ ord_channel_policy	门店交易库（旧表）		是		16	ChannelPolicyMapper
 ord_channel_preparation	主库（旧表）		是		12	ChannelPreparationMapper
 ord_channel_quote	门店交易库（旧表）		是		12	ChannelQuoteMapper
 ord_checkout_confirmation	主库（旧表）		是	是	13	ConfirmationMapper
-ord_checkout_line	门店交易库（旧表）		是	是	10	LineMapper, ManualAdmissionMapper, ServiceExecutionMapper
+ord_checkout_line	主库（旧表）		是	是	10	LineMapper, ManualAdmissionMapper, ServiceExecutionMapper
 ord_checkout_operation	主库（旧表）		是	是	17	ManualAdmissionMapper, OperationMapper, ServiceExecutionMapper
 ord_checkout_payment_request	主库（旧表）		是	是	11	ManualAdmissionMapper, PaymentRequestMapper
 ord_checkout_quote	主库（旧表）			是	13	QuoteMapper
@@ -421,13 +421,14 @@ prd_category	设计（n_trade_full）	是			132	CategoryMapper
 prd_fulfillment_requirement	设计（n_trade_full）	是			4	FulfillmentRequirementMapper
 prd_goods	设计（n_trade_full）	是	是		346	GoodsMapper
 prd_goods_revision	设计（n_trade_full）	是		是	27	GoodsRevisionMapper, GoodsRevisionSqlMapper
-prd_sellable_rule	设计（n_trade_full）		是		9	SellRuleMapper
+prd_sellable_rule	设计（n_trade_full）	是			9	SellableRuleMapper
 prd_service_definition	设计（n_trade_full）	是	是	是	23	ServiceDefinitionMapper, ServiceDefinitionSqlMapper
 prd_sku	设计（n_trade_full）	是	是	是	258	SkuMapper, SkuSqlMapper
 prd_spec_dim	设计（n_trade_full）	是			52	SpecDimMapper
 prd_spec_usage	设计（n_trade_full）	是		是	26	SpecUsageMapper, SpecUsageSqlMapper
 prd_spec_value	设计（n_trade_full）	是			50	SpecValueMapper
 prd_standard_goods	设计（n_trade_full）	是			10	StandardGoodsMapper
+prd_stock_lock	设计（n_trade_full）		是	是	37	StockLockSqlMapper
 prd_stock_restore	主库（旧表）			是	14	StockRestoreMapper
 prd_stock_sync_log	主库（旧表）		是		5	StockSyncLogMapper
 prd_store_catalog	设计（n_trade_full）	是		是	6	StoreCatalogMapper, StoreCatalogSqlMapper

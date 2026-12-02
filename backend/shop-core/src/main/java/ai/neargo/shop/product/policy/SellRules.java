@@ -1,18 +1,10 @@
-package ai.neargo.shop.product.entity;
-
-import ai.neargo.shop.common.BaseEntity;
-import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.Getter;
-import lombok.Setter;
+package ai.neargo.shop.product.policy;
 
 /**
- * 门店线上可售规则（V346，TDD-商品纳入进销存开关 §4 / §18）。稀疏：没有行 = 全部可售。
+ * 门店线上可售规则（{@code prd_sellable_rule}，TDD-商品纳入进销存开关 §4 / §18）的取值。稀疏：没有行 = 全部可售。
  * 取值顺序 单品 › 品类 › 本店默认。行只改不删 —— 唯一键不含 deleted。
  */
-@Getter
-@Setter
-@TableName("prd_sellable_rule")
-public class PrdSellRule extends BaseEntity {
+public final class SellRules {
 
     public static final String SCOPE_STORE = "STORE";
     public static final String SCOPE_CATEGORY = "CATEGORY";
@@ -33,9 +25,6 @@ public class PrdSellRule extends BaseEntity {
      */
     public static final String INHERIT = "INHERIT";
 
-    private String storeNo;
-    private String scopeType;
-    private String scopeRef;
-    private String ruleType;
-    private Integer param;
+    private SellRules() {
+    }
 }

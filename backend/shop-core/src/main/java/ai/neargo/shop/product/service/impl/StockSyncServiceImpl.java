@@ -1,22 +1,23 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.product.policy.SellRules;
 import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSellRule;
+import ai.neargo.shop.store.entity.PrdSellableRule;
 import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.entity.PrdStockSyncLog;
+import ai.neargo.shop.product.legacy.PrdStockSyncLog;
 import ai.neargo.shop.store.entity.PrdStoreSku;
-import ai.neargo.shop.product.entity.PrdStoreStockSync;
+import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SellRuleMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.SellableRuleMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StockSyncLogMapper;
+import ai.neargo.shop.product.legacy.LegacyStockMappers.StockSyncLogMapper;
 import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreStockSyncMapper;
+import ai.neargo.shop.product.legacy.LegacyStockMappers.StoreStockSyncMapper;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -31,11 +32,11 @@ import java.util.Set;
 public class StockSyncServiceImpl implements StockSyncService {
 
     private static final Set<String> SCOPES = Set.of(
-            PrdSellRule.SCOPE_STORE, PrdSellRule.SCOPE_CATEGORY, PrdSellRule.SCOPE_GOODS);
-    private static final Set<String> RULES = Set.of(PrdSellRule.ALL, PrdSellRule.RESERVE, PrdSellRule.RATIO,
-            PrdSellRule.CAP, PrdSellRule.MANUAL, PrdSellRule.INHERIT);
+            SellRules.SCOPE_STORE, SellRules.SCOPE_CATEGORY, SellRules.SCOPE_GOODS);
+    private static final Set<String> RULES = Set.of(SellRules.ALL, SellRules.RESERVE, SellRules.RATIO,
+            SellRules.CAP, SellRules.MANUAL, SellRules.INHERIT);
 
-    private final SellRuleMapper ruleMapper;
+    private final SellableRuleMapper ruleMapper;
     private final StoreStockSyncMapper syncMapper;
     private final StockSyncLogMapper logMapper;
     private final StoreSkuSqlMapper storeStockMapper;
@@ -51,7 +52,7 @@ public class StockSyncServiceImpl implements StockSyncService {
         this.homeMarket = market.trim().toUpperCase(java.util.Locale.ROOT);
     }
 
-    public StockSyncServiceImpl(SellRuleMapper ruleMapper, StoreStockSyncMapper syncMapper,
+    public StockSyncServiceImpl(SellableRuleMapper ruleMapper, StoreStockSyncMapper syncMapper,
                                 StockSyncLogMapper logMapper, StoreSkuSqlMapper storeStockMapper,
                                 SkuMapper skuMapper, MerchantQueryPort merchants, GoodsMapper goodsMapper,
                                 StoreSkuWrites storeSkuWrites) {
@@ -73,38 +74,38 @@ public class StockSyncServiceImpl implements StockSyncService {
     }
 
     @Override
-    public List<PrdSellRule> rules(String storeNo) {
+    public List<PrdSellableRule> rules(String storeNo) {
         if (storeNo == null) {
             return List.of();
         }
         return DataScopeContext.executeWithoutScope(() -> ruleMapper.selectList(
-                Wrappers.<PrdSellRule>lambdaQuery().eq(PrdSellRule::getStoreNo, storeNo)));
+                Wrappers.<PrdSellableRule>lambdaQuery().eq(PrdSellableRule::getStoreNo, storeNo)));
     }
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public PrdSellRule saveRule(String storeNo, String scopeType, String scopeRef, String ruleType, int param,
+    public PrdSellableRule saveRule(String storeNo, String scopeType, String scopeRef, String ruleType, int param,
                                 String operator) {
         if (storeNo == null || !SCOPES.contains(scopeType) || !RULES.contains(ruleType)
-                || param < 0 || (PrdSellRule.RATIO.equals(ruleType) && (param < 1 || param > 100))) {
+                || param < 0 || (SellRules.RATIO.equals(ruleType) && (param < 1 || param > 100))) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        if (PrdSellRule.INHERIT.equals(ruleType) && PrdSellRule.SCOPE_STORE.equals(scopeType)) {
+        if (SellRules.INHERIT.equals(ruleType) && SellRules.SCOPE_STORE.equals(scopeType)) {
             // 本店默认没有上一级可回
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        String ref = PrdSellRule.SCOPE_STORE.equals(scopeType) ? storeNo : scopeRef;
+        String ref = SellRules.SCOPE_STORE.equals(scopeType) ? storeNo : scopeRef;
         if (ref == null || ref.isBlank()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        PrdSellRule row = DataScopeContext.executeWithoutScope(() -> ruleMapper.selectOne(
-                Wrappers.<PrdSellRule>lambdaQuery()
-                        .eq(PrdSellRule::getStoreNo, storeNo)
-                        .eq(PrdSellRule::getScopeType, scopeType)
-                        .eq(PrdSellRule::getScopeRef, ref)
+        PrdSellableRule row = DataScopeContext.executeWithoutScope(() -> ruleMapper.selectOne(
+                Wrappers.<PrdSellableRule>lambdaQuery()
+                        .eq(PrdSellableRule::getStoreNo, storeNo)
+                        .eq(PrdSellableRule::getScopeType, scopeType)
+                        .eq(PrdSellableRule::getScopeRef, ref)
                         .last("limit 1")));
         if (row == null) {
-            PrdSellRule n = new PrdSellRule();
+            PrdSellableRule n = new PrdSellableRule();
             n.setStoreNo(storeNo);
             n.setScopeType(scopeType);
             n.setScopeRef(ref);
@@ -222,7 +223,7 @@ public class StockSyncServiceImpl implements StockSyncService {
     public Result applyQuota(String entityNo, String storeNo, String skuNo, int qty, int available,
                              String sourceRef, String operator) {
         return write(entityNo, storeNo, skuNo, Math.max(0, available),
-                Math.min(Math.max(0, qty), Math.max(0, available)), false, PrdSellRule.MANUAL, sourceRef, operator);
+                Math.min(Math.max(0, qty), Math.max(0, available)), false, SellRules.MANUAL, sourceRef, operator);
     }
 
     @Override
@@ -236,7 +237,7 @@ public class StockSyncServiceImpl implements StockSyncService {
         }
         Rule rule = ruleOf(storeNo, sku.getGoodsNo(), categoryOf(sku.getGoodsNo()));
         int u = Math.max(0, available);
-        boolean manual = PrdSellRule.MANUAL.equals(rule.ruleType());
+        boolean manual = SellRules.MANUAL.equals(rule.ruleType());
         // 手动：店主的额度只降不升 —— 可卖超过可用时压到可用（往上写是 applyQuota 的事）
         return write(entityNo, storeNo, skuNo, u, manual ? u : StockSyncService.target(rule, u), manual,
                 rule.ruleType(), sourceRef, operator);

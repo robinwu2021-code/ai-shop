@@ -285,7 +285,7 @@ class StoreScopedVisibilityFlowTest {
     private ai.neargo.shop.event.SysOutboxMapper outboxMapper;
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper storeGoodsMapper;
+    private ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper storeGoodsMapper;
 
     @Autowired
     private StoreOrderMapper subOrderMapper;
@@ -1178,12 +1178,12 @@ class StoreScopedVisibilityFlowTest {
     /** 这件货的店级行：门店号 → 在架与否。**空 Map = 零行** */
     private java.util.Map<String, Boolean> storeRowsOf(String goodsNo) {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
-                storeGoodsMapper.selectList(ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper.storeLevel()
-                                .eq(ai.neargo.shop.product.entity.PrdStoreGoods::getGoodsNo, goodsNo))
+                storeGoodsMapper.selectList(ai.neargo.shop.product.policy.CatalogItems.storeLevel()
+                                .eq(ai.neargo.shop.store.entity.PrdCatalogItem::getGoodsNo, goodsNo))
                         .stream()
                         .collect(java.util.stream.Collectors.toMap(
-                                ai.neargo.shop.product.entity.PrdStoreGoods::getStoreNo,
-                                r -> Boolean.TRUE.equals(r.getOnSale()))));
+                                ai.neargo.shop.store.entity.PrdCatalogItem::getStoreNo,
+                                ai.neargo.shop.product.policy.CatalogItems::on)));
     }
 
     /**

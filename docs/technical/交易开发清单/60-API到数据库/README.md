@@ -6,17 +6,17 @@
 
 ## 1 统计
 
-- 端点 **3276** 个，触达库表 **2206** 个；触达门店交易库 **928** 个，其中交易库表全走生成 Mapper **176** 个、仍有旧 Mapper **752** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
-- 被触达的表 **524** 张；其中设计表（n_trade_full）**27** / 69 张。
-- 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **19** 个（[legacy.tsv](legacy.tsv)）。
+- 端点 **3276** 个，触达库表 **2207** 个；触达门店交易库 **929** 个，其中交易库表全走生成 Mapper **178** 个、仍有旧 Mapper **751** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
+- 被触达的表 **525** 张；其中设计表（n_trade_full）**28** / 69 张。
+- 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **18** 个（[legacy.tsv](legacy.tsv)）。
 - 判定口径：Mapper 定义在 `shop-store-mybatis` 的 `store` 包 = 生成；方法上带 `@Select/@Update/...` = 手写 SQL；其余实体 Mapper = 旧。调用经端口（Port/Facade）跨模块的只记端口名，不再展开。
 
 ## 2 按端统计
 
 | 端 | 端点 | 触达门店交易库 | 交易库全走新 Mapper | 交易库仍有旧 Mapper |
 |---|---:|---:|---:|---:|
-| B端 | 1295 | 456 | 100 | 356 |
-| 内部 | 879 | 222 | 35 | 187 |
+| B端 | 1295 | 456 | 101 | 355 |
+| 内部 | 879 | 223 | 36 | 187 |
 | 运营端 | 680 | 151 | 35 | 116 |
 | C端 | 221 | 96 | 6 | 90 |
 | api | 133 | 0 | 0 | 0 |
@@ -85,7 +85,7 @@
 | `prd_goods` | ✓ | ✓ | 346 |
 | `prd_goods_revision` | ✓ |  | 27 |
 | `prd_sales_quota` |  |  | 0 |
-| `prd_sellable_rule` |  | ✓ | 9 |
+| `prd_sellable_rule` | ✓ |  | 9 |
 | `prd_service_definition` | ✓ | ✓ | 23 |
 | `prd_sku` | ✓ | ✓ | 258 |
 | `prd_sku_barcode` |  |  | 0 |
@@ -93,7 +93,7 @@
 | `prd_spec_usage` | ✓ |  | 26 |
 | `prd_spec_value` | ✓ |  | 50 |
 | `prd_standard_goods` | ✓ |  | 10 |
-| `prd_stock_lock` |  |  | 0 |
+| `prd_stock_lock` |  | ✓ | 37 |
 | `prd_store_catalog` | ✓ |  | 6 |
 | `prd_store_category` | ✓ |  | 34 |
 | `prd_store_sku` | ✓ | ✓ | 197 |
@@ -116,18 +116,17 @@
 | Mapper GoodsMapper | 12 |
 | Mapper SkuMapper | 10 |
 | 实体 PrdSku | 9 |
-| 实体 PrdSellRule | 5 |
-| 实体 PrdStoreStockSync | 5 |
-| Mapper StoreStockSyncMapper | 2 |
-| 实体 PrdStockRestore | 2 |
-| Mapper ExecutionRetentionMapper | 1 |
+| 退役实体 PrdStoreStockSync | 5 |
+| 退役 Mapper StockRestoreMapper | 2 |
+| 退役 Mapper StoreStockSyncMapper | 2 |
 | Mapper GoodsFavoriteMapper | 1 |
-| Mapper SellRuleMapper | 1 |
-| Mapper StockSyncLogMapper | 1 |
 | Mapper TopicGoodsMapper | 1 |
 | Mapper TopicMapper | 1 |
-| 实体 PrdExecutionRetention | 1 |
 | 实体 PrdGoodsFavorite | 1 |
-| 实体 PrdStockSyncLog | 1 |
 | 实体 PrdTopic | 1 |
 | 实体 PrdTopicGoods | 1 |
+| 退役 Mapper ExecutionRetentionMapper | 1 |
+| 退役 Mapper StockSyncLogMapper | 1 |
+| 退役实体 PrdExecutionRetention | 1 |
+| 退役实体 PrdStockRestore | 1 |
+| 退役实体 PrdStockSyncLog | 1 |

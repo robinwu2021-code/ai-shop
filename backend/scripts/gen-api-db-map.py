@@ -356,6 +356,23 @@ def legacy_usage(ix):
         for mp in mappers:
             if re.search(r"ProductMappers\." + mp + r"\b", raw) or (imp_pm and re.search(r"\b" + mp + r"\b", src)):
                 users["Mapper " + mp].add(f)
+    # 退役表（不在门店交易库设计里）的旧类型挪到 product.legacy，随 C4 整包删除；照样列出使用者，不让搬家把它们藏起来
+    leg_dir = BACK / "shop-core/src/main/java/ai/neargo/shop/product/legacy"
+    leg_types = []
+    for p in sorted(leg_dir.glob("*.java")) if leg_dir.exists() else []:
+        if p.stem == "package-info":
+            continue
+        txt = read(p)
+        inner = [m for m in re.findall(r"interface (\w+Mapper)", txt) if m != p.stem]
+        leg_types += [("退役 Mapper " + m, p.stem + r"\." + m) for m in inner] if inner else [
+            (("退役 Mapper " if p.stem.endswith("Mapper") else "退役实体 ") + p.stem, r"legacy\." + p.stem)]
+    for name, (f, src) in ix.cls.items():
+        if "/product/legacy/" in f:
+            continue
+        raw = ix.raw[name]
+        for label, pat in leg_types:
+            if re.search(pat + r"\b", raw):
+                users[label].add(f)
     return users
 
 
@@ -370,7 +387,7 @@ def render(rows, ix, design, users):
         other = sorted({f"{c[0]}.{c[1]}" for c in r["calls"] if c[2] == "旧" and c[4] not in TRADE_HANDLES})
         trade = any(c[4] in TRADE_HANDLES for c in r["calls"])
         hand = sorted({f"{c[0]}.{c[1]}" for c in r["calls"] if c[2] == "手写"})
-        for c in r["calls"]:
+        for c in sorted(r["calls"], key=lambda c: tuple(map(str, c))):  # 集合无序：同一张表挂两个句柄时取哪个要固定
             if c[3] == "?":
                 continue
             t = by_table[c[3]]

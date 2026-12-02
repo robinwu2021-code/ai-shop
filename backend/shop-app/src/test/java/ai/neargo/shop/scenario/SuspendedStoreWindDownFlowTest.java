@@ -144,7 +144,7 @@ class SuspendedStoreWindDownFlowTest {
     private ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper;
 
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper storeGoodsMapper;
+    private ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper storeGoodsMapper;
 
     @Autowired
     private ai.neargo.shop.spi.user.MerchantQueryPort merchantQuery;
@@ -163,10 +163,10 @@ class SuspendedStoreWindDownFlowTest {
 
     private boolean storeOnSale(String goodsNo, String storeNo) {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
-                storeGoodsMapper.selectList(ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper.storeLevel()
-                                .eq(ai.neargo.shop.product.entity.PrdStoreGoods::getGoodsNo, goodsNo)
-                                .eq(ai.neargo.shop.product.entity.PrdStoreGoods::getStoreNo, storeNo))
-                        .stream().anyMatch(r -> Boolean.TRUE.equals(r.getOnSale())));
+                storeGoodsMapper.selectList(ai.neargo.shop.product.policy.CatalogItems.storeLevel()
+                                .eq(ai.neargo.shop.store.entity.PrdCatalogItem::getGoodsNo, goodsNo)
+                                .eq(ai.neargo.shop.store.entity.PrdCatalogItem::getStoreNo, storeNo))
+                        .stream().anyMatch(ai.neargo.shop.product.policy.CatalogItems::on));
     }
 
     private ResultActions setStatus(String token, String storeNo, String status) throws Exception {

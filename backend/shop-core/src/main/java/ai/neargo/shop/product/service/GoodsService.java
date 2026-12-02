@@ -91,7 +91,7 @@ public interface GoodsService {
      */
     /**
      * @param storeNo 只看这家门店在售的（门户用，TDD-C端门店化与门店门户 §2.7）。空 = 不按门店筛。
-     *                口径与 {@code PrdStoreGoods} 相同：没有店级行的商品看主体级上下架，
+     *                口径与 {@code CatalogItems} 相同：没有店级行的商品看主体级上下架，
      *                有了任意一行就只认本店那行
      */
     record GoodsQuery(String communityNo, String regionCode, String merchantNo, String type,

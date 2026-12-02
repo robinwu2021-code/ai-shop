@@ -1,6 +1,5 @@
-package ai.neargo.shop.product.mapper;
+package ai.neargo.shop.product.legacy;
 
-import ai.neargo.shop.product.entity.PrdStockRestore;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.util.List;
 import org.apache.ibatis.annotations.Select;

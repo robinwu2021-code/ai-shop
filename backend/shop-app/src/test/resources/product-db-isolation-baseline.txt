@@ -18,10 +18,7 @@ R5 ExecutionStockMirrorEvidenceServiceImpl.java import StockLockSqlMapper
 R5 InventoryBackfillServiceImpl.java import SkuSqlMapper
 R5 InventoryBackfillServiceImpl.java import StockLockSqlMapper
 R5 InventoryBackfillServiceImpl.java import StoreSkuSqlMapper
-R5 OnlineQuotaPortImpl.java import PrdSellRule
-R5 StockAlignmentService.java import PrdSellRule
 R5 StockAlignmentService.java import PrdStoreStockSync
-R5 StockSyncAppService.java import PrdSellRule
 R5 StockSyncAppService.java import PrdStoreStockSync
+R5 StockSyncSweepJob.java import LegacyStockMappers.StoreStockSyncMapper
 R5 StockSyncSweepJob.java import PrdStoreStockSync
-R5 StockSyncSweepJob.java import ProductMappers.StoreStockSyncMapper

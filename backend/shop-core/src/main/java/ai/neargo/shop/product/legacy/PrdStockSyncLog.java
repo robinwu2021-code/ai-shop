@@ -1,4 +1,4 @@
-package ai.neargo.shop.product.entity;
+package ai.neargo.shop.product.legacy;
 
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;

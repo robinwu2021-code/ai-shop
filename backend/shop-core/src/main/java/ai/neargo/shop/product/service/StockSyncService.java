@@ -1,7 +1,8 @@
 package ai.neargo.shop.product.service;
 
-import ai.neargo.shop.product.entity.PrdSellRule;
-import ai.neargo.shop.product.entity.PrdStoreStockSync;
+import ai.neargo.shop.product.policy.SellRules;
+import ai.neargo.shop.store.entity.PrdSellableRule;
+import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 
 import java.util.List;
 
@@ -23,23 +24,23 @@ public interface StockSyncService {
     Rule ruleOf(String storeNo, String goodsNo, String categoryNo);
 
     /** Shared precedence for individual and batch queries. */
-    static Rule resolveRule(List<PrdSellRule> rows, String storeNo, String goodsNo, String categoryNo) {
-        for (String scope : List.of(PrdSellRule.SCOPE_GOODS, PrdSellRule.SCOPE_CATEGORY, PrdSellRule.SCOPE_STORE)) {
-            String ref = PrdSellRule.SCOPE_GOODS.equals(scope) ? goodsNo
-                    : PrdSellRule.SCOPE_CATEGORY.equals(scope) ? categoryNo : storeNo;
+    static Rule resolveRule(List<PrdSellableRule> rows, String storeNo, String goodsNo, String categoryNo) {
+        for (String scope : List.of(SellRules.SCOPE_GOODS, SellRules.SCOPE_CATEGORY, SellRules.SCOPE_STORE)) {
+            String ref = SellRules.SCOPE_GOODS.equals(scope) ? goodsNo
+                    : SellRules.SCOPE_CATEGORY.equals(scope) ? categoryNo : storeNo;
             if (ref == null) continue;
-            for (PrdSellRule row : rows) {
+            for (PrdSellableRule row : rows) {
                 if (scope.equals(row.getScopeType()) && ref.equals(row.getScopeRef())
-                        && !PrdSellRule.INHERIT.equals(row.getRuleType())) {
+                        && !SellRules.INHERIT.equals(row.getRuleType())) {
                     return new Rule(scope, ref, row.getRuleType(), row.getParam() == null ? 0 : row.getParam());
                 }
             }
         }
-        return new Rule(PrdSellRule.SCOPE_STORE, storeNo, PrdSellRule.ALL, 0);
+        return new Rule(SellRules.SCOPE_STORE, storeNo, SellRules.ALL, 0);
     }
 
     /** 本店设过的所有规则（设置页用） */
-    List<PrdSellRule> rules(String storeNo);
+    List<PrdSellableRule> rules(String storeNo);
 
     /**
      * 存一条规则。只改不删；{@code ruleType=ALL} 且不是 STORE 级时等于「回到上一级」—— 仍存一行，
@@ -47,7 +48,7 @@ public interface StockSyncService {
      *
      * @return 存下的那一行
      */
-    PrdSellRule saveRule(String storeNo, String scopeType, String scopeRef, String ruleType, int param,
+    PrdSellableRule saveRule(String storeNo, String scopeType, String scopeRef, String ruleType, int param,
                          String operator);
 
     /**
@@ -57,9 +58,9 @@ public interface StockSyncService {
     static int target(Rule rule, int available) {
         int u = Math.max(0, available);
         return switch (rule.ruleType()) {
-            case PrdSellRule.RESERVE -> Math.max(0, u - Math.max(0, rule.param()));
-            case PrdSellRule.RATIO -> (int) Math.floor(u * Math.min(100, Math.max(0, rule.param())) / 100.0);
-            case PrdSellRule.CAP, PrdSellRule.MANUAL -> Math.min(u, Math.max(0, rule.param()));
+            case SellRules.RESERVE -> Math.max(0, u - Math.max(0, rule.param()));
+            case SellRules.RATIO -> (int) Math.floor(u * Math.min(100, Math.max(0, rule.param())) / 100.0);
+            case SellRules.CAP, SellRules.MANUAL -> Math.min(u, Math.max(0, rule.param()));
             default -> u;
         };
     }

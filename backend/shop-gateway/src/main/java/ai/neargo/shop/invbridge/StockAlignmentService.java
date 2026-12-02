@@ -12,8 +12,8 @@ import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.service.LocationService;
 import ai.neargo.inventory.domain.service.StockCountService;
 import ai.neargo.inventory.domain.support.InvEnums;
-import ai.neargo.shop.product.entity.PrdSellRule;
-import ai.neargo.shop.product.entity.PrdStoreStockSync;
+import ai.neargo.shop.store.entity.PrdSellableRule;
+import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 import ai.neargo.shop.product.service.StockSyncService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.dao.DuplicateKeyException;
@@ -221,7 +221,7 @@ public class StockAlignmentService {
 
     private String context(String entityNo, String storeNo) {
         List<RuleSnapshot> rules = stockSync.rules(storeNo).stream()
-                .sorted(Comparator.comparing(PrdSellRule::getScopeType).thenComparing(PrdSellRule::getScopeRef))
+                .sorted(Comparator.comparing(PrdSellableRule::getScopeType).thenComparing(PrdSellableRule::getScopeRef))
                 .map(r -> new RuleSnapshot(r.getScopeType(), r.getScopeRef(), r.getRuleType(),
                         r.getParam() == null ? 0 : r.getParam(), r.getVersion() == null ? 0 : r.getVersion())).toList();
         return hash(writeJson(new ContextSnapshot(acl.stockLocationOf(entityNo, storeNo), rules)));

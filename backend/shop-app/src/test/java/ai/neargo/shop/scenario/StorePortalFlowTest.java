@@ -3,8 +3,9 @@ package ai.neargo.shop.scenario;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
-import ai.neargo.shop.product.entity.PrdStoreGoods;
-import ai.neargo.shop.product.mapper.ProductMappers.StoreGoodsMapper;
+import ai.neargo.shop.product.policy.CatalogItems;
+import ai.neargo.shop.store.entity.PrdCatalogItem;
+import ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper;
 import ai.neargo.shop.product.review.entity.RvwReview;
 import ai.neargo.shop.product.review.mapper.ReviewMappers.ReviewMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -47,7 +48,7 @@ class StorePortalFlowTest {
     @Autowired
     private MchStoreMapper storeMapper;
     @Autowired
-    private StoreGoodsMapper storeGoodsMapper;
+    private CatalogItemMapper storeGoodsMapper;
     @Autowired
     private ReviewMapper reviewMapper;
 
@@ -162,12 +163,13 @@ class StorePortalFlowTest {
     }
 
     private void storeGoods(String storeNo, String goodsNo, boolean onSale) {
-        PrdStoreGoods g = new PrdStoreGoods();
+        PrdCatalogItem g = new PrdCatalogItem();
+        g.setCatalogVersionNo(CatalogItems.STORE_LEVEL);
         g.setStoreNo(storeNo);
         g.setGoodsNo(goodsNo);
         g.setEntityNo(ENTITY);
-        g.setOnSale(onSale);
-        g.setPlatformSuspended(false);
+        g.setEnabled(onSale ? 1 : 0);
+        g.setPlatformSuspended(0);
         g.setTenantNo("MAIN");
         DataScopeContext.executeWithoutScope(() -> storeGoodsMapper.insert(g));
         undo.add(() -> DataScopeContext.executeWithoutScope(() -> storeGoodsMapper.deleteById(g.getId())));

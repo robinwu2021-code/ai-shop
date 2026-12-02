@@ -1,5 +1,6 @@
 package ai.neargo.shop.invbridge;
 
+import ai.neargo.shop.product.policy.SellRules;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.inventory.config.ConditionalOnInventory;
@@ -8,9 +9,9 @@ import ai.neargo.inventory.domain.service.LocationService;
 import ai.neargo.inventory.domain.service.StockCountService;
 import ai.neargo.inventory.domain.support.InvEnums;
 import ai.neargo.shop.store.entity.PrdGoods;
-import ai.neargo.shop.product.entity.PrdSellRule;
+import ai.neargo.shop.store.entity.PrdSellableRule;
 import ai.neargo.shop.store.entity.PrdSku;
-import ai.neargo.shop.product.entity.PrdStoreStockSync;
+import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -165,11 +166,11 @@ public class StockSyncAppService {
     /** 存规则并让受影响的商品在本店重算一次（本店没开同步则只存） */
     public RuleRow saveRule(String entityNo, String storeNo, String scopeType, String scopeRef, String ruleType,
                             int param, String operator) {
-        PrdSellRule r = stockSync.saveRule(storeNo, scopeType, scopeRef, ruleType, param, operator);
+        PrdSellableRule r = stockSync.saveRule(storeNo, scopeType, scopeRef, ruleType, param, operator);
         List<String> affected = invManaged.managedGoods(entityNo).stream()
                 .filter(g -> switch (r.getScopeType()) {
-                    case PrdSellRule.SCOPE_GOODS -> r.getScopeRef().equals(g.getGoodsNo());
-                    case PrdSellRule.SCOPE_CATEGORY -> r.getScopeRef().equals(g.getCategoryNo());
+                    case SellRules.SCOPE_GOODS -> r.getScopeRef().equals(g.getGoodsNo());
+                    case SellRules.SCOPE_CATEGORY -> r.getScopeRef().equals(g.getCategoryNo());
                     default -> true;
                 })
                 .map(PrdGoods::getGoodsNo).toList();

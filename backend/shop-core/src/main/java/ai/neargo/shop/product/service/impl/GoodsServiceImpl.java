@@ -295,7 +295,7 @@ public class GoodsServiceImpl implements GoodsService {
     /**
      * 这个主体的商品里，<b>在这家店不卖</b>的那些。
      *
-     * <p>口径逐字照 {@code PrdStoreGoods} 的类注释：某商品一条店级行都没有 → 不在这里排除
+     * <p>口径逐字照 {@code CatalogItems} 的类注释：某商品一条店级行都没有 → 不在这里排除
      * （由 {@code prd_goods.on_sale} 决定，单店时代的行为）；有了任意一行 → 只有本店那行
      * {@code on_sale=1} 才算在卖。取「排除集」而不是「在售集」：没有店级行的老商品不必逐件登记。
      */

@@ -18,7 +18,14 @@ public final class RevisionStates {
     public static final String SUPERSEDED = "SUPERSEDED";
     public static final String REJECTED = "REJECTED";
 
+    /** 录入方式（{@code entry_source}）：手填 */
     public static final String SRC_MANUAL = "MANUAL";
+    /** 快速录入（粘贴文字） */
+    public static final String SRC_QUICK_TEXT = "QUICK_TEXT";
+    /** 压缩包导入 */
+    public static final String SRC_ZIP = "ZIP";
+    /** 图片识别 */
+    public static final String SRC_IMAGE = "IMAGE";
 
     private RevisionStates() {
     }

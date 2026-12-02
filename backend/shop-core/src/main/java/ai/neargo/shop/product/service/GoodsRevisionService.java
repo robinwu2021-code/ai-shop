@@ -19,7 +19,7 @@ public interface GoodsRevisionService {
      * 已有 DRAFT 行就更新它，不插新行。连续存草稿十次只占一行 ——
      * 否则边输边识别加上自动存草稿，一个商品能刷出几百行，而商家只想看「待发布那一版」。
      *
-     * @param entrySource 录入方式，见 {@code PrdGoodsRevision.SRC_*}
+     * @param entrySource 录入方式，见 {@code RevisionStates.SRC_*}
      */
     void recordSave(String goodsNo, String entityNo, String payload,
                     String changeSummary, String entrySource);

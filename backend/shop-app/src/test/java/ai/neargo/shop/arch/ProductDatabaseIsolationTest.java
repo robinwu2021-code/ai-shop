@@ -112,7 +112,7 @@ class ProductDatabaseIsolationTest {
             }
         }
         Pattern productImport = Pattern.compile(
-                "^import ai\\.neargo\\.shop\\.product\\.(?:review\\.)?(?:mapper|entity)\\.([\\w.]+);", Pattern.MULTILINE);
+                "^import ai\\.neargo\\.shop\\.product\\.(?:review\\.)?(?:mapper|entity|legacy)\\.([\\w.]+);", Pattern.MULTILINE);
         for (String module : List.of("backend", "backend-plugins")) {
             for (Path file : javaFiles(ROOT.resolve(module))) {
                 String path = file.toString().replace('\\', '/');

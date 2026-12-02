@@ -2,7 +2,7 @@ package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.product.dto.GoodsRevisionVO;
 import ai.neargo.shop.product.dto.PublishPreviewVO;
-import ai.neargo.shop.product.entity.PrdGoodsRevision;
+import ai.neargo.shop.product.policy.RevisionStates;
 import ai.neargo.shop.product.service.GoodsRevisionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -58,31 +58,31 @@ class GoodsRevisionFlowTest {
     @Test
     @DisplayName("★★★ AC11 保存→发布→再保存:版本号递增,上一版翻 SUPERSEDED")
     void saveThenPublishThenSaveAgain() {
-        revisions.recordSave(GOODS, MINE, "{\"v\":1}", "商品名称", PrdGoodsRevision.SRC_QUICK_TEXT);
+        revisions.recordSave(GOODS, MINE, "{\"v\":1}", "商品名称", RevisionStates.SRC_QUICK_TEXT);
         revisions.recordPublished(GOODS, "staff-A");
 
-        revisions.recordSave(GOODS, MINE, "{\"v\":2}", "售价、限购地区", PrdGoodsRevision.SRC_MANUAL);
+        revisions.recordSave(GOODS, MINE, "{\"v\":2}", "售价、限购地区", RevisionStates.SRC_MANUAL);
 
         List<GoodsRevisionVO> all = revisions.list(MINE, GOODS);
         assertThat(all).hasSize(2);
         // 新的在前
         assertThat(all.get(0).revisionNo()).isEqualTo(2);
-        assertThat(all.get(0).status()).isEqualTo(PrdGoodsRevision.DRAFT);
+        assertThat(all.get(0).status()).isEqualTo(RevisionStates.DRAFT);
         assertThat(all.get(0).changeSummary()).isEqualTo("售价、限购地区");
-        assertThat(all.get(0).entrySource()).isEqualTo(PrdGoodsRevision.SRC_MANUAL);
+        assertThat(all.get(0).entrySource()).isEqualTo(RevisionStates.SRC_MANUAL);
         // 第一版已上线
         assertThat(all.get(1).revisionNo()).isEqualTo(1);
-        assertThat(all.get(1).status()).isEqualTo(PrdGoodsRevision.ONLINE);
+        assertThat(all.get(1).status()).isEqualTo(RevisionStates.ONLINE);
         assertThat(all.get(1).publishedBy()).isEqualTo("staff-A");
         assertThat(all.get(1).publishedAt()).isNotNull();
-        assertThat(all.get(1).entrySource()).isEqualTo(PrdGoodsRevision.SRC_QUICK_TEXT);
+        assertThat(all.get(1).entrySource()).isEqualTo(RevisionStates.SRC_QUICK_TEXT);
 
         // 再发一次:v2 上线、v1 被替换 —— 「线上在售」只能有一行
         revisions.recordPublished(GOODS, "staff-B");
         List<GoodsRevisionVO> after = revisions.list(MINE, GOODS);
-        assertThat(after.get(0).status()).isEqualTo(PrdGoodsRevision.ONLINE);
+        assertThat(after.get(0).status()).isEqualTo(RevisionStates.ONLINE);
         assertThat(after.get(0).publishedBy()).isEqualTo("staff-B");
-        assertThat(after.get(1).status()).isEqualTo(PrdGoodsRevision.SUPERSEDED);
+        assertThat(after.get(1).status()).isEqualTo(RevisionStates.SUPERSEDED);
         assertThat(onlineRows()).isEqualTo(1);
     }
 
@@ -90,7 +90,7 @@ class GoodsRevisionFlowTest {
     @DisplayName("★★★ 连存十次只占一行 —— 否则边输边识别能把表刷爆")
     void consecutiveSavesStayOneRow() {
         for (int i = 0; i < 10; i++) {
-            revisions.recordSave(GOODS, MINE, "{\"v\":" + i + "}", "售价", PrdGoodsRevision.SRC_QUICK_TEXT);
+            revisions.recordSave(GOODS, MINE, "{\"v\":" + i + "}", "售价", RevisionStates.SRC_QUICK_TEXT);
         }
         List<GoodsRevisionVO> all = revisions.list(MINE, GOODS);
         assertThat(all).hasSize(1);
@@ -109,10 +109,10 @@ class GoodsRevisionFlowTest {
     @Test
     @DisplayName("驳回落在未发布那一行,原因一起存")
     void rejectMarksPending() {
-        revisions.recordSave(GOODS, MINE, "{}", "商品图", PrdGoodsRevision.SRC_ZIP);
+        revisions.recordSave(GOODS, MINE, "{}", "商品图", RevisionStates.SRC_ZIP);
         revisions.recordRejected(GOODS, "主图含其他平台水印");
         GoodsRevisionVO v = revisions.list(MINE, GOODS).get(0);
-        assertThat(v.status()).isEqualTo(PrdGoodsRevision.REJECTED);
+        assertThat(v.status()).isEqualTo(RevisionStates.REJECTED);
         assertThat(v.rejectReason()).isEqualTo("主图含其他平台水印");
     }
 
@@ -129,7 +129,7 @@ class GoodsRevisionFlowTest {
     void nullEntrySourceFallsBackToManual() {
         revisions.recordSave(GOODS, MINE, "{}", null, null);
         assertThat(revisions.list(MINE, GOODS).get(0).entrySource())
-                .isEqualTo(PrdGoodsRevision.SRC_MANUAL);
+                .isEqualTo(RevisionStates.SRC_MANUAL);
     }
 
     @Test
@@ -166,12 +166,12 @@ class GoodsRevisionFlowTest {
 
         GoodsRevisionVO made = revisions.fork(MINE, GOODS, 1);
         assertThat(made.revisionNo()).isEqualTo(3);
-        assertThat(made.status()).isEqualTo(PrdGoodsRevision.DRAFT);
+        assertThat(made.status()).isEqualTo(RevisionStates.DRAFT);
         assertThat(made.changeSummary()).isEqualTo("取回 v1");
         // **线上没被动** —— 回滚也是一次发布,要走同一道差异确认
         assertThat(onlineRows()).isEqualTo(1);
         assertThat(revisions.list(MINE, GOODS).stream()
-                .filter(r -> PrdGoodsRevision.ONLINE.equals(r.status()))
+                .filter(r -> RevisionStates.ONLINE.equals(r.status()))
                 .findFirst().orElseThrow().revisionNo()).isEqualTo(2);
         // 取回的就是 v1 那份快照
         assertThat(payloadOf(3)).isEqualTo(payload("烟台红富士", 990));

@@ -1,8 +1,8 @@
 package ai.neargo.shop.invbridge.port;
 
+import ai.neargo.shop.product.policy.SellRules;
 import ai.neargo.shop.inventory.config.ConditionalOnInventory;
 import ai.neargo.shop.invbridge.InventoryWritebackService;
-import ai.neargo.shop.product.entity.PrdSellRule;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.product.OnlineQuotaPort;
@@ -54,7 +54,7 @@ public class OnlineQuotaPortImpl implements OnlineQuotaPort {
             return false;
         }
         // 规则留着：往后进货 / 盘点的写回按「手动」只压不抬，不会把店主定的数顶上去
-        stockSync.saveRule(store, PrdSellRule.SCOPE_GOODS, goodsNo, PrdSellRule.MANUAL, Math.max(0, qty), OPERATOR);
+        stockSync.saveRule(store, SellRules.SCOPE_GOODS, goodsNo, SellRules.MANUAL, Math.max(0, qty), OPERATOR);
         log.info("[stock-quota] 改库存转成线上额度：store={} goods={} sku={} qty={}", store, goodsNo, skuNo, qty);
         return true;
     }

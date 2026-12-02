@@ -16,7 +16,7 @@ import java.util.Map;
 /**
  * 「这家店这个 SKU 还能卖几件」——<b>覆盖层规则的唯一一份实现</b>。
  *
- * <p>规则（与 {@code PrdStoreSku} / {@code PrdStoreGoods} 的类注释逐字相同）：
+ * <p>规则（与 {@code PrdStoreSku} / {@code CatalogItems} 的类注释逐字相同）：
  * <ul>
  *   <li>这个 SKU 没有任何一家店的店级库存（{@code sellable_qty} 全空）→ 走主体总量，行为与单店时代相同
  *   <li>一旦有了任意一家 → 该 SKU 整体转为按店管理，<b>没有店级库存的店视为 0</b>
