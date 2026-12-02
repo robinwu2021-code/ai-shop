@@ -88,7 +88,7 @@ class CategoryTreeFlowTest {
 
     /** 只用来插一行「三级类目」—— 那种形态现在建不出来，但线上有 7 个历史遗留 */
     @Autowired
-    private ai.neargo.shop.product.mapper.ProductMappers.CategoryMapper categoryMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper categoryMapper;
 
     @Autowired
     private ai.neargo.shop.product.mapper.ProductMappers.SkuMapper skuMapper;
@@ -312,7 +312,7 @@ class CategoryTreeFlowTest {
                                 + "\",\"template\":\"STANDARD\"}"))
                 .andReturn().getResponse().getContentAsString()).get("data").get("categoryNo").asString();
         String lv3 = "CAT_LEGACY_L3";
-        ai.neargo.shop.product.entity.PrdCategory legacy = new ai.neargo.shop.product.entity.PrdCategory();
+        ai.neargo.shop.store.entity.PrdCategory legacy = new ai.neargo.shop.store.entity.PrdCategory();
         legacy.setCategoryNo(lv3);
         legacy.setParentNo(lv2);
         legacy.setLevel(3);

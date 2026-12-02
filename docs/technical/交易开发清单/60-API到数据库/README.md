@@ -6,17 +6,17 @@
 
 ## 1 统计
 
-- 端点 **1843** 个，触达库表 **1432** 个；触达门店交易库 **512** 个，其中交易库表全走生成 Mapper **26** 个、仍有旧 Mapper **486** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
+- 端点 **1843** 个，触达库表 **1432** 个；触达门店交易库 **512** 个，其中交易库表全走生成 Mapper **57** 个、仍有旧 Mapper **455** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
 - 被触达的表 **361** 张；其中设计表（n_trade_full）**26** / 69 张。
-- 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **43** 个（[legacy.tsv](legacy.tsv)）。
+- 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **35** 个（[legacy.tsv](legacy.tsv)）。
 - 判定口径：Mapper 定义在 `shop-store-mybatis` 的 `store` 包 = 生成；方法上带 `@Select/@Update/...` = 手写 SQL；其余实体 Mapper = 旧。调用经端口（Port/Facade）跨模块的只记端口名，不再展开。
 
 ## 2 按端统计
 
 | 端 | 端点 | 触达门店交易库 | 交易库全走新 Mapper | 交易库仍有旧 Mapper |
 |---|---:|---:|---:|---:|
-| B端 | 836 | 280 | 20 | 260 |
-| 运营端 | 664 | 149 | 5 | 144 |
+| B端 | 836 | 280 | 31 | 249 |
+| 运营端 | 664 | 149 | 25 | 124 |
 | C端 | 180 | 73 | 1 | 72 |
 | api | 80 | 0 | 0 | 0 |
 | 内部 | 23 | 8 | 0 | 8 |
@@ -84,7 +84,7 @@
 | `prd_catalog_item` | ✓ | ✓ | 54 |
 | `prd_catalog_item_sku` |  |  | 0 |
 | `prd_catalog_schedule` |  |  | 0 |
-| `prd_category` | ✓ | ✓ | 130 |
+| `prd_category` | ✓ |  | 130 |
 | `prd_fulfillment_requirement` |  |  | 0 |
 | `prd_goods` | ✓ | ✓ | 196 |
 | `prd_goods_revision` | ✓ | ✓ | 24 |
@@ -93,9 +93,9 @@
 | `prd_service_definition` | ✓ |  | 17 |
 | `prd_sku` | ✓ | ✓ | 107 |
 | `prd_sku_barcode` |  |  | 0 |
-| `prd_spec_dim` | ✓ | ✓ | 35 |
-| `prd_spec_usage` |  | ✓ | 26 |
-| `prd_spec_value` | ✓ | ✓ | 33 |
+| `prd_spec_dim` | ✓ |  | 35 |
+| `prd_spec_usage` | ✓ |  | 26 |
+| `prd_spec_value` | ✓ |  | 33 |
 | `prd_standard_goods` | ✓ |  | 10 |
 | `prd_stock_lock` |  | ✓ | 29 |
 | `prd_store_catalog` |  | ✓ | 3 |
@@ -120,19 +120,19 @@
 | Mapper GoodsMapper | 31 |
 | Mapper SkuMapper | 26 |
 | 实体 PrdSku | 26 |
-| 实体 PrdCategory | 10 |
-| Mapper CategoryMapper | 9 |
 | Mapper StoreSkuMapper | 9 |
 | Mapper StockLockMapper | 8 |
 | 实体 PrdStoreSku | 8 |
 | 实体 PrdSellRule | 5 |
-| 实体 PrdSpecDim | 5 |
-| 实体 PrdSpecUsage | 5 |
 | 实体 PrdStockLock | 5 |
 | 实体 PrdStoreStockSync | 5 |
-| Mapper SpecDimMapper | 4 |
-| Mapper SpecUsageMapper | 4 |
 | Mapper StoreGoodsMapper | 4 |
 | 实体 PrdStoreGoods | 4 |
-| Mapper SpecValueMapper | 3 |
-| 实体 PrdSpecValue | 3 |
+| Mapper GoodsRevisionMapper | 2 |
+| Mapper ServiceDefinitionMapper | 2 |
+| Mapper StoreStockSyncMapper | 2 |
+| 实体 PrdGoodsRevision | 2 |
+| 实体 PrdStockRestore | 2 |
+| Mapper EntityCategoryInvMapper | 1 |
+| Mapper ExecutionRetentionMapper | 1 |
+| Mapper FulfillmentRequirementMapper | 1 |

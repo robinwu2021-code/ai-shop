@@ -242,7 +242,7 @@ prd_bundle_group	product(n_trade_full)	n_trade	是				P1	store.mapper.GoodsMappe
 prd_catalog_item	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.StoreGoodsMapper store.mapper.CatalogMappers.CatalogItemMapper
 prd_catalog_item_sku	product(n_trade_full)	n_trade	是				P1	store.mapper.CatalogMappers.CatalogItemSkuMapper
 prd_catalog_schedule	product(n_trade_full)	n_trade	是				P1	store.mapper.CatalogMappers.CatalogScheduleMapper
-prd_category	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_category	P1	product.mapper.ProductMappers.CategoryMapper store.mapper.GoodsMappers.CategoryMapper
+prd_category	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_category	P1	store.mapper.GoodsMappers.CategoryMapper
 prd_execution_retention	main(n_platform)		否	退役		两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	product.mapper.ProductMappers.ExecutionRetentionMapper
 prd_execution_retention_route	main(n_platform)		否	退役		两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	invbridge.mapper.ExecutionRetentionRouteMapper
 prd_fulfillment_requirement	product(n_trade_full)	n_trade	是	新建	门店交易库	prd_fulfillment_requirement	P1	product.mapper.ProductMappers.FulfillmentRequirementMapper store.mapper.GoodsMappers.FulfillmentRequirementMapper
@@ -253,9 +253,9 @@ prd_sellable_rule	product(n_trade_full)	n_trade	是				P1	product.mapper.Product
 prd_service_definition	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.ServiceDefinitionMapper store.mapper.GoodsMappers.ServiceDefinitionMapper
 prd_sku	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_sku	P1	product.mapper.ProductMappers.SkuMapper product.mapper.SkuSqlMapper store.mapper.GoodsMappers.SkuMapper
 prd_sku_barcode	product(n_trade_full)	n_trade	是	新建	门店交易库	prd_sku_barcode	P1	store.mapper.GoodsMappers.SkuBarcodeMapper
-prd_spec_dim	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_spec_dim	P1	product.mapper.ProductMappers.SpecDimMapper store.mapper.SpecMappers.SpecDimMapper
-prd_spec_usage	product(n_trade_full)	n_trade	是				P1	product.mapper.ProductMappers.SpecUsageMapper store.mapper.SpecMappers.SpecUsageMapper
-prd_spec_value	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_spec_value	P1	product.mapper.ProductMappers.SpecValueMapper store.mapper.SpecMappers.SpecValueMapper
+prd_spec_dim	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_spec_dim	P1	store.mapper.SpecMappers.SpecDimMapper
+prd_spec_usage	product(n_trade_full)	n_trade	是				P1	product.mapper.SpecUsageSqlMapper store.mapper.SpecMappers.SpecUsageMapper
+prd_spec_value	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_spec_value	P1	store.mapper.SpecMappers.SpecValueMapper
 prd_standard_goods	product(n_trade_full)	n_trade	是				P1	store.mapper.GoodsMappers.StandardGoodsMapper
 prd_stock_lock	product(n_trade_full)	n_trade	是	保留	门店交易库	prd_stock_lock	P1	product.mapper.ProductMappers.StockLockMapper store.mapper.CatalogMappers.StockLockMapper
 prd_stock_restore	main(n_platform)		否	退役		两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock	R2f	product.mapper.StockRestoreMapper

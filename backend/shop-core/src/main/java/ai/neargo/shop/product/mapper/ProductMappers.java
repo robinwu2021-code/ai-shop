@@ -1,7 +1,6 @@
 package ai.neargo.shop.product.mapper;
 
 import ai.neargo.shop.common.config.ProductTableMapper;
-import ai.neargo.shop.product.entity.PrdCategory;
 import ai.neargo.shop.product.entity.PrdExecutionRetention;
 import ai.neargo.shop.product.entity.PrdGoods;
 import ai.neargo.shop.product.entity.PrdSku;
@@ -93,91 +92,6 @@ public final class ProductMappers {
     //
     // 规格项 / 规格值 / 使用范围（类目绑定、类目取值子集、商家覆盖并在 prd_spec_usage）。
     // 商家侧的「套用模板」读的是这几张表组装出来的结果，契约形状不变。
-
-    public interface SpecDimMapper
-            extends ProductTableMapper<ai.neargo.shop.product.entity.PrdSpecDim> {
-    }
-
-    public interface SpecValueMapper
-            extends ProductTableMapper<ai.neargo.shop.product.entity.PrdSpecValue> {
-    }
-
-    /**
-     * 规格的使用范围（{@code prd_spec_usage}）：类目绑定、类目取值子集、商家覆盖并在一张表，
-     * 按 {@code scope_type} 区分（见 {@link ai.neargo.shop.product.entity.PrdSpecUsage}）。
-     *
-     * <p>读写一律从下面几个工厂方法起手：漏了 {@code scope_type} 或维度级/取值级的条件，
-     * 读到的就是别的范围的行 —— 而那不报错。
-     */
-    public interface SpecUsageMapper
-            extends ProductTableMapper<ai.neargo.shop.product.entity.PrdSpecUsage> {
-
-        /** 类目绑定的维度（原 prd_category_spec） */
-        static com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<
-                ai.neargo.shop.product.entity.PrdSpecUsage> categoryDims() {
-            return com.baomidou.mybatisplus.core.toolkit.Wrappers
-                    .<ai.neargo.shop.product.entity.PrdSpecUsage>lambdaQuery()
-                    .eq(ai.neargo.shop.product.entity.PrdSpecUsage::getScopeType,
-                            ai.neargo.shop.product.entity.PrdSpecUsage.CATEGORY)
-                    .eq(ai.neargo.shop.product.entity.PrdSpecUsage::getValueNo,
-                            ai.neargo.shop.product.entity.PrdSpecUsage.DIM_LEVEL);
-        }
-
-        /** 类目裁出的取值子集（原 prd_category_spec_value） */
-        static com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<
-                ai.neargo.shop.product.entity.PrdSpecUsage> categoryValues() {
-            return com.baomidou.mybatisplus.core.toolkit.Wrappers
-                    .<ai.neargo.shop.product.entity.PrdSpecUsage>lambdaQuery()
-                    .eq(ai.neargo.shop.product.entity.PrdSpecUsage::getScopeType,
-                            ai.neargo.shop.product.entity.PrdSpecUsage.CATEGORY)
-                    .ne(ai.neargo.shop.product.entity.PrdSpecUsage::getValueNo,
-                            ai.neargo.shop.product.entity.PrdSpecUsage.DIM_LEVEL);
-        }
-
-        /** 一个商家在一个类目下的全部覆盖（原 prd_merchant_spec_override），维度级与取值级都在 */
-        static com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<
-                ai.neargo.shop.product.entity.PrdSpecUsage> overrides(String merchantNo, String categoryNo) {
-            return com.baomidou.mybatisplus.core.toolkit.Wrappers
-                    .<ai.neargo.shop.product.entity.PrdSpecUsage>lambdaQuery()
-                    .eq(ai.neargo.shop.product.entity.PrdSpecUsage::getScopeType,
-                            ai.neargo.shop.product.entity.PrdSpecUsage.MERCHANT_CATEGORY)
-                    .eq(ai.neargo.shop.product.entity.PrdSpecUsage::getScopeRef,
-                            ai.neargo.shop.product.entity.PrdSpecUsage.merchantCategoryRef(merchantNo, categoryNo));
-        }
-
-        /**
-         * <b>真删</b>一个范围的全部行（整份替换的第一步）。
-         *
-         * <p>不能用 {@code delete(...)}：{@link ai.neargo.shop.common.BaseEntity} 上挂着
-         * {@code @TableLogic}，那条路是 {@code UPDATE deleted=1}，而唯一键
-         * {@code (scope_type, scope_ref, dim_no, value_no)} <b>不含 deleted</b> ——
-         * 于是第二步 INSERT 撞上第一步留下的软删行，报 Duplicate entry。
-         * 症状是运营改任何一次类目绑定都 500，而第一次配置不会（种子从没走过这条路）。
-         *
-         * <p>绑定与覆盖是配置、不是凭证：没有「历史要靠它解释」的需求（那是
-         * {@code prd_spec_value} 的事 —— SKU 快照记着它的编号）。所以真删是对的语义。
-         */
-        @org.apache.ibatis.annotations.Delete(
-                "DELETE FROM prd_spec_usage WHERE scope_type = #{scopeType} AND scope_ref = #{scopeRef}")
-        int purgeScope(@org.apache.ibatis.annotations.Param("scopeType") String scopeType,
-                       @org.apache.ibatis.annotations.Param("scopeRef") String scopeRef);
-
-        /** 真删一个范围里某个维度的全部行（维度级与取值级），理由同 {@link #purgeScope} */
-        @org.apache.ibatis.annotations.Delete(
-                "DELETE FROM prd_spec_usage WHERE scope_type = #{scopeType} AND scope_ref = #{scopeRef}"
-                        + " AND dim_no = #{dimNo}")
-        int purgeDim(@org.apache.ibatis.annotations.Param("scopeType") String scopeType,
-                     @org.apache.ibatis.annotations.Param("scopeRef") String scopeRef,
-                     @org.apache.ibatis.annotations.Param("dimNo") String dimNo);
-
-        /** 真删一个范围里某个维度的取值级行，维度级行留着（保住它的创建时间与状态） */
-        @org.apache.ibatis.annotations.Delete(
-                "DELETE FROM prd_spec_usage WHERE scope_type = #{scopeType} AND scope_ref = #{scopeRef}"
-                        + " AND dim_no = #{dimNo} AND value_no <> ''")
-        int purgeDimValues(@org.apache.ibatis.annotations.Param("scopeType") String scopeType,
-                           @org.apache.ibatis.annotations.Param("scopeRef") String scopeRef,
-                           @org.apache.ibatis.annotations.Param("dimNo") String dimNo);
-    }
 
     public interface GoodsRevisionMapper
             extends ProductTableMapper<ai.neargo.shop.product.entity.PrdGoodsRevision> {
@@ -663,9 +577,6 @@ public final class ProductMappers {
         int recordIssuedObservation(@Param("row") PrdExecutionRetention row,
                 @Param("observation") String observation, @Param("hash") String hash);
 
-    }
-
-    public interface CategoryMapper extends ProductTableMapper<PrdCategory> {
     }
 
     /**

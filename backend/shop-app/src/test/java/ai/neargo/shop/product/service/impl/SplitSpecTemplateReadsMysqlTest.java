@@ -5,8 +5,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.product.dto.SpecTemplateVO;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecDimMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecValueMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
 import ai.neargo.shop.product.service.CategoryService;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;

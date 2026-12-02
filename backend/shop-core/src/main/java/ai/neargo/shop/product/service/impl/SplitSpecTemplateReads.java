@@ -1,7 +1,7 @@
 package ai.neargo.shop.product.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.product.entity.PrdSpecUsage;
+import ai.neargo.shop.store.entity.PrdSpecUsage;
 import java.util.List;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Qualifier;

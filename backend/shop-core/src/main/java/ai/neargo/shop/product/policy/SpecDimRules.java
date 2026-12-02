@@ -17,6 +17,10 @@ public final class SpecDimRules {
     public static final String PROP = "PROP";
     public static final String ACTIVE = "ACTIVE";
     public static final String ARCHIVED = "ARCHIVED";
+    /** 文本型维度（不枚举取值） */
+    public static final String TEXT = "TEXT";
+    /** 规格值已并入另一个值（同义合并后留下的旧值） */
+    public static final String MERGED = "MERGED";
 
     /** 一家商家最多启用的自建维度数、一个维度下最多的自有值数 */
     public static final int MERCHANT_DIM_LIMIT = 10;

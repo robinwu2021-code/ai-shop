@@ -5,7 +5,7 @@ import ai.neargo.shop.common.PayModes;
 import ai.neargo.shop.merchant.entity.MchQualification;
 import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
-import ai.neargo.shop.product.entity.PrdCategory;
+import ai.neargo.shop.store.entity.PrdCategory;
 import ai.neargo.shop.product.entity.PrdGoods;
 import ai.neargo.shop.product.mapper.ProductMappers;
 import ai.neargo.shop.product.service.PayModeService;
@@ -45,7 +45,7 @@ class PayModeResolveFlowTest {
     @Autowired
     private ProductMappers.GoodsMapper goodsMapper;
     @Autowired
-    private ProductMappers.CategoryMapper categoryMapper;
+    private ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper categoryMapper;
     @Autowired
     private MerchantMappers.MchStoreMapper storeMapper;
     @Autowired

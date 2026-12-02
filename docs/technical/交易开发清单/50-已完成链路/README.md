@@ -1973,7 +1973,6 @@
   - SpecTemplateBook#recommended
   - SplitSpecTemplateReads#recommendations
   - SpecUsageMapper.selectList → prd_spec_usage
-  - PrdSpecUsage#dimLevel
   - PrdSpecUsage#getDimNo
   - PrdSpecDim#getDimNo
   - PrdSpecUsage#getScopeRef

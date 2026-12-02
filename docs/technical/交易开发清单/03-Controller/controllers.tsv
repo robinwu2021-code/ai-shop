@@ -625,7 +625,7 @@ product.api.biz.BizGoodsShelfController	shop-core	基座	149	7	6		MerchantGoodsS
 product.api.biz.BizMySpecDimController	shop-core	基座	109	4	4		MerchantSpecDimService SpecLibraryService	3	是	P1
 product.api.biz.BizReviewController	shop-core	基座	81	5	4		ReviewService	0	是	P1
 product.api.biz.BizSkuIdentityController	shop-core	基座	98	4	3		SkuIdentityService	0	是	P1
-product.api.biz.BizSpecDimController	shop-core	基座	141	5	4		MerchantSpecDimService MerchantSpecValueService SpecLibraryService	2	是	P1
+product.api.biz.BizSpecDimController	shop-core	基座	142	5	4		MerchantSpecDimService MerchantSpecValueService SpecLibraryService	2	是	P1
 product.api.biz.BizSpecTemplateController	shop-core	基座	91	4	3		MerchantSpecTemplateService SpecLibraryService	0	是	P1
 product.api.biz.BizStoreSalesCatalogController	shop-core	基座	61	2	2		StoreDirectoryPort StoreSalesCatalogService	0	是	P1
 product.api.mp.MpReviewController	shop-core	基座	71	3	2		ReviewService	0	是	P1

@@ -81,7 +81,7 @@ prd_bundle_group	n_trade			PrdBundleGroup	product.mapper.ProductMappers.BundleGr
 prd_catalog_item	n_trade	product.mapper.ProductMappers.StoreGoodsMapper	product	PrdCatalogItem	product.mapper.ProductMappers.CatalogItemMapper	ProductTableMapper	已有	P1	store.mapper.CatalogMappers.CatalogItemMapper
 prd_catalog_item_sku	n_trade			PrdCatalogItemSku	product.mapper.ProductMappers.CatalogItemSkuMapper	ProductTableMapper	已完成（只剩生成 Mapper）	P1	store.mapper.CatalogMappers.CatalogItemSkuMapper
 prd_catalog_schedule	n_trade			PrdCatalogSchedule	product.mapper.ProductMappers.CatalogScheduleMapper	ProductTableMapper	已完成（只剩生成 Mapper）	P1	store.mapper.CatalogMappers.CatalogScheduleMapper
-prd_category	n_trade	product.mapper.ProductMappers.CategoryMapper	product	PrdCategory	product.mapper.ProductMappers.CategoryMapper	ProductTableMapper	已有	P1	store.mapper.GoodsMappers.CategoryMapper
+prd_category	n_trade			PrdCategory	product.mapper.ProductMappers.CategoryMapper	ProductTableMapper	已完成（只剩生成 Mapper）	P1	store.mapper.GoodsMappers.CategoryMapper
 prd_fulfillment_requirement	n_trade	product.mapper.ProductMappers.FulfillmentRequirementMapper	product	PrdFulfillmentRequirement	product.mapper.ProductMappers.FulfillmentRequirementMapper	ProductTableMapper	已有	P1	store.mapper.GoodsMappers.FulfillmentRequirementMapper
 prd_goods	n_trade	product.mapper.ProductMappers.GoodsMapper product.mapper.ProductMappers.SkuMapper(SQL)	product	PrdGoods	product.mapper.ProductMappers.GoodsMapper	ProductTableMapper	已有	P1	store.mapper.GoodsMappers.GoodsMapper
 prd_goods_revision	n_trade	product.mapper.GoodsRevisionSqlMapper product.mapper.ProductMappers.GoodsRevisionMapper	product	PrdGoodsRevision	product.mapper.ProductMappers.GoodsRevisionMapper	ProductTableMapper	2 个实体Mapper共表，收为一个	P1	store.mapper.GoodsMappers.GoodsRevisionMapper
@@ -90,9 +90,9 @@ prd_sellable_rule	n_trade	product.mapper.ProductMappers.SellRuleMapper	product	P
 prd_service_definition	n_trade	product.mapper.ProductMappers.ServiceDefinitionMapper	product	PrdServiceDefinition	product.mapper.ProductMappers.ServiceDefinitionMapper	ProductTableMapper	已有	P1	store.mapper.GoodsMappers.ServiceDefinitionMapper
 prd_sku	n_trade	product.mapper.ProductMappers.SkuMapper product.mapper.SkuSqlMapper	product	PrdSku	product.mapper.ProductMappers.SkuMapper	ProductTableMapper	2 个实体Mapper共表，收为一个	P1	store.mapper.GoodsMappers.SkuMapper
 prd_sku_barcode	n_trade			PrdSkuBarcode	product.mapper.ProductMappers.SkuBarcodeMapper	ProductTableMapper	已完成（只剩生成 Mapper）	P1	store.mapper.GoodsMappers.SkuBarcodeMapper
-prd_spec_dim	n_trade	product.mapper.ProductMappers.SpecDimMapper	product	PrdSpecDim	product.mapper.ProductMappers.SpecDimMapper	ProductTableMapper	已有	P1	store.mapper.SpecMappers.SpecDimMapper
-prd_spec_usage	n_trade	product.mapper.ProductMappers.SpecUsageMapper	product	PrdSpecUsage	product.mapper.ProductMappers.SpecUsageMapper	ProductTableMapper	已有	P1	store.mapper.SpecMappers.SpecUsageMapper
-prd_spec_value	n_trade	product.mapper.ProductMappers.SpecValueMapper	product	PrdSpecValue	product.mapper.ProductMappers.SpecValueMapper	ProductTableMapper	已有	P1	store.mapper.SpecMappers.SpecValueMapper
+prd_spec_dim	n_trade			PrdSpecDim	product.mapper.ProductMappers.SpecDimMapper	ProductTableMapper	已完成（只剩生成 Mapper）	P1	store.mapper.SpecMappers.SpecDimMapper
+prd_spec_usage	n_trade	product.mapper.SpecUsageSqlMapper	product	PrdSpecUsage	product.mapper.ProductMappers.SpecUsageMapper	ProductTableMapper	已有	P1	store.mapper.SpecMappers.SpecUsageMapper
+prd_spec_value	n_trade			PrdSpecValue	product.mapper.ProductMappers.SpecValueMapper	ProductTableMapper	已完成（只剩生成 Mapper）	P1	store.mapper.SpecMappers.SpecValueMapper
 prd_standard_goods	n_trade			PrdStandardGoods	product.mapper.ProductMappers.StandardGoodsMapper	ProductTableMapper	已完成（只剩生成 Mapper）	P1	store.mapper.GoodsMappers.StandardGoodsMapper
 prd_stock_lock	n_trade	product.mapper.ProductMappers.StockLockMapper	product	PrdStockLock	product.mapper.ProductMappers.StockLockMapper	ProductTableMapper	已有	P1	store.mapper.CatalogMappers.StockLockMapper
 prd_store_catalog	n_trade	product.mapper.ProductMappers.StoreCatalogMapper	product	PrdStoreCatalog	product.mapper.ProductMappers.StoreCatalogMapper	ProductTableMapper	已有	P1	store.mapper.CatalogMappers.StoreCatalogMapper

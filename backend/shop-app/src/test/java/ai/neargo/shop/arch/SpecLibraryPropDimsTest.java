@@ -1,10 +1,11 @@
 package ai.neargo.shop.arch;
 
+import ai.neargo.shop.product.policy.SpecDimRules;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.product.dto.SpecTemplateVO;
-import ai.neargo.shop.product.entity.PrdSpecDim;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecDimMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecValueMapper;
+import ai.neargo.shop.store.entity.PrdSpecDim;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
 import ai.neargo.shop.product.service.SpecLibraryService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.DisplayName;
@@ -48,13 +49,13 @@ class SpecLibraryPropDimsTest {
                 "SD_STANDARD", "SD_NET_CONTENT")) {
             PrdSpecDim d = dim(no);
             assertThat(d).as(no + " 应已种入 prd_spec_dim").isNotNull();
-            assertThat(d.getValueType()).as(no + " 应为 TEXT（不入池）").isEqualTo(PrdSpecDim.TEXT);
-            assertThat(d.getUsageType()).as(no + " 应为 PROP 不进 SKU").isEqualTo(PrdSpecDim.PROP);
+            assertThat(d.getValueType()).as(no + " 应为 TEXT（不入池）").isEqualTo(SpecDimRules.TEXT);
+            assertThat(d.getUsageType()).as(no + " 应为 PROP 不进 SKU").isEqualTo(SpecDimRules.PROP);
         }
         PrdSpecDim brand = dim("SD_BRAND");
         assertThat(brand).as("品牌应已种").isNotNull();
-        assertThat(brand.getValueType()).as("品牌走 ENUM 入池聚合").isEqualTo(PrdSpecDim.ENUM);
-        assertThat(brand.getUniversal()).as("品牌 universal：含义跨类目一致").isTrue();
+        assertThat(brand.getValueType()).as("品牌走 ENUM 入池聚合").isEqualTo(SpecDimRules.ENUM);
+        assertThat(brand.getUniversal()).as("品牌 universal：含义跨类目一致").isEqualTo(1);
     }
 
     @Test
@@ -63,8 +64,8 @@ class SpecLibraryPropDimsTest {
         for (String no : List.of("SD_INGREDIENTS", "SD_MANUFACTURER", "SD_LICENSE_SC",
                 "SD_STANDARD", "SD_NET_CONTENT")) {
             long n = DataScopeContext.executeWithoutScope(() -> valueMapper.selectCount(
-                    Wrappers.<ai.neargo.shop.product.entity.PrdSpecValue>lambdaQuery()
-                            .eq(ai.neargo.shop.product.entity.PrdSpecValue::getDimNo, no)));
+                    Wrappers.<ai.neargo.shop.store.entity.PrdSpecValue>lambdaQuery()
+                            .eq(ai.neargo.shop.store.entity.PrdSpecValue::getDimNo, no)));
             assertThat(n).as(no + " 是 TEXT，不该有任何 prd_spec_value（入池只会污染值库）").isZero();
         }
     }
@@ -81,7 +82,7 @@ class SpecLibraryPropDimsTest {
         assertThat(ingredients).as("配料应出现在 CAT130 的参数候选里").isNotNull();
         assertThat(ingredients.valueType())
                 .as("配料的 valueType 要下发到端上，端上据此渲染文本输入而非选值 chip")
-                .isEqualTo(PrdSpecDim.TEXT);
+                .isEqualTo(SpecDimRules.TEXT);
 
         assertThat(props).extracting(SpecTemplateVO::templateNo)
                 .as("6 项合规维度都该在 CAT130 带出")
@@ -95,14 +96,14 @@ class SpecLibraryPropDimsTest {
         PrdSpecDim d = dim("SD_ORIGIN_DETAIL");
         assertThat(d).as("原产地维度应已种").isNotNull();
         assertThat(d.getValueType())
-                .as("精确产地走 TEXT（省市区级几乎每件唯一，入池只污染）").isEqualTo(PrdSpecDim.TEXT);
+                .as("精确产地走 TEXT（省市区级几乎每件唯一，入池只污染）").isEqualTo(SpecDimRules.TEXT);
 
         // CAT120 水果：V375 绑了精确产地（与粗粒度 SD_ORIGIN 两层并存）
         List<SpecTemplateVO> props = specLibraryService.propsForCategory("M_SEED_TEST", "CAT120");
         SpecTemplateVO detail = props.stream()
                 .filter(p -> "SD_ORIGIN_DETAIL".equals(p.templateNo())).findFirst().orElse(null);
         assertThat(detail).as("CAT120 应带出精确产地").isNotNull();
-        assertThat(detail.valueType()).isEqualTo(PrdSpecDim.TEXT);
+        assertThat(detail.valueType()).isEqualTo(SpecDimRules.TEXT);
         // 粗粒度产地仍在：两层并存，不是替换
         assertThat(props).extracting(SpecTemplateVO::templateNo)
                 .as("粗产地 SD_ORIGIN 不被替换").contains("SD_ORIGIN");

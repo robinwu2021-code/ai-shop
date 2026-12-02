@@ -1115,7 +1115,7 @@ product.port.ServiceCatalogFactsPortImpl	PortImpl	shop-core	基座	62	GoodsQuery
 product.port.ServiceDefinitionPortImpl	PortImpl	shop-core	基座	308	ServiceGoods	FulfillmentRequirementMapper GoodsMapper ServiceDefinitionMapper	prd_fulfillment_requirement,prd_goods,prd_service_definition,prd_sku	P1,T8	
 product.port.ServiceGoods	Component	shop-core	基座	73		GoodsMapper SkuMapper	prd_goods,prd_sku	P1	
 product.port.ServiceProductFactsPortImpl	PortImpl	shop-core	基座	49	GoodsQueryPort ServiceGoods	ServiceDefinitionMapper	prd_catalog_item,prd_goods,prd_service_definition,prd_sku,prd_store_sku	P1	
-product.port.SpecValueCatalogQueryPortImpl	PortImpl	shop-core	基座	74		SpecDimMapper SpecValueMapper	prd_spec_dim,prd_spec_value	P1	
+product.port.SpecValueCatalogQueryPortImpl	PortImpl	shop-core	基座	75		SpecDimMapper SpecValueMapper	prd_spec_dim,prd_spec_value	P1	
 product.port.StockPortImpl	PortImpl	shop-core	基座	631	ExecutionStockRetentionGuard OriginalStockRestoreService StoreStockReader	GoodsMapper SkuMapper StockLockMapper StoreSkuMapper	prd_execution_retention,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku	P1,T8	
 product.port.StoreSalesCatalogPortImpl	PortImpl	shop-core	基座	27	StoreSalesCatalogService		prd_store_catalog		
 product.review.impl.MerchantReviewRatingQueryImpl	Component	shop-core	基座	39		MerchantReviewRatingMapper			
@@ -1169,8 +1169,8 @@ product.service.impl.SkuIdentityServiceImpl	Service	shop-core	基座	479	InvMana
 product.service.impl.SkuRetirementPreflight	Component	shop-core	基座	84	ExecutionStockRetentionGuard	SkuSqlMapper StockLockMapper StoreSkuSqlMapper	prd_execution_retention,prd_sku,prd_stock_lock,prd_store_sku	P1	
 product.service.impl.SkuStockSeeding	Component	shop-core	基座	62	GoodsSkuStock StockPort StoreSkuWrites	StoreSkuMapper	prd_goods,prd_sku,prd_stock_lock,prd_store_sku	P1	
 product.service.impl.SpecBaker	Component	shop-core	基座	199	SpecLibraryService	SkuMapper	prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value	P1	
-product.service.impl.SpecLibraryServiceImpl	Service	shop-core	基座	1529	CategoryService CategoryTreeService MerchantSpecReader SplitSpecTemplateReads StoreCategoryPort	CategoryMapper GoodsMapper SkuMapper SpecDimMapper SpecUsageMapper SpecValueMapper	prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_store_category	P1,T8	
-product.service.impl.SpecTemplateBook	Component	shop-core	基座	417	MerchantSpecDimService PrdSpecUsage SpecLibraryService SplitSpecTemplateReads	SpecDimMapper SpecUsageMapper SpecValueMapper	prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value	P1,T8	
+product.service.impl.SpecLibraryServiceImpl	Service	shop-core	基座	1538	CategoryService CategoryTreeService MerchantSpecReader SplitSpecTemplateReads StoreCategoryPort	CategoryMapper GoodsMapper SkuMapper SpecDimMapper SpecUsageMapper SpecValueMapper	prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_store_category	P1,T8	
+product.service.impl.SpecTemplateBook	Component	shop-core	基座	426	MerchantSpecDimService PrdSpecUsage SpecLibraryService SplitSpecTemplateReads	SpecDimMapper SpecUsageMapper SpecValueMapper	prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value	P1,T8	
 product.service.impl.SplitSpecTemplateReads	Component	shop-core	基座	87					
 product.service.impl.StandardGoodsAdminServiceImpl	Service	shop-core	基座	156	CategoryService StandardGoodsAssembler	StandardGoodsMapper	prd_standard_goods	P1	
 product.service.impl.StandardGoodsServiceImpl	Service	shop-core	基座	81	StandardGoodsAssembler	StandardGoodsMapper	prd_standard_goods	P1	
@@ -1181,7 +1181,7 @@ product.service.impl.StoreServiceImpl	Service	shop-core	基座	327	CartWritePort
 product.service.impl.StoreShelfRows	Component	shop-core	基座	155	ListingGate MerchantQueryPort	CatalogItemMapper	prd_catalog_item	P1	
 product.service.impl.StoreSkuWrites	Component	shop-core	基座	73		StoreSkuMapper StoreSkuSqlMapper	prd_store_sku	P1	
 product.service.impl.TopicServiceImpl	Service	shop-core	基座	243	GoodsService	GoodsMapper TopicGoodsMapper TopicMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku,prd_topic,prd_topic_goods	P1,R2f,T8	
-product.stats.impl.ProductStatsServiceImpl	Service	shop-core	基座	123	AuditLogPort	CategoryMapper GoodsMapper SkuMapper SpecDimMapper SpecUsageMapper	prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage	P1	
+product.stats.impl.ProductStatsServiceImpl	Service	shop-core	基座	124	AuditLogPort	CategoryMapper GoodsMapper SkuMapper SpecDimMapper SpecUsageMapper	prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage	P1	
 promotion.approval.EnrollmentApprovalSubject	Component	shop-core	基座	161	PlatformActivityService				
 promotion.config.PromotionFeatureProperties	Component	shop-core	基座	34					
 promotion.cost.impl.BrandPromotionCostServiceImpl	Service	shop-core	基座	442	ActivityCommandDeduplicator BrandPromotionScopePort RefundQuantityFactsPort			T8	

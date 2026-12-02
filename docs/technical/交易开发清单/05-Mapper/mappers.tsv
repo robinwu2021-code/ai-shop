@@ -424,7 +424,6 @@ printing.mapper.PrintMappers.JobMapper	shop-core	基座	print	n_platform	prn_job
 printing.mapper.PrintMappers.RouteMapper	shop-core	基座	print	n_platform	prn_route	prn_route		prn_route→?
 printing.mapper.PrintMappers.TemplateMapper	shop-core	基座	print	n_platform	prn_template	prn_template		prn_template→?
 product.mapper.GoodsRevisionSqlMapper	shop-core	基座	product	n_trade_full	prd_goods_revision		P1	
-product.mapper.ProductMappers.CategoryMapper	shop-core	基座	product	n_trade_full	prd_category		P1	
 product.mapper.ProductMappers.EntityCategoryInvMapper	shop-core	基座	product	n_trade_full	prd_store_category		P1	
 product.mapper.ProductMappers.ExecutionRetentionMapper	shop-core	基座	main	n_platform	prd_execution_retention	prd_execution_retention	R2f	prd_execution_retention→两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
 product.mapper.ProductMappers.FulfillmentRequirementMapper	shop-core	基座	product	n_trade_full	prd_fulfillment_requirement		P1	
@@ -434,9 +433,6 @@ product.mapper.ProductMappers.GoodsRevisionMapper	shop-core	基座	product	n_tra
 product.mapper.ProductMappers.SellRuleMapper	shop-core	基座	product	n_trade_full	prd_sellable_rule		P1	
 product.mapper.ProductMappers.ServiceDefinitionMapper	shop-core	基座	product	n_trade_full	prd_service_definition		P1	
 product.mapper.ProductMappers.SkuMapper	shop-core	基座	product	n_trade_full	prd_goods,prd_sku,prd_store_sku		P1	
-product.mapper.ProductMappers.SpecDimMapper	shop-core	基座	product	n_trade_full	prd_spec_dim		P1	
-product.mapper.ProductMappers.SpecUsageMapper	shop-core	基座	product	n_trade_full	prd_spec_usage		P1	
-product.mapper.ProductMappers.SpecValueMapper	shop-core	基座	product	n_trade_full	prd_spec_value		P1	
 product.mapper.ProductMappers.StockLockMapper	shop-core	基座	product	n_trade_full	prd_stock_lock		P1	
 product.mapper.ProductMappers.StockSyncLogMapper	shop-core	基座	main	n_platform	prd_stock_sync_log	prd_stock_sync_log	R2f	prd_stock_sync_log→两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
 product.mapper.ProductMappers.StoreCatalogMapper	shop-core	基座	product	n_trade_full	prd_store_catalog		P1	
@@ -446,6 +442,7 @@ product.mapper.ProductMappers.StoreStockSyncMapper	shop-core	基座	main	n_platf
 product.mapper.ProductMappers.TopicGoodsMapper	shop-core	基座	memberMarketing	n_member	prd_topic_goods		R2f	
 product.mapper.ProductMappers.TopicMapper	shop-core	基座	memberMarketing	n_member	prd_topic		R2f	
 product.mapper.SkuSqlMapper	shop-core	基座	product	n_trade_full	prd_sku,prd_store_sku		P1	
+product.mapper.SpecUsageSqlMapper	shop-core	基座	product	n_trade_full	prd_spec_usage		P1	
 product.mapper.StockRestoreMapper	shop-core	基座	main	n_platform	prd_stock_restore	prd_stock_restore	R2f	prd_stock_restore→两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
 product.mapper.StoreSkuSqlMapper	shop-core	基座	product	n_trade_full	prd_store_sku		P1	
 product.review.mapper.ReviewMappers.AppealMapper	shop-core	基座	main	n_platform	rvw_appeal		H1	句柄库 n_platform ≠ 设计库 n_member

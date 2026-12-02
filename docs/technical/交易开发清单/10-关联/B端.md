@@ -2122,7 +2122,7 @@
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `CategoryTreeService` → `CategoryTreeServiceImpl` | 86 | P1 | prd_category（product） |
-| 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1529 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
+| 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1538 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
 | 服务 | `GoodsVisionPort` → `GoodsVisionGateway` | 984 | T8 |  |
 
 可达交易域表（4 层内）：prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_category
@@ -2182,7 +2182,7 @@
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `MerchantSpecDimService` → `MerchantSpecDimServiceImpl` | 177 | P1 | prd_spec_dim, prd_spec_value（product） |
-| 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1529 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
+| 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1538 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
 
 可达交易域表（4 层内）：prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_category
 
@@ -2214,7 +2214,7 @@
 |---|---|---:|---|---|
 | 服务 | `MerchantSpecDimService` → `MerchantSpecDimServiceImpl` | 177 | P1 | prd_spec_dim, prd_spec_value（product） |
 | 服务 | `MerchantSpecValueService` → `MerchantSpecValueServiceImpl` | 100 | P1 | prd_spec_dim, prd_spec_value（product） |
-| 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1529 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
+| 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1538 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
 
 可达交易域表（4 层内）：prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_category
 
@@ -2225,7 +2225,7 @@
 | 层 | 类 | 行数 | 方案 | 读写表（句柄） |
 |---|---|---:|---|---|
 | 服务 | `MerchantSpecTemplateService` → `MerchantSpecTemplateServiceImpl` | 48 |  |  |
-| 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1529 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
+| 服务 | `SpecLibraryService` → `SpecLibraryServiceImpl` | 1538 | P1,T8 | prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value（product） |
 
 可达交易域表（4 层内）：prd_category, prd_goods, prd_sku, prd_spec_dim, prd_spec_usage, prd_spec_value, prd_store_category
 

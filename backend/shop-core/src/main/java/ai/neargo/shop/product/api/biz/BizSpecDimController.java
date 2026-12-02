@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.api.biz;
 
+import ai.neargo.shop.product.policy.SpecDimRules;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.context.annotation.Profile;
 import ai.neargo.shop.auth.BizPerms;
@@ -113,14 +114,14 @@ public class BizSpecDimController {
          * 与「套用模板」走的是同一段代码 —— 两种形状会让那段代码分叉。
          */
         return new ai.neargo.shop.product.dto.SpecTemplateVO(d.dimNo(),
-                ai.neargo.shop.product.entity.PrdSpecDim.MERCHANT, null, null, d.name(),
+                SpecDimRules.MERCHANT, null, null, d.name(),
                 d.values().stream()
                         .map(v -> new ai.neargo.shop.product.dto.SpecTemplateVO.Option(v.code(), v.label()))
                         .toList(),
                 // 自建维度不是主维度：主维度是类目绑定上的判据，商家自建的没有绑定
                 BizContext.requireMerchantNo(), false,
                 // 自建维度走枚举 chip（端上照旧选值）—— TEXT 是平台合规维度的专属性质
-                ai.neargo.shop.product.entity.PrdSpecDim.ENUM);
+                SpecDimRules.ENUM);
     }
 
     /** @param code 平台值有码，自有值暂时没有（提升为平台值时才发） */

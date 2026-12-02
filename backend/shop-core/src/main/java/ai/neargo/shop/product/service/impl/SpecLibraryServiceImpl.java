@@ -1,19 +1,21 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.product.policy.SpecDimRules;
+import ai.neargo.shop.product.policy.SpecUsages;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.dto.CategorySpecVO;
 import ai.neargo.shop.product.dto.CategoryVO;
 import ai.neargo.shop.product.dto.SpecTemplateVO;
-import ai.neargo.shop.product.entity.PrdCategory;
-import ai.neargo.shop.product.entity.PrdSpecUsage;
-import ai.neargo.shop.product.entity.PrdSpecDim;
+import ai.neargo.shop.store.entity.PrdCategory;
+import ai.neargo.shop.store.entity.PrdSpecUsage;
+import ai.neargo.shop.store.entity.PrdSpecDim;
 import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.entity.PrdSpecValue;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecUsageMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecDimMapper;
+import ai.neargo.shop.store.entity.PrdSpecValue;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecValueMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
 import ai.neargo.shop.product.service.CategoryService;
 import ai.neargo.shop.product.service.SpecLibraryService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -50,6 +52,13 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     private final SpecValueMapper valueMapper;
     /** 类目绑定、类目取值子集、商家覆盖（V213）：本店用哪几个、什么顺序、叫什么 */
     private final SpecUsageMapper usageMapper;
+    /** 整组替换时的真删（唯一键不含 deleted）；手写 SQL，见 {@link ai.neargo.shop.product.mapper.SpecUsageSqlMapper} */
+    private ai.neargo.shop.product.mapper.SpecUsageSqlMapper usageSql;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setUsageSql(ai.neargo.shop.product.mapper.SpecUsageSqlMapper usageSql) {
+        this.usageSql = usageSql;
+    }
     @Autowired(required = false)
     private SplitSpecTemplateReads splitReads;
     private final CategoryService categoryService;
@@ -63,7 +72,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     private final ai.neargo.shop.spi.user.StoreCategoryPort storeCategoryPort;
 
     /** 只用来找父类目（规格挂在二级，货可能落在三级）。取名不取树：一次一行比拉整棵树便宜 */
-    private final ai.neargo.shop.product.mapper.ProductMappers.CategoryMapper categoryMapper;
+    private final ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper categoryMapper;
 
     public SpecLibraryServiceImpl(SpecDimMapper dimMapper, SpecValueMapper valueMapper,
                                   SpecUsageMapper usageMapper,
@@ -72,7 +81,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                                   SkuMapper skuMapper,
                                   ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper goodsMapper,
                                   ai.neargo.shop.spi.user.StoreCategoryPort storeCategoryPort,
-                                  ai.neargo.shop.product.mapper.ProductMappers.CategoryMapper categoryMapper,
+                                  ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper categoryMapper,
                                   MerchantSpecReader specReader) {
         this.specReader = specReader;
         this.categoryMapper = categoryMapper;
@@ -88,7 +97,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
 
     @Override
     public List<SpecTemplateVO> templatesForCategory(String merchantNo, String categoryNo) {
-        return forCategory(merchantNo, categoryNo, PrdSpecDim.SALE);
+        return forCategory(merchantNo, categoryNo, SpecDimRules.SALE);
     }
 
     /**
@@ -104,7 +113,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
      */
     @Override
     public List<SpecTemplateVO> propsForCategory(String merchantNo, String categoryNo) {
-        return forCategory(merchantNo, categoryNo, PrdSpecDim.PROP);
+        return forCategory(merchantNo, categoryNo, SpecDimRules.PROP);
     }
 
     private List<SpecTemplateVO> forCategory(String merchantNo, String categoryNo, String wantUsage) {
@@ -202,7 +211,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
              * 点进去空白的规格。而参数本来就有「量纲型」的一类（功率、净重），
              * 平台不会去枚举它的值 —— 让他自己填一个才是正解。
              */
-            if (options.isEmpty() && PrdSpecDim.SALE.equals(wantUsage)) {
+            if (options.isEmpty() && SpecDimRules.SALE.equals(wantUsage)) {
                 continue;
             }
             /*
@@ -210,11 +219,11 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
              * 而在新模型里回答这个问题的就是维度编号。端上原样回传，保存时我们靠它
              * 定位维度、把选项反查成值编号（见 resolveValueNos）。
              */
-            out.add(new SpecTemplateVO(dim.getDimNo(), PrdSpecDim.PLATFORM,
+            out.add(new SpecTemplateVO(dim.getDimNo(), SpecDimRules.PLATFORM,
                     categoryService.categoryTypeOf(categoryNo), categoryNo,
                     // 本店叫法优先 —— 只换展示，dimNo 不变，跨店聚合照常
                     ov.dimLabel(dim.getDimNo(), dim.getName()),
-                    options, null, Boolean.TRUE.equals(b.getIsPrimary()), dim.getValueType()));
+                    options, null, Integer.valueOf(1).equals(b.getIsPrimary()), dim.getValueType()));
         }
         /*
          * **他自己加进来的规格**：类目没绑，但他在「我的规格」里加了。
@@ -237,7 +246,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             PrdSpecDim dim = DataScopeContext.executeWithoutScope(() ->
                     dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
                             .eq(PrdSpecDim::getDimNo, dimNo)
-                            .eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE).last("limit 1")));
+                            .eq(PrdSpecDim::getStatus, SpecDimRules.ACTIVE).last("limit 1")));
             if (dim == null || !wantUsage.equals(dim.getUsageType())) {
                 continue;   // 归档了或不是这一类用途：跳过而不是抛，理由同上面那条悬空绑定
             }
@@ -261,7 +270,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             out.add(new SpecTemplateVO(dim.getDimNo(), dim.getScope(),
                     categoryService.categoryTypeOf(categoryNo), categoryNo,
                     ov.dimLabel(dim.getDimNo(), dim.getName()), options,
-                    PrdSpecDim.MERCHANT.equals(dim.getScope()) ? merchantNo : null, false,
+                    SpecDimRules.MERCHANT.equals(dim.getScope()) ? merchantNo : null, false,
                     dim.getValueType()));
         }
 
@@ -289,7 +298,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         }
         try {
             List<PrdSpecUsage> rows = DataScopeContext.executeWithoutScope(() ->
-                    usageMapper.selectList(SpecUsageMapper.overrides(merchantNo, categoryNo)));
+                    usageMapper.selectList(SpecUsages.overrides(merchantNo, categoryNo)));
             return rows.isEmpty() ? Overrides.EMPTY : new Overrides(rows, false);
         } catch (Exception e) {
             log.warn("[规格覆盖] 读失败，本次按无覆盖处理：merchant={} category={}",
@@ -313,7 +322,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         Overrides(List<PrdSpecUsage> rows, boolean valueLabels) {
             this.valueLabels = valueLabels;
             for (PrdSpecUsage r : rows) {
-                if (r.dimLevel()) {
+                if (SpecUsages.dimLevel(r)) {
                     dims.put(r.getDimNo(), r);
                 } else {
                     values.put(r.getDimNo() + "\u0000" + r.getValueNo(), r);
@@ -331,7 +340,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         java.util.Set<String> addedDims() {
             java.util.Set<String> out = new java.util.LinkedHashSet<>();
             dims.forEach((dimNo, r) -> {
-                if (r.enabled()) {
+                if (SpecUsages.enabled(r)) {
                     out.add(dimNo);
                 }
             });
@@ -340,7 +349,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
 
         boolean dimEnabled(String dimNo) {
             PrdSpecUsage r = dims.get(dimNo);
-            return r == null || r.enabled();
+            return r == null || SpecUsages.enabled(r);
         }
 
         /** 没排过的给一个大数 —— 排前面的是他动过手的那几个，其余保持平台顺序跟在后面 */
@@ -364,7 +373,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             for (SpecTemplateVO.Option o : src) {
                 String code = o.code() == null ? "" : o.code();
                 PrdSpecUsage r = values.get(dimNo + "\u0000" + code);
-                if (r != null && !r.enabled()) {
+                if (r != null && !SpecUsages.enabled(r)) {
                     continue;
                 }
                 out.add(overrideLabel(o, r));
@@ -373,7 +382,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             // 他挑进来的：类目子集里没有，但平台值池里有
             java.util.Set<String> wanted = new java.util.LinkedHashSet<>();
             for (var e : values.entrySet()) {
-                if (!e.getKey().startsWith(dimNo + "\u0000") || !e.getValue().enabled()) {
+                if (!e.getKey().startsWith(dimNo + "\u0000") || !SpecUsages.enabled(e.getValue())) {
                     continue;
                 }
                 String code = e.getKey().substring(dimNo.length() + 1);
@@ -414,7 +423,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
 
     @Override
     public List<SpecTemplateVO> pickableDims(String merchantNo, String categoryNo) {
-        return pickable(merchantNo, categoryNo, PrdSpecDim.SALE);
+        return pickable(merchantNo, categoryNo, SpecDimRules.SALE);
     }
 
     /**
@@ -425,7 +434,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
      */
     @Override
     public List<SpecTemplateVO> pickableProps(String merchantNo, String categoryNo) {
-        return pickable(merchantNo, categoryNo, PrdSpecDim.PROP);
+        return pickable(merchantNo, categoryNo, SpecDimRules.PROP);
     }
 
     private List<SpecTemplateVO> pickable(String merchantNo, String categoryNo, String wantUsage) {
@@ -446,9 +455,9 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
          */
         List<PrdSpecDim> platform = DataScopeContext.executeWithoutScope(() ->
                 dimMapper.selectList(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getScope, PrdSpecDim.PLATFORM)
-                        .eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE)
-                        .eq(PrdSpecDim::getUniversal, true)
+                        .eq(PrdSpecDim::getScope, SpecDimRules.PLATFORM)
+                        .eq(PrdSpecDim::getStatus, SpecDimRules.ACTIVE)
+                        .eq(PrdSpecDim::getUniversal, 1)
                         .orderByAsc(PrdSpecDim::getSort)));
         for (PrdSpecDim dim : platform) {
             if (seen.contains(dim.getDimNo()) || !wantUsage.equals(dim.getUsageType())) {
@@ -456,11 +465,11 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             }
             List<SpecTemplateVO.Option> options = optionsOf(merchantNo, dim, List.of());
             // 空候选值：销售规格跳过（分不了 SKU），参数照给（量纲型本来就没有枚举值）
-            if (options.isEmpty() && PrdSpecDim.SALE.equals(wantUsage)) {
+            if (options.isEmpty() && SpecDimRules.SALE.equals(wantUsage)) {
                 continue;
             }
             // categoryNo 传 null：它不是「这一类目的」，端上靠这个分组
-            out.add(new SpecTemplateVO(dim.getDimNo(), PrdSpecDim.PLATFORM, null, null,
+            out.add(new SpecTemplateVO(dim.getDimNo(), SpecDimRules.PLATFORM, null, null,
                     dim.getName(), options, null, false, dim.getValueType()));
             seen.add(dim.getDimNo());
         }
@@ -472,15 +481,15 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
          */
         List<PrdSpecDim> mine = DataScopeContext.executeWithoutScope(() ->
                 dimMapper.selectList(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getScope, PrdSpecDim.MERCHANT)
+                        .eq(PrdSpecDim::getScope, SpecDimRules.MERCHANT)
                         .eq(PrdSpecDim::getEntityNo, merchantNo)
-                        .eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE)
+                        .eq(PrdSpecDim::getStatus, SpecDimRules.ACTIVE)
                         .orderByAsc(PrdSpecDim::getSort)));
         for (PrdSpecDim dim : mine) {
             if (seen.contains(dim.getDimNo())) {
                 continue;
             }
-            out.add(new SpecTemplateVO(dim.getDimNo(), PrdSpecDim.MERCHANT, null, null,
+            out.add(new SpecTemplateVO(dim.getDimNo(), SpecDimRules.MERCHANT, null, null,
                     dim.getName(), optionsOf(merchantNo, dim, List.of()), merchantNo, false, dim.getValueType()));
         }
         return out;
@@ -510,7 +519,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
          */
         List<PrdSpecUsage> labelsInUse = splitReads != null ? splitReads.labels(merchantNo, dimNo)
                 : DataScopeContext.executeWithoutScope(() ->
-                usageMapper.selectList(SpecUsageMapper.categoryValues()
+                usageMapper.selectList(SpecUsages.categoryValues()
                         .eq(PrdSpecUsage::getDimNo, dimNo)
                         .isNotNull(PrdSpecUsage::getLabelOverride)));
         for (PrdSpecUsage cv : labelsInUse) {
@@ -555,8 +564,8 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     @Override
     public List<CategorySpecVO> catalog() {
         List<PrdSpecUsage> all = DataScopeContext.executeWithoutScope(() ->
-                usageMapper.selectList(SpecUsageMapper.categoryDims()
-                        .eq(PrdSpecUsage::getStatus, PrdSpecUsage.ACTIVE)));
+                usageMapper.selectList(SpecUsages.categoryDims()
+                        .eq(PrdSpecUsage::getStatus, SpecUsages.ACTIVE)));
         Map<String, List<PrdSpecUsage>> byCat = all.stream()
                 .collect(Collectors.groupingBy(PrdSpecUsage::getScopeRef));
         Map<String, PrdSpecDim> dims = dimsOf(all.stream().map(PrdSpecUsage::getDimNo).toList());
@@ -568,7 +577,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                 String catNo = lv2.categoryNo();
                 List<PrdSpecUsage> binds = byCat.getOrDefault(catNo, List.of()).stream()
                         .sorted(Comparator.comparing((PrdSpecUsage b) ->
-                                        Boolean.TRUE.equals(b.getIsPrimary()) ? 0 : 1)
+                                        Integer.valueOf(1).equals(b.getIsPrimary()) ? 0 : 1)
                                 .thenComparingInt(b -> b.getSort() == null ? 100 : b.getSort()))
                         .toList();
                 Map<String, List<PrdSpecUsage>> subsets =
@@ -586,8 +595,8 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                             ? b.getUsageType() : dim.getUsageType();
                     dimVOs.add(new CategorySpecVO.DimVO(dim.getDimNo(), dim.getCode(), dim.getName(),
                             dim.getValueType(), dim.getUnit(), usage,
-                            Boolean.TRUE.equals(dim.getUniversal()),
-                            Boolean.TRUE.equals(b.getIsPrimary()),
+                            Integer.valueOf(1).equals(dim.getUniversal()),
+                            Integer.valueOf(1).equals(b.getIsPrimary()),
                             values.size(), values));
                 }
                 // 一条都没绑的类目**也要出现在表里** —— 缺口不列出来就永远补不上
@@ -609,12 +618,12 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
 
     @Override
     public List<SpecDimVO> listDims(Boolean universal, String keyword, boolean includeArchived) {
-        var w = Wrappers.<PrdSpecDim>lambdaQuery().eq(PrdSpecDim::getScope, PrdSpecDim.PLATFORM);
+        var w = Wrappers.<PrdSpecDim>lambdaQuery().eq(PrdSpecDim::getScope, SpecDimRules.PLATFORM);
         if (universal != null) {
             w.eq(PrdSpecDim::getUniversal, universal);
         }
         if (!includeArchived) {
-            w.eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE);
+            w.eq(PrdSpecDim::getStatus, SpecDimRules.ACTIVE);
         }
         if (keyword != null && !keyword.isBlank()) {
             String k = keyword.trim();
@@ -632,20 +641,20 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                         valueMapper.selectList(Wrappers.<PrdSpecValue>lambdaQuery()
                                 .in(PrdSpecValue::getDimNo, dimNos)
                                 .orderByAsc(PrdSpecValue::getSort))).stream()
-                .filter(v -> includeArchived || PrdSpecDim.ACTIVE.equals(v.getStatus()))
+                .filter(v -> includeArchived || SpecDimRules.ACTIVE.equals(v.getStatus()))
                 .collect(Collectors.groupingBy(PrdSpecValue::getDimNo, LinkedHashMap::new, Collectors.toList()));
 
         // 被几个类目绑着 —— 归档一个维度前，运营要知道自己在动多大范围
         Map<String, Long> inUse = DataScopeContext.executeWithoutScope(() ->
-                        usageMapper.selectList(SpecUsageMapper.categoryDims()
+                        usageMapper.selectList(SpecUsages.categoryDims()
                                 .in(PrdSpecUsage::getDimNo, dimNos)
-                                .eq(PrdSpecUsage::getStatus, PrdSpecUsage.ACTIVE))).stream()
+                                .eq(PrdSpecUsage::getStatus, SpecUsages.ACTIVE))).stream()
                 .collect(Collectors.groupingBy(PrdSpecUsage::getDimNo, Collectors.counting()));
 
         return dims.stream().map(d -> {
             List<PrdSpecValue> vs = valuesByDim.getOrDefault(d.getDimNo(), List.of());
             return new SpecDimVO(d.getDimNo(), d.getCode(), d.getName(), d.getValueType(),
-                    d.getUnit(), d.getUsageType(), Boolean.TRUE.equals(d.getUniversal()),
+                    d.getUnit(), d.getUsageType(), Integer.valueOf(1).equals(d.getUniversal()),
                     d.getScope(), d.getEntityNo(), d.getSort() == null ? 100 : d.getSort(),
                     d.getStatus(), vs.size(), inUse.getOrDefault(d.getDimNo(), 0L).intValue(),
                     vs.stream().map(SpecLibraryServiceImpl::toValueVO).toList());
@@ -674,7 +683,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         final String selfNo = row == null ? "" : row.getDimNo();
         Long dup = DataScopeContext.executeWithoutScope(() ->
                 dimMapper.selectCount(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getScope, PrdSpecDim.PLATFORM)
+                        .eq(PrdSpecDim::getScope, SpecDimRules.PLATFORM)
                         .eq(PrdSpecDim::getName, name)
                         .ne(!selfNo.isEmpty(), PrdSpecDim::getDimNo, selfNo)));
         if (dup != null && dup > 0) {
@@ -685,14 +694,14 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             row = new PrdSpecDim();
             row.setDimNo("SD_" + cmd.code());
             row.setCode(cmd.code());
-            row.setScope(PrdSpecDim.PLATFORM);
-            row.setStatus(PrdSpecDim.ACTIVE);
+            row.setScope(SpecDimRules.PLATFORM);
+            row.setStatus(SpecDimRules.ACTIVE);
         }
         row.setName(name);
-        row.setValueType(cmd.valueType() == null ? PrdSpecDim.ENUM : cmd.valueType());
+        row.setValueType(cmd.valueType() == null ? SpecDimRules.ENUM : cmd.valueType());
         row.setUnit(cmd.unit() == null || cmd.unit().isBlank() ? null : cmd.unit().trim());
-        row.setUsageType(cmd.usageType() == null ? PrdSpecDim.SALE : cmd.usageType());
-        row.setUniversal(cmd.universal());
+        row.setUsageType(cmd.usageType() == null ? SpecDimRules.SALE : cmd.usageType());
+        row.setUniversal(cmd.universal() ? 1 : 0);
         row.setSort(cmd.sort() == null ? 100 : cmd.sort());
         PrdSpecDim toSave = row;
         DataScopeContext.executeWithoutScope(() ->
@@ -712,7 +721,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         if (archived) {
             specReader.requireDimNotInUse(dimNo);
         }
-        row.setStatus(archived ? PrdSpecDim.ARCHIVED : PrdSpecDim.ACTIVE);
+        row.setStatus(archived ? SpecDimRules.ARCHIVED : SpecDimRules.ACTIVE);
         DataScopeContext.executeWithoutScope(() -> dimMapper.updateById(row));
         return toDimVO(row, List.of(), 0);
     }
@@ -734,7 +743,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
          * **QUANT 维度的值必须有归一量。**没有它，这个值排不了序也比不了价 ——
          * 等于在一个专门用来归一的库里又造了一个字符串。
          */
-        if (PrdSpecDim.QUANT.equals(dim.getValueType())
+        if (SpecDimRules.QUANT.equals(dim.getValueType())
                 && (cmd.numericValue() == null || cmd.numericValue().signum() <= 0)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
@@ -748,8 +757,8 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             row.setValueNo("SV_" + dim.getCode() + "_" + cmd.code());
             row.setDimNo(dim.getDimNo());
             row.setCode(cmd.code());
-            row.setScope(PrdSpecDim.PLATFORM);
-            row.setStatus(PrdSpecDim.ACTIVE);
+            row.setScope(SpecDimRules.PLATFORM);
+            row.setStatus(SpecDimRules.ACTIVE);
         }
         row.setLabel(label);
         row.setNumericValue(cmd.numericValue());
@@ -770,7 +779,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         if (archived) {
             requireValueNotInUse(valueNo);
         }
-        row.setStatus(archived ? PrdSpecDim.ARCHIVED : PrdSpecDim.ACTIVE);
+        row.setStatus(archived ? SpecDimRules.ARCHIVED : SpecDimRules.ACTIVE);
         DataScopeContext.executeWithoutScope(() -> valueMapper.updateById(row));
         return toValueVO(row);
     }
@@ -780,7 +789,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     public SpecValueVO promoteValue(String valueNo) {
         PrdSpecValue row = mustValue(valueNo);
         // 编号不变是这一步的全部意义：已经按它建好的商品不用重建
-        row.setScope(PrdSpecDim.PLATFORM);
+        row.setScope(SpecDimRules.PLATFORM);
         row.setEntityNo(null);
         DataScopeContext.executeWithoutScope(() -> valueMapper.updateById(row));
         return toValueVO(row);
@@ -818,7 +827,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
 
         // ② 被合并的值退役 —— 不删，历史商品要靠它解释自己的快照
         for (PrdSpecValue v : losers) {
-            v.setStatus(PrdSpecValue.MERGED);
+            v.setStatus(SpecDimRules.MERGED);
             v.setMergedInto(intoValueNo);
             DataScopeContext.executeWithoutScope(() -> valueMapper.updateById(v));
         }
@@ -980,34 +989,34 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
          * 而第一次配置好好的：种子是迁移直接 INSERT 的，从没走过这条路。
          */
         DataScopeContext.executeWithoutScope(() ->
-                usageMapper.purgeScope(PrdSpecUsage.CATEGORY, categoryNo));
+                usageSql.purgeScope(SpecUsages.CATEGORY, categoryNo));
 
         int i = 0;
         for (BindingCommand b : list) {
             i += 10;
             PrdSpecUsage row = new PrdSpecUsage();
-            row.setScopeType(PrdSpecUsage.CATEGORY);
+            row.setScopeType(SpecUsages.CATEGORY);
             row.setScopeRef(categoryNo);
             row.setDimNo(b.dimNo());
-            row.setValueNo(PrdSpecUsage.DIM_LEVEL);
+            row.setValueNo(SpecUsages.DIM_LEVEL);
             row.setUsageType(b.usageType());
-            row.setIsPrimary(b.primary());
-            row.setRequired(b.required());
+            row.setIsPrimary(b.primary() ? 1 : 0);
+            row.setRequired(b.required() ? 1 : 0);
             row.setSort(i);
-            row.setStatus(PrdSpecUsage.ACTIVE);
+            row.setStatus(SpecUsages.ACTIVE);
             DataScopeContext.executeWithoutScope(() -> usageMapper.insert(row));
 
             int j = 0;
             for (String valueNo : b.valueNos() == null ? List.<String>of() : b.valueNos()) {
                 j += 10;
                 PrdSpecUsage cv = new PrdSpecUsage();
-                cv.setScopeType(PrdSpecUsage.CATEGORY);
+                cv.setScopeType(SpecUsages.CATEGORY);
                 cv.setScopeRef(categoryNo);
                 cv.setDimNo(b.dimNo());
                 cv.setValueNo(valueNo);
                 cv.setLabelOverride(b.labels() == null ? null : b.labels().get(valueNo));
                 cv.setSort(j);
-                cv.setStatus(PrdSpecUsage.ACTIVE);
+                cv.setStatus(SpecUsages.ACTIVE);
                 DataScopeContext.executeWithoutScope(() -> usageMapper.insert(cv));
             }
         }
@@ -1035,8 +1044,8 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         // 整份替换。真删而不是软删 —— 唯一键不含 deleted，软删会挡住重新插入（V195 那个坑）
-        DataScopeContext.executeWithoutScope(() -> usageMapper.purgeScope(
-                PrdSpecUsage.MERCHANT_CATEGORY, PrdSpecUsage.merchantCategoryRef(merchantNo, categoryNo)));
+        DataScopeContext.executeWithoutScope(() -> usageSql.purgeScope(
+                SpecUsages.MERCHANT_CATEGORY, SpecUsages.merchantCategoryRef(merchantNo, categoryNo)));
         if (dims == null || dims.isEmpty()) {
             return;   // 清空 = 完全跟平台走，这是个合法状态
         }
@@ -1068,8 +1077,8 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             }
             PrdSpecUsage off = overrideRow(merchantNo, categoryNo);
             off.setDimNo(b.getDimNo());
-            off.setValueNo(PrdSpecUsage.DIM_LEVEL);
-            off.setStatus(PrdSpecUsage.DISABLED);
+            off.setValueNo(SpecUsages.DIM_LEVEL);
+            off.setStatus(SpecUsages.DISABLED);
             DataScopeContext.executeWithoutScope(() -> usageMapper.insert(off));
         }
 
@@ -1089,8 +1098,8 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             {
                 PrdSpecUsage row = overrideRow(merchantNo, categoryNo);
                 row.setDimNo(d.dimNo());
-                row.setValueNo(PrdSpecUsage.DIM_LEVEL);
-                row.setStatus(d.enabled() ? PrdSpecUsage.ACTIVE : PrdSpecUsage.DISABLED);
+                row.setValueNo(SpecUsages.DIM_LEVEL);
+                row.setStatus(d.enabled() ? SpecUsages.ACTIVE : SpecUsages.DISABLED);
                 row.setSort(i);
                 /*
                  * **与平台原名相同就不算改名。**判据放在这里而不是端上：
@@ -1169,7 +1178,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                         PrdSpecUsage off = overrideRow(merchantNo, categoryNo);
                         off.setDimNo(d.dimNo());
                         off.setValueNo(code);
-                        off.setStatus(PrdSpecUsage.DISABLED);
+                        off.setStatus(SpecUsages.DISABLED);
                         DataScopeContext.executeWithoutScope(() -> usageMapper.insert(off));
                     }
                 }
@@ -1191,7 +1200,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                 PrdSpecUsage row = overrideRow(merchantNo, categoryNo);
                 row.setDimNo(d.dimNo());
                 row.setValueNo(v.code());
-                row.setStatus(PrdSpecUsage.ACTIVE);
+                row.setStatus(SpecUsages.ACTIVE);
                 row.setSort(vi);
                 DataScopeContext.executeWithoutScope(() -> usageMapper.insert(row));
             }
@@ -1222,7 +1231,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         Long n = DataScopeContext.executeWithoutScope(() ->
                 dimMapper.selectCount(Wrappers.<PrdSpecDim>lambdaQuery()
                         .eq(PrdSpecDim::getDimNo, dimNo)
-                        .eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE)));
+                        .eq(PrdSpecDim::getStatus, SpecDimRules.ACTIVE)));
         return n != null && n > 0;
     }
 
@@ -1309,7 +1318,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
 
     private static SpecDimVO toDimVO(PrdSpecDim d, List<SpecValueVO> values, int inUse) {
         return new SpecDimVO(d.getDimNo(), d.getCode(), d.getName(), d.getValueType(), d.getUnit(),
-                d.getUsageType(), Boolean.TRUE.equals(d.getUniversal()), d.getScope(),
+                d.getUsageType(), Integer.valueOf(1).equals(d.getUniversal()), d.getScope(),
                 d.getEntityNo(), d.getSort() == null ? 100 : d.getSort(), d.getStatus(),
                 values.size(), inUse, values);
     }
@@ -1397,24 +1406,24 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     /** 覆盖行：范围、归属商家填好，其余由调用方填 */
     private static PrdSpecUsage overrideRow(String merchantNo, String categoryNo) {
         PrdSpecUsage row = new PrdSpecUsage();
-        row.setScopeType(PrdSpecUsage.MERCHANT_CATEGORY);
-        row.setScopeRef(PrdSpecUsage.merchantCategoryRef(merchantNo, categoryNo));
+        row.setScopeType(SpecUsages.MERCHANT_CATEGORY);
+        row.setScopeRef(SpecUsages.merchantCategoryRef(merchantNo, categoryNo));
         row.setEntityNo(merchantNo);
         return row;
     }
 
     private List<PrdSpecUsage> activeBindings(String categoryNo) {
         List<PrdSpecUsage> rows = splitReads != null ? splitReads.bindings(categoryNo)
-                : DataScopeContext.executeWithoutScope(() -> usageMapper.selectList(SpecUsageMapper.categoryDims()
+                : DataScopeContext.executeWithoutScope(() -> usageMapper.selectList(SpecUsages.categoryDims()
                                 .eq(PrdSpecUsage::getScopeRef, categoryNo)
-                                .eq(PrdSpecUsage::getStatus, PrdSpecUsage.ACTIVE)));
+                                .eq(PrdSpecUsage::getStatus, SpecUsages.ACTIVE)));
         return rows.stream()
                 /*
                  * **主维度排第一**，其余按 sort。此前「自动预填哪一条」取决于数据库返回顺序，
                  * 也就是插入顺序 —— 一个不该被依赖的巧合。现在它是一个显式的值。
                  */
                 .sorted(Comparator.comparing((PrdSpecUsage b) ->
-                                Boolean.TRUE.equals(b.getIsPrimary()) ? 0 : 1)
+                                Integer.valueOf(1).equals(b.getIsPrimary()) ? 0 : 1)
                         .thenComparingInt(b -> b.getSort() == null ? 100 : b.getSort()))
                 .toList();
     }
@@ -1426,14 +1435,14 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         return DataScopeContext.executeWithoutScope(() ->
                         dimMapper.selectList(Wrappers.<PrdSpecDim>lambdaQuery()
                                 .in(PrdSpecDim::getDimNo, Set.copyOf(dimNos))
-                                .eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE)))
+                                .eq(PrdSpecDim::getStatus, SpecDimRules.ACTIVE)))
                 .stream().collect(Collectors.toMap(PrdSpecDim::getDimNo, d -> d, (a, b) -> a));
     }
 
     /** 这一类目对每个维度裁的取值子集。没有行 = 不裁，全量可选 */
     private Map<String, List<PrdSpecUsage>> subsetsOf(String categoryNo) {
         List<PrdSpecUsage> rows = splitReads != null ? splitReads.subset(categoryNo)
-                : DataScopeContext.executeWithoutScope(() -> usageMapper.selectList(SpecUsageMapper.categoryValues()
+                : DataScopeContext.executeWithoutScope(() -> usageMapper.selectList(SpecUsages.categoryValues()
                                 .eq(PrdSpecUsage::getScopeRef, categoryNo)));
         return rows.stream()
                 .sorted(Comparator.comparingInt(v -> v.getSort() == null ? 100 : v.getSort()))
@@ -1451,9 +1460,9 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         return DataScopeContext.executeWithoutScope(() ->
                 valueMapper.selectList(Wrappers.<PrdSpecValue>lambdaQuery()
                         .eq(PrdSpecValue::getDimNo, dimNo)
-                        .eq(PrdSpecValue::getStatus, PrdSpecDim.ACTIVE)
-                        .and(q -> q.eq(PrdSpecValue::getScope, PrdSpecDim.PLATFORM)
-                                .or(o -> o.eq(PrdSpecValue::getScope, PrdSpecDim.MERCHANT)
+                        .eq(PrdSpecValue::getStatus, SpecDimRules.ACTIVE)
+                        .and(q -> q.eq(PrdSpecValue::getScope, SpecDimRules.PLATFORM)
+                                .or(o -> o.eq(PrdSpecValue::getScope, SpecDimRules.MERCHANT)
                                         .eq(PrdSpecValue::getEntityNo, merchantNo)))
                         .orderByAsc(PrdSpecValue::getSort)));
     }
@@ -1470,7 +1479,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                 .collect(Collectors.toMap(PrdSpecValue::getValueNo, v -> v, (a, b) -> a));
         List<SpecTemplateVO.Option> out = new ArrayList<>();
         for (PrdSpecUsage cv : subset) {
-            if (splitReads != null && !cv.enabled()) {
+            if (splitReads != null && !SpecUsages.enabled(cv)) {
                 continue;
             }
             PrdSpecValue v = byNo.get(cv.getValueNo());
@@ -1489,7 +1498,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         Set<String> picked = subset.stream().map(PrdSpecUsage::getValueNo)
                 .collect(Collectors.toSet());
         for (PrdSpecValue v : values) {
-            if (PrdSpecDim.MERCHANT.equals(v.getScope()) && !picked.contains(v.getValueNo())) {
+            if (SpecDimRules.MERCHANT.equals(v.getScope()) && !picked.contains(v.getValueNo())) {
                 out.add(new SpecTemplateVO.Option(v.getCode(), v.getLabel()));
             }
         }
@@ -1501,8 +1510,8 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         List<PrdSpecValue> values = DataScopeContext.executeWithoutScope(() ->
                 valueMapper.selectList(Wrappers.<PrdSpecValue>lambdaQuery()
                         .eq(PrdSpecValue::getDimNo, dim.getDimNo())
-                        .eq(PrdSpecValue::getScope, PrdSpecDim.PLATFORM)
-                        .eq(PrdSpecValue::getStatus, PrdSpecDim.ACTIVE)
+                        .eq(PrdSpecValue::getScope, SpecDimRules.PLATFORM)
+                        .eq(PrdSpecValue::getStatus, SpecDimRules.ACTIVE)
                         .orderByAsc(PrdSpecValue::getSort)));
         if (subset.isEmpty()) {
             return values.stream()

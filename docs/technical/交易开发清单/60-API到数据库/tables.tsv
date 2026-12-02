@@ -263,15 +263,15 @@ pmt_quota	主库（旧表）		是	是	7	PmtActivityBudgetMapper, PmtActivityPart
 pmt_recharge_tier	主库（旧表）		是		5	PmtRechargeTierMapper
 pmt_user_coupon	主库（旧表）		是		3	UserCouponMapper
 prd_catalog_item	设计（n_trade_full）	是	是		54	CatalogItemMapper, StoreGoodsMapper
-prd_category	设计（n_trade_full）	是	是		130	CategoryMapper
+prd_category	设计（n_trade_full）	是			130	CategoryMapper
 prd_goods	设计（n_trade_full）	是	是		196	GoodsMapper
 prd_goods_revision	设计（n_trade_full）	是	是	是	24	GoodsRevisionMapper, GoodsRevisionSqlMapper
 prd_sellable_rule	设计（n_trade_full）		是		9	SellRuleMapper
 prd_service_definition	设计（n_trade_full）	是			17	ServiceDefinitionMapper
 prd_sku	设计（n_trade_full）	是	是	是	107	SkuMapper, SkuSqlMapper
-prd_spec_dim	设计（n_trade_full）	是	是		35	SpecDimMapper
-prd_spec_usage	设计（n_trade_full）		是		26	SpecUsageMapper
-prd_spec_value	设计（n_trade_full）	是	是		33	SpecValueMapper
+prd_spec_dim	设计（n_trade_full）	是			35	SpecDimMapper
+prd_spec_usage	设计（n_trade_full）	是			26	SpecUsageMapper
+prd_spec_value	设计（n_trade_full）	是			33	SpecValueMapper
 prd_standard_goods	设计（n_trade_full）	是			10	StandardGoodsMapper
 prd_stock_lock	设计（n_trade_full）		是	是	29	StockLockMapper
 prd_stock_restore	主库（旧表）			是	14	StockRestoreMapper

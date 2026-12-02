@@ -23,7 +23,7 @@
 | `beauty.service.impl.ServiceSubmissionServiceImpl` | 1606 | B4,T5,T8 |
 | `community.service.impl.CommunityAdminServiceImpl` | 1601 | R6,T8 |
 | `promotion.service.impl.ActivityPricingServiceImpl` | 1583 | T8 |
-| `product.service.impl.SpecLibraryServiceImpl` | 1529 | P1,T8 |
+| `product.service.impl.SpecLibraryServiceImpl` | 1538 | P1,T8 |
 | `commerce.service.impl.ChannelRedemptionServiceImpl` | 1392 | R6,T8 |
 | `food.service.impl.ProductionConsumptionServiceImpl` | 1343 | F4,T8 |
 | `food.service.impl.BusinessCloseServiceImpl` | 1317 | F4,F5,T1,T8 |

@@ -1,9 +1,9 @@
 package ai.neargo.shop.product.support;
 
-import ai.neargo.shop.product.entity.PrdCategory;
+import ai.neargo.shop.store.entity.PrdCategory;
 import ai.neargo.shop.product.entity.PrdGoods;
 import ai.neargo.shop.product.entity.PrdSku;
-import ai.neargo.shop.product.mapper.ProductMappers.CategoryMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.SkuMapper;
 import ai.neargo.shop.spi.product.StockPort;

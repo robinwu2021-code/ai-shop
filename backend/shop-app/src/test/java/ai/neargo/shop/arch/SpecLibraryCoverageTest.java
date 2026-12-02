@@ -1,11 +1,13 @@
 package ai.neargo.shop.arch;
 
-import ai.neargo.shop.product.entity.PrdSpecUsage;
-import ai.neargo.shop.product.entity.PrdSpecDim;
-import ai.neargo.shop.product.entity.PrdSpecValue;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecUsageMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecDimMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecValueMapper;
+import ai.neargo.shop.product.policy.SpecDimRules;
+import ai.neargo.shop.product.policy.SpecUsages;
+import ai.neargo.shop.store.entity.PrdSpecUsage;
+import ai.neargo.shop.store.entity.PrdSpecDim;
+import ai.neargo.shop.store.entity.PrdSpecValue;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,7 +57,7 @@ class SpecLibraryCoverageTest {
 
         List<String> bad = byCat.entrySet().stream()
                 .filter(e -> e.getValue().stream()
-                        .filter(b -> Boolean.TRUE.equals(b.getIsPrimary())).count() != 1)
+                        .filter(b -> Integer.valueOf(1).equals(b.getIsPrimary())).count() != 1)
                 .map(Map.Entry::getKey)
                 .toList();
 
@@ -77,7 +79,7 @@ class SpecLibraryCoverageTest {
                 problems.add(b.getScopeRef() + " → 维度 " + b.getDimNo() + "（不存在或已归档）");
             }
         }
-        for (PrdSpecUsage v : DataScope(() -> usageMapper.selectList(SpecUsageMapper.categoryValues()))) {
+        for (PrdSpecUsage v : DataScope(() -> usageMapper.selectList(SpecUsages.categoryValues()))) {
             if (!values.contains(v.getValueNo())) {
                 problems.add(v.getScopeRef() + "/" + v.getDimNo() + " → 值 " + v.getValueNo() + "（不存在）");
             }
@@ -92,7 +94,7 @@ class SpecLibraryCoverageTest {
     @DisplayName("★★ 量纲维度的每个值都要有归一量 —— 没有它，1kg 会排在 500g 前面")
     void quantValuesAreNormalised() {
         Set<String> quantDims = DIMS().stream()
-                .filter(d -> PrdSpecDim.QUANT.equals(d.getValueType()))
+                .filter(d -> SpecDimRules.QUANT.equals(d.getValueType()))
                 .map(PrdSpecDim::getDimNo).collect(Collectors.toSet());
 
         List<String> bad = VALUES().stream()
@@ -110,18 +112,18 @@ class SpecLibraryCoverageTest {
     // ---------------------------------------------------------------- helpers
 
     private List<PrdSpecUsage> activeBindings() {
-        return DataScope(() -> usageMapper.selectList(SpecUsageMapper.categoryDims()
-                .eq(PrdSpecUsage::getStatus, PrdSpecUsage.ACTIVE)));
+        return DataScope(() -> usageMapper.selectList(SpecUsages.categoryDims()
+                .eq(PrdSpecUsage::getStatus, SpecUsages.ACTIVE)));
     }
 
     private List<PrdSpecDim> DIMS() {
         return DataScope(() -> dimMapper.selectList(Wrappers.<PrdSpecDim>lambdaQuery()
-                .eq(PrdSpecDim::getStatus, PrdSpecDim.ACTIVE)));
+                .eq(PrdSpecDim::getStatus, SpecDimRules.ACTIVE)));
     }
 
     private List<PrdSpecValue> VALUES() {
         return DataScope(() -> valueMapper.selectList(Wrappers.<PrdSpecValue>lambdaQuery()
-                .eq(PrdSpecValue::getStatus, PrdSpecDim.ACTIVE)));
+                .eq(PrdSpecValue::getStatus, SpecDimRules.ACTIVE)));
     }
 
     private static <T> T DataScope(java.util.function.Supplier<T> body) {

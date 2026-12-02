@@ -1,16 +1,17 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.product.policy.SpecUsages;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.dto.CategoryVO;
 import ai.neargo.shop.product.dto.OpsCategoryVO;
-import ai.neargo.shop.product.entity.PrdCategory;
-import ai.neargo.shop.product.entity.PrdSpecUsage;
+import ai.neargo.shop.store.entity.PrdCategory;
+import ai.neargo.shop.store.entity.PrdSpecUsage;
 import ai.neargo.shop.product.entity.PrdGoods;
-import ai.neargo.shop.product.mapper.ProductMappers.CategoryMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecUsageMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
 import ai.neargo.shop.product.mapper.ProductMappers.GoodsMapper;
 import ai.neargo.shop.product.service.CategoryService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -274,9 +275,9 @@ public class CategoryServiceImpl implements CategoryService {
 
     /** 这个类目有没有至少一条启用中的规格绑定。 */
     private boolean hasActiveSpec(String categoryNo) {
-        Long n = specUsageMapper.selectCount(SpecUsageMapper.categoryDims()
+        Long n = specUsageMapper.selectCount(SpecUsages.categoryDims()
                 .eq(PrdSpecUsage::getScopeRef, categoryNo)
-                .eq(PrdSpecUsage::getStatus, PrdSpecUsage.ACTIVE));
+                .eq(PrdSpecUsage::getStatus, SpecUsages.ACTIVE));
         return n != null && n > 0;
     }
 

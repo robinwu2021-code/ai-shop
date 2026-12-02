@@ -1,9 +1,10 @@
 package ai.neargo.shop.scenario;
 
-import ai.neargo.shop.product.entity.PrdSpecUsage;
-import ai.neargo.shop.product.entity.PrdSpecDim;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecUsageMapper;
-import ai.neargo.shop.product.mapper.ProductMappers.SpecDimMapper;
+import ai.neargo.shop.product.policy.SpecUsages;
+import ai.neargo.shop.store.entity.PrdSpecUsage;
+import ai.neargo.shop.store.entity.PrdSpecDim;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,7 @@ class FreshVarietyShipFromDimTest {
     }
 
     private List<PrdSpecUsage> bindings(String dimNo) {
-        return usageMapper.selectList(SpecUsageMapper.categoryDims()
+        return usageMapper.selectList(SpecUsages.categoryDims()
                 .eq(PrdSpecUsage::getDimNo, dimNo));
     }
 
@@ -71,7 +72,7 @@ class FreshVarietyShipFromDimTest {
     void newDimsAreNotUniversal() {
         for (String dimNo : List.of("SD_VARIETY")) {
             assertThat(dim(dimNo).getUniversal())
-                    .as("%s 是生鲜语境的字段，universal 必须是 0", dimNo).isFalse();
+                    .as("%s 是生鲜语境的字段，universal 必须是 0", dimNo).isEqualTo(0);
         }
     }
 
@@ -83,7 +84,7 @@ class FreshVarietyShipFromDimTest {
                 assertThat(b.getIsPrimary())
                         .as("%s 在 %s 上必须是 is_primary=0（每个类目只能有一个主维度，"
                                 + "多一个 SpecLibraryCoverageTest 就红）", dimNo, b.getScopeRef())
-                        .isFalse();
+                        .isEqualTo(0);
                 assertThat(b.getUsageType()).as("%s 要是 PROP 不是 SPEC", dimNo).isEqualTo("PROP");
             }
         }
