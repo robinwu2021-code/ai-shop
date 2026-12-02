@@ -75,6 +75,14 @@
 
 不在连锁的门店：`"chain": null`（05 §4.1：此时没有品牌）。
 
+### 0.6 URL 不放编号（2026-12-02 用户定，四个域全部适用）
+
+1. **路径里不出现 `{编号}`**。GET / DELETE 的编号走查询串，POST / PUT / PATCH 走 JSON body。
+2. **编号前的集合名改单数**：`/ops/merchants/{merchantNo}/status` → `POST /ops/merchant/status {merchantNo, …}`；`/biz/stores/{storeNo}/context` → `GET /biz/store/context?storeNo=`；去掉 `/biz/management` 前缀（`/biz/management/spaces/{managementNo}/grants` → `/biz/space/grants`）。列表、新建仍用复数（`/biz/chains`、`/biz/brands`、`/ops/stores`）。
+3. **作用域编号可省**：B 端 `storeNo` 不传取 `X-Store-No`，`chainNo` 不传按 §5.0 解析，`managementNo` 不传取当前身份所在集团，`entityNo` 不传取 `X-Entity-No`；传了以传的为准，并照常校验授权。
+4. 逐条新路径见 [07 TSV](07-API清单.tsv) 最后一列「新路径」（100 个，已与全系统 1800 个端点比对无撞名）。
+5. **过渡**：pocket 已接的（`/biz/entities/{entityNo}/…`、`/biz/stores/{storeNo}/context`、`/biz/staff/{mchAccountNo}/…`、`/biz/role/{roleCode}…`）旧路径保留为弃用别名，直到 pocket 新版本上线后删除；b-app、ops-web 与后端同版本改完，不留别名。
+
 ---
 
 ## 1 登录与身分
