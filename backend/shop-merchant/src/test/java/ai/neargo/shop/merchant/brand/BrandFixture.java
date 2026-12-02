@@ -38,7 +38,7 @@ class BrandFixture {
         // 门店权益时间片供入连锁准入读（TDD「连锁按权益准入」）
         for(String old:List.of("mch_management_grant","mch_management_space","mch_brand","mch_brand_change","mch_brand_store_binding","mch_chain","mch_chain_store","mch_settlement_designation"))jdbc.execute("DROP TABLE IF EXISTS "+old);
         String platform=Files.readString(Path.of("../shop-app/src/test/resources/schema-platform-test.sql"));
-        for(String table:List.of("mch_group","mch_grant","mch_brand","mch_chain","mch_chain_store","mch_settlement_designation","mch_brand_financial_change","mch_store_end_grant")){
+        for(String table:List.of("mch_group","mch_grant","mch_brand","mch_chain","mch_chain_store","mch_settlement_designation","mch_brand_financial_change","mch_store_end_grant","mch_store_group","mch_store_group_member")){
             var m=java.util.regex.Pattern.compile("(?s)CREATE TABLE IF NOT EXISTS "+table+" \\(.*?\n\\);").matcher(platform);
             if(!m.find())throw new IllegalStateException("平台测试建表脚本里没有 "+table);
             jdbc.execute(m.group());
