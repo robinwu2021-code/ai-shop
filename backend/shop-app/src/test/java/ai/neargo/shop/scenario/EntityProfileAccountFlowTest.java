@@ -53,7 +53,7 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
         json.readTree(
             mvc()
                 .perform(
-                    get("/biz/entities/" + no + "/profile-draft")
+                    get("/biz/entity/profile-draft").param("entityNo", no)
                         .header("Authorization", "Bearer " + token))
                 .andReturn()
                 .getResponse()
@@ -118,6 +118,7 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
         json.readTree(
             mvc()
                 .perform(
+                    // 旧路径别名（pocket/ai-shop-bapp 切换后删除）：别人的主体同样拒
                     get("/biz/entities/" + no + "/profile-draft")
                         .header("Authorization", "Bearer " + login()))
                 .andReturn()
@@ -153,7 +154,7 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
         json.readTree(
             mvc()
                 .perform(
-                    get("/biz/entities/create-results/init-recovery")
+                    get("/biz/entity/create-result").param("requestNo", "init-recovery")
                         .header("Authorization", "Bearer " + token))
                 .andReturn()
                 .getResponse()
@@ -535,6 +536,52 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
         .asString();
   }
 
+  /** 09-API设计 §0.6：主体号放进请求体。 */
+  private static String withEntity(String body, String entityNo) {
+    return "{\"entityNo\":\"" + entityNo + "\"," + body.substring(1);
+  }
+
+  @Test
+  void entityIdFreePathsAndTheirAliasesReachTheSamePayCalls() throws Exception {
+    String token = login();
+    String no = newEntity(token);
+    when(pay.template(eq(no), anyString())).thenReturn(Map.of("entityNo", no));
+    when(pay.result(eq(no), eq("r1"), anyString(), anyString())).thenReturn(Map.of("entityNo", no));
+    when(pay.addChannels(eq(no), anyMap())).thenReturn(Map.of("entityNo", no));
+    when(pay.upload(eq(no), anyString(), anyString(), eq("u1"), eq("LICENSE"), any()))
+        .thenReturn(Map.of("entityNo", no));
+    for (var request :
+        List.of(
+            get("/biz/entity/profile-template").param("entityNo", no),
+            get("/biz/entities/" + no + "/profile-template"),
+            get("/biz/entity/command").param("entityNo", no).param("requestNo", "r1"),
+            get("/biz/entities/" + no + "/commands/r1"),
+            multipart("/biz/entity/files")
+                .file(new org.springframework.mock.web.MockMultipartFile("file", "a.jpg", "image/jpeg", new byte[] {1, 2}))
+                .param("entityNo", no).param("requestNo", "u1").param("purpose", "LICENSE"),
+            multipart("/biz/entities/" + no + "/files")
+                .file(new org.springframework.mock.web.MockMultipartFile("file", "a.jpg", "image/jpeg", new byte[] {1, 2}))
+                .param("requestNo", "u1").param("purpose", "LICENSE"))) {
+      var body =
+          json.readTree(
+              mvc()
+                  .perform(request.header("Authorization", "Bearer " + token))
+                  .andReturn()
+                  .getResponse()
+                  .getContentAsString());
+      assertThat(body.path("code").asInt()).as(body.toString()).isZero();
+    }
+    String command = "{\"requestNo\":\"ch1\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\"}";
+    assertThat(postJson(token, "/biz/entity/channel-requests", withEntity(command, no)).path("code").asInt()).isZero();
+    assertThat(postJson(token, "/biz/entities/" + no + "/channel-requests", command).path("code").asInt()).isZero();
+    assertThat(postJson(token, "/biz/entity/channel-requests", command).path("code").asInt())
+        .as("新路径主体号必填").isEqualTo(10400);
+    verify(pay, times(2)).template(eq(no), anyString());
+    verify(pay, times(2)).result(eq(no), eq("r1"), anyString(), anyString());
+    verify(pay, times(2)).upload(eq(no), anyString(), anyString(), eq("u1"), eq("LICENSE"), any());
+    verify(pay, times(2)).addChannels(eq(no), anyMap());
+  }
+
   private tools.jackson.databind.JsonNode postJson(String token, String path, String body)
       throws Exception {
     return json.readTree(
@@ -606,7 +653,7 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
             + "\"contactSource\":\"ACCOUNT\",\"contactName\":\"Spoof\",\"contactMobile\":\"0900000000\","
             + "\"contactEmail\":\"chen@example.com.tw\",\"contactSameAddress\":true,"
             + "\"sourceScope\":\"ATTACK\",\"actorRef\":\"OTHER\"}";
-    var saved = postJson(token, "/biz/entities/" + no + "/contact", spoof);
+    var saved = postJson(token, "/biz/entity/contact", withEntity(spoof, no));
     assertThat(saved.path("code").asInt()).as(saved.toString()).isZero();
     var body = ArgumentCaptor.forClass(Map.class);
     verify(pay).contact(eq(no), body.capture());
@@ -622,11 +669,11 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
     var badMobile =
         postJson(
             token,
-            "/biz/entities/" + no + "/contact",
+            "/biz/entities/" + no + "/contact", // 旧路径别名，pocket/ai-shop-bapp 切换后删除
             spoof.replace("\"c1\"", "\"c2\"").replace("0900000000", "123"));
     assertThat(badMobile.path("code").asInt()).as(badMobile.toString()).isEqualTo(10400);
     clearInvocations(pay);
-    var denied = postJson(login(), "/biz/entities/" + no + "/contact", spoof);
+    var denied = postJson(login(), "/biz/entity/contact", withEntity(spoof, no));
     assertThat(denied.path("code").asInt()).as(denied.toString()).isEqualTo(10403);
     verifyNoInteractions(pay);
   }
@@ -639,7 +686,7 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
         .thenReturn(Map.of("entityNo", no, "version", 4, "revisionState", "EFFECTIVE"));
     String body =
         "{\"requestNo\":\"d1\",\"expectedVersion\":3,\"schemaVersion\":\"TW_ENTITY_2\"}";
-    var done = postJson(token, "/biz/entities/" + no + "/revision-discards", body);
+    var done = postJson(token, "/biz/entity/revision-discards", withEntity(body, no));
     assertThat(done.path("code").asInt()).as(done.toString()).isZero();
     var sent = ArgumentCaptor.forClass(Map.class);
     verify(pay).discardRevision(eq(no), sent.capture());
@@ -648,6 +695,7 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
         .thenThrow(
             new ServiceCallException(CallOutcome.REMOTE_ERROR, "PAY", 409, "not discardable"));
     var refused =
+        // 旧路径别名，pocket/ai-shop-bapp 切换后删除
         postJson(token, "/biz/entities/" + no + "/revision-discards", body.replace("d1", "d2"));
     assertThat(refused.path("code").asInt()).as(refused.toString()).isEqualTo(10409);
   }
@@ -663,7 +711,7 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
     var response =
         mvc()
             .perform(
-                get("/biz/entities/" + no + "/files/" + file + "/preview")
+                get("/biz/entity/file/preview").param("entityNo", no).param("file", file)
                     .header("Authorization", "Bearer " + token))
             .andReturn()
             .getResponse();
@@ -676,7 +724,7 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
     var none =
         mvc()
             .perform(
-                get("/biz/entities/" + no + "/files/" + file + "/preview")
+                /* 旧路径别名，pocket/ai-shop-bapp 切换后删除 */ get("/biz/entities/" + no + "/files/" + file + "/preview")
                     .header("Authorization", "Bearer " + token))
             .andReturn()
             .getResponse();
@@ -685,7 +733,7 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
     var bad =
         mvc()
             .perform(
-                get("/biz/entities/" + no + "/files/not-a-file/preview")
+                get("/biz/entity/file/preview").param("entityNo", no).param("file", "not-a-file")
                     .header("Authorization", "Bearer " + token))
             .andReturn()
             .getResponse();
@@ -695,7 +743,7 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
         json.readTree(
             mvc()
                 .perform(
-                    get("/biz/entities/" + no + "/files/" + file + "/preview")
+                    get("/biz/entity/file/preview").param("entityNo", no).param("file", file)
                         .header("Authorization", "Bearer " + login()))
                 .andReturn()
                 .getResponse()

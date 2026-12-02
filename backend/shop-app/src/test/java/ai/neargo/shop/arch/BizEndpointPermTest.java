@@ -1113,6 +1113,7 @@ class BizEndpointPermTest {
             Map.entry("/biz/merchant/store-setup", "@perm.merchantAccount()"),
             Map.entry("/biz/merchant/store-creation-context", "@perm.merchantAccount()"),
             Map.entry("/biz/merchant/store-openings", "@perm.merchantAccount()"),
+            Map.entry("/biz/merchant/store-opening", "@perm.merchantAccount()"),
             Map.entry("/biz/merchant/store-openings/{requestNo}", "@perm.merchantAccount()"),
             // 本机切店/解绑（09-API设计 §4）：账号级进门，目标店授权在方法内按 resolveStrict 再核
             Map.entry("/biz/devices/current/store", "@perm.merchantAccount()"),
@@ -1127,6 +1128,15 @@ class BizEndpointPermTest {
             // 归属在方法内按 personalUser() 再核：MCH 员工会话 10403，非本人名下 403
             Map.entry("/biz/entities", "@perm.merchantAccount()"),
             Map.entry("/biz/entities/create-results/{requestNo}", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity/create-result", "@perm.merchantAccount()"),
+            // 编号不进路径（09-API设计 §0.6）的新路径；上面 /biz/entities/{entity}/… 是 pocket/ai-shop-bapp 的弃用别名
+            Map.entry("/biz/entity/profile-template", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity/command", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity/files", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity/channel-requests", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity/contact", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity/revision-discards", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity/file/preview", "@perm.merchantAccount()"),
             Map.entry("/biz/entity", "@perm.merchantAccount()"),
             // 账号级经营实体资料（BizEntityProfileController 类级 @perm.merchantAccount()，owner 在方法内再核）
             Map.entry("/biz/entities/{entity}/profile-template", "@perm.merchantAccount()"),

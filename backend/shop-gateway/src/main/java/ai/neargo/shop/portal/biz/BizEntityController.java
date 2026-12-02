@@ -97,11 +97,27 @@ public class BizEntityController {
         return enrich(user.userNo(),result);
     }
 
-    /** Recovers the original request after a lost response, using current owner authorization. */
-    @GetMapping("/biz/entities/create-results/{requestNo}")
+    /** Recovers the original request after a lost response, using current owner authorization; requestNo in the query (09 §0.6). */
+    @GetMapping("/biz/entity/create-result")
     @PreAuthorize("@perm.merchantAccount()")
     public EntityCreationService.Result createResult(
+            @RequestParam @Pattern(regexp="[A-Za-z0-9_-]{1,64}") String requestNo) {
+        return created(requestNo);
+    }
+
+    /**
+     * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+     * @deprecated 用 {@code GET /biz/entity/create-result}
+     */
+    @Deprecated
+    @GetMapping("/biz/entities/create-results/{requestNo}")
+    @PreAuthorize("@perm.merchantAccount()")
+    public EntityCreationService.Result legacyCreateResult(
             @PathVariable @Pattern(regexp="[A-Za-z0-9_-]{1,64}") String requestNo) {
+        return created(requestNo);
+    }
+
+    private EntityCreationService.Result created(String requestNo) {
         var user = BizAuthController.personalUser();
         var result=creations.find(user,requestNo);
         if(!"NOT_REQUESTED".equals(result.profileInitialization())) {

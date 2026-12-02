@@ -48,7 +48,49 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/profile-template。"
+      }
+    },
+    "/biz/entity/profile-template": {
+      "get": {
+        "operationId": "getEntityprofile_template_v2",
+        "summary": "Entity material template",
+        "responses": {
+          "200": {
+            "description": "Standard shop success envelope; authorization and business errors use existing shop error codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "entityNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ]
       }
     },
     "/biz/entities/{entityNo}/profile-draft": {
@@ -88,7 +130,9 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/profile-draft。"
       },
       "post": {
         "operationId": "postEntityprofile_draft",
@@ -194,6 +238,44 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "getEntityprofile_draft_v2",
+        "summary": "Read scoped draft",
+        "responses": {
+          "200": {
+            "description": "Standard shop success envelope; authorization and business errors use existing shop error codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Profile"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "entityNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ]
       }
     },
     "/biz/entities/{entityNo}/review-submissions": {
@@ -457,6 +539,63 @@
               }
             }
           }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/channel-requests。"
+      }
+    },
+    "/biz/entity/channel-requests": {
+      "post": {
+        "operationId": "postEntitychannel_requests_v2",
+        "summary": "Add unrequested channels",
+        "responses": {
+          "200": {
+            "description": "Standard shop success envelope; authorization and business errors use existing shop error codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Profile"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Command"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "entityNo": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      }
+                    },
+                    "required": [
+                      "entityNo"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         }
       }
     },
@@ -506,7 +645,58 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/command。"
+      }
+    },
+    "/biz/entity/command": {
+      "get": {
+        "operationId": "getEntitycommandsResult_v2",
+        "summary": "Recover original command",
+        "responses": {
+          "200": {
+            "description": "Standard shop success envelope; authorization and business errors use existing shop error codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Profile"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "entityNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "requestNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ]
       }
     },
     "/biz/entities/{entityNo}/files": {
@@ -575,7 +765,84 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/files。"
+      }
+    },
+    "/biz/entity/files": {
+      "post": {
+        "summary": "Upload private entity evidence, not a public image",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "allOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "requestNo",
+                      "purpose",
+                      "file"
+                    ],
+                    "properties": {
+                      "requestNo": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      },
+                      "purpose": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "file": {
+                        "type": "string",
+                        "format": "binary",
+                        "maxLength": 5242880
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "entityNo"
+                    ],
+                    "properties": {
+                      "entityNo": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Standard shop success envelope; authorization and business errors use existing shop error codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FileReceipt"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "uploadEntityFile_v2"
       }
     },
     "/biz/entities": {
@@ -679,7 +946,48 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/create-result。"
+      }
+    },
+    "/biz/entity/create-result": {
+      "get": {
+        "summary": "Recover entity creation and actual PAY initialization outcome; PENDING/UNKNOWN is not completion",
+        "responses": {
+          "200": {
+            "description": "Standard shop success envelope; authorization and business errors use existing shop error codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Creation"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "requestNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ]
       }
     },
     "/biz/entities/{entityNo}/contact": {
@@ -702,6 +1010,51 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ContactCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/contact。"
+      }
+    },
+    "/biz/entity/contact": {
+      "post": {
+        "summary": "Save the entity contact outside material revisions (V46); ACCOUNT name and mobile come from the owner account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ContactCommand"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "entityNo": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      }
+                    },
+                    "required": [
+                      "entityNo"
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -740,6 +1093,51 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Command"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/revision-discards。"
+      }
+    },
+    "/biz/entity/revision-discards": {
+      "post": {
+        "summary": "Discard a revision draft (DRAFT, rejected or sync failed); refused while under review or unknown",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Command"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "entityNo": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      }
+                    },
+                    "required": [
+                      "entityNo"
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -797,7 +1195,50 @@
           "204": {
             "description": "No thumbnail (for example a PDF)"
           }
-        }
+        },
+        "deprecated": true,
+        "description": "旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径 /biz/entity/file/preview。"
+      }
+    },
+    "/biz/entity/file/preview": {
+      "get": {
+        "summary": "Owner-only thumbnail of an uploaded evidence file; no-store",
+        "responses": {
+          "200": {
+            "description": "JPEG thumbnail",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No thumbnail (for example a PDF)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "entityNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "file",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
       }
     }
   },

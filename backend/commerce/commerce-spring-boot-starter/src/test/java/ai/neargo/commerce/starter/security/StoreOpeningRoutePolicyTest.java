@@ -19,7 +19,10 @@ class StoreOpeningRoutePolicyTest {
     "POST /biz/entities/E1/review-submissions","POST /biz/entities/E1/files","POST /biz/entities/E1/revisions",
     "POST /biz/entities/E1/channel-requests","POST /biz/entities/E1/contact","POST /biz/entities/E1/revision-discards",
     "POST /biz/entities/E1/recognitions","POST /biz/entity-recognitions",
-    "GET /biz/entity","POST /biz/entity/profile-draft","POST /biz/entity/review-submissions","POST /biz/entity/revisions"}) {
+    "GET /biz/entity","POST /biz/entity/profile-draft","POST /biz/entity/review-submissions","POST /biz/entity/revisions",
+    "GET /biz/entity/profile-template","GET /biz/entity/profile-draft","GET /biz/entity/command","GET /biz/entity/file/preview",
+    "POST /biz/entity/files","POST /biz/entity/channel-requests","POST /biz/entity/contact","POST /biz/entity/revision-discards",
+    "GET /biz/entity/create-result","GET /biz/merchant/store-opening"}) {
    var parts=endpoint.split(" ");
    assertEquals(CommerceRoutePolicy.Lane.ACCOUNT,p.match(parts[0],parts[1]).lane(),endpoint);
   }

@@ -98,6 +98,7 @@ public class BizEntityProfileController {
 
   /** The entity contact (V46): saved outside material revisions, in any review state. */
   public record ContactCommand(
+      @NotBlank(groups = EntityInBody.class) @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entityNo,
       @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String requestNo,
       @Min(0) long expectedContactVersion,
       @NotBlank @Size(max = 32) String schemaVersion,
@@ -125,10 +126,26 @@ public class BizEntityProfileController {
     return intl.matches() ? "0" + intl.group(1) : null;
   }
 
-  @PostMapping("/biz/entities/{entity}/contact")
+  /** 主体号在请求体 {@code entityNo}（09-API设计 §0.6）。 */
+  @PostMapping("/biz/entity/contact")
   public Map<String, Object> contact(
+      @RequestBody @Validated({Default.class, EntityInBody.class}) ContactCommand c) {
+    return contacted(c.entityNo(), c);
+  }
+
+  /**
+   * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+   * @deprecated 用 {@code POST /biz/entity/contact}
+   */
+  @Deprecated
+  @PostMapping("/biz/entities/{entity}/contact")
+  public Map<String, Object> legacyContact(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestBody @Valid ContactCommand c) {
+    return contacted(entity, c);
+  }
+
+  private Map<String, Object> contacted(String entity, ContactCommand c) {
     var user = BizAuthController.personalUser();
     var account = entities.ownerContact(user.userNo(), entity);
     String name = c.contactName, mobile = c.contactMobile;
@@ -156,21 +173,50 @@ public class BizEntityProfileController {
     return EntityProfileRemoteCalls.call(() -> pay.contact(entity, body));
   }
 
-  @PostMapping("/biz/entities/{entity}/revision-discards")
+  /** 主体号在请求体 {@code entityNo}（09-API设计 §0.6）。 */
+  @PostMapping("/biz/entity/revision-discards")
   public Map<String, Object> discardRevision(
+      @RequestBody @Validated({Default.class, EntityInBody.class}) Command c) {
+    String entity = c.entityNo();
+    return EntityProfileRemoteCalls.call(() -> pay.discardRevision(entity, command(entity, c)));
+  }
+
+  /**
+   * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+   * @deprecated 用 {@code POST /biz/entity/revision-discards}
+   */
+  @Deprecated
+  @PostMapping("/biz/entities/{entity}/revision-discards")
+  public Map<String, Object> legacyDiscardRevision(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestBody @Valid Command c) {
     return EntityProfileRemoteCalls.call(() -> pay.discardRevision(entity, command(entity, c)));
   }
 
   /**
-   * Owner-only thumbnail; the path carries the file id (the reference's 32 hex characters). A
+   * Owner-only thumbnail; {@code file} is the file id (the reference's 32 hex characters). A
    * {@link org.springframework.core.io.Resource} body is not wrapped in the API envelope.
    */
-  @GetMapping("/biz/entities/{entity}/files/{file}/preview")
+  @GetMapping("/biz/entity/file/preview")
   public ResponseEntity<org.springframework.core.io.Resource> preview(
+      @RequestParam @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entityNo,
+      @RequestParam @Pattern(regexp = "[a-f0-9]{32}") String file) {
+    return previewed(entityNo, file);
+  }
+
+  /**
+   * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+   * @deprecated 用 {@code GET /biz/entity/file/preview}
+   */
+  @Deprecated
+  @GetMapping("/biz/entities/{entity}/files/{file}/preview")
+  public ResponseEntity<org.springframework.core.io.Resource> legacyPreview(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @PathVariable @Pattern(regexp = "[a-f0-9]{32}") String file) {
+    return previewed(entity, file);
+  }
+
+  private ResponseEntity<org.springframework.core.io.Resource> previewed(String entity, String file) {
     String actor = owner(entity);
     var served =
         EntityProfileRemoteCalls.call(
@@ -184,16 +230,48 @@ public class BizEntityProfileController {
         .body(new ByteArrayResource(bytes));
   }
 
-  @GetMapping("/biz/entities/{entity}/profile-template")
+  /** 主体号走查询串（09-API设计 §0.6）。 */
+  @GetMapping("/biz/entity/profile-template")
   public Map<String, Object> template(
+      @RequestParam @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entityNo) {
+    return templated(entityNo);
+  }
+
+  /**
+   * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+   * @deprecated 用 {@code GET /biz/entity/profile-template}
+   */
+  @Deprecated
+  @GetMapping("/biz/entities/{entity}/profile-template")
+  public Map<String, Object> legacyTemplate(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity) {
+    return templated(entity);
+  }
+
+  private Map<String, Object> templated(String entity) {
     owner(entity);
     return EntityProfileRemoteCalls.call(() -> pay.template(entity, properties.sourceScope()));
   }
 
-  @GetMapping("/biz/entities/{entity}/profile-draft")
+  /** 主体号走查询串（09-API设计 §0.6）。 */
+  @GetMapping("/biz/entity/profile-draft")
   public Map<String, Object> read(
+      @RequestParam @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entityNo) {
+    return draft(entityNo);
+  }
+
+  /**
+   * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+   * @deprecated 用 {@code GET /biz/entity/profile-draft}
+   */
+  @Deprecated
+  @GetMapping("/biz/entities/{entity}/profile-draft")
+  public Map<String, Object> legacyRead(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity) {
+    return draft(entity);
+  }
+
+  private Map<String, Object> draft(String entity) {
     var user = BizAuthController.personalUser();
     var identity = entities.detail(user.userNo(), entity).entity();
     var result =
@@ -257,20 +335,55 @@ public class BizEntityProfileController {
     return EntityProfileRemoteCalls.call(() -> pay.submit(entity, body));
   }
 
-  @GetMapping("/biz/entities/{entity}/commands/{request}")
+  /** 主体号与请求号走查询串（09-API设计 §0.6）。 */
+  @GetMapping("/biz/entity/command")
   public Map<String, Object> result(
+      @RequestParam @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entityNo,
+      @RequestParam @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String requestNo) {
+    return EntityProfileRemoteCalls.call(
+        () -> pay.result(entityNo, requestNo, properties.sourceScope(), owner(entityNo)));
+  }
+
+  /**
+   * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+   * @deprecated 用 {@code GET /biz/entity/command}
+   */
+  @Deprecated
+  @GetMapping("/biz/entities/{entity}/commands/{request}")
+  public Map<String, Object> legacyResult(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String request) {
     return EntityProfileRemoteCalls.call(
         () -> pay.result(entity, request, properties.sourceScope(), owner(entity)));
   }
 
-  @PostMapping(value = "/biz/entities/{entity}/files", consumes = "multipart/form-data")
+  /** 主体号作 multipart 表单字段 {@code entityNo}（09-API设计 §0.6）。 */
+  @PostMapping(value = "/biz/entity/files", consumes = "multipart/form-data")
   public Map<String, Object> upload(
+      @RequestParam @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entityNo,
+      @RequestParam @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String requestNo,
+      @RequestParam @NotBlank @Size(max = 64) String purpose,
+      @RequestPart("file") MultipartFile file)
+      throws IOException {
+    return uploaded(entityNo, requestNo, purpose, file);
+  }
+
+  /**
+   * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+   * @deprecated 用 {@code POST /biz/entity/files}
+   */
+  @Deprecated
+  @PostMapping(value = "/biz/entities/{entity}/files", consumes = "multipart/form-data")
+  public Map<String, Object> legacyUpload(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestParam @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String requestNo,
       @RequestParam @NotBlank @Size(max = 64) String purpose,
       @RequestPart("file") MultipartFile file)
+      throws IOException {
+    return uploaded(entity, requestNo, purpose, file);
+  }
+
+  private Map<String, Object> uploaded(String entity, String requestNo, String purpose, MultipartFile file)
       throws IOException {
     String actor = owner(entity);
     if (file.getSize() > 5242880) throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -310,8 +423,21 @@ public class BizEntityProfileController {
     return EntityProfileRemoteCalls.call(() -> pay.revise(entity, command(entity, c)));
   }
 
-  @PostMapping("/biz/entities/{entity}/channel-requests")
+  /** 主体号在请求体 {@code entityNo}（09-API设计 §0.6）。 */
+  @PostMapping("/biz/entity/channel-requests")
   public Map<String, Object> addChannels(
+      @RequestBody @Validated({Default.class, EntityInBody.class}) Command c) {
+    String entity = c.entityNo();
+    return EntityProfileRemoteCalls.call(() -> pay.addChannels(entity, command(entity, c)));
+  }
+
+  /**
+   * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+   * @deprecated 用 {@code POST /biz/entity/channel-requests}
+   */
+  @Deprecated
+  @PostMapping("/biz/entities/{entity}/channel-requests")
+  public Map<String, Object> legacyAddChannels(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestBody @Valid Command c) {
     return EntityProfileRemoteCalls.call(() -> pay.addChannels(entity, command(entity, c)));

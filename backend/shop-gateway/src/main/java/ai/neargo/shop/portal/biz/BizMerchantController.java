@@ -390,9 +390,21 @@ public class BizMerchantController {
         return openings.open(user,req.requestNo(),req.entityNo(),req.sourceStoreNo(),quickStartCommand(user.userNo(),market,req.fields(),industries()),
             new StoreOpeningService.Contact(trimmed(req.fields().phone()),trimmed(req.fields().hours())));
     }
+    /** 建店结果；请求号走查询串（09-API设计 §0.6）。 */
+    @GetMapping("/biz/merchant/store-opening")
+    @PreAuthorize("@perm.merchantAccount()")
+    public StoreOpeningService.Receipt openingResult(@RequestParam @jakarta.validation.constraints.NotBlank String requestNo) {
+        return openings.find(SecurityUtils.requireUser(),requestNo);
+    }
+
+    /**
+     * 旧路径，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）。
+     * @deprecated 用 {@code GET /biz/merchant/store-opening}
+     */
+    @Deprecated
     @GetMapping("/biz/merchant/store-openings/{requestNo}")
     @PreAuthorize("@perm.merchantAccount()")
-    public StoreOpeningService.Receipt openingResult(@PathVariable String requestNo) {
+    public StoreOpeningService.Receipt legacyOpeningResult(@PathVariable String requestNo) {
         return openings.find(SecurityUtils.requireUser(),requestNo);
     }
 

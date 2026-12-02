@@ -172,6 +172,8 @@ class FoundationQueryMysqlTest {
             String store = profile.get("storeNo").asText(),
                     entity = profile.get("entityNo").asText();
             assertEquals(store, ok(mvc, create, bearer).get("storeNo").asText());
+            assertEquals(store,ok(mvc,get("/biz/merchant/store-opening").param("requestNo","OPEN-HTTP-1"),bearer).get("storeNo").asText());
+            // 旧路径别名，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）
             assertEquals(store,ok(mvc,get("/biz/merchant/store-openings/OPEN-HTTP-1"),bearer).get("storeNo").asText());
             var scope = "/biz/stores/" + store;
             // 旧路径（pocket 切换前的弃用别名，10-pocket接口对照表）；新路径见下面各处 /biz/store/context

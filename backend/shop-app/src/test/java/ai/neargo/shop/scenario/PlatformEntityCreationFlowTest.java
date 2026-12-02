@@ -81,6 +81,7 @@ class PlatformEntityCreationFlowTest {
         var replay=create(token,"INDEPENDENT-1"," Independent ");
         assertThat(replay.path("data").path("replayed").asBoolean()).as(replay.toString()).isTrue();
         assertThat(replay.path("data").path("entity").path("entityNo").asString()).isEqualTo(no);
+        // 旧路径别名，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）；新路径见 EntityProfileAccountFlowTest
         var result=json.readTree(mvc().perform(get("/biz/entities/create-results/INDEPENDENT-1")
                 .header("Authorization","Bearer "+token)).andReturn().getResponse().getContentAsString());
         assertThat(result.path("code").asInt()).as(result.toString()).isZero();

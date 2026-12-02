@@ -270,12 +270,14 @@ public final class CommerceRoutePolicy {
             return new Route(Lane.ACCOUNT, null, null, null);
         if (method.equals("GET") && (path.matches("/biz/merchant/store-openings/" + ID)
                 || path.matches("/biz/entities/create-results/" + ID)
+                || path.equals("/biz/merchant/store-opening") || path.equals("/biz/entity/create-result")
                 || path.equals("/biz/entity")))
             return new Route(Lane.ACCOUNT, null, null, null);
         // Every BizEntityProfileController route; a missing one falls through to DENY (403) for commerce stores.
         if ((method.equals("GET") && path.matches("/biz/entities/"+ID+"/(?:profile-template|profile-draft|commands/"+ID+"|files/"+ID+"/preview)"))
                 || (method.equals("POST") && path.matches("/biz/entities/"+ID+"/(?:profile-draft|review-submissions|files|revisions|channel-requests|contact|revision-discards|recognitions)"))
-                || (method.equals("POST") && path.matches("/biz/entity/(?:profile-draft|review-submissions|revisions)")))
+                || (method.equals("GET") && path.matches("/biz/entity/(?:profile-template|profile-draft|command|file/preview)"))
+                || (method.equals("POST") && path.matches("/biz/entity/(?:profile-draft|review-submissions|files|revisions|channel-requests|contact|revision-discards)")))
             return new Route(Lane.ACCOUNT, null, null, null);
         // Settings is a selected-store namespace, not a path containing a store ID.
         if (method.equals("GET") && path.equals("/biz/store/settings")
