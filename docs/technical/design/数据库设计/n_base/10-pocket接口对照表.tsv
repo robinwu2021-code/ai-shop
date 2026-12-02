@@ -1,0 +1,100 @@
+模块	pocket 状态	旧	新	参数怎么传	变化	说明	出处
+登录与身分	已接	POST /biz/auth/otp/send	POST /biz/auth/otp/send	—	不变		android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:61
+登录与身分	已接	POST /biz/auth/email-otp/send	POST /biz/auth/email-otp/send	—	不变		android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:62
+登录与身分	已接	POST /biz/auth/identities	POST /biz/auth/identities	—	不变		android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:87
+登录与身分	已接	POST /biz/auth/identities	POST /biz/auth/identities	—	不变		android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:130
+登录与身分	已接	POST /biz/auth/identities/enter	POST /biz/auth/identities/enter	—	不变		android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:110
+登录与身分	已接	POST /biz/auth/captcha/challenge	POST /biz/auth/captcha/challenge	—	不变		android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:155
+登录与身分	已接	POST /biz/auth/captcha/verify	POST /biz/auth/captcha/verify	—	不变		android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:174
+登录与身分	文档要	POST /biz/auth/login	POST /biz/auth/login	—	不做	旧登录，已被 identities 取代	docs/手持收银机v58页面与套餐功能矩阵-2026-11-25.csv:4
+登录与身分	文档要	GET /biz/auth/identities/mine	GET /biz/auth/identities/mine	—	已有·加字段	返回 ticket + identities[] → 调 identities/enter 即切换身分；每项加 managementNo、isDefault	docs/手持收银机v58页面与套餐功能矩阵-2026-11-25.csv:7
+登录与身分	文档要	GET /biz/auth/session	GET /biz/auth/session	—	已有·加字段	加 managementNo、默认门店	docs/手持收银机v58页面与套餐功能矩阵-2026-11-25.csv:7
+登录与身分	文档要	GET/POST /biz/auth/password	GET/POST /biz/auth/password	—	已有	不动	docs/手持收银机v58页面与套餐功能矩阵-2026-11-25.csv:5
+登录与身分	文档要	POST /biz/auth/employee-otp/send	POST /biz/auth/employee-otp/send	—	不在四域	登录域另做	docs/手持收银机后端缺口需求-2026-11-26.md:213
+登录与身分	文档要	POST /biz/auth/identities	POST /biz/auth/identities	—	不变		docs/手持收银机后端缺口需求-2026-11-26.md:214
+登录与身分	文档要	POST /biz/auth/staff-login	POST /biz/auth/staff-login	—	不做	旧员工登录，已被 identities EMPLOYEE_PASSWORD 取代	docs/手持收银机v58页面与套餐功能矩阵-2026-11-25.csv:9
+登录与身分	文档要	— （未定）token 续期	— （未定）token 续期	—	不做	维持过期重登	android/app/src/main/kotlin/ai/neargo/pos/handheld/di/AppModule.kt:63
+主体	已接	GET /biz/entities	GET /biz/entities	—	加字段	每项加 managementNo、paymentReady；status 可能为 EVICTED / CANCELLED	android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:29；android/feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:53
+主体	已接	POST /biz/entities	POST /biz/entities	—	服务端修正	服务端写入集团归属	android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:56
+主体	已接	GET /biz/entities/create-results/{requestNo}	GET /biz/entity/create-result	requestNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/AccountEntityApi.kt:62
+主体	已接	GET /biz/entities/{entityNo}/profile-template	GET /biz/entity/profile-template	entityNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:35
+主体	已接	GET /biz/entities/{entityNo}/profile-draft	GET /biz/entity/profile-draft	entityNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:59
+主体	已接	POST /biz/entities/{entityNo}/profile-draft	POST /biz/entity/profile-draft	entityNo 进 body	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:74
+主体	已接	POST /biz/entities/{entityNo}/files	POST /biz/entity/files	entityNo 作 multipart 表单字段	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:112
+主体	已接	GET /biz/entities/{entityNo}/commands/{requestNo}	GET /biz/entity/command	entityNo、requestNo 查询串	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:94
+主体	已接	POST /biz/entities/{entityNo}/review-submissions	POST /biz/entity/review-submissions	entityNo 进 body	改路径		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/EntityDraftApi.kt:87
+主体	文档要	POST /biz/entities/{entityNo}/channel-requests	POST /biz/entity/channel-requests	entityNo 进 body	改路径	进件域落地时按此路径	docs/建店到主体与收款渠道-服务端API对齐-v58.md:19
+主体	文档要	POST /biz/entities/{entityNo}/revisions	POST /biz/entity/revisions	entityNo 进 body	改路径	进件域落地时按此路径	docs/建店到主体与收款渠道-服务端API对齐-v58.md:22
+主体	文档要	GET /biz/plan	GET /biz/plan	—	不在四域	套餐域	docs/套餐权益与权限管理总览及验收计划.md:10
+门店	已接	GET /biz/stores/mine	GET /biz/stores/mine	—	加字段	stores[] 加 state、chain	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:223；android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:37；android/feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:43
+门店	已接	GET /biz/stores/{storeNo}/context	GET /biz/store/context	storeNo 查询串（不传取 X-Store-No）	改路径 + 加字段	响应加 storeNo、entityNo、state、chain（09 §0.4/§0.5）	android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:53；android/feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:73
+门店	已接	GET /biz/merchant/store-creation-context	GET /biz/merchant/store-creation-context	—	加字段	统一 {canQuickStart, sources[], storeOpeningSupported}；别名 firstStoreSources 留一个版本，App 改读 sources	android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:86
+门店	已接	GET /biz/merchant/store-setup	GET /biz/merchant/store-setup	—	不变		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:76
+门店	已接	GET /biz/business-types	GET /biz/business-types	—	不变		android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:82
+门店	已接	POST /biz/merchant/store-openings	POST /biz/merchant/store-openings	—	服务端修正	sourceStoreNo 改可选（给已有主体加店不再失败）；fields 增 phone、hours	android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:102
+门店	已接	GET /biz/merchant/store-openings/{requestNo}	GET /biz/merchant/store-opening	requestNo 查询串	改路径	响应带 state	android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:115
+门店	已接	GET /biz/stores/{storeNo}/entitlements	—	—	不改	套餐域，不在本次四域	android/core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:40；android/feature/mall/src/main/kotlin/ai/neargo/pos/feature/mall/RemotePlanRepository.kt:111
+门店	已接	POST /biz/stores/{storeNo}/end-sessions	—	—	不改	套餐域，不在本次四域	android/core/network/src/main/kotlin/ai/neargo/pos/core/network/EndContext.kt:43
+门店	文档要	GET/PUT /biz/stores/{storeNo}/setup-progress	GET/PUT /biz/store/setup-progress	storeNo 查询串 / body（不传取 X-Store-No）	改路径	未实现，登记	docs/NearShop-Pocket后端能力需求-2026-11-30.md:232
+门店	文档要	GET /biz/store	GET /biz/store	—	加字段	加 state	docs/手持收银机v58页面与套餐功能矩阵-2026-11-25.csv:13
+门店	文档要	GET /stores/{storeNo}/profile	—	—	不改	fnb-ui 接口，不在本次四域	docs/手持收银机v58页面与套餐功能矩阵-2026-11-25.csv:13
+门店	原型有	— （无）门店资料编辑	POST /biz/store	{address, phone, taxNo, receiptTitle, hours…}（门店取 X-Store-No）	已有	沿用现有门店资料保存接口；缺 taxNo、receiptTitle 字段时补	prototype/v58-handheld/index.html:1432；prototype/v58-handheld/index.html:1297；android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:27
+切店	已接	GET /biz/stores/{storeNo}/context	GET /biz/store/context	storeNo 查询串（不传取 X-Store-No）	改路径 + 加字段	响应加 storeNo、entityNo、state、chain（09 §0.4/§0.5）	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/account/RemoteAuth.kt:193
+切店	文档要	POST /biz/devices/current/store	POST /biz/devices/current/store	{storeNo}；Idempotency-Key、X-Device-Id	新接口	返回新店 context；App 用返回的 storeNo/entityNo 调 StoreScopeStore.save；有未上传离线单 → 70130	docs/手持收银机后端缺口需求-2026-11-26.md:186
+切店	文档要	POST /terminal/pay/v1/activation	POST /terminal/pay/v1/activation	—	不变		docs/手持收银机后端缺口需求-2026-11-26.md:224；docs/手持收银机v58页面与套餐功能矩阵-2026-11-25.csv:2
+切店	文档要	GET /biz/context	GET /biz/context	—	已有	切店后刷新	docs/手持收银机v58页面与套餐功能矩阵-2026-11-25.csv:8
+切店	文档要	— （未定）设备解除绑定	DELETE /biz/devices/current	X-Device-Id	新接口		docs/NearShop-Pocket后端能力需求-2026-11-30.md:252
+切店	原型有	— （无）切店确认+店长授权+同步新店员工与商品	— （无）切店确认+店长授权+同步新店员工与商品	—	不变		prototype/v58-handheld/index.html:3746
+连锁	文档要	GET /biz/chain/overview	GET /biz/chain/overview	—	新接口		docs/手持收银机后端缺口需求-2026-11-26.md:173
+连锁	文档要	GET /biz/chain/stores/{storeNo}	GET /biz/chain/peer	storeNo 查询串	改路径	同连锁他店概况	docs/手持收银机后端缺口需求-2026-11-26.md:174
+连锁	文档要	GET /biz/chain/updates	GET /biz/chain/store-dispatches	—	改名	updates → store-dispatches	docs/手持收银机后端缺口需求-2026-11-26.md:175
+连锁	文档要	GET /biz/chain/updates/{id}	GET /biz/chain/store-dispatch	dispatchNo 查询串	改路径 + 改名	updates → store-dispatches	docs/手持收银机后端缺口需求-2026-11-26.md:175
+连锁	文档要	POST /biz/chain/updates/{id}/apply	POST /biz/chain/store-dispatches/apply	{dispatchNo, keep[]}；Idempotency-Key	改路径 + 改名		docs/手持收银机后端缺口需求-2026-11-26.md:176
+连锁	文档要	POST /biz/chain/stores/{storeNo}/stock	POST /biz/chain/peer-stock	{storeNo, codes[]}	改路径		docs/手持收银机后端缺口需求-2026-11-26.md:177
+连锁	文档要	GET /biz/chain/store-groups	GET /biz/chain/store-groups	—	新接口	05 §4.4	android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:107；docs/NearShop-Pocket后端能力需求-2026-11-30.md:237
+连锁	文档要	PUT /biz/chain/store-groups	PUT /biz/chain/store-groups	Idempotency-Key	新接口		android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:107；docs/NearShop-Pocket后端能力需求-2026-11-30.md:237
+连锁	文档要	GET /biz/chain/stores	GET /biz/chain/stores	—	新接口		android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:108；docs/NearShop-Pocket后端能力需求-2026-11-30.md:238
+连锁	文档要	GET /biz/chain/franchises/{storeNo}	GET /biz/chain/franchise	storeNo 查询串	改路径		android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:109；docs/NearShop-Pocket后端能力需求-2026-11-30.md:238
+连锁	文档要	PATCH /biz/chain/franchises/{storeNo}	PATCH /biz/chain/franchise	{storeNo, perm, on}	改路径		android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:109
+连锁	文档要	GET /biz/chain/brand-members	GET /biz/chain/brand-members	—	不改	品牌会员属会员域，不在本次四域	android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:110；docs/NearShop-Pocket后端能力需求-2026-11-30.md:239
+连锁	文档要	PATCH /biz/chain/brand-members	PATCH /biz/chain/brand-members	—	不改	品牌会员属会员域，不在本次四域	android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:110
+连锁	文档要	PUT /biz/chain/brand-members/rule	PUT /biz/chain/brand-members/rule	—	不改	品牌会员属会员域，不在本次四域	android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:111；docs/NearShop-Pocket后端能力需求-2026-11-30.md:239
+连锁	文档要	GET /biz/chain/hq-roles	GET /biz/chain/hq-roles	—	新接口		android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:112；docs/NearShop-Pocket后端能力需求-2026-11-30.md:241
+连锁	文档要	— （未定）下发内容预览	POST /biz/chain/dispatches/preview	同建下发 body，不落库	新接口		android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:113
+连锁	文档要	POST /biz/chain/dispatches	POST /biz/chain/dispatches	Idempotency-Key	新接口	body 见 09 §5.3	android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:114；docs/NearShop-Pocket后端能力需求-2026-11-30.md:240
+连锁	文档要	GET /biz/chain/dispatches/{id}/progress	GET /biz/chain/dispatch-progress	dispatchNo 查询串	改路径		android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:115
+连锁	文档要	POST /biz/chain/dispatches/{id}/nudge	POST /biz/chain/dispatches/nudge	{dispatchNo}；Idempotency-Key	改路径		android/feature/chain/src/main/kotlin/ai/neargo/pos/feature/chain/ChainHq.kt:115
+员工与角色	已接	GET /biz/staff	GET /biz/staff	—	不变	roles[] 来自 STORE 级授权	android/feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:43
+员工与角色	已接	POST /biz/staff	POST /biz/staff	—	不变		android/feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:56
+员工与角色	已接	POST /biz/staff/{mchAccountNo}/status	POST /biz/staff/status	{mchAccountNo, active}	改路径		android/feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:77
+员工与角色	已接	POST /biz/staff/{mchAccountNo}/store	POST /biz/staff/store	{mchAccountNo, storeNo, role, granted}	改路径		android/feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:88
+员工与角色	已接	GET /biz/staff/logs	GET /biz/staff/logs	—	不变		android/feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt:37
+员工与角色	文档要	POST /biz/staff/{mchAccountNo}/login	POST /biz/staff/login	{mchAccountNo, loginPhone?, loginEmail?, employeeCode?}；Idempotency-Key	新接口		docs/手持收银机后端缺口需求-2026-11-26.md:222
+员工与角色	文档要	GET /biz/stores/{storeNo}/staff-roster	GET /biz/store/staff-roster	storeNo 查询串（不传取 X-Store-No）；X-Device-Id	改路径		android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:78；android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/AuthModule.kt:66(STAFF_ROSTER_READY=false)；docs/NearShop-Pocket后端能力需求-2026-11-30.md:112
+员工与角色	文档要	PUT /biz/stores/{storeNo}/staff-roster/{staffId}/pin	PUT /biz/store/staff-roster/pin	{staffId, pinHash}（storeNo 取 X-Store-No）	改路径		android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/staff/RemoteStaffRoster.kt:45
+员工与角色	已接	GET /biz/roles	GET /biz/roles	—	不变	预置 + 本主体自定义	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:42
+员工与角色	已接	POST /biz/roles	POST /biz/roles	—	不变		android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:57
+员工与角色	已接	POST /biz/role/{roleCode}	POST /biz/role	{roleCode, name, perms[]}	改路径	预置角色不可改（403）	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:57
+员工与角色	已接	POST /biz/role/{roleCode}/delete	POST /biz/role/delete	{roleCode}	改路径	有授权在用 → 409	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt:71
+员工与角色	文档要	GET /biz/role-perms	GET /biz/role-perms	—	已有·改	只返回已实现的功能点	docs/原生Android第三批权限清单-库存与员工.md:30；docs/手持收银机后端缺口需求-2026-11-26.md:160
+员工与角色	已接	GET /biz/auth/pos-pin	GET /biz/auth/pos-pin	—	不改	不在本次四域	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:89
+员工与角色	已接	PUT /biz/auth/pos-pin/policy	PUT /biz/auth/pos-pin/policy	—	不改	不在本次四域	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:92
+员工与角色	已接	PUT /biz/auth/pos-pin	PUT /biz/auth/pos-pin	—	不改	不在本次四域	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:97
+员工与角色	已接	POST /biz/auth/pos-pin/verify	POST /biz/auth/pos-pin/verify	—	不改	不在本次四域	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:104
+员工与角色	已接	GET /biz/auth/pos-pin/recovery/methods	GET /biz/auth/pos-pin/recovery/methods	—	不改	不在本次四域	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:109
+员工与角色	已接	POST /biz/auth/pos-pin/recovery/challenges	POST /biz/auth/pos-pin/recovery/challenges	—	不改	不在本次四域	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:114
+员工与角色	已接	POST /biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	POST /biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	—	不改	不在本次四域	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:120
+员工与角色	已接	PUT /biz/auth/pos-pin/recovery	PUT /biz/auth/pos-pin/recovery	—	不改	不在本次四域	android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/lock/StaffPosPin.kt:127
+员工与角色	已接	GET /biz/personnel	GET /biz/personnel	—	不改	不在本次四域	android/feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/Staffing.kt:157
+员工与角色	已接	POST /biz/personnel	POST /biz/personnel	—	不改	不在本次四域	android/feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/Staffing.kt:170
+员工与角色	已接	POST /biz/personnel/{personnelNo}/status-changes	POST /biz/personnel/{personnelNo}/status-changes	—	不改	不在本次四域	android/feature/beauty/src/main/kotlin/ai/neargo/pos/feature/beauty/Staffing.kt:175
+进件关联	已接	GET /biz/merchant/payment	GET /biz/merchant/payment	—	不改	不在本次四域	android/feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:40；android/feature/store/src/main/kotlin/ai/neargo/pos/feature/store/RemoteStoreRepository.kt:71
+进件关联	已接	POST /biz/merchant/payment/{payChannel}/refresh	POST /biz/merchant/payment/{payChannel}/refresh	—	不改	不在本次四域	android/feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:80
+进件关联	文档要	POST /biz/merchant/payment	POST /biz/merchant/payment	—	不改	不在本次四域	docs/建店到主体与收款渠道-服务端API对齐-v58.md:20
+进件关联	文档要	POST /biz/merchant/payment/store/{storeNo}	POST /biz/merchant/payment/store/{storeNo}	—	不改	不在本次四域	docs/建店到主体与收款渠道-服务端API对齐-v58.md:20
+进件关联	文档要	GET /biz/merchant/apply	GET /biz/merchant/apply	—	不改	不在本次四域	android/feature/onboarding/src/main/kotlin/ai/neargo/pos/feature/onboarding/RemoteOnboardingRepository.kt:31
+进件关联	文档要	— /biz/merchant/onboarding	— /biz/merchant/onboarding	—	不改	不在本次四域	docs/建店到主体与收款渠道-服务端API对齐-v58.md:18
+进件关联	文档要	GET /biz/pay/v2/capability-progress	GET /biz/pay/v2/capability-progress	—	不改	不在本次四域	docs/建店到主体与收款渠道-服务端API对齐-v58.md:15
+进件关联	文档要	POST /biz/pay/v2/onboardings	POST /biz/pay/v2/onboardings	—	不改	不在本次四域	docs/建店到主体与收款渠道-服务端API对齐-v58.md:19
+进件关联	文档要	GET /biz/pay/v2/onboardings/{no}	GET /biz/pay/v2/onboardings/{no}	—	不改	不在本次四域	docs/建店到主体与收款渠道-服务端API对齐-v58.md:23
+进件关联	文档要	POST /biz/pay/v2/onboardings/{no}/files	POST /biz/pay/v2/onboardings/{no}/files	—	不改	不在本次四域	docs/建店到主体与收款渠道-服务端API对齐-v58.md:17
