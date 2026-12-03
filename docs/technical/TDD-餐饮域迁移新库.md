@@ -385,7 +385,7 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
 | 开台（复查） | 交易步失败后补偿占台；补偿自己失败时补偿的异常盖掉原错误 | 原错误照抛，补偿异常挂为 suppressed，占台由 `recoverOpenings` 结束 |
 
 - 测试：`DiningQueuePrimaryDatabaseTest` 3 条按拆步重写（MySQL 下跑过）；`DiningQueueContractTest` +2；`FoodMaintenanceServiceImplTest` +2；`FoodCrossDomainDatabaseTest` +2（分库：绑批次原子、按来源释放）；`DiningSessionTest` +1；`ReservationLifecycleTest` +1；`CheckServiceTest` +1。food-core 808（65 个要 MySQL 的跳过）、food-web 260，0 失败；要 MySQL 的新增与改写用例在本机 MySQL 下单独跑过。
-- 未做：已消耗、批次已取消、未到下达时刻的容量（`releaseOrder` 提交后释放没跑到）仍无扫描；到店单完成（LEFT）后的预占不释放（时段已过，只影响报表口径）；购物车开着、时段截单已过的预占是否释放属业务决定，未动。
+- ~~未做：已消耗、批次已取消、未到下达时刻的容量（`releaseOrder` 提交后释放没跑到）仍无扫描~~ ✅ 2026-12-03 `ServiceSlotServiceImpl.recoverCancelledConsumptions`：已消耗、已绑批次、时段未到下达时刻、超过宽限期没变动的，订单域批次是 `CANCELLED` 才释放（行业事务内重读并锁时段、再查一次下达时刻）；挂在 `SCHEDULED_DISPATCH`，紧接 `recoverReservations`；测试 `FoodCrossDomainDatabaseTest#cancelledBatchRecoveryReleasesConsumedCapacityBeforeDispatch`（分库，本机 MySQL）。仍未做：到店单完成（LEFT）后的预占不释放（时段已过，只影响报表口径）；购物车开着、时段截单已过的预占是否释放属业务决定，未动。
 
 ### 已完成：开台改为先占桌、后建账单、失败补偿（2026-11-27，修订二第 ② 步，散客与拼桌）
 

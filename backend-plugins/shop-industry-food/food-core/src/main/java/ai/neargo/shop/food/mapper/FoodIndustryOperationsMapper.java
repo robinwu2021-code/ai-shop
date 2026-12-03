@@ -794,6 +794,21 @@ public class FoodIndustryOperationsMapper {
         return found.isEmpty() ? null : found.getFirst();
     }
 
+    /** 已消耗、已绑批次、时段还没到下达时刻、最后一次变动早于 {@code before} 的容量占用，按行号游标：取消批次后释放用。 */
+    public List<FoodBusinessOperationRow> consumedClaimsBeforeDispatch(
+            LocalDateTime now, LocalDateTime before, long afterId, int limit) {
+        return rows(
+                db.queryForList(
+                        "SELECT c.id,c.entity_no,c.store_no,c.claim_no,c.slot_no,c.batch_no FROM fnb_capacity_claim c"
+                            + " JOIN fnb_service_slot s ON s.entity_no=c.entity_no AND s.slot_no=c.slot_no"
+                            + " WHERE c.status='CONSUMED' AND c.batch_no IS NOT NULL AND s.dispatch_at>?"
+                            + " AND c.updated_at<? AND c.id>? ORDER BY c.id LIMIT ?",
+                        now,
+                        before,
+                        afterId,
+                        limit));
+    }
+
     public List<FoodBusinessOperationRow> reservedUnboundClaims(LocalDateTime before, long afterId, int limit) {
         return rows(
                 db.queryForList(

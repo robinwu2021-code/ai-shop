@@ -452,6 +452,50 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
+    /**
+     * 已消耗、批次已取消、未到下达时刻的容量（TDD「跨库拆步收尾」第 7 项余下的一条）：取消在订单域先提交，
+     * 释放已消耗容量挂在提交后，那一步没跑到时容量一直算已消耗。补做扫描按订单域批次状态释放；
+     * 已过下达时刻的（出品窗口已用掉）、批次还活着的不动。
+     */
+    @Test
+    void cancelledBatchRecoveryReleasesConsumedCapacityBeforeDispatch() {
+        runner().run(c -> {
+            store(c);
+            var tradeTx = new TransactionTemplate(
+                    c.getBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class));
+            var slots = c.getBean(ServiceSlotService.class);
+            var future = slot(c, tradeTx);
+            var past = tradeTx.execute(t -> slots.create("E", "A", "actor",
+                    new CreateReq(Instant.parse("2099-01-02T12:00:00Z"), Instant.parse("2099-01-02T13:00:00Z"),
+                            Instant.parse("2099-01-02T10:00:00Z"), Instant.parse("2099-01-02T11:00:00Z"),
+                            new BigDecimal("2.000000"), "PORTION"), "slot-past"));
+            for (var claim : List.of(List.of(future.slotNo(), "CART-X"), List.of(future.slotNo(), "CART-L"),
+                    List.of(past.slotNo(), "CART-P")))
+                tradeTx.execute(t -> slots.reserve("E", "A", "actor",
+                        new ClaimReq(claim.get(0), claim.get(1), BigDecimal.ONE), "k-" + claim.get(1)));
+            ind.update("UPDATE fnb_capacity_claim SET created_at=created_at - INTERVAL 10 MINUTE");
+            acceptedBatch("BATCH-X", "CART-X");
+            acceptedBatch("BATCH-L", "CART-L");
+            acceptedBatch("BATCH-P", "CART-P");
+            var impl = (ai.neargo.shop.food.service.impl.ServiceSlotServiceImpl) AopTestUtils.getUltimateTargetObject(slots);
+            assertThat(impl.recoverBindings(10)).isEqualTo(3);
+            // 取消在订单域提交了，提交后的释放没跑到；CART-P 的时段已过下达时刻。
+            trade.update("UPDATE fnb_order_batch SET status='CANCELLED' WHERE batch_no IN ('BATCH-X','BATCH-P')");
+            ind.update("UPDATE fnb_service_slot SET order_cutoff_at='2000-01-01 10:00:00',dispatch_at='2000-01-01 11:00:00',"
+                    + "starts_at='2000-01-01 12:00:00',ends_at='2000-01-01 13:00:00' WHERE slot_no=?", past.slotNo());
+            // 宽限期内的不动（取消提交后的释放可能正在跑）。
+            assertThat(impl.recoverCancelledConsumptions(Duration.ofMinutes(5), 50)).isZero();
+            ind.update("UPDATE fnb_capacity_claim SET updated_at=updated_at - INTERVAL 10 MINUTE");
+            assertThat(impl.recoverCancelledConsumptions(Duration.ofMinutes(5), 50)).isOne();
+            assertThat(claimState("CART-X")).isEqualTo("RELEASED/BATCH-X");
+            assertThat(claimState("CART-L")).isEqualTo("CONSUMED/BATCH-L");
+            assertThat(claimState("CART-P")).isEqualTo("CONSUMED/BATCH-P");
+            assertThat(ind.queryForObject("SELECT consumed_qty FROM fnb_service_slot WHERE slot_no=?",
+                    BigDecimal.class, future.slotNo())).isEqualByComparingTo("1");
+            assertThat(impl.recoverCancelledConsumptions(Duration.ofMinutes(5), 50)).isZero();
+        });
+    }
+
     private boolean tableExists(String schema, String table) {
         return admin.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=?"
                 + " AND table_name=?", Long.class, schema, table) > 0;

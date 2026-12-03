@@ -66,14 +66,15 @@ class FoodMaintenanceServiceImplTest {
         assertThatThrownBy(() -> service.run(null, 10)).isInstanceOf(BizException.class);
     }
 
-    /** 定时出品任务每轮先补绑接单后的容量，再按来源收尾久未变动的预占。 */
+    /** 定时出品任务每轮先补绑接单后的容量，再按来源收尾久未变动的预占，再释放批次已取消、未到下达时刻的已消耗容量。 */
     @Test
     void scheduledDispatchAlsoRecoversStaleReservations() {
         var slots = mock(ai.neargo.shop.food.service.impl.ServiceSlotServiceImpl.class);
         when(slots.recoverBindings(40)).thenReturn(1);
         when(slots.recoverReservations(java.time.Duration.ofMinutes(5), 40)).thenReturn(2);
+        when(slots.recoverCancelledConsumptions(java.time.Duration.ofMinutes(5), 40)).thenReturn(4);
         when(dispatch.runDue(40)).thenReturn(new ScheduledDiningDispatchService.Report(0, 0, 0));
-        assertThat(service.withSlots(() -> slots).run(Task.SCHEDULED_DISPATCH, 40)).isEqualTo(new Report(3, 0));
+        assertThat(service.withSlots(() -> slots).run(Task.SCHEDULED_DISPATCH, 40)).isEqualTo(new Report(7, 0));
     }
 
     /** 入座中卡住的排号随桌台补做任务续开台（在开台补偿之前，免得占台先被当成孤儿结束）。 */

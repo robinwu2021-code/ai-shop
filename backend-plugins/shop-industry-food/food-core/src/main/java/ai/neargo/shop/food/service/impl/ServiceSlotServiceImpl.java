@@ -439,6 +439,42 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
         return done;
     }
 
+    private final java.util.concurrent.atomic.AtomicLong cancelledCursor = new java.util.concurrent.atomic.AtomicLong();
+
+    /**
+     * 批次已取消、容量已消耗、时段还没到下达时刻的收尾（TDD-餐饮域迁移新库「跨库拆步收尾」第 7 项余下的一条）。
+     * 取消在订单域先提交，释放已消耗容量挂在提交后（{@link #releaseOrder}），那一步没跑到时容量一直算已消耗。
+     * 只看超过 {@code grace} 没变动的；订单域批次是 {@code CANCELLED} 才释放，已过下达时刻的不动（出品窗口已用掉，
+     * 与 {@link #releaseOrder} 同口径）。按行号游标逐页扫，单条失败留到下一轮。返回释放的条数。
+     */
+    public int recoverCancelledConsumptions(java.time.Duration grace, int limit) {
+        var now = clock.instant();
+        var page = industry.consumedClaimsBeforeDispatch(LocalDateTime.ofInstant(now, ZoneOffset.UTC),
+                LocalDateTime.ofInstant(now.minus(grace), ZoneOffset.UTC), cancelledCursor.get(), limit);
+        cancelledCursor.set(page.size() < limit ? 0 : number(page.getLast(), "id"));
+        int done = 0;
+        for (var row : page) {
+            String e = row.text("entity_no"), store = row.text("store_no"), claimNo = row.text("claim_no");
+            try {
+                if (!"CANCELLED".equals(mapper.batchStatus(e, store, row.text("batch_no")))) continue;
+                Boolean released = industryTx.execute(status -> {
+                    var current = one(industry.serviceSlotSelectCapacityClaim3(e, store, claimNo));
+                    var serviceSlot = slot(e, store, current.text("slot_no"), true);
+                    if (!"CONSUMED".equals(current.text("status"))
+                            || !clock.instant().isBefore(serviceSlot.instant("dispatch_at"))) return false;
+                    if (industry.markCapacityReleased(e, claimNo, "SYSTEM") != 1
+                            || industry.releaseConsumedCapacity(e, current.text("slot_no"), current.decimal("quantity"), "SYSTEM") != 1)
+                        conflict();
+                    return true;
+                });
+                if (Boolean.TRUE.equals(released)) done++;
+            } catch (RuntimeException failed) {
+                log.warn("cancelled capacity recovery skipped claim {}", claimNo, failed);
+            }
+        }
+        return done;
+    }
+
     /**
      * 一条久未变动的预占该怎么收尾：{@code RELEASE}、{@code CONSUME}，或 null（来源还活着 / 认不出来源，不动）。
      *

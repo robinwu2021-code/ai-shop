@@ -884,6 +884,19 @@ public class FoodBusinessOperationsMapper {
                         key));
     }
 
+    /** 订单域批次状态（不加锁，补做扫描判断用）；批次不在返回 null。 */
+    public String batchStatus(String e, String store, String batch) {
+        var found =
+                db.queryForList(
+                        "SELECT status FROM fnb_order_batch WHERE entity_no=? AND store_no=? AND batch_no=?"
+                                + " AND deleted=0",
+                        String.class,
+                        e,
+                        store,
+                        batch);
+        return found.isEmpty() ? null : found.getFirst();
+    }
+
     public List<FoodBusinessOperationRow> capacityOriginalBatch(
             String e, String store, String batch) {
         return rows(
