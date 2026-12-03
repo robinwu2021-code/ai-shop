@@ -23,9 +23,10 @@ public class PayDocumentNumberConfiguration {
     }
 
     @Bean("payDocumentNumbers")
-    public JdbcDocumentNumberRepository repository(@Qualifier("payTxManager") PlatformTransactionManager manager) {
+    public JdbcDocumentNumberRepository repository(@Qualifier("payTxManager") PlatformTransactionManager manager,
+            @Value("${shop.numbering.register-table:core_document_number}") String registerTable) {
         if(!(manager instanceof DataSourceTransactionManager jdbc))throw new IllegalStateException("Document numbers require a local JDBC transaction manager");
-        return new JdbcDocumentNumberRepository(DocumentOwner.PAY,jdbc);
+        return new JdbcDocumentNumberRepository(DocumentOwner.PAY,jdbc,registerTable);
     }
     @Bean("payDocumentNumberGenerator")
     public DocumentNumberGenerator generator(@Qualifier("payDocumentNumbers") JdbcDocumentNumberRepository repository,
@@ -40,8 +41,9 @@ public class PayDocumentNumberConfiguration {
         return new DocumentNumberCoordinator(repository,generator,manager);
     }
     @Bean("memberMarketingDocumentNumbers")
-    public JdbcDocumentNumberRepository memberMarketingRepository(@Qualifier("memberMarketingTxManager") PlatformTransactionManager manager) {
-        return repository(manager);
+    public JdbcDocumentNumberRepository memberMarketingRepository(@Qualifier("memberMarketingTxManager") PlatformTransactionManager manager,
+            @Value("${shop.numbering.register-table:core_document_number}") String registerTable) {
+        return repository(manager,registerTable);
     }
     @Bean("memberMarketingDocumentNumberGenerator")
     public DocumentNumberGenerator memberMarketingGenerator(@Qualifier("memberMarketingDocumentNumbers") JdbcDocumentNumberRepository repository,

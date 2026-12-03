@@ -13,9 +13,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 @Configuration(proxyBeanMethods=false)
 public class CoreDocumentNumberConfiguration {
     @Bean("coreDocumentNumbers")
-    public JdbcDocumentNumberRepository repository(@Qualifier("transactionManager") PlatformTransactionManager manager) {
+    public JdbcDocumentNumberRepository repository(@Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Value("${shop.numbering.register-table:core_document_number}") String registerTable) {
         if(!(manager instanceof DataSourceTransactionManager jdbc))throw new IllegalStateException("Document numbers require a local JDBC transaction manager");
-        return new JdbcDocumentNumberRepository(DocumentOwner.CORE,jdbc);
+        return new JdbcDocumentNumberRepository(DocumentOwner.CORE,jdbc,registerTable);
     }
     @Bean("coreDocumentNumberGenerator")
     public DocumentNumberGenerator generator(@Qualifier("coreDocumentNumbers") JdbcDocumentNumberRepository repository,

@@ -27,6 +27,36 @@ class DocumentNumberStoreTest {
         repository=new JdbcDocumentNumberRepository(DocumentOwner.PAY,manager);
         generator=new SegmentDocumentNumberGenerator(repository,new DocumentNumberProperties(ZoneId.of("Asia/Shanghai"),3));
     }
+    /** AC1：不配表名时登记在旧名 core_document_number，与改动前一致。 */
+    @Test void registerTableDefaultsToTheLegacyName() {
+        assertThat(repository.registerTable()).isEqualTo("core_document_number");
+        assertThat(new JdbcDocumentNumberRepository(DocumentOwner.PAY,manager,null).registerTable()).isEqualTo("core_document_number");
+        assertThat(new JdbcDocumentNumberRepository(DocumentOwner.PAY,manager," ").registerTable()).isEqualTo("core_document_number");
+    }
+    /** AC2：配成 n_base 的设计名 sys_document_number 时，登记、按来源查、按单号反查都走它，旧名表一行不写。 */
+    @Test void designRegisterTableCarriesBindFindAndResolve() {
+        jdbc.execute("CREATE TABLE sys_document_number(id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32),document_type VARCHAR(40),source_system VARCHAR(32),source_resource_type VARCHAR(32),source_no VARCHAR(128),document_no VARCHAR(32),business_date DATE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(document_no),UNIQUE(tenant_no,document_type,source_system,source_resource_type,source_no))");
+        var design=new JdbcDocumentNumberRepository(DocumentOwner.PAY,manager,"sys_document_number");
+        var designGenerator=new SegmentDocumentNumberGenerator(design,new DocumentNumberProperties(ZoneId.of("Asia/Shanghai"),3));
+        var source=new DocumentSource("MAIN","PAY","SV_RECHARGE","design-source");
+        var first=designGenerator.reserve(DocumentType.SV_RECHARGE,date);
+        new TransactionTemplate(manager).executeWithoutResult(tx->design.bind(DocumentType.SV_RECHARGE,source,first));
+        // 同一来源重试拿回原号，不插第二行
+        var retry=designGenerator.reserve(DocumentType.SV_RECHARGE,date);
+        String rebound=new TransactionTemplate(manager).execute(tx->design.bind(DocumentType.SV_RECHARGE,source,retry));
+        assertThat(rebound).isEqualTo(first.value());
+        assertThat(design.findBySource(DocumentType.SV_RECHARGE,source)).contains(first.value());
+        assertThat(design.resolve("MAIN",DocumentType.SV_RECHARGE,first.value())).contains(source);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_document_number",Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_document_number",Integer.class)).isZero();
+    }
+    /** AC3：表名拼进 SQL，白名单外的值在构造时就拒绝（装配失败 = 拒绝启动）。 */
+    @Test void unknownRegisterTableIsRejected() {
+        assertThatThrownBy(()->new JdbcDocumentNumberRepository(DocumentOwner.CORE,manager,"ord_main; DROP TABLE x"))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("shop.numbering.register-table");
+        assertThatThrownBy(()->new JdbcDocumentNumberRepository(DocumentOwner.CORE,manager,"sys_sequence"))
+            .isInstanceOf(IllegalStateException.class);
+    }
     @Test void twoInstancesAndRestartNeverReuseNumbers() throws Exception {
         var second=new SegmentDocumentNumberGenerator(repository,new DocumentNumberProperties(ZoneId.of("Asia/Shanghai"),3));
         Set<String> numbers=ConcurrentHashMap.newKeySet();
