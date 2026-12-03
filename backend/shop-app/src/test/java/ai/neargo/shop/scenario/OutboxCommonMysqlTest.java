@@ -140,6 +140,66 @@ class OutboxCommonMysqlTest {
         }
     }
 
+    /**
+     * 公共库就是主库句柄（同库同账号沿用主库，ModuleDataSourceRegistrar），交易库另在一个库：
+     * 交易事务里发的事件照样要写进主库的发件箱（81，12-03：门店单付清时报 requires source transaction）。
+     */
+    @Test
+    void tradeTransactionPublishesWhenCommonIsThePrimaryHandle() {
+        String adminUrl = System.getenv("INVENTORY_PROJECTION_TEST_URL");
+        assertThat(adminUrl).startsWith("jdbc:mysql://");
+        var admin = new JdbcTemplate(source(adminUrl));
+        String suffix = UUID.randomUUID().toString().replace("-", "");
+        String baseCatalog = "outbox_base_" + suffix;
+        String tradeCatalog = "outbox_trade_" + suffix;
+        String parameters = adminUrl.contains("?") ? adminUrl.substring(adminUrl.indexOf('?')) : "";
+        String root = adminUrl.substring(0, adminUrl.indexOf("/information_schema"));
+        try {
+            admin.execute("CREATE DATABASE `" + baseCatalog + "`");
+            admin.execute("CREATE DATABASE `" + tradeCatalog + "`");
+            var base = source(root + "/" + baseCatalog + parameters);
+            var trade = source(root + "/" + tradeCatalog + parameters);
+            var baseSql = new JdbcTemplate(base);
+            var tradeSql = new JdbcTemplate(trade);
+            var baseManager = new DataSourceTransactionManager(base);
+            var tradeManager = new DataSourceTransactionManager(trade);
+            tradeSql.execute("CREATE TABLE business_write (id INT PRIMARY KEY) ENGINE=InnoDB");
+            baseSql.execute("""
+                    CREATE TABLE sys_outbox (
+                        id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,event_no VARCHAR(64) NOT NULL UNIQUE,
+                        aggregate_type VARCHAR(32) NOT NULL,aggregate_id VARCHAR(64) NOT NULL,
+                        event_type VARCHAR(64) NOT NULL,payload TEXT NOT NULL,status VARCHAR(16) NOT NULL,
+                        retry_count INT NOT NULL DEFAULT 0,next_retry_at DATETIME,last_error VARCHAR(512),
+                        created_at DATETIME NOT NULL,sent_at DATETIME
+                    ) ENGINE=InnoDB
+                    """);
+            new ResourceDatabasePopulator(new ClassPathResource("db/migration/V471__outbox_delivery.sql"))
+                    .execute(base);
+            new ApplicationContextRunner().withUserConfiguration(OutboxConfiguration.class)
+                    .withBean("dataSource", DataSource.class, () -> base)
+                    .withBean(ModuleDataSources.COMMON_DATA_SOURCE, DataSource.class, () -> base)
+                    .withBean(ModuleDataSources.TRADE_DATA_SOURCE, DataSource.class, () -> trade)
+                    .withBean("transactionManager", PlatformTransactionManager.class, () -> baseManager)
+                    .withBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class, () -> tradeManager)
+                    .withBean(ObjectMapper.class, ObjectMapper::new)
+                    .withPropertyValues("shop.outbox.enabled=false", "shop.outbox.sources.platform.mode=unified")
+                    .run(context -> {
+                        assertThat(context).hasNotFailed();
+                        var facade = context.getBean(UnifiedOutboxFacade.class);
+                        new TransactionTemplate(tradeManager).executeWithoutResult(status -> {
+                            tradeSql.update("INSERT INTO business_write VALUES (1)");
+                            facade.publish("PLATFORM", new TestEvent("ORDER", "ORDER-1", "ORDER_PAID"),
+                                    new PublishOptions("ORDER:ORDER-1", 1));
+                        });
+                        assertThat(count(tradeSql, "business_write")).isEqualTo(1);
+                        assertThat(count(baseSql, "sys_outbox")).isEqualTo(1);
+                    });
+        } finally {
+            admin.execute("DROP DATABASE IF EXISTS `" + tradeCatalog + "`");
+            admin.execute("DROP DATABASE IF EXISTS `" + baseCatalog + "`");
+        }
+    }
+
     private record TestEvent(String aggregateType, String aggregateId, String eventType) implements DomainEvent {}
 
     private static DriverManagerDataSource source(String url) {

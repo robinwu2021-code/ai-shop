@@ -133,10 +133,15 @@ public class OutboxConfiguration {
                     throw new IllegalStateException("Unified PLATFORM outbox with separate common requires "
                             + "shop.outbox.sources.platform.same-instance-common=true");
                 }
-                var store = commonSource == platform
+                List<DataSource> business = List.of(trade.getIfAvailable(() -> platform),
+                        industry.getIfAvailable(() -> platform));
+                // 公共库就是主库句柄时（同库同账号沿用主库），交易库、行业库若另在一个库，仍要登记成发布连接：
+                // 它们事务里发的事件写进主库的发件箱（81，12-03 门店单付清）。
+                boolean businessElsewhere = business.stream().anyMatch(owner -> owner != platform);
+                var store = commonSource == platform && !businessElsewhere
                         ? new JdbcOutboxStore(JdbcOutboxStore.Source.PLATFORM, platform, platformTx, json)
                         : JdbcOutboxStore.platformOnSameMysqlInstance(platform, commonSource, platformTx, json,
-                                List.of(trade.getIfAvailable(() -> platform), industry.getIfAvailable(() -> platform)));
+                                business);
                 facade.register(store, handlers);
             }
             if (props.unified("INVENTORY")) {
