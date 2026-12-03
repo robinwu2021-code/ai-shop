@@ -322,7 +322,7 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
 - 菜单发布的排他冲突检查原把发布修订（行业库）与菜单、门店上架（交易库）联表：拆成交易库 `MenuStoreMapper#activeMenuNos` 取菜单号，行业库按菜单号查修订。
 - 按新划分重扫：注解 Mapper 里句柄与表的归属一致。
 - 测试：food-core 755 个通过（54 个要 MySQL 的跳过）。
-- 未完成：下列服务里业务域写与订单域写仍在一个交易事务里（未绑定时与原来等价），按 §2.7 第 ②③ 步改成补偿流程：开台、换台、并台、清台（`CheckServiceImpl`）、扫码会话（`DiningSessionServiceImpl`）、订位（`ReservationServiceImpl`）、时段容量的占用与确认（`ServiceSlotServiceImpl`，在下单与接单事务里调用）、结账放台（`CheckCollaborationServiceImpl`）。
+- ~~未完成：下列服务里业务域写与订单域写仍在一个交易事务里……~~ ✅ 已全部按 §2.7 第 ②③ 步拆完：帐单各命令与结账放台（11-27）、订位（12-03 B 组）、排队入座、扫码会话、时段容量（11-27 拆步，12-03「跨库拆步收尾」补兜底）。
 
 ### 已完成：订位按句柄拆步（2026-12-03，修订二，上文「未完成」中的 `ReservationServiceImpl`）
 
@@ -358,7 +358,7 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
   - `ReservationServiceImpl.recoverArrivals(grace, limit)`：`ARRIVED`、`check_no` 为空、超过宽限期的订位，按标到店的人派生预留帐单号；帐单在就挂上（交易侧记 `RESERVATION_ARRIVE`），不在就退回 CONFIRMED。由 `FoodMaintenanceServiceImpl` 的 `TABLE_RECOVERY` 调用，宽限期同开台补偿（5 分钟）。
   - 到店第 ② 步开台的人改为「标到店的人」，换店员续开命中同一张帐单。
 - 测试：`CheckServiceTest` 新增 2 条（关台扫描翻过正常帐单、开台扫描找到两天前的孤儿）；`ReservationLifecycleTest` 新增 2 条（换人续开同一张帐单、到店回收挂帐单或退回）。
-- 未做：RESERVED 容量回收、人数与座位和不一致，见审查方案 3.3。
+- 未做：人数与座位和不一致，见审查方案 3.3（RESERVED 容量回收已于 12-03 随「跨库拆步收尾」完成）。
 
 ### 已完成：换台、并台、清台的守卫（2026-12-03，审查方案 D 组）
 
@@ -371,13 +371,29 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
 - 测试：`CheckServiceTest` 新增 5 条（未落地换台挡并台、扫描补上或记失败、全量清台重放补行业步、行业回滚不撤会话、补偿失败不掩盖原错误）。food-core 796、food-web 260 条，0 失败。
 - 未做：人数与座位和不一致的扫描（审查方案 3.3，业务决定）。
 
+### 已完成：跨库拆步收尾（2026-12-03，剩余任务清单 §2 第 4–7 项）
+
+逐项盘点后，排队入座、扫码会话、时段容量在 11-27 已按 §2.7 拆步（见下文「修订二第 ③ 步」），本次补的是拆步后残留的半途失败与兜底扫描。
+
+| 项 | 原状 | 现在 |
+|---|---|---|
+| 排队入座 | 入座早已走 `openCheck`（先占桌、后建帐单、失败补偿）；`openQueuedCheck` 与「加入调用方事务」的写分支已无调用方，`DiningQueuePrimaryDatabaseTest` 仍按同库原子回滚断言。卡在 SEATING 的排号只有手工 `recoverSeating` | 删掉 `openQueuedCheck`（food-api 内部 Java 接口，无 HTTP 契约）与写分支；MySQL 测试按拆步重写。新增 `QueueServiceImpl.recoverSeatings`：入座中、超过宽限期未挂帐单的，用原请求续开台（同一帐单号）并标已入座，被明确拒绝的退回已叫号；挂在 `TABLE_RECOVERY`，在开台补偿之前跑 |
+| 时段容量 | 接单后「确认消耗 → 绑批次 → 建定时出品单」是三次行业提交；消耗后失败停在「已消耗、未绑批次」，`recoverBindings` 只看预占，定时单不下厨。`recoverBindings` 无游标，单条出错中断整轮 | 三步合进一个行业事务（`consumeAndBind`），中途失败仍是「预占、未绑批次」，由 `recoverBindings` 补做；扫描按行号游标、逐条接住错误 |
+| 扫码会话 | 令牌、会话在平台库提交后再给桌台加版本（行业库）；这一步失败把异常抛给店员，新码明文只在这次返回里，就此丢失，同键重试只得冲突 | 加版本失败只记日志（版本只用于店员端并发比对） |
+| 按来源释放预占（含审查方案 3.3 的 RESERVED 回收） | 释放或确认挂在订单提交后 / 回滚补偿里，没跑到的预占一直 RESERVED | `ServiceSlotServiceImpl.recoverReservations`：预占超过宽限期未变动的，按来源在订单域的事实判断——购物车（含渠道单、预点单的购物车）已关闭或属已取消预点单、到店单已取消或未到 → 释放；到店单延长事件已提交（到店单已延到时段末）→ 确认消耗；本系统取号的来源（`FCRT`/`FCAR`/`FSFM`/`FSEE`）在订单域不存在 → 释放；来源还活着、店员按任意来源号手工预占的不动。挂在 `SCHEDULED_DISPATCH`，紧接 `recoverBindings`。两条扫描判断的是同一件事（来源已结束），合成一条 |
+| 订位标记未到、取消 | 行业状态在交易事务内提交后交易提交失败、店员不重试：预点单仍有效、到店单仍预订，容量不释放 | `ReservationServiceImpl.recoverTransitions`：一天内变为 CANCELLED / NO_SHOW、超过宽限期且没有对应审计的，在交易事务里补做预点单清理、到店单取消与审计（`SYSTEM`）；挂在 `TABLE_RECOVERY` |
+| 开台（复查） | 交易步失败后补偿占台；补偿自己失败时补偿的异常盖掉原错误 | 原错误照抛，补偿异常挂为 suppressed，占台由 `recoverOpenings` 结束 |
+
+- 测试：`DiningQueuePrimaryDatabaseTest` 3 条按拆步重写（MySQL 下跑过）；`DiningQueueContractTest` +2；`FoodMaintenanceServiceImplTest` +2；`FoodCrossDomainDatabaseTest` +2（分库：绑批次原子、按来源释放）；`DiningSessionTest` +1；`ReservationLifecycleTest` +1；`CheckServiceTest` +1。food-core 808（65 个要 MySQL 的跳过）、food-web 260，0 失败；要 MySQL 的新增与改写用例在本机 MySQL 下单独跑过。
+- 未做：已消耗、批次已取消、未到下达时刻的容量（`releaseOrder` 提交后释放没跑到）仍无扫描；到店单完成（LEFT）后的预占不释放（时段已过，只影响报表口径）；购物车开着、时段截单已过的预占是否释放属业务决定，未动。
+
 ### 已完成：开台改为先占桌、后建账单、失败补偿（2026-11-27，修订二第 ② 步，散客与拼桌）
 
 - `CheckServiceImpl#openWithCompensation`：账单号与操作号由请求键派生（`CommandBusinessKey`）；业务域在行业事务里锁桌、分配座位、写占台、更新翻台（拼桌时写操作记录），重放时占台已在就跳过；
   订单域在交易事务里按同一账单号建账单与座位、记事件，账单已在就按它返回；订单域失败且账单不存在时结束本次占台（`compensateOpening`）。门店付款方式检查提到占桌之前，减少无谓的补偿。
 - 开台补偿扫描 `CheckServiceImpl#recoverOpenings`：一天内开的、超过 5 分钟仍没有账单的占台按补偿结束；新增维护任务 `TABLE_RECOVERY`（`food-table-recovery`，每分钟）。
 - 测试：`CheckServiceTest#eachWriteRollsBackAfterActualOutboxFlush` 的开台、拼桌两项改为验证补偿（订单域表不变，占台结束、翻台复原）；新增 `CheckServiceTest#openingRecoveryEndsOccupancyWithoutCheckAndKeepsRealOnes`。food-core 756 个、food-web 258 个通过。
-- 未做：排队入座、订位到店仍在调用方事务里开台（`openQueuedCheck`、`openReservedCheck`）；换台、并台、清台、结账放台、扫码会话；时段容量。
+- ~~未做：排队入座、订位到店仍在调用方事务里开台……~~ ✅ 均已拆步（见上「跨库拆步收尾」与「修订二第 ③ 步」）；`openQueuedCheck` 已删除。
 
 ### 已完成：换台、并台、改人数、清台、结账放台（2026-11-27，修订二第 ③ 步）
 
@@ -400,7 +416,7 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
   - 去掉时段服务的永久命令回执：预占按来源号、转换按目标状态、建时段按请求键派生的时段号查回。
   - 补做：`recoverBindings`（来源购物车已接单、容量仍预占未绑批次超过两分钟的）随定时出品任务每轮执行。
   - 测试：新增 `FoodBusinessOperationsPersistenceTest#reservationIsReleasedWhenTheCallingOrderTransactionRollsBack`；`CatalogOperationsAcceptanceTest` 建时段不再写回执的断言改为 0。food-core 758 个通过。
-  - 已知缺口：① ~~测试里两个句柄同库，回滚补偿与提交后写入的分库行为未覆盖~~ ✅ 2026-11-28 由 `FoodCrossDomainDatabaseTest#capacityReservationIsReleasedWhenTheTradeTransactionRollsBack` 在分库下覆盖（订单事务回滚时预占撤回、容量复原；提交时预占留在行业库）；② 购物车放弃、到店单或预点单失效而没走释放的预占，目前没有按来源的释放扫描（来源有购物车、到店单、预点单、延时事件四种，需按来源分别判断）。
+  - 已知缺口：① ~~测试里两个句柄同库，回滚补偿与提交后写入的分库行为未覆盖~~ ✅ 2026-11-28 由 `FoodCrossDomainDatabaseTest#capacityReservationIsReleasedWhenTheTradeTransactionRollsBack` 在分库下覆盖（订单事务回滚时预占撤回、容量复原；提交时预占留在行业库）；② ~~购物车放弃、到店单或预点单失效而没走释放的预占，目前没有按来源的释放扫描~~ ✅ 2026-12-03 `recoverReservations`，见「跨库拆步收尾」。
 
 ### 每个库一个数据源（2026-11-27）
 
@@ -501,7 +517,7 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
   宿主端口只 mock 了 `StoreCardQueryPort`，平台发件箱照应用接在主库。
   **发现的缺陷**：行业库 11 张餐饮表的 `tenant_no` 没有默认值（取自设计稿；其中 8 张非空）。`BaseEntity.tenantNo` 不在插入填充里，为空时插入语句不带这一列，绑到新库后建区域、建桌台、排号、寄存等直接报「tenant_no 没有默认值」。`V2` 第六节对齐行业库其余表，改为 `DEFAULT 'MAIN'`，可空性不变；`gen.py` 重新生成部署脚本（三个产物各 11 行），定稿 DDL 与设计 DDL 同步这 11 行。设计 DDL 的生成器要 ai-shop-slim 的基础 DDL，本机没有，未跑 `--check`；餐饮表在生成器里是原样复制定稿，替换结果与生成一致。**.61 已执行过的 `n_industry` 同样缺这个默认值**：餐饮表为空，重跑 `deploy/ume/food-industry-cutover/run.sh apply` 即可，须用户批准。美业 `bty_service_step` 同样非空无默认，归美业处理。
   测试：food-core 767 个（跳过 60 个仅 MySQL 用例）、food-web 259 个无失败。一次性 MySQL 下跑 food-core 全量 767 个：31 个失败，在改动前的 HEAD 上逐条相同（`FoodPrimaryDatabaseTest` 13、`DiningChannelNativeSourceTest` 6 等，多为旧主库夹具与校验），本次未新增。
-- 待做：§8-Q3；.61 重跑餐饮行业库脚本（补 `tenant_no` 默认值，须批准，用户 11-28 定先不动）；按来源释放预占的扫描（§6「已知缺口 ②」）。
+- 待做：§8-Q3；.61 重跑餐饮行业库脚本（补 `tenant_no` 默认值，须批准，用户 11-28 定先不动）；~~按来源释放预占的扫描~~ ✅ 12-03。
 
 ### 已完成：13 张无引用旧表退出启动校验（2026-11-29，交易库 n_trade_full 对齐方案 F-1）
 
