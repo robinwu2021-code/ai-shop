@@ -17,12 +17,12 @@ public interface LegacyCouponTemplateStatsMapper {
                 AND r.source_no=p.source_template_no AND r.migration_batch_no=p.migration_batch_no AND r.cutover_watermark=p.plan_hash
               WHERE m.tenant_no=u.tenant_no AND m.import_no=u.migration_import_no AND r.owner_system='PAY' AND r.status='CUTOVER' AND r.target_no=#{template})
           UNION ALL
-          SELECT i.instance_no AS instance_key,a.units-COALESCE(a.reversed_units,0) AS units,a.discount_minor-COALESCE(a.reversed_discount_minor,0) AS amount_minor
-          FROM ent_use_allocation a JOIN ent_use_intent o ON o.tenant_no=a.tenant_no AND o.operation_no=a.operation_no
-            JOIN ent_instance i ON i.tenant_no=a.tenant_no AND i.instance_no=a.instance_no
+          SELECT i.instance_no AS instance_key,o.units-COALESCE(o.reversed_units,0) AS units,o.discount_minor-COALESCE(o.reversed_discount_minor,0) AS amount_minor
+          FROM ent_use_intent o
+            JOIN ent_instance i ON i.tenant_no=o.tenant_no AND i.instance_no=o.instance_no
             JOIN ent_template_version v ON v.tenant_no=i.tenant_no AND v.version_no=i.template_version_no
-          WHERE o.tenant_no=#{tenant} AND o.entity_no=#{entity} AND o.status='COMMITTED' AND o.deleted=0 AND a.deleted=0
-            AND i.kind='ORDER_COUPON' AND a.units>COALESCE(a.reversed_units,0) AND v.template_no=#{template}
+          WHERE o.tenant_no=#{tenant} AND o.entity_no=#{entity} AND o.status='COMMITTED' AND o.deleted=0
+            AND i.kind='ORDER_COUPON' AND o.units>COALESCE(o.reversed_units,0) AND v.template_no=#{template}
         ) f
         """)
     Stats usage(@Param("tenant") String tenant,@Param("entity") String entity,@Param("template") String template);

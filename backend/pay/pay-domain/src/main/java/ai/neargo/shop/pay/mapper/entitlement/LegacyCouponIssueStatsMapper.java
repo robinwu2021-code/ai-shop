@@ -13,11 +13,11 @@ public interface LegacyCouponIssueStatsMapper {
             AND i.entity_no=#{entity} AND i.grant_no IN
             <foreach collection="grants" item="g" open="(" close=")" separator=",">#{g}</foreach>
           UNION ALL
-          SELECT i.instance_no,a.discount_minor-COALESCE(a.reversed_discount_minor,0) AS amount_minor
-          FROM ent_use_allocation a JOIN ent_use_intent o ON o.tenant_no=a.tenant_no AND o.operation_no=a.operation_no
-            JOIN ent_instance i ON i.tenant_no=a.tenant_no AND i.instance_no=a.instance_no
-          WHERE o.tenant_no=#{tenant} AND o.entity_no=#{entity} AND o.status='COMMITTED' AND o.deleted=0 AND a.deleted=0
-            AND i.entity_no=#{entity} AND i.kind='ORDER_COUPON' AND a.units>COALESCE(a.reversed_units,0) AND i.grant_no IN
+          SELECT i.instance_no,o.discount_minor-COALESCE(o.reversed_discount_minor,0) AS amount_minor
+          FROM ent_use_intent o
+            JOIN ent_instance i ON i.tenant_no=o.tenant_no AND i.instance_no=o.instance_no
+          WHERE o.tenant_no=#{tenant} AND o.entity_no=#{entity} AND o.status='COMMITTED' AND o.deleted=0
+            AND i.entity_no=#{entity} AND i.kind='ORDER_COUPON' AND o.units>COALESCE(o.reversed_units,0) AND i.grant_no IN
             <foreach collection="grants" item="g" open="(" close=")" separator=",">#{g}</foreach>
         ) f
         </script>

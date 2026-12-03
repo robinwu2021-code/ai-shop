@@ -13,7 +13,6 @@ import ai.neargo.shop.pay.entitlement.entity.EntInstance;
 import ai.neargo.shop.pay.entitlement.entity.EntLedger;
 import ai.neargo.shop.pay.entitlement.entity.EntPeriodBucket;
 import ai.neargo.shop.pay.entitlement.entity.EntUsage;
-import ai.neargo.shop.pay.entitlement.entity.EntUseAllocation;
 import ai.neargo.shop.pay.entitlement.service.EntitlementCursorCodec;
 import ai.neargo.shop.pay.storedvalue.service.StoredValueCursorCodec;
 import ai.neargo.shop.spi.entitlement.EntitlementQueryPort.UsageHistoryQuery;
@@ -23,7 +22,7 @@ import ai.neargo.shop.pay.mapper.entitlement.EntInstanceMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntLedgerMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntPeriodBucketMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUsageMapper;
-import ai.neargo.shop.pay.mapper.entitlement.EntUseAllocationMapper;
+import ai.neargo.shop.pay.mapper.entitlement.EntUseIntentMapper;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition;
 import ai.neargo.shop.spi.entitlement.EntitlementQueryPort.ActivationAction;
@@ -61,19 +60,19 @@ public class EntitlementQueryServiceImpl implements EntitlementQueryService {
     private final EntPeriodBucketMapper buckets;
     private final EntUseReversalMapper reversals;
     private final EntUsageMapper usages;
-    private final EntUseAllocationMapper allocations;
+    private final EntUseIntentMapper intents;
     private final EntLedgerMapper ledger;
     private final EntitlementCursorCodec cursors;
     private final ObjectMapper json;
     private final StoredValueCursorCodec historyCursors;
     public EntitlementQueryServiceImpl(EntInstanceMapper instances, EntPeriodBucketMapper buckets,
-            EntUsageMapper usages, EntUseAllocationMapper allocations, EntLedgerMapper ledger,
+            EntUsageMapper usages, EntUseIntentMapper intents, EntLedgerMapper ledger,
             EntitlementCursorCodec cursors, ObjectMapper json, StoredValueCursorCodec historyCursors, EntUseReversalMapper reversals) {
         this.reversals = reversals;
         this.instances = instances;
         this.buckets = buckets;
         this.usages = usages;
-        this.allocations = allocations;
+        this.intents = intents;
         this.ledger = ledger;
         this.cursors = cursors;
         this.json = json;
@@ -149,10 +148,8 @@ public class EntitlementQueryServiceImpl implements EntitlementQueryService {
             return new UsageDetail(usageItem(row), List.of(), null, row.getSourceOrderNo(),
                     original == null ? null : original.getAfterUnits(), returns);
         }
-        var allocation = allocations.selectOne(Wrappers.<EntUseAllocation>lambdaQuery()
-                .eq(EntUseAllocation::getTenantNo, context.tenantNo())
-                .eq(EntUseAllocation::getOperationNo, row.getOperationNo()).last("LIMIT 1"));
-        EntLedger entry = allocation == null ? null : ledger.selectOne(Wrappers.<EntLedger>lambdaQuery()
+        var allocation = intents.find(context.tenantNo(), row.getOperationNo());
+        EntLedger entry = allocation == null || allocation.getInstanceNo() == null ? null : ledger.selectOne(Wrappers.<EntLedger>lambdaQuery()
                 .eq(EntLedger::getTenantNo, context.tenantNo()).eq(EntLedger::getInstanceNo, allocation.getInstanceNo())
                 .eq(EntLedger::getBizKey, "USE:" + row.getOperationNo()));
         return new UsageDetail(usageItem(row), List.of(json.readValue(row.getItemsSnapshot(), UseItem[].class)),

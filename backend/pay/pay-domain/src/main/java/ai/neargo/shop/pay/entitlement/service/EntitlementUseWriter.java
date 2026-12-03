@@ -14,13 +14,11 @@ import ai.neargo.shop.pay.entitlement.dto.UseSnapshots.Prepared;
 import ai.neargo.shop.pay.entitlement.entity.EntInstance;
 import ai.neargo.shop.pay.entitlement.entity.PayEntSourceFence;
 import ai.neargo.shop.pay.entitlement.entity.EntUsage;
-import ai.neargo.shop.pay.entitlement.entity.EntUseAllocation;
 import ai.neargo.shop.pay.entitlement.entity.EntUseIntent;
 import ai.neargo.shop.pay.entitlement.entity.EntUseProposal;
 import ai.neargo.shop.pay.entitlement.event.PayEntitlementEventPublisher;
 import ai.neargo.shop.pay.mapper.entitlement.EntInstanceMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUsageMapper;
-import ai.neargo.shop.pay.mapper.entitlement.EntUseAllocationMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUseIntentMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUseProposalMapper;
 import ai.neargo.shop.spi.entitlement.DecisionRef;
@@ -47,7 +45,6 @@ public class EntitlementUseWriter {
     private final EntUseIntentMapper intents;
     private final EntitlementSourceFence fences;
     private final EntInstanceMapper instances;
-    private final EntUseAllocationMapper allocations;
     private final EntitlementLifecycleService lifecycle;
     private final EntUsageMapper usages;
     private final EntUseProposalMapper proposals;
@@ -56,13 +53,12 @@ public class EntitlementUseWriter {
     private final ObjectMapper json;
 
     public EntitlementUseWriter(EntUseIntentMapper intents, EntInstanceMapper instances,
-            EntUseAllocationMapper allocations, EntitlementLifecycleService lifecycle, EntUsageMapper usages,
+            EntitlementLifecycleService lifecycle, EntUsageMapper usages,
             EntUseProposalMapper proposals, EntitlementPostingService posting,
             PayEntitlementEventPublisher events, EntitlementSourceFence fences, ObjectMapper json) {
         this.intents = intents;
         this.fences = fences;
         this.instances = instances;
-        this.allocations = allocations;
         this.lifecycle = lifecycle;
         this.usages = usages;
         this.proposals = proposals;
@@ -122,20 +118,13 @@ public class EntitlementUseWriter {
         lifecycle.reserve(context, asset, frozen.definition(), frozen.serviceDay(), c.units());
         updateAsset(context, asset);
         posting.post(context, asset, "HOLD", c.operationNo(), 0, c.units(), bucketKey(frozen), null);
-        var allocation = new EntUseAllocation();
-        audit(allocation, context);
-        allocation.setOperationNo(c.operationNo());
-        allocation.setInstanceNo(c.instanceNo());
-        allocation.setPeriodKey(PERIOD);
-        allocation.setServiceDay(frozen.serviceDay());
-        allocation.setUnits(c.units());
-        allocation.setDiscountMinor(frozen.discountMinor());
-        allocation.setCurrency(c.currency());
-        allocation.setItemsAllocation(json.writeValueAsString(frozen.couponAllocations().isEmpty()
-                ? c.itemsSnapshot() : frozen.couponAllocations()));
-        allocation.setReversedUnits(0);
-        allocation.setReversedDiscountMinor(0L);
-        changed(allocations.insert(allocation));
+        original.setInstanceNo(c.instanceNo());
+        original.setPeriodKey(PERIOD);
+        original.setUnits(c.units());
+        original.setDiscountMinor(frozen.discountMinor());
+        original.setCurrency(c.currency());
+        original.setReversedUnits(0);
+        original.setReversedDiscountMinor(0L);
         original.setStatus("HELD");
         original.setUpdatedBy(context.actorNo());
         original.setUpdatedAt(now());

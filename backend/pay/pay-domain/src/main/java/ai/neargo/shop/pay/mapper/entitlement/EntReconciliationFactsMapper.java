@@ -50,9 +50,8 @@ public interface EntReconciliationFactsMapper {
 
     @Select("""
             SELECT COALESCE(SUM(h.units),0) AS reserved FROM (
-                SELECT a.units FROM ent_use_allocation a
-                JOIN ent_use_intent u ON u.tenant_no=a.tenant_no AND u.operation_no=a.operation_no
-                WHERE a.tenant_no=#{tenant} AND a.instance_no=#{instance} AND a.deleted=0
+                SELECT u.units FROM ent_use_intent u
+                WHERE u.tenant_no=#{tenant} AND u.instance_no=#{instance}
                 AND u.deleted=0 AND u.status='HELD'
                 UNION ALL
                 SELECT 1 AS units FROM ent_legacy_coupon_operation p
@@ -63,13 +62,12 @@ public interface EntReconciliationFactsMapper {
     Map<String,Object> rightsHolds(@Param("tenant") String tenant,@Param("instance") String instance);
 
     @Select("""
-            SELECT a.period_key AS period,a.service_day AS service_day_key,
-                   COALESCE(SUM(CASE WHEN u.status='HELD' THEN a.units ELSE 0 END),0) AS reserved,
-                   COALESCE(SUM(CASE WHEN u.status='COMMITTED' THEN a.units-a.reversed_units ELSE 0 END),0) AS used
-            FROM ent_use_allocation a JOIN ent_use_intent u
-            ON u.tenant_no=a.tenant_no AND u.operation_no=a.operation_no
-            WHERE a.tenant_no=#{tenant} AND a.instance_no=#{instance} AND a.deleted=0 AND u.deleted=0
-            GROUP BY a.period_key,a.service_day
+            SELECT u.period_key AS period,u.service_day AS service_day_key,
+                   COALESCE(SUM(CASE WHEN u.status='HELD' THEN u.units ELSE 0 END),0) AS reserved,
+                   COALESCE(SUM(CASE WHEN u.status='COMMITTED' THEN u.units-u.reversed_units ELSE 0 END),0) AS used
+            FROM ent_use_intent u
+            WHERE u.tenant_no=#{tenant} AND u.instance_no=#{instance} AND u.deleted=0
+            GROUP BY u.period_key,u.service_day
             """)
     List<Map<String,Object>> bucketGroups(@Param("tenant") String tenant,@Param("instance") String instance);
     @Select("""

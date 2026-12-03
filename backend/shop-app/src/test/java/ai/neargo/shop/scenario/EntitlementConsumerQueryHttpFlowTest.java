@@ -150,8 +150,8 @@ class EntitlementConsumerQueryHttpFlowTest {
             jdbc.update("INSERT INTO ent_usage(usage_no,operation_no,user_no,entity_no,store_no,store_name,asset_kind,title,units,currency,items_snapshot,operator_no,status,occurred_at,tenant_no,created_at,updated_at,created_by,updated_by) "
                     +"VALUES(?,?,?,?,'S1','Swimming pool','PAID_CARD','Swimming',1,'CNY','[]','T','COMMITTED',?,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')",
                     no,no,user,entity,at);
-            jdbc.update("INSERT INTO ent_use_allocation(tenant_no,operation_no,instance_no,period_key,service_day,units,currency,items_allocation,created_at,updated_at,created_by,updated_by) "
-                    +"VALUES('MAIN',?,?,'NONE',CURRENT_DATE,1,'CNY','[]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')",no,instance);
+            jdbc.update("INSERT INTO ent_use_intent(tenant_no,operation_no,source_key,source_snapshot,user_no,entity_no,store_no,asset_kind,authorization_ref,command_snapshot,payload_hash,status,instance_no,period_key,service_day,units,currency,expires_at,created_at,updated_at,created_by,updated_by) "
+                    +"VALUES('MAIN',?,?,'{}',?,?,'S1','PAID_CARD','T','{}','T','COMMITTED',?,'NONE',CURRENT_DATE,1,'CNY',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')",no,no,user,entity,instance);
         }
         String path="/mp/entitlements/"+instance+"/usage?size=10";
         var first=read(path);assertThat(first.path("code").asInt()).isZero();

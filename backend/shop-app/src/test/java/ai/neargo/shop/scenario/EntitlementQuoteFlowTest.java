@@ -118,7 +118,7 @@ class EntitlementQuoteFlowTest {
                 ref)).status()).isEqualTo(State.COMMITTED);
         assertThat(jdbc.queryForObject("SELECT amount_minor FROM ent_usage WHERE operation_no=?",
                 Long.class, c.operationNo())).isEqualTo(150);
-        assertThat(jdbc.queryForObject("SELECT discount_minor FROM ent_use_allocation WHERE operation_no=?",
+        assertThat(jdbc.queryForObject("SELECT discount_minor FROM ent_use_intent WHERE operation_no=?",
                 Long.class, c.operationNo())).isEqualTo(150);
     }
 

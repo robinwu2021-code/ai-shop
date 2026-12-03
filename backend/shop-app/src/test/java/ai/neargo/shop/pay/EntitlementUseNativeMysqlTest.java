@@ -25,7 +25,6 @@ import ai.neargo.shop.pay.mapper.entitlement.EntInstanceMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntLedgerMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntPeriodBucketMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUsageMapper;
-import ai.neargo.shop.pay.mapper.entitlement.EntUseAllocationMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUseIntentMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUseProposalMapper;
 import ai.neargo.shop.pay.mapper.entitlement.PayEntOutboxMapper;
@@ -91,7 +90,8 @@ class EntitlementUseNativeMysqlTest {
                 new ClassPathResource("db/migration/V489__entitlement_use_and_daily_quota.sql"),
                 new ClassPathResource("db/migration/V490__pay_entitlement_source_fence.sql"),
                 new ClassPathResource("db/migration/V498__stored_value_credit_ledger.sql"),
-                new ClassPathResource("db/migration/V502__stored_value_hold_allocation.sql")).execute(ds);
+                new ClassPathResource("db/migration/V502__stored_value_hold_allocation.sql"),
+                new ClassPathResource("db/migration/V730__use_intent_absorbs_allocation.sql")).execute(ds);
         var config = new MybatisConfiguration();
         config.setMapUnderscoreToCamelCase(true);
         var plugin = new MybatisPlusInterceptor();
@@ -117,7 +117,7 @@ class EntitlementUseNativeMysqlTest {
                     () -> new DataSourceTransactionManager(ds));
             beans.registerBean(ObjectMapper.class, () -> json);
             for (var mapper : List.of(EntInstanceMapper.class, EntLedgerMapper.class, EntPeriodBucketMapper.class,
-                    EntUsageMapper.class, EntUseAllocationMapper.class, EntUseIntentMapper.class,
+                    EntUsageMapper.class, EntUseIntentMapper.class,
                     EntUseProposalMapper.class, PayEntOutboxMapper.class, PayEntSourceFenceMapper.class,PayEntCommandDedupMapper.class,EntMarketingFactMapper.class)) {
                 register(beans, mapper, factory.getObject());
             }
@@ -147,7 +147,7 @@ class EntitlementUseNativeMysqlTest {
                 for (var response : pool.invokeAll(work)) assertThat(response.get()).isEqualTo(State.HELD);
             }
             assertThat(jdbc.queryForObject("SELECT reserved_units FROM ent_period_bucket", Integer.class)).isEqualTo(2);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_use_allocation", Integer.class)).isOne();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_use_intent WHERE instance_no IS NOT NULL", Integer.class)).isOne();
             assertThatThrownBy(() -> jdbc.update("UPDATE ent_period_bucket SET used_units=1"))
                     .isInstanceOf(DataAccessException.class);
             assertThatThrownBy(() -> jdbc.update("UPDATE ent_use_intent SET command_snapshot='not-json'"))
@@ -162,7 +162,7 @@ class EntitlementUseNativeMysqlTest {
             }
             assertThatThrownBy(() -> writer.prepare(caller,prepared(definition,day,
                     lifecycle.state(scope,"I1").revision()))).isInstanceOf(BizException.class);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_use_allocation",Integer.class)).isOne();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_use_intent WHERE instance_no IS NOT NULL",Integer.class)).isOne();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pay_ent_command_dedup",Integer.class)).isOne();
             var cancel = new DecisionRef("C1", Instant.now(), 1, DecisionRef.DecisionType.USE_CANCEL);
             finish(writer, caller, held, cancel, false);

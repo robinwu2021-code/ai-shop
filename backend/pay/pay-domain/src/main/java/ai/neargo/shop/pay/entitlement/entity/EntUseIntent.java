@@ -30,4 +30,12 @@ public class EntUseIntent extends BaseEntity {
     private LocalDateTime expiresAt;
     private LocalDateTime committedAt;
     private String usageNo;
+    /** 券卡预占的分摊事实（原 ent_use_allocation）。储值与旧协议的意图为空 */
+    private String instanceNo;
+    private String periodKey;
+    private Integer units;
+    private String currency;
+    private Long discountMinor;
+    private Integer reversedUnits;
+    private Long reversedDiscountMinor;
 }

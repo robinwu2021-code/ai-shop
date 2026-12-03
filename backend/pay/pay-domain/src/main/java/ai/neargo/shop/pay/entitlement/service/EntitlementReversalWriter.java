@@ -10,13 +10,11 @@ import static ai.neargo.shop.pay.entitlement.service.EntitlementRecords.now;
 import ai.neargo.shop.pay.entitlement.dto.UseSnapshots.Prepared;
 import ai.neargo.shop.pay.entitlement.entity.EntLedger;
 import ai.neargo.shop.pay.entitlement.entity.EntUsage;
-import ai.neargo.shop.pay.entitlement.entity.EntUseAllocation;
 import ai.neargo.shop.pay.entitlement.entity.EntUseReversal;
 import ai.neargo.shop.pay.entitlement.event.PayEntitlementEventPublisher;
 import ai.neargo.shop.pay.mapper.entitlement.EntInstanceMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntLedgerMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUsageMapper;
-import ai.neargo.shop.pay.mapper.entitlement.EntUseAllocationMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUseIntentMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUseReversalMapper;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
@@ -36,7 +34,6 @@ import tools.jackson.databind.ObjectMapper;
 public class EntitlementReversalWriter {
     private final EntUseReversalMapper reversals;
     private final EntUseIntentMapper intents;
-    private final EntUseAllocationMapper allocations;
     private final EntInstanceMapper instances;
     private final EntUsageMapper usages;
     private final EntLedgerMapper ledger;
@@ -44,10 +41,10 @@ public class EntitlementReversalWriter {
     private final PayEntitlementEventPublisher events;
     private final ObjectMapper json;
     public EntitlementReversalWriter(EntUseReversalMapper reversals, EntUseIntentMapper intents,
-            EntUseAllocationMapper allocations, EntInstanceMapper instances, EntUsageMapper usages,
+            EntInstanceMapper instances, EntUsageMapper usages,
             EntLedgerMapper ledger, EntitlementPostingService posting, PayEntitlementEventPublisher events,
             ObjectMapper json) {
-        this.reversals = reversals; this.intents = intents; this.allocations = allocations; this.instances = instances;
+        this.reversals = reversals; this.intents = intents; this.instances = instances;
         this.usages = usages; this.ledger = ledger; this.posting = posting; this.events = events; this.json = json;
     }
     @Transactional("memberMarketingTxManager")
@@ -70,11 +67,8 @@ public class EntitlementReversalWriter {
         var frozen = json.readValue(origin.getCommandSnapshot(), Prepared.class);
         if (frozen.command().assetKind() != AssetKind.ORDER_COUPON) conflict();
         var asset = instances.lock(ctx.tenantNo(), frozen.command().instanceNo());
-        var allocation = allocations.selectOne(Wrappers.<EntUseAllocation>lambdaQuery()
-                .eq(EntUseAllocation::getTenantNo, ctx.tenantNo())
-                .eq(EntUseAllocation::getOperationNo, originalOperation)
-                .eq(EntUseAllocation::getInstanceNo, frozen.command().instanceNo()).last("FOR UPDATE"));
-        if (allocation == null || asset == null || !"ORDER_COUPON".equals(asset.getKind())
+        var allocation = origin;
+        if (allocation.getInstanceNo() == null || !allocation.getInstanceNo().equals(frozen.command().instanceNo()) || asset == null || !"ORDER_COUPON".equals(asset.getKind())
                 || allocation.getDiscountMinor() <= 0
                 || c.amountMinor() > allocation.getDiscountMinor() - allocation.getReversedDiscountMinor()) conflict();
         long total = Math.addExact(allocation.getReversedDiscountMinor(), c.amountMinor());
@@ -97,7 +91,7 @@ public class EntitlementReversalWriter {
         allocation.setReversedDiscountMinor(total);
         allocation.setReversedUnits(Math.addExact(allocation.getReversedUnits(), restored));
         allocation.setUpdatedAt(now()); allocation.setUpdatedBy(ctx.actorNo());
-        changed(allocations.updateById(allocation));
+        changed(intents.updateById(allocation));
         var usage = usages.selectOne(Wrappers.<EntUsage>lambdaQuery().eq(EntUsage::getTenantNo, ctx.tenantNo())
                 .eq(EntUsage::getUsageNo, c.usageNo()));
         if (usage == null) conflict();

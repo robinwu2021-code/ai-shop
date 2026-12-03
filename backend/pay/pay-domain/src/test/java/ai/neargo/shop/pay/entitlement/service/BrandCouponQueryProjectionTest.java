@@ -11,7 +11,7 @@ import ai.neargo.shop.pay.mapper.entitlement.EntInstanceMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntLedgerMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntPeriodBucketMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUsageMapper;
-import ai.neargo.shop.pay.mapper.entitlement.EntUseAllocationMapper;
+import ai.neargo.shop.pay.mapper.entitlement.EntUseIntentMapper;
 import ai.neargo.shop.pay.storedvalue.service.StoredValueCursorCodec;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition;
@@ -29,7 +29,7 @@ class BrandCouponQueryProjectionTest {
         var instances = mock(EntInstanceMapper.class);
         var usages = mock(EntUsageMapper.class);
         var service = new EntitlementQueryServiceImpl(instances, mock(EntPeriodBucketMapper.class), usages,
-                mock(EntUseAllocationMapper.class), mock(EntLedgerMapper.class), mock(EntitlementCursorCodec.class),
+                mock(EntUseIntentMapper.class), mock(EntLedgerMapper.class), mock(EntitlementCursorCodec.class),
                 json, mock(StoredValueCursorCodec.class), mock(ai.neargo.shop.pay.mapper.entitlement.EntUseReversalMapper.class));
         var context = new EntitlementContext("MAIN", "U1", "READ", "a".repeat(64));
         var definition = new EntitlementDefinition("brand coupon", "ORDER_COUPON", "MERCHANT", "CNY", "CASH",

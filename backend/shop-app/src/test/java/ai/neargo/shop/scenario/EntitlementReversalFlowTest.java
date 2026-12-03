@@ -135,7 +135,7 @@ class EntitlementReversalFlowTest {
         assertThat(uses.reverse(context, reversal(origin, 60)).status()).isEqualTo(State.COMMITTED);
         assertThat(jdbc.queryForObject("SELECT remaining_units FROM ent_instance WHERE instance_no=?",
                 Integer.class, instance)).isEqualTo(3);
-        assertThat(jdbc.queryForObject("SELECT reversed_units FROM ent_use_allocation WHERE operation_no=?",
+        assertThat(jdbc.queryForObject("SELECT reversed_units FROM ent_use_intent WHERE operation_no=?",
                 Integer.class, origin.command().operationNo())).isOne();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_use_reversal WHERE origin_operation_no=?",
                 Integer.class, origin.command().operationNo())).isEqualTo(2);
@@ -161,7 +161,7 @@ class EntitlementReversalFlowTest {
         finally { jdbc.execute("ALTER TABLE pay_ent_outbox DROP CONSTRAINT reject_reverse_event"); }
         assertThat(jdbc.queryForObject("SELECT remaining_units FROM ent_instance WHERE instance_no=?",
                 Integer.class, instance)).isEqualTo(2);
-        assertThat(jdbc.queryForObject("SELECT reversed_discount_minor FROM ent_use_allocation WHERE operation_no=?",
+        assertThat(jdbc.queryForObject("SELECT reversed_discount_minor FROM ent_use_intent WHERE operation_no=?",
                 Long.class, origin.command().operationNo())).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_use_reversal WHERE reverse_no=?",
                 Integer.class, reverse.reverseNo())).isZero();

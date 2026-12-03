@@ -14,12 +14,10 @@ import ai.neargo.shop.pay.entitlement.dto.UseSnapshots.Prepared;
 import ai.neargo.shop.pay.entitlement.entity.EntInstance;
 import ai.neargo.shop.pay.entitlement.entity.EntUsage;
 import ai.neargo.shop.pay.entitlement.entity.EntUseIntent;
-import ai.neargo.shop.pay.entitlement.entity.EntUseAllocation;
 import ai.neargo.shop.pay.entitlement.event.PayEntitlementEventPublisher;
 import ai.neargo.shop.pay.entitlement.policy.BrandCouponUseProof;
 import ai.neargo.shop.pay.mapper.entitlement.EntInstanceMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUsageMapper;
-import ai.neargo.shop.pay.mapper.entitlement.EntUseAllocationMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUseIntentMapper;
 import ai.neargo.shop.pay.mapper.entitlement.EntUseProposalMapper;
 import ai.neargo.shop.spi.entitlement.BrandCouponSourcePort;
@@ -47,11 +45,10 @@ class BrandCouponUseWriterTest {
     private final EntUseIntentMapper intents = mock(EntUseIntentMapper.class);
     private final EntInstanceMapper instances = mock(EntInstanceMapper.class);
     private final EntUsageMapper usages = mock(EntUsageMapper.class);
-    private final EntUseAllocationMapper allocations = mock(EntUseAllocationMapper.class);
     private final EntitlementLifecycleService lifecycle = mock(EntitlementLifecycleService.class);
     private final EntitlementSourceFence fences = mock(EntitlementSourceFence.class);
     private final EntitlementPostingService posting = mock(EntitlementPostingService.class);
-    private final EntitlementUseWriter writer = new EntitlementUseWriter(intents, instances, allocations, lifecycle,
+    private final EntitlementUseWriter writer = new EntitlementUseWriter(intents, instances, lifecycle,
             usages, mock(EntUseProposalMapper.class), posting, mock(PayEntitlementEventPublisher.class), fences, json);
     private final EntInstance asset = new EntInstance();
     private final EntUseIntent intent = new EntUseIntent();
@@ -135,7 +132,6 @@ class BrandCouponUseWriterTest {
         when(intents.find("MAIN", "OPERATION")).thenReturn(intent);
         when(instances.lock("MAIN", "I1")).thenReturn(asset);
         when(instances.updateById(asset)).thenReturn(1);
-        when(allocations.insert(any(EntUseAllocation.class))).thenReturn(1);
         when(intents.updateById(intent)).thenReturn(1);
         when(usages.insert(any(EntUsage.class))).thenReturn(1);
         return prepared;

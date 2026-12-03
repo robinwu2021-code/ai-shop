@@ -29,7 +29,7 @@ public interface EntUsageMapper extends BaseMapper<EntUsage> {
             @Param("limit") int limit);
 
     @Select("""
-            SELECT DISTINCT u.* FROM ent_usage u LEFT JOIN ent_use_allocation a
+            SELECT DISTINCT u.* FROM ent_usage u LEFT JOIN ent_use_intent a
             ON a.tenant_no=u.tenant_no AND a.operation_no=u.operation_no AND u.protocol='STANDARD' AND a.deleted=0
             WHERE u.tenant_no=#{tenant} AND u.user_no=#{user} AND u.entity_no=#{entity}
             AND ((u.protocol='STANDARD' AND a.instance_no=#{instance})
@@ -46,7 +46,7 @@ public interface EntUsageMapper extends BaseMapper<EntUsage> {
             SELECT u.* FROM ent_usage u
             WHERE u.tenant_no=#{tenant} AND u.user_no=#{user} AND (#{entity} IS NULL OR u.entity_no=#{entity}) AND u.deleted=0
             AND (#{instance} IS NULL OR (u.protocol IN ('LEGACY','MIGRATED') AND u.legacy_instance_no=#{instance})
-              OR (u.protocol='STANDARD' AND EXISTS (SELECT 1 FROM ent_use_allocation a
+              OR (u.protocol='STANDARD' AND EXISTS (SELECT 1 FROM ent_use_intent a
                   WHERE a.tenant_no=u.tenant_no AND a.operation_no=u.operation_no AND a.instance_no=#{instance} AND a.deleted=0)))
             AND (#{afterAt} IS NULL OR u.occurred_at<#{afterAt} OR (u.occurred_at=#{afterAt} AND u.usage_no<#{afterUsage}))
             ORDER BY u.occurred_at DESC,u.usage_no DESC LIMIT #{limit}
