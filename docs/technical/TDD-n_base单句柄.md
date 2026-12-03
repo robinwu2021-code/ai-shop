@@ -76,3 +76,5 @@ mvn -o -pl shop-gateway,shop-app compile   rc=0
 
 - **81**：现配 `common → common61`、平台未绑。部署本版本后平台句柄也走 `common61`（同为 n_base），**平台的全部流量换到 common61 的连接池**：部署前把 `shop.datasources.common61.max-pool-size` 调到与主库相当，或显式写 `shop.modules.platform.datasource=common61`。
 - **166**：切库时只需把平台（或公共）绑到指向 n_base 的数据源名，另一个自动跟随。
+
+**修正（2026-12-03，商品訂單域审出）**：`CommerceStoreDirectoryConfiguration` 直接 `@Qualifier(platformDataSource)` 注入，在没有数据源注册器的精简装配里（`CommerceAccessSecurityFlowTest#missingFreshVerifierPreventsAssemblyOnMerchantApi`）提前缺 bean。改为：容器里有平台句柄就用它，否则回落主库（与改动前一致）。复测 `CommerceAccessSecurityFlowTest` tests=5, failures=0, errors=0。

@@ -1,6 +1,6 @@
 package ai.neargo.shop.commercebridge;
 
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.BeanFactory;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -20,10 +20,13 @@ import javax.sql.DataSource;
 class CommerceStoreDirectoryConfiguration {
     @Bean
     ShopCommerceStoreAdapter commerceStoreDirectory(
-            @Qualifier(ModuleDataSources.PLATFORM_DATA_SOURCE) DataSource platform,
-            @Qualifier(ModuleDataSources.PLATFORM_TX_MANAGER) PlatformTransactionManager manager) {
-        // 门店与主体表在 n_base：总是走平台句柄。平台没绑时它就是主库的别名，行为与原来一样；
-        // 原来只认 shop.modules.platform.datasource 这一个键，只绑了公共时会回落到主库（TDD-n_base单句柄 AC4）
-        return new ShopCommerceStoreAdapter(platform, manager);
+            DataSource ds, PlatformTransactionManager manager, BeanFactory beans) {
+        // 门店与主体表在 n_base：有平台句柄就走它（平台没绑时它就是主库的别名）。原来只认
+        // shop.modules.platform.datasource 这一个键，只绑了公共时会回落到主库（TDD-n_base单句柄 AC4）。
+        // 没有数据源注册器的精简装配里没有句柄，回落主库，与原来一样。
+        if (beans.containsBean(ModuleDataSources.PLATFORM_DATA_SOURCE))
+            return new ShopCommerceStoreAdapter(beans.getBean(ModuleDataSources.PLATFORM_DATA_SOURCE, DataSource.class),
+                    beans.getBean(ModuleDataSources.PLATFORM_TX_MANAGER, PlatformTransactionManager.class));
+        return new ShopCommerceStoreAdapter(ds, manager);
     }
 }
