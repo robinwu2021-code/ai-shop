@@ -99,8 +99,11 @@ class ShopMallConfiguration {
     ai.neargo.commerce.api.foundation.FoundationPurchaseAvailabilityPort mallFoundationAvailability(
             ai.neargo.commerce.api.foundation.FoundationAuthorityPort foundation,
             ShopMallAuthority authority,
-            ai.neargo.commerce.api.mall.StorefrontFacade storefront) {
-        return new ShopMallFoundationAvailability(foundation, authority, storefront);
+            ai.neargo.commerce.api.mall.StorefrontFacade storefront, ObjectProvider<MallProviderRouter> routing) {
+        return new ShopMallFoundationAvailability(foundation, authority, (actor, store) -> {
+            var router = routing.getIfAvailable();
+            return router == null ? storefront.catalog(actor,store) : router.catalog(actor,store,storefront);
+        });
     }
 
     @Bean
@@ -216,12 +219,12 @@ class ShopMallConfiguration {
             ObjectProvider<ai.neargo.shop.merchant.plan.EntityPlanPurchaseService> entityPlans,
             ObjectProvider<ai.neargo.commerce.api.port.OfflineCashRefundPort> cashRefunds,
             PaymentFacade payments,
-            ObjectProvider<RefundFacade> coreRefunds) {
+            ObjectProvider<RefundFacade> coreRefunds, ai.neargo.shop.commercebridge.port.MallCashHandoff route) {
         return new ShopMallPaymentRecovery(
                 collection,
                 refunds.getIfAvailable(),
                 handoffs,
                 payments,
-                coreRefunds.getIfAvailable(),entityPlans.getIfAvailable(),cashRefunds.getIfAvailable());
+                coreRefunds.getIfAvailable(),entityPlans.getIfAvailable(),cashRefunds.getIfAvailable(),route);
     }
 }

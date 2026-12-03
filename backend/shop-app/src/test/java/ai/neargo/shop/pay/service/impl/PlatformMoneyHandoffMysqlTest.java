@@ -6,6 +6,12 @@ import static org.mockito.Mockito.*;
 import ai.neargo.commerce.api.common.AsyncStatus;
 import ai.neargo.commerce.api.fulfillment.*;
 import ai.neargo.shop.commercebridge.port.ShopMallPaymentRecovery;
+import ai.neargo.shop.commercebridge.port.MallCashHandoff;
+import ai.neargo.shop.pay.service.PlatformCollectionService;
+import ai.neargo.shop.pay.service.PlatformMoneyHandoffService;
+import ai.neargo.shop.pay.service.PlatformRefundService;
+import ai.neargo.commerce.api.mall.RefundFacade;
+import java.util.Optional;
 import ai.neargo.shop.pay.channel.PayGateway;
 
 import org.junit.jupiter.api.Test;
@@ -13,6 +19,31 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class PlatformMoneyHandoffMysqlTest {
+    @Test
+    void remoteRefundNeedsAnAcknowledgementFromItsOwner() {
+        var payments = mock(PlatformCollectionService.class);
+        var refunds = mock(PlatformRefundService.class);
+        var acknowledgements = mock(PlatformMoneyHandoffService.class);
+        var localPayments = mock(PaymentFacade.class);
+        var localRefunds = mock(RefundFacade.class);
+        var key = new PlatformRefundService.Key("MAIN","order","refund");
+        var receipt = new PlatformRefundService.Receipt("refund-payment",
+                new PlatformRefundService.Request(key,"store","original-attempt","original-payment","platform",
+                        100,100,"TWD","return"),"SUCCESS","bank-reference",10000L,null);
+        when(refunds.refundKey("refund-payment")).thenReturn(Optional.of(key));
+        when(refunds.query(key)).thenReturn(receipt);
+        var remote = mock(MallCashHandoff.class);
+        when(remote.deliver(eq("MAIN"),eq("order"),eq("refund-payment"),eq("refund"),any()))
+                .thenReturn(false,true);
+        var recovery = new ShopMallPaymentRecovery(payments,refunds,acknowledgements,localPayments,localRefunds,
+                null,null,remote);
+        assertTrue(recovery.recover("refund-payment"));
+        verifyNoInteractions(acknowledgements);
+        assertTrue(recovery.recover("refund-payment"));
+        verify(acknowledgements).acknowledge("refund-payment");
+        verifyNoInteractions(localRefunds,localPayments);
+    }
+
     @Test
     void failureAfterCashCommitBeforeCoreDispatchKeepsDurableHandoffAndCallbackAcknowledgesIt()
             throws Exception {
