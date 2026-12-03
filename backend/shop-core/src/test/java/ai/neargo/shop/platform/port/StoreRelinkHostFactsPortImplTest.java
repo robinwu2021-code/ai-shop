@@ -20,7 +20,7 @@ class StoreRelinkHostFactsPortImplTest {
         jdbc = new JdbcTemplate(ds);
         jdbc.execute("CREATE TABLE ord_order(tenant_no VARCHAR(32), entity_no VARCHAR(64), store_no VARCHAR(64), order_no VARCHAR(64), status VARCHAR(24), deleted INT)");
         jdbc.execute("CREATE TABLE ord_sub_order(tenant_no VARCHAR(32), entity_no VARCHAR(64), store_no VARCHAR(64), order_no VARCHAR(64), sub_order_no VARCHAR(64), status VARCHAR(24), deleted INT)");
-        jdbc.execute("CREATE TABLE ord_offline_record(tenant_no VARCHAR(32), entity_no VARCHAR(64), store_no VARCHAR(64), status VARCHAR(24), deleted INT)");
+        jdbc.execute("CREATE TABLE ord_payment(tenant_no VARCHAR(32), entity_no VARCHAR(64), store_no VARCHAR(64), status VARCHAR(24), deleted INT)");
         jdbc.execute("CREATE TABLE ord_after_sale(tenant_no VARCHAR(32), entity_no VARCHAR(64), order_no VARCHAR(64), sub_order_no VARCHAR(64), status VARCHAR(24), deleted INT)");
         jdbc.execute("CREATE TABLE mch_entity_apply(tenant_no VARCHAR(32), entity_no VARCHAR(64), status VARCHAR(24), deleted INT)");
         for (String table : java.util.List.of("ord_checkout_operation", "ord_checkout_confirmation", "ord_ent_service_order", "ord_external_certificate_use", "pmt_apply", "ord_industry_order_source", "ord_channel_import", "ord_channel_admission_guard"))
@@ -43,7 +43,7 @@ class StoreRelinkHostFactsPortImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings={"ord_order", "ord_sub_order", "ord_offline_record"})
+    @ValueSource(strings={"ord_order", "ord_sub_order", "ord_payment"})
     void cancelledVoidedAndArchivedRowsStillCountAndTenantIsExplicit(String table) {
         // Table names are fixed test inputs, never API input.
         jdbc.update("INSERT INTO " + table + "(tenant_no,entity_no,store_no,status,deleted) VALUES('OTHER','M','S','VOID',1)");
@@ -53,7 +53,7 @@ class StoreRelinkHostFactsPortImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings={"ord_order", "ord_sub_order", "ord_offline_record"})
+    @ValueSource(strings={"ord_order", "ord_sub_order", "ord_payment"})
     void unattributableSourceEntityRowsCountButKnownSiblingAndOtherEntityDoNot(String table) {
         jdbc.update("INSERT INTO " + table + "(tenant_no,entity_no,store_no,status,deleted) VALUES('MAIN','M','SIBLING','DONE',0)");
         jdbc.update("INSERT INTO " + table + "(tenant_no,entity_no,store_no,status,deleted) VALUES('MAIN','OTHER',NULL,'DONE',0)");

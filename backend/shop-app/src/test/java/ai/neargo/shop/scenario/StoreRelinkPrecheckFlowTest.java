@@ -70,8 +70,8 @@ class StoreRelinkPrecheckFlowTest {
     @Test void currentPlatformApplicationAndVoidedOfflineHistoryAreBlockers() throws Exception {
         var f=fixture();var s=f.shop();String to=target(s);
         assertThat(f.submit(s,f.body("Pending platform")).path("code").asInt()).isZero();
-        jdbc.update("INSERT INTO ord_offline_record(record_no,entity_no,store_no,amount_minor,currency,method,received_at,status,recorded_by,idem_key_hash,request_hash,created_at,updated_at,deleted) VALUES(?,?,?,1,'CNY','CASH',CURRENT_TIMESTAMP,'VOID','LOCAL',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,1)",
-                "R"+UUID.randomUUID().toString().replace("-",""),s.entity(),s.store(),"0".repeat(64),"1".repeat(64));
+        jdbc.update("INSERT INTO ord_payment(record_no,source,entity_no,store_no,amount_minor,currency,status,deleted) VALUES(?,'OFFLINE',?,?,1,'CNY','CANCELLED',1)",
+                "R"+UUID.randomUUID().toString().replace("-","").substring(0,31),s.entity(),s.store());
         assertThat(check(s,to).path("data").path("blockers").toString()).contains("HAS_TRADES","APPLY_PENDING");
     }
     @Test void mismatchedSelectedStoreCannotReadAnotherStoresDiagnostics() throws Exception {

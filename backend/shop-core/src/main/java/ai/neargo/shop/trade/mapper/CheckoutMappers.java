@@ -108,9 +108,12 @@ public final class CheckoutMappers {
      */
     public interface LineMapper extends BaseMapper<OrdCheckoutLine> {
         @Select(
-                "SELECT 'CASH' AS kind,execution_no AS referenceNo,status,resource_status AS"
-                    + " resourceStatus FROM ord_refund_execution WHERE tenant_no='MAIN' AND"
-                    + " sub_order_no=#{no} AND deleted=0 UNION ALL SELECT"
+                // 现金退款执行只在设计表 ord_refund_obligation（kind=CASH）：状态是 state 列，
+                // 资源进度在日志写的紧凑 JSON result_json 里（CanonicalRefundExecutionJournal.Progress）
+                "SELECT 'CASH' AS kind,execution_no AS referenceNo,state AS status,CASE WHEN result_json"
+                    + " LIKE '%\"resourceStatus\":\"DONE\"%' THEN 'DONE' END AS resourceStatus"
+                    + " FROM ord_refund_obligation WHERE tenant_no='MAIN' AND kind='CASH' AND"
+                    + " execution_no LIKE 'RF-%' AND sub_order_no=#{no} AND deleted=0 UNION ALL SELECT"
                     + " 'POINTS',after_sale_no,state,NULL FROM ord_points_refund_execution WHERE"
                     + " tenant_no='MAIN' AND sub_order_no=#{no} AND deleted=0 ORDER BY"
                     + " kind,referenceNo")

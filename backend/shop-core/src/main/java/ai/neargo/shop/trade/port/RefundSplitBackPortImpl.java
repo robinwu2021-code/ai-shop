@@ -10,7 +10,7 @@ import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.service.AfterSaleService;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
-import ai.neargo.shop.trade.order.mapper.RefundExecutionMapper;
+import ai.neargo.shop.trade.order.refund.service.CanonicalRefundExecutionJournal;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
@@ -38,11 +38,11 @@ public class RefundSplitBackPortImpl implements RefundSplitBackPort {
     private final MerchantQueryPort merchantPort;
     private final UserQueryPort userPort;
     private final ObjectMapper json;
-    private final RefundExecutionMapper executions;
+    private final CanonicalRefundExecutionJournal executions;
 
     public RefundSplitBackPortImpl(AfterSaleMapper afterSaleMapper, OrderStatusLogMapper statusLogMapper,
                                    AfterSaleService afterSaleService, MerchantQueryPort merchantPort,
-                                   UserQueryPort userPort, ObjectMapper json, RefundExecutionMapper executions) {
+                                   UserQueryPort userPort, ObjectMapper json, CanonicalRefundExecutionJournal executions) {
         this.afterSaleMapper = afterSaleMapper;
         this.statusLogMapper = statusLogMapper;
         this.afterSaleService = afterSaleService;
@@ -59,8 +59,9 @@ public class RefundSplitBackPortImpl implements RefundSplitBackPort {
         List<OrdAfterSale> rows = afterSaleMapper.selectList(Wrappers.<OrdAfterSale>lambdaQuery()
                 .eq(OrdAfterSale::getStatus, OrdAfterSale.REFUNDING)
                 .and(w -> w.isNotNull(OrdAfterSale::getLiability).or().inSql(OrdAfterSale::getAfterSaleNo,
-                        "SELECT after_sale_no FROM ord_refund_execution WHERE deleted=0 AND tenant_no='MAIN'"
-                        + " AND phase='REVERSAL' AND error_code='REVERSE_UNCONFIRMED' AND status<>'SUCCEEDED'"))
+                        "SELECT after_sale_no FROM ord_refund_obligation WHERE deleted=0 AND tenant_no='MAIN'"
+                        + " AND kind='CASH' AND execution_no LIKE 'RF-%' AND error_code='REVERSE_UNCONFIRMED'"
+                        + " AND state<>'SUCCEEDED' AND result_json LIKE '%\"phase\":\"REVERSAL\"%'"))
                 .and(w -> w.isNull(OrdAfterSale::getSplitReversed)
                         .or().eq(OrdAfterSale::getSplitReversed, false))
                 .orderByAsc(OrdAfterSale::getId));
@@ -85,9 +86,11 @@ public class RefundSplitBackPortImpl implements RefundSplitBackPort {
         Map<String, MerchantQueryPort.MerchantBrief> merchants = merchantPort.findAll(merchantNos);
 
         Set<String> numbers = rows.stream().map(OrdAfterSale::getAfterSaleNo).collect(Collectors.toSet());
-        Map<String, OrdRefundExecution> progress = executions.selectList(Wrappers.<OrdRefundExecution>lambdaQuery()
-                .in(OrdRefundExecution::getAfterSaleNo, numbers)).stream()
-                .collect(Collectors.toMap(OrdRefundExecution::getAfterSaleNo, e -> e));
+        Map<String, OrdRefundExecution> progress = new java.util.HashMap<>();
+        for (String no : numbers) {
+            var execution = executions.read("RF-" + no, false);
+            if (execution != null) progress.put(no, execution);
+        }
         return rows.stream().map(as -> new PendingBack(
                 as.getAfterSaleNo(), as.getSubOrderNo(), as.getOrderNo(),
                 as.getEntityNo(),

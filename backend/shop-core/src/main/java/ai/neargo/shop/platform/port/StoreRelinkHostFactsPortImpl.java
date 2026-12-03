@@ -29,7 +29,7 @@ public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
               WHERE s.tenant_no=:tenant AND
                 (s.store_no=:store OR (s.entity_no=:entity AND (s.store_no IS NULL OR s.store_no='')))
               UNION ALL
-              SELECT 1 FROM ord_offline_record r
+              SELECT 1 FROM ord_payment r
               WHERE r.tenant_no=:tenant AND
                 (r.store_no=:store OR (r.entity_no=:entity AND (r.store_no IS NULL OR r.store_no='')))
               UNION ALL
