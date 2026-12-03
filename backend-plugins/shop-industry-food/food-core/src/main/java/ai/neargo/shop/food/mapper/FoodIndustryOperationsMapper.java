@@ -32,6 +32,18 @@ public class FoodIndustryOperationsMapper {
     }
 
 
+    /** 订位、排队作为服务交接与工单的来源（ADR-068 修订二：两张都在行业库）。只读，不跨库加锁。 */
+    public List<FoodBusinessOperationRow> sourceEvidence(String kind, String entity, String store, String sourceNo) {
+        String sql = switch (kind) {
+            case "RESERVATION" -> "SELECT * FROM fnb_reservation WHERE tenant_no='MAIN' AND deleted=0"
+                    + " AND entity_no=? AND store_no=? AND reservation_no=?";
+            case "QUEUE" -> "SELECT * FROM fnb_queue_ticket WHERE tenant_no='MAIN' AND deleted=0"
+                    + " AND entity_no=? AND store_no=? AND ticket_no=?";
+            default -> throw new IllegalArgumentException("Unsupported industry source");
+        };
+        return rows(db.queryForList(sql, entity, store, sourceNo));
+    }
+
     public int checkCollaborationUpdateTable(String actor, String e, String store, String tableNo) {
         return db.update(
                 "UPDATE fnb_table SET version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"

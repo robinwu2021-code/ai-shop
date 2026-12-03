@@ -14,8 +14,11 @@ import ai.neargo.shop.food.dto.SetStatusTableReq;
 import ai.neargo.shop.food.dto.TableAreaResultVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
+import ai.neargo.shop.food.entity.FnbTable;
+import ai.neargo.shop.food.policy.TableOccupancyPolicy;
 import ai.neargo.shop.food.service.TableService;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -48,7 +51,7 @@ class TableConfigurationTest extends FoodWriteGuardFixture {
                 + "code VARCHAR(32)"+binary+",name VARCHAR(64),sort_no INT,status VARCHAR(16),UNIQUE(store_no,code))");
         f.sql().execute("CREATE TABLE fnb_table ("+common+"table_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),"
                 + "area_no VARCHAR(32),code VARCHAR(32)"+binary+",name VARCHAR(64),capacity INT,sort_no INT,"
-                + "resource_no VARCHAR(32),status VARCHAR(16),turnover_state VARCHAR(16),UNIQUE(store_no,code))");
+                + "resource_no VARCHAR(32),status VARCHAR(16),turnover_state VARCHAR(10),UNIQUE(store_no,code))");
         f.sql().execute("CREATE TABLE fnb_table_occupancy ("+common+"occupancy_no VARCHAR(32),table_no VARCHAR(32),"
                 + "ended_at DATETIME(3))");
         f.sql().update("INSERT INTO fnb_table_area(entity_no,store_no,area_no,code,name,sort_no,status) VALUES"
@@ -99,6 +102,21 @@ class TableConfigurationTest extends FoodWriteGuardFixture {
             var expected=List.of(a.tableNo(),b.tableNo()).stream().sorted().toList();
             assertThat(s.listTables("E","A",null).records()).extracting(TableVO::tableNo)
                     .containsExactlyElementsOf(expected);
+        });
+    }
+    /** 待清台用设计短值 TO_CLEAN（零售域状态短值换值表；行业库列宽 varchar(10)）。 */
+    @Test void toCleanIsTheShortTurnoverStateAndBlocksSeating() {
+        run(c -> {
+            var f=fixture(c);var s=c.getBean(TableService.class);var t=create(s,"T1");
+            f.sql().update("UPDATE fnb_table SET turnover_state=? WHERE table_no=?",FnbTable.TO_CLEAN,t.tableNo());
+            assertThat(s.listTables("E","A",new ListTablesQuery(1,20,null,null,"TO_CLEAN",null)).records())
+                    .extracting(TableVO::tableNo).containsExactly(t.tableNo());
+            code(() -> s.listTables("E","A",new ListTablesQuery(1,20,null,null,"NEEDS_CLEANING",null)),
+                    ErrorCode.BAD_REQUEST);
+            var table=new FnbTable();table.setCapacity(4);table.setTableNo(t.tableNo());
+            table.setTurnoverState(FnbTable.TO_CLEAN);
+            code(() -> TableOccupancyPolicy.allocate(List.of(table),Map.of(t.tableNo(),List.of()),2,"EXCLUSIVE",null),
+                    ErrorCode.CONFLICT);
         });
     }
     @Test void keywordIsLiteral() {

@@ -11,7 +11,8 @@ import lombok.Setter;
 @TableName("fnb_table")
 public class FnbTable extends BaseEntity {
     /** 状态取值（零售域状态短值换值表）：只在这里写字面量，别处引用本常量。 */
-    public static final String NEEDS_CLEANING = "NEEDS_CLEANING";
+    /** 待清台：设计短值（行业库 turnover_state 为 varchar(10)），旧写法 NEEDS_CLEANING 不再使用。 */
+    public static final String TO_CLEAN = "TO_CLEAN";
     private String entityNo;
     private String tableNo;
     private String storeNo;

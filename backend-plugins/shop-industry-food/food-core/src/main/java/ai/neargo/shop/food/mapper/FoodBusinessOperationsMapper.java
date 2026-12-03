@@ -38,14 +38,7 @@ public class FoodBusinessOperationsMapper {
                 table = "fnb_order_batch";
                 column = "batch_no";
             }
-            case "RESERVATION" -> {
-                table = "fnb_reservation";
-                column = "reservation_no";
-            }
-            case "QUEUE" -> {
-                table = "fnb_queue_ticket";
-                column = "ticket_no";
-            }
+            // 订位、排队在行业库（ADR-068 修订二），见 FoodIndustryOperationsMapper#sourceEvidence。
             case "PREORDER" -> {
                 table = "fnb_reservation_preorder";
                 column = "preorder_no";

@@ -11,5 +11,5 @@ public record ListTablesQuery(
         @Min(1) @Max(100) Integer size,
         @Size(max=32) String areaNo,
         @Pattern(regexp="ACTIVE|DISABLED") String status,
-        @Pattern(regexp="IDLE|IN_USE|NEEDS_CLEANING") String turnoverState,
+        @Pattern(regexp="IDLE|IN_USE|TO_CLEAN") String turnoverState,
         @Size(max=64) String keyword) {}

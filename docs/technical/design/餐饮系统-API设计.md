@@ -768,7 +768,7 @@
 | ai.neargo.shop.food.dto.ListRecipesQuery | ListRecipesQuery | @Min(1) @JsonDeserialize(using=PageDeserializer.class) Integer page<br>@Min(1) @Max(100) @JsonDeserialize(using=PageDeserializer.class) Integer size<br>@Size(max=32) @JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String skuNo<br>@Pattern(regexp="DRAFT\|ACTIVE\|DISABLED") @JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String status |
 | ai.neargo.shop.food.dto.ListReservationsQuery | ListReservationsQuery | @Min(1) Integer page<br>@Min(1) @Max(100) Integer size<br>@NotNull Instant from<br>@NotNull Instant to<br>String status |
 | ai.neargo.shop.food.dto.ListTableAreasQuery | ListTableAreasQuery | @Min(1) Integer page<br>@Min(1) @Max(100) Integer size<br>@Pattern(regexp="ACTIVE\|DISABLED") String status |
-| ai.neargo.shop.food.dto.ListTablesQuery | ListTablesQuery | @Min(1) Integer page<br>@Min(1) @Max(100) Integer size<br>@Size(max=32) String areaNo<br>@Pattern(regexp="ACTIVE\|DISABLED") String status<br>@Pattern(regexp="IDLE\|IN_USE\|NEEDS_CLEANING") String turnoverState<br>@Size(max=64) String keyword |
+| ai.neargo.shop.food.dto.ListTablesQuery | ListTablesQuery | @Min(1) Integer page<br>@Min(1) @Max(100) Integer size<br>@Size(max=32) String areaNo<br>@Pattern(regexp="ACTIVE\|DISABLED") String status<br>@Pattern(regexp="IDLE\|IN_USE\|TO_CLEAN") String turnoverState<br>@Size(max=64) String keyword |
 | ai.neargo.shop.food.dto.MeasurementPolicy | MeasurementPolicy | String unit<br>String mode<br>Integer scale<br>BigDecimal allowedDeviation |
 | ai.neargo.shop.food.dto.MenuCategoryInput | MenuCategoryInput | @JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String categoryNo<br>@JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String name<br>@JsonDeserialize(using=MenuDefinitionPolicy.IntegerDeserializer.class) Integer sortNo<br>List<MenuItemInput> items |
 | ai.neargo.shop.food.dto.MenuChannelBindingVO | MenuChannelBindingVO | @JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String bindingNo<br>@JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String menuNo<br>@JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String storeNo<br>@JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String provider<br>@JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String channelAccountRef<br>@JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String externalStoreRef<br>@JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String status<br>@NotNull @JsonDeserialize(using=CatalogRevisionDeserializer.class) Long version |
@@ -1936,7 +1936,7 @@
 | capacity | int32 | 是 | 容量 |
 | sortNo | int32 | 是 | 排序 |
 | status | string | 是 | ACTIVE或DISABLED |
-| turnoverState | string | 是 | IDLE或IN_USE或NEEDS_CLEANING |
+| turnoverState | string | 是 | IDLE或IN_USE或TO_CLEAN |
 | resourceNo | string | 否 | 共享资源引用，绑定写入待权威合同 |
 | version | int64 | 是 | 版本 |
 

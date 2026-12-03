@@ -394,4 +394,44 @@ public class FoodBusinessOperationsPersistenceTest {
                                 .resolutionHash())
                 .isNotBlank();
     }
+
+    /** 订位、排队在行业库（ADR-068 修订二）；交易库里没有这两张表时，溯源也必须读得到。 */
+    @Test
+    void reservationAndQueueEvidenceIsReadFromTheIndustryDatabase() {
+        var industry =
+                new DriverManagerDataSource(
+                        "jdbc:h2:mem:ind_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1",
+                        "sa",
+                        "");
+        IndustrySchema.create(industry, "fnb_reservation", "fnb_queue_ticket", "ind_assignment");
+        var rows = new JdbcTemplate(industry);
+        var at = Timestamp.valueOf(LocalDateTime.of(2026, 10, 25, 12, 0));
+        rows.update(
+                "INSERT INTO fnb_reservation (entity_no,reservation_no,store_no,contact_ref,party_size,"
+                        + "start_at,end_at,status) VALUES ('E','R1','S','C',2,?,?,'CONFIRMED')",
+                at,
+                at);
+        rows.update(
+                "INSERT INTO fnb_queue_ticket (tenant_no,entity_no,ticket_no,store_no,business_date,party_size,status)"
+                        + " VALUES ('MAIN','E','Q1','S',DATE '2026-10-24',2,'SEATED')");
+        var split =
+                new BusinessOperationsServiceImpl(
+                        new FoodBusinessOperationsMapper(db.getDataSource()),
+                        new FoodIndustryOperationsMapper(industry),
+                        new DataSourceTransactionManager(db.getDataSource()),
+                        new DataSourceTransactionManager(industry),
+                        mock(RequestIdempotencyPort.class),
+                        JsonMapper.builder().build(),
+                        mock(DiningOrderService.class),
+                        mock(DiningReturnService.class),
+                        mock(QueueService.class));
+
+        var reservation = split.evidence("E", "S", new Source("RESERVATION", "R1"));
+        var queue = split.evidence("E", "S", new Source("QUEUE", "Q1"));
+
+        assertThat(reservation.status()).isEqualTo("CONFIRMED");
+        assertThat(reservation.terminal()).isFalse();
+        assertThat(queue.status()).isEqualTo("SEATED");
+        assertThat(queue.terminal()).isTrue();
+    }
 }

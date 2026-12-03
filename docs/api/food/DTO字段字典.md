@@ -2797,7 +2797,7 @@
 | <code>@Min(1) @Max(100) Integer size</code> |
 | <code>@Size(max=32) String areaNo</code> |
 | <code>@Pattern(regexp="ACTIVE&#124;DISABLED") String status</code> |
-| <code>@Pattern(regexp="IDLE&#124;IN_USE&#124;NEEDS_CLEANING") String turnoverState</code> |
+| <code>@Pattern(regexp="IDLE&#124;IN_USE&#124;TO_CLEAN") String turnoverState</code> |
 | <code>@Size(max=64) String keyword</code> |
 
 ## ai.neargo.shop.food.dto.MeasurementPolicy

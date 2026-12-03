@@ -77,7 +77,10 @@ public class BusinessOperationsServiceImpl implements BusinessOperationsService 
         return tx.execute(t -> evidence(e, s, source, false));
     }
 
-    /** 加锁只用于交易事务里的工单（来源与工单同在交易句柄）；交接不跨库加锁。 */
+    /** 订位、排队在行业库（ADR-068 修订二），其余来源在交易库。 */
+    private static final Set<String> INDUSTRY_SOURCES = Set.of("RESERVATION", "QUEUE");
+
+    /** 加锁只用于交易事务里的工单、且来源在交易句柄上；行业库来源与交接都不跨库加锁。 */
     private Evidence evidence(String e, String s, Source source, boolean lock) {
         if (source == null) bad();
         valid(source.kind(), source.sourceNo());
@@ -100,7 +103,9 @@ public class BusinessOperationsServiceImpl implements BusinessOperationsService 
             }
             default -> throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        var row = one(mapper.sourceEvidence(source.kind(), e, s, source.sourceNo(), lock));
+        var row = one(INDUSTRY_SOURCES.contains(source.kind())
+                ? industry.sourceEvidence(source.kind(), e, s, source.sourceNo())
+                : mapper.sourceEvidence(source.kind(), e, s, source.sourceNo(), lock));
         var owners =
                 industry.businessOperationsSelectServiceResponsibility(
                         e, s, source.kind(), source.sourceNo());
@@ -119,7 +124,7 @@ public class BusinessOperationsServiceImpl implements BusinessOperationsService 
 
     // 服务交接是行业库的事实（ADR-068）：交接、交接明细、服务责任在行业事务里写，不用永久命令回执，
     // 交接单号由请求键派生、在行业表上唯一，重放时按单号查回（TDD-餐饮域迁移新库 §8-Q1）。
-    // 来源（账单、批次、订位、排队、预点单）在交易库，只读一次、按来源摘要比对，不跨库加锁。
+    // 来源（账单、批次、预点单在交易库，订位、排队在行业库）只读一次、按来源摘要比对，不跨库加锁。
     @Override
     public HandoverVO propose(String e, String s, String a, HandoverReq req, String key) {
         valid(e, s, a, key);
