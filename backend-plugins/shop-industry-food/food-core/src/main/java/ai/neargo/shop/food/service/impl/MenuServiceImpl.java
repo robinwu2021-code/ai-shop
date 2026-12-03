@@ -538,8 +538,8 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
     }
 
     private void timezone(String entity, String store, String timezone) {
-        // 菜单（交易库）同样拿门店策略行当锁并核对时区；绑定前处理同 TDD §8-Q3。
-        var policy = policies.lockCurrent(entity, store);
+        // 菜单（主库事务）只读门店策略核对时区，不锁行业库的策略行（TDD-餐饮域迁移新库 §8-Q3 方案 A）。
+        var policy = policies.current(entity, store);
         if (policy == null || !timezone.equals(policy.getTimezone())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }

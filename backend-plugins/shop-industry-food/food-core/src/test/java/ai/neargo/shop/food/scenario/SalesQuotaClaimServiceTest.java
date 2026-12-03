@@ -16,13 +16,10 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -165,55 +162,30 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
         }
     }
 
+    /**
+     * Q3 方案 A（TDD-餐饮域迁移新库 §8）：预占不再锁门店策略行，行业事务锁着它也不等；
+     * 与预占同时设的估清不计入这一单（等同于估清之前下的单），之后的预占照常被估清挡住。
+     */
     @Test
     @EnabledIfEnvironmentVariable(named = "FOOD_TEST_DISPOSABLE", matches = "true")
-    void nativeStoreLockMakesConcurrentNewStopVisibleBeforeAdmission() {
+    void admissionDoesNotWaitForTheStorePolicyLockAndLaterAdmissionsSeeANewStop() {
         run(c -> {
-            AtomicReference<Thread> thread = new AtomicReference<>();
             try (var workers = Executors.newSingleThreadExecutor(); var connection = c.fixture.source().getConnection()) {
                 connection.setAutoCommit(false);
                 try (var statement = connection.prepareStatement("SELECT id FROM ind_store_policy WHERE entity_no='E' AND store_no='A' ORDER BY policy_no FOR UPDATE"); var rows = statement.executeQuery()) {
                     assertThat(rows.next()).isTrue();
                 }
-                var pending = workers.submit(() -> {
-                    thread.set(Thread.currentThread());
-                    try { reserve(c, "B", "1"); return true; }
-                    catch (BizException conflict) {
-                        assertThat(conflict.errorCode()).isEqualTo(ErrorCode.CONFLICT);
-                        return false;
-                    }
-                });
-                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-                long observedSince = 0;
-                boolean blocked = false;
-                while (System.nanoTime() < until) {
-                    if (waitingOnStore(thread.get())) {
-                        if (observedSince == 0) observedSince = System.nanoTime();
-                        if (System.nanoTime() - observedSince >= TimeUnit.MILLISECONDS.toNanos(100)) {
-                            blocked = true;
-                            break;
-                        }
-                    } else observedSince = 0;
-                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
-                }
-                assertThat(blocked).isTrue();
+                assertThat(workers.submit(() -> { reserve(c, "B", "1"); return true; }).get(5, TimeUnit.SECONDS)).isTrue();
                 try (var statement = connection.prepareStatement("INSERT INTO fnb_sales_restriction(entity_no,"
                         + "restriction_no,store_no,sku_no,mode,reserved_qty,consumed_qty,starts_at,status,reason) "
                         + "VALUES('E','NEW_STOP','A','SKU','SOLD_OUT',0,0,'2026-01-01 00:00:00','ACTIVE','test')")) {
                     statement.executeUpdate();
                 }
                 connection.commit();
-                assertThat(pending.get(20, TimeUnit.SECONDS)).isFalse();
             } catch (Exception failure) { throw new IllegalStateException(failure); }
+            assertThatThrownBy(() -> reserve(c, "C", "1")).isInstanceOfSatisfying(BizException.class,
+                    conflict -> assertThat(conflict.errorCode()).isEqualTo(ErrorCode.CONFLICT));
             assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_sales_quota_claim", Integer.class)).isZero();
         });
-    }
-    private boolean waitingOnStore(Thread thread) {
-        if (thread == null) return false;
-        StackTraceElement[] stack = thread.getStackTrace();
-        return Arrays.stream(stack).anyMatch(frame -> frame.getClassName().endsWith(".SalesQuotaClaimServiceImpl")
-                && frame.getMethodName().equals("lockStore"))
-                && Arrays.stream(stack).anyMatch(frame -> frame.getClassName().startsWith("com.mysql.")
-                || frame.getClassName().startsWith("org.mariadb."));
     }
 }

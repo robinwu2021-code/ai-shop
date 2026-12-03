@@ -38,7 +38,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * Sales admission only. The caller freezes the batch and these references in this same FOOD transaction.
- * Store-policy locks serialize rule creation, then ordered restriction locks serialize every quota counter.
+ * Ordered restriction locks serialize every quota counter; the industry store policy is read, not locked (TDD §8-Q3 A).
  */
 @Transactional(transactionManager = "transactionManager", propagation = Propagation.MANDATORY)
 public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
@@ -65,7 +65,7 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
         Map<String, BigDecimal> requested = quantities(sources);
         return DataScopeContext.executeWithoutScope(() -> {
             LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-            FnbStorePolicy policy = lockStore(entity, store, now);
+            FnbStorePolicy policy = storePolicy(entity, store, now);
             List<FnbSalesRestriction> locked = lockRestrictions(entity, store);
             Map<String, FnbSalesRestriction> byNo = locked.stream().collect(Collectors.toMap(
                     FnbSalesRestriction::getRestrictionNo, Function.identity()));
@@ -123,7 +123,7 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
     private List<SalesQuotaClaimVO> transition(String entity, String store, String batch, String target) {
         context(entity, store, batch);
         return DataScopeContext.executeWithoutScope(() -> {
-            lockStore(entity, store, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+            storePolicy(entity, store, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
             Map<String, FnbSalesRestriction> original = lockRestrictions(entity, store).stream()
                     .collect(Collectors.toMap(FnbSalesRestriction::getRestrictionNo, Function.identity()));
             List<FnbSalesQuotaClaim> rows = lockClaims(entity, batch);
@@ -154,10 +154,10 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
         });
     }
 
-    private FnbStorePolicy lockStore(String entity, String store, LocalDateTime now) {
-        // 订单域（交易库）在用门店策略行当「同一门店订单操作串行」的锁。未绑行业库时与原来一致；
-        // 行业库单独绑定后这把锁跨库失效，绑定前须换成交易库的门店锁（TDD §8-Q3）。
-        var policy = policies.lockCurrent(entity, store);
+    private FnbStorePolicy storePolicy(String entity, String store, LocalDateTime now) {
+        // 门店策略在行业库，订单侧（主库事务）只读不锁（TDD-餐饮域迁移新库 §8-Q3 方案 A）：
+        // 限量靠限售规则行与认领行的锁串行，策略按读到的版本落地。
+        var policy = policies.current(entity, store);
         if (policy == null) throw conflict();
         return policy;
     }

@@ -555,10 +555,10 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
 
 - **Q2 桌台的并发锁放哪。** ✅ 2026-11-27 用户定：订单域与业务域分开，占台、换台记录、订位、时段与容量随桌台归行业库，跨域用补偿（ADR-068 修订二，§2.7）。
 
-- **Q3 订单域的门店锁。** 下单（`DiningOrderServiceImpl`）、限量认领（`SalesQuotaClaimServiceImpl`）、限售规则（`SalesRestrictionServiceImpl`）在交易事务里锁门店策略行做同店串行；策略行已在行业库，行业句柄单独绑库后这把锁不在交易事务里，串行失效。
+- **Q3 订单域的门店锁。** ✅ 2026-12-03 用户定 **A**，已实现（见下面「实现」）。原问题：下单（`DiningOrderServiceImpl`）、限量认领（`SalesQuotaClaimServiceImpl`）、限售规则（`SalesRestrictionServiceImpl`）在交易事务里锁门店策略行做同店串行；策略行已在行业库，行业句柄单独绑库后这把锁不在交易事务里，串行失效。
   现按原样改为 `lockCurrent`（未绑定时同库照常生效）。**行业句柄生产绑定前**须换成交易库内的锁（例如营业日行或限售规则行本身），待定。
 
-  **方案（2026-12-03，待用户定）**
+  **方案（2026-12-03，用户定 A）**
 
   *什么时候会坏。* F-0 之后订单侧事务在主库句柄上（不是交易句柄），所以切交易句柄不影响这把锁；**只有行业句柄与主库分库时才失效**。81 已把行业句柄绑到 `industry81`（美业用），餐饮在 81 打开之前必须先改。
 
@@ -580,6 +580,8 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
   - 不采用：营业日行（下单不以营业日为前提，没有这行就得在下单路径里建，混了语义）；MySQL 命名锁 `GET_LOCK`（锁在连接上、不随事务回滚释放，连接池里容易漏放）。
 
   *采用 A 时的工作量。* 4 个服务各删一处 `lockCurrent`、加一处版本核对；测试在 `FoodCrossDomainDatabaseTest`（行业库分库）上补两条：两张单抢同一限量只成一张、改策略后旧版本冻结的绑定被拒。约半天。
+
+  *实现（2026-12-03）。* `SalesQuotaClaimServiceImpl`、`SalesRestrictionServiceImpl`、`DiningOrderServiceImpl`、`MenuServiceImpl` 的 `lockCurrent` 换成不加锁的 `current`（下单绑定原有的冻结版本核对保留）；营业日、排队两处仍在行业事务里锁。守卫 `FoodStorePolicyLockGuardTest`（`lockCurrent` 只准出现在行业侧两处）；`FoodCrossDomainDatabaseTest#orderSideQuotaTransitionDoesNotWaitForTheIndustryStorePolicyLock`（行业库分库、策略行被锁时，主库事务里的限量释放不等）；`SalesQuotaClaimServiceTest` 原「门店锁让并发估清先于预占可见」改为 A 的语义：预占不等锁，估清对之后的预占生效。
 
 - **Q4 服务事件并入厨显事件的方式。** ✅ 2026-11-28 用户定：先统一设备出口（§2.8）。屏改为拉当前状态，厨显事件不再做推送流，改名 `fnb_kitchen_event` 作厨房动作事实表，服务事件并入（下面三种都不采用）。原问题：现状一个厨房动作产出两行：`fnb_service_event`（事实：任务、数量、损耗、库存凭据、寄存快照，按 `operation_key` 防重）＋ 发件箱 `DiningServiceEvent` → `DiningKdsEventConsumer` → `fnb_kds_event` 的 `KITCHEN_ACTION`（推送：门店内序号、推送内容，厨显按序号拉）。`fnb_kds_event` 在 .61 已按推送流建（序号、来源、内容非空且序号唯一）。
   ① 一行两用：厨房动作在行业事务里直接写 `fnb_kds_event`（事实列＋取门店序号＋推送内容），消费者不再为 `KITCHEN_ACTION` 追加；少一张表、少一次经发件箱的转手，顺带了结「出品事件发件箱待改」。代价：厨房动作要锁门店游标取序号（同店厨房动作串行），推送内容在写事实时定格。

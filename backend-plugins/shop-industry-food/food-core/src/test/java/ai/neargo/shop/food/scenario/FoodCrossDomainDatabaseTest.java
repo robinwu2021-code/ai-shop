@@ -456,6 +456,34 @@ class FoodCrossDomainDatabaseTest {
      * 释放已消耗容量挂在提交后，那一步没跑到时容量一直算已消耗。补做扫描按订单域批次状态释放；
      * 已过下达时刻的（出品窗口已用掉）、批次还活着的不动。
      */
+    /**
+     * Q3 方案 A：订单侧（主库事务）不再锁行业库的门店策略行。行业库分库后那把锁跨库、本来就串不住，
+     * 还会让订单侧去等行业事务；改为只靠限售规则行与认领行的锁。
+     */
+    @Test
+    void orderSideQuotaTransitionDoesNotWaitForTheIndustryStorePolicyLock() throws Exception {
+        runner().run(c -> {
+            store(c);
+            var mainTx = new TransactionTemplate(c.getBean("transactionManager", PlatformTransactionManager.class));
+            var quotas = c.getBean(ai.neargo.shop.food.service.SalesQuotaClaimService.class);
+            try (var holder = new DriverManagerDataSource(base + industry, user, password).getConnection()) {
+                holder.setAutoCommit(false);
+                try (var lock = holder.prepareStatement(
+                        "SELECT id FROM ind_store_policy WHERE entity_no='E' AND store_no='A' FOR UPDATE")) {
+                    assertThat(lock.executeQuery().next()).isTrue();
+                }
+                var pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+                try {
+                    var released = pool.submit(() -> mainTx.execute(t -> quotas.release("E", "A", "BATCH-Q3")));
+                    assertThat(released.get(5, java.util.concurrent.TimeUnit.SECONDS)).isEmpty();
+                } finally {
+                    holder.rollback();
+                    pool.shutdownNow();
+                }
+            }
+        });
+    }
+
     @Test
     void cancelledBatchRecoveryReleasesConsumedCapacityBeforeDispatch() {
         runner().run(c -> {

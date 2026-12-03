@@ -547,7 +547,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 () ->
                         write.execute(
                                 tx -> {
-                                    lockStore(entity, store);
+                                    storePolicy(entity, store);
                                     cart(store, original.getCartNo(), true);
                                     var batch = reload(original);
                                     var prior = cancellation(batch);
@@ -713,7 +713,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                     () ->
                             write.execute(
                                     tx -> {
-                                        lockStore(original.getEntityNo(), original.getStoreNo());
+                                        storePolicy(original.getEntityNo(), original.getStoreNo());
                                         cart(original.getStoreNo(), original.getCartNo(), true);
                                         var locked = reload(original);
                                         if (!FnbReturn.CANCEL_PENDING.equals(locked.getStatus()))
@@ -1003,7 +1003,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                             () ->
                                     write.execute(
                                             tx -> {
-                                                lockStore(entity, store);
+                                                storePolicy(entity, store);
                                                 cart(store, original.getCartNo(), true);
                                                 FnbOrderBatch locked = reload(original);
                                                 if (binding(locked) != null) throw conflict();
@@ -1060,7 +1060,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             String realm,
             Frozen frozen) {
         if (ownershipWrites != null) ownershipWrites.lockAndCheck("MAIN", original.getEntityNo(), original.getStoreNo());
-        var currentPolicy = lockStore(original.getEntityNo(), original.getStoreNo());
+        var currentPolicy = storePolicy(original.getEntityNo(), original.getStoreNo());
         if (original.getCheckNo() != null && checkGuard != null)
             checkGuard.assertMutable(
                     original.getEntityNo(), original.getStoreNo(), original.getCheckNo());
@@ -1141,7 +1141,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 () ->
                         write.execute(
                                 tx -> {
-                                    lockStore(original.getEntityNo(), original.getStoreNo());
+                                    storePolicy(original.getEntityNo(), original.getStoreNo());
                                     if ("MERCHANT".equals(original.getActorRealm())
                                             && "DINE_IN".equals(original.getFulfillment())
                                             && binding(reload(original)) == null) {
@@ -1623,10 +1623,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         return row;
     }
 
-    private FnbStorePolicy lockStore(String entity, String store) {
-        // 订单域（交易库）在用门店策略行当「同一门店订单操作串行」的锁。未绑行业库时与原来一致；
-        // 行业库单独绑定后这把锁跨库失效，绑定前须换成交易库的门店锁（TDD §8-Q3）。
-        var policy = policyRows.lockCurrent(entity, store);
+    private FnbStorePolicy storePolicy(String entity, String store) {
+        // 门店策略在行业库，订单侧（主库事务）只读不锁（TDD-餐饮域迁移新库 §8-Q3 方案 A）：
+        // 限量靠限售规则行与认领行的锁串行，策略按读到的版本落地。
+        var policy = policyRows.current(entity, store);
         if (policy == null) throw conflict();
         return policy;
     }

@@ -40,7 +40,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-/** Serializes local restrictions on the store policy row without writing physical inventory or quota claims. */
+/** Manages local restrictions on their own rows (the industry store policy is only read, TDD §8-Q3 A); no physical inventory or quota claims. */
 public class SalesRestrictionServiceImpl implements SalesRestrictionService {
     private final SalesRestrictionMapper rows;
     private final StorePolicyMapper policies;
@@ -83,7 +83,7 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
         try {
             return DataScopeContext.executeWithoutScope(() -> write.execute(tx ->
                     idem.execute(key, scope, actor, hash, SalesRestrictionVO.class, () -> {
-                        var policy = lockStore(entity, store);
+                        var policy = storePolicy(entity, store);
                         var now = now();
                         if ("CLEAR".equals(req.mode())) {
                             var row = rows.selectOne(Wrappers.<FnbSalesRestriction>lambdaQuery()
@@ -224,10 +224,10 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
             return new SalesRestrictionEvaluationVO(blocked, remaining, false, now.toInstant(ZoneOffset.UTC), selected);
         }));
     }
-    private FnbStorePolicy lockStore(String entity, String store) {
-        // 订单域（交易库）在用门店策略行当「同一门店订单操作串行」的锁。未绑行业库时与原来一致；
-        // 行业库单独绑定后这把锁跨库失效，绑定前须换成交易库的门店锁（TDD §8-Q3）。
-        var policy = policies.lockCurrent(entity, store);
+    private FnbStorePolicy storePolicy(String entity, String store) {
+        // 门店策略在行业库，订单侧（主库事务）只读不锁（TDD-餐饮域迁移新库 §8-Q3 方案 A）：
+        // 限量靠限售规则行与认领行的锁串行，策略按读到的版本落地。
+        var policy = policies.current(entity, store);
         if (policy == null) throw BizException.of(ErrorCode.CONFLICT);
         return policy;
     }
