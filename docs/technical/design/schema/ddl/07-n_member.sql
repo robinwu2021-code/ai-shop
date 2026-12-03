@@ -3,6 +3,7 @@
 --   2026-12-03 评审复核后保留 pmt_brand_cost_source，ent_use_allocation 并入 ent_use_intent，共 41 张；
 --   新增 10 张按字段文档生成、只有主键：mbr_setting、mbr_reach_log、ent_use_reversal、sv_account、sv_lot、sv_recharge、sv_voucher、sv_entry、sv_hold_allocation、sv_posting_line；
 --   移出的 8 张在 07-n_member-待迁出.sql。
+-- 2026-12-03：pmt_activity_scope / pmt_activity_version / pmt_reservation / pmt_enrollment 按字段文档手工对齐（deploy/ume/v2-166-release/21 已在 .61 执行），须回补生成源。
 -- 字段是草案；保留的表带上了原表里列都还在的索引，新建的表只有主键。
 -- 连锁（连锁-交接 §3.1 D11、§3.3 D9、D10、D14）的列与注释已按 .61 实际结构补进本文件（2026-11-29，平台换表会话）；
 -- 本文件由 ai-shop-slim 字段数据生成，这几处还要回补到 slim 生成源，否则下次重新生成会丢。
@@ -335,6 +336,7 @@ CREATE TABLE `pmt_activity_version` (
   `ends_at` datetime(3) DEFAULT NULL COMMENT '本版结束时间（UTC）',
   `market_zone` varchar(32) DEFAULT NULL COMMENT '市场时区',
   `rule_snapshot` json NULL COMMENT '完整规则快照：多条件 × 多利益（条件 AMOUNT/QTY/GOODS，利益 CUT/PERCENT 等按序生效），以及引用的卡券模板版本',
+  `rule_hash` char(64) NOT NULL COMMENT '规则快照摘要（非授权签名）',
   `published_by` varchar(32) DEFAULT NULL COMMENT '发布人',
   `published_at` datetime(3) DEFAULT NULL COMMENT '发布时间',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
@@ -344,8 +346,8 @@ CREATE TABLE `pmt_activity_version` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_activity_revision` (`tenant_no`, `activity_no`, `version_index`),
-  KEY `uk_activity_version` (`tenant_no`, `version_no`)
+  UNIQUE KEY `uk_activity_revision` (`tenant_no`, `activity_no`, `version_index`),
+  UNIQUE KEY `uk_activity_version` (`tenant_no`, `version_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='活动的版本：规则每次发布一版';
 
 CREATE TABLE `pmt_invite` (
@@ -375,14 +377,16 @@ CREATE TABLE `pmt_invite` (
 CREATE TABLE `pmt_activity_scope` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `activity_no` varchar(32) DEFAULT NULL COMMENT '活动号',
-  `version_no` varchar(32) DEFAULT NULL COMMENT '活动版本号，范围随版本定格',
-  `enrollment_no` varchar(32) DEFAULT NULL COMMENT '报名单号；商家报名平台活动时报的商品范围才有值',
-  `entity_no` varchar(32) DEFAULT NULL COMMENT '商家主体号',
-  `scope_dimension` varchar(16) DEFAULT NULL COMMENT '范围维度：TARGET 适用对象（门店、商品、类目）/ AUDIENCE 适用人群',
-  `scope_kind` varchar(24) DEFAULT NULL COMMENT '范围类型：TARGET 下为 STORE 门店 / GOODS 商品 / CATEGORY 类目 / ALL 全部；AUDIENCE 下为 TAG 标签 / LEVEL 会员分层 / SOURCE 来源 / SEGMENT 人群 / NON_MEMBER 非本店会员',
-  `ref_no` varchar(32) DEFAULT NULL COMMENT '范围对象编号：门店号、商品号、类目号、标签号、分层、人群号；ALL 固定为 *',
-  `audience_fact_ref` varchar(64) DEFAULT NULL COMMENT '仅 SEGMENT 可填：人群快照号（mbr_brand_audience_snapshot），不再内嵌分群条件快照',
+  `owner_type` varchar(16) NOT NULL COMMENT 'ACTIVITY 活动 / ENT_TEMPLATE 卡券模板 / ENROLLMENT 活动报名',
+  `owner_no` varchar(64) NOT NULL COMMENT '所属活动、卡券模板或报名的业务编号',
+  `version_no` varchar(64) DEFAULT NULL COMMENT '所属对象的版本标识，按不透明字符串存取和匹配',
+  `scope_dimension` varchar(16) NOT NULL COMMENT 'TARGET 适用对象 / AUDIENCE 适用人群',
+  `scope_kind` varchar(24) NOT NULL COMMENT '按所属类型和范围维度限定',
+  `ref_no` varchar(128) NOT NULL COMMENT '范围对象引用；ALL 固定为 *',
+  `included` tinyint NOT NULL DEFAULT 1 COMMENT '1 纳入；卡券模板范围可取 0 排除',
+  `sort_no` int NOT NULL DEFAULT 0 COMMENT '同一对象版本内的展示顺序',
+  `audience_fact_ref` varchar(64) DEFAULT NULL COMMENT '仅 SEGMENT：人群快照号（mbr_brand_audience_snapshot），不再内嵌分群条件快照',
+  `activity_version_no` varchar(64) DEFAULT NULL COMMENT '报名当时可核实的平台活动发布版本，其他所属类型为空',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -390,8 +394,9 @@ CREATE TABLE `pmt_activity_scope` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_scope` (`tenant_no`, `version_no`, `scope_kind`, `ref_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='活动范围：适用的商品、人群、门店';
+  UNIQUE KEY `uk_owner_scope` (`tenant_no`, `owner_type`, `owner_no`, `version_no`, `scope_dimension`, `scope_kind`, `ref_no`),
+  KEY `ix_scope_target` (`tenant_no`, `scope_dimension`, `scope_kind`, `ref_no`, `owner_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='适用范围：活动、卡券模板、活动报名共用（.61 另留过渡列 activity_no/enrollment_no/entity_no/rule_snapshot，待 contract）';
 
 CREATE TABLE `pmt_enrollment` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -407,6 +412,7 @@ CREATE TABLE `pmt_enrollment` (
   `reviewed_by` varchar(32) DEFAULT NULL COMMENT '审核结论的作出人',
   `reviewed_at` bigint DEFAULT NULL COMMENT '审核结论时间（毫秒）',
   `reject_reason` varchar(255) DEFAULT NULL COMMENT '驳回原因',
+  `scope_version_no` varchar(64) DEFAULT NULL COMMENT '选品对应的报名提交修订号',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
@@ -533,6 +539,8 @@ CREATE TABLE `pmt_reservation` (
   `grant_no` varchar(32) DEFAULT NULL COMMENT '接管这份预留的发放号',
   `pay_fact_no` varchar(32) DEFAULT NULL COMMENT '支付侧权威的发放或终止事实号',
   `source_decision_no` varchar(32) DEFAULT NULL COMMENT '来源侧的确认或取消决定号',
+  `source_key` char(64) NOT NULL COMMENT '稳定源业务与利益项摘要',
+  `payload_hash` char(64) NOT NULL COMMENT '同键异参检查',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -541,7 +549,8 @@ CREATE TABLE `pmt_reservation` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_reserve_pending` (`tenant_no`, `status`, `deadline`),
-  KEY `uk_reservation` (`tenant_no`, `reservation_no`)
+  UNIQUE KEY `uk_reservation` (`tenant_no`, `reservation_no`),
+  UNIQUE KEY `uk_reserve_source` (`tenant_no`, `reservation_type`, `source_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='预留：下单时先占额度，支付后确认或释放';
 
 CREATE TABLE `ent_template` (
