@@ -70,7 +70,7 @@
             <dependency>
                 <groupId>ai.neargo.shop</groupId>
                 <artifactId>svc-client</artifactId>
-                <version>${ai-shop-base.version}</version>
+                <version>0.1.1-SNAPSHOT</version>
             </dependency>
             <!-- 开放凭证进密钥库（TDD-基础能力库对齐「1h 开放应用」Q18）：领域只认契约，独立进程装实现、自连密钥库 -->
             <dependency>

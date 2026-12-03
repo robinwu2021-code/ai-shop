@@ -54,7 +54,7 @@
         <dependency>
             <groupId>ai.neargo.shop</groupId>
             <artifactId>svc-client</artifactId>
-            <version>${project.version}</version>
+            <version>0.1.1-SNAPSHOT</version>
         </dependency>
         <dependency>
             <groupId>com.mysql</groupId>

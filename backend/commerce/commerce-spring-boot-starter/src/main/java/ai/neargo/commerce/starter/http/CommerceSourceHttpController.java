@@ -29,14 +29,15 @@ public final class CommerceSourceHttpController extends MallHttpSupport {
     public Object read(
             @PathVariable("storeNo") String store,
             @RequestParam(value = "entitlementCode", required = false) String entitlement) {
-        var actor = context.operator("commerce:subscription:read");
-        available();
-        return ok(
-                sources.subscription(
-                        actor,
-                        new SubscriptionQuery(
-                                new StoreRef(actor.tenantNo(), code(store)),
-                                Optional.ofNullable(entitlement))));
+        return operator(store, "commerce:subscription:read", null, actor -> {
+            available();
+            return ok(
+                    sources.subscription(
+                            actor,
+                            new SubscriptionQuery(
+                                    new StoreRef(actor.tenantNo(), code(store)),
+                                    Optional.ofNullable(entitlement))));
+        });
     }
 
     public record GrantRequest(
@@ -45,18 +46,19 @@ public final class CommerceSourceHttpController extends MallHttpSupport {
     @PostMapping("/grants")
     public Object grant(@PathVariable("storeNo") String store, @RequestBody String body) {
         var d = json.read(body, GrantRequest.class);
-        var actor = context.operator("commerce:subscription:grant");
-        available();
-        return ok(
-                sources.grant(
-                        actor,
-                        new GrantCommand(
-                                new StoreRef(actor.tenantNo(), code(store)),
-                                d.operationNo(),
-                                d.entitlementCode(),
-                                d.durationDays(),
-                                Optional.empty(),
-                                d.reason())));
+        return operator(store, "commerce:subscription:grant", body, actor -> {
+            available();
+            return ok(
+                    sources.grant(
+                            actor,
+                            new GrantCommand(
+                                    new StoreRef(actor.tenantNo(), code(store)),
+                                    d.operationNo(),
+                                    d.entitlementCode(),
+                                    d.durationDays(),
+                                    Optional.empty(),
+                                    d.reason())));
+        });
     }
 
     public record RevokeRequest(String operationNo, String reason, long expectedVersion) {}
@@ -67,16 +69,17 @@ public final class CommerceSourceHttpController extends MallHttpSupport {
             @PathVariable("sourceNo") String source,
             @RequestBody String body) {
         var d = json.read(body, RevokeRequest.class);
-        var actor = context.operator("commerce:subscription:revoke");
-        available();
-        return ok(
-                sources.revoke(
-                        actor,
-                        new RevokeCommand(
-                                new StoreRef(actor.tenantNo(), code(store)),
-                                code(source),
-                                d.operationNo(),
-                                d.reason(),
-                                d.expectedVersion())));
+        return operator(store, "commerce:subscription:revoke", body, actor -> {
+            available();
+            return ok(
+                    sources.revoke(
+                            actor,
+                            new RevokeCommand(
+                                    new StoreRef(actor.tenantNo(), code(store)),
+                                    code(source),
+                                    d.operationNo(),
+                                    d.reason(),
+                                    d.expectedVersion())));
+        });
     }
 }

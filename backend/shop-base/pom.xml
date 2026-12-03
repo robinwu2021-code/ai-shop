@@ -49,7 +49,7 @@
         <dependency>
             <groupId>ai.neargo.shop</groupId>
             <artifactId>svc-client</artifactId>
-            <version>${project.version}</version>
+            <version>0.1.1-SNAPSHOT</version>
         </dependency>
 
         <!-- neargo L1 纯库（IdGenerator/ErrorCode 等），不含 autoconfig -->

@@ -41,17 +41,35 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
 
 
     @PostMapping("/ops/biz-mall/offline/orders/{orderNo}/recover")
-    public Object recoverOriginal(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order){var a=context.operator("commerce:mall:order:read");offline.resume(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order)));return ok(Map.of("recovered",true));}
+    public Object recoverOriginal(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order){
+        return operator(store, "commerce:mall:order:read", null, a -> {
+            offline.resume(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order)));return ok(Map.of("recovered",true));
+        });
+    }
     @GetMapping("/ops/biz-mall/offline/orders/{orderNo}/cash-receipts")
-    public Object cashReceipts(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order){var a=context.operator("commerce:mall:order:read");return ok(offline.cashReceipts(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order))));}
+    public Object cashReceipts(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order){
+        return operator(store, "commerce:mall:order:read", null, a -> ok(offline.cashReceipts(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order)))));
+    }
     @GetMapping("/ops/biz-mall/offline/orders/{orderNo}/cash-refunds")
-    public Object cashRefunds(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order){var a=context.operator("commerce:mall:order:read");return ok(offline.cashRefunds(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order))));}
+    public Object cashRefunds(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order){
+        return operator(store, "commerce:mall:order:read", null, a -> ok(offline.cashRefunds(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order)))));
+    }
     @PostMapping("/ops/biz-mall/offline/orders/{orderNo}/cash-refunds")
-    public Object requestCashRefund(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order,@RequestBody String body){var a=context.operator("commerce:mall:offline:refund:confirm");var c=json.read(body,ai.neargo.commerce.api.port.OfflineCashRefundPort.Request.class);return ok(offline.requestCashRefund(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order)),c));}
+    public Object requestCashRefund(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order,@RequestBody String body){
+        return operator(store, "commerce:mall:offline:refund:confirm", body, a -> {
+            var c=json.read(body,ai.neargo.commerce.api.port.OfflineCashRefundPort.Request.class);return ok(offline.requestCashRefund(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order)),c));
+        });
+    }
     @PostMapping("/ops/biz-mall/offline/orders/{orderNo}/cash-refunds/{refundNo}/payout")
-    public Object payoutCashRefund(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order,@PathVariable("refundNo") String refund,@RequestBody String body){var a=context.operator("commerce:mall:offline:refund:confirm");var c=json.read(body,ai.neargo.commerce.api.port.OfflineCashRefundPort.Payout.class);return ok(offline.payoutCashRefund(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order)),code(refund),c));}
+    public Object payoutCashRefund(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order,@PathVariable("refundNo") String refund,@RequestBody String body){
+        return operator(store, "commerce:mall:offline:refund:confirm", body, a -> {
+            var c=json.read(body,ai.neargo.commerce.api.port.OfflineCashRefundPort.Payout.class);return ok(offline.payoutCashRefund(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order)),code(refund),c));
+        });
+    }
     @PostMapping("/ops/biz-mall/offline/orders/{orderNo}/cash-refunds/{refundNo}/recover")
-    public Object recoverCashRefund(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order,@PathVariable("refundNo") String refund){var a=context.operator("commerce:mall:offline:refund:confirm");return ok(offline.recoverCashRefund(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order)),code(refund)));}
+    public Object recoverCashRefund(@RequestParam("storeNo") String store,@PathVariable("orderNo") String order,@PathVariable("refundNo") String refund){
+        return operator(store, "commerce:mall:offline:refund:confirm", null, a -> ok(offline.recoverCashRefund(a,new OrderQuery(new StoreRef(a.tenantNo(),code(store)),code(order)),code(refund))));
+    }
 
     public record QuoteRequest(List<QuoteLine> lines, String currency, String collectionMethod) {
         public QuoteRequest(List<QuoteLine> lines,String currency) { this(lines,currency,null); }
@@ -89,12 +107,11 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
     @PostMapping("/ops/biz-mall/offline/quotes")
     public Object assistedQuote(@RequestParam("storeNo") String store, @RequestBody String body) {
         var d = json.read(body, QuoteRequest.class);
-        var actor = context.operator("commerce:mall:assisted:purchase");
-        return ok(
+        return operator(store, "commerce:mall:assisted:purchase", body, actor -> ok(
                 offline.quote(
                         actor,
                         new QuoteCommand(
-                                new StoreRef(actor.tenantNo(), code(store)), d.lines(), d.currency()),d.collectionMethod()));
+                                new StoreRef(actor.tenantNo(), code(store)), d.lines(), d.currency()),d.collectionMethod())));
     }
 
     public record PlaceRequest(
@@ -103,15 +120,14 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
     @PostMapping("/ops/biz-mall/offline/orders")
     public Object assistedPlace(@RequestParam("storeNo") String store, @RequestBody String body) {
         var d = json.read(body, PlaceRequest.class);
-        var actor = context.operator("commerce:mall:assisted:purchase");
-        return ok(
+        return operator(store, "commerce:mall:assisted:purchase", body, actor -> ok(
                 mall.placeOrder(
                         actor,
                         new PlaceOrderCommand(
                                 d.quoteNo(),
                                 d.idempotencyKey(),
                                 Optional.ofNullable(d.shippingAddress()),
-                                new StoreRef(actor.tenantNo(), code(store)))));
+                                new StoreRef(actor.tenantNo(), code(store))))));
     }
 
     @PostMapping("/ops/biz-mall/offline/orders/{orderNo}/instructions")
@@ -120,22 +136,19 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
             @RequestParam("storeNo") String store,
             @RequestBody String body) {
         json.read(body, EmptyRequest.class);
-        var actor = context.operator("commerce:mall:assisted:purchase");
-        return ok(offline.issue(actor, opsOrder(actor, store, order)));
+        return operator(store, "commerce:mall:assisted:purchase", body, actor -> ok(offline.issue(actor, opsOrder(actor, store, order))));
     }
 
     @GetMapping("/ops/biz-mall/offline/orders/{orderNo}/instructions")
     public Object opsInstructions(
             @PathVariable("orderNo") String order, @RequestParam("storeNo") String store) {
-        var actor = context.operator("commerce:mall:order:read");
-        return ok(offline.instructions(actor, opsOrder(actor, store, order)));
+        return operator(store, "commerce:mall:order:read", null, actor -> ok(offline.instructions(actor, opsOrder(actor, store, order))));
     }
 
     @GetMapping("/ops/biz-mall/offline/orders/{orderNo}/claims")
     public Object opsClaims(
             @PathVariable("orderNo") String order, @RequestParam("storeNo") String store) {
-        var actor = context.operator("commerce:mall:order:read");
-        return ok(offline.claims(actor, opsOrder(actor, store, order)));
+        return operator(store, "commerce:mall:order:read", null, actor -> ok(offline.claims(actor, opsOrder(actor, store, order))));
     }
 
     @GetMapping("/ops/biz-mall/offline/orders/{orderNo}/actions/{actionNo}")
@@ -143,19 +156,20 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
             @PathVariable("orderNo") String order,
             @PathVariable("actionNo") String action,
             @RequestParam("storeNo") String store) {
-        var actor = context.operator("commerce:mall:order:read");
-        return ok(offline.action(actor, opsOrder(actor, store, order), code(action)).orElse(null));
+        return operator(store, "commerce:mall:order:read", null, actor -> ok(offline.action(actor, opsOrder(actor, store, order), code(action)).orElse(null)));
     }
 
     public record SupplementRequest(String actionNo,String confirmationActionNo,String note,List<String> evidenceKeys) {}
     @GetMapping("/ops/biz-mall/offline/orders/{orderNo}/receipt-documentation")
     public Object documentation(@PathVariable("orderNo") String order,@RequestParam("storeNo") String store) {
-        var a=context.operator("commerce:mall:order:read");return ok(offline.documentation(a,opsOrder(a,store,order)));
+        return operator(store, "commerce:mall:order:read", null, a -> ok(offline.documentation(a,opsOrder(a,store,order))));
     }
     @PostMapping("/ops/biz-mall/offline/orders/{orderNo}/receipt-documentation")
     public Object supplement(@PathVariable("orderNo") String order,@RequestParam("storeNo") String store,@RequestBody String body) {
-        var a=context.operator("commerce:mall:offline:confirm");var d=json.read(body,SupplementRequest.class);
-        return ok(offline.supplement(a,new SupplementCommand(opsOrder(a,store,order),d.actionNo(),d.confirmationActionNo(),d.note(),d.evidenceKeys())));
+        return operator(store, "commerce:mall:offline:confirm", body, a -> {
+            var d=json.read(body,SupplementRequest.class);
+            return ok(offline.supplement(a,new SupplementCommand(opsOrder(a,store,order),d.actionNo(),d.confirmationActionNo(),d.note(),d.evidenceKeys())));
+        });
     }
     public record EvidenceRequest(String purpose) {}
 
@@ -165,8 +179,7 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
             @RequestParam("storeNo") String store,
             @RequestBody String body) {
         var d = json.read(body, EvidenceRequest.class);
-        var actor = context.operator("commerce:mall:offline:evidence");
-        return ok(offline.reserveEvidence(actor, opsOrder(actor, store, order), d.purpose()));
+        return operator(store, "commerce:mall:offline:evidence", body, actor -> ok(offline.reserveEvidence(actor, opsOrder(actor, store, order), d.purpose())));
     }
 
     @PostMapping("/ops/biz-mall/offline/orders/{orderNo}/evidence/content")
@@ -176,9 +189,10 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
             @RequestParam("assetKey") String key,
             @RequestHeader(value = "Content-Type", required = false) String type,
             @RequestBody byte[] body) {
-        var actor = context.operator("commerce:mall:offline:evidence");
-        offline.upload(actor, opsOrder(actor, store, order), assetKey(key), upload(body, type));
-        return ok(Map.of("assetKey", key));
+        return operator(store, "commerce:mall:offline:evidence", body, actor -> {
+            offline.upload(actor, opsOrder(actor, store, order), assetKey(key), upload(body, type));
+            return ok(Map.of("assetKey", key));
+        });
     }
 
     @GetMapping("/ops/biz-mall/offline/orders/{orderNo}/evidence/url")
@@ -186,8 +200,7 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
             @PathVariable("orderNo") String order,
             @RequestParam("storeNo") String store,
             @RequestParam("assetKey") String key) {
-        var actor = context.operator("commerce:mall:offline:evidence");
-        return ok(Map.of("url", offline.evidence(actor, opsOrder(actor, store, order), assetKey(key))));
+        return operator(store, "commerce:mall:offline:evidence", null, actor -> ok(Map.of("url", offline.evidence(actor, opsOrder(actor, store, order), assetKey(key)))));
     }
 
     public record DeclineRequest(String reason) {}
@@ -199,10 +212,9 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
             @RequestParam("storeNo") String store,
             @RequestBody String body) {
         var d = json.read(body, DeclineRequest.class);
-        var actor = context.operator("commerce:mall:offline:review");
-        return ok(
+        return operator(store, "commerce:mall:offline:review", body, actor -> ok(
                 offline.decline(
-                        actor, new DeclineCommand(opsOrder(actor, store, order), code(claim), d.reason())));
+                        actor, new DeclineCommand(opsOrder(actor, store, order), code(claim), d.reason()))));
     }
 
     public record ConfirmRequest(
@@ -218,8 +230,7 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
 
     @GetMapping("/ops/biz-mall/offline/collectors")
     public Object collectors(@RequestParam("storeNo") String store) {
-        var actor=context.operator("commerce:mall:offline:confirm");
-        return ok(offline.collectors(actor,new StoreRef(actor.tenantNo(),code(store))));
+        return operator(store, "commerce:mall:offline:confirm", null, actor -> ok(offline.collectors(actor,new StoreRef(actor.tenantNo(),code(store)))));
     }
 
     @PostMapping("/ops/biz-mall/offline/orders/{orderNo}/confirmations")
@@ -235,7 +246,8 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
             if (decision.held().isPresent()) return ok(decision.held().get());
             approvalNo = decision.approvalNo();
         }
-        return ok(
+        final String approved = approvalNo;
+        return dispatch(actor, store, "commerce:mall:offline:confirm", body, gate != null, approved, () -> ok(
                 offline.confirm(
                         actor,
                         new ReviewCommand(
@@ -248,7 +260,7 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
                                 d.bankReference(),
                                 d.evidenceKey(),
                                 d.historical(),
-                                d.reason(),d.collectorNo(),d.collectionReference(),Boolean.TRUE.equals(d.testPayment())), approvalNo));
+                                d.reason(),d.collectorNo(),d.collectionReference(),Boolean.TRUE.equals(d.testPayment())), approved)));
     }
 
     public record VoidRequest(
@@ -264,8 +276,7 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
             @RequestParam("storeNo") String store,
             @RequestBody String body) {
         var d = json.read(body, VoidRequest.class);
-        var actor = context.operator("commerce:mall:offline:void");
-        return ok(
+        return operator(store, "commerce:mall:offline:void", body, actor -> ok(
                 offline.voidOrder(
                         actor,
                         new VoidCommand(
@@ -274,7 +285,7 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
                                 d.reconciliationReference(),
                                 d.reason(),
                                 d.evidenceKey(),
-                                d.unmatchedDispositions())));
+                                d.unmatchedDispositions()))));
     }
 
     public record PayoutRequest(
@@ -291,8 +302,7 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
             @RequestParam("storeNo") String store,
             @RequestBody String body) {
         var d = json.read(body, PayoutRequest.class);
-        var actor = context.operator("commerce:mall:offline:refund:confirm");
-        return ok(
+        return operator(store, "commerce:mall:offline:refund:confirm", body, actor -> ok(
                 offline.confirmRefundPayout(
                         actor,
                         new RefundPayoutCommand(
@@ -302,6 +312,6 @@ public final class CommerceOfflineOpsHttpController extends MallHttpSupport {
                                 d.paidOutAt(),
                                 d.payeeReference(),
                                 d.bankReference(),
-                                d.evidenceKey())));
+                                d.evidenceKey()))));
     }
 }

@@ -95,6 +95,9 @@ management:
       enabled: false   # token-store=memory 时没有 Redis，开着会让 readiness 常绿变常红
 
 shop:
+  commerce:
+    mall:
+      provider: ${SHOP_COMMERCE_MALL_PROVIDER:embedded}
   # 业务模块按配置选数据源（ADR-066）。先定义具名数据源，再把模块绑上去；绑到同一个名字的模块共用
   # 连接池、可以同事务。模块不写绑定就落到主库——主库配置已删，所以没绑新库的模块起不来，这是有意的。
   # 绑定了没定义的名字、或定义了却没写 url，启动失败。

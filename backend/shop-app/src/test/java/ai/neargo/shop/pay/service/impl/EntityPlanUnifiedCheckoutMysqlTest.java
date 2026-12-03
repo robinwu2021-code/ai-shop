@@ -319,8 +319,8 @@ class EntityPlanUnifiedCheckoutMysqlTest {
     String grants=Files.readString(Path.of("src/test/resources/db/n_platform/V1__platform_design.sql"));
     int start=grants.indexOf("CREATE TABLE `mch_store_end_grant`");
     host.execute(grants.substring(start,grants.indexOf(';',start)));
-    try (var files=Files.list(Path.of("src/main/resources/db/n_platform"))) {
-      host.execute(Files.readString(files.filter(p->p.getFileName().toString().startsWith("V3__")).findFirst().orElseThrow()));
+    for (String migration : List.of("V3__mall_end_activation.sql", "V4__store_end_grant_revision.sql")) {
+      host.execute(Files.readString(Path.of("src/main/resources/db/n_platform", migration)));
     }
     host.execute("CREATE TABLE sys_dict_item(tenant_no varchar(32),dict_type varchar(32),item_level varchar(16),item_code varchar(64),name varchar(64),sort_no int,status varchar(16),version bigint,attrs json,deleted tinyint)");
     host.update("INSERT INTO sys_dict_item VALUES('MAIN','BUSINESS_TYPE','TYPE','RETAIL','Retail',1,'ENABLED',1,JSON_OBJECT('plan_catalog_version',1),0)");

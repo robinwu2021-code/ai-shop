@@ -30,7 +30,9 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
 
 
     @GetMapping("/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/cash-refunds")
-    public Object cashRefunds(@PathVariable("storeNo") String store,@PathVariable("orderNo") String order){var a=context.buyer(store,"commerce:mall:read");return ok(offline.cashRefunds(a.actor(),new OrderQuery(a.store(),code(order))));}
+    public Object cashRefunds(@PathVariable("storeNo") String store,@PathVariable("orderNo") String order){
+        return buyer(store, "commerce:mall:read", null, a -> ok(offline.cashRefunds(a.actor(),new OrderQuery(a.store(),code(order)))));
+    }
 
     public record QuoteRequest(List<QuoteLine> lines, String currency, String collectionMethod) {
         public QuoteRequest(List<QuoteLine> lines,String currency) { this(lines,currency,null); }
@@ -39,8 +41,7 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
     @PostMapping("/biz/stores/{storeNo}/mall/offline/quotes")
     public Object quote(@PathVariable("storeNo") String store, @RequestBody String body) {
         var d = json.read(body, QuoteRequest.class);
-        var c = context.buyer(store, "commerce:mall:purchase");
-        return ok(offline.quote(c.actor(), new QuoteCommand(c.store(), d.lines(), d.currency()),d.collectionMethod()));
+        return buyer(store, "commerce:mall:purchase", body, c -> ok(offline.quote(c.actor(), new QuoteCommand(c.store(), d.lines(), d.currency()),d.collectionMethod())));
     }
 
     public record UpgradeRequest(String targetPlanVersionNo, String operationNo,
@@ -49,9 +50,8 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
     @PostMapping("/biz/stores/{storeNo}/mall/offline/upgrade-quotes")
     public Object upgrade(@PathVariable("storeNo") String store, @RequestBody String body) {
         var d = json.read(body, UpgradeRequest.class);
-        var c = context.buyer(store, "commerce:mall:purchase");
-        return ok(offline.quoteUpgrade(c.actor(), new UpgradeCommand(c.store(), d.targetPlanVersionNo(),
-                d.operationNo(), d.expectedEntitlementVersion(), d.targetSkuVersionNo()), d.currency(),d.collectionMethod()));
+        return buyer(store, "commerce:mall:purchase", body, c -> ok(offline.quoteUpgrade(c.actor(), new UpgradeCommand(c.store(), d.targetPlanVersionNo(),
+                d.operationNo(), d.expectedEntitlementVersion(), d.targetSkuVersionNo()), d.currency(),d.collectionMethod())));
     }
 
     public record EmptyRequest() {}
@@ -62,15 +62,13 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
         json.read(body, EmptyRequest.class);
-        var c = context.buyer(store, "commerce:mall:purchase");
-        return ok(offline.issue(c.actor(), new OrderQuery(c.store(), code(order))));
+        return buyer(store, "commerce:mall:purchase", body, c -> ok(offline.issue(c.actor(), new OrderQuery(c.store(), code(order)))));
     }
 
     @GetMapping("/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions")
     public Object instructions(
             @PathVariable("storeNo") String store, @PathVariable("orderNo") String order) {
-        var c = context.buyer(store, "commerce:mall:read");
-        return ok(offline.instructions(c.actor(), new OrderQuery(c.store(), code(order))));
+        return buyer(store, "commerce:mall:read", null, c -> ok(offline.instructions(c.actor(), new OrderQuery(c.store(), code(order)))));
     }
 
     @PostMapping("/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence")
@@ -79,10 +77,9 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
         json.read(body, EmptyRequest.class);
-        var c = context.buyer(store, "commerce:mall:purchase");
-        return ok(
+        return buyer(store, "commerce:mall:purchase", body, c -> ok(
                 offline.reserveEvidence(
-                        c.actor(), new OrderQuery(c.store(), code(order)), "BUYER_RECEIPT"));
+                        c.actor(), new OrderQuery(c.store(), code(order)), "BUYER_RECEIPT")));
     }
 
     @PostMapping("/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/content")
@@ -92,10 +89,11 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
             @RequestParam("assetKey") String key,
             @RequestHeader(value = "Content-Type", required = false) String type,
             @RequestBody byte[] body) {
-        var c = context.buyer(store, "commerce:mall:purchase");
-        offline.upload(
-                c.actor(), new OrderQuery(c.store(), code(order)), assetKey(key), upload(body, type));
-        return ok(Map.of("assetKey", key));
+        return buyer(store, "commerce:mall:purchase", body, c -> {
+            offline.upload(
+                    c.actor(), new OrderQuery(c.store(), code(order)), assetKey(key), upload(body, type));
+            return ok(Map.of("assetKey", key));
+        });
     }
 
     @GetMapping("/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/url")
@@ -103,12 +101,11 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestParam("assetKey") String key) {
-        var c = context.buyer(store, "commerce:mall:read");
-        return ok(
+        return buyer(store, "commerce:mall:read", null, c -> ok(
                 Map.of(
                         "url",
                         offline.evidence(
-                                c.actor(), new OrderQuery(c.store(), code(order)), assetKey(key))));
+                                c.actor(), new OrderQuery(c.store(), code(order)), assetKey(key)))));
     }
 
     public record ClaimRequest(
@@ -124,8 +121,7 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
         var d = json.read(body, ClaimRequest.class);
-        var c = context.buyer(store, "commerce:mall:purchase");
-        return ok(
+        return buyer(store, "commerce:mall:purchase", body, c -> ok(
                 offline.submit(
                         c.actor(),
                         new ClaimCommand(
@@ -134,14 +130,13 @@ public final class CommerceOfflineBuyerHttpController extends MallHttpSupport {
                                 d.declaredAmount(),
                                 d.declaredPaidAt(),
                                 d.bankReference(),
-                                d.evidenceKeys())));
+                                d.evidenceKeys()))));
     }
 
     @GetMapping("/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims")
     public Object claims(
             @PathVariable("storeNo") String store, @PathVariable("orderNo") String order) {
-        var c = context.buyer(store, "commerce:mall:read");
-        return ok(offline.claims(c.actor(), new OrderQuery(c.store(), code(order))));
+        return buyer(store, "commerce:mall:read", null, c -> ok(offline.claims(c.actor(), new OrderQuery(c.store(), code(order)))));
     }
 
     }
