@@ -8,7 +8,7 @@ import lombok.Setter;
 /** 参团成员。一人一团只能参一次（唯一索引），否则「还差 N 人」会被一个人刷满。 */
 @Getter
 @Setter
-@TableName("mkt_group_member")
+@TableName("pmt_group_member")
 public class MktGroupMember extends BaseEntity {
 
     private String groupNo;

@@ -1,6 +1,7 @@
 package ai.neargo.shop.marketing.group.mapper;
 
 import ai.neargo.shop.common.config.TradeTableMapper;
+import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.marketing.group.entity.MktGroupBuy;
 import ai.neargo.shop.marketing.group.entity.MktGroupMember;
 import ai.neargo.shop.marketing.group.entity.MktQuote;
@@ -15,10 +16,10 @@ public final class GroupMappers {
     private GroupMappers() {
     }
 
-    public interface GroupBuyMapper extends BaseMapper<MktGroupBuy> {
+    public interface GroupBuyMapper extends MemberMarketingTableMapper<MktGroupBuy> {
     }
 
-    public interface GroupMemberMapper extends BaseMapper<MktGroupMember> {
+    public interface GroupMemberMapper extends MemberMarketingTableMapper<MktGroupMember> {
     }
 
     public interface RequestMapper extends TradeTableMapper<MktRequest> {

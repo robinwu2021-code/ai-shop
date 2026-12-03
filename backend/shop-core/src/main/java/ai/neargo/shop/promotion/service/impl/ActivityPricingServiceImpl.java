@@ -1130,7 +1130,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
              * 2026-09-18 被 groupPriceMustBeatOriginPrice 撞出来 ——
              * 那条用例里商品原价与成团价一路相等，正是这条在悄悄改价。
              *
-             * 成团价只在**团里**生效，由开团那条链（mkt_group_buy）自己算。
+             * 成团价只在**团里**生效，由开团那条链（pmt_group）自己算。
              */
             if (PmtActivity.TRIGGER_GROUP.equals(a.getTriggerType())) {
                 continue;

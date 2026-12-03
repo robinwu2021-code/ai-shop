@@ -99,9 +99,9 @@ class GroupOrderFlowTest {
         // Groups survive activity deletion and otherwise compete in the goods-page top three.
         // Delete only this fixture's group members and groups before deleting their activity.
         for (String owned : List.copyOf(fixtureActivities)) {
-            jdbc.update("delete from mkt_group_member where group_no in"
-                    + " (select group_no from mkt_group_buy where activity_no=?)", owned);
-            jdbc.update("delete from mkt_group_buy where activity_no=?", owned);
+            jdbc.update("delete from pmt_group_member where group_no in"
+                    + " (select group_no from pmt_group where activity_no=?)", owned);
+            jdbc.update("delete from pmt_group where activity_no=?", owned);
             jdbc.update("delete from pmt_activity_goods where activity_no=?", owned);
             jdbc.update("delete from pmt_activity where activity_no=?", owned);
             fixtureActivities.remove(owned);
@@ -126,7 +126,7 @@ class GroupOrderFlowTest {
 
         pay(orderA, "TX-G1-" + seq);
         assertThat(joined(groupNo)).as("付款成功应当落成员").isEqualTo(1);
-        assertThat(jdbc.queryForObject("select sub_order_no from mkt_group_member where group_no=?",
+        assertThat(jdbc.queryForObject("select sub_order_no from pmt_group_member where group_no=?",
                 String.class, groupNo)).isEqualTo(subA.get("sub_order_no"));
 
         pay(orderA, "TX-G1-" + seq);   // 渠道重发同一笔回调
@@ -159,7 +159,7 @@ class GroupOrderFlowTest {
         String orderNo = order(login(phone()), groupNo, false);
         pay(orderNo, "TX-G3-" + seq);
 
-        jdbc.update("update mkt_group_buy set end_at=? where group_no=?", System.currentTimeMillis() - 1000, groupNo);
+        jdbc.update("update pmt_group set end_at=? where group_no=?", System.currentTimeMillis() - 1000, groupNo);
         groupService.expireOverdue(System.currentTimeMillis());
 
         assertThat(groupStatus(groupNo)).isEqualTo("FAILED");
@@ -204,7 +204,7 @@ class GroupOrderFlowTest {
     @DisplayName("★★ 团已散：带团号下单直接拒（付款前就知道），不是付完再退")
     void closedGroupRejectsOrder() throws Exception {
         String groupNo = merchantGroup();
-        jdbc.update("update mkt_group_buy set status='FAILED' where group_no=?", groupNo);
+        jdbc.update("update pmt_group set status='FAILED' where group_no=?", groupNo);
         String a = login(phone());
         addToCart(a);
         JsonNode r = placeOrder(a, "{\"fulfillment\":\"STORE_PICKUP\",\"pickupNo\":\"PP0001\",\"groupNo\":\"" + groupNo + "\"}");
@@ -216,7 +216,7 @@ class GroupOrderFlowTest {
     void paidAfterGroupFailedIsRefunded() throws Exception {
         String groupNo = merchantGroup();
         String orderNo = order(login(phone()), groupNo, false);
-        jdbc.update("update mkt_group_buy set status='FAILED' where group_no=?", groupNo);
+        jdbc.update("update pmt_group set status='FAILED' where group_no=?", groupNo);
 
         pay(orderNo, "TX-G6-" + seq);
         assertThat(joined(groupNo)).as("散了的团不该再加人").isZero();
@@ -259,7 +259,7 @@ class GroupOrderFlowTest {
         assertThat(groupNo).as("★ 开团单没建出团").isNotNull();
 
         Map<String, Object> g = jdbc.queryForMap(
-                "select activity_no, initiator_user_no, end_at, created_at from mkt_group_buy where group_no=?", groupNo);
+                "select activity_no, initiator_user_no, end_at, created_at from pmt_group where group_no=?", groupNo);
         assertThat(g.get("activity_no")).as("团要挂上活动号（D6）").isEqualTo(activityNo);
         assertThat(g.get("initiator_user_no")).isNotNull();
         long hours = (((Number) g.get("end_at")).longValue() - System.currentTimeMillis() + 60_000) / 3_600_000L;
@@ -283,7 +283,7 @@ class GroupOrderFlowTest {
         String groupNo = merchantGroup();
         // 拼团块只列「差人最少的 3 个」。全量里别的用例在同一个种子商品上留下的开团会把本条的挤出去，
         // 于是先把它们收掉 —— 本条要验的是取数口径，不是在一堆残留里排第几
-        jdbc.update("update mkt_group_buy set status='FAILED' where goods_no=? and status='OPEN' and group_no<>?",
+        jdbc.update("update pmt_group set status='FAILED' where goods_no=? and status='OPEN' and group_no<>?",
                 GOODS, groupNo);
         JsonNode d = json.readTree(mvc().perform(get("/mp/goods/" + GOODS + "/group"))
                 .andReturn().getResponse().getContentAsString()).get("data");
@@ -292,7 +292,7 @@ class GroupOrderFlowTest {
         assertThat(d.get("groupHours").asInt()).isEqualTo(6);
         assertThat(d.get("openGroups").toString()).contains(groupNo);
 
-        jdbc.update("update mkt_group_buy set status='FAILED' where group_no=?", groupNo);
+        jdbc.update("update pmt_group set status='FAILED' where group_no=?", groupNo);
         assertThat(json.readTree(mvc().perform(get("/mp/goods/" + GOODS + "/group"))
                         .andReturn().getResponse().getContentAsString()).get("data").get("openGroups").toString())
                 .as("散了的团不该还挂在商品页上").doesNotContain(groupNo);
@@ -316,7 +316,7 @@ class GroupOrderFlowTest {
         String groupNo = (String) subOf(orderNo).get("group_no");
         closeOut(groupNo);
 
-        assertThat(jdbc.queryForObject("select sku_no from mkt_group_buy where group_no=?", String.class, groupNo))
+        assertThat(jdbc.queryForObject("select sku_no from pmt_group where group_no=?", String.class, groupNo))
                 .as("★ 开团没记规格 —— 之后参团的人买哪个规格都按团价").isEqualTo(SKU);
         assertThat(itemPrice(orderNo, SKU)).isEqualTo(GROUP_PRICE);
         assertThat(itemPrice(orderNo, OTHER_SKU)).as("★ 20 斤装被拉到了团价").isEqualTo(otherPrice);
@@ -439,7 +439,7 @@ class GroupOrderFlowTest {
      */
     private void closeOut(String... groupNos) {
         for (String g : groupNos) {
-            jdbc.update("update mkt_group_buy set status='FAILED' where group_no=?", g);
+            jdbc.update("update pmt_group set status='FAILED' where group_no=?", g);
         }
     }
 
@@ -488,11 +488,11 @@ class GroupOrderFlowTest {
     }
 
     private int joined(String groupNo) {
-        return jdbc.queryForObject("select joined_count from mkt_group_buy where group_no=?", Integer.class, groupNo);
+        return jdbc.queryForObject("select joined_count from pmt_group where group_no=?", Integer.class, groupNo);
     }
 
     private String groupStatus(String groupNo) {
-        return jdbc.queryForObject("select status from mkt_group_buy where group_no=?", String.class, groupNo);
+        return jdbc.queryForObject("select status from pmt_group where group_no=?", String.class, groupNo);
     }
 
     private String phone() {

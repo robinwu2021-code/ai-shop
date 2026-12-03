@@ -1837,7 +1837,7 @@ CREATE TABLE IF NOT EXISTS mkt_coupon
     AND (migration_frozen_revision IS NULL OR migration_frozen_revision>=0))
 )
 $$
-CREATE TABLE IF NOT EXISTS mkt_group_buy
+CREATE TABLE IF NOT EXISTS pmt_group
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     group_no VARCHAR(64) NOT NULL,
@@ -1867,7 +1867,7 @@ CREATE TABLE IF NOT EXISTS mkt_group_buy
     CONSTRAINT uk_group_no UNIQUE (group_no)
 )
 $$
-CREATE TABLE IF NOT EXISTS mkt_group_member
+CREATE TABLE IF NOT EXISTS pmt_group_member
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     group_no VARCHAR(64) NOT NULL,
@@ -23868,7 +23868,7 @@ UPDATE rvw_review SET content = REPLACE(content, 'https://hxmall-merchant-130165
 $$
 UPDATE usr_account SET avatar = REPLACE(avatar, 'https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/', 'https://img.hxmall.top/') WHERE avatar LIKE '%https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/%'
 $$
-UPDATE mkt_group_buy SET cover = REPLACE(cover, 'https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/', 'https://img.hxmall.top/') WHERE cover LIKE '%https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/%'
+UPDATE pmt_group SET cover = REPLACE(cover, 'https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/', 'https://img.hxmall.top/') WHERE cover LIKE '%https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/%'
 $$
 UPDATE mkt_request SET images = REPLACE(images, 'https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/', 'https://img.hxmall.top/') WHERE images LIKE '%https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/%'
 $$

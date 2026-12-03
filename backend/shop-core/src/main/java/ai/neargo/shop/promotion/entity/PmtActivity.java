@@ -37,7 +37,7 @@ public class PmtActivity extends BaseEntity {
      *
      * <p><b>活动只持有规则</b>（几人成团、成团价、哪些货、什么时候）。
      * 「团」本身是有生命周期的实体（团号、发起人、自提点、成员、成没成），
-     * 它在 {@code mkt_group_buy} 里，不在这儿。混进来的话，
+     * 它在 {@code pmt_group} 里，不在这儿。混进来的话，
      * 「活动结束了」与「这一团散了」会变成同一件事，而它们不是。
      */
     public static final String TRIGGER_GROUP = "GROUP";

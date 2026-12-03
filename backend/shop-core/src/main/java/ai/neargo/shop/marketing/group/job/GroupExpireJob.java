@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 /**
  * 到期未成团的团置为失败（TDD-营销-活动统一模型与集单 §1.3 ①）。
  *
- * <p><b>此前这个任务不存在</b>：{@code mkt_group_buy.end_at} 只在建团时被写，
+ * <p><b>此前这个任务不存在</b>：{@code pmt_group.end_at} 只在建团时被写，
  * 全仓没有任何东西读它 —— 凑不齐的团永远停在 OPEN，C 端一直显示「还差 N 人」。
  */
 @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")

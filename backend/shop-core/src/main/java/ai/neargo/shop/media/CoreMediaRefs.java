@@ -68,7 +68,7 @@ public class CoreMediaRefs implements MediaRefSource {
                 of("rvw_review", "content", "评价 · 正文内嵌", "review_no"),
 
                 // —— 营销 ——
-                of("mkt_group_buy", "cover", "拼团 · 封面", "group_no"),
+                of("pmt_group", "cover", "拼团 · 封面", "group_no"),
                 of("mkt_request", "images", "求购 · 图", "request_no"),
 
                 /*

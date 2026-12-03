@@ -433,7 +433,7 @@ CREATE TABLE `pmt_group` (
   `origin_price_minor` bigint NOT NULL COMMENT '原价快照',
   `min_count` int NOT NULL COMMENT '起团人数',
   `joined_count` int NOT NULL COMMENT '已参团人数',
-  `status` varchar(10) NOT NULL COMMENT '状态：OPEN 拼团中 / FORMED 已成团 / FAILED 失败 / CLOSED 已关闭',
+  `status` varchar(10) NOT NULL COMMENT '状态：PENDING 待审核 / OPEN 拼团中 / FORMED 已成团 / FAILED 失败 / CLOSED 已关闭',
   `end_at` bigint NOT NULL COMMENT '成团截止时间（毫秒）',
   `pickup_no` varchar(32) DEFAULT NULL COMMENT '成团范围：自提点',
   `initiator_user_no` varchar(32) DEFAULT NULL COMMENT 'C 端发起人；为空表示商家开的团',

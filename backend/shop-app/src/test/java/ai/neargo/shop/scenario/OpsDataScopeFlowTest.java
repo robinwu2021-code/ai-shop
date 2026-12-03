@@ -391,7 +391,7 @@ class OpsDataScopeFlowTest {
         assertThat(seen)
                 .as("配了 M0002 域的运营看到了别家的拼团 —— 这一页上有商家名")
                 .isLessThan(all);
-        assertThat(seen).as("域内那一条也看不到 —— 多半是 mkt_group_buy 少了锚点、拼成了 1=0")
+        assertThat(seen).as("域内那一条也看不到 —— 多半是 pmt_group 少了锚点、拼成了 1=0")
                 .isGreaterThan(0);
     }
 

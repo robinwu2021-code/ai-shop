@@ -65,17 +65,17 @@ class GroupAuditFlowTest {
     void cleanOwnedGroupFixtures() {
         for (String activity : List.copyOf(fixtureActivities)) dropActivity(activity);
         for (String group : List.copyOf(fixtureGroups)) {
-            jdbc.update("delete from mkt_group_member where group_no=?", group);
-            jdbc.update("delete from mkt_group_buy where group_no=?", group);
+            jdbc.update("delete from pmt_group_member where group_no=?", group);
+            jdbc.update("delete from pmt_group where group_no=?", group);
             fixtureGroups.remove(group);
         }
     }
 
     private void dropActivity(String activity) {
         // Activity deletion alone leaves merchant-created OPEN groups in goods-page rankings.
-        jdbc.update("delete from mkt_group_member where group_no in"
-                + " (select group_no from mkt_group_buy where activity_no=?)", activity);
-        jdbc.update("delete from mkt_group_buy where activity_no=?", activity);
+        jdbc.update("delete from pmt_group_member where group_no in"
+                + " (select group_no from pmt_group where activity_no=?)", activity);
+        jdbc.update("delete from pmt_group where activity_no=?", activity);
         jdbc.update("delete from pmt_activity_goods where activity_no=?", activity);
         jdbc.update("delete from pmt_activity where activity_no=?", activity);
         fixtureActivities.remove(activity);

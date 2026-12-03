@@ -83,6 +83,7 @@ class MediaRefCoverageTest {
         NOT_MEDIA.put("pmt_recharge_intent.intent_no","充值业务意图号，不存上传资产");
         NOT_MEDIA.put("pmt_benefit_intent.intent_no","活动权益业务意图号，不存上传资产");
         NOT_MEDIA.put("sv_hold_allocation.operation_no","储值预占操作号，关联核销意图，不是图片");
+        NOT_MEDIA.put("mkt_group_buy.cover", "拼团表已改名 pmt_group（CoreMediaRefs 已声明新列）；旧表在 Flyway 主库里仍在，contract 脚本 drop 后本行会被「不能留下已不存在的列」提示删除");
         NOT_MEDIA.put("ent_code_token.consumed_operation_no","码令牌已消费的操作编号，不存二维码图片或明码");
     }
 

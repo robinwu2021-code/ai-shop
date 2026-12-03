@@ -9,7 +9,7 @@ import lombok.Setter;
 /** 商家团（C-8.1）。一期的团由商家和运营铺出来，C 端也能开（C-GB-05）。 */
 @Getter
 @Setter
-@TableName("mkt_group_buy")
+@TableName("pmt_group")
 public class MktGroupBuy extends BaseEntity {
 
     /**

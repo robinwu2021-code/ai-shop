@@ -63,7 +63,7 @@ import org.springframework.context.annotation.Import;
 // 商户模块里门店经营类目的特例 SQL（prd_store_category，商品句柄）也按这个标记收
 @MapperScan(basePackages = {"ai.neargo.shop.product", "ai.neargo.shop.merchant.mapper"}, markerInterface = ProductTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.PRODUCT_SQL_SESSION_FACTORY)
-@MapperScan(basePackages = "ai.neargo.shop.product", markerInterface = MemberMarketingTableMapper.class,
+@MapperScan(basePackages = {"ai.neargo.shop.product", "ai.neargo.shop.marketing.group"}, markerInterface = MemberMarketingTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.MEMBER_MARKETING_SQL_SESSION_FACTORY)
 // 基础能力库的 Mapper（TDD-基础能力库对齐 2a）：按标记收。先是权限，其余公共能力收敛后同样打标记
 @MapperScan(basePackages = {"ai.neargo.shop.platform", "ai.neargo.shop.event"}, markerInterface = CommonTableMapper.class,

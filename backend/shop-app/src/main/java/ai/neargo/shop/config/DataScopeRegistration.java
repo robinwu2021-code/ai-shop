@@ -532,7 +532,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
          * 两拨调用方在代码里长得一模一样，这是这一轮见过最难看出来的一种。
          * ops 那两条已改成不走 scoped()，C 端照旧。
          *
-         * <p>`mkt_group_buy` 连 PICKUP 一起登记 —— 它有 pickup_no（邻里自提团）。
+         * <p>`pmt_group` 连 PICKUP 一起登记 —— 它有 pickup_no（邻里自提团）。
          * 这是本轮第一张三个维度里能填上两个的表。
          */
         registry.register("mkt_quote", Map.of(
@@ -578,7 +578,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
          */
         registry.register("mch_entity_plan", Map.of(
                 ScopeDim.MERCHANT, "entity_no"));
-        registry.register("mkt_group_buy", Map.of(
+        registry.register("pmt_group", Map.of(
                 ScopeDim.MERCHANT, "entity_no",
                 ScopeDim.PICKUP, "pickup_no"));
 
