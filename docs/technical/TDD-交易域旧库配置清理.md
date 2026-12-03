@@ -2,7 +2,7 @@
 
 档位：1（配置与数据源契约）· 依据：任务「确认旧库已迁移完毕，移除代码与仓库里的旧库配置，并验证」（2026-12-02）；用户 2026-11-27「业务不再访问旧库」；用户 2026-12-03「n_trade_v2 以及其他旧的数据库的交易数据不用迁移」「但是要从代码中清理掉旧的数据库设置」
 
-状态：**实施中（第三轮，12-03）**：C1 已完成（12-02）；Q5 已定不迁移；C3 已完成（12-03）；C2 代码已改好但测试前置没满足，暂停（§2.2，Q8）；C4–C6 的代码前置（迁移）规模大，待用户定范围（Q7）
+状态：**实施中（第三轮，12-03）**：C1 已完成（12-02）；Q5 已定不迁移；C3 已完成（12-03）；C2 已完成（12-03，测试前置按 §2.2 分批提交，本体 `3c8ae13bf`）；C4–C6 的代码前置（迁移）规模大，待用户定范围（Q7）
 
 盘点：[商品到订单-三业态](交易开发清单/10-关联/商品到订单-三业态.md)（含 TSV）· 只读核对：[`deploy/ume/trade-legacy-verify`](../../deploy/ume/trade-legacy-verify/README.md) · 前序：[TDD-零售域对齐门店交易库](TDD-零售域对齐门店交易库.md) §2.12、[TDD-商品领域迁到门店交易库](TDD-商品领域迁到门店交易库.md) §2.5、[旧库调用清单](design/旧库调用清单.md)
 
@@ -64,7 +64,7 @@
 | 步 | 删什么 | 前置（只剩代码前置） | 先写的测试（删除前应失败或能证明行为不变） | 服务器同步（部署前必须先改，否则见括号） |
 |---|---|---|---|---|
 | C1 | L7：删掉 shop-app 场景测试里指向已退役美业私有迁移的属性与反射；整类都依赖已删资源的，整类删除 | 已完成（12-02） | 守卫 `RetiredBeautyMigrationRefTest` | 无 |
-| C2 | L2、L3：删除 `canonical-storage`、`canonical-offline-records` 的 `false` 分支与两个属性，旧表专用的 Mapper 方法一起删；设计表成为唯一路径 | **测试改到设计表（§2.2）**。设计表路径就是现有的 `true` 分支，81 已在用（Q4）；「订单.md Q2」唯一选项是开 `canonical-offline-records`，用户 12-03 定清掉旧设置，等于定了。但测试库由旧主库迁移链生成，没有 `ord_payment`、缺设计列，约 30 个场景测试直接查旧表，所以设计表路径在 shop-app 测试里几乎没被覆盖过 | 守卫：生产代码不得再出现这两个属性名（删前红）；`RefundObligationStorageTest` 去掉旧路径用例；门店单、现金收款、退款、活动相关测试在只有新路径下通过 | 81：两个键没人读了，可留可删，不影响启动。.80、166：如果原来是 `false`（旧表），部署后改写设计表；它们连的 `n_trade_v2` 缺设计表时会报 1146。所以 **C2 与 C3 同一次部署**，部署前先把交易、商品句柄改连 `n_trade_full` |
+| C2 | **已完成（12-03，`3c8ae13bf`）**。L2、L3：删除 `canonical-storage`、`canonical-offline-records` 的 `false` 分支与两个属性，旧表专用的 Mapper 方法一起删；设计表成为唯一路径 | **测试改到设计表（§2.2）**。设计表路径就是现有的 `true` 分支，81 已在用（Q4）；「订单.md Q2」唯一选项是开 `canonical-offline-records`，用户 12-03 定清掉旧设置，等于定了。但测试库由旧主库迁移链生成，没有 `ord_payment`、缺设计列，约 30 个场景测试直接查旧表，所以设计表路径在 shop-app 测试里几乎没被覆盖过 | 守卫：生产代码不得再出现这两个属性名（删前红）；`RefundObligationStorageTest` 去掉旧路径用例；门店单、现金收款、退款、活动相关测试在只有新路径下通过 | 81：两个键没人读了，可留可删，不影响启动。.80、166：如果原来是 `false`（旧表），部署后改写设计表；它们连的 `n_trade_v2` 缺设计表时会报 1146。所以 **C2 与 C3 同一次部署**，部署前先把交易、商品句柄改连 `n_trade_full` |
 | C3 | L4：`LEGACY_DATABASES` 加 `n_trade_v2`、`n_trade_retail`；同时删掉 `shop.legacy-databases` 覆盖项（它能把整份名单换掉，本身就是绕过旧库守卫的开关） | 无代码前置。**已完成（12-03）** | `LegacyDatabaseGuardTest` 加两条：连到这两个库拒绝启动（删前红）；配置 `shop.legacy-databases` 不再生效 | .80、166：交易、商品句柄的 `shop.datasources.*.url`，以及任何指向 `n_trade_v2`/`n_trade_retail` 的具名句柄，都必须先改成 `n_trade_full`，**否则下次启动直接失败**。哪一台设了 `SHOP_LEGACY_DATABASES`/`shop.legacy-databases`，部署后不再生效。81 已连 `n_trade_full`，不受影响 |
 | C6 | L8：`BookingReadTables` 与 `shop.booking.rsv-read.*` | **R5**：预约 14 个 Mapper 直接映射 `rsv_*` 并挂交易句柄 | `AppointmentBusinessIT`、`WalkInRecoveryIT` 在不设 `rsv-read.*` 时通过；守卫：源码不得出现 `rsv-read` | 81 `run.sh`：去掉 `shop.booking.rsv-read.platform-schema/trade-schema` 两个参数（留着无害，不再生效）；.80、166 同 |
 | C5 | L5：餐饮私有迁移 `food-core/db/industry/food`、`fnb_flyway_history`、`FoodSchemaValidator` | **F1–F5**：餐饮 89 个旧表 Mapper 迁到 `prd_*`、`ord_*` 与行业库设计表 | 餐饮插件全量测试；守卫：交易句柄所连库不再建 `fnb_*`，源码不得出现 `FoodSchemaValidator` | 餐饮私有迁移相关参数同步去掉；餐饮实例要先确认行业库已有设计表 |
@@ -84,7 +84,22 @@
 - 测试库是旧主库迁移链生成的（L6），没有 `ord_payment`，`ord_price_quote_allocation`、`ord_refund_obligation`、`ord_after_sale*`、`ord_sub_order` 缺设计列。已试过在 `schema-test-extra.sql` 按设计 DDL 补表补列（旧列保留），表能建出来。
 - 设计表路径暴露的真问题要逐个核：`ord_refund_obligation.after_sale_no` 设计长度 32，测试里的售后号写不进（8 次 `Data too long`）；另有 5 次违反约束。
 
-所以 C2 的前置是：① 测试库补设计表与设计列；② 约 30 个测试类改成断言设计表；③ 逐个核设计表路径的真问题（必要时提 .61 DDL，交用户执行）。代码与上述补表脚本已存为补丁（会话笔记目录 `C2-legacy-switch-removal.patch`），工作区已还原，没有提交。是否按这个范围继续做 C2，待定（Q8）。
+所以 C2 的前置是：① 测试库补设计表与设计列；② 约 30 个测试类改成断言设计表；③ 逐个核设计表路径的真问题（必要时提 .61 DDL，交用户执行）。用户 12-03 定「现在做」（Q8），按下表分批提交（均在本地 v2，MySQL 为 `SHOP_TEST_DB=mysql`，每步在独立 worktree 里先红后绿）：
+
+| 提交 | 内容 | 前后对比 |
+|---|---|---|
+| `1e5a3588a` | 测试库补设计表：`ord_payment` 与 8 张交易表缺的设计列，由 `backend/scripts/gen-trade-design-test-overlay.py` 从 `05-n_trade.sql` 生成（旧列保留、补的列可空） | 基线 43 类逐类不变 |
+| `a289ab407` | 真问题（见下）＋测试 profile 打开设计表路径＋共用测试助手 `RefundExecutions` | 4 个测试类红→绿 |
+| `b6c4fab05` | 批 1：`BizOfflineRecordFlowTest` 断言改 `ord_payment`；生成器加 `--check` | 5F3E → 30/30 |
+| `ac60853d7` | 批 2：18 个退款场景测试＋2 个 fixture 改读写 `ord_refund_obligation`（kind=CASH） | 49 类：17 类红 → 只剩基线同样的 3 类旧红 |
+| `6d9dde1d5`、`85b2be5fc`、`764467282` | H2 兼容：约束名全 schema 唯一（`uk_ord_payment_*`）；JSON 列在测试库按 TEXT；`IF()` 改 `CASE` | H2 上现金单三个类 27F/4F/1F → 全绿 |
+| `3c8ae13bf` | C2 本体：删开关与 `false` 分支、旧表专用 Mapper；测试 profile 去掉开关 | 守卫删前红（9＋3 个文件）删后绿；MySQL 与 H2 本体前后一致 |
+
+设计表路径核出的问题与结论：
+- **读旧表的三处读者**（真问题，已修）：门店换绑历史检查 `StoreRelinkHostFactsPortImpl` 读 `ord_offline_record`；结账「子单有无在办退款」`CheckoutMappers.LineMapper.refundWork` 与拆单回退队列 `RefundSplitBackPortImpl` 读 `ord_refund_execution`。开设计表后它们看不见新数据，改读 `ord_payment` / `ord_refund_obligation`。
+- **单号长度**：真实售后号是 `BizKey` 的 `AS`＋yyMMdd＋10 位 = 18 位，执行号 `RF-`＋售后号 = 21 位，都在设计长度 32 内。写不进的是测试自造的 33 位单号（`"A"/"S"+UUID`），属测试数据不合规，已改测试；不涉及库表契约。
+- **其余**：设计路径上跳过的库存义务记 `SKIPPED`（旧路径是 `NOT_REQUIRED`），断言已改；删旧 `RecordMapper` 后 `OrdOfflineRecord` 的 lambda 缓存没了，现金单列表改用列名条件。
+- **仍红、与 C2 无关**（改前改后一致）：`AfterSaleRefundExecutionTest` 2 个 `ClassCastException`；`ManualServiceFinancialIsolationIT` 3 个（依赖本机路径 `/beauty-data/ai-shop-codex/`、`HikariDataSource` 解包、柜台商品前置；H2 上还在建手工单处 FORBIDDEN）；`StoreOrderMysqlTest` 没配 `COMMERCE_MYSQL_URL`；`SchemaSeedReplayTest` 在更早的基线就红。
 
 ### 2.1 C4–C6 前置的迁移规模（12-03 统计，`05-Mapper/mappers.tsv`）
 
@@ -109,6 +124,7 @@ L6、L9–L11 不在交易域清理范围：L6 要等全部模块离开主库，
 ## §4 风险
 
 - **C2 提前做**：.80 的交易句柄连 `n_trade_v2`，那里有旧表、也有设计表。删掉旧分支后 .80 的现金单改写 `ord_payment`，`ord_offline_record` 里的历史单就读不到了。Q5 已定不迁移，所以这些历史单读不到是预期结果，不再需要迁移。C2 前只需确认 .80 已切到 `n_trade_full`，或者接受 .80 上的旧单不可见。
+- **v2 在 C2 落地前部署到开关为 `false` 的环境**：`a289ab407` 之后，换绑预检、结账退款工作与拆单回退队列只读设计表。开关仍为 `false`（写旧表）的环境上，这三处会少看到数据：换绑预检漏掉旧表里的现金单、结账看不到在办的现金退款、回退队列漏单。所以 v2 部署到这类环境前，必须带上 C2（`3c8ae13bf`）一起部署；C2 部署后两个开关已不存在，统一写设计表。
 - **C3 部署前没改 env**：.80、166 的交易句柄还连 `n_trade_v2` 时，带 C3 的包一部署就起不来。所以部署 C2、C3 前，先按专题 §7 把这两台的句柄改连 `n_trade_full`。代码可以先提交，部署必须等 env。
 - **静态盘点的盲区**：拼接 SQL、反射取 Bean 看不到（专题 §1 边界）。所以每步删除前都要按 TSV 再核一次引用。
 
@@ -116,6 +132,7 @@ L6、L9–L11 不在交易域清理范围：L6 要等全部模块离开主库，
 
 | AC | 证据 |
 |---|---|
+| AC2（C2） | 守卫 `arch/LegacyTradeStorageSwitchTest`：删前红（9 个生产文件读开关、3 个文件有旧表 SQL），删后绿；MySQL 51 类测试集只剩基线同样的 3 类旧红；H2 同一测试集本体前后一致。测试前置与真问题见 §2.2 |
 | AC2（C3） | `LegacyDatabaseGuardTest` 新增 2 条（过渡库拒绝启动、名单不能被配置覆盖）删前红、改后绿；`shop-store-mybatis` 124 测全过；`EmbeddedDomainDataSourceTest` 5 过 |
 | AC2（C1） | 守卫 `arch/RetiredBeautyMigrationRefTest`：删前红（列出 7 个场景测试文件），删后绿；相关 8 个测试类编译通过，`BeautyEmbeddedWiringTest` 6 过 2 跳（standalone 形态），其余原生 IT 按 `@EnabledIfSystemProperty` 默认跳过，与改前一致 |
 
@@ -132,6 +149,7 @@ C1 处置（只删指向已退役私有迁移的部分，业务场景保留）�
 ## §6 对账二 · 设计 → 实现
 
 - C1（12-02）：新增 `arch/RetiredBeautyMigrationRefTest`；删除 `scenario/ManualSourceV8Driver`；改 `scenario/` 下 6 个测试类（见 §5 表）。只动测试代码，生产代码与配置不变。
+- C2（12-03）：测试前置 `1e5a3588a`、`a289ab407`、`b6c4fab05`、`ac60853d7`、`6d9dde1d5`、`85b2be5fc`、`764467282`，本体 `3c8ae13bf`（明细见 §2.2）。生产代码：删两个开关与 10 个类里的 `false` 分支，删 `OfflineRecordMappers`、`TradeMappers.StoreCollectionMapper`、`PosActivitySaleMapper` 的 5 个旧方法；三处读者改读设计表；`OfflinePaymentMapper` 的 `IF()` 改 `CASE`。
 - C3（12-03，`46f303d4a`）：`ModuleDataSources.LEGACY_DATABASES` 加两个过渡库；`ModuleDataSourceRegistrar.rejectLegacyTarget` 不再读 `shop.legacy-databases`；`LegacyDatabaseGuardTest` 加 2 条。
 - Q5 裁决（12-03）：只改文档：本文件 §1.1 L11、§1.2、§2 C3、§3、§4、§7，专题 §4/§6/§7/§8，`deploy/ume/trade-legacy-verify/README.md` 注明 Q1–Q3 不再需要。
 - 第一轮（12-02）：只改文档与只读脚本：专题 md/TSV、`trade-three-industry-matrix.py`、`deploy/ume/trade-legacy-verify/`、本文件、交易开发清单 README 与重新生成的清单文件。
@@ -143,6 +161,6 @@ C1 处置（只删指向已退役私有迁移的部分，业务场景保留）�
 | Q4 | .81 `canonical-storage` 键名配错（实为 false）；`canonical-offline-records` 已开；.80 未核实 | **已定甲，81 已执行，待 pocket 回归**：12-02 13:20Z「商品訂單域」改键名并重启（备份 `retail-v2-notification.env.before-canonical-storage-20261202`，13:21:44Z 启动完成，health 200）；生效值等 pocket 现金收款付清实测确认（专题 §5.1） |
 | Q5 | `n_trade_v2` 已有数据迁不迁 | **已定：不迁移**。用户 2026-12-03「n_trade_v2 以及其他旧的数据库的交易数据不用迁移」。范围包括 `n_trade_v2`、`n_trade_retail`、`ai_shop_ume` 里的交易数据；专题 §4 的 Q1–Q3 行数与差集核对不再需要 |
 | Q6 | 何时把 `n_trade_v2`、`n_trade_retail` 列入旧库黑名单 | **已定**：用户 12-03「要从代码中清理掉旧的数据库设置」，代码现在就加（C3）；.80、166 部署前先改交易句柄（专题 §7） |
-| Q8 | C2 的测试前置（§2.2：测试库补设计表、约 30 个测试类改断言、核设计表路径的真问题）是否现在做 | 推荐做：这是 C2 的必经之路，也是 C4「测试库按设计结构建」的第一步；预计要分几次提交，先补测试库、再按测试类分批 |
+| Q8 | C2 的测试前置（§2.2：测试库补设计表、约 30 个测试类改断言、核设计表路径的真问题）是否现在做 | **已定：现在做**（用户 12-03），已按 §2.2 分批完成 |
 | Q7 | C4–C6 的前置迁移（R5、F1–F5、主库句柄上 79 个交易/商品 Mapper）做多少、先后 | 待用户定。推荐先做 R5 → C6（14 个，独立）；F1–F5 与主干 R2c–R6 按 README §4.1 顺序排期，C5、C4 随各自收口 |
 | — | L7 的美业测试由谁删 | **已定**：用户 12-02「三业态都在本会话处理」，已按 C1 删除 |
