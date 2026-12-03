@@ -1508,7 +1508,13 @@ public enum ErrorCode {
     BEAUTY_SEARCH_INCOMPLETE(80104, "err.beauty.search_incomplete"),
     BEAUTY_ARRIVAL_REQUIRES_RESCHEDULE(80105, "err.beauty.arrival_requires_reschedule"),
     BEAUTY_SOURCE_CUSTOMER_REQUIRED(80106, "err.beauty.source_customer_required"),
-    BEAUTY_DEPENDENCY_UNAVAILABLE(80107, "err.beauty.dependency_unavailable");
+    BEAUTY_DEPENDENCY_UNAVAILABLE(80107, "err.beauty.dependency_unavailable"),
+    /**
+     * 预约没有登记过的顾客身份（代客预约时既没选会员、也没先登记临客），不能凭预约号签到。
+     * 先登记临客再用 guestNo 预约，签到时带 guestNo + claimToken；已有的这种预约改走直客接待。
+     * <b>不复用 BAD_REQUEST</b>：前台换什么参数都过不去，要换的是流程。
+     */
+    BEAUTY_IDENTITY_REQUIRED(80108, "err.beauty.identity_required");
 
     // ---- 9xxxx 保留给电子元器件，**本仓库不要再用** ----
     // 2026-09-30 元器件独立成项目 ai-hxkey，9xxxx 整段搬到 ai-hxkey 的 ElecErrorCode（码值不变，端上按码分流）。

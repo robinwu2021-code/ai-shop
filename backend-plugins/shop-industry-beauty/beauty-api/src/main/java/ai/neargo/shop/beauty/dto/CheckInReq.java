@@ -5,11 +5,15 @@ import ai.neargo.shop.common.ErrorCode;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 
-/** Reception evidence is transient and never authorizes a resource or payment effect by itself. */
+/**
+ * Reception evidence is transient and never authorizes a resource or payment effect by itself.
+ * identityProof is checked against the appointment by the service: an appointment without any
+ * registered customer answers BEAUTY_IDENTITY_REQUIRED instead of a generic bad request.
+ */
 public record CheckInReq(String appointmentNo, ReceptionIdentityProof identityProof, Long expectedRevision) {
     public CheckInReq {
         if (appointmentNo == null || appointmentNo.isBlank() || appointmentNo.length() > 32
-                || identityProof == null || expectedRevision == null || expectedRevision < 0) {
+                || expectedRevision == null || expectedRevision < 0) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
     }

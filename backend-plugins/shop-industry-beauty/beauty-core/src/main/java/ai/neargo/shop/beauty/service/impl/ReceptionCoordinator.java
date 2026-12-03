@@ -354,7 +354,13 @@ public final class ReceptionCoordinator {
         String hash = fingerprint("BAPI-047", entity, store, req);
         var prior = preparations.find(entity, store, actor, "BAPI-047", key, hash);
         if (succeeded(prior)) { return arrival(prior); }
+        // 匿名预约（BTG 占位、无公共临客记录）不凭字符串充凭证：明确要求先有身份（Task55 设计 §5.1）
+        if (root.getCustomerRef() == null
+                && (root.getGuestRef() == null || root.getGuestRef().startsWith("BTG"))) {
+            throw BizException.of(ErrorCode.BEAUTY_IDENTITY_REQUIRED);
+        }
         var proof = req.identityProof();
+        if (proof == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         VerifiedIdentity identity;
         if (proof.customerRef() != null) {
             String user = identities.customer(entity, store, proof.customerRef());

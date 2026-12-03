@@ -1,6 +1,6 @@
 # TDD-美业本机联调后端修复：班表、签到、服务提交
 
-状态：已实现（§2.1）
+状态：已实现（§2.1、§2.2）
 关联需求：[联调发现](../../deploy/local/beauty-pocket-68/README.md)「后端 / Pocket 发现」2、4、6；
 [预约工作台设计](design/美业系统-预约工作台与日历API设计.md) §排班/封锁；[美业后端 TDD](TDD-美业系统-后端开发计划.md) §2.14、Task55
 创建：2026-12-03 · 最后更新：2026-12-03
@@ -48,12 +48,39 @@
 
 Pocket：10409 仍表示并发（`expectedRevision` 过期，重新 `GET /biz/schedules` 取 `resourceRevisions`）；80024 表示有 `{0}` 笔未来预约会落到班外，提示先改约/取消，不要自动重试。
 
+### 2.2 免留联络方式的预约签到（发现 4）
+
+设计依据：Task55 设计「未有公共记录的匿名 BTG 不凭字符串充凭证，明确 IDENTITY_REQUIRED」（[后端 TDD](TDD-美业系统-后端开发计划.md) Task55 第 2 条、
+`.superpowers/sdd/beauty-backend/task-55-design.md` §5.1）；临客登记可不留联系方式（[功能清单对齐](美业-功能清单与交易库行业库对齐.md)「无联系方式可以登记」）。
+即：**先登记临客再预约**，不是「员工凭预约号免身份签到」。原实现在 DTO 构造时就因 `identityProof` 为空回 10400，前台看不出该换流程。
+
+契约变更：`ErrorCode.BEAUTY_IDENTITY_REQUIRED(80108)` + 三语 `err.beauty.identity_required`；`CheckInReq.identityProof` 由 DTO 必填改为服务端判定（JSON 结构不变）。
+
+规则（`ReceptionCoordinator#checkIn`，在同键重放之后、身份核验之前）：预约 `customer_ref` 为空且 `guest_ref` 为空或是 `BTG` 占位 → `BEAUTY_IDENTITY_REQUIRED`（不论带没带证明）；
+其余预约不带 `identityProof` → 仍 `BAD_REQUEST`；带了照旧核验。
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 修改 | `backend-plugins/shop-industry-beauty/beauty-api/.../dto/CheckInReq.java` | 去掉 `identityProof` 非空校验 |
+| 修改 | `backend-plugins/shop-industry-beauty/beauty-core/.../service/impl/ReceptionCoordinator.java` | 匿名预约明确报 80108 |
+| 修改 | `ErrorCode.java`、`messages*.properties` | 新码与三语文案 |
+
+Pocket 顺序（无联系方式的散客预约）：
+
+1. `POST /biz/x/beauty/guest-registrations`（`Idempotency-Key`）body `{"consent":true}`（`contact`/`displayName` 可省）→ 存下 `guestNo`、`claimToken`（凭据，不写日志；丢了用同一键重放取回）。
+2. `POST /biz/x/beauty/appointments/previews` 带 `guestNo`，不带 `customerRef`。
+3. `POST /biz/x/beauty/appointments` body `{previewNo, guestNo, sourceRefs:[]}`。
+4. 签到 `POST /biz/x/beauty/arrivals` body `{appointmentNo, expectedRevision, identityProof:{guestNo, claimToken}}`。
+
+已存在的匿名预约收到 80108：取消（`POST /appointment/cancellations`）后登记临客，走 `POST /biz/x/beauty/walk-ins`（`guestNo`）直客接待。Pocket 不应再对匿名预约显示「簽到並開始」。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 | AC | 测试方法 | 结果 |
 |---|---|---|
 | AC1 | `RsvResourceCreateStoreTest#scheduleEditIgnoresEndedBookingsButStillSeesFutureOnesAndActualUse` | 通过（H2，4/4） |
 | AC2、AC3 | `ScheduleBookingCoverageTest#onlyBookingsLeftOutsideTheNewWindowsAreReported` | 通过 |
+| §2.2 | `ReceptionBusinessIT#anonymousAppointmentNamesTheMissingIdentityInsteadOfBadRequest` | 通过（MySQL 9；同类 23 项中仅既有的 `reassignsCheckedInWithFrozenRules` 时区失败） |
 
 ## §6 对账二 · 设计 → 实现
 
@@ -64,3 +91,4 @@ Pocket：10409 仍表示并发（`expectedRevision` 过期，重新 `GET /biz/sc
 | 日期 | 事件 |
 |---|---|
 | 2026-12-03 | §2.1 实现 |
+| 2026-12-03 | §2.2 实现 |

@@ -74,6 +74,35 @@ class ReceptionBusinessIT extends ReceptionFixture {
         });
     }
 
+    @Test void anonymousAppointmentNamesTheMissingIdentityInsteadOfBadRequest() {
+        business().run(c -> {
+            owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
+            var appointments = c.getBean(AppointmentService.class);
+            var p = appointments.previewMyAppointment("USR1", preview(1));
+            var root = appointments.createMyAppointment("USR1", new CreateMyAppointmentReq(p.previewNo(),
+                    List.of(), null), "CREATE");
+            login(LoginUser.merchant("A", "operator"));
+            var reception = c.getBean(ReceptionService.class);
+            // 有顾客的预约：仍须带身份证明
+            assertThatThrownBy(() -> reception.checkIn("E", "S", "A",
+                    new CheckInReq(root.appointmentNo(), null, root.revision()), "NO-PROOF"))
+                    .isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
+            // 代客预约时既没选会员也没登记临客：只有 BTG 占位
+            sql.update("UPDATE ord_appointment SET customer_ref=NULL, guest_ref='BTG0000000000000001'"
+                    + " WHERE appointment_no=?", root.appointmentNo());
+            for (var proof : java.util.Arrays.asList(null,
+                    new ReceptionIdentityProof(null, "BTG0000000000000001", "t".repeat(43)))) {
+                assertThatThrownBy(() -> reception.checkIn("E", "S", "A",
+                        new CheckInReq(root.appointmentNo(), proof, root.revision()), "ANON-" + (proof == null)))
+                        .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode())
+                                .isEqualTo(ErrorCode.BEAUTY_IDENTITY_REQUIRED));
+            }
+            assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class))
+                    .isEqualTo("CONFIRMED");
+        });
+    }
+
     @Test void consumerNeedsOwnIdentityAndLiveStoreChallenge() {
         business().run(c -> {
             owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
