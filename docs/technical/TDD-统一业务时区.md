@@ -83,7 +83,12 @@ inventory-svc（`ai.neargo.inventory`）按设计不依赖 shop-base。它读**�
 - `Kuaidi100TraceProvider`：快递 100 的接口时间；
 - 发票 `TwPeriods` / `InvoiceRegime`：台湾统一发票期别按台湾法定时间。
 
-**需要用户决定**：
+**用户决定（12-03）**：「系统支持多时区，但是目前先解决台湾的问题」。
+- 按市场 / 按记录的时区（D1、D2）**保留**，系统继续支持多时区；`shop.business-zone` 是部署的默认业务时区（台湾 +08:00），用在没有市场或记录时区可依的地方。
+- 台湾问题的落点：`BizDates` 认不出的市场（含空）原来落到 UTC，台湾的单会少算一天，改为按 `shop.business-zone`；TW / CN / AE 仍按各自时区。测试 `BizDatesTest`。
+- D3 `OpsKitReconcileJob` 写死 Asia/Taipei，与台湾一致，暂不动。
+
+原待决事项（已按上面处理）：
 - D1 `BizDates` 按市场分时区（CN / TW / AE）。是统一成 `shop.business-zone`，还是保留按市场？若保留，阿联酋 +4 会与统一设置不一致。
 - D2 按记录存的时区（`sys_market`、预约排班、预约单、门店目录）。保留按记录还是一律改用统一设置？
 - D3 `OpsKitReconcileJob` 写死 Asia/Taipei。按 P2 改成统一设置？
