@@ -215,7 +215,7 @@ class MemberGuestRegistrationIT {
             return null;
         });
         rejected(() -> as(scope, () -> identities.verifyConsumerProof(c, code)), ErrorCode.FORBIDDEN);
-        sql.update("UPDATE mbr_identity_ticket SET issued_at=DATE_SUB(NOW(), INTERVAL 2 MINUTE), "
+        sql.update("UPDATE auth_ticket SET issued_at=DATE_SUB(NOW(), INTERVAL 2 MINUTE), "
                 + "expires_at=DATE_SUB(NOW(), INTERVAL 1 SECOND) WHERE user_no=?", user);
         DelegatedIdentityContext.call(consumer, () -> {
             rejected(() -> identities.verifyConsumerProof(c, code), ErrorCode.MEMBER_CODE_INVALID); return null;
@@ -296,9 +296,9 @@ class MemberGuestRegistrationIT {
         String ref = reference(scope, user);
         var request = new ClaimCommand(ref, registered.claimToken(), "original-claim");
         var claimed = as(scope, () -> guests.claim(scope, registered.guestNo(), request));
-        sql.update("UPDATE mbr_identity_ticket SET issued_at=DATE_SUB(NOW(), INTERVAL 3 MINUTE), "
+        sql.update("UPDATE auth_ticket SET issued_at=DATE_SUB(NOW(), INTERVAL 3 MINUTE), "
                 + "expires_at=DATE_SUB(NOW(), INTERVAL 1 SECOND) WHERE user_no=? "
-                + "AND purpose='CUSTOMER_REFERENCE'", user);
+                + "AND purpose='CUST_REF'", user);
         assertThat(as(scope, () -> guests.claim(scope, registered.guestNo(), request))).isEqualTo(claimed);
         assertThat(as(scope, () -> guests.register(scope, command))).isEqualTo(registered);
         var usr = scope(actor, "USR", store);

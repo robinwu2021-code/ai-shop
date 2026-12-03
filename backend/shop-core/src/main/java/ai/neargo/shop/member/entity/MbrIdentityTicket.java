@@ -6,10 +6,13 @@ import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Durable hash-only credentials allow multiple application nodes without persisting bearer secrets. */
+/**
+ * 会员码与顾客引用票据：落平台基础库一次性票据表 {@code auth_ticket}（TDD-会员营销库收敛 P6-I），只存哈希。
+ * 用途 {@code MEMBER_CODE} 会员码、{@code CUST_REF} 顾客引用；登录与切换的票据由 LoginTicketServiceImpl 另管。
+ */
 @Getter
 @Setter
-@TableName("mbr_identity_ticket")
+@TableName("auth_ticket")
 public class MbrIdentityTicket extends BaseEntity {
     private String ticketHash;
     private String purpose;
@@ -21,10 +24,6 @@ public class MbrIdentityTicket extends BaseEntity {
     private String actorRealm;
     private String actorKind;
     private String sourceTicketHash;
-    private String operatorScopeType;
-    private String issuerNo;
-    private Long brandScopeRevision;
-    private String scopeMemberNo;
     private LocalDateTime issuedAt;
     private LocalDateTime expiresAt;
 }

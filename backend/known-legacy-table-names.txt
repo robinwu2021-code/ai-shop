@@ -245,7 +245,6 @@ mall_offline_action
 mall_offline_cash_refund
 mall_offline_claim
 mall_quote
-mbr_identity_ticket
 mbr_reach_log
 mbr_scope_legacy_link
 mbr_scope_member

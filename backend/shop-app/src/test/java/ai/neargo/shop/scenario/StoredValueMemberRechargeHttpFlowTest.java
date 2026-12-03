@@ -59,7 +59,7 @@ class StoredValueMemberRechargeHttpFlowTest {
   var first=send(mvc,"/biz/stored-value/plan-recharges/confirm-offline",merchant,store,body,key);
   assertThat(first.path("code").asInt()).isZero();assertThat(first.path("data").path("status").asString()).isEqualTo("CREDITED");String no=first.path("data").path("rechargeNo").asString();
   String person=jdbc.queryForObject("SELECT person_no FROM mbr_member WHERE member_no=?",String.class,member);
-  jdbc.update("UPDATE mbr_identity_ticket SET issued_at=?,expires_at=? WHERE customer_no=?",LocalDateTime.now(ZoneOffset.UTC).minusMinutes(2),LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1),person);
+  jdbc.update("UPDATE auth_ticket SET issued_at=?,expires_at=? WHERE customer_no=?",LocalDateTime.now(ZoneOffset.UTC).minusMinutes(2),LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1),person);
   var replay=send(mvc,"/biz/stored-value/plan-recharges/confirm-offline",merchant,store,body,key);
   assertThat(replay.path("code").asInt()).isZero();assertThat(replay.path("data").path("rechargeNo").asString()).isEqualTo(no);
   direct.recover(new EntitlementContext("MAIN",owner,id(),"0".repeat(64)),entity,no);

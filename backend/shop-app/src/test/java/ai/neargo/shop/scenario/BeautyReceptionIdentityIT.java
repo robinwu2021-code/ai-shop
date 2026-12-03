@@ -139,7 +139,7 @@ class BeautyReceptionIdentityIT {
         assertThat(sql.queryForObject("SELECT frozen_payload FROM bty_reception_operation WHERE entity_no=?",
                 String.class, entity)).contains(user, guest).doesNotContain(ref, token, "contact");
         sql.update("UPDATE mch_account SET status='SUSPENDED' WHERE mch_account_no=?", actor);
-        sql.update("UPDATE mbr_identity_ticket SET expires_at=DATE_SUB(NOW(),INTERVAL 1 SECOND), "
+        sql.update("UPDATE auth_ticket SET expires_at=DATE_SUB(NOW(),INTERVAL 1 SECOND), "
                 + "issued_at=DATE_SUB(NOW(),INTERVAL 3 MINUTE) WHERE user_no=?", user);
         Object result = as(manager, () -> call(service, "recoverClaim", entity, store, manager, operation));
         assertThat(value(result, "userNo")).isEqualTo(user);
@@ -329,7 +329,7 @@ class BeautyReceptionIdentityIT {
         assertThat(value(opened, "status")).isEqualTo("OPEN");
         assertThat(sql.queryForObject("SELECT customer_ref FROM bty_work_order WHERE work_order_no=?", String.class,
                 number)).isEqualTo("USER:" + user);
-        sql.update("UPDATE mbr_identity_ticket SET expires_at=DATE_SUB(NOW(),INTERVAL 1 SECOND), "
+        sql.update("UPDATE auth_ticket SET expires_at=DATE_SUB(NOW(),INTERVAL 1 SECOND), "
                 + "issued_at=DATE_SUB(NOW(),INTERVAL 3 MINUTE) WHERE user_no=?", user);
         assertThat(as(actor, () -> call(orders, "openWorkOrder", entity, store, actor, req, "OPEN"))).isEqualTo(opened);
         String expiredAppointment = arrivalRoot(user, null); workOrderItem(expiredAppointment);

@@ -104,7 +104,7 @@ class StoredValueConsumptionHttpFlowTest {
         assertThat(used.path("code").asInt()).as(used.toString()).isZero();
         assertThat(used.path("data").path("status").asString()).isEqualTo("COMMITTED");
         var expiredAt = LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1);
-        jdbc.update("UPDATE mbr_identity_ticket SET issued_at=?,expires_at=? WHERE user_no=?",
+        jdbc.update("UPDATE auth_ticket SET issued_at=?,expires_at=? WHERE user_no=?",
                 expiredAt.minusMinutes(1), expiredAt, user);
         assertThat(postJson(mvc, "/biz/stored-value/consumptions", merchant, command, id()).path("data"))
                 .isEqualTo(used.path("data"));

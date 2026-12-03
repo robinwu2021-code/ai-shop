@@ -346,6 +346,25 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 - 补列脚本 `24-member-command-dedup.sql`（建表，未执行）；ddl/07 与字段文档补 `pmt_command_dedup`；发布清单同步。
 - 测试：`MemberCommandDedupSeparateDatabaseTest`（防重只落会员营销库；回滚不留占位；提交后重试原样返回；不在会员营销事务内拒绝）；`ActivityChainMapperRoutingTest` 加路由断言；活动、储值、订单活动相关回归 100 余项通过。
 
+**C 阶段补验（2026-12-03）。** 测试定制器加开关 `SHOP_TEST_MEMBER_DB=separate`：会员营销句柄绑第三个 MySQL 库（同一份建表脚本）。活动、报名、拼团等 9 个流程测试类原先用主库 `JdbcTemplate` 直接读写会员营销表，改为走会员营销句柄（未绑时即主库）；66 例在 MySQL 双库与 H2 上都通过。
+
+### P6-I · 门店码核销票据 `mbr_identity_ticket` → 平台 `auth_ticket`（2026-12-03，用户确认「不补列、去掉门店会员复核」）
+
+**背景。** 81 主库 n_base 没有 `mbr_identity_ticket`，会员码签发、扫码识别、选顾客在 81 上报表不存在。设计清单把它并入平台基础库 `auth_ticket`（身份票据统一）；用户确认不补旧表，直接改到新去处。
+
+**列核对（以 `ddl/01-n_platform.sql` 的 `auth_ticket` 为契约）。** 旧表的 ticket_hash、purpose、user_no、customer_no、entity_no、store_no、actor_no、actor_realm、actor_kind、source_ticket_hash、issued_at、expires_at 都有对应列；**`operator_scope_type`、`brand_scope_revision`、`scope_member_no`、`issuer_no` 四列没有**（后者代码不写）。`purpose` 为 varchar(16)，放不下 `CUSTOMER_REFERENCE`（18）、`CUSTOMER_SELECTION`（18）。
+
+**方案（契约不变）。**
+- 用途值：会员码 `MEMBER_CODE` 不变；顾客引用与选顾客两种合并为设计取值 `CUST_REF`（查票时本来就把两种当同一种，行为不变）。
+- 去掉门店会员复核：选门店会员（`selectScopedCustomer`）签发时仍校验会员状态与范围，但票据上不再记范围类型、品牌范围版本、门店会员号，取用时（`requireReference`）也不再复核这三项。**已知取舍**：引用有效期 2 分钟内，若会员被停用或品牌范围调整，收银仍可用这张引用识别顾客。
+- 路由：`MbrIdentityTicket` 改映射 `auth_ticket`，`MemberIdentityTicketMapper` 改继承 `PlatformTableMapper`，平台句柄扫描加入 `member.mapper`；`MemberCodeResolveServiceImpl` 的写事务改平台事务管理器（票据只在平台库写，会员与人档只读）。
+- 数据范围登记 `mbr_identity_ticket` 改为 `auth_ticket`；`known-legacy-table-names.txt` 删除该行。旧表不删、不迁数据（票据最长 2 分钟有效）。
+- 不需要补列脚本：81 的 `auth_ticket` 已随登录票据在用。
+
+**测试（先写）。** 平台路由静态断言（`MemberIdentityTicketMapper` 只命中平台句柄）；会员码签发、识别、选顾客、守客认领的场景测试改查 `auth_ticket`、用途 `CUST_REF`；删去门店会员复核的断言。
+
+**实施记录（2026-12-03）。** 按上述方案改完；`PlatformTableAccessTest` 把 `MbrIdentityTicket` 按文件登记为平台代码（同 `SysOpsStaff`）。`MemberCodeResolveFlowTest` 的测试用户号原为 41 位，超出 `auth_ticket.created_by` 的 32 位，改为符合真实长度。通过：`MemberMapperRoutingTest`、`MemberScopeReferenceTest`、`PlatformTableAccessTest`、`DesignTableNameTest`、`ArchitectureTest`、会员码签发与识别（H2 与 MySQL）、储值选会员、卡券模板等。不改代码也失败的已有问题，与本项无关：`PlatformSchemaGapTest`（`mch_store` 缺列）、`MemberBrandHttpFlowTest`、`StoredValueMemberRechargeHttpFlowTest`（10409），以及 MySQL 上的 `BrandStoredValueHttpSelectionTest`。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |

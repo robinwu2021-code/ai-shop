@@ -70,7 +70,7 @@ class EntitlementTemplateHttpFlowTest {
 
     @AfterEach
     void cleanup() {
-        jdbc.update("DELETE FROM mbr_identity_ticket WHERE user_no=?", user);
+        jdbc.update("DELETE FROM auth_ticket WHERE user_no=?", user);
         jdbc.update("DELETE FROM mch_store_role WHERE mch_account_no=?", account);
         jdbc.update("DELETE FROM mch_role WHERE entity_no=?", entity);
         jdbc.update("DELETE FROM mch_account WHERE entity_no=?", entity);

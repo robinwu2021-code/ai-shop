@@ -39,7 +39,9 @@ class PlatformTableAccessTest {
             "shop-auth-store/", "shop-base-auth/", "shop-gateway/src/main/java/ai/neargo/shop/merchantbridge/",
             // 运营账号（新库 ops_staff）：platform 包里混着别的库的表，只按文件登记已接平台句柄的两个
             "shop-core/src/main/java/ai/neargo/shop/platform/auth/OpsApiKeyStore.java",
-            "shop-core/src/main/java/ai/neargo/shop/platform/entity/SysOpsStaff.java");
+            "shop-core/src/main/java/ai/neargo/shop/platform/entity/SysOpsStaff.java",
+            // 会员码票据（auth_ticket）：Mapper 打平台标记、服务用平台事务管理器（TDD-会员营销库收敛 P6-I）；member 包其余在会员营销库
+            "shop-core/src/main/java/ai/neargo/shop/member/entity/MbrIdentityTicket.java");
     /**
      * 提到平台表名但不是访问：数据域按表名登记（拦截器对每个工厂都生效）；会话存储的表名配置（它本身就是平台句柄的一部分）；
      * 已执行的历史迁移（冻结，只在旧库上跑过）。

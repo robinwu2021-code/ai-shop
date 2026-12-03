@@ -149,7 +149,7 @@ class StoredValueRechargeSourceFlowTest {
                 Long.class, activity)).isEqualTo(100);
         assertThat(jdbc.queryForObject("SELECT plan_snapshot FROM pmt_recharge_intent WHERE intent_no=?", String.class,
                 plan.intentNo())).doesNotContain(request.customerRef());
-        jdbc.update("UPDATE mbr_identity_ticket SET issued_at=?,expires_at=? WHERE actor_no=?",
+        jdbc.update("UPDATE auth_ticket SET issued_at=?,expires_at=? WHERE actor_no=?",
                 LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10), LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1), actor);
         assertThat(sources.begin(ctx, entity, request, "begin")).isEqualTo(plan);
         assertThatThrownBy(() -> sources.begin(ctx, entity,

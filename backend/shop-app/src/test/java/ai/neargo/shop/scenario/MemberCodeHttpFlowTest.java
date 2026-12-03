@@ -69,7 +69,7 @@ class MemberCodeHttpFlowTest {
 
     @AfterEach
     void cleanup() {
-        jdbc.update("DELETE FROM mbr_identity_ticket WHERE user_no=?", user);
+        jdbc.update("DELETE FROM auth_ticket WHERE user_no=?", user);
         jdbc.update("DELETE FROM mch_store_role WHERE mch_account_no=?", account);
         jdbc.update("DELETE FROM mch_role WHERE entity_no=?", entity);
         jdbc.update("DELETE FROM mch_account WHERE entity_no=?", entity);
@@ -94,7 +94,7 @@ class MemberCodeHttpFlowTest {
         assertThat(result.path("data").has("userNo")).isFalse();
         assertThat(result.path("data").has("phone")).isFalse();
         assertThat(result.path("data").has("memberCode")).isFalse();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mbr_identity_ticket WHERE user_no=? "
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM auth_ticket WHERE user_no=? "
                 + "AND entity_no=? AND store_no=? AND actor_no=?", Integer.class, user, entity, store, user)).isOne();
     }
 
@@ -108,8 +108,8 @@ class MemberCodeHttpFlowTest {
                 json.writeValueAsString(new ResolveBody(code, "FOREIGN-STORE"))).path("code").asInt()).isNotZero();
         assertThat(call("/biz/member-code/resolve", merchant,
                 json.writeValueAsString(new ResolveBody(consumer, store))).path("code").asInt()).isNotZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mbr_identity_ticket WHERE user_no=? "
-                + "AND purpose='CUSTOMER_REFERENCE'", Integer.class, user)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM auth_ticket WHERE user_no=? "
+                + "AND purpose='CUST_REF'", Integer.class, user)).isZero();
     }
 
     @Test

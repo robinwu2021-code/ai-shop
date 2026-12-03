@@ -38,8 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
     private static final String CODE = "MEMBER_CODE";
-    private static final String REFERENCE = "CUSTOMER_REFERENCE";
-    private static final String SELECTION = "CUSTOMER_SELECTION";
+    /** 顾客引用：扫会员码得到的与收银选顾客得到的同一种用途（auth_ticket.purpose 取值，TDD-会员营销库收敛 P6-I） */
+    private static final String REFERENCE = "CUST_REF";
     private static final SecureRandom RANDOM = new SecureRandom();
     @org.springframework.beans.factory.annotation.Autowired
     public void setPeople(ai.neargo.shop.spi.user.PersonPort people){this.people=people;}
@@ -113,7 +113,7 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER)
     public MemberCodeView issue(String tenantNo, String userNo) {
         requireEnabled();
         requireId(tenantNo, 32);
@@ -126,7 +126,7 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER)
     public CustomerReference resolve(MemberCodeScope scope, String memberCode) {
         requireEnabled();
         requireMerchant(scope);
@@ -147,39 +147,35 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
         return new CustomerReference(raw, mask(user.nickname()), ref.getExpiresAt().toInstant(ZoneOffset.UTC));
     }
 
-    @Override @Transactional
+    @Override @Transactional(ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER)
     public CustomerReference selectCustomer(MemberCodeScope scope,String customer,String user){
         requireEnabled();requireMerchant(scope);requireId(customer,64);
         String name="顾客";
         if(user!=null)name=activeUser(scope.tenantNo(),user).nickname();
         else if(people==null||people.find(customer).isEmpty())throw BizException.of(ErrorCode.NOT_FOUND);
-        String raw=token("cr1_");var ref=ticket(scope.tenantNo(),user,SELECTION,raw,120,scope.actorNo());
+        String raw=token("cr1_");var ref=ticket(scope.tenantNo(),user,REFERENCE,raw,120,scope.actorNo());
         ref.setCustomerNo(customer);ref.setEntityNo(scope.entityNo());ref.setStoreNo(scope.storeNo());ref.setActorNo(scope.actorNo());persist(ref);
         return new CustomerReference(raw,mask(name),ref.getExpiresAt().toInstant(ZoneOffset.UTC));
     }
 
-    @Override @Transactional
+    @Override @Transactional(ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER)
     public CustomerReference selectScopedCustomer(MemberCodeScope scope,String memberNo){
         requireEnabled();requireMerchant(scope);var member=scopeMembers.require(scope.tenantNo(),scope.entityNo(),scope.storeNo(),memberNo);
         if(!Set.of("ACTIVE","LEAD").contains(member.status()))throw BizException.of(ErrorCode.CONFLICT);
-        var person=scopeMembers.identity(scope.tenantNo(),member.customerNo());if(person.userNo()!=null)activeUser(scope.tenantNo(),person.userNo());var organization=scopeMembers.scope(scope.tenantNo(),scope.entityNo(),scope.storeNo());
-        String raw=token("cr1_");var ref=ticket(scope.tenantNo(),person.userNo(),SELECTION,raw,120,scope.actorNo());
-        ref.setCustomerNo(member.customerNo());ref.setEntityNo(scope.entityNo());ref.setStoreNo(scope.storeNo());ref.setActorNo(scope.actorNo());ref.setOperatorScopeType(organization.scopeType());ref.setBrandScopeRevision(organization.revision());ref.setScopeMemberNo(member.scopeMemberNo());persist(ref);
+        var person=scopeMembers.identity(scope.tenantNo(),member.customerNo());if(person.userNo()!=null)activeUser(scope.tenantNo(),person.userNo());
+        String raw=token("cr1_");var ref=ticket(scope.tenantNo(),person.userNo(),REFERENCE,raw,120,scope.actorNo());
+        ref.setCustomerNo(member.customerNo());ref.setEntityNo(scope.entityNo());ref.setStoreNo(scope.storeNo());ref.setActorNo(scope.actorNo());persist(ref);
         return new CustomerReference(raw,"顾客",ref.getExpiresAt().toInstant(ZoneOffset.UTC));
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true)
     public ResolvedCustomer requireReference(MemberCodeScope scope, String customerRef) {
         requireMerchant(scope);
         var ref = lookup(scope.tenantNo(), REFERENCE, "cr1_", customerRef, ErrorCode.NOT_FOUND);
         if (!scope.entityNo().equals(ref.getEntityNo()) || !scope.storeNo().equals(ref.getStoreNo())
                 || !scope.actorNo().equals(ref.getActorNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
-        }
-        if(ref.getScopeMemberNo()!=null){
-            var member=scopeMembers.require(scope.tenantNo(),scope.entityNo(),scope.storeNo(),ref.getScopeMemberNo());var organization=scopeMembers.scope(scope.tenantNo(),scope.entityNo(),scope.storeNo());
-            if(!Set.of("ACTIVE","LEAD").contains(member.status())||!member.customerNo().equals(ref.getCustomerNo())||!organization.scopeType().equals(ref.getOperatorScopeType())||ref.getBrandScopeRevision()==null||organization.revision()!=ref.getBrandScopeRevision())throw BizException.of(ErrorCode.NOT_FOUND);
         }
         if(ref.getUserNo()!=null)activeUser(scope.tenantNo(),ref.getUserNo());
         String customer=ref.getCustomerNo()==null?ref.getUserNo():ref.getCustomerNo();
@@ -195,7 +191,7 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true)
     public ResolvedCustomer requireGuestClaimReference(MemberCodeScope scope, String customerRef) {
         var current = SecurityUtils.requireUser();
         if (scope == null || !"MERCHANT".equals(current.realm().name())
@@ -214,7 +210,7 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true)
     public ResolvedCustomer requireConsumerProof(String tenantNo, String userNo, String memberCode) {
         var current = SecurityUtils.requireUser();
         if (!"CONSUMER".equals(current.realm().name()) || !"USR".equals(current.subjectKind().name())
@@ -234,7 +230,7 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
         }
         var row = DataScopeContext.executeWithoutScope(() -> tickets.selectOne(
                 Wrappers.<MbrIdentityTicket>lambdaQuery().eq(MbrIdentityTicket::getTenantNo, tenant)
-                        .in(MbrIdentityTicket::getPurpose, REFERENCE.equals(purpose)?java.util.List.of(REFERENCE,SELECTION):java.util.List.of(purpose)).eq(MbrIdentityTicket::getTicketHash, hash(raw))));
+                        .eq(MbrIdentityTicket::getPurpose, purpose).eq(MbrIdentityTicket::getTicketHash, hash(raw))));
         if (row == null || !LocalDateTime.now(ZoneOffset.UTC).isBefore(row.getExpiresAt())) {
             throw BizException.of(failure);
         }

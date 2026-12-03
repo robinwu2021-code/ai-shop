@@ -56,7 +56,7 @@ class MemberCodeResolveFlowTest {
     @BeforeEach
     void fixture() {
         properties.setEnabled(true);
-        user = "MC-U-" + UUID.randomUUID();
+        user = "MC-U-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20); // 用户号 varchar(32)
         entity = "MC-M-" + UUID.randomUUID();
         store = "MC-S-" + UUID.randomUUID();
         secondStore = "MC-S-" + UUID.randomUUID();
@@ -83,7 +83,7 @@ class MemberCodeResolveFlowTest {
     void cleanup() {
         properties.setEnabled(true);
         DataScopeContext.clear();
-        jdbc.update("DELETE FROM mbr_identity_ticket WHERE user_no=?", user);
+        jdbc.update("DELETE FROM auth_ticket WHERE user_no=?", user);
         jdbc.update("DELETE FROM mch_store WHERE store_no=?", store);
         jdbc.update("DELETE FROM mch_store WHERE store_no=?", secondStore);
         jdbc.update("DELETE FROM mch_store WHERE store_no=?", otherStore);
@@ -98,7 +98,7 @@ class MemberCodeResolveFlowTest {
         var ref=service.selectCustomer(scope,person.personNo(),null);
         var resolved=service.requireReference(scope,ref.customerRef());
         assertThat(resolved.userNo()).isNull();assertThat(resolved.customerNo()).isEqualTo(person.personNo());
-        assertThat(jdbc.queryForObject("SELECT purpose FROM mbr_identity_ticket WHERE customer_no=?",String.class,person.personNo())).isEqualTo("CUSTOMER_SELECTION");
+        assertThat(jdbc.queryForObject("SELECT purpose FROM auth_ticket WHERE customer_no=?",String.class,person.personNo())).isEqualTo("CUST_REF");
         assertThatThrownBy(()->service.requireReference(new MemberCodeScope(scope.tenantNo(),scope.entityNo(),scope.storeNo(),"OTHER_ACTOR"),ref.customerRef())).isInstanceOf(BizException.class);
     }
 
@@ -116,7 +116,7 @@ class MemberCodeResolveFlowTest {
         var ctx = new EntitlementContext("MAIN", "B-ACTOR", "query-1", "a".repeat(64));
         assertThat(identity.resolveReference(ctx, new ReferenceQuery(entity, store, ref.customerRef())).userNo())
                 .isEqualTo(user);
-        var rows = jdbc.queryForList("SELECT * FROM mbr_identity_ticket WHERE user_no=?", user);
+        var rows = jdbc.queryForList("SELECT * FROM auth_ticket WHERE user_no=?", user);
         assertThat(rows).hasSize(2);
         // A fresh service object can resolve it: no process-local map or original bearer token is needed.
         var fresh = new MemberCodeResolveServiceImpl(ticketMapper, userFacts, merchantFacts, properties);
@@ -146,7 +146,7 @@ class MemberCodeResolveFlowTest {
         var ref = service.resolve(scope, code).customerRef();
         rejected(() -> service.resolve(scope, ref));
         rejected(() -> service.requireReference(scope, code));
-        jdbc.update("UPDATE mbr_identity_ticket SET issued_at=?,expires_at=? "
+        jdbc.update("UPDATE auth_ticket SET issued_at=?,expires_at=? "
                 + "WHERE user_no=? AND purpose='MEMBER_CODE'", LocalDateTime.now(ZoneOffset.UTC).minusSeconds(120),
                 LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1), user);
         assertThatThrownBy(() -> service.resolve(scope, code)).isInstanceOfSatisfying(BizException.class,
@@ -158,7 +158,7 @@ class MemberCodeResolveFlowTest {
     @Test
     void expiredReferencesFailEvenWithValidScope() {
         var ref = service.resolve(scope, service.issue("MAIN", user).memberCode()).customerRef();
-        jdbc.update("UPDATE mbr_identity_ticket SET issued_at=?,expires_at=? WHERE user_no=?",
+        jdbc.update("UPDATE auth_ticket SET issued_at=?,expires_at=? WHERE user_no=?",
                 LocalDateTime.now(ZoneOffset.UTC).minusSeconds(180),
                 LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1), user);
         rejected(() -> service.requireReference(scope, ref));
@@ -189,8 +189,8 @@ class MemberCodeResolveFlowTest {
         jdbc.update("UPDATE mch_store SET status='ACTIVE' WHERE store_no=?", store);
         jdbc.update("UPDATE mch_entity SET status='SUSPENDED' WHERE entity_no=?", entity);
         rejected(() -> service.resolve(scope, code));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mbr_identity_ticket WHERE user_no=? "
-                + "AND purpose='CUSTOMER_REFERENCE'", Integer.class, user)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM auth_ticket WHERE user_no=? "
+                + "AND purpose='CUST_REF'", Integer.class, user)).isZero();
     }
 
     @Test
@@ -224,7 +224,7 @@ class MemberCodeResolveFlowTest {
                 rejected(() -> identity.verifyConsumerProof(c, code)); return null;
             });
         }
-        jdbc.update("UPDATE mbr_identity_ticket SET issued_at=?,expires_at=? WHERE user_no=?",
+        jdbc.update("UPDATE auth_ticket SET issued_at=?,expires_at=? WHERE user_no=?",
                 LocalDateTime.now(ZoneOffset.UTC).minusSeconds(120),
                 LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1), user);
         DelegatedIdentityContext.call(consumer, () -> {

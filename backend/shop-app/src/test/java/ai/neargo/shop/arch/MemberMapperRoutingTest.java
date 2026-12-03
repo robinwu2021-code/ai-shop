@@ -65,6 +65,15 @@ class MemberMapperRoutingTest {
     }
 
     @Test
+    @DisplayName("会员码票据只命中平台句柄（auth_ticket，P6-I）")
+    void identityTicketsAreBoundToThePlatformDatabase() {
+        assertThat(handlesOf(ai.neargo.shop.member.mapper.MemberIdentityTicketMapper.class))
+                .containsExactly(ModuleDataSources.PLATFORM_SQL_SESSION_FACTORY);
+        assertThat(ai.neargo.shop.member.entity.MbrIdentityTicket.class
+                .getAnnotation(com.baomidou.mybatisplus.annotation.TableName.class).value()).isEqualTo("auth_ticket");
+    }
+
+    @Test
     @DisplayName("旧归因结构不被会员营销句柄收走")
     void deferredMappersStayOnTheMainHandle() {
         for (Class<?> mapper : STAYS_ON_MAIN) {

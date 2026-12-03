@@ -267,9 +267,9 @@ class CheckoutNativeMysqlTest extends CheckoutFlowFixture {
     void prepareReplayUsesOriginalResolvedBuyerAfterReferenceExpiry() {
         var request = request(null);
         var first = asMerchant(() -> checkout.prepare(scope, request));
-        long tickets = count("mbr_identity_ticket");
+        long tickets = count("auth_ticket");
         jdbc.update(
-                "UPDATE mbr_identity_ticket SET issued_at=DATE_SUB(NOW(),INTERVAL 2"
+                "UPDATE auth_ticket SET issued_at=DATE_SUB(NOW(),INTERVAL 2"
                         + " DAY),expires_at=DATE_SUB(NOW(),INTERVAL 1 DAY) WHERE user_no=?",
                 buyer);
         jdbc.update("UPDATE prd_sku SET price=800 WHERE sku_no=?", sku);
@@ -277,7 +277,7 @@ class CheckoutNativeMysqlTest extends CheckoutFlowFixture {
         assertThat(replay.buyerNo()).isEqualTo(buyer);
         assertThat(replay.quoteNo()).isEqualTo(first.quoteNo());
         assertThat(replay.dueMinor()).isEqualTo(303);
-        assertThat(count("mbr_identity_ticket")).isEqualTo(tickets);
+        assertThat(count("auth_ticket")).isEqualTo(tickets);
         var fresh =
                 new CheckoutPort.PrepareCheckoutReq(
                         new CheckoutPort.OperationRef("BEAUTY", "fresh-" + sku),

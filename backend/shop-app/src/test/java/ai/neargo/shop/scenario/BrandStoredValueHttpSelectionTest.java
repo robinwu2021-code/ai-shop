@@ -44,7 +44,7 @@ class BrandStoredValueHttpSelectionTest extends BrandStoredValueRedemptionTest {
   var consent=new HashMap<String,Object>(badConsent);consent.put("selectionDigest",confirm.path("selectionDigest").asString());
   var authorized=send(mvc,"/mp/orders/"+order+"/entitlement-authorizations",c,f.b(),consent,id());assertThat(authorized.path("code").asInt()).as(authorized.toString()).isZero();
   var used=send(mvc,"/biz/stored-value/consumptions",b,f.b(),command,id());assertThat(used.path("code").asInt()).as(used.toString()).isZero();assertThat(balance(f.issuer())).isEqualTo(8000);
-  jdbc.update("UPDATE mbr_identity_ticket SET expires_at=DATEADD('SECOND',-1,CURRENT_TIMESTAMP),issued_at=DATEADD('MINUTE',-2,CURRENT_TIMESTAMP) WHERE user_no=?",f.user());
+  jdbc.update("UPDATE auth_ticket SET expires_at=DATEADD('SECOND',-1,CURRENT_TIMESTAMP),issued_at=DATEADD('MINUTE',-2,CURRENT_TIMESTAMP) WHERE user_no=?",f.user());
   var found=send(mvc,"/biz/stored-value/consumptions/resolve",b,f.b(),body,key);assertThat(found.path("code").asInt()).as(found.toString()).isZero();assertThat(found.path("data").path("found").asBoolean()).isTrue();
   assertThat(send(mvc,"/biz/stored-value/consumptions",b,f.b(),command,id()).path("code").asInt()).isZero();assertThat(balance(f.issuer())).isEqualTo(8000);
   assertThat(send(mvc,"/biz/stored-value/consumptions/resolve",c,f.b(),body,key).path("code").asInt()).isNotZero();
