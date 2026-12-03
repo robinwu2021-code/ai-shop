@@ -4,7 +4,10 @@
 -- 用户 12-03 确认：系统未上线、联调重构阶段，旧表联调数据不迁移。拼团读写已只走 n_member.pmt_group、pmt_group_member。
 -- 回退：只能从备份恢复；执行前先 mysqldump 两张表（结构 + 数据）。
 
--- 0. 记录行数（只看，不拦；非 0 也照删，数据不迁移）
+-- 0. 先确认当前库就是旧表所在的主库：返回 0 行说明此库没有这两张表，本脚本不适用，停止（81 的 n_base 即如此）
+SELECT table_name FROM information_schema.tables
+ WHERE table_schema = DATABASE() AND table_name IN ('mkt_group_buy', 'mkt_group_member');
+-- 0b. 表在时记录行数（只看，不拦；非 0 也照删，数据不迁移）
 SELECT 'mkt_group_buy' AS t, COUNT(*) AS n FROM mkt_group_buy
 UNION ALL SELECT 'mkt_group_member', COUNT(*) FROM mkt_group_member;
 
