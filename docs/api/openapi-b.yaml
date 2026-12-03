@@ -15695,6 +15695,9 @@ components:
     MallQuoteRequest:
       type: "object"
       properties:
+        collectionMethod:
+          "$ref": "#/components/schemas/MallCollectionMethod"
+          description: "此 SKU 提供的线下收款方式；旧调用默认银行转账。"
         lines:
           type: "array"
           items:
@@ -15707,7 +15710,13 @@ components:
         - "lines"
         - "currency"
       additionalProperties: false
-      description: "报价请求"
+      description: "报价请求。"
+    MallCollectionMethod:
+      type: "string"
+      enum:
+        - "BANK_TRANSFER"
+        - "SALES_COLLECTION"
+      description: "线下收款方式。"
     MallQuoteLine:
       type: "object"
       properties:
@@ -15722,6 +15731,34 @@ components:
         - "quantity"
       additionalProperties: false
       description: "报价行"
+    MallUpgradeQuoteRequest:
+      type: "object"
+      properties:
+        collectionMethod:
+          "$ref": "#/components/schemas/MallCollectionMethod"
+          description: "冻结升级报价使用的线下收款方式。"
+        targetPlanVersionNo:
+          type: "string"
+          description: "已选 SKU 的套餐方案版本"
+        targetSkuVersionNo:
+          type: "string"
+          description: "门店选中的已发布 SKU 版本"
+        operationNo:
+          type: "string"
+          description: "本次升级报价请求号"
+        expectedEntitlementVersion:
+          type: "number"
+          description: "门店当前权益版本，用于防止按过期权益折算"
+        currency:
+          type: "string"
+          description: "报价币种"
+      required:
+        - "targetPlanVersionNo"
+        - "targetSkuVersionNo"
+        - "operationNo"
+        - "expectedEntitlementVersion"
+        - "currency"
+      additionalProperties: false
     MallPlaceRequest:
       type: "object"
       properties:

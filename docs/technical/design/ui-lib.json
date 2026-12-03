@@ -491,7 +491,7 @@
         "color": "var(--sh-ink)"
       },
       "usage": {
-        "b-app": 213,
+        "b-app": 214,
         "c-app": 64
       }
     },
@@ -513,7 +513,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 158,
+        "b-app": 159,
         "c-app": 82
       }
     },
@@ -635,7 +635,7 @@
         "padding": "var(--sh-pad-card, 16px)"
       },
       "usage": {
-        "b-app": 399,
+        "b-app": 400,
         "c-app": 105
       }
     },
@@ -1479,7 +1479,7 @@
         "gap": "8px"
       },
       "usage": {
-        "b-app": 777,
+        "b-app": 778,
         "c-app": 230
       }
     },
@@ -1511,7 +1511,7 @@
         "justify-content": "space-between"
       },
       "usage": {
-        "b-app": 470,
+        "b-app": 471,
         "c-app": 120
       }
     },
@@ -1907,7 +1907,7 @@
         "margin-top": "8px"
       },
       "usage": {
-        "b-app": 147,
+        "b-app": 148,
         "c-app": 3
       }
     },
@@ -2026,7 +2026,7 @@
         "disabled?: boolean"
       ],
       "usage": {
-        "b-app": 16,
+        "b-app": 17,
         "c-app": 5,
         "lib": 0
       },
@@ -3877,6 +3877,7 @@
       "key": "b-app/biz-mall-checkout",
       "file": "b-app/src/pages/biz-mall-checkout/index.vue",
       "components": [
+        "sh-check",
         "sh-empty",
         "sh-go",
         "sh-kv",
@@ -3884,7 +3885,7 @@
         "sh-section",
         "biz-store-tag"
       ],
-      "libClassHits": 23,
+      "libClassHits": 28,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -3929,7 +3930,7 @@
         "sh-uploader",
         "biz-store-tag"
       ],
-      "libClassHits": 62,
+      "libClassHits": 63,
       "localSelectors": 1,
       "localCssLines": 3,
       "rolled": []

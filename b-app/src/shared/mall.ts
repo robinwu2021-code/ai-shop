@@ -1,5 +1,16 @@
 // 平台商城页面共用的小工具：金额展示、时间展示、按字节认图片类型、读本地图片字节、错误原因码转文案。
-import type { MallMoney } from "@/api/mall";
+import type { MallCollectionMethod, MallMoney, MallReadiness } from "@/api/mall";
+
+export function isMallCollectionMethod(value: string): value is MallCollectionMethod {
+  return value === "BANK_TRANSFER" || value === "SALES_COLLECTION";
+}
+
+export function mallCollectionMethods(readiness?: MallReadiness | null, currency?: string): MallCollectionMethod[] {
+  if (!readiness?.available || !currency) return [];
+  return [...new Set((readiness.paymentOptions ?? []).filter(option =>
+    option.channel === "OFFLINE" && option.currency === currency
+  ).map(option => option.payMethod).filter(isMallCollectionMethod))];
+}
 
 /** 没有小数位的币种；其余按 2 位 */
 const ZERO_DECIMAL = new Set(["JPY", "KRW", "VND"]);

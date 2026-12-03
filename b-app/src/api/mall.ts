@@ -172,8 +172,13 @@ export interface MallQuoteLine {
   quantity: number;
 }
 
-/** 报价请求 */
+/** 线下收款方式。 */
+export type MallCollectionMethod = "BANK_TRANSFER" | "SALES_COLLECTION";
+
+/** 报价请求。 */
 export interface MallQuoteRequest {
+  /** 此 SKU 提供的线下收款方式；旧调用默认银行转账。 */
+  collectionMethod?: MallCollectionMethod;
   /** 报价行；首期一单一个 SKU */
   lines: MallQuoteLine[];
   /** 币种，取本店结算币种 */
@@ -250,6 +255,8 @@ export interface MallSubscriptionVersion {
 }
 
 export interface MallUpgradeQuoteRequest {
+  /** 冻结升级报价使用的线下收款方式。 */
+  collectionMethod?: MallCollectionMethod;
   /** 已选 SKU 的套餐方案版本 */
   targetPlanVersionNo: string;
   /** 门店选中的已发布 SKU 版本 */

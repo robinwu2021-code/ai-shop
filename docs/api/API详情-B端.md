@@ -12690,6 +12690,7 @@ mSvStoreSummary　🔒
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 此 SKU 提供的线下收款方式；旧调用默认银行转账。 |
 | `lines` | [`MallQuoteLine`](#mallquoteline)\[\] | 是 | 报价行；首期一单一个 SKU |
 | `currency` | `string` | 是 | 币种，取本店结算币种 |
 
@@ -12715,6 +12716,15 @@ mSvStoreSummary　🔒
 **入参**
 
 请求体：[`MallUpgradeQuoteRequest`](#mallupgradequoterequest)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 冻结升级报价使用的线下收款方式。 |
+| `targetPlanVersionNo` | `string` | 是 | 已选 SKU 的套餐方案版本 |
+| `targetSkuVersionNo` | `string` | 是 | 门店选中的已发布 SKU 版本 |
+| `operationNo` | `string` | 是 | 本次升级报价请求号 |
+| `expectedEntitlementVersion` | `number` | 是 | 门店当前权益版本，用于防止按过期权益折算 |
+| `currency` | `string` | 是 | 报价币种 |
 
 **出参**（`data`）
 
@@ -14848,6 +14858,15 @@ Delivery state of an inventory/order synchronization event.
 | `detail` | `string,null` | 是 | 查询结果或最近节点摘要；不含收件人手机号。 |
 | `occurredAt` | `number` | 是 | 更新时间，UTC 毫秒时间戳。 |
 
+### MallCollectionMethod
+
+线下收款方式。
+
+枚举取值：
+
+- `BANK_TRANSFER`
+- `SALES_COLLECTION`
+
 ### MallComponentKind
 
 组件种类：套餐 / 业务端包 / 硬件
@@ -15139,10 +15158,11 @@ Delivery state of an inventory/order synchronization event.
 
 ### MallQuoteRequest
 
-报价请求
+报价请求。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 此 SKU 提供的线下收款方式；旧调用默认银行转账。 |
 | `lines` | [`MallQuoteLine`](#mallquoteline)\[\] | 是 | 报价行；首期一单一个 SKU |
 | `currency` | `string` | 是 | 币种，取本店结算币种 |
 
@@ -15367,6 +15387,17 @@ SKU 组件：一件 SKU 交付哪些东西
 | `currentPlan` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店当前生效的付费方案来源。 |
 | `storeNo` | `string` | 是 | 权益所属门店编号。 |
 | `entitlementVersion` | `number,null` | 是 | 升级报价使用的当前权益版本 |
+
+### MallUpgradeQuoteRequest
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 冻结升级报价使用的线下收款方式。 |
+| `targetPlanVersionNo` | `string` | 是 | 已选 SKU 的套餐方案版本 |
+| `targetSkuVersionNo` | `string` | 是 | 门店选中的已发布 SKU 版本 |
+| `operationNo` | `string` | 是 | 本次升级报价请求号 |
+| `expectedEntitlementVersion` | `number` | 是 | 门店当前权益版本，用于防止按过期权益折算 |
+| `currency` | `string` | 是 | 报价币种 |
 
 ### ManagementAudit
 

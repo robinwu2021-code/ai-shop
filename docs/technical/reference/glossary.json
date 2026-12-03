@@ -9482,6 +9482,36 @@
           "ar": "تم الإبلاغ. تتحقق المنصة من الدفع، وسيظهر الطلب مدفوعًا بعد التأكيد."
         },
         {
+          "key": "bizMall.collection.BANK_TRANSFER",
+          "zh-CN": "银行转账",
+          "en": "Bank transfer",
+          "ar": "تحويل مصرفي"
+        },
+        {
+          "key": "bizMall.collection.SALES_COLLECTION",
+          "zh-CN": "业务员收款",
+          "en": "Sales representative collection",
+          "ar": "التحصيل عبر مندوب المبيعات"
+        },
+        {
+          "key": "bizMall.collection.choose",
+          "zh-CN": "收款方式",
+          "en": "Collection method",
+          "ar": "طريقة التحصيل"
+        },
+        {
+          "key": "bizMall.collection.salesHint",
+          "zh-CN": "请按照订单指引联系业务员安排收款。",
+          "en": "Contact your sales representative using the order instructions.",
+          "ar": "تواصل مع مندوب المبيعات وفق إرشادات الطلب."
+        },
+        {
+          "key": "bizMall.collection.wait",
+          "zh-CN": "收款后由运营核款，您可在此查看进度。",
+          "en": "Operations will verify the collection. Check this order for updates.",
+          "ar": "سيتحقق فريق العمليات من التحصيل. تابع حالة الطلب هنا."
+        },
+        {
           "key": "bizMall.err.CHECKOUT_UNAVAILABLE",
           "zh-CN": "这件商品暂时不能购买",
           "en": "This item can't be purchased right now",
@@ -53192,6 +53222,15 @@
           "DISABLED"
         ],
         "zh": "分类状态"
+      },
+      {
+        "name": "MallCollectionMethod",
+        "client": "b-app",
+        "values": [
+          "BANK_TRANSFER",
+          "SALES_COLLECTION"
+        ],
+        "zh": "线下收款方式。"
       },
       {
         "name": "MallCollectionMethod",

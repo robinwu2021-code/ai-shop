@@ -40,19 +40,24 @@
 
       <!-- 付款：只在资金维度还没结清时出现。申报≠到账，运营核到款后这一块整块消失 -->
       <view v-if="awaitingTransfer" class="sh-card">
-        <text class="txt-strong">{{ t("bizMall.pay.title") }}</text>
+        <text class="txt-strong">{{ t(instructions?.collectionMethod === "SALES_COLLECTION" ? "bizMall.collection.SALES_COLLECTION" : "bizMall.pay.title") }}</text>
         <sh-empty v-if="!instructions" bare :pending="instructionsPending" :failed="!!instructionsError" @retry="loadInstructions"
           :text="instructionsError"></sh-empty>
         <view v-else class="sh-mt-xs">
-          <sh-kv between :label="String(t('bizMall.pay.bankCode'))"><text class="sh-num">{{ instructions.instructions.bankCode }}</text></sh-kv>
-          <sh-kv between :label="String(t('bizMall.pay.bankAccount'))">
-            <text class="sh-num sh-link" @tap="copy(instructions.instructions.bankAccount)">{{ instructions.instructions.bankAccount }}</text>
-          </sh-kv>
-          <sh-kv between :label="String(t('bizMall.pay.accountName'))"><text>{{ instructions.instructions.accountName }}</text></sh-kv>
-          <sh-kv v-if="instructions.instructions.transferRemark" between :label="String(t('bizMall.pay.transferRemark'))"><text class="sh-num sh-link" @tap="copy(instructions.instructions.transferRemark)">{{ instructions.instructions.transferRemark }}</text></sh-kv>
+          <template v-if="instructions.collectionMethod === 'SALES_COLLECTION'">
+            <text class="txt-sub">{{ instructions.instructions.contactInstructions || t("bizMall.collection.salesHint") }}</text>
+          </template>
+          <template v-else>
+            <sh-kv between :label="String(t('bizMall.pay.bankCode'))"><text class="sh-num">{{ instructions.instructions.bankCode }}</text></sh-kv>
+            <sh-kv between :label="String(t('bizMall.pay.bankAccount'))">
+              <text class="sh-num sh-link" @tap="copy(instructions.instructions.bankAccount)">{{ instructions.instructions.bankAccount }}</text>
+            </sh-kv>
+            <sh-kv between :label="String(t('bizMall.pay.accountName'))"><text>{{ instructions.instructions.accountName }}</text></sh-kv>
+            <sh-kv v-if="instructions.instructions.transferRemark" between :label="String(t('bizMall.pay.transferRemark'))"><text class="sh-num sh-link" @tap="copy(instructions.instructions.transferRemark)">{{ instructions.instructions.transferRemark }}</text></sh-kv>
+          </template>
           <sh-kv between :label="String(t('bizMall.pay.amount'))"><text class="txt-strong sh-num">{{ mallMoney(instructions.payable) }}</text></sh-kv>
           <sh-kv between :label="String(t('bizMall.pay.dueAt'))"><text class="sh-num">{{ mallTime(instructions.paymentDueAt) }}</text></sh-kv>
-          <text class="sh-hint txt-quiet">{{ t("bizMall.pay.hint") }}</text>
+          <text class="sh-hint txt-quiet">{{ t(instructions.collectionMethod === "SALES_COLLECTION" ? "bizMall.collection.wait" : "bizMall.pay.hint") }}</text>
         </view>
       </view>
 

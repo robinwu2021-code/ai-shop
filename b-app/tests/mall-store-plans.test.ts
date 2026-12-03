@@ -17,7 +17,7 @@ it("shows the store's plan and buys the matched industry offer; late reads canno
   const price = {currency:"TWD", minor:"19900"};
   api.mMallStorefront.mockImplementation(async (storeNo: string) => ({store:{storeNo}, canProcure:true, businessTypeCode:"RETAIL", currency:"TWD",
     products:[{product:{kind:"PLAN",name:"PRO"}, skus:[{sku:{skuNo:"pro",skuVersionNo:"v1",price,components:[{kind:"PLAN",planVersionNo:"p1"}]},
-      offlineReadiness:{available:true,paymentOptions:[{channel:"OFFLINE",payMethod:"BANK_TRANSFER",currency:"TWD"}]}}]}]}));
+      offlineReadiness:{available:true,paymentOptions:[{channel:"OFFLINE",payMethod:"SALES_COLLECTION",currency:"TWD"},{channel:"OFFLINE",payMethod:"BANK_TRANSFER",currency:"CNY"}]}}]}]}));
   let finish!: (v: unknown) => void;
   api.mMallPlans.mockReturnValueOnce(new Promise(r => {finish = r;}));
   api.mMallPlans.mockResolvedValue({businessTypeCode:"RETAIL",plans:[{planVersionNo:"p1",displayName:"Retail Pro",entitlementCodes:["POS"],priceOptions:[
@@ -36,6 +36,7 @@ it("shows the store's plan and buys the matched industry offer; late reads canno
   await option.trigger("tap");
   expect(uniMock.navigateTo).toHaveBeenCalledWith({url:expect.stringContaining("sku=v1")});
   expect(uniMock.navigateTo).toHaveBeenCalledWith({url:expect.stringContaining("store=B")});
+  expect(uniMock.navigateTo).toHaveBeenCalledWith({url:expect.stringContaining("methods=SALES_COLLECTION&")});
   finish({businessTypeCode:"RETAIL", plans:[{displayName:"Late A",priceOptions:[],entitlementCodes:[]}]});
   await flushPromises();
   expect(page.text()).not.toContain("Late A");

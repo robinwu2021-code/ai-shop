@@ -50,8 +50,8 @@
 
 <script setup lang="ts">
 // 平台商城（商家向平台采购）：列出本店经营类型能买的套餐、端包、硬件与组合套装。
-// 首期只走线下银行转账，点进去即报价下单；能不能付款以报价结果为准 ——
-// 门店转账购买按 offlineReadiness 中的银行转账选项开放。
+// 按 SKU 公布的线下收款方式报价下单；能不能付款以报价结果为准 ——
+// 银行转账和业务员收款共用订单与权益。
 import { computed, ref } from "vue";
 
 import { useI18n } from "vue-i18n";
@@ -59,7 +59,7 @@ import { api } from "@/api";
 import { useMallOrderStore } from "@/shared/use-mall-order-store";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
-import { mallMoney, mallTime } from "@/shared/mall";
+import { mallCollectionMethods, mallMoney, mallTime } from "@/shared/mall";
 import type { MallMoney, MallPlanCard, MallPlanCatalog, MallPlanOffer, MallPlanSource, MallStorefront } from "@/api/mall";
 
 const { t } = useI18n();
@@ -83,6 +83,7 @@ interface Item {
   price?: MallMoney;
   kinds: string[];
   limit: number;
+  methods: string[];
   available: boolean;
 }
 
@@ -90,20 +91,23 @@ const items = computed<Item[]>(() =>
   (front.value?.products ?? []).flatMap((p) =>
     (p.skus ?? [])
       .filter((s) => s.sku?.skuVersionNo)
-      .map((s) => ({
-        versionNo: s.sku!.skuVersionNo!,
-        skuNo: s.sku!.skuNo,
-        planVersion: p.product?.kind === "PLAN" && s.sku!.components?.length === 1
-          ? s.sku!.components[0]?.planVersionNo ?? undefined : undefined,
-        name: p.product?.name ?? s.sku!.title ?? "",
-        title: s.sku!.title,
-        description: p.product?.description,
-        price: s.sku!.price,
-        limit: s.sku!.maxPerOrder ?? 1,
-        available: !!front.value?.canProcure && !!s.offlineReadiness?.available
-          && !!s.offlineReadiness.paymentOptions?.some(p => p.channel === "OFFLINE" && p.payMethod === "BANK_TRANSFER"),
-        kinds: [...new Set((s.sku!.components ?? []).map((c) => String(t(`bizMall.kind.${c.kind}`))))],
-      })),
+      .map((s) => {
+        const methods = mallCollectionMethods(s.offlineReadiness, front.value?.currency);
+        return {
+          versionNo: s.sku!.skuVersionNo!,
+          skuNo: s.sku!.skuNo,
+          planVersion: p.product?.kind === "PLAN" && s.sku!.components?.length === 1
+            ? s.sku!.components[0]?.planVersionNo ?? undefined : undefined,
+          name: p.product?.name ?? s.sku!.title ?? "",
+          title: s.sku!.title,
+          description: p.product?.description,
+          price: s.sku!.price,
+          limit: s.sku!.maxPerOrder ?? 1,
+          methods,
+          available: !!front.value?.canProcure && methods.length > 0,
+          kinds: [...new Set((s.sku!.components ?? []).map((c) => String(t(`bizMall.kind.${c.kind}`))))],
+        };
+      }),
   ),
 );
 
@@ -159,7 +163,7 @@ async function load() {
 function buy(i: Item) {
   if (!i.available || front.value?.store?.storeNo !== merchant.storeNo) return;
   const q = `sku=${encodeURIComponent(i.versionNo)}&currency=${encodeURIComponent(front.value?.currency ?? "")}`
-    + `&name=${encodeURIComponent(i.title || i.name)}&quantity=${quantities.value[i.versionNo] ?? 1}&store=${encodeURIComponent(merchant.storeNo)}`;
+    + `&methods=${encodeURIComponent(i.methods.join(","))}&name=${encodeURIComponent(i.title || i.name)}&quantity=${quantities.value[i.versionNo] ?? 1}&store=${encodeURIComponent(merchant.storeNo)}`;
   uni.navigateTo({ url: `${ROUTES.bizMallCheckout}?${q}` });
 }
 
