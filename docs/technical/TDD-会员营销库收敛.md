@@ -195,6 +195,31 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 2. `mkt_content_slot` 删实体后，归档种类 `CONTENT_SLOT` 是否同步删除。
 3. C 批顺序是否同意。
 
+### P6-C1 · 拼团 `mkt_group_buy`/`mkt_group_member` → `pmt_group`/`pmt_group_member`（2026-12-03 草稿，待确认）
+
+**核对结果：这是纯改名加换库，不是改模型。** 设计列与旧表列一一对应（字段/07 全部标「原有」），无拆并、无字段改义。
+
+| 项 | 现状 | 目标 |
+|---|---|---|
+| 表名 | `mkt_group_buy`、`mkt_group_member` | `pmt_group`、`pmt_group_member`（n_member 已建，.61 为 0 行） |
+| Mapper 句柄 | `GroupBuyMapper`、`GroupMemberMapper` 继承 `BaseMapper`，无标记，落全局扫描即**主库** | 打 `MemberMarketingTableMapper` 标记，并在 `ModuleMapperScanConfig` 为 `marketing.group` 加一条会员营销句柄扫描 |
+| 同包 rfq 类 Mapper | `TradeTableMapper` 标记，走交易句柄 | 不动（归零售域，见 P6 更正） |
+| 代码改动面 | 2 个实体 `@TableName`；`CoreMediaRefs` 一行；`DataScopeRegistration` 一行；注释里 3 处提到旧名 | 全部指新名 |
+| 测试 | `GroupAuditFlowTest`、`GroupNotifyFlowTest`、`M6cGroupFlowTest`、`GroupOrderFlowTest`、`OpsDataScopeFlowTest`，以及 test schema 两份建表 | 随表名改；先改测试再改实现 |
+
+**差异要先定的两点：**
+1. 实体有状态 `PENDING`，设计 `status` 说明里只有 OPEN/FORMED/FAILED/CLOSED，需要在设计里补上 PENDING，否则字段说明与代码对不上（设计 varchar(10) 能装下）。
+2. `pmt_group_member.uk_group_user (group_no,user_no)` 设计 DDL 是**唯一键**，字段/07 文字写「团号+用户索引」。旧库是否有此唯一键、历史数据是否重复，要查旧库才知道，查之前不加唯一。
+
+**迁移三步（沿用 P2/P3 做法）：**
+- expand：脚本 `18-…`，在主库**不动旧表**；n_member 的新表已存在，不需要建。有数据时按列拷贝 `INSERT … SELECT`（.61 为 0 行，旧库行数未查，需只读快照）。
+- 切代码：改名 + 句柄标记，测试先行；验证 MySQL 与 H2 两套。
+- contract：旧表 drop 另写脚本，放在发布批次决定之后。
+
+**风险：** 主库与会员营销库是两个数据源，若拼团付款链上有跨库事务，切换后会失去原子性。查过 `GroupJoinPortImpl` 没有 `@Transactional`，`GroupServiceImpl` 的事务边界还要看一遍再动手。
+
+待确认：1. 按此方案做；2. PENDING 补进设计；3. 是否先取旧库只读快照确认行数。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |
