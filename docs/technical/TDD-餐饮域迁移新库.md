@@ -344,6 +344,12 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
 - 剩余：业务已提交、结果未写时进程中断，同键重试「处理中」至过期（不重复执行）。`fnb_action_log` 的去处仍未定。
 - 测试：`FoodIdempotencyTest` +2、`DiningQueueContractTest` +1、`CheckServiceTest` +2；food-core 786、food-web 259 全过。
 
+### 已完成：已付事件受理与图片引用按句柄（2026-12-03，优化清单 R1、R3）
+
+- 已付事件：`DiningPaidEventConsumer` 收 `SUB_ORDER_PAID`（提交后通知型），按 `fnb_settlement_item.store_order_no` 找结账单，与轮询共用租约与 `recoverOriginal`，轮询仍兜底。
+- 图片引用：菜品图在交易句柄、配置发布修订在行业句柄，原核心 `FoodPresentationMediaRefs` 只扫主库，分库后会误删在用图片。改为插件声明 `MediaRefDeclaration`（shop-base SPI），核心 `DeclaredMediaRefs` 按句柄找表；餐饮在 food-web 的 `FoodMediaRefAutoConfiguration` 声明。
+- 详见 [餐饮-复用商品订单基座-优化清单-2026-12-03](餐饮-复用商品订单基座-优化清单-2026-12-03.md) 3.1。
+
 ### 已完成：补做扫描分页与到店回收（2026-12-03，审查方案 C 组）
 
 - 原状：`recoverClosings`、`recoverOpenings` 两条扫描全库 `ORDER BY check_no LIMIT ?`、无游标，在用桌超过一页时永远拿同一批正常帐单，孤儿轮不到；`recoverOpenings` 只看一天内。订位已标到店、开台后进程中断且无人重试的，一直停在「已到店、无帐单」。

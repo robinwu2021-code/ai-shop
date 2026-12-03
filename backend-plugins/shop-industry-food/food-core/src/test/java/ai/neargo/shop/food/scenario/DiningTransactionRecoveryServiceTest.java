@@ -12,8 +12,10 @@ import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbSettlement;
+import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
@@ -68,6 +70,7 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
                                     List.of(
                                             OrderBatchMapper.class,
                                             SettlementMapper.class,
+                                            SettlementItemMapper.class,
                                             ReturnMapper.class)) {
                                 if (!sql.getConfiguration().hasMapper(mapper))
                                     sql.getConfiguration().addMapper(mapper);
@@ -76,6 +79,7 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
                                     List.of(
                                             FnbOrderBatch.class,
                                             FnbSettlement.class,
+                                            FnbSettlementItem.class,
                                             FnbReturn.class)) create(f, entity);
                             var orders = mock(DiningOrderService.class);
                             var checkout = mock(DiningCheckoutService.class);
@@ -89,7 +93,8 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
                                             checkout,
                                             returns,
                                             CLOCK,
-                                            context.getBean(PlatformTransactionManager.class));
+                                            context.getBean(PlatformTransactionManager.class))
+                                            .withPaidLookup(sql.getMapper(SettlementItemMapper.class));
                             action.accept(new State(f, service, orders, checkout, returns, sql));
                         });
     }
@@ -425,6 +430,52 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
                     verify(s.orders).recoverOriginal("E", "A", "B");
                     verifyNoMoreInteractions(s.orders);
                     verifyNoInteractions(s.checkout, s.returns);
+                });
+    }
+
+    private static DiningSettlementVO accepted(String number) {
+        return new DiningSettlementVO(number, "A", "B", null, "O", "SUB", "SETTLED", "CNY", 100,
+                "scope", "digest", 2, "ACCEPTED", "PAID", null, false);
+    }
+
+    /** R1：已付事件按门店订单号找到结账单，立刻走与轮询同一条受理（同一租约，不会重复出菜）。 */
+    @Test
+    void paidEventAcceptsTheSettlementForThatStoreOrderRightAway() {
+        run(
+                s -> {
+                    s.f.sql().update("INSERT INTO fnb_settlement(entity_no,store_no,settlement_no,status,"
+                            + "request_snapshot,created_at) VALUES('E','A','PAY','COLLECTING','original',"
+                            + "'2026-10-23 10:00:00')");
+                    s.f.sql().update("INSERT INTO fnb_settlement_item(entity_no,settlement_no,"
+                            + "payment_root_no,store_order_no) VALUES('E','PAY','O','SUB')");
+                    when(s.checkout.recoverOriginal("E", "A", "PAY")).thenAnswer(call -> {
+                        outside();
+                        return accepted("PAY");
+                    });
+                    assertThat(s.service.recoverPaid("E", "OTHER")).isZero();
+                    assertThat(s.service.recoverPaid("E", "SUB")).isOne();
+                    verify(s.checkout).recoverOriginal("E", "A", "PAY");
+                    assertThat(s.f.sql().queryForObject("SELECT next_recovery_at FROM fnb_settlement",
+                            LocalDateTime.class)).isEqualTo(LocalDateTime.of(9999, 12, 31, 23, 59, 59));
+                    // 已收尾：重复投递的事件、之后的轮询都不再处理。
+                    assertThat(s.service.recoverPaid("E", "SUB")).isZero();
+                    assertThat(s.service.recoverDue(5).claimed()).isZero();
+                    verifyNoMoreInteractions(s.checkout);
+                    verifyNoInteractions(s.orders, s.returns);
+                });
+    }
+
+    @Test
+    void paidEventLeavesASettlementLeasedByTheRecoveryJobAlone() {
+        run(
+                s -> {
+                    s.f.sql().update("INSERT INTO fnb_settlement(entity_no,store_no,settlement_no,status,"
+                            + "request_snapshot,next_recovery_at,created_at) VALUES('E','A','PAY','COLLECTING',"
+                            + "'original','2026-10-23 12:01:00','2026-10-23 10:00:00')");
+                    s.f.sql().update("INSERT INTO fnb_settlement_item(entity_no,settlement_no,"
+                            + "payment_root_no,store_order_no) VALUES('E','PAY','O','SUB')");
+                    assertThat(s.service.recoverPaid("E", "SUB")).isZero();
+                    verifyNoInteractions(s.orders, s.checkout, s.returns);
                 });
     }
 }

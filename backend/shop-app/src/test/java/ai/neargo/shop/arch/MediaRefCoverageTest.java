@@ -153,20 +153,42 @@ class MediaRefCoverageTest {
                 .isEmpty();
     }
 
+    /** 插件声明的引用列按声明的句柄去对应库确认表在；主库里的同名旧表不算（R3）。 */
     @Test
-    void optionalFoodReferencesFollowActualDatabaseTables() {
-        var database = new EmbeddedDatabaseBuilder().generateUniqueName(true)
-                .setType(EmbeddedDatabaseType.H2).build();
+    void pluginReferencesAreResolvedOnTheirDeclaredHandles() {
+        var trade = new EmbeddedDatabaseBuilder().generateUniqueName(true).setType(EmbeddedDatabaseType.H2).build();
+        var industry = new EmbeddedDatabaseBuilder().generateUniqueName(true).setType(EmbeddedDatabaseType.H2).build();
+        var primary = new EmbeddedDatabaseBuilder().generateUniqueName(true).setType(EmbeddedDatabaseType.H2).build();
         try {
-            var source = new ai.neargo.shop.media.FoodPresentationMediaRefs(database);
+            var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+            beans.addBean(ai.neargo.shop.common.config.ModuleDataSources.dataSource(
+                    ai.neargo.shop.common.config.ModuleDataSources.TRADE), trade);
+            beans.addBean(ai.neargo.shop.common.config.ModuleDataSources.dataSource(
+                    ai.neargo.shop.common.config.ModuleDataSources.INDUSTRY), industry);
+            // 与餐饮在 food-web 的声明同形（FoodMediaRefAutoConfigurationTest 核对餐饮那份的内容）。
+            ai.neargo.shop.spi.media.MediaRefDeclaration plugin = () -> List.of(
+                    new ai.neargo.shop.spi.media.MediaRefDeclaration.Ref("trade", "fnb_dish", "presentation",
+                            "菜品 · 展示图片", "goods_no"),
+                    new ai.neargo.shop.spi.media.MediaRefDeclaration.Ref("industry", "fnb_config_revision",
+                            "definition_snapshot", "餐饮配置 · 历史图片", "revision_no"));
+            beans.addBean("plugin", plugin);
+            var source = new ai.neargo.shop.media.DeclaredMediaRefs(
+                    beans.getBeanProvider(ai.neargo.shop.spi.media.MediaRefDeclaration.class), primary, beans);
             assertThat(source.columns()).isEmpty();
-            var jdbc = new org.springframework.jdbc.core.JdbcTemplate(database);
-            jdbc.execute("CREATE TABLE fnb_dish (goods_no VARCHAR(64), presentation TEXT)");
-            jdbc.execute("CREATE TABLE fnb_config_revision (revision_no VARCHAR(64), definition_snapshot TEXT)");
-            assertThat(source.columns().stream().map(c -> c.table() + "." + c.column()))
-                    .containsExactly("fnb_dish.presentation", "fnb_config_revision.definition_snapshot");
+            // 主库里的同名旧表不算：分库后读主库会把新库里引用的图当孤儿删掉。
+            new org.springframework.jdbc.core.JdbcTemplate(primary)
+                    .execute("CREATE TABLE fnb_config_revision (revision_no VARCHAR(64), definition_snapshot TEXT)");
+            new org.springframework.jdbc.core.JdbcTemplate(trade)
+                    .execute("CREATE TABLE fnb_dish (goods_no VARCHAR(64), presentation TEXT)");
+            new org.springframework.jdbc.core.JdbcTemplate(industry)
+                    .execute("CREATE TABLE fnb_config_revision (revision_no VARCHAR(64), definition_snapshot TEXT)");
+            assertThat(source.columns().stream().map(c -> c.module() + ":" + c.table() + "." + c.column()))
+                    .containsExactly("trade:fnb_dish.presentation",
+                            "industry:fnb_config_revision.definition_snapshot");
         } finally {
-            database.shutdown();
+            trade.shutdown();
+            industry.shutdown();
+            primary.shutdown();
         }
     }
 
@@ -218,7 +240,12 @@ class MediaRefCoverageTest {
             if (type.isInterface()) {
                 continue;
             }
-            if (java.util.Arrays.stream(type.getDeclaredConstructors())
+            if (type == ai.neargo.shop.media.DeclaredMediaRefs.class) {
+                // 插件声明的列：本仓主库迁移不含插件表，这里只确认它装得起来（插件那份由插件自己的测试核对）。
+                var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+                found.add(new ai.neargo.shop.media.DeclaredMediaRefs(
+                        beans.getBeanProvider(ai.neargo.shop.spi.media.MediaRefDeclaration.class), database, beans));
+            } else if (java.util.Arrays.stream(type.getDeclaredConstructors())
                     .anyMatch(c -> java.util.Arrays.equals(c.getParameterTypes(), new Class<?>[]{DataSource.class}))) {
                 found.add((MediaRefSource) type.getDeclaredConstructor(DataSource.class).newInstance(database));
             } else {

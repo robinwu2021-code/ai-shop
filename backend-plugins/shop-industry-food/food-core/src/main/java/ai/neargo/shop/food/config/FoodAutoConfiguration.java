@@ -427,10 +427,19 @@ public class FoodAutoConfiguration {
     @ConditionalOnMissingBean(DiningTransactionRecoveryService.class)
     DiningTransactionRecoveryService diningTransactionRecoveryService(OrderBatchMapper batches,
             SettlementMapper settlements, ReturnMapper returns, DiningOrderService orders,
-            DiningCheckoutService checkout, DiningReturnService afterSales,
+            DiningCheckoutService checkout, DiningReturnService afterSales, SettlementItemMapper items,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         return new DiningTransactionRecoveryServiceImpl(batches, settlements, returns, orders, checkout,
-                afterSales, Clock.systemUTC(), manager);
+                afterSales, Clock.systemUTC(), manager).withPaidLookup(items);
+    }
+
+    /** 已付事件立刻受理结账；轮询任务仍是兜底（R1，见餐饮-复用商品订单基座-优化清单）。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    @ConditionalOnMissingBean(ai.neargo.shop.food.service.support.DiningPaidEventConsumer.class)
+    ai.neargo.shop.food.service.support.DiningPaidEventConsumer diningPaidEventConsumer(
+            ObjectProvider<DiningTransactionRecoveryService> recovery, ObjectMapper json) {
+        return new ai.neargo.shop.food.service.support.DiningPaidEventConsumer(recovery, json);
     }
 
     @Bean

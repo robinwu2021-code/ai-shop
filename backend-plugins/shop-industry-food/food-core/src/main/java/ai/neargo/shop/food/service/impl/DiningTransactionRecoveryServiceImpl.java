@@ -6,8 +6,10 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbSettlement;
+import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
@@ -107,23 +109,79 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         int claimed = 0, complete = 0, pending = 0, failed = 0;
         for (Candidate row : due) {
             if (claimed == limit) break;
-            LocalDateTime lease = now.plusMinutes(2);
-            if (!transaction(() -> claim(row, now, lease))) continue;
+            var outcome = process(row, now);
+            if (outcome == Outcome.SKIPPED) continue;
             claimed++;
-            try {
-                boolean synchronizedTerminal = recover(row);
-                if (synchronizedTerminal) {
-                    transaction(() -> finish(row, lease));
-                    complete++;
-                } else pending++;
-            } catch (RuntimeException ownerUnavailableOrConflict) {
-                // No second key/charge or cancellation inference; another due record can now
-                // advance.
-                failed++;
+            switch (outcome) {
+                case COMPLETE -> complete++;
+                case PENDING -> pending++;
+                default -> failed++;
             }
         }
         // Complete counts source projections, never full-batch refund or kitchen completion.
         return new Report(claimed, complete, pending, failed);
+    }
+
+    private enum Outcome { SKIPPED, COMPLETE, PENDING, FAILED }
+
+    /** 抢租约 → 按原请求向权威方恢复 → 终态才收尾；轮询与已付事件共用这一段。 */
+    private Outcome process(Candidate row, LocalDateTime now) {
+        LocalDateTime lease = now.plusMinutes(2);
+        if (!transaction(() -> claim(row, now, lease))) return Outcome.SKIPPED;
+        try {
+            if (!recover(row)) return Outcome.PENDING;
+            transaction(() -> finish(row, lease));
+            return Outcome.COMPLETE;
+        } catch (RuntimeException ownerUnavailableOrConflict) {
+            // No second key/charge or cancellation inference; another due record can now advance.
+            return Outcome.FAILED;
+        }
+    }
+
+    private SettlementItemMapper items;
+
+    /** 按门店订单号找结账单（已付事件用）；不装时 {@link #recoverPaid} 什么都不做，轮询照旧兜底。 */
+    public DiningTransactionRecoveryServiceImpl withPaidLookup(SettlementItemMapper items) {
+        this.items = items;
+        return this;
+    }
+
+    /**
+     * 门店订单已付（{@code SUB_ORDER_PAID}）：立刻恢复覆盖它的结账单，不等下一轮轮询。
+     * 与轮询同一租约、同一受理，被别处持有租约或已收尾的跳过；返回收尾的结账单数。
+     */
+    public int recoverPaid(String entity, String storeOrderNo) {
+        if (items == null || entity == null || entity.isBlank() || storeOrderNo == null || storeOrderNo.isBlank())
+            return 0;
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Recovery dispatch cannot hold a FOOD transaction");
+        }
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        List<Candidate> due =
+                sql(() -> {
+                    var numbers = items.selectList(
+                                    Wrappers.<FnbSettlementItem>lambdaQuery()
+                                            .eq(FnbSettlementItem::getTenantNo, "MAIN")
+                                            .eq(FnbSettlementItem::getEntityNo, entity)
+                                            .eq(FnbSettlementItem::getStoreOrderNo, storeOrderNo))
+                            .stream().map(FnbSettlementItem::getSettlementNo).distinct().toList();
+                    if (numbers.isEmpty()) return List.of();
+                    return settlements.selectList(
+                                    Wrappers.<FnbSettlement>lambdaQuery()
+                                            .eq(FnbSettlement::getTenantNo, "MAIN")
+                                            .eq(FnbSettlement::getEntityNo, entity)
+                                            .in(FnbSettlement::getSettlementNo, numbers)
+                                            .isNotNull(FnbSettlement::getRequestSnapshot)
+                                            .in(FnbSettlement::getStatus, CHECKOUT_PENDING))
+                            .stream()
+                            .map(row -> new Candidate(Kind.CHECKOUT, row.getId(), row.getEntityNo(),
+                                    row.getStoreNo(), row.getSettlementNo(), row.getNextRecoveryAt(),
+                                    row.getCreatedAt()))
+                            .toList();
+                });
+        int complete = 0;
+        for (Candidate row : due) if (process(row, now) == Outcome.COMPLETE) complete++;
+        return complete;
     }
 
     private List<Candidate> candidates(LocalDateTime now) {

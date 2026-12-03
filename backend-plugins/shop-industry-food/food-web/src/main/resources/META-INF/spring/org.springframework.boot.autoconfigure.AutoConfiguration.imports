@@ -9,3 +9,4 @@ ai.neargo.shop.food.config.BottleCustodyWebAutoConfiguration
 
 ai.neargo.shop.food.config.FoodServiceEntitlementWebAutoConfiguration
 ai.neargo.shop.food.config.FoodOfflineDraftWebAutoConfiguration
+ai.neargo.shop.food.config.FoodMediaRefAutoConfiguration

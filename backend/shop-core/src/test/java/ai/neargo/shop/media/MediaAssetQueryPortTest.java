@@ -54,7 +54,14 @@ class MediaAssetQueryPortTest {
         new ApplicationContextRunner().withUserConfiguration(Fixture.class).withPropertyValues(
                 "spring.datasource.url=jdbc:h2:mem:refs_" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE",
                 "spring.datasource.username=sa", "spring.datasource.password=").run(c -> {
-            var source = new FoodPresentationMediaRefs(c.getBean(DataSource.class));
+            ai.neargo.shop.spi.media.MediaRefDeclaration plugin = () -> List.of(
+                    new ai.neargo.shop.spi.media.MediaRefDeclaration.Ref(null, "fnb_dish", "presentation", "菜品", "goods_no"),
+                    new ai.neargo.shop.spi.media.MediaRefDeclaration.Ref(null, "fnb_config_revision",
+                            "definition_snapshot", "历史", "revision_no"));
+            var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+            beans.addBean("plugin", plugin);
+            var source = new DeclaredMediaRefs(beans.getBeanProvider(ai.neargo.shop.spi.media.MediaRefDeclaration.class),
+                    c.getBean(DataSource.class), beans);
             assertThat(source.columns()).isEmpty();
             var sql = new JdbcTemplate(c.getBean(DataSource.class));
             sql.execute("CREATE TABLE fnbXdish(goods_no VARCHAR(32),presentation TEXT)");
