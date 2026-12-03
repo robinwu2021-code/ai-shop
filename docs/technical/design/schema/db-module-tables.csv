@@ -13,6 +13,8 @@ module,usage,database_cn,database,table,name_cn
 登录与账号,主用,平台基础库,n_platform,usr_guest_session,顾客临时会话
 登录与账号,主用,平台基础库,n_platform,usr_test_identity,测试身份白名单（联调期）
 登录与账号,主用,平台基础库,n_platform,usr_otp_test_phone,测试手机号（联调期）
+登录与账号,主用,平台基础库,n_platform,usr_person_merge_log,人档合并记录（换手机号）
+登录与账号,主用,平台基础库,n_platform,usr_account_change_log,账号凭证变更记录
 登录与账号,还用到,平台基础库,n_platform,mch_store,门店
 登录与账号,还用到,平台基础库,n_platform,mch_personnel,业务人员
 登录与账号,还用到,平台基础库,n_platform,mch_account,B 端账号
@@ -31,6 +33,12 @@ module,usage,database_cn,database,table,name_cn
 商户与门店,主用,平台基础库,n_platform,mch_store_service_area,门店服务范围
 商户与门店,主用,平台基础库,n_platform,mch_brand,品牌
 商户与门店,主用,平台基础库,n_platform,mch_brand_store_binding,品牌与门店的归属
+商户与门店,主用,平台基础库,n_platform,mch_store_audit,店招与公告人审队列
+商户与门店,主用,平台基础库,n_platform,mch_entity_creation_request,新建主体申请
+商户与门店,主用,平台基础库,n_platform,mch_store_entity_claim,门店换主体认领
+商户与门店,主用,平台基础库,n_platform,mch_store_qrcode_print,门店码印制记录
+商户与门店,主用,平台基础库,n_platform,mch_violation,商户违规记录
+商户与门店,主用,基础能力库,n_common,sys_auth_code,授权码
 商户与门店,还用到,平台基础库,n_platform,mch_account,B 端账号
 商户与门店,还用到,平台基础库,n_platform,mch_store_end_grant,门店开通的端
 商户与门店,还用到,基础能力库,n_common,sys_dict_item,统一字典
@@ -606,3 +614,5 @@ module,usage,database_cn,database,table,name_cn
 公共能力,主用,任务库,n_job,job_run,任务现状
 公共能力,主用,任务库,n_job,job_log,运行记录
 公共能力,主用,任务库,n_job,job_cursor,任务游标
+公共能力,主用,基础能力库,n_common,sys_media_purge_batch,媒体清理批次
+公共能力,主用,基础能力库,n_common,sys_job_run,任务运行记录（每次一行）

@@ -3,7 +3,6 @@ package ai.neargo.shop.platform.mapper;
 import ai.neargo.shop.platform.entity.SysAppVersion;
 import ai.neargo.shop.platform.entity.SysAuditLog;
 import ai.neargo.shop.platform.entity.SysAuditRecord;
-import ai.neargo.shop.platform.entity.SysChannelCategoryRule;
 import ai.neargo.shop.platform.entity.SysIndustry;
 import ai.neargo.shop.platform.entity.SysOpsStaff;
 import ai.neargo.shop.platform.entity.MchEntityApply;
@@ -33,10 +32,6 @@ public final class PlatformMappers {
     }
 
     public interface MerchantApplyMapper extends BaseMapper<MchEntityApply> {
-    }
-
-    /** 端 × 品类 可售规则。审核被拒时运营当天改这张表，不用发版。 */
-    public interface ChannelCategoryRuleMapper extends BaseMapper<SysChannelCategoryRule> {
     }
 
     /*
