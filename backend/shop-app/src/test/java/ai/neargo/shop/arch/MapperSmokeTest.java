@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import ai.neargo.shop.infra.H2FixtureProjection;
+import ai.neargo.shop.platform.entity.SysAuditLog;
+import ai.neargo.shop.platform.entity.SysAuditRecord;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.IdentityHashMap;
@@ -121,6 +123,9 @@ class MapperSmokeTest {
             var entity = ResolvableType.forClass(factory.getMapperInterface())
                     .as(BaseMapper.class).getGeneric(0).resolve();
             var table = TableInfoHelper.getTableInfo(entity).getTableName();
+            if (inactiveShape(entity)) {
+                continue;
+            }
             boolean expectedNativeAbsence = nativeTables.getOrDefault(source, Set.of()).contains(table);
             try {
                 // LIMIT 1：只要一行就够，验的是 SQL 能不能跑、列在不在，不是数据内容
@@ -138,6 +143,20 @@ class MapperSmokeTest {
         assertThat(failed)
                 .as("这些 mapper 的真实查询不符合数据源 schema 契约（%d/%d 失败）", failed.size(), mappers.size())
                 .isEmpty();
+    }
+
+    /**
+     * 同一张表两套列、由配置二选一的实体：只查当前生效的那一套。
+     * {@code sys_audit_log} 旧库是 {@link SysAuditLog} 的列，n_base 设计表是 {@link SysAuditRecord} 的列
+     * （{@code shop.audit.table-shape}，默认 legacy）；测试库只有一套，另一套由 {@code AuditDesignTableTest} 按设计表结构验。
+     */
+    private static final Map<Class<?>, String> SHAPE_OF = Map.of(
+            SysAuditLog.class, "legacy",
+            SysAuditRecord.class, "design");
+
+    private boolean inactiveShape(Class<?> entity) {
+        String shape = SHAPE_OF.get(entity);
+        return shape != null && !shape.equals(ctx.getEnvironment().getProperty("shop.audit.table-shape", "legacy"));
     }
 
     /** Native-only owners stay absent on H2; actual MySQL mappers must all query successfully. */
