@@ -59,6 +59,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.ObjectMapper;
 
 class CheckServiceTest extends FoodWriteGuardFixture {
+    /** 交易步失败前插一个动作（模拟两步之间别处的改动）。 */
+    static final java.util.concurrent.atomic.AtomicReference<Runnable> BEFORE_FAIL=new java.util.concurrent.atomic.AtomicReference<>();
     void run(ContextConsumer<AssertableApplicationContext> test) {
         runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class,TableServiceTest.Areas.class,
                 DiningSessionTest.Sessions.class,Checks.class).run(test);
@@ -544,6 +546,118 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             DiningSessionTest.code(() -> s.openCheck("E","A","actor",open(t,3,"EXCLUSIVE"),"open"),ErrorCode.CONFLICT);
         });
     }
+
+    // ---- D 组（审查方案 3.4）----
+    static ai.neargo.shop.food.service.impl.CheckServiceImpl impl(CheckService s) {
+        return org.springframework.test.util.AopTestUtils.getUltimateTargetObject(s);
+    }
+    TransferCheckReq transfer(TableVO from,TableVO to) {
+        return new TransferCheckReq(0L,"换台",null,List.of(to.tableNo()),
+                List.of(new TableVersionReq(from.tableNo(),1L),new TableVersionReq(to.tableNo(),0L)));
+    }
+    /** M3-a：换台的行业步已做、交易步没落时，同一帐单的其他桌台操作一律拒绝；同键重试落地后放行。 */
+    @Test void unlandedMoveBlocksOtherTableOperationsUntilItLands() {
+        run(c -> {
+            var f=fixture(c);var t1=table(c,"T1");var t2=table(c,"T2");var t3=table(c,"T3");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(t1,2,"EXCLUSIVE"),"open").check();
+            c.getBean(StorePolicyPublicationTest.Signals.class).afterFlush.set(true);
+            assertThatThrownBy(() -> s.transferCheck("E","A",check.checkNo(),"actor",transfer(t1,t2),"move"))
+                    .hasMessage("after-check-event-flush");
+            c.getBean(StorePolicyPublicationTest.Signals.class).afterFlush.set(false);
+            assertThat(f.sql().queryForObject("SELECT status FROM fnb_table_operation",String.class)).isEqualTo("RECOVERING");
+            // 另一人仍按版本 0 并台：行业步不能叠在没落地的换台上。
+            DiningSessionTest.code(() -> s.combineTables("E","A",check.checkNo(),"other",new CombineTablesReq(0L,
+                    List.of(new TableVersionReq(t3.tableNo(),0L)),"并桌"),"combine"),ErrorCode.CONFLICT);
+            var moved=s.transferCheck("E","A",check.checkNo(),"actor",transfer(t1,t2),"move");
+            assertThat(moved.operation().version()).isOne();
+            assertThat(f.sql().queryForObject("SELECT status FROM fnb_table_operation",String.class)).isEqualTo("APPLIED");
+            s.combineTables("E","A",check.checkNo(),"other",new CombineTablesReq(1L,
+                    List.of(new TableVersionReq(t3.tableNo(),0L)),"并桌"),"combine");
+            assertThat(s.getCheck("E","A",check.checkNo()).check().version()).isEqualTo(2);
+        });
+    }
+    /** 没人重试的：补做扫描把交易步补上；帐单已不在营业（M3-b）则不改帐单、操作记为失败，占台交给清台扫描。 */
+    @Test void tableOperationRecoveryLandsOrFailsUnlandedMoves() {
+        run(c -> {
+            var f=fixture(c);var t1=table(c,"T1");var t2=table(c,"T2");var t3=table(c,"T3");var t4=table(c,"T4");
+            var s=c.getBean(CheckService.class);
+            var live=s.openCheck("E","A","actor",open(t1,2,"EXCLUSIVE"),"live").check();
+            var voided=s.openCheck("E","A","actor",open(t3,2,"EXCLUSIVE"),"voided").check();
+            var signals=c.getBean(StorePolicyPublicationTest.Signals.class);
+            signals.afterFlush.set(true);
+            assertThatThrownBy(() -> s.transferCheck("E","A",live.checkNo(),"actor",transfer(t1,t2),"m1")).isNotNull();
+            assertThatThrownBy(() -> s.transferCheck("E","A",voided.checkNo(),"actor",transfer(t3,t4),"m2")).isNotNull();
+            signals.afterFlush.set(false);
+            f.sql().update("UPDATE fnb_check SET status='VOIDED',service_state='RELEASED' WHERE check_no=?",voided.checkNo());
+            assertThat(impl(s).recoverTableOperations(java.time.Duration.ofMinutes(5),10)).isZero();
+            f.sql().update("UPDATE fnb_table_operation SET updated_at=?",
+                    java.time.LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10));
+            assertThat(impl(s).recoverTableOperations(java.time.Duration.ofMinutes(5),10)).isEqualTo(2);
+            assertThat(s.getCheck("E","A",live.checkNo()).check().version()).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log WHERE object_no=? AND action='TRANSFER'",
+                    Integer.class,live.checkNo())).isOne();
+            assertThat(f.sql().queryForObject("SELECT status FROM fnb_table_operation WHERE check_no=?",String.class,live.checkNo()))
+                    .isEqualTo("APPLIED");
+            assertThat(f.sql().queryForObject("SELECT version FROM fnb_check WHERE check_no=?",Long.class,voided.checkNo())).isZero();
+            assertThat(f.sql().queryForObject("SELECT status FROM fnb_table_operation WHERE check_no=?",String.class,voided.checkNo()))
+                    .isEqualTo("FAILED");
+            // 同键重试已作废帐单的换台：交易步复核帐单不在营业，拒绝且不改帐单。
+            DiningSessionTest.code(() -> s.transferCheck("E","A",voided.checkNo(),"actor",transfer(t3,t4),"m2"),ErrorCode.CONFLICT);
+            assertThat(f.sql().queryForObject("SELECT version FROM fnb_check WHERE check_no=?",Long.class,voided.checkNo())).isZero();
+            assertThat(impl(s).recoverTableOperations(java.time.Duration.ofMinutes(5),10)).isZero();
+        });
+    }
+    /** L1：全量清台的交易步已落、行业步没做完时，同键重试补跑行业步。 */
+    @Test void fullClearReplayFinishesTheIndustryStep() {
+        run(c -> {
+            var f=fixture(c);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            var occ=s.getCheck("E","A",check.checkNo()).occupancies().getFirst();
+            var req=new ClearCheckReq(0L,"离店",null,List.of(occ.occupancyNo()));
+            s.clearCheck("E","A",check.checkNo(),"actor",req,"clear");
+            // 模拟行业步没做：占台还在、操作记录没有、桌台仍在用。
+            f.sql().update("UPDATE fnb_table_occupancy SET ended_at=NULL");
+            f.sql().update("DELETE FROM fnb_table_operation");
+            f.sql().update("UPDATE fnb_table SET turnover_state='IN_USE'");
+            f.sql().update("DELETE FROM sys_idempotent");
+            s.clearCheck("E","A",check.checkNo(),"actor",req,"clear");
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE ended_at IS NULL",Integer.class)).isZero();
+            assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table",String.class)).isEqualTo("IDLE");
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_operation",Integer.class)).isOne();
+        });
+    }
+    /** L3：行业事务回滚时，桌台空出而撤销的扫码会话也不能撤（撤销放到提交后）。 */
+    @Test void industryRollbackKeepsTableGuestSessions() {
+        run(c -> {
+            var f=fixture(c);var t1=table(c,"T1");var t2=table(c,"T2");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(t1,2,"EXCLUSIVE"),"open").check();
+            f.sql().update("INSERT INTO fnb_guest_session(entity_no,session_no,store_no,table_no) VALUES('E','GS1','A',?)",t1.tableNo());
+            // 同店同类同请求键的操作记录已在（另一张单号）：换台的行业步在最后插操作记录时撞唯一键回滚。
+            String requestKey=ai.neargo.shop.food.policy.FoodCommandFingerprint.hash("E","TRANSFER","actor","move");
+            f.sql().update("INSERT INTO fnb_table_operation(entity_no,store_no,check_no,operation_no,kind,request_key,status)"
+                    +" VALUES('E','A','OTHER','OTHER_OP','TRANSFER',?,'APPLIED')",requestKey);
+            assertThatThrownBy(() -> s.transferCheck("E","A",check.checkNo(),"actor",transfer(t1,t2),"move")).isNotNull();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE ended_at IS NULL AND table_no=?",
+                    Integer.class,t1.tableNo())).isOne();
+            assertThat(f.sql().queryForObject("SELECT revoked_at FROM fnb_guest_session WHERE session_no='GS1'",Object.class)).isNull();
+        });
+    }
+    /** L2：改座的交易步失败后补偿分回座位；补偿自己失败（桌已停用）时不掩盖原错误。 */
+    @Test void seatCompensationFailureNeverMasksTheOriginalError() {
+        run(c -> {
+            var f=fixture(c);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(t,2,"SHARED"),"open").check();
+            c.getBean(StorePolicyPublicationTest.Signals.class).afterFlush.set(true);
+            BEFORE_FAIL.set(() -> new JdbcTemplate(c.getBean(DataSource.class))
+                    .update("UPDATE fnb_table SET status='DISABLED'"));
+            assertThatThrownBy(() -> s.saveSeats("E","A",check.checkNo(),"actor",
+                    new SaveCheckSeatsReq(0L,3,List.of(),"人数"),"seats")).hasMessage("after-check-event-flush");
+            // 停用的桌也要把座位按帐单人数分回去。
+            assertThat(f.sql().queryForObject("SELECT seats FROM fnb_table_occupancy WHERE ended_at IS NULL",Integer.class))
+                    .isEqualTo(2);
+        });
+    }
+
     @Configuration(proxyBeanMethods=false) static class Checks {
         @Bean
         MapperFactoryBean<CheckMapper> checkMapper(
@@ -592,6 +706,8 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                             @Override public void beforeCommit(boolean readOnly) {
                                 assertThat(new JdbcTemplate(source)
                                         .queryForObject("SELECT COUNT(*) FROM sys_outbox",Integer.class)).isEqualTo(before+1);
+                                var hook=BEFORE_FAIL.getAndSet(null);
+                                if(hook!=null) hook.run();
                                 throw new IllegalStateException("after-check-event-flush");
                             }
                         });

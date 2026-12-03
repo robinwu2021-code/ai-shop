@@ -68,7 +68,7 @@ public class FoodMaintenanceJobs {
 
     @Bean JobDeclaration foodTableRecoveryDeclaration() {
         return new JobDeclaration(TABLE_RECOVERY, "餐饮开台补偿与清台补做",
-                "先占了桌、超过 5 分钟仍没有账单的占台按补偿结束；账单已结束而占台仍在的结束占台；不新建账单",
+                "先占了桌、超过 5 分钟仍没有账单的占台按补偿结束；换台、并台、部分清台超过 5 分钟账单仍没落地的补上或记失败；账单已结束而占台仍在的结束占台；不新建账单",
                 OWNER, "0 * * * * *", true, 60, 120, true, false);
     }
 

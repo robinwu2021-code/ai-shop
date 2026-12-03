@@ -74,7 +74,9 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                 // 订位到店后没挂上帐单的，按同一宽限期挂回或退回（订位服务不在时跳过）。
                 int arrivals = reservations.get() instanceof ReservationServiceImpl booked
                         ? booked.recoverArrivals(OPENING_GRACE, limit) : 0;
-                yield new Report(local.recoverOpenings(OPENING_GRACE, limit) + local.recoverClosings(limit) + arrivals, 0);
+                // 换台、并台、部分清台的交易步没落地的先补上或记失败，再按账单状态收尾占台。
+                int moves = local.recoverTableOperations(OPENING_GRACE, limit);
+                yield new Report(local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit) + arrivals, 0);
             }
         };
     }

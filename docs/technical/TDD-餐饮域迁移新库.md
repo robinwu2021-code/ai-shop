@@ -360,6 +360,17 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
 - 测试：`CheckServiceTest` 新增 2 条（关台扫描翻过正常帐单、开台扫描找到两天前的孤儿）；`ReservationLifecycleTest` 新增 2 条（换人续开同一张帐单、到店回收挂帐单或退回）。
 - 未做：RESERVED 容量回收、人数与座位和不一致，见审查方案 3.3。
 
+### 已完成：换台、并台、清台的守卫（2026-12-03，审查方案 D 组）
+
+- 原状：换台、并台、部分清台的行业步提交后操作记录即为 `APPLIED`，交易步不复核帐单。两人同按版本 v 并台时，A 的交易步未落、B 的行业步照样通过，版本跳两次；换台行业步后帐单被作废，交易步仍给作废帐单加版本、发事件。全量清台同键重试在 `applied` 早退，行业步没做完的永远补不上。`touch()` 在行业事务里撤平台库的扫码会话，行业回滚后会话已撤。改座补偿遇停用桌抛错，盖掉原错误。
+- 现在：
+  - `fnb_table_operation.status` 用上已有的 `RECOVERING`：行业步写 `RECOVERING`，交易步（含重放）后改 `APPLIED`；未落地期间 `externalOrPendingForCheck` 挡住同帐单的其他桌台操作。
+  - 交易步复核帐单 `status`、`service_state` 仍为 OPEN，否则 CONFLICT、不改帐单。
+  - `CheckServiceImpl.recoverTableOperations(grace, limit)`：`RECOVERING` 超过宽限期的，帐单仍营业就补交易步，否则记 `FAILED`；`FoodMaintenanceServiceImpl` 的 `TABLE_RECOVERY` 在 `recoverClosings` 前调用。
+  - 全量清台重放补跑行业步；扫码会话撤销改到行业提交后；改座补偿 `active=false`，失败挂 suppressed。
+- 测试：`CheckServiceTest` 新增 5 条（未落地换台挡并台、扫描补上或记失败、全量清台重放补行业步、行业回滚不撤会话、补偿失败不掩盖原错误）。food-core 796、food-web 260 条，0 失败。
+- 未做：人数与座位和不一致的扫描（审查方案 3.3，业务决定）。
+
 ### 已完成：开台改为先占桌、后建账单、失败补偿（2026-11-27，修订二第 ② 步，散客与拼桌）
 
 - `CheckServiceImpl#openWithCompensation`：账单号与操作号由请求键派生（`CommandBusinessKey`）；业务域在行业事务里锁桌、分配座位、写占台、更新翻台（拼桌时写操作记录），重放时占台已在就跳过；

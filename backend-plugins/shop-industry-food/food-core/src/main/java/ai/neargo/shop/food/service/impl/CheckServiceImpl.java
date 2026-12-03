@@ -715,10 +715,14 @@ public class CheckServiceImpl implements CheckService {
                     },
                     check -> new CheckResultVO(view(check)));
         } catch (RuntimeException failure) {
-            // 补偿：按账单当前人数把座位分配回去（订单域为准）。
-            var current = find(entity, store, number, false);
-            if (current.getPartySize() != null && !current.getPartySize().equals(req.partySize()))
-                reseat(entity, store, number, actor, null, current.getPartySize(), null, null);
+            // 补偿：按账单当前人数把座位分配回去（订单域为准）；补偿自己失败不掩盖原错误（L2）。
+            try {
+                var current = find(entity, store, number, false);
+                if (current.getPartySize() != null && !current.getPartySize().equals(req.partySize()))
+                    reseat(entity, store, number, actor, null, current.getPartySize(), null, null);
+            } catch (RuntimeException compensation) {
+                failure.addSuppressed(compensation);
+            }
             throw failure;
         }
     }
@@ -744,7 +748,10 @@ public class CheckServiceImpl implements CheckService {
                 > 0;
     }
 
-    /** 业务域：按人数重新分配这张账单各桌的座位并更新翻台；expectedVersion 为空时不比对（补偿用）。 */
+    /**
+     * 业务域：按人数重新分配这张账单各桌的座位并更新翻台；expectedVersion 为空时不比对（补偿用），
+     * 补偿也不要求桌台仍启用（桌在两步之间被停用，座位照样要分回去）。
+     */
     private void reseat(
             String entity,
             String store,
@@ -772,7 +779,8 @@ public class CheckServiceImpl implements CheckService {
                             beforeSeats.set(seatViews(check));
                         }
                         var active = active(check);
-                        var locked = locks.lock(entity, store, tableNos(active), null, true);
+                        var locked =
+                                locks.lock(entity, store, tableNos(active), null, expectedVersion != null);
                         localResources(active, locked);
                         var allocation = allocation(entity, locked, partySize, mode(active), number);
                         for (var row : active) {
@@ -810,6 +818,9 @@ public class CheckServiceImpl implements CheckService {
         commandScope(entity, store, actor, key);
         String operationNo = CommandBusinessKey.derive("FOPR", "CLEAR", entity, store, actor, key);
         if (applied(entity, number, operationNo)) {
+            // 交易步已落：全量清台的行业步可能没做完（L1），补跑；部分清台的行业步在前，操作记录必在，这里跳过。
+            industryStep(entity, operationNo, () -> endCleared(entity, store, number, operationNo, key, hash, actor, reason, null));
+            land(entity, operationNo);
             var check = find(entity, store, number, false);
             return new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number);
         }
@@ -856,14 +867,7 @@ public class CheckServiceImpl implements CheckService {
             industryStep(
                     entity,
                     operationNo,
-                    () -> {
-                        var check = find(entity, store, number, false);
-                        var still = active(check);
-                        var locked = locks.lock(entity, store, tableNos(still), null, false);
-                        endOccupancies(still, actor);
-                        touch(entity, locked, actor);
-                        operation(check, operationNo, "CLEAR", key, hash, expected, actor, reason);
-                    });
+                    () -> endCleared(entity, store, number, operationNo, key, hash, actor, reason, expected));
             return result;
         }
         // 部分清台：只改业务域（结束选中的占台、其余重新分配座位），订单域随后给账单加版本、记事件。
@@ -901,9 +905,9 @@ public class CheckServiceImpl implements CheckService {
                             actor);
                     touch(entity, locked, actor);
                     check.setVersion(check.getVersion() + 1);
-                    operation(check, operationNo, "CLEAR", key, hash, expected, actor, reason);
+                    operation(check, operationNo, "CLEAR", key, hash, expected, actor, reason, "RECOVERING");
                 });
-        return orderStep(
+        return landed(entity, operationNo, orderStep(
                 "CLEAR",
                 entity,
                 store,
@@ -914,11 +918,13 @@ public class CheckServiceImpl implements CheckService {
                 number,
                 operationNo,
                 check -> {
+                    // 交易步复核（M3）：账单在两步之间被结掉或作废，就不再加版本、记事件。
+                    stillOpen(check);
                     update(check, actor);
                     changed(check, actor, "CLEAR", reason, before.get(), key, operationNo);
                     return new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number);
                 },
-                check -> new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number));
+                check -> new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number)));
     }
 
     @Override
@@ -982,6 +988,8 @@ public class CheckServiceImpl implements CheckService {
      * ① 业务域（行业库）挪占台、更新翻台、写操作记录，操作号由请求键派生，已做过就跳过；账单只读一次比对版本；
      * ② 订单域（交易库）给账单加版本、记日志与事件，日志里已有这个操作号就按重放返回。
      * ② 失败不补偿：占台已经挪好，用同一请求重试补上账单这一步。
+     * 操作记录先记为 RECOVERING，② 落地后才改成 APPLIED；未落地的操作挡住这张账单的其他桌台操作（M3），
+     * 没人重试的由 {@link #recoverTableOperations} 补上或记为失败。
      */
     private OperationResultVO move(
             String entity,
@@ -1052,9 +1060,10 @@ public class CheckServiceImpl implements CheckService {
                             hash,
                             Map.of("checkVersion", version, "tableVersions", versions),
                             actor,
-                            reason);
+                            reason,
+                            "RECOVERING");
                 });
-        return orderStep(
+        return landed(entity, operationNo, orderStep(
                 action,
                 entity,
                 store,
@@ -1065,6 +1074,7 @@ public class CheckServiceImpl implements CheckService {
                 number,
                 operationNo,
                 check -> {
+                    stillOpen(check);
                     update(check, actor);
                     changed(check, actor, action, reason, before.get(), key, operationNo);
                     return new OperationResultVO(
@@ -1072,7 +1082,7 @@ public class CheckServiceImpl implements CheckService {
                 },
                 check ->
                         new OperationResultVO(
-                                new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number)));
+                                new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number))));
     }
 
     private void commandScope(String entity, String store, String actor, String key) {
@@ -1441,19 +1451,141 @@ public class CheckServiceImpl implements CheckService {
             table.setTurnoverState(empty ? "IDLE" : "IN_USE");
             if (table.getVersion() == Long.MAX_VALUE || tables.updateById(table) != 1)
                 throw BizException.of(ErrorCode.CONFLICT);
+            // 扫码会话在平台库：行业事务提交后再撤（L3），行业事务回滚时桌并没有空出。
             if (empty)
-                sessions.update(
-                        null,
-                        Wrappers.<FnbGuestSession>lambdaUpdate()
-                                .eq(FnbGuestSession::getEntityNo, entity)
-                                .eq(FnbGuestSession::getStoreNo, table.getStoreNo())
-                                .eq(FnbGuestSession::getTableNo, table.getTableNo())
-                                .isNull(FnbGuestSession::getCheckNo)
-                                .isNull(FnbGuestSession::getRevokedAt)
-                                .set(FnbGuestSession::getRevokedAt, now())
-                                .set(FnbGuestSession::getUpdatedBy, actor)
-                                .set(FnbGuestSession::getUpdatedAt, LocalDateTime.now()));
+                afterCommit(
+                        () ->
+                                sessions.update(
+                                        null,
+                                        Wrappers.<FnbGuestSession>lambdaUpdate()
+                                                .eq(FnbGuestSession::getEntityNo, entity)
+                                                .eq(FnbGuestSession::getStoreNo, table.getStoreNo())
+                                                .eq(FnbGuestSession::getTableNo, table.getTableNo())
+                                                .isNull(FnbGuestSession::getCheckNo)
+                                                .isNull(FnbGuestSession::getRevokedAt)
+                                                .set(FnbGuestSession::getRevokedAt, now())
+                                                .set(FnbGuestSession::getUpdatedBy, actor)
+                                                .set(FnbGuestSession::getUpdatedAt, LocalDateTime.now())));
         }
+    }
+
+    private static void afterCommit(Runnable work) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            work.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        work.run();
+                    }
+                });
+    }
+
+    /** 全量清台的业务域一步：账单已不在营业时结束其占台、更新翻台、写操作记录（expected 为空表示重放补跑）。 */
+    private void endCleared(
+            String entity,
+            String store,
+            String number,
+            String operationNo,
+            String key,
+            String hash,
+            String actor,
+            String reason,
+            Object expected) {
+        var check = find(entity, store, number, false);
+        if ("OPEN".equals(check.getStatus()) && "OPEN".equals(check.getServiceState())) return;
+        var still = active(check);
+        var locked = locks.lock(entity, store, tableNos(still), null, false);
+        endOccupancies(still, actor);
+        touch(entity, locked, actor);
+        operation(
+                check,
+                operationNo,
+                "CLEAR",
+                key,
+                hash,
+                expected == null ? Map.of("replay", true) : expected,
+                actor,
+                reason);
+    }
+
+    /**
+     * 交易步复核：账单仍在营业。不比版本：行业步已按版本放行，未落地期间同帐单的桌台操作都被挡住（M3-a），
+     * 其间只有点单等交易侧动作可能加版本，那不该让已挪好的占台落不了地。
+     */
+    private static void stillOpen(FnbCheck check) {
+        if (!"OPEN".equals(check.getStatus())
+                || !"OPEN".equals(check.getServiceState())) throw BizException.of(ErrorCode.CONFLICT);
+    }
+
+    /** 交易步已落地：把还在 RECOVERING 的操作记录改成 APPLIED。失败不影响本次结果，补做扫描会再改。 */
+    private <T> T landed(String entity, String operationNo, T result) {
+        try {
+            land(entity, operationNo);
+        } catch (RuntimeException ignored) {
+            // 交由 recoverTableOperations 收尾。
+        }
+        return result;
+    }
+
+    private void land(String entity, String operationNo) {
+        mark(entity, operationNo, "APPLIED");
+    }
+
+    private void mark(String entity, String operationNo, String status) {
+        industryTx.executeWithoutResult(
+                s ->
+                        operations.update(
+                                null,
+                                Wrappers.<FnbTableOperation>lambdaUpdate()
+                                        .eq(FnbTableOperation::getEntityNo, entity)
+                                        .eq(FnbTableOperation::getOperationNo, operationNo)
+                                        .eq(FnbTableOperation::getStatus, "RECOVERING")
+                                        .set(FnbTableOperation::getStatus, status)
+                                        .set(FnbTableOperation::getUpdatedAt, LocalDateTime.now())));
+    }
+
+    /**
+     * 桌台操作补做的扫描（M3）：行业步已做、交易步超过 {@code olderThan} 仍没落地的换台、并台、部分清台。
+     * 账单仍在营业就补上交易步（加版本、记日志与事件）；账单已结或作废就记为 FAILED，
+     * 不改账单，占台交给清台扫描。返回处理的操作数。
+     */
+    public int recoverTableOperations(java.time.Duration olderThan, int limit) {
+        var cutoff = LocalDateTime.ofInstant(Instant.now().minus(olderThan), ZoneOffset.UTC);
+        var pending =
+                operations.selectList(
+                        Wrappers.<FnbTableOperation>lambdaQuery()
+                                .eq(FnbTableOperation::getStatus, "RECOVERING")
+                                .lt(FnbTableOperation::getUpdatedAt, cutoff)
+                                .orderByAsc(FnbTableOperation::getUpdatedAt)
+                                .last("LIMIT " + Math.max(1, limit)));
+        int done = 0;
+        for (var row : pending) {
+            String entity = row.getEntityNo(), store = row.getStoreNo(), number = row.getCheckNo();
+            String outcome =
+                    tx.execute(
+                            status -> {
+                                var check = find(entity, store, number, true);
+                                if (applied(entity, number, row.getOperationNo())) return "APPLIED";
+                                if (!"OPEN".equals(check.getStatus())
+                                        || !"OPEN".equals(check.getServiceState())) return "FAILED";
+                                update(check, "SYSTEM");
+                                changed(
+                                        check,
+                                        "SYSTEM",
+                                        row.getKind(),
+                                        row.getReason(),
+                                        null,
+                                        row.getOperationNo(),
+                                        row.getOperationNo());
+                                return "APPLIED";
+                            });
+            mark(entity, row.getOperationNo(), outcome);
+            done++;
+        }
+        return done;
     }
 
     private void revokeCheckSessions(FnbCheck check, String actor) {
@@ -1538,6 +1670,19 @@ public class CheckServiceImpl implements CheckService {
             Object expected,
             String actor,
             String reason) {
+        operation(check, number, kind, key, hash, expected, actor, reason, "APPLIED");
+    }
+
+    private void operation(
+            FnbCheck check,
+            String number,
+            String kind,
+            String key,
+            String hash,
+            Object expected,
+            String actor,
+            String reason,
+            String status) {
         var row = new FnbTableOperation();
         row.setEntityNo(check.getEntityNo());
         row.setStoreNo(check.getStoreNo());
@@ -1556,7 +1701,7 @@ public class CheckServiceImpl implements CheckService {
                                 check.getPartySize(),
                                 "resultVersion",
                                 check.getVersion())));
-        row.setStatus("APPLIED");
+        row.setStatus(status);
         row.setReason(reason);
         initialize(row, actor);
         operations.insert(row);
