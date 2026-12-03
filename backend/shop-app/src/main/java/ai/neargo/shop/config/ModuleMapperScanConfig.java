@@ -70,7 +70,8 @@ import org.springframework.context.annotation.Import;
         markerInterface = MemberMarketingTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.MEMBER_MARKETING_SQL_SESSION_FACTORY)
 // 会员营销库里不继承 BaseMapper 的注解 SQL Mapper（活动链的 CAS / 记账更新），与上面同库
-@MapperScan(basePackages = "ai.neargo.shop.promotion.mapper", markerInterface = MemberMarketingSqlMapper.class,
+@MapperScan(basePackages = {"ai.neargo.shop.promotion.mapper", "ai.neargo.shop.member.mapper"},
+        markerInterface = MemberMarketingSqlMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.MEMBER_MARKETING_SQL_SESSION_FACTORY)
 // 基础能力库的 Mapper（TDD-基础能力库对齐 2a）：按标记收。先是权限，其余公共能力收敛后同样打标记
 @MapperScan(basePackages = {"ai.neargo.shop.platform", "ai.neargo.shop.event"}, markerInterface = CommonTableMapper.class,

@@ -27,12 +27,13 @@ class MemberMapperRoutingTest {
             MemberMappers.TagMapper.class,
             MemberMappers.MemberTagMapper.class,
             MemberMappers.SegmentMapper.class,
-            AttributionMappers.AttributionMapper.class);
-
-    /** D1b：先把触达受众改写 audience_fact_ref，再与任务、日志一起切。 */
-    private static final List<Class<?>> STAYS_ON_MAIN = List.of(
             MemberMappers.ReachTaskMapper.class,
             MemberMappers.ReachLogMapper.class,
+            ai.neargo.shop.member.mapper.ReachRecipientMapper.class,
+            AttributionMappers.AttributionMapper.class);
+
+    /** 触达任务与日志已在 D1b 切走；这里是仍留在主库的旧归因结构。 */
+    private static final List<Class<?>> STAYS_ON_MAIN = List.of(
             AttributionMappers.AttributionLogMapper.class,
             AttributionMappers.AttributionRuleMapper.class,
             AttributionMappers.FissionInviteMapper.class,
@@ -55,7 +56,7 @@ class MemberMapperRoutingTest {
     }
 
     @Test
-    @DisplayName("会员、标签、分群、设置、归因 Mapper 只命中会员营销句柄")
+    @DisplayName("会员、标签、分群、设置、触达、归因 Mapper 只命中会员营销句柄")
     void memberMappersAreBoundToMemberMarketing() {
         for (Class<?> mapper : MEMBER_MARKETING) {
             assertThat(handlesOf(mapper)).as(mapper.getSimpleName() + " 应只被会员营销句柄收到")
@@ -64,7 +65,7 @@ class MemberMapperRoutingTest {
     }
 
     @Test
-    @DisplayName("触达任务与日志（D1b）、旧归因结构不被会员营销句柄收走")
+    @DisplayName("旧归因结构不被会员营销句柄收走")
     void deferredMappersStayOnTheMainHandle() {
         for (Class<?> mapper : STAYS_ON_MAIN) {
             assertThat(handlesOf(mapper)).as(mapper.getSimpleName() + " 暂不切句柄").isEmpty();

@@ -960,7 +960,13 @@ CREATE TABLE `mbr_reach_task` (
   `scene` varchar(24) NOT NULL COMMENT '场景：NOTICE 公告 / WAKEUP 唤回 / COUPON 发券通知',
   `title` varchar(64) NOT NULL COMMENT '消息标题',
   `body` varchar(255) DEFAULT NULL COMMENT '消息正文',
-  `audience_fact_ref` varchar(64) DEFAULT NULL COMMENT '人群快照号（mbr_brand_audience_snapshot），受众内容只在快照表读取',
+  `request_key` varchar(64) DEFAULT NULL COMMENT '同主体预约重试键',
+  `request_hash` char(64) DEFAULT NULL COMMENT '同键请求内容校验',
+  `delivery_status` varchar(16) NOT NULL DEFAULT 'SENT' COMMENT '任务投递状态：SCHEDULED / SENDING / SENT / CANCELLED',
+  `scheduled_at` bigint DEFAULT NULL COMMENT '预约到期时间戳',
+  `schedule_zone` varchar(64) DEFAULT NULL COMMENT '创建预约时的门店时区',
+  `audience_json` text NOT NULL COMMENT '发送或预约那一刻冻结的受众项',
+  `audience_fact_ref` varchar(64) DEFAULT NULL COMMENT '保留列，触达任务暂不使用',
   `audience_desc` varchar(128) NOT NULL COMMENT '受众的展示文案，如「沉睡 · 爱囤货」',
   `matched_count` int NOT NULL COMMENT '命中人数',
   `sent_count` int NOT NULL COMMENT '实际发送人数',
@@ -979,6 +985,7 @@ CREATE TABLE `mbr_reach_task` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_mbr_reach_task_entity` (`entity_no`, `sent_at`),
+  UNIQUE KEY `uk_mbr_reach_request` (`entity_no`, `request_key`),
   UNIQUE KEY `uk_mbr_reach_task_no` (`task_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='触达任务：向一群会员发一次营销消息';
 

@@ -326,6 +326,14 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 - 测试：`MemberMapperRoutingTest`（3）、`MemberSeparateDatabaseTest`（会员库绑第二个 H2，数据只落该库）；会员/标签/分群/触达/范围/等级/储值选择/架构回归 88+ 项通过。
 - 已知取舍：归因报告日志（主库 `mkt_attribution_log`）在会员事务之外写入，失败时可能有日志无归因行。
 
+**实施记录（D1b，2026-12-03）。**
+- 用户确认：触达任务的受众冻结**保留 `audience_json` 列**（商家触达的受众是条件不是名单，不进品牌人群快照）；字段文档与 ddl/07 同步改，`audience_fact_ref` 保留不用。
+- 路由：`ReachTaskMapper`、`ReachLogMapper` 改继承 `MemberMarketingTableMapper`；`ReachRecipientMapper`（注解 SQL，操作 mbr_reach_log）打 `MemberMarketingSqlMapper`，`ModuleMapperScanConfig` 的注解 SQL 扫描加入 `member.mapper`。至此 `member.mapper` 里除访客登记、身份票据外都在会员营销库。
+- 事务：`MemberReachServiceImpl.send` 与 `ScheduledReachServiceImpl` 的 TransactionTemplate 改用会员营销事务管理器；`MbrReachTask` 去掉代码不用的 opened/ordered 三个计数字段（效果仍由触达日志现算）。
+- 补列脚本：`deploy/ume/v2-166-release/23-member-reach-task-expand.sql`（n_member.mbr_reach_task 加预约触达列与 audience_json，**未执行**）。
+- 取舍：站内信在主库、触达明细在会员营销库，两边不共事务。`send` 先发站内信再写明细，写明细失败时站内信已发出而无触达记录（频次闸看不到）；预约任务 `deliverNext` 同理，失败后下一轮可能重发。窗口仅为写库异常，不另建补偿，已知。
+- 测试：`MemberMapperRoutingTest` 触达三个 Mapper 归会员营销句柄；`MemberSeparateDatabaseTest` 新增触达发送只落会员营销库；触达流程、效果、架构回归通过（ReachEffect 9、MemberReachFlow 11、Architecture 27）。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |

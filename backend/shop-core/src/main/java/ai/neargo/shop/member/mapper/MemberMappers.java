@@ -119,7 +119,7 @@ public final class MemberMappers {
 
     /** 触达记录。频次闸与效果回看都读它 */
     public interface ReachLogMapper
-            extends BaseMapper<ai.neargo.shop.member.entity.MbrReachLog> {
+            extends MemberMarketingTableMapper<ai.neargo.shop.member.entity.MbrReachLog> {
 
         /** 一批任务的效果：进店人数、下单人数、成交额（分）。只数真正发出去的行 */
         @org.apache.ibatis.annotations.Select("<script>SELECT task_no AS \"taskNo\", COUNT(opened_at) AS \"opened\", "
@@ -133,7 +133,7 @@ public final class MemberMappers {
 
     /** 触达批次头。进店 / 下单数不落在头上，按发送记录现算 */
     public interface ReachTaskMapper
-            extends BaseMapper<ai.neargo.shop.member.entity.MbrReachTask> {
+            extends MemberMarketingTableMapper<ai.neargo.shop.member.entity.MbrReachTask> {
     }
 
 }

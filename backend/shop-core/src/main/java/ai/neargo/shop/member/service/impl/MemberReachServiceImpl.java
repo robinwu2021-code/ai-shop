@@ -79,7 +79,7 @@ public class MemberReachServiceImpl implements MemberReachService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ReachResult send(String entityNo, List<AudienceItem> audiences, String audienceDesc, String scene,
                             String title, String body, String operatorNo) {
         AudienceResolution r = sift(entityNo, audiences, scene);

@@ -10,7 +10,7 @@ import java.util.List;
 
 /** 预约触达的逐人进度：和发送记录同一张表 {@code mbr_reach_log}，一人一行 */
 @Mapper
-public interface ReachRecipientMapper {
+public interface ReachRecipientMapper extends ai.neargo.shop.common.config.MemberMarketingSqlMapper {
     @Insert("""
         <script>INSERT INTO mbr_reach_log(entity_no, member_no, task_no, scene, channel, outcome, tenant_no,
             created_at, updated_at, version, deleted)

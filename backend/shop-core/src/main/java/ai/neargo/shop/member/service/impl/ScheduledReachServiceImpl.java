@@ -44,7 +44,9 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
 
     public ScheduledReachServiceImpl(ReachTaskMapper tasks, ReachRecipientMapper recipients,
             AudienceResolver resolver, ReachAttribution attribution, MemberSegmentService segments, MerchantQueryPort merchants, MarketPort markets,
-            UserInboxPort inbox, UserPushPort push, ObjectMapper json, PlatformTransactionManager manager) {
+            UserInboxPort inbox, UserPushPort push, ObjectMapper json,
+            @org.springframework.beans.factory.annotation.Qualifier(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+            PlatformTransactionManager manager) {
         this.tasks = tasks;
         this.recipients = recipients;
         this.resolver = resolver;

@@ -36,9 +36,6 @@ public class MbrReachTask extends BaseEntity {
     private Integer pushedCount;
     private Integer skippedCount;
     private String skipDetail;
-    private Integer openedCount;
-    private Integer orderedCount;
-    private Long orderedAmountMinor;
     private Long sentAt;
     /** 过了这个时刻即「已统计」：归因窗口关了，数字不会再变 */
     private Long statsUntil;
