@@ -385,10 +385,10 @@ CREATE TABLE `pmt_activity_version` (
 CREATE TABLE `pmt_invite` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `invite_no` varchar(32) DEFAULT NULL COMMENT '邀请编号',
-  `activity_no` varchar(32) DEFAULT NULL COMMENT '属于哪个活动',
+  `activity_no` varchar(64) NOT NULL COMMENT '属于哪个活动',
   `activity_version_no` int DEFAULT NULL COMMENT '按活动的哪一版规则算',
-  `inviter_user_no` varchar(32) DEFAULT NULL COMMENT '邀请人',
-  `invitee_user_no` varchar(32) DEFAULT NULL COMMENT '被邀请人',
+  `inviter_user_no` varchar(64) NOT NULL COMMENT '邀请人',
+  `invitee_user_no` varchar(64) NOT NULL COMMENT '被邀请人',
   `store_no` varchar(32) DEFAULT NULL COMMENT '在哪家门店发生',
   `status` varchar(10) DEFAULT NULL COMMENT '状态：INVITED 已邀请 / QUALIFIED 已达成 / REWARDED 已发奖励 / INVALID 无效',
   `qualify_order_no` varchar(32) DEFAULT NULL COMMENT '使邀请达成的那一单',
