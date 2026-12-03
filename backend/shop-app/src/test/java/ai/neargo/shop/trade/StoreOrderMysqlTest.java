@@ -48,14 +48,12 @@ import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
-import ai.neargo.shop.trade.mapper.OfflineRecordMappers.EventMapper;
-import ai.neargo.shop.trade.mapper.OfflineRecordMappers.RecordMapper;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper;
-import ai.neargo.shop.trade.mapper.TradeMappers.StoreCollectionMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.StoreOrderService;
@@ -118,8 +116,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * P2：AC6 门店默认税别、AC7 / AC16 收款挂单与付清、AC8 付清自动开票、AC11 常用品项）。
  *
  * <p><b>表结构从哪来</b>：平台迁移不能在空 MySQL 上从零重放（V1–V574 是 MariaDB 方言，见 run-local），所以这里
- * 从本机模板库（默认 {@code ai_shop}，可用 {@code STORE_ORDER_MYSQL_TEMPLATE} 指定 V691 临时库）只读复制表结构到随机库，
- * 再执行本次的 V692 / V693 / V694 —— 迁移在生产同形的表与 CHECK 名上真跑一遍，H2 证明不了这些。
+ * 从本机模板库只读复制表结构到随机库。模板用 {@code STORE_ORDER_MYSQL_TEMPLATE} 指定，须是按当前测试建库脚本
+ * （schema-mysql-test.sql，已含交易设计表 {@code ord_payment} 与设计列）建出来的库，例如 SHOP_TEST_DB=mysql 留下的 shopt_* 库。
+ * 旧库设置已从代码里清掉（TDD-交易域旧库配置清理 C2）：门店单、活动事实、线下收款只走设计表。
  *
  * <p>连接串沿用 {@code COMMERCE_MYSQL_URL/USER/PASSWORD}（只认 127.0.0.1），没配或本机没有模板库时跳过。
  * 商品快照与发票域用替身：前者不是本次改动，后者在 shop-app 只能经 spi 使用（InvoiceOptionalTest）。
@@ -443,8 +442,8 @@ class StoreOrderMysqlTest {
                 new OfflineRecordService.VoidCmd("想作廢", corrected.version())));
         assertCode(ErrorCode.STORE_ORDER_PAYMENT_LOCKED, () -> cash.correct(cashScope(), small.recordNo(),
                 new OfflineRecordService.CorrectCmd(900, "TWD", "CASH", null, "改", corrected.version())));
-        assertEquals("RECORDED|1000", jdbc.queryForObject("SELECT CONCAT_WS('|',status,amount_minor) "
-                + "FROM ord_offline_record WHERE record_no=?", String.class, small.recordNo()));
+        assertEquals("CONFIRMED|1000", jdbc.queryForObject("SELECT CONCAT_WS('|',status,amount_minor) "
+                + "FROM ord_payment WHERE record_no=?", String.class, small.recordNo()));
     }
 
     @Test
@@ -458,9 +457,9 @@ class StoreOrderMysqlTest {
                 List.of(new AdjustmentCmd("ACTIVITY",null,-200,"ACT-POS")),null,null,1,"M1");
         var order=orders.create(CLERK,cmd);
         assertEquals(order.orderNo(),orders.create(CLERK,cmd).orderNo());
-        assertEquals(1,count("SELECT COUNT(*) FROM ord_pos_activity_line WHERE apply_no='USE-POS' AND activity_version_no='AV1' AND discount_minor=200"));
+        assertEquals(1,count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE allocation_kind='ACTIVITY' AND application_ref='USE-POS' AND rule_version='AV1' AND amount_minor=200"));
         var receipt=pay(order,2800);
-        var facts=saleFacts.lines("MAIN","E1","S1","ACT-POS",0,Long.MAX_VALUE,java.time.LocalDateTime.now().plusYears(1))
+        var facts=saleFacts.canonicalLines("MAIN","E1","S1","ACT-POS",0,Long.MAX_VALUE,java.time.LocalDateTime.now().plusYears(1))
                 .stream().filter(l->order.subOrderNo().equals(l.subNo())).toList();
         assertEquals(2,facts.size());
         assertTrue(facts.getFirst().memberAtPayment());
@@ -469,7 +468,7 @@ class StoreOrderMysqlTest {
         var refund=new OfflineRecordService.RefundCmd(2800,"整單退",receipt.version());
         cash.refundCash(cashScope(),receipt.recordNo(),refund);
         cash.refundCash(cashScope(),receipt.recordNo(),refund);
-        assertTrue(saleFacts.lines("MAIN","E1","S1","ACT-POS",0,Long.MAX_VALUE,java.time.LocalDateTime.now().plusYears(1))
+        assertTrue(saleFacts.canonicalLines("MAIN","E1","S1","ACT-POS",0,Long.MAX_VALUE,java.time.LocalDateTime.now().plusYears(1))
                 .stream().filter(l->order.subOrderNo().equals(l.subNo())).allMatch(PosActivitySaleMapper.Line::cashReturned));
     }
 
@@ -491,8 +490,8 @@ class StoreOrderMysqlTest {
         assertEquals("REFUNDED", refunded.status());
         assertEquals(1000, refunded.amountMinor());
         assertEquals(refunded, replay);
-        assertEquals(1, count("SELECT COUNT(*) FROM ord_offline_record_event WHERE action='REFUND' AND record_no='"
-                + received.recordNo() + "'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE corrects_record_no='"
+                + received.recordNo() + "' AND amount_minor=-1000"));
         var after = orders.get(CLERK, order.orderNo());
         assertEquals("REFUNDED", after.status());
         assertEquals(0, after.paidMinor());
@@ -512,8 +511,8 @@ class StoreOrderMysqlTest {
                 null);
         orders.cancel(CLERK, cancelled.orderNo(), null);
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> pay(cancelled, 1000));
-        assertEquals(0, count("SELECT COUNT(*) FROM ord_offline_record WHERE order_no IN ('" + usd.subOrderNo() + "','"
-                + cancelled.subOrderNo() + "')"));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE source='OFFLINE' AND sub_order_no IN ('"
+                + usd.subOrderNo() + "','" + cancelled.subOrderNo() + "')"));
     }
 
     @Test
@@ -533,7 +532,8 @@ class StoreOrderMysqlTest {
         settlements.onPayOrderSucceeded("PYO-UNKNOWN");
         var paid = orders.get(CLERK, view.orderNo());
         assertEquals(List.of("PAID", 1000L), List.of(paid.status(), paid.paidMinor()));
-        assertEquals(1, count("SELECT COUNT(*) FROM ord_store_collection WHERE sub_order_no='" + view.subOrderNo() + "'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE source='STORE_COLLECT' AND sub_order_no='"
+                + view.subOrderNo() + "'"));
         assertEquals("WX_NATIVE", jdbc.queryForObject("SELECT pay_channel FROM ord_order WHERE order_no=?",
                 String.class, view.orderNo()));
         assertEquals(2, events(view).size());
@@ -558,7 +558,8 @@ class StoreOrderMysqlTest {
         var outcomes = race(() -> pay(view, 1000), () -> pay(view, 1000));
         assertEquals(1, outcomes.stream().filter(o -> o instanceof BizException e
                 && e.errorCode() == ErrorCode.STORE_ORDER_STATE_INVALID).count(), outcomes.toString());
-        assertEquals(1, count("SELECT COUNT(*) FROM ord_offline_record WHERE order_no='" + view.subOrderNo() + "'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE source='OFFLINE' AND sub_order_no='"
+                + view.subOrderNo() + "'"));
         assertEquals(2, events(view).size());
     }
 
@@ -762,13 +763,13 @@ class StoreOrderMysqlTest {
 
     static final class Db {
         static final String SCHEMA = "store_order_test_" + UUID.randomUUID().toString().replace("-", "");
-        static final String TEMPLATE = System.getenv().getOrDefault("STORE_ORDER_MYSQL_TEMPLATE", "ai_shop");
+        static final String TEMPLATE = System.getenv().getOrDefault("STORE_ORDER_MYSQL_TEMPLATE", "store_order_template");
         static final String URL = System.getenv("COMMERCE_MYSQL_URL");
         static final String USER = System.getenv("COMMERCE_MYSQL_USER");
         static final String PASS = System.getenv("COMMERCE_MYSQL_PASSWORD");
         static final List<String> TABLES = List.of("ord_order", "ord_sub_order", "ord_item",
-                "ord_industry_order_source", "ord_price_quote_line", "mch_role",
-                "ord_offline_record", "ord_offline_record_event", "sys_outbox", "pmt_apply", "ord_after_sale",
+                "ord_industry_order_source", "ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation",
+                "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "pmt_apply", "ord_after_sale",
                 "ord_after_sale_item", "ord_legacy_coupon_checkout");
         static DataSource ds;
         static DataSource platform;
@@ -799,13 +800,8 @@ class StoreOrderMysqlTest {
             platformJdbc.update("INSERT INTO mch_entity(tenant_no, entity_no) VALUES ('MAIN','E1')");
             platformJdbc.update("INSERT INTO mch_store(tenant_no, store_no, entity_no) VALUES ('MAIN','S1','E1')");
             var jdbc = new JdbcTemplate(ds);
-            var tables = new ArrayList<>(TABLES);
-            boolean hasInvoiceLines = root.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=? AND table_name='ord_invoice_data_fill'",Long.class,TEMPLATE) == 1;
-            boolean hasCollections = root.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=? AND table_name='ord_store_collection'",Long.class,TEMPLATE) == 1;
-            if (hasInvoiceLines) tables.add("ord_invoice_data_fill");
-            if (hasCollections) tables.add("ord_store_collection");
-            for (var table : tables) {
-                // SHOW CREATE TABLE 保留 CHECK 原名（CREATE TABLE … LIKE 会改成 _chk_N，V693 的 DROP CHECK 就找不到）
+            for (var table : TABLES) {
+                // SHOW CREATE TABLE 保留 CHECK 原名（CREATE TABLE … LIKE 会改成 _chk_N）
                 String ddl = root.queryForMap("SHOW CREATE TABLE " + TEMPLATE + "." + table).get("Create Table")
                         .toString();
                 jdbc.execute(ddl.replaceAll(" AUTO_INCREMENT=[0-9]+", ""));
@@ -813,14 +809,6 @@ class StoreOrderMysqlTest {
             jdbc.update("INSERT INTO mch_role(entity_no,role_code,name,perms,builtin,tenant_no,created_at,updated_at)"
                     + " VALUES ('*','MANAGER','店长','[\"biz:order:view\"]',1,'MAIN',NOW(),NOW()),"
                     + " ('*','CLERK','店员','[\"biz:invoice:read\"]',1,'MAIN',NOW(),NOW())");
-            for (var migration : List.of("V692__store_order_invoice_data.sql", "V693__store_order_walk_in_party.sql",
-                    "V694__store_order_role_permissions.sql", "V694__store_order_role_permissions.sql",
-                    "V695__store_order_settlement.sql", "V715__pos_activity_sale_facts.sql", "V718__coupon_order_line_refund_share.sql")) {
-                if (hasInvoiceLines && migration.startsWith("V692") || hasCollections && migration.startsWith("V695")) continue;
-                String sql = new ClassPathResource("db/migration/" + migration).getContentAsString(StandardCharsets.UTF_8);
-                for (var statement : sql.replaceAll("(?m)^--.*$", "").split(";"))
-                    if (!statement.isBlank()) jdbc.execute(statement);
-            }
             String numbering = new ClassPathResource("db/migration/V542__document_numbers.sql")
                     .getContentAsString(StandardCharsets.UTF_8);
             for (String statement : numbering.replaceAll("(?m)^--.*$", "").split(";")) {
@@ -923,6 +911,8 @@ class StoreOrderMysqlTest {
             sqlSessionFactoryRef = "sqlSessionFactory")
     @MapperScan(basePackageClasses = PosActivitySaleMapper.class, annotationClass = org.apache.ibatis.annotations.Mapper.class,
             sqlSessionFactoryRef = "sqlSessionFactory")
+    @MapperScan(basePackageClasses = OfflinePaymentMapper.class,
+            markerInterface = ai.neargo.shop.common.config.TradeSqlMapper.class, sqlSessionFactoryRef = "sqlSessionFactory")
     // 门店交易库生成的商品 Mapper（定价策略服务用），按全限定名起 bean 名，不与其他模块的同名 Mapper 冲突
     @MapperScan(basePackageClasses = ai.neargo.shop.store.mapper.GoodsMappers.class,
             markerInterface = ai.neargo.shop.common.config.ProductTableMapper.class, sqlSessionFactoryRef = "sqlSessionFactory",
@@ -989,16 +979,16 @@ class StoreOrderMysqlTest {
         }
 
         @Bean
-        StoreOrderSettlementService settlements(OrderMapper orders, SubOrderMapper subs, RecordMapper records,
-                StoreCollectionMapper collections, OutboxEventBus events, FakeCollections payOrders,
+        StoreOrderSettlementService settlements(OrderMapper orders, SubOrderMapper subs, OfflinePaymentMapper payments,
+                OutboxEventBus events, FakeCollections payOrders,
                 ObjectProvider<InvoicePort> invoicePort, PlatformTransactionManager tx) {
-            return new StoreOrderSettlementServiceImpl(orders, subs, records, collections, events,
+            return new StoreOrderSettlementServiceImpl(orders, subs, payments, events,
                     new StaticListableBeanFactory(Map.of("payOrders", payOrders)).getBeanProvider(PaidCollectionPort.class),
                     invoicePort, tx);
         }
 
         @Bean
-        OfflineRecordService cash(RecordMapper records, EventMapper events, SubOrderMapper subs,
+        OfflineRecordService cash(OfflinePaymentMapper payments, SubOrderMapper subs,
                 PlatformTransactionManager tx) {
             var merchants = mock(MerchantQueryPort.class);
             when(merchants.marketOf("E1")).thenReturn("TW");
@@ -1006,7 +996,7 @@ class StoreOrderMysqlTest {
             when(markets.find("TW")).thenReturn(Optional.of(
                     new MarketPort.MarketBrief("TW", "台灣", "TWD", 0, "Asia/Taipei", 1, true)));
             // setOwnershipWrites / setStoreSettlements 由容器按 @Autowired 注入
-            return new OfflineRecordServiceImpl(records, events, subs, merchants, markets, mock(UserQueryPort.class), tx);
+            return new OfflineRecordServiceImpl(payments, subs, merchants, markets, mock(UserQueryPort.class), tx);
         }
 
         @Bean

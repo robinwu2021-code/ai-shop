@@ -41,7 +41,6 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -84,7 +83,6 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     /** 建单前判门店能不能接单（70110）；缺装配时不拦 —— 与下单落店「查不到按营业」同一口径 */
     @Autowired(required = false) private ai.neargo.shop.spi.user.StoreDirectoryPort storeDirectory;
     @Autowired private PosActivitySaleMapper posFacts;
-    @Value("${shop.trade.canonical-storage:false}") private boolean canonicalStorage;
 
     private final OrderMapper orders;
     private final SubOrderMapper subOrders;
@@ -255,7 +253,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         String memberNo = cmd.activityFactsVersion() == null ? null : cmd.memberNo();
         String memberUser = memberNo == null ? null
                 : posMembers.requireUser(TENANT, scope.entityNo(), scope.storeNo(), memberNo);
-        if (canonicalStorage) order.setUserNo(memberUser);
+        order.setUserNo(memberUser);
         order.setChannel(cmd.channel());
         order.setInvoiceTiming(cmd.invoiceTiming());
         order.setCurrency(cmd.currency());
@@ -266,9 +264,6 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         order.setStatus(OrdOrder.WAIT_PAY);
         order.setPointsIntegrated(false);
         orders.insert(order);
-        if (!canonicalStorage && cmd.activityFactsVersion() != null) {
-            posFacts.setLegacyFacts(TENANT, orderNo.value(), cmd.activityFactsVersion(), memberNo);
-        }
         var sub = new OrdSubOrder();
         sub.setTenantNo(TENANT);
         sub.setSubOrderNo(subNo.value());
@@ -335,13 +330,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 if (activityTotals[i] != 0) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
                 activityTotals[i] = shares[i];
                 if (activityTotals[i] > item.getAmount()) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
-                if (canonicalStorage) {
-                    canonicalShares.add(new PosSaleQuote.Share(i, step, use.applyNo(), adjustment.activityNo(),
-                            use.versionNo(), use.weights()[i], shares[i]));
-                } else {
-                    posFacts.insert(TENANT, subNo.value(), item.getId(), use.applyNo(), adjustment.activityNo(),
-                            use.versionNo(), shares[i]);
-                }
+                canonicalShares.add(new PosSaleQuote.Share(i, step, use.applyNo(), adjustment.activityNo(),
+                        use.versionNo(), use.weights()[i], shares[i]));
             }
         }
         if (!selected.isEmpty()) {
@@ -354,7 +344,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 items.update(null, new UpdateWrapper<OrdItem>().eq("id", item.getId()).set("paid_share_minor", paid[i]));
             }
         }
-        if (canonicalStorage && cmd.activityFactsVersion() != null) {
+        if (cmd.activityFactsVersion() != null) {
             PosSaleQuote.record(posFacts, order, subNo.value(), memberNo, cmd.activityFactsVersion(), plan.lines(),
                     canonicalShares, activityTotals);
         }
@@ -515,11 +505,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
                     .eq("status", OrdSubOrder.WAIT_PAY).set("status", OrdSubOrder.CANCELLED)
                     .setSql("version=version+1"));
-            var facts = canonicalStorage ? posFacts.canonicalFacts(TENANT, sub.getSubOrderNo(), orderNo)
-                    : posFacts.legacyFacts(TENANT, orderNo);
+            var facts = posFacts.canonicalFacts(TENANT, sub.getSubOrderNo(), orderNo);
             if (facts != null) {
                 posActivities.cancel(orderNo);
-                if (canonicalStorage) posFacts.decideAllocations(TENANT, sub.getSubOrderNo(), orderNo, "CANCELLED");
+                posFacts.decideAllocations(TENANT, sub.getSubOrderNo(), orderNo, "CANCELLED");
             }
             return null;
         }));

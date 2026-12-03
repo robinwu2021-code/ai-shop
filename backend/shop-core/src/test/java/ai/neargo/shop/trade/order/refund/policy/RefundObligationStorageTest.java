@@ -28,7 +28,7 @@ class RefundObligationStorageTest {
 
     @Test
     void canonicalSkippedObligationsAreTerminalAndCannotBeClaimed() throws Exception {
-        var fixture = new Fixture(true);
+        var fixture = new Fixture();
         fixture.insert("RF-AS1", "COUPON", "SKIPPED");
         fixture.insert("PRF-AS2", "STOCK", "SKIPPED");
         fixture.insert("PRF-AS3", "STOCK", "UNKNOWN");
@@ -40,33 +40,14 @@ class RefundObligationStorageTest {
     }
 
     @Test
-    void legacyNotRequiredObligationsRemainTerminalAndCannotBeClaimed() throws Exception {
-        var fixture = new Fixture(false);
-        fixture.insert("RF-AS1", "COUPON", "NOT_REQUIRED");
-        fixture.insert("PRF-AS2", "STOCK", "NOT_REQUIRED");
-
-        assertThat(fixture.service.settled("RF-AS1")).isTrue();
-        assertThat(fixture.mapper.pendingStock(1L, 10)).isEmpty();
-        assertThat(fixture.claim("PRF-AS2")).isZero();
-    }
-
-    @Test
-    void skippedCouponPreparationStoresCanonicalIdentityAndKeepsLegacyState() throws Exception {
-        var canonical = new Fixture(true);
+    void skippedCouponPreparationStoresCanonicalIdentity() throws Exception {
+        var canonical = new Fixture();
         canonical.prepareSkippedCoupon();
         var row = canonical.jdbc.queryForMap("SELECT * FROM ord_refund_obligation");
         assertThat(row)
                 .containsEntry("state", "SKIPPED")
                 .containsEntry("after_sale_no", "AS1")
                 .containsEntry("sub_order_no", "SUB1")
-                .containsEntry("authority_proof", "POLICY:RF-AS1");
-
-        var legacy = new Fixture(false);
-        legacy.prepareSkippedCoupon();
-        assertThat(legacy.jdbc.queryForMap("SELECT * FROM ord_refund_obligation"))
-                .containsEntry("state", "NOT_REQUIRED")
-                .containsEntry("after_sale_no", null)
-                .containsEntry("sub_order_no", null)
                 .containsEntry("authority_proof", "POLICY:RF-AS1");
     }
 
@@ -78,7 +59,7 @@ class RefundObligationStorageTest {
         final ObjectMapper json = new ObjectMapper();
         final TransactionTemplate tx;
 
-        Fixture(boolean canonicalStorage) throws Exception {
+        Fixture() throws Exception {
             var dataSource = new DriverManagerDataSource(
                     "jdbc:h2:mem:refund-obligation-" + UUID.randomUUID()
                             + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
@@ -95,14 +76,14 @@ class RefundObligationStorageTest {
                         source_no VARCHAR(32) NOT NULL,
                         input_hash CHAR(64) NOT NULL,
                         payload_json MEDIUMTEXT NOT NULL,
-                        state VARCHAR(%d) NOT NULL,
+                        state VARCHAR(10) NOT NULL,
                         authority_proof VARCHAR(128),
                         error_code VARCHAR(128),
                         next_attempt_at BIGINT NOT NULL DEFAULT 0,
                         updated_at DATETIME(3),
                         UNIQUE (execution_no, kind, source_no)
                     )
-                    """.formatted(canonicalStorage ? 10 : 24));
+                    """);
             jdbc.execute("CREATE TABLE ord_order (id BIGINT PRIMARY KEY, order_no VARCHAR(32),"
                     + " deleted TINYINT NOT NULL DEFAULT 0)");
             jdbc.execute("CREATE TABLE ord_refund_coupon_scope (order_no VARCHAR(32) PRIMARY KEY,"
@@ -117,7 +98,7 @@ class RefundObligationStorageTest {
             var manager = new DataSourceTransactionManager(dataSource);
             tx = new TransactionTemplate(manager);
             service = new RefundObligationServiceImpl(mapper, executions, mock(CouponPort.class),
-                    json, manager, canonicalStorage);
+                    json, manager);
         }
 
         void prepareSkippedCoupon() {

@@ -16,11 +16,9 @@ import ai.neargo.shop.trade.entity.OrdOfflineRecord;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStoreCollection;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.mapper.OfflineRecordMappers.RecordMapper;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
-import ai.neargo.shop.trade.mapper.TradeMappers.StoreCollectionMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -32,7 +30,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -60,26 +57,21 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     @Autowired private PosSaleMemberPort posMembers;
     @Autowired private PosActivitySaleMapper posFacts;
-    @Autowired(required = false) private OfflinePaymentMapper offlinePayments;
-    @Value("${shop.trade.canonical-storage:false}") private boolean canonicalStorage;
-    @Value("${shop.trade.canonical-offline-records:false}") private boolean canonicalOfflineRecords;
     private final OrderMapper orders;
     private final SubOrderMapper subOrders;
-    private final RecordMapper offline;
-    private final StoreCollectionMapper collections;
+    private final OfflinePaymentMapper offlinePayments;
     private final OutboxEventBus events;
     /** 内嵌形态由支付域装配；独立形态没有（收款事实走已验签推送） */
     private final ObjectProvider<PaidCollectionPort> paidCollections;
     private final ObjectProvider<InvoicePort> invoices;
     private final TransactionTemplate writes;
 
-    public StoreOrderSettlementServiceImpl(OrderMapper orders, SubOrderMapper subOrders, RecordMapper offline,
-            StoreCollectionMapper collections, OutboxEventBus events, ObjectProvider<PaidCollectionPort> paidCollections,
+    public StoreOrderSettlementServiceImpl(OrderMapper orders, SubOrderMapper subOrders, OfflinePaymentMapper offlinePayments,
+            OutboxEventBus events, ObjectProvider<PaidCollectionPort> paidCollections,
             ObjectProvider<InvoicePort> invoices, @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.orders = orders;
         this.subOrders = subOrders;
-        this.offline = offline;
-        this.collections = collections;
+        this.offlinePayments = offlinePayments;
         this.events = events;
         this.paidCollections = paidCollections;
         this.invoices = invoices;
@@ -155,9 +147,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                         sub.getSubOrderNo(), order.getCurrency());
                 return false;
             }
-            long existing = canonicalOfflineRecords ? offlinePayments.countCollection(c.payOrderNo())
-                    : collections.selectCount(new QueryWrapper<OrdStoreCollection>().eq("tenant_no", "MAIN")
-                            .eq("pay_order_no", c.payOrderNo()));
+            long existing = offlinePayments.countCollection(c.payOrderNo());
             if (existing > 0) return false;
             var row = new OrdStoreCollection();
             row.setTenantNo("MAIN");
@@ -169,8 +159,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             row.setCurrency(c.currency());
             row.setPaidMinor(c.paidMinor());
             row.setPayChannel(c.payChannel());
-            if (canonicalOfflineRecords) offlinePayments.insertCollection(row, BizKey.next(BizKey.OFFLINE_RECORD));
-            else collections.insert(row);
+            offlinePayments.insertCollection(row, BizKey.next(BizKey.OFFLINE_RECORD));
             if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) settle(sub, order);
             // 已付清 / 已取消后才到的钱照记（多收、或取消后顾客仍付了）：退还走退款，P3
             else log.warn("[store-order] 收款 {} 到达时订单 {} 已是 {}，只记不转状态", c.payOrderNo(),
@@ -213,17 +202,15 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         String tenant = order.getTenantNo();
         String orderNo = order.getOrderNo();
         String subNo = sub.getSubOrderNo();
-        var facts = unscoped(() -> canonicalStorage ? posFacts.canonicalFacts(tenant, subNo, orderNo)
-                : posFacts.legacyFacts(tenant, orderNo));
+        var facts = unscoped(() -> posFacts.canonicalFacts(tenant, subNo, orderNo));
         boolean active = facts != null && facts.memberNo() != null
                 && unscoped(() -> posMembers.active(tenant, sub.getEntityNo(), sub.getStoreNo(), facts.memberNo()));
         int changed = unscoped(() -> orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", "MAIN")
                 .eq("order_no", order.getOrderNo()).eq("status", OrdOrder.WAIT_PAY)
-                .set(!canonicalStorage && facts != null, "pos_member_at_payment", active)
                 .set("status", OrdOrder.PAID).set("paid_at", now).set("pay_channel", channel)
                 .setSql("version=version+1")));
         if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
-        if (canonicalStorage && facts != null) {
+        if (facts != null) {
             unscoped(() -> {
                 PosSaleQuote.requireLinked(posFacts.recordCanonicalMembership(tenant, subNo, orderNo, active));
                 return posFacts.decideAllocations(tenant, subNo, orderNo, "COMMITTED");
@@ -265,14 +252,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     private List<OrdStoreCollection> collectionsOf(String subOrderNo) {
-        if (canonicalOfflineRecords) return offlinePayments.collections(subOrderNo);
-        return collections.selectList(new QueryWrapper<OrdStoreCollection>().eq("tenant_no", "MAIN")
-                .eq("sub_order_no", subOrderNo));
+        return offlinePayments.collections(subOrderNo);
     }
 
     private long sumOffline(String entity, String store, String sub, String currency) {
-        return canonicalOfflineRecords ? offlinePayments.sumRecordedOfOrder("MAIN", entity, store, sub, currency)
-                : offline.sumRecordedOfOrder(entity, store, sub, currency);
+        return offlinePayments.sumRecordedOfOrder("MAIN", entity, store, sub, currency);
     }
 
     private static <T> T unscoped(Supplier<T> action) {

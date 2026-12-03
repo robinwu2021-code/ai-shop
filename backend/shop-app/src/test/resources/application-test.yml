@@ -4,11 +4,6 @@
 # 在这里重复一份生产配置的话，两边就会各自漂移，而漂移的表现是
 # 「测试全绿、上线才炸」。
 shop:
-  trade:
-    # 交易设计表路径（ord_payment、ord_price_quote_allocation、ord_refund_obligation）。
-    # C2 删掉这两个开关前，测试先在设计表路径上跑（TDD-交易域旧库配置清理 §2.2）。
-    canonical-storage: true
-    canonical-offline-records: true
   wx:
     # 测试世界打开微信总开关（WechatMasterSwitch）：各通道仍按 application.yml 的默认走桩、不外呼，
     # 只是登录桩回显 code 当 openid —— 场景测试靠它建号。生产默认关，关着时微信登录一律拒绝。

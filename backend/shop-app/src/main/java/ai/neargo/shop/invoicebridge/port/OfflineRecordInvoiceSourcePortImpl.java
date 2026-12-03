@@ -7,19 +7,15 @@ import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
 import ai.neargo.shop.trade.entity.OrdOfflineRecord;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
-import ai.neargo.shop.trade.mapper.OfflineRecordMappers.RecordMapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.math.BigDecimal;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
  * App 外收款记录 → 发票来源（来源类型 {@code OFFLINE_RECORD}，TDD-发票模块 §24）。手持 POS 输金额收现金、
- * 外部刷卡、转账记的那一笔不变成核心订单，只在 {@code ord_offline_record}；这里把它作为一行应税明细交给发票域。
+ * 外部刷卡、转账记的那一笔不变成核心订单，只在 {@code ord_payment}（线下收款行）；这里把它作为一行应税明细交给发票域。
  *
  * <p>只认 {@code RECORDED}（作废的不开）；金额与实收时间取当前值 —— 更正改的是同一笔收款的事实，开票前更正以更正后为准，
  * 开票后更正不回写发票（与子单开票后退款同理，应作废重开或开折让）。主体与门店已由发票域收窄后传入，这里显式按它们查。
@@ -29,12 +25,10 @@ public class OfflineRecordInvoiceSourcePortImpl implements InvoiceSourcePort {
 
     static final String SOURCE_TYPE = "OFFLINE_RECORD";
 
-    private final RecordMapper records;
-    @Autowired private OfflinePaymentMapper offlinePayments;
-    @Value("${shop.trade.canonical-offline-records:false}") private boolean canonicalOfflineRecords;
+    private final OfflinePaymentMapper offlinePayments;
 
-    public OfflineRecordInvoiceSourcePortImpl(RecordMapper records) {
-        this.records = records;
+    public OfflineRecordInvoiceSourcePortImpl(OfflinePaymentMapper offlinePayments) {
+        this.offlinePayments = offlinePayments;
     }
 
     @Override
@@ -48,11 +42,7 @@ public class OfflineRecordInvoiceSourcePortImpl implements InvoiceSourcePort {
     }
 
     private InvoiceSource read(Scope scope, String recordNo) {
-        var r = canonicalOfflineRecords
-                ? offlinePayments.lock(scope.tenantNo(), scope.entityNo(), scope.storeNo(), recordNo)
-                : records.selectOne(new QueryWrapper<OrdOfflineRecord>().eq("tenant_no", scope.tenantNo())
-                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo()).eq("record_no", recordNo)
-                .last("FOR UPDATE"));
+        var r = offlinePayments.lock(scope.tenantNo(), scope.entityNo(), scope.storeNo(), recordNo);
         if (r == null || !OrdOfflineRecord.RECORDED.equals(r.getStatus()) || r.getAmountMinor() == null
                 || r.getAmountMinor() <= 0 || r.getReceivedAt() == null) {
             throw BizException.of(ErrorCode.INVOICE_SOURCE_NOT_READY);

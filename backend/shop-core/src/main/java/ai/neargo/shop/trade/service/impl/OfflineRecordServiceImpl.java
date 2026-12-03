@@ -17,8 +17,6 @@ import ai.neargo.shop.spi.user.UserQueryPort.UserBrief;
 import ai.neargo.shop.trade.entity.OrdOfflineRecord;
 import ai.neargo.shop.trade.entity.OrdOfflineRecordEvent;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.mapper.OfflineRecordMappers.EventMapper;
-import ai.neargo.shop.trade.mapper.OfflineRecordMappers.RecordMapper;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
@@ -26,11 +24,10 @@ import ai.neargo.shop.trade.policy.CashStepPolicy;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -65,9 +62,7 @@ import java.util.stream.Collectors;
  */
 @Service
 public class OfflineRecordServiceImpl implements OfflineRecordService {
-    @Autowired(required = false) private OfflinePaymentMapper offlinePayments;
     @Autowired private ObjectMapper json;
-    @Value("${shop.trade.canonical-offline-records:false}") private boolean canonicalOfflineRecords;
 
     private StoreOwnershipWritePort ownershipWrites;
     @Autowired
@@ -101,25 +96,22 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     /** 注册默认昵称（UsrAccount.DEFAULT_NICKNAME；trade 不依赖 user 实体，这里抄一份） */
     private static final String DEFAULT_NICKNAME = "微信用户";
 
-    private final RecordMapper records;
-    private final EventMapper events;
+    private final OfflinePaymentMapper offlinePayments;
     private final SubOrderMapper subOrders;
     private final MerchantQueryPort merchants;
     private final MarketPort markets;
     private final UserQueryPort users;
     private final TransactionTemplate writes;
 
-    /** 只依赖本域两张表、子单归属查询与市场主数据；不碰支付域任何端口。 */
+    /** 只依赖线下收款（{@code ord_payment}）、子单归属查询与市场主数据；不碰支付域任何端口。 */
     public OfflineRecordServiceImpl(
-            RecordMapper records,
-            EventMapper events,
+            OfflinePaymentMapper offlinePayments,
             SubOrderMapper subOrders,
             MerchantQueryPort merchants,
             MarketPort markets,
             UserQueryPort users,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
-        this.records = records;
-        this.events = events;
+        this.offlinePayments = offlinePayments;
         this.subOrders = subOrders;
         this.merchants = merchants;
         this.markets = markets;
@@ -172,28 +164,28 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         MarketBrief market = market(scope);
         ZoneId zone = ZoneId.of(market.timeZone());
         LocalDate[] range = range(query.from(), query.to(), zone);
-        LambdaQueryWrapper<OrdOfflineRecord> where = inRange(scope, range, zone);
+        QueryWrapper<OrdOfflineRecord> where = inRange(scope, range, zone);
         if (query.methods() != null && !query.methods().isEmpty()) {
-            where.in(OrdOfflineRecord::getMethod, query.methods());
+            where.in("method", query.methods());
         }
         if (query.statuses() != null && !query.statuses().isEmpty()) {
-            where.in(OrdOfflineRecord::getStatus, query.statuses());
+            where.in("status", query.statuses());
         }
         if (query.orderNo() != null) {
-            where.eq(OrdOfflineRecord::getOrderNo, query.orderNo());
+            where.eq("order_no", query.orderNo());
         }
         if (query.q() != null) {
             String pattern = escapeLike(query.q());
-            where.and(w -> w.eq(OrdOfflineRecord::getRecordNo, query.q())
-                    .or().like(OrdOfflineRecord::getOrderNo, pattern).or().like(OrdOfflineRecord::getNote, pattern));
+            where.and(w -> w.eq("record_no", query.q())
+                    .or().like("order_no", pattern).or().like("note", pattern));
         }
         if (query.cursor() != null) {
             long[] after = decodeCursor(query.cursor());
             LocalDateTime at = LocalDateTime.ofInstant(Instant.ofEpochMilli(after[0]), ZoneOffset.UTC);
-            where.and(w -> w.lt(OrdOfflineRecord::getReceivedAt, at)
-                    .or(x -> x.eq(OrdOfflineRecord::getReceivedAt, at).lt(OrdOfflineRecord::getId, after[1])));
+            where.and(w -> w.lt("received_at", at)
+                    .or(x -> x.eq("received_at", at).lt("id", after[1])));
         }
-        where.orderByDesc(OrdOfflineRecord::getReceivedAt).orderByDesc(OrdOfflineRecord::getId)
+        where.orderByDesc("received_at").orderByDesc("id")
                 .last("LIMIT " + (query.size() + 1));
         List<OrdOfflineRecord> rows = listRows(where);
         String next = null;
@@ -211,12 +203,12 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         MarketBrief market = market(scope);
-        List<OrdOfflineRecord> rows = listRows(Wrappers.<OrdOfflineRecord>lambdaQuery()
-                .eq(OrdOfflineRecord::getTenantNo, "MAIN")
-                .eq(OrdOfflineRecord::getEntityNo, scope.entityNo())
-                .eq(OrdOfflineRecord::getStoreNo, scope.storeNo())
-                .eq(OrdOfflineRecord::getBizNo, bizNo)
-                .orderByAsc(OrdOfflineRecord::getReceivedAt).orderByAsc(OrdOfflineRecord::getId)
+        List<OrdOfflineRecord> rows = listRows(Wrappers.<OrdOfflineRecord>query()
+                .eq("tenant_no", "MAIN")
+                .eq("entity_no", scope.entityNo())
+                .eq("store_no", scope.storeNo())
+                .eq("biz_no", bizNo)
+                .orderByAsc("received_at").orderByAsc("id")
                 .last("LIMIT 200"));
         return rows.isEmpty() ? List.of() : views(rows, market);
     }
@@ -226,13 +218,11 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         MarketBrief market = market(scope);
         ZoneId zone = ZoneId.of(market.timeZone());
         LocalDate[] range = range(from, to, zone);
-        var where = inRange(scope, range, zone).eq(OrdOfflineRecord::getStatus, OrdOfflineRecord.RECORDED);
-        long count = canonicalOfflineRecords ? offlinePayments.count(where) : records.selectCount(where);
+        var where = inRange(scope, range, zone).eq("status", OrdOfflineRecord.RECORDED);
+        long count = offlinePayments.count(where);
         LocalDateTime start = utc(range[0], zone);
         LocalDateTime end = utc(range[1].plusDays(1), zone);
-        long amount = canonicalOfflineRecords
-                ? offlinePayments.sumRecorded("MAIN", scope.entityNo(), scope.storeNo(), start, end)
-                : records.sumRecorded(scope.entityNo(), scope.storeNo(), start, end);
+        long amount = offlinePayments.sumRecorded("MAIN", scope.entityNo(), scope.storeNo(), start, end);
         return new Summary(range[0].toString(), range[1].toString(), market.currency(), count, amount);
     }
 
@@ -347,33 +337,21 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         OrdOfflineRecordEvent event = event(row.getRecordNo(), OrdOfflineRecordEvent.CREATE, scope.actorNo(), now);
         event.setToAmountMinor(cmd.amountMinor());
         event.setToMethod(cmd.method());
-        if (canonicalOfflineRecords) {
-            appendHistory(row, event);
-            offlinePayments.insert(row, parentOrder, canonicalKey(scope, keyHash));
-        } else {
-            records.insert(row);
-            events.insert(event);
-        }
+        appendHistory(row, event);
+        offlinePayments.insert(row, parentOrder, canonicalKey(scope, keyHash));
         return row;
     }
 
     /** 乐观锁加一与事件同一事务；行已锁住，0 行只可能是并发改过，按版本不符回 10409。 */
     private OrdOfflineRecord update(OrdOfflineRecord current, OrdOfflineRecordEvent event) {
-        if (canonicalOfflineRecords) {
-            appendHistory(current, event);
-            if (offlinePayments.update(current) != 1) throw BizException.of(ErrorCode.CONFLICT);
-            current.setVersion(current.getVersion() + 1);
-            if (OrdOfflineRecordEvent.REFUND.equals(event.getAction())
-                    && offlinePayments.insertReversal(current, BizKey.next(BizKey.OFFLINE_RECORD),
-                            event.getOccurredAt(), event.getActorNo()) != 1) {
-                throw BizException.of(ErrorCode.CONFLICT);
-            }
-            return current;
-        }
-        if (records.updateById(current) != 1) {
+        appendHistory(current, event);
+        if (offlinePayments.update(current) != 1) throw BizException.of(ErrorCode.CONFLICT);
+        current.setVersion(current.getVersion() + 1);
+        if (OrdOfflineRecordEvent.REFUND.equals(event.getAction())
+                && offlinePayments.insertReversal(current, BizKey.next(BizKey.OFFLINE_RECORD),
+                        event.getOccurredAt(), event.getActorNo()) != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        events.insert(event);
         return current;
     }
 
@@ -493,13 +471,13 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         return new LocalDate[] {start, end};
     }
 
-    private static LambdaQueryWrapper<OrdOfflineRecord> inRange(Scope scope, LocalDate[] range, ZoneId zone) {
-        return Wrappers.<OrdOfflineRecord>lambdaQuery()
-                .eq(OrdOfflineRecord::getTenantNo, "MAIN")
-                .eq(OrdOfflineRecord::getEntityNo, scope.entityNo())
-                .eq(OrdOfflineRecord::getStoreNo, scope.storeNo())
-                .ge(OrdOfflineRecord::getReceivedAt, utc(range[0], zone))
-                .lt(OrdOfflineRecord::getReceivedAt, utc(range[1].plusDays(1), zone));
+    private static QueryWrapper<OrdOfflineRecord> inRange(Scope scope, LocalDate[] range, ZoneId zone) {
+        return Wrappers.<OrdOfflineRecord>query()
+                .eq("tenant_no", "MAIN")
+                .eq("entity_no", scope.entityNo())
+                .eq("store_no", scope.storeNo())
+                .ge("received_at", utc(range[0], zone))
+                .lt("received_at", utc(range[1].plusDays(1), zone));
     }
 
     private static LocalDateTime utc(LocalDate day, ZoneId zone) {
@@ -531,8 +509,8 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
 
     // ------------------------------------------------------------------ 读
 
-    private List<OrdOfflineRecord> listRows(LambdaQueryWrapper<OrdOfflineRecord> where) {
-        return canonicalOfflineRecords ? offlinePayments.list(where) : records.selectList(where);
+    private List<OrdOfflineRecord> listRows(QueryWrapper<OrdOfflineRecord> where) {
+        return offlinePayments.list(where);
     }
 
     private static String canonicalKey(Scope scope, String hash) {
@@ -540,14 +518,11 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     private OrdOfflineRecord findKey(Scope scope, String keyHash) {
-        return canonicalOfflineRecords
-                ? offlinePayments.findKey("MAIN", scope.entityNo(), scope.storeNo(), canonicalKey(scope, keyHash))
-                : records.findKey(scope.entityNo(), scope.storeNo(), keyHash);
+        return offlinePayments.findKey("MAIN", scope.entityNo(), scope.storeNo(), canonicalKey(scope, keyHash));
     }
 
     private OrdOfflineRecord lock(Scope scope, String no) {
-        return canonicalOfflineRecords ? offlinePayments.lock("MAIN", scope.entityNo(), scope.storeNo(), no)
-                : records.lock(scope.entityNo(), scope.storeNo(), no);
+        return offlinePayments.lock("MAIN", scope.entityNo(), scope.storeNo(), no);
     }
 
     private List<OrdOfflineRecordEvent> history(OrdOfflineRecord row) {
@@ -566,16 +541,8 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
             return List.of();
         }
         ZoneId zone = ZoneId.of(market.timeZone());
-        Map<String, List<OrdOfflineRecordEvent>> trail = canonicalOfflineRecords
-                ? rows.stream().collect(Collectors.toMap(OrdOfflineRecord::getRecordNo, this::history))
-                : events.selectList(
-                        Wrappers.<OrdOfflineRecordEvent>lambdaQuery()
-                                .eq(OrdOfflineRecordEvent::getTenantNo, "MAIN")
-                                .in(OrdOfflineRecordEvent::getRecordNo,
-                                        rows.stream().map(OrdOfflineRecord::getRecordNo).toList())
-                                .orderByAsc(OrdOfflineRecordEvent::getId))
-                .stream()
-                .collect(Collectors.groupingBy(OrdOfflineRecordEvent::getRecordNo));
+        Map<String, List<OrdOfflineRecordEvent>> trail =
+                rows.stream().collect(Collectors.toMap(OrdOfflineRecord::getRecordNo, this::history));
         /*
          * 记录人名称：店员在本店主体下的显示名优先；没填过就退回账号昵称，
          * 但注册默认的「微信用户」不算名字（认不出是谁）→ null，App 自己退回显示。

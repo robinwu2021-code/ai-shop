@@ -3,7 +3,6 @@ package ai.neargo.shop.invoicebridge.port;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -14,8 +13,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort.Line;
 import ai.neargo.shop.trade.entity.OrdOfflineRecord;
-import ai.neargo.shop.trade.mapper.OfflineRecordMappers.RecordMapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -23,15 +21,14 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 /** App 外收款记录 → 发票来源 {@code OFFLINE_RECORD}（TDD-发票模块 §24，AC-P1..P3）。 */
 class OfflineRecordInvoiceSourcePortImplTest {
 
     static final Scope SCOPE = new Scope("MAIN", "E1", "S1", "U1");
 
-    RecordMapper records = mock(RecordMapper.class);
-    OfflineRecordInvoiceSourcePortImpl port = new OfflineRecordInvoiceSourcePortImpl(records);
+    OfflinePaymentMapper payments = mock(OfflinePaymentMapper.class);
+    OfflineRecordInvoiceSourcePortImpl port = new OfflineRecordInvoiceSourcePortImpl(payments);
     OrdOfflineRecord r = new OrdOfflineRecord();
 
     @BeforeEach
@@ -44,7 +41,7 @@ class OfflineRecordInvoiceSourcePortImplTest {
         r.setNote("早餐 3 份");
         r.setReceivedAt(LocalDateTime.of(2026, 11, 23, 1, 2, 3));
         r.setStatus(OrdOfflineRecord.RECORDED);
-        when(records.selectOne(any())).thenReturn(r);
+        when(payments.lock(any(), any(), any(), any())).thenReturn(r);
     }
 
     @Test
@@ -65,12 +62,7 @@ class OfflineRecordInvoiceSourcePortImplTest {
     @Test
     void acP1QueryIsNarrowedToTheScopeTenantEntityAndStore() {
         port.load(SCOPE, "OFFLINE_RECORD", "OFR1");
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        ArgumentCaptor<QueryWrapper<OrdOfflineRecord>> q = (ArgumentCaptor) ArgumentCaptor.forClass(QueryWrapper.class);
-        verify(records).selectOne(q.capture());
-        String sql = q.getValue().getSqlSegment();
-        for (var col : List.of("tenant_no", "entity_no", "store_no", "record_no")) assertTrue(sql.contains(col), sql);
-        assertTrue(q.getValue().getParamNameValuePairs().values().containsAll(List.of("MAIN", "E1", "S1", "OFR1")));
+        verify(payments).lock("MAIN", "E1", "S1", "OFR1");
     }
 
     @Test
@@ -80,7 +72,7 @@ class OfflineRecordInvoiceSourcePortImplTest {
         r.setStatus(OrdOfflineRecord.RECORDED);
         r.setAmountMinor(0L);
         notReady(SCOPE);
-        when(records.selectOne(any())).thenReturn(null); // 别店的单：按门店收窄后查不到
+        when(payments.lock(any(), any(), any(), any())).thenReturn(null); // 别店的单：按门店收窄后查不到
         notReady(new Scope("MAIN", "E1", "S2", "U1"));
     }
 

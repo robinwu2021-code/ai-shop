@@ -7,7 +7,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.mapper.CanonicalRefundExecutionMapper;
 import ai.neargo.shop.trade.order.mapper.CanonicalRefundExecutionMapper.CashRow;
-import ai.neargo.shop.trade.order.mapper.RefundExecutionMapper;
 import ai.neargo.shop.trade.order.refund.model.RefundLine;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
 import ai.neargo.shop.trade.order.refund.service.CanonicalRefundExecutionJournal;
@@ -22,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import tools.jackson.databind.ObjectMapper;
 
@@ -44,7 +42,6 @@ class RefundExecutionStorageTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_refund_obligation", Long.class)).isZero();
         var configuration = new MybatisConfiguration();
         configuration.addMapper(CanonicalRefundExecutionMapper.class);
-        configuration.addMapper(RefundExecutionMapper.class);
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(dataSource);
         factory.setConfiguration(configuration);
@@ -52,9 +49,8 @@ class RefundExecutionStorageTest {
         var json = new ObjectMapper();
         var canonical = session.getMapper(CanonicalRefundExecutionMapper.class);
         var journal = new CanonicalRefundExecutionJournal(canonical, json);
-        var store = new RefundExecutionStore(session.getMapper(RefundExecutionMapper.class), journal, true);
-        var quantity = new RefundQuantityFactsPortImpl(
-                new DataSourceTransactionManager(dataSource), json, journal, true);
+        var store = new RefundExecutionStore(journal);
+        var quantity = new RefundQuantityFactsPortImpl(json, journal);
 
         var original = new OrdRefundExecution();
         original.setExecutionNo("RF-AS1");

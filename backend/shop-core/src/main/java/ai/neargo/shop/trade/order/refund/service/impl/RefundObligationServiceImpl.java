@@ -11,7 +11,6 @@ import ai.neargo.shop.trade.order.refund.service.impl.RefundCouponScopeServiceIm
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -27,15 +26,12 @@ public class RefundObligationServiceImpl implements RefundObligationService {
     private final CouponPort coupons;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
-    private final boolean canonicalStorage;
 
     public RefundObligationServiceImpl(RefundObligationMapper mapper,RefundExecutionStore executions,
             CouponPort coupons,ObjectMapper json,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
-            @Value("${shop.trade.canonical-storage:false}") boolean canonicalStorage) {
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.mapper=mapper; this.executions=executions; this.coupons=coupons; this.json=json;
         this.tx=new TransactionTemplate(manager);
-        this.canonicalStorage = canonicalStorage;
     }
     @Override public boolean hasScope(String order) {
         return DataScopeContext.executeWithoutScope(() -> mapper.scope(order)!=null);
@@ -84,15 +80,10 @@ public class RefundObligationServiceImpl implements RefundObligationService {
             String sourceNo = scope.couponNo() == null ? scope.orderNo() : scope.couponNo();
             String hash = (String) row.get("input_hash");
             String proof = eligible ? null : "POLICY:" + no;
-            if (canonicalStorage) {
-                require(execution.afterSaleNo() != null && execution.subOrderNo() != null,
-                        "REFUND_OBLIGATION_SOURCE_NOT_READY");
-                mapper.createCanonical(no, execution.afterSaleNo(), execution.subOrderNo(), "COUPON",
-                        sourceNo, hash, payload, eligible ? "PENDING" : RefundObligationMapper.SKIPPED, proof);
-            } else {
-                mapper.create(no, sourceNo, hash, payload,
-                        eligible ? "PENDING" : RefundObligationMapper.NOT_REQUIRED, proof);
-            }
+            require(execution.afterSaleNo() != null && execution.subOrderNo() != null,
+                    "REFUND_OBLIGATION_SOURCE_NOT_READY");
+            mapper.createCanonical(no, execution.afterSaleNo(), execution.subOrderNo(), "COUPON",
+                    sourceNo, hash, payload, eligible ? "PENDING" : RefundObligationMapper.SKIPPED, proof);
             return null;
         });
     }

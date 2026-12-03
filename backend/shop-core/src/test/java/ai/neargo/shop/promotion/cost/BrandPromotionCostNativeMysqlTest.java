@@ -4,6 +4,8 @@ import ai.neargo.shop.promotion.cost.impl.BrandPromotionCostServiceImpl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -16,14 +18,17 @@ import ai.neargo.shop.promotion.dto.ActivityActor;
 import ai.neargo.shop.promotion.mapper.PmtCommandDedupMapper;
 import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.spi.marketing.BrandPromotionScopePort;
+import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.refund.model.RefundLine;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
+import ai.neargo.shop.trade.order.refund.service.CanonicalRefundExecutionJournal;
 import ai.neargo.shop.trade.port.RefundQuantityFactsPortImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -113,7 +118,7 @@ class BrandPromotionCostNativeMysqlTest {
         var f=new Fixture();
         var through=Instant.now().plusSeconds(60);
         f.refund("R1",1,Instant.now().toEpochMilli());
-        f.db.update("UPDATE ord_refund_execution SET plan_json=? WHERE execution_no='R1'",
+        f.executions.getFirst().setPlanJson(
                 f.json.writeValueAsString(new RefundPlan("OTHER",List.of(new RefundLine(1,1,200)),0)));
         assertThatThrownBy(()->f.refunds.succeeded("MAIN","SUB1",through,List.of()))
                 .isInstanceOfSatisfying(BizException.class,
@@ -126,6 +131,8 @@ class BrandPromotionCostNativeMysqlTest {
         final TransactionTemplate tx;
         final BrandPromotionCostServiceImpl cost;
         final RefundQuantityFactsPortImpl refunds;
+        /** 退款执行的真源在设计表日志里（CanonicalRefundExecutionJournal）；这里只供已成功的执行。 */
+        final List<OrdRefundExecution> executions=new ArrayList<>();
         final ActivityActor actor=new ActivityActor("MAIN","HQ","ACTOR",Set.of("S2"),"M1","B1");
         Fixture() throws Exception {
             var ds=new DriverManagerDataSource(System.getProperty("promotion.cost.mysql.url"),
@@ -133,7 +140,7 @@ class BrandPromotionCostNativeMysqlTest {
                     System.getProperty("promotion.cost.mysql.password-file"))).trim());
             db=new JdbcTemplate(ds);
             for(String table:List.of("pmt_brand_cost_fact","pmt_brand_cost_statement","pmt_brand_cost_source",
-                    "pmt_brand_cost_snapshot","pmt_brand_cost_rule","pmt_command_dedup","ord_refund_execution",
+                    "pmt_brand_cost_snapshot","pmt_brand_cost_rule","pmt_command_dedup",
                     "ord_order","ord_item","pmt_apply"))db.execute("DROP TABLE IF EXISTS "+table);
             String ddl=Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V652__brand_promotion.sql"));
             for(String sql:ddl.split(";"))if(sql.contains("CREATE TABLE pmt_brand_cost_"))db.execute(sql);
@@ -143,8 +150,6 @@ class BrandPromotionCostNativeMysqlTest {
             db.execute("CREATE TABLE ord_item(id bigint,tenant_no varchar(32),sub_order_no varchar(64),qty int,amount bigint,deleted int)");
             db.execute("CREATE TABLE pmt_apply(tenant_no varchar(32),apply_no varchar(64),promo_type varchar(16),promo_no varchar(64),"
                     + "order_no varchar(64),sub_order_no varchar(64),entity_no varchar(64),store_no varchar(64),amount_minor bigint)");
-            db.execute("CREATE TABLE ord_refund_execution(id bigint auto_increment primary key,tenant_no varchar(32),"
-                    + "execution_no varchar(64),sub_order_no varchar(64),status varchar(16),succeeded_at bigint,plan_json json)");
             var config=new MybatisConfiguration(); config.setMapUnderscoreToCamelCase(true);
             config.addMapper(PmtCommandDedupMapper.class);
             var factory=new MybatisSqlSessionFactoryBean(); factory.setDataSource(ds); factory.setConfiguration(config);
@@ -153,15 +158,24 @@ class BrandPromotionCostNativeMysqlTest {
             var organization=mock(BrandPromotionScopePort.class);
             when(organization.find("MAIN","M1","B1","HQ")).thenReturn(new BrandPromotionScopePort.Brand("M1","B1",
                     "HQ",1,1,List.of(new BrandPromotionScopePort.Store("S2","E2",1,"BIND",1,"CN"))));
-            refunds=new RefundQuantityFactsPortImpl(manager,json,null,false);
+            var journal=mock(CanonicalRefundExecutionJournal.class);
+            when(journal.succeeded(any(),any(),anyLong(),any())).thenAnswer(call->executions.stream()
+                    .filter(row->row.getSubOrderNo().equals(call.getArgument(1))
+                            && row.getSucceededAt()<=(long)call.getArgument(2)
+                            && !((List<?>)call.getArgument(3)).contains(row.getExecutionNo()))
+                    .toList());
+            refunds=new RefundQuantityFactsPortImpl(json,journal);
             cost=new BrandPromotionCostServiceImpl(manager,organization,new ActivityCommandDeduplicator(mapper,json),json,
                     refunds);
         }
         <T>T run(Supplier<T> action) { return tx.execute(status->action.get()); }
         void refund(String no,int qty,long at) {
-            db.update("INSERT INTO ord_refund_execution(tenant_no,execution_no,sub_order_no,status,succeeded_at,plan_json)"
-                    + " VALUES('MAIN',?,'SUB1','SUCCEEDED',?,?)",no,at,
-                    json.writeValueAsString(new RefundPlan("SUB1",List.of(new RefundLine(1,qty,200)),0)));
+            var row=new OrdRefundExecution();
+            row.setExecutionNo(no);
+            row.setSubOrderNo("SUB1");
+            row.setSucceededAt(at);
+            row.setPlanJson(json.writeValueAsString(new RefundPlan("SUB1",List.of(new RefundLine(1,qty,200)),0)));
+            executions.add(row);
         }
     }
 }

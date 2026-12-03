@@ -39,15 +39,12 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
     private final String authority;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
-    private final boolean canonicalStorage;
     public PointsRefundResourceServiceImpl(RefundObligationMapper tasks,RefundExecutionMapper sources,
             CreateIntentMapper intents,StockPort stock,ObjectMapper json,
             @Value("${shop.inventory.stock-authority:PLATFORM}") String authority,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
-            @Value("${shop.trade.canonical-storage:false}") boolean canonicalStorage) {
+            @Qualifier("transactionManager") PlatformTransactionManager manager) {
         this.tasks=tasks; this.sources=sources; this.intents=intents; this.stock=stock; this.json=json;
         this.authority=authority; this.tx=new TransactionTemplate(manager);
-        this.canonicalStorage = canonicalStorage;
         this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
     @Override @Transactional(propagation=Propagation.MANDATORY)
@@ -133,14 +130,9 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                     String hash = RefundCouponScopeServiceImpl.hash(payload);
                     String proof = needed ? null : "STOCK_POLICY:" + as.getAfterSaleNo();
                     boolean pending = needed && !lines.isEmpty();
-                    if (canonicalStorage) {
-                        tasks.createCanonical(no, as.getAfterSaleNo(), child.getSubOrderNo(), "STOCK",
-                                as.getAfterSaleNo(), hash, payload,
-                                pending ? "PENDING" : RefundObligationMapper.SKIPPED, proof);
-                    } else {
-                        tasks.createStock(no, as.getAfterSaleNo(), hash, payload,
-                                pending ? "PENDING" : RefundObligationMapper.NOT_REQUIRED, proof);
-                    }
+                    tasks.createCanonical(no, as.getAfterSaleNo(), child.getSubOrderNo(), "STOCK",
+                            as.getAfterSaleNo(), hash, payload,
+                            pending ? "PENDING" : RefundObligationMapper.SKIPPED, proof);
                     return null;
                 });
     }
