@@ -104,6 +104,8 @@ import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -1395,13 +1397,20 @@ class InvoiceServiceMysqlTest {
         var fiscal = invoices.get(SCOPE, no).fiscalNumber();
         invoices.revoke(SCOPE, no, "x");
         transmissions.transmitDue(10);
-        svc.update("UPDATE ivc_invoice SET revoke_requested_at = DATE_SUB(revoke_requested_at, INTERVAL 2 DAY)");
-        assertArrayEquals(new int[] {0, 0, 1}, checkRevocationsNow(), "注销中超过 24 小时");
-        assertArrayEquals(new int[] {0, 0, 0}, checkRevocationsNow(), "只提醒一次");
+        var end = TwPeriods.periodEnd(period);
+        var requested = end.minus(Duration.ofDays(14));
+        var requestedUtc = LocalDateTime.ofInstant(requested, ZoneOffset.UTC);
+        // updated_at 同时是轮询时钟。显式固定它，避免夹具修改触发数据库的 ON UPDATE 时间。
+        svc.update("UPDATE ivc_invoice SET revoke_requested_at=?, updated_at=? WHERE invoice_no=?", requestedUtc, requestedUtc, no);
+        var overdue = requested.plus(DAY).plusSeconds(1);
+        assertArrayEquals(new int[] {0, 0, 1}, transmissions.checkRevocations(overdue, TEN_MIN, DAY, FIVE_DAYS),
+                "注销中超过 24 小时");
+        assertArrayEquals(new int[] {0, 0, 0}, transmissions.checkRevocations(overdue.plus(TEN_MIN), TEN_MIN, DAY, FIVE_DAYS),
+                "只提醒一次");
 
         provider.revokeStates.add(RevokeStatusCapability.RevokeState.DONE);
-        checkRevocationsNow();
-        var end = TwPeriods.periodEnd(period);
+        assertArrayEquals(new int[] {1, 0, 0}, transmissions.checkRevocations(overdue.plus(TEN_MIN.multipliedBy(2)), TEN_MIN,
+                DAY, FIVE_DAYS));
         assertArrayEquals(new int[] {0, 0, 1}, transmissions.checkRevocations(end.minus(Duration.ofDays(1)), TEN_MIN, DAY,
                 FIVE_DAYS), "期末前未重开提醒");
         assertArrayEquals(new int[] {0, 0, 0}, transmissions.checkRevocations(end.minus(Duration.ofHours(1)), TEN_MIN, DAY,
