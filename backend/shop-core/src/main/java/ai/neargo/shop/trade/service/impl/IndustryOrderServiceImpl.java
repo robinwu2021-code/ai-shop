@@ -68,7 +68,7 @@ import ai.neargo.shop.trade.service.IndustryOrderAmendmentService;
 import ai.neargo.shop.trade.service.IndustryOrderService;
 import ai.neargo.shop.trade.service.PricingCheckoutService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
-import ai.neargo.shop.trade.service.PricingQuoteService;
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.PricingSourceService;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -159,7 +159,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private final OrderStatusLogMapper statusLogs;
     private final PricingPreparationService preparations;
     private final PricingCheckoutService checkout;
-    private final PricingQuoteService quotes;
+    private final PriceQuoteService quotes;
     private final PricingSourceService sources;
     private final OutboxEventBus events;
     private final ObjectProvider<InventoryReservationPort> inventoryProviders;
@@ -189,7 +189,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             OrderStatusLogMapper statusLogs,
             PricingPreparationService preparations,
             PricingCheckoutService checkout,
-            PricingQuoteService quotes,
+            PriceQuoteService quotes,
             PricingSourceService sources,
             OutboxEventBus events,
             ObjectProvider<InventoryReservationPort> inventoryProviders,

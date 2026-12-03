@@ -88,7 +88,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteAllocationMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.StorePricingConfigMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.StorePricingRevisionMapper;
-import ai.neargo.shop.trade.service.impl.PricingQuoteServiceImpl;
+import ai.neargo.shop.trade.service.impl.PriceQuoteServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import org.junit.jupiter.api.BeforeAll;
@@ -111,7 +111,7 @@ class PricingQuotePersistenceTest {
     private static RequestIdempotencyPortImpl receipts;
     private static final PricingQuoteAssembler ASSEMBLER = new PricingQuoteAssembler();
     private static final Instant NOW = Instant.parse("2026-10-23T04:00:00Z");
-    private PricingQuoteServiceImpl service;
+    private PriceQuoteServiceImpl service;
     private final Context context = new Context("MAIN", "M1", "S1", "U1", "ACT");
 
     @BeforeAll
@@ -713,8 +713,8 @@ class PricingQuotePersistenceTest {
                 .isInstanceOf(BizException.class);
     }
 
-    private PricingQuoteServiceImpl build(Instant time, PriceQuoteAllocationMapper mapper) {
-        return new PricingQuoteServiceImpl(session.getMapper(PriceQuoteMapper.class),
+    private PriceQuoteServiceImpl build(Instant time, PriceQuoteAllocationMapper mapper) {
+        return new PriceQuoteServiceImpl(session.getMapper(PriceQuoteMapper.class),
                 session.getMapper(PriceQuoteLineMapper.class), mapper, session.getMapper(StorePricingConfigMapper.class),
                 session.getMapper(StorePricingRevisionMapper.class), receipts, ASSEMBLER, manager,
                 Clock.fixed(time, ZoneOffset.UTC));

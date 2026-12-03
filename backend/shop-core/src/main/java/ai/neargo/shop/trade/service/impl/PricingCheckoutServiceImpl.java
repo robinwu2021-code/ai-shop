@@ -42,7 +42,7 @@ import ai.neargo.shop.trade.dto.PricingQuoteCommands.SaveReq;
 import ai.neargo.shop.trade.service.PricingCheckoutService;
 import ai.neargo.shop.trade.service.PricingManualAdjustmentService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
-import ai.neargo.shop.trade.service.PricingQuoteService;
+import ai.neargo.shop.trade.service.PriceQuoteService;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,7 +68,7 @@ import java.util.function.Supplier;
 @Service
 public class PricingCheckoutServiceImpl implements PricingCheckoutService {
     private final PricingPreparationService preparations;
-    private final PricingQuoteService quotes;
+    private final PriceQuoteService quotes;
     private final PricingQuoteAssembler assembler;
     private final Clock clock;
     private final JsonMapper json = JsonMapper.builder().build();
@@ -79,14 +79,14 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
     @Autowired
     public PricingCheckoutServiceImpl(
             PricingPreparationService preparations,
-            PricingQuoteService quotes,
+            PriceQuoteService quotes,
             PricingQuoteAssembler assembler) {
         this(preparations, quotes, assembler, Clock.systemUTC());
     }
 
     public PricingCheckoutServiceImpl(
             PricingPreparationService preparations,
-            PricingQuoteService quotes,
+            PriceQuoteService quotes,
             PricingQuoteAssembler assembler,
             Clock clock) {
         this.preparations = preparations;

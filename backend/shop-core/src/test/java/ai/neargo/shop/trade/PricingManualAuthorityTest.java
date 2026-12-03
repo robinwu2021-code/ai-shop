@@ -27,7 +27,7 @@ import ai.neargo.shop.trade.entity.OrdManualPricePolicy;
 import ai.neargo.shop.trade.mapper.PricingManualMappers.AdjustmentMapper;
 import ai.neargo.shop.trade.mapper.PricingManualMappers.PolicyMapper;
 import ai.neargo.shop.trade.service.PricingPreparationService;
-import ai.neargo.shop.trade.service.PricingQuoteService;
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.impl.PricingManualAdjustmentServiceImpl;
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -44,7 +44,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 class PricingManualAuthorityTest {
     @Test void absentIdentityAuthorityDeniesBeforeSourceOrPolicyReads() {
         var policies=mock(PolicyMapper.class); var adjustments=mock(AdjustmentMapper.class);
-        var preparations=mock(PricingPreparationService.class); var quotes=mock(PricingQuoteService.class);
+        var preparations=mock(PricingPreparationService.class); var quotes=mock(PriceQuoteService.class);
         var service=new PricingManualAdjustmentServiceImpl(policies,adjustments,BizIdentityResolver.NONE,
                 preparations,quotes,new PricingQuoteAssembler(),mock(RequestIdempotencyPortImpl.class),
                 mock(LightApprovalPort.class),new TestTransactions(),
@@ -157,7 +157,7 @@ class PricingManualAuthorityTest {
         final AdjustmentMapper adjustments=mock(AdjustmentMapper.class);
         final BizIdentityResolver identities=mock(BizIdentityResolver.class);
         final PricingPreparationService preparations=mock(PricingPreparationService.class);
-        final PricingQuoteService quotes=mock(PricingQuoteService.class);
+        final PriceQuoteService quotes=mock(PriceQuoteService.class);
         final OrdManualPricePolicy policy=new OrdManualPricePolicy();
         final InMemoryLightApprovals approvals=
                 new InMemoryLightApprovals(Clock.fixed(PricingManualPlanCompilerTest.NOW,ZoneOffset.UTC));

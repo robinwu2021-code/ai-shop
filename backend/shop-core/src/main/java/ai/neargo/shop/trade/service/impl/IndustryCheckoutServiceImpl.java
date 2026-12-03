@@ -33,7 +33,7 @@ import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.service.IndustryCheckoutService;
 import ai.neargo.shop.trade.service.OrderService;
-import ai.neargo.shop.trade.service.PricingQuoteService;
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
@@ -62,7 +62,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     private final IndustryOrderSourceMapper bindings;
     private final PaymentMapper payments;
     private final StoreOrderMapper subOrders;
-    private final PricingQuoteService quotes;
+    private final PriceQuoteService quotes;
     private final MerchantQueryPort merchants;
     private final MerchantScopeFactsPort ownerScopes;
     private final StoreDirectoryPort stores;
@@ -79,7 +79,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
 
     public IndustryCheckoutServiceImpl(
             IndustryOrderSourceMapper bindings, PaymentMapper payments, StoreOrderMapper subOrders,
-            PricingQuoteService quotes, MerchantQueryPort merchants, MerchantScopeFactsPort ownerScopes,
+            PriceQuoteService quotes, MerchantQueryPort merchants, MerchantScopeFactsPort ownerScopes,
             StoreDirectoryPort stores, UserScopeFactsPort users, PayChannelMasterPort channels,
             ObjectProvider<OrdinaryPaymentPort> paymentProviders,
             ObjectProvider<OrdinaryPaymentInitiationPort> initiationProviders,

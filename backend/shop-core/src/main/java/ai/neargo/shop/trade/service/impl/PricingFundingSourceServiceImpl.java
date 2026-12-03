@@ -22,7 +22,7 @@ import ai.neargo.shop.trade.policy.PricingFundingBasisPolicy;
 import ai.neargo.shop.trade.service.EntitlementSourceDecisionService;
 import ai.neargo.shop.trade.service.PricingFundingSourceService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
-import ai.neargo.shop.trade.service.PricingQuoteService;
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import java.nio.charset.StandardCharsets;
@@ -51,7 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PricingFundingSourceServiceImpl implements PricingFundingSourceService {
     private final PriceQuoteMapper quotes;
     private final PricingFundingSourceMapper sources;
-    private final PricingQuoteService quoteService;
+    private final PriceQuoteService quoteService;
     private final PricingPreparationService preparations;
     private final EntitlementSourceDecisionService decisions;
     private final TransactionTemplate transactions;
@@ -60,14 +60,14 @@ public class PricingFundingSourceServiceImpl implements PricingFundingSourceServ
 
     @Autowired
     public PricingFundingSourceServiceImpl(PriceQuoteMapper quotes, PricingFundingSourceMapper sources,
-            PricingQuoteService quoteService, PricingPreparationService preparations,
+            PriceQuoteService quoteService, PricingPreparationService preparations,
             EntitlementSourceDecisionService decisions,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this(quotes, sources, quoteService, preparations, decisions, manager, Clock.systemUTC());
     }
 
     public PricingFundingSourceServiceImpl(PriceQuoteMapper quotes, PricingFundingSourceMapper sources,
-            PricingQuoteService quoteService, PricingPreparationService preparations,
+            PriceQuoteService quoteService, PricingPreparationService preparations,
             EntitlementSourceDecisionService decisions, PlatformTransactionManager manager, Clock clock) {
         this.quotes = quotes;
         this.sources = sources;

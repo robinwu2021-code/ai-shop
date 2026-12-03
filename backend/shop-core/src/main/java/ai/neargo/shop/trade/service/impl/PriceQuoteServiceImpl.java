@@ -10,7 +10,7 @@ import java.util.HashMap;
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.trade.entity.OrdStorePricingConfig;
 import ai.neargo.shop.trade.entity.OrdStorePricingRevision;
-import ai.neargo.shop.trade.service.PricingQuoteService;
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import java.util.function.Supplier;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -45,7 +45,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** Three tables and the idempotency receipt commit together; there are no monetary UPDATE or cleanup methods. */
 @Service
-public class PricingQuoteServiceImpl implements PricingQuoteService {
+public class PriceQuoteServiceImpl implements PriceQuoteService {
     private final PriceQuoteMapper quotes;
     private final PriceQuoteLineMapper lines;
     private final PriceQuoteAllocationMapper allocations;
@@ -57,14 +57,14 @@ public class PricingQuoteServiceImpl implements PricingQuoteService {
     private final Clock clock;
 
     @Autowired
-    public PricingQuoteServiceImpl(PriceQuoteMapper quotes, PriceQuoteLineMapper lines,
+    public PriceQuoteServiceImpl(PriceQuoteMapper quotes, PriceQuoteLineMapper lines,
             PriceQuoteAllocationMapper allocations, StorePricingConfigMapper configs,
             StorePricingRevisionMapper revisions, RequestIdempotencyPort idempotency, PricingQuoteAssembler assembler,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this(quotes, lines, allocations, configs, revisions, idempotency, assembler, manager, Clock.systemUTC());
     }
 
-    public PricingQuoteServiceImpl(PriceQuoteMapper quotes, PriceQuoteLineMapper lines,
+    public PriceQuoteServiceImpl(PriceQuoteMapper quotes, PriceQuoteLineMapper lines,
             PriceQuoteAllocationMapper allocations, StorePricingConfigMapper configs,
             StorePricingRevisionMapper revisions, RequestIdempotencyPort idempotency, PricingQuoteAssembler assembler,
             PlatformTransactionManager manager, Clock clock) {

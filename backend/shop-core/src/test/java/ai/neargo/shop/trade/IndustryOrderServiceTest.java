@@ -61,7 +61,7 @@ import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.PricingCheckoutService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
-import ai.neargo.shop.trade.service.PricingQuoteService;
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.PricingSourceService;
 import ai.neargo.shop.trade.service.impl.IndustryOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.PurchaseLimitGuard;
@@ -107,7 +107,7 @@ class IndustryOrderServiceTest {
     @Mock OrderStatusLogMapper logs;
     @Mock PricingPreparationService preparations;
     @Mock PricingCheckoutService checkout;
-    @Mock PricingQuoteService quotes;
+    @Mock PriceQuoteService quotes;
     @Mock PricingSourceService sources;
     @Mock OutboxEventBus events;
     @Mock ObjectProvider<InventoryReservationPort> inventoryProviders;

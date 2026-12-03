@@ -35,7 +35,7 @@ import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.service.OrderService;
-import ai.neargo.shop.trade.service.PricingQuoteService;
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.impl.IndustryCheckoutServiceImpl;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +62,7 @@ class IndustryCheckoutServiceTest {
     @Mock IndustryOrderSourceMapper bindings;
     @Mock PaymentMapper payments;
     @Mock StoreOrderMapper subs;
-    @Mock PricingQuoteService quotes;
+    @Mock PriceQuoteService quotes;
     @Mock MerchantQueryPort merchants;
     @Mock MerchantScopeFactsPort ownerScopes;
     @Mock StoreDirectoryPort stores;

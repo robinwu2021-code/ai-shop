@@ -33,7 +33,7 @@ import ai.neargo.shop.trade.mapper.PricingManualMappers.PolicyMapper;
 import ai.neargo.shop.trade.policy.PricingManualPlanCompiler;
 import ai.neargo.shop.trade.service.PricingManualAdjustmentService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
-import ai.neargo.shop.trade.service.PricingQuoteService;
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigInteger;
@@ -66,7 +66,7 @@ public class PricingManualAdjustmentServiceImpl implements PricingManualAdjustme
     private final AdjustmentMapper adjustments;
     private final BizIdentityResolver identities;
     private final PricingPreparationService preparations;
-    private final PricingQuoteService quotes;
+    private final PriceQuoteService quotes;
     private final PricingQuoteAssembler assembler;
     private final RequestIdempotencyPort idem;
     /** 改价的审批事实只在轻量审批里（TDD-基础能力库对齐 §2.2 1e） */
@@ -82,14 +82,14 @@ public class PricingManualAdjustmentServiceImpl implements PricingManualAdjustme
     @Autowired
     public PricingManualAdjustmentServiceImpl(PolicyMapper policies,AdjustmentMapper adjustments,
             ObjectProvider<BizIdentityResolver> identities,PricingPreparationService preparations,
-            PricingQuoteService quotes,PricingQuoteAssembler assembler,RequestIdempotencyPort idem,
+            PriceQuoteService quotes,PricingQuoteAssembler assembler,RequestIdempotencyPort idem,
             LightApprovalPort approvals,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this(policies,adjustments,Objects.requireNonNullElse(identities.getIfUnique(),BizIdentityResolver.NONE),
                 preparations,quotes,assembler,idem,approvals,manager,Clock.systemUTC());
     }
     public PricingManualAdjustmentServiceImpl(PolicyMapper policies,AdjustmentMapper adjustments,
-            BizIdentityResolver identities,PricingPreparationService preparations,PricingQuoteService quotes,
+            BizIdentityResolver identities,PricingPreparationService preparations,PriceQuoteService quotes,
             PricingQuoteAssembler assembler,RequestIdempotencyPort idem,LightApprovalPort approvals,
             PlatformTransactionManager manager,Clock clock) {
         this.approvals=approvals;

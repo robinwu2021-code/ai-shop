@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 import java.time.LocalDateTime;
 
-/** Insert-only economic fields; only the head lifecycle may be transitioned by PricingQuoteService. */
+/** Insert-only economic fields; only the head lifecycle may be transitioned by PriceQuoteService. */
 @Getter
 @Setter
 @TableName("ord_price_quote")

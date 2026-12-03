@@ -32,7 +32,7 @@ import ai.neargo.shop.trade.dto.PricingPreparation.RuntimeConfig;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands;
 import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
 import ai.neargo.shop.trade.service.PricingPreparationService;
-import ai.neargo.shop.trade.service.PricingQuoteService;
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.PricingManualAdjustmentService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -49,7 +49,7 @@ class PricingCheckoutServiceTest {
     private final Scope scope = new Scope("MAIN", "E", "A");
     private final PricingSourceRef source = new PricingSourceRef("FOOD", "CART", "C", 4, null, null);
     private final PricingPreparationService preparations = mock(PricingPreparationService.class);
-    private final PricingQuoteService quotes = mock(PricingQuoteService.class);
+    private final PriceQuoteService quotes = mock(PriceQuoteService.class);
     private final PricingQuoteAssembler assembler = new PricingQuoteAssembler();
     private final PricingCheckoutServiceImpl service = new PricingCheckoutServiceImpl(preparations, quotes,
             assembler, Clock.fixed(NOW, ZoneOffset.UTC));
