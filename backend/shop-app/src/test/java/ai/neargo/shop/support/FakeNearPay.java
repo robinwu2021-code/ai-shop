@@ -1,5 +1,7 @@
 package ai.neargo.shop.support;
 
+import ai.neargo.shop.spi.pay.CallSource;
+import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentPort;
 import ai.neargo.shop.spi.settle.SettlePort;
@@ -18,13 +20,17 @@ import org.springframework.stereotype.Component;
  * 这里顶替 {@link OrdinaryPaymentInitiationPort} 与 {@link OrdinaryPaymentPort} 的远程实现（{@link Primary}），
  * 业务代码一行不变：下单 → {@code /mp/order/{no}/pay} 发起 → {@link #markPaid} 模拟顾客付完 →
  * {@code /mp/order/{no}/pay-result} 回查转已支付。0 元单（FREE）发起即成功，与 near-pay 一致。
+ *
+ * <p>也顶替支付单入口 {@link PaymentPort}（{@code /internal/pay/v1/payments}）：建单按调用方单号幂等，
+ * 查单 / 关单按该订单的收款状态回答，退款直接成功。
  */
 @Primary
 @Component
-public class FakeNearPay implements OrdinaryPaymentInitiationPort, OrdinaryPaymentPort {
+public class FakeNearPay implements OrdinaryPaymentInitiationPort, OrdinaryPaymentPort, PaymentPort {
 
     private final AtomicLong seq = new AtomicLong();
     private final List<Attempt> attempts = new ArrayList<>();
+    private final Map<String, String> payOrders = new java.util.HashMap<>();
 
     @Override
     public synchronized SettlePort.PayInitResult initiate(SettlePort.PaymentOpen request) {
@@ -110,6 +116,41 @@ public class FakeNearPay implements OrdinaryPaymentInitiationPort, OrdinaryPayme
         }
         Attempt a = found.get();
         return "SUCCESS".equals(a.status()) ? a : settle(a, tradeNo == null ? "TX-" + a.outTradeNo() : tradeNo);
+    }
+
+    @Override
+    public synchronized PaymentHandle createPayment(InternalCreatePaymentCmd cmd) {
+        String no = payOrders.computeIfAbsent(cmd.bizType() + ":" + cmd.outOrderNo(), k -> "FPO-" + seq.incrementAndGet());
+        return handle(no, cmd.outOrderNo());
+    }
+
+    @Override
+    public synchronized PaymentHandle queryPayment(String bizType, String payOrderNo, CallSource source) {
+        return payOrders.entrySet().stream().filter(e -> e.getValue().equals(payOrderNo)).findFirst()
+                .map(e -> handle(payOrderNo, e.getKey().substring(e.getKey().indexOf(':') + 1))).orElse(null);
+    }
+
+    @Override
+    public synchronized PaymentHandle closePayment(String bizType, String outOrderNo, String reason, CallSource source) {
+        String no = payOrders.get(bizType + ":" + outOrderNo);
+        if (no == null) return null;
+        PaymentHandle h = handle(no, outOrderNo);
+        return "SUCCEEDED".equals(h.status()) ? h : new PaymentHandle(null, no, "CLOSED");
+    }
+
+    @Override
+    public PaymentHandle cancelPayment(String bizType, String outOrderNo, String reason, CallSource source) {
+        return closePayment(bizType, outOrderNo, reason, source);
+    }
+
+    @Override
+    public synchronized RefundHandle requestRefund(InternalRefundCmd cmd) {
+        return new RefundHandle("FPR-" + seq.incrementAndGet(), "SUCCEEDED", null);
+    }
+
+    private PaymentHandle handle(String payOrderNo, String orderNo) {
+        boolean paid = find(a -> a.orderNo().equals(orderNo) && "SUCCESS".equals(a.status())).isPresent();
+        return new PaymentHandle(null, payOrderNo, paid ? "SUCCEEDED" : "PENDING");
     }
 
     private Attempt settle(Attempt a) {
