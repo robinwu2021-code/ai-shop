@@ -317,7 +317,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 496,
+        "b-app": 497,
         "c-app": 335
       }
     },
@@ -513,7 +513,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 159,
+        "b-app": 158,
         "c-app": 82
       }
     },

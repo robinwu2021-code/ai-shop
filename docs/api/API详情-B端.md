@@ -766,8 +766,8 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `businessTypeCode` | `string` | 是 | — |
-| `plans` | [`MallPlanCard`](#mallplancard)\[\] | 是 | — |
+| `businessTypeCode` | `string` | 是 | 本店所属行业编码。 |
+| `plans` | [`MallPlanCard`](#mallplancard)\[\] | 是 | 适用于该行业的已发布方案。 |
 
 
 ### campaign
@@ -12465,8 +12465,8 @@ mSvStoreSummary　🔒
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `storeNo` | `string` | 是 | — |
-| `items` | `object`（见下）\[\] | 是 | — |
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `items` | `object`（见下）\[\] | 是 | 门店权益及按来源划分的有效区间。 |
 
 `items[]` 的字段：
 
@@ -12496,8 +12496,8 @@ mSvStoreSummary　🔒
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `storeNo` | `string` | 是 | — |
-| `features` | `object`（见下）\[\] | 是 | — |
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `features` | `object`（见下）\[\] | 是 | 门店功能可用性列表。 |
 
 `features[]` 的字段：
 
@@ -12586,7 +12586,7 @@ mSvStoreSummary　🔒
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `reviewNote` | `string,null` | 否 | — |
+| `reviewNote` | `string,null` | 否 | 运营审核付款申报时给出的说明。 |
 | `claimNo` | `string` | 是 | 申报号 |
 | `status` | [`MallOfflineClaimStatus`](#mallofflineclaimstatus) | 是 | 申报状态 |
 | `declaredAmount` | [`MallMoney`](#mallmoney) | 是 | 申报金额 |
@@ -13227,9 +13227,9 @@ _无字段_
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `free` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | — |
-| `currentPlan` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | — |
-| `storeNo` | `string` | 是 | 权益归属门店 |
+| `free` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店已有的免费方案来源。 |
+| `currentPlan` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店当前生效的付费方案来源。 |
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
 | `entitlementVersion` | `number,null` | 是 | 升级报价使用的当前权益版本 |
 
 
@@ -14890,7 +14890,7 @@ Delivery state of an inventory/order synchronization event.
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `reviewNote` | `string,null` | 否 | — |
+| `reviewNote` | `string,null` | 否 | 运营审核付款申报时给出的说明。 |
 | `claimNo` | `string` | 是 | 申报号 |
 | `status` | [`MallOfflineClaimStatus`](#mallofflineclaimstatus) | 是 | 申报状态 |
 | `declaredAmount` | [`MallMoney`](#mallmoney) | 是 | 申报金额 |
@@ -15037,30 +15037,30 @@ Delivery state of an inventory/order synchronization event.
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `planVersionNo` | `string` | 是 | — |
-| `displayName` | `string` | 是 | — |
-| `summary` | `string` | 否 | — |
-| `entitlementCodes` | `string`\[\] | 是 | — |
-| `priceOptions` | [`MallPlanOffer`](#mallplanoffer)\[\] | 是 | — |
-| `purchaseAvailable` | `boolean` | 是 | — |
+| `planVersionNo` | `string` | 是 | 已发布的方案版本号。 |
+| `displayName` | `string` | 是 | 向商户展示的方案名称。 |
+| `summary` | `string` | 否 | 方案说明。 |
+| `entitlementCodes` | `string`\[\] | 是 | 方案交付的门店权益码。 |
+| `priceOptions` | [`MallPlanOffer`](#mallplanoffer)\[\] | 是 | 按 SKU 版本及期限区分的可选价格。 |
+| `purchaseAvailable` | `boolean` | 是 | 当前门店及账号是否可购买。 |
 
 ### MallPlanCatalog
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `businessTypeCode` | `string` | 是 | — |
-| `plans` | [`MallPlanCard`](#mallplancard)\[\] | 是 | — |
+| `businessTypeCode` | `string` | 是 | 本店所属行业编码。 |
+| `plans` | [`MallPlanCard`](#mallplancard)\[\] | 是 | 适用于该行业的已发布方案。 |
 
 ### MallPlanOffer
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `purchaseAvailable` | `boolean` | 否 | — |
-| `skuNo` | `string` | 是 | — |
-| `skuVersionNo` | `string` | 是 | — |
-| `title` | `string` | 是 | — |
-| `price` | `object`（见下） | 是 | — |
-| `periodDays` | `number` | 是 | — |
+| `purchaseAvailable` | `boolean` | 否 | 当前门店及账号是否可购买。 |
+| `skuNo` | `string` | 是 | 商品规格号。 |
+| `skuVersionNo` | `string` | 是 | 报价引用的已发布 SKU 版本号。 |
+| `title` | `string` | 是 | 此购买选项的展示名称。 |
+| `price` | `object`（见下） | 是 | 售价，minor 为该币种最小单位的金额。 |
+| `periodDays` | `number` | 是 | 购买后生效的天数。 |
 
 `price` 的字段：
 
@@ -15073,8 +15073,8 @@ Delivery state of an inventory/order synchronization event.
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `displayName` | `string` | 是 | — |
-| `planEndsAt` | `number,null` | 是 | — |
+| `displayName` | `string` | 是 | 向商户展示的方案名称。 |
+| `planEndsAt` | `number,null` | 是 | 方案结束时间（毫秒时间戳），空值表示未指定截止时间。 |
 
 ### MallProductInfo
 
@@ -15283,8 +15283,8 @@ SKU 组件：一件 SKU 交付哪些东西
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `storeNo` | `string` | 是 | — |
-| `features` | `object`（见下）\[\] | 是 | — |
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `features` | `object`（见下）\[\] | 是 | 门店功能可用性列表。 |
 
 `features[]` 的字段：
 
@@ -15307,8 +15307,8 @@ SKU 组件：一件 SKU 交付哪些东西
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `storeNo` | `string` | 是 | — |
-| `items` | `object`（见下）\[\] | 是 | — |
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `items` | `object`（见下）\[\] | 是 | 门店权益及按来源划分的有效区间。 |
 
 `items[]` 的字段：
 
@@ -15363,9 +15363,9 @@ SKU 组件：一件 SKU 交付哪些东西
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `free` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | — |
-| `currentPlan` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | — |
-| `storeNo` | `string` | 是 | 权益归属门店 |
+| `free` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店已有的免费方案来源。 |
+| `currentPlan` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店当前生效的付费方案来源。 |
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
 | `entitlementVersion` | `number,null` | 是 | 升级报价使用的当前权益版本 |
 
 ### ManagementAudit

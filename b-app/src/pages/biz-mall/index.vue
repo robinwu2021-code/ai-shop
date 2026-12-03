@@ -19,7 +19,7 @@
       <text v-if="plan.summary" class="txt-sub">{{ plan.summary }}</text>
       <text v-if="plan.entitlementCodes.length" class="txt-caption">{{ plan.entitlementCodes.join(" · ") }}</text>
       <view v-for="option in plan.priceOptions" :key="option.skuVersionNo" class="sh-row sh-row--between">
-        <text class="txt-sub">{{ option.title }} · {{ t("bizMall.checkout.days", { n: option.periodDays }) }} · {{ mallMoney({ currency: option.price.currency, minor: String(option.price.minor) }) }}</text>
+        <text class="txt-caption">{{ option.title }} · {{ t("bizMall.checkout.days", { n: option.periodDays }) }} · {{ mallMoney({ currency: option.price.currency, minor: String(option.price.minor) }) }}</text>
         <text v-if="(option.purchaseAvailable ?? plan.purchaseAvailable) && planOffer(plan, option)?.available" class="sh-link plan-purchase" @tap="buyPlan(plan, option)">{{ t("bizMall.store.buy") }}</text>
         <text v-else class="txt-caption txt-quiet">{{ t("bizMall.err.CHECKOUT_UNAVAILABLE") }}</text>
       </view>

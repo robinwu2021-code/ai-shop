@@ -33,7 +33,9 @@
         </view>
       </view>
 
-      <MallOrderRights v-if="paid && hasDigital" :store-no="merchant.storeNo" :sources="detail.deliveredSources ?? []" />
+      <view v-if="paid && hasDigital">
+        <MallOrderRights :store-no="merchant.storeNo" :sources="detail.deliveredSources ?? []" />
+      </view>
       <MallAfterSale v-if="paid" :key="merchant.storeNo + orderNo" :store-no="merchant.storeNo" :order-no="orderNo" :detail="detail" @updated="load" />
 
       <!-- 付款：只在资金维度还没结清时出现。申报≠到账，运营核到款后这一块整块消失 -->

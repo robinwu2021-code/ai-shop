@@ -181,46 +181,69 @@ export interface MallQuoteRequest {
 }
 
 export interface MallPlanOffer {
+  /** 当前门店及账号是否可购买。 */
   purchaseAvailable?: boolean;
+  /** 商品规格号。 */
   skuNo: string;
+  /** 报价引用的已发布 SKU 版本号。 */
   skuVersionNo: string;
+  /** 此购买选项的展示名称。 */
   title: string;
+  /** 售价，minor 为该币种最小单位的金额。 */
   price: { currency: string; minor: number | string };
+  /** 购买后生效的天数。 */
   periodDays: number;
 }
 export interface MallPlanCard {
+  /** 已发布的方案版本号。 */
   planVersionNo: string;
+  /** 向商户展示的方案名称。 */
   displayName: string;
+  /** 方案说明。 */
   summary?: string;
+  /** 方案交付的门店权益码。 */
   entitlementCodes: string[];
+  /** 按 SKU 版本及期限区分的可选价格。 */
   priceOptions: MallPlanOffer[];
+  /** 当前门店及账号是否可购买。 */
   purchaseAvailable: boolean;
 }
 export interface MallPlanCatalog {
+  /** 本店所属行业编码。 */
   businessTypeCode: string;
+  /** 适用于该行业的已发布方案。 */
   plans: MallPlanCard[];
 }
 export interface MallPlanSource {
+  /** 向商户展示的方案名称。 */
   displayName: string;
+  /** 方案结束时间（毫秒时间戳），空值表示未指定截止时间。 */
   planEndsAt: number | null;
 }
 export interface MallStoreRights {
+  /** 权益所属门店编号。 */
   storeNo: string;
+  /** 门店权益及按来源划分的有效区间。 */
   items: {
     entitlementCode: string;
     slices: { sourceNo: string; startsAt: number; endsAt: number | null }[];
   }[];
 }
 export interface MallStoreFeatures {
+  /** 权益所属门店编号。 */
   storeNo: string;
+  /** 门店功能可用性列表。 */
   features: { featureCode: string; entitlementCode: string; canUse: boolean }[];
 }
 
 /** 门店当前订阅的并发校验信息。 */
 export interface MallSubscriptionVersion {
+  /** 门店已有的免费方案来源。 */
   free?: MallPlanSource | null;
+  /** 门店当前生效的付费方案来源。 */
   currentPlan?: MallPlanSource | null;
   /** 权益归属门店 */
+  /** 权益所属门店编号。 */
   storeNo: string;
   /** 升级报价使用的当前权益版本 */
   entitlementVersion: number | null;
@@ -392,6 +415,7 @@ export type MallOfflineClaimStatus = "SUBMITTED" | "REVIEWING" | "CONFIRMED" | "
 
 /** 商家的付款申报 */
 export interface MallOfflineClaim {
+  /** 运营审核付款申报时给出的说明。 */
   reviewNote?: string | null;
   /** 申报号 */
   claimNo: string;

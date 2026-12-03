@@ -16520,10 +16520,12 @@ components:
       properties:
         businessTypeCode:
           type: "string"
+          description: "本店所属行业编码。"
         plans:
           type: "array"
           items:
             "$ref": "#/components/schemas/MallPlanCard"
+          description: "适用于该行业的已发布方案。"
       required:
         - "businessTypeCode"
         - "plans"
@@ -16533,20 +16535,26 @@ components:
       properties:
         planVersionNo:
           type: "string"
+          description: "已发布的方案版本号。"
         displayName:
           type: "string"
+          description: "向商户展示的方案名称。"
         summary:
           type: "string"
+          description: "方案说明。"
         entitlementCodes:
           type: "array"
           items:
             type: "string"
+          description: "方案交付的门店权益码。"
         priceOptions:
           type: "array"
           items:
             "$ref": "#/components/schemas/MallPlanOffer"
+          description: "按 SKU 版本及期限区分的可选价格。"
         purchaseAvailable:
           type: "boolean"
+          description: "当前门店及账号是否可购买。"
       required:
         - "planVersionNo"
         - "displayName"
@@ -16559,12 +16567,16 @@ components:
       properties:
         purchaseAvailable:
           type: "boolean"
+          description: "当前门店及账号是否可购买。"
         skuNo:
           type: "string"
+          description: "商品规格号。"
         skuVersionNo:
           type: "string"
+          description: "报价引用的已发布 SKU 版本号。"
         title:
           type: "string"
+          description: "此购买选项的展示名称。"
         price:
           type: "object"
           properties:
@@ -16578,8 +16590,10 @@ components:
             - "currency"
             - "minor"
           additionalProperties: false
+          description: "售价，minor 为该币种最小单位的金额。"
         periodDays:
           type: "number"
+          description: "购买后生效的天数。"
       required:
         - "skuNo"
         - "skuVersionNo"
@@ -16594,13 +16608,15 @@ components:
           anyOf:
             - "$ref": "#/components/schemas/MallPlanSource"
             - type: "null"
+          description: "门店已有的免费方案来源。"
         currentPlan:
           anyOf:
             - "$ref": "#/components/schemas/MallPlanSource"
             - type: "null"
+          description: "门店当前生效的付费方案来源。"
         storeNo:
           type: "string"
-          description: "权益归属门店"
+          description: "权益所属门店编号。"
         entitlementVersion:
           type:
             - "number"
@@ -16616,10 +16632,12 @@ components:
       properties:
         displayName:
           type: "string"
+          description: "向商户展示的方案名称。"
         planEndsAt:
           type:
             - "number"
             - "null"
+          description: "方案结束时间（毫秒时间戳），空值表示未指定截止时间。"
       required:
         - "displayName"
         - "planEndsAt"
@@ -16629,6 +16647,7 @@ components:
       properties:
         storeNo:
           type: "string"
+          description: "权益所属门店编号。"
         items:
           type: "array"
           items:
@@ -16658,6 +16677,7 @@ components:
               - "entitlementCode"
               - "slices"
             additionalProperties: false
+          description: "门店权益及按来源划分的有效区间。"
       required:
         - "storeNo"
         - "items"
@@ -16667,6 +16687,7 @@ components:
       properties:
         storeNo:
           type: "string"
+          description: "权益所属门店编号。"
         features:
           type: "array"
           items:
@@ -16683,6 +16704,7 @@ components:
               - "entitlementCode"
               - "canUse"
             additionalProperties: false
+          description: "门店功能可用性列表。"
       required:
         - "storeNo"
         - "features"
@@ -17231,6 +17253,7 @@ components:
           type:
             - "string"
             - "null"
+          description: "运营审核付款申报时给出的说明。"
         claimNo:
           type: "string"
           description: "申报号"
