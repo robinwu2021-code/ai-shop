@@ -1,5 +1,5 @@
 -- n_base：补建联调期测试身份白名单两张表（2026-12-03，基础功能域 Q3「测试账号」）
--- 状态：草稿，等用户批准后执行。可重复执行（CREATE TABLE IF NOT EXISTS，不带数据）；看到 test identity tables ready 即完成。
+-- 状态：建表段已于 2026-12-03 07:00Z 在 .61 执行（用户批准「执行」，HANDOFF-DB 第 12 行）；末尾「166 窗口」段待窗口时另批。可重复执行（CREATE TABLE IF NOT EXISTS，不带数据）；看到 test identity tables ready 即完成。
 --
 -- ── 为什么要建 ────────────────────────────────────────────────────────────────────────────────
 -- 代码：UserMappers.TestIdentityMapper（usr_test_identity，统一验证码 / 统一密码的白名单）与 OtpTestPhoneMapper
