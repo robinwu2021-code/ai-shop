@@ -939,6 +939,7 @@ export const ENUM_REGISTRY: EnumEntry[] = [
     note: "核款/作废动作结果；ACCEPTED 只是受理、资金端未确认，UNMATCHED 记为 MALL_UNMATCHED 不发权益" },
   { decl: "ops-web:MallEvidencePurpose", dom: "commerce", shape: "CLASS", verdict: "OK", note: "运营凭证用途 PLATFORM_RECEIPT/RECONCILIATION/REFUND_PROOF" },
   // B 端平台商城（商家向平台采购，首期线下银行转账）—— 与运营端同一份 commerce 契约，取值逐字一致
+  { decl: "b-app:MallCollectionMethod", dom: "commerce", shape: "CLASS", verdict: "OK", note: "商城线下收款方式，对应 commerce-api OfflineCollectionTerms.method" },
   { decl: "b-app:MallProductKind", dom: "commerce", shape: "CLASS", verdict: "OK", note: "商城商品种类，对应 commerce-api ProductKind；同 ops-web:MallProductKind" },
   { decl: "b-app:MallComponentKind", dom: "commerce", shape: "CLASS", verdict: "OK", note: "SKU/订单组件种类 PLAN/END_PACKAGE/HARDWARE，对应 commerce-api ComponentKind；有 HARDWARE 才要收货地址" },
   { decl: "b-app:MallOrderStatus", dom: "commerce", shape: "STATUS", verdict: "OK",
