@@ -24,10 +24,11 @@ public class StandalonePayPortsConfiguration {
         return new TaiwanMarketPort();
     }
 
-    /** 支付通道主数据（可付通道、通道币种与支付方式）在 near-pay 库；near-pay 待补「通道目录」接口 */
+    /** 支付通道主数据（可付通道、通道币种与支付方式）走 near-pay v2 的渠道目录只读口 */
     @Bean
-    PayChannelMasterPort standalonePayChannelMasterPort() {
-        return new StandalonePayChannelMasterPort();
+    PayChannelMasterPort remotePayChannelMasterPort(ai.neargo.shop.pay.client.PayCatalogInternalApi catalog,
+                                                    MarketPort markets) {
+        return new RemotePayChannelMasterPort(catalog, markets);
     }
 
     /** 自营主体的未结算敞口来自结算单；结算本形态下线 */

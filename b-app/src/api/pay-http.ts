@@ -14,7 +14,7 @@ export const payHttp: PayApi = {
   mPayDisableQrCode: (qrCode) => http.put(E.mPayDisableQrCode.path, { qrCode } satisfies QrCodeRefReq),
   mPayAppGrants: () => http.get(E.mPayAppGrants.path),
   mPayGrantApp: (v) => http.post(E.mPayGrantApp.path, v),
-  mPayRevokeGrant: (id) => http.del(buildPath(E.mPayRevokeGrant.path, { id })),
+  mPayRevokeGrant: (appNo) => http.del(buildPath(E.mPayRevokeGrant.path, { appNo })),
   mPayRecordOffline: (body, key) =>
     http.post(E.mPayRecordOffline.path, body satisfies OfflineRecordCreateReq, { "Idempotency-Key": key }),
   mPayOfflineRecords: (query) => http.get(E.mPayOfflineRecords.path, query satisfies OfflineRecordListQuery | undefined),

@@ -18,10 +18,11 @@ import ai.neargo.shop.pay.biz.PayBizFacade.QrView;
 import ai.neargo.shop.pay.biz.PayBizFacade.RefundView;
 import ai.neargo.shop.pay.client.PayBizInternalApi.CollectReq;
 import ai.neargo.shop.pay.client.PayBizV2InternalApi;
+import ai.neargo.shop.pay.client.PayBizV2InternalApi.AppGrant;
 import ai.neargo.shop.pay.client.PayBizV2InternalApi.GrantCommand;
+import ai.neargo.shop.pay.client.PayBizV2InternalApi.RevokeCommand;
 import ai.neargo.shop.pay.client.PayBizV2InternalApi.Granted;
 import ai.neargo.shop.pay.client.PayBizV2InternalApi.V2Response;
-import ai.neargo.shop.payclient.nearpay.NearPayCapability;
 import ai.neargo.shop.pay.client.PayBizInternalApi.PaymentSearchReq;
 import ai.neargo.shop.pay.client.PayBizInternalApi.QrReq;
 import ai.neargo.shop.pay.client.PayBizInternalApi.RefundReq;
@@ -59,28 +60,44 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
         this.auditLogPort = auditLogPort;
     }
 
-    /** v1 查询口在 near-pay v2 固定 409，v2 只有会话认证的查询；待 near-pay 补内部查询口（TDD §2.3 D4） */
+    /** 本店授权走 v2 内部查询口（含已撤销，按 status 区分） */
     @Override
     public List<GrantView> grants(String storeNo) {
-        throw NearPayCapability.APP_GRANT_QUERY.unavailable();
+        List<GrantView> result = currentGrants(storeNo).stream().map(RemoteBizPaymentAppService::view).toList();
+        auditLogPort.record("BIZ_PAY_VIEW", storeNo, "已授权的第三方");
+        return result;
     }
 
-    /**
-     * 授权走 v2 内部口。{@code expectedVersion} 固定 0 = 首次授权；已授权过的应用改动作要带当前版本，
-     * 查询口接回前 near-pay 会报版本冲突（不猜版本、不重试）。
-     */
+    /** 授权（或改动作）走 v2 内部口；{@code expectedVersion} 取该应用在本店的当前版本，没授权过为 0 */
     @Override
     public GrantView grant(String storeNo, String appNo, Set<String> actions) {
+        long expected = find(storeNo, appNo).map(AppGrant::version).orElse(0L);
         Granted g = unwrapV2(() -> payV2.grantApp(storeNo, appNo,
-                new GrantCommand(operator(), actions, java.util.UUID.randomUUID().toString(), 0L, null)));
+                new GrantCommand(operator(), actions, java.util.UUID.randomUUID().toString(), expected, null)));
         auditLogPort.record("BIZ_PAY_APP_GRANT", storeNo + "/" + appNo, String.valueOf(actions), true);
         return new GrantView(null, g.appNo(), null, g.actions(), g.status(), null);
     }
 
-    /** v1 撤销口（数字 id）在 near-pay v2 固定 409，v2 按 appNo 撤销且只有会话认证口；待 near-pay 补内部撤销口（D4） */
+    /** 按 appNo 撤销；本店没有这个应用的授权报 404 */
     @Override
-    public void revokeGrant(String storeNo, Long id) {
-        throw NearPayCapability.APP_GRANT_REVOKE.unavailable();
+    public void revokeGrant(String storeNo, String appNo) {
+        AppGrant current = find(storeNo, appNo).orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+        unwrapV2(() -> payV2.revokeApp(storeNo, appNo,
+                new RevokeCommand(operator(), java.util.UUID.randomUUID().toString(), current.version(), "商家撤销")));
+        auditLogPort.record("BIZ_PAY_APP_GRANT_REVOKE", storeNo + "/" + appNo, "撤销授权", true);
+    }
+
+    private List<AppGrant> currentGrants(String storeNo) {
+        List<AppGrant> rows = unwrapV2(() -> payV2.appGrants(storeNo, operator()));
+        return rows == null ? List.of() : rows;
+    }
+
+    private java.util.Optional<AppGrant> find(String storeNo, String appNo) {
+        return currentGrants(storeNo).stream().filter(g -> g.appNo().equals(appNo)).findFirst();
+    }
+
+    private static GrantView view(AppGrant g) {
+        return new GrantView(null, g.appNo(), g.appName(), g.actions(), g.status(), g.grantedAt());
     }
 
     @Override

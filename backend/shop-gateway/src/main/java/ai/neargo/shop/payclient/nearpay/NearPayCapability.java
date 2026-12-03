@@ -11,8 +11,6 @@ import ai.neargo.shop.common.ErrorCode;
  */
 public enum NearPayCapability {
 
-    /** 通道目录：可付通道、通道币种、支付方式（§1.3，待 near-pay 内部只读口） */
-    CHANNEL_CATALOG("支付通道目录"),
     /** 收银台支付操作：prepare / initiate / query / confirmOffline */
     CASHIER_OPERATION("收银台支付操作"),
     /** 市场主数据写：汇率与启停（读按用户决定固定台湾，D2） */
@@ -32,11 +30,7 @@ public enum NearPayCapability {
     /** 平台商城资金流水报表 */
     PLATFORM_MALL_CASH_REPORT("platform-mall-cash-report"),
     /** 运营退款两人复核结果回写：v1 {@code approval-outcome} 在 v2 没有（§1.2） */
-    REFUND_APPROVAL_OUTCOME("退款复核结果回写"),
-    /** B 端门店应用授权查询：v1 在 v2 固定 409，v2 只有会话认证口（§1.2，D4） */
-    APP_GRANT_QUERY("门店应用授权查询"),
-    /** B 端门店应用授权撤销：同上，且改为按 appNo 撤销（D4） */
-    APP_GRANT_REVOKE("门店应用授权撤销");
+    REFUND_APPROVAL_OUTCOME("退款复核结果回写");
 
     private final String label;
 

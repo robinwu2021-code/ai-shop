@@ -112,8 +112,8 @@ export interface PayQrCode {
 }
 
 export interface PayAppGrant {
-  /** 授权记录 id（撤销时用） */
-  id: number;
+  /** 授权记录 id：near-pay v2 不再给，恒为 null；撤销与去重都按 appNo */
+  id: number | null;
   /** 第三方接入方 AppId */
   appNo: string;
   /** 第三方名称 */
@@ -291,7 +291,8 @@ export interface PayApi {
   mPayDisableQrCode(qrCode: string): Promise<void>;
   mPayAppGrants(): Promise<PayAppGrant[]>;
   mPayGrantApp(v: { appNo: string; actions: PayGrantAction[] }): Promise<PayAppGrant>;
-  mPayRevokeGrant(id: number): Promise<void>;
+  /** 按应用号撤销（near-pay v2 不再有数字授权 id） */
+  mPayRevokeGrant(appNo: string): Promise<void>;
   /** 记一笔 App 外收款；key 为打开记账表单时生成的幂等键，重送沿用 */
   mPayRecordOffline(body: OfflineRecordCreateReq, key: string): Promise<OfflineRecord>;
   mPayOfflineRecords(query?: OfflineRecordListQuery): Promise<OfflineRecordPage>;

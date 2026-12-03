@@ -29,7 +29,8 @@ public interface BizPaymentAppService {
 
     GrantView grant(String storeNo, String appNo, Set<String> actions);
 
-    void revokeGrant(String storeNo, Long id);
+    /** 按应用号撤销（near-pay v2 不再用数字授权 id） */
+    void revokeGrant(String storeNo, String appNo);
 
     /** @param bizNo 业务单号（可空，TDD-业务单收款汇总 AC8） */
     CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo);

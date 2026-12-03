@@ -73,8 +73,8 @@ export const payMock: PayApi = {
     grants.unshift(g);
     return g;
   },
-  async mPayRevokeGrant(id) {
-    const g = grants.find((x) => x.id === id);
+  async mPayRevokeGrant(appNo) {
+    const g = grants.find((x) => x.appNo === appNo);
     if (g) g.status = "REVOKED";
   },
   // App 外收款记录：只做「同键返回同一条」，其余校验以后端为准

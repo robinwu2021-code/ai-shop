@@ -2,6 +2,7 @@ package ai.neargo.shop.payclient.nearpay;
 
 import ai.neargo.shop.pay.client.PayBizInternalApi;
 import ai.neargo.shop.pay.client.PayBizV2InternalApi;
+import ai.neargo.shop.pay.client.PayCatalogInternalApi;
 import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.pay.client.PayOpsInternalApi;
 import ai.neargo.shop.pay.client.PaymentInternalApi;
@@ -55,6 +56,11 @@ public class NearPayClients {
     @Bean
     public PayBizV2InternalApi payBizV2InternalApi(InternalHttp http) {
         return http.client(ServiceName.PAY, PayBizV2InternalApi.class, READ_TIMEOUT);
+    }
+
+    @Bean
+    public PayCatalogInternalApi payCatalogInternalApi(InternalHttp http) {
+        return http.client(ServiceName.PAY, PayCatalogInternalApi.class, READ_TIMEOUT);
     }
 
     @Bean

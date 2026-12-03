@@ -98,9 +98,10 @@ public class BizPaymentController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_APP_GRANT + "')")
-    @DeleteMapping("/biz/payment/app-grant/{id}")
-    public void revokeGrant(@PathVariable Long id) {
-        app.revokeGrant(BizContext.requireStoreNo(), id);
+    /** 按应用号撤销：near-pay v2 按 appNo 撤销，不再有数字授权 id */
+    @DeleteMapping("/biz/payment/app-grant/{appNo}")
+    public void revokeGrant(@PathVariable String appNo) {
+        app.revokeGrant(BizContext.requireStoreNo(), appNo);
     }
 
     // ---- 代客收款（F42）：出一张动态收款码（收银台链接，顾客扫了付） ----

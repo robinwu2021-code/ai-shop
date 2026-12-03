@@ -117,7 +117,7 @@ near-pay 侧对照：near-pay 仓库 `docs/database/v2/ai-shop接口对照-2026-
 | D1 | 积分归谁（near-pay 现在 0 条） | 待定；未定前保持下线 |
 | D2 | 市场主数据归谁 | 待定；未定前固定台湾 |
 | D3 | 收银台「可付通道」按市场列全量通道，还是按门店查实际开通方式 | 按门店查（near-pay 建议，也更准） |
-| D4 | 门店应用授权的查询、撤销：请 near-pay 补内部口（与授权同在 `/internal/pay/v2/biz/stores/{storeNo}/app-grants/**`），还是 b-app 直接走 `/biz/pay/v2` 透传 | 请 near-pay 补内部口（ai-shop 侧仍由三端链认人、端点判权，不依赖透传开关） |
+| D4 ✅ 已按建议执行（near-pay `b89aa4b5`） | 门店应用授权的查询、撤销：请 near-pay 补内部口（与授权同在 `/internal/pay/v2/biz/stores/{storeNo}/app-grants/**`），还是 b-app 直接走 `/biz/pay/v2` 透传 | 请 near-pay 补内部口（ai-shop 侧仍由三端链认人、端点判权，不依赖透传开关） |
 | D5 | 两个转发器（`BizOnboardingForwarder`、`PayChannelAccountClaimForwarder`）转发的是用户令牌，现要求 near-pay 地址为 https（本机除外）；`near-pay-test` 在 166 是 `http://…:18083`。改用 `PAY` 解析后是放宽为「内网 http 也可」，还是给 near-pay-test 上 https | 未定前两个转发器**暂不改**，仍读 `NEARPAY_BIZ_ORIGIN`；门店同步（只带内部令牌）已改走 `PAY` |
 
 ## §5 验收（实现 → 需求）
@@ -139,4 +139,18 @@ near-pay 侧对照：near-pay 仓库 `docs/database/v2/ai-shop接口对照-2026-
 
 **S2**：新增 `payclient.nearpay.NearPayCapability`（能力名枚举，`unavailable()` 抛 `PAY_STANDALONE_UNAVAILABLE`）。6 个 `Standalone*Port`、`TaiwanMarketPort`、`PlatformMallReporting` 改用它，回显文字不变。运营退款复核结果回写下线：`RemoteOpsPaymentAppService.applyRefundApproval` 报不可用，`PayOpsInternalApi.applyRefundApproval` 删除。
 
-**S3**：新增 `pay.client.PayBizV2InternalApi`（`POST /internal/pay/v2/biz/stores/{storeNo}/app-grants/{appNo}`，回包 `V2Response`）。授权改走它，`expectedVersion` 固定 0：已授权过的应用改动作，会被 near-pay 报版本冲突，要等查询口接回。查询、撤销在 near-pay 补内部口（D4）前报不可用。删掉 `PayBizInternalApi` 的 v1 三口（v2 固定 409）。
+**S3**（含 D4，near-pay 提交 `b89aa4b5` 补齐内部查询 / 撤销口）：
+- 新增 `pay.client.PayBizV2InternalApi`，回包是 near-pay 门户壳 `V2Response`，三个口：
+  - 授权 `POST …/app-grants/{appNo}`；
+  - 查询 `GET …/app-grants?operatorNo=`，含已撤销的；
+  - 撤销 `POST …/app-grants/{appNo}/revoke`。
+- 授权与撤销的 `expectedVersion` 取查询回的当前版本，没授权过为 0。
+- 删掉 `PayBizInternalApi` 的 v1 三口（v2 固定 409）。
+- **端点变更**：`DELETE /biz/payment/app-grant/{id}` → `/{appNo}`。b-app 的 `mPayRevokeGrant` 改传 appNo，列表去重也按 appNo；`PayAppGrant.id` 恒为 null。
+
+**S5 · 通道目录**：
+- 新增 `pay.client.PayCatalogInternalApi` 与 `payclient.port.RemotePayChannelMasterPort`，替换掉报不可用的 `StandalonePayChannelMasterPort`；能力名 `CHANNEL_CATALOG` 删除。
+- 市场码经 `MarketPort` 归一到台湾，空 = 全部地区。
+- 映射：`currencyOf` 只在恰好一个币种时给值；没有的渠道（404）给 null 或空列表；其他失败照常抛。
+- 前提：near-pay 部署 `09d1f3d8`，且收单库目录有数据，否则列表为空。
+- 测试：`RemotePayChannelMasterPortTest`。

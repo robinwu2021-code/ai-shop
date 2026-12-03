@@ -73,15 +73,12 @@ class PayStandaloneAssemblyTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> settle.generateForOrder("O1"))
                 .isInstanceOfSatisfying(ai.neargo.shop.common.BizException.class, e -> assertThat(e.errorCode())
                         .isEqualTo(ai.neargo.shop.common.ErrorCode.PAY_STANDALONE_UNAVAILABLE));
-        var channels = ctx.getBean(ai.neargo.shop.spi.pay.PayChannelMasterPort.class);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> channels.payableChannels("TW"))
-                .isInstanceOf(ai.neargo.shop.common.BizException.class);
+        // 通道目录已接回 near-pay v2（S5）：只验装的是远程实现，这里不真的调
+        assertThat(ctx.getBean(ai.neargo.shop.spi.pay.PayChannelMasterPort.class))
+                .isInstanceOf(ai.neargo.shop.payclient.port.RemotePayChannelMasterPort.class);
         // near-pay v2 没有的口（TDD-主应用对接near-pay-v2 §1.2）：不去打一个 409 / 404，直接报不可用
         var ops = ctx.getBean(ai.neargo.shop.payclient.OpsPaymentAppService.class);
         assertUnavailable(() -> ops.applyRefundApproval("PR-1", true, "审批通过"), "退款复核结果回写");
-        var biz = ctx.getBean(ai.neargo.shop.payclient.BizPaymentAppService.class);
-        assertUnavailable(() -> biz.grants("S1"), "门店应用授权查询");
-        assertUnavailable(() -> biz.revokeGrant("S1", 1L), "门店应用授权撤销");
     }
 
     private static void assertUnavailable(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, String capability) {

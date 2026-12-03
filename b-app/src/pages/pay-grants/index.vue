@@ -5,7 +5,7 @@
       <view class="sh-btn sh-mt-md" @tap="add">{{ t("bizPay.grant.add") }}</view>
     </view>
     <sh-empty v-if="!grants.length" :pending="!loaded" :failed="failed" @retry="load" :text="String(t('bizPay.grant.empty'))"></sh-empty>
-    <view v-for="g in grants" :key="g.id" class="sh-card">
+    <view v-for="g in grants" :key="g.appNo" class="sh-card">
       <view class="sh-row sh-row--between">
         <text class="txt-strong">{{ g.appName || g.appNo }}</text>
         <text class="txt-caption" :class="g.status === 'ACTIVE' ? 'txt-quiet' : 'is-danger'">{{ t(`bizPay.grant.st_${g.status}`) }}</text>
@@ -47,7 +47,7 @@ async function add() {
   if (i == null) return;
   try {
     const g = await api.mPayGrantApp({ appNo: appNo.trim(), actions: PRESETS[i]! });
-    grants.value = [g, ...grants.value.filter((x) => x.id !== g.id)];
+    grants.value = [g, ...grants.value.filter((x) => x.appNo !== g.appNo)];
   } catch (e) {
     uni.showToast({ title: (e as Error).message || String(t("bizPay.common.failed")), icon: "none" });
   }
@@ -57,7 +57,7 @@ async function revoke(g: PayAppGrant) {
   const ok = await confirm({ title: String(t("bizPay.grant.revokeConfirm", { app: g.appName || g.appNo })), hint: String(t("bizPay.grant.revokeHint")), danger: true });
   if (!ok) return;
   try {
-    await api.mPayRevokeGrant(g.id);
+    await api.mPayRevokeGrant(g.appNo);
     await load();
   } catch (e) {
     uni.showToast({ title: (e as Error).message || String(t("bizPay.common.failed")), icon: "none" });
