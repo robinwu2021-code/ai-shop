@@ -667,6 +667,47 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 |---|---|---|
 | T13.1 | `InventoryHostApi` + `InventoryClient` + 契约测试 | AC-46 ~ 48 |
 
+### 2.24 商城远程模式（M14，2026-12-03）
+
+> 档位 1：配置项语义与启动校验（不动服务端点、不动库表）。依据：用户 2026-12-03 决定「shop-app 进销存只经独立服务，缺口功能先下线」；T8.6 / INV-12。
+>
+> 商城对进销存有三种形态，**只由两个配置决定，不读库**：
+>
+> | 形态 | `shop.inventory.enabled` | `shop.inventory.service.base-url` | 说明 |
+> |---|---|---|---|
+> | 内嵌 | `true` | 可配可不配 | 与 M8 相同：按 `inv_owner.write_authority` 逐商家路由 |
+> | **远程** | 不为 `true` | 已配 | 不连 `n_inventory`、没有 `invDataSource`；**所有商家都按 SVC 处理** |
+> | 关闭 | 不为 `true` | 未配 | 没有任何进销存入口 |
+>
+> 库存权威（`shop.inventory.stock-authority`）与形态无关，本轮维持 `PLATFORM`：下单、商品、POS 继续扣平台库存。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-49 | 远程形态（不配 `n_inventory`） | 应用启动 | 起得来；没有 `invDataSource`；有 `InventoryClient` 与 40 个商家后台端点、运营库存查询、餐饮库存投影 |
+| AC-50 | 远程形态，商家已在服务开业主 | 调商家后台进销存端点 | 转发到服务 `/console`，不查本地库 |
+| AC-51 | 远程形态 | SKU 新建或变更（`SKU_UPSERTED`） | 调服务 `PUT /items/by-ref/{skuNo}`；业主未开或不是写入方时记一行警告、不重投 |
+| AC-52 | `stock-authority=INVENTORY` 且 `shop.inventory.enabled` 不为 `true` | 应用启动 | 启动失败并明确报错（远程扣库存要先做期初导入与服务侧 `StockPort`，未实现） |
+| AC-53 | 远程形态 | 访问 9 项缺口功能（需求计划、生产扣料、物料目录、美业执行留存、原单回补 / 退货收货、POS 线下销售、库存同步、运营健康 / 对账 / 回填、订单库存轨迹、开放凭证） | 没有对应 bean（404 / 调用方按「没有进销存」处理），不悄悄连本地库 |
+
+| 项 | 落点 |
+|---|---|
+| 形态条件 | `shop-inventory` `config.ConditionalOnInventoryConsole`（内嵌 **或** 配了 base-url）、`config.ConditionalOnInventoryRemote`（远程） |
+| 客户端 | `invbridge.InventoryServiceClientConfiguration`：只认 `shop.inventory.service.base-url`，从 `InventoryReservationConfiguration`（内嵌）拆出；键不变：`base-url` / `app-key` / `app-secret` / `*-timeout-ms` / `breaker-*` |
+| 路由 | `InventoryConsoleRoute` 挂形态条件；没有 `InventoryAclService`（远程）时一律走服务，不读库 |
+| 控制器 | 商家后台 6 个（40 端点）+ `OpsInventoryController`：挂形态条件；领域服务改 `@Lazy` 注入，远程形态下从不解析；每个端点第一句已是 `route.remote()` 分支 |
+| 餐饮投影 | 5 个类本来就只走客户端，改挂形态条件 |
+| 商品投影 | 远程形态由 `invbridge.ServiceItemProjectionConsumer` 消费 `SKU_UPSERTED`，名称 = 标题 + 规格，条码 / 商家编码 / 规格进 `attributes`；`invManaged=false`（退役）服务无接口，记警告跳过 |
+| 菜单开关 | `config.InventoryConsoleSwitch`（EnvironmentPostProcessor）派生 `shop.inventory.console`（内嵌或远程为 true）。运营端 `OPS_INVENTORY`、`OPS_INVENTORY__TAB_LEDGER` 能经服务转发，部署远程形态时把它们的 `gated_by` 改挂这个属性；对账、链路健康、开放凭证、连锁 4 项仍挂 `shop.inventory.enabled`（远程下隐藏）。商家端菜单不挂开关，不受影响 |
+| 启动校验 | `invbridge.InventoryDeploymentGuard`：AC-52；`InventoryStockPort` 补 `@ConditionalOnInventory`，`known-conditional-wiring.txt` 去掉它的 4 行 |
+| 不做 | 9 项缺口的服务端补齐（README `deploy/ume/inventory-svc-shop` §4 排期）；`OpsOpenCredentialController`、`OpenInventoryController` 仍只在内嵌形态装配（吊销 / 校验要先读本地凭证） |
+
+| # | 任务 | 验收 |
+|---|---|---|
+| T14.1 | 形态条件 + 客户端拆分 + 路由不读库 + 控制器懒注入 | AC-49、AC-50 |
+| T14.2 | 远程商品投影 | AC-51 |
+| T14.3 | 启动校验 + 接线基线 | AC-52 |
+| T14.4 | 远程形态装配测试 | AC-49、AC-53 |
+
 ---
 
 ## §3 选型
@@ -998,6 +1039,12 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 
 
 
+
+### M14 · 商城远程模式（2026-12-03，T14.1 ~ T14.4）
+
+- 与 §2.24 一致：形态条件 3 个类 + `InventoryConsoleSwitch`（`shop-inventory/config`，`META-INF/spring.factories` 登记）；客户端拆到 `InventoryServiceClientConfiguration`；`InventoryConsoleRoute` 无 ACL 时一律 SVC；6 个商家后台控制器 + `OpsInventoryController` 改形态条件与 `@Lazy`；餐饮投影 5 个类改形态条件；`ServiceItemProjectionConsumer`；`InventoryDeploymentGuard` + `InventoryStockPort` 补 `@ConditionalOnInventory`，基线删 4 行。
+- 偏差：同事要求「INVENTORY 时开内嵌**或**配了 base-url」，实现为**只认内嵌** —— 远程形态没有经服务扣减的 `StockPort`，放行会在启动时缺 bean；等期初导入那一步一并做。DUAL 不在校验内（.80 是否以 DUAL + 未开内嵌运行未核实，避免误伤）。
+- 测试：`InventoryRemoteAssemblyTest` 3 例、`InventoryRemoteModeTest` 4 例通过；进销存相关 249 例（含 `ArchitectureTest`、`ConditionalBeanWiringTest`、`PayStandaloneAssemblyTest`）仅 `OriginalRestoreWiringTest` 2 例失败，原因是 `GoodsMappers$GoodsMapper` 缺 bean（D6 既有，与本轮无关）。
 
 ## §7 确认与完成
 

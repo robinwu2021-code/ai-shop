@@ -3,10 +3,11 @@ package ai.neargo.shop.inventory.api.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.inventory.domain.entity.InvSupplier;
 import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.service.SupplierService;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,7 +31,7 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * <p><b>权限沿用 {@link BizPerms#STOCK}</b>，不新造码：建供应商与记一笔进货是同一件事
  * 的两半，能进货的人就该能建供应商。分成两个码的结果是「能记账但选不到供应商」。
  */
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 @Profile("api")
 @RestController
 public class BizSupplierController {
@@ -41,7 +42,7 @@ public class BizSupplierController {
     /** 切流（M8）：已翻到库存服务的商家，转给服务的 /console，返回结构相同 */
     private final InventoryConsoleRoute route;
 
-    public BizSupplierController(SupplierService suppliers, InventoryAclService acl, InventoryConsoleRoute route) {
+    public BizSupplierController(@Lazy SupplierService suppliers, @Lazy InventoryAclService acl, InventoryConsoleRoute route) {
         this.suppliers = suppliers;
         this.acl = acl;
         this.route = route;

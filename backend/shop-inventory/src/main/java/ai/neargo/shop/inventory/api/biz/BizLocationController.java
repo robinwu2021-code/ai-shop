@@ -1,6 +1,6 @@
 package ai.neargo.shop.inventory.api.biz;
 
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -8,6 +8,7 @@ import ai.neargo.inventory.domain.dto.InventoryVOs;
 import ai.neargo.inventory.domain.entity.InvLocation;
 import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.service.LocationService;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,7 +29,7 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * 建仓是门店级配置，与「改库存」是两拨人。
  */
 @Profile("api")
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 @RestController
 public class BizLocationController {
 
@@ -38,7 +39,7 @@ public class BizLocationController {
     /** 切流（M8）：已翻到库存服务的商家，转给服务的 /console，返回结构相同 */
     private final InventoryConsoleRoute route;
 
-    public BizLocationController(LocationService locations, InventoryAclService acl, InventoryConsoleRoute route) {
+    public BizLocationController(@Lazy LocationService locations, @Lazy InventoryAclService acl, InventoryConsoleRoute route) {
         this.locations = locations;
         this.acl = acl;
         this.route = route;

@@ -3,6 +3,7 @@ package ai.neargo.shop.invbridge.port;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.invbridge.OriginalInventoryRestoreAdapter;
 import ai.neargo.shop.invbridge.ReservationHoldTtl;
+import ai.neargo.shop.inventory.config.ConditionalOnInventory;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.support.InvEnums;
@@ -31,7 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 把交易域的库存调用接到**进销存**上 —— D2 的真相源切换开关。
  *
  * <h2>默认不生效</h2>
- * 只有 {@code shop.inventory.stock-authority=INVENTORY} 时才装配。
+ * 只有 {@code shop.inventory.stock-authority=INVENTORY} 且内嵌进销存开着时才装配；
+ * 权威指向进销存而内嵌没开，由 {@code InventoryDeploymentGuard} 在启动时明确报错（TDD §2.24 AC-52）。
  * 默认值是 {@code PLATFORM}，此时本类整个不存在，交易域拿到的仍是
  * {@code StockPortImpl}（写 {@code prd_sku} / {@code prd_store_sku}）——
  * **代码合进来当天，一个字节的行为都不变**。
@@ -60,6 +62,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @Primary
+@ConditionalOnInventory
 @ConditionalOnProperty(prefix = "shop.inventory", name = "stock-authority", havingValue = "INVENTORY")
 public class InventoryStockPort implements StockPort, ReservationOwner {
     private ObjectProvider<OriginalStockReturnPort> originalReturns;

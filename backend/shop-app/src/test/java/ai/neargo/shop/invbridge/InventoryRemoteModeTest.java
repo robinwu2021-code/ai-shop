@@ -1,0 +1,102 @@
+package ai.neargo.shop.invbridge;
+
+import ai.neargo.inventory.api.InventoryError;
+import ai.neargo.inventory.api.InventoryException;
+import ai.neargo.inventory.client.InventoryClient;
+import ai.neargo.inventory.client.InventoryHostApi.ItemSpec;
+import ai.neargo.shop.event.SysOutbox;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mock.env.MockEnvironment;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** TDD-进销存独立服务与多业态 §2.24：启动校验（AC-52）与远程商品投影（AC-51）。 */
+class InventoryRemoteModeTest {
+
+    @Test
+    @DisplayName("★★★ 库存权威指向进销存而内嵌没开：启动明确报错（远程或关闭都一样）")
+    void inventoryAuthorityNeedsEmbedded() {
+        MockEnvironment remote = new MockEnvironment()
+                .withProperty("shop.inventory.stock-authority", "INVENTORY")
+                .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086");
+        assertThatThrownBy(() -> InventoryDeploymentGuard.check(remote))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("shop.inventory.enabled=true").hasMessageContaining("REMOTE");
+        assertThatThrownBy(() -> InventoryDeploymentGuard.check(
+                new MockEnvironment().withProperty("shop.inventory.stock-authority", "INVENTORY")))
+                .hasMessageContaining("OFF");
+    }
+
+    @Test
+    @DisplayName("★★ 内嵌 + INVENTORY、远程 + PLATFORM 都放行")
+    void validCombinationsPass() {
+        assertThatCode(() -> InventoryDeploymentGuard.check(new MockEnvironment()
+                .withProperty("shop.inventory.stock-authority", "INVENTORY")
+                .withProperty("shop.inventory.enabled", "true"))).doesNotThrowAnyException();
+        assertThatCode(() -> InventoryDeploymentGuard.check(new MockEnvironment()
+                .withProperty("shop.inventory.stock-authority", "PLATFORM")
+                .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086"))).doesNotThrowAnyException();
+    }
+
+    private static SysOutbox event(long id, String payload) {
+        SysOutbox e = new SysOutbox();
+        e.setId(id);
+        e.setPayload(payload);
+        return e;
+    }
+
+    @Test
+    @DisplayName("★★★ SKU 新建：经服务按 SKU 号 upsert，名称 = 标题 + 规格，条码等进 attributes，命令键用事件号")
+    void skuUpsertGoesToService() {
+        InventoryClient client = mock(InventoryClient.class);
+        InventoryClient.Session session = mock(InventoryClient.Session.class);
+        when(client.owner("M1", null, "SYSTEM")).thenReturn(session);
+        var consumer = new ServiceItemProjectionConsumer(client, JsonMapper.builder().build());
+
+        consumer.consume(event(42, """
+                {"entityNo":"M1","skuNo":"S1","title":"蘋果","specText":"10斤裝","barcode":"471","saleUnit":"BOX"}"""));
+
+        ArgumentCaptor<ItemSpec> spec = ArgumentCaptor.forClass(ItemSpec.class);
+        verify(session).upsertItem(eq("sku-upsert:42"), eq("S1"), spec.capture());
+        assertThat(spec.getValue().name()).isEqualTo("蘋果 · 10斤裝");
+        assertThat(spec.getValue().baseUom()).isEqualTo("BOX");
+        assertThat(spec.getValue().trackingMode()).isEqualTo("QUANTITY");
+        assertThat(spec.getValue().attributes()).contains("\"barcode\":\"471\"").contains("\"specText\":\"10斤裝\"");
+    }
+
+    @Test
+    @DisplayName("★★ 业主没开：记警告不重投；服务不可用：抛出由发件箱重投；不记库存：跳过")
+    void failureHandling() {
+        InventoryClient client = mock(InventoryClient.class);
+        InventoryClient.Session session = mock(InventoryClient.Session.class);
+        when(client.owner(anyString(), any(), anyString())).thenReturn(session);
+        var consumer = new ServiceItemProjectionConsumer(client, JsonMapper.builder().build());
+        String payload = """
+                {"entityNo":"M1","skuNo":"S1","title":"蘋果"}""";
+
+        doThrow(InventoryException.of(InventoryError.NOT_FOUND)).when(session).upsertItem(anyString(), anyString(), any());
+        assertThatCode(() -> consumer.consume(event(1, payload))).doesNotThrowAnyException();
+
+        doThrow(InventoryException.of(InventoryError.UNAVAILABLE)).when(session).upsertItem(anyString(), anyString(), any());
+        assertThatThrownBy(() -> consumer.consume(event(2, payload))).isInstanceOf(InventoryException.class);
+
+        InventoryClient.Session untouched = mock(InventoryClient.Session.class);
+        when(client.owner("M2", null, "SYSTEM")).thenReturn(untouched);
+        consumer.consume(event(3, """
+                {"entityNo":"M2","skuNo":"S2","invManaged":false}"""));
+        verify(untouched, never()).upsertItem(anyString(), anyString(), any());
+    }
+}

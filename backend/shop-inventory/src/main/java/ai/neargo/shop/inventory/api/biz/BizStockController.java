@@ -2,7 +2,7 @@ package ai.neargo.shop.inventory.api.biz;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -18,6 +18,7 @@ import ai.neargo.inventory.domain.service.StockCountService;
 import ai.neargo.inventory.domain.service.StockQueryService;
 import ai.neargo.shop.inventory.route.InventoryConsoleRoute;
 import tools.jackson.core.type.TypeReference;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,7 +44,7 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * 所有余额变动都必须有单据，这条不因为「只改一件」而放宽。
  */
 @Profile("api")
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 @RestController
 public class BizStockController {
 
@@ -58,9 +59,9 @@ public class BizStockController {
     /** 切流（M8）：已翻到库存服务的商家，每个端点转给服务的 /console/stock，返回结构相同 */
     private final InventoryConsoleRoute route;
 
-    public BizStockController(StockQueryService query, StockCountService counts,
-                              ItemService items, InventoryAclService acl,
-                              LocationService locations, InventoryConsoleRoute route) {
+    public BizStockController(@Lazy StockQueryService query, @Lazy StockCountService counts,
+                              @Lazy ItemService items, @Lazy InventoryAclService acl,
+                              @Lazy LocationService locations, InventoryConsoleRoute route) {
         this.query = query;
         this.counts = counts;
         this.items = items;

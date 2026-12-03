@@ -6,7 +6,7 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.inventory.domain.dto.InventoryVOs;
 import ai.neargo.inventory.domain.service.InboundService;
 import ai.neargo.inventory.domain.service.InventoryAclService;
@@ -15,6 +15,7 @@ import ai.neargo.inventory.domain.service.OutboundService;
 import ai.neargo.inventory.domain.service.StockCountService;
 import ai.neargo.inventory.domain.service.TransferService;
 
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,7 +44,7 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * 新建单据走 {@link #location()}（当前门店，已由 Filter 校验过授权），不在此列；调拨的两头另判。
  */
 @Profile("api")
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 @RestController
 public class BizStockDocController {
 
@@ -57,12 +58,12 @@ public class BizStockDocController {
     private final InventoryConsoleRoute route;
 
     public BizStockDocController(
-            InboundService inbound,
-            OutboundService outbound,
-            StockCountService counts,
-            TransferService transfers,
-            InventoryAclService acl,
-            LocationService locations,
+            @Lazy InboundService inbound,
+            @Lazy OutboundService outbound,
+            @Lazy StockCountService counts,
+            @Lazy TransferService transfers,
+            @Lazy InventoryAclService acl,
+            @Lazy LocationService locations,
             InventoryConsoleRoute route) {
         this.inbound = inbound;
         this.outbound = outbound;

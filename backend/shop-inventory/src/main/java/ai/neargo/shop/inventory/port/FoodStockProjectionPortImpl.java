@@ -1,6 +1,6 @@
 package ai.neargo.shop.inventory.port;
 
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.inventory.service.FoodStockProjectionService;
 import ai.neargo.shop.spi.inventory.InventoryFoodStockProjectionPort;
 import java.util.List;
@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 
 /** Exports mirror synchronization separately from the local projection query API. */
 @Component
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 public final class FoodStockProjectionPortImpl implements InventoryFoodStockProjectionPort {
     private final FoodStockProjectionService service;
 

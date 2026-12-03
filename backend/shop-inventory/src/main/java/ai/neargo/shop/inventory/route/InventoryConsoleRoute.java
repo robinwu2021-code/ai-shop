@@ -9,7 +9,7 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.inventory.embed.InventoryErrors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -26,15 +26,18 @@ import java.util.function.Function;
  *   <li>翻转对账中，或已翻却没配客户端 → 409，不悄悄回落内嵌（内嵌这时也不认这本账）。</li>
  * </ul>
  * 判权、数据域照旧在商城控制器上做完（{@code @PreAuthorize}），服务只按凭证 + 商家号限定这本账。
+ *
+ * <p>远程形态（TDD §2.24：没开内嵌、配了服务地址）没有 {@link InventoryAclService}：不读库，所有商家一律走服务。
  */
 @Component
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 public class InventoryConsoleRoute {
 
-    private final InventoryAclService acl;
+    /** 远程形态为空 */
+    private final ObjectProvider<InventoryAclService> acl;
     private final ObjectProvider<InventoryReservationClient> client;
 
-    public InventoryConsoleRoute(InventoryAclService acl, ObjectProvider<InventoryReservationClient> client) {
+    public InventoryConsoleRoute(ObjectProvider<InventoryAclService> acl, ObjectProvider<InventoryReservationClient> client) {
         this.acl = acl;
         this.client = client;
     }
@@ -46,12 +49,14 @@ public class InventoryConsoleRoute {
 
     /** 指定商家（运营端按请求参数里的商家号）是否已翻到库存服务 */
     public boolean remoteFor(String entityNo) {
-        return decide(acl.writeAuthorityOf(entityNo));
+        InventoryAclService local = acl.getIfAvailable();
+        return decide(local == null ? InvEnums.WriteAuthority.SVC : local.writeAuthorityOf(entityNo));
     }
 
     /** 指定业主（开放接口按 AppKey 认出的业主）：已翻到服务时返回它的商家号，否则为空 */
     public String remoteEntityOfOwner(String ownerId) {
-        InventoryAclService.OwnerRoute r = acl.routeOfOwner(ownerId);
+        // 只有内嵌形态的开放接口会按本地业主号来问；远程形态没有这个入口
+        InventoryAclService.OwnerRoute r = acl.getObject().routeOfOwner(ownerId);
         return r != null && decide(r.writeAuthority()) ? r.entityNo() : null;
     }
 

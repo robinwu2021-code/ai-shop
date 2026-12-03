@@ -3,10 +3,11 @@ package ai.neargo.shop.inventory.api.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.service.InventoryValuationService;
 
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,7 +21,7 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
 
 @RestController
 @Profile("api")
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 public class BizInventoryValuationController {
     private final InventoryValuationService service;
     private final InventoryAclService acl;
@@ -29,7 +30,7 @@ public class BizInventoryValuationController {
     private final InventoryConsoleRoute route;
 
     public BizInventoryValuationController(
-            InventoryValuationService service, InventoryAclService acl, InventoryConsoleRoute route) {
+            @Lazy InventoryValuationService service, @Lazy InventoryAclService acl, InventoryConsoleRoute route) {
         this.service = service;
         this.acl = acl;
         this.route = route;

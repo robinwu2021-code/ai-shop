@@ -1,6 +1,6 @@
 package ai.neargo.shop.inventory.api.internal;
 import ai.neargo.shop.common.*;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.spi.inventory.InventoryFoodStockProjectionPort;
 import ai.neargo.shop.spi.inventory.InventoryFoodStockProjectionInternalApi;
 import ai.neargo.shop.spi.inventory.InventoryFoodStockProjectionInternalApi.*;
@@ -10,7 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.ObjectMapper;
-@RestController @ConditionalOnInventory
+@RestController @ConditionalOnInventoryConsole
 public class InternalFoodStockProjectionController {
     private final InventoryFoodStockProjectionPort port;private final String token;private final ObjectMapper json;
     public InternalFoodStockProjectionController(InventoryFoodStockProjectionPort port,@Value("${shop.services.internal-token:}")String token,ObjectMapper json){this.port=port;this.token=token;this.json=json;}

@@ -1,6 +1,6 @@
 package ai.neargo.shop.inventory.api.biz;
 
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.inventory.domain.dto.InventoryVOs.DocumentVO;
@@ -10,6 +10,7 @@ import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.service.InventoryReportService;
 import ai.neargo.inventory.domain.service.LocationService;
 import ai.neargo.inventory.domain.service.StockQueryService;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -34,7 +35,7 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * <p>毛利不在这里算：本域只出销量与**销货成本**，售价在销售域。
  */
 @Profile("api")
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 @RestController
 public class BizStockReportController {
 
@@ -48,8 +49,8 @@ public class BizStockReportController {
     /** 切流（M8）：已翻到库存服务的商家，转给服务的 /console，返回结构相同 */
     private final InventoryConsoleRoute route;
 
-    public BizStockReportController(StockQueryService query, InventoryReportService reports,
-                                    InventoryAclService acl, LocationService locations,
+    public BizStockReportController(@Lazy StockQueryService query, @Lazy InventoryReportService reports,
+                                    @Lazy InventoryAclService acl, @Lazy LocationService locations,
                                     InventoryConsoleRoute route) {
         this.query = query;
         this.reports = reports;

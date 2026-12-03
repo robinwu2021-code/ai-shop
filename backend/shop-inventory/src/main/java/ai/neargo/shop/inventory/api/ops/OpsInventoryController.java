@@ -1,12 +1,13 @@
 package ai.neargo.shop.inventory.api.ops;
 
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.inventory.domain.dto.InventoryVOs.BalanceVO;
 import ai.neargo.inventory.domain.dto.InventoryVOs.LedgerPageVO;
 import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.service.StockQueryService;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,7 +29,7 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * 只读页挂写码，等于**只有能改的人才看得到账** —— 而看账的是运营与客服。
  */
 @Profile("ops")
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 @RestController
 public class OpsInventoryController {
 
@@ -39,7 +40,7 @@ public class OpsInventoryController {
     /** 切流（M8）：已翻到库存服务的商家，转给服务的 /console/platform，返回结构相同 */
     private final InventoryConsoleRoute route;
 
-    public OpsInventoryController(StockQueryService query, InventoryAclService acl, InventoryConsoleRoute route) {
+    public OpsInventoryController(@Lazy StockQueryService query, @Lazy InventoryAclService acl, InventoryConsoleRoute route) {
         this.query = query;
         this.acl = acl;
         this.route = route;
