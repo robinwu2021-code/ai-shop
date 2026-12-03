@@ -47,6 +47,14 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.UUID;
+import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.sql.DataSource;
+import ai.neargo.shop.food.service.support.ReservationPreorderLifecycle;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -92,7 +100,7 @@ class ReservationLifecycleTest {
             var row=new FnbReservationTable(); row.setTableNo("T"); return List.of(row);
         });
         service=new ReservationServiceImpl(rows,memberships,areas,tables,occupancies,actions,checks,policies,idem,
-                new ObjectMapper(),stores,manager);
+                new ObjectMapper(),stores,manager,manager);
     }
     CreateReq request() {
         Instant start=Instant.now().plusSeconds(600).truncatedTo(ChronoUnit.MILLIS);
@@ -153,5 +161,67 @@ class ReservationLifecycleTest {
                 new ArriveReq(0L,List.of(new TableVersionReq("T",3L))),"arrive");
         assertThat(result.reservation().checkNo()).isEqualTo("CHECK");
         verify(memberships).overlaps("E","S","T",row.getStartAt(),row.getEndAt(),row.getReservationNo());
+    }
+
+    // ---- 跨库：订位在行业库，预点单与服务单在交易库（ADR-068 修订二、TDD-餐饮域迁移新库 §2.7）----
+    final DataSource industryDb=h2("industry");
+    final DataSource tradeDb=h2("trade");
+    final ReservationPreorderLifecycle preorders=mock(ReservationPreorderLifecycle.class);
+    final ReservationServiceImpl split=new ReservationServiceImpl(rows,memberships,areas,tables,occupancies,actions,
+            checks,policies,idem,new ObjectMapper(),stores,new DataSourceTransactionManager(industryDb),
+            new DataSourceTransactionManager(tradeDb));
+    { split.setPreorderLifecycle(preorders); }
+    static DataSource h2(String name) {
+        return new DriverManagerDataSource("jdbc:h2:mem:"+name+"_"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1","sa","");
+    }
+
+    @Test void cancellationCleansPreordersInTradeTransactionAndWritesReservationInIndustryTransaction() {
+        split.create("E","S","staff",request(),"create-key");
+        var inTrade=new AtomicBoolean(); var statusInIndustry=new AtomicBoolean();
+        doAnswer(call -> { inTrade.set(TransactionSynchronizationManager.hasResource(tradeDb)); return null; })
+                .when(preorders).cancelled(any(),any(),any(),any(),any());
+        when(rows.updateById(any(FnbReservation.class))).thenAnswer(call -> {
+            statusInIndustry.set(TransactionSynchronizationManager.hasResource(industryDb));
+            FnbReservation row=call.getArgument(0); row.setVersion(row.getVersion()+1); return 1;
+        });
+        var result=split.cancel("E","S","staff",saved.get().getReservationNo(),new TransitionReq(0L,"guest"),"cancel");
+        assertThat(result.reservation().status()).isEqualTo("CANCELLED");
+        assertThat(inTrade).as("预点单清理要在交易事务里（ReservationPreorderLifecycle 是 MANDATORY）").isTrue();
+        assertThat(statusInIndustry).as("订位状态写在行业事务里，锁才有效").isTrue();
+    }
+
+    @Test void noShowRetryFinishesTradeCleanupAfterReservationAlreadyCommitted() {
+        split.create("E","S","staff",request(),"create-key"); var row=saved.get();
+        row.setEndAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1));
+        // 上一次：行业库已标为未到（版本 0→1），交易侧清理与审计随交易事务回滚。
+        row.setStatus("NO_SHOW"); row.setVersion(1L);
+        when(actions.selectCount(any())).thenReturn(0L);
+        var result=split.noShow("E","S","staff",row.getReservationNo(),new TransitionReq(0L,"missing"),"missing");
+        assertThat(result.reservation().status()).isEqualTo("NO_SHOW");
+        verify(preorders).cancelled("E","S",row.getReservationNo(),"staff","missing");
+        // 已有审计（交易侧已提交过）就不是重放，按版本冲突拒绝。
+        when(actions.selectCount(any())).thenReturn(1L);
+        code(() -> split.noShow("E","S","staff",row.getReservationNo(),new TransitionReq(0L,"missing"),"again"),
+                ErrorCode.CONFLICT);
+    }
+
+    @Test void arrivalAttachesCheckOnlyToALiveReservationAndMarksItArrived() {
+        split.create("E","S","staff",request(),"create-key"); var row=saved.get();
+        var at=LocalDateTime.ofInstant(Instant.now().truncatedTo(ChronoUnit.MILLIS),ZoneOffset.UTC);
+        row.setStartAt(at.minusMinutes(10)); row.setEndAt(at.plusMinutes(30));
+        when(policies.getPolicy(eq("E"),eq("S"),any()))
+                .thenReturn(new StoreOperationPolicyResultVO("POL","UTC",0,"POSTPAY",List.of(),0));
+        when(checks.openReservedCheck(eq("E"),eq("S"),eq("staff"),any(),anyString(),any()))
+                .thenReturn(new CheckResultVO(new CheckVO("CHECK","S",at.toLocalDate(),"OPEN","POSTPAY",2,List.of("T"),0)));
+        // 第 ① 步按回执重放（上次开台被拒、订位已退回 CONFIRMED）：第 ③ 步不能把帐单挂到 CONFIRMED 上。
+        when(idem.execute(anyString(),eq(FoodCommandFingerprint.scope("RESERVATION_ARRIVE","E","S")),anyString(),anyString(),eq(DetailVO.class),any()))
+                .thenAnswer(call -> null);
+        var result=split.arrive("E","S","staff",row.getReservationNo(),
+                new ArriveReq(0L,List.of(new TableVersionReq("T",3L))),"arrive");
+        assertThat(result.reservation().status()).isEqualTo("ARRIVED");
+        assertThat(result.reservation().checkNo()).isEqualTo("CHECK");
+        row.setCheckNo(null); row.setStatus("CANCELLED");
+        code(() -> split.arrive("E","S","staff",row.getReservationNo(),
+                new ArriveReq(row.getVersion(),List.of(new TableVersionReq("T",3L))),"arrive"),ErrorCode.CONFLICT);
     }
 }

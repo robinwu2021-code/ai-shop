@@ -98,7 +98,10 @@ public class ReservationServiceImpl implements ReservationService {
     private final ObjectMapper json;
     private final StoreCardQueryPort stores;
     private final TableResourceLocks locks;
+    /** 订位、订位桌、桌台锁：行业库（ADR-068 修订二）。 */
     private final TransactionTemplate tx;
+    /** 预点单、服务单、请求回执与审计：交易侧（今天交易句柄未绑定时即主库）。 */
+    private final TransactionTemplate tradeTx;
 
     public ReservationServiceImpl(
             ReservationMapper reservations,
@@ -112,7 +115,8 @@ public class ReservationServiceImpl implements ReservationService {
             RequestIdempotencyPort idem,
             ObjectMapper json,
             StoreCardQueryPort stores,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager tradeManager) {
         this.reservations = reservations;
         this.memberships = memberships;
         this.occupancies = occupancies;
@@ -125,10 +129,12 @@ public class ReservationServiceImpl implements ReservationService {
         locks = new TableResourceLocks(areas, tables);
         tx = new TransactionTemplate(manager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        tradeTx = new TransactionTemplate(tradeManager);
+        tradeTx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
+    @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER, readOnly = true)
     public DetailVO get(String entity, String store, String number) {
         scope(entity, store);
         id(number);
@@ -146,40 +152,43 @@ public class ReservationServiceImpl implements ReservationService {
                 key,
                 req,
                 () -> {
-                    String requestKey =
-                            FoodCommandFingerprint.hash(
-                                    FoodCommandFingerprint.scope(
-                                            "RESERVATION_CREATE", entity, store),
-                                    actor,
-                                    key);
-                    String requestHash = FoodCommandFingerprint.hash(json.writeValueAsString(req));
-                    var previous =
-                            reservations.selectList(
-                                    Wrappers.<FnbReservation>lambdaQuery()
-                                            .eq(FnbReservation::getEntityNo, entity)
-                                            .eq(FnbReservation::getStoreNo, store)
-                                            .eq(FnbReservation::getRequestKey, requestKey));
-                    if (!previous.isEmpty()) {
-                        if (!requestHash.equals(previous.getFirst().getRequestHash())) conflict();
-                        return detail(previous.getFirst());
-                    }
-                    future(req);
-                    allocate(entity, store, req, null, List.of());
-                    var row = new FnbReservation();
-                    row.setEntityNo(entity);
-                    row.setStoreNo(store);
-                    row.setCreatedBy(actor);
-                    row.setUpdatedBy(actor);
-                    row.setRequestKey(requestKey);
-                    row.setRequestHash(requestHash);
-                    row.setReservationNo(BizKey.next("FRSV"));
-                    row.setStatus("CONFIRMED");
-                    row.setVersion(0L);
-                    apply(row, req);
-                    reservations.insert(row);
-                    replace(row, req.tables(), actor);
-                    audit(row, actor, "RESERVATION_CREATE", null, key);
-                    return detail(row);
+                    var created = transaction(() -> {
+                        String requestKey =
+                                FoodCommandFingerprint.hash(
+                                        FoodCommandFingerprint.scope(
+                                                "RESERVATION_CREATE", entity, store),
+                                        actor,
+                                        key);
+                        String requestHash = FoodCommandFingerprint.hash(json.writeValueAsString(req));
+                        var previous =
+                                reservations.selectList(
+                                        Wrappers.<FnbReservation>lambdaQuery()
+                                                .eq(FnbReservation::getEntityNo, entity)
+                                                .eq(FnbReservation::getStoreNo, store)
+                                                .eq(FnbReservation::getRequestKey, requestKey));
+                        if (!previous.isEmpty()) {
+                            if (!requestHash.equals(previous.getFirst().getRequestHash())) conflict();
+                            return new Written(previous.getFirst(), false);
+                        }
+                        future(req);
+                        allocate(entity, store, req, null, List.of());
+                        var row = new FnbReservation();
+                        row.setEntityNo(entity);
+                        row.setStoreNo(store);
+                        row.setCreatedBy(actor);
+                        row.setUpdatedBy(actor);
+                        row.setRequestKey(requestKey);
+                        row.setRequestHash(requestHash);
+                        row.setReservationNo(BizKey.next("FRSV"));
+                        row.setStatus("CONFIRMED");
+                        row.setVersion(0L);
+                        apply(row, req);
+                        reservations.insert(row);
+                        replace(row, req.tables(), actor);
+                        return new Written(row, true);
+                    });
+                    if (created.fresh()) audit(created.row(), actor, "RESERVATION_CREATE", null, key);
+                    return transaction(() -> detail(created.row()));
                 });
     }
 
@@ -199,14 +208,17 @@ public class ReservationServiceImpl implements ReservationService {
                 key,
                 List.of(number, req),
                 () -> {
-                    var row = mutable(entity, store, number, req.version());
-                    future(req.appointment());
-                    allocate(entity, store, req.appointment(), number, tableNos(row));
-                    apply(row, req.appointment());
-                    update(row, actor);
-                    replace(row, req.appointment().tables(), actor);
+                    var row = transaction(() -> {
+                        var current = mutable(entity, store, number, req.version());
+                        future(req.appointment());
+                        allocate(entity, store, req.appointment(), number, tableNos(current));
+                        apply(current, req.appointment());
+                        update(current, actor);
+                        replace(current, req.appointment().tables(), actor);
+                        return current;
+                    });
                     audit(row, actor, "RESERVATION_CHANGE", req.reason(), key);
-                    return detail(row);
+                    return transaction(() -> detail(row));
                 });
     }
 
@@ -252,17 +264,29 @@ public class ReservationServiceImpl implements ReservationService {
                 key,
                 List.of(number, req),
                 () -> {
-                    var row = mutable(entity, store, number, req.version());
-                    locks.lock(entity, store, tableNos(row), null, false);
-                    if ("NO_SHOW".equals(target) && now().isBefore(row.getEndAt())) conflict();
+                    String operation = "RESERVATION_" + target;
+                    var current = transaction(() -> find(entity, store, number, false));
+                    // 上一次行业库已提交、交易侧（清理、审计、回执）回滚：版本恰好前进一步、没有这条审计，补做交易侧。
+                    boolean resumed = target.equals(current.getStatus())
+                            && current.getVersion() == req.version() + 1
+                            && !audited(current, operation);
+                    if (!resumed && ("NO_SHOW".equals(target) && now().isBefore(current.getEndAt())
+                            || !req.version().equals(current.getVersion()))) conflict();
+                    // 交易侧先做（在本交易事务里），行业库状态最后写；行业步失败时交易侧随之回滚。
                     if (preorderLifecycle != null)
                         preorderLifecycle.cancelled(entity, store, number, actor, req.reason());
                     if (serviceForms != null)
                         serviceForms.reservationTransition(entity, store, number, target, actor);
-                    row.setStatus(target);
-                    update(row, actor);
-                    audit(row, actor, "RESERVATION_" + target, req.reason(), key);
-                    return detail(row);
+                    var row = resumed ? current : transaction(() -> {
+                        var locked = mutable(entity, store, number, req.version());
+                        locks.lock(entity, store, tableNos(locked), null, false);
+                        if ("NO_SHOW".equals(target) && now().isBefore(locked.getEndAt())) conflict();
+                        locked.setStatus(target);
+                        update(locked, actor);
+                        return locked;
+                    });
+                    audit(row, actor, operation, req.reason(), key);
+                    return transaction(() -> detail(row));
                 });
     }
 
@@ -287,7 +311,14 @@ public class ReservationServiceImpl implements ReservationService {
                         actor,
                         key,
                         List.of(number, req),
-                        () -> {
+                        () -> transaction(() -> {
+                            var pending = find(entity, store, number, true);
+                            // 上次已标到店、开台结果不明（未挂帐单）：任何店员用当前版本都可以接着开台。
+                            if ("ARRIVED".equals(pending.getStatus()) && pending.getCheckNo() == null
+                                    && req.version().equals(pending.getVersion())) {
+                                previous.set("CONFIRMED");
+                                return detail(pending);
+                            }
                             var row = mutable(entity, store, number, req.version());
                             var assigned = tableNos(row);
                             if (!supplied.keySet().equals(Set.copyOf(assigned))) bad();
@@ -311,7 +342,7 @@ public class ReservationServiceImpl implements ReservationService {
                             row.setStatus("ARRIVED");
                             update(row, actor);
                             return detail(row);
-                        });
+                        }));
         var row = transaction(() -> find(entity, store, number, false));
         if (row.getCheckNo() != null) return transaction(() -> detail(find(entity, store, number, false)));
         String pay = payPolicy(entity, store, now());
@@ -355,6 +386,9 @@ public class ReservationServiceImpl implements ReservationService {
                 () -> {
                     var current = find(entity, store, number, true);
                     if (current.getCheckNo() == null) {
+                        // 第 ① 步可能是按回执重放的（开台曾被拒、订位已退回）：只给仍有效的订位挂帐单，并标为已到店。
+                        if (!Set.of("HELD", "CONFIRMED", "ARRIVED").contains(current.getStatus())) conflict();
+                        current.setStatus("ARRIVED");
                         current.setCheckNo(check.checkNo());
                         update(current, actor);
                         audit(current, actor, "RESERVATION_ARRIVE", null, key);
@@ -399,7 +433,7 @@ public class ReservationServiceImpl implements ReservationService {
             throw new IllegalStateException("Reservation commands own the primary transaction");
         String hash = FoodCommandFingerprint.hash(json.writeValueAsString(input));
         try {
-            return tx.execute(
+            return tradeTx.execute(
                     status ->
                             idem.execute(
                                     key,
@@ -411,6 +445,18 @@ public class ReservationServiceImpl implements ReservationService {
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
+    }
+
+    private record Written(FnbReservation row, boolean fresh) { }
+
+    private boolean audited(FnbReservation row, String operation) {
+        return actions.selectCount(
+                        Wrappers.<FnbActionLog>lambdaQuery()
+                                .eq(FnbActionLog::getEntityNo, row.getEntityNo())
+                                .eq(FnbActionLog::getObjectType, "RESERVATION")
+                                .eq(FnbActionLog::getObjectNo, row.getReservationNo())
+                                .eq(FnbActionLog::getAction, operation))
+                > 0;
     }
 
     private FnbReservation find(String entity, String store, String number, boolean lock) {
@@ -617,7 +663,7 @@ public class ReservationServiceImpl implements ReservationService {
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
+    @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER, readOnly = true)
     public PageData<ReservationVO> listReservations(
             String entity, String store, ListReservationsQuery query) {
         if (entity == null

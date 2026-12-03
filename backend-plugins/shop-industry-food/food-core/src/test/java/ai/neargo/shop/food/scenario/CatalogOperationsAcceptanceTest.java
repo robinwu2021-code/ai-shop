@@ -90,7 +90,7 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
         return new ReservationServiceImpl(c.getBean(ReservationMapper.class), c.getBean(ReservationTableMapper.class),
                 c.getBean(TableAreaMapper.class), c.getBean(TableMapper.class), c.getBean(TableOccupancyMapper.class),
                 c.getBean(ActionLogMapper.class), mock(CheckService.class), c.getBean(StoreOperationService.class),
-                c.getBean(RequestIdempotencyPort.class), json(c), stores(), manager(c));
+                c.getBean(RequestIdempotencyPort.class), json(c), stores(), manager(c), manager(c));
     }
     private TableServiceImpl guardedTables(AssertableApplicationContext c) {
         return new TableServiceImpl(c.getBean(TableAreaMapper.class), c.getBean(TableMapper.class), c.getBean(ActionLogMapper.class),

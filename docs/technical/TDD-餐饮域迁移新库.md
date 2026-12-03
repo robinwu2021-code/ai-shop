@@ -324,6 +324,16 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
 - 测试：food-core 755 个通过（54 个要 MySQL 的跳过）。
 - 未完成：下列服务里业务域写与订单域写仍在一个交易事务里（未绑定时与原来等价），按 §2.7 第 ②③ 步改成补偿流程：开台、换台、并台、清台（`CheckServiceImpl`）、扫码会话（`DiningSessionServiceImpl`）、订位（`ReservationServiceImpl`）、时段容量的占用与确认（`ServiceSlotServiceImpl`，在下单与接单事务里调用）、结账放台（`CheckCollaborationServiceImpl`）。
 
+### 已完成：订位按句柄拆步（2026-12-03，修订二，上文「未完成」中的 `ReservationServiceImpl`）
+
+- 原状：生产装配（`FoodAutoConfiguration#reservationService`）只给了行业事务管理器，而取消、未到要调的 `ReservationPreorderLifecycle` 是「交易事务 + MANDATORY」，外层没有交易事务；请求回执与审计也跟订位写在同一个行业事务外层，与交易侧不同库。
+- 现在：`ReservationServiceImpl` 同时持行业、交易两个事务模板。请求回执、审计、预点单与服务单清理在交易事务；订位、订位桌、锁桌在其内嵌的行业事务。
+  - 建单、改订位：行业步写订位，交易步记审计。
+  - 取消、未到：**交易侧先做、行业状态最后写**，行业步失败时交易侧回滚；行业已提交而交易侧回滚的，同键（或版本恰好前进一步、尚无该审计）重试补做交易侧，容量随交易提交后释放。
+  - 到店：第 ① 步允许接着「已到店、未挂帐单」的订位开台；第 ③ 步只给 HELD/CONFIRMED/ARRIVED 的订位挂帐单并标为已到店（修掉「开台被拒后同键重试，帐单挂到已确认订位上」）。
+  - 只读查询改用行业事务管理器。
+- 测试：`ReservationLifecycleTest` 新增 3 条（预点单清理在交易事务、订位写在行业事务；未到重试补做交易侧；到店第 ③ 步的状态）。审查记录见 [餐饮-代码审查与修复方案-2026-12-03](餐饮-代码审查与修复方案-2026-12-03.md) B 组。
+
 ### 已完成：开台改为先占桌、后建账单、失败补偿（2026-11-27，修订二第 ② 步，散客与拼桌）
 
 - `CheckServiceImpl#openWithCompensation`：账单号与操作号由请求键派生（`CommandBusinessKey`）；业务域在行业事务里锁桌、分配座位、写占台、更新翻台（拼桌时写操作记录），重放时占台已在就跳过；
