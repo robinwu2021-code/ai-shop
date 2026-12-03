@@ -42,6 +42,8 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
     public FoodMaintenanceServiceImpl withTables(Supplier<ai.neargo.shop.food.service.CheckService> source){tables=source;return this;}
     private Supplier<ai.neargo.shop.food.service.ReservationService> reservations=()->null;
     public FoodMaintenanceServiceImpl withReservations(Supplier<ai.neargo.shop.food.service.ReservationService> source){reservations=source;return this;}
+    private Supplier<ai.neargo.shop.food.service.QueueService> queues=()->null;
+    public FoodMaintenanceServiceImpl withQueues(Supplier<ai.neargo.shop.food.service.QueueService> source){queues=source;return this;}
     /** 开台到建账单之间正常只有几秒；超过这个时长仍没有账单的占台按补偿结束。 */
     static final java.time.Duration OPENING_GRACE = java.time.Duration.ofMinutes(5);
     private Supplier<FoodStockSyncWorker> stockSync=()->null;
@@ -74,9 +76,12 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                 // 订位到店后没挂上帐单的，按同一宽限期挂回或退回（订位服务不在时跳过）。
                 int arrivals = reservations.get() instanceof ReservationServiceImpl booked
                         ? booked.recoverArrivals(OPENING_GRACE, limit) : 0;
+                // 排队入座中卡住的续开台或退回已叫号；要在开台补偿之前，免得它的占台先被当成孤儿结束。
+                int seatings = queues.get() instanceof QueueServiceImpl queued
+                        ? queued.recoverSeatings(OPENING_GRACE, limit) : 0;
                 // 换台、并台、部分清台的交易步没落地的先补上或记失败，再按账单状态收尾占台。
                 int moves = local.recoverTableOperations(OPENING_GRACE, limit);
-                yield new Report(local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit) + arrivals, 0);
+                yield new Report(local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit) + arrivals + seatings, 0);
             }
         };
     }

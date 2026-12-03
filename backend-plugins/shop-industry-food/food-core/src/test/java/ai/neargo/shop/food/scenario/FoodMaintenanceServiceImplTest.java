@@ -66,6 +66,19 @@ class FoodMaintenanceServiceImplTest {
         assertThatThrownBy(() -> service.run(null, 10)).isInstanceOf(BizException.class);
     }
 
+    /** 入座中卡住的排号随桌台补做任务续开台（在开台补偿之前，免得占台先被当成孤儿结束）。 */
+    @Test
+    void tableRecoveryResumesStuckQueueSeatingsBeforeOpenings() {
+        var checks = mock(ai.neargo.shop.food.service.impl.CheckServiceImpl.class);
+        var queues = mock(ai.neargo.shop.food.service.impl.QueueServiceImpl.class);
+        when(queues.recoverSeatings(java.time.Duration.ofMinutes(5), 30)).thenReturn(2);
+        assertThat(service.withTables(() -> checks).withQueues(() -> queues).run(Task.TABLE_RECOVERY, 30))
+                .isEqualTo(new Report(2, 0));
+        var order = org.mockito.Mockito.inOrder(queues, checks);
+        order.verify(queues).recoverSeatings(java.time.Duration.ofMinutes(5), 30);
+        order.verify(checks).recoverOpenings(java.time.Duration.ofMinutes(5), 30);
+    }
+
     @Test
     void localOwnerIsAutoConfiguredWithoutTheJobSwitch() {
         assertThat(ImportCandidates.load(AutoConfiguration.class, getClass().getClassLoader()).getCandidates())

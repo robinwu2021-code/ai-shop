@@ -213,12 +213,6 @@ public class CheckServiceImpl implements CheckService {
     }
 
     @Override
-    public CheckResultVO openQueuedCheck(
-            String entity, String store, String actor, OpenCheckReq req, String key) {
-        return open(entity, store, actor, req, key, "OPEN_CHECK", true);
-    }
-
-    @Override
     public CheckResultVO openReservedCheck(
             String entity,
             String store,
@@ -232,7 +226,7 @@ public class CheckServiceImpl implements CheckService {
                 || reservedUntil.getNano() % 1_000_000 != 0)
             throw BizException.of(ErrorCode.CONFLICT);
         // 订位到店也走「先占桌、后建账单、失败补偿」，由订位服务在自己的事务之外调用。
-        return open(entity, store, actor, req, key, "OPEN_RESERVED_CHECK", false, reservedUntil);
+        return open(entity, store, actor, req, key, "OPEN_RESERVED_CHECK", reservedUntil);
     }
 
     private CheckResultVO open(
@@ -242,7 +236,7 @@ public class CheckServiceImpl implements CheckService {
             OpenCheckReq req,
             String key,
             String action) {
-        return open(entity, store, actor, req, key, action, false);
+        return open(entity, store, actor, req, key, action, null);
     }
 
     private CheckResultVO open(
@@ -252,18 +246,6 @@ public class CheckServiceImpl implements CheckService {
             OpenCheckReq req,
             String key,
             String action,
-            boolean queued) {
-        return open(entity, store, actor, req, key, action, queued, null);
-    }
-
-    private CheckResultVO open(
-            String entity,
-            String store,
-            String actor,
-            OpenCheckReq req,
-            String key,
-            String action,
-            boolean queued,
             Instant reservedUntil) {
         if (req == null || req.partySize() == null || req.partySize() < 1) bad();
         payMode(req.payMode());
@@ -291,63 +273,8 @@ public class CheckServiceImpl implements CheckService {
                         ? originalHash
                         : FoodCommandFingerprint.hash(
                                 originalHash, "RESERVED_UNTIL", reservedUntil.toString());
-        if (!queued)
-            return openWithCompensation(
-                    entity, store, actor, req, key, action, hash, targets, versions, desired, reservedUntil);
-        // 排队入座、订位到店仍在调用方的事务里开台（随排队、订位改补偿时一起改，见 TDD §6）。
-        return write(
-                action,
-                entity,
-                store,
-                actor,
-                key,
-                hash,
-                CheckResultVO.class,
-                queued,
-                () -> {
-                    var locked = locks.lock(entity, store, targets, versions, true);
-                    var allocation =
-                            allocation(
-                                    entity,
-                                    locked,
-                                    req.partySize(),
-                                    req.sharingMode(),
-                                    null,
-                                    reservedUntil);
-                    var at = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-                    var policy = policies.getPolicy(entity, store, new GetPolicyQuery(at));
-                    if (!req.payMode().equals(policy.payPolicy()))
-                        throw BizException.of(ErrorCode.CONFLICT);
-                    var check = new FnbCheck();
-                    check.setEntityNo(entity);
-                    check.setStoreNo(store);
-                    check.setCheckNo(BizKey.next("FCHK"));
-                    check.setBusinessDate(ServiceCalendarPolicy.businessDate(at, policy));
-                    check.setPolicyNo(policy.policyNo());
-                    check.setPartySize(req.partySize());
-                    check.setPayMode(req.payMode());
-                    check.setStatus("OPEN");
-                    check.setOpenedAt(local(at));
-                    check.setServiceState("OPEN");
-                    initialize(check, actor);
-                    checks.insert(check);
-                    occupy(check, allocation, req.sharingMode(), actor);
-                    saveSeatRows(check, desired, actor);
-                    touch(entity, locked, actor);
-                    String operation = BizKey.next("FOPR");
-                    if (action.equals("SHARE_TABLE"))
-                        operation(
-                                check,
-                                operation,
-                                action,
-                                key,
-                                hash,
-                                Map.of("tableVersions", versions),
-                                actor,
-                                "独立拼桌");
-                    changed(check, actor, action, null, null, key, operation);
-                    return new CheckResultVO(view(check));
-                });
+        return openWithCompensation(
+                entity, store, actor, req, key, action, hash, targets, versions, desired, reservedUntil);
     }
 
     /**
@@ -1293,50 +1220,12 @@ public class CheckServiceImpl implements CheckService {
             String hash,
             Class<T> type,
             Supplier<T> work) {
-        return write(action, entity, store, actor, key, hash, type, false, work);
-    }
-
-    private <T> T write(
-            String action,
-            String entity,
-            String store,
-            String actor,
-            String key,
-            String hash,
-            Class<T> type,
-            boolean queued,
-            Supplier<T> work) {
         scope(entity, store);
         if (actor == null || actor.isBlank() || actor.length() > 32)
             throw BizException.of(ErrorCode.FORBIDDEN);
         text(key, 128);
-        boolean active = TransactionSynchronizationManager.isActualTransactionActive();
-        if (queued ? !active : active)
-            throw new IllegalStateException(
-                    queued
-                            ? "Queued check requires its queue transaction"
-                            : "Check command cannot join an existing transaction");
-        if (queued) {
-            try {
-                return tx.execute(
-                        status -> {
-                            // REQUIRED must participate in this manager, not start a second database
-                            // transaction.
-                            if (status.isNewTransaction())
-                                throw new IllegalStateException(
-                                        "Queued check requires the primary queue transaction");
-                            return idem.execute(
-                                    key,
-                                    FoodCommandFingerprint.scope(action, entity, store),
-                                    actor,
-                                    hash,
-                                    type,
-                                    work);
-                        });
-            } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
-                throw BizException.of(ErrorCode.CONFLICT);
-            }
-        }
+        if (TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Check command cannot join an existing transaction");
         try {
             return ownStep(action, entity, store, actor, key, hash, type, work);
         } catch (StepFailed failed) {
