@@ -31,6 +31,8 @@ def design_cols(table):
         rest = re.sub(r'\s+COLLATE\s+\S+', '', rest)
         rest = re.sub(r'\s+ON UPDATE CURRENT_TIMESTAMP\(3\)', '', rest)
         rest = re.sub(r'\bunsigned\b\s*', '', rest)
+        # same rule as gen-test-schema.py: H2 reads a JSON column back as a quoted string
+        rest = re.sub(r'^json\b', 'TEXT', rest, flags=re.I)
         rest = rest.replace(' AUTO_INCREMENT', ' AUTO_INCREMENT')
         out.append((name, rest.strip()))
     keys = re.findall(r'UNIQUE KEY `([a-z_0-9]+)` \(([^)]*)\)', m.group(1))

@@ -27010,7 +27010,7 @@ CREATE TABLE IF NOT EXISTS ord_payment
     deleted tinyint NOT NULL DEFAULT 0,
     request_key varchar(64) DEFAULT NULL,
     offline_request_hash char(64) DEFAULT NULL,
-    offline_history json NULL,
+    offline_history TEXT NULL,
     version bigint NOT NULL DEFAULT 0,
     created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     created_by varchar(64) DEFAULT NULL,
@@ -27068,7 +27068,7 @@ ALTER TABLE ord_item ADD COLUMN external_line_ref varchar(128) DEFAULT NULL
 $$
 ALTER TABLE ord_item ADD COLUMN parent_external_line_ref varchar(128) DEFAULT NULL
 $$
-ALTER TABLE ord_item ADD COLUMN industry_ext json NULL
+ALTER TABLE ord_item ADD COLUMN industry_ext TEXT NULL
 $$
 ALTER TABLE ord_price_quote ADD COLUMN merchant_receivable_minor bigint NOT NULL DEFAULT 0
 $$
