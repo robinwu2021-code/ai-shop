@@ -101,18 +101,22 @@ final class InternalPlatstoreHostController {
         if (owner.has("storeNo")
                 && caller.storeNo() != null
                 && !caller.storeNo().equals(owner.path("storeNo").asString())) throw denied();
-        if (port.equals("collection") && method.equals("receipts")) orderNo = text(args, 1);
-        if (caller.storeNo() != null && orderNo != null) {
+        String scopedStore =
+                owner.has("storeNo") ? owner.path("storeNo").asString() : caller.storeNo();
+        if (operation.equals("collection/receipts")) orderNo = text(args, 1);
+        if (operation.equals("paid-store/activate")) {
+            if (caller.merchantNo() != null && !caller.merchantNo().equals(text(args, 1)))
+                throw denied();
+            orderNo = text(args, 2);
+        }
+        if (scopedStore != null && orderNo != null) {
             String order = orderNo;
+            var expected = new StoreRef(tenant, scopedStore);
             boolean bound =
                     uow.required(
                             () ->
                                     orders.locate(tenant, order)
-                                            .filter(
-                                                    location ->
-                                                            location.store()
-                                                                    .storeNo()
-                                                                    .equals(caller.storeNo()))
+                                            .filter(location -> expected.equals(location.store()))
                                             .isPresent());
             if (!bound) throw denied();
         }
