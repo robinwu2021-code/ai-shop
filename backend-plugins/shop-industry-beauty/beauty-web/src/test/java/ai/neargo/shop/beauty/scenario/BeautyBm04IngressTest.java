@@ -92,6 +92,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -149,12 +151,13 @@ class BeautyBm04IngressTest {
                 () -> {
                     try {
                         mvc.perform(
-                                        post("/biz/x/beauty/appointments/A/work-orders")
+                                        post("/biz/x/beauty/appointment/work-orders")
                                                 .header("X-Store-No", "S")
                                                 .header("Idempotency-Key", "key")
                                                 .contentType("application/json")
                                                 .content(
-                                                        "{\"expectedRevision\":1,\"assignments\":[]}"))
+                                                        "{\"appointmentNo\":\"A\","
+                                                                + "\"expectedRevision\":1,\"assignments\":[]}"))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.workOrderNo").value("W"));
                         mvc.perform(post("/biz/x/beauty/work-orders/W/start"))
@@ -678,22 +681,22 @@ class BeautyBm04IngressTest {
         BizContext.set(new BizContext("E", Set.of(), Set.of(), Set.of("S"), "S", false));
         var bodies =
                 Map.of(
-                        "/biz/x/beauty/appointments/A/cancellations",
+                        "/biz/x/beauty/appointment/cancellations",
                         List.of(
                                 "{\"reason\":\"r\"}",
                                 "{\"expectedRevision\":-1,\"reason\":\"r\"}",
                                 "{\"expectedRevision\":1,\"reason\":\" \"}",
                                 "{\"expectedRevision\":1,\"reason\":\"" + "r".repeat(501) + "\"}"),
-                        "/biz/x/beauty/appointments/A/changes",
+                        "/biz/x/beauty/appointment/changes",
                         List.of(
                                 "{\"expectedRevision\":1}",
                                 "{\"previewNo\":\"P\",\"expectedRevision\":1,\"reason\":\" \"}",
                                 "{\"previewNo\":\"" + "P".repeat(33) + "\",\"expectedRevision\":1}"),
-                        "/biz/x/beauty/appointments/A/no-shows",
+                        "/biz/x/beauty/appointment/no-shows",
                         List.of(
                                 "{\"expectedRevision\":1}",
                                 "{\"expectedRevision\":1,\"reason\":\"r\",\"evidenceRef\":\" \"}"),
-                        "/biz/x/beauty/appointments/A/changes/previews",
+                        "/biz/x/beauty/appointment/changes/previews",
                         List.of(
                                 "{\"expectedRevision\":1,\"items\":[],"
                                         + "\"startAt\":\"2026-10-20T10:00:00Z\"}",
@@ -712,7 +715,10 @@ class BeautyBm04IngressTest {
                                                                 .header("X-Store-No", "S")
                                                                 .header("Idempotency-Key", "key")
                                                                 .contentType("application/json")
-                                                                .content(body))
+                                                                .content(
+                                                                        body.replaceFirst(
+                                                                                "\\{",
+                                                                                "{\"appointmentNo\":\"A\",")))
                                                 .andExpect(jsonPath("$.code").value(10400));
                                     } catch (Exception failure) {
                                         throw new AssertionError(route + " " + body, failure);
@@ -728,49 +734,66 @@ class BeautyBm04IngressTest {
         return request(item, null, false);
     }
 
+    /** 无编号路径（09-API设计 §0.6）：GET 的编号走查询串，POST 的编号与原请求字段平铺在 body 顶层。 */
+    private static String numberField(String method) {
+        return switch (method) {
+            case "claimGuest" -> "guestNo";
+            case "getWorkOrder", "submitServices", "getBill" -> "workOrderNo";
+            case "getSubmission", "requestSubmissionRecovery" -> "submissionNo";
+            case "getTrace" -> "businessNo";
+            case "openWorkOrderFromAppointment" -> "appointmentNo";
+            case "getOperation", "recoverOperation" -> "operationNo";
+            default -> null;
+        };
+    }
+
     private MockHttpServletRequestBuilder request(WireCase item, String resource, boolean encoded) {
         String route =
                 switch (item.method()) {
                     case "registerGuest" -> "/biz/x/beauty/guest-registrations";
-                    case "claimGuest" -> "/biz/x/beauty/guest-registrations/G/claims";
+                    case "claimGuest" -> "/biz/x/beauty/guest-registration/claims";
                     case "checkIn" -> "/biz/x/beauty/arrivals";
                     case "receiveWalkIn" -> "/biz/x/beauty/walk-ins";
                     case "coordinateReceptionException" -> "/biz/x/beauty/reception-exceptions";
                     case "issueArrivalChallenge" -> "/biz/x/beauty/arrival-challenges";
                     case "openWorkOrder" -> "/biz/x/beauty/work-orders";
-                    case "getWorkOrder" -> "/biz/x/beauty/work-orders/W";
+                    case "getWorkOrder" -> "/biz/x/beauty/work-order";
                     case "getMyWorkOrder" -> "/mp/x/beauty/work-orders/W";
                     case "checkInMyAppointment" -> "/mp/x/beauty/arrivals";
-                    case "submitServices" -> "/biz/x/beauty/work-orders/W/service-submissions";
-                    case "getBill" -> "/biz/x/beauty/work-orders/W/bill";
-                    case "getSubmission" -> "/biz/x/beauty/service-submissions/SUB";
+                    case "submitServices" -> "/biz/x/beauty/work-order/service-submissions";
+                    case "getBill" -> "/biz/x/beauty/work-order/bill";
+                    case "getSubmission" -> "/biz/x/beauty/service-submission";
                     case "requestSubmissionRecovery" ->
-                            "/biz/x/beauty/service-submissions/SUB/recovery-requests";
-                    case "getTrace" -> "/biz/x/beauty/traces/W";
+                            "/biz/x/beauty/service-submission/recovery-requests";
+                    case "getTrace" -> "/biz/x/beauty/trace";
                     case "openWorkOrderFromAppointment" ->
-                            "/biz/x/beauty/appointments/A/work-orders";
-                    case "getOperation" -> "/biz/x/beauty/operations/O";
-                    case "recoverOperation" -> "/biz/x/beauty/operations/O/recoveries";
+                            "/biz/x/beauty/appointment/work-orders";
+                    case "getOperation" -> "/biz/x/beauty/operation";
+                    case "recoverOperation" -> "/biz/x/beauty/operation/recoveries";
                     default -> throw new AssertionError("not a public route");
                 };
-        if (resource != null) {
+        String field = numberField(item.method());
+        String number =
+                resource == null
+                        ? item.target()
+                        : encoded ? URLDecoder.decode(resource, StandardCharsets.UTF_8) : resource;
+        boolean read = item.method().startsWith("get");
+        if (field == null && resource != null) {
             route = route.replace("/" + item.target(), "/" + resource);
         }
         var request =
-                encoded
-                        ? (item.method().startsWith("get")
+                encoded && field == null
+                        ? (read
                                 ? MockMvcRequestBuilders.get(URI.create(route))
                                 : post(URI.create(route)))
-                        : (item.method().startsWith("get")
-                                ? MockMvcRequestBuilders.get(route)
-                                : post(route));
+                        : (read ? MockMvcRequestBuilders.get(route) : post(route));
         request.header("X-Store-No", "S");
+        ObjectNode body = null;
         for (var component : item.request().getClass().getRecordComponents()) {
             try {
                 Object value = component.getAccessor().invoke(item.request());
                 if (component.getName().equals("req")) {
-                    request.contentType("application/json")
-                            .content(JsonMapper.builder().build().writeValueAsString(value));
+                    body = JsonMapper.builder().build().valueToTree(value);
                 } else if (component.getName().equals("idempotencyKey")) {
                     request.header("Idempotency-Key", value);
                 }
@@ -778,7 +801,28 @@ class BeautyBm04IngressTest {
                 throw new AssertionError(failure);
             }
         }
+        if (field != null && read) {
+            request.param(field, number);
+        } else if (field != null) {
+            body = withNumber(item, body, number);
+        }
+        if (body != null) {
+            request.contentType("application/json").content(body.toString());
+        }
         return request;
+    }
+
+    /** 写路径的编号放进 body 顶层，与原请求字段同层。 */
+    private static ObjectNode withNumber(WireCase item, ObjectNode req, String number) {
+        var body = JsonMapper.builder().build().createObjectNode();
+        String field = numberField(item.method());
+        if (field != null) {
+            body.put(field, number);
+        }
+        if (req != null) {
+            body.setAll(req);
+        }
+        return body;
     }
 
     static Stream<Arguments> publicResourcePaths() {
@@ -1008,7 +1052,7 @@ class BeautyBm04IngressTest {
                                 continue;
                             }
                             try {
-                                var body =
+                                ObjectNode body =
                                         (ObjectNode)
                                                 JsonMapper.builder()
                                                         .build()
@@ -1016,17 +1060,11 @@ class BeautyBm04IngressTest {
                                                                 component
                                                                         .getAccessor()
                                                                         .invoke(item.request()));
+                                body = withNumber(item, body, item.target());
                                 body.put("buyerUserNo", "foreign");
                                 harness.mvc()
                                         .perform(request(item).content(body.toString()))
                                         .andExpect(jsonPath("$.code").value(10400));
-                                if (item.method().equals("openWorkOrderFromAppointment")) {
-                                    body.remove("buyerUserNo");
-                                    body.put("appointmentNo", "foreign");
-                                    harness.mvc()
-                                            .perform(request(item).content(body.toString()))
-                                            .andExpect(jsonPath("$.code").value(10400));
-                                }
                                 if (item.method().equals("openWorkOrder")
                                         || item.method().equals("receiveWalkIn")) {
                                     body.remove("buyerUserNo");

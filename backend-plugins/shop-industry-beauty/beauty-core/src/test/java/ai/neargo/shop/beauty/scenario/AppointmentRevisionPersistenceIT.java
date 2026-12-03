@@ -125,22 +125,15 @@ class AppointmentRevisionPersistenceIT extends BeautyExecutionFixture {
     }
 
     @Test
-    void inFlightChangeBlocksScheduleCancelConfirmAndArrival() {
-        // 原资源围栏的语义改由修订的在途闸门承担（4-4b-2）：有变更在途时预约单的改期、取消、确认、到店都不成
+    void inFlightChangeBlocksArrival() {
+        // 原资源围栏的语义改由修订的在途闸门承担（4-4b-2）：有变更在途时预约单不能直接标到店（改期、取消走修订）
         runner().run(ctx -> {
             assertThat(apply(ctx, "P1", 1L, "CHANGE", "CH1")).isEqualTo(1);
-            assertThat(tx(ctx, () -> call(ctx, "AppointmentMapper", "changeSchedule", "E", "S", "A", 0L,
-                    "CONFIRMED", T0.plusHours(2), T0.plusHours(3), "NEXT", "ACTOR", T0))).isEqualTo(0);
-            assertThat(tx(ctx, () -> call(ctx, "AppointmentMapper", "changeStatus", "E", "S", "A", 0L,
-                    "CONFIRMED", "CANCELLED", "ACTOR", T0))).isEqualTo(0);
             assertThat(tx(ctx, () -> call(ctx, "AppointmentMapper", "markArrived", "E", "S", "A", 0L,
                     "CONFIRMED", T0, "ACTOR", T0))).isEqualTo(0);
-            sql.update("UPDATE ord_appointment SET status='HELD'");
-            assertThat(tx(ctx, () -> call(ctx, "AppointmentMapper", "changeStatus", "E", "S", "A", 0L,
-                    "HELD", "CONFIRMED", "ACTOR", T0))).isEqualTo(0);
             assertThat(settleChange(ctx, "CH1", 1L, "REJECTED", "RESOURCE_REJECTED")).isEqualTo(1); // 放开闸门
-            assertThat(tx(ctx, () -> call(ctx, "AppointmentMapper", "changeStatus", "E", "S", "A", 0L,
-                    "HELD", "CANCELLED", "ACTOR", T0))).isEqualTo(1);
+            assertThat(tx(ctx, () -> call(ctx, "AppointmentMapper", "markArrived", "E", "S", "A", 0L,
+                    "CONFIRMED", T0, "ACTOR", T0))).isEqualTo(1);
         });
     }
 

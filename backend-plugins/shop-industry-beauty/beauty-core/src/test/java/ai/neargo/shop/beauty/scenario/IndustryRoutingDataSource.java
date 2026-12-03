@@ -52,17 +52,16 @@ public final class IndustryRoutingDataSource implements DataSource {
             return target;
         }
         Set<String> industryTables = new TreeSet<>();
-        Set<String> primaryTables = new TreeSet<>();
+        Set<String> tradeTables = new TreeSet<>();
         var matcher = TABLE.matcher(sql.toLowerCase(java.util.Locale.ROOT));
         while (matcher.find()) {
             String table = matcher.group(1);
-            if (table.equals("bty_flyway_history")) primaryTables.add(table);
-            else if (BeautyIndustryTables.NAMES.contains(table)) industryTables.add(table);
-            else if (table.startsWith("bty_")) primaryTables.add(table);
+            if (BeautyIndustryTables.NAMES.contains(table)) industryTables.add(table);
+            else if (table.startsWith("bty_")) tradeTables.add(table);
         }
-        if (!industryTables.isEmpty() && !primaryTables.isEmpty())
-            throw new IllegalStateException("Test SQL mixes industry " + industryTables + " and primary "
-                    + primaryTables + " tables: " + sql);
+        if (!industryTables.isEmpty() && !tradeTables.isEmpty())
+            throw new IllegalStateException("Test SQL mixes industry " + industryTables + " and trade "
+                    + tradeTables + " tables: " + sql);
         return !industryTables.isEmpty();
     }
 

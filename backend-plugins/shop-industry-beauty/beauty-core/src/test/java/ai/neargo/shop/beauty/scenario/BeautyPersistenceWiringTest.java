@@ -58,32 +58,16 @@ class BeautyPersistenceWiringTest {
     }
 
     @Test
-    void reusesPrimaryFactoryAndDoesNotCreateGlobalFlyway() {
-        runner(false, false)
-                .withPropertyValues("shop.beauty.enabled=true")
-                .run(
-                        context -> {
-                            assertThat(context).hasNotFailed();
-                            assertThat(
-                                            context.getBean(
-                                                            "beautySqlSessionTemplate",
-                                                            SqlSessionTemplate.class)
-                                                    .getSqlSessionFactory())
-                                    .isSameAs(context.getBean("sqlSessionFactory"));
-                            assertThat(context.getBeansOfType(Flyway.class)).isEmpty();
-                        });
-    }
-
-    @Test
-    void designReadinessRetainsPrimaryIdentityGuard() {
+    void onlyTradeAndIndustryTemplatesAndNoGlobalFlyway() {
+        // 美业只连两个库（TDD-美业清理旧库链接与旧代码 AC1）：没有走主库的模板；测试里两个句柄未绑定时是主库的别名
         runner(false, false).withPropertyValues("shop.beauty.enabled=true").run(context -> {
-            assertThat(context).hasNotFailed();
-            assertThat(context.getBean("beautySqlSessionTemplate", SqlSessionTemplate.class)
+            assertThat(context).hasNotFailed().doesNotHaveBean("beautySqlSessionTemplate");
+            assertThat(context.getBean("beautyTradeSqlSessionTemplate", SqlSessionTemplate.class)
                     .getSqlSessionFactory()).isSameAs(context.getBean("sqlSessionFactory"));
+            assertThat(context.getBean("beautyIndustrySqlSessionTemplate", SqlSessionTemplate.class)
+                    .getSqlSessionFactory()).isSameAs(context.getBean("sqlSessionFactory"));
+            assertThat(context.getBeansOfType(Flyway.class)).isEmpty();
         });
-        runner(true, false).withPropertyValues("shop.beauty.enabled=true")
-                .run(context -> assertThat(context).hasFailed());
-        // Synthetic token9 proves only primary identity wiring; native Flyway cases prove readiness separately.
     }
 
     @Test

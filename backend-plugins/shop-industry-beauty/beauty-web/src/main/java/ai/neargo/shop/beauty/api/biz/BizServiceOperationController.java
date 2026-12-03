@@ -18,7 +18,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -60,24 +59,6 @@ public class BizServiceOperationController {
     public OperationVO recoverOperation(@Valid @RequestBody OperationRef req,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         return recover(req.operationNo(), requestedStore);
-    }
-
-    // ---- 旧路径（编号在路径里），弃用
-
-    @Deprecated
-    @GetMapping("/operations/{operationNo}")
-    public OperationVO legacyGetOperation(
-            @PathVariable("operationNo") @NotBlank @Size(max = 32) String operationNo,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return getOperation(operationNo, requestedStore);
-    }
-
-    @Deprecated
-    @PostMapping("/operations/{operationNo}/recoveries")
-    public OperationVO legacyRecoverOperation(
-            @PathVariable("operationNo") @NotBlank @Size(max = 32) String operationNo,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return recover(operationNo, requestedStore);
     }
 
     private OperationVO recover(String operationNo, String requestedStore) {

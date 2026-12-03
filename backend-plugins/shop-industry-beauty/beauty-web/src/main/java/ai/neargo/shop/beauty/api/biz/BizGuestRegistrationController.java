@@ -20,7 +20,6 @@ import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -68,18 +67,6 @@ public class BizGuestRegistrationController {
                     @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         return claim(req.getGuestNo(), req.getBody(), idempotencyKey, requestedStore);
-    }
-
-    /** 旧路径（编号在路径里），弃用。 */
-    @Deprecated
-    @PostMapping("/guest-registrations/{guestNo}/claims")
-    public GuestClaimVO legacyClaimGuest(
-            @PathVariable("guestNo") @NotBlank @Size(max = 32) String guestNo,
-            @Valid @RequestBody ClaimGuestReq req,
-            @RequestHeader("Idempotency-Key") @Size(max = 128)
-                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return claim(guestNo, req, idempotencyKey, requestedStore);
     }
 
     private GuestClaimVO claim(String guestNo, ClaimGuestReq req, String key, String requestedStore) {

@@ -617,6 +617,8 @@ abstract class ManualSourceHostFixture extends CheckoutFlowFixture {
                         store,
                         workOrder);
         return Map.of(
+                "workOrderNo",
+                workOrder,
                 "expectedRevision",
                 root.get("version"),
                 "expectedScopeRevision",
@@ -659,9 +661,7 @@ abstract class ManualSourceHostFixture extends CheckoutFlowFixture {
         return successful(
                 http(
                         "POST",
-                        "/biz/x/beauty/work-orders/"
-                                + original.workOrder()
-                                + "/service-submissions",
+                        "/biz/x/beauty/work-order/service-submissions",
                         existingRequest(original.workOrder(), original.source()),
                         "bind-" + suffix + '-' + sku,
                         false));

@@ -1,10 +1,7 @@
 {
   "schemaVersion": 1,
-  "owner": "beauty-core/primary",
+  "owner": "beauty-core/industry",
   "platformVersion": 10,
-  "migrationScript": "V10__beauty_service_execution_fence.sql",
-  "flywayChecksum": 1472641557,
-  "migrationSha256": "ac143a76acb58de5a805a1d4d436fb0c884457a04cd017c6f38e50e108b489c1",
   "ownerIdentity": [
     {
       "table": "bty_source_observation",

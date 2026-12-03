@@ -97,7 +97,7 @@ class BeautyDeploymentContractTest {
             mvc(context).perform(get("/actuator/health/readiness"))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(content().json("{\"status\":\"OUT_OF_SERVICE\"}"));
-            assertThat(context.getEnvironment().getProperty("spring.flyway.enabled", Boolean.class)).isFalse();
+            assertThat(context).doesNotHaveBean("flyway");
             assertThat(context.getEnvironment().getProperty("shop.beauty.deployment")).isEqualTo("standalone");
         });
     }

@@ -19,12 +19,12 @@ final class BeautyIndustrySharedTables {
 
     private BeautyIndustrySharedTables() {}
 
-    /** 美业仍在主库的预约操作（TDD-美业域迁移新库第 15 项：私有迁移退役后只剩这一张）。 */
-    private static final Path PRIMARY = Path.of("../../backend-plugins/shop-industry-beauty/beauty-core/src/test/"
-            + "resources/db/main/V1__beauty_appointment_operation.sql");
+    /** 过渡的预约操作表，归门店交易库（TDD-美业清理旧库链接与旧代码 AC2）。 */
+    private static final Path OPERATION = Path.of("../../backend-plugins/shop-industry-beauty/beauty-core/src/test/"
+            + "resources/db/n_trade/V2__beauty_appointment_operation.sql");
 
     static void create(JdbcTemplate sql) {
-        create(sql, PRIMARY, "bty_appointment_operation");
+        create(sql, OPERATION, "bty_appointment_operation");
         // 行业表：门店策略、配置修订、指派与美业自己的行业表（宿主测试的库没有行业库，补在主库上）
         create(sql, DESIGN, industryTables());
         create(sql, TRADE, "ord_appointment", "ord_appointment_item", "ord_appointment_revision", "ord_appointment_command",

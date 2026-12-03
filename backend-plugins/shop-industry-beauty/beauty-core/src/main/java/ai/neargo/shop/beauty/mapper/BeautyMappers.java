@@ -25,7 +25,6 @@ import ai.neargo.shop.beauty.entity.BtyWorkOrderContext;
 import ai.neargo.shop.common.config.IndustryTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
 import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -213,60 +212,6 @@ public final class BeautyMappers {
                 @Param("entityNo") String entityNo,
                 @Param("storeNo") String storeNo,
                 @Param("appointmentNo") String appointmentNo);
-
-        /** 本地范围/版本/前态条件不满足返回0；业务Service必须检查影响行并另验外部权威。 */
-        @Update(
-                """
-                UPDATE ord_appointment SET start_at=#{startAt}, end_at=#{endAt},hold_no=#{holdNo},
-                version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
-                appointment_no=#{appointmentNo} AND version=#{expectedVersion}
-                AND NOT EXISTS (SELECT 1 FROM ord_appointment_revision g
-                  WHERE g.tenant_no=ord_appointment.tenant_no AND g.entity_no=ord_appointment.entity_no
-                  AND g.applying_key=ord_appointment.appointment_no AND g.deleted=0)
-                AND status=#{expectedStatus} AND status IN ('HELD','CONFIRMED')
-                AND #{startAt} IS NOT NULL AND #{endAt}> #{startAt}
-                AND #{holdNo} IS NOT NULL AND LENGTH(TRIM(#{holdNo}))>0 AND #{actorNo} IS NOT NULL AND
-                LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-                """)
-        int changeSchedule(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("appointmentNo") String appointmentNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("expectedStatus") String expectedStatus,
-                @Param("startAt") LocalDateTime startAt,
-                @Param("endAt") LocalDateTime endAt,
-                @Param("holdNo") String holdNo,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
-
-        /** 本地范围/版本/前态条件不满足返回0；业务Service必须检查影响行并另验外部权威。 */
-        @Update(
-                """
-                UPDATE ord_appointment SET status=#{targetStatus}, version=version+1, updated_by=#{actorNo},
-                updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
-                appointment_no=#{appointmentNo} AND version=#{expectedVersion}
-                AND NOT EXISTS (SELECT 1 FROM ord_appointment_revision g
-                  WHERE g.tenant_no=ord_appointment.tenant_no AND g.entity_no=ord_appointment.entity_no
-                  AND g.applying_key=ord_appointment.appointment_no AND g.deleted=0)
-                AND status=#{expectedStatus}
-                AND ((status='HELD' AND #{targetStatus} IN ('CANCELLED','EXPIRED'))
-                OR (status='HELD' AND #{targetStatus}='CONFIRMED' AND hold_no IS NOT NULL AND
-                LENGTH(TRIM(hold_no))>0)
-                OR (status='CONFIRMED' AND #{targetStatus} IN ('CANCELLED','NO_SHOW')))
-                AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-                """)
-        int changeStatus(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("appointmentNo") String appointmentNo,
-                @Param("expectedVersion") long expectedVersion,
-                @Param("expectedStatus") String expectedStatus,
-                @Param("targetStatus") String targetStatus,
-                @Param("actorNo") String actorNo,
-                @Param("updatedAt") LocalDateTime updatedAt);
 
         /** 本地范围/版本/前态条件不满足返回0；业务Service必须检查影响行并另验外部权威。 */
         @Update(
@@ -979,20 +924,6 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                 @Param("storeNo") String storeNo,
                 @Param("submissionNo") String submissionNo);
 
-        @Select(
-                """
-                SELECT s.* FROM bty_service_submission s JOIN bty_work_order w
-                  ON w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no AND w.store_no=s.store_no
-                  AND w.work_order_no=s.work_order_no AND w.deleted=0
-                WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
-                  AND s.action=#{action} AND s.request_key_hash=#{requestKeyHash} AND s.deleted=0
-                """)
-        BtyServiceSubmission selectActionKey(
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("action") String action,
-                @Param("requestKeyHash") String requestKeyHash);
-
         /** Only a real OPEN draft belonging to this authorized live root is projected. */
         @Select(
                 """
@@ -1628,7 +1559,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                 @Param("now") LocalDateTime now);
     }
     /** Durable operation claim; CAS leases are independent of actor authority and never authorize commands. */
-    public interface AppointmentOperationMapper extends BaseMapper<BtyAppointmentOperation> {
+    public interface AppointmentOperationMapper extends TradeTableMapper<BtyAppointmentOperation> {
         /**
          * 散客接待的建预约命令能否由恢复扫描补完：条件与原来联在接待操作上的那条查询逐条相同，接待操作的字段改成参数
          * （TDD-美业域迁移新库 B-5d：接待操作在行业库，这里只查预约侧）。

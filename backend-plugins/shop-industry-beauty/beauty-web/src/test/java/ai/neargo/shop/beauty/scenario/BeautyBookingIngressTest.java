@@ -101,9 +101,11 @@ class BeautyBookingIngressTest {
         try {
             DelegatedIdentityContext.call(identity(LoginUser.merchantByUser("U", "u")), () -> {
                 try {
-                    mvc.perform(get("/biz/x/beauty/operations/O").header("X-Store-No", "FOREIGN"))
+                    mvc.perform(get("/biz/x/beauty/operation").param("operationNo", "O")
+                                    .header("X-Store-No", "FOREIGN"))
                             .andExpect(jsonPath("$.code").value(10403));
-                    mvc.perform(get("/biz/x/beauty/operations/O").header("X-Store-No", "S"))
+                    mvc.perform(get("/biz/x/beauty/operation").param("operationNo", "O")
+                                    .header("X-Store-No", "S"))
                             .andExpect(jsonPath("$.operationNo").value("O"));
                 } catch (Exception e) { throw new RuntimeException(e); }
                 return null;
@@ -169,7 +171,9 @@ class BeautyBookingIngressTest {
                     "{\"storeNo\":\"S\",\"items\":[{\"skuNo\":\"SKU\",\"qty\":1}],"
                     + "\"from\":\"2026-10-22T10:00:00Z\",\"to\":\"2026-10-22T11:00:00Z\"}");
         }
-        return get("/biz/x/beauty/" + (ingress.equals("operations") ? "operations/O" : "appointments"));
+        return ingress.equals("operations")
+                ? get("/biz/x/beauty/operation").param("operationNo", "O")
+                : get("/biz/x/beauty/appointments");
     }
     private DelegatedIdentity identity(LoginUser u) {
         return new DelegatedIdentity(u.tenantNo(), u.realm().name(), u.subjectKind().name(), u.userNo());

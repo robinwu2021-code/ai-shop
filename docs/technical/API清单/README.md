@@ -18,24 +18,24 @@
 
 | 项 | 数 |
 |---|---:|
-| 端点 | 3288 |
-| 路径要改 | 1101 |
+| 端点 | 3271 |
+| 路径要改 | 1084 |
 | 其中沿用 n_base 07 已定 | 1 |
 | 其中按规则推导 | 976 |
 | 推导后撞名、已加后缀 | 23 |
 | 仍撞名（要人工定） | 1 |
 | 外部契约不改 | 1076 |
-| pocket 在调的接口 | 222（221 个后端有，1 个后端没有） |
-| pocket 已关联接口的页面 | 137 |
-| pocket 要换路径的接口 | 100 |
-| 其中后端新路径已上线（旧路径留作别名） | 99 |
+| pocket 在调的接口 | 241（231 个后端有，10 个后端没有） |
+| pocket 已关联接口的页面 | 151 |
+| pocket 要换路径的接口 | 109 |
+| 其中后端新路径已上线（旧路径留作别名） | 90 |
 
 ## 按模块
 
 | 模块 | 端点 | 要改路径 | B端 | 运营端 | C端 | 其他 | pocket 在用 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| [餐饮](模块/餐饮.md) | 633 | 219 | 262 | 3 | 29 | 339 | 1 |
-| [美业](模块/美业.md) | 111 | 24 | 49 | 0 | 12 | 50 | 20 |
+| [餐饮](模块/餐饮.md) | 633 | 219 | 262 | 3 | 29 | 339 | 21 |
+| [美业](模块/美业.md) | 94 | 7 | 32 | 0 | 12 | 50 | 11 |
 | [渠道对接](模块/渠道对接.md) | 110 | 69 | 72 | 3 | 0 | 35 | 0 |
 | [登录与身分](模块/登录与身分.md) | 46 | 6 | 28 | 15 | 0 | 3 | 14 |
 | [储值](模块/储值.md) | 230 | 100 | 119 | 0 | 7 | 104 | 0 |
@@ -72,13 +72,22 @@
 
 逐页逐接口见 [pocket页面.md](pocket页面.md)（数据版 [pocket页面.tsv](pocket页面.tsv)：页面编号、页面名、pocket 现调用 → 后端现路径 → 新路径）。pocket 侧怎么改交给 pocket 会话；节奏同 [10-pocket接口对照表](../design/数据库设计/n_base/10-pocket接口对照表.md)：后端新路径上线并在 166 冒烟后再交付，旧路径保留别名到 pocket 发版。
 
-### pocket 在调、后端没有的接口（1）
+### pocket 在调、后端没有的接口（10）
 
 后端补这些时直接按建议路径做（同一规则），pocket 也直接接新路径，不再经过旧路径。
 
 | 方法 | pocket 现调用 | 建议路径 | 编号参数 | 页面 |
 |---|---|---|---|---|
 | POST | `/biz/store-orders/offline-import` | `/biz/store-orders/offline-import` |  | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | no | B01 預約、B02 服務中、B03 服務單詳情、B04 簽到、B05 結帳、B10 美業門店、B13 服務項目、B14 編輯服務項目、B15 技師與房間、B16 停約、B18 業績與提成、B22 線上預約設定、B23 技師的今天、B24 現場開單、C07 查價與庫存、H05 收銀・掃碼、H05b 收銀・輸入金額 |
+| POST | `/biz/x/beauty/appointments/:no/:action` | `/biz/x/beauty/appointment` | no、action | B04 簽到 |
+| POST | `/biz/x/beauty/appointments/:no/changes` | `/biz/x/beauty/appointment/changes` | no | B04 簽到、B24 現場開單 |
+| POST | `/biz/x/beauty/appointments/:no/changes/previews` | `/biz/x/beauty/appointment/changes/previews` | no | B04 簽到、B24 現場開單 |
+| POST | `/biz/x/beauty/appointments/:no/work-orders` | `/biz/x/beauty/appointment/work-orders` | no | B04 簽到、B24 現場開單 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | sku | B01 預約、B02 服務中、B03 服務單詳情、B04 簽到、B05 結帳、B10 美業門店、B13 服務項目、B14 編輯服務項目、B15 技師與房間、B16 停約、B18 業績與提成、B22 線上預約設定、B23 技師的今天、B24 現場開單、C07 查價與庫存、H05 收銀・掃碼、H05b 收銀・輸入金額 |
+| GET | `/biz/x/beauty/work-orders/:no` | `/biz/x/beauty/work-order` | no | B05 結帳、H10 收款結果 |
+| GET | `/biz/x/beauty/work-orders/:no/bill` | `/biz/x/beauty/work-order/bill` | no | B05 結帳、H10 收款結果 |
+| POST | `/biz/x/beauty/work-orders/:no/service-submissions` | `/biz/x/beauty/work-order/service-submissions` | no | B05 結帳、H10 收款結果 |
 
 ## 仍撞名（要人工定）
 

@@ -40,7 +40,7 @@ import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-/** 美业路径不放编号（TDD-美业接口路径不放编号）：新路径从查询串 / body 取编号，与旧路径调同一服务。 */
+/** 美业路径不放编号（TDD-美业接口路径不放编号）：新路径从查询串 / body 取编号，旧的带编号路径已删除。 */
 class BeautyNoIdPathTest {
     private final AppointmentService appointments = mock(AppointmentService.class);
     private final WorkOrderService workOrders = mock(WorkOrderService.class);
@@ -131,14 +131,12 @@ class BeautyNoIdPathTest {
         verifyNoInteractions(appointments);
     }
 
-    @Test void legacy_paths_still_work() throws Exception {
-        perform(get("/biz/x/beauty/appointments/A1")).andExpect(status().isOk());
+    @Test void legacy_paths_are_gone() throws Exception {
+        perform(get("/biz/x/beauty/appointments/A1")).andExpect(status().isNotFound());
         perform(json("/biz/x/beauty/appointments/A1/cancellations", "{\"expectedRevision\":3,\"reason\":\"r\"}"))
-                .andExpect(status().isOk());
-        perform(get("/biz/x/beauty/operations/O1")).andExpect(status().isOk());
-        verify(appointments).getAppointment("E", "S", "U", "A1");
-        verify(appointments).cancelAppointment("E", "S", "U", "A1", new CancelAppointmentReq(3L, "r"), "K1");
-        verify(operationReads).getOperation("E", "S", "U", "O1");
+                .andExpect(status().isNotFound());
+        perform(get("/biz/x/beauty/operations/O1")).andExpect(status().isNotFound());
+        verifyNoInteractions(appointments, operationReads);
     }
 
     private static RequestBuilder json(String path, String body) {

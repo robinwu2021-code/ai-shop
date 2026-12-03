@@ -89,12 +89,12 @@ class PolicyDefinitionPersistenceIT {
     }
 
     @Test
-    void bindsRealMapperToPrimaryAndRollsBackAuditWrite() {
+    void bindsRealMapperToIndustryAndRollsBackAuditWrite() {
         required("entity.BtyStorePolicy");
         runner().run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBean("beautySqlSessionTemplate", SqlSessionTemplate.class).getSqlSessionFactory())
-                    .isSameAs(context.getBean(SqlSessionFactory.class));
+            assertThat(context.getBean("beautyIndustrySqlSessionTemplate", SqlSessionTemplate.class).getSqlSessionFactory())
+                    .isSameAs(context.getBean(ai.neargo.shop.common.config.ModuleDataSources.INDUSTRY_SQL_SESSION_FACTORY, SqlSessionFactory.class));
             var mapper = mapper(context, "StorePolicyMapper");
             var transaction = new TransactionTemplate(context.getBean(ai.neargo.shop.common.config.ModuleDataSources.INDUSTRY_TX_MANAGER, PlatformTransactionManager.class));
             assertThatThrownBy(() -> transaction.execute(status -> {

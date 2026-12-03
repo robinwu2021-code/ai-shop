@@ -1,4 +1,4 @@
--- 主库上美业仍在用的唯一一张表：预约操作（防重、操作状态、回执、恢复租约），随 TDD-美业域迁移新库 4-7、4-8 退役。
+-- 美业过渡的预约操作表（防重、操作状态、回执、恢复租约），归门店交易库（TDD-美业清理旧库链接与旧代码 AC2）；防重方案定后退役。
 -- 结构取自 .61 n_trade_v2 现结构（deploy/ume/v2-166-release/05-beauty-private-schema.sql，即原私有迁移 V1–V11 的结果）。
 CREATE TABLE `bty_appointment_operation` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '物理自增主键，不对外',

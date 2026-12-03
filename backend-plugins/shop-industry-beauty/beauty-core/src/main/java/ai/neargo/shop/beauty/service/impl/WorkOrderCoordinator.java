@@ -105,9 +105,6 @@ public final class WorkOrderCoordinator {
                 new OpenAppointmentWorkOrderReq(req.expectedRevision(), req.assignments(), req.startAt()), key,
                 "BAPI-054", fingerprint("BAPI-054", entity, store, req.appointmentNo(), req), req);
     }
-    public WorkOrderVO openUnassigned(String entity, String store, String actor, OpenWorkOrderReq req, String key) {
-        return open(entity, store, actor, req, key);
-    }
     private WorkOrderVO openUnassignedAuthorized(String entity, String store, String actor, OpenWorkOrderReq req,
             String key) {
         var originalMemberScope =

@@ -35,7 +35,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -45,8 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Public ingress derives scope and identity exclusively from the current authenticated context.
- * 路径不放编号（09-API设计 §0.6）：查询用 {@code appointmentNo} 查询串，写操作把它放进 JSON body；
- * {@code /appointments/{appointmentNo}/…} 旧路径留给 pocket 旧版与 ai-shop-bapp，两端切换后删。
+ * 路径不放编号（09-API设计 §0.6）：查询用 {@code appointmentNo} 查询串，写操作把它放进 JSON body。
  */
 @RestController("beautyBizAppointmentController")
 @Validated
@@ -142,60 +140,7 @@ public class BizAppointmentController {
         return openWorkOrder(req.getAppointmentNo(), req.getBody(), idempotencyKey, requestedStore);
     }
 
-    // ---- 旧路径（编号在路径里），弃用
-
-    @Deprecated
-    @GetMapping("/appointments/{appointmentNo}")
-    public AppointmentDetailVO legacyGetAppointment(@PathVariable("appointmentNo") String appointmentNo,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return getAppointment(appointmentNo, requestedStore);
-    }
-
-    @Deprecated
-    @PostMapping("/appointments/{appointmentNo}/changes/previews")
-    public AppointmentChangePreviewVO legacyPreviewAppointmentChange(
-            @PathVariable("appointmentNo") String appointmentNo,
-            @Valid @RequestBody PreviewAppointmentChangeReq req,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return previewChange(appointmentNo, req, requestedStore);
-    }
-
-    @Deprecated
-    @PostMapping("/appointments/{appointmentNo}/changes")
-    public AppointmentVO legacyChangeAppointment(@PathVariable("appointmentNo") String appointmentNo,
-            @Valid @RequestBody ChangeAppointmentReq req, @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return change(appointmentNo, req, idempotencyKey, requestedStore);
-    }
-
-    @Deprecated
-    @PostMapping("/appointments/{appointmentNo}/cancellations")
-    public CancellationVO legacyCancelAppointment(@PathVariable("appointmentNo") String appointmentNo,
-            @Valid @RequestBody CancelAppointmentReq req, @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return cancel(appointmentNo, req, idempotencyKey, requestedStore);
-    }
-
-    @Deprecated
-    @PostMapping("/appointments/{appointmentNo}/no-shows")
-    public NoShowVO legacyRecordNoShow(@PathVariable("appointmentNo") String appointmentNo,
-            @Valid @RequestBody RecordNoShowReq req, @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return noShow(appointmentNo, req, idempotencyKey, requestedStore);
-    }
-
-    @Deprecated
-    @PostMapping("/appointments/{appointmentNo}/work-orders")
-    public WorkOrderVO legacyOpenWorkOrderFromAppointment(
-            @PathVariable("appointmentNo") @NotBlank @Size(max = 32) String appointmentNo,
-            @Valid @RequestBody OpenAppointmentWorkOrderReq req,
-            @RequestHeader("Idempotency-Key") @Size(max = 128)
-                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return openWorkOrder(appointmentNo, req, idempotencyKey, requestedStore);
-    }
-
-    // ---- 新旧路径共用
+    // ---- 共用
 
     private AppointmentChangePreviewVO previewChange(String appointmentNo, PreviewAppointmentChangeReq req,
             String requestedStore) {

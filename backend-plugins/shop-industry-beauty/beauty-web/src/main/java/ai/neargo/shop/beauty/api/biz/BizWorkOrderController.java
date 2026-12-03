@@ -28,7 +28,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -117,48 +116,7 @@ public class BizWorkOrderController {
                 BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), workOrderNo);
     }
 
-    // ---- 旧路径（编号在路径里），弃用：pocket 旧版与 ai-shop-bapp 切换后删
-
-    @Deprecated
-    @GetMapping("/work-orders/{workOrderNo}")
-    public WorkOrderDetailVO legacyGetWorkOrder(
-            @PathVariable("workOrderNo") @NotBlank @Size(max = 32) String workOrderNo,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return getWorkOrder(workOrderNo, requestedStore);
-    }
-
-    @Deprecated
-    @PostMapping("/work-orders/{workOrderNo}/service-submissions")
-    public ServiceSubmissionVO legacySubmitServices(
-            @PathVariable("workOrderNo") @NotBlank @Size(max = 32) String workOrderNo,
-            @Valid @RequestBody SubmitServicesReq req,
-            @RequestHeader("Idempotency-Key") @Size(max = 128)
-                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return submit(workOrderNo, req, idempotencyKey, requestedStore);
-    }
-
-    @Deprecated
-    @PostMapping("/work-orders/{workOrderNo}/tasks/{taskNo}/preparations")
-    public ServiceTaskPreparationVO legacyPrepareTask(
-            @PathVariable("workOrderNo") @NotBlank @Size(max = 32) String workOrderNo,
-            @PathVariable("taskNo") @NotBlank @Size(max = 32) String taskNo,
-            @Valid @RequestBody PrepareServiceTaskReq req,
-            @RequestHeader("Idempotency-Key") @Size(max = 128)
-                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return prepare(workOrderNo, taskNo, req, idempotencyKey, requestedStore);
-    }
-
-    @Deprecated
-    @GetMapping("/work-orders/{workOrderNo}/bill")
-    public WorkOrderBillVO legacyGetBill(
-            @PathVariable("workOrderNo") @NotBlank @Size(max = 32) String workOrderNo,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        return getBill(workOrderNo, requestedStore);
-    }
-
-    // ---- 新旧路径共用
+    // ---- 共用
 
     private ServiceSubmissionVO submit(String workOrderNo, SubmitServicesReq req, String key, String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);

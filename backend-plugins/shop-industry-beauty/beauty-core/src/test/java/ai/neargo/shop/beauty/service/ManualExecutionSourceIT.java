@@ -143,7 +143,7 @@ public class ManualExecutionSourceIT {
         source.setUser("root"); source.setPassword(password());
         // 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）：本用例所有句柄同库，按各库设计脚本建主库的预约操作与行业表
         try (var connection = source.getConnection(); var statement = connection.createStatement()) {
-            for (String script : java.util.List.of("db/main/V1__beauty_appointment_operation.sql",
+            for (String script : java.util.List.of("db/n_trade/V2__beauty_appointment_operation.sql",
                     "db/n_industry/V1__industry_design.sql", "db/n_industry/V2__beauty_supplement.sql"))
                 for (String ddl : BeautyIndustryDatabaseIT.statements(script))
                     statement.execute(ddl);

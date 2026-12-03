@@ -15,10 +15,8 @@ import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.Test;
-import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 
@@ -36,7 +34,7 @@ class BeautyWriteGuardHostWiringTest {
         var factory = mock(SqlSessionFactory.class);
         when(factory.getConfiguration()).thenReturn(configuration);
         return new ApplicationContextRunner()
-                .withUserConfiguration(BeautyWriteGuardConfiguration.class, Template.class)
+                .withUserConfiguration(BeautyWriteGuardConfiguration.class)
                 .withBean("sqlSessionFactory", SqlSessionFactory.class, () -> factory)
                 .withBean(
                         "transactionManager",
@@ -61,11 +59,4 @@ class BeautyWriteGuardHostWiringTest {
     @MapperScan(basePackages = "ai.neargo.shop.idem", markerInterface = BaseMapper.class,
             sqlSessionFactoryRef = "sqlSessionFactory")
     static class HostScanner { }
-    @Configuration(proxyBeanMethods = false)
-    static class Template {
-        @Bean
-        SqlSessionTemplate beautySqlSessionTemplate(SqlSessionFactory factory) {
-            return new SqlSessionTemplate(factory);
-        }
-    }
 }

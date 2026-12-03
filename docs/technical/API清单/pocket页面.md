@@ -12,9 +12,9 @@
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 
 ## B02 服務中（11 个接口，5 处要动）
 
@@ -28,9 +28,9 @@
 | GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 
 ## B03 服務單詳情（11 个接口，5 处要动）
 
@@ -44,11 +44,11 @@
 | GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 
-## B04 簽到（15 个接口，10 处要动）
+## B04 簽到（12 个接口，7 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -56,16 +56,13 @@
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
-| POST | `/biz/x/beauty/appointments/:no/:action` | `/biz/x/beauty/appointment/cancellations` | appointmentNo | 美业 | 是·后端已上线 |
-| POST | `/biz/x/beauty/appointments/:no/:action` | `/biz/x/beauty/appointment/changes` | appointmentNo | 美业 | 是·后端已上线 |
-| POST | `/biz/x/beauty/appointments/:no/:action` | `/biz/x/beauty/appointment/no-shows` | appointmentNo | 美业 | 是·后端已上线 |
-| POST | `/biz/x/beauty/appointments/:no/:action` | `/biz/x/beauty/appointment/work-orders` | appointmentNo | 美业 | 是·后端已上线 |
-| POST | `/biz/x/beauty/appointments/:no/changes` | `/biz/x/beauty/appointment/changes` | appointmentNo | 美业 | 是·后端已上线 |
-| POST | `/biz/x/beauty/appointments/:no/changes/previews` | `/biz/x/beauty/appointment/changes/previews` | appointmentNo | 美业 | 是·后端已上线 |
-| POST | `/biz/x/beauty/appointments/:no/work-orders` | `/biz/x/beauty/appointment/work-orders` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
+| POST | `/biz/x/beauty/appointments/:no/:action` | `/biz/x/beauty/appointment（建议）` | no、action | 美业 | 后端缺 |
+| POST | `/biz/x/beauty/appointments/:no/changes` | `/biz/x/beauty/appointment/changes（建议）` | no | 美业 | 后端缺 |
+| POST | `/biz/x/beauty/appointments/:no/changes/previews` | `/biz/x/beauty/appointment/changes/previews（建议）` | no | 美业 | 后端缺 |
+| POST | `/biz/x/beauty/appointments/:no/work-orders` | `/biz/x/beauty/appointment/work-orders（建议）` | no | 美业 | 后端缺 |
 | POST | `/biz/x/beauty/arrivals` | `/biz/x/beauty/arrivals` |  | 美业 | 否 |
 
 ## B05 結帳（14 个接口，8 处要动）
@@ -79,13 +76,13 @@
 | GET | `/biz/stores/:storeNo/context` | `/biz/store/context` | storeNo | 门店 | 是·后端已上线 |
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
-| GET | `/biz/x/beauty/work-orders/:no` | `/biz/x/beauty/work-order` | workOrderNo | 美业 | 是·后端已上线 |
-| GET | `/biz/x/beauty/work-orders/:no/bill` | `/biz/x/beauty/work-order/bill` | workOrderNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
+| GET | `/biz/x/beauty/work-orders/:no` | `/biz/x/beauty/work-order（建议）` | no | 美业 | 后端缺 |
+| GET | `/biz/x/beauty/work-orders/:no/bill` | `/biz/x/beauty/work-order/bill（建议）` | no | 美业 | 后端缺 |
 | POST | `/biz/checkout/:op/offline-receipts` | `/biz/checkout/offline-receipts` | operationNo | 收款支付 | 是·后端已上线 |
-| POST | `/biz/x/beauty/work-orders/:no/service-submissions` | `/biz/x/beauty/work-order/service-submissions` | workOrderNo | 美业 | 是·后端已上线 |
+| POST | `/biz/x/beauty/work-orders/:no/service-submissions` | `/biz/x/beauty/work-order/service-submissions（建议）` | no | 美业 | 后端缺 |
 
 ## B10 美業門店（7 个接口，2 处要动）
 
@@ -94,9 +91,9 @@
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/store-policies` | `/biz/x/beauty/store-policies` |  | 美业 | 否 |
 
 ## B13 服務項目（6 个接口，2 处要动）
@@ -106,9 +103,9 @@
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 
 ## B14 編輯服務項目（6 个接口，2 处要动）
 
@@ -117,9 +114,9 @@
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 
 ## B15 技師與房間（9 个接口，3 处要动）
 
@@ -128,9 +125,9 @@
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 | POST | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | POST | `/biz/personnel/:no/status-changes` | `/biz/personnel/status-changes` | personnelNo | 预约与排班 | 是·后端已上线 |
 | POST | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
@@ -142,9 +139,9 @@
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 
 ## B17 排班（3 个接口）
 
@@ -161,10 +158,10 @@
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/reports/scheduling` | `/biz/x/beauty/reports/scheduling` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 
 ## B21 顧客檔案（1 个接口，1 处要动）
 
@@ -179,9 +176,9 @@
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/store-policies` | `/biz/x/beauty/store-policies` |  | 美业 | 否 |
 | POST | `/biz/x/beauty/store-policies/versions` | `/biz/x/beauty/store-policies/versions` |  | 美业 | 否 |
 
@@ -193,11 +190,11 @@
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 
-## B24 現場開單（15 个接口，5 处要动）
+## B24 現場開單（16 个接口，5 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -205,17 +202,18 @@
 | GET | `/biz/personnel` | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/resources` | `/biz/resources` |  | 预约与排班 | 否 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
 | POST | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/appointments/:no/changes` | `/biz/x/beauty/appointment/changes` | appointmentNo | 美业 | 是·后端已上线 |
-| POST | `/biz/x/beauty/appointments/:no/changes/previews` | `/biz/x/beauty/appointment/changes/previews` | appointmentNo | 美业 | 是·后端已上线 |
-| POST | `/biz/x/beauty/appointments/:no/work-orders` | `/biz/x/beauty/appointment/work-orders` | appointmentNo | 美业 | 是·后端已上线 |
+| POST | `/biz/x/beauty/appointments/:no/changes` | `/biz/x/beauty/appointment/changes（建议）` | no | 美业 | 后端缺 |
+| POST | `/biz/x/beauty/appointments/:no/changes/previews` | `/biz/x/beauty/appointment/changes/previews（建议）` | no | 美业 | 后端缺 |
+| POST | `/biz/x/beauty/appointments/:no/work-orders` | `/biz/x/beauty/appointment/work-orders（建议）` | no | 美业 | 后端缺 |
 | POST | `/biz/x/beauty/appointments/previews` | `/biz/x/beauty/appointments/previews` |  | 美业 | 否 |
 | POST | `/biz/x/beauty/arrivals` | `/biz/x/beauty/arrivals` |  | 美业 | 否 |
 | POST | `/biz/x/beauty/availability/queries` | `/biz/x/beauty/availability/queries` |  | 美业 | 否 |
 | POST | `/biz/x/beauty/guest-registrations` | `/biz/x/beauty/guest-registrations` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/walk-ins` | `/biz/x/beauty/walk-ins` |  | 美业 | 否 |
 
 ## C02 整單優惠（4 个接口，2 处要动）
 
@@ -235,7 +233,7 @@
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
-## C07 查價與庫存（12 个接口，5 处要动）
+## C07 查價與庫存（21 个接口，14 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -247,9 +245,18 @@
 | GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
 ## E02 點鈔對帳（2 个接口）
@@ -272,6 +279,249 @@
 |---|---|---|---|---|---|
 | GET | `/biz/payment/offline-records` | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | `/biz/payment/orders` |  | 收款支付 | 否 |
+
+## F01 點餐（17 个接口，17 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/policy` | `/biz/x/food/store/policy` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+| POST | `/biz/x/food/reservations/:reservationNo:arrive` | `/biz/x/food/reservation/arrive` | reservationNo | 餐饮 | 是 |
+| POST | `/biz/x/food/reservations/:reservationNo:arrive` | `/biz/x/food/reservation/cancel` | reservationNo | 餐饮 | 是 |
+| POST | `/biz/x/food/reservations/:reservationNo:arrive` | `/biz/x/food/reservation/change` | reservationNo | 餐饮 | 是 |
+| POST | `/biz/x/food/reservations/:reservationNo:no-show` | `/biz/x/food/reservation/no-show` | reservationNo | 餐饮 | 是 |
+| POST | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+
+## F02 桌台點餐（16 个接口，16 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+| POST | `/biz/x/food/checks/:checkNo:clear` | `/biz/x/food/check/clear` | checkNo | 餐饮 | 是 |
+| POST | `/biz/x/food/checks/:checkNo:clear` | `/biz/x/food/check/transfer` | checkNo | 餐饮 | 是 |
+| POST | `/biz/x/food/checks/:checkNo:transfer` | `/biz/x/food/check/clear` | checkNo | 餐饮 | 是 |
+| POST | `/biz/x/food/checks/:checkNo:transfer` | `/biz/x/food/check/transfer` | checkNo | 餐饮 | 是 |
+| PUT | `/biz/x/food/checks/:checkNo/seats` | `/biz/x/food/check/seats` | checkNo | 餐饮 | 是 |
+
+## F04 點菜（11 个接口，11 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+
+## F07 外送單（11 个接口，11 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+
+## F10 餐飲門店（11 个接口，11 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+
+## F11 菜單（11 个接口，11 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+
+## F12 編輯菜品（12 个接口，12 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+| POST | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+
+## F13 沽清（12 个接口，12 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+| POST | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+
+## F14 桌台設定（12 个接口，12 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+| POST | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+
+## F15 出品看板（11 个接口，11 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+
+## F16 外送平台（11 个接口，11 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+
+## F17 預訂（15 个接口，15 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+| POST | `/biz/x/food/reservations/:reservationNo:arrive` | `/biz/x/food/reservation/arrive` | reservationNo | 餐饮 | 是 |
+| POST | `/biz/x/food/reservations/:reservationNo:arrive` | `/biz/x/food/reservation/cancel` | reservationNo | 餐饮 | 是 |
+| POST | `/biz/x/food/reservations/:reservationNo:arrive` | `/biz/x/food/reservation/change` | reservationNo | 餐饮 | 是 |
+| POST | `/biz/x/food/reservations/:reservationNo:no-show` | `/biz/x/food/reservation/no-show` | reservationNo | 餐饮 | 是 |
+
+## F18 新增預訂（12 个接口，12 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
+| POST | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+
+## F19 分開付（11 个接口，11 处要动）
+
+| 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|
+| GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
+| POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
 ## H00a 啟動與版本檢查（5 个接口，2 处要动）
 
@@ -439,7 +689,7 @@
 | GET | `/biz/stores/mine` | `/biz/stores/mine` |  | 门店 | 否 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
-## H05 收銀・掃碼（14 个接口，5 处要动）
+## H05 收銀・掃碼（23 个接口，14 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -453,12 +703,21 @@
 | GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
-## H05b 收銀・輸入金額（14 个接口，5 处要动）
+## H05b 收銀・輸入金額（23 个接口，14 处要动）
 
 | 方法 | pocket 现调用 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|
@@ -472,9 +731,18 @@
 | GET | `/biz/store/:storeNo/categories` | `/biz/store/categories` | storeNo | 规格与类目 | 是·后端已上线 |
 | GET | `/biz/stores/:storeNo/entitlements` | `/biz/store/entitlements` | storeNo | 权益与卡 | 是·后端已上线 |
 | GET | `/biz/x/beauty/appointments` | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment` | appointmentNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/appointments/:no` | `/biz/x/beauty/appointment（建议）` | no | 美业 | 后端缺 |
 | GET | `/biz/x/beauty/service-definitions` | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service` | skuNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/services/:sku` | `/biz/x/beauty/service（建议）` | sku | 美业 | 后端缺 |
+| GET | `/biz/x/food/checks/:checkNo` | `/biz/x/food/check` | checkNo | 餐饮 | 是 |
+| GET | `/biz/x/food/reservations/:reservationNo` | `/biz/x/food/reservation` | reservationNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/catalog` | `/biz/x/food/store/catalog` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/checks` | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/reservations` | `/biz/x/food/store/reservations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/sales-restrictions` | `/biz/x/food/store/sales-restrictions` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/stations` | `/biz/x/food/store/stations` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/table-areas` | `/biz/x/food/store/table-areas` | storeNo | 餐饮 | 是 |
+| GET | `/biz/x/food/stores/:storeNo/tables` | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是 |
 | POST | `/biz/stores/:storeNo/end-sessions` | `/biz/store/end-sessions` | storeNo | 门店 | 是·后端已上线 |
 
 ## H08b 顯示收款碼（6 个接口，3 处要动）
@@ -526,15 +794,15 @@
 | GET | `/biz/invoice-setup/store-settings` | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 | GET | `/biz/invoices` | `/biz/invoices` |  | 发票 | 否 |
 | GET | `/biz/invoices/:no` | `/biz/invoice` | invoiceNo | 发票 | 是·后端已上线 |
-| GET | `/biz/x/beauty/work-orders/:no` | `/biz/x/beauty/work-order` | workOrderNo | 美业 | 是·后端已上线 |
-| GET | `/biz/x/beauty/work-orders/:no/bill` | `/biz/x/beauty/work-order/bill` | workOrderNo | 美业 | 是·后端已上线 |
+| GET | `/biz/x/beauty/work-orders/:no` | `/biz/x/beauty/work-order（建议）` | no | 美业 | 后端缺 |
+| GET | `/biz/x/beauty/work-orders/:no/bill` | `/biz/x/beauty/work-order/bill（建议）` | no | 美业 | 后端缺 |
 | POST | `/biz/checkout/:op/offline-receipts` | `/biz/checkout/offline-receipts` | operationNo | 收款支付 | 是·后端已上线 |
 | POST | `/biz/invoice-applications` | `/biz/invoice-applications` |  | 发票 | 否 |
 | POST | `/biz/invoice-applications/:no/issuances` | `/biz/invoice-application/issuances` | applicationNo | 发票 | 是·后端已上线 |
 | POST | `/biz/invoices` | `/biz/invoices` |  | 发票 | 否 |
 | POST | `/biz/invoices/:no/provider-checks` | `/biz/invoice/provider-checks` | invoiceNo | 发票 | 是·后端已上线 |
 | POST | `/biz/print/requests` | `/biz/print/requests` |  | 打印与设备 | 否 |
-| POST | `/biz/x/beauty/work-orders/:no/service-submissions` | `/biz/x/beauty/work-order/service-submissions` | workOrderNo | 美业 | 是·后端已上线 |
+| POST | `/biz/x/beauty/work-orders/:no/service-submissions` | `/biz/x/beauty/work-order/service-submissions（建议）` | no | 美业 | 后端缺 |
 
 ## H11 訂單列表（5 个接口，4 处要动）
 

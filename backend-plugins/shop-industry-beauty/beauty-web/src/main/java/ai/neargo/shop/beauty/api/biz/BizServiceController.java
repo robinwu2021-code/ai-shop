@@ -21,7 +21,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -55,13 +54,4 @@ public class BizServiceController {
         return services.getObject().getService(entity, store, SecurityUtils.currentUserNo(), skuNo, query);
     }
 
-    /** 旧路径（编号在路径里），弃用：pocket 旧版与 ai-shop-bapp 切换后删。 */
-    @Deprecated
-    @GetMapping("/biz/x/beauty/services/{skuNo}")
-    @PreAuthorize("@perm.canBiz('biz:store')")
-    public ServiceDetailVO legacyGetService(@PathVariable("skuNo") String skuNo,
-            @Valid @ModelAttribute ServiceDetailQuery query,
-            @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
-        return getService(skuNo, query, requestedStore);
-    }
 }

@@ -16,9 +16,6 @@ public interface ServiceTaskExecutionService {
     /** Persist the authentic original before quantity-owner IO; preparation is never actual service start. */
     ExecutionPreparation prepareTask(FreezeStart request);
 
-    /** Reconcile one existing original under current SELF without creating a replacement intent. */
-    ExecutionPreparation queryTask(StartIntentLookup request);
-
     /** Source SPI delegates through the application contract, retaining separate HUMAN/ORIGINAL purposes. */
     StartIntent freeze(FreezeStart request);
     StartIntent inspect(StartIntentLookup request);

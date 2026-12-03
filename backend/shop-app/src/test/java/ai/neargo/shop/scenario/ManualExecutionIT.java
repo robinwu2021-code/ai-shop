@@ -109,7 +109,7 @@ class ManualExecutionIT extends ManualSourceHostFixture {
         assertThat(current.admissionState()).isEqualTo("SUSPENDED");
         assertThat(executions.queryOriginal(new ExecutionLookup(grant.binding())).state())
                 .isEqualTo(GrantState.SUSPEND_REQUESTED);
-        successful(http("GET", "/biz/x/beauty/work-orders/" + flow.original().workOrder() + "/bill",
+        successful(http("GET", "/biz/x/beauty/work-order/bill?workOrderNo=" + flow.original().workOrder(),
                 null, null, false));
         executionOwner.recoverPending(100);
         var suspended = executions.queryOriginal(new ExecutionLookup(grant.binding()));

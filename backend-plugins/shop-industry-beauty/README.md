@@ -142,7 +142,7 @@ DST缺失/重复端点影响请求时拒绝，不猜测偏移；数据库规范�
 ## BM-01门店政策、项目定义与共用销售目录
 
 公共入口为GET `/mp/x/beauty/stores/{storeNo}`、GET `/mp/x/beauty/services/{skuNo}?storeNo=...`；
-受权商家详情为GET `/biz/x/beauty/services/{skuNo}?storeNo=...`。
+受权商家详情为GET `/biz/x/beauty/service?skuNo=...&storeNo=...`。
 目录维护由商品域拥有：GET `/biz/store-sales-catalog`及POST `/biz/store-sales-catalog/versions`，
 使用当前授权门店与`biz:goods`，发布要求`Idempotency-Key`和`expectedRevision`。
 新表来自平台V536；美业私有V1不变。共用目录只冻结分组/陈列/时段，不维护价格、货架、库存或人员容量。

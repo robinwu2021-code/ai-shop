@@ -10,8 +10,6 @@ spring:
     url: ${BEAUTY_DB_URL:}
     username: ${BEAUTY_DB_USER:}
     password: ${BEAUTY_DB_PASSWORD:}
-  flyway:
-    enabled: false
 shop:
   beauty:
     enabled: ${SHOP_BEAUTY_ENABLED:false}

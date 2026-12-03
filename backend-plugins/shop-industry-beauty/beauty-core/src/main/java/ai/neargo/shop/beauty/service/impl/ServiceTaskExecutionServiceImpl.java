@@ -536,29 +536,6 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
         return apply(claimed, grant, current.identity().actorNo());
     }
 
-    @Override
-    public ExecutionPreparation queryTask(StartIntentLookup request) {
-        DelegatedIdentityContext.outside();
-        schema.requireAvailable();
-        var current = access.requireSelf(request.binding().scope());
-        authorizeTask(request.binding(), current);
-        var claimed = claim(new StartIntentLookup(request.binding()), current.identity().actorNo());
-        if (claimed == null)
-            return new ExecutionPreparation(request.binding(), null, "SOURCE_SUSPENDED");
-        var provider = owner.getIfAvailable();
-        if (provider == null)
-            return new ExecutionPreparation(
-                    request.binding(), null, "RESOURCE_EXECUTION_UNAVAILABLE");
-        Grant grant;
-        try { grant = provider.query(new ExecutionLookup(request.binding())); }
-        catch (RuntimeException unavailable) {
-            return new ExecutionPreparation(
-                    request.binding(), null, "RESOURCE_EXECUTION_UNAVAILABLE");
-        }
-        access.requireSame(request.binding().scope(), current);
-        return apply(claimed, grant, current.identity().actorNo());
-    }
-
     /** Source SPI entry: no Core IO occurs before or within this short primary transaction. */
     @Override
     public StartIntent freeze(FreezeStart request) {

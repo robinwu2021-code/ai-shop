@@ -114,27 +114,27 @@ class BeautySchemaMigrationIT {
     }
 
     /**
-     * 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）。{@code migrate}：按各库的设计脚本建表——主库只有预约操作
-     * （{@code db/main}），交易表按 {@code db/n_trade}，行业表按 {@code db/n_industry}；{@code validate}：跑启动时的
-     * {@link ai.neargo.shop.beauty.config.BeautySchemaCheck}（测试里交易句柄与主库同库）。
+     * 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）。{@code migrate}：按各库的设计脚本建表——交易表与过渡的预约操作
+     * 按 {@code db/n_trade}，行业表按 {@code db/n_industry}；{@code validate}：跑启动时的
+     * {@link ai.neargo.shop.beauty.config.BeautySchemaCheck}（测试里交易句柄未单独绑定，与主库同库）。
      */
     void initialize(String mode) {
         if ("migrate".equals(mode)) {
-            primaryTables();
+            operationTable();
             if (industrySource == null) industrySharedTables();
             else industryDatabase();
             tradeTables();
         } else {
-            ai.neargo.shop.beauty.config.BeautySchemaCheck.verify(source, source, industryHandle());
+            ai.neargo.shop.beauty.config.BeautySchemaCheck.verify(source, industryHandle());
         }
     }
 
-    /** 主库：美业仍在用的预约操作表（已建过就跳过）。 */
-    void primaryTables() {
+    /** 交易库：过渡的预约操作表（TDD-美业清理旧库链接与旧代码 AC2；已建过就跳过）。 */
+    void operationTable() {
         try {
             if (count("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() "
                     + "AND table_name='bty_appointment_operation'") > 0) return;
-            for (String statement : BeautyIndustryDatabaseIT.statements("db/main/V1__beauty_appointment_operation.sql"))
+            for (String statement : BeautyIndustryDatabaseIT.statements("db/n_trade/V2__beauty_appointment_operation.sql"))
                 execute(statement);
         } catch (java.io.IOException | SQLException ex) {
             throw new AssertionError(ex);
@@ -219,7 +219,7 @@ class BeautySchemaMigrationIT {
     }
 
     @Test
-    void designTablesPassTheStartupCheckAndPrimaryHoldsOnlyTheOperationTable() throws SQLException {
+    void designTablesPassTheStartupCheckAndOnlyTheOperationTableIsBeautyOnTrade() throws SQLException {
         initialize("migrate");
         initialize("validate");
         initialize("migrate");
@@ -240,8 +240,9 @@ class BeautySchemaMigrationIT {
     }
 
     @Test
-    void missingOperationTableOnPrimaryOnlyWarns() throws SQLException {
-        // 预约操作表属防重，用户 11-29 定暂缓：主库没有它时照常启动（新约、改约、取消在写入时失败），交易、行业句柄仍严格核对
+    void missingOperationTableOnTradeOnlyWarns() throws SQLException {
+        // 预约操作表归交易库（TDD-美业清理旧库链接与旧代码 AC2），仍属防重、用户 11-29 定暂缓：
+        // 交易库没有它时照常启动（新约、改约、取消在写入时失败），交易设计表与行业句柄仍严格核对
         initialize("migrate");
         execute("DROP TABLE bty_appointment_operation");
         assertDoesNotThrow(() -> initialize("validate"));

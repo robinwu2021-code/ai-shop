@@ -45,7 +45,7 @@ class ManualSourceBillIT extends ManualSourceHostFixture {
                 successful(
                         http(
                                 "GET",
-                                "/biz/x/beauty/work-orders/" + work + "/bill",
+                                "/biz/x/beauty/work-order/bill?workOrderNo=" + work,
                                 null,
                                 null,
                                 false));
@@ -101,7 +101,7 @@ class ManualSourceBillIT extends ManualSourceHostFixture {
                 successful(
                         http(
                                 "GET",
-                                "/biz/x/beauty/work-orders/" + work + "/bill",
+                                "/biz/x/beauty/work-order/bill?workOrderNo=" + work,
                                 null,
                                 null,
                                 false));
@@ -171,7 +171,7 @@ class ManualSourceBillIT extends ManualSourceHostFixture {
                 successful(
                         http(
                                 "POST",
-                                "/biz/x/beauty/work-orders/" + work + "/service-submissions",
+                                "/biz/x/beauty/work-order/service-submissions",
                                 request,
                                 "funded-" + sku,
                                 false));
@@ -227,7 +227,7 @@ class ManualSourceBillIT extends ManualSourceHostFixture {
                 successful(
                         http(
                                 "GET",
-                                "/biz/x/beauty/work-orders/" + work + "/bill",
+                                "/biz/x/beauty/work-order/bill?workOrderNo=" + work,
                                 null,
                                 null,
                                 false));

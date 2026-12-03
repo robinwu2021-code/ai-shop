@@ -84,14 +84,14 @@ class BeautyPublicCatalogControllerTest {
                     .addFilters(context.getBean(FilterChainProxy.class)).build();
             String token = context.getBean(MemoryTokenStore.class).issue(
                     TokenStore.SessionData.of(LoginUser.merchant("staff", "staff")));
-            mvc.perform(get("/biz/x/beauty/services/SKU").param("storeNo", "A")
+            mvc.perform(get("/biz/x/beauty/service").param("skuNo", "SKU").param("storeNo", "A")
                     .header("Authorization", "Bearer " + token).header("X-Actor-No", "spoof"))
                     .andExpect(status().isOk());
             assertThat(last).contains("getService", "E", "A", "staff").doesNotContain("spoof");
-            mvc.perform(get("/biz/x/beauty/services/SKU").param("storeNo", "A")
+            mvc.perform(get("/biz/x/beauty/service").param("skuNo", "SKU").param("storeNo", "A")
                     .header("Authorization", "Bearer " + token).header("X-Store-No", "FOREIGN"))
                     .andExpect(status().isForbidden());
-            mvc.perform(get("/biz/x/beauty/services/SKU").param("storeNo", "A"))
+            mvc.perform(get("/biz/x/beauty/service").param("skuNo", "SKU").param("storeNo", "A"))
                     .andExpect(status().isUnauthorized());
         });
     }

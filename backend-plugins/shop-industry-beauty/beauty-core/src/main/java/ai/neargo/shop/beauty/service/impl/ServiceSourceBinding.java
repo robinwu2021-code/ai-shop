@@ -65,10 +65,6 @@ public final class ServiceSourceBinding {
         executionFences.beforeScopeMutationLocked(entity, store, order);
     }
 
-    public void requireTaskMutableLocked(String entity, String store, String task) {
-        executionFences.requireTaskMutableLocked(entity, store, task);
-    }
-
     public record Result(BtyServiceSubmission submission, String reason) {}
 
     /**

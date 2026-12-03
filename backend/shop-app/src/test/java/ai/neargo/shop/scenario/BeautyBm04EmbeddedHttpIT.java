@@ -94,7 +94,7 @@ class BeautyBm04EmbeddedHttpIT {
             denied("consumer", "/biz/x/beauty/guest-registrations", key(), body, store);
             denied("merchant", "/biz/x/beauty/guest-registrations", key(), body, "foreign-store");
             var root = openGuest(merchant);
-            String path = "/biz/x/beauty/work-orders/" + root.path("workOrderNo").asString();
+            String path = "/biz/x/beauty/work-order?workOrderNo=" + root.path("workOrderNo").asString();
             get("staff", path);
             sql(
                     false,
@@ -207,11 +207,11 @@ class BeautyBm04EmbeddedHttpIT {
                 root =
                         post(
                                 "merchant",
-                                "/biz/x/beauty/appointments/"
-                                        + appointment.path("appointmentNo").asString()
-                                        + "/work-orders",
+                                "/biz/x/beauty/appointment/work-orders",
                                 key(),
                                 Map.of(
+                                        "appointmentNo",
+                                        appointment.path("appointmentNo").asString(),
                                         "expectedRevision",
                                         arrival.path("revision").asLong(),
                                         "assignments",
@@ -221,11 +221,11 @@ class BeautyBm04EmbeddedHttpIT {
             String reference = reference("consumer");
             post(
                     "merchant",
-                    "/biz/x/beauty/guest-registrations/"
-                            + registered.path("guestNo").asString()
-                            + "/claims",
+                    "/biz/x/beauty/guest-registration/claims",
                     key(),
                     Map.of(
+                            "guestNo",
+                            registered.path("guestNo").asString(),
                             "verifiedIdentity",
                             reference,
                             "claimToken",
@@ -234,6 +234,8 @@ class BeautyBm04EmbeddedHttpIT {
             denied("otherConsumer", "/mp/x/beauty/work-orders/" + number, null, null, store);
             Object submit =
                     Map.of(
+                            "workOrderNo",
+                            number,
                             "expectedRevision",
                             0,
                             "expectedScopeRevision",
@@ -262,29 +264,30 @@ class BeautyBm04EmbeddedHttpIT {
                                     "lines",
                                     List.of()));
             String submitKey = key(),
-                    submitPath = "/biz/x/beauty/work-orders/" + number + "/service-submissions";
+                    submitPath = "/biz/x/beauty/work-order/service-submissions";
             if (loseResponses) {
                 fault("platform", "/internal/trade/checkout/bound/prepare");
             }
             var submitted = post("merchant", submitPath, submitKey, submit);
             String submission = submitted.path("submissionNo").asString();
             assertThat(submission).isNotBlank();
-            String recoveryPath = "/biz/x/beauty/operations/" + submission + "/recoveries";
+            String recoveryPath = "/biz/x/beauty/operation/recoveries";
+            Object recoveryBody = Map.of("operationNo", submission);
             if (loseResponses) {
                 assertDropped("platform", "/internal/trade/checkout/bound/prepare");
                 fault("beauty", "/internal/beauty/reception/recoverOperation");
-                denied("merchant", recoveryPath, null, Map.of(), store);
+                denied("merchant", recoveryPath, null, recoveryBody, store);
                 assertDropped("beauty", "/internal/beauty/reception/recoverOperation");
             }
-            post(loseResponses ? "manager" : "merchant", recoveryPath, null, Map.of());
-            var observed = get("merchant", "/biz/x/beauty/service-submissions/" + submission);
+            post(loseResponses ? "manager" : "merchant", recoveryPath, null, recoveryBody);
+            var observed = get("merchant", "/biz/x/beauty/service-submission?submissionNo=" + submission);
             var quote = observed.path("quote");
             assertThat(quote.isObject()).isTrue();
             String operation = quote.path("operation").path("operationNo").asString();
             String checkout = "/mp/checkout/" + operation;
             Map<String, Object> confirmationBody = confirmationBody(quote);
             assertMalformedConfirmationRejected(checkout);
-            String merchantResource = "/biz/x/beauty/work-orders/" + number;
+            String merchantResource = "/biz/x/beauty/work-order?workOrderNo=" + number;
             assertThat(get("merchant", merchantResource).path("workOrderNo").asString())
                     .as("same merchant session is valid before wrong-realm request")
                     .isEqualTo(number);
@@ -316,11 +319,11 @@ class BeautyBm04EmbeddedHttpIT {
             command("host", "PAY_PAID", payment.path("outTradeNo").asString());
             var paid = post("consumer", checkout + "/payments/lookup", paymentKey, Map.of());
             assertThat(paid.path("phase").asString()).isEqualTo("SUCCEEDED");
-            post("merchant", recoveryPath, null, Map.of());
-            var bound = get("merchant", "/biz/x/beauty/service-submissions/" + submission);
+            post("merchant", recoveryPath, null, recoveryBody);
+            var bound = get("merchant", "/biz/x/beauty/service-submission?submissionNo=" + submission);
             assertThat(bound.path("status").asString()).isEqualTo("BOUND");
             assertThat(bound.path("checkoutOperationNo").asString()).isEqualTo(operation);
-            var bill = get("merchant", "/biz/x/beauty/work-orders/" + number + "/bill");
+            var bill = get("merchant", "/biz/x/beauty/work-order/bill?workOrderNo=" + number);
             assertThat(bill.path("sources").get(0).path("receivedMinor").asLong()).isEqualTo(101);
             String paymentStatus =
                     scalar(
@@ -333,7 +336,7 @@ class BeautyBm04EmbeddedHttpIT {
                     paid.path("paymentNo").asString());
             try {
                 var unknown =
-                        get("merchant", "/biz/x/beauty/work-orders/" + number + "/bill")
+                        get("merchant", "/biz/x/beauty/work-order/bill?workOrderNo=" + number)
                                 .path("sources")
                                 .get(0);
                 assertThat(unknown.path("observation").path("state").asString())
@@ -363,7 +366,7 @@ class BeautyBm04EmbeddedHttpIT {
                                     submission))
                     .isEqualTo(1);
             assertThat(
-                            get("merchant", "/biz/x/beauty/work-orders/" + number)
+                            get("merchant", "/biz/x/beauty/work-order?workOrderNo=" + number)
                                     .path("tasks")
                                     .get(0)
                                     .path("canStart")
@@ -375,17 +378,17 @@ class BeautyBm04EmbeddedHttpIT {
                                         .path("submissionNo")
                                         .asString())
                         .isEqualTo(submission);
-                denied("consumer", "/biz/x/beauty/work-orders/" + number, null, null, store);
-                get("manager", "/biz/x/beauty/work-orders/" + number);
+                denied("consumer", "/biz/x/beauty/work-order?workOrderNo=" + number, null, null, store);
+                get("manager", "/biz/x/beauty/work-order?workOrderNo=" + number);
                 get("consumer", "/mp/x/beauty/work-orders/" + number);
             }
             assertThat(
-                            get("merchant", "/biz/x/beauty/traces/" + number)
+                            get("merchant", "/biz/x/beauty/trace?businessNo=" + number)
                                     .path("workOrderNo")
                                     .asString())
                     .isEqualTo(number);
             assertThat(
-                            get("merchant", "/biz/x/beauty/operations/" + submission)
+                            get("merchant", "/biz/x/beauty/operation?operationNo=" + submission)
                                     .path("operationNo")
                                     .asString())
                     .isEqualTo(submission);

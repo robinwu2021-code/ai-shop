@@ -71,8 +71,10 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
                 successful(
                         http(
                                 "POST",
-                                "/biz/x/beauty/work-orders/" + work + "/service-submissions",
+                                "/biz/x/beauty/work-order/service-submissions",
                                 Map.of(
+                                        "workOrderNo",
+                                        work,
                                         "expectedRevision",
                                         root.get("version"),
                                         "expectedScopeRevision",
@@ -118,8 +120,15 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
                         "SELECT version FROM bty_service_submission WHERE submission_no=?",
                         Long.class,
                         number);
-        var request = Map.of("expectedRevision", revision, "reason", "inspect original source");
-        String path = "/biz/x/beauty/service-submissions/" + number + "/recovery-requests";
+        var request =
+                Map.of(
+                        "submissionNo",
+                        number,
+                        "expectedRevision",
+                        revision,
+                        "reason",
+                        "inspect original source");
+        String path = "/biz/x/beauty/service-submission/recovery-requests";
         var precreation =
                 asMerchant(
                         () ->
@@ -423,7 +432,7 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
                 successful(
                         http(
                                 "POST",
-                                "/biz/x/beauty/work-orders/" + work + "/service-submissions",
+                                "/biz/x/beauty/work-order/service-submissions",
                                 existingRequest(work, facts),
                                 "funded-existing-" + sku,
                                 false));
@@ -773,6 +782,8 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
                 String taskNo = (String) task.get("task_no");
                 var request =
                         Map.of(
+                                "workOrderNo",
+                                original.workOrder(),
                                 "expectedRevision",
                                 root.get("version"),
                                 "expectedScopeRevision",
@@ -811,9 +822,7 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
                                                         line.sourceLineNo()))));
                 var response =
                         mvc.perform(
-                                        post("/biz/x/beauty/work-orders/"
-                                                        + original.workOrder()
-                                                        + "/service-submissions")
+                                        post("/biz/x/beauty/work-order/service-submissions")
                                                 .header("Authorization", "Bearer " + token)
                                                 .header("X-Store-No", store)
                                                 .header(
@@ -953,9 +962,7 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
                                 start.await();
                                 return http(
                                         "POST",
-                                        "/biz/x/beauty/work-orders/"
-                                                + first
-                                                + "/service-submissions",
+                                        "/biz/x/beauty/work-order/service-submissions",
                                         a,
                                         "last-a-" + sku,
                                         false);
@@ -966,9 +973,7 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
                                 start.await();
                                 return http(
                                         "POST",
-                                        "/biz/x/beauty/work-orders/"
-                                                + second
-                                                + "/service-submissions",
+                                        "/biz/x/beauty/work-order/service-submissions",
                                         b,
                                         "last-b-" + sku,
                                         false);
@@ -1064,9 +1069,7 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
         assertThat(
                         http(
                                         "POST",
-                                        "/biz/x/beauty/work-orders/"
-                                                + wrong
-                                                + "/service-submissions",
+                                        "/biz/x/beauty/work-order/service-submissions",
                                         existingRequest(wrong, afterClaim),
                                         "wrong-party-" + sku,
                                         false)
@@ -1450,8 +1453,10 @@ class ManualSourceBindingIT extends ManualSourceHostFixture {
                     successful(
                             http(
                                     "POST",
-                                    "/biz/x/beauty/work-orders/" + work + "/service-submissions",
+                                    "/biz/x/beauty/work-order/service-submissions",
                                     Map.of(
+                                            "workOrderNo",
+                                            work,
                                             "expectedRevision",
                                             root.get("version"),
                                             "expectedScopeRevision",

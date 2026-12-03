@@ -1,10 +1,7 @@
 {
   "schemaVersion": 1,
-  "owner": "beauty-core/primary",
+  "owner": "beauty-core/industry",
   "platformVersion": 11,
-  "migrationScript": "V11__beauty_service_execution_stock_intent.sql",
-  "flywayChecksum": -2039014345,
-  "migrationSha256": "c88b92c91a01d44631122464211853d49cf4397a7dbcb5a62590b60e06d9b6d3",
   "ownerIdentity": [
     {
       "table": "bty_source_observation",

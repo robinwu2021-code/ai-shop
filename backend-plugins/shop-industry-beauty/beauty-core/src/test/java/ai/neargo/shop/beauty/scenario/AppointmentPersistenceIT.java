@@ -25,21 +25,13 @@ class AppointmentPersistenceIT extends BeautyExecutionFixture {
                 "definition_version_no", "DV", "qty", 1, "uom", "COUNT", "sequence_no", 0,
                 "requested_personnel_no", "REQUESTED", "execution_snapshot", "{}");
     }
+    /** 预约单的直接写只剩到店（改期、改状态走修订，TDD-美业清理旧库链接与旧代码 AC5）：用它验证范围、版本与前态守卫。 */
     private int change(ApplicationContext context, String store, long version, String expected) {
-        return (Integer) call(context, "AppointmentMapper", "changeSchedule", "E", store, "A", version, expected,
-                T0.plusHours(2), T0.plusHours(3), "NEW-HOLD", "ACTOR", T0.plusMinutes(1));
-    }
-    /** 改约后项目行上「顾客指定的人员」不变（人员安排在修订快照里，TDD §2.6 第 7 项）。 */
-    @Test
-    void scheduleChangeKeepsRequestedPerson() {
-        runner().run(context -> {
-            assertThat(tx(context, () -> change(context, "S", 0, "CONFIRMED"))).isEqualTo(1);
-            assertThat(sql.queryForObject("SELECT requested_personnel_no FROM ord_appointment_item", String.class))
-                    .isEqualTo("REQUESTED");
-        });
+        return (Integer) call(context, "AppointmentMapper", "markArrived", "E", store, "A", version, expected,
+                T0, "ACTOR", T0.plusMinutes(1));
     }
     @Test
-    void rejectsStaleScheduleAndWrongStoreOrTerminalState() {
+    void rejectsStaleVersionWrongStoreOrTerminalState() {
         runner().run(context -> {
             assertThat(tx(context, () -> change(context, "OTHER", 0, "CONFIRMED"))).isEqualTo(0);
             assertThat(tx(context, () -> change(context, "S", 7, "CONFIRMED"))).isEqualTo(0);
@@ -50,8 +42,6 @@ class AppointmentPersistenceIT extends BeautyExecutionFixture {
     @Test
     void marksArrivedOnceAndRejectsArbitraryStatusJumps() {
         runner().run(context -> {
-            assertThat(tx(context, () -> call(context, "AppointmentMapper", "changeStatus", "E", "S", "A", 0L,
-                    "CONFIRMED", "ARRIVED", "ACTOR", T0))).isEqualTo(0);
             assertThat(tx(context, () -> call(context, "AppointmentMapper", "markArrived", "E", "S", "A", 0L,
                     "CONFIRMED", T0, "ACTOR", T0))).isEqualTo(1);
             assertThat(tx(context, () -> call(context, "AppointmentMapper", "markArrived", "E", "S", "A", 1L,
@@ -61,18 +51,7 @@ class AppointmentPersistenceIT extends BeautyExecutionFixture {
         });
     }
     @Test
-    void confirmationRequiresExistingHoldAndKnownStateTransition() {
-        runner().run(context -> {
-            sql.execute("UPDATE ord_appointment SET status='HELD',hold_no=NULL");
-            assertThat(tx(context, () -> call(context, "AppointmentMapper", "changeStatus", "E", "S", "A", 0L,
-                    "HELD", "CONFIRMED", "ACTOR", T0))).isEqualTo(0);
-            sql.execute("UPDATE ord_appointment SET hold_no='H'");
-            assertThat(tx(context, () -> call(context, "AppointmentMapper", "changeStatus", "E", "S", "A", 0L,
-                    "HELD", "CONFIRMED", "ACTOR", T0))).isEqualTo(1);
-        });
-    }
-    @Test
-    void rollbackPreservesOriginalSchedule() {
+    void rollbackPreservesOriginalState() {
         runner().run(context -> {
             assertThatThrownBy(() -> tx(context, () -> {
                 assertThat(change(context, "S", 0, "CONFIRMED")).isEqualTo(1);

@@ -116,4 +116,4 @@
 | `gen-api-catalog.py --check`、`check-app-contract.py --check`、`check-app-backend-orphan.py --check`、`check-v2-docs.mjs` | 通过 |
 | `check-generated-docs.mjs --check` | 仍红，但红项与 HEAD 相同（10 项，HEAD 原有）；本次没有新增，`docs/technical/README.md` 一项已修好 |
 
-待办：pocket 正式包把 `ApiModule.Beauty`、`ApiModule.Booking` 默认切到新路径、ai-shop-bapp `service_store` 改调新路径之后，删控制器里的 `legacy*` 方法。
+后续：17 个美业 `legacy*` 方法已于 12-03 删除（用户定「这次一起删」，见 [TDD-美业清理旧库链接与旧代码](TDD-美业清理旧库链接与旧代码.md)）；人员的 3 个旧路径仍保留。pocket 正式包与 ai-shop-bapp `service_store` 须同步切到新路径。

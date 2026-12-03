@@ -2,7 +2,6 @@ package ai.neargo.shop.beauty.policy;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -35,8 +34,8 @@ public final class ServiceExecutionSchemaVerifier {
             "bty_service_execution_fence");
     private final DataSource source;
 
-    /** Only existing primary datasource and Flyway owner settings are captured; construction performs no IO. */
-    public ServiceExecutionSchemaVerifier(@Qualifier("dataSource") DataSource source) {
+    /** 传入行业句柄的数据源（表在行业库）；构造时不做 IO。 */
+    public ServiceExecutionSchemaVerifier(DataSource source) {
         this.source = Objects.requireNonNull(source, "source");
     }
 
@@ -96,7 +95,7 @@ public final class ServiceExecutionSchemaVerifier {
             contract = JsonMapper.builder().build().readTree(stream);
         }
         require(contract.path("schemaVersion").asInt() == 1 && contract.path("platformVersion").asInt() == 10
-                && "beauty-core/primary".equals(contract.path("owner").asString())
+                && "beauty-core/industry".equals(contract.path("owner").asString())
                 && contract.path("tables").size() == 1 && contract.path("triggers").size() == 2);
         return contract;
     }

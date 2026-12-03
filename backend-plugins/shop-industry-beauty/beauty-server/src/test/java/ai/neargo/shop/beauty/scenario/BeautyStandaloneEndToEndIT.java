@@ -78,7 +78,7 @@ class BeautyStandaloneEndToEndIT {
         new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", "")).execute("CREATE DATABASE " + database);
         var source = new DriverManagerDataSource(adminUrl.replace("/mysql?", "/" + database + "?"), "root", "");
         // 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）：本用例各句柄同库，按各库设计脚本建表
-        for (String script : java.util.List.of("db/main/V1__beauty_appointment_operation.sql",
+        for (String script : java.util.List.of("db/n_trade/V2__beauty_appointment_operation.sql",
                 "db/n_industry/V1__industry_design.sql", "db/n_industry/V2__beauty_supplement.sql"))
             for (String ddl : statements(java.nio.file.Path.of("../beauty-core/src/test/resources/" + script)))
                 new JdbcTemplate(source).execute(ddl);
