@@ -76,6 +76,43 @@ class PayStandaloneAssemblyTest {
         var channels = ctx.getBean(ai.neargo.shop.spi.pay.PayChannelMasterPort.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> channels.payableChannels("TW"))
                 .isInstanceOf(ai.neargo.shop.common.BizException.class);
+        // near-pay v2 没有的口（TDD-主应用对接near-pay-v2 §1.2）：不去打一个 409 / 404，直接报不可用
+        var ops = ctx.getBean(ai.neargo.shop.payclient.OpsPaymentAppService.class);
+        assertUnavailable(() -> ops.applyRefundApproval("PR-1", true, "审批通过"), "退款复核结果回写");
+        var biz = ctx.getBean(ai.neargo.shop.payclient.BizPaymentAppService.class);
+        assertUnavailable(() -> biz.grants("S1"), "门店应用授权查询");
+        assertUnavailable(() -> biz.revokeGrant("S1", 1L), "门店应用授权撤销");
+    }
+
+    private static void assertUnavailable(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, String capability) {
+        org.assertj.core.api.Assertions.assertThatThrownBy(call)
+                .isInstanceOfSatisfying(ai.neargo.shop.common.BizException.class, e -> {
+                    assertThat(e.errorCode()).isEqualTo(ai.neargo.shop.common.ErrorCode.PAY_STANDALONE_UNAVAILABLE);
+                    assertThat(java.util.Arrays.asList(e.args())).contains(capability);
+                });
+    }
+
+    @Test
+    @DisplayName("★★★ near-pay 客户端只在 NearPayClients 建；PAY 客户端都挂调用方头，地址只按服务名 PAY 解析")
+    void nearPayClientsComeFromOnePlace() throws java.io.IOException {
+        var builders = new java.util.TreeSet<String>();
+        java.nio.file.Path backend = java.nio.file.Path.of("..").toAbsolutePath().normalize();
+        try (var files = java.nio.file.Files.walk(backend)) {
+            files.filter(f -> f.toString().endsWith(".java") && f.toString().contains("/src/main/java/"))
+                    .filter(f -> {
+                        try {
+                            return java.nio.file.Files.readString(f).contains("client(ServiceName.PAY");
+                        } catch (java.io.IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                    })
+                    .forEach(f -> builders.add(f.getFileName().toString()));
+        }
+        assertThat(builders).as("near-pay 客户端要在 NearPayClients 统一建（超时、调用方头、地址一处管）")
+                .containsExactly("NearPayClients.java");
+        assertThat(ctx.getBeanNamesForType(ai.neargo.shop.pay.client.PayBizV2InternalApi.class)).hasSize(1);
+        assertThat(ctx.getEnvironment().getProperty("shop.nearpay.store-sync.base-url"))
+                .as("门店同步不再单独配地址，跟 PAY 走").isNull();
     }
 
     @Test

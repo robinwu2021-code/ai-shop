@@ -1,7 +1,6 @@
 package ai.neargo.shop.payclient.port;
 
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.payclient.nearpay.NearPayCapability;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.PayChannelMasterPort;
 import ai.neargo.shop.spi.points.PointsPaymentSnapshotPort;
@@ -35,7 +34,7 @@ public class StandalonePayPortsConfiguration {
     @Bean
     SelfOperatedExposurePort standaloneSelfOperatedExposurePort() {
         return entityNos -> {
-            throw BizException.of(ErrorCode.PAY_STANDALONE_UNAVAILABLE, "自营结算敞口");
+            throw NearPayCapability.SELF_OPERATED_EXPOSURE.unavailable();
         };
     }
 
@@ -43,7 +42,7 @@ public class StandalonePayPortsConfiguration {
     @Bean
     PointsPaymentSnapshotPort standalonePointsPaymentSnapshotPort() {
         return orderNo -> {
-            throw BizException.of(ErrorCode.PAY_STANDALONE_UNAVAILABLE, "积分支付快照");
+            throw NearPayCapability.POINTS_PAYMENT_SNAPSHOT.unavailable();
         };
     }
 

@@ -27,8 +27,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class RemoteBizPaymentAppServiceTest {
 
     private final PayBizInternalApi api = mock(PayBizInternalApi.class);
+    private final ai.neargo.shop.pay.client.PayBizV2InternalApi apiV2 = mock(ai.neargo.shop.pay.client.PayBizV2InternalApi.class);
     private final AuditLogPort audit = mock(AuditLogPort.class);
-    private final RemoteBizPaymentAppService remote = new RemoteBizPaymentAppService(api, audit);
+    private final RemoteBizPaymentAppService remote = new RemoteBizPaymentAppService(api, apiV2, audit);
 
     @BeforeEach
     void loginAsMerchant() {

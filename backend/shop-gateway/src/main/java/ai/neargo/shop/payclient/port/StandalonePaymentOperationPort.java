@@ -1,7 +1,6 @@
 package ai.neargo.shop.payclient.port;
 
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.payclient.nearpay.NearPayCapability;
 import ai.neargo.shop.spi.settle.PaymentOperationPort;
 
 /**
@@ -10,12 +9,8 @@ import ai.neargo.shop.spi.settle.PaymentOperationPort;
  */
 public class StandalonePaymentOperationPort implements PaymentOperationPort {
 
-    @Override public PaymentOperationView prepare(PaymentOperationReq request) { throw unavailable(); }
-    @Override public PaymentOperationView initiate(String operationNo) { throw unavailable(); }
-    @Override public PaymentOperationView query(String operationNo) { throw unavailable(); }
-    @Override public PaymentOperationView confirmOffline(OfflinePaymentReceiptReq request) { throw unavailable(); }
-
-    private static BizException unavailable() {
-        return BizException.of(ErrorCode.PAY_STANDALONE_UNAVAILABLE, "收银台支付操作");
-    }
+    @Override public PaymentOperationView prepare(PaymentOperationReq request) { throw NearPayCapability.CASHIER_OPERATION.unavailable(); }
+    @Override public PaymentOperationView initiate(String operationNo) { throw NearPayCapability.CASHIER_OPERATION.unavailable(); }
+    @Override public PaymentOperationView query(String operationNo) { throw NearPayCapability.CASHIER_OPERATION.unavailable(); }
+    @Override public PaymentOperationView confirmOffline(OfflinePaymentReceiptReq request) { throw NearPayCapability.CASHIER_OPERATION.unavailable(); }
 }

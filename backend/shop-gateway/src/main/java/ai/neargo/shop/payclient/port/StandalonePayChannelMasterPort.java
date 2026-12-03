@@ -1,7 +1,6 @@
 package ai.neargo.shop.payclient.port;
 
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.payclient.nearpay.NearPayCapability;
 import ai.neargo.shop.spi.pay.PayChannelMasterPort;
 
 import java.util.List;
@@ -12,13 +11,9 @@ import java.util.List;
  */
 public class StandalonePayChannelMasterPort implements PayChannelMasterPort {
 
-    @Override public List<String> enabledChannels(String market) { throw unavailable(); }
-    @Override public List<String> payableChannels(String market) { throw unavailable(); }
-    @Override public String currencyOf(String payChannel) { throw unavailable(); }
-    @Override public List<String> payMethodsOf(String payChannel) { throw unavailable(); }
-    @Override public List<ChannelBrief> enabledBriefs(String market) { throw unavailable(); }
-
-    private static BizException unavailable() {
-        return BizException.of(ErrorCode.PAY_STANDALONE_UNAVAILABLE, "支付通道目录");
-    }
+    @Override public List<String> enabledChannels(String market) { throw NearPayCapability.CHANNEL_CATALOG.unavailable(); }
+    @Override public List<String> payableChannels(String market) { throw NearPayCapability.CHANNEL_CATALOG.unavailable(); }
+    @Override public String currencyOf(String payChannel) { throw NearPayCapability.CHANNEL_CATALOG.unavailable(); }
+    @Override public List<String> payMethodsOf(String payChannel) { throw NearPayCapability.CHANNEL_CATALOG.unavailable(); }
+    @Override public List<ChannelBrief> enabledBriefs(String market) { throw NearPayCapability.CHANNEL_CATALOG.unavailable(); }
 }

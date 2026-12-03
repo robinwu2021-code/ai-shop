@@ -19,7 +19,7 @@ import org.springframework.http.client.ClientHttpResponse;
  * （与 {@code RemotePaymentPort} 同一张凭据表，部署环境给，不进仓库）。没配调用方时不加头，行为与改动前一致。
  * 方法上已经显式声明了调用方头的（{@code PaymentInternalApi}）不覆盖。
  */
-final class PayCallerHeaders implements ClientHttpRequestInterceptor {
+public final class PayCallerHeaders implements ClientHttpRequestInterceptor {
 
     private final String caller;
     private final String credential;
@@ -30,7 +30,7 @@ final class PayCallerHeaders implements ClientHttpRequestInterceptor {
     }
 
     /** 没配调用方返回 {@code null}；配了却没有凭据直接报错 */
-    static PayCallerHeaders of(String caller, Map<String, String> credentials) {
+    public static PayCallerHeaders of(String caller, Map<String, String> credentials) {
         if (caller == null || caller.isBlank()) return null;
         String c = caller.trim();
         String credential = credentials == null ? null : credentials.entrySet().stream()

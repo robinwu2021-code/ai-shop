@@ -1,10 +1,10 @@
 package ai.neargo.shop.payclient;
 
+import ai.neargo.shop.payclient.nearpay.NearPayClients;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.pay.acquiring.service.MerchantPaymentQueryService.*;
 import ai.neargo.shop.pay.client.PayBizInternalApi;
 import ai.neargo.shop.pay.client.PortResult;
@@ -59,12 +59,12 @@ class SandboxPaymentReadHttpTest {
         try {
             var env=new MockEnvironment().withProperty("shop.pay.internal-caller","AI_SHOP_UME")
                     .withProperty("shop.pay.internal-caller-credentials.AI_SHOP_UME","prod-test-credential");
-            var beans=new StaticListableBeanFactory(Map.of("defaultPayCaller",new PayClientConfig().payCallerHeaders(env)));
+            var beans=new StaticListableBeanFactory(Map.of("defaultPayCaller",new NearPayClients().payCallerHeaders(env)));
             String base="http://127.0.0.1:"+server.getAddress().getPort();
             var http=new InternalHttp(service->Optional.of(base),"shared-test-token",
                     beans.getBeanProvider(InternalServiceInterceptor.class));
-            var normal=new RemoteBizPaymentAppService(http,fixture.audit);
-            var router=new PaymentReadRouter(normal,fixture.configured,http,fixture.jdbc.getDataSource(),fixture.identities,fixture.audit,fixture.merchants);
+            var normal=new RemoteBizPaymentAppService(new NearPayClients().payBizInternalApi(http),new NearPayClients().payBizV2InternalApi(http),fixture.audit);
+            var router=new PaymentReadRouter(normal,fixture.configured,new NearPayClients().sandboxPaymentReadApi(http),fixture.jdbc.getDataSource(),fixture.identities,fixture.audit,fixture.merchants);
             var mvc=MockMvcBuilders.standaloneSetup(new BizPaymentController(normal,router)).build();
             mvc.perform(get("/biz/payment/collect-status").header(PaymentReadRouter.HEADER,"SANDBOX"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.channels[0]").value("AI_SHOP_UME_SANDBOX"));

@@ -1,5 +1,6 @@
 package ai.neargo.shop.payclient;
 
+import ai.neargo.shop.payclient.nearpay.NearPayClients;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -63,7 +64,7 @@ class PayCallerHeadersTest {
         var env = new org.springframework.mock.env.MockEnvironment()
                 .withProperty("shop.pay.internal-caller", "AI_SHOP_UME")
                 .withProperty("shop.pay.internal-caller-credentials.AI_SHOP_UME", "cred-ume");
-        var bean = new PayClientConfig().payCallerHeaders(env);
+        var bean = new NearPayClients().payCallerHeaders(env);
         assertThat(bean.service()).isEqualTo(ai.neargo.shop.svc.ServiceName.PAY);
         assertThat(bean.interceptor()).isInstanceOf(PayCallerHeaders.class);
     }
@@ -92,7 +93,7 @@ class PayCallerHeadersTest {
                     .withProperty("shop.pay.internal-caller", "AI_SHOP_UME")
                     .withProperty("shop.pay.internal-caller-credentials.ai-shop-ume", "cred-ume");
             var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory(
-                    Map.of("payCaller", new PayClientConfig().payCallerHeaders(env)));
+                    Map.of("payCaller", new NearPayClients().payCallerHeaders(env)));
             String base = "http://127.0.0.1:" + server.getAddress().getPort();
             var http = new ai.neargo.shop.svc.InternalHttp(svc -> java.util.Optional.of(base), "tok",
                     beans.getBeanProvider(ai.neargo.shop.svc.InternalServiceInterceptor.class));

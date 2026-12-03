@@ -17,7 +17,11 @@ import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
 import ai.neargo.shop.pay.biz.PayBizFacade.QrView;
 import ai.neargo.shop.pay.biz.PayBizFacade.RefundView;
 import ai.neargo.shop.pay.client.PayBizInternalApi.CollectReq;
-import ai.neargo.shop.pay.client.PayBizInternalApi.GrantReq;
+import ai.neargo.shop.pay.client.PayBizV2InternalApi;
+import ai.neargo.shop.pay.client.PayBizV2InternalApi.GrantCommand;
+import ai.neargo.shop.pay.client.PayBizV2InternalApi.Granted;
+import ai.neargo.shop.pay.client.PayBizV2InternalApi.V2Response;
+import ai.neargo.shop.payclient.nearpay.NearPayCapability;
 import ai.neargo.shop.pay.client.PayBizInternalApi.PaymentSearchReq;
 import ai.neargo.shop.pay.client.PayBizInternalApi.QrReq;
 import ai.neargo.shop.pay.client.PayBizInternalApi.RefundReq;
@@ -27,10 +31,10 @@ import ai.neargo.shop.pay.client.PortResult;
 import ai.neargo.shop.pay.openapp.service.AppGrantService.GrantView;
 import ai.neargo.shop.payclient.BizPaymentAppService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
-import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
+import ai.neargo.svc.client.CallOutcome;
+import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
-import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -44,39 +48,39 @@ import org.springframework.stereotype.Service;
 @Service
 public class RemoteBizPaymentAppService implements BizPaymentAppService {
 
-    private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
-
     private final PayBizInternalApi pay;
+    private final PayBizV2InternalApi payV2;
     private final AuditLogPort auditLogPort;
 
     @Autowired
-    public RemoteBizPaymentAppService(InternalHttp http, AuditLogPort auditLogPort) {
-        this(http.client(ServiceName.PAY, PayBizInternalApi.class, READ_TIMEOUT), auditLogPort);
-    }
-
-    RemoteBizPaymentAppService(PayBizInternalApi pay, AuditLogPort auditLogPort) {
+    public RemoteBizPaymentAppService(PayBizInternalApi pay, PayBizV2InternalApi payV2, AuditLogPort auditLogPort) {
         this.pay = pay;
+        this.payV2 = payV2;
         this.auditLogPort = auditLogPort;
     }
 
+    /** v1 查询口在 near-pay v2 固定 409，v2 只有会话认证的查询；待 near-pay 补内部查询口（TDD §2.3 D4） */
     @Override
     public List<GrantView> grants(String storeNo) {
-        List<GrantView> result = unwrap(() -> pay.grants(storeNo, operator()));
-        auditLogPort.record("BIZ_PAY_VIEW", storeNo, "已授权的第三方");
-        return result;
+        throw NearPayCapability.APP_GRANT_QUERY.unavailable();
     }
 
+    /**
+     * 授权走 v2 内部口。{@code expectedVersion} 固定 0 = 首次授权；已授权过的应用改动作要带当前版本，
+     * 查询口接回前 near-pay 会报版本冲突（不猜版本、不重试）。
+     */
     @Override
     public GrantView grant(String storeNo, String appNo, Set<String> actions) {
-        GrantView result = unwrap(() -> pay.grant(storeNo, new GrantReq(operator(), appNo, actions)));
+        Granted g = unwrapV2(() -> payV2.grantApp(storeNo, appNo,
+                new GrantCommand(operator(), actions, java.util.UUID.randomUUID().toString(), 0L, null)));
         auditLogPort.record("BIZ_PAY_APP_GRANT", storeNo + "/" + appNo, String.valueOf(actions), true);
-        return result;
+        return new GrantView(null, g.appNo(), null, g.actions(), g.status(), null);
     }
 
+    /** v1 撤销口（数字 id）在 near-pay v2 固定 409，v2 按 appNo 撤销且只有会话认证口；待 near-pay 补内部撤销口（D4） */
     @Override
     public void revokeGrant(String storeNo, Long id) {
-        unwrap(() -> pay.revokeGrant(storeNo, id, operator()));
-        auditLogPort.record("BIZ_PAY_APP_GRANT_REVOKE", storeNo + "/" + id, "撤销授权", true);
+        throw NearPayCapability.APP_GRANT_REVOKE.unavailable();
     }
 
     @Override
@@ -247,6 +251,16 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
 
     private static String operator() {
         return SecurityUtils.currentUserNo();
+    }
+
+    /** v2 门户回包：{@code code≠0} 是 near-pay 的业务拒绝，原文带出 */
+    static <T> T unwrapV2(Supplier<V2Response<T>> call) {
+        V2Response<T> r = ServiceCalls.call(ServiceName.PAY, call);
+        if (r == null || !r.ok()) {
+            throw new ServiceCallException(CallOutcome.REMOTE_ERROR, ServiceName.PAY, 200,
+                    r == null ? "near-pay 空回包" : "near-pay 拒绝（" + r.code() + "）：" + r.message());
+        }
+        return r.data();
     }
 
     /** 支付的业务拒绝还原成同一个错误码；其他支付客户端（如门店收款就绪）共用 */

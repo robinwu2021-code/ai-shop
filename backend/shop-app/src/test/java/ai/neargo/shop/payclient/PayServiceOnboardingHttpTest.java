@@ -1,5 +1,6 @@
 package ai.neargo.shop.payclient;
 
+import ai.neargo.shop.payclient.nearpay.NearPayClients;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.svc.InternalHttp;
@@ -38,10 +39,10 @@ class PayServiceOnboardingHttpTest {
         try {
             var env = new MockEnvironment().withProperty("shop.pay.internal-caller", "AI_SHOP_UME")
                     .withProperty("shop.pay.internal-caller-credentials.AI_SHOP_UME", "test-credential");
-            var beans = new StaticListableBeanFactory(Map.of("caller", new PayClientConfig().payCallerHeaders(env)));
+            var beans = new StaticListableBeanFactory(Map.of("caller", new NearPayClients().payCallerHeaders(env)));
             var http = new InternalHttp(svc -> Optional.of("http://127.0.0.1:" + server.getAddress().getPort()), "test-token",
                     beans.getBeanProvider(InternalServiceInterceptor.class));
-            var result = new PayClientConfig().paySourceLinkApi(http).onboardings("UME", "M1");
+            var result = new NearPayClients().paySourceLinkApi(http).onboardings("UME", "M1");
             assertThat(path.get()).isEqualTo("/internal/pay/v2/source-links/onboardings");
             assertThat(query.get()).contains("sourceScope=UME", "sourceEntityRef=M1");
             assertThat(caller.get()).isEqualTo("AI_SHOP_UME");

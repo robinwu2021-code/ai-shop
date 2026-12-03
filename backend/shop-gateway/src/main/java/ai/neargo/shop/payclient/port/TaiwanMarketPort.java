@@ -1,7 +1,6 @@
 package ai.neargo.shop.payclient.port;
 
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.payclient.nearpay.NearPayCapability;
 import ai.neargo.shop.spi.pay.MarketPort;
 
 import java.util.List;
@@ -33,6 +32,6 @@ public class TaiwanMarketPort implements MarketPort {
 
     @Override
     public void saveRate(String market, double displayRate, boolean enabled, String operatorNo) {
-        throw BizException.of(ErrorCode.PAY_STANDALONE_UNAVAILABLE, "市场汇率与启停");
+        throw NearPayCapability.MARKET_WRITE.unavailable();
     }
 }

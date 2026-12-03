@@ -201,7 +201,7 @@ class Runner:
             '--shop.pay.deployment=standalone', f'--shop.services.targets.PAY={pay_origin}',
             f'--shop.services.internal-token={token}', '--shop.pay.internal-caller=AI_SHOP_UME',
             f'--shop.pay.internal-caller-credentials.AI_SHOP_UME={credential}',
-            '--shop.nearpay.store-sync.enabled=true', f'--shop.nearpay.store-sync.base-url={pay_origin}',
+            '--shop.nearpay.store-sync.enabled=true',
             f'--shop.nearpay.store-sync.credential={credential}', '--shop.nearpay.store-sync.scan-interval=PT2S',
             '--shop.mail.otp-stub-allowed=true', '--logging.level.ai.neargo.shop.user.service.impl.EmailOtpServiceImpl=DEBUG',
             '--shop.otp.rate-limit=false', f'--shop.session.ehcache.dir={self.out}/sessions',

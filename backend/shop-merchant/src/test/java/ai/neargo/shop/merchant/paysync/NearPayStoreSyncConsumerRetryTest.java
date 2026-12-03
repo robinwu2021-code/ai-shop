@@ -23,11 +23,12 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
  */
 @ExtendWith(OutputCaptureExtension.class)
 class NearPayStoreSyncConsumerRetryTest {
+    static final ai.neargo.shop.svc.ServiceLocator NEAR_PAY = service -> java.util.Optional.of("http://127.0.0.1:18093");
     final StoreSnapshotReader reader = mock(StoreSnapshotReader.class);
     final HttpClient http = mock(HttpClient.class);
-    final StoreSyncProperties props = new StoreSyncProperties(true, "http://127.0.0.1:18093", "AI_SHOP_UME", "cred", "MAIN", "TW",
+    final StoreSyncProperties props = new StoreSyncProperties(true, "AI_SHOP_UME", "cred", "MAIN", "TW",
             null, null, null);
-    final NearPayStoreSyncConsumer consumer = new NearPayStoreSyncConsumer(reader, props, "token", http);
+    final NearPayStoreSyncConsumer consumer = new NearPayStoreSyncConsumer(reader, props, NEAR_PAY, "token", http);
 
     NearPayStoreSyncConsumerRetryTest() {
         when(reader.read("STUME1")).thenReturn(Optional.of(new StoreSnapshotReader.Snapshot(1280, "STUME1", "MUME1", "甲", null, "TW",

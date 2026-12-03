@@ -9,10 +9,8 @@ import ai.neargo.shop.pay.client.PayBizInternalApi.PaymentSearchReq;
 import ai.neargo.shop.pay.client.PortResult;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
-import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCalls;
-import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -39,17 +37,8 @@ public class PaymentReadRouter {
 
     @Autowired
     public PaymentReadRouter(BizPaymentAppService production, PaymentReadProperties properties,
-            InternalHttp http, @Qualifier("dataSource") DataSource dataSource,
-            BizIdentityResolver identities, AuditLogPort audit,
-            MerchantQueryPort merchants) {
-        this(production, properties,
-                http.client(ServiceName.PAY, SandboxPaymentReadApi.class, Duration.ofSeconds(5)),
-                dataSource, identities, audit, merchants);
-    }
-
-    PaymentReadRouter(BizPaymentAppService production, PaymentReadProperties properties,
-            SandboxPaymentReadApi sandbox, DataSource dataSource, BizIdentityResolver identities,
-            AuditLogPort audit, MerchantQueryPort merchants) {
+            SandboxPaymentReadApi sandbox, @Qualifier("dataSource") DataSource dataSource,
+            BizIdentityResolver identities, AuditLogPort audit, MerchantQueryPort merchants) {
         this.production = production;
         this.properties = properties;
         this.sandbox = sandbox;

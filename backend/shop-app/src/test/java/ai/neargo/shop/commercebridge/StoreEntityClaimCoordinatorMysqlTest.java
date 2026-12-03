@@ -162,7 +162,7 @@ class StoreEntityClaimCoordinatorMysqlTest {
         final StoreOwnershipWritePortImpl ownership;
         final StoreRelinkFacade commerce;
         final StoreRelinkLocalPolicy policy;
-        final StoreSyncProperties sync=new StoreSyncProperties(true,"http://127.0.0.1:1","AI_SHOP_UME","local-test","MAIN","CN",null,Duration.ofSeconds(60),Duration.ofSeconds(1));
+        final StoreSyncProperties sync=new StoreSyncProperties(true,"AI_SHOP_UME","local-test","MAIN","CN",null,Duration.ofSeconds(60),Duration.ofSeconds(1));
         Fixture() throws Exception {
             String url=System.getenv("COMMERCE_MYSQL_URL"),user=System.getenv("COMMERCE_MYSQL_USER"),password=System.getenv("COMMERCE_MYSQL_PASSWORD");
             assertTrue(url.matches("jdbc:mysql://127\\.0\\.0\\.1:3308/\\?.*"));
@@ -309,7 +309,7 @@ class StoreEntityClaimCoordinatorMysqlTest {
             f.peer.prepareUnknown=true;var result=f.create();
             assertEquals("FROZEN",result.state());assertEquals("M",f.entity());assertEquals("M",f.periodEntity());assertEquals(2,f.staffRoles("S"));assertNotNull(f.marker());assertEquals(0,f.audits());
             assertThrows(BizException.class,()->f.tx.execute(tx->{f.ownership.lockAndCheck("MAIN","M","S");return null;}));
-            var changedScope=new StoreSyncProperties(true,"http://127.0.0.1:1","AI_SHOP_UME","local-test","OTHER","CN",null,Duration.ofSeconds(60),Duration.ofSeconds(1));
+            var changedScope=new StoreSyncProperties(true,"AI_SHOP_UME","local-test","OTHER","CN",null,Duration.ofSeconds(60),Duration.ofSeconds(1));
             var recovered=f.service(changedScope).resume("MAIN","U",result.claimNo());
             assertEquals("MAIN",f.peer.command.sourceScope());assertTrue(f.peer.command.retireSource());
             assertEquals("COMPLETED",recovered.state());assertEquals(1,f.peer.prepareCalls,"Already reserved prepare is queried, not recreated");assertEquals(1,f.audits());

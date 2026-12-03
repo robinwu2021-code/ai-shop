@@ -4,10 +4,10 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * 门店同步到支付系统（near-pay）的配置。默认关闭。
+ * 门店同步到支付系统（near-pay）的配置。默认关闭。near-pay 地址与其他支付调用一样按服务名 {@code PAY} 解析
+ * （Nacos {@code shop.nacos.services.PAY}，回落 {@code shop.services.targets.PAY}），这里不另配。
  *
  * @param enabled       总开关
- * @param baseUrl       near-pay 内部地址（同机部署为 http://127.0.0.1:18093）
  * @param caller        X-Internal-Caller，须在 near-pay {@code near-pay.platmch.source-callers} 登记
  * @param credential    X-Internal-Credential（调用方专属凭据；near-pay 只存其 SHA-256：{@code shop.pay.internal-callers.<caller>}）
  * @param sourceScope   来源隔离域
@@ -20,11 +20,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *                      2026-11-06 用户决定「目前默认都是直付」：不读 ai-shop 主体的 funds_mode（那个字段还管 B 端价格与结算）
  */
 @ConfigurationProperties(prefix = "shop.nearpay.store-sync")
-public record StoreSyncProperties(boolean enabled, String baseUrl, String caller, String credential, String sourceScope, String defaultMarket,
+public record StoreSyncProperties(boolean enabled, String caller, String credential, String sourceScope, String defaultMarket,
                                   String mediaBaseUrl, Duration scanInterval, Duration timeout, String fundsPath) {
-    public StoreSyncProperties(boolean enabled, String baseUrl, String caller, String credential, String sourceScope,
+    public StoreSyncProperties(boolean enabled, String caller, String credential, String sourceScope,
                                String defaultMarket, String mediaBaseUrl, Duration scanInterval, Duration timeout) {
-        this(enabled, baseUrl, caller, credential, sourceScope, defaultMarket, mediaBaseUrl, scanInterval, timeout, null);
+        this(enabled, caller, credential, sourceScope, defaultMarket, mediaBaseUrl, scanInterval, timeout, null);
     }
 
     @org.springframework.boot.context.properties.bind.ConstructorBinding
@@ -44,6 +44,6 @@ public record StoreSyncProperties(boolean enabled, String baseUrl, String caller
 
     @Override
     public String toString() {
-        return "StoreSyncProperties[enabled=" + enabled + ", baseUrl=" + baseUrl + ", caller=" + caller + ", scope=" + sourceScope + "]";
+        return "StoreSyncProperties[enabled=" + enabled + ", caller=" + caller + ", scope=" + sourceScope + "]";
     }
 }

@@ -16,13 +16,9 @@ import ai.neargo.shop.reportbridge.service.ReportSourceCollectionService;
 import ai.neargo.shop.reportbridge.service.impl.ReportDailyServiceImpl;
 import ai.neargo.shop.reportbridge.service.impl.ReportSourceCollectionServiceImpl;
 import ai.neargo.shop.spi.report.ReportDayPort;
-import ai.neargo.shop.spi.report.ReportContracts.Scope;
-import ai.neargo.shop.spi.report.ReportContracts.DayEvidence;
-import java.time.LocalDate;
 import ai.neargo.shop.reportbridge.service.ReportRealtimeService;
 import ai.neargo.shop.reportbridge.service.impl.ReportRealtimeServiceImpl;
 import ai.neargo.shop.spi.report.ReportSourceFactsPort;
-import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.reportbridge.port.RemotePaymentReportFactsPort;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -32,7 +28,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name={"shop.report.enabled","shop.report.food.enabled"},havingValue="true")
 public class FoodReportConfiguration {
-    @Bean ReportSourceFactsPort paymentReportFactsPort(ObjectProvider<InternalHttp> http) { return new RemotePaymentReportFactsPort(http); }
+    @Bean ReportSourceFactsPort paymentReportFactsPort(ObjectProvider<ai.neargo.shop.spi.report.ReportPaymentFactsInternalApi> api) { return new RemotePaymentReportFactsPort(api); }
     @Bean ReportSourceCollectionService reportSourceCollectionService(ObjectProvider<ReportSourceFactsPort> ports,
             ObjectProvider<FoodStockReportFactsPort> local,
             @Value("${shop.food.local-stock.enabled:false}")boolean enabled) {

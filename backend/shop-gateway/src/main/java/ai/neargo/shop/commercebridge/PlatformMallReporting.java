@@ -1,5 +1,6 @@
 package ai.neargo.shop.commercebridge;
 
+import ai.neargo.shop.payclient.nearpay.NearPayCapability;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.commerce.api.mall.reporting.*;
@@ -40,7 +41,7 @@ public class PlatformMallReporting {
   /** 资金流水来自支付域的平台收款事实；主应用不再内嵌支付域，near-pay 补「平台收款事实」接口前不可用。 */
   public CashPage cash(Context context,long from,long to,String currency,String entityNo,String storeNo,String after,int limit) {
     validate(new Filter(entityNo,storeNo,null,null,currency,null,null,false),limit);
-    throw BizException.of(ErrorCode.PAY_STANDALONE_UNAVAILABLE,"platform-mall-cash-report");
+    throw NearPayCapability.PLATFORM_MALL_CASH_REPORT.unavailable();
   }
   private static Actor actor(Context c){return new Actor(c.operatorNo(),null,null,true);}
   private static void validate(Filter f,int limit){

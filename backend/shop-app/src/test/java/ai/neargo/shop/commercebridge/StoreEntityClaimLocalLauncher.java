@@ -1,5 +1,6 @@
 package ai.neargo.shop.commercebridge;
 
+import ai.neargo.shop.payclient.nearpay.NearPayClients;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -173,7 +174,7 @@ public final class StoreEntityClaimLocalLauncher {
                     "mch_chain_store", "mch_brand_change", "mch_brand_financial_change", "mch_store_entity_claim",
                     "mch_subscription_account", "mch_subscription_period", "usr_login_ticket",
                     "mch_service_area", "mch_fulfillment_channel", "mch_entity_community")) f.db.jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class);
-            var sync = new StoreSyncProperties(true, origin, "AI_SHOP_UME", credential, "MAIN", "TW", null,
+            var sync = new StoreSyncProperties(true, "AI_SHOP_UME", credential, "MAIN", "TW", null,
                     Duration.ofSeconds(60), Duration.ofSeconds(5));
             var locator = new ConfigServiceLocator(); locator.getTargets().put("PAY", origin);
             var commerce = new StoreRelinkService(new JdbcStoreRelinkRepository(f.db.ds), new ShopStoreRelinkAuthority(f.db.jdbc));
@@ -208,7 +209,7 @@ public final class StoreEntityClaimLocalLauncher {
             props.put("shop.services.internal-token", internalToken);
             props.put("shop.store.max-per-entity", "3");
             f.web.getEnvironment().getPropertySources().addFirst(new MapPropertySource("n1LocalOnly", props));
-            f.web.register(PayClientConfig.class, InternalHttp.class, StoreRelinkHostFactsPortImpl.class,
+            f.web.register(PayClientConfig.class, NearPayClients.class, InternalHttp.class, StoreRelinkHostFactsPortImpl.class,
                     StoreRelinkLocalPolicy.class, StoreRelinkPrecheck.class, StoreEntityClaimServiceImpl.class,
                     BizStoreEntityController.class, BizStoreClaimRecoveryController.class, MerchantPlanServiceImpl.class,
                     ApiResponseWrapper.class);
@@ -245,7 +246,8 @@ public final class StoreEntityClaimLocalLauncher {
     private static com.sun.net.httpserver.HttpServer syncControl(BizLoginStoreNativeMysqlTest.LoginFixture f) throws IOException {
         var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         var consumer = new ai.neargo.shop.merchant.paysync.NearPayStoreSyncConsumer(
-                new StoreSnapshotReader(f.db.ds), f.web.getBean(StoreSyncProperties.class), required("N1_INTERNAL_TOKEN"));
+                new StoreSnapshotReader(f.db.ds), f.web.getBean(StoreSyncProperties.class),
+                f.web.getBean(ai.neargo.shop.svc.ServiceLocator.class), required("N1_INTERNAL_TOKEN"));
         server.createContext("/sync", exchange -> {
             int code = 400;
             String answer = "{\"status\":\"REJECTED\"}";

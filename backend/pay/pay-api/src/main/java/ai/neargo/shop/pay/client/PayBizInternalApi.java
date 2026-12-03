@@ -12,7 +12,6 @@ import ai.neargo.shop.pay.biz.PayBizFacade.PaymentQuery;
 import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
 import ai.neargo.shop.pay.biz.PayBizFacade.QrView;
 import ai.neargo.shop.pay.biz.PayBizFacade.RefundView;
-import ai.neargo.shop.pay.openapp.service.AppGrantService.GrantView;
 import java.util.List;
 import java.util.Set;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,8 +31,6 @@ public interface PayBizInternalApi {
 
     String PREFIX = PaymentInternalPaths.PREFIX + "/biz/stores/{storeNo}";
 
-    record GrantReq(String operatorNo, String appNo, Set<String> actions) {
-    }
 
     /**
      * @param bizNo 业务单号（可空，TDD-业务单收款汇总 AC8）。为空时不序列化：请求体与加字段前一字不差，
@@ -86,16 +83,6 @@ public interface PayBizInternalApi {
     /** 列表条件走请求体：多值条件原样带过去，不靠查询串的重复参数 */
     record PaymentSearchReq(String operatorNo, PaymentQuery query) {
     }
-
-    @GetExchange(PREFIX + "/app-grants")
-    PortResult<List<GrantView>> grants(@PathVariable("storeNo") String storeNo, @RequestParam("operatorNo") String operatorNo);
-
-    @PostExchange(PREFIX + "/app-grants")
-    PortResult<GrantView> grant(@PathVariable("storeNo") String storeNo, @RequestBody GrantReq req);
-
-    @DeleteExchange(PREFIX + "/app-grants/{id}")
-    PortResult<Void> revokeGrant(@PathVariable("storeNo") String storeNo, @PathVariable("id") Long id,
-                                 @RequestParam("operatorNo") String operatorNo);
 
     @PostExchange(PREFIX + "/collections")
     PortResult<CollectView> collect(@PathVariable("storeNo") String storeNo, @RequestBody CollectReq req);

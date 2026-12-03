@@ -68,7 +68,7 @@ class PayChannelAccountClaimHostMysqlTest {
                 PayBizExceptionHandler.class,ApiResponseWrapper.class);
         web.addBeanFactoryPostProcessor(beans->{
             beans.registerSingleton("claimJdbc",f.jdbc);beans.registerSingleton("authJdbcClient",JdbcClient.create(f.ds));beans.registerSingleton("claimSources",sources);
-            beans.registerSingleton("claimSync",new StoreSyncProperties(true,"http://127.0.0.1:1","AI_SHOP_UME","local-test","MAIN","CN",null,Duration.ofSeconds(60),Duration.ofSeconds(1)));
+            beans.registerSingleton("claimSync",new StoreSyncProperties(true,"AI_SHOP_UME","local-test","MAIN","CN",null,Duration.ofSeconds(60),Duration.ofSeconds(1)));
         });
         mvc=CommerceAccessSecurityFlowTest.merchantMvc(f,web,true);
         owner=f.store.issue(TokenStore.SessionData.of(LoginUser.merchantByUser("U","owner")));

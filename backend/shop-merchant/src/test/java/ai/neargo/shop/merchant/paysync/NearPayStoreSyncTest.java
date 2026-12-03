@@ -21,8 +21,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class NearPayStoreSyncTest {
+    static final ai.neargo.shop.svc.ServiceLocator NEAR_PAY = service -> java.util.Optional.of("http://127.0.0.1:18093");
 
-    static final StoreSyncProperties PROPS = new StoreSyncProperties(true, "http://127.0.0.1:18093", null, "cred", null, null,
+    static final StoreSyncProperties PROPS = new StoreSyncProperties(true, null, "cred", null, null,
             "https://img.example", null, Duration.ofSeconds(2));
 
     static StoreSnapshotReader.Snapshot snap(String logo, String banner, String slug, String status, boolean deleted) {
@@ -55,10 +56,10 @@ class NearPayStoreSyncTest {
     @Test
     @SuppressWarnings("unchecked")
     void fundsPathIsConfigurableAndValidated() {
-        var aggregated = new StoreSyncProperties(true, "http://x", null, "cred", null, null, null, null, null, "AGGREGATED");
+        var aggregated = new StoreSyncProperties(true, null, "cred", null, null, null, null, null, "AGGREGATED");
         var body = NearPayStoreProfile.request(snap(null, null, null, "ACTIVE", false), aggregated);
         assertThat((Map<String, Object>) body.get("profile")).containsEntry("fundsPath", "AGGREGATED");
-        assertThatThrownBy(() -> new StoreSyncProperties(true, "http://x", null, "cred", null, null, null, null, null, "SPLIT"))
+        assertThatThrownBy(() -> new StoreSyncProperties(true, null, "cred", null, null, null, null, null, "SPLIT"))
                 .hasMessageContaining("shop.nearpay.store-sync.funds-path");
     }
 
@@ -69,7 +70,7 @@ class NearPayStoreSyncTest {
         assertThat(NearPayStoreProfile.status(snap(null, null, null, "ACTIVE", true))).isEqualTo("DELETED");
         assertThat(NearPayStoreProfile.logo(snap(null, "https://cdn.example/b.jpg", null, "ACTIVE", false), PROPS)).isEqualTo("https://cdn.example/b.jpg");
         assertThat(NearPayStoreProfile.logo(snap("http://insecure/x.png", null, null, "ACTIVE", false), PROPS)).isNull();
-        var noBase = new StoreSyncProperties(true, "http://x", null, "cred", null, null, null, null, null);
+        var noBase = new StoreSyncProperties(true, null, "cred", null, null, null, null, null);
         assertThat(NearPayStoreProfile.logo(snap("/uploads/x.png", null, null, "ACTIVE", false), noBase)).isNull();
         assertThat(NearPayStoreProfile.storeCode("ab")).isNull();
         assertThat(NearPayStoreProfile.storeCode("a_b_c")).isNull();
@@ -98,28 +99,48 @@ class NearPayStoreSyncTest {
         var reader = mock(StoreSnapshotReader.class);
         when(reader.read("ST41")).thenReturn(Optional.of(snap(null, null, "ume-breakfast", "ACTIVE", false)));
         var seen = new AtomicReference<HttpRequest>();
-        new NearPayStoreSyncConsumer(reader, PROPS, "tok", http(200, seen)).consume(event());
+        new NearPayStoreSyncConsumer(reader, PROPS, NEAR_PAY, "tok", http(200, seen)).consume(event());
         assertThat(seen.get().uri().toString()).isEqualTo("http://127.0.0.1:18093/internal/pay/v2/store-projections/sync");
         assertThat(seen.get().headers().firstValue("X-Internal-Token")).contains("tok");
         assertThat(seen.get().headers().firstValue("X-Internal-Caller")).contains("AI_SHOP_UME");
         assertThat(seen.get().headers().firstValue("X-Internal-Credential")).contains("cred");
-        assertThatThrownBy(() -> new NearPayStoreSyncConsumer(reader, PROPS, "tok", http(503, seen)).consume(event()))
+        assertThatThrownBy(() -> new NearPayStoreSyncConsumer(reader, PROPS, NEAR_PAY, "tok", http(503, seen)).consume(event()))
                 .hasMessageContaining("HTTP 503");
-        new NearPayStoreSyncConsumer(reader, PROPS, "tok", http(409, seen)).consume(event()); // logged, not retried
+        new NearPayStoreSyncConsumer(reader, PROPS, NEAR_PAY, "tok", http(409, seen)).consume(event()); // logged, not retried
         when(reader.read("ST41")).thenReturn(Optional.empty());
-        new NearPayStoreSyncConsumer(reader, PROPS, "tok", http(200, seen)).consume(event());
-        assertThat(new NearPayStoreSyncConsumer(reader, PROPS, "tok", http(200, seen)).supports("MERCHANT_STORE_CHANGED")).isTrue();
-        assertThatThrownBy(() -> new NearPayStoreSyncConsumer(reader, PROPS, "", http(200, seen))).hasMessageContaining("internal-token");
+        new NearPayStoreSyncConsumer(reader, PROPS, NEAR_PAY, "tok", http(200, seen)).consume(event());
+        assertThat(new NearPayStoreSyncConsumer(reader, PROPS, NEAR_PAY, "tok", http(200, seen)).supports("MERCHANT_STORE_CHANGED")).isTrue();
+        assertThatThrownBy(() -> new NearPayStoreSyncConsumer(reader, PROPS, NEAR_PAY, "", http(200, seen))).hasMessageContaining("internal-token");
+    }
+
+    @Test
+    void addressFollowsServicePayAndMissingAddressIsRetried() throws Exception {
+        var reader = mock(StoreSnapshotReader.class);
+        when(reader.read("ST41")).thenReturn(Optional.of(snap(null, null, "ume-breakfast", "ACTIVE", false)));
+        var seen = new AtomicReference<HttpRequest>();
+        var asked = new java.util.ArrayList<String>();
+        ai.neargo.shop.svc.ServiceLocator testPay = service -> {
+            asked.add(service);
+            return java.util.Optional.of("http://near-pay-test:18083/");
+        };
+        new NearPayStoreSyncConsumer(reader, PROPS, testPay, "tok", http(200, seen)).consume(event());
+        assertThat(asked).containsExactly(ai.neargo.shop.svc.ServiceName.PAY);
+        assertThat(seen.get().uri().toString()).isEqualTo("http://near-pay-test:18083/internal/pay/v2/store-projections/sync");
+        seen.set(null);
+        assertThatThrownBy(() -> new NearPayStoreSyncConsumer(reader, PROPS, service -> java.util.Optional.empty(), "tok",
+                http(200, seen)).consume(event()))
+                .isInstanceOf(ai.neargo.shop.event.outbox.RetryableOutboxException.class).hasMessageContaining("PAY");
+        assertThat(seen.get()).as("没有地址就不发").isNull();
     }
 
     @Test
     void springCanCreateEnabledSyncBeans() {
         try (var ctx = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("t", Map.of(
-                    "shop.nearpay.store-sync.enabled", "true", "shop.nearpay.store-sync.base-url", "http://127.0.0.1:18093",
-                    "shop.nearpay.store-sync.credential", "cred", "shop.services.internal-token", "tok")));
+                    "shop.nearpay.store-sync.enabled", "true", "shop.nearpay.store-sync.credential", "cred", "shop.services.internal-token", "tok")));
             ctx.registerBean(ModuleDataSources.PLATFORM_DATA_SOURCE, javax.sql.DataSource.class, () -> mock(javax.sql.DataSource.class));
             ctx.registerBean(ai.neargo.shop.event.OutboxEventBus.class, () -> mock(ai.neargo.shop.event.OutboxEventBus.class));
+            ctx.registerBean(ai.neargo.shop.svc.ServiceLocator.class, () -> NEAR_PAY);
             ctx.register(StoreSyncConfiguration.class, StoreSnapshotReader.class, NearPayStoreSyncConsumer.class);
             ctx.refresh();
             assertThat(ctx.getBean(NearPayStoreSyncConsumer.class).supports("MERCHANT_STORE_CHANGED")).isTrue();

@@ -5,9 +5,6 @@ import ai.neargo.shop.pay.client.PayBizInternalApi;
 import ai.neargo.shop.payclient.impl.RemoteBizPaymentAppService;
 import ai.neargo.shop.pay.client.PayBizInternalApi.EntityChannelAccount;
 import ai.neargo.shop.spi.pay.CollectingAccountPort;
-import ai.neargo.shop.svc.InternalHttp;
-import ai.neargo.shop.svc.ServiceName;
-import java.time.Duration;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,17 +19,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class RemoteCollectingAccountPort implements CollectingAccountPort {
 
-    private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
-
     private final PayBizInternalApi pay;
     private String sourceScope = "MAIN";
 
     @Autowired
-    public RemoteCollectingAccountPort(InternalHttp http) {
-        this(http.client(ServiceName.PAY, PayBizInternalApi.class, READ_TIMEOUT));
-    }
-
-    RemoteCollectingAccountPort(PayBizInternalApi pay) {
+    public RemoteCollectingAccountPort(PayBizInternalApi pay) {
         this.pay = pay;
     }
 

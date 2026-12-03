@@ -47,7 +47,7 @@ class MerchantStaffIdentityEndpointTest {
     private final BizIdentityResolver resolver = mock(BizIdentityResolver.class);
     private final PaySourceLinkApi links = mock(PaySourceLinkApi.class);
     private final StoreSyncProperties sync =
-            new StoreSyncProperties(false, null, null, null, "UME", null, null, null, null);
+            new StoreSyncProperties(false, null, null, "UME", null, null, null, null);
     private MerchantStaffIdentityEndpoint endpoint;
 
     private final LoginUser owner = LoginUser.merchant("U-OWNER", "o");

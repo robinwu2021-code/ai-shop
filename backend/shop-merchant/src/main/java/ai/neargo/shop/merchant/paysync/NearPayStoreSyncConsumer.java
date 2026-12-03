@@ -4,6 +4,8 @@ import ai.neargo.shop.event.OutboxConsumer;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.event.outbox.RetryableOutboxException;
 import ai.neargo.shop.spi.merchant.StoreChanged;
+import ai.neargo.shop.svc.ServiceLocator;
+import ai.neargo.shop.svc.ServiceName;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -32,22 +34,24 @@ public class NearPayStoreSyncConsumer implements OutboxConsumer {
 
     private final StoreSnapshotReader reader;
     private final StoreSyncProperties props;
+    private final ServiceLocator locator;
     private final String token;
     private final HttpClient http;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public NearPayStoreSyncConsumer(StoreSnapshotReader reader, StoreSyncProperties props,
+    public NearPayStoreSyncConsumer(StoreSnapshotReader reader, StoreSyncProperties props, ServiceLocator locator,
                                     @Value("${shop.services.internal-token:}") String token) {
-        this(reader, props, token, HttpClient.newBuilder().connectTimeout(props.timeout()).build());
+        this(reader, props, locator, token, HttpClient.newBuilder().connectTimeout(props.timeout()).build());
     }
 
-    NearPayStoreSyncConsumer(StoreSnapshotReader reader, StoreSyncProperties props, String token, HttpClient http) {
-        if (props.baseUrl() == null || props.baseUrl().isBlank() || token == null || token.isBlank()
-                || props.credential() == null || props.credential().isBlank()) {
-            throw new IllegalStateException("shop.nearpay.store-sync requires base-url, credential and shop.services.internal-token");
+    NearPayStoreSyncConsumer(StoreSnapshotReader reader, StoreSyncProperties props, ServiceLocator locator,
+                             String token, HttpClient http) {
+        if (token == null || token.isBlank() || props.credential() == null || props.credential().isBlank()) {
+            throw new IllegalStateException("shop.nearpay.store-sync requires credential and shop.services.internal-token");
         }
         this.reader = reader;
         this.props = props;
+        this.locator = locator;
         this.token = token;
         this.http = http;
     }
@@ -71,7 +75,10 @@ public class NearPayStoreSyncConsumer implements OutboxConsumer {
         var payload = NearPayStoreProfile.request(snapshot, props);
         Object revision = payload.get("revision");
         String body = JSON.writeValueAsString(payload);
-        HttpRequest req = HttpRequest.newBuilder(URI.create(props.baseUrl().replaceAll("/+$", "") + PATH))
+        // 与其他支付调用同一解析：每次现查，Nacos 换了实例也跟得上；没配地址按可重试处理（配上后自动补发）
+        String base = locator.baseUrlOf(ServiceName.PAY)
+                .orElseThrow(() -> new RetryableOutboxException("near-pay address not configured (service PAY)"));
+        HttpRequest req = HttpRequest.newBuilder(URI.create(base.replaceAll("/+$", "") + PATH))
                 .timeout(props.timeout())
                 .header("Content-Type", "application/json")
                 .header("X-Internal-Token", token)

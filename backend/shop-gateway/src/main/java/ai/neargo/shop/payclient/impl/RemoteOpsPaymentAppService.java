@@ -1,5 +1,6 @@
 package ai.neargo.shop.payclient.impl;
 
+import ai.neargo.shop.payclient.nearpay.NearPayCapability;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -23,10 +24,8 @@ import ai.neargo.shop.pay.ops.PayAccessOpsFacade.RequestLogFilter;
 import ai.neargo.shop.pay.ops.PayAccessOpsFacade.RequestLogRow;
 import ai.neargo.shop.payclient.OpsPaymentAppService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
-import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCalls;
-import java.time.Duration;
 import java.util.List;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,17 +38,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class RemoteOpsPaymentAppService implements OpsPaymentAppService {
 
-    private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
-
     private final PayOpsInternalApi pay;
     private final AuditLogPort auditLogPort;
 
     @Autowired
-    public RemoteOpsPaymentAppService(InternalHttp http, AuditLogPort auditLogPort) {
-        this(http.client(ServiceName.PAY, PayOpsInternalApi.class, READ_TIMEOUT), auditLogPort);
-    }
-
-    RemoteOpsPaymentAppService(PayOpsInternalApi pay, AuditLogPort auditLogPort) {
+    public RemoteOpsPaymentAppService(PayOpsInternalApi pay, AuditLogPort auditLogPort) {
         this.pay = pay;
         this.auditLogPort = auditLogPort;
     }
@@ -78,7 +71,8 @@ public class RemoteOpsPaymentAppService implements OpsPaymentAppService {
 
     @Override
     public RefundRow applyRefundApproval(String payRefundNo, boolean approve, String reason) {
-        return unwrap(() -> pay.applyRefundApproval(payRefundNo, new OperatorReq(null, approve, reason, null)));
+        // v1 approval-outcome 在 near-pay v2 没有（TDD-主应用对接near-pay-v2 §1.2）：先下线，near-pay 补口或改审批回调后接回
+        throw NearPayCapability.REFUND_APPROVAL_OUTCOME.unavailable();
     }
 
     @Override

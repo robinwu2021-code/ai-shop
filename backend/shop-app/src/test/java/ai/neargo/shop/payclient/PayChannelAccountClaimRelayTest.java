@@ -24,7 +24,7 @@ class PayChannelAccountClaimRelayTest {
             var forwarder=mock(PayChannelAccountClaimForwarder.class);
             var access=mock(FoundationPaymentAccess.class);var api=mock(PaySourceLinkApi.class);
             var beans=new StaticListableBeanFactory();beans.addBean("source",api);
-            var sync=new StoreSyncProperties(true,"http://127.0.0.1:1","AI_SHOP_UME","local","MAIN","CN",null,Duration.ofSeconds(60),Duration.ofSeconds(1));
+            var sync=new StoreSyncProperties(true,"AI_SHOP_UME","local","MAIN","CN",null,Duration.ofSeconds(60),Duration.ofSeconds(1));
             var controller=new BizChannelAccountClaimController(forwarder,access,beans.getBeanProvider(PaySourceLinkApi.class),sync,beans.getBeanProvider(PayBizSourceDelegation.class));
             when(access.require(any(),eq("M"),eq("S"))).thenReturn(new FoundationTarget("M","S"));
             when(api.status("MAIN","M")).thenReturn(new PaySourceLinkApi.Status("PENDING","PM",null,null,null));

@@ -1,6 +1,6 @@
 package ai.neargo.shop.payclient.port;
 
-import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.payclient.nearpay.NearPayCapability;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentPort;
@@ -54,25 +54,21 @@ public class StandaloneSettlePort implements SettlePort {
                 && Objects.equals(tradeNo, receipt.tradeNo()) ? receipt : null;
     }
 
-    @Override public String openPayment(PaymentOpen cmd) { throw unavailable("本地支付单"); }
-    @Override public String settlePayment(PaymentSettled cmd) { throw unavailable("本地支付入账"); }
-    @Override public int generateForOrder(String orderNo) { throw unavailable("结算单生成"); }
-    @Override public boolean reverseSplit(String subOrderNo) { throw unavailable("分账回退"); }
-    @Override public boolean reverseSplit(SplitReversal cmd) { throw unavailable("分账回退"); }
-    @Override public boolean reverseCashRefund(SplitReversal cmd) { throw unavailable("现金退款分账回退"); }
-    @Override public boolean reversePreparedRefund(SplitReversal cmd) { throw unavailable("售后退款分账回退"); }
-    @Override public boolean confirmPreparedRefund(SplitReversal cmd, String preparationNo, String inputHash) { throw unavailable("售后退款确认"); }
-    @Override public boolean cancelPreparedRefund(SplitReversal cmd, String preparationNo, String inputHash) { throw unavailable("售后退款撤销"); }
-    @Override public String refund(String subOrderNo, String afterSaleNo, long amountMinor, String reason) { throw unavailable("售后退款"); }
-    @Override public String prepareRefund(String subOrderNo, String afterSaleNo, long amountMinor, String reason) { throw unavailable("售后退款准备"); }
-    @Override public void dispatchRefund(String paymentNo) { throw unavailable("售后退款派发"); }
-    @Override public void refreshRefund(String paymentNo) { throw unavailable("售后退款刷新"); }
-    @Override public String settleRefund(String outRefundNo, String providerNo, long verifiedMinor) { throw unavailable("退款入账"); }
-    @Override public RefundEvidence refundEvidence(String paymentNo) { throw unavailable("退款凭据"); }
-    @Override public String paymentCurrency(String orderNo) { throw unavailable("支付币种查询"); }
-    @Override public boolean hasRefundForAfterSale(String afterSaleNo) { throw unavailable("售后退款查询"); }
-
-    static BizException unavailable(String feature) {
-        return BizException.of(ErrorCode.PAY_STANDALONE_UNAVAILABLE, feature);
-    }
+    @Override public String openPayment(PaymentOpen cmd) { throw NearPayCapability.LOCAL_PAYMENT.unavailable(); }
+    @Override public String settlePayment(PaymentSettled cmd) { throw NearPayCapability.LOCAL_PAYMENT.unavailable("本地支付入账"); }
+    @Override public int generateForOrder(String orderNo) { throw NearPayCapability.SETTLEMENT.unavailable(); }
+    @Override public boolean reverseSplit(String subOrderNo) { throw NearPayCapability.SETTLEMENT.unavailable("分账回退"); }
+    @Override public boolean reverseSplit(SplitReversal cmd) { throw NearPayCapability.SETTLEMENT.unavailable("分账回退"); }
+    @Override public boolean reverseCashRefund(SplitReversal cmd) { throw NearPayCapability.SETTLEMENT.unavailable("现金退款分账回退"); }
+    @Override public boolean reversePreparedRefund(SplitReversal cmd) { throw NearPayCapability.RETAIL_REFUND.unavailable("售后退款分账回退"); }
+    @Override public boolean confirmPreparedRefund(SplitReversal cmd, String preparationNo, String inputHash) { throw NearPayCapability.RETAIL_REFUND.unavailable("售后退款确认"); }
+    @Override public boolean cancelPreparedRefund(SplitReversal cmd, String preparationNo, String inputHash) { throw NearPayCapability.RETAIL_REFUND.unavailable("售后退款撤销"); }
+    @Override public String refund(String subOrderNo, String afterSaleNo, long amountMinor, String reason) { throw NearPayCapability.RETAIL_REFUND.unavailable(); }
+    @Override public String prepareRefund(String subOrderNo, String afterSaleNo, long amountMinor, String reason) { throw NearPayCapability.RETAIL_REFUND.unavailable("售后退款准备"); }
+    @Override public void dispatchRefund(String paymentNo) { throw NearPayCapability.RETAIL_REFUND.unavailable("售后退款派发"); }
+    @Override public void refreshRefund(String paymentNo) { throw NearPayCapability.RETAIL_REFUND.unavailable("售后退款刷新"); }
+    @Override public String settleRefund(String outRefundNo, String providerNo, long verifiedMinor) { throw NearPayCapability.RETAIL_REFUND.unavailable("退款入账"); }
+    @Override public RefundEvidence refundEvidence(String paymentNo) { throw NearPayCapability.RETAIL_REFUND.unavailable("退款凭据"); }
+    @Override public String paymentCurrency(String orderNo) { throw NearPayCapability.PAYMENT_CURRENCY.unavailable(); }
+    @Override public boolean hasRefundForAfterSale(String afterSaleNo) { throw NearPayCapability.RETAIL_REFUND.unavailable("售后退款查询"); }
 }

@@ -1,5 +1,6 @@
 package ai.neargo.shop.payclient;
 
+import ai.neargo.shop.payclient.nearpay.NearPayClients;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -15,7 +16,7 @@ import org.junit.jupiter.api.Test;
 /** TDD-运营端申请支付服务 A2 A3 A4。 */
 class PayServiceApplyRequestsTest {
 
-    static final StoreSyncProperties PROPS = new StoreSyncProperties(true, "http://127.0.0.1:18093", null, "cred", null, null,
+    static final StoreSyncProperties PROPS = new StoreSyncProperties(true, null, "cred", null, null,
             null, null, null);
     static final StoreSnapshotReader.Entity ENTITY =
             new StoreSnapshotReader.Entity("M261106BF7GK8052W", "台北早餐", "TW", 1_762_400_000_000L);
@@ -93,11 +94,11 @@ class PayServiceApplyRequestsTest {
                     .withProperty("shop.pay.internal-caller", "AI_SHOP_UME")
                     .withProperty("shop.pay.internal-caller-credentials.AI_SHOP_UME", "cred-ume");
             var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory(
-                    Map.of("payCaller", new PayClientConfig().payCallerHeaders(env)));
+                    Map.of("payCaller", new NearPayClients().payCallerHeaders(env)));
             String base = "http://127.0.0.1:" + server.getAddress().getPort();
             var http = new ai.neargo.shop.svc.InternalHttp(svc -> java.util.Optional.of(base), "tok",
                     beans.getBeanProvider(ai.neargo.shop.svc.InternalServiceInterceptor.class));
-            var result = new PayClientConfig().paySourceLinkApi(http)
+            var result = new NearPayClients().paySourceLinkApi(http)
                     .apply(PayServiceApplyRequests.build(ENTITY, List.of(), FORM, "ST-ADMIN", PROPS));
             assertThat(path.get()).isEqualTo("/internal/pay/v2/source-links/apply");
             assertThat(seen.get().getRequestHeaders().getFirst("X-Internal-Caller")).isEqualTo("AI_SHOP_UME");
@@ -105,7 +106,7 @@ class PayServiceApplyRequestsTest {
             assertThat(result.merchantRef()).isEqualTo("PM1");
             assertThat(result.status()).isEqualTo("VERIFY_PENDING");
             // 申请状态：同一个客户端，查询参数是来源域与主体号
-            new PayClientConfig().paySourceLinkApi(http).status("MAIN", "M261106BF7GK8052W");
+            new NearPayClients().paySourceLinkApi(http).status("MAIN", "M261106BF7GK8052W");
             assertThat(path.get()).isEqualTo("/internal/pay/v2/source-links/status");
             assertThat(seen.get().getRequestURI().getQuery()).contains("sourceScope=MAIN").contains("sourceEntityRef=M261106BF7GK8052W");
             assertThat(seen.get().getRequestHeaders().getFirst("X-Internal-Caller")).isEqualTo("AI_SHOP_UME");
