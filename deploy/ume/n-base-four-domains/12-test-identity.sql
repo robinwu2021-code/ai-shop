@@ -5,12 +5,13 @@
 -- 代码：UserMappers.TestIdentityMapper（usr_test_identity，统一验证码 / 统一密码的白名单）与 OtpTestPhoneMapper
 -- （usr_otp_test_phone，运营端「测试手机号」页 OpsTestPhoneController、发码 OtpChannelPortImpl）都是 BaseMapper，走**主库**。
 -- 81 的主库是 n_base（D8），n_base 没有这两张表：测试身份登录与运营端测试手机号页在 81 上走到就报缺表。
--- 166 主库仍是旧库 ai_shop_ume（有这两张表，9 行 / 0 行），切 n_base 时主库不换，不受影响。
+-- 166 现在主库是旧库 ai_shop_ume（有这两张表，9 行 / 0 行）；切 n_base 时主库也换（RUNBOOK-166 §5），届时同样缺表。
 -- 表结构与 166 旧库一致（12-03 SHOW CREATE TABLE 核对），只把字符集排序统一为 n_base 默认；两张表在设计里保留原名，
 -- 已登记到 docs/technical/design/schema/db-module-tables.csv（平台基础库 · 登录与账号）。
 --
--- ── 不带数据 ──────────────────────────────────────────────────────────────────────────────────
--- 166 旧库的 9 条测试身份是 166 测试用的号码；81 要用哪些号码由测试会话在运营端自己加，不从 166 复制。
+-- ── 数据 ──────────────────────────────────────────────────────────────────────────────────────
+-- 现在（81 用）只建表不带数据：81 要用哪些号码由测试会话在运营端自己加。
+-- 166 切库窗口里再执行文件末尾的「166 窗口」一段，把 166 旧库的测试身份带过来（同在 .61，按唯一键跳过已有的）。
 --
 -- ── 执行 ──────────────────────────────────────────────────────────────────────────────────────
 -- 前置：无（新表，不动已有数据，不需要备份）。回退：DROP TABLE n_base.usr_test_identity, n_base.usr_otp_test_phone;
@@ -54,3 +55,13 @@ CREATE TABLE IF NOT EXISTS `usr_otp_test_phone` (
 SELECT IF(COUNT(*) = 2, 'test identity tables ready', 'MISSING') AS result
 FROM information_schema.tables
 WHERE table_schema = 'n_base' AND table_name IN ('usr_test_identity', 'usr_otp_test_phone');
+
+-- ── 166 窗口（RUNBOOK-166 §4 之后、§5 之前执行；现在不要执行）─────────────────────────────────
+-- INSERT IGNORE INTO n_base.usr_test_identity
+--   (identity_type, identity_value, enabled, remark, tenant_no, created_at, created_by, updated_at, updated_by, version, deleted)
+-- SELECT identity_type, identity_value, enabled, remark, tenant_no, created_at, created_by, updated_at, updated_by, version, deleted
+-- FROM ai_shop_ume.usr_test_identity;
+-- INSERT IGNORE INTO n_base.usr_otp_test_phone
+--   (phone, code, enabled, remark, tenant_no, created_at, created_by, updated_at, updated_by, version, deleted)
+-- SELECT phone, code, enabled, remark, tenant_no, created_at, created_by, updated_at, updated_by, version, deleted
+-- FROM ai_shop_ume.usr_otp_test_phone;
