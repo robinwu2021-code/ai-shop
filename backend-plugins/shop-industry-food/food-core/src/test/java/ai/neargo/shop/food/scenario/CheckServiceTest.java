@@ -784,8 +784,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                 StoreOperationService policies,RequestIdempotencyPort idem,
                 @Qualifier("foodOutboxPublisher") OutboxPublisher pub,
                 ObjectMapper json,PlatformTransactionManager manager,
-                StorePolicyPublicationTest.Signals signals,DataSource source,
-                ai.neargo.shop.idem.SysIdempotentMapper receipts) {
+                StorePolicyPublicationTest.Signals signals,DataSource source) {
             OutboxPublisher checked=(event,options) -> {
                 int before=signals.afterFlush.get() ? new JdbcTemplate(source)
                         .queryForObject("SELECT COUNT(*) FROM sys_outbox",Integer.class):0;
@@ -805,7 +804,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             return new CheckServiceImpl(checks,areas,tables,occupancy,seats,operations,
                     // 与生产装配（FoodAutoConfiguration#checkService）一致：交易步失败释放回执占位。
                     sessions,actions,policies,
-                    ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem,receipts),checked,json,manager,
+                    ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem),checked,json,manager,
                     new ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper(source),manager);
         }
     }

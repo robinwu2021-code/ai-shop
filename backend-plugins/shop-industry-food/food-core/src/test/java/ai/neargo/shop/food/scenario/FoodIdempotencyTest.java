@@ -108,7 +108,7 @@ class FoodIdempotencyTest extends FoodWriteGuardFixture {
         runner().run(context -> {
             var f = prepare(context);
             var idem = ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(
-                    context.getBean(RequestIdempotencyPort.class), context.getBean(SysIdempotentMapper.class));
+                    context.getBean(RequestIdempotencyPort.class));
             assertThatThrownBy(() -> idem.execute("key", "FOOD:fixture:E:A", "actor", "hash", String.class,
                     () -> { throw new IllegalStateException("industry step failed"); }))
                     .hasMessage("industry step failed");
@@ -124,7 +124,7 @@ class FoodIdempotencyTest extends FoodWriteGuardFixture {
         runner().run(context -> {
             var f = prepare(context);
             var idem = ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(
-                    context.getBean(RequestIdempotencyPort.class), context.getBean(SysIdempotentMapper.class));
+                    context.getBean(RequestIdempotencyPort.class));
             f.sql().update("INSERT INTO sys_idempotent(idem_key,endpoint,user_no,request_hash,created_at,expire_at) "
                     + "VALUES('key','FOOD:fixture:E:A','actor','hash',NOW(),DATEADD('HOUR',1,NOW()))");
             var calls = new AtomicInteger();

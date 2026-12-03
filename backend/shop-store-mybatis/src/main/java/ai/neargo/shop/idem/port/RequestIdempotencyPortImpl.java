@@ -92,6 +92,18 @@ public class RequestIdempotencyPortImpl implements RequestIdempotencyPort {
         return Optional.of(value);
     }
 
+    /** 只删本人未完成的占位；已完成的回执与别人的占位都不动。 */
+    @Override
+    public void releasePending(String idemKey, String endpoint, String userNo) {
+        if (idemKey == null || idemKey.isBlank()) return;
+        mapper.delete(Wrappers.<SysIdempotent>lambdaQuery()
+                .eq(SysIdempotent::getIdemKey, idemKey)
+                .eq(SysIdempotent::getEndpoint, endpoint)
+                .eq(userNo != null, SysIdempotent::getUserNo, userNo)
+                .isNull(userNo == null, SysIdempotent::getUserNo)
+                .isNull(SysIdempotent::getResultJson));
+    }
+
     private <T> T replay(String idemKey, String endpoint, String userNo, String requestHash, Class<T> type) {
         SysIdempotent existing = mapper.selectOne(Wrappers.<SysIdempotent>lambdaQuery()
                 .eq(SysIdempotent::getIdemKey, idemKey)

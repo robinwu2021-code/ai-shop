@@ -102,9 +102,8 @@ public class FoodOperationsConfiguration {
             FoodMappers.ActionLogMapper actions,StoreOperationService operations,CheckService checks,
             ObjectProvider<StoreCardQueryPort> stores,RequestIdempotencyPort idem,
             ObjectMapper json,
-            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
-            ObjectProvider<ai.neargo.shop.idem.SysIdempotentMapper> receipts) {
-        return new QueueServiceImpl(tickets,policies,actions,operations,checks,numbers -> stores.getObject().cards(numbers),ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem, receipts.getIfAvailable()),json,manager);
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new QueueServiceImpl(tickets,policies,actions,operations,checks,numbers -> stores.getObject().cards(numbers),ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem),json,manager);
     }
     @Bean @ConditionalOnMissingBean(DiningPickupVerificationService.class)
     DiningPickupVerificationService diningPickupVerificationService(FoodMappers.OrderBatchMapper batches,

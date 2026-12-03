@@ -533,10 +533,9 @@ public class FoodAutoConfiguration {
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,ObjectMapper json,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager, ReservationTableMapper reservationTables,
             ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper industry,
-            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager,
-            ObjectProvider<ai.neargo.shop.idem.SysIdempotentMapper> receipts) {
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager) {
         return new CheckServiceImpl(checks,areas,tables,occupancy,seats,operations,
-                sessions,actions,policies,ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem, receipts.getIfAvailable()),publisher,json,manager,reservationTables,industry,industryManager);
+                sessions,actions,policies,ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem),publisher,json,manager,reservationTables,industry,industryManager);
     }
 
     @Bean
@@ -546,10 +545,9 @@ public class FoodAutoConfiguration {
             TableAreaMapper areas, TableMapper tables, TableOccupancyMapper occupancy, ActionLogMapper actions,
             CheckService checks, StoreOperationService policies, RequestIdempotencyPort idem, ObjectMapper json,
             ObjectProvider<StoreCardQueryPort> stores, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager tradeManager,
-            ObjectProvider<ai.neargo.shop.idem.SysIdempotentMapper> receipts) {
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager tradeManager) {
         return new ReservationServiceImpl(mapper, reservationTables, areas, tables, occupancy, actions,
-                checks, policies, ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem, receipts.getIfAvailable()), json, numbers -> stores.getObject().cards(numbers), manager, tradeManager);
+                checks, policies, ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem), json, numbers -> stores.getObject().cards(numbers), manager, tradeManager);
     }
 
     @Bean
