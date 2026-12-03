@@ -37,11 +37,13 @@ public class FoodMaintenanceConfiguration {
             ObjectProvider<FoodStockSyncWorker> stockSync,
             ObjectProvider<ai.neargo.shop.food.service.CheckService> checks,
             ObjectProvider<ai.neargo.shop.food.service.ServiceSlotService> slots,
-            ObjectProvider<ai.neargo.shop.food.service.ReservationService> reservations) {
+            ObjectProvider<ai.neargo.shop.food.service.ReservationService> reservations,
+            ObjectProvider<ai.neargo.shop.food.service.QueueService> queues) {
         return new FoodMaintenanceServiceImpl(dispatch::getIfAvailable, notices::getIfAvailable,
                 production::getIfAvailable, amendments::getIfAvailable).withReturnStock(returnStock::getIfAvailable).withStockSync(stockSync::getIfAvailable)
                 .withTables(checks::getIfAvailable)
                 .withSlots(slots::getIfAvailable)
-                .withReservations(reservations::getIfAvailable);
+                .withReservations(reservations::getIfAvailable)
+                .withQueues(queues::getIfAvailable);
     }
 }

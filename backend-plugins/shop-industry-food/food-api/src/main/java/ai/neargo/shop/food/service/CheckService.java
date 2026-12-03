@@ -21,11 +21,7 @@ import ai.neargo.shop.food.dto.TransferCheckReq;
 /** Reception and table topology; never changes the ownership of retail transactions or payments. */
 public interface CheckService {
     CheckResultVO openCheck(String entityNo,String storeNo,String actorNo,OpenCheckReq req,String idempotencyKey);
-    /** Internal same-database queue command; implementations must join the queue owner's transaction. */
-    default CheckResultVO openQueuedCheck(String entityNo,String storeNo,String actorNo,OpenCheckReq req,String idempotencyKey) {
-        throw new UnsupportedOperationException("Atomic queue seating is unavailable");
-    }
-    /** Internal reservation arrival joins the reservation transaction and respects its original bounded window. */
+    /** 订位到店开台（内部调用）：与散客开台同样先占桌、后建帐单、失败补偿，占台截止到订位时段末。排队入座直接用 {@link #openCheck}。 */
     default CheckResultVO openReservedCheck(String entity, String store, String actor, OpenCheckReq request,
             String key, Instant reservedUntil) {
         throw new UnsupportedOperationException("Atomic reservation arrival unavailable");

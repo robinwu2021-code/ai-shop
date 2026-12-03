@@ -42,6 +42,8 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
     public FoodMaintenanceServiceImpl withTables(Supplier<ai.neargo.shop.food.service.CheckService> source){tables=source;return this;}
     private Supplier<ai.neargo.shop.food.service.ReservationService> reservations=()->null;
     public FoodMaintenanceServiceImpl withReservations(Supplier<ai.neargo.shop.food.service.ReservationService> source){reservations=source;return this;}
+    private Supplier<ai.neargo.shop.food.service.QueueService> queues=()->null;
+    public FoodMaintenanceServiceImpl withQueues(Supplier<ai.neargo.shop.food.service.QueueService> source){queues=source;return this;}
     /** 开台到建账单之间正常只有几秒；超过这个时长仍没有账单的占台按补偿结束。 */
     static final java.time.Duration OPENING_GRACE = java.time.Duration.ofMinutes(5);
     private Supplier<FoodStockSyncWorker> stockSync=()->null;
@@ -52,7 +54,9 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
         return switch (task) {
             case SCHEDULED_DISPATCH -> {
                 // 先补做接单后没绑上的时段容量（会补建定时出品单），再推进到点的定时出品。
-                int bound = slots.get() instanceof ServiceSlotServiceImpl local ? local.recoverBindings(limit) : 0;
+                // 再按来源收尾久未变动的预占（来源已结束的释放、延长已提交的确认）。
+                int bound = slots.get() instanceof ServiceSlotServiceImpl local
+                        ? local.recoverBindings(limit) + local.recoverReservations(OPENING_GRACE, limit) : 0;
                 var report = require(dispatch, task).runDue(limit);
                 yield new Report(bound + report.completed(), report.pending());
             }
@@ -72,11 +76,15 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                 if (!(require(tables, task) instanceof CheckServiceImpl local))
                     throw new IllegalStateException("FOOD owner for " + task + " is not local");
                 // 订位到店后没挂上帐单的，按同一宽限期挂回或退回（订位服务不在时跳过）。
+                // 取消、未到行业已提交而交易侧没做完的，补做预点单清理、到店单取消与审计。
                 int arrivals = reservations.get() instanceof ReservationServiceImpl booked
-                        ? booked.recoverArrivals(OPENING_GRACE, limit) : 0;
+                        ? booked.recoverArrivals(OPENING_GRACE, limit) + booked.recoverTransitions(OPENING_GRACE, limit) : 0;
+                // 排队入座中卡住的续开台或退回已叫号；要在开台补偿之前，免得它的占台先被当成孤儿结束。
+                int seatings = queues.get() instanceof QueueServiceImpl queued
+                        ? queued.recoverSeatings(OPENING_GRACE, limit) : 0;
                 // 换台、并台、部分清台的交易步没落地的先补上或记失败，再按账单状态收尾占台。
                 int moves = local.recoverTableOperations(OPENING_GRACE, limit);
-                yield new Report(local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit) + arrivals, 0);
+                yield new Report(local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit) + arrivals + seatings, 0);
             }
         };
     }

@@ -1283,6 +1283,52 @@ public class FoodBusinessOperationsMapper {
     }
 
     /** 来源（购物车）已接单的批次：容量绑定补做用。 */
+    /** 预占来源若是购物车：它的状态；不是购物车返回 null。 */
+    public String capacitySourceCartStatus(String e, String store, String cart) {
+        var found =
+                db.queryForList(
+                        "SELECT status FROM fnb_check_cart WHERE entity_no=? AND store_no=? AND cart_no=? AND deleted=0",
+                        String.class,
+                        e,
+                        store,
+                        cart);
+        return found.isEmpty() ? null : found.getFirst();
+    }
+
+    /** 购物车下还没失败或取消的批次数（在下单、已接单都算）。 */
+    public int liveBatchesForCart(String e, String store, String cart) {
+        return db.queryForObject(
+                "SELECT COUNT(*) FROM fnb_order_batch WHERE entity_no=? AND store_no=? AND cart_no=?"
+                        + " AND status NOT IN ('CANCELLED','FAILED') AND deleted=0",
+                Integer.class,
+                e,
+                store,
+                cart);
+    }
+
+    /** 购物车是不是已取消预点单的购物车。 */
+    public boolean cartOfCancelledPreorder(String e, String store, String cart) {
+        return db.queryForObject(
+                        "SELECT COUNT(*) FROM fnb_reservation_preorder WHERE entity_no=? AND store_no=? AND cart_no=?"
+                                + " AND status='CANCELLED'",
+                        Integer.class,
+                        e,
+                        store,
+                        cart)
+                > 0;
+    }
+
+    /** 预占来源若是到店单：状态与结束时间；不是到店单返回空。 */
+    public List<FoodBusinessOperationRow> capacitySourceForm(String e, String store, String form) {
+        return rows(
+                db.queryForList(
+                        "SELECT status,ends_at FROM fnb_service_form WHERE entity_no=? AND store_no=? AND form_no=?"
+                                + " AND deleted=0",
+                        e,
+                        store,
+                        form));
+    }
+
     public List<FoodBusinessOperationRow> acceptedBatchesForCart(String e, String store, String cart) {
         return rows(
                 db.queryForList(

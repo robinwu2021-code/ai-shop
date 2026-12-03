@@ -82,7 +82,6 @@ class DiningQueueContractTest {
         assertThat(result.notificationStatus()).isEqualTo("OUTBOX_RECORDED");
         assertThat(f.service.seat("E","S","A","Q",new SeatQueueReq(0L,check("T"))).checkNo()).isEqualTo("CHECK");
         verify(f.checks,times(1)).openCheck(anyString(),anyString(),anyString(),any(),anyString());
-        verify(f.checks,never()).openQueuedCheck(anyString(),anyString(),anyString(),any(),anyString());
     }
     /** 开台被明确拒绝（如桌被占）：排号退回已叫号、清掉入座请求，可换桌再入座。 */
     @Test void ordinaryTableConflictLeavesCalledAndAllowsAnotherTableWithCurrentVersion() {
@@ -110,7 +109,6 @@ class DiningQueueContractTest {
         verify(f.checks,times(2)).openCheck(org.mockito.ArgumentMatchers.eq("E"),org.mockito.ArgumentMatchers.eq("S"),
                 org.mockito.ArgumentMatchers.eq("A"),org.mockito.ArgumentMatchers.eq(check("T")),
                 org.mockito.ArgumentMatchers.eq("QUEUE_SEAT:Q"));
-        verify(f.checks,never()).openQueuedCheck(anyString(),anyString(),anyString(),any(),anyString());
     }
     @Test void lostQueueLinkRecoversImmutableOpenCheckActionWithoutAnotherOpen() {
         var f=new Fixture();
@@ -122,6 +120,25 @@ class DiningQueueContractTest {
         when(f.checks.getCheck("E","S","CHECK")).thenReturn(new CheckDetailVO(f.check(),List.of(),List.of()));
         assertThat(f.service.recoverSeating("E","S","RECOVERY_ACTOR","Q").checkNo()).isEqualTo("CHECK");
         verify(f.checks,never()).openCheck(anyString(),anyString(),anyString(),any(),anyString());
+    }
+    /** 入座中卡住（开台后进程中断、无人重试）：补做扫描用原请求续开台并标已入座。 */
+    @Test void seatingRecoveryCompletesStuckSeatingWithOriginalRequest() {
+        var f=new Fixture(); f.row.setStatus("SEATING"); f.row.setSeatActorNo("A");
+        f.row.setSeatRequest(f.json.writeValueAsString(check("T")));
+        f.row.setSeatRequestHash(FoodCommandFingerprint.hash(f.row.getSeatRequest()));
+        when(f.checks.openCheck("E","S","A",check("T"),"QUEUE_SEAT:Q")).thenReturn(new CheckResultVO(f.check()));
+        assertThat(f.service.recoverSeatings(java.time.Duration.ofMinutes(5),10)).isEqualTo(1);
+        assertThat(f.row.getStatus()).isEqualTo("SEATED"); assertThat(f.row.getCheckNo()).isEqualTo("CHECK");
+    }
+    /** 续开台被明确拒绝（桌已被别人坐下）：退回已叫号，可重新入座。 */
+    @Test void seatingRecoveryReturnsRejectedSeatingToCalled() {
+        var f=new Fixture(); f.row.setStatus("SEATING"); f.row.setSeatActorNo("A");
+        f.row.setSeatRequest(f.json.writeValueAsString(check("T")));
+        f.row.setSeatRequestHash(FoodCommandFingerprint.hash(f.row.getSeatRequest()));
+        when(f.checks.openCheck(anyString(),anyString(),anyString(),any(),anyString()))
+                .thenThrow(BizException.of(ErrorCode.CONFLICT));
+        assertThat(f.service.recoverSeatings(java.time.Duration.ofMinutes(5),10)).isEqualTo(1);
+        assertThat(f.row.getStatus()).isEqualTo("CALLED"); assertThat(f.row.getSeatRequest()).isNull();
     }
     @Test void cannotCancelAnUnresolvedSeatingAttempt() {
         var f=new Fixture(); f.row.setStatus("SEATING");

@@ -771,12 +771,36 @@ public class FoodIndustryOperationsMapper {
     }
 
     /** 早于截止时间仍是预占、没绑批次的容量占用：接单后补做绑定用。 */
-    public List<FoodBusinessOperationRow> reservedUnboundClaims(LocalDateTime before, int limit) {
+    /** 按来源释放预占的扫描页：预占、未绑批次、最后一次变动早于 {@code before}，按行号游标。 */
+    public List<FoodBusinessOperationRow> staleReservedClaims(LocalDateTime before, long afterId, int limit) {
         return rows(
                 db.queryForList(
-                        "SELECT entity_no,store_no,source_no,claim_no,slot_no,version FROM fnb_capacity_claim"
-                            + " WHERE status='RESERVED' AND batch_no IS NULL AND created_at<? ORDER BY id LIMIT ?",
+                        "SELECT id,entity_no,store_no,source_no,claim_no,slot_no,version FROM fnb_capacity_claim"
+                            + " WHERE status='RESERVED' AND batch_no IS NULL AND updated_at<? AND id>? ORDER BY id LIMIT ?",
                         before,
+                        afterId,
+                        limit));
+    }
+
+    /** 到店单延长事件所属的到店单号；事件不在（延长没提交）返回 null。 */
+    public String entitlementEventForm(String e, String store, String event) {
+        var found =
+                db.queryForList(
+                        "SELECT form_no FROM fnb_service_entitlement_event WHERE entity_no=? AND store_no=? AND event_no=?",
+                        String.class,
+                        e,
+                        store,
+                        event);
+        return found.isEmpty() ? null : found.getFirst();
+    }
+
+    public List<FoodBusinessOperationRow> reservedUnboundClaims(LocalDateTime before, long afterId, int limit) {
+        return rows(
+                db.queryForList(
+                        "SELECT id,entity_no,store_no,source_no,claim_no,slot_no,version FROM fnb_capacity_claim"
+                            + " WHERE status='RESERVED' AND batch_no IS NULL AND created_at<? AND id>? ORDER BY id LIMIT ?",
+                        before,
+                        afterId,
                         limit));
     }
 }

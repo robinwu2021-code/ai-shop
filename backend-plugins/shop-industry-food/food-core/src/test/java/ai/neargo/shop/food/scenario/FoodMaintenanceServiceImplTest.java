@@ -66,6 +66,29 @@ class FoodMaintenanceServiceImplTest {
         assertThatThrownBy(() -> service.run(null, 10)).isInstanceOf(BizException.class);
     }
 
+    /** 定时出品任务每轮先补绑接单后的容量，再按来源收尾久未变动的预占。 */
+    @Test
+    void scheduledDispatchAlsoRecoversStaleReservations() {
+        var slots = mock(ai.neargo.shop.food.service.impl.ServiceSlotServiceImpl.class);
+        when(slots.recoverBindings(40)).thenReturn(1);
+        when(slots.recoverReservations(java.time.Duration.ofMinutes(5), 40)).thenReturn(2);
+        when(dispatch.runDue(40)).thenReturn(new ScheduledDiningDispatchService.Report(0, 0, 0));
+        assertThat(service.withSlots(() -> slots).run(Task.SCHEDULED_DISPATCH, 40)).isEqualTo(new Report(3, 0));
+    }
+
+    /** 入座中卡住的排号随桌台补做任务续开台（在开台补偿之前，免得占台先被当成孤儿结束）。 */
+    @Test
+    void tableRecoveryResumesStuckQueueSeatingsBeforeOpenings() {
+        var checks = mock(ai.neargo.shop.food.service.impl.CheckServiceImpl.class);
+        var queues = mock(ai.neargo.shop.food.service.impl.QueueServiceImpl.class);
+        when(queues.recoverSeatings(java.time.Duration.ofMinutes(5), 30)).thenReturn(2);
+        assertThat(service.withTables(() -> checks).withQueues(() -> queues).run(Task.TABLE_RECOVERY, 30))
+                .isEqualTo(new Report(2, 0));
+        var order = org.mockito.Mockito.inOrder(queues, checks);
+        order.verify(queues).recoverSeatings(java.time.Duration.ofMinutes(5), 30);
+        order.verify(checks).recoverOpenings(java.time.Duration.ofMinutes(5), 30);
+    }
+
     @Test
     void localOwnerIsAutoConfiguredWithoutTheJobSwitch() {
         assertThat(ImportCandidates.load(AutoConfiguration.class, getClass().getClassLoader()).getCandidates())

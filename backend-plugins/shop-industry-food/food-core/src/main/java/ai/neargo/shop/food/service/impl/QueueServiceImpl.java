@@ -354,6 +354,42 @@ public class QueueServiceImpl implements QueueService {
         return resume(entity, store, actor, row, false);
     }
 
+    private final java.util.concurrent.atomic.AtomicReference<String> seatingCursor =
+            new java.util.concurrent.atomic.AtomicReference<>("");
+
+    /**
+     * 入座回收：入座中、超过 {@code grace} 仍没挂帐单的排号（开台前后进程中断、无人重试）。用排号上记下的原请求、
+     * 原操作人与原请求键续开台（同一帐单号，已开过就直接拿到）并标为已入座；续开台被明确拒绝的退回已叫号。
+     * 结果不明的保持入座中，下一轮再来。按排号游标逐页扫，返回处理的排号数。
+     */
+    public int recoverSeatings(java.time.Duration grace, int limit) {
+        var cutoff = now().minus(grace);
+        var page =
+                transaction(
+                        () ->
+                                tickets.selectList(
+                                        Wrappers.<FnbQueueTicket>lambdaQuery()
+                                                .eq(FnbQueueTicket::getStatus, "SEATING")
+                                                .isNull(FnbQueueTicket::getCheckNo)
+                                                .lt(FnbQueueTicket::getUpdatedAt, cutoff)
+                                                .gt(FnbQueueTicket::getTicketNo, seatingCursor.get())
+                                                .orderByAsc(FnbQueueTicket::getTicketNo)
+                                                .last("LIMIT " + limit)));
+        seatingCursor.set(page.size() < limit ? "" : page.getLast().getTicketNo());
+        int handled = 0;
+        for (var row : page) {
+            try {
+                if (!"SEATING".equals(resume(row.getEntityNo(), row.getStoreNo(), "SYSTEM", row, true).status()))
+                    handled++;
+            } catch (BizException rejected) {
+                handled++;
+            } catch (RuntimeException unknown) {
+                log.warn("queue seating recovery skipped ticket {}", row.getTicketNo(), unknown);
+            }
+        }
+        return handled;
+    }
+
     /**
      * 入座中的排号继续开台并标为已入座。{@code fromSeat} 为真（本次入座请求）时，开台被明确拒绝（业务异常、
      * 且原开台没有留下账单）就把排号退回已叫号并抛出，桌台已由开台的补偿释放；结果不明时保持入座中，由恢复入口继续。

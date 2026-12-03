@@ -342,6 +342,116 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
+    /** 订单域里一张已接单的批次（只填 NOT NULL 列）。 */
+    private void acceptedBatch(String batch, String cart) {
+        trade.update("INSERT INTO fnb_order_batch (entity_no,created_at,created_by,updated_at,updated_by,batch_no,store_no,"
+                + "request_key,request_hash,source,operator_no,status,frozen_request,cart_no,cart_version,quote_ref,"
+                + "quote_hash,business_date,policy_no,fulfillment,pay_mode,actor_realm,quota_claim_refs) VALUES ('E',"
+                + "UTC_TIMESTAMP(3),'actor',UTC_TIMESTAMP(3),'actor',?,'A',?,REPEAT('h',64),'STAFF','actor','ACCEPTED',"
+                + "'{}',?,0,'Q',REPEAT('q',64),'2099-01-01','P','PICKUP','PREPAY','MERCHANT','[]')", batch, batch, cart);
+    }
+
+    private String claimState(String cart) {
+        return ind.queryForObject("SELECT CONCAT(status,'/',COALESCE(batch_no,'-')) FROM fnb_capacity_claim"
+                + " WHERE source_no=?", String.class, cart);
+    }
+
+    /**
+     * 接单后在行业库确认消耗、绑批次、建定时出品单，三步同库：要么都成、要么都不成。中途失败（这里让建出品单失败）时
+     * 容量须仍是「预占、未绑批次」，下一轮 {@code recoverBindings} 才认得出来补做；
+     * 原来消耗先单独提交，失败后停在「已消耗、未绑批次」，补做扫描只看预占，定时单永远不下厨。
+     */
+    @Test
+    void bindingRecoveryIsAtomicAcrossConsumeBindAndScheduledDispatch() {
+        runner().run(c -> {
+            store(c);
+            var tradeTx = new TransactionTemplate(
+                    c.getBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class));
+            var slots = c.getBean(ServiceSlotService.class);
+            var slot = slot(c, tradeTx);
+            tradeTx.execute(t -> slots.reserve("E", "A", "actor",
+                    new ClaimReq(slot.slotNo(), "CART-B", BigDecimal.ONE), "bind"));
+            ind.update("UPDATE fnb_capacity_claim SET created_at=created_at - INTERVAL 10 MINUTE WHERE source_no='CART-B'");
+            acceptedBatch("BATCH-B", "CART-B");
+            var impl = (ai.neargo.shop.food.service.impl.ServiceSlotServiceImpl) AopTestUtils.getUltimateTargetObject(slots);
+            ind.execute("CREATE TRIGGER xd_kitchen_fail BEFORE INSERT ON fnb_kitchen_ticket FOR EACH ROW"
+                    + " SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected kitchen failure'");
+            impl.recoverBindings(10);
+            assertThat(claimState("CART-B")).isEqualTo("RESERVED/-");
+            assertThat(ind.queryForObject("SELECT consumed_qty FROM fnb_service_slot WHERE slot_no=?",
+                    BigDecimal.class, slot.slotNo())).isZero();
+            ind.execute("DROP TRIGGER xd_kitchen_fail");
+            assertThat(impl.recoverBindings(10)).isOne();
+            assertThat(claimState("CART-B")).isEqualTo("CONSUMED/BATCH-B");
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_kitchen_ticket WHERE batch_no='BATCH-B'"
+                    + " AND status='SCHEDULED'", Long.class)).isOne();
+        });
+    }
+
+    private void cart(String cart, String status) {
+        trade.update("INSERT INTO fnb_check_cart (entity_no,created_at,created_by,updated_at,updated_by,cart_no,store_no,"
+                + "status,order_source,fulfillment) VALUES ('E',UTC_TIMESTAMP(3),'actor',UTC_TIMESTAMP(3),'actor',?,'A',?,"
+                + "'WAITER','PICKUP')", cart, status);
+    }
+
+    /**
+     * 按来源释放预占（TDD「已知缺口 ②」，含审查方案 3.3 的 RESERVED 回收）：订单域那边来源已结束、或建来源的订单事务
+     * 回滚了而回滚补偿没跑到的预占，补做扫描按来源判断后释放；来源还活着的、店员手工按任意来源号预占的不动。
+     */
+    @Test
+    void reservationRecoveryReleasesClaimsWhoseSourceEndedOrNeverCommitted() {
+        runner().run(c -> {
+            store(c);
+            var tradeTx = new TransactionTemplate(
+                    c.getBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class));
+            var slots = c.getBean(ServiceSlotService.class);
+            var slot = tradeTx.execute(t -> slots.create("E", "A", "actor",
+                    new CreateReq(Instant.parse("2099-01-01T12:00:00Z"), Instant.parse("2099-01-01T13:00:00Z"),
+                            Instant.parse("2099-01-01T10:00:00Z"), Instant.parse("2099-01-01T11:00:00Z"),
+                            new BigDecimal("20.000000"), "ORDER"), "big"));
+            var sources = List.of("FCRTMISSING", "FCRTCLOSED", "FCRTOPEN", "FCRTPREORDER", "FCRTORDERED",
+                    "FSFMCANCELLED", "FSFMBOOKED", "FSEEKNOEVENT", "FSEEKEXTENDED", "MANUAL-1");
+            for (String source : sources)
+                tradeTx.execute(t -> slots.reserve("E", "A", "actor",
+                        new ClaimReq(slot.slotNo(), source, BigDecimal.ONE), "k-" + source));
+            cart("FCRTCLOSED", "CLOSED");
+            cart("FCRTOPEN", "OPEN");
+            cart("FCRTPREORDER", "OPEN");
+            cart("FCRTORDERED", "CLOSED");
+            acceptedBatch("BATCH-O", "FCRTORDERED");
+            trade.update("INSERT INTO fnb_reservation_preorder (entity_no,created_at,created_by,updated_at,updated_by,"
+                    + "store_no,preorder_no,reservation_no,status,cutoff_at,selection_snapshot,cart_no) VALUES ('E',"
+                    + "UTC_TIMESTAMP(3),'actor',UTC_TIMESTAMP(3),'actor','A','FRPO1','RSV1','CANCELLED','2099-01-01',"
+                    + "'[]','FCRTPREORDER')");
+            for (var form : List.of(List.of("FSFMCANCELLED", "CANCELLED"), List.of("FSFMBOOKED", "BOOKED"),
+                    List.of("FSFMEXTENDED", "LEFT")))
+                trade.update("INSERT INTO fnb_service_form (entity_no,store_no,created_at,updated_at,created_by,updated_by,"
+                        + "form_no,kind,status,guaranteed_persons,starts_at,ends_at,max_entries_per_person) VALUES ('E','A',"
+                        + "UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),'actor','actor',?,'NORMAL',?,2,'2099-01-01 12:00:00',"
+                        + "'2099-01-01 13:00:00',1)", form.get(0), form.get(1));
+            // 延长已提交：到店单已延到时段末、行业库有延长事件 → 确认消耗。
+            ind.update("INSERT INTO fnb_service_entitlement_event (tenant_no,entity_no,store_no,event_no,form_no,event_kind,"
+                    + "quantity,quote_no,quote_hash,evidence_snapshot,actor_no,reason,created_at) VALUES ('MAIN','E','A',"
+                    + "'FSEEKEXTENDED','FSFMEXTENDED','EXTEND',2,'Q','h','[]','actor','extend',UTC_TIMESTAMP(3))");
+            var impl = (ai.neargo.shop.food.service.impl.ServiceSlotServiceImpl) AopTestUtils.getUltimateTargetObject(slots);
+            // 宽限期内的不动（建来源的订单事务可能还没提交）。
+            assertThat(impl.recoverReservations(Duration.ofMinutes(5), 50)).isZero();
+            ind.update("UPDATE fnb_capacity_claim SET updated_at=updated_at - INTERVAL 10 MINUTE");
+            assertThat(impl.recoverReservations(Duration.ofMinutes(5), 50)).isEqualTo(6);
+            var released = ind.queryForList("SELECT source_no FROM fnb_capacity_claim WHERE status='RELEASED'"
+                    + " ORDER BY source_no", String.class);
+            assertThat(released).containsExactly("FCRTCLOSED", "FCRTMISSING", "FCRTPREORDER", "FSEEKNOEVENT",
+                    "FSFMCANCELLED");
+            assertThat(ind.queryForObject("SELECT reserved_qty FROM fnb_service_slot WHERE slot_no=?",
+                    BigDecimal.class, slot.slotNo())).isEqualByComparingTo("4");
+            assertThat(ind.queryForObject("SELECT status FROM fnb_capacity_claim WHERE source_no='FSEEKEXTENDED'",
+                    String.class)).isEqualTo("CONSUMED");
+            assertThat(ind.queryForObject("SELECT consumed_qty FROM fnb_service_slot WHERE slot_no=?",
+                    BigDecimal.class, slot.slotNo())).isEqualByComparingTo("1");
+            assertThat(impl.recoverReservations(Duration.ofMinutes(5), 50)).isZero();
+        });
+    }
+
     private boolean tableExists(String schema, String table) {
         return admin.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=?"
                 + " AND table_name=?", Long.class, schema, table) > 0;
