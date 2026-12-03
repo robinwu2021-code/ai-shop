@@ -19,7 +19,7 @@ call() { # method path [body] [key] → 打印 HTTP 碼與響應體
   local m=$1 p=$2 b=${3:-} k=${4:-K-$(cat /proc/sys/kernel/random/uuid)}
   curl -s -o /tmp/inv-resp -w "%{http_code}" -X "$m" "$API$p" -H "$AUTH" -H "X-Inventory-Owner-Ref: $OWNER" \
     -H "X-Inventory-Actor: $ACTOR" -H "Idempotency-Key: $k" -H "Content-Type: application/json" ${b:+--data "$b"}
-  echo " $(head -c 300 /tmp/inv-resp)"; rm -f /tmp/inv-resp
+  echo " $(head -c 300 /tmp/inv-resp 2>/dev/null)"; rm -f /tmp/inv-resp
 }
 # SKU|名稱|規格|條碼|門店期初
 ITEMS=(
