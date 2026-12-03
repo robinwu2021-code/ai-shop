@@ -2,11 +2,13 @@ package ai.neargo.shop.message.notify;
 
 import ai.neargo.shop.message.entity.NotifyChannel;
 import ai.neargo.shop.message.notify.NotifyChannelService.Credential;
+import ai.neargo.shop.spi.notify.SmsRoutes;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -186,10 +188,28 @@ public class PlatformChannelCredentials {
         return env.getProperty(propKey, "");
     }
 
-    /** 当前部署选中的短信供应商；健康页不能固定展示阿里云配置。 */
-    public String smsProvider() {
-        return "mitake".equals(env.getProperty("shop.sms.provider", "ali"))
-                ? NotifyChannel.PROV_MITAKE : NotifyChannel.PROV_ALI;
+    /**
+     * 路由表 {@code shop.sms.routes} 里用到的真实短信供应商（按区号排序、去重）；健康页与渠道状态都看它。
+     * 路由到 {@code stub} 的区号不算真实供应商。见 TDD-短信按号码区号路由。
+     */
+    public List<String> smsProviders() {
+        SmsRoutes routes = SmsRoutes.parse(env.getProperty(SmsRoutes.PROPERTY, ""));
+        return routes.entries().stream().map(e -> smsProviderOfChannel(e.getValue()))
+                .filter(Objects::nonNull).distinct().toList();
+    }
+
+    /** 这个号码按路由表走的短信供应商（发送记录用）；路由不到或路由到模拟渠道为 null。 */
+    public String smsProviderOf(String phone) {
+        return SmsRoutes.parse(env.getProperty(SmsRoutes.PROPERTY, "")).channelOf(phone)
+                .map(PlatformChannelCredentials::smsProviderOfChannel).orElse(null);
+    }
+
+    private static String smsProviderOfChannel(String channel) {
+        return switch (channel) {
+            case "mitake" -> NotifyChannel.PROV_MITAKE;
+            case "ali" -> NotifyChannel.PROV_ALI;
+            default -> null;
+        };
     }
 
     /** 带缺省的取值（如 mp-state 缺省 formal）。 */

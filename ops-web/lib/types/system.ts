@@ -434,13 +434,14 @@ export interface MarketPhonePolicy {
   /** 当前经营市场是否开放，只读 */
   marketEnabled: boolean;
 }
-export interface SaveMarketPhonePolicy {
-  /** 是否只记录号码，不验证短信 */
-  recordOnly: boolean;
-  /** 是否开放短信验证码验证；开启前须具备可用短信通道 */
-  smsVerificationEnabled: boolean;
-  /** 本次策略变更的审计原因 */
-  reason: string;
+/** 短信路由一条：收件号码区号 → 渠道（只读；部署配置 SHOP_SMS_ROUTES） */
+export interface SmsRoute {
+  /** 区号，如 +886 */
+  prefix: string;
+  /** 渠道：mitake / ali / stub */
+  channel: string;
+  /** 该渠道在本部署是否可用（凭证已配或模拟模式） */
+  ready: boolean;
 }
 
 /**

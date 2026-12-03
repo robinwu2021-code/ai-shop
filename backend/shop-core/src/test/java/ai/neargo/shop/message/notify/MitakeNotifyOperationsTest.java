@@ -15,11 +15,12 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.env.MockEnvironment;
 
 class MitakeNotifyOperationsTest {
+    /** 路由表把 +886 交给这个渠道 —— 发送记录的供应商跟着号码的路由走 */
     private PlatformChannelCredentials credentials(String provider) {
-        return new PlatformChannelCredentials(new MockEnvironment().withProperty("shop.sms.provider", provider));
+        return new PlatformChannelCredentials(new MockEnvironment().withProperty("shop.sms.routes", "+886=" + provider));
     }
 
-    @Test void successAndFailureLogsUseSelectedProviderAndPreserveReceipt() {
+    @Test void successAndFailureLogsUseTheRoutedProviderAndPreserveReceipt() {
         for (String provider : new String[]{"ali", "mitake"}) {
             var mapper = mock(NotifyLogMapper.class);
             when(mapper.insert(any(SysNotifyLog.class))).thenReturn(1);
@@ -42,7 +43,7 @@ class MitakeNotifyOperationsTest {
         }
     }
 
-    @Test void inactiveSmsProviderIsNeverAdvertisedReadyAndOperatorDisableStillWins() {
+    @Test void unroutedSmsProviderIsNeverAdvertisedReadyAndOperatorDisableStillWins() {
         var service = mock(NotifyChannelService.class);
         when(service.credsReady(any(), any())).thenReturn(true);
         var registry = new NotifyChannelRegistry(null, service, credentials("mitake"));

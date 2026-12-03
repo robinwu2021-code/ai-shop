@@ -184,10 +184,10 @@ const zh = {
 
   toastSkinSaved: "已下发外观配置",
   toastTextsSaved: "规则文案已保存",
-  phonePolicyTitle: "地区手机号与短信策略",
-  phonePolicyNotice: "台湾默认仅记录手机号，不校验号码、不以号码建立登录身份。短信通道接入并配置就绪后才可开放验证。",
-  phonePolicyRegion: "地区", phoneRecordOnly: "手机号仅作记录（不做格式校验）", phoneSmsEnabled: "开放短信验证码",
-  phoneSmsUnavailable: "该地区短信通道尚未开放；保持关闭，使用邮箱登录。", phonePolicyReason: "变更原因", phonePolicySaved: "已保存地区手机号策略",
+  smsRouteTitle: "短信路由",
+  smsRouteNotice: "短信（含验证码）按收件号码的区号选渠道，与市场无关；路由表里没有的区号一律不发。路由表在部署配置 SHOP_SMS_ROUTES 中维护，这里只读。",
+  smsRoutePrefix: "区号", smsRouteChannel: "渠道", smsRouteReady: "凭证",
+  smsRouteReadyYes: "已就绪", smsRouteReadyNo: "未配置（该区号不发）", smsRouteEmpty: "未配置短信路由：所有号码都不发短信。",
   toastMarketSaved: "已保存市场配置",
   toastFlagSaved: "已保存开关",
 
@@ -551,10 +551,10 @@ const en: typeof zh = {
 
   toastSkinSaved: "Appearance settings pushed",
   toastTextsSaved: "Policy copy saved",
-  phonePolicyTitle: "Regional phone and SMS policy",
-  phonePolicyNotice: "Taiwan records contact numbers without format validation or phone login identity. SMS verification can open after a channel is connected and configured.",
-  phonePolicyRegion: "Region", phoneRecordOnly: "Record contact phone only (no format validation)", phoneSmsEnabled: "Enable SMS verification",
-  phoneSmsUnavailable: "SMS is not available in this region. Keep it off and use email sign-in.", phonePolicyReason: "Reason", phonePolicySaved: "Regional phone policy saved",
+  smsRouteTitle: "SMS routing",
+  smsRouteNotice: "SMS (including verification codes) picks its channel by the recipient number's calling code, not by market; codes missing from the table get no SMS. The table lives in the deployment setting SHOP_SMS_ROUTES and is read-only here.",
+  smsRoutePrefix: "Calling code", smsRouteChannel: "Channel", smsRouteReady: "Credentials",
+  smsRouteReadyYes: "Ready", smsRouteReadyNo: "Not configured (no SMS for this code)", smsRouteEmpty: "No SMS routes configured: no number gets SMS.",
   toastMarketSaved: "Market settings saved",
   toastFlagSaved: "Flag saved",
 

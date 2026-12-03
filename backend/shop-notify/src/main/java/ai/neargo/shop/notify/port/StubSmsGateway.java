@@ -23,7 +23,7 @@ import java.util.List;
  * 靠日志断言是不可靠的（缓冲、轮转、并发混叠），而这批改造里
  * 「码有没有真的发出去」正是要验的东西。
  */
-@Component("smsGateway")
+@Component("smsStub")
 @ConditionalOnProperty(name = "shop.sms.stub", havingValue = "true", matchIfMissing = true)
 public class StubSmsGateway implements SmsPort {
 

@@ -52,6 +52,7 @@ public class NotifyLoggingSmsPort implements SmsPort {
      * @param operatorNo 手动触发时是操作人；OTP 这类自动发出的传 null
      */
     @Override public void requireOtpScene(String scene) { delegate.requireOtpScene(scene); }
+    @Override public void requireOtpScene(String phone, String scene) { delegate.requireOtpScene(phone, scene); }
 
     @Override
     public SendResult sendOtp(String phone, String code, String bizType, String operatorNo) {

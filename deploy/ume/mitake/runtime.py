@@ -21,10 +21,10 @@ LOCK = BASE / '.deploy.lock'
 JAR = BASE / 'shop-app.jar'
 NAMES = [('ai-shop-api', 18082, 'ai-shop-api.env'), ('ai-shop-ops', 18081, 'ai-shop.env')]
 ENV = {
-    'SHOP_SMS_STUB': 'false', 'SHOP_SMS_PROVIDER': 'mitake',
+    'SHOP_SMS_STUB': 'false', 'SHOP_SMS_ROUTES': '+886=mitake',
     'SHOP_SMS_MITAKE_CONFIG_FILE': '/run/secrets/mitake.json',
     'SHOP_SMS_MITAKE_ENDPOINT': 'https://smsapi.mitake.com.tw/api/mtk/SmSend?CharsetURL=UTF-8',
-    'SHOP_SMS_CHANNEL_READY_MARKETS': 'TW', 'SHOP_SMS_MOCK_PREFIXES': '',
+    'SHOP_SMS_MOCK_PREFIXES': '',
     'SHOP_OTP_FIXED': '', 'SHOP_OTP_RATE_LIMIT': 'true',
 }
 

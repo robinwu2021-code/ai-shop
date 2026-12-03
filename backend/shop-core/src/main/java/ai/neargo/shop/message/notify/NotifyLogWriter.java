@@ -50,7 +50,7 @@ public class NotifyLogWriter {
                       String operatorNo) {
         // 单供应商通道的 provider 是定的，从通道推出来；PUSH 有多供应商，走下面带 provider 的重载
         write(channel, bizType, targetPlain, templateCode, templateNo, status, error,
-                providerMsgId, operatorNo, defaultProvider(channel));
+                providerMsgId, operatorNo, defaultProvider(channel, targetPlain));
     }
 
     /**
@@ -71,7 +71,7 @@ public class NotifyLogWriter {
                                 String templateNo, String status, String error, String providerMsgId,
                                 String operatorNo, String content) {
         write(channel, bizType, targetPlain, templateCode, templateNo, status, error,
-                providerMsgId, operatorNo, defaultProvider(channel), content);
+                providerMsgId, operatorNo, defaultProvider(channel, targetPlain), content);
     }
 
     private void write(String channel, String bizType, String targetPlain, String templateCode,
@@ -106,10 +106,10 @@ public class NotifyLogWriter {
         }
     }
 
-    /** 单供应商通道的固定供应商；PUSH/INAPP 由调用方显式传（PUSH 多供应商），返回 null。 */
-    private String defaultProvider(String channel) {
+    /** 单供应商通道的供应商（SMS 按收件号码的路由表取）；PUSH/INAPP 由调用方显式传（PUSH 多供应商），返回 null。 */
+    private String defaultProvider(String channel, String target) {
         return switch (channel) {
-            case SysNotifyLog.SMS -> credentials.smsProvider();
+            case SysNotifyLog.SMS -> credentials.smsProviderOf(target);
             case SysNotifyLog.MAIL -> ai.neargo.shop.message.entity.NotifyChannel.PROV_SMTP;
             case SysNotifyLog.WXSUB -> ai.neargo.shop.message.entity.NotifyChannel.PROV_WECHAT;
             default -> null;

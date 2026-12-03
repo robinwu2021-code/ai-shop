@@ -1,4 +1,4 @@
-import { marketPhonePolicies } from "@/lib/mock/db/system";
+import { smsRoutes } from "@/lib/mock/db/system";
 // 覆盖范围：系统配置（P-17.1）。
 import * as db from "@/lib/mock/db";
 import { C_END_THEMES } from "@/lib/stores/theme";
@@ -34,14 +34,7 @@ function normIdentity(type: string, value: string): string | null {
 }
 
 export const systemMock: SystemApi = {
-  marketPhonePolicies: async () => wait(structuredClone(marketPhonePolicies)),
-  saveMarketPhonePolicy: async (market, v) => {
-    const row=marketPhonePolicies.find((x)=>x.market===market);
-    if (!row) return notFound("市场", "Market", market);
-    if(v.smsVerificationEnabled && !row.smsChannelReady) return fail("该地区短信通道尚未开放", "SMS verification is not available in this region");
-    Object.assign(row,{recordOnly:v.recordOnly,smsVerificationEnabled:v.smsVerificationEnabled});
-    return wait(structuredClone(row));
-  },
+  smsRoutes: async () => wait(structuredClone(smsRoutes)),
   listStoreIndustries: async () => wait(db.storeIndustries.map((r) => ({ ...r }))),
   // 与后端同一组规则：只保存子行业，上级必须是已有的经营类型，子行业的经营类型就是上级
   saveStoreIndustry: async (v) => {

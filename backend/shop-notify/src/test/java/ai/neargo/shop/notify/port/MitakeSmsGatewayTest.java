@@ -192,20 +192,32 @@ class MitakeSmsGatewayTest {
         assertThrows(SmsException.class, () -> gateway.requireOtpScene("UNKNOWN"));
     }
 
-    @Test void selectionPreservesDefaultStubAndChoosesOnlyMitakeWhenConfigured() {
-        var runner = new ApplicationContextRunner().withUserConfiguration(StubSmsGateway.class, AliSmsGateway.class, MitakeSmsGateway.class);
-        runner.run(c -> assertInstanceOf(StubSmsGateway.class, c.getBean("smsGateway")));
-        runner.withPropertyValues("shop.sms.stub=false", "shop.sms.provider=mitake",
+    @Test void routingPicksTheChannelByCallingCodeAndOnlyChannelsWithCredentialsAreReady() {
+        var runner = new ApplicationContextRunner().withUserConfiguration(
+                StubSmsGateway.class, AliSmsGateway.class, MitakeSmsGateway.class, RoutingSmsGateway.class);
+        // 默认模拟：路由表照常决定能不能发，渠道都换成模拟网关
+        runner.withPropertyValues("shop.sms.routes=+886=mitake")
+                .run(c -> {
+                    var routing = c.getBean("smsGateway", RoutingSmsGateway.class);
+                    assertEquals("mitake", routing.readyChannelOf("0912345678").orElseThrow());
+                    assertTrue(routing.readyChannelOf("13800138000").isEmpty());
+                    assertFalse(c.containsBean("smsMitake"));
+                });
+        // 真发：三竹配了凭证 → +886 就绪；+86 路由到阿里但没凭证 → 不就绪、不发，也不拖垮启动
+        runner.withPropertyValues("shop.sms.stub=false", "shop.sms.routes=+886=mitake,+86=ali",
                 "shop.sms.mitake.config-file=" + config, "shop.sms.mitake.endpoint=" + endpoint)
-                .run(c -> { assertNull(c.getStartupFailure()); assertInstanceOf(MitakeSmsGateway.class, c.getBean("smsGateway")); });
-        runner.withPropertyValues("shop.sms.stub=false", "shop.sms.provider=mitake")
+                .run(c -> {
+                    assertNull(c.getStartupFailure());
+                    var routing = c.getBean("smsGateway", RoutingSmsGateway.class);
+                    assertTrue(c.containsBean("smsMitake"));
+                    assertFalse(c.containsBean("smsAli"));
+                    assertEquals("mitake", routing.readyChannelOf("+886912345678").orElseThrow());
+                    assertTrue(routing.readyChannelOf("13800138000").isEmpty());
+                    assertEquals(RoutingSmsGateway.ROUTE_MISSING,
+                            assertThrows(SmsException.class, () -> routing.sendOtp("13800138000", "123456")).getMessage());
+                });
+        runner.withPropertyValues("shop.sms.routes=+886=wechat")
                 .run(c -> assertNotNull(c.getStartupFailure()));
-        runner.withPropertyValues("shop.sms.stub=false", "shop.sms.ali.access-key-id=local-ak",
-                "shop.sms.ali.access-key-secret=local-sk", "shop.sms.ali.sign=Local",
-                "shop.sms.ali.templates.otp=LOCAL_OTP")
-                .run(c -> { assertNull(c.getStartupFailure()); assertInstanceOf(AliSmsGateway.class, c.getBean("smsGateway")); });
-        runner.withPropertyValues("shop.sms.stub=false", "shop.sms.provider=unknown")
-                .run(c -> assertFalse(c.containsBean("smsGateway")));
     }
 
     @Test void privateUmeCredentialsCanBeUsedOnlyAgainstLoopbackWhenExplicitlyRequested() {

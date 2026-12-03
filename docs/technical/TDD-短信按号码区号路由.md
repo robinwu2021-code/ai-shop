@@ -1,6 +1,6 @@
 # TDD-短信按号码区号路由
 
-状态：草稿（§2 待用户确认后实现）
+状态：已实现（用户 2026-12-03「照方案實作」；偏差见 §6）
 关联需求：用户 2026-12-03（经商品订单域转达）：「发送短信验证码和短信没关系，发送短信只根据发送手机的前缀或者根据手机号码判断出的地区有关系，根据不同的号码区号，调用不同的渠道」
 相关：[TDD-短信按号段走模拟通道](TDD-短信按号段走模拟通道.md)（`shop.sms.mock-prefixes`，本次不动）
 创建：2026-12-03
@@ -40,7 +40,7 @@ Given 号码 `+6591234567` 且路由表没有 `+65` When 发验证码 Then 10515
 
 **配置项**
 - 新增 `shop.sms.routes`（env `SHOP_SMS_ROUTES`）：`区号=渠道`，逗号分隔，最长前缀优先。渠道取值 `mitake` / `ali` / `stub`。
-  例：`+886=mitake,+86=ali`。**不配或为空 = 所有区号拒发**（明确，不猜）。启动校验：区号须 `+` 加 1–4 位数字；渠道须是已知名字；配了的真实渠道（`mitake` / `ali`）缺凭证时启动失败。
+  例：`+886=mitake,+86=ali`（也是 yml 默认值）。**不配或为空 = 所有区号拒发**（明确，不猜）。启动校验：区号须 `+` 加 1–4 位数字；渠道须是已知名字；区号重复启动失败。配了的真实渠道缺凭证**不**启动失败，只记警告、该渠道视为未就绪（见 §6 偏差 2）。
 - `shop.sms.stub=true`（开发、测试默认）仍是总开关：所有路由到的渠道都换成模拟网关，路由表照常决定能不能发。
 - 废弃：`shop.sms.provider`、`shop.sms.calling-prefixes`、`shop.sms.channel-ready-markets`。读到旧键时启动日志警告一次，不再生效。
 - 部署值：166 / 81 `SHOP_SMS_ROUTES=+886=mitake`（现在只有三竹的凭证）；要开大陆号码时加 `,+86=ali` 并配阿里凭证。
@@ -87,11 +87,39 @@ routes.channelOf("+6591234567")          // Optional.empty() → 拒发
 | `instancePolicy().market() == "TW"`（证照识别两个控制器、入驻取实例市场） | 改读配置 `shop.merchant.default-market`（已存在），不经 `MarketPort` | 这是「这台实例服务哪个市场」，不是短信；保留语义，换掉数据来源 |
 | `OpsServiceImpl` 审核时 `policy(market).marketEnabled()` | **不动** | 市场是否启用是开店准入，与短信无关；仍走 `MarketPort` |
 
-## §5 对账三 · 实现 → 需求（实现后填）
+## §5 对账三 · 实现 → 需求
 
 | AC | 测试 |
 |---|---|
-| AC1 | `OtpSmsAdmissionFlowTest#cnNumberIsAdmittedRegardlessOfInstanceMarket`、`#admissionNeverTouchesMarketPort` |
-| AC2 | `RoutingSmsGatewayTest#routesByLongestPrefix`、`#allMessageKindsAreRouted` |
-| AC3 | `RoutingSmsGatewayTest#unroutedNumberIsRejectedWithoutCallingAnyChannel`、`OtpSmsAdmissionFlowTest#unroutedNumberIsRejectedBeforeQuota` |
-| AC4 | `PhoneRegionsTest`、`ContactValidationTest#validatesByNumberRegion` |
+| AC1 | `MarketPhonePolicyServiceTest#cnNumberIsAdmittedRegardlessOfInstanceMarket`（`SmsAdmissionPortImpl` 只依赖 `SmsRouting`，构造上就碰不到 `MarketPort`） |
+| AC2 | `RoutingSmsGatewayTest#routesByLongestPrefix`、`#allMessageKindsAreRouted`、`SmsRoutesTest#routesByLongestPrefix`、`MitakeSmsGatewayTest#routingPicksTheChannelByCallingCodeAndOnlyChannelsWithCredentialsAreReady` |
+| AC3 | `RoutingSmsGatewayTest#unroutedNumberIsRejectedWithoutCallingAnyChannel`、`MarketPhonePolicyServiceTest#unroutedOrUnreadyNumbersAreRejected`、`RegionalSmsAdmissionTest`（拒发在发码/验码前，不碰次数与渠道） |
+| AC4 | `PhoneRegionsTest`、`MarketPhonePolicyServiceTest#smsFlagsAreDerivedFromTheRoutingTableNotFromASetting`、`#taiwanRecordsRawOrMissingContactWhileMainlandKeepsItsFormat`；运营端 `market-phone-policy-page.test.ts`「system settings show the SMS routing table read-only…」 |
+
+另：`PlatformChannelCredentialsTest#smsProvidersFollowTheRoutingTableByCallingCode`、`MitakeNotifyOperationsTest`（发送记录的供应商跟号码路由走）、`NotifyChannelRegistryTest`（路由表没用到的短信供应商显示 DISABLED）。
+
+## §6 对账二 · 设计 → 实现
+
+### 偏差说明
+
+1. **`recordOnly` 没删，改成按实例市场推出的常量**（§2.4 原建议删）。它不只是格式校验：运营端代办入驻靠它决定店主身份用手机号（大陆）还是邮箱（其余），删了要连带改入驻流程。现在不再是开关、不读系统设置：`CN` 为 false，其余为 true，与旧默认值一致。
+2. **配了路由但缺凭证的渠道不让启动失败**（§2.1 原写「启动失败」）。166 目前只有三竹凭证，yml 默认 `+886=mitake,+86=ali` 若因缺阿里凭证起不来，就得每台都改配置才能启动。改为：启动日志警告、该渠道未就绪，路由到它的号码按 AC3 拒发（10515），运营端路由卡片显示「未配置」。
+3. **`validateContact(market, phone)` 签名不变**（§2.4 原建议改成 `validateContact(phone)`）。仍按市场启用与 `Phones.valid(phone, market)` 校验，与运营端入驻表单的前端校验保持一致；短信准入已完全脱离它。
+4. **`instancePolicy()` 不再抛错**：实例市场在 `MarketPort` 里找不到时 `marketEnabled=false`，证照识别两个控制器只看 `market()`，无需改代码。
+5. **渠道 bean 名**：实现用 `smsStub` / `smsMitake` / `smsAli`（§2.2 写的是 `sms.stub` 等；带点的名字在 `@Qualifier` 里易混淆）。三竹、阿里的 bean 只在 `shop.sms.stub=false` 且各自凭证键非空时注册。
+6. **测试类合并**：§5 原计划的 `OtpSmsAdmissionFlowTest`、`ContactValidationTest` 并入 `MarketPhonePolicyServiceTest`（准入与联系人校验同在 platform 包，替身共用）。
+7. **额外改动**：`SmsPort.requireOtpScene(phone, scene)`（按号码找到渠道再问场景，`OtpChannelPortImpl` 改调它）；`PlatformChannelCredentials.smsProvider()` 拆成 `smsProviders()`（健康页、渠道状态）与 `smsProviderOf(phone)`（发送记录）；三竹部署脚本 `deploy/ume/mitake/*` 与 166 部署记录改用 `SHOP_SMS_ROUTES`。
+8. **废弃键**：`shop.sms.provider`、`shop.sms.calling-prefixes`、`shop.sms.channel-ready-markets` 由 `RoutingSmsGateway` 启动时各警告一次。
+
+### 未做
+
+- 系统设置 `platform.market-phone-policy.*` 的数据留着不删（不再读）。
+- 支付清理分支 `c87c97b21` 的 V734 与 `channel-ready-markets` 默认值由该分支撤掉（已通知）。
+
+### 验证（2026-12-03，临时 worktree = HEAD + 本次文件）
+
+- `mvn -pl shop-base,shop-core test`（PhoneRegions / SmsRoutes / MarketPhonePolicyService / RegionalSmsAdmission / MitakeNotifyOperations / PlatformChannelCredentials / AdmissionManagement / OpsMerchantRegionalContact）：`Tests run: 6` + `Tests run: 29, Failures: 0, Errors: 0`。
+- `mvn -pl shop-notify test`（MitakeSmsGateway / RoutingSmsGateway）：BUILD SUCCESS。
+- `SHOP_TEST_DB=mysql mvn -pl shop-app test`（ArchitectureTest、NotifyChannelRegistry、OrderPaidFourChannels、OTP 限流/测试号/测试身份、PhoneBind、M1User、NotifyLog/EndToEnd、Biz 登录与账号、ApiContract、M9aOps、证照识别两控制器、开店创建、商户审核）：`Tests run: 184, Failures: 0, Errors: 0, Skipped: 2`。
+- ops-web：`tsc --noEmit` 无输出；三个相关 vitest 文件 21 过、1 失败 —— `system-maintenance-page.test.ts`「catalog editors keep the original key…」在 HEAD 上同样失败，与本次无关。`gen-ui-catalog.py --check` 通过。
+- 实现中被测试抓到并修掉：`RoutingSmsGateway` 两个构造器未标 `@Autowired`，Spring 起不来（143 个 shop-app 用例报错）。

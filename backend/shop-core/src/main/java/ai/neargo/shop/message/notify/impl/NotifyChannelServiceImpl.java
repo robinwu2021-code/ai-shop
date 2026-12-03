@@ -7,6 +7,7 @@ import ai.neargo.shop.message.entity.SysNotifyLog;
 import ai.neargo.shop.message.mapper.MessageMappers.NotifyLogMapper;
 import ai.neargo.shop.message.notify.NotifyChannelService;
 import ai.neargo.shop.message.notify.PlatformChannelCredentials;
+import ai.neargo.shop.spi.notify.SmsRoutes;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 
@@ -50,17 +51,26 @@ public class NotifyChannelServiceImpl implements NotifyChannelService {
         return List.of(smsHealth(), mailHealth(), wxHealth(), pushHealth());
     }
 
+    /** 短信按区号路由（TDD-短信按号码区号路由）：列出路由表用到的每个供应商的凭证与参数。 */
     private ChannelHealth smsHealth() {
-        String provider = creds.smsProvider();
-        boolean stub = creds.isStub(SysNotifyLog.SMS, provider);
-        List<Param> params = NotifyChannel.PROV_MITAKE.equals(provider)
-                ? List.of(new Param("provider", provider), new Param("endpoint", creds.value("shop.sms.mitake.endpoint",
-                        "https://smsapi.mitake.com.tw/api/mtk/SmSend?CharsetURL=UTF-8")))
-                : List.of(new Param("provider", provider), new Param("endpoint", creds.value("shop.sms.ali.endpoint")),
-                        new Param("sign", creds.value("shop.sms.ali.sign")),
-                        new Param("templates.otp", creds.value("shop.sms.ali.templates.otp")));
-        return new ChannelHealth(SysNotifyLog.SMS, stub, !stub,
-                creds.credentials(SysNotifyLog.SMS, provider), params,
+        List<String> providers = creds.smsProviders();
+        boolean stub = creds.isStub(SysNotifyLog.SMS, NotifyChannel.PROV_ALI);
+        var params = new ArrayList<Param>();
+        params.add(new Param("routes", creds.value(SmsRoutes.PROPERTY)));
+        var credentials = new ArrayList<Credential>();
+        for (String provider : providers) {
+            credentials.addAll(creds.credentials(SysNotifyLog.SMS, provider));
+            if (NotifyChannel.PROV_MITAKE.equals(provider)) {
+                params.add(new Param("mitake.endpoint", creds.value("shop.sms.mitake.endpoint",
+                        "https://smsapi.mitake.com.tw/api/mtk/SmSend?CharsetURL=UTF-8")));
+            } else {
+                params.add(new Param("ali.endpoint", creds.value("shop.sms.ali.endpoint")));
+                params.add(new Param("ali.sign", creds.value("shop.sms.ali.sign")));
+                params.add(new Param("ali.templates.otp", creds.value("shop.sms.ali.templates.otp")));
+            }
+        }
+        return new ChannelHealth(SysNotifyLog.SMS, stub, !stub && !providers.isEmpty(),
+                List.copyOf(credentials), List.copyOf(params),
                 sentToday(SysNotifyLog.SMS, SysNotifyLog.SENT),
                 sentToday(SysNotifyLog.SMS, SysNotifyLog.FAILED));
     }

@@ -26,9 +26,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 三竹单条短信。受理成功并不等于手机已送达；不记录请求/响应原文，不自动重发。 */
-@Component("smsGateway")
+@Component("smsMitake")
 @ConditionalOnProperty(name = "shop.sms.stub", havingValue = "false")
-@ConditionalOnExpression("'${shop.sms.provider:ali}' == 'mitake'")
+@ConditionalOnExpression("!'${shop.sms.mitake.config-file:}'.isBlank()")
 public class MitakeSmsGateway implements SmsPort {
     private static final Set<String> ACCEPTED = Set.of("0", "1", "2", "4");
     private static final Set<String> TEMPORARY_REJECTION = Set.of("a", "b", "l", "r");

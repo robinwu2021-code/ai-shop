@@ -46,9 +46,9 @@ import java.util.regex.Pattern;
  *
  * <p><b>三个不写进日志的东西</b>：AccessKeySecret、验证码明文、完整手机号。
  */
-@Component("smsGateway")
+@Component("smsAli")
 @ConditionalOnProperty(name = "shop.sms.stub", havingValue = "false")
-@ConditionalOnExpression("'${shop.sms.provider:ali}' == 'ali'")
+@ConditionalOnExpression("!'${shop.sms.ali.access-key-id:}'.isBlank()")
 public class AliSmsGateway implements SmsPort {
 
     private static final Logger log = LoggerFactory.getLogger(AliSmsGateway.class);

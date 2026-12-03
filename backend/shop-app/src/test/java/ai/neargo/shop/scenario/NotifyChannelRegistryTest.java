@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <p>验三件事：种子把现有通道登齐、状态**读时派生**得对（测试环境已选用的外部通道走桩）、
  * 软启停即时生效且 INAPP 关不掉。
  */
-@SpringBootTest(properties = {"shop.sms.provider=ali", "shop.sms.stub=true"})
+@SpringBootTest(properties = {"shop.sms.routes=+86=ali", "shop.sms.stub=true"})
 @ActiveProfiles("test")
 class NotifyChannelRegistryTest {
 
@@ -53,7 +53,7 @@ class NotifyChannelRegistryTest {
             if (NotifyChannel.SCOPE_TEST.equals(ch.getScope())) {
                 assertThat(status).as("测试接入恒 STUB").isEqualTo(NotifyChannel.STATUS_STUB);
             } else if (NotifyChannel.PROV_MITAKE.equals(ch.getProvider())) {
-                assertThat(status).as("未选用的短信供应商").isEqualTo(NotifyChannel.STATUS_DISABLED);
+                assertThat(status).as("路由表没用到的短信供应商").isEqualTo(NotifyChannel.STATUS_DISABLED);
             } else if (NotifyChannel.TYPE_INAPP.equals(ch.getChannelType())) {
                 // 站内信无需凭据、从不走桩 → 开着就是 READY
                 assertThat(status).as("INAPP 平台通道就绪").isEqualTo(NotifyChannel.STATUS_READY);

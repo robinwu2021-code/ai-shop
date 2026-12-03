@@ -59,7 +59,7 @@ public class OtpChannelPortImpl implements OtpChannelPort {
     @Override public void requireAvailable(String scene, Channel channel, String recipient) {
         if (channel == Channel.SMS) {
             smsAdmission.requireSmsEnabled(recipient);
-            if (!isLogin(scene)) sms.requireOtpScene(scene);
+            if (!isLogin(scene)) sms.requireOtpScene(recipient, scene);
         } else if (mailStub && !stubOtpAllowed && !(isLogin(scene) && isTest(channel, recipient))) {
             throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
         }

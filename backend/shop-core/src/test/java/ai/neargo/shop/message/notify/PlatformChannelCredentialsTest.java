@@ -20,13 +20,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PlatformChannelCredentialsTest {
     @Test void mitakeHealthUsesPrivateFilePresenceWithoutExposingItsPath() {
         var creds = new PlatformChannelCredentials(new MockEnvironment()
-                .withProperty("shop.sms.provider", "mitake")
+                .withProperty("shop.sms.routes", "+886=mitake")
                 .withProperty("shop.sms.mitake.config-file", "/private/sms-credentials.json"));
-        assertThat(creds.smsProvider()).isEqualTo(NotifyChannel.PROV_MITAKE);
-        assertThat(creds.credentials(NotifyChannel.TYPE_SMS, creds.smsProvider())).singleElement()
+        assertThat(creds.smsProviders()).containsExactly(NotifyChannel.PROV_MITAKE);
+        assertThat(creds.credentials(NotifyChannel.TYPE_SMS, NotifyChannel.PROV_MITAKE)).singleElement()
                 .satisfies(c -> { assertThat(c.present()).isTrue(); assertThat(c.envVar()).isEqualTo("SHOP_SMS_MITAKE_CONFIG_FILE"); });
-        assertThat(creds.credentials(NotifyChannel.TYPE_SMS, creds.smsProvider()).toString()).doesNotContain("/private/");
-        assertThat(new PlatformChannelCredentials(new MockEnvironment()).smsProvider()).isEqualTo(NotifyChannel.PROV_ALI);
+        assertThat(creds.credentials(NotifyChannel.TYPE_SMS, NotifyChannel.PROV_MITAKE).toString()).doesNotContain("/private/");
+        assertThat(new PlatformChannelCredentials(new MockEnvironment()).smsProviders()).isEmpty();
+    }
+
+    @Test void smsProvidersFollowTheRoutingTableByCallingCode() {
+        var creds = new PlatformChannelCredentials(new MockEnvironment()
+                .withProperty("shop.sms.routes", "+886=mitake,+86=ali,+65=stub"));
+        assertThat(creds.smsProviders()).containsExactly(NotifyChannel.PROV_ALI, NotifyChannel.PROV_MITAKE);
+        assertThat(creds.smsProviderOf("0912345678")).isEqualTo(NotifyChannel.PROV_MITAKE);
+        assertThat(creds.smsProviderOf("13800138000")).isEqualTo(NotifyChannel.PROV_ALI);
+        assertThat(creds.smsProviderOf("+6591234567")).as("模拟渠道不是真实供应商").isNull();
+        assertThat(creds.smsProviderOf("+971501234567")).as("没路由").isNull();
     }
 
     @Test

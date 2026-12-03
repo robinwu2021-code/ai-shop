@@ -34,6 +34,11 @@ public interface SmsPort {
         if (!OtpScenes.LOGIN.equals(scene)) throw new SmsException("otp_scene_unconfigured", false);
     }
 
+    /** 按收件号码检查场景：路由网关据号码找到渠道再问它；单一渠道直接退回 {@link #requireOtpScene(String)} */
+    default void requireOtpScene(String phone, String scene) {
+        requireOtpScene(scene);
+    }
+
     default SendResult sendOtpForScene(String phone, String code, String scene, String bizType, String operatorNo) {
         requireOtpScene(scene);
         return sendOtp(phone, code, bizType, operatorNo);

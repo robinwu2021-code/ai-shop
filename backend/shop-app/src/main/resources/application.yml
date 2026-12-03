@@ -368,7 +368,10 @@ shop:
     # ⚠️ 改成 false 之前必须确认发码限流开着（shop.otp.rate-limit，默认 true）——
     # /mp/user/otp/send 是公网未鉴权端点，没限流 = 谁都能循环调着烧短信费。
     stub: ${SHOP_SMS_STUB:true}
-    provider: ${SHOP_SMS_PROVIDER:ali}
+    # 按收件号码的区号选渠道（TDD-短信按号码区号路由）：+区号=mitake|ali|stub，逗号分隔，最长前缀优先。
+    # 没配的区号一律不发（10515）；配了但该渠道没凭证的也不发，启动日志会警告。与「市场」无关。
+    # 旧键 provider / calling-prefixes / channel-ready-markets 已废弃，设了也不生效。
+    routes: ${SHOP_SMS_ROUTES:+886=mitake,+86=ali}
     mitake:
       config-file: ${SHOP_SMS_MITAKE_CONFIG_FILE:}
       endpoint: ${SHOP_SMS_MITAKE_ENDPOINT:https://smsapi.mitake.com.tw/api/mtk/SmSend?CharsetURL=UTF-8}
