@@ -1141,6 +1141,12 @@ class BizEndpointPermTest {
     void commerceDecisionsAreEnforced() throws IOException {
         Set<String> missing = new TreeSet<>();
         Set<String> seen = new TreeSet<>();
+        Path support = Path.of("../commerce/commerce-spring-boot-starter/src/main/java",
+                "ai/neargo/commerce/starter/http/MallHttpSupport.java");
+        var buyerGuard = BizEndpointSource.parse(Files.readString(support)).methods().stream()
+                .filter(m -> m.owner().equals("MallHttpSupport") && m.name().equals("buyer"))
+                .anyMatch(m -> m.calls("context.buyer(store, capability)"));
+        assertThat(buyerGuard).as("Routed purchases must check the buyer's store and capability").isTrue();
         for (var e : sourceEndpoints()) {
             String path = e.path();
             if (!commerceDecided(path)) continue;
@@ -1149,7 +1155,8 @@ class BizEndpointPermTest {
             boolean ok;
             if (FOUNDATION_READS.containsKey(path)) ok = BizEndpointSource.compact(pre).contains(FOUNDATION_READS.get(path));
             else if (END_ENTRY_DUTY.contains(path)) ok = BizEndpointSource.compact(pre).contains("@perm.canBiz(@commerceRoutePolicy.entryDuty(");
-            else ok = e.method().calls().stream().anyMatch(c -> c.startsWith("context.buyer(") && c.contains("\"commerce:"));
+            else ok = e.method().calls().stream().anyMatch(c -> c.startsWith("context.buyer(store,\"commerce:")
+                    || c.startsWith("buyer(store,\"commerce:"));
             if (!ok) missing.add(path + " " + e.method().owner() + "#" + e.method().name());
         }
         Set<String> stale = new TreeSet<>(FOUNDATION_READS.keySet());
