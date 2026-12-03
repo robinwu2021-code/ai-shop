@@ -104,7 +104,7 @@ class InventoryRemoteModeTest {
     }
 
     @Test
-    @DisplayName("★★★ 改成记库存（SKU_INV_MODE_CHANGED）：按 SKU 在服务上建物料，命令键用事件号；改成不记：跳过（§2.27 AC-62/63）")
+    @DisplayName("★★★ 改成记库存（SKU_INV_MODE_CHANGED）：按 SKU 在服务上建物料，命令键用事件号；再拨回 ACTIVE；改成不记：归档（§2.27 AC-62、§2.28 AC-66）")
     void modeChangedToManagedCreatesItem() {
         InventoryClient client = mock(InventoryClient.class);
         InventoryClient.Session session = mock(InventoryClient.Session.class);
@@ -119,6 +119,7 @@ class InventoryRemoteModeTest {
         ArgumentCaptor<ItemSpec> spec = ArgumentCaptor.forClass(ItemSpec.class);
         verify(session).upsertItem(eq("sku-mode:7"), eq("S1"), spec.capture());
         assertThat(spec.getValue().name()).isEqualTo("QA-Goods-1 · Red");
+        verify(session).itemState("sku-mode-on:7", "S1", "ACTIVATE", null);
 
         SysOutbox single = event(9, """
                 {"entityNo":"M1","skuNo":"S3","title":"QA-Goods-2","specText":"","managed":true}""");
@@ -132,6 +133,42 @@ class InventoryRemoteModeTest {
         off.setEventType("SKU_INV_MODE_CHANGED");
         consumer.consume(off);
         verify(session, never()).upsertItem(eq("sku-mode:8"), anyString(), any());
+        verify(session).itemState("sku-mode:8", "S2", "DEACTIVATE", null);
+    }
+
+    @Test
+    @DisplayName("★★★ §2.28：保存时不记 → 空则归档；SKU 删除 → 退役（接位者恰好一条才认）；上下架 → 每个 SKU 改在售标记")
+    void retireOnSaleAndArchive() {
+        InventoryClient client = mock(InventoryClient.class);
+        InventoryClient.Session session = mock(InventoryClient.Session.class);
+        when(client.owner(anyString(), any(), anyString())).thenReturn(session);
+        var consumer = new ServiceItemProjectionConsumer(client, JsonMapper.builder().build());
+        assertThat(consumer.supports("SKU_RETIRED")).isTrue();
+        assertThat(consumer.supports("GOODS_ON_SALE_CHANGED")).isTrue();
+
+        SysOutbox unmanaged = event(20, """
+                {"entityNo":"M1","skuNo":"S1","invManaged":false}""");
+        unmanaged.setEventType("SKU_UPSERTED");
+        consumer.consume(unmanaged);
+        verify(session).itemState("sku-upsert:20", "S1", "ARCHIVE_IF_EMPTY", null);
+
+        SysOutbox oneHeir = event(21, """
+                {"entityNo":"M1","skuNo":"S1","replacedBy":["S9"]}""");
+        oneHeir.setEventType("SKU_RETIRED");
+        consumer.consume(oneHeir);
+        verify(session).itemState("retire:21", "S1", "RETIRE", "S9");
+        SysOutbox matrix = event(22, """
+                {"entityNo":"M1","skuNo":"S2","replacedBy":["S7","S8"]}""");
+        matrix.setEventType("SKU_RETIRED");
+        consumer.consume(matrix);
+        verify(session).itemState("retire:22", "S2", "RETIRE", null);
+
+        SysOutbox off = event(23, """
+                {"goodsNo":"G1","entityNo":"M1","onSale":false,"skuNos":["S1","S2"]}""");
+        off.setEventType("GOODS_ON_SALE_CHANGED");
+        consumer.consume(off);
+        verify(session).itemState("onsale:23:S1", "S1", "OFF_SALE", null);
+        verify(session).itemState("onsale:23:S2", "S2", "OFF_SALE", null);
     }
 
     @Test

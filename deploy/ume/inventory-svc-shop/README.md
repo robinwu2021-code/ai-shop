@@ -92,7 +92,7 @@
 
 | # | 能力 | 服务现状 | 结论 |
 |---|---|---|---|
-| 1 | 商品投影 | 有 `PUT /api/inventory/v1/items/by-ref/{ref}`（`Session.upsertItem`）；缺条码、商家编码、规格文本、在售、退役 / 空则退役、启停 | 部分 · S–M · 排期 |
+| 1 | 商品投影 | 建 / 改物料（条码、规格进 attributes）、改成记库存建账（§2.27）、在售 / 退役 / 启停 / 空则归档（§2.28 `POST /items/by-ref/{ref}/state`） | **已补** · 2026-12-03（81 需换包） |
 | 2 | 原单回补 / 退货收货（StockDisposition） | 只有 `POST /reservations/restores`；缺处置确认与退货收货端点，回补会报 STOCK_ORIGINAL_POSTING_UNCONFIRMED | 部分 · M · 排期 |
 | 3 | 需求计划 / 生产扣料 / 物料目录 | 无 | 缺 · L · 排期 |
 | 4 | 美业执行留存 | 无 | 缺 · L · 排期 |

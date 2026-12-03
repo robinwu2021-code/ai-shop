@@ -771,7 +771,7 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | AC | Given | When | Then |
 |---|---|---|---|
 | AC-62 | 远程形态，商品原为不记库存 | 商品或所属分类改成记库存（`SKU_INV_MODE_CHANGED managed=true`） | 该商品每个 SKU 调服务 `PUT /items/by-ref/{skuNo}` 建 / 更新物料（名称 = 标题 + 规格，条码等进 `attributes`，与 AC-51 同一套）；命令键 `sku-mode:<事件号>`，重投只建一次；业主未开等不可恢复错误记警告不重投，服务不可用抛出由发件箱重投 |
-| AC-63 | 同上 | 改成不记库存（`managed=false`） | 服务暂无停用物料接口：记一行日志跳过，不报错（App 按 `managed=false` 不再走线下卖出，有数的物料留在服务上） |
+| AC-63 | 同上 | 改成不记库存（`managed=false`） | ~~服务暂无停用物料接口：记一行日志跳过~~ 由 §2.28 AC-66 取代：物料归档 |
 
 | 项 | 落点 |
 |---|---|
@@ -783,6 +783,34 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 |---|---|---|
 | T17.1 | 远程投影消费 `SKU_INV_MODE_CHANGED` + 单测 | AC-62、AC-63 |
 | T17.2 | .81 存量建账脚本（计划 → 用户批准 → 执行 → 核对） | AC-62 |
+
+### 2.28 远程形态：商品投影补齐在售 / 退役 / 启停（M18，2026-12-03，缺口 INV-12 第 1 项）
+
+> 档位 2：服务新增宿主端点 1 个、客户端方法 1 个，商城端点不变。依据：用户 2026-12-03「按照建议执行」（缺口清单第 1 项排在交易主路之前）。
+>
+> 远程投影只会建 / 改物料：商品下架、SKU 删除、改成不记库存，服务上的物料都还是 ACTIVE、在售。
+> 内嵌这四件事由 `InventoryAclServiceImpl`（`markItemOnSale` / `retireItem` / `setItemActive` / `retireItemIfEmpty`）做，规则搬到服务，商城远程投影照内嵌四个消费者的分派转发。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-64 | 远程形态，SKU 在服务上有物料 | 商品上 / 下架（`GOODS_ON_SALE_CHANGED`） | 这件商品载荷里每个 SKU 的物料「来源在售」标记置为 on / off；物料不存在静默跳过 |
+| AC-65 | 同上 | SKU 删除（`SKU_RETIRED`） | 记退休时间（只盖一次）与接位者（`replacedBy` 恰好一条才认，否则空）；任一库位有在库或预留就留在 ACTIVE，否则归档 |
+| AC-66 | 同上 | 改成不记库存（`SKU_INV_MODE_CHANGED managed=false`） | 物料归档（商城侧改开关前已过「有数要店主确认」两道判）；`managed=true` 先 upsert 再拨回 ACTIVE（取代 AC-63 的「跳过」） |
+| AC-67 | 同上 | 保存时就是不记库存（`SKU_UPSERTED invManaged=false`） | 任一库位有数就不动，否则归档（同内嵌「空则退役」） |
+| AC-68 | 任一动作 | 同一事件重投 | 命令键 `<动作>:<事件号>[:<SKU>]`，服务按键去重只执行一次；物料不存在回 `found=false`，不报错 |
+
+| 项 | 落点 |
+|---|---|
+| 领域 | `inventory-domain` 新增 `HostItemStateService`（+ `impl`）：`apply(ownerId, itemRef, action, succeededBy)`，物料经 `HostReferenceService.itemIdOf` 认（服务投影的 `external_ref` 与内嵌时期的引用都认）；动作 `ON_SALE` / `OFF_SALE` / `ACTIVATE` / `DEACTIVATE` / `RETIRE` / `ARCHIVE_IF_EMPTY` |
+| 服务 | `ItemController`：`POST /api/inventory/v1/items/by-ref/{ref}/state`，体 `{action, succeededBy}`，包在 `CommandService.execute`（`item.state`）里；回 `{found, itemId, status}` |
+| 客户端 | `InventoryHostApi.itemState` + `InventoryClient.Session.itemState(key, ref, action, succeededBy)` |
+| 商城 | `ServiceItemProjectionConsumer` 多消费 `SKU_RETIRED`、`GOODS_ON_SALE_CHANGED`；四种事件按上表分派；不可恢复错误记警告不重投、服务不可用抛出（同 AC-51） |
+| 不做 | 内嵌 `InventoryAclServiceImpl` 不改（内嵌退役时删）；存量商品的在售 / 退役状态不回放 |
+
+| 任务 | 内容 | AC |
+|---|---|---|
+| T18.1 | 领域服务 + 服务端点 + 服务端流测 | AC-64～AC-68 |
+| T18.2 | 客户端方法 + 商城远程分派 + 单测 | AC-64～AC-68 |
 
 ---
 
@@ -1134,6 +1162,11 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 - 与 §2.27 一致：`ServiceItemProjectionConsumer` 多消费 `SKU_INV_MODE_CHANGED`（`managed=true` 建 / 更新物料，命令键 `sku-mode:<事件号>`；`false` 跳过）；顺带把空串规格当没有，单规格商品名称不带「 · 」尾巴。
 - T17.2：`deploy/ume/inventory-svc-shop/07-goods-items-81.sh`（plan 只读；apply 待用户批准）。
 - 测试：`InventoryRemoteModeTest` 6 例（新增改成记库存 / 不记 / 空规格）。
+
+### M18 · 远程：商品投影补齐在售 / 退役 / 启停（2026-12-03，T18.1 ~ T18.2）
+
+- 与 §2.28 一致：`HostItemStateService`（+ `impl`，规则照内嵌四个方法）、`ItemController` `POST /items/by-ref/{ref}/state`（`item.state` 命令去重）、`InventoryHostApi.itemState` + `Session.itemState`、`ServiceItemProjectionConsumer` 四种事件分派（`managed=true` 先 upsert 再 `ACTIVATE`）。
+- 测试：服务 `ItemStateFlowTest` 2 例（退役有数留 ACTIVE / 空的归档、空则归档不碰有数、在售 / 启停、没有的物料 found=false、同键重放只执行一次）；商城 `InventoryRemoteModeTest` 7 例、`InventoryRemoteAssemblyTest` 3 例、`ConditionalBeanWiringTest` 1 例通过。
 
 ## §7 确认与完成
 

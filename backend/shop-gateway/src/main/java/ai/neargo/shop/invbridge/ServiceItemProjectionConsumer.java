@@ -23,7 +23,7 @@ import java.util.Set;
  *
  * <ul>
  *   <li>名称 = 商品标题 + 规格（服务的物料只有一个名称字段）；条码、商家编码、规格放进 {@code attributes}；</li>
- *   <li>{@code invManaged=false}（不记库存、空则退役）服务还没有接口：记警告跳过；</li>
+ *   <li>{@code invManaged=false}（不记库存）：空则归档、有数不动；改成不记库存则归档；SKU 删除退役；上下架改在售标记（§2.28）；</li>
  *   <li>业主没开 / 不是写入方：重投也不会好，记警告跳过 —— 开业主见 deploy/ume/inventory-svc-shop 的 runbook；</li>
  *   <li>服务不可用：抛出，由发件箱重投。</li>
  * </ul>
@@ -38,6 +38,9 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
     private static final String SKU_UPSERTED = "SKU_UPSERTED";
     /** 商品 / 分类改成记库存（§2.27 AC-62）：载荷字段与 SKU_UPSERTED 同名，只是开关叫 managed */
     private static final String SKU_INV_MODE_CHANGED = "SKU_INV_MODE_CHANGED";
+    /** §2.28：SKU 删除、商品上下架 */
+    private static final String SKU_RETIRED = "SKU_RETIRED";
+    private static final String GOODS_ON_SALE_CHANGED = "GOODS_ON_SALE_CHANGED";
     /** 重投也不会成功的错误：落一行日志放过，不堵住同组后面的事件 */
     private static final Set<InventoryError> SKIP = Set.of(InventoryError.NOT_FOUND, InventoryError.NOT_WRITER,
             InventoryError.CAPABILITY_DISABLED, InventoryError.BAD_REQUEST,
@@ -61,27 +64,71 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
 
     @Override
     public boolean supports(String eventType) {
-        return SKU_UPSERTED.equals(eventType) || SKU_INV_MODE_CHANGED.equals(eventType);
+        return SKU_UPSERTED.equals(eventType) || SKU_INV_MODE_CHANGED.equals(eventType)
+                || SKU_RETIRED.equals(eventType) || GOODS_ON_SALE_CHANGED.equals(eventType);
     }
 
+    /** 与内嵌四个消费者同一套分派（§2.24 AC-51、§2.27、§2.28） */
     @Override
     public void consume(SysOutbox event) {
         JsonNode p = json.readTree(event.getPayload());
+        String type = event.getEventType();
         String entityNo = text(p, "entityNo");
-        String skuNo = text(p, "skuNo");
-        if (entityNo == null || skuNo == null) {
-            log.warn("[inv-projection-svc] 载荷缺 entityNo/skuNo，跳过：{}", event.getAggregateId());
+        if (entityNo == null) {
+            log.warn("[inv-projection-svc] 载荷缺 entityNo，跳过：{}", event.getAggregateId());
             return;
         }
-        boolean modeChange = SKU_INV_MODE_CHANGED.equals(event.getEventType());
+        if (GOODS_ON_SALE_CHANGED.equals(type)) {
+            JsonNode skus = p.get("skuNos");
+            JsonNode onSale = p.get("onSale");
+            if (skus == null || !skus.isArray() || onSale == null || onSale.isNull()) {
+                log.warn("[inv-projection-svc] 上下架载荷不全，跳过：{}", event.getAggregateId());
+                return;
+            }
+            String action = onSale.asBoolean() ? "ON_SALE" : "OFF_SALE";
+            for (JsonNode sku : skus) {
+                if (sku != null && !sku.isNull()) {
+                    send(entityNo, sku.asString(), s -> s.itemState("onsale:" + event.getId() + ":" + sku.asString(),
+                            sku.asString(), action, null));
+                }
+            }
+            return;
+        }
+        String skuNo = text(p, "skuNo");
+        if (skuNo == null) {
+            log.warn("[inv-projection-svc] 载荷缺 skuNo，跳过：{}", event.getAggregateId());
+            return;
+        }
+        if (SKU_RETIRED.equals(type)) {
+            // 接位者只在「恰好一条」时才认：多规格矩阵判不出谁顶谁，记个猜的比不记更坏
+            JsonNode replaced = p.get("replacedBy");
+            String succeededBy = replaced != null && replaced.isArray() && replaced.size() == 1
+                    ? replaced.get(0).asString() : null;
+            send(entityNo, skuNo, s -> s.itemState("retire:" + event.getId(), skuNo, "RETIRE", succeededBy));
+            return;
+        }
+        boolean modeChange = SKU_INV_MODE_CHANGED.equals(type);
         JsonNode managed = p.get(modeChange ? "managed" : "invManaged");
         if (managed != null && !managed.isNull() && !managed.asBoolean()) {
-            log.warn("[inv-projection-svc] {} / {} 不记库存：服务暂无退役接口，跳过", entityNo, skuNo);
+            // 改成不记：归档（商城已过两道判）；保存时就不记：空则归档、有数不动
+            String action = modeChange ? "DEACTIVATE" : "ARCHIVE_IF_EMPTY";
+            send(entityNo, skuNo, s -> s.itemState((modeChange ? "sku-mode:" : "sku-upsert:") + event.getId(),
+                    skuNo, action, null));
             return;
         }
+        send(entityNo, skuNo, s -> {
+            s.upsertItem((modeChange ? "sku-mode:" : "sku-upsert:") + event.getId(), skuNo, spec(p));
+            if (modeChange) {
+                // upsert 不改状态：之前改成不记被归档的，拨回 ACTIVE
+                s.itemState("sku-mode-on:" + event.getId(), skuNo, "ACTIVATE", null);
+            }
+        });
+    }
+
+    /** 不可恢复的错误记警告放过（不堵同组后面的事件），服务不可用抛出由发件箱重投 */
+    private void send(String entityNo, String skuNo, java.util.function.Consumer<InventoryClient.Session> call) {
         try {
-            client.owner(entityNo, null, "SYSTEM")
-                    .upsertItem((modeChange ? "sku-mode:" : "sku-upsert:") + event.getId(), skuNo, spec(p));
+            call.accept(client.owner(entityNo, null, "SYSTEM"));
         } catch (InventoryException e) {
             if (!SKIP.contains(e.error())) {
                 throw e;

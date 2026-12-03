@@ -40,6 +40,14 @@ public interface InventoryHostApi {
                         @RequestHeader(value = ACTOR, required = false) String actor,
                         @PathVariable("ref") String ref, @RequestBody ItemSpec spec);
 
+    /** 在售 / 退役 / 启停 / 空则归档（TDD-进销存独立服务与多业态 §2.28） */
+    @PostExchange("/items/by-ref/{ref}/state")
+    ItemState itemState(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                        @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                        @RequestHeader(IDEMPOTENCY_KEY) String key,
+                        @RequestHeader(value = ACTOR, required = false) String actor,
+                        @PathVariable("ref") String ref, @RequestBody ItemStateReq req);
+
     @PutExchange("/external-targets/{type}/{ref}")
     JsonNode syncTarget(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
                         @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
@@ -229,6 +237,14 @@ public interface InventoryHostApi {
     }
 
     record Upserted(String itemId) {
+    }
+
+    /** @param action ON_SALE / OFF_SALE / ACTIVATE / DEACTIVATE / RETIRE / ARCHIVE_IF_EMPTY */
+    record ItemStateReq(String action, String succeededBy) {
+    }
+
+    /** {@code found=false}：服务上没有这件物料 */
+    record ItemState(boolean found, String itemId, String status) {
     }
 
     record OwnerRef(String type, String ref) {

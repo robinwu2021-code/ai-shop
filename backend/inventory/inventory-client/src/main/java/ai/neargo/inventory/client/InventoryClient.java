@@ -131,6 +131,12 @@ public final class InventoryClient {
             return call(() -> api.upsertItem(ownerRef, ownerType, key, actor, itemRef, spec)).itemId();
         }
 
+        /** 改物料状态（§2.28）；服务上没有这件物料返回 found=false */
+        public InventoryHostApi.ItemState itemState(String key, String itemRef, String action, String succeededBy) {
+            return call(() -> api.itemState(ownerRef, ownerType, key, actor, itemRef,
+                    new InventoryHostApi.ItemStateReq(action, succeededBy)));
+        }
+
         public JsonNode syncTarget(String key, String type, String ref, TargetSync sync) {
             return call(() -> api.syncTarget(ownerRef, ownerType, key, actor, type, ref, sync));
         }
