@@ -199,6 +199,13 @@ public interface InventoryHostApi {
                            @RequestParam(value = "itemRef", required = false) String itemRef,
                            @RequestParam(value = "locationRef", required = false) String locationRef);
 
+    /** 按门店问几件货现在多少（§2.29 AC-70） */
+    @GetExchange("/stock-at")
+    List<StockAtRow> stockAt(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                             @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                             @RequestParam(value = "storeRef", required = false) String storeRef,
+                             @RequestParam("itemRefs") List<String> itemRefs);
+
     @GetExchange("/serials")
     List<Serial> serials(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
                          @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
@@ -241,6 +248,10 @@ public interface InventoryHostApi {
 
     /** @param action ON_SALE / OFF_SALE / ACTIVATE / DEACTIVATE / RETIRE / ARCHIVE_IF_EMPTY */
     record ItemStateReq(String action, String succeededBy) {
+    }
+
+    /** 可用 = 实存 − 占用 − 安全库存，不小于 0 */
+    record StockAtRow(String itemRef, int onHand, int reserved, int safety, int available, long version) {
     }
 
     /** {@code found=false}：服务上没有这件物料 */

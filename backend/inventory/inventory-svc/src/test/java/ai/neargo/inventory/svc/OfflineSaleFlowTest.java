@@ -113,6 +113,29 @@ class OfflineSaleFlowTest {
         assertThat(onHand()).isEqualTo(10);
     }
 
+    @Test
+    @DisplayName("★★★ §2.29 AC-69/70：卖出过账进事件流（带 SKU 号）；按门店问数落到出货库位")
+    void postingReachesFeedAndStockAt() throws Exception {
+        String doc = field(write(post(BASE + "?storeRef=S1").content(
+                "{\"lines\":[{\"skuNo\":\"SKU-RICE\",\"qty\":2}]}"), null), "no");
+
+        JsonNode events = JSON.readTree(body(read("/api/inventory/v1/events?limit=100"))).get("events");
+        JsonNode sale = null;
+        for (JsonNode e : events) {
+            if ("DocumentPosted".equals(e.get("type").asString()) && doc.equals(e.get("resourceId").asString())) {
+                sale = JSON.readTree(e.get("payload").asString());
+            }
+        }
+        assertThat(sale).as("卖出单进了事件流").isNotNull();
+        assertThat(sale.get("itemRefs").get(0).asString()).isEqualTo("SKU-RICE");
+
+        JsonNode rows = JSON.readTree(body(read("/api/inventory/v1/stock-at?storeRef=S1&itemRefs=SKU-RICE,NOPE")));
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).get("itemRef").asString()).isEqualTo("SKU-RICE");
+        assertThat(rows.get(0).get("onHand").asInt()).isEqualTo(8);
+        assertThat(rows.get(0).get("available").asInt()).isEqualTo(8);
+    }
+
     private int onHand() throws Exception {
         return JSON.readTree(body(read("/api/inventory/v1/console/stock/item-by-sku?skuNo=SKU-RICE"))).get("onHand").asInt();
     }

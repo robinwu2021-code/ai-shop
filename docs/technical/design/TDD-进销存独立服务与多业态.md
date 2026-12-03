@@ -812,6 +812,35 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | T18.1 | 领域服务 + 服务端点 + 服务端流测 | AC-64～AC-68 |
 | T18.2 | 客户端方法 + 商城远程分派 + 单测 | AC-64～AC-68 |
 
+### 2.29 远程形态：库存同步回写线上额度（M19，2026-12-03，缺口 INV-12 第 6 项）
+
+> 档位 2：服务新增事件类型 1 个、宿主端点 1 个，商城新增远程拉取作业；商城端点不变（`stock-sync` 系列在远程形态重新可用）。
+> 依据：用户 2026-12-03「按照建议执行」（缺口第 6 项排在交易主路第一位）。
+>
+> 现状：内嵌形态下过账一张单（线下卖出、入库、盘点）→ `INV_DocumentPosted` → `InventoryWritebackConsumer` → 读本地单据行与 `stockAt` →
+> `StockSyncService.apply` 按售卖规则写 `prd_store_sku.sellable_qty`；夜间 `StockSyncSweepJob` 兜底。整条链都是 `@ConditionalOnInventory`，
+> 远程形态一个 bean 都不装：线下卖出扣了服务的数，线上可售额度不动，开了同步的店会超卖。服务端过账写 `inv_outbox`，但没有出口（no-sink），宿主拉不到。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-69 | 服务上任一单据过账（线下卖出、入库、出库、盘点、设在仓） | 提交 | 事件流多一条 `DocumentPosted`：载荷 `{docNo, docKind, locationRef, itemRefs[]}`（库位与物料都用宿主编号）；`inv_outbox` 不再堆积 |
+| AC-70 | 宿主按门店问「这几件货现在多少」 | `GET /api/inventory/v1/stock-at?storeRef=&itemRefs=` | 按门店实际出货库位（门店共用货源时落到货源仓，与内嵌 `stockAt` 同义）回每件 `{itemRef, onHand, reserved, safety, available, version}`；物料没有的不在结果里 |
+| AC-71 | 远程形态，某店开了库存同步 | 拉到 AC-69 的事件，库位是这家店的出货库位 | 对事件里的每个 SKU 按 AC-70 取数，经 `StockSyncService.apply`（售卖规则、操作记录去重同内嵌，`sourceRef` = 事件号）写线上额度；处理完一页再确认序号 |
+| AC-72 | 同上 | 夜间兜底 | 与内嵌同一作业、同一键，取数改走 AC-70 |
+| AC-73 | 远程形态 | 商家后台 `stock-sync` / `sell-rules` / `stock-overview` / `stock-reconcile` | 端点可用，取数走 AC-70；对齐的「以商城为准」写服务 `POST /stock/on-hand` |
+
+| 项 | 落点 |
+|---|---|
+| 服务 | `inventory-svc` 新增 `InventoryEventSink` 实现：`DocumentPosted` 补出库位与物料宿主编号，经 `EventPublisher` 进事件流；`StockAtController`：`GET /stock-at`（领域 `StockAtQueryService`，从 `InventoryAclServiceImpl.stockAt / stockAtBatch` 搬出，内嵌改调它） |
+| 客户端 | `InventoryClient.Session.stockAt(storeRef, itemRefs)` |
+| 商城 | 抽 `StockFacts`（`stockAt` / `stockAtBatch` / `stockLocationOf` / 共用货源的门店）：内嵌实现 = 现有 ACL，远程实现 = 客户端；写回链（`InventoryWritebackService`、`StockReconcileService`、`StockSyncSweepJob`、`OnlineQuotaPortImpl`、`StockSyncAppService`、`BizStockSyncController`、`StockAlignmentService`、`InventoryOverviewQuery`）改挂 `@ConditionalOnInventoryConsole`，按 `InventoryConsoleRoute.remote()` 选实现；新增 `@ConditionalOnInventoryRemote` 拉取作业 `InventoryFeedPullJob`（按开了同步的主体逐个拉、处理、确认） |
+| 不做 | 内嵌的镜像送达守卫（远程下线上锁在商城 `StockPortImpl`，无镜像）；事件流回放历史单据 |
+
+| 任务 | 内容 | AC |
+|---|---|---|
+| T19.1 | 服务：过账进事件流 + `stock-at` 端点 + 客户端 + 服务端流测 | AC-69、AC-70 |
+| T19.2 | 商城：`StockFacts` 抽取 + 写回链改形态条件 + 拉取作业 + 测试 | AC-71～AC-73 |
+
 ---
 
 ## §3 选型

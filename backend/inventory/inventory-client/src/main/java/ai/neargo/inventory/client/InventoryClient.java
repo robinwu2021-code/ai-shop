@@ -242,6 +242,11 @@ public final class InventoryClient {
 
         // ── 查询、事件、命令 ─────────────────────────────────────
 
+        /** 某店这几件货现在多少；服务上没有的物料不在结果里（§2.29） */
+        public List<InventoryHostApi.StockAtRow> stockAt(String storeRef, List<String> itemRefs) {
+            return call(() -> api.stockAt(ownerRef, ownerType, storeRef, itemRefs));
+        }
+
         public List<Balance> balances(String itemRef, String locationRef) {
             return call(() -> api.balances(ownerRef, ownerType, itemRef, locationRef));
         }
