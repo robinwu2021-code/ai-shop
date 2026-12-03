@@ -413,6 +413,65 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
         return done;
     }
 
+    private final java.util.concurrent.atomic.AtomicLong releaseCursor = new java.util.concurrent.atomic.AtomicLong();
+
+    /**
+     * 按来源释放预占（TDD-餐饮域迁移新库「已知缺口 ②」，含审查方案 3.3 的 RESERVED 回收）。预占先在行业库提交，
+     * 释放或确认挂在订单事务提交后（或回滚补偿里）；那一步没跑到的预占靠这里收尾。只看超过 {@code grace} 没变动的，
+     * 按来源在订单域的事实判断（{@link #verdict}），判不出的不动。按行号游标逐页扫，单条失败留到下一轮。返回处理的条数。
+     */
+    public int recoverReservations(java.time.Duration grace, int limit) {
+        var before = LocalDateTime.ofInstant(clock.instant().minus(grace), ZoneOffset.UTC);
+        var page = industry.staleReservedClaims(before, releaseCursor.get(), limit);
+        releaseCursor.set(page.size() < limit ? 0 : number(page.getLast(), "id"));
+        int done = 0;
+        for (var row : page) {
+            String e = row.text("entity_no"), store = row.text("store_no");
+            try {
+                String action = verdict(e, store, row.text("source_no"), row.text("slot_no"));
+                if (action == null) continue;
+                transitionNow(e, store, "SYSTEM", row.text("claim_no"), number(row, "version"), action);
+                done++;
+            } catch (RuntimeException failed) {
+                log.warn("capacity reservation recovery skipped claim {}", row.text("claim_no"), failed);
+            }
+        }
+        return done;
+    }
+
+    /**
+     * 一条久未变动的预占该怎么收尾：{@code RELEASE}、{@code CONSUME}，或 null（来源还活着 / 认不出来源，不动）。
+     *
+     * <ul>
+     *   <li>购物车（含渠道单与预点单的购物车）：还有没失败的批次 → 不动（已接单的归 {@link #recoverBindings}）；
+     *       已关闭、或是已取消预点单的购物车 → 释放。
+     *   <li>到店单：已取消、未到 → 释放。
+     *   <li>到店单延长事件（{@code FSEE}）：事件在、到店单已延长到时段末 → 确认消耗；事件不在（延长没提交）→ 释放。
+     *   <li>来源号是本系统建来源时取的号（购物车 {@code FCRT}/{@code FCAR}、到店单 {@code FSFM}）而订单域里没有：
+     *       建来源的订单事务回滚了、回滚补偿没跑到 → 释放。店员按任意来源号手工预占的不在此列。
+     * </ul>
+     */
+    private String verdict(String e, String store, String source, String slotNo) {
+        if (source.startsWith("FSEE")) {
+            String form = industry.entitlementEventForm(e, store, source);
+            if (form == null) return "RELEASE";
+            var found = mapper.capacitySourceForm(e, store, form);
+            if (found.size() != 1) return null;
+            return time(found.getFirst(), "ends_at").isBefore(slot(e, store, slotNo, false).instant("ends_at"))
+                    ? "RELEASE"
+                    : "CONSUME";
+        }
+        String cart = mapper.capacitySourceCartStatus(e, store, source);
+        if (cart != null) {
+            if (mapper.liveBatchesForCart(e, store, source) > 0) return null;
+            return "CLOSED".equals(cart) || mapper.cartOfCancelledPreorder(e, store, source) ? "RELEASE" : null;
+        }
+        var form = mapper.capacitySourceForm(e, store, source);
+        if (!form.isEmpty())
+            return Set.of("CANCELLED", "NO_SHOW").contains(form.getFirst().text("status")) ? "RELEASE" : null;
+        return source.startsWith("FCRT") || source.startsWith("FCAR") || source.startsWith("FSFM") ? "RELEASE" : null;
+    }
+
     @Override
     public boolean dispatchDue(String e, String s, String source) {
         var rows = industry.serviceSlotSelectCapacityClaim5(e, s, source);

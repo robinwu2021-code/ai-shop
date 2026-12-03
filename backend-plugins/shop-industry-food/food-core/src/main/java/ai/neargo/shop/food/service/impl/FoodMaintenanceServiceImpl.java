@@ -54,7 +54,9 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
         return switch (task) {
             case SCHEDULED_DISPATCH -> {
                 // 先补做接单后没绑上的时段容量（会补建定时出品单），再推进到点的定时出品。
-                int bound = slots.get() instanceof ServiceSlotServiceImpl local ? local.recoverBindings(limit) : 0;
+                // 再按来源收尾久未变动的预占（来源已结束的释放、延长已提交的确认）。
+                int bound = slots.get() instanceof ServiceSlotServiceImpl local
+                        ? local.recoverBindings(limit) + local.recoverReservations(OPENING_GRACE, limit) : 0;
                 var report = require(dispatch, task).runDue(limit);
                 yield new Report(bound + report.completed(), report.pending());
             }
