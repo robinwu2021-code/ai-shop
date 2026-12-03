@@ -1,7 +1,7 @@
 #!/bin/sh
 # ai-shop v2 美业测试实例（192.168.3.81:18190）。2026-11-29 用户：「打一个包含美业的包（不包含餐饮）部署到 81」。
 # 与 .80 的 ai-shop-v2 同库并存：不登记 Nacos（网关不会把流量分过来）、关投递泵（不重发共用库里的待投事件）、
-# 只跑 api,ops（不开定时任务）。主库与 .80 相同（n_platform），另把行业句柄绑 n_industry、会员营销句柄绑 n_member。配置从 .80 原样复制，差异全部写在下面的命令行参数里。
+# 只跑 api,ops（不开定时任务）。主库、平台与公共句柄都连 n_base（2026-12-02 起，原为 n_platform），另把行业句柄绑 n_industry、会员营销句柄绑 n_member。配置从 .80 原样复制，差异全部写在下面的命令行参数里。
 # 用法：run.sh <start|stop|restart|logs|status>
 set -eu
 B=/data0/app/ai-shop-v2-beauty; NAME=ai-shop-v2-beauty; A="${1:-status}"
