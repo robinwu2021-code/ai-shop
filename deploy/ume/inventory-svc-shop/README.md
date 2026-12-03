@@ -17,6 +17,11 @@
 - 第 4 步：14 个业主，均为 SHOP / SVC、已装档案：`n_base.mch_entity` 里 12 个 ACTIVE 商家，加上旧库已有业主的 `M261119TS0PN0XBK9`、`MUME88600253990002308`（`MUME02380159443150569472` 已在 ACTIVE 内）。
 - 冒烟：在 .81 上用该凭证加 `X-Inventory-Owner-Ref` 读商品，返回 200（空账）；换错密钥返回 401。
 - 第 5 步 `04-backup-cron-db61.sh`：会话装 cron 被权限拦下，待用户执行。
+- 第 6 步 Nacos（UTC 11:38，用户批准）：`05-nacos-81.sh`，程序包 SHA-256 `cdb18218d2235d22ddc6111e68b6c0d223c8fdccd7f82aedf4000884b54e41c2`（`0a465dccb`）。
+  监听 `0.0.0.0`（回环与内网都通，.81 无公网网卡），登记 `inventory-shop-ume81@DEFAULT_GROUP` → `192.168.3.81:8086`，
+  Nacos 账号复制自同机 shop-app；`/nacos/v3/client/ns/instance/list` 查到健康临时实例。
+  shop-app `conf/ai-shop-all-v2.env` 加 `SHOP_NACOS_DISCOVERY_SERVICES_INVENTORY=inventory-shop-ume81`（备份 `.bak-20261203T113919Z`），
+  下次重启生效；`base-url`（`127.0.0.1:8086`）留作兜底。
 对 .61 / .81 的每一步写入、部署、翻转都先给用户看命令、批准后执行，写入前先备份。
 
 ## 0 执行顺序（方案甲）
