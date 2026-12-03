@@ -32,7 +32,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 限时特价与买赠改的是<b>商品页的展示</b>，而浏览商品时自提点还没选 ——
  * 允许限定门店就会出现「页面 ¥9.90、下单 ¥12.80」。
  *
- * <p>守四件事：
+ * <p><b>2026-12-03 起老模型不再算价</b>（《TDD-活动与营销活动的合并》第②步）：原「门店级只减那家店」
+ * 「取最优不叠加」两条算价用例随之删除，只留「老活动不再算价」与端点校验；端点本身第③步改为「已迁移」。
+ *
+ * <p>原先守四件事：
  * <ol>
  *   <li>全主体活动（store_no 为空）行为逐字不变 —— 存量活动都是它</li>
  *   <li>门店级满减只减那家店的单</li>
@@ -67,36 +70,15 @@ class StoreCampaignFlowTest {
     }
 
     @Test
-    @DisplayName("★ 全主体满减（store_no 为空）对哪家店都生效 —— 存量活动行为不变")
-    void entityWideCampaignAppliesToAnyStore() throws Exception {
+    @DisplayName("★ 老模型（mkt_campaign）的满减不再算价，全主体与门店级都一样")
+    void legacyCampaignsNoLongerPrice() throws Exception {
         String biz = merchant("19600230001", "全店满减铺");
         String entityNo = merchantNo(biz);
         saveFullCut(biz, "全店满减", 5000, 800, null);
 
-        assertThat(discountOf(entityNo, 6000, storeA(biz))).isEqualTo(800);
-        assertThat(discountOf(entityNo, 6000, "ST-ANY-OTHER")).isEqualTo(800);
-        assertThat(discountOf(entityNo, 6000, null))
-                .as("没有门店上下文时全主体活动照样生效")
-                .isEqualTo(800);
-    }
-
-    @Test
-    @DisplayName("★★ 门店级满减只减那家店的单 —— 别家店的单一分不减")
-    void storeCampaignOnlyAppliesToItsStore() throws Exception {
-        String biz = merchant("19600230010", "开业满减·总店");
-        String entityNo = merchantNo(biz);
-        // 多门店是 PRO 才有的能力，测试要说出「这家商家买了包」
-        TestPlan.grantPro(planMapper, entityNo);
-        String storeB = createStore(biz, "开业满减·分店");
-        saveFullCut(biz, "新店开业满减", 5000, 800, storeB);
-
-        assertThat(discountOf(entityNo, 6000, storeB)).isEqualTo(800);
         assertThat(discountOf(entityNo, 6000, storeA(biz)))
-                .as("为一家店做的让利被全主体吃掉的话，商家要到对账时才发现")
-                .isZero();
-        assertThat(discountOf(entityNo, 6000, null))
-                .as("没有门店上下文时**不认**门店级活动 —— 不是「全都认」")
-                .isZero();
+                .as("《TDD-活动与营销活动的合并》第②步：路由只走新模型").isZero();
+        assertThat(discountOf(entityNo, 6000, null)).isZero();
     }
 
     @Test
@@ -113,22 +95,6 @@ class StoreCampaignFlowTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value(70005));
         }
-    }
-
-    @Test
-    @DisplayName("★ 门店级与全主体级同时命中：取最优，不叠加")
-    void bestOfStoreAndEntityWide() throws Exception {
-        String biz = merchant("19600230030", "两个满减铺");
-        String entityNo = merchantNo(biz);
-        TestPlan.grantPro(planMapper, entityNo);
-        String storeB = createStore(biz, "两个满减·分店");
-        saveFullCut(biz, "全店满 50 减 8", 5000, 800, null);
-        saveFullCut(biz, "分店满 50 减 15", 5000, 1500, storeB);
-
-        assertThat(discountOf(entityNo, 6000, storeB))
-                .as("叠加会让商家自己算不清成本 —— 建两个活动就变成减 23")
-                .isEqualTo(1500);
-        assertThat(discountOf(entityNo, 6000, storeA(biz))).isEqualTo(800);
     }
 
     // ---------------------------------------------------------------- 装配

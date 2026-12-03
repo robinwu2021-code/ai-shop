@@ -76,7 +76,7 @@ class RetailItemBenefitNativeMysqlTest {
         sessions.getConfiguration().addMapper(ActivityMapper.class);
         sessions.getConfiguration().addMapper(ApplyMapper.class);
         var template = new SqlSessionTemplate(sessions);
-        pricing = new ActivityPricingServiceImpl(template.getMapper(ActivityMapper.class), null, null, null,
+        pricing = new ActivityPricingServiceImpl(template.getMapper(ActivityMapper.class), null, null,
                 template.getMapper(ApplyMapper.class));
     }
 

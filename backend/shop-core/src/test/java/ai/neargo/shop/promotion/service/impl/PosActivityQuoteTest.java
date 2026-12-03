@@ -21,8 +21,8 @@ class PosActivityQuoteTest {
     @Test void authorizedPriceBenefitUsesOnlyMatchingGoodsAndRejectsOverstatedClientDiscount() {
         var heads=mock(ActivityMapper.class);
         var applies=mock(ApplyMapper.class);
-        var scopes=mock(ActivityGoodsMapper.class);
-        var service=new ActivityPricingServiceImpl(heads,mock(ActivityAudienceMapper.class),scopes,mock(MemberQueryPort.class),applies);
+        var scopes=mock(MerchantActivityScopes.class);
+        var service=new ActivityPricingServiceImpl(heads,scopes,mock(MemberQueryPort.class),applies);
         var markets=mock(MarketPort.class);
         var merchant=mock(MerchantQueryPort.class);
         when(merchant.marketOf("E1")).thenReturn("TW");
@@ -31,13 +31,12 @@ class PosActivityQuoteTest {
         ReflectionTestUtils.setField(service,"posMerchants",merchant);
         ReflectionTestUtils.setField(service,"counterJson",JsonMapper.builder().build());
         ReflectionTestUtils.setField(service,"posEffects",mock(MarketingEffectProjector.class));
-        service.setRuleMapper(mock(ActivityRuleMapper.class));
         var activity=new PmtActivity();
         activity.setActivityNo("A1");activity.setEntityNo("E1");activity.setStoreNo("S1");
         activity.setOwner("MERCHANT");activity.setStatus("RUNNING");
         activity.setTriggerType("GOODS");activity.setBenefitType("PRICE");activity.setBenefitAmountMinor(60L);
         var goods=new PmtActivityGoods();goods.setScopeType("GOODS");goods.setRefNo("G1");
-        when(scopes.selectList(any())).thenReturn(List.of(goods));
+        when(scopes.goods(any())).thenReturn(List.of(goods));
         when(heads.selectOne(any())).thenReturn(activity);
         when(heads.updateById(activity)).thenReturn(1);
         when(applies.insert(any(PmtApply.class))).thenReturn(1);

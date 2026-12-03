@@ -3,7 +3,7 @@ package ai.neargo.shop.promotion.port;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityGoodsMapper;
+import ai.neargo.shop.promotion.service.impl.MerchantActivityScopes;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.spi.marketing.PeriodPort;
 import ai.neargo.shop.spi.marketing.SaleGatePort;
@@ -38,12 +38,12 @@ public class SaleGatePortImpl implements SaleGatePort {
     private static final ZoneId MARKET_ZONE = ZoneId.of("Asia/Shanghai");
 
     private final ActivityMapper activityMapper;
-    private final ActivityGoodsMapper goodsMapper;
+    private final MerchantActivityScopes scopes;
     private final PeriodPort periodPort;
 
-    public SaleGatePortImpl(ActivityMapper activityMapper, ActivityGoodsMapper goodsMapper, PeriodPort periodPort) {
+    public SaleGatePortImpl(ActivityMapper activityMapper, MerchantActivityScopes scopes, PeriodPort periodPort) {
         this.activityMapper = activityMapper;
-        this.goodsMapper = goodsMapper;
+        this.scopes = scopes;
         this.periodPort = periodPort;
     }
 
@@ -52,10 +52,7 @@ public class SaleGatePortImpl implements SaleGatePort {
         if (goodsNos == null || goodsNos.isEmpty()) {
             return Live.none();
         }
-        List<PmtActivityGoods> refs = DataScopeContext.executeWithoutScope(() ->
-                goodsMapper.selectList(Wrappers.<PmtActivityGoods>lambdaQuery()
-                        .eq(PmtActivityGoods::getScopeType, PmtActivityGoods.GOODS)
-                        .in(PmtActivityGoods::getRefNo, goodsNos)));
+        List<PmtActivityGoods> refs = scopes.goodsReferencing(null, PmtActivityGoods.GOODS, goodsNos);
         if (refs.isEmpty()) {
             return Live.none();
         }

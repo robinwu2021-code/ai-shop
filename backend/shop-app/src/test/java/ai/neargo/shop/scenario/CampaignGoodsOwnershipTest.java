@@ -11,7 +11,7 @@ import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityGoodsMapper;
+import ai.neargo.shop.promotion.service.impl.MerchantActivityScopes;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.service.ActivityService;
 import ai.neargo.shop.spi.marketing.CampaignPort;
@@ -46,7 +46,7 @@ class CampaignGoodsOwnershipTest {
     @Autowired private GoodsMapper goodsMapper;
     @Autowired private CampaignMapper campaignMapper;
     @Autowired private ActivityMapper activityMapper;
-    @Autowired private ActivityGoodsMapper activityGoodsMapper;
+    @Autowired private MerchantActivityScopes merchantScopes;
 
     @Test
     @DisplayName("★★★ 老模型：A 店拿 B 店的货建限时特价 ¥0.01 —— 保存被拒；拿自己的货照常能建")
@@ -133,11 +133,11 @@ class CampaignGoodsOwnershipTest {
         act.setStatus(PmtActivity.RUNNING);
         DataScopeContext.executeWithoutScope(() -> activityMapper.insert(act));
         PmtActivityGoods g = new PmtActivityGoods();
-        g.setActivityNo(act.getActivityNo());
-        g.setEntityNo(entityNo);
         g.setScopeType(PmtActivityGoods.GOODS);
         g.setRefNo(goodsNo);
-        DataScopeContext.executeWithoutScope(() -> activityGoodsMapper.insert(g));
+        act.setCurrentVersionNo(merchantScopes.publish(act, java.util.List.of(g), java.util.List.of(),
+                java.util.List.of(), "TEST"));
+        DataScopeContext.executeWithoutScope(() -> activityMapper.updateById(act));
     }
 
     private String goods(String entityNo) {

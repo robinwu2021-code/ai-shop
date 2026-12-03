@@ -1,7 +1,6 @@
 package ai.neargo.shop.promotion.entity;
 
 import ai.neargo.shop.common.BaseEntity;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -12,9 +11,9 @@ import lombok.Setter;
  * 「空 = 谁都不给」的设计会让所有存量活动在上线那一刻集体失效，
  * 而症状是「活动还在、就是不减钱」。
  */
+/* 值对象：原表 pmt_activity_audience 已并入发布版本（TDD-会员营销库收敛 P6-R2），经 MerchantActivityScopes 读写。 */
 @Getter
 @Setter
-@TableName("pmt_activity_audience")
 public class PmtActivityAudience extends BaseEntity {
 
     public static final String TAG = "TAG";

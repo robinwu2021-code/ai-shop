@@ -450,7 +450,7 @@ class BizDashboardAndReviewFlowTest {
      * 不清的话第二次调用会撞在那条校验上，而报错说的是「已经在别的团里」。
      */
     private void setGroupPrice(String goodsNo, long groupPriceMinor) {
-        jdbcForGroup.update("delete from pmt_activity_goods where ref_no=?", goodsNo);
+        jdbcForGroup.update("delete from pmt_activity_scope where owner_type='ACTIVITY' and scope_dimension='TARGET' and ref_no=?", goodsNo);
         long now = System.currentTimeMillis();
         activityServiceForGroup.save(currentEntityNo, new ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft(
                 null, "团购夹具 " + groupPriceMinor, "GROUP", null,

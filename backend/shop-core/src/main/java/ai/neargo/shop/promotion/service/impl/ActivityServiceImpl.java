@@ -14,8 +14,6 @@ import ai.neargo.shop.promotion.entity.PmtActivityRule;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
 import ai.neargo.shop.promotion.entity.RecurringRule;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityAudienceMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityGoodsMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.service.ActivityService;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -48,24 +46,14 @@ public class ActivityServiceImpl implements ActivityService {
     private static final ZoneId MARKET_ZONE = ZoneId.of("Asia/Shanghai");
 
     private final ActivityMapper activityMapper;
-    private final ActivityAudienceMapper audienceMapper;
-    private final ActivityGoodsMapper goodsMapper;
+    /** 商品、人群、组合规则按发布版本存取（TDD-会员营销库收敛 P6-R2） */
+    private final MerchantActivityScopes scopes;
     private final ai.neargo.shop.spi.product.GoodsQueryPort goodsPort;
 
-    /** 自己组合的行（P3b）。setter 注入：没有它的切片测试里组合行不落库，其余行为不变 */
-    private ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityRuleMapper ruleMapper;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setRuleMapper(ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityRuleMapper ruleMapper) {
-        this.ruleMapper = ruleMapper;
-    }
-
-    public ActivityServiceImpl(ActivityMapper activityMapper, ActivityAudienceMapper audienceMapper,
-                               ActivityGoodsMapper goodsMapper,
+    public ActivityServiceImpl(ActivityMapper activityMapper, MerchantActivityScopes scopes,
                                ai.neargo.shop.spi.product.GoodsQueryPort goodsPort) {
         this.activityMapper = activityMapper;
-        this.audienceMapper = audienceMapper;
-        this.goodsMapper = goodsMapper;
+        this.scopes = scopes;
         this.goodsPort = goodsPort;
     }
 
@@ -125,14 +113,16 @@ public class ActivityServiceImpl implements ActivityService {
             assertAudienceNotEmpty(entityNo, d.audiences());
         }
 
+        // 保存即发布：商品、人群、规则与当前版本相同则沿用，否则出新版（P6-R2），版本号随主表一起写
+        a.setCurrentVersionNo(scopes.publish(a, goodsRows(entityNo, a.getActivityNo(), d.goodsNos()),
+                audienceRows(entityNo, a, d.audiences(), started),
+                ruleRows(a.getActivityNo(), PmtActivity.TRIGGER_COMBO.equals(a.getTriggerType()), d.rules()),
+                operatorNo));
         if (create) {
             documentNumbers.bind(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", a, a.getActivityNo(), activityMapper::insert, PmtActivity::setDocumentNo);
         } else {
             updateOrFail(a);
         }
-        saveAudiences(entityNo, a.getActivityNo(), d.audiences(), started);
-        saveGoods(entityNo, a.getActivityNo(), d.goodsNos());
-        saveRules(a.getActivityNo(), PmtActivity.TRIGGER_COMBO.equals(a.getTriggerType()), d.rules());
         log.info("[活动] {} {} by {}", create ? "建" : "改", a.getActivityNo(), operatorNo);
         return vo(a);
     }
@@ -297,13 +287,11 @@ public class ActivityServiceImpl implements ActivityService {
     }
 
     /** 整批换掉这个活动的组合行；不是组合活动时清空（从组合改成别的玩法，旧行不能留着） */
-    private void saveRules(String activityNo, boolean combo, List<ai.neargo.shop.promotion.dto.ActivityVOs.RuleItem> rules) {
-        if (ruleMapper == null) {
-            return;
-        }
-        ruleMapper.hardDeleteByActivity(activityNo);
+    private List<PmtActivityRule> ruleRows(String activityNo, boolean combo,
+                                           List<ai.neargo.shop.promotion.dto.ActivityVOs.RuleItem> rules) {
+        List<PmtActivityRule> out = new ArrayList<>();
         if (!combo || rules == null) {
-            return;
+            return out;
         }
         int seq = 0;
         for (var r : rules) {
@@ -313,19 +301,13 @@ public class ActivityServiceImpl implements ActivityService {
             row.setSeq(seq++);
             row.setRuleType(r.type());
             row.setParams(writeParams(r));
-            ruleMapper.insert(row);
+            out.add(row);
         }
+        return out;
     }
 
     private List<ai.neargo.shop.promotion.dto.ActivityVOs.RuleItem> rulesOf(String activityNo) {
-        if (ruleMapper == null) {
-            return List.of();
-        }
-        return DataScopeContext.executeWithoutScope(() -> ruleMapper.selectList(
-                        Wrappers.<PmtActivityRule>lambdaQuery()
-                                .eq(PmtActivityRule::getActivityNo, activityNo)
-                                .orderByAsc(PmtActivityRule::getSeq)))
-                .stream().map(ActivityServiceImpl::readParams).toList();
+        return scopes.rules(activityNo).stream().map(ActivityServiceImpl::readParams).toList();
     }
 
     /** 参数按 JSON 存（每种行的字段不同）。只写有值的那几项 */
@@ -518,23 +500,24 @@ public class ActivityServiceImpl implements ActivityService {
      * 开始了的活动<b>沿用旧快照</b> —— 它每次保存（改结束时间、加份数）也走这里，
      * 重抄一次就等于把受众悄悄换成了人群的最新条件。存量活动没有快照的，照旧留空（按人群号当场算）。
      */
-    private void saveAudiences(String entityNo, String activityNo, List<AudienceItem> items,
-                               boolean keepSnapshots) {
+    private List<PmtActivityAudience> audienceRows(String entityNo, PmtActivity a, List<AudienceItem> items,
+                                                   boolean keepSnapshots) {
+        String activityNo = a.getActivityNo();
         java.util.Map<String, String> oldSnapshots = new java.util.HashMap<>();
         if (keepSnapshots) {
-            for (PmtActivityAudience r : audienceMapper.selectList(Wrappers.<PmtActivityAudience>lambdaQuery()
-                    .eq(PmtActivityAudience::getActivityNo, activityNo))) {
+            for (PmtActivityAudience r : scopes.audience(List.of(activityNo))) {
                 if (r.getRuleSnapshot() != null) {
                     oldSnapshots.put(r.getAudienceType() + "=" + r.getAudienceValue(), r.getRuleSnapshot());
                 }
             }
         }
-        audienceMapper.hardDeleteByActivity(activityNo);
+        List<PmtActivityAudience> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
         if (items == null) {
-            return;
+            return out;
         }
         for (AudienceItem it : items) {
-            if (it == null || blank(it.type()) || blank(it.value())) {
+            if (it == null || blank(it.type()) || blank(it.value()) || !seen.add(it.type() + "=" + it.value())) {
                 continue;
             }
             PmtActivityAudience row = new PmtActivityAudience();
@@ -547,8 +530,9 @@ public class ActivityServiceImpl implements ActivityService {
                         ? oldSnapshots.get(it.type() + "=" + it.value())
                         : memberPort == null ? null : memberPort.segmentSnapshot(entityNo, it.value()));
             }
-            audienceMapper.insert(row);
+            out.add(row);
         }
+        return out;
     }
 
     /**
@@ -607,12 +591,10 @@ public class ActivityServiceImpl implements ActivityService {
         }
     }
 
-    private void saveGoods(String entityNo, String activityNo, List<String> goodsNos) {
-        // **物理删**，不是逻辑删 —— 唯一键不含 deleted，逻辑删会让第二次保存撞键。
-        // 见 ActivityGoodsMapper.hardDeleteByActivity 的注释
-        goodsMapper.hardDeleteByActivity(activityNo);
+    private static List<PmtActivityGoods> goodsRows(String entityNo, String activityNo, List<String> goodsNos) {
+        List<PmtActivityGoods> out = new ArrayList<>();
         if (goodsNos == null) {
-            return;
+            return out;
         }
         for (String no : goodsNos.stream().filter(x -> !blank(x)).distinct().toList()) {
             PmtActivityGoods row = new PmtActivityGoods();
@@ -620,8 +602,9 @@ public class ActivityServiceImpl implements ActivityService {
             row.setEntityNo(entityNo);
             row.setScopeType(PmtActivityGoods.GOODS);
             row.setRefNo(no);
-            goodsMapper.insert(row);
+            out.add(row);
         }
+        return out;
     }
 
     @Override
@@ -663,11 +646,7 @@ public class ActivityServiceImpl implements ActivityService {
         if (goodsNos == null || goodsNos.isEmpty()) {
             return List.of();
         }
-        List<PmtActivityGoods> hits = DataScopeContext.executeWithoutScope(() -> goodsMapper.selectList(
-                Wrappers.<PmtActivityGoods>lambdaQuery()
-                        .eq(PmtActivityGoods::getEntityNo, entityNo)
-                        .eq(PmtActivityGoods::getScopeType, PmtActivityGoods.GOODS)
-                        .in(PmtActivityGoods::getRefNo, goodsNos)));
+        List<PmtActivityGoods> hits = scopes.goodsReferencing(entityNo, PmtActivityGoods.GOODS, goodsNos);
         List<ConflictVO> out = new ArrayList<>();
         for (PmtActivityGoods g : hits) {
             PmtActivity a = DataScopeContext.executeWithoutScope(() ->
@@ -684,14 +663,10 @@ public class ActivityServiceImpl implements ActivityService {
     }
 
     private ActivityVO vo(PmtActivity a) {
-        List<AudienceItem> audiences = DataScopeContext.executeWithoutScope(() ->
-                        audienceMapper.selectList(Wrappers.<PmtActivityAudience>lambdaQuery()
-                                .eq(PmtActivityAudience::getActivityNo, a.getActivityNo())))
+        List<AudienceItem> audiences = scopes.audience(List.of(a.getActivityNo()))
                 .stream().map(x -> new AudienceItem(x.getAudienceType(), x.getAudienceValue()))
                 .toList();
-        List<String> goods = DataScopeContext.executeWithoutScope(() ->
-                        goodsMapper.selectList(Wrappers.<PmtActivityGoods>lambdaQuery()
-                                .eq(PmtActivityGoods::getActivityNo, a.getActivityNo())))
+        List<String> goods = scopes.goods(List.of(a.getActivityNo()))
                 .stream().map(PmtActivityGoods::getRefNo).toList();
         Integer left = a.getQuota() == null ? null
                 : Math.max(0, a.getQuota() - nz(a.getQuotaUsed()));

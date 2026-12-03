@@ -36,6 +36,10 @@ class ActivityChainMapperRoutingTest {
             PmtPresetTemplateMapper.class,
             UnifiedActivityManagementMapper.class);
 
+    /** 商家活动的范围、人群、组合规则不再有自己的 Mapper：并入版本与范围表（P6-R2） */
+    private static final List<String> RETIRED_MAPPERS = List.of(
+            "ActivityGoodsMapper", "ActivityAudienceMapper", "ActivityRuleMapper");
+
     /** 同一个 Mapper 可能被多条扫描同时命中（Spring 以先注册的为准，这里要求只命中一条）。 */
     private static List<String> handlesOf(Class<?> mapper) {
         // getAnnotationsByType 已把 @MapperScans 容器里的拆开，不要再单独加一遍
@@ -62,6 +66,15 @@ class ActivityChainMapperRoutingTest {
             assertThat(handlesOf(mapper))
                     .as(mapper.getSimpleName() + " 应只被会员营销句柄收到")
                     .containsExactly(ModuleDataSources.MEMBER_MARKETING_SQL_SESSION_FACTORY);
+        }
+    }
+
+    @Test
+    @DisplayName("原 pmt_activity_goods / _audience / _rule 的 Mapper 已退役，读写经版本与范围表")
+    void merchantActivityScopeMappersAreRetired() {
+        for (Class<?> nested : PromotionMappers.class.getDeclaredClasses()) {
+            assertThat(RETIRED_MAPPERS).as("PromotionMappers 不应再有 " + nested.getSimpleName())
+                    .doesNotContain(nested.getSimpleName());
         }
     }
 }

@@ -135,12 +135,9 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
                 store,
                 now - 1000,
                 now + 600000);
-        jdbc.update(
-                "INSERT INTO"
-                        + " pmt_activity_rule(activity_no,kind,seq,rule_type,params,created_at,updated_at)"
-                        + " VALUES"
-                        + " (?,'BENEFIT',0,'POINTS','{\"kind\":\"BENEFIT\",\"type\":\"POINTS\",\"n\":10}',NOW(),NOW())",
-                activity);
+        MerchantActivityFixtures.publish(merchantScopes, jdbc, activity, java.util.List.of(), java.util.List.of(),
+                java.util.List.of(MerchantActivityFixtures.rule("BENEFIT", 0, "POINTS",
+                        "{\"kind\":\"BENEFIT\",\"type\":\"POINTS\",\"n\":10}")));
         unsupported(() -> checkout.prepare(scope, request(null)));
     }
 
@@ -454,6 +451,7 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
     }
 
     @Autowired private CampaignPort campaignPort;
+    @Autowired private ai.neargo.shop.promotion.service.impl.MerchantActivityScopes merchantScopes;
 
     @Test
     void merchantPrepareUsesBuyerAudienceForFlashAndDiscount() {
@@ -527,22 +525,10 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
                 amount,
                 now - 10000,
                 now + 600000);
-        jdbc.update(
-                "INSERT INTO"
-                        + " pmt_activity_goods(activity_no,entity_no,scope_type,ref_no,created_at,updated_at)"
-                        + " VALUES (?,?,'GOODS',?,NOW(),NOW())",
-                no,
-                entity,
-                goods);
-        if (audience) {
-            jdbc.update(
-                    "INSERT INTO"
-                            + " pmt_activity_audience(activity_no,entity_no,audience_type,audience_value,"
-                            + "created_at,updated_at)"
-                            + " VALUES (?,?,'LEVEL','GOLD',NOW(),NOW())",
-                    no,
-                    entity);
-        }
+        MerchantActivityFixtures.publish(merchantScopes, jdbc, no,
+                java.util.List.of(MerchantActivityFixtures.goods("GOODS", goods)),
+                audience ? java.util.List.of(MerchantActivityFixtures.audience("LEVEL", "GOLD")) : java.util.List.of(),
+                java.util.List.of());
     }
 
     @Test

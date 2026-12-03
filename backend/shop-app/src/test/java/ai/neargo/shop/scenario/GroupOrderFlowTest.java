@@ -102,7 +102,7 @@ class GroupOrderFlowTest {
             jdbc.update("delete from pmt_group_member where group_no in"
                     + " (select group_no from pmt_group where activity_no=?)", owned);
             jdbc.update("delete from pmt_group where activity_no=?", owned);
-            jdbc.update("delete from pmt_activity_goods where activity_no=?", owned);
+            jdbc.update("delete from pmt_activity_scope where owner_type=\'ACTIVITY\' and owner_no=?", owned);
             jdbc.update("delete from pmt_activity where activity_no=?", owned);
             fixtureActivities.remove(owned);
         }

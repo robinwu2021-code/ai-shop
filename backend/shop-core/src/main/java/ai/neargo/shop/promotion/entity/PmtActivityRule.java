@@ -1,7 +1,6 @@
 package ai.neargo.shop.promotion.entity;
 
 import ai.neargo.shop.common.BaseEntity;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -9,9 +8,9 @@ import lombok.Setter;
  * 自己组合的一行（原型 s11）：一个条件或一个优惠。条件全部满足才生效，优惠按 seq 依次叠加。
  * 有行时优先于主表那一组触发 × 优惠。
  */
+/* 值对象：原表 pmt_activity_rule 已并入发布版本（TDD-会员营销库收敛 P6-R2），经 MerchantActivityScopes 读写。 */
 @Getter
 @Setter
-@TableName("pmt_activity_rule")
 public class PmtActivityRule extends BaseEntity {
 
     public static final String CONDITION = "CONDITION";

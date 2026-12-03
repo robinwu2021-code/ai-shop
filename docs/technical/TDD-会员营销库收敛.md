@@ -222,6 +222,36 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 
 待确认：1. 按此方案做；2. PENDING 补进设计；3. 是否先取旧库只读快照确认行数。
 
+### P6-R2 · 商家活动的规则与范围按发布版本冻结（2026-12-03 用户确认「按版本存」）
+
+**触发**：11ee1ba37 把活动主表、范围、版本 Mapper 切到 n_member 后，商家活动（`ActivityServiceImpl` 那一套，`draft_snapshot` 为空）的范围、人群、组合规则仍读写主库的 `pmt_activity_goods`、`pmt_activity_audience`、`pmt_activity_rule`。新库设计里没有这三张表：字段/07 写明人群与商品「并入 `pmt_activity_scope`」，组合规则「收进 `pmt_activity_version.rule_snapshot`，发布后整体不可变」。81 上「保存商品」回读详情时算限时价（`liveByGoods`）、商家「活动列表」都因此 10500。
+
+**模型**（与统一活动 `ActivityVersionServiceImpl.publish` 同一套表，不另起炉灶）：
+
+| 事实 | 存在哪 | 说明 |
+|---|---|---|
+| 规则集（组合条件与利益） | `pmt_activity_version.rule_snapshot`，`schema_version=0`（商家活动规则集，区别于统一活动的 1） | JSON 数组：`kind`、`seq`、`ruleType`、`params`；没有组合规则时为 `[]` |
+| 适用商品 | `pmt_activity_scope`：`owner_type=ACTIVITY`、`version_no=该版`、`scope_dimension=TARGET`、`scope_kind` GOODS/CATEGORY/ALL | ALL 的 `ref_no` 固定 `*` |
+| 适用人群 | 同上，`scope_dimension=AUDIENCE`、`scope_kind` TAG/LEVEL/SOURCE/SEGMENT/NON_MEMBER | SEGMENT 的人群快照引用写 `rule_snapshot`（沿用 P3-a 的版本引用），一行都没有 = 所有人 |
+| 当前生效版本 | `pmt_activity.current_version_no` | 读一律按它取；历史版本不删，供对账 |
+| 时段、限量、预算、状态 | 仍在 `pmt_activity` 主表列上（字段/07 标「原有」） | 版本行的 `starts_at`/`ends_at`/`schedule_type` 对商家活动留空，避免两处时段不一致 |
+
+**写**：商家活动没有草稿，「保存」即发布。`saveNumbered` 在写主表前，把本次的商品、人群、规则交给新的范围存取层 `MerchantActivityScopes.publish`：与当前版本的规则快照和范围行完全相同则不出新版本（开始后只改结束时间或上限的保存不会产生空版本）；否则新增一版（`version_index` 递增），写范围行，返回新版本号，由调用方随主表一并写入 `current_version_no`。合并标签（`AudienceRefPortImpl.retargetTag`）对每个受影响活动同样发布一版，不改旧版本行。
+
+**读**：范围存取层提供按活动取商品 / 人群 / 规则、按商品号或人群值反查活动，SQL 统一连 `pmt_activity` 并限定 `version_no = current_version_no AND draft_snapshot IS NULL`。调用方 `ActivityServiceImpl`、`ActivityPricingServiceImpl`、`AudienceRefPortImpl`、`SaleGatePortImpl`、`GroupRulePortImpl`、`PeriodPortImpl`、`OpsPromotionServiceImpl` 原来用的 `PmtActivityGoods` / `PmtActivityAudience` / `PmtActivityRule` 降为值对象（去掉 `@TableName`），业务判断不动。
+
+**判别口径收紧**：商家活动有了 `current_version_no` 之后，「是不是统一活动」只能看 `draft_snapshot IS NOT NULL`。`ActivityPricingServiceImpl` 两处（柜台强制效果检查、普通单选择复核）与 `UnifiedOrderActivityPricingServiceImpl.supportsOrdinarySelection` 原来用 `current_version_no` 判，一并改。
+
+**数据**：
+- 本机与测试库：Flyway 新迁移把旧三张表按活动回填为第 1 版（规则集 + 范围行）并写 `current_version_no`，旧表不删（contract 另做）。
+- .61：脚本 22 回填 n_member 的 5 个商家活动（均 PAUSED/ENDED）：`ai_shop_ume.pmt_activity_goods` 2 行、`pmt_activity_rule` 4 行、人群 0 行；没有旧行的活动也补一版空规则集，使「有主表就有当前版本」成立。执行前出 SQL 请用户批准。
+
+**测试先行**：新增 `MerchantActivityVersionTest`（保存出第 1 版并写当前版本号；规则不变的再保存不出新版；改商品出第 2 版、旧版本行不变；按商品反查只认当前版本；合并标签出新版）；`ActivityChainMapperRoutingTest` 把新句柄纳入会员营销句柄检查；改写直接插旧表的测试夹具（`CheckoutPricingFlowTest`、`ManualCounterDiscountIT`、`CampaignGoodsOwnershipTest`、`PosActivityQuoteTest` 等）改走存取层。验收：活动、限时价、集单、拼团、受众相关场景测试在 MySQL 通过；部署 81 后由 pocket 复测保存商品、改价、库存、规格绑定与活动列表。
+
+**实施记录（2026-12-03）**：新增 `MerchantActivityScopes`、`MerchantScopeRow`；三个旧 Mapper 删除，三个实体去掉 `@TableName`；Flyway `V732__merchant_activity_versions.sql`（放宽版本表四列 + 回填）；测试建表同步放宽四列并重新生成 MySQL 版；.61 回填脚本 `deploy/ume/v2-166-release/22-member-merchant-activity-versions.sql`（未执行，待批准）。测试（MySQL）：`MerchantActivityVersionTest` 4、`ActivityChainMapperRoutingTest`（新增退役检查）、`ArchitectureTest` 27 及活动、限时价、集单、拼团、受众、标签相关 30 余个类全部通过；`StoreCampaignFlowTest` 三条老模型门店满减算价用例按合并 TDD 第②步改为「老活动不再算价」一条。未跑：`CheckoutPricingFlowTest`（需原生 MySQL 与 `checkout.test.native=true`，夹具已改走存取层）；`ManualCounterDiscountIT`、`CounterCampaignFenceIT` 仍插旧表，测的是已下线的柜台老模型，本来就因环境断言失败，随合并第④步处理。`BizDashboardAndReviewFlowTest` 12 条失败为 `rvw_review.tenant_no` 无默认值，与本项无关。
+
+**不在本项**：`pmt_apply`、`pmt_activity_budget`、`pmt_period`、`pmt_enrollment_goods` 在新库同样缺表，属下单与报名链路，另列；它们不影响保存商品与活动列表。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |

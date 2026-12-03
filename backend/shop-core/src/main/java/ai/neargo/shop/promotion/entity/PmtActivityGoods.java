@@ -1,7 +1,6 @@
 package ai.neargo.shop.promotion.entity;
 
 import ai.neargo.shop.common.BaseEntity;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -12,9 +11,9 @@ import lombok.Setter;
  * 好在保存前告诉商家「它已经在『周三特价』里，同类取最优」。
  * 塞在 {@code goods_nos TEXT} 里的话，这个问题只能全表扫。
  */
+/* 值对象：原表 pmt_activity_goods 已并入发布版本（TDD-会员营销库收敛 P6-R2），经 MerchantActivityScopes 读写。 */
 @Getter
 @Setter
-@TableName("pmt_activity_goods")
 public class PmtActivityGoods extends BaseEntity {
 
     public static final String GOODS = "GOODS";

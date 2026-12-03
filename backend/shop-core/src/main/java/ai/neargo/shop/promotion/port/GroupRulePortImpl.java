@@ -2,7 +2,7 @@ package ai.neargo.shop.promotion.port;
 
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityGoodsMapper;
+import ai.neargo.shop.promotion.service.impl.MerchantActivityScopes;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.spi.marketing.GroupRulePort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -26,11 +26,11 @@ public class GroupRulePortImpl implements GroupRulePort {
     static final int DEFAULT_GROUP_HOURS = 24;
 
     private final ActivityMapper activityMapper;
-    private final ActivityGoodsMapper goodsMapper;
+    private final MerchantActivityScopes merchantScopes;
 
-    public GroupRulePortImpl(ActivityMapper activityMapper, ActivityGoodsMapper goodsMapper) {
+    public GroupRulePortImpl(ActivityMapper activityMapper, MerchantActivityScopes merchantScopes) {
         this.activityMapper = activityMapper;
-        this.goodsMapper = goodsMapper;
+        this.merchantScopes = merchantScopes;
     }
 
     @Override
@@ -51,12 +51,8 @@ public class GroupRulePortImpl implements GroupRulePort {
          *
          * 安全边界靠下面显式的 entityNo 等值条件，不靠域：这两条查询都钉死了主体。
          */
-        List<PmtActivityGoods> scopes = ai.neargo.common.data.scope.DataScopeContext
-                .executeWithoutScope(() -> goodsMapper.selectList(
-                        Wrappers.<PmtActivityGoods>lambdaQuery()
-                                .eq(PmtActivityGoods::getEntityNo, entityNo)
-                                .eq(PmtActivityGoods::getScopeType, PmtActivityGoods.GOODS)
-                                .eq(PmtActivityGoods::getRefNo, goodsNo)));
+        List<PmtActivityGoods> scopes = merchantScopes.goodsReferencing(entityNo, PmtActivityGoods.GOODS,
+                java.util.List.of(goodsNo));
         long now = System.currentTimeMillis();
         for (PmtActivityGoods s : scopes) {
             PmtActivity a = ai.neargo.common.data.scope.DataScopeContext

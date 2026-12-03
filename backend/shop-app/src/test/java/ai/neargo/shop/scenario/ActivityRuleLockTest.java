@@ -40,8 +40,8 @@ class ActivityRuleLockTest {
     @AfterEach
     void drop() {
         for (String no : made) {
-            jdbc.update("delete from pmt_activity_goods where activity_no=?", no);
-            jdbc.update("delete from pmt_activity_audience where activity_no=?", no);
+            jdbc.update("delete from pmt_activity_scope where owner_type=\'ACTIVITY\' and owner_no=?", no);
+            jdbc.update("delete from pmt_activity_version where activity_no=?", no);
             jdbc.update("delete from pmt_activity where activity_no=?", no);
         }
         made.clear();

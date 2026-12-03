@@ -7,7 +7,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
 import ai.neargo.shop.promotion.entity.PmtPeriod;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityGoodsMapper;
+import ai.neargo.shop.promotion.service.impl.MerchantActivityScopes;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.PeriodMapper;
 import ai.neargo.shop.spi.marketing.PeriodPort;
@@ -43,14 +43,14 @@ public class PeriodPortImpl implements PeriodPort {
     private static final int MAX_ROLL = 3;
 
     private final ActivityMapper activityMapper;
-    private final ActivityGoodsMapper goodsMapper;
+    private final MerchantActivityScopes scopes;
     private final PeriodMapper periodMapper;
     private final PeriodOrderPort orderPort;
 
-    public PeriodPortImpl(ActivityMapper activityMapper, ActivityGoodsMapper goodsMapper,
+    public PeriodPortImpl(ActivityMapper activityMapper, MerchantActivityScopes scopes,
                           PeriodMapper periodMapper, PeriodOrderPort orderPort) {
         this.activityMapper = activityMapper;
-        this.goodsMapper = goodsMapper;
+        this.scopes = scopes;
         this.periodMapper = periodMapper;
         this.orderPort = orderPort;
     }
@@ -167,10 +167,7 @@ public class PeriodPortImpl implements PeriodPort {
 
     /** 这家、这几件货此刻在跑的集单活动。多于一个时由调用方决定是拒还是忽略 */
     private List<PmtActivity> liveCutoff(String entityNo, Collection<String> goodsNos, long at) {
-        List<String> activityNos = scoped(() -> goodsMapper.selectList(Wrappers.<PmtActivityGoods>lambdaQuery()
-                        .eq(PmtActivityGoods::getEntityNo, entityNo)
-                        .eq(PmtActivityGoods::getScopeType, PmtActivityGoods.GOODS)
-                        .in(PmtActivityGoods::getRefNo, goodsNos)))
+        List<String> activityNos = scopes.goodsReferencing(entityNo, PmtActivityGoods.GOODS, goodsNos)
                 .stream().map(PmtActivityGoods::getActivityNo).distinct().toList();
         if (activityNos.isEmpty()) {
             return List.of();

@@ -10,7 +10,6 @@ import ai.neargo.shop.promotion.dto.OpsPromotionVOs.OpsCouponVO;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityAudienceMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.CouponMapper;
 import ai.neargo.shop.promotion.service.OpsPromotionService;
@@ -38,16 +37,16 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
 
     private final CouponMapper couponMapper;
     private final ActivityMapper activityMapper;
-    private final ActivityAudienceMapper audienceMapper;
+    private final MerchantActivityScopes scopes;
     private final MerchantQueryPort merchantPort;
     private final AuditLogPort auditLogPort;
 
     public OpsPromotionServiceImpl(CouponMapper couponMapper, ActivityMapper activityMapper,
-                                   ActivityAudienceMapper audienceMapper,
+                                   MerchantActivityScopes scopes,
                                    MerchantQueryPort merchantPort, AuditLogPort auditLogPort) {
         this.couponMapper = couponMapper;
         this.activityMapper = activityMapper;
-        this.audienceMapper = audienceMapper;
+        this.scopes = scopes;
         this.merchantPort = merchantPort;
         this.auditLogPort = auditLogPort;
     }
@@ -177,9 +176,7 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
     }
 
     private OpsActivityVO vo(PmtActivity a) {
-        int audiences = Math.toIntExact(nzL(audienceMapper.selectCount(
-                Wrappers.<PmtActivityAudience>lambdaQuery()
-                        .eq(PmtActivityAudience::getActivityNo, a.getActivityNo()))));
+        int audiences = scopes.audience(java.util.List.of(a.getActivityNo())).size();
         List<String> flags = new ArrayList<>();
         boolean capped = a.getQuota() != null || nz(a.getBudgetMinor()) > 0;
         if (PmtActivity.ALWAYS_ON.equals(a.getScheduleType()) && !capped) {

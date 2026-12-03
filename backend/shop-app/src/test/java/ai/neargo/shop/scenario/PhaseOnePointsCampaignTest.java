@@ -58,6 +58,7 @@ class PhaseOnePointsCampaignTest {
     @AfterEach
     void cleanup() {
         for (String no : made) {
+            jdbc.update("delete from pmt_activity_scope where owner_type='ACTIVITY' and owner_no=?", no);
             for (String table : ACTIVITY_TABLES) {
                 jdbc.update("delete from " + table + " where activity_no=?", no);
             }

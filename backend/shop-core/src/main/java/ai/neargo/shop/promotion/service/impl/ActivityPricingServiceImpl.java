@@ -23,8 +23,6 @@ import ai.neargo.shop.promotion.entity.PmtActivityAudience;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
 import ai.neargo.shop.promotion.entity.PmtApply;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityAudienceMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityGoodsMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ApplyMapper;
 import ai.neargo.shop.promotion.service.ActivityPricingService;
@@ -98,28 +96,22 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         }
         var market = posMarkets.find(posMerchants.marketOf(entity)).filter(m -> m.enabled() && currency.equals(m.currency()))
                 .orElseThrow(ActivityPricingServiceImpl::posUnavailable);
-        var audience = audienceMapper.selectList(Wrappers.<PmtActivityAudience>lambdaQuery()
-                .eq(PmtActivityAudience::getTenantNo,tenant).eq(PmtActivityAudience::getActivityNo,activityNo)
-                .orderByAsc(PmtActivityAudience::getId));
+        var audience = scopes.audience(List.of(activityNo));
         if (!entity.equals(head.getEntityNo()) || head.getStoreNo() != null && !store.equals(head.getStoreNo())
                 || !PmtActivity.OWNER_MERCHANT.equals(head.getOwner())
                 || !head.isActiveAt(System.currentTimeMillis(), ZoneId.of(market.timeZone()))
                 || !head.hasQuotaLeft() || head.budgetLeft() < expectedMinor || !audienceHits(audience, entity, userNo)) {
             throw posUnavailable();
         }
-        var scopes = goodsMapper.selectList(Wrappers.<PmtActivityGoods>lambdaQuery()
-                .eq(PmtActivityGoods::getTenantNo, tenant).eq(PmtActivityGoods::getActivityNo, activityNo)
-                .orderByAsc(PmtActivityGoods::getId));
-        var rules = ruleMapper.selectList(Wrappers.<PmtActivityRule>lambdaQuery()
-                .eq(PmtActivityRule::getTenantNo, tenant).eq(PmtActivityRule::getActivityNo, activityNo)
-                .orderByAsc(PmtActivityRule::getSeq)).stream().map(ActivityServiceImpl::readParams).toList();
+        var goodsScopes = scopes.goods(List.of(activityNo));
+        var rules = scopes.rules(activityNo).stream().map(ActivityServiceImpl::readParams).toList();
         long[] weights = new long[lines.size()];
         var goods = new ArrayList<CampaignPort.GoodsLine>();
         boolean itemOffer = PmtActivity.BENEFIT_GIFT.equals(head.getBenefitType())
                 || PmtActivity.BENEFIT_PRICE.equals(head.getBenefitType());
         for (int i = 0; i < lines.size(); i++) {
             var l = lines.get(i);
-            if (l.goodsNo().isEmpty() || !scopes.isEmpty() && scopes.stream().noneMatch(s ->
+            if (l.goodsNo().isEmpty() || !goodsScopes.isEmpty() && goodsScopes.stream().noneMatch(s ->
                     PmtActivityGoods.ALL.equals(s.getScopeType())
                     || PmtActivityGoods.GOODS.equals(s.getScopeType()) && l.goodsNo().equals(s.getRefNo())
                     || PmtActivityGoods.CATEGORY.equals(s.getScopeType()) && s.getRefNo().equals(l.categoryNo()))) continue;
@@ -149,7 +141,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         if (expectedMinor != off) throw posUnavailable();
         String snapshot = counterJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmountMinor(),
                 head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmountMinor(),head.getBenefitQty(),head.getBenefitRef(),
-                currency,scopes.stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),rules,
+                currency,goodsScopes.stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),rules,
                 head.getScheduleType(),head.getStartAt(),head.getEndAt(),head.getScheduleRule(),market.timeZone(),
                 entity,head.getStoreNo(),head.getQuota(),head.getBudgetMinor(),
                 audience.stream().map(r->java.util.Arrays.asList(r.getAudienceType(),r.getAudienceValue(),r.getRuleSnapshot())).toList()));
@@ -301,9 +293,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         if (!head.isActiveAt(now, MARKET_ZONE)) {
             return;
         }
-        var scopeRows = goodsMapper.selectList(Wrappers.<PmtActivityGoods>lambdaQuery()
-                .eq(PmtActivityGoods::getTenantNo, "MAIN").eq(PmtActivityGoods::getDeleted, 0)
-                .eq(PmtActivityGoods::getActivityNo, head.getActivityNo()));
+        var scopeRows = scopes.goods(List.of(head.getActivityNo()));
         boolean scopeHit = scopeRows.isEmpty() || scopeRows.stream().anyMatch(row ->
                 PmtActivityGoods.ALL.equals(row.getScopeType())
                         || PmtActivityGoods.CATEGORY.equals(row.getScopeType())
@@ -317,9 +307,6 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
         }
         if (PmtActivity.BENEFIT_COMBO.equals(head.getBenefitType())) {
-            if (ruleMapper == null) {
-                throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-            }
             if (counterComboEffect(head, group, mandatoryOnly)) {
                 throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
             }
@@ -340,9 +327,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     }
 
     private boolean counterComboEffect(PmtActivity head, CampaignPort.MerchantAmount group, boolean mandatoryOnly) {
-        var rows = ruleMapper.selectList(Wrappers.<PmtActivityRule>lambdaQuery()
-                .eq(PmtActivityRule::getTenantNo, "MAIN").eq(PmtActivityRule::getDeleted, 0)
-                .eq(PmtActivityRule::getActivityNo, head.getActivityNo()).orderByAsc(PmtActivityRule::getSeq));
+        var rows = scopes.rules(head.getActivityNo());
         if (rows.isEmpty()) {
             throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
         }
@@ -490,15 +475,13 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         }
         DataScopeContext.executeWithoutScope(() -> {
             long now = System.currentTimeMillis();
-            var references = goodsMapper.selectList(Wrappers.<PmtActivityGoods>lambdaQuery()
-                    .eq(PmtActivityGoods::getTenantNo, "MAIN").eq(PmtActivityGoods::getDeleted, 0)
-                    .in(PmtActivityGoods::getRefNo, goodsNos));
+            var references = scopes.goodsReferencing(null, null, goodsNos);
             for (var reference : references) {
                 var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
                         .eq(PmtActivity::getTenantNo, "MAIN").eq(PmtActivity::getDeleted, 0)
                         .eq(PmtActivity::getActivityNo, reference.getActivityNo()));
                 if (head != null && head.getArchivedAt() == null && head.isActiveAt(now, MARKET_ZONE)
-                        && (head.getCurrentVersionNo() != null
+                        && (head.getDraftSnapshot() != null
                                 || List.of("PRICE", "GIFT", "COMBO").contains(head.getBenefitType()))) {
                     throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
                 }
@@ -531,7 +514,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                                                 .last(locked ? "FOR UPDATE" : ""));
                         boolean ordinary =
                                 row != null
-                                        && (row.getCurrentVersionNo() == null
+                                        && (row.getDraftSnapshot() == null
                                                 ? PmtActivity.BENEFIT_CUT.equals(
                                                         row.getBenefitType())
                                                 : unifiedOrders != null
@@ -550,8 +533,8 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     private static final ZoneId MARKET_ZONE = ZoneId.of("Asia/Shanghai");
 
     private final ActivityMapper activityMapper;
-    private final ActivityAudienceMapper audienceMapper;
-    private final ActivityGoodsMapper goodsMapper;
+    /** 商家活动的商品、人群、组合规则：按当前发布版本读（TDD-会员营销库收敛 P6-R2） */
+    private final MerchantActivityScopes scopes;
     private final MemberQueryPort memberPort;
     /** 活动效果按 promo_no 聚合，读的就是这张表 —— 与券的每一次使用同一张 */
     private final ApplyMapper applyMapper;
@@ -570,14 +553,6 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
      */
     private ai.neargo.shop.promotion.mapper.PromotionMappers.EnrollmentMapper enrollmentMapper;
     private PmtActivityScopeMapper enrollmentScopes;
-
-    /** 自己组合的行（P3b）。setter 注入，缺了组合活动不参与算价 */
-    private ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityRuleMapper ruleMapper;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setRuleMapper(ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityRuleMapper ruleMapper) {
-        this.ruleMapper = ruleMapper;
-    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setEnrollmentMappers(ai.neargo.shop.promotion.mapper.PromotionMappers.EnrollmentMapper enrollmentMapper,
@@ -606,14 +581,12 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     }
 
     public ActivityPricingServiceImpl(ActivityMapper activityMapper,
-                                      ActivityAudienceMapper audienceMapper,
-                                      ActivityGoodsMapper goodsMapper,
+                                      MerchantActivityScopes scopes,
                                       MemberQueryPort memberPort,
                                       ApplyMapper applyMapper) {
         this.applyMapper = applyMapper;
         this.activityMapper = activityMapper;
-        this.audienceMapper = audienceMapper;
-        this.goodsMapper = goodsMapper;
+        this.scopes = scopes;
         this.memberPort = memberPort;
     }
 
@@ -643,9 +616,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                     && !PmtActivity.TRIGGER_QTY.equals(trig)) {
                 continue;
             }
-            boolean newOnly = DataScopeContext.executeWithoutScope(() -> audienceMapper.selectList(
-                    Wrappers.<PmtActivityAudience>lambdaQuery().eq(PmtActivityAudience::getActivityNo, a.getActivityNo())))
-                    .stream().anyMatch(r -> PmtActivityAudience.NON_MEMBER.equals(r.getAudienceType()));
+            boolean newOnly = scopes.audience(List.of(a.getActivityNo())).stream().anyMatch(r -> PmtActivityAudience.NON_MEMBER.equals(r.getAudienceType()));
             out.add(new CampaignPort.ActivityTag(a.getActivityNo(), a.getName(), nz(a.getBenefitAmountMinor()),
                     PmtActivity.TRIGGER_AMOUNT.equals(trig) ? nz(a.getTriggerAmountMinor()) : 0L,
                     PmtActivity.TRIGGER_QTY.equals(trig) && a.getTriggerQty() != null ? a.getTriggerQty() : 0,
@@ -899,13 +870,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
      * 老调用方不传逐件明细时，带「指定商品」的组合不生效（不退回按整单判）。
      */
     private ComboHit comboHit(PmtActivity a, CampaignPort.MerchantAmount g) {
-        if (ruleMapper == null) {
-            return null;
-        }
-        List<ai.neargo.shop.promotion.entity.PmtActivityRule> rules = DataScopeContext.executeWithoutScope(() ->
-                ruleMapper.selectList(Wrappers.<ai.neargo.shop.promotion.entity.PmtActivityRule>lambdaQuery()
-                        .eq(PmtActivityRule::getActivityNo, a.getActivityNo())
-                        .orderByAsc(PmtActivityRule::getSeq)));
+        List<PmtActivityRule> rules = scopes.rules(a.getActivityNo());
         var items = rules.stream().map(ActivityServiceImpl::readParams).toList();
         long amount = g.goodsAmount();
         int qty = g.goodsQty();
@@ -960,7 +925,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
 
     @Override
     public long bonusPoints(String orderNo, String merchantNo) {
-        if (ruleMapper == null || orderNo == null) {
+        if (orderNo == null) {
             return 0L;
         }
         List<String> promos = DataScopeContext.executeWithoutScope(() -> applyMapper.selectList(
@@ -972,12 +937,9 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                 .stream().map(PmtApply::getPromoNo).distinct().toList();
         long total = 0L;
         for (String activityNo : promos) {
-            total += DataScopeContext.executeWithoutScope(() -> ruleMapper.selectList(
-                            Wrappers.<ai.neargo.shop.promotion.entity.PmtActivityRule>lambdaQuery()
-                                    .eq(PmtActivityRule::getActivityNo, activityNo)
-                                    .eq(PmtActivityRule::getKind, "BENEFIT")
-                                    .eq(PmtActivityRule::getRuleType, "POINTS")))
-                    .stream().map(ActivityServiceImpl::readParams)
+            total += scopes.rules(activityNo).stream()
+                    .filter(r -> "BENEFIT".equals(r.getKind()) && "POINTS".equals(r.getRuleType()))
+                    .map(ActivityServiceImpl::readParams)
                     .mapToLong(r -> r.n() == null ? 0 : r.n()).sum();
         }
         return total;
@@ -1477,10 +1439,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     /** 按商品反查在跑的活动 —— `idx_pmt_goods_ref` 就是为这条路建的 */
     private List<PmtActivity> liveByGoods(Collection<String> goodsNos, String benefitType) {
         long now = System.currentTimeMillis();
-        List<PmtActivityGoods> refs = DataScopeContext.executeWithoutScope(() ->
-                goodsMapper.selectList(Wrappers.<PmtActivityGoods>lambdaQuery()
-                        .eq(PmtActivityGoods::getScopeType, PmtActivityGoods.GOODS)
-                        .in(PmtActivityGoods::getRefNo, goodsNos)));
+        List<PmtActivityGoods> refs = scopes.goodsReferencing(null, PmtActivityGoods.GOODS, goodsNos);
         List<PmtActivity> out = new ArrayList<>();
         for (String activityNo : refs.stream().map(PmtActivityGoods::getActivityNo)
                 .distinct().toList()) {
@@ -1524,10 +1483,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     }
 
     private List<String> goodsOf(String activityNo) {
-        return DataScopeContext.executeWithoutScope(() ->
-                goodsMapper.selectList(Wrappers.<PmtActivityGoods>lambdaQuery()
-                                .eq(PmtActivityGoods::getActivityNo, activityNo))
-                        .stream().map(PmtActivityGoods::getRefNo).toList());
+        return scopes.goods(List.of(activityNo)).stream().map(PmtActivityGoods::getRefNo).toList();
     }
 
     /**
@@ -1540,9 +1496,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
      * 与人群里的标签取交集刚好相反 —— 那边是筛人（收窄），这边是圈人（放宽）。
      */
     private boolean audienceHits(PmtActivity a, String entityNo, String userNo) {
-        List<PmtActivityAudience> rules = DataScopeContext.executeWithoutScope(() ->
-                audienceMapper.selectList(Wrappers.<PmtActivityAudience>lambdaQuery()
-                        .eq(PmtActivityAudience::getActivityNo, a.getActivityNo())));
+        List<PmtActivityAudience> rules = scopes.audience(List.of(a.getActivityNo()));
         return audienceHits(rules,entityNo,userNo);
     }
 

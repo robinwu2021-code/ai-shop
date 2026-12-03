@@ -193,6 +193,7 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
                     var current = head(activityNo, false);
                     return current != null
                             && current.getCurrentVersionNo() != null
+                            && current.getDraftSnapshot() != null
                             && supportsDefinition(snapshot(current).definition());
                 });
     }
