@@ -109,6 +109,8 @@
 | F1–F5（C5） | 餐饮 `fnb_*` 并入 `prd_*`、到店单、`ord_item_component`、只读快照 | 89 个 Mapper（其中 29 个在主库句柄上） | 餐饮分支 |
 | 主库清零（C4） | 主库句柄上的交易/商品 Mapper | 79 个（基座 50、餐饮 29），77 个连非设计表。已排方案：R3 7、R2e 6、R2c 6、R2f 5、R4 4、R2d 3、F1 3、R6 2、H1 2、其他 4；**未排方案 37 个** | 主干 T0–T4 |
 
+C4 的「测试库按 `n_trade_full` 结构单独建」还要清掉旧迁移链留在场景测试库（`schema-test.sql` / `schema-mysql-test.sql`）里、设计 DDL 没有的结构，设计路径会撞上：`ord_order` 的 `ck_counter_order_party`（V602/V615/V693，门店会员单带 `user_no` 被拒）、`ord_price_quote` 的 23 条旧 CHECK（如 `status` 只许 READY/EXPIRED/SUPERSEDED），以及旧链 NOT NULL 无默认、设计里可空或有默认的列（`created_at`、`created_by`、报价金额列等）。`StoreOrderMysqlTest` 已在复制出来的表上按设计 DDL 对齐（`5527adbda`），C4 建好设计结构后那段对齐可删。
+
 三项合起来就是交易主干与两个业态分支的大部分迁移，一次清理做不完。按要求先停下报给「商品訂單域」，由用户定范围与先后（Q7）。
 
 L6、L9–L11 不在交易域清理范围：L6 要等全部模块离开主库，L9 属会员域，L10、L11 是历史记录。
