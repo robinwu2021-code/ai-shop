@@ -1,7 +1,6 @@
 package ai.neargo.shop.food.service.support;
 
-import ai.neargo.shop.event.OutboxConsumer;
-import ai.neargo.shop.event.SysOutbox;
+import ai.neargo.shop.event.PayloadOutboxConsumer;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.food.service.impl.DiningTransactionRecoveryServiceImpl;
 import org.springframework.beans.factory.ObjectProvider;
@@ -16,7 +15,7 @@ import java.util.Set;
  * 所以不让这个事件因餐饮而落发件箱。受理走与轮询同一租约、同一条 {@code recoverOriginal}，重复投递不会重复出菜。
  * 只在本进程持有餐饮结账（嵌入部署）时生效；独立部署的餐饮服务收不到核心事件，仍靠轮询。
  */
-public class DiningPaidEventConsumer implements OutboxConsumer {
+public class DiningPaidEventConsumer extends PayloadOutboxConsumer {
     static final String SUB_ORDER_PAID = "SUB_ORDER_PAID";
 
     private final ObjectProvider<DiningTransactionRecoveryService> recovery;
@@ -33,9 +32,9 @@ public class DiningPaidEventConsumer implements OutboxConsumer {
     @Override public boolean supports(String eventType) { return SUB_ORDER_PAID.equals(eventType); }
 
     @Override
-    public void consume(SysOutbox event) {
+    protected void consume(String eventType, String body) {
         if (!(recovery.getIfAvailable() instanceof DiningTransactionRecoveryServiceImpl local)) return;
-        var payload = json.readTree(event.getPayload());
+        var payload = json.readTree(body);
         var entity = payload.path("entityNo").asString(null);
         var storeOrder = payload.path("subOrderNo").asString(null);
         local.recoverPaid(entity, storeOrder);
