@@ -27251,11 +27251,3 @@ ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL
 $$
 SET SESSION sql_mode = DEFAULT
 $$
-INSERT IGNORE INTO sys_setting
-(setting_key, setting_value, remark, tenant_no, created_at, created_by, updated_at, updated_by, version, deleted)
-VALUES
-('platform.market-phone-policy.TW',
- '{"recordOnly":true,"smsVerificationEnabled":true}',
- '台湾地区手机号策略：只记录不校验格式，开短信验证码',
- 'MAIN', NOW(), 'SYSTEM', NOW(), 'SYSTEM', 0, 0)
-$$
