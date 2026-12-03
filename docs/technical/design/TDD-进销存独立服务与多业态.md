@@ -744,7 +744,7 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | AC-58 | 同上，带 `Idempotency-Key` | 同一个键重放（含商城记回执前崩溃后的重试） | 只扣一次：商城回执与服务命令表两层都按这个键去重，回首次单号；同键换内容 → 冲突 |
 | AC-59 | 同上 | `GET /biz/store/{storeNo}/offline-sale?date=` | 返回服务上这家店当天已过账的线下卖出，新的在前，含行（SKU、名称、规格、件数）与是否已撤销；结构与内嵌相同 |
 | AC-60 | 同上 | `POST /biz/store/{storeNo}/offline-sale/{docNo}/revoke` | 服务开一张 `OFFLINE_RETURN` 入库单（来源 = 原单号）过账；别家店 / 不存在 → 404；已撤过 → 400（锁原单后再查，并发也只撤一次） |
-| AC-61 | 内嵌或远程，`GET /biz/store/{storeNo}/offline-sale` 不带 `date` | 台湾门店在 UTC 前一天 16:00 之后（当地 00:00–08:00）查 | 「今天」按门店所属主体市场的时区算（与现金收款记录 `OfflineRecordServiceImpl` 同一取法）；取不到市场或时区用 `Asia/Taipei`。商城把算好的日期显式传给服务 / 内嵌，不依赖进程时区（服务容器跑 UTC） |
+| AC-61 | 内嵌或远程，`GET /biz/store/{storeNo}/offline-sale` 不带 `date` | 业务时区 +08:00，UTC 前一天 16:00 之后（当地 00:00–08:00）查 | 「今天」按统一业务时区 `shop.business-zone`（TDD-统一业务时区 §2.3，只认固定偏移，默认 `+08:00`）算；商城用 `BusinessCalendar.today()` 算好显式传给服务 / 内嵌，服务端未传日期时用同键的 `InvBusinessDay`；按日查询取该业务日的半开区间，边界换到发生时间的写入时区（`LocalDateTime.now()`，容器 `-Duser.timezone=UTC` 即 UTC 半开区间） |
 
 | 项 | 落点 |
 |---|---|
@@ -757,7 +757,32 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 |---|---|---|
 | T16.1 | 领域服务 + 服务端点 + 服务端流测 | AC-57～AC-60 |
 | T16.2 | 客户端带键方法 + 商城控制器分流 + 远程装配测试 | AC-57、AC-58 |
-| T16.3 | 列表默认日期按市场时区 | AC-61 |
+| T16.3 | 列表默认日期与按日区间按统一业务时区 | AC-61 |
+
+### 2.27 远程形态：切成「记库存」时在服务上建账（M17，2026-12-03）
+
+> 档位 1：不加端点与表，商城多消费一种已有事件。依据：2026-12-03 用户定「改用现有商品建账」——
+> 生效值为「记库存」（`InvManagedService`：SKU › 分类 › 平台默认）的商品，远程形态下要按 SKU 在服务上自动建物料（绑 `skuNo`），
+> 触发点与内嵌一致：保存（含审核通过后的保存）、切换成记库存。App 按 `GET /biz/goods/inv-mode` 的 `managed` 分流：true 只走线下卖出，false 只走店铺库存。
+>
+> 现状：保存发 `SKU_UPSERTED`（带 `invManaged`），远程 `ServiceItemProjectionConsumer` 已按它建物料（§2.24 AC-51）；
+> 但商品 / 分类改成记库存时发的是 `SKU_INV_MODE_CHANGED`，远程没人消费 → 改开关前建的商品在服务上一直没账，线下卖出 404。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-62 | 远程形态，商品原为不记库存 | 商品或所属分类改成记库存（`SKU_INV_MODE_CHANGED managed=true`） | 该商品每个 SKU 调服务 `PUT /items/by-ref/{skuNo}` 建 / 更新物料（名称 = 标题 + 规格，条码等进 `attributes`，与 AC-51 同一套）；命令键 `sku-mode:<事件号>`，重投只建一次；业主未开等不可恢复错误记警告不重投，服务不可用抛出由发件箱重投 |
+| AC-63 | 同上 | 改成不记库存（`managed=false`） | 服务暂无停用物料接口：记一行日志跳过，不报错（App 按 `managed=false` 不再走线下卖出，有数的物料留在服务上） |
+
+| 项 | 落点 |
+|---|---|
+| 商城 | `ServiceItemProjectionConsumer.supports` 加 `SKU_INV_MODE_CHANGED`：载荷的 `managed` 字段当 `invManaged` 用，其余字段与 `SKU_UPSERTED` 同名；同组 `inventory-product` 保序 |
+| 存量 | 切远程前已建、且生效为记库存的商品不回放事件：按环境出脚本经服务 `PUT /items/by-ref` 建物料、`INIT` 入库建期初（.81 见 `deploy/ume/inventory-svc-shop`），先给用户看再执行 |
+| 不做 | 服务端停用物料接口；通用的远程回填任务（目前只有 .81 一个商家要补） |
+
+| 任务 | 内容 | AC |
+|---|---|---|
+| T17.1 | 远程投影消费 `SKU_INV_MODE_CHANGED` + 单测 | AC-62、AC-63 |
+| T17.2 | .81 存量建账脚本（计划 → 用户批准 → 执行 → 核对） | AC-62 |
 
 ---
 
@@ -1100,9 +1125,15 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 ### M16 · 线下卖出走服务（2026-12-03，T16.1 ~ T16.2）
 
 - 与 §2.26 一致：`OfflineSaleDocService`（+ `impl`）、`ConsoleDocController` 3 个端点（卖出包 `CommandService`，命令摘要含门店号）、`InventoryConsole.postKeyed`、`invbridge.OfflineSaleRemote`、`BizOfflineSaleController` 改形态条件 + 按 `route.remote()` 分流、门店归属改用 `MerchantQueryPort`。内嵌 `OfflineSaleService` 只把 `sha256` 放宽到包内可见。
-- T16.3（AC-61）：`BizOfflineSaleController.dayOf` 不带日期时按主体市场时区（`MarketPort`）算今天，取不到 / 不认得用 `Asia/Taipei`，算好后显式传给服务与内嵌；`OfflineSaleDayTest` 2 例。
+- T16.3（AC-61）：2026-12-03 用户定「日期统一按 UTC+x、系统统一设置」，取代原按市场时区的做法。`BizOfflineSaleController` 不带日期时用 shop-base `BusinessCalendar.today()`；内嵌 `OfflineSaleService.list` 按 `BusinessCalendar.startUtc/endUtc` 换到进程时区查、服务 `OfflineSaleDocServiceImpl.list` 按 `InvBusinessDay.start/end` 查（发生时间由 `LocalDateTime.now()` 写，生产 UTC；商城测试 JVM 跑 Asia/Shanghai，不换会按钟点误判）；inventory-domain 新增 `InvBusinessDay` 读同一键 `shop.business-zone`；`InvBusinessDayTest` 2 例。`InvDailySnapshotJob`（03:30 UTC 取前一天）在 +08:00 下日期一致，本次不动。
 - 不再需要给 SHOP 档案加 `OFFLINE_SALE` / `OFFLINE_RETURN`：console 路径不按档案校验用途（与内嵌同一套领域服务），.81 无需重装档案。
 - 测试：服务 `OfflineSaleFlowTest` 3 例（卖出 / 列表 / 撤销 / 跨店 404 / 重复撤 400、同键只扣一次与冲突、未知 SKU 整单不扣）；商城 `OfflineSaleRemoteTest` 2 例、`InventoryRemoteAssemblyTest` 3 例（远程形态有端点与远程分支、无内嵌那份）；内嵌回归 `StockSyncWritebackTest` 18、`StoreLevelAccessFlowTest` 7、`BizEndpointPermTest` 12、`StoreScopedDailyRoutesFlowTest` 29、`NoIdPathAliasFlowTest` 3、`OfflineSaleInFlightTest` 1 通过。
+
+### M17 · 远程：切成记库存时在服务上建账（2026-12-03，T17.1）
+
+- 与 §2.27 一致：`ServiceItemProjectionConsumer` 多消费 `SKU_INV_MODE_CHANGED`（`managed=true` 建 / 更新物料，命令键 `sku-mode:<事件号>`；`false` 跳过）；顺带把空串规格当没有，单规格商品名称不带「 · 」尾巴。
+- T17.2：`deploy/ume/inventory-svc-shop/07-goods-items-81.sh`（plan 只读；apply 待用户批准）。
+- 测试：`InventoryRemoteModeTest` 6 例（新增改成记库存 / 不记 / 空规格）。
 
 ## §7 确认与完成
 

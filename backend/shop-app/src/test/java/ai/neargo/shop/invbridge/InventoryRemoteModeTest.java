@@ -104,6 +104,37 @@ class InventoryRemoteModeTest {
     }
 
     @Test
+    @DisplayName("★★★ 改成记库存（SKU_INV_MODE_CHANGED）：按 SKU 在服务上建物料，命令键用事件号；改成不记：跳过（§2.27 AC-62/63）")
+    void modeChangedToManagedCreatesItem() {
+        InventoryClient client = mock(InventoryClient.class);
+        InventoryClient.Session session = mock(InventoryClient.Session.class);
+        when(client.owner(anyString(), any(), anyString())).thenReturn(session);
+        var consumer = new ServiceItemProjectionConsumer(client, JsonMapper.builder().build());
+        assertThat(consumer.supports("SKU_INV_MODE_CHANGED")).isTrue();
+
+        SysOutbox on = event(7, """
+                {"entityNo":"M1","skuNo":"S1","goodsNo":"G1","title":"QA-Goods-1","specText":"Red","barcode":"471","managed":true}""");
+        on.setEventType("SKU_INV_MODE_CHANGED");
+        consumer.consume(on);
+        ArgumentCaptor<ItemSpec> spec = ArgumentCaptor.forClass(ItemSpec.class);
+        verify(session).upsertItem(eq("sku-mode:7"), eq("S1"), spec.capture());
+        assertThat(spec.getValue().name()).isEqualTo("QA-Goods-1 · Red");
+
+        SysOutbox single = event(9, """
+                {"entityNo":"M1","skuNo":"S3","title":"QA-Goods-2","specText":"","managed":true}""");
+        single.setEventType("SKU_INV_MODE_CHANGED");
+        consumer.consume(single);
+        verify(session).upsertItem(eq("sku-mode:9"), eq("S3"), spec.capture());
+        assertThat(spec.getValue().name()).isEqualTo("QA-Goods-2");
+
+        SysOutbox off = event(8, """
+                {"entityNo":"M1","skuNo":"S2","managed":false}""");
+        off.setEventType("SKU_INV_MODE_CHANGED");
+        consumer.consume(off);
+        verify(session, never()).upsertItem(eq("sku-mode:8"), anyString(), any());
+    }
+
+    @Test
     @DisplayName("★★★ 服务地址：Nacos 拿得到用 Nacos，拿不到（没登记 / Nacos 不通）用 base-url 兜底（§2.25 AC-56）")
     void baseUrlPrefersLocator() {
         MockEnvironment env = new MockEnvironment().withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086");

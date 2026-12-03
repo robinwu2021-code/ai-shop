@@ -15,6 +15,7 @@ import ai.neargo.inventory.domain.service.HostReferenceService;
 import ai.neargo.inventory.domain.service.InboundService;
 import ai.neargo.inventory.domain.service.OfflineSaleDocService;
 import ai.neargo.inventory.domain.service.OutboundService;
+import ai.neargo.inventory.domain.support.InvBusinessDay;
 import ai.neargo.inventory.domain.support.InvEnums;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
@@ -40,10 +41,11 @@ public class OfflineSaleDocServiceImpl implements OfflineSaleDocService {
     private final OutboundLineMapper lines;
     private final InboundOrderMapper inbounds;
     private final ItemMapper items;
+    private final InvBusinessDay days;
 
     public OfflineSaleDocServiceImpl(HostReferenceService refs, OutboundService outbound, InboundService inbound,
                                      OutboundOrderMapper orders, OutboundLineMapper lines, InboundOrderMapper inbounds,
-                                     ItemMapper items) {
+                                     ItemMapper items, InvBusinessDay days) {
         this.refs = refs;
         this.outbound = outbound;
         this.inbound = inbound;
@@ -51,6 +53,7 @@ public class OfflineSaleDocServiceImpl implements OfflineSaleDocService {
         this.lines = lines;
         this.inbounds = inbounds;
         this.items = items;
+        this.days = days;
     }
 
     @Override
@@ -79,14 +82,15 @@ public class OfflineSaleDocServiceImpl implements OfflineSaleDocService {
         if (ownerId == null || locationId == null) {
             return List.of();
         }
-        LocalDate d = day == null ? LocalDate.now() : day;
+        // 业务日按统一业务时区算，库里按 UTC 存：查 [d 零点, d+1 零点) 换成 UTC 的半开区间
+        LocalDate d = day == null ? days.today() : day;
         List<InvOutboundOrder> rows = orders.selectList(Wrappers.<InvOutboundOrder>lambdaQuery()
                 .eq(InvOutboundOrder::getOwnerId, ownerId)
                 .eq(InvOutboundOrder::getLocationId, locationId)
                 .eq(InvOutboundOrder::getPurpose, InvEnums.OutboundPurpose.OFFLINE_SALE)
                 .eq(InvOutboundOrder::getStatus, InvEnums.DocStatus.POSTED)
-                .ge(InvOutboundOrder::getOccurredAt, d.atStartOfDay())
-                .lt(InvOutboundOrder::getOccurredAt, d.plusDays(1).atStartOfDay())
+                .ge(InvOutboundOrder::getOccurredAt, days.start(d))
+                .lt(InvOutboundOrder::getOccurredAt, days.end(d))
                 .orderByDesc(InvOutboundOrder::getOccurredAt));
         if (rows.isEmpty()) {
             return List.of();

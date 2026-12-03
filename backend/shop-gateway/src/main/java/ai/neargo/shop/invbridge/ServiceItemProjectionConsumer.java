@@ -19,6 +19,7 @@ import java.util.Set;
 /**
  * 远程形态的商品投影（TDD-进销存独立服务与多业态 §2.24 AC-51）：SKU 新建或变更时，在独立服务上建 / 更新物料
  * （{@code PUT /api/inventory/v1/items/by-ref/{skuNo}}），不再走内嵌的 {@link InventoryItemProjectionConsumer}。
+ * 商品或分类改成记库存（{@code SKU_INV_MODE_CHANGED}）同样建物料（§2.27 AC-62）。
  *
  * <ul>
  *   <li>名称 = 商品标题 + 规格（服务的物料只有一个名称字段）；条码、商家编码、规格放进 {@code attributes}；</li>
@@ -35,6 +36,8 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
     private static final Logger log = LoggerFactory.getLogger(ServiceItemProjectionConsumer.class);
 
     private static final String SKU_UPSERTED = "SKU_UPSERTED";
+    /** 商品 / 分类改成记库存（§2.27 AC-62）：载荷字段与 SKU_UPSERTED 同名，只是开关叫 managed */
+    private static final String SKU_INV_MODE_CHANGED = "SKU_INV_MODE_CHANGED";
     /** 重投也不会成功的错误：落一行日志放过，不堵住同组后面的事件 */
     private static final Set<InventoryError> SKIP = Set.of(InventoryError.NOT_FOUND, InventoryError.NOT_WRITER,
             InventoryError.CAPABILITY_DISABLED, InventoryError.BAD_REQUEST,
@@ -58,7 +61,7 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
 
     @Override
     public boolean supports(String eventType) {
-        return SKU_UPSERTED.equals(eventType);
+        return SKU_UPSERTED.equals(eventType) || SKU_INV_MODE_CHANGED.equals(eventType);
     }
 
     @Override
@@ -70,14 +73,15 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
             log.warn("[inv-projection-svc] 载荷缺 entityNo/skuNo，跳过：{}", event.getAggregateId());
             return;
         }
-        JsonNode managed = p.get("invManaged");
+        boolean modeChange = SKU_INV_MODE_CHANGED.equals(event.getEventType());
+        JsonNode managed = p.get(modeChange ? "managed" : "invManaged");
         if (managed != null && !managed.isNull() && !managed.asBoolean()) {
             log.warn("[inv-projection-svc] {} / {} 不记库存：服务暂无退役接口，跳过", entityNo, skuNo);
             return;
         }
         try {
             client.owner(entityNo, null, "SYSTEM")
-                    .upsertItem("sku-upsert:" + event.getId(), skuNo, spec(p));
+                    .upsertItem((modeChange ? "sku-mode:" : "sku-upsert:") + event.getId(), skuNo, spec(p));
         } catch (InventoryException e) {
             if (!SKIP.contains(e.error())) {
                 throw e;
@@ -104,6 +108,7 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
 
     private static String text(JsonNode p, String field) {
         JsonNode n = p.get(field);
-        return n == null || n.isNull() ? null : n.asString();
+        // 空串当没有：规格为空的单规格商品，名称不该带个「 · 」尾巴
+        return n == null || n.isNull() || n.asString().isBlank() ? null : n.asString();
     }
 }

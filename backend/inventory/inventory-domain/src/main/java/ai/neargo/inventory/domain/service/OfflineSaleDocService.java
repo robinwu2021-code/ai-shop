@@ -32,7 +32,7 @@ public interface OfflineSaleDocService {
      */
     String sell(String ownerId, String locationId, List<SaleLine> lines, String remark, String operator);
 
-    /** 这个库位某一天已过账的线下卖出，新的在前；{@code locationId} 为空返回空 */
+    /** 这个库位某个业务日（统一业务时区，空 = 业务今天）已过账的线下卖出，新的在前；{@code locationId} 为空返回空 */
     List<SaleRow> list(String ownerId, String locationId, LocalDate day);
 
     /**
