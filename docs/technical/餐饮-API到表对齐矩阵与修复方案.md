@@ -250,7 +250,7 @@ App 侧要点：
 | # | 缺口 | 现状 | 放哪 |
 |---|---|---|---|
 | G-1 ✅ | 帐单菜品行 `GET /biz/x/food/checks/{checkNo}/lines` | 没有任何店员端点给出 `foodLineNo` 与菜名、数量、出品状态的对应；App 只能显示「几道菜」 | 已完成（2026-12-03），见 [TDD-餐饮帐单菜品行](TDD-餐饮帐单菜品行.md)。更正：`display_snapshot` 存的是下单输入，**没有菜名**；菜名改取商品标题（`GoodsCatalogQueryPort.getGoodsBatch`）。F-3 后换成 `ord_visit_line ⨝ ord_item`，**响应不变** |
-| G-2 | 店员端结帐 | `/biz` 只有 `BizSettlementController.get`；建单、付款、完成、取消只在 `MpSettlementController`（5 个） | `food-web` 新增 `BizSettlementController` 的 create/pay/finalize/cancel，直接复用 `DiningCheckoutService`；差别只在身份（店员 actor 取代顾客会话）与权限码。需新权限码 → TDD。**⏸ 2026-12-03 查证不成立**：该服务只收 H5+PICKUP+PREPAY 顾客批次，核心收银要求 `buyerNo == actorNo`；手持整桌是 POSTPAY 当面收款，依赖优化清单 D4，见[剩余任务清单](餐饮-剩余任务清单-2026-12-03.md) §0 第 3 项 |
+| G-2 ◐ | 店员端结帐 | `/biz` 只有 `BizSettlementController.get`；建单、付款、完成、取消只在 `MpSettlementController`（5 个） | 原设想（复用 `DiningCheckoutService`）不成立：该服务只收顾客 H5 先付批次，核心收银要求 `buyerNo == actorNo`。改为店员整桌当面收款（D4）：餐饮侧已做，核心后付结清待商品订单域，见[TDD-餐饮店员整桌当面收款](TDD-餐饮店员整桌当面收款.md) |
 | G-3 | 外送接单/拒单 | 只在 `InternalFoodChannelOrderController`（food-commerce，`/internal`） | `food-web` 包一层 `/biz` 端点调同一个服务；鉴权走店员，不开放 internal 路由 |
 | G-4 | 并台带菜 | `checks/{c}:combine-tables` 只允许把**空桌**并进来 | 先定产品：是否要「两张已点菜的帐单合并」。要的话属新动作 `checks/{c}:merge`，落 `CheckService`，搬 `fnb_check_line_membership`（F-3 后 `ord_visit_line`）的归属；不要就只在 App 上提示 |
 | G-5 | 清台（待清台 → 空闲） | 状态从未进入待清台，所以也没有清台端点 | 与 P0-2 一起定：要「待清台」就让 `:clear` 进 `TO_CLEAN`、新增 `tables/{t}:cleaned`（`TableService`，行业库单表）；不要就删掉这个状态值 |

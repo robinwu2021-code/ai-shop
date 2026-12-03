@@ -62,6 +62,9 @@ import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.food.service.impl.DiningTransactionRecoveryServiceImpl;
 import ai.neargo.shop.food.service.impl.DiningCheckoutServiceImpl;
+import ai.neargo.shop.food.service.DiningTenderGateway;
+import ai.neargo.shop.food.service.DiningTenderService;
+import ai.neargo.shop.food.service.impl.DiningTenderServiceImpl;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ChargeIntentMapper;
@@ -452,6 +455,15 @@ public class FoodAutoConfiguration {
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         return new DiningCheckoutServiceImpl(carts, batches, bindings, settlements, items, intents, quotas,
                 core::getIfUnique, publisher, json, Clock.systemUTC(), manager);
+    }
+
+    /** The core postpay settlement owner is optional until it lands; collecting is unsupported without it. */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    @ConditionalOnMissingBean(DiningTenderService.class)
+    DiningTenderService diningTenderService(OrderBatchMapper batches, CoreOrderBindingMapper bindings,
+            ObjectProvider<IndustryOrderPort> orders, ObjectProvider<DiningTenderGateway> gateway) {
+        return new DiningTenderServiceImpl(batches, bindings, orders::getIfUnique, gateway::getIfUnique);
     }
 
     @Bean
