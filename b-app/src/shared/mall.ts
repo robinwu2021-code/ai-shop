@@ -19,7 +19,7 @@ export function mallMoney(m?: MallMoney | null): string {
 }
 
 /** ISO 时间 → 本机「YYYY-MM-DD HH:mm」 */
-export function mallTime(iso?: string | null): string {
+export function mallTime(iso?: string | number | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";

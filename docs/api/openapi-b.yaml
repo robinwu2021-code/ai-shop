@@ -16515,6 +16515,178 @@ components:
         - "productCodes"
         - "channelCodes"
       additionalProperties: false
+    MallPlanCatalog:
+      type: "object"
+      properties:
+        businessTypeCode:
+          type: "string"
+        plans:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/MallPlanCard"
+      required:
+        - "businessTypeCode"
+        - "plans"
+      additionalProperties: false
+    MallPlanCard:
+      type: "object"
+      properties:
+        planVersionNo:
+          type: "string"
+        displayName:
+          type: "string"
+        summary:
+          type: "string"
+        entitlementCodes:
+          type: "array"
+          items:
+            type: "string"
+        priceOptions:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/MallPlanOffer"
+        purchaseAvailable:
+          type: "boolean"
+      required:
+        - "planVersionNo"
+        - "displayName"
+        - "entitlementCodes"
+        - "priceOptions"
+        - "purchaseAvailable"
+      additionalProperties: false
+    MallPlanOffer:
+      type: "object"
+      properties:
+        purchaseAvailable:
+          type: "boolean"
+        skuNo:
+          type: "string"
+        skuVersionNo:
+          type: "string"
+        title:
+          type: "string"
+        price:
+          type: "object"
+          properties:
+            currency:
+              type: "string"
+            minor:
+              type:
+                - "number"
+                - "string"
+          required:
+            - "currency"
+            - "minor"
+          additionalProperties: false
+        periodDays:
+          type: "number"
+      required:
+        - "skuNo"
+        - "skuVersionNo"
+        - "title"
+        - "price"
+        - "periodDays"
+      additionalProperties: false
+    MallSubscriptionVersion:
+      type: "object"
+      properties:
+        free:
+          anyOf:
+            - "$ref": "#/components/schemas/MallPlanSource"
+            - type: "null"
+        currentPlan:
+          anyOf:
+            - "$ref": "#/components/schemas/MallPlanSource"
+            - type: "null"
+        storeNo:
+          type: "string"
+          description: "权益归属门店"
+        entitlementVersion:
+          type:
+            - "number"
+            - "null"
+          description: "升级报价使用的当前权益版本"
+      required:
+        - "storeNo"
+        - "entitlementVersion"
+      additionalProperties: false
+      description: "门店当前订阅的并发校验信息。"
+    MallPlanSource:
+      type: "object"
+      properties:
+        displayName:
+          type: "string"
+        planEndsAt:
+          type:
+            - "number"
+            - "null"
+      required:
+        - "displayName"
+        - "planEndsAt"
+      additionalProperties: false
+    MallStoreRights:
+      type: "object"
+      properties:
+        storeNo:
+          type: "string"
+        items:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              entitlementCode:
+                type: "string"
+              slices:
+                type: "array"
+                items:
+                  type: "object"
+                  properties:
+                    sourceNo:
+                      type: "string"
+                    startsAt:
+                      type: "number"
+                    endsAt:
+                      type:
+                        - "number"
+                        - "null"
+                  required:
+                    - "sourceNo"
+                    - "startsAt"
+                    - "endsAt"
+                  additionalProperties: false
+            required:
+              - "entitlementCode"
+              - "slices"
+            additionalProperties: false
+      required:
+        - "storeNo"
+        - "items"
+      additionalProperties: false
+    MallStoreFeatures:
+      type: "object"
+      properties:
+        storeNo:
+          type: "string"
+        features:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              featureCode:
+                type: "string"
+              entitlementCode:
+                type: "string"
+              canUse:
+                type: "boolean"
+            required:
+              - "featureCode"
+              - "entitlementCode"
+              - "canUse"
+            additionalProperties: false
+      required:
+        - "storeNo"
+        - "features"
+      additionalProperties: false
     MallStorefront:
       type: "object"
       properties:
@@ -17055,6 +17227,10 @@ components:
     MallOfflineClaim:
       type: "object"
       properties:
+        reviewNote:
+          type:
+            - "string"
+            - "null"
         claimNo:
           type: "string"
           description: "申报号"
@@ -38072,6 +38248,90 @@ paths:
                     type: "string"
                   data:
                     "$ref": "#/components/schemas/{ docNo: string }"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+  "/biz/business-types/{typeCode}/plans":
+    get:
+      operationId: "mMallPlans"
+      summary: "本店行业的门店套餐与价格"
+      tags:
+        - "business-types"
+      security:
+        - bearerAuth: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/MallPlanCatalog"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+  "/biz/stores/{storeNo}/entitlements":
+    get:
+      operationId: "mMallRights"
+      summary: "门店权益及来源时间片"
+      tags:
+        - "stores"
+      security:
+        - bearerAuth: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/MallStoreRights"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+  "/biz/stores/{storeNo}/features":
+    get:
+      operationId: "mMallFeatures"
+      summary: "门店功能的当前可用状态"
+      tags:
+        - "stores"
+      security:
+        - bearerAuth: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/MallStoreFeatures"
                 required:
                   - "code"
                   - "msg"

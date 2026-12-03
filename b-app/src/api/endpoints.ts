@@ -663,6 +663,9 @@ export const ENDPOINTS: Record<keyof MerchantApi, EndpointDef> = {
   mOfflineSell: { method: "POST", path: "/biz/store/:storeNo/offline-sale", auth: true, summary: "记一笔线下卖出并过账" },
   mOfflineSaleRevoke: { method: "POST", path: "/biz/store/:storeNo/offline-sale/:docNo/revoke", auth: true, summary: "撤销一笔线下卖出（开退回入库单）" },
   // 平台商城：本店向平台采购套餐 / 硬件，首期只走线下银行转账（docs/api/commerce-mall-http.md「线下银行转账购买」）
+  mMallPlans: { method: "GET", path: "/biz/business-types/{typeCode}/plans", auth: true, summary: "本店行业的门店套餐与价格" },
+  mMallRights: { method: "GET", path: "/biz/stores/{storeNo}/entitlements", auth: true, summary: "门店权益及来源时间片" },
+  mMallFeatures: { method: "GET", path: "/biz/stores/{storeNo}/features", auth: true, summary: "门店功能的当前可用状态" },
   mMallStorefront: { method: "GET", path: "/biz/stores/{storeNo}/mall/products", auth: true, summary: "平台商城：本店可买的商品" },
   mMallSubscriptionVersion: { method: "GET", path: "/biz/stores/{storeNo}/subscription", auth: true, summary: "平台商城：查询本店订阅版本" },
   mMallOfflineUpgradeQuote: { method: "POST", path: "/biz/stores/{storeNo}/mall/offline/upgrade-quotes", auth: true, summary: "平台商城：线下套餐升级报价" },

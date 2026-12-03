@@ -6,6 +6,9 @@ const p = (path: string, storeNo: string, orderNo?: string) =>
   buildPath(path, orderNo === undefined ? { storeNo } : { storeNo, orderNo });
 
 export const mallHttp: MallApi = {
+  mMallPlans: (storeNo, typeCode) => http.get(buildPath(E.mMallPlans.path, { typeCode }), undefined, { "X-Store-No": storeNo }),
+  mMallRights: (storeNo) => http.get(p(E.mMallRights.path, storeNo)),
+  mMallFeatures: (storeNo) => http.get(p(E.mMallFeatures.path, storeNo)),
   mMallStorefront: (storeNo) => http.get(p(E.mMallStorefront.path, storeNo)),
   mMallSubscriptionVersion: (storeNo) => http.get(p(E.mMallSubscriptionVersion.path, storeNo)),
   mMallOfflineUpgradeQuote: (storeNo, body) => http.post(p(E.mMallOfflineUpgradeQuote.path, storeNo), body),

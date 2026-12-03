@@ -8,11 +8,28 @@
       </view>
     </view>
 
-    <sh-empty v-if="!items.length" :pending="!loaded" :failed="failed" @retry="load"
+    <view v-if="currentPlan" class="sh-card">
+      <text class="txt-caption txt-quiet">{{ t("bizMall.plans.current") }}</text>
+      <text class="txt-strong">{{ currentPlan.displayName }}</text>
+      <text v-if="currentPlan.planEndsAt" class="txt-sub">{{ t("bizMall.plans.until", { time: mallTime(currentPlan.planEndsAt) }) }}</text>
+    </view>
+    <sh-empty v-if="plansFailed" :failed="true" @retry="load"></sh-empty>
+    <view v-for="plan in catalog?.plans" :key="plan.planVersionNo" class="sh-card">
+      <text class="txt-strong">{{ plan.displayName }}</text>
+      <text v-if="plan.summary" class="txt-sub">{{ plan.summary }}</text>
+      <text v-if="plan.entitlementCodes.length" class="txt-caption">{{ plan.entitlementCodes.join(" · ") }}</text>
+      <view v-for="option in plan.priceOptions" :key="option.skuVersionNo" class="sh-row sh-row--between">
+        <text class="txt-sub">{{ option.title }} · {{ t("bizMall.checkout.days", { n: option.periodDays }) }} · {{ mallMoney({ currency: option.price.currency, minor: String(option.price.minor) }) }}</text>
+        <text v-if="(option.purchaseAvailable ?? plan.purchaseAvailable) && planOffer(plan, option)?.available" class="sh-link plan-purchase" @tap="buyPlan(plan, option)">{{ t("bizMall.store.buy") }}</text>
+        <text v-else class="txt-caption txt-quiet">{{ t("bizMall.err.CHECKOUT_UNAVAILABLE") }}</text>
+      </view>
+    </view>
+
+    <sh-empty v-if="!items.length && !catalog?.plans.length" :pending="!loaded" :failed="failed" @retry="load"
       :text="String(t('bizMall.store.empty'))"></sh-empty>
     <text v-if="loaded && front && front.canProcure === false" class="sh-hint is-danger">{{ t("bizMall.store.cannotProcure") }}</text>
 
-    <view v-for="i in items" :key="i.versionNo" class="sh-card">
+    <view v-for="i in regularItems" :key="i.versionNo" class="sh-card">
       <view class="sh-row sh-row--between">
         <text class="txt-strong">{{ i.name }}</text>
         <text class="txt-strong sh-num">{{ mallMoney(i.price) }}</text>
@@ -42,18 +59,24 @@ import { api } from "@/api";
 import { useMallOrderStore } from "@/shared/use-mall-order-store";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
-import { mallMoney } from "@/shared/mall";
-import type { MallMoney, MallStorefront } from "@/api/mall";
+import { mallMoney, mallTime } from "@/shared/mall";
+import type { MallMoney, MallPlanCard, MallPlanCatalog, MallPlanOffer, MallPlanSource, MallStorefront } from "@/api/mall";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();
 const front = ref<MallStorefront | null>(null);
+const catalog = ref<MallPlanCatalog | null>(null);
+const currentPlan = ref<MallPlanSource | null>(null);
+const plansFailed = ref(false);
+let generation = 0;
 const loaded = ref(false);
 const failed = ref(false);
 const quantities = ref<Record<string, number>>({});
 
 interface Item {
   versionNo: string;
+  skuNo?: string;
+  planVersion?: string;
   name: string;
   title?: string;
   description?: string | null;
@@ -69,6 +92,9 @@ const items = computed<Item[]>(() =>
       .filter((s) => s.sku?.skuVersionNo)
       .map((s) => ({
         versionNo: s.sku!.skuVersionNo!,
+        skuNo: s.sku!.skuNo,
+        planVersion: p.product?.kind === "PLAN" && s.sku!.components?.length === 1
+          ? s.sku!.components[0]?.planVersionNo ?? undefined : undefined,
         name: p.product?.name ?? s.sku!.title ?? "",
         title: s.sku!.title,
         description: p.product?.description,
@@ -81,20 +107,52 @@ const items = computed<Item[]>(() =>
   ),
 );
 
+function planOffer(plan: MallPlanCard, option: MallPlanOffer) {
+  return items.value.find(item => item.versionNo === option.skuVersionNo && item.skuNo === option.skuNo
+    && item.planVersion === plan.planVersionNo && item.price?.currency === option.price.currency
+    && String(item.price.minor) === String(option.price.minor) && front.value?.currency === option.price.currency);
+}
+
+function buyPlan(plan: MallPlanCard, option: MallPlanOffer) {
+  const item = planOffer(plan, option);
+  if ((option.purchaseAvailable ?? plan.purchaseAvailable) && item?.available) buy(item);
+}
+
+const regularItems = computed(() => {
+  const planSkus = new Set(catalog.value?.plans.flatMap(plan => plan.priceOptions
+    .map(option => planOffer(plan, option)?.versionNo)));
+  return items.value.filter(item => !planSkus.has(item.versionNo));
+});
+
 async function load() {
+  const request = ++generation;
+  plansFailed.value = false;
+  catalog.value = null;
+  currentPlan.value = null;
   failed.value = false;
   const store = merchant.storeNo;
   front.value = null;
   loaded.value = false;
   try {
     const r = await api.mMallStorefront(store);
-    if (store !== merchant.storeNo) return;
+    if (request !== generation || store !== merchant.storeNo) return;
+    if (r.store?.storeNo !== store) throw new Error("STORE_UNAVAILABLE");
     front.value = r;
     quantities.value = Object.fromEntries(items.value.map(i => [i.versionNo, 1]));
+    if (!r.businessTypeCode) return;
+    const [plans, subscription] = await Promise.allSettled([
+      api.mMallPlans(store, r.businessTypeCode), api.mMallSubscriptionVersion(store),
+    ]);
+    if (request !== generation || store !== merchant.storeNo) return;
+    if (plans.status === "fulfilled" && plans.value.businessTypeCode === r.businessTypeCode) catalog.value = plans.value;
+    else plansFailed.value = true;
+    if (subscription.status === "fulfilled" && subscription.value.storeNo === store) {
+      currentPlan.value = subscription.value.currentPlan ?? subscription.value.free ?? null;
+    } else plansFailed.value = true;
   } catch {
-    if (store === merchant.storeNo) failed.value = true;
+    if (request === generation && store === merchant.storeNo) failed.value = true;
   } finally {
-    if (store === merchant.storeNo) loaded.value = true;
+    if (request === generation && store === merchant.storeNo) loaded.value = true;
   }
 }
 

@@ -129,6 +129,7 @@ describe("已发布资源命名空间边界", () => {
 
   it("保持管理和门店集合的复数，同时保留传统域的单数", () => {
     for (const path of [
+      "/biz/business-types/{typeCode}/plans",
       "/biz/management/spaces/{space}/grants/{grant}",
       "/biz/management/brands/:brand/stored-value/issuer",
       "/biz/stores/{store}/stored-value/activities/{activity}",
@@ -139,6 +140,7 @@ describe("已发布资源命名空间边界", () => {
   });
   it("同一命名空间不能混入反向拼写，也不能放宽相似前缀", () => {
     for (const [path, bad] of [
+      ["/biz/business-types/{typeCode}/another", "business-types"],
       ["/biz/management/store/{store}", "store"],
       ["/biz/stores/{store}/stored-value/activity/{activity}", "activity"],
       ["/biz/coupons/{coupon}", "coupons"],

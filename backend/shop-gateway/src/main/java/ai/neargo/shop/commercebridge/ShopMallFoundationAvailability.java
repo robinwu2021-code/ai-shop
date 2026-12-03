@@ -46,7 +46,7 @@ final class ShopMallFoundationAvailability implements FoundationPurchaseAvailabi
                                                     var price =
                                                             requested.get(s.sku().skuVersionNo());
                                                     if (price != null
-                                                            && s.readiness().available()
+                                                            && (s.readiness().available() || s.offlineReadiness() != null && s.offlineReadiness().available())
                                                             && price.skuNo().equals(s.sku().skuNo())
                                                             && price.price()
                                                                     .equals(s.sku().price()))

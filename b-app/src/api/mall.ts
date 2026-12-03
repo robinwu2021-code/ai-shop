@@ -180,8 +180,46 @@ export interface MallQuoteRequest {
   currency: string;
 }
 
+export interface MallPlanOffer {
+  purchaseAvailable?: boolean;
+  skuNo: string;
+  skuVersionNo: string;
+  title: string;
+  price: { currency: string; minor: number | string };
+  periodDays: number;
+}
+export interface MallPlanCard {
+  planVersionNo: string;
+  displayName: string;
+  summary?: string;
+  entitlementCodes: string[];
+  priceOptions: MallPlanOffer[];
+  purchaseAvailable: boolean;
+}
+export interface MallPlanCatalog {
+  businessTypeCode: string;
+  plans: MallPlanCard[];
+}
+export interface MallPlanSource {
+  displayName: string;
+  planEndsAt: number | null;
+}
+export interface MallStoreRights {
+  storeNo: string;
+  items: {
+    entitlementCode: string;
+    slices: { sourceNo: string; startsAt: number; endsAt: number | null }[];
+  }[];
+}
+export interface MallStoreFeatures {
+  storeNo: string;
+  features: { featureCode: string; entitlementCode: string; canUse: boolean }[];
+}
+
 /** 门店当前订阅的并发校验信息。 */
 export interface MallSubscriptionVersion {
+  free?: MallPlanSource | null;
+  currentPlan?: MallPlanSource | null;
   /** 权益归属门店 */
   storeNo: string;
   /** 升级报价使用的当前权益版本 */
@@ -354,6 +392,7 @@ export type MallOfflineClaimStatus = "SUBMITTED" | "REVIEWING" | "CONFIRMED" | "
 
 /** 商家的付款申报 */
 export interface MallOfflineClaim {
+  reviewNote?: string | null;
   /** 申报号 */
   claimNo: string;
   /** 申报状态 */
@@ -399,6 +438,9 @@ export interface MallEvidenceUploaded {
 }
 
 export interface MallApi {
+  mMallPlans(storeNo: string, typeCode: string): Promise<MallPlanCatalog>;
+  mMallRights(storeNo: string): Promise<MallStoreRights>;
+  mMallFeatures(storeNo: string): Promise<MallStoreFeatures>;
   mMallRefundPreview(storeNo: string, orderNo: string, body: MallRefundSelection): Promise<MallRefundPreview>;
   mMallRefund(storeNo: string, orderNo: string, body: MallRefundRequest): Promise<MallRefundResult>;
   /** 本店能买的商品 */

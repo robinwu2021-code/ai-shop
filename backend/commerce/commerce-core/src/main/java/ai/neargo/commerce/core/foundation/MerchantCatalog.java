@@ -6,6 +6,7 @@ import ai.neargo.commerce.api.foundation.FoundationQueryFacade.*;
 import ai.neargo.commerce.core.catalog.CatalogState;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 final class MerchantCatalog {
     private MerchantCatalog() {}
@@ -84,14 +85,22 @@ final class MerchantCatalog {
         return new PlanCatalog(code, type.catalogVersion(), "PUBLISHED", List.copyOf(cards));
     }
 
-    static PlanCatalog withAvailability(PlanCatalog catalog,Set<String> skuVersions) {
-        var cards=catalog.plans().stream().map(p->{
-            boolean available=p.tier()!=PlanTier.FREE && "ON_SALE".equals(p.saleStatus())
-                    && p.priceOptions().size()==1 && skuVersions.contains(p.priceOptions().getFirst().skuVersionNo());
-            return new PlanCard(p.planNo(),p.planVersionNo(),p.tier(),p.displayName(),p.summary(),p.entitlementCodes(),
-                    p.saleStatus(),p.priceOptions(),p.priceStatus(),available);
+    static PlanCatalog withAvailability(PlanCatalog catalog, Set<String> skuVersions) {
+        var cards = catalog.plans().stream().map(plan -> {
+            boolean onSale = plan.tier() != PlanTier.FREE && "ON_SALE".equals(plan.saleStatus());
+            var counts = plan.priceOptions().stream().collect(Collectors.groupingBy(
+                    PriceOption::skuVersionNo, Collectors.counting()));
+            var options = plan.priceOptions().stream().map(option -> new PriceOption(
+                    option.skuNo(), option.skuVersionNo(), option.title(), option.price(), option.listPrice(),
+                    option.periodDays(), option.unitCount(), option.gift(), onSale
+                            && counts.get(option.skuVersionNo()) == 1 && skuVersions.contains(option.skuVersionNo())))
+                    .toList();
+            // Older clients apply the card flag to every option they render.
+            boolean allAvailable = !options.isEmpty() && options.stream().allMatch(PriceOption::purchaseAvailable);
+            return new PlanCard(plan.planNo(), plan.planVersionNo(), plan.tier(), plan.displayName(),
+                    plan.summary(), plan.entitlementCodes(), plan.saleStatus(), options, plan.priceStatus(), allAvailable);
         }).toList();
-        return new PlanCatalog(catalog.businessTypeCode(),catalog.catalogVersion(),catalog.status(),cards);
+        return new PlanCatalog(catalog.businessTypeCode(), catalog.catalogVersion(), catalog.status(), cards);
     }
 
     private static List<PriceOption> prices(CatalogState state, PlanDraft plan) {

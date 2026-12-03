@@ -33,6 +33,7 @@
         </view>
       </view>
 
+      <MallOrderRights v-if="paid && hasDigital" :store-no="merchant.storeNo" :sources="detail.deliveredSources ?? []" />
       <MallAfterSale v-if="paid" :key="merchant.storeNo + orderNo" :store-no="merchant.storeNo" :order-no="orderNo" :detail="detail" @updated="load" />
 
       <!-- 付款：只在资金维度还没结清时出现。申报≠到账，运营核到款后这一块整块消失 -->
@@ -62,6 +63,7 @@
               {{ t(`bizMall.claim.status.${c.status}`) }}
             </text>
           </view>
+          <text v-if="c.reviewNote" class="txt-caption">{{ c.reviewNote }}</text>
         </view>
       </view>
 
@@ -106,6 +108,7 @@
 // **申报不是到账**：申报后订单仍是「待付款」，运营在运营端核到款（录入实际到账）才变「已付款」，
 // 权益与发货才开始；运营拒了这份申报，商家看到「未通过」后可重报。
 // 凭证按后端要求逐张「预留 → 传原始字节」，全部传完才申报；中途失败整份不报，免得报出没有凭证的申报。
+import MallOrderRights from "./MallOrderRights.vue";
 import MallAfterSale from "./MallAfterSale.vue";
 import { computed, ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
@@ -146,6 +149,8 @@ let retryClaim: { form: string; request: MallOfflineClaimRequest } | undefined;
 const payment = computed(() => detail.value?.summary?.paymentStatus ?? "UNPAID");
 const awaitingTransfer = computed(() => payment.value === "UNPAID" || payment.value === "PAYING");
 const paid = computed(() => payment.value === "PAID");
+const hasDigital = computed(() => !!detail.value?.deliveredSources?.length
+  || (detail.value?.quote?.components ?? detail.value?.summary?.order?.components)?.some(c => c.kind === "PLAN" || c.kind === "END_PACKAGE"));
 const confirmedShipments = computed(() => detail.value?.shipments?.filter(s => s.status === "SUCCEEDED") ?? []);
 const awaitingShipment = computed(() => paid.value && detail.value?.summary?.fulfillmentStatus === "PARTIAL"
   && detail.value.summary.refundStatus === "NONE" && !confirmedShipments.value.length
@@ -153,7 +158,9 @@ const awaitingShipment = computed(() => paid.value && detail.value?.summary?.ful
 const pendingClaim = computed(() => claims.value.some((c) => c.status === "SUBMITTED" || c.status === "REVIEWING"));
 const canSubmit = computed(() => receipts.value.length > 0 && bankReference.value.length > 0);
 
+let loadRevision = 0;
 async function load() {
+  const request = ++loadRevision;
   failed.value = false;
   const store = merchant.storeNo;
   loaded.value = false;
@@ -162,19 +169,19 @@ async function load() {
   claims.value = [];
   try {
     const d = await api.mMallOrder(store, orderNo.value);
-    if (store !== merchant.storeNo) return;
+    if (request !== loadRevision || store !== merchant.storeNo) return;
     const history = await api.mMallClaims(store, orderNo.value).catch((e: unknown) => {
       if (e instanceof Error && e.message === "OFFLINE_INTENT_REQUIRED") return [];
       throw e;
     });
-    if (store !== merchant.storeNo) return;
+    if (request !== loadRevision || store !== merchant.storeNo) return;
     claims.value = history;
     detail.value = d;
     if (awaitingTransfer.value) await loadInstructions();
   } catch {
-    if (store === merchant.storeNo) failed.value = true;
+    if (request === loadRevision && store === merchant.storeNo) failed.value = true;
   } finally {
-    if (store === merchant.storeNo) loaded.value = true;
+    if (request === loadRevision && store === merchant.storeNo) loaded.value = true;
   }
 }
 
