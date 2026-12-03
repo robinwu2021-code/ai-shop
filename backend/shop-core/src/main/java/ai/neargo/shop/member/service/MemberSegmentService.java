@@ -59,6 +59,9 @@ public interface MemberSegmentService {
      */
     String snapshot(String entityNo, String segmentNo);
 
+    /** 当前版本的引用（{@code 人群号@版本号}）。预约触达与活动冻结用它，之后改人群规则不影响已冻结的版本 */
+    String currentRef(String entityNo, String segmentNo);
+
     /** 这个会员是否满足一份快照条件。快照读不出来时按不命中，并留 WARN */
     boolean matchesSnapshot(String entityNo, String snapshot, String memberNo);
 

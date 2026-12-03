@@ -283,6 +283,41 @@ class MemberAudienceFlowTest {
     }
 
     @Test
+    @DisplayName("★★★ 人群改规则 = 新增版本行；冻结的版本引用仍按旧规则判定，删人群后也一样")
+    void segmentEditsAreAppendOnlyVersions() {
+        String e = entity();
+        Buyer x = buyer(e);
+        Buyer y = buyer(e);
+        String tx = tag(e, "旧规则");
+        String ty = tag(e, "新规则");
+        tagOne(e, x.memberNo(), tx);
+        tagOne(e, y.memberNo(), ty);
+        String name = "版本人群" + seq;
+        String sg = segmentService.save(e, null, name, null, byTags(List.of(tx))).segmentNo();
+        String frozen = segmentService.snapshot(e, sg);
+        assertThat(frozen).as("冻结的是版本引用，不再内嵌规则 JSON").doesNotStartWith("{").startsWith(sg + "@");
+
+        segmentService.save(e, sg, name, null, byTags(List.of(tx)));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mbr_segment WHERE segment_no=?", Integer.class, sg))
+                .as("规则没变不新增版本").isOne();
+
+        segmentService.save(e, sg, name, null, byTags(List.of(ty)));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mbr_segment WHERE segment_no=?", Integer.class, sg))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mbr_segment WHERE segment_no=? AND is_current=1",
+                Integer.class, sg)).isOne();
+        assertThat(segmentService.list(e)).hasSize(1);
+        assertThat(segmentService.matchAll(e, sg)).containsExactly(y.memberNo());
+        assertThat(segmentService.snapshot(e, sg)).isNotEqualTo(frozen);
+
+        assertThat(segmentService.matchesSnapshot(e, frozen, x.memberNo())).isTrue();
+        assertThat(segmentService.matchesSnapshot(e, frozen, y.memberNo())).isFalse();
+
+        segmentService.remove(e, sg);
+        assertThat(segmentService.matchesSnapshot(e, frozen, x.memberNo())).as("删人群不影响已冻结的版本").isTrue();
+    }
+
+    @Test
     @DisplayName("★★★ AC-10 受众此刻一个人都没有 → 不让发布")
     void publishRejectedWhenAudienceEmpty() {
         String e = entity();

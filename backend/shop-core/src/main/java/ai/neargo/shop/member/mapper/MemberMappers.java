@@ -104,6 +104,16 @@ public final class MemberMappers {
 
     /** 人群：一组条件。发券、活动受众、触达都引用它 */
     public interface SegmentMapper extends BaseMapper<ai.neargo.shop.member.entity.MbrSegment> {
+
+        /** 按版本读，含已删除的人群：冻结引用不能因为商家删了人群就失效 */
+        @Select("SELECT * FROM mbr_segment WHERE entity_no=#{entityNo} AND segment_no=#{segmentNo} "
+                + "AND version_no=#{versionNo}")
+        ai.neargo.shop.member.entity.MbrSegment findVersion(@Param("entityNo") String entityNo,
+                @Param("segmentNo") String segmentNo, @Param("versionNo") int versionNo);
+
+        /** 退为历史版本。MyBatis-Plus 的 updateById 不会把字段置空，所以单独一条 */
+        @org.apache.ibatis.annotations.Update("UPDATE mbr_segment SET is_current=NULL WHERE id=#{id}")
+        int retire(@Param("id") Long id);
     }
 
     /** 触达记录。频次闸与效果回看都读它 */

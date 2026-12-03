@@ -113,6 +113,31 @@ class MemberReachFlowTest {
                 Integer.class, cancelled)).isZero();
     }
 
+    @Test
+    @DisplayName("预约触达冻结人群版本：预约后改人群规则，到期仍按预约时的规则选人")
+    void scheduledReachUsesSegmentVersionFrozenAtScheduling() {
+        String e = "M-RCH-V-" + (++seq);
+        db.update("INSERT INTO mch_entity(entity_no,name,status,market,tenant_no,created_at,updated_at) "
+                + "VALUES (?,'schedule','ACTIVE','CN','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", e);
+        String member = registeredMember(e, false);
+        String name = "冻结人群" + seq;
+        String seg = segmentService.save(e, null, name, null, new MemberQuery(null, null, null, null, null,
+                List.of(), null, null, 1L, null, 1, 0)).segmentNo();
+        var local = LocalDateTime.now(ZoneId.of("Asia/Shanghai")).plusDays(1).withNano(0);
+        String no = scheduled.schedule(e, new ScheduledReachService.Request(
+                List.of(new AudienceItem("SEGMENT", seg)), "seg", "NOTICE", "title", "body", local), "OP", "k1");
+        assertThat(db.queryForObject("SELECT audience_json FROM mbr_reach_task WHERE task_no=?", String.class, no))
+                .as("存的是版本引用").contains(seg + "@1");
+
+        segmentService.save(e, seg, name, null, new MemberQuery(null, null, null, null, null,
+                List.of(), null, null, 900_000_000L, null, 1, 0));
+        db.update("UPDATE mbr_reach_task SET scheduled_at=1 WHERE task_no=?", no);
+        assertThat(scheduled.dispatchDue(5)).isOne();
+        assertThat(reachService.task(e, no).orElseThrow().sent()).as("仍按预约时的规则选中他").isOne();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_log WHERE task_no=? AND member_no=? "
+                + "AND outcome='SENT'", Integer.class, no, member)).isOne();
+    }
+
     private static int seq = 9100;
 
     /** 已注册、已入会、手机上装着 App（可触达） */

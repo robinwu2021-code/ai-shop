@@ -3735,9 +3735,11 @@ CREATE TABLE IF NOT EXISTS mbr_segment
     updated_by VARCHAR(64) DEFAULT NULL,
     version BIGINT(20) NOT NULL DEFAULT 0,
     deleted TINYINT(4) NOT NULL DEFAULT 0,
+    version_no INT NOT NULL DEFAULT 1,
+    is_current TINYINT DEFAULT 1,
     PRIMARY KEY (id),
-    CONSTRAINT uk_mbr_segment_no UNIQUE (segment_no),
-    CONSTRAINT uk_mbr_segment_name UNIQUE (tenant_no, entity_no, name)
+    CONSTRAINT uk_mbr_segment_ver UNIQUE (segment_no, version_no),
+    CONSTRAINT uk_mbr_segment_name_cur UNIQUE (tenant_no, entity_no, name, is_current)
 );
 
 CREATE TABLE IF NOT EXISTS pmt_coupon

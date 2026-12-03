@@ -180,7 +180,7 @@ public class OpsMemberServiceImpl implements OpsMemberService {
         }
         Map<String, Integer> segmentCount = new HashMap<>();
         for (MbrSegment s : segmentMapper.selectList(Wrappers.<MbrSegment>lambdaQuery()
-                .select(MbrSegment::getEntityNo))) {
+                .select(MbrSegment::getEntityNo).eq(MbrSegment::getIsCurrent, 1))) {
             segmentCount.merge(s.getEntityNo(), 1, Integer::sum);
         }
         List<ReachStatVO> out = new ArrayList<>();

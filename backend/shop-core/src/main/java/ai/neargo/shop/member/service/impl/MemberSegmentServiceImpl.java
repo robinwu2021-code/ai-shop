@@ -48,6 +48,7 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
     public List<SegmentVO> list(String entityNo) {
         return segmentMapper.selectList(Wrappers.<MbrSegment>lambdaQuery()
                         .eq(MbrSegment::getEntityNo, entityNo)
+                        .eq(MbrSegment::getIsCurrent, 1)
                         .orderByDesc(MbrSegment::getId))
                 .stream().map(this::vo).toList();
     }
@@ -69,6 +70,7 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
              */
             row = segmentMapper.selectOne(Wrappers.<MbrSegment>lambdaQuery()
                     .eq(MbrSegment::getEntityNo, entityNo)
+                    .eq(MbrSegment::getIsCurrent, 1)
                     .eq(MbrSegment::getName, name).last("limit 1"));
         }
         MemberQuery clean = normalize(rule, scopeStoreNo);
@@ -76,7 +78,7 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
 
         if (row == null) {
             Long used = segmentMapper.selectCount(Wrappers.<MbrSegment>lambdaQuery()
-                    .eq(MbrSegment::getEntityNo, entityNo));
+                    .eq(MbrSegment::getEntityNo, entityNo).eq(MbrSegment::getIsCurrent, 1));
             if (used != null && used >= MAX_SEGMENTS) {
                 throw BizException.of(ErrorCode.MEMBER_SEGMENT_LIMIT);
             }
@@ -84,15 +86,25 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
             row.setSegmentNo(BizKey.next(BizKey.MEMBER_SEGMENT));
             row.setEntityNo(entityNo);
         }
-        row.setName(name);
-        row.setScopeStoreNo(scopeStoreNo);
-        row.setRuleJson(json.writeValueAsString(clean));
-        row.setLastCount(count);
-        row.setCountedAt(System.currentTimeMillis());
+        String ruleJson = json.writeValueAsString(clean);
+        long now = System.currentTimeMillis();
         if (row.getId() == null) {
+            row.setName(name);
+            row.setScopeStoreNo(scopeStoreNo);
+            row.setRuleJson(ruleJson);
+            row.setVersionNo(1);
+            row.setIsCurrent(1);
+            row.setLastCount(count);
+            row.setCountedAt(now);
             segmentMapper.insert(row);
-        } else {
+        } else if (ruleJson.equals(row.getRuleJson()) && java.util.Objects.equals(scopeStoreNo, row.getScopeStoreNo())) {
+            // 规则没变：不新增版本，只更新名称与展示用的人数
+            row.setName(name);
+            row.setLastCount(count);
+            row.setCountedAt(now);
             segmentMapper.updateById(row);
+        } else {
+            row = nextVersion(row, name, scopeStoreNo, ruleJson, count, now);
         }
         return vo(row);
     }
@@ -179,18 +191,23 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
 
     @Override
     public String snapshot(String entityNo, String segmentNo) {
-        MbrSegment row = row(entityNo, segmentNo);
-        if (row == null) {
-            throw BizException.of(ErrorCode.MEMBER_SEGMENT_NOT_FOUND);
-        }
-        return json.writeValueAsString(new Snapshot(row.getScopeStoreNo(), parse(row)));
+        return currentRef(entityNo, segmentNo);
     }
 
     @Override
     public boolean matchesSnapshot(String entityNo, String snapshot, String memberNo) {
         Snapshot snap;
         try {
-            snap = json.readValue(snapshot, Snapshot.class);
+            if (snapshot != null && snapshot.startsWith("{")) {
+                // 迁移前写下的内嵌规则，继续按原样判定
+                snap = json.readValue(snapshot, Snapshot.class);
+            } else {
+                MbrSegment frozen = snapshot == null ? null : version(entityNo, snapshot);
+                if (frozen == null) {
+                    throw new IllegalStateException("segment version missing");
+                }
+                snap = new Snapshot(frozen.getScopeStoreNo(), parse(frozen));
+            }
         } catch (RuntimeException e) {
             // 与 parse 相反的取舍：这里是「给不给他打折」，读不出来按不给 —— 不会因此多减一分钱
             log.warn("[人群] 活动快照读不出来，按不命中 entity={} member={}", entityNo, memberNo);
@@ -212,7 +229,7 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
     public int retargetTag(String entityNo, String fromTagNo, String toTagNo) {
         int n = 0;
         for (MbrSegment row : segmentMapper.selectList(Wrappers.<MbrSegment>lambdaQuery()
-                .eq(MbrSegment::getEntityNo, entityNo))) {
+                .eq(MbrSegment::getEntityNo, entityNo).eq(MbrSegment::getIsCurrent, 1))) {
             MemberQuery q = parse(row);
             if (q.tagNos() == null || !q.tagNos().contains(fromTagNo)) {
                 continue;
@@ -222,8 +239,8 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
             MemberQuery next = new MemberQuery(q.storeNo(), q.level(), q.source(), q.status(), q.phone(),
                     tags, q.lastOrderBefore(), q.lastOrderAfter(), q.spentMin(), q.spentMax(),
                     q.page(), q.size(), q.reachTaskNo(), q.reachOutcome(), q.idleDays());
-            row.setRuleJson(json.writeValueAsString(next));
-            segmentMapper.updateById(row);
+            nextVersion(row, row.getName(), row.getScopeStoreNo(), json.writeValueAsString(next),
+                    row.getLastCount() == null ? 0 : row.getLastCount(), System.currentTimeMillis());
             n++;
         }
         return n;
@@ -233,10 +250,57 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
     record Snapshot(String scopeStoreNo, MemberQuery rule) {
     }
 
+    /** 版本引用的分隔符：{@code 人群号@版本号} */
+    private static final char REF_SEP = '@';
+
+    /** 当前版本；传入版本引用时读那一版（预约触达冻结的就是它） */
     private MbrSegment row(String entityNo, String segmentNo) {
+        int at = segmentNo == null ? -1 : segmentNo.indexOf(REF_SEP);
+        if (at > 0) {
+            MbrSegment frozen = version(entityNo, segmentNo);
+            return frozen == null || Integer.valueOf(1).equals(frozen.getDeleted()) ? null : frozen;
+        }
         return segmentMapper.selectOne(Wrappers.<MbrSegment>lambdaQuery()
                 .eq(MbrSegment::getEntityNo, entityNo)
+                .eq(MbrSegment::getIsCurrent, 1)
                 .eq(MbrSegment::getSegmentNo, segmentNo).last("limit 1"));
+    }
+
+    /** 按引用读版本行，含已删除的人群；引用格式不对或版本不存在返回空 */
+    private MbrSegment version(String entityNo, String ref) {
+        int at = ref.indexOf(REF_SEP);
+        try {
+            return segmentMapper.findVersion(entityNo, ref.substring(0, at),
+                    Integer.parseInt(ref.substring(at + 1)));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private MbrSegment nextVersion(MbrSegment old, String name, String scopeStoreNo, String ruleJson,
+                                   int count, long now) {
+        segmentMapper.retire(old.getId());
+        MbrSegment next = new MbrSegment();
+        next.setSegmentNo(old.getSegmentNo());
+        next.setEntityNo(old.getEntityNo());
+        next.setName(name);
+        next.setScopeStoreNo(scopeStoreNo);
+        next.setRuleJson(ruleJson);
+        next.setVersionNo((old.getVersionNo() == null ? 1 : old.getVersionNo()) + 1);
+        next.setIsCurrent(1);
+        next.setLastCount(count);
+        next.setCountedAt(now);
+        segmentMapper.insert(next);
+        return next;
+    }
+
+    @Override
+    public String currentRef(String entityNo, String segmentNo) {
+        MbrSegment row = row(entityNo, segmentNo);
+        if (row == null) {
+            throw BizException.of(ErrorCode.MEMBER_SEGMENT_NOT_FOUND);
+        }
+        return row.getSegmentNo() + REF_SEP + (row.getVersionNo() == null ? 1 : row.getVersionNo());
     }
 
     private MemberQuery parse(MbrSegment row) {

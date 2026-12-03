@@ -8,6 +8,7 @@ import org.springframework.dao.DuplicateKeyException;
 import ai.neargo.shop.member.entity.MbrReachTask;
 import ai.neargo.shop.member.mapper.MemberMappers.ReachTaskMapper;
 import ai.neargo.shop.member.mapper.ReachRecipientMapper;
+import ai.neargo.shop.member.service.MemberSegmentService;
 import ai.neargo.shop.member.service.ScheduledReachService;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import ai.neargo.shop.spi.notify.UserInboxPort;
@@ -33,6 +34,7 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
     private final ReachRecipientMapper recipients;
     private final AudienceResolver resolver;
     private final ReachAttribution attribution;
+    private final MemberSegmentService segments;
     private final MerchantQueryPort merchants;
     private final MarketPort markets;
     private final UserInboxPort inbox;
@@ -41,12 +43,13 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
     private final TransactionTemplate tx;
 
     public ScheduledReachServiceImpl(ReachTaskMapper tasks, ReachRecipientMapper recipients,
-            AudienceResolver resolver, ReachAttribution attribution, MerchantQueryPort merchants, MarketPort markets,
+            AudienceResolver resolver, ReachAttribution attribution, MemberSegmentService segments, MerchantQueryPort merchants, MarketPort markets,
             UserInboxPort inbox, UserPushPort push, ObjectMapper json, PlatformTransactionManager manager) {
         this.tasks = tasks;
         this.recipients = recipients;
         this.resolver = resolver;
         this.attribution = attribution;
+        this.segments = segments;
         this.merchants = merchants;
         this.markets = markets;
         this.inbox = inbox;
@@ -74,7 +77,11 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
         t.setDeliveryStatus("SCHEDULED");
         t.setScheduledAt(at);
         t.setScheduleZone(zone.getId());
-        t.setAudienceJson(json.writeValueAsString(r.audiences()));
+        // 人群项冻结到预约那一刻的版本：到期重新选人时仍按当时的规则，之后改人群不影响这次任务
+        t.setAudienceJson(json.writeValueAsString(r.audiences().stream()
+                .map(i -> AudienceItem.SEGMENT.equals(i.type())
+                        ? new AudienceItem(i.type(), segments.currentRef(entityNo, i.value())) : i)
+                .toList()));
         t.setAudienceDesc(MemberReachServiceImpl.clip(r.audienceDesc() == null || r.audienceDesc().isBlank()
                 ? MemberReachServiceImpl.fallbackDesc(r.audiences()) : r.audienceDesc()));
         t.setScene(r.scene());

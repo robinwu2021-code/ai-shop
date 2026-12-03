@@ -29,6 +29,12 @@ public class MbrSegment extends BaseEntity {
     /** JSON。**只存号**（标签号/门店号）—— 标签改名之后这条件还得成立 */
     private String ruleJson;
 
+    /** 规则版本号。改规则新增一行，旧行不再修改，供活动与预约触达冻结引用 */
+    private Integer versionNo;
+
+    /** 当前版本为 1，历史版本为空（空值不进唯一键，同名唯一只约束当前版本） */
+    private Integer isCurrent;
+
     private Integer lastCount;
     private Long countedAt;
 }

@@ -182,6 +182,8 @@ CREATE TABLE `mbr_segment` (
   `name` varchar(64) NOT NULL COMMENT '商家起的人群名，如「南门店沉睡老客」',
   `scope_store_no` varchar(32) DEFAULT NULL COMMENT '限定门店，空 = 全主体',
   `rule_json` text NOT NULL COMMENT '筛选条件：分层、标签号、来源、末单区间、消费区间',
+  `version_no` int NOT NULL DEFAULT 1 COMMENT '规则版本号，从 1 起。改规则新增一行，旧行不再修改',
+  `is_current` tinyint DEFAULT 1 COMMENT '当前版本为 1，历史版本为空（空值不进唯一键）',
   `last_count` int NOT NULL COMMENT '上次算出的人数，仅作展示，发券与触达前当场重算',
   `counted_at` bigint DEFAULT NULL COMMENT '上次计数时间（毫秒）',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
@@ -192,9 +194,9 @@ CREATE TABLE `mbr_segment` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `idx_mbr_segment_entity` (`entity_no`),
-  UNIQUE KEY `uk_mbr_segment_name` (`tenant_no`, `entity_no`, `name`),
-  UNIQUE KEY `uk_mbr_segment_no` (`segment_no`)
+  KEY `idx_mbr_segment_current` (`entity_no`, `is_current`),
+  UNIQUE KEY `uk_mbr_segment_name_cur` (`tenant_no`, `entity_no`, `name`, `is_current`),
+  UNIQUE KEY `uk_mbr_segment_ver` (`segment_no`, `version_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='分群：按规则圈出的一群会员';
 
 CREATE TABLE `mbr_brand_audience_snapshot` (
