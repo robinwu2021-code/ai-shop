@@ -44,7 +44,7 @@ CREATE TABLE `bty_reception_operation` (
   CONSTRAINT `ck_bty_reception_operation_3` CHECK ((`phase` in (_utf8mb4'RECEIVED',_utf8mb4'TO_BOOK',_utf8mb4'TO_ARRIVE',_utf8mb4'TO_OPEN',_utf8mb4'SUCCEEDED',_utf8mb4'REJECTED'))),
   CONSTRAINT `ck_bty_reception_operation_4` CHECK ((((`identity_kind` is null) and (`identity_ref` is null)) or ((`identity_kind` in (_utf8mb4'USER',_utf8mb4'GUEST')) and (`identity_ref` is not null) and (char_length(`identity_ref`) > 0)))),
   CONSTRAINT `ck_bty_reception_operation_5` CHECK ((((`identity_kind` is null) and (`identity_ref` is null)) or ((`identity_kind` is not null) and (`identity_kind` in (_latin1'USER',_latin1'GUEST')) and (`identity_ref` is not null) and (char_length(`identity_ref`) > 0))))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='接待操作：到店签到、直客开单的一次受理（防重、阶段推进、恢复租约）';
 
 CREATE TABLE `bty_work_order` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '物理自增主键，不对外',
@@ -80,7 +80,7 @@ CREATE TABLE `bty_work_order` (
   CONSTRAINT `ck_bty_work_order_3` CHECK ((`scope_revision` >= 0)),
   CONSTRAINT `ck_bty_work_order_4` CHECK (((`finished_at` is null) or ((`started_at` is not null) and (`finished_at` >= `started_at`)))),
   CONSTRAINT `ck_bty_work_order_5` CHECK ((`scope_frozen` in (0,1)))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='并入原工单上下文 bty_work_order_context（一对一）；服务工单';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='服务工单（一对一并入原工单上下文 bty_work_order_context）';
 
 CREATE TABLE `bty_service_task` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '物理自增主键，不对外',
@@ -120,7 +120,7 @@ CREATE TABLE `bty_service_task` (
   CONSTRAINT `ck_bty_service_task_7` CHECK ((`binding_revision` >= 0)),
   CONSTRAINT `ck_bty_service_task_8` CHECK (((`done_qty` + `voided_qty`) <= `qty`)),
   CONSTRAINT `ck_bty_service_task_9` CHECK (((`finished_at` is null) or ((`started_at` is not null) and (`finished_at` >= `started_at`))))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='可独立执行服务任务';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='服务任务：工单里可独立执行的一项服务';
 
 CREATE TABLE `bty_service_submission` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '物理自增主键，不对外',
@@ -148,7 +148,7 @@ CREATE TABLE `bty_service_submission` (
   KEY `idx_bty_service_submission_1` (`tenant_no`,`entity_no`,`status`,`next_retry_at`),
   CONSTRAINT `ck_bty_service_submission_1` CHECK ((`version` >= 0)),
   CONSTRAINT `ck_bty_service_submission_2` CHECK ((`deleted` in (0,1)))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='业务提交与跨域恢复意图';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='服务提交：工单结账提交与跨域恢复意图';
 
 CREATE TABLE `bty_trade_binding` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '物理自增主键，不对外',
@@ -189,7 +189,7 @@ CREATE TABLE `bty_trade_binding` (
   CONSTRAINT `ck_bty_trade_binding_4` CHECK ((`binding_revision` >= 0)),
   CONSTRAINT `ck_bty_trade_binding_5` CHECK ((`source_revision` >= 0)),
   CONSTRAINT `ck_bty_trade_binding_manual_domain` CHECK ((((`admission_kind` = _latin1'LEGACY_FUNDED') and (`source_revision` is not null) and (`source_revision` >= 0) and (`source_snapshot_hash` is not null) and (`manual_source_revision` is null) and (`manual_source_hash` is null) and (`customer_kind` is null) and (`buyer_no` is null) and (`guest_no` is null) and (`identity_revision` is null)) or ((`admission_kind` = _latin1'MANUAL_OFFLINE') and (`customer_kind` is not null) and (((`customer_kind` = _latin1'USER') and (`buyer_no` is not null) and (char_length(`buyer_no`) > 0) and (`guest_no` is null) and ((`identity_revision` is null) or (`identity_revision` > 0))) or ((`customer_kind` = _latin1'GUEST') and (`buyer_no` is null) and (`guest_no` is not null) and (char_length(`guest_no`) > 0) and (`identity_revision` is not null) and (`identity_revision` > 0))) and (`source_revision` is null) and (`source_snapshot_hash` is null) and (`manual_source_revision` is not null) and (`manual_source_revision` > 0) and (`manual_source_hash` is not null) and (char_length(`manual_source_hash`) = 64))))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='服务来源行数量分配';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='交易绑定：服务任务与交易来源行的数量分配';
 
 CREATE TABLE `bty_source_observation` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'Physical key; never public',
@@ -250,7 +250,7 @@ CREATE TABLE `bty_source_observation` (
   CONSTRAINT `ck_bty_source_observation_6` CHECK ((((`verified_revision` is null) and (`verified_hash` is null) and (`verified_lines` is null) and (`verified_at` is null)) or ((`verified_revision` is not null) and (`verified_hash` is not null) and (`verified_lines` is not null) and (`verified_at` is not null) and (`verified_revision` > 0) and (char_length(`verified_hash`) = 64) and (json_type(`verified_lines`) = _utf8mb4'ARRAY') and (json_length(`verified_lines`) > 0) and (json_length(`verified_lines`) <= 20)))),
   CONSTRAINT `ck_bty_source_observation_7` CHECK (((`verified_revision` is null) or ((`source_revision` is not null) and (`verified_revision` <= `source_revision`) and ((`verified_revision` <> `source_revision`) or (`verified_hash` = `source_hash`))))),
   CONSTRAINT `ck_bty_source_observation_8` CHECK ((((`state` = _utf8mb4'READY') and (`observation_epoch` > 0) and (`source_revision` is not null) and (`verified_revision` is not null) and (`source_revision` = `verified_revision`) and (`source_hash` = `verified_hash`) and (`observed_at` is not null) and (`failure_code` is null)) or ((`state` in (_utf8mb4'UNKNOWN',_utf8mb4'BLOCKED')) and (`failure_code` is not null) and (char_length(`failure_code`) > 0))))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='来源观察：对交易来源（门店子订单）的观察与核验快照';
 
 CREATE TABLE `bty_source_allocation_guard` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '物理自增主键，不对外',
@@ -288,7 +288,7 @@ CREATE TABLE `bty_source_allocation_guard` (
   CONSTRAINT `ck_bty_source_allocation_guard_5` CHECK ((`source_revision` >= 0)),
   CONSTRAINT `ck_bty_source_allocation_guard_6` CHECK ((`allocated_qty` <= `source_qty`)),
   CONSTRAINT `ck_bty_source_allocation_guard_manual_domain` CHECK ((((`admission_kind` = _latin1'LEGACY_FUNDED') and (`source_revision` is not null) and (`source_revision` >= 0) and (`source_hash` is not null) and (`manual_source_revision` is null) and (`manual_source_hash` is null) and (`customer_kind` is null) and (`buyer_no` is null) and (`guest_no` is null) and (`identity_revision` is null)) or ((`admission_kind` = _latin1'MANUAL_OFFLINE') and (`customer_kind` is not null) and (((`customer_kind` = _latin1'USER') and (`buyer_no` is not null) and (char_length(`buyer_no`) > 0) and (`guest_no` is null) and ((`identity_revision` is null) or (`identity_revision` > 0))) or ((`customer_kind` = _latin1'GUEST') and (`buyer_no` is null) and (`guest_no` is not null) and (char_length(`guest_no`) > 0) and (`identity_revision` is not null) and (`identity_revision` > 0))) and (`source_revision` is null) and (`source_hash` is null) and (`manual_source_revision` is not null) and (`manual_source_revision` > 0) and (`manual_source_hash` is not null) and (char_length(`manual_source_hash`) = 64))))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='来源行服务分配仲裁';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='来源分配仲裁：同一来源行的服务分配防超分';
 
 CREATE TABLE `bty_guest_claim_receipt` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '物理自增主键，不对外',
@@ -312,7 +312,7 @@ CREATE TABLE `bty_guest_claim_receipt` (
   CONSTRAINT `ck_bty_guest_claim_receipt_1` CHECK ((`version` >= 0)),
   CONSTRAINT `ck_bty_guest_claim_receipt_2` CHECK ((`deleted` = 0)),
   CONSTRAINT `ck_bty_guest_claim_receipt_3` CHECK ((`claim_revision` > 0))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='临客认领回执：临客认领到真实账号后的本地记录';
 
 CREATE TABLE `bty_arrival_challenge` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '物理自增主键，不对外',
@@ -342,7 +342,7 @@ CREATE TABLE `bty_arrival_challenge` (
   CONSTRAINT `ck_bty_arrival_challenge_2` CHECK ((`deleted` = 0)),
   CONSTRAINT `ck_bty_arrival_challenge_3` CHECK ((`expires_at` > `issued_at`)),
   CONSTRAINT `ck_bty_arrival_challenge_4` CHECK ((char_length(`code`) = 43))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='到店挑战码：店员发出、有时效的一次性到店凭证';
 
 -- 执行围栏（TDD-美业域迁移新库 B-6 同步）：取测试行业库执行美业补充脚本后的 SHOW CREATE TABLE（服务端规范化写法）；
 -- 它的两个触发器不进设计 DDL，见 deploy/ume/beauty-industry-cutover。
@@ -443,7 +443,7 @@ CREATE TABLE `bty_service_execution_fence` (
   CONSTRAINT `ck_bsef_state` CHECK ((`intent_state` in (_utf8mb4'FROZEN',_utf8mb4'TO_EXEC',_utf8mb4'PREP_SEEN',_utf8mb4'REJECTED',_utf8mb4'TO_SUSPEND'))),
   CONSTRAINT `ck_bsef_suspension` CHECK ((((`suspension_intent_revision` is null) and (`suspension_manual_epoch` is null) and (`suspension_observation_version` is null) and (`suspension_observed_revision` is null) and (`suspension_observed_hash` is null) and (`suspension_reason` is null) and (`suspension_proof_hash` is null) and (`intent_state` <> _utf8mb4'TO_SUSPEND')) or ((`suspension_intent_revision` is not null) and (`suspension_manual_epoch` is not null) and (`suspension_observation_version` is not null) and (`suspension_reason` is not null) and (`suspension_proof_hash` is not null) and (`suspension_intent_revision` > 0) and (`suspension_intent_revision` <= `source_fence_revision`) and (`suspension_manual_epoch` >= 0) and (`suspension_observation_version` >= 0) and ((`suspension_observed_revision` is null) or (`suspension_observed_revision` >= 0)) and ((`suspension_observed_hash` is null) or regexp_like(`suspension_observed_hash`,_utf8mb4'^[0-9a-f]{64}$')) and (`suspension_reason` in (_utf8mb4'SOURCE_SUSPENDED',_utf8mb4'SOURCE_REVISION_CONFLICT',_utf8mb4'SOURCE_IDENTITY_MISMATCH',_utf8mb4'SOURCE_QUANTITY_EXCEEDED',_utf8mb4'TASK_CHANGED',_utf8mb4'PERMANENT_UNIT_CONFLICT')) and regexp_like(`suspension_proof_hash`,_utf8mb4'^[0-9a-f]{64}$') and (`intent_state` = _utf8mb4'TO_SUSPEND')))),
   CONSTRAINT `ck_bsef_unit` CHECK (((`ordered_units` between 1 and 999) and (`unit_ordinal` between 1 and `ordered_units`) and (`quantity` = 1) and (`uom` = _utf8mb4'COUNT') and (`attempt_no` = 1)))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='Permanent beauty manual execution source fence';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='服务执行围栏：手工执行来源的永久围栏，不可改、不可删';
 
 -- 库存意向（TDD-美业域迁移新库 §2.6 第 11 项，B-6 同步）：同上，表原样取自美业私有迁移 V11 执行后的结构。
 CREATE TABLE `bty_service_execution_stock_intent` (
@@ -528,4 +528,4 @@ CREATE TABLE `bty_service_execution_stock_intent` (
   CONSTRAINT `ck_bsesi_route_hash` CHECK (((`route_hash` is null) or regexp_like(`route_hash`,_latin1'^[a-f0-9]{64}$'))),
   CONSTRAINT `ck_bsesi_route_no` CHECK (((`route_no` is null) or regexp_like(`route_no`,_latin1'^[a-f0-9]{64}$'))),
   CONSTRAINT `ck_bsesi_source_intent_hash` CHECK (regexp_like(`source_intent_hash`,_latin1'^[a-f0-9]{64}$'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='Permanent execution stock original and observation companion';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='服务执行库存意向：执行时的库存原始意向与观察，不可改、不可删';
