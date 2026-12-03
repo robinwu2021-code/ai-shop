@@ -97,7 +97,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
     private UsrAccount requireUser(String no) {
         var user = users.selectOne(Wrappers.<UsrAccount>lambdaQuery().eq(UsrAccount::getUserNo, no).last("LIMIT 1 FOR UPDATE"));
         if (user == null) throw BizException.of(ErrorCode.TOKEN_EXPIRED);
-        if ("BANNED".equals(user.getStatus())) throw BizException.of(ErrorCode.RISK_BLOCKED);
+        if (!user.usable()) throw BizException.of(ErrorCode.RISK_BLOCKED);
         return user;
     }
 

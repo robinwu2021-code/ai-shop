@@ -23,9 +23,6 @@ import java.util.Optional;
 @Component
 public class ConsumerIdentityLoader implements IdentityLoader<LoginUser> {
 
-    /** 可以登录的状态。其余（封禁、注销）一律当作「加载不到」。 */
-    private static final String NORMAL = "NORMAL";
-
     private final UserMappers.UserMapper users;
 
     public ConsumerIdentityLoader(UserMappers.UserMapper users) {
@@ -37,7 +34,7 @@ public class ConsumerIdentityLoader implements IdentityLoader<LoginUser> {
         UsrAccount user = users.selectOne(Wrappers.<UsrAccount>lambdaQuery()
                 .eq(UsrAccount::getUserNo, userNo)
                 .last("LIMIT 1"));
-        if (user == null || !NORMAL.equals(user.getStatus())) {
+        if (user == null || !user.usable()) {
             // 账号不存在或不可用 → 调用方 401。
             // **不要返回一个空身份放行** —— 那是没有任何权限的幽灵身份在系统里游走：
             // 多数接口会把它挡住所以不报错，直到碰上一个只判「登录了没」的接口

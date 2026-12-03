@@ -48,9 +48,17 @@ class IdentityLoaderTest {
     }
 
     @Test
-    @DisplayName("★ C 端：封禁的账号加载不到 —— 不必等会话过期")
+    @DisplayName("★ C 端：设计口径的 ACTIVE 与存量 NORMAL 同样是正常账号（#67）")
+    void consumerActiveIsNormal() {
+        assertEquals("U1", consumerLoader(account("U1", "小王", "ACTIVE")).load("U1").orElseThrow().userNo());
+    }
+
+    @Test
+    @DisplayName("★ C 端：封禁、停用、注销的账号加载不到 —— 不必等会话过期")
     void consumerBanned() {
-        assertTrue(consumerLoader(account("U1", "小王", "BANNED")).load("U1").isEmpty());
+        for (String status : List.of("BANNED", "DISABLED", "DEREGISTERED", "CLOSED", "RISK_LIMITED")) {
+            assertTrue(consumerLoader(account("U1", "小王", status)).load("U1").isEmpty(), status);
+        }
     }
 
     @Test

@@ -77,8 +77,19 @@ public class UsrAccount extends BaseEntity {
     /** 常去店（进店归因，C-ST-09/10）。 */
     private String entityNo;
 
-    /** NORMAL / RISK_LIMITED / BANNED */
+    /**
+     * 账号状态。设计口径（n_platform DDL）是 ACTIVE 正常 / DISABLED 停用 / CLOSED 已注销；
+     * 存量数据与现有写入是 NORMAL 正常 / BANNED 封禁 / DEREGISTERED 已注销（另有 RISK_LIMITED）。
+     * 「账号能不能用」只问 {@link #usable()}，别处不要再比字符串。
+     */
     private String status;
+
+    /** 正常可用的状态：设计值 ACTIVE 与存量值 NORMAL。登录准入与会话现读共用这一条，其余一律不可用。 */
+    public static final java.util.Set<String> USABLE_STATUSES = java.util.Set.of("ACTIVE", "NORMAL");
+
+    public boolean usable() {
+        return USABLE_STATUSES.contains(status);
+    }
 
     /**
      * 经营地区（V629，TDD-注册地区与三步建店）：<b>只在建号时写一次</b>，之后建店、方案都按它走。

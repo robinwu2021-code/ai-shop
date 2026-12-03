@@ -371,7 +371,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private void requireUsable(UsrAccount account) {
-        if ("BANNED".equals(account.getStatus())) throw BizException.of(ErrorCode.RISK_BLOCKED);
+        if (!account.usable()) throw BizException.of(ErrorCode.RISK_BLOCKED);
     }
 
     @Override
@@ -394,9 +394,7 @@ public class AuthServiceImpl implements AuthService {
             user = GRANT_PASSWORD.equals(cmd.grantType()) ? loginByPassword(cmd) : findOrCreate(credentials, cmd);
         }
 
-        if ("BANNED".equals(user.getStatus())) {
-            throw BizException.of(ErrorCode.RISK_BLOCKED);
-        }
+        requireUsable(user);
 
         /*
          * 平台人档（P0）：登录成功之后把账号绑到「这个自然人」上。
@@ -437,7 +435,7 @@ public class AuthServiceImpl implements AuthService {
             throw BizException.of(ErrorCode.WX_PHONE_UNAVAILABLE);
         }
         UsrAccount current = userMapper.lockByUserNo(currentNo);
-        if (current == null || "BANNED".equals(current.getStatus())) {
+        if (current == null || !current.usable()) {
             throw BizException.of(ErrorCode.RISK_BLOCKED);
         }
         Credential phoneCredential = new Credential(IdentityType.PHONE, phone, "MP");
@@ -458,7 +456,7 @@ public class AuthServiceImpl implements AuthService {
             user = createAccount(new LoginCommand(GRANT_WX_MINI, null, null,
                     req.merchantNo(), null, req.agreed()));
         }
-        if (user == null || "BANNED".equals(user.getStatus())) {
+        if (user == null || !user.usable()) {
             throw BizException.of(ErrorCode.RISK_BLOCKED);
         }
         registerNewCredentials(user, List.of(phoneCredential));
