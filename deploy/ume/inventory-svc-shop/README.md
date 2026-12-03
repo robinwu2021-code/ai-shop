@@ -3,7 +3,7 @@
 2026-12-03 用户决定：shop-app 的进销存只经独立服务 `inventory-svc`，服务补齐前缺口功能下线（返回「本形态不可用」）。
 本目录只管服务端：部署、开户、缺口清单。shop-app 侧的远程适配器由商品订单域会话做。
 
-状态：**2026-12-03 用户选方案甲（新建空库 `n_inventory_svc`）；第 1–4 步已在 ume 执行完毕，第 5 步（备份）待用户执行。**
+状态：**2026-12-03 用户选方案甲（新建空库 `n_inventory_svc`）；第 1–4、6 步已在 ume 执行完毕；第 5 步（备份）用户决定不执行。**
 
 ## 执行记录（2026-12-03，UTC 10:38–10:43）
 
@@ -16,7 +16,7 @@
 - 第 3 步：SHOP 系统凭证（capabilities `RESERVATION`）写在 .81 `/data0/app/inventory-shop/shop-client.env`（root 600）。
 - 第 4 步：14 个业主，均为 SHOP / SVC、已装档案：`n_base.mch_entity` 里 12 个 ACTIVE 商家，加上旧库已有业主的 `M261119TS0PN0XBK9`、`MUME88600253990002308`（`MUME02380159443150569472` 已在 ACTIVE 内）。
 - 冒烟：在 .81 上用该凭证加 `X-Inventory-Owner-Ref` 读商品，返回 200（空账）；换错密钥返回 401。
-- 第 5 步 `04-backup-cron-db61.sh`：会话装 cron 被权限拦下，待用户执行。
+- 第 5 步 `04-backup-cron-db61.sh`：2026-12-03 用户决定不跑，`n_inventory_svc` 不设每日备份；脚本留作需要时用。
 - 第 6 步 Nacos（UTC 11:38，用户批准）：`05-nacos-81.sh`，程序包 SHA-256 `cdb18218d2235d22ddc6111e68b6c0d223c8fdccd7f82aedf4000884b54e41c2`（`0a465dccb`）。
   监听 `0.0.0.0`（回环与内网都通，.81 无公网网卡），登记 `inventory-shop-ume81@DEFAULT_GROUP` → `192.168.3.81:8086`，
   Nacos 账号复制自同机 shop-app；`/nacos/v3/client/ns/instance/list` 查到健康临时实例。
