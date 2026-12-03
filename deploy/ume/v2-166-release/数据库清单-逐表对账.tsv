@@ -65,7 +65,7 @@ cmt_community	非设计·代码在用·仅旧库			0	是	shop-core	保留	cmt_co
 cmt_community_apply	非设计·代码在用·仅旧库			0	是	shop-core	退役	由独立的审核与工单服务承担（通过后由它编排建小区），本库不建表
 cmt_period	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	0				
 cmt_pickup_point	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0	是	shop-core	保留	cmt_pickup_point
-cnt_content	设计表·代码未用	n_member	n_member	0				
+cnt_content	设计表·代码未用	n_member	n_member	0			改归属	待迁出：内容社区域（目标库待确认）
 cnt_material	非设计·代码在用·仅旧库			0	是	shop-core	并入	cnt_content
 cnt_post	非设计·代码在用·仅旧库			0	是	shop-core	改归属	cnt_content
 cnt_question	非设计·代码在用·仅旧库			0	是	shop-core	并入	cnt_content
@@ -73,7 +73,7 @@ cnt_ranking	非设计·代码在用·仅旧库			0	是	shop-core	并入	prd_topi
 commerce_event_inbox	非设计·代码在用·新库有		n_platform	58	是	commerce	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）
 commerce_expiry_notice	非设计·代码在用·仅旧库			0	是	commerce	并入	notify_message + notify_delivery（向一个人发一条，不是批量推送）
 commerce_outbox	非设计·代码在用·新库有		n_platform	91	是	commerce	并入	基础能力库的公共事件（基础能力库的公共事件（sys_outbox 等） 等）
-ent_code_token	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_code_token
+ent_code_token	设计表·代码在用	n_member	n_member	0	是	pay	改缓存	一次性核销码放缓存，核销事实在 ent_usage（TDD R6）
 ent_grant	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_grant
 ent_instance	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_instance
 ent_issue_batch	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_issue_batch
@@ -96,7 +96,7 @@ ent_template	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_temp
 ent_template_scope	设计表·代码未用	n_member	n_member	0			并入	pmt_activity_scope（承接卡券模板版本范围）
 ent_template_version	非设计·代码在用·仅旧库			0	是	pay	并入	ent_template（每行就是一版，带版本号、状态、生效起止）
 ent_usage	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_usage
-ent_use_allocation	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_use_allocation
+ent_use_allocation	设计表·代码在用	n_member	n_member	0	是	pay	并入	ent_use_intent（与意图同生命周期，2026-12-03 收敛）
 ent_use_intent	设计表·代码在用	n_member	n_member	0	是	pay	保留	ent_use_intent
 ent_use_proposal	非设计·代码在用·仅旧库			0	是	pay	并入	ent_use_intent
 ent_use_reversal	非设计·代码在用·仅旧库			0	是	pay	保留	ent_use_reversal
@@ -362,24 +362,24 @@ mall_sku	设计表·代码在用	n_mall	n_platform/n_mall	28	是	commerce,shop-m
 mall_sku_component	设计表·代码在用	n_mall	n_platform/n_mall	38	是	commerce,shop-merchant	保留	mall_sku_component
 mall_sku_version	设计表·代码在用	n_mall	n_platform/n_mall	30	是	commerce,shop-merchant	保留	mall_sku_version
 mbr_brand_audience_snapshot	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mbr_brand_audience_snapshot
-mbr_customer_profile	设计表·代码未用	n_member	n_member	0			新建	mbr_customer_profile
+mbr_customer_profile	设计表·代码未用	n_member	n_member	0			改归属	待迁出：美业行业库（目标库待确认）
 mbr_favorite	设计表·代码在用	n_member	n_member	0		shop-core		
-mbr_guest_registration	设计表·代码在用	n_member	n_member	13	是	shop-core	保留	mbr_guest_registration
+mbr_guest_registration	设计表·代码在用	n_member	n_member	13	是	shop-core	并入	平台人档 + mbr_member LEAD（2026-12-03 收敛）
 mbr_identity_ticket	非设计·代码在用·仅旧库			0	是	shop-core	并入	平台基础库 auth_ticket
 mbr_level_rule	设计表·代码在用	n_member	n_member	0	是	shop-core	新建	mbr_level_rule
 mbr_member	设计表·代码在用	n_member	n_member	5	是	shop-core,shop-gateway	保留	mbr_member
 mbr_member_source	设计表·代码在用	n_member	n_member	4	是	shop-core,shop-gateway	保留	mbr_member_source
 mbr_member_tag	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mbr_member_tag
-mbr_organization	设计表·代码未用	n_member	n_member	0				
+mbr_organization	设计表·代码未用	n_member	n_member	0			改归属	待迁出：餐饮行业库或交易库（目标库待确认）
 mbr_reach_log	非设计·代码在用·仅旧库			0	是	shop-core	保留	mbr_reach_log
-mbr_reach_recipient	非设计·代码在用·仅旧库			0	是	shop-core	保留	mbr_reach_recipient
+mbr_reach_recipient	非设计·代码在用·仅旧库			0	是	shop-core	并入	mbr_reach_log（触达明细，2026-12-03 收敛）
 mbr_reach_task	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mbr_reach_task
 mbr_scope_legacy_link	非设计·代码在用·仅旧库			0	是	shop-core	退役	过渡
 mbr_scope_member	非设计·代码在用·仅旧库			0	是	shop-core	并入	mbr_member（带范围）
 mbr_segment	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mbr_segment
 mbr_setting	非设计·代码在用·仅旧库			0	是	shop-core	保留	mbr_setting
 mbr_store_profile	设计表·代码在用	n_member	n_member	3	是	shop-core,shop-gateway	保留	mbr_store_profile
-mbr_store_view	设计表·代码未用	n_member	n_member	0				
+mbr_store_view	设计表·代码未用	n_member	n_member	0			取消	2026-12-03 收敛：浏览不进归因
 mbr_tag	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mbr_tag
 mbr_tag_merge_log	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
 mch_account	设计表·代码在用	n_platform	n_platform	781	是	shop-gateway,shop-merchant	保留	mch_account
@@ -464,7 +464,7 @@ mch_trusted_device	设计表·代码未用	n_platform	n_platform	0
 mch_violation	非设计·代码在用·仅旧库			0	是	shop-merchant	并入	risk_event
 mkt_attribution	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mkt_attribution
 mkt_attribution_log	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
-mkt_attribution_rule	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mkt_attribution_rule
+mkt_attribution_rule	设计表·代码在用	n_member	n_member	0	是	shop-core	并入	配置（版本与生效期，待 TDD R1 确认，不成立则保留）
 mkt_campaign	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	pmt_activity（作为活动类型）
 mkt_content_slot	非设计·代码在用·仅旧库			0	是	shop-core	并入	门店交易库 prd_topic
 mkt_counter_campaign_fence	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库的公共发号（sys_sequence）
@@ -478,7 +478,7 @@ mkt_quote	非设计·代码在用·仅旧库			0	是	shop-core	改归属	mkt_quo
 mkt_quote_revision	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
 mkt_request	非设计·代码在用·仅旧库			0	是	shop-core	改归属	mkt_request
 mkt_request_interest	非设计·代码在用·仅旧库			0	是	shop-core	改归属	mkt_request_interest
-mkt_store_visit	非设计·代码在用·仅旧库			0	是	shop-core	并入	mbr_store_view（到店记录，归因也读它）
+mkt_store_visit	非设计·代码在用·仅旧库			0	是	shop-core	待确认	待确认：mbr_store_view 已取消，旧表去向待定（TDD-会员营销库收敛 R4），定前不得下线
 mkt_user_coupon	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	兼容期保留	ent_instance
 msg_faq	非设计·代码在用·仅旧库			0	是	shop-core	保留	msg_faq
 notify_channel	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	notify_channel
@@ -729,7 +729,7 @@ pmt_brand_activity_owner	非设计·代码在用·仅旧库			0	是	shop-core	�
 pmt_brand_cost_fact	非设计·代码在用·仅旧库			0	是	shop-core	并入	支付库 stl_settlement_line
 pmt_brand_cost_rule	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	pmt_brand_cost_rule
 pmt_brand_cost_snapshot	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	并入	pmt_brand_cost_rule（规则版本）
-pmt_brand_cost_source	设计表·代码在用	n_member	n_member	0	是	shop-core,shop-gateway	保留	pmt_brand_cost_source
+pmt_brand_cost_source	设计表·代码在用	n_member	n_member	0	是	shop-core,shop-gateway	保留	pmt_brand_cost_source（2026-12-03 复核保留）
 pmt_brand_cost_statement	非设计·代码在用·仅旧库			0	是	shop-core	并入	支付库 stl_settlement
 pmt_brand_coupon_command	非设计·代码在用·仅旧库			0	是	shop-core	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
 pmt_brand_coupon_source	非设计·代码在用·仅旧库			0	是	shop-core	并入	ent_template
@@ -750,10 +750,10 @@ pmt_migration_return	非设计·代码在用·仅旧库			0	是	shop-core,shop-g
 pmt_migration_source	非设计·代码在用·仅旧库			0	是	shop-core,shop-gateway	退役	券迁入卡券的过渡表，迁完退役
 pmt_pay_coupon_projection	非设计·代码在用·仅旧库			0	是	shop-core	退役	券迁入卡券的过渡表，迁完退役
 pmt_period	非设计·代码在用·仅旧库			0	是	shop-core	改归属	cmt_period
-pmt_preset_template	设计表·代码在用	n_member	n_member	1	是	shop-core	保留	pmt_preset_template
+pmt_preset_template	设计表·代码在用	n_member	n_member	1	是	shop-core	改种子数据	随版本发布的种子数据（待 TDD R3 确认）
 pmt_quota	设计表·代码在用	n_member	n_member	0	是	shop-core		
 pmt_recharge_intent	非设计·代码在用·仅旧库			0	是	shop-core	待确认	待确认：保留营销侧真实充值意图、档位与许可快照、请求幂等及结果回写，按充值号关联 sv_recharge
-pmt_recharge_tier	非设计·代码在用·仅旧库			0	是	shop-core	待确认	待确认：活动版本下的精确充值档位，可映射版本化储值额度定义；保留活动、金额唯一约束和可用范围快照
+pmt_recharge_tier	非设计·代码在用·仅旧库			0	是	shop-core	并入	ent_template版本行；范围放 pmt_activity_scope
 pmt_reservation	设计表·代码在用	n_member	n_member	0	是	shop-core		
 pmt_sv_approval	非设计·代码在用·仅旧库			0	是	shop-core	待确认	待确认：储值活动审批证据由业务申请关联通用审批或审核与工单服务
 pmt_sv_release_link	非设计·代码在用·仅旧库			0	是	shop-core	待确认	待确认：储值活动发布结果与支付侧发布号映射归充值活动发布流程
@@ -791,8 +791,8 @@ prd_store_catalog	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	0	是	
 prd_store_category	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	9		shop-core,shop-merchant		
 prd_store_sku	设计表·代码在用	n_trade	n_trade_v2/n_trade_full	12		shop-core		
 prd_store_stock_sync	非设计·代码在用·仅旧库			0	是	shop-core	退役	两套库存间的同步 / 对齐 / 占用；shop 只留 prd_store_stock、prd_stock_lock
-prd_topic	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	prd_topic
-prd_topic_goods	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	prd_topic_goods
+prd_topic	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	待迁出：门店交易库（目标库待确认）
+prd_topic_goods	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	待迁出：门店交易库（目标库待确认）
 prn_action_log	非设计·代码在用·仅旧库			0	是	shop-core	并入	基础能力库统一审计
 prn_agent	非设计·代码在用·仅旧库			0	是	shop-core	并入	mch_store_device
 prn_attempt	设计表·代码在用	n_service	n_service	0	是	shop-core	保留	prn_attempt
@@ -896,9 +896,9 @@ rsv_schedule_rule	设计表·代码未用	n_trade	n_trade_v2/n_trade_full	3
 rtl_channel_selection	非设计·代码在用·仅旧库			0	是	shop-retail-commerce	并入	cim_catalog_scope（同步范围：含来源、策略与选品）
 rtl_channel_selection_command	非设计·代码在用·仅旧库			0	是	shop-retail-commerce	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
 rtl_channel_selection_draft	非设计·代码在用·仅旧库			0	是	shop-retail-commerce	并入	cim_catalog_scope
-rvw_appeal	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	rvw_appeal
-rvw_review	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	rvw_review
-rvw_review_like	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	rvw_review_like
+rvw_appeal	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	待迁出：商品与评价所在域（目标库待确认）
+rvw_review	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	待迁出：商品与评价所在域（目标库待确认）
+rvw_review_like	设计表·代码在用	n_member	n_member	0	是	shop-core	改归属	待迁出：商品与评价所在域（目标库待确认）
 sec_access_log	设计表·代码在用	n_secret	n_secret	2	是	secret	改归属	sec_access_log
 sec_key	设计表·代码在用	n_secret	n_secret	1147	是	secret	改归属	sec_key
 sec_key_event	设计表·代码在用	n_secret	n_secret	4624	是	secret	改归属	sec_key_event

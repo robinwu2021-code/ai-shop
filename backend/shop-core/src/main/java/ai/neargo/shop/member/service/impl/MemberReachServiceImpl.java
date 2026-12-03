@@ -160,9 +160,6 @@ public class MemberReachServiceImpl implements MemberReachService {
         t.setSkippedCount(skipped);
         t.setSkipDetail(skipDetail.isEmpty() ? null : skipDetail.stream()
                 .map(x -> x.reason() + ":" + x.count()).collect(Collectors.joining(",")));
-        t.setOpenedCount(0);
-        t.setOrderedCount(0);
-        t.setOrderedAmountMinor(0L);
         t.setSentAt(now);
         t.setStatsUntil(now + attribution.windowMillis());
         t.setOperatorNo(operatorNo);
@@ -186,12 +183,31 @@ public class MemberReachServiceImpl implements MemberReachService {
 
     @Override
     public List<ReachTaskVO> tasks(String entityNo, long page, long size) {
-        return taskMapper.selectPage(new Page<>(Math.max(page, 1), size <= 0 ? 20 : Math.min(size, 100)),
+        List<MbrReachTask> rows = taskMapper.selectPage(new Page<>(Math.max(page, 1), size <= 0 ? 20 : Math.min(size, 100)),
                         Wrappers.<MbrReachTask>lambdaQuery()
                                 .eq(MbrReachTask::getEntityNo, entityNo)
                                 .last("ORDER BY COALESCE(scheduled_at, sent_at) DESC, id DESC"))
-                .getRecords().stream()
-                .map(t -> vo(t, List.of(), Math.max(nz(t.getSentCount()) - nz(t.getOpenedCount()), 0))).toList();
+                .getRecords();
+        Map<String, Stat> stats = stats(rows.stream().map(MbrReachTask::getTaskNo).toList());
+        return rows.stream().map(t -> {
+            Stat s = stats.getOrDefault(t.getTaskNo(), Stat.NONE);
+            return vo(t, s, List.of(), Math.max(nz(t.getSentCount()) - s.opened(), 0));
+        }).toList();
+    }
+
+    /** 效果现算：进店、下单、成交额都来自发送记录，批次头不存汇总 */
+    private record Stat(int opened, int ordered, long amount) {
+        static final Stat NONE = new Stat(0, 0, 0);
+    }
+
+    private Map<String, Stat> stats(List<String> taskNos) {
+        if (taskNos.isEmpty()) {
+            return Map.of();
+        }
+        return reachMapper.taskStats(taskNos).stream().collect(Collectors.toMap(
+                m -> (String) m.get("taskNo"),
+                m -> new Stat(((Number) m.get("opened")).intValue(), ((Number) m.get("ordered")).intValue(),
+                        ((Number) m.get("amount")).longValue())));
     }
 
     @Override
@@ -229,19 +245,19 @@ public class MemberReachServiceImpl implements MemberReachService {
         long notOpened = reachMapper.selectCount(Wrappers.<MbrReachLog>lambdaQuery()
                 .eq(MbrReachLog::getEntityNo, entityNo)
                 .eq(MbrReachLog::getTaskNo, taskNo)
+                .eq(MbrReachLog::getOutcome, "SENT")
                 .isNull(MbrReachLog::getOpenedAt));
-        return Optional.of(vo(t, ordered, (int) notOpened));
+        return Optional.of(vo(t, stats(List.of(taskNo)).getOrDefault(taskNo, Stat.NONE), ordered, (int) notOpened));
     }
 
-    private static ReachTaskVO vo(MbrReachTask t, List<OrderedMember> ordered, int notOpened) {
+    private static ReachTaskVO vo(MbrReachTask t, Stat stat, List<OrderedMember> ordered, int notOpened) {
         int sent = nz(t.getSentCount());
-        int opened = nz(t.getOpenedCount());
+        int opened = stat.opened();
         return new ReachTaskVO(t.getTaskNo(), t.getScene(), t.getTitle(), t.getBody(), t.getAudienceDesc(),
                 t.getSentAt(), t.getStatsUntil(), "SENT".equals(t.getDeliveryStatus()) && System.currentTimeMillis() > t.getStatsUntil(),
                 nz(t.getMatchedCount()), sent, nz(t.getPushedCount()), nz(t.getSkippedCount()),
                 parseSkips(t.getSkipDetail()),
-                opened, nz(t.getOrderedCount()),
-                t.getOrderedAmountMinor() == null ? 0 : t.getOrderedAmountMinor(),
+                opened, stat.ordered(), stat.amount(),
                 ordered, notOpened, t.getDeliveryStatus(), t.getScheduledAt(), t.getScheduleZone());
     }
 

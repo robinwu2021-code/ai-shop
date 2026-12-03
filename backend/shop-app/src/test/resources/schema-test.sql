@@ -3995,14 +3995,15 @@ CREATE TABLE IF NOT EXISTS pmt_activity_goods
 CREATE TABLE IF NOT EXISTS mbr_reach_log
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    reach_no VARCHAR(64) NOT NULL,
+    reach_no VARCHAR(64) DEFAULT NULL,
     entity_no VARCHAR(64) NOT NULL,
     member_no VARCHAR(64) NOT NULL,
     segment_no VARCHAR(64) DEFAULT NULL,
     task_no VARCHAR(64) DEFAULT NULL,
     channel VARCHAR(16) NOT NULL DEFAULT 'PUSH',
     scene VARCHAR(24) NOT NULL,
-    sent_at BIGINT(20) NOT NULL,
+    sent_at BIGINT(20) DEFAULT NULL,
+    outcome VARCHAR(24) NOT NULL DEFAULT 'SENT',
     opened_at BIGINT(20) DEFAULT NULL,
     ordered_at BIGINT(20) DEFAULT NULL,
     tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',

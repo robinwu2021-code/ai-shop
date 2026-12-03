@@ -525,6 +525,7 @@ public class MemberServiceImpl implements MemberService {
             List<String> nos = reachLogMapper.selectList(Wrappers.<MbrReachLog>lambdaQuery()
                             .eq(MbrReachLog::getEntityNo, entityNo)
                             .eq(MbrReachLog::getTaskNo, q.reachTaskNo())
+                            .eq(MbrReachLog::getOutcome, "SENT")
                             .isNotNull(MemberQuery.REACH_ORDERED.equals(outcome), MbrReachLog::getOrderedAt)
                             .isNotNull(MemberQuery.REACH_OPENED.equals(outcome), MbrReachLog::getOpenedAt)
                             .isNull(MemberQuery.REACH_NOT_OPENED.equals(outcome), MbrReachLog::getOpenedAt))
@@ -703,6 +704,7 @@ public class MemberServiceImpl implements MemberService {
         MbrReachLog last = reachLogMapper.selectOne(Wrappers.<MbrReachLog>lambdaQuery()
                 .eq(MbrReachLog::getEntityNo, entityNo)
                 .eq(MbrReachLog::getMemberNo, memberNo)
+                .isNotNull(MbrReachLog::getSentAt)
                 .orderByDesc(MbrReachLog::getSentAt)
                 .last("limit 1"));
         return Optional.of(new MemberDetailVO(vo(m), stores, sources,

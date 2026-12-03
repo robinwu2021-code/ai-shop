@@ -102,11 +102,14 @@ class MemberReachFlowTest {
         assertThat(result.matched()).isEqualTo(2);
         assertThat(result.sent()).isOne();
         assertThat(result.skips()).containsExactly(new MemberReachService.ReachPlan.Skip("OPT_OUT", 1));
-        assertThat(db.queryForObject("SELECT outcome FROM mbr_reach_recipient WHERE task_no=? AND member_no=?",
+        assertThat(db.queryForObject("SELECT outcome FROM mbr_reach_log WHERE task_no=? AND member_no=?",
                 String.class, no, optOut)).isEqualTo("OPT_OUT");
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_recipient r JOIN notify_message m "
-                + "ON m.dedup_key=r.reach_no WHERE r.task_no=? AND r.member_no=?", Integer.class, no, joined)).isOne();
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_recipient WHERE task_no=?",
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_log r JOIN notify_message m "
+                + "ON m.dedup_key=r.reach_no WHERE r.task_no=? AND r.member_no=? AND r.outcome='SENT' "
+                + "AND r.sent_at IS NOT NULL", Integer.class, no, joined)).isOne();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_log WHERE task_no=? AND sent_at IS NULL "
+                + "AND reach_no IS NULL", Integer.class, no)).as("跳过的人有行、没有发送时刻与触达号").isOne();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_log WHERE task_no=?",
                 Integer.class, cancelled)).isZero();
     }
 

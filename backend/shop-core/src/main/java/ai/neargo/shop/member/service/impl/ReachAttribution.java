@@ -5,7 +5,6 @@ import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper;
-import ai.neargo.shop.member.mapper.MemberMappers.ReachTaskMapper;
 import ai.neargo.shop.spi.platform.SettingPort;
 import ai.neargo.shop.spi.user.PersonPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -34,15 +33,13 @@ public class ReachAttribution {
     private static final long DAY = 24L * 3600_000;
 
     private final ReachLogMapper reachMapper;
-    private final ReachTaskMapper taskMapper;
     private final MemberMapper memberMapper;
     private final PersonPort personPort;
     private final SettingPort settingPort;
 
-    public ReachAttribution(ReachLogMapper reachMapper, ReachTaskMapper taskMapper,
+    public ReachAttribution(ReachLogMapper reachMapper,
                             MemberMapper memberMapper, PersonPort personPort, SettingPort settingPort) {
         this.reachMapper = reachMapper;
-        this.taskMapper = taskMapper;
         this.memberMapper = memberMapper;
         this.personPort = personPort;
         this.settingPort = settingPort;
@@ -71,14 +68,10 @@ public class ReachAttribution {
                 log.warn("[触达] 进店回写对不上本人 reachNo={} userNo={}", reachNo, userNo);
                 return false;
             }
-            int n = reachMapper.update(null, Wrappers.<MbrReachLog>lambdaUpdate()
+            return reachMapper.update(null, Wrappers.<MbrReachLog>lambdaUpdate()
                     .set(MbrReachLog::getOpenedAt, now)
                     .eq(MbrReachLog::getReachNo, reachNo)
-                    .isNull(MbrReachLog::getOpenedAt));
-            if (n == 1 && r.getTaskNo() != null) {
-                taskMapper.incOpened(r.getTaskNo());
-            }
-            return n == 1;
+                    .isNull(MbrReachLog::getOpenedAt)) == 1;
         }));
     }
 
@@ -105,9 +98,7 @@ public class ReachAttribution {
                 .set(MbrReachLog::getOrderedRef, orderNo)
                 .eq(MbrReachLog::getId, r.getId())
                 .isNull(MbrReachLog::getOrderedAt));
-        if (n == 1 && r.getTaskNo() != null) {
-            taskMapper.incOrdered(r.getTaskNo(), amountMinor);
-        }
+
     }
 
     /** 归因窗口（毫秒）。配错了按默认，不该变成「永远算」或「永远不算」 */

@@ -1,0 +1,206 @@
+# TDD-会员营销库收敛
+
+状态：草稿
+关联需求：[会员体系与活动联动](../requirements/会员体系与活动联动-需求.md)、[PRD-会员标签与定向营销](../requirements/PRD-会员标签与定向营销.md)、[PRD-营销-活动统一模型](../requirements/PRD-营销-活动统一模型.md)、[活动卡券储值-模块功能矩阵](../requirements/活动卡券储值-模块功能矩阵.md) U01–U30
+评审依据：[会员营销库表评审-按功能模块](design/数据库设计/会员营销库表评审-按功能模块-2026-12-03.md)（15 项决议，2026-12-03 逐项确认）
+创建：2026-12-03 · 最后更新：2026-12-03
+
+档位：2 · 依据：上述 PRD 与评审决议 · 产出：本 TDD；不可逆部分（八张表移出本库）的 ADR 待确认后另开
+
+## L1 定位
+
+会员营销库目标表由 56 张收敛为 41 张：合并重复的、取消没有功能支撑的、把不属于会员营销的八张移走。**只收敛设计，不改任何已发布的行为。** 动代码与迁移分到后续阶段，本文只定到哪里、先后怎么走、怎么验。
+
+## L2 结构
+
+| 模块 | 收敛前 | 收敛后 | 变化 |
+|---|---:|---:|---|
+| 会员 | 14 | 10 | 取消 `mbr_guest_registration`、`mbr_store_view`；移出 `mbr_customer_profile`、`mbr_organization` |
+| 活动 | 10 | 7 | `pmt_preset_template` 改种子数据；移出 `prd_topic`、`prd_topic_goods` |
+| 额度与预留 | 2 | 2 | 不变 |
+| 卡券 | 10 | 8 | `ent_use_allocation` 并入 `ent_use_intent`；`ent_code_token` 放缓存 |
+| 储值（发行方 + 账户入账） | 9 | 9 | 不变 |
+| 触达 | 3 | 2 | `mbr_reach_recipient` 并入 `mbr_reach_log` |
+| 归因 | 2 | 1 | `mkt_attribution_rule` 并入配置 |
+| 评价与内容 | 4 | 0 | 整体移出 |
+| 品牌成本分摊 | 2 | 2 | 不变（复核后保留 `pmt_brand_cost_source`） |
+| **合计** | **56** | **41** | −15 |
+
+## §0 对账一 · 需求 → 设计
+
+原 PRD 没有针对"表收敛"的 AC。按规范补临时 AC，来自评审决议。每条 AC 都要能写成一句断言。
+
+| AC | Given / When / Then | 落点 |
+|---|---|---|
+| AC1 | Given 一次预约触达任务，When 任务投递完成，Then 同一任务同一会员只有一行触达明细，含处理结果、跳过原因、投递号、发送、打开、下单；任务表上无打开数、下单数、下单金额列 | `mbr_reach_log`（吸收 `mbr_reach_recipient`），去掉 `mbr_reach_task` 三汇总列 |
+| AC2 | Given 活动发布、定向发券、触达三处都要圈人，When 圈选完成，Then 三处只存快照号，人群内容只在一处读取 | `mbr_brand_audience_snapshot` 为唯一存储；`pmt_activity_version`、`ent_issue_batch`、`mbr_reach_task` 改存 `snapshot_no` |
+| AC3 | Given 商家录入一个未注册手机号，When 保存，Then 建平台人档加 `status=LEAD` 的会员，不可触达；该号注册后自动转正；库内没有"访客登记"表 | 平台人档 + `mbr_member.status=LEAD` |
+| AC4 | Given 某主体选择按门店经营会员，When 打开会员列表，Then 读 `mbr_setting` 的会员范围；`mbr_setting` 与会员表同库读取 | `mbr_setting` 保留，不跨库 |
+| AC5 | Given 顾客浏览了某店但没有入会，When 查询归因，Then 不产生归因记录 | 取消 `mbr_store_view`；`mkt_attribution` 不增列 |
+| AC6 | Given 一张券预占后确认核销，When 查预占与使用记录，Then 预占的分摊（实例、次数、折扣、累计冲回量）在 `ent_use_intent` 上，预占被释放的操作不产生 `ent_usage`；一张卡券一条使用记录；无单独的核销分摊表 | `ent_use_intent` 吸收 `ent_use_allocation` 的实例号、周期、次数、折扣、累计冲回；`ent_usage` 不变 |
+| AC7 | Given 一笔品牌活动成本分摊，When 按行部分退多次，Then 每行成本基数、累计退款进度、重复提交检测都在 `pmt_brand_cost_source`，累计成本冲回不超过原基数；储值消费同样写使用记录 | `pmt_brand_cost_source` 保留 |
+| AC8 | Given 储值消费、整退，When 记账，Then 凭证、批次分录、借贷分录在同一事务里同库写入，不跨库 | `sv_voucher`、`sv_entry`、`sv_posting_line` 留在 n_member |
+| AC9 | Given 评价、内容、专题、美业档案、单位客户，When 查会员营销库表清单，Then 这八张不在其中；每张有明确的目标库 | 见 §2「移出八张的目标库」 |
+| AC10 | Given 券的订单行分摊，When 查使用记录，Then 使用记录只存对交易侧行分摊的引用；储值预占保留按批次的分行分摊 | `ent_usage` 去掉行快照；`sv_hold_allocation.items_allocation` 保留 |
+| AC11 | Given 一个储值充值档位，When 配置活动，Then 档位是一行 `ent_template` 版本，门店与余额使用范围写 `pmt_activity_scope`；无独立档位表 | `ent_template`、`pmt_activity_scope` |
+| AC12 | Given 生日礼券活动（AP006），When 圈选受众，Then 生日从平台人档读取，会员表不存生日 | 平台人档 |
+| AC13 | Given 归因的有效期天数与冲突策略，When 读取，Then 按版本与生效期取值，来自配置而非 `mkt_attribution_rule` 表 | 配置（见 §4 风险 R1） |
+| AC14 | Given 预置目录 40 + 6 项，When 运营查看活动模板，Then 内容来自随版本发布的种子数据，不在业务库建表 | 种子文件（见 §4 风险 R3） |
+| AC15 | Given 商品券核销码，When 顾客出示，Then 码放缓存、有短有效期，缓存丢失只需重新出示，已记录的核销不受影响 | 缓存；核销事实在 `ent_usage` |
+
+**孤立项**
+
+- 没落点的 AC：无。AC13 的"配置"落在哪张表、哪个库，依赖 §4 R1 的结论。
+- 挂不上 AC 的设计：§2「旧表去向调整」中 `mkt_store_visit` 的去向变更。原计划并入 `mbr_store_view`，AC5 取消该表后失去目标；见 §4 R4。
+
+## §1 现状与影响面
+
+### 设计层面（本阶段要改）
+
+| 文档 | 改什么 |
+|---|---|
+| [库/07-会员营销库.md](design/数据库设计/库/07-会员营销库.md) | 表数 56 → 41，分组一览、各节表、跨表说明 |
+| [字段/07-会员营销库.md](design/数据库设计/字段/07-会员营销库.md) | 删除被取消、被移出的表，补并入后的列 |
+| [01-清单.md](design/数据库设计/01-清单.md)、[03-表名对照.md](design/数据库设计/03-表名对照.md) | 库 07 表数、旧表去向、`pmt_topic` 系列的去向 |
+| `docs/technical/design/schema/ddl/07-n_member.sql` | 设计 DDL，按 41 张重排 |
+| `deploy/ume/v2-166-release/数据库清单-逐表对账.tsv` | 受影响旧表的处置栏 |
+| [会员营销重构任务清单](design/数据库设计/会员营销重构任务清单.md) | D1–D3 里的"56 张"口径改 41 |
+
+### 代码与迁移层面（后续阶段，只列影响面，不是本阶段改）
+
+| 受影响对象 | 引用情况（静态检索，仅作影响面） | 对应决议 |
+|---|---|---|
+| `mbr_reach_recipient` / `mbr_reach_log` | shop-core、shop-app；迁移 V716、V243、V341 | 触达合并 |
+| `mbr_guest_registration` | shop-core 3 处；迁移 V597、V602 | 并入人档 |
+| `ent_use_allocation` | pay 5 处；迁移 V489 | 并入 `ent_use_intent` |
+| `pmt_brand_cost_source` | shop-core、shop-gateway；迁移 V652 | 保留，不动 |
+| `mkt_attribution_rule` | shop-core；迁移 V121 | 并入配置 |
+| `pmt_preset_template` | shop-core 2 处；迁移 V483 | 改种子 |
+| `ent_code_token` | pay、shop-app；迁移 V493 | 放缓存 |
+| `rvw_*`、`prd_topic*` | 多模块；迁移 V1、V84、V155、V172、V347 | 移出 |
+| `mkt_store_visit`（旧表） | shop-core 5、shop-gateway 2、shop-app、shop-base；迁移 V290、V298、V300、V361 | 去向待定，见 R4 |
+| `mbr_store_view`、`cnt_content`、`mbr_customer_profile`、`mbr_organization` | 代码无引用 | 纯设计删除 |
+
+- **已发布且在跑的功能**：触达（V12、T07）、券核销、储值消费与整退。后续任何阶段动它们前，须先说影响范围。
+- **已应用的 Flyway 迁移是冻结的**：不得改已有脚本，只能新增。
+- **明确不受影响**：储值账户、批次、凭证、批次分录、预占（`sv_account`、`sv_lot`、`sv_recharge`、`sv_voucher`、`sv_entry`、`sv_hold_allocation`、`sv_posting_line`）、发行方两张表、活动主表与版本、额度与预留。
+
+## §2 方案
+
+### 契约变更
+
+- **库表（设计层）**：见 L2 与下表。迁移号在实现阶段按执行顺序分配，本文不预占。
+- 端点、权限码、i18n、配置项：本阶段不动。配置项仅 AC13 涉及，待 R1 结论。
+
+### 旧表去向调整
+
+评审改变了以下旧表的原处置，对账表要同步：
+
+| 旧表 | 原处置 | 新处置 |
+|---|---|---|
+| `mkt_store_visit` | 并入 `mbr_store_view` | **待定**（R4） |
+| `cnt_post`、`cnt_material`、`cnt_question` | 并入 `cnt_content` | 并入 `cnt_content`，但该表移出本库，随内容域落地 |
+| `pmt_recharge_tier` | 待确认 | 并入 `ent_template` 版本行 |
+| `pmt_brand_cost_fact`、`pmt_brand_cost_statement` | 并入支付库 `stl_settlement*` | 不变 |
+| `mkt_attribution_rule` 对应的现行表 | 保留 | 并入配置 |
+
+### 移出八张的目标库
+
+| 表 | 建议目标库 | 状态 |
+|---|---|---|
+| `rvw_review`、`rvw_review_like`、`rvw_appeal` | 商品与评价所在域（对账表已标「改归属」） | 待确认库名 |
+| `prd_topic`、`prd_topic_goods` | 门店交易库（对账表已标「改归属」） | 待确认 |
+| `cnt_content` | 内容社区域 | 待确认库名 |
+| `mbr_customer_profile` | 美业行业库 | 待确认 |
+| `mbr_organization` | 餐饮行业库或交易库 | 待确认 |
+
+另外，现场 `n_member` 里多出的 `ent_template_scope`、`pmt_topic`、`pmt_topic_goods` 三张，按本设计一并清理。
+
+### P2 实施计划（2026-12-03 核对现行实现后补）
+
+P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V652、V716）冻结不改，只新增迁移，并按「先扩展、代码切换、再收缩」分两步，收缩迁移在代码不再读写旧结构之后另发。
+
+**P2-a 触达明细合并（可开工）**
+
+- 迁移（扩展）：`mbr_reach_log` 的 `reach_no`、`sent_at` 改可空，新增 `outcome`（默认 `SENT`，现有行都是已发送）；把 `mbr_reach_recipient` 中 PENDING 与跳过的行补成明细行，已 SENT 的行回写 `outcome`。加 `task_no + member_no` 唯一键之前，先查现有数据有无重复：字段文档写了该唯一键，但 V243、V341 里并没有，只有 `task_no` 普通索引。
+- 迁移（收缩，代码切换后）：删 `mbr_reach_recipient`，删任务表 `opened_count`、`ordered_count`、`ordered_amount_minor`。
+- 代码：`ReachRecipientMapper` 改读写 `mbr_reach_log`；`ScheduledReachServiceImpl` 候选名单与续跑；`MemberMappers` 里两处汇总计数 UPDATE 删除；`MemberReachServiceImpl` 的任务视图改为按任务号统计明细。
+- 要核的点：频次闸按 `entity_no, member_no, scene, sent_at` 查最近发送，`sent_at` 为空的待处理与跳过行不得被算成「最近发过」。
+- 测试：`MemberReachFlowTest`、`ReachEffectFlowTest.sentOpenedOrderedCounts`，以及两份测试建表 SQL（`schema-test.sql`、`schema-mysql-test.sql`）。
+- 字段文档修正：已投递的结果值是 `SENT`（现行数据如此），此前草稿写成 `DELIVERED`，已改。
+
+**P2-b `ent_use_allocation` 并入 `ent_use_intent`（决议已改，R11 已决）**：预占写分摊的位置改为意图；迁移把 `ent_use_intent` 加实例号、周期、次数、币种、折扣、累计冲回列，回填自分摊表，代码切换后另发收缩迁移删表。涉及 pay 的 `EntitlementUseWriter`、`EntitlementReversalWriter`、`EntitlementQueryServiceImpl`、两个统计 Mapper、`EntReconciliationFactsMapper`、`EntUseAllocationMapper` 及测试建表。待 P2-a 完成后开工。
+
+**P2-c `pmt_brand_cost_source`：复核后保留（R12 已决），无动作。**
+
+### 实施顺序
+
+| 阶段 | 内容 | 依赖 |
+|---|---|---|
+| P0 | 更新 §1 列出的设计文档与设计 DDL，表数统一为 41，对账表同步 | 本 TDD 确认 |
+| P1 | 纯设计删除的四张：`mbr_store_view`、`cnt_content`、`mbr_customer_profile`、`mbr_organization`，无代码引用，随 P0 完成 | P0 |
+| P2 | 触达合并、`ent_use_allocation` 并入 `ent_use_intent`：各自新增迁移与代码，先扩展、切换、再收缩，每步可回退 | R2 |
+| P3 | 人群快照收口、`mbr_guest_registration` 并入人档 | 人档侧确认 |
+| P4 | 八张移出，配合目标库设计 | 目标库确认 + ADR |
+| P5 | 低优先级三项：归因规则、预置目录、核销码 | R1、R3 |
+
+每阶段单独验收，不跨阶段合并提交。
+
+## §3 选型
+
+| 方案 | 优点 | 缺点 | 结论 |
+|---|---|---|---|
+| A 一次收敛到 41 张 | 设计统一，对账表只改一次 | 动面大，需分阶段落地 | 采用设计一次到位，落地分阶段 |
+| B 先只做无风险的四张纯设计删除 | 零风险 | 剩余重复继续存在，口径仍不统一 | 作为 P1，不作为终点 |
+| C 保持 56 张，只在说明里标注重复 | 不动 | 重复事实继续散在多处，后人会再建一份 | ❌ 不采用 |
+
+不可逆部分（八张表离开本库，目标库归属）另开 ADR。
+
+## §4 风险与待决
+
+| # | 风险 | 影响 | 缓解 |
+|---|---|---|---|
+| R1 | AC13 并入配置与评审第 4 项理由矛盾：`sys_setting` 在 n_common、无主体维度、无版本与生效期 | 归因规则读取可能跨库，或丢版本语义 | 先确认配置侧能否支持版本与生效期、归因读取是否接受跨库；做不到则 `mkt_attribution_rule` 回退为保留（表数变 42） |
+| R2 | `ent_use_allocation` 并入的前提是一张卡券一条使用记录 | 如果存在一次核销同时用多张卡抵同一项，并入会丢信息 | 并入前用 U13、U16 场景逐条核对；有反例则回退 |
+| R3 | 预置目录改种子数据后，运营无法在线编辑这 46 项 | 目录变更要随版本发布 | 确认运营是否需要在线维护；需要则回退为保留 |
+| R4 | `mkt_store_visit` 现有 10 余处引用，取消 `mbr_store_view` 后没有承接 | 到店、浏览统计、归因相关读写失去落点 | 决议：浏览不进归因。需另定这批读写是退役还是迁到别处，**没定之前，不得下线 `mkt_store_visit`** |
+| R5 | 已核对：储值消费写 `ent_usage`（`asset_kind=STORED_VALUE`）；`pmt_brand_cost_source` 已保留，本项不再阻塞 | — | — |
+| R6 | 核销码放缓存后，缓存丢失 | 顾客需重出示 | 核销事实以 `ent_usage` 为准；码只做取证与防重放 |
+| R7 | 八张表的目标库尚未确认 | P4 无法开工 | 各域责任人确认库名后补 ADR |
+| R9 | 人群快照只留一套后，`mbr_reach_task.audience_json`、`pmt_activity_scope.rule_snapshot`、`ent_issue_batch.audience_snapshot` 已在字段文档改为只存快照号。预约任务到期要重新选人，条件的来源须明确 | 条件若不在快照里，到期重算无依据 | 到期重算读 `mbr_segment.rule_json`（人群条件）；快照冻结当次结果。P3 实现前确认 |
+| R10 | 设计 DDL 与字段文档在 14 张表上存在列级差异（DDL 来自 11-29 的现场结构，字段文档是目标设计），P0 未处理 | P4 前需决定以谁为准 | 列级对齐另排；表级集合已一致 |
+| R11 | 已决（2026-12-03）：`ent_use_allocation` 与意图同生命周期，改并入 `ent_use_intent`，不并入 `ent_usage` | — | AC6、字段文档、DDL 已同步 |
+| R12 | 已决（2026-12-03）：`pmt_brand_cost_source` 保留。现行实现用它冻结行成本基数、逐次退款进度和重复提交检测，来源键是订单而非使用记录 | 表数 41；R1 若回退则 42 | AC7、库/07、字段文档、DDL、对账表已同步 |
+| R8 | `n_member` 现场与设计 DDL 当前有 11 张表缺失 | 收敛与补表同时进行，易搞错基线 | 补建（见[审计](design/数据库设计/会员营销数据库审计-2026-12-03.md)）以本 TDD 收敛后的 40 张为准，不再按 56 张补 |
+
+## §5 对账三 · 实现 → 需求（测试）
+
+实现尚未开始。下表是计划的验证，**未跑**。每阶段完成时填输出。
+
+| AC | 计划验证 | 跑过 |
+|---|---|---|
+| AC1 | 触达明细：预约任务重试与中断续跑后，同任务同会员仅一行 | 未跑 |
+| AC2 | 三处只存快照号，快照内容读取单一来源 | 未跑 |
+| AC3 | 未注册手机号入会为 LEAD、不入受众；注册后转正 | 未跑 |
+| AC4 | 会员范围读取在 n_member 内完成 | 未跑 |
+| AC5 | 浏览不产生归因 | 未跑 |
+| AC6 | 一张券一条使用记录；部分退后累计冲回正确 | 未跑 |
+| AC7 | 成本分摊由使用记录与规则版本算出，储值消费有来源 | 未跑 |
+| AC8 | 储值整退写分录失败后账内无半笔 | 未跑 |
+| AC9 | 表清单对账：本库 41 张，八张不在 | 未跑 |
+| AC10–AC15 | 随各自阶段给出 | 未跑 |
+
+三张表清单（设计文档、设计 DDL、对账表）在 P0 完成时用一次脚本对账：三份表名集合必须一致，不一致即失败。
+
+## §6 对账二 · 设计 → 实现
+
+实现完成后填写（`git show --stat` 与 §2 对账）。
+
+## §7 确认与完成
+
+| 日期 | 事件 |
+|---|---|
+| 2026-12-03 | 评审决议 15 项确认；TDD 草稿 |
+| 2026-12-03 | 核对现行实现后调整两项：`ent_use_allocation` 改并入 `ent_use_intent`；`pmt_brand_cost_source` 保留。目标表 41 张，库/07、字段/07、清单、DDL、对账表同步 |
+| 2026-12-03 | P0 完成：库/07、字段/07、01-清单、03-表名对照、业务模块用表清单、设计 DDL、对账 TSV、重构任务清单已改为 40 张（当日复核后调为 41 张，见下一行）。表名集合在库/07、字段/07、清单、DDL 四处一致；DDL 新增 10 张按字段文档生成（只有主键）；移出的 8 张 DDL 另存 `07-n_member-待迁出.sql`。未改代码与迁移 |
+| 2026-12-03 | P2-a expand 完成：新增 `V729__reach_log_absorbs_recipient.sql`（`mbr_reach_log.reach_no`/`sent_at` 可空、加 `outcome`、加 `idx_mbr_reach_pending`、回填非 SENT 的逐人行）；预约触达改写 `mbr_reach_log`（`ReachRecipientMapper` 的 `sent`/`skip`）；批次头 `opened/ordered/amount` 改为按发送记录现算（`ReachLogMapper.taskStats`），不再累加；频次闸与最近触达查询加 `sent_at IS NOT NULL`，「没来的」与按任务筛人只数 `outcome='SENT'`。测试：`MemberReachFlowTest`、`ReachEffectFlowTest` 在本机 MySQL 19 项通过（H2 当前因他人未提交的 `schema-test-extra.sql` 重复约束报错，与本改动无关，未跑）。**未做**：`uk(task_no, member_no)`（需先查线上重复）；contract 迁移（删 `mbr_reach_recipient` 与 `mbr_reach_task` 三个汇总列）待部署后另起 |

@@ -109,21 +109,20 @@ public final class MemberMappers {
     /** 触达记录。频次闸与效果回看都读它 */
     public interface ReachLogMapper
             extends BaseMapper<ai.neargo.shop.member.entity.MbrReachLog> {
+
+        /** 一批任务的效果：进店人数、下单人数、成交额（分）。只数真正发出去的行 */
+        @org.apache.ibatis.annotations.Select("<script>SELECT task_no AS taskNo, COUNT(opened_at) AS opened, "
+                + "COUNT(ordered_at) AS ordered, COALESCE(SUM(ordered_amount_minor),0) AS amount "
+                + "FROM mbr_reach_log WHERE outcome='SENT' AND deleted=0 AND task_no IN "
+                + "<foreach collection='taskNos' item='n' open='(' separator=',' close=')'>#{n}</foreach> "
+                + "GROUP BY task_no</script>")
+        java.util.List<java.util.Map<String, Object>> taskStats(
+                @org.apache.ibatis.annotations.Param("taskNos") java.util.List<String> taskNos);
     }
 
-    /** 触达批次头。效果计数只走下面两条带条件的累加 */
+    /** 触达批次头。进店 / 下单数不落在头上，按发送记录现算 */
     public interface ReachTaskMapper
             extends BaseMapper<ai.neargo.shop.member.entity.MbrReachTask> {
-
-        @org.apache.ibatis.annotations.Update("UPDATE mbr_reach_task SET opened_count = opened_count + 1 "
-                + "WHERE task_no = #{taskNo} AND deleted = 0")
-        int incOpened(@org.apache.ibatis.annotations.Param("taskNo") String taskNo);
-
-        @org.apache.ibatis.annotations.Update("UPDATE mbr_reach_task SET ordered_count = ordered_count + 1, "
-                + "ordered_amount_minor = ordered_amount_minor + #{amount} "
-                + "WHERE task_no = #{taskNo} AND deleted = 0")
-        int incOrdered(@org.apache.ibatis.annotations.Param("taskNo") String taskNo,
-                       @org.apache.ibatis.annotations.Param("amount") long amountMinor);
     }
 
     public interface TagMergeLogMapper

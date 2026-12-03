@@ -232,6 +232,7 @@ public class AudienceResolver {
                 .eq(MbrReachLog::getEntityNo, entityNo)
                 .eq(MbrReachLog::getMemberNo, memberNo)
                 .eq(MbrReachLog::getScene, scene)
+                .isNotNull(MbrReachLog::getSentAt)
                 .orderByDesc(MbrReachLog::getSentAt)
                 .last("limit 1"));
         return last == null ? null : last.getSentAt();

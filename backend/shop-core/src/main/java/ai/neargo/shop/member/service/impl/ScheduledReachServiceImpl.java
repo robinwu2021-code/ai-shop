@@ -5,9 +5,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 import org.springframework.dao.DuplicateKeyException;
-import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.entity.MbrReachTask;
-import ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.ReachTaskMapper;
 import ai.neargo.shop.member.mapper.ReachRecipientMapper;
 import ai.neargo.shop.member.service.ScheduledReachService;
@@ -33,7 +31,6 @@ import java.util.stream.Collectors;
 public class ScheduledReachServiceImpl implements ScheduledReachService {
     private final ReachTaskMapper tasks;
     private final ReachRecipientMapper recipients;
-    private final ReachLogMapper logs;
     private final AudienceResolver resolver;
     private final ReachAttribution attribution;
     private final MerchantQueryPort merchants;
@@ -43,12 +40,11 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
     private final ObjectMapper json;
     private final TransactionTemplate tx;
 
-    public ScheduledReachServiceImpl(ReachTaskMapper tasks, ReachRecipientMapper recipients, ReachLogMapper logs,
+    public ScheduledReachServiceImpl(ReachTaskMapper tasks, ReachRecipientMapper recipients,
             AudienceResolver resolver, ReachAttribution attribution, MerchantQueryPort merchants, MarketPort markets,
             UserInboxPort inbox, UserPushPort push, ObjectMapper json, PlatformTransactionManager manager) {
         this.tasks = tasks;
         this.recipients = recipients;
-        this.logs = logs;
         this.resolver = resolver;
         this.attribution = attribution;
         this.merchants = merchants;
@@ -152,7 +148,7 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
         var items = Arrays.asList(json.readValue(t.getAudienceJson(), AudienceItem[].class));
         var members = List.copyOf(resolver.scheduledCandidates(t.getEntityNo(), items));
         for (int i = 0; i < members.size(); i += 500) {
-            recipients.insertCandidates(no, members.subList(i, Math.min(i + 500, members.size())));
+            recipients.insertCandidates(t.getEntityNo(), no, t.getScene(), members.subList(i, Math.min(i + 500, members.size())));
         }
         long now = System.currentTimeMillis();
         t.setSentAt(now);
@@ -178,15 +174,7 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
             link = MemberReachServiceImpl.STORE_LINK.formatted(t.getEntityNo(), reachNo);
             if (inbox.deliverMarketing(candidate.userNo(), t.getTitle(), t.getBody(), link, reachNo)) {
                 hasDevice = push.withDevice(List.of(candidate.userNo())).contains(candidate.userNo());
-                MbrReachLog row = new MbrReachLog();
-                row.setEntityNo(t.getEntityNo());
-                row.setTaskNo(no);
-                row.setReachNo(reachNo);
-                row.setMemberNo(member);
-                row.setScene(t.getScene());
-                row.setChannel(hasDevice ? "PUSH" : "INBOX");
-                row.setSentAt(System.currentTimeMillis());
-                logs.insert(row);
+                recipients.sent(no, member, reachNo, hasDevice ? "PUSH" : "INBOX", System.currentTimeMillis());
             } else {
                 skip = "INBOX_REJECTED";
             }
@@ -200,7 +188,7 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
             counts.merge(skip, 1, Integer::sum);
             t.setSkipDetail(counts.entrySet().stream().map(e -> e.getKey() + ":" + e.getValue()).collect(Collectors.joining(",")));
         }
-        recipients.finish(no, member, skip == null ? "SENT" : skip, skip == null ? reachNo : null);
+        if (skip != null) recipients.skip(no, member, skip);
         if (t.getSentCount() + t.getSkippedCount() == t.getMatchedCount()) t.setDeliveryStatus("SENT");
         tasks.updateById(t);
         return new Delivery(hasDevice ? candidate.userNo() : null, t.getTitle(), t.getBody(), link);

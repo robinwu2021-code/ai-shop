@@ -23,6 +23,7 @@ public class MbrReachLog extends BaseEntity {
     /** 发券通知 */
     public static final String SCENE_COUPON = "COUPON";
 
+    /** 触达号。只有真正发出去的行才有 */
     private String reachNo;
     private String entityNo;
     private String memberNo;
@@ -30,7 +31,10 @@ public class MbrReachLog extends BaseEntity {
     private String taskNo;
     private String channel;
     private String scene;
+    /** 发送时刻。待发 / 跳过的行为空，频次闸与归因只看有值的 */
     private Long sentAt;
+    /** SENT 已发 / PENDING 待发 / 其余为跳过原因 */
+    private String outcome;
     private Long openedAt;
     /**
      * 收到后 7 天内下过单没有。<b>效果只认这个</b> ——
