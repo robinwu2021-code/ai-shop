@@ -210,3 +210,11 @@
 - 执行前只读复核（06:18:01Z）：`n_trade_full` 无在跑会话；69 张表；目标 6 列均不存在；四张表都是 0 行；`AFTER` 锚点列（`deleted`、`paid_at`、`left_at`、`id`、`finished_at`）均在。
 - 备份：`.61:~/backup/v2-166-release-20261201T061812Z/`——四张表执行前结构（`mysqldump --no-data`）、69 张表清单与行数、所执行脚本、`SHA256SUMS`。
 - 结果：成功（EXIT=0，用时不足 1 秒）。执行后核对：6 列都在；`n_trade_full` 69 张表与设计 DDL `05-n_trade.sql` 逐列一致（与本机演练结果相同）。
+
+### .61 · 2026-12-03 05:25:39Z（UTC，北京时间 13:25）· 19
+
+- 依据：用户 2026-12-03「写脚本，我来执行」，随后「自动执行，166上有执行信息」。执行人：本会话，经 `~/deploy/v2-166-release-91ce0a3a6/mysqlw`（root），不加 `--force`；脚本上传后 sha256 与本地一致（`4a7c80c7…74d9`，提交 `09219d181`）。
+- 执行前只读复核（05:25:08Z）：`n_trade_full` 69 张表，无 `bty_appointment_operation`，无在跑会话。
+- 备份：`.61:~/backup/v2-166-release-20261203T052517Z/`——`n_trade_full` 执行前全库结构（`mysqldump --no-data --triggers --routines`）、69 张表清单与行数、所执行脚本、`SHA256SUMS`。
+- 结果：成功（EXIT=0，用时不足 1 秒）。执行后核对：`n_trade_full` 70 张；新表 0 行；约束名 `PRIMARY`、`uk_bty_appointment_operation_1/2`、`ck_bty_appointment_operation_1/2`；实体全部 25 列可查。.81 应用账号 `shop80_retail_45f2@192.168.3.81` 对 `n_trade_full` 是库级增删改查，覆盖新表，无需另授权。
+- 回退：确认 0 行后 `DROP TABLE n_trade_full.bty_appointment_operation;`
