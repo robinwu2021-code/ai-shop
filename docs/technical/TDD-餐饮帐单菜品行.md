@@ -72,4 +72,4 @@ GET /biz/x/food/checks/{checkNo}/lines        权限 ORDER_VIEW，门店取当�
 
 偏差说明：
 - §5 原列「food-web 对应 Controller 测试」：没有新增。端点只做门店取值与转调，与同类 `getCheck` 一样不单测；行为由服务层 3 条覆盖。
-- pocket 帐单页还没接这个端点（App 侧另做）。
+- pocket 看板已接（pocket `09549fc8`）：每张开着的桌单读一次，按 goodsNo 对菜单取菜名与价格，出品状态映射为待製作／製作中／已上／已退。
