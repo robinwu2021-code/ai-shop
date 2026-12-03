@@ -1,6 +1,6 @@
 # ai-shop 与 platstore 门店商城对接方案
 
-2026-12-03 · 跨仓评审稿。建议首批交易采用已有线下核款路线。两种模式指同一套门店采购体验的两种后端执行方式。接口、配置和交接机制中标为“拟”的内容均为实施范围。
+2026-12-03 · v2-1 分支实现。首批交易采用已有线下核款路线。两种模式指同一套门店采购体验的两种后端执行方式。§2.1 保留设计时的工作分解，§2.2 列出对应的实际类、调用关系和交付文件。
 
 ## §0 需求、现状与边界
 
@@ -17,7 +17,7 @@ ai-shop 的 B App 已通过 MallApi 走店铺商品、订阅版本、报价、�
 
 ## §1 开关与统一调用接口
 
-拟增服务端配置 `shop.commerce.mall.provider=embedded|platstore`，缺省 embedded；沿用 commerce.enabled、商城/收款/退款功能开关。总开关关闭时继续使用已有关闭语义。provider 表示目标执行方；有历史交易的门店经 §4 交接后生效。试点采用受控门店覆盖，优先于环境默认值。配置变更记录操作者、范围、版本和变更时间。非法值拒绝加载，远端不可用返回可重试状态。
+服务端配置 `shop.commerce.mall.provider=embedded|platstore`，缺省 embedded；沿用 commerce.enabled、商城/收款/退款功能开关。总开关关闭时继续使用已有关闭语义。provider 表示目标执行方；有历史交易的门店经 §4 交接后生效。试点采用受控门店覆盖，优先于环境默认值。例如新店 S001 可设 `shop.commerce.mall.store-providers[S001]=platstore`。门店一旦建立归属，切换使用 §7 的交接命令。单店交接记录操作者、门店、epoch 和变更时间；环境默认值随部署配置管理。非法值拒绝加载，远端不可用返回可重试状态。
 
 公共 HTTP 继续由 ai-shop 承接；在服务端入口按业务能力选择实现，保留现有 DTO、错误码、分页、金额结构及业务幂等键。内部复用 StorefrontFacade、MallFacade、OfflinePurchaseFacade 等契约，补齐远程客户端和宿主适配。下表 B = /biz/stores/{storeNo}，O = /ops/biz-mall/offline。路径均相对于对应前缀。
 
@@ -29,7 +29,7 @@ ai-shop 的 B App 已通过 MallApi 走店铺商品、订阅版本、报价、�
 | 运营核款 | GET O/claims；POST O/orders/{orderNo}/claims/{claimNo}/decline、O/orders/{orderNo}/confirmations；GET O/orders/{orderNo}/actions/{actionNo} | 复用实时运营权限、数据范围和 MallApprovalGate；审批放行后按原 actionNo 执行一次 |
 | 到账后查询及售后 | GET B/subscription、B/entitlements、B/features；POST B/end-sessions；复用原有退款预览、申请、审核、出款和物流接口 | 商城返回原单事实，宿主返回可执行准入；报表对门店单与主体单保留类型、金额币种及各自读取权限 |
 
-远程拟沿用 /internal/platform-mall/v1 的版本前缀。商户详情与现有运营订单摘要分别定义操作和响应；商户签名不可用于运营接口。网关重读会话，服务核验签名、受众、有效期、租户、主体、门店、动作权限及单据归属；业务端传入的头不能提升权限。服务发现沿用 Nacos。核款、媒体访问、资金和授权同步分别授予最小服务权限。签名密钥只在服务端管理。
+网关向 platstore 转发交易时使用公共控制器原业务路径；资金恢复和主体 Plan 专用命令使用 /internal/platform-mall/v1，反向宿主调用使用 /internal/platstore/host。商户详情与现有运营订单摘要分别定义操作和响应；商户签名不可用于运营接口。网关重读会话，服务核验调用方向专用密钥签名、有效期、租户、主体、门店、动作权限及单据归属；业务端传入的头不能提升权限。服务发现沿用 Nacos。核款、媒体访问、资金和授权同步分别授予最小服务权限。签名密钥只在服务端管理。
 
 ## §2 分批实施与交付顺序
 
@@ -101,6 +101,26 @@ A 代表 ai-shop，P 代表相邻仓库 platstore，K 代表 Pocket Android。�
 - **后端** 在 A 的 backend reactor 运行 `mvn -pl shop-app -am -Dtest=MallHostConfigurationTest,MallApprovalGateTest,StoreEndActivationReplayMysqlTest,MallProviderHandoverMysqlTest -Dsurefire.failIfNoSpecifiedTests=false test`；P 根运行 `mvn -pl platstore-server -am -Dtest=CatalogHttpTest,StoreTradeHttpTest,StoreOrderQueryControllerTest -Dsurefire.failIfNoSpecifiedTests=false test`。使用隔离 MySQL，查看各目标模块的测试报告，确认上述预期用例实际执行；最后按 §5 以双进程和真实客户端走通整笔单。
 - **合入顺序**：① 合同和默认 embedded → ② 只读对照 → ③ 单写机制及交易能力（仅隔离环境）→ ④ 核款 → ⑤ 发权 → ⑥ 售后 → ⑦ 在途演练 → ⑧ 首店验收。仅在首店完成 §5 对账后才扩大写流量。
 
+
+### §2.2 已落地的类、方法与对接
+
+下表按一次购买的执行顺序排列。A 为 ai-shop，P 为 platstore。公共门店接口由两端现有的 Spring MVC 控制器共用，内部端口和回调按签名权限区分。[商城公共合同](../api/commerce-mall-openapi.json) · [宿主及恢复合同](../api/platstore-internal-v1.openapi.yaml)
+
+| 环节 | 新增或修改的主要代码 | 执行结果 |
+|---|---|---|
+| 1. 确定提供方 | A 新增 MallRoutingProperties.initial、MallRoutingConfiguration、MallHttpDispatchPort.dispatch、MallProviderRouter.dispatch/catalog、PlatstoreMallClient.send。配置 shop.commerce.mall.provider、store-providers。P 新增 TradeConfiguration、TradeCaller、TradeRequestFilter、TradeStoreDirectory。 | ai-shop 认证用户、门店和权限；DB 中的 owner 决定唯一执行方。远端请求绑定身份、方法、路径、查询串、正文、epoch 和请求号。 |
+| 2. 展示 Plan 和商品 | A 修改 MerchantCatalog、FoundationQueryFacade、ShopMallFoundationAvailability.availableSkuVersions 及 B App 商城页、mall-http.ts。P 复用 CommerceStorefrontHttpController 与 DefaultStorefrontFacade。 | 行业定义、功能矩阵与本店已发布 SKU 交集决定可选方案和期限。选中门店后才请求商品；报价使用 SKU 版本。 |
+| 3. 报价、升级、购买 | A 修改 CommerceBuyerMallHttpController、CommerceOfflineBuyerHttpController；P 使用同合同执行 DefaultMallFacade.placeOrder、DefaultOfflinePurchaseFacade.quote/quoteUpgrade。B App 和 Pocket 通过业务键下单。 | 报价冻结币种、金额、期限及商品组件。硬件要求收货资料；相同购买重试复用原单与幂等键。 |
+| 4. 收款指引、凭证、申报 | 商户控制器的 issue / reserveEvidence / upload / submit 能力接入路由。P 的 HostEvidence、HostMoneyPorts、ShopHostClient 调用 A 的 InternalPlatstoreHostController、PlatstoreHostGuard。 | 下单后凭原单领取指引、上传私有图片，申报到账时间、实付额和凭证。申报后进入待核款。 |
+| 5. 运营确认 | A 修改 CommerceOfflineOpsHttpController.confirm、接入既有 OpsApprovalGatePort.decide、MallApprovalGate 及 order-drawer。P 的 TradeCaller.decide 校验网关签发的审批结果。 | 开启审批时，审批后由运营再次以原 actionNo 和原内容执行；只把允许执行的动作送给订单 owner。银行实收在宿主资金域确认；同一动作可查结果、可重试。 |
+| 6. 购买后给门店增加权益 | 商城交付组件生成来源、排期及 END_ACTIVATION 任务。P 的 RemoteStoreEndActivation.applyAll/grantStates/activated/legacyServiceSegments 对接 A 的宿主控制器。JdbcPlatformEndGrantStore.applyAll 按租户、门店、权益码与 revision 更新平台授权。B App MallOrderRights 回读门店实际权益。 | 生效区间包含当前时间且门店及岗位通过准入，用户才能使用对应端或功能。硬件、服务、数字权益按各自履约状态展示。空排期与撤销同样记录 revision；迟到的原购买任务不能恢复已撤销权限。 |
+| 7. 发货、退款、人工增授 | A 修改 CommerceOpsMallHttpController、CommerceSourceHttpController；P 对接 HostInventory.reserve/query/release/ship、HostMoneyPorts.refund/queryRefund/payout、deployment/verified。 | 物流使用订单组件及原履约号；退款关联原实收和退款号，变动的授权排期使用新版本。人工增授也检查当前提供方和已部署的端。 |
+| 8. 资金恢复与切换 | A 新增 MallCashHandoff、InternalMallProviderController.command 及 mall-provider-handover.py；修改 ShopMallPaymentRecovery.recover。两端实现 MallStoreWriter 的 resolve/execute/requireWriter/pause/inFlight/reconcile/handover/resume。P 新增 StoreTradeRecoveryJob 和 StoreTradeResultController。 | 资金已落账、商城未完成时保留回调待办；确认原流水并交付后应答。按门店锁、epoch 和执行票据阻止双写。 |
+| 9. 主体 Plan 兼容 | A 的 EntityPlanMallRoute.run、ShopEntityPlanCheckout、ShopEntityPlanOfflineRecords 与 P 的 EntityPlanTradeController.execute、JdbcEntityPlanOfflineStage 配合。 | 原有主体采购入口、审核、配额仍由主体服务负责。关联的商城订单和履约按门店 owner 执行；接收端同时核对主体、门店、原订单及 entity-plan-cash-v1 策略。 |
+| 10. App 与运营接入 | B App 复用原页面及商城 API。Pocket 新增 RemoteMallRepository 与 MallWire，修改 MallModule、StorePlanCheckout、StorePlanPurchaseApi、ApiClient。运营 Web 复用核款页和订单抽屉。 | App 统一调用 ai-shop；测试覆盖选购、凭证、申报和订单回显。运营首页、收款配置与跨门店报表继续读取共享业务事实。 |
+
+具体文件按仓库、增加或修改列在 [v2-1 开发文件清单](门店商城双模式-开发文件清单.md)。表内描述的是实际归属，§2.1 中按能力拟定的多个独立 HTTP 类由公共控制器和受限宿主端口实现。
+
 ## §3 从门店选购到可用权益
 
 1. **进入与展示。** 登录、建店或切店后取得本次 storeNo、行业和采购身份。无店用户可浏览行业方案，创建门店后才可成交。方案页并列展示当前档位、期限、价格、包含功能和端；按钮按可售 SKU、门店行业、币种及收款档案决定。商城商品页展示数字包、硬件或组合包的逐项内容。到期店保留获授权的续费入口。
@@ -116,7 +136,7 @@ A 代表 ai-shop，P 代表相邻仓库 platstore，K 代表 Pocket Android。�
 
 建议首期采用 ADR 中的同一兼容商城数据集。商城库拥有报价、订单、申报关联、冻结组件、权益来源、排期与重试；支付域保管资金事实；平台库保管实际门店准入。平台授权落库只走宿主适配。沿用现有幂等和任务记录，缺失唯一约束时以增量迁移补足。新旧版本均能读写原单是切换前置条件。
 
-拟新增持久门店归属记录（tenantNo、storeNo 唯一，含 provider、epoch、交接状态）。首次写入前建立归属，历史门店回填 embedded。执行命令和后台任务均在事务内验证归属与 epoch；回调按原单定位门店后进入同一入口。跨服务外呼以原 actionNo/支付号恢复，交接时等待已发外呼的结果或明确移交恢复记录。全局目录设唯一发布者；全局报表从统一读模型按原键去重。
+商城库保存持久门店归属记录（tenantNo、storeNo 唯一，含 provider、epoch、交接状态）。首次写入前建立归属，历史门店回填 embedded。执行命令和后台任务均在事务内验证归属与 epoch；回调按原单定位门店后进入同一入口。跨服务外呼以原 actionNo/支付号恢复，交接时等待已发外呼的结果或明确移交恢复记录。全局目录设唯一发布者；全局报表从统一读模型按原键去重。
 
 交接步骤为暂停该店新写 → 持久接收并暂存回调 → 排空已持锁事务及外呼、核对在途清单 → 原子切换 owner/epoch → 新执行方接续原单、重放待办并恢复接单。无法证明旧执行方已停止写入时维持暂停。回滚沿同一流程反向执行，保留退款、审批、凭证和交易标识；不能只改环境变量。只读故障可展示暂不可用；资金、下单和发权超时均查询原结果。建议监测未确认资金动作、到账未交付时长、授权积压/版本差、重复回调和门店路由冲突。
 
@@ -149,4 +169,34 @@ A 代表 ai-shop，P 代表相邻仓库 platstore，K 代表 Pocket Android。�
 | 授权应用与查询 | JdbcPlatformEndGrantStore 在原平台事务和门店行锁内写回执、更新区间；实际准入读取包含空排期的版本。 |
 | AC5、AC7 的部分验收 | PlatformEndActivationMysqlTest.emptyFirstRevisionFencesOlderGrantWithoutCreatingAccess 修改前失败（预期 0 行，实际 1 行）。修改后 PlatformEndActivationMysqlTest 2 项、MallOfflineOrderDeliveryMysqlTest 4 项在隔离 MySQL schema 全部通过，0 跳过。 |
 
-远程交易写入、商城提供方开关及双进程交接仍按 §2 推进；本批验证覆盖已有内嵌交易与平台授权投影。
+该记录对应首个提交 7760fa496。后续实现与验收记录见 §2.2 和 §7。
+
+## §7 部署顺序与验收
+
+1. 使两个服务使用兼容的 commerce 模型、相同商城订单数据集和同一套门店归属表。先执行商城迁移（单库 commerce V15，拆库 mall/order V2）及平台 n_platform V4。两服务部署支持围栏的版本后才能办理交接。迁移会给既有订单门店写入 embedded 归属，随后逐店交接。
+2. 安装分支配套的 svc-client 0.1.1-SNAPSHOT，分别构建 A、P；共享构建环境须先发布或安装此版本。两仓自己的 commerce 模块沿用相同 Maven 坐标，构建交易包时各自运行 reactor package 并隔离本地 Maven 仓库；向公共仓库发布前先解决版本归属。P 启动 store-trade profile，配置查询库、商城交易写库和 foundation 字典库。原报表账户保留只读权限，平台写入由 A 承担。
+3. A 配置 shop.services.targets.PLATSTORE 或对应的服务发现条目；在 A 的 shop.commerce.mall.gateway-signing-key 和 P 的 platstore.gateway.signing-key 配对第一把密钥。P 的 platstore.trade.host-url 指向 A 内部服务，P 的 platstore.trade.host-signing-key 和 A 的 shop.commerce.mall.host-signing-key 配对另一把密钥。商城、HTTP、线下收款、商户号和收款资料均须已配置。首批验收使用银行转账；线上渠道另需绑定付款身份。
+4. 在 ops 私有网络启用 shop.commerce.mall.handover.enabled，并设置 shop.commerce.mall.handover.tokens 中每名操作人的独立凭据。终端通过 MALL_OPS_URL、MALL_OPERATOR、MALL_OPERATOR_TOKEN 读取连接信息。执行以下命令时，把 STORE 与 EPOCH 替换为真实测试店及 status 返回的 epoch。
+
+```shell
+python3 scripts/mall-provider-handover.py STORE status
+python3 scripts/mall-provider-handover.py STORE pause --epoch EPOCH
+python3 scripts/mall-provider-handover.py STORE in-flight --epoch EPOCH
+python3 scripts/mall-provider-handover.py STORE handover --epoch EPOCH --target platstore
+python3 scripts/mall-provider-handover.py STORE status
+```
+
+5. handover 在票据清空后原子更新提供方并恢复 ACTIVE，epoch 增加。放弃交接可使用 resume；回切时从新 epoch 重复 pause、in-flight、handover，target 改为 embedded。遇到崩溃遗留票据，先隔离记录的执行实例、按原动作号核查资金/物流/权益，再通过 reconcile 提交票号与对账引用。禁止按超时时长直接清票。
+6. 在目标验收环境以两家门店、采购人和独立核款人实测。记录报价与下单号、订单付款申报、审批与现金流水、门店权益来源/区间与实际准入、另一店隔离、硬件发货与退款结果。核款成功但授权暂未交付时保留原单，检查恢复任务。两端已支持原单重试，运营可从订单抽屉复查状态。
+
+### 分支验收记录
+
+| 验证层 | 运行结果与覆盖 |
+|---|---|
+| B App / 运营 Web | B App 完整 Vitest 415 项、31 项界面规则、vue-tsc 通过。运营 Web typecheck 及核款、商城 HTTP、报表 33 项测试通过。界面清单检查覆盖 347 个界面。 |
+| Pocket | 使用 `-PfakeBackend=false` 构建 Android Debug APK。商城 56 项、网络 34 项测试通过。验证 CNY 2.09 对应申报 minor=209，TWD 整元兼容。 |
+| ai-shop | commerce 四模块全量 401 项、shop-app 9 个定向测试类 23 项全部通过，0 跳过。使用本机隔离 MySQL 验证订单交付、主体 Plan 结算/退款、平台空排期和旧版本重放、门店切换围栏、已落账回调重试。MVC 验证签名、门店隔离和远端错误透传。 |
+| platstore | 全量 Maven 回归 411 项通过，0 跳过，已构建可执行 JVM JAR。store-trade 的真实 Jetty 和隔离 MySQL 验证 Plan 与包含硬件的组合商品、凭证、申报、核款、重复确认、目标店发权、重复发货、切换后拒绝旧写入。该交易夹具使用测试现金及私有凭证服务。另验主体原单、配额确认后的门店履约。 |
+| 两个独立 JVM | ai-shop 的 PlatstoreMallClient 请求 platstore Jetty，ShopHostClient 反向签名回到 ai-shop Tomcat 的 InternalPlatstoreHostController，实际平台库写入目标店 KDS。重复增授只生成一个区间，另一店为零。复跑入口见[跨服务验证脚本](../../../platstore/scripts/bridge-smoke/run.py)。 |
+
+分支验证使用隔离数据。正式切店应保留目标环境的审批记录、银行对账、真实业务端准入与退款结果。已测试的是本地服务接线、事务和幂等，环境验收由实际商户、收款配置和部署决定。
