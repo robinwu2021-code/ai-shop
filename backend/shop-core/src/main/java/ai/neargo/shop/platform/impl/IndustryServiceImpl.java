@@ -6,14 +6,19 @@ import ai.neargo.shop.platform.IndustryService;
 import ai.neargo.shop.platform.dto.IndustryVO;
 import ai.neargo.shop.platform.entity.SysIndustry;
 import ai.neargo.shop.platform.mapper.PlatformMappers.IndustryMapper;
+import ai.neargo.shop.platform.port.CommonOnboardingDictionary;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
-/** 行业主数据实现。 */
+/**
+ * 行业主数据实现。开了 {@code shop.master-data.common-dictionary-enabled}（基础能力库字典）时读写
+ * {@code sys_dict_item} 的进件行业，否则读写旧表 {@code sys_industry}；与进件页读的是同一份。
+ */
 @Service
 public class IndustryServiceImpl implements IndustryService {
 
@@ -22,24 +27,23 @@ public class IndustryServiceImpl implements IndustryService {
 
     private final IndustryMapper mapper;
     private final MerchantQueryPort merchantQuery;
+    private final Optional<CommonOnboardingDictionary> dictionary;
 
-    public IndustryServiceImpl(IndustryMapper mapper, MerchantQueryPort merchantQuery) {
+    public IndustryServiceImpl(IndustryMapper mapper, MerchantQueryPort merchantQuery,
+                               Optional<CommonOnboardingDictionary> dictionary) {
         this.mapper = mapper;
         this.merchantQuery = merchantQuery;
+        this.dictionary = dictionary;
     }
 
     @Override
     public List<IndustryVO> list() {
-        return mapper.selectList(Wrappers.<SysIndustry>lambdaQuery()
-                .orderByAsc(SysIndustry::getSort)).stream().map(this::toVO).toList();
+        return rows().stream().map(this::toVO).toList();
     }
 
     @Override
     public List<IndustryVO> enabled() {
-        return mapper.selectList(Wrappers.<SysIndustry>lambdaQuery()
-                        .eq(SysIndustry::getEnabled, true)
-                        .orderByAsc(SysIndustry::getSort))
-                .stream().map(this::toVO).toList();
+        return rows().stream().filter(r -> Boolean.TRUE.equals(r.getEnabled())).map(this::toVO).toList();
     }
 
     @Override
@@ -75,7 +79,7 @@ public class IndustryServiceImpl implements IndustryService {
         if (remark != null && !remark.isBlank()) {
             row.setRemark(remark);
         }
-        mapper.updateById(row);
+        save(row);
         return toVO(row);
     }
 
@@ -86,7 +90,7 @@ public class IndustryServiceImpl implements IndustryService {
         // 停用只影响**新入驻**：存量商家的 industry 不动，他们的店照常经营。
         // 停用不是撤销资质 —— 那是另一件事，走商家封禁
         row.setEnabled(enabled);
-        mapper.updateById(row);
+        save(row);
         return toVO(row);
     }
 
@@ -98,15 +102,34 @@ public class IndustryServiceImpl implements IndustryService {
         // 强制开积分要提前 30 天通知 + 费率补偿 + 申诉通道（ADR-006），
         // 不能靠改一个开关就对所有存量商家生效
         row.setPointsForced(forced);
-        mapper.updateById(row);
+        save(row);
         return toVO(row);
     }
 
     // ---------------------------------------------------------------- 内部
 
+    private List<SysIndustry> rows() {
+        if (dictionary.isPresent()) {
+            return dictionary.get().industries();
+        }
+        return mapper.selectList(Wrappers.<SysIndustry>lambdaQuery().orderByAsc(SysIndustry::getSort));
+    }
+
     private SysIndustry find(String industry) {
+        if (dictionary.isPresent()) {
+            return dictionary.get().industries().stream().filter(r -> r.getIndustry().equals(industry))
+                    .findFirst().orElse(null);
+        }
         return mapper.selectOne(Wrappers.<SysIndustry>lambdaQuery()
                 .eq(SysIndustry::getIndustry, industry).last("LIMIT 1"));
+    }
+
+    private void save(SysIndustry row) {
+        if (dictionary.isPresent()) {
+            dictionary.get().saveIndustry(row);
+        } else {
+            mapper.updateById(row);
+        }
     }
 
     private SysIndustry require(String industry) {
