@@ -54,7 +54,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             VALUES(#{row.tenantNo},#{row.entityNo},#{row.storeNo},#{row.recordNo},#{row.amountMinor},#{row.currency},
                 CASE #{row.method} WHEN 'BANK_TRANSFER' THEN 'TRANSFER' WHEN 'EXTERNAL_POS' THEN 'CARD'
                     ELSE #{row.method} END,
-                #{parentOrder},#{row.orderNo},IF(#{row.orderNo} IS NULL,NULL,'SUB_ORDER'),#{row.bizNo},#{row.note},
+                #{parentOrder},#{row.orderNo},CASE WHEN #{row.orderNo} IS NULL THEN NULL ELSE 'SUB_ORDER' END,#{row.bizNo},#{row.note},
                 #{row.receivedAt},'CONFIRMED','OFFLINE','PAY',0,#{row.recordedBy},#{key},#{row.requestHash},
                 #{row.offlineHistory},#{row.version},#{row.createdAt})
             """)
