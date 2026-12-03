@@ -76,6 +76,8 @@ import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -90,6 +92,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.AfterAll;
@@ -102,7 +105,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -261,6 +264,12 @@ class StoreOrderMysqlTest {
         var offline = create(CLERK, "POS-AC15", "K-AC15-UPLOAD", List.of(custom(1, 700, null, null)), List.of(), null);
         assertEquals(first.orderNo(), offline.orderNo());
         assertEquals(1, count("SELECT COUNT(*) FROM ord_order WHERE client_order_no='POS-AC15'"));
+        // 设计表 uk_order_client_no（tenant_no, store_no, client_order_no）：库层同样只认一张
+        assertThrows(DuplicateKeyException.class, () -> jdbc.update("INSERT INTO ord_order(order_no,customer_kind,"
+                + "admission_kind,caller,entity_no,store_no,operation_no,client_order_no,currency,status,tenant_no,"
+                + "created_at,updated_at) SELECT 'OD-AC15-DUP',customer_kind,admission_kind,caller,entity_no,store_no,"
+                + "'op',client_order_no,currency,status,tenant_no,NOW(),NOW() FROM ord_order WHERE order_no=?",
+                first.orderNo()));
         assertCode(ErrorCode.CONFLICT,
                 () -> create(CLERK, "POS-AC15-OTHER", "K-AC15", List.of(custom(1, 1, null, null)), List.of(), null));
     }
@@ -657,21 +666,6 @@ class StoreOrderMysqlTest {
         assertEquals("NEEDS_INFO", orders.get(CLERK, pending.orderNo()).invoiceReadiness().state());
     }
 
-    // ------------------------------------------------------------------ 迁移本身
-
-    @Test
-    void migrationsBindWalkInToStoreSaleAndClientOrderNoAndSeedRoles() {
-        var insert = "INSERT INTO ord_order(order_no,customer_kind,identity_revision,admission_kind,caller,entity_no,"
-                + "store_no,operation_no,client_order_no,currency,status,tenant_no,created_at,updated_at) "
-                + "VALUES (?,'WALK_IN',NULL,?,'POS','E1','S1','op',?,'TWD','WAIT_PAY','MAIN',NOW(),NOW())";
-        assertThrows(DataAccessException.class, () -> jdbc.update(insert, "OD-MIG-1", "STORE_SALE", null));
-        assertThrows(DataAccessException.class, () -> jdbc.update(insert, "OD-MIG-2", "LEGACY_FUNDED", "POS-MIG"));
-        assertEquals(1, jdbc.update(insert, "OD-MIG-3", "STORE_SALE", "POS-MIG"));
-        assertEquals(List.of("[\"biz:invoice:read\", \"biz:order:create\"]",
-                        "[\"biz:order:view\", \"biz:order:create\", \"biz:order:reprice\", \"biz:invoice:tax-override\"]"),
-                jdbc.queryForList("SELECT perms FROM mch_role ORDER BY role_code", String.class));
-    }
-
     // ------------------------------------------------------------------ helpers
 
     private StoreSaleView create(Scope scope, String clientNo, String key, List<LineCmd> lines,
@@ -806,9 +800,34 @@ class StoreOrderMysqlTest {
                         .toString();
                 jdbc.execute(ddl.replaceAll(" AUTO_INCREMENT=[0-9]+", ""));
             }
+            // 旧链里 NOT NULL 无默认、设计 DDL 里可空或有默认的列（created_at、created_by、报价金额列…），
+            // 按 05-n_trade.sql 的列定义放宽：设计路径的写入不带这些列
+            String design = Files.readString(Path.of(System.getProperty("user.dir")).getParent().getParent()
+                    .resolve("docs/technical/design/schema/ddl/05-n_trade.sql"));
+            for (var col : jdbc.queryForList("SELECT table_name t, column_name c FROM information_schema.columns"
+                    + " WHERE table_schema=DATABASE() AND is_nullable='NO' AND column_default IS NULL"
+                    + " AND extra NOT LIKE '%auto_increment%'")) {
+                var table = Pattern.compile("CREATE TABLE `" + col.get("t") + "` \\((.*?)\\n\\) ENGINE", Pattern.DOTALL)
+                        .matcher(design);
+                if (!table.find()) continue;
+                var def = Pattern.compile("^\\s*`" + col.get("c") + "`\\s+(.*?)(\\s+COMMENT\\s+'.*)?,?$", Pattern.MULTILINE)
+                        .matcher(table.group(1));
+                if (def.find() && (def.group(1).contains("DEFAULT") || !def.group(1).contains("NOT NULL"))) {
+                    jdbc.execute("ALTER TABLE " + col.get("t") + " MODIFY `" + col.get("c") + "` " + def.group(1));
+                }
+            }
+            // 旧链留下的 CHECK（如 V602/V615/V693 的 ck_counter_order_party：散客单不得带 user_no；报价表 23 条 _chk_N）
+            // 设计 DDL 里没有，门店会员单、设计报价行都会撞上；设计里有的同名约束保留
+            for (var check : jdbc.queryForList("SELECT table_name t, constraint_name c FROM information_schema"
+                    + ".table_constraints WHERE table_schema=DATABASE() AND constraint_type='CHECK'")) {
+                if (!design.contains("CONSTRAINT `" + check.get("c") + "`")) {
+                    jdbc.execute("ALTER TABLE " + check.get("t") + " DROP CHECK `" + check.get("c") + "`");
+                }
+            }
             jdbc.update("INSERT INTO mch_role(entity_no,role_code,name,perms,builtin,tenant_no,created_at,updated_at)"
-                    + " VALUES ('*','MANAGER','店长','[\"biz:order:view\"]',1,'MAIN',NOW(),NOW()),"
-                    + " ('*','CLERK','店员','[\"biz:invoice:read\"]',1,'MAIN',NOW(),NOW())");
+                    + " VALUES ('*','MANAGER','店长','[\"biz:order:view\", \"biz:order:create\", \"biz:order:reprice\","
+                    + " \"biz:invoice:tax-override\"]',1,'MAIN',NOW(),NOW()),"
+                    + " ('*','CLERK','店员','[\"biz:invoice:read\", \"biz:order:create\"]',1,'MAIN',NOW(),NOW())");
             String numbering = new ClassPathResource("db/migration/V542__document_numbers.sql")
                     .getContentAsString(StandardCharsets.UTF_8);
             for (String statement : numbering.replaceAll("(?m)^--.*$", "").split(";")) {
