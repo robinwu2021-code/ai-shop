@@ -250,7 +250,6 @@ mbr_reach_log
 mbr_scope_legacy_link
 mbr_scope_member
 mbr_setting
-mbr_tag_merge_log
 mch_admission_policy
 mch_appointment_slot
 mch_booking_hold

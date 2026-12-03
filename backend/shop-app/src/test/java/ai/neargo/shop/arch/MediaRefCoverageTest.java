@@ -83,7 +83,6 @@ class MediaRefCoverageTest {
         NOT_MEDIA.put("pmt_recharge_intent.intent_no","充值业务意图号，不存上传资产");
         NOT_MEDIA.put("pmt_benefit_intent.intent_no","活动权益业务意图号，不存上传资产");
         NOT_MEDIA.put("sv_hold_allocation.operation_no","储值预占操作号，关联核销意图，不是图片");
-        NOT_MEDIA.put("mkt_group_buy.cover", "拼团表已改名 pmt_group（CoreMediaRefs 已声明新列）；旧表在 Flyway 主库里仍在，contract 脚本 drop 后本行会被「不能留下已不存在的列」提示删除");
         NOT_MEDIA.put("ent_code_token.consumed_operation_no","码令牌已消费的操作编号，不存二维码图片或明码");
     }
 
@@ -98,6 +97,8 @@ class MediaRefCoverageTest {
             Pattern.compile("CREATE TABLE(?:\\s+IF NOT EXISTS)?\\s+([a-z_]+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern COLUMN =
             Pattern.compile("^\\s+([a-z_]+)\\s+(VARCHAR\\(\\d+\\)|TEXT|JSON)(.*)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DROP_TABLE =
+            Pattern.compile("DROP TABLE(?:\\s+IF EXISTS)?\\s+([a-z_]+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern ADD_COLUMN = Pattern.compile(
             "ALTER TABLE\\s+([a-z_]+)\\s+ADD COLUMN\\s+([a-z_]+)\\s+(VARCHAR\\(\\d+\\)|TEXT|JSON)(.*)$",
             Pattern.CASE_INSENSITIVE);
@@ -196,9 +197,17 @@ class MediaRefCoverageTest {
     private static Set<String> scanSchema() throws IOException {
         Set<String> found = new LinkedHashSet<>();
         try (Stream<Path> files = Files.list(MIGRATIONS)) {
-            for (Path f : files.filter(p -> p.getFileName().toString().endsWith(".sql")).toList()) {
+            // 按版本号顺序读：后面的迁移 drop 掉的表，它的列不再算 schema 里的列
+            for (Path f : files.filter(p -> p.getFileName().toString().endsWith(".sql"))
+                    .sorted(java.util.Comparator.comparingInt(MediaRefCoverageTest::migrationVersion)).toList()) {
                 String table = null;
                 for (String line : Files.readAllLines(f)) {
+                    Matcher dropped = DROP_TABLE.matcher(line);
+                    if (dropped.find()) {
+                        String gone = dropped.group(1).toLowerCase(Locale.ROOT) + ".";
+                        found.removeIf(c -> c.startsWith(gone));
+                        continue;
+                    }
                     Matcher t = CREATE_TABLE.matcher(line);
                     if (t.find()) {
                         table = t.group(1).toLowerCase(Locale.ROOT);
@@ -216,6 +225,12 @@ class MediaRefCoverageTest {
             }
         }
         return found;
+    }
+
+    private static int migrationVersion(Path f) {
+        String name = f.getFileName().toString();
+        Matcher v = Pattern.compile("^V(\\d+)__").matcher(name);
+        return v.find() ? Integer.parseInt(v.group(1)) : Integer.MAX_VALUE;
     }
 
     private static void collect(Set<String> into, String table, String column, String rest) {

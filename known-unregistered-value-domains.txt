@@ -106,7 +106,6 @@ mkt_campaign.discount_minor
 mkt_campaign.threshold_minor
 mkt_content_slot.kind
 mkt_coupon_issue.target
-mkt_group_buy.status
 mkt_quote.status
 mkt_request.status
 mkt_user_coupon.status
