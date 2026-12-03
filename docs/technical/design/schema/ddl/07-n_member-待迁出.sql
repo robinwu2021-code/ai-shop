@@ -1,4 +1,4 @@
--- 会员营销库收敛（TDD-会员营销库收敛）移出的 8 张表的原 DDL，目标库待定，不属于 n_member。
+-- 会员营销库收敛（TDD-会员营销库收敛）移出的 9 张表的原 DDL，目标库待定，不属于 n_member。
 -- 此文件仅保存设计，不应对 n_member 执行。
 
 CREATE TABLE `mbr_customer_profile` (
@@ -219,3 +219,38 @@ CREATE TABLE `cnt_content` (
   KEY `idx_cnt_post_status` (`status`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='内容：帖子、问答、素材';
 
+-- mbr_guest_registration：目标库为行业库 ind_guest_registration（11-29 已定），结构取自 V597 与 V602，原样保留防重列与唯一键
+CREATE TABLE `mbr_guest_registration` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `entity_no` varchar(32) NOT NULL COMMENT '登记所属主体',
+  `store_no` varchar(32) NOT NULL COMMENT '登记所属门店',
+  `guest_no` varchar(32) NOT NULL COMMENT '访客号，对外标识',
+  `actor_no` varchar(64) NOT NULL COMMENT '登记人（柜台操作员）',
+  `actor_realm` varchar(16) NOT NULL COMMENT '登记人身份域，只能是商家域',
+  `actor_kind` varchar(8) NOT NULL COMMENT '登记人主体类型：MCH / USR',
+  `key_hash` char(64) NOT NULL COMMENT '登记幂等键的 SHA256',
+  `request_hash` char(64) NOT NULL COMMENT '登记请求内容的 SHA256',
+  `contact_cipher` text DEFAULT NULL COMMENT '联系方式密文（AES-GCM），不存明文',
+  `display_name` varchar(80) DEFAULT NULL COMMENT '客人自报的称呼',
+  `claim_token_hash` char(64) NOT NULL COMMENT '认领令牌比对用哈希',
+  `claim_token_cipher` text NOT NULL COMMENT '认领令牌密文，用于原键回放',
+  `state` varchar(16) NOT NULL COMMENT 'REGISTERED 已登记 / CLAIMED 已认领',
+  `claimed_user_no` varchar(64) DEFAULT NULL COMMENT '认领到的真实账号',
+  `claimed_at` datetime(3) DEFAULT NULL COMMENT '认领时间（UTC）',
+  `claim_key_hash` char(64) DEFAULT NULL COMMENT '认领幂等键的 SHA256',
+  `claim_request_hash` char(64) DEFAULT NULL COMMENT '认领请求内容的 SHA256',
+  `claim_actor_no` varchar(64) DEFAULT NULL COMMENT '实际执行认领的操作员',
+  `claim_actor_realm` varchar(16) DEFAULT NULL COMMENT '认领人身份域',
+  `claim_actor_kind` varchar(8) DEFAULT NULL COMMENT '认领人主体类型',
+  `created_at` datetime(3) NOT NULL COMMENT '创建时间（UTC）',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '登记操作员',
+  `updated_at` datetime(3) NOT NULL COMMENT '更新时间（UTC）',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '最近操作员',
+  `version` bigint NOT NULL DEFAULT 1 COMMENT '登记版本：REGISTERED 为 1，CLAIMED 为 2',
+  `deleted` int NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mbr_guest_no` (`tenant_no`, `guest_no`),
+  UNIQUE KEY `uk_mbr_guest_key` (`tenant_no`, `entity_no`, `store_no`, `actor_realm`, `actor_kind`, `actor_no`, `key_hash`),
+  KEY `idx_guest_current_claim` (`tenant_no`, `claimed_user_no`, `state`, `entity_no`, `store_no`, `guest_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='柜台访客登记与一次性认领';

@@ -5,17 +5,17 @@
 评审依据：[会员营销库表评审-按功能模块](design/数据库设计/会员营销库表评审-按功能模块-2026-12-03.md)（15 项决议，2026-12-03 逐项确认）
 创建：2026-12-03 · 最后更新：2026-12-03
 
-档位：2 · 依据：上述 PRD 与评审决议 · 产出：本 TDD；不可逆部分（八张表移出本库）的 ADR 待确认后另开
+档位：2 · 依据：上述 PRD 与评审决议 · 产出：本 TDD；不可逆部分（九张表移出本库）的 ADR 待确认后另开
 
 ## L1 定位
 
-会员营销库目标表由 56 张收敛为 41 张：合并重复的、取消没有功能支撑的、把不属于会员营销的八张移走。**只收敛设计，不改任何已发布的行为。** 动代码与迁移分到后续阶段，本文只定到哪里、先后怎么走、怎么验。
+会员营销库目标表由 56 张收敛为 41 张：合并重复的、取消没有功能支撑的、把不属于会员营销的九张移走。**只收敛设计，不改任何已发布的行为。** 动代码与迁移分到后续阶段，本文只定到哪里、先后怎么走、怎么验。
 
 ## L2 结构
 
 | 模块 | 收敛前 | 收敛后 | 变化 |
 |---|---:|---:|---|
-| 会员 | 14 | 10 | 取消 `mbr_guest_registration`、`mbr_store_view`；移出 `mbr_customer_profile`、`mbr_organization` |
+| 会员 | 14 | 10 | 取消 `mbr_store_view`；移出 `mbr_guest_registration`、`mbr_customer_profile`、`mbr_organization` |
 | 活动 | 10 | 7 | `pmt_preset_template` 改种子数据；移出 `prd_topic`、`prd_topic_goods` |
 | 额度与预留 | 2 | 2 | 不变 |
 | 卡券 | 10 | 8 | `ent_use_allocation` 并入 `ent_use_intent`；`ent_code_token` 放缓存 |
@@ -34,7 +34,7 @@
 |---|---|---|
 | AC1 | Given 一次预约触达任务，When 任务投递完成，Then 同一任务同一会员只有一行触达明细，含处理结果、跳过原因、投递号、发送、打开、下单；任务表上无打开数、下单数、下单金额列 | `mbr_reach_log`（吸收 `mbr_reach_recipient`），去掉 `mbr_reach_task` 三汇总列 |
 | AC2 | Given 活动发布、定向发券、触达三处都要圈人，When 圈选完成，Then 三处只存快照号，人群内容只在一处读取 | `mbr_brand_audience_snapshot` 为唯一存储；`pmt_activity_version`、`ent_issue_batch`、`mbr_reach_task` 改存 `snapshot_no` |
-| AC3 | Given 商家录入一个未注册手机号，When 保存，Then 建平台人档加 `status=LEAD` 的会员，不可触达；该号注册后自动转正；库内没有"访客登记"表 | 平台人档 + `mbr_member.status=LEAD` |
+| AC3 | Given 商家录入一个未注册手机号，When 保存，Then 建平台人档加 `status=LEAD` 的会员，不可触达；该号注册后自动转正。柜台访客的认领凭证保留原协议、不并入 `LEAD`，归属行业库 | 平台人档 + `mbr_member.status=LEAD`；柜台凭证表迁往 `ind_guest_registration` |
 | AC4 | Given 某主体选择按门店经营会员，When 打开会员列表，Then 读 `mbr_setting` 的会员范围；`mbr_setting` 与会员表同库读取 | `mbr_setting` 保留，不跨库 |
 | AC5 | Given 顾客浏览了某店但没有入会，When 查询归因，Then 不产生归因记录 | 取消 `mbr_store_view`；`mkt_attribution` 不增列 |
 | AC6 | Given 一张券预占后确认核销，When 查预占与使用记录，Then 预占的分摊（实例、次数、折扣、累计冲回量）在 `ent_use_intent` 上，预占被释放的操作不产生 `ent_usage`；一张卡券一条使用记录；无单独的核销分摊表 | `ent_use_intent` 吸收 `ent_use_allocation` 的实例号、周期、次数、折扣、累计冲回；`ent_usage` 不变 |
@@ -71,7 +71,7 @@
 | 受影响对象 | 引用情况（静态检索，仅作影响面） | 对应决议 |
 |---|---|---|
 | `mbr_reach_recipient` / `mbr_reach_log` | shop-core、shop-app；迁移 V716、V243、V341 | 触达合并 |
-| `mbr_guest_registration` | shop-core 3 处；迁移 V597、V602 | 并入人档 |
+| `mbr_guest_registration` | shop-core 3 处；迁移 V597、V602 | 保留协议，迁出到行业库 |
 | `ent_use_allocation` | pay 5 处；迁移 V489 | 并入 `ent_use_intent` |
 | `pmt_brand_cost_source` | shop-core、shop-gateway；迁移 V652 | 保留，不动 |
 | `mkt_attribution_rule` | shop-core；迁移 V121 | 并入配置 |
@@ -104,7 +104,7 @@
 | `pmt_brand_cost_fact`、`pmt_brand_cost_statement` | 并入支付库 `stl_settlement*` | 不变 |
 | `mkt_attribution_rule` 对应的现行表 | 保留 | 并入配置 |
 
-### 移出八张的目标库
+### 移出九张的目标库
 
 | 表 | 建议目标库 | 状态 |
 |---|---|---|
@@ -113,6 +113,7 @@
 | `cnt_content` | 内容社区域 | 待确认库名 |
 | `mbr_customer_profile` | 美业行业库 | 待确认 |
 | `mbr_organization` | 餐饮行业库或交易库 | 待确认 |
+| `mbr_guest_registration` | 行业库 `ind_guest_registration`（11-29 已定） | 已定库，待迁移实现 |
 
 另外，现场 `n_member` 里多出的 `ent_template_scope`、`pmt_topic`、`pmt_topic_goods` 三张，按本设计一并清理。
 
@@ -152,7 +153,7 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 5. 迁移：现有 `rule_snapshot` 里的规则无法反推到某个版本号 → 回填时把它**作为新版本行**写入对应人群（内容相同则复用同一版本），再把引用指过去。
 6. 影响面：`MemberSegmentServiceImpl`、`MemberQueryPortImpl.matchesRule`、`ActivityVersionServiceImpl`、`ActivityPricingServiceImpl`、`UnifiedOrderActivityPricingServiceImpl`、`ActivityEligibilityPolicy`、`ScheduledReachServiceImpl`/`MemberReachServiceImpl`、pay `EntIssueBatch`，及对应测试建表。动活动定价热路径，须单独评审。
 
-*P3-b `mbr_guest_registration` 并入人档。* 现有 `MemberGuestRegistrationServiceImpl`（424 行）承载幂等键（`key_hash`/`request_hash`）、密文手机号、认领令牌、登录后认领与认领幂等。并入 `mbr_member.status=LEAD` 需先回答：认领令牌与幂等键放哪（`mbr_member` 不宜承载，可能需要保留一个小的登记凭证）、LEAD 会员的唯一性（同店同手机号）、注册后转正的触发点、旧数据回填。**先出评审页，确认后再实现**；若结论是凭证必须独立成表，则本表保留，表数改回 42 并同步全部文档。
+*P3-b `mbr_guest_registration`。* 评审结论（2026-12-03，用户采纳）：它是柜台访客的认领协议（密文联系方式、认领令牌、登记与认领两套幂等键、认领审计、`REGISTERED`→`CLAIMED` 的库内约束），14 个以上集成测试围绕它，**不并入 `mbr_member.status=LEAD`**；`LEAD` 只管商家录入的未注册手机号。同步发现 11-29 已定该表归属行业库 `ind_guest_registration`，故记为「待迁出」，本库仍 41 张、待迁出 9 张。详见[评审](design/数据库设计/访客登记并入人档评审-2026-12-03.md)。迁移到行业库属 P4，不在 P3。
 
 两项都不在本次直接实现；等确认方案后再走 TDD 先行。
 
@@ -163,8 +164,8 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 | P0 | 更新 §1 列出的设计文档与设计 DDL，表数统一为 41，对账表同步 | 本 TDD 确认 |
 | P1 | 纯设计删除的四张：`mbr_store_view`、`cnt_content`、`mbr_customer_profile`、`mbr_organization`，无代码引用，随 P0 完成 | P0 |
 | P2 | 触达合并、`ent_use_allocation` 并入 `ent_use_intent`：各自新增迁移与代码，先扩展、切换、再收缩，每步可回退 | R2 |
-| P3 | 人群快照收口、`mbr_guest_registration` 并入人档 | 人档侧确认 |
-| P4 | 八张移出，配合目标库设计 | 目标库确认 + ADR |
+| P3 | 人群快照收口（P3-a 已完成）；访客登记复核（P3-b 已结论：保留协议、迁出行业库） | 已完成 |
+| P4 | 九张移出，配合目标库设计 | 目标库确认 + ADR |
 | P5 | 低优先级三项：归因规则、预置目录、核销码 | R1、R3 |
 
 每阶段单独验收，不跨阶段合并提交。
@@ -177,7 +178,7 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 | B 先只做无风险的四张纯设计删除 | 零风险 | 剩余重复继续存在，口径仍不统一 | 作为 P1，不作为终点 |
 | C 保持 56 张，只在说明里标注重复 | 不动 | 重复事实继续散在多处，后人会再建一份 | ❌ 不采用 |
 
-不可逆部分（八张表离开本库，目标库归属）另开 ADR。
+不可逆部分（九张表离开本库，目标库归属）另开 ADR。
 
 ## §4 风险与待决
 
@@ -189,7 +190,7 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 | R4 | `mkt_store_visit` 现有 10 余处引用，取消 `mbr_store_view` 后没有承接 | 到店、浏览统计、归因相关读写失去落点 | 决议：浏览不进归因。需另定这批读写是退役还是迁到别处，**没定之前，不得下线 `mkt_store_visit`** |
 | R5 | 已核对：储值消费写 `ent_usage`（`asset_kind=STORED_VALUE`）；`pmt_brand_cost_source` 已保留，本项不再阻塞 | — | — |
 | R6 | 核销码放缓存后，缓存丢失 | 顾客需重出示 | 核销事实以 `ent_usage` 为准；码只做取证与防重放 |
-| R7 | 八张表的目标库尚未确认 | P4 无法开工 | 各域责任人确认库名后补 ADR |
+| R7 | 九张表中八张的目标库尚未确认（访客登记已定行业库） | P4 无法开工 | 各域责任人确认库名后补 ADR |
 | R9 | 人群快照只留一套后，`mbr_reach_task.audience_json`、`pmt_activity_scope.rule_snapshot`、`ent_issue_batch.audience_snapshot` 已在字段文档改为只存快照号。预约任务到期要重新选人，条件的来源须明确 | 条件若不在快照里，到期重算无依据 | 到期重算读 `mbr_segment.rule_json`（人群条件）；快照冻结当次结果。P3 设计已出（见 §2「P3 设计」），待确认 |
 | R10 | 设计 DDL 与字段文档在 14 张表上存在列级差异（DDL 来自 11-29 的现场结构，字段文档是目标设计），P0 未处理 | P4 前需决定以谁为准 | 列级对齐另排；表级集合已一致 |
 | R11 | 已决（2026-12-03）：`ent_use_allocation` 与意图同生命周期，改并入 `ent_use_intent`，不并入 `ent_usage` | — | AC6、字段文档、DDL 已同步 |
@@ -210,7 +211,7 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 | AC6 | 一张券一条使用记录；部分退后累计冲回正确 | 未跑 |
 | AC7 | 成本分摊由使用记录与规则版本算出，储值消费有来源 | 未跑 |
 | AC8 | 储值整退写分录失败后账内无半笔 | 未跑 |
-| AC9 | 表清单对账：本库 41 张，八张不在 | 未跑 |
+| AC9 | 表清单对账：本库 41 张，九张不在 | 未跑 |
 | AC10–AC15 | 随各自阶段给出 | 未跑 |
 
 三张表清单（设计文档、设计 DDL、对账表）在 P0 完成时用一次脚本对账：三份表名集合必须一致，不一致即失败。
@@ -229,3 +230,4 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 | 2026-12-03 | P2-a expand 完成：新增 `V729__reach_log_absorbs_recipient.sql`（`mbr_reach_log.reach_no`/`sent_at` 可空、加 `outcome`、加 `idx_mbr_reach_pending`、回填非 SENT 的逐人行）；预约触达改写 `mbr_reach_log`（`ReachRecipientMapper` 的 `sent`/`skip`）；批次头 `opened/ordered/amount` 改为按发送记录现算（`ReachLogMapper.taskStats`），不再累加；频次闸与最近触达查询加 `sent_at IS NOT NULL`，「没来的」与按任务筛人只数 `outcome='SENT'`。测试：`MemberReachFlowTest`、`ReachEffectFlowTest` 在本机 MySQL 19 项通过（H2 当前因他人未提交的 `schema-test-extra.sql` 重复约束报错，与本改动无关，未跑）。**未做**：`uk(task_no, member_no)`（需先查线上重复）；contract 迁移（删 `mbr_reach_recipient` 与 `mbr_reach_task` 三个汇总列）待部署后另起 |
 | 2026-12-03 | P2-b expand 完成：新增 `V730__use_intent_absorbs_allocation.sql`（`ent_use_intent` 加 instance_no/period_key/units/currency/discount_minor/reversed_units/reversed_discount_minor 与 `idx_use_intent_instance`，并从 `ent_use_allocation` 回填；`items_allocation` 已冻结在 command_snapshot，不保留）；`EntitlementUseWriter` 预占时写意图、`EntitlementReversalWriter` 累加冲回改意图、`EntitlementQueryServiceImpl` 与四个统计/对账 Mapper 改读意图；删除 `EntUseAllocation` 与 `EntUseAllocationMapper`。测试：`EntitlementUse/Quote/Reversal/Query/ServiceOrder/OrderCoordinator`、`StoredValueConsumption`、`EntitlementConsumerQueryHttpFlow`、`BrandCoupon*` 通过。**环境说明**：本机 H2 在 HEAD 上就因 `uk_offline_record_no` 在 `schema-test.sql` 与 `schema-test-extra.sql` 重名而加载失败（与本改动无关，本次只在 target 副本改名绕过，未改源文件）；这些场景测试含 H2 专用 `DATEADD`，不能跑 MySQL。`EntitlementUseNativeMysqlTest` 在 HEAD 即缺 `PayRightsDocumentNumbers` 无法装配，已把 V730 加入其建表脚本但未能运行。**未做**：contract 迁移删 `ent_use_allocation` 待部署后另起 |
 | 2026-12-03 | P3-a 完成（按用户确认的「规则存人群表」方案）：新增 `V731__segment_versions.sql`，`mbr_segment` 加 `version_no`、`is_current`，唯一键改为 (人群号, 版本号) 与 (租户, 主体, 名称, is_current)；改规则新增版本行，规则不变不新增；`MemberSegmentServiceImpl.snapshot()` 返回 `人群号@版本号`，`matchesSnapshot` 按版本读（含已删除人群），仍兼容迁移前内嵌的 JSON；预约触达保存时把 SEGMENT 项冻结为版本引用，`row()` 认引用。测试：`MemberAudienceFlowTest`（新增版本行用例）、`MemberReachFlowTest`（新增预约冻结版本用例）等在 H2 与 MySQL 通过，`ArchitectureTest` 通过。**与原设计的偏差**：(1) 活动受众行的 `rule_snapshot` 列保留，改存版本引用而非新增列，旧 JSON 值继续可读，因此不需要回填、不动活动定价代码；列名收缩留到 contract；(2) 第 4 项 `ent_issue_batch.audience_snapshot` 未改——它是 pay 侧批次契约（`BatchSnapshot`：受众、版本、规则、受益摘要），不是人群规则，改存品牌快照号要跨服务设计，另行评审 |
+| 2026-12-03 | P3-b 复核结论：保留认领协议，不并入 `LEAD`；归属按 11-29 决定迁行业库，本库待迁出由 8 张变 9 张，本库表数仍 41。库/07、字段/07、01-清单、03-表名对照、设计 DDL（待迁出文件）、对账 TSV、表评审决议同步 |

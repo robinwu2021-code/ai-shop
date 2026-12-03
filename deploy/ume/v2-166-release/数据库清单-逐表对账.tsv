@@ -364,7 +364,7 @@ mall_sku_version	设计表·代码在用	n_mall	n_platform/n_mall	30	是	commerc
 mbr_brand_audience_snapshot	设计表·代码在用	n_member	n_member	0	是	shop-core	保留	mbr_brand_audience_snapshot
 mbr_customer_profile	设计表·代码未用	n_member	n_member	0			改归属	待迁出：美业行业库（目标库待确认）
 mbr_favorite	设计表·代码在用	n_member	n_member	0		shop-core		
-mbr_guest_registration	设计表·代码在用	n_member	n_member	13	是	shop-core	并入	平台人档 + mbr_member LEAD（2026-12-03 收敛）
+mbr_guest_registration	设计表·代码在用	n_member	n_member	13	是	shop-core	改归属	行业库 n_industry.ind_guest_registration（11-29 已定；2026-12-03 评审确认保留认领协议，不并入 LEAD，迁移前继续在 n_member 使用）
 mbr_identity_ticket	非设计·代码在用·仅旧库			0	是	shop-core	并入	平台基础库 auth_ticket
 mbr_level_rule	设计表·代码在用	n_member	n_member	0	是	shop-core	新建	mbr_level_rule
 mbr_member	设计表·代码在用	n_member	n_member	5	是	shop-core,shop-gateway	保留	mbr_member
