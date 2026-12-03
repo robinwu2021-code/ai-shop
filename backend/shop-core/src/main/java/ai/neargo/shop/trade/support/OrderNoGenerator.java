@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.support;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -36,7 +37,7 @@ public class OrderNoGenerator {
     private static final long DISPLAY_MOD = 9999L;
 
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("yyMMddHH")
-            .withZone(ZoneId.systemDefault());
+            .withZone(BusinessCalendar.current().zone());
 
     private final SeqSegmentSource source;
 

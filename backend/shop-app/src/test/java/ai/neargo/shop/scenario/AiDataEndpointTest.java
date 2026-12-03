@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.product.policy.GoodsKinds;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -157,7 +158,7 @@ class AiDataEndpointTest {
         JsonNode stats = json.readTree(mvc().perform(get("/biz/dashboard/stats")
                         .header("Authorization", "Bearer " + btk))
                 .andReturn().getResponse().getContentAsString()).get("data");
-        long ms = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long ms = BusinessCalendar.current().todayStartMillis();
         JsonNode r = call(tenant(post(BASE + "/metrics/query"), c.merchantNo, c.storeNo),
                 "{\"metrics\":[\"SUCCESS_AMOUNT\",\"order_count\",\"fail_count\",\"income\"],"
                         + "\"date_from\":" + ms + ",\"date_to\":" + (ms + 86_399_999L) + "}");
@@ -182,9 +183,9 @@ class AiDataEndpointTest {
         subOrder(c, OrdSubOrder.COMPLETED, 1_000L, now.minusDays(2));   // WOW = 同长度的上一段：两天区间的今天对前天
         refund(c, sub, 3_000L, System.currentTimeMillis());             // 昨天的单，今天退
 
-        LocalDate today = LocalDate.now();
-        long from = today.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
-        long to = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + 86_399_999L;
+        LocalDate today = BusinessCalendar.current().today();
+        long from = BusinessCalendar.current().startMillis(today.minusDays(1));
+        long to = BusinessCalendar.current().startMillis(today) + 86_399_999L;
         JsonNode series = call(tenant(post(BASE + "/metrics/query"), c.merchantNo, c.storeNo),
                 "{\"metrics\":[\"refund_amount\",\"success_count\"],\"time_granularity\":\"DAY\","
                         + "\"compare\":\"WOW\",\"date_from\":" + from + ",\"date_to\":" + to + "}")

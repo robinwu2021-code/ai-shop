@@ -51,10 +51,42 @@ class BusinessCalendarTest {
     }
 
     @Test
-    void beanDefaultsToUtcPlus8AndReadsTheProperty() {
+    void startupDefaultsToUtcPlus8AndReadsTheProperty() {
+        var startup = new BusinessZoneEnvironment();
         var config = new BusinessCalendarAutoConfiguration();
-        assertThat(config.businessCalendar(new MockEnvironment()).zone()).isEqualTo(ZoneOffset.ofHours(8));
-        assertThat(config.businessCalendar(new MockEnvironment().withProperty("shop.business-zone", "+04:00")).zone())
-                .isEqualTo(ZoneOffset.ofHours(4));
+        try {
+            var env = new MockEnvironment();
+            startup.postProcessEnvironment(env, null);
+            assertThat(config.businessCalendar().zone()).isEqualTo(ZoneOffset.ofHours(8));
+            assertThat(env.getProperty(BusinessCalendar.TIMEZONE_PROPERTY)).isEqualTo("GMT+08:00");
+
+            var custom = new MockEnvironment().withProperty("shop.business-zone", "UTC+4");
+            startup.postProcessEnvironment(custom, null);
+            assertThat(BusinessCalendar.current().zone()).isEqualTo(ZoneOffset.ofHours(4));
+            assertThat(custom.getProperty(BusinessCalendar.TIMEZONE_PROPERTY)).isEqualTo("GMT+04:00");
+            assertThat(java.util.TimeZone.getTimeZone(custom.getProperty(BusinessCalendar.TIMEZONE_PROPERTY))
+                    .getRawOffset()).isEqualTo(4 * 3600_000);
+
+            assertThatThrownBy(() -> startup.postProcessEnvironment(
+                    new MockEnvironment().withProperty("shop.business-zone", "Asia/Taipei"), null))
+                    .hasMessageContaining(BusinessCalendar.PROPERTY);
+        } finally {
+            BusinessCalendar.install(BusinessCalendar.of(BusinessCalendar.DEFAULT_ZONE, Clock.systemUTC()));
+        }
+    }
+
+    @Test
+    void jvmLocalColumnsAreComparedAtTheBusinessMidnight() {
+        var original = java.util.TimeZone.getDefault();
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+            var cal = BusinessCalendar.of("+08:00", Clock.fixed(LATE_UTC, ZoneOffset.UTC));
+            assertThat(cal.dayStartLocal(cal.today())).isEqualTo(LocalDateTime.of(2026, 12, 3, 16, 0));
+            assertThat(cal.dateOfLocal(LocalDateTime.of(2026, 12, 3, 16, 30))).isEqualTo(LocalDate.of(2026, 12, 4));
+            assertThat(cal.startMillis(LocalDate.of(2026, 12, 4))).isEqualTo(Instant.parse("2026-12-03T16:00:00Z").toEpochMilli());
+            assertThat(cal.dateOfMillis(LATE_UTC.toEpochMilli())).isEqualTo(LocalDate.of(2026, 12, 4));
+        } finally {
+            java.util.TimeZone.setDefault(original);
+        }
     }
 }

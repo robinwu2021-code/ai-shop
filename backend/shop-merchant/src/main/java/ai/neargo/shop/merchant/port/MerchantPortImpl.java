@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.port;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.spi.product.MerchantReviewRatingQuery;
 import java.util.Collection;
@@ -2093,7 +2094,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
      * 而已落库的 {@code quota_period} 会让翻篇自动发生。
      */
     private String currentQuotaPeriod() {
-        return String.valueOf(java.time.LocalDate.now().getYear());
+        return String.valueOf(BusinessCalendar.current().today().getYear());
     }
 
     /**

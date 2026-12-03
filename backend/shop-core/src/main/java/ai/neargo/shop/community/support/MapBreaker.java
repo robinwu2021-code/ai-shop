@@ -1,5 +1,6 @@
 package ai.neargo.shop.community.support;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import java.time.LocalDate;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -33,7 +34,7 @@ public class MapBreaker {
 
     /** 熔断窗口里，或今天额度已经用完 */
     public boolean isOpen() {
-        if (LocalDate.now().equals(quotaExhaustedOn)) {
+        if (BusinessCalendar.current().today().equals(quotaExhaustedOn)) {
             return true;
         }
         return System.currentTimeMillis() < openUntil.get();
@@ -69,12 +70,12 @@ public class MapBreaker {
 
     /** 额度用完：停到今天结束 */
     public void recordQuotaExhausted() {
-        quotaExhaustedOn = LocalDate.now();
+        quotaExhaustedOn = BusinessCalendar.current().today();
     }
 
     /** 给运营端看的一行状态。看不到它就没人能提前发现「地图快不行了」 */
     public String describe() {
-        if (LocalDate.now().equals(quotaExhaustedOn)) {
+        if (BusinessCalendar.current().today().equals(quotaExhaustedOn)) {
             return "QUOTA_EXHAUSTED";
         }
         return System.currentTimeMillis() < openUntil.get() ? "OPEN" : "CLOSED";

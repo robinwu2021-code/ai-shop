@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.dict.DictType;
 import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -5152,7 +5153,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
      * <p>只有本档位配了日累计限额时才会走到这里（见 {@code AdmissionPort} 的 supplier 说明）。
      */
     private long paidAmountToday(String merchantNo) {
-        java.time.LocalDateTime dayStart = java.time.LocalDate.now().atStartOfDay();
+        java.time.LocalDateTime dayStart = BusinessCalendar.current().todayStartLocal();
         /*
          * **必须绕过数据域拦截器**，否则这个限额根本不是它看起来的意思。
          *

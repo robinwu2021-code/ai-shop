@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.port;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
 import ai.neargo.shop.promotion.service.impl.MerchantActivityScopes;
@@ -20,7 +21,9 @@ public class GroupRulePortImpl implements GroupRulePort {
      * 排期按**市场时区**判，与活动那一侧一致。
      * 用系统时区的话，「今晚 8 点开始」在服务器上可能已经是明天。
      */
-    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
+    private static ZoneId zone() {
+        return BusinessCalendar.current().zone();
+    }
 
     /** 活动没配成团时限时的缺省（PRD §4.2.2：默认开团后 24 小时） */
     static final int DEFAULT_GROUP_HOURS = 24;
@@ -69,7 +72,7 @@ public class GroupRulePortImpl implements GroupRulePort {
              * 的话，「为什么开不出团」会有两个互相说不通的答案 ——
              * 而那正是 PmtActivity 那个方法的类注释里点名要避免的事。
              */
-            if (!a.isActiveAt(now, ZONE)) {
+            if (!a.isActiveAt(now, zone())) {
                 continue;
             }
             return Optional.of(new GroupRule(a.getActivityNo(),

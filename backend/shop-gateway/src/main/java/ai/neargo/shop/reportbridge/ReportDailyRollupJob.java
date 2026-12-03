@@ -1,5 +1,6 @@
 package ai.neargo.shop.reportbridge;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -98,7 +99,7 @@ public class ReportDailyRollupJob implements JobHandler {
     @Override
     public JobResult run(JobInvocation invocation) {
         long started = System.nanoTime();
-        LocalDate to = LocalDate.now().minusDays(1);
+        LocalDate to = BusinessCalendar.current().today().minusDays(1);
         LocalDate from = to.minusDays(Math.max(0, props.getRollbackDays() - 1));
         try {
             List<MerchantOrderService.DailyAgg> aggs = orders.dailyStoreAggregates(from, to);

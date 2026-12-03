@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.port;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.trade.TradeStatsPort;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
@@ -67,7 +68,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
             if (s.getCreatedAt() == null) {
                 continue;
             }
-            long[] cell = byDay.computeIfAbsent(s.getCreatedAt().toLocalDate().toString(),
+            long[] cell = byDay.computeIfAbsent(BusinessCalendar.current().dateOfLocal(s.getCreatedAt()).toString(),
                     k -> new long[]{0L, 0L});
             cell[0] += nz(s.getPayAmount());
             cell[1] += 1;
@@ -87,7 +88,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
 
     @Override
     public double todayRedeemRate() {
-        long from = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long from = BusinessCalendar.current().todayStartMillis();
         List<OrdSubOrder> today = subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
                 .in(OrdSubOrder::getFulfillment,
                         List.of(OrdSubOrder.STORE_PICKUP, OrdSubOrder.NEIGHBOR_PICKUP))
@@ -149,7 +150,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
         return Wrappers.<OrdSubOrder>lambdaQuery()
                 .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
                 .ge(from != null, OrdSubOrder::getCreatedAt,
-                        from == null ? null : from.atStartOfDay());
+                        from == null ? null : BusinessCalendar.current().dayStartLocal(from));
     }
 
     private static List<StoreTotal> byStore(List<OrdSubOrder> rows) {
@@ -192,7 +193,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
         List<OrdSubOrder> rows = subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
                 .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
                 .ge(from != null, OrdSubOrder::getCreatedAt,
-                        from == null ? null : from.atStartOfDay()));
+                        from == null ? null : BusinessCalendar.current().dayStartLocal(from)));
 
         Map<String, long[]> byMerchant = new LinkedHashMap<>();
         for (OrdSubOrder s : rows) {
@@ -244,7 +245,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
         return subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
                 .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
                 .ge(from != null, OrdSubOrder::getCreatedAt,
-                        from == null ? null : from.atStartOfDay()));
+                        from == null ? null : BusinessCalendar.current().dayStartLocal(from)));
     }
 
     private static long nz(Long v) {

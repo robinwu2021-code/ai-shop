@@ -1,5 +1,6 @@
 package ai.neargo.shop.pay.points.admin.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.pay.points.admin.PointsInspectionService;
 import ai.neargo.shop.pay.points.admin.PointsOperatorJournal;
 import ai.neargo.shop.pay.points.admin.PointsOperatorJournal.OperatorResult;
@@ -368,7 +369,7 @@ public class PointsInspectionServiceImpl implements PointsInspectionService {
                     // Existing reconciliation snapshots are keyed by their Shanghai accounting
                     // date.
                     return Instant.ofEpochMilli(at)
-                            .atZone(ZoneId.of("Asia/Shanghai"))
+                            .atZone(BusinessCalendar.current().zone())
                             .toLocalDate()
                             .toString();
                 });

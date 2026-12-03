@@ -30,7 +30,7 @@ public class PayDocumentNumberConfiguration {
     }
     @Bean("payDocumentNumberGenerator")
     public DocumentNumberGenerator generator(@Qualifier("payDocumentNumbers") JdbcDocumentNumberRepository repository,
-            @Value("${shop.numbering.business-zone:Asia/Shanghai}") String zone,
+            @Value("${shop.numbering.business-zone:${shop.business-zone:+08:00}}") String zone,
             @Value("${shop.numbering.segment-size:100}") int size) {
         return new SegmentDocumentNumberGenerator(repository,new DocumentNumberProperties(ZoneId.of(zone),size));
     }
@@ -47,7 +47,7 @@ public class PayDocumentNumberConfiguration {
     }
     @Bean("memberMarketingDocumentNumberGenerator")
     public DocumentNumberGenerator memberMarketingGenerator(@Qualifier("memberMarketingDocumentNumbers") JdbcDocumentNumberRepository repository,
-            @Value("${shop.numbering.business-zone:Asia/Shanghai}") String zone,
+            @Value("${shop.numbering.business-zone:${shop.business-zone:+08:00}}") String zone,
             @Value("${shop.numbering.segment-size:100}") int size) {
         return generator(repository, zone, size);
     }

@@ -1,6 +1,6 @@
 # TDD-统一业务时区
 
-状态：§2 组件已实现；§4 收敛计划待用户确认
+状态：已实现（§4 P1–P3，用户 12-03「照計劃改」）；D1–D3 待用户决定；P4 由进销存会话接
 关联需求：用户 2026-12-03（经商品订单域转达）：「日期统一按照utc+x，在系统中统一设置」
 创建：2026-12-03 · 最后更新：2026-12-03
 
@@ -37,6 +37,8 @@
 |---|---|---|
 | 新增 | `backend/shop-base/src/main/java/ai/neargo/shop/common/time/BusinessCalendar.java` | 业务日历 |
 | 新增 | `backend/shop-base/src/main/java/ai/neargo/shop/common/time/BusinessCalendarAutoConfiguration.java` | 注册 bean（`@ConditionalOnMissingBean`）。走自动配置，因为 pay-svc 只扫 `ai.neargo.shop.pay` |
+| 新增 | `backend/shop-base/src/main/java/ai/neargo/shop/common/time/BusinessZoneEnvironment.java` | 启动最早期读配置：不合法当场失败；装好 `BusinessCalendar.current()`；补派生键 `shop.business-timezone`（`GMT+08:00` 形式，给 `@Scheduled(zone=…)` 用） |
+| 修改 | `backend/shop-base/src/main/resources/META-INF/spring.factories` | 登记上面的 EnvironmentPostProcessor |
 | 新增 | `backend/shop-base/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` | 自动配置登记 |
 | 新增 | `backend/shop-base/src/test/java/ai/neargo/shop/common/time/BusinessCalendarTest.java` | 测试 |
 
@@ -48,8 +50,18 @@ cal.today();                        // 业务今天
 cal.dateOf(Instant) / cal.dateOfUtc(LocalDateTime utc)   // 某时刻属于哪个业务日
 cal.startOf(LocalDate) -> Instant;  // 业务日开始时刻
 cal.startUtc(d) / cal.endUtc(d)     // 按日查库：[startUtc(d), endUtc(d))，与库里的 UTC 列直接比较
+cal.dateOfMillis(ms) / cal.startMillis(d) / cal.todayStartMillis()  // 毫秒时间戳列
+cal.dayStartLocal(d) / cal.todayStartLocal() / cal.dateOfLocal(dt) // 按 JVM 时区写进库的 DATETIME 列
+BusinessCalendar.current()          // 不方便注入处（静态工具、手工 new 的类）
 BusinessCalendar.of("+08:00", clock) // 测试或非 Spring 场景
 ```
+
+**库里 DATETIME 的语义**：代码用 `LocalDateTime.now()` 写，即按 JVM 时区存（81 容器 UTC；166 视其 JVM 设置）。
+所以业务日与这些列比较时用 `dayStartLocal` / `dateOfLocal`，**不能**用 `day.atStartOfDay()` / `createdAt.toLocalDate()`——那两种写法把 JVM 时区当成了业务时区。
+「DATETIME ↔ 时间戳」的换算（`createdAt.atZone(ZoneId.systemDefault())`）本身是对的，保持不动。
+
+**偏差**：原设计只有可注入的 bean；收敛时大量调用点是静态常量、工具类和测试里手工 new 的服务，改构造器会牵动大量测试，
+所以加了 `BusinessCalendar.current()`（启动时按配置装好，没起 Spring 时为默认 +08:00），bean 也取同一个实例。
 
 ### 2.3 进销存服务
 inventory-svc（`ai.neargo.inventory`）按设计不依赖 shop-base。它读**同一个键** `shop.business-zone`，语义相同（固定偏移，默认 `+08:00`），由进销存会话在 inventory-domain 里实现。部署时所有进程配同一个 `SHOP_BUSINESS_ZONE`。
@@ -76,6 +88,29 @@ inventory-svc（`ai.neargo.inventory`）按设计不依赖 shop-base。它读**�
 - D2 按记录存的时区（`sys_market`、预约排班、预约单、门店目录）。保留按记录还是一律改用统一设置？
 - D3 `OpsKitReconcileJob` 写死 Asia/Taipei。按 P2 改成统一设置？
 
+### §4.1 执行结果（12-03）
+
+**P1 已改**：`shop.numbering.business-zone`（`CoreDocumentNumberConfiguration`、`PayDocumentNumberConfiguration`）、`shop.settle.zone`（`SettleBatchServiceImpl`、`SettleBatchJob`，配错时的回落也改为业务时区）默认值 → `${shop.business-zone:+08:00}`；
+`shop.job.food-report-daily.zone`（`FoodReportDailyJob` 的 cron 时区）默认 → `${shop.business-timezone:GMT+08:00}`。
+`shop.inventory.report-source-zone`、`shop.food.local-stock.report-source-zone` 是必填无默认的开关键，留给进销存 / 餐饮会话（P4）。
+
+**P2 已改**（业务日 / 活动时段 / 业务日期展示）：`ActivityPricingServiceImpl`、`ActivityServiceImpl`、`SaleGatePortImpl`、`GroupRulePortImpl`、`MarketingSummaryServiceImpl`、`PeriodPortImpl`、`UserInboxPortImpl`、`MybatisPostingStore`（过期截止日）、`PointsJobServicesImpl`、`PointsReconServiceImpl`、`PointsAttentionServiceImpl`、`PointsInspectionServiceImpl`（对账日）。
+
+P2 **没改**的写死 Asia/Shanghai，分两类：
+- 「库里 DATETIME ↔ 时间戳」按 +8 解读：`PlatformActivityServiceImpl`、`PointsAdjustmentServiceImpl`、`PointsInspectionServiceImpl` 第 399 行、`PointsTreasuryServiceImpl`、`AcceptanceAvailabilityProjection`、`MybatisPointsOperationsStore`。这是列的存储语义问题，不是业务日；在 UTC 容器上它们与 `LocalDateTime.now()` 写入的值差 8 小时，**是独立的隐患**，另行处理；
+- 写进数据的时区字符串（属 D2）：`BrandCouponServiceImpl`、`BrandOrderMarketingServiceImpl`、`BrandMarketingApplicationServiceImpl`、`StoredValueStoreIssuerServiceImpl`、`StoredValueIssuers`、`PlatformConfigServiceImpl` 的默认市场、`OrderPrintFactRecorder` 打印载荷。
+
+**P3 已改**：
+- 业务「今天」：附录 B 中除 inventory-domain 两处、`job-core JobRunner`（这两个模块不依赖 shop-base，属 P4）外全部；
+- 同一文件里业务日与库里 DATETIME 的换算一并改成 `dayStartLocal` / `dateOfLocal`（`MerchantOrderServiceImpl` 报表、`TradeStatsPortImpl`、`OfflineSaleService` 等），否则只改「今天」会两头错；
+- `systemDefault()` 里属于业务日期的：`AiMetricsServiceImpl`、`OpsSettleStatsAppServiceImpl`、`AiDataEndpoint`、`SettleServiceImpl`（日界）、`MessageServiceImpl`（按日筛）、`ReconServiceImpl`、`PayoutReconAxis`、`MerchantOrderServiceImpl`（退款归日）、`OrderNoGenerator`（单号里的 yyMMddHH）、`OpenHours`（是否营业中）、`WxSubscribeGateway`（订阅消息里的日期）。
+- 其余 `systemDefault()` 都是「DATETIME ↔ 时间戳」换算，保持不动。
+
+**仍待处理**：
+- `shop-report` 汇总按日分桶的口径（本次只改了读取侧的「今天」）；
+- `JobRegistry` 的 cron 按 JVM 时区算下次触发；`YtoTraceProvider` 按 JVM 时区解读圆通时间（外部协议，应固定 +8）；
+- P4：inventory-domain、job-core、餐饮插件。
+
 ## §5 对账三 · 实现 → 需求
 
 | AC | 测试 | 结果 |
@@ -83,9 +118,17 @@ inventory-svc（`ai.neargo.inventory`）按设计不依赖 shop-base。它读**�
 | AC1 | `BusinessCalendarTest#acceptsFixedOffsets`、`#rejectsRegionNamesAndGarbage`、`#beanDefaultsToUtcPlus8AndReadsTheProperty` | 通过 |
 | AC2 | `BusinessCalendarTest#todayFollowsTheBusinessZoneNotTheJvmZone`、`#dayBoundsAreHalfOpenInUtc` | 通过 |
 
+| AC1/AC2（启动装配） | `BusinessCalendarTest#startupDefaultsToUtcPlus8AndReadsTheProperty`、`#jvmLocalColumnsAreComparedAtTheBusinessMidnight` | 通过 |
+| AC4（收敛不回归） | 改动类的相关测试 49 个类（shop-base / shop-core / shop-merchant / shop-notify / pay-domain / shop-app），含 `StockSyncWritebackTest`、`AiDataEndpointTest`、`ReportVsLiveConsistencyTest`、`MapperSmokeTest`、`ArchitectureTest` | 全部通过 |
+
 ```
-Tests run: 12, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.common.time.BusinessCalendarTest
+Tests run: 13, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.common.time.BusinessCalendarTest
+Tests run: 11, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.scenario.AiDataEndpointTest
+Tests run: 18, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.scenario.StockSyncWritebackTest
 ```
+
+测试机时区是 Asia/Dubai（+04），与业务时区 +08 不同，正好覆盖「JVM 时区 ≠ 业务时区」。
+`AiDataEndpointTest#refundsTrendAndCompare` 原来按 JVM 时区算查询区间，默认二者相同；改为按业务日历取区间（测试随实现更新，不是放宽断言）。
 
 ## 附录 A · 写死 Asia/Shanghai（32 个，除去 2 个外部协议）
 - pay-domain：`funds/BizDates`、`impl/SettleBatchServiceImpl`、`numbering/PayDocumentNumberConfiguration`、`points/admin/impl/{PointsAdjustment,PointsInspection,PointsTreasury}ServiceImpl`、`points/event/impl/PointsAttentionServiceImpl`、`points/job/impl/PointsJobServicesImpl`、`points/recon/impl/PointsReconServiceImpl`、`points/store/impl/{AcceptanceAvailabilityProjection,MybatisPointsOperationsStore,MybatisPostingStore}`、`storedvalue/issuer/impl/StoredValueStoreIssuerServiceImpl`

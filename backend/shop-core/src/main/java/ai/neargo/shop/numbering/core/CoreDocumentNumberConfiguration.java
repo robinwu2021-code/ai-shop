@@ -20,7 +20,7 @@ public class CoreDocumentNumberConfiguration {
     }
     @Bean("coreDocumentNumberGenerator")
     public DocumentNumberGenerator generator(@Qualifier("coreDocumentNumbers") JdbcDocumentNumberRepository repository,
-            @Value("${shop.numbering.business-zone:Asia/Shanghai}") String zone,
+            @Value("${shop.numbering.business-zone:${shop.business-zone:+08:00}}") String zone,
             @Value("${shop.numbering.segment-size:100}") int size) {
         return new SegmentDocumentNumberGenerator(repository,new DocumentNumberProperties(ZoneId.of(zone),size));
     }

@@ -1,5 +1,6 @@
 package ai.neargo.shop.pay.service.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.pay.service.PlatformCollectionService;
 
 import ai.neargo.shop.common.BizException;
@@ -125,7 +126,7 @@ public class ReconServiceImpl implements ReconService {
 
     @Override
     public List<ReconService.Finding> checkStalePayments(long now, ReconService.ScanLimits limits) {
-        String day=DAY.format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()));
+        String day=DAY.format(Instant.ofEpochMilli(now).atZone(BusinessCalendar.current().zone()));
         var findings=new java.util.ArrayList<ReconService.Finding>();
         java.util.Map<String,Integer> perChannel=new java.util.HashMap<>();
         long cursor=staleCursor;

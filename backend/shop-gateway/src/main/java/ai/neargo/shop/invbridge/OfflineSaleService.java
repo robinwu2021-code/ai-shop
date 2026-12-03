@@ -1,5 +1,6 @@
 package ai.neargo.shop.invbridge;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.inventory.config.ConditionalOnInventory;
@@ -154,14 +155,14 @@ public class OfflineSaleService {
         if (ownerId == null || locationId == null) {
             return List.of();
         }
-        LocalDate day = date == null ? LocalDate.now() : date;
+        LocalDate day = date == null ? BusinessCalendar.current().today() : date;
         List<InvOutboundOrder> rows = orders.selectList(Wrappers.<InvOutboundOrder>lambdaQuery()
                 .eq(InvOutboundOrder::getOwnerId, ownerId)
                 .eq(InvOutboundOrder::getLocationId, locationId)
                 .eq(InvOutboundOrder::getPurpose, InvEnums.OutboundPurpose.OFFLINE_SALE)
                 .eq(InvOutboundOrder::getStatus, InvEnums.DocStatus.POSTED)
-                .ge(InvOutboundOrder::getOccurredAt, day.atStartOfDay())
-                .lt(InvOutboundOrder::getOccurredAt, day.plusDays(1).atStartOfDay())
+                .ge(InvOutboundOrder::getOccurredAt, BusinessCalendar.current().dayStartLocal(day))
+                .lt(InvOutboundOrder::getOccurredAt, BusinessCalendar.current().dayStartLocal(day.plusDays(1)))
                 .orderByDesc(InvOutboundOrder::getOccurredAt));
         if (rows.isEmpty()) {
             return List.of();

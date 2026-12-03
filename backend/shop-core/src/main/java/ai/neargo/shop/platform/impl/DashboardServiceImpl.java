@@ -1,5 +1,6 @@
 package ai.neargo.shop.platform.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.platform.DashboardService;
 import ai.neargo.shop.platform.entity.MchEntityApply;
@@ -86,7 +87,7 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     public List<TrendPointVO> trend(int days) {
         int span = Math.min(Math.max(days, 1), 90);
-        LocalDate from = LocalDate.now().minusDays(span - 1L);
+        LocalDate from = BusinessCalendar.current().today().minusDays(span - 1L);
 
         /*
          * 先把每一天都放进去、值为 0，再往上填。
@@ -142,7 +143,7 @@ public class DashboardServiceImpl implements DashboardService {
         int span = Math.min(Math.max(days, 1), 90);
         int top = Math.min(Math.max(limit, 1), 100);
         List<TradeStatsPort.StoreTotal> totals =
-                tradeStats.storeTotals(LocalDate.now().minusDays(span - 1L));
+                tradeStats.storeTotals(BusinessCalendar.current().today().minusDays(span - 1L));
         if (totals.isEmpty()) {
             return List.of();
         }
@@ -179,7 +180,7 @@ public class DashboardServiceImpl implements DashboardService {
     public List<MerchantRankRowVO> merchantRanking(int days, int limit) {
         int span = Math.min(Math.max(days, 1), 90);
         int top = Math.min(Math.max(limit, 1), 100);
-        LocalDate from = LocalDate.now().minusDays(span - 1L);
+        LocalDate from = BusinessCalendar.current().today().minusDays(span - 1L);
 
         List<TradeStatsPort.MerchantTotal> totals = tradeStats.merchantTotals(from);
         if (totals.isEmpty()) {

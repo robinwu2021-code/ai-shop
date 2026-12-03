@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodVO;
 import ai.neargo.shop.promotion.entity.PmtActivity;
@@ -23,7 +24,9 @@ import java.util.Objects;
 @Service
 public class MarketingSummaryServiceImpl implements MarketingSummaryService {
 
-    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
+    private static ZoneId zone() {
+        return BusinessCalendar.current().zone();
+    }
 
     private final ApplyMapper applyMapper;
     private final ActivityMapper activityMapper;
@@ -48,8 +51,8 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
 
     @Override
     public SummaryVO summary(String entityNo) {
-        LocalDate today = LocalDate.now(ZONE);
-        long monthStart = today.withDayOfMonth(1).atStartOfDay(ZONE).toInstant().toEpochMilli();
+        LocalDate today = LocalDate.now(zone());
+        long monthStart = today.withDayOfMonth(1).atStartOfDay(zone()).toInstant().toEpochMilli();
         /*
          * ★ 显式钉 entity_no 后绕域：pmt_apply 未登记数据域（它是账本，从不作为检索入口），
          * 其余几张在商家会话下有域。统一绕开、统一靠等值条件钉死这一家 ——

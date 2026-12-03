@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.port;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.spi.notify.UserInboxPort;
@@ -34,7 +35,7 @@ public class UserInboxPortImpl implements UserInboxPort {
         }
         String date =
                 Instant.ofEpochMilli(notice.expireAt())
-                        .atZone(ZoneId.of("Asia/Shanghai"))
+                        .atZone(BusinessCalendar.current().zone())
                         .format(DateTimeFormatter.ISO_LOCAL_DATE);
         messageService.push(
                 notice.userNo(),

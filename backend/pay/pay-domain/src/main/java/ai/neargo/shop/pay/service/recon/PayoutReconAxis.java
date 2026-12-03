@@ -1,5 +1,6 @@
 package ai.neargo.shop.pay.service.recon;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.pay.entity.StlBankFlow;
@@ -164,7 +165,7 @@ public class PayoutReconAxis implements ReconAxis {
             }
             String payDay = p.getPaidAt() == null ? null
                     : java.time.Instant.ofEpochMilli(p.getPaidAt())
-                            .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString();
+                            .atZone(BusinessCalendar.current().zone()).toLocalDate().toString();
             if (payDay == null || minDate == null
                     || payDay.compareTo(minDate) < 0 || payDay.compareTo(maxDate) > 0) {
                 deferred++;
@@ -207,7 +208,7 @@ public class PayoutReconAxis implements ReconAxis {
             }
             String payDay = b.getPaidAt() == null ? null
                     : java.time.Instant.ofEpochMilli(b.getPaidAt())
-                            .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString();
+                            .atZone(BusinessCalendar.current().zone()).toLocalDate().toString();
             // 付款日落在流水覆盖区间之外 —— 判不了，留到下一轮
             if (payDay == null || minDate == null
                     || payDay.compareTo(minDate) < 0 || payDay.compareTo(maxDate) > 0) {
@@ -263,7 +264,7 @@ public class PayoutReconAxis implements ReconAxis {
         d.setAxis(CODE);
         d.setDiffNo(BizKey.next(BizKey.RECON_DIFF));
         d.setDiffType(type);
-        d.setBillDate(java.time.LocalDate.now().toString());
+        d.setBillDate(BusinessCalendar.current().today().toString());
         d.setSource("SELF_CHECK");
         d.setPaymentNo(p.getPayoutNo());
         d.setPayChannel(CHANNEL_NA);
@@ -295,7 +296,7 @@ public class PayoutReconAxis implements ReconAxis {
         d.setDiffType(type);
         // bill_date 必填：对账是**按天组织**的，运营按日期核。
         // 用「发现日」而不是单据日 —— 一笔卡了三天的单，运营要在今天这一页看到它
-        d.setBillDate(java.time.LocalDate.now().toString());
+        d.setBillDate(BusinessCalendar.current().today().toString());
         d.setSource("SELF_CHECK");
         d.setOrderNo(b.getOrderNo());
         d.setPaymentNo(b.getSettleNo());
@@ -331,7 +332,7 @@ public class PayoutReconAxis implements ReconAxis {
         d.setAxis(CODE);
         d.setDiffNo(BizKey.next(BizKey.RECON_DIFF));
         d.setDiffType(DIFF_BANK_UNMATCHED);
-        d.setBillDate(java.time.LocalDate.now().toString());
+        d.setBillDate(BusinessCalendar.current().today().toString());
         // 判据来自银行那边，不是我方自查 —— 处置的人要知道这条是谁说的
         d.setSource("BANK_FLOW");
         d.setPayChannel(CHANNEL_NA);

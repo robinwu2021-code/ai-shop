@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -631,10 +632,10 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
          * 不是 <= to 23:59:59 —— 后者会漏掉那一秒里的单。
          */
         if (from != null) {
-            w.ge(OrdSubOrder::getCreatedAt, from.atStartOfDay());
+            w.ge(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(from));
         }
         if (to != null) {
-            w.lt(OrdSubOrder::getCreatedAt, to.plusDays(1).atStartOfDay());
+            w.lt(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(to.plusDays(1)));
         }
         /*
          * 按**展示状态**筛。端上传来的是 PAID / SHIPPED / ARRIVED 这类词
@@ -922,8 +923,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
          *
          * 已退款仍在内：GMV 是毛成交额，那笔钱确实成交过，退款在结算侧另算。
          */
-        java.time.LocalDate today = java.time.LocalDate.now();
-        java.time.LocalDateTime monthStart = today.withDayOfMonth(1).atStartOfDay();
+        java.time.LocalDate today = BusinessCalendar.current().today();
+        java.time.LocalDateTime monthStart = BusinessCalendar.current().dayStartLocal(today.withDayOfMonth(1));
         List<OrdSubOrder> rows = scan(merchantNo, storeNos,
                 w -> w.in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
                         .ge(OrdSubOrder::getCreatedAt, monthStart));
@@ -935,7 +936,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         int attributed = 0;
         for (OrdSubOrder o : rows) {
             monthGmv += o.getPayAmount() == null ? 0 : o.getPayAmount();
-            if (o.getCreatedAt() != null && o.getCreatedAt().toLocalDate().isEqual(today)) {
+            if (o.getCreatedAt() != null && BusinessCalendar.current().dateOfLocal(o.getCreatedAt()).isEqual(today)) {
                 todayOrders += 1;
                 todayGmv += o.getPayAmount() == null ? 0 : o.getPayAmount();
             }
@@ -967,8 +968,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
          * 的反面：这里就是抽出来的那一份，两处共用 monthStart 与 OrdSubOrder.TRANSACTED。
          * 口径分岔的表现是「总览说 3 单，点进去只有 2 单」，而两边各自都说得通。
          */
-        java.time.LocalDate today = java.time.LocalDate.now();
-        java.time.LocalDateTime monthStart = today.withDayOfMonth(1).atStartOfDay();
+        java.time.LocalDate today = BusinessCalendar.current().today();
+        java.time.LocalDateTime monthStart = BusinessCalendar.current().dayStartLocal(today.withDayOfMonth(1));
         // ★ 一次扫完按店分组，不是逐店调 stats()：后者是 N 次全表扫，
         //   而门店数正是这个功能的自变量 —— 店越多越慢
         List<OrdSubOrder> rows = scan(merchantNo, storeNos,
@@ -990,7 +991,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             long amount = nz(o.getPayAmount());
             c[2] += 1;
             c[3] += amount;
-            if (o.getCreatedAt() != null && o.getCreatedAt().toLocalDate().isEqual(today)) {
+            if (o.getCreatedAt() != null && BusinessCalendar.current().dateOfLocal(o.getCreatedAt()).isEqual(today)) {
                 c[0] += 1;
                 c[1] += amount;
             }
@@ -1053,7 +1054,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // 端上传了个 0 不该让整页报错，那一格显示今天的数就好
         int window = Math.max(1, days);
         java.time.LocalDateTime from =
-                java.time.LocalDate.now().minusDays(window - 1L).atStartOfDay();
+                BusinessCalendar.current().dayStartLocal(BusinessCalendar.current().today().minusDays(window - 1L));
         List<OrdSubOrder> rows = scan(merchantNo, storeNos,
                 w -> w.in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
                         .ge(OrdSubOrder::getCreatedAt, from));
@@ -1111,9 +1112,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     @Override
     public java.util.List<DailyAgg> dailyStoreAggregates(java.time.LocalDate from,
                                                          java.time.LocalDate to) {
-        java.time.LocalDateTime fromTs = from.atStartOfDay();
+        java.time.LocalDateTime fromTs = BusinessCalendar.current().dayStartLocal(from);
         // 左闭右开：用 to 的 23:59:59 会漏掉那一秒里的单，而那种漏法只在跨年对账时被发现
-        java.time.LocalDateTime toTs = to.plusDays(1).atStartOfDay();
+        java.time.LocalDateTime toTs = BusinessCalendar.current().dayStartLocal(to.plusDays(1));
 
         // ── ① 成交侧：口径与 stats() 共用 TRANSACTED
         List<OrdSubOrder> sold = DataScopeContext.executeWithoutScope(() ->
@@ -1127,8 +1128,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             if (o.getCreatedAt() == null || o.getStoreNo() == null) {
                 continue;
             }
-            Acc a = acc.computeIfAbsent(key(o.getCreatedAt().toLocalDate(), o.getEntityNo(), o.getStoreNo()),
-                    k -> new Acc(o.getCreatedAt().toLocalDate(), o.getEntityNo(), o.getStoreNo()));
+            Acc a = acc.computeIfAbsent(key(BusinessCalendar.current().dateOfLocal(o.getCreatedAt()), o.getEntityNo(), o.getStoreNo()),
+                    k -> new Acc(BusinessCalendar.current().dateOfLocal(o.getCreatedAt()), o.getEntityNo(), o.getStoreNo()));
             a.orders++;
             a.gmvMinor += nz(o.getPayAmount());
             a.commissionMinor += nz(o.getCommissionMinor());
@@ -1197,7 +1198,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 continue;
             }
             java.time.LocalDate day = java.time.Instant.ofEpochMilli(r.getRefundedAt())
-                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+                    .atZone(BusinessCalendar.current().zone()).toLocalDate();
             /*
              * 退款那天这家店**可能一单都没有**（前天的单今天退），
              * 所以这里要 computeIfAbsent 而不是只往已有的格子里加 ——
@@ -1234,7 +1235,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         return;
                     }
                     String k = o.getEntityNo() + "|" + o.getUserNo();
-                    java.time.LocalDate d = o.getCreatedAt().toLocalDate();
+                    java.time.LocalDate d = BusinessCalendar.current().dateOfLocal(o.getCreatedAt());
                     firstDay.merge(k, d, (x, y) -> x.isBefore(y) ? x : y);
                 });
         for (Acc a : acc.values()) {
@@ -1255,8 +1256,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     @Override
     public java.util.List<GoodsAgg> dailyGoodsAggregates(java.time.LocalDate from,
                                                          java.time.LocalDate to) {
-        java.time.LocalDateTime fromTs = from.atStartOfDay();
-        java.time.LocalDateTime toTs = to.plusDays(1).atStartOfDay();
+        java.time.LocalDateTime fromTs = BusinessCalendar.current().dayStartLocal(from);
+        java.time.LocalDateTime toTs = BusinessCalendar.current().dayStartLocal(to.plusDays(1));
 
         List<OrdSubOrder> sold = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
@@ -1284,7 +1285,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             if (sub == null || it.getGoodsNo() == null) {
                 continue;
             }
-            java.time.LocalDate day = sub.getCreatedAt().toLocalDate();
+            java.time.LocalDate day = BusinessCalendar.current().dateOfLocal(sub.getCreatedAt());
             String k = day + "|" + sub.getEntityNo() + "|" + sub.getStoreNo() + "|" + it.getGoodsNo();
             GoodsAcc a = acc.computeIfAbsent(k, x -> new GoodsAcc(day, sub.getEntityNo(),
                     sub.getStoreNo(), it.getGoodsNo()));

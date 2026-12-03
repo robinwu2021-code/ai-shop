@@ -20,8 +20,26 @@ public final class BusinessCalendar {
     public static final String PROPERTY = "shop.business-zone";
     public static final String DEFAULT_ZONE = "+08:00";
 
+    /** 给 {@code @Scheduled(zone=…)} 这类按 TimeZone ID 读的地方：由 {@link BusinessZoneEnvironment} 写成 {@code GMT+08:00} 形式 */
+    public static final String TIMEZONE_PROPERTY = "shop.business-timezone";
+
+    private static volatile BusinessCalendar current =
+            new BusinessCalendar(ZoneOffset.of(DEFAULT_ZONE), Clock.systemUTC());
+
     private final ZoneOffset zone;
     private final Clock clock;
+
+    /**
+     * 进程内生效的业务日历。启动时 {@link BusinessZoneEnvironment} 按配置装好；没起 Spring 的单测里是默认 +08:00。
+     * 给不方便注入的地方（静态工具、手工 new 的类）用；能注入 bean 的照样可以注入。
+     */
+    public static BusinessCalendar current() {
+        return current;
+    }
+
+    static void install(BusinessCalendar calendar) {
+        current = calendar;
+    }
 
     public BusinessCalendar(ZoneOffset zone, Clock clock) {
         this.zone = zone;
@@ -59,6 +77,39 @@ public final class BusinessCalendar {
     /** 这一时刻属于哪个业务日 */
     public LocalDate dateOf(Instant at) {
         return at.atOffset(zone).toLocalDate();
+    }
+
+    /** 毫秒时间戳属于哪个业务日 */
+    public LocalDate dateOfMillis(long epochMilli) {
+        return dateOf(Instant.ofEpochMilli(epochMilli));
+    }
+
+    /** 业务日开始的毫秒时间戳；按日查用半开区间 [startMillis(d), startMillis(d + 1)) */
+    public long startMillis(LocalDate day) {
+        return startOf(day).toEpochMilli();
+    }
+
+    /**
+     * 业务日开始时刻在 <b>JVM 时区</b>下的本地时间：与 {@code LocalDateTime.now()} 写进库的 DATETIME 列直接比较。
+     * 那些列按 JVM 时区存（81 容器是 UTC），所以不能拿 {@code day.atStartOfDay()} 去比。
+     */
+    public LocalDateTime dayStartLocal(LocalDate day) {
+        return LocalDateTime.ofInstant(startOf(day), ZoneId.systemDefault());
+    }
+
+    /** 业务今天零点的毫秒时间戳 */
+    public long todayStartMillis() {
+        return startMillis(today());
+    }
+
+    /** 业务今天零点在 JVM 时区下的本地时间（与库里 DATETIME 列比较） */
+    public LocalDateTime todayStartLocal() {
+        return dayStartLocal(today());
+    }
+
+    /** 按 JVM 时区写进库的 DATETIME 属于哪个业务日 */
+    public LocalDate dateOfLocal(LocalDateTime jvmLocal) {
+        return dateOf(jvmLocal.atZone(ZoneId.systemDefault()).toInstant());
     }
 
     /** 库里按 UTC 存的时间属于哪个业务日 */

@@ -1,5 +1,6 @@
 package ai.neargo.shop.invbridge;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
@@ -59,7 +60,7 @@ public class StockSyncSweepJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        String ref = "SWEEP:" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        String ref = "SWEEP:" + BusinessCalendar.current().today().format(DateTimeFormatter.BASIC_ISO_DATE);
         List<PrdStoreStockSync> stores = syncMapper.selectList(Wrappers.<PrdStoreStockSync>lambdaQuery()
                 .eq(PrdStoreStockSync::getEnabled, 1));
         int skus = 0;

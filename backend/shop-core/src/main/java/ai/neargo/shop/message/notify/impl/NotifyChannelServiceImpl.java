@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.notify.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.message.entity.NotifyChannel;
 import ai.neargo.shop.message.entity.SysNotifyLog;
@@ -191,7 +192,7 @@ public class NotifyChannelServiceImpl implements NotifyChannelService {
     }
 
     private long sentToday(String channel, String status) {
-        LocalDateTime dayStart = LocalDate.now().atStartOfDay();
+        LocalDateTime dayStart = BusinessCalendar.current().todayStartLocal();
         return DataScopeContext.executeWithoutScope(() ->
                 logMapper.selectCount(Wrappers.<SysNotifyLog>lambdaQuery()
                         .eq(SysNotifyLog::getChannel, channel)
@@ -201,7 +202,7 @@ public class NotifyChannelServiceImpl implements NotifyChannelService {
 
     /** 按供应商细分的今日计数（N3：sys_notify_log.provider 落地后才拆得开个推/FCM/APNs）。 */
     private long sentToday(String channel, String provider, String status) {
-        LocalDateTime dayStart = LocalDate.now().atStartOfDay();
+        LocalDateTime dayStart = BusinessCalendar.current().todayStartLocal();
         return DataScopeContext.executeWithoutScope(() ->
                 logMapper.selectCount(Wrappers.<SysNotifyLog>lambdaQuery()
                         .eq(SysNotifyLog::getChannel, channel)

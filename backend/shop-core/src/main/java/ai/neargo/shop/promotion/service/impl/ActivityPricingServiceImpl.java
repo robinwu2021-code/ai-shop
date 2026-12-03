@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -290,7 +291,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             publishedCounterEffect(snapshot.definition(), group, now, mandatoryOnly);
             return;
         }
-        if (!head.isActiveAt(now, MARKET_ZONE)) {
+        if (!head.isActiveAt(now, marketZone())) {
             return;
         }
         var scopeRows = scopes.goods(List.of(head.getActivityNo()));
@@ -480,7 +481,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                 var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
                         .eq(PmtActivity::getTenantNo, "MAIN").eq(PmtActivity::getDeleted, 0)
                         .eq(PmtActivity::getActivityNo, reference.getActivityNo()));
-                if (head != null && head.getArchivedAt() == null && head.isActiveAt(now, MARKET_ZONE)
+                if (head != null && head.getArchivedAt() == null && head.isActiveAt(now, marketZone())
                         && (head.getDraftSnapshot() != null
                                 || List.of("PRICE", "GIFT", "COMBO").contains(head.getBenefitType()))) {
                     throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
@@ -530,7 +531,9 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(ActivityPricingServiceImpl.class);
 
-    private static final ZoneId MARKET_ZONE = ZoneId.of("Asia/Shanghai");
+    private static ZoneId marketZone() {
+        return BusinessCalendar.current().zone();
+    }
 
     private final ActivityMapper activityMapper;
     /** 商家活动的商品、人群、组合规则：按当前发布版本读（TDD-会员营销库收敛 P6-R2） */
@@ -980,7 +983,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                             .eq(PmtActivity::getActivityNo, e.getActivityNo())
                             .eq(PmtActivity::getOwner, PmtActivity.OWNER_PLATFORM)
                             .last("limit 1")));
-            if (a == null || !PmtActivity.BENEFIT_CUT.equals(a.getBenefitType()) || !a.isActiveAt(now, MARKET_ZONE)) {
+            if (a == null || !PmtActivity.BENEFIT_CUT.equals(a.getBenefitType()) || !a.isActiveAt(now, marketZone())) {
                 continue;
             }
             var goods = new HashSet<>(DataScopeContext.executeWithoutScope(() ->
@@ -1427,7 +1430,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                 continue;
             }
             // 预算与限量同等对待：用完的活动不再参与算价（只设预算的长期活动靠这一条才停得下来）
-            if (a.getDraftSnapshot() != null || !a.isActiveAt(now, MARKET_ZONE) || !a.hasQuotaLeft()
+            if (a.getDraftSnapshot() != null || !a.isActiveAt(now, marketZone()) || !a.hasQuotaLeft()
                     || !a.hasBudgetLeft()) {
                 continue;
             }
@@ -1449,7 +1452,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             if (a == null || !benefitType.equals(a.getBenefitType())) {
                 continue;
             }
-            if (a.getDraftSnapshot() != null || !a.isActiveAt(now, MARKET_ZONE) || !a.hasQuotaLeft()
+            if (a.getDraftSnapshot() != null || !a.isActiveAt(now, marketZone()) || !a.hasQuotaLeft()
                     || !a.hasBudgetLeft()) {
                 continue;
             }

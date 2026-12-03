@@ -1,5 +1,6 @@
 package ai.neargo.shop.pay.points.recon.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.pay.points.event.PointsAttentionService;
 import ai.neargo.shop.pay.points.model.Bucket;
 import ai.neargo.shop.pay.points.model.PointsKeys;
@@ -61,7 +62,7 @@ public class PointsReconServiceImpl implements PointsReconService {
             errors.add(new Difference("SCAN_LIMIT", limit.getMessage(), 10000, 10001));
         }
         var report = new Report(type, now, complete, errors);
-        var day = Instant.ofEpochMilli(now).atZone(ZoneId.of("Asia/Shanghai")).toLocalDate();
+        var day = Instant.ofEpochMilli(now).atZone(BusinessCalendar.current().zone()).toLocalDate();
         store.saveStat(
                 type,
                 day,

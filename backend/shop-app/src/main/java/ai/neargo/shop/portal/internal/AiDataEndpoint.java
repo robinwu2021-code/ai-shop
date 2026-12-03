@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.internal;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizIdentityResolver;
 import ai.neargo.shop.auth.LoginUser;
@@ -418,7 +419,7 @@ public class AiDataEndpoint {
         if (from == null || to == null || from > to) {
             return new Range(null, null, fail(BAD_PARAM, "date_from/date_to invalid"));
         }
-        ZoneId zone = ZoneId.systemDefault();
+        ZoneId zone = BusinessCalendar.current().zone();
         LocalDate f = Instant.ofEpochMilli(from).atZone(zone).toLocalDate();
         LocalDate t = Instant.ofEpochMilli(to).atZone(zone).toLocalDate();
         if (ChronoUnit.DAYS.between(f, t) + 1 > MAX_DAYS) {

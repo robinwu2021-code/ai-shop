@@ -1,5 +1,6 @@
 package ai.neargo.shop.pay.points.event.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.pay.points.event.PointsAttentionService;
 import ai.neargo.shop.pay.points.event.PointsEventQueue;
 import ai.neargo.shop.pay.points.event.PointsEventQueue.Kind;
@@ -30,7 +31,7 @@ public class PointsAttentionServiceImpl implements PointsAttentionService {
         if (code == null || code.isBlank() || ref == null || now < 0) {
             throw new IllegalArgumentException("POINTS_ATTENTION_INVALID");
         }
-        var day = Instant.ofEpochMilli(now).atZone(ZoneId.of("Asia/Shanghai")).toLocalDate();
+        var day = Instant.ofEpochMilli(now).atZone(BusinessCalendar.current().zone()).toLocalDate();
         String event =
                 "ATTENTION:"
                         + PointsDigests.sha256(

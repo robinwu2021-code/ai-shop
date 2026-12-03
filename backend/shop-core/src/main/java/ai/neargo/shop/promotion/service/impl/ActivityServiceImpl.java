@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.common.BizException;
@@ -43,7 +44,9 @@ public class ActivityServiceImpl implements ActivityService {
      * 差 8 小时就意味着周三早上八点的活动在真正的周三还没开始，
      * 而商家看到的状态是「进行中」。
      */
-    private static final ZoneId MARKET_ZONE = ZoneId.of("Asia/Shanghai");
+    private static ZoneId marketZone() {
+        return BusinessCalendar.current().zone();
+    }
 
     private final ActivityMapper activityMapper;
     /** 商品、人群、组合规则按发布版本存取（TDD-会员营销库收敛 P6-R2） */
@@ -678,7 +681,7 @@ public class ActivityServiceImpl implements ActivityService {
                 a.getScheduleRule(), a.getQuota(), nz(a.getQuotaUsed()), left,
                 a.getBudgetMinor(), nz(a.getBudgetUsedMinor()), exposure,
                 audiences, goods, a.getStatus(), a.getEndedReason(),
-                a.isActiveAt(System.currentTimeMillis(), MARKET_ZONE) && a.hasQuotaLeft(),
+                a.isActiveAt(System.currentTimeMillis(), marketZone()) && a.hasQuotaLeft(),
                 a.getCutoffTime(), a.getPickupOffset(), a.getPickupFrom(),
                 a.getMinQty(), a.getPeriodQuota(), a.getDecideHours(), a.getGroupHours(),
                 PmtActivity.TRIGGER_COMBO.equals(a.getTriggerType()) ? rulesOf(a.getActivityNo()) : List.of()).withDocumentNo(a.getDocumentNo());

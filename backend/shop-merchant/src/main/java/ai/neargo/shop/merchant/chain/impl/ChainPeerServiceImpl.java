@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.chain.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.bool;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.num;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
@@ -93,7 +94,7 @@ public class ChainPeerServiceImpl implements ChainPeerService {
     }
 
     private Map<String, StoreTotal> today(List<String> storeNos) {
-        return trade.storeTotalsOf(LocalDate.now(), storeNos).stream()
+        return trade.storeTotalsOf(BusinessCalendar.current().today(), storeNos).stream()
                 .collect(Collectors.toMap(TradeStatsPort.StoreTotal::storeNo, t -> new StoreTotal(t.gmv(), t.orderCount()), (x, y) -> x));
     }
 

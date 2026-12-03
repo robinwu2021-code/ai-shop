@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.spi.notify.WxSubscribePort;
@@ -150,7 +151,7 @@ public class MessageServiceImpl implements MessageService {
         if (limit <= 0) {
             return Set.copyOf(userNos);
         }
-        long dayStart = java.time.LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long dayStart = BusinessCalendar.current().todayStartMillis();
         return DataScopeContext.executeWithoutScope(() -> Set.copyOf(messageMapper.<String>selectObjs(
                 Wrappers.<MsgMessage>lambdaQuery().select(MsgMessage::getReceiverNo)
                         .eq(MsgMessage::getReceiverType, MsgMessage.RECEIVER_USER)
@@ -715,14 +716,12 @@ public class MessageServiceImpl implements MessageService {
     /** notify_message.at 存的是毫秒时间戳，不是 DATETIME —— 与 sys_notify_log 不同，别照抄 */
     private Long dayStart(String day) {
         return day == null || day.isBlank() ? null
-                : java.time.LocalDate.parse(day.trim()).atStartOfDay(
-                        java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+                : java.time.LocalDate.parse(day.trim()).atStartOfDay(BusinessCalendar.current().zone()).toInstant().toEpochMilli();
     }
 
     private Long dayEndExclusive(String day) {
         return day == null || day.isBlank() ? null
-                : java.time.LocalDate.parse(day.trim()).plusDays(1).atStartOfDay(
-                        java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+                : java.time.LocalDate.parse(day.trim()).plusDays(1).atStartOfDay(BusinessCalendar.current().zone()).toInstant().toEpochMilli();
     }
 
     /**

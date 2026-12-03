@@ -1,5 +1,6 @@
 package ai.neargo.shop.common;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -25,7 +26,7 @@ public final class OpenHours {
      * @return 认不出来返回 null —— 页面据此不画那个标签，不猜
      */
     public static Boolean openNow(String hours) {
-        return openAtLegacy(hours, LocalTime.now(ZoneId.systemDefault()));
+        return openAtLegacy(hours, LocalTime.now(BusinessCalendar.current().zone()));
     }
 
     /** Strict given-clock entry for business decisions; old display behavior remains in openNow. */

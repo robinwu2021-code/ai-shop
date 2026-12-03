@@ -1,5 +1,6 @@
 package ai.neargo.shop.pay.points.store.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.pay.mapper.points.PointsPostingMapper;
 import ai.neargo.shop.pay.points.model.AccountKey;
 import ai.neargo.shop.pay.points.model.Bucket;
@@ -424,7 +425,7 @@ public class MybatisPostingStore implements PostingStore {
                     ExpiryPolicy.regionalDeadline(
                             at,
                             Math.toIntExact(number(definition, "idle_days")),
-                            ZoneId.of("Asia/Shanghai"));
+                            BusinessCalendar.current().zone());
             for (AccountKey key :
                     deltas.keySet().stream()
                             .filter(k -> k.holderType() == HolderType.USER)

@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.port;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -33,8 +34,10 @@ import java.util.Optional;
 @Component
 public class PeriodPortImpl implements PeriodPort {
 
-    /** 市场时区。与 {@code GroupRulePortImpl.ZONE} 同一个值：「今晚 8 点截单」按店所在地算 */
-    static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
+    /** 市场时区。与 {@code GroupRulePortImpl.zone()} 同一个值：「今晚 8 点截单」按店所在地算 */
+    private static ZoneId zone() {
+        return BusinessCalendar.current().zone();
+    }
 
     /** 活动没配提货偏移时：次日提货（PRD §4.3.5 的典型形态） */
     private static final int DEFAULT_PICKUP_OFFSET = 1;
@@ -74,7 +77,7 @@ public class PeriodPortImpl implements PeriodPort {
         }
         PmtActivity a = live.get(0);
 
-        LocalDate day = Instant.ofEpochMilli(orderAt).atZone(ZONE).toLocalDate();
+        LocalDate day = Instant.ofEpochMilli(orderAt).atZone(zone()).toLocalDate();
         for (int i = 0; i < MAX_ROLL; i++) {
             long cutoffAt = cutoffOf(a, day);
             if (orderAt >= cutoffAt) {
@@ -136,7 +139,7 @@ public class PeriodPortImpl implements PeriodPort {
             return Optional.empty();
         }
         PmtActivity a = live.get(0);
-        LocalDate day = Instant.ofEpochMilli(now).atZone(ZONE).toLocalDate();
+        LocalDate day = Instant.ofEpochMilli(now).atZone(zone()).toLocalDate();
         for (int i = 0; i < MAX_ROLL; i++) {
             long cutoffAt = cutoffOf(a, day);
             if (now >= cutoffAt) {
@@ -226,7 +229,7 @@ public class PeriodPortImpl implements PeriodPort {
     /** 这一天的截单时刻。活动没配截单时刻的不会走到这里（建活动时拦住了） */
     static long cutoffOf(PmtActivity a, LocalDate day) {
         LocalTime t = LocalTime.parse(a.getCutoffTime());
-        return day.atTime(t).atZone(ZONE).toInstant().toEpochMilli();
+        return day.atTime(t).atZone(zone()).toInstant().toEpochMilli();
     }
 
     private static long nz(Long v) {

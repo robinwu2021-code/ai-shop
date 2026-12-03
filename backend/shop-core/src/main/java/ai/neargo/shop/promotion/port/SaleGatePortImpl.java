@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.port;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
@@ -35,7 +36,9 @@ import java.util.stream.Collectors;
 @Component
 public class SaleGatePortImpl implements SaleGatePort {
 
-    private static final ZoneId MARKET_ZONE = ZoneId.of("Asia/Shanghai");
+    private static ZoneId marketZone() {
+        return BusinessCalendar.current().zone();
+    }
 
     private final ActivityMapper activityMapper;
     private final MerchantActivityScopes scopes;
@@ -66,7 +69,7 @@ public class SaleGatePortImpl implements SaleGatePort {
         Set<String> any = new HashSet<>();
         for (PmtActivityGoods ref : refs) {
             PmtActivity a = byNo.get(ref.getActivityNo());
-            if (a == null || !a.isActiveAt(now, MARKET_ZONE) || !a.hasQuotaLeft()) {
+            if (a == null || !a.isActiveAt(now, marketZone()) || !a.hasQuotaLeft()) {
                 continue;
             }
             String goodsNo = ref.getRefNo();

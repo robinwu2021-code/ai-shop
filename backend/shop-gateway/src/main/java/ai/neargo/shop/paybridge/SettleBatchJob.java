@@ -1,5 +1,6 @@
 package ai.neargo.shop.paybridge;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
@@ -54,7 +55,7 @@ public class SettleBatchJob implements JobHandler {
     public SettleBatchJob(SettleBatchService batches, JobSupport jobs,
                           @Value("${shop.job.settle-batch.dry-run:true}") boolean dryRun,
                           @Value("${shop.job.settle-batch.start-date:}") String startDate,
-                          @Value("${shop.settle.zone:Asia/Shanghai}") String zone) {
+                          @Value("${shop.settle.zone:${shop.business-zone:+08:00}}") String zone) {
         this.batches = batches;
         this.jobs = jobs;
         this.dryRun = dryRun;
@@ -73,7 +74,7 @@ public class SettleBatchJob implements JobHandler {
         try {
             z = ZoneId.of(zone);
         } catch (RuntimeException e) {
-            z = ZoneId.of("Asia/Shanghai");
+            z = BusinessCalendar.current().zone();
         }
         return LocalDate.parse(startDate.trim()).atStartOfDay(z).toInstant().toEpochMilli();
     }

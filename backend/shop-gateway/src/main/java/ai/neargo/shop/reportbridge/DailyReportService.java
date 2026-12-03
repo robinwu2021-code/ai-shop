@@ -1,5 +1,6 @@
 package ai.neargo.shop.reportbridge;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -59,7 +60,7 @@ public class DailyReportService {
      * @param storeNos 门店范围；{@code null} 表示该商户全部门店
      */
     public DailyReport recent(String merchantNo, Collection<String> storeNos, int days) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessCalendar.current().today();
         LocalDate from = today.minusDays(days - 1L);
         LocalDate yesterday = today.minusDays(1);
 
@@ -115,7 +116,7 @@ public class DailyReportService {
      * @param months 回看几个月（含本月）
      */
     public MonthlyReport monthly(String merchantNo, Collection<String> storeNos, int months) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessCalendar.current().today();
         LocalDate to = today;
         LocalDate from = today.withDayOfMonth(1).minusMonths(months - 1L);
         List<ReportDailyStoreDao.MonthlyRow> rows =
@@ -148,7 +149,7 @@ public class DailyReportService {
      */
     public GoodsRank goodsRank(String merchantNo, Collection<String> storeNos,
                                int days, String orderBy, int limit) {
-        LocalDate to = LocalDate.now().minusDays(1);
+        LocalDate to = BusinessCalendar.current().today().minusDays(1);
         LocalDate from = to.minusDays(days - 1L);
         ReportDailyGoodsDao.OrderBy by = "amount".equalsIgnoreCase(orderBy)
                 ? ReportDailyGoodsDao.OrderBy.AMOUNT

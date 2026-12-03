@@ -1,5 +1,6 @@
 package ai.neargo.shop.pay.points.job.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.pay.points.event.PointsAttentionService;
 import ai.neargo.shop.pay.points.event.PointsEventWorker;
 import ai.neargo.shop.pay.points.job.PointsJobServices;
@@ -94,7 +95,7 @@ public class PointsJobServicesImpl implements PointsJobServices {
         }
         LocalDate day =
                 businessDate == null
-                        ? Instant.ofEpochMilli(now).atZone(ZoneId.of("Asia/Shanghai")).toLocalDate()
+                        ? Instant.ofEpochMilli(now).atZone(BusinessCalendar.current().zone()).toLocalDate()
                         : businessDate;
         return switch (task) {
             case SOURCE -> {

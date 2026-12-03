@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -205,8 +206,7 @@ public class PlatformOrderServiceImpl implements PlatformOrderService {
      * 没人知道该信哪个。
      */
     private long proxyCountToday(String operatorNo) {
-        long dayStart = java.time.LocalDate.now()
-                .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long dayStart = BusinessCalendar.current().todayStartMillis();
         return DataScopeContext.executeWithoutScope(() ->
                 statusLogMapper.selectCount(Wrappers.<OrdStatusLog>lambdaQuery()
                         .eq(OrdStatusLog::getOperatorType, OrdStatusLog.BY_PLATFORM)

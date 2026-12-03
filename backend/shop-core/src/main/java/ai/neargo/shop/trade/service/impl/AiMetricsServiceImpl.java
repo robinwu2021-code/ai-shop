@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -197,8 +198,8 @@ public class AiMetricsServiceImpl implements AiMetricsService {
         statuses.add(OrdSubOrder.CANCELLED);
         var w = Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getEntityNo, merchantNo)
                 .in(OrdSubOrder::getStatus, statuses)
-                .ge(OrdSubOrder::getCreatedAt, from.atStartOfDay())
-                .lt(OrdSubOrder::getCreatedAt, to.plusDays(1).atStartOfDay());
+                .ge(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(from))
+                .lt(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(to.plusDays(1)));
         if (storeNos != null) {
             w.in(OrdSubOrder::getStoreNo, storeNos);
         }
@@ -206,7 +207,7 @@ public class AiMetricsServiceImpl implements AiMetricsService {
             if (o.getCreatedAt() == null) {
                 continue;
             }
-            Day d = out.computeIfAbsent(o.getCreatedAt().toLocalDate(), k -> new Day());
+            Day d = out.computeIfAbsent(BusinessCalendar.current().dateOfLocal(o.getCreatedAt()), k -> new Day());
             long amt = nz(o.getPayAmount());
             if (OrdSubOrder.CANCELLED.equals(o.getStatus())) {
                 d.failCount += 1;
@@ -227,7 +228,7 @@ public class AiMetricsServiceImpl implements AiMetricsService {
     /** 退款：按退款成功时刻（refunded_at·毫秒）归日；门店经子单归属（售后单上没有门店号） */
     private void refunds(String merchantNo, Collection<String> storeNos, LocalDate from, LocalDate to,
                          Map<LocalDate, Day> out) {
-        ZoneId zone = ZoneId.systemDefault();
+        ZoneId zone = BusinessCalendar.current().zone();
         long start = from.atStartOfDay(zone).toInstant().toEpochMilli();
         long end = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
         List<OrdAfterSale> rows = DataScopeContext.executeWithoutScope(() -> afterSaleMapper.selectList(
@@ -276,8 +277,8 @@ public class AiMetricsServiceImpl implements AiMetricsService {
         // 已支付且未退款（PAID 不含 REFUNDED/CANCELLED）：退掉的货不算卖出去
         var w = Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getEntityNo, merchantNo)
                 .in(OrdSubOrder::getStatus, OrdSubOrder.PAID)
-                .ge(OrdSubOrder::getCreatedAt, from.atStartOfDay())
-                .lt(OrdSubOrder::getCreatedAt, to.plusDays(1).atStartOfDay());
+                .ge(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(from))
+                .lt(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(to.plusDays(1)));
         if (storeNos != null) {
             w.in(OrdSubOrder::getStoreNo, storeNos);
         }

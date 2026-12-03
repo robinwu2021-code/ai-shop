@@ -1,5 +1,6 @@
 package ai.neargo.shop.pay.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.pay.numbering.PayOperationsDocuments;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.pay.SettleService;
@@ -838,7 +839,7 @@ public class SettleServiceImpl implements SettleService {
      * 跨日界那一笔换一天归属，而那正是「筛出来的笔数等于那天显示的」那条断言要量的东西。
      */
     private long[] dayRange(String from, String to) {
-        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        java.time.ZoneId zone = BusinessCalendar.current().zone();
         return new long[]{
                 java.time.LocalDate.parse(from).atStartOfDay(zone).toInstant().toEpochMilli(),
                 java.time.LocalDate.parse(to).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1,
@@ -848,7 +849,7 @@ public class SettleServiceImpl implements SettleService {
     @Override
     public SettleService.DailyFlowPageVO dailyFlows(String merchantNo, java.util.Collection<String> storeNos,
                                       String from, String to) {
-        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        java.time.ZoneId zone = BusinessCalendar.current().zone();
         // 日界走共用的 dayRange()：与「按天看明细」那条路同一处代码，不是同一套规则
         long[] range = dayRange(from, to);
         long fromMs = range[0];
@@ -1543,7 +1544,7 @@ public class SettleServiceImpl implements SettleService {
 
     /** 结算单的周期按创建月算 —— 与应付账款的出账周期一致 */
     private String periodOf(StlBill b) {
-        return b.getCreatedAt() == null ? "" : b.getCreatedAt().toLocalDate().withDayOfMonth(1)
+        return b.getCreatedAt() == null ? "" : BusinessCalendar.current().dateOfLocal(b.getCreatedAt()).withDayOfMonth(1)
                 .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"));
     }
 

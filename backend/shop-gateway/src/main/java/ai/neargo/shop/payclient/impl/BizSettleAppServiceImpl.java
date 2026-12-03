@@ -1,5 +1,6 @@
 package ai.neargo.shop.payclient.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.pay.SettleBatchService;
 import ai.neargo.shop.pay.SettleService;
@@ -62,7 +63,7 @@ public class BizSettleAppServiceImpl implements BizSettleAppService {
          * 看起来就像「那几天没生意」。
          */
         java.time.LocalDate end = (to == null || to.isBlank())
-                ? java.time.LocalDate.now() : java.time.LocalDate.parse(to);
+                ? BusinessCalendar.current().today() : java.time.LocalDate.parse(to);
         java.time.LocalDate start = (from == null || from.isBlank())
                 ? end.minusDays(29) : java.time.LocalDate.parse(from);
         return settleService.dailyFlows(BizContext.requireMerchantNo(), storeScope(allStores),

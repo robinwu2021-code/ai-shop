@@ -1,5 +1,6 @@
 package ai.neargo.shop.notify.port;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.notify.SendResult;
 import ai.neargo.shop.spi.notify.WxSubscribePort;
 import java.util.HashSet;
@@ -368,7 +369,7 @@ public class WxSubscribeGateway implements WxSubscribePort {
         data.put("thing4", clamp(goodsTitle, 20));
         data.put("thing5", clamp(goodsDesc == null || goodsDesc.isBlank() ? goodsTitle : goodsDesc, 20));
         data.put("date6", DATE_FMT.format(
-                java.time.Instant.ofEpochMilli(onSaleAt).atZone(java.time.ZoneId.systemDefault())));
+                java.time.Instant.ofEpochMilli(onSaleAt).atZone(BusinessCalendar.current().zone())));
         data.put("thing7", clamp(tip == null || tip.isBlank()
                 ? "想继续收到，回店铺再点一次收藏" : tip, 20));
         return send(openId, tplNewGoods, page, data);
@@ -407,7 +408,7 @@ public class WxSubscribeGateway implements WxSubscribePort {
                     + "配六个位置（模板里没有的留空）：" + scene, false);
         }
         String[] values = {n.orderNo(), n.carrierName(), n.waybillNo(), n.statusText(),
-                DATE_FMT.format(java.time.Instant.ofEpochMilli(n.at()).atZone(java.time.ZoneId.systemDefault())),
+                DATE_FMT.format(java.time.Instant.ofEpochMilli(n.at()).atZone(BusinessCalendar.current().zone())),
                 n.tip() == null || n.tip().isBlank() ? "点开订单查看物流详情" : n.tip()};
         Map<String, String> data = new LinkedHashMap<>();
         for (int i = 0; i < values.length; i++) {
@@ -448,7 +449,7 @@ public class WxSubscribeGateway implements WxSubscribePort {
             // 领域给时间一律是毫秒数；time / date 格只认 DATE_FMT 那种写法，纯数字整条被拒
             if (v != null && (field.startsWith("time") || field.startsWith("date")) && v.matches("\\d{10,}")) {
                 v = DATE_FMT.format(java.time.Instant.ofEpochMilli(Long.parseLong(v))
-                        .atZone(java.time.ZoneId.systemDefault()));
+                        .atZone(BusinessCalendar.current().zone()));
             }
             // 模板里选了的格都得有值，空着整条会被拒（47003）—— 填一个短横，让「少了一格」只是少一格
             data.put(field, clampByType(field, v == null || v.isBlank() ? "-" : v));

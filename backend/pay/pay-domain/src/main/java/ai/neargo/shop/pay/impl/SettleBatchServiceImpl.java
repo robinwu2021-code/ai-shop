@@ -1,5 +1,6 @@
 package ai.neargo.shop.pay.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.pay.numbering.PayOperationsDocuments;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -68,7 +69,7 @@ public class SettleBatchServiceImpl implements SettleBatchService {
      * <p>暂时全局一个值。多市场之后应按主体所在市场取（{@code MarketConfig.timezone}）——
      * 那时这里要换成按批次查，位置留在 {@link #zoneOf}。
      */
-    @Value("${shop.settle.zone:Asia/Shanghai}")
+    @Value("${shop.settle.zone:${shop.business-zone:+08:00}}")
     private String zoneId;
 
     /**
@@ -511,7 +512,7 @@ public class SettleBatchServiceImpl implements SettleBatchService {
         d.setDiffNo(ai.neargo.shop.common.BizKey.next(ai.neargo.shop.common.BizKey.RECON_DIFF));
         d.setDiffType(DIFF_UNBALANCED);
         // 用**发现日**而不是单据日：一笔卡了三天的单，运营要在今天这一页看到它
-        d.setBillDate(java.time.LocalDate.now().toString());
+        d.setBillDate(BusinessCalendar.current().today().toString());
         d.setSource("SELF_CHECK");
         d.setOrderNo(bill.getOrderNo());
         // 与 PayoutReconAxis 同一口径：单据轴的锚点是结算单号
@@ -728,8 +729,8 @@ public class SettleBatchServiceImpl implements SettleBatchService {
             return ZoneId.of(zoneId);
         } catch (RuntimeException e) {
             // 配错时不让整条链路停 —— 但要吼一声，否则所有人的应结日会静默按 UTC 算
-            log.error("[settle-batch] 时区配置 {} 认不出，回落 Asia/Shanghai", zoneId, e);
-            return ZoneId.of("Asia/Shanghai");
+            log.error("[settle-batch] 时区配置 {} 认不出，回落业务时区", zoneId, e);
+            return BusinessCalendar.current().zone();
         }
     }
 

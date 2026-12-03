@@ -1,5 +1,6 @@
 package ai.neargo.shop.payclient.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.SettleStatsService;
@@ -31,7 +32,7 @@ public class OpsSettleStatsAppServiceImpl implements OpsSettleStatsAppService {
     @Override
     public List<StatRowVO> stats(String dim, String from, String to, String businessMode) {
         Dim d = parseDim(dim);
-        ZoneId zone = ZoneId.systemDefault();
+        ZoneId zone = BusinessCalendar.current().zone();
         LocalDate f = parseDate(from);
         LocalDate t = parseDate(to);
         if (t.isBefore(f)) {

@@ -1,1 +1,2 @@
-org.springframework.boot.EnvironmentPostProcessor=ai.neargo.shop.common.WechatMasterSwitch
+org.springframework.boot.EnvironmentPostProcessor=ai.neargo.shop.common.WechatMasterSwitch,\
+  ai.neargo.shop.common.time.BusinessZoneEnvironment

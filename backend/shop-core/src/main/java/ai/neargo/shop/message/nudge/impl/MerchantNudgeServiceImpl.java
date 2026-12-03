@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.nudge.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.message.entity.MsgMessage;
@@ -117,6 +118,6 @@ public class MerchantNudgeServiceImpl implements MerchantNudgeService {
 
     /** 商家 × 事由 × 日期。**日期在键里** —— 一天一次是这条能力的安全边界 */
     private static String dedupBase(String entityNo, String reason) {
-        return "OPS_NUDGE:" + entityNo + ":" + reason + ":" + LocalDate.now();
+        return "OPS_NUDGE:" + entityNo + ":" + reason + ":" + BusinessCalendar.current().today();
     }
 }

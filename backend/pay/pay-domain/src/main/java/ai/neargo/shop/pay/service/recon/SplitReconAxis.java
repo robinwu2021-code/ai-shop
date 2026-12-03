@@ -1,5 +1,6 @@
 package ai.neargo.shop.pay.service.recon;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.pay.entity.StlBill;
@@ -81,7 +82,7 @@ public class SplitReconAxis implements ReconAxis {
                         .le(StlBill::getSplitAt, cutoff)));
 
         int opened = 0;
-        String billDate = java.time.LocalDate.now().toString();
+        String billDate = BusinessCalendar.current().today().toString();
         for (StlBill b : stale) {
             String payChannel = payChannelOf(b);
             if (alreadyRecorded(billDate, payChannel, b.getSettleNo())) {

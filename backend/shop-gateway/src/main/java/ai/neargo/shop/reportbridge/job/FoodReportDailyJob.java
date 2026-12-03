@@ -22,7 +22,7 @@ public class FoodReportDailyJob implements JobHandler {
     private final JobSupport jobs;
     public FoodReportDailyJob(ReportDailyService service,JobSupport jobs) { this.service=service; this.jobs=jobs; }
     @Override public String name() { return NAME; }
-    @Scheduled(cron="${shop.job.food-report-daily.cron:0 30 4 * * *}",zone="${shop.job.food-report-daily.zone:Asia/Shanghai}")
+    @Scheduled(cron="${shop.job.food-report-daily.cron:0 30 4 * * *}",zone="${shop.job.food-report-daily.zone:${shop.business-timezone:GMT+08:00}}")
     @SchedulerLock(name=NAME,lockAtLeastFor="PT1M",lockAtMostFor="PT2H")
     public void daily() {
         jobs.run(NAME,()-> {
