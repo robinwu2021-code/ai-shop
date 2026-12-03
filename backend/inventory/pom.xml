@@ -38,10 +38,17 @@
         <ai-shop-base.version>0.1.0-SNAPSHOT</ai-shop-base.version>
         <archunit.version>1.3.0</archunit.version>
         <shedlock.version>6.9.0</shedlock.version>
+        <!-- 与 ai-shop 及 192.168.3.80 上的 Nacos 服务端一致（ADR-062） -->
+        <nacos.version>3.3.0</nacos.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>com.alibaba.nacos</groupId>
+                <artifactId>nacos-client</artifactId>
+                <version>${nacos.version}</version>
+            </dependency>
             <dependency>
                 <groupId>ai.neargo.inventory</groupId>
                 <artifactId>inventory-api</artifactId>

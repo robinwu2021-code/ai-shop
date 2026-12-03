@@ -5,11 +5,14 @@ import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryHostApi.ItemSpec;
 import ai.neargo.shop.event.SysOutbox;
+import ai.neargo.shop.svc.ServiceLocator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.env.MockEnvironment;
 import tools.jackson.databind.json.JsonMapper;
+
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -98,5 +101,15 @@ class InventoryRemoteModeTest {
         consumer.consume(event(3, """
                 {"entityNo":"M2","skuNo":"S2","invManaged":false}"""));
         verify(untouched, never()).upsertItem(anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("★★★ 服务地址：Nacos 拿得到用 Nacos，拿不到（没登记 / Nacos 不通）用 base-url 兜底（§2.25 AC-56）")
+    void baseUrlPrefersLocator() {
+        MockEnvironment env = new MockEnvironment().withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086");
+        ServiceLocator nacos = service -> "INVENTORY".equals(service) ? Optional.of("http://192.168.3.81:8086") : Optional.empty();
+        assertThat(InventoryServiceClientConfiguration.baseUrl(nacos, env)).contains("http://192.168.3.81:8086");
+        assertThat(InventoryServiceClientConfiguration.baseUrl(service -> Optional.empty(), env)).contains("http://127.0.0.1:8086");
+        assertThat(InventoryServiceClientConfiguration.baseUrl(null, env)).contains("http://127.0.0.1:8086");
     }
 }

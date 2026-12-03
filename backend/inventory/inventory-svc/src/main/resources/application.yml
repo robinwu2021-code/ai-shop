@@ -28,6 +28,17 @@ inventory:
       url: ${INVENTORY_SECRET_DATASOURCE_URL:}
       username: ${INVENTORY_SECRET_DATASOURCE_USERNAME:}
       password: ${INVENTORY_SECRET_DATASOURCE_PASSWORD}
+  # 登记进 Nacos（TDD §2.25，默认关）。登记地址默认取 server.address，回环时不登记；服务名默认 inventory-<实例代号小写>，
+  # 与 .80 共用命名空间的环境要按环境取名（如 inventory-shop-ume81），免得别的环境按同名发现到这里
+  nacos:
+    enabled: ${INVENTORY_NACOS_ENABLED:false}
+    server-addr: ${INVENTORY_NACOS_SERVER_ADDR:}
+    namespace: ${INVENTORY_NACOS_NAMESPACE:}
+    group: ${INVENTORY_NACOS_GROUP:DEFAULT_GROUP}
+    username: ${INVENTORY_NACOS_USERNAME:}
+    password: ${INVENTORY_NACOS_PASSWORD:}
+    service-name: ${INVENTORY_NACOS_SERVICE_NAME:}
+    ip: ${INVENTORY_NACOS_IP:}
   # 定时任务由共用任务服务经 /internal/job/* 触发（InventoryJobEndpoint）；本进程不自己排程
   jobs:
     enabled: ${INVENTORY_JOBS_ENABLED:false}

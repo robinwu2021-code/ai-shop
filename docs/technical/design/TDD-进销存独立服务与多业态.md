@@ -708,6 +708,25 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | T14.3 | 启动校验 + 接线基线 | AC-52 |
 | T14.4 | 远程形态装配测试 | AC-49、AC-53 |
 
+### 2.25 经 Nacos 发现库存服务（M15，2026-12-03）
+
+> 档位 1：新增配置项（服务端 `inventory.nacos.*`，商城沿用 `shop.nacos.discovery.services.INVENTORY`）。依据：用户 2026-12-03「改成走 Nacos」；ADR-062。
+>
+> 库存服务把自己登记进 Nacos；商城客户端每次调用先按服务名 `INVENTORY` 问 `ServiceLocator`（Nacos → `shop.services.targets` → `shop.inventory.service.base-url`）。
+> `base-url` 仍必填：它决定远程形态（§2.24），也是 Nacos 不可用时的最后回落。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-54 | 服务配 `INVENTORY_NACOS_ENABLED=true` 与可达的地址 | 启动就绪 | 以 `inventory.nacos.service-name`、登记地址与端口、元数据 `instance=<实例代号>` 登记为临时实例；停机摘除；登记失败 30 秒重试，不影响服务 |
+| AC-55 | 登记地址取到回环（`127.*`） | 启动 | 不登记并记错误日志（别的机器拿到也连不上） |
+| AC-56 | 商城配 `shop.nacos.discovery.services.INVENTORY=<服务名>` | 调库存服务 | 地址取自 Nacos 健康实例；Nacos 没有实例或不可用时回落 `base-url` |
+
+| 项 | 落点 |
+|---|---|
+| 服务端 | `inventory-svc` 新增 `InventoryNacosConfiguration` + `InventoryNacosRegistrar`（Nacos 原生客户端 3.3.0，第三方，符合 §2.1 I2 / I3）；配置 `inventory.nacos.{enabled,server-addr,namespace,group,username,password,service-name,ip}`，默认关 |
+| 商城 | `InventoryServiceClientConfiguration` 的地址提供者改为 `ServiceLocator.baseUrlOf("INVENTORY")`，取不到再用 `base-url` |
+| 部署 | 服务要改绑内网地址（`SERVER_ADDRESS=192.168.3.81`），不再只绑回环；接口全部要凭证，运维接口要口令。Nacos 与 .80 共用命名空间，服务名按环境区分（ume81 用 `inventory-shop-ume81`），避免 .80 将来按同名发现到测试实例 |
+
 ---
 
 ## §3 选型
