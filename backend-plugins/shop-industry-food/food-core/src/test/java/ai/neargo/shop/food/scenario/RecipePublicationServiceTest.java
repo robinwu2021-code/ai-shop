@@ -122,7 +122,7 @@ class RecipePublicationServiceTest {
         run(t -> {
             var published = t.publications().publishRecipe("E", "A", t.recipe(), "actor", req(1), "publish");
             var frozen = t.publications().getRevision("E", "A", published.publication().revisionNo());
-            assertThat(frozen.definitionSnapshot()).contains("\"contentSchema\":3", "\"qty\":\"0.123456\"");
+            assertThat(JsonSnapshots.compact(frozen.definitionSnapshot())).contains("\"contentSchema\":3", "\"qty\":\"0.123456\"");
             var head = t.drafts().getRecipe("E", "A", t.recipe()).recipe();
             assertThat(head.version()).isEqualTo(2); assertThat(head.configVersion()).isEqualTo(1);
             t.drafts().replaceDefinition("E", "A", t.recipe(), "actor", RecipeServiceTest.definition(2), "clear");

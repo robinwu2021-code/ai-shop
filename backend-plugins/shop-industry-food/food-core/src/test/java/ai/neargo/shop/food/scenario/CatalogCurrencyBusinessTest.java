@@ -167,8 +167,8 @@ class CatalogCurrencyBusinessTest {
             source.market = new Market("TW", "TWD", 2);
             assertThatThrownBy(() -> service.verifyMenuResource(query)).isInstanceOf(BizException.class);
             source.offline = true;
-            assertThat(service.verifyMenuResource(new Query("E", "A", "M", "R1", Kind.MENU,
-                    "M", null, null, Mode.HISTORICAL)).publication().definitionSnapshot()).isEqualTo(document);
+            assertThat(JsonSnapshots.sameJson(service.verifyMenuResource(new Query("E", "A", "M", "R1", Kind.MENU,
+                    "M", null, null, Mode.HISTORICAL)).publication().definitionSnapshot(), document)).isTrue();
         });
     }
 
@@ -194,7 +194,7 @@ class CatalogCurrencyBusinessTest {
                     List.of(new ModifierComponentInput(child.configNo(), BigDecimal.ONE))), "combo");
             var parent = pubs.publishModifier("E", "A", combo.configNo(), "actor", publish(0), "pp");
             var content = pubs.getRevision("E", "A", parent.publication().revisionNo());
-            assertThat(content.definitionSnapshot()).contains("\"contentSchema\":6", "\"currency\":\"AED\"");
+            assertThat(JsonSnapshots.compact(content.definitionSnapshot())).contains("\"contentSchema\":6", "\"currency\":\"AED\"");
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM ind_config_revision WHERE schema_version=6",
                     Integer.class)).isEqualTo(2);
             source.offline = true;

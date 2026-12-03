@@ -80,7 +80,7 @@ class BundlePublicationServiceTest extends FoodWriteGuardFixture {
             prepared(c); var s = c.getBean(ConfigRevisionService.class);
             var first = s.publishBundle("E", "A", "MEAL", "actor", req(1), "publish").publication();
             assertThat(first.configKind()).isEqualTo("BUNDLE"); assertThat(first.revision()).isEqualTo(1);
-            var frozen = s.getRevision("E", "A", first.revisionNo()).definitionSnapshot();
+            var frozen = JsonSnapshots.compact(s.getRevision("E", "A", first.revisionNo()).definitionSnapshot());
             assertThat(frozen).contains("\"contentSchema\":2", "\"unitsPerPick\":\"1.5\"", "SIDE", "skuFacts");
             var working = c.getBean(BundleService.class).getBundle("E", "A", "MEAL").config();
             assertThat(working.version()).isEqualTo(2); assertThat(working.data().configVersion()).isEqualTo(1);
@@ -89,7 +89,7 @@ class BundlePublicationServiceTest extends FoodWriteGuardFixture {
                     new ReplaceBundleDefinitionReq(2L, List.of(), List.of()), "clear");
             c.getBean(Sources.class).outage.set(true);
             assertThat(s.publishBundle("E", "A", "MEAL", "actor", req(1), "publish").publication()).isEqualTo(first);
-            assertThat(s.getRevision("E", "A", first.revisionNo()).definitionSnapshot()).isEqualTo(frozen);
+            assertThat(JsonSnapshots.compact(s.getRevision("E", "A", first.revisionNo()).definitionSnapshot())).isEqualTo(frozen);
             code(() -> s.publishBundle("E", "A", "MEAL", "other", req(1), "publish"), ErrorCode.NOT_FOUND);
             code(() -> s.publishBundle("E", "A", "MEAL", "actor", req(2), "publish"), ErrorCode.CONFLICT);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM ind_config_revision", Integer.class)).isOne();
@@ -182,13 +182,13 @@ class BundlePublicationServiceTest extends FoodWriteGuardFixture {
                     List.of(new BundleChoiceInput("C","G","SIDE",n("999999999.999"),"DIFF_BASE",n("0"),
                             n("0"),n("999999999999.999999"),0))),"b");
             var pub=s.publishBundle("E","A","MEAL","actor",req(1),"p").publication();
-            String original=s.getRevision("E","A",pub.revisionNo()).definitionSnapshot();
+            String original=JsonSnapshots.compact(s.getRevision("E","A",pub.revisionNo()).definitionSnapshot());
             assertThat(original).contains("\"maxQty\":\"999999999999.999999\"", "\"unitsPerPick\":\"999999999.999\"");
             var json=c.getBean(ObjectMapper.class);
             Map<?,?> sorted=json.readValue(original,TreeMap.class);
             String reordered=json.writerWithDefaultPrettyPrinter().writeValueAsString(sorted);
             f.sql().update("UPDATE ind_config_revision SET definition_snapshot=?",reordered);
-            assertThat(s.getRevision("E","A",pub.revisionNo()).definitionSnapshot()).isEqualTo(reordered);
+            assertThat(JsonSnapshots.sameJson(s.getRevision("E","A",pub.revisionNo()).definitionSnapshot(),reordered)).isTrue();
             String unknown=original.replace("\"contentSchema\":2","\"contentSchema\":9");
             f.sql().update("UPDATE ind_config_revision SET schema_version=9,definition_snapshot=?,snapshot_hash=?",
                     unknown,PublicationDocuments.hash(json,unknown));

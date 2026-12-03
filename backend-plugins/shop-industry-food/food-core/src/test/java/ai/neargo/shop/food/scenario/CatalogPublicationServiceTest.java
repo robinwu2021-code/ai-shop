@@ -91,7 +91,7 @@ class CatalogPublicationServiceTest {
             var req = new PublishConfigReq(0L, OffsetDateTime.parse("2026-10-21T08:00:00Z"), null);
             var first = service.publishStation("E", "A", "ST", "actor", req, "station-publish");
             var content = service.getRevision("E", "A", first.publication().revisionNo());
-            assertThat(content.definitionSnapshot()).contains("\"routeVersion\":1");
+            assertThat(JsonSnapshots.compact(content.definitionSnapshot())).contains("\"routeVersion\":1");
             when(station.capture(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(
                     new StationPublicationSource.Captured(new StationVO("ST", 1, "DRAFT", "A", "新吧台", "BAR",
                             true, first.publication().revisionNo()),

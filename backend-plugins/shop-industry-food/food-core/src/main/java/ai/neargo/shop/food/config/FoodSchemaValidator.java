@@ -61,7 +61,7 @@ public final class FoodSchemaValidator {
      * 主库不再要求 {@link FoodIndustryTables} 里的表，改在行业库上检查它们的列与唯一键。
      * 商品与订单事实由交易句柄校验，餐饮迁移历史仍由主库承接。
      */
-    FoodSchemaReady initialize(
+    public FoodSchemaReady initialize(
             DataSource source, DataSource trade, DataSource industry, FoodProperties.MigrationMode mode) {
         if (mode == FoodProperties.MigrationMode.OFF) return FoodSchemaReady.off();
         boolean separateTrade = source != trade;

@@ -776,7 +776,8 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                                                                             == LocalDate
                                                                                                     .class
                                                                                     ? "DATE"
-                                                                                    : "VARCHAR(100000)";
+                                                                                    // MySQL 的 VARCHAR 上限 65535，带字面默认值的列不能用 TEXT
+                                                                                    : column.equals("tenant_no") ? "VARCHAR(255)" : "LONGTEXT";
                                     if (Set.of("version", "deleted").contains(column))
                                         sql += " DEFAULT 0";
                                     if (column.equals("tenant_no")) sql += " DEFAULT 'MAIN'";

@@ -367,10 +367,10 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                             .as(action+":"+entry.getKey()).isEqualTo(entry.getValue());
                 }
                 if(compensated) {
-                    assertThat(f.sql().queryForList("SELECT occupancy_no FROM fnb_table_occupancy WHERE ended_at IS NULL ORDER BY id"))
+                    assertThat(f.sql().queryForList("SELECT occupancy_no AS OCCUPANCY_NO FROM fnb_table_occupancy WHERE ended_at IS NULL ORDER BY id"))
                             .as(action+":active occupancy").isEqualTo(before.get("fnb_table_occupancy").stream()
                                     .filter(r -> r.get("ENDED_AT")==null).map(r -> Map.of("OCCUPANCY_NO",r.get("OCCUPANCY_NO"))).toList());
-                    assertThat(f.sql().queryForList("SELECT table_no,turnover_state FROM fnb_table ORDER BY id"))
+                    assertThat(f.sql().queryForList("SELECT table_no AS TABLE_NO,turnover_state AS TURNOVER_STATE FROM fnb_table ORDER BY id"))
                             .as(action+":turnover").isEqualTo(before.get("fnb_table").stream()
                                     .map(r -> Map.of("TABLE_NO",r.get("TABLE_NO"),"TURNOVER_STATE",r.get("TURNOVER_STATE"))).toList());
                 }
@@ -421,9 +421,20 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                     () -> s.transferCheck("E","A",check.checkNo(),"actor",new TransferCheckReq(0L,"换台",null,List.of(target.tableNo()),
                             List.of(new TableVersionReq(table.tableNo(),1L),new TableVersionReq(target.tableNo(),0L))),"move"));
             assertThat(result).filteredOn(x -> x instanceof OperationVO || x instanceof OperationResultVO).hasSize(1);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_operation",Integer.class)).isOne();
+            // 换台先在业务域落占台与 RECOVERING 操作（ADR-068 修订二，不补偿）；输给清台时留下的残留由两个扫描收尾：
+            // 操作记为 FAILED（账单已清，不改账单），挪到新桌的占台由清台扫描结束。
+            CheckServiceImpl impl=org.springframework.test.util.AopTestUtils.getUltimateTargetObject(s);
+            // 审计时间按 JVM 本地时间写（部署固定 -Duser.timezone=UTC），扫描按 UTC 算宽限；本机测试时区不一定是 UTC，先把残留做旧
+            f.sql().update("UPDATE fnb_table_operation SET updated_at='2000-01-01 00:00:00' WHERE status='RECOVERING'");
+            impl.recoverTableOperations(java.time.Duration.ZERO,10);
+            impl.recoverClosings(10);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_operation WHERE status='APPLIED'",Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_operation WHERE status='RECOVERING'",Integer.class)).isZero();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE table_no=? AND ended_at IS NULL",Integer.class,table.tableNo())).isZero();
-            assertThat(s.getCheck("E","A",check.checkNo()).check().version()).isEqualTo(1);
+            var after=s.getCheck("E","A",check.checkNo()).check();
+            assertThat(after.version()).isEqualTo(1);
+            if(!"OPEN".equals(after.status()))
+                assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND ended_at IS NULL",Integer.class,check.checkNo())).isZero();
         });
     }
     @Test void unknownDraftStatusIsNotProofOfNoWork() {

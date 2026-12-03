@@ -126,7 +126,8 @@ class FoodIdempotencyTest extends FoodWriteGuardFixture {
             var idem = ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(
                     context.getBean(RequestIdempotencyPort.class));
             f.sql().update("INSERT INTO sys_idempotent(idem_key,endpoint,user_no,request_hash,created_at,expire_at) "
-                    + "VALUES('key','FOOD:fixture:E:A','actor','hash',NOW(),DATEADD('HOUR',1,NOW()))");
+                    + "VALUES('key','FOOD:fixture:E:A','actor','hash',NOW(),?)",
+                    java.sql.Timestamp.from(java.time.Instant.now().plus(java.time.Duration.ofHours(1))));
             var calls = new AtomicInteger();
             assertThatThrownBy(() -> idem.execute("key", "FOOD:fixture:E:A", "actor", "hash", String.class,
                     () -> "run-" + calls.incrementAndGet()))
