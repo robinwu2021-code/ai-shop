@@ -41,10 +41,17 @@ class UnifiedActivityManagementFlowTest {
     @Autowired ActivityVersionService service;
     @Autowired ActivityGovernanceService operations;
     @Autowired JdbcTemplate jdbc;
+    /** 会员营销表走会员营销句柄（单库时它就是主库） */
+    private JdbcTemplate mm;
+
+    @Autowired void memberMarketingData(@org.springframework.beans.factory.annotation.Qualifier(
+            ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) javax.sql.DataSource data) {
+        mm = new JdbcTemplate(data);
+    }
     @MockitoBean EntitlementScopeValidationService scope;
     private final ActivityActor actor = new ActivityActor("MAIN", "M-MGMT-" + UUID.randomUUID(), "U-MGMT", null);
     @BeforeEach void enableFixturePreset() {
-        jdbc.update("UPDATE pmt_preset_template SET enabled=1 WHERE tenant_no='MAIN' AND template_code='AP009'");
+        mm.update("UPDATE pmt_preset_template SET enabled=1 WHERE tenant_no='MAIN' AND template_code='AP009'");
     }
     private String key() { return "K" + UUID.randomUUID().toString().replace("-", ""); }
     private UnifiedActivityDefinition definition(boolean permanent) {
@@ -59,7 +66,7 @@ class UnifiedActivityManagementFlowTest {
         var draft = service.saveDraft(actor, new SaveDraft(null, null, definition(false)), key());
         var edited = service.saveDraft(actor, new SaveDraft(draft.activityNo(), draft.revision(), definition(true)), key());
         assertThat(edited.revision()).isGreaterThan(draft.revision());
-        assertThat(jdbc.queryForObject("SELECT end_at FROM pmt_activity WHERE activity_no=?", Long.class,
+        assertThat(mm.queryForObject("SELECT end_at FROM pmt_activity WHERE activity_no=?", Long.class,
                 draft.activityNo())).isNull();
         String publishKey = key();
         var version = service.publish(actor, draft.activityNo(), edited.revision(), publishKey);
@@ -76,14 +83,14 @@ class UnifiedActivityManagementFlowTest {
         assertThat(service.publish(actor, draft.activityNo(), edited.revision(), publishKey)).isEqualTo(version);
         assertThatThrownBy(() -> service.changeStatus(actor, draft.activityNo(), ended.revision(), "RUNNING", "不能恢复", key()))
                 .isInstanceOf(BizException.class);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_activity_version WHERE activity_no=?", Integer.class,
+        assertThat(mm.queryForObject("SELECT COUNT(*) FROM pmt_activity_version WHERE activity_no=?", Integer.class,
                 draft.activityNo())).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no=?", Integer.class,
+        assertThat(mm.queryForObject("SELECT COUNT(*) FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no=?", Integer.class,
                 draft.activityNo())).isEqualTo(1);
     }
     @Test void publishedScopeFreezesStoreAndSegmentForItsOwnerAndVersion() {
         String segment = key();
-        jdbc.update("""
+        mm.update("""
                 INSERT INTO mbr_segment(segment_no,entity_no,name,rule_json,created_at,updated_at)
                 VALUES(?,?,?,'{"level":"VIP","page":1,"size":20}',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
                 """, segment, actor.entityNo(), segment);
@@ -98,15 +105,15 @@ class UnifiedActivityManagementFlowTest {
                 WHERE tenant_no=? AND owner_type='ACTIVITY' AND owner_no=? AND version_no=?
                   AND scope_dimension=? AND scope_kind=?
                 """;
-        assertThat(jdbc.queryForList(query, String.class, actor.tenantNo(), draft.activityNo(), version.versionNo(),
+        assertThat(mm.queryForList(query, String.class, actor.tenantNo(), draft.activityNo(), version.versionNo(),
                 "TARGET", "STORE")).containsExactly("ST-MGMT");
-        assertThat(jdbc.queryForList(query, String.class, actor.tenantNo(), draft.activityNo(), version.versionNo(),
+        assertThat(mm.queryForList(query, String.class, actor.tenantNo(), draft.activityNo(), version.versionNo(),
                 "AUDIENCE", "SEGMENT")).containsExactly(segment);
-        assertThat(jdbc.queryForObject("SELECT rule_snapshot FROM pmt_activity_scope WHERE owner_no=? AND version_no=? AND scope_kind='SEGMENT'",
+        assertThat(mm.queryForObject("SELECT rule_snapshot FROM pmt_activity_scope WHERE owner_no=? AND version_no=? AND scope_kind='SEGMENT'",
                 String.class, draft.activityNo(), version.versionNo()))
                 // P3-a 起人群规则按版本只追加，活动冻结的是「人群号@版本号」引用，规则本体在人群版本行里
                 .isEqualTo(segment + "@1");
-        assertThat(jdbc.queryForObject("SELECT rule_json FROM mbr_segment WHERE segment_no=? AND version_no=1",
+        assertThat(mm.queryForObject("SELECT rule_json FROM mbr_segment WHERE segment_no=? AND version_no=1",
                 String.class, segment)).contains("VIP");
     }
 

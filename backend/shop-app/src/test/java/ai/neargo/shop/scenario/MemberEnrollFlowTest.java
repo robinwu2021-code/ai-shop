@@ -32,8 +32,13 @@ class MemberEnrollFlowTest {
     @Autowired
     private ai.neargo.shop.marketing.attribution.AttributionService attributionService;
 
-    @Autowired
+    /** 这些表都在会员营销库：走会员营销句柄（单库时它就是主库） */
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired void memberMarketingData(@org.springframework.beans.factory.annotation.Qualifier(
+            ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) javax.sql.DataSource data) {
+        jdbc = new org.springframework.jdbc.core.JdbcTemplate(data);
+    }
 
     @Test
     void currentRulesAndAssignedGradeHaveIndependentVersions() {

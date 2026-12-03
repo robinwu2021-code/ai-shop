@@ -34,6 +34,8 @@ import org.springframework.test.context.MergedContextConfiguration;
 public final class MysqlTestDatabaseContextCustomizerFactory implements ContextCustomizerFactory {
 
     static final String SWITCH = "SHOP_TEST_DB";
+    static final String MEMBER_SWITCH = "SHOP_TEST_MEMBER_DB";
+    private static final String MEMBER_HANDLE = "shop.modules.member-marketing.datasource";
 
     @Override
     public ContextCustomizer createContextCustomizer(Class<?> testClass, List<ContextConfigurationAttributes> attrs) {
@@ -67,11 +69,24 @@ public final class MysqlTestDatabaseContextCustomizerFactory implements ContextC
             props.put("shop.datasources.service.username", user);
             props.put("shop.datasources.service.password", password);
             props.put("shop.datasources.service.driver-class-name", "com.mysql.cj.jdbc.Driver");
+            // SHOP_TEST_MEMBER_DB=separate：会员营销句柄绑到第三个库（同一份建表脚本），跑真 MySQL 双库；
+            // 测试自己已绑了会员营销句柄的不覆盖
+            String member = "separate".equalsIgnoreCase(System.getenv(MEMBER_SWITCH))
+                    && !context.getEnvironment().containsProperty(MEMBER_HANDLE) ? db + "_mm" : null;
+            if (member != null) {
+                create(member, "schema-mysql-test.sql");
+                props.put(MEMBER_HANDLE, "mmtest");
+                props.put("shop.datasources.mmtest.url", url(member));
+                props.put("shop.datasources.mmtest.username", user);
+                props.put("shop.datasources.mmtest.password", password);
+                props.put("shop.datasources.mmtest.driver-class-name", "com.mysql.cj.jdbc.Driver");
+            }
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("context-owned-mysql-databases", props));
             context.addApplicationListener(event -> {
                 if (event instanceof ContextClosedEvent closed && closed.getApplicationContext() == context) {
                     drop(db);
                     drop(svc);
+                    if (member != null) drop(member);
                 }
             });
         }

@@ -45,13 +45,20 @@ class ActivityQuotaOrderFlowTest {
     @Autowired private ai.neargo.shop.common.OtpStore otpStore;
     @Autowired private ActivityService activityService;
     @Autowired private JdbcTemplate jdbc;
+    /** 会员营销表走会员营销句柄（单库时它就是主库） */
+    private JdbcTemplate mm;
+
+    @Autowired void memberMarketingData(@org.springframework.beans.factory.annotation.Qualifier(
+            ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) javax.sql.DataSource data) {
+        mm = new JdbcTemplate(data);
+    }
 
     private String activityNo;
 
     @AfterEach
     void dropActivity() {
         if (activityNo != null) {
-            jdbc.update("delete from pmt_activity where activity_no=?", activityNo);
+            mm.update("delete from pmt_activity where activity_no=?", activityNo);
         }
     }
 
@@ -77,7 +84,7 @@ class ActivityQuotaOrderFlowTest {
 
         assertThat(jdbc.queryForObject("select count(*) from ord_item where order_no=? and is_gift=1",
                 Integer.class, orderNo)).as("前提：这一单确实送了赠品").isPositive();
-        assertThat(jdbc.queryForObject("select quota_used from pmt_activity where activity_no=?",
+        assertThat(mm.queryForObject("select quota_used from pmt_activity where activity_no=?",
                 Integer.class, activityNo)).as("★ 送出了赠品，买赠活动的限量却没被扣").isEqualTo(1);
     }
 

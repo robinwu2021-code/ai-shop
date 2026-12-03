@@ -48,7 +48,13 @@ class ActivityParticipationTransactionTest {
     @Autowired ActivityMapper heads;
     @Autowired PmtActivityVersionMapper versions;
     @Autowired PmtActivityBudgetMapper budgets;
-    @Autowired JdbcTemplate jdbc;
+    /** 这些表都在会员营销库：走会员营销句柄（单库时它就是主库） */
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired void memberMarketingData(@org.springframework.beans.factory.annotation.Qualifier(
+            ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) javax.sql.DataSource data) {
+        jdbc = new org.springframework.jdbc.core.JdbcTemplate(data);
+    }
     @Autowired ObjectMapper json;
     @Autowired FixtureSource source;
     private final String tenant = "PT" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
