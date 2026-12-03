@@ -37,6 +37,8 @@ import ai.neargo.shop.food.spi.DiningTransactionRecoveryInternalApi;
 import ai.neargo.shop.food.service.FoodMaintenanceService;
 import ai.neargo.shop.food.spi.FoodMaintenanceInternalApi;
 import ai.neargo.shop.food.spi.DiningCheckoutInternalApi;
+import ai.neargo.shop.food.spi.DiningTenderInternalApi;
+import ai.neargo.shop.food.service.DiningTenderService;
 import ai.neargo.shop.food.spi.DiningReturnInternalApi;
 import ai.neargo.shop.food.spi.DiningOrderInternalApi;
 import ai.neargo.shop.food.spi.DiningPricingInternalApi;
@@ -204,6 +206,12 @@ public class FoodClientConfiguration {
     @ConditionalOnMissingBean(DiningCheckoutService.class)
     DiningCheckoutService remoteDiningCheckoutService(InternalHttp http) {
         return new RemoteDiningCheckoutService(http.client(ServiceName.FOOD, DiningCheckoutInternalApi.class,
+                Duration.ofSeconds(5)));
+    }
+    @Bean
+    @ConditionalOnMissingBean(DiningTenderService.class)
+    DiningTenderService remoteDiningTenderService(InternalHttp http) {
+        return new RemoteDiningTenderService(http.client(ServiceName.FOOD, DiningTenderInternalApi.class,
                 Duration.ofSeconds(5)));
     }
     @Bean

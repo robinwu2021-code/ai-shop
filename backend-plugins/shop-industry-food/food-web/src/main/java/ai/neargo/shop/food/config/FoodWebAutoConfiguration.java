@@ -71,6 +71,8 @@ import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
+import ai.neargo.shop.food.service.DiningTenderService;
+import ai.neargo.shop.food.api.biz.BizTenderController;
 import ai.neargo.shop.food.service.DiningOrderAuthorityService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningPickupVerificationService;
@@ -379,6 +381,16 @@ public class FoodWebAutoConfiguration {
             StoreDirectoryPort stores,
             FoodRequestScopeValidator scope) {
         return new BizSettlementController(service, stores, scope);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({DiningTenderService.class, StoreDirectoryPort.class})
+    @ConditionalOnMissingBean(BizTenderController.class)
+    BizTenderController diningTenderController(
+            DiningTenderService service, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
+        return new BizTenderController(service, stores, scope);
     }
 
     @Bean
