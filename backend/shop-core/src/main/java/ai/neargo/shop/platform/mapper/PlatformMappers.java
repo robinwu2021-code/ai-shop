@@ -2,6 +2,7 @@ package ai.neargo.shop.platform.mapper;
 
 import ai.neargo.shop.platform.entity.SysAppVersion;
 import ai.neargo.shop.platform.entity.SysAuditLog;
+import ai.neargo.shop.platform.entity.SysAuditRecord;
 import ai.neargo.shop.platform.entity.SysChannelCategoryRule;
 import ai.neargo.shop.platform.entity.SysIndustry;
 import ai.neargo.shop.platform.entity.SysOpsStaff;
@@ -24,6 +25,10 @@ public final class PlatformMappers {
 
     /** 统一审计在基础能力库（TDD-通知与基础能力换句柄 C1） */
     public interface AuditLogMapper extends CommonTableMapper<SysAuditLog> {
+    }
+
+    /** 同一张表的设计结构（n_base，TDD-审计按设计表读写）；与 {@link AuditLogMapper} 二选一，看 shop.audit.table-shape */
+    public interface AuditRecordMapper extends CommonTableMapper<SysAuditRecord> {
     }
 
     public interface MerchantApplyMapper extends BaseMapper<MchEntityApply> {

@@ -5,18 +5,24 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.RequestMetaContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.platform.entity.SysAuditLog;
+import ai.neargo.shop.platform.entity.SysAuditRecord;
 import ai.neargo.shop.platform.mapper.PlatformMappers.AuditLogMapper;
+import ai.neargo.shop.platform.mapper.PlatformMappers.AuditRecordMapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -33,13 +39,29 @@ import java.util.concurrent.TimeUnit;
  * 操作人、IP 在调用线程上取好再交出去。提交回调里本线程的数据库资源还绑着刚提交的事务，
  * 直接写会并进一个不再提交的事务、静默丢失，所以换到后台线程写（同 {@code AfterCommitNotifications}）。
  * {@code shop.audit.after-commit.wait=true}（测试用）时提交线程等写完再返回。
+ *
+ * <p><b>表结构两套</b>（TDD-审计按设计表读写）：{@code shop.audit.table-shape=legacy}（默认）读写旧库的
+ * {@link SysAuditLog} 列；{@code design} 读写 n_base 与支付共用的设计表（{@link SysAuditRecord}），
+ * 本仓库写的行标 {@code source_system='SHOP'}，读也只读这些行。两套之间的换算集中在本类。
  */
 @Component
 public class AuditLogPortImpl implements AuditLogPort, DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(AuditLogPortImpl.class);
 
+    public static final String LEGACY = "legacy", DESIGN = "design";
+    /** 设计表里本仓库写的行 */
+    public static final String SOURCE = "SHOP";
+    /** 本仓库的审计对象是不分类型的字符串（如 门店号/支付单号），统一记这个类型，查询走 (tenant,type,no,时间) 索引 */
+    public static final String RESOURCE_TYPE = "SHOP_TARGET";
+    private static final String TENANT = "MAIN";
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final com.fasterxml.jackson.databind.ObjectReader STRICT_JSON =
+            JSON.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
     private final AuditLogMapper auditLogs;
+    private final AuditRecordMapper records;
+    private final boolean design;
     private final boolean waitForWrite;
     private final ExecutorService writer = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(10_000), r -> {
@@ -48,14 +70,49 @@ public class AuditLogPortImpl implements AuditLogPort, DisposableBean {
                 return t;
             });
 
-    public AuditLogPortImpl(AuditLogMapper auditLogs,
+    /** 旧表结构（测试与旧库） */
+    public AuditLogPortImpl(AuditLogMapper auditLogs, boolean waitForWrite) {
+        this(auditLogs, null, LEGACY, waitForWrite);
+    }
+
+    @Autowired
+    public AuditLogPortImpl(AuditLogMapper auditLogs, AuditRecordMapper records,
+                            @Value("${shop.audit.table-shape:legacy}") String shape,
                             @Value("${shop.audit.after-commit.wait:false}") boolean waitForWrite) {
         this.auditLogs = auditLogs;
+        this.records = records;
+        this.design = design(shape);
+        if (this.design && records == null) {
+            throw new IllegalStateException("shop.audit.table-shape=design 需要设计表的 Mapper");
+        }
         this.waitForWrite = waitForWrite;
+    }
+
+    /** 配置值只认 legacy / design，其余拒绝启动 */
+    public static boolean design(String shape) {
+        String s = shape == null ? "" : shape.trim();
+        if (!LEGACY.equals(s) && !DESIGN.equals(s)) {
+            throw new IllegalStateException("shop.audit.table-shape=" + shape + " 不认识：只能是 legacy 或 design");
+        }
+        return DESIGN.equals(s);
     }
 
     @Override
     public java.util.List<Entry> byTarget(String target, long beforeId, int limit) {
+        if (design) {
+            return DataScopeContext.executeWithoutScope(() -> records.selectList(Wrappers.<SysAuditRecord>lambdaQuery()
+                            .eq(SysAuditRecord::getTenantNo, TENANT)
+                            .eq(SysAuditRecord::getResourceType, RESOURCE_TYPE)
+                            .eq(SysAuditRecord::getResourceNo, target)
+                            .eq(SysAuditRecord::getSourceSystem, SOURCE)
+                            .lt(SysAuditRecord::getId, beforeId)
+                            .orderByDesc(SysAuditRecord::getId)
+                            .last("LIMIT " + Math.max(1, Math.min(limit, 500)))))
+                    .stream().map(AuditLogPortImpl::toLegacy)
+                    .map(r -> new Entry(r.getId(), r.getOpAction(), r.getDetail(), r.getAfterJson(),
+                            r.getAt() == null ? 0L : r.getAt()))
+                    .toList();
+        }
         return auditLogs.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers.<SysAuditLog>lambdaQuery()
                         .eq(SysAuditLog::getTarget, target)
                         .lt(SysAuditLog::getId, beforeId)
@@ -131,6 +188,10 @@ public class AuditLogPortImpl implements AuditLogPort, DisposableBean {
 
     private void write(SysAuditLog row) {
         try {
+            if (design) {
+                DataScopeContext.executeWithoutScope(() -> records.insert(toDesign(row)));
+                return;
+            }
             DataScopeContext.executeWithoutScope(() -> auditLogs.insert(row));
         } catch (RuntimeException e) {
             // 审计失败不该让业务失败（AuditLogPort 的约定）；业务此时已提交或本就不在事务里
@@ -147,8 +208,87 @@ public class AuditLogPortImpl implements AuditLogPort, DisposableBean {
     /** 查询本身留在 platform 域里 —— 别的域只拿到一个数 */
     @Override
     public long countSince(String action, long since) {
+        if (design) {
+            return DataScopeContext.executeWithoutScope(() -> records.selectCount(Wrappers.<SysAuditRecord>lambdaQuery()
+                    .eq(SysAuditRecord::getSourceSystem, SOURCE)
+                    .eq(SysAuditRecord::getAction, action)
+                    .ge(SysAuditRecord::getOccurredAt, utc(since))));
+        }
         return auditLogs.selectCount(Wrappers.<SysAuditLog>lambdaQuery()
                 .eq(SysAuditLog::getOpAction, action)
                 .ge(SysAuditLog::getAt, since));
+    }
+
+    /* ── 旧列 ⇄ 设计列（TDD-审计按设计表读写 §1 的对照表）──────────────────────────────── */
+
+    static SysAuditRecord toDesign(SysAuditLog row) {
+        SysAuditRecord r = new SysAuditRecord();
+        r.setTenantNo(TENANT);
+        r.setSourceSystem(SOURCE);
+        r.setRecordType("OPERATION");
+        r.setResult("SUCCEEDED");   // 只在业务提交后写
+        r.setOperatorRef(cut(row.getStaffNo(), 128));
+        r.setOperatorName(cut(row.getStaffName(), 64));
+        r.setAction(cut(row.getOpAction(), 64));
+        r.setResourceType(RESOURCE_TYPE);
+        r.setResourceNo(cut(row.getTarget(), 64));
+        r.setReason(cut(row.getDetail(), 255));
+        r.setOccurredAt(utc(row.getAt() == null ? System.currentTimeMillis() : row.getAt()));
+        r.setCritical(row.getCritical());
+        r.setClientIp(cut(row.getIp(), 64));
+        r.setClientType(cut(row.getClientType(), 16));
+        r.setBeforeMasked(json(row.getBeforeJson()));
+        r.setAfterMasked(json(row.getAfterJson()));
+        return r;
+    }
+
+    /** 设计表的行按旧结构交给调用方（运营审计列表、按对象查历史） */
+    public static SysAuditLog toLegacy(SysAuditRecord r) {
+        SysAuditLog row = new SysAuditLog();
+        row.setId(r.getId());
+        row.setTenantNo(r.getTenantNo());
+        row.setStaffNo(r.getOperatorRef());
+        row.setStaffName(r.getOperatorName());
+        row.setOpAction(r.getAction());
+        row.setTarget(r.getResourceNo());
+        row.setDetail(r.getReason());
+        row.setAt(r.getOccurredAt() == null ? null : r.getOccurredAt().toInstant(ZoneOffset.UTC).toEpochMilli());
+        row.setCreatedAt(r.getOccurredAt());
+        row.setCritical(r.getCritical());
+        row.setIp(r.getClientIp());
+        row.setClientType(r.getClientType());
+        row.setBeforeJson(r.getBeforeMasked());
+        row.setAfterJson(r.getAfterMasked());
+        return row;
+    }
+
+    static LocalDateTime utc(long millis) {
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC);
+    }
+
+    /** 列有长度上限：超长截断并记日志（审计宁可短一点也要落下） */
+    private static String cut(String value, int max) {
+        if (value == null || value.length() <= max) {
+            return value;
+        }
+        log.warn("audit.value_truncated max={} length={}", max, value.length());
+        return value.substring(0, max);
+    }
+
+    /** before/after 是 JSON 列：合法 JSON 原样存，否则存成 JSON 字符串 */
+    private static String json(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            STRICT_JSON.readTree(value);
+            return value;
+        } catch (Exception notJson) {
+            try {
+                return JSON.writeValueAsString(value);
+            } catch (Exception e) {
+                return null;
+            }
+        }
     }
 }
