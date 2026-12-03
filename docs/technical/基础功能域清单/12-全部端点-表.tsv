@@ -1,0 +1,897 @@
+端	API 键	Controller#方法	Pocket 页面数	触达 n_base 表	经过的服务方法数	其他库的表
+B端	DELETE /biz/devices/current	portal.biz.BizDeviceController#unbind	0	mch_device_binding	4	
+B端	DELETE /biz/pay/app-grant/{}	pay.api.biz.BizPayAppGrantController#revoke	0	mch_entity,mch_store	8	pay_app,pay_app_grant
+B端	DELETE /biz/payment/app-grant/{}	portal.biz.pay.BizPaymentController#revokeGrant	0	mch_entity,mch_store,sys_audit_log	15	pay_app,pay_app_grant
+B端	DELETE /biz/space/grant	portal.biz.BizManagementController#revoke	0	sys_audit_log	33	
+内部	DELETE /internal/pay/v1/biz/stores/{}/app-grants/{}	pay.svc.InternalPayBizEndpoint#revokeGrant	0	mch_entity,mch_store	9	pay_app,pay_app_grant
+B端	GET /biz/activities/{}/effect	portal.biz.BizActivityMarketingSummaryController#effect	0	mch_store	3	?,ord_after_sale,ord_after_sale_item,ord_item,ord_offline_record,ord_offline_record_event,ord_order,ord_pos_activity_line,ord_sub_order
+B端	GET /biz/after-sale	trade.api.biz.BizAfterSaleController#list	0	mkt_coupon	37	?,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_item,ord_refund_execution,ord_status_log,ord_sub_order
+B端	GET /biz/after-sale/worklist	trade.api.biz.BizAfterSaleController#worklist	0	mkt_coupon,sys_outbox,usr_account	123	?,lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_item,ord_legacy_coupon_checkout,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_refund_execution,ord_status_log,ord_sub_order
+B端	GET /biz/after-sale/{}	trade.api.biz.BizAfterSaleController#detail	0	mkt_coupon,sys_outbox,usr_account	123	?,lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_item,ord_legacy_coupon_checkout,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_refund_execution,ord_status_log,ord_sub_order
+B端	GET /biz/auth/account	portal.biz.BizAccountController#account	0	mch_account,usr_account,usr_identity	17	usr_test_identity
+B端	GET /biz/auth/deregister/precheck	portal.biz.BizAccountController#deregisterPrecheck	0	mch_account,mch_store,usr_account,usr_identity	26	ord_after_sale,ord_sub_order,usr_test_identity
+B端	GET /biz/auth/identities/mine	portal.biz.BizIdentityController#mine	0	mch_account,mch_entity,mch_store,usr_account,usr_identity	19	
+B端	GET /biz/auth/password	portal.biz.BizAuthController#hasPassword	0	usr_identity	1	
+B端	GET /biz/auth/pos-pin/recovery/methods	portal.biz.BizPosStaffPinController#methods	0	mch_account,usr_account,usr_identity	24	usr_test_identity
+B端	GET /biz/auth/session	portal.biz.BizPaySessionController#session	0	mch_entity	2	
+B端	GET /biz/checkout/{}/offline-receipts/{}	trade.api.biz.BizOfflineReceiptController#find	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store	55	ord_checkout_operation,ord_checkout_payment_request,order_no,stl_payment,stl_payment_operation,stl_payment_order_guard
+B端	GET /biz/communities	portal.biz.BizAuthController#communities	0	mch_entity,mch_store	13	cmt_community,cmt_pickup_point,rvw_review,sys_region
+B端	GET /biz/coupon-redeem/{}	portal.biz.BizCouponController#peek	0	usr_person	11	pmt_coupon,pmt_coupon_version,pmt_user_coupon
+B端	GET /biz/cross-store/compare	portal.biz.BizCrossStoreController#compare	0	mch_entity,mch_entity_plan,mch_store	25	ord_sub_order,prd_store_sku,rvw_review
+B端	GET /biz/cross-store/overview	portal.biz.BizCrossStoreController#overview	0	mch_entity,mch_entity_plan,mch_store	22	ord_sub_order
+B端	GET /biz/customers	portal.biz.BizDashboardController#customers	0	usr_account	4	ord_sub_order
+B端	GET /biz/dashboard/stats	portal.biz.BizDashboardController#stats	0	mch_entity	16	mkt_store_visit,ord_sub_order,rvw_appeal,rvw_review,rvw_review_like
+B端	GET /biz/delivery/rule	portal.biz.BizDashboardController#deliveryRule	0	mch_store	3	
+B端	GET /biz/deposit	merchant.api.biz.BizDepositController#deposit	0	mch_entity	4	mch_admission_policy,mch_deposit
+B端	GET /biz/entities	portal.biz.BizEntityController#myEntities	1	mch_account,mch_entity,mch_entity_apply,mch_qualification,mch_store	31	sys_market
+B端	GET /biz/entitlement-issue-batches/{}	portal.biz.BizEntitlementIssueController#get	0	mch_entity,mch_store	10	prd_category,prd_goods
+B端	GET /biz/entitlement-templates	portal.biz.BizEntitlementTemplateController#list	0	mch_entity,mch_store	15	ent_template,prd_category,prd_goods
+B端	GET /biz/entitlements/{}	portal.biz.BizEntitlementQueryController#detail	0	mch_entity,mch_store,usr_account,usr_person	25	ent_instance,ent_period_bucket,ent_usage,ent_use_allocation,mbr_identity_ticket
+B端	GET /biz/entity	portal.biz.BizEntityController#detail	0	mch_account,mch_entity,mch_entity_apply,mch_qualification,mch_store	31	sys_market
+B端	GET /biz/goods	product.api.biz.BizGoodsQueryController#list	32	mch_entity	43	prd_catalog_item,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_store_sku,rvw_review
+B端	GET /biz/goods/{}	product.api.biz.BizGoodsQueryController#detail	1	mch_entity	36	mkt_campaign,prd_catalog_item,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_store_sku,rvw_review
+B端	GET /biz/group-request/pool	marketing.api.biz.BizQuoteController#pool	0	mch_entity,usr_account	18	cmt_pickup_point,mkt_quote,mkt_quote_revision,mkt_request,mkt_request_interest,rvw_review
+B端	GET /biz/group/pickups	portal.biz.BizGroupPickupController#pickups	0	mch_entity,mch_store,mch_store_fulfillment,mch_store_service_area	20	cmt_pickup_point
+B端	GET /biz/group/{}	marketing.api.biz.BizCampaignController#group	0	mch_entity,usr_account	22	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,pmt_activity,rvw_review
+B端	GET /biz/groups	marketing.api.biz.BizCampaignController#groups	0	mch_entity,usr_account	20	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,pmt_activity,rvw_review
+B端	GET /biz/inventory/category-setting	portal.biz.BizInvManagedController#categorySettings	0	mch_store	15	prd_category,prd_goods,prd_store_category
+B端	GET /biz/marketing/summary	portal.biz.BizPeriodController#summary	0	mch_entity,usr_account	34	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,mkt_quote,mkt_request,ord_item,ord_sub_order,pmt_activity,pmt_activity_scope,pmt_apply,pmt_coupon,pmt_enrollment,pmt_enrollment_goods,pmt_period,rvw_review
+B端	GET /biz/member-reach/task/{}	portal.biz.BizMemberController#reachTask	0	usr_person	6	mbr_member,mbr_reach_log,mbr_reach_task
+B端	GET /biz/member-segments/{}	portal.biz.BizMemberController#segmentDetail	1	usr_person	32	mbr_member,mbr_member_tag,mbr_reach_log,mbr_segment,mbr_store_profile,pmt_activity,pmt_activity_audience,pmt_coupon,pmt_coupon_issue
+B端	GET /biz/members	portal.biz.BizMemberController#members	5	usr_person	14	mbr_member,mbr_member_tag,mbr_reach_log,mbr_store_profile,mbr_tag
+B端	GET /biz/members/{}	portal.biz.BizMemberController#detail	16	usr_person	12	mbr_member,mbr_member_source,mbr_member_tag,mbr_reach_log,mbr_store_profile,mbr_tag
+B端	GET /biz/merchant/apply	portal.biz.BizMerchantController#myApply	0	mch_entity_apply	6	
+B端	GET /biz/merchant/debt	portal.biz.BizMerchantController#debt	0	mch_account	6	mch_debt,mch_debt_txn
+B端	GET /biz/merchant/pay-channel	portal.biz.BizMerchantController#payChannels	0	mch_account,mch_entity	27	mch_payment_merchant,sys_legal_form,sys_pay_channel,sys_pay_channel_market
+B端	GET /biz/merchant/pay-service	portal.biz.BizPayServiceController#status	0	mch_account	12	
+B端	GET /biz/merchant/payment	portal.biz.BizMerchantController#payments	9	mch_account,mch_entity	27	mch_payment_merchant,sys_legal_form,sys_pay_channel,sys_pay_channel_market
+B端	GET /biz/merchant/profile	portal.biz.BizMerchantController#profile	0	mch_account,mch_entity,mch_entity_apply,mch_store,usr_account	16	
+B端	GET /biz/merchant/store-creation-context	portal.biz.BizStoreCreationAccessController#access	0	mch_account,mch_entity,mch_entity_plan,mch_store,sys_merchant_plan_def	38	ord_sub_order,sys_market
+B端	GET /biz/merchant/store-setup	portal.biz.BizFoundationController#storeSetup	1	usr_account	3	
+B端	GET /biz/notify/setting	message.api.biz.BizNotifySettingController#setting	0	mch_account	4	mch_notify_pref,mch_notify_recipient
+B端	GET /biz/order	trade.api.biz.BizOrderController#orders	0	usr_account	10	lgs_channel_subscription,lgs_waybill,ord_item,ord_order,ord_sub_order
+B端	GET /biz/order/worklist	trade.api.biz.BizOrderController#worklist	0	usr_account	7	ord_after_sale,ord_item,ord_order,ord_sub_order
+B端	GET /biz/order/{}	trade.api.biz.BizOrderController#detail	0	mkt_coupon,sys_outbox,usr_account	88	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_item,ord_legacy_coupon_checkout,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_sub_order
+B端	GET /biz/order/{}/express/quotes	trade.api.biz.BizExpressController#quotes	0	mch_account,mch_store	34	ord_sub_order,sys_region
+B端	GET /biz/order/{}/fulfillment-options	trade.api.biz.BizOrderController#fulfillmentOptions	0	mch_entity,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area	36	cmt_community,ful_freight_template,ord_after_sale,ord_express_pickup,ord_item,ord_order,ord_shipment,ord_sub_order,prd_goods,usr_address
+B端	GET /biz/order/{}/full	trade.api.biz.BizOrderController#full	5	mkt_coupon,sys_outbox,usr_account	89	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_invoice_request,ord_item,ord_legacy_coupon_checkout,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_status_log,ord_sub_order
+B端	GET /biz/order/{}/inventory-trace	portal.biz.BizOrderInventoryTraceController#trace	0	mkt_coupon,sys_outbox,usr_account	99	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_item,ord_legacy_coupon_checkout,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_sub_order
+B端	GET /biz/order/{}/points-earning	portal.mp.pay.OrderPointsEarningController#store	0	mkt_coupon,sys_outbox,usr_account	105	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_item,ord_legacy_coupon_checkout,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_sub_order
+B端	GET /biz/order/{}/trace	trade.api.biz.BizOrderController#trace	0	sys_outbox	108	lgs_waybill,lgs_waybill_node,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_shipment,ord_status_log,ord_sub_order
+B端	GET /biz/pay/app-grant	pay.api.biz.BizPayAppGrantController#list	0	mch_entity,mch_store	11	pay_app,pay_app_grant
+B端	GET /biz/pay/qr-code	pay.api.biz.BizPayQrCodeController#list	0	mch_entity,mch_store	10	pay_app,pay_qr_code
+B端	GET /biz/pay/refund	pay.api.biz.BizPayRefundController#recent	0	mch_entity,mch_store	10	pay_app,pay_refund
+B端	GET /biz/pay/statement	pay.api.biz.BizPayStatementController#daily	0	mch_entity,mch_store	14	pay_app,pay_order,pay_refund
+B端	GET /biz/payment/app-grant	portal.biz.pay.BizPaymentController#grants	0	mch_entity,mch_store,sys_audit_log	18	pay_app,pay_app_grant
+B端	GET /biz/payment/collect-status	portal.biz.pay.BizPaymentController#collectStatus	1	mch_entity,mch_store,sys_audit_log	20	pay_app,pay_merchant_binding
+B端	GET /biz/payment/links	portal.biz.pay.BizPaymentController#paymentLinks	0	mch_entity,mch_store,sys_audit_log	21	pay_app,pay_checkout_session,pay_order
+B端	GET /biz/payment/offline-records	trade.api.biz.BizOfflineRecordController#list	19	mch_account,mch_entity,usr_account	17	?,ord_offline_record,ord_offline_record_event,sys_market
+B端	GET /biz/payment/offline-records/summary	trade.api.biz.BizOfflineRecordController#summary	0	mch_entity	8	?,ord_offline_record,ord_payment,sys_market
+B端	GET /biz/payment/orders	portal.biz.pay.BizPaymentController#paymentOrders	13	mch_entity,mch_store,sys_audit_log	42	pay_app,pay_order,pay_terminal
+B端	GET /biz/payment/orders/lookup	portal.biz.pay.BizPaymentController#paymentLookup	0	mch_entity,mch_store,sys_audit_log	36	pay_app,pay_order,pay_terminal
+B端	GET /biz/payment/orders/summary	portal.biz.pay.BizPaymentController#paymentSummary	0	mch_entity,mch_store,sys_audit_log	32	pay_app,pay_merchant,pay_order,pay_refund,stl_payment
+B端	GET /biz/payment/orders/{}	portal.biz.pay.BizPaymentController#paymentDetail	6	mch_entity,mch_store,sys_audit_log	35	pay_app,pay_ledger_entry,pay_ledger_voucher,pay_merchant,pay_order,pay_qr_code,pay_refund,pay_terminal,stl_payment
+B端	GET /biz/payment/qr-code	portal.biz.pay.BizPaymentController#qrCodes	0	mch_entity,mch_store,sys_audit_log	17	pay_app,pay_qr_code
+B端	GET /biz/payment/refund	portal.biz.pay.BizPaymentController#refunds	0	mch_entity,mch_store,sys_audit_log	17	pay_app,pay_refund
+B端	GET /biz/payment/statement	portal.biz.pay.BizPaymentController#statement	0	mch_entity,mch_store,sys_audit_log	21	pay_app,pay_order,pay_refund
+B端	GET /biz/personnel	merchant.api.biz.BizPersonnelController#listPersonnel	0	mch_entity,mch_personnel,mch_personnel_position,mch_personnel_store,mch_store	11	mch_personnel_skill,mch_resource
+B端	GET /biz/pickup-points/candidates	portal.biz.BizPickupPointController#candidates	0	mch_entity,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area	18	cmt_community,cmt_pickup_point
+B端	GET /biz/plan	merchant.api.biz.BizPlanController#plan	0	mch_account,mch_entity_plan,mch_store,sys_merchant_plan_def	13	ord_sub_order
+B端	GET /biz/platform-activity	portal.biz.BizPlatformActivityController#list	0	mch_entity	11	pmt_activity,pmt_activity_scope,pmt_enrollment,pmt_enrollment_goods,rvw_review
+B端	GET /biz/platform-activity/{}	portal.biz.BizPlatformActivityController#detail	0	mch_entity	11	pmt_activity,pmt_activity_scope,pmt_enrollment,pmt_enrollment_goods,rvw_review
+B端	GET /biz/pricing-tax-settings	trade.api.biz.BizPricingTaxSettingController#get	0	sys_setting	17	
+B端	GET /biz/qualifications	portal.biz.BizMerchantController#qualifications	0	mch_account,mch_qualification	11	prd_category
+B端	GET /biz/regions/search	portal.biz.BizRegionController#search	0	mch_entity,mch_store	32	cmt_community,cmt_pickup_point,rvw_review,sys_region
+B端	GET /biz/resources	merchant.api.biz.BizResourceController#listResources	0	mch_entity,mch_store	6	mch_resource
+B端	GET /biz/role-perms	portal.biz.BizStaffController#rolePerms	0	sys_function,sys_function_point	4	
+B端	GET /biz/roles	portal.biz.BizStaffController#roles	2	mch_role,mch_store	7	
+B端	GET /biz/schedules	merchant.api.biz.BizScheduleController#listSchedules	1	mch_entity,mch_personnel,mch_personnel_store,mch_store	7	mch_resource,mch_schedule_rule
+B端	GET /biz/service-orders/{}/manual-admission	trade.api.biz.BizManualServiceAdmissionController#query	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store	76	ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_manual_service_admission,ord_manual_service_admission_action,ord_order,ord_payment_resolution,ord_service_execution,ord_service_execution_unit,ord_sub_order,prd_sku,prd_stock_lock,prd_store_sku
+B端	GET /biz/service-orders/{}/manual-source	trade.api.biz.BizManualServiceAdmissionController#source	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store	91	ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_item,ord_manual_service_admission,ord_manual_service_admission_action,ord_order,ord_payment_resolution,ord_points_refund_execution,ord_refund_execution,ord_service_execution,ord_service_execution_unit,ord_sub_order,prd_sku,prd_stock_lock,prd_store_sku
+B端	GET /biz/settle/bills	portal.biz.pay.BizSettleController#bills	0	mch_entity	19	rvw_review,stl_bill,stl_settle_batch
+B端	GET /biz/settle/bills/{}	portal.biz.pay.BizSettleController#bill	0	mch_entity	18	rvw_review,stl_bill,stl_settle_batch
+B端	GET /biz/settle/income	portal.biz.pay.BizSettleController#income	0	mch_entity	20	rvw_review,stl_bill,stl_settle_batch
+B端	GET /biz/settle/invoices	portal.biz.pay.BizSettleController#myInvoices	0	mch_entity	14	rvw_review,stl_bill,stl_purchase_invoice
+B端	GET /biz/staff	portal.biz.BizStaffController#staffList	5	mch_account,mch_store	8	
+B端	GET /biz/staff/logs	portal.biz.BizStaffController#staffLogs	0	mch_account,mch_store,sys_audit_log	11	
+B端	GET /biz/store	portal.biz.BizMerchantController#store	0	mch_entity,mch_store,mch_store_service_area	16	cmt_community,mch_store_audit,sys_region
+B端	GET /biz/store/categories	portal.biz.BizMerchantController#storeCategories	32	mch_entity,mch_store	18	prd_category,prd_goods,prd_store_category
+B端	GET /biz/store/fulfillment	portal.biz.BizStoreFulfillmentController#storeFulfillment	0	mch_entity,mch_store,mch_store_fulfillment,mch_store_service_area	21	cmt_pickup_point
+B端	GET /biz/store/list	portal.biz.BizMerchantController#storeList	0	mch_entity,mch_store	12	
+B端	GET /biz/store/pay-setting	merchant.api.biz.BizStorePayController#get	0	mch_entity,mch_qualification,mch_store	6	
+B端	GET /biz/store/poster	portal.biz.BizDashboardController#poster	0	mch_entity,mch_store	21	prd_sku
+B端	GET /biz/store/qrcode	portal.biz.BizPickupController#qrcode	0	mch_entity,mch_store	12	
+B端	GET /biz/store/share-kit	portal.biz.BizDashboardController#shareKit	0	mch_entity,mch_store	11	rvw_review
+B端	GET /biz/store/staff-roster	portal.biz.BizStoreSyncController#staffRoster	9	mch_account,mch_store	17	
+B端	GET /biz/store/{}/freight-template	trade.api.biz.BizExpressController#freightTemplate	0	mch_store_fulfillment	6	ful_freight_template
+B端	GET /biz/store/{}/offline-sale	portal.biz.BizOfflineSaleController#list	0	mch_store	12	inv_inbound_order,inv_item,inv_item_ref,inv_location,inv_outbound_line,inv_outbound_order,inv_owner
+B端	GET /biz/store/{}/sell-rules	portal.biz.BizStockSyncController#rules	0	mch_store	5	prd_sellable_rule
+B端	GET /biz/store/{}/ship-setting	merchant.api.biz.BizStoreShipController#get	0	mch_account,mch_store	8	sys_region
+B端	GET /biz/store/{}/stock-alignment	portal.biz.BizStockSyncController#alignment	0	mch_store	24	inv_item,inv_item_ref,inv_location,inv_owner,inv_stock_balance,prd_category,prd_goods,prd_sku,prd_store_category,prd_store_sku
+B端	GET /biz/store/{}/stock-alignment/batch/{}	portal.biz.BizStockSyncController#alignmentResult	0	mch_store	12	
+B端	GET /biz/store/{}/stock-overview	portal.biz.BizStockSyncController#overview	0	mch_store	33	inv_item,inv_item_ref,inv_location,inv_owner,inv_stock_balance,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_store_category,prd_store_sku,prd_store_stock_sync
+B端	GET /biz/store/{}/stock-reconcile/records	portal.biz.BizStockSyncController#reconcileRecords	0	mch_store	7	
+B端	GET /biz/store/{}/stock-reconcile/{}	portal.biz.BizStockSyncController#reconcileResult	0	mch_store	8	
+B端	GET /biz/store/{}/stock-sync	portal.biz.BizStockSyncController#state	0	mch_store	6	prd_store_stock_sync
+B端	GET /biz/stored-value/account-directory	portal.biz.BizStoredValueMerchantQueryController#directory	0	mch_entity,mch_store	10	prd_category,prd_goods
+B端	GET /biz/stored-value/accounts	portal.biz.BizStoredValueController#balance	0	mch_entity,mch_store,usr_account,usr_person	17	mbr_identity_ticket
+B端	GET /biz/stored-value/accounts/{}	portal.biz.BizStoredValueMerchantQueryController#account	0	mch_entity,mch_store	10	prd_category,prd_goods
+B端	GET /biz/stored-value/context	portal.biz.BizStoredValuePlanController#context	0	mch_entity,mch_store	13	prd_category,prd_goods,sys_market
+B端	GET /biz/stored-value/customer-candidates	portal.biz.BizStoredValueCustomerController#candidates	0	mch_entity,mch_store,usr_person	23	mbr_member,prd_category,prd_goods
+B端	GET /biz/stored-value/plans	portal.biz.BizStoredValuePlanController#list	0	mch_entity,mch_store	10	prd_category,prd_goods
+B端	GET /biz/stored-value/plans/{}	portal.biz.BizStoredValuePlanController#get	0	mch_entity,mch_store	10	prd_category,prd_goods
+B端	GET /biz/stored-value/records	portal.biz.BizStoredValueMerchantQueryController#records	0	mch_entity,mch_store	13	prd_category,prd_goods,sys_market
+B端	GET /biz/stored-value/records/{}	portal.biz.BizStoredValueMerchantQueryController#record	0	mch_entity,mch_store	10	prd_category,prd_goods
+B端	GET /biz/stores/mine	portal.biz.BizEntityController#myStores	2	mch_account,mch_entity,mch_store	24	sys_market
+B端	GET /biz/stores/mine	portal.biz.BizEntityController#selectableStores	2	mch_account,mch_entity,mch_store	14	sys_market
+B端	GET /biz/stores/{}/channel-order-policies	portal.biz.BizChannelOrderPolicyController#list	0	mch_entity,mch_store	5	ord_channel_policy
+B端	GET /biz/stores/{}/channel-order-policies/{}	portal.biz.BizChannelOrderPolicyController#get	0	mch_entity,mch_store	8	ord_channel_policy
+B端	GET /biz/stores/{}/features	portal.biz.BizStoreFeatureController#features	1	mch_entity,mch_store,sys_audit_log	88	pay_app,pay_merchant_binding
+B端	GET /biz/stores/{}/receivables/{}	portal.biz.pay.BizReceivableController#summary	0	mch_account,mch_entity,mch_store,sys_audit_log,usr_account	37	?,ent_usage,ord_offline_record,ord_offline_record_event,pay_app,pay_checkout_session,pay_order,sys_market
+B端	GET /biz/stores/{}/stored-value/activity-context	portal.biz.BizStoredValueActivityController#context	0	mch_entity	23	sys_market
+B端	GET /biz/stores/{}/stored-value/activity-schedules	portal.biz.BizStoredValueActivityController#schedule	0	mch_entity	24	sys_market
+B端	GET /biz/stores/{}/stored-value/customer-candidates	portal.biz.BizMemberScopeController#candidates	0	mch_entity	27	sys_market
+B端	GET /biz/stores/{}/stored-value/customer-selections/{}/accounts	portal.biz.BizStoredValueWalletController#accounts	0	mch_entity,mch_store,usr_account,usr_person	46	mbr_identity_ticket,prd_category,prd_goods,sys_market
+B端	GET /biz/stores/{}/stored-value/customer-selections/{}/records	portal.biz.BizStoredValueWalletController#records	0	mch_entity,mch_store,usr_account,usr_person	46	mbr_identity_ticket,prd_category,prd_goods,sys_market
+B端	GET /biz/stores/{}/stored-value/issuer-recharges/{}	portal.biz.BizStoredValueIssuerOperationsController#query	0	mch_entity,mch_store	14	prd_category,prd_goods
+B端	GET /biz/stores/{}/stored-value/issuer-records	portal.biz.BizStoredValueIssuerOperationsController#records	0	mch_entity,mch_store	17	prd_category,prd_goods,sys_market
+B端	GET /biz/stores/{}/stored-value/issuer-records/{}	portal.biz.BizStoredValueIssuerOperationsController#record	0	mch_entity,mch_store	13	prd_category,prd_goods
+B端	GET /biz/stores/{}/stored-value/issuers	portal.biz.BizStoredValueIssuerOperationsController#issuers	0	mch_entity,mch_store	37	prd_category,prd_goods,sys_market
+B端	GET /biz/stores/{}/stored-value/recharge-options	portal.biz.BizStoredValueIssuerOperationsController#options	0	mch_entity,mch_store,usr_account,usr_person	61	mbr_identity_ticket,prd_category,prd_goods,sys_market
+其他	GET /checkout/v1/codes/{}	pay.api.checkout.CheckoutController#code	0	mch_entity,mch_store	7	pay_qr_code,sys_market
+公共	GET /common/app/version	platform.api.common.AppVersionController#version	1	sys_app_version	5	
+公共	GET /common/master-data	platform.api.common.CommonMetaController#masterData	0	sys_setting	10	sys_legal_form,sys_pay_channel,sys_pay_channel_market
+内部	GET /internal/ai/v1/goods/detail	portal.internal.AiDataEndpoint#detail	0	mch_store	13	prd_goods,prd_sku,prd_store_sku
+内部	GET /internal/ai/v1/goods/list	portal.internal.AiDataEndpoint#list	0	mch_store	12	prd_goods,prd_sku,prd_store_sku
+内部	GET /internal/ai/v1/goods/sku	portal.internal.AiDataEndpoint#sku	0	mch_store	11	prd_goods,prd_sku,prd_store_sku
+内部	GET /internal/pay/v1/biz/stores/{}/app-grants	pay.svc.InternalPayBizEndpoint#grants	0	mch_entity,mch_store	12	pay_app,pay_app_grant
+内部	GET /internal/pay/v1/biz/stores/{}/collect-status	pay.svc.InternalPayBizEndpoint#collectStatus	0	mch_entity,mch_store	11	pay_app,pay_merchant_binding
+内部	GET /internal/pay/v1/biz/stores/{}/order-receipts	pay.svc.InternalPayBizEndpoint#receipts	0	mch_entity,mch_store	17	ent_usage,pay_app,pay_checkout_session,pay_order
+内部	GET /internal/pay/v1/biz/stores/{}/payment-links	pay.svc.InternalPayBizEndpoint#paymentLinks	0	mch_entity,mch_store	15	pay_app,pay_checkout_session,pay_order
+内部	GET /internal/pay/v1/biz/stores/{}/payment-orders/lookup	pay.svc.InternalPayBizEndpoint#paymentLookup	0	mch_entity,mch_store	27	pay_app,pay_order,pay_terminal
+内部	GET /internal/pay/v1/biz/stores/{}/payment-orders/summary	pay.svc.InternalPayBizEndpoint#paymentSummary	0	mch_entity,mch_store	23	pay_app,pay_merchant,pay_order,pay_refund,stl_payment
+内部	GET /internal/pay/v1/biz/stores/{}/payment-orders/{}	pay.svc.InternalPayBizEndpoint#paymentDetail	0	mch_entity,mch_store	26	pay_app,pay_ledger_entry,pay_ledger_voucher,pay_merchant,pay_order,pay_qr_code,pay_refund,pay_terminal,stl_payment
+内部	GET /internal/pay/v1/biz/stores/{}/qr-codes	pay.svc.InternalPayBizEndpoint#qrCodes	0	mch_entity,mch_store	11	pay_app,pay_qr_code
+内部	GET /internal/pay/v1/biz/stores/{}/refunds	pay.svc.InternalPayBizEndpoint#refunds	0	mch_entity,mch_store	11	pay_app,pay_refund
+内部	GET /internal/pay/v1/biz/stores/{}/statement	pay.svc.InternalPayBizEndpoint#statement	0	mch_entity,mch_store	15	pay_app,pay_order,pay_refund
+内部	GET /internal/stored-value/commands/{}	portal.internal.InternalStoredValueMigrationOperatorEndpoint#command	0	sys_audit_log	9	
+其他	GET /mp/cart	trade.api.mp.MpTradeController#cart	0	mch_entity,mch_store	27	ord_cart_item,ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_goods,prd_sku,prd_store_sku,rvw_review
+其他	GET /mp/community	portal.mp.MpCatalogController#allCommunities	0	mch_entity,mch_store	13	cmt_community,cmt_pickup_point,rvw_review,sys_region
+其他	GET /mp/community/nearby	portal.mp.MpCatalogController#nearby	0	mch_entity,mch_store	12	cmt_community,cmt_pickup_point,rvw_review,sys_region
+其他	GET /mp/community/{}	portal.mp.MpCatalogController#communityDetail	0	mch_entity,mch_store	10	cmt_community,cmt_pickup_point,rvw_review,sys_region
+其他	GET /mp/coupon	portal.mp.MpCouponCenterController#center	0	mch_entity,mkt_coupon	9	mkt_user_coupon,rvw_review
+其他	GET /mp/coupon/mine	portal.mp.MpCouponCenterController#mine	0	mch_entity,mkt_coupon	10	mkt_user_coupon,rvw_review
+其他	GET /mp/favorite/goods	portal.mp.MpFavoriteController#goods	0	mch_entity	16	mbr_favorite,prd_goods,prd_sku,rvw_review
+其他	GET /mp/favorite/store	portal.mp.MpFavoriteController#stores	0	mch_entity,usr_store_favorite	4	rvw_review
+其他	GET /mp/fission	marketing.api.mp.MpFissionController#mine	0	mkt_coupon	3	mkt_fission_campaign,mkt_fission_invite
+其他	GET /mp/goods	portal.mp.MpCatalogController#goodsList	0	mch_entity,mch_store	41	ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_catalog_item,prd_goods,prd_sku,prd_store_sku,rvw_review
+其他	GET /mp/goods/promoted	portal.mp.MpCatalogController#promotedGoods	0	mch_entity	36	mkt_campaign,mkt_content_slot,ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_goods,prd_sku,prd_store_sku,rvw_review
+其他	GET /mp/goods/{}	portal.mp.MpCatalogController#goodsDetail	0	mch_entity,mch_store,mch_store_fulfillment,mch_store_service_area	131	cmt_community,geo_place,mbr_favorite,mkt_campaign,ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_catalog_item,prd_goods,prd_sku,prd_store_sku,rvw_review,sys_region
+其他	GET /mp/goods/{}/group	marketing.api.mp.MpGroupController#goodsGroup	0	mch_entity,usr_account	23	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,pmt_activity,pmt_activity_goods,prd_sku,rvw_review
+其他	GET /mp/group-buy	marketing.api.mp.MpGroupController#groupBuyList	0	mch_entity,usr_account	20	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,pmt_activity,rvw_review
+其他	GET /mp/group-buy/hosted	marketing.api.mp.MpGroupController#myHostedGroups	0	mch_entity,usr_account	20	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,pmt_activity,rvw_review
+其他	GET /mp/group-buy/mine	marketing.api.mp.MpGroupController#myJoinedGroups	0	mch_entity,usr_account	20	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,pmt_activity,rvw_review
+其他	GET /mp/group-buy/{}	marketing.api.mp.MpGroupController#groupBuyDetail	0	mch_entity,usr_account	22	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,pmt_activity,rvw_review
+其他	GET /mp/group-request	marketing.api.mp.MpGroupController#requestList	0	mch_entity,usr_account	19	cmt_pickup_point,mkt_quote,mkt_quote_revision,mkt_request,mkt_request_interest,rvw_review
+其他	GET /mp/group-request/{}	marketing.api.mp.MpGroupController#requestDetail	0	mch_entity,usr_account	20	cmt_pickup_point,mkt_quote,mkt_quote_revision,mkt_request,mkt_request_interest,rvw_review
+其他	GET /mp/group-request/{}/price-history	marketing.api.mp.MpGroupController#priceHistory	0	mch_entity	6	mkt_quote_revision,rvw_review
+其他	GET /mp/location/resolve	portal.mp.MpCatalogController#resolveLocation	0	usr_account	52	cmt_community,geo_place,sys_region
+其他	GET /mp/merchant	portal.mp.MpCatalogController#merchantList	0	mch_entity,mch_store,mch_store_service_area	13	
+其他	GET /mp/merchant/apply	portal.mp.MpCatalogController#myMerchantApply	0	mch_entity_apply	6	
+其他	GET /mp/merchant/promoted	portal.mp.MpCatalogController#promotedMerchants	0	mch_entity,mch_store,mch_store_service_area	13	
+其他	GET /mp/merchant/visited	portal.mp.MpCatalogController#visitedMerchants	0	mch_entity,mch_store	6	ord_sub_order
+其他	GET /mp/merchant/{}	portal.mp.MpCatalogController#merchantDetail	0	mch_entity,mch_store,usr_store_favorite	53	ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_catalog_item,prd_goods,prd_sku,prd_store_sku,rvw_review
+其他	GET /mp/merchant/{}/acode	portal.mp.MpCatalogController#merchantAcode	0	mch_entity,mch_store	9	
+其他	GET /mp/merchant/{}/score	portal.mp.MpCatalogController#merchantScore	0	mch_entity,mch_store	6	
+其他	GET /mp/my-memberships	portal.mp.MpMyMemberController#mine	0	mch_entity,usr_person	7	mbr_member,rvw_review
+其他	GET /mp/order	trade.api.mp.MpTradeController#orderList	0	mch_store,usr_account	34	lgs_channel_subscription,lgs_waybill,mbr_guest_registration,ord_item,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_shipment,ord_status_log,ord_sub_order
+其他	GET /mp/order/{}	trade.api.mp.MpTradeController#orderDetail	0	mch_store,mkt_coupon,sys_outbox,usr_account	138	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mbr_guest_registration,mkt_user_coupon,ord_after_sale,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_shipment,ord_status_log,ord_sub_order,pmt_period,rvw_review,stl_payment
+其他	GET /mp/order/{}/pay-method	trade.api.mp.MpTradeController#payMethods	0	mch_entity,mch_store,usr_account	35	mbr_guest_registration,mch_payment_merchant,ord_item,ord_order,ord_shipment,ord_status_log,ord_sub_order,sys_pay_channel,sys_pay_channel_market
+其他	GET /mp/order/{}/pay-result	trade.api.mp.MpTradeController#payResult	0	mch_store,mkt_coupon,sys_outbox,usr_account	144	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mbr_guest_registration,mkt_user_coupon,ord_after_sale,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_shipment,ord_status_log,ord_sub_order,pmt_period,rvw_review,stl_payment
+其他	GET /mp/order/{}/points-earning	portal.mp.pay.OrderPointsEarningController#buyer	0	mch_store,mkt_coupon,sys_outbox,usr_account	148	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mbr_guest_registration,mkt_user_coupon,ord_after_sale,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_shipment,ord_status_log,ord_sub_order,pmt_period,rvw_review
+其他	GET /mp/order/{}/trace	trade.api.mp.MpTradeController#orderTrace	0	sys_outbox	108	lgs_waybill,lgs_waybill_node,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_shipment,ord_status_log,ord_sub_order
+其他	GET /mp/pickup/{}	portal.mp.MpCatalogController#pickupDetail	0	mch_entity,mch_store	5	cmt_pickup_point,rvw_review
+其他	GET /mp/store/by-code	portal.mp.MpStoreController#byCode	0	mch_entity,mch_store,usr_store_favorite	72	mkt_attribution,mkt_attribution_log,mkt_attribution_rule,mkt_store_visit,ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_category,prd_store_sku,rvw_review
+其他	GET /mp/store/{}	portal.mp.MpStoreController#home	0	mch_entity,mch_store,usr_store_favorite	57	ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_category,prd_store_sku,rvw_review
+其他	GET /mp/store/{}/acode	portal.mp.MpStoreController#acode	0	mch_entity,mch_store	9	
+其他	GET /mp/store/{}/goods	portal.mp.MpStoreController#goods	0	mch_entity,mch_store	42	ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_catalog_item,prd_goods,prd_sku,prd_store_sku,rvw_review
+其他	GET /mp/stored-value/issuer-records	portal.mp.MpStoredValueController#issuerRecords	0	mch_entity	3	sys_market
+其他	GET /mp/stored-value/records/locate	portal.mp.MpStoredValueController#locate	0	mch_entity	3	sys_market
+其他	GET /mp/stored-value/store/{}/records	portal.mp.MpStoredValueController#records	0	mch_entity	3	sys_market
+其他	GET /mp/topics/{}/goods	product.api.mp.MpTopicController#goods	0	mch_entity	17	prd_goods,prd_sku,prd_topic_goods,rvw_review
+其他	GET /mp/track	trade.api.mp.MpTrackController#track	0	mch_store,sys_outbox	71	lgs_waybill,lgs_waybill_node,ord_item,ord_order,ord_sub_order
+其他	GET /mp/track/mine	trade.api.mp.MpTrackController#trackMine	0	mch_store,sys_outbox,usr_account	77	lgs_waybill,lgs_waybill_node,ord_item,ord_order,ord_sub_order
+其他	GET /mp/user/active-address	user.api.mp.MpUserController#activeAddress	0	usr_account	1	usr_address
+其他	GET /mp/user/password	user.api.mp.MpUserController#passwordState	0	usr_account,usr_identity	3	
+其他	GET /mp/user/profile	user.api.mp.MpUserController#profile	0	usr_account,usr_identity	4	
+开放	GET /open/pay/v1/stores/{}/pay-methods	pay.api.open.OpenStoreController#payMethods	0	mch_entity,mch_store	7	pay_channel_product,pay_merchant,pay_merchant_binding,pay_merchant_product
+运营端	GET /ops/admission/deposits/{}	merchant.api.ops.OpsAdmissionController#deposit	0	mch_entity	4	mch_admission_policy,mch_deposit
+运营端	GET /ops/app-versions	platform.api.ops.OpsAppVersionController#list	0	sys_app_version	4	
+运营端	GET /ops/audit-log	platform.api.ops.OpsPlatformController#auditLogs	0	sys_audit_log	1	
+运营端	GET /ops/auth/me	platform.api.ops.OpsPlatformController#me	0	ops_staff,sys_function_point,sys_role,sys_role_point	12	
+运营端	GET /ops/biz-roles	merchant.api.ops.OpsBizRoleController#builtinRoles	0	mch_role	2	
+运营端	GET /ops/brands	merchant.api.ops.OpsChainController#brands	0	mch_brand,mch_chain,mch_group	4	
+运营端	GET /ops/chain	merchant.api.ops.OpsChainController#chain	0	mch_entity,mch_settlement_designation	6	?
+运营端	GET /ops/chain/stores	merchant.api.ops.OpsChainController#stores	0	mch_chain_store,mch_entity,mch_store	4	?
+运营端	GET /ops/chains	merchant.api.ops.OpsChainController#chains	0	mch_chain	6	?
+运营端	GET /ops/communities/{}/fence-impact	community.api.ops.OpsCommunityController#fenceImpact	0	mch_store	5	cmt_community,usr_address
+运营端	GET /ops/coupons	marketing.api.ops.OpsMarketingController#coupons	0	mkt_coupon	1	
+运营端	GET /ops/coverage/distribution	community.api.ops.OpsCoverageController#distribution	0	mch_entity,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area	27	cmt_community,prd_goods,sys_region,usr_address
+运营端	GET /ops/coverage/distribution/communities	community.api.ops.OpsCoverageController#distributionCommunities	0	mch_entity,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area	25	cmt_community,prd_goods,sys_region,usr_address
+运营端	GET /ops/coverage/health	community.api.ops.OpsCoverageController#coverageHealth	0	mch_store	3	cmt_community,usr_address
+运营端	GET /ops/dashboard/kpi	platform.api.ops.OpsDashboardController#kpi	0	mch_entity_apply	9	ord_after_sale,ord_sub_order,prd_goods,prd_goods_revision
+运营端	GET /ops/dashboard/merchants	platform.api.ops.OpsDashboardController#merchantRanking	0	mch_entity	5	ord_after_sale,ord_sub_order,rvw_review
+运营端	GET /ops/dashboard/stores	platform.api.ops.OpsStoreRankController#storeRanking	0	mch_entity,mch_store	9	ord_sub_order,rvw_review
+运营端	GET /ops/demands	marketing.api.ops.OpsGroupController#demands	0	mch_entity,usr_account	18	cmt_pickup_point,mkt_quote,mkt_quote_revision,mkt_request,mkt_request_interest,rvw_review
+运营端	GET /ops/goods	product.api.ops.OpsGoodsController#goodsPool	0	mch_entity,mch_store	22	prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku,rvw_review
+运营端	GET /ops/goods/audit-queue	product.api.ops.OpsGoodsController#goodsAuditQueue	0	mch_entity	31	prd_catalog_item,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_store_sku,rvw_review
+运营端	GET /ops/goods/{}	product.api.ops.OpsGoodsController#goodsDetail	0	mch_entity	36	mkt_campaign,prd_catalog_item,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_store_sku,rvw_review
+运营端	GET /ops/groups	marketing.api.ops.OpsGroupController#list	0	mch_entity	7	mkt_group_buy,rvw_review
+运营端	GET /ops/inventory/health	portal.ops.OpsInventoryHealthController#health	0	mch_entity	14	inv_item,inv_item_ref,inv_owner,inv_stock_balance,prd_goods,prd_sku
+运营端	GET /ops/inventory/link-health	portal.ops.OpsLinkHealthController#linkHealth	0	sys_outbox	12	inv_outbox
+运营端	GET /ops/inventory/order-trace	portal.ops.OpsInventoryOrderTraceController#orderTrace	0	sys_outbox	13	
+运营端	GET /ops/members	portal.ops.OpsMemberController#members	0	usr_person	3	mbr_member
+运营端	GET /ops/members/reach-stats	portal.ops.OpsMemberController#reachStats	0	mch_entity	5	mbr_member,mbr_reach_log,mbr_reach_task,mbr_segment,mbr_tag,rvw_review
+运营端	GET /ops/menu	platform.perm.api.OpsPermConfigController#menu	0	sys_function,sys_function_point,sys_role_point	4	sys_role_member
+运营端	GET /ops/merchant	merchant.api.ops.OpsMerchantAuthController#merchant	0	mch_entity,mch_entity_apply,mch_qualification,mch_store_service_area	7	mch_payment_merchant
+运营端	GET /ops/merchant-plans	merchant.api.ops.OpsMerchantPlanController#plans	0	mch_entity_plan	1	
+运营端	GET /ops/merchant-plans/upgrade-signals	merchant.api.ops.OpsMerchantPlanController#upgradeSignals	0	mch_entity	1	
+运营端	GET /ops/merchant/apply	platform.api.ops.OpsPlatformController#applyQueue	0	mch_entity_apply	1	
+运营端	GET /ops/merchant/apply/search	platform.api.ops.OpsPlatformController#searchApplies	0	mch_entity_apply	1	
+运营端	GET /ops/merchant/chain	portal.ops.OpsMerchantChainController#chain	0	mch_entity	11	inv_item_ref,inv_ledger,inv_owner,prd_goods
+运营端	GET /ops/merchant/fulfillment	merchant.api.ops.OpsStoreController#fulfillment	0	mch_entity,mch_store,mch_store_fulfillment,mch_store_service_area	19	cmt_pickup_point
+运营端	GET /ops/merchant/qualifications	merchant.api.ops.OpsQualificationController#list	0	mch_qualification	1	
+运营端	GET /ops/merchant/staff	merchant.api.ops.OpsMerchantStaffController#staff	0	mch_account,mch_store	8	
+运营端	GET /ops/merchant/store-modes	merchant.api.ops.OpsStoreModeController#storeModes	0	mch_store	3	mch_payment_merchant
+运营端	GET /ops/merchants	merchant.api.ops.OpsMerchantAuthController#merchants	0	mch_entity,mch_store_service_area	2	
+运营端	GET /ops/merchants/admissions	platform.api.ops.OpsAdmissionManagementController#search	0	mch_entity,mch_entity_apply	5	
+运营端	GET /ops/merchants/apply-on-behalf/search	platform.api.ops.OpsMerchantApplyController#search	0	mch_entity_apply	1	
+运营端	GET /ops/merchants/mode-risk	merchant.api.ops.OpsStoreModeController#modeRisk	0	mch_entity,mch_store	8	mch_payment_merchant,stl_bill,sys_legal_form
+运营端	GET /ops/merchants/violations	merchant.api.ops.OpsMerchantAuthController#violations	0	mch_entity	3	mch_violation
+运营端	GET /ops/onboarding	merchant.api.ops.OpsOnboardingController#board	0	mch_entity	2	mch_payment_merchant
+运营端	GET /ops/orders/{}/cancel-impact	trade.api.ops.OpsOrderController#cancellationImpact	0	mch_entity,mch_store	10	ord_order,ord_sub_order,rvw_review
+运营端	GET /ops/payables/payout-list	portal.ops.pay.OpsPayoutListController#payoutList	0	mch_entity,sys_audit_log	25	mch_payout_account,rvw_review,stl_bill,stl_payout
+运营端	GET /ops/payment-onboardings	portal.ops.OpsPayServiceOnboardingController#list	0	mch_entity,mch_store_service_area	3	
+运营端	GET /ops/perm/functions	platform.perm.api.OpsPermConfigController#functions	0	sys_function,sys_function_point	4	
+运营端	GET /ops/perm/role/points	platform.perm.api.OpsPermConfigController#rolePoints	0	sys_role_point	1	
+运营端	GET /ops/perm/roles	platform.perm.api.OpsPermConfigController#roles	0	sys_role,sys_role_point	1	sys_role_member
+运营端	GET /ops/persons/{}	portal.ops.OpsMemberController#person	0	usr_person	3	mbr_member
+运营端	GET /ops/plan-defs	merchant.api.ops.OpsMerchantPlanController#defs	0	mch_entity_plan,sys_merchant_plan_def	2	
+运营端	GET /ops/pricing-tax-settings	trade.api.ops.OpsPricingTaxSettingController#get	0	sys_setting	15	
+运营端	GET /ops/print/health	portal.ops.OpsPrintController#getFleetHealth	0	mch_store	4	prn_job,prn_printer,prn_request
+运营端	GET /ops/print/incidents	portal.ops.OpsPrintController#listIncidents	0	mch_store	4	prn_incident,prn_printer
+运营端	GET /ops/print/operations/{}	portal.ops.OpsPrintController#getOperation	0	mch_store	4	prn_attempt,prn_operation
+运营端	GET /ops/product/stats	product.api.ops.OpsProductStatsController#stats	0	sys_audit_log	5	prd_category,prd_goods,prd_sku,prd_spec_dim,prd_spec_usage
+运营端	GET /ops/purchase-invoices	portal.ops.pay.OpsPayableController#invoices	0	mch_entity	14	rvw_review,stl_bill,stl_purchase_invoice
+运营端	GET /ops/quotes	marketing.api.ops.OpsQuoteController#list	0	mch_entity	9	mkt_quote,mkt_request,rvw_review
+运营端	GET /ops/refund-split-backs	portal.ops.pay.OpsRefundSplitBackController#pending	0	mch_entity,usr_account	11	ord_after_sale,ord_refund_execution,ord_status_log,rvw_review
+运营端	GET /ops/service-scopes	platform.api.ops.OpsPlatformController#serviceScopes	0	mch_entity,sys_setting	4	
+运营端	GET /ops/settle-stats	portal.ops.pay.OpsSettleStatsController#stats	0	mch_entity,mch_store	13	rvw_review,stl_bill
+运营端	GET /ops/skus	product.api.ops.OpsSkuController#list	0	mch_entity	17	prd_category,prd_goods,prd_sku,rvw_review
+运营端	GET /ops/skus/oversell	product.api.ops.OpsSkuController#oversell	0	mch_entity	14	prd_category,prd_goods,prd_sku,rvw_review
+运营端	GET /ops/staffs	platform.api.ops.OpsPlatformController#staff	0	ops_staff,sys_function_point,sys_role,sys_role_point	11	
+运营端	GET /ops/store	merchant.api.ops.OpsStoreController#storeDetail	0	mch_chain,mch_chain_store,mch_entity,mch_store,mch_store_service_area	19	cmt_community,cmt_pickup_point,sys_region
+运营端	GET /ops/store/stats	trade.api.ops.OpsStoreStatsController#storeStats	0	mch_store	4	ord_after_sale,ord_sub_order
+运营端	GET /ops/stores	merchant.api.ops.OpsStoreController#stores	0	mch_chain,mch_chain_store,mch_entity,mch_store,mch_store_service_area	9	
+运营端	GET /ops/stores/acquisition	marketing.visit.api.ops.OpsStoreAcquisitionController#acquisition	0	mch_entity,mch_store	12	mkt_attribution_log,mkt_store_visit,rvw_review
+运营端	GET /ops/stores/qrcodes	merchant.api.ops.OpsStoreQrcodeController#qrcodes	0	mch_entity,mch_store,mch_store_service_area	8	mch_store_qrcode_print
+运营端	GET /ops/stores/qrcodes/export	merchant.api.ops.OpsStoreQrcodeController#export	0	mch_entity,mch_store,mch_store_service_area,sys_audit_log	14	mch_store_qrcode_print
+运营端	GET /ops/topics/{}/goods	product.api.ops.OpsTopicController#goods	0	mch_entity	17	prd_goods,prd_sku,prd_topic_goods,rvw_review
+其他	GET /s/{}	portal.link.StoreShortLinkController#resolve	0	mch_entity,mch_store	1	
+B端	POST /biz/activities	portal.biz.BizActivityController#save	1	usr_person	60	mbr_member,mbr_member_tag,mbr_reach_log,mbr_segment,mbr_store_profile,pmt_activity,pmt_activity_audience,pmt_activity_goods,pmt_activity_rule,prd_goods,prd_sku
+B端	POST /biz/activities	portal.biz.BizVersionedActivityController#save	1	mch_entity,mch_store	35	mbr_segment,pmt_activity,pmt_preset_template,prd_category,prd_goods
+B端	POST /biz/activities/{}/publish	portal.biz.BizVersionedActivityController#publish	0	mch_entity,mch_store	38	mbr_segment,pmt_activity,pmt_activity_scope,pmt_activity_version,pmt_preset_template,pmt_quota,pmt_recharge_tier,prd_category,prd_goods
+B端	POST /biz/after-sale/{}/approve	trade.api.biz.BizAfterSaleController#approve	0	sys_outbox	377	?,biz_print_fact,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_payment
+B端	POST /biz/after-sale/{}/confirm-refund	trade.api.biz.BizAfterSaleController#confirmRefund	0	sys_outbox	377	?,biz_print_fact,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_payment
+B端	POST /biz/after-sale/{}/receive	trade.api.biz.BizAfterSaleController#confirmReturn	0	sys_outbox	340	?,biz_print_fact,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_payment
+B端	POST /biz/after-sale/{}/reject	trade.api.biz.BizAfterSaleController#reject	0	sys_outbox	59	?,ord_after_sale,ord_after_sale_item,ord_item,ord_refund_execution,ord_status_log,ord_sub_order
+B端	POST /biz/auth/deregister	portal.biz.BizAccountController#deregister	0	mch_account,mch_store,usr_account,usr_identity,usr_person	32	ord_after_sale,ord_sub_order,usr_test_identity
+B端	POST /biz/auth/email/bind	portal.biz.BizAccountController#bindEmail	0	usr_account,usr_identity	24	usr_test_identity
+B端	POST /biz/auth/identities	portal.biz.BizIdentityController#list	2	mch_account,mch_entity,mch_store,usr_account,usr_identity,usr_person	78	mkt_attribution_rule,mkt_fission_campaign,mkt_fission_invite,usr_test_identity
+B端	POST /biz/auth/identities/enter	portal.biz.BizIdentityController#enter	1	mch_account,mch_entity,mch_entity_apply,mch_store,usr_account,usr_store_favorite	30	
+B端	POST /biz/auth/login	portal.biz.BizAuthController#login	0	mch_account,mch_entity,mch_entity_apply,mch_store,usr_account,usr_identity,usr_person,usr_store_favorite	93	mkt_attribution_rule,mkt_fission_campaign,mkt_fission_invite,usr_test_identity
+B端	POST /biz/auth/password	portal.biz.BizAuthController#setPassword	0	usr_identity	2	
+B端	POST /biz/auth/phone/change	portal.biz.BizAccountController#changePhone	0	mch_account,sys_audit_log,usr_account,usr_identity,usr_person	50	usr_person_merge_log,usr_test_identity
+B端	POST /biz/auth/pos-pin/recovery/challenges	portal.biz.BizPosStaffPinController#challenge	0	mch_account,usr_account,usr_identity	35	usr_test_identity
+B端	POST /biz/auth/pos-pin/recovery/challenges/{}/verify	portal.biz.BizPosStaffPinController#proof	0	mch_account,usr_account,usr_identity	49	usr_test_identity
+B端	POST /biz/auth/staff-login	portal.biz.BizAuthController#staffLogin	0	mch_account,mch_entity,mch_entity_apply,mch_store,usr_account,usr_store_favorite	44	
+B端	POST /biz/brand/status-changes	portal.biz.BizBrandController#status	0	sys_audit_log	32	
+B端	POST /biz/brands	portal.biz.BizBrandController#create	0	sys_audit_log	43	
+B端	POST /biz/campaign	marketing.api.biz.BizCampaignController#save	0	mkt_coupon	18	mkt_campaign,prd_goods,prd_sku
+B端	POST /biz/campaign/{}/toggle	marketing.api.biz.BizCampaignController#toggle	0	mkt_coupon	11	mkt_campaign
+B端	POST /biz/chain/dispatches	portal.biz.BizChainDispatchController#create	0	sys_audit_log	37	
+B端	POST /biz/chain/franchise-invitations	portal.biz.BizChainFranchiseController#invite	0	sys_audit_log	46	
+B端	POST /biz/chain/settlement-designations	portal.biz.BizChainController#designate	0	sys_audit_log	38	
+B端	POST /biz/chain/settlement-designations/accept	portal.biz.BizChainController#accept	0	sys_audit_log	33	
+B端	POST /biz/chain/status-changes	portal.biz.BizChainController#status	0	sys_audit_log	35	
+B端	POST /biz/chain/store-dispatches/apply	portal.biz.BizChainStoreSideController#apply	0	sys_audit_log	36	
+B端	POST /biz/chains	portal.biz.BizChainController#create	0	sys_audit_log	39	
+B端	POST /biz/checkout/{}/offline-receipts	trade.api.biz.BizOfflineReceiptController#confirm	1	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store	98	ord_checkout_confirmation,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_item,ord_order,ord_sub_order,order_no,stl_payment,stl_payment_operation,stl_payment_order_guard,sys_media_asset
+B端	POST /biz/checkout/{}/offline-receipts/lookup	trade.api.biz.BizOfflineReceiptController#lookup	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store	55	ord_checkout_operation,ord_checkout_payment_request,order_no,stl_payment,stl_payment_operation,stl_payment_order_guard
+B端	POST /biz/communities/apply	portal.biz.BizCommunityApplyController#applyCommunity	0	mch_entity	15	cmt_community,cmt_community_apply,rvw_review,sys_region
+B端	POST /biz/communities/from-map	portal.biz.BizCommunityApplyController#openCommunityFromMap	0	mch_entity,mch_store	42	cmt_community,cmt_community_apply,cmt_pickup_point,rvw_review,sys_region
+B端	POST /biz/delivery/rule	portal.biz.BizDashboardController#saveDeliveryRule	0	mch_store	6	
+B端	POST /biz/devices/current/store	portal.biz.BizDeviceController#switchStore	0	mch_device_binding,mch_store	51	
+B端	POST /biz/entities	portal.biz.BizEntityController#create	1	mch_account,mch_entity,mch_entity_apply,mch_entity_plan,mch_qualification,mch_store,sys_merchant_plan_def	49	sys_legal_form,sys_market
+B端	POST /biz/entitlement-issue-batches	portal.biz.BizEntitlementIssueController#create	0	mch_entity,mch_store	10	prd_category,prd_goods
+B端	POST /biz/entitlement-templates	portal.biz.BizEntitlementTemplateController#create	0	mch_entity,mch_store	23	ent_template,prd_category,prd_goods
+B端	POST /biz/entitlement-templates/{}/publish	portal.biz.BizEntitlementTemplateController#publish	0	mch_entity,mch_store	32	ent_template,ent_template_version,prd_category,prd_goods
+B端	POST /biz/entitlement-uses/preview	portal.biz.BizEntitlementUseController#preview	0	mch_entity,mch_store,usr_account,usr_person	35	mbr_identity_ticket,ord_ent_service_order,prd_category,prd_goods,sys_market
+B端	POST /biz/entity/stored-value/financial-permissions	portal.biz.BizStoredValueSettlementController#preparePermissions	0	sys_audit_log	35	
+B端	POST /biz/feedback	portal.biz.BizFeedbackController#submit	0	mch_account,mch_entity,mch_store,ops_staff,sys_function_point,sys_role,sys_role_point	36	notify_message,notify_ticket,sys_market
+B端	POST /biz/goods/save	product.api.biz.BizGoodsEditController#save	1	mch_entity,mch_qualification,mch_store,mch_store_fulfillment,sys_outbox	193	mch_admission_policy,mch_deposit,mkt_campaign,prd_catalog_item,prd_category,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_standard_goods,prd_stock_lock,prd_store_category,prd_store_sku,rvw_review,sys_market
+B端	POST /biz/goods/{}/draft/discard	product.api.biz.BizGoodsEditController#discardDraft	0	mch_entity	46	mkt_campaign,prd_catalog_item,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_store_sku,rvw_review
+B端	POST /biz/goods/{}/presale	product.api.biz.BizGoodsShelfController#presale	0	mch_entity	43	mkt_campaign,prd_catalog_item,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_store_sku,rvw_review
+B端	POST /biz/goods/{}/publish	product.api.biz.BizGoodsEditController#publishDraft	0	mch_entity,mch_qualification,mch_store,mch_store_fulfillment,sys_outbox	198	mch_admission_policy,mch_deposit,mkt_campaign,prd_catalog_item,prd_category,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_standard_goods,prd_stock_lock,prd_store_category,prd_store_sku,rvw_review,sys_market
+B端	POST /biz/goods/{}/stock	product.api.biz.BizGoodsShelfController#stock	0	mch_entity	53	mkt_campaign,prd_catalog_item,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_store_sku,rvw_review
+B端	POST /biz/goods/{}/store-price	product.api.biz.BizGoodsShelfController#storePrice	0	mch_entity,sys_outbox	68	mkt_campaign,prd_catalog_item,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_store_sku,rvw_review
+B端	POST /biz/goods/{}/store-stock	product.api.biz.BizGoodsShelfController#storeStock	1	mch_entity	51	mkt_campaign,prd_catalog_item,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_store_sku,rvw_review
+B端	POST /biz/goods/{}/submit	product.api.biz.BizGoodsEditController#submit	1	mch_entity,mch_qualification,mch_store,sys_outbox	133	mch_admission_policy,mch_deposit,mkt_campaign,prd_catalog_item,prd_category,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_store_category,prd_store_sku,rvw_review,sys_banned_word
+B端	POST /biz/goods/{}/toggle	product.api.biz.BizGoodsShelfController#toggle	1	mch_entity,mch_qualification,mch_store,sys_outbox	131	mch_admission_policy,mch_deposit,mkt_campaign,prd_catalog_item,prd_category,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_store_category,prd_store_sku,rvw_review
+B端	POST /biz/group-request/{}/quote	marketing.api.biz.BizQuoteController#quote	0	mch_entity	10	mkt_quote,mkt_quote_revision,mkt_request,rvw_review
+B端	POST /biz/group/{}/dissolve	marketing.api.biz.BizCampaignController#dissolve	0	mch_entity,sys_outbox,usr_account	365	?,biz_print_fact,cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,pmt_activity,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,rvw_review,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_payment
+B端	POST /biz/groups	marketing.api.biz.BizCampaignController#createGroup	0	mch_entity,usr_account	26	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,pmt_activity,pmt_activity_goods,prd_sku,rvw_review
+B端	POST /biz/invoice-applications/{}/issuances	invoice.api.biz.BizInvoiceApplicationController#issue	0	sys_outbox	101	ivc_allowance,ivc_invoice,ivc_invoice_application,ivc_invoice_application_event,ivc_invoice_application_revision,ivc_invoice_line,ivc_number_range,ivc_regime_profile,ivc_transmission,ivc_transmission_attempt
+B端	POST /biz/invoices	invoice.api.biz.BizInvoiceController#issue	2	sys_outbox	85	ivc_allowance,ivc_invoice,ivc_invoice_line,ivc_number_range,ivc_regime_profile,ivc_transmission,ivc_transmission_attempt
+B端	POST /biz/invoices/{}/allowances	invoice.api.biz.BizInvoiceController#allowance	1	sys_outbox	73	ivc_allowance,ivc_invoice,ivc_invoice_line,ivc_regime_profile,ivc_transmission,ivc_transmission_attempt
+B端	POST /biz/invoices/{}/reissue	invoice.api.biz.BizInvoiceController#reissue	0	sys_outbox	87	ivc_allowance,ivc_invoice,ivc_invoice_line,ivc_number_range,ivc_regime_profile,ivc_transmission,ivc_transmission_attempt
+B端	POST /biz/management/brands/{}/stored-value/activities	portal.biz.BizBrandStoredValueActivityController#create	0	mch_entity,mch_store	62	mbr_segment,pmt_activity,pmt_preset_template,prd_category,prd_goods
+B端	POST /biz/management/brands/{}/stored-value/activities/{}/copies	portal.biz.BizBrandStoredValueActivityController#copy	0	mch_entity,mch_store	64	mbr_segment,pmt_activity,pmt_preset_template,prd_category,prd_goods
+B端	POST /biz/management/brands/{}/stored-value/activities/{}/submissions	portal.biz.BizBrandStoredValueActivityController#submit	0	mch_entity,mch_store	121	mbr_segment,pmt_activity,pmt_activity_scope,pmt_activity_version,pmt_preset_template,pmt_quota,pmt_recharge_tier,prd_category,prd_goods
+B端	POST /biz/management/spaces	portal.biz.BizManagementController#create	0	sys_audit_log	21	
+B端	POST /biz/management/stored-value/activity-approvals/{}/decisions	portal.biz.BizStoredValueActivityController#decide	0	mch_entity,mch_store	123	mbr_segment,pmt_activity,pmt_activity_scope,pmt_activity_version,pmt_preset_template,pmt_quota,pmt_recharge_tier,prd_category,prd_goods
+B端	POST /biz/management/stored-value/financial-brand-changes/{}/resumptions	portal.biz.BizBrandFinancialChangeController#resume	0	sys_audit_log	50	
+B端	POST /biz/management/stored-value/migration-manifests	portal.biz.BizStoredValueMigrationController#prepare	0	usr_person	11	
+B端	POST /biz/management/stored-value/migration-manifests/{}/map	portal.biz.BizStoredValueMigrationController#map	0	usr_person	15	
+B端	POST /biz/management/stored-value/migration-manifests/{}/pause	portal.biz.BizStoredValueMigrationController#pause	0	usr_person	15	
+B端	POST /biz/management/stored-value/policy-permissions/prepare	portal.biz.BizStoredValuePolicyController#preparePermissions	0	sys_audit_log	34	
+B端	POST /biz/management/stores/{}/stored-value/financial-brand-changes	portal.biz.BizBrandFinancialChangeController#start	0	sys_audit_log	63	
+B端	POST /biz/management/stores/{}/stored-value/issuer/prepare	portal.biz.BizStoredValueIssuerController#prepare	0	sys_audit_log	36	
+B端	POST /biz/member-code/resolve	portal.biz.BizMemberCodeController#resolve	0	mch_entity,mch_store,usr_account	13	mbr_identity_ticket
+B端	POST /biz/member-reach/plan	portal.biz.BizMemberController#planReach	1	usr_person	30	mbr_member,mbr_member_tag,mbr_reach_log,mbr_segment,mbr_store_profile,notify_push_token
+B端	POST /biz/member-reach/send	portal.biz.BizMemberController#sendReach	1	sys_event_consumed,usr_person	46	mbr_member,mbr_member_tag,mbr_reach_log,mbr_reach_task,mbr_segment,mbr_store_profile,notify_message,notify_push_token,sys_notify_log
+B端	POST /biz/members	portal.biz.BizMemberController#enroll	2	mch_entity,mch_store,usr_person	36	mbr_member,mbr_member_source,mbr_member_tag,mbr_reach_log,mbr_store_profile,mbr_tag
+B端	POST /biz/members/audience-preview	portal.biz.BizMemberController#previewAudience	0	usr_person	24	mbr_member,mbr_member_tag,mbr_reach_log,mbr_segment,mbr_store_profile
+B端	POST /biz/merchant/agreement/accept	portal.biz.BizMerchantController#acceptAgreement	0	mch_entity_apply,sys_audit_log	8	
+B端	POST /biz/merchant/apply	portal.biz.BizMerchantController#apply	0	mch_account,mch_entity,mch_entity_apply,mch_store,ops_staff,sys_setting,usr_account	50	notify_message,sys_industry,sys_legal_form,sys_notify_log
+B端	POST /biz/merchant/display-name	portal.biz.BizMerchantController#setDisplayName	0	mch_account	2	
+B端	POST /biz/merchant/onboarding	portal.biz.BizMerchantOnboardingController#submit	0	mch_account,mch_entity,mch_entity_apply,mch_store,ops_staff,sys_audit_log,sys_setting	90	notify_message,sys_industry,sys_legal_form,sys_market,sys_notify_log,sys_pay_channel,sys_pay_channel_market
+B端	POST /biz/merchant/pay-service/apply	portal.biz.BizPayServiceController#apply	0	mch_account	19	
+B端	POST /biz/merchant/payment	portal.biz.BizMerchantController#submitPayment	0	mch_account,mch_entity	35	mch_payment_merchant,sys_legal_form,sys_pay_channel
+B端	POST /biz/merchant/payment/store/{}	portal.biz.BizMerchantController#openStorePayment	0	mch_entity,mch_store	24	mch_payment_merchant,sys_pay_channel,sys_pay_channel_market
+B端	POST /biz/merchant/quick-start	portal.biz.BizMerchantController#quickStart	0	mch_account,mch_entity,mch_entity_plan,mch_store,sys_merchant_plan_def,usr_account	19	
+B端	POST /biz/merchant/store-openings	portal.biz.BizMerchantController#openStore	1	mch_account,mch_entity,mch_entity_plan,mch_service_area_cell,mch_store,mch_store_service_area,sys_merchant_plan_def	99	ord_sub_order,prd_category,prd_goods,prd_store_category,sys_market
+B端	POST /biz/order/{}/confirm-offline-pay	trade.api.biz.BizOrderController#confirmOfflinePay	0	mch_store,sys_outbox,usr_account,usr_person	473	?,biz_print_fact,cmt_pickup_point,mbr_member,mbr_member_source,mbr_reach_log,mbr_reach_task,mbr_store_profile,mch_payment_merchant,mkt_group_buy,mkt_group_member,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_card_sale_snapshot,ord_checkout_confirmation,ord_checkout_operation,ord_checkout_quote,ord_create_intent,ord_ent_order_use,ord_ent_source_decision,ord_express_pickup,ord_industry_order_source,ord_item,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_fee_rule,stl_payment,stl_split_log,sys_pay_channel_rate,trd_shipping_upload
+B端	POST /biz/order/{}/delivered	trade.api.biz.BizOrderController#delivered	0	sys_outbox,usr_account	62	ord_after_sale,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_sub_order,stl_payment,trd_shipping_upload
+B端	POST /biz/order/{}/express	trade.api.biz.BizExpressController#create	0	mch_account,mch_store	42	ord_express_pickup,ord_item,ord_sub_order,sys_region
+B端	POST /biz/order/{}/fulfillment-change	trade.api.biz.BizOrderController#changeFulfillment	0	mch_entity,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area,mkt_coupon,sys_outbox,usr_account	124	?,cmt_community,ful_freight_template,lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_after_sale,ord_express_pickup,ord_item,ord_legacy_coupon_checkout,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_shipment,ord_status_log,ord_sub_order,prd_goods,usr_address
+B端	POST /biz/order/{}/prepare	trade.api.biz.BizOrderController#prepare	0	sys_outbox,usr_account	47	ord_after_sale,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_sub_order
+B端	POST /biz/order/{}/ship	trade.api.biz.BizOrderController#ship	0	mkt_coupon,sys_outbox,usr_account	181	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_after_sale,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_print_fact,ord_shipment,ord_status_log,ord_sub_order,stl_payment,trd_shipping_upload
+B端	POST /biz/order/{}/ship/precheck	trade.api.biz.BizOrderController#precheck	0	mkt_coupon,sys_outbox,usr_account	95	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_item,ord_legacy_coupon_checkout,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_sub_order
+B端	POST /biz/order/{}/waybill	portal.biz.BizWaybillCorrectionController#correct	0	mkt_coupon,sys_outbox,usr_account	169	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_after_sale,ord_item,ord_legacy_coupon_checkout,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_print_fact,ord_shipment,ord_sub_order,stl_payment,trd_shipping_upload
+B端	POST /biz/pay/app-grant	pay.api.biz.BizPayAppGrantController#grant	0	mch_entity,mch_store	11	pay_app,pay_app_grant
+B端	POST /biz/pay/collection	pay.api.biz.BizPayCollectionController#collect	0	mch_entity,mch_store	20	pay_app,pay_checkout_session,pay_order
+B端	POST /biz/pay/qr-code	pay.api.biz.BizPayQrCodeController#create	0	mch_entity,mch_store	12	pay_app,pay_qr_code
+B端	POST /biz/pay/refund	pay.api.biz.BizPayRefundController#request	0	mch_entity,mch_store	61	pay_app,pay_approval,pay_order,pay_refund,pay_refund_review_rule,stl_payment
+B端	POST /biz/payment/app-grant	portal.biz.pay.BizPaymentController#grant	0	mch_entity,mch_store,sys_audit_log	18	pay_app,pay_app_grant
+B端	POST /biz/payment/collection	portal.biz.pay.BizPaymentController#collect	2	mch_entity,mch_store,sys_audit_log	30	pay_app,pay_checkout_session,pay_order
+B端	POST /biz/payment/links/{}/reissue	portal.biz.pay.BizPaymentController#reissueLink	0	mch_entity,mch_store,sys_audit_log	28	pay_app,pay_checkout_session,pay_order
+B端	POST /biz/payment/links/{}/void	portal.biz.pay.BizPaymentController#voidLink	0	mch_entity,mch_store,sys_audit_log	49	order_no,pay_app,pay_biz_notify,pay_checkout_session,pay_order,stl_payment,stl_payment_operation,stl_payment_order_guard
+B端	POST /biz/payment/offline-records	trade.api.biz.BizOfflineRecordController#record	1	mch_account,mch_entity,sys_outbox,usr_account	53	?,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_price_quote,ord_price_quote_allocation,ord_store_collection,ord_sub_order,sys_market
+B端	POST /biz/payment/offline-records/{}/correct	trade.api.biz.BizOfflineRecordController#correct	0	mch_account,mch_entity,sys_outbox,usr_account	50	?,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_price_quote,ord_price_quote_allocation,ord_store_collection,ord_sub_order,sys_market
+B端	POST /biz/payment/offline-records/{}/refund	trade.api.biz.BizOfflineRecordController#refundCash	2	mch_account,mch_entity,usr_account	21	?,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_store_collection,ord_sub_order,sys_market
+B端	POST /biz/payment/offline-records/{}/void	trade.api.biz.BizOfflineRecordController#voidRecord	0	mch_account,mch_entity,sys_outbox,usr_account	48	?,ord_offline_record,ord_offline_record_event,ord_order,ord_payment,ord_price_quote,ord_price_quote_allocation,ord_store_collection,ord_sub_order,sys_market
+B端	POST /biz/payment/orders/{}/query	portal.biz.pay.BizPaymentController#paymentRefresh	1	mch_entity,mch_store,sys_audit_log	51	order_no,pay_app,pay_ledger_entry,pay_ledger_voucher,pay_merchant,pay_order,pay_qr_code,pay_refund,pay_terminal,stl_payment,stl_payment_order_guard
+B端	POST /biz/payment/qr-code	portal.biz.pay.BizPaymentController#createQrCode	0	mch_entity,mch_store,sys_audit_log	21	pay_app,pay_qr_code
+B端	POST /biz/payment/refund	portal.biz.pay.BizPaymentController#requestRefund	2	mch_entity,mch_store,sys_audit_log	68	pay_app,pay_approval,pay_order,pay_refund,pay_refund_review_rule,stl_payment
+B端	POST /biz/payout-account	merchant.api.biz.BizPayoutAccountController#submit	0	mch_entity	6	mch_payout_account
+B端	POST /biz/period/{}/decision	portal.biz.BizPeriodController#decide	0	sys_outbox	349	?,biz_print_fact,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,pmt_activity,pmt_period,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_payment
+B端	POST /biz/personnel	merchant.api.biz.BizPersonnelController#createPersonnel	1	mch_personnel,mch_personnel_position,mch_personnel_store,sys_audit_log	28	mch_personnel_skill,mch_resource
+B端	POST /biz/personnel/{}/account-links	merchant.api.biz.BizPersonnelController#linkPersonnelAccount	0	mch_account,mch_personnel,sys_audit_log	44	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_resource,mch_resource_bucket,mch_resource_command,mch_resource_occupation,mch_resource_occupation_bucket,mch_resource_occupation_segment,mch_resource_occupation_unit
+B端	POST /biz/personnel/{}/assignments	merchant.api.biz.BizPersonnelController#assignPersonnel	0	mch_personnel,mch_personnel_position,mch_personnel_store,sys_audit_log	57	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_personnel_skill,mch_resource,mch_resource_bucket,mch_resource_command,mch_resource_occupation,mch_resource_occupation_bucket,mch_resource_occupation_segment,mch_resource_occupation_unit,mch_schedule_rule
+B端	POST /biz/personnel/{}/status-changes	merchant.api.biz.BizPersonnelController#changePersonnelStatus	1	mch_account,mch_personnel,mch_store,sys_audit_log	62	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_resource,mch_resource_bucket,mch_resource_command,mch_resource_occupation,mch_resource_occupation_bucket,mch_resource_occupation_segment,mch_resource_occupation_unit
+B端	POST /biz/pickup-points	portal.biz.BizPickupPointController#selfBuild	0	mch_entity,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area	35	cmt_community,cmt_pickup_point,rvw_review,sys_region
+B端	POST /biz/pickup/arrived	portal.biz.BizPickupController#markArrived	0	sys_outbox	59	cmt_pickup_point,ord_after_sale,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_sub_order,stl_payment,trd_shipping_upload
+B端	POST /biz/pickup/verify	portal.biz.BizPickupController#verify	1	sys_outbox	47	ful_verify_log,ord_after_sale,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_sub_order
+B端	POST /biz/pickup/verify/batch	portal.biz.BizPickupController#verifyBatch	0	sys_outbox	47	ful_verify_log,ord_after_sale,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_sub_order
+B端	POST /biz/plan/trial	merchant.api.biz.BizPlanController#startTrial	0	mch_account,mch_entity_plan,mch_store,sys_merchant_plan_def	15	ord_sub_order
+B端	POST /biz/platform-activity/{}/enrollment	portal.biz.BizPlatformActivityController#enroll	0	mch_entity	14	pmt_activity,pmt_activity_scope,pmt_enrollment,pmt_enrollment_goods,prd_sku,rvw_review
+B端	POST /biz/platform-activity/{}/withdraw	portal.biz.BizPlatformActivityController#withdraw	0	mch_entity	8	pmt_activity_scope,pmt_enrollment,pmt_enrollment_goods,rvw_review
+B端	POST /biz/points/store-agreement/sign	portal.biz.pay.BizStorePointsAgreementController#sign	0	mch_entity,mch_store	7	mch_payment_merchant
+B端	POST /biz/pricing-tax-settings/reset	trade.api.biz.BizPricingTaxSettingController#reset	0	sys_audit_log,sys_outbox,sys_setting	52	
+B端	POST /biz/pricing/fee-scopes/{}/adjustments/{}{}	portal.biz.BizPricingFeeScopeController#apply	0	mch_entity,mch_store	39	ord_industry_order_source,ord_item,ord_order,ord_sub_order
+B端	POST /biz/print/jobs/{}/cancellations	portal.biz.BizPrintJobCommandController#cancelJob	0	sys_outbox	37	prn_action_log,prn_attempt,prn_batch,prn_device,prn_job,prn_operation,prn_receipt,prn_request,prn_store_stream
+B端	POST /biz/print/jobs/{}/manual-confirmations	portal.biz.BizPrintJobCommandController#confirmManually	0	sys_outbox	47	prn_action_log,prn_attempt,prn_batch,prn_device,prn_job,prn_operation,prn_receipt,prn_request,prn_store_stream
+B端	POST /biz/qualifications/save	portal.biz.BizMerchantController#saveQualification	0	mch_account,mch_entity,mch_qualification	7	
+B端	POST /biz/quote/{}/revise	marketing.api.biz.BizQuoteController#revise	0	mch_entity	10	mkt_quote,mkt_quote_revision,rvw_review
+B端	POST /biz/regions/parse	portal.biz.BizRegionController#parse	0	mch_entity,mch_store	45	cmt_community,cmt_pickup_point,rvw_review,sys_region
+B端	POST /biz/resources	merchant.api.biz.BizResourceController#saveResource	1	mch_entity,mch_store,sys_audit_log	54	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_resource,mch_resource_bucket,mch_resource_command,mch_resource_occupation,mch_resource_occupation_bucket,mch_resource_occupation_segment,mch_resource_occupation_unit
+B端	POST /biz/review/{}/reply	product.api.biz.BizReviewController#reply	0	sys_audit_log	17	notify_message,notify_ticket,rvw_appeal,rvw_review
+B端	POST /biz/role	portal.biz.BizStaffController#updateRole	2	mch_role,mch_store,sys_audit_log	23	
+B端	POST /biz/role/delete	portal.biz.BizStaffController#deleteRole	1	mch_role,mch_store,sys_audit_log	15	
+B端	POST /biz/role/{}	portal.biz.BizStaffController#legacyUpdateRole	2	mch_role,mch_store,sys_audit_log	23	
+B端	POST /biz/role/{}/delete	portal.biz.BizStaffController#legacyDeleteRole	1	mch_role,mch_store,sys_audit_log	15	
+B端	POST /biz/roles	portal.biz.BizStaffController#createRole	2	mch_role,sys_audit_log	16	
+B端	POST /biz/schedule-rules	merchant.api.biz.BizScheduleController#saveScheduleRule	1	mch_entity,mch_personnel,mch_personnel_store,mch_store	50	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_resource,mch_resource_bucket,mch_resource_command,mch_resource_occupation,mch_resource_occupation_bucket,mch_resource_occupation_segment,mch_resource_occupation_unit,mch_schedule_change_log,mch_schedule_rule
+B端	POST /biz/service-orders/{}/manual-receipts	trade.api.biz.BizManualServiceAdmissionController#confirm	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store	93	ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_manual_service_admission,ord_manual_service_admission_action,ord_order,ord_payment_resolution,ord_points_refund_execution,ord_refund_execution,ord_service_execution,ord_service_execution_unit,ord_status_log,ord_sub_order,prd_sku,prd_stock_lock,prd_store_sku
+B端	POST /biz/settle/invoices	portal.biz.pay.BizSettleController#submitInvoice	0	mch_entity	17	rvw_review,stl_bill,stl_purchase_invoice
+B端	POST /biz/sku-identity/barcode	product.api.biz.BizSkuIdentityController#bindBarcode	0	sys_outbox	32	prd_category,prd_goods,prd_sku,prd_store_category
+B端	POST /biz/sku-identity/import	product.api.biz.BizSkuIdentityController#apply	0	sys_outbox	40	prd_category,prd_goods,prd_sku,prd_store_category
+B端	POST /biz/sku-identity/import/plan	product.api.biz.BizSkuIdentityController#plan	0	sys_outbox	40	prd_category,prd_goods,prd_sku,prd_store_category
+B端	POST /biz/space/grants	portal.biz.BizManagementController#grant	0	sys_audit_log	35	
+B端	POST /biz/staff	portal.biz.BizStaffController#addStaff	1	mch_account,mch_entity,mch_role,mch_store,sys_audit_log	37	
+B端	POST /biz/staff/status	portal.biz.BizStaffController#setStaffStatus	1	mch_account,mch_store,sys_audit_log	21	
+B端	POST /biz/staff/store	portal.biz.BizStaffController#grantStore	0	mch_account,mch_role,mch_store,sys_audit_log	32	
+B端	POST /biz/staff/{}/status	portal.biz.BizStaffController#legacySetStaffStatus	1	mch_account,mch_store,sys_audit_log	21	
+B端	POST /biz/staff/{}/store	portal.biz.BizStaffController#legacyGrantStore	0	mch_account,mch_role,mch_store,sys_audit_log	32	
+B端	POST /biz/store	portal.biz.BizMerchantController#saveStore	0	mch_entity,mch_service_area_cell,mch_store,mch_store_service_area,sys_setting	47	cmt_community,mch_store_audit,sys_banned_word,sys_region
+B端	POST /biz/store-orders	trade.api.biz.BizStoreOrderController#create	3	mch_entity,usr_person	82	id,mbr_member,mbr_member_tag,mbr_reach_log,mbr_segment,mbr_store_profile,mbr_tag,ord_item,ord_offline_record,ord_order,ord_payment,ord_pos_activity_line,ord_store_collection,ord_sub_order,pmt_activity,pmt_activity_audience,pmt_activity_goods,pmt_activity_rule,pmt_activity_version,pmt_apply,pmt_effect_projection,pmt_quota,pmt_user_coupon,sys_market
+B端	POST /biz/store/announcement	portal.biz.BizMerchantController#saveAnnouncement	0	mch_entity,mch_store,mch_store_service_area	32	cmt_community,mch_store_audit,sys_banned_word,sys_region
+B端	POST /biz/store/announcement/recent/remove	portal.biz.BizMerchantController#dropRecentAnnouncement	0	mch_entity,mch_store,mch_store_service_area	22	cmt_community,mch_store_audit,sys_region
+B端	POST /biz/store/categories	portal.biz.BizMerchantController#saveStoreCategories	1	mch_entity,mch_store	21	prd_category,prd_goods,prd_store_category
+B端	POST /biz/store/chain-changes	portal.biz.BizChainController#submit	0	sys_audit_log	53	
+B端	POST /biz/store/chain-invitations/accept	portal.biz.BizStoreChainInvitationController#accept	0	sys_audit_log	43	
+B端	POST /biz/store/chain-invitations/decline	portal.biz.BizStoreChainInvitationController#decline	0	sys_audit_log	25	
+B端	POST /biz/store/create	portal.biz.BizMerchantController#createStore	0	mch_account,mch_entity,mch_entity_plan,mch_service_area_cell,mch_store,mch_store_service_area	53	prd_category,prd_goods,prd_store_category
+B端	POST /biz/store/default	portal.biz.BizMerchantController#setDefaultStore	0	mch_entity,mch_store	21	
+B端	POST /biz/store/payment	portal.biz.BizMerchantController#setStorePayment	0	mch_entity,mch_store	22	mch_payment_merchant
+B端	POST /biz/store/rename	portal.biz.BizMerchantController#renameStore	0	mch_entity,mch_store	17	
+B端	POST /biz/store/scope-preview	portal.biz.BizMerchantController#scopePreview	0	mch_entity,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area	21	cmt_community,usr_address
+B端	POST /biz/store/settings/basic	portal.biz.BizStoreSettingsController#basic	0	mch_store	11	
+B端	POST /biz/store/settings/contact	portal.biz.BizStoreSettingsController#contact	0	mch_store	7	
+B端	POST /biz/store/settings/hours	portal.biz.BizStoreSettingsController#hours	0	mch_store	7	
+B端	POST /biz/store/slug	portal.biz.BizMerchantController#setStoreSlug	0	mch_entity,mch_store	17	
+B端	POST /biz/store/status	portal.biz.BizMerchantController#setStoreStatus	0	mch_entity,mch_entity_plan,mch_store	23	
+B端	POST /biz/store/{}/categories	portal.biz.BizMerchantController#legacySaveStoreCategories	1	mch_entity,mch_store	21	prd_category,prd_goods,prd_store_category
+B端	POST /biz/store/{}/offline-sale	portal.biz.BizOfflineSaleController#sell	1	mch_store	46	inv_item,inv_item_ref,inv_ledger,inv_location,inv_outbound_line,inv_outbound_order,inv_outbox,inv_owner,inv_stock_balance,inv_stock_count,inv_stock_count_line,inv_supplier
+B端	POST /biz/store/{}/offline-sale/{}/revoke	portal.biz.BizOfflineSaleController#revoke	0	mch_store	37	inv_inbound_line,inv_inbound_order,inv_item,inv_ledger,inv_location,inv_outbound_line,inv_outbound_order,inv_outbox,inv_owner,inv_stock_balance,inv_stock_count,inv_stock_count_line
+B端	POST /biz/store/{}/stock-alignment/batch/{}/confirm	portal.biz.BizStockSyncController#confirmAlignmentBatch	0	mch_store	139	inv_inbound_line,inv_inbound_order,inv_item,inv_item_ref,inv_ledger,inv_location,inv_outbound_line,inv_outbound_order,inv_outbox,inv_owner,inv_stock_balance,inv_stock_count,inv_stock_count_line,inv_stock_count_operation,inv_supplier,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync
+B端	POST /biz/store/{}/stock-alignment/confirm	portal.biz.BizStockSyncController#confirm	0	mch_store	123	inv_inbound_line,inv_inbound_order,inv_item,inv_item_ref,inv_ledger,inv_location,inv_outbound_line,inv_outbound_order,inv_outbox,inv_owner,inv_stock_balance,inv_stock_count,inv_stock_count_line,inv_supplier,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync
+B端	POST /biz/store/{}/stock-alignment/preview	portal.biz.BizStockSyncController#previewAlignment	0	mch_store	54	inv_item,inv_item_ref,inv_location,inv_owner,inv_stock_balance,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_store_category,prd_store_sku,prd_store_stock_sync
+B端	POST /biz/store/{}/stock-overview/batch	portal.biz.BizStockSyncController#overviewBatch	0	mch_store	29	inv_item_ref,inv_location,inv_owner,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_store_category,prd_store_sku,prd_store_stock_sync
+B端	POST /biz/store/{}/stock-reconcile	portal.biz.BizStockSyncController#reconcile	0	mch_store	65	inv_item,inv_item_ref,inv_location,inv_owner,inv_stock_balance,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync
+B端	POST /biz/stored-value/consumptions	portal.biz.BizStoredValueController#consume	0	mch_entity,mch_store,usr_account,usr_person	17	mbr_identity_ticket
+B端	POST /biz/stored-value/consumptions/preview	portal.biz.BizStoredValueController#previewConsumption	0	mch_entity,mch_store,usr_account,usr_person	53	mbr_identity_ticket,ord_ent_authorization,ord_ent_service_order,ord_item,ord_order,ord_sub_order,prd_category,prd_goods,sys_market
+B端	POST /biz/stored-value/consumptions/resolve	portal.biz.BizStoredValueController#resolveConsumption	0	mch_entity,mch_store,usr_account,usr_person	35	mbr_identity_ticket,ord_ent_service_order,prd_category,prd_goods,sys_market
+B端	POST /biz/stored-value/customer-selections	portal.biz.BizStoredValueCustomerController#select	0	mch_entity,mch_store,usr_account,usr_person	33	mbr_identity_ticket,mbr_member,mbr_member_source,mbr_member_tag,mbr_reach_log,mbr_store_profile,mbr_tag,prd_category,prd_goods
+B端	POST /biz/stored-value/plan-recharges	portal.biz.BizStoredValuePlanRechargeController#create	0	mch_entity,mch_store,usr_account,usr_person	37	mbr_identity_ticket,prd_category,prd_goods
+B端	POST /biz/stored-value/plan-recharges/cancel-create	portal.biz.BizStoredValuePlanRechargeController#cancelCreation	0	mch_entity,mch_store	11	prd_category,prd_goods
+B端	POST /biz/stored-value/plan-recharges/confirm-offline	portal.biz.BizStoredValuePlanRechargeController#confirmOffline	0	mch_entity,mch_store,usr_account,usr_person	37	mbr_identity_ticket,prd_category,prd_goods
+B端	POST /biz/stored-value/plan-recharges/resolve	portal.biz.BizStoredValuePlanRechargeController#resolve	0	mch_entity,mch_store	11	prd_category,prd_goods
+B端	POST /biz/stored-value/plans	portal.biz.BizStoredValuePlanController#create	0	mch_entity,mch_store	13	prd_category,prd_goods,sys_market
+B端	POST /biz/stores/{}/appointment-slots	portal.biz.BizStoreFulfillmentController#openSlot	0	mch_store	3	mch_appointment_slot
+B端	POST /biz/stores/{}/channel-order-policies/{}	portal.biz.BizChannelOrderPolicyController#save	0	mch_entity,mch_store	10	ord_channel_policy
+B端	POST /biz/stores/{}/channel-order-policies/{}/enabled	portal.biz.BizChannelOrderPolicyController#setEnabled	0	mch_entity,mch_store	9	ord_channel_policy
+B端	POST /biz/stores/{}/members	portal.biz.BizMemberScopeController#create	0	mch_entity,mch_store,usr_person	42	mbr_member,mbr_member_source,mbr_member_tag,mbr_tag,prd_category,prd_goods
+B端	POST /biz/stores/{}/stored-value/activities	portal.biz.BizStoredValueActivityController#create	0	mch_entity,mch_store	58	mbr_segment,pmt_activity,pmt_preset_template,prd_category,prd_goods
+B端	POST /biz/stores/{}/stored-value/activities/{}/copies	portal.biz.BizStoredValueActivityController#copy	0	mch_entity,mch_store	60	mbr_segment,pmt_activity,pmt_preset_template,prd_category,prd_goods
+B端	POST /biz/stores/{}/stored-value/activities/{}/submissions	portal.biz.BizStoredValueActivityController#submit	0	mch_entity,mch_store	117	mbr_segment,pmt_activity,pmt_activity_scope,pmt_activity_version,pmt_preset_template,pmt_quota,pmt_recharge_tier,prd_category,prd_goods
+B端	POST /biz/stores/{}/stored-value/customer-selections	portal.biz.BizMemberScopeController#select	0	mch_entity,mch_store,usr_account,usr_person	43	mbr_identity_ticket,mbr_member,mbr_member_source,mbr_member_tag,mbr_reach_log,mbr_store_profile,mbr_tag
+B端	POST /biz/stores/{}/stored-value/issuer-recharges/cancel-create	portal.biz.BizStoredValueIssuerOperationsController#cancelCreate	0	mch_entity,mch_store	21	prd_category,prd_goods
+B端	POST /biz/stores/{}/stored-value/issuer-recharges/confirm-offline	portal.biz.BizStoredValueIssuerOperationsController#confirm	0	mch_entity,mch_store,usr_account,usr_person	71	mbr_identity_ticket,prd_category,prd_goods,sys_market
+B端	POST /biz/stores/{}/stored-value/issuer-recharges/resolve	portal.biz.BizStoredValueIssuerOperationsController#resolve	0	mch_entity,mch_store	22	prd_category,prd_goods
+B端	POST /biz/stores/{}/stored-value/issuer-recharges/{}/cancel	portal.biz.BizStoredValueIssuerOperationsController#cancel	0	mch_entity,mch_store	15	prd_category,prd_goods
+B端	POST /biz/x/food/bottle-custody	food.api.biz.BizBottleCustodyController#deposit	0	usr_account	34	fnb_custody,fnb_custody_movement,inv_item_ref,inv_location,inv_owner,prd_goods,prd_sku
+B端	POST /biz/x/food/config-revisions/{}{}	food.api.biz.BizConfigRevisionController#republishRevision	0	mch_entity	80	fnb_action_log,fnb_bundle,fnb_menu,fnb_menu_channel_binding,fnb_menu_store,fnb_modifier,fnb_option_group,fnb_recipe,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+B端	POST /biz/x/food/modifiers/{}{}	food.api.biz.BizConfigRevisionController#publishModifier	0	mch_entity	99	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+B端	POST /biz/x/food/recipes/{}{}	food.api.biz.BizConfigRevisionController#publishRecipe	0	mch_entity	99	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+B端	POST /biz/x/food/service-entitlements/banquet-plan	food.api.biz.BizServiceEntitlementController#revisePlan	0	mch_entity	71	inv_item_ref,inv_location,inv_owner,sys_market
+B端	POST /biz/x/food/service-entitlements/grant	food.api.biz.BizServiceEntitlementController#grant	0	mch_entity	91	fnb_check_cart,inv_item_ref,inv_location,inv_owner,sys_market
+B端	POST /biz/x/food/stores/{}/bundles	food.api.biz.BizBundleController#createBundle	0	mch_entity	38	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,prd_goods,prd_sku,sys_market
+B端	POST /biz/x/food/stores/{}/bundles/{}{}	food.api.biz.BizConfigRevisionController#publishBundle	0	mch_entity	99	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+B端	POST /biz/x/food/stores/{}/menus/{}{}	food.api.biz.BizConfigRevisionController#publishMenu	0	mch_entity	99	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+B端	POST /biz/x/food/stores/{}/modifiers	food.api.biz.BizModifierController#createModifier	0	mch_entity	43	fnb_action_log,fnb_modifier,fnb_modifier_component,prd_goods,prd_sku,sys_market
+B端	POST /biz/x/food/stores/{}/option-groups/{}{}	food.api.biz.BizConfigRevisionController#publishOptionGroup	0	mch_entity	99	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+B端	POST /biz/x/food/stores/{}/recipes	food.api.biz.BizRecipeController#createRecipe	0	mch_entity	52	fnb_action_log,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,inv_item_ref,inv_location,inv_owner,prd_goods,prd_sku,sys_market
+B端	POST /biz/x/food/stores/{}/stations/{}{}	food.api.biz.BizConfigRevisionController#publishStation	0	mch_entity	99	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+其他	POST /callback/express/kuaidi100	trade.api.callback.Kuaidi100CallbackController#callback	0	sys_outbox,usr_account	110	mch_debt,mch_debt_txn,ord_after_sale,ord_express_pickup,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_shipment,ord_status_log,ord_sub_order,stl_payment,trd_shipping_upload
+其他	POST /callback/logistics/{}	logistics.api.callback.LogisticsCallbackController#push	0	sys_outbox	47	lgs_channel_subscription,lgs_kd100_sub_attempt,lgs_waybill,lgs_waybill_node,ord_shipment
+其他	POST /checkout/v1/codes/{}/orders	pay.api.checkout.CheckoutController#orderByCode	0	mch_entity,mch_store	17	pay_app,pay_checkout_session,pay_order,pay_qr_code
+公共	POST /common/auth/automation	portal.common.AutomationLoginController#exchange	0	ops_staff,sys_function_point,sys_role,sys_role_point,usr_account	21	
+内部	POST /internal/ai/v1/goods/cumulative-ranking	portal.internal.AiDataEndpoint#cumulativeRanking	0	mch_store	12	prd_goods,prd_sku,prd_store_sku
+内部	POST /internal/ai/v1/goods/low-stock	portal.internal.AiDataEndpoint#lowStock	0	mch_store	11	prd_goods,prd_sku,prd_store_sku
+内部	POST /internal/ai/v1/goods/sales-ranking	portal.internal.AiDataEndpoint#salesRanking	0	mch_store	4	ord_item,ord_sub_order
+内部	POST /internal/ai/v1/metrics/query	portal.internal.AiDataEndpoint#metricsQuery	0	mch_store	12	ord_after_sale,ord_sub_order
+内部	POST /internal/ai/v1/session/verify	portal.internal.AiDataEndpoint#verify	0	mch_store	5	
+内部	POST /internal/ai/v1/stores/list	portal.internal.AiDataEndpoint#storesList	0	mch_store	1	
+内部	POST /internal/core/entitlement/events/receive	portal.internal.InternalEntitlementFactsEndpoint#receiveEvent	0	sys_outbox	25	
+内部	POST /internal/customer-identity/resolve-claim-reference	portal.internal.InternalCustomerIdentityController#resolveClaimReference	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store,usr_account	11	mbr_identity_ticket
+内部	POST /internal/customer-identity/resolve-counter-reference	portal.internal.InternalCustomerIdentityController#resolveCounterReference	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store,usr_account,usr_person	14	
+内部	POST /internal/customer-identity/resolve-reference	portal.internal.InternalCustomerIdentityController#resolve	0	mch_entity,mch_store,usr_account,usr_person	17	mbr_identity_ticket
+内部	POST /internal/customer-identity/verify-consumer-proof	portal.internal.InternalCustomerIdentityController#verifyConsumerProof	0	usr_account	7	mbr_identity_ticket
+内部	POST /internal/customers/account-existence	portal.internal.InternalCustomerAccountEndpoint#find	0	usr_account	3	
+内部	POST /internal/food/bottle-custody/deposit	food.server.api.InternalBottleCustodyController#deposit	0	usr_account	31	fnb_custody,fnb_custody_movement,inv_item_ref,inv_location,inv_owner,prd_goods,prd_sku
+内部	POST /internal/food/bundles/create	food.server.api.InternalBundleController#createBundle	0	mch_entity	37	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,prd_goods,prd_sku,sys_market
+内部	POST /internal/food/bundles/replace-definition	food.server.api.InternalBundleController#replaceDefinition	0	mch_entity	39	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,prd_goods,prd_sku,sys_market
+内部	POST /internal/food/channel-orders/cancel	food.commerce.api.internal.InternalFoodChannelOrderController#cancel	0	mch_entity,mch_store	117	fnb_channel_import_guard,fnb_channel_order_source,fnb_check_cart,fnb_order_batch,ord_channel_admission_guard,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,ord_industry_order_source,ord_item,ord_order,ord_status_log,ord_sub_order,rvw_review
+内部	POST /internal/food/channel-orders/confirm	food.commerce.api.internal.InternalFoodChannelOrderController#confirm	0	mch_entity,mch_store	94	fnb_channel_import_guard,fnb_channel_order_source,fnb_core_line_allocation,fnb_core_order_binding,fnb_order_batch,fnb_order_component,fnb_order_line,fnb_order_modifier,ord_channel_admission_guard,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,ord_industry_order_source,ord_item,ord_order,ord_status_log,ord_sub_order,rvw_review
+内部	POST /internal/food/channel-orders/get	food.commerce.api.internal.InternalFoodChannelOrderController#get	0	mch_entity,mch_store	77	fnb_channel_import_guard,fnb_channel_order_source,fnb_order_batch,ord_channel_admission_guard,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,rvw_review
+内部	POST /internal/food/channel-orders/prepare	food.commerce.api.internal.InternalFoodChannelOrderController#prepare	0	mch_entity,mch_store	131	fnb_channel_import_guard,fnb_channel_order_source,fnb_channel_party,fnb_check_cart,fnb_check_cart_item,fnb_kitchen_ticket,fnb_order_batch,fnb_sales_quota_claim,fnb_sales_restriction,ind_store_policy,ord_channel_admission_guard,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,rvw_review
+内部	POST /internal/food/commerce/catalog/capture	food.commerce.api.internal.InternalFoodCatalogSourceController#capture	0	mch_entity	63	fnb_service_calendar,ind_store_policy,prd_goods,prd_sku,sys_market
+内部	POST /internal/food/config-revisions/publish-bundle	food.server.api.InternalConfigRevisionController#publishBundle	0	mch_entity	98	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+内部	POST /internal/food/config-revisions/publish-menu	food.server.api.InternalConfigRevisionController#publishMenu	0	mch_entity	98	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+内部	POST /internal/food/config-revisions/publish-modifier	food.server.api.InternalConfigRevisionController#publishModifier	0	mch_entity	98	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+内部	POST /internal/food/config-revisions/publish-option-group	food.server.api.InternalConfigRevisionController#publishOptionGroup	0	mch_entity	98	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+内部	POST /internal/food/config-revisions/publish-recipe	food.server.api.InternalConfigRevisionController#publishRecipe	0	mch_entity	98	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+内部	POST /internal/food/config-revisions/publish-station	food.server.api.InternalConfigRevisionController#publishStation	0	mch_entity	98	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,fnb_dish,fnb_dish_option_group,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_modifier,fnb_modifier_component,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,fnb_sku_station,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+内部	POST /internal/food/config-revisions/republish	food.server.api.InternalConfigRevisionController#republishRevision	0	mch_entity	79	fnb_action_log,fnb_bundle,fnb_menu,fnb_menu_channel_binding,fnb_menu_store,fnb_modifier,fnb_option_group,fnb_recipe,fnb_station,ind_store_policy,inv_owner,prd_goods,prd_sku,prd_spec_dim,prd_spec_value,sys_market
+内部	POST /internal/food/config-revisions/verify-menu-resource	food.server.api.InternalConfigRevisionController#verifyMenuResource	0	mch_entity	34	sys_market
+内部	POST /internal/food/menu-catalog-prices/capture	food.server.api.InternalMenuCatalogPriceController#capture	0	mch_entity	35	sys_market
+内部	POST /internal/food/menus/replace-composition	food.server.api.InternalMenuController#replaceComposition	0	mch_entity	50	fnb_action_log,fnb_menu,fnb_menu_category,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_store,fnb_option_group,fnb_recipe,ind_store_policy,prd_goods,prd_sku,sys_market
+内部	POST /internal/food/modifiers/create	food.server.api.InternalModifierController#createModifier	0	mch_entity	42	fnb_action_log,fnb_modifier,fnb_modifier_component,prd_goods,prd_sku,sys_market
+内部	POST /internal/food/modifiers/update	food.server.api.InternalModifierController#updateModifier	0	mch_entity	42	fnb_action_log,fnb_modifier,fnb_modifier_component,prd_goods,prd_sku,sys_market
+内部	POST /internal/food/recipes/create	food.server.api.InternalRecipeController#createRecipe	0	mch_entity	51	fnb_action_log,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,inv_item_ref,inv_location,inv_owner,prd_goods,prd_sku,sys_market
+内部	POST /internal/food/recipes/replace-definition	food.server.api.InternalRecipeController#replaceDefinition	0	mch_entity	54	fnb_action_log,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,inv_item_ref,inv_location,inv_owner,prd_goods,prd_sku,sys_market
+内部	POST /internal/food/service-entitlements/banquet-plan	food.server.api.InternalServiceEntitlementController#revisePlan	0	mch_entity	68	inv_item_ref,inv_location,inv_owner,sys_market
+内部	POST /internal/food/service-entitlements/grant	food.server.api.InternalServiceEntitlementController#grant	0	mch_entity	88	fnb_check_cart,inv_item_ref,inv_location,inv_owner,sys_market
+内部	POST /internal/guest-registration/current-claim	portal.internal.InternalGuestRegistrationController#currentClaim	0	usr_account	7	mbr_guest_registration
+内部	POST /internal/guest-registration/current-claims	portal.internal.InternalGuestRegistrationController#currentClaims	0	usr_account	7	mbr_guest_registration
+内部	POST /internal/guest-registration/resolve-claimed-customer	portal.internal.InternalGuestRegistrationController#resolveClaimedCustomer	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store,usr_account	17	mbr_guest_registration
+内部	POST /internal/merchant/facts/personnel	portal.internal.InternalMerchantFactsController#personnel	0	mch_entity,mch_personnel,mch_personnel_position,mch_personnel_store,mch_store	2	mch_personnel_skill
+内部	POST /internal/merchant/facts/resources	portal.internal.InternalMerchantFactsController#resources	0	mch_entity,mch_personnel,mch_personnel_store,mch_store	35	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_resource,mch_resource_bucket,mch_resource_command,mch_resource_occupation,mch_resource_occupation_bucket,mch_resource_occupation_segment,mch_resource_occupation_unit
+内部	POST /internal/merchant/facts/schedules	portal.internal.InternalMerchantFactsController#schedules	0	mch_entity,mch_personnel,mch_personnel_store,mch_store	1	mch_resource,mch_schedule_rule
+内部	POST /internal/merchant/personnel-operator/current	portal.internal.InternalPersonnelOperatorController#current	0	mch_account,mch_entity,mch_grant,mch_group,mch_personnel,mch_personnel_store,mch_role,mch_role_point,mch_store	8	
+内部	POST /internal/merchant/recovery/commands	portal.internal.InternalResourceRecoveryController#command	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store	23	mch_booking_hold_unit,mch_booking_owner,mch_resource_bucket,mch_resource_command
+内部	POST /internal/merchant/recovery/operator-access	portal.internal.InternalResourceRecoveryController#operatorAccess	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store	2	
+内部	POST /internal/pay/v1/biz/stores/{}/app-grants	pay.svc.InternalPayBizEndpoint#grant	0	mch_entity,mch_store	12	pay_app,pay_app_grant
+内部	POST /internal/pay/v1/biz/stores/{}/collections	pay.svc.InternalPayBizEndpoint#collect	0	mch_entity,mch_store	24	pay_app,pay_checkout_session,pay_order
+内部	POST /internal/pay/v1/biz/stores/{}/payment-links/{}/reissue	pay.svc.InternalPayBizEndpoint#reissueLink	0	mch_entity,mch_store	22	pay_app,pay_checkout_session,pay_order
+内部	POST /internal/pay/v1/biz/stores/{}/payment-links/{}/void	pay.svc.InternalPayBizEndpoint#voidLink	0	mch_entity,mch_store	43	order_no,pay_app,pay_biz_notify,pay_checkout_session,pay_order,stl_payment,stl_payment_operation,stl_payment_order_guard
+内部	POST /internal/pay/v1/biz/stores/{}/payment-orders/search	pay.svc.InternalPayBizEndpoint#paymentOrders	0	mch_entity,mch_store	33	pay_app,pay_order,pay_terminal
+内部	POST /internal/pay/v1/biz/stores/{}/payment-orders/{}/query	pay.svc.InternalPayBizEndpoint#paymentRefresh	0	mch_entity,mch_store	45	order_no,pay_app,pay_ledger_entry,pay_ledger_voucher,pay_merchant,pay_order,pay_qr_code,pay_refund,pay_terminal,stl_payment,stl_payment_order_guard
+内部	POST /internal/pay/v1/biz/stores/{}/qr-codes	pay.svc.InternalPayBizEndpoint#createQrCode	0	mch_entity,mch_store	15	pay_app,pay_qr_code
+内部	POST /internal/pay/v1/biz/stores/{}/refunds	pay.svc.InternalPayBizEndpoint#requestRefund	0	mch_entity,mch_store	62	pay_app,pay_approval,pay_order,pay_refund,pay_refund_review_rule,stl_payment
+内部	POST /internal/product/catalog-price-sources/capture	portal.internal.InternalCatalogPriceSourceController#capture	0	mch_entity,sys_setting	29	prd_catalog_item,prd_goods,prd_sku,prd_store_sku,sys_market
+内部	POST /internal/product/catalog-price-sources/market	portal.internal.InternalCatalogPriceSourceController#market	0	mch_entity	8	sys_market
+内部	POST /internal/product/catalog-price-sources/scope	portal.internal.InternalCatalogPriceSourceController#scope	0	mch_entity,sys_setting	24	sys_market
+内部	POST /internal/product/catalog/goods/market-lookup	portal.internal.InternalGoodsCatalogEndpoint#lookupMarketGoods	0	mch_entity	15	prd_goods,prd_sku,sys_market
+内部	POST /internal/product/catalog/goods/market-sku	portal.internal.InternalGoodsCatalogEndpoint#lookupMarketSku	0	mch_entity	16	prd_goods,prd_sku,sys_market
+内部	POST /internal/product/catalog/goods/sku-measurement	portal.internal.InternalGoodsCatalogEndpoint#lookupSkuMeasurement	0	mch_entity	18	prd_goods,prd_sku,sys_market
+内部	POST /internal/resource-booking/accept	portal.internal.InternalResourceBookingController#accept	0	mch_entity,mch_store	45	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_resource_bucket,mch_resource_command
+内部	POST /internal/resource-booking/candidates	portal.internal.InternalResourceBookingController#candidates	0	mch_entity,mch_personnel,mch_personnel_store,mch_store	37	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_resource,mch_resource_bucket,mch_resource_command,mch_resource_occupation,mch_resource_occupation_bucket,mch_resource_occupation_segment,mch_resource_occupation_unit
+内部	POST /internal/resource-booking/capacity	portal.internal.InternalResourceBookingController#capacity	0	mch_entity,mch_personnel,mch_personnel_store,mch_store	62	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_resource,mch_resource_bucket,mch_resource_command,mch_resource_occupation,mch_resource_occupation_bucket,mch_resource_occupation_segment,mch_resource_occupation_unit
+内部	POST /internal/resource-booking/execute	portal.internal.InternalResourceBookingController#execute	0	mch_entity,mch_personnel,mch_personnel_store,mch_store	82	mch_booking_hold,mch_booking_hold_unit,mch_booking_owner,mch_personnel_skill,mch_resource,mch_resource_bucket,mch_resource_command,mch_resource_occupation,mch_resource_occupation_bucket,mch_resource_occupation_segment,mch_resource_occupation_unit,mch_schedule_rule
+内部	POST /internal/resource-booking/query	portal.internal.InternalResourceBookingController#query	0	mch_entity,mch_store	27	mch_booking_hold_unit,mch_booking_owner,mch_resource_bucket,mch_resource_command
+内部	POST /internal/retail/channel-orders/cancel	retail.commerce.api.internal.InternalRetailChannelOrderController#cancel	0	mch_entity,mch_store	77	ord_channel_admission_guard,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,retail_channel_import_guard,retail_channel_order_source,rvw_review
+内部	POST /internal/retail/channel-orders/confirm	retail.commerce.api.internal.InternalRetailChannelOrderController#confirm	0	mch_entity,mch_store	85	ord_channel_admission_guard,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,ord_industry_order_source,ord_item,ord_order,ord_status_log,ord_sub_order,retail_channel_import_guard,retail_channel_order_source,rvw_review
+内部	POST /internal/retail/channel-orders/get	retail.commerce.api.internal.InternalRetailChannelOrderController#get	0	mch_entity,mch_store	75	ord_channel_admission_guard,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,retail_channel_import_guard,retail_channel_order_source,rvw_review
+内部	POST /internal/retail/channel-orders/prepare	retail.commerce.api.internal.InternalRetailChannelOrderController#prepare	0	mch_entity,mch_store	104	inv_item_ref,inv_location,inv_owner,ord_channel_admission_guard,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,prd_goods,prd_goods_revision,retail_channel_import_guard,retail_channel_order_source,retail_channel_party,rvw_review
+内部	POST /internal/retail/commerce/store-availability/capture	retail.commerce.api.internal.InternalRetailStoreBusinessAvailabilityController#capture	0	mch_entity	13	sys_market
+内部	POST /internal/stored-value/maintenance/{}	portal.internal.InternalStoredValueMigrationOperatorEndpoint#execute	0	sys_audit_log	12	
+内部	POST /internal/trade/channel-orders/confirm	portal.internal.InternalIndustryChannelOrderEndpoint#confirm	0	mch_entity,mch_store	37	ord_channel_admission_guard,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,ord_industry_order_source,ord_item,ord_order,ord_status_log,ord_sub_order,rvw_review
+内部	POST /internal/trade/channel-orders/get	portal.internal.InternalIndustryChannelOrderEndpoint#get	0	mch_entity,mch_store	56	ord_channel_admission_guard,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,rvw_review
+内部	POST /internal/trade/channel-orders/prepare	portal.internal.InternalIndustryChannelOrderEndpoint#prepare	0	mch_entity,mch_store	55	ord_channel_admission_guard,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote,rvw_review
+内部	POST /internal/trade/industry-amendment/amend	portal.internal.InternalIndustryOrderAmendmentEndpoint#amend	0	mch_entity,mch_store,sys_outbox	89	ord_after_sale,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_sub_order
+内部	POST /internal/trade/industry-amendment/fee	portal.internal.InternalIndustryOrderAmendmentEndpoint#fee	0	mch_entity,mch_store	39	ord_industry_order_source,ord_item,ord_order,ord_sub_order
+内部	POST /internal/trade/industry-amendment/query	portal.internal.InternalIndustryOrderAmendmentEndpoint#query	0	mch_entity,mch_store,sys_outbox	70	ord_after_sale,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_sub_order
+内部	POST /internal/trade/manual-service-admission/confirm	portal.internal.InternalManualServiceAdmissionController#confirm	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store	94	ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_create_intent,ord_item,ord_manual_service_admission,ord_manual_service_admission_action,ord_order,ord_payment_resolution,ord_points_refund_execution,ord_refund_execution,ord_service_execution,ord_service_execution_unit,ord_status_log,ord_sub_order,prd_sku,prd_stock_lock,prd_store_sku
+内部	POST /internal/trade/manual-service-admission/query	portal.internal.InternalManualServiceAdmissionController#query	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store	77	ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_manual_service_admission,ord_manual_service_admission_action,ord_order,ord_payment_resolution,ord_service_execution,ord_service_execution_unit,ord_sub_order,prd_sku,prd_stock_lock,prd_store_sku
+内部	POST /internal/trade/manual-service-admission/source	portal.internal.InternalManualServiceAdmissionController#source	0	mch_account,mch_entity,mch_grant,mch_group,mch_role,mch_role_point,mch_store	92	ord_after_sale,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_payment_request,ord_checkout_quote,ord_item,ord_manual_service_admission,ord_manual_service_admission_action,ord_order,ord_payment_resolution,ord_points_refund_execution,ord_refund_execution,ord_service_execution,ord_service_execution_unit,ord_sub_order,prd_sku,prd_stock_lock,prd_store_sku
+其他	POST /mp/cart/add	trade.api.mp.MpTradeController#cartAdd	0	mch_entity,mch_store,usr_account	40	ord_cart_item,ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_goods,prd_sku,prd_store_sku,rvw_review
+其他	POST /mp/cart/remove	trade.api.mp.MpTradeController#cartRemove	0	mch_entity,mch_store	28	ord_cart_item,ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_goods,prd_sku,prd_store_sku,rvw_review
+其他	POST /mp/cart/update	trade.api.mp.MpTradeController#cartUpdate	0	mch_entity,mch_store,usr_account	40	ord_cart_item,ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_goods,prd_sku,prd_store_sku,rvw_review
+其他	POST /mp/coupon/best	portal.mp.MpCouponCenterController#best	0	mch_entity,mkt_coupon	10	mkt_user_coupon,rvw_review
+其他	POST /mp/favorite/goods/{}	portal.mp.MpFavoriteController#toggleGoods	0	mch_entity	20	mbr_favorite,mkt_campaign,prd_goods,prd_sku,rvw_review
+其他	POST /mp/favorite/store/{}	portal.mp.MpFavoriteController#toggleStore	0	mch_entity,usr_store_favorite	6	rvw_review
+其他	POST /mp/group-buy	marketing.api.mp.MpGroupController#createGroupBuy	0	mch_entity,usr_account	30	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,pmt_activity,pmt_activity_goods,prd_sku,rvw_review
+其他	POST /mp/group-buy/{}/receive	marketing.api.mp.MpGroupController#confirmGroupBatch	0	mch_entity,usr_account	23	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,pmt_activity,rvw_review
+其他	POST /mp/group-buy/{}/verify	marketing.api.mp.MpGroupController#verifyGroupPickup	0	sys_outbox	45	ful_group_pickup,mkt_group_buy,ord_after_sale,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_sub_order
+其他	POST /mp/group-request	marketing.api.mp.MpGroupController#createRequest	0	mch_entity,usr_account	19	cmt_pickup_point,mkt_quote,mkt_quote_revision,mkt_request,mkt_request_interest,rvw_review
+其他	POST /mp/group-request/{}/choose	marketing.api.mp.MpGroupController#choose	0	mch_entity,usr_account	20	cmt_pickup_point,mkt_quote,mkt_quote_revision,mkt_request,mkt_request_interest,rvw_review
+其他	POST /mp/group-request/{}/confirm	marketing.api.mp.MpGroupController#confirmRequest	0	mch_entity,usr_account	19	cmt_pickup_point,mkt_quote,mkt_quote_revision,mkt_request,mkt_request_interest,rvw_review
+其他	POST /mp/group-request/{}/interest	marketing.api.mp.MpGroupController#toggleInterest	0	mch_entity,usr_account	20	cmt_pickup_point,mkt_quote,mkt_quote_revision,mkt_request,mkt_request_interest,rvw_review
+其他	POST /mp/member-code	portal.mp.MpMemberCodeController#issue	0	usr_account	9	mbr_identity_ticket
+其他	POST /mp/member-reach/{}/opened	portal.mp.MpMemberReachController#opened	0	usr_person	7	mbr_member,mbr_reach_log,mbr_reach_task
+其他	POST /mp/merchant/apply	portal.mp.MpCatalogController#merchantApply	0	mch_entity_apply,ops_staff,sys_setting	37	notify_message,sys_industry,sys_legal_form,sys_notify_log
+其他	POST /mp/merchant/apply/{}	portal.mp.MpCatalogController#updateMerchantApply	0	mch_entity_apply,sys_audit_log,sys_setting	25	sys_industry,sys_legal_form
+其他	POST /mp/order	trade.api.mp.MpTradeController#create	0	mch_entity,mch_qualification,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area,mkt_coupon,sys_outbox,usr_account	495	cmt_community,cmt_pickup_point,ful_freight_template,lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mch_admission_policy,mch_appointment_slot,mch_payment_merchant,mkt_attribution,mkt_campaign,mkt_group_buy,mkt_group_member,mkt_user_coupon,ord_after_sale,ord_card_sale_snapshot,ord_cart_item,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_quote,ord_create_intent,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_refund_coupon_scope,ord_shipment,ord_status_log,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_stock_lock,prd_store_catalog,prd_store_sku,rvw_review,sys_pay_channel,sys_pay_channel_market,usr_address
+其他	POST /mp/order/capability	trade.api.mp.MpTradeController#capability	0	mch_entity,mch_qualification,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area	120	cmt_community,cmt_pickup_point,ful_freight_template,mch_payment_merchant,ord_cart_item,ord_item,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku,rvw_review,usr_address
+其他	POST /mp/order/points-quote	trade.api.mp.MpTradeController#pointsQuote	0	mch_entity,mch_qualification,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area,mkt_coupon	170	cmt_community,cmt_pickup_point,ful_freight_template,mkt_campaign,mkt_group_buy,mkt_group_member,mkt_user_coupon,ord_cart_item,ord_item,ord_legacy_coupon_checkout,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku,rvw_review,sys_pay_channel,sys_pay_channel_market,usr_address
+其他	POST /mp/order/preview	trade.api.mp.MpTradeController#preview	0	mch_entity,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area,mkt_coupon,usr_account	171	cmt_community,cmt_pickup_point,ful_freight_template,mkt_campaign,mkt_group_buy,mkt_group_member,mkt_user_coupon,ord_cart_item,ord_item,ord_legacy_coupon_checkout,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_catalog_item,prd_goods,prd_sku,prd_store_sku,rvw_review,usr_address
+其他	POST /mp/order/{}/after-sale	trade.api.mp.MpTradeController#applyAfterSale	0	mch_entity,mkt_coupon,sys_outbox	391	?,biz_print_fact,lgs_waybill,lgs_waybill_node,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_payment
+其他	POST /mp/order/{}/cancel	trade.api.mp.MpTradeController#cancel	0	mch_store,mkt_coupon,sys_outbox	477	?,biz_print_fact,lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mch_appointment_slot,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_card_sale_snapshot,ord_create_intent,ord_ent_order_use,ord_ent_source_decision,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_shipment,ord_status_log,ord_sub_order,pmt_period,prd_category,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,rvw_review,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_payment
+其他	POST /mp/order/{}/confirm-receipt	trade.api.mp.MpTradeController#confirmReceipt	0	mch_store,mkt_coupon,sys_outbox,usr_account	172	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mbr_guest_registration,mkt_user_coupon,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_print_fact,ord_shipment,ord_status_log,ord_sub_order,pmt_period,rvw_review
+其他	POST /mp/order/{}/pay	trade.api.mp.MpTradeController#pay	0	mch_entity,mch_store,usr_identity	133	ord_ent_order_use,ord_ent_payment_seal,ord_industry_order_source,ord_item,ord_order,ord_payment_resolution,ord_sub_order,order_no,pay_app,pay_order,stl_payment,stl_payment_operation,stl_payment_order_guard,sys_pay_channel,sys_pay_channel_market
+其他	POST /mp/review	product.api.mp.MpReviewController#create	0	mch_store,sys_outbox,usr_account	35	prd_goods,rvw_review
+其他	POST /mp/ticket	message.api.mp.MpMessageController#createTicket	0	ops_staff,sys_function_point,sys_role,sys_role_point	9	notify_message,notify_ticket
+其他	POST /mp/user/active-address/{}	user.api.mp.MpUserController#switchActiveAddress	0	usr_account	2	usr_address
+其他	POST /mp/user/avatar	portal.mp.MpAvatarController#uploadAvatar	0	usr_account	8	sys_media_asset
+其他	POST /mp/user/community	user.api.mp.MpUserController#bindCommunity	0	usr_account	6	cmt_pickup_point
+其他	POST /mp/user/deregister	user.api.mp.MpUserController#deregister	0	usr_account,usr_identity,usr_person	7	ord_sub_order
+其他	POST /mp/user/login	user.api.mp.MpUserController#login	0	usr_account,usr_identity,usr_person	59	mkt_attribution_rule,mkt_fission_campaign,mkt_fission_invite,usr_test_identity
+其他	POST /mp/user/login/phone	user.api.mp.MpUserController#loginByWxPhone	0	usr_account,usr_identity,usr_person	37	mkt_attribution_rule,mkt_fission_campaign,mkt_fission_invite
+其他	POST /mp/user/otp/send	user.api.mp.MpUserController#sendOtp	0	usr_identity	3	
+其他	POST /mp/user/password	user.api.mp.MpUserController#setPassword	0	usr_account,usr_identity	4	
+其他	POST /mp/user/phone/bind	user.api.mp.MpUserController#bindPhone	0	usr_account,usr_identity	8	
+其他	POST /mp/user/phone/wx	user.api.mp.MpUserController#bindPhoneByWx	0	usr_account,usr_identity	4	
+其他	POST /mp/user/profile	user.api.mp.MpUserController#updateProfile	0	usr_account	2	
+其他	POST /mp/user/switch-to-merchant	user.api.mp.MpUserController#switchToMerchant	0	usr_account,usr_identity	4	
+其他	POST /mp/user/token/refresh	user.api.mp.MpUserController#refresh	0	usr_account	4	
+其他	POST /mp/wx/callback	portal.mp.MpWxCallbackController#receive	0	mch_store,mkt_coupon,sys_outbox,usr_account	177	lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mbr_guest_registration,mkt_user_coupon,ord_after_sale,ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_print_fact,ord_shipment,ord_status_log,ord_sub_order,pmt_period,rvw_review
+开放	POST /open/pay/v1/orders	pay.api.open.OpenPaymentController#create	0	mch_entity,mch_store	17	pay_checkout_session,pay_order
+运营端	POST /ops/admission/deposits/{}/txns	merchant.api.ops.OpsAdmissionController#addTxn	0	sys_audit_log	7	mch_deposit,mch_deposit_txn
+运营端	POST /ops/after-sales/fast-refund-rule	trade.api.ops.OpsAfterSaleController#saveFastRefundRule	0	sys_audit_log,sys_setting	19	
+运营端	POST /ops/after-sales/{}/decide	trade.api.ops.OpsAfterSaleController#decide	0	mch_entity,sys_audit_log,sys_outbox,usr_account	223	?,biz_print_fact,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,rvw_review,stl_bill,stl_bill_refund,stl_payment
+运营端	POST /ops/after-sales/{}/recover	trade.api.ops.OpsAfterSaleController#recover	0	mch_entity,sys_audit_log,sys_outbox,usr_account	195	?,biz_print_fact,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,rvw_review,stl_bill,stl_bill_refund,stl_payment
+运营端	POST /ops/api-resource/rule	gateway.iam.resource.api.OpsApiResourceController#adjustRule	0	sys_audit_log	18	
+运营端	POST /ops/api-resource/status	gateway.iam.resource.api.OpsApiResourceController#setStatus	0	sys_audit_log	17	
+运营端	POST /ops/appearance	platform.api.ops.OpsPlatformConfigController#saveAppearance	0	sys_audit_log,sys_setting	14	
+运营端	POST /ops/attribution-rule	marketing.attribution.api.ops.OpsGrowthController#saveRule	0	sys_audit_log	8	mkt_attribution_rule
+运营端	POST /ops/auth-code/enabled	merchant.api.ops.OpsAuthCodeController#setEnabled	0	sys_audit_log	11	prd_category,sys_auth_code
+运营端	POST /ops/auth-codes	merchant.api.ops.OpsAuthCodeController#save	0	sys_audit_log	11	prd_category,sys_auth_code
+运营端	POST /ops/auth/forgot	platform.api.ops.OpsPlatformController#forgot	0	ops_staff,sys_audit_log	26	notify_template,sys_notify_log
+运营端	POST /ops/auth/login	platform.api.ops.OpsPlatformController#login	0	ops_staff,sys_audit_log,sys_function_point,sys_role,sys_role_point	52	notify_template,sys_notify_log
+运营端	POST /ops/auth/login/verify	platform.api.ops.OpsPlatformController#verifyLogin	0	ops_staff,sys_function_point,sys_role,sys_role_point	19	
+运营端	POST /ops/auth/reset	platform.api.ops.OpsPlatformController#reset	0	ops_staff,sys_audit_log	21	
+运营端	POST /ops/banned-word	platform.api.ops.OpsBannedWordController#add	0	sys_audit_log	5	sys_banned_word
+运营端	POST /ops/banned-word/remove	platform.api.ops.OpsBannedWordController#remove	0	sys_audit_log	5	sys_banned_word
+运营端	POST /ops/blacklists	risk.api.ops.OpsRiskController#addBlacklist	0	sys_audit_log	9	risk_blacklist
+运营端	POST /ops/blacklists/{}/appeal	risk.api.ops.OpsRiskController#decideBlacklistAppeal	0	sys_audit_log	8	risk_blacklist
+运营端	POST /ops/campaigns/{}/archive	marketing.api.ops.OpsMarketingController#archiveCampaign	0	mkt_coupon	11	ent_issue_recipient,ent_template,ent_template_version
+运营端	POST /ops/campaigns/{}/toggle	marketing.api.ops.OpsMarketingController#toggleCampaign	0	sys_audit_log	8	mkt_campaign
+运营端	POST /ops/campaigns/{}/unarchive	marketing.api.ops.OpsMarketingController#unarchiveCampaign	0	mkt_coupon	11	ent_issue_recipient,ent_template,ent_template_version
+运营端	POST /ops/categories	product.api.ops.OpsCategoryController#save	0	sys_audit_log	13	prd_category,prd_goods
+运营端	POST /ops/categories/{}/archive	product.api.ops.OpsCategoryController#archive	0	sys_audit_log	11	prd_category,prd_goods
+运营端	POST /ops/categories/{}/unarchive	product.api.ops.OpsCategoryController#unarchive	0	sys_audit_log	12	prd_category,prd_goods,prd_spec_usage
+运营端	POST /ops/category-pay-modes/{}	product.api.ops.OpsCategoryPolicyController#saveCategoryPayMode	0	sys_audit_log	4	prd_category
+运营端	POST /ops/category-specs/{}	product.api.ops.OpsSpecLibraryController#saveBindings	0	sys_audit_log	13	prd_category,prd_spec_dim,prd_spec_usage,prd_spec_value
+运营端	POST /ops/communities/apply/decide	community.api.ops.OpsCommunityController#decideApply	0	mch_entity,sys_audit_log	14	cmt_community,cmt_community_apply,rvw_review,sys_region
+运营端	POST /ops/communities/buildings	community.api.ops.OpsCommunityController#createBuilding	0	sys_audit_log	13	cmt_community,sys_region
+运营端	POST /ops/communities/import-estates	community.api.ops.OpsCommunityController#importEstates	0	sys_audit_log	7	cmt_community
+运营端	POST /ops/communities/open-map	community.api.ops.OpsCommunityController#openMapCommunities	0	sys_audit_log	5	cmt_community
+运营端	POST /ops/communities/{}/archive	community.api.ops.OpsCommunityController#archiveCommunity	0	mkt_coupon	11	ent_issue_recipient,ent_template,ent_template_version
+运营端	POST /ops/communities/{}/fence	community.api.ops.OpsCommunityController#setFence	0	sys_audit_log	13	cmt_community,cmt_pickup_point,sys_region
+运营端	POST /ops/communities/{}/open	community.api.ops.OpsCommunityController#setOpen	0	sys_audit_log	13	cmt_community,cmt_pickup_point,sys_region
+运营端	POST /ops/communities/{}/region	community.api.ops.OpsCommunityController#setRegion	0	sys_audit_log	13	cmt_community,cmt_pickup_point,sys_region
+运营端	POST /ops/communities/{}/unarchive	community.api.ops.OpsCommunityController#unarchiveCommunity	0	mkt_coupon	11	ent_issue_recipient,ent_template,ent_template_version
+运营端	POST /ops/content-slots	marketing.api.ops.OpsContentSlotController#save	0	sys_audit_log	14	mkt_content_slot,prd_sku
+运营端	POST /ops/content-slots/{}/archive	marketing.api.ops.OpsContentSlotController#archive	0	mkt_coupon	11	ent_issue_recipient,ent_template,ent_template_version
+运营端	POST /ops/content-slots/{}/enabled	marketing.api.ops.OpsContentSlotController#setEnabled	0	sys_audit_log	8	mkt_content_slot
+运营端	POST /ops/content-slots/{}/schedule	marketing.api.ops.OpsContentSlotController#setSchedule	0	sys_audit_log	9	mkt_content_slot
+运营端	POST /ops/content-slots/{}/unarchive	marketing.api.ops.OpsContentSlotController#unarchive	0	mkt_coupon	11	ent_issue_recipient,ent_template,ent_template_version
+运营端	POST /ops/contents/posts/batch-pass	content.api.ops.OpsContentController#batchPass	0	sys_audit_log	11	cnt_post
+运营端	POST /ops/contents/posts/{}/decide	content.api.ops.OpsContentController#decide	0	sys_audit_log	11	cnt_post
+运营端	POST /ops/contents/questions/{}/answer	content.api.ops.OpsContentController#answer	0	sys_audit_log	10	cnt_question
+运营端	POST /ops/contents/questions/{}/hide	content.api.ops.OpsContentController#hide	0	sys_audit_log	9	cnt_question
+运营端	POST /ops/contents/rankings	content.api.ops.OpsContentController#saveRanking	0	sys_audit_log	11	cnt_ranking
+运营端	POST /ops/contents/rankings/{}/enabled	content.api.ops.OpsContentController#setRankingEnabled	0	sys_audit_log	9	cnt_ranking
+运营端	POST /ops/coupons	marketing.api.ops.OpsMarketingController#saveCoupon	0	mkt_coupon,sys_audit_log	13	mkt_user_coupon
+运营端	POST /ops/coupons/{}/archive	marketing.api.ops.OpsMarketingController#archiveCoupon	0	mkt_coupon	11	ent_issue_recipient,ent_template,ent_template_version
+运营端	POST /ops/coupons/{}/budget	marketing.api.ops.OpsMarketingController#setCouponBudget	0	mkt_coupon,sys_audit_log	12	mkt_user_coupon
+运营端	POST /ops/coupons/{}/issue	marketing.api.ops.OpsMarketingController#issueCoupon	0	mkt_coupon,sys_audit_log,usr_account	17	mkt_user_coupon
+运营端	POST /ops/coupons/{}/status	marketing.api.ops.OpsMarketingController#setCouponStatus	0	mch_entity,mkt_coupon,sys_audit_log	16	rvw_review
+运营端	POST /ops/coupons/{}/unarchive	marketing.api.ops.OpsMarketingController#unarchiveCoupon	0	mkt_coupon	11	ent_issue_recipient,ent_template,ent_template_version
+运营端	POST /ops/debts/{}/deposit-offset	merchant.api.ops.OpsDebtController#offsetByDeposit	0	mch_entity	11	mch_admission_policy,mch_debt,mch_debt_txn,mch_deposit,mch_deposit_txn
+运营端	POST /ops/demands/{}/quotes	marketing.api.ops.OpsGroupController#assignQuote	0	mch_entity,sys_audit_log	13	mkt_quote,mkt_quote_revision,mkt_request,rvw_review
+运营端	POST /ops/faqs	message.api.ops.OpsMessageController#saveFaq	0	sys_audit_log	6	msg_faq
+运营端	POST /ops/faqs/{}/published	message.api.ops.OpsMessageController#setFaqPublished	0	sys_audit_log	6	msg_faq
+运营端	POST /ops/feature-flags/{}	platform.api.ops.OpsPlatformConfigController#saveFeatureFlag	0	sys_audit_log,sys_setting	9	
+运营端	POST /ops/finance/invoice-title	portal.ops.pay.OpsPayableController#saveInvoiceTitle	0	sys_audit_log,sys_setting	11	
+运营端	POST /ops/finance/invoices/{}/issue	portal.ops.pay.OpsSettleInvoiceController#issue	0	sys_audit_log	9	stl_settle_invoice
+运营端	POST /ops/finance/invoices/{}/reject	portal.ops.pay.OpsSettleInvoiceController#reject	0	sys_audit_log	9	stl_settle_invoice
+运营端	POST /ops/fission-campaigns	marketing.attribution.api.ops.OpsGrowthController#saveFission	0	mkt_coupon,sys_audit_log	14	mkt_fission_campaign,mkt_fission_invite
+运营端	POST /ops/fission-campaigns/{}/enabled	marketing.attribution.api.ops.OpsGrowthController#setFissionEnabled	0	mkt_coupon,sys_audit_log	13	mkt_fission_campaign,mkt_fission_invite
+运营端	POST /ops/freight-templates	fulfillment.api.ops.OpsLogisticsController#saveFreightTemplate	0	sys_audit_log	11	ful_freight_template
+运营端	POST /ops/freight-templates/{}/archive	fulfillment.api.ops.OpsLogisticsController#archiveFreightTemplate	0	sys_audit_log	10	ful_freight_template
+运营端	POST /ops/freight-templates/{}/unarchive	fulfillment.api.ops.OpsLogisticsController#unarchiveFreightTemplate	0	sys_audit_log	10	ful_freight_template
+运营端	POST /ops/fulfillment/batches/{}/status	fulfillment.api.ops.OpsDispatchController#setBatchStatus	0	sys_audit_log	4	
+运营端	POST /ops/fulfillment/carriers/{}/enabled	fulfillment.api.ops.OpsLogisticsController#setCarrierEnabled	0	sys_audit_log	10	lgs_carrier,lgs_waybill
+运营端	POST /ops/fulfillment/overdue-rule	fulfillment.api.ops.OpsDispatchController#saveOverdueRule	0	sys_audit_log	4	
+运营端	POST /ops/geo/places/promote	community.api.ops.OpsGeoPlaceController#promotePlaces	0	sys_audit_log	8	cmt_community,geo_place
+运营端	POST /ops/goods/{}/audit	product.api.ops.OpsGoodsController#auditGoods	0	mch_entity,mch_qualification,mch_store,mch_store_fulfillment,sys_audit_log,sys_outbox	211	mch_admission_policy,mch_deposit,mkt_campaign,prd_catalog_item,prd_category,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_standard_goods,prd_stock_lock,prd_store_category,prd_store_sku,rvw_review,sys_market
+运营端	POST /ops/goods/{}/force-off	product.api.ops.OpsGoodsController#forceOff	0	mch_entity,mch_store,sys_audit_log,sys_outbox	82	mkt_campaign,prd_catalog_item,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_store_category,prd_store_sku,rvw_review
+运营端	POST /ops/groups/{}/abort	marketing.api.ops.OpsGroupController#abort	0	mch_entity,sys_audit_log,sys_outbox,usr_account	368	?,biz_print_fact,cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,pmt_activity,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,rvw_review,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_payment
+运营端	POST /ops/groups/{}/audit	marketing.api.ops.OpsGroupController#audit	0	mch_entity,sys_audit_log,usr_account	25	cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,pmt_activity,rvw_review
+运营端	POST /ops/groups/{}/status	marketing.api.ops.OpsGroupController#setStatus	0	mch_entity,sys_audit_log,sys_outbox,usr_account	368	?,biz_print_fact,cmt_pickup_point,ful_group_pickup,mkt_group_buy,mkt_group_member,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,pmt_activity,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,rvw_review,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_payment
+运营端	POST /ops/industries/{}/enabled	platform.api.ops.OpsPlatformController#setIndustryEnabled	0	mch_entity,sys_audit_log	10	sys_industry
+运营端	POST /ops/industries/{}/micro-allowed	platform.api.ops.OpsPlatformController#setMicroAllowed	0	mch_entity,sys_audit_log	10	sys_industry
+运营端	POST /ops/industries/{}/points-forced	platform.api.ops.OpsPlatformController#setPointsForced	0	mch_entity,sys_audit_log	10	sys_industry
+运营端	POST /ops/inventory/policy	portal.ops.OpsInventoryPolicyController#save	0	sys_audit_log,sys_setting	6	
+运营端	POST /ops/inventory/repair-projection	portal.ops.OpsInventoryRepairController#repair	0	sys_audit_log	63	inv_inbound_line,inv_inbound_order,inv_item,inv_item_ref,inv_ledger,inv_location,inv_outbox,inv_owner,inv_stock_balance,inv_stock_count,inv_stock_count_line,prd_goods,prd_sku,prd_store_sku
+运营端	POST /ops/market-phone-policies/{}	platform.api.ops.OpsMarketPhonePolicyController#save	0	sys_audit_log	4	
+运营端	POST /ops/markets/{}	platform.api.ops.OpsPlatformConfigController#saveMarketRate	0	sys_audit_log	14	sys_market
+运营端	POST /ops/materials	content.api.ops.OpsContentController#saveMaterial	0	sys_audit_log	9	cnt_material
+运营端	POST /ops/materials/{}/published	content.api.ops.OpsContentController#setPublished	0	sys_audit_log	8	cnt_material
+运营端	POST /ops/media/purge	portal.ops.OpsMediaController#purge	0	sys_audit_log	7	sys_media_asset,sys_media_purge_batch
+运营端	POST /ops/members/level-policy	portal.ops.OpsMemberLevelPolicyController#save	0	sys_audit_log,sys_setting	10	
+运营端	POST /ops/merchant-plan-purchases/{}/assisted	merchant.api.ops.OpsPlanPurchaseController#assistedBuy	0	sys_audit_log	178	
+运营端	POST /ops/merchant-plan-purchases/{}/{}/cancel	merchant.api.ops.OpsPlanPurchaseController#cancel	0	sys_audit_log	282	sys_media_asset
+运营端	POST /ops/merchant-plan-purchases/{}/{}/cash-refunds	merchant.api.ops.OpsEntityPlanRefundController#request	0	sys_audit_log	95	
+运营端	POST /ops/merchant-plan-purchases/{}/{}/cash-refunds/{}/payout	merchant.api.ops.OpsEntityPlanRefundController#payout	0	sys_audit_log	90	
+运营端	POST /ops/merchant-plan-purchases/{}/{}/confirm	merchant.api.ops.OpsPlanPurchaseController#confirm	0	sys_audit_log	236	sys_media_asset
+运营端	POST /ops/merchant-plan-purchases/{}/{}/decline	merchant.api.ops.OpsPlanPurchaseController#decline	0	sys_audit_log	17	
+运营端	POST /ops/merchant-plan-purchases/{}/{}/recover	merchant.api.ops.OpsPlanPurchaseController#recover	0	sys_audit_log	294	
+运营端	POST /ops/merchant-plans/{}/grant	merchant.api.ops.OpsMerchantPlanController#grant	0	mch_account,mch_entity,mch_entity_plan,mch_store,sys_audit_log,sys_merchant_plan_def	46	
+运营端	POST /ops/merchant/apply/{}/accept	platform.api.ops.OpsPlatformController#acceptApply	0	mch_entity_apply,sys_audit_log	8	
+运营端	POST /ops/merchant/apply/{}/audit	platform.api.ops.OpsPlatformController#auditApply	0	mch_account,mch_entity,mch_entity_apply,mch_entity_plan,mch_qualification,mch_service_area_cell,mch_store,mch_store_service_area,sys_audit_log,sys_merchant_plan_def,sys_outbox,sys_setting	102	mch_payment_merchant,prd_category,prd_goods,sys_auth_code,sys_legal_form
+运营端	POST /ops/merchant/archive	merchant.api.ops.OpsMerchantAuthController#archiveMerchant	0	mch_entity,sys_audit_log	7	
+运营端	POST /ops/merchant/qualification-creations	merchant.api.ops.OpsQualificationController#create	0	mch_entity,mch_qualification,sys_audit_log	10	
+运营端	POST /ops/merchant/qualifications	merchant.api.ops.OpsQualificationController#save	0	mch_entity,mch_qualification,sys_audit_log	9	
+运营端	POST /ops/merchant/status	merchant.api.ops.OpsMerchantAuthController#setStatus	0	mch_entity,mch_entity_apply,mch_qualification,mch_store,mch_store_service_area,sys_audit_log	12	mch_payment_merchant
+运营端	POST /ops/merchant/stores	merchant.api.ops.OpsSelfOperatedController#addStore	0	mch_entity,mch_entity_plan,mch_store,sys_audit_log	39	mch_payment_merchant,prd_category,prd_goods,prd_store_category
+运营端	POST /ops/merchant/unarchive	merchant.api.ops.OpsMerchantAuthController#unarchiveMerchant	0	mch_entity,sys_audit_log	7	
+运营端	POST /ops/merchant/verified	merchant.api.ops.OpsMerchantAuthController#setVerified	0	mch_entity,mch_entity_apply,mch_qualification,mch_store_service_area,sys_audit_log	11	mch_payment_merchant
+运营端	POST /ops/merchant/violations	merchant.api.ops.OpsMerchantAuthController#recordViolation	0	mch_entity,mch_store,sys_audit_log	11	mch_violation
+运营端	POST /ops/merchant/{}/nudge	portal.ops.OpsMerchantNudgeController#nudge	0	mch_account,mch_entity,sys_audit_log	14	notify_message,rvw_review
+运营端	POST /ops/merchant/{}/stock-doubt	portal.ops.OpsStockDoubtController#mark	0	mch_entity,mch_store	8	mch_violation
+运营端	POST /ops/merchants/apply-on-behalf	platform.api.ops.OpsMerchantApplyController#applyOnBehalf	0	mch_account,mch_entity,mch_entity_apply,mch_store,ops_staff,sys_audit_log,sys_setting,usr_account,usr_identity,usr_person	71	mkt_attribution_rule,mkt_fission_campaign,mkt_fission_invite,notify_message,sys_industry,sys_legal_form,sys_notify_log
+运营端	POST /ops/merchants/self-operated	merchant.api.ops.OpsSelfOperatedController#create	0	mch_account,mch_entity,mch_entity_apply,mch_entity_plan,mch_qualification,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area,sys_audit_log,sys_merchant_plan_def,sys_setting,usr_account,usr_identity,usr_person	108	cmt_community,mch_payment_merchant,mkt_attribution_rule,mkt_fission_campaign,mkt_fission_invite,sys_legal_form
+运营端	POST /ops/msg-templates/{}/enabled	message.api.ops.OpsNotifyController#setEnabled	0	sys_audit_log	7	notify_message,notify_template,sys_notify_log
+运营端	POST /ops/notify-channels/default-lang	message.api.ops.OpsNotifyLogController#saveDefaultLang	0	sys_audit_log,sys_setting	9	
+运营端	POST /ops/notify-channels/merchant	message.api.ops.OpsNotifyLogController#saveMerchantChannel	0	sys_audit_log	21	notify_channel
+运营端	POST /ops/notify-channels/registry/{}/enabled	message.api.ops.OpsNotifyLogController#setChannelEnabled	0	sys_audit_log	17	notify_channel
+运营端	POST /ops/notify-channels/wx-templates	message.api.ops.OpsNotifyLogController#saveWxTemplates	0	sys_audit_log,sys_setting	12	
+运营端	POST /ops/notify-logs/test-inapp	message.api.ops.OpsNotifyLogController#testInApp	0	sys_audit_log	6	notify_message
+运营端	POST /ops/notify-logs/test-send	message.api.ops.OpsNotifyLogController#testSend	0	sys_audit_log,sys_event_consumed,usr_identity	51	notify_push_token,notify_subscribe,sys_notify_log
+运营端	POST /ops/notify-quota	message.api.ops.OpsNotifyController#saveQuota	0	sys_audit_log,sys_setting	7	
+运营端	POST /ops/onboarding/refresh	merchant.api.ops.OpsOnboardingController#refresh	0	sys_audit_log	19	mch_payment_merchant,sys_pay_channel
+运营端	POST /ops/order-payment-resolutions/{}/{}/refund	trade.api.ops.OpsPaymentResolutionController#refund	0	sys_audit_log	11	ord_order,ord_payment_resolution,ord_sub_order
+运营端	POST /ops/orders/proxy	trade.api.ops.OpsOrderController#createProxy	0	mch_entity,mch_qualification,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area,mkt_coupon,sys_audit_log,sys_outbox,usr_account,usr_identity,usr_person	539	cmt_community,cmt_pickup_point,ful_freight_template,lgs_channel_subscription,lgs_waybill,lgs_waybill_node,mch_admission_policy,mch_appointment_slot,mch_payment_merchant,mkt_attribution,mkt_attribution_rule,mkt_campaign,mkt_fission_campaign,mkt_fission_invite,mkt_group_buy,mkt_group_member,mkt_user_coupon,ord_after_sale,ord_card_sale_snapshot,ord_cart_item,ord_checkout_confirmation,ord_checkout_line,ord_checkout_operation,ord_checkout_quote,ord_create_intent,ord_item,ord_legacy_coupon_checkout,ord_manual_service_admission,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_refund_coupon_scope,ord_shipment,ord_status_log,ord_sub_order,pmt_activity,pmt_activity_goods,pmt_period,prd_catalog_item,prd_category,prd_goods,prd_sku,prd_stock_lock,prd_store_catalog,prd_store_sku,rvw_review,sys_pay_channel,sys_pay_channel_market,usr_address
+运营端	POST /ops/orders/proxy-limit	trade.api.ops.OpsOrderController#saveProxyLimit	0	sys_audit_log,sys_setting	13	
+运营端	POST /ops/orders/{}/intervene	trade.api.ops.OpsOrderController#intervene	0	sys_audit_log,sys_outbox	45	ord_after_sale,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_status_log,ord_sub_order
+运营端	POST /ops/orders/{}/proxy-cancel	trade.api.ops.OpsOrderController#proxyCancel	0	sys_audit_log,sys_outbox	109	mch_appointment_slot,mkt_user_coupon,ord_after_sale,ord_card_sale_snapshot,ord_ent_order_use,ord_ent_source_decision,ord_item,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_print_fact,ord_status_log,ord_sub_order,prd_category,prd_goods,prd_sku,prd_stock_lock,prd_store_sku
+运营端	POST /ops/payables/bank-flows/import	portal.ops.pay.OpsBankFlowController#importFlows	0	sys_audit_log	5	stl_bank_flow
+运营端	POST /ops/payables/{}/confirm	portal.ops.pay.OpsPayableController#confirm	0	mch_entity,sys_audit_log	20	rvw_review,stl_bill
+运营端	POST /ops/payables/{}/no-invoice	portal.ops.pay.OpsPayableController#noInvoice	0	mch_entity,sys_audit_log	20	rvw_review,stl_bill
+运营端	POST /ops/payables/{}/paid	portal.ops.pay.OpsPayableController#paid	0	mch_entity,sys_audit_log	20	rvw_review,stl_bill
+运营端	POST /ops/payments/apps/{}/credentials/{}/{}/revoke	portal.ops.pay.OpsPaymentController#revokeCredential	0	sys_audit_log	18	pay_app
+运营端	POST /ops/payments/exceptions/{}/ignore	portal.ops.pay.OpsPaymentController#ignoreException	0	sys_audit_log	8	pay_exception
+运营端	POST /ops/payments/exceptions/{}/refund	portal.ops.pay.OpsPaymentController#refundException	0	sys_audit_log	50	pay_exception,stl_payment
+运营端	POST /ops/payments/notifies/{}/resend	portal.ops.pay.OpsPaymentController#resendNotify	0	sys_audit_log	19	pay_app,pay_biz_notify,pay_biz_notify_attempt
+运营端	POST /ops/payments/platform-keys/{}/versions/{}/enable	portal.ops.pay.OpsPaymentController#enablePlatformKey	0	sys_audit_log	28	
+运营端	POST /ops/payments/platform-keys/{}/versions/{}/revoke	portal.ops.pay.OpsPaymentController#revokePlatformKey	0	sys_audit_log	16	
+运营端	POST /ops/payments/recon-diffs/{}/ignore	portal.ops.pay.OpsReconController#ignore	0	sys_audit_log	7	stl_recon_diff
+运营端	POST /ops/payments/recon-diffs/{}/resolve	portal.ops.pay.OpsReconController#resolve	0	sys_audit_log	7	stl_recon_diff
+运营端	POST /ops/payments/refunds/{}/review	portal.ops.pay.OpsPaymentController#review	0	sys_audit_log	27	pay_approval,pay_order,pay_refund,pay_refund_review_rule,stl_payment
+运营端	POST /ops/payout-accounts/{}/audit	merchant.api.ops.OpsPayoutAccountController#audit	0	sys_audit_log	8	mch_payout_account
+运营端	POST /ops/payouts/{}/fail	portal.ops.pay.OpsPayoutController#fail	0	sys_audit_log	11	stl_bill,stl_payout,stl_settle_batch
+运营端	POST /ops/payouts/{}/paid	portal.ops.pay.OpsPayoutController#paid	0	sys_audit_log	11	stl_bill,stl_payout
+运营端	POST /ops/perm/function/move	platform.perm.api.OpsPermConfigController#moveFunction	0	sys_audit_log,sys_function	7	
+运营端	POST /ops/perm/functions/reorder	platform.perm.api.OpsPermConfigController#reorderFunctions	0	sys_audit_log,sys_function	8	
+运营端	POST /ops/perm/point/move	platform.perm.api.OpsPermConfigController#movePoint	0	sys_audit_log,sys_function_point	8	
+运营端	POST /ops/perm/points/reorder	platform.perm.api.OpsPermConfigController#reorderPoints	0	sys_audit_log,sys_function_point	9	
+运营端	POST /ops/perm/role/delete	platform.perm.api.OpsPermConfigController#deleteRole	0	sys_audit_log,sys_role,sys_role_point	8	sys_role_member
+运营端	POST /ops/perm/role/force-logout	platform.perm.api.OpsPermConfigController#forceLogout	0	sys_audit_log,sys_role	8	sys_role_member
+运营端	POST /ops/perm/role/points	platform.perm.api.OpsPermConfigController#setRolePoints	0	sys_audit_log,sys_function_point,sys_role,sys_role_point	8	sys_role_member
+运营端	POST /ops/perm/role/rename	platform.perm.api.OpsPermConfigController#renameRole	0	sys_audit_log,sys_role,sys_role_point	8	sys_role_member
+运营端	POST /ops/perm/roles	platform.perm.api.OpsPermConfigController#createRole	0	sys_audit_log,sys_role	6	
+运营端	POST /ops/persons/{}/reveal-phone	portal.ops.OpsMemberController#revealPhone	0	sys_audit_log,usr_person	7	
+运营端	POST /ops/pickups	community.api.ops.OpsCommunityController#createPickup	0	sys_audit_log	12	cmt_community,cmt_pickup_point,sys_region
+运营端	POST /ops/pickups/{}/archive	community.api.ops.OpsCommunityController#archivePickup	0	mkt_coupon	11	ent_issue_recipient,ent_template,ent_template_version
+运营端	POST /ops/pickups/{}/decide	community.api.ops.OpsCommunityController#decidePickup	0	sys_audit_log	13	cmt_pickup_point,sys_region
+运营端	POST /ops/pickups/{}/service-fee	community.api.ops.OpsCommunityController#setServiceFee	0	sys_audit_log	12	cmt_pickup_point,sys_region
+运营端	POST /ops/pickups/{}/status	community.api.ops.OpsCommunityController#setPickupStatus	0	sys_audit_log	12	cmt_pickup_point,sys_region
+运营端	POST /ops/pickups/{}/unarchive	community.api.ops.OpsCommunityController#unarchivePickup	0	mkt_coupon	11	ent_issue_recipient,ent_template,ent_template_version
+运营端	POST /ops/points/adjustments	portal.ops.pay.OpsPointsAdjustmentController#submit	0	usr_account	21	
+运营端	POST /ops/points/order-integration/refunds/{}/close	portal.ops.pay.OpsOrderPointsIntegrationController#closeRefund	0	mch_entity,usr_account	72	?,ord_after_sale,ord_after_sale_item,ord_item,ord_points_refund_binding,ord_refund_execution,ord_status_log,ord_sub_order,rvw_review,stl_bill,stl_bill_refund,stl_payment
+运营端	POST /ops/points/order-integration/refunds/{}/retry	portal.ops.pay.OpsOrderPointsIntegrationController#retryRefund	0	mch_entity,usr_account	95	?,ord_after_sale,ord_after_sale_item,ord_item,ord_order,ord_points_refund_binding,ord_refund_execution,ord_status_log,ord_sub_order,rvw_review,stl_bill,stl_bill_refund,stl_payment
+运营端	POST /ops/points/switches	portal.ops.pay.OpsPointsPolicyController#changeSwitch	0	sys_audit_log	26	
+运营端	POST /ops/points/terms	portal.ops.pay.OpsPointsPolicyController#publishTerms	0	sys_audit_log	19	
+运营端	POST /ops/points/type-name	portal.ops.pay.OpsPointsPolicyController#rename	0	sys_audit_log	21	
+运营端	POST /ops/points/type-state	portal.ops.pay.OpsPointsPolicyController#transition	0	sys_audit_log	53	sys_market
+运营端	POST /ops/points/types	portal.ops.pay.OpsPointsPolicyController#create	0	sys_audit_log	22	sys_market
+运营端	POST /ops/print/reconciliations	portal.ops.OpsPrintController#reconcile	0	mch_store	52	prn_action_log,prn_batch,prn_device,prn_export_task,prn_job,prn_operation,prn_policy_version,prn_printer,prn_printer_runtime,prn_reconcile_cursor,prn_request,prn_route_catalog,prn_route_version,prn_scene_policy,prn_simulation_run,prn_store_stream,prn_template_catalog,prn_template_version
+运营端	POST /ops/product/policy	platform.api.ops.OpsProductPolicyController#save	0	sys_audit_log,sys_setting	6	
+运营端	POST /ops/promotion/activities/{}/stop	portal.ops.OpsPromotionController#stop	0	mch_entity,sys_audit_log	12	pmt_activity,pmt_activity_audience,pmt_apply,rvw_review
+运营端	POST /ops/promotion/activities/{}/stop	portal.ops.OpsVersionedActivityController#stop	0	sys_audit_log	7	pmt_activity
+运营端	POST /ops/promotion/enrollments/{}/review	portal.ops.OpsPromotionController#review	0	mch_entity	8	pmt_activity,pmt_activity_scope,pmt_enrollment,pmt_enrollment_goods,rvw_review
+运营端	POST /ops/purchase-invoices/{}/reject	portal.ops.pay.OpsPayableController#reject	0	mch_entity,sys_audit_log	21	rvw_review,stl_bill,stl_purchase_invoice
+运营端	POST /ops/purchase-invoices/{}/verify	portal.ops.pay.OpsPayableController#verify	0	mch_entity,sys_audit_log	21	rvw_review,stl_bill,stl_purchase_invoice
+运营端	POST /ops/push-tasks	message.api.ops.OpsPushTaskController#create	0	sys_audit_log	6	notify_push_task,notify_push_token
+运营端	POST /ops/push-tasks/{}/cancel	message.api.ops.OpsPushTaskController#cancel	0	sys_audit_log	6	notify_push_task
+运营端	POST /ops/qualification/revoke	merchant.api.ops.OpsQualificationController#revoke	0	mch_qualification,sys_audit_log	6	
+运营端	POST /ops/quotes/{}/breach	marketing.api.ops.OpsQuoteController#breach	0	mch_entity,mch_store,sys_audit_log	20	mch_violation,mkt_quote,mkt_quote_revision,rvw_review
+运营端	POST /ops/quotes/{}/price	marketing.api.ops.OpsQuoteController#price	0	mch_entity,sys_audit_log	13	mkt_quote,mkt_quote_revision,rvw_review
+运营端	POST /ops/refund-split-backs/{}/execute	portal.ops.pay.OpsRefundSplitBackController#execute	0	mch_entity,sys_audit_log,sys_outbox,usr_account	333	?,biz_print_fact,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_create_intent,ord_industry_order_source,ord_item,ord_order,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,rvw_review,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_payment
+运营端	POST /ops/review-appeals/{}/decide	product.api.ops.OpsReviewController#decideAppeal	0	mch_entity,mch_store,sys_audit_log	18	prd_goods,rvw_appeal,rvw_review
+运营端	POST /ops/review-score-config	product.api.ops.OpsReviewController#saveScoreConfig	0	sys_audit_log,sys_setting	6	
+运营端	POST /ops/reviews/{}/decide	product.api.ops.OpsReviewController#decide	0	mch_entity,mch_store,sys_audit_log	18	prd_goods,rvw_review
+运营端	POST /ops/risk-events/{}/decide	risk.api.ops.OpsRiskController#decideRiskEvent	0	sys_audit_log	8	risk_event
+运营端	POST /ops/risk-rules/{}	risk.api.ops.OpsRiskController#saveRiskRule	0	sys_audit_log	7	risk_rule
+运营端	POST /ops/rule-texts	platform.api.ops.OpsPlatformConfigController#saveRuleTexts	0	sys_audit_log,sys_setting	14	
+运营端	POST /ops/scene-channel/{}/{}/{}	message.api.ops.OpsNotifyController#setSceneChannel	0	sys_audit_log	6	notify_scene_channel
+运营端	POST /ops/service-scope/enabled	platform.api.ops.OpsPlatformController#setServiceScopeEnabled	0	mch_entity,sys_audit_log,sys_setting	12	
+运营端	POST /ops/settle-batches/{}/release	portal.ops.pay.OpsSettleController#releaseBatch	0	sys_audit_log	18	mch_payout_account,stl_bill,stl_payout,stl_settle_batch
+运营端	POST /ops/settle/fee-rules	portal.ops.pay.OpsFeeRuleController#add	0	sys_audit_log	7	stl_fee_rule
+运营端	POST /ops/settle/pay-channels/{}/rates	portal.ops.pay.OpsPayChannelController#addRate	0	sys_audit_log	7	sys_pay_channel_rate
+运营端	POST /ops/shipments/{}/replay	portal.ops.OpsShipmentController#replay	0	sys_audit_log,sys_outbox	51	lgs_channel_subscription,lgs_waybill,ord_shipment,ord_sub_order,trd_shipping_upload
+运营端	POST /ops/shipments/{}/waybill	portal.ops.OpsShipmentController#updateWaybill	0	sys_audit_log,sys_outbox	81	lgs_waybill,lgs_waybill_node,ord_after_sale,ord_item,ord_order,ord_points_refund_binding,ord_print_fact,ord_shipment,ord_sub_order,stl_payment,trd_shipping_upload
+运营端	POST /ops/skus/{}/audit	product.api.ops.OpsSkuController#audit	0	mch_entity,mch_qualification,mch_store,mch_store_fulfillment,sys_audit_log,sys_outbox	220	mch_admission_policy,mch_deposit,mkt_campaign,prd_catalog_item,prd_category,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_spec_dim,prd_spec_usage,prd_spec_value,prd_standard_goods,prd_stock_lock,prd_store_category,prd_store_sku,rvw_review,sys_market
+运营端	POST /ops/skus/{}/force-off	product.api.ops.OpsSkuController#forceOff	0	mch_entity,mch_store,sys_audit_log,sys_outbox	93	mkt_campaign,prd_catalog_item,prd_category,prd_goods,prd_goods_revision,prd_service_definition,prd_sku,prd_store_category,prd_store_sku,rvw_review
+运营端	POST /ops/skus/{}/presale	product.api.ops.OpsSkuController#presale	0	mch_entity,sys_audit_log	20	prd_category,prd_goods,prd_sku,rvw_review
+运营端	POST /ops/spec-dims	product.api.ops.OpsSpecLibraryController#saveDim	0	sys_audit_log	6	prd_spec_dim
+运营端	POST /ops/spec-dims/{}/archive	product.api.ops.OpsSpecLibraryController#archiveDim	0	sys_audit_log	7	prd_goods,prd_spec_dim
+运营端	POST /ops/spec-dims/{}/unarchive	product.api.ops.OpsSpecLibraryController#unarchiveDim	0	sys_audit_log	7	prd_goods,prd_spec_dim
+运营端	POST /ops/spec-templates	product.api.ops.OpsSpecTemplateController#save	0	sys_audit_log	23	prd_spec_dim,prd_spec_usage,prd_spec_value
+运营端	POST /ops/spec-templates/{}/archive	product.api.ops.OpsSpecTemplateController#archive	0	sys_audit_log	15	prd_spec_dim,prd_spec_usage,prd_spec_value
+运营端	POST /ops/spec-templates/{}/unarchive	product.api.ops.OpsSpecTemplateController#unarchive	0	sys_audit_log	15	prd_spec_dim,prd_spec_usage,prd_spec_value
+运营端	POST /ops/spec-values	product.api.ops.OpsSpecLibraryController#saveValue	0	sys_audit_log	8	prd_spec_dim,prd_spec_value
+运营端	POST /ops/spec-values/merge	product.api.ops.OpsSpecLibraryController#merge	0	sys_audit_log	10	prd_goods,prd_sku,prd_spec_value
+运营端	POST /ops/spec-values/{}/archive	product.api.ops.OpsSpecLibraryController#archiveValue	0	sys_audit_log	9	prd_goods,prd_sku,prd_spec_value
+运营端	POST /ops/spec-values/{}/promote	product.api.ops.OpsSpecLibraryController#promote	0	sys_audit_log	8	prd_spec_value
+运营端	POST /ops/spec-values/{}/unarchive	product.api.ops.OpsSpecLibraryController#unarchiveValue	0	sys_audit_log	9	prd_goods,prd_sku,prd_spec_value
+运营端	POST /ops/staff/enabled	platform.api.ops.OpsPlatformController#setStaffEnabled	0	ops_staff,sys_audit_log,sys_function_point,sys_role,sys_role_point	28	
+运营端	POST /ops/staff/roles	platform.api.ops.OpsPlatformController#setStaffRoles	0	ops_staff,sys_audit_log,sys_function_point,sys_role,sys_role_point	21	sys_role_member
+运营端	POST /ops/staff/scope	platform.api.ops.OpsPlatformController#setStaffScope	0	ops_staff,sys_audit_log,sys_function_point,sys_role,sys_role_point	20	
+运营端	POST /ops/staff/second-factor-exempt	platform.api.ops.OpsPlatformController#setStaffSecondFactorExempt	0	ops_staff,sys_audit_log,sys_function_point,sys_role,sys_role_point	17	
+运营端	POST /ops/staffs	platform.api.ops.OpsPlatformController#createStaff	0	ops_staff,sys_audit_log,sys_function_point,sys_role,sys_role_point	36	notify_template,sys_notify_log,sys_role_member
+运营端	POST /ops/staffs/me/api-keys	platform.api.ops.OpsApiKeyController#registerMyApiKey	0	sys_audit_log	27	
+运营端	POST /ops/staffs/me/api-keys/{}/revoke	platform.api.ops.OpsApiKeyController#revokeMyApiKey	0	sys_audit_log	15	
+运营端	POST /ops/staffs/me/password	platform.api.ops.OpsPlatformController#changeOwnPassword	0	ops_staff,sys_audit_log	22	
+运营端	POST /ops/staffs/{}/api-keys	platform.api.ops.OpsApiKeyController#issue	0	sys_audit_log	26	
+运营端	POST /ops/staffs/{}/api-keys/{}/revoke	platform.api.ops.OpsApiKeyController#revoke	0	sys_audit_log	15	
+运营端	POST /ops/store-industries	portal.ops.OpsStoreIndustryController#save	0	sys_audit_log	10	
+运营端	POST /ops/store/business-state	merchant.api.ops.OpsStoreController#businessState	0	mch_chain,mch_chain_store,mch_entity,mch_store,sys_audit_log	12	
+运营端	POST /ops/store/channel/lock	merchant.api.ops.OpsStoreController#lockChannel	0	mch_store,mch_store_fulfillment,sys_audit_log	11	
+运营端	POST /ops/store/channel/unlock	merchant.api.ops.OpsStoreController#unlockChannel	0	mch_store,mch_store_fulfillment,sys_audit_log	11	
+运营端	POST /ops/store/close	merchant.api.ops.OpsStoreController#close	0	mch_chain,mch_chain_store,mch_entity,mch_store,sys_audit_log	12	
+运营端	POST /ops/store/qrcode/issue	merchant.api.ops.OpsStoreQrcodeController#issue	0	mch_entity,mch_store,sys_audit_log	11	
+运营端	POST /ops/store/qrcode/print	merchant.api.ops.OpsStoreQrcodeController#recordPrint	0	mch_store,sys_audit_log	6	mch_store_qrcode_print
+运营端	POST /ops/store/qrcode/reissue	merchant.api.ops.OpsStoreQrcodeController#reissue	0	mch_entity,mch_store,sys_audit_log	11	
+运营端	POST /ops/store/restore	merchant.api.ops.OpsStoreController#restore	0	mch_chain,mch_chain_store,mch_entity,mch_store,sys_audit_log	12	
+运营端	POST /ops/stores/audit/decide	merchant.api.ops.OpsMerchantAuthController#decideStoreAudit	0	mch_entity,mch_store,mch_store_service_area,sys_audit_log	16	cmt_community,mch_store_audit,sys_region
+运营端	POST /ops/test-identities	user.api.ops.OpsTestIdentityController#save	0	sys_audit_log	11	usr_test_identity
+运营端	POST /ops/test-identities/{}/enabled	user.api.ops.OpsTestIdentityController#setEnabled	0	sys_audit_log	11	usr_test_identity
+运营端	POST /ops/test-identities/{}/remove	user.api.ops.OpsTestIdentityController#remove	0	sys_audit_log	10	usr_test_identity
+运营端	POST /ops/test-phones	user.api.ops.OpsTestPhoneController#save	0	mch_account,sys_audit_log,usr_identity	12	usr_otp_test_phone
+运营端	POST /ops/test-phones/{}/enabled	user.api.ops.OpsTestPhoneController#setEnabled	0	mch_account,sys_audit_log,usr_identity	12	usr_otp_test_phone
+运营端	POST /ops/test-phones/{}/remove	user.api.ops.OpsTestPhoneController#remove	0	sys_audit_log	10	usr_otp_test_phone
+运营端	POST /ops/tickets/{}/assign	message.api.ops.OpsTicketController#assign	0	sys_audit_log	7	notify_ticket
+运营端	POST /ops/tickets/{}/close	message.api.ops.OpsTicketController#close	0	sys_audit_log	7	notify_ticket
+运营端	POST /ops/tickets/{}/proxy-actions	message.api.ops.OpsTicketController#proxyAction	0	sys_audit_log	7	notify_ticket
+运营端	POST /ops/tickets/{}/reply	message.api.ops.OpsTicketController#reply	0	sys_audit_log	9	notify_message,notify_ticket
+运营端	POST /ops/topics/{}/goods	product.api.ops.OpsTopicController#setGoods	0	mch_entity	19	prd_goods,prd_sku,prd_topic,prd_topic_goods,rvw_review
+其他	POST /pay/callback/stub	trade.api.callback.PayCallbackController#stubPaid	0	mch_store,sys_outbox,usr_account,usr_person	477	?,biz_print_fact,cmt_pickup_point,mbr_member,mbr_member_source,mbr_reach_log,mbr_reach_task,mbr_store_profile,mch_payment_merchant,mkt_group_buy,mkt_group_member,mkt_user_coupon,ord_after_sale,ord_after_sale_item,ord_card_sale_snapshot,ord_checkout_confirmation,ord_checkout_operation,ord_checkout_quote,ord_create_intent,ord_ent_order_use,ord_ent_source_decision,ord_express_pickup,ord_industry_order_source,ord_item,ord_order,ord_payment_resolution,ord_points_refund_binding,ord_points_refund_execution,ord_print_fact,ord_refund_coupon_scope,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_sub_order,order_no,prd_goods,prd_sku,prd_stock_lock,prd_stock_restore,prd_store_sku,stl_bill,stl_bill_refund,stl_bill_refund_basis,stl_channel_message,stl_fee_rule,stl_payment,stl_payment_order_guard,stl_split_log,sys_pay_channel_rate,trd_shipping_upload
+其他	POST /terminal/pay/v1/payments	pay.api.terminal.TerminalPaymentController#create	0	mch_entity,mch_store	12	pay_order
+B端	PUT /biz/activities/{}/status	portal.biz.BizVersionedActivityController#status	2	mch_entity,mch_store	55	ent_template,mbr_segment,pmt_activity,pmt_activity_scope,pmt_activity_version,pmt_preset_template,pmt_quota,pmt_recharge_tier,prd_category,prd_goods
+B端	PUT /biz/auth/pos-pin	portal.biz.BizPosStaffPinController#save	1	sys_audit_log	16	
+B端	PUT /biz/auth/pos-pin/policy	portal.biz.BizPosStaffPinController#setPolicy	1	sys_audit_log	10	
+B端	PUT /biz/auth/pos-pin/recovery	portal.biz.BizPosStaffPinController#reset	0	sys_audit_log	12	
+B端	PUT /biz/brand	portal.biz.BizBrandController#edit	0	sys_audit_log	32	
+B端	PUT /biz/brand/legal-entity	portal.biz.BizBrandController#bindLegalEntity	0	sys_audit_log	33	
+B端	PUT /biz/chain	portal.biz.BizChainController#edit	0	sys_audit_log	36	
+B端	PUT /biz/entitlement-templates/{}/draft	portal.biz.BizEntitlementTemplateController#draft	0	mch_entity,mch_store	25	ent_template,prd_category,prd_goods
+B端	PUT /biz/entitlement-templates/{}/issue-policy	portal.biz.BizEntitlementTemplateController#policy	0	mch_entity,mch_store	22	ent_issue_policy,ent_issue_recipient,ent_template,prd_category,prd_goods
+B端	PUT /biz/entitlement-templates/{}/status	portal.biz.BizEntitlementTemplateController#status	0	mch_entity,mch_store	24	ent_template,prd_category,prd_goods
+B端	PUT /biz/goods/{}/inv-mode	portal.biz.BizInvManagedController#setGoods	0	sys_outbox	43	prd_category,prd_goods,prd_sku,prd_store_category
+B端	PUT /biz/inventory/category-setting/{}	portal.biz.BizInvManagedController#setCategory	0	sys_outbox	41	prd_category,prd_goods,prd_sku,prd_store_category
+B端	PUT /biz/management/brands/{}/stored-value/activities/{}/draft	portal.biz.BizBrandStoredValueActivityController#edit	0	mch_entity,mch_store	62	mbr_segment,pmt_activity,pmt_preset_template,prd_category,prd_goods
+B端	PUT /biz/members/{}	portal.biz.BizMemberController#patch	0	usr_person	8	mbr_member,mbr_member_source,mbr_member_tag,mbr_reach_log,mbr_store_profile,mbr_tag
+B端	PUT /biz/notify/email	message.api.biz.BizNotifySettingController#saveEmail	0	mch_account	6	mch_notify_pref,mch_notify_recipient
+B端	PUT /biz/notify/setting	message.api.biz.BizNotifySettingController#save	0	mch_account	5	mch_notify_pref,mch_notify_recipient
+B端	PUT /biz/notify/sms-phones	message.api.biz.BizNotifySettingController#savePhones	0	mch_account	6	mch_notify_pref,mch_notify_recipient
+B端	PUT /biz/notify/wecom	message.api.biz.BizNotifySettingController#saveWecom	0	mch_account	5	mch_notify_pref,mch_notify_recipient
+B端	PUT /biz/pay/qr-code/{}/disabled	pay.api.biz.BizPayQrCodeController#disable	0	mch_entity,mch_store	8	pay_app,pay_qr_code
+B端	PUT /biz/payment/qr-code/disabled	portal.biz.pay.BizPaymentController#disableQrCode	0	mch_entity,mch_store,sys_audit_log	15	pay_app,pay_qr_code
+B端	PUT /biz/pricing-tax-settings	trade.api.biz.BizPricingTaxSettingController#save	0	sys_audit_log,sys_outbox,sys_setting	53	
+B端	PUT /biz/store/fulfillment	portal.biz.BizStoreFulfillmentController#saveStoreFulfillment	0	mch_entity,mch_service_area_cell,mch_store,mch_store_fulfillment,mch_store_service_area	32	cmt_pickup_point
+B端	PUT /biz/store/pay-setting	merchant.api.biz.BizStorePayController#save	0	mch_entity,mch_qualification,mch_store	7	
+B端	PUT /biz/store/ship-setting	merchant.api.biz.BizStoreShipController#save	0	mch_account,mch_store	12	sys_region
+B端	PUT /biz/store/{}/sell-rules	portal.biz.BizStockSyncController#saveRule	0	mch_store	62	inv_item,inv_item_ref,inv_location,inv_owner,inv_stock_balance,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync
+B端	PUT /biz/store/{}/stock-sync	portal.biz.BizStockSyncController#setEnabled	0	mch_store	67	inv_item,inv_item_ref,inv_location,inv_owner,inv_stock_balance,prd_category,prd_goods,prd_sellable_rule,prd_sku,prd_stock_lock,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync
+B端	PUT /biz/stored-value/plans/{}/status	portal.biz.BizStoredValuePlanController#status	0	mch_entity,mch_store	10	prd_category,prd_goods
+B端	PUT /biz/stores/{}/stored-value/activities/{}/draft	portal.biz.BizStoredValueActivityController#edit	0	mch_entity,mch_store	58	mbr_segment,pmt_activity,pmt_preset_template,prd_category,prd_goods
+B端	PUT /biz/x/food/bundles/{}/definition	food.api.biz.BizBundleController#replaceDefinition	0	mch_entity	40	fnb_action_log,fnb_bundle,fnb_bundle_choice,fnb_bundle_group,prd_goods,prd_sku,sys_market
+B端	PUT /biz/x/food/menus/{}/definition	food.api.biz.BizMenuController#replaceDefinition	0	mch_entity	58	fnb_action_log,fnb_menu,fnb_menu_category,fnb_menu_channel_binding,fnb_menu_context,fnb_menu_exception,fnb_menu_item,fnb_menu_item_option_group,fnb_menu_item_sku,fnb_menu_schedule,fnb_menu_store,fnb_option_group,fnb_recipe,ind_store_policy,prd_goods,prd_sku,sys_market
+B端	PUT /biz/x/food/modifiers/{}	food.api.biz.BizModifierController#updateModifier	0	mch_entity	43	fnb_action_log,fnb_modifier,fnb_modifier_component,prd_goods,prd_sku,sys_market
+B端	PUT /biz/x/food/recipes/{}/definition	food.api.biz.BizRecipeController#replaceDefinition	0	mch_entity	55	fnb_action_log,fnb_option_group,fnb_option_group_item,fnb_recipe,fnb_recipe_adjustment,fnb_recipe_line,inv_item_ref,inv_location,inv_owner,prd_goods,prd_sku,sys_market
+内部	PUT /internal/pay/v1/biz/stores/{}/qr-codes/{}/disabled	pay.svc.InternalPayBizEndpoint#disableQrCode	0	mch_entity,mch_store	9	pay_app,pay_qr_code
+其他	PUT /mp/my-memberships/{}/reach	portal.mp.MpMyMemberController#setReach	0	usr_person	3	mbr_member
+其他	PUT /mp/sales-invoice/choice	invoice.api.mp.MpSalesInvoiceController#choose	0	sys_outbox	57	ivc_buyer_preference,ivc_invoice,ivc_number_range,ivc_regime_profile,ivc_transmission
+运营端	PUT /ops/admission/pay-quotas/{}	merchant.api.ops.OpsAdmissionController#setPayQuota	0	sys_audit_log	7	mch_payment_merchant
+运营端	PUT /ops/admission/policies/{}	merchant.api.ops.OpsAdmissionController#updatePolicy	0	sys_audit_log	5	mch_admission_policy
+运营端	PUT /ops/app-versions/{}/{}	platform.api.ops.OpsAppVersionController#save	0	sys_app_version,sys_audit_log	12	
+运营端	PUT /ops/biz-role/points	merchant.api.ops.OpsBizRoleController#replacePoints	0	mch_role	6	
+运营端	PUT /ops/finance/tax-rule	portal.ops.pay.OpsWithdrawController#saveTaxRule	0	sys_audit_log,sys_setting	8	
+运营端	PUT /ops/fulfillment/carriers/{}	fulfillment.api.ops.OpsLogisticsController#saveCarrier	0	sys_audit_log	13	lgs_carrier,lgs_carrier_code
+运营端	PUT /ops/merchant-plan-purchases/{}/offers	merchant.api.ops.OpsPlanPurchaseController#save	0	sys_audit_log	17	
+运营端	PUT /ops/merchant-plans/{}/quota	merchant.api.ops.OpsMerchantPlanController#overrideQuota	0	mch_account,mch_entity,mch_entity_plan,mch_store,sys_audit_log,sys_merchant_plan_def	14	
+运营端	PUT /ops/merchant/auth-codes	merchant.api.ops.OpsMerchantAuthController#setCodes	0	mch_entity,sys_audit_log	10	prd_category,prd_goods,sys_auth_code
+运营端	PUT /ops/merchant/funds-mode	merchant.api.ops.OpsStoreModeController#setFundsMode	0	mch_entity,mch_entity_apply,mch_qualification,mch_store_service_area,sys_audit_log	18	mch_payment_merchant,sys_legal_form
+运营端	PUT /ops/payments/close-rule	trade.api.ops.OpsCloseRuleController#saveCloseRule	0	sys_audit_log,sys_setting	13	
+运营端	PUT /ops/payments/qr-codes/{}/disabled	portal.ops.pay.OpsPaymentController#disableQrCode	0	sys_audit_log	10	pay_qr_code
+运营端	PUT /ops/plan-defs/{}	merchant.api.ops.OpsMerchantPlanController#saveDef	0	mch_entity_plan,sys_audit_log,sys_merchant_plan_def	8	
+运营端	PUT /ops/pricing-tax-settings	trade.api.ops.OpsPricingTaxSettingController#save	0	sys_audit_log,sys_outbox,sys_setting	52	
+运营端	PUT /ops/settle/pay-channels/{}	portal.ops.pay.OpsPayChannelController#update	0	sys_audit_log	12	sys_pay_channel,sys_pay_channel_market,sys_pay_channel_rate
+运营端	PUT /ops/store/basics	merchant.api.ops.OpsStoreBasicsController#update	0	mch_entity,mch_store,sys_audit_log	22	
+运营端	PUT /ops/store/business-mode	merchant.api.ops.OpsStoreModeController#setBusinessMode	0	mch_store,sys_audit_log	7	mch_payment_merchant

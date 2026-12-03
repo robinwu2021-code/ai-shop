@@ -1,0 +1,108 @@
+表	分组（交接 §一）	类别	.61 实库	.61 行数	表注释	Pocket 页面数	Pocket API 数	全部端点数	身份解析上下文读	SQL 字符串引用的类数	SQL 字符串引用的类
+mch_account	1.1 商户组织	设计	有	781	B 端账号：登录凭据的主体。记登录手机号、属于哪个主体、是不是老板、关联的 C 端账号。启用或停用管的是能不能登录	40	20	84	是	18	BrandStoredValueActivityAuthority、ChainFranchiseServiceImpl、EntityPlanPurchaseServiceImpl、HostStoreCreationAuthority、ManagementQueryServiceImpl、ManagementRepository、ManagementScopeServiceImpl、MchAccount、MerchantMappers、OperatingEntityServiceImpl、OpsCustomerDirectoryPortImpl、OwnershipTransferServiceImpl …
+mch_attendance	1.1 商户组织	设计	有	0	打卡记录：员工每次上班、下班打卡，在哪家店、哪台设备、是否异常（迟到、缺卡）。排班复用门店交易库的班表，请假、调班走基础	0	0	0		0	
+mch_brand	1.1 商户组织	设计	有	0	å“ç‰Œï¼šå¯¹å¤–æ‹›ç‰Œï¼ˆåç§°ã€æ ‡å¿—ã€å•†æ ‡æƒåˆ©äººï¼‰	0	0	1		11	BrandServiceImpl、ChainDefaultServiceImpl、ChainPeerServiceImpl、ChainServiceImpl、ManagementAuthorityBridge、ManagementQueryServiceImpl、ManagementRepository、ManagementScopeServiceImpl、OpsChainMapper、OpsCustomerDirectoryPortImpl、PlatformMediaRefs
+mch_brand_financial_change	1.1 商户组织	过渡	有	0	å‚¨å€¼å¼€é€šåŽçš„é—¨åº—å…¥é€€è¿žé”ï¼šä¸Žæ”¯ä»˜ä¾§ä¸¤é˜¶æ®µ	0	0	0		4	BrandFinancialChangeServiceImpl、ChainMembership、ManagementQueryServiceImpl、StoreRelinkLocalPolicy
+mch_category_license	1.1 商户组织	设计	有	0	商家的类目授权：这个商家现在被授予了哪几个类目授权码（如生鲜、酒类），一个授权码一行。授权码的定义在基础能力库的统一字典	0	0	0		1	CategoryLicenseStore
+mch_chain	1.1 商户组织	设计·新建	有	0	è¿žé”ï¼šç”¨ä¸€ä¸ªå“ç‰Œã€æŒ‚ä¸€ä¸ªç»è¥ä¸»ä½“æ”¶æ¬¾ç»“ç®—	0	0	7		25	BrandFinancialActivationServiceImpl、BrandFinancialChangeServiceImpl、BrandPromotionAuthority、BrandPromotionScopePortImpl、BrandServiceImpl、BrandStoredValueActivityAuthority、ChainAccess、ChainDefaultServiceImpl、ChainDispatchServiceImpl、ChainMembership、ChainPeerServiceImpl、ChainScopeResolver …
+mch_chain_franchise	1.1 商户组织	设计·新建	有	0	åŠ ç›Ÿåˆçº¦ï¼šåªç”¨äºŽè·¨é›†å›¢åŠ ç›Ÿçš„é—¨åº—ï¼›é‚€è¯·ã€	0	0	0		1	ChainFranchiseServiceImpl
+mch_chain_store	1.1 商户组织	设计	有	0	è¿žé”æˆå‘˜ï¼šå“ªå®¶åº—ä»Žä½•æ—¶åˆ°ä½•æ—¶å±žäºŽå“ªä¸ªè¿žé”	0	0	6		16	BizIdentityResolverImpl、BrandFinancialActivationServiceImpl、BrandFinancialChangeServiceImpl、BrandPromotionScopePortImpl、ChainDispatchServiceImpl、ChainMembership、ChainPeerServiceImpl、ChainServiceImpl、ManagementQueryServiceImpl、ManagementScopeServiceImpl、MemberOperatingScopePortImpl、OpsCustomerDirectoryPortImpl …
+mch_device_binding	1.1 商户组织	设计·新建	有	0	è®¾å¤‡å½“å‰é—¨åº—ï¼šä¸€å°è®¾å¤‡ä¸€è¡Œï¼Œè®°å®ƒçŽ°åœ¨ç»‘åœ¨	0	0	2		1	MchDeviceBinding
+mch_end_schedule_event	1.1 商户组织	过渡	有	27		0	0	0		2	JdbcSubscriptionRepository、MchEndScheduleEventRepository
+mch_entity	1.1 商户组织	设计	有	763	经营主体：名称、主体类型、行业（取值来自基础能力库的通用字典）、经营状态、评分、服务范围、积分开关、收银员 PIN 是否	64	45	453	是	35	BookingReadTables、BrandMarketingApplicationServiceImpl、BrandPromotionScopePortImpl、BrandServiceImpl、BrandStoredValueActivityAuthority、CategoryLicenseStore、ChainPeerServiceImpl、ChainServiceImpl、DataScopeRegistration、EntityPlanPurchaseServiceImpl、EntityRegistrationProjectionImpl、IssuerAuthorityServiceImpl …
+mch_entity_apply	1.1 商户组织	过渡	有	16	入驻申请：审核通过时创建 mch_entity 并回填 entity_no（幂等判据应按本表，不按人）	3	3	27		2	MchEntityApply、MerchantMediaRefs
+mch_grant	1.1 商户组织	设计	有	20	B 端授权：谁在哪个范围（商户集团、品牌、门店、主体、收款商户）上有什么角色或权限，带生效与失效时间、授权来源、能否再转	1	2	15		14	BizIdentityResolverImpl、BrandServiceImpl、ChainFranchiseServiceImpl、ChainHqRoleServiceImpl、ChainServiceImpl、IssuerAuthorityServiceImpl、ManagementAuthorityBridge、ManagementQueryServiceImpl、ManagementScopeServiceImpl、StoreEntityClaimServiceImpl、StoreRelinkLocalPolicy、StoreRoleGrants …
+mch_group	1.1 商户组织	设计	有	751	商户集团：一个老板或总部名下的多个主体、品牌、门店；授权以它为根。它在主体之上，一个集团可以有多个主体，不等于经营主体	1	2	16		11	BrandPromotionScopePortImpl、ChainDefaultServiceImpl、ChainFranchiseServiceImpl、ManagementQueryServiceImpl、ManagementRepository、ManagementScopeServiceImpl、OpsChainMapper、OwnershipTransferServiceImpl、StoreRoleGrants、StoredValueExecutionScopeServiceImpl、StoredValuePolicyAuthorityServiceImpl
+mch_hq_release	1.1 商户组织	设计	有	0	总部下发：总部把一批商品、价格或设置的改动发给门店的一次下发，记谁发的、发了什么、何时生效	0	0	0		1	ChainDispatchServiceImpl
+mch_hq_release_store	1.1 商户组织	设计	有	0	下发的门店：一次下发发到了哪些店，各店是待套用、已套用还是已拒绝，以及套用的时间、拒绝的原因	0	0	0		1	ChainDispatchServiceImpl
+mch_login_log	1.1 商户组织	设计	有	38	B 端登录日志：成功与失败、原因、来源地址与设备	0	0	0		1	SessionProfiles
+mch_operating_entity	1.1 商户组织	过渡	有	0	ç»è¥ä¸»ä½“ï¼šè´¦å·åä¸‹çš„ç»è¥å•ä½ï¼Œå¯é€‰æŒ‚è¯ç…§	0	0	0		2	OperatingEntityServiceImpl、OpsCustomerDirectoryPortImpl
+mch_personnel	1.1 商户组织	设计	有	3	业务人员：对顾客提供服务的人（技师、服务员、厨师）。记姓名、头像、状态；在职、停用或离职管的是能不能被排班和预约。可以关	2	5	14		6	BookingReadTables、MchPersonnel、MerchantMappers、PersonnelDataScopeRegistration、PersonnelServiceImpl、ResourceServiceImpl
+mch_personnel_position	1.1 商户组织	设计	有	3	任职的岗位：一个任职可以有多个岗位（服务员、技师）	1	1	4		3	BookingReadTables、MchPersonnelPosition、PersonnelDataScopeRegistration
+mch_personnel_store	1.1 商户组织	设计	有	3	门店任职：这位人员在哪家店任职、起止时间、本店等级、是否对客展示。一人可在多店任职	2	3	12		5	BookingReadTables、MchPersonnelStore、PersonnelDataScopeRegistration、PersonnelServiceImpl、ResourceServiceImpl
+mch_pos_staff_pin	1.1 商户组织	设计	有	0	收银员 PIN：门店里某个员工在收银机上快速切换用的短密码，记哈希、失败次数、锁定时间	0	0	0		2	PosPinRecoveryService、PosStaffPinServiceImpl
+mch_qualification	1.1 商户组织	设计	有	0	主体资质：证件类型、编号、影像、有效期，供到期扫描和上架校验	4	7	27		4	DataScopeRegistration、EntityRegistrationProjectionImpl、MchQualification、PlatformMediaRefs
+mch_role	1.1 商户组织	设计	有	15	B 端角色：平台预置的 6 个（老板、店长、店员、拣货、配送、客服，只读）和商家自己定义的	5	9	26	是	1	MchRole
+mch_role_point	1.1 商户组织	设计	有	114	B 端角色权限码：一个角色一个权限码一行（原来是角色上的一段内容）。权限码取自基础能力库的功能点目录	1	2	15		1	RolePointStore
+mch_service_area	1.1 商户组织	过渡	有	0	商家的地理覆盖项：一行一条，可跨粒度组合	0	0	0		1	V397__backfill_unlimited_service_area
+mch_service_area_cell	1.1 商户组织	过渡	有	0	é—¨åº—æœåŠ¡èŒƒå›´çš„å¤šè¾¹å½¢ç½‘æ ¼ï¼šç”±å¤šè¾¹å½¢èŒƒå›´è¡Œ	1	1	18		3	DataScopeRegistration、MchServiceAreaCell、MerchantMappers
+mch_session	1.1 商户组织	设计	有	12	B 端会话：登录令牌的摘要、属于哪个商户账号、签发与过期、最后活跃、吊销原因。收银员在支付终端上登录也是一个会话，记用的	0	0	0		1	SessionProfiles
+mch_settlement_designation	1.1 商户组织	设计	有	0	结算指定：连锁或发行方统一结算到哪个主体，带版本与主体确认	0	0	1		2	ChainDefaultServiceImpl、ChainServiceImpl
+mch_store	1.1 商户组织	设计	有	835	门店：名称、地址与坐标、营业时间、公告、店招、行业与子行业、经营模式、用哪个收款商户号，以及门店级设置项（含开票的默认课	65	46	362	是	40	BizIdentityResolverImpl、BookingReadTables、BrandFinancialActivationServiceImpl、BrandFinancialChangeServiceImpl、BrandMarketingApplicationServiceImpl、BrandPromotionScopePortImpl、ChainAdmissionPolicy、ChainDefaultServiceImpl、ChainDispatchServiceImpl、ChainFranchiseServiceImpl、ChainPeerServiceImpl、ChainServiceImpl …
+mch_store_code	1.1 商户组织	设计	有	0	门店码：桌码等贴在店里的码，一个码一行，记指向哪张桌或哪个入口（如外带、排队），以及签发、过期、吊销。扫码之后的访客会话	0	0	0		0	
+mch_store_end_grant	1.1 商户组织	设计	有	28	门店开通的端：哪家店、哪个端、从何时到何时可用、状态，来自哪一期订阅。每一段开通自带起止与状态，并自己保留来源操作号（哪	0	0	0		3	ChainAdmissionPolicy、JdbcPlatformEndGrantStore、MchStoreEndGrantRepository
+mch_store_fulfillment	1.1 商户组织	设计	有	0	门店履约方式：这家店开了哪些——自提、配送、快递、堂食、到店服务，每店每种一行开关与配置	1	1	25		3	DataScopeRegistration、MchFulfillmentChannel、StoreRelinkLocalPolicy
+mch_store_group	1.1 商户组织	设计·新建	有	0	é—¨åº—åˆ†ç»„ï¼šåªåœ¨è¿žé”å†…ï¼Œç”¨äºŽä¸‹å‘èŒƒå›´ä¸ŽåŒºåŸŸ	0	0	0		6	BizIdentityResolverImpl、ChainDispatchServiceImpl、ChainHqRoleServiceImpl、ManagementRepository、ManagementScopeServiceImpl、StoreGroupServiceImpl
+mch_store_group_member	1.1 商户组织	设计·新建	有	0	é—¨åº—åˆ†ç»„æˆå‘˜ï¼ˆæ•´ç»„è¦†ç›–ä¿å­˜ï¼Œä¸ç•™åŽ†å²ï¼‰	0	0	0		4	BizIdentityResolverImpl、ChainDispatchServiceImpl、ManagementScopeServiceImpl、StoreGroupServiceImpl
+mch_store_opening_request	1.1 商户组织	过渡	有	2		0	0	0		1	StoreOpeningServiceImpl
+mch_store_service_area	1.1 商户组织	设计	有	0	门店服务范围：这家店覆盖哪里——行政区、小区、多边形或自提点，分“包含”和“排除”。不指定履约方式时对这家店所有方式生效	1	1	38		4	DataScopeRegistration、MchServiceArea、MerchantMappers、StoreRelinkLocalPolicy
+mch_store_setting	1.1 商户组织	设计	有	0	门店设置：门店级的开关与参数，按设置域分——PIN 策略、自动锁屏、开票时机与列印偏好、会员设置、库存同步模式等，一个门	0	0	0		0	
+mch_trusted_device	1.1 商户组织	设计	有	0	受信任装置：这个账号信任哪些设备；新设备登录要先验证（如短信），通过后记在这里，记信任的时间与最后使用，可随时移除	0	0	0		0	
+auth_ticket	1.2 账号、会话、协议	设计	有	1	一次性票据：签发、用一次、作废的短期凭据，只存哈希，用用途区分。五种用途：① 登录——验证手机号之后、换正式会话之前；②	0	0	0		2	LoginTicketServiceImpl、PosPinRecoveryService
+ops_login_log	1.2 账号、会话、协议	设计	有	472	运营端登录日志：成功与失败、原因、来源地址与设备	0	0	0		1	SessionProfiles
+ops_session	1.2 账号、会话、协议	设计	有	414	运营端会话：登录令牌的哈希、属于哪个运营账号、签发与过期、撤销原因。角色与权限每次现读，不存在会话里	0	0	0		1	SessionProfiles
+ops_staff	1.2 账号、会话、协议	设计	有	24	运营账号：平台运营人员的登录账号	0	0	19		3	HostStoreCreationAuthority、OpsApiKeyStore、SysOpsStaff
+usr_account	1.2 账号、会话、协议	设计	有	764	消费者账号：昵称、头像、状态、常去的店与小区	24	9	131		8	AuthServiceImpl、EntityCreationServiceImpl、HostStoreCreationAuthority、OperatingEntityServiceImpl、OpsCustomerDirectoryPortImpl、PlatformMediaRefs、UserMappers、UsrAccount
+usr_guest_session	1.2 账号、会话、协议	设计	有	0	顾客临时会话：餐饮顾客扫桌码之后、整个用餐过程里的临时身份。不要求注册登录；记从哪个门店码扫进来（只存码的编号，码本身在	0	0	0		0	
+usr_identity	1.2 账号、会话、协议	设计	有	1509	登录凭证：一个账号多条，手机号、微信、苹果各一行	2	1	30		3	AuthServiceImpl、UserMappers、UsrIdentity
+usr_login_log	1.2 账号、会话、协议	设计	有	11	C 端登录日志：成功与失败、原因、来源地址与设备，保留 90 天	0	0	0		1	SessionProfiles
+usr_person	1.2 账号、会话、协议	设计	有	9	平台人档：一个自然人，以已验证的手机号为准；人先于账号存在（没注册也可以先有人档）	26	11	51		2	OpsCustomerDirectoryPortImpl、UsrPerson
+usr_session	1.2 账号、会话、协议	设计	有	0	C 端会话：登录令牌的哈希、属于哪个用户、签发与过期、最后活跃、撤销原因。身份每次从账号现读，不存在会话里	0	0	0		1	SessionProfiles
+usr_store_favorite	1.2 账号、会话、协议	过渡	有	0	收藏的店	1	1	8		2	UserMappers、UsrStoreFavorite
+sys_api_resource	1.3 权限与功能目录	设计	有	668	接口资源：每个接口属于哪个端、要不要登录	0	0	0		1	JdbcResourceStore
+sys_api_resource_point	1.3 权限与功能目录	设计	有	665	接口权限码：接口要哪个权限码	0	0	0		1	JdbcResourceStore
+sys_function	1.3 权限与功能目录	设计	有	19	功能：菜单与功能模块	0	0	5		1	SysFunction
+sys_function_point	1.3 权限与功能目录	设计	有	429	功能点：最细的权限码	0	0	18		2	FunctionModuleSync、SysFunctionPoint
+sys_grant	1.3 权限与功能目录	设计	有	32	授权：谁在什么范围拥有什么角色或权限，带有效期	0	0	0		0	
+sys_open_app	1.3 权限与功能目录	设计	有	3	开放应用：对接平台的外部系统，支付和库存的对外接口共用	0	0	0		0	
+sys_open_app_grant	1.3 权限与功能目录	设计	有	0	应用授权：应用可以操作哪些主体、门店，能调哪些接口	0	0	0		0	
+sys_role	1.3 权限与功能目录	设计	有	19	运营端角色：运营端角色	0	0	18		1	SysRole
+sys_role_point	1.3 权限与功能目录	设计	有	717	角色功能点：角色有哪些功能点	0	0	18		1	SysRolePoint
+agr_agreement_consent	1.4 公共能力	设计	有	0	同意记录：谁（顾客、员工）在什么时候、从哪个端同意了哪份协议的哪一版	0	0	0		0	
+agr_agreement_version	1.4 公共能力	设计	有	0	协议版本：用户协议、隐私政策、储值与订阅条款等，每份协议的每一版一行，记生效时间与内容	0	0	0		0	
+sys_app_version	1.4 公共能力	过渡（以后退役，或改放缓存）	有	0	App 版本策略（最新版 / 最低支持版 / 更新说明 / 商店地址）	1	1	3		1	SysAppVersion
+sys_approval	1.4 公共能力	设计	有	0	轻量审批：谁对哪个业务对象提了申请、谁批的、结果	0	0	0		1	LightApprovalPortImpl
+sys_audit_log	1.4 公共能力	设计	有	448	统一审计：各库的操作、状态流转与变更历史	26	24	304		1	SysAuditLog
+sys_auth_captcha_rate	1.4 公共能力	过渡（以后退役，或改放缓存）	有	0		0	0	0		1	JdbcCaptchaStore
+sys_auth_captcha_state	1.4 公共能力	过渡（以后退役，或改放缓存）	有	0		0	0	0		1	JdbcCaptchaStore
+sys_dict_item	1.4 公共能力	设计	有	88	统一字典：经营类型与子行业、进件行业、主体类型、市场、行政区划、计量单位、类目授权码、渠道产品、支付渠道、支付产品各是一	0	0	0		2	BusinessTypeDictionarySource、StoreIndustryAdminServiceImpl
+sys_document_number	1.4 公共能力	设计（编号）	有	81	单据号登记：已发出的单据号及其来源	0	0	0		0	
+sys_event_consumed	1.4 公共能力	设计（事件外发）	有	79	事件级幂等：一个事件在一个消费者上只生效一次	1	1	2		4	DbEventLedger、OutboxConfiguration、SysEventConsumed、TransactionalOutboxHandler
+sys_idempotent	1.4 公共能力	过渡（以后退役，或改放缓存）	有	56	幂等记录：下单/支付/退款/核销必接	0	0	0		2	PlatformWritePrerequisites、SysIdempotent
+sys_outbox	1.4 公共能力	设计（事件外发）	有	3492	事件：各库发出的业务事件	12	14	82		5	JdbcOutboxStore、PlatformOutboxJobHandler、PlatformWritePrerequisites、SysOutbox、SysOutboxMapper
+sys_outbox_attempt	1.4 公共能力	设计（事件外发）	有	0	投递尝试：一次投递的每一次发送，时间、对方返回、耗时	0	0	0		0	
+sys_outbox_delivery	1.4 公共能力	设计（事件外发）	有	2943	事件投递记录：每个接收方各自的进度与重试	0	0	0		2	JdbcOutboxStore、PlatformWritePrerequisites
+sys_outbox_operation	1.4 公共能力	设计（事件外发）	有	100	投递的人工操作：重放、跳过	0	0	0		2	JdbcOutboxStore、PlatformWritePrerequisites
+sys_outbox_stream	1.4 公共能力	设计（事件外发）	有	938	事件流序号：同一业务流按顺序发	0	0	0		2	JdbcOutboxStore、PlatformWritePrerequisites
+sys_sequence	1.4 公共能力	设计（编号）	有	60	发号：各类业务编号的序号	0	0	0		1	JdbcDocumentNumberRepository
+sys_setting	1.4 公共能力	设计	有	2	系统设置：全平台的开关与参数，含各端对各商品形态能不能卖	0	0	33		1	SysSetting
+commerce_event_inbox	1.5 暂住与过渡的其他领域	过渡（以后并入公共事件、订单支付、支付库）	有	58		0	0	0		2	CommerceEventInboxRepository、JdbcCommerceEventPersistence
+commerce_outbox	1.5 暂住与过渡的其他领域	过渡（以后并入公共事件、订单支付、支付库）	有	91		0	0	0		2	CommerceOutboxRepository、JdbcCommerceEventPersistence
+mall_catalog_change	1.5 暂住与过渡的其他领域	过渡（设计在 n_mall / 营销）	有	0		0	0	0		1	JdbcMallCatalogChanges
+mall_category	1.5 暂住与过渡的其他领域	过渡（设计在 n_mall / 营销）	有	3		0	0	0		1	JdbcCatalogRepository
+mall_end_entitlement	1.5 暂住与过渡的其他领域	暂住	有	4		0	0	0		1	JdbcCatalogRepository
+mall_product	1.5 暂住与过渡的其他领域	过渡（设计在 n_mall / 营销）	有	6		0	0	0		2	JdbcCatalogRepository、MallProductRepository
+mall_sku	1.5 暂住与过渡的其他领域	过渡（设计在 n_mall / 营销）	有	14		0	0	0		2	JdbcCatalogRepository、MallSkuRepository
+mall_sku_component	1.5 暂住与过渡的其他领域	过渡（设计在 n_mall / 营销）	有	19		0	0	0		2	JdbcCatalogRepository、MallSkuComponentRepository
+mall_sku_version	1.5 暂住与过渡的其他领域	过渡（设计在 n_mall / 营销）	有	15		0	0	0		2	JdbcCatalogRepository、MallSkuVersionRepository
+mch_entity_plan	1.5 暂住与过渡的其他领域	暂住	有	22	主体的增值包订阅	2	2	18		4	DataScopeRegistration、EntityPlanPurchaseServiceImpl、MchEntityPlan、StoreRelinkLocalPolicy
+mch_subscription_account	1.5 暂住与过渡的其他领域	暂住	有	20		0	0	0		7	JdbcFulfillmentRepository、JdbcMallRepository、JdbcRefundRepository、JdbcStoreRelinkRepository、JdbcSubscriptionAccountRepository、JdbcSubscriptionRepository、MchSubscriptionAccountRepository
+mch_subscription_conversion	1.5 暂住与过渡的其他领域	暂住	有	0		0	0	0		3	JdbcFulfillmentRepository、JdbcStoreRelinkRepository、MchSubscriptionConversionRepository
+mch_subscription_conversion_item	1.5 暂住与过渡的其他领域	暂住	有	3		0	0	0		2	JdbcFulfillmentRepository、MchSubscriptionConversionItemRepository
+mch_subscription_credit_account	1.5 暂住与过渡的其他领域	暂住	有	0		0	0	0		5	JdbcFulfillmentRepository、JdbcMallRepository、JdbcRefundRepository、JdbcStoreRelinkRepository、MchSubscriptionCreditAccountRepository
+mch_subscription_credit_ledger	1.5 暂住与过渡的其他领域	暂住	有	2		0	0	0		6	JdbcCreditProvenance、JdbcFulfillmentRepository、JdbcMallRepository、JdbcRefundRepository、JdbcStoreRelinkRepository、MchSubscriptionCreditLedgerRepository
+mch_subscription_credit_lot	1.5 暂住与过渡的其他领域	暂住	有	0		0	0	0		6	JdbcCreditProvenance、JdbcFulfillmentRepository、JdbcMallRepository、JdbcRefundRepository、JdbcStoreRelinkRepository、MchSubscriptionCreditLotRepository
+mch_subscription_migration_map	1.5 暂住与过渡的其他领域	暂住	有	0		0	0	0		1	MchSubscriptionMigrationMapRepository
+mch_subscription_period	1.5 暂住与过渡的其他领域	暂住	有	29		0	0	0		9	JdbcCreditProvenance、JdbcEndAccessRepository、JdbcFulfillmentRepository、JdbcMallRepository、JdbcRefundRepository、JdbcStoreRelinkRepository、JdbcSubscriptionRepository、MchSubscriptionPeriodRepository、MerchantDeregisterChecks
+mch_subscription_reservation	1.5 暂住与过渡的其他领域	暂住	有	12		0	0	0		5	JdbcFulfillmentRepository、JdbcMallRepository、JdbcRefundRepository、JdbcStoreRelinkRepository、MchSubscriptionReservationRepository
+mkt_coupon	1.5 暂住与过渡的其他领域	过渡（设计在 n_mall / 营销）	有	0	优惠券模板	5	2	45		7	ArchiveServiceImpl、CampaignServiceImpl、CouponServiceImpl、DataScopeRegistration、LegacyCouponFenceMapper、MktCoupon、StoreRelinkHostFactsPortImpl
+payment_collection_receipt	1.5 暂住与过渡的其他领域	过渡（以后并入公共事件、订单支付、支付库）	有	28		0	0	0		2	PaymentCollectionProjection、PaymentCollectionServiceImpl
+payment_collection_source	1.5 暂住与过渡的其他领域	过渡（以后并入公共事件、订单支付、支付库）	有	6		0	0	0		3	PaymentCollectionServiceImpl、PaymentCollectionSourceBootstrap、PaymentReadRouter
+sys_industry_plan	1.5 暂住与过渡的其他领域	暂住	有	13		0	0	0		2	JdbcCatalogRepository、SysIndustryPlanRepository
+sys_merchant_plan_def	1.5 暂住与过渡的其他领域	暂住	有	3	增值包档位定义	2	2	12		2	EntityPlanPurchaseServiceImpl、SysMerchantPlanDef
+sys_plan_version_end	1.5 暂住与过渡的其他领域	暂住	有	15		0	0	0		2	JdbcCatalogRepository、SysPlanVersionEndRepository
+nf_bak_designation	1.6 迁移备份表	备份	有	0		0	0	0		0	
+nf_bak_entity	1.6 迁移备份表	备份	有	759		0	0	0		0	
+nf_bak_grant	1.6 迁移备份表	备份	有	20		0	0	0		0	
+nf_bak_setting	1.6 迁移备份表	备份	有	0		0	0	0		0	
+nf_bak_store	1.6 迁移备份表	备份	有	835		0	0	0		0	
