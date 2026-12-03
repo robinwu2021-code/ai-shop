@@ -1,6 +1,7 @@
 package ai.neargo.shop.arch;
 
 import ai.neargo.inventory.client.InventoryClient;
+import ai.neargo.shop.gateway.core.integration.IntegrationRegistry;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.shop.invbridge.InventoryItemProjectionConsumer;
 import ai.neargo.shop.invbridge.ServiceItemProjectionConsumer;
@@ -64,6 +65,9 @@ class InventoryRemoteAssemblyTest {
         assertThat(ctx.getBeanNamesForType(ServiceItemProjectionConsumer.class)).hasSize(1);
         assertThat(ctx.getBeanNamesForType(InventoryItemProjectionConsumer.class)).isEmpty();
         assertThat(ctx.getEnvironment().getProperty(InventoryConsoleSwitch.KEY)).isEqualTo("true");
+        // 网关接入对象也得开着，不然请求到不了上面的控制器（81 上 /biz/inventory 全被挡过）
+        assertThat(ctx.getBean(IntegrationRegistry.class).blocked("/biz/inventory/summary")).isFalse();
+        assertThat(ctx.getBean(IntegrationRegistry.class).blocked("/ops/inventory/stocks")).isFalse();
     }
 
     @Test

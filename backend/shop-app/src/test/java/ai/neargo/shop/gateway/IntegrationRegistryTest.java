@@ -32,6 +32,23 @@ class IntegrationRegistryTest {
     }
 
     @Test
+    @DisplayName("★★★ 进销存远程形态（不开内嵌、只配服务地址）：接入为开，/biz/inventory 与 /ops/inventory 不被挡；什么都不配才关")
+    void inventoryRemoteModeIsOpen() {
+        IntegrationRegistry remote = registry(new MockEnvironment()
+                .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086"), NONE);
+        assertThat(remote.integrations().get("inventory").isEnabled()).isTrue();
+        assertThat(remote.integrations().get("inventory").getMode()).isEqualTo("embedded");
+        assertThat(remote.blocked("/biz/inventory/summary")).isFalse();
+        assertThat(remote.blocked("/ops/inventory/stocks")).isFalse();
+
+        IntegrationRegistry viaSwitch = registry(new MockEnvironment().withProperty("shop.inventory.console", "true"), NONE);
+        assertThat(viaSwitch.blocked("/biz/inventory/summary")).isFalse();
+
+        IntegrationRegistry off = registry(new MockEnvironment(), NONE);
+        assertThat(off.blocked("/biz/inventory/summary")).isTrue();
+    }
+
+    @Test
     @DisplayName("★★★ 不配新键：默认值取自现有开关（商城认 commerce.enabled），现有部署一个环境变量都不用改")
     void defaultsComeFromTheExistingSwitches() {
         MockEnvironment env = new MockEnvironment()

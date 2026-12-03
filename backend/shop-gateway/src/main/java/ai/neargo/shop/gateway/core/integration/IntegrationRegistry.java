@@ -1,5 +1,7 @@
 package ai.neargo.shop.gateway.core.integration;
 
+import ai.neargo.shop.inventory.config.InventoryConsoleSwitch;
+import ai.neargo.shop.inventory.config.InventoryDeployment;
 import ai.neargo.shop.svc.ServiceLocator;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -96,7 +98,8 @@ public class IntegrationRegistry {
         out.put("pay", of(true, mode(env, "shop.pay.deployment"), "PAY",
                 Map.of("biz", List.of("/biz/payment", "/biz/pay"), "ops", List.of("/ops/payments", "/ops/pay", "/pay-ops")),
                 List.of("mch:pay:", "pay:"), Duration.ofSeconds(5)));
-        out.put("inventory", of(flag(env, "shop.inventory.enabled"), "embedded", "INVENTORY",
+        // 内嵌或远程都开（TDD-进销存独立服务与多业态 §2.24）：远程形态仍由本进程的控制器接住再转发给服务，不是网关直接代理
+        out.put("inventory", of(inventoryConsole(env), "embedded", "INVENTORY",
                 Map.of("biz", List.of("/biz/inventory"), "ops", List.of("/ops/inventory")), List.of(), Duration.ofSeconds(5)));
 
         Binder binder = Binder.get(env);
@@ -130,6 +133,13 @@ public class IntegrationRegistry {
         integration.setPointNamespaces(new ArrayList<>(namespaces));
         integration.setReadTimeout(readTimeout);
         return integration;
+    }
+
+    /** 认 {@link InventoryConsoleSwitch#KEY}；没走环境后处理（如单测里的 MockEnvironment）时按形态现算 */
+    private static boolean inventoryConsole(Environment env) {
+        String console = env.getProperty(InventoryConsoleSwitch.KEY);
+        return console != null ? Boolean.parseBoolean(console.trim())
+                : InventoryDeployment.of(env) != InventoryDeployment.OFF;
     }
 
     private static boolean flag(Environment env, String key) {
