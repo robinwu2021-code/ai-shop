@@ -18,7 +18,16 @@
 
 ## 构建与宿主形态
 
-先按平台流程准备已发布到本机/制品库的 shop-parent、shop-base、shop-store-mybatis、shop-base-auth、svc-client；POM不依赖零售源码目录解析父工程。同机多工作树共用 SNAPSHOT 仓库时，应先构建本分支公共构件，再构建行业包，避免旧构件覆盖。
+**打宿主嵌入包**（issue #66）：`backend/pom.xml` 的 `beauty-embedded` / `beauty-standalone` profile 与 shop-app 同名 profile 叠加，
+把宿主依赖的美业模块拉进同一个 reactor，宿主与美业出自同一次检出，不读 `~/.m2` 里的美业 SNAPSHOT（缺失或陈旧都无关）：
+
+```sh
+mvn -o -f backend/pom.xml -Pbeauty-embedded,commerce-embedded,retail-commerce-embedded -pl shop-app -am -DskipTests package
+```
+
+美业模块的父工程用 `relativePath` 指向 `backend/pom.xml`（与餐饮一致），父 POM 也取自本次检出。
+单独构建美业工程时，宿主公共构件（shop-base、shop-store-mybatis、shop-base-auth、svc-client）仍从仓库解析：
+同机多工作树共用 SNAPSHOT 仓库时，应先构建本分支公共构件，再构建行业包，避免旧构件覆盖（闸门做法见 `scripts/check-beauty-plugin.sh`）。
 
 ```sh
 mvn -o -f backend/pom.xml -pl shop-store-mybatis -am install

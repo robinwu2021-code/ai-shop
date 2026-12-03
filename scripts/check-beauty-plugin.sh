@@ -15,7 +15,8 @@
 #   1. 克隆里装本提交的宿主公共构件；
 #   2. 美业工程 install，跑全部 *Test（*IT 要一次性原生 MySQL，归 scripts/verify-beauty-persistence.mjs，
 #      与餐饮段排除 *Native* 同一类）；
-#   3. 宿主 shop-app 以 beauty-embedded、beauty-standalone 两种形态跑 BeautyEmbeddedWiringTest。
+#   3. 宿主 shop-app 以 beauty-embedded、beauty-standalone 两种形态跑 BeautyEmbeddedWiringTest
+#      （backend/pom.xml 同名 profile 把美业模块拉进 reactor，宿主编的是本提交的美业源码，issue #66）。
 # 判据：失败只准是 backend-plugins/shop-industry-beauty/known-failures.txt 里的（只准变短）；
 #      测试条数低于下限当作「没跑起来」。
 #

@@ -335,6 +335,29 @@
         </profile>
 
         <!--
+          美业（issue #66）：与 shop-app 里同名 profile 叠加，把 shop-app 依赖的美业模块拉进同一个 reactor，
+          打出来的宿主包嵌的是本次检出的美业代码，而不是 ~/.m2 里不知哪个分支留下的 SNAPSHOT。
+          channel / server 不在 embedded 里（宿主不依赖）；美业自己的全量测试仍归 scripts/check-beauty-plugin.sh。
+        -->
+        <profile>
+            <id>beauty-embedded</id>
+            <modules>
+                <module>../backend-plugins/shop-industry-beauty/beauty-api</module>
+                <module>../backend-plugins/shop-industry-beauty/beauty-core</module>
+                <module>../backend-plugins/shop-industry-beauty/beauty-web</module>
+            </modules>
+        </profile>
+
+        <profile>
+            <id>beauty-standalone</id>
+            <modules>
+                <module>../backend-plugins/shop-industry-beauty/beauty-api</module>
+                <module>../backend-plugins/shop-industry-beauty/beauty-web</module>
+                <module>../backend-plugins/shop-industry-beauty/beauty-channel</module>
+            </modules>
+        </profile>
+
+        <!--
           只给验证用（scripts/check-head-compiles.sh 的餐饮一步）：与 food-embedded 叠加，
           把 channel / server 也拉进同一个 reactor，插件五个模块的测试一起跑。
           不是构建形态 —— shop-app 不依赖这两个模块，宿主 classpath 不变。
