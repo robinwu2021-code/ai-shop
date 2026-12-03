@@ -136,6 +136,44 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(impl.recoverOpenings(java.time.Duration.ofMinutes(5),100)).isZero();
         });
     }
+    /** 补做扫描按帐单号游标翻页：在用帐单占满一页时，排在后面的已结束帐单下一轮仍会被扫到。 */
+    @Test void closingRecoveryPagesPastLiveChecks() {
+        run(c -> {
+            var f=fixture(c);var s=c.getBean(CheckService.class);
+            s.openCheck("E","A","actor",open(table(c,"T1"),2,"EXCLUSIVE"),"live1");
+            s.openCheck("E","A","actor",open(table(c,"T2"),2,"EXCLUSIVE"),"live2");
+            var done=s.openCheck("E","A","actor",open(table(c,"T3"),2,"EXCLUSIVE"),"done").check();
+            f.sql().update("UPDATE fnb_check SET check_no='ZZZZ_DONE',service_state='RELEASED' WHERE check_no=?",done.checkNo());
+            f.sql().update("UPDATE fnb_table_occupancy SET check_no='ZZZZ_DONE' WHERE check_no=?",done.checkNo());
+            ai.neargo.shop.food.service.impl.CheckServiceImpl impl=
+                    org.springframework.test.util.AopTestUtils.getUltimateTargetObject(s);
+            int ended=0;
+            for(int round=0;round<3;round++) ended+=impl.recoverClosings(1);
+            assertThat(ended).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no='ZZZZ_DONE' AND ended_at IS NULL",Integer.class)).isZero();
+        });
+    }
+    /** 开台补偿不设「一天内」下限、同样翻页：任务停过一天留下的孤儿占台也会被结束。 */
+    @Test void openingRecoveryReachesOldOrphansBehindLiveChecks() {
+        run(c -> {
+            var f=fixture(c);var s=c.getBean(CheckService.class);var t3=table(c,"T3");
+            for(String key:List.of("live1","live2")) {
+                var live=s.openCheck("E","A","actor",open(table(c,key.toUpperCase()),2,"EXCLUSIVE"),key).check();
+                f.sql().update("UPDATE fnb_table_occupancy SET started_at=? WHERE check_no=?",
+                        java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(10),live.checkNo());
+            }
+            var old=java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(2);
+            f.sql().update("INSERT INTO fnb_table_occupancy(tenant_no,entity_no,created_at,created_by,updated_at,updated_by,"
+                    +"version,deleted,occupancy_no,table_no,check_no,seats,started_at) VALUES ('MAIN','E',?,'actor',?,'actor',0,0,"
+                    +"'OLD_OCC',?,'ZZZZ_ORPHAN',2,?)",old,old,t3.tableNo(),old);
+            ai.neargo.shop.food.service.impl.CheckServiceImpl impl=
+                    org.springframework.test.util.AopTestUtils.getUltimateTargetObject(s);
+            int ended=0;
+            for(int round=0;round<3;round++) ended+=impl.recoverOpenings(java.time.Duration.ofMinutes(5),1);
+            assertThat(ended).isOne();
+            assertThat(f.sql().queryForObject("SELECT ended_at IS NOT NULL FROM fnb_table_occupancy WHERE occupancy_no='OLD_OCC'",Boolean.class)).isTrue();
+        });
+    }
     /** 清台补做（ADR-068 修订二，订单域为准）：账单已结束而占台仍在的，扫描结束占台；在用账单不动。 */
     @Test void closingRecoveryEndsOccupancyOfFinishedChecks() {
         run(c -> {

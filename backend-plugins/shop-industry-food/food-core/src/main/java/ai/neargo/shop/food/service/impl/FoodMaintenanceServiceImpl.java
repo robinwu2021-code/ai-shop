@@ -40,6 +40,8 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
     public FoodMaintenanceServiceImpl withSlots(Supplier<ai.neargo.shop.food.service.ServiceSlotService> source){slots=source;return this;}
     private Supplier<ai.neargo.shop.food.service.CheckService> tables=()->null;
     public FoodMaintenanceServiceImpl withTables(Supplier<ai.neargo.shop.food.service.CheckService> source){tables=source;return this;}
+    private Supplier<ai.neargo.shop.food.service.ReservationService> reservations=()->null;
+    public FoodMaintenanceServiceImpl withReservations(Supplier<ai.neargo.shop.food.service.ReservationService> source){reservations=source;return this;}
     /** 开台到建账单之间正常只有几秒；超过这个时长仍没有账单的占台按补偿结束。 */
     static final java.time.Duration OPENING_GRACE = java.time.Duration.ofMinutes(5);
     private Supplier<FoodStockSyncWorker> stockSync=()->null;
@@ -69,7 +71,10 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                 // 开台补偿只在原 FOOD 宿主上执行（本地 CheckServiceImpl 同时持有两个域的写入）。
                 if (!(require(tables, task) instanceof CheckServiceImpl local))
                     throw new IllegalStateException("FOOD owner for " + task + " is not local");
-                yield new Report(local.recoverOpenings(OPENING_GRACE, limit) + local.recoverClosings(limit), 0);
+                // 订位到店后没挂上帐单的，按同一宽限期挂回或退回（订位服务不在时跳过）。
+                int arrivals = reservations.get() instanceof ReservationServiceImpl booked
+                        ? booked.recoverArrivals(OPENING_GRACE, limit) : 0;
+                yield new Report(local.recoverOpenings(OPENING_GRACE, limit) + local.recoverClosings(limit) + arrivals, 0);
             }
         };
     }

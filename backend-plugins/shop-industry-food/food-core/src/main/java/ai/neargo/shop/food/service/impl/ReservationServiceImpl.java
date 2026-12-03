@@ -346,13 +346,15 @@ public class ReservationServiceImpl implements ReservationService {
         var row = transaction(() -> find(entity, store, number, false));
         if (row.getCheckNo() != null) return transaction(() -> detail(find(entity, store, number, false)));
         String pay = payPolicy(entity, store, now());
+        // 帐单号按开台人 + 订位号派生：沿用标到店的人（换店员续开时也命中同一张帐单，回收也按它找）。
+        String opener = row.getUpdatedBy() == null ? actor : row.getUpdatedBy();
         final CheckVO check;
         try {
             var opened =
                     checks.openReservedCheck(
                             entity,
                             store,
-                            actor,
+                            opener,
                             new OpenCheckReq(
                                     tableNos(row),
                                     row.getPartySize(),
@@ -395,6 +397,72 @@ public class ReservationServiceImpl implements ReservationService {
                     } else if (!check.checkNo().equals(current.getCheckNo())) conflict();
                     return detail(current);
                 });
+    }
+
+    private final java.util.concurrent.atomic.AtomicReference<String> arrivalCursor =
+            new java.util.concurrent.atomic.AtomicReference<>("");
+
+    /**
+     * 到店回收：已标到店、超过 {@code grace} 仍没挂帐单的订位（第 ② 步开台后进程中断、无人重试）。
+     * 按标到店的人派生的帐单号去找：帐单在就挂上，不在就退回 CONFIRMED（占台由开台补偿结束）。
+     * 按订位号游标逐页扫，返回处理的订位数。
+     */
+    public int recoverArrivals(Duration grace, int limit) {
+        var cutoff = now().minus(grace);
+        var page =
+                reservations.selectList(
+                        Wrappers.<FnbReservation>lambdaQuery()
+                                .eq(FnbReservation::getStatus, "ARRIVED")
+                                .isNull(FnbReservation::getCheckNo)
+                                .lt(FnbReservation::getUpdatedAt, cutoff)
+                                .gt(FnbReservation::getReservationNo, arrivalCursor.get())
+                                .orderByAsc(FnbReservation::getReservationNo)
+                                .last("LIMIT " + limit));
+        arrivalCursor.set(page.size() < limit ? "" : page.getLast().getReservationNo());
+        int handled = 0;
+        for (var pending : page) {
+            String entity = pending.getEntityNo(), store = pending.getStoreNo();
+            String number = pending.getReservationNo();
+            String opener = pending.getUpdatedBy();
+            if (opener == null) continue;
+            String reserved =
+                    ai.neargo.shop.food.service.support.CommandBusinessKey.derive(
+                            "FCHK", "OPEN_RESERVED_CHECK", entity, store, opener, "RSV-" + number);
+            final boolean exists;
+            try {
+                exists = present(entity, store, reserved);
+            } catch (BizException unknown) {
+                continue;
+            }
+            var done =
+                    transaction(
+                            () -> {
+                                var row = find(entity, store, number, true);
+                                if (!"ARRIVED".equals(row.getStatus())
+                                        || row.getCheckNo() != null
+                                        || !pending.getVersion().equals(row.getVersion())) return null;
+                                if (exists) row.setCheckNo(reserved);
+                                else row.setStatus("CONFIRMED");
+                                update(row, "SYSTEM");
+                                return row;
+                            });
+            if (done == null) continue;
+            if (exists)
+                tradeTx.executeWithoutResult(
+                        status -> audit(done, "SYSTEM", "RESERVATION_ARRIVE", "RECOVERED", "recover:" + number));
+            handled++;
+        }
+        return handled;
+    }
+
+    /** 帐单不存在返回 false；其它失败（结果不明）原样抛出，本轮跳过。 */
+    private boolean present(String entity, String store, String checkNo) {
+        try {
+            return checks.getCheck(entity, store, checkNo) != null;
+        } catch (BizException missing) {
+            if (missing.errorCode() == ErrorCode.NOT_FOUND) return false;
+            throw missing;
+        }
     }
 
     private String payPolicy(String entity, String store, LocalDateTime at) {

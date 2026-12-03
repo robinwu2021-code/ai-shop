@@ -334,6 +334,16 @@ P1 的行业库表数随之增加（这几张在设计 DDL 里没有，`V2` 按�
   - 只读查询改用行业事务管理器。
 - 测试：`ReservationLifecycleTest` 新增 3 条（预点单清理在交易事务、订位写在行业事务；未到重试补做交易侧；到店第 ③ 步的状态）。审查记录见 [餐饮-代码审查与修复方案-2026-12-03](餐饮-代码审查与修复方案-2026-12-03.md) B 组。
 
+### 已完成：补做扫描分页与到店回收（2026-12-03，审查方案 C 组）
+
+- 原状：`recoverClosings`、`recoverOpenings` 两条扫描全库 `ORDER BY check_no LIMIT ?`、无游标，在用桌超过一页时永远拿同一批正常帐单，孤儿轮不到；`recoverOpenings` 只看一天内。订位已标到店、开台后进程中断且无人重试的，一直停在「已到店、无帐单」。
+- 现在：
+  - `FoodIndustryOperationsMapper.activeOccupancyChecks`、`activeOccupanciesStartedBefore` 带 `check_no > ?` 游标；`CheckServiceImpl` 持两个内存游标，读满一页前进、读不满归零（重启从头扫）。开台补偿扫描不再设时间下限。
+  - `ReservationServiceImpl.recoverArrivals(grace, limit)`：`ARRIVED`、`check_no` 为空、超过宽限期的订位，按标到店的人派生预留帐单号；帐单在就挂上（交易侧记 `RESERVATION_ARRIVE`），不在就退回 CONFIRMED。由 `FoodMaintenanceServiceImpl` 的 `TABLE_RECOVERY` 调用，宽限期同开台补偿（5 分钟）。
+  - 到店第 ② 步开台的人改为「标到店的人」，换店员续开命中同一张帐单。
+- 测试：`CheckServiceTest` 新增 2 条（关台扫描翻过正常帐单、开台扫描找到两天前的孤儿）；`ReservationLifecycleTest` 新增 2 条（换人续开同一张帐单、到店回收挂帐单或退回）。
+- 未做：RESERVED 容量回收、人数与座位和不一致，见审查方案 3.3。
+
 ### 已完成：开台改为先占桌、后建账单、失败补偿（2026-11-27，修订二第 ② 步，散客与拼桌）
 
 - `CheckServiceImpl#openWithCompensation`：账单号与操作号由请求键派生（`CommandBusinessKey`）；业务域在行业事务里锁桌、分配座位、写占台、更新翻台（拼桌时写操作记录），重放时占台已在就跳过；

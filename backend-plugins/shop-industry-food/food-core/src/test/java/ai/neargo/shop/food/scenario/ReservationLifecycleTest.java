@@ -224,4 +224,41 @@ class ReservationLifecycleTest {
         code(() -> split.arrive("E","S","staff",row.getReservationNo(),
                 new ArriveReq(row.getVersion(),List.of(new TableVersionReq("T",3L))),"arrive"),ErrorCode.CONFLICT);
     }
+
+    @Test void arrivalResumedByAnotherStaffOpensTheSameCheckAsTheFirstAttempt() {
+        split.create("E","S","staff",request(),"create-key"); var row=saved.get();
+        var at=LocalDateTime.ofInstant(Instant.now().truncatedTo(ChronoUnit.MILLIS),ZoneOffset.UTC);
+        row.setStartAt(at.minusMinutes(10)); row.setEndAt(at.plusMinutes(30));
+        // 上一次：店员 A 已标到店，开台结果不明（未挂帐单）。店员 B 用当前版本接着开台。
+        row.setStatus("ARRIVED"); row.setUpdatedBy("staffA");
+        when(policies.getPolicy(eq("E"),eq("S"),any()))
+                .thenReturn(new StoreOperationPolicyResultVO("POL","UTC",0,"POSTPAY",List.of(),0));
+        when(checks.openReservedCheck(eq("E"),eq("S"),anyString(),any(),anyString(),any()))
+                .thenReturn(new CheckResultVO(new CheckVO("CHECK","S",at.toLocalDate(),"OPEN","POSTPAY",2,List.of("T"),0)));
+        split.arrive("E","S","staffB",row.getReservationNo(),
+                new ArriveReq(row.getVersion(),List.of(new TableVersionReq("T",3L))),"arrive-b");
+        // 帐单号按开台人派生：必须沿用标到店的人，否则会另开一张、原帐单成了孤儿。
+        verify(checks).openReservedCheck(eq("E"),eq("S"),eq("staffA"),any(),eq("RSV-"+row.getReservationNo()),any());
+    }
+
+    @Test void arrivalRecoveryAttachesTheReservedCheckOrRevertsToConfirmed() {
+        split.create("E","S","staff",request(),"create-key"); var row=saved.get();
+        row.setStatus("ARRIVED"); row.setUpdatedBy("staff");
+        row.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10));
+        String reserved=ai.neargo.shop.food.service.support.CommandBusinessKey.derive(
+                "FCHK","OPEN_RESERVED_CHECK","E","S","staff","RSV-"+row.getReservationNo());
+        when(checks.getCheck("E","S",reserved)).thenReturn(new ai.neargo.shop.food.dto.CheckDetailVO(
+                new CheckVO(reserved,"S",row.getStartAt().toLocalDate(),"OPEN","POSTPAY",2,List.of("T"),0),List.of(),List.of()));
+        assertThat(split.recoverArrivals(java.time.Duration.ofMinutes(5),10)).isEqualTo(1);
+        assertThat(row.getCheckNo()).isEqualTo(reserved);
+        assertThat(row.getStatus()).isEqualTo("ARRIVED");
+
+        // 开台没成（帐单不存在）：退回 CONFIRMED，店员可重新办到店。
+        row.setCheckNo(null); row.setUpdatedBy("staff");
+        row.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10));
+        when(checks.getCheck("E","S",reserved)).thenThrow(BizException.of(ErrorCode.NOT_FOUND));
+        assertThat(split.recoverArrivals(java.time.Duration.ofMinutes(5),10)).isEqualTo(1);
+        assertThat(row.getStatus()).isEqualTo("CONFIRMED");
+        assertThat(row.getCheckNo()).isNull();
+    }
 }

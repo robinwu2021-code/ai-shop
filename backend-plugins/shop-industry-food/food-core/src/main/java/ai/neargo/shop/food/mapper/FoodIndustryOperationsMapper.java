@@ -726,27 +726,32 @@ public class FoodIndustryOperationsMapper {
                         no));
     }
 
-    /** 开台时间落在窗口内、仍未结束的占台（按账单号去重，带门店）：开台补偿扫描用。 */
-    public List<FoodBusinessOperationRow> activeOccupanciesStartedBetween(
-            LocalDateTime since, LocalDateTime until, int limit) {
+    /**
+     * 开台早于 {@code until}、仍未结束的占台（按账单号去重，带门店）：开台补偿扫描用。
+     * 按账单号游标翻页（{@code after} 之后），不设开台时间下限：在用占台受桌台数限制。
+     */
+    public List<FoodBusinessOperationRow> activeOccupanciesStartedBefore(
+            LocalDateTime until, String after, int limit) {
         return rows(
                 db.queryForList(
                         "SELECT DISTINCT o.entity_no,t.store_no,o.check_no FROM fnb_table_occupancy o"
                             + " JOIN fnb_table t ON t.entity_no=o.entity_no AND t.table_no=o.table_no"
-                            + " WHERE o.ended_at IS NULL AND o.deleted=0 AND o.started_at>=? AND"
-                            + " o.started_at<? ORDER BY o.check_no LIMIT ?",
-                        since,
+                            + " WHERE o.ended_at IS NULL AND o.deleted=0 AND o.started_at<? AND"
+                            + " o.check_no>? ORDER BY o.check_no LIMIT ?",
                         until,
+                        after,
                         limit));
     }
 
-    /** 仍有在用占台的账单（带门店）：清台补做扫描用；在用占台的数量受桌台数限制。 */
-    public List<FoodBusinessOperationRow> activeOccupancyChecks(int limit) {
+    /** 仍有在用占台的账单（带门店）：清台补做扫描用，按账单号游标翻页（{@code after} 之后）。 */
+    public List<FoodBusinessOperationRow> activeOccupancyChecks(String after, int limit) {
         return rows(
                 db.queryForList(
                         "SELECT DISTINCT o.entity_no,t.store_no,o.check_no FROM fnb_table_occupancy o"
                             + " JOIN fnb_table t ON t.entity_no=o.entity_no AND t.table_no=o.table_no"
-                            + " WHERE o.ended_at IS NULL AND o.deleted=0 ORDER BY o.check_no LIMIT ?",
+                            + " WHERE o.ended_at IS NULL AND o.deleted=0 AND o.check_no>?"
+                            + " ORDER BY o.check_no LIMIT ?",
+                        after,
                         limit));
     }
 

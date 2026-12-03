@@ -35,6 +35,7 @@ import ai.neargo.shop.food.entity.FnbSeat;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.entity.FnbTableOperation;
+import ai.neargo.shop.food.entity.FoodBusinessOperationRow;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
@@ -492,13 +493,28 @@ public class CheckServiceImpl implements CheckService {
                 });
     }
 
+    /** 两个补做扫描各自的账单号游标：一页满了下一轮从页尾接着扫，不满就回到开头。各实例各扫各的，处理是幂等的。 */
+    private final java.util.concurrent.atomic.AtomicReference<String> closingCursor =
+            new java.util.concurrent.atomic.AtomicReference<>("");
+    private final java.util.concurrent.atomic.AtomicReference<String> openingCursor =
+            new java.util.concurrent.atomic.AtomicReference<>("");
+
+    private static void advance(
+            java.util.concurrent.atomic.AtomicReference<String> cursor,
+            List<FoodBusinessOperationRow> page,
+            int limit) {
+        cursor.set(page.size() < limit ? "" : page.getLast().text("check_no"));
+    }
+
     /**
      * 清台补做的扫描（订单域为准）：账单已作废、结账或放台（状态或服务状态不再是 OPEN），占台却还在的，结束占台并更新翻台。
      * 返回处理的账单数。
      */
     public int recoverClosings(int limit) {
         int ended = 0;
-        for (var row : industry.activeOccupancyChecks(limit)) {
+        var page = industry.activeOccupancyChecks(closingCursor.get(), limit);
+        advance(closingCursor, page, limit);
+        for (var row : page) {
             String entity = row.text("entity_no"), store = row.text("store_no"), number = row.text("check_no");
             var check = checks.selectOne(
                     Wrappers.<FnbCheck>lambdaQuery()
@@ -526,10 +542,11 @@ public class CheckServiceImpl implements CheckService {
     public int recoverOpenings(java.time.Duration olderThan, int limit) {
         var now = Instant.now();
         var cutoff = LocalDateTime.ofInstant(now.minus(olderThan), ZoneOffset.UTC);
-        // 只看一天内开的：漏建账单发生在开台那几秒，正常在用的占台一天内数量有限（桌台数）。
-        var since = LocalDateTime.ofInstant(now.minus(java.time.Duration.ofDays(1)), ZoneOffset.UTC);
+        // 不设开台时间下限（任务停过也要补上）；在用占台受桌台数限制，按账单号游标逐页扫完一圈。
         int ended = 0;
-        for (var row : industry.activeOccupanciesStartedBetween(since, cutoff, limit)) {
+        var page = industry.activeOccupanciesStartedBefore(cutoff, openingCursor.get(), limit);
+        advance(openingCursor, page, limit);
+        for (var row : page) {
             String entity = row.text("entity_no"), store = row.text("store_no"), check = row.text("check_no");
             if (checks.selectCount(
                             Wrappers.<FnbCheck>lambdaQuery()
