@@ -437,8 +437,9 @@ class BizOfflineRecordFlowTest {
         assertThat(OffsetDateTime.parse(c.get("toReceivedAt").asString()).toInstant())
                 .isEqualTo(OffsetDateTime.parse(newAt).toInstant());
         assertThat(c.get("by").asString()).isNotEqualTo(r.get("history").get(0).get("by").asString());
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_offline_record_event WHERE record_no=?",
-                Long.class, no)).isEqualTo(2);
+        // 线下收款的留痕在设计表 ord_payment.offline_history（创建 + 更正两条）
+        assertThat(json.readTree(jdbc.queryForObject(
+                "SELECT offline_history FROM ord_payment WHERE record_no=?", String.class, no)).size()).isEqualTo(2);
     }
 
     @Test
@@ -477,8 +478,8 @@ class BizOfflineRecordFlowTest {
         JsonNode v = r.get("history").get(1);
         assertThat(v.get("action").asString()).isEqualTo("VOID");
         assertThat(v.get("reason").asString()).isEqualTo("重复记了");
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_offline_record WHERE record_no=? AND deleted=0",
-                String.class, no)).isEqualTo("VOIDED");
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_payment WHERE record_no=? AND deleted=0",
+                String.class, no)).isEqualTo("CANCELLED");
         assertThat(code(record(s.manager(), s, null, no, "void", "{\"expectedVersion\":2}"))).isEqualTo(10400);
     }
 
@@ -511,7 +512,7 @@ class BizOfflineRecordFlowTest {
                 .isEqualTo(10409);
         assertThat(code(record(s.manager(), s, null, no, "void", "{\"reason\":\"后到\",\"expectedVersion\":1}")))
                 .isEqualTo(10409);
-        assertThat(jdbc.queryForObject("SELECT amount_minor FROM ord_offline_record WHERE record_no=?", Long.class, no))
+        assertThat(jdbc.queryForObject("SELECT amount_minor FROM ord_payment WHERE record_no=?", Long.class, no))
                 .isEqualTo(45000);
     }
 
@@ -538,7 +539,7 @@ class BizOfflineRecordFlowTest {
         Shop s = shop();
         String no = data(record(s.owner(), s, key(), body(48000, "TWD", "CASH", null, null, null)))
                 .get("recordNo").asString();
-        jdbc.update("UPDATE ord_offline_record SET created_at=? WHERE record_no=?",
+        jdbc.update("UPDATE ord_payment SET created_at=? WHERE record_no=?",
                 Timestamp.from(Instant.now().minus(40, ChronoUnit.DAYS)), no);
         assertThat(code(record(s.owner(), s, null, no, "void", "{\"reason\":\"太久\",\"expectedVersion\":1}")))
                 .isEqualTo(10409);
@@ -575,7 +576,7 @@ class BizOfflineRecordFlowTest {
     void twd_store_records_480_dollars_as_48000_minor() throws Exception {
         Shop s = shop();
         JsonNode r = data(record(s.owner(), s, key(), body(48000, "TWD", "CASH", null, null, null)));
-        assertThat(jdbc.queryForObject("SELECT amount_minor FROM ord_offline_record WHERE record_no=?", Long.class,
+        assertThat(jdbc.queryForObject("SELECT amount_minor FROM ord_payment WHERE record_no=?", Long.class,
                 r.get("recordNo").asString())).isEqualTo(48000);
         assertThat(jdbc.queryForObject("SELECT currency_scale FROM sys_market WHERE market='TW'", Integer.class))
                 .isEqualTo(2);
@@ -658,7 +659,7 @@ class BizOfflineRecordFlowTest {
     }
 
     private long count(Shop s) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM ord_offline_record WHERE store_no=?", Long.class,
+        return jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE source='OFFLINE' AND store_no=?", Long.class,
                 s.storeNo());
     }
 

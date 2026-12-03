@@ -7,8 +7,10 @@ columns are nullable unless the design gives a default.
 
     python3 backend/scripts/gen-trade-design-test-overlay.py   # then replace the section in schema-test-extra.sql
     python3 backend/scripts/gen-mysql-test-schema.py            # regenerate schema-mysql-test.sql
+    python3 backend/scripts/gen-trade-design-test-overlay.py --check   # exit 1 when the section is stale
 """
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,4 +71,21 @@ for table in ['ord_order', 'ord_sub_order', 'ord_item', 'ord_price_quote', 'ord_
 # the legacy chain made these NOT NULL; the design leaves them out of the quote row
 lines.append('ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL;')
 lines.append('ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL;')
-print('\n'.join(lines))
+if '--check' not in sys.argv:
+    print('\n'.join(lines))
+    sys.exit(0)
+
+# --check: the section in schema-test-extra.sql must equal what the design DDL gives today.
+extra = (ROOT / 'backend/shop-app/src/test/resources/schema-test-extra.sql').read_text(encoding='utf-8').split('\n')
+start = next((i for i, l in enumerate(extra) if l == lines[1]), None)
+end = next((i for i, l in enumerate(extra) if l == lines[-1]), None)
+want = [l for l in '\n'.join(lines).split('\n') if l and not l.startswith('--')]
+have = [] if start is None or end is None else [l for l in extra[start:end + 1] if l and not l.startswith('--')]
+if have != want:
+    print('schema-test-extra.sql 的交易设计表段落与 05-n_trade.sql 不一致，按脚本头部说明重新生成：')
+    for l in [l for l in want if l not in have]:
+        print('  缺 ' + l)
+    for l in [l for l in have if l not in want]:
+        print('  多 ' + l)
+    sys.exit(1)
+print('✓ 交易设计表段落与 05-n_trade.sql 一致（%d 条）' % len(want))
