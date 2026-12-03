@@ -77,7 +77,7 @@ $MYSQL < $KIT/n-base-four-domains/08-hq-dispatch.sql     # hq dispatch ready
 
 ## 5 切换与启动（会话执行）
 
-1. 166 配置：主库 / 具名数据源 URL 改 `n_base`；`platform` 与 `common` 绑同一数据源；`shop.booking.rsv-read.platform-schema=n_base`；商城 mall / foundation 指 `n_base`；near-pay 的 `n_common` 数据源改 `n_base`。改前留旧文件副本。
+1. 166 配置：主库 / 具名数据源 URL 改 `n_base`；`platform` 与 `common` 绑同一数据源；~~`shop.booking.rsv-read.platform-schema=n_base`~~（v2 自 `5e40b5aee` 起预约经平台接口读主体 / 门店 / 任职，此键不再生效，可不配；`rsv-read.trade-schema` 仍按 81 配）；商城 mall / foundation 指 `n_base`；near-pay 的 `n_common` 数据源改 `n_base`。改前留旧文件副本。
    同时加这几个开关（81 已在用，12-03 起逐个验证过；不配就会按旧表名读写，n_base 上走到就报缺表）：
 
    | 配置键（env 写法） | 值 | 不配的后果 | 来源 |

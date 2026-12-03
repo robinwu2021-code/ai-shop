@@ -35,7 +35,7 @@
 3. 停名单上所有应用的写入与投递；确认 `n_common.sys_outbox_delivery` 没有未到期的租约。
 4. 备份 `n_platform`、`n_common`（结构 + 数据，存 SHA-256）。
 5. `mysql … < 02-move.sql`，看到 `moved | 97`。
-6. 改配置（TDD §2 契约变更）：主库 / 具名数据源 URL 改 `n_base`，`platform` 与 `common` 绑同一个数据源名，`shop.booking.rsv-read.platform-schema=n_base`，商城 mall / foundation 指 `n_base`。启动。
+6. 改配置（TDD §2 契约变更）：主库 / 具名数据源 URL 改 `n_base`，`platform` 与 `common` 绑同一个数据源名，~~`shop.booking.rsv-read.platform-schema=n_base`~~（`5e40b5aee` 起不再生效，可不配），商城 mall / foundation 指 `n_base`。启动。
 7. 冒烟：运营登录与菜单；商户建店选业态（读 `sys_dict_item`）；预约列表（读表改写到 `n_base`）；触发一条跨库事件并看到投递；`SELECT db, COUNT(*) FROM information_schema.processlist WHERE db IN ('n_platform','n_common') GROUP BY db` 为空。
 8. 应用账号对两个原库改为只读，30 天后收回（TDD Q2）。
 
