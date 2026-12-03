@@ -334,6 +334,11 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 - 取舍：站内信在主库、触达明细在会员营销库，两边不共事务。`send` 先发站内信再写明细，写明细失败时站内信已发出而无触达记录（频次闸看不到）；预约任务 `deliverNext` 同理，失败后下一轮可能重发。窗口仅为写库异常，不另建补偿，已知。
 - 测试：`MemberMapperRoutingTest` 触达三个 Mapper 归会员营销句柄；`MemberSeparateDatabaseTest` 新增触达发送只落会员营销库；触达流程、效果、架构回归通过（ReachEffect 9、MemberReachFlow 11、Architecture 27）。
 
+**C 阶段验证记录（2026-12-03，本机测试专用 MySQL 9.7 双库）。**
+- 测试：`MemberMarketingMysqlDualDatabaseTest`（`SHOP_TEST_DB=mysql`，会员营销句柄绑到测试自建的第二个 MySQL 库；H2 下跳过）5 项全过：名额与订单不同事务；订单回滚后名额退回、台账 RELEASED；订单提交后台账 COMMITTED；**30 个并发抢 5 个名额，恰好 5 个成功，已用与预算（500）不超、台账 COMMITTED 5 行**；会员、触达任务与日志只落会员营销库，主库为 0。
+- 未覆盖：活动版本发布、报名、拼团在 MySQL 双库上的路径；81 现网核对（C4，缺表由商品订单域补）。
+- 环境：测试专用 MySQL 的内存盘被 263 个残留 `shopt_` 库占满（建表报 SDI 错误）。`reset` 只删库不收缩系统表空间，必须 `down` 再 `up` 重建容器。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |
