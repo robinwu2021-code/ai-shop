@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Advisory reads include every unreleased hold; expiration never silently manufactures free capacity. */
 @Component
 public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
+    private final ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin platform;
     private final ResourceOccupationGuard occupations;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceBucketMapper buckets;
@@ -41,7 +42,9 @@ public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceBucketMapper buckets, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldUnitMapper units,
             ResourceFactsPort facts, ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingOwnerMapper owners,
             ai.neargo.shop.merchant.booking.mapper.BookingMappers.BookingHoldMapper holds, ResourceBookingPort booking,
-            MerchantMappers.MchStoreMapper stores, ObjectProvider<RsvResourceCapacityRead> canonical) {
+            MerchantMappers.MchStoreMapper stores, ObjectProvider<RsvResourceCapacityRead> canonical,
+            ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin platform) {
+        this.platform = platform;
         this.occupations = occupations;
         this.resources = resources;
         this.buckets = buckets;
@@ -58,9 +61,9 @@ public class ResourceCandidatesPortImpl implements ResourceCandidatesPort {
         outside();
         var s = query.scope();
         var ids = DataScopeContext.executeWithoutScope(() -> BookingReadTables.read(() ->
-                resources.selectCandidateIds(s.tenantNo(),
-                        s.entityNo(), s.storeNo(), LocalDateTime.ofInstant(query.at(), ZoneOffset.UTC),
-                        query.publicOnly(), query.limit())));
+                platform.candidateIds(s.tenantNo(), s.entityNo(), s.storeNo(),
+                        resources.selectCandidateRows(s.tenantNo(), s.entityNo(), s.storeNo()),
+                        LocalDateTime.ofInstant(query.at(), ZoneOffset.UTC), query.publicOnly(), query.limit())));
         return ids.isEmpty() ? List.of() : facts.getBatch(new ResourceFactsPort.Query(s.tenantNo(), s.entityNo(),
                 s.storeNo(), new HashSet<>(ids), query.at()));
     }

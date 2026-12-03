@@ -6,8 +6,7 @@ import ai.neargo.shop.merchant.dto.ResourceBookingAllocationRow;
 import ai.neargo.shop.merchant.dto.ResourceBookingCounterRow;
 import ai.neargo.shop.merchant.dto.ResourceCommandFactRow;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
-import ai.neargo.shop.merchant.dto.ResourceFactRow;
-import ai.neargo.shop.merchant.dto.ScheduleRuleFactRow;
+import ai.neargo.shop.merchant.dto.ScheduleRuleResourceRow;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -567,15 +566,12 @@ public final class BookingMappers {
                 @Param("skuNo") String skuNo, @Param("startAt") LocalDateTime startAt,
                 @Param("endAt") LocalDateTime endAt);
 
-        /** Resolve child references through the master identity under the same owner snapshot. */
+        /** Callers pass personnel already filtered to ACTIVE personnel with effective employment (platform side). */
         @Select("""
                 <script>
-                SELECT p.personnel_no, k.skill_no, k.store_no, k.goods_no, k.sku_no, k.level_code,
+                SELECT k.personnel_no, k.skill_no, k.store_no, k.goods_no, k.sku_no, k.level_code,
                 k.valid_from, k.valid_to FROM mch_personnel_skill k
-                JOIN mch_personnel p ON p.tenant_no=k.tenant_no AND p.entity_no=k.entity_no
-                AND p.personnel_no=k.personnel_no
                 WHERE k.tenant_no=#{tenantNo} AND k.entity_no=#{entityNo} AND k.deleted=0 AND k.status='VERIFIED'
-                AND p.deleted=0 AND p.status='ACTIVE'
                 AND (k.store_no IS NULL OR k.store_no=#{storeNo})
                 AND k.valid_from &lt;= #{at} AND (k.valid_to IS NULL OR k.valid_to>#{at})
                 AND k.personnel_no IN
@@ -638,102 +634,68 @@ public final class BookingMappers {
         MchResource lockScopedResource(@Param("scope") ResourceCommandScopeRow scope,
                 @Param("resourceNo") String resourceNo);
 
-        /** Keep joined employment rows to reject overlaps rather than DISTINCT away inconsistent staffing. */
+        /** Active resources by ID; platform owner/employment conditions are applied by RsvPlatformJoin. */
         @Select("""
                 <script>
-                SELECT r.resource_no,
-                CASE WHEN r.resource_type='STAFF' THEN 'STAFF' WHEN r.resource_type='ROOM' THEN 'ROOM'
-                WHEN r.resource_type='SEAT' THEN 'SEAT' WHEN r.resource_type='DEVICE' THEN 'DEVICE'
-                ELSE r.resource_type END AS resource_type,
-                CASE WHEN r.resource_type='STAFF' THEN NULL ELSE s.store_no END AS store_no,
-                p.personnel_no, r.name, r.capacity, (r.open_occupation_no IS NOT NULL) AS open_occupied,
-                e.tenant_no,e.entity_no,s.store_no AS source_store_no
-                FROM mch_resource r
-                JOIN mch_entity e ON e.tenant_no=r.tenant_no AND e.entity_no=r.entity_no
-                JOIN mch_store s ON s.tenant_no=r.tenant_no AND s.entity_no=r.entity_no AND s.store_no=#{storeNo}
-                LEFT JOIN mch_personnel p ON r.resource_type='STAFF' AND p.tenant_no=r.tenant_no
-                AND p.entity_no=r.entity_no AND p.personnel_no=r.personnel_no AND p.deleted=0 AND p.status='ACTIVE'
-                LEFT JOIN mch_personnel_store a ON r.resource_type='STAFF' AND a.tenant_no=p.tenant_no
-                AND a.entity_no=p.entity_no AND a.personnel_no=p.personnel_no AND a.store_no=s.store_no
-                AND a.deleted=0 AND a.status='ACTIVE' AND a.valid_from &lt;= #{at}
-                AND (a.valid_to IS NULL OR a.valid_to>#{at})
-                WHERE r.tenant_no=#{tenantNo} AND r.entity_no=#{entityNo} AND r.deleted=0 AND r.status='ACTIVE'
-                AND e.deleted=0 AND e.status='ACTIVE' AND e.archived_at IS NULL AND s.deleted=0 AND s.accepting_orders=1
-                AND ((r.resource_type='STAFF' AND a.assignment_no IS NOT NULL)
-                OR (r.resource_type IN ('ROOM','SEAT','DEVICE') AND r.store_no=s.store_no))
-                AND r.resource_no IN
+                SELECT * FROM mch_resource
+                WHERE tenant_no=#{tenantNo} AND entity_no=#{entityNo} AND deleted=0 AND status='ACTIVE'
+                AND resource_type IN ('STAFF','ROOM','SEAT','DEVICE')
+                AND resource_no IN
                 <foreach collection="resourceNos" item="resource" open="(" separator="," close=")">
                 #{resource}</foreach>
-                ORDER BY r.resource_no, a.assignment_no LIMIT 201
+                ORDER BY resource_no LIMIT 201
                 </script>
                 """)
-        List<ResourceFactRow> selectEffectiveFacts(@Param("tenantNo") String tenantNo,
-                @Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
-                @Param("resourceNos") Set<String> resourceNos, @Param("at") LocalDateTime at);
-        /** Owner-scoped enumeration; public staff visibility is filtered before any reference leaves the owner. */
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<MchResource> selectActiveByNos(@Param("tenantNo") String tenantNo, @Param("entityNo") String entityNo,
+                @Param("resourceNos") Set<String> resourceNos);
+
+        /** Owner-scoped enumeration of staff and this store's physical resources; RsvPlatformJoin filters staff. */
         @Select("""
-                SELECT r.resource_no FROM mch_resource r
-                JOIN mch_entity e ON e.tenant_no=r.tenant_no AND e.entity_no=r.entity_no
-                JOIN mch_store s ON s.tenant_no=r.tenant_no AND s.entity_no=r.entity_no AND s.store_no=#{store}
-                WHERE r.tenant_no=#{tenant} AND r.entity_no=#{entity} AND r.deleted=0 AND r.status='ACTIVE'
-                  AND e.deleted=0 AND e.status='ACTIVE' AND e.archived_at IS NULL
-                  AND s.deleted=0 AND s.accepting_orders=1
-                  AND ((r.resource_type IN ('ROOM','SEAT','DEVICE') AND r.store_no=s.store_no)
-                    OR (r.resource_type='STAFF' AND EXISTS (SELECT 1 FROM mch_personnel p
-                      JOIN mch_personnel_store a ON a.tenant_no=p.tenant_no AND a.entity_no=p.entity_no
-                        AND a.personnel_no=p.personnel_no
-                      WHERE p.tenant_no=r.tenant_no AND p.entity_no=r.entity_no AND p.personnel_no=r.personnel_no
-                        AND p.deleted=0 AND p.status='ACTIVE' AND a.deleted=0 AND a.status='ACTIVE'
-                        AND a.store_no=s.store_no AND a.valid_from<=#{at}
-                        AND (a.valid_to IS NULL OR a.valid_to>#{at})
-                        AND (#{publicOnly}=FALSE OR a.public_visible=1))))
-                ORDER BY r.resource_no LIMIT #{limit}
+                SELECT * FROM mch_resource
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND deleted=0 AND status='ACTIVE'
+                  AND (resource_type='STAFF' OR (resource_type IN ('ROOM','SEAT','DEVICE') AND store_no=#{store}))
+                ORDER BY resource_no LIMIT 5001
                 """)
-        List<String> selectCandidateIds(@Param("tenant") String tenant, @Param("entity") String entity,
-                @Param("store") String store, @Param("at") LocalDateTime at,
-                @Param("publicOnly") boolean publicOnly, @Param("limit") int limit);
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<MchResource> selectCandidateRows(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store);
+
+        /** Staff personnel of the owner, for the store-assignment filter of the resource list. */
+        @Select("""
+                SELECT personnel_no FROM mch_resource
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND deleted=0 AND resource_type='STAFF'
+                  AND personnel_no IS NOT NULL
+                ORDER BY personnel_no LIMIT 5001
+                """)
+        List<String> selectStaffPersonnel(@Param("tenant") String tenant, @Param("entity") String entity);
 
     }
 
     /** Weekly rules retain all related store assignments for explicit shared-resource conflict checks. */
     public interface ScheduleRuleMapper extends TradeTableMapper<MchScheduleRule> {
-        /** One scoped snapshot; conservative dates precede exact time-zone expansion and employment clipping. */
+        /** Active weekly rules with their active resources; RsvPlatformJoin applies owner and employment clipping. */
         @Select("""
                 <script>
-                SELECT w.rule_no, r.resource_no, s.store_no, q.store_no AS requested_store_no, w.timezone,
-                w.weekday_mask, w.start_minute, w.end_minute, w.end_day_offset, w.valid_from, w.valid_to,
-                (r.resource_type='STAFF') AS staff, a.assignment_no,
-                a.valid_from AS employment_from, a.valid_to AS employment_to
+                SELECT w.rule_no, r.resource_no, w.store_no AS rule_store_no, r.resource_type,
+                r.store_no AS resource_store_no, r.personnel_no, w.timezone, w.weekday_mask, w.start_minute,
+                w.end_minute, w.end_day_offset, w.valid_from, w.valid_to
                 FROM mch_schedule_rule w
                 JOIN mch_resource r ON r.tenant_no=w.tenant_no AND r.entity_no=w.entity_no
                 AND r.resource_no=w.resource_no
-                JOIN mch_entity e ON e.tenant_no=r.tenant_no AND e.entity_no=r.entity_no
-                JOIN mch_store s ON s.tenant_no=w.tenant_no AND s.entity_no=w.entity_no AND s.store_no=w.store_no
-                JOIN mch_store q ON q.tenant_no=r.tenant_no AND q.entity_no=r.entity_no AND q.store_no=#{storeNo}
-                LEFT JOIN mch_personnel p ON r.resource_type='STAFF' AND p.tenant_no=r.tenant_no
-                AND p.entity_no=r.entity_no AND p.personnel_no=r.personnel_no AND p.deleted=0 AND p.status='ACTIVE'
-                LEFT JOIN mch_personnel_store a ON r.resource_type='STAFF' AND a.tenant_no=p.tenant_no
-                AND a.entity_no=p.entity_no AND a.personnel_no=p.personnel_no AND a.store_no=s.store_no
-                AND a.deleted=0 AND a.status='ACTIVE' AND a.valid_from &lt; #{until}
-                AND (a.valid_to IS NULL OR a.valid_to>#{from})
                 WHERE w.tenant_no=#{tenantNo} AND w.entity_no=#{entityNo} AND w.deleted=0 AND w.status='ACTIVE'
-                AND r.deleted=0 AND r.status='ACTIVE' AND e.deleted=0 AND e.status='ACTIVE' AND e.archived_at IS NULL
-                AND s.deleted=0 AND s.accepting_orders=1 AND q.deleted=0 AND q.status='ACTIVE'
-                AND ((r.resource_type='STAFF' AND a.assignment_no IS NOT NULL)
-                OR (r.resource_type IN ('ROOM','SEAT','DEVICE') AND r.store_no=s.store_no AND s.store_no=q.store_no))
+                AND r.deleted=0 AND r.status='ACTIVE' AND r.resource_type IN ('STAFF','ROOM','SEAT','DEVICE')
                 AND w.valid_from &lt;= #{lastAnchor} AND (w.valid_to IS NULL OR w.valid_to>=#{firstAnchor})
                 AND r.resource_no IN
                 <foreach collection="resourceNos" item="resource" open="(" separator="," close=")">
                 #{resource}</foreach>
-                ORDER BY r.resource_no, w.rule_no, a.assignment_no LIMIT 2001
+                ORDER BY r.resource_no, w.rule_no LIMIT 2001
                 </script>
                 """)
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
-        List<ScheduleRuleFactRow> selectWindowRules(@Param("tenantNo") String tenantNo,
-                @Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
-                @Param("resourceNos") Set<String> resourceNos, @Param("from") LocalDateTime from,
-                @Param("until") LocalDateTime until, @Param("firstAnchor") LocalDate firstAnchor,
-                @Param("lastAnchor") LocalDate lastAnchor);
+        List<ScheduleRuleResourceRow> selectWindowRuleRows(@Param("tenantNo") String tenantNo,
+                @Param("entityNo") String entityNo, @Param("resourceNos") Set<String> resourceNos,
+                @Param("firstAnchor") LocalDate firstAnchor, @Param("lastAnchor") LocalDate lastAnchor);
     }
 
     /** Future owner workflows append change evidence; it does not authorize or execute affected booking changes. */

@@ -107,7 +107,8 @@ class ResourceAdmissionPersistenceIT {
     }
 
     private ApplicationContextRunner runner() {
-        return new ApplicationContextRunner().withUserConfiguration(ResourceOccupationFixtureConfiguration.class, PrimaryPersistenceConfiguration.class,
+        return new ApplicationContextRunner().withUserConfiguration(ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin.class,
+                ai.neargo.shop.merchant.port.StaffEmploymentFactsPortImpl.class, ResourceOccupationFixtureConfiguration.class, PrimaryPersistenceConfiguration.class,
                 Mappers.class, required("ai.neargo.shop.merchant.config.PersonnelDataScopeRegistration"),
                 required("ai.neargo.shop.merchant.booking.impl.ResourceCommandServiceImpl"),
                 required("ai.neargo.shop.merchant.booking.impl.ResourceAdmissionServiceImpl"))

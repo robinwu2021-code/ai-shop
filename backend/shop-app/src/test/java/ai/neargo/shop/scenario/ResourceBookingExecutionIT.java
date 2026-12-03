@@ -170,7 +170,8 @@ class ResourceBookingExecutionIT {
 
     private ApplicationContextRunner runner() {
         try {
-            return new ApplicationContextRunner().withUserConfiguration(ResourceOccupationFixtureConfiguration.class, PrimaryPersistenceConfiguration.class,
+            return new ApplicationContextRunner().withUserConfiguration(ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin.class,
+                ai.neargo.shop.merchant.port.StaffEmploymentFactsPortImpl.class, ResourceOccupationFixtureConfiguration.class, PrimaryPersistenceConfiguration.class,
                     Mappers.class, ResourceBookingPortImpl.class, ResourceCandidatesPortImpl.class,
                     ResourceFactsPortImpl.class, Class.forName("ai.neargo.shop.merchant.config.PersonnelDataScopeRegistration"),
                     Class.forName("ai.neargo.shop.merchant.booking.impl.ResourceCommandServiceImpl"),

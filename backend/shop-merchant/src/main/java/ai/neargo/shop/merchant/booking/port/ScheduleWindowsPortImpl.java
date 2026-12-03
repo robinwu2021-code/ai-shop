@@ -1,5 +1,7 @@
 package ai.neargo.shop.merchant.booking.port;
 
+import ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin;
+
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleRuleMapper;
 import ai.neargo.shop.merchant.booking.mapper.BookingReadTables;
@@ -15,9 +17,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class ScheduleWindowsPortImpl implements ScheduleWindowsPort {
     private final ScheduleRuleMapper rules;
+    private final RsvPlatformJoin platform;
 
-    public ScheduleWindowsPortImpl(ScheduleRuleMapper rules) {
+    public ScheduleWindowsPortImpl(ScheduleRuleMapper rules, RsvPlatformJoin platform) {
         this.rules = rules;
+        this.platform = platform;
     }
 
     @Override
@@ -26,9 +30,9 @@ public class ScheduleWindowsPortImpl implements ScheduleWindowsPort {
         return DataScopeContext.executeWithoutScope(() -> BookingReadTables.read(() -> {
             var from = LocalDateTime.ofInstant(query.startAt(), ZoneOffset.UTC);
             var until = LocalDateTime.ofInstant(query.endAt(), ZoneOffset.UTC);
-            var rows = rules.selectWindowRules(query.tenantNo(), query.entityNo(), query.storeNo(),
-                    query.resourceNos(), from, until, from.toLocalDate().minusDays(2),
-                    until.toLocalDate().plusDays(2));
+            var rows = platform.windowRules(query.tenantNo(), query.entityNo(), query.storeNo(),
+                    rules.selectWindowRuleRows(query.tenantNo(), query.entityNo(), query.resourceNos(),
+                            from.toLocalDate().minusDays(2), until.toLocalDate().plusDays(2)), from, until);
             if (rows.size() > 2000) {
                 throw new IllegalStateException("too many schedule employment rows");
             }

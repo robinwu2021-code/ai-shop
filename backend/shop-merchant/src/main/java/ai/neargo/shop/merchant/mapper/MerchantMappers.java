@@ -3,7 +3,9 @@ package ai.neargo.shop.merchant.mapper;
 import ai.neargo.shop.common.config.PlatformSqlMapper;
 import ai.neargo.shop.common.config.PlatformTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
+import ai.neargo.shop.merchant.dto.EmploymentFactRow;
 import ai.neargo.shop.merchant.dto.OperatorAccessRow;
+import ai.neargo.shop.merchant.dto.OwnerStoreFactRow;
 import ai.neargo.shop.merchant.dto.OperatorPersonnelFactRow;
 import ai.neargo.shop.merchant.dto.ResourceCommandFactRow;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
@@ -218,6 +220,23 @@ public final class MerchantMappers {
                 """)
         ResourceCommandScopeRow lockActiveScope(@Param("tenantNo") String tenantNo,
                 @Param("entityNo") String entityNo, @Param("storeNo") String storeNo);
+
+        /** 预约资源的应用层联表用（StaffEmploymentFactsPort）：主体在用标志 + 请求门店里未删的那些。 */
+        @Select("""
+                <script>
+                SELECT (e.status='ACTIVE' AND e.archived_at IS NULL) AS entity_active,
+                s.store_no, s.status, s.accepting_orders
+                FROM mch_entity e
+                LEFT JOIN mch_store s ON s.tenant_no=e.tenant_no AND s.entity_no=e.entity_no AND s.deleted=0
+                AND s.store_no IN
+                <foreach collection="storeNos" item="store" open="(" separator="," close=")">#{store}</foreach>
+                WHERE e.tenant_no=#{tenantNo} AND e.entity_no=#{entityNo} AND e.deleted=0
+                LIMIT 51
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<OwnerStoreFactRow> selectOwnerStores(@Param("tenantNo") String tenantNo,
+                @Param("entityNo") String entityNo, @Param("storeNos") Set<String> storeNos);
     }
 
 
@@ -372,6 +391,30 @@ LIMIT 2
         List<PersonnelAssignmentFactRow> selectEffectiveAssignments(@Param("tenantNo") String tenantNo,
                 @Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
                 @Param("personnelNos") Set<String> personnelNos, @Param("at") LocalDateTime at);
+
+        /** 预约资源的应用层联表用（StaffEmploymentFactsPort）：未删人员的未删任职与区间相交，状态原样带出。 */
+        @Select("""
+                <script>
+                SELECT p.personnel_no, p.status AS personnel_status, a.assignment_no, a.store_no, a.status,
+                a.public_visible, a.valid_from, a.valid_to
+                FROM mch_personnel_store a
+                JOIN mch_personnel p ON p.tenant_no=a.tenant_no AND p.entity_no=a.entity_no
+                AND p.personnel_no=a.personnel_no
+                WHERE a.tenant_no=#{tenantNo} AND a.entity_no=#{entityNo} AND a.deleted=0 AND p.deleted=0
+                <if test="from != null">AND (a.valid_to IS NULL OR a.valid_to &gt; #{from})</if>
+                <if test="until != null">AND a.valid_from &lt; #{until}</if>
+                AND a.store_no IN
+                <foreach collection="storeNos" item="store" open="(" separator="," close=")">#{store}</foreach>
+                AND a.personnel_no IN
+                <foreach collection="personnelNos" item="person" open="(" separator="," close=")">#{person}</foreach>
+                ORDER BY a.personnel_no, a.assignment_no LIMIT 5001
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<EmploymentFactRow> selectEmployments(@Param("tenantNo") String tenantNo,
+                @Param("entityNo") String entityNo, @Param("personnelNos") Set<String> personnelNos,
+                @Param("storeNos") Set<String> storeNos, @Param("from") LocalDateTime from,
+                @Param("until") LocalDateTime until);
     }
 
     /** Batch positions only for the already authorized employment rows in the same snapshot. */

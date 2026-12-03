@@ -1,5 +1,7 @@
 package ai.neargo.shop.merchant.booking.port;
 
+import ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin;
+
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
 import ai.neargo.shop.merchant.booking.policy.ResourceOccupationGuard;
@@ -22,10 +24,12 @@ public class ResourceFactsPortImpl implements ResourceFactsPort {
     private final ResourceMapper resources;
     private final ResourceOccupationGuard occupations;
     private final RsvResourceCapacityRead canonical;
+    private final RsvPlatformJoin platform;
 
     public ResourceFactsPortImpl(ResourceMapper resources, ResourceOccupationGuard occupations,
-            ObjectProvider<RsvResourceCapacityRead> canonical) {
+            ObjectProvider<RsvResourceCapacityRead> canonical, RsvPlatformJoin platform) {
         this.occupations = occupations;
+        this.platform = platform;
         this.resources = resources;
         this.canonical = canonical.getIfAvailable();
     }
@@ -39,8 +43,8 @@ public class ResourceFactsPortImpl implements ResourceFactsPort {
 
     private List<ResourceFact> load(Query query) {
         var at = LocalDateTime.ofInstant(query.at(), ZoneOffset.UTC);
-        var rows = resources.selectEffectiveFacts(query.tenantNo(), query.entityNo(), query.storeNo(),
-                query.resourceNos(), at);
+        var rows = platform.effectiveFacts(query.tenantNo(), query.entityNo(), query.storeNo(),
+                resources.selectActiveByNos(query.tenantNo(), query.entityNo(), query.resourceNos()), at);
         if (rows.size() > 200) {
             throw new IllegalStateException("too many effective resource facts");
         }

@@ -15,23 +15,23 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-/** Read routing for the personnel and reservation catalog during the split-table rollout. */
+/**
+ * Read routing for the reservation catalog during the split-table rollout: old {@code mch_*} reservation names map to
+ * the store trade database's {@code rsv_*}. Platform tables are no longer rewritten — reservation code reads them
+ * through {@code StaffEmploymentFactsPort} (TDD-预约资源改走平台接口).
+ */
 @Component("bookingReadTablesInterceptor")
-@ConditionalOnProperty(name = {"shop.booking.rsv-read.platform-schema", "shop.booking.rsv-read.trade-schema"})
+@ConditionalOnProperty(name = "shop.booking.rsv-read.trade-schema")
 public class BookingReadTables implements InnerInterceptor {
     private static final ThreadLocal<Boolean> SCOPED = new ThreadLocal<>();
     private static final Pattern TABLE = Pattern.compile(
-            "(?i)(\\b(?:FROM|JOIN)\\s+)(mch_personnel_skill|mch_resource|mch_schedule_rule|"
-            + "mch_personnel_store|mch_personnel_position|mch_personnel|mch_entity|mch_store)\\b"
+            "(?i)(\\b(?:FROM|JOIN)\\s+)(mch_personnel_skill|mch_resource|mch_schedule_rule)\\b"
             + "(?:\\s+(?:AS\\s+)?((?!(?:WHERE|JOIN|LEFT|RIGHT|INNER|OUTER|CROSS|ON|ORDER|GROUP|"
             + "HAVING|LIMIT|FOR|UNION|OFFSET|USING)\\b)[a-z_][a-z0-9_]*))?");
 
-    private final String platform;
     private final String trade;
 
-    public BookingReadTables(@Value("${shop.booking.rsv-read.platform-schema}") String platform,
-                             @Value("${shop.booking.rsv-read.trade-schema}") String trade) {
-        this.platform = schema(platform);
+    public BookingReadTables(@Value("${shop.booking.rsv-read.trade-schema}") String trade) {
         this.trade = schema(trade);
     }
 
@@ -59,9 +59,8 @@ public class BookingReadTables implements InnerInterceptor {
             String actual = switch (name.toLowerCase(java.util.Locale.ROOT)) {
                 case "mch_personnel_skill" -> trade + "rsv_personnel_skill";
                 case "mch_resource" -> trade + "rsv_resource";
-                case "mch_schedule_rule" -> "(SELECT * FROM " + trade
+                default -> "(SELECT * FROM " + trade
                         + "rsv_schedule_rule WHERE local_date IS NULL AND weekday_mask IS NOT NULL)";
-                default -> platform + name;
             };
             String alias = match.group(3) == null ? " AS " + name : " " + match.group(3);
             return Matcher.quoteReplacement(match.group(1) + actual + alias);

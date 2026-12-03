@@ -34,7 +34,7 @@ class RsvResourceCreateStoreTest {
                     level_code VARCHAR, valid_from TIMESTAMP, valid_to TIMESTAMP, status VARCHAR,
                     verified_by VARCHAR, deleted INT, version BIGINT, created_by VARCHAR, updated_by VARCHAR)
                 """);
-        var store = new RsvResourceCreateStore(ds, new DataSourceTransactionManager(ds), "trade_fixture");
+        var store = new RsvResourceCreateStore(ds, new DataSourceTransactionManager(ds), "trade_fixture", null);
         var row = new MchResource();
         row.setTenantNo("MAIN");
         row.setEntityNo("E");
@@ -127,7 +127,7 @@ class RsvResourceCreateStoreTest {
                 CREATE TABLE trade_fixture.ord_appointment_command
                     (tenant_no VARCHAR, entity_no VARCHAR, status VARCHAR, deleted INT)
                 """);
-        var store = new RsvResourceCreateStore(ds, new DataSourceTransactionManager(ds), "trade_fixture");
+        var store = new RsvResourceCreateStore(ds, new DataSourceTransactionManager(ds), "trade_fixture", null);
         store.write(() -> {
             assertNull(store.lockPhysical("E", "other-store", "R"));
             var row = store.lockPhysical("E", "S", "R");
@@ -182,7 +182,7 @@ class RsvResourceCreateStoreTest {
                 future, future.plusMinutes(5), now);
         jdbc.update("INSERT INTO trade_fixture.rsv_booking_unit VALUES ('MAIN','E','OTHER','R','H-ELSE',?,?,'CONFIRMED',NULL,0)",
                 future, future.plusMinutes(5));
-        var store = new RsvResourceCreateStore(ds, new DataSourceTransactionManager(ds), "trade_fixture");
+        var store = new RsvResourceCreateStore(ds, new DataSourceTransactionManager(ds), "trade_fixture", null);
         var row = new MchResource();
         row.setEntityNo("E");
         row.setResourceNo("R");
@@ -244,7 +244,7 @@ class RsvResourceCreateStoreTest {
         row.setValidTo(LocalDate.of(2026, 12, 31));
         row.setCreatedBy("operator");
         row.setUpdatedBy("operator");
-        var store = new RsvResourceCreateStore(ds, new DataSourceTransactionManager(ds), "trade_fixture");
+        var store = new RsvResourceCreateStore(ds, new DataSourceTransactionManager(ds), "trade_fixture", null);
         assertThrows(IllegalStateException.class, () -> store.write(() -> {
             assertEquals(1, store.insertWeeklyRule(row, "QA"));
             assertEquals(0, store.retireWeeklyRule("E", "other", "R", "W", "QA", "operator"));

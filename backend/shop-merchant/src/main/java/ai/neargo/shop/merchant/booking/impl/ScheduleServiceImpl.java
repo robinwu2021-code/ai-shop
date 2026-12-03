@@ -16,7 +16,6 @@ import ai.neargo.shop.merchant.dto.SaveScheduleRuleReq;
 import ai.neargo.shop.merchant.dto.ScheduleQuery;
 import ai.neargo.shop.merchant.dto.ScheduleRuleVO;
 import ai.neargo.shop.merchant.dto.ScheduleVO;
-import ai.neargo.shop.merchant.entity.MchPersonnelStore;
 import ai.neargo.shop.merchant.booking.entity.MchResource;
 import ai.neargo.shop.merchant.booking.entity.MchScheduleChangeLog;
 import ai.neargo.shop.merchant.booking.entity.MchScheduleRule;
@@ -51,10 +50,9 @@ public class ScheduleServiceImpl implements ScheduleService {
     private final ResourceOccupationGuard occupations;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources;
     private final MerchantMappers.PersonnelMapper people;
-    private final MerchantMappers.PersonnelStoreMapper assignments;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleRuleMapper rules;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleChangeLogMapper changes;
-    private final MerchantMappers.MchStoreMapper stores;
+    private final ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin platform;
     private final ScheduleWindowsPort windows;
     private final RequestIdempotencyPort idempotency;
     private final ObjectMapper json;
@@ -69,8 +67,8 @@ public class ScheduleServiceImpl implements ScheduleService {
     private DataSource primary;
 
     public ScheduleServiceImpl(ResourceOccupationGuard occupations, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, MerchantMappers.PersonnelMapper people,
-            MerchantMappers.PersonnelStoreMapper assignments, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleRuleMapper rules,
-            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleChangeLogMapper changes, MerchantMappers.MchStoreMapper stores,
+            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleRuleMapper rules,
+            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ScheduleChangeLogMapper changes, ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin platform,
             ScheduleWindowsPort windows, RequestIdempotencyPort idempotency, ObjectMapper json,
             @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
@@ -78,10 +76,9 @@ public class ScheduleServiceImpl implements ScheduleService {
         this.occupations = occupations;
         this.resources = resources;
         this.people = people;
-        this.assignments = assignments;
         this.rules = rules;
         this.changes = changes;
-        this.stores = stores;
+        this.platform = platform;
         this.windows = windows;
         this.idempotency = idempotency;
         this.json = json;
@@ -203,16 +200,12 @@ public class ScheduleServiceImpl implements ScheduleService {
         }
         boolean active = "ACTIVE".equals(request.status());
         var observed = BookingReadTables.read(() -> resource(scope, request.resourceNo(), false, active));
-        if ("STAFF".equals(observed.getResourceType())) {
-            var person = people.lockScopedPersonnel(scope, observed.getPersonnelNo());
-            if (person == null || !observed.getPersonnelNo().equals(person.getPersonnelNo())
-                    || (active && !"ACTIVE".equals(person.getStatus()))) {
-                throw BizException.of(ErrorCode.CONFLICT);
-            }
-            // Recheck the store assignment after acquiring the same personnel lock as employment writers.
+        // 不在交易事务里给平台人员行加锁：先锁门店交易库的资源根行（任职写入方也锁它），再经平台端口复读任职
+        //（TDD-预约资源改走平台接口 §2.3）
+        var row = reservationWrites.lockScheduleResource(scope.entityNo(), scope.storeNo(), request.resourceNo());
+        if (row != null && "STAFF".equals(observed.getResourceType())) {
             BookingReadTables.read(() -> resource(scope, request.resourceNo(), false, active));
         }
-        var row = reservationWrites.lockScheduleResource(scope.entityNo(), scope.storeNo(), request.resourceNo());
         if (row == null || !request.resourceNo().equals(row.getResourceNo())
                 || !observed.getResourceType().equals(row.getResourceType())
                 || !Objects.equals(observed.getPersonnelNo(), row.getPersonnelNo())
@@ -296,17 +289,13 @@ public class ScheduleServiceImpl implements ScheduleService {
         var row = resources.selectScopedResource(scope, no);
         if (row == null || !no.equals(row.getResourceNo())) { throw BizException.of(ErrorCode.NOT_FOUND); }
         if ("STAFF".equals(row.getResourceType())) {
-            // 人员在平台库：只读校验，不在交易事务里跨库加锁；仲裁靠下面交易库资源根行的锁（T13）。
-            var person = people.selectScopedPersonnel(scope, row.getPersonnelNo());
-            if (person == null || !row.getPersonnelNo().equals(person.getPersonnelNo())) {
-                throw BizException.of(ErrorCode.NOT_FOUND);
+            // 人员与任职经平台端口只读校验，不在交易事务里跨库加锁；仲裁靠下面交易库资源根行的锁（T13）。
+            var employments = platform.employmentsInStore(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                    row.getPersonnelNo());
+            if (employments.isEmpty()) { throw BizException.of(ErrorCode.NOT_FOUND); }
+            if (active && !"ACTIVE".equals(employments.get(0).personnelStatus())) {
+                throw BizException.of(ErrorCode.CONFLICT);
             }
-            long assigned = assignments.selectCount(Wrappers.<MchPersonnelStore>lambdaQuery()
-                    .eq(MchPersonnelStore::getTenantNo, "MAIN").eq(MchPersonnelStore::getEntityNo, scope.entityNo())
-                    .eq(MchPersonnelStore::getPersonnelNo, person.getPersonnelNo())
-                    .eq(MchPersonnelStore::getStoreNo, scope.storeNo()));
-            if (assigned == 0) { throw BizException.of(ErrorCode.NOT_FOUND); }
-            if (active && !"ACTIVE".equals(person.getStatus())) { throw BizException.of(ErrorCode.CONFLICT); }
         }
         if (lock) {
             var fresh = resources.lockScopedResource(scope, no);
@@ -365,7 +354,7 @@ public class ScheduleServiceImpl implements ScheduleService {
     }
     private ResourceCommandScopeRow scope(String entity, String store) {
         // 平台的主体、门店只读一次校验，不跨库加锁（TDD-零售域对齐门店交易库 §2.4 T13）。
-        var scope = stores.selectActiveScope("MAIN", entity, store);
+        var scope = platform.activeScope("MAIN", entity, store);
         if (scope == null || !entity.equals(scope.entityNo()) || !store.equals(scope.storeNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }

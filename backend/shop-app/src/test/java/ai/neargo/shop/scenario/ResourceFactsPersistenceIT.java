@@ -94,7 +94,8 @@ class ResourceFactsPersistenceIT {
     }
 
     private ApplicationContextRunner runner() {
-        return new ApplicationContextRunner().withUserConfiguration(ResourceOccupationFixtureConfiguration.class, PrimaryPersistenceConfiguration.class,
+        return new ApplicationContextRunner().withUserConfiguration(ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin.class,
+                ai.neargo.shop.merchant.port.StaffEmploymentFactsPortImpl.class, ResourceOccupationFixtureConfiguration.class, PrimaryPersistenceConfiguration.class,
                 Mappers.class, required("merchant.config.PersonnelDataScopeRegistration"),
                 required("merchant.booking.port.ResourceFactsPortImpl")).withBean(AuditMetaObjectHandler.class)
                 .withPropertyValues("spring.datasource.url=" + url, "spring.datasource.username=root",

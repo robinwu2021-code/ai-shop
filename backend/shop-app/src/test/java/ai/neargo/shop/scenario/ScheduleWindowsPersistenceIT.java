@@ -95,7 +95,8 @@ class ScheduleWindowsPersistenceIT {
     }
 
     private ApplicationContextRunner runner() {
-        return new ApplicationContextRunner().withUserConfiguration(PrimaryPersistenceConfiguration.class,
+        return new ApplicationContextRunner().withUserConfiguration(ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin.class,
+                ai.neargo.shop.merchant.port.StaffEmploymentFactsPortImpl.class, PrimaryPersistenceConfiguration.class,
                 Mappers.class, required("merchant.config.PersonnelDataScopeRegistration"),
                 required("merchant.booking.port.ScheduleWindowsPortImpl")).withBean(AuditMetaObjectHandler.class)
                 .withPropertyValues("spring.datasource.url=" + url, "spring.datasource.username=root",

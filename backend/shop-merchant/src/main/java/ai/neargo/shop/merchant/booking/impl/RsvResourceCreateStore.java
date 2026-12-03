@@ -5,7 +5,8 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.booking.entity.MchPersonnelSkill;
 import ai.neargo.shop.merchant.booking.entity.MchResource;
 import ai.neargo.shop.merchant.booking.entity.MchScheduleRule;
-import ai.neargo.shop.merchant.dto.ScheduleRuleFactRow;
+import ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin;
+import ai.neargo.shop.merchant.dto.ScheduleRuleResourceRow;
 import ai.neargo.shop.merchant.booking.policy.ScheduleWindowAssembler;
 import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
 import ai.neargo.shop.merchant.entity.MchPersonnelStore;
@@ -34,10 +35,13 @@ public class RsvResourceCreateStore {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
     private final String trade;
+    private final RsvPlatformJoin platform;
 
     public RsvResourceCreateStore(@Qualifier("dataSource") DataSource primary,
                                   @Qualifier("transactionManager") PlatformTransactionManager manager,
-                                  @Value("${shop.booking.rsv-read.trade-schema}") String tradeSchema) {
+                                  @Value("${shop.booking.rsv-read.trade-schema}") String tradeSchema,
+                                  RsvPlatformJoin platform) {
+        this.platform = platform;
         if (!tradeSchema.matches("[A-Za-z0-9_]+")) {
             throw new IllegalArgumentException("Invalid reservation schema");
         }
@@ -248,38 +252,28 @@ public class RsvResourceCreateStore {
         requireTransaction();
         var from = LocalDateTime.ofInstant(query.startAt(), ZoneOffset.UTC);
         var until = LocalDateTime.ofInstant(query.endAt(), ZoneOffset.UTC);
-        var facts = jdbc.query("""
-                SELECT w.rule_no,r.resource_no,s.store_no,q.store_no AS requested_store_no,w.timezone,
-                  w.weekday_mask,w.start_minute,w.end_minute,w.end_day_offset,w.valid_from,w.valid_to,
-                  (r.resource_type='STAFF') AS staff,a.assignment_no,
-                  a.valid_from AS employment_from,a.valid_to AS employment_to
+        // 只查门店交易库；主体、门店、任职经平台端口补上（TDD-预约资源改走平台接口 §2.1）
+        var rows = jdbc.query("""
+                SELECT w.rule_no,r.resource_no,w.store_no AS rule_store_no,r.resource_type,
+                  r.store_no AS resource_store_no,r.personnel_no,w.timezone,w.weekday_mask,w.start_minute,
+                  w.end_minute,w.end_day_offset,w.valid_from,w.valid_to
                 FROM %1$srsv_schedule_rule w
                 JOIN %1$srsv_resource r ON r.tenant_no=w.tenant_no AND r.entity_no=w.entity_no
                   AND r.resource_no=w.resource_no
-                JOIN mch_entity e ON e.tenant_no=r.tenant_no AND e.entity_no=r.entity_no
-                JOIN mch_store s ON s.tenant_no=w.tenant_no AND s.entity_no=w.entity_no AND s.store_no=w.store_no
-                JOIN mch_store q ON q.tenant_no=r.tenant_no AND q.entity_no=r.entity_no AND q.store_no=?
-                LEFT JOIN mch_personnel p ON r.resource_type='STAFF' AND p.tenant_no=r.tenant_no
-                  AND p.entity_no=r.entity_no AND p.personnel_no=r.personnel_no AND p.deleted=0 AND p.status='ACTIVE'
-                LEFT JOIN mch_personnel_store a ON a.tenant_no=p.tenant_no AND a.entity_no=p.entity_no
-                  AND a.personnel_no=p.personnel_no AND a.store_no=s.store_no AND a.deleted=0
-                  AND a.status='ACTIVE' AND a.valid_from<? AND (a.valid_to IS NULL OR a.valid_to>?)
                 WHERE w.tenant_no=? AND w.entity_no=? AND r.resource_no=? AND w.deleted=0 AND w.status='ACTIVE'
                   AND w.local_date IS NULL AND w.weekday_mask IS NOT NULL
-                  AND r.deleted=0 AND r.status='ACTIVE' AND e.deleted=0 AND e.status='ACTIVE' AND e.archived_at IS NULL
-                  AND s.deleted=0 AND s.accepting_orders=1 AND q.deleted=0 AND q.status='ACTIVE'
-                  AND ((r.resource_type='STAFF' AND a.assignment_no IS NOT NULL)
-                    OR (r.resource_type IN ('ROOM','SEAT','DEVICE') AND r.store_no=s.store_no AND s.store_no=q.store_no))
+                  AND r.deleted=0 AND r.status='ACTIVE' AND r.resource_type IN ('STAFF','ROOM','SEAT','DEVICE')
                   AND w.valid_from<=? AND (w.valid_to IS NULL OR w.valid_to>=?)
-                ORDER BY r.resource_no,w.rule_no,a.assignment_no LIMIT 2001
-                """.formatted(trade), (rs, index) -> new ScheduleRuleFactRow(rs.getString("rule_no"),
-                rs.getString("resource_no"), rs.getString("store_no"), rs.getString("requested_store_no"),
-                rs.getString("timezone"), rs.getInt("weekday_mask"), rs.getInt("start_minute"),
-                rs.getInt("end_minute"), rs.getInt("end_day_offset"), rs.getObject("valid_from", LocalDate.class),
-                rs.getObject("valid_to", LocalDate.class), rs.getBoolean("staff"), rs.getString("assignment_no"),
-                rs.getObject("employment_from", LocalDateTime.class), rs.getObject("employment_to", LocalDateTime.class)),
-                query.storeNo(), until, from, query.tenantNo(), query.entityNo(), resource,
-                until.toLocalDate().plusDays(2), from.toLocalDate().minusDays(2));
+                ORDER BY r.resource_no,w.rule_no LIMIT 2001
+                """.formatted(trade), (rs, index) -> new ScheduleRuleResourceRow(rs.getString("rule_no"),
+                rs.getString("resource_no"), rs.getString("rule_store_no"), rs.getString("resource_type"),
+                rs.getString("resource_store_no"), rs.getString("personnel_no"), rs.getString("timezone"),
+                rs.getInt("weekday_mask"), rs.getInt("start_minute"), rs.getInt("end_minute"),
+                rs.getInt("end_day_offset"), rs.getObject("valid_from", LocalDate.class),
+                rs.getObject("valid_to", LocalDate.class)),
+                query.tenantNo(), query.entityNo(), resource, until.toLocalDate().plusDays(2),
+                from.toLocalDate().minusDays(2));
+        var facts = platform.windowRules(query.tenantNo(), query.entityNo(), query.storeNo(), rows, from, until);
         if (facts.size() > 2000) {
             throw new IllegalStateException("too many schedule employment rows");
         }

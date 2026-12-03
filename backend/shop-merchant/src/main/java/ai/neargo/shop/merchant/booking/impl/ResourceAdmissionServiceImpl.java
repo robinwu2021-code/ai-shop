@@ -1,5 +1,7 @@
 package ai.neargo.shop.merchant.booking.impl;
 
+import ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin;
+
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
@@ -43,10 +45,12 @@ public class ResourceAdmissionServiceImpl implements ResourceAdmissionService {
     private final PersonnelSkillMapper skills;
     private final ScheduleRuleMapper schedules;
     private final DataSource dataSource;
+    private final RsvPlatformJoin platform;
 
     public ResourceAdmissionServiceImpl(ResourceCommandService commands, PersonnelMapper personnel,
             ResourceMapper resources, PersonnelSkillMapper skills, ScheduleRuleMapper schedules,
-            @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource dataSource) {
+            @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource dataSource, RsvPlatformJoin platform) {
+        this.platform = platform;
         this.commands = commands;
         this.personnel = personnel;
         this.resources = resources;
@@ -144,8 +148,9 @@ public class ResourceAdmissionServiceImpl implements ResourceAdmissionService {
         var query = new Query(scope.tenantNo(), scope.entityNo(), scope.storeNo(), discovered.keySet(), start, end);
         var from = LocalDateTime.ofInstant(start, ZoneOffset.UTC);
         var until = LocalDateTime.ofInstant(end, ZoneOffset.UTC);
-        var rows = schedules.selectWindowRules(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
-                query.resourceNos(), from, until, from.toLocalDate().minusDays(2), until.toLocalDate().plusDays(2));
+        var rows = platform.windowRules(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                schedules.selectWindowRuleRows(scope.tenantNo(), scope.entityNo(), query.resourceNos(),
+                        from.toLocalDate().minusDays(2), until.toLocalDate().plusDays(2)), from, until);
         if (rows.size() > 2000) {
             throw new IllegalStateException("schedule snapshot limit exceeded");
         }

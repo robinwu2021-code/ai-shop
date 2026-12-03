@@ -43,7 +43,7 @@ public class ResourceServiceImpl implements ResourceService {
     private final ResourceOccupationGuard occupations;
     private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources;
     private final MerchantMappers.PersonnelMapper people;
-    private final MerchantMappers.MchStoreMapper stores;
+    private final ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin platform;
     private final ai.neargo.shop.merchant.service.impl.StaffAuditLogger audit;
     private final RequestIdempotencyPort idempotency;
     private final ObjectMapper json;
@@ -58,14 +58,14 @@ public class ResourceServiceImpl implements ResourceService {
     private DataSource primary;
 
     public ResourceServiceImpl(ResourceOccupationGuard occupations, ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, MerchantMappers.PersonnelMapper people,
-            MerchantMappers.MchStoreMapper stores, ai.neargo.shop.merchant.service.impl.StaffAuditLogger audit,
+            ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin platform, ai.neargo.shop.merchant.service.impl.StaffAuditLogger audit,
             RequestIdempotencyPort idempotency, ObjectMapper json, @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
         this.occupations = occupations;
         this.resources = resources;
         this.people = people;
-        this.stores = stores;
+        this.platform = platform;
         this.audit = audit;
         this.idempotency = idempotency;
         this.json = json;
@@ -85,6 +85,9 @@ public class ResourceServiceImpl implements ResourceService {
         requireStore(store, query.storeNo());
         return DataScopeContext.executeWithoutScope(() -> reads.execute(status -> BookingReadTables.read(() -> {
             scope(entity, store);
+            // 本店在职人员经平台端口取（TDD-预约资源改走平台接口 §2.1），不再在分页 SQL 里联平台表
+            var staff = platform.storeStaff("MAIN", entity, store, resources.selectStaffPersonnel("MAIN", entity),
+                    now());
             var filter = Wrappers.<MchResource>lambdaQuery().eq(MchResource::getTenantNo, "MAIN")
                     .eq(MchResource::getEntityNo, entity)
                     .eq(query.type() != null, MchResource::getResourceType, query.type())
@@ -92,14 +95,8 @@ public class ResourceServiceImpl implements ResourceService {
                     .like(query.keyword() != null, MchResource::getName, query.keyword())
                     .and(q -> q.eq(MchResource::getStoreNo, store)
                         .in(MchResource::getResourceType, Set.of("ROOM", "SEAT", "DEVICE"))
-                        .or(staff -> staff.eq(MchResource::getResourceType, "STAFF")
-                            .exists("SELECT 1 FROM mch_personnel_store a JOIN mch_personnel p "
-                                + "ON p.tenant_no=a.tenant_no AND p.entity_no=a.entity_no "
-                                + "AND p.personnel_no=a.personnel_no AND p.deleted=0 "
-                                + "WHERE a.tenant_no=mch_resource.tenant_no AND a.entity_no=mch_resource.entity_no "
-                                + "AND a.personnel_no=mch_resource.personnel_no AND a.store_no={0} "
-                                + "AND a.deleted=0 AND a.status='ACTIVE' "
-                                + "AND (a.valid_to IS NULL OR a.valid_to>{1})", store, now())))
+                        .or(!staff.isEmpty(), q2 -> q2.eq(MchResource::getResourceType, "STAFF")
+                            .in(MchResource::getPersonnelNo, staff)))
                     .orderByDesc(MchResource::getId);
             var page = resources.selectPage(new Page<>(query.page(), query.size()), filter);
             return PageData.of(page.getRecords().stream().map(this::view).toList(), page.getTotal(),
@@ -147,7 +144,7 @@ public class ResourceServiceImpl implements ResourceService {
                         row = newResource(entity, store, actor, request);
                         one(resources.insert(row));
                     } else {
-                        var trusted = stores.selectActiveScope("MAIN", entity, store);
+                        var trusted = platform.activeScope("MAIN", entity, store);
                         row = resources.lockScopedResource(trusted, request.resourceNo());
                         requireEditable(store, request, row);
                         fence(trusted, row, request);
@@ -221,7 +218,7 @@ public class ResourceServiceImpl implements ResourceService {
                 row.getName(), row.getCapacity(), row.getStatus(), row.getVersion(), row.getOpenOccupationNo() != null);
     }
     private void scope(String entity, String store) {
-        var trusted = stores.selectActiveScope("MAIN", entity, store);
+        var trusted = platform.activeScope("MAIN", entity, store);
         if (trusted == null || !entity.equals(trusted.entityNo()) || !store.equals(trusted.storeNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }

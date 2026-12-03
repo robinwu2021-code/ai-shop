@@ -96,7 +96,8 @@ class ScheduleMaintenanceIT {
         if (sql != null) { sql.execute("DROP DATABASE " + database); }
     }
     private ApplicationContextRunner runner() {
-        return new ApplicationContextRunner().withUserConfiguration(ResourceOccupationFixtureConfiguration.class, PrimaryPersistenceConfiguration.class,
+        return new ApplicationContextRunner().withUserConfiguration(ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin.class,
+                ai.neargo.shop.merchant.port.StaffEmploymentFactsPortImpl.class, ResourceOccupationFixtureConfiguration.class, PrimaryPersistenceConfiguration.class,
                 required("booking.impl.ScheduleServiceImpl"), required("service.impl.PersonnelServiceImpl"),
                 ScheduleWindowsPortImpl.class, Mappers.class)
                 .withBean(MerchantStaffService.class, () -> mock(MerchantStaffService.class))

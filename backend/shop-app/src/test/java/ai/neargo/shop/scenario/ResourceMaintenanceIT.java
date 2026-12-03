@@ -94,7 +94,8 @@ class ResourceMaintenanceIT {
     private final ai.neargo.shop.spi.platform.AuditLogPort audit =
             org.mockito.Mockito.mock(ai.neargo.shop.spi.platform.AuditLogPort.class);
     private ApplicationContextRunner runner() {
-        return new ApplicationContextRunner().withUserConfiguration(ResourceOccupationFixtureConfiguration.class, PrimaryPersistenceConfiguration.class,
+        return new ApplicationContextRunner().withUserConfiguration(ai.neargo.shop.merchant.booking.policy.RsvPlatformJoin.class,
+                ai.neargo.shop.merchant.port.StaffEmploymentFactsPortImpl.class, ResourceOccupationFixtureConfiguration.class, PrimaryPersistenceConfiguration.class,
                 required("booking.impl.ResourceServiceImpl"), ResourceFactsPortImpl.class, Mappers.class)
                 .withBean(ObjectMapper.class, () -> json).withBean(AuditMetaObjectHandler.class)
                 // 资源变更日志改写统一审计（平台基础库换表 I）：原来数 mch_staff_log 的断言改为核对审计端口
