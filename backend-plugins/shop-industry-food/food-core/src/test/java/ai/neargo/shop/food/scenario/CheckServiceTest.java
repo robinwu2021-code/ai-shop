@@ -518,6 +518,32 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(service.getCheck("E","A",check.checkNo())).isEqualTo(before);
         });
     }
+    /**
+     * H1：同键请求 A 已占桌、帐单还没提交（回执占位结果为空），B 用同键重试撞到「处理中」。
+     * B 不能把 A 的占台当成孤儿补偿掉；A 没完成的交给开台补偿扫描。
+     */
+    @Test void sameKeyRetryNeverCompensatesAnInFlightOpening() {
+        run(c -> {
+            var f=fixture(c);var t=table(c,"T1");var s=c.getBean(CheckService.class);var req=open(t,2,"EXCLUSIVE");
+            var first=s.openCheck("E","A","actor",req,"open").check();
+            // 回到「A 已占桌、帐单与回执结果尚未提交」的时刻。
+            f.sql().update("DELETE FROM fnb_check WHERE check_no=?",first.checkNo());
+            f.sql().update("UPDATE sys_idempotent SET result_json=NULL");
+            assertThatThrownBy(() -> s.openCheck("E","A","actor",req,"open"))
+                    .isInstanceOf(ai.neargo.shop.spi.idempotency.RequestIdempotencyPort.ConcurrentRequestException.class);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND ended_at IS NULL",
+                    Integer.class,first.checkNo())).isOne();
+            assertThat(f.sql().queryForObject("SELECT turnover_state FROM fnb_table",String.class)).isEqualTo("IN_USE");
+        });
+    }
+    /** L4：同一个请求键换了请求内容（人数），不能把原帐单当成功返回。 */
+    @Test void sameKeyWithChangedOpeningIsRejected() {
+        run(c -> {
+            fixture(c);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open");
+            DiningSessionTest.code(() -> s.openCheck("E","A","actor",open(t,3,"EXCLUSIVE"),"open"),ErrorCode.CONFLICT);
+        });
+    }
     @Configuration(proxyBeanMethods=false) static class Checks {
         @Bean
         MapperFactoryBean<CheckMapper> checkMapper(
@@ -555,7 +581,8 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                 StoreOperationService policies,RequestIdempotencyPort idem,
                 @Qualifier("foodOutboxPublisher") OutboxPublisher pub,
                 ObjectMapper json,PlatformTransactionManager manager,
-                StorePolicyPublicationTest.Signals signals,DataSource source) {
+                StorePolicyPublicationTest.Signals signals,DataSource source,
+                ai.neargo.shop.idem.SysIdempotentMapper receipts) {
             OutboxPublisher checked=(event,options) -> {
                 int before=signals.afterFlush.get() ? new JdbcTemplate(source)
                         .queryForObject("SELECT COUNT(*) FROM sys_outbox",Integer.class):0;
@@ -571,7 +598,9 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                 return result;
             };
             return new CheckServiceImpl(checks,areas,tables,occupancy,seats,operations,
-                    sessions,actions,policies,idem,checked,json,manager,
+                    // 与生产装配（FoodAutoConfiguration#checkService）一致：交易步失败释放回执占位。
+                    sessions,actions,policies,
+                    ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem,receipts),checked,json,manager,
                     new ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper(source),manager);
         }
     }

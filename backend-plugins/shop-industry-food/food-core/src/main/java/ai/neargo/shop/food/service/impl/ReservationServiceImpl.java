@@ -501,15 +501,14 @@ public class ReservationServiceImpl implements ReservationService {
             throw new IllegalStateException("Reservation commands own the primary transaction");
         String hash = FoodCommandFingerprint.hash(json.writeValueAsString(input));
         try {
-            return tradeTx.execute(
-                    status ->
-                            idem.execute(
-                                    key,
-                                    FoodCommandFingerprint.scope(operation, entity, store),
-                                    actor,
-                                    hash,
-                                    DetailVO.class,
-                                    body));
+            // 回执在最外层（平台库）、交易事务在内：交易提交后才写结果，交易步失败由回执端口释放占位（A 组）。
+            return idem.execute(
+                    key,
+                    FoodCommandFingerprint.scope(operation, entity, store),
+                    actor,
+                    hash,
+                    DetailVO.class,
+                    () -> tradeTx.execute(status -> body.get()));
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }

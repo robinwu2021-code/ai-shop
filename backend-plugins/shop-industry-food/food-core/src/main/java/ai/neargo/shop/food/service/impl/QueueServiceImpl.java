@@ -34,11 +34,14 @@ import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -67,6 +70,7 @@ public class QueueServiceImpl implements QueueService {
             Set.of("WAITING", "CALLED", "SEATING", "SEATED", "CANCELLED", "NO_SHOW");
     private final QueueTicketMapper tickets;
     private final StorePolicyMapper policyRows;
+    private static final Logger log = LoggerFactory.getLogger(QueueServiceImpl.class);
     private final ActionLogMapper actions;
     private final StoreOperationService policies;
     private final CheckService checks;
@@ -517,7 +521,7 @@ public class QueueServiceImpl implements QueueService {
                         row.getTicketNo(), row.getStatus(), row.getVersion().toString()));
         audit.setCreatedBy(actor);
         audit.setUpdatedBy(actor);
-        actions.insert(audit);
+        afterCommit(() -> actions.insert(audit));
         // 叫号屏与 App 排队页收到刷新后拉当前排号（TDD §2.8 D-3）；提交后才发
         if (refresh != null)
             refresh.signal(new FoodDeviceRefresh.Signal(
@@ -530,6 +534,29 @@ public class QueueServiceImpl implements QueueService {
                     row.getVersion(),
                     row.getContactRef(),
                     actor);
+    }
+
+    /**
+     * 审计行在主库、排队在行业库，且审计行兼作重放回执（{@link #actionReceipt}）：行业事务提交后才写，
+     * 否则行业回滚了回执却已在，重放会报「已叫号」（M4）。写失败只记日志：此时排队已提交，回执端口的结果仍会写上；
+     * 若抛出去，回执端口会释放占位、同键重试再叫一个号。
+     */
+    private void afterCommit(Runnable write) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            write.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            write.run();
+                        } catch (RuntimeException failed) {
+                            log.warn("queue audit after commit failed", failed);
+                        }
+                    }
+                });
     }
 
     private QueueVO view(FnbQueueTicket row) {
@@ -553,15 +580,14 @@ public class QueueServiceImpl implements QueueService {
             String payload,
             Supplier<QueueVO> work) {
         String scope = FoodCommandFingerprint.scope(action, entity, store);
-        return transaction(
-                () ->
-                        idem.execute(
-                                key,
-                                scope,
-                                actor,
-                                FoodCommandFingerprint.hash(payload),
-                                QueueVO.class,
-                                work));
+        // 回执在最外层（平台库）、行业事务在内：行业提交后才写结果；行业步失败由回执端口释放占位（A 组 M4）。
+        return idem.execute(
+                key,
+                scope,
+                actor,
+                FoodCommandFingerprint.hash(payload),
+                QueueVO.class,
+                () -> transaction(work));
     }
 
     private <T> T transaction(Supplier<T> work) {

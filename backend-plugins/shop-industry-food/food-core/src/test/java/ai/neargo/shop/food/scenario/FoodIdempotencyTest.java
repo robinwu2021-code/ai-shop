@@ -103,6 +103,39 @@ class FoodIdempotencyTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 回执在平台库、业务在别的库（A 组）：业务步骤失败后释放本请求的占位，同键重试可以补完，不必等过期。 */
+    @Test void failedStepReleasesOwnClaimSoTheSameKeyCanFinish() {
+        runner().run(context -> {
+            var f = prepare(context);
+            var idem = ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(
+                    context.getBean(RequestIdempotencyPort.class), context.getBean(SysIdempotentMapper.class));
+            assertThatThrownBy(() -> idem.execute("key", "FOOD:fixture:E:A", "actor", "hash", String.class,
+                    () -> { throw new IllegalStateException("industry step failed"); }))
+                    .hasMessage("industry step failed");
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isZero();
+            assertThat(idem.execute("key", "FOOD:fixture:E:A", "actor", "hash", String.class, () -> "done"))
+                    .isEqualTo("done");
+            assertThat(idem.execute("key", "FOOD:fixture:E:A", "actor", "hash", String.class, () -> "again"))
+                    .isEqualTo("done");
+        });
+    }
+    /** 别的请求正在处理（占位结果为空）：本请求拿到「处理中」，不能把别人的占位删掉。 */
+    @Test void inFlightClaimOfAnotherAttemptIsNeverReleased() {
+        runner().run(context -> {
+            var f = prepare(context);
+            var idem = ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(
+                    context.getBean(RequestIdempotencyPort.class), context.getBean(SysIdempotentMapper.class));
+            f.sql().update("INSERT INTO sys_idempotent(idem_key,endpoint,user_no,request_hash,created_at,expire_at) "
+                    + "VALUES('key','FOOD:fixture:E:A','actor','hash',NOW(),DATEADD('HOUR',1,NOW()))");
+            var calls = new AtomicInteger();
+            assertThatThrownBy(() -> idem.execute("key", "FOOD:fixture:E:A", "actor", "hash", String.class,
+                    () -> "run-" + calls.incrementAndGet()))
+                    .isInstanceOf(RequestIdempotencyPort.ConcurrentRequestException.class);
+            assertThat(calls).hasValue(0);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isOne();
+        });
+    }
+
     @Configuration(proxyBeanMethods = false)
     static class ExistingPlatform {
         @Bean MapperFactoryBean<SysIdempotentMapper> existingSysIdempotentMapper(

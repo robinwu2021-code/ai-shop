@@ -142,6 +142,24 @@ class DiningQueueContractTest {
                 "EXCLUSIVE",List.of(),null);
         assertThatThrownBy(() -> QueueSeatingPolicy.normalize(req,2)).isInstanceOf(BizException.class);
     }
+    /**
+     * 排队的审计行同时是重放回执（{@code actionReceipt}），它在主库、排队在行业库（M4）：
+     * 行业事务提交后才写；行业提交失败时不能留下「已叫号」的回执。
+     */
+    @Test void queueAuditIsWrittenOnlyAfterTheQueueTransactionCommits() {
+        var f=new Fixture(); f.row.setStatus("WAITING");
+        f.tx.failCommit=true;
+        assertThatThrownBy(() -> f.service.callNext("E","S","A",DATE,"CALL_KEY"))
+                .isInstanceOf(org.springframework.transaction.TransactionSystemException.class);
+        verify(f.actions,never()).insert(any(FnbActionLog.class));
+        f.tx.failCommit=false; f.row.setStatus("WAITING");
+        doAnswer(call -> {
+            assertThat(f.tx.commits).as("行业事务已提交").isOne();
+            return 1;
+        }).when(f.actions).insert(any(FnbActionLog.class));
+        assertThat(f.service.callNext("E","S","A",DATE,"CALL_KEY").status()).isEqualTo("CALLED");
+        verify(f.actions,times(1)).insert(any(FnbActionLog.class));
+    }
     private static class Fixture {
         final QueueTicketMapper tickets=mock(QueueTicketMapper.class);
         final StorePolicyMapper policyRows=mock(StorePolicyMapper.class);
@@ -151,6 +169,7 @@ class DiningQueueContractTest {
         final StoreCardQueryPort stores=mock(StoreCardQueryPort.class);
         final ObjectMapper json=new ObjectMapper();
         final FnbQueueTicket row=new FnbQueueTicket();
+        final Transactions tx=new Transactions();
         final QueueServiceImpl service;
         Fixture() {
             row.setEntityNo("E"); row.setStoreNo("S"); row.setTicketNo("Q"); row.setBusinessDate(DATE);
@@ -166,14 +185,19 @@ class DiningQueueContractTest {
             doAnswer(call -> ((Supplier<?>)call.getArgument(5)).get()).when(idem)
                     .execute(anyString(),anyString(),anyString(),anyString(),any(),any());
             service=new QueueServiceImpl(tickets,policyRows,actions,policies,checks,stores,idem,
-                    json,new Transactions());
+                    json,tx);
         }
         CheckVO check() { return new CheckVO("CHECK","S",DATE,"OPEN","PREPAY",2,List.of("T"),0); }
     }
     private static class Transactions extends AbstractPlatformTransactionManager {
         @Override protected Object doGetTransaction() { return new Object(); }
         @Override protected void doBegin(Object transaction,TransactionDefinition definition) { }
-        @Override protected void doCommit(DefaultTransactionStatus status) { }
+        boolean failCommit;
+        @Override protected void doCommit(DefaultTransactionStatus status) {
+            if (failCommit) throw new org.springframework.transaction.TransactionSystemException("industry commit failed");
+            commits++;
+        }
+        int commits;
         @Override protected void doRollback(DefaultTransactionStatus status) { }
     }
 }

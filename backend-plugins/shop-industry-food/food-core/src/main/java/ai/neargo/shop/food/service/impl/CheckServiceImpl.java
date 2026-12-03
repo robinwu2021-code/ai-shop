@@ -376,14 +376,27 @@ public class CheckServiceImpl implements CheckService {
                 Wrappers.<FnbCheck>lambdaQuery()
                         .eq(FnbCheck::getEntityNo, entity)
                         .eq(FnbCheck::getCheckNo, checkNo));
-        if (existing != null) return new CheckResultVO(view(existing));
+        if (existing != null) {
+            // L4：同键换了请求内容不能把原帐单当成功返回；回执过期了、或帐单已提交而结果还没写上，按帐单本身返回。
+            try {
+                return idem.findCompleted(
+                                key,
+                                FoodCommandFingerprint.scope(action, entity, store),
+                                actor,
+                                hash,
+                                CheckResultVO.class)
+                        .orElseGet(() -> new CheckResultVO(view(existing)));
+            } catch (RequestIdempotencyPort.ConcurrentRequestException unfinished) {
+                return new CheckResultVO(view(existing));
+            }
+        }
         var at = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         var policy = policies.getPolicy(entity, store, new GetPolicyQuery(at));
         if (!req.payMode().equals(policy.payPolicy())) throw BizException.of(ErrorCode.CONFLICT);
         occupyFirst(
                 entity, store, actor, req, key, action, hash, checkNo, operationNo, targets, versions, reservedUntil);
         try {
-            return write(
+            return ownStep(
                     action,
                     entity,
                     store,
@@ -417,9 +430,11 @@ public class CheckServiceImpl implements CheckService {
                         changed(check, actor, action, null, null, key, operationNo);
                         return new CheckResultVO(view(check));
                     });
-        } catch (RuntimeException failure) {
+        } catch (StepFailed failed) {
+            // 只有本请求的交易步确定失败才补偿；回执端口的拒绝（同键另一请求正在处理等）不碰占台（H1），
+            // 结果不明的留给 recoverOpenings。
             compensateOpening(entity, store, checkNo, actor);
-            throw failure;
+            throw failed.unwrap();
         }
     }
 
@@ -478,16 +493,17 @@ public class CheckServiceImpl implements CheckService {
 
     /** 补偿：账单在订单域不存在时，结束这张账单号上的占台并更新翻台（可重复执行）。 */
     private void compensateOpening(String entity, String store, String checkNo, String actor) {
-        if (checks.selectCount(
-                        Wrappers.<FnbCheck>lambdaQuery()
-                                .eq(FnbCheck::getEntityNo, entity)
-                                .eq(FnbCheck::getCheckNo, checkNo))
-                > 0) return;
         industryTx.executeWithoutResult(
                 status -> {
                     var active = occupancies.activeForCheck(entity, checkNo);
                     if (active.isEmpty()) return;
+                    // 先锁桌（同一帐单号的开台、补偿、扫描都要先拿这把锁），锁住后再看订单域是否已有帐单。
                     var locked = locks.lock(entity, store, tableNos(active), null, false);
+                    if (checks.selectCount(
+                                    Wrappers.<FnbCheck>lambdaQuery()
+                                            .eq(FnbCheck::getEntityNo, entity)
+                                            .eq(FnbCheck::getCheckNo, checkNo))
+                            > 0) return;
                     endOccupancies(occupancies.activeForCheck(entity, checkNo), actor);
                     touch(entity, locked, actor);
                 });
@@ -1226,24 +1242,73 @@ public class CheckServiceImpl implements CheckService {
                     queued
                             ? "Queued check requires its queue transaction"
                             : "Check command cannot join an existing transaction");
+        if (queued) {
+            try {
+                return tx.execute(
+                        status -> {
+                            // REQUIRED must participate in this manager, not start a second database
+                            // transaction.
+                            if (status.isNewTransaction())
+                                throw new IllegalStateException(
+                                        "Queued check requires the primary queue transaction");
+                            return idem.execute(
+                                    key,
+                                    FoodCommandFingerprint.scope(action, entity, store),
+                                    actor,
+                                    hash,
+                                    type,
+                                    work);
+                        });
+            } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
+        }
         try {
-            return tx.execute(
-                    status -> {
-                        // REQUIRED must participate in this manager, not start a second database
-                        // transaction.
-                        if (queued && status.isNewTransaction())
-                            throw new IllegalStateException(
-                                    "Queued check requires the primary queue transaction");
-                        return idem.execute(
-                                key,
-                                FoodCommandFingerprint.scope(action, entity, store),
-                                actor,
-                                hash,
-                                type,
-                                work);
-                    });
-        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
-            throw BizException.of(ErrorCode.CONFLICT);
+            return ownStep(action, entity, store, actor, key, hash, type, work);
+        } catch (StepFailed failed) {
+            throw failed.unwrap();
+        }
+    }
+
+    /**
+     * 回执在最外层、交易事务在内（A 组）：回执表在平台库，交易事务提交后才写结果；交易步失败由回执端口释放占位。
+     * 交易步本身（含提交）失败时抛 {@link StepFailed}；回执端口自己的拒绝（处理中、请求体不同、换人）原样抛出。
+     */
+    private <T> T ownStep(
+            String action,
+            String entity,
+            String store,
+            String actor,
+            String key,
+            String hash,
+            Class<T> type,
+            Supplier<T> work) {
+        return idem.execute(
+                key,
+                FoodCommandFingerprint.scope(action, entity, store),
+                actor,
+                hash,
+                type,
+                () -> {
+                    try {
+                        return tx.execute(status -> work.get());
+                    } catch (RuntimeException failure) {
+                        throw new StepFailed(failure);
+                    }
+                });
+    }
+
+    /** 本请求自己的交易步失败了（交易事务已回滚）：只有这种情况才能补偿本请求的占台。 */
+    private static final class StepFailed extends RuntimeException {
+        StepFailed(RuntimeException cause) {
+            super(cause.getMessage(), cause, false, false);
+        }
+
+        RuntimeException unwrap() {
+            var cause = (RuntimeException) getCause();
+            if (cause instanceof ConcurrencyFailureException || cause instanceof DuplicateKeyException)
+                return BizException.of(ErrorCode.CONFLICT);
+            return cause;
         }
     }
 
