@@ -2,152 +2,199 @@
 域	端	方法	路径	Controller#方法	写表（推断）	读表（n_base）	权限	前端 API	端点说明（B端）	调用页面	说明
 D1 商户组织	B端	POST	/biz/qualifications/save	BizMerchantController#saveQualification	mch_qualification	mch_account mch_entity	biz:store	mSaveQualification	传一张资质证件	pages/qualifications/index	
 D1 商户组织	运营端	GET	/ops/merchant-plans/upgrade-signals	OpsMerchantPlanController#upgradeSignals		mch_entity	merchant:merchant:read	planUpgradeSignals		主体套餐/merchants	
+D1 商户组织	运营端	POST	/ops/merchant/archive	OpsMerchantAuthController#archiveMerchant	mch_entity	sys_audit_log	merchant:merchant:ban	archiveMerchant		主体套餐/merchants	
+D1 商户组织	运营端	POST	/ops/merchant/qualification-creations	OpsQualificationController#create	mch_qualification	mch_entity sys_audit_log	merchant:category:grant				
+D1 商户组织	运营端	GET	/ops/merchant/qualifications	OpsQualificationController#list		mch_qualification	merchant:category:read	qualifications		主体套餐/merchants	
+D1 商户组织	运营端	POST	/ops/merchant/qualifications	OpsQualificationController#save	mch_qualification	mch_entity sys_audit_log	merchant:category:grant	saveQualification		主体套餐/merchants	
+D1 商户组织	运营端	POST	/ops/merchant/unarchive	OpsMerchantAuthController#unarchiveMerchant	mch_entity	sys_audit_log	merchant:merchant:ban	unarchiveMerchant		主体套餐/merchants	
 D1 商户组织	运营端	GET	/ops/merchants/admissions	OpsAdmissionManagementController#search		mch_entity mch_entity_apply	merchant:apply:audit merchant:apply:onbehalf merchant:selfop:create	listAdmissions		主体套餐/merchants	
-D1 商户组织	运营端	POST	/ops/merchants/{merchantNo}/archive	OpsMerchantAuthController#archiveMerchant	mch_entity	sys_audit_log	merchant:merchant:ban	archiveMerchant		主体套餐/merchants	
-D1 商户组织	运营端	POST	/ops/merchants/{merchantNo}/qualification-creations	OpsQualificationController#create	mch_qualification	mch_entity sys_audit_log	merchant:category:grant				
-D1 商户组织	运营端	GET	/ops/merchants/{merchantNo}/qualifications	OpsQualificationController#list		mch_qualification	merchant:category:read	qualifications		主体套餐/merchants	
-D1 商户组织	运营端	POST	/ops/merchants/{merchantNo}/qualifications	OpsQualificationController#save	mch_qualification	mch_entity sys_audit_log	merchant:category:grant	saveQualification		主体套餐/merchants	
-D1 商户组织	运营端	POST	/ops/merchants/{merchantNo}/unarchive	OpsMerchantAuthController#unarchiveMerchant	mch_entity	sys_audit_log	merchant:merchant:ban	unarchiveMerchant		主体套餐/merchants	
-D1 商户组织	运营端	POST	/ops/qualifications/{qualNo}/revoke	OpsQualificationController#revoke	mch_qualification	sys_audit_log	merchant:category:grant	revokeQualification		主体套餐/merchants	
+D1 商户组织	运营端	POST	/ops/qualification/revoke	OpsQualificationController#revoke	mch_qualification	sys_audit_log	merchant:category:grant	revokeQualification		主体套餐/merchants	
+D1 商户组织	运营端	POST	/ops/service-scope/enabled	OpsPlatformController#setServiceScopeEnabled		mch_entity sys_audit_log sys_setting	system:industry:update	setServiceScopeEnabled		地区配置/system	
 D1 商户组织	运营端	GET	/ops/service-scopes	OpsPlatformController#serviceScopes		mch_entity sys_setting	system:industry:read	listServiceScopes		地区配置/system	
-D1 商户组织	运营端	POST	/ops/service-scopes/{scope}/enabled	OpsPlatformController#setServiceScopeEnabled		mch_entity sys_audit_log sys_setting	system:industry:update	setServiceScopeEnabled		地区配置/system	
 D1 商户组织 D2 门店	B端	GET	/biz/auth/identities/mine	BizIdentityController#mine		mch_account mch_entity mch_store usr_account usr_identity					
 D1 商户组织 D2 门店	B端	POST	/biz/entities	BizEntityController#create	mch_entity	mch_account mch_entity_apply mch_entity_plan mch_qualification mch_store sys_merchant_plan_def	@perm.merchantAccount()				
 D1 商户组织 D2 门店	B端	GET	/biz/merchant/profile	BizMerchantController#profile		mch_account mch_entity mch_entity_apply mch_store usr_account		mProfile	商家资料	stores/merchant	
-D1 商户组织 D2 门店	B端	POST	/biz/merchant/quick-start	BizMerchantController#quickStart	mch_entity mch_store	mch_account mch_entity_plan sys_merchant_plan_def usr_account		mQuickStart	无证照快速开店	pages/home/index	
 D1 商户组织 D2 门店	B端	POST	/biz/merchant/store-openings	BizMerchantController#openStore	mch_entity mch_service_area_cell mch_store mch_store_service_area	mch_account mch_entity_plan sys_merchant_plan_def	@perm.merchantAccount()				有手写 SQL，读写需人工核
-D1 商户组织 D2 门店	B端	POST	/biz/points/store-agreement/sign	BizStorePointsAgreementController#sign		mch_entity mch_store	biz:finance	mSignStorePointAgreement	主体属主签署当前门店积分协议		
 D1 商户组织 D2 门店	B端	POST	/biz/store	BizMerchantController#saveStore	mch_entity mch_store mch_store_service_area	mch_service_area_cell sys_setting	biz:store	mSaveStore	保存店铺门面	pages/store-scope/index pages/store/index	
 D1 商户组织 D2 门店	B端	POST	/biz/store/announcement	BizMerchantController#saveAnnouncement	mch_store	mch_entity mch_store_service_area	biz:store	mSaveAnnouncement	只改公告（含有效期，可同时发到别的门店）	pages/store-notice/index	
 D1 商户组织 D2 门店	B端	POST	/biz/store/announcement/recent/remove	BizMerchantController#dropRecentAnnouncement	mch_store	mch_entity mch_store_service_area	biz:store	mDropNoticeRecent	从常用里删一条	pages/store-notice/index	
 D1 商户组织 D2 门店	B端	POST	/biz/store/create	BizMerchantController#createStore	mch_service_area_cell mch_store mch_store_service_area	mch_account mch_entity mch_entity_plan	biz:store:admin	mCreateStore	新建门店	pages/stores/index	有手写 SQL，读写需人工核
+D1 商户组织 D2 门店	B端	POST	/biz/store/default	BizMerchantController#setDefaultStore	mch_store	mch_entity	biz:store:admin	mSetDefaultStore	设为默认店	pages/stores/index	
+D1 商户组织 D2 门店	B端	PUT	/biz/store/fulfillment	BizStoreFulfillmentController#saveStoreFulfillment	mch_service_area_cell mch_store_fulfillment mch_store_service_area	mch_entity mch_store	biz:store	mSaveStoreFulfillment	保存门店送货方式	pages/store-scope/index	
 D1 商户组织 D2 门店	B端	GET	/biz/store/list	BizMerchantController#storeList		mch_entity mch_store		mStoreList	我的门店	pages/payment/index pages/staff-detail/index pages/stores/index stores/merchant	
+D1 商户组织 D2 门店	B端	GET	/biz/store/pay-setting	BizStorePayController#get		mch_entity mch_qualification mch_store	biz:store	mStorePaySetting	本店收款方式（线下收款 / 货到付款）	pages/store-scope/index	
+D1 商户组织 D2 门店	B端	PUT	/biz/store/pay-setting	BizStorePayController#save	mch_store	mch_entity mch_qualification	biz:store:admin	mSaveStorePaySetting	开 / 关线下收款与货到付款（开线下要有有效营业执照）	pages/store-scope/index	
+D1 商户组织 D2 门店	B端	POST	/biz/store/payment	BizMerchantController#setStorePayment	mch_store	mch_entity	biz:store:admin	mSetStorePayment	换门店收款号	pages/stores/index	
 D1 商户组织 D2 门店	B端	GET	/biz/store/poster	BizDashboardController#poster	mch_entity mch_store		biz:store	mPoster	分享海报	pages/goods-list/index pages/store/index	
 D1 商户组织 D2 门店	B端	GET	/biz/store/qrcode	BizPickupController#qrcode	mch_entity mch_store		biz:store	mStoreQrcode	店铺码	pages/store/index	
+D1 商户组织 D2 门店	B端	POST	/biz/store/rename	BizMerchantController#renameStore	mch_store	mch_entity	biz:store:admin	mRenameStore	改门店名与地址	pages/stores/index	
 D1 商户组织 D2 门店	B端	GET	/biz/store/share-kit	BizDashboardController#shareKit	mch_entity mch_store		biz:store	mShareKit	分享素材	pages/goods-list/index pages/store/index	
-D1 商户组织 D2 门店	B端	POST	/biz/store/{storeNo}/default	BizMerchantController#setDefaultStore	mch_store	mch_entity	biz:store:admin	mSetDefaultStore	设为默认店	pages/stores/index	
-D1 商户组织 D2 门店	B端	GET	/biz/store/{storeNo}/pay-setting	BizStorePayController#get		mch_entity mch_qualification mch_store	biz:store	mStorePaySetting	本店收款方式（线下收款 / 货到付款）	pages/store-scope/index	
-D1 商户组织 D2 门店	B端	PUT	/biz/store/{storeNo}/pay-setting	BizStorePayController#save	mch_store	mch_entity mch_qualification	biz:store:admin	mSaveStorePaySetting	开 / 关线下收款与货到付款（开线下要有有效营业执照）	pages/store-scope/index	
-D1 商户组织 D2 门店	B端	POST	/biz/store/{storeNo}/payment	BizMerchantController#setStorePayment	mch_store	mch_entity	biz:store:admin	mSetStorePayment	换门店收款号	pages/stores/index	
-D1 商户组织 D2 门店	B端	POST	/biz/store/{storeNo}/rename	BizMerchantController#renameStore	mch_store	mch_entity	biz:store:admin	mRenameStore	改门店名与地址	pages/stores/index	
-D1 商户组织 D2 门店	B端	POST	/biz/store/{storeNo}/slug	BizMerchantController#setStoreSlug	mch_store	mch_entity	biz:store:admin	mSetStoreSlug	设门店代码（对外链接那一段）	pages/stores/index	
-D1 商户组织 D2 门店	B端	POST	/biz/store/{storeNo}/status	BizMerchantController#setStoreStatus	mch_store	mch_entity	biz:store:admin	mSetStoreStatus	停用/启用门店	pages/stores/index	
-D1 商户组织 D2 门店	B端	PUT	/biz/stores/{storeNo}/fulfillment	BizStoreFulfillmentController#saveStoreFulfillment	mch_service_area_cell mch_store_fulfillment mch_store_service_area	mch_entity mch_store	biz:store	mSaveStoreFulfillment	保存门店送货方式	pages/store-scope/index	
+D1 商户组织 D2 门店	B端	POST	/biz/store/slug	BizMerchantController#setStoreSlug	mch_store	mch_entity	biz:store:admin	mSetStoreSlug	设门店代码（对外链接那一段）	pages/stores/index	
+D1 商户组织 D2 门店	B端	POST	/biz/store/status	BizMerchantController#setStoreStatus	mch_store	mch_entity mch_entity_plan	biz:store:admin	mSetStoreStatus	停用/启用门店	pages/stores/index	
+D1 商户组织 D2 门店	运营端	GET	/ops/chain	OpsChainController#chain		mch_entity mch_settlement_designation	merchant:merchant:read	opsChain		/customers	有手写 SQL，读写需人工核
 D1 商户组织 D2 门店	运营端	POST	/ops/merchant-plans/{merchantNo}/grant	OpsMerchantPlanController#grant	mch_store	mch_account mch_entity mch_entity_plan sys_audit_log sys_merchant_plan_def	merchant:merchant:ban	grantPlan		主体套餐/merchants	
 D1 商户组织 D2 门店	运营端	PUT	/ops/merchant-plans/{merchantNo}/quota	OpsMerchantPlanController#overrideQuota		mch_account mch_entity mch_entity_plan mch_store sys_audit_log sys_merchant_plan_def	merchant:merchant:ban	overridePlanQuota		主体套餐/merchants	
 D1 商户组织 D2 门店	运营端	POST	/ops/merchant/apply/{applyNo}/audit	OpsPlatformController#auditApply	mch_entity mch_qualification mch_store mch_store_service_area	mch_account mch_entity_apply mch_entity_plan mch_service_area_cell sys_audit_log sys_merchant_plan_def sys_outbox sys_setting	merchant:apply:audit	auditApply		主体套餐/merchants	有手写 SQL，读写需人工核
+D1 商户组织 D2 门店	运营端	PUT	/ops/merchant/funds-mode	OpsStoreModeController#setFundsMode	mch_entity	mch_entity_apply mch_qualification mch_store_service_area sys_audit_log	merchant:mode:update	setFundsMode		主体套餐/merchants	
+D1 商户组织 D2 门店	运营端	POST	/ops/merchant/status	OpsMerchantAuthController#setStatus	mch_entity mch_store	mch_entity_apply mch_qualification mch_store_service_area sys_audit_log	merchant:merchant:ban	setMerchantStatus		主体套餐/merchants	
+D1 商户组织 D2 门店	运营端	POST	/ops/merchant/stores	OpsSelfOperatedController#addStore	mch_store	mch_entity mch_entity_plan sys_audit_log	merchant:selfop:create merchant:apply:onbehalf	addSelfOperatedStore		主体套餐/merchants	有手写 SQL，读写需人工核
+D1 商户组织 D2 门店	运营端	POST	/ops/merchant/verified	OpsMerchantAuthController#setVerified	mch_entity	mch_entity_apply mch_qualification mch_store_service_area sys_audit_log	merchant:verify:grant	setMerchantVerified		主体套餐/merchants	
+D1 商户组织 D2 门店	运营端	POST	/ops/merchant/violations	OpsMerchantAuthController#recordViolation	mch_entity mch_store	sys_audit_log	merchant:merchant:ban	recordViolation		主体套餐/merchants	
 D1 商户组织 D2 门店	运营端	POST	/ops/merchant/{entityNo}/stock-doubt	OpsStockDoubtController#mark	mch_entity mch_store		inventory:stock:read	markStockDoubt			
 D1 商户组织 D2 门店	运营端	GET	/ops/merchants	OpsMerchantAuthController#merchants		mch_entity mch_store_service_area	merchant:merchant:read	listMerchants		主体套餐/merchants 商品分类/products 商家团/groups 订单检索/orders	
 D1 商户组织 D2 门店	运营端	POST	/ops/merchants/self-operated	OpsSelfOperatedController#create	mch_entity mch_store mch_store_service_area	mch_account mch_entity_apply mch_entity_plan mch_qualification mch_service_area_cell mch_store_fulfillment sys_audit_log sys_merchant_plan_def sys_setting usr_account usr_identity usr_person	merchant:selfop:create	createSelfOperated		主体套餐/merchants	
-D1 商户组织 D2 门店	运营端	PUT	/ops/merchants/{merchantNo}/funds-mode	OpsStoreModeController#setFundsMode	mch_entity	mch_entity_apply mch_qualification mch_store_service_area sys_audit_log	merchant:mode:update	setFundsMode		主体套餐/merchants	
-D1 商户组织 D2 门店	运营端	POST	/ops/merchants/{merchantNo}/status	OpsMerchantAuthController#setStatus	mch_entity	mch_entity_apply mch_qualification mch_store_service_area sys_audit_log	merchant:merchant:ban	setMerchantStatus		主体套餐/merchants	
-D1 商户组织 D2 门店	运营端	POST	/ops/merchants/{merchantNo}/stores	OpsSelfOperatedController#addStore	mch_store	mch_entity mch_entity_plan sys_audit_log	merchant:selfop:create merchant:apply:onbehalf	addSelfOperatedStore		主体套餐/merchants	有手写 SQL，读写需人工核
-D1 商户组织 D2 门店	运营端	POST	/ops/merchants/{merchantNo}/verified	OpsMerchantAuthController#setVerified	mch_entity	mch_entity_apply mch_qualification mch_store_service_area sys_audit_log	merchant:verify:grant	setMerchantVerified		主体套餐/merchants	
-D1 商户组织 D2 门店	运营端	POST	/ops/merchants/{merchantNo}/violations	OpsMerchantAuthController#recordViolation	mch_entity mch_store	sys_audit_log	merchant:merchant:ban	recordViolation		主体套餐/merchants	
 D1 商户组织 D2 门店	运营端	GET	/ops/payment-onboardings	OpsPayServiceOnboardingController#list		mch_entity mch_store_service_area	merchant:admission:read	nearPayOnboardingBoard		主体套餐/merchants	
 D1 商户组织 D2 门店	运营端	POST	/ops/quotes/{quoteNo}/breach	OpsQuoteController#breach	mch_entity mch_store	sys_audit_log	group:demand:assign	markQuoteBreached		商家团/groups	
 D1 商户组织 D2 门店	运营端	POST	/ops/review-appeals/{appealNo}/decide	OpsReviewController#decideAppeal	mch_store	mch_entity sys_audit_log	review:review:audit	decideAppeal		评价审核/reviews	
 D1 商户组织 D2 门店	运营端	POST	/ops/reviews/{reviewNo}/decide	OpsReviewController#decide	mch_store	mch_entity sys_audit_log	review:review:audit	decideReview		评价审核/reviews	
-D1 商户组织 D2 门店	运营端	GET	/ops/stores	OpsStoreController#stores		mch_entity mch_store mch_store_service_area	merchant:merchant:read	listStores		主体套餐/merchants	
-D1 商户组织 D2 门店	运营端	POST	/ops/stores/audits/{auditNo}/decide	OpsMerchantAuthController#decideStoreAudit	mch_store mch_store_service_area	mch_entity sys_audit_log	store:page:audit	decideStoreAudit		店招审核/stores	
+D1 商户组织 D2 门店	运营端	PUT	/ops/store/basics	OpsStoreBasicsController#update	mch_store	mch_entity sys_audit_log	store:page:audit				
+D1 商户组织 D2 门店	运营端	POST	/ops/store/business-state	OpsStoreController#businessState	mch_store	mch_entity sys_audit_log	merchant:merchant:ban	setStoreBusinessState		主体套餐/merchants	有手写 SQL，读写需人工核
+D1 商户组织 D2 门店	运营端	POST	/ops/store/close	OpsStoreController#close	mch_store	mch_entity sys_audit_log	merchant:merchant:ban	closeStore		主体套餐/merchants	有手写 SQL，读写需人工核
+D1 商户组织 D2 门店	运营端	POST	/ops/store/qrcode/issue	OpsStoreQrcodeController#issue	mch_entity mch_store	sys_audit_log	store:page:audit	issueStoreQrcode		店招审核/stores	
+D1 商户组织 D2 门店	运营端	POST	/ops/store/qrcode/reissue	OpsStoreQrcodeController#reissue	mch_entity mch_store	sys_audit_log	store:page:audit	reissueStoreQrcode		店招审核/stores	
+D1 商户组织 D2 门店	运营端	POST	/ops/store/restore	OpsStoreController#restore	mch_store	mch_entity sys_audit_log	merchant:merchant:ban	restoreStore		主体套餐/merchants	有手写 SQL，读写需人工核
+D1 商户组织 D2 门店	运营端	POST	/ops/stores/audit/decide	OpsMerchantAuthController#decideStoreAudit	mch_store mch_store_service_area	mch_entity sys_audit_log	store:page:audit	decideStoreAudit		店招审核/stores	
 D1 商户组织 D2 门店	运营端	GET	/ops/stores/qrcodes/export	OpsStoreQrcodeController#export	mch_store	mch_entity mch_store_service_area sys_audit_log	store:page:audit	exportStoreQrcodes		店招审核/stores	
-D1 商户组织 D2 门店	运营端	POST	/ops/stores/{merchantNo}/qrcode/issue	OpsStoreQrcodeController#issue	mch_entity mch_store	sys_audit_log	store:page:audit	issueStoreQrcode		店招审核/stores	
-D1 商户组织 D2 门店	运营端	POST	/ops/stores/{merchantNo}/qrcode/reissue	OpsStoreQrcodeController#reissue	mch_entity mch_store	sys_audit_log	store:page:audit	reissueStoreQrcode		店招审核/stores	
-D1 商户组织 D2 门店	运营端	PUT	/ops/stores/{storeNo}/basics	OpsStoreBasicsController#update	mch_store	mch_entity sys_audit_log	store:page:audit				
-D1 商户组织 D2 门店	运营端	POST	/ops/stores/{storeNo}/restore	OpsStoreController#restore	mch_store	mch_entity sys_audit_log	merchant:merchant:ban	restoreStore		主体套餐/merchants	
+D1 商户组织 D2 门店 D5 B端角色与授权	B端	POST	/biz/merchant/quick-start	BizMerchantController#quickStart	mch_entity mch_store	mch_account mch_entity_plan mch_role sys_merchant_plan_def usr_account		mQuickStart	无证照快速开店	pages/home/index	
 D1 商户组织 D2 门店 D5 B端角色与授权	B端	POST	/biz/staff	BizStaffController#addStaff		mch_account mch_entity mch_role mch_store sys_audit_log	biz:store:admin	mAddStaff	加员工	pages/staff/index	
 D2 门店	B端	GET	/biz/delivery/rule	BizDashboardController#deliveryRule		mch_store	biz:store	mDeliveryRule	自送规则	pages/delivery/index pages/store-scope/index	
 D2 门店	B端	POST	/biz/delivery/rule	BizDashboardController#saveDeliveryRule	mch_store		biz:store	mSaveDeliveryRule	保存自送规则	pages/delivery/index pages/store-scope/index	
 D2 门店	B端	POST	/biz/plan/trial	BizPlanController#startTrial	mch_store	mch_account mch_entity_plan sys_merchant_plan_def	biz:store:admin	mStartTrial	自助开通试用（一主体一次）	pages/plan/index pages/stores/index	
 D2 门店	B端	GET	/biz/staff	BizStaffController#staffList		mch_account mch_store	biz:store:admin	mStaffList	员工列表	pages/role-detail/index pages/staff-detail/index pages/staff/index	
 D2 门店	B端	GET	/biz/staff/logs	BizStaffController#staffLogs		mch_account mch_store sys_audit_log	biz:store:admin	mStaffLogs	员工与授权变更记录	pages/staff-detail/index pages/staff/index	
-D2 门店	B端	POST	/biz/staff/{mchAccountNo}/status	BizStaffController#setStaffStatus		mch_account mch_store sys_audit_log	biz:store:admin	mSetStaffStatus	停用/启用员工	pages/staff-detail/index	
+D2 门店	B端	POST	/biz/staff/status	BizStaffController#setStaffStatus		mch_account mch_store sys_audit_log	biz:store:admin	mSetStaffStatus	停用/启用员工	pages/staff-detail/index	
+D2 门店	B端	POST	/biz/staff/{mchAccountNo}/status	BizStaffController#legacySetStaffStatus		mch_account mch_store sys_audit_log	biz:store:admin				
 D2 门店	B端	POST	/biz/store/settings/basic	BizStoreSettingsController#basic	mch_store		biz:store:admin				
 D2 门店	B端	POST	/biz/store/settings/contact	BizStoreSettingsController#contact	mch_store		biz:store:admin				
 D2 门店	B端	POST	/biz/store/settings/hours	BizStoreSettingsController#hours	mch_store		biz:store				
-D2 门店	B端	PUT	/biz/store/{storeNo}/ship-setting	BizStoreShipController#save	mch_store	mch_account	biz:store:admin	mSaveShipSetting	改发货设置	pages/ship-settings/index	
+D2 门店	B端	PUT	/biz/store/ship-setting	BizStoreShipController#save	mch_store	mch_account		mSaveShipSetting	改发货设置	pages/ship-settings/index	
 D2 门店	B端	GET	/biz/store/{storeNo}/stock-alignment/batch/{batchNo}	BizStockSyncController#alignmentResult		mch_store	biz:stock	mStockAlignmentBatch	查询期初对齐批次结果	pages/stock-align/index	
 D2 门店	B端	GET	/biz/store/{storeNo}/stock-reconcile/records	BizStockSyncController#reconcileRecords		mch_store	biz:stock	mStockSyncRecords	库存同步操作记录	pages/stock-sync-records/index	
 D2 门店	B端	GET	/biz/store/{storeNo}/stock-reconcile/{operationNo}	BizStockSyncController#reconcileResult		mch_store	biz:stock				
-D2 门店	运营端	GET	/ops/merchants/{merchantNo}/staff	OpsMerchantStaffController#staff		mch_account mch_store	merchant:merchant:read	merchantStaff		主体套餐/merchants	
-D2 门店	运营端	PUT	/ops/stores/{storeNo}/business-mode	OpsStoreModeController#setBusinessMode	mch_store	sys_audit_log	merchant:mode:update	setStoreBusinessMode		主体套餐/merchants	
-D2 门店	运营端	POST	/ops/stores/{storeNo}/channels/{channel}/lock	OpsStoreController#lockChannel	mch_store_fulfillment	mch_store sys_audit_log	merchant:fulfillment:update	lockChannel		主体套餐/merchants	
-D2 门店	运营端	POST	/ops/stores/{storeNo}/channels/{channel}/unlock	OpsStoreController#unlockChannel	mch_store_fulfillment	mch_store sys_audit_log	merchant:fulfillment:update	unlockChannel		主体套餐/merchants	
-D2 门店 D5 B端角色与授权	B端	POST	/biz/role/{roleCode}	BizStaffController#updateRole	mch_role	mch_store sys_audit_log	biz:store:admin	mUpdateRole	改角色	pages/role-detail/index	
-D2 门店 D5 B端角色与授权	B端	POST	/biz/role/{roleCode}/delete	BizStaffController#deleteRole	mch_role	mch_store sys_audit_log	biz:store:admin	mDeleteRole	删除自定义角色	pages/role-detail/index	
+D2 门店	运营端	GET	/ops/merchant/staff	OpsMerchantStaffController#staff		mch_account mch_store	merchant:merchant:read	merchantStaff		主体套餐/merchants	
+D2 门店	运营端	PUT	/ops/store/business-mode	OpsStoreModeController#setBusinessMode	mch_store	sys_audit_log	merchant:mode:update	setStoreBusinessMode		主体套餐/merchants	
+D2 门店	运营端	POST	/ops/store/channel/lock	OpsStoreController#lockChannel	mch_store_fulfillment	mch_store sys_audit_log	merchant:fulfillment:update	lockChannel		主体套餐/merchants	
+D2 门店	运营端	POST	/ops/store/channel/unlock	OpsStoreController#unlockChannel	mch_store_fulfillment	mch_store sys_audit_log	merchant:fulfillment:update	unlockChannel		主体套餐/merchants	
+D2 门店 D5 B端角色与授权	B端	POST	/biz/role	BizStaffController#updateRole	mch_role	mch_store sys_audit_log	biz:store:admin	mUpdateRole	改角色	pages/role-detail/index	
+D2 门店 D5 B端角色与授权	B端	POST	/biz/role/delete	BizStaffController#deleteRole	mch_role	mch_store sys_audit_log	biz:store:admin	mDeleteRole	删除自定义角色	pages/role-detail/index	
+D2 门店 D5 B端角色与授权	B端	POST	/biz/role/{roleCode}	BizStaffController#legacyUpdateRole	mch_role	mch_store sys_audit_log	biz:store:admin				
+D2 门店 D5 B端角色与授权	B端	POST	/biz/role/{roleCode}/delete	BizStaffController#legacyDeleteRole	mch_role	mch_store sys_audit_log	biz:store:admin				
 D2 门店 D5 B端角色与授权	B端	GET	/biz/roles	BizStaffController#roles		mch_role mch_store	biz:store:admin	mRoles	角色列表（预置 + 自定义）	pages/role-detail/index pages/staff-detail/index pages/staff/index	
-D2 门店 D5 B端角色与授权	B端	POST	/biz/staff/{mchAccountNo}/store	BizStaffController#grantStore		mch_account mch_role mch_store sys_audit_log	biz:store:admin	mGrantStore	授权到店	pages/staff-detail/index	
+D2 门店 D5 B端角色与授权	B端	POST	/biz/staff/store	BizStaffController#grantStore		mch_account mch_role mch_store sys_audit_log	biz:store:admin	mGrantStore	授权到店	pages/staff-detail/index	
+D2 门店 D5 B端角色与授权	B端	POST	/biz/staff/{mchAccountNo}/store	BizStaffController#legacyGrantStore		mch_account mch_role mch_store sys_audit_log	biz:store:admin				
 D5 B端角色与授权	B端	POST	/biz/roles	BizStaffController#createRole	mch_role	sys_audit_log	biz:store:admin	mCreateRole	建自定义角色	pages/role-detail/index	
+D5 B端角色与授权	运营端	PUT	/ops/biz-role/points	OpsBizRoleController#replacePoints		mch_role	iam:role:grant	setBizRolePoints		运营账号/iam	
+D5 B端角色与授权	运营端	GET	/ops/biz-roles	OpsBizRoleController#builtinRoles		mch_role	iam:role:grant	listBizRoles		运营账号/iam	
+D9 运营端账号与权限	B端	GET	/biz/role-perms	BizStaffController#rolePerms		sys_function sys_function_point	biz:store:admin	mRolePerms	可勾的权限点	pages/role-detail/index	
 D9 运营端账号与权限	运营端	POST	/ops/auth/login	OpsPlatformController#login	ops_staff	sys_audit_log sys_function_point sys_role sys_role_point		login		/login	端口未展开：MailPort.send
 D9 运营端账号与权限	运营端	POST	/ops/auth/login/verify	OpsPlatformController#verifyLogin	ops_staff	sys_function_point sys_role sys_role_point		verifyLogin			
 D9 运营端账号与权限	运营端	GET	/ops/auth/me	OpsPlatformController#me		ops_staff sys_function_point sys_role sys_role_point		me		/approval-flows /approvals /payment-center 组件:api-keys	
 D9 运营端账号与权限	运营端	POST	/ops/auth/reset	OpsPlatformController#reset	ops_staff	sys_audit_log		resetPassword		/login	
 D9 运营端账号与权限	运营端	GET	/ops/menu	OpsPermConfigController#menu		sys_function sys_function_point sys_role_member sys_role_point		menu			
+D9 运营端账号与权限	运营端	POST	/ops/perm/function/move	OpsPermConfigController#moveFunction	sys_function	sys_audit_log	iam:role:grant	movePermFunction		运营账号/iam	
 D9 运营端账号与权限	运营端	GET	/ops/perm/functions	OpsPermConfigController#functions		sys_function sys_function_point	iam:role:read	listPermFunctions		运营账号/iam	
 D9 运营端账号与权限	运营端	POST	/ops/perm/functions/reorder	OpsPermConfigController#reorderFunctions	sys_function	sys_audit_log	iam:role:grant	reorderPermFunctions		运营账号/iam	
-D9 运营端账号与权限	运营端	POST	/ops/perm/functions/{functionCode}/move	OpsPermConfigController#moveFunction	sys_function	sys_audit_log	iam:role:grant	movePermFunction		运营账号/iam	
+D9 运营端账号与权限	运营端	POST	/ops/perm/point/move	OpsPermConfigController#movePoint	sys_function_point	sys_audit_log	iam:role:grant	movePermPoint		运营账号/iam	
 D9 运营端账号与权限	运营端	POST	/ops/perm/points/reorder	OpsPermConfigController#reorderPoints	sys_function_point	sys_audit_log	iam:role:grant	reorderPermPoints		运营账号/iam	
-D9 运营端账号与权限	运营端	POST	/ops/perm/points/{pointCode}/move	OpsPermConfigController#movePoint	sys_function_point	sys_audit_log	iam:role:grant	movePermPoint		运营账号/iam	
+D9 运营端账号与权限	运营端	POST	/ops/perm/role/delete	OpsPermConfigController#deleteRole	sys_role sys_role_point	sys_audit_log sys_role_member	iam:role:grant	removeRole		运营账号/iam	
+D9 运营端账号与权限	运营端	POST	/ops/perm/role/force-logout	OpsPermConfigController#forceLogout		sys_audit_log sys_role sys_role_member	iam:role:grant	forceLogoutRole		运营账号/iam	
+D9 运营端账号与权限	运营端	GET	/ops/perm/role/points	OpsPermConfigController#rolePoints		sys_role_point	iam:role:read	getRolePoints		运营账号/iam	
+D9 运营端账号与权限	运营端	POST	/ops/perm/role/points	OpsPermConfigController#setRolePoints	sys_role_point	sys_audit_log sys_function_point sys_role sys_role_member	iam:role:grant	setRolePoints		运营账号/iam	
+D9 运营端账号与权限	运营端	POST	/ops/perm/role/rename	OpsPermConfigController#renameRole	sys_role	sys_audit_log sys_role_member sys_role_point	iam:role:grant	renameRole		运营账号/iam	
 D9 运营端账号与权限	运营端	GET	/ops/perm/roles	OpsPermConfigController#roles		sys_role sys_role_member sys_role_point	iam:role:read	listRoles		运营账号/iam	
 D9 运营端账号与权限	运营端	POST	/ops/perm/roles	OpsPermConfigController#createRole	sys_role	sys_audit_log	iam:role:grant	createRole		运营账号/iam	
-D9 运营端账号与权限	运营端	POST	/ops/perm/roles/{roleCode}/delete	OpsPermConfigController#deleteRole	sys_role sys_role_point	sys_audit_log sys_role_member	iam:role:grant	removeRole		运营账号/iam	
-D9 运营端账号与权限	运营端	POST	/ops/perm/roles/{roleCode}/force-logout	OpsPermConfigController#forceLogout		sys_audit_log sys_role sys_role_member	iam:role:grant	forceLogoutRole		运营账号/iam	
-D9 运营端账号与权限	运营端	GET	/ops/perm/roles/{roleCode}/points	OpsPermConfigController#rolePoints		sys_role_point	iam:role:read	getRolePoints		运营账号/iam	
-D9 运营端账号与权限	运营端	POST	/ops/perm/roles/{roleCode}/points	OpsPermConfigController#setRolePoints	sys_role_point	sys_audit_log sys_function_point sys_role sys_role_member	iam:role:grant	setRolePoints		运营账号/iam	
-D9 运营端账号与权限	运营端	POST	/ops/perm/roles/{roleCode}/rename	OpsPermConfigController#renameRole	sys_role	sys_audit_log sys_role_member sys_role_point	iam:role:grant	renameRole		运营账号/iam	
+D9 运营端账号与权限	运营端	POST	/ops/staff/enabled	OpsPlatformController#setStaffEnabled	ops_staff	sys_audit_log sys_function_point sys_role sys_role_point	iam:staff:update	setStaffEnabled		运营账号/iam	
+D9 运营端账号与权限	运营端	POST	/ops/staff/roles	OpsPlatformController#setStaffRoles	sys_role_member	ops_staff sys_audit_log sys_function_point sys_role sys_role_point	iam:staff:update	setStaffRoles		运营账号/iam	
+D9 运营端账号与权限	运营端	POST	/ops/staff/scope	OpsPlatformController#setStaffScope	ops_staff	sys_audit_log sys_function_point sys_role sys_role_point	iam:staff:update	setStaffScope		运营账号/iam	
+D9 运营端账号与权限	运营端	POST	/ops/staff/second-factor-exempt	OpsPlatformController#setStaffSecondFactorExempt	ops_staff	sys_audit_log sys_function_point sys_role sys_role_point	iam:staff:update	setStaffSecondFactorExempt		运营账号/iam	
 D9 运营端账号与权限	运营端	GET	/ops/staffs	OpsPlatformController#staff		ops_staff sys_function_point sys_role sys_role_point	iam:staff:read	listStaffs		运营账号/iam	
 D9 运营端账号与权限	运营端	POST	/ops/staffs	OpsPlatformController#createStaff	ops_staff sys_role_member	sys_audit_log sys_function_point sys_role sys_role_point	iam:staff:update				端口未展开：MailPort.send
 D9 运营端账号与权限	运营端	POST	/ops/staffs/me/password	OpsPlatformController#changeOwnPassword	ops_staff	sys_audit_log		changeOwnPassword		/login 组件:change-password	
-D9 运营端账号与权限	运营端	POST	/ops/staffs/{staffNo}/enabled	OpsPlatformController#setStaffEnabled	ops_staff	sys_audit_log sys_function_point sys_role sys_role_point	iam:staff:update	setStaffEnabled		运营账号/iam	
-D9 运营端账号与权限	运营端	POST	/ops/staffs/{staffNo}/role	OpsPlatformController#setStaffRole	sys_role_member	ops_staff sys_audit_log sys_function_point sys_role sys_role_point	iam:staff:update				
-D9 运营端账号与权限	运营端	POST	/ops/staffs/{staffNo}/roles	OpsPlatformController#setStaffRoles	sys_role_member	ops_staff sys_audit_log sys_function_point sys_role sys_role_point	iam:staff:update	setStaffRoles		运营账号/iam	
-D9 运营端账号与权限	运营端	POST	/ops/staffs/{staffNo}/scope	OpsPlatformController#setStaffScope	ops_staff	sys_audit_log sys_function_point sys_role sys_role_point	iam:staff:update	setStaffScope		运营账号/iam	
-D9 运营端账号与权限	运营端	POST	/ops/staffs/{staffNo}/second-factor-exempt	OpsPlatformController#setStaffSecondFactorExempt	ops_staff	sys_audit_log sys_function_point sys_role sys_role_point	iam:staff:update	setStaffSecondFactorExempt		运营账号/iam	
 （未解析）	B端	GET	/biz/app/legal-subjects	BizAppOperatingEntityController#legalSubjects			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	B端	GET	/biz/app/operating-entities	BizAppOperatingEntityController#list			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	B端	POST	/biz/app/operating-entities	BizAppOperatingEntityController#create			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	B端	GET	/biz/app/operating-entities/context	BizAppOperatingEntityController#context			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/app/operating-entities/create-results/{key}	BizAppOperatingEntityController#result			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/app/operating-entities/{id}	BizAppOperatingEntityController#detail			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/brands	BizBrandController#list			@managementAccess.authenticated()（类）	mBrands	品牌列表	pages/brand-detail/components/BrandChangeSheet pages/brand-list/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	POST	/biz/management/brands	BizBrandController#create		sys_audit_log	@managementAccess.authenticated()（类）	mCreateBrand	创建品牌	pages/brand-edit/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/brands/{brandNo}	BizBrandController#detail			@managementAccess.authenticated()（类）	mBrand	品牌详情	pages/brand-detail/index pages/brand-edit/index pages/stored-value-issuer/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	PUT	/biz/management/brands/{brandNo}	BizBrandController#edit		sys_audit_log	@managementAccess.authenticated()（类）	mEditBrand	修改品牌	pages/brand-edit/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/brands/{brandNo}/audit-events	BizBrandController#audit			@managementAccess.authenticated()（类）	mBrandAudit	品牌操作记录	pages/brand-detail/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/brands/{brandNo}/commands	BizBrandController#editResult			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	PUT	/biz/management/brands/{brandNo}/legal-entity	BizBrandController#bindLegalEntity		sys_audit_log	@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/brands/{brandNo}/legal-entity-candidates	BizBrandController#legalEntityCandidates			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/brands/{brandNo}/legal-entity/commands	BizBrandController#legalEntityResult			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	POST	/biz/management/brands/{brandNo}/status-changes	BizBrandController#status		sys_audit_log	@managementAccess.authenticated()（类）	mBrandStatus	品牌启停	pages/brand-detail/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/brands/{brandNo}/stores	BizBrandController#stores			@managementAccess.authenticated()（类）	mBrandStores	品牌门店	pages/brand-detail/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/app/operating-entities/create-result	BizAppOperatingEntityController#result			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/app/operating-entities/create-results/{key}	BizAppOperatingEntityController#legacyResult			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/app/operating-entities/{id}	BizAppOperatingEntityController#legacyDetail			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/app/operating-entity	BizAppOperatingEntityController#detail			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/brand	BizBrandController#detail			@managementAccess.authenticated()（类）	mBrand	品牌详情（brandNo 走查询串）	pages/brand-detail/index pages/brand-edit/index pages/stored-value-issuer/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	PUT	/biz/brand	BizBrandController#edit		sys_audit_log	@managementAccess.authenticated()（类）	mEditBrand	修改品牌（brandNo 走请求体）	pages/brand-edit/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/brand/audit-events	BizBrandController#audit			@managementAccess.authenticated()（类）	mBrandAudit	品牌操作记录	pages/brand-detail/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/brand/commands	BizBrandController#editResult			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	PUT	/biz/brand/legal-entity	BizBrandController#bindLegalEntity		sys_audit_log	@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/brand/legal-entity-candidates	BizBrandController#legalEntityCandidates			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/brand/legal-entity/commands	BizBrandController#legalEntityResult			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/brand/status-changes	BizBrandController#status		sys_audit_log	@managementAccess.authenticated()（类）	mBrandStatus	品牌启停	pages/brand-detail/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/brands	BizBrandController#list			@managementAccess.authenticated()（类）	mBrands	品牌列表	pages/brand-list/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/brands	BizBrandController#create		sys_audit_log	@managementAccess.authenticated()（类）	mCreateBrand	创建品牌	pages/brand-edit/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chain	BizChainController#detail			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	PUT	/biz/chain	BizChainController#edit		sys_audit_log	@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chain/dispatch-progress	BizChainDispatchController#progress			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chain/dispatches	BizChainDispatchController#list			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/chain/dispatches	BizChainDispatchController#create		sys_audit_log	@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/chain/dispatches/nudge	BizChainDispatchController#nudge			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/chain/dispatches/withdraw	BizChainDispatchController#withdraw			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chain/entity-candidates	BizChainController#entityCandidates			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chain/franchise	BizChainFranchiseController#detail			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	PATCH	/biz/chain/franchise	BizChainFranchiseController#patch			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/chain/franchise-invitations	BizChainFranchiseController#invite		sys_audit_log	@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chain/hq-roles	BizChainStoreGroupController#hqRoles			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/chain/peer-stock	BizChainStoreSideController#peerStock			biz:goods				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chain/settlement-designations	BizChainController#designations			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/chain/settlement-designations	BizChainController#designate		sys_audit_log	@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/chain/settlement-designations/accept	BizChainController#accept		sys_audit_log	@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/chain/status-changes	BizChainController#status		sys_audit_log	@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chain/store-dispatch	BizChainStoreSideController#storeDispatch			biz:goods				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chain/store-dispatches	BizChainStoreSideController#storeDispatches			biz:goods				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/chain/store-dispatches/apply	BizChainStoreSideController#apply		sys_audit_log	biz:goods				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chain/store-groups	BizChainStoreGroupController#list			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	PUT	/biz/chain/store-groups	BizChainStoreGroupController#replace			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chain/stores	BizChainController#stores			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/chains	BizChainController#list			@managementAccess.authenticated()（类）	mChains	连锁列表	pages/brand-detail/components/BrandChangeSheet	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/chains	BizChainController#create		sys_audit_log	@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	B端	GET	/biz/management/context	BizManagementController#context			@managementAccess.authenticated()（类）	mManagementContext	管理空间上下文	pages/brand-detail/components/BrandChangeSheet pages/brand-list/index pages/management-grants/index pages/management/index pages/stored-value-issuer/index pages/stored-value-recharge/index pages/stored-value-settlement-detail/index pages/stored-value-settlement/index pages/stored-value/components/CustomerAccountList pages/stored-value/components/StoredValueConsumptionSheet pages/stored-value/components/StoredValueRechargeSheet pages/stored-value/index	表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	B端	POST	/biz/management/spaces	BizManagementController#create		sys_audit_log	@managementAccess.authenticated()（类）	mCreateManagementSpace	创建管理空间	pages/management/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/spaces/{managementNo}/entities	BizManagementController#entities			@managementAccess.authenticated()（类）	mManagementEntities	管理主体列表	pages/management-resources/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	BizManagementController#grantResult			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/spaces/{managementNo}/grant-options	BizManagementController#grantOptions			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	POST	/biz/management/spaces/{managementNo}/grants	BizManagementController#grant		sys_audit_log	@managementAccess.authenticated()（类）	mManagementGrant	授予资源能力	pages/management-grants/index pages/management/index pages/stored-value-issuer/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	DELETE	/biz/management/spaces/{managementNo}/grants/{grantNo}	BizManagementController#revoke		sys_audit_log	@managementAccess.authenticated()（类）	mRevokeManagementGrant	撤销资源授权	pages/management-grants/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/spaces/{managementNo}/recipients	BizManagementController#recipients			@managementAccess.authenticated()（类）	mManagementRecipients	管理空间可授权人员	pages/management-grants/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/spaces/{managementNo}/resources	BizManagementController#resources			@managementAccess.authenticated()（类）	mManagementResources	资源与授权列表	pages/management-grants/index pages/stored-value-issuer/index	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/management/spaces/{managementNo}/stores	BizManagementController#stores			@managementAccess.authenticated()（类）	mManagementStores	管理门店列表	pages/management-resources/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	BizManagementController#legacyGrantResult			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/management/spaces/{managementNo}/grant-options	BizManagementController#legacyGrantOptions			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	B端	GET	/biz/merchant/store-claims/by-request/{requestNo}	BizStoreClaimRecoveryController#byRequest							表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	B端	GET	/biz/merchant/store-claims/{claimNo}	BizStoreClaimRecoveryController#get							表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	B端	POST	/biz/merchant/store-claims/{claimNo}/resume	BizStoreClaimRecoveryController#resume							表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/merchant/store-openings/{requestNo}	BizMerchantController#openingResult			@perm.merchantAccount()				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/role-perms	BizStaffController#rolePerms			biz:store:admin	mRolePerms	可勾的权限点	pages/role-detail/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/merchant/store-opening	BizMerchantController#openingResult			@perm.merchantAccount()				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/merchant/store-openings/{requestNo}	BizMerchantController#legacyOpeningResult			@perm.merchantAccount()				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/space/entities	BizManagementController#entities			@managementAccess.authenticated()（类）	mManagementEntities	管理主体列表	pages/management-resources/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	DELETE	/biz/space/grant	BizManagementController#revoke		sys_audit_log	@managementAccess.authenticated()（类）	mRevokeManagementGrant	撤销资源授权	pages/management-grants/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/space/grant-command	BizManagementController#grantResult			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/space/grant-options	BizManagementController#grantOptions			@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/space/grants	BizManagementController#grant		sys_audit_log	@managementAccess.authenticated()（类）	mManagementGrant	授予资源能力	pages/management-grants/index pages/management/index pages/stored-value-issuer/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/space/recipients	BizManagementController#recipients			@managementAccess.authenticated()（类）	mManagementRecipients	管理空间可授权人员	pages/management-grants/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/space/resources	BizManagementController#resources			@managementAccess.authenticated()（类）	mManagementResources	资源与授权列表	pages/management-grants/index pages/stored-value-issuer/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/space/stores	BizManagementController#stores			@managementAccess.authenticated()（类）	mManagementStores	管理门店列表	pages/management-resources/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/staff/login	BizStaffController#updateStaffLogin			biz:store:admin				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/store/chain-changes	BizChainController#submit		sys_audit_log	@managementAccess.authenticated()（类）	mSubmitChainChange	门店入退换连锁（校验通过当场生效）	pages/brand-detail/components/BrandChangeSheet	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/store/chain-changes/check	BizChainController#check			@managementAccess.authenticated()（类）	mCheckChainChange	门店入退换连锁影响检查（门店取 X-Store-No）	pages/brand-detail/components/BrandChangeSheet	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/store/chain-invitations/accept	BizStoreChainInvitationController#accept		sys_audit_log	@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/store/chain-invitations/decline	BizStoreChainInvitationController#decline		sys_audit_log	@managementAccess.authenticated()（类）				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/store/entity	BizStoreEntityController#claim			biz:store:admin				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/store/entity/relink-check	BizStoreEntityController#check			biz:store:admin				表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	B端	GET	/biz/store/settings	BizStoreSettingsController#load			@perm.merchantAccount()				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	POST	/biz/store/{storeNo}/entity	BizStoreEntityController#claim			biz:store:admin				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	GET	/biz/store/{storeNo}/entity/relink-check	BizStoreEntityController#check			biz:store:admin				表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	POST	/biz/stores/{storeNo}/brand-changes	BizStoreOperatingContextController#submit		sys_audit_log	@managementAccess.authenticated()（类）	mSubmitBrandChange	品牌变更（校验通过当场生效）	pages/brand-detail/components/BrandChangeSheet	表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	B端	POST	/biz/stores/{storeNo}/brand-changes/check	BizStoreOperatingContextController#check			@managementAccess.authenticated()（类）	mCheckBrandChange	品牌变更影响检查	pages/brand-detail/components/BrandChangeSheet	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/store/snapshots/beauty-products	BizStoreSyncController#snapshot			biz:order:create				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/store/snapshots/beauty-services	BizStoreSyncController#snapshot			biz:order:create				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/store/snapshots/dine-menu	BizStoreSyncController#snapshot			biz:order:create				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/store/snapshots/members	BizStoreSyncController#snapshot			biz:order:create				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/store/{storeNo}/entity	BizStoreEntityController#legacyClaim			biz:store:admin				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/store/{storeNo}/entity/relink-check	BizStoreEntityController#legacyCheck			biz:store:admin				表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	B端	GET	/biz/stores/{storeNo}/operating-context	BizStoreOperatingContextController#context			@managementAccess.authenticated()（类）	mStoreOperatingContext	门店组织上下文	pages/brand-detail/components/BrandChangeSheet pages/store-brand/index pages/stored-value/index	表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	GET	/biz/x/beauty/store-policies	BizStorePolicyController#getPolicy							表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	B端	POST	/biz/x/beauty/store-policies/versions	BizStorePolicyController#publishPolicyVersion							表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	运营端	POST	/ops/api-resource/rule	OpsApiResourceController#adjustRule		sys_audit_log	system:api-resource:update	adjustApiResourceRule		地区配置/system	表未解析（JdbcTemplate 或端口），域按控制器判断；端口未展开：JdbcClient.sql
+（未解析）	运营端	POST	/ops/api-resource/status	OpsApiResourceController#setStatus		sys_audit_log	system:api-resource:update	setApiResourceStatus		地区配置/system	表未解析（JdbcTemplate 或端口），域按控制器判断；端口未展开：JdbcClient.sql
 （未解析）	运营端	GET	/ops/api-resources	OpsApiResourceController#list			system:param:read	listApiResources		地区配置/system	表未解析（JdbcTemplate 或端口），域按控制器判断；端口未展开：JdbcClient.sql
 （未解析）	运营端	GET	/ops/api-resources/summary	OpsApiResourceController#summary			system:param:read	getApiResourceSummary		地区配置/system	表未解析（JdbcTemplate 或端口），域按控制器判断；端口未展开：JdbcClient.sql
-（未解析）	运营端	POST	/ops/api-resources/{id}/rule	OpsApiResourceController#adjustRule		sys_audit_log	system:api-resource:update	adjustApiResourceRule		地区配置/system	表未解析（JdbcTemplate 或端口），域按控制器判断；端口未展开：JdbcClient.sql
-（未解析）	运营端	POST	/ops/api-resources/{id}/status	OpsApiResourceController#setStatus		sys_audit_log	system:api-resource:update	setApiResourceStatus		地区配置/system	表未解析（JdbcTemplate 或端口），域按控制器判断；端口未展开：JdbcClient.sql
 （未解析）	运营端	GET	/ops/audit-log	OpsPlatformController#auditLogs		sys_audit_log	iam:audit:read	listAuditLogs		运营账号/iam	表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	运营端	POST	/ops/auth/logout	OpsPlatformController#logout							表未解析（JdbcTemplate 或端口），域按控制器判断
-（未解析）	运营端	GET	/ops/customers/operating-entities/{id}	OpsOperatingEntityController#operatingEntity			merchant:merchant:read				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	运营端	GET	/ops/customers/operating-entities/{id}	OpsOperatingEntityController#operatingEntityByPath			merchant:merchant:read				表未解析（JdbcTemplate 或端口），域按控制器判断
+（未解析）	运营端	GET	/ops/customers/operating-entity	OpsOperatingEntityController#operatingEntity			merchant:merchant:read				表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	运营端	GET	/ops/merchants/apply-on-behalf/context	OpsMerchantApplyController#context			merchant:apply:onbehalf	onBehalfContext		主体套餐/merchants	表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	运营端	POST	/ops/stores/nearpay-sync	OpsStoreSyncController#sync			merchant:store:nearpay-sync				表未解析（JdbcTemplate 或端口），域按控制器判断
 （未解析）	运营端	GET	/ops/stores/{storeNo}/operational-review	OpsStoreController#operationalReview			merchant:merchant:read	getStoreOperationalReview		主体套餐/merchants	表未解析（JdbcTemplate 或端口），域按控制器判断
