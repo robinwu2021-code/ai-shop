@@ -3,7 +3,21 @@
 2026-12-03 用户决定：shop-app 的进销存只经独立服务 `inventory-svc`，服务补齐前缺口功能下线（返回「本形态不可用」）。
 本目录只管服务端：部署、开户、缺口清单。shop-app 侧的远程适配器由商品订单域会话做。
 
-状态：**卡在库的选择上，尚未部署**。对 .61 / .81 的每一步写入、部署、翻转都先给用户看命令、批准后执行，写入前先备份。
+状态：**2026-12-03 用户选方案甲（新建空库 `n_inventory_svc`）**；脚本已备好、本机演练通过，ume 上尚未执行。
+对 .61 / .81 的每一步写入、部署、翻转都先给用户看命令、批准后执行，写入前先备份。
+
+## 0 执行顺序（方案甲）
+
+| 步 | 在哪 | 脚本 | 做什么 | 回滚 |
+|---|---|---|---|---|
+| 1 | ume-db61 | `01-create-db.sh` | 建库 `n_inventory_svc`、账号 `inv_shop_svc@192.168.3.81`（本库全权；`n_secret` 只读 + `sec_key*`、`sec_access_log` 写）；先存 `n_secret` 现有授权 | `01-create-db.sh --rollback` |
+| 2 | .81 | `02-install-81.sh <ref>` + `run.sh` | 装到 `/data0/app/inventory-shop`，生成 env（600），起容器，首启自建 V1–V27 | `run.sh stop` |
+| 3 | .81 | `03-onboard-81.sh credential` | 签 SHOP 系统凭证 → `/data0/app/inventory-shop/shop-client.env`（600） | 运维接口吊销 |
+| 4 | .81 | `03-onboard-81.sh owner <entity_no> <名称>` | 每个商家开业主（写入方即 SVC）并装 `profile-shop.json` | — |
+
+本机演练（2026-12-03，MySQL 9.7 空库）：27 个迁移一次跑完、`/actuator/info` 为 `SHOP`；系统凭证签发、开业主、装档案、凭证 + `X-Inventory-Owner-Ref` 写商品并读回均 200；未开户商家 404 `owner`。
+
+业主号 `externalRef` = `mch_entity.entity_no`（V1 注释）。定时任务（预留到期回收、日快照）先关：ume 还没有任务服务登记 `INVENTORY_SHOP` 目标，排期。
 
 ## 1 阻塞：服务要的表不在 n_inventory
 
@@ -19,7 +33,7 @@
 
 可选方案（待用户定）：
 
-- **甲（推荐）**：新建空库（如 `n_inventory_svc`），服务首启自己跑完 V1–V27；SHOP 业主由服务新开、写入方即 SVC。81 现有库存数据量小时，用 `imports?apply=false/true` 迁期初在仓。`n_inventory` 设计库保留，待设计与代码对齐后再并。
+- **甲（已选）**：新建空库（如 `n_inventory_svc`），服务首启自己跑完 V1–V27；SHOP 业主由服务新开、写入方即 SVC。81 现有库存数据量小时，用 `imports?apply=false/true` 迁期初在仓。`n_inventory` 设计库保留，待设计与代码对齐后再并。
 - **乙**：用现有旧库（`00-readonly-check.sql` 查出 81 实际在写的那个，`inv_flyway_history` 已到 V27），服务直接接上，再把 SHOP 业主 flip 成 SVC。数据连续、最快，但继续用“旧库”。
 - **丙**：把服务代码改到 `n_inventory` 设计结构。工作量 L，不在本轮。
 
