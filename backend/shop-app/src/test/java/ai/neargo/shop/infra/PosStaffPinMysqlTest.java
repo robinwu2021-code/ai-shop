@@ -41,6 +41,8 @@ class PosStaffPinMysqlTest {
             var data = new DriverManagerDataSource(url.replace("/?", "/" + schema + "?"), user, password);
             JdbcTemplate db = new JdbcTemplate(data);
             db.execute(new ClassPathResource("db/migration/V698__pos_staff_pin.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+            // n_base 的 failed_count 没有默认值（V698 有）：按 n_base 去掉，首次设置要自己写这一列
+            db.execute("ALTER TABLE mch_pos_staff_pin ALTER COLUMN failed_count DROP DEFAULT");
             // PIN 策略并进主体（mch_entity.pos_pin_enabled）、找回并进一次性票据（平台换表 I）：按新库结构建这两张表
             ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(db, "mch_entity", "auth_ticket");
             db.update("INSERT INTO mch_entity(tenant_no,entity_no,name) VALUES('MAIN','E1','E1')");

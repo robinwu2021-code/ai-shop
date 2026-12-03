@@ -98,8 +98,8 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
             if (configured(scope)) return Result.of(Outcome.CURRENT_REQUIRED);
             try {
                 db.update("""
-                        INSERT INTO mch_pos_staff_pin(tenant_no,entity_no,store_no,subject_kind,actor_no,pin_hash)
-                        VALUES(?,?,?,?,?,?)
+                        INSERT INTO mch_pos_staff_pin(tenant_no,entity_no,store_no,subject_kind,actor_no,pin_hash,failed_count)
+                        VALUES(?,?,?,?,?,?,0)
                         """, scope.tenant(), scope.entity(), scope.store(), scope.subjectKind(), scope.actor(),
                         hasher.encode(keyed(scope, newPin)));
                 return Result.of(Outcome.SAVED);
