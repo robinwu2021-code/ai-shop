@@ -252,6 +252,40 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 
 **不在本项**：`pmt_apply`、`pmt_activity_budget`、`pmt_period`、`pmt_enrollment_goods` 在新库同样缺表，属下单与报名链路，另列；它们不影响保存商品与活动列表。
 
+### P6-Q · `pmt_quota` 拆出订单事务，名额与预算进会员营销库（2026-12-03 草稿，用户确认「先拆」，方案待确认）
+
+**为什么要拆。** `UnifiedOrderActivityPricingServiceImpl.commit` 在订单提交的主事务里（`MANDATORY` + `transactionManager`）同时做：锁活动头 `pmt_activity`、锁并扣 `pmt_quota`（预算与人次，`PmtActivityBudgetMapper`/`PmtActivityParticipantMapper`/`UnifiedOrderActivityAccountingMapper`）、写 `pmt_apply`、写品牌成本与效果投影。会员营销库与主库是两个数据源，没有共同事务，`pmt_quota` 一旦切走，这几步不能再靠一个事务回滚。
+
+**11ee1ba37 遗留的同类问题（先记账）。** `ActivityMapper` 已切会员营销句柄，但 `commit`/`release` 里 `heads.selectOne(... FOR UPDATE)` 仍在主事务里执行。句柄与主库是不同数据源时，会员营销连接没有事务，`FOR UPDATE` 随语句结束即释放，「头锁串行化重试」失效。同一数据源（H2、166 未绑句柄）时一切正常，所以现有测试看不出来；81 上因 `pmt_quota` 不存在，提交本来就失败，也掩盖了它。
+
+**方案：预留台账 + 补偿。**
+1. 新增 `ActivityQuotaService`（会员营销库自己的事务，`memberMarketingTxManager`），对外三个操作：`reserve(activityNo, userNo, sourceKey, amount)`、`confirm(sourceKey)`、`release(sourceKey)`；`sourceKey = 子订单号 + 活动号`，**幂等**：同键重复调用返回同一结果。
+2. 台账用设计里已有的 `pmt_reservation`（会员营销库，`PmtActivityReservation`），不新增表：`reserve` 在一个会员营销库事务里同时写预留行（HELD）并加 `pmt_quota` 的 held；`confirm` 转 USED；`release` 退回。
+3. 订单提交流程改成：先 `reserve`（独立提交）→ 主事务里写 `pmt_apply`、品牌成本、效果投影 → 主事务提交后 `confirm`；主事务回滚（`afterCompletion` 为 ROLLED_BACK）时 `release`。头锁改为在会员营销库自己的事务里取，`reserve` 内部完成，不再依赖主事务。
+4. 取消订单：`release(PmtApply)` 先在主事务里标 `reverted_at`，再调 `ActivityQuotaService.release`；会员营销库侧按 `sourceKey` 幂等。
+5. **崩溃窗口**（`reserve` 已提交、主事务未提交且进程挂了）：HELD 超时（默认 30 分钟）且主库没有对应 `pmt_apply` 的预留行，由对账任务释放。对账任务读 `pmt_apply`（主库）与 `pmt_reservation`（会员营销库）两边，不跨库事务。
+6. `pmt_apply` 本阶段**留在主库**：它是订单侧的「已应用活动」记录，被券核销、分摊、订单展示等十几处读写；设计里归 `ent_usage` 的并入是另一件事，不与本阶段绑。
+
+**不在本阶段：** `pmt_apply` → `ent_usage` 并入；券链路（`CouponRedeemServiceImpl`、`CouponAllocServiceImpl`）对 `pmt_apply` 的读写保持不变。
+
+**测试（先写）。**
+- `ActivityQuotaServiceTest`：`reserve` 超额被拒；同 `sourceKey` 重复 `reserve` 幂等；`confirm`/`release` 幂等；`release` 后可再 `reserve`。
+- 两数据源的事务测试（不是 H2 同源）：`reserve` 成功后主事务回滚 → 名额与预算回到原值；主事务提交 → USED。
+- 并发：同一活动并发 `reserve`，预算不超卖（验证头锁在会员营销库事务内生效）。
+- 对账任务：构造「只有预留行、没有 `pmt_apply`」，超时后被释放；有 `pmt_apply` 的不动。
+- 回归：`UnifiedOrderActivityTransactionTest`、`ActivityItemQuotaCommitTest`、`ActivityParticipationTransactionTest`、`ComboActivityFlowTest` 等 `pmt_quota` 相关场景在新流程下仍通过。
+
+**待确认：** ①预留行复用 `pmt_reservation`：已核对，`PmtActivityReservation` 本就有 `sourceKey`、`quotaUnits`、`budgetMinor`、`status`、`deadline`，现只被 `ActivityParticipationServiceImpl` 用于参与活动的预留，语义同类，可复用；用 `reservationType` 区分订单侧预留；②HELD 超时取值；③`ActivityParticipationServiceImpl` 的人次预留（用户参与活动）是否同样走 `ActivityQuotaService`。
+
+**实施记录（2026-12-03）。**
+- 新增 `ActivityOrderQuota`（`promotion/service/impl`）：`reserve`/`reverseApplied`/`recoverPending`，台账用 `pmt_reservation`，`reservation_type='ORDER_ACT'`，键为租户+活动+子订单的摘要，同键幂等。与会员营销库共用主事务管理器时直接加入订单事务，否则独立事务提交，靠完成回调补偿。
+- `PmtActivityBudgetMapper`、`PmtActivityParticipantMapper`、`UnifiedOrderActivityAccountingMapper` 已路由到会员营销句柄；订单提交与取消改走 `ActivityOrderQuota`，头锁只在能共用主事务时才在主事务里取。
+- 对账任务：`ActivityReservationRecoveryJob` 同时调用 `ActivityOrderQuota.recoverPending`，有未撤销的 `pmt_apply` 就确认，没有就释放；取消订单时先还名额再标记撤销，名额侧幂等。
+- **实施中发现的一处与方案不同：** `ActivityParticipationServiceImpl`（充值参与）切到会员营销事务后，调用方（充值意向，主事务）回滚时名额不会跟着回滚。Spring 在不同事务管理器之间会把调用方的完成回调挂起，所以回调必须在会员营销事务**返回之后**注册。现在 `reserve` 拆成「会员营销事务内预留」与「调用方回滚时 `abandon`：删除预留行并还名额，同一原请求可重试」。`ActivityParticipationService` 接口新增 `abandon`。
+- 未绑句柄时会员营销句柄落在支付域那一组（`payTxManager`，另一个连接池、同一个库），所以**默认配置下它与主事务也是分开的**；H2 回归因此走的是补偿路径，不是共事务路径。
+- 测试：`ActivityOrderQuotaTest`（幂等、超额、个人上限、取消只还一次、旧 apply 无台账时回退、对账）；`ActivityOrderQuotaSeparateDatabaseTest`（会员营销句柄绑到另一个 H2 库：订单回滚后名额退回，提交后确认）；`ActivityChainMapperRoutingTest` 加入三个 Mapper；原 `UnifiedOrderActivityAccountingTest`、`BrandOrderActivityConsumerTest` 改为校验与台账的交互。H2 上 100 项相关测试通过。
+- **没做：** MySQL 上两个真实库的验证（本机没有起专用测试库，未碰其他会话的容器）；`ActivityVersionServiceImpl`、`ActivityGovernanceServiceImpl` 的事务管理器仍为主库，它们与 `pmt_command_dedup`（二十余处共用）同事务，要和命令去重表的归属一起处理；`pmt_apply` 并入 `ent_usage`。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |

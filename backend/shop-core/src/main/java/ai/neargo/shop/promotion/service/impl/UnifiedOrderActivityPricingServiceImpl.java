@@ -17,7 +17,6 @@ import ai.neargo.shop.promotion.mapper.PmtActivityParticipantMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityVersionMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ApplyMapper;
-import ai.neargo.shop.promotion.mapper.UnifiedOrderActivityAccountingMapper;
 import ai.neargo.shop.promotion.service.MarketingEffectProjector;
 import ai.neargo.shop.promotion.service.UnifiedOrderActivityPricingService;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
@@ -51,7 +50,7 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
     @Autowired(required = false) private ai.neargo.shop.promotion.cost.BrandPromotionCostService costs;
     private final PmtActivityBudgetMapper budgets;
     private final PmtActivityParticipantMapper people;
-    private final UnifiedOrderActivityAccountingMapper accounting;
+    private final ActivityOrderQuota quota;
     private final ApplyMapper applies;
     private final ActivityOrderFactsPort orders;
     private final MemberQueryPort members;
@@ -61,11 +60,11 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
 
     public UnifiedOrderActivityPricingServiceImpl(ActivityMapper heads, PmtActivityVersionMapper versions,
             PmtActivityBudgetMapper budgets, PmtActivityParticipantMapper people,
-            UnifiedOrderActivityAccountingMapper accounting, ApplyMapper applies, ActivityOrderFactsPort orders,
+            ActivityOrderQuota quota, ApplyMapper applies, ActivityOrderFactsPort orders,
             MemberQueryPort members, PromotionFeatureProperties flags,
             ObjectMapper json, MarketingEffectProjector effects) {
         this.heads=heads; this.versions=versions; this.budgets=budgets; this.people=people;
-        this.accounting=accounting; this.applies=applies; this.orders=orders;
+        this.quota=quota; this.applies=applies; this.orders=orders;
         this.members=members; this.flags=flags; this.json=json; this.effects=effects;
     }
 
@@ -118,7 +117,7 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
             var sub=orders.find(preflight.getTenantNo(),orderNo,selected.merchantNo(),selected.storeNo());
             boolean audienceMatches=audience(snapshot,preflight.getEntityNo(),userNo);
             // Cross-owner reads finish before taking promotion resource locks.
-            var head = head(selected.activityNo(), true);
+            var head = head(selected.activityNo(), quota.sharesOrderTransaction());
             if (head==null || !Objects.equals(head.getCurrentVersionNo(),preflight.getCurrentVersionNo())
                     || !Objects.equals(head.getEntityNo(),preflight.getEntityNo())) unavailable();
             if (!"ORDER".equals(head.getScene()) || !participates(head,selected.merchantNo(),selected.storeNo())
@@ -141,13 +140,15 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
             long off=discount(snapshot.definition(), new CampaignPort.MerchantAmount(selected.merchantNo(),
                     sub.goodsAmountMinor(),sub.goodsQuantity(),selected.storeNo()),Instant.now(),posCurrency == null ? "CNY" : posCurrency);
             if (off<=0 || off!=selected.amountMinor() || !audienceMatches) unavailable();
-            var budget=budgets.lock(head.getTenantNo(),head.getActivityNo());
+            // Capacity is taken in the member-marketing library under its own transaction and ledger (ActivityOrderQuota);
+            // it rolls back with the order when they share a transaction, and is released by completion otherwise.
+            var budget=budgets.selectOne(Wrappers.<PmtActivityBudget>lambdaQuery()
+                    .eq(PmtActivityBudget::getTenantNo,head.getTenantNo()).eq(PmtActivityBudget::getTargetNo,head.getActivityNo())
+                    .eq(PmtActivityBudget::getTargetType,"ACTIVITY").eq(PmtActivityBudget::getQuotaDimension,"TOTAL"));
             if (budget==null || !Objects.equals(budget.getCurrency(),snapshot.definition().currency())) unavailable();
-            people.ensure(head.getTenantNo(),head.getActivityNo(),userNo);
-            changed(budgets.reserve(head.getTenantNo(),head.getActivityNo(),1,off));
-            changed(people.reserve(head.getTenantNo(),head.getActivityNo(),userNo,1,budget.getPerUserLimit()));
-            changed(budgets.settle(head.getTenantNo(),head.getActivityNo(),1,off,1,off));
-            changed(people.settle(head.getTenantNo(),head.getActivityNo(),userNo,1,1));
+            quota.reserve(new ActivityOrderQuota.Request(head.getTenantNo(),head.getActivityNo(),head.getCurrentVersionNo(),
+                    userNo,orderNo,sub.subOrderNo(),selected.merchantNo(),selected.storeNo(),
+                    snapshot.definition().currency(),off));
             var row=new PmtApply(); row.setTenantNo(head.getTenantNo());
             row.setApplyNo(BizKey.next(BizKey.PROMO_APPLY)); row.setPromoType(PmtApply.ACTIVITY);
             row.setPromoNo(head.getActivityNo()); row.setOrderNo(orderNo); row.setSubOrderNo(sub.subOrderNo());
@@ -172,15 +173,15 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
             var preflight=head(row.getPromoNo(),false);
             if (preflight==null || preflight.getDraftSnapshot()==null) return false;
             var sub=orders.find(preflight.getTenantNo(),row.getOrderNo(),row.getEntityNo(),row.getStoreNo());
-            var head=head(row.getPromoNo(),true);
+            var head=head(row.getPromoNo(),quota.sharesOrderTransaction());
             if (head==null || !Objects.equals(head.getCurrentVersionNo(),preflight.getCurrentVersionNo())) unavailable();
             var current=applies.selectById(row.getId());
             if (current==null || current.getRevertedAt()!=null) return true;
             if (sub==null || !"CANCELLED".equals(sub.status())
                     || !Objects.equals(sub.subOrderNo(),current.getSubOrderNo())) unavailable();
-            budgets.lock(head.getTenantNo(),head.getActivityNo());
-            changed(accounting.reverseBudget(head.getTenantNo(),head.getActivityNo(),current.getAmountMinor()));
-            changed(accounting.reverseParticipant(head.getTenantNo(),head.getActivityNo(),current.getUserNo()));
+            quota.reverseApplied(new ActivityOrderQuota.Request(head.getTenantNo(),head.getActivityNo(),
+                    current.getActivityVersionNo(),current.getUserNo(),current.getOrderNo(),current.getSubOrderNo(),
+                    current.getEntityNo(),current.getStoreNo(),null,current.getAmountMinor()));
             current.setRevertedAt(System.currentTimeMillis()); changed(applies.updateById(current));
             return true;
         });

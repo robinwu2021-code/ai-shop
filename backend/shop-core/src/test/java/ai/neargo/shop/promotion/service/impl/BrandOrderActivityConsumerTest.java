@@ -34,7 +34,7 @@ class BrandOrderActivityConsumerTest {
         var effect=mock(MarketingEffectProjector.class); var ownership=mock(BrandActivityOwnershipService.class);
         var costs=mock(BrandPromotionCostService.class);
         var service=new UnifiedOrderActivityPricingServiceImpl(heads,versions,budgets,people,
-                mock(UnifiedOrderActivityAccountingMapper.class),applies,facts,mock(MemberQueryPort.class),flags,json,effect);
+                mock(ActivityOrderQuota.class),applies,facts,mock(MemberQueryPort.class),flags,json,effect);
         var beans=new StaticListableBeanFactory(); beans.addBean("owner",ownership);
         ReflectionTestUtils.setField(service,"brandOwners",beans.getBeanProvider(BrandActivityOwnershipService.class));
         ReflectionTestUtils.setField(service,"costs",costs);
@@ -52,11 +52,7 @@ class BrandOrderActivityConsumerTest {
         when(ownership.ordinaryActivities("MAIN","E2","S2")).thenReturn(List.of("A1"));
         when(ownership.participates(head,"E2","S2")).thenReturn(true);
         var budget=new PmtActivityBudget(); budget.setCurrency("CNY"); budget.setPerUserLimit(1);
-        when(budgets.selectOne(any())).thenReturn(budget); when(budgets.lock("MAIN","A1")).thenReturn(budget);
-        when(budgets.reserve("MAIN","A1",1,100)).thenReturn(1);
-        when(budgets.settle("MAIN","A1",1,100,1,100)).thenReturn(1);
-        when(people.reserve("MAIN","A1","U1",1,1)).thenReturn(1);
-        when(people.settle("MAIN","A1","U1",1,1)).thenReturn(1);
+        when(budgets.selectOne(any())).thenReturn(budget);
         when(applies.selectList(any())).thenReturn(List.of()); when(applies.insert(any(PmtApply.class))).thenReturn(1);
         when(facts.find("MAIN","O1","E2","S2")).thenReturn(
                 new ActivityOrderFactsPort.Fact("SUB2","U1","WAIT_PAY",1000,1));

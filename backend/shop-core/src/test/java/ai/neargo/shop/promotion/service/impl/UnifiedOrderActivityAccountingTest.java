@@ -12,7 +12,6 @@ import ai.neargo.shop.promotion.mapper.PmtActivityParticipantMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityVersionMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ApplyMapper;
-import ai.neargo.shop.promotion.mapper.UnifiedOrderActivityAccountingMapper;
 import ai.neargo.shop.promotion.service.MarketingEffectProjector;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
@@ -38,14 +37,14 @@ class UnifiedOrderActivityAccountingTest {
     private final PmtActivityVersionMapper versions=mock(PmtActivityVersionMapper.class);
     private final PmtActivityBudgetMapper budgets=mock(PmtActivityBudgetMapper.class);
     private final PmtActivityParticipantMapper people=mock(PmtActivityParticipantMapper.class);
-    private final UnifiedOrderActivityAccountingMapper accounting=mock(UnifiedOrderActivityAccountingMapper.class);
+    private final ActivityOrderQuota quota=mock(ActivityOrderQuota.class);
     private final ApplyMapper applies=mock(ApplyMapper.class);
     private final ActivityOrderFactsPort orders=mock(ActivityOrderFactsPort.class);
     private final MarketingEffectProjector effects=mock(MarketingEffectProjector.class);
     private final ObjectMapper json=mock(ObjectMapper.class);
     private final PromotionFeatureProperties flags=new PromotionFeatureProperties();
     private final UnifiedOrderActivityPricingServiceImpl service=new UnifiedOrderActivityPricingServiceImpl(heads,versions,
-            budgets,people,accounting,applies,orders,mock(MemberQueryPort.class),flags,json,effects);
+            budgets,people,quota,applies,orders,mock(MemberQueryPort.class),flags,json,effects);
     private final CampaignPort.AppliedActivity selected=new CampaignPort.AppliedActivity("A1","M1",100L,1,0L,null,"优惠").atStore("S1");
 
     private void fixture() {
@@ -64,28 +63,23 @@ class UnifiedOrderActivityAccountingTest {
                 .thenReturn(new ActivityVersionServiceImpl.PublishedSnapshot(d,null));
         when(orders.find("MAIN","O1","M1","S1")).thenReturn(new ActivityOrderFactsPort.Fact("SUB1","U1","WAIT_PAY",1000L,1));
         var budget=new PmtActivityBudget(); budget.setCurrency("CNY"); budget.setPerUserLimit(1);
-        when(budgets.lock("MAIN","A1")).thenReturn(budget);
-        when(budgets.reserve("MAIN","A1",1,100L)).thenReturn(1);
-        when(people.reserve("MAIN","A1","U1",1,1)).thenReturn(1);
-        when(budgets.settle("MAIN","A1",1,100L,1,100L)).thenReturn(1);
-        when(people.settle("MAIN","A1","U1",1,1)).thenReturn(1);
+        when(budgets.selectOne(any())).thenReturn(budget);
         when(applies.insert(any(PmtApply.class))).thenReturn(1);
     }
     @Test void commitsOnlyRecomputedOrderDiscountAndProjectsTheActualLedgerRow() {
         fixture(); assertTrue(service.commit("U1","O1",selected));
-        verify(budgets).reserve("MAIN","A1",1,100L);
-        verify(people).settle("MAIN","A1","U1",1,1);
+        verify(quota).reserve(new ActivityOrderQuota.Request("MAIN","A1","V1","U1","O1","SUB1","M1","S1","CNY",100L));
         verify(effects).recordOrderDiscount(eq("MAIN"),eq("A1"),anyString(),eq("M1"),eq("S1"),eq(100L),eq("CNY"),any());
     }
     @Test void exhaustedCapacityFailsBeforeWritingApplyOrProjection() {
-        fixture(); when(budgets.reserve("MAIN","A1",1,100L)).thenReturn(0);
+        fixture(); org.mockito.Mockito.doThrow(BizException.of(ai.neargo.shop.common.ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE)).when(quota).reserve(any());
         assertThrows(BizException.class,()->service.commit("U1","O1",selected));
         verify(applies,never()).insert(any(PmtApply.class)); verifyNoInteractions(effects);
     }
     @Test void retryDoesNotConsumeAgainAndCannotReviveCancelledUsage() {
         fixture(); var prior=new PmtApply(); prior.setUserNo("U1"); prior.setAmountMinor(100L);
         when(applies.selectList(any())).thenReturn(List.of(prior));
-        assertTrue(service.commit("U1","O1",selected)); verifyNoInteractions(budgets,people,effects);
+        assertTrue(service.commit("U1","O1",selected)); verify(quota,never()).reserve(any()); verifyNoInteractions(effects);
         prior.setRevertedAt(1L); assertThrows(BizException.class,()->service.commit("U1","O1",selected));
     }
     @Test void cancellationReturnsConsumedBudgetAndPersonalUseOnlyOnce() {
@@ -95,17 +89,14 @@ class UnifiedOrderActivityAccountingTest {
         when(applies.selectById(1L)).thenReturn(prior);
         when(orders.find("MAIN","O1","M1","S1"))
                 .thenReturn(new ActivityOrderFactsPort.Fact("SUB1","U1","CANCELLED",1000L,1));
-        when(accounting.reverseBudget("MAIN","A1",100L)).thenReturn(1);
-        when(accounting.reverseParticipant("MAIN","A1","U1")).thenReturn(1);
         when(applies.updateById(any(PmtApply.class))).thenReturn(1);
         assertTrue(service.release(prior)); assertTrue(service.release(prior));
-        verify(accounting).reverseBudget("MAIN","A1",100L);
-        verify(accounting).reverseParticipant("MAIN","A1","U1");
+        verify(quota).reverseApplied(new ActivityOrderQuota.Request("MAIN","A1",null,"U1","O1","SUB1","M1","S1",null,100L));
     }
     @Test void forgedAmountOrWrongBuyerFailsBeforeCapacityChanges() {
         fixture(); when(orders.find("MAIN","O1","M1","S1"))
                 .thenReturn(new ActivityOrderFactsPort.Fact("SUB1","OTHER","WAIT_PAY",1000L,1));
         assertThrows(BizException.class,()->service.commit("U1","O1",selected));
-        verifyNoInteractions(budgets,people,effects);
+        verify(quota,never()).reserve(any()); verifyNoInteractions(effects);
     }
 }

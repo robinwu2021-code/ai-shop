@@ -15,6 +15,12 @@ public interface ActivityParticipationService {
     ParticipationView release(EntitlementContext context, ReleaseParticipation command);
     ParticipationView query(EntitlementContext context, SourceRef source);
 
+    /**
+     * Removes a reservation and returns its capacity when the caller's transaction rolled back, so it never
+     * became part of any source fact. Own transaction; one already confirmed, released or missing is left alone.
+     */
+    void abandon(String tenantNo, String reservationNo);
+
     /** Reconcile trusted terminal outcomes; a deadline alone never releases capacity. */
     int recoverPending(int limit);
 }

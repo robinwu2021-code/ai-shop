@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityVersion;
 import ai.neargo.shop.promotion.entity.PmtActivityReservation;
@@ -36,9 +37,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
-/** One core transaction owns reservation, global budget and personal capacity. */
+/** One member-marketing transaction owns the activity head, reservation, global budget and personal capacity. */
 @Service
 public class ActivityParticipationServiceImpl implements ActivityParticipationService {
     private static final Logger log = LoggerFactory.getLogger(ActivityParticipationServiceImpl.class);
@@ -52,17 +55,28 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
     private final ObjectProvider<ActivityParticipationOutcomePort> outcomes;
     private final ObjectProvider<ActivityParticipationService> self;
     private final ObjectMapper json;
+    private final org.springframework.transaction.support.TransactionTemplate memberTx;
+    private record Reserved(ParticipationPermit permit, boolean created) {}
     public ActivityParticipationServiceImpl(ActivityMapper heads, PmtActivityVersionMapper versions,
             PmtActivityReservationMapper reservations, PmtActivityBudgetMapper budgets,
             PmtActivityParticipantMapper participants, ActivityEligibilityPolicy eligibility,
             PromotionFeatureGate features, ObjectProvider<ActivityParticipationOutcomePort> outcomes,
-            ObjectProvider<ActivityParticipationService> self, ObjectMapper json) {
+            ObjectProvider<ActivityParticipationService> self, ObjectMapper json,
+            @org.springframework.beans.factory.annotation.Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+            org.springframework.transaction.PlatformTransactionManager memberTx) {
+        this.memberTx = new org.springframework.transaction.support.TransactionTemplate(memberTx);
         this.heads=heads; this.versions=versions; this.reservations=reservations; this.budgets=budgets;
         this.participants=participants; this.eligibility=eligibility; this.features=features;
         this.outcomes=outcomes; this.self=self; this.json=json;
     }
-    @Override @Transactional("transactionManager")
-    public ParticipationPermit reserve(EntitlementContext ctx, ReserveActivity cmd) {
+    @Override public ParticipationPermit reserve(EntitlementContext ctx, ReserveActivity cmd) {
+        // Registered after the member-marketing transaction returns: inside it, Spring parks the caller's
+        // synchronizations (a different manager), so a callback registered there would fire at its own commit.
+        var reserved = memberTx.execute(status -> doReserve(ctx, cmd));
+        if (reserved.created()) abandonIfCallerRollsBack(ctx.tenantNo(), reserved.permit().reservationNo());
+        return reserved.permit();
+    }
+    private Reserved doReserve(EntitlementContext ctx, ReserveActivity cmd) {
         // Stable source identity excludes revisions; a revised request cannot consume capacity twice.
         String hash = ActivityCommandDeduplicator.hash(json.writeValueAsString(cmd));
         var replay = reservations.selectOne(Wrappers.<PmtActivityReservation>lambdaQuery()
@@ -71,7 +85,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
                 .eq(PmtActivityReservation::getSourceKey, cmd.sourceRef().grantKey()));
         if (replay != null) {
             if (!hash.equals(replay.getPayloadHash()) || "RELEASED".equals(replay.getStatus())) conflict();
-            return json.readValue(replay.getPermitSnapshot(), ParticipationPermit.class);
+            return new Reserved(json.readValue(replay.getPermitSnapshot(), ParticipationPermit.class), false);
         }
         features.requireActivity();
         source(cmd.sourceRef()).validateSource(ctx, cmd);
@@ -84,7 +98,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         var old = reservations.lockSource(ctx.tenantNo(), cmd.sourceRef().grantKey());
         if (old != null) {
             if (!hash.equals(old.getPayloadHash()) || "RELEASED".equals(old.getStatus())) conflict();
-            return json.readValue(old.getPermitSnapshot(), ParticipationPermit.class);
+            return new Reserved(json.readValue(old.getPermitSnapshot(), ParticipationPermit.class), false);
         }
         if (!"RUNNING".equals(head.getStatus()) || !cmd.versionNo().equals(head.getCurrentVersionNo())) conflict();
         var version = versions.selectOne(Wrappers.<PmtActivityVersion>lambdaQuery()
@@ -125,9 +139,41 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         row.setVersion(0L); row.setDeleted(0); row.setCreatedBy(ctx.actorNo());row.setUpdatedBy(ctx.actorNo());
         row.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));row.setUpdatedAt(row.getCreatedAt());
         row.setDeadline(row.getCreatedAt().plusMinutes(15));changed(reservations.insert(row));
-        return permit;
+        return new Reserved(permit, true);
     }
-    @Override @Transactional("transactionManager")
+    /**
+     * The reservation commits in the member-marketing transaction, which the caller's transaction (recharge intent,
+     * on another manager) cannot roll back. If the caller rolls back, the source fact never exists, so remove the
+     * reservation and give the capacity back; the same original request can then reserve again.
+     */
+    private void abandonIfCallerRollsBack(String tenant, String reservationNo) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCompletion(int status) {
+                if (status != STATUS_ROLLED_BACK) return;
+                try { self.getObject().abandon(tenant, reservationNo); }
+                catch (RuntimeException deferred) {
+                    // Recovery sees the reservation past its deadline; messages may carry private text.
+                    log.warn("Activity reservation abandon deferred tenant={} reservation={}", tenant, reservationNo);
+                }
+            }
+        });
+    }
+    @Override @Transactional(value=ModuleDataSources.MEMBER_MARKETING_TX_MANAGER,
+            propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void abandon(String tenant, String reservationNo) {
+        var identity=reservations.selectOne(Wrappers.<PmtActivityReservation>lambdaQuery()
+                .eq(PmtActivityReservation::getReservationType,"ACTIVITY")
+                .eq(PmtActivityReservation::getTenantNo,tenant).eq(PmtActivityReservation::getReservationNo,reservationNo));
+        if(identity==null) return;
+        if(budgets.lock(tenant,identity.getActivityNo())==null) return;
+        var row=reservations.lock(tenant,reservationNo);
+        if(row==null || !"RESERVED".equals(row.getStatus())) return;
+        changed(reservations.discard(tenant,reservationNo));
+        changed(budgets.settle(tenant,row.getActivityNo(),row.getQuotaUnits(),row.getBudgetMinor(),0,0));
+        changed(participants.settle(tenant,row.getActivityNo(),row.getUserNo(),row.getQuotaUnits(),0));
+    }
+    @Override @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ParticipationView confirm(EntitlementContext ctx, ConfirmParticipation cmd) {
         var fact = source(cmd.sourceRef()).outcome(ctx,cmd.sourceRef());
         if (fact == null || fact.state()!=ActivityParticipationOutcomePort.State.COMMITTED
@@ -135,7 +181,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
                 || !Objects.equals(cmd.payFactNo(),fact.factNo())) conflict();
         return settle(ctx,cmd.reservationNo(),cmd.sourceRef(),cmd.payFactNo(),true, fact.binding());
     }
-    @Override @Transactional("transactionManager")
+    @Override @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ParticipationView release(EntitlementContext ctx, ReleaseParticipation cmd) {
         var fact=source(cmd.sourceRef()).outcome(ctx,cmd.sourceRef());
         if(fact==null || fact.state()!=ActivityParticipationOutcomePort.State.ABORTED
@@ -165,7 +211,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         changed(participants.settle(ctx.tenantNo(),row.getActivityNo(),row.getUserNo(),row.getQuotaUnits(),commit?row.getQuotaUnits():0));
         row.setStatus(status); row.setPayFactNo(fact);return view(row,ref);
     }
-    @Override @Transactional("transactionManager")
+    @Override @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ParticipationView query(EntitlementContext ctx,SourceRef ref) {
         var row=reservations.lockSource(ctx.tenantNo(),ref.grantKey());
         if(row==null) return new ParticipationView(null,State.NOT_FOUND,ref,0,0,null,null);

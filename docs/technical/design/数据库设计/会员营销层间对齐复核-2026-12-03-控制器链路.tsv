@@ -1,0 +1,47 @@
+controller	endpoints	called_by_app	apps	member_handle_mappers
+BizActivityController	5	5	b-app	ActivityMapper,PmtActivityScopeMapper,PmtActivityVersionMapper,PmtPresetTemplateMapper,UnifiedActivityManagementMapper
+BizActivityPresetController	2	0		PmtPresetTemplateMapper
+BizBrandStoredValueActivityController	11	11	b-app	PmtPresetTemplateMapper
+BizBusinessOperationsController	43	0		ActivityMapper,GroupBuyMapper,GroupMemberMapper
+BizCampaignController	7	7	b-app	ActivityMapper,GroupBuyMapper,GroupMemberMapper,PmtActivityScopeMapper,PmtActivityVersionMapper,PmtPresetTemplateMapper,UnifiedActivityManagementMapper
+BizCouponController	8	8	b-app	ActivityMapper,PmtActivityScopeMapper,PmtActivityVersionMapper,PmtPresetTemplateMapper,UnifiedActivityManagementMapper
+BizCrossStoreController	2	2	b-app	GroupBuyMapper,GroupMemberMapper
+BizDashboardController	7	7	b-app	GroupBuyMapper,GroupMemberMapper
+BizGoodsAssistController	4	4	b-app	ActivityMapper
+BizGoodsController	37	37	b-app	ActivityMapper
+BizInvManagedController	4	4	b-app	TopicGoodsMapper,TopicMapper
+BizMemberController	26	26	b-app	ActivityMapper,EnrollmentMapper,PmtActivityScopeMapper
+BizMerchantController	33	28	b-app	GoodsFavoriteMapper
+BizPeriodController	6	6	b-app	ActivityMapper,GroupBuyMapper,GroupMemberMapper
+BizPlatformActivityController	4	4	b-app	ActivityMapper,EnrollmentMapper,PmtActivityScopeMapper
+BizQueueController	7	0		ActivityMapper,PmtActivityScopeMapper,PmtActivityVersionMapper,PmtPresetTemplateMapper,UnifiedActivityManagementMapper
+BizQuoteController	3	2	b-app	ActivityMapper,GroupBuyMapper,GroupMemberMapper
+BizReportController	3	3	b-app	GroupBuyMapper,GroupMemberMapper
+BizStockController	10	10	b-app	ActivityMapper
+BizStorePayController	2	2	b-app	ActivityMapper
+BizStoredValueActivityController	14	14	b-app	PmtPresetTemplateMapper
+BizStoredValueController	12	6	b-app	ActivityMapper,PmtActivityScopeMapper,PmtActivityVersionMapper,PmtPresetTemplateMapper,UnifiedActivityManagementMapper
+BizVersionedActivityController	5	4	b-app	ActivityMapper,PmtActivityScopeMapper,PmtActivityVersionMapper,PmtPresetTemplateMapper,UnifiedActivityManagementMapper
+ConsoleOpsController	0	0		ActivityMapper,PmtActivityScopeMapper,PmtActivityVersionMapper,PmtPresetTemplateMapper,UnifiedActivityManagementMapper
+ConsoleStockController	0	0		ActivityMapper
+MpBatchController	1	1	c-app	ActivityMapper
+MpCatalogController	1	0		GoodsFavoriteMapper
+MpCouponCenterController	4	4	c-app	ActivityMapper
+MpFavoriteController	4	4	c-app	GoodsFavoriteMapper
+MpGroupController	18	15	c-app	GroupBuyMapper,GroupMemberMapper
+MpMyCouponController	1	1	c-app	ActivityMapper
+MpMyMemberController	2	2	c-app	ActivityMapper
+MpQuestionController	2	2	c-app	ActivityMapper
+MpStoreController	1	0		GoodsFavoriteMapper
+MpTopicController	2	0		TopicGoodsMapper,TopicMapper
+OpsApiResourceController	4	4	ops-web	ActivityMapper
+OpsCategoryPolicyController	2	2	ops-web	GoodsFavoriteMapper,TopicGoodsMapper,TopicMapper
+OpsGroupController	6	5	ops-web	GroupBuyMapper,GroupMemberMapper
+OpsMarketingController	12	12	ops-web	ActivityMapper,PmtActivityScopeMapper,PmtActivityVersionMapper,PmtPresetTemplateMapper,UnifiedActivityManagementMapper
+OpsMemberController	4	4	ops-web	ActivityMapper
+OpsOpenCredentialController	3	3	ops-web	ActivityMapper,PmtActivityScopeMapper,PmtActivityVersionMapper,PmtPresetTemplateMapper,UnifiedActivityManagementMapper
+OpsPromotionController	7	7	ops-web	ActivityMapper,EnrollmentMapper,PmtActivityScopeMapper
+OpsQuoteController	3	3	ops-web	GroupBuyMapper,GroupMemberMapper
+OpsSettleInvoiceController	3	3	ops-web	ActivityMapper,PmtActivityScopeMapper,PmtActivityVersionMapper,PmtPresetTemplateMapper,UnifiedActivityManagementMapper
+OpsTopicController	5	5	ops-web	TopicGoodsMapper,TopicMapper
+OpsVersionedActivityController	2	2	ops-web	ActivityMapper,UnifiedActivityManagementMapper

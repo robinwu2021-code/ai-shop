@@ -1,13 +1,13 @@
 package ai.neargo.shop.promotion.mapper;
 
 import ai.neargo.shop.promotion.entity.PmtActivityParticipant;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
 
 /** Every path locks the activity budget first, keeping personal capacity and global capacity in one order. */
-public interface PmtActivityParticipantMapper extends BaseMapper<PmtActivityParticipant> {
+public interface PmtActivityParticipantMapper extends MemberMarketingTableMapper<PmtActivityParticipant> {
     @Insert("INSERT INTO pmt_quota (tenant_no,quota_no,target_type,target_no,quota_dimension,activity_no,user_no,quota_held,quota_used,"
             + "version,deleted,created_at,updated_at,created_by,updated_by) VALUES "
             + "(#{tenant},UUID(),'ACTIVITY',#{activity},'PER_USER',#{activity},#{user},0,0,0,0,CURRENT_TIMESTAMP(3),CURRENT_TIMESTAMP(3),'SYSTEM','SYSTEM') "

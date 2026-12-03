@@ -1,13 +1,13 @@
 package ai.neargo.shop.promotion.mapper;
 
 import ai.neargo.shop.promotion.entity.PmtActivityBudget;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 /** Budget deltas are conditional and must commit with the original reservation transition. */
-public interface PmtActivityBudgetMapper extends BaseMapper<PmtActivityBudget> {
+public interface PmtActivityBudgetMapper extends MemberMarketingTableMapper<PmtActivityBudget> {
     @Select("SELECT * FROM pmt_quota WHERE tenant_no=#{tenant} AND target_type='ACTIVITY' AND target_no=#{activity} AND quota_dimension='TOTAL' AND user_no='' "
             + "AND deleted=0 FOR UPDATE")
     PmtActivityBudget lock(@Param("tenant") String tenant, @Param("activity") String activity);

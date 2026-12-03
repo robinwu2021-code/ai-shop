@@ -32,7 +32,8 @@ class ActivityParticipationServiceImplTest {
     private final PmtActivityParticipantMapper participants=mock(PmtActivityParticipantMapper.class);
     private final ActivityParticipationServiceImpl service=new ActivityParticipationServiceImpl(
             mock(ActivityMapper.class),mock(PmtActivityVersionMapper.class),reservations,budgets,participants,
-            mock(ActivityEligibilityPolicy.class),mock(PromotionFeatureGate.class),providers,self,new ObjectMapper());
+            mock(ActivityEligibilityPolicy.class),mock(PromotionFeatureGate.class),providers,self,new ObjectMapper(),
+            mock(org.springframework.transaction.PlatformTransactionManager.class));
     private final SourceRef source=new SourceRef("PAY","RECHARGE","recharge",null,null,null,0);
     private final EntitlementContext ctx=new EntitlementContext("tenant","SYSTEM","request","a".repeat(64));
     @Test void unknownOutcomeCannotConfirmOrReleaseAndNeverTouchesCapacity() {

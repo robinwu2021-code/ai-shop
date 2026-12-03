@@ -1,0 +1,96 @@
+package ai.neargo.shop.scenario;
+
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota;
+import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Request;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The member-marketing library on its own datasource cannot share the order transaction: capacity taken for an order
+ * that then rolls back must be given back, and one that commits must be confirmed (TDD-会员营销库收敛 P6-Q).
+ */
+@SpringBootTest(properties = {"shop.promotion.activity.enabled=true",
+        "spring.datasource.url=jdbc:h2:mem:order-quota-main;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        "shop.inventory.datasource.url=jdbc:h2:mem:order-quota-inv;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        "shop.modules.member-marketing.datasource=rights",
+        "shop.datasources.rights.url=jdbc:h2:mem:order-quota-rights;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        "shop.datasources.rights.username=sa", "shop.datasources.rights.password="})
+@ActiveProfiles("test")
+class ActivityOrderQuotaSeparateDatabaseTest {
+    private static final String TENANT = "MAIN";
+    @Autowired ActivityOrderQuota quota;
+    @Autowired @Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource memberData;
+    @Autowired @Qualifier("transactionManager") PlatformTransactionManager mainTx;
+    private JdbcTemplate rights;
+
+    @BeforeEach void ledgerTables() throws Exception {
+        rights = new JdbcTemplate(memberData);
+        String schema = new String(new ClassPathResource("schema-test.sql").getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        for (String table : new String[] {"pmt_quota", "pmt_reservation"}) {
+            int from = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
+            rights.execute(schema.substring(from, schema.indexOf(");", from) + 2));
+        }
+    }
+
+    private String id() { return UUID.randomUUID().toString().replace("-", "").substring(0, 24); }
+
+    private String activity() {
+        String activity = "A" + id();
+        rights.update("INSERT INTO pmt_quota (tenant_no,quota_no,target_type,target_no,activity_no,quota_dimension,user_no,currency,"
+                + "quota_limit,quota_held,quota_used,budget_limit_minor,budget_held_minor,budget_used_minor,per_user_limit,"
+                + "deleted,version,created_at,updated_at,created_by,updated_by) VALUES (?,?,'ACTIVITY',?,?,'TOTAL','','CNY',10,0,0,"
+                + "1000,0,0,5,0,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')", TENANT, "Q" + id(), activity, activity);
+        return activity;
+    }
+
+    private long used(String activity) {
+        return rights.queryForObject("SELECT quota_used FROM pmt_quota WHERE target_no=? AND quota_dimension='TOTAL'", Long.class, activity);
+    }
+
+    private String status(Request r) {
+        return rights.queryForObject("SELECT status FROM pmt_reservation WHERE reservation_type=? AND source_key=?",
+                String.class, ActivityOrderQuota.TYPE, ActivityOrderQuota.sourceKey(r));
+    }
+
+    private Request request(String activity, String order) {
+        return new Request(TENANT, activity, "V1", "U1", order, "S" + order, "E1", "ST1", "CNY", 100);
+    }
+
+    @Test void capacityIsInASeparateTransactionFromTheOrder() {
+        assertThat(quota.sharesOrderTransaction()).isFalse();
+    }
+
+    @Test void rolledBackOrderGivesTheCapacityBack() {
+        String activity = activity();
+        var r = request(activity, "O1");
+        assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> {
+            quota.reserve(r);
+            assertThat(used(activity)).isEqualTo(1);
+            throw new IllegalStateException("order failed after capacity was taken");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(used(activity)).isZero();
+        assertThat(status(r)).isEqualTo("RELEASED");
+    }
+
+    @Test void committedOrderKeepsAndConfirmsTheCapacity() {
+        String activity = activity();
+        var r = request(activity, "O2");
+        new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(r));
+        assertThat(used(activity)).isEqualTo(1);
+        assertThat(status(r)).isEqualTo("COMMITTED");
+    }
+}

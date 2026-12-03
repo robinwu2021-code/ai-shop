@@ -32,4 +32,28 @@ public interface PmtActivityReservationMapper extends MemberMarketingTableMapper
             + "AND deleted=0 AND status='RESERVED' AND #{status} IN ('COMMITTED','RELEASED')")
     int settle(@Param("tenant") String tenant, @Param("no") String no,
                @Param("status") String status, @Param("fact") String fact);
+
+    /** A reservation whose caller rolled back never became part of any fact; remove it so the source can retry. */
+    @org.apache.ibatis.annotations.Delete("DELETE FROM pmt_reservation WHERE reservation_type='ACTIVITY' AND tenant_no=#{tenant} "
+            + "AND reservation_no=#{no} AND status='RESERVED'")
+    int discard(@Param("tenant") String tenant, @Param("no") String no);
+
+    /** Order-side activity capacity ledger (type ORDER_ACT), keyed by sub-order and activity. */
+    @Select("SELECT * FROM pmt_reservation WHERE reservation_type='ORDER_ACT' AND tenant_no=#{tenant} AND source_key=#{source} "
+            + "AND deleted=0 FOR UPDATE")
+    PmtActivityReservation lockOrder(@Param("tenant") String tenant, @Param("source") String source);
+
+    @Update("UPDATE pmt_reservation SET status=#{to},version=version+1,updated_at=CURRENT_TIMESTAMP(3) "
+            + "WHERE reservation_type='ORDER_ACT' AND tenant_no=#{tenant} AND source_key=#{source} AND deleted=0 AND status=#{from}")
+    int moveOrder(@Param("tenant") String tenant, @Param("source") String source,
+                  @Param("from") String from, @Param("to") String to);
+
+    @Select("SELECT * FROM pmt_reservation WHERE reservation_type='ORDER_ACT' AND deleted=0 AND status='RESERVED' "
+            + "AND deadline<=#{now} ORDER BY deadline,id LIMIT #{limit}")
+    java.util.List<PmtActivityReservation> pendingOrder(@Param("now") java.time.LocalDateTime now, @Param("limit") int limit);
+
+    @Update("UPDATE pmt_reservation SET deadline=#{retryAfter},updated_at=CURRENT_TIMESTAMP(3) "
+            + "WHERE reservation_type='ORDER_ACT' AND tenant_no=#{tenant} AND source_key=#{source} AND deleted=0 AND status='RESERVED'")
+    int deferOrder(@Param("tenant") String tenant, @Param("source") String source,
+                   @Param("retryAfter") java.time.LocalDateTime retryAfter);
 }

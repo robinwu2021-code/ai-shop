@@ -20,9 +20,8 @@ import org.mybatis.spring.annotation.MapperScan;
  * 活动链的 Mapper 必须被扫描配置收到会员营销句柄（TDD-会员营销库收敛 P6-R1）。
  * 表 {@code pmt_activity*}、{@code pmt_enrollment}、{@code pmt_quota}、{@code pmt_reservation}、
  * {@code pmt_preset_template} 设计在 n_member；绑到主库时 81 上 {@code /biz/activities} 报 10500。
- * <b>pmt_quota（Budget/Participant/UnifiedOrderActivityAccounting 三个 Mapper）暂不在此列</b>：
- * 它与旧表 pmt_apply 在同一个订单提交事务里原子读写（UnifiedOrderActivityTransactionTest），
- * pmt_apply 并入 ent_usage 之前拆到两个库会丢原子性，随那次迁移一起切。
+ * pmt_quota（Budget/Participant/UnifiedOrderActivityAccounting 三个 Mapper）随订单侧名额台账（ActivityOrderQuota，TDD P6-Q）一并切入：
+ * 订单提交不再与名额同事务，改由预留台账保证幂等与补偿。
  * 纯静态判定：按 {@code @MapperScan} 的包与标记接口算出每个 Mapper 落到哪个句柄，不起 Spring。
  */
 @DisplayName("架构 · 活动链 Mapper 路由到会员营销句柄")
@@ -34,7 +33,10 @@ class ActivityChainMapperRoutingTest {
             PmtActivityVersionMapper.class,
             PmtActivityReservationMapper.class,
             PmtPresetTemplateMapper.class,
-            UnifiedActivityManagementMapper.class);
+            UnifiedActivityManagementMapper.class,
+            ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper.class,
+            ai.neargo.shop.promotion.mapper.PmtActivityParticipantMapper.class,
+            ai.neargo.shop.promotion.mapper.UnifiedOrderActivityAccountingMapper.class);
 
     /** 商家活动的范围、人群、组合规则不再有自己的 Mapper：并入版本与范围表（P6-R2） */
     private static final List<String> RETIRED_MAPPERS = List.of(
