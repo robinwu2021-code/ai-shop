@@ -9,6 +9,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
+import ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore;
+import ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore.Change;
+import ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore.Task;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
@@ -88,11 +92,34 @@ class PlatformEndActivationMysqlTest {
             assertEquals(2,revoked.version());
         }
     }
+    @Test void emptyFirstRevisionFencesOlderGrantWithoutCreatingAccess() {
+        try (var platform = new MysqlDatabase()) {
+            platformSchema(platform);
+            platform.jdbc.update("""
+                    INSERT INTO mch_store(tenant_no,store_no,entity_no,business_type_code)
+                    VALUES ('T','store','entity','RETAIL')
+                    """);
+            var store = new StoreRef("T", "store");
+            var grants = new JdbcPlatformEndGrantStore(platform.ds, n -> UUID.randomUUID().toString());
+            var empty = new Task("cancel", new Change("store","RIGHT","POS","client","cancel",
+                    100,2,"actor","REFUND",Set.of(),List.of()));
+            var period = new AccessSegment("period","RIGHT",Instant.ofEpochMilli(100),Instant.ofEpochMilli(600));
+            var stale = new Task("buy", new Change("store","RIGHT","POS","client","buy",
+                    100,1,"actor","PURCHASE",Set.of(),List.of(period)));
+            grants.applyAll(store, List.of(empty));
+            grants.applyAll(store, List.of(stale));
+            grants.applyAll(store, List.of(empty));
+            assertEquals(0, platform.jdbc.queryForObject("SELECT COUNT(*) FROM mch_store_end_grant", Integer.class));
+            assertEquals(2, JdbcPlatformEndGrantStore.access(platform.jdbc,store,"POS","RIGHT","client").version());
+        }
+    }
+
     static void platformSchema(MysqlDatabase platform) {
         var platformDir = Path.of("../../shop-app/src/test/resources/db/n_platform");
         new ResourceDatabasePopulator(
                 new FileSystemResource(platformDir.resolve("V1__platform_design.sql")),
                 new FileSystemResource(platformDir.resolve("V2__platform_supplement.sql")),
-                new FileSystemResource("../../shop-app/src/main/resources/db/n_platform/V3__mall_end_activation.sql")).execute(platform.ds);
+                new FileSystemResource("../../shop-app/src/main/resources/db/n_platform/V3__mall_end_activation.sql"),
+                new FileSystemResource("../../shop-app/src/main/resources/db/n_platform/V4__store_end_grant_revision.sql")).execute(platform.ds);
     }
 }

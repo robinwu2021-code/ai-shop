@@ -74,6 +74,12 @@ public final class JdbcPlatformEndGrantStore {
                 WHERE tenant_no=? AND store_no=? AND entitlement_code=?
                 """, Long.class, store.tenantNo(), store.storeNo(), change.code());
         if (latest != null && latest >= change.revision()) return;
+        if (appliedRevision(platform, store, change.code()) >= change.revision()) return;
+        platform.update("""
+                INSERT INTO mch_store_end_grant_revision(tenant_no,store_no,entitlement_code,revision,task_no)
+                VALUES (?,?,?,?,?) AS incoming ON DUPLICATE KEY UPDATE
+                revision=incoming.revision,task_no=incoming.task_no
+                """, store.tenantNo(), store.storeNo(), change.code(), change.revision(), task.no());
         record Current(long id, AccessSegment segment, String end, String client) {}
         var current = platform.query("""
                 SELECT id,period_no,start_at,end_at,end_code,client_id FROM mch_store_end_grant
@@ -114,6 +120,14 @@ public final class JdbcPlatformEndGrantStore {
         }
     }
 
+    private static long appliedRevision(JdbcTemplate jdbc, StoreRef store, String code) {
+        // Existing installations may only have segment revisions until the next activation.
+        return jdbc.queryForObject("""
+                SELECT COALESCE(MAX(revision),-1) FROM mch_store_end_grant_revision
+                WHERE tenant_no=? AND store_no=? AND entitlement_code=?
+                """, Long.class, store.tenantNo(), store.storeNo(), code);
+    }
+
     public static EndAccessService.State access(JdbcTemplate jdbc, StoreRef store, String end, String code, String client) {
         record Owner(String entity, String type) {}
         var owner = jdbc.queryForObject("""
@@ -128,7 +142,7 @@ public final class JdbcPlatformEndGrantStore {
                 """, (r, i) -> new Grant(r.getString(1),r.getString(2),r.getString(3),r.getLong(4),
                         r.getObject(5, Long.class),r.getString(6),r.getLong(7)),
                 store.tenantNo(), store.storeNo(), code);
-        long revision = 0;
+        long revision = Math.max(0L, appliedRevision(jdbc, store, code));
         boolean revoked = false;
         var segments = new ArrayList<AccessSegment>();
         for (var grant : grants) {
