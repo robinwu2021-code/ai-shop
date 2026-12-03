@@ -24,17 +24,17 @@
 | App 功能 | App 建议接口 | 插件 / 宿主接口 | 缺口 / 要对齐的地方 |
 |---|---|---|---|
 | 15-01 按天看预约 | `GET /biz/beauty/bookings?date=` | `GET /biz/x/beauty/appointments`（按时间范围过滤） | App 的 `stage` 要由预约状态加工单状态合成 |
-| 15-02 预约详情 | `GET …/bookings/{no}` | `GET /biz/x/beauty/appointments/{appointmentNo}`；到店后 `GET /biz/x/beauty/work-orders/{workOrderNo}` | 会员信息（到店次数、偏好、储值余额）不在预约里，见缺口 1 |
+| 15-02 预约详情 | `GET …/bookings/{no}` | `GET /biz/x/beauty/appointment?appointmentNo=`；到店后 `GET /biz/x/beauty/work-order?workOrderNo=` | 会员信息（到店次数、偏好、储值余额）不在预约里，见缺口 1 |
 | 15-03 签到并指派技师 | `GET …/staff`、`POST …/check-in` | `POST /biz/x/beauty/availability/queries`（谁有空）；`POST /biz/x/beauty/arrivals`（签到并开工单） | 指派用人员编号；签到需要 `biz:booking:manage` 和 `biz:customer` |
-| 15-04 取消 | `POST …/cancel` | `POST /biz/x/beauty/appointments/{no}/cancellations` | 带 `expectedRevision` 与原因 |
-| 15-05 结账 | `POST …/checkout` | `GET /biz/x/beauty/work-orders/{no}/bill`；付款走收款与储值域 | **缺口 2**：「储值扣一部分、其余刷卡或现金」的编排入口，与餐饮结账同一问题 |
-| 15-06 改约 | `POST …/reschedule` | `POST /biz/x/beauty/appointments/{no}/changes/previews` → `POST …/changes` | 先预览再确认；时段冲突由预览返回 |
-| 15-07 服务中加项 | `POST …/items` | `POST /biz/x/beauty/work-orders/{no}/service-submissions` | 需要 `biz:order:view` 和 `trade:checkout:prepare` |
+| 15-04 取消 | `POST …/cancel` | `POST /biz/x/beauty/appointment/cancellations` | 带 `expectedRevision` 与原因 |
+| 15-05 结账 | `POST …/checkout` | `GET /biz/x/beauty/work-order/bill?workOrderNo=`；付款走收款与储值域 | **缺口 2**：「储值扣一部分、其余刷卡或现金」的编排入口，与餐饮结账同一问题 |
+| 15-06 改约 | `POST …/reschedule` | `POST /biz/x/beauty/appointment/changes/previews` → `POST …/changes` | 先预览再确认；时段冲突由预览返回 |
+| 15-07 服务中加项 | `POST …/items` | `POST /biz/x/beauty/work-order/service-submissions` | 需要 `biz:order:view` 和 `trade:checkout:prepare` |
 | 15-08 首页汇总 | `GET /biz/beauty/summary` | 无单一接口 | **缺口 3**：短期 App 组合预约列表与工单；长期视性能补汇总接口 |
 | 15-09 时间线 | `GET /biz/beauty/timeline` | `GET /biz/x/beauty/appointments`（含 `assignments`）+ `GET /biz/schedules`（班表窗口） | App 按技师或资源分栏自行排布 |
 | 15-10 代客预约 | `GET …/availability`、`GET …/customers`、`POST …/bookings` | `POST /biz/x/beauty/availability/queries`；会员查找走会员域 `/biz/members`；`POST /biz/x/beauty/appointments/previews` → `POST /biz/x/beauty/appointments`；新客 `POST /biz/x/beauty/guest-registrations` | 订金规则未定（缺口 4） |
-| 15-11 服务项目 | `GET/POST /biz/beauty/catalog` | `GET /biz/x/beauty/service-definitions`、`POST …/service-definitions/versions`（发布新版本）；卡片 `GET /biz/x/beauty/services/{skuNo}` | 服务项目按版本发布，不能原地改；时长、缓冲、可做技师都在定义里 |
-| 15-12 技师与资源、可否被预约 | `GET /biz/beauty/staff-resources`、`POST …/{name}/bookable` | `GET/POST /biz/personnel`、`POST /biz/personnel/{personnelNo}/status-changes`；`GET/POST /biz/resources` | 用人员编号代替姓名；只有店主（`biz:store:admin`）能改 |
+| 15-11 服务项目 | `GET/POST /biz/beauty/catalog` | `GET /biz/x/beauty/service-definitions`、`POST …/service-definitions/versions`（发布新版本）；卡片 `GET /biz/x/beauty/service?skuNo=` | 服务项目按版本发布，不能原地改；时长、缓冲、可做技师都在定义里 |
+| 15-12 技师与资源、可否被预约 | `GET /biz/beauty/staff-resources`、`POST …/{name}/bookable` | `GET/POST /biz/personnel`、`POST /biz/personnel/status-changes`；`GET/POST /biz/resources` | 用人员编号代替姓名；只有店主（`biz:store:admin`）能改 |
 | 15-13 停约 | `GET /biz/beauty/slots`、`POST /biz/appointment-slots/{slotNo}/close` | `GET /biz/stores/{storeNo}/appointment-slots`、`POST /biz/appointment-slots/{slotNo}/close` | 关闭接口不收请求体，App 的 `reason` 不会被保存 |
 | 15-14 排班 | `GET/POST /biz/beauty/schedule`、`GET …/schedule/impact` | `GET /biz/schedules`、`POST /biz/schedule-rules` | **缺口 5**：「改班前看影响」没有接口（`schedule-rules` 的响应不含受影响预约） |
 | 15-15 报表 | `GET /biz/beauty/report` | `GET /biz/x/beauty/reports/scheduling?from=&to=`（预约数、到店率、爽约、取消、按技师次数、热门项目前 5） | 营收与按技师金额待 D19；App 按门店时区算今天 / 近 7 天 / 本月的窗口 |

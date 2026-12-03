@@ -93,6 +93,31 @@ class PersonnelControllerTest {
             assertThat(last).contains("linkPersonnelAccount", "OWNER", "P", "K").doesNotContain("spoof");
         });
     }
+    /** 路径不放编号（TDD-美业接口路径不放编号）：personnelNo 放 body，与旧路径调同一服务；缺编号 400。 */
+    @Test
+    void idFreePathsTakePersonnelNoFromBody() {
+        runner().run(context -> {
+            var mvc = MockMvcBuilders.webAppContextSetup(context)
+                    .addFilters(context.getBean(FilterChainProxy.class)).build();
+            String token = context.getBean(MemoryTokenStore.class).issue(
+                    TokenStore.SessionData.of(LoginUser.merchant("OWNER", "owner")));
+            mvc.perform(post("/biz/personnel/account-links").header("Authorization", "Bearer " + token)
+                    .header("Idempotency-Key", "K2").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"personnelNo\":\"P2\",\"expectedRevision\":1,\"accountNo\":null}"))
+                    .andExpect(status().isOk());
+            assertThat(last).contains("linkPersonnelAccount", "OWNER", "P2", "K2");
+            mvc.perform(post("/biz/personnel/status-changes").header("Authorization", "Bearer " + token)
+                    .header("Idempotency-Key", "K3").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"personnelNo\":\"P3\",\"expectedRevision\":1,\"status\":\"SUSPENDED\",\"reason\":\"休假\"}"))
+                    .andExpect(status().isOk());
+            assertThat(last).contains("changePersonnelStatus", "OWNER", "P3", "K3");
+            mvc.perform(post("/biz/personnel/status-changes").header("Authorization", "Bearer " + token)
+                    .header("Idempotency-Key", "K4").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"expectedRevision\":1,\"status\":\"SUSPENDED\",\"reason\":\"休假\"}"))
+                    .andExpect(status().isBadRequest());
+            assertThat(last).doesNotContain("K4");
+        });
+    }
     @TestComponent
     @RestControllerAdvice
     static class Errors {

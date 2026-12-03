@@ -28,10 +28,6 @@ GET	/biz/store/entitlements	/biz/stores/{storeNo}/entitlements
 GET	/biz/store/features	/biz/stores/{storeNo}/features
 GET	/biz/store/mall/order	/biz/stores/{storeNo}/mall/orders/{orderNo}
 GET	/biz/store/subscription	/biz/stores/{storeNo}/subscription
-GET	/biz/x/beauty/appointment	/biz/x/beauty/appointments/{appointmentNo}
-GET	/biz/x/beauty/service	/biz/x/beauty/services/{skuNo}
-GET	/biz/x/beauty/work-order	/biz/x/beauty/work-orders/{workOrderNo}
-GET	/biz/x/beauty/work-order/bill	/biz/x/beauty/work-orders/{workOrderNo}/bill
 POST	/biz/auth/pos-pin/recovery/challenge/verify	/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify
 POST	/biz/checkout/offline-receipts	/biz/checkout/{operationNo}/offline-receipts
 POST	/biz/coupon/issue	/biz/coupons/{couponNo}/issue
@@ -68,7 +64,6 @@ POST	/biz/my-spec-dim/rename	/biz/my-spec-dims/{dimNo}/rename
 POST	/biz/payment/link/void	/biz/payment/links/{payOrderNo}/void
 POST	/biz/payment/offline-record/refund	/biz/payment/offline-records/{recordNo}/refund
 POST	/biz/payment/order/query	/biz/payment/orders/{payOrderNo}/query
-POST	/biz/personnel/status-changes	/biz/personnel/{personnelNo}/status-changes
 POST	/biz/print/export/download-grants	/biz/print/exports/{exportNo}/download-grants
 POST	/biz/print/job/reprints	/biz/print/jobs/{jobNo}/reprints
 POST	/biz/print/request/generation-retries	/biz/print/requests/{requestNo}/generation-retries
@@ -78,12 +73,6 @@ POST	/biz/store/mall/offline/order/instructions	/biz/stores/{storeNo}/mall/offli
 POST	/biz/store/mall/offline/quotes	/biz/stores/{storeNo}/mall/offline/quotes
 POST	/biz/store/mall/orders	/biz/stores/{storeNo}/mall/orders
 POST	/biz/store/offline-sale	/biz/store/{storeNo}/offline-sale
-POST	/biz/x/beauty/appointment/cancellations	/biz/x/beauty/appointments/{appointmentNo}/cancellations
-POST	/biz/x/beauty/appointment/changes	/biz/x/beauty/appointments/{appointmentNo}/changes
-POST	/biz/x/beauty/appointment/changes/previews	/biz/x/beauty/appointments/{appointmentNo}/changes/previews
-POST	/biz/x/beauty/appointment/no-shows	/biz/x/beauty/appointments/{appointmentNo}/no-shows
-POST	/biz/x/beauty/appointment/work-orders	/biz/x/beauty/appointments/{appointmentNo}/work-orders
-POST	/biz/x/beauty/work-order/service-submissions	/biz/x/beauty/work-orders/{workOrderNo}/service-submissions
 PUT	/biz/activity/status	/biz/activities/{activityNo}/status
 PUT	/biz/coupon/status	/biz/coupons/{couponNo}/status
 PUT	/biz/goods/skus/pricing-policy	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy

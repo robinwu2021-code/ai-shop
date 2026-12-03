@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 56 个权限点 × 607 个受控端点**。
+统计：**6 个角色 × 56 个权限点 × 610 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -16,7 +16,7 @@
 
 | 权限点 | 含义 | 端点数 | OWNER | MANAGER | CLERK | PICKER | COURIER | CS |
 |---|---|---|---|---|---|---|---|---|
-| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 110 | ✅ | — | — | — | — | — |
+| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 113 | ✅ | — | — | — | — | — |
 | `STOCK` | 改库存（含门店库存） | 52 | ✅ | ✅ | ✅ | ✅ | — | — |
 | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
 | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 42 | ✅ | — | — | — | — | — |
@@ -84,6 +84,9 @@
 - `/biz/inventory/locations/{id}/source`
 - `/biz/member-settings`
 - `/biz/personnel`
+- `/biz/personnel/account-links`
+- `/biz/personnel/assignments`
+- `/biz/personnel/status-changes`
 - `/biz/personnel/{personnelNo}/account-links`
 - `/biz/personnel/{personnelNo}/assignments`
 - `/biz/personnel/{personnelNo}/status-changes`

@@ -3,6 +3,7 @@ package ai.neargo.shop.beauty.api.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizContextFilter;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.beauty.api.biz.NoIdBodies.SubmissionTarget;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyWebEnabled;
 import ai.neargo.shop.beauty.dto.RecoverSubmissionReq;
 import ai.neargo.shop.beauty.dto.RecoveryRequestVO;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -33,8 +35,9 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnBeautyWebEnabled
 @Profile("api")
-@RequestMapping("/biz/x/beauty/service-submissions")
+@RequestMapping("/biz/x/beauty")
 public class BizServiceSubmissionController {
+    private static final String STORE = BizContextFilter.STORE_HEADER;
     private final ObjectProvider<ServiceSubmissionService> serviceSubmissionService;
     private final ObjectProvider<StoreDirectoryPort> directories;
 
@@ -46,43 +49,51 @@ public class BizServiceSubmissionController {
         this.directories = directories;
     }
 
-    /** Delegates GET_SUBMISSION without creating alternative business state or authority. */
-    @GetMapping("/{submissionNo}")
+    /** 服务提交详情：{@code GET /service-submission?submissionNo=}。 */
+    @GetMapping("/service-submission")
     public ServiceSubmissionVO getSubmission(
-            @PathVariable("submissionNo") @NotBlank @Size(max = 32) String submissionNo,
-            @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
-                    String requestedStore) {
+            @RequestParam @NotBlank @Size(max = 32) String submissionNo,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
-        return serviceSubmissionService
-                .getObject()
-                .getSubmission(
-                        BizContext.requireMerchantNo(),
-                        BizContext.requireStoreNo(),
-                        SecurityUtils.currentUserNo(),
-                        submissionNo);
+        return serviceSubmissionService.getObject().getSubmission(BizContext.requireMerchantNo(),
+                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), submissionNo);
     }
 
-    /**
-     * Delegates REQUEST_SUBMISSION_RECOVERY without creating alternative business state or
-     * authority.
-     */
-    @PostMapping("/{submissionNo}/recovery-requests")
+    /** 申请恢复：body {@code {submissionNo, expectedRevision, reason}}。 */
+    @PostMapping("/service-submission/recovery-requests")
     public RecoveryRequestVO requestSubmissionRecovery(
+            @Valid @RequestBody SubmissionTarget<RecoverSubmissionReq> req,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        return recover(req.getSubmissionNo(), req.getBody(), idempotencyKey, requestedStore);
+    }
+
+    // ---- 旧路径（编号在路径里），弃用
+
+    @Deprecated
+    @GetMapping("/service-submissions/{submissionNo}")
+    public ServiceSubmissionVO legacyGetSubmission(
+            @PathVariable("submissionNo") @NotBlank @Size(max = 32) String submissionNo,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        return getSubmission(submissionNo, requestedStore);
+    }
+
+    @Deprecated
+    @PostMapping("/service-submissions/{submissionNo}/recovery-requests")
+    public RecoveryRequestVO legacyRequestSubmissionRecovery(
             @PathVariable("submissionNo") @NotBlank @Size(max = 32) String submissionNo,
             @Valid @RequestBody RecoverSubmissionReq req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
                     @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
-            @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
-                    String requestedStore) {
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        return recover(submissionNo, req, idempotencyKey, requestedStore);
+    }
+
+    private RecoveryRequestVO recover(String submissionNo, RecoverSubmissionReq req, String key,
+            String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
-        return serviceSubmissionService
-                .getObject()
-                .requestSubmissionRecovery(
-                        BizContext.requireMerchantNo(),
-                        BizContext.requireStoreNo(),
-                        SecurityUtils.currentUserNo(),
-                        submissionNo,
-                        req,
-                        idempotencyKey);
+        return serviceSubmissionService.getObject().requestSubmissionRecovery(BizContext.requireMerchantNo(),
+                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), submissionNo, req, key);
     }
 }

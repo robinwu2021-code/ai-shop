@@ -324,6 +324,9 @@ class BizEndpointPermTest {
                     put("/biz/personnel/{personnelNo}/assignments", BizPerms.STORE_ADMIN);
                     put("/biz/personnel/{personnelNo}/account-links", BizPerms.STORE_ADMIN);
                     put("/biz/personnel/{personnelNo}/status-changes", BizPerms.STORE_ADMIN);
+                    put("/biz/personnel/assignments", BizPerms.STORE_ADMIN);
+                    put("/biz/personnel/account-links", BizPerms.STORE_ADMIN);
+                    put("/biz/personnel/status-changes", BizPerms.STORE_ADMIN);
                     put("/biz/store-sales-catalog/versions", BizPerms.GOODS);
                     put("/biz/checkout/{operationNo}/offline-receipts", BizPerms.CASH_RECEIVE);
                     put("/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}", BizPerms.ORDER_VIEW);

@@ -17,6 +17,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,8 +28,9 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnBeautyWebEnabled
 @Profile("api")
-@RequestMapping("/biz/x/beauty/traces")
+@RequestMapping("/biz/x/beauty")
 public class BizBusinessTraceController {
+    private static final String STORE = BizContextFilter.STORE_HEADER;
     private final ObjectProvider<WorkOrderBillService> workOrderBillService;
     private final ObjectProvider<StoreDirectoryPort> directories;
 
@@ -40,19 +42,22 @@ public class BizBusinessTraceController {
         this.directories = directories;
     }
 
-    /** Delegates GET_TRACE without creating alternative business state or authority. */
-    @GetMapping("/{businessNo}")
+    /** 业务追溯：{@code GET /trace?businessNo=}。 */
+    @GetMapping("/trace")
     public BusinessTraceVO getTrace(
-            @PathVariable("businessNo") @NotBlank @Size(max = 32) String businessNo,
-            @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false)
-                    String requestedStore) {
+            @RequestParam @NotBlank @Size(max = 32) String businessNo,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
-        return workOrderBillService
-                .getObject()
-                .getTrace(
-                        BizContext.requireMerchantNo(),
-                        BizContext.requireStoreNo(),
-                        SecurityUtils.currentUserNo(),
-                        businessNo);
+        return workOrderBillService.getObject().getTrace(BizContext.requireMerchantNo(),
+                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), businessNo);
+    }
+
+    /** 旧路径（编号在路径里），弃用。 */
+    @Deprecated
+    @GetMapping("/traces/{businessNo}")
+    public BusinessTraceVO legacyGetTrace(
+            @PathVariable("businessNo") @NotBlank @Size(max = 32) String businessNo,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        return getTrace(businessNo, requestedStore);
     }
 }

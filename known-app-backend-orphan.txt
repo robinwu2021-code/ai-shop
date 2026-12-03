@@ -130,6 +130,9 @@ b-app POST /biz/personnel
 b-app POST /biz/personnel/*/account-links
 b-app POST /biz/personnel/*/assignments
 b-app POST /biz/personnel/*/status-changes
+b-app POST /biz/personnel/account-links
+b-app POST /biz/personnel/assignments
+b-app POST /biz/personnel/status-changes
 b-app POST /biz/resources
 b-app POST /biz/schedule-rules
 b-app POST /biz/service-orders/*/manual-receipts

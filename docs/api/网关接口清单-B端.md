@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1290** 个入口：支付 269、零售 645、餐饮 262、服务业 32、库存 45、平台与通用 37。
+共 **1310** 个入口：支付 269、零售 648、餐饮 262、服务业 49、库存 45、平台与通用 37。
 
 ## 支付（269）
 
@@ -383,9 +383,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（645）
+## 零售（648）
 
-网关判权：能提前判 467、只要求登录 163、留给入口判 15。构建：默认构建 577、插件 shop-commerce-integration 68。生产：已入网关 435、未部署 210。
+网关判权：能提前判 470、只要求登录 163、留给入口判 15。构建：默认构建 580、插件 shop-commerce-integration 68。生产：已入网关 435、未部署 213。
 
 ### activities（6）
 
@@ -945,12 +945,15 @@
 | POST | `/biz/period/{periodNo}/decision` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 已入网关 | BizPeriodController |
 | GET | `/biz/period/{periodNo}/purchase-lines` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 已入网关 | BizPeriodController |
 
-### personnel（5）
+### personnel（8）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/personnel` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizPersonnelController |
 | POST | `/biz/personnel` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizPersonnelController |
+| POST | `/biz/personnel/account-links` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizPersonnelController |
+| POST | `/biz/personnel/assignments` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizPersonnelController |
+| POST | `/biz/personnel/status-changes` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizPersonnelController |
 | POST | `/biz/personnel/{personnelNo}/account-links` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizPersonnelController |
 | POST | `/biz/personnel/{personnelNo}/assignments` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizPersonnelController |
 | POST | `/biz/personnel/{personnelNo}/status-changes` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizPersonnelController |
@@ -2038,9 +2041,20 @@
 | POST | `/biz/x/food/tasks/{taskNo}:urge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 | POST | `/biz/x/food/tasks/{taskNo}:void` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
-## 服务业（32）
+## 服务业（49）
 
-网关判权：只要求登录 27、能提前判 5。构建：插件 shop-industry-beauty 32。生产：未部署 32。
+网关判权：只要求登录 43、能提前判 6。构建：插件 shop-industry-beauty 49。生产：未部署 49。
+
+### x/beauty/appointment（6）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/appointment` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
+| POST | `/biz/x/beauty/appointment/cancellations` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
+| POST | `/biz/x/beauty/appointment/changes` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
+| POST | `/biz/x/beauty/appointment/changes/previews` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
+| POST | `/biz/x/beauty/appointment/no-shows` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
+| POST | `/biz/x/beauty/appointment/work-orders` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
 
 ### x/beauty/appointments（9）
 
@@ -2074,12 +2088,25 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/availability/queries` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAvailabilityController |
 
+### x/beauty/guest-registration（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/x/beauty/guest-registration/claims` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizGuestRegistrationController |
+
 ### x/beauty/guest-registrations（2）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/guest-registrations` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizGuestRegistrationController |
 | POST | `/biz/x/beauty/guest-registrations/{guestNo}/claims` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizGuestRegistrationController |
+
+### x/beauty/operation（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/operation` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceOperationController |
+| POST | `/biz/x/beauty/operation/recoveries` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceOperationController |
 
 ### x/beauty/operations（2）
 
@@ -2100,12 +2127,25 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/reports/scheduling` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizSchedulingReportController |
 
+### x/beauty/service（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/service` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizServiceController |
+
 ### x/beauty/service-definitions（2）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/service-definitions` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizServiceDefinitionController |
 | POST | `/biz/x/beauty/service-definitions/versions` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizServiceDefinitionController |
+
+### x/beauty/service-submission（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/service-submission` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
+| POST | `/biz/x/beauty/service-submission/recovery-requests` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
 
 ### x/beauty/service-submissions（2）
 
@@ -2127,6 +2167,12 @@
 | GET | `/biz/x/beauty/store-policies` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizStorePolicyController |
 | POST | `/biz/x/beauty/store-policies/versions` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizStorePolicyController |
 
+### x/beauty/trace（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/trace` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizBusinessTraceController |
+
 ### x/beauty/traces（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
@@ -2138,6 +2184,15 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/walk-ins` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizReceptionController |
+
+### x/beauty/work-order（4）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/work-order` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
+| GET | `/biz/x/beauty/work-order/bill` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
+| POST | `/biz/x/beauty/work-order/service-submissions` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
+| POST | `/biz/x/beauty/work-order/task-preparations` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 
 ### x/beauty/work-orders（5）
 

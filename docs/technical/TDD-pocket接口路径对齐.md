@@ -127,4 +127,6 @@ b-app 等迁完、pocket 发版之后（规则 6 的第二期），控制器把�
 | 主体建店结果 `GET /biz/entities/create-result` | 改为单数 `GET /biz/entity/create-result`（2026-12-02） | 与其他 `/biz/entity/*` 新路径和 [10-pocket接口对照表](design/数据库设计/n_base/10-pocket接口对照表.md) 一致，pocket 已按单数接；复数从未有调用方 |
 | 只改路径 | 顺带修 review 的 8 个缺陷与快照准入 | 用户要求整条链路 review 并符合规范；缺陷都在这批 pocket 接口上 |
 
+第二期进展：美业与美业人员（`/biz/x/beauty/*`、`/biz/personnel/*`）已由控制器写成正式映射、别名表删掉对应 11 行（2026-12-03，[TDD-美业接口路径不放编号](TDD-美业接口路径不放编号.md)）。
+
 交付：166 部署冒烟后，把 [pocket页面.md](API清单/pocket页面.md) 中「是·后端已上线」的行交给 pocket（盘点录入的 `countNo` 走查询串，`challengeId` 放 body）。
