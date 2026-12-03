@@ -41,6 +41,7 @@ import java.util.Set;
  * </ul>
  */
 public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLifecycle {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ServiceSlotServiceImpl.class);
     private final FoodBusinessOperationsMapper mapper;
     private final FoodIndustryOperationsMapper industry;
     private final RequestIdempotencyPort idem;
@@ -165,15 +166,21 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
         String claimNo = row.text("claim_no");
         LocalDateTime dispatchAt =
                 local(slot(e, store, row.text("slot_no"), false).instant("dispatch_at"));
-        IndustryFollowUp.afterTradeCommit(
-                () -> {
+        IndustryFollowUp.afterTradeCommit(() -> consumeAndBind(e, store, actor, claimNo, cart, batch, dispatchAt));
+    }
+
+    /**
+     * 业务域里确认消耗、绑批次、建定时出品单，同一个行业事务：中途失败时容量仍是「预占、未绑批次」，
+     * 由 {@link #recoverBindings} 认出来补做。三步都按目标状态或批次号可重复。
+     */
+    private void consumeAndBind(
+            String e, String store, String actor, String claimNo, String cart, String batch, LocalDateTime dispatchAt) {
+        industryTx.executeWithoutResult(
+                status -> {
                     var current = one(industry.serviceSlotSelectCapacityClaim3(e, store, claimNo));
                     if ("RESERVED".equals(current.text("status")))
                         transitionNow(e, store, actor, claimNo, number(current, "version"), "CONSUME");
-                    industryTx.executeWithoutResult(
-                            status -> {
-                                if (industry.bindCapacityBatch(e, store, cart, batch, actor) != 1) conflict();
-                            });
+                    if (industry.bindCapacityBatch(e, store, cart, batch, actor) != 1) conflict();
                     industry.createScheduledDispatch(e, store, batch, dispatchAt, actor);
                 });
     }
@@ -379,26 +386,29 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
                 });
     }
 
+    private final java.util.concurrent.atomic.AtomicLong bindingCursor = new java.util.concurrent.atomic.AtomicLong();
+
     /**
      * 接单后补做（订单域为准）：来源购物车已接单、容量仍是预占未绑批次的，消耗容量、绑批次、建定时出品单。
-     * 预占超过两分钟才处理，给接单提交后的那一步留出时间。返回补做的条数。
+     * 预占超过两分钟才处理，给接单提交后的那一步留出时间。按预占行号游标逐页扫（还没接单的购物车不会占满一页），
+     * 单条失败留到下一轮。返回补做的条数。
      */
     public int recoverBindings(int limit) {
         int done = 0;
         var before = LocalDateTime.ofInstant(clock.instant().minusSeconds(120), ZoneOffset.UTC);
-        for (var row : industry.reservedUnboundClaims(before, limit)) {
+        var page = industry.reservedUnboundClaims(before, bindingCursor.get(), limit);
+        bindingCursor.set(page.size() < limit ? 0 : number(page.getLast(), "id"));
+        for (var row : page) {
             String e = row.text("entity_no"), store = row.text("store_no"), cart = row.text("source_no");
-            var batches = mapper.acceptedBatchesForCart(e, store, cart);
-            if (batches.size() != 1) continue;
-            String batch = batches.getFirst().text("batch_no");
-            transitionNow(e, store, "SYSTEM", row.text("claim_no"), number(row, "version"), "CONSUME");
-            industryTx.executeWithoutResult(
-                    status -> {
-                        if (industry.bindCapacityBatch(e, store, cart, batch, "SYSTEM") != 1) conflict();
-                    });
-            industry.createScheduledDispatch(
-                    e, store, batch, local(slot(e, store, row.text("slot_no"), false).instant("dispatch_at")), "SYSTEM");
-            done++;
+            try {
+                var batches = mapper.acceptedBatchesForCart(e, store, cart);
+                if (batches.size() != 1) continue;
+                consumeAndBind(e, store, "SYSTEM", row.text("claim_no"), cart, batches.getFirst().text("batch_no"),
+                        local(slot(e, store, row.text("slot_no"), false).instant("dispatch_at")));
+                done++;
+            } catch (RuntimeException failed) {
+                log.warn("capacity binding recovery skipped claim {}", row.text("claim_no"), failed);
+            }
         }
         return done;
     }

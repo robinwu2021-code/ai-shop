@@ -770,12 +770,13 @@ public class FoodIndustryOperationsMapper {
     }
 
     /** 早于截止时间仍是预占、没绑批次的容量占用：接单后补做绑定用。 */
-    public List<FoodBusinessOperationRow> reservedUnboundClaims(LocalDateTime before, int limit) {
+    public List<FoodBusinessOperationRow> reservedUnboundClaims(LocalDateTime before, long afterId, int limit) {
         return rows(
                 db.queryForList(
-                        "SELECT entity_no,store_no,source_no,claim_no,slot_no,version FROM fnb_capacity_claim"
-                            + " WHERE status='RESERVED' AND batch_no IS NULL AND created_at<? ORDER BY id LIMIT ?",
+                        "SELECT id,entity_no,store_no,source_no,claim_no,slot_no,version FROM fnb_capacity_claim"
+                            + " WHERE status='RESERVED' AND batch_no IS NULL AND created_at<? AND id>? ORDER BY id LIMIT ?",
                         before,
+                        afterId,
                         limit));
     }
 }

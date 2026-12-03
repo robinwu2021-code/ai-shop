@@ -94,15 +94,26 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         return row;
     }
 
-    /** 提交后给桌台加版本（带原版本条件；别人先加了就不再加）。返回本次命令给出的结果版本。 */
+    /**
+     * 提交后给桌台加版本（带原版本条件；别人先加了就不再加）。返回本次命令给出的结果版本。
+     * 这一步失败只记日志：令牌与会话已在平台库提交，新码明文只在这次返回里；桌台版本只用于店员端的并发比对，
+     * 少加一次的后果是一个旧版本的请求能通过，不值得让已生效的轮换报失败。
+     */
     private long bumpAfterCommit(FnbTable row,String actor) {
         long expected=row.getVersion();
-        ai.neargo.shop.food.service.support.IndustryFollowUp.afterTradeCommit(() -> tables.update(null,
-                Wrappers.<FnbTable>lambdaUpdate().eq(FnbTable::getId,row.getId()).eq(FnbTable::getVersion,expected)
-                        .set(FnbTable::getVersion,expected+1).set(FnbTable::getUpdatedBy,actor)
-                        .set(FnbTable::getUpdatedAt,LocalDateTime.now())));
+        ai.neargo.shop.food.service.support.IndustryFollowUp.afterTradeCommit(() -> {
+            try {
+                tables.update(null,
+                        Wrappers.<FnbTable>lambdaUpdate().eq(FnbTable::getId,row.getId()).eq(FnbTable::getVersion,expected)
+                                .set(FnbTable::getVersion,expected+1).set(FnbTable::getUpdatedBy,actor)
+                                .set(FnbTable::getUpdatedAt,LocalDateTime.now()));
+            } catch(RuntimeException missed) {
+                LOG.warn("table {} version bump after credential change skipped",row.getTableNo(),missed);
+            }
+        });
         return expected+1;
     }
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(DiningSessionServiceImpl.class);
 
     @Override public TableTokenVO rotateTableToken(String entity,String store,String table,String actor,
             RotateTableTokenReq req,String key) {

@@ -342,6 +342,52 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
+    /** 订单域里一张已接单的批次（只填 NOT NULL 列）。 */
+    private void acceptedBatch(String batch, String cart) {
+        trade.update("INSERT INTO fnb_order_batch (entity_no,created_at,created_by,updated_at,updated_by,batch_no,store_no,"
+                + "request_key,request_hash,source,operator_no,status,frozen_request,cart_no,cart_version,quote_ref,"
+                + "quote_hash,business_date,policy_no,fulfillment,pay_mode,actor_realm,quota_claim_refs) VALUES ('E',"
+                + "UTC_TIMESTAMP(3),'actor',UTC_TIMESTAMP(3),'actor',?,'A',?,REPEAT('h',64),'STAFF','actor','ACCEPTED',"
+                + "'{}',?,0,'Q',REPEAT('q',64),'2099-01-01','P','PICKUP','PREPAY','MERCHANT','[]')", batch, batch, cart);
+    }
+
+    private String claimState(String cart) {
+        return ind.queryForObject("SELECT CONCAT(status,'/',COALESCE(batch_no,'-')) FROM fnb_capacity_claim"
+                + " WHERE source_no=?", String.class, cart);
+    }
+
+    /**
+     * 接单后在行业库确认消耗、绑批次、建定时出品单，三步同库：要么都成、要么都不成。中途失败（这里让建出品单失败）时
+     * 容量须仍是「预占、未绑批次」，下一轮 {@code recoverBindings} 才认得出来补做；
+     * 原来消耗先单独提交，失败后停在「已消耗、未绑批次」，补做扫描只看预占，定时单永远不下厨。
+     */
+    @Test
+    void bindingRecoveryIsAtomicAcrossConsumeBindAndScheduledDispatch() {
+        runner().run(c -> {
+            store(c);
+            var tradeTx = new TransactionTemplate(
+                    c.getBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class));
+            var slots = c.getBean(ServiceSlotService.class);
+            var slot = slot(c, tradeTx);
+            tradeTx.execute(t -> slots.reserve("E", "A", "actor",
+                    new ClaimReq(slot.slotNo(), "CART-B", BigDecimal.ONE), "bind"));
+            ind.update("UPDATE fnb_capacity_claim SET created_at=created_at - INTERVAL 10 MINUTE WHERE source_no='CART-B'");
+            acceptedBatch("BATCH-B", "CART-B");
+            var impl = (ai.neargo.shop.food.service.impl.ServiceSlotServiceImpl) AopTestUtils.getUltimateTargetObject(slots);
+            ind.execute("CREATE TRIGGER xd_kitchen_fail BEFORE INSERT ON fnb_kitchen_ticket FOR EACH ROW"
+                    + " SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected kitchen failure'");
+            impl.recoverBindings(10);
+            assertThat(claimState("CART-B")).isEqualTo("RESERVED/-");
+            assertThat(ind.queryForObject("SELECT consumed_qty FROM fnb_service_slot WHERE slot_no=?",
+                    BigDecimal.class, slot.slotNo())).isZero();
+            ind.execute("DROP TRIGGER xd_kitchen_fail");
+            assertThat(impl.recoverBindings(10)).isOne();
+            assertThat(claimState("CART-B")).isEqualTo("CONSUMED/BATCH-B");
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_kitchen_ticket WHERE batch_no='BATCH-B'"
+                    + " AND status='SCHEDULED'", Long.class)).isOne();
+        });
+    }
+
     private boolean tableExists(String schema, String table) {
         return admin.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=?"
                 + " AND table_name=?", Long.class, schema, table) > 0;

@@ -84,6 +84,27 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             assertThat(token.toString()).doesNotContain(token.token());
         });
     }
+    /**
+     * 令牌与会话在平台库、桌台在行业库：桌台版本在平台事务提交后才加。这一步失败（行业库不可用）时新码已生效、旧码已撤，
+     * 不能把错误抛给店员 —— 新码的明文只在这次返回里，抛错就再也拿不到，同键重试也只得到冲突。
+     */
+    @Test void tableVersionBumpFailureAfterCommitStillReturnsTheNewCode() {
+        run(c -> {
+            fixture(c);var t=table(c);
+            TableMapper real=c.getBean(TableMapper.class);
+            TableMapper failing=(TableMapper)java.lang.reflect.Proxy.newProxyInstance(TableMapper.class.getClassLoader(),
+                    new Class<?>[]{TableMapper.class},(proxy,method,args) -> {
+                        if("update".equals(method.getName())) throw new IllegalStateException("industry down");
+                        try { return method.invoke(real,args); }
+                        catch(java.lang.reflect.InvocationTargetException ex) { throw ex.getCause(); }
+                    });
+            var service=new DiningSessionServiceImpl(c.getBean(TableAreaMapper.class),failing,c.getBean(TableTokenMapper.class),
+                    c.getBean(GuestSessionMapper.class),c.getBean(ActionLogMapper.class),c.getBean(RequestIdempotencyPort.class),
+                    c.getBean(PlatformTransactionManager.class));
+            var token=service.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            assertThat(service.resolveTableToken(token.token()).tableNo()).isEqualTo(t.tableNo());
+        });
+    }
     @Test void bootstrapsLimitedSessionAndEndsOnlyTheBearer() {
         run(c -> {
             var f=fixture(c);var t=table(c);var s=c.getBean(DiningSessionService.class);
