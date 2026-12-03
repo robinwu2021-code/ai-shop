@@ -1,0 +1,59 @@
+旧表名	设计表名（命名表有对应时）	设计库	引用文件数	示例文件
+mch_admission_policy   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/funds/entity/MchAdmissionPolicy.java
+mch_appointment_slot   2 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchAppointmentSlot.java
+mch_booking_hold rsv_booking n_trade 2 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchBookingHold.java
+mch_booking_hold_unit rsv_booking_unit n_trade 3 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchBookingHoldUnit.java
+mch_booking_owner   2 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchBookingOwner.java
+mch_debt   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/funds/entity/MchDebt.java
+mch_debt_txn   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/funds/entity/MchDebtTxn.java
+mch_deposit   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/funds/entity/MchDeposit.java
+mch_deposit_txn   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/funds/entity/MchDepositTxn.java
+mch_entity_creation_request   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/service/impl/EntityCreationServiceImpl.java
+mch_notify_pref notify_store_setting n_service 1 shop-core/src/main/java/ai/neargo/shop/message/entity/MchNotifyPref.java
+mch_notify_recipient notify_store_recipient n_service 1 shop-core/src/main/java/ai/neargo/shop/message/entity/MchNotifyRecipient.java
+mch_pay_service_application   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/paysync/PayServiceApplicationStore.java
+mch_payment_merchant   5 shop-gateway/src/main/java/ai/neargo/shop/paybridge/PayMerchantBackfillRunner.java
+mch_payout_account pay_payout_account n_pay_merchant 2 shop-merchant/src/main/java/ai/neargo/shop/merchant/approval/PayoutAccountApprovalSubject.java
+mch_personnel_skill rsv_personnel_skill n_trade 3 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchPersonnelSkill.java
+mch_plan_offer   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/plan/impl/EntityPlanPurchaseServiceImpl.java
+mch_plan_purchase   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/plan/impl/EntityPlanPurchaseServiceImpl.java
+mch_plan_purchase_action   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/plan/impl/EntityPlanPurchaseServiceImpl.java
+mch_plan_purchase_claim   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/plan/impl/EntityPlanPurchaseServiceImpl.java
+mch_plan_purchase_evidence   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/plan/impl/EntityPlanPurchaseServiceImpl.java
+mch_resource rsv_resource n_trade 2 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchResource.java
+mch_resource_bucket rsv_resource_bucket n_trade 3 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchResourceBucket.java
+mch_resource_command   3 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchResourceCommand.java
+mch_resource_occupation   2 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchResourceOccupation.java
+mch_resource_occupation_bucket   2 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchResourceOccupationBucket.java
+mch_resource_occupation_segment rsv_booking_segment n_trade 2 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchResourceOccupationSegment.java
+mch_resource_occupation_unit   2 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchResourceOccupationUnit.java
+mch_schedule_change_log   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchScheduleChangeLog.java
+mch_schedule_rule rsv_schedule_rule n_trade 2 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/entity/MchScheduleRule.java
+mch_store_audit   2 shop-merchant/src/main/java/ai/neargo/shop/merchant/approval/StoreSignApprovalSubject.java
+mch_store_entity_claim   2 shop-gateway/src/main/java/ai/neargo/shop/merchantbridge/ShopStoreRelinkAuthority.java
+mch_store_qrcode_print   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/entity/MchStoreQrcodePrint.java
+mch_violation   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/violation/MchViolation.java
+sys_auth_code   1 shop-merchant/src/main/java/ai/neargo/shop/merchant/dictionary/entity/SysAuthCode.java
+sys_banned_word risk_banned_word n_service 1 shop-core/src/main/java/ai/neargo/shop/platform/entity/SysBannedWord.java
+sys_business_end plan_end_entitlement n_mall 2 commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/JdbcEndAccessRepository.java
+sys_business_type   1 commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/catalog/SysBusinessTypeRepository.java
+sys_channel_category_rule   1 shop-core/src/main/java/ai/neargo/shop/platform/entity/SysChannelCategoryRule.java
+sys_industry   1 shop-core/src/main/java/ai/neargo/shop/platform/entity/SysIndustry.java
+sys_industry_plan_version   1 commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/catalog/SysIndustryPlanVersionRepository.java
+sys_job_run   1 shop-store-mybatis/src/main/java/ai/neargo/shop/job/SysJobRun.java
+sys_legal_form   1 shop-core/src/main/java/ai/neargo/shop/platform/entity/SysLegalForm.java
+sys_market   1 pay/pay-domain/src/main/java/ai/neargo/shop/pay/entity/SysMarket.java
+sys_media_asset file_media_asset n_service 3 shop-app/src/main/java/ai/neargo/shop/config/DataScopeRegistration.java
+sys_media_purge_batch   1 shop-store-mybatis/src/main/java/ai/neargo/shop/media/SysMediaPurgeBatch.java
+sys_notify_log notify_delivery n_service 1 shop-core/src/main/java/ai/neargo/shop/message/entity/SysNotifyLog.java
+sys_pay_channel   1 pay/pay-channel/src/main/java/ai/neargo/shop/pay/channel/entity/SysPayChannel.java
+sys_pay_channel_market   2 pay/pay-channel/src/main/java/ai/neargo/shop/pay/channel/entity/SysPayChannelMarket.java
+sys_pay_channel_rate   1 pay/pay-channel/src/main/java/ai/neargo/shop/pay/channel/entity/SysPayChannelRate.java
+sys_region   1 shop-core/src/main/java/ai/neargo/shop/platform/entity/SysRegion.java
+sys_role_member sys_grant n_common 1 shop-core/src/main/java/ai/neargo/shop/platform/perm/entity/SysRoleMember.java
+usr_account_change_log   1 shop-core/src/main/java/ai/neargo/shop/user/service/impl/AccountCredentialServiceImpl.java
+usr_address ord_address n_trade 1 shop-core/src/main/java/ai/neargo/shop/user/entity/UsrAddress.java
+usr_otp_test_phone   2 shop-core/src/main/java/ai/neargo/shop/user/entity/UsrOtpTestPhone.java
+usr_person_merge_log   1 shop-core/src/main/java/ai/neargo/shop/user/entity/UsrPersonMergeLog.java
+usr_store_view mbr_store_view n_member 1 shop-core/src/main/java/ai/neargo/shop/user/entity/UsrStoreView.java
+usr_test_identity   2 shop-core/src/main/java/ai/neargo/shop/user/entity/UsrTestIdentity.java
