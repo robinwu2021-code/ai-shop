@@ -13,6 +13,7 @@
 | `14-trade-full-audit-columns.sql` | `n_trade_full` | 4 张表补审计列（`prd_sku_barcode.version`；`ord_split_share`、`ord_visit_attendee` 的 `deleted`；`ord_refund_obligation` 的 `tenant_no`/`deleted`/`version`），使交易库实体统一继承 `BaseEntity` | 否（列已存在会报错） | 已于 2026-12-01 在 .61 执行（见执行记录） |
 | `09-beauty-retire-private-tables.sql` | `n_trade_v2` | 美业私有迁移退役后删 05 建的 30 张（保留预约操作） | 否 | 包含美业第 15 项的包；29 张业务表为空 |
 | `06-trade-request-receipt.sql` | `n_trade_v2` | 主库自己的请求回执表 `sys_idempotent`（结构取 `n_platform`），空表 | 是（`IF NOT EXISTS`） | `n_platform.sys_idempotent` 已存在 |
+| `19-trade-full-beauty-operation.sql` | `n_trade_full` | 美业预约操作表（过渡表，空表），结构照 `n_trade_v2`；取代作废的 13 号（主库 `n_platform` 版） | 是（`IF NOT EXISTS`） | 包含 `75499fe45` 的包；81 交易库为 `n_trade_full` |
 
 ## 为什么要这些（本机演练，2026-11-29）
 
