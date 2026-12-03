@@ -166,9 +166,11 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 | 表 | 现状 | 处置 |
 |---|---|---|
 | `mkt_quote`、`mkt_quote_revision`、`mkt_request`、`mkt_request_interest` | **更正（12-03）**：原稿称「仅有实体、无读写」有误，它们是在用的求购报价功能（`GroupServiceImpl` 约 30 处、4 个 Controller、`M6cGroupFlowTest`）。门店交易库已有 `rfq_request`、`rfq_request_interest`、`rfq_quote` 与 `RfqMappers`（见 [零售域-旧表新表对照](零售域-旧表新表对照.md)） | 用户决定「保留，改归属」：功能保留，**归属门店交易库，不进会员营销库**。本库不新增表、不删代码；`GroupMappers` 的旧表读写切到 `rfq_*` 由零售域的「切（先修 DDL）」推进；`mkt_quote_revision` 属零售域「先留，或设计补表」 |
-| `mkt_attribution_rule` | 设计表，仅实体，无使用 | 保持设计表，等 P5 归因规则 |
-| `mkt_content_slot` | 实体加 `ArchiveServiceImpl` 归档种类，无业务写入 | 对账 TSV 写并入 `prd_topic`；代码无写入，直接改归档种类并删实体 |
-| `mkt_counter_campaign_fence` | 仅 Mapper 与测试 | 并入 `sys_sequence`，需读 Mapper 确认语义后再定 |
+| `mkt_attribution_rule` | **更正（12-03）**：在用，`AttributionRuleServiceImpl`、`AttributionServiceImpl`、`FissionInviteServiceImpl`、`OpsGrowthController` 读写 | 保持设计表；是否并入配置表取决于 R1，P5 一并处理 |
+| `mkt_content_slot` | **更正（12-03）**：在用，运营端 `OpsContentSlotController`（`/ops/content-slots` 三个端点）、`ContentSlotServiceImpl`、`ContentSlotPortImpl`、`ContentSlotFlowTest`，另有归档种类 | 并入 `prd_topic` 是功能迁移，不是删实体；归属门店交易库，进 C 批排期 |
+| `mkt_counter_campaign_fence` | **更正（12-03）**：在用，`CounterCampaignFence` 启动自检、`CampaignPortImpl` 引用，有 `CounterCampaignFenceIT` 与 V603 迁移 | 并入 `sys_sequence` 须先确认其语义（柜台活动归属栅栏，非发号），语义对不上就改为保留，进 C 批评估 |
+
+**A 批结论（12-03）：没有零风险可删的表。** 本批 7 张全部是在用功能，我之前按表名搜 Java 文件、漏掉经实体类名的引用，判断有误。A 批清空，本期不动代码；各表挪到 C 批或 P5。
 
 **B 批 · 旧一代券链路，同一批退役/兼容（依赖券迁移）**
 
@@ -186,7 +188,7 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 
 C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，沿用 P2、P3 的做法，一次只做一项，顺序：拼团 → 裂变邀请 → attribution_log → campaign。
 
-**本期建议只做 A 批**：改动小、可测，同时清掉 3 张设计表没有代码这一类孤儿的一半；B 要等券迁移，C 每项各是独立的 TDD。
+**本期没有可直接动的表（见 A 批结论）**：B 要等券迁移，C 每项各是独立的 TDD。
 
 待确认：
 1. ~~报价、求购（4 张）是否保留~~ 已决：保留，归属门店交易库（rfq_*）。
