@@ -11,6 +11,8 @@ module,usage,database_cn,database,table,name_cn
 登录与账号,主用,平台基础库,n_platform,usr_session,C 端会话
 登录与账号,主用,平台基础库,n_platform,usr_login_log,C 端登录日志
 登录与账号,主用,平台基础库,n_platform,usr_guest_session,顾客临时会话
+登录与账号,主用,平台基础库,n_platform,usr_test_identity,测试身份白名单（联调期）
+登录与账号,主用,平台基础库,n_platform,usr_otp_test_phone,测试手机号（联调期）
 登录与账号,还用到,平台基础库,n_platform,mch_store,门店
 登录与账号,还用到,平台基础库,n_platform,mch_personnel,业务人员
 登录与账号,还用到,平台基础库,n_platform,mch_account,B 端账号

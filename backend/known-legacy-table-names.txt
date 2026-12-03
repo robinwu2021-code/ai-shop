@@ -602,8 +602,6 @@ sys_role_member
 trd_shipping_upload
 usr_account_change_log
 usr_address
-usr_otp_test_phone
 usr_person_merge_log
 usr_store_favorite
 usr_store_view
-usr_test_identity
