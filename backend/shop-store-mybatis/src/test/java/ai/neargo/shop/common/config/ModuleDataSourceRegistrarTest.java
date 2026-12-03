@@ -4,6 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.AuditMetaObjectHandler;
+import ai.neargo.shop.numbering.DocumentNumberGenerator;
+import ai.neargo.shop.numbering.DocumentOwner;
+import ai.neargo.shop.numbering.DocumentType;
+import ai.neargo.shop.numbering.ReservedDocumentNumber;
+import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.store.JdbcDocumentNumberRepository;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils;
@@ -214,4 +220,89 @@ class ModuleDataSourceRegistrarTest {
             assertThat(context.getBean(ModuleDataSources.COMMON_DATA_SOURCE)).isSameAs(context.getBean("dataSource"));
         });
     }
+
+    // TDD-同库数据源沿用主库 AC1：具名数据源与主库同库同账号 → 不另开池，平台/公共的句柄就是主库那一组；
+    // 发号登记（绑主库）在平台事务里能通过「须加入业务事务」的检查（81 12-03 建单 10500 的复现）
+    @Test
+    void source_on_the_primary_database_reuses_the_primary_handles() {
+        runner.withPropertyValues(
+                        "shop.datasources.base.url=jdbc:h2:mem:module_primary;MODE=MySQL;DB_CLOSE_DELAY=-1",
+                        "shop.datasources.base.username=sa", "shop.datasources.base.driver-class-name=org.h2.Driver",
+                        "shop.modules.common.datasource=base")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
+                    assertThat(context.getBean("baseDataSource")).isSameAs(context.getBean("dataSource"));
+                    assertThat(context.getBean(ModuleDataSources.PLATFORM_TX_MANAGER))
+                            .isSameAs(context.getBean("transactionManager"));
+                    assertThat(context.getBean(ModuleDataSources.COMMON_SQL_SESSION_FACTORY))
+                            .isSameAs(context.getBean("sqlSessionFactory"));
+
+                    var numbers = new DocumentNumberCoordinator(new JdbcDocumentNumberRepository(DocumentOwner.CORE,
+                            context.getBean("transactionManager", DataSourceTransactionManager.class)),
+                            NO_GENERATOR, context.getBean("transactionManager", PlatformTransactionManager.class));
+                    var platform = new TransactionTemplate(
+                            context.getBean(ModuleDataSources.PLATFORM_TX_MANAGER, PlatformTransactionManager.class));
+                    // 过了事务检查，才会走到「没有预留号」—— 说明登记会加入平台事务
+                    assertThatThrownBy(() -> platform.executeWithoutResult(
+                                    status -> numbers.takeReserved(DocumentType.MARKETING_ACTIVITY)))
+                            .hasMessageContaining("Missing pre-transaction document reservation");
+                });
+    }
+
+    // 反面（81 现状）：同一个库但另开了池，主库不在事务里，发号登记拒绝 —— 这就是要避免的形态
+    @Test
+    void separate_pool_does_not_satisfy_the_primary_bound_numbering() {
+        runner.withPropertyValues(SERVICE).withPropertyValues("shop.modules.common.datasource=service")
+                .run(context -> {
+                    var numbers = new DocumentNumberCoordinator(new JdbcDocumentNumberRepository(DocumentOwner.CORE,
+                            context.getBean("transactionManager", DataSourceTransactionManager.class)),
+                            NO_GENERATOR, context.getBean("transactionManager", PlatformTransactionManager.class));
+                    var platform = new TransactionTemplate(
+                            context.getBean(ModuleDataSources.PLATFORM_TX_MANAGER, PlatformTransactionManager.class));
+                    assertThatThrownBy(() -> platform.executeWithoutResult(
+                                    status -> numbers.takeReserved(DocumentType.MARKETING_ACTIVITY)))
+                            .hasMessageContaining("Bind must join the owning service transaction");
+                });
+    }
+
+    // AC2：账号不同就不并（权限可能不同），照旧另开池；MySQL 账号区分大小写，H2 不区分，借 SA 当「另一个账号」
+    @Test
+    void same_database_with_another_account_keeps_its_own_pool() {
+        runner.withPropertyValues(
+                        "shop.datasources.base.url=jdbc:h2:mem:module_primary;MODE=MySQL;DB_CLOSE_DELAY=-1",
+                        "shop.datasources.base.username=SA", "shop.datasources.base.driver-class-name=org.h2.Driver",
+                        "shop.modules.common.datasource=base")
+                .run(context -> assertThat(context.getBean(ModuleDataSources.PLATFORM_TX_MANAGER))
+                        .isNotSameAs(context.getBean("transactionManager")));
+    }
+
+    // AC3：位置比较忽略参数、大小写与 MySQL 默认端口
+    @Test
+    void place_of_ignores_parameters_case_and_default_port() {
+        assertThat(ModuleDataSourceRegistrar.placeOf("jdbc:mysql://DB61/n_base?useSSL=false"))
+                .isEqualTo(ModuleDataSourceRegistrar.placeOf("jdbc:mysql://db61:3306/N_BASE?allowPublicKeyRetrieval=true"));
+        assertThat(ModuleDataSourceRegistrar.placeOf("jdbc:mysql://db61:3307/n_base"))
+                .isNotEqualTo(ModuleDataSourceRegistrar.placeOf("jdbc:mysql://db61:3306/n_base"));
+        assertThat(ModuleDataSourceRegistrar.placeOf("jdbc:mysql://db61:3307/n_base"))
+                .isNotEqualTo(ModuleDataSourceRegistrar.placeOf("jdbc:mysql://db61:3307/n_trade"));
+    }
+
+    private static final DocumentNumberGenerator NO_GENERATOR = new DocumentNumberGenerator() {
+        @Override
+        public ReservedDocumentNumber reserve(DocumentType type, java.time.LocalDate businessDate) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public ReservedDocumentNumber reserve(DocumentType type, java.time.Instant occurredAt) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public java.util.List<ReservedDocumentNumber> reserve(DocumentType type, java.time.LocalDate businessDate,
+                int count) {
+            throw new UnsupportedOperationException();
+        }
+    };
 }

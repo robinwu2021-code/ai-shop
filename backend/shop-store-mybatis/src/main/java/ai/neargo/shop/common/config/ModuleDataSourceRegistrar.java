@@ -121,8 +121,16 @@ public class ModuleDataSourceRegistrar implements ImportBeanDefinitionRegistrar,
         }
         rejectLegacyTarget("shop.datasources." + name, source.getUrl(), environment);
         String dataSource = ModuleDataSources.dataSource(name);
-        if (registry.containsBeanDefinition(dataSource)) {
+        if (registry.containsBeanDefinition(dataSource) || registry.isAlias(dataSource)) {
             return;   // 注册器会被每个引入它的配置类各触发一次（平台装配、支付装配），只登记一遍
+        }
+        if (samePlaceAsPrimary(source)) {
+            // 与主库同一个库、同一个账号：不另开池，三个 bean 都是主库那一组的别名（TDD-同库数据源沿用主库）。
+            // 另开池会把原本同事务的写拆成两个事务，发号登记「须加入业务事务」的检查也会因此失败（81，12-03）。
+            registry.registerAlias("dataSource", dataSource);
+            registry.registerAlias("sqlSessionFactory", ModuleDataSources.sqlSessionFactory(name));
+            registry.registerAlias("transactionManager", ModuleDataSources.txManager(name));
+            return;
         }
         registry.registerBeanDefinition(dataSource, BeanDefinitionBuilder
                 .genericBeanDefinition(HikariDataSource.class, () -> pool(name, source))
@@ -151,6 +159,38 @@ public class ModuleDataSourceRegistrar implements ImportBeanDefinitionRegistrar,
                         + "：业务不再访问旧库，请改成新库（n_*）的地址");
             }
         }
+    }
+
+    /** 具名数据源与主库（{@code spring.datasource.*}）是否连同一个库、用同一个账号。 */
+    private boolean samePlaceAsPrimary(Source source) {
+        String primary = environment.getProperty("spring.datasource.url");
+        return primary != null && placeOf(primary).equals(placeOf(source.getUrl()))
+                && java.util.Objects.equals(environment.getProperty("spring.datasource.username"), source.getUsername());
+    }
+
+    /**
+     * 连接串指向的位置：去掉参数，库名、主机不分大小写；MySQL 没写端口按 3306。
+     * 只比到「主机:端口/库名」，所以 IP 与主机名混写会被当成两个库（结果是照旧另开池，不会误并）。
+     */
+    static String placeOf(String url) {
+        String place = url.trim();
+        for (char stop : new char[] {'?', ';'}) {
+            int i = place.indexOf(stop);
+            if (i >= 0) {
+                place = place.substring(0, i);
+            }
+        }
+        place = place.toLowerCase(java.util.Locale.ROOT);
+        String mysql = "jdbc:mysql://";
+        if (place.startsWith(mysql)) {
+            String rest = place.substring(mysql.length());
+            int slash = rest.indexOf('/');
+            String host = slash < 0 ? rest : rest.substring(0, slash);
+            if (!host.contains(":")) {
+                place = mysql + host + ":3306" + (slash < 0 ? "" : rest.substring(slash));
+            }
+        }
+        return place.endsWith("/") ? place.substring(0, place.length() - 1) : place;
     }
 
     /** {@code jdbc:mysql://host:port/<库名>?参数} 里的库名；取不到返回空串。 */
