@@ -32,6 +32,20 @@ class BusinessSharePolicyTest {
         assertThat(BusinessSharePolicy.largestRemainder(5,Map.of("B",1L,"A",1L,"C",1L)))
                 .containsEntry("A",2L).containsEntry("B",2L).containsEntry("C",1L);
     }
+    /** R4：复用基座 PricingFeeAllocation 后仍按人员号定平局，不按传入顺序（基座按下标）。 */
+    @Test void tiesFollowPersonNumberNotInsertionOrder() {
+        var weights=new java.util.LinkedHashMap<String,Long>();
+        weights.put("Z",1L); weights.put("M",1L); weights.put("A",1L);
+        assertThat(BusinessSharePolicy.largestRemainder(4,weights))
+                .containsExactly(Map.entry("A",2L),Map.entry("M",1L),Map.entry("Z",1L));
+    }
+    /** R4：基座在权重全 0 时平分；餐饮仍要报错（有钱要分却没人承担），总额为 0 时全 0。 */
+    @Test void allZeroWeightsRejectPositiveTotalButAllowZeroTotal() {
+        assertThatThrownBy(() -> BusinessSharePolicy.largestRemainder(3,Map.of("A",0L,"B",0L)))
+                .isInstanceOf(BizException.class);
+        assertThat(BusinessSharePolicy.largestRemainder(0,Map.of("A",0L,"B",0L)))
+                .containsEntry("A",0L).containsEntry("B",0L);
+    }
     @Test void bigIntegerIntermediatesSupportTheMaximumOriginalAmount() {
         var split=BusinessSharePolicy.largestRemainder(Long.MAX_VALUE,Map.of("A",Long.MAX_VALUE,"B",Long.MAX_VALUE));
         assertThat(split.get("A")).isEqualTo(4611686018427387904L);
