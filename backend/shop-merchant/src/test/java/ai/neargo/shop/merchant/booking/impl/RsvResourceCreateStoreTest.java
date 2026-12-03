@@ -146,6 +146,73 @@ class RsvResourceCreateStoreTest {
     }
 
     @Test
+    void scheduleEditIgnoresEndedBookingsButStillSeesFutureOnesAndActualUse() {
+        var ds = new DriverManagerDataSource(
+                "jdbc:h2:mem:rsv_schedule_work;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        var jdbc = new JdbcTemplate(ds);
+        jdbc.execute("CREATE SCHEMA trade_fixture");
+        jdbc.execute("""
+                CREATE TABLE trade_fixture.rsv_booking_unit (tenant_no VARCHAR, entity_no VARCHAR, store_no VARCHAR,
+                    resource_no VARCHAR, hold_no VARCHAR, start_at TIMESTAMP, end_at TIMESTAMP, status VARCHAR,
+                    released_at TIMESTAMP, deleted INT)
+                """);
+        jdbc.execute("""
+                CREATE TABLE trade_fixture.rsv_booking_segment (tenant_no VARCHAR, entity_no VARCHAR,
+                    resource_no VARCHAR, actual_end_at TIMESTAMP, cleaning_from TIMESTAMP,
+                    cleaning_completed_at TIMESTAMP, deleted INT)
+                """);
+        jdbc.execute("""
+                CREATE TABLE trade_fixture.rsv_resource_bucket (tenant_no VARCHAR, entity_no VARCHAR,
+                    resource_no VARCHAR, end_at TIMESTAMP, held_qty INT, confirmed_qty INT, occupied_qty INT,
+                    cleaning_qty INT, deleted INT)
+                """);
+        jdbc.execute("""
+                CREATE TABLE trade_fixture.ord_appointment_command
+                    (tenant_no VARCHAR, entity_no VARCHAR, status VARCHAR, deleted INT)
+                """);
+        var now = LocalDateTime.of(2026, 12, 3, 8, 0);
+        var past = now.minusDays(3);
+        var future = now.plusDays(1);
+        // 11-30 遗留：从未释放的 CONFIRMED 单元及其确认计数 —— 已结束，不再拦改班
+        jdbc.update("INSERT INTO trade_fixture.rsv_booking_unit VALUES ('MAIN','E','S','R','H-OLD',?,?,'CONFIRMED',NULL,0)",
+                past, past.plusMinutes(5));
+        jdbc.update("INSERT INTO trade_fixture.rsv_resource_bucket VALUES ('MAIN','E','R',?,0,1,0,0,0)",
+                past.plusMinutes(5));
+        jdbc.update("INSERT INTO trade_fixture.rsv_booking_unit VALUES ('MAIN','E','S','R','H-GONE',?,?,'RELEASED',?,0)",
+                future, future.plusMinutes(5), now);
+        jdbc.update("INSERT INTO trade_fixture.rsv_booking_unit VALUES ('MAIN','E','OTHER','R','H-ELSE',?,?,'CONFIRMED',NULL,0)",
+                future, future.plusMinutes(5));
+        var store = new RsvResourceCreateStore(ds, new DataSourceTransactionManager(ds), "trade_fixture");
+        var row = new MchResource();
+        row.setEntityNo("E");
+        row.setResourceNo("R");
+        store.write(() -> {
+            store.requireNoScheduleWork(row, now);
+            assertTrue(store.futureBookingUnits(row, "S", now).isEmpty());
+            jdbc.update("INSERT INTO trade_fixture.rsv_booking_unit VALUES ('MAIN','E','S','R','H-NEW',?,?,'CONFIRMED',NULL,0)",
+                    future, future.plusMinutes(5));
+            jdbc.update("INSERT INTO trade_fixture.rsv_resource_bucket VALUES ('MAIN','E','R',?,0,1,0,0,0)",
+                    future.plusMinutes(5));
+            store.requireNoScheduleWork(row, now);
+            var units = store.futureBookingUnits(row, "S", now);
+            assertEquals(1, units.size());
+            assertEquals("H-NEW", units.getFirst().holdNo());
+            assertEquals(future, units.getFirst().startAt());
+            // 实际在用仍拦
+            jdbc.update("INSERT INTO trade_fixture.rsv_resource_bucket VALUES ('MAIN','E','R',?,0,0,1,0,0)",
+                    future.plusMinutes(5));
+            assertThrows(BizException.class, () -> store.requireNoScheduleWork(row, now));
+            jdbc.update("DELETE FROM trade_fixture.rsv_resource_bucket WHERE occupied_qty<>0");
+            jdbc.update("INSERT INTO trade_fixture.rsv_booking_segment VALUES ('MAIN','E','R',NULL,NULL,NULL,0)");
+            assertThrows(BizException.class, () -> store.requireNoScheduleWork(row, now));
+            jdbc.update("DELETE FROM trade_fixture.rsv_booking_segment");
+            jdbc.update("INSERT INTO trade_fixture.ord_appointment_command VALUES ('MAIN','E','SENT',0)");
+            assertThrows(BizException.class, () -> store.requireNoScheduleWork(row, now));
+            return null;
+        });
+    }
+
+    @Test
     void weeklyRuleAndResourceRevisionRollBackTogether() {
         var ds = new DriverManagerDataSource(
                 "jdbc:h2:mem:rsv_week_write;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");

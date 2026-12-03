@@ -106,6 +106,52 @@ public class RsvResourceCreateStore {
         }
     }
 
+    /**
+     * Schedule edits only reshape working windows; they never move or release bookings. Actual use
+     * (open occupation, unfinished segments or cleaning, future occupied/cleaning counters) still fences.
+     * Booking units are judged by {@link #futureBookingUnits} against the new windows instead.
+     */
+    public void requireNoScheduleWork(MchResource row, LocalDateTime now) {
+        requireTransaction();
+        requireNoPendingCommands(row.getEntityNo());
+        var segments = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM %s WHERE tenant_no='MAIN' AND entity_no=? AND resource_no=? AND deleted=0
+                  AND (actual_end_at IS NULL OR (cleaning_from IS NOT NULL AND cleaning_completed_at IS NULL))
+                """.formatted(trade + "rsv_booking_segment"), Long.class, row.getEntityNo(), row.getResourceNo());
+        var buckets = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM %s WHERE tenant_no='MAIN' AND entity_no=? AND resource_no=? AND deleted=0
+                  AND (end_at IS NULL OR end_at>?)
+                  AND (COALESCE(occupied_qty,0)<>0 OR COALESCE(cleaning_qty,0)<>0)
+                """.formatted(trade + "rsv_resource_bucket"), Long.class, row.getEntityNo(), row.getResourceNo(),
+                now);
+        if (row.getOpenOccupationNo() != null || segments != 0 || buckets != 0) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    /** One unsettled booking slot of a resource in a store; times are UTC. */
+    public record BookedUnit(String holdNo, LocalDateTime startAt, LocalDateTime endAt) {}
+
+    /**
+     * Unsettled booking units of this store that have not ended yet. Ended ones (no-shows never
+     * released, visits never settled) no longer constrain a schedule edit.
+     */
+    public List<BookedUnit> futureBookingUnits(MchResource row, String store, LocalDateTime now) {
+        requireTransaction();
+        var units = jdbc.query("""
+                SELECT hold_no,start_at,end_at FROM %s WHERE tenant_no='MAIN' AND entity_no=? AND resource_no=?
+                  AND store_no=? AND deleted=0 AND released_at IS NULL
+                  AND (status IS NULL OR status NOT IN ('RELEASED','CONSUMED')) AND (end_at IS NULL OR end_at>?)
+                ORDER BY start_at LIMIT 10001
+                """.formatted(trade + "rsv_booking_unit"), (rs, index) -> new BookedUnit(rs.getString("hold_no"),
+                rs.getObject("start_at", LocalDateTime.class), rs.getObject("end_at", LocalDateTime.class)),
+                row.getEntityNo(), row.getResourceNo(), store, now);
+        if (units.size() > 10000) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        return units;
+    }
+
     /** Do not race the recovery of accepted appointment resource commands in the entity. */
     public void requireNoPendingCommands(String entity) {
         requireTransaction();

@@ -1393,6 +1393,13 @@ public enum ErrorCode {
     APPOINTMENT_SLOT_FULL(80014, "err.appointment.slot_full"),
     /** 这个时段未开放或已停约。与「约满」分开：一个是没名额了，一个是根本不开。 */
     APPOINTMENT_SLOT_UNAVAILABLE(80015, "err.appointment.slot_unavailable"),
+    /**
+     * 改班后有未来预约落在新班表外（{0} 笔）。改班不移动、不取消已有预约，所以先改约或取消那几笔再改班。
+     *
+     * <p><b>不复用 CONFLICT</b>：那条文案是「资料已被别人改过」，店长会去刷新重试，而重试永远过不去。
+     * 已经结束的预约（未释放的爽约、未结账的到店）不算，不拦改班。
+     */
+    SCHEDULE_BOOKINGS_OUTSIDE(80024, "err.schedule.bookings_outside"),
 
     /**
      * 停用/归档一个还有商品在用的规格值或维度。

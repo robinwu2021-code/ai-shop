@@ -220,7 +220,10 @@ public class ScheduleServiceImpl implements ScheduleService {
                 || (active && !"ACTIVE".equals(row.getStatus()))) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        reservationWrites.requireNoWork(row, false);
+        // 改班只改工作窗口、不动已有预约：已结束的预约不再拦；未来预约须仍落在新班表内（见 TDD 本机联调修复 §2.1）
+        var at = now();
+        reservationWrites.requireNoScheduleWork(row, at);
+        var booked = reservationWrites.futureBookingUnits(row, scope.storeNo(), at);
         String ruleNo = request.ruleNo();
         if (ruleNo != null && reservationWrites.retireWeeklyRule(scope.entityNo(), scope.storeNo(),
                 row.getResourceNo(), ruleNo, request.reason(), actor) != 1) {
@@ -235,9 +238,38 @@ public class ScheduleServiceImpl implements ScheduleService {
             }
             validateEntireRule(scope.entityNo(), scope.storeNo(), request, ruleNo, true);
         }
+        requireBookingsInside(scope, row.getResourceNo(), booked);
         one(reservationWrites.advanceRevision(scope.entityNo(), row.getResourceNo(), request.expectedRevision(),
                 actor));
         return new ScheduleRuleVO(ruleNo, row.getResourceNo(), request.expectedRevision() + 1, request.status());
+    }
+
+    /** Future bookings keep their time; the edited schedule must still cover every one of them. */
+    private void requireBookingsInside(ResourceCommandScopeRow scope, String resource,
+            List<RsvResourceCreateStore.BookedUnit> booked) {
+        if (booked.isEmpty()) { return; }
+        var known = booked.stream().filter(u -> u.startAt() != null && u.endAt() != null).toList();
+        var windowsAfter = new java.util.ArrayList<ScheduleWindowsPort.Window>();
+        if (!known.isEmpty()) {
+            Instant cursor = known.stream().map(RsvResourceCreateStore.BookedUnit::startAt).min(LocalDateTime::compareTo)
+                    .orElseThrow().toInstant(ZoneOffset.UTC);
+            Instant until = known.stream().map(RsvResourceCreateStore.BookedUnit::endAt).max(LocalDateTime::compareTo)
+                    .orElseThrow().toInstant(ZoneOffset.UTC);
+            while (cursor.isBefore(until)) {
+                Instant next = cursor.plus(31, ChronoUnit.DAYS);
+                if (next.isAfter(until)) { next = until; }
+                var query = new ScheduleWindowsPort.Query("MAIN", scope.entityNo(), scope.storeNo(), Set.of(resource),
+                        cursor, next);
+                try {
+                    windowsAfter.addAll(reservationWrites.currentWindows(query, resource));
+                } catch (IllegalStateException invalid) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+                cursor = next;
+            }
+        }
+        var outside = ScheduleBookingCoverage.outside(booked, windowsAfter);
+        if (!outside.isEmpty()) { throw BizException.of(ErrorCode.SCHEDULE_BOOKINGS_OUTSIDE, outside.size()); }
     }
 
     private MchScheduleRule newRule(ResourceCommandScopeRow scope, SaveScheduleRuleReq request, String actor) {
