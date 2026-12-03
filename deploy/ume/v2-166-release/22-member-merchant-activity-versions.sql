@@ -7,6 +7,7 @@
 --       pmt_activity_rule 4 行（两个组合活动各 2 行）、pmt_activity_audience 0 行。
 -- 版本号确定性生成：AVL + 活动号（21 位，列宽 32）；没有旧行的活动也补一版空规则集 []，保证「有主表就有当前版本」。
 -- 范围行的 rule_snapshot 在 n_member 是 TEXT，人群快照照搬（本批人群 0 行，该分支不会执行）。
+-- 跨库比较统一用 utf8mb4_0900_ai_ci：ai_shop_ume 是 utf8mb4_unicode_520_ci，n_member 是 0900_ai_ci（12-03 首次执行在此报 1267，未写入）。
 -- 只加不删；可重复执行（只处理 current_version_no 仍为空的商家活动）。
 -- 回退：
 --   UPDATE n_member.pmt_activity SET current_version_no=NULL WHERE current_version_no=CONCAT('AVL',activity_no);
@@ -24,7 +25,7 @@ JOIN (SELECT a2.activity_no,
              COALESCE((SELECT JSON_ARRAYAGG(JSON_OBJECT('kind', x.kind, 'seq', x.seq, 'ruleType', x.rule_type,
                                                         'params', x.params))
                        FROM `ai_shop_ume`.`pmt_activity_rule` x
-                       WHERE x.activity_no = a2.activity_no AND x.deleted = 0), JSON_ARRAY()) AS snapshot
+                       WHERE x.activity_no COLLATE utf8mb4_0900_ai_ci = a2.activity_no AND x.deleted = 0), JSON_ARRAY()) AS snapshot
       FROM `n_member`.`pmt_activity` a2) r ON r.activity_no = a.activity_no
 WHERE a.draft_snapshot IS NULL AND a.current_version_no IS NULL AND a.deleted = 0;
 
@@ -35,7 +36,7 @@ SELECT a.tenant_no, 'ACTIVITY', a.activity_no, CONCAT('AVL', a.activity_no), 'TA
        ROW_NUMBER() OVER (PARTITION BY g.activity_no ORDER BY g.id) - 1,
        NULL, 0, 0, CURRENT_TIMESTAMP, 'seed-22', CURRENT_TIMESTAMP, 'seed-22'
 FROM `ai_shop_ume`.`pmt_activity_goods` g
-JOIN `n_member`.`pmt_activity` a ON a.activity_no = g.activity_no
+JOIN `n_member`.`pmt_activity` a ON a.activity_no = g.activity_no COLLATE utf8mb4_0900_ai_ci
 WHERE g.deleted = 0 AND a.draft_snapshot IS NULL AND a.current_version_no IS NULL AND a.deleted = 0;
 
 INSERT INTO `n_member`.`pmt_activity_scope`
@@ -48,7 +49,7 @@ SELECT a.tenant_no, 'ACTIVITY', a.activity_no, CONCAT('AVL', a.activity_no), 'AU
             ELSE JSON_QUOTE(u.rule_snapshot) END,
        0, 0, CURRENT_TIMESTAMP, 'seed-22', CURRENT_TIMESTAMP, 'seed-22'
 FROM `ai_shop_ume`.`pmt_activity_audience` u
-JOIN `n_member`.`pmt_activity` a ON a.activity_no = u.activity_no
+JOIN `n_member`.`pmt_activity` a ON a.activity_no = u.activity_no COLLATE utf8mb4_0900_ai_ci
 WHERE u.deleted = 0 AND a.draft_snapshot IS NULL AND a.current_version_no IS NULL AND a.deleted = 0;
 
 UPDATE `n_member`.`pmt_activity`
