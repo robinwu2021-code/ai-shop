@@ -114,7 +114,7 @@ routes.channelOf("+6591234567")          // Optional.empty() → 拒发
 ### 未做
 
 - 系统设置 `platform.market-phone-policy.*` 的数据留着不删（不再读）。
-- 支付清理分支 `c87c97b21` 的 V734 与 `channel-ready-markets` 默认值由该分支撤掉（已通知）。
+- 支付清理分支的过渡改动已撤（v2 `20e4ff5a1`）：`channel-ready-markets` 默认值删除；过渡迁移 `V734__tw_sms_verification_enabled` 因版本号被 `V734__fission_into_activity` 占用而整个删除（原约定是保留为无效迁移）。
 
 ### 验证（2026-12-03，临时 worktree = HEAD + 本次文件）
 
