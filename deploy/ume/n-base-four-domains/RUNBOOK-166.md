@@ -1,6 +1,6 @@
 # n_base 上线窗口 · 166 + .61 执行单
 
-代码：`origin/v2` `c35ee58b2`（含 n_base 四域 `dd19eefdc`），合入 `release/166-live-20261117` 后构建。
+代码：`v2` 构建（用户 12-03：「没有发布分支，统一用v2」）。
 库：两个包按顺序 —— [`n-base-merge`](../n-base-merge/README.md)（合库）→ 本包（四域迁移）。
 分工（用户 2026-12-02 定）：**.61 上的 SQL 由用户执行**，每步把输出贴回会话核对后再走下一步；166 应用的停启与配置由会话执行。
 
@@ -88,7 +88,7 @@ $MYSQL < $KIT/n-base-four-domains/08-hq-dispatch.sql     # hq dispatch ready
    | `shop.master-data.common-dictionary-enabled`（`SHOP_MASTER_DATA_COMMON_DICTIONARY_ENABLED`） | `true` | 进件行业 / 主体类型、运营端行业管理读 `sys_industry` / `sys_legal_form` 缺表 | 已有开关；运营端行业管理 `b3572cce4` |
 
    另：`12-test-identity.sql` 先建表，并执行文件末尾「166 窗口」一段把测试身份带过来。
-2. **部署 v2 构建**（用户 12-03 定：「改用 v2 構建」，不再用 `release/166-live-20261117`）。按发布基线：干净构建、只覆盖差异、核对运行 jar 条目。
+2. **部署 v2 构建**（用户 12-03：「改用 v2 構建」「没有发布分支，统一用v2」）。按发布基线：干净构建、只覆盖差异、核对运行 jar 条目。
    v2 已含 n_base 的全部修复（`9fa2f7946`、`eced3e87a`、`673a5bfd5`、`3812ffb40`、`25876047b`、`b3572cce4`、`55673205d`、`c2d66ed86`）。
    v2 同时带来各域的分库：交易、行业、服务、会员各有具名数据源，166 的配置要照 81 的绑定写（81 现行见 `deploy/ume/v2-166-release/run.sh`），
    各库的补缺脚本见 [v2-166-release](../v2-166-release/README.md)，与本执行单同一个窗口、同一套备份。

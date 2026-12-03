@@ -25,7 +25,7 @@
 | 2 | **.80（线上）怎么办** | 未定。`.61 n_platform` 也是 .80 的主库；.80 的 aishop docker 里有 platstore 商品目录、运营网关、`nearpay-prod` 等，哪些连这两个库没人核实过。要么 .80 负责人备好连 `n_base` 的版本同窗切换，要么名单证明它不连 |
 | 3 | **near-pay** | 也连 `n_common.sys_sequence`（表上有它的触发器 `protect_pay_global_sequence`，合库包会随表带走）。窗口里它的数据源一起改 `n_base`。重启 nearpay-prod 会让 ume-breakfast 502 约 40 秒，先通知 Oscar 会话 |
 | 4 | **81（pocket 测试机）** | 商品訂單域会话已备好：`shop-app-v2-f6ff508f2-beauty.jar` 与切换脚本（改 4 项 5 处）。窗口里听「81 stop」「81 start」 |
-| 5 | **166** | 包：`release/166-live-20261117` = `f6ff508f2` 构建，`shop-app` SHA-256 `f314a7afd8e73ddd…`。基礎功能域会话负责停启、改配置、部署 |
+| 5 | **166** | 包：从 `v2` 干净构建（12-03 改；原定 `release/166-live-20261117` = `f6ff508f2` 作废）。基礎功能域会话负责停启、改配置、部署 |
 | 6 | **应用账号** | 每个要连 `n_base` 的账号都要授 `n_base` 增删改查。已知：`shop80_retail_45f2`（.80、81 共用）；166 与 near-pay 的账号看第 0 步名单 |
 
 ## 三、执行

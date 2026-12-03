@@ -119,7 +119,7 @@
 | 接口路径 | 不带编号的新路径已上线到代码，旧路径保留 15 条别名（pocket 8、bapp 6、near-pay 1）。映射表：[n_base 路径对齐](https://claude.ai/artifact/ChDCE4U3TXurrHKMeyQ7vM)，已发给 pocket；bapp、near-pay 还要人工转交 |
 | `.61` | `n_base` 是空库（用户 2026-12-02 建）。db61 的 `~/n-base-20261202/` 已放好全部 SQL 和 `run-window.sh`，SHA-256 在 db61 上校验通过。**一条 SQL 都没执行** |
 | 演练 | 本机 MySQL 9.7、.61 同源结构（空数据）：`check` → `migrate` 一次跑通，`moved 97`、n_base 107 张；中途停下再跑能续上。修掉两处在 n_base 上会报「没有默认值」的错误（05 补 `ui_kind`；V728 换成 `07-ops-brands-tab.sql`） |
-| 166 | 发布分支 `release/166-live-20261117` = `f6ff508f2`。窗口前按发布基线重新干净构建 |
+| 166 | ~~发布分支 `release/166-live-20261117`~~ 不再使用（用户 12-03「没有发布分支，统一用v2」）：窗口前从 `v2` 干净构建 |
 | 81 | 包和切换脚本由商品訂單域备好，现在跑旧版 `73e35b30d`，等「81 stop」「81 start」 |
 | 卡点 | 基礎功能域会话无权在 `.61` 执行 SQL（Unauthorized Access）。由有权限的接手会话或 DBA 执行；或用户在设置里给本会话放行 |
 
@@ -153,7 +153,7 @@ GRANT_USERS="'shop80_retail_45f2'@'%' …" ./n-base-four-domains/run-window.sh m
 | 2 | 按名单定停机范围（.80 在不在内）、要授权的账号、窗口时间 | 用户 + 基礎功能域会话 | — |
 | 3 | 开窗：通知 Oscar 会话并等回复 → 给商品訂單域发「81 stop」→ 停 166、near-pay（.80 按第 2 步结论） | 基礎功能域会话 | — |
 | 4 | `GRANT_USERS=… run-window.sh migrate --i-have-stopped-apps`：停写核对 → 备份 → 授权 → 表与数据进 n_base → 四域改写 02 / 05 / 06 / 07 / 08 | 接手会话 / DBA | 整段输出：备份目录与 SHA-256、`moved 97`、四个数 |
-| 5 | 166、near-pay 的配置改连 n_base；部署 `release/166-live-20261117` 的干净构建；重启 | 基礎功能域会话 | — |
+| 5 | 166、near-pay 的配置改连 n_base；部署 `v2` 的干净构建（12-03 改）；重启 | 基礎功能域会话 | — |
 | 6 | 发「81 start」 | 基礎功能域会话 → 商品訂單域 | — |
 | 7 | 冒烟（[RUNBOOK-166](../../../deploy/ume/n-base-four-domains/RUNBOOK-166.md) 第 6 步）+ `run-window.sh verify` | 基礎功能域会话 + 接手会话 / DBA | 能接单门店数 = `accepting_stores`；旧库连接为空；旧路径别名能通 |
 | 8 | 在 [HANDOFF-DB](../../../deploy/ume/n-base-four-domains/HANDOFF-DB.md) 第五节登记执行记录，提交 v2，由商品訂單域推送 | 基礎功能域会话 | — |
