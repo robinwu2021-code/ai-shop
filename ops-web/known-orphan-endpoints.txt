@@ -41,7 +41,6 @@ GET /ops/order
 # 里也没有（含拼接写法）。**不是「我没找到」，是确实没有。**
 #
 # 详情端点，列表那条有入口而它没有
-GET /ops/channel-messages/{messageNo}
 # 团购中止：运营端有团购列表，没有中止动作
 POST /ops/groups/{groupNo}/abort
 # 商家触达通道配置：与上面「触达配置」同一条线（shop-notify 那批）

@@ -3,7 +3,6 @@ package ai.neargo.shop.scenario;
 import ai.neargo.shop.event.OutboxDispatcher;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.logistics.registration.ShipmentRegistrar;
-import ai.neargo.shop.pay.service.PaymentLedgerService;
 import ai.neargo.shop.spi.logistics.ShipmentSourcePort;
 import ai.neargo.shop.support.OrderLogisticsFixture;
 import ai.neargo.shop.trade.order.command.OrderActor;
@@ -32,7 +31,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class ShipmentRegistrationConcurrencyFlowTest {
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private PaymentLedgerService ledger;
     @Autowired private OrderShippingService shipping;
     @Autowired private OutboxDispatcher dispatcher;
     @Autowired private ShipmentRegistrar registrar;
@@ -40,7 +38,7 @@ class ShipmentRegistrationConcurrencyFlowTest {
 
     @Test
     void currentIdentityLockLivesThroughOriginalEventRegistration() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         String oldSource = ship(sub, "A");
         drain();
         SysOutbox original = new SysOutbox();

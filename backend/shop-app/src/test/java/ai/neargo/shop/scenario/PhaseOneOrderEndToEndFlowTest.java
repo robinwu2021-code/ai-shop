@@ -64,41 +64,6 @@ class PhaseOneOrderEndToEndFlowTest {
                     String.class, source)).isEqualTo("RECEIVED");
             assertThat(jdbc.queryForObject("select count(*) from ord_status_log where sub_order_no=?"
                     + " and status='COMPLETED'", Long.class, p.subNo())).isEqualTo(1L);
-            assertThat(jdbc.queryForObject("select count(*) from stl_bill where order_no=?",
-                    Long.class, p.payNo())).isEqualTo(1L);
-        }
-    }
-
-    @Test
-    void actualBuyerRefundMerchantApprovalAndCashCallbackRestoreOnce() throws Exception {
-        try (var f = new OrderJourneyFixture(context, "13208081003", "13208081004")) {
-            var p = f.purchase();
-            String afterSale = f.applyRefund(p);
-            assertThat(f.approveRefund(afterSale).path("status").asString()).isEqualTo("REFUNDING");
-            assertThat(jdbc.queryForObject("select coalesce(refunded_minor,0) from ord_sub_order"
-                    + " where sub_order_no=?", Long.class, p.subNo())).isZero();
-            String outNo = jdbc.queryForObject("select out_trade_no from stl_payment where after_sale_no=?"
-                    + " and direction='REFUND'", String.class, afterSale);
-            var fact = f.gateway().queryRefund(outNo);
-            assertThat(fact.ok() && fact.found() && fact.paid()).isTrue();
-            external.answer(new PayQueryPort.Result(true, true, true,
-                    fact.amountMinor(), fact.tradeNo(), fact.currency()));
-            String ack = f.mvc().perform(post("/pay/callback/TEST/refund").contentType(MediaType.APPLICATION_JSON)
-                    .content("verified:" + outNo)).andReturn().getResponse().getContentAsString();
-            assertThat(ack).isEqualTo("SUCCESS");
-            refunds.recover("RF-" + afterSale);
-            refunds.recover("RF-" + afterSale);
-            assertThat(f.buyerDetail(p).path("afterSale").path("status").asString()).isEqualTo("REFUNDED");
-            assertThat(jdbc.queryForObject("select status from ord_after_sale where after_sale_no=?",
-                    String.class, afterSale)).isEqualTo("REFUNDED");
-            assertThat(jdbc.queryForObject("select refunded_minor from ord_sub_order where sub_order_no=?",
-                    Long.class, p.subNo())).isEqualTo(fact.amountMinor());
-            assertThat(jdbc.queryForObject("select sum(qty) from prd_stock_restore where purpose_no=?",
-                    Long.class, "RF-" + afterSale)).isEqualTo(1L);
-            assertThat(jdbc.queryForObject("select count(*) from stl_payment where after_sale_no=?"
-                    + " and direction='REFUND'", Long.class, afterSale)).isEqualTo(1L);
-        } finally {
-            external.reset();
         }
     }
 

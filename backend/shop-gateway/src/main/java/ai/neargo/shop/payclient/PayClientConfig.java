@@ -2,7 +2,8 @@ package ai.neargo.shop.payclient;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.pay.client.PayInternalApi;
-import ai.neargo.shop.paybridge.port.SettlePortImpl;
+import ai.neargo.shop.payclient.port.StandaloneSettlePort;
+import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -28,7 +29,6 @@ import org.springframework.context.annotation.Configuration;
  * {@code shop.pay.deployment=embedded}（今天的生产形态）时这个 Bean 不存在，本地实现直接调领域服务。
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class PayClientConfig {
 
     /** 与迁移前一致：pay 的内部调用读超时 5 秒 */
@@ -80,13 +80,14 @@ public class PayClientConfig {
     }
 
     /**
-     * 普通订单（C 端 {@code /mp/order/{no}/pay}）在独立形态下走 near-pay：发起支付与确认支付都用远程实现，
-     * 由 {@link ai.neargo.shop.paybridge.port.SettlePortImpl} 取用。下单人编号从订单表读（near-pay 按「订单号 + 下单人」核对）。
+     * 普通订单（C 端 {@code /mp/order/{no}/pay}）在独立形态下走 near-pay：发起支付与确认支付都用远程实现。
+     * 下单人编号从订单表读（near-pay 按「订单号 + 下单人」核对）。结算单、分账、售后退款等其余方法本形态下线，
+     * 见 {@link StandaloneSettlePort}。
      */
     @Bean
-    SettlePortImpl.StandalonePayments standalonePayments(OrdinaryPaymentInitiationPort initiation,
+    SettlePort standaloneSettlePort(OrdinaryPaymentInitiationPort initiation,
             OrdinaryPaymentPort payments, TradeMappers.OrderMapper orders) {
-        return new SettlePortImpl.StandalonePayments(initiation, payments,
+        return new StandaloneSettlePort(initiation, payments,
                 orderNo -> DataScopeContext.executeWithoutScope(() -> {
                     var order = orders.selectOne(Wrappers.<OrdOrder>lambdaQuery()
                             .eq(OrdOrder::getOrderNo, orderNo).last("LIMIT 1"));

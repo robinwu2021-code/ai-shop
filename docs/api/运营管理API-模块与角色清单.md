@@ -42,7 +42,6 @@
 | 锁定门店履约渠道 | `POST /ops/store/channel/lock` | 管理，全量数据域 | merchant:fulfillment:update | BD、SUPER_ADMIN |
 | 解锁门店履约渠道 | `POST /ops/store/channel/unlock` | 管理，全量数据域 | merchant:fulfillment:update | BD、SUPER_ADMIN |
 | 物流渠道总览（O4） | `GET /ops/logistics/channels` | 只读／管理，全量数据域 | fulfillment:logistics:read | COMMUNITY_OPS、SUPER_ADMIN |
-| 支付通道设置 + 每个通道的费率版本 | `GET /ops/settle/pay-channels` | 只读／管理，全量数据域 | finance:rate:read | FINANCE、SUPER_ADMIN |
 
 ## 行业与经营范围
 
@@ -63,9 +62,9 @@
 | `CAMPAIGN_OPS` | `me`、`listMyApiKeys`、`registerMyApiKey`、`revokeMyApiKey` |
 | `COMMUNITY_OPS` | `me`、`listLogisticsChannels`、`listIndustries`、`listServiceScopes`、`setIndustryEnabled`、`setServiceScopeEnabled`、`listMyApiKeys`、`registerMyApiKey`、`revokeMyApiKey` |
 | `ELEC_ADMIN` | `me`、`listMyApiKeys`、`registerMyApiKey`、`revokeMyApiKey` |
-| `FINANCE` | `me`、`listPayChannels`、`listMyApiKeys`、`registerMyApiKey`、`revokeMyApiKey` |
+| `FINANCE` | `me`、`listMyApiKeys`、`registerMyApiKey`、`revokeMyApiKey` |
 | `GOODS_OPS` | `me`、`listStores`、`getStore`、`listMerchants`、`getMerchant`、`merchantFulfillment`、`listMyApiKeys`、`registerMyApiKey`、`revokeMyApiKey` |
 | `RISK` | `me`、`listMyApiKeys`、`registerMyApiKey`、`revokeMyApiKey` |
-| `SUPER_ADMIN` | `me`、`listStores`、`getStore`、`restoreStore`、`listMerchants`、`getMerchant`、`setMerchantStatus`、`merchantFulfillment`、`lockChannel`、`unlockChannel`、`listLogisticsChannels`、`listPayChannels`、`listIndustries`、`listServiceScopes`、`setIndustryEnabled`、`setServiceScopeEnabled`、`listMyApiKeys`、`registerMyApiKey`、`revokeMyApiKey`、`listStaffApiKeys`、`issueStaffApiKey`、`revokeStaffApiKey` |
+| `SUPER_ADMIN` | `me`、`listStores`、`getStore`、`restoreStore`、`listMerchants`、`getMerchant`、`setMerchantStatus`、`merchantFulfillment`、`lockChannel`、`unlockChannel`、`listLogisticsChannels`、`listIndustries`、`listServiceScopes`、`setIndustryEnabled`、`setServiceScopeEnabled`、`listMyApiKeys`、`registerMyApiKey`、`revokeMyApiKey`、`listStaffApiKeys`、`issueStaffApiKey`、`revokeStaffApiKey` |
 | `SUPPORT` | `me`、`listMyApiKeys`、`registerMyApiKey`、`revokeMyApiKey` |
 | `TECH_OPS` | `me`、`listMyApiKeys`、`registerMyApiKey`、`revokeMyApiKey` |

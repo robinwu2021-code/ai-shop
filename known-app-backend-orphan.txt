@@ -59,7 +59,6 @@
 #   使用方是 ai-shop-bapp-mall 的 apps/merchant_app（Flutter），本脚本只扫 uni-app 的 b-app。
 #   扫描面覆盖 merchant_app 之后连同本段一起删。
 b-app GET /biz/inventory/export
-b-app GET /biz/settle/bills/*
 b-app POST /biz/geo/geocode
 b-app POST /biz/quote/*/revise
 c-app GET /mp/after-sale/*
@@ -85,16 +84,6 @@ c-app POST /mp/ticket
 c-app POST /mp/user/token/refresh
 b-app GET /biz/store/*/stock-reconcile/*
 b-app POST /biz/store/*/stock-reconcile
-b-app DELETE /biz/pay/app-grant/*
-b-app GET /biz/pay/app-grant
-b-app GET /biz/pay/qr-code
-b-app GET /biz/pay/refund
-b-app GET /biz/pay/statement
-b-app POST /biz/pay/app-grant
-b-app POST /biz/pay/collection
-b-app POST /biz/pay/qr-code
-b-app POST /biz/pay/refund
-b-app PUT /biz/pay/qr-code/*/disabled
 b-app GET /biz/payment/orders
 b-app GET /biz/payment/orders/*
 b-app GET /biz/payment/orders/lookup

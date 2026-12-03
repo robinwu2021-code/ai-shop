@@ -36,3 +36,81 @@ POST /ops/stores/templates/*/enabled
 # ── 零散：工单转派与代客操作、社区归档
 #    代客下单已于 2026-09-03 接通（OpsOrderController POST /ops/orders/proxy，
 #    落在顾客的 userNo 上、默认线下付、不代用券与积分、只到点自取），按棘轮规矩删掉
+#
+# ── 支付域下线（2026-12-03）：主应用删除内嵌支付，结算 / 积分 / 通道运营等只在 near-pay，
+#    near-pay 还没有对应接口。用户决定「服务端没有接口的功能先下线，不悄悄走本地库」。
+#    清单与 near-pay 需补的接口见 docs/technical/TDD-主应用只用独立支付服务.md §1；
+#    near-pay 补上并接回主应用一条，就删一行。
+GET /ops/channel-messages
+GET /ops/finance/invoice-title
+GET /ops/finance/tax-rule
+GET /ops/payouts
+GET /ops/points/account
+GET /ops/points/accounts
+GET /ops/points/adjustments
+GET /ops/points/agreements
+GET /ops/points/earning-context
+GET /ops/points/earning-rule-history
+GET /ops/points/earning-rules
+GET /ops/points/entries
+GET /ops/points/events
+GET /ops/points/fallback-rule
+GET /ops/points/flows
+GET /ops/points/funds
+GET /ops/points/order-earning
+GET /ops/points/overview
+GET /ops/points/plans
+GET /ops/points/position
+GET /ops/points/receivables
+GET /ops/points/reconciliation
+GET /ops/points/refund
+GET /ops/points/requests
+GET /ops/points/statements
+GET /ops/points/stats
+GET /ops/points/stats-period
+GET /ops/points/switches
+GET /ops/points/terms
+GET /ops/points/transactions
+GET /ops/points/transactions/*
+GET /ops/points/vouchers
+GET /ops/refund-split-backs
+GET /ops/settle-batches
+GET /ops/settle/pay-channels
+GET /ops/settlements
+GET /ops/split-records
+POST /ops/finance/invoice-title
+POST /ops/payouts/*/fail
+POST /ops/payouts/*/paid
+POST /ops/points/account-freeze
+POST /ops/points/adjustment-review
+POST /ops/points/adjustments
+POST /ops/points/earning-preview
+POST /ops/points/earning-rules
+POST /ops/points/event-retry
+POST /ops/points/fallback-rule
+POST /ops/points/funds-recovery
+POST /ops/points/plan-cancel
+POST /ops/points/plan-generate
+POST /ops/points/plan-receipt
+POST /ops/points/plans
+POST /ops/points/receivable-recovery
+POST /ops/points/reconcile
+POST /ops/points/refund-revise
+POST /ops/points/request-review
+POST /ops/points/requests
+POST /ops/points/statement-change
+POST /ops/points/statement-draft
+POST /ops/points/stats-rebuild
+POST /ops/points/switches
+POST /ops/points/terms
+POST /ops/points/type-name
+POST /ops/points/type-state
+POST /ops/points/types
+POST /ops/points/withdrawal-execute
+POST /ops/refund-split-backs/*/execute
+POST /ops/settle-batches/*/approve
+POST /ops/settle-batches/*/hold
+POST /ops/settle-batches/*/release
+POST /ops/settle/pay-channels/*/rates
+PUT /ops/finance/tax-rule
+PUT /ops/settle/pay-channels/*

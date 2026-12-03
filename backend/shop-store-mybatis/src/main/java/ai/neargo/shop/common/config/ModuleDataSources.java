@@ -23,7 +23,7 @@ public final class ModuleDataSources {
     public static final String PLATFORM = "platform";
     /**
      * 支付商户库上的模块：支付开通与进件（支付商户、渠道商户号、开通的产品、进件）。
-     * 没绑定时落到支付域现有的那一组（{@code payDataSource} 等），不是主库 —— 见 {@link #unboundTarget}。
+     * 主应用不再内嵌支付域，没绑定时不登记句柄 —— 见 {@link #unboundTarget}。
      */
     public static final String PAY_MERCHANT = "payMerchant";
     /**
@@ -123,13 +123,16 @@ public final class ModuleDataSources {
     /**
      * 模块没有绑定数据源时，句柄指向谁：{数据源, 工厂, 事务管理器} 三个 bean 名。
      *
-     * <p>绝大多数模块是主库。支付域例外：它早就有自己的连接池与事务管理器（同一个库、与平台事务隔离），
-     * 从支付域里分出来的模块没绑定时必须仍在支付的事务里，落到主库会让支付的写悄悄并进平台事务。
+     * <p>绝大多数模块是主库。从支付域分出来的两个模块（会员营销、支付商户）返回 {@code null}：
+     * 主应用不再内嵌支付域、不连支付库（TDD-主应用只用独立支付服务，用户 2026-12-03），它们没有可以回落的地方。
+     * 由注册器决定 —— 会员营销拒绝启动（必须显式绑库），支付商户不登记句柄。
+     * 不回落到主库：那会让会员营销静默读写主库里的同名表。
      */
     public static String[] unboundTarget(String module) {
-        return PAY_MERCHANT.equals(module) || MEMBER_MARKETING.equals(module)
-                ? new String[] {"payDataSource", "paySqlSessionFactory", "payTxManager"}
-                : new String[] {"dataSource", "sqlSessionFactory", "transactionManager"};
+        if (PAY_MERCHANT.equals(module) || MEMBER_MARKETING.equals(module)) {
+            return null;
+        }
+        return new String[] {"dataSource", "sqlSessionFactory", "transactionManager"};
     }
 
     public static String dataSource(String name) {

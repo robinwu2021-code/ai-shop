@@ -11,10 +11,9 @@ import ai.neargo.shop.spi.storedvalue.StoredValueReleases.Check;
 import ai.neargo.shop.spi.storedvalue.StoredValueReleases.Prepare;
 import ai.neargo.shop.spi.storedvalue.StoredValueReleases.Stop;
 import ai.neargo.shop.spi.storedvalue.StoredValueReleases.View;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
-@Service @ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone",matchIfMissing=false)
+@Service
 public class RemoteStoredValueActivityFinancePort implements StoredValueActivityFinancePort {
  private final PayInternalApi target;private final StoredValuePolicyAppService policies;
  public RemoteStoredValueActivityFinancePort(PayInternalApi target,StoredValuePolicyAppService policies){this.target=target;this.policies=policies;}

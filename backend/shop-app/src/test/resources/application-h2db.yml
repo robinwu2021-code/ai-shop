@@ -53,10 +53,14 @@ shop:
       username: sa
       password: ""
       driver-class-name: org.h2.Driver
-  # 支付 v4 迁移（db/pay）是 MySQL 方言，与平台迁移一样不在 H2 上跑；测试建表走 schema-test.sql
-  pay:
-    flyway:
-      enabled: false
+    # 会员营销句柄必须显式绑定（主应用不再内嵌支付域、不连支付库，没有可回落的地方）。
+    # 测试里它与主库同库同账号：用占位符跟着每个用例自己的主库地址走，注册器沿用主库那一组 bean。
+    member:
+      url: ${spring.datasource.url}
+      username: ${spring.datasource.username}
+  modules:
+    member-marketing:
+      datasource: member
   inventory:
     enabled: true
     flyway-locations: classpath:db/inventory-h2

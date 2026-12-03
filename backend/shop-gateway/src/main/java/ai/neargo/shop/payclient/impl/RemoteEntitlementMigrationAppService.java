@@ -17,11 +17,9 @@ import ai.neargo.shop.pay.migration.service.LegacyCouponMigrationNormalizer;
 import ai.neargo.shop.payclient.EntitlementMigrationAppService;
 import ai.neargo.shop.payclient.RemoteEntitlementCalls;
 import ai.neargo.shop.spi.entitlement.LegacyCouponMigrationPlan;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 @Service
-@ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone")
 public class RemoteEntitlementMigrationAppService implements EntitlementMigrationAppService {
     private final PayInternalApi pay;
     public RemoteEntitlementMigrationAppService(PayInternalApi pay) { this.pay=pay; }

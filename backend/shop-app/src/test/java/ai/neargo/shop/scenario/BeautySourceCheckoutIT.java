@@ -14,8 +14,7 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.pay.channel.TestPayGateway;
-import ai.neargo.shop.pay.service.PaymentLedgerService;
+import ai.neargo.shop.support.FakeNearPay;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.CheckoutPort;
@@ -72,8 +71,7 @@ class BeautySourceCheckoutIT extends CheckoutFlowFixture {
     @Autowired RefundLedgerMapper refunds;
     @Autowired PlatformTransactionManager manager;
     private MockMvc mvc;
-    @Autowired TestPayGateway gateway;
-    @Autowired PaymentLedgerService ledger;
+    @Autowired FakeNearPay nearPay;
     @Autowired CheckoutService checkoutService;
     @Autowired OrderService orderService;
     @MockitoSpyBean CheckoutPort checkoutSpy;
@@ -254,7 +252,7 @@ class BeautySourceCheckoutIT extends CheckoutFlowFixture {
                                                                     "TEST"))))
                     .isInstanceOf(BizException.class);
             var initiated = postHttp(consumer, path, paymentKey, Map.of("channel", "TEST"));
-            assertThat(gateway.markPaid(initiated.path("outTradeNo").asString())).isTrue();
+            assertThat(nearPay.markPaidByOutTradeNo(initiated.path("outTradeNo").asString())).isTrue();
             payment = postHttp(consumer, path + "/lookup", paymentKey, Map.of());
             assertThat(payment.path("phase").asString()).isEqualTo("SUCCEEDED");
         } finally {
@@ -364,14 +362,7 @@ class BeautySourceCheckoutIT extends CheckoutFlowFixture {
                         quote.operation(), "late-payment-" + sku, "TEST");
         var initiated = asBuyer(() -> checkout.initiatePayment(request));
         asBuyer(() -> orderService.cancel(placed.orderNo(), "close before late real money"));
-        ledger.settle(
-                new SettlePort.PaymentSettled(
-                        initiated.outTradeNo(),
-                        "TEST",
-                        "late-trade-" + sku,
-                        101,
-                        System.currentTimeMillis(),
-                        "CNY"));
+        assertThat(nearPay.markPaidByOutTradeNo(initiated.outTradeNo())).isTrue();
         asBuyer(
                 () ->
                         checkoutService.findPaymentForCurrentBuyer(

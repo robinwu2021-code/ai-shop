@@ -8,7 +8,6 @@ import ai.neargo.shop.logistics.config.LogisticsProperties;
 import ai.neargo.shop.logistics.registration.ShipmentRegistrar;
 import ai.neargo.shop.logistics.registration.Kd100SubscribeExecutor;
 import ai.neargo.shop.logistics.routing.ChannelRouter;
-import ai.neargo.shop.pay.service.PaymentLedgerService;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.support.OrderLogisticsFixture;
 import ai.neargo.shop.support.TestLogin;
@@ -39,7 +38,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @ActiveProfiles("test")
 class OrderLogisticsFinalFlowTest {
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private PaymentLedgerService ledger;
     @Autowired private OrderShippingService shipping;
     @Autowired private ShipmentRegistrar registrar;
     @Autowired private Kd100SubscribeExecutor subscriber;
@@ -51,7 +49,7 @@ class OrderLogisticsFinalFlowTest {
 
     @Test
     void legacyShippingReplayCannotUndoAuthorizedOpsAudit() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         SysOutbox legacy = new SysOutbox();
         legacy.setPayload(json.writeValueAsString(new OrderEvents.SubOrderShipped(sub, "O-" + sub,
                 "LG-MERCHANT", "LG-BUYER", "EXPRESS", "STO", number(sub, "A"))));
@@ -80,7 +78,7 @@ class OrderLogisticsFinalFlowTest {
 
     @Test
     void durableSubscriptionRetryKeepsOneSourceAndClearsOriginalFailure() {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         AtomicInteger calls = new AtomicInteger();
         TrackingSubscriber fake = new TrackingSubscriber() {
             public String channel() { return "kuaidi100"; }
@@ -136,7 +134,7 @@ class OrderLogisticsFinalFlowTest {
 
     @Test
     void verifiedDuplicateAndOutOfOrderPushCannotResignOrCompleteChild() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         String source = ship(sub, "D");
         drain();
         jdbc.update("UPDATE lgs_waybill SET sub_channel='kuaidi100',sub_state='DONE' WHERE biz_ref=?", sub);

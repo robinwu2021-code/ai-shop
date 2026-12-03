@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **221** 个入口：支付 22、零售 156、餐饮 29、服务业 12、平台与通用 2。
+共 **218** 个入口：支付 22、零售 153、餐饮 29、服务业 12、平台与通用 2。
 
 ## 支付（22）
 
@@ -51,9 +51,9 @@
 | GET | `/mp/stored-value/store/{storeNo}/records` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
 | GET | `/mp/stored-value/stores` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
 
-## 零售（156）
+## 零售（153）
 
-网关判权：网关放行，登录由业务层判 156。构建：默认构建 156。生产：已入网关 150、未部署 6。
+网关判权：网关放行，登录由业务层判 153。构建：默认构建 153。生产：已入网关 147、未部署 6。
 
 ### after-sale（6）
 
@@ -261,7 +261,7 @@
 | GET | `/mp/my-memberships` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpMyMemberController |
 | PUT | `/mp/my-memberships/{entityNo}/reach` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpMyMemberController |
 
-### order（16）
+### order（15）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -277,7 +277,6 @@
 | POST | `/mp/order/{orderNo}/pay` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpTradeController |
 | GET | `/mp/order/{orderNo}/pay-method` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpTradeController |
 | GET | `/mp/order/{orderNo}/pay-result` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpTradeController |
-| GET | `/mp/order/{orderNo}/points-earning` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | OrderPointsEarningController |
 | GET | `/mp/order/{orderNo}/points-state` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpTradeController |
 | POST | `/mp/order/{orderNo}/reorder` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoreController |
 | GET | `/mp/order/{orderNo}/trace` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpTradeController |
@@ -299,13 +298,6 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/mp/place/search` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCatalogController |
-
-### points（2）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/mp/points/accounts` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpBuyerPointsController |
-| GET | `/mp/points/entries` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpBuyerPointsController |
 
 ### push-token（2）
 

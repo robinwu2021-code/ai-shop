@@ -1,7 +1,6 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.event.OutboxDispatcher;
-import ai.neargo.shop.pay.service.PaymentLedgerService;
 import ai.neargo.shop.support.OrderLogisticsFixture;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.order.command.OrderActor;
@@ -33,7 +32,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @ActiveProfiles("test")
 class OrderMappedOpsLogisticsFlowTest {
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private PaymentLedgerService ledger;
     @Autowired private OrderShippingService shipping;
     @Autowired private ShipmentSnapshotConverger snapshots;
     @Autowired private OutboxDispatcher dispatcher;
@@ -43,7 +41,7 @@ class OrderMappedOpsLogisticsFlowTest {
     @Test
     @Transactional
     void currentWaybillSignedAfterDispatchCompletesTradeButOldSignatureDoesNot() {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         String number = "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT) + "R";
         String source = shipping.ship(sub, new ShipCommand(List.of(), "STO", number),
                 new OrderActor("LG-MERCHANT", "LG-STORE")).shipmentId();
@@ -69,7 +67,7 @@ class OrderMappedOpsLogisticsFlowTest {
 
     @Test
     void signedStatusWithoutDatedSignatureNodeDoesNotCompleteTrade() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         String number = "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT) + "U";
         shipping.ship(sub, new ShipCommand(List.of(), "STO", number),
                 new OrderActor("LG-MERCHANT", "LG-STORE"));
@@ -86,7 +84,7 @@ class OrderMappedOpsLogisticsFlowTest {
 
     @Test
     void statusOnlySignatureCannotCompleteTradeWithoutDatedNode() {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         String number = "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT) + "V";
         String source = shipping.ship(sub, new ShipCommand(List.of(), "STO", number),
                 new OrderActor("LG-MERCHANT", "LG-STORE")).shipmentId();
@@ -98,7 +96,7 @@ class OrderMappedOpsLogisticsFlowTest {
 
     @Test
     void reusedTrackingWithScansBeforeOrderCannotCompleteTrade() {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         String number = "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT) + "W";
         String source = shipping.ship(sub, new ShipCommand(List.of(), "STO", number),
                 new OrderActor("LG-MERCHANT", "LG-STORE")).shipmentId();
@@ -112,7 +110,7 @@ class OrderMappedOpsLogisticsFlowTest {
 
     @Test
     void mistakenSignedWaybillCanBeCorrectedWhileTradeStillFulfilling() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         String oldNo = "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT) + "S";
         String newNo = oldNo.substring(0, oldNo.length() - 1) + "T";
         String sourceNo = shipping.ship(sub, new ShipCommand(List.of(), "STO", oldNo),
@@ -143,7 +141,7 @@ class OrderMappedOpsLogisticsFlowTest {
 
     @Test
     void mappedOpsCorrectionUsesPlatformWriterAndNewPushConverges() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         String oldNo = "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT) + "A";
         String newNo = oldNo.substring(0, oldNo.length() - 1) + "B";
         String oldSource = shipping.ship(sub, new ShipCommand(List.of(), "STO", oldNo),
@@ -187,7 +185,7 @@ class OrderMappedOpsLogisticsFlowTest {
 
     @Test
     void mappedUploadFailureIsVisibleThroughAuthorizedOps() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, true);
+        String sub = OrderLogisticsFixture.seed(jdbc, true);
         shipping.ship(sub, new ShipCommand(List.of(), "STO", "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT)),
                 new OrderActor("LG-MERCHANT", "LG-STORE"));
         drain();
@@ -204,7 +202,7 @@ class OrderMappedOpsLogisticsFlowTest {
 
     @Test
     void mappedUploadRetryUsesOriginalProtectedResourceAndPreservesHardBlock() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, true);
+        String sub = OrderLogisticsFixture.seed(jdbc, true);
         shipping.ship(sub, new ShipCommand(List.of(), "STO", "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT)),
                 new OrderActor("LG-MERCHANT", "LG-STORE"));
         drain();
@@ -233,7 +231,7 @@ class OrderMappedOpsLogisticsFlowTest {
 
     @Test
     void sameNumberOldCarrierPushCannotSignCorrectedCompany() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         String number = "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT);
         shipping.ship(sub, new ShipCommand(List.of(), "STO", number), new OrderActor("LG-MERCHANT", "LG-STORE"));
         drain();

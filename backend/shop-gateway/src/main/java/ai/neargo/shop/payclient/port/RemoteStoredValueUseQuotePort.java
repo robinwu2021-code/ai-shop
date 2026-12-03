@@ -8,12 +8,10 @@ import ai.neargo.shop.payclient.RemoteEntitlementCalls;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.spi.storedvalue.StoredValueUseQuotePort;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Independent-pay transport for the same read-only offer used by embedded core orchestration. */
 @Component
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class RemoteStoredValueUseQuotePort implements StoredValueUseQuotePort {
     private final PayInternalApi pay;
 

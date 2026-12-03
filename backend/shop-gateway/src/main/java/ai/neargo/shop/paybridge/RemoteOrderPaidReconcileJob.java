@@ -20,12 +20,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Component;
 
 /**
- * 独立部署支付（{@code shop.pay.deployment=standalone}）下的「已付款但订单还是待支付」兜底。
+ * 「已付款但订单还是待支付」兜底（支付只在独立服务 near-pay）。
  *
- * <p>独立形态里，顾客的钱进的是 near-pay：渠道回调落在 near-pay，本进程的支付账是空的，
- * 所以 {@link OrderPaidReconciler}（读本地支付账）在这里永远「没有差异」。这个任务反过来扫本库里
+ * <p>顾客的钱进的是 near-pay：渠道回调落在 near-pay，本进程没有支付账。这个任务扫本库里
  * 最近的待支付订单，逐笔按「订单号 + 下单人」向 near-pay 取成功记录（{@link SettlePort#successPayment}
- * 在独立形态下就是这个远程查询），取到就 {@link OrderRepairPort#markPaid}（幂等，只把待支付推到已支付）。
+ * 就是这个远程查询），取到就 {@link OrderRepairPort#markPaid}（幂等，只把待支付推到已支付）。
  *
  * <p>付款页轮询（{@code /mp/order/{no}/pay-result}）已经会顺带确认一次；这里兜住顾客付完就关页面的情况。
  */
@@ -35,8 +34,6 @@ public class RemoteOrderPaidReconcileJob implements JobHandler {
     private static final Logger log = LoggerFactory.getLogger(RemoteOrderPaidReconcileJob.class);
     static final String NAME = "order-paid-remote-recon";
 
-    @Value("${shop.pay.deployment:embedded}")
-    private String deployment;
     @Value("${shop.job.order-paid-remote-recon.lookback-hours:24}")
     private int lookbackHours;
     @Value("${shop.job.order-paid-remote-recon.limit:200}")
@@ -60,7 +57,7 @@ public class RemoteOrderPaidReconcileJob implements JobHandler {
     @Bean
     public JobDeclaration remoteOrderPaidReconDeclaration() {
         return new JobDeclaration(NAME, "near-pay 已收款但订单未转已支付",
-                "独立部署支付时：扫最近的待支付订单，逐笔向 near-pay 取成功记录，取到就补一次 markPaid（幂等）。"
+                "扫最近的待支付订单，逐笔向 near-pay 取成功记录，取到就补一次 markPaid（幂等）。"
                         + "付款页轮询已会顺带确认，这里兜住付完就关页面的顾客",
                 "shop-app", "0 */2 * * * *", true,
                 110, 120, true, true);
@@ -68,9 +65,6 @@ public class RemoteOrderPaidReconcileJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        if (!"standalone".equals(deployment)) {
-            return JobResult.ok("内嵌支付形态，不需要（由 order-paid-recon 读本地支付账兜底）");
-        }
         LocalDateTime since = LocalDateTime.now(ZoneOffset.UTC).minusHours(lookbackHours);
         var waiting = DataScopeContext.executeWithoutScope(() -> orders.selectList(Wrappers.<OrdOrder>lambdaQuery()
                 .eq(OrdOrder::getStatus, OrdOrder.WAIT_PAY)

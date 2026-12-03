@@ -3,7 +3,6 @@ package ai.neargo.shop.scenario;
 import ai.neargo.shop.event.OutboxDispatcher;
 import ai.neargo.shop.logistics.registration.ShipmentRegistrar;
 import ai.neargo.shop.event.SysOutbox;
-import ai.neargo.shop.pay.service.PaymentLedgerService;
 import ai.neargo.shop.spi.logistics.ShipmentSourcePort;
 import ai.neargo.shop.support.OrderLogisticsFixture;
 import ai.neargo.shop.trade.order.command.OrderActor;
@@ -29,7 +28,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 @ActiveProfiles("test")
 class OrderShipmentLogisticsFlowTest {
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private PaymentLedgerService ledger;
     @Autowired private OrderShippingService shipping;
     @Autowired private OutboxDispatcher dispatcher;
     @Autowired private ShipmentSourcePort sources;
@@ -137,7 +135,7 @@ class OrderShipmentLogisticsFlowTest {
                 Long.class, "O-" + sub)).isEqualTo(1);
     }
 
-    private String seed(boolean paid) { return OrderLogisticsFixture.seed(jdbc, ledger, paid); }
+    private String seed(boolean paid) { return OrderLogisticsFixture.seed(jdbc, paid); }
     private String ship(String sub, String suffix) {
         return shipping.ship(sub, new ShipCommand(List.of(), "STO", number(sub, suffix)),
                 new OrderActor("LG-MERCHANT", "LG-STORE")).shipmentId();

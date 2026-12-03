@@ -4,18 +4,15 @@ import ai.neargo.shop.common.CursorPage;
 import ai.neargo.shop.pay.entitlement.dto.CatalogScope;
 import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.pay.client.PayStoredValueMerchantRequests;
-import ai.neargo.shop.pay.storedvalue.service.StoredValueMerchantQueryService;
 import ai.neargo.shop.payclient.StoredValueMerchantQueryAppService;
 import ai.neargo.shop.payclient.RemoteEntitlementCalls;
 import ai.neargo.shop.spi.storedvalue.StoredValueMerchantViews.Account;
 import ai.neargo.shop.spi.storedvalue.StoredValueMerchantViews.Record;
 import java.time.Instant;
 import java.util.List;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 @Service
-@ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone")
 public class RemoteStoredValueMerchantQueryAppService implements StoredValueMerchantQueryAppService {
     private final PayInternalApi reads;
     public RemoteStoredValueMerchantQueryAppService(PayInternalApi reads){this.reads=reads;}

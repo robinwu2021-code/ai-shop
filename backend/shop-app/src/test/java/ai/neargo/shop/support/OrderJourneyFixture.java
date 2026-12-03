@@ -1,7 +1,6 @@
 package ai.neargo.shop.support;
 
 import ai.neargo.shop.common.OtpStore;
-import ai.neargo.shop.pay.channel.TestPayGateway;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,7 +23,7 @@ public final class OrderJourneyFixture implements AutoCloseable {
     private final MockMvc mvc;
     private final ObjectMapper json;
     private final JdbcTemplate jdbc;
-    private final TestPayGateway gateway;
+    private final FakeNearPay nearPay;
     private final String buyer;
     private final String merchant;
     private final String account = "JOURNEY-" + UUID.randomUUID();
@@ -34,7 +33,7 @@ public final class OrderJourneyFixture implements AutoCloseable {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         json = context.getBean(ObjectMapper.class);
         jdbc = context.getBean(JdbcTemplate.class);
-        gateway = context.getBean(TestPayGateway.class);
+        nearPay = context.getBean(FakeNearPay.class);
         OtpStore otp = context.getBean(OtpStore.class);
         buyer = TestLogin.consumer(mvc, json, otp, buyerPhone);
         postData(buyer, "/mp/user/community", Map.of("communityNo", "C0001", "pickupNo", "PP0001"));
@@ -59,14 +58,8 @@ public final class OrderJourneyFixture implements AutoCloseable {
                         "skuNo", goods.path("skus").get(0).path("skuNo").asString(), "qty", 1))));
         String payNo = created.path("payOrderNo").asString();
         postData(buyer, "/mp/order/" + payNo + "/pay", Map.of());
-        String outNo = jdbc.queryForObject("select out_trade_no from stl_payment where order_no=?"
-                + " and direction='PAY'", String.class, payNo);
-        assertThat(gateway.markPaid(outNo)).isTrue();
-        JsonNode callback = json.valueToTree(Map.of("outTradeNo", outNo,
-                "transactionId", gateway.query(outNo).tradeNo(), "sign", "stub-secret"));
-        String ack = mvc.perform(post("/pay/callback/stub").contentType(MediaType.APPLICATION_JSON)
-                .content(callback.toString())).andReturn().getResponse().getContentAsString();
-        assertThat(ack).isEqualTo("SUCCESS");
+        assertThat(nearPay.markPaid(payNo)).isNotNull();
+        assertThat(getData(buyer, "/mp/order/" + payNo + "/pay-result").path("status").asString()).isEqualTo("PAID");
         String subNo = jdbc.queryForObject("select sub_order_no from ord_sub_order where order_no=?",
                 String.class, payNo);
         assertThat(getData(buyer, "/mp/order/" + subNo).path("status").asString()).isEqualTo("PAID");
@@ -124,7 +117,6 @@ public final class OrderJourneyFixture implements AutoCloseable {
     }
 
     public MockMvc mvc() { return mvc; }
-    public TestPayGateway gateway() { return gateway; }
 
     private JsonNode postData(String token, String path, Object body) throws Exception {
         String response = mvc.perform(post(path).header("Authorization", "Bearer " + token)

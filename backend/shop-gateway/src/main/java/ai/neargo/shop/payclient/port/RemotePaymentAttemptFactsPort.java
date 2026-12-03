@@ -8,12 +8,10 @@ import ai.neargo.shop.payclient.RemoteEntitlementCalls;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.PaymentAttemptFactsPort;
 import java.util.UUID;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** A bound, present owner response is required before allowing any order repricing. */
 @Component
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class RemotePaymentAttemptFactsPort implements PaymentAttemptFactsPort {
     private final PayInternalApi pay;
     public RemotePaymentAttemptFactsPort(PayInternalApi pay) { this.pay = pay; }

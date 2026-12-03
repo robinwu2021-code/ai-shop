@@ -64,21 +64,10 @@
             <artifactId>shop-merchant</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- 支付只调独立服务 near-pay（2026-12-03 起不再内嵌支付域）：这里只有契约 -->
         <dependency>
             <groupId>ai.neargo.shop</groupId>
-            <artifactId>pay-domain</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <!-- 支付接入层，内嵌形态（ADR-044）：controller 由 ShopApplication 的组件扫描装上 -->
-        <dependency>
-            <groupId>ai.neargo.shop</groupId>
-            <artifactId>pay-portal</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <!-- 支付接入守卫（ADR-045）：SecurityConfig 按入口挂它的过滤器 -->
-        <dependency>
-            <groupId>ai.neargo.shop</groupId>
-            <artifactId>pay-guard</artifactId>
+            <artifactId>pay-api</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -128,15 +117,6 @@
             <version>${project.version}</version>
         </dependency>
         <!-- 发票域与开票通道（ADR-063）：在下面的 invoice profile 里，默认打包；-Dinvoice.exclude 排除 -->
-        <!-- 支付通道适配（2026-09-01 从 shop-channel 拆出）。
-             **内嵌形态必须显式依赖它**：shop-app 不直接 import 这些类，
-             只通过 spi 接口拿到 —— 所以少了这条依赖**编译照样过**，
-             而运行时 PayQueryPort / 验签器 / 各 Gateway 的 bean 全部消失。 -->
-        <dependency>
-            <groupId>ai.neargo.shop</groupId>
-            <artifactId>pay-channel</artifactId>
-            <version>${project.version}</version>
-        </dependency>
         <dependency>
             <groupId>ai.neargo.shop</groupId>
             <artifactId>shop-notify</artifactId>

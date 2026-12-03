@@ -13,14 +13,11 @@ import ai.neargo.shop.platform.OpsService;
 import ai.neargo.common.security.rbac.Permissions;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import ai.neargo.shop.commercebridge.port.ShopMallPaymentRecovery;
 import ai.neargo.shop.config.MallOperatorSessions;
 import ai.neargo.shop.inventory.service.CoordinatedInventoryService;
 import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.media.MediaUploadService;
 import ai.neargo.shop.media.SysMediaAssetMapper;
-import ai.neargo.shop.pay.channel.PayGateway;
-import ai.neargo.shop.pay.service.*;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -127,36 +124,14 @@ class ShopMallConfiguration {
     CheckoutReadinessPort mallCheckoutReadiness(
             ShopMallHardwareInventoryAdapter inventory,
             ShopMallPayerBindings bindings,
-            ObjectProvider<PayGateway> gateways,
             @Value("${commerce.mall.payment.enabled:false}") boolean enabled,
             @Value("${commerce.mall.payment.platform-merchant-no:}") String recipient,
             @Value("${commerce.mall.payment.routes:}") String routes,
             @Value("${commerce.mall.offline.enabled:false}") boolean offlineEnabled) {
         Set<String> allowed = new HashSet<>();
         for (String route : routes.split(",")) allowed.add(route.trim());
-        // Capabilities read local configuration/certificate availability only, never provider IO.
-        var options =
-                gateways.orderedStream()
-                        .flatMap(
-                                g ->
-                                        g.platformCollectionCapability().stream()
-                                                .filter(
-                                                        c ->
-                                                                c.merchantNo().equals(recipient)
-                                                                        && allowed.contains(
-                                                                                g.payChannel()
-                                                                                        + ":"
-                                                                                        + c
-                                                                                                .method()))
-                                                .map(
-                                                        c ->
-                                                                new CheckoutReadinessPort
-                                                                        .PaymentOption(
-                                                                        g.payChannel(),
-                                                                        c.method(),
-                                                                        c.currency(),
-                                                                        c.maximumMinor())))
-                        .toList();
+        // 线上收款通道原先来自本地支付通道的平台收款能力；主应用不再内嵌支付，没有可选通道。
+        List<CheckoutReadinessPort.PaymentOption> options = List.of();
         Set<String> offline = enabled && offlineEnabled
                 ? Stream.of("BANK_TRANSFER","SALES_COLLECTION").filter(m->allowed.contains("OFFLINE:"+m)).collect(Collectors.toSet())
                 : Set.of();
@@ -164,35 +139,15 @@ class ShopMallConfiguration {
                 enabled, inventory, () -> options, bindings, offline, recipient);
     }
 
+    /**
+     * 商城收款（线上、线下、补偿）原先直接调本地支付域的平台收款 / 退款 / 资金交接服务。
+     * 2026-12-03 起主应用不再内嵌支付域，near-pay 还没有这组接口：开了收款就拒绝启动，不悄悄降级。
+     */
     @Bean
     @ConditionalOnProperty(prefix = "commerce.mall.payment", name = "enabled", havingValue = "true")
-    ShopMallPlatformPaymentAdapter mallPayments(
-            PlatformCollectionService collection,
-            ObjectProvider<PlatformRefundService> refunds,
-            ShopMallPayerBindings bindings) {
-        return new ShopMallPlatformPaymentAdapter(collection, refunds.getIfAvailable(), bindings);
-    }
-
-    @Bean
-    @ConditionalOnProperty(
-            prefix = "commerce.mall",
-            name = {"payment.enabled", "offline.enabled"},
-            havingValue = "true")
-    OfflineCollectionPort mallOfflineCollection(
-            PlatformCollectionService collection,
-            ObjectProvider<PlatformRefundService> refunds,
-            OpsService staff, ShopCommerceStoreAdapter stores,
-            @Value("${commerce.mall.payment.platform-merchant-no}") String recipient) {
-        return new ShopMallOfflineCollectionAdapter(collection, refunds.getIfAvailable(), recipient,store -> {
-                    var target=stores.find(store).orElseThrow();
-                    if(!"MAIN".equals(store.tenantNo()))return List.of();
-                    return staff.staffList().stream()
-                            .filter(s->"ACTIVE".equals(s.status()))
-                            .filter(s->Permissions.matches(s.perms(),"commerce:mall:assisted:purchase"))
-                            .filter(s->s.perms().contains("*") || (s.communityNo()==null && s.pickupNo()==null
-                                    && (s.merchantNo()==null || s.merchantNo().equals(target.merchantNo()))))
-                            .map(s->new OfflineCollectionPort.Collector(s.staffNo(),s.realName())).toList();
-                });
+    Object mallPaymentUnavailable() {
+        throw new IllegalStateException("commerce.mall.payment.enabled=true 需要平台收款能力；主应用只接独立支付服务 near-pay，"
+                + "它还没有平台收款 / 退款 / 资金交接接口。补上之前请关掉商城收款");
     }
 
     @Bean
@@ -205,23 +160,5 @@ class ShopMallConfiguration {
             MediaUploadService uploads,
             SysMediaAssetMapper assets) {
         return new ShopMallPrivateEvidenceAdapter(media, uploads, assets, Clock.systemUTC());
-    }
-
-    @Bean
-    @ConditionalOnProperty(prefix = "commerce.mall.payment", name = "enabled", havingValue = "true")
-    ShopMallPaymentRecovery mallPaymentRecovery(
-            PlatformCollectionService collection,
-            ObjectProvider<PlatformRefundService> refunds,
-            PlatformMoneyHandoffService handoffs,
-            ObjectProvider<ai.neargo.shop.merchant.plan.EntityPlanPurchaseService> entityPlans,
-            ObjectProvider<ai.neargo.commerce.api.port.OfflineCashRefundPort> cashRefunds,
-            PaymentFacade payments,
-            ObjectProvider<RefundFacade> coreRefunds) {
-        return new ShopMallPaymentRecovery(
-                collection,
-                refunds.getIfAvailable(),
-                handoffs,
-                payments,
-                coreRefunds.getIfAvailable(),entityPlans.getIfAvailable(),cashRefunds.getIfAvailable());
     }
 }

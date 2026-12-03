@@ -19,7 +19,6 @@ import ai.neargo.shop.spi.notify.WxSubscribePort;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.support.OrderLogisticsFixture;
-import ai.neargo.shop.pay.service.PaymentLedgerService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -65,8 +64,6 @@ class WxSubscribeMoreFlowTest {
     private OutboxEventBus eventBus;
     @Autowired
     private JdbcTemplate jdbc;
-    @Autowired
-    private PaymentLedgerService ledger;
     @Autowired
     private OutboxDispatcher dispatcher;
     @Autowired
@@ -145,7 +142,7 @@ class WxSubscribeMoreFlowTest {
         Person b = aWechatUser("wx-open-wsm-4");
         grant(b.userNo, WxSubscribePort.SCENE_DELIVERY_START);
 
-        String express = OrderLogisticsFixture.seed(jdbc, ledger, true, b.userNo, "EXPRESS");
+        String express = OrderLogisticsFixture.seed(jdbc, true, b.userNo, "EXPRESS");
         jdbc.update("UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?", express);
         String expressEvent = "WSM-EXPRESS-" + express;
         eventBus.publish(expressEvent, new OrderEvents.SubOrderShipped(express, "O-" + express, "LG-MERCHANT", b.userNo,
@@ -154,7 +151,7 @@ class WxSubscribeMoreFlowTest {
         assertEventSent(expressEvent);
         assertThat(sentTo(b.openId)).as("快递发货再发一条微信就是重复").isEmpty();
 
-        String delivery = OrderLogisticsFixture.seed(jdbc, ledger, true, b.userNo, "MERCHANT_DELIVERY");
+        String delivery = OrderLogisticsFixture.seed(jdbc, true, b.userNo, "MERCHANT_DELIVERY");
         jdbc.update("UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?", delivery);
         String deliveryEvent = "WSM-DELIVERY-" + delivery;
         eventBus.publish(deliveryEvent, new OrderEvents.SubOrderShipped(delivery, "O-" + delivery, "LG-MERCHANT", b.userNo,

@@ -35,7 +35,7 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
  * <p>每个具名数据源注册一组 bean：{@code <名>DataSource}、{@code <名>SqlSessionFactory}、
  * {@code <名>TxManager}。每个模块得到三个别名（见 {@link ModuleDataSources}），指向它绑定的那一组；
  * 没绑定就指向主库的 {@code dataSource / sqlSessionFactory / transactionManager}
- * （从支付域分出来的模块例外，指向支付域现有的那一组，见 {@link ModuleDataSources#unboundTarget}）。
+ * （从支付域分出来的两个模块例外：会员营销必须显式绑定，支付商户不登记，见 {@link ModuleDataSources#unboundTarget}）。
  *
  * <p>为什么用别名而不是「没配就再建一个指向主库的池」：同一个库上两个事务管理器会让原本同事务的写
  * 静默变成两个事务，而库是同一个，什么都不会报。别名保证不配时一个字节都不变。
@@ -78,7 +78,14 @@ public class ModuleDataSourceRegistrar implements ImportBeanDefinitionRegistrar,
                         + " 指向的数据源没有定义：请配置 shop.datasources." + bound + ".url");
             }
             boolean own = bound != null && !bound.isBlank();
-            String[] unbound = ModuleDataSources.unboundTarget(module);
+            String[] unbound = own ? null : ModuleDataSources.unboundTarget(module);
+            if (!own && unbound == null) {
+                if (ModuleDataSources.MEMBER_MARKETING.equals(module)) {
+                    throw new IllegalStateException("主应用不连支付库（支付只在独立服务 near-pay），"
+                            + "shop.modules.member-marketing.datasource 必须显式绑定（会员营销库）");
+                }
+                continue;   // 支付商户句柄只有原内嵌支付用；不登记，误用者启动即报找不到 bean
+            }
             registry.registerAlias(own ? ModuleDataSources.dataSource(bound) : unbound[0],
                     ModuleDataSources.dataSource(module));
             registry.registerAlias(own ? ModuleDataSources.sqlSessionFactory(bound) : unbound[1],

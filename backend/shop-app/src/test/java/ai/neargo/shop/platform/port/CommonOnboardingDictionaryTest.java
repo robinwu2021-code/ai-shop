@@ -3,7 +3,6 @@ package ai.neargo.shop.platform.port;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.spi.dict.DictItem;
-import ai.neargo.shop.pay.channel.port.CommonPayChannelBriefs;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -36,12 +35,6 @@ class CommonOnboardingDictionaryTest {
                 (8,'MAIN','PAY_CHANNEL','TEST','Test','{"test_channel":1}',2,'ENABLED','OFFICIAL',0,'TW',null),
                 (9,'MAIN','PAY_PRODUCT','CARD','Card','{"pay_method":"CARD"}',1,'ENABLED','OFFICIAL',0,'TW','TW1')
                 """);
-        var channels = new CommonPayChannelBriefs(ds, new ObjectMapper(), "TW");
-        assertThat(channels.enabled(null)).singleElement().satisfies(c -> {
-            assertThat(c.payChannel()).isEqualTo("TW1");
-            assertThat(c.payMethods()).containsExactly("CARD");
-        });
-        assertThat(channels.enabled("CN")).isEmpty();
         var dict = new CommonOnboardingDictionary(ds, new ObjectMapper());
         var industries = dict.items();
         assertThat(industries).extracting(DictItem::code).containsExactly("B", "A");

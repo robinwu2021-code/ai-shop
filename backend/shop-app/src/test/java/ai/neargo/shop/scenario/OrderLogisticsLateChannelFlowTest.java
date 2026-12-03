@@ -7,7 +7,6 @@ import ai.neargo.shop.logistics.capability.StatusProbe;
 import ai.neargo.shop.logistics.capability.WaybillTokenBinder;
 import ai.neargo.shop.logistics.routing.ChannelRouter;
 import ai.neargo.shop.logistics.wxbind.WxBindExecutor;
-import ai.neargo.shop.pay.service.PaymentLedgerService;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
 import ai.neargo.shop.spi.logistics.TraceResult;
 import ai.neargo.shop.spi.logistics.TraceStatus;
@@ -36,7 +35,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class OrderLogisticsLateChannelFlowTest {
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private PaymentLedgerService ledger;
     @Autowired private OrderShippingService shipping;
     @Autowired private OutboxDispatcher dispatcher;
     @Autowired private ChannelRouter router;
@@ -122,7 +120,7 @@ class OrderLogisticsLateChannelFlowTest {
     }
 
     private String ready(String suffix) {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, true);
+        String sub = OrderLogisticsFixture.seed(jdbc, true);
         ship(sub, suffix);
         drain();
         jdbc.update("UPDATE lgs_waybill SET profile='WX',display_token='LOCAL-TOKEN',wx_status_checked_at=NULL "

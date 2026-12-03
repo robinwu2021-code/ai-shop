@@ -4,14 +4,12 @@ import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.pay.client.PayEntitlementRequests;
 import ai.neargo.shop.payclient.RemoteEntitlementCalls;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import ai.neargo.shop.common.CursorPage;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.spi.entitlement.EntitlementQueryPort;
 
 @Component
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class RemoteEntitlementQueryPort implements EntitlementQueryPort {
     private final PayInternalApi pay;
     public RemoteEntitlementQueryPort(PayInternalApi pay) { this.pay = pay; }

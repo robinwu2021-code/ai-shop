@@ -25,7 +25,7 @@ HOST="${HOST:-soukmind-tx}"
 # 也没有回滚软链。**四样安全绳一样都没有的那条路，不该是常走的那条。**
 #
 #   scripts/deploy-backend.sh            # 主应用（默认，行为与此前逐字一致）
-#   scripts/deploy-backend.sh pay-svc    # 支付域独立进程
+#   （支付域 2026-12-03 起不在本仓库：独立服务 near-pay 在它自己的项目里发）
 #   （电子元器件 elec-svc 2026-09-30 迁到独立项目 ai-hxkey：在那边用 scripts/deploy.sh 发）
 APP="${1:-shop-app}"
 case "$APP" in
@@ -35,18 +35,12 @@ case "$APP" in
         SERVICE="${SERVICE:-ai-shop}"
         HEALTH="${HEALTH:-http://localhost:8081/actuator/health}" ;;
     pay-svc)
-        MVN_MODULE="pay/pay-svc"; JAR_IN_REPO="pay/pay-svc/target/pay-svc-0.1.0-SNAPSHOT.jar"
-        REMOTE_DIR="${REMOTE_DIR:-/data/app/ai-shop/pay-svc}"; LINK_NAME="pay-svc.jar"
-        SERVICE="${SERVICE:-ai-shop-pay}"
-        # pay-svc 没有 actuator（它只暴露 /internal 与 /callback）。
-        # 拿 /internal 的 401 当活口：**401 说明容器起来了、过滤链在**，
-        # 而进程没起是连不上（000）。这两者必须分得开 —— 见 wait_healthy 的注释。
-        HEALTH="${HEALTH:-http://localhost:8083/internal/pay/fee-rules}"
-        HEALTH_OK="${HEALTH_OK:-401}" ;;
+        echo "支付域已移出本仓库（2026-12-03，主应用只调独立服务 near-pay）：pay-svc 在 near-pay 项目里发" >&2
+        exit 2 ;;
     elec-svc)
         echo "elec-svc 已迁到独立项目 ai-hxkey（2026-09-30）：cd ../ai-hxkey && scripts/check-head.sh <sha> && REF=<sha> scripts/deploy.sh" >&2
         exit 2 ;;
-    *) echo "不认识的产物：${APP}（只支持 shop-app / pay-svc）" >&2; exit 2 ;;
+    *) echo "不认识的产物：${APP}（只支持 shop-app）" >&2; exit 2 ;;
 esac
 HEALTH_OK="${HEALTH_OK:-200}"
 LINK="$REMOTE_DIR/$LINK_NAME"

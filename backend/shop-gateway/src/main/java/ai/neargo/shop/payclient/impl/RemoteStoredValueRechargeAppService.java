@@ -11,7 +11,6 @@ import ai.neargo.shop.spi.storedvalue.StoredValuePort.CreditRecharge;
 import ai.neargo.shop.spi.storedvalue.StoredValuePort.ReceiveRecharge;
 import ai.neargo.shop.spi.storedvalue.StoredValuePort.RechargeView;
 import ai.neargo.shop.spi.storedvalue.StoredValuePort.SubmitRecharge;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.pay.client.PayStoredValueRequests;
@@ -26,7 +25,6 @@ import ai.neargo.shop.common.CursorPage;
 import ai.neargo.shop.pay.client.PayStoredValueRequests;
 
 @Service
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class RemoteStoredValueRechargeAppService implements StoredValueRechargeAppService {
     @Autowired
     private StoredValueCustomerBindingPort bindings;

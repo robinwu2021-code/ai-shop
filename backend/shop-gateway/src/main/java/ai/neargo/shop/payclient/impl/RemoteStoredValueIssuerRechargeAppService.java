@@ -11,8 +11,7 @@ import ai.neargo.shop.spi.storedvalue.StoredValuePort.RechargeView;
 import ai.neargo.shop.spi.storedvalue.StoredValueWallets.*;
 import ai.neargo.shop.spi.storedvalue.StoredValueIssuers.StoreOptions;
 import org.springframework.stereotype.Service;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-@Service @ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone")
+@Service
 public class RemoteStoredValueIssuerRechargeAppService implements StoredValueIssuerRechargeAppService {
  private final PayInternalApi service;
  public RemoteStoredValueIssuerRechargeAppService(PayInternalApi service){this.service=service;}

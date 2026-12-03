@@ -4,17 +4,14 @@ import ai.neargo.shop.payclient.StoredValuePlanRechargeAppService;
 import ai.neargo.shop.payclient.RemoteEntitlementCalls;
 import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.pay.client.PayStoredValuePlanRechargeRequests;
-import ai.neargo.shop.pay.storedvalue.service.StoredValuePlanRechargeService;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.storedvalue.StoredValuePlanRecharges.Create;
 import ai.neargo.shop.spi.storedvalue.StoredValuePlanRecharges.Replay;
 import ai.neargo.shop.spi.storedvalue.StoredValuePlanRecharges.ReplayResult;
 import ai.neargo.shop.spi.storedvalue.StoredValuePort.RechargeView;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 @Service
-@ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone")
 public class RemoteStoredValuePlanRechargeAppService implements StoredValuePlanRechargeAppService {
     private final PayInternalApi direct;
     public RemoteStoredValuePlanRechargeAppService(PayInternalApi direct) { this.direct=direct; }

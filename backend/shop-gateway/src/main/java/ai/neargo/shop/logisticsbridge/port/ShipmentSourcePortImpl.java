@@ -23,7 +23,6 @@ import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.pay.service.PaymentLedgerService;
 import ai.neargo.shop.spi.logistics.ShipmentSourcePort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -37,6 +36,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
 import java.util.Objects;
 
 /**
@@ -55,7 +55,10 @@ public class ShipmentSourcePortImpl implements ShipmentSourcePort {
     private final PaymentMapper orders;
     private final OrderItemMapper items;
     private final ShippingUploadMapper uploads;
-    private final PaymentLedgerService ledger;
+    /**
+     * 付款人 openid 在本地支付台账里，只有内嵌支付形态有。standalone 下取不到 —— 微信物流键缺一样就不给（按 SELF），
+     * near-pay 补「已付支付的付款人」查询之前，独立形态的微信物流导入不可用（TDD-主应用只用独立支付服务 §1.1）
+     */
     private final ShipmentMapper shipments;
     private final OrderShippingService shipping;
     private final WxShippingUploadService uploadService;
@@ -65,14 +68,13 @@ public class ShipmentSourcePortImpl implements ShipmentSourcePort {
 
     public ShipmentSourcePortImpl(StoreOrderMapper subOrders, PaymentMapper orders,
                                   OrderItemMapper items, ShippingUploadMapper uploads,
-                                  PaymentLedgerService ledger, ShipmentMapper shipments, OrderShippingService shipping,
+                                  ShipmentMapper shipments, OrderShippingService shipping,
                                   WxShippingUploadService uploadService, ShippingUploadProgress progress,
                                   StatusCasMapper locks, ObjectMapper json) {
         this.subOrders = subOrders;
         this.orders = orders;
         this.items = items;
         this.uploads = uploads;
-        this.ledger = ledger;
         this.shipments = shipments;
         this.shipping = shipping;
         this.uploadService = uploadService;
@@ -169,19 +171,12 @@ public class ShipmentSourcePortImpl implements ShipmentSourcePort {
         return row.getUploadedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
     }
 
+    /**
+     * 微信物流键要付款人 openid，它只在支付域的已付支付里；near-pay 还没有「已付支付的付款人」查询接口，
+     * 拿不到 openid 一律按 SELF 处理（TDD-主应用只用独立支付服务 §1.1）。
+     */
     private WxKey wxKeyOf(String orderNo) {
-        if (orderNo == null) {
-            return null;
-        }
-        OrdOrder o = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
-                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, orderNo).last("limit 1")));
-        String transId = o == null ? null : o.getPayTradeNo();
-        Optional<PaymentLedgerService.PaidPayment> paid = ledger.paidPayment(orderNo);
-        String openid = paid.map(PaymentLedgerService.PaidPayment::payerOpenid).orElse(null);
-        if (blank(transId) || blank(openid)) {
-            return null;   // 线下付款 / APP 单：SELF
-        }
-        return new WxKey(transId, paid.map(PaymentLedgerService.PaidPayment::outTradeNo).orElse(orderNo), openid);
+        return null;
     }
 
     private static boolean blank(String s) {

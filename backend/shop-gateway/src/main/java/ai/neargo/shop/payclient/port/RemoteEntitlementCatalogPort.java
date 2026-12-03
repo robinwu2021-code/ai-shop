@@ -7,12 +7,10 @@ import ai.neargo.shop.pay.client.PayEntitlementRequests.ValidateCatalogReference
 import ai.neargo.shop.spi.entitlement.EntitlementCatalogPort;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import java.util.UUID;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Read-only catalog SPI routes remotely; issuance/use RPCs are separate rollout gates. */
 @Component
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class RemoteEntitlementCatalogPort implements EntitlementCatalogPort {
     private final PayInternalApi pay;
     public RemoteEntitlementCatalogPort(PayInternalApi pay) { this.pay = pay; }

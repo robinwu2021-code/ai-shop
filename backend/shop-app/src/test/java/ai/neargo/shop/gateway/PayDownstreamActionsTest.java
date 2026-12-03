@@ -7,8 +7,6 @@ import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.gateway.core.function.ModuleOwnership;
 import ai.neargo.shop.pay.access.PayAction;
-import ai.neargo.shop.pay.access.policy.CapabilityMatrix;
-import ai.neargo.shop.pay.channel.api.CallerType;
 import ai.neargo.shop.payclient.PayDownstreamActions;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,11 +21,9 @@ import org.junit.jupiter.api.Test;
 @DisplayName("网关 · 功能点到支付动作的映射")
 class PayDownstreamActionsTest {
 
-    private static final Map<Realm, CallerType> CALLER = Map.of(Realm.MERCHANT, CallerType.BIZ,
-            Realm.OPERATOR, CallerType.OPS);
 
     @Test
-    @DisplayName("★★★ 契约：每个码都是这一端登记过的功能点；每个动作在这一端调用方的能力矩阵里允许")
+    @DisplayName("★★★ 契约：每个码都是这一端登记过的功能点（动作是否允许由 near-pay 的能力矩阵判，不在本仓库）")
     void everyEntryIsARealPointAndAnAllowedAction() {
         List<String> problems = new ArrayList<>();
         for (Realm realm : List.of(Realm.MERCHANT, Realm.OPERATOR)) {
@@ -38,12 +34,6 @@ class PayDownstreamActionsTest {
                     problems.add(realm + " " + entry.getKey() + " 不是登记过的功能点");
                 }
                 assertThat(entry.getValue()).as(entry.getKey() + " 至少对应一个动作").isNotEmpty();
-                for (PayAction action : entry.getValue()) {
-                    if (!CapabilityMatrix.allows(CALLER.get(realm), action)) {
-                        problems.add(realm + " " + entry.getKey() + " → " + action + " 不在 "
-                                + CALLER.get(realm) + " 的能力矩阵里");
-                    }
-                }
             }
         }
         assertThat(problems).isEmpty();

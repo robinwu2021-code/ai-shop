@@ -38,7 +38,6 @@ class OpsApiKeyRoutes implements WebMvcConfigurer {
             Map.entry("POST /ops/store/channel/lock", Admission.PLATFORM_MANAGE),
             Map.entry("POST /ops/store/channel/unlock", Admission.PLATFORM_MANAGE),
             Map.entry("GET /ops/logistics/channels", Admission.PLATFORM_READ),
-            Map.entry("GET /ops/settle/pay-channels", Admission.PLATFORM_READ),
             Map.entry("GET /ops/industries", Admission.PLATFORM_READ),
             Map.entry("GET /ops/service-scopes", Admission.PLATFORM_READ),
             Map.entry("POST /ops/industries/{industry}/enabled", Admission.PLATFORM_MANAGE),

@@ -9,7 +9,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.GlobalExceptionHandler;
 import ai.neargo.shop.merchant.plan.EntityPlanPurchaseService;
-import ai.neargo.shop.pay.service.PlatformCashReporting;
 import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,15 +64,11 @@ class OpsPlatformMallControllerTest {
                 .andExpect(jsonPath("$.code").value(10400));
         verifyNoInteractions(access,reports);
     }
-    @Test void invalidOccurrenceWindowNeverResolvesOrScansTheCashProvider() throws Exception {
-        @SuppressWarnings("unchecked") var provider=(ObjectProvider<PlatformCashReporting>)mock(ObjectProvider.class);
-        var real=new PlatformMallReporting(mock(PurchaseOrderQueryPort.class),mock(EntityPlanPurchaseService.class),provider);
+    @Test void cashIsUnavailableWhilePaymentsOnlyLiveInNearPay() throws Exception {
+        var real=new PlatformMallReporting(mock(PurchaseOrderQueryPort.class),mock(EntityPlanPurchaseService.class));
         var actual=MockMvcBuilders.standaloneSetup(new OpsPlatformMallController(access,real)).setControllerAdvice(new GlobalExceptionHandler()).build();
-        for(long[] range:List.of(new long[]{-1,10},new long[]{10,10},new long[]{20,10},new long[]{0,367L*86400000})) {
-            actual.perform(get("/ops/platform-mall/cash").param("fromInclusive",Long.toString(range[0])).param("toExclusive",Long.toString(range[1])))
-                    .andExpect(jsonPath("$.code").value(10400));
-        }
-        verifyNoInteractions(provider);
+        actual.perform(get("/ops/platform-mall/cash").param("fromInclusive","0").param("toExclusive","1000"))
+                .andExpect(jsonPath("$.code").value(ErrorCode.PAY_STANDALONE_UNAVAILABLE.code()));
     }
     @Test void deniedCashCapabilityNeverInvokesReporting() throws Exception {
         when(access.require("commerce:platform:cash:read",null,false)).thenThrow(BizException.of(ErrorCode.FORBIDDEN));

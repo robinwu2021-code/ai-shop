@@ -1,6 +1,5 @@
 package ai.neargo.shop.support;
 
-import ai.neargo.shop.pay.service.PaymentLedgerService;
 import ai.neargo.shop.spi.settle.SettlePort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
@@ -77,11 +76,11 @@ public final class OrderLogisticsFixture {
         push(mvc, number, state, valid, company, callbackId);
     }
 
-    public static String seed(JdbcTemplate jdbc, PaymentLedgerService ledger, boolean paidLedger) {
-        return seed(jdbc, ledger, paidLedger, "LG-BUYER", "EXPRESS");
+    public static String seed(JdbcTemplate jdbc, boolean paidLedger) {
+        return seed(jdbc, paidLedger, "LG-BUYER", "EXPRESS");
     }
 
-    public static String seed(JdbcTemplate jdbc, PaymentLedgerService ledger, boolean paidLedger,
+    public static String seed(JdbcTemplate jdbc, boolean paidLedger,
                               String buyer, String fulfillment) {
         String sub = "LG" + UUID.randomUUID().toString().replace("-", "");
         jdbc.update("INSERT INTO ord_order (order_no,user_no,status,pay_amount,created_at,updated_at) "
@@ -93,12 +92,8 @@ public final class OrderLogisticsFixture {
         jdbc.update("INSERT INTO ord_item (sub_order_no,order_no,goods_no,sku_no,title,qty,created_at,updated_at) "
                 + "VALUES (?,?,'LG-GOODS','LG-SKU','物流商品',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub);
         if (paidLedger) {
-            String out = ledger.open(new SettlePort.PaymentOpen("O-" + sub, buyer, "LG-MERCHANT",
-                    "TEST", 1000L, "物流测试"));
-            ledger.settle(new SettlePort.PaymentSettled(out, "TEST", "TX-" + out, 1000L,
-                    System.currentTimeMillis()));
-            jdbc.update("UPDATE ord_order SET pay_trade_no=? WHERE order_no=?", "TX-" + out, "O-" + sub);
-            ledger.recordPayer(out, "LG-OPENID", "LG-APPID");
+            // 收款在 near-pay：本库只留订单上的渠道交易号；付款人 openid 不在主应用（微信物流键按 SELF）
+            jdbc.update("UPDATE ord_order SET pay_trade_no=? WHERE order_no=?", "TX-" + sub, "O-" + sub);
         }
         return sub;
     }

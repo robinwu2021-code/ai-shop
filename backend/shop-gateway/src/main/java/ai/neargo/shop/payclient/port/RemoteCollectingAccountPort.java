@@ -11,7 +11,6 @@ import java.time.Duration;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Component;
  * <p>主体在支付侧没有支付商户就是不能收款，不回退本地旧表。这是门店列表的内部计算，不记「查看支付资料」的操作审计。
  */
 @Component
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class RemoteCollectingAccountPort implements CollectingAccountPort {
 
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);

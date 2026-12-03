@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
  * 网关代理的对象登记表（TDD-网关层与统一权限 §2.22；开发计划 §2.6b 任务 16）。
  *
  * <p><b>默认值取自现有开关</b>，现有部署一个环境变量都不用改：商城认 {@code commerce.enabled}（代码里真正装配商城的键），
- * 餐饮、服务业认 {@code shop.food|beauty.enabled} 与 {@code .deployment}，支付认 {@code shop.pay.deployment}，库存认
+ * 餐饮、服务业认 {@code shop.food|beauty.enabled} 与 {@code .deployment}，支付固定是独立服务 near-pay，库存认
  * {@code shop.inventory.enabled}。显式配了 {@code shop.gateway.integrations.<名>.*} 的项覆盖默认值；新对象可以只靠配置加进来。
  *
  * <p>启动时做五条校验（任何一条不过就启动失败，并指明是哪个对象）：取值认得；同一前缀只分给一个对象；前缀落在该端之下；
@@ -95,7 +95,7 @@ public class IntegrationRegistry {
                 List.of(), Duration.ofSeconds(5)));
         out.put("beauty", of(flag(env, "shop.beauty.enabled"), mode(env, "shop.beauty.deployment"), "BEAUTY",
                 Map.of("mp", List.of("/mp/x/beauty"), "biz", List.of("/biz/x/beauty")), List.of(), Duration.ofSeconds(5)));
-        out.put("pay", of(true, mode(env, "shop.pay.deployment"), "PAY",
+        out.put("pay", of(true, "standalone", "PAY",
                 Map.of("biz", List.of("/biz/payment", "/biz/pay"), "ops", List.of("/ops/payments", "/ops/pay", "/pay-ops")),
                 List.of("mch:pay:", "pay:"), Duration.ofSeconds(5)));
         // 内嵌或远程都开（TDD-进销存独立服务与多业态 §2.24）：远程形态仍由本进程的控制器接住再转发给服务，不是网关直接代理

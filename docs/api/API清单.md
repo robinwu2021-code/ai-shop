@@ -8,13 +8,13 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1280 个接口**：后端已实现 1044（82%）· 前端在调 1100
+**合计 1280 个接口**：后端已实现 930（73%）· 前端在调 1100
 
 ---
 
 ## C 端 `/mp/**` · c-app（消费者）
 
-共 **139** 个接口 ｜ 后端已实现 **137**（99%）｜ 前端在调 **139**
+共 **139** 个接口 ｜ 后端已实现 **134**（96%）｜ 前端在调 **139**
 
 ### after-sale（5）
 
@@ -205,7 +205,7 @@
 | POST | `/mp/order/{orderNo}/pay` | 支付 | — | `PayInit` | 🔒 | ✅ | ✅ |
 | GET | `/mp/order/{orderNo}/pay-method` | 可用支付方式 | — | `PayMethodList` | 🔒 | ✅ | ✅ |
 | GET | `/mp/order/{orderNo}/pay-result` | 支付结果 | — | `Order` | 🔒 | ✅ | ✅ |
-| GET | `/mp/order/{orderNo}/points-earning` | 订单赠送积分进度 | — | `数组` | 🔒 | ✅ | ✅ |
+| GET | `/mp/order/{orderNo}/points-earning` | 订单赠送积分进度 | — | `数组` | 🔒 | ⬜ | ✅ |
 | GET | `/mp/order/{orderNo}/points-state` | 本人订单积分接线阶段 | — | `PointsOrderState` | 🔒 | ✅ | ✅ |
 | POST | `/mp/order/{orderNo}/reorder` | 一键再来一单 | — | `ReorderResult` | 🔒 | ✅ | ✅ |
 | GET | `/mp/order/{orderNo}/trace` | 物流页（查看物流） | — | `ShipmentTrace` | 🔒 | ✅ | ✅ |
@@ -229,8 +229,8 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/mp/points/accounts` | 本人按类型积分账户 | — | `数组` | 🔒 | ✅ | ✅ |
-| GET | `/mp/points/entries` | 本人按类型积分流水 | — | `BuyerPointsEntryPage` | 🔒 | ✅ | ✅ |
+| GET | `/mp/points/accounts` | 本人按类型积分账户 | — | `数组` | 🔒 | ⬜ | ✅ |
+| GET | `/mp/points/entries` | 本人按类型积分流水 | — | `BuyerPointsEntryPage` | 🔒 | ⬜ | ✅ |
 
 ### push-token（2）
 
@@ -332,7 +332,7 @@
 
 ## B 端 `/biz/**` · b-app（商家）
 
-共 **509** 个接口 ｜ 后端已实现 **418**（82%）｜ 前端在调 **507**
+共 **509** 个接口 ｜ 后端已实现 **395**（78%）｜ 前端在调 **507**
 
 ### activities（4）
 
@@ -849,7 +849,7 @@
 | GET | `/biz/order/{orderNo}/fulfillment-options` | 配送方式切换资格 | — | `MerchantFulfillmentOptions` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/order/{orderNo}/inventory-trace` | 订单库存追溯 | — | `MerchantInventoryTrace` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/order/{orderNo}/logistics-updates` | 物流更新记录 | — | `数组` | 🔒 | ⬜ | ✅ |
-| GET | `/biz/order/{orderNo}/points-earning` | 订单赠送积分进度 | — | `数组` | 🔒 | ✅ | ✅ |
+| GET | `/biz/order/{orderNo}/points-earning` | 订单赠送积分进度 | — | `数组` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/order/{orderNo}/prepare` | 开始备货 | — | `Order` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/order/{orderNo}/ship` | 快递发货 | `ShipReq` | `Order` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/order/{orderNo}/ship/precheck` | 运单预检 | — | `ShipPrecheck` | 🔒 | ⬜ | ✅ |
@@ -942,18 +942,18 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/biz/points/store-account` | 当前门店积分账本 | — | `StorePointAccount` | 🔒 | ✅ | ✅ |
-| GET | `/biz/points/store-agreement` | 当前门店有效积分签约 | — | `StorePointAgreement` | 🔒 | ✅ | ✅ |
-| POST | `/biz/points/store-agreement/sign` | 主体属主签署当前门店积分协议 | `StorePointSignRequest` | `StorePointAgreement` | 🔒 | ✅ | ✅ |
-| POST | `/biz/points/store-agreement/terminate` | 主体属主终止当前门店积分协议 | `StorePointsTypeQuery` | — | 🔒 | ✅ | ✅ |
-| GET | `/biz/points/store-entries` | 当前门店积分流水 | — | `StorePointEntryPage` | 🔒 | ✅ | ✅ |
-| GET | `/biz/points/store-statement` | 当前门店指定积分账单 | — | `StorePointStatement` | 🔒 | ✅ | ✅ |
-| POST | `/biz/points/store-statement-confirm` | 确认当前门店指定修订积分账单 | `StorePointStatementChange` | `StorePointStatementReceipt` | 🔒 | ✅ | ✅ |
-| POST | `/biz/points/store-statement-dispute` | 对当前门店积分账单提出异议 | `StorePointStatementChange` | `StorePointStatementReceipt` | 🔒 | ✅ | ✅ |
-| GET | `/biz/points/store-statement-lines` | 当前门店指定修订积分账单明细 | — | `StorePointStatementLinePage` | 🔒 | ✅ | ✅ |
-| GET | `/biz/points/store-statements` | 当前门店积分账单 | — | `StorePointStatementPage` | 🔒 | ✅ | ✅ |
-| GET | `/biz/points/store-terms` | 当前积分签约条款 | — | `StorePointTerms` | 🔒 | ✅ | ✅ |
-| GET | `/biz/points/store-types` | 当前门店可见的积分类型 | — | `数组` | 🔒 | ✅ | ✅ |
+| GET | `/biz/points/store-account` | 当前门店积分账本 | — | `StorePointAccount` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/points/store-agreement` | 当前门店有效积分签约 | — | `StorePointAgreement` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/points/store-agreement/sign` | 主体属主签署当前门店积分协议 | `StorePointSignRequest` | `StorePointAgreement` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/points/store-agreement/terminate` | 主体属主终止当前门店积分协议 | `StorePointsTypeQuery` | — | 🔒 | ⬜ | ✅ |
+| GET | `/biz/points/store-entries` | 当前门店积分流水 | — | `StorePointEntryPage` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/points/store-statement` | 当前门店指定积分账单 | — | `StorePointStatement` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/points/store-statement-confirm` | 确认当前门店指定修订积分账单 | `StorePointStatementChange` | `StorePointStatementReceipt` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/points/store-statement-dispute` | 对当前门店积分账单提出异议 | `StorePointStatementChange` | `StorePointStatementReceipt` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/points/store-statement-lines` | 当前门店指定修订积分账单明细 | — | `StorePointStatementLinePage` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/points/store-statements` | 当前门店积分账单 | — | `StorePointStatementPage` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/points/store-terms` | 当前积分签约条款 | — | `StorePointTerms` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/points/store-types` | 当前门店可见的积分类型 | — | `数组` | 🔒 | ⬜ | ✅ |
 
 ### push-token（2）
 
@@ -1020,16 +1020,16 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/biz/settle/batch` | 我的账期批次 | — | `数组` | 🔒 | ✅ | ✅ |
-| GET | `/biz/settle/bills` | 结算单列表 | — | `数组` | 🔒 | ✅ | ✅ |
-| GET | `/biz/settle/daily-flow` | 每日流水 | — | `DailyFlowPage` | 🔒 | ✅ | ✅ |
-| GET | `/biz/settle/income` | 收入按状态汇总 | — | `IncomeSummary` | 🔒 | ✅ | ✅ |
-| GET | `/biz/settle/invoice-pending` | 待开票摘要 | — | `PendingInvoice` | 🔒 | ✅ | ✅ |
-| GET | `/biz/settle/invoice-title` | 平台开票信息 | — | `PlatformInvoiceTitle` | 🔒 | ✅ | ✅ |
-| GET | `/biz/settle/invoices` | 我提交的票 | — | `数组` | 🔒 | ✅ | ✅ |
-| POST | `/biz/settle/invoices` | 提交进项票 | — | `PurchaseInvoice` | 🔒 | ✅ | ✅ |
-| GET | `/biz/settle/rate-card` | 费率卡 | — | `RateCard` | 🔒 | ✅ | ✅ |
-| GET | `/biz/settle/statement` | 对账单 | — | `Statement` | 🔒 | ✅ | ✅ |
+| GET | `/biz/settle/batch` | 我的账期批次 | — | `数组` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/settle/bills` | 结算单列表 | — | `数组` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/settle/daily-flow` | 每日流水 | — | `DailyFlowPage` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/settle/income` | 收入按状态汇总 | — | `IncomeSummary` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/settle/invoice-pending` | 待开票摘要 | — | `PendingInvoice` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/settle/invoice-title` | 平台开票信息 | — | `PlatformInvoiceTitle` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/settle/invoices` | 我提交的票 | — | `数组` | 🔒 | ⬜ | ✅ |
+| POST | `/biz/settle/invoices` | 提交进项票 | — | `PurchaseInvoice` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/settle/rate-card` | 费率卡 | — | `RateCard` | 🔒 | ⬜ | ✅ |
+| GET | `/biz/settle/statement` | 对账单 | — | `Statement` | 🔒 | ⬜ | ✅ |
 
 ### sku-identity（4）
 
@@ -1240,7 +1240,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **632** 个接口 ｜ 后端已实现 **489**（77%）｜ 前端在调 **454**
+共 **632** 个接口 ｜ 后端已实现 **401**（63%）｜ 前端在调 **454**
 
 ### aftersale（5）
 
@@ -1406,48 +1406,48 @@
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/ops/debts/{entityNo}` | 某商家的欠款余额与流水 */ | — | `MerchantDebt` | — | ✅ | ✅ |
 | POST | `/ops/debts/{entityNo}/deposit-offset` | 这个动作不是自然幂等的：它算 min(欠款, 请求额, 保证金可用)， 点第二次时三个数都变小了，于是会接着扣，而每次单看都「算得对」 | — | `MerchantDebt` | — | ✅ | ✅ |
-| GET | `/ops/finance/invoice-title` | 平台开票抬头 | — | `InvoiceTitle` | — | ✅ | ✅ |
-| POST | `/ops/finance/invoice-title` | 公司全称与税号必填 —— 缺了供应商开不出票，存下去只会让人以为已经配好了 | — | `InvoiceTitle` | — | ✅ | ✅ |
+| GET | `/ops/finance/invoice-title` | 平台开票抬头 | — | `InvoiceTitle` | — | ⬜ | ✅ |
+| POST | `/ops/finance/invoice-title` | 公司全称与税号必填 —— 缺了供应商开不出票，存下去只会让人以为已经配好了 | — | `InvoiceTitle` | — | ⬜ | ✅ |
 | GET | `/ops/finance/invoices` | listInvoiceRequests | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/finance/invoices/{invoiceNo}/issue` | 开票 | — | `InvoiceRequest` | — | ✅ | ✅ |
 | POST | `/ops/finance/invoices/{invoiceNo}/reject` | rejectInvoice | — | `InvoiceRequest` | — | ✅ | ✅ |
-| GET | `/ops/finance/tax-rule` | getTaxRule | — | `TaxRule` | — | ✅ | ✅ |
-| PUT | `/ops/finance/tax-rule` | 个税代扣规则 | — | `TaxRule` | — | ✅ | ✅ |
+| GET | `/ops/finance/tax-rule` | getTaxRule | — | `TaxRule` | — | ⬜ | ✅ |
+| PUT | `/ops/finance/tax-rule` | 个税代扣规则 | — | `TaxRule` | — | ⬜ | ✅ |
 | GET | `/ops/invoice-requests` | listBuyerInvoiceRequests | — | `数组` | — | ✅ | ⬜ |
 | POST | `/ops/invoice-requests/{requestNo}/issued` | markBuyerInvoiceIssued | — | `BuyerInvoiceRequest` | — | ✅ | ⬜ |
 | POST | `/ops/invoice-requests/{requestNo}/reject` | rejectBuyerInvoiceRequest | — | `BuyerInvoiceRequest` | — | ✅ | ⬜ |
-| GET | `/ops/payables` | listPayables | — | `数组` | — | ✅ | ⬜ |
-| POST | `/ops/payables/{settleNo}/confirm` | 确认对账：双方认了这个数 | — | `Settlement` | — | ✅ | ⬜ |
-| POST | `/ops/payables/{settleNo}/no-invoice` | 标记无票供应商：**不进发票流程，但要在应付列表上标出来** —— 让财务付款前就看见 */ | — | `Settlement` | — | ✅ | ⬜ |
-| POST | `/ops/payables/{settleNo}/paid` | 登记已付款 | — | `Settlement` | — | ✅ | ⬜ |
-| POST | `/ops/payables/bank-flows/import` | 导入银行流水（TDD §10） | — | `BankFlowImportResult` | — | ✅ | ⬜ |
-| GET | `/ops/payables/payout-list` | 付款清单（P2） | — | `PayoutList` | — | ✅ | ⬜ |
+| GET | `/ops/payables` | listPayables | — | `数组` | — | ⬜ | ⬜ |
+| POST | `/ops/payables/{settleNo}/confirm` | 确认对账：双方认了这个数 | — | `Settlement` | — | ⬜ | ⬜ |
+| POST | `/ops/payables/{settleNo}/no-invoice` | 标记无票供应商：**不进发票流程，但要在应付列表上标出来** —— 让财务付款前就看见 */ | — | `Settlement` | — | ⬜ | ⬜ |
+| POST | `/ops/payables/{settleNo}/paid` | 登记已付款 | — | `Settlement` | — | ⬜ | ⬜ |
+| POST | `/ops/payables/bank-flows/import` | 导入银行流水（TDD §10） | — | `BankFlowImportResult` | — | ⬜ | ⬜ |
+| GET | `/ops/payables/payout-list` | 付款清单（P2） | — | `PayoutList` | — | ⬜ | ⬜ |
 | GET | `/ops/payout-accounts` | listPayoutAccounts | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/payout-accounts/{accountNo}/audit` | 审核 | — | `PayoutAccount` | — | ✅ | ⬜ |
-| GET | `/ops/payouts` | listPayouts | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/payouts/{payoutNo}/fail` | 打款失败或退回 | — | `Payout` | — | ✅ | ✅ |
-| POST | `/ops/payouts/{payoutNo}/paid` | 登记凭证 | — | `Payout` | — | ✅ | ✅ |
-| GET | `/ops/points/account` | pointsAccount | — | `PointsAccountView` | — | ✅ | ✅ |
-| POST | `/ops/points/account-freeze` | freezePointsAccount | — | `PointsOperation` | — | ✅ | ✅ |
-| GET | `/ops/points/accounts` | pointsAccounts | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/points/adjustment-review` | reviewPointsAdjustment | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/points/adjustments` | pointsAdjustments | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/points/adjustments` | submitPointsAdjustment | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/points/agreements` | pointsAgreements | — | `PointsAgreementPage` | — | ✅ | ✅ |
-| GET | `/ops/points/earning-context` | pointsEarningContext | — | `EarningContext` | — | ✅ | ✅ |
-| POST | `/ops/points/earning-preview` | previewPointsEarning | — | `EarningCalculation` | — | ✅ | ✅ |
-| GET | `/ops/points/earning-rule-history` | pointsEarningHistory | — | `数组` | — | ✅ | ✅ |
-| GET | `/ops/points/earning-rules` | pointsEarningRules | — | `EarningRulePage` | — | ✅ | ✅ |
-| POST | `/ops/points/earning-rules` | changePointsEarningRule | — | `EarningRule` | — | ✅ | ✅ |
-| GET | `/ops/points/entries` | pointsEntries | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/points/event-retry` | retryPointsEvent | — | `PointsOperation` | — | ✅ | ✅ |
-| GET | `/ops/points/events` | pointsEvents | — | `PointsEventPage` | — | ✅ | ✅ |
-| GET | `/ops/points/fallback-rule` | pointsFallback | — | `PointsFallback` | — | ✅ | ✅ |
-| POST | `/ops/points/fallback-rule` | savePointsFallback | — | `PointsChangeResult` | — | ✅ | ✅ |
-| GET | `/ops/points/flows` | pointsFlows | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/points/funds` | pointsFunds | — | `PointsFundsView` | — | ✅ | ✅ |
-| POST | `/ops/points/funds-recovery` | recoverPointsFunds | — | `PointsRecoveryExecution` | — | ✅ | ✅ |
-| GET | `/ops/points/order-earning` | pointsOrderEarning | — | `OrderEarningInspection` | — | ✅ | ✅ |
+| GET | `/ops/payouts` | listPayouts | — | `数组` | — | ⬜ | ✅ |
+| POST | `/ops/payouts/{payoutNo}/fail` | 打款失败或退回 | — | `Payout` | — | ⬜ | ✅ |
+| POST | `/ops/payouts/{payoutNo}/paid` | 登记凭证 | — | `Payout` | — | ⬜ | ✅ |
+| GET | `/ops/points/account` | pointsAccount | — | `PointsAccountView` | — | ⬜ | ✅ |
+| POST | `/ops/points/account-freeze` | freezePointsAccount | — | `PointsOperation` | — | ⬜ | ✅ |
+| GET | `/ops/points/accounts` | pointsAccounts | — | `object` | — | ⬜ | ✅ |
+| POST | `/ops/points/adjustment-review` | reviewPointsAdjustment | — | `object` | — | ⬜ | ✅ |
+| GET | `/ops/points/adjustments` | pointsAdjustments | — | `object` | — | ⬜ | ✅ |
+| POST | `/ops/points/adjustments` | submitPointsAdjustment | — | `object` | — | ⬜ | ✅ |
+| GET | `/ops/points/agreements` | pointsAgreements | — | `PointsAgreementPage` | — | ⬜ | ✅ |
+| GET | `/ops/points/earning-context` | pointsEarningContext | — | `EarningContext` | — | ⬜ | ✅ |
+| POST | `/ops/points/earning-preview` | previewPointsEarning | — | `EarningCalculation` | — | ⬜ | ✅ |
+| GET | `/ops/points/earning-rule-history` | pointsEarningHistory | — | `数组` | — | ⬜ | ✅ |
+| GET | `/ops/points/earning-rules` | pointsEarningRules | — | `EarningRulePage` | — | ⬜ | ✅ |
+| POST | `/ops/points/earning-rules` | changePointsEarningRule | — | `EarningRule` | — | ⬜ | ✅ |
+| GET | `/ops/points/entries` | pointsEntries | — | `object` | — | ⬜ | ✅ |
+| POST | `/ops/points/event-retry` | retryPointsEvent | — | `PointsOperation` | — | ⬜ | ✅ |
+| GET | `/ops/points/events` | pointsEvents | — | `PointsEventPage` | — | ⬜ | ✅ |
+| GET | `/ops/points/fallback-rule` | pointsFallback | — | `PointsFallback` | — | ⬜ | ✅ |
+| POST | `/ops/points/fallback-rule` | savePointsFallback | — | `PointsChangeResult` | — | ⬜ | ✅ |
+| GET | `/ops/points/flows` | pointsFlows | — | `object` | — | ⬜ | ✅ |
+| GET | `/ops/points/funds` | pointsFunds | — | `PointsFundsView` | — | ⬜ | ✅ |
+| POST | `/ops/points/funds-recovery` | recoverPointsFunds | — | `PointsRecoveryExecution` | — | ⬜ | ✅ |
+| GET | `/ops/points/order-earning` | pointsOrderEarning | — | `OrderEarningInspection` | — | ⬜ | ✅ |
 | GET | `/ops/points/order-integration` | orderPointsIntegration | — | `OrderPointsIntegrationPolicy` | — | ✅ | ✅ |
 | POST | `/ops/points/order-integration` | 版本化接线变更，操作人和审计时间由服务端取得 | — | `OrderPointsIntegrationPolicy` | — | ✅ | ✅ |
 | GET | `/ops/points/order-integration/inspection` | inspectOrderPoints | — | `OrderPointsInspection` | — | ✅ | ✅ |
@@ -1455,58 +1455,58 @@
 | POST | `/ops/points/order-integration/refunds/{afterSaleNo}/close` | closeOrderPointsRefund | — | `OrderPointsRefundActionResult` | — | ✅ | ⬜ |
 | POST | `/ops/points/order-integration/refunds/{afterSaleNo}/retry` | retryOrderPointsRefund | — | `OrderPointsRefundActionResult` | — | ✅ | ⬜ |
 | GET | `/ops/points/order-integration/refunds/manual` | manualOrderPointsRefunds | — | `OrderPointsManualRefundPage` | — | ✅ | ✅ |
-| GET | `/ops/points/overview` | 积分资金总览 | — | `PointsOverview` | — | ✅ | ✅ |
-| POST | `/ops/points/plan-cancel` | cancelPointsPeriod | — | `PointsOperation` | — | ✅ | ✅ |
-| POST | `/ops/points/plan-generate` | generatePointsPeriods | — | `PointsOperation` | — | ✅ | ✅ |
-| POST | `/ops/points/plan-receipt` | declarePointsReceipt | — | `PointsOperation` | — | ✅ | ✅ |
-| GET | `/ops/points/plans` | pointsPlans | — | `PointsPlanPage` | — | ✅ | ✅ |
-| POST | `/ops/points/plans` | savePointsPlan | — | `PointsOperation` | — | ✅ | ✅ |
-| GET | `/ops/points/position` | pointsPosition | — | `PointsPositionView` | — | ✅ | ✅ |
-| POST | `/ops/points/receivable-recovery` | preparePointsReceivable | — | `PointsOperation` | — | ✅ | ✅ |
-| GET | `/ops/points/receivables` | 门店应收分页 | — | `PointsReceivablePage` | — | ✅ | ✅ |
-| POST | `/ops/points/reconcile` | reconcilePoints | — | `PointsOperation` | — | ✅ | ✅ |
-| GET | `/ops/points/reconciliation` | pointsReconciliation | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/points/refund` | pointsRefund | — | `PointsRefundView` | — | ✅ | ✅ |
-| POST | `/ops/points/refund-revise` | revisePointsRefund | — | `PointsOperation` | — | ✅ | ✅ |
-| POST | `/ops/points/request-review` | reviewPointsRequest | — | `PointsOperation` | — | ✅ | ✅ |
-| GET | `/ops/points/requests` | pointsRequests | — | `PointsRequestPage` | — | ✅ | ✅ |
-| POST | `/ops/points/requests` | submitPointsRequest | — | `PointsOperation` | — | ✅ | ✅ |
-| POST | `/ops/points/statement-change` | changePointsStatement | — | `PointsOperation` | — | ✅ | ✅ |
-| POST | `/ops/points/statement-draft` | draftPointsStatements | — | `PointsOperation` | — | ✅ | ✅ |
-| GET | `/ops/points/statements` | pointsStatements | — | `PointsStatementPage` | — | ✅ | ✅ |
-| GET | `/ops/points/stats` | pointsStats | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/points/stats-period` | pointsPeriodStats | — | `PointsStatsPeriod` | — | ✅ | ✅ |
-| POST | `/ops/points/stats-rebuild` | rebuildPointsStats | — | `PointsOperation` | — | ✅ | ✅ |
-| GET | `/ops/points/switches` | pointsSwitches | — | `PointsSwitchPage` | — | ✅ | ✅ |
-| POST | `/ops/points/switches` | changePointsSwitch | — | `PointsChangeResult` | — | ✅ | ✅ |
-| GET | `/ops/points/terms` | pointsTerms | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/points/terms` | publishPointsTerms | — | `PointsChangeResult` | — | ✅ | ✅ |
-| GET | `/ops/points/transactions` | pointsTransactions | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/points/transactions/{voucherNo}` | pointsTransaction | — | `object` | — | ✅ | ⬜ |
-| POST | `/ops/points/type-name` | renamePointsType | — | `PointsChangeResult` | — | ✅ | ✅ |
-| POST | `/ops/points/type-state` | transitionPointsType | — | `PointsChangeResult` | — | ✅ | ✅ |
-| GET | `/ops/points/types` | pointsTypes | — | `数组` | — | ✅ | ⬜ |
-| POST | `/ops/points/types` | createPointsType | — | `PointsChangeResult` | — | ✅ | ✅ |
-| GET | `/ops/points/vouchers` | pointsVouchers | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/points/withdrawal-execute` | executePointsWithdrawal | — | `PointsExecution` | — | ✅ | ✅ |
-| GET | `/ops/purchase-invoices` | listPurchaseInvoices | — | `数组` | — | ✅ | ⬜ |
-| POST | `/ops/purchase-invoices/{invoiceNo}/reject` | rejectPurchaseInvoice | — | `PurchaseInvoice` | — | ✅ | ⬜ |
-| POST | `/ops/purchase-invoices/{invoiceNo}/verify` | verifyPurchaseInvoice | — | `PurchaseInvoice` | — | ✅ | ⬜ |
-| GET | `/ops/refund-split-backs` | 待回退分账的售后单（P-12.1.5 / E4）：售后裁决打的 `refundSplitPending` 标记 | — | `数组` | — | ✅ | ✅ |
+| GET | `/ops/points/overview` | 积分资金总览 | — | `PointsOverview` | — | ⬜ | ✅ |
+| POST | `/ops/points/plan-cancel` | cancelPointsPeriod | — | `PointsOperation` | — | ⬜ | ✅ |
+| POST | `/ops/points/plan-generate` | generatePointsPeriods | — | `PointsOperation` | — | ⬜ | ✅ |
+| POST | `/ops/points/plan-receipt` | declarePointsReceipt | — | `PointsOperation` | — | ⬜ | ✅ |
+| GET | `/ops/points/plans` | pointsPlans | — | `PointsPlanPage` | — | ⬜ | ✅ |
+| POST | `/ops/points/plans` | savePointsPlan | — | `PointsOperation` | — | ⬜ | ✅ |
+| GET | `/ops/points/position` | pointsPosition | — | `PointsPositionView` | — | ⬜ | ✅ |
+| POST | `/ops/points/receivable-recovery` | preparePointsReceivable | — | `PointsOperation` | — | ⬜ | ✅ |
+| GET | `/ops/points/receivables` | 门店应收分页 | — | `PointsReceivablePage` | — | ⬜ | ✅ |
+| POST | `/ops/points/reconcile` | reconcilePoints | — | `PointsOperation` | — | ⬜ | ✅ |
+| GET | `/ops/points/reconciliation` | pointsReconciliation | — | `object` | — | ⬜ | ✅ |
+| GET | `/ops/points/refund` | pointsRefund | — | `PointsRefundView` | — | ⬜ | ✅ |
+| POST | `/ops/points/refund-revise` | revisePointsRefund | — | `PointsOperation` | — | ⬜ | ✅ |
+| POST | `/ops/points/request-review` | reviewPointsRequest | — | `PointsOperation` | — | ⬜ | ✅ |
+| GET | `/ops/points/requests` | pointsRequests | — | `PointsRequestPage` | — | ⬜ | ✅ |
+| POST | `/ops/points/requests` | submitPointsRequest | — | `PointsOperation` | — | ⬜ | ✅ |
+| POST | `/ops/points/statement-change` | changePointsStatement | — | `PointsOperation` | — | ⬜ | ✅ |
+| POST | `/ops/points/statement-draft` | draftPointsStatements | — | `PointsOperation` | — | ⬜ | ✅ |
+| GET | `/ops/points/statements` | pointsStatements | — | `PointsStatementPage` | — | ⬜ | ✅ |
+| GET | `/ops/points/stats` | pointsStats | — | `object` | — | ⬜ | ✅ |
+| GET | `/ops/points/stats-period` | pointsPeriodStats | — | `PointsStatsPeriod` | — | ⬜ | ✅ |
+| POST | `/ops/points/stats-rebuild` | rebuildPointsStats | — | `PointsOperation` | — | ⬜ | ✅ |
+| GET | `/ops/points/switches` | pointsSwitches | — | `PointsSwitchPage` | — | ⬜ | ✅ |
+| POST | `/ops/points/switches` | changePointsSwitch | — | `PointsChangeResult` | — | ⬜ | ✅ |
+| GET | `/ops/points/terms` | pointsTerms | — | `object` | — | ⬜ | ✅ |
+| POST | `/ops/points/terms` | publishPointsTerms | — | `PointsChangeResult` | — | ⬜ | ✅ |
+| GET | `/ops/points/transactions` | pointsTransactions | — | `object` | — | ⬜ | ✅ |
+| GET | `/ops/points/transactions/{voucherNo}` | pointsTransaction | — | `object` | — | ⬜ | ⬜ |
+| POST | `/ops/points/type-name` | renamePointsType | — | `PointsChangeResult` | — | ⬜ | ✅ |
+| POST | `/ops/points/type-state` | transitionPointsType | — | `PointsChangeResult` | — | ⬜ | ✅ |
+| GET | `/ops/points/types` | pointsTypes | — | `数组` | — | ⬜ | ⬜ |
+| POST | `/ops/points/types` | createPointsType | — | `PointsChangeResult` | — | ⬜ | ✅ |
+| GET | `/ops/points/vouchers` | pointsVouchers | — | `object` | — | ⬜ | ✅ |
+| POST | `/ops/points/withdrawal-execute` | executePointsWithdrawal | — | `PointsExecution` | — | ⬜ | ✅ |
+| GET | `/ops/purchase-invoices` | listPurchaseInvoices | — | `数组` | — | ⬜ | ⬜ |
+| POST | `/ops/purchase-invoices/{invoiceNo}/reject` | rejectPurchaseInvoice | — | `PurchaseInvoice` | — | ⬜ | ⬜ |
+| POST | `/ops/purchase-invoices/{invoiceNo}/verify` | verifyPurchaseInvoice | — | `PurchaseInvoice` | — | ⬜ | ⬜ |
+| GET | `/ops/refund-split-backs` | 待回退分账的售后单（P-12.1.5 / E4）：售后裁决打的 `refundSplitPending` 标记 | — | `数组` | — | ⬜ | ✅ |
 | POST | `/ops/refund-split-backs/{asNo}/execute` | 执行退款回退分账，**执行后清除该售后单的标记**，否则队列永远消不掉 | — | `AfterSale` | — | ⬜ | ✅ |
-| GET | `/ops/settle-batches` | 账期批次列表 | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/settle-batches/{batchNo}/approve` | 人工放行一批 | — | `SettleBatch` | — | ✅ | ✅ |
-| POST | `/ops/settle-batches/{batchNo}/hold` | 继续挂起 | — | `SettleBatch` | — | ✅ | ✅ |
-| POST | `/ops/settle-batches/{batchNo}/release` | **放款**（V391）：RECONCILED → RELEASED，按收款号生成放款记录 | — | `数组` | — | ✅ | ✅ |
-| GET | `/ops/settle-stats` | listSettleStats | — | `数组` | — | ✅ | ⬜ |
+| GET | `/ops/settle-batches` | 账期批次列表 | — | `数组` | — | ⬜ | ✅ |
+| POST | `/ops/settle-batches/{batchNo}/approve` | 人工放行一批 | — | `SettleBatch` | — | ⬜ | ✅ |
+| POST | `/ops/settle-batches/{batchNo}/hold` | 继续挂起 | — | `SettleBatch` | — | ⬜ | ✅ |
+| POST | `/ops/settle-batches/{batchNo}/release` | **放款**（V391）：RECONCILED → RELEASED，按收款号生成放款记录 | — | `数组` | — | ⬜ | ✅ |
+| GET | `/ops/settle-stats` | listSettleStats | — | `数组` | — | ⬜ | ⬜ |
 | GET | `/ops/settle/fee-rules` | 全部费率版本，含历史 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/settle/fee-rules` | 新增一个费率版本 | — | `FeeRuleVersion` | — | ✅ | ✅ |
 | GET | `/ops/settle/fee-rules/effective` | 某时刻实际生效的四格费率 | — | `EffectiveFeeRates` | — | ✅ | ✅ |
-| GET | `/ops/settle/pay-channels` | 支付通道设置 + 每个通道的费率版本 | — | `数组` | — | ✅ | ✅ |
-| PUT | `/ops/settle/pay-channels/{channel}` | 改通道的开关与结算属性 | — | `PayChannelSetting` | — | ✅ | ✅ |
-| POST | `/ops/settle/pay-channels/{channel}/rates` | 加一版通道费率 | — | `PayChannelRateVersion` | — | ✅ | ✅ |
-| GET | `/ops/settlements` | listSettlements | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/split-records` | listSplitRecords | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/settle/pay-channels` | 支付通道设置 + 每个通道的费率版本 | — | `数组` | — | ⬜ | ✅ |
+| PUT | `/ops/settle/pay-channels/{channel}` | 改通道的开关与结算属性 | — | `PayChannelSetting` | — | ⬜ | ✅ |
+| POST | `/ops/settle/pay-channels/{channel}/rates` | 加一版通道费率 | — | `PayChannelRateVersion` | — | ⬜ | ✅ |
+| GET | `/ops/settlements` | listSettlements | — | `object` | — | ⬜ | ✅ |
+| GET | `/ops/split-records` | listSplitRecords | — | `object` | — | ⬜ | ✅ |
 
 ### fulfillment（18）
 
@@ -1812,14 +1812,14 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/ops/channel-messages` | 渠道报文查询（O1） | — | `ChannelMessagePage` | — | ✅ | ✅ |
+| GET | `/ops/channel-messages` | 渠道报文查询（O1） | — | `ChannelMessagePage` | — | ⬜ | ✅ |
 | GET | `/ops/payments/close-rule` | getCloseRule | — | `CloseRule` | — | ✅ | ✅ |
 | PUT | `/ops/payments/close-rule` | 关单策略（P-4.2.3） | — | `CloseRule` | — | ✅ | ✅ |
-| GET | `/ops/payments/recon-axes` | 四条轴各跑一轮 | — | `数组` | — | ✅ | ⬜ |
-| GET | `/ops/payments/recon-coverage` | 对账覆盖范围 | — | `ReconCoverage` | — | ✅ | ⬜ |
-| GET | `/ops/payments/recon-diffs` | 对账差异列表（P-4.2.1） | — | `object` | — | ✅ | ⬜ |
-| POST | `/ops/payments/recon-diffs/{diffNo}/ignore` | 忽略一条差异（如渠道手续费导致的分位差） | — | `ReconDiff` | — | ✅ | ⬜ |
-| POST | `/ops/payments/recon-diffs/{diffNo}/resolve` | 处置一条差异（P-4.2.1 / 4.2.2） | — | `ReconDiff` | — | ✅ | ⬜ |
+| GET | `/ops/payments/recon-axes` | 四条轴各跑一轮 | — | `数组` | — | ⬜ | ⬜ |
+| GET | `/ops/payments/recon-coverage` | 对账覆盖范围 | — | `ReconCoverage` | — | ⬜ | ⬜ |
+| GET | `/ops/payments/recon-diffs` | 对账差异列表（P-4.2.1） | — | `object` | — | ⬜ | ⬜ |
+| POST | `/ops/payments/recon-diffs/{diffNo}/ignore` | 忽略一条差异（如渠道手续费导致的分位差） | — | `ReconDiff` | — | ⬜ | ⬜ |
+| POST | `/ops/payments/recon-diffs/{diffNo}/resolve` | 处置一条差异（P-4.2.1 / 4.2.2） | — | `ReconDiff` | — | ⬜ | ⬜ |
 
 ### payops（23）
 

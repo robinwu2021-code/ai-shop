@@ -136,9 +136,21 @@ class PrintDatabaseAcceptanceTest {
     @BeforeAll
     static void start() throws Exception {
         for (String key : List.of("shop.print.credentials.key", "shop.print.artifacts.root",
-                "shop.print.artifacts.signing-key", "shop.print.agent.lease-key")) {
+                "shop.print.artifacts.signing-key", "shop.print.agent.lease-key",
+                "spring.datasource.url", "spring.datasource.username",
+                "shop.datasources.member.url", "shop.datasources.member.username",
+                "shop.modules.member-marketing.datasource")) {
             previousProperties.put(key, System.getProperty(key));
         }
+        // 会员营销必须显式绑定（主应用不连支付库）：绑在本用例主库同一位置，沿用主库那组句柄
+        String url = System.getProperty("print.acceptance.jdbc-url",
+                "jdbc:h2:mem:printAcceptance;MODE=MySQL;DB_CLOSE_DELAY=-1");
+        String user = System.getProperty("print.acceptance.jdbc-user", "sa");
+        System.setProperty("spring.datasource.url", url);
+        System.setProperty("spring.datasource.username", user);
+        System.setProperty("shop.datasources.member.url", url);
+        System.setProperty("shop.datasources.member.username", user);
+        System.setProperty("shop.modules.member-marketing.datasource", "member");
         System.setProperty(
                 "shop.print.credentials.key", Base64.getEncoder().encodeToString(new byte[32]));
         System.setProperty(

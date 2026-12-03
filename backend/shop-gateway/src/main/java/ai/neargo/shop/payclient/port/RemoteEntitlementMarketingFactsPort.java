@@ -7,12 +7,10 @@ import ai.neargo.shop.pay.client.PayMarketingRequests;
 import ai.neargo.shop.payclient.RemoteEntitlementCalls;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.EntitlementMarketingFactsPort;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** A mismatched remote reply cannot be projected as another merchant's marketing effect. */
 @Component
-@ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone")
 public class RemoteEntitlementMarketingFactsPort implements EntitlementMarketingFactsPort {
     private final PayInternalApi pay;
     public RemoteEntitlementMarketingFactsPort(PayInternalApi pay) { this.pay=pay; }

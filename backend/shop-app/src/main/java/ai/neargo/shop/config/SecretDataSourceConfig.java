@@ -38,7 +38,7 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 /**
  * 平台级密钥模块 {@code secret} 的装配（TDD-支付服务-W5密钥模块）：独立数据源与事务管理器、独立迁移、主密钥注入。
  *
- * <h2>照 {@link PayDataSourceConfig} 的形状，三处相同</h2>
+ * <h2>照原 {@code PayDataSourceConfig}（内嵌支付，2026-12-03 已删）的形状，三处相同</h2>
  * <ol>
  *   <li>通过 {@code shop.secret.datasource} 指定独立库，连接池保留非主数据源身份；</li>
  *   <li><b>独立迁移目录</b> {@code db/secret}（在 secret-store 里），历史记在 {@code sec_flyway_history}，号从 V1 起；

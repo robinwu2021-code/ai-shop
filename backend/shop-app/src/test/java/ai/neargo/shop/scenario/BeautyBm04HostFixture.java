@@ -6,7 +6,7 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.auth.TokenStores;
-import ai.neargo.shop.pay.channel.TestPayGateway;
+import ai.neargo.shop.support.FakeNearPay;
 import ai.neargo.shop.product.service.StoreSalesCatalogService;
 import ai.neargo.shop.spi.product.StoreSalesCatalogPort;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
@@ -216,8 +216,8 @@ public final class BeautyBm04HostFixture {
                                     yield true;
                                 }
                                 case "PAY_PAID" ->
-                                        context.getBean(TestPayGateway.class)
-                                                .markPaid(request.path("argument").asString());
+                                        context.getBean(FakeNearPay.class)
+                                                .markPaidByOutTradeNo(request.path("argument").asString());
                                 default ->
                                         throw new IllegalArgumentException(
                                                 "unknown fixture command");

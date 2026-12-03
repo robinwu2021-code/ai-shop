@@ -12,8 +12,6 @@ import ai.neargo.shop.gateway.core.config.GatewayProperties;
 import ai.neargo.shop.gateway.core.end.AbstractGatewayEnd;
 import ai.neargo.shop.gateway.core.security.AccessDecider;
 import ai.neargo.shop.gateway.core.security.SpringSecurityAdapter;
-import ai.neargo.shop.pay.api.guard.PortalFace;
-import ai.neargo.shop.pay.api.guard.core.GuardFilters;
 import ai.neargo.shop.platform.AppVersionService;
 import jakarta.servlet.Filter;
 import java.util.ArrayList;
@@ -35,19 +33,18 @@ public class BizGatewayEnd extends AbstractGatewayEnd {
     private final TokenStore tokenStore;
     private final ObjectProvider<BizIdentityResolver> resolver;
     private final ObjectProvider<BizContextFilter.Admission> admission;
-    private final GuardFilters portalFilters;
+    /** 支付接入守卫只在内嵌支付形态装；standalone 下没有它（TDD-主应用只用独立支付服务 §1.2） */
     private final ObjectProvider<AppVersionService> appVersions;
     private final ObjectProvider<ObjectMapper> json;
 
     public BizGatewayEnd(Environment environment, ObjectProvider<GatewayProperties> properties,
                          TokenStore tokenStore, ObjectProvider<BizIdentityResolver> resolver,
-                         ObjectProvider<BizContextFilter.Admission> admission, GuardFilters portalFilters,
+                         ObjectProvider<BizContextFilter.Admission> admission,
                          ObjectProvider<AppVersionService> appVersions, ObjectProvider<ObjectMapper> json) {
         super(environment, properties);
         this.tokenStore = tokenStore;
         this.resolver = resolver;
         this.admission = admission;
-        this.portalFilters = portalFilters;
         this.appVersions = appVersions;
         this.json = json;
     }
@@ -143,9 +140,7 @@ public class BizGatewayEnd extends AbstractGatewayEnd {
         // BizContextFilter 必须在认证之后：它要用登录态去解析经营侧作用域
         filters.add(new BizContextFilter(resolver.getIfAvailable(() -> BizIdentityResolver.NONE),
                 admission.getIfAvailable()));
-        // 商家端支付（/biz/pay/**，ADR-044 BIZ 面）：复用上面认好的商家会话，接入层只做请求记录与「必须是商家令牌」。
-        // 其它 /biz 路径它不碰（过滤器按入口前缀自判）
-        filters.add(portalFilters.forEntry(PortalFace.BIZ));
+        // 商家端支付（/biz/pay/**）由上面的商家链认人、各端点判权；支付只经 near-pay，主应用不装支付接入守卫
         return filters;
     }
 }

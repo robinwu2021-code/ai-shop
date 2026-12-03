@@ -16,3 +16,34 @@ GET /mp/card/mine
 # 于是这个提示在**线上恒为空、且看起来完全正常** —— 店主看到「影响 0 单」
 # 然后放心关掉渠道，而真实影响面从来没被算过。比缺一屏更值得先补。
 GET /biz/stores/*/fulfillment/*/impact
+#
+# ── 支付域下线（2026-12-03）：主应用删除内嵌支付，结算 / 积分 / 通道运营等只在 near-pay，
+#    near-pay 还没有对应接口。用户决定「服务端没有接口的功能先下线，不悄悄走本地库」。
+#    清单与 near-pay 需补的接口见 docs/technical/TDD-主应用只用独立支付服务.md §1；
+#    near-pay 补上并接回主应用一条，就删一行。
+GET /biz/order/*/points-earning
+GET /biz/points/store-account
+GET /biz/points/store-agreement
+GET /biz/points/store-entries
+GET /biz/points/store-statement
+GET /biz/points/store-statement-lines
+GET /biz/points/store-statements
+GET /biz/points/store-terms
+GET /biz/points/store-types
+GET /biz/settle/batch
+GET /biz/settle/bills
+GET /biz/settle/daily-flow
+GET /biz/settle/income
+GET /biz/settle/invoice-pending
+GET /biz/settle/invoice-title
+GET /biz/settle/invoices
+GET /biz/settle/rate-card
+GET /biz/settle/statement
+GET /mp/order/*/points-earning
+GET /mp/points/accounts
+GET /mp/points/entries
+POST /biz/points/store-agreement/sign
+POST /biz/points/store-agreement/terminate
+POST /biz/points/store-statement-confirm
+POST /biz/points/store-statement-dispute
+POST /biz/settle/invoices

@@ -9,13 +9,15 @@ i18n 闸门扫的是字面量键，这一片它一个字都看不见：缺词条
 
 所以这里换个方向量：不从键出发找文案，而从 **StlBill.STATUS_ALL** 出发，
 要求每个状态在每种语言里都有一条 ``settle.status<VALUE>``。
+
+2026-12-03 起结算在独立服务 near-pay，本仓库已没有 ``StlBill.java``：全集冻结为下面的
+``STATUS_ALL``（取自删除前最后一版）。near-pay 那边增减状态时，在这里同步改。
 """
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ENTITY = ROOT / "backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/entity/StlBill.java"
 LOCALES = {
     "zh-CN": ROOT / "b-app/src/i18n/locale/zh-CN.ts",
     "en": ROOT / "b-app/src/i18n/locale/en.ts",
@@ -23,17 +25,15 @@ LOCALES = {
 }
 
 
+# near-pay 的 StlBill.STATUS_ALL（本仓库 2026-12-03 删除内嵌支付前最后一版）
+STATUS_ALL = {
+    "CONFIRMED", "MANUAL", "OFFLINE_SETTLED", "PAID", "PENDING", "PENDING_RECON",
+    "RETRYING", "REVERSED", "SPLIT", "SPLITTING", "SPLIT_CONFIRMED",
+}
+
+
 def backend_statuses() -> set[str]:
-    src = ENTITY.read_text(encoding="utf-8")
-    block = re.search(r"STATUS_ALL\s*=\s*java\.util\.Set\.of\((.*?)\);", src, re.S)
-    if not block:
-        sys.exit(f"✗ {ENTITY.relative_to(ROOT)} 里找不到 STATUS_ALL —— 守卫量不到东西，等于没有守卫")
-    names = [n.strip() for n in block.group(1).replace("\n", " ").split(",") if n.strip()]
-    consts = dict(re.findall(r'public static final String (\w+) = "([^"]+)";', src))
-    missing = [n for n in names if n not in consts]
-    if missing:
-        sys.exit(f"✗ STATUS_ALL 里的 {', '.join(missing)} 不是这个类的字符串常量")
-    return {consts[n] for n in names}
+    return set(STATUS_ALL)
 
 
 def locale_keys(path: Path) -> set[str]:

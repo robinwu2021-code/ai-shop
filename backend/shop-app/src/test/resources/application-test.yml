@@ -68,3 +68,8 @@ shop:
     #
     # ⚠️ 生产的 SHOP_PAY_STUB 必须保持 false（2026-09-04 已核：未设置=false）。
     stub: true
+  services:
+    targets:
+      # 主应用只经 near-pay 收付款（2026-12-03 删除内嵌支付），网关登记要求 PAY 有地址。
+      # 测试里没有 near-pay 进程：收款由 support/FakeNearPay 顶替，其余远程调用打到这个不监听的端口，立即失败。
+      PAY: http://127.0.0.1:9

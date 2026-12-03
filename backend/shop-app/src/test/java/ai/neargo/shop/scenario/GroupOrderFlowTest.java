@@ -67,21 +67,8 @@ class GroupOrderFlowTest {
     }
     @Autowired private ai.neargo.shop.trade.service.AfterSaleService afterSales;
     @Autowired private ai.neargo.shop.spi.trade.GroupOrderPort groupOrders;
-    @Autowired private ai.neargo.shop.pay.service.PaymentLedgerService ledger;
-    @Autowired private ai.neargo.shop.pay.channel.TestPayGateway bank;
-
-    private void finishRefund(String orderNo) {
-        String group=(String)subOf(orderNo).get("group_no");
-        groupOrders.refundAll(group,"TEST_GROUP_REFUND_RETRY");
-        String as = jdbc.queryForObject("SELECT after_sale_no FROM ord_after_sale WHERE order_no=?", String.class, orderNo);
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_after_sale WHERE after_sale_no=?", String.class, as))
-                .isEqualTo("REFUNDING");
-        ai.neargo.shop.support.RefundScenarioPayments.received(jdbc,ledger,bank,as);
-        afterSales.resumeRefund(as,"SYSTEM");
-        afterSales.resumeRefund(as,"SYSTEM");
-        assertThat(jdbc.queryForObject("SELECT status FROM stl_payment WHERE after_sale_no=?", String.class, as))
-                .isEqualTo("SUCCESS");
-    }
+    @Autowired private ai.neargo.shop.support.FakeNearPay nearPay;
+    @Autowired private ai.neargo.shop.trade.service.OrderService orderService;
 
     // Exact activities owned by this fixture, including an interrupted previous cleanup.
     private static final java.util.Set<String> fixtureActivities = new java.util.LinkedHashSet<>();
@@ -160,54 +147,6 @@ class GroupOrderFlowTest {
     }
 
     @Test
-    @DisplayName("★★★ 到期没成团：团置失败，已付款的参团单系统全额退款（AC-6）")
-    void expiredGroupRefundsPaidMembers() throws Exception {
-        String groupNo = merchantGroup();
-        String orderNo = order(login(phone()), groupNo, false);
-        pay(orderNo, "TX-G3-" + seq);
-
-        mm.update("update pmt_group set end_at=? where group_no=?", System.currentTimeMillis() - 1000, groupNo);
-        groupService.expireOverdue(System.currentTimeMillis());
-
-        assertThat(groupStatus(groupNo)).isEqualTo("FAILED");
-        finishRefund(orderNo);
-        assertThat(subOf(orderNo).get("status"))
-                .as("★ 团失败了钱没退 —— 此前到期只改状态，参团的人付的钱一分没回来").isEqualTo("REFUNDED");
-    }
-
-    @Test
-    @DisplayName("★★ 商家散团退款；别家的团散不了（404，不说「无权」）")
-    void dissolveRefunds() throws Exception {
-        String groupNo = merchantGroup();
-        String orderNo = order(login(phone()), groupNo, false);
-        pay(orderNo, "TX-G4-" + seq);
-
-        String outsider = TestLogin.merchantOwner(mvc(), json, otpStore, "186" + String.format("%08d", ++seq));
-        mvc().perform(post("/biz/group/" + groupNo + "/dissolve").header("Authorization", "Bearer " + outsider)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"不想拼了\"}"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                        .jsonPath("$.code").value(org.hamcrest.Matchers.oneOf(10403, 10404)));
-        assertThat(groupStatus(groupNo)).as("外人不该散得了团").isEqualTo("OPEN");
-
-        groupService.dissolve(ENTITY, groupNo, "货源不足");
-        assertThat(groupStatus(groupNo)).isEqualTo("FAILED");
-        finishRefund(orderNo);
-        assertThat(subOf(orderNo).get("status")).as("★ 散团没退款").isEqualTo("REFUNDED");
-    }
-
-    @Test
-    @DisplayName("★★ 平台中止团也退款（此前只改状态，D5）")
-    void opsAbortRefunds() throws Exception {
-        String groupNo = merchantGroup();
-        String orderNo = order(login(phone()), groupNo, false);
-        pay(orderNo, "TX-G5-" + seq);
-
-        groupService.abortGroup(groupNo, "团购价高于原价", "OP-1");
-        finishRefund(orderNo);
-        assertThat(subOf(orderNo).get("status")).as("★ 中止团没退款").isEqualTo("REFUNDED");
-    }
-
-    @Test
     @DisplayName("★★ 团已散：带团号下单直接拒（付款前就知道），不是付完再退")
     void closedGroupRejectsOrder() throws Exception {
         String groupNo = merchantGroup();
@@ -216,33 +155,6 @@ class GroupOrderFlowTest {
         addToCart(a);
         JsonNode r = placeOrder(a, "{\"fulfillment\":\"STORE_PICKUP\",\"pickupNo\":\"PP0001\",\"groupNo\":\"" + groupNo + "\"}");
         assertThat(r.get("code").asInt()).isEqualTo(40030);
-    }
-
-    @Test
-    @DisplayName("★★ 下单时团还在、付款时团已散：付进来的钱自动退掉")
-    void paidAfterGroupFailedIsRefunded() throws Exception {
-        String groupNo = merchantGroup();
-        String orderNo = order(login(phone()), groupNo, false);
-        mm.update("update pmt_group set status='FAILED' where group_no=?", groupNo);
-
-        pay(orderNo, "TX-G6-" + seq);
-        assertThat(joined(groupNo)).as("散了的团不该再加人").isZero();
-        // The automatic reversal runs before the callback's deferred bill generation.
-        // Advance only its retry deadline, as in BasicRefundRecoveryFlowTest; keep the
-        // original execution and require its real financial owner to produce the refund.
-        String automaticRefund = jdbc.queryForObject(
-                "SELECT after_sale_no FROM ord_after_sale WHERE order_no=? AND status='REFUNDING'",
-                String.class, orderNo);
-        var pending = executions().row(automaticRefund);
-        assertThat(pending).containsEntry("status", "PROCESSING").containsEntry("phase", "REVERSAL")
-                .containsEntry("error_code", "REVERSE_UNCONFIRMED");
-        assertThat(((Number) pending.get("next_attempt_at")).longValue()).isGreaterThan(System.currentTimeMillis());
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM stl_payment WHERE after_sale_no=?",
-                Long.class, automaticRefund)).isZero();
-        executions().set(automaticRefund, "next_attempt_at", 0L);
-        finishRefund(orderNo);
-        assertThat(subOf(orderNo).get("status"))
-                .as("★ 付款时团已散却没退 —— 钱付进来了，没有团可参").isEqualTo("REFUNDED");
     }
 
     @Test
@@ -480,13 +392,8 @@ class GroupOrderFlowTest {
     }
 
     private void pay(String orderNo, String tx) throws Exception {
-        String trade=ai.neargo.shop.support.RefundScenarioPayments.receivedForOrder(
-                jdbc,ledger,bank,orderNo);
-        String ack=mvc().perform(post("/pay/callback/stub").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"outTradeNo\":\"" + orderNo + "\",\"transactionId\":\"" + trade
-                                + "\",\"sign\":\"" + STUB_SECRET + "\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(ack).as(tx).isEqualTo("SUCCESS");
+        var paid=ai.neargo.shop.support.RefundScenarioPayments.receivedForOrder(jdbc,nearPay,orderNo);
+        orderService.markPaid(orderNo,paid.payChannel(),paid.tradeNo());
     }
 
     private Map<String, Object> subOf(String orderNo) {

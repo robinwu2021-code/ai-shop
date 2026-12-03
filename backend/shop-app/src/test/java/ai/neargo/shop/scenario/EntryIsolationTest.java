@@ -42,21 +42,6 @@ class EntryIsolationTest {
     @BeforeEach
     void world() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        if (jdbc.queryForObject("SELECT COUNT(*) FROM pay_app WHERE app_no=?", Integer.class, OpenApiFlowTest.APP1) == 0) {
-            jdbc.update("INSERT INTO pay_app (app_no, name, owner_type, status, scopes, rate_limit_qps,"
-                    + " daily_refund_limit_minor, sandbox, created_at, updated_at) VALUES (?, ?, 'PARTNER', 'ACTIVE', ?,"
-                    + " 1000, 5000, 1, NOW(), NOW())", OpenApiFlowTest.APP1, "试点", "pay:create,pay:read,pay:refund");
-        }
-    }
-
-    /** 签好的开放 API 请求：用对外规则的独立实现签名 */
-    private MockHttpServletRequestBuilder signed(String path) throws Exception {
-        long ts = System.currentTimeMillis();
-        String nonce = UUID.randomUUID().toString().replace("-", "");
-        String sig = OpenApiFlowTest.sign(OpenApiFlowTest.SECRET1, "GET", path, Map.of(), OpenApiFlowTest.APP1, ts,
-                nonce, "");
-        return get(path).header("X-App-Id", OpenApiFlowTest.APP1).header("X-Timestamp", String.valueOf(ts))
-                .header("X-Nonce", nonce).header("X-Signature", sig);
     }
 
     private MockHttpServletRequestBuilder bearer(MockHttpServletRequestBuilder b, String token) {
@@ -65,24 +50,6 @@ class EntryIsolationTest {
 
     private MockHttpServletResponse run(MockHttpServletRequestBuilder b) throws Exception {
         return mvc.perform(b.contentType(MediaType.APPLICATION_JSON).content("")).andReturn().getResponse();
-    }
-
-    @Test
-    @DisplayName("★★★ 运营令牌调开放 API → 401；同一令牌调运营端过得去")
-    void opsTokenDoesNotOpenTheOpenApi() throws Exception {
-        String admin = TestLogin.admin(mvc, json);
-
-        assertThat(run(bearer(get("/open/pay/v1/orders/PYO-NOPE"), admin)).getStatus()).isEqualTo(401);
-        assertThat(run(bearer(get("/pay-ops/v1/orders"), admin)).getStatus()).as("正向对照").isEqualTo(200);
-    }
-
-    @Test
-    @DisplayName("★★★ 开放 API 的签名调运营端 / 商家端 → 401；同一份签名调开放 API 过得去")
-    void openSignatureDoesNotOpenOpsOrBiz() throws Exception {
-        assertThat(run(signed("/pay-ops/v1/orders")).getStatus()).isEqualTo(401);
-        assertThat(run(signed("/biz/pay/statement")).getStatus()).isEqualTo(401);
-        assertThat(run(signed("/open/pay/v1/orders/PYO-NOPE")).getStatus()).as("正向对照：过了守卫，单不存在是业务结果")
-                .isNotEqualTo(401);
     }
 
     @Test

@@ -20,7 +20,6 @@ import ai.neargo.svc.client.ServiceCalls;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
@@ -46,7 +45,6 @@ import org.springframework.stereotype.Service;
  * 自动重试会把「状态不明」变成「运营完全不知道发生过什么」。
  */
 @Service
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class RemoteOpsSettleInvoiceAppService implements OpsSettleInvoiceAppService {
 
     private static final Logger log = LoggerFactory.getLogger(RemoteOpsSettleInvoiceAppService.class);

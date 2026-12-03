@@ -10,10 +10,8 @@ import ai.neargo.shop.spi.storedvalue.StoredValueWallets;
 import ai.neargo.shop.payclient.StoredValueFinanceAppService;
 import ai.neargo.shop.payclient.RemoteEntitlementCalls;
 import ai.neargo.shop.pay.client.PayInternalApi;
-import ai.neargo.shop.pay.storedvalue.settlement.StoredValueFinanceService;
 import org.springframework.stereotype.Service;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-@Service @ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone",matchIfMissing=false)
+@Service
 public class RemoteStoredValueFinanceAppService implements StoredValueFinanceAppService {
  private final PayInternalApi pay;public RemoteStoredValueFinanceAppService(PayInternalApi pay){this.pay=pay;}
  public StoredValueReports.ProjectionResult rebuild(StoredValueReports.Projection c){return RemoteEntitlementCalls.call(()->pay.svFinanceRebuild(c));}

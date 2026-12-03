@@ -1,7 +1,6 @@
 package ai.neargo.shop.paybridge.approval;
 
 import ai.neargo.shop.auth.Perms;
-import ai.neargo.shop.pay.acquiring.policy.RefundReviewRouting;
 import ai.neargo.shop.pay.acquiring.service.PayOpsQueryService.RefundRow;
 import ai.neargo.shop.payclient.OpsPaymentAppService;
 import ai.neargo.shop.spi.approval.ApprovalApplyException;
@@ -23,7 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class PayRefundReviewApprovalSubject implements ApprovalSubject {
 
-    public static final String SUBJECT_TYPE = RefundReviewRouting.SUBJECT_TYPE;
+    public static final String SUBJECT_TYPE = "shop.pay_refund_review";
     /** 待复核的两个状态 */
     static final List<String> PENDING = List.of("PENDING_REVIEW", "PENDING_SECOND_REVIEW");
     /** 找待复核退款时一次最多看多少条；超出的下一轮补送 */

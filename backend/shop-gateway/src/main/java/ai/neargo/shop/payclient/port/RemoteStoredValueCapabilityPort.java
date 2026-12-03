@@ -8,12 +8,10 @@ import ai.neargo.shop.pay.client.PayCapabilityRequests;
 import ai.neargo.shop.pay.client.PayStoredValueRequests;
 import ai.neargo.shop.payclient.RemoteEntitlementCalls;
 import ai.neargo.shop.spi.storedvalue.StoredValueCapabilityPort;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Missing or mismatched owner facts cannot attest activity publication readiness. */
 @Component
-@ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone")
 public class RemoteStoredValueCapabilityPort implements StoredValueCapabilityPort {
     private final PayInternalApi pay;
     public RemoteStoredValueCapabilityPort(PayInternalApi pay) { this.pay=pay; }

@@ -43,8 +43,8 @@ class ConsumerOrderFlowTest {
     private ObjectMapper json;
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
-    @Autowired private ai.neargo.shop.pay.service.PaymentLedgerService ledger;
-    @Autowired private ai.neargo.shop.pay.channel.TestPayGateway gateway;
+    @Autowired private ai.neargo.shop.support.FakeNearPay nearPay;
+    @Autowired private ai.neargo.shop.trade.service.OrderService orderService;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     private ai.neargo.shop.spi.settle.PointsPort legacyPoints;
 
@@ -170,25 +170,19 @@ class ConsumerOrderFlowTest {
     }
 
     @Test
-    @DisplayName("已取消的订单不能被支付回调改成已支付（回调只推进不回退）")
+    @DisplayName("已取消的订单不能被迟到的支付改成已支付（只推进不回退）")
     void cancelledOrderRejectsLatePayCallback() throws Exception {
         String token = login("13700137005");
         addToCart(token, "G0002", "SK0003", 1);
         String orderNo = createOrder(token, "idem-late-cb");
         mvc().perform(post("/mp/order/" + orderNo + "/pay").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.code").value(0));
-        String outNo = jdbc.queryForObject("select out_trade_no from stl_payment where order_no=? and direction='PAY'",
-                String.class, orderNo);
-
         mvc().perform(post("/mp/order/" + orderNo + "/cancel").header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"改主意\"}"));
 
-        assertThat(gateway.markPaid(outNo)).isTrue();
-        // 迟到的真实支付事实不能复活已取消订单，必须进入人工处理。
-        mvc().perform(post("/pay/callback/stub").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"outTradeNo\":\"" + outNo + "\",\"transactionId\":\"" + gateway.query(outNo).tradeNo() + "\",\"sign\":\""
-                                + STUB_SECRET + "\"}"))
-                .andExpect(jsonPath("$.code").value(10409));
+        assertThat(nearPay.markPaid(orderNo)).isNotNull();
+        // 迟到的真实支付事实不能复活已取消订单：付款页回查不把已取消改成已支付
+        mvc().perform(get("/mp/order/" + orderNo + "/pay-result").header("Authorization", "Bearer " + token));
 
         mvc().perform(get("/mp/order/" + orderNo).header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"));
@@ -241,15 +235,11 @@ class ConsumerOrderFlowTest {
         return json.readTree(body).get("data").get("payOrderNo").asString();
     }
 
+    /** 顾客在 near-pay 付完，支付侧再通知一次（重复通知必然发生）：订单经 markPaid 幂等转已支付。 */
+    /** 顾客在 near-pay 付完，支付侧再通知一次（重复通知必然发生）：订单经 markPaid 幂等转已支付。 */
     private void payCallback(String orderNo, String txId) throws Exception {
-        String trade = ai.neargo.shop.support.RefundScenarioPayments.receivedForOrder(jdbc, ledger, gateway, orderNo);
-        String out = jdbc.queryForObject("select out_trade_no from stl_payment where order_no=?"
-                + " and direction='PAY' and status='SUCCESS' order by id desc limit 1", String.class, orderNo);
-        String ack = mvc().perform(post("/pay/callback/stub").contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(java.util.Map.of("outTradeNo", out,
-                        "transactionId", trade, "sign", STUB_SECRET))))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(ack).isEqualTo("SUCCESS");
+        var paid = ai.neargo.shop.support.RefundScenarioPayments.receivedForOrder(jdbc, nearPay, orderNo);
+        orderService.markPaid(orderNo, paid.payChannel(), paid.tradeNo());
     }
 
     private int availableOf(String skuNo) throws Exception {

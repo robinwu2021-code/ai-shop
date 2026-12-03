@@ -5,7 +5,6 @@ import ai.neargo.shop.pay.entitlement.dto.CodeViews.CodeView;
 import ai.neargo.shop.pay.entitlement.dto.CodeViews.ResolvedCode;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.payclient.EntitlementCodeAppService;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.pay.client.PayEntitlementRequests;
@@ -14,7 +13,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 
 @Service
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class RemoteEntitlementCodeAppService implements EntitlementCodeAppService {
     private final PayInternalApi pay;
     public RemoteEntitlementCodeAppService(PayInternalApi pay) { this.pay = pay; }

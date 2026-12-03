@@ -114,7 +114,7 @@ class BizLoginStoreNativeMysqlTest {
                     new StoreRoleGrants(db.jdbc),
                     new ai.neargo.shop.merchant.paymerchant.impl.CollectingMerchantsImpl(
                             db.mybatis.getMapper(MchPaymentMapper.class)),
-                    new ai.neargo.shop.merchant.port.LocalCollectingAccountPort(
+                    ai.neargo.shop.support.CollectingAccounts.local(
                             new ai.neargo.shop.merchant.paymerchant.impl.CollectingMerchantsImpl(
                                     db.mybatis.getMapper(MchPaymentMapper.class))),
                     mock(MerchantPlanService.class), db.mybatis.getMapper(MchEntityMapper.class),

@@ -33951,6 +33951,12 @@
           "ar": "خدمة التجميل غير متاحة مؤقتًا. تحقّق من العملية الأصلية أو أعد المحاولة."
         },
         {
+          "key": "err.beauty.identity_required",
+          "zh-CN": "这笔预约没有登记顾客身份，不能直接签到。请先登记临客或选会员再预约；已到店的请改走直客接待。",
+          "en": "This appointment has no registered customer, so it cannot be checked in. Register a guest or pick a member when booking; receive a customer who has already arrived as a walk-in.",
+          "ar": "لا يوجد عميل مسجّل لهذا الموعد، لذا لا يمكن تسجيل وصوله. سجّل زائرًا أو اختر عضوًا عند الحجز، واستقبل العميل الحاضر كزائر بلا موعد."
+        },
+        {
           "key": "err.beauty.search_incomplete",
           "zh-CN": "预约搜索未完成，请缩小条件后重试",
           "en": "Appointment search is incomplete. Narrow the search and try again.",
@@ -35223,6 +35229,12 @@
           "ar": "يجب أن يطلب الاسترداد مشغّل التاجر"
         },
         {
+          "key": "err.pay.standalone_unavailable",
+          "zh-CN": "当前部署只接独立支付服务，暂不提供：{0}",
+          "en": "Not available while payments run on the standalone payment service: {0}",
+          "ar": "غير متاح أثناء تشغيل المدفوعات على خدمة الدفع المستقلة: {0}"
+        },
+        {
           "key": "err.pay_mode.not_supported",
           "zh-CN": "这件商品不支持所选的支付方式",
           "en": "This item does not support the selected payment method",
@@ -35395,6 +35407,12 @@
           "zh-CN": "处置结论必填：确认与排除都要写清依据",
           "en": "A conclusion is required — say what it rests on, whether you confirm or dismiss",
           "ar": "الخلاصة مطلوبة: اكتب المبرر سواء أكدت أم استبعدت"
+        },
+        {
+          "key": "err.schedule.bookings_outside",
+          "zh-CN": "改班后有 {0} 笔未来预约落在班外，请先改约或取消这些预约再改班",
+          "en": "{0} upcoming appointment(s) would fall outside the new schedule. Reschedule or cancel them first",
+          "ar": "سيقع {0} من المواعيد القادمة خارج جدول العمل الجديد. أعد جدولتها أو ألغها أولًا"
         },
         {
           "key": "err.service_area.polygon_invalid",
@@ -36065,188 +36083,6 @@
       "package": "ai.neargo.shop.content.entity"
     },
     {
-      "table": "ent_code_token",
-      "class": "EntCodeToken",
-      "zh": "No raw credential or reversible ciphertext is persisted.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_grant",
-      "class": "EntGrant",
-      "zh": "Immutable source identity and owner-side balances are kept in the pay transaction.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_instance",
-      "class": "EntInstance",
-      "zh": "Immutable source identity and owner-side balances are kept in the pay transaction.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_issue_batch",
-      "class": "EntIssueBatch",
-      "zh": "Frozen recipients and a durable cursor keep retries on their original grant operations.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_issue_policy",
-      "class": "EntIssuePolicy",
-      "zh": "Lifetime issuance facts are keyed by template, never reset by publication.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_issue_recipient",
-      "class": "EntIssueRecipient",
-      "zh": "Lifetime issuance facts are keyed by template, never reset by publication.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_ledger",
-      "class": "EntLedger",
-      "zh": "Immutable source identity and owner-side balances are kept in the pay transaction.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_legacy_coupon_issue",
-      "class": "EntLegacyCouponIssue",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.migration.entity"
-    },
-    {
-      "table": "ent_legacy_coupon_operation",
-      "class": "EntLegacyCouponOperation",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.migration.entity"
-    },
-    {
-      "table": "ent_migration_alias",
-      "class": "EntMigrationAlias",
-      "zh": "Audited identity declaration tied to both encrypted source evidences; never a cutover permit.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.migration.entity"
-    },
-    {
-      "table": "ent_migration_asset",
-      "class": "EntMigrationAsset",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.migration.entity"
-    },
-    {
-      "table": "ent_migration_import",
-      "class": "EntMigrationImport",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.migration.entity"
-    },
-    {
-      "table": "ent_migration_plan",
-      "class": "EntMigrationPlan",
-      "zh": "Fixed encrypted target mapping; never a financial or ownership decision.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.migration.entity"
-    },
-    {
-      "table": "ent_migration_return",
-      "class": "EntMigrationReturn",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.migration.entity"
-    },
-    {
-      "table": "ent_migration_stage",
-      "class": "EntMigrationStage",
-      "zh": "Immutable encrypted source evidence。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.migration.entity"
-    },
-    {
-      "table": "ent_migration_usage",
-      "class": "EntMigrationUsage",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.migration.entity"
-    },
-    {
-      "table": "ent_owner_registry",
-      "class": "EntOwnerRegistry",
-      "zh": "Persistent ownership identity: equal source numbers in different protocols are independent resources.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.migration.entity"
-    },
-    {
-      "table": "ent_period_bucket",
-      "class": "EntPeriodBucket",
-      "zh": "Pay-owned durable use fact; never written through a core transaction.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_sale_reservation",
-      "class": "EntSaleReservation",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_template",
-      "class": "EntTemplate",
-      "zh": "Payment-owned catalog row; published snapshots are never rewritten or deleted.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_template_version",
-      "class": "EntTemplateVersion",
-      "zh": "Payment-owned catalog row; published snapshots are never rewritten or deleted.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_usage",
-      "class": "EntUsage",
-      "zh": "Pay-owned durable use fact; never written through a core transaction.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_use_allocation",
-      "class": "EntUseAllocation",
-      "zh": "Pay-owned durable use fact; never written through a core transaction.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_use_intent",
-      "class": "EntUseIntent",
-      "zh": "Pay-owned durable use fact; never written through a core transaction.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_use_proposal",
-      "class": "EntUseProposal",
-      "zh": "Pay-owned durable use fact; never written through a core transaction.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "ent_use_reversal",
-      "class": "EntUseReversal",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
       "table": "ful_batch",
       "class": "FulBatch",
       "zh": "到货批次：自提点按「哪一天到的货」把子单归堆，站长按堆签收。",
@@ -36769,7 +36605,7 @@
       "class": "PrdGoodsFavorite",
       "zh": "商品收藏：买家 × 商品（V343，TDD-C端商品收藏与送达判断）。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "package": "ai.neargo.shop.product.favorite.entity"
     },
     {
       "table": "mbr_guest_registration",
@@ -37197,20 +37033,6 @@
       "zh": "裂变邀请台账（V121）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.marketing.attribution.entity"
-    },
-    {
-      "table": "mkt_group_buy",
-      "class": "MktGroupBuy",
-      "zh": "商家团（C-8.1）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
-    },
-    {
-      "table": "mkt_group_member",
-      "class": "MktGroupMember",
-      "zh": "参团成员。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.group.entity"
     },
     {
       "table": "mkt_quote",
@@ -37934,324 +37756,9 @@
       "package": "ai.neargo.shop.store.entity"
     },
     {
-      "table": "pay_api_nonce",
-      "class": "PayApiNonce",
-      "zh": "pay_api_nonce（db/pay V11 · TDD-支付服务-I5接入层 S1）：签名 nonce 防重放（无 Redis 时的落库实现），按 expire_at 定期清理。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.openapp.entity"
-    },
-    {
-      "table": "pay_api_request_log",
-      "class": "PayApiRequestLog",
-      "zh": "pay_api_request_log（db/pay V5 · 写入方 TDD-支付服务-I5接入层 S2）：业务方 → 支付的每一次请求（四向记录之①）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.access.entity"
-    },
-    {
-      "table": "pay_app",
-      "class": "PayApp",
-      "zh": "pay_app（db/pay V7–V9 · TDD-支付服务-I3支付单退款流水 S1）：接入方：第三方系统或内部系统（内部系统也注册，用于来源可拆） 字段注释取自结构化模型 pay-service-database.json，逐列定义以表结构说明为准。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.openapp.entity"
-    },
-    {
-      "table": "pay_app_grant",
-      "class": "PayAppGrant",
-      "zh": "pay_app_grant（db/pay V11 · TDD-支付服务-I5接入层 S1）：门店授权某接入方代本店收款或退款。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.openapp.entity"
-    },
-    {
-      "table": "pay_approval",
-      "class": "PayApproval",
-      "zh": "pay_approval（db/pay V7–V9 · TDD-支付服务-I3支付单退款流水 S1）：两人复核单（通用）：退款、出款、密钥启用、资金路径切换、收款商户启用、复核规则生效 字段注释取自结构化模型 pay-service-database.json，逐列定义以表结构说明为准。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.approval.entity"
-    },
-    {
-      "table": "pay_biz_notify",
-      "class": "PayBizNotify",
-      "zh": "pay_biz_notify（db/pay V5 · 写入方 TDD-支付服务-I5接入层 S6）：支付 → 业务方的一次答复（四向记录之④）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.notify.entity"
-    },
-    {
-      "table": "pay_biz_notify_attempt",
-      "class": "PayBizNotifyAttempt",
-      "zh": "pay_biz_notify_attempt（db/pay V5 · 写入方 TDD-支付服务-I5接入层 S6）：答复的每一次投递一行，含运营手动重推",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.notify.entity"
-    },
-    {
-      "table": "pay_callback_log",
-      "class": "PayCallbackLog",
-      "zh": "pay_callback_log（db/pay V4–V6 · TDD-支付服务-I2渠道统一封装 S1）：回调记录（③ 渠道 → 支付）：统一回调入口收到的每一条通知（含浏览器跳回）。",
-      "module": "pay/pay-channel",
-      "package": "ai.neargo.shop.pay.channel.entity"
-    },
-    {
-      "table": "pay_channel_call_log",
-      "class": "PayChannelCallLog",
-      "zh": "pay_channel_call_log（db/pay V4–V6 · TDD-支付服务-I2渠道统一封装 S1）：渠道调用记录（② 支付 → 渠道）：每一次对渠道的 HTTP 调用，重试每次一行。",
-      "module": "pay/pay-channel",
-      "package": "ai.neargo.shop.pay.channel.entity"
-    },
-    {
-      "table": "pay_channel_followup",
-      "class": "PayChannelFollowup",
-      "zh": "pay_channel_followup（db/pay V4–V6 · TDD-支付服务-I2渠道统一封装 S1）：「未知」补查任务：渠道调用结果不明（超时、5xx、未登记渠道码）时登记，按退避自动查询，直到有结论或转人工 字段注释取自结构化模型 pay-service-database.json，逐列定义以表结构说明为准。",
-      "module": "pay/pay-channel",
-      "package": "ai.neargo.shop.pay.channel.entity"
-    },
-    {
-      "table": "pay_channel_lifecycle_log",
-      "class": "PayChannelLifecycleLog",
-      "zh": "pay_channel_lifecycle_log（db/pay V4–V6 · TDD-支付服务-I2渠道统一封装 S1）：渠道适配器生命周期日志：每个「渠道 × 收款商户」运行时实例的一次状态变化 字段注释取自结构化模型 pay-service-database.json，逐列定义以表结构说明为准。",
-      "module": "pay/pay-channel",
-      "package": "ai.neargo.shop.pay.channel.entity"
-    },
-    {
-      "table": "pay_channel_product",
-      "class": "PayChannelProduct",
-      "zh": "pay_channel_product（db/pay V4–V6 · TDD-支付服务-I2渠道统一封装 S1）：支付产品：渠道 × 接入模式 × 支付类型 × 支付方式。",
-      "module": "pay/pay-channel",
-      "package": "ai.neargo.shop.pay.channel.entity"
-    },
-    {
-      "table": "pay_channel_product_market",
-      "class": "PayChannelProductMarket",
-      "zh": "pay_channel_product_market（db/pay V4–V6 · TDD-支付服务-I2渠道统一封装 S1）：支付产品在哪些国家地区可用，及该地区的币种与金额范围。",
-      "module": "pay/pay-channel",
-      "package": "ai.neargo.shop.pay.channel.entity"
-    },
-    {
-      "table": "pay_checkout_session",
-      "class": "PayCheckoutSession",
-      "zh": "pay_checkout_session（db/pay V7–V9 · TDD-支付服务-I3支付单退款流水 S1）：收银会话：扫码 H5 / 托管收银台的一次性令牌，绑定一张支付单 字段注释取自结构化模型 pay-service-database.json，逐列定义以表结构说明为准。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.acquiring.entity"
-    },
-    {
-      "table": "pay_checkout_session",
-      "class": "PayCheckoutSession",
-      "zh": "pay_checkout_session（db/pay V8 · 写入方 TDD-支付服务-I5接入层 S7）：收银令牌。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.checkout.entity"
-    },
-    {
-      "table": "pay_ent_command_dedup",
-      "class": "PayEntCommandDedup",
-      "zh": "Payment-owned catalog row; published snapshots are never rewritten or deleted.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "pay_ent_exception",
-      "class": "PayEntException",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "pay_ent_exception_action",
-      "class": "PayEntExceptionAction",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "pay_ent_inbox",
-      "class": "PayEntInbox",
-      "zh": "Idempotency ledger for committed cross-domain events applied by pay.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "pay_ent_outbox",
-      "class": "PayEntOutbox",
-      "zh": "Pay-owned durable source event; system outbox is only the delivery adapter.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "pay_ent_recon_diff",
-      "class": "PayEntReconDiff",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "pay_ent_recon_run",
-      "class": "PayEntReconRun",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "pay_ent_source_fence",
-      "class": "PayEntSourceFence",
-      "zh": "Negative source facts outlive in-flight remote requests and must never expire with a UI timeout.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entitlement.entity"
-    },
-    {
-      "table": "pay_exception",
-      "class": "PayException",
-      "zh": "pay_exception（db/pay V7–V9 · TDD-支付服务-I3支付单退款流水 S1）：支付异常：关单后支付、金额不符、重复支付等需要处置的事实（修 R18：关单后成功不再静默改成功） 字段注释取自结构化模型 pay-service-database.json，逐列定义以表结构说明为准。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.acquiring.entity"
-    },
-    {
-      "table": "pay_ledger_entry",
-      "class": "PayLedgerEntry",
-      "zh": "pay_ledger_entry（db/pay V7–V9 · TDD-支付服务-I3支付单退款流水 S1）：流水分录：每一笔资金变化的复式分录行 字段注释取自结构化模型 pay-service-database.json，逐列定义以表结构说明为准。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.ledger.entity"
-    },
-    {
-      "table": "pay_ledger_voucher",
-      "class": "PayLedgerVoucher",
-      "zh": "pay_ledger_voucher（db/pay V7–V9 · TDD-支付服务-I3支付单退款流水 S1）：记账凭证：一次资金事件一张，下挂借贷平衡的分录。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.ledger.entity"
-    },
-    {
-      "table": "pay_manager_code",
-      "class": "PayManagerCode",
-      "zh": "pay_manager_code（db/pay V16 · pay-guard 开发计划 M6.1）：店长授权码：终端撤销 / 退款的授权，由商家端设置，只存哈希。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.terminal.entity"
-    },
-    {
-      "table": "pay_merchant",
-      "class": "PayMerchant",
-      "zh": "pay_merchant（db/pay V10 · TDD-支付服务-I4进件与收款商户 S1）：收款商户 = 渠道中的商户。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.merchant.entity"
-    },
-    {
-      "table": "pay_merchant_binding",
-      "class": "PayMerchantBinding",
-      "zh": "pay_merchant_binding（db/pay V10 · TDD-支付服务-I4进件与收款商户 S1）：收款路由绑定：门店 × 渠道同一时刻一条 ACTIVE。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.merchant.entity"
-    },
-    {
-      "table": "pay_merchant_product",
-      "class": "PayMerchantProduct",
-      "zh": "pay_merchant_product（db/pay V10 · TDD-支付服务-I4进件与收款商户 S1）：收款商户开通的支付产品。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.merchant.entity"
-    },
-    {
-      "table": "pay_merchant_status_log",
-      "class": "PayMerchantStatusLog",
-      "zh": "pay_merchant_status_log（db/pay V10 · TDD-支付服务-I4进件与收款商户 S1）：收款商户状态变更留痕（启用、切换资金路径、暂停、关闭） 字段注释取自结构化模型 pay-service-database.json，逐列定义以表结构说明为准。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.merchant.entity"
-    },
-    {
-      "table": "pay_onboarding",
-      "class": "PayOnboarding",
-      "zh": "pay_onboarding（db/pay V10 · TDD-支付服务-I4进件与收款商户 S1）：进件单：某门店向某渠道申请收款能力。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.onboarding.entity"
-    },
-    {
-      "table": "pay_onboarding_material",
-      "class": "PayOnboardingMaterial",
-      "zh": "pay_onboarding_material（db/pay V10 · TDD-支付服务-I4进件与收款商户 S1）：进件资料：一字段一行、按版本只增。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.onboarding.entity"
-    },
-    {
-      "table": "pay_onboarding_version",
-      "class": "PayOnboardingVersion",
-      "zh": "pay_onboarding_version（db/pay V10 · TDD-支付服务-I4进件与收款商户 S1）：进件提交版本：每次提交一行，外部单号每次唯一（修 R04）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.onboarding.entity"
-    },
-    {
-      "table": "pay_order",
-      "class": "PayOrder",
-      "zh": "pay_order（db/pay V7–V9 · TDD-支付服务-I3支付单退款流水 S1）：支付订单：调用方要收的一笔钱，独立于业务订单。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.acquiring.entity"
-    },
-    {
-      "table": "pay_qr_code",
-      "class": "PayQrCode",
-      "zh": "pay_qr_code（db/pay V11 · TDD-支付服务-I5接入层 S1）：静态码（门店 / 桌台码），顾客输金额建单。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.checkout.entity"
-    },
-    {
-      "table": "pay_raw_payload",
-      "class": "PayRawPayload",
-      "zh": "pay_raw_payload（db/pay V5 · TDD-支付服务-W2渠道层补完 S3）：加密原文 —— 调用请求 / 响应、回调原文、对账单原件。",
-      "module": "pay/pay-channel",
-      "package": "ai.neargo.shop.pay.channel.entity"
-    },
-    {
-      "table": "pay_refund",
-      "class": "PayRefund",
-      "zh": "pay_refund（db/pay V7–V9 · TDD-支付服务-I3支付单退款流水 S1）：退款单：商家侧发起的一次退款申请，含复核。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.acquiring.entity"
-    },
-    {
-      "table": "pay_refund_review_rule",
-      "class": "PayRefundReviewRule",
-      "zh": "pay_refund_review_rule（db/pay V7–V9 · TDD-支付服务-I3支付单退款流水 S1）：退款复核规则（一行一个版本）：命中任一门槛 → 平台两人复核。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.acquiring.entity"
-    },
-    {
-      "table": "pay_risk_shadow_log",
-      "class": "PayRiskShadowLog",
-      "zh": "资金风控 · 影子期日志。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "pay_terminal",
-      "class": "PayTerminal",
-      "zh": "pay_terminal（db/pay V16 · pay-guard 开发计划 M6.1）：刷卡机终端（自研 App）：绑定收款商户与门店。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.terminal.entity"
-    },
-    {
-      "table": "pay_terminal_batch",
-      "class": "PayTerminalBatch",
-      "zh": "pay_terminal_batch（db/pay V16 · pay-guard 开发计划 M6.1）：终端日结：终端上报与服务端汇总比对。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.terminal.entity"
-    },
-    {
       "table": "pmt_activity",
       "class": "PmtActivity",
       "zh": "活动 = 触发 × 优惠 × 排期 × 限量。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_activity_audience",
-      "class": "PmtActivityAudience",
-      "zh": "活动受众。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_activity_goods",
-      "class": "PmtActivityGoods",
-      "zh": "活动作用在哪些商品上。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_activity_rule",
-      "class": "PmtActivityRule",
-      "zh": "自己组合的一行（原型 s11）：一个条件或一个优惠。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
     },
@@ -38338,6 +37845,20 @@
       "zh": "报名的商品。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "pmt_group",
+      "class": "MktGroupBuy",
+      "zh": "商家团（C-8.1）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.marketing.group.entity"
+    },
+    {
+      "table": "pmt_group_member",
+      "class": "MktGroupMember",
+      "zh": "参团成员。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.marketing.group.entity"
     },
     {
       "table": "pmt_migration_decision",
@@ -38439,13 +37960,6 @@
     },
     {
       "table": "prd_catalog_item",
-      "class": "PrdStoreGoods",
-      "zh": "门店级上架关系：这家店卖不卖这件货。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
-    },
-    {
-      "table": "prd_catalog_item",
       "class": "PrdCatalogItem",
       "zh": "目录条目：目录里的一个商品，带排序与展示 表 prd_catalog_item（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
@@ -38477,7 +37991,7 @@
       "class": "PrdExecutionRetention",
       "zh": "Permanent links protect existing stock rows; original quantities are immutable evidence only.",
       "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "package": "ai.neargo.shop.product.legacy"
     },
     {
       "table": "prd_fulfillment_requirement",
@@ -38489,23 +38003,9 @@
     {
       "table": "prd_goods",
       "class": "PrdGoods",
-      "zh": "商品（SPU）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
-    },
-    {
-      "table": "prd_goods",
-      "class": "PrdGoods",
       "zh": "商品：标题、图文、类目、履约方式。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "prd_goods_revision",
-      "class": "PrdGoodsRevision",
-      "zh": "商品提交历史：一次保存一行快照（TDD-商品编辑页-录入落点与发布历史 §5.1）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
     },
     {
       "table": "prd_goods_revision",
@@ -38523,13 +38023,6 @@
     },
     {
       "table": "prd_sellable_rule",
-      "class": "PrdSellRule",
-      "zh": "门店线上可售规则（V346，TDD-商品纳入进销存开关 §4 / §18）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
-    },
-    {
-      "table": "prd_sellable_rule",
       "class": "PrdSellableRule",
       "zh": "可售量规则：库存里拿多少出来卖——全部、给线下留几件、按比例。",
       "module": "shop-store-mybatis",
@@ -38541,13 +38034,6 @@
       "zh": "服务定义：服务做这一档要多久、前后缓冲、步骤、注意事项。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "prd_sku",
-      "class": "PrdSku",
-      "zh": "SKU 与价格。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
     },
     {
       "table": "prd_sku",
@@ -38594,13 +38080,6 @@
     {
       "table": "prd_stock_lock",
       "class": "PrdStockLock",
-      "zh": "库存锁定明细。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
-    },
-    {
-      "table": "prd_stock_lock",
-      "class": "PrdStockLock",
       "zh": "下单锁量：下单时先锁住数量，支付后扣减、取消后释放 表 prd_stock_lock（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
@@ -38610,14 +38089,14 @@
       "class": "PrdStockRestore",
       "zh": "An original deduction can be restored at most once per purpose and never beyond its deducted quantity.",
       "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "package": "ai.neargo.shop.product.legacy"
     },
     {
       "table": "prd_stock_sync_log",
       "class": "PrdStockSyncLog",
       "zh": "进销存 → 商城写回明细（V346，TDD §6.2 第 6 步）。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "package": "ai.neargo.shop.product.legacy"
     },
     {
       "table": "prd_store_catalog",
@@ -38628,24 +38107,10 @@
     },
     {
       "table": "prd_store_category",
-      "class": "PrdEntityCategoryInv",
-      "zh": "主体按平台类目设置记不记库存（V345，TDD-商品纳入进销存开关 §3）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
-    },
-    {
-      "table": "prd_store_category",
       "class": "PrdStoreCategory",
       "zh": "门店展示分类：门店自己定义的分组、名称和排序 表 prd_store_category（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "prd_store_sku",
-      "class": "PrdStoreSku",
-      "zh": "门店 SKU（门店交易库 prd_store_sku）：这家店对某个 SKU 的门店价与门店库存，一店一 SKU 一行。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
     },
     {
       "table": "prd_store_sku",
@@ -38659,21 +38124,21 @@
       "class": "PrdStoreStockSync",
       "zh": "门店库存同步开关与期初对齐（V346，TDD §7 / §18）。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "package": "ai.neargo.shop.product.legacy"
     },
     {
       "table": "prd_topic",
       "class": "PrdTopic",
       "zh": "主题分类（陈列）。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "package": "ai.neargo.shop.product.topic.entity"
     },
     {
       "table": "prd_topic_goods",
       "class": "PrdTopicGoods",
       "zh": "主题 × 商品，多对多。",
       "module": "shop-core",
-      "package": "ai.neargo.shop.product.entity"
+      "package": "ai.neargo.shop.product.topic.entity"
     },
     {
       "table": "prn_action_log",
@@ -38851,20 +38316,6 @@
       "package": "ai.neargo.shop.printing.center.persistence.entity"
     },
     {
-      "table": "pts_user_account",
-      "class": "PtsUserAccount",
-      "zh": "用户积分账户：**派生缓存**，真源是 PtsUserLedger。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "pts_user_ledger",
-      "class": "PtsUserLedger",
-      "zh": "用户积分流水：**全域的真源**，账户余额由它重算。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
       "table": "rfq_quote",
       "class": "RfqQuote",
       "zh": "报价回复：商家对求购给出的价格 表 rfq_quote（门店交易库 n_trade_full）。",
@@ -39033,202 +38484,6 @@
       "package": "ai.neargo.secret.store.entity"
     },
     {
-      "table": "stl_bank_flow",
-      "class": "StlBankFlow",
-      "zh": "银行流水镜像（V363 · 出款对账 B 侧）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_bill",
-      "class": "StlBill",
-      "zh": "结算单（ADR-002）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_bill_refund",
-      "class": "StlBillRefund",
-      "zh": "结算单退款流水（append-only，V405）：一张售后单在结算单上扣了 / 回退了多少。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_bill_refund_basis",
-      "class": "StlBillRefundBasis",
-      "zh": "只插入的退款原值。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_channel_message",
-      "class": "StlChannelMessage",
-      "zh": "渠道报文：通道推给我方的回调、我方发给通道的调用（V286）。",
-      "module": "pay/pay-channel",
-      "package": "ai.neargo.shop.pay.channel.entity"
-    },
-    {
-      "table": "stl_fee_rule",
-      "class": "StlFeeRule",
-      "zh": "费率规则：经营模式 × 流量来源，按生效时间分版本。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_payment",
-      "class": "StlPayment",
-      "zh": "资金流水：收款 / 退款 / 补差 / 补差回退 / 打款（V31、V38）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_payment_operation",
-      "class": "StlPaymentOperation",
-      "zh": "Durable process evidence; amounts remain in the original payment ledger.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_payment_order_guard",
-      "class": "StlPaymentOrderGuard",
-      "zh": "Durable process evidence; amounts remain in the original payment ledger.",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_payout",
-      "class": "StlPayout",
-      "zh": "放款记录：账期批次 × 收款号，一笔网银转账一条（V391 / TDD-账期推进与放款记录 §2.3）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_points_pool",
-      "class": "StlPointsPool",
-      "zh": "积分营销资金账户流水（V17、V24、V33、V38）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_purchase_invoice",
-      "class": "StlPurchaseInvoice",
-      "zh": "采购进项票（自营）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_recon_diff",
-      "class": "StlReconDiff",
-      "zh": "对账差异：一条「两边对不上」的记录，等人裁决。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_settle_batch",
-      "class": "StlSettleBatch",
-      "zh": "账期批次：一个主体、一个通道、一个账期，一批。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_settle_invoice",
-      "class": "StlSettleInvoice",
-      "zh": "商家结算发票申请（矩阵 P-12.2.4 结算凭证/发票）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_split_log",
-      "class": "StlSplitLog",
-      "zh": "分账指令与回执。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "stl_withdraw",
-      "class": "StlWithdraw",
-      "zh": "商家提现单（矩阵 P-12.2.1 提现审批 / 12.2.2 限额）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
-      "table": "sv_account",
-      "class": "SvAccount",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.storedvalue.entity"
-    },
-    {
-      "table": "sv_entry",
-      "class": "SvEntry",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.storedvalue.entity"
-    },
-    {
-      "table": "sv_hold_allocation",
-      "class": "SvHoldAllocation",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.storedvalue.entity"
-    },
-    {
-      "table": "sv_lot",
-      "class": "SvLot",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.storedvalue.entity"
-    },
-    {
-      "table": "sv_posting_line",
-      "class": "SvPostingLine",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.storedvalue.entity"
-    },
-    {
-      "table": "sv_recharge",
-      "class": "SvRecharge",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.storedvalue.entity"
-    },
-    {
-      "table": "sv_recharge_plan",
-      "class": "SvRechargePlan",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.storedvalue.entity"
-    },
-    {
-      "table": "sv_recharge_plan_version",
-      "class": "SvRechargePlanVersion",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.storedvalue.entity"
-    },
-    {
-      "table": "sv_statement",
-      "class": "SvStatement",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.storedvalue.entity"
-    },
-    {
-      "table": "sv_user_store_index",
-      "class": "SvUserStoreIndex",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.storedvalue.entity"
-    },
-    {
-      "table": "sv_voucher",
-      "class": "SvVoucher",
-      "zh": "",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.storedvalue.entity"
-    },
-    {
       "table": "sys_app_version",
       "class": "SysAppVersion",
       "zh": "App 版本策略：一个 App、一个平台一行（TDD-商户App问题回报与版本 V2–V7）。",
@@ -39243,6 +38498,13 @@
       "package": "ai.neargo.shop.platform.entity"
     },
     {
+      "table": "sys_audit_log",
+      "class": "SysAuditRecord",
+      "zh": "设计表结构的统一审计 sys_audit_log（n_base，与支付共用。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.platform.entity"
+    },
+    {
       "table": "sys_auth_code",
       "class": "SysAuthCode",
       "zh": "类目授权码。",
@@ -39253,13 +38515,6 @@
       "table": "sys_banned_word",
       "class": "SysBannedWord",
       "zh": "平台禁售词（商品①）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.platform.entity"
-    },
-    {
-      "table": "sys_channel_category_rule",
-      "class": "SysChannelCategoryRule",
-      "zh": "端 × 品类 可售规则（iOS 的 IAP 约束等）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.platform.entity"
     },
@@ -39313,13 +38568,6 @@
       "package": "ai.neargo.shop.platform.entity"
     },
     {
-      "table": "sys_market",
-      "class": "SysMarket",
-      "zh": "市场主数据（V294 · S11）。",
-      "module": "pay/pay-domain",
-      "package": "ai.neargo.shop.pay.entity"
-    },
-    {
       "table": "sys_media_asset",
       "class": "SysMediaAsset",
       "zh": "图片资产记账。",
@@ -39353,27 +38601,6 @@
       "zh": "事务性发件箱。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.event"
-    },
-    {
-      "table": "sys_pay_channel",
-      "class": "SysPayChannel",
-      "zh": "支付通道注册表：取值域与能力位（V38、V39）。",
-      "module": "pay/pay-channel",
-      "package": "ai.neargo.shop.pay.channel.entity"
-    },
-    {
-      "table": "sys_pay_channel_market",
-      "class": "SysPayChannelMarket",
-      "zh": "通道 × 市场（V295）：这个通道在哪些市场可用。",
-      "module": "pay/pay-channel",
-      "package": "ai.neargo.shop.pay.channel.entity"
-    },
-    {
-      "table": "sys_pay_channel_rate",
-      "class": "SysPayChannelRate",
-      "zh": "通道费率：通道 × 支付方式 × 主体形态，**按生效时间分版本**。",
-      "module": "pay/pay-channel",
-      "package": "ai.neargo.shop.pay.channel.entity"
     },
     {
       "table": "sys_region",
@@ -40392,965 +39619,6 @@
         "value": "LGS_WX_FOLLOW_REQUESTED",
         "zh": "",
         "module": "logistics"
-      },
-      {
-        "host": "WechatApiV3Signer",
-        "name": "SIGN_TYPE",
-        "value": "RSA",
-        "zh": "小程序 requestPayment 的签名类型。",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "CallbackLogRecorder",
-        "name": "RECEIVED",
-        "value": "RECEIVED",
-        "zh": "",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "CallbackLogRecorder",
-        "name": "APPLIED",
-        "value": "APPLIED",
-        "zh": "",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "CallbackLogRecorder",
-        "name": "DUPLICATE",
-        "value": "DUPLICATE",
-        "zh": "",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "CallbackLogRecorder",
-        "name": "REJECTED",
-        "value": "REJECTED",
-        "zh": "",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "StlChannelMessage",
-        "name": "CALLBACK",
-        "value": "CALLBACK",
-        "zh": "通道推给我方",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "StlChannelMessage",
-        "name": "SEND",
-        "value": "SEND",
-        "zh": "我方发给通道",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "StlChannelMessage",
-        "name": "RECEIVED",
-        "value": "RECEIVED",
-        "zh": "已落库，但还没处理完。",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "StlChannelMessage",
-        "name": "ACCEPTED",
-        "value": "ACCEPTED",
-        "zh": "回调：验过签、回查过、账也落了",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "StlChannelMessage",
-        "name": "REJECTED",
-        "value": "REJECTED",
-        "zh": "回调：我方拒绝了（验签失败 / 缺字段 / 回查不一致 / 认领不到），已回 FAIL",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "StlChannelMessage",
-        "name": "OK",
-        "value": "OK",
-        "zh": "发送：通道回执成功",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "StlChannelMessage",
-        "name": "FAILED",
-        "value": "FAILED",
-        "zh": "发送：通道回执失败或调用异常",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "SysPayChannel",
-        "name": "WECHAT",
-        "value": "WECHAT",
-        "zh": "",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "SysPayChannel",
-        "name": "ALIPAY",
-        "value": "ALIPAY",
-        "zh": "",
-        "module": "pay/pay-channel"
-      },
-      {
-        "host": "SettleCycles",
-        "name": "WEEKLY",
-        "value": "WEEKLY",
-        "zh": "自然周结：T2 所在周的次周首日（周一）",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "SettleCycles",
-        "name": "SEMI_MONTHLY",
-        "value": "SEMI_MONTHLY",
-        "zh": "半月结：1–15 日 → 16 日。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "SettleCycles",
-        "name": "MONTHLY",
-        "value": "MONTHLY",
-        "zh": "月结：次月首日。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "InternalCallers",
-        "name": "MALL",
-        "value": "MALL",
-        "zh": "内部 app 码（pay_app.app_no，V7 种子）",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "InternalCallers",
-        "name": "FOOD",
-        "value": "FOOD",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "InternalCallers",
-        "name": "CHECKOUT",
-        "value": "CHECKOUT",
-        "zh": "收银台接入方（V11 种子）：静态码与商家代客收款建的单记在它名下",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "EntitlementUseWriter",
-        "name": "PERIOD",
-        "value": "LIFETIME",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "PtsUserLedger",
-        "name": "EARN",
-        "value": "EARN",
-        "zh": "发放",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "PtsUserLedger",
-        "name": "USE",
-        "value": "USE",
-        "zh": "使用",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "PtsUserLedger",
-        "name": "REFUND",
-        "value": "REFUND",
-        "zh": "退回",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "PtsUserLedger",
-        "name": "EXPIRE",
-        "value": "EXPIRE",
-        "zh": "到期清零（整账户一次）",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "PtsUserLedger",
-        "name": "REVOKE",
-        "value": "REVOKE",
-        "zh": "退款扣回",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "PtsUserLedger",
-        "name": "PENDING",
-        "value": "PENDING",
-        "zh": "仅 USE：预占，**此时池子还没付给收单方**（订单可能取消）",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "PtsUserLedger",
-        "name": "CONFIRMED",
-        "value": "CONFIRMED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "PtsUserLedger",
-        "name": "REVERSED",
-        "value": "REVERSED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBankFlow",
-        "name": "OUT",
-        "value": "OUT",
-        "zh": "付出。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBankFlow",
-        "name": "IN",
-        "value": "IN",
-        "zh": "收入。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "AGGREGATED",
-        "value": "AGGREGATED",
-        "zh": "资金路径：归集到平台户（代销）。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "DIRECT",
-        "value": "DIRECT",
-        "zh": "资金路径：直连商家二级户（分账）。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "BIZ_SELF_OPERATED",
-        "value": "SELF_OPERATED",
-        "zh": "经营模式：自营（business_mode 列）。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "PENDING_RECON",
-        "value": "PENDING_RECON",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "CONFIRMED",
-        "value": "CONFIRMED",
-        "zh": "已确认：双方对账一致，等收票与付款。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "PAID",
-        "value": "PAID",
-        "zh": "已付款：财务在网银付了，系统登记凭证号。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "INV_PENDING",
-        "value": "PENDING_INVOICE",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "INV_SUBMITTED",
-        "value": "SUBMITTED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "INV_VERIFIED",
-        "value": "VERIFIED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "INV_REJECTED",
-        "value": "REJECTED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "INV_NONE",
-        "value": "NO_INVOICE",
-        "zh": "无票供应商：**不进发票流程，但要在应付列表上标出来** —— 让财务在付款前就看见「这笔付出去是不能列支的」，而不是月末报税才发现。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "PENDING",
-        "value": "PENDING",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "SPLITTING",
-        "value": "SPLITTING",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "SPLIT",
-        "value": "SPLIT",
-        "zh": "分账指令已发出，等通道确认。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "SPLIT_CONFIRMED",
-        "value": "SPLIT_CONFIRMED",
-        "zh": "通道回执确认已到账。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "RETRYING",
-        "value": "RETRYING",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "MANUAL",
-        "value": "MANUAL",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "REVERSED",
-        "value": "REVERSED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "OFFLINE_SETTLED",
-        "value": "OFFLINE_SETTLED",
-        "zh": "线下（当面）收款的终态：账单一生成就是这个状态，之后不再变。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "FEE_STANDARD",
-        "value": "STANDARD",
-        "zh": "通道费率来源：标准档。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "FEE_PROMO",
-        "value": "PROMO",
-        "zh": "优惠档。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "DIFF_OVERWEIGHT",
-        "value": "OVERWEIGHT",
-        "zh": "实付高于代收：商家填的标称重量不准。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "DIFF_REGION_SURCHARGE",
-        "value": "REGION_SURCHARGE",
-        "zh": "实付高于代收：收货地在模板的加收地区。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlBill",
-        "name": "DIFF_OVER_CAP",
-        "value": "OVER_CAP",
-        "zh": "实付超过代收的 200% 上限：只扣到上限，差额等人工处理（§9 AC24）。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlFeeRule",
-        "name": "MERCHANT_OWNED",
-        "value": "MERCHANT_OWNED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlFeeRule",
-        "name": "PLATFORM",
-        "value": "PLATFORM",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayment",
-        "name": "PAY",
-        "value": "PAY",
-        "zh": "收款",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayment",
-        "name": "REFUND",
-        "value": "REFUND",
-        "zh": "退款",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayment",
-        "name": "SUBSIDY",
-        "value": "SUBSIDY",
-        "zh": "补差：积分抵扣的部分，分账前补进二级商户账户",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayment",
-        "name": "SUBSIDY_REVERSE",
-        "value": "SUBSIDY_REVERSE",
-        "zh": "补差回退",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayment",
-        "name": "PAYOUT",
-        "value": "PAYOUT",
-        "zh": "打款给商家",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayment",
-        "name": "INIT",
-        "value": "INIT",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayment",
-        "name": "PENDING",
-        "value": "PENDING",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayment",
-        "name": "SUCCESS",
-        "value": "SUCCESS",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayment",
-        "name": "FAILED",
-        "value": "FAILED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayment",
-        "name": "CLOSED",
-        "value": "CLOSED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayout",
-        "name": "PENDING",
-        "value": "PENDING",
-        "zh": "已生成，还没进付款清单",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayout",
-        "name": "EXPORTED",
-        "value": "EXPORTED",
-        "zh": "已导出进付款清单，财务拿去网银",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayout",
-        "name": "PAID",
-        "value": "PAID",
-        "zh": "财务登记了凭证号",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayout",
-        "name": "MATCHED",
-        "value": "MATCHED",
-        "zh": "银行流水勾上了。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayout",
-        "name": "FAILED",
-        "value": "FAILED",
-        "zh": "打款失败或退回。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayout",
-        "name": "CHANNEL_MANUAL",
-        "value": "MANUAL",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPayout",
-        "name": "CHANNEL_BANK_API",
-        "value": "BANK_API",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPointsPool",
-        "name": "IN",
-        "value": "IN",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPointsPool",
-        "name": "OUT",
-        "value": "OUT",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPointsPool",
-        "name": "MERCHANT_PAY",
-        "value": "MERCHANT_PAY",
-        "zh": "补贴收单商家（补差）",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPointsPool",
-        "name": "MERCHANT_PAY_REVERSE",
-        "value": "MERCHANT_PAY_REVERSE",
-        "zh": "补差收回（待办设计 P2b）：分账后整单退款、补差回退成功，那笔钱回到平台 —— 与原来那笔 MERCHANT_PAY 对冲，入池。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPointsPool",
-        "name": "MERCHANT_RECEIVE",
-        "value": "MERCHANT_RECEIVE",
-        "zh": "收商家的发分服务费",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPointsPool",
-        "name": "PLATFORM_ISSUE",
-        "value": "PLATFORM_ISSUE",
-        "zh": "平台自发的成本",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPointsPool",
-        "name": "EXPIRE_INCOME",
-        "value": "EXPIRE_INCOME",
-        "zh": "到期转平台收入 —— 不记这一笔的话池子只增不减，恒等式永久失衡",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPointsPool",
-        "name": "RECOVERY",
-        "value": "RECOVERY",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPointsPool",
-        "name": "PENALTY",
-        "value": "PENALTY",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPointsPool",
-        "name": "BAD_DEBT",
-        "value": "BAD_DEBT",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPurchaseInvoice",
-        "name": "SUBMITTED",
-        "value": "SUBMITTED",
-        "zh": "待核验。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPurchaseInvoice",
-        "name": "VERIFIED",
-        "value": "VERIFIED",
-        "zh": "已核验，可付款。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPurchaseInvoice",
-        "name": "REJECTED",
-        "value": "REJECTED",
-        "zh": "已驳回，供应商需重新提交。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPurchaseInvoice",
-        "name": "GENERAL",
-        "value": "GENERAL",
-        "zh": "普票：解决企业所得税（成本可列支），**不能抵扣增值税进项**。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlPurchaseInvoice",
-        "name": "SPECIAL",
-        "value": "SPECIAL",
-        "zh": "专票：既可列支成本，又能抵扣进项。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlReconDiff",
-        "name": "CHANNEL_ONLY",
-        "value": "CHANNEL_ONLY",
-        "zh": "渠道有、我方无：掉单。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlReconDiff",
-        "name": "PLATFORM_ONLY",
-        "value": "PLATFORM_ONLY",
-        "zh": "我方有、渠道无",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlReconDiff",
-        "name": "AMOUNT_DIFF",
-        "value": "AMOUNT_DIFF",
-        "zh": "两边都有，金额不符",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlReconDiff",
-        "name": "REFUND_ABNORMAL",
-        "value": "REFUND_ABNORMAL",
-        "zh": "Separate semantic keys prevent an older resolved issue hiding a new refund anomaly.",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlReconDiff",
-        "name": "REFUND_LATE_SUCCESS",
-        "value": "REFUND_LATE_SUCCESS",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlReconDiff",
-        "name": "REFUND_CLOSED",
-        "value": "REFUND_CLOSED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlReconDiff",
-        "name": "SELF_CHECK",
-        "value": "SELF_CHECK",
-        "zh": "平台侧自查：扫我方的 PENDING 流水，逐笔向通道查单",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlReconDiff",
-        "name": "CHANNEL_BILL",
-        "value": "CHANNEL_BILL",
-        "zh": "渠道账单比对（未接入）",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlReconDiff",
-        "name": "PENDING",
-        "value": "PENDING",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlReconDiff",
-        "name": "RESOLVED",
-        "value": "RESOLVED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlReconDiff",
-        "name": "IGNORED",
-        "value": "IGNORED",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleBatch",
-        "name": "DRAFT",
-        "value": "DRAFT",
-        "zh": "开批，正在收单。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleBatch",
-        "name": "COLLECTED",
-        "value": "COLLECTED",
-        "zh": "T3 到达，截批。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleBatch",
-        "name": "RECONCILING",
-        "value": "RECONCILING",
-        "zh": "三道对账门在跑",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleBatch",
-        "name": "BLOCKED",
-        "value": "BLOCKED",
-        "zh": "有未处置差异或风控命中，整批挂起。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleBatch",
-        "name": "RECONCILED",
-        "value": "RECONCILED",
-        "zh": "三道门全过，可放行",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleBatch",
-        "name": "RELEASED",
-        "value": "RELEASED",
-        "zh": "已逐单下发指令。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleBatch",
-        "name": "SCOPE_SELF_ONLY",
-        "value": "SELF_ONLY",
-        "zh": "对账覆盖面：仅我方自查。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleBatch",
-        "name": "SCOPE_BOTH",
-        "value": "BOTH",
-        "zh": "含对方账单比对。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleBatch",
-        "name": "SYSTEM_TIMEOUT",
-        "value": "SYSTEM_TIMEOUT",
-        "zh": "超时自动放行的操作者标识。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleInvoice",
-        "name": "PENDING",
-        "value": "PENDING",
-        "zh": "已申请，等运营开。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleInvoice",
-        "name": "ISSUED",
-        "value": "ISSUED",
-        "zh": "已开具（回填流水号）。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleInvoice",
-        "name": "REJECTED",
-        "value": "REJECTED",
-        "zh": "驳回，必须写原因。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleInvoice",
-        "name": "COMPANY",
-        "value": "COMPANY",
-        "zh": "企业抬头。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSettleInvoice",
-        "name": "PERSONAL",
-        "value": "PERSONAL",
-        "zh": "个人抬头。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSplitLog",
-        "name": "SPLIT",
-        "value": "SPLIT",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSplitLog",
-        "name": "REVERSE",
-        "value": "REVERSE",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSplitLog",
-        "name": "SUBSIDY",
-        "value": "SUBSIDY",
-        "zh": "积分补差：平台把买家用积分抵掉的那部分补进二级商户，让商家按全额收款。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlSplitLog",
-        "name": "SUBSIDY_RETURN",
-        "value": "SUBSIDY_RETURN",
-        "zh": "补差回退：退款时把补贴部分收回平台。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlWithdraw",
-        "name": "PENDING",
-        "value": "PENDING",
-        "zh": "已申请，等审批。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlWithdraw",
-        "name": "APPROVED",
-        "value": "APPROVED",
-        "zh": "已通过。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlWithdraw",
-        "name": "REJECTED",
-        "value": "REJECTED",
-        "zh": "已驳回，必须写原因 —— 原文回商家 B 端。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlWithdraw",
-        "name": "PAID",
-        "value": "PAID",
-        "zh": "渠道回执确认已到账。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "StlWithdraw",
-        "name": "FAILED",
-        "value": "FAILED",
-        "zh": "渠道回执确认失败，可重新审批（多半是账户信息要改）。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "EntitlementMigrationAliasWriter",
-        "name": "OPERATION",
-        "value": "MIGRATION_ALIAS",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "EntitlementMigrationPlanWriter",
-        "name": "OPERATION",
-        "value": "MIGRATION_PLAN",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "LegacyCouponIssueWriter",
-        "name": "OPERATION",
-        "value": "LEGACY_COUPON_ISSUE",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "LegacyCouponMigrationImportWriter",
-        "name": "OPERATION",
-        "value": "MIGRATION_IMPORT",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "FundRisk",
-        "name": "PASS",
-        "value": "PASS",
-        "zh": "无命中，可放行",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "FundRisk",
-        "name": "HOLD",
-        "value": "HOLD",
-        "zh": "有命中，整批挂起转人工。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "FundRisk",
-        "name": "HARD_FAIL",
-        "value": "HARD_FAIL",
-        "zh": "数据错误，不是风险。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "PaymentReconAxis",
-        "name": "CODE",
-        "value": "PAYMENT",
-        "zh": "与 stl_recon_diff.axis 的默认值一致 —— 存量差异行都属于这条轴",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "PayoutReconAxis",
-        "name": "CODE",
-        "value": "PAYOUT",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "PointsPoolReconAxis",
-        "name": "CODE",
-        "value": "POINTS_POOL",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "SplitReconAxis",
-        "name": "CODE",
-        "value": "SPLIT",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "SettlementRefundBasis",
-        "name": "READY",
-        "value": "READY",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "SettlementRefundBasis",
-        "name": "NEEDS_REVIEW",
-        "value": "NEEDS_REVIEW",
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "host": "TerminalServiceImpl",
-        "name": "OWNER_TYPE",
-        "value": "TERMINAL",
-        "zh": "",
-        "module": "pay/pay-domain"
       },
       {
         "host": "PdfFontBundle",
@@ -44832,41 +43100,6 @@
         "module": "shop-core"
       },
       {
-        "host": "SysChannelCategoryRule",
-        "name": "MP_WECHAT",
-        "value": "MP_WECHAT",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "SysChannelCategoryRule",
-        "name": "MP_ALIPAY",
-        "value": "MP_ALIPAY",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "SysChannelCategoryRule",
-        "name": "IOS",
-        "value": "IOS",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "SysChannelCategoryRule",
-        "name": "ANDROID",
-        "value": "ANDROID",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "SysChannelCategoryRule",
-        "name": "H5",
-        "value": "H5",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "host": "SysIndustry",
         "name": "CATERING",
         "value": "CATERING",
@@ -44979,6 +43212,20 @@
         "module": "shop-core"
       },
       {
+        "host": "AuditLogPortImpl",
+        "name": "SOURCE",
+        "value": "SHOP",
+        "zh": "设计表里本仓库写的行",
+        "module": "shop-core"
+      },
+      {
+        "host": "AuditLogPortImpl",
+        "name": "RESOURCE_TYPE",
+        "value": "SHOP_TARGET",
+        "zh": "本仓库的审计对象是不分类型的字符串（如 门店号/支付单号），统一记这个类型，查询走 (tenant,type,no,时间) 索引",
+        "module": "shop-core"
+      },
+      {
         "host": "GeoRouter",
         "name": "AMAP",
         "value": "AMAP",
@@ -45063,262 +43310,10 @@
         "module": "shop-core"
       },
       {
-        "host": "PrdGoods",
-        "name": "TYPE_NORMAL",
-        "value": "NORMAL",
-        "zh": "── 五品类（`type` 列）─────────────────────────────────────────────── 驱动**计价与履约策略分发**，不是展示标签（见项目词典 §4）。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoods",
-        "name": "TYPE_FRESH",
-        "value": "FRESH",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoods",
-        "name": "TYPE_SERVICE",
-        "value": "SERVICE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoods",
-        "name": "TYPE_VIRTUAL",
-        "value": "VIRTUAL",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoods",
-        "name": "TYPE_CARD",
-        "value": "CARD",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoods",
-        "name": "INV_INHERIT",
-        "value": "INHERIT",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoods",
-        "name": "INV_ON",
-        "value": "ON",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoods",
-        "name": "INV_OFF",
-        "value": "OFF",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoods",
-        "name": "SALE_NORMAL",
-        "value": "NORMAL",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoods",
-        "name": "SALE_ACTIVITY_ONLY",
-        "value": "ACTIVITY_ONLY",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "host": "PrdGoodsFavorite",
         "name": "TYPE_GOODS",
         "value": "GOODS",
         "zh": "收藏对象类型：商品",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoodsRevision",
-        "name": "DRAFT",
-        "value": "DRAFT",
-        "zh": "未发布。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoodsRevision",
-        "name": "EDITING",
-        "value": "EDITING",
-        "zh": "在售商品的草稿，编辑中（原 prd_goods_draft 的 EDITING，批次 2-f）。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoodsRevision",
-        "name": "SUBMITTED",
-        "value": "SUBMITTED",
-        "zh": "草稿已提交待审。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoodsRevision",
-        "name": "DISCARDED",
-        "value": "DISCARDED",
-        "zh": "商家放弃了这份草稿。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoodsRevision",
-        "name": "ONLINE",
-        "value": "ONLINE",
-        "zh": "线上在售的那一版。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoodsRevision",
-        "name": "SUPERSEDED",
-        "value": "SUPERSEDED",
-        "zh": "曾经上过线，已被后来的版本替换",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoodsRevision",
-        "name": "REJECTED",
-        "value": "REJECTED",
-        "zh": "审核驳回。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoodsRevision",
-        "name": "SRC_MANUAL",
-        "value": "MANUAL",
-        "zh": "手填",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoodsRevision",
-        "name": "SRC_QUICK_TEXT",
-        "value": "QUICK_TEXT",
-        "zh": "快速录入（粘贴文字）",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoodsRevision",
-        "name": "SRC_ZIP",
-        "value": "ZIP",
-        "zh": "压缩包导入",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdGoodsRevision",
-        "name": "SRC_IMAGE",
-        "value": "IMAGE",
-        "zh": "图片识别",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSellRule",
-        "name": "SCOPE_STORE",
-        "value": "STORE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSellRule",
-        "name": "SCOPE_CATEGORY",
-        "value": "CATEGORY",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSellRule",
-        "name": "SCOPE_GOODS",
-        "value": "GOODS",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSellRule",
-        "name": "ALL",
-        "value": "ALL",
-        "zh": "全部可售：T = 可用",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSellRule",
-        "name": "RESERVE",
-        "value": "RESERVE",
-        "zh": "保留线下 N 件：T = max(0, 可用 − N)",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSellRule",
-        "name": "RATIO",
-        "value": "RATIO",
-        "zh": "按比例 P%：T = ⌊可用 × P%⌋",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSellRule",
-        "name": "CAP",
-        "value": "CAP",
-        "zh": "封顶 M 件：T = min(可用, M)",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSellRule",
-        "name": "MANUAL",
-        "value": "MANUAL",
-        "zh": "手动：店主给的额度，只降不升（可卖超过可用时压到可用）",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSellRule",
-        "name": "INHERIT",
-        "value": "INHERIT",
-        "zh": "回到上一级（类目 / 商品专用）。",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSku",
-        "name": "STATUS_ACTIVE",
-        "value": "ACTIVE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdSku",
-        "name": "STATUS_DISABLED",
-        "value": "DISABLED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdStockLock",
-        "name": "LOCKED",
-        "value": "LOCKED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdStockLock",
-        "name": "RELEASED",
-        "value": "RELEASED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdStockLock",
-        "name": "CONFIRMED",
-        "value": "CONFIRMED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdStockLock",
-        "name": "ALLOCATED",
-        "value": "ALLOCATED",
-        "zh": "",
         "module": "shop-core"
       },
       {
@@ -45333,13 +43328,6 @@
         "name": "ALIGN_COUNT",
         "value": "COUNT",
         "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PrdTopic",
-        "name": "TYPE_TOPIC",
-        "value": "TOPIC",
-        "zh": "主题专题。",
         "module": "shop-core"
       },
       {
@@ -45549,7 +43537,91 @@
         "host": "RevisionStates",
         "name": "SRC_MANUAL",
         "value": "MANUAL",
+        "zh": "录入方式（entry_source）：手填",
+        "module": "shop-core"
+      },
+      {
+        "host": "RevisionStates",
+        "name": "SRC_QUICK_TEXT",
+        "value": "QUICK_TEXT",
+        "zh": "快速录入（粘贴文字）",
+        "module": "shop-core"
+      },
+      {
+        "host": "RevisionStates",
+        "name": "SRC_ZIP",
+        "value": "ZIP",
+        "zh": "压缩包导入",
+        "module": "shop-core"
+      },
+      {
+        "host": "RevisionStates",
+        "name": "SRC_IMAGE",
+        "value": "IMAGE",
+        "zh": "图片识别",
+        "module": "shop-core"
+      },
+      {
+        "host": "SellRules",
+        "name": "SCOPE_STORE",
+        "value": "STORE",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SellRules",
+        "name": "SCOPE_CATEGORY",
+        "value": "CATEGORY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SellRules",
+        "name": "SCOPE_GOODS",
+        "value": "GOODS",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SellRules",
+        "name": "ALL",
+        "value": "ALL",
+        "zh": "全部可售：T = 可用",
+        "module": "shop-core"
+      },
+      {
+        "host": "SellRules",
+        "name": "RESERVE",
+        "value": "RESERVE",
+        "zh": "保留线下 N 件：T = max(0, 可用 − N)",
+        "module": "shop-core"
+      },
+      {
+        "host": "SellRules",
+        "name": "RATIO",
+        "value": "RATIO",
+        "zh": "按比例 P%：T = ⌊可用 × P%⌋",
+        "module": "shop-core"
+      },
+      {
+        "host": "SellRules",
+        "name": "CAP",
+        "value": "CAP",
+        "zh": "封顶 M 件：T = min(可用, M)",
+        "module": "shop-core"
+      },
+      {
+        "host": "SellRules",
+        "name": "MANUAL",
+        "value": "MANUAL",
+        "zh": "手动：店主给的额度，只降不升（可卖超过可用时压到可用）",
+        "module": "shop-core"
+      },
+      {
+        "host": "SellRules",
+        "name": "INHERIT",
+        "value": "INHERIT",
+        "zh": "回到上一级（类目 / 商品专用）。",
         "module": "shop-core"
       },
       {
@@ -45665,6 +43737,34 @@
         "module": "shop-core"
       },
       {
+        "host": "StockLockStates",
+        "name": "LOCKED",
+        "value": "LOCKED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "StockLockStates",
+        "name": "RELEASED",
+        "value": "RELEASED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "StockLockStates",
+        "name": "CONFIRMED",
+        "value": "CONFIRMED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "StockLockStates",
+        "name": "ALLOCATED",
+        "value": "ALLOCATED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "RvwAppeal",
         "name": "PENDING",
         "value": "PENDING",
@@ -45704,6 +43804,13 @@
         "name": "REJECTED",
         "value": "REJECTED",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "PrdTopic",
+        "name": "TYPE_TOPIC",
+        "value": "TOPIC",
+        "zh": "主题专题。",
         "module": "shop-core"
       },
       {
@@ -46257,6 +44364,13 @@
         "name": "REVOKED",
         "value": "REVOKED",
         "zh": "平台/商家收回。",
+        "module": "shop-core"
+      },
+      {
+        "host": "ActivityOrderQuota",
+        "name": "TYPE",
+        "value": "ORDER_ACT",
+        "zh": "",
         "module": "shop-core"
       },
       {
@@ -48613,16 +46727,6 @@
         "module": "shop-gateway"
       },
       {
-        "name": "AccessMode",
-        "values": [
-          "MERCHANT_OWN",
-          "SERVICE_PROVIDER",
-          "PLATFORM_SUB"
-        ],
-        "zh": "接入模式：用谁的凭据调渠道（渠道接入统一封装设计 §2.1）",
-        "module": "pay/pay-channel"
-      },
-      {
         "name": "AccessRole",
         "values": [
           "READER",
@@ -48648,18 +46752,6 @@
         ],
         "zh": "",
         "module": "commerce"
-      },
-      {
-        "name": "Action",
-        "values": [
-          "TOPUP_U",
-          "TOPUP_B",
-          "TRANSFER_U_TO_B",
-          "WITHDRAW_U",
-          "WITHDRAW_B"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
       },
       {
         "name": "Action",
@@ -48996,20 +47088,6 @@
         "module": "shop-base"
       },
       {
-        "name": "AuthFailure",
-        "values": [
-          "REQUEST",
-          "APP",
-          "ENV",
-          "IP",
-          "TIMESTAMP",
-          "SIGNATURE",
-          "REPLAYED"
-        ],
-        "zh": "失败的种类（类清单 §3 AuthFailure。",
-        "module": "pay/pay-guard"
-      },
-      {
         "name": "AuthorizationState",
         "values": [
           "UNKNOWN",
@@ -49048,20 +47126,6 @@
         "module": "shop-base"
       },
       {
-        "name": "Bucket",
-        "values": [
-          "ISSUED",
-          "ISSUABLE",
-          "PENDING",
-          "AVAILABLE",
-          "HELD",
-          "REFUND_RESERVED",
-          "RECIRCULATABLE"
-        ],
-        "zh": "Separates spendable points, outstanding promises, and refund-protected receiving points.",
-        "module": "pay/pay-domain"
-      },
-      {
         "name": "BuildStatus",
         "values": [
           "QUEUED",
@@ -49097,7 +47161,7 @@
           "CHECKOUT"
         ],
         "zh": "来源：谁调的（渠道接入统一封装设计 §11.2）",
-        "module": "pay/pay-channel"
+        "module": "pay/pay-api"
       },
       {
         "name": "Capability",
@@ -49177,27 +47241,6 @@
         "module": "shop-base"
       },
       {
-        "name": "ChannelOperation",
-        "values": [
-          "PAY",
-          "CONFIRM",
-          "QUERY",
-          "CLOSE",
-          "VOID",
-          "REFUND",
-          "REFUND_QUERY",
-          "ONBOARDING_SUBMIT",
-          "ONBOARDING_QUERY",
-          "MEDIA_UPLOAD",
-          "STATEMENT_FETCH",
-          "PAYOUT",
-          "KEY_VERIFY",
-          "SPLIT"
-        ],
-        "zh": "对渠道的操作（渠道接入统一封装设计 §2.1、§8.1）",
-        "module": "pay/pay-channel"
-      },
-      {
         "name": "ChannelStatus",
         "values": [
           "UNKNOWN",
@@ -49209,21 +47252,6 @@
         "module": "shop-base"
       },
       {
-        "name": "ClientType",
-        "values": [
-          "H5",
-          "APP_IOS",
-          "APP_ANDROID",
-          "MINI_PROGRAM",
-          "POS",
-          "SERVER",
-          "OPS_WEB",
-          "BIZ_APP"
-        ],
-        "zh": "来源端：从什么端发起（渠道接入统一封装设计 §11.2）。",
-        "module": "pay/pay-channel"
-      },
-      {
         "name": "Cohort",
         "values": [
           "UNUSED_MERCHANT_COUPONS",
@@ -49231,7 +47259,7 @@
           "UNUSED_VERSIONED_COUPONS"
         ],
         "zh": "",
-        "module": "pay/pay-domain"
+        "module": "pay/pay-api"
       },
       {
         "name": "Collection",
@@ -49422,34 +47450,6 @@
         ],
         "zh": "字典类型，对应基础能力库 sys_dict_item.dict_type。",
         "module": "shop-base"
-      },
-      {
-        "name": "Dim",
-        "values": [
-          "STORE",
-          "ENTITY",
-          "PAY_MERCHANT"
-        ],
-        "zh": "统计维度。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "name": "Direction",
-        "values": [
-          "DR",
-          "CR"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "name": "Direction",
-        "values": [
-          "INCREASE",
-          "DECREASE"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
       },
       {
         "name": "Direction",
@@ -49839,6 +47839,7 @@
           "STOCK_SHARED_SOURCE",
           "PAY_FORBIDDEN",
           "PAY_ORDER_NOT_FOUND",
+          "PAY_STANDALONE_UNAVAILABLE",
           "PAY_ORDER_CONFLICT",
           "PAY_ORDER_STATE",
           "PAY_REFUND_EXCEEDS",
@@ -49910,6 +47911,7 @@
           "PLATFORM_COUPON_OFFLINE_FORBIDDEN",
           "APPOINTMENT_SLOT_FULL",
           "APPOINTMENT_SLOT_UNAVAILABLE",
+          "SCHEDULE_BOOKINGS_OUTSIDE",
           "SPEC_IN_USE",
           "GOODS_SPEC_UNRESOLVED",
           "GOODS_COVER_REQUIRED",
@@ -49928,7 +47930,8 @@
           "BEAUTY_SEARCH_INCOMPLETE",
           "BEAUTY_ARRIVAL_REQUIRES_RESCHEDULE",
           "BEAUTY_SOURCE_CUSTOMER_REQUIRED",
-          "BEAUTY_DEPENDENCY_UNAVAILABLE"
+          "BEAUTY_DEPENDENCY_UNAVAILABLE",
+          "BEAUTY_IDENTITY_REQUIRED"
         ],
         "zh": "错误码（分段见 docs/api/响应格式规范.md §3，与本枚举的同步有守卫测试锁住）。",
         "module": "shop-base"
@@ -50045,30 +48048,6 @@
         "module": "shop-base"
       },
       {
-        "name": "Flow",
-        "values": [
-          "BOTH",
-          "EARN",
-          "REDEEM"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "name": "FlowBucket",
-        "values": [
-          "U",
-          "C",
-          "D",
-          "B",
-          "RESERVED_B",
-          "LOCKED_U",
-          "LOCKED_B"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
         "name": "FulfillStage",
         "values": [
           "NOT_PREPARED",
@@ -50104,17 +48083,6 @@
         "module": "shop-base"
       },
       {
-        "name": "FundBucket",
-        "values": [
-          "U",
-          "C",
-          "D",
-          "B"
-        ],
-        "zh": "Receivables are deliberately excluded from real backing funds.",
-        "module": "pay/pay-domain"
-      },
-      {
         "name": "FundsPath",
         "values": [
           "DIRECT",
@@ -50122,29 +48090,6 @@
         ],
         "zh": "资金路径：钱从消费者出发后**先落到谁的账上**。",
         "module": "shop-base"
-      },
-      {
-        "name": "FundsPurpose",
-        "values": [
-          "SUBSIDY",
-          "INTERNAL_REPLENISHMENT",
-          "TRANSFER",
-          "COLLECTION",
-          "EXPIRY_INCOME",
-          "COLLECTION_REVERSAL"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "name": "FundsStatus",
-        "values": [
-          "SUCCEEDED",
-          "FAILED",
-          "UNKNOWN"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
       },
       {
         "name": "GrantState",
@@ -50221,18 +48166,6 @@
         ],
         "zh": "",
         "module": "shop-base"
-      },
-      {
-        "name": "HolderType",
-        "values": [
-          "MINT",
-          "ISSUE",
-          "USER",
-          "STORE",
-          "RECEIVE"
-        ],
-        "zh": "Four business holders and one issuance register form the conserved points ledger.",
-        "module": "pay/pay-domain"
       },
       {
         "name": "ImportMode",
@@ -50393,20 +48326,6 @@
         "module": "inventory"
       },
       {
-        "name": "InvocationState",
-        "values": [
-          "CREATED",
-          "VALIDATED",
-          "SENT",
-          "RESPONDED",
-          "CLASSIFIED",
-          "FOLLOWUP_SCHEDULED",
-          "RESOLVED"
-        ],
-        "zh": "单次调用的生命周期（渠道接入统一封装设计 §9.2）",
-        "module": "pay/pay-channel"
-      },
-      {
         "name": "InvoiceFeature",
         "values": [
           "ZERO_RATED",
@@ -50465,82 +48384,6 @@
         ],
         "zh": "",
         "module": "logistics"
-      },
-      {
-        "name": "Kind",
-        "values": [
-          "CONNECT_FAILED",
-          "TIMEOUT",
-          "SERVER_ERROR",
-          "CLIENT_ERROR",
-          "BAD_SIGNATURE",
-          "UNPARSEABLE"
-        ],
-        "zh": "",
-        "module": "pay/pay-channel"
-      },
-      {
-        "name": "Kind",
-        "values": [
-          "SUBSIDY",
-          "SUBSIDY_RETURN",
-          "SPLIT",
-          "SPLIT_REVERSE"
-        ],
-        "zh": "",
-        "module": "pay/pay-channel"
-      },
-      {
-        "name": "Kind",
-        "values": [
-          "SOURCE_FACT",
-          "EARN_GRANT",
-          "REFUND_CONFIRMATION",
-          "REFUND_CLOSURE",
-          "ZERO_CASH",
-          "EXPIRY_REMINDER",
-          "OPS_ATTENTION",
-          "FUNDS_RECOVERY"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "name": "Kind",
-        "values": [
-          "GRANT",
-          "REDEEM",
-          "REFUND",
-          "PAYOUT",
-          "STATEMENT",
-          "TRANSFER"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "name": "Kind",
-        "values": [
-          "ACCOUNT",
-          "VOUCHER",
-          "ENTRY",
-          "FLOW",
-          "RESERVE",
-          "GRANT",
-          "REDEEM",
-          "REFUND",
-          "PAYOUT",
-          "TRANSFER",
-          "RECEIVABLE",
-          "LIFECYCLE",
-          "INBOX",
-          "OUTBOX",
-          "STATEMENT",
-          "REQUEST",
-          "PLAN"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
       },
       {
         "name": "Kind",
@@ -50662,21 +48505,6 @@
         "module": "commerce"
       },
       {
-        "name": "LedgerAccount",
-        "values": [
-          "MERCHANT_CHANNEL",
-          "MERCHANT_SALES",
-          "PLATFORM_CHANNEL",
-          "MERCHANT_PAYABLE",
-          "FEE_RECEIVABLE",
-          "PLATFORM_REVENUE",
-          "CHANNEL_FEE_EXPENSE",
-          "REFUND_CLEARING"
-        ],
-        "zh": "流水账户：按「钱在哪」分（设计 v4 §2.9）。",
-        "module": "pay/pay-domain"
-      },
-      {
         "name": "Level",
         "values": [
           "GENERAL",
@@ -50795,15 +48623,6 @@
       {
         "name": "Mode",
         "values": [
-          "FIXED",
-          "RATIO"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "name": "Mode",
-        "values": [
           "EXPLICIT",
           "CANDIDATE_POOL",
           "AUTO_BEST"
@@ -50880,15 +48699,6 @@
         "module": "shop-core"
       },
       {
-        "name": "NotSentReason",
-        "values": [
-          "NO_GATEWAY",
-          "LOCAL_PRECONDITION"
-        ],
-        "zh": "These causes are known before any channel client call, never inferred from a failed response.",
-        "module": "pay/pay-domain"
-      },
-      {
         "name": "NoticeStatus",
         "values": [
           "PENDING",
@@ -50928,30 +48738,6 @@
         ],
         "zh": "",
         "module": "print"
-      },
-      {
-        "name": "Operation",
-        "values": [
-          "SUBSIDY",
-          "INTERNAL_REPLENISHMENT",
-          "TRANSFER",
-          "COLLECTION",
-          "EXPIRY_INCOME",
-          "COLLECTION_REVERSAL"
-        ],
-        "zh": "",
-        "module": "pay/pay-channel"
-      },
-      {
-        "name": "Operation",
-        "values": [
-          "PAYOUT",
-          "TRANSFER",
-          "REFUND_COLLECTION",
-          "REFUND_COMPENSATION"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
       },
       {
         "name": "Operation",
@@ -51188,15 +48974,6 @@
         "module": "shop-base"
       },
       {
-        "name": "Path",
-        "values": [
-          "DIRECT",
-          "AGGREGATED"
-        ],
-        "zh": "",
-        "module": "pay/pay-channel"
-      },
-      {
         "name": "PayAction",
         "values": [
           "QUERY_METHODS",
@@ -51212,7 +48989,7 @@
           "TERMINAL_BATCH"
         ],
         "zh": "能力矩阵的动作（设计 v4 §2.8.2。",
-        "module": "pay/pay-domain"
+        "module": "pay/pay-api"
       },
       {
         "name": "PayActivation",
@@ -51223,86 +49000,6 @@
         ],
         "zh": "收款开通状态。",
         "module": "shop-gateway"
-      },
-      {
-        "name": "PayErrorCode",
-        "values": [
-          "PARAM_INVALID",
-          "PARAM_AMOUNT_SCALE",
-          "CHANNEL_UNSUPPORTED",
-          "CHANNEL_DISABLED",
-          "CHANNEL_THROTTLED",
-          "CHANNEL_UNAVAILABLE",
-          "CHANNEL_BUSY",
-          "CHANNEL_REJECTED",
-          "CHANNEL_CONNECT_FAILED",
-          "TRADE_NOT_FOUND",
-          "REFUND_REJECTED",
-          "REFUND_CLOSED",
-          "REFUND_ABNORMAL",
-          "SYSTEM_ERROR"
-        ],
-        "zh": "统一错误码（渠道接入统一封装设计 §13.1）。",
-        "module": "pay/pay-channel"
-      },
-      {
-        "name": "PayOrderEvent",
-        "values": [
-          "ATTEMPT_OPENED",
-          "SUCCEEDED",
-          "FAILED",
-          "CLOSED",
-          "PARTIALLY_REFUNDED",
-          "REFUNDED"
-        ],
-        "zh": "支付单事件。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "name": "PayOrderStatus",
-        "values": [
-          "CREATED",
-          "AWAITING_PAYMENT",
-          "AUTHORIZED",
-          "AWAITING_CONFIRM",
-          "SUCCEEDED",
-          "PARTIALLY_REFUNDED",
-          "REFUNDED",
-          "CLOSED",
-          "FAILED"
-        ],
-        "zh": "支付单状态（pay_order.status）",
-        "module": "pay/pay-domain"
-      },
-      {
-        "name": "PayRefundStatus",
-        "values": [
-          "REQUESTED",
-          "PENDING_REVIEW",
-          "PENDING_SECOND_REVIEW",
-          "APPROVED",
-          "DISPATCHED",
-          "SUCCEEDED",
-          "FAILED",
-          "REJECTED",
-          "OFFLINE_PENDING_PROOF"
-        ],
-        "zh": "退款单状态（pay_refund.status）。",
-        "module": "pay/pay-domain"
-      },
-      {
-        "name": "PayScene",
-        "values": [
-          "ONLINE_REDIRECT",
-          "ONLINE_SDK",
-          "ONLINE_QR",
-          "IN_STORE_CARD",
-          "IN_STORE_SCAN_CUSTOMER",
-          "IN_STORE_SHOW_QR",
-          "ANY"
-        ],
-        "zh": "支付场景（渠道接入统一封装设计 §2.1）。",
-        "module": "pay/pay-channel"
       },
       {
         "name": "Payment",
@@ -51428,31 +49125,6 @@
         ],
         "zh": "功能点的种类：菜单，或页面内的一个动作。",
         "module": "shop-gateway"
-      },
-      {
-        "name": "PortalFace",
-        "values": [
-          "INTERNAL",
-          "OPS",
-          "OPEN",
-          "TERMINAL",
-          "BIZ",
-          "CHECKOUT",
-          "CALLBACK"
-        ],
-        "zh": "支付接入层的入口：每个入口一个 URL 前缀、一套鉴权（ADR-044 §2-3、ADR-045）。",
-        "module": "pay/pay-guard"
-      },
-      {
-        "name": "PrepayDisposition",
-        "values": [
-          "PAYABLE",
-          "NOT_SENT",
-          "REJECTED",
-          "UNKNOWN"
-        ],
-        "zh": "Acceptance and send evidence are distinct: a rejected response need not prove NOT_SENT.",
-        "module": "pay/pay-channel"
       },
       {
         "name": "PreviewReason",
@@ -51983,21 +49655,6 @@
         "module": "shop-base"
       },
       {
-        "name": "Scope",
-        "values": [
-          "GLOBAL",
-          "REGION",
-          "TYPE",
-          "SCENE",
-          "CLIENT",
-          "MERCHANT",
-          "STORE",
-          "USER"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
         "name": "ScopeStatus",
         "values": [
           "OPEN",
@@ -52047,15 +49704,6 @@
         ],
         "zh": "命名空间：每个域一套主密钥，进程只能解本域（表结构说明 §3.0）。",
         "module": "secret"
-      },
-      {
-        "name": "SettleMode",
-        "values": [
-          "PER_ORDER",
-          "PERIODIC"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
       },
       {
         "name": "ShipmentEvent",
@@ -52369,27 +50017,6 @@
         "module": "shop-report"
       },
       {
-        "name": "StatementAction",
-        "values": [
-          "CONFIRM",
-          "DISPUTE",
-          "REDRAFT",
-          "PREPARE_PAYOUT"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
-        "name": "StatsScope",
-        "values": [
-          "TOTAL",
-          "STORE",
-          "USER"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
         "name": "Status",
         "values": [
           "HELD",
@@ -52405,27 +50032,6 @@
         ],
         "zh": "Typed inventory lifecycle states, including partial fulfillment and partial cancellation.",
         "module": "inventory"
-      },
-      {
-        "name": "Status",
-        "values": [
-          "SUCCEEDED",
-          "REJECTED",
-          "UNKNOWN"
-        ],
-        "zh": "",
-        "module": "pay/pay-channel"
-      },
-      {
-        "name": "Status",
-        "values": [
-          "DRAFT",
-          "ACTIVE",
-          "DRAINING",
-          "RETIRED"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
       },
       {
         "name": "Status",
@@ -52676,23 +50282,6 @@
         "module": "shop-base"
       },
       {
-        "name": "Task",
-        "values": [
-          "SOURCE",
-          "DISPATCH",
-          "RECOVERY",
-          "LIFECYCLE",
-          "RECON",
-          "STATS_PROJECT",
-          "STATS_REBUILD",
-          "STATEMENTS",
-          "STATEMENT_CONFIRM",
-          "PLANS"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
         "name": "TaxClass",
         "values": [
           "STANDARD",
@@ -52756,16 +50345,6 @@
         "module": "shop-base"
       },
       {
-        "name": "TransactionDirection",
-        "values": [
-          "EARN",
-          "REDEEM",
-          "REVERSAL"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
-      },
-      {
         "name": "TriggerType",
         "values": [
           "CRON",
@@ -52786,19 +50365,6 @@
         ],
         "zh": "Stable shared categories; industry names and workflows are not separate resource identities.",
         "module": "shop-base"
-      },
-      {
-        "name": "TypeAction",
-        "values": [
-          "ACTIVATE",
-          "DRAIN",
-          "RETIRE",
-          "PAUSE_EARNING",
-          "RESUME_EARNING",
-          "SET_DEFAULT"
-        ],
-        "zh": "",
-        "module": "pay/pay-domain"
       },
       {
         "name": "UnitState",
@@ -56925,356 +54491,12 @@
       "module": "logistics"
     },
     {
-      "host": "AlipayApis",
-      "name": "GATEWAY",
-      "type": "String",
-      "value": "\"https://openapi.alipay.com/gateway.do\"",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "AlipayApis",
-      "name": "TRADE_CREATE",
-      "type": "String",
-      "value": "\"alipay.trade.create\"",
-      "zh": "统一收单交易创建（直付通场景须带 settle_info 与 sub_merchant）。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "AlipayApis",
-      "name": "SETTLE_CONFIRM",
-      "type": "String",
-      "value": "\"alipay.trade.settle.confirm\"",
-      "zh": "确认结算。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "AlipayApis",
-      "name": "ORDER_SETTLE",
-      "type": "String",
-      "value": "\"alipay.trade.order.settle\"",
-      "zh": "分账。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "AlipayApis",
-      "name": "ROYALTY_RELATION_BIND",
-      "type": "String",
-      "value": "\"alipay.trade.royalty.relation.bind\"",
-      "zh": "分账关系绑定。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "AlipayApis",
-      "name": "REFUND",
-      "type": "String",
-      "value": "\"alipay.trade.refund\"",
-      "zh": "退款（含退分账、退营销补差）。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "AlipayApis",
-      "name": "TRADE_QUERY",
-      "type": "String",
-      "value": "\"alipay.trade.query\"",
-      "zh": "交易查询。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "AlipayApis",
-      "name": "SUB_MERCHANT_CREATE",
-      "type": "String",
-      "value": "\"ant.merchant.expand.indirect.zft.create\"",
-      "zh": "二级商户进件。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "AlipayApis",
-      "name": "SUB_MERCHANT_QUERY",
-      "type": "String",
-      "value": "\"ant.merchant.expand.indirect.zft.order.query\"",
-      "zh": "二级商户进件**结果查询**。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "AlipayApis",
-      "name": "SUBSIDY",
-      "type": "String",
-      "value": "ORDER_SETTLE",
-      "zh": "营销补差 —— 推断为「反向的分账」，尚未确认。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "HOST",
-      "type": "String",
-      "value": "\"https://api.mch.weixin.qq.com\"",
-      "zh": "主域名。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "HOST_BACKUP",
-      "type": "String",
-      "value": "\"https://api2.mch.weixin.qq.com\"",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "COMBINE_JSAPI",
-      "type": "String",
-      "value": "\"/v3/combine-transactions/jsapi\"",
-      "zh": "合单支付下单（JSAPI）。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "SUBSIDY_CREATE",
-      "type": "String",
-      "value": "\"/v3/ecommerce/subsidies/create\"",
-      "zh": "请求补差。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "SUBSIDY_RETURN",
-      "type": "String",
-      "value": "\"/v3/ecommerce/subsidies/return\"",
-      "zh": "请求补差回退。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "PROFIT_SHARING",
-      "type": "String",
-      "value": "\"/v3/ecommerce/profitsharing/orders\"",
-      "zh": "请求分账。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "PROFIT_SHARING_RETURN",
-      "type": "String",
-      "value": "\"/v3/ecommerce/profitsharing/returnorders\"",
-      "zh": "请求分账回退。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "REFUND",
-      "type": "String",
-      "value": "\"/v3/ecommerce/refunds/apply\"",
-      "zh": "退款。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "TRANSACTION_BY_OUT_TRADE_NO",
-      "type": "String",
-      "value": "\"/v3/pay/transactions/out-trade-no/\"",
-      "zh": "支付查单（按商户订单号）。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "PARTNER_TRANSACTION_BY_OUT_TRADE_NO",
-      "type": "String",
-      "value": "\"/v3/pay/partner/transactions/out-trade-no/\"",
-      "zh": "服务商（含电商收付通）查单：必须带 sp_mchid 与 sub_mchid（F12 · Review R14）",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "ECOMMERCE_REFUND_BY_OUT_REFUND_NO",
-      "type": "String",
-      "value": "\"/v3/ecommerce/refunds/out-refund-no/\"",
-      "zh": "电商收付通查退款：带 sub_mchid",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatApis",
-      "name": "APPLYMENT",
-      "type": "String",
-      "value": "\"/v3/ecommerce/applyments/\"",
-      "zh": "二级商户进件。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "AlipayProtocol",
-      "name": "GATEWAY",
-      "type": "String",
-      "value": "\"https://openapi.alipay.com/gateway.do\"",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "SysPayChannelRate",
-      "name": "ANY",
-      "type": "String",
-      "value": "\"*\"",
-      "zh": "通配：该通道下全部支付方式 / 全部主体形态。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "MaskedPlaintextSealer",
-      "name": "NOT_ENCRYPTED",
-      "type": "String",
-      "value": "\"NONE:MASKED_PLAINTEXT\"",
-      "zh": "data_key_cipher 的标记值：这一行没有加密、也不是完整原文",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "AvailabilityInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "30",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "BulkheadInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "100",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "CircuitBreakerInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "90",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "ClassifyInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "130",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "IdempotencyInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "70",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "LoggingInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "50",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "MetricsInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "60",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "RecordingInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "40",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "RefundIntervalInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "80",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "RetryInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "110",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "TimeoutInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "120",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "TraceInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "10",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "ValidationInterceptor",
-      "name": "ORDER",
-      "type": "int",
-      "value": "20",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatV3Protocol",
-      "name": "HOST",
-      "type": "String",
-      "value": "\"https://api.mch.weixin.qq.com\"",
-      "zh": "主域名。",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "WechatV3Protocol",
-      "name": "HOST_BACKUP",
-      "type": "String",
-      "value": "\"https://api2.mch.weixin.qq.com\"",
-      "zh": "",
-      "module": "pay/pay-channel"
-    },
-    {
-      "host": "SettleCycles",
-      "name": "T_PLUS_1",
-      "type": "String",
-      "value": "\"T+1\"",
-      "zh": "次日结。",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "RefundReviewRouting",
-      "name": "SUBJECT_TYPE",
-      "type": "String",
-      "value": "\"shop.pay_refund_review\"",
-      "zh": "审批主题。",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "CallbackTemplate",
-      "name": "NO_REF",
-      "type": "String",
-      "value": "\"-\"",
-      "zh": "旧地址没有路径引用",
-      "module": "pay/pay-domain"
-    },
-    {
       "host": "BizOnboardingForwarder",
       "name": "SOURCE_HEADERS",
       "type": "Set<String>",
       "value": "Set.of(\"x-internal-caller\", \"x-internal-credential\")",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57282,7 +54504,7 @@
       "type": "String",
       "value": "\"/internal/pay/refunds/request\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57290,7 +54512,7 @@
       "type": "String",
       "value": "\"/internal/pay/refunds/query\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57298,7 +54520,7 @@
       "type": "String",
       "value": "\"/internal/pay/payments/initiate\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57306,7 +54528,7 @@
       "type": "String",
       "value": "\"/internal/pay/payments/open\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57314,7 +54536,7 @@
       "type": "String",
       "value": "\"/internal/pay/payments/refresh\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57322,7 +54544,7 @@
       "type": "String",
       "value": "\"/internal/pay/payments/query\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57330,7 +54552,7 @@
       "type": "String",
       "value": "\"/internal/pay/payments/success\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57338,7 +54560,7 @@
       "type": "String",
       "value": "\"/internal/pay/payments/channel-query\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57346,7 +54568,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/migrations/sources\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57354,7 +54576,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/issuers/locate\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57362,7 +54584,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/issuers/check\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57370,7 +54592,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/issuers/options\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57378,7 +54600,7 @@
       "type": "String",
       "value": "\"/internal/stored-value/issuers/access-revisions\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57386,7 +54608,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/migrations/operator\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57394,7 +54616,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/migrations/command\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57402,7 +54624,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/migrations/capability\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57410,7 +54632,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/migrations/pause\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57418,7 +54640,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/migrations/apply\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57426,7 +54648,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/migrations/probe\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57434,7 +54656,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/migrations/prepare\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57442,7 +54664,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/issuers/prepare-store\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57450,7 +54672,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/issuers/find\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57458,7 +54680,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/issuers/configure\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57466,7 +54688,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/organization-impact\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57474,7 +54696,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-template/archive\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57482,7 +54704,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-issue/create\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57490,7 +54712,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-issue/get\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57498,7 +54720,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-issue/resume\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57506,7 +54728,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-issue/list\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57514,7 +54736,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-template/get\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57522,7 +54744,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-template/status\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57530,7 +54752,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-template/save\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57538,7 +54760,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/history-return/reverse\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57546,7 +54768,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/history-return/query\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57554,7 +54776,7 @@
       "type": "String",
       "value": "\"/internal/pay/fee-rules\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57562,7 +54784,7 @@
       "type": "String",
       "value": "\"/internal/pay/fee-rules/effective\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57570,7 +54792,7 @@
       "type": "String",
       "value": "\"/internal/pay/settle-invoices\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57578,7 +54800,7 @@
       "type": "String",
       "value": "\"/internal/pay/settle-invoices/{invoiceNo}/issue\"",
       "zh": "路径变量名 invoiceNo 两边都按这个名字取",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57586,7 +54808,7 @@
       "type": "String",
       "value": "\"/internal/pay/settle-invoices/{invoiceNo}/reject\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57594,7 +54816,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/management/list\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57602,7 +54824,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/management/get\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57610,7 +54832,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/management/create\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57618,7 +54840,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/management/draft\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57626,7 +54848,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/management/publish\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57634,7 +54856,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/management/status\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57642,7 +54864,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/management/issue-policy\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57650,7 +54872,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/catalog/version\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57658,7 +54880,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/catalog/validate-reference\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57666,7 +54888,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/grant/prepare\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57674,7 +54896,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/grant/commit\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57682,7 +54904,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/grant/abort\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57690,7 +54912,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/grant/query\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57698,7 +54920,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/use/quote\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57706,7 +54928,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/use/preview\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57714,7 +54936,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/use/prepare\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57722,7 +54944,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/use/commit\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57730,7 +54952,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/use/release\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57738,7 +54960,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/use/reverse\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57746,7 +54968,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/use/reverse/query\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57754,7 +54976,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/use/query\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57762,7 +54984,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/query/mine\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57770,7 +54992,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/query/detail\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57778,7 +55000,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/query/history\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57786,7 +55008,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/query/usage\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57794,7 +55016,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/query/allowances\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57802,7 +55024,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/query/activation\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57810,7 +55032,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/use/facts\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57818,7 +55040,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/payment/attempt-exists\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57826,7 +55048,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/batch/create\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57834,7 +55056,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/batch/get\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57842,7 +55064,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/batch/resume\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57850,7 +55072,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/code/issue\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57858,7 +55080,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/code/resolve\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57866,7 +55088,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/code/invalidate\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57874,7 +55096,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/query/merchant-usage\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57882,7 +55104,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/facts\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57890,7 +55112,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/create\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57898,7 +55120,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/submit\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57906,7 +55128,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/receive\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57914,7 +55136,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/cancel\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57922,7 +55144,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/credit\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57930,7 +55152,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/query/recharge\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57938,7 +55160,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/query/balance\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57946,7 +55168,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/consumer/store\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57954,7 +55176,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/consumer/records\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57962,7 +55184,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/consumer/notification-fact\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57970,7 +55192,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/query/stores\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57978,7 +55200,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/query/consumptions\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57986,7 +55208,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/use/quote\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -57994,7 +55216,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/sale/reserve\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58002,7 +55224,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/sale/release\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58010,7 +55232,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/sale/query\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58018,7 +55240,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/exceptions/retry-event\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58026,7 +55248,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/exceptions/dead-letters\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58034,7 +55256,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/exceptions/list\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58042,7 +55264,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/exceptions/get\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58050,7 +55272,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/exceptions/retry-grant\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58058,7 +55280,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/exceptions/query-source\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58066,7 +55288,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/reconciliations/check\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58074,7 +55296,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/reconciliations/list\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58082,7 +55304,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/reconciliations/get\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58090,7 +55312,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/reconciliations/differences\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58098,7 +55320,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/exceptions/actions\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58106,7 +55328,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/lifecycle/freeze\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58114,7 +55336,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/lifecycle/state\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58122,7 +55344,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/capabilities\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58130,7 +55352,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/lifecycle/expire\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58138,7 +55360,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/marketing/usage-effects\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58146,7 +55368,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/owners/resolve\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58154,7 +55376,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/capabilities/pricing\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58162,7 +55384,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/capabilities/pricing\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58170,7 +55392,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/capabilities\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58178,7 +55400,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/lifecycle/expiring-soon\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58186,7 +55408,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/exceptions/list-scoped\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58194,7 +55416,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/import\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58202,7 +55424,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/import/get\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58210,7 +55432,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/plan\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58218,7 +55440,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/plan/prepared\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58226,7 +55448,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/plan/get\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58234,7 +55456,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/plan/verify\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58242,7 +55464,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/stage\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58250,7 +55472,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/stage/get\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58258,7 +55480,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/stage/verify\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58266,7 +55488,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/stage-manifest\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58274,7 +55496,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/stage/assess\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58282,7 +55504,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/alias/compare\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58290,7 +55512,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/alias/recognize\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58298,7 +55520,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/migration/alias/get\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58306,7 +55528,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-coupons/snapshot\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58314,7 +55536,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-coupons/estimate\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58322,7 +55544,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-coupons/quote\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58330,7 +55552,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-coupons/prepare\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58338,7 +55560,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-coupons/commit\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58346,7 +55568,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-coupons/release\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58354,7 +55576,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-coupons/reverse\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58362,7 +55584,7 @@
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-coupons/query\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58370,7 +55592,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/plans/create\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58378,7 +55600,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/plans/get\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58386,7 +55608,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/plans/list\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58394,7 +55616,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/plans/status\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58402,7 +55624,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/customers/bind\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58410,7 +55632,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/plan-recharges/confirm-offline\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58418,7 +55640,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/plan-recharges/create\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58426,7 +55648,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/plan-recharges/query\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58434,7 +55656,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/plan-recharges/recover\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58442,7 +55664,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/merchant/directory\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58450,7 +55672,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/merchant/account\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58458,7 +55680,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/merchant/records\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58466,7 +55688,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/merchant/record\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58474,7 +55696,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/plan-recharges/replay\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58482,7 +55704,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/plan-recharges/cancel-creation\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58490,7 +55712,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/policies/locate\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58498,7 +55720,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/policies/list\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58506,7 +55728,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/policies/evaluate\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58514,7 +55736,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/policies/configure\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58522,7 +55744,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/releases/check\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58530,7 +55752,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/releases/prepare\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58538,7 +55760,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/releases/activate\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58546,7 +55768,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/releases/stop\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58554,7 +55776,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/policies/capability\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58562,7 +55784,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/policies/plan-binding\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58570,7 +55792,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/wallets/accounts\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58578,7 +55800,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/wallets/select\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58586,7 +55808,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/brands/capability\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58594,7 +55816,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/brands/activate\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58602,7 +55824,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/brand-operations/issuers\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58610,7 +55832,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/brand-operations/recharge-options\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58618,7 +55840,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/brand-operations/confirm-offline\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58626,7 +55848,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/brand-operations/resume\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58634,7 +55856,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/brand-operations/replay\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58642,7 +55864,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/brand-operations/cancel-create\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58650,7 +55872,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/consumer/issuers\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58658,7 +55880,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/consumer/issuer\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58666,7 +55888,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/consumer/locate-issuer\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58674,7 +55896,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/consumer/issuer-records\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58682,7 +55904,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/wallets/funded-customers\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58690,7 +55912,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/wallets/records\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58698,7 +55920,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/capabilities\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58706,7 +55928,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/directory\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58714,7 +55936,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/summary\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58722,7 +55944,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/stores\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58730,7 +55952,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/activities\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58738,7 +55960,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/local-issuers\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58746,7 +55968,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/locate\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58754,7 +55976,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/bills\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58762,7 +55984,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/detail\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58770,7 +55992,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/items\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58778,7 +56000,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/events\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58786,7 +56008,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/payments\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58794,7 +56016,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/generate\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58802,7 +56024,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/reconcile\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58810,7 +56032,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/dispute\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58818,7 +56040,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/resolve-dispute\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58826,7 +56048,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/adjust\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58834,7 +56056,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/register\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58842,7 +56064,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/confirm\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58850,7 +56072,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/void-payment\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58858,7 +56080,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/resolve-payment\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58866,7 +56088,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/membership-targets\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58874,7 +56096,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/prepare-membership\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58882,7 +56104,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/commit-membership\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58890,7 +56112,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/collection-requirement\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58898,7 +56120,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/collection-options\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PayInternalPaths",
@@ -58906,7 +56128,7 @@
       "type": "String",
       "value": "\"/internal/pay/stored-value/finance/rebuild-summary\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PaymentInternalPaths",
@@ -58914,7 +56136,7 @@
       "type": "String",
       "value": "\"/internal/pay/v1\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PaymentInternalPaths",
@@ -58922,7 +56144,7 @@
       "type": "String",
       "value": "\"/internal/pay/v1/payments\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PaymentInternalPaths",
@@ -58930,7 +56152,7 @@
       "type": "String",
       "value": "\"/internal/pay/v1/payments/query\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PaymentInternalPaths",
@@ -58938,7 +56160,7 @@
       "type": "String",
       "value": "\"/internal/pay/v1/payments/close\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PaymentInternalPaths",
@@ -58946,7 +56168,7 @@
       "type": "String",
       "value": "\"/internal/pay/v1/refunds\"",
       "zh": "",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PaymentInternalPaths",
@@ -58954,7 +56176,7 @@
       "type": "String",
       "value": "\"X-Internal-Caller\"",
       "zh": "内部 app 码（pay_app.app_no：MALL / FOOD）",
-      "module": "pay/pay-domain"
+      "module": "pay/pay-api"
     },
     {
       "host": "PaymentInternalPaths",
@@ -58962,223 +56184,7 @@
       "type": "String",
       "value": "\"X-Internal-Credential\"",
       "zh": "该调用方自己的凭据（服务端只存 SHA-256）",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "CouponQuotePolicy",
-      "name": "FREIGHT_LINE",
-      "type": "String",
-      "value": "\"__FREIGHT__\"",
-      "zh": "",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "EntitlementRuleValidator",
-      "name": "KINDS",
-      "type": "Set<String>",
-      "value": "Set.of(\"ORDER_COUPON\", \"STORE_EXCHANGE\", \"PAID_CARD\")",
-      "zh": "",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "EntitlementRuleValidator",
-      "name": "STATUSES",
-      "type": "Set<String>",
-      "value": "Set.of(\"DRAFT\", \"ACTIVE\", \"PAUSED\", \"ENDED\")",
-      "zh": "",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "StlBill",
-      "name": "STATUS_ALL",
-      "type": "java.util.Set<String>",
-      "value": "java.util.Set.of( PENDING_RECON, CONFIRMED, PAID, PENDING, SPLITTING, SPLIT, SPLIT_CONFIRMED, RETRYING, MANUAL, REVERSED, OFFLINE_SETTLED)",
-      "zh": "status 列的全集。",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "StlFeeRule",
-      "name": "BP_SCALE",
-      "type": "int",
-      "value": "10000",
-      "zh": "万分比的分母。",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "StlWithdraw",
-      "name": "MIN_AMOUNT_MINOR",
-      "type": "long",
-      "value": "1000L",
-      "zh": "单笔提现下限（分）。",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "StlWithdraw",
-      "name": "REVIEW_THRESHOLD_MINOR",
-      "type": "long",
-      "value": "500_000L",
-      "zh": "复核阈值（分）：到这个数以上必须写复核说明。",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "WithdrawServiceImpl",
-      "name": "MAX_RATE_BP",
-      "type": "long",
-      "value": "4500L",
-      "zh": "税率硬上限（万分比）。",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "StoredValueSummaryQuery",
-      "name": "JOIN",
-      "type": "String",
-      "value": "\" FROM sv_entry e JOIN sv_voucher v ON CAST(v.tenant_no AS BINARY(256))=CAST(e.tenant_no AS BINARY(256)) AND CAST(v.voucher_no AS BINARY(256))=CAST(e.voucher_no AS BINARY(256)) JOIN sv_lot l ON CAST(l.tenant_no AS BINARY(256))=CAST(e.tenant_no AS BINARY(256)) AND CAST(l.lot_no AS BINARY(256))=CAST(e.lot_no AS BINARY(256)) JOIN sv_account a ON CAST(a.tenant_no AS BINARY(256))=CAST(l.tenant_no AS BINARY(256)) AND CAST(a.account_no AS BINARY(256))=CAST(l.account_no AS BINARY(256)) JOIN sv_recharge r ON CAST(r.tenant_no AS BINARY(256))=CAST(l.tenant_no AS BINARY(256)) AND CAST(r.recharge_no AS BINARY(256))=CAST(l.recharge_no AS BINARY(256)) LEFT JOIN sv_statement s ON CAST(s.tenant_no AS BINARY(256))=CAST(v.tenant_no AS BINARY(256)) AND CAST(s.voucher_no AS BINARY(256))=CAST(v.voucher_no AS BINARY(256)) AND s.deleted=0\"",
-      "zh": "",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "StoredValueSummaryQuery",
-      "name": "BOUNDS",
-      "type": "String",
-      "value": "\" CROSS JOIN(SELECT CAST(? AS DATETIME(3)) AS start_at,CAST(? AS DATETIME(3)) AS end_at) period_scope\"",
-      "zh": "",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "StoredValueSummaryQuery",
-      "name": "WINDOW",
-      "type": "String",
-      "value": "\"v.occurred_at>=period_scope.start_at AND v.occurred_at<period_scope.end_at\"",
-      "zh": "",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "StoredValueSummaryQuery",
-      "name": "TOTALS",
-      "type": "String",
-      "value": "\"COALESCE(SUM(CASE WHEN v.occurred_at<period_scope.start_at THEN \"+DELTA+\" ELSE 0 END),0) AS opening,COALESCE(SUM(CASE WHEN \"+WINDOW+\" AND v.biz_type='RECHARGE' THEN e.principal_delta ELSE 0 END),0) AS paid,COALESCE(SUM(CASE WHEN \"+WINDOW+\" AND v.biz_type='RECHARGE' THEN e.bonus_delta ELSE 0 END),0) AS bonus,COALESCE(SUM(CASE WHEN \"+WINDOW+\" AND v.biz_type='CONSUME' THEN -\"+DELTA+\" ELSE 0 END),0) AS consumed,COALESCE(SUM(CASE WHEN \"+WINDOW+\" AND v.biz_type NOT IN ('RECHARGE','CONSUME') THEN \"+DELTA+\" ELSE 0 END),0) AS reversed,COALESCE(SUM(CASE WHEN v.occurred_at<period_scope.end_at THEN \"+DELTA+\" ELSE 0 END),0) AS closing,COUNT(DISTINCT CASE WHEN \"+WINDOW+\" AND v.biz_type='RECHARGE' THEN v.voucher_no END) AS recharges,COUNT(DISTINCT CASE WHEN \"+WINDOW+\" AND v.biz_type='CONSUME' THEN v.voucher_no END) AS uses,COUNT(DISTINCT CASE WHEN \"+WINDOW+\" THEN a.customer_no END) AS customers,COALESCE(MAX(e.id),0) AS watermark,COALESCE(SUM(CASE WHEN s.voucher_no IS NULL OR s.store_no IS NULL OR l.issuer_no IS NULL OR r.issuer_no IS NULL OR l.release_no IS NULL OR CAST(l.issuer_no AS BINARY(256))<>CAST(a.issuer_no AS BINARY(256)) OR CAST(r.issuer_no AS BINARY(256))<>CAST(a.issuer_no AS BINARY(256)) THEN 1 ELSE 0 END),0) AS missing\"",
-      "zh": "",
-      "module": "pay/pay-domain"
-    },
-    {
-      "host": "PortalFace",
-      "name": "API_PACKAGE",
-      "type": "String",
-      "value": "\"ai.neargo.shop.pay.api\"",
-      "zh": "所有入口共用的包根",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "CallbackGuard",
-      "name": "VERIFIED_ATTRIBUTE",
-      "type": "String",
-      "value": "CallbackGuard.class.getName() + \".verified\"",
-      "zh": "controller 读这个属性拿验签结果（Verified）。",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "CachedBodyRequest",
-      "name": "MAX_BODY",
-      "type": "int",
-      "value": "1 << 20",
-      "zh": "",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "PortalRequests",
-      "name": "REQUEST_ID",
-      "type": "String",
-      "value": "PortalRequests.class.getName() + \".requestId\"",
-      "zh": "",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "PortalRequests",
-      "name": "PRINCIPAL",
-      "type": "String",
-      "value": "PortalRequests.class.getName() + \".principal\"",
-      "zh": "",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "PortalRequests",
-      "name": "RESULT_CODE",
-      "type": "String",
-      "value": "PortalRequests.class.getName() + \".resultCode\"",
-      "zh": "",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "PortalRequests",
-      "name": "SIGN_KEY_VERSION",
-      "type": "String",
-      "value": "PortalRequests.class.getName() + \".signKeyVersion\"",
-      "zh": "开放 API 验签命中的密钥版本（Integer。",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "PortalRequests",
-      "name": "IDEMPOTENCY_KEY",
-      "type": "String",
-      "value": "\"Idempotency-Key\"",
-      "zh": "",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "SensitiveFieldDecryptor",
-      "name": "FIELDS",
-      "type": "Map<String, List<String>>",
-      "value": "Map.of( \"CREATE_ONLINE\", List.of(\"payer.phone\", \"payer.email\", \"payer.name\"), \"REQUEST_REFUND\", List.of(\"refundAccount.bankCode\", \"refundAccount.accountNo\", \"refundAccount.accountName\"))",
-      "zh": "动作 → 该动作请求体里的敏感字段路径（JSON 点路径，camelCase。",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "InternalGuard",
-      "name": "CALLER_ATTRIBUTE",
-      "type": "String",
-      "value": "InternalGuard.class.getName() + \".caller\"",
-      "zh": "端点读这个属性拿调用方码（只放行它自己的业务类型）。",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "InternalGuard",
-      "name": "SOURCE_ATTRIBUTE",
-      "type": "String",
-      "value": "InternalGuard.class.getName() + \".source\"",
-      "zh": "解出来的来源（CallSource）。",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "InternalGuard",
-      "name": "DEFAULT_ALLOWED_IPS",
-      "type": "String",
-      "value": "\"127.0.0.1/32,::1/128\"",
-      "zh": "来源 IP 白名单的默认值：本机回环（IPv4 与 IPv6）",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "TerminalGuard",
-      "name": "ACTIVATION_PATH",
-      "type": "String",
-      "value": "PortalFace.TERMINAL.prefix() + \"/activation\"",
-      "zh": "",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "TerminalAuthServiceImpl",
-      "name": "WINDOW",
-      "type": "Duration",
-      "value": "Duration.ofMinutes(5)",
-      "zh": "",
-      "module": "pay/pay-guard"
-    },
-    {
-      "host": "PortalResponse",
-      "name": "OK",
-      "type": "int",
-      "value": "0",
-      "zh": "",
-      "module": "pay/pay-portal"
+      "module": "pay/pay-api"
     },
     {
       "host": "KeyPurpose",
@@ -59826,6 +56832,14 @@
       "type": "int",
       "value": "1",
       "zh": "",
+      "module": "shop-base"
+    },
+    {
+      "host": "AccountStatus",
+      "name": "USABLE",
+      "type": "List<String>",
+      "value": "List.of(\"ACTIVE\", \"NORMAL\")",
+      "zh": "可用状态：设计值 ACTIVE 与存量值 NORMAL。",
       "module": "shop-base"
     },
     {
@@ -62421,51 +59435,11 @@
       "module": "shop-core"
     },
     {
-      "host": "PrdEntityCategoryInv",
-      "name": "ENTITY_LEVEL",
+      "host": "AuditLogPortImpl",
+      "name": "LEGACY",
       "type": "String",
-      "value": "\"\"",
-      "zh": "主体级行的门店号与目录号",
-      "module": "shop-core"
-    },
-    {
-      "host": "PrdGoods",
-      "name": "AUDIT_AUDITING",
-      "type": "String",
-      "value": "ai.neargo.shop.spi.product.InventoryProductPort.AUDIT_AUDITING",
+      "value": "\"legacy\", DESIGN = \"design\"",
       "zh": "",
-      "module": "shop-core"
-    },
-    {
-      "host": "PrdGoods",
-      "name": "AUDIT_APPROVED",
-      "type": "String",
-      "value": "ai.neargo.shop.spi.product.InventoryProductPort.AUDIT_APPROVED",
-      "zh": "",
-      "module": "shop-core"
-    },
-    {
-      "host": "PrdGoodsRevision",
-      "name": "DRAFT_STATES",
-      "type": "java.util.List<String>",
-      "value": "java.util.List.of(EDITING, SUBMITTED)",
-      "zh": "草稿的两种状态：编辑中、待审",
-      "module": "shop-core"
-    },
-    {
-      "host": "PrdStoreGoods",
-      "name": "STORE_LEVEL",
-      "type": "String",
-      "value": "\"\"",
-      "zh": "门店级上下架行的目录版本号：空串（门店交易库批次 2-g，原 prd_store_goods 并入 prd_catalog_item）。",
-      "module": "shop-core"
-    },
-    {
-      "host": "PrdStoreSku",
-      "name": "ENTITY_POOL",
-      "type": "String",
-      "value": "\"\"",
-      "zh": "The entity-wide fallback pool has a unique, non-null key even on MySQL.",
       "module": "shop-core"
     },
     {
@@ -62474,6 +59448,14 @@
       "type": "String",
       "value": "\"\"",
       "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "CategoryInvSwitches",
+      "name": "ENTITY_LEVEL",
+      "type": "String",
+      "value": "\"\"",
+      "zh": "主体级行的门店号与目录号",
       "module": "shop-core"
     },
     {
@@ -62522,6 +59504,22 @@
       "type": "String",
       "value": "\"\"",
       "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "StockLockStates",
+      "name": "ENTITY_POOL",
+      "type": "String",
+      "value": "\"\"",
+      "zh": "主体池（不分店的那一档库存）在 prd_store_sku.store_no 上存空串：MySQL 上唯一键也不为空",
+      "module": "shop-core"
+    },
+    {
+      "host": "MerchantActivityScopes",
+      "name": "SCHEMA_VERSION",
+      "type": "int",
+      "value": "0",
+      "zh": "商家活动规则集的结构版本。",
       "module": "shop-core"
     },
     {
@@ -63045,18 +60043,10 @@
       "module": "shop-gateway"
     },
     {
-      "host": "SettleBatchJob",
-      "name": "NAME",
-      "type": "String",
-      "value": "\"settle-batch\"",
-      "zh": "",
-      "module": "shop-gateway"
-    },
-    {
       "host": "PayRefundReviewApprovalSubject",
       "name": "SUBJECT_TYPE",
       "type": "String",
-      "value": "RefundReviewRouting.SUBJECT_TYPE",
+      "value": "\"shop.pay_refund_review\"",
       "zh": "",
       "module": "shop-gateway"
     },
@@ -63065,38 +60055,6 @@
       "name": "SUBJECT_TYPE",
       "type": "String",
       "value": "\"shop.platform_key_enable\"",
-      "zh": "",
-      "module": "shop-gateway"
-    },
-    {
-      "host": "PointsAdjustmentApprovalSubject",
-      "name": "SUBJECT_TYPE",
-      "type": "String",
-      "value": "\"shop.points_adjustment\"",
-      "zh": "",
-      "module": "shop-gateway"
-    },
-    {
-      "host": "PointsPoolRequestApprovalSubject",
-      "name": "SUBJECT_TYPE",
-      "type": "String",
-      "value": "\"shop.points_pool_request\"",
-      "zh": "",
-      "module": "shop-gateway"
-    },
-    {
-      "host": "SettlePayoutApprovalSubject",
-      "name": "SUBJECT_TYPE",
-      "type": "String",
-      "value": "\"shop.settle_payout\"",
-      "zh": "",
-      "module": "shop-gateway"
-    },
-    {
-      "host": "SettleReleaseApprovalSubject",
-      "name": "SUBJECT_TYPE",
-      "type": "String",
-      "value": "\"shop.settle_release\"",
       "zh": "",
       "module": "shop-gateway"
     },
@@ -63617,7 +60575,7 @@
       "name": "PLATFORM",
       "type": "String",
       "value": "\"platform\"",
-      "zh": "平台基础库上的模块：登录与账号、商户与门店、门店设置与设备、员工与权限。",
+      "zh": "n_base 上的模块：登录与账号、商户与门店、门店设置与设备、员工与权限。",
       "module": "shop-store-mybatis"
     },
     {
@@ -63657,7 +60615,7 @@
       "name": "COMMON",
       "type": "String",
       "value": "\"common\"",
-      "zh": "基础能力库上的公共能力：权限（运营端角色、功能点、接口资源），以及随后收进来的审计、设置、发号、字典、审批、开放应用 （TDD-基础能力库对齐 Q2：独立句柄，未绑定时指向主库）。",
+      "zh": "n_base 上的公共能力：权限（运营端角色、功能点、接口资源）、审计、设置、发号、字典、审批、开放应用。",
       "module": "shop-store-mybatis"
     },
     {
@@ -63666,6 +60624,14 @@
       "type": "String",
       "value": "\"notification\"",
       "zh": "服务库上的通知模块（ai.neargo.shop.message）：站内信、推送任务与令牌、订阅、渠道与模板、商家通知开关与收件地址 （TDD-通知与基础能力换句柄）。",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "RISK",
+      "type": "String",
+      "value": "\"risk\"",
+      "zh": "服务库上的风控模块：违禁词（设计表 risk_banned_word，旧表 sys_banned_word）。",
       "module": "shop-store-mybatis"
     },
     {
@@ -63934,9 +60900,33 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "RISK_TX_MANAGER",
+      "type": "String",
+      "value": "\"riskTxManager\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "RISK_DATA_SOURCE",
+      "type": "String",
+      "value": "\"riskDataSource\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "RISK_SQL_SESSION_FACTORY",
+      "type": "String",
+      "value": "\"riskSqlSessionFactory\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MODULES",
       "type": "List<String>",
-      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION)",
+      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION, RISK)",
       "zh": "守卫测试也读这份清单。",
       "module": "shop-store-mybatis"
     },
@@ -63944,7 +60934,7 @@
       "host": "ModuleDataSources",
       "name": "LEGACY_DATABASES",
       "type": "List<String>",
-      "value": "List.of( \"ai_shop\", \"ai_shop_ume\", \"ai_shop_ume_inv\", \"ai_shop_inv\", \"ai_shop_ume_rehearsal\")",
+      "value": "List.of( \"ai_shop\", \"ai_shop_ume\", \"ai_shop_ume_inv\", \"ai_shop_inv\", \"ai_shop_ume_rehearsal\", \"n_trade_v2\", \"n_trade_retail\")",
       "zh": "旧库名单（用户 2026-11-27：业务不再访问旧库）。",
       "module": "shop-store-mybatis"
     },
@@ -64050,6 +61040,14 @@
       "type": "String",
       "value": "\"_USER\"",
       "zh": "entityNo 与 storeNo 的哨兵值：这份资产属于一个 C 端用户， 不属于任何经营主体，也不属于任何门店。",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "JdbcDocumentNumberRepository",
+      "name": "LEGACY_REGISTER",
+      "type": "String",
+      "value": "\"core_document_number\", DESIGN_REGISTER=\"sys_document_number\"",
+      "zh": "单据号登记表的旧名（旧版全量库、测试库）。",
       "module": "shop-store-mybatis"
     },
     {

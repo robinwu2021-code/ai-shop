@@ -1049,6 +1049,11 @@ public enum ErrorCode {
     PAY_FORBIDDEN(70082, "err.pay.forbidden"),
     /** 支付单 / 退款单查无此号（或不属于这个调用方） */
     PAY_ORDER_NOT_FOUND(70083, "err.pay.order_not_found"),
+    /**
+     * 主应用以独立支付形态运行（{@code shop.pay.deployment=standalone}），这项支付能力 near-pay 还没有接口，本形态下线。
+     * 回显能力名。不回落到本地支付库（用户 2026-12-03，TDD-主应用只用独立支付服务）
+     */
+    PAY_STANDALONE_UNAVAILABLE(70135, "err.pay.standalone_unavailable"),
     /** 同一调用方单号再建一次而内容不同：幂等键撞了别的请求 */
     PAY_ORDER_CONFLICT(70084, "err.pay.order_conflict"),
     /** 支付单当前状态不允许这个动作。回显状态 */

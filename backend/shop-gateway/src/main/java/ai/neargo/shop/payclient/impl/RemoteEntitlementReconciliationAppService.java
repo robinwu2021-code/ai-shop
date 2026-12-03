@@ -10,12 +10,10 @@ import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.pay.client.PayReconciliationRequests;
 import ai.neargo.shop.payclient.EntitlementReconciliationAppService;
 import ai.neargo.shop.payclient.RemoteEntitlementCalls;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /** Remote calls preserve the original key; transport failure never invents another run. */
 @Service
-@ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone")
 public class RemoteEntitlementReconciliationAppService implements EntitlementReconciliationAppService {
     private final PayInternalApi pay;
     public RemoteEntitlementReconciliationAppService(PayInternalApi pay) { this.pay=pay; }

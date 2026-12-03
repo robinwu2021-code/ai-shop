@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
@@ -39,7 +38,6 @@ import org.springframework.stereotype.Service;
  * 也就是<b>零佣金</b>。一次网络抖动变成一批单少收佣金，而且不报错。
  */
 @Service
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class RemoteOpsFeeRuleAppService implements OpsFeeRuleAppService {
 
     private static final Logger log = LoggerFactory.getLogger(RemoteOpsFeeRuleAppService.class);

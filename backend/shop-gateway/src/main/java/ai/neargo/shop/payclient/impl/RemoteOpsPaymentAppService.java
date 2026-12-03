@@ -30,7 +30,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
@@ -38,7 +37,6 @@ import org.springframework.stereotype.Service;
  * 支付侧只记、不认人（ADR-045 G9）；业务拒绝原样还原成 {@link BizException}。
  */
 @Service
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class RemoteOpsPaymentAppService implements OpsPaymentAppService {
 
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);

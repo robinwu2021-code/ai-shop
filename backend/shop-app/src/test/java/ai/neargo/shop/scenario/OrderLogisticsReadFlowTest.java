@@ -3,7 +3,6 @@ package ai.neargo.shop.scenario;
 import ai.neargo.shop.event.OutboxDispatcher;
 import ai.neargo.shop.logistics.capability.StatusProbe;
 import ai.neargo.shop.logistics.routing.ChannelRouter;
-import ai.neargo.shop.pay.service.PaymentLedgerService;
 import ai.neargo.shop.spi.logistics.TraceResult;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.logistics.config.LogisticsProperties;
@@ -38,7 +37,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @ActiveProfiles("test")
 class OrderLogisticsReadFlowTest {
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private PaymentLedgerService ledger;
     @Autowired private OrderShippingService shipping;
     @Autowired private OutboxDispatcher dispatcher;
     @Autowired private ChannelRouter router;
@@ -49,7 +47,7 @@ class OrderLogisticsReadFlowTest {
 
     @Test
     void ordinaryDetailReadsCacheAndDedicatedWxTraceChecksOnce() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         String number = "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT);
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         String token = TestLogin.consumerByWechat(mvc, json, "read-" + sub);
@@ -88,7 +86,7 @@ class OrderLogisticsReadFlowTest {
     }
     @Test
     void consumerMerchantAndProtectedOpsReadSameCachedExceptionAndNodes() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, ledger, false);
+        String sub = OrderLogisticsFixture.seed(jdbc, false);
         String number = "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT);
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         String buyer = TestLogin.consumerByWechat(mvc, json, "shared-" + sub);

@@ -251,7 +251,7 @@ class CommerceStoreCreationFlowTest {
                                     sessions.getMapper(MchStoreMapper.class),
                                     org.mockito.Mockito.mock(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.class),
                                     new ai.neargo.shop.merchant.paymerchant.impl.CollectingMerchantsImpl(sessions.getMapper(MchPaymentMapper.class)),
-                                    new ai.neargo.shop.merchant.port.LocalCollectingAccountPort(
+                                    ai.neargo.shop.support.CollectingAccounts.local(
                                             new ai.neargo.shop.merchant.paymerchant.impl.CollectingMerchantsImpl(sessions.getMapper(MchPaymentMapper.class))),
                                     plans,
                                     sessions.getMapper(MchEntityMapper.class),

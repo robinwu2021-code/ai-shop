@@ -24,7 +24,6 @@ import ai.neargo.shop.community.mapper.CommunityMappers.*;
 import ai.neargo.shop.community.service.PlaceResolver;
 import ai.neargo.shop.community.service.impl.CommunityServiceImpl;
 import ai.neargo.shop.community.support.MapBreaker;
-import ai.neargo.shop.config.PayPortalSecurityConfig;
 import ai.neargo.shop.gateway.GatewaySecurityConfiguration;
 import ai.neargo.shop.fulfillment.service.PickupService;
 import ai.neargo.shop.member.service.*;
@@ -578,12 +577,10 @@ class CommerceAccessSecurityFlowTest {
                     b.registerSingleton("tokenStore", realServices.getOrDefault(TokenStore.class, f.store));
                     b.registerSingleton("qual", qualification);
                     b.registerSingleton("stores", f.mybatis.getMapper(MchStoreMapper.class));
-                    b.registerSingleton("portalFilters", portalFilters());
                 });
         web.register(
                 Web.class,
                 GatewaySecurityConfiguration.class,
-                PayPortalSecurityConfig.class,
                 CommerceAccessConfiguration.class,
                 DisabledCommerceConfiguration.class,
                 MerchantEntityServiceImpl.class,
@@ -617,36 +614,6 @@ class CommerceAccessSecurityFlowTest {
         return MockMvcBuilders.webAppContextSetup(web).apply(springSecurity()).build();
     }
 
-    /**
-     * 统一线的 SecurityConfig 给每条链挂支付接入守卫（pay-guard）。这里的端点都不在守卫前缀下
-     * （守卫只管 /biz/pay、/pay-ops/v1 等），所以商家 / 运营用真的会话守卫，其余入口给一个一律拒绝的占位。
-     */
-    static ai.neargo.shop.pay.api.guard.core.GuardFilters portalFilters() {
-        var guards = new java.util.ArrayList<ai.neargo.shop.pay.api.guard.core.EntryGuard>();
-        guards.add(new ai.neargo.shop.pay.api.guard.biz.BizSessionAuthenticator());
-        guards.add(new ai.neargo.shop.pay.api.guard.ops.OpsSessionAuthenticator());
-        for (var face : ai.neargo.shop.pay.api.guard.PortalFace.values()) {
-            if (face == ai.neargo.shop.pay.api.guard.PortalFace.BIZ
-                    || face == ai.neargo.shop.pay.api.guard.PortalFace.OPS) continue;
-            guards.add(
-                    new ai.neargo.shop.pay.api.guard.core.EntryGuard() {
-                        @Override
-                        public ai.neargo.shop.pay.api.guard.PortalFace entry() {
-                            return face;
-                        }
-
-                        @Override
-                        public ai.neargo.shop.pay.api.guard.core.GuardResult authenticate(
-                                jakarta.servlet.http.HttpServletRequest request) {
-                            return ai.neargo.shop.pay.api.guard.core.GuardResult.unauthorized(
-                                    "NOT_UNDER_TEST");
-                        }
-                    });
-        }
-        return new ai.neargo.shop.pay.api.guard.core.GuardFilters(
-                guards, mock(ai.neargo.shop.pay.api.guard.core.RequestLogWriter.class));
-    }
-
     private static void verifyDisabledEncodedRequests(AccessMysqlFixture f) throws Exception {
         try (var web = new AnnotationConfigWebApplicationContext()) {
             var entities = mock(MerchantEntityService.class);
@@ -663,13 +630,11 @@ class CommerceAccessSecurityFlowTest {
                         b.registerSingleton("entities", entities);
                         b.registerSingleton("entityCreations", mock(ai.neargo.shop.merchant.service.EntityCreationService.class));
                         b.registerSingleton("review", review);
-                        b.registerSingleton("portalFilters", portalFilters());
                     });
             web.register(
                     Web.class,
                     GatewaySecurityConfiguration.class,
-                    PayPortalSecurityConfig.class,
-                    DisabledCommerceConfiguration.class,
+                        DisabledCommerceConfiguration.class,
                     BizEntityController.class);
             web.refresh();
             var mvc = MockMvcBuilders.webAppContextSetup(web).apply(springSecurity()).build();

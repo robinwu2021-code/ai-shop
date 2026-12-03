@@ -9,12 +9,10 @@ import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.pay.client.PayLifecycleRequests;
 import ai.neargo.shop.payclient.EntitlementLifecycleAppService;
 import ai.neargo.shop.payclient.RemoteEntitlementCalls;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /** Financial write transport never changes the caller's original idempotency key. */
 @Service
-@ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone")
 public class RemoteEntitlementLifecycleAppService implements EntitlementLifecycleAppService {
     private final PayInternalApi pay;
     public RemoteEntitlementLifecycleAppService(PayInternalApi pay) { this.pay=pay; }

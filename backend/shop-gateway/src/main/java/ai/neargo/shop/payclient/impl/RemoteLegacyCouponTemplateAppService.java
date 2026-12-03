@@ -3,10 +3,8 @@ import ai.neargo.shop.pay.client.*;
 import ai.neargo.shop.pay.entitlement.dto.CatalogScope;
 import ai.neargo.shop.pay.migration.dto.LegacyCouponTemplateViews.*;
 import ai.neargo.shop.payclient.*;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 @Service
-@ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone")
 public class RemoteLegacyCouponTemplateAppService implements LegacyCouponTemplateAppService {
     private final PayInternalApi pay;
     public RemoteLegacyCouponTemplateAppService(PayInternalApi pay) {this.pay=pay;}

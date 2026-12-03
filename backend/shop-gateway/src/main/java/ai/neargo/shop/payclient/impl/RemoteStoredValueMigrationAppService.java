@@ -9,10 +9,8 @@ import ai.neargo.shop.spi.storedvalue.StoredValueMigrationPlans.*;
 import java.util.List;
 import ai.neargo.shop.spi.storedvalue.StoredValueMigrationReadiness.Proof;
 import org.springframework.stereotype.Service;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 @Service
-@ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone",matchIfMissing=false)
 public class RemoteStoredValueMigrationAppService implements StoredValueMigrationAppService {
     private final AuditLogPort auditLogPort;
     private final PayInternalApi target;

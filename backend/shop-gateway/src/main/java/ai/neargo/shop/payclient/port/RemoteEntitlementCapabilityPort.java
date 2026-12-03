@@ -7,11 +7,9 @@ import ai.neargo.shop.pay.client.PayCapabilityRequests;
 import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.payclient.RemoteEntitlementCalls;
 import ai.neargo.shop.spi.entitlement.EntitlementCapabilityPort;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty(name = "shop.pay.deployment", havingValue = "standalone")
 public class RemoteEntitlementCapabilityPort implements EntitlementCapabilityPort {
     private final PayInternalApi pay;
     public RemoteEntitlementCapabilityPort(PayInternalApi pay) { this.pay = pay; }

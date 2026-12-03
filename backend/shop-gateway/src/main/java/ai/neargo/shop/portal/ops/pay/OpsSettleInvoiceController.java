@@ -3,7 +3,6 @@ package ai.neargo.shop.portal.ops.pay;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.pay.dto.FinanceVOs.SettleInvoiceVO;
-import ai.neargo.shop.pay.service.SettleInvoiceService;
 import ai.neargo.shop.payclient.OpsSettleInvoiceAppService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -44,7 +43,7 @@ public class OpsSettleInvoiceController {
         return app.list(status, keyword, page, size);
     }
 
-    /** 开票。三道校验防的都是虚开，见 {@link SettleInvoiceService#issue}。 */
+    /** 开票。三道校验防的都是虚开，校验在独立支付服务 near-pay。 */
     @PostMapping("/ops/finance/invoices/{invoiceNo}/issue")
     @PreAuthorize("@perm.can('" + Perms.FINANCE_INVOICE_VERIFY + "')")
     public SettleInvoiceVO issue(@PathVariable String invoiceNo, @RequestBody IssueReq req) {

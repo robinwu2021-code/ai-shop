@@ -11,8 +11,6 @@ import ai.neargo.shop.gateway.core.config.ConditionalOnGatewayEnd;
 import ai.neargo.shop.gateway.core.config.GatewayProperties;
 import ai.neargo.shop.gateway.core.end.AbstractGatewayEnd;
 import ai.neargo.shop.gateway.core.security.SpringSecurityAdapter;
-import ai.neargo.shop.pay.api.guard.PortalFace;
-import ai.neargo.shop.pay.api.guard.core.GuardFilters;
 import jakarta.servlet.Filter;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
@@ -32,15 +30,13 @@ public class PayOpsGatewayEnd extends AbstractGatewayEnd {
     private final TokenStore tokenStore;
     private final ObjectProvider<LiveIdentityResolver> identityResolver;
     private final ObjectProvider<PermChecker> perm;
-    private final GuardFilters portalFilters;
 
     public PayOpsGatewayEnd(Environment environment, ObjectProvider<GatewayProperties> properties,
                             TokenStore tokenStore, ObjectProvider<LiveIdentityResolver> identityResolver,
-                            GuardFilters portalFilters, ObjectProvider<PermChecker> perm) {
+                            ObjectProvider<PermChecker> perm) {
         super(environment, properties);
         this.tokenStore = tokenStore;
         this.identityResolver = identityResolver;
-        this.portalFilters = portalFilters;
         this.perm = perm;
     }
 
@@ -68,7 +64,7 @@ public class PayOpsGatewayEnd extends AbstractGatewayEnd {
 
     @Override
     protected String pathPrefix() {
-        return PortalFace.OPS.prefix();
+        return "/pay-ops/v1";
     }
 
     @Override
@@ -90,6 +86,7 @@ public class PayOpsGatewayEnd extends AbstractGatewayEnd {
 
     @Override
     protected List<Filter> contextFilters() {
-        return List.of(portalFilters.forEntry(PortalFace.OPS));
+        // 运营令牌由本链认过、权限码由端点判；支付只经 near-pay，主应用不装支付接入守卫
+        return List.of();
     }
 }

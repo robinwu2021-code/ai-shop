@@ -7,8 +7,7 @@ import ai.neargo.shop.payclient.*;
 import ai.neargo.shop.spi.storedvalue.StoredValueWallets.*;
 import java.util.List;
 import org.springframework.stereotype.Service;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-@Service @ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone",matchIfMissing=false)
+@Service
 public class RemoteStoredValueWalletAppService implements StoredValueWalletAppService {
     private final PayInternalApi pay;
     public RemoteStoredValueWalletAppService(PayInternalApi pay){this.pay=pay;}

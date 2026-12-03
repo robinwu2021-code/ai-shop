@@ -6,13 +6,11 @@ import ai.neargo.shop.pay.entitlement.dto.ExceptionViews.ExceptionView;
 import ai.neargo.shop.pay.entitlement.dto.ExceptionViews.ActionView;
 import ai.neargo.shop.pay.entitlement.dto.ExceptionViews.RecoveryCommand;
 import ai.neargo.shop.payclient.EntitlementExceptionAppService;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.pay.client.PayExceptionRequests;
 import ai.neargo.shop.payclient.RemoteEntitlementCalls;
 @Service
-@ConditionalOnProperty(name="shop.pay.deployment",havingValue="standalone")
 public class RemoteEntitlementExceptionAppService implements EntitlementExceptionAppService {
     private final PayInternalApi pay;
     public RemoteEntitlementExceptionAppService(PayInternalApi pay) { this.pay=pay; }

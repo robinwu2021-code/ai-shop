@@ -45,7 +45,23 @@ class ModuleDataSourceRegistrarTest {
                     "spring.datasource.url=jdbc:h2:mem:module_primary;MODE=MySQL;DB_CLOSE_DELAY=-1",
                     "spring.datasource.username=sa", "spring.datasource.password=",
                     "mybatis-plus.configuration.map-underscore-to-camel-case=true",
-                    "mybatis-plus.global-config.db-config.logic-delete-field=deleted");
+                    "mybatis-plus.global-config.db-config.logic-delete-field=deleted",
+                    // 会员营销必须显式绑定（主应用不连支付库）；放在主库同一位置，沿用主库那组句柄
+                    "shop.datasources.member.url=jdbc:h2:mem:module_primary;MODE=MySQL;DB_CLOSE_DELAY=-1",
+                    "shop.datasources.member.username=sa", "shop.datasources.member.password=",
+                    "shop.datasources.member.driver-class-name=org.h2.Driver",
+                    "shop.modules.member-marketing.datasource=member");
+
+    @Test
+    void unbound_member_marketing_fails_startup_and_pay_merchant_is_not_registered() {
+        runner.withPropertyValues("shop.modules.member-marketing.datasource=").run(context ->
+                assertThat(context).hasFailed().getFailure()
+                        .hasMessageContaining("shop.modules.member-marketing.datasource 必须显式绑定"));
+        runner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.containsBean(ModuleDataSources.dataSource(ModuleDataSources.PAY_MERCHANT))).isFalse();
+        });
+    }
 
     @Test
     void unbound_module_handles_alias_primary() {
@@ -53,6 +69,9 @@ class ModuleDataSourceRegistrarTest {
             assertThat(context).hasNotFailed();
             for (String module : ModuleDataSources.MODULES) {
                 String[] target = ModuleDataSources.unboundTarget(module);
+                if (target == null) {
+                    continue;   // 会员营销、支付商户没有回落（主应用不连支付库），见下方专门的用例
+                }
                 // 句柄是别名：指向谁由模块决定，这里先核对别名本身
                 assertThat(context.getBeanFactory().getAliases(target[0])).contains(ModuleDataSources.dataSource(module));
                 assertThat(context.getBeanFactory().getAliases(target[1]))
@@ -66,9 +85,9 @@ class ModuleDataSourceRegistrarTest {
                         .isSameAs(context.getBean(target[1]));
                 assertThat(context.getBean(ModuleDataSources.txManager(module))).isSameAs(context.getBean(target[2]));
             }
-            // 从支付域分出来的模块没绑定时落在支付域的事务里，不是主库
-            assertThat(ModuleDataSources.unboundTarget(ModuleDataSources.PAY_MERCHANT))
-                    .containsExactly("payDataSource", "paySqlSessionFactory", "payTxManager");
+            // 从支付域分出来的模块没有回落：主应用不连支付库（2026-12-03）
+            assertThat(ModuleDataSources.unboundTarget(ModuleDataSources.PAY_MERCHANT)).isNull();
+            assertThat(ModuleDataSources.unboundTarget(ModuleDataSources.MEMBER_MARKETING)).isNull();
             assertThat(ModuleDataSources.unboundTarget(ModuleDataSources.PLATFORM))
                     .containsExactly("dataSource", "sqlSessionFactory", "transactionManager");
             // 不配时不多出任何数据源或事务管理器

@@ -1,7 +1,6 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.message.NotifyScene;
-import ai.neargo.shop.pay.service.PaymentLedgerService;
 import ai.neargo.shop.support.OrderLogisticsFixture;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,8 +39,6 @@ class ShipNotifyFlowTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-    @Autowired
-    private PaymentLedgerService ledger;
 
     private static final String USER = "U-SHIPNOTIFY";
 
@@ -115,7 +112,7 @@ class ShipNotifyFlowTest {
     // ------------------------------------------------------------------ helpers
 
     private void publishShipped(String fixtureKey, String fulfillment, String company, String no) {
-        String subNo = OrderLogisticsFixture.seed(jdbc, ledger, true, USER, fulfillment);
+        String subNo = OrderLogisticsFixture.seed(jdbc, true, USER, fulfillment);
         jdbc.update("UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?", subNo);
         String eventNo = fixtureKey + ":" + subNo;
         eventBus.publish(eventNo, new OrderEvents.SubOrderShipped(
@@ -125,7 +122,7 @@ class ShipNotifyFlowTest {
     }
 
     private void publishCompleted(String fixtureKey, String fulfillment) {
-        String subNo = OrderLogisticsFixture.seed(jdbc, ledger, true, USER, fulfillment);
+        String subNo = OrderLogisticsFixture.seed(jdbc, true, USER, fulfillment);
         jdbc.update("UPDATE ord_sub_order SET status='COMPLETED' WHERE sub_order_no=?", subNo);
         String eventNo = fixtureKey + ":" + subNo;
         eventBus.publish(eventNo, new OrderEvents.SubOrderCompleted(
