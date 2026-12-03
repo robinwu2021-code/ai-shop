@@ -744,6 +744,7 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | AC-58 | 同上，带 `Idempotency-Key` | 同一个键重放（含商城记回执前崩溃后的重试） | 只扣一次：商城回执与服务命令表两层都按这个键去重，回首次单号；同键换内容 → 冲突 |
 | AC-59 | 同上 | `GET /biz/store/{storeNo}/offline-sale?date=` | 返回服务上这家店当天已过账的线下卖出，新的在前，含行（SKU、名称、规格、件数）与是否已撤销；结构与内嵌相同 |
 | AC-60 | 同上 | `POST /biz/store/{storeNo}/offline-sale/{docNo}/revoke` | 服务开一张 `OFFLINE_RETURN` 入库单（来源 = 原单号）过账；别家店 / 不存在 → 404；已撤过 → 400（锁原单后再查，并发也只撤一次） |
+| AC-61 | 内嵌或远程，`GET /biz/store/{storeNo}/offline-sale` 不带 `date` | 台湾门店在 UTC 前一天 16:00 之后（当地 00:00–08:00）查 | 「今天」按门店所属主体市场的时区算（与现金收款记录 `OfflineRecordServiceImpl` 同一取法）；取不到市场或时区用 `Asia/Taipei`。商城把算好的日期显式传给服务 / 内嵌，不依赖进程时区（服务容器跑 UTC） |
 
 | 项 | 落点 |
 |---|---|
@@ -756,6 +757,7 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 |---|---|---|
 | T16.1 | 领域服务 + 服务端点 + 服务端流测 | AC-57～AC-60 |
 | T16.2 | 客户端带键方法 + 商城控制器分流 + 远程装配测试 | AC-57、AC-58 |
+| T16.3 | 列表默认日期按市场时区 | AC-61 |
 
 ---
 
@@ -1098,6 +1100,7 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 ### M16 · 线下卖出走服务（2026-12-03，T16.1 ~ T16.2）
 
 - 与 §2.26 一致：`OfflineSaleDocService`（+ `impl`）、`ConsoleDocController` 3 个端点（卖出包 `CommandService`，命令摘要含门店号）、`InventoryConsole.postKeyed`、`invbridge.OfflineSaleRemote`、`BizOfflineSaleController` 改形态条件 + 按 `route.remote()` 分流、门店归属改用 `MerchantQueryPort`。内嵌 `OfflineSaleService` 只把 `sha256` 放宽到包内可见。
+- T16.3（AC-61）：`BizOfflineSaleController.dayOf` 不带日期时按主体市场时区（`MarketPort`）算今天，取不到 / 不认得用 `Asia/Taipei`，算好后显式传给服务与内嵌；`OfflineSaleDayTest` 2 例。
 - 不再需要给 SHOP 档案加 `OFFLINE_SALE` / `OFFLINE_RETURN`：console 路径不按档案校验用途（与内嵌同一套领域服务），.81 无需重装档案。
 - 测试：服务 `OfflineSaleFlowTest` 3 例（卖出 / 列表 / 撤销 / 跨店 404 / 重复撤 400、同键只扣一次与冲突、未知 SKU 整单不扣）；商城 `OfflineSaleRemoteTest` 2 例、`InventoryRemoteAssemblyTest` 3 例（远程形态有端点与远程分支、无内嵌那份）；内嵌回归 `StockSyncWritebackTest` 18、`StoreLevelAccessFlowTest` 7、`BizEndpointPermTest` 12、`StoreScopedDailyRoutesFlowTest` 29、`NoIdPathAliasFlowTest` 3、`OfflineSaleInFlightTest` 1 通过。
 
