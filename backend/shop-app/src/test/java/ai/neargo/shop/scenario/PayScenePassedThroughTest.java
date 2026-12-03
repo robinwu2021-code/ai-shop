@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -48,7 +49,8 @@ class PayScenePassedThroughTest {
     @Autowired
     private ai.neargo.shop.common.OtpStore otpStore;
 
-    @MockitoSpyBean
+    // 积分随内嵌支付下线，没有 PointsPort bean：用 mock 验「从不调用」
+    @MockitoBean
     private PointsPort pointsPort;
 
     private MockMvc mvc() {

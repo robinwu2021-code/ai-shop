@@ -80,44 +80,6 @@ class OrderLogisticsLateChannelFlowTest {
         }
     }
 
-    @Test
-    void lateOldTokenCannotAttachToReplacement() throws Exception {
-        String sub = ready("C");
-        jdbc.update("UPDATE lgs_waybill SET display_token=NULL,bind_state='WAITING',status='PICKED_UP',"
-                + "wx_uploaded_at=? WHERE biz_ref=?", System.currentTimeMillis(), sub);
-        String lgsNo = jdbc.queryForObject("SELECT shipment_no FROM lgs_waybill WHERE biz_ref=?", String.class, sub);
-        CountDownLatch entered = new CountDownLatch(1);
-        CountDownLatch released = new CountDownLatch(1);
-        WaybillTokenBinder fake = new WaybillTokenBinder() {
-            public String channel() { return "wx"; }
-            public ChannelOutcome bind(BindCmd command) {
-                assertThat(command.waybillNo()).isEqualTo(number(sub, "C"));
-                assertThat(command.openid()).isEqualTo("LG-OPENID");
-                await(entered, released);
-                return ChannelOutcome.ok("0", "OLD-WAYBILL-TOKEN");
-            }
-        };
-        Object original = ReflectionTestUtils.getField(binder, "binders");
-        ReflectionTestUtils.setField(binder, "binders", List.of(fake));
-        SysOutbox event = new SysOutbox();
-        event.setPayload("{\"shipmentNo\":\"" + lgsNo + "\"}");
-        CompletableFuture<Void> binding = CompletableFuture.runAsync(() -> binder.consume(event));
-        try {
-            assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
-            ship(sub, "D");
-            drain();
-            released.countDown();
-            binding.get(10, TimeUnit.SECONDS);
-            assertThat(jdbc.queryForObject("SELECT display_token FROM lgs_waybill WHERE biz_ref=?",
-                    String.class, sub)).isNull();
-            assertThat(jdbc.queryForObject("SELECT bind_state FROM lgs_waybill WHERE biz_ref=?",
-                    String.class, sub)).isNotEqualTo("DONE");
-        } finally {
-            released.countDown();
-            binding.get(10, TimeUnit.SECONDS);
-            ReflectionTestUtils.setField(binder, "binders", original);
-        }
-    }
 
     private String ready(String suffix) {
         String sub = OrderLogisticsFixture.seed(jdbc, true);

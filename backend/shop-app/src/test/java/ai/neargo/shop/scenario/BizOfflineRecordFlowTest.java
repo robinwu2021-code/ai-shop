@@ -255,36 +255,7 @@ class BizOfflineRecordFlowTest {
 
     // ------------------------------------------------------------------ AC3 不进支付域
 
-    @Test
-    @DisplayName("★★★ AC3 外部记录不进 /biz/payment/orders、summary、statement，也不写任何支付表")
-    void offline_record_absent_from_payment_orders_summary_and_statement() throws Exception {
-        Shop s = shop();
-        long payOrders = jdbc.queryForObject("SELECT COUNT(*) FROM pay_order", Long.class);
-        long refunds = jdbc.queryForObject("SELECT COUNT(*) FROM pay_refund", Long.class);
-        String no = data(record(s.owner(), s, key(), body(48000, "TWD", "CASH", null, null, null)))
-                .get("recordNo").asString();
-        String today = LocalDate.now(TAIPEI).toString();
-        for (String p : List.of("/biz/payment/orders?from=" + today + "&to=" + today,
-                "/biz/payment/orders/summary?from=" + today + "&to=" + today, "/biz/payment/statement")) {
-            assertThat(call(s.owner(), s, get(p))).as(p).doesNotContain(no);
-        }
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pay_order", Long.class)).isEqualTo(payOrders);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pay_refund", Long.class)).isEqualTo(refunds);
-    }
 
-    @Test
-    @DisplayName("★★ AC3 拿外部记录号去退款：查不到，不产生退款")
-    void refund_by_offline_record_no_is_not_found() throws Exception {
-        Shop s = shop();
-        String no = data(record(s.owner(), s, key(), body(48000, "TWD", "CASH", null, null, null)))
-                .get("recordNo").asString();
-        long refunds = jdbc.queryForObject("SELECT COUNT(*) FROM pay_refund", Long.class);
-        String r = call(s.owner(), s, post("/biz/payment/refund").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"payOrderNo\":\"" + no + "\",\"amountMinor\":48000,\"reason\":\"x\"}"));
-        // 支付域自己的「支付单不存在」（70083）：按 payOrderNo 查不到，OFR 号与支付单号空间不重叠
-        assertThat(json.readTree(r).get("code").asInt()).as(r).isEqualTo(70083);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pay_refund", Long.class)).isEqualTo(refunds);
-    }
 
     @Test
     @DisplayName("★★ AC3 带了订单号也不推订单：待线下付款的子单记完仍是 WAIT_OFFLINE_PAY")

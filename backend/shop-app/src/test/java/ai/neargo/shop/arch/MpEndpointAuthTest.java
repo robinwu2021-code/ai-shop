@@ -130,9 +130,6 @@ class MpEndpointAuthTest {
             // 收银台的支付方式列表（C-1）：要登录 —— 它按下单的商家算，是这个人的单
             "GET /mp/order/{orderNo}/pay-method",
             // Current buyer-owned points contract; the retired singular endpoints have no handlers.
-            "GET /mp/points/accounts",
-            "GET /mp/points/entries",
-            "GET /mp/order/{orderNo}/points-earning",
             "GET /mp/order/{orderNo}/points-state",
             "POST /mp/order/points-quote",
             "GET /mp/stored-value/issuers",

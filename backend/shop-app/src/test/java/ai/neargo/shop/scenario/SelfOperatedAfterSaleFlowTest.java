@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -53,7 +53,8 @@ class SelfOperatedAfterSaleFlowTest {
     @Autowired
     private AfterSaleService afterSaleService;
 
-    @MockitoSpyBean
+    // 积分随内嵌支付下线，没有 PointsPort bean：用 mock 验「从不调用」
+    @MockitoBean
     private ai.neargo.shop.spi.settle.PointsPort legacyPoints;
 
     @Autowired

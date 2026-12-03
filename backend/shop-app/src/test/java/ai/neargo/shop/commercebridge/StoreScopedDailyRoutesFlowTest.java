@@ -290,10 +290,13 @@ class StoreScopedDailyRoutesFlowTest {
     void selectedStoreOpensDailyRoutes() throws Exception {
         String[] o = newModelOwner("15965020101");
         for (String path : new String[] {"/biz/goods?size=1", "/biz/order?caller=RETAIL", "/biz/entities",
-                "/biz/payment/collect-status", "/biz/after-sale/worklist", "/biz/merchant/payment?storeNo=" + o[1]}) {
+                "/biz/after-sale/worklist", "/biz/merchant/payment?storeNo=" + o[1]}) {
             JsonNode r = call(o[0], o[1], path);
             assertEquals(0, r.path("code").asInt(), path + " → " + r);
         }
+        // 收款状态是 near-pay 的透传，测试里没有 near-pay：只验判权放行（不是 70006 / 10403），不验远端结果
+        JsonNode collect = call(o[0], o[1], "/biz/payment/collect-status");
+        assertFalse(collect.path("code").asInt() == 70006 || collect.path("code").asInt() == 10403, collect.toString());
         String entity = call(o[0], o[1], "/biz/merchant/profile").path("data").path("merchantNo").asText();
         JsonNode e = call(o[0], o[1], "/biz/entity?entityNo=" + entity);
         assertEquals(0, e.path("code").asInt(), e.toString());

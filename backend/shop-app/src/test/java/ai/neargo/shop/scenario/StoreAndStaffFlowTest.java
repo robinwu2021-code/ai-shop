@@ -133,32 +133,6 @@ class StoreAndStaffFlowTest {
                 .andExpect(jsonPath("$.data.status").value("DISABLED"));
     }
 
-    @Test
-    @DisplayName("★ 换收款号只能挑本主体已开通的 —— 换到收不了款的号上，下一单就失败")
-    void payMerchantMustBeOwnAndActive() throws Exception {
-        String token = merchant("19600129004", "门店测试店D");
-        String def = storeNoOf(token, 0);
-
-        // 还没进件成功：任何号都挂不上
-        mvc().perform(post("/biz/store/payment").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + def + "\",\"payMerchantNo\":\"PM-别人家的号\"}"))
-                .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
-
-        // 进件成功后拿到本主体的号，就能挂上
-        String pm = activatePayment(token);
-        mvc().perform(post("/biz/store/payment").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"storeNo\":\"" + def + "\",\"payMerchantNo\":\"" + pm + "\"}"))
-                .andExpect(jsonPath("$.data.payMerchantNo").value(pm))
-                .andExpect(jsonPath("$.data.payReady").value(true));
-
-        // 传空 = 回到主体默认号，这是合法操作不是清空错误
-        mvc().perform(post("/biz/store/payment").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + def + "\"}"))
-                .andExpect(jsonPath("$.data.payMerchantNo").doesNotExist())
-                .andExpect(jsonPath("$.data.payReady").value(true));
-    }
 
     @Test
     @DisplayName("别家的门店号与不存在的门店号同一个 403 —— 门店号不进路径后统一由门店级访问判定，不泄露号是否存在")
@@ -474,19 +448,6 @@ class StoreAndStaffFlowTest {
                         .content("{\"mchAccountNo\":\"" + staffNo + "\",\"storeNo\":\"" + storeNo + "\",\"role\":" + roleJson + "}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
-    }
-
-    /** 把进件推到 ACTIVE 并返回收款商户号 —— 换收款号的用例要用真实的号。 */
-    private String activatePayment(String token) throws Exception {
-        String body = mvc().perform(post("/biz/merchant/payment")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"payChannel\":\"WECHAT\",\"settleAccount\":\"6222020000999988887\","
-                                + "\"licenses\":[\"https://cdn/l.jpg\"],"
-                                + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\"}"))
-                .andExpect(jsonPath("$.data.applyStatus").value("ACTIVE"))
-                .andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("data").get("payMerchantNo").asString();
     }
 
     private String merchant(String phone, String name) throws Exception {

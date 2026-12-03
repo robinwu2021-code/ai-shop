@@ -183,51 +183,7 @@ class OrderMappedOpsLogisticsFlowTest {
                 String.class, sub)).isEqualTo("FULFILLING");
     }
 
-    @Test
-    void mappedUploadFailureIsVisibleThroughAuthorizedOps() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, true);
-        shipping.ship(sub, new ShipCommand(List.of(), "STO", "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT)),
-                new OrderActor("LG-MERCHANT", "LG-STORE"));
-        drain();
-        jdbc.update("UPDATE trd_shipping_upload SET status='FAILED',err_code=10060011,err_msg='未开通上传' "
-                + "WHERE order_no=?", "O-" + sub);
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        String token = TestLogin.admin(mvc, json);
-        String body = mvc.perform(get("/ops/shipments").param("keyword", sub)
-                .header("Authorization", "Bearer " + token)).andReturn().getResponse().getContentAsString();
-        var row = json.readTree(body).path("data").path("records").get(0);
-        assertThat(row.path("wxUploadStatus").asString("")).isEqualTo("FAILED");
-        assertThat(row.path("wxUploadError").asString("")).contains("未开通上传");
-    }
 
-    @Test
-    void mappedUploadRetryUsesOriginalProtectedResourceAndPreservesHardBlock() throws Exception {
-        String sub = OrderLogisticsFixture.seed(jdbc, true);
-        shipping.ship(sub, new ShipCommand(List.of(), "STO", "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT)),
-                new OrderActor("LG-MERCHANT", "LG-STORE"));
-        drain();
-        String lgsNo = jdbc.queryForObject("SELECT shipment_no FROM lgs_waybill WHERE biz_ref=?", String.class, sub);
-        Long queueId = jdbc.queryForObject("SELECT id FROM trd_shipping_upload WHERE order_no=?",
-                Long.class, "O-" + sub);
-        jdbc.update("UPDATE trd_shipping_upload SET status='FAILED',err_code=10060011 WHERE id=?", queueId);
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        String token = TestLogin.admin(mvc, json);
-        String body = mvc.perform(post("/ops/shipments/" + lgsNo + "/replay")
-                .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"action\":\"WX_UPLOAD\"}")).andReturn().getResponse().getContentAsString();
-        assertThat(json.readTree(body).path("code").asInt(-1)).isZero();
-        assertThat(jdbc.queryForObject("SELECT status FROM trd_shipping_upload WHERE id=?", String.class, queueId))
-                .isEqualTo("PENDING");
-        jdbc.update("UPDATE trd_shipping_upload SET status='FAILED',err_code=10060003 WHERE id=?", queueId);
-        String rejected = mvc.perform(post("/ops/shipments/" + lgsNo + "/replay")
-                .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"action\":\"WX_UPLOAD\"}")).andReturn().getResponse().getContentAsString();
-        assertThat(json.readTree(rejected).path("code").asInt(-1)).isNotZero();
-        assertThat(jdbc.queryForObject("SELECT status FROM trd_shipping_upload WHERE id=?", String.class, queueId))
-                .isEqualTo("FAILED");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_shipment WHERE sub_order_no=?", Long.class, sub))
-                .isEqualTo(1);
-    }
 
     @Test
     void sameNumberOldCarrierPushCannotSignCorrectedCompany() throws Exception {

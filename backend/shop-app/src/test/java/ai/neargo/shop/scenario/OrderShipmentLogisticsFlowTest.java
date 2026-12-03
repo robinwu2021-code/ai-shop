@@ -105,35 +105,7 @@ class OrderShipmentLogisticsFlowTest {
                 .isEqualTo(number(sub, "G"));
     }
 
-    @Test
-    void missingUploadQueueRecoversFromOriginalShippingEvent() {
-        String sub = seed(true);
-        ship(sub, "H");
-        drain();
-        jdbc.update("DELETE FROM trd_shipping_upload WHERE order_no=?", "O-" + sub);
-        replayShipping(sub);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM trd_shipping_upload WHERE order_no=?",
-                Long.class, "O-" + sub)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_shipment WHERE sub_order_no=?",
-                Long.class, sub)).isEqualTo(1);
-    }
 
-    @Test
-    void queueWriteFailureCannotRollBackShipmentAndOriginalEventCanRecover() {
-        String sub = seed(true);
-        jdbc.execute("ALTER TABLE trd_shipping_upload ADD CONSTRAINT logistics_queue_failure "
-                + "CHECK (order_no <> 'O-" + sub + "')");
-        try {
-            assertThatCode(() -> ship(sub, "I")).doesNotThrowAnyException();
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_shipment WHERE sub_order_no=?",
-                    Long.class, sub)).isEqualTo(1);
-        } finally {
-            jdbc.execute("ALTER TABLE trd_shipping_upload DROP CONSTRAINT logistics_queue_failure");
-        }
-        replayShipping(sub);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM trd_shipping_upload WHERE order_no=?",
-                Long.class, "O-" + sub)).isEqualTo(1);
-    }
 
     private String seed(boolean paid) { return OrderLogisticsFixture.seed(jdbc, paid); }
     private String ship(String sub, String suffix) {

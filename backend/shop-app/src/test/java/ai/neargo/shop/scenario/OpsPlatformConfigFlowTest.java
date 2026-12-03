@@ -65,16 +65,6 @@ class OpsPlatformConfigFlowTest {
                         + "\"festivalFrom\":\"2026-02-10\",\"festivalTo\":\"2026-02-01\"}", 10400);
     }
 
-    // ---------------------------------------------------------------- 汇率
-
-    @Test
-    @DisplayName("★★★ 基准货币汇率不可改 —— 改了整套价格换算的原点就没了")
-    void baseCurrencyRateIsLocked() throws Exception {
-        String admin = opsLogin("admin", "admin123");
-        call("/ops/markets/CN", admin, "{\"rate\":1.2,\"enabled\":true}", 10400);
-        call("/ops/markets/CN", admin, "{\"rate\":1.0,\"enabled\":true}", 0);
-        call("/ops/markets/CN", admin, "{\"rate\":0,\"enabled\":true}", 10400);
-    }
 
     // ---------------------------------------------------------------- 规则文案
 

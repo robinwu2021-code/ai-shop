@@ -4,6 +4,7 @@ import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.trade.service.OrderService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
@@ -26,6 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Profile("api")
 @ConditionalOnProperty(name = "shop.pay.stub", havingValue = "true")
+// 不起 web 的上下文（worker）没有 HttpSecurity，下面那条过滤链装不起来
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @RestController
 @RequestMapping("/pay/callback")
 public class StubPayCallbackController {

@@ -68,8 +68,9 @@ class InProcessJobFlowTest {
 
         List<String> declared = handlers.declarations().stream()
                 .map(JobDeclaration::handlerName).toList();
-        assertThat(declared).contains("order-auto-close", "plan-expiry", "recon-scan",
-                "points-lifecycle", "points-funds-recovery");
+        // 对账巡检、积分生命周期与资金恢复随内嵌支付删除（2026-12-03），由 near-pay 自己跑
+        assertThat(declared).contains("order-auto-close", "plan-expiry");
+        assertThat(declared).doesNotContain("recon-scan", "points-lifecycle", "points-funds-recovery");
     }
 
     @Test

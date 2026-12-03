@@ -9,7 +9,6 @@ import ai.neargo.shop.trade.order.refund.service.BasicRefundExecutionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -24,7 +23,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
                 + "DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1}"
 })
 @ActiveProfiles("test")
-@Import(StrictRefundCallbackFlowTest.ExternalChannel.class)
 class PhaseOneOrderEndToEndFlowTest {
     @Autowired private WebApplicationContext context;
     @Autowired private JdbcTemplate jdbc;

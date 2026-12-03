@@ -154,3 +154,11 @@ near-pay 侧对照：near-pay 仓库 `docs/database/v2/ai-shop接口对照-2026-
 - 映射：`currencyOf` 只在恰好一个币种时给值；没有的渠道（404）给 null 或空列表；其他失败照常抛。
 - 前提：near-pay 部署 `09d1f3d8`，且收单库目录有数据，否则列表为空。
 - 测试：`RemotePayChannelMasterPortTest`。
+
+**修红测（删内嵌支付后的全量回归，基线 `4668199f0`）**：
+- 场景测试的 near-pay 替身（`shop-app` 测试 `support/FakeNearPay*`，`@Primary`，业务代码不变）：通道目录、支付单建单 / 查单 / 关单、主体渠道账户、收款就绪、权益 / 储值能力就绪（按原内嵌读的同一组开关回答，缺省关）、门店换品牌的储值影响（如实回「无储值」）。
+- 只验已下线能力的用例删除：零售售后退款执行与退款回调、支付单表、进件轮询与开户写方式、市场主数据写、自营敞口清单、结算收据、权益 / 储值 / 积分写方、旧券迁移、微信发货上传与付款人 openid、按券归属拒券（归 near-pay）。架构测试的基线清单同步删去已不存在的端点、表名与文件。
+- **两处主代码修正**（删内嵌后 `/pay-result` 成了确认支付的唯一路径才暴露）：
+  - `MerchantPortImpl.accruePayQuota`：小微额度累加的 UPDATE 绕开数据域，与同方法里的读同口径。此前在买家请求里被数据域过滤成 0 行，抛「额度累加未落库」，订单停在「暂未确认支付」—— 81 上有收款号的门店会遇到。
+  - `StoreRelinkPrecheck`：near-pay 的 relink-check 经 `ServiceCalls` 调，连不上落到 `PAY_SERVICE_UNKNOWN`，不再 500。
+- 与基线相同的红（不属本次）：commerce-persistence / invoice 的 MySQL 用例、`StoreOrderMysqlTest`、评价 `like_count` 缺省值（`BizDashboardAndReviewFlowTest` 等）、连锁三个类、架构测试五条（见提交说明）。

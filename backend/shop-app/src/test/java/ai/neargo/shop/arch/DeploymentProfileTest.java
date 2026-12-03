@@ -23,7 +23,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * <p>只在 ops 部署上验证，因为方向是不对称的：ops 跑在内网、权限最高
  * （改费率、批提现、封商家），它绝不能捎带上 C 端与 B 端的面。
  */
-@SpringBootTest
+// 支付固定走 near-pay，网关登记要求 PAY 有地址；不监听的端口，同 application-test.yml
+@SpringBootTest(properties = "shop.services.targets.PAY=http://127.0.0.1:9")
 @ActiveProfiles("ops-only")
 @DisplayName("部署隔离：ops 部署不含 C/B 端路由")
 class DeploymentProfileTest {

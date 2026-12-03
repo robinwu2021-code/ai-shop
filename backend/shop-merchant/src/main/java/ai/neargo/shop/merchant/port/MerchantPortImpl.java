@@ -2079,7 +2079,12 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
          * 也不用「失败重读重试」：这里常在支付回调的事务里调用，REPEATABLE READ 下重读拿到的还是旧快照。
          * 版本号照样 +1，别处按版本做的乐观并发不受影响。
          */
-        int updated = collectingMerchants.addQuotaUsed(pm.getId(), period, amountMinor);
+        /*
+         * 与上面 accountOf 的读同口径，绕开数据域：确认支付常发生在买家的 /pay-result 请求里，
+         * 带着买家的数据域，这条 UPDATE 会被过滤成 0 行 —— 订单就永远停在「暂未确认支付」。
+         */
+        int updated = DataScopeContext.executeWithoutScope(
+                () -> collectingMerchants.addQuotaUsed(pm.getId(), period, amountMinor));
         if (updated != 1) {
             // 行在读与写之间被删了：宁可让这次回调失败重推，也不要静默少记
             throw new IllegalStateException("额度累加未落库：payment merchant id=" + pm.getId());

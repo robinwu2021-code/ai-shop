@@ -71,10 +71,9 @@ class BizRoleForbiddenFlowTest {
         Staff s = staffWithRoles("18600250001", "结算越权店", "18600250002", "CLERK");
 
         // 矩阵 §2.2 写着店员「无财务、无结算账户可见性」，此前这条约束根本不存在
-        forbidden(s, get("/biz/settle/bills"));
-        forbidden(s, get("/biz/settle/rate-card"));
+        // 结算页、费率卡、积分账户随内嵌支付下线（2026-12-03）；钱的入口改用支付授权与主体支付页
+        forbidden(s, get("/biz/payment/app-grant"));
         forbidden(s, get("/biz/merchant/payment"));
-        forbidden(s, get("/biz/points/store-account").param("typeCode", "TYPE"));
     }
 
     @Test
@@ -126,7 +125,7 @@ class BizRoleForbiddenFlowTest {
         allowed(s, get("/biz/pickup/orders"));   // 店员带来的
         allowed(s, get("/biz/order"));           // 两个角色都有
         // 并集不该凭空长出谁都没有的权限
-        forbidden(s, get("/biz/settle/bills"));
+        forbidden(s, get("/biz/payment/app-grant"));
         forbidden(s, post("/biz/goods/save")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"categoryNo\":\"CAT210\",\"title\":\"x\",\"type\":\"NORMAL\",\"skus\":[]}"));
@@ -151,7 +150,7 @@ class BizRoleForbiddenFlowTest {
 
         forbidden(s, get("/biz/order"));
         forbidden(s, get("/biz/pickup/orders"));
-        forbidden(s, get("/biz/settle/bills"));
+        forbidden(s, get("/biz/payment/app-grant"));
     }
 
     @Test
@@ -355,8 +354,6 @@ class BizRoleForbiddenFlowTest {
     @DisplayName("★ 老板不受任何限制 —— 对照组，证明拒绝不是因为链路本身坏了")
     void ownerPassesEverything() throws Exception {
         String owner = merchant("18600250070", "老板对照店");
-        mvc().perform(get("/biz/settle/bills").header("Authorization", "Bearer " + owner))
-                .andExpect(jsonPath("$.code").value(0));
         mvc().perform(get("/biz/staff").header("Authorization", "Bearer " + owner))
                 .andExpect(jsonPath("$.code").value(0));
     }

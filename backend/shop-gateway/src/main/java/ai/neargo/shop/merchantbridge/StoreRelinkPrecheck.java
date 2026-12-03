@@ -4,7 +4,9 @@ import ai.neargo.shop.merchant.paysync.NearPayStoreProfile;
 import ai.neargo.shop.merchant.paysync.StoreSnapshotReader;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.payclient.PaySourceLinkApi;
+import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
+import ai.neargo.svc.client.ServiceCalls;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
@@ -34,7 +36,9 @@ public class StoreRelinkPrecheck {
         else {
             var snapshot=snapshots.read(store).orElseThrow();
             try {
-                var pay=api.relinkCheck(properties.sourceScope(),source,Long.toString(snapshot.storeId()),store);
+                // 经 ServiceCalls 把连不上 / 超时转成 ServiceCallException，才落到下面「支付服务状态未知」那条
+                var pay=ServiceCalls.call(ServiceName.PAY,
+                        () -> api.relinkCheck(properties.sourceScope(),source,Long.toString(snapshot.storeId()),store));
                 complete=pay.complete();
                 if(!pay.complete()) blockers.add("FINANCIAL_HISTORY_UNKNOWN");
                 if(pay.sourceApplied()) blockers.add("PAY_SERVICE_APPLIED");

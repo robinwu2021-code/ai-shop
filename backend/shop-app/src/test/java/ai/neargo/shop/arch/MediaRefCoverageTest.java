@@ -83,6 +83,7 @@ class MediaRefCoverageTest {
         NOT_MEDIA.put("pmt_recharge_intent.intent_no","充值业务意图号，不存上传资产");
         NOT_MEDIA.put("pmt_benefit_intent.intent_no","活动权益业务意图号，不存上传资产");
         NOT_MEDIA.put("sv_hold_allocation.operation_no","储值预占操作号，关联核销意图，不是图片");
+        NOT_MEDIA.put("stl_purchase_invoice.image_url", "结算发票随内嵌支付删除（2026-12-03）：主应用不再读写这张表，它的 MediaRefSource 在 pay-domain 里一并删了；表留待迁移清理");
         NOT_MEDIA.put("ent_code_token.consumed_operation_no","码令牌已消费的操作编号，不存二维码图片或明码");
     }
 

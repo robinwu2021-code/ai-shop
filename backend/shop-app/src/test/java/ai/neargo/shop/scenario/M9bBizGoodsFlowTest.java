@@ -461,28 +461,6 @@ class M9bBizGoodsFlowTest {
      * <p>用 {@code CNY} 而不是随便一个乱码来测 —— <b>它是真实发生过的那一个</b>，
      * 而且是最容易再犯的：market 与 currency 在同一张表上并排放着。
      */
-    @Test
-    @DisplayName("★★ 不存在的市场码（CNY 是货币不是市场）要被拒，不能悄悄多出一行 SKU")
-    void unknownMarketCodeIsRejected() throws Exception {
-        String token = merchant("18600127016", "市场码校验店");
-
-        mvc().perform(post("/biz/goods/save").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"市场码测试\",\"subtitle\":\"t\","
-                                + "\"categoryNo\":\"CAT210\",\"cover\":\"c.jpg\",\"specGroups\":[],"
-                                + "\"skus\":[{\"optionValues\":[],\"price\":1000,\"stock\":5,"
-                                + "\"priceByMarket\":{\"CN\":1000,\"CNY\":60}}]}"))
-                .andExpect(jsonPath("$.code").value(10400));
-
-        // 已登记的市场照常收 —— 校验不能把多市场本身给关掉
-        mvc().perform(post("/biz/goods/save").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"市场码测试2\",\"subtitle\":\"t\","
-                                + "\"categoryNo\":\"CAT210\",\"cover\":\"c.jpg\",\"specGroups\":[],"
-                                + "\"skus\":[{\"optionValues\":[],\"price\":1000,\"stock\":5,"
-                                + "\"priceByMarket\":{\"CN\":1000,\"AE\":60}}]}"))
-                .andExpect(jsonPath("$.code").value(0));
-    }
 
     /**
      * <b>编辑一次商品，其余市场的价格行不能消失。</b>
@@ -498,46 +476,6 @@ class M9bBizGoodsFlowTest {
      * 一直拿它当第三个市场，而写入侧没有校验，于是一个**不存在的市场码**
      * 被原样落进 `prd_sku.market` 也照样绿。2026-09-02 补上校验之后它才露出来。
      */
-    @Test
-    @DisplayName("★ 多市场定价：只改标题不该删掉其余市场的价，且详情要发回整张表")
-    void otherMarketsSurviveAnEdit() throws Exception {
-        String token = merchant("18600127015", "多市场定价店");
-
-        String body = mvc().perform(post("/biz/goods/save").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"三市场商品\",\"subtitle\":\"测试\","
-                                + "\"categoryNo\":\"CAT210\",\"cover\":\"c.jpg\",\"specGroups\":[],"
-                                + "\"skus\":[{\"optionValues\":[],\"price\":1000,\"stock\":5,"
-                                + "\"priceByMarket\":{\"CN\":1000,\"AE\":60,\"SA\":15}}]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
-        String goodsNo = json.readTree(body).get("data").get("goodsNo").asString();
-
-        // ★ 详情必须把整张价格表发回来 —— 拿不到它，端上下次保存只能提交当前市场那一格
-        mvc().perform(get("/biz/goods/" + goodsNo).header("Authorization", "Bearer " + token))
-                .andExpect(jsonPath("$.data.skus[0].priceByMarket.CN").value(1000))
-                .andExpect(jsonPath("$.data.skus[0].priceByMarket.AE").value(60))
-                .andExpect(jsonPath("$.data.skus[0].priceByMarket.SA").value(15));
-
-        String skuNo = json.readTree(mvc().perform(get("/biz/goods/" + goodsNo)
-                        .header("Authorization", "Bearer " + token))
-                .andReturn().getResponse().getContentAsString())
-                .get("data").get("skus").get(0).get("skuNo").asString();
-
-        // ★ 模拟老客户端：只提交 CN 一格（这正是上一版删掉另两行的那个请求）
-        mvc().perform(post("/biz/goods/save").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"goodsNo\":\"" + goodsNo + "\",\"title\":\"改了个标题\","
-                                + "\"subtitle\":\"测试\",\"categoryNo\":\"CAT210\",\"cover\":\"c.jpg\","
-                                + "\"specGroups\":[],"
-                                + "\"skus\":[{\"skuNo\":\"" + skuNo + "\",\"optionValues\":[],"
-                                + "\"price\":1000,\"stock\":5}]}"))
-                .andExpect(jsonPath("$.code").value(0));
-
-        mvc().perform(get("/biz/goods/" + goodsNo).header("Authorization", "Bearer " + token))
-                .andExpect(jsonPath("$.data.skus[0].priceByMarket.AE").value(60))
-                .andExpect(jsonPath("$.data.skus[0].priceByMarket.SA").value(15));
-    }
 
     /**
      * <b>标准品库的核心断言</b>（TDD-标准品库 §3.2）。

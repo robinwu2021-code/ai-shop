@@ -21,11 +21,15 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @DisplayName("网关 · 五类对象的接入配置")
 class IntegrationRegistryTest {
 
-    private static final ServiceLocator NONE = service -> Optional.empty();
+    /** 一个地址都没有 */
+    private static final ServiceLocator EMPTY = service -> Optional.empty();
 
     private static ServiceLocator only(String service, String url) {
         return name -> name.equals(service) ? Optional.of(url) : Optional.empty();
     }
+
+    /** 只登记了 near-pay：支付固定独立部署（2026-12-03 删除内嵌支付），每个注册表都要它的地址 */
+    private static final ServiceLocator NONE = only("PAY", "http://pay:8083");
 
     private static IntegrationRegistry registry(MockEnvironment env, ServiceLocator locator) {
         return new IntegrationRegistry(env, locator);
@@ -53,8 +57,7 @@ class IntegrationRegistryTest {
     void defaultsComeFromTheExistingSwitches() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("commerce.enabled", "true")
-                .withProperty("shop.inventory.enabled", "true")
-                .withProperty("shop.pay.deployment", "standalone");
+                .withProperty("shop.inventory.enabled", "true");
         IntegrationRegistry registry = registry(env, only("PAY", "http://pay:8083"));
         assertThat(registry.integrations()).containsOnlyKeys("retail", "commerce", "food", "beauty", "pay", "inventory");
         assertThat(registry.integrations().get("commerce").isEnabled()).isTrue();
@@ -115,8 +118,8 @@ class IntegrationRegistryTest {
     @Test
     @DisplayName("★★★ 启动校验：独立部署却没有服务地址，启动失败并指明是哪个对象")
     void standaloneWithoutAddressFailsAtStartup() {
-        MockEnvironment env = new MockEnvironment().withProperty("shop.pay.deployment", "standalone");
-        assertThatThrownBy(() -> registry(env, NONE))
+        MockEnvironment env = new MockEnvironment();
+        assertThatThrownBy(() -> registry(env, EMPTY))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("pay").hasMessageContaining("PAY");
         assertThat(registry(env, only("PAY", "http://pay:8083")).integrations().get("pay").getMode())
                 .isEqualTo("standalone");

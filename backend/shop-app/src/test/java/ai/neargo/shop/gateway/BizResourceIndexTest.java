@@ -63,10 +63,10 @@ class BizResourceIndexTest {
                 + "，只需登录 " + login);
         assertThat(point).as("B 端大多数入口带按门店判的权限码").isGreaterThan(biz.all().size() * 2L / 3);
 
-        // 结算单：单个权限码
-        ApiResource bills = biz.locate("GET", "/biz/settle/bills").orElseThrow();
-        assertThat(bills.access()).isEqualTo(Access.POINT);
-        assertThat(bills.rule().codes()).hasSize(1);
+        // 开放应用授权：单个权限码（原用结算单，随内嵌支付下线）
+        ApiResource grants = biz.locate("GET", "/biz/payment/app-grant").orElseThrow();
+        assertThat(grants.access()).isEqualTo(Access.POINT);
+        assertThat(grants.rule().codes()).hasSize(1);
     }
 
     @Test

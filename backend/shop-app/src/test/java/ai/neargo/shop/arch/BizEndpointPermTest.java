@@ -768,13 +768,6 @@ class BizEndpointPermTest {
                     // ---- 钱 ----
                     // 提现（V288 新增）：与结算同一把权限 —— 能看账的才能提钱
                     // 商家端支付（TDD-支付服务-I5接入层 S8）：默认只有主体属主；店长也不碰钱
-                    put("/biz/pay/collection", BizPerms.PAY_COLLECT);
-                    put("/biz/pay/refund", BizPerms.PAY_REFUND);
-                    put("/biz/pay/statement", BizPerms.PAY_STATEMENT);
-                    put("/biz/pay/qr-code", BizPerms.PAY_QR);
-                    put("/biz/pay/qr-code/{qrCode}/disabled", BizPerms.PAY_QR);
-                    put("/biz/pay/app-grant", BizPerms.PAY_APP_GRANT);
-                    put("/biz/pay/app-grant/{id}", BizPerms.PAY_APP_GRANT);
                     // M5a.5：同一组能力改走业务服务 /biz/payment（旧 /biz/pay 过渡一个版本后删），码逐个对应
                     put("/biz/payment/collection", BizPerms.PAY_COLLECT);
                     put("/biz/payment/refund", BizPerms.PAY_REFUND);
@@ -782,7 +775,7 @@ class BizEndpointPermTest {
                     put("/biz/payment/qr-code", BizPerms.PAY_QR);
                     put("/biz/payment/qr-code/disabled", BizPerms.PAY_QR);
                     put("/biz/payment/app-grant", BizPerms.PAY_APP_GRANT);
-                    put("/biz/payment/app-grant/{id}", BizPerms.PAY_APP_GRANT);
+                    put("/biz/payment/app-grant/{appNo}", BizPerms.PAY_APP_GRANT);
                     // 「收款」Tab（TDD-B端收款订单与商城接口对齐 P1）：列表、查找、详情、查单只读；汇总仍归看账的码
                     put("/biz/payment/orders", BizPerms.PAY_ORDER_VIEW);
                     put("/biz/payment/events", BizPerms.PAY_ORDER_VIEW);
@@ -804,18 +797,8 @@ class BizEndpointPermTest {
                     put("/biz/payment/offline-records/{recordNo}/correct", BizPerms.PAY_OFFLINE_MANAGE);
                     put("/biz/payment/offline-records/{recordNo}/void", BizPerms.PAY_OFFLINE_MANAGE);
                     put("/biz/payment/offline-records/{recordNo}/refund", BizPerms.PAY_OFFLINE_MANAGE);
-                    put("/biz/settle/bills", BizPerms.FINANCE);
-                    put("/biz/settle/income", BizPerms.FINANCE);
-                    put("/biz/settle/daily-flow", BizPerms.FINANCE);
-                    put("/biz/settle/bills/{settleNo}", BizPerms.FINANCE);
-                    put("/biz/settle/rate-card", BizPerms.FINANCE);
                     // 进项票是财务的事，与结算单同一档：能看账的人才该经手开票与对账
-                    put("/biz/settle/invoice-pending", BizPerms.FINANCE);
-                    put("/biz/settle/invoice-title", BizPerms.FINANCE);
-                    put("/biz/settle/invoices", BizPerms.FINANCE);
-                    put("/biz/settle/statement", BizPerms.FINANCE);
                     // 账期批次：「这一批什么时候放、卡在哪」
-                    put("/biz/settle/batch", BizPerms.FINANCE);
                     put("/biz/merchant/payment", BizPerms.FINANCE);
                     // 「能开哪些通道」与「已开的怎么样了」是同一件事的两面，同一档权限
                     put("/biz/merchant/pay-channel", BizPerms.FINANCE);
@@ -840,18 +823,6 @@ class BizEndpointPermTest {
                     put("/biz/merchant/debt", BizPerms.FINANCE);
                     put("/biz/merchant/payment/{payChannel}/refresh", BizPerms.FINANCE);
                     put("/biz/merchant/payment/store/{storeNo}", BizPerms.FINANCE);
-                    put("/biz/points/store-types", BizPerms.FINANCE);
-                    put("/biz/points/store-account", BizPerms.FINANCE);
-                    put("/biz/points/store-entries", BizPerms.FINANCE);
-                    put("/biz/points/store-statements", BizPerms.FINANCE);
-                    put("/biz/points/store-statement", BizPerms.FINANCE);
-                    put("/biz/points/store-statement-lines", BizPerms.FINANCE);
-                    put("/biz/points/store-statement-confirm", BizPerms.FINANCE);
-                    put("/biz/points/store-statement-dispute", BizPerms.FINANCE);
-                    put("/biz/points/store-terms", BizPerms.FINANCE);
-                    put("/biz/points/store-agreement", BizPerms.FINANCE);
-                    put("/biz/points/store-agreement/sign", BizPerms.FINANCE);
-                    put("/biz/points/store-agreement/terminate", BizPerms.FINANCE);
                     // 保证金与额度是钱的事，与结算同权限；不放宽到「登录即可」——
                     // 余额和流水会暴露平台对这家店的风险判断
                     put("/biz/deposit", BizPerms.FINANCE);
@@ -946,7 +917,6 @@ class BizEndpointPermTest {
                     put(
                             "/biz/stores/{storeNo}/stored-value/issuer-records/{recordNo}",
                             "pay:sv:account:read");
-                    put("/biz/order/{orderNo}/points-earning", BizPerms.ORDER_VIEW);
 
                     // ALL batch: exact original grants; plugin routes are inspected, never made
                     // public.

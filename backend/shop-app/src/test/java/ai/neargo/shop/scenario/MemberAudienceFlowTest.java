@@ -381,30 +381,4 @@ class MemberAudienceFlowTest {
 
     // ------------------------------------------------------------------ 发券
 
-    @Test
-    @DisplayName("★★★ AC-11 发券直接选标签：发给打了标签的人，跳过线索并写明原因；批次记下受众项")
-    void issueByTagSkipsLeads() {
-        String e = entity();
-        Buyer b = buyer(e);
-        String t = tag(e, "只要土鸡蛋");
-        tagOne(e, b.memberNo(), t);
-        memberService.enroll(e, "1371199" + (++seq), null, List.of(t), "ST-1", "OP");
-        // Coupon writes lock the real owning entity (StoreOwnershipWritePort); a bare entity number is not an owner.
-        jdbc.update("INSERT INTO mch_entity(entity_no,name,status,tenant_no,created_at,updated_at)"
-                + " VALUES(?,?,'ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", e, "Audience " + e);
-        String couponNo = couponService.save(e, new CouponSaveCmd(null, "满减券" + seq, PmtCoupon.CASH,
-                500L, null, null, 0L, null, PmtCoupon.SCOPE_ALL, List.of(), null,
-                PmtCoupon.RELATIVE, null, null, 7,
-                PmtCoupon.ISSUE_TARGETED, PmtCoupon.REDEEM_ORDER, 1, 100, 1, null), "OP").couponNo();
-
-        CouponIssueVO r = couponService.issue(e, couponNo, null,
-                List.of(new MemberQueryPort.AudienceItem(MemberQueryPort.AudienceItem.TAG, t)), "OP");
-
-        assertThat(r.planned()).isEqualTo(2);
-        assertThat(r.issued()).isEqualTo(1);
-        assertThat(r.skipped()).isEqualTo(1);
-        assertThat(couponService.issues(e, couponNo).get(0).audiences())
-                .as("发放记录要说得出发给了谁 —— 只认 segmentNo 的话这一批会显示成「全部会员」")
-                .containsExactly(new MemberQueryPort.AudienceItem(MemberQueryPort.AudienceItem.TAG, t));
-    }
 }

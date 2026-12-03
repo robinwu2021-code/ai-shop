@@ -45,7 +45,8 @@ class ConsumerOrderFlowTest {
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired private ai.neargo.shop.support.FakeNearPay nearPay;
     @Autowired private ai.neargo.shop.trade.service.OrderService orderService;
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    // 积分随内嵌支付下线，没有 PointsPort bean：用 mock 验「从不调用」
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
     private ai.neargo.shop.spi.settle.PointsPort legacyPoints;
 
 

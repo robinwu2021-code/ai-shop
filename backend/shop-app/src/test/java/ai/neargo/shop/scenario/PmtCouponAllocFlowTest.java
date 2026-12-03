@@ -218,14 +218,6 @@ class PmtCouponAllocFlowTest {
         assertThat(a.totalDiscount()).as("路由把它交给老实现，减的钱一分不变").isEqualTo(800);
     }
 
-    @Test
-    @DisplayName("★★ 两边都不存在的券号：答案是「不可用」，不是静默返回 0")
-    void unknownCouponIsRejectedNotIgnored() {
-        assertThatThrownBy(() -> couponPort.allocate("U-NOBODY", "MUC-404",
-                List.of(new CouponPort.MerchantAmount("M-A", 9_000))))
-                .isInstanceOf(BizException.class)
-                .hasMessage(ErrorCode.COUPON_NOT_APPLICABLE.name());
-    }
 
     @Autowired
     private ai.neargo.shop.promotion.service.CouponService pmtCouponService;

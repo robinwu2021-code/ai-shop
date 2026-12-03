@@ -325,21 +325,6 @@ class M6bCouponFlowTest {
         couponMapper.updateById(c);
     }
 
-    @Test
-    @DisplayName("别人的券用不了（券号可猜，必须校验属主）")
-    void cannotUseOthersCoupon() throws Exception {
-        String owner = login("13000130024");
-        String userCouponNo = receive(owner, platformCoupon("满50减5", 500L, 5000L));
-
-        String stranger = login("13000130025");
-        addToCart(stranger, "G0002", "SK0003", 1);
-        mvc().perform(post("/mp/order").header("Authorization", "Bearer " + stranger)
-                        .header("Idempotency-Key", "m6b-others")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fulfillment\":\"STORE_PICKUP\",\"pickupNo\":\"PP0001\",\"couponNo\":\""
-                                + userCouponNo + "\"}"))
-                .andExpect(jsonPath("$.code").value(40002));
-    }
 
     // ---------------------------------------------------------------- helpers
 

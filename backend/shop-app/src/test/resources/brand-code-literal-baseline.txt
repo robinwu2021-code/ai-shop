@@ -1,12 +1,3 @@
-backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/storedvalue/issuer/StoredValueIssuerLedgerBridge.java 1
-backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/storedvalue/issuer/StoredValueWalletExecutionGuard.java 1
-backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/storedvalue/issuer/impl/StoredValueFinancialMembershipServiceImpl.java 1
-backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/storedvalue/issuer/impl/StoredValueIssueQuotaServiceImpl.java 1
-backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/storedvalue/issuer/impl/StoredValueIssuerQueryServiceImpl.java 1
-backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/storedvalue/issuer/impl/StoredValueIssuerServiceImpl.java 1
-backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/storedvalue/migration/StoredValueSchemaAuthorization.java 1
-backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/storedvalue/report/impl/StoredValueSummaryServiceImpl.java 1
-backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/storedvalue/service/impl/StoredValueRedemptionServiceImpl.java 1
 backend/shop-base/src/main/java/ai/neargo/shop/spi/storedvalue/StoredValueBrandActivation.java 2
 backend/shop-base/src/main/java/ai/neargo/shop/spi/storedvalue/StoredValueFinance.java 1
 backend/shop-base/src/main/java/ai/neargo/shop/spi/storedvalue/StoredValuePolicies.java 1
