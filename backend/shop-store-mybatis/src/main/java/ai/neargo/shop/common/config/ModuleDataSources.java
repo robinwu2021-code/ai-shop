@@ -64,8 +64,7 @@ public final class ModuleDataSources {
      */
     public static final String RISK = "risk";
 
-    /** 储值和权益共用核销、事件、编号与发行账簿。 */
-    public static final String MEMBER_MARKETING_MAPPER_PATTERN = "ai\\.neargo\\.shop\\.pay\\.mapper\\.(entitlement|storedvalue)\\..*";
+    /** 会员营销库的绑定键：主应用不连支付库，必须显式绑定。 */
     public static final String MEMBER_MARKETING_BINDING = "shop.modules.member-marketing.datasource";
     public static final String MEMBER_MARKETING = "memberMarketing";
     public static final String MEMBER_MARKETING_TX_MANAGER = "memberMarketingTxManager";
