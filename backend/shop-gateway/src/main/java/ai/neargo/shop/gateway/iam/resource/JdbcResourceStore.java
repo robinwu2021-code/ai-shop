@@ -64,8 +64,10 @@ public class JdbcResourceStore implements ResourceStore {
             String rule = resource.rule() == null ? resource.basis() : resource.rule().toString();
             Row row = existing.get(key);
             if (row == null) {
+                // status / stale 写明：n_base 设计表这两列没有默认值（旧库 V679 有）
                 jdbc.sql("INSERT INTO sys_api_resource (end_code, method, pattern, source, location, access,"
-                                + " rule_text, handler, app_version) VALUES (?, ?, ?, 'SCAN', ?, ?, ?, ?, ?)")
+                                + " rule_text, handler, app_version, status, stale)"
+                                + " VALUES (?, ?, ?, 'SCAN', ?, ?, ?, ?, ?, 'ENABLED', 0)")
                         .params(endCode, resource.method(), resource.pattern(), resource.location(), access, rule,
                                 resource.handler(), appVersion)
                         .update();
