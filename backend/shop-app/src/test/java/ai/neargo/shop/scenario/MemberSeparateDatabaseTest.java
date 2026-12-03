@@ -32,7 +32,7 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class MemberSeparateDatabaseTest {
     private static final String[] TABLES = {"mbr_member", "mbr_member_source", "mbr_store_profile", "mbr_tag",
-            "mbr_member_tag", "mbr_segment", "mbr_setting", "mbr_level_rule", "mkt_attribution", "mbr_reach_task", "mbr_reach_log"};
+            "mbr_member_tag", "mbr_segment", "mbr_setting", "mbr_level_rule", "mkt_attribution", "mkt_attribution_log", "mkt_attribution_rule", "mbr_reach_task", "mbr_reach_log"};
     @Autowired MemberService members;
     @Autowired MemberTagService tags;
     @Autowired AttributionService attribution;
@@ -72,6 +72,9 @@ class MemberSeparateDatabaseTest {
         assertThat(main.queryForObject("SELECT COUNT(*) FROM mbr_tag WHERE tag_no=?", Integer.class, tag.tagNo())).isZero();
         assertThat(rights.queryForObject("SELECT COUNT(*) FROM mkt_attribution WHERE user_no=?", Integer.class, "U" + seq)).isEqualTo(1);
         assertThat(main.queryForObject("SELECT COUNT(*) FROM mkt_attribution WHERE user_no=?", Integer.class, "U" + seq)).isZero();
+        // 归因留痕与归因在同一个库、同一个事务（P6-A）
+        assertThat(rights.queryForObject("SELECT COUNT(*) FROM mkt_attribution_log WHERE user_no=?", Integer.class, "U" + seq)).isEqualTo(1);
+        assertThat(main.queryForObject("SELECT COUNT(*) FROM mkt_attribution_log WHERE user_no=?", Integer.class, "U" + seq)).isZero();
     }
 
     @Test void reachTaskAndLogLiveOnlyInTheMemberMarketingDatabase() {

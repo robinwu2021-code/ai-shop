@@ -54,7 +54,7 @@ class MemberMarketingMysqlDualDatabaseTest {
     private static final String RIGHTS_DB = "shopt_mm_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     private static final String[] TABLES = {"pmt_quota", "pmt_reservation", "mbr_member", "mbr_member_source",
             "mbr_store_profile", "mbr_tag", "mbr_member_tag", "mbr_segment", "mbr_setting", "mbr_level_rule",
-            "mkt_attribution", "mbr_reach_task", "mbr_reach_log"};
+            "mkt_attribution", "mkt_attribution_log", "mkt_attribution_rule", "mbr_reach_task", "mbr_reach_log"};
     private static int seq = 9000;
 
     @Autowired ActivityOrderQuota quota;

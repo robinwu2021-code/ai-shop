@@ -365,6 +365,14 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 
 **实施记录（2026-12-03）。** 按上述方案改完；`PlatformTableAccessTest` 把 `MbrIdentityTicket` 按文件登记为平台代码（同 `SysOpsStaff`）。`MemberCodeResolveFlowTest` 的测试用户号原为 41 位，超出 `auth_ticket.created_by` 的 32 位，改为符合真实长度。通过：`MemberMapperRoutingTest`、`MemberScopeReferenceTest`、`PlatformTableAccessTest`、`DesignTableNameTest`、`ArchitectureTest`、会员码签发与识别（H2 与 MySQL）、储值选会员、卡券模板等。不改代码也失败的已有问题，与本项无关：`PlatformSchemaGapTest`（`mch_store` 缺列）、`MemberBrandHttpFlowTest`、`StoredValueMemberRechargeHttpFlowTest`（10409），以及 MySQL 上的 `BrandStoredValueHttpSelectionTest`。
 
+### P6-A · 归因留痕与归因规则进会员营销库（2026-12-03，用户确认「放进会员营销库」）
+
+**背景。** 81 主库没有 `mkt_attribution_log`、`mkt_attribution_rule`。设计清单原把留痕并入基础能力库统一审计，但运营端门店获客看板（`StoreVisitServiceImpl.funnelGroups`）对留痕按主体、门店分组做去重计数，统一审计把这些放在 JSON 里，做不了。规则表清单定为会员营销库保留表，但 ddl/07 与字段文档漏了。
+
+**方案。** 两张表按现行结构进 n_member（设计清单、ddl/07、字段文档同步）；`AttributionLogMapper`、`AttributionRuleMapper` 改继承 `MemberMarketingTableMapper`，`AttributionRuleServiceImpl` 写事务改会员营销事务管理器。归因与留痕从此同库同事务，D1a 记下的「有留痕无归因」取舍随之消除。建表脚本 `27-member-attribution-tables.sql`（只写不执行）。规则表「每行一版」仍留待 P5。
+
+**测试。** `MemberMapperRoutingTest` 两个 Mapper 归会员营销句柄；`MemberSeparateDatabaseTest` 归因留痕只落会员营销库；归因轨迹（`OpsGrowthFlowTest`）、获客看板（`StoreAcquisitionFlowTest`）、会员入会在 H2 与 MySQL 双库上通过。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |

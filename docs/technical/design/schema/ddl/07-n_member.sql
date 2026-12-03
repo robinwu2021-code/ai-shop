@@ -1054,6 +1054,49 @@ CREATE TABLE `mkt_attribution` (
   UNIQUE KEY `uk_user` (`user_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='归因关系：这位顾客算谁带来的';
 
+CREATE TABLE `mkt_attribution_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `user_no` varchar(64) NOT NULL COMMENT '被归因的用户',
+  `entity_no` varchar(64) DEFAULT NULL COMMENT '店铺码来源时的商家主体号',
+  `store_no` varchar(64) DEFAULT NULL COMMENT '店铺码来源时的门店号',
+  `inviter_no` varchar(64) DEFAULT NULL COMMENT '邀请来源时的邀请人',
+  `channel` varchar(64) DEFAULT NULL COMMENT '渠道来源时的渠道码',
+  `source` varchar(16) NOT NULL COMMENT '来源：STORE_CODE 店铺码 / INVITER 邀请 / CHANNEL 渠道',
+  `decision` varchar(16) NOT NULL COMMENT '判定：CREATED 新建归属 / REPLACED 覆盖 / KEPT 保留原归属',
+  `prev_source` varchar(16) DEFAULT NULL COMMENT '被覆盖或被保留的原来源',
+  `prev_ref` varchar(64) DEFAULT NULL COMMENT '原来源的引用号',
+  `reason` varchar(128) DEFAULT NULL COMMENT '判定原因',
+  `at` bigint NOT NULL COMMENT '发生时间（毫秒）',
+  `trace_no` varchar(64) DEFAULT NULL COMMENT '链路号',
+  `device_id` varchar(64) DEFAULT NULL COMMENT '设备号（风控）',
+  `ip` varchar(64) DEFAULT NULL COMMENT 'IP（风控）',
+  `order_no` varchar(64) DEFAULT NULL COMMENT '回填的首单号',
+  `risk_signals` varchar(255) DEFAULT NULL COMMENT '风控信号',
+  `created_at` datetime NOT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_user_at` (`user_no`, `at`),
+  KEY `idx_attr_log_store` (`entity_no`, `store_no`, `at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='归因留痕：每次归因判定一行（含保留原归属的），运营端归因轨迹与门店获客看板由此计算';
+
+CREATE TABLE `mkt_attribution_rule` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `rule_key` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '规则键，当前只有 MAIN',
+  `priority` varchar(64) NOT NULL DEFAULT 'STORE_CODE,INVITER,CHANNEL' COMMENT '来源优先级，逗号分隔',
+  `window_days` int NOT NULL DEFAULT 30 COMMENT '归属有效天数',
+  `conflict_policy` varchar(16) NOT NULL DEFAULT 'OVERWRITE' COMMENT '冲突策略：KEEP_FIRST / OVERWRITE / ASK_USER',
+  `new_user_factors` varchar(32) NOT NULL DEFAULT 'DEVICE,PHONE' COMMENT '新用户判定因子，逗号分隔',
+  `created_at` datetime NOT NULL COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` datetime NOT NULL COMMENT '更新时间',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 正常 / 1 已删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_attr_rule_key` (`rule_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='归因规则：来源优先级、归属有效期、冲突策略';
+
 CREATE TABLE `pmt_brand_cost_rule` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',

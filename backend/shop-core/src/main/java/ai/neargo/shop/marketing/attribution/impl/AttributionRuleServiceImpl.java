@@ -56,7 +56,7 @@ public class AttributionRuleServiceImpl implements AttributionRuleService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public RuleVO save(SaveCommand cmd, String operatorNo) {
         List<String> priority = cmd.priority();
         /*

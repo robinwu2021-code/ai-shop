@@ -30,12 +30,12 @@ class MemberMapperRoutingTest {
             MemberMappers.ReachTaskMapper.class,
             MemberMappers.ReachLogMapper.class,
             ai.neargo.shop.member.mapper.ReachRecipientMapper.class,
-            AttributionMappers.AttributionMapper.class);
-
-    /** 触达任务与日志已在 D1b 切走；这里是仍留在主库的旧归因结构。 */
-    private static final List<Class<?>> STAYS_ON_MAIN = List.of(
+            AttributionMappers.AttributionMapper.class,
             AttributionMappers.AttributionLogMapper.class,
-            AttributionMappers.AttributionRuleMapper.class,
+            AttributionMappers.AttributionRuleMapper.class);
+
+    /** 触达任务与日志已在 D1b、归因日志与规则已在 P6-A 切走；这里是仍留在主库的旧裂变结构。 */
+    private static final List<Class<?>> STAYS_ON_MAIN = List.of(
             AttributionMappers.FissionInviteMapper.class,
             AttributionMappers.FissionCampaignMapper.class);
 
