@@ -470,6 +470,14 @@ def load_matrix():
 
 
 # ================================================================ 服务端
+# 公共上下文入口：B 端每个请求解析身份与门店范围都经过它（BizContext）。它读 mch_account / mch_role /
+# mch_store / cmt_pickup_point 等，展开的话这些表会挂到几乎所有页面上，掩盖真正的业务表。
+# 链路在这里截断，记「公共上下文」；它读的表在 README §3 单列。
+CONTEXT_CLASSES = {"BizIdentityResolverImpl"}
+CONTEXT_MARK = "（公共上下文，不展开）"
+CONTEXT_SEEN = set()
+
+
 class SvcTracer(dbmap.Tracer):
     """在 gen-api-db-map 的追踪上多记一件事：经过了哪些服务方法、每条 Mapper 调用落在哪个服务方法里"""
 
@@ -479,9 +487,14 @@ class SvcTracer(dbmap.Tracer):
             return self.memo[key]
         if key in stack or len(stack) > 8 or cls not in self.ix.cls:
             return set(), set()
+        if cls in CONTEXT_CLASSES:
+            # 公共上下文：每个请求都走，展开会把它读的表算到每个页面头上（README §1）
+            CONTEXT_SEEN.add(key)
+            return set(), {key + CONTEXT_MARK}
         flds, meths = self.ix.parsed(cls)
         f = self.ix.cls[cls][0]
-        calls, svcs = set(), {key}
+        # 只记真有方法体的方法：实体 getter（Lombok）、record 访问器不算服务方法
+        calls, svcs = set(), ({key} if meths.get(method) else set())
         for body in meths.get(method, []):
             for m in re.finditer(r"\b(\w+)\.(\w+)\(", body):
                 fld, call = m.group(1), m.group(2)
@@ -795,6 +808,16 @@ def main():
         tab_rows.append([tb, own, ",".join(libs), pt[2] if len(pt) > 2 else "", pt[6] if len(pt) > 6 else "", ",".join(sorted(u["handles"])),
                          len(u["maps"]), len(u["apis"]), len(u["pages"]), ",".join(sorted(u["kinds"])), "；".join(sorted(u["pages"]))])
 
+    global CONTEXT_TABLES
+    plain = dbmap.Tracer(dbmap_ix)
+    CONTEXT_TABLES = collections.defaultdict(set)
+    for k in sorted(CONTEXT_SEEN):
+        c, m = k.split("#", 1)
+        for call in plain.trace(c, m)[0]:
+            CONTEXT_TABLES[call[3]].add(call[0] + "#" + call[1])
+    ctx_apis = sorted({k for k in api_pages for e in eps.get(k, []) if any(x.endswith(CONTEXT_MARK) for x in e["svcs"])})
+    CONTEXT_TABLES["__apis__"] = set(ctx_apis)
+
     outputs = {
         "01-页面.tsv": tsv(page_rows), "02-API.tsv": tsv(api_rows), "03-Controller.tsv": tsv(ctl_rows),
         "04-Service.tsv": tsv(svc_rows), "05-Mapper.tsv": tsv(map_rows), "06-数据库.tsv": tsv(tab_rows),
@@ -879,9 +902,12 @@ def render_readme(pages, page_rows, api_rows, ctl_rows, svc_rows, map_rows, tab_
     for w in sorted(why, key=lambda w: -len(why[w])):
         md.append(f"| {w} | {len(why[w])} | " + "、".join(f"`{p['key']}`" for p in sorted(why[w], key=lambda p: p["key"])) + " |")
     md += [
+           "", f"**公共上下文（链路在此截断）**：`{'`、`'.join(sorted(CONTEXT_CLASSES))}` 是 B 端请求解析身份、门店范围与权限的入口，"
+           f"本清单 {len(CONTEXT_TABLES['__apis__'])} 个 API 经过它。它读的表不计入各页面，单列如下："
+           + "、".join(f"`{t}`" for t in sorted(t for t in CONTEXT_TABLES if t != "__apis__")) + "。",
            "", "## 4 关联键", "",
            "页面 `模块/Screen`；API `方法 路径模板`（参数写 `{}`）；Controller / 服务 `类全名#方法`（省略 `ai.neargo.shop.`）；Mapper `类全名#方法`；表名小写。"
-           "原型编号来自 [页面编号.tsv](页面编号.tsv)（对照 `pocket/docs/手持收银机v58页面与套餐功能矩阵`：页面标题与功能入口同名的自动对上，其余人工对照，「依据」列写明；对不上的留空待核），业务域取自该矩阵。", ""]
+           "原型编号来自 [页面编号.tsv](页面编号.tsv)（依据优先级：Pocket 代码里 Screen 上方 KDoc 的首个编号 → 页面标题与 `pocket/docs/手持收银机v58页面与套餐功能矩阵` 功能入口同名 → 人工对照原型稿 `pocket/prototype/v58-handheld`；确实没有原型的写「无原型」与原因，「依据」列逐行写明），业务域取自该矩阵（矩阵没有的新编号，如 Z05–Z13、Q04、Q05，业务域留空）。", ""]
     return "\n".join(md)
 
 

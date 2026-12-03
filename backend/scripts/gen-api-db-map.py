@@ -77,7 +77,10 @@ HANDLE_DB = {"ProductTableMapper": "门店交易库", "TradeTableMapper": "门�
              "PlatformTableMapper": "平台基础库", "PlatformSqlMapper": "平台基础库", "CommonTableMapper": "基础能力库",
              "MemberMarketingTableMapper": "会员营销库", "BaseMapper": "主库"}
 METHOD_HEAD = re.compile(r"(?m)^[ \t]+(?:(?:public|private|protected|static|final|default|synchronized)[ \t]+)*"
-                         r"[\w<>\[\],.?]+(?:[ \t]*<[^>\n]*>)?[ \t]+(\w+)[ \t]*\(")
+                         r"([\w<>\[\],.?]+)(?:[ \t]*<[^>\n]*>)?[ \t]+(\w+)[ \t]*\(")
+# 「类型」位置是这些关键字的是语句不是方法头：`return noScope(() -> {` 曾被当成 noScope 的又一个重载，
+# 于是一个 Controller 所有端点的 lambda 体都并进了 noScope，每个端点都带上了全部端点的表
+NOT_A_TYPE = {"return", "new", "throw", "else", "yield", "case", "assert", "await", "do", "try"}
 SKIP_TYPES = {"String", "List", "Map", "Set", "Long", "Integer", "Boolean", "Object", "Optional", "Collection"}
 
 
@@ -110,8 +113,8 @@ def methods(src):
     """方法名 → [方法体]（含重载）"""
     out = defaultdict(list)
     for m in METHOD_HEAD.finditer(src):
-        name = m.group(1)
-        if name in ("if", "for", "while", "switch", "catch", "return", "new", "else"):
+        name = m.group(2)
+        if m.group(1) in NOT_A_TYPE or name in ("if", "for", "while", "switch", "catch", "return", "new", "else"):
             continue
         close = src.find(")", m.end())
         semi, brace = src.find(";", close), src.find("{", close)
