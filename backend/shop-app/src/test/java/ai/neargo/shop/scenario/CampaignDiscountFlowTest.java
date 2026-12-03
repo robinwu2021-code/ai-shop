@@ -98,220 +98,30 @@ class CampaignDiscountFlowTest {
                 .build();
     }
 
+    /*
+     * 2026-12-03：活动算价只走新模型（TDD-活动与营销活动的合并 第②步）。原先这里 14 条用例测的是
+     * 老模型 mkt_campaign 的满减、买赠、特价怎么算价，那条路已经下线；新模型的同类算价由
+     * ActivityCutTriggerFlowTest、RetailItemBenefitFlowTest、ComboActivityFlowTest 等覆盖。
+     * 留下一条闸门：老表里就算还有进行中的活动，也不再改价格、不再出赠品行。
+     */
     @Test
-    @DisplayName("★ 满额自动减 —— 商家建的满减活动，下单时真的会减")
-    void fullCutApplies() throws Exception {
+    @DisplayName("★ 老模型已下线：mkt_campaign 里进行中的满减、买赠、特价都不再影响价格")
+    void legacyCampaignsNoLongerPrice() throws Exception {
         String token = login("13000140001");
-        // M0001 的商品：4980×2 = 9960，满 5000 减 800
         fullCut("M0001", "满50减8", 5000L, 800L);
-        addToCart(token, "G0001", "SK0001", 2);
-
-        JsonNode data = preview(token, null);
-        assertThat(data.get("amount").get("discountMinor").asLong()).isEqualTo(800L);
-        assertThat(data.get("amount").get("payableMinor").asLong()).isEqualTo(9960L - 800L);
-        /*
-         * ★ **减的是什么，要说出来**（2026-09-20，TDD-C端优惠依据）。
-         *
-         * 线上抓到的样子：商品 ¥39.90、优惠 −¥10.00，而减这 10 块的是一个叫「abc」的
-         * 商家直减活动 —— 端上只有一个光秃秃的金额，买家分不出是活动还是券。
-         * 合计仍然由上面两条断言守着；这里守的是「合计能拆开」。
-         */
-        JsonNode lines = data.get("discountLines");
-        assertThat(lines).as("预览不给优惠依据 —— 买家看到的减免来历不明").isNotNull();
-        assertThat(lines.size()).isEqualTo(1);
-        assertThat(lines.get(0).get("kind").asString()).isEqualTo("ACTIVITY");
-        assertThat(lines.get(0).get("name").asString())
-                .as("只给金额不给名字，等于没说").isEqualTo("满50减8");
-        assertThat(lines.get(0).get("amountMinor").asLong()).isEqualTo(800L);
-    }
-
-    @Test
-    @DisplayName("不满门槛不减 —— 门槛判在后端，不信端上算的那份")
-    void belowThresholdNoDiscount() throws Exception {
-        String token = login("13000140002");
-        fullCut("M0001", "满200减30", 20000L, 3000L);
-        addToCart(token, "G0001", "SK0001", 1); // 4980 < 20000
-
-        assertThat(preview(token, null).get("amount").get("discountMinor").asLong()).isZero();
-    }
-
-    @Test
-    @DisplayName("同店多个满减只取最优的一个，不叠加 —— 叠加会让商家自己算不清成本")
-    void bestOneWinsNotStacked() throws Exception {
-        String token = login("13000140003");
-        fullCut("M0001", "满50减8", 5000L, 800L);
-        fullCut("M0001", "满50减5", 5000L, 500L);
-        addToCart(token, "G0001", "SK0001", 2);
-
-        // 两个都满足门槛，取 800 而不是 1300
-        assertThat(preview(token, null).get("amount").get("discountMinor").asLong()).isEqualTo(800L);
-    }
-
-    @Test
-    @DisplayName("未开始 / 已结束 / 未启用的活动不生效 —— 判的是下单那一刻")
-    void onlyRunningCampaignApplies() throws Exception {
-        String token = login("13000140004");
-        long now = System.currentTimeMillis();
-        // 已结束
-        campaign("M0001", MktCampaign.FULL_CUT, MktCampaign.RUNNING, 5000L, 800L,
-                now - Duration.ofDays(2).toMillis(), now - Duration.ofDays(1).toMillis());
-        // 状态是 PAUSED
-        campaign("M0001", MktCampaign.FULL_CUT, MktCampaign.PAUSED, 5000L, 700L,
-                now - 1000L, now + Duration.ofDays(1).toMillis());
-        addToCart(token, "G0001", "SK0001", 2);
-
-        assertThat(preview(token, null).get("amount").get("discountMinor").asLong()).isZero();
-    }
-
-    @Test
-    @DisplayName("★ 活动与券叠加：先满减、后券，券作用在满减之后的金额上")
-    void couponAppliesAfterCampaign() throws Exception {
-        String token = login("13000140005");
-        fullCut("M0001", "满50减8", 5000L, 800L);
-        String userCouponNo = receive(token, platformCoupon("满80减10", 1000L, 8000L));
-        addToCart(token, "G0001", "SK0001", 2); // 9960
-
-        JsonNode data = preview(token, userCouponNo);
-        /*
-         * 9960 -800(活动) = 9160，仍 ≥ 8000 门槛 → 再 -1000(券) = 8160。
-         * 顺序反过来（先券后活动）总额一样，但「券帮我省了多少」在用户那里对不上 ——
-         * 他看到的券减免应该是已有优惠之上的增量。
-         */
-        assertThat(data.get("amount").get("discountMinor").asLong()).isEqualTo(1800L);
-        assertThat(data.get("amount").get("payableMinor").asLong()).isEqualTo(8160L);
-    }
-
-    @Test
-    @DisplayName("★ 活动优惠恒记商家出资 —— 店铺活动平台不掏这个钱")
-    void campaignDiscountIsMerchantFunded() throws Exception {
-        String token = login("13000140006");
-        fullCut("M0001", "满50减8", 5000L, 800L);
-        addToCart(token, "G0001", "SK0001", 2);
-
-        String payOrderNo = createOrder(token, null, "campaign-funder");
-        // 出资方决定 M7 分账扣谁的钱；活动是商家自己建的，钱当然由商家出
-        assertThat(discountMerchantOf(payOrderNo)).isEqualTo(800L);
-        assertThat(discountPlatformOf(payOrderNo)).isZero();
-    }
-
-    // ---------------------------------------------------------------- 买赠
-
-    @Test
-    @DisplayName("★ 买 2 送 1：订单里多一条赠品行，价格 0，不参与计价")
-    void buyGiftAddsFreeLine() throws Exception {
-        String token = login("13000170001");
+        flash("M0001", 3000L, "G0002");
         buyGift("M0001", 2, 1, "G0001");
         addToCart(token, "G0001", "SK0001", 2);
-
-        String orderNo = createOrder(token, null, "buygift-1");
-        var items = itemsOf(orderNo);
-        assertThat(items).hasSize(2);
-
-        var paid = items.stream().filter(i -> !Boolean.TRUE.equals(i.getIsGift())).findFirst().orElseThrow();
-        var gift = items.stream().filter(i -> Boolean.TRUE.equals(i.getIsGift())).findFirst().orElseThrow();
-        assertThat(paid.getQty()).isEqualTo(2);
-        assertThat(gift.getQty()).isEqualTo(1);
-        // 赠品不参与计价：价格与金额都是 0，实付仍是 2 件的钱
-        assertThat(gift.getPrice()).isZero();
-        assertThat(gift.getAmount()).isZero();
-        assertThat(payAmountOf(orderNo)).isEqualTo(9960L);
-    }
-
-    @Test
-    @DisplayName("买 4 件送 2 件 —— 口径是「付 N 件的钱收到 N+M 件」，不是「每 N+M 件里 M 件免费」")
-    void giftScalesByWholeGroups() throws Exception {
-        String token = login("13000170002");
-        buyGift("M0001", 2, 1, "G0001");
-        addToCart(token, "G0001", "SK0001", 4);
-
-        String orderNo = createOrder(token, null, "buygift-2");
-        var gift = itemsOf(orderNo).stream()
-                .filter(i -> Boolean.TRUE.equals(i.getIsGift())).findFirst().orElseThrow();
-        // 另一种口径会算成 1 件（4 件里凑出 1 组 3 件）—— 与商家说的「买二送一」不符
-        assertThat(gift.getQty()).isEqualTo(2);
-    }
-
-    @Test
-    @DisplayName("不满 N 件不送 —— 也不会产生一条 qty=0 的空赠品行")
-    void belowThresholdNoGift() throws Exception {
-        String token = login("13000170003");
-        buyGift("M0001", 3, 1, "G0001");
-        addToCart(token, "G0001", "SK0001", 2);
-
-        String orderNo = createOrder(token, null, "buygift-3");
-        assertThat(itemsOf(orderNo)).hasSize(1);
-    }
-
-    // ---------------------------------------------------------------- 限时特价
-
-    @Test
-    @DisplayName("★ 限时特价：商品页与下单价一起变，不是只改一处")
-    void flashPriceAppliesToBothDisplayAndOrder() throws Exception {
-        String token = login("13000160001");
-        // G0002 是**单规格**（SK0003，¥69.80）—— 多规格商品不套用商品级特价，见下方用例
-        flash("M0001", 3000L, "G0002");
-        addToCart(token, "G0002", "SK0003", 2);
-
-        // ① 下单价（钱那条路）
-        assertThat(preview(token, null).get("amount").get("goodsMinor").asLong()).isEqualTo(6000L);
-
-        // ② 商品详情页（展示那条路）—— 只改一处的话，用户会看到「页面 69.80、结账 30.00」
-        JsonNode g = goodsDetail(token, "G0002");
-        assertThat(g.get("price").asLong()).isEqualTo(3000L);
-        // 原价挪到划线价：只降价不给划线价，用户感知不到优惠也判断不了值不值
-        assertThat(g.get("originPrice").asLong()).isEqualTo(6980L);
-    }
-
-    @Test
-    @DisplayName("★ 加购时是特价、下单时已结束 → 按原价算（以下单那一刻为准）")
-    void expiredFlashFallsBackToListPrice() throws Exception {
-        String token = login("13000160002");
-        long now = System.currentTimeMillis();
-        // 已结束的特价活动
-        flashWindow("M0001", 3000L, "G0002",
-                now - Duration.ofDays(2).toMillis(), now - Duration.ofDays(1).toMillis());
-        addToCart(token, "G0002", "SK0003", 2);
-
-        // 不是 6000 —— 活动已经结束，端上就算还缓存着特价也不作数
-        assertThat(preview(token, null).get("amount").get("goodsMinor").asLong()).isEqualTo(13960L);
-    }
-
-    @Test
-    @DisplayName("同一商品命中多个特价取最低价 —— 对用户有利的一侧")
-    void lowestFlashPriceWins() throws Exception {
-        String token = login("13000160003");
-        flash("M0001", 3000L, "G0002");
-        flash("M0001", 2500L, "G0002");
         addToCart(token, "G0002", "SK0003", 1);
 
-        assertThat(preview(token, null).get("amount").get("goodsMinor").asLong()).isEqualTo(2500L);
-    }
-
-    @Test
-    @DisplayName("特价与满减叠加：满减按**特价后**的金额判门槛")
-    void flashThenFullCut() throws Exception {
-        String token = login("13000160004");
-        flash("M0001", 3000L, "G0002");
-        fullCut("M0001", "满50减8", 5000L, 800L);
-        addToCart(token, "G0002", "SK0003", 2); // 特价后 6000 ≥ 5000
-
         JsonNode a = preview(token, null).get("amount");
-        assertThat(a.get("goodsMinor").asLong()).isEqualTo(6000L);
-        assertThat(a.get("discountMinor").asLong()).isEqualTo(800L);
-        assertThat(a.get("payableMinor").asLong()).isEqualTo(5200L);
-    }
+        assertThat(a.get("discountMinor").asLong()).isZero();
+        assertThat(a.get("goodsMinor").asLong()).isEqualTo(4980L * 2 + 6980L);
+        assertThat(goodsDetail(token, "G0002").get("price").asLong()).isEqualTo(6980L);
 
-    @Test
-    @DisplayName("★ 多规格商品不套用商品级特价 —— 否则 20 斤装会被拉到 10 斤装的价")
-    void multiSkuGoodsIsNotDiscounted() throws Exception {
-        String token = login("13000160005");
-        flash("M0001", 3000L, "G0001"); // G0001 有 10 斤装与 20 斤装两个规格
-        addToCart(token, "G0001", "SK0001", 1);
-
-        // 不生效：宁可「特价没生效」也不能「按错的价卖」——
-        // 前者商家会来问，后者没人会发现
-        assertThat(preview(token, null).get("amount").get("goodsMinor").asLong()).isEqualTo(4980L);
-        assertThat(goodsDetail(token, "G0001").get("price").asLong()).isEqualTo(4980L);
+        String orderNo = createOrder(token, null, "legacy-retired");
+        assertThat(itemsOf(orderNo)).noneMatch(i -> Boolean.TRUE.equals(i.getIsGift()));
+        assertThat(payAmountOf(orderNo)).isEqualTo(4980L * 2 + 6980L);
     }
 
     @Test

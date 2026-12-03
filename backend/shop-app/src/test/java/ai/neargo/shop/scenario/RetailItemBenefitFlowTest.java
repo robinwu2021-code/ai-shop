@@ -205,8 +205,9 @@ class RetailItemBenefitFlowTest {
                 .isNull();
     }
 
+    /** 合并 TDD §七闸门：老模型建一条更低的特价、新模型建一条，第②步之后只认新模型（12-03 起老模型下线）。 */
     @Test
-    void aBetterLegacyFlashDoesNotConsumeTheNewActivityBudget() throws Exception {
+    void aLegacyFlashNoLongerCompetesWithTheNewActivity() throws Exception {
         String act = activity(false, 700L, 2_000L);
         long now = System.currentTimeMillis();
         var old = new MktCampaign();
@@ -222,9 +223,10 @@ class RetailItemBenefitFlowTest {
         DataScopeContext.executeWithoutScope(() -> legacyCampaigns.insert(old));
         String order = order(List.of(sku), List.of(2));
         assertThat(jdbc.queryForObject("select price from ord_item where order_no=?", Long.class, order))
-                .isEqualTo(600);
-        assertThat(used(act, "quota_used")).isZero();
-        assertThat(used(act, "budget_used_minor")).isZero();
+                .isEqualTo(700);
+        assertThat(jdbc.queryForObject("select activity_no from ord_item where order_no=?", String.class, order))
+                .isEqualTo(act);
+        assertThat(used(act, "quota_used")).isPositive();
     }
 
     @Test

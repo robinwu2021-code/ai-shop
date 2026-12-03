@@ -1,6 +1,6 @@
 # TDD · 活动与营销活动：两套并存怎么收
 
-> 状态：**草稿 · 待确认** · 2026-09-18
+> 状态：**已确认（第②步）** · 2026-09-18 起草 · 2026-12-03 用户确认按本方案让老模型退场，先做第②步（见 §八）
 > 起因：店主「活动和营销活动有重叠吧，重新梳理这部分的逻辑」
 > 相关：[TDD-活动的逻辑重排](./TDD-活动的逻辑重排.md)、[TDD-团购从商品挪进活动](./TDD-团购从商品挪进活动.md)、
 > `promotion` 包的 `package-info`
@@ -119,3 +119,45 @@
 - 工作台入口数：从三个变两个 + 团购，**不许有任何一页失去入口**
   （`store-categories` 那次「合并入口只合了名字，规格页从此没有门」的教训）
 - `/biz/campaign` 下线后，端上没有任何一处还在调它（`check-ops-orphan` 同款扫描）
+
+---
+
+## 八、第②步实施（2026-12-03，用户确认）
+
+**触发**：81（新库 n_base）建商品失败。保存后回读详情要算特价，`CampaignPortRouter.priceOffers` 先调老模型
+`CampaignPortImpl.flashPrices`，读 `mkt_campaign`，新库按设计不建这张表（《TDD-会员营销库收敛》P6-C：
+`mkt_campaign` → `pmt_activity`），整笔保存回滚。原库 `ai_shop_ume.mkt_campaign` 12-03 复查仍为 0 行。
+
+**与 09-18 稿的差别**：09-18 之后，柜台（POS）优惠整条链路建在老模型上（柜台候选、柜台特价/买赠拒绝、
+柜台提交、`mkt_counter_campaign_fence` 栅栏），新模型不支持柜台活动。**用户决定（12-03）：柜台一起切到新模型**，
+柜台暂时没有活动，与今天零数据的效果相同；柜台活动迁到 `pmt_activity` 另写 TDD。
+
+### §2 模块设计
+
+| 文件 | 改动 |
+|---|---|
+| `shop-gateway/.../portal/port/CampaignPortRouter.java` | 去掉对 `CampaignPortImpl` 的依赖，所有方法只转发 `ActivityPricingService`；柜台求值改为「无活动」：用 `CounterCampaignContract` 规范化门店组与选择、生成封存（选中规则为空），显式选择任何活动都回 `ACTIVITY_CHOICE_UNAVAILABLE`；柜台复核、柜台提交只接受零优惠 |
+| `shop-core/.../marketing/**` | **不动**（第④步再删）。`CampaignPortImpl` 仍是一个 `CampaignPort` Bean，但路由是 `@Primary`，业务注入拿到的都是路由 |
+| 测试 | 老模型建活动后断言算价/柜台命中的用例，改为断言「老模型的活动不再生效」，或删除只测老算价的用例；新增路由不读老表的回归 |
+
+不改端点、库表、权限码、i18n（第③步才动 `/biz/campaign`）。
+
+### §5 验收
+
+| AC | 测试 |
+|---|---|
+| 商品保存/详情不读 `mkt_campaign` | 路由不再持有老模型（编译期保证）+ 81 复测 `POST /biz/goods/save` |
+| 老模型建一条、新模型建一条，算价只认新的 | 见 §六 实施记录 |
+| 柜台单无活动时照常下单、复核封存一致 | 柜台相关场景测试 |
+
+### §6 实施记录
+
+**改动文件**：`CampaignPortRouter`（只依赖 `ActivityPricingService` 与 JSON，柜台无活动）；测试 `CampaignRouterLegacyRetiredTest`（新增 4 条：柜台空封存可复核可提交、柜台显式选择不可用、柜台带优惠提交被拒、普通单选中非新模型活动被拒）、
+`BookingCampaignScopeTest`（构造改为新签名，目录价只来自新模型）、`RetailItemBenefitFlowTest.aLegacyFlashNoLongerCompetesWithTheNewActivity`（§七闸门：老 600、新 700 → 成交 700、记新活动号、扣新活动额度）、
+`CampaignDiscountFlowTest`（删 14 条老模型算价用例，换成一条「老表进行中的满减/买赠/特价不再改价、不出赠品行」；建券类活动的 4 条保留，属第③步）。
+
+**验证（MySQL，12-03）**：`CampaignRouterLegacyRetiredTest` 4、`CampaignDiscountFlowTest` 5、`BookingCampaignScopeTest` 3、`RetailItemBenefitFlowTest` 9、`ActivityCutTriggerFlowTest` 7、`ComboActivityFlowTest` 3 全过；
+同批跑过的 `ArchitectureTest`、`StoreCampaignFlowTest`、`CampaignGoodsOwnershipTest`、`OrderLineIntegrityFlowTest`、`OrderCreateStockFallbackFlowTest`、`RefundBenefitsAndHistoryFlowTest`、`M9bBizGoodsFlowTest`、`UnifiedActivity*Test` 无失败。
+`ManualCounter{Discount,Identity,Privacy,Purchase}IT` 失败为环境前置（断言代码来源路径含 `/beauty-data/ai-shop-codex/`），`CounterCampaignFenceIT` 在 `CounterCampaignFence.validateSchema` 处失败（直接测老栅栏表结构，不经路由），均与本改动无关，未在 HEAD 上重跑对照。
+
+**偏差**：无端点变化；`/biz/campaign` 仍可建老活动但不再生效，第③步处理。
