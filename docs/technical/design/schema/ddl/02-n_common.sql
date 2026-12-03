@@ -453,8 +453,9 @@ CREATE TABLE `sys_sequence` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发号：各类业务编号的序号';
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sys_sequence_name` (`seq_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发号：各类业务编号的序号；一个序列名一行（发号代码按 seq_name 领段，依赖此唯一键）';
 
 CREATE TABLE `sys_document_number` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
