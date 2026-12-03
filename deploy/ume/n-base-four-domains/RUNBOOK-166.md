@@ -86,6 +86,7 @@ $MYSQL < $KIT/n-base-four-domains/08-hq-dispatch.sql     # hq dispatch ready
    | `shop.perm.role-member-table`（`SHOP_PERM_ROLE_MEMBER_TABLE`） | `sys_grant` | 运营端登录取不到角色 | `3812ffb40` |
    | `shop.audit.table-shape`（`SHOP_AUDIT_TABLE_SHAPE`） | `design` | 记审计报 `Unknown column 'staff_no'` | `25876047b` |
    | `shop.master-data.common-dictionary-enabled`（`SHOP_MASTER_DATA_COMMON_DICTIONARY_ENABLED`） | `true` | 进件行业 / 主体类型、运营端行业管理读 `sys_industry` / `sys_legal_form` 缺表 | 已有开关；运营端行业管理 `b3572cce4` |
+| `shop.modules.risk.datasource` + `shop.risk.banned-word-table`（`SHOP_MODULES_RISK_DATASOURCE`、`SHOP_RISK_BANNED_WORD_TABLE`） | 服务库数据源名、`risk_banned_word` | 商品提交审核 10500（n_base 无 `sys_banned_word`） | [TDD-违禁词换到服务库](../../../docs/technical/TDD-违禁词换到服务库.md) |
 
    另：`12-test-identity.sql` 先建表，并执行文件末尾「166 窗口」一段把测试身份带过来。
 2. **部署 v2 构建**（用户 12-03：「改用 v2 構建」「没有发布分支，统一用v2」）。按发布基线：干净构建、只覆盖差异、核对运行 jar 条目。

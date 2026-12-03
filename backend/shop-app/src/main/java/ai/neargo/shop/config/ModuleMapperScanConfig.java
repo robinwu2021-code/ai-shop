@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.MemberMarketingSqlMapper;
 import ai.neargo.shop.common.config.CommonTableMapper;
 import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.common.config.ProductTableMapper;
+import ai.neargo.shop.common.config.RiskTableMapper;
 import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
@@ -73,5 +74,8 @@ import org.springframework.context.annotation.Import;
 // 基础能力库的 Mapper（TDD-基础能力库对齐 2a）：按标记收。先是权限，其余公共能力收敛后同样打标记
 @MapperScan(basePackages = {"ai.neargo.shop.platform", "ai.neargo.shop.event"}, markerInterface = CommonTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.COMMON_SQL_SESSION_FACTORY)
+// 服务库的风控模块（违禁词，TDD-违禁词换到服务库）：按标记收
+@MapperScan(basePackages = "ai.neargo.shop.platform.mapper", markerInterface = RiskTableMapper.class,
+        sqlSessionFactoryRef = ModuleDataSources.RISK_SQL_SESSION_FACTORY)
 public class ModuleMapperScanConfig {
 }

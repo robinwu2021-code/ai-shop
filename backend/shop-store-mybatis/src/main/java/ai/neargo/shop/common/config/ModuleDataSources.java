@@ -58,6 +58,11 @@ public final class ModuleDataSources {
      * （TDD-通知与基础能力换句柄）。未绑定时指向主库。
      */
     public static final String NOTIFICATION = "notification";
+    /**
+     * 服务库上的风控模块：违禁词（设计表 {@code risk_banned_word}，旧表 {@code sys_banned_word}）。哪些 Mapper 归它，
+     * 看 {@link RiskTableMapper}；表名按 {@code shop.risk.banned-word-table} 选（TDD-违禁词换到服务库）。未绑定时指向主库。
+     */
+    public static final String RISK = "risk";
 
     /** 储值和权益共用核销、事件、编号与发行账簿。 */
     public static final String MEMBER_MARKETING_MAPPER_PATTERN = "ai\\.neargo\\.shop\\.pay\\.mapper\\.(entitlement|storedvalue)\\..*";
@@ -94,10 +99,14 @@ public final class ModuleDataSources {
     public static final String NOTIFICATION_TX_MANAGER = "notificationTxManager";
     public static final String NOTIFICATION_DATA_SOURCE = "notificationDataSource";
     public static final String NOTIFICATION_SQL_SESSION_FACTORY = "notificationSqlSessionFactory";
+    public static final String RISK_TX_MANAGER = "riskTxManager";
+    public static final String RISK_DATA_SOURCE = "riskDataSource";
+    public static final String RISK_SQL_SESSION_FACTORY = "riskSqlSessionFactory";
 
     /** 守卫测试也读这份清单；常量名与这里的规则对不上会在那里变红。 */
     public static final List<String> MODULES = List.of(
-            INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION);
+            INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION,
+            RISK);
 
     /**
      * 旧库名单（用户 2026-11-27：业务不再访问旧库）。具名数据源的地址指向这些库就拒绝启动，

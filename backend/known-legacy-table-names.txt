@@ -432,9 +432,6 @@ payment_collection_receipt
 payment_collection_scope
 payment_collection_source
 payment_collection_stream
-pmt_activity_audience
-pmt_activity_goods
-pmt_activity_rule
 pmt_apply
 pmt_benefit_intent
 pmt_brand_activity_owner

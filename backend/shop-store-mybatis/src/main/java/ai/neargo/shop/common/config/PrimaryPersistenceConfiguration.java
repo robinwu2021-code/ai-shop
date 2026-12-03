@@ -185,12 +185,14 @@ public class PrimaryPersistenceConfiguration {
     @Bean
     MybatisPlusInterceptor mybatisPlusInterceptor(DataScopeHandler dataScopeHandler,
             @Qualifier("bookingReadTablesInterceptor") ObjectProvider<InnerInterceptor> bookingReads,
-            @Qualifier("roleMemberTableInterceptor") ObjectProvider<InnerInterceptor> roleMemberTable) {
+            @Qualifier("roleMemberTableInterceptor") ObjectProvider<InnerInterceptor> roleMemberTable,
+            @Qualifier("bannedWordTableInterceptor") ObjectProvider<InnerInterceptor> bannedWordTable) {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
         interceptor.addInnerInterceptor(new DataPermissionInterceptor(dataScopeHandler));
         bookingReads.ifAvailable(interceptor::addInnerInterceptor);
         // 运营角色表按库选（TDD-运营角色表名可配）：只在配了 shop.perm.role-member-table 时存在
         roleMemberTable.ifAvailable(interceptor::addInnerInterceptor);
+        bannedWordTable.ifAvailable(interceptor::addInnerInterceptor);
         interceptor.addInnerInterceptor(new PaginationInnerInterceptor());
         interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
         return interceptor;

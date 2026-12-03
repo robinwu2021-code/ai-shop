@@ -19,8 +19,9 @@ public final class PlatformMappers {
     public interface StaffMapper extends ai.neargo.shop.common.config.PlatformTableMapper<SysOpsStaff> {
     }
 
+    /** 违禁词：服务库风控模块（{@link ai.neargo.shop.common.config.RiskTableMapper}，未绑定时仍是主库） */
     public interface BannedWordMapper
-            extends BaseMapper<ai.neargo.shop.platform.entity.SysBannedWord> {
+            extends ai.neargo.shop.common.config.RiskTableMapper<ai.neargo.shop.platform.entity.SysBannedWord> {
     }
 
     /** 统一审计在基础能力库（TDD-通知与基础能力换句柄 C1） */
