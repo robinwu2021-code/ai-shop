@@ -170,6 +170,7 @@ public final class DefaultMallFacade implements MallFacade {
                 () -> {
                     boolean assisted = terms != null && actor != null && actor.subjectKind() == SubjectKind.OPERATOR;
                     var store = authorize(actor, command.store(), assisted ? "commerce:mall:assisted:purchase" : "commerce:mall:purchase");
+                    uow.requireStoreWriter(store.store());
                     var account = account(store);
                     long at = clock.millis();
                     var balance = repo.lockBalance(store.store(), command.currency());
@@ -404,6 +405,7 @@ public final class DefaultMallFacade implements MallFacade {
                         .orElseThrow(() -> fail("NOT_FOUND"));
         var store = authorize(actor, q.store(), "STORE".equals(q.purchase().buyerKind())
                 ? "commerce:mall:assisted:purchase" : "commerce:mall:purchase");
+        uow.requireStoreWriter(store.store());
         if (!store.merchantNo().equals(q.entityNo())) throw fail("VERSION_CONFLICT");
         long at = clock.millis();
         String hash = requestHash(command);
@@ -562,6 +564,7 @@ public final class DefaultMallFacade implements MallFacade {
         return uow.required(
                 () -> {
                     var store = authorize(actor, c.store(), "commerce:mall:purchase");
+                    uow.requireStoreWriter(store.store());
                     account(store);
                     var order = loadOrder(actor, c.store(), c.orderNo());
                     return switch (order.status()) {

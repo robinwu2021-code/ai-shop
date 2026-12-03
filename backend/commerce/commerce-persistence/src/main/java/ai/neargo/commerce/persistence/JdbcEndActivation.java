@@ -1,6 +1,8 @@
 package ai.neargo.commerce.persistence;
 
 import ai.neargo.commerce.api.common.StoreRef;
+import ai.neargo.commerce.api.port.MallStoreWriter.Provider;
+import ai.neargo.commerce.api.mall.MallException;
 import ai.neargo.commerce.api.port.CommerceIdGenerator;
 import ai.neargo.commerce.api.subscription.AccessSegment;
 import ai.neargo.commerce.core.spi.Period;
@@ -27,9 +29,18 @@ public final class JdbcEndActivation {
     private final JdbcPlatformEndGrantStore platform;
     private final TransactionTemplate mallTx;
     private final CommerceIdGenerator ids;
+    private final JdbcMallStoreWriter writers;
+    private final Provider executor;
     private final JsonMapper json = JsonMapper.builder().build();
 
     public JdbcEndActivation(DataSource mallSource, DataSource platformSource, CommerceIdGenerator ids) {
+        this(mallSource,platformSource,ids,null,Provider.EMBEDDED);
+    }
+
+    public JdbcEndActivation(DataSource mallSource, DataSource platformSource, CommerceIdGenerator ids,
+            JdbcMallStoreWriter writers, Provider executor) {
+        this.writers = writers;
+        this.executor = executor;
         mall = new JdbcTemplate(mallSource);
         platform = new JdbcPlatformEndGrantStore(platformSource, ids);
         mallTx = newTransaction(mallSource);
@@ -100,15 +111,27 @@ public final class JdbcEndActivation {
     public int retryPendingAll(int limit) {
         if (limit < 1 || limit > 500) throw new IllegalArgumentException("invalid activation page");
         record Due(StoreRef store, long revision) {}
+        String ownership = writers == null ? "" : """
+                 AND EXISTS (SELECT 1 FROM mall_store_writer w WHERE w.tenant_no=head.tenant_no
+                             AND w.store_no=head.store_no AND w.provider=? AND w.state='ACTIVE')
+                """;
+        // Unregistered stores predate cutover. The embedded worker adopts them on first delivery.
+        if (writers != null && executor == Provider.EMBEDDED)
+            ownership = """
+                     AND NOT EXISTS (SELECT 1 FROM mall_store_writer w WHERE w.tenant_no=head.tenant_no
+                                AND w.store_no=head.store_no AND (w.provider<>? OR w.state<>'ACTIVE'))
+                    """;
+        long now = System.currentTimeMillis();
+        Object[] params = writers == null ? new Object[]{now,limit} : new Object[]{now,executor.name(),limit};
         var due = mall.query("""
                 SELECT tenant_no,store_no,revision FROM (
                     SELECT tenant_no,request_snapshot->>'$.store' store_no,
                         CAST(request_snapshot->>'$.revision' AS UNSIGNED) revision,next_retry_at,id,
                         ROW_NUMBER() OVER (PARTITION BY tenant_no,request_snapshot->>'$.store' ORDER BY id) ordinal
                     FROM mall_fulfillment_task WHERE task_type='END_ACTIVATION' AND status='PENDING'
-                ) head WHERE ordinal=1 AND next_retry_at<=? ORDER BY next_retry_at,id LIMIT ?
-                """, (r,i) -> new Due(new StoreRef(r.getString(1), r.getString(2)), r.getLong(3)),
-                System.currentTimeMillis(), limit);
+                ) head WHERE ordinal=1 AND next_retry_at<=?
+                """ + ownership + " ORDER BY next_retry_at,id LIMIT ?", (r,i) -> new Due(new StoreRef(r.getString(1), r.getString(2)), r.getLong(3)),
+                params);
         int failed = 0;
         for (var item : due) if (!applyThrough(item.store(), item.revision())) failed++;
         return failed;
@@ -119,6 +142,9 @@ public final class JdbcEndActivation {
             applyPurchased(store, through);
             return true;
         } catch (RuntimeException failure) {
+            if (failure instanceof MallException mallFailure
+                    && ("MALL_WRITER_CHANGED".equals(mallFailure.code()) || "MALL_WRITER_DRAINING".equals(mallFailure.code())))
+                return false;
             // Purchase has committed. Leave its durable intent retryable even when platform is down.
             LOG.log(System.Logger.Level.WARNING, "End activation pending for " + store, failure);
             mallTx.executeWithoutResult(ignored -> mall.update("""
@@ -133,6 +159,7 @@ public final class JdbcEndActivation {
 
     private void applyPurchased(StoreRef store, long through) {
         mallTx.executeWithoutResult(status -> {
+            if (writers != null) writers.requireLocal(store,executor);
             // Serialize claims for a store, including recovery after platform commit/ack loss.
             mall.queryForObject("""
                     SELECT id FROM mch_subscription_account WHERE tenant_no=? AND store_no=? FOR UPDATE

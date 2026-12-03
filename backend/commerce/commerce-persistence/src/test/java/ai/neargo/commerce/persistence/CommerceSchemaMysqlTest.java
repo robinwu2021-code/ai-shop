@@ -10,7 +10,7 @@ class CommerceSchemaMysqlTest {
     void ownsCommerceTablesAndIndependentHistory() {
         try (var db = new MysqlDatabase()) {
             db.migrate();
-            // V1–V13 own these 37 business tables plus their independent Flyway history.
+            // Commerce owns these business tables and its independent Flyway history.
             assertEquals(
                     java.util.Set.of(
                             "commerce_schema_history",
@@ -32,6 +32,9 @@ class CommerceSchemaMysqlTest {
                             "mall_refund",
                             "mall_refund_item",
                             "mall_shipment",
+                            "mall_store_writer",
+                            "mall_store_writer_change",
+                            "mall_store_writer_ticket",
                             "mall_sku",
                             "mall_sku_component",
                             "mall_sku_version",

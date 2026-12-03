@@ -42,51 +42,61 @@ public final class DefaultMallRecoveryFacade implements MallRecoveryFacade {
         });
         int failed = recoverActivations.applyAsInt(batch.limit());
         for (var candidate : candidates) {
-            var query = new FulfillmentQuery(candidate.tenantNo(), candidate.orderNo());
-            boolean failure = false;
-            FulfillmentResult state = null;
             try {
-                state = payments.refresh(query);
+                uow.recoverOrder(candidate.tenantNo(), candidate.orderNo(), () -> {
+                    if (!recoverCandidate(candidate)) throw new MallException("RECOVERY_PENDING");
+                });
             } catch (RuntimeException retry) {
-                failure = true;
+                failed++;
             }
-            if (refunds != null) {
-                try {
-                    var pending =
-                            uow.required(
-                                    () ->
-                                            repository.pendingRefunds(
-                                                    candidate.tenantNo(),
-                                                    candidate.orderNo(),
-                                                    100));
-                    for (String refund : pending) {
-                        try {
-                            refunds.recover(
-                                    new RefundQuery(
-                                            candidate.tenantNo(), candidate.orderNo(), refund));
-                        } catch (RuntimeException retry) {
-                            failure = true;
-                        }
-                    }
-                    if (state != null && state.digitalStatus() == AsyncStatus.FAILED)
-                        refunds.recoverLatePayment(query);
-                } catch (RuntimeException retry) {
-                    failure = true;
-                }
-            }
-            // Required after late-payment compensation to resolve original inventory release
-            // fences.
-            try {
-                payments.recover(query);
-            } catch (RuntimeException retry) {
-                failure = true;
-            }
-            if (failure) failed++;
         }
         return new Result(
                 candidates.isEmpty() ? 0 : candidates.getLast().id(),
                 candidates.size(),
                 failed,
                 candidates.size() < batch.limit());
+    }
+
+    private boolean recoverCandidate(RecoveryRepository.Candidate candidate) {
+        var query = new FulfillmentQuery(candidate.tenantNo(), candidate.orderNo());
+        boolean failure = false;
+        FulfillmentResult state = null;
+        try {
+            state = payments.refresh(query);
+        } catch (RuntimeException retry) {
+            failure = true;
+        }
+        if (refunds != null) {
+            try {
+                var pending =
+                        uow.required(
+                                () ->
+                                        repository.pendingRefunds(
+                                                candidate.tenantNo(),
+                                                candidate.orderNo(),
+                                                100));
+                for (String refund : pending) {
+                    try {
+                        refunds.recover(
+                                new RefundQuery(
+                                        candidate.tenantNo(), candidate.orderNo(), refund));
+                    } catch (RuntimeException retry) {
+                        failure = true;
+                    }
+                }
+                if (state != null && state.digitalStatus() == AsyncStatus.FAILED)
+                    refunds.recoverLatePayment(query);
+            } catch (RuntimeException retry) {
+                failure = true;
+            }
+        }
+        // Required after late-payment compensation to resolve original inventory release
+        // fences.
+        try {
+            payments.recover(query);
+        } catch (RuntimeException retry) {
+            failure = true;
+        }
+        return !failure;
     }
 }
