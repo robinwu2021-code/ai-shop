@@ -216,6 +216,8 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 - 切代码：改名 + 句柄标记，测试先行；验证 MySQL 与 H2 两套。
 - contract：旧表 drop 另写脚本，放在发布批次决定之后。
 
+**实施记录（2026-12-03，提交 4a003203a）：** 代码与测试已切到 `pmt_group`/`pmt_group_member`，Mapper 走会员营销句柄；设计里补了 PENDING；expand 核对脚本为 `deploy/ume/v2-166-release/18-member-group-expand.sql`（未执行，须旧库只读核对行数与重复）。验证：`GroupOrderFlowTest` 14、`GroupAuditFlowTest` 7、`GroupNotifyFlowTest` 5、`M6cGroupFlowTest` 23、`ArchitectureTest` 27、`MediaRefCoverageTest` 3 全过；`MediaRefCoverageTest` 为旧表 `mkt_group_buy.cover` 加了待 contract 的豁免。`OpsDataScopeFlowTest.reviewQueueIsScopedByMerchant` 失败（`rvw_review.like_count` 写入 NULL），与拼团无关，未在 HEAD 上单独复现确认是否先前就有。默认 `@Transactional` 的几个方法（`createGroupBuy`、`confirmGroupBatch`、`verifyGroupPickup`、`auditGroup`、`createMerchantGroup`）里拼团写入不再被主库事务包住，**尚未逐个核对**。
+
 **风险：** 主库与会员营销库是两个数据源，若拼团付款链上有跨库事务，切换后会失去原子性。查过 `GroupJoinPortImpl` 没有 `@Transactional`，`GroupServiceImpl` 的事务边界还要看一遍再动手。
 
 待确认：1. 按此方案做；2. PENDING 补进设计；3. 是否先取旧库只读快照确认行数。
