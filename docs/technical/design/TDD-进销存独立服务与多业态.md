@@ -687,7 +687,7 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | AC-50 | 远程形态，商家已在服务开业主 | 调商家后台进销存端点 | 转发到服务 `/console`，不查本地库 |
 | AC-51 | 远程形态 | SKU 新建或变更（`SKU_UPSERTED`） | 调服务 `PUT /items/by-ref/{skuNo}`；业主未开或不是写入方时记一行警告、不重投 |
 | AC-52 | `stock-authority=INVENTORY` 且 `shop.inventory.enabled` 不为 `true` | 应用启动 | 启动失败并明确报错（远程扣库存要先做期初导入与服务侧 `StockPort`，未实现） |
-| AC-53 | 远程形态 | 访问 9 项缺口功能（需求计划、生产扣料、物料目录、美业执行留存、原单回补 / 退货收货、POS 线下销售、库存同步、运营健康 / 对账 / 回填、订单库存轨迹、开放凭证） | 没有对应 bean（404 / 调用方按「没有进销存」处理），不悄悄连本地库 |
+| AC-53 | 远程形态 | 访问 9 项缺口功能（需求计划、生产扣料、物料目录、美业执行留存、原单回补 / 退货收货、POS 线下销售（已由 §2.26 补上）、库存同步、运营健康 / 对账 / 回填、订单库存轨迹、开放凭证） | 没有对应 bean（404 / 调用方按「没有进销存」处理），不悄悄连本地库 |
 
 | 项 | 落点 |
 |---|---|
@@ -726,6 +726,36 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | 服务端 | `inventory-svc` 新增 `InventoryNacosConfiguration` + `InventoryNacosRegistrar`（Nacos 原生客户端 3.3.0，第三方，符合 §2.1 I2 / I3）；配置 `inventory.nacos.{enabled,server-addr,namespace,group,username,password,service-name,ip}`，默认关 |
 | 商城 | `InventoryServiceClientConfiguration` 的地址提供者改为 `ServiceLocator.baseUrlOf("INVENTORY")`，取不到再用 `base-url` |
 | 部署 | 服务要改绑内网地址（`SERVER_ADDRESS=192.168.3.81`），不再只绑回环；接口全部要凭证，运维接口要口令。Nacos 与 .80 共用命名空间，服务名按环境区分（ume81 用 `inventory-shop-ume81`），避免 .80 将来按同名发现到测试实例 |
+
+
+### 2.26 线下卖出走服务（M16，2026-12-03，补缺口 INV-12 第 5 项的卖出 / 列表 / 撤销）
+
+> 档位 2：新增服务端点 3 个、客户端方法 1 个，商城端点不变。依据：2026-12-03 pocket 回归 1121 发现远程形态下
+> `POST /biz/store/{storeNo}/offline-sale` 回 404、App 静默忽略 → 线下卖出不扣库存；用户此前定「shop 端远程适配交给库存服务会话」。
+>
+> 卖出 / 当天列表 / 撤销三段逻辑从商城 `OfflineSaleService` 原样搬进领域层 `OfflineSaleDocService`，服务经 `/console/docs/offline-sales` 暴露；
+> 商城 `BizOfflineSaleController` 改挂 `@ConditionalOnInventoryConsole`，按 `InventoryConsoleRoute.remote()` 选：转发服务，或照旧走内嵌。
+> 走 console 而不是宿主接口 `/outbounds`：console 按门店号解析库位（与内嵌同一套，缺了就建）、按 SKU 认物料，SHOP 档案不用加用途。
+> 内嵌的 `OfflineSaleService` 本轮不改（已有测试、远程是去向），两份同逻辑，待内嵌形态退役时删商城那份。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-57 | 远程形态（或商家已翻到服务），门店属于本商家、员工有这家店的 `biz:stock` | `POST /biz/store/{storeNo}/offline-sale` | 服务按门店号解析库位，开一张 `OFFLINE_SALE` 出库单直接过账，返回单号；SKU 在服务上没账 → 404，整单不扣 |
+| AC-58 | 同上，带 `Idempotency-Key` | 同一个键重放（含商城记回执前崩溃后的重试） | 只扣一次：商城回执与服务命令表两层都按这个键去重，回首次单号；同键换内容 → 冲突 |
+| AC-59 | 同上 | `GET /biz/store/{storeNo}/offline-sale?date=` | 返回服务上这家店当天已过账的线下卖出，新的在前，含行（SKU、名称、规格、件数）与是否已撤销；结构与内嵌相同 |
+| AC-60 | 同上 | `POST /biz/store/{storeNo}/offline-sale/{docNo}/revoke` | 服务开一张 `OFFLINE_RETURN` 入库单（来源 = 原单号）过账；别家店 / 不存在 → 404；已撤过 → 400（锁原单后再查，并发也只撤一次） |
+
+| 项 | 落点 |
+|---|---|
+| 领域 | `inventory-domain` 新增 `OfflineSaleDocService`（+ `impl`）：`sell(ownerId, locationId, lines[skuNo, qty], remark, operator)`、`list(ownerId, locationId, day)`、`revoke(ownerId, locationId, docNo, operator)`；SKU 经 `HostReferenceService.itemIdOf / itemRefsOf` 认（服务投影的物料与内嵌时期的映射都认） |
+| 服务 | `ConsoleDocController`：`POST /console/docs/offline-sales?storeRef=`（包在 `CommandService.execute` 里按 `Idempotency-Key` 去重）、`GET /console/docs/offline-sales?storeRef=&date=`、`POST /console/docs/offline-sales/{no}/revoke?storeRef=` |
+| 客户端 | `InventoryConsole.postKeyed(path, params, key, body, type)`：调用方给幂等键（其余方法仍每次随机） |
+| 商城 | `BizOfflineSaleController` 改挂 `@ConditionalOnInventoryConsole`；门店归属改用 `MerchantQueryPort`（`StockSyncAppService` 只在内嵌装）；远程分支在 `invbridge.OfflineSaleRemote`，卖出仍过商城 `RequestIdempotencyPort`（端点名、请求摘要与内嵌相同） |
+
+| 任务 | 内容 | AC |
+|---|---|---|
+| T16.1 | 领域服务 + 服务端点 + 服务端流测 | AC-57～AC-60 |
+| T16.2 | 客户端带键方法 + 商城控制器分流 + 远程装配测试 | AC-57、AC-58 |
 
 ---
 
@@ -1064,6 +1094,12 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 - 与 §2.24 一致：形态条件 3 个类 + `InventoryConsoleSwitch`（`shop-inventory/config`，`META-INF/spring.factories` 登记）；客户端拆到 `InventoryServiceClientConfiguration`；`InventoryConsoleRoute` 无 ACL 时一律 SVC；6 个商家后台控制器 + `OpsInventoryController` 改形态条件与 `@Lazy`；餐饮投影 5 个类改形态条件；`ServiceItemProjectionConsumer`；`InventoryDeploymentGuard` + `InventoryStockPort` 补 `@ConditionalOnInventory`，基线删 4 行。
 - 偏差：同事要求「INVENTORY 时开内嵌**或**配了 base-url」，实现为**只认内嵌** —— 远程形态没有经服务扣减的 `StockPort`，放行会在启动时缺 bean；等期初导入那一步一并做。DUAL 不在校验内（.80 是否以 DUAL + 未开内嵌运行未核实，避免误伤）。
 - 测试：`InventoryRemoteAssemblyTest` 3 例、`InventoryRemoteModeTest` 4 例通过；进销存相关 249 例（含 `ArchitectureTest`、`ConditionalBeanWiringTest`、`PayStandaloneAssemblyTest`）仅 `OriginalRestoreWiringTest` 2 例失败，原因是 `GoodsMappers$GoodsMapper` 缺 bean（D6 既有，与本轮无关）。
+
+### M16 · 线下卖出走服务（2026-12-03，T16.1 ~ T16.2）
+
+- 与 §2.26 一致：`OfflineSaleDocService`（+ `impl`）、`ConsoleDocController` 3 个端点（卖出包 `CommandService`，命令摘要含门店号）、`InventoryConsole.postKeyed`、`invbridge.OfflineSaleRemote`、`BizOfflineSaleController` 改形态条件 + 按 `route.remote()` 分流、门店归属改用 `MerchantQueryPort`。内嵌 `OfflineSaleService` 只把 `sha256` 放宽到包内可见。
+- 不再需要给 SHOP 档案加 `OFFLINE_SALE` / `OFFLINE_RETURN`：console 路径不按档案校验用途（与内嵌同一套领域服务），.81 无需重装档案。
+- 测试：服务 `OfflineSaleFlowTest` 3 例（卖出 / 列表 / 撤销 / 跨店 404 / 重复撤 400、同键只扣一次与冲突、未知 SKU 整单不扣）；商城 `OfflineSaleRemoteTest` 2 例、`InventoryRemoteAssemblyTest` 3 例（远程形态有端点与远程分支、无内嵌那份）；内嵌回归 `StockSyncWritebackTest` 18、`StoreLevelAccessFlowTest` 7、`BizEndpointPermTest` 12、`StoreScopedDailyRoutesFlowTest` 29、`NoIdPathAliasFlowTest` 3、`OfflineSaleInFlightTest` 1 通过。
 
 ## §7 确认与完成
 

@@ -5,9 +5,12 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
+import ai.neargo.shop.invbridge.OfflineSaleRemote;
 import ai.neargo.shop.invbridge.OfflineSaleService;
-import ai.neargo.shop.invbridge.StockSyncAppService;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,19 +31,25 @@ import java.util.List;
  *
  * <p>记一笔、看当天、撤一笔。权限用 {@code biz:stock} —— 柜台卖出是店员每天在做的事，
  * 要店主权限的话，店里就没人记得上账。
+ *
+ * <p>内嵌或远程都装（TDD-进销存独立服务与多业态 §2.26）：商家在库存服务上时转给服务（{@link OfflineSaleRemote}），
+ * 否则走内嵌 {@link OfflineSaleService}（远程形态下没有这个 bean）。
  */
 @Profile("api")
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 @RestController
 @Validated
 public class BizOfflineSaleController {
 
-    private final OfflineSaleService service;
-    private final StockSyncAppService stores;
+    private final ObjectProvider<OfflineSaleService> embedded;
+    private final OfflineSaleRemote remote;
+    private final MerchantQueryPort merchants;
 
-    public BizOfflineSaleController(OfflineSaleService service, StockSyncAppService stores) {
-        this.service = service;
-        this.stores = stores;
+    public BizOfflineSaleController(ObjectProvider<OfflineSaleService> embedded, @Lazy OfflineSaleRemote remote,
+                                    MerchantQueryPort merchants) {
+        this.embedded = embedded;
+        this.remote = remote;
+        this.merchants = merchants;
     }
 
     /** 门店属于本主体（不是就 404），且这个人被授权到了这家店（不是就 403）—— 只管 A 店的店员记不了 B 店的账 */
@@ -48,7 +57,7 @@ public class BizOfflineSaleController {
         String entityNo = BizContext.requireMerchantNo();
         // 权限码按 X-Store-No 那家店判；路径里的门店必须就是它，否则 A 店的 biz:stock 能记 B 店的账
         if (!storeNo.equals(BizContext.requireStoreNo())) throw BizException.of(ErrorCode.FORBIDDEN);
-        stores.requireStore(entityNo, storeNo);
+        if (!merchants.storeNos(entityNo).contains(storeNo)) throw BizException.of(ErrorCode.NOT_FOUND);
         BizContext.requireStoreAccess(storeNo);
         return entityNo;
     }
@@ -58,7 +67,8 @@ public class BizOfflineSaleController {
     public List<OfflineSaleService.SaleRow> list(@PathVariable String storeNo,
                                                  @RequestParam(required = false)
                                                  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return service.list(entity(storeNo), storeNo, date);
+        String entityNo = entity(storeNo);
+        return remote.active() ? remote.list(storeNo, date) : embedded.getObject().list(entityNo, storeNo, date);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
@@ -67,15 +77,20 @@ public class BizOfflineSaleController {
                            @RequestHeader(value = "Idempotency-Key", required = false)
                            @jakarta.validation.constraints.Size(max = 64) String idempotencyKey,
                            @RequestBody @jakarta.validation.Valid SaleReq req) {
-        return new SaleResult(service.sell(entity(storeNo), storeNo, req.lines(), req.remark(),
-                SecurityUtils.currentUserNo(), idempotencyKey));
+        String entityNo = entity(storeNo);
+        String operator = SecurityUtils.currentUserNo();
+        return new SaleResult(remote.active()
+                ? remote.sell(storeNo, req.lines(), req.remark(), operator, idempotencyKey)
+                : embedded.getObject().sell(entityNo, storeNo, req.lines(), req.remark(), operator, idempotencyKey));
     }
 
     /** 撤销：开一张退回入库单，原单留着 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PostMapping("/biz/store/{storeNo}/offline-sale/{docNo}/revoke")
     public SaleResult revoke(@PathVariable String storeNo, @PathVariable String docNo) {
-        return new SaleResult(service.revoke(entity(storeNo), storeNo, docNo, SecurityUtils.currentUserNo()));
+        String entityNo = entity(storeNo);
+        return new SaleResult(remote.active() ? remote.revoke(storeNo, docNo)
+                : embedded.getObject().revoke(entityNo, storeNo, docNo, SecurityUtils.currentUserNo()));
     }
 
     /** 有一行不合法就整单拒收（缺 SKU、件数 ≤ 0）：以前静默丢掉那一行照样过账，账上少扣了也看不出来 */

@@ -4,9 +4,11 @@ import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.domain.dto.InventoryVOs;
 import ai.neargo.inventory.domain.service.Caller;
+import ai.neargo.inventory.domain.service.CommandService;
 import ai.neargo.inventory.domain.service.HostReferenceService;
 import ai.neargo.inventory.domain.service.InboundService;
 import ai.neargo.inventory.domain.service.InventoryAclService;
+import ai.neargo.inventory.domain.service.OfflineSaleDocService;
 import ai.neargo.inventory.domain.service.OutboundService;
 import ai.neargo.inventory.domain.service.StockCountService;
 import ai.neargo.inventory.domain.service.TransferService;
@@ -44,15 +46,20 @@ public class ConsoleDocController {
     private final TransferService transfers;
     private final InventoryAclService acl;
     private final HostReferenceService refs;
+    private final OfflineSaleDocService offlineSales;
+    private final CommandService commands;
 
     public ConsoleDocController(InboundService inbound, OutboundService outbound, StockCountService counts,
-                                TransferService transfers, InventoryAclService acl, HostReferenceService refs) {
+                                TransferService transfers, InventoryAclService acl, HostReferenceService refs,
+                                OfflineSaleDocService offlineSales, CommandService commands) {
         this.inbound = inbound;
         this.outbound = outbound;
         this.counts = counts;
         this.transfers = transfers;
         this.acl = acl;
         this.refs = refs;
+        this.offlineSales = offlineSales;
+        this.commands = commands;
     }
 
     // ── 入库 ──────────────────────────────────────────────────────────
@@ -99,6 +106,29 @@ public class ConsoleDocController {
     @PostMapping(BASE + "/outbounds/{no}/void")
     public void voidOutbound(@PathVariable String no, @RequestParam(required = false) String scopeStores) {
         outbound.voidOrder(docOwner(no, scopeStores), no, operator());
+    }
+
+    // ── 线下卖出（§2.26） ─────────────────────────────────────────────
+
+    /** 按 {@code Idempotency-Key} 去重：商城记回执前崩溃、App 重投同一笔，都只扣一次 */
+    @PostMapping(BASE + "/offline-sales")
+    public InventoryVOs.DocNoVO sellOffline(@RequestBody OfflineSaleReq req, @RequestParam(required = false) String storeRef) {
+        Caller caller = InventoryRequestContext.caller();
+        return commands.execute(caller, "offline-sale.sell", new OfflineSaleCommand(storeRef, req), InventoryVOs.DocNoVO.class,
+                () -> new InventoryVOs.DocNoVO(offlineSales.sell(owner(), store(storeRef), req.lines(), req.remark(), operator())));
+    }
+
+    @GetMapping(BASE + "/offline-sales")
+    public List<OfflineSaleDocService.SaleRow> offlineSales(@RequestParam(required = false) String storeRef,
+                                                             @RequestParam(required = false) LocalDate date) {
+        String owner = owner();
+        return offlineSales.list(owner, refs.stockLocationOf(owner, storeRef), date);
+    }
+
+    @PostMapping(BASE + "/offline-sales/{no}/revoke")
+    public InventoryVOs.DocNoVO revokeOffline(@PathVariable String no, @RequestParam(required = false) String storeRef) {
+        String owner = owner();
+        return new InventoryVOs.DocNoVO(offlineSales.revoke(owner, refs.stockLocationOf(owner, storeRef), no, operator()));
     }
 
     // ── 盘点 ──────────────────────────────────────────────────────────
@@ -183,6 +213,13 @@ public class ConsoleDocController {
 
     public record OutboundReq(String purpose, String reasonCode, LocalDateTime occurredAt, String remark,
                               String targetType, String targetNo, List<LineReq> lines) {
+    }
+
+    public record OfflineSaleReq(List<OfflineSaleDocService.SaleLine> lines, String remark) {
+    }
+
+    /** 命令摘要带上门店：同一个键换了门店也算换内容 */
+    record OfflineSaleCommand(String storeRef, OfflineSaleReq req) {
     }
 
     public record CountOpenReq(List<String> itemIds) {

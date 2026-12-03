@@ -73,6 +73,15 @@ public final class InventoryConsole {
         return read(call.apply(() -> api.post(uri(path, params), ownerRef, key(), actor, body)), type);
     }
 
+    /**
+     * 调用方给幂等键的 POST（TDD-进销存独立服务与多业态 §2.26）：服务按这个键去重，重投同一笔只执行一次。
+     * 键为空时与 {@link #post(String, Map, Object, Class)} 相同，每次随机。
+     */
+    public <T> T postKeyed(String path, Map<String, ?> params, String idempotencyKey, Object body, Class<T> type) {
+        String k = idempotencyKey == null || idempotencyKey.isBlank() ? key() : idempotencyKey;
+        return read(call.apply(() -> api.post(uri(path, params), ownerRef, k, actor, body)), type);
+    }
+
     /** 带查询参数、不要返回值的 POST（单独命名：与 {@code post(path, body, type)} 在 body 是 Map 时会撞重载） */
     public void postTo(String path, Map<String, ?> params, Object body) {
         call.apply(() -> api.post(uri(path, params), ownerRef, key(), actor, body));

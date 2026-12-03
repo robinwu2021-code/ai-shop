@@ -4,6 +4,9 @@ import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.shop.gateway.core.integration.IntegrationRegistry;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.shop.invbridge.InventoryItemProjectionConsumer;
+import ai.neargo.shop.invbridge.OfflineSaleRemote;
+import ai.neargo.shop.invbridge.OfflineSaleService;
+import ai.neargo.shop.portal.biz.BizOfflineSaleController;
 import ai.neargo.shop.invbridge.ServiceItemProjectionConsumer;
 import ai.neargo.shop.inventory.api.biz.BizFoodStockProjectionController;
 import ai.neargo.shop.inventory.api.biz.BizInventoryValuationController;
@@ -63,6 +66,10 @@ class InventoryRemoteAssemblyTest {
             assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
         }
         assertThat(ctx.getBeanNamesForType(ServiceItemProjectionConsumer.class)).hasSize(1);
+        // 线下卖出（§2.26）：端点在、转服务，内嵌那份不装
+        assertThat(ctx.getBeanNamesForType(BizOfflineSaleController.class)).hasSize(1);
+        assertThat(ctx.getBeanNamesForType(OfflineSaleRemote.class)).hasSize(1);
+        assertThat(ctx.getBeanNamesForType(OfflineSaleService.class)).isEmpty();
         assertThat(ctx.getBeanNamesForType(InventoryItemProjectionConsumer.class)).isEmpty();
         assertThat(ctx.getEnvironment().getProperty(InventoryConsoleSwitch.KEY)).isEqualTo("true");
         // 网关接入对象也得开着，不然请求到不了上面的控制器（81 上 /biz/inventory 全被挡过）

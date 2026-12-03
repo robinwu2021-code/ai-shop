@@ -116,7 +116,8 @@ public class OfflineSaleService {
         }
     }
 
-    private static String sha256(String value) {
+    /** 远程分支（{@link OfflineSaleRemote}）用同一份摘要：换形态后同一个键仍认得 */
+    static String sha256(String value) {
         try {
             return java.util.HexFormat.of().formatHex(
                     MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));

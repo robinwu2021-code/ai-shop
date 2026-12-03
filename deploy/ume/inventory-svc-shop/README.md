@@ -81,18 +81,13 @@
 | 2 | 原单回补 / 退货收货（StockDisposition） | 只有 `POST /reservations/restores`；缺处置确认与退货收货端点，回补会报 STOCK_ORIGINAL_POSTING_UNCONFIRMED | 部分 · M · 排期 |
 | 3 | 需求计划 / 生产扣料 / 物料目录 | 无 | 缺 · L · 排期 |
 | 4 | 美业执行留存 | 无 | 缺 · L · 排期 |
-| 5 | POS 线下销售（`/biz/store/{storeNo}/offline-sale` 卖出 / 列表 / 撤销） | 通用出入库有（建单 + 加行 + 过账）；SHOP 档案没有 `OFFLINE_SALE` 出库、`OFFLINE_RETURN` 入库用途；缺按店按日查 | 部分 · M · **优先排期**（见下） |
+| 5 | POS 线下销售（`/biz/store/{storeNo}/offline-sale` 卖出 / 列表 / 撤销） | 服务 `/console/docs/offline-sales` 三个端点，商城远程分支已接（TDD §2.26） | **已补** · 2026-12-03 |
 | 6 | 库存同步 / 线上额度 | 有设在仓、余额、事件流；回写读本地流水要改成消费事件，缺按店 stockAt | 部分 · M · 排期 |
 | 7 | 运营健康 / 对账 / 回填 | 只有运维对账与导入 | 缺 · L · 排期 |
 | 8 | 订单库存轨迹 | 只有 `GET /reservations/{ref}` | 部分 · S · 排期 |
 | 9 | 开放凭证校验 | 只有签发 / 列表 / 吊销，无校验端点 | 缺 · S · 排期 |
 
-**第 5 项为什么优先**（2026-12-03 pocket 回归 1121 发现，rid `719cb27385ec44de`）：远程形态下 `BizOfflineSaleController` / `OfflineSaleService`
-挂 `@ConditionalOnInventory` 不装，`POST /biz/store/{storeNo}/offline-sale` 回 404，App 静默忽略 → 线下卖出不扣库存，账实悄悄偏离。分三步：
-
-1. 服务端（本会话）：SHOP 档案加 `OFFLINE_SALE`（出库）与 `OFFLINE_RETURN`（入库）用途，给 14 个业主重装档案（写 .81，先给用户看、批准后执行）。不改服务代码。
-2. shop-app 远程适配（商品订单域）：卖出 = `createOutbound(purpose=OFFLINE_SALE, locationRef=店号)` + `appendOutbound` + `postOutbound`，命令键用 App 的销售单号保证重投幂等；
-   撤销 = 按原单行 `createInbound(purpose=OFFLINE_RETURN, sourceRef=原出库单号)` + `postInbound`。动契约，先写 TDD §2。
-3. 按店按日列表：服务端补查询端点（按用途 + 库位 + 日期查出入库单）后再接；在此之前远程形态下列表明确返回「本形态不可用」，不回 404。
+**第 5 项**（2026-12-03 pocket 回归 1121 发现远程形态下 `POST /biz/store/{storeNo}/offline-sale` 回 404、App 静默忽略 → 线下卖出不扣库存，rid `719cb27385ec44de`）：
+已按 TDD §2.26 补上，走 console 路径（按门店号解析库位、按 SKU 认物料），**SHOP 档案不用加用途、.81 不用重装档案**；部署只需重建 shop-app 与库存服务。
 
 补每一块都动端点契约，按 `ai-shop-dev-standards` 要先在 TDD §2 写计划。服务端补完一块就通知商品订单域接上 shop-app 适配器；在此之前 shop-app 对应功能按用户决定下线。
