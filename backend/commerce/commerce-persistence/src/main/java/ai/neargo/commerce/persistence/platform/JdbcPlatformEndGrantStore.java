@@ -66,6 +66,27 @@ public final class JdbcPlatformEndGrantStore {
                 store.tenantNo(), store.storeNo(), code);
     }
 
+    /**
+     * 订阅旧模型写下的生效行（NORMAL），供调用方拿订阅期核对后当作授权段（n_base 由原库复制，旧行还在）。
+     * 同一权益已有平台模型行（带版本）就不再读旧行。
+     */
+    public List<AccessSegment> legacySegments(StoreRef store, String code) {
+        return platform.query("""
+                SELECT g.period_no,g.start_at,g.end_at FROM mch_store_end_grant g
+                WHERE g.tenant_no=? AND g.store_no=? AND g.entitlement_code=?
+                  AND g.state='NORMAL' AND g.deleted=0 AND g.period_no IS NOT NULL AND g.start_at IS NOT NULL
+                  AND NOT EXISTS (
+                    SELECT 1 FROM mch_store_end_grant newer
+                    WHERE newer.tenant_no=g.tenant_no AND newer.store_no=g.store_no
+                      AND newer.entitlement_code=g.entitlement_code
+                      AND newer.state IN ('ACTIVE','SCHEDULED','ENDED','REVOKED','FROZEN')
+                      AND newer.entitlement_version IS NOT NULL)
+                ORDER BY g.start_at,g.id
+                """, (r, i) -> new AccessSegment(r.getString(1), code, Instant.ofEpochMilli(r.getLong(2)),
+                        r.getObject(3) == null ? null : Instant.ofEpochMilli(r.getLong(3))),
+                store.tenantNo(), store.storeNo(), code);
+    }
+
     /** Read legacy service coverage for reconciliation against the authoritative subscription period. */
     public List<AccessSegment> legacyServiceSegments(StoreRef store) {
         return platform.query("""

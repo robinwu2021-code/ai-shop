@@ -163,6 +163,44 @@ class PlatformEndActivationMysqlTest {
         }
     }
 
+    /** 功能矩阵读 activatedSegments：旧模型的 NORMAL 行在订阅期仍是 NORMAL 时算授权段；有平台模型行后以平台为准。 */
+    @Test void legacySubscriptionGrantRowsFeedTheFeatureSchedule() {
+        try (var mall = new MysqlDatabase(); var platform = new MysqlDatabase()) {
+            new ResourceDatabasePopulator(new ClassPathResource("db/mall/subscription/V1__mall_subscription.sql"))
+                    .execute(mall.ds);
+            platformSchema(platform);
+            var id = (ai.neargo.commerce.api.port.CommerceIdGenerator) namespace -> UUID.randomUUID().toString();
+            var repo = new JdbcSubscriptionRepository(mall.ds, id, new JdbcEndActivation(mall.ds, platform.ds, id));
+            var transaction = new TransactionTemplate(new DataSourceTransactionManager(mall.ds));
+            var store = new StoreRef("T", "retail");
+            var period = new Period("p1", "plan", "GRANT", null, null, null, 100L, 100L, 500L,
+                    Map.of("END_BIZ_APP", "END_BIZ_APP"), 0, 0, "TWD", "p1", true);
+            transaction.executeWithoutResult(tx -> {
+                repo.ensureAccount(new StoreSnapshot(store, "entity", "RETAIL", StoreStatus.ACTIVE,
+                        CommerceModel.STORE_V1), "actor");
+                repo.insert(repo.lock(store), period, 1, "actor");
+            });
+            platform.jdbc.update("""
+                    INSERT INTO mch_store_end_grant(tenant_no,store_no,end_code,entitlement_code,
+                        period_no,grant_no,entitlement_version,schedule_revision,segment_seq,start_at,end_at,state)
+                    VALUES ('T','retail','END_BIZ_APP','END_BIZ_APP','p1','g1',NULL,1,1,100,NULL,'NORMAL'),
+                           ('T','retail','END_BIZ_APP','END_BIZ_APP','gone','g2',NULL,1,2,50,90,'NORMAL'),
+                           ('T','retail','END_BIZ_APP','END_BIZ_APP','p1','g3',NULL,1,3,700,900,'SUPERSEDED')
+                    """);
+            var legacy = new AccessSegment("p1", "END_BIZ_APP", Instant.ofEpochMilli(100), null);
+            assertEquals(List.of(legacy), transaction.execute(tx -> repo.activatedSegments(store, "END_BIZ_APP")));
+            assertTrue(transaction.execute(tx -> repo.activatedSegments(store, "END_APP_POS")).isEmpty());
+
+            platform.jdbc.update("""
+                    INSERT INTO mch_store_end_grant(tenant_no,store_no,end_code,entitlement_code,client_id,
+                        period_no,grant_no,entitlement_version,schedule_revision,segment_seq,start_at,end_at,state)
+                    VALUES ('T','retail','BIZ_APP','END_BIZ_APP','client','p2','g4',2,2,1,200,400,'ACTIVE')
+                    """);
+            assertEquals(List.of(new AccessSegment("p2", "END_BIZ_APP", Instant.ofEpochMilli(200), Instant.ofEpochMilli(400))),
+                    transaction.execute(tx -> repo.activatedSegments(store, "END_BIZ_APP")));
+        }
+    }
+
     static void platformSchema(MysqlDatabase platform) {
         var platformDir = Path.of("../../shop-app/src/test/resources/db/n_platform");
         new ResourceDatabasePopulator(

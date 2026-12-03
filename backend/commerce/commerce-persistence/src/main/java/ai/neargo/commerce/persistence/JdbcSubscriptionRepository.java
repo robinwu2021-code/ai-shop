@@ -487,7 +487,18 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,'NORMAL',?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),0
     public List<AccessSegment> activatedSegments(StoreRef store, String code) {
         if (activation == null) return segments(store, code);
         var current = activation.activated(store, code);
-        if (!"END_SERVICE".equals(code) || !current.isEmpty()) return current;
+        if (!current.isEmpty()) return current;
+        if (!"END_SERVICE".equals(code)) {
+            // 订阅旧模型的授权行（NORMAL，n_base 从原库复制）：与旧模型读法一致，只认订阅期仍是 NORMAL 的段
+            var legacy = activation.legacySegments(store, code);
+            if (legacy.isEmpty()) return current;
+            requireOuterTransaction(store);
+            var live = new HashSet<>(jdbc.queryForList("""
+                    SELECT period_no FROM mch_subscription_period
+                    WHERE tenant_no=? AND store_no=? AND state='NORMAL' AND deleted=0 FOR SHARE
+                    """, String.class, store.tenantNo(), store.storeNo()));
+            return legacy.stream().filter(segment -> live.contains(segment.sourceNo())).toList();
+        }
 
         requireOuterTransaction(store);
         var legacy = activation.legacyServiceSegments(store);
