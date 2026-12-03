@@ -54,7 +54,7 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public SegmentVO save(String entityNo, String segmentNo, String name, String scopeStoreNo,
                           MemberQuery rule) {
         if (name == null || name.isBlank()) {
@@ -110,7 +110,7 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public void remove(String entityNo, String segmentNo) {
         MbrSegment row = row(entityNo, segmentNo);
         if (row != null) {

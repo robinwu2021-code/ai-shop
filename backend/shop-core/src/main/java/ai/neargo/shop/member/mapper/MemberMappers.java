@@ -1,5 +1,6 @@
 package ai.neargo.shop.member.mapper;
 
+import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.entity.MbrMemberSource;
 import ai.neargo.shop.member.entity.MbrMemberStore;
@@ -19,7 +20,7 @@ public final class MemberMappers {
     private MemberMappers() {
     }
 
-    public interface MemberMapper extends BaseMapper<MbrMember> {
+    public interface MemberMapper extends MemberMarketingTableMapper<MbrMember> {
         @org.apache.ibatis.annotations.Select("""
                 SELECT m.person_no FROM mbr_member m
                 WHERE m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND m.member_no=#{member}
@@ -57,16 +58,16 @@ public final class MemberMappers {
     }
 
     /** 门店维度。**单店主体没有行** —— 读不到就回落主表 */
-    public interface MemberStoreMapper extends BaseMapper<MbrMemberStore> {
+    public interface MemberStoreMapper extends MemberMarketingTableMapper<MbrMemberStore> {
     }
 
     /** 来源明细。每一次来源一行，不覆盖 */
-    public interface MemberSourceMapper extends BaseMapper<MbrMemberSource> {
+    public interface MemberSourceMapper extends MemberMarketingTableMapper<MbrMemberSource> {
     }
 
     public record GradeVersion(String versionNo, String levelsJson) {}
 
-    public interface SettingMapper extends BaseMapper<MbrSetting> {
+    public interface SettingMapper extends MemberMarketingTableMapper<MbrSetting> {
         @Select("""
                 SELECT version_no, levels_json FROM mbr_level_rule
                 WHERE tenant_no = #{tenantNo} AND entity_no = #{entityNo}
@@ -80,11 +81,11 @@ public final class MemberMappers {
     }
 
     /** 标签字典。改名只动这里一行 */
-    public interface TagMapper extends BaseMapper<ai.neargo.shop.member.entity.MbrTag> {
+    public interface TagMapper extends MemberMarketingTableMapper<ai.neargo.shop.member.entity.MbrTag> {
     }
 
     /** 标签关系。合并时整批改指目标（唯一键会挡住重复） */
-    public interface MemberTagMapper extends BaseMapper<ai.neargo.shop.member.entity.MbrMemberTag> {
+    public interface MemberTagMapper extends MemberMarketingTableMapper<ai.neargo.shop.member.entity.MbrMemberTag> {
 
         /**
          * <b>物理删一个人身上的一个标签。</b>唯一键 {@code uk_mbr_member_tag(tenant_no, member_no, tag_no)}
@@ -103,7 +104,7 @@ public final class MemberMappers {
     }
 
     /** 人群：一组条件。发券、活动受众、触达都引用它 */
-    public interface SegmentMapper extends BaseMapper<ai.neargo.shop.member.entity.MbrSegment> {
+    public interface SegmentMapper extends MemberMarketingTableMapper<ai.neargo.shop.member.entity.MbrSegment> {
 
         /** 按版本读，含已删除的人群：冻结引用不能因为商家删了人群就失效 */
         @Select("SELECT * FROM mbr_segment WHERE entity_no=#{entityNo} AND segment_no=#{segmentNo} "
@@ -135,7 +136,4 @@ public final class MemberMappers {
             extends BaseMapper<ai.neargo.shop.member.entity.MbrReachTask> {
     }
 
-    public interface TagMergeLogMapper
-            extends BaseMapper<ai.neargo.shop.member.entity.MbrTagMergeLog> {
-    }
 }

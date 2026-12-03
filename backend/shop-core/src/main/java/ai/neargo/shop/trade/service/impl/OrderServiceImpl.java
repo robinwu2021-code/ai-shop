@@ -3624,17 +3624,17 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
              * <p>失败不阻塞支付：这一步是派生数据，夜里的全量重算会兜住；
              * 而支付回调抛异常会让渠道重试，重试又会撞上「订单已支付」的幂等分支。
              */
-            try {
+            // 会员营销库有独立事务：推迟到订单提交之后，回滚的订单不会在会员库留下指标；onOrderPaid 按子单号幂等。
+            final String memberSub = sub.getSubOrderNo();
+            AfterCommit.runOutsideTransaction("会员入会 sub=" + memberSub, sourceTransactions.getTransactionManager(), () -> {
                 String personNo = personPort.findByUser(order.getUserNo())
                         .map(ai.neargo.shop.spi.user.PersonPort.PersonView::personNo).orElse(null);
                 memberEventPort.onOrderPaid(new ai.neargo.shop.spi.member.MemberEventPort.OrderPaid(
-                        sub.getSubOrderNo(), order.getUserNo(), personNo,
+                        memberSub, order.getUserNo(), personNo,
                         sub.getEntityNo(), sub.getStoreNo(),
                         sub.getPayAmount() == null ? 0L : sub.getPayAmount(),
                         order.getPaidAt()));
-            } catch (RuntimeException e) {
-                log.warn("[member] 入会失败 sub={}：{}", sub.getSubOrderNo(), e.toString());
-            }
+            });
 
             /*
              * 累加收款额度用量（P2-3）。

@@ -43,7 +43,7 @@ public class AttributionServiceImpl implements AttributionService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public AttributionVO report(String userNo, Clue clue) {
         // 每次判定都读一次规则 —— 运营改完下一单就生效，这正是这张表存在的意义
         AttributionRuleService.RuleVO rule = ruleService.current();

@@ -65,7 +65,8 @@ import org.springframework.context.annotation.Import;
 // 商户模块里门店经营类目的特例 SQL（prd_store_category，商品句柄）也按这个标记收
 @MapperScan(basePackages = {"ai.neargo.shop.product", "ai.neargo.shop.merchant.mapper"}, markerInterface = ProductTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.PRODUCT_SQL_SESSION_FACTORY)
-@MapperScan(basePackages = {"ai.neargo.shop.product", "ai.neargo.shop.marketing.group", "ai.neargo.shop.promotion.mapper"},
+@MapperScan(basePackages = {"ai.neargo.shop.product", "ai.neargo.shop.marketing.group", "ai.neargo.shop.promotion.mapper",
+        "ai.neargo.shop.member.mapper", "ai.neargo.shop.marketing.attribution.mapper"},
         markerInterface = MemberMarketingTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.MEMBER_MARKETING_SQL_SESSION_FACTORY)
 // 会员营销库里不继承 BaseMapper 的注解 SQL Mapper（活动链的 CAS / 记账更新），与上面同库

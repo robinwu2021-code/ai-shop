@@ -286,6 +286,46 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 - 测试：`ActivityOrderQuotaTest`（幂等、超额、个人上限、取消只还一次、旧 apply 无台账时回退、对账）；`ActivityOrderQuotaSeparateDatabaseTest`（会员营销句柄绑到另一个 H2 库：订单回滚后名额退回，提交后确认）；`ActivityChainMapperRoutingTest` 加入三个 Mapper；原 `UnifiedOrderActivityAccountingTest`、`BrandOrderActivityConsumerTest` 改为校验与台账的交互。H2 上 100 项相关测试通过。
 - **没做：** MySQL 上两个真实库的验证（本机没有起专用测试库，未碰其他会话的容器）；`ActivityVersionServiceImpl`、`ActivityGovernanceServiceImpl` 的事务管理器仍为主库，它们与 `pmt_command_dedup`（二十余处共用）同事务，要和命令去重表的归属一起处理；`pmt_apply` 并入 `ent_usage`。
 
+### P6-M1 · 会员域 Mapper 切会员营销句柄（2026-12-03 草稿，用户确认「先做 D1 再发布 166」，方案待确认）
+
+**盘点。** 会员域的写入集中在 `member/service/impl` 六个 Service（共约 25 处 `@Transactional`，全是主事务管理器），调用方是 Controller 与 pay 桥接层（`StoredValueMemberSelectionService`、`ScopedStoredValueMemberService`），**没有订单事务里的写入**，所以不存在 pmt_quota 那种和订单同事务的耦合。会员 Service 只用会员自己的 Mapper，不写主库其他表。
+
+**列核对（以字段文档 07 为目标契约，不用 ddl/07，它落后于字段文档）。**
+
+| 表（实体） | 实体比文档多 | 文档比实体多 | 结论 |
+|---|---|---|---|
+| `mbr_member` | 无 | has_recharge、last_consume_at、last_recharge_at、scope_no、scope_type、shared_profile | 可切；DDL 里这些列均可空 |
+| `mbr_member_source`、`mbr_member_tag`、`mbr_tag`、`mbr_segment`、`mbr_setting`、`mbr_reach_log` | 无 | 无 | 可切 |
+| `mbr_store_profile`（`MbrMemberStore`） | 无 | advisor_actor_no、last_seen_at、legacy_member_store_id、remark | 可切；字段文档已并入 order_count 等指标列，只是 ddl/07 没跟上，**需补 ddl/07**；DDL 里 `store_profile_no`、`customer_no`、`first_seen_at` 为 NOT NULL，要核对代码插入时是否都填了 |
+| `mkt_attribution` | 无 | rule_version_no | 可切 |
+| **`mbr_reach_task`** | **audience_json、opened_count、ordered_count、ordered_amount_minor** | audience_fact_ref | **不可直接切**：n_member 表没有这四列，而 `ScheduledReachServiceImpl`、`MemberReachServiceImpl` 仍在写 `audience_json`；后三列由脚本 16 contract 删除，前一列要先改成写 `audience_fact_ref` |
+
+**分两批。**
+- **D1a**（本批）：`MemberMapper`、`MemberStoreMapper`、`MemberSourceMapper`、`SettingMapper`（含 `mbr_level_rule` 的 `activeGradeVersion`）、`TagMapper`、`MemberTagMapper`、`SegmentMapper`、`AttributionMapper`。做法同活动链：打 `MemberMarketingTableMapper` 标记（`MemberMapper` 带注解 SQL 的用 `MemberMarketingSqlMapper`），加入扫描清单，六个 Service 与 `AttributionServiceImpl` 的 `@Transactional` 改成会员营销事务管理器，`member/mapper` 里混着的待迁出 Mapper 不动。
+- **D1b**（下一批）：`mbr_reach_task` / `mbr_reach_recipient` / `mbr_reach_log` 及 `ReachRecipientMapper`、`MemberReachServiceImpl`、`ScheduledReachServiceImpl`：先把受众改写 `audience_fact_ref`（人群快照），去掉 `audience_json` 读写，再切句柄。
+
+**不动：** `MemberGuestRegistrationMapper`（待迁出 n_industry）、`MemberIdentityTicketMapper`（`mbr_identity_ticket` 不在设计 41 张内，旧结构）。
+
+**风险与处理。**
+- 会员 Service 的读会 join `mbr_store_profile`、`mbr_member`（同库，没问题），但 `MemberCodeResolveServiceImpl` 等还读主库的用户表；跨库读没有事务但无需事务，保持。
+- pay 桥接层从自己的事务里调会员 Service：被调方会开自己的会员营销事务，调用方回滚时会员侧已提交。**逐个核对这两处调用**是不是在调用方事务内写入，若是，要么调整调用顺序，要么用 abandon 式补偿。
+
+**测试（先写）。**
+- `MemberMapperRoutingTest`（静态，同 `ActivityChainMapperRoutingTest`）：D1a 的 Mapper 只命中会员营销句柄，`MemberGuestRegistrationMapper`、`MemberIdentityTicketMapper` 不命中。
+- `MemberSeparateDatabaseTest`：会员营销句柄绑到另一个 H2 库，跑会员加入、来源写入、标签、分群的读写路径，验证两个库下仍通。
+- 回归：现有会员、标签、分群、等级、储值会员选择相关的场景测试。
+
+**待确认：** ①`mbr_store_profile` 的 ddl/07 是否由我补齐；②pay 桥接层两处调用的处理方式（待核对后写入）。
+
+**实施记录（D1a，2026-12-03）。**
+- 路由：`MemberMapper/MemberStoreMapper/MemberSourceMapper/SettingMapper/TagMapper/MemberTagMapper/SegmentMapper` 与 `AttributionMapper` 改继承 `MemberMarketingTableMapper`，`ModuleMapperScanConfig` 扫描包加入 `member.mapper`、`marketing.attribution.mapper`；`ReachTask/ReachLog` 留给 D1b，`MemberGuestRegistration/IdentityTicket/AttributionLog` 不动。
+- 事务：会员、标签、分群、受众、归因 5 个 Service 的 `@Transactional` 全部指向 `memberMarketingTxManager`。
+- `mbr_tag_merge_log` 退役：合并标签改写基础能力库统一审计（动作码 `MEMBER_TAG_MERGE`），删除 `MbrTagMergeLog`、`TagMergeLogMapper`。
+- 跨事务：`OrderServiceImpl` 支付后的 `memberEventPort.onOrderPaid` 改为 `AfterCommit.runOutsideTransaction`（订单提交后执行，失败仅记日志，夜间全量重算兜底，`onOrderPaid` 按子单号幂等），回滚的订单不在会员库留指标。pay 桥接层两处只读会员 Service，无跨库写入问题。
+- `ddl/07-n_member.sql` 的 `mbr_store_profile` 补齐并入列（member_no、entity_no、legacy_member_store_id、首末单时间、订单数、消费额、近 90 天、level、is_first_store）及唯一键 uk_3、uk_4，与字段文档一致。
+- 测试：`MemberMapperRoutingTest`（3）、`MemberSeparateDatabaseTest`（会员库绑第二个 H2，数据只落该库）；会员/标签/分群/触达/范围/等级/储值选择/架构回归 88+ 项通过。
+- 已知取舍：归因报告日志（主库 `mkt_attribution_log`）在会员事务之外写入，失败时可能有日志无归因行。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |

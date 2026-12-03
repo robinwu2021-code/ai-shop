@@ -96,6 +96,17 @@ CREATE TABLE `mbr_store_profile` (
   `advisor_actor_no` varchar(32) DEFAULT NULL COMMENT '本店给该顾客指定的专属顾问（员工）',
   `first_seen_at` datetime(3) NOT NULL COMMENT '在本店首次接受服务的时间',
   `last_seen_at` datetime(3) DEFAULT NULL COMMENT '在本店最近一次接受服务的时间',
+  `member_no` varchar(32) DEFAULT NULL COMMENT '往来所属原主体会员号，仅有门店私有资料时可空（并入自 mbr_member_store）',
+  `entity_no` varchar(32) DEFAULT NULL COMMENT '该会员所属主体（并入自 mbr_member_store）',
+  `legacy_member_store_id` bigint DEFAULT NULL COMMENT '历史 mbr_member_store 行号，供回溯',
+  `first_order_at` bigint DEFAULT NULL COMMENT '该店首单时间，毫秒',
+  `last_order_at` bigint DEFAULT NULL COMMENT '该店末单时间，毫秒',
+  `order_count` int NOT NULL DEFAULT 0 COMMENT '该店累计订单数',
+  `total_spent_minor` bigint NOT NULL DEFAULT 0 COMMENT '该店累计消费，最小货币单位',
+  `d90_order_count` int NOT NULL DEFAULT 0 COMMENT '该店近 90 天订单数',
+  `d90_spent_minor` bigint NOT NULL DEFAULT 0 COMMENT '该店近 90 天消费，最小货币单位',
+  `level` varchar(16) DEFAULT NULL COMMENT '在该店的经营分层',
+  `is_first_store` tinyint NOT NULL DEFAULT 0 COMMENT '该店是否为首次来源门店',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -105,7 +116,9 @@ CREATE TABLE `mbr_store_profile` (
   PRIMARY KEY (`id`),
   KEY `ix_1` (`tenant_no`, `store_no`, `last_seen_at`, `customer_no`),
   UNIQUE KEY `uk_1` (`tenant_no`, `store_profile_no`),
-  UNIQUE KEY `uk_2` (`tenant_no`, `store_no`, `customer_no`)
+  UNIQUE KEY `uk_2` (`tenant_no`, `store_no`, `customer_no`),
+  UNIQUE KEY `uk_3` (`tenant_no`, `member_no`, `store_no`),
+  UNIQUE KEY `uk_4` (`tenant_no`, `legacy_member_store_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门店档案：顾客在某家门店的备注与专属顾问';
 
 CREATE TABLE `mbr_level_rule` (

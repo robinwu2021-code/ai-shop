@@ -9,11 +9,10 @@ import ai.neargo.shop.member.dto.MemberVOs.TagVO;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.entity.MbrMemberTag;
 import ai.neargo.shop.member.entity.MbrTag;
-import ai.neargo.shop.member.entity.MbrTagMergeLog;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberTagMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.TagMapper;
-import ai.neargo.shop.member.mapper.MemberMappers.TagMergeLogMapper;
+import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.member.service.MemberTagService;
 import ai.neargo.shop.spi.platform.SettingPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -39,19 +38,19 @@ public class MemberTagServiceImpl implements MemberTagService {
 
     private final TagMapper tagMapper;
     private final MemberTagMapper memberTagMapper;
-    private final TagMergeLogMapper mergeLogMapper;
+    private final AuditLogPort auditLog;
     private final MemberMapper memberMapper;
     /** IN 列表的分块粒度 */
     private static final int CHUNK = 500;
     private final SettingPort settingPort;
 
     public MemberTagServiceImpl(TagMapper tagMapper, MemberTagMapper memberTagMapper,
-                                TagMergeLogMapper mergeLogMapper, SettingPort settingPort,
+                                AuditLogPort auditLog, SettingPort settingPort,
                                 MemberMapper memberMapper) {
         this.memberMapper = memberMapper;
         this.tagMapper = tagMapper;
         this.memberTagMapper = memberTagMapper;
-        this.mergeLogMapper = mergeLogMapper;
+        this.auditLog = auditLog;
         this.settingPort = settingPort;
     }
 
@@ -82,7 +81,7 @@ public class MemberTagServiceImpl implements MemberTagService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public TagVO create(String entityNo, String name, String operatorNo) {
         // 非空与长度由入口 TagEditReq（Create 组）约束
         String n = name.trim();
@@ -125,7 +124,7 @@ public class MemberTagServiceImpl implements MemberTagService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public TagVO rename(String entityNo, String tagNo, String name) {
         MbrTag t = require(entityNo, tagNo);
         assertNotSystem(t);
@@ -144,7 +143,7 @@ public class MemberTagServiceImpl implements MemberTagService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public TagVO setEnabled(String entityNo, String tagNo, boolean enabled) {
         MbrTag t = require(entityNo, tagNo);
         assertNotSystem(t);
@@ -154,7 +153,7 @@ public class MemberTagServiceImpl implements MemberTagService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public MergePreviewVO merge(String entityNo, String fromTagNo, String intoTagNo,
                                 boolean confirm, String operatorNo) {
         if (fromTagNo == null || fromTagNo.equals(intoTagNo)) {
@@ -190,21 +189,16 @@ public class MemberTagServiceImpl implements MemberTagService {
         // 源标签**保留不删**：活动受众与保存过的筛选条件可能还引用着它
         tagMapper.updateById(from);
 
-        MbrTagMergeLog logRow = new MbrTagMergeLog();
-        logRow.setEntityNo(entityNo);
-        logRow.setFromTagNo(fromTagNo);
-        logRow.setToTagNo(intoTagNo);
-        logRow.setAffectedCount(fromRows.size());
-        logRow.setOperatorNo(operatorNo);
-        logRow.setMergedAt(System.currentTimeMillis());
-        mergeLogMapper.insert(logRow);
+        // 合并日志并入基础能力库的统一审计（原 mbr_tag_merge_log 旧表退役）
+        auditLog.record("MEMBER_TAG_MERGE", fromTagNo, "实体 " + entityNo + " 标签 " + fromTagNo + " → " + intoTagNo
+                + "，影响 " + fromRows.size() + " 人，操作人 " + operatorNo);
         log.info("[member] 标签合并 {} → {}，影响 {} 人（其中 {} 人两个都有）",
                 fromTagNo, intoTagNo, fromRows.size(), both);
         return new MergePreviewVO(fromRows.size(), both, 0, true);
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public void tag(String entityNo, List<String> memberNos, List<String> add, List<String> remove,
                     String operatorNo) {
         if (memberNos == null || memberNos.isEmpty()) {
@@ -257,7 +251,7 @@ public class MemberTagServiceImpl implements MemberTagService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public BatchTagVO batch(String entityNo, List<String> memberNos, String tagNo, boolean add,
                             boolean confirm, String operatorNo) {
         MbrTag t = require(entityNo, tagNo);

@@ -1,5 +1,6 @@
 package ai.neargo.shop.marketing.attribution.mapper;
 
+import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.marketing.attribution.entity.MktAttribution;
 import ai.neargo.shop.marketing.attribution.entity.MktAttributionLog;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
@@ -10,7 +11,7 @@ public final class AttributionMappers {
     private AttributionMappers() {
     }
 
-    public interface AttributionMapper extends BaseMapper<MktAttribution> {
+    public interface AttributionMapper extends MemberMarketingTableMapper<MktAttribution> {
     }
 
     public interface AttributionLogMapper extends BaseMapper<MktAttributionLog> {

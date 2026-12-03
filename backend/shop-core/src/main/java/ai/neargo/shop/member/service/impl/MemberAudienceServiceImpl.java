@@ -119,7 +119,7 @@ public class MemberAudienceServiceImpl implements MemberAudienceService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public MergePreviewVO mergeTag(String entityNo, String fromTagNo, String intoTagNo, boolean confirm,
                                    String operatorNo) {
         int activities = refPort.activitiesUsing(entityNo, AudienceItem.TAG, fromTagNo).size();

@@ -134,7 +134,7 @@ public class MemberServiceImpl implements MemberService {
      * 「买了这么多人，怎么会员只有几个」。
      */
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public void onOrderPaid(String subOrderNo, String userNo, String personNo,
                             String entityNo, String storeNo, long amountMinor, long paidAt) {
         DataScopeContext.executeWithoutScope(() ->
@@ -209,7 +209,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public MbrMember join(String entityNo, String personNo, String storeNo) {
         if (personNo == null || personNo.isBlank()) {
             // 端上据此弹一次手机号授权 —— 这不是报错，是引导
@@ -228,7 +228,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public MbrMember enroll(String entityNo, String phone, String remark, List<String> tagNos,
                             String storeNo, String operatorNo) {
         if (phone == null || phone.isBlank()) {
@@ -263,7 +263,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public int claimByPerson(String personNo) {
         if (personNo == null || personNo.isBlank()) {
             return 0;
@@ -290,7 +290,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public MbrMember patch(String entityNo, String memberNo, String remark, String status) {
         MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
                 .eq(MbrMember::getEntityNo, entityNo)
@@ -404,7 +404,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public void setReachOptOutByUser(String userNo, String entityNo, boolean optOut) {
         /*
          * **按 userNo 反查会员号，不接受端上传来的 memberNo**：
@@ -433,7 +433,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public void setReachOptOut(String entityNo, String memberNo, boolean optOut) {
         MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
                 .eq(MbrMember::getEntityNo, entityNo)
@@ -653,7 +653,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public MemberSettingVO saveSettings(String tenantNo, String entityNo, String memberScope,
                                         Boolean autoJoinOnOrder) {
         MbrSetting s = settingRow(entityNo);
