@@ -3,7 +3,7 @@ package ai.neargo.shop.invbridge;
 import ai.neargo.shop.product.policy.SellRules;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.service.LocationService;
 import ai.neargo.inventory.domain.service.StockCountService;
@@ -15,6 +15,7 @@ import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -27,26 +28,31 @@ import java.util.stream.Collectors;
 /**
  * 门店库存同步：开关、期初对齐、线上可售规则（TDD-商品纳入进销存开关 §4 / §7 / §18.4–18.5）。
  * 控制器只管鉴权与参数，这里是业务。
+ *
+ * <p>远程形态（TDD-进销存独立服务与多业态 §2.29 AC-73）：取数经 {@link StockFacts} 走服务；
+ * 「以商城为准」要在本地开盘点改实存，只在账在本地时可用，远程回 403。
  */
 @Service
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 public class StockSyncAppService {
 
     private final StockSyncService stockSync;
     private final InvManagedService invManaged;
-    private final InventoryAclService acl;
-    private final StockCountService counts;
+    private final StockFacts facts;
+    /** 内嵌才有；远程形态为空 */
+    private final ObjectProvider<StockCountService> counts;
     private final MerchantQueryPort merchants;
     private final InventoryWritebackService writeback;
-    private final LocationService locations;
+    /** 内嵌才有；远程形态为空 */
+    private final ObjectProvider<LocationService> locations;
 
-    public StockSyncAppService(StockSyncService stockSync, InvManagedService invManaged, InventoryAclService acl,
-                               StockCountService counts, MerchantQueryPort merchants,
-                               InventoryWritebackService writeback, LocationService locations) {
+    public StockSyncAppService(StockSyncService stockSync, InvManagedService invManaged, StockFacts facts,
+                               ObjectProvider<StockCountService> counts, MerchantQueryPort merchants,
+                               InventoryWritebackService writeback, ObjectProvider<LocationService> locations) {
         this.locations = locations;
         this.stockSync = stockSync;
         this.invManaged = invManaged;
-        this.acl = acl;
+        this.facts = facts;
         this.counts = counts;
         this.merchants = merchants;
         this.writeback = writeback;
@@ -78,6 +84,10 @@ public class StockSyncAppService {
 
     public SyncState setEnabled(String entityNo, String storeNo, boolean enabled, String operator) {
         if (enabled) {
+            // 账在服务上且远程写回没开：打开同步会照服务的数抬高线上可卖（线上已卖的没进服务）→ 不让开
+            if (!facts.writebackAllowed(entityNo)) {
+                throw BizException.of(ErrorCode.FORBIDDEN);
+            }
             writeback.requireExclusiveSource(entityNo, storeNo);
         }
         stockSync.setEnabled(entityNo, storeNo, enabled, operator);
@@ -109,7 +119,7 @@ public class StockSyncAppService {
             PrdGoods g = byNo.get(s.getGoodsNo());
             StockSyncService.Sellable mall = stockSync.sellableOf(storeNo, s.getSkuNo());
             int mallStock = mall.sellable() + mall.locked();
-            InventoryAclService.StockAt st = acl.stockAt(entityNo, storeNo, s.getSkuNo());
+            InventoryAclService.StockAt st = facts.stockAt(entityNo, storeNo, s.getSkuNo());
             String note = st == null ? "NO_ITEM"
                     : ("ENTITY".equals(mall.mode()) && multi ? "ENTITY_MULTI_STORE" : null);
             out.add(new AlignRow(g.getGoodsNo(), g.getTitle(), s.getSkuNo(), s.getSpec(),
@@ -134,14 +144,15 @@ public class StockSyncAppService {
         writeback.requireExclusiveSource(entityNo, storeNo);
         int adjusted = 0;
         if (PrdStoreStockSync.ALIGN_MALL.equals(mode)) {
+            InventoryAclService acl = requireLocal(entityNo);
             String ownerId = acl.ownerIdOf(entityNo);
             // 写路径：按需建库位（与进货、盘点同一套解析），只读的 stockLocationOf 在新店上是空
-            String locationId = locations.resolveStockLocation(ownerId, acl.locationIdOf(entityNo, storeNo));
+            String locationId = locations.getObject().resolveStockLocation(ownerId, acl.locationIdOf(entityNo, storeNo));
             for (AlignRow r : alignment(entityNo, storeNo)) {
                 if (r.note() != null || r.diff() == null || r.diff() == 0) {
                     continue;
                 }
-                counts.adjustOne(ownerId, locationId, acl.itemIdOfSku(r.skuNo()), r.mallStock(),
+                counts.getObject().adjustOne(ownerId, locationId, acl.itemIdOfSku(r.skuNo()), r.mallStock(),
                         InvEnums.Reason.CHECK, operator);
                 adjusted++;
             }
@@ -149,6 +160,15 @@ public class StockSyncAppService {
         stockSync.markAligned(entityNo, storeNo, mode, operator);
         writeback.syncStore(entityNo, storeNo, "ALIGN:" + storeNo + ":" + System.currentTimeMillis(), false);
         return adjusted;
+    }
+
+    /** 「以商城为准」要在本地开盘点：账不在本地（远程形态 / 已翻到服务）时不可用 */
+    InventoryAclService requireLocal(String entityNo) {
+        InventoryAclService acl = facts.local(entityNo);
+        if (acl == null) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
+        return acl;
     }
 
     // ------------------------------------------------------------------ 规则

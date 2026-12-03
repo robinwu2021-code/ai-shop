@@ -1,7 +1,7 @@
 package ai.neargo.shop.invbridge.port;
 
 import ai.neargo.shop.product.policy.SellRules;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.invbridge.InventoryWritebackService;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.product.InvManagedPort;
@@ -23,7 +23,7 @@ import java.util.List;
  * <p>三条有一条不满足就返回 {@code false}，调用方照旧直接改商城库存 —— 那是今天的行为，一个字没变。
  */
 @Component
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 public class OnlineQuotaPortImpl implements OnlineQuotaPort {
 
     private static final Logger log = LoggerFactory.getLogger(OnlineQuotaPortImpl.class);

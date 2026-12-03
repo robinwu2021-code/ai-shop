@@ -2,7 +2,7 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
@@ -18,6 +18,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
@@ -33,7 +34,7 @@ import org.springframework.jdbc.core.RowMapper;
 
 /** Durable, idempotent entry point for merchant initiated stock reconciliation. */
 @Service
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 public class StockReconcileService {
     public record OperationResult(String operationNo, String status, StockSyncService.Result result,String documentNo) {
         public OperationResult(String operationNo,String status,StockSyncService.Result result){this(operationNo,status,result,null);}
@@ -48,9 +49,10 @@ public class StockReconcileService {
     private final SyncAction action;
     private final StockSyncService stockSync;
     private final InvManagedService invManaged;
-    private final InventoryAclService acl;
+    private final StockFacts facts;
     private final MerchantQueryPort merchants;
-    private final InventoryDeliveryGuard deliveryGuard;
+    /** 内嵌才有（镜像送达守卫）；远程形态为空 —— 没有镜像，线上锁在商城自己的库存端口 */
+    private final ObjectProvider<InventoryDeliveryGuard> deliveryGuard;
     private final tools.jackson.databind.ObjectMapper json;
 
     @FunctionalInterface
@@ -60,15 +62,15 @@ public class StockReconcileService {
 
     @Autowired
     public StockReconcileService(DataSource dataSource, StockSyncService stockSync, InvManagedService invManaged,
-                                 InventoryAclService acl, MerchantQueryPort merchants,
-                                 InventoryDeliveryGuard deliveryGuard,
+                                 StockFacts facts, MerchantQueryPort merchants,
+                                 ObjectProvider<InventoryDeliveryGuard> deliveryGuard,
                                  tools.jackson.databind.ObjectMapper json,
                                  @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
         this.jdbc = new JdbcTemplate(dataSource);
         this.numbers = numbers;
         this.stockSync = stockSync;
         this.invManaged = invManaged;
-        this.acl = acl;
+        this.facts = facts;
         this.merchants = merchants;
         this.deliveryGuard = deliveryGuard;
         this.json = json;
@@ -83,7 +85,7 @@ public class StockReconcileService {
         this.action = (entity, store, sku, sourceRef) -> writeback.syncOne(entity, store, sku, sourceRef);
         this.stockSync = null;
         this.invManaged = null;
-        this.acl = null;
+        this.facts = null;
         this.merchants = null;
         this.deliveryGuard = null;
         this.json = json;
@@ -156,19 +158,21 @@ public class StockReconcileService {
     private StockSyncService.Result syncRaw(String entityNo, String storeNo, String skuNo, String sourceRef,
                                            boolean requireEnabled) {
         if (requireEnabled && !stockSync.enabled(storeNo)) return null;
+        if (!facts.writebackAllowed(entityNo)) return null;
         if (invManaged.managedSkus(List.of(skuNo)).isEmpty()) return null;
         requireExclusiveSource(entityNo, storeNo);
-        if (deliveryGuard.blocked(skuNo)) throw new InventoryWritebackService.MirrorNotCaughtUp(skuNo);
-        InventoryAclService.StockAt st = acl.stockAt(entityNo, storeNo, skuNo);
+        InventoryDeliveryGuard guard = deliveryGuard.getIfAvailable();
+        if (guard != null && guard.blocked(skuNo)) throw new InventoryWritebackService.MirrorNotCaughtUp(skuNo);
+        InventoryAclService.StockAt st = facts.stockAt(entityNo, storeNo, skuNo);
         if (st == null) return null;
         return stockSync.apply(entityNo, storeNo, skuNo, st.available(), sourceRef, "STOCK_SYNC");
     }
 
     private void requireExclusiveSource(String entityNo, String storeNo) {
-        String source = acl.stockLocationOf(entityNo, storeNo);
+        String source = facts.stockLocationOf(entityNo, storeNo);
         if (source == null) return;
         for (String other : merchants.storeNos(entityNo)) {
-            if (!Objects.equals(storeNo, other) && Objects.equals(source, acl.stockLocationOf(entityNo, other))) {
+            if (!Objects.equals(storeNo, other) && Objects.equals(source, facts.stockLocationOf(entityNo, other))) {
                 throw BizException.of(ErrorCode.STOCK_SHARED_SOURCE,
                         storeNo, other);
             }

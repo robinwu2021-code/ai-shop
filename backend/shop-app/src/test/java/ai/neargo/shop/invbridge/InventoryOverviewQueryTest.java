@@ -34,7 +34,7 @@ class InventoryOverviewQueryTest {
                 new StockSyncService.Sellable("STORE", 10, 2)));
         when(sales.sellableOf("S", "K")).thenReturn(new StockSyncService.Sellable("STORE", 10, 2));
         when(sales.ruleOf("S", "G", null)).thenReturn(new StockSyncService.Rule("STORE", "S", "CAP", 10));
-        return new InventoryOverviewQuery(skus, managed, acl, sales, merchants);
+        return new InventoryOverviewQuery(skus, managed, StockFactsTest.embedded(acl), sales, merchants);
     }
 
     static SkuFact sku(String skuNo, String goodsNo) {

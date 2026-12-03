@@ -2,7 +2,7 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.product.service.StockSyncService;
@@ -11,21 +11,24 @@ import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.InventoryProductPort.SkuFact;
 import org.springframework.stereotype.Service;
 
-/** Read-only composition. Does not create inventory mappings or infer health from the sync switch. */
+/**
+ * Read-only composition. Does not create inventory mappings or infer health from the sync switch.
+ * 取数经 {@link StockFacts}：内嵌读本地，远程读服务 {@code stock-at}（TDD-进销存独立服务与多业态 §2.29 AC-73）。
+ */
 @Service
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 public class InventoryOverviewQuery {
     private final InventoryProductPort products;
     private final InvManagedService managed;
-    private final InventoryAclService acl;
+    private final StockFacts facts;
     private final StockSyncService sales;
     private final MerchantQueryPort merchants;
 
-    public InventoryOverviewQuery(InventoryProductPort products, InvManagedService managed, InventoryAclService acl,
+    public InventoryOverviewQuery(InventoryProductPort products, InvManagedService managed, StockFacts facts,
                                   StockSyncService sales, MerchantQueryPort merchants) {
         this.products = products;
         this.managed = managed;
-        this.acl = acl;
+        this.facts = facts;
         this.sales = sales;
         this.merchants = merchants;
     }
@@ -52,7 +55,7 @@ public class InventoryOverviewQuery {
                 .forEach(row -> valid.putIfAbsent(row.skuNo(), row));
         if (valid.isEmpty()) return java.util.List.of();
         var tracked = managed.managedSkus(valid.keySet());
-        var physical = acl.stockAtBatch(entityNo, storeNo, tracked);
+        var physical = facts.stockAtBatch(entityNo, storeNo, tracked);
         var sellables = sales.sellablesOf(storeNo, valid.keySet());
         var rules = sales.rules(storeNo);
         boolean enabled = sales.enabled(storeNo);
@@ -74,7 +77,7 @@ public class InventoryOverviewQuery {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         boolean tracked = products.isManaged(entityNo, goods.goodsNo());
-        var stock = tracked ? acl.stockAt(entityNo, storeNo, skuNo) : null;
+        var stock = tracked ? facts.stockAt(entityNo, storeNo, skuNo) : null;
         var sellable = sales.sellableOf(storeNo, skuNo);
         var rule = sales.ruleOf(storeNo, goods.goodsNo(), goods.categoryNo());
         return render(storeNo, sku, tracked, stock, sellable, rule, sales.enabled(storeNo));

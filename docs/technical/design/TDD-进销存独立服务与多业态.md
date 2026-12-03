@@ -828,6 +828,7 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | AC-71 | 远程形态，某店开了库存同步 | 拉到 AC-69 的事件，库位是这家店的出货库位 | 对事件里的每个 SKU 按 AC-70 取数，经 `StockSyncService.apply`（售卖规则、操作记录去重同内嵌，`sourceRef` = 事件号）写线上额度；处理完一页再确认序号 |
 | AC-72 | 同上 | 夜间兜底 | 与内嵌同一作业、同一键，取数改走 AC-70 |
 | AC-73 | 远程形态 | 商家后台 `stock-sync` / `sell-rules` / `stock-overview` / `stock-reconcile` | 端点可用，取数走 AC-70；对齐的「以商城为准」写服务 `POST /stock/on-hand` |
+| AC-73a | 远程形态，开关 `shop.inventory.remote-stock-sync.enabled` 未开（默认） | 打开某店库存同步 / 店主改线上额度 / 事件拉取 / 兜底 / 手动校准 | 打开同步回 403；额度按老路（商城自己的库存）；拉取作业不装、事件不确认；兜底与校准不写。理由：远程形态线上下单扣商城 `prd_store_sku`、不进服务，服务 `available` 未减线上已卖，照写会抬高线上可卖而超卖。线上扣减走服务后再开 |
 
 | 项 | 落点 |
 |---|---|
@@ -1196,6 +1197,13 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 
 - 与 §2.28 一致：`HostItemStateService`（+ `impl`，规则照内嵌四个方法）、`ItemController` `POST /items/by-ref/{ref}/state`（`item.state` 命令去重）、`InventoryHostApi.itemState` + `Session.itemState`、`ServiceItemProjectionConsumer` 四种事件分派（`managed=true` 先 upsert 再 `ACTIVATE`）。
 - 测试：服务 `ItemStateFlowTest` 2 例（退役有数留 ACTIVE / 空的归档、空则归档不碰有数、在售 / 启停、没有的物料 found=false、同键重放只执行一次）；商城 `InventoryRemoteModeTest` 7 例、`InventoryRemoteAssemblyTest` 3 例、`ConditionalBeanWiringTest` 1 例通过。
+
+### M19 · 远程：库存同步回写线上额度（2026-12-03，T19.2）
+
+- 与 §2.29 一致：`invbridge.StockFacts`（`stockAt` / `stockAtBatch` / `stockLocationOf`，按 `InventoryConsoleRoute.remoteFor` 选：内嵌读 ACL，远程读 `Session.stockAt`，每段 ≤ 100 件，服务错误经 `InventoryErrors` 翻成商城码）；`InventoryWritebackService`、`StockReconcileService`、`StockSyncAppService`、`StockAlignmentService`、`InventoryOverviewQuery`、`OnlineQuotaPortImpl`、`BizStockSyncController` 改 `@ConditionalOnInventoryConsole`，镜像送达守卫 / `StockCountService` / `LocationService` 改 `ObjectProvider`（远程为空即不守、不用）；`StockSyncSweepJob` 改 `shop.job.enabled` + 形态条件，同一键 `SWEEP:日期`；新增 `@ConditionalOnInventoryRemote` `InventoryFeedPullJob`（每分钟，`inventory-feed-pull` 锁与 `JobDeclaration`；按开了同步的主体从上次确认处拉，每页 100、一轮最多 20 页，`DocumentPosted` → `InventoryWritebackService.onFeedDocument`，`sourceRef` = 事件号，整页处理完确认最后序号；出错该主体停下不确认）。`InventoryWritebackConsumer` 仍只内嵌。
+- 偏差：① 服务的 `DocumentPosted` 载荷没有 `locationRef`（T19.1 实际为 `{docNo, docKind, itemRefs}`），远程按「本主体开了同步的每家店 × 事件里每个 SKU」重算，多算的店结果不变；② 共用货源校验（`requireExclusiveSource`）远程不做 —— 服务不给库位编号，`stock-at` 已按共用货源落到货源仓取数；③ 对齐「以商城为准」（`stock-alignment/confirm` 与批量 `preview` / `batch/confirm` 的 `MALL`）远程回 403，未接服务 `POST /stock/on-hand`；「已实地盘点」（`COUNT`）远程可用。
+- 开关（AC-73a，2026-12-03 补）：`StockFacts.writebackAllowed(entityNo)` = 账在本地 ∨ `shop.inventory.remote-stock-sync.enabled`（默认 false）；`StockReconcileService.syncRaw`、`InventoryWritebackService.syncStore` / `quotaOne`、`StockSyncAppService.setEnabled(true)` 都先问它；`InventoryFeedPullJob` 加 `@ConditionalOnBooleanProperty`。81 / 166 不配此键 → 写回链只读可用、不写线上额度。
+- 测试：`StockFactsTest` 4（含开关）、`InventoryFeedPullJobTest` 4（两条过账 × 两家开了同步的店、事件号作来源、确认最后序号；回写失败 / 拉取失败不确认；空页不确认）、`InventoryRemoteAssemblyTest` 4（新增写回链在远程装配；开关默认关 → 拉取作业不装、`writebackAllowed` 为假；内嵌消费者与镜像守卫不在；上下文开 `shop.job.enabled`）；回归 `StockSyncWritebackTest` 18、`InventoryRemoteModeTest` 7、`InventorySharedSourceTest` 2、`InventoryOverviewQueryTest` 6、`StockReconcileProtectionTest` 3、`StoreLevelAccessFlowTest` 7、`StoreScopedDailyRoutesFlowTest` 29、`BizEndpointPermTest` 12、`EndpointSnapshotTest` 1、`ControllerProfileTest` 2、`InventoryDisabledContextTest` 1、`ConditionalBeanWiringTest` 1（基线未变）、`ScheduledJobConventionTest` 6，全部通过。
 
 ## §7 确认与完成
 

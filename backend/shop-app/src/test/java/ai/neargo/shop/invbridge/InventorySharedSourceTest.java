@@ -15,7 +15,7 @@ class InventorySharedSourceTest {
     final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
     final InventoryWritebackService writeback = new InventoryWritebackService(sales,
             mock(InvManagedService.class), mock(ai.neargo.shop.spi.product.InventoryProductPort.class),
-            acl, merchants, mock(InventoryDeliveryGuard.class),
+            StockFactsTest.embedded(acl), merchants, StockFactsTest.provider(mock(InventoryDeliveryGuard.class)),
             mock(StockReconcileService.class));
     @Test void sharedWarehouseCannotBeCopiedIntoIndependentStoreQuotas() {
         when(merchants.storeNos("E")).thenReturn(List.of("A", "B"));

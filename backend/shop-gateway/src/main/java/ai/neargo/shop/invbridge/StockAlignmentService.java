@@ -2,10 +2,11 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import java.util.Map;
 import ai.neargo.inventory.domain.service.InventoryAclService;
@@ -31,30 +32,38 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Durable preview/confirm workflow for initial inventory alignment. */
+/**
+ * Durable preview/confirm workflow for initial inventory alignment.
+ *
+ * <p>远程形态（TDD-进销存独立服务与多业态 §2.29）：取数经 {@link StockFacts}；「已实地盘点」可用，
+ * 「以商城为准」要在本地开盘点改实存，账不在本地时回 403（{@link StockSyncAppService#requireLocal}）。
+ */
 @Service
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 public class StockAlignmentService {
     private static final int PREVIEW_MINUTES = 15;
     private final JdbcTemplate jdbc;
     private final DocumentNumberCoordinator numbers;
     private final StockSyncAppService syncApp;
     private final StockSyncService stockSync;
-    private final InventoryAclService acl;
-    private final LocationService locations;
-    private final StockCountService counts;
+    private final StockFacts facts;
+    /** 内嵌才有；远程形态为空 */
+    private final ObjectProvider<LocationService> locations;
+    /** 内嵌才有；远程形态为空 */
+    private final ObjectProvider<StockCountService> counts;
     private final StockReconcileService reconcile;
     private final tools.jackson.databind.ObjectMapper json;
 
     public StockAlignmentService(DataSource dataSource, StockSyncAppService syncApp, StockSyncService stockSync,
-                                 InventoryAclService acl, LocationService locations, StockCountService counts,
+                                 StockFacts facts, ObjectProvider<LocationService> locations,
+                                 ObjectProvider<StockCountService> counts,
                                  StockReconcileService reconcile, tools.jackson.databind.ObjectMapper json,
                                  @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
         this.jdbc = new JdbcTemplate(dataSource);
         this.numbers = numbers;
         this.syncApp = syncApp;
         this.stockSync = stockSync;
-        this.acl = acl;
+        this.facts = facts;
         this.locations = locations;
         this.counts = counts;
         this.reconcile = reconcile;
@@ -92,6 +101,8 @@ public class StockAlignmentService {
                 && !"NOT_ALIGNED".equals(syncApp.state(storeNo).state())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
+        // 物料号只在「以商城为准」开盘点时用；远程不写，「以商城为准」在这里就拒
+        InventoryAclService local = PrdStoreStockSync.ALIGN_MALL.equals(mode) ? syncApp.requireLocal(entityNo) : null;
         List<StockSyncAppService.AlignRow> rows = syncApp.alignment(entityNo, storeNo).stream()
                 .sorted(Comparator.comparing(StockSyncAppService.AlignRow::skuNo)).toList();
         String snapshot = snapshot(entityNo, storeNo, rows);
@@ -102,12 +113,12 @@ public class StockAlignmentService {
         List<Object[]> preparedLines = new ArrayList<>();
         int lineNo = 0;
         for (var row : rows) {
-            InventoryAclService.StockAt physical = acl.stockAt(entityNo, storeNo, row.skuNo());
+            InventoryAclService.StockAt physical = facts.stockAt(entityNo, storeNo, row.skuNo());
             StockSyncService.Sellable mall = stockSync.sellableOf(storeNo, row.skuNo());
             int after = PrdStoreStockSync.ALIGN_MALL.equals(mode) ? row.mallStock() : (row.onHand() == null ? 0 : row.onHand());
             String lineStatus = row.note() == null && physical != null ? "PENDING" : "BLOCKED";
             String opNo = lineOperation(batchNo, row.skuNo());
-            preparedLines.add(new Object[]{batchNo, ++lineNo, row.goodsNo(), row.skuNo(), acl.itemIdOfSku(row.skuNo()), row.title(), row.spec(),
+            preparedLines.add(new Object[]{batchNo, ++lineNo, row.goodsNo(), row.skuNo(), local == null ? null : local.itemIdOfSku(row.skuNo()), row.title(), row.spec(),
                     row.onHand(), row.reserved(), physical == null ? null : physical.safety(), physical == null ? 0 : physical.version(),
                     row.mallStock(), row.mallLocked(), mall.version(), after, row.note(), lineStatus, opNo,
                     "SYNC-" + hash(batchNo + "\n" + row.skuNo()).substring(0, 60), now, now});
@@ -151,10 +162,12 @@ public class StockAlignmentService {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         updateBatch(batchNo, "PROCESSING", operationNo);
-        String owner = acl.ownerIdOf(entityNo);
-        String location = acl.stockLocationOf(entityNo, storeNo);
+        String owner = null;
+        String location = null;
         if (PrdStoreStockSync.ALIGN_MALL.equals(batch.mode())) {
-            location = locations.resolveStockLocation(owner, acl.locationIdOf(entityNo, storeNo));
+            InventoryAclService acl = syncApp.requireLocal(entityNo);
+            owner = acl.ownerIdOf(entityNo);
+            location = locations.getObject().resolveStockLocation(owner, acl.locationIdOf(entityNo, storeNo));
         }
         for (StoredLine line : lines(batchNo)) {
             if ("COMPLETED".equals(line.status()) || "SKIPPED".equals(line.status())) continue;
@@ -167,7 +180,7 @@ public class StockAlignmentService {
             try {
                 if (PrdStoreStockSync.ALIGN_MALL.equals(batch.mode()) && !Objects.equals(line.beforeQty(), line.afterQty())) {
                     if (location == null || line.itemId() == null) throw new IllegalStateException("ALIGNMENT_SOURCE_MISSING");
-                    counts.adjustOneIdempotent(owner, location, line.itemId(), line.afterQty(),
+                    counts.getObject().adjustOneIdempotent(owner, location, line.itemId(), line.afterQty(),
                             InvEnums.Reason.CHECK, operator, line.lineOperationNo());
                 }
                 StockSyncService.Result synced = reconcile.sync(entityNo, storeNo, line.skuNo(),
@@ -201,7 +214,7 @@ public class StockAlignmentService {
     }
 
     private boolean lineStillMatches(String entityNo, String storeNo, StoredLine line) {
-        InventoryAclService.StockAt stock = acl.stockAt(entityNo, storeNo, line.skuNo());
+        InventoryAclService.StockAt stock = facts.stockAt(entityNo, storeNo, line.skuNo());
         StockSyncService.Sellable mall = stockSync.sellableOf(storeNo, line.skuNo());
         return stock != null && stock.onHand() == line.beforeQty() && stock.reserved() == line.reserved()
                 && stock.safety() == line.safety() && stock.version() == line.inventoryVersion()
@@ -212,7 +225,7 @@ public class StockAlignmentService {
     private String snapshot(String entityNo, String storeNo, List<StockSyncAppService.AlignRow> rows) {
         List<SnapshotLine> values = new ArrayList<>();
         for (var row : rows) {
-            var stock = acl.stockAt(entityNo, storeNo, row.skuNo());
+            var stock = facts.stockAt(entityNo, storeNo, row.skuNo());
             var mall = stockSync.sellableOf(storeNo, row.skuNo());
             values.add(new SnapshotLine(row, stock == null ? 0 : stock.version(), stock == null ? 0 : stock.safety(), mall.version()));
         }
@@ -224,7 +237,7 @@ public class StockAlignmentService {
                 .sorted(Comparator.comparing(PrdSellableRule::getScopeType).thenComparing(PrdSellableRule::getScopeRef))
                 .map(r -> new RuleSnapshot(r.getScopeType(), r.getScopeRef(), r.getRuleType(),
                         r.getParam() == null ? 0 : r.getParam(), r.getVersion() == null ? 0 : r.getVersion())).toList();
-        return hash(writeJson(new ContextSnapshot(acl.stockLocationOf(entityNo, storeNo), rules)));
+        return hash(writeJson(new ContextSnapshot(facts.stockLocationOf(entityNo, storeNo), rules)));
     }
 
     private Batch batch(String batchNo, String entityNo, String storeNo) {

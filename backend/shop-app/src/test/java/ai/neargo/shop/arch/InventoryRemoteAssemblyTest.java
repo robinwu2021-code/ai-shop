@@ -3,7 +3,19 @@ package ai.neargo.shop.arch;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.shop.gateway.core.integration.IntegrationRegistry;
 import ai.neargo.inventory.client.InventoryReservationClient;
+import ai.neargo.shop.invbridge.InventoryDeliveryGuard;
+import ai.neargo.shop.invbridge.InventoryFeedPullJob;
 import ai.neargo.shop.invbridge.InventoryItemProjectionConsumer;
+import ai.neargo.shop.invbridge.InventoryWritebackConsumer;
+import ai.neargo.shop.invbridge.InventoryWritebackService;
+import ai.neargo.shop.invbridge.StockAlignmentService;
+import ai.neargo.shop.invbridge.StockFacts;
+import ai.neargo.shop.invbridge.StockReconcileService;
+import ai.neargo.shop.invbridge.StockSyncAppService;
+import ai.neargo.shop.invbridge.StockSyncSweepJob;
+import ai.neargo.shop.invbridge.InventoryOverviewQuery;
+import ai.neargo.shop.portal.biz.BizStockSyncController;
+import ai.neargo.shop.spi.product.OnlineQuotaPort;
 import ai.neargo.shop.invbridge.OfflineSaleRemote;
 import ai.neargo.shop.invbridge.OfflineSaleService;
 import ai.neargo.shop.portal.biz.BizOfflineSaleController;
@@ -45,6 +57,15 @@ import static org.assertj.core.api.Assertions.assertThat;
         "shop.inventory.service.app-key=test-key",
         "shop.inventory.service.app-secret=test-secret",
         "spring.datasource.url=jdbc:h2:mem:shopinvremote;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        // 写回链的两个作业挂在 shop.job.enabled 上（§2.29）；cron 拨到不会触发，只验装配
+        "shop.job.enabled=true",
+        "shop.job.flyway-locations=classpath:db/job-h2",
+        "shop.job.datasource.url=jdbc:h2:mem:shopinvremotejob;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        "shop.job.datasource.username=sa",
+        "shop.job.datasource.password=",
+        "shop.job.internal-token=test-token",
+        "shop.job.inventory-feed-pull.cron=-",
+        "shop.job.stock-sync-sweep.cron=-",
 })
 @ActiveProfiles("test")
 class InventoryRemoteAssemblyTest {
@@ -75,6 +96,20 @@ class InventoryRemoteAssemblyTest {
         // 网关接入对象也得开着，不然请求到不了上面的控制器（81 上 /biz/inventory 全被挡过）
         assertThat(ctx.getBean(IntegrationRegistry.class).blocked("/biz/inventory/summary")).isFalse();
         assertThat(ctx.getBean(IntegrationRegistry.class).blocked("/ops/inventory/stocks")).isFalse();
+    }
+
+    @Test
+    @DisplayName("★★★ 库存同步回写链在远程形态装配：端点、写回、兜底在；远程写回开关默认关 → 事件拉取不装、不许写回；内嵌消费者与镜像守卫不在（§2.29 AC-73）")
+    void stockSyncWritebackAssembles() {
+        for (Class<?> c : List.of(BizStockSyncController.class, StockSyncAppService.class, StockAlignmentService.class,
+                InventoryOverviewQuery.class, StockReconcileService.class, InventoryWritebackService.class,
+                StockFacts.class, OnlineQuotaPort.class, StockSyncSweepJob.class)) {
+            assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
+        }
+        for (Class<?> c : List.of(InventoryFeedPullJob.class, InventoryWritebackConsumer.class, InventoryDeliveryGuard.class)) {
+            assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).isEmpty();
+        }
+        assertThat(ctx.getBean(StockFacts.class).writebackAllowed("MUME-ANY")).isFalse();
     }
 
     @Test

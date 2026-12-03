@@ -3,7 +3,7 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.invbridge.StockSyncAppService;
 import ai.neargo.shop.invbridge.InventoryOverviewQuery;
 import ai.neargo.shop.invbridge.StockReconcileService;
@@ -25,9 +25,12 @@ import java.util.List;
  *
  * <p>读用 {@code biz:stock}；改用 {@code biz:store:admin} —— 打开同步、以商城为准调实存、
  * 定线上放多少货，都是店主级的经营决定，店员不该一键改掉。
+ *
+ * <p>内嵌与远程形态都装配（TDD-进销存独立服务与多业态 §2.29 AC-73）：取数经 {@code StockFacts}；
+ * 远程下「以商城为准」对齐回 403（要在本地开盘点）。
  */
 @Profile("api")
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 @RestController
 public class BizStockSyncController {
 

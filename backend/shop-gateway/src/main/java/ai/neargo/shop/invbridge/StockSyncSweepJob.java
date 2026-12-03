@@ -5,6 +5,7 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.job.JobSupport;
 import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 import ai.neargo.shop.product.legacy.LegacyStockMappers.StoreStockSyncMapper;
@@ -24,9 +25,13 @@ import java.util.List;
  *
  * <p>补的是漏掉的事件 —— 投递失败转了 FAILED 的、镜像迟迟没追平被放弃的、规则改动时本店还没开同步的。
  * 幂等键 {@code SWEEP:日期}：同一晚重跑不重复写。只改商城线上可卖，从不改进销存实存。
+ *
+ * <p>内嵌与远程形态同一作业、同一键（TDD-进销存独立服务与多业态 §2.29 AC-72）：远程下取数经 {@link StockFacts} 走服务，
+ * 补的是事件流拉取（{@link InventoryFeedPullJob}）漏掉或服务交付失败的那部分。
  */
 @Component
-@ConditionalOnProperty(name = { "shop.job.enabled", "shop.inventory.enabled" }, havingValue = "true")
+@ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
+@ConditionalOnInventoryConsole
 public class StockSyncSweepJob implements JobHandler {
 
     private final InventoryWritebackService writeback;
