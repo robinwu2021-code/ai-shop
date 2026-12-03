@@ -145,7 +145,8 @@ public final class JdbcPlatformEndGrantStore {
                 """, (r, i) -> new Owner(r.getString(1), r.getString(2)), store.tenantNo(), store.storeNo());
         record Grant(String end, String client, String period, long start, Long until, String state, long revision) {}
         var grants = jdbc.query("""
-                SELECT end_code,client_id,period_no,start_at,end_at,state,entitlement_version
+                SELECT end_code,client_id,period_no,start_at,end_at,state,
+                       COALESCE(entitlement_version,schedule_revision,0)
                 FROM mch_store_end_grant WHERE tenant_no=? AND store_no=? AND entitlement_code=? AND deleted=0
                 ORDER BY start_at,id FOR SHARE
                 """, (r, i) -> new Grant(r.getString(1),r.getString(2),r.getString(3),r.getLong(4),
@@ -160,10 +161,16 @@ public final class JdbcPlatformEndGrantStore {
                 revoked = true;
                 continue;
             }
-            if (!end.equals(grant.end()) || !client.equals(grant.client()))
+            // 订阅旧模型写下的行（n_base 从原库复制而来）：状态 NORMAL / SUPERSEDED，client_id 为空，
+            // end_code 写的是权益码；端与客户端的绑定原在旧表 sys_business_end，n_base 没有这张表。
+            // SUPERSEDED 只是被替换的历史，不给权限；NORMAL 当作已生效的一段，不限客户端。
+            if ("SUPERSEDED".equals(grant.state())) continue;
+            boolean legacy = "NORMAL".equals(grant.state()) && grant.client() == null;
+            if (legacy ? !end.equals(grant.end()) && !code.equals(grant.end())
+                    : !end.equals(grant.end()) || !client.equals(grant.client()))
                 throw new AccessDenied(AccessStatus.FORBIDDEN);
             switch (grant.state()) {
-                case "ACTIVE", "SCHEDULED", "ENDED" -> segments.add(new AccessSegment(grant.period(),
+                case "ACTIVE", "SCHEDULED", "ENDED", "NORMAL" -> segments.add(new AccessSegment(grant.period(),
                         code, Instant.ofEpochMilli(grant.start()), grant.until() == null
                                 ? null : Instant.ofEpochMilli(grant.until())));
                 default -> throw new AccessDenied(AccessStatus.CHECK_UNAVAILABLE);

@@ -130,6 +130,39 @@ class PlatformEndActivationMysqlTest {
         }
     }
 
+    /** 订阅旧模型写下的授权行（NORMAL / SUPERSEDED、client_id 空、end_code 即权益码）照样能开通端。 */
+    @Test void legacySubscriptionGrantRowsOpenTheEnd() {
+        try (var platform = new MysqlDatabase()) {
+            platformSchema(platform);
+            platform.jdbc.update("""
+                    INSERT INTO mch_store(tenant_no,store_no,entity_no,business_type_code)
+                    VALUES ('T','store','entity','RETAIL')
+                    """);
+            platform.jdbc.update("""
+                    INSERT INTO mch_store_end_grant(tenant_no,store_no,end_code,entitlement_code,
+                        period_no,grant_no,entitlement_version,schedule_revision,segment_seq,start_at,end_at,state)
+                    VALUES ('T','store','END_BIZ_APP','END_BIZ_APP','p1','g1',NULL,3,1,100,NULL,'NORMAL'),
+                           ('T','store','END_BIZ_APP','END_BIZ_APP','p0','g0',NULL,2,1,700,900,'SUPERSEDED')
+                    """);
+            var store = new StoreRef("T", "store");
+            var tx = new TransactionTemplate(new DataSourceTransactionManager(platform.ds));
+            var access = new JdbcPlatformEndAccessRepository(platform.ds);
+
+            var state = tx.execute(t -> access.lockAndRead(store, "BIZ_APP", "END_BIZ_APP", "any-client"));
+            assertEquals(List.of(new AccessSegment("p1", "END_BIZ_APP", Instant.ofEpochMilli(100), null)),
+                    state.segments());
+            assertEquals(3, state.version());
+            assertFalse(state.revoked());
+            // 别的端的权益不受这行影响
+            assertTrue(tx.execute(t -> access.lockAndRead(store, "APP_POS", "END_APP_POS", "any-client"))
+                    .segments().isEmpty());
+            // 旧行的端码对不上权益，仍拒绝
+            platform.jdbc.update("UPDATE mch_store_end_grant SET end_code='END_OTHER' WHERE grant_no='g1'");
+            assertThrows(AccessDenied.class,
+                    () -> tx.execute(t -> access.lockAndRead(store, "BIZ_APP", "END_BIZ_APP", "any-client")));
+        }
+    }
+
     static void platformSchema(MysqlDatabase platform) {
         var platformDir = Path.of("../../shop-app/src/test/resources/db/n_platform");
         new ResourceDatabasePopulator(
