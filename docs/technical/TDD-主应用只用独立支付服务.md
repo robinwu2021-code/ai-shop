@@ -26,6 +26,7 @@
 | R1 | 主应用清理掉内嵌支付，支付只用独立服务 near-pay（`http://192.168.3.80:18093`） | 删除 `pay/pay-domain`、`pay-channel`、`pay-portal`、`pay-guard`、`pay-svc`；契约（DTO、`pay.client.*`、查询接口、`PayCaller` 等）抽成 `pay/pay-api`，包名不变；主应用里直接用本地支付域的类一并删除（§1.2） |
 | R2 | 服务端没有接口的功能先下线：没有 bean，或明确的「本形态不可用」，不悄悄走本地库，不做临时方案 | 核心域硬依赖的 SPI 由 `payclient.port` 给出报 `PAY_STANDALONE_UNAVAILABLE`（70135，回显能力名）的实现；其余直接删掉（端点 404） |
 | R3 | 市场：暂不考虑，默认台湾，简化方案 | `TaiwanMarketPort`：任何非空市场码都回台湾（TW / TWD / 2 位 / Asia/Taipei / 展示汇率 4.4，取自 `V294__sys_market.sql`），改汇率报不可用 |
+| R3a | 用户 2026-12-03「Enable SMS for TW」：市场固定台湾后，所有手机号（含 +86）都按 TW 的短信策略；TW 原缺省不开短信，发码一律 10515 | `V734` 写入 TW 策略「只记录、开短信」（`INSERT IGNORE`，运营已存的不覆盖）；`shop.sms.channel-ready-markets` 缺省改为 `CN,TW`（`SHOP_SMS_CHANNEL_READY_MARKETS`） |
 | R4 | 会员营销与支付商户句柄没绑定时不再回落到支付三件套 | `ModuleDataSources.unboundTarget` 对二者回 null；`ModuleDataSourceRegistrar`：会员营销未绑定拒绝启动，支付商户未绑定不登记句柄 |
 
 **孤立项**：无。**用户未拍板**：通道目录（`PayChannelMasterPort`）没有接口前按「不可用」处理 —— 收银台列可付通道会失败，见 §1.1。
@@ -88,6 +89,7 @@ near-pay 补上并接回一条，就删一行。
 - **必须**有 `shop.modules.member-marketing.datasource`（81 已绑 `member81` → `n_member`；166 部署前核对）。没绑启动即失败，报错写明。
 - `shop.modules.payMerchant.datasource` 不需要（不登记）。
 - `shop.services.targets.pay` 照旧指向 near-pay。
+- 短信：`SHOP_SMS_CHANNEL_READY_MARKETS` 若显式配了，必须含 `TW`；V734 随 Flyway 自动执行。运营若早已把 TW 策略存成「不开短信」，V734 不覆盖，要在运营端打开。
 - `scripts/deploy-backend.sh pay-svc` 不再可用：near-pay 在它自己的项目里发。
 
 ## §5 验收（实现 → 需求）

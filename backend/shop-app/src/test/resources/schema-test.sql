@@ -21962,3 +21962,10 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code = 'FINANCE'
 UPDATE ivc_regime_profile SET gateway_code = NULL WHERE gateway_code = 'STUB';
 UPDATE ivc_invoice SET active_fiscal_key = fiscal_number;
 UPDATE sys_function_point SET function_code='OPS_FINANCE',name='电子发票',group_name='应付发票',sort=105,updated_at=NOW() WHERE point_code='OPS_FINANCE__E_INVOICES' AND point_type='MENU';
+INSERT IGNORE INTO sys_setting
+(setting_key, setting_value, remark, tenant_no, created_at, created_by, updated_at, updated_by, version, deleted)
+VALUES
+('platform.market-phone-policy.TW',
+ '{"recordOnly":true,"smsVerificationEnabled":true}',
+ '台湾地区手机号策略：只记录不校验格式，开短信验证码',
+ 'MAIN', NOW(), 'SYSTEM', NOW(), 'SYSTEM', 0, 0);
