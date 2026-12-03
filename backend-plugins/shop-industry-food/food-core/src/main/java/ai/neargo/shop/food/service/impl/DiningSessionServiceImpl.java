@@ -129,7 +129,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                     revoke(entity,store,table,now,"ROTATED",actor);
                     String raw=randomToken("ft_");
                     var token=new FnbTableToken();token.setEntityNo(entity);token.setTokenNo(BizKey.next("FTOK"));
-                    token.setTableNo(table);token.setTokenHash(hash(raw));token.setExpiresAt(local(expiry));
+                    token.setTableNo(table);token.setTokenHash(hash(raw));token.setExpiresAt(local(expiry));token.setActiveSlot(1);
                     token.setVersion(0L);tokens.insert(token);
                     long version=bumpAfterCommit(row,actor);String op=tableEvent(row,actor,"ROTATE_TABLE_TOKEN",null,before,key);
                     secret.set(raw);
@@ -231,7 +231,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     private void revoke(String entity,String store,String table,LocalDateTime now,String reason,String actor) {
         tokens.update(null,Wrappers.<FnbTableToken>lambdaUpdate().eq(FnbTableToken::getEntityNo,entity)
                 .eq(FnbTableToken::getTableNo,table).isNull(FnbTableToken::getRevokedAt)
-                .set(FnbTableToken::getRevokedAt,now).set(FnbTableToken::getRevokedReason,reason).set(FnbTableToken::getUpdatedAt,LocalDateTime.now())
+                .set(FnbTableToken::getRevokedAt,now).set(FnbTableToken::getActiveSlot,null).set(FnbTableToken::getRevokedReason,reason).set(FnbTableToken::getUpdatedAt,LocalDateTime.now())
                 .set(FnbTableToken::getUpdatedBy,actor));
         sessions.update(null,Wrappers.<FnbGuestSession>lambdaUpdate().eq(FnbGuestSession::getEntityNo,entity)
                 .eq(FnbGuestSession::getStoreNo,store).eq(FnbGuestSession::getTableNo,table)

@@ -58,7 +58,8 @@ class DiningSessionTest extends FoodWriteGuardFixture {
                 +"created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),updated_by VARCHAR(32),"
                 +"version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
         f.sql().execute("CREATE TABLE fnb_table_token ("+common+"token_no VARCHAR(32) UNIQUE,table_no VARCHAR(32),"
-                +"token_hash VARBINARY(64) UNIQUE,expires_at DATETIME(3),revoked_at DATETIME(3),revoked_reason VARCHAR(255))");
+                +"token_hash VARBINARY(64) UNIQUE,expires_at DATETIME(3),revoked_at DATETIME(3),revoked_reason VARCHAR(255),"
+                +"active_slot TINYINT,UNIQUE(entity_no,table_no,active_slot))");
         f.sql().execute("CREATE TABLE fnb_guest_session ("+common+"session_no VARCHAR(32) UNIQUE,check_no VARCHAR(32),"
                 +"buyer_no VARCHAR(32),device_no VARCHAR(32),token_hash VARBINARY(64) UNIQUE,expires_at DATETIME(3),"
                 +"scope JSON,store_no VARCHAR(32),table_no VARCHAR(32),revoked_at DATETIME(3))");

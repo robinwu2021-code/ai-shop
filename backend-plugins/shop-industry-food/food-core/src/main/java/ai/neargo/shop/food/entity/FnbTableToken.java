@@ -18,4 +18,6 @@ public class FnbTableToken extends BaseEntity {
     private LocalDateTime expiresAt;
     private LocalDateTime revokedAt;
     private String revokedReason;
+    /** 有效令牌为 1，吊销后为 null；与主体、桌号唯一，保证每桌一个有效令牌（V38）。 */
+    private Integer activeSlot;
 }
