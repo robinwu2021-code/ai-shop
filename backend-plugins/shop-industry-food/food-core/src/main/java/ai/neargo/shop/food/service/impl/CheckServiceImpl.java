@@ -368,8 +368,14 @@ public class CheckServiceImpl implements CheckService {
         } catch (StepFailed failed) {
             // 只有本请求的交易步确定失败才补偿；回执端口的拒绝（同键另一请求正在处理等）不碰占台（H1），
             // 结果不明的留给 recoverOpenings。
-            compensateOpening(entity, store, checkNo, actor);
-            throw failed.unwrap();
+            var failure = failed.unwrap();
+            // 补偿自己失败（行业库出错）不掩盖原错误；占台留给 recoverOpenings 结束。
+            try {
+                compensateOpening(entity, store, checkNo, actor);
+            } catch (RuntimeException compensation) {
+                failure.addSuppressed(compensation);
+            }
+            throw failure;
         }
     }
 

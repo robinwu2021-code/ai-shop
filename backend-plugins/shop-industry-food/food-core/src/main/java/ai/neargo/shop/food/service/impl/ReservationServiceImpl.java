@@ -455,6 +455,50 @@ public class ReservationServiceImpl implements ReservationService {
         return handled;
     }
 
+    private final java.util.concurrent.atomic.AtomicReference<String> transitionCursor =
+            new java.util.concurrent.atomic.AtomicReference<>("");
+
+    /**
+     * 取消、未到的交易侧回收：行业库已是 CANCELLED / NO_SHOW、却没有对应审计的订位（行业步提交后交易事务回滚、
+     * 店员没有重试）。在交易事务里补做预点单清理、到店单取消与审计（{@code SYSTEM}），之后它们占的时段容量照常释放。
+     * 只看一天内变动、超过 {@code grace} 的；按订位号游标逐页扫，单条失败留到下一轮。返回补做的订位数。
+     */
+    public int recoverTransitions(Duration grace, int limit) {
+        var cutoff = now().minus(grace);
+        var page =
+                reservations.selectList(
+                        Wrappers.<FnbReservation>lambdaQuery()
+                                .in(FnbReservation::getStatus, List.of("CANCELLED", "NO_SHOW"))
+                                .lt(FnbReservation::getUpdatedAt, cutoff)
+                                .gt(FnbReservation::getUpdatedAt, cutoff.minusDays(1))
+                                .gt(FnbReservation::getReservationNo, transitionCursor.get())
+                                .orderByAsc(FnbReservation::getReservationNo)
+                                .last("LIMIT " + limit));
+        transitionCursor.set(page.size() < limit ? "" : page.getLast().getReservationNo());
+        int handled = 0;
+        for (var ended : page) {
+            String operation = "RESERVATION_" + ended.getStatus();
+            String entity = ended.getEntityNo(), store = ended.getStoreNo(), number = ended.getReservationNo();
+            try {
+                if (audited(ended, operation)) continue;
+                tradeTx.executeWithoutResult(
+                        status -> {
+                            if (preorderLifecycle != null)
+                                preorderLifecycle.cancelled(entity, store, number, "SYSTEM", "RECOVERED");
+                            if (serviceForms != null)
+                                serviceForms.reservationTransition(entity, store, number, ended.getStatus(), "SYSTEM");
+                            audit(ended, "SYSTEM", operation, "RECOVERED", "recover:" + number);
+                        });
+                handled++;
+            } catch (RuntimeException failed) {
+                LOG.warn("reservation {} trade cleanup recovery skipped", number, failed);
+            }
+        }
+        return handled;
+    }
+
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ReservationServiceImpl.class);
+
     /** 帐单不存在返回 false；其它失败（结果不明）原样抛出，本轮跳过。 */
     private boolean present(String entity, String store, String checkNo) {
         try {

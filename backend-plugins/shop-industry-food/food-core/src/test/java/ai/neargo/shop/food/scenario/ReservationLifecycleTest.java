@@ -205,6 +205,22 @@ class ReservationLifecycleTest {
                 ErrorCode.CONFLICT);
     }
 
+    /**
+     * 标未到（或取消）时行业库已提交、交易侧（预点单清理、到店单取消、审计）回滚，店员又没重试：
+     * 补做扫描替他做完交易侧，预点单与到店单取消后它们占的时段容量才会释放。已有审计（交易侧做过）的跳过。
+     */
+    @Test void transitionRecoveryFinishesTradeCleanupNobodyRetried() {
+        split.create("E","S","staff",request(),"create-key"); var row=saved.get();
+        row.setStatus("NO_SHOW"); row.setVersion(1L); row.setUpdatedBy("staff");
+        row.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10));
+        when(actions.selectCount(any())).thenReturn(0L);
+        assertThat(split.recoverTransitions(java.time.Duration.ofMinutes(5),10)).isEqualTo(1);
+        verify(preorders).cancelled(eq("E"),eq("S"),eq(row.getReservationNo()),eq("SYSTEM"),anyString());
+        verify(actions).insert(org.mockito.ArgumentMatchers.<FnbActionLog>argThat(a -> "RESERVATION_NO_SHOW".equals(a.getAction())));
+        when(actions.selectCount(any())).thenReturn(1L);
+        assertThat(split.recoverTransitions(java.time.Duration.ofMinutes(5),10)).isZero();
+    }
+
     @Test void arrivalAttachesCheckOnlyToALiveReservationAndMarksItArrived() {
         split.create("E","S","staff",request(),"create-key"); var row=saved.get();
         var at=LocalDateTime.ofInstant(Instant.now().truncatedTo(ChronoUnit.MILLIS),ZoneOffset.UTC);

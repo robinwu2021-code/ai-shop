@@ -76,8 +76,9 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                 if (!(require(tables, task) instanceof CheckServiceImpl local))
                     throw new IllegalStateException("FOOD owner for " + task + " is not local");
                 // 订位到店后没挂上帐单的，按同一宽限期挂回或退回（订位服务不在时跳过）。
+                // 取消、未到行业已提交而交易侧没做完的，补做预点单清理、到店单取消与审计。
                 int arrivals = reservations.get() instanceof ReservationServiceImpl booked
-                        ? booked.recoverArrivals(OPENING_GRACE, limit) : 0;
+                        ? booked.recoverArrivals(OPENING_GRACE, limit) + booked.recoverTransitions(OPENING_GRACE, limit) : 0;
                 // 排队入座中卡住的续开台或退回已叫号；要在开台补偿之前，免得它的占台先被当成孤儿结束。
                 int seatings = queues.get() instanceof QueueServiceImpl queued
                         ? queued.recoverSeatings(OPENING_GRACE, limit) : 0;

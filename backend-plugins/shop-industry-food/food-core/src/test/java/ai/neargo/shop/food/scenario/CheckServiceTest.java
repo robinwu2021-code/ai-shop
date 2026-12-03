@@ -658,6 +658,18 @@ class CheckServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 开台（手持 App 在用）：交易步失败后补偿结束占台；补偿自己失败（行业库出错）时原错误照样抛给店员。 */
+    @Test void openingCompensationFailureNeverMasksTheOriginalError() {
+        run(c -> {
+            fixture(c);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            c.getBean(StorePolicyPublicationTest.Signals.class).afterFlush.set(true);
+            BEFORE_FAIL.set(() -> new JdbcTemplate(c.getBean(DataSource.class))
+                    .execute("ALTER TABLE fnb_table_occupancy RENAME TO fnb_table_occupancy_gone"));
+            assertThatThrownBy(() -> s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open"))
+                    .hasMessage("after-check-event-flush")
+                    .satisfies(failure -> assertThat(failure.getSuppressed()).isNotEmpty());
+        });
+    }
 
     // ---- G-1 帐单菜品行（TDD-餐饮帐单菜品行）----
     static final ai.neargo.shop.spi.product.GoodsCatalogQueryPort GOODS=new ai.neargo.shop.spi.product.GoodsCatalogQueryPort() {
