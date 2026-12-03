@@ -752,6 +752,24 @@
 类型：[`AutomationSession`](#automationsession)
 
 
+### business-types
+
+#### GET `/biz/business-types/{typeCode}/plans`
+
+本店行业的门店套餐与价格　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`MallPlanCatalog`](#mallplancatalog)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `businessTypeCode` | `string` | 是 | — |
+| `plans` | [`MallPlanCard`](#mallplancard)\[\] | 是 | — |
+
+
 ### campaign
 
 #### GET `/biz/campaign`
@@ -12435,6 +12453,61 @@ mSvStoreSummary　🔒
 | `status` | [`SlotStatus`](#slotstatus) | 是 | OPEN 可约 / CLOSED 停约。停约**不删行也不赶人** |
 
 
+#### GET `/biz/stores/{storeNo}/entitlements`
+
+门店权益及来源时间片　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`MallStoreRights`](#mallstorerights)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | — |
+| `items` | `object`（见下）\[\] | 是 | — |
+
+`items[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entitlementCode` | `string` | 是 | — |
+| `slices` | `object`（见下）\[\] | 是 | — |
+
+`items[].slices[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `sourceNo` | `string` | 是 | — |
+| `startsAt` | `number` | 是 | — |
+| `endsAt` | `number,null` | 是 | — |
+
+
+#### GET `/biz/stores/{storeNo}/features`
+
+门店功能的当前可用状态　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`MallStoreFeatures`](#mallstorefeatures)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | — |
+| `features` | `object`（见下）\[\] | 是 | — |
+
+`features[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `featureCode` | `string` | 是 | — |
+| `entitlementCode` | `string` | 是 | — |
+| `canUse` | `boolean` | 是 | — |
+
+
 #### GET `/biz/stores/{storeNo}/fulfillment`
 
 门店送货方式　🔒
@@ -12513,6 +12586,7 @@ mSvStoreSummary　🔒
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `reviewNote` | `string,null` | 否 | — |
 | `claimNo` | `string` | 是 | 申报号 |
 | `status` | [`MallOfflineClaimStatus`](#mallofflineclaimstatus) | 是 | 申报状态 |
 | `declaredAmount` | [`MallMoney`](#mallmoney) | 是 | 申报金额 |
@@ -13150,6 +13224,13 @@ _无字段_
 **出参**（`data`）
 
 类型：[`MallSubscriptionVersion`](#mallsubscriptionversion)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `free` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | — |
+| `currentPlan` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | — |
+| `storeNo` | `string` | 是 | 权益归属门店 |
+| `entitlementVersion` | `number,null` | 是 | 升级报价使用的当前权益版本 |
 
 
 #### GET `/biz/stores/mine`
@@ -14809,6 +14890,7 @@ Delivery state of an inventory/order synchronization event.
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `reviewNote` | `string,null` | 否 | — |
 | `claimNo` | `string` | 是 | 申报号 |
 | `status` | [`MallOfflineClaimStatus`](#mallofflineclaimstatus) | 是 | 申报状态 |
 | `declaredAmount` | [`MallMoney`](#mallmoney) | 是 | 申报金额 |
@@ -14950,6 +15032,49 @@ Delivery state of an inventory/order synchronization event.
 | `quoteNo` | `string` | 是 | 报价号 |
 | `idempotencyKey` | `string` | 是 | 幂等键；同一次确认重复提交只下一单 |
 | `shippingAddress` | [`MallShippingAddress`](#mallshippingaddress) \| `null` | 是 | 收货地址；纯数字订单为 null |
+
+### MallPlanCard
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `planVersionNo` | `string` | 是 | — |
+| `displayName` | `string` | 是 | — |
+| `summary` | `string` | 否 | — |
+| `entitlementCodes` | `string`\[\] | 是 | — |
+| `priceOptions` | [`MallPlanOffer`](#mallplanoffer)\[\] | 是 | — |
+| `purchaseAvailable` | `boolean` | 是 | — |
+
+### MallPlanCatalog
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `businessTypeCode` | `string` | 是 | — |
+| `plans` | [`MallPlanCard`](#mallplancard)\[\] | 是 | — |
+
+### MallPlanOffer
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `purchaseAvailable` | `boolean` | 否 | — |
+| `skuNo` | `string` | 是 | — |
+| `skuVersionNo` | `string` | 是 | — |
+| `title` | `string` | 是 | — |
+| `price` | `object`（见下） | 是 | — |
+| `periodDays` | `number` | 是 | — |
+
+`price` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `currency` | `string` | 是 | — |
+| `minor` | `number,string` | 是 | — |
+
+### MallPlanSource
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `displayName` | `string` | 是 | — |
+| `planEndsAt` | `number,null` | 是 | — |
 
 ### MallProductInfo
 
@@ -15154,6 +15279,21 @@ SKU 组件：一件 SKU 交付哪些东西
 | `unitCount` | `number` | 否 | 数量 |
 | `gift` | `boolean` | 否 | 赠送组件（不参与金额分摊） |
 
+### MallStoreFeatures
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | — |
+| `features` | `object`（见下）\[\] | 是 | — |
+
+`features[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `featureCode` | `string` | 是 | — |
+| `entitlementCode` | `string` | 是 | — |
+| `canUse` | `boolean` | 是 | — |
+
 ### MallStoreRef
 
 门店引用；租户与门店都由后端按登录态与路径决定，页面只读
@@ -15162,6 +15302,28 @@ SKU 组件：一件 SKU 交付哪些东西
 |---|---|:---:|---|
 | `tenantNo` | `string` | 否 | 租户号（固定 MAIN） |
 | `storeNo` | `string` | 否 | 门店号 |
+
+### MallStoreRights
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | — |
+| `items` | `object`（见下）\[\] | 是 | — |
+
+`items[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entitlementCode` | `string` | 是 | — |
+| `slices` | `object`（见下）\[\] | 是 | — |
+
+`items[].slices[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `sourceNo` | `string` | 是 | — |
+| `startsAt` | `number` | 是 | — |
+| `endsAt` | `number,null` | 是 | — |
 
 ### MallStorefront
 
@@ -15194,6 +15356,17 @@ SKU 组件：一件 SKU 交付哪些东西
 | `sku` | [`MallSku`](#mallsku) | 否 | SKU 版本内容 |
 | `readiness` | [`MallReadiness`](#mallreadiness) | 否 | 在线支付口径的可购买判断 |
 | `offlineReadiness` | [`MallReadiness`](#mallreadiness) \| `null` | 否 | 门店可用的线下收款方式。 |
+
+### MallSubscriptionVersion
+
+门店当前订阅的并发校验信息。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `free` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | — |
+| `currentPlan` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | — |
+| `storeNo` | `string` | 是 | 权益归属门店 |
+| `entitlementVersion` | `number,null` | 是 | 升级报价使用的当前权益版本 |
 
 ### ManagementAudit
 

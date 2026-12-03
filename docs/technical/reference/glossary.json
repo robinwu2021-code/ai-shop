@@ -9776,6 +9776,42 @@
           "ar": "بانتظار الدفع"
         },
         {
+          "key": "bizMall.plans.current",
+          "zh-CN": "当前门店套餐",
+          "en": "Current store plan",
+          "ar": "باقة المتجر الحالية"
+        },
+        {
+          "key": "bizMall.plans.delivery",
+          "zh-CN": "本单权益交付",
+          "en": "Access from this order",
+          "ar": "صلاحيات هذا الطلب"
+        },
+        {
+          "key": "bizMall.plans.noInterval",
+          "zh-CN": "当前没有此来源的有效区间",
+          "en": "No access interval recorded for this source",
+          "ar": "لا توجد فترة صلاحية مسجلة لهذا المصدر"
+        },
+        {
+          "key": "bizMall.plans.pending",
+          "zh-CN": "正在等待权益交付",
+          "en": "Awaiting delivery of access",
+          "ar": "بانتظار تفعيل الصلاحيات"
+        },
+        {
+          "key": "bizMall.plans.permanent",
+          "zh-CN": "长期有效",
+          "en": "No expiry",
+          "ar": "بلا تاريخ انتهاء"
+        },
+        {
+          "key": "bizMall.plans.until",
+          "zh-CN": "有效至 {time}",
+          "en": "Valid until {time}",
+          "ar": "صالحة حتى {time}"
+        },
+        {
           "key": "bizMall.store.buy",
           "zh-CN": "购买",
           "en": "Buy",
@@ -47726,6 +47762,19 @@
       {
         "name": "Action",
         "values": [
+          "STATUS",
+          "PAUSE",
+          "RESUME",
+          "HANDOVER",
+          "IN_FLIGHT",
+          "RECONCILE"
+        ],
+        "zh": "",
+        "module": "shop-app"
+      },
+      {
+        "name": "Action",
+        "values": [
           "EARN",
           "HOLD",
           "RELEASE",
@@ -49706,6 +49755,16 @@
         "module": "commerce"
       },
       {
+        "name": "Lane",
+        "values": [
+          "BROADCAST",
+          "NOTIFICATION",
+          "DURABLE"
+        ],
+        "zh": "",
+        "module": "shop-store-mybatis"
+      },
+      {
         "name": "LedgerAccount",
         "values": [
           "MERCHANT_CHANNEL",
@@ -50706,6 +50765,15 @@
         "module": "shop-base"
       },
       {
+        "name": "Provider",
+        "values": [
+          "EMBEDDED",
+          "PLATSTORE"
+        ],
+        "zh": "",
+        "module": "commerce"
+      },
+      {
         "name": "ProviderCapability",
         "values": [
           "VERIFY_ACCOUNT",
@@ -51235,6 +51303,15 @@
         ],
         "zh": "",
         "module": "shop-base"
+      },
+      {
+        "name": "State",
+        "values": [
+          "ACTIVE",
+          "PAUSED"
+        ],
+        "zh": "",
+        "module": "commerce"
       },
       {
         "name": "State",
@@ -62622,6 +62699,14 @@
       "module": "shop-store-mybatis"
     },
     {
+      "host": "BrokerMessage",
+      "name": "DELIVERY_LANE",
+      "type": "String",
+      "value": "\"deliveryLane\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
       "host": "BrokerSubscriptions",
       "name": "PHASE",
       "type": "int",
@@ -62704,6 +62789,7 @@
         "ai.neargo.opskit:opskit-commons",
         "ai.neargo.opskit:opskit-connector",
         "ai.neargo.opskit:platform-api",
+        "ai.neargo.shop:svc-client",
         "cloud.tianai.captcha:tianai-captcha",
         "com.alibaba.nacos:nacos-client",
         "com.google.errorprone:error_prone_annotations",

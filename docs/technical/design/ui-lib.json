@@ -317,7 +317,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 489,
+        "b-app": 496,
         "c-app": 335
       }
     },
@@ -469,7 +469,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 101,
+        "b-app": 103,
         "c-app": 38
       }
     },
@@ -491,7 +491,7 @@
         "color": "var(--sh-ink)"
       },
       "usage": {
-        "b-app": 210,
+        "b-app": 213,
         "c-app": 64
       }
     },
@@ -513,7 +513,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 153,
+        "b-app": 159,
         "c-app": 82
       }
     },
@@ -635,7 +635,7 @@
         "padding": "var(--sh-pad-card, 16px)"
       },
       "usage": {
-        "b-app": 396,
+        "b-app": 399,
         "c-app": 105
       }
     },
@@ -979,7 +979,7 @@
         "font-weight": "400"
       },
       "usage": {
-        "b-app": 95,
+        "b-app": 96,
         "c-app": 27
       }
     },
@@ -1159,7 +1159,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 197,
+        "b-app": 198,
         "c-app": 59
       }
     },
@@ -1479,7 +1479,7 @@
         "gap": "8px"
       },
       "usage": {
-        "b-app": 776,
+        "b-app": 777,
         "c-app": 230
       }
     },
@@ -1511,7 +1511,7 @@
         "justify-content": "space-between"
       },
       "usage": {
-        "b-app": 469,
+        "b-app": 470,
         "c-app": 120
       }
     },
@@ -1527,7 +1527,7 @@
         "padding": "8px 0"
       },
       "usage": {
-        "b-app": 36,
+        "b-app": 37,
         "c-app": 7
       }
     },
@@ -1923,7 +1923,7 @@
         "margin-top": "4px"
       },
       "usage": {
-        "b-app": 38,
+        "b-app": 39,
         "c-app": 0
       }
     }
@@ -2187,7 +2187,7 @@
         "failedText?: string"
       ],
       "usage": {
-        "b-app": 103,
+        "b-app": 105,
         "c-app": 45,
         "lib": 1
       },
@@ -3866,7 +3866,7 @@
         "sh-stepper",
         "biz-store-tag"
       ],
-      "libClassHits": 25,
+      "libClassHits": 40,
       "localSelectors": 1,
       "localCssLines": 4,
       "rolled": []
@@ -3906,6 +3906,19 @@
       "app": "b-app",
       "page": "biz-mall-order",
       "key": "b-app/biz-mall-order",
+      "file": "b-app/src/pages/biz-mall-order/MallOrderRights.vue",
+      "components": [
+        "sh-empty"
+      ],
+      "libClassHits": 11,
+      "localSelectors": 0,
+      "localCssLines": 0,
+      "rolled": []
+    },
+    {
+      "app": "b-app",
+      "page": "biz-mall-order",
+      "key": "b-app/biz-mall-order",
       "file": "b-app/src/pages/biz-mall-order/index.vue",
       "components": [
         "sh-empty",
@@ -3916,7 +3929,7 @@
         "sh-uploader",
         "biz-store-tag"
       ],
-      "libClassHits": 61,
+      "libClassHits": 62,
       "localSelectors": 1,
       "localCssLines": 3,
       "rolled": []
@@ -7229,7 +7242,7 @@
     "tokens": 16,
     "blocks": 84,
     "components": 45,
-    "pages": 219,
+    "pages": 220,
     "gapKinds": 3
   }
 }

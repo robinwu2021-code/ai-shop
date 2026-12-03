@@ -1346,7 +1346,7 @@
 - `/biz/broken`　
 - `/biz/business-types`　
 - `/biz/business-types/{}/feature-matrix`　
-- `/biz/business-types/{}/plans`　
+- `/biz/business-types/{}/plans`　本店行业的门店套餐与价格
 - `/biz/dashboard/todo`　工作台待办
 - `/biz/entities`　我名下的证照
 - `/biz/entities/create-results/{}`　
@@ -1379,8 +1379,8 @@
 - `/biz/stores/{}/context`　
 - `/biz/stores/{}/end-access`　
 - `/biz/stores/{}/end-sessions`　
-- `/biz/stores/{}/entitlements`　
-- `/biz/stores/{}/features`　
+- `/biz/stores/{}/entitlements`　门店权益及来源时间片
+- `/biz/stores/{}/features`　门店功能的当前可用状态
 - `/biz/stores/{}/mall/`　
 - `/biz/stores/{}/subscription`　平台商城：查询本店订阅版本
 

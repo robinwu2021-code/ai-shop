@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1275 个接口**：后端已实现 1017（80%）· 前端在调 1092
+**合计 1278 个接口**：后端已实现 1020（80%）· 前端在调 1095
 
 ---
 
@@ -332,7 +332,7 @@
 
 ## B 端 `/biz/**` · b-app（商家）
 
-共 **511** 个接口 ｜ 后端已实现 **402**（79%）｜ 前端在调 **509**
+共 **514** 个接口 ｜ 后端已实现 **405**（79%）｜ 前端在调 **512**
 
 ### activities（4）
 
@@ -377,6 +377,12 @@
 | POST | `/biz/auth/password` | 设置登录密码 | — | — | 🔒 | ✅ | ✅ |
 | GET | `/biz/auth/password` | 是否已设密码 | — | `HasPasswordResp` | 🔒 | ✅ | ✅ |
 | POST | `/biz/auth/staff-login` | 员工登录 | `StaffLoginReq` | `MerchantLoginResp` | — | ✅ | ✅ |
+
+### business-types（1）
+
+| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
+|---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/biz/business-types/{typeCode}/plans` | 本店行业的门店套餐与价格 | — | `MallPlanCatalog` | 🔒 | ✅ | ✅ |
 
 ### campaign（3）
 
@@ -1158,7 +1164,7 @@
 | GET | `/biz/stored-value/plans/{planNo}` | 储值方案详情 | — | `SvPlan` | 🔒 | ✅ | ✅ |
 | PUT | `/biz/stored-value/plans/{planNo}/status` | 启停门店储值方案 | `SvPlanStatusReq` | `SvPlan` | 🔒 | ✅ | ✅ |
 
-### stores（51）
+### stores（53）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1183,6 +1189,8 @@
 | GET | `/biz/stores/{store}/stored-value/effective-policy` | 门店有效策略 | — | `SvEffectivePolicy` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/stores/{storeNo}/appointment-slots` | 预约时段列表 | — | `数组` | 🔒 | ✅ | ✅ |
 | POST | `/biz/stores/{storeNo}/appointment-slots` | 开预约时段 | — | `AppointmentSlot` | 🔒 | ✅ | ✅ |
+| GET | `/biz/stores/{storeNo}/entitlements` | 门店权益及来源时间片 | — | `MallStoreRights` | 🔒 | ✅ | ✅ |
+| GET | `/biz/stores/{storeNo}/features` | 门店功能的当前可用状态 | — | `MallStoreFeatures` | 🔒 | ✅ | ✅ |
 | GET | `/biz/stores/{storeNo}/fulfillment` | 门店送货方式 | — | `StoreFulfillment` | 🔒 | ✅ | ✅ |
 | PUT | `/biz/stores/{storeNo}/fulfillment` | 保存门店送货方式 | — | `StoreFulfillment` | 🔒 | ✅ | ✅ |
 | GET | `/biz/stores/{storeNo}/fulfillment/{channel}/impact` | 关掉这一路会影响的在售商品 | — | `数组` | 🔒 | ⬜ | ✅ |
