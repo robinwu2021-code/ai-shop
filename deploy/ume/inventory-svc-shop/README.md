@@ -24,6 +24,9 @@
   下次重启生效；`base-url`（`127.0.0.1:8086`）留作兜底。
 - 换包（UTC 14:58，用户批准）：`0e6c1d8da`（§2.26 线下卖出端点），SHA-256 `1f41b5ce44a2f8bf478a1e464a8bcad1b0db6167e658cf98f6330fee9cda8686`，
   旧包备份 `inventory-svc.jar.bak-20261203T145856Z`；健康 UP、Nacos 重新登记；SHOP 凭证 + 业主头 `GET /console/docs/offline-sales` 200、无凭证 401。
+- 换包（UTC 16:10，用户批准「三步都批准」）：v2 `8f867702f`（统一业务时区 AC-61 + §2.27），SHA-256 `64f7a6f37b94c2ca9ccefca579c6a70b09b93e1b7f01ca4e6a1bc0a03bed9979`，
+  旧包备份 `inventory-svc.jar.bak-20261203T161000Z`；健康 UP、Nacos 重新登记；带凭证 `GET /console/docs/offline-sales` 200、无凭证 401。
+  `SHOP_BUSINESS_ZONE` 未配，取默认 `+08:00`。
 - 第 7 步期初（UTC 15:24，用户批准，数量取商城现库存 `n_trade_v2.prd_store_sku`）：`06-opening-81.sh apply`。
   14 家里只有 `MUME88600253990002308` 在旧库 `ai_shop_ume_inv` 有物料（3 个）；建物料后开两张 INIT 入库单过账：
   商家级 `IN202612031524130003112`（Box 8、Tissue 20、Var 5），门店 STUME12517541085359112192 `IN202612031524130006027`（Tissue 18）。
