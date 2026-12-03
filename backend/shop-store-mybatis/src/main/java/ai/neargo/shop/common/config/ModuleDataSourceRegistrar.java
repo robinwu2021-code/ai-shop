@@ -113,8 +113,7 @@ public class ModuleDataSourceRegistrar implements ImportBeanDefinitionRegistrar,
      * 比较不分大小写。命中就拒绝启动，而不是让业务悄悄读写旧库。
      */
     public static void rejectLegacyTarget(String property, String url, Environment environment) {
-        rejectLegacy(property, url, environment.getProperty("shop.legacy-databases", String[].class,
-                ModuleDataSources.LEGACY_DATABASES.toArray(String[]::new)));
+        rejectLegacy(property, url, ModuleDataSources.LEGACY_DATABASES.toArray(String[]::new));
     }
 
     static void rejectLegacy(String property, String url, String[] legacy) {

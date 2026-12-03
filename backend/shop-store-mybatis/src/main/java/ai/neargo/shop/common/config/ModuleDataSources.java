@@ -99,10 +99,12 @@ public final class ModuleDataSources {
 
     /**
      * 旧库名单（用户 2026-11-27：业务不再访问旧库）。具名数据源的地址指向这些库就拒绝启动，
-     * 防部署时把新库连接误填成旧库。可用 {@code shop.legacy-databases} 覆盖。
+     * 防部署时把新库连接误填成旧库。过渡库 {@code n_trade_v2}、{@code n_trade_retail} 的交易数据不迁移、
+     * 旧库设置从代码里清掉（用户 2026-12-03，TDD-交易域旧库配置清理 C3），也在名单里。名单不能靠配置覆盖。
      */
     public static final List<String> LEGACY_DATABASES = List.of(
-            "ai_shop", "ai_shop_ume", "ai_shop_ume_inv", "ai_shop_inv", "ai_shop_ume_rehearsal");
+            "ai_shop", "ai_shop_ume", "ai_shop_ume_inv", "ai_shop_inv", "ai_shop_ume_rehearsal",
+            "n_trade_v2", "n_trade_retail");
 
     private ModuleDataSources() {
     }

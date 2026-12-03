@@ -31,6 +31,30 @@ class LegacyDatabaseGuardTest {
                 "jdbc:mysql://127.0.0.1:3307/ai_shop_ume_inv", LEGACY)).isInstanceOf(IllegalStateException.class);
     }
 
+    /** 过渡库的交易数据不迁移、旧库设置从代码里清掉（用户 2026-12-03，TDD-交易域旧库配置清理 C3）。 */
+    @Test
+    void rejectsTransitionalTradeDatabases() {
+        for (String transitional : new String[] {"n_trade_v2", "n_trade_retail"}) {
+            assertThatThrownBy(() -> ModuleDataSourceRegistrar.rejectLegacy("shop.datasources.trade",
+                    "jdbc:mysql://192.168.3.61:3307/" + transitional + "?useSSL=false", LEGACY))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(transitional);
+        }
+    }
+
+    /** 名单不能靠配置整份换掉：{@code shop.legacy-databases} 曾是绕过守卫的开关。 */
+    @Test
+    void legacyListCannotBeOverriddenByConfiguration() {
+        var environment = new org.springframework.mock.env.MockEnvironment()
+                .withProperty("shop.legacy-databases", "something_else");
+        assertThatThrownBy(() -> ModuleDataSourceRegistrar.rejectLegacyTarget("shop.datasources.trade",
+                "jdbc:mysql://192.168.3.61:3307/n_trade_v2", environment))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> ModuleDataSourceRegistrar.rejectLegacyTarget("shop.datasources.trade",
+                "jdbc:mysql://192.168.3.61:3307/ai_shop_ume", environment))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
     @Test
     void acceptsNewDatabasesAndInMemoryTestDatabases() {
         assertThatCode(() -> ModuleDataSourceRegistrar.rejectLegacy("shop.datasources.trade",
