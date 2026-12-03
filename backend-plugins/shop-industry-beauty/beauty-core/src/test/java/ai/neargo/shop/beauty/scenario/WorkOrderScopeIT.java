@@ -681,6 +681,15 @@ class WorkOrderScopeIT extends ReceptionFixture {
             assertThat(detail.tasks().getFirst().steps()).extracting(step -> step.stepNo()).containsExactly("REAL");
             assertThat(detail.tasks().getFirst().participations()).extracting(person -> person.participationNo())
                     .containsExactly("REAL-P");
+            // 服务提交比对的是任务行版本（bty_service_task.version），读接口要原样给出，不是 scopeRevision
+            sql.update("UPDATE bty_service_task SET version=5 WHERE task_no=?", task);
+            sql.update("UPDATE bty_work_order SET version=3 WHERE work_order_no=?", opened.workOrderNo());
+            var reread = service.getWorkOrder("E", "S", "A", opened.workOrderNo());
+            var revised = reread.tasks().getFirst();
+            assertThat(revised.taskRevision()).isEqualTo(5L);
+            assertThat(revised.scopeRevision()).isNotEqualTo(5L);
+            assertThat(reread.workOrder().revision()).isEqualTo(3L);
+            assertThat(reread.workOrder().scopeRevision()).isNotEqualTo(3L);
             assertThatThrownBy(() -> service.getWorkOrder("E", "OTHER", "A", opened.workOrderNo()))
                     .isInstanceOf(BizException.class);
             login(LoginUser.consumer("OTHER", "customer"));

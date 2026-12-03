@@ -1,6 +1,6 @@
 # TDD-美业本机联调后端修复：班表、签到、服务提交
 
-状态：已实现（§2.1、§2.2）
+状态：已实现
 关联需求：[联调发现](../../deploy/local/beauty-pocket-68/README.md)「后端 / Pocket 发现」2、4、6；
 [预约工作台设计](design/美业系统-预约工作台与日历API设计.md) §排班/封锁；[美业后端 TDD](TDD-美业系统-后端开发计划.md) §2.14、Task55
 创建：2026-12-03 · 最后更新：2026-12-03
@@ -74,6 +74,37 @@ Pocket 顺序（无联系方式的散客预约）：
 
 已存在的匿名预约收到 80108：取消（`POST /appointment/cancellations`）后登记临客，走 `POST /biz/x/beauty/walk-ins`（`guestNo`）直客接待。Pocket 不应再对匿名预约显示「簽到並開始」。
 
+### 2.3 服务提交的任务版本（发现 6）
+
+现状：`ServiceSubmissionServiceImpl` 比对两种行版本：工单 `bty_work_order.version == expectedRevision`，每个所选任务 `bty_service_task.version == tasks[].expectedRevision`（备料 `expectedTaskRevision` 同理）。
+但 `GET /biz/x/beauty/work-order`（及 C 端工单读）只给 `scopeRevision`、`bindingRevision`，两种行版本客户端都拿不到；工单版本有 5 条更新路径会推进，刚开单时恰为 0 才让「传 0」偶尔过得去。
+提交响应 `SubmissionTaskVO` 已用 `taskRevision` 命名任务行版本。
+
+决定：读 DTO 追加字段，不改提交语义（`scopeRevision` 是工单范围修订，提交已另有 `expectedScopeRevision` 比它）。
+
+契约变更（JSON 只增不减，端点不变；API 清单只列端点、网关清单按端点，均不受影响）：
+
+- `WorkOrderTaskVO` 末尾追加 `long taskRevision`（= `bty_service_task.version`）；
+- `WorkOrderVO` 末尾追加 `long revision`（= `bty_work_order.version`）。只有工单详情读给当前值；开单/直客的冻结结果重放为 0，不能拿来提交。
+- 两者都保留旧构造（新字段取 0）给既有调用方与已落库的冻结结果。
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 修改 | `backend-plugins/shop-industry-beauty/beauty-api/.../dto/WorkOrderTaskVO.java` | 追加 `taskRevision` |
+| 修改 | `backend-plugins/shop-industry-beauty/beauty-api/.../dto/WorkOrderVO.java` | 追加 `revision` |
+| 修改 | `backend-plugins/shop-industry-beauty/beauty-core/.../service/impl/WorkOrderQuery.java` | 填 `task.getVersion()`、`root.getVersion()` |
+| 修改 | `docs/technical/design/美业系统-Java类与方法清单.md` | 两个 VO 字段行 |
+
+Pocket 字段对应（`POST /biz/x/beauty/work-order/service-submissions`，body 带 `workOrderNo`）：
+
+| 提交字段 | 取自 `GET /biz/x/beauty/work-order?workOrderNo=` |
+|---|---|
+| `expectedRevision`（工单） | `workOrder.revision`（**新**） |
+| `expectedScopeRevision` | `workOrder.scopeRevision` |
+| `tasks[].taskNo` | `tasks[].taskNo` |
+| `tasks[].expectedRevision` | `tasks[].taskRevision`（**新**，不是 `scopeRevision`） |
+| `tasks[].expectedBindingRevision` | `tasks[].bindingRevision` |
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 | AC | 测试方法 | 结果 |
@@ -81,6 +112,8 @@ Pocket 顺序（无联系方式的散客预约）：
 | AC1 | `RsvResourceCreateStoreTest#scheduleEditIgnoresEndedBookingsButStillSeesFutureOnesAndActualUse` | 通过（H2，4/4） |
 | AC2、AC3 | `ScheduleBookingCoverageTest#onlyBookingsLeftOutsideTheNewWindowsAreReported` | 通过 |
 | §2.2 | `ReceptionBusinessIT#anonymousAppointmentNamesTheMissingIdentityInsteadOfBadRequest` | 通过（MySQL 9；同类 23 项中仅既有的 `reassignsCheckedInWithFrozenRules` 时区失败） |
+| §2.3 | `WorkOrderScopeIT#scopedReadsRejectDeletedAndForeignParents`（改行版本后回读 `taskRevision`/`revision`） | 通过；全类 30 项中仅既有的 `legacyContextIsReadOnlyUnknownAndReceiptOwnershipIsScoped`（`getMyWorkOrder` NOT_FOUND）失败 |
+| §2.3 兼容 | `BeautyBm04IngressTest`（52）、`BeautyReceptionResponsesTest`（3，远程反序列化） | 通过 |
 
 ## §6 对账二 · 设计 → 实现
 
@@ -92,3 +125,4 @@ Pocket 顺序（无联系方式的散客预约）：
 |---|---|
 | 2026-12-03 | §2.1 实现 |
 | 2026-12-03 | §2.2 实现 |
+| 2026-12-03 | §2.3 实现 |
