@@ -165,7 +165,7 @@ A 代表 ai-shop，P 代表相邻仓库 platstore，K 代表 Pocket Android。�
 
 | 变更 | 实现与验证 |
 |---|---|
-| 平台库迁移 | 在 n_platform 的 V3 后应用 V4__store_end_grant_revision.sql，再部署读取新表的应用。以租户、门店、权益码为主键，保存最近生效版本和任务号；既有授权继续参与版本比较。 |
+| 平台库迁移 | 开发夹具按 db/n_platform 目录执行 V3、V4__store_end_grant_revision.sql。线上平台域已归入 n_base，应在 n_base 核验这两项结构及登记版本，再部署依赖新表的应用。以租户、门店、权益码为主键，保存最近生效版本和任务号；既有授权继续参与版本比较。 |
 | 授权应用与查询 | JdbcPlatformEndGrantStore 在原平台事务和门店行锁内写回执、更新区间；实际准入读取包含空排期的版本。 |
 | AC5、AC7 的部分验收 | PlatformEndActivationMysqlTest.emptyFirstRevisionFencesOlderGrantWithoutCreatingAccess 修改前失败（预期 0 行，实际 1 行）。修改后 PlatformEndActivationMysqlTest 2 项、MallOfflineOrderDeliveryMysqlTest 4 项在隔离 MySQL schema 全部通过，0 跳过。 |
 
@@ -173,7 +173,7 @@ A 代表 ai-shop，P 代表相邻仓库 platstore，K 代表 Pocket Android。�
 
 ## §7 部署顺序与验收
 
-1. 使两个服务使用兼容的 commerce 模型、相同商城订单数据集和同一套门店归属表。先执行商城迁移（单库 commerce V15，拆库 mall/order V2）及平台 n_platform V4。两服务部署支持围栏的版本后才能办理交接。迁移会给既有订单门店写入 embedded 归属，随后逐店交接。
+1. 使两个服务使用兼容的 commerce 模型、相同商城订单数据集和同一套门店归属表。先执行商城迁移（单库 commerce V15，拆库 mall/order V2）及平台授权版本表迁移。线上 platformDataSource 应绑定 n_base；db/n_platform 是分支中迁移资源的目录名。两服务部署支持围栏的版本后才能办理交接。迁移会给既有订单门店写入 embedded 归属，随后逐店交接。
 2. 安装分支配套的 svc-client 0.1.1-SNAPSHOT，分别构建 A、P；共享构建环境须先发布或安装此版本。两仓自己的 commerce 模块沿用相同 Maven 坐标，构建交易包时各自运行 reactor package 并隔离本地 Maven 仓库；向公共仓库发布前先解决版本归属。P 启动 store-trade profile，配置查询库、商城交易写库和 foundation 字典库。原报表账户保留只读权限，平台写入由 A 承担。
 3. A 配置 shop.services.targets.PLATSTORE 或对应的服务发现条目；在 A 的 shop.commerce.mall.gateway-signing-key 和 P 的 platstore.gateway.signing-key 配对第一把密钥。P 的 platstore.trade.host-url 指向 A 内部服务，P 的 platstore.trade.host-signing-key 和 A 的 shop.commerce.mall.host-signing-key 配对另一把密钥。商城、HTTP、线下收款、商户号和收款资料均须已配置。首批验收使用银行转账；线上渠道另需绑定付款身份。
 4. 在 ops 私有网络启用 shop.commerce.mall.handover.enabled，并设置 shop.commerce.mall.handover.tokens 中每名操作人的独立凭据。终端通过 MALL_OPS_URL、MALL_OPERATOR、MALL_OPERATOR_TOKEN 读取连接信息。执行以下命令时，把 STORE 与 EPOCH 替换为真实测试店及 status 返回的 epoch。
