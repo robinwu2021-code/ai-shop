@@ -5,7 +5,6 @@
 #       剩下的是资源查询与平台主体、门店、人员、任职的联表，拆开要重做分页与任职裁剪。
 commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/JdbcEndAccessRepository.java
 commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/JdbcSubscriptionRepository.java
-commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/subscription/MchStoreEndGrantRepository.java
 shop-gateway/src/main/java/ai/neargo/shop/commercebridge/HostStoreCreationAuthority.java
 shop-gateway/src/main/java/ai/neargo/shop/commercebridge/ShopCommerceStoreAdapter.java
 shop-merchant/src/main/java/ai/neargo/shop/merchant/booking/impl/ResourceServiceImpl.java

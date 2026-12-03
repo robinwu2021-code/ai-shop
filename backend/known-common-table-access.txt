@@ -24,8 +24,6 @@
 事件 ../backend-plugins/shop-commerce-integration/commerce-core/src/main/java/ai/neargo/shop/commerce/service/impl/ResourceMappingServiceImpl.java
 事件 ../backend-plugins/shop-commerce-integration/commerce-core/src/main/java/ai/neargo/shop/commerce/service/impl/ResourceMappingVerificationServiceImpl.java
 事件 commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/JdbcCommerceEventPersistence.java
-事件 commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/reliability/CommerceOutboxRepository.java
-事件 commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/trade/CommerceEventInboxRepository.java
 事件 inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/job/InvOutboxDispatchJob.java
 事件 inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/service/impl/StockPostingServiceImpl.java
 事件 logistics/logistics-domain/src/main/java/ai/neargo/shop/logistics/compensation/CompensationSweeper.java
