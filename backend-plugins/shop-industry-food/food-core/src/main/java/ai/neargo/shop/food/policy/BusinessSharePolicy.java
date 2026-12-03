@@ -2,13 +2,13 @@ package ai.neargo.shop.food.policy;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.pricing.PricingFeeAllocation;
 import ai.neargo.shop.food.dto.BusinessShareContracts.AllocationSource;
 import ai.neargo.shop.food.dto.BusinessShareContracts.CreateReq;
 import ai.neargo.shop.food.dto.BusinessShareContracts.Division;
 import ai.neargo.shop.food.dto.BusinessShareContracts.PersonTotal;
 import ai.neargo.shop.food.dto.BusinessShareContracts.ShareCell;
 
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -155,48 +155,29 @@ public final class BusinessSharePolicy {
     }
 
     /**
-     * Ties are ordered by stable person identity; multiplication and denominator sums cannot
-     * overflow long.
+     * 最大余数法复用基座 {@link PricingFeeAllocation#allocate}，外面包一层保持餐饮口径：
+     *
+     * <ul>
+     *   <li>平局按人员号：先按人员号排好再交给基座，基座的「按下标」就等于「按人员号」；
+     *   <li>权重全 0：基座会平分，餐饮要报错（总额为 0 时仍全 0）。
+     * </ul>
      */
     public static Map<String, Long> largestRemainder(long total, Map<String, Long> weights) {
         if (total < 0 || weights == null || weights.isEmpty() || weights.size() > 50) throw bad();
         var sorted = new TreeMap<>(weights);
-        BigInteger denominator = BigInteger.ZERO;
+        long positive = 0;
         for (var entry : sorted.entrySet()) {
             key(entry.getKey());
             if (entry.getValue() == null || entry.getValue() < 0) throw bad();
-            denominator = denominator.add(BigInteger.valueOf(entry.getValue()));
+            if (entry.getValue() > 0) positive++;
         }
-        if (total > 0 && denominator.signum() == 0) throw bad();
+        if (total > 0 && positive == 0) throw bad();
+        var shares = PricingFeeAllocation.allocate(total, List.copyOf(sorted.values()));
         var results = new LinkedHashMap<String, Long>();
-        var remainders = new ArrayList<Remainder>();
-        long floorTotal = 0;
-        for (var entry : sorted.entrySet()) {
-            BigInteger[] part =
-                    denominator.signum() == 0
-                            ? new BigInteger[] {BigInteger.ZERO, BigInteger.ZERO}
-                            : BigInteger.valueOf(total)
-                                    .multiply(BigInteger.valueOf(entry.getValue()))
-                                    .divideAndRemainder(denominator);
-            long floor = part[0].longValueExact();
-            results.put(entry.getKey(), floor);
-            floorTotal = Math.addExact(floorTotal, floor);
-            remainders.add(new Remainder(entry.getKey(), part[1]));
-        }
-        remainders.sort(
-                Comparator.comparing(Remainder::remainder)
-                        .reversed()
-                        .thenComparing(Remainder::person));
-        long leftover = total - floorTotal;
-        if (leftover > remainders.size()) throw bad();
-        for (int i = 0; i < leftover; i++) {
-            String person = remainders.get(i).person();
-            results.put(person, results.get(person) + 1);
-        }
+        int i = 0;
+        for (var person : sorted.keySet()) results.put(person, shares.get(i++));
         return Collections.unmodifiableMap(results);
     }
-
-    private record Remainder(String person, BigInteger remainder) {}
 
     private static void key(String key) {
         if (key == null || !key.matches("[A-Za-z0-9_-]{1,32}")) throw bad();

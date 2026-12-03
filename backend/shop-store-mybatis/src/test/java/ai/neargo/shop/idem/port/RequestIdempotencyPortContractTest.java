@@ -98,4 +98,33 @@ class RequestIdempotencyPortContractTest {
         assertThat(port.findCompleted("K", "POST /x", "U1", "H", String.class)).isEmpty();
         verify(mapper, never()).insert(any(SysIdempotent.class));
     }
+
+    @Test
+    @DisplayName("S9 releasePending 只删本人未完成的占位；不带键什么都不做")
+    void releasePendingDeletesOnlyOwnUnfinishedClaim() {
+        port.releasePending(" ", "POST /x", "U1");
+        verify(mapper, never()).delete(any());
+
+        port.releasePending("K", "POST /x", "U1");
+        verify(mapper).delete(any());   // 条件（本人、未完成）由餐饮 FoodIdempotencyTest 在库上验
+    }
+
+    @Test
+    @DisplayName("S9 端口默认实现不释放：回执与业务同事务时回滚已带走占位")
+    void defaultReleaseIsNoOp() {
+        RequestIdempotencyPort sameTransaction = new RequestIdempotencyPort() {
+            @Override public <T> T execute(String k, String e, String u, Class<T> t, java.util.function.Supplier<T> a) {
+                return a.get();
+            }
+            @Override public <T> T execute(String k, String e, String u, String h, Class<T> t,
+                    java.util.function.Supplier<T> a) {
+                return a.get();
+            }
+            @Override public <T> java.util.Optional<T> findCompleted(String k, String e, String u, String h,
+                    Class<T> t) {
+                return java.util.Optional.empty();
+            }
+        };
+        sameTransaction.releasePending("K", "POST /x", "U1");
+    }
 }

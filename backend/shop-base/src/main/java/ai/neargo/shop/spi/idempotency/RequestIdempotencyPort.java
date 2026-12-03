@@ -18,7 +18,8 @@ import java.util.function.Supplier;
  *   <li>不带键 → 不防重，直接执行；</li>
  *   <li>回执跟着调用方的事务：业务回滚，回执一起回滚；</li>
  *   <li>{@link #findCompleted} 只读已完成的回执，不占位、不加锁；</li>
- *   <li>回执不清理：有调用方用确定键（如定价种子版本）依赖它永久有效。</li>
+ *   <li>回执不清理：有调用方用确定键（如定价种子版本）依赖它永久有效；</li>
+ *   <li>{@link #releasePending} 只删本人<b>未完成</b>的占位，已完成的回执不动（第 8 条不变）。</li>
  * </ol>
  */
 public interface RequestIdempotencyPort {
@@ -32,6 +33,16 @@ public interface RequestIdempotencyPort {
 
     /** 只读已完成的回执；没有（含首次仍在执行）返回空，调用方随后仍要走 {@link #execute}。 */
     <T> Optional<T> findCompleted(String idemKey, String endpoint, String userNo, String requestHash, Class<T> type);
+
+    /**
+     * 失败释放：删掉本人在该键上尚未完成的占位（结果为空的那行），让同键重试能补完，不必等过期。
+     *
+     * <p>给回执与业务<b>不同库</b>的调用方用（如餐饮：回执在平台库，业务在行业/交易库，业务回滚带不走占位）。
+     * 只应在本请求的业务步骤自己抛出后调用；端口自身抛的（别人处理中、内容不同、换了人）不要释放。
+     * 默认不做任何事：回执与业务同事务时，回滚已把占位一起带走（第 6 条）。
+     */
+    default void releasePending(String idemKey, String endpoint, String userNo) {
+    }
 
     /** 同键的首次请求尚未完成。 */
     class ConcurrentRequestException extends RuntimeException {
