@@ -119,7 +119,7 @@ export const NOT_STORE_SCOPED_REASONS: Record<string, string> = {
   "activity-edit": "活动可以按店也可以全店，表单里自己选",
   order: "订单详情页的门店写在单据本身上（这一单从哪家店出），比页头胶囊更准",
   "after-sale": "同 order：售后跟着那一单走",
-  groups: "团挂在主体上（mkt_group_buy.entity_no），列表不按门店",
+  groups: "团挂在主体上（pmt_group.entity_no），列表不按门店",
   "group-open": "开团是主体级的：团挂在主体上，商品列表只用来显示活动里那几件货的名字",
   "platform-activity-apply": "平台活动的报名挂在主体上（一个主体报一次），商品列表只用来选报名的货",
   "goods-edit": "编辑单件商品，页内「本店售卖」那一栏自己写着门店",
