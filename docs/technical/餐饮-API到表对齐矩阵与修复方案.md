@@ -264,7 +264,7 @@ App 侧要点：
 
 | 阶段 | 簇（旧表数） | 目标库 | 先决 / 说明 |
 |---|---|---|---|
-| **F-0** 改挂主库 | 全部交易旧表 Mapper：`TradeTableMapper` 45 个 + 裸 JDBC 2 个（`FoodBusinessOperationsMapper`、`ServiceFormMapper`） | 主库（仍连 `n_trade_v2`） | 改 `FoodPersistenceConfiguration` 的扫描标记与两个 `@Qualifier`；6 个调宿主订单接口的跨事务点先拆成补偿式。做完交易句柄才能切 `n_trade_full` |
+| **F-0** 改挂主库 ✅ | 全部交易旧表 Mapper | 主库（仍连 `n_trade_v2`） | ✅ 2026-12-03 已完成：餐饮主代码不再引用交易句柄（旧表 Mapper 挂 `foodSqlSessionTemplate`，事务管理器全换 `transactionManager`，`FoodBusinessOperationsMapper`、`ServiceFormMapper` 改用主库数据源；只剩启动自检在交易句柄上查 `prd_goods`、`ord_order`）。核对结论：所列 6 处早已在餐饮事务外调宿主（`outside()` / `isActualTransactionActive` 守卫，10-23、10-25 起），不需要新拆补偿。守卫 `FoodTradeHandleGuardTest`；`FoodFirstTradeMapperDatabaseTest` 证明交易句柄绑别库时三张旧表在主库写入、回滚。 |
 | **F-2** 商品 | catalog_product 10、catalog_sellable 11、channel 1 | `n_trade.prd_*` | 菜品/菜单走宿主商品领域（实体设计 §2.4）；餐饮只留门店菜单视图。App 的 `catalog`、`sales-restrictions` 在这簇 |
 | **F-3** 订单 | dining_visit 8、order 7、cart_checkout 6、checkout 1、after_sale 3、payment 2、reservation 1、order_binding 1（退役） | `n_trade.ord_*` | 公共底座：`fnb_check` 被 26 个 Controller 可达。一簇一个提交，`CheckMapper` 先行。`fnb_reservation_preorder → ord_appointment_item` 与实体设计 §5 决定①（订位留行业库）有冲突，先定 |
 | **F-4** 其它库 | platform_identity 8 → `n_platform`；inventory 11 + return_inventory 1 → `n_inventory`；close_settlement 2 → `n_settle`；payment_cash 2 → `n_pay`；customer_organization 1 → `n_member`；notification 1 → `n_service`；audit 1 → `n_common.sys_audit_log` | 各域库 | 这些都在主库句柄上（不阻塞交易句柄切换），可与 F-3 并行；`fnb_action_log` 有 122 个写端点可达（37 个 Controller），换审计表要一次改 `ActionLogMapper` |

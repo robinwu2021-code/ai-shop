@@ -1,12 +1,9 @@
 package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import ai.neargo.shop.auth.store.FreshAccountReadDataSource;
 import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
-import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration;
 import ai.neargo.shop.food.config.FoodProperties;
@@ -17,7 +14,6 @@ import ai.neargo.shop.food.mapper.DiningChannelMappers.ChannelImportGuardMapper;
 import ai.neargo.shop.food.mapper.DiningChannelMappers.ChannelOrderSourceMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
@@ -34,7 +30,10 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Proves mapper routing and rollback on the three legacy contracts using disposable MySQL. */
+/**
+ * F-0：交易旧表 Mapper 挂主库（交易库 n_trade_full 代码对齐方案 §4）。交易句柄绑到只有宿主商品、订单表的另一个库时，
+ * 餐饮的三张交易旧表仍在主库上写入、回滚，交易库上一张 {@code fnb_*} 都不需要。
+ */
 @EnabledIfEnvironmentVariable(named = "FOOD_TEST_DISPOSABLE", matches = "true")
 class FoodFirstTradeMapperDatabaseTest {
     private static final Map<String, String> INITIAL_STATUSES = Map.of(
@@ -44,7 +43,7 @@ class FoodFirstTradeMapperDatabaseTest {
     private static final String HASH = "a".repeat(64);
 
     @Test
-    void allThreeMappersWriteAndRollBackOnTradeWithPrimaryClosed() {
+    void allThreeMappersWriteAndRollBackOnPrimaryWhileTradeHandleIsElsewhere() {
         String url = System.getenv("FOOD_TEST_JDBC_URL");
         assertThat(url).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/(?:mysql|information_schema)");
         String user = System.getenv().getOrDefault("FOOD_TEST_DB_USER", "root");
@@ -75,10 +74,6 @@ class FoodFirstTradeMapperDatabaseTest {
                             new ClassPathResource("db/n_industry/V1__industry_design.sql"),
                             new ClassPathResource("db/n_industry/V2__industry_supplement.sql"))
                     .execute(industrySource);
-            tradeSql.execute("CREATE TABLE fnb_check LIKE " + primary + ".fnb_check");
-            for (String table : INITIAL_STATUSES.keySet()) {
-                tradeSql.execute("CREATE TABLE " + table + " LIKE " + primary + "." + table);
-            }
 
             new ApplicationContextRunner()
                     .withUserConfiguration(PersistenceOnly.class)
@@ -100,16 +95,12 @@ class FoodFirstTradeMapperDatabaseTest {
                             "shop.datasources.foodIndustryTest.password=" + password)
                     .run(context -> {
                         assertThat(context).hasNotFailed();
-                        var primaryPool = context.getBean("dataSource", FreshAccountReadDataSource.class);
-                        primaryPool.close();
-                        assertThatThrownBy(primaryPool::getConnection).isInstanceOf(SQLException.class);
-
                         assertThat(context.getBean(CheckMapper.class).selectList(null)).isEmpty();
                         var batches = context.getBean(OrderBatchMapper.class);
                         var sources = context.getBean(ChannelOrderSourceMapper.class);
                         var guards = context.getBean(ChannelImportGuardMapper.class);
                         var transaction = new TransactionTemplate(context.getBean(
-                                ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class));
+                                "transactionManager", PlatformTransactionManager.class));
                         var batch = batch();
                         var source = source();
                         var guard = guard();
@@ -121,7 +112,7 @@ class FoodFirstTradeMapperDatabaseTest {
                         assertThat(batches.selectById(batch.getId()).getBatchNo()).isEqualTo("BATCH");
                         assertThat(sources.selectById(source.getId()).getExternalOrderKey()).isEqualTo("EXTERNAL");
                         assertThat(guards.selectById(guard.getId()).getImportNo()).isEqualTo("IMPORT");
-                        assertCommittedStatuses(tradeSql);
+                        assertCommittedStatuses(primarySql);
 
                         transaction.executeWithoutResult(status -> {
                             batch.setStatus("CANCELLED");
@@ -132,7 +123,9 @@ class FoodFirstTradeMapperDatabaseTest {
                             assertThat(guards.updateById(guard)).isOne();
                             status.setRollbackOnly();
                         });
-                        assertCommittedStatuses(tradeSql);
+                        assertCommittedStatuses(primarySql);
+                        assertThat(tradeSql.queryForObject("SELECT COUNT(*) FROM information_schema.tables"
+                                + " WHERE table_schema=DATABASE() AND table_name LIKE 'fnb\\_%'", Integer.class)).isZero();
                     });
         } finally {
             admin.execute("DROP DATABASE IF EXISTS " + industry);
@@ -141,9 +134,9 @@ class FoodFirstTradeMapperDatabaseTest {
         }
     }
 
-    private static void assertCommittedStatuses(JdbcTemplate trade) {
+    private static void assertCommittedStatuses(JdbcTemplate primary) {
         INITIAL_STATUSES.forEach((table, expected) ->
-                assertThat(trade.queryForObject("SELECT status FROM " + table, String.class))
+                assertThat(primary.queryForObject("SELECT status FROM " + table, String.class))
                         .isEqualTo(expected));
     }
 

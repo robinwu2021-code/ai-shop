@@ -29,11 +29,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnFoodEnabled
 @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
-// 餐饮的菜品、菜单、购物车、批次、账单、退菜、订位等交易表在门店交易库（ADR-068）：按标记收到交易句柄；
+// 餐饮的菜品、菜单、购物车、批次、账单、退菜、订位等交易旧表暂挂主库（F-0，交易库 n_trade_full 代码对齐方案 §4）：
+// 交易句柄留给宿主设计表，可单独切库；餐饮每改完一簇设计表再搬回交易句柄。
 // 桌台、工位、出品单、上菜道次、厨显事件、门店策略、排队、寄存在行业库：按标记收到行业句柄；
 // 库存同步、结账表头、收款意图等还没去处的表留在原模板
 @MapperScan(basePackages = "ai.neargo.shop.food.mapper", markerInterface = TradeTableMapper.class,
-        sqlSessionTemplateRef = "foodTradeSqlSessionTemplate")
+        sqlSessionTemplateRef = "foodSqlSessionTemplate")
 @MapperScan(basePackages = "ai.neargo.shop.food.mapper", markerInterface = IndustryTableMapper.class,
         sqlSessionTemplateRef = "foodIndustrySqlSessionTemplate")
 @MapperScan(basePackages = "ai.neargo.shop.food.mapper", markerInterface = BaseMapper.class,
@@ -61,6 +62,7 @@ public class FoodPersistenceConfiguration {
     @Bean
     @DependsOnDatabaseInitialization
     FoodSchemaReady foodSchemaReady(@Qualifier("dataSource") DataSource dataSource,
+            // 唯一留在交易句柄上的：校验宿主商品、订单事实（prd_goods、ord_order）在交易库里（F-0 之后也是）
             @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource trade,
             @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) DataSource industry, FoodProperties properties,
             ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
@@ -81,18 +83,6 @@ public class FoodPersistenceConfiguration {
         if (!schema.ready() || factory.getConfiguration().getEnvironment().getDataSource() != source
                 || !(manager instanceof DataSourceTransactionManager primary) || primary.getDataSource() != source)
             throw new IllegalStateException("Food requires the platform primary factory and transaction manager");
-        return new SqlSessionTemplate(factory);
-    }
-
-    /** 交易句柄上的模板：与主库模板同一条要求，工厂、数据源、事务管理器必须是同一个库（未绑定时就是主库）。 */
-    @Bean
-    SqlSessionTemplate foodTradeSqlSessionTemplate(
-            @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory,
-            @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager, FoodSchemaReady schema) {
-        if (!schema.ready() || factory.getConfiguration().getEnvironment().getDataSource() != source
-                || !(manager instanceof DataSourceTransactionManager trade) || trade.getDataSource() != source)
-            throw new IllegalStateException("Food trade mappers require one trade factory, datasource and transaction manager");
         return new SqlSessionTemplate(factory);
     }
 

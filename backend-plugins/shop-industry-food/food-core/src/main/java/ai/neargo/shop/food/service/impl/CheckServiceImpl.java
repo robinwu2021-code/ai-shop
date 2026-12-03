@@ -146,7 +146,7 @@ public class CheckServiceImpl implements CheckService {
             RequestIdempotencyPort idem,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
             ObjectMapper json,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier("transactionManager") PlatformTransactionManager manager,
             FoodIndustryOperationsMapper industry,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager) {
         this(
@@ -182,7 +182,7 @@ public class CheckServiceImpl implements CheckService {
             RequestIdempotencyPort idem,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
             ObjectMapper json,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier("transactionManager") PlatformTransactionManager manager,
             ReservationTableMapper reservationTables,
             FoodIndustryOperationsMapper industry,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager) {
@@ -545,7 +545,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
+    @Transactional(transactionManager = "transactionManager", readOnly = true)
     public PageData<CheckVO> listChecks(String entity, String store, ListChecksQuery query) {
         scope(entity, store);
         int page = page(query == null ? null : query.page());
@@ -573,7 +573,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
+    @Transactional(transactionManager = "transactionManager", readOnly = true)
     public CheckDetailVO getCheck(String entity, String store, String number) {
         scope(entity, store);
         id(number);
@@ -596,7 +596,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
+    @Transactional(transactionManager = "transactionManager", readOnly = true)
     public ai.neargo.shop.food.dto.CheckLinesVO listLines(String entity, String store, String number) {
         scope(entity, store);
         id(number);
@@ -1160,7 +1160,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
+    @Transactional(transactionManager = "transactionManager", readOnly = true)
     public OperationResultVO getTableOperation(String entity, String store, String operation) {
         scope(entity, store);
         id(operation);
@@ -1196,7 +1196,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
+    @Transactional(transactionManager = "transactionManager", readOnly = true)
     public PageData<ActionLogVO> listActions(
             String entity, String store, String number, ListCheckActionsQuery query) {
         scope(entity, store);

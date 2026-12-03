@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
-import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.food.config.FoodIndustryTables;
 import ai.neargo.shop.food.dto.ClearCheckReq;
@@ -320,7 +319,7 @@ class FoodCrossDomainDatabaseTest {
         runner().run(c -> {
             store(c);
             var tradeTx = new TransactionTemplate(
-                    c.getBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class));
+                    c.getBean("transactionManager", PlatformTransactionManager.class));
             var slots = c.getBean(ServiceSlotService.class);
             var slot = slot(c, tradeTx);
             assertThatThrownBy(() -> tradeTx.execute(t -> {
@@ -366,7 +365,7 @@ class FoodCrossDomainDatabaseTest {
         runner().run(c -> {
             store(c);
             var tradeTx = new TransactionTemplate(
-                    c.getBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class));
+                    c.getBean("transactionManager", PlatformTransactionManager.class));
             var slots = c.getBean(ServiceSlotService.class);
             var slot = slot(c, tradeTx);
             tradeTx.execute(t -> slots.reserve("E", "A", "actor",
@@ -403,7 +402,7 @@ class FoodCrossDomainDatabaseTest {
         runner().run(c -> {
             store(c);
             var tradeTx = new TransactionTemplate(
-                    c.getBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class));
+                    c.getBean("transactionManager", PlatformTransactionManager.class));
             var slots = c.getBean(ServiceSlotService.class);
             var slot = tradeTx.execute(t -> slots.create("E", "A", "actor",
                     new CreateReq(Instant.parse("2099-01-01T12:00:00Z"), Instant.parse("2099-01-01T13:00:00Z"),
@@ -462,7 +461,7 @@ class FoodCrossDomainDatabaseTest {
         runner().run(c -> {
             store(c);
             var tradeTx = new TransactionTemplate(
-                    c.getBean(ModuleDataSources.TRADE_TX_MANAGER, PlatformTransactionManager.class));
+                    c.getBean("transactionManager", PlatformTransactionManager.class));
             var slots = c.getBean(ServiceSlotService.class);
             var future = slot(c, tradeTx);
             var past = tradeTx.execute(t -> slots.create("E", "A", "actor",

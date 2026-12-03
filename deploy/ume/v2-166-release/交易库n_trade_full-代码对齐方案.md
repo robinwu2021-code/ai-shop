@@ -50,7 +50,7 @@ B-1、B-5 是美业自己能独立做完的。B-2 到 B-4 动的是宿主里零�
 
 | 阶段 | 簇（旧表数 / 直接引用文件数） | 目标 |
 |---|---|---|
-| F-0 | 45 个旧表 Mapper 改挂主库句柄（§2）。餐饮自己的 SQL 不直接碰任何设计表，订单和商品都经宿主接口，启动校验也已经在主库上查旧表。**11-29 核对出的难点**：有 6 处在餐饮交易事务里调用宿主订单接口（`FoodAutoConfiguration`、`FoodBusinessAmendmentConfiguration`、`FoodChannelOrderAutoConfiguration`、`FoodOperationsConfiguration`、`FoodServiceEntitlementAutoConfiguration`、`DiningChannelFulfillmentServiceImpl`，涉及下单、结账、售后、渠道单、改单）。现在两边同属交易事务；改挂之后变成两个库的两个事务，要逐个调用点改成「先写一边、失败补偿」（[TDD-餐饮域迁移新库 §2.3、§2.7](../../../docs/technical/TDD-餐饮域迁移新库.md) 的做法），不能只换句柄 | 交易句柄可切 |
+| F-0 ✅ | ✅ 2026-12-03 已完成：餐饮主代码不再引用交易句柄（旧表 Mapper 挂 `foodSqlSessionTemplate`，事务管理器全换 `transactionManager`，`FoodBusinessOperationsMapper`、`ServiceFormMapper` 改用主库数据源；只剩启动自检在交易句柄上查 `prd_goods`、`ord_order`）。核对结论：所列 6 处早已在餐饮事务外调宿主（`outside()` / `isActualTransactionActive` 守卫，10-23、10-25 起），不需要新拆补偿。守卫 `FoodTradeHandleGuardTest`；`FoodFirstTradeMapperDatabaseTest` 证明交易句柄绑别库时三张旧表在主库写入、回滚。 | 交易句柄可切 |
 | F-1 退役 ✅ 11-29 | 代码已完成：`FoodIndustryTables.DROPPED`，启动校验不再要求这 13 张；`FoodIndustryDatabaseTest` 在主库删掉它们以后校验通过。**13 张生产与测试代码都不读写**，直接从校验清单去掉：边缘旧协议 4、并台旧关系、寄存旧流水、客房挂账，以及现金 4、报表 2（后两类设计上有去向，但当前代码不用，日后承接时直接写新表）。库存镜像 6 张（7 个文件引用）要先关掉同步入口；迁移历史 `fnb_flyway_history` 到 F-5 再退 | 无 |
 | F-2 商品 | 商品 10 / 11、可售 11 / 13 | `prd_goods`、`prd_sku`、`prd_store_catalog*`、`prd_bundle_*`、`prd_sales_quota`、`prd_sellable_rule` |
 | F-3 订单 | 订单 7 / 14、购物车与结账 7 / 8＋1 / 3、到店 9 / 7、售后 3 / 6、渠道 4 / 5、订单绑定 1 / 4、收款 3 / 3、订位 1 / 1 | `ord_*`、`chn_*`（代码并回交易模块：ADR-068 P2，随零售簇乙一起切） |
@@ -62,7 +62,7 @@ F-2、F-3 是餐饮的主体，规模接近重写：`FoodMappers` 一个文件�
 ## 5 执行顺序（建议）
 
 1. **B-1、B-5a**（防重类，用户 11-29 定暂缓）与 **B-5b**（票据补列，待定）：美业主库清零后，美业可以整体切到 `n_trade_full`。
-2. **F-1**（✅ 已完成）、**F-0**（6 个跨事务调用点要先拆）：餐饮旧表改挂主库，交易句柄具备切换条件。
+2. **F-1**（✅ 已完成）、**F-0**（✅ 2026-12-03，只换句柄，6 处本来就在事务外调宿主）：餐饮旧表已挂主库，交易句柄具备切换条件（切前确认 .61/166 上交易句柄的库与账号）。
 3. 和零售线对一次；在 .61 授权 `n_trade_full` 并把交易句柄切过去。切换前要决定 `n_trade_v2` 里设计表的现有数据是否搬过去：预约 10 条、修订 12 条、订单 31 条、收款 34 条、商品 5 个等，看起来都是联调数据。
 4. **B-2 到 B-4** 与零售簇乙一起做；**F-2 到 F-5** 一簇一个提交。
 

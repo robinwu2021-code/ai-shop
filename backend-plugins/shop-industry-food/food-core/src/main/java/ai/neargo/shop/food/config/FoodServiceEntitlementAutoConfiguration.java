@@ -67,7 +67,7 @@ public class FoodServiceEntitlementAutoConfiguration {
             ServiceEntitlementMapper mapper,
             ServiceFormMapper forms,
             FoodBusinessOperationsMapper operations,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier("transactionManager") PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager,
             ConfigRevisionService revisions,
             ai.neargo.shop.food.spi.FoodMaterialSource materials,

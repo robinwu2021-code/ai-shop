@@ -116,7 +116,7 @@ public class ReservationServiceImpl implements ReservationService {
             ObjectMapper json,
             StoreCardQueryPort stores,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager tradeManager) {
+            @Qualifier("transactionManager") PlatformTransactionManager tradeManager) {
         this.reservations = reservations;
         this.memberships = memberships;
         this.occupancies = occupancies;

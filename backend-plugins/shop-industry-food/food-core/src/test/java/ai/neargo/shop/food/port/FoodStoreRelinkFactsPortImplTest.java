@@ -14,10 +14,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 class FoodStoreRelinkFactsPortImplTest {
-    @Test void wiringReadsTransactionHistoryWithNoTablesInPrimary() {
+    /** F-0：三张交易旧表挂主库，交易历史从主库读；交易句柄上没有这些表也不影响。 */
+    @Test void wiringReadsTransactionHistoryFromPrimary() {
         var primary = datasource();
-        var trade = datasource();
-        var jdbc = new JdbcTemplate(trade);
+        var jdbc = new JdbcTemplate(primary);
         for (String table : List.of("fnb_order_batch", "fnb_channel_order_source", "fnb_channel_import_guard")) {
             jdbc.execute("CREATE TABLE " + table
                     + "(tenant_no VARCHAR(32),entity_no VARCHAR(64),store_no VARCHAR(64))");
@@ -27,8 +27,6 @@ class FoodStoreRelinkFactsPortImplTest {
                 .withUserConfiguration(FoodStoreRelinkFactsPortImpl.class)
                 .withBean("foodSqlSessionTemplate", SqlSessionTemplate.class,
                         () -> template(primary))
-                .withBean("foodTradeSqlSessionTemplate", SqlSessionTemplate.class,
-                        () -> template(trade))
                 .run(context -> {
                     var facts = context.getBean(FoodStoreRelinkFactsPortImpl.class);
                     assertTrue(facts.inspect("MAIN", "NEW_ENTITY", "S").hasHistory());

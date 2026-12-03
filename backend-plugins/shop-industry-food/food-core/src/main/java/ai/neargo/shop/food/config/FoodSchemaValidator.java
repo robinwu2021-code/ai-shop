@@ -153,16 +153,17 @@ public final class FoodSchemaValidator {
         if (separateIndustry)
             missingFoodUniqueKeys(industry, industryActual).forEach(key -> missing.add("industry:" + key));
         missing.addAll(missingLocalStockContract(source));
-        if (separateTrade) missing.addAll(missingTradeRelinkContract(trade, expected));
+        // 这三张交易旧表随 F-0 挂主库：唯一键在主库上查；交易句柄只校验宿主商品、订单事实
+        missing.addAll(missingRelinkContract(source, expected));
         Collections.sort(missing);
         return new FoodSchemaReady(true, current.getVersion().getVersion(), missing);
     }
 
-    /** Check the relink history tables on the handle that actually serves them. */
-    private static List<String> missingTradeRelinkContract(
-            DataSource trade, Map<String, Set<String>> expected) {
+    /** Check the relink history tables on the primary handle that serves them (F-0). */
+    private static List<String> missingRelinkContract(
+            DataSource source, Map<String, Set<String>> expected) {
         Set<String> tables = TRADE_RELINK_UNIQUE_KEYS.keySet();
-        Map<String, Set<String>> actual = columns(trade, tables);
+        Map<String, Set<String>> actual = columns(source, tables);
         List<String> missing = new ArrayList<>();
         for (String table : tables) {
             Set<String> fields = actual.get(table);
@@ -174,8 +175,8 @@ public final class FoodSchemaValidator {
                 if (!fields.contains(field)) missing.add(table + "." + field);
             }
         }
-        missing.addAll(missingUniqueKeys(trade, actual, TRADE_RELINK_UNIQUE_KEYS));
-        return missing.stream().map(issue -> "trade." + issue).toList();
+        missing.addAll(missingUniqueKeys(source, actual, TRADE_RELINK_UNIQUE_KEYS));
+        return missing;
     }
 
     static List<String> missingLocalStockContract(DataSource source) {

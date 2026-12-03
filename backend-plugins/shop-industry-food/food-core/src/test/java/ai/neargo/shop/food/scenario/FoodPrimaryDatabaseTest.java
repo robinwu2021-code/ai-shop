@@ -692,8 +692,9 @@ class FoodPrimaryDatabaseTest {
                 .hasMessageContaining("fnb_table_area.name");
     }
 
+    /** F-0：三张关联旧表挂主库，唯一键在主库上查；交易句柄绑别处时那边不需要也不检查 {@code fnb_*}。 */
     @Test
-    void rejectsTradeRelinkDestinationDriftEvenWhenPrimaryCopiesAreIntact() {
+    void rejectsRelinkKeyDriftOnPrimaryWhileTradeHoldsOnlyHostFacts() {
         appliedFood();
         String tradeDatabase = database + "_trade";
         var credentials = (DriverManagerDataSource) source;
@@ -703,24 +704,20 @@ class FoodPrimaryDatabaseTest {
         var adminSql = new JdbcTemplate(admin());
         adminSql.execute("CREATE DATABASE " + tradeDatabase);
         try {
-            for (String table : List.of("prd_goods", "ord_order", "fnb_order_batch", "fnb_channel_order_source",
-                    "fnb_channel_import_guard")) {
+            for (String table : List.of("prd_goods", "ord_order")) {
                 tradeSql.execute("CREATE TABLE " + table + " LIKE " + database + "." + table);
             }
-            tradeSql.execute("ALTER TABLE fnb_channel_order_source DROP COLUMN core_acceptance_snapshot");
-            tradeSql.execute("ALTER TABLE fnb_channel_import_guard DROP INDEX uk_fnb_channel_import_guard");
+            new JdbcTemplate(source).execute("ALTER TABLE fnb_channel_import_guard DROP INDEX uk_fnb_channel_import_guard");
             withIndustryDatabase(runnerWithTrade(trade))
                     .run(context -> {
                         assertThat(context).hasFailed();
                         assertThat(context.getStartupFailure())
-                                .hasStackTraceContaining("trade.fnb_channel_order_source.core_acceptance_snapshot")
-                                .hasStackTraceContaining(
-                                        "trade.fnb_channel_import_guard.unique(tenant_no,entity_no,store_no,import_no)");
+                                .hasStackTraceContaining("fnb_channel_import_guard.unique(tenant_no,entity_no,store_no,import_no)")
+                                .satisfies(failure -> assertThat(failure).hasStackTraceContaining("Food prerequisites missing"));
                     });
-            assertThat(tableExists("fnb_flyway_history")).isTrue();
             assertThat(tradeSql.queryForObject(
-                            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?",
-                            Integer.class, FoodSchemaValidator.HISTORY))
+                            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name LIKE 'fnb\\_%'",
+                            Integer.class))
                     .isZero();
         } finally {
             adminSql.execute("DROP DATABASE " + tradeDatabase);

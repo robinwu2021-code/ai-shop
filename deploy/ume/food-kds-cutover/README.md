@@ -33,7 +33,7 @@ python3 deploy/ume/food-kds-cutover/reconcile.py verify --config "$MYSQL_CNF" --
 
 ## 门店换绑检查
 
-换绑时的餐饮历史检查与三个原写入 Mapper 共用 `foodTradeSqlSessionTemplate`，仍检查取消或软删除的历史和仅有导入防重记录的情况。仅更换连接归属，等待交易侧完成以下归并后再更换 SQL 表名。
+换绑时的餐饮历史检查与三个原写入 Mapper 共用 `foodSqlSessionTemplate`（F-0 起交易旧表挂主库，2026-12-03），仍检查取消或软删除的历史和仅有导入防重记录的情况。仅更换连接归属，等待交易侧完成以下归并后再更换 SQL 表名。
 
 | 原交易表 | .61 实际目标 | 切换前要保留的事实 |
 | --- | --- | --- |

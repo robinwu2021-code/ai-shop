@@ -2,7 +2,6 @@ package ai.neargo.shop.food.config;
 
 import ai.neargo.common.data.scope.DataScopeRegistrar;
 import ai.neargo.shop.auth.ScopeDim;
-import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.mapper.DiningIdentityMappers.AuthorizationMapper;
 import ai.neargo.shop.food.mapper.DiningIdentityMappers.DeviceMapper;
 import ai.neargo.shop.food.mapper.DiningIdentityMappers.OperationMapper;
@@ -38,7 +37,7 @@ public class DiningIdentityAutoConfiguration {
             OperationMapper operations,
             GuestSessionMapper sessions,
             CheckMapper checks,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier("transactionManager") PlatformTransactionManager manager,
             ObjectMapper json) {
         return new DiningIdentityServiceImpl(
                 devices,

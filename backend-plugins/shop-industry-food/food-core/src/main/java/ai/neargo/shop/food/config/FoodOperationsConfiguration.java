@@ -60,7 +60,7 @@ public class FoodOperationsConfiguration {
             FoodMappers.SettlementItemMapper settlementItems,FoodMappers.CoreOrderBindingMapper bindings,
             FoodMappers.ReturnMapper returns,FoodMappers.KitchenTicketMapper tickets,FoodMappers.KitchenTaskMapper tasks,
             FoodMappers.KitchenEventMapper events,ObjectProvider<StoreCardQueryPort> stores,RequestIdempotencyPort idem,ObjectMapper json,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
+            @Qualifier("transactionManager") PlatformTransactionManager manager) {
         return new BusinessCloseServiceImpl(days,runs,balances,exceptions,adjustments,policies,batches,lines,
                 settlements,settlementItems,bindings,returns,tickets,tasks,events,numbers -> stores.getObject().cards(numbers),idem,json,manager);
     }
@@ -68,7 +68,7 @@ public class FoodOperationsConfiguration {
     FoodPrintDocumentAssembler foodPrintDocumentAssembler(FoodMappers.OrderBatchMapper batches,
             FoodMappers.OrderLineMapper lines,FoodMappers.CoreLineAllocationMapper allocations,
             FoodMappers.ReturnMapper returns,FoodMappers.ReturnItemMapper items,FoodMappers.CheckMapper checks,
-            KitchenTaskService kitchen,@Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
+            KitchenTaskService kitchen,@Qualifier("transactionManager") PlatformTransactionManager manager) {
         return new FoodPrintDocumentAssembler(batches,lines,allocations,returns,items,checks,kitchen,manager);
     }
     @Bean @ConditionalOnMissingBean(FoodPrintService.class)
@@ -91,7 +91,7 @@ public class FoodOperationsConfiguration {
     KitchenReturnService kitchenReturnService(FoodMappers.ReturnMapper returns,FoodMappers.ReturnItemMapper items,
             FoodMappers.OrderBatchMapper batches,FoodMappers.OrderLineMapper lines,
             FoodMappers.CoreLineAllocationMapper allocations,FoodMappers.ActionLogMapper actions,
-            KitchenTaskService kitchen,ObjectMapper json,@Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            KitchenTaskService kitchen,ObjectMapper json,@Qualifier("transactionManager") PlatformTransactionManager manager,
             FoodMappers.KitchenTicketMapper tickets,FoodMappers.OrderComponentMapper components) {
         return new KitchenReturnServiceImpl(returns,items,batches,lines,allocations,actions,kitchen,json,manager,
                 tickets,components);

@@ -58,7 +58,7 @@ public class FoodBusinessOperationsConfiguration {
     @Bean
     @ConditionalOnMissingBean(FoodBusinessOperationsMapper.class)
     FoodBusinessOperationsMapper foodBusinessOperationsMapper(
-            @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source) {
+            @Qualifier("dataSource") DataSource source) {
         return new FoodBusinessOperationsMapper(source);
     }
 
@@ -84,7 +84,7 @@ public class FoodBusinessOperationsConfiguration {
             CheckBusinessGuardService guard,
             RequestIdempotencyPort idem,
             ObjectMapper json,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
+            @Qualifier("transactionManager") PlatformTransactionManager manager) {
         return new CheckCollaborationServiceImpl(mapper, industry, guard, idem, json, manager);
     }
 
@@ -93,7 +93,7 @@ public class FoodBusinessOperationsConfiguration {
     ReservationPreorderService reservationPreorderService(
             FoodBusinessOperationsMapper mapper,
             FoodIndustryOperationsMapper industry,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier("transactionManager") PlatformTransactionManager manager,
             RequestIdempotencyPort idem,
             CheckCartService carts,
             DiningOrderService orders,
@@ -118,7 +118,7 @@ public class FoodBusinessOperationsConfiguration {
     BusinessOperationsService businessOperationsService(
             FoodBusinessOperationsMapper mapper,
             FoodIndustryOperationsMapper industry,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier("transactionManager") PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager,
             RequestIdempotencyPort idem,
             ObjectMapper json,
@@ -159,7 +159,7 @@ public class FoodBusinessOperationsConfiguration {
     @ConditionalOnMissingBean(QueueNotificationService.class)
     QueueNotificationServiceImpl queueNotificationService(
             FoodBusinessOperationsMapper mapper,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier("transactionManager") PlatformTransactionManager manager,
             ObjectProvider<QueueNotificationPort> provider) {
         return new QueueNotificationServiceImpl(
                 mapper, manager, provider::getIfAvailable, Clock.systemUTC());
@@ -174,7 +174,7 @@ public class FoodBusinessOperationsConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(ServiceFormMapper.class)
-    ServiceFormMapper serviceFormMapper(@Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source) {
+    ServiceFormMapper serviceFormMapper(@Qualifier("dataSource") DataSource source) {
         return new ServiceFormMapper(source);
     }
 
@@ -184,7 +184,7 @@ public class FoodBusinessOperationsConfiguration {
             ServiceFormMapper mapper,
             FoodBusinessOperationsMapper operations,
             FoodIndustryOperationsMapper industry,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier("transactionManager") PlatformTransactionManager manager,
             ServiceSlotService slots,
             ServiceSlotLifecycle capacity,
             ObjectProvider<ReservationService> reservations,

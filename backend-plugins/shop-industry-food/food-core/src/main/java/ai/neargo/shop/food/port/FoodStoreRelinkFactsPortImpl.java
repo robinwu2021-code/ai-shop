@@ -20,7 +20,7 @@ public final class FoodStoreRelinkFactsPortImpl implements StoreRelinkIndustryFa
     @Override public java.util.Set<String> businessTypes() { return java.util.Set.of(); }
     public FoodStoreRelinkFactsPortImpl(JdbcTemplate jdbc) { this.jdbc=jdbc; }
     @org.springframework.beans.factory.annotation.Autowired
-    public FoodStoreRelinkFactsPortImpl(@org.springframework.beans.factory.annotation.Qualifier("foodTradeSqlSessionTemplate")
+    public FoodStoreRelinkFactsPortImpl(@org.springframework.beans.factory.annotation.Qualifier("foodSqlSessionTemplate")
             org.mybatis.spring.SqlSessionTemplate template) {
         this(new JdbcTemplate(template.getSqlSessionFactory().getConfiguration().getEnvironment().getDataSource()));
     }
