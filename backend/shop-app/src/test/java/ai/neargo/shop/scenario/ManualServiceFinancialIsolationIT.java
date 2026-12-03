@@ -125,6 +125,7 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
     @Autowired ObjectMapper json;
     @Autowired AfterSaleService terminalOwner;
     @Autowired RefundExecutionMapper refundSources;
+    @Autowired ai.neargo.shop.trade.order.refund.service.CanonicalRefundExecutionJournal refundJournal;
 
     @Autowired
     @Qualifier("transactionManager")
@@ -354,9 +355,7 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
         // cannot assign that user to the actual GUEST original, whose buyer remains NULL.
         String afterSale = importAfterSale(order, "counter-as-" + kind + '-' + sku);
         String execution = importCashExecution(order, afterSale, "counter-ex-" + kind + '-' + sku);
-        jdbc.update(
-                "UPDATE ord_refund_execution SET closure_version=2 WHERE execution_no=?",
-                execution);
+        refundRows().set(execution, "closure_version", 2);
         importStockObligation(order, afterSale);
         actualTerminalOrigin(refunds, RefundPreparationServiceImpl.class);
         actualTerminalOrigin(refundResults, RefundResultServiceImpl.class);
@@ -451,10 +450,7 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
                                         false,
                                         testClock.at.toEpochMilli())));
         // A contradictory successful imported execution still cannot authorize stock recovery.
-        jdbc.update(
-                "UPDATE ord_refund_execution SET status='SUCCEEDED',phase='CASH',resource_status='PENDING'"
-                        + ",error_code=NULL,resource_error_code=NULL WHERE execution_no=?",
-                execution);
+        refundRows().set(execution, succeededPendingResources());
         cashSourceConflict(execution, () -> cashRecovery.recover(execution));
         cashSourceConflict(execution, () -> cashResources.recover(execution));
         for (Runnable attack :
@@ -532,10 +528,7 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
                 .containsEntry("authority_proof", null)
                 .containsEntry("error_code", "REFUND_EXECUTION_CONFLICT");
         assertThat(
-                        jdbc.queryForMap(
-                                "SELECT resource_status,error_code FROM ord_refund_execution"
-                                        + " WHERE execution_no=?",
-                                execution))
+                        refundRows().row(execution))
                 .containsEntry("resource_status", "PENDING")
                 .containsEntry("error_code", "REFUND_EXECUTION_CONFLICT");
         assertThat(
@@ -672,16 +665,16 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
         assertThatThrownBy(() -> refunds.prepare(afterSale, new OrderActor(entity, store, actor)))
                 .isInstanceOf(BizException.class);
         // Imported contradictory execution rows must be fenced before replay, ledger or closure.
-        String execution = "manual-ex-" + sku;
-        jdbc.update(
-                "INSERT INTO ord_refund_execution(execution_no,after_sale_no,sub_order_no,order_no,"
-                        + "amount_minor,currency,plan_json,stock_needs_json,status,phase,next_attempt_at,"
-                        + "resource_status,closure_version,closure_status,created_at,updated_at) VALUES"
-                        + " (?,?,?,?,101,'CNY','{}','[]','SUCCEEDED','CASH',0,'DONE',2,'PENDING',NOW(),NOW())",
-                execution,
-                afterSale,
-                o.subOrderNo(),
-                o.orderNo());
+        String execution = "RF-" + afterSale;
+        var contradictory = importedExecution(afterSale, o.subOrderNo(), o.orderNo(), 101L, "{}", "[]");
+        contradictory.setStatus("SUCCEEDED");
+        contradictory.setPhase("CASH");
+        contradictory.setPaymentNo("imported-" + sku);
+        contradictory.setSucceededAt(testClock.at.toEpochMilli());
+        contradictory.setResourceStatus("DONE");
+        contradictory.setClosureVersion(2);
+        contradictory.setClosureStatus("PENDING");
+        refundJournal.insert(contradictory);
         assertThatThrownBy(
                         () ->
                                 refundResults.apply(
@@ -961,14 +954,12 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
         var commandBefore = cashCommand(no);
         forbidRefundEffects();
         cashSourceConflict(no, () -> cashRecovery.recover(no));
-        jdbc.update(
-                "UPDATE ord_refund_execution SET phase='REVERSAL',next_attempt_at=0,"
-                        + "error_code=NULL,resource_error_code=NULL WHERE execution_no=?",
-                no);
+        var reversal = nulls("error_code", "resource_error_code");
+        reversal.put("phase", "REVERSAL");
+        reversal.put("next_attempt_at", 0L);
+        refundRows().set(no, reversal);
         cashSourceConflict(no, () -> cashRecovery.dispatch(no));
-        jdbc.update(
-                "UPDATE ord_refund_execution SET error_code=NULL,resource_error_code=NULL WHERE execution_no=?",
-                no);
+        refundRows().set(no, nulls("error_code", "resource_error_code"));
         cashSourceConflict(
                 no,
                 () ->
@@ -980,28 +971,17 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
                                         null,
                                         false,
                                         testClock.at.toEpochMilli())));
-        jdbc.update(
-                "UPDATE ord_refund_execution SET status='SUCCEEDED',phase='CASH',resource_status='PENDING'"
-                        + ",error_code=NULL,resource_error_code=NULL WHERE execution_no=?",
-                no);
+        refundRows().set(no, succeededPendingResources());
         cashSourceConflict(no, () -> cashRecovery.recover(no));
-        jdbc.update(
-                "UPDATE ord_refund_execution SET error_code=NULL,resource_error_code=NULL WHERE execution_no=?",
-                no);
+        refundRows().set(no, nulls("error_code", "resource_error_code"));
         cashSourceConflict(no, () -> cashResources.recover(no));
         assertThat(originalStock(order)).isEqualTo(ownerBefore);
         assertThat(cashCommand(no)).isEqualTo(commandBefore);
         assertThat(
-                        jdbc.queryForObject(
-                                "SELECT resource_status FROM ord_refund_execution WHERE execution_no=?",
-                                String.class,
-                                no))
+                        refundRows().text(no, "resource_status"))
                 .isEqualTo("PENDING");
         assertThat(
-                        jdbc.queryForObject(
-                                "SELECT error_code FROM ord_refund_execution WHERE execution_no=?",
-                                String.class,
-                                no))
+                        refundRows().text(no, "error_code"))
                 .isEqualTo("REFUND_EXECUTION_CONFLICT");
         verify(payBoundary, never()).queryRefundExecution(any(RefundRequest.class));
         verify(payBoundary, never()).prepareRefundReversal(any(), anyBoolean());
@@ -1096,9 +1076,7 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
                 .requestRefund(any());
         cashRecovery.recover(no);
         assertThat(queries).hasValue(1);
-        jdbc.update(
-                "UPDATE ord_refund_execution SET phase='REVERSAL',next_attempt_at=0 WHERE execution_no=?",
-                no);
+        refundRows().set(no, Map.of("phase", "REVERSAL", "next_attempt_at", 0L));
         cashRecovery.dispatch(no);
         verify(payBoundary).prepareRefundReversal(any(), anyBoolean());
         verify(payBoundary).requestRefund(any());
@@ -1122,16 +1100,13 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
                         })
                 .when(resourceStock)
                 .releaseAllocated(anyString(), anyString());
-        jdbc.update(
-                "UPDATE ord_refund_execution SET status='SUCCEEDED',resource_status='PENDING',phase='CASH'"
-                        + " WHERE execution_no=?",
-                no);
+        var succeeded = new java.util.HashMap<String, Object>(Map.of("status", "SUCCEEDED",
+                "resource_status", "PENDING", "phase", "CASH", "payment_no", "imported-" + sku,
+                "succeeded_at", testClock.at.toEpochMilli()));
+        refundRows().set(no, succeeded);
         cashResources.recover(no);
         assertThat(
-                        jdbc.queryForObject(
-                                "SELECT resource_status FROM ord_refund_execution WHERE execution_no=?",
-                                String.class,
-                                no))
+                        refundRows().text(no, "resource_status"))
                 .isEqualTo("DONE");
         var released = originalStock(order);
         importStockObligation(order, afterSale);
@@ -1372,7 +1347,7 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
                     if (executionNo != null) {
                         lockProbe(
                                 connection,
-                                "SELECT id FROM ord_refund_execution WHERE execution_no=? FOR UPDATE NOWAIT",
+                                "SELECT id FROM ord_refund_obligation WHERE kind='CASH' AND execution_no=? FOR UPDATE NOWAIT",
                                 executionNo);
                     }
                     if (afterSaleNo != null) {
@@ -1449,19 +1424,18 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
                 new RefundPlan(
                         order.subOrderNo(), List.of(new RefundLine(item, qty, qty * 101L)), 0);
         String needs = json.writeValueAsString(List.of(new StockPort.SkuQty(sku, qty, store)));
-        jdbc.update(
-                "INSERT INTO ord_refund_execution(execution_no,after_sale_no,sub_order_no,order_no,"
-                        + "amount_minor,currency,plan_json,stock_needs_json,stock_authority,restore_stock,status,phase,"
-                        + "next_attempt_at,resource_status,closure_version,created_at,updated_at)"
-                        + " VALUES (?,?,?,?,?,'CNY',?,?,'PLATFORM',1,'PROCESSING','CASH',0,'PENDING',1,NOW(),NOW())",
-                no,
-                afterSale,
-                order.subOrderNo(),
-                order.orderNo(),
-                plan.totalMinor(),
-                json.writeValueAsString(plan),
-                needs);
-        return no;
+        // 旧库数据不迁移（TDD-交易域旧库配置清理 C2）：「导入的」执行也只能以设计表的样子存在，
+        // 执行号固定为 RF-<售后单号>，原付款号用一个查无此单的占位，照样必须被来源核对挡住。
+        var row = importedExecution(afterSale, order.subOrderNo(), order.orderNo(), plan.totalMinor(),
+                json.writeValueAsString(plan), needs);
+        row.setStockAuthority("PLATFORM");
+        row.setRestoreStock(true);
+        row.setStatus("PROCESSING");
+        row.setPhase("CASH");
+        row.setResourceStatus("PENDING");
+        row.setClosureVersion(1);
+        refundJournal.insert(row);
+        return row.getExecutionNo();
     }
 
     private void importStockObligation(CheckoutPort.CheckoutResult order, String afterSale)
@@ -1510,10 +1484,13 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
     }
 
     private Map<String, Object> cashCommand(String no) {
-        return jdbc.queryForMap(
-                "SELECT execution_no,after_sale_no,order_no,sub_order_no,amount_minor,currency,"
-                        + "plan_json,stock_needs_json,stock_authority FROM ord_refund_execution WHERE execution_no=?",
-                no);
+        var row = refundRows().row(no);
+        var command = new java.util.HashMap<String, Object>();
+        for (String key : List.of("execution_no", "after_sale_no", "order_no", "sub_order_no", "amount_minor",
+                "currency", "plan_json", "stock_needs_json", "stock_authority")) {
+            command.put(key, row.get(key));
+        }
+        return command;
     }
 
     private Map<String, Object> originalStock(CheckoutPort.CheckoutResult order) {
@@ -1539,10 +1516,7 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
     private void cashSourceConflict(String executionNo, Runnable action) {
         sourceConflict(action);
         assertThat(
-                        jdbc.queryForObject(
-                                "SELECT error_code FROM ord_refund_execution WHERE execution_no=?",
-                                String.class,
-                                executionNo))
+                        refundRows().text(executionNo, "error_code"))
                 .isEqualTo("REFUND_EXECUTION_CONFLICT");
     }
 
@@ -1561,5 +1535,44 @@ class ManualServiceFinancialIsolationIT extends CheckoutFlowFixture {
                         + " source_revision,source_observation_hash,manual_observation_revision,manual_observation_hash"
                         + " FROM ord_checkout_operation WHERE operation_no=?",
                 order.operation().operationNo());
+    }
+
+    private ai.neargo.shop.support.RefundExecutions refundRows() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
+    }
+
+    private static Map<String, Object> nulls(String... columns) {
+        var change = new java.util.HashMap<String, Object>();
+        for (String column : columns) {
+            change.put(column, null);
+        }
+        return change;
+    }
+
+    private Map<String, Object> succeededPendingResources() {
+        var change = nulls("error_code", "resource_error_code");
+        change.put("status", "SUCCEEDED");
+        change.put("phase", "CASH");
+        change.put("resource_status", "PENDING");
+        change.put("payment_no", "imported-" + sku);
+        change.put("succeeded_at", testClock.at.toEpochMilli());
+        return change;
+    }
+
+    private ai.neargo.shop.trade.order.entity.OrdRefundExecution importedExecution(
+            String afterSale, String subOrderNo, String orderNo, long amount, String plan, String needs) {
+        var row = new ai.neargo.shop.trade.order.entity.OrdRefundExecution();
+        row.setExecutionNo("RF-" + afterSale);
+        row.setAfterSaleNo(afterSale);
+        row.setSubOrderNo(subOrderNo);
+        row.setOrderNo(orderNo);
+        row.setTenantNo("MAIN");
+        row.setOriginPaymentNo("imported-origin-" + afterSale);
+        row.setAmountMinor(amount);
+        row.setCurrency("CNY");
+        row.setPlanJson(plan);
+        row.setStockNeedsJson(needs);
+        row.setNextAttemptAt(0L);
+        return row;
     }
 }

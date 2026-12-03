@@ -91,7 +91,10 @@ class RefundShippedResourceFlowTest {
                 Long.class, p.subNo());
         assertThat(jdbc.queryForObject("select amount_minor from stl_payment where after_sale_no=?"
                 + " and direction='REFUND' and status='SUCCESS'", Long.class, no)).isEqualTo(paid);
-        assertThat(jdbc.queryForObject("select resource_status from ord_refund_execution where after_sale_no=?",
-                String.class, no)).isEqualTo("DONE");
+        assertThat(executions().text(no, "resource_status")).isEqualTo("DONE");
+    }
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
     }
 }

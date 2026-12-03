@@ -164,7 +164,7 @@ class AfterSaleRefundExecutionTest {
             verify(stock,never()).restore(eq(f.as()),anyList());
         }
         if(lifecycleReturn) {
-            assertThat(jdbc.queryForObject("SELECT state FROM ord_refund_obligation WHERE execution_no=? AND kind='STOCK'",String.class,"PRF-"+f.as())).isEqualTo("NOT_REQUIRED");
+            assertThat(jdbc.queryForObject("SELECT state FROM ord_refund_obligation WHERE execution_no=? AND kind='STOCK'",String.class,"PRF-"+f.as())).isEqualTo("SKIPPED");
             verify(stock,never()).restoreOriginal(eq("PRF-"+f.as()),anyString(),anyList());
             verify(stock,never()).restore(eq(f.as()),anyList());
             verify(stock,never()).releaseAllocated(anyString(),anyString());
@@ -448,7 +448,7 @@ class AfterSaleRefundExecutionTest {
     }
 
     private Fixture fixture() {
-        String sub="S"+UUID.randomUUID().toString().replace("-", "");
+        String sub="S"+UUID.randomUUID().toString().replace("-", "").substring(0, 31);
         jdbc.update("INSERT INTO ord_sub_order(sub_order_no,order_no,user_no,entity_no,store_no,status,fulfillment,"
                 + "pay_amount,goods_amount,freight_amount,created_at,updated_at)"
                 + " VALUES(?,?,'USER','M0001','ST-M0001','FULFILLING','STORE_PICKUP',110,100,10,NOW(),NOW())",sub,sub);
@@ -482,7 +482,7 @@ class AfterSaleRefundExecutionTest {
                 "B:"+f.sub(),"R:"+f.sub(),f.sub(),f.sub(),"ST-M0001");
     }
     private String afterSale(String sub,long amount) {
-        String as="A"+UUID.randomUUID().toString().replace("-", "");
+        String as="A"+UUID.randomUUID().toString().replace("-", "").substring(0, 31);
         jdbc.update("INSERT INTO ord_after_sale(after_sale_no,sub_order_no,order_no,user_no,entity_no,type,status,"
                 + "refund_minor,approved_minor,reason,created_at,updated_at)"
                 + " VALUES(?,?,?,'USER','M0001','REFUND_ONLY','APPLIED',?,?,'OTHER',NOW(),NOW())",as,sub,sub,amount,amount);

@@ -101,16 +101,13 @@ class BasicPartialRefundSettlementFlowTest {
         new CashReceiptFixture(context).confirmRefund(afterSale);
         assertThat(jdbc.queryForObject("select open_after_sale_no from ord_sub_order where sub_order_no=?",
                 String.class, sub)).isNull();
-        String firstPlan = jdbc.queryForObject("select plan_json from ord_refund_execution where execution_no=?",
-                String.class, no);
+        String firstPlan = executions().text(afterSale, "plan_json");
         String second = secondPartialSource(sub, afterSale, oneItem);
         String secondExecution = "RF-" + second;
         assertThat(secondExecution).isNotEqualTo(no);
         refunds.recover(secondExecution);
-        assertThat(jdbc.queryForObject("select after_sale_no from ord_refund_execution where execution_no=?",
-                String.class, no)).isEqualTo(afterSale);
-        assertThat(jdbc.queryForObject("select plan_json from ord_refund_execution where execution_no=?",
-                String.class, no)).isEqualTo(firstPlan);
+        assertThat(executions().text(afterSale, "after_sale_no")).isEqualTo(afterSale);
+        assertThat(executions().text(afterSale, "plan_json")).isEqualTo(firstPlan);
         Map<String, Object> next = journal(second);
         assertThat(next).as("第二笔部分退也落了结算流水").isNotNull();
         assertThat(flag(next.get("final_refund"))).isFalse();
@@ -129,28 +126,24 @@ class BasicPartialRefundSettlementFlowTest {
         String sub = buy(token, 3, "partial-settle-replay");
         String afterSale = heldFullRefund(sub, token);
         String no = "RF-" + afterSale;
-        jdbc.update("update ord_refund_execution set status='PROCESSING',error_code=null,next_attempt_at=0"
-                + " where execution_no=?", no);
+        executions().set(afterSale, processing());
         settled(sub, true, null);
         refunds.recover(no);
         assertThat(phase(no)).isEqualTo("CASH");
         assertThat(flag(journal(afterSale).get("pre_split"))).isFalse();
 
         // 崩在 cashReady 之前：回退与流水已提交，执行单仍在回退阶段
-        jdbc.update("update ord_refund_execution set phase='REVERSAL',status='PROCESSING',error_code=null,"
-                + "next_attempt_at=0 where execution_no=?", no);
+        executions().set(afterSale, reversal());
         refunds.recover(no);
         assertThat(phase(no)).as("已提交的分账后回退就是确认，继续退现金").isEqualTo("CASH");
         assertThat(jdbc.queryForObject("select count(*) from stl_split_log where sub_order_no=?"
                 + " and split_action='REVERSE'", Integer.class, sub)).as("不重复发回退").isOne();
 
         jdbc.update("update stl_bill_refund set goods_minor=goods_minor-1 where after_sale_no=?", afterSale);
-        jdbc.update("update ord_refund_execution set phase='REVERSAL',status='PROCESSING',error_code=null,"
-                + "next_attempt_at=0 where execution_no=?", no);
+        executions().set(afterSale, reversal());
         refunds.recover(no);
         assertThat(phase(no)).as("流水与方案对不上，不放行").isEqualTo("REVERSAL");
-        assertThat(jdbc.queryForObject("select error_code from ord_refund_execution where execution_no=?",
-                String.class, no)).isEqualTo("REVERSE_UNCONFIRMED");
+        assertThat(executions().text(afterSale, "error_code")).isEqualTo("REVERSE_UNCONFIRMED");
     }
 
     /** 整单退款先在结算侧暂挂：分账进行中回退不成，执行单停在回退阶段，没有任何结算流水。 */
@@ -182,18 +175,18 @@ class BasicPartialRefundSettlementFlowTest {
         afterSales.approve(col(sub,"entity_no"),second,"second partial",null,null);
         assertThat(phase("RF-"+second)).isEqualTo("REVERSAL");
         jdbc.update("update stl_bill set status=? where sub_order_no=?",billStatus,sub);
-        jdbc.update("update ord_refund_execution set status='PROCESSING',error_code=null,next_attempt_at=0"
-                + " where execution_no=?","RF-"+second);
+        executions().set(second, processing());
         return second;
     }
 
     private void reviseToOneItem(String no, long amount) throws Exception {
-        RefundPlan full = json.readValue(jdbc.queryForObject("select plan_json from ord_refund_execution"
-                + " where execution_no=?", String.class, no), RefundPlan.class);
+        RefundPlan full = json.readValue(executions().text(no.substring(3), "plan_json"), RefundPlan.class);
         RefundLine line = full.lines().getFirst();
         RefundPlan one = new RefundPlan(full.subOrderNo(), List.of(new RefundLine(line.itemId(), 1, amount)), 0);
-        jdbc.update("update ord_refund_execution set plan_json=?,amount_minor=?,status='PROCESSING',"
-                + "error_code=null,next_attempt_at=0 where execution_no=?", json.writeValueAsString(one), amount, no);
+        var change = processing();
+        change.put("plan_json", json.writeValueAsString(one));
+        change.put("amount_minor", amount);
+        executions().set(no.substring(3), change);
     }
 
     private void settled(String sub, boolean splitDone, String originalStatus) {
@@ -222,8 +215,7 @@ class BasicPartialRefundSettlementFlowTest {
     }
 
     private String phase(String executionNo) {
-        return jdbc.queryForObject("select phase from ord_refund_execution where execution_no=?", String.class,
-                executionNo);
+        return executions().text(executionNo.substring(3), "phase");
     }
 
     private String col(String sub, String column) {
@@ -252,5 +244,23 @@ class BasicPartialRefundSettlementFlowTest {
                 String.class, payNo);
         merchantOrders.prepare(col(sub, "entity_no"), col(sub, "store_no"), sub);
         return sub;
+    }
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
+    }
+
+    private static Map<String, Object> processing() {
+        Map<String, Object> change = new java.util.HashMap<>();
+        change.put("status", "PROCESSING");
+        change.put("error_code", null);
+        change.put("next_attempt_at", 0L);
+        return change;
+    }
+
+    private static Map<String, Object> reversal() {
+        var change = processing();
+        change.put("phase", "REVERSAL");
+        return change;
     }
 }

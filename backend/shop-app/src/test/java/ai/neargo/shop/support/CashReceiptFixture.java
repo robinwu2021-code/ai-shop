@@ -51,8 +51,7 @@ public final class CashReceiptFixture {
     }
 
     public void confirmRefund(String afterSale) {
-        String execution = jdbc.queryForObject("select execution_no from ord_refund_execution where after_sale_no=?",
-                String.class, afterSale);
+        String execution = executions().text(afterSale, "execution_no");
         String out = jdbc.queryForObject("select out_trade_no from stl_payment where refund_execution_no=?",
                 String.class, execution);
         assertThat(gateway.queryRefund(out).paid()).isTrue();
@@ -61,5 +60,9 @@ public final class CashReceiptFixture {
                 String.class, out)).isEqualTo("SUCCESS");
         assertThat(jdbc.queryForObject("select status from ord_after_sale where after_sale_no=?",
                 String.class, afterSale)).isEqualTo("REFUNDED");
+    }
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
     }
 }

@@ -107,8 +107,7 @@ class RefundMultiStoreFlowTest {
             }
             assertThat(status(pair.first().subNo())).isEqualTo("REFUNDED");
             assertThat(status(pair.second().subNo())).isEqualTo("WAIT_FULFILL");
-            Map<String, Object> execution = jdbc.queryForMap("select status,resource_status,resource_error_code,"
-                    + "restore_stock,stock_authority from ord_refund_execution where after_sale_no=?", no);
+            Map<String, Object> execution = new ai.neargo.shop.support.RefundExecutions(jdbc).row(no);
             assertThat(execution.get("resource_status")).as(execution.toString()).isEqualTo("DONE");
             assertThat(jdbc.queryForObject("select sum(qty) from prd_stock_restore where purpose_no=?",
                     Long.class, "RF-" + no)).isEqualTo(2L);

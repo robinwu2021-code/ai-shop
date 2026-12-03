@@ -43,8 +43,7 @@ class BasicReturnRefundFlowTest {
                     "{\"appeal\":\"merchant has not received the return\"}").path("code").asInt()).isZero();
             var decision = afterSales.arbitrate(no, true, "MERCHANT", "return goods must arrive first", "OPS");
             assertThat(decision.status()).isEqualTo("RETURNING");
-            assertThat(jdbc.queryForObject("select count(*) from ord_refund_execution where after_sale_no=?",
-                    Integer.class, no)).isZero();
+            assertThat(executions().count(no)).isZero();
             assertThat(jdbc.queryForObject("select count(*) from stl_payment where after_sale_no=?",
                     Integer.class, no)).isZero();
             afterSales.confirmReturn(f.merchant(p), no, false);
@@ -72,5 +71,9 @@ class BasicReturnRefundFlowTest {
             assertThat(progress.path("status").asString()).isEqualTo("FAILED");
             assertThat(progress.path("errorCode").asString()).isEqualTo("ORIGIN_PAYMENT_MISMATCH");
         }
+    }
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
     }
 }

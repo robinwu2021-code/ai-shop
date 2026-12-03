@@ -48,7 +48,7 @@ class SourceRefundMissingPreparationRecoveryFlowTest {
             assertThat(attempts.get()).isEqualTo(1);
             verify(preparation).prepare(eq(no), argThat(actor -> merchantNo.equals(actor.operatorNo())));
             assertThat(jdbc.queryForObject("select status from ord_after_sale where after_sale_no=?",String.class,no)).isEqualTo("REFUNDING");
-            assertThat(jdbc.queryForObject("select count(*) from ord_refund_execution where after_sale_no=?",Long.class,no)).isZero();
+            assertThat((long) executions().count(no)).isZero();
             jdbc.update("update ord_after_sale set updated_at=? where after_sale_no=?",LocalDateTime.now().minusHours(1),no);
             assertThat(afterSales.stuckRefundNos(System.currentTimeMillis()-30*60_000L,200)).contains(no);
             afterSales.resumeRefund(no,"SYSTEM");
@@ -58,5 +58,9 @@ class SourceRefundMissingPreparationRecoveryFlowTest {
             ordered.verify(preparation).prepare(eq(no), argThat(actor -> "SYSTEM".equals(actor.operatorNo())));
             ordered.verifyNoMoreInteractions();
         }
+    }
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
     }
 }

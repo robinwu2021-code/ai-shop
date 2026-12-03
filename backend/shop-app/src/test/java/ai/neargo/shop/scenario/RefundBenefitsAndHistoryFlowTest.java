@@ -56,8 +56,7 @@ class RefundBenefitsAndHistoryFlowTest {
             f.confirmCash(no);
             refunds.recover("RF-" + no);
             assertThat(couponStatus(held)).isEqualTo(enabled ? "UNUSED" : "USED");
-            assertThat(jdbc.queryForObject("select status from ord_refund_execution where after_sale_no=?",
-                    String.class, no)).isEqualTo("SUCCEEDED");
+            assertThat(executions().text(no, "status")).isEqualTo("SUCCEEDED");
         } finally {
             config.saveFeatureFlag(original.key(), original.enabled(), original.rolloutPercent(), "TEST");
             coupons.setStatus("M0001", coupon, "ENDED");
@@ -125,5 +124,9 @@ class RefundBenefitsAndHistoryFlowTest {
 
     private String couponStatus(String held) {
         return jdbc.queryForObject("select status from pmt_user_coupon where user_coupon_no=?", String.class, held);
+    }
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
     }
 }

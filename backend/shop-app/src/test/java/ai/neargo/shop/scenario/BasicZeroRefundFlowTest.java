@@ -73,8 +73,7 @@ class BasicZeroRefundFlowTest {
                     String.class, no)).isEqualTo("REFUNDED");
             assertThat(jdbc.queryForObject("select sum(qty) from prd_stock_restore where purpose_no=?",
                     Long.class, "RF-" + no)).isEqualTo(1L);
-            assertThat(jdbc.queryForObject("select resource_status from ord_refund_execution where after_sale_no=?",
-                    String.class, no)).isEqualTo("DONE");
+            assertThat(executions().text(no, "resource_status")).isEqualTo("DONE");
             verify(gateway, never()).refund(any(), anyLong(), anyString(), anyString());
         } finally {
             jdbc.update("update prd_sku set price=? where sku_no='SK0003'", old);
@@ -90,4 +89,8 @@ class BasicZeroRefundFlowTest {
                 String.class, orderNo)).isEqualTo(providerTradeNo).isNotEqualTo(outTradeNo);
     }
 
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
+    }
 }

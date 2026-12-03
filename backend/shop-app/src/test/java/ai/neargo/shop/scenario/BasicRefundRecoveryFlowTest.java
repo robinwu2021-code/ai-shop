@@ -71,8 +71,7 @@ class BasicRefundRecoveryFlowTest {
         assertNotRefunded(p, afterSale);
         assertThat(jdbc.queryForObject("select status from stl_payment where after_sale_no=?",
                 String.class, afterSale)).isEqualTo("PENDING");
-        assertThat(jdbc.queryForObject("select status from ord_refund_execution where after_sale_no=?",
-                String.class, afterSale)).isEqualTo("PROCESSING");
+        assertThat(executions().text(afterSale, "status")).isEqualTo("PROCESSING");
         assertThat(jdbc.queryForObject("select status from ord_after_sale where after_sale_no=?",
                 String.class, afterSale)).isEqualTo("REFUNDING");
         assertThat(afterSales.refundedNosForRecovery(List.of(afterSale))).isEmpty();
@@ -87,15 +86,13 @@ class BasicRefundRecoveryFlowTest {
         jdbc.update("update stl_bill set status='SPLITTING' where sub_order_no=?", p.subNo());
         String afterSale = apply(p);
         approve(p, afterSale);
-        assertThat(jdbc.queryForObject("select status from ord_refund_execution where after_sale_no=?",
-                String.class, afterSale)).isEqualTo("PROCESSING");
+        assertThat(executions().text(afterSale, "status")).isEqualTo("PROCESSING");
         assertThat(jdbc.queryForObject("select count(*) from stl_payment where after_sale_no=?",
                 Long.class, afterSale)).isZero();
         jdbc.update("update stl_bill set status='PENDING' where sub_order_no=?", p.subNo());
-        jdbc.update("update ord_refund_execution set status=?,next_attempt_at=0 where after_sale_no=?", storedStatus, afterSale);
+        executions().set(afterSale, java.util.Map.of("status", storedStatus, "next_attempt_at", 0L));
         assertThat(refunds.recoverDue(System.currentTimeMillis(), 200)).isGreaterThanOrEqualTo(1);
-        assertThat(jdbc.queryForObject("select phase from ord_refund_execution where after_sale_no=?",
-                String.class, afterSale)).isEqualTo("CASH");
+        assertThat(executions().text(afterSale, "phase")).isEqualTo("CASH");
         refunds.recover("RF-" + afterSale);
         assertThat(jdbc.queryForObject("select count(*) from stl_payment where after_sale_no=?",
                 Long.class, afterSale)).isEqualTo(1L);
@@ -221,4 +218,8 @@ class BasicRefundRecoveryFlowTest {
     }
 
     private record Purchase(String token, String payNo, String subNo) { }
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
+    }
 }

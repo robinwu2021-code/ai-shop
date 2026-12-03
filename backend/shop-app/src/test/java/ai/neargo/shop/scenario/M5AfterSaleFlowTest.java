@@ -401,8 +401,7 @@ class M5AfterSaleFlowTest {
         mvc().perform(post("/biz/after-sale/" + asNo + "/approve").header("Authorization", "Bearer " + biz))
                 .andExpect(jsonPath("$.code").value(0));
 
-        assertThat(jdbc.queryForObject("select error_code from ord_refund_execution where after_sale_no=?",
-                String.class, asNo)).isEqualTo("REVERSE_UNCONFIRMED");
+        assertThat(executions().text(asNo, "error_code")).isEqualTo("REVERSE_UNCONFIRMED");
         assertThat(jdbc.queryForObject("select count(*) from stl_payment where after_sale_no=?"
                 + " and direction='REFUND'", Integer.class, asNo)).isZero();
         // 实际已分账但无已确认回退能力：保留原执行异常，不能伪造成功。
@@ -437,8 +436,7 @@ class M5AfterSaleFlowTest {
         assertThat(data.get("status").asString())
                 .as("未备货应已进入支付退款执行，不应停在待商家审核")
                 .isIn("REFUNDING", "REFUNDED");
-        assertThat(jdbc.queryForObject("select count(*) from ord_refund_execution where after_sale_no=?",
-                Integer.class, asNo)).isEqualTo(1);
+        assertThat(executions().count(asNo)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from sys_outbox where aggregate_id=? and event_type='AFTER_SALE_APPLIED'",
                 Integer.class, asNo)).as("无需商家审核的申请不应发送待处理提醒").isZero();
     }
@@ -451,8 +449,7 @@ class M5AfterSaleFlowTest {
         String asNo = applyAfterSale(o, "REFUND_ONLY", "买错了");
         JsonNode data = json.readTree(detail(o.userToken, asNo)).get("data");
         assertThat(data.get("status").asString()).isEqualTo("APPLIED");
-        assertThat(jdbc.queryForObject("select count(*) from ord_refund_execution where after_sale_no=?",
-                Integer.class, asNo)).isZero();
+        assertThat(executions().count(asNo)).isZero();
     }
 
     @Test
@@ -1229,4 +1226,8 @@ class M5AfterSaleFlowTest {
     @Autowired
     private ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper merchantStaffMapper;
 
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
+    }
 }

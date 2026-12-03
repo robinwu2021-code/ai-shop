@@ -31,15 +31,19 @@ class BasicRefundClosureBoundaryFlowTest {
             f.prepare(p);
             String as=f.apply(p,"REFUND_ONLY");
             f.approve(p,as);
-            var plan=json.readValue(jdbc.queryForObject("select plan_json from ord_refund_execution where after_sale_no=?",String.class,as),RefundPlan.class);
+            var plan=json.readValue(executions().text(as, "plan_json"),RefundPlan.class);
             var line=plan.lines().getFirst();
             var partial=new RefundPlan(plan.subOrderNo(),List.of(new RefundLine(line.itemId(),0,line.amountMinor()/2)),0);
-            jdbc.update("update ord_refund_execution set plan_json=? where after_sale_no=?",json.writeValueAsString(partial),as);
+            executions().set(as,"plan_json",json.writeValueAsString(partial));
             String payment=jdbc.queryForObject("select payment_no from stl_payment where after_sale_no=? and direction='REFUND'",String.class,as);
             assertThatThrownBy(() -> results.apply(new RefundDispatchResult("RF-"+as,payment,DispatchStatus.SUCCEEDED,null,false,System.currentTimeMillis())))
                     .isInstanceOf(ai.neargo.shop.common.BizException.class);
             assertThat(jdbc.queryForObject("select status from ord_after_sale where after_sale_no=?",String.class,as)).isEqualTo("REFUNDING");
             assertThat(jdbc.queryForObject("select refunded_minor from ord_sub_order where sub_order_no=?",Long.class,p.subNo())).isZero();
         }
+    }
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
     }
 }

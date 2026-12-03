@@ -40,14 +40,14 @@ class RefundResourceRecoveryFlowTest {
             var purchase = fixture.purchase("13207071701");
             String no = fixture.apply(purchase, "REFUND_ONLY");
             fixture.approve(purchase, no);
-            jdbc.update("update ord_refund_execution set stock_authority='INVENTORY' where after_sale_no=?", no);
+            executions().set(no, "stock_authority", "INVENTORY");
             fixture.confirmCash(no);
             assertThat(value("status", no)).isEqualTo("SUCCEEDED");
             assertThat(value("resource_status", no)).isEqualTo("PENDING");
             assertThat(value("resource_error_code", no)).isEqualTo("STOCK_SOURCE_AUTHORITY_MISMATCH");
             assertThat(jdbc.queryForObject("select status from ord_after_sale where after_sale_no=?",
                     String.class, no)).isEqualTo("REFUNDED");
-            jdbc.update("update ord_refund_execution set stock_authority='PLATFORM' where after_sale_no=?", no);
+            executions().set(no, "stock_authority", "PLATFORM");
             var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
             String admin = TestLogin.admin(mvc, json);
             var response = fixture.request(admin, "/ops/after-sales/" + no + "/recover", "{}");
@@ -65,7 +65,10 @@ class RefundResourceRecoveryFlowTest {
     }
 
     private String value(String column, String no) {
-        return jdbc.queryForObject("select " + column + " from ord_refund_execution where after_sale_no=?",
-                String.class, no);
+        return executions().text(no, column);
+    }
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
     }
 }

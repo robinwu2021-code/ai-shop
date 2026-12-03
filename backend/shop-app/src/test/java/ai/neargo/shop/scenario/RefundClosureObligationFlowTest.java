@@ -75,7 +75,7 @@ class RefundClosureObligationFlowTest {
             var p=f.purchase("13207072202");
             f.prepare(p);
             String as=f.apply(p,"REFUND_ONLY"); f.approve(p,as); f.confirmCash(as);
-            assertThat(jdbc.queryForObject("select closure_version from ord_refund_execution where after_sale_no=?",Integer.class,as)).isEqualTo(2);
+            assertThat(executions().number(as, "closure_version").intValue()).isEqualTo(2);
             assertThat(value("closure_status",as)).isEqualTo("DONE");
             assertThat(afterSale(as)).isEqualTo("REFUNDED");
             verify(couponPort,never()).release(p.payNo());
@@ -83,7 +83,11 @@ class RefundClosureObligationFlowTest {
     }
 
     private String value(String col,String as) {
-        return jdbc.queryForObject("select "+col+" from ord_refund_execution where after_sale_no=?",String.class,as);
+        return executions().text(as,col);
     }
     private String afterSale(String as) {return jdbc.queryForObject("select status from ord_after_sale where after_sale_no=?",String.class,as);}
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
+    }
 }

@@ -46,10 +46,8 @@ class RefundPreparationConflictFlowTest {
             String no = f.apply(purchase, "REFUND_ONLY");
             historical(purchase, no);
             f.approve(purchase, no);
-            assertThat(jdbc.queryForObject("select status from ord_refund_execution where after_sale_no=?",
-                    String.class, no)).isEqualTo("FAILED");
-            assertThat(jdbc.queryForObject("select error_code from ord_refund_execution where after_sale_no=?",
-                    String.class, no)).isEqualTo("REFUND_PREPARATION_CONFLICT");
+            assertThat(executions().text(no, "status")).isEqualTo("FAILED");
+            assertThat(executions().text(no, "error_code")).isEqualTo("REFUND_PREPARATION_CONFLICT");
             assertThat(jdbc.queryForObject("select count(*) from stl_payment where after_sale_no=?"
                     + " and direction='REFUND'", Long.class, no)).isEqualTo(1L);
             verify(gateway, never()).refund(any(), anyLong(), anyString(), anyString());
@@ -90,5 +88,9 @@ class RefundPreparationConflictFlowTest {
         old.setAmountMinor(1L);
         payments.insert(old);
         return origin;
+    }
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
     }
 }

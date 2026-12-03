@@ -59,22 +59,23 @@ class RefundCoordinateRecoveryFlowTest {
             clearInvocations(gateway);
             try {
                 refunds.recover("RF-" + no);
-                assertThat(jdbc.queryForObject("select status from ord_refund_execution where after_sale_no=?",
-                        String.class, no)).isEqualTo("UNKNOWN");
-                assertThat(jdbc.queryForObject("select error_code from ord_refund_execution where after_sale_no=?",
-                        String.class, no)).isEqualTo("REFUND_EXECUTION_CONFLICT");
+                assertThat(executions().text(no, "status")).isEqualTo("UNKNOWN");
+                assertThat(executions().text(no, "error_code")).isEqualTo("REFUND_EXECUTION_CONFLICT");
                 assertThat(jdbc.queryForObject("select refunded_minor from ord_sub_order where sub_order_no=?",
                         Long.class, p.subNo())).isZero();
             } finally {
                 jdbc.update("update stl_payment set " + column + "=? where out_trade_no=?", original, out);
             }
             refunds.recover("RF-" + no);
-            assertThat(jdbc.queryForObject("select status from ord_refund_execution where after_sale_no=?",
-                    String.class, no)).isEqualTo("SUCCEEDED");
+            assertThat(executions().text(no, "status")).isEqualTo("SUCCEEDED");
             assertThat(jdbc.queryForObject("select sum(qty) from prd_stock_restore where purpose_no=?",
                     Long.class, "RF-" + no)).isEqualTo(1L);
             verify(gateway, never()).refund(any(), anyLong(), anyString(), anyString());
             verify(gateway, never()).queryRefund(anyString());
         }
+    }
+
+    private ai.neargo.shop.support.RefundExecutions executions() {
+        return new ai.neargo.shop.support.RefundExecutions(jdbc);
     }
 }

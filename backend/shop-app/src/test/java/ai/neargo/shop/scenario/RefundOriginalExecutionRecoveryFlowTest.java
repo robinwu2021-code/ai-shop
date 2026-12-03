@@ -46,7 +46,7 @@ class RefundOriginalExecutionRecoveryFlowTest {
             }).when(gateway).refund(any(), anyLong(), anyString(), anyString());
             f.approve(p, no);
             String execution = "RF-" + no;
-            assertThat(state("ord_refund_execution", no)).isEqualTo("UNKNOWN");
+            assertThat(new ai.neargo.shop.support.RefundExecutions(jdbc).text(no, "status")).isEqualTo("UNKNOWN");
             assertThat(state("stl_payment", no)).isEqualTo("PENDING");
             assertRefundedQty(p.subNo(), 0L);
             jdbc.update("update ord_after_sale set status='ARBITRATING' where after_sale_no=?", no);
