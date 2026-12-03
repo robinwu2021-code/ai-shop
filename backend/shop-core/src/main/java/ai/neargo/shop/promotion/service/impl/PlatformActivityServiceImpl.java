@@ -103,6 +103,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         List<PmtActivity> all = DataScopeContext.executeWithoutScope(() ->
                 documentNumbers.load(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
                         .eq(PmtActivity::getOwner, PmtActivity.OWNER_PLATFORM)
+                        .and(PlatformActivityServiceImpl::notFission)
                         .orderByDesc(PmtActivity::getId)), PmtActivity::getActivityNo, PmtActivity::setDocumentNo));
         Map<String, List<PmtEnrollment>> byActivity = enrollmentsOf(all.stream().map(PmtActivity::getActivityNo).toList());
         return all.stream().map(a -> vo(a, byActivity.getOrDefault(a.getActivityNo(), List.of()), null)).toList();
@@ -292,6 +293,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         List<PmtActivity> all = DataScopeContext.executeWithoutScope(() ->
                 documentNumbers.load(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
                         .eq(PmtActivity::getOwner, PmtActivity.OWNER_PLATFORM)
+                        .and(PlatformActivityServiceImpl::notFission)
                         .ne(PmtActivity::getStatus, PmtActivity.DRAFT)
                         .orderByDesc(PmtActivity::getId)), PmtActivity::getActivityNo, PmtActivity::setDocumentNo));
         Map<String, PmtEnrollment> mine = mineOf(entityNo);
@@ -519,11 +521,20 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
                 Wrappers.<PmtEnrollment>lambdaQuery().eq(PmtEnrollment::getEnrollmentNo, enrollmentNo).last("limit 1")));
     }
 
+    /**
+     * 裂变活动也是平台活动行（trigger_type = FISSION，TDD-会员营销库收敛 P6-F），但不走报名：
+     * 运营端平台活动列表、商家端可报名列表、按号取平台活动都把它排除在外，由「邀请有礼」自己管。
+     */
+    private static void notFission(com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<PmtActivity> w) {
+        w.isNull(PmtActivity::getTriggerType).or().ne(PmtActivity::getTriggerType, PmtActivity.TRIGGER_FISSION);
+    }
+
     private PmtActivity requirePlatform(String activityNo) {
         PmtActivity a = DataScopeContext.executeWithoutScope(() -> documentNumbers.loadOne(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectOne(
                 Wrappers.<PmtActivity>lambdaQuery()
                         .eq(PmtActivity::getActivityNo, activityNo)
                         .eq(PmtActivity::getOwner, PmtActivity.OWNER_PLATFORM)
+                        .and(PlatformActivityServiceImpl::notFission)
                         .last("limit 1")), PmtActivity::getActivityNo, PmtActivity::setDocumentNo));
         if (a == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);

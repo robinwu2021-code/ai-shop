@@ -2,8 +2,8 @@ package ai.neargo.shop.promotion.service;
 
 import ai.neargo.shop.numbering.InvitationDocumentNumberReservationAdvisor;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
-import ai.neargo.shop.marketing.attribution.entity.MktFissionCampaign;
-import ai.neargo.shop.marketing.attribution.mapper.AttributionMappers.FissionCampaignMapper;
+import ai.neargo.shop.promotion.entity.PmtActivity;
+import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.user.service.AuthService;
@@ -24,10 +24,11 @@ import static org.mockito.Mockito.*;
 class InvitationDocumentNumberReservationAdvisorTest {
     @Test void reservesAllConfiguredAwardsBeforeAuthTransactionAndClearsSnapshot() {
         var coordinator = mock(DocumentNumberCoordinator.class);
-        var campaigns = mock(FissionCampaignMapper.class);
-        var campaign = new MktFissionCampaign(); campaign.setFissionNo("FI"); campaign.setEnabled(true);
-        campaign.setRewardType(MktFissionCampaign.COUPON); campaign.setCouponNo("CO");
-        campaign.setInviterCount(3); campaign.setInviteeCount(2);
+        var campaigns = mock(ActivityMapper.class);
+        var campaign = new PmtActivity(); campaign.setActivityNo("FI"); campaign.setStatus(PmtActivity.RUNNING);
+        campaign.setTriggerType(PmtActivity.TRIGGER_FISSION);
+        campaign.setBenefitType(PmtActivity.BENEFIT_COUPON); campaign.setBenefitRef("CO");
+        campaign.setInviterRewardCount(3); campaign.setInviteeRewardCount(2);
         when(campaigns.selectOne(any())).thenReturn(campaign);
         when(coordinator.withReservation(anyMap(), any())).thenAnswer(call -> {
             assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
@@ -52,7 +53,7 @@ class InvitationDocumentNumberReservationAdvisorTest {
     }
     @Test void naturalRegistrationDoesNotReadOrReserveMarketingNumbers() throws Throwable {
         var coordinator = mock(DocumentNumberCoordinator.class);
-        var campaigns = mock(FissionCampaignMapper.class);
+        var campaigns = mock(ActivityMapper.class);
         var advisor = new InvitationDocumentNumberReservationAdvisor(new CoreMarketingDocumentNumbers(coordinator), campaigns);
         var invocation = mock(org.aopalliance.intercept.MethodInvocation.class);
         when(invocation.getArguments()).thenReturn(new Object[]{new AuthService.LoginCommand("PHONE_OTP", "phone", "otp", null, null, true)});

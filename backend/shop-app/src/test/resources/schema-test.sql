@@ -290,56 +290,6 @@ CREATE TABLE IF NOT EXISTS mkt_coupon
     AND (migration_frozen_revision IS NULL OR migration_frozen_revision>=0))
 );
 
-CREATE TABLE IF NOT EXISTS pmt_group
-(
-    id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    group_no VARCHAR(64) NOT NULL,
-    goods_no VARCHAR(64) NOT NULL,
-    sku_no VARCHAR(64) DEFAULT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    title VARCHAR(255) DEFAULT NULL,
-    cover VARCHAR(512) DEFAULT NULL,
-    group_price_minor BIGINT(20) NOT NULL,
-    origin_price_minor BIGINT(20) NOT NULL DEFAULT 0,
-    min_count INT(11) NOT NULL DEFAULT 2,
-    joined_count INT(11) NOT NULL DEFAULT 0,
-    status VARCHAR(16) NOT NULL DEFAULT 'OPEN',
-    end_at BIGINT(20) NOT NULL,
-    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
-    created_at DATETIME NOT NULL,
-    created_by VARCHAR(64) DEFAULT NULL,
-    updated_at DATETIME NOT NULL,
-    updated_by VARCHAR(64) DEFAULT NULL,
-    version BIGINT(20) NOT NULL DEFAULT 0,
-    deleted TINYINT(4) NOT NULL DEFAULT 0,
-    pickup_no VARCHAR(64) DEFAULT NULL,
-    initiator_user_no VARCHAR(64) DEFAULT NULL,
-    activity_no VARCHAR(64) DEFAULT NULL,
-    notified_at BIGINT DEFAULT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT uk_group_no UNIQUE (group_no)
-);
-
-CREATE TABLE IF NOT EXISTS pmt_group_member
-(
-    id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    group_no VARCHAR(64) NOT NULL,
-    user_no VARCHAR(64) NOT NULL,
-    nickname VARCHAR(64) DEFAULT NULL,
-    joined_at BIGINT(20) NOT NULL,
-    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
-    created_at DATETIME NOT NULL,
-    created_by VARCHAR(64) DEFAULT NULL,
-    updated_at DATETIME NOT NULL,
-    updated_by VARCHAR(64) DEFAULT NULL,
-    version BIGINT(20) NOT NULL DEFAULT 0,
-    deleted TINYINT(4) NOT NULL DEFAULT 0,
-    sub_order_no VARCHAR(64) DEFAULT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT uk_group_user UNIQUE (group_no,user_no),
-    CONSTRAINT uk_group_member_sub UNIQUE (sub_order_no)
-);
-
 CREATE TABLE IF NOT EXISTS mkt_quote
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
@@ -3736,10 +3686,10 @@ CREATE TABLE IF NOT EXISTS mbr_segment
     version BIGINT(20) NOT NULL DEFAULT 0,
     deleted TINYINT(4) NOT NULL DEFAULT 0,
     version_no INT NOT NULL DEFAULT 1,
-    is_current TINYINT DEFAULT 1,
-    PRIMARY KEY (id),
+    is_current TINYINT NULL DEFAULT 1,
+    CONSTRAINT uk_mbr_segment_name_cur UNIQUE (tenant_no, entity_no, name, is_current),
     CONSTRAINT uk_mbr_segment_ver UNIQUE (segment_no, version_no),
-    CONSTRAINT uk_mbr_segment_name_cur UNIQUE (tenant_no, entity_no, name, is_current)
+    PRIMARY KEY (id)
 );
 
 CREATE TABLE IF NOT EXISTS pmt_coupon
@@ -3953,6 +3903,8 @@ CREATE TABLE IF NOT EXISTS pmt_activity
     scene VARCHAR(24) NOT NULL DEFAULT 'ORDER',
     current_version_no VARCHAR(64) NULL,
     draft_snapshot TEXT NULL,
+    inviter_reward_count INT NULL,
+    invitee_reward_count INT NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_pmt_activity_no UNIQUE (activity_no)
 );
@@ -3997,15 +3949,14 @@ CREATE TABLE IF NOT EXISTS pmt_activity_goods
 CREATE TABLE IF NOT EXISTS mbr_reach_log
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    reach_no VARCHAR(64) DEFAULT NULL,
+    reach_no VARCHAR(64) NULL,
     entity_no VARCHAR(64) NOT NULL,
     member_no VARCHAR(64) NOT NULL,
     segment_no VARCHAR(64) DEFAULT NULL,
     task_no VARCHAR(64) DEFAULT NULL,
     channel VARCHAR(16) NOT NULL DEFAULT 'PUSH',
     scene VARCHAR(24) NOT NULL,
-    sent_at BIGINT(20) DEFAULT NULL,
-    outcome VARCHAR(24) NOT NULL DEFAULT 'SENT',
+    sent_at BIGINT NULL,
     opened_at BIGINT(20) DEFAULT NULL,
     ordered_at BIGINT(20) DEFAULT NULL,
     tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
@@ -4017,6 +3968,7 @@ CREATE TABLE IF NOT EXISTS mbr_reach_log
     deleted TINYINT(4) NOT NULL DEFAULT 0,
     ordered_amount_minor BIGINT(20) DEFAULT NULL,
     ordered_ref VARCHAR(64) DEFAULT NULL,
+    outcome VARCHAR(24) NOT NULL DEFAULT 'SENT',
     PRIMARY KEY (id),
     CONSTRAINT uk_mbr_reach_no UNIQUE (reach_no)
 );
@@ -7260,13 +7212,6 @@ CREATE TABLE IF NOT EXISTS ent_use_intent
     command_snapshot TEXT NOT NULL,
     payload_hash CHAR(64) NOT NULL,
     status VARCHAR(24) NOT NULL,
-    instance_no VARCHAR(64) NULL,
-    period_key VARCHAR(32) NULL,
-    units INT NULL,
-    currency VARCHAR(8) NULL,
-    discount_minor BIGINT NULL,
-    reversed_units INT NOT NULL DEFAULT 0,
-    reversed_discount_minor BIGINT NOT NULL DEFAULT 0,
     service_day DATE NULL,
     source_decision_no VARCHAR(64) NULL,
     expires_at DATETIME(3) NOT NULL,
@@ -7278,6 +7223,13 @@ CREATE TABLE IF NOT EXISTS ent_use_intent
     updated_at DATETIME(3) NOT NULL,
     created_by VARCHAR(64) NOT NULL,
     updated_by VARCHAR(64) NOT NULL,
+    instance_no VARCHAR(64) NULL,
+    period_key VARCHAR(32) NULL,
+    units INT NULL,
+    currency VARCHAR(8) NULL,
+    discount_minor BIGINT NULL,
+    reversed_units INT NOT NULL DEFAULT 0,
+    reversed_discount_minor BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
     CONSTRAINT uk_operation UNIQUE (tenant_no,operation_no),
     CONSTRAINT uk_use_source UNIQUE (tenant_no,source_key),
@@ -13653,6 +13605,87 @@ CREATE TABLE IF NOT EXISTS sys_dict_item
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     updated_by varchar(32) DEFAULT NULL,
     PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS pmt_invite
+(
+    id                  BIGINT       NOT NULL AUTO_INCREMENT,
+    tenant_no           VARCHAR(32)  NOT NULL DEFAULT 'MAIN',
+    invite_no           VARCHAR(32)  NULL,
+    activity_no         VARCHAR(64)  NOT NULL,
+    activity_version_no INT          NULL,
+    inviter_user_no     VARCHAR(64)  NOT NULL,
+    invitee_user_no     VARCHAR(64)  NOT NULL,
+    store_no            VARCHAR(64)  NULL,
+    status              VARCHAR(10)  NOT NULL,
+    qualify_order_no    VARCHAR(64)  NULL,
+    qualified_at        DATETIME(3)  NULL,
+    reward_type         VARCHAR(16)  NULL,
+    reward_ref          VARCHAR(64)  NULL,
+    rewarded_at         DATETIME(3)  NULL,
+    invalid_reason      VARCHAR(255) NULL,
+    device_id           VARCHAR(64)  NULL,
+    phone_tail          VARCHAR(8)   NULL,
+    is_new_user         TINYINT      NOT NULL DEFAULT 1,
+    reward_error        VARCHAR(255) NULL,
+    created_at          DATETIME     NOT NULL,
+    created_by          VARCHAR(64)  NULL,
+    updated_at          DATETIME     NOT NULL,
+    updated_by          VARCHAR(64)  NULL,
+    version             BIGINT       NOT NULL DEFAULT 0,
+    deleted             TINYINT      NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_pmt_invite_invitee UNIQUE (tenant_no, activity_no, invitee_user_no)
+);
+
+CREATE TABLE IF NOT EXISTS pmt_group
+(
+    id                 BIGINT       NOT NULL AUTO_INCREMENT,
+    group_no           VARCHAR(64)  NOT NULL,
+    goods_no           VARCHAR(64)  NOT NULL,
+    sku_no             VARCHAR(64)  DEFAULT NULL,
+    entity_no          VARCHAR(64)  NOT NULL,
+    title              VARCHAR(255) DEFAULT NULL,
+    cover              VARCHAR(512) DEFAULT NULL,
+    group_price_minor  BIGINT       NOT NULL,
+    origin_price_minor BIGINT       NOT NULL DEFAULT 0,
+    min_count          INT          NOT NULL DEFAULT 2,
+    joined_count       INT          NOT NULL DEFAULT 0,
+    status             VARCHAR(16)  NOT NULL DEFAULT 'OPEN',
+    end_at             BIGINT       NOT NULL,
+    tenant_no          VARCHAR(32)  NOT NULL DEFAULT 'MAIN',
+    created_at         DATETIME     NOT NULL,
+    created_by         VARCHAR(64)  DEFAULT NULL,
+    updated_at         DATETIME     NOT NULL,
+    updated_by         VARCHAR(64)  DEFAULT NULL,
+    version            BIGINT       NOT NULL DEFAULT 0,
+    deleted            TINYINT      NOT NULL DEFAULT 0,
+    pickup_no          VARCHAR(64)  DEFAULT NULL,
+    initiator_user_no  VARCHAR(64)  DEFAULT NULL,
+    activity_no        VARCHAR(64)  DEFAULT NULL,
+    notified_at        BIGINT       DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_group_no UNIQUE (group_no)
+);
+
+CREATE TABLE IF NOT EXISTS pmt_group_member
+(
+    id           BIGINT      NOT NULL AUTO_INCREMENT,
+    group_no     VARCHAR(64) NOT NULL,
+    user_no      VARCHAR(64) NOT NULL,
+    nickname     VARCHAR(64) DEFAULT NULL,
+    joined_at    BIGINT      NOT NULL,
+    tenant_no    VARCHAR(32) NOT NULL DEFAULT 'MAIN',
+    created_at   DATETIME    NOT NULL,
+    created_by   VARCHAR(64) DEFAULT NULL,
+    updated_at   DATETIME    NOT NULL,
+    updated_by   VARCHAR(64) DEFAULT NULL,
+    version      BIGINT      NOT NULL DEFAULT 0,
+    deleted      TINYINT     NOT NULL DEFAULT 0,
+    sub_order_no VARCHAR(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_group_user UNIQUE (group_no, user_no),
+    CONSTRAINT uk_group_member_sub UNIQUE (sub_order_no)
 );
 
 CREATE TABLE IF NOT EXISTS pay_channel_product
@@ -20066,7 +20099,6 @@ UPDATE rvw_appeal SET images = REPLACE(images, 'https://hxmall-merchant-13016569
 UPDATE rvw_review SET avatar = REPLACE(avatar, 'https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/', 'https://img.hxmall.top/') WHERE avatar LIKE '%https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/%';
 UPDATE rvw_review SET content = REPLACE(content, 'https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/', 'https://img.hxmall.top/') WHERE content LIKE '%https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/%';
 UPDATE usr_account SET avatar = REPLACE(avatar, 'https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/', 'https://img.hxmall.top/') WHERE avatar LIKE '%https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/%';
-UPDATE pmt_group SET cover = REPLACE(cover, 'https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/', 'https://img.hxmall.top/') WHERE cover LIKE '%https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/%';
 UPDATE mkt_request SET images = REPLACE(images, 'https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/', 'https://img.hxmall.top/') WHERE images LIKE '%https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/%';
 UPDATE cnt_material SET content = REPLACE(content, 'https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/', 'https://img.hxmall.top/') WHERE content LIKE '%https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/%';
 UPDATE cnt_post SET content = REPLACE(content, 'https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/', 'https://img.hxmall.top/') WHERE content LIKE '%https://hxmall-merchant-1301656997.cos.ap-guangzhou.myqcloud.com/%';
@@ -21854,6 +21886,9 @@ UPDATE ord_cart_item SET cart_item_no = CONCAT('CRT', LPAD(CAST(id AS CHAR), 20,
 INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_CUSTOMERS__TAB_BRANDS','OPS_MERCHANT','品牌数据','门店连锁','/customers?tab=brands','merchant:merchant:read','merchant:merchant:read','IMPLEMENTED',1,NULL,'MENU',505,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code;
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','OPS_CUSTOMERS__TAB_BRANDS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_CUSTOMERS__TAB_BRANDS' AND end_code='OPS');
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT source.role_code,'OPS_CUSTOMERS__TAB_BRANDS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM sys_role_point source WHERE source.point_code='OPS_CUSTOMERS__TAB_CHAINS' AND source.end_code='OPS' AND NOT EXISTS(SELECT 1 FROM sys_role_point target WHERE target.role_code=source.role_code AND target.point_code='OPS_CUSTOMERS__TAB_BRANDS' AND target.end_code='OPS');
+UPDATE pmt_activity
+SET current_version_no = CONCAT('AVL', activity_no)
+WHERE draft_snapshot IS NULL AND current_version_no IS NULL AND deleted = 0;
 INSERT IGNORE INTO pay_channel_product (product_code, pay_channel, access_mode, pay_type, pay_method, channel_method,
     allowed_funds_paths, refund_mode, partial_refund, max_partial_refunds, refund_interval_seconds, refund_window_days,
     two_phase, status, sort_no, created_at, updated_at) VALUES

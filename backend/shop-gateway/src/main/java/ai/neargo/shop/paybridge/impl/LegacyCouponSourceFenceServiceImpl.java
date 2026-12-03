@@ -105,6 +105,15 @@ public class LegacyCouponSourceFenceServiceImpl implements LegacyCouponSourceFen
     @Qualifier("dataSource")
     private DataSource checkoutSource;
 
+    /** 裂变活动在会员营销库，引用数经端口问（P6-F）；用 ObjectProvider 免得与裂变服务互相依赖 */
+    @Autowired
+    private ObjectProvider<ai.neargo.shop.spi.marketing.FissionPort> fission;
+
+    private long programReferences(String tenant, String no) {
+        var port = fission == null ? null : fission.getIfAvailable();
+        return locks.legacyProgramReferences(tenant, no) + (port == null ? 0L : port.couponReferences(tenant, no));
+    }
+
     @Override
     public SourceSystem ordinarySource(String tenant, String buyer, String no) {
         return DataScopeContext.executeWithoutScope(() -> {
@@ -312,7 +321,7 @@ public class LegacyCouponSourceFenceServiceImpl implements LegacyCouponSourceFen
             document.put("applications",history); document.put("scopes",scopeRows); document.put("historyAvailable",!old);
             var facts=new TreeMap<String,Object>();
             facts.put("version",1);
-            facts.put("legacyProgramReferenceCount",old?locks.legacyProgramReferences(ctx.tenantNo(),root.no()):0L);
+            facts.put("legacyProgramReferenceCount",old?programReferences(ctx.tenantNo(),root.no()):0L);
             var merchant=merchants.getIfAvailable();
             var merchantOwner=merchantFacts.getIfAvailable();
             boolean active=merchantOwner!=null && merchantOwner.entityActive(ctx.tenantNo(),root.entity());
@@ -356,7 +365,7 @@ public class LegacyCouponSourceFenceServiceImpl implements LegacyCouponSourceFen
             for(var entry:locked.entrySet()) {
                 var source=entry.getKey();var root=entry.getValue();
                 if(!plan.entityNo().equals(root.entity())) throw BizException.of(ErrorCode.CONFLICT);
-                if(root.source()==SourceSystem.MKT_LEGACY && locks.legacyProgramReferences(ctx.tenantNo(),root.no())>0)
+                if(root.source()==SourceSystem.MKT_LEGACY && programReferences(ctx.tenantNo(),root.no())>0)
                     throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
                 var snapshot=manifestLocked(ctx,new Query(source.identity(),source.batchNo(),source.frozenRevision(),source.watermark()),root);
                 if(!source.contentHash().equals(snapshot.contentHash())) throw BizException.of(ErrorCode.CONFLICT);

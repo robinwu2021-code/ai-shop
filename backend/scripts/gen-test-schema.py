@@ -864,7 +864,7 @@ def replay_statements(statements, tables, order, seeds, renames, altered):
         elif low.startswith("create unique index"):
             create_unique_index(stmt, tables)
         elif low.startswith("drop table"):
-            drop_table(stmt, tables, order)
+            drop_table(stmt, tables, order, seeds)
         elif (permission_seed := _h2_permission_seed(stmt)) is not None:
             seeds.append((None, [], permission_seed))
         elif low.startswith("update ") or low.startswith("delete from"):
@@ -1237,7 +1237,7 @@ def _apply_action(table, action, cols):
     raise SystemExit(f"✗ 不认识的 ALTER 动作，请在本脚本里实现：\n  {table}: {action[:100]}")
 
 
-def drop_table(stmt, tables, order):
+def drop_table(stmt, tables, order, seeds=None):
     m = re.match(r"DROP TABLE(?: IF EXISTS)?\s+(\w+)", stmt, re.I)
     if not m:
         return
@@ -1245,6 +1245,11 @@ def drop_table(stmt, tables, order):
     tables.pop(name, None)
     if name in order:
         order.remove(name)
+    if seeds is not None:
+        # 表删了，之前写它的种子（如 V347 改 mkt_group_buy 的图片域名）也不能留，否则建库时撞上不存在的表
+        writes = re.compile(r"^\s*(?:UPDATE|DELETE\s+FROM|INSERT\s+(?:IGNORE\s+)?INTO|REPLACE\s+INTO)\s+`?"
+                            + re.escape(name) + r"`?\b", re.I)
+        seeds[:] = [seed for seed in seeds if seed[0] != name and not writes.match(seed[2])]
 
 
 def create_unique_index(stmt, tables):

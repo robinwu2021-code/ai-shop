@@ -55,6 +55,11 @@ public class PmtActivity extends BaseEntity {
      * 触发与优惠两列都写 COMBO —— 只看其中一列分支的老代码会跳过它，而不是把它当成某个旧玩法。
      */
     public static final String TRIGGER_COMBO = "COMBO";
+    /**
+     * 裂变邀请（邀请有礼）：平台活动，被邀请的新用户注册即触发，双方按份数得券（TDD-会员营销库收敛 P6-F）。
+     * 不走报名、不进计价；邀请台账在 {@code pmt_invite}。
+     */
+    public static final String TRIGGER_FISSION = "FISSION";
 
     /** 减金额 */
     /** 自己组合：优惠在 {@code pmt_activity_rule} 里，可以是几样叠加 */
@@ -139,6 +144,10 @@ public class PmtActivity extends BaseEntity {
     private Integer decideHours;
     /** GROUP：开团后多少小时内成团。空 = 24 */
     private Integer groupHours;
+    /** FISSION：邀请人得几份奖励 */
+    private Integer inviterRewardCount;
+    /** FISSION：被邀请人得几份奖励 */
+    private Integer inviteeRewardCount;
 
     // ---------------------------------------------------------------- 平台活动（V337 · 详细设计 §1.6）
 

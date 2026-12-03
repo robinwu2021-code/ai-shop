@@ -304,8 +304,6 @@ mkt_content_slot
 mkt_counter_campaign_fence
 mkt_coupon
 mkt_coupon_issue
-mkt_fission_campaign
-mkt_fission_invite
 mkt_quote
 mkt_quote_revision
 mkt_request

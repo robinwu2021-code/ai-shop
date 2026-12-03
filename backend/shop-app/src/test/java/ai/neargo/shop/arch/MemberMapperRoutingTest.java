@@ -14,7 +14,7 @@ import org.mybatis.spring.annotation.MapperScan;
 
 /**
  * 会员域 Mapper 切到会员营销句柄（TDD-会员营销库收敛 P6-M1 / D1a）。
- * 触达任务、收件人、触达日志（D1b）与待迁出、旧结构的表不在此列，仍落主库。
+ * 归因、裂变（P6-A、P6-F）也已切到会员营销句柄。
  * 纯静态判定：按 {@code @MapperScan} 的包与标记接口算出每个 Mapper 落到哪个句柄，不起 Spring。
  */
 @DisplayName("架构 · 会员域 Mapper 路由到会员营销句柄")
@@ -32,12 +32,10 @@ class MemberMapperRoutingTest {
             ai.neargo.shop.member.mapper.ReachRecipientMapper.class,
             AttributionMappers.AttributionMapper.class,
             AttributionMappers.AttributionLogMapper.class,
-            AttributionMappers.AttributionRuleMapper.class);
-
-    /** 触达任务与日志已在 D1b、归因日志与规则已在 P6-A 切走；这里是仍留在主库的旧裂变结构。 */
-    private static final List<Class<?>> STAYS_ON_MAIN = List.of(
-            AttributionMappers.FissionInviteMapper.class,
-            AttributionMappers.FissionCampaignMapper.class);
+            AttributionMappers.AttributionRuleMapper.class,
+            // 裂变邀请台账（P6-F）；裂变活动本身是 pmt_activity，走 ActivityMapper
+            ai.neargo.shop.promotion.mapper.PromotionMappers.InviteMapper.class,
+            ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper.class);
 
     private static List<String> handlesOf(Class<?> mapper) {
         List<MapperScan> scans = List.of(ModuleMapperScanConfig.class.getAnnotationsByType(MapperScan.class));
@@ -56,7 +54,7 @@ class MemberMapperRoutingTest {
     }
 
     @Test
-    @DisplayName("会员、标签、分群、设置、触达、归因 Mapper 只命中会员营销句柄")
+    @DisplayName("会员、标签、分群、设置、触达、归因、裂变 Mapper 只命中会员营销句柄")
     void memberMappersAreBoundToMemberMarketing() {
         for (Class<?> mapper : MEMBER_MARKETING) {
             assertThat(handlesOf(mapper)).as(mapper.getSimpleName() + " 应只被会员营销句柄收到")
@@ -74,10 +72,10 @@ class MemberMapperRoutingTest {
     }
 
     @Test
-    @DisplayName("旧归因结构不被会员营销句柄收走")
-    void deferredMappersStayOnTheMainHandle() {
-        for (Class<?> mapper : STAYS_ON_MAIN) {
-            assertThat(handlesOf(mapper)).as(mapper.getSimpleName() + " 暂不切句柄").isEmpty();
+    @DisplayName("旧裂变结构已退役：归因域不再有裂变 Mapper（P6-F）")
+    void legacyFissionMappersAreRetired() {
+        for (Class<?> nested : AttributionMappers.class.getDeclaredClasses()) {
+            assertThat(nested.getSimpleName()).doesNotStartWith("Fission");
         }
     }
 

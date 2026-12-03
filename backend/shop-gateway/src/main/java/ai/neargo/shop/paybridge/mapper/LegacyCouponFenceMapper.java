@@ -31,9 +31,9 @@ public interface LegacyCouponFenceMapper {
         """)
     List<LegacyCouponIdentityPort.TemplateReference> committedLegacyTemplates(@Param("tenant") String tenant);
     @Select("""
-        SELECT (SELECT COUNT(*) FROM mkt_fission_campaign f WHERE f.tenant_no=#{tenant} AND f.coupon_no=#{no} AND f.deleted=0)
-          +(SELECT COUNT(*) FROM mkt_campaign c WHERE c.tenant_no=#{tenant} AND CONCAT('CU@',c.campaign_no)=#{no} AND c.type='COUPON' AND c.deleted=0)
+        SELECT COUNT(*) FROM mkt_campaign c WHERE c.tenant_no=#{tenant} AND CONCAT('CU@',c.campaign_no)=#{no} AND c.type='COUPON' AND c.deleted=0
         """)
+    /** 主库旧活动对这张旧券的引用数；裂变活动在会员营销库，另经 FissionPort.couponReferences 计（P6-F）。 */
     long legacyProgramReferences(@Param("tenant") String tenant,@Param("no") String no);
     @Select("SELECT * FROM pmt_coupon WHERE tenant_no=#{tenant} AND coupon_no=#{no}")
     PmtCoupon readPromo(@Param("tenant") String tenant,@Param("no") String no);

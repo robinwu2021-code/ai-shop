@@ -373,6 +373,29 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 
 **测试。** `MemberMapperRoutingTest` 两个 Mapper 归会员营销句柄；`MemberSeparateDatabaseTest` 归因留痕只落会员营销库；归因轨迹（`OpsGrowthFlowTest`）、获客看板（`StoreAcquisitionFlowTest`）、会员入会在 H2 与 MySQL 双库上通过。
 
+### P6-F · 裂变迁入 `pmt_activity` 与 `pmt_invite`（2026-12-03，用户确认「补列，奖励先接旧券」）
+
+**背景。** 81 主库没有 `mkt_fission_campaign`、`mkt_fission_invite`。设计清单：活动并入 `pmt_activity`（作为一种活动），邀请改存会员营销库 `pmt_invite`。
+
+**列核对。** `pmt_activity` 设计已有裂变用的 `inviter_reward_count`、`invitee_reward_count`，但现行实体与测试库没有；`invited_count`、`converted_count` 不用（计数一直从邀请台账现算）。`pmt_invite` 缺 `tenant_no`、`device_id`、`phone_tail`、`is_new_user`、`reward_error` 五列（用户确认补），并缺「同一活动同一被邀请人」唯一键（现行防重复发奖靠它，一起补）。
+
+**方案。**
+- 活动：一行 `pmt_activity`，`owner=PLATFORM`、`entity_no=PLATFORM`、`trigger_type=FISSION`（与 GROUP、CUTOFF 一样用触发类型区分活动种类；实体尚无 `activity_type`）、`benefit_type=COUPON`、`benefit_ref`=旧券模板号、两个奖励份数；启用 = `RUNNING`，停用 = `PAUSED`，新建 = `DRAFT`。单据号改按 `PMT/pmt_activity` 绑定。
+- 隔离：平台活动列表（运营端 `opsList`、商家端 `forMerchant`）排除 `FISSION`。下单计价只经报名行命中平台活动，裂变没有报名，不会进计价。
+- 邀请：新实体 `PmtInvite`（会员营销句柄）。状态取值：发奖成功 `REWARDED`；发奖失败 `INVITED` 并记 `reward_error`；非新客 `INVALID`、`invalid_reason=NOT_NEW_USER`。首单回填 `qualify_order_no`、`qualified_at`（只填空的那行）。邀请计数、转化计数仍从台账现算。
+- 奖励：继续调旧券 `CouponService.grantTo`（主库），等旧券链迁移时再换。旧券围栏的「被裂变活动引用数」原是主库一条跨表 SQL，改为经 `FissionPort.couponReferences` 查会员营销库后相加。
+- 事务：启停、首单回填用会员营销事务管理器；记一次邀请仍在编号事务（主库，发券）里，邀请行单写会员营销库。已知取舍：券已发出而邀请行写入失败时，同一被邀请人重试会再发，窗口仅限写库异常。
+- 库结构：主库与测试库由 Flyway `V734` 给 `pmt_activity` 加两列、建 `pmt_invite`；线上 n_member 由 `28-member-fission-expand.sql` 做同样的事（列已在则跳过），只写不执行。旧表不删、不迁数据（联调阶段）。
+
+**测试。** 裂变活动保存、启停、C 端「我的邀请」、邀请落台账与发奖、非新客不发奖、首单回填、旧券围栏计数；路由断言 `InviteMapper` 归会员营销句柄；平台活动列表不含裂变。
+
+**实施记录（2026-12-03）。**
+- 代码：`PmtActivity` 加 `TRIGGER_FISSION` 与两个份数字段；新实体 `PmtInvite`、`PromotionMappers.InviteMapper`（会员营销标记）；`FissionServiceImpl`、`FissionInviteServiceImpl`、`InvitationDocumentNumberReservationAdvisor`、`FissionPortImpl` 改读写 `pmt_activity`/`pmt_invite`；删除 `MktFissionCampaign`、`MktFissionInvite` 与两个旧 Mapper。平台活动 `opsList`、`forMerchant`、`requirePlatform` 排除 FISSION。旧券围栏 `legacyProgramReferences` 去掉裂变子查询，改为主库旧活动数 + `FissionPort.couponReferences`（`ObjectProvider` 注入，避免与裂变服务循环依赖）。
+- 与方案的一处偏差：**启停仍用主库事务**。旧券围栏 `requireWritable` 要求已有主库事务（MANDATORY），改用会员营销事务管理器后启用直接报错；活动行是单行更新，围栏通过后才写。首单回填用会员营销事务管理器。
+- 设计的「邀请编号唯一」暂不建：现行不发邀请编号（`invite_no` 为空），唯一键只建活动 + 被邀请人。
+- 库结构：Flyway `V734`；另补 `V735` 建 `pmt_group`、`pmt_group_member` —— P6-C1 只在测试库结构里手改了表名、没有迁移，`V733` 删旧表后按迁移重新生成测试库结构会丢这两张表。生成器 `gen-test-schema.py` 同时修正：删表时一并丢掉此前写该表的种子语句（`V347` 改 `mkt_group_buy` 图片域名的 UPDATE 会在建库时撞上不存在的表）。`known-legacy-table-names.txt` 去掉 `mkt_fission_*` 两行。线上脚本 `28-member-fission-expand.sql`，只写不执行。
+- 验证（本人 worktree，基于 14fcde697）：H2 上 `OpsGrowthFlowTest`（7）、`FissionMineFlowTest`（4）、`LegacyMktCouponCompatibilityFlowTest`（3）、`InvitationDocumentNumberReservationAdvisorTest`、`LegacyCampaignNumberingTest`、`MemberMapperRoutingTest`、`PlatformTableAccessTest`、`DesignTableNameTest`、`SchemaDriftTest`、`MapperSmokeTest`、`GroupOrderFlowTest`、`GroupAuditFlowTest`、`PlatformActivityReleaseTest` 全过；MySQL + 独立会员营销库（`SHOP_TEST_MEMBER_DB=separate`）上裂变三组、`GroupOrderFlowTest`（14）、`PlatformActivityReleaseTest`、`MapperSmokeTest`、`MemberMarketingMysqlDualDatabaseTest`（5）全过。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |

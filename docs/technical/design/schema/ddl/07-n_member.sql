@@ -397,13 +397,21 @@ CREATE TABLE `pmt_invite` (
   `reward_ref` varchar(64) DEFAULT NULL COMMENT '发出的奖励的编号，如卡券实例号',
   `rewarded_at` datetime(3) DEFAULT NULL COMMENT '发奖励的时间',
   `invalid_reason` varchar(255) DEFAULT NULL COMMENT '判为无效的原因，如风控拦截、自己邀请自己',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `device_id` varchar(64) DEFAULT NULL COMMENT '被邀请人设备号，新客判定因子 DEVICE',
+  `phone_tail` varchar(8) DEFAULT NULL COMMENT '被邀请人手机号后四位，新客判定因子 PHONE',
+  `is_new_user` tinyint NOT NULL DEFAULT 1 COMMENT '是否新客：1 是 / 0 否（非新客照样落行、不发奖）',
+  `reward_error` varchar(255) DEFAULT NULL COMMENT '发奖失败原因（券停用、预算耗尽）',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_pmt_invite_invitee` (`tenant_no`, `activity_no`, `invitee_user_no`),
+  KEY `idx_pmt_invite_inviter` (`activity_no`, `inviter_user_no`),
+  KEY `idx_pmt_invite_invitee_user` (`invitee_user_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='裂变邀请：谁邀请了谁、是否达成、奖励发了没有';
 
 CREATE TABLE `pmt_activity_scope` (

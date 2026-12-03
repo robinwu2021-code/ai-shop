@@ -23,4 +23,10 @@ public interface FissionPort {
      * @param phoneTail 手机号**后四位**，因子 PHONE 用；完整号码不要传进来（B12）
      */
     void onRegister(String inviterNo, String inviteeNo, String deviceId, String phoneTail);
+
+    /**
+     * 有几个裂变活动拿这张旧券模板当奖励（含已停用、未启用的）。旧券来源围栏据此判断模板是否仍被活动引用。
+     * 裂变活动在会员营销库，主库的围栏 SQL 够不到，所以经这里问（TDD-会员营销库收敛 P6-F）。
+     */
+    long couponReferences(String tenantNo, String couponNo);
 }

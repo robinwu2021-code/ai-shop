@@ -19,6 +19,11 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class LegacyMktCouponCompatibilityFlowTest {
     @Autowired JdbcTemplate jdbc;
+    JdbcTemplate memberJdbc;
+    @Autowired void memberMarketingData(@org.springframework.beans.factory.annotation.Qualifier(
+            ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) javax.sql.DataSource data) {
+        memberJdbc = new JdbcTemplate(data);
+    }
     @Autowired LegacyCouponSourceFenceService fences;
     @Autowired EntitlementMigrationAppService migration;
     @Autowired LegacyCouponMigrationCommitCoordinator source;
@@ -36,7 +41,8 @@ class LegacyMktCouponCompatibilityFlowTest {
     }
     @Test void lateUncooperativeProgramBindingInvalidatesThePreparedSourcePlan() {
         var f=LegacyCouponMigrationFixture.prepareLegacy(jdbc,fences,migration);
-        jdbc.update("INSERT INTO mkt_fission_campaign(fission_no,name,reward_type,coupon_no,inviter_count,invitee_count,enabled,tenant_no,created_at,updated_at) VALUES(?,'old program','COUPON',?,1,1,TRUE,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)","F"+f.id(),f.source().sourceNo());
+        // 裂变活动在会员营销库 pmt_activity（P6-F）：围栏经 FissionPort 也要看得见这条引用
+        memberJdbc.update("INSERT INTO pmt_activity(activity_no,entity_no,owner,name,trigger_type,benefit_type,benefit_ref,schedule_type,status,inviter_reward_count,invitee_reward_count,tenant_no,created_at,updated_at) VALUES(?,'PLATFORM','PLATFORM','old program','FISSION','COUPON',?,'ALWAYS_ON','PAUSED',1,1,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)","F"+f.id(),f.source().sourceNo());
         assertThatThrownBy(()->source.commit(f.scope(),f.planNo(),"must not strand old reward","C"+f.id())).isInstanceOf(ai.neargo.shop.common.BizException.class);
         assertThat(jdbc.queryForObject("SELECT migration_state FROM mkt_coupon WHERE coupon_no=?",String.class,f.source().sourceNo())).isEqualTo("FROZEN");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_migration_source WHERE source_template_no=?",Integer.class,f.source().sourceNo())).isZero();

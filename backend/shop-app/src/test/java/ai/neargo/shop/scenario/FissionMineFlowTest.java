@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  *
  * <p><b>这条端点补的是买家侧此前完全缺失的那一半</b>：后端从活动配置、分享归因、
  * 新用户注册落台账到首单回填全都通了，而买家没有任何地方看得到「分享能得券」——
- * 于是线上 {@code mkt_fission_invite} 一行都没有。
+ * 于是线上旧台账一行都没有。（台账现为会员营销库 {@code pmt_invite}，P6-F）
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -39,6 +39,14 @@ class FissionMineFlowTest {
     private ObjectMapper json;
     @Autowired
     private JdbcTemplate jdbc;
+    /** 裂变活动与邀请台账在会员营销库（P6-F）；券模板仍在主库 */
+    private JdbcTemplate mm;
+
+    @Autowired
+    void memberMarketingData(@org.springframework.beans.factory.annotation.Qualifier(
+            ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) javax.sql.DataSource data) {
+        mm = new JdbcTemplate(data);
+    }
 
     /** 活动与台账都是**共享种子**：不还原的话，后面的用例会读到我造的活动 */
     private String fissionNo;
@@ -47,8 +55,8 @@ class FissionMineFlowTest {
     @AfterEach
     void cleanUp() {
         if (fissionNo != null) {
-            jdbc.update("DELETE FROM mkt_fission_invite WHERE fission_no = ?", fissionNo);
-            jdbc.update("DELETE FROM mkt_fission_campaign WHERE fission_no = ?", fissionNo);
+            mm.update("DELETE FROM pmt_invite WHERE activity_no = ?", fissionNo);
+            mm.update("DELETE FROM pmt_activity WHERE activity_no = ?", fissionNo);
             fissionNo = null;
         }
         if (couponNo != null) {
@@ -99,8 +107,9 @@ class FissionMineFlowTest {
     void noCampaignMeansNull() throws Exception {
         String token = login();
         // 不建活动。种子里可能有别人留下的活动，先确认此刻没有启用中的
-        Integer enabled = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM mkt_fission_campaign WHERE enabled = 1", Integer.class);
+        Integer enabled = mm.queryForObject(
+                "SELECT COUNT(*) FROM pmt_activity WHERE trigger_type = 'FISSION' AND status = 'RUNNING' AND deleted = 0",
+                Integer.class);
         if (enabled != null && enabled > 0) {
             return;   // 有别的会话留着活动，这一条今天判不了，不硬凑一个假结论
         }
@@ -128,18 +137,19 @@ class FissionMineFlowTest {
                         + "'MAIN', NOW(), NOW(), 0)",
                 couponNo, "满 60 减 8", faceMinor, thresholdMinor,
                 System.currentTimeMillis() - 86_400_000L, System.currentTimeMillis() + 86_400_000L);
-        jdbc.update("INSERT INTO mkt_fission_campaign (fission_no, name, reward_type, coupon_no, "
-                        + "inviter_count, invitee_count, invited_count, converted_count, enabled, "
+        mm.update("INSERT INTO pmt_activity (activity_no, entity_no, owner, name, trigger_type, benefit_type, "
+                        + "benefit_ref, schedule_type, status, inviter_reward_count, invitee_reward_count, "
                         + "tenant_no, created_at, updated_at, deleted) "
-                        + "VALUES (?, '邀请有礼', 'COUPON', ?, 1, 1, 0, 0, 1, 'MAIN', NOW(), NOW(), 0)",
+                        + "VALUES (?, 'PLATFORM', 'PLATFORM', '邀请有礼', 'FISSION', 'COUPON', ?, 'ALWAYS_ON', "
+                        + "'RUNNING', 1, 1, 'MAIN', NOW(), NOW(), 0)",
                 fissionNo, couponNo);
     }
 
     /** @param orderNo 非空 = 这一条已经完成首单（= 转化） */
     private void seedInvite(String inviterNo, String inviteeNo, String orderNo) {
-        jdbc.update("INSERT INTO mkt_fission_invite (fission_no, inviter_no, invitee_no, "
-                        + "is_new_user, rewarded, order_no, tenant_no, created_at, updated_at, deleted) "
-                        + "VALUES (?, ?, ?, 1, 0, ?, 'MAIN', NOW(), NOW(), 0)",
+        mm.update("INSERT INTO pmt_invite (activity_no, inviter_user_no, invitee_user_no, status, "
+                        + "is_new_user, qualify_order_no, tenant_no, created_at, updated_at, deleted) "
+                        + "VALUES (?, ?, ?, 'INVITED', 1, ?, 'MAIN', NOW(), NOW(), 0)",
                 fissionNo, inviterNo, inviteeNo + "-" + System.nanoTime() % 100000, orderNo);
     }
 

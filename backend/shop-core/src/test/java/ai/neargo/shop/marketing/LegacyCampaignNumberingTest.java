@@ -1,7 +1,6 @@
 package ai.neargo.shop.marketing;
 
 import ai.neargo.shop.marketing.attribution.*;
-import ai.neargo.shop.marketing.attribution.entity.MktFissionCampaign;
 import ai.neargo.shop.marketing.attribution.impl.FissionServiceImpl;
 import ai.neargo.shop.marketing.attribution.mapper.AttributionMappers.*;
 import ai.neargo.shop.marketing.campaign.CampaignService;
@@ -58,14 +57,15 @@ class LegacyCampaignNumberingTest {
         assertEquals(2,committed.size());verify(coordinator,times(2)).bind(any(),any());
     }
     @Test void invitationCampaignHasItsOwnSourceNamespaceWithoutNumberingInvitationRows() {
-        var campaigns=mock(FissionCampaignMapper.class);var coupons=mock(CouponMapper.class);var invites=mock(FissionInviteMapper.class);
+        var campaigns=mock(ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper.class);var coupons=mock(CouponMapper.class);var invites=mock(ai.neargo.shop.promotion.mapper.PromotionMappers.InviteMapper.class);
         var coupon=new MktCoupon();coupon.setCouponNo("CO");coupon.setTenantNo("MAIN");
-        when(coupons.selectOne(any())).thenReturn(coupon);when(campaigns.insert(any(MktFissionCampaign.class))).thenReturn(1);when(invites.selectCount(any())).thenReturn(0L);
+        when(coupons.selectOne(any())).thenReturn(coupon);when(campaigns.insert(any(ai.neargo.shop.promotion.entity.PmtActivity.class))).thenReturn(1);when(invites.selectCount(any())).thenReturn(0L);
         var service=new FissionServiceImpl(mock(LegacyCouponWriteFencePort.class),campaigns,coupons,invites);service.setDocumentNumbers(numbers());
         var created=service.save(new FissionService.SaveCommand(null,"Invite","CO",1,1),"OP");
         assertTrue(created.documentNo().startsWith("PT"));
-        assertTrue(committed.containsKey(new DocumentSource("MAIN","CORE_LEGACY","MKT_FISSION_CAMPAIGN",created.fissionNo())));
-        verify(invites,never()).insert(any(ai.neargo.shop.marketing.attribution.entity.MktFissionInvite.class));
+        // 裂变活动已并入 pmt_activity（P6-F），与平台活动同一个编号来源
+        assertTrue(committed.containsKey(new DocumentSource("MAIN","PMT","pmt_activity",created.fissionNo())));
+        verify(invites,never()).insert(any(ai.neargo.shop.promotion.entity.PmtInvite.class));
     }
     private CampaignService.SaveCommand command(String id,String name) {
         return new CampaignService.SaveCommand(id,"COUPON",name,1,100000,0L,100L,null,null,null,List.of(),10,null);

@@ -59,6 +59,10 @@ public final class PromotionMappers {
     }
 
     /** 平台活动报名单。唯一键 (tenant_no, activity_no, entity_no)：一个商家对一个活动只报一次 */
+    /** 裂变邀请台账（会员营销库，TDD-会员营销库收敛 P6-F） */
+    public interface InviteMapper extends MemberMarketingTableMapper<ai.neargo.shop.promotion.entity.PmtInvite> {
+    }
+
     public interface EnrollmentMapper extends MemberMarketingTableMapper<ai.neargo.shop.promotion.entity.PmtEnrollment> {
     }
 

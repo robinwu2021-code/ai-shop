@@ -16,10 +16,21 @@ public class FissionPortImpl implements FissionPort {
 
     private final FissionService fissionService;
     private final FissionInviteService inviteService;
+    private final ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper activityMapper;
 
-    public FissionPortImpl(FissionService fissionService, FissionInviteService inviteService) {
+    public FissionPortImpl(FissionService fissionService, FissionInviteService inviteService,
+            ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper activityMapper) {
         this.fissionService = fissionService;
         this.inviteService = inviteService;
+        this.activityMapper = activityMapper;
+    }
+
+    @Override
+    public long couponReferences(String tenantNo, String couponNo) {
+        return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> activityMapper.selectCount(
+                ai.neargo.shop.marketing.attribution.impl.FissionServiceImpl.campaigns()
+                        .eq(ai.neargo.shop.promotion.entity.PmtActivity::getTenantNo, tenantNo)
+                        .eq(ai.neargo.shop.promotion.entity.PmtActivity::getBenefitRef, couponNo)));
     }
 
     @Override
@@ -35,7 +46,7 @@ public class FissionPortImpl implements FissionPort {
              */
             if (InvitationDocumentNumberReservationAdvisor.hasSnapshot()) {
                 InvitationDocumentNumberReservationAdvisor.currentCampaign()
-                        .ifPresent(campaign -> inviteService.record(campaign.getFissionNo(), inviterNo,
+                        .ifPresent(campaign -> inviteService.record(campaign.getActivityNo(), inviterNo,
                                 inviteeNo, deviceId, phoneTail));
                 return;
             }
