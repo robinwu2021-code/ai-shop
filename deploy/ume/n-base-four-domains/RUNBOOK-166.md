@@ -78,7 +78,21 @@ $MYSQL < $KIT/n-base-four-domains/08-hq-dispatch.sql     # hq dispatch ready
 ## 5 切换与启动（会话执行）
 
 1. 166 配置：主库 / 具名数据源 URL 改 `n_base`；`platform` 与 `common` 绑同一数据源；`shop.booking.rsv-read.platform-schema=n_base`；商城 mall / foundation 指 `n_base`；near-pay 的 `n_common` 数据源改 `n_base`。改前留旧文件副本。
-2. 部署 `release/166-live-20261117` 构建的新版本（按发布基线：干净构建、只覆盖差异、核对运行 jar 条目）。
+   同时加这几个开关（81 已在用，12-03 起逐个验证过；不配就会按旧表名读写，n_base 上走到就报缺表）：
+
+   | 配置键（env 写法） | 值 | 不配的后果 | 来源 |
+   |---|---|---|---|
+   | `shop.numbering.register-table`（`SHOP_NUMBERING_REGISTER_TABLE`） | `sys_document_number` | 建单 10500（81 #4） | `9fa2f7946` |
+   | `shop.perm.role-member-table`（`SHOP_PERM_ROLE_MEMBER_TABLE`） | `sys_grant` | 运营端登录取不到角色 | `3812ffb40` |
+   | `shop.audit.table-shape`（`SHOP_AUDIT_TABLE_SHAPE`） | `design` | 记审计报 `Unknown column 'staff_no'` | `25876047b` |
+   | `shop.master-data.common-dictionary-enabled`（`SHOP_MASTER_DATA_COMMON_DICTIONARY_ENABLED`） | `true` | 进件行业 / 主体类型、运营端行业管理读 `sys_industry` / `sys_legal_form` 缺表 | 已有开关；运营端行业管理 `b3572cce4` |
+
+   另：`12-test-identity.sql` 先建表，并执行文件末尾「166 窗口」一段把测试身份带过来。
+2. 部署含 n_base 修复的版本（按发布基线：干净构建、只覆盖差异、核对运行 jar 条目）。
+   **前置（12-03 核对）**：`release/166-live-20261117` 不含下列修复，照原样部署会重演 81 的问题。窗口前要么把它们合进发布分支，要么改用 v2 构建，由用户定：
+   `9fa2f7946` 单据号登记表名、`eced3e87a` 同库数据源沿用主库、`673a5bfd5` 外发归属（商品訂單域）、`3812ffb40` 角色表、
+   `25876047b` 审计表、`b3572cce4` 运营端行业、`55673205d` / `c2d66ed86` 开通端与功能矩阵读旧模型行。
+   拼团 `4a003203a` 要求会员营销句柄指 `n_member`，166 未配，合入前先由商品訂單域处理。
 3. 运营端「品牌数据」页签由 `07-ops-brands-tab.sql` 写入（V728 的 n_base 版，`run-window.sh migrate` 已含）。
 
 ## 6 冒烟（会话执行，用户看结果）
