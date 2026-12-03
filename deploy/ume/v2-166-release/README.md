@@ -218,3 +218,11 @@
 - 备份：`.61:~/backup/v2-166-release-20261203T052517Z/`——`n_trade_full` 执行前全库结构（`mysqldump --no-data --triggers --routines`）、69 张表清单与行数、所执行脚本、`SHA256SUMS`。
 - 结果：成功（EXIT=0，用时不足 1 秒）。执行后核对：`n_trade_full` 70 张；新表 0 行；约束名 `PRIMARY`、`uk_bty_appointment_operation_1/2`、`ck_bty_appointment_operation_1/2`；实体全部 25 列可查。.81 应用账号 `shop80_retail_45f2@192.168.3.81` 对 `n_trade_full` 是库级增删改查，覆盖新表，无需另授权。
 - 回退：确认 0 行后 `DROP TABLE n_trade_full.bty_appointment_operation;`
+
+### .61 · 2026-12-03 11:30:49–11:31:24Z（UTC，北京时间 19:30）· n_member 23、24、25（会员营销库补列与补表）
+
+- 依据：用户 2026-12-03「批准執行」。执行人：商品订单域会话，经 166 的 `~/work/n-member-17/m61.sh`（`neargo` 账号，密码只经 MYSQL_PWD），脚本走标准输入；脚本取自 v2 `9878ea43b`（sha256 前缀：23 `0a40921c80d276da`、24 `5504e491f2db2dcc`、25 `120c6ffa3820ddd7`）。
+- 执行前只读复核（11:2xZ）：17 已在（`mbr_segment` 有 `version_no`、`is_current`，唯一键 `uk_mbr_segment_ver`、`uk_mbr_segment_name_cur`）；18 新表 `pmt_group`、`pmt_group_member` 都在且 0 行，旧库 `ai_shop_ume.mkt_group_buy/_member` 0 行，无需补拷；21 已在（`pmt_activity_scope` 有 `owner_type`、`owner_no`）；22 已于当日执行。23 前置 0 列（`mbr_reach_task` 0 行，三个计数列 NOT NULL 无默认）；24 前置 0 张；25 前置 0 张表、0 列（`mbr_store_profile` 3 行）。
+- 备份：本机 `~/work/env/ume/backups/n-member-20261203T113037Z-before-23-25.sql`（`mbr_reach_task` 结构、`mbr_store_profile` 结构 + 3 行，`Dump completed`），SHA-256 `ee109b523d574daeb5613d50ce9b352e6fd25dd86d7c549caaf5baaaf88616ed`。
+- 结果：三份都成功（EXIT=0）。核对：23 → 5 列在，`opened_count`/`ordered_count`/`ordered_amount_minor` 默认 0，`uk_mbr_reach_request` 唯一；24 → `pmt_command_dedup` 14 列，`uk_command(tenant_no,operation_kind,request_key)` 唯一；25 → `mbr_setting` 11 列、`mbr_reach_log` 21 列，`mbr_store_profile` 11 列齐、`uk_3(tenant_no,member_no,store_no)`、`uk_4(tenant_no,legacy_member_store_id)` 唯一，行数仍 3。
+- 回退：见各脚本文件头。
