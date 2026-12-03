@@ -92,13 +92,12 @@ public class ReachAttribution {
         if (r == null || r.getOrderedAt() != null) {
             return;
         }
-        int n = reachMapper.update(null, Wrappers.<MbrReachLog>lambdaUpdate()
+        reachMapper.update(null, Wrappers.<MbrReachLog>lambdaUpdate()
                 .set(MbrReachLog::getOrderedAt, paidAt)
                 .set(MbrReachLog::getOrderedAmountMinor, amountMinor)
                 .set(MbrReachLog::getOrderedRef, orderNo)
                 .eq(MbrReachLog::getId, r.getId())
                 .isNull(MbrReachLog::getOrderedAt));
-
     }
 
     /** 归因窗口（毫秒）。配错了按默认，不该变成「永远算」或「永远不算」 */
