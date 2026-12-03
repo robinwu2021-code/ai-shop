@@ -133,6 +133,29 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 
 **P2-c `pmt_brand_cost_source`：复核后保留（R12 已决），无动作。**
 
+**P3 设计（2026-12-03 读代码后，待确认；未改代码）**
+
+*P3-a 人群快照收口。* 读代码发现 TDD 原设想「三处都存 `mbr_brand_audience_snapshot` 的快照号」与现行实现不符，原因有三：
+
+| 位置 | 现状 | 与原设想的冲突 |
+|---|---|---|
+| `pmt_activity_scope.rule_snapshot` | 存的是**圈选规则**（条件 + 门店范围，`MemberSegmentServiceImpl.Snapshot`），下单时 `matchesRule` 逐人判定 | `mbr_brand_audience_snapshot` 是品牌级**名单**，有过期时间、只能被使用一次；活动要在整个有效期内逐单判定，二者生命周期不同 |
+| `mbr_reach_task.audience_json` | 受众项列表（ALL / SEGMENT / TAG 等），预约任务到期时重新选人 | 到期重算要读规则，不是读固定名单 |
+| `ent_issue_batch.audience_snapshot` | pay 侧发券批次的受众快照 | 与品牌快照同类，可改存快照号 |
+
+用户 2026-12-03 决定「规则存人群表」。落地方案（待确认）：
+
+1. `mbr_segment` 改为**只增版本行**：加 `version_no`、`is_current`，唯一键 (`segment_no`,`version_no`)；编辑 = 插新版本并翻转 `is_current`，旧版本行不可改。人群列表只读 `is_current=1`。
+2. 活动受众行存 (`segment_no`, `segment_version_no`) 取代 `rule_snapshot`；`matchesRule` 按版本读规则。
+3. 预约触达任务存受众项里 SEGMENT 项的版本号；非 SEGMENT 项（标签等）本来就是实时条件，保留在 `audience_desc` 的结构化引用里，不另存。
+4. `ent_issue_batch.audience_snapshot` 改存 `mbr_brand_audience_snapshot` 的快照号。
+5. 迁移：现有 `rule_snapshot` 里的规则无法反推到某个版本号 → 回填时把它**作为新版本行**写入对应人群（内容相同则复用同一版本），再把引用指过去。
+6. 影响面：`MemberSegmentServiceImpl`、`MemberQueryPortImpl.matchesRule`、`ActivityVersionServiceImpl`、`ActivityPricingServiceImpl`、`UnifiedOrderActivityPricingServiceImpl`、`ActivityEligibilityPolicy`、`ScheduledReachServiceImpl`/`MemberReachServiceImpl`、pay `EntIssueBatch`，及对应测试建表。动活动定价热路径，须单独评审。
+
+*P3-b `mbr_guest_registration` 并入人档。* 现有 `MemberGuestRegistrationServiceImpl`（424 行）承载幂等键（`key_hash`/`request_hash`）、密文手机号、认领令牌、登录后认领与认领幂等。并入 `mbr_member.status=LEAD` 需先回答：认领令牌与幂等键放哪（`mbr_member` 不宜承载，可能需要保留一个小的登记凭证）、LEAD 会员的唯一性（同店同手机号）、注册后转正的触发点、旧数据回填。**先出评审页，确认后再实现**；若结论是凭证必须独立成表，则本表保留，表数改回 42 并同步全部文档。
+
+两项都不在本次直接实现；等确认方案后再走 TDD 先行。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |
@@ -167,7 +190,7 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 | R5 | 已核对：储值消费写 `ent_usage`（`asset_kind=STORED_VALUE`）；`pmt_brand_cost_source` 已保留，本项不再阻塞 | — | — |
 | R6 | 核销码放缓存后，缓存丢失 | 顾客需重出示 | 核销事实以 `ent_usage` 为准；码只做取证与防重放 |
 | R7 | 八张表的目标库尚未确认 | P4 无法开工 | 各域责任人确认库名后补 ADR |
-| R9 | 人群快照只留一套后，`mbr_reach_task.audience_json`、`pmt_activity_scope.rule_snapshot`、`ent_issue_batch.audience_snapshot` 已在字段文档改为只存快照号。预约任务到期要重新选人，条件的来源须明确 | 条件若不在快照里，到期重算无依据 | 到期重算读 `mbr_segment.rule_json`（人群条件）；快照冻结当次结果。P3 实现前确认 |
+| R9 | 人群快照只留一套后，`mbr_reach_task.audience_json`、`pmt_activity_scope.rule_snapshot`、`ent_issue_batch.audience_snapshot` 已在字段文档改为只存快照号。预约任务到期要重新选人，条件的来源须明确 | 条件若不在快照里，到期重算无依据 | 到期重算读 `mbr_segment.rule_json`（人群条件）；快照冻结当次结果。P3 设计已出（见 §2「P3 设计」），待确认 |
 | R10 | 设计 DDL 与字段文档在 14 张表上存在列级差异（DDL 来自 11-29 的现场结构，字段文档是目标设计），P0 未处理 | P4 前需决定以谁为准 | 列级对齐另排；表级集合已一致 |
 | R11 | 已决（2026-12-03）：`ent_use_allocation` 与意图同生命周期，改并入 `ent_use_intent`，不并入 `ent_usage` | — | AC6、字段文档、DDL 已同步 |
 | R12 | 已决（2026-12-03）：`pmt_brand_cost_source` 保留。现行实现用它冻结行成本基数、逐次退款进度和重复提交检测，来源键是订单而非使用记录 | 表数 41；R1 若回退则 42 | AC7、库/07、字段文档、DDL、对账表已同步 |
