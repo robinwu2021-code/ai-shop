@@ -165,7 +165,7 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 
 | 表 | 现状 | 处置 |
 |---|---|---|
-| `mkt_quote`、`mkt_quote_revision`、`mkt_request`、`mkt_request_interest` | 仅有 Entity，`CoreMediaRefs`/`DataScopeRegistration` 各登记一行，无任何读写 | 先确认业务是否还要（报价、求购）。不要 → 删实体与登记行、清单标退役；要 → 保留并标「待建功能」，表仍归 n_member |
+| `mkt_quote`、`mkt_quote_revision`、`mkt_request`、`mkt_request_interest` | **更正（12-03）**：原稿称「仅有实体、无读写」有误，它们是在用的求购报价功能（`GroupServiceImpl` 约 30 处、4 个 Controller、`M6cGroupFlowTest`）。门店交易库已有 `rfq_request`、`rfq_request_interest`、`rfq_quote` 与 `RfqMappers`（见 [零售域-旧表新表对照](零售域-旧表新表对照.md)） | 用户决定「保留，改归属」：功能保留，**归属门店交易库，不进会员营销库**。本库不新增表、不删代码；`GroupMappers` 的旧表读写切到 `rfq_*` 由零售域的「切（先修 DDL）」推进；`mkt_quote_revision` 属零售域「先留，或设计补表」 |
 | `mkt_attribution_rule` | 设计表，仅实体，无使用 | 保持设计表，等 P5 归因规则 |
 | `mkt_content_slot` | 实体加 `ArchiveServiceImpl` 归档种类，无业务写入 | 对账 TSV 写并入 `prd_topic`；代码无写入，直接改归档种类并删实体 |
 | `mkt_counter_campaign_fence` | 仅 Mapper 与测试 | 并入 `sys_sequence`，需读 Mapper 确认语义后再定 |
@@ -189,7 +189,7 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 **本期建议只做 A 批**：改动小、可测，同时清掉 3 张设计表没有代码这一类孤儿的一半；B 要等券迁移，C 每项各是独立的 TDD。
 
 待确认：
-1. 报价、求购（4 张）是否保留。
+1. ~~报价、求购（4 张）是否保留~~ 已决：保留，归属门店交易库（rfq_*）。
 2. `mkt_content_slot` 删实体后，归档种类 `CONTENT_SLOT` 是否同步删除。
 3. C 批顺序是否同意。
 
