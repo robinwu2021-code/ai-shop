@@ -26961,5 +26961,248 @@ SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui
         UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort) p
  WHERE NOT EXISTS (SELECT 1 FROM sys_function_point x WHERE x.point_code = p.point_code)
 $$
+CREATE TABLE IF NOT EXISTS ord_payment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    record_no varchar(32) DEFAULT NULL,
+    entity_no varchar(32) DEFAULT NULL,
+    store_no varchar(32) DEFAULT NULL,
+    amount_minor bigint NOT NULL DEFAULT 0,
+    currency char(3) DEFAULT NULL,
+    method varchar(16) DEFAULT NULL,
+    order_no varchar(32) DEFAULT NULL,
+    biz_type varchar(16) DEFAULT NULL,
+    biz_no varchar(64) DEFAULT NULL,
+    sub_order_no varchar(32) DEFAULT NULL,
+    source varchar(16) DEFAULT NULL,
+    purpose varchar(16) DEFAULT NULL,
+    note varchar(400) DEFAULT NULL,
+    received_at datetime(3) DEFAULT NULL,
+    status varchar(10) DEFAULT NULL,
+    corrected tinyint NOT NULL DEFAULT 0,
+    corrects_record_no varchar(32) DEFAULT NULL,
+    recorded_by varchar(32) DEFAULT NULL,
+    cash_shift_no varchar(32) DEFAULT NULL,
+    pay_order_no varchar(64) DEFAULT NULL,
+    pay_channel varchar(32) DEFAULT NULL,
+    trade_no varchar(128) DEFAULT NULL,
+    connection_no varchar(32) DEFAULT NULL,
+    redemption_no varchar(32) DEFAULT NULL,
+    quantity decimal(20,6) NOT NULL DEFAULT 0,
+    unit varchar(32) DEFAULT NULL,
+    reversal_no varchar(32) DEFAULT NULL,
+    external_receipt_ref varchar(256) DEFAULT NULL,
+    property_no varchar(32) DEFAULT NULL,
+    room_ref varchar(64) DEFAULT NULL,
+    external_ref varchar(64) DEFAULT NULL,
+    split_share_no varchar(32) DEFAULT NULL,
+    exception_reason varchar(32) DEFAULT NULL,
+    refund_no varchar(32) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    request_key varchar(64) DEFAULT NULL,
+    offline_request_hash char(64) DEFAULT NULL,
+    offline_history json NULL,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_offline_record_no UNIQUE (tenant_no,record_no),
+    CONSTRAINT uk_ord_payment_entity_no_source_request_key UNIQUE (entity_no,source,request_key),
+    CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no),
+    CONSTRAINT uk_ord_payment_redemption_n UNIQUE (redemption_no),
+    CONSTRAINT uk_ord_payment_reversal_no UNIQUE (reversal_no)
+)
+$$
+ALTER TABLE ord_order ADD COLUMN visit_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_order ADD COLUMN payable_sealed_at bigint DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN order_kind varchar(16) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN source_system varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN channel_order_no varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN external_revision varchar(128) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN external_receipt_ref varchar(256) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN visit_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN business_date date DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN pay_mode varchar(16) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN scheduled_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN cart_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN quote_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN operator_no varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN accepted_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN service_date date DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN cancel_reason varchar(100) DEFAULT NULL
+$$
+ALTER TABLE ord_sub_order ADD COLUMN inventory_owner varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_item ADD COLUMN line_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_item ADD COLUMN client_line_ref varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_item ADD COLUMN external_line_ref varchar(128) DEFAULT NULL
+$$
+ALTER TABLE ord_item ADD COLUMN parent_external_line_ref varchar(128) DEFAULT NULL
+$$
+ALTER TABLE ord_item ADD COLUMN industry_ext json NULL
+$$
+ALTER TABLE ord_price_quote ADD COLUMN merchant_receivable_minor bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_price_quote ADD COLUMN customer_payable_minor bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_price_quote ADD COLUMN external_receipt_ref varchar(256) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote ADD COLUMN caller varchar(16) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote ADD COLUMN operation_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote ADD COLUMN confirmation_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote ADD COLUMN confirmed_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote ADD COLUMN confirmed_by varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN order_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN sub_order_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN currency char(3) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN points bigint DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN status varchar(10) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN authorization_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN user_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN authorized_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN decided_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN reason_code varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN reason varchar(255) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN actor_no varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN review_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN review_status varchar(10) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN fee_scope_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN expires_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN bearer_entity_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN store_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN check_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN reason_kind varchar(16) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN pickup_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN actor_no varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN review_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN kitchen_status varchar(10) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN refund_status varchar(10) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN currency varchar(8) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN origin_payment_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN return_coupon tinyint(1) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN receivable_delta_minor bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_after_sale ADD COLUMN net_delta_minor bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_after_sale ADD COLUMN tax_delta_minor bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_after_sale ADD COLUMN replacement_sub_order_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN channel_order_no varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN external_case_ref varchar(128) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN external_state varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale ADD COLUMN connection_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale_item ADD COLUMN component_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale_item ADD COLUMN quantity decimal(24,6) NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_after_sale_item ADD COLUMN unit varchar(16) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale_item ADD COLUMN line_kind varchar(16) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale_item ADD COLUMN disposition varchar(16) DEFAULT NULL
+$$
+ALTER TABLE ord_after_sale_item ADD COLUMN receivable_reduction_minor bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_after_sale_item ADD COLUMN net_reduction_minor bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_after_sale_item ADD COLUMN tax_reduction_minor bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_after_sale_item ADD COLUMN fee_adjust_minor bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_after_sale_item ADD COLUMN refund_ceiling_minor bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_after_sale_item ADD COLUMN external_line_ref varchar(128) DEFAULT NULL
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN tenant_no varchar(32) NOT NULL DEFAULT 'MAIN'
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN after_sale_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN sub_order_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN currency varchar(8) DEFAULT NULL
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN amount_minor bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN quantity decimal(20,6) NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN result_json mediumtext NULL
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN attempt_count int NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN last_attempt_at bigint DEFAULT NULL
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN finished_at bigint DEFAULT NULL
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN deleted tinyint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN version bigint NOT NULL DEFAULT 0
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN created_by varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN updated_by varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL
+$$
+ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL
+$$
 SET SESSION sql_mode = DEFAULT
 $$
