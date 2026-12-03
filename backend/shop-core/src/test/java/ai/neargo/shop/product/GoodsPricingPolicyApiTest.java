@@ -19,7 +19,7 @@ import ai.neargo.shop.product.api.biz.BizGoodsPricingPolicyController;
 import ai.neargo.shop.product.dto.GoodsPricingPolicyCommands.SaveReq;
 import ai.neargo.shop.product.policy.GoodsPricingPolicyAccessPolicy;
 import ai.neargo.shop.product.service.GoodsPricingPolicyService;
-import ai.neargo.shop.spi.user.StoreDirectoryPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,17 +39,16 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class GoodsPricingPolicyApiTest {
     private AnnotationConfigApplicationContext context;
     private GoodsPricingPolicyService service;
-    private StoreDirectoryPort stores;
+    private MerchantQueryPort stores;
     private BizGoodsPricingPolicyController api;
     @BeforeEach void setup() {
         context = new AnnotationConfigApplicationContext(Config.class);
-        service = context.getBean(GoodsPricingPolicyService.class); stores = context.getBean(StoreDirectoryPort.class);
+        service = context.getBean(GoodsPricingPolicyService.class); stores = context.getBean(MerchantQueryPort.class);
         api = context.getBean(BizGoodsPricingPolicyController.class);
         card("E");
     }
     private void card(String entity) {
-        when(stores.cards(List.of("S"))).thenReturn(Map.of("S", new StoreDirectoryPort.StoreCard(
-                "S", "Store", entity, "", "ACTIVE", true, "", "", null, null, 0, 0)));
+        when(stores.entityOfStores(List.of("S"))).thenReturn(Map.of("S", entity));
     }
     @AfterEach void clear() { context.close(); SecurityContextHolder.clearContext(); BizContext.clear(); }
     private void merchant(boolean owner, String permission) {
@@ -84,6 +83,17 @@ class GoodsPricingPolicyApiTest {
         api.save("G", "A", request, "K");
         verify(service).save(any(), eq("G"), eq("A"), eq(request), eq("K"));
     }
+    /**
+     * 2026-12-03 用户确认：主体待补证照（PENDING_LICENSE）时店主也能设课税别。归属只看门店属于哪个主体，
+     * 不经顾客侧门店目录（那里只收 ACTIVE 主体）；门店不在归属表里仍拒绝。
+     */
+    @Test void ownershipIgnoresEntityLifecycleButUnknownStoreIsRejected() {
+        merchant(true, BizPerms.STOCK);
+        api.save("G", "A", new SaveReq(0, true, TaxClass.STANDARD), "K");
+        verify(service).save(any(), eq("G"), eq("A"), any(), eq("K"));
+        when(stores.entityOfStores(List.of("S"))).thenReturn(Map.of());
+        assertThatThrownBy(() -> api.get("G", "A")).isInstanceOf(BizException.class);
+    }
     @Test void strictWireRejectsIdentityInjectionMissingFieldsAndCoercion() throws Exception {
         merchant(true, BizPerms.STOCK);
         var mvc = MockMvcBuilders.standaloneSetup(api).build();
@@ -110,8 +120,8 @@ class GoodsPricingPolicyApiTest {
     static class Config {
         @Bean(name = "perm") public Permissions permissions() { return new Permissions(); }
         @Bean public GoodsPricingPolicyService service() { return mock(GoodsPricingPolicyService.class); }
-        @Bean public StoreDirectoryPort stores() { return mock(StoreDirectoryPort.class); }
-        @Bean public GoodsPricingPolicyAccessPolicy access(StoreDirectoryPort stores) {
+        @Bean public MerchantQueryPort stores() { return mock(MerchantQueryPort.class); }
+        @Bean public GoodsPricingPolicyAccessPolicy access(MerchantQueryPort stores) {
             return new GoodsPricingPolicyAccessPolicy(stores);
         }
         @Bean public BizGoodsPricingPolicyController api(GoodsPricingPolicyService service,

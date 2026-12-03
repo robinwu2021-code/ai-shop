@@ -108,3 +108,17 @@ pocket 商品页用店员身份读课税别来显示（`RemoteGoods.taxClass`）
 
 留待：`PUT /biz/members/{memberNo}`（改会员资料）、`POST /biz/member-segments` 覆盖已有人群时没核对原人群的门店范围，
 与本期同类，影响只管部分门店的员工改主体级对象，另排。
+
+## 7. 补充：待补证照主体的课税别（2026-12-03）
+
+81 实测：1121 的主体是 `PENDING_LICENSE`，`GET/PUT …/pricing-policy` 都回 10403。原因是
+`GoodsPricingPolicyAccessPolicy` 用顾客侧门店目录 `StoreDirectoryPort.cards` 核对门店归属，而它只收 ACTIVE 主体。
+用户 2026-12-03 定：**允许店主设定**。
+
+| AC | 内容 | 落点 |
+|---|---|---|
+| AC7 | 门店归属改按「门店属于哪个主体」核对（`MerchantQueryPort.entityOfStores`），不看主体生命周期；待补证照主体的店主能写、有 `biz:stock` 的员工能读。门店不在归属表里、或属于别的主体，仍 10403 | `GoodsPricingPolicyAccessPolicy` |
+
+契约变化：只放宽归属核对。写仍只给属主（`owner()` + `biz:pricing:tax:update`），读仍是 `biz:stock`，权限码不变。
+
+测试：`GoodsPricingPolicyApiTest#ownershipIgnoresEntityLifecycleButUnknownStoreIsRejected`，连同原 4 条共 5/5（2026-12-03）。
