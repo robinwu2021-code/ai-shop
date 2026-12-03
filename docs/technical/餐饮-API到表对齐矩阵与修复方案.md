@@ -251,7 +251,7 @@ App 侧要点：
 |---|---|---|---|
 | G-1 ✅ | 帐单菜品行 `GET /biz/x/food/checks/{checkNo}/lines` | 没有任何店员端点给出 `foodLineNo` 与菜名、数量、出品状态的对应；App 只能显示「几道菜」 | 已完成（2026-12-03），见 [TDD-餐饮帐单菜品行](TDD-餐饮帐单菜品行.md)。更正：`display_snapshot` 存的是下单输入，**没有菜名**；菜名改取商品标题（`GoodsCatalogQueryPort.getGoodsBatch`）。F-3 后换成 `ord_visit_line ⨝ ord_item`，**响应不变** |
 | G-2 | 店员端结帐 | `/biz` 只有 `BizSettlementController.get`；建单、付款、完成、取消只在 `MpSettlementController`（5 个） | `food-web` 新增 `BizSettlementController` 的 create/pay/finalize/cancel，直接复用 `DiningCheckoutService`；差别只在身份（店员 actor 取代顾客会话）与权限码。需新权限码 → TDD |
-| G-3 | 外送接单/拒单 | 只在 `InternalFoodChannelOrderController`（food-commerce，`/internal`） | `food-web` 包一层 `/biz` 端点调同一个服务；鉴权走店员，不开放 internal 路由 |
+| G-3 ✅ | 外送接单/拒单 | 店员端点已有：commerce-web `BizChannelOrderController` 的 `POST /biz/x/commerce/orders/{no}:accept`、`:reject`（门店清单 `GET /biz/x/commerce/stores/{s}/orders?sourceOwner=FOOD`，权限 `STORE_ADMIN`）。`InternalFoodChannelOrderController` 的 confirm/cancel 是 CIM 在平台已接单、已拒单之后才调的 | 不新增端点。不要在 `food-web` 包 internal 的 confirm/cancel：那样厨房开做而平台仍待接单，或餐厅取消而平台没收到拒单。仅 commerce-web 内嵌部署（`shop.commerce.enabled=true`、`deployment=embedded`）时可用 |
 | G-4 | 并台带菜 | `checks/{c}:combine-tables` 只允许把**空桌**并进来 | 先定产品：是否要「两张已点菜的帐单合并」。要的话属新动作 `checks/{c}:merge`，落 `CheckService`，搬 `fnb_check_line_membership`（F-3 后 `ord_visit_line`）的归属；不要就只在 App 上提示 |
 | G-5 | 清台（待清台 → 空闲） | 状态从未进入待清台，所以也没有清台端点 | 与 P0-2 一起定：要「待清台」就让 `:clear` 进 `TO_CLEAN`、新增 `tables/{t}:cleaned`（`TableService`，行业库单表）；不要就删掉这个状态值 |
 
@@ -275,7 +275,7 @@ App 侧要点：
 
 1. **P0-1**（一个类加一个方法，先测后改）。
 2. 定 **P0-2 / G-5**（要不要待清台），一起改。
-3. **G-1 → G-2 → G-3**：App 帐单页最缺的三项；先写 TDD §2，再做。都按「现在旧表、F-3 后换表、响应不变」实现，不等搬表。
+3. **G-1 → G-2**（G-3 已有端点，见 5.2）：App 帐单页最缺的项；先写 TDD §2，再做。都按「现在旧表、F-3 后换表、响应不变」实现，不等搬表。
 4. 核 5.3 的 6 个 App 写端点补偿。
 5. **F-0**（6 个跨事务点）→ 切交易句柄 → **F-3（帐单簇先行）/ F-4 并行** → F-2 → F-5。
 6. G-4 待产品决定。
