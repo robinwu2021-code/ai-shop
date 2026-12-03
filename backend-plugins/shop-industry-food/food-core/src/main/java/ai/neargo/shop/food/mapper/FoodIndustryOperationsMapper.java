@@ -44,8 +44,8 @@ public class FoodIndustryOperationsMapper {
         return rows(db.queryForList(sql, entity, store, sourceNo));
     }
 
-    /** 帐单菜品行的出品状态（G-1）：这些菜品行下全部制作任务的状态，按行号排。 */
-    public List<FoodBusinessOperationRow> kitchenStatuses(String entity, List<String> lineNos) {
+    /** 帐单菜品行的制作任务（G-1、G-1b）：这些菜品行下全部制作任务（含已作废），按行号、任务号排。 */
+    public List<FoodBusinessOperationRow> kitchenTasks(String entity, List<String> lineNos) {
         if (lineNos.isEmpty()) return List.of();
         String marks = String.join(",", java.util.Collections.nCopies(lineNos.size(), "?"));
         var args = new java.util.ArrayList<Object>();
@@ -53,8 +53,9 @@ public class FoodIndustryOperationsMapper {
         args.addAll(lineNos);
         return rows(
                 db.queryForList(
-                        "SELECT food_line_no,status FROM fnb_kitchen_task WHERE tenant_no='MAIN' AND entity_no=?"
-                                + " AND deleted=0 AND food_line_no IN (" + marks + ") ORDER BY food_line_no",
+                        "SELECT food_line_no,task_no,station_no,task_role,status,version FROM fnb_kitchen_task"
+                                + " WHERE tenant_no='MAIN' AND entity_no=? AND deleted=0 AND food_line_no IN (" + marks
+                                + ") ORDER BY food_line_no,task_no",
                         args.toArray()));
     }
 

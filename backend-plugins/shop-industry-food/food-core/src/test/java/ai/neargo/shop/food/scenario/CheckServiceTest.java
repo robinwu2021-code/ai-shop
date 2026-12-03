@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.dto.CheckLinesVO;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -686,7 +688,8 @@ class CheckServiceTest extends FoodWriteGuardFixture {
         f.sql().execute("CREATE TABLE fnb_check_line_membership (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 +"check_no VARCHAR(32),active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_kitchen_task (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),task_no VARCHAR(32),"
-                +"food_line_no VARCHAR(32),status VARCHAR(16),deleted INT DEFAULT 0)");
+                +"food_line_no VARCHAR(32),station_no VARCHAR(32) DEFAULT 'S1',task_role VARCHAR(16) DEFAULT 'MAKE',status VARCHAR(16),"
+                +"version BIGINT DEFAULT 0,deleted INT DEFAULT 0)");
     }
     static void batch(Fixture f,String batch,String check,String status,int minutesAgo) {
         f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,check_no,status,created_at) VALUES('E','A',?,?,?,?)",
@@ -699,6 +702,10 @@ class CheckServiceTest extends FoodWriteGuardFixture {
     static void task(Fixture f,String line,String status) {
         f.sql().update("INSERT INTO fnb_kitchen_task(entity_no,task_no,food_line_no,status) VALUES('E',?,?,?)",
                 line+"-"+status+"-"+System.nanoTime(),line,status);
+    }
+    static void task(Fixture f,String taskNo,String line,String station,String role,String status,long version) {
+        f.sql().update("INSERT INTO fnb_kitchen_task(entity_no,task_no,food_line_no,station_no,task_role,status,version)"
+                +" VALUES('E',?,?,?,?,?,?)",taskNo,line,station,role,status,version);
     }
     /** AC-1、AC-3、AC-4：按下单先后列出当前菜品行，带菜名与出品状态；取消、失败的批次不出现。 */
     @Test void listsCurrentLinesWithNamesAndKitchenStatus() {
@@ -721,6 +728,22 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(result.lines()).extracting(l -> l.name()).containsExactly("宫保鸡丁",null,"宫保鸡丁");
             assertThat(result.lines()).extracting(l -> l.kitchenStatus()).containsExactly("SERVED","MAKING","NOT_SENT");
             assertThat(result.lines().get(2).batchStatus()).isEqualTo("PLACING");
+        });
+    }
+    /** AC-6（G-1b）：每行带全部制作任务（含已作废），按任务号排；未送厨为空；汇总状态不变。 */
+    @Test void linesCarryTheirKitchenTasks() {
+        runWithGoods(c -> {
+            var f=fixture(c);lineTables(f);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            batch(f,"B1",check.checkNo(),"ACCEPTED",3);line(f,"L1","B1","G1","2");line(f,"L2","B1","G1","1");
+            task(f,"KT2","L1","PASS","PACK","VOIDED",1);task(f,"KT1","L1","HOT","MAKE","SERVED",3);
+            var lines=s.listLines("E","A",check.checkNo()).lines();
+            assertThat(lines.getFirst().kitchenStatus()).isEqualTo("SERVED");
+            assertThat(lines.getFirst().tasks()).containsExactly(
+                    new CheckLinesVO.KitchenTaskVO("KT1","HOT","MAKE","SERVED",3),
+                    new CheckLinesVO.KitchenTaskVO("KT2","PASS","PACK","VOIDED",1));
+            assertThat(lines.get(1).tasks()).isEmpty();
+            assertThat(lines.get(1).kitchenStatus()).isEqualTo("NOT_SENT");
         });
     }
     /** AC-2：按当前归属——转走的行不在原帐单，整批转入的批次算在新帐单。 */

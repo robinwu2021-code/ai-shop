@@ -670,11 +670,17 @@ public class CheckServiceImpl implements CheckService {
         var check = find(entity, store, number, false);
         var rows = checks.currentLines(entity, store, number);
         var lineNos = rows.stream().map(CheckMapper.LineRow::foodLineNo).toList();
-        // 制作任务在行业库：另读一次，按行汇总。
-        var tasks = new LinkedHashMap<String, List<String>>();
-        for (var task : industry.kitchenStatuses(entity, lineNos))
+        // 制作任务在行业库：另读一次，按行归组（已按任务号排）。
+        var tasks = new LinkedHashMap<String, List<ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO>>();
+        for (var task : industry.kitchenTasks(entity, lineNos))
             tasks.computeIfAbsent(task.text("food_line_no"), k -> new java.util.ArrayList<>())
-                    .add(task.text("status"));
+                    .add(
+                            new ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO(
+                                    task.text("task_no"),
+                                    task.text("station_no"),
+                                    task.text("task_role"),
+                                    task.text("status"),
+                                    task.number("version")));
         var names = new java.util.HashMap<String, String>();
         var goodsNos = rows.stream().map(CheckMapper.LineRow::goodsNo).filter(java.util.Objects::nonNull).distinct().toList();
         if (goods != null && !goodsNos.isEmpty())
@@ -696,11 +702,20 @@ public class CheckServiceImpl implements CheckService {
                                                 row.unit(),
                                                 row.seatNo(),
                                                 row.courseNo(),
-                                                kitchenStatus(tasks.getOrDefault(row.foodLineNo(), List.of())),
+                                                kitchenStatus(
+                                                        lineTasks(tasks, row.foodLineNo()).stream()
+                                                                .map(ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO::status)
+                                                                .toList()),
                                                 row.orderedAt() == null
                                                         ? null
-                                                        : row.orderedAt().toInstant(ZoneOffset.UTC)))
+                                                        : row.orderedAt().toInstant(ZoneOffset.UTC),
+                                                lineTasks(tasks, row.foodLineNo())))
                         .toList());
+    }
+
+    private static List<ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO> lineTasks(
+            Map<String, List<ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO>> tasks, String line) {
+        return tasks.getOrDefault(line, List.of());
     }
 
     /**

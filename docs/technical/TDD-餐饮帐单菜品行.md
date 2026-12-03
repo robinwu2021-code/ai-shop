@@ -1,6 +1,6 @@
 # TDD · 餐饮帐单菜品行（G-1）
 
-> 状态：已实现（2026-12-03）
+> 状态：已实现（2026-12-03；G-1b 每行带制作任务同日实现）
 > 档位：1（新增端点、对外 JSON 结构）
 > 依据：[API 到表对齐矩阵 §5.2 G-1](餐饮-API到表对齐矩阵与修复方案.md)；[剩余任务清单 §2 第 1 项](餐饮-剩余任务清单-2026-12-03.md)
 
@@ -15,6 +15,7 @@ App 帐单页现在只能显示「几道菜」：店员端没有一个端点能�
 | AC-3 | 批次已取消或下单失败（`CANCELLED`、`FAILED`）· 查询 · 不出现 | 同上，SQL 过滤 |
 | AC-4 | 出品状态按该行全部制作任务汇总：没有任务 `NOT_SENT`；全部作废 `VOIDED`；未作废的全部已上 `SERVED`；全部已出或已上 `READY`；有在做或已出 `MAKING`；有排队 `QUEUED`；其余 `HELD` | `CheckServiceImpl.kitchenStatus` |
 | AC-5 | 帐单不在本门店或不存在 · 查询 · `NOT_FOUND` | 复用 `find` |
+| AC-6（G-1b） | 菜品行已送厨、拆成多个制作任务 · 查询 · 每行带 `tasks[]`：该行**全部**制作任务（含已作废）的 `taskNo`、`stationNo`、`taskRole`、`status`、`version`，按 `taskNo` 排序；未送厨为空数组；`kitchenStatus` 汇总规则不变 | `FoodIndustryOperationsMapper.kitchenTasks`（原 `kitchenStatuses`，多取四列）→ `CheckServiceImpl.listLines` 组装 |
 
 ## §1 范围与取舍
 
@@ -34,9 +35,29 @@ GET /biz/x/food/checks/{checkNo}/lines        权限 ORDER_VIEW，门店取当�
     checkNo, checkVersion,
     lines: [ CheckLineVO {
       foodLineNo, batchNo, batchStatus, goodsNo, skuNo, name,
-      qty, unit, seatNo, courseNo, kitchenStatus, orderedAt
+      qty, unit, seatNo, courseNo, kitchenStatus, orderedAt,
+      tasks: [ KitchenTaskVO { taskNo, stationNo, taskRole, status, version } ]   // G-1b
     } ]
   }
+```
+
+G-1b（2026-12-03）：手持对菜做动作（`POST /biz/x/food/tasks/{taskNo}:urge/:serve/:start/:ready/:void`）要 `taskNo` 与乐观锁 `version`，
+所以每行带出全部制作任务，含已作废的（App 自己按 `status` 过滤可操作的）。`taskRole` 为 `MAKE`/`ASSEMBLE`/`PACK`。
+只加字段，原字段与 `kitchenStatus` 不变，老客户端忽略即可。
+
+```json
+{
+  "checkNo": "CK2612030001", "checkVersion": 0,
+  "lines": [{
+    "foodLineNo": "L1", "batchNo": "B1", "batchStatus": "ACCEPTED", "goodsNo": "G1", "skuNo": "G1-S",
+    "name": "宫保鸡丁", "qty": 2, "unit": "份", "seatNo": null, "courseNo": null,
+    "kitchenStatus": "SERVED", "orderedAt": "2026-12-03T04:00:00Z",
+    "tasks": [
+      { "taskNo": "KT1", "stationNo": "HOT", "taskRole": "MAKE", "status": "SERVED", "version": 3 },
+      { "taskNo": "KT2", "stationNo": "PASS", "taskRole": "PACK", "status": "VOIDED", "version": 1 }
+    ]
+  }]
+}
 ```
 
 独立部署走内部接口 `POST /internal/food/checks/lines`（`CheckInternalApi.Identity`）。
@@ -45,11 +66,11 @@ GET /biz/x/food/checks/{checkNo}/lines        权限 ORDER_VIEW，门店取当�
 
 | 层 | 文件 | 改动 |
 |---|---|---|
-| 契约 | `food-api/.../dto/CheckLinesVO.java` | 新增（含 `CheckLineVO`） |
+| 契约 | `food-api/.../dto/CheckLinesVO.java` | 新增（含 `CheckLineVO`；G-1b 加 `KitchenTaskVO` 与 `tasks`） |
 | 契约 | `food-api/.../service/CheckService.java` | 加 `listLines` |
 | 契约 | `food-api/.../spi/CheckInternalApi.java` | 加 `LINES_PATH` 与 `lines` |
 | 实现 | `food-core/.../mapper/FoodMappers.java` | `CheckMapper.currentLines`（交易库） |
-| 实现 | `food-core/.../mapper/FoodIndustryOperationsMapper.java` | `kitchenStatuses`（行业库 `fnb_kitchen_task`） |
+| 实现 | `food-core/.../mapper/FoodIndustryOperationsMapper.java` | `kitchenTasks`（行业库 `fnb_kitchen_task`；G-1b 由 `kitchenStatuses` 改名并多取 `task_no,station_no,task_role,version`） |
 | 实现 | `food-core/.../service/impl/CheckServiceImpl.java` | `listLines`、`kitchenStatus`；商品端口按 setter 可选注入 |
 | 接入 | `food-web/.../api/biz/BizCheckController.java` | 新端点 |
 | 接入 | `food-web/.../foodclient/RemoteCheckService.java`、`food-server/.../InternalCheckController.java` | 远程转发 |
@@ -63,8 +84,11 @@ GET /biz/x/food/checks/{checkNo}/lines        权限 ORDER_VIEW，门店取当�
 | AC-1、AC-3、AC-4 | `CheckServiceTest#listsCurrentLinesWithNamesAndKitchenStatus` |
 | AC-2 | `CheckServiceTest#linesFollowCurrentMembership` |
 | AC-5 | `CheckServiceTest#linesOfForeignCheckAreNotFound` |
+| AC-6（G-1b） | `CheckServiceTest#linesCarryTheirKitchenTasks`（夹具 `fnb_kitchen_task` 补 `station_no`、`task_role`、`version` 列） |
 
 运行（2026-12-03，本机 H2 夹具）：`CheckServiceTest` 36 条通过（含上面 3 条）；food-core 799、food-web 260 条，0 失败；food-server 在 `food-verify` 档下编译通过。
+
+G-1b 运行（2026-12-03，本机 H2 夹具）：`CheckServiceTest` 37 条通过；food-core 800（63 跳过）、food-web 260 条，0 失败。
 
 ## §6 实现记录
 
@@ -73,3 +97,8 @@ GET /biz/x/food/checks/{checkNo}/lines        权限 ORDER_VIEW，门店取当�
 偏差说明：
 - §5 原列「food-web 对应 Controller 测试」：没有新增。端点只做门店取值与转调，与同类 `getCheck` 一样不单测；行为由服务层 3 条覆盖。
 - pocket 看板已接（pocket `09549fc8`）：每张开着的桌单读一次，按 goodsNo 对菜单取菜名与价格，出品状态映射为待製作／製作中／已上／已退。
+
+G-1b（2026-12-03）：
+- 文件：`CheckLinesVO`（`CheckLineVO` 末尾加 `tasks`，新增 `KitchenTaskVO`）、`FoodIndustryOperationsMapper.kitchenStatuses` 改名 `kitchenTasks` 并多取 `task_no,station_no,task_role,version`、按 `food_line_no,task_no` 排序、`CheckServiceImpl.listLines` 组装；测试 `CheckServiceTest#linesCarryTheirKitchenTasks`，夹具 `lineTables` 的 `fnb_kitchen_task` 补三列，`task` 加带任务号的重载。
+- `kitchenStatus` 汇总改为从 `tasks` 的 `status` 取，规则不变。`RemoteCheckService`、`InternalCheckController` 直接透传 `CheckLinesVO`，不用改。
+- 偏差：清单原列字段无 `taskRole`，按任务要求加上（一行可能有 MAKE 与 PACK 两个任务，App 要能分辨）。
