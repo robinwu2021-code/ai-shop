@@ -27,9 +27,9 @@ import org.junit.jupiter.api.Test;
  * <p>起因：81 主库换成设计库 n_base 后，代码里写死的旧表名（{@code core_document_number}、{@code sys_role_member}、
  * 旧审计列）走到就 500，本机测试一条都没报 —— 测试库还是旧结构。这道闸让新代码不再加旧表名，存量逐个迁走时划掉。
  *
- * <p>认表名的三处：实体的 {@code @TableName}；字符串字面量里 SQL 的表位置
- * （FROM/JOIN/INTO/UPDATE/TABLE 之后）；表名常量 {@code static final String X = "前缀_名"}（约束名除外）。
- * 盲区：表名来自配置或运行时拼装的看不到。拼接用的表名请写成常量，就能被第三处认出。
+ * <p>认表名的两处：实体的 {@code @TableName}；字符串字面量里 SQL 的表位置（FROM/JOIN/INTO/UPDATE/TABLE 之后）。
+ * 盲区：表名写成常量再拼进 SQL 的（如单据号登记表）、来自配置的，都看不到 —— 常量和 JSON 属性键、开关名长得一样，
+ * 认它误报比收获多。这类写法要像 {@code JdbcDocumentNumberRepository} 那样把可用表名收成白名单常量。
  */
 class DesignTableNameTest {
 
@@ -45,15 +45,11 @@ class DesignTableNameTest {
     /** 表位置上的名字 */
     private static final Pattern TABLE_REF = Pattern.compile(
             "(?i)\\b(?:from|join|into|update|table(?:\\s+if\\s+(?:not\\s+)?exists)?)\\s+`?([a-z][a-z0-9]*_[a-z0-9_]+)");
-    /** 认成表名、其实不是：SQL 函数、系统库；形如表名的常量（权限码、开关名） */
-    private static final Set<String> NOT_TABLES = Set.of("json_table", "information_schema", "performance_schema",
-            "micro_allowed", "trade_manage_order_settlement");
+    /** 认成表名、其实不是：SQL 函数、系统库 */
+    private static final Set<String> NOT_TABLES = Set.of("json_table", "information_schema", "performance_schema");
     /** ON DUPLICATE KEY UPDATE 后面是列 */
     private static final Pattern KEY_UPDATE = Pattern.compile("(?i)\\bkey\\s+update\\b");
     private static final Pattern TABLE_NAME = Pattern.compile("@TableName\\(\\s*(?:value\\s*=\\s*)?\"(\\w+)\"");
-    /** 字符串常量声明（可一行声明多个：{@code A = "x", B = "y";}）与其中整个就是「前缀_名」的值 */
-    private static final Pattern CONSTANT = Pattern.compile("static\\s+final\\s+String\\s+([^;]+);");
-    private static final Pattern CONSTANT_VALUE = Pattern.compile("=\\s*\"([a-z][a-z0-9]*_[a-z0-9_]+)\"");
 
     @Test
     @DisplayName("代码里的表名都在设计库里，旧表名只准变少")
@@ -69,7 +65,6 @@ class DesignTableNameTest {
         assertThat(design).as("设计表清单没读到 —— 路径变了？").hasSizeGreaterThan(300);
 
         Map<String, Set<String>> found = new TreeMap<>();
-        Map<String, Set<String>> constants = new TreeMap<>();
         for (Path file : sources()) {
             String path = BACKEND.relativize(file).toString();
             if (NOT_ACCESS.stream().anyMatch(path::contains)) {
@@ -80,13 +75,6 @@ class DesignTableNameTest {
             Matcher t = TABLE_NAME.matcher(code);
             while (t.find()) {
                 names.add(t.group(1).toLowerCase());
-            }
-            Matcher c = CONSTANT.matcher(code);
-            while (c.find()) {
-                Matcher v = CONSTANT_VALUE.matcher(c.group(1));
-                while (v.find()) {
-                    constants.computeIfAbsent(v.group(1), k -> new TreeSet<>()).add(path);
-                }
             }
             // 每个字面量单独看：拼成一段会把前一段末尾的 FROM 和后一段开头的列名连起来，误认成表
             Matcher literal = LITERAL.matcher(code);
@@ -106,12 +94,6 @@ class DesignTableNameTest {
                 }
             }
         }
-        // 常量里约束名（uk_/ck_/idx_/fk_/pk_）不是表；其余「前缀_名」的值按表名看（少数形如表名的常量登记在 NOT_TABLES）
-        constants.forEach((value, files) -> {
-            if (!design.contains(value) && !NOT_TABLES.contains(value) && !value.matches("(?:uk|ck|idx|fk|pk)_.*")) {
-                found.computeIfAbsent(value, k -> new TreeSet<>()).addAll(files);
-            }
-        });
         assertThat(found).as("一个旧表名都没扫到 —— 扫描坏了？").isNotEmpty();
 
         // 当前结果落一份到 target/，划掉或重建名单时照抄

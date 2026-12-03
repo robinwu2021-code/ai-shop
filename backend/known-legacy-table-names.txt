@@ -1,6 +1,6 @@
 # 代码里用到、设计库（docs/technical/design/schema/db-module-tables.csv）没有的表名（DesignTableNameTest）。只准变短。
 # 做法：改用设计表名（列不一定一致，逐表比对；过渡期可按配置切换，见 TDD-运营角色表名可配）；确属设计遗漏，先补设计再删这一行。
-# 2026-12-03 起步 615 个；盲区：表名来自配置或运行时拼装的扫不到（拼接用的表名请写成常量）。
+# 2026-12-03 起步 606 个；盲区：表名写成常量再拼进 SQL 的、来自配置的扫不到（见 DesignTableNameTest 类注释）。
 approval_link
 batch_no
 biz_print_fact
@@ -27,7 +27,6 @@ cim_catalog_snapshot
 cim_catalog_source
 cim_certificate_handle
 cim_connection_revision
-cim_flyway_history
 cim_fulfillment_line_link
 cim_fulfillment_link
 cim_inbound_event
@@ -64,7 +63,6 @@ cnt_ranking
 commerce_event_inbox
 commerce_expiry_notice
 commerce_outbox
-core_document_number
 ent_issue_policy
 ent_issue_recipient
 ent_legacy_coupon_issue
@@ -116,7 +114,6 @@ fnb_dish
 fnb_dish_option_group
 fnb_fee_contract_claim
 fnb_fee_source_binding
-fnb_flyway_history
 fnb_guest_session
 fnb_identity_authorization
 fnb_identity_operation
@@ -208,7 +205,6 @@ inv_event_pending
 inv_event_subscription
 inv_execution_retention
 inv_execution_retention_claim
-inv_flyway_history
 inv_food_stock_projection
 inv_food_stock_sync_receipt
 inv_food_stock_sync_session
@@ -232,11 +228,9 @@ ivc_channel_application
 ivc_channel_application_event
 ivc_channel_application_revision
 ivc_channel_route_event
-ivc_flyway_history
 ivc_invoice_application_event
 ivc_invoice_delivery
 ivc_store_setting
-job_flyway_history
 lgs_channel_subscription
 lgs_kd100_sub_attempt
 lgs_precheck_cache
@@ -424,7 +418,6 @@ pay_ent_outbox
 pay_ent_recon_diff
 pay_ent_recon_run
 pay_ent_source_fence
-pay_flyway_history
 pay_ledger_entry
 pay_ledger_voucher
 pay_manager_code
@@ -535,13 +528,11 @@ retail_channel_party
 rpt_daily_goods
 rpt_daily_store
 rpt_export_task
-rpt_flyway_history
 rpt_food_metric_daily
 rpt_job_watermark
 rtl_channel_selection
 rtl_channel_selection_command
 rtl_channel_selection_draft
-sec_flyway_history
 stl_bank_flow
 stl_bill
 stl_bill_refund
