@@ -12,6 +12,10 @@
 #
 #
 # ── 会员卡：整块没有后端（marketing.ts）
+#    去向（2026-12-03 核对，D4）：会员营销库设计（字段文档 07、ddl/07 的 41 张表）里没有会员卡表，
+#    05 门店交易库只提到「卡在会员营销库」；接口里的月费、权益列表、持卡人数更像「付费会员」。
+#    它是新功能而不是迁移遗留：要先定产品口径（是否复用 ent_template 作卡模板、持卡人落 ent_grant/ent_instance，
+#    还是新建会员卡表），再写 TDD。在此之前页面仍走 mock，不在会员营销收尾范围内。
 GET /ops/marketing/member-cards
 POST /ops/marketing/member-cards
 POST /ops/marketing/member-cards/*/archive
