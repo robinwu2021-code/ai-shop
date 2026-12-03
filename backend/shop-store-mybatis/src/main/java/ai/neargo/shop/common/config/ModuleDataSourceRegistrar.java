@@ -67,9 +67,12 @@ public class ModuleDataSourceRegistrar implements ImportBeanDefinitionRegistrar,
         Map<String, Module> modules = binder.bind("shop.modules", MODULES).orElse(Map.of());
 
         sources.forEach((name, source) -> registerSource(registry, name, source));
+        String base = baseBinding(modules);
         for (String module : ModuleDataSources.MODULES) {
             String key = ModuleDataSources.MEMBER_MARKETING.equals(module) ? "member-marketing" : module;
-            String bound = modules.containsKey(key) ? modules.get(key).getDatasource() : null;
+            String bound = ModuleDataSources.PLATFORM.equals(module) || ModuleDataSources.COMMON.equals(module)
+                    ? base
+                    : modules.containsKey(key) ? modules.get(key).getDatasource() : null;
             if (bound != null && !bound.isBlank() && !sources.containsKey(bound)) {
                 throw new IllegalStateException("shop.modules." + key + ".datasource=" + bound
                         + " 指向的数据源没有定义：请配置 shop.datasources." + bound + ".url");
@@ -83,6 +86,30 @@ public class ModuleDataSourceRegistrar implements ImportBeanDefinitionRegistrar,
             registry.registerAlias(own ? ModuleDataSources.txManager(bound) : unbound[2],
                     ModuleDataSources.txManager(module));
         }
+    }
+
+    /**
+     * 平台与公共共用的绑定（TDD-n_base单句柄）：两者的表都在 n_base，必须是同一组数据源、工厂与事务管理器。
+     *
+     * <p>只绑了一个，另一个跟随它 —— 显式绑定优先于主库：主库不一定是 n_base（166 的主库是旧版全量库），
+     * 一方绑了 n_base、另一方回落到主库，就会静默读写旧库里的同名表。两个都绑了却绑到不同名字，拒绝启动：
+     * 同一个库两个池，原本同事务的写会悄悄拆成两个事务。都没绑返回 null（都是主库，与原来一样）。
+     */
+    static String baseBinding(Map<String, Module> modules) {
+        String platform = binding(modules, ModuleDataSources.PLATFORM);
+        String common = binding(modules, ModuleDataSources.COMMON);
+        if (platform != null && common != null && !platform.equals(common)) {
+            throw new IllegalStateException("shop.modules.platform.datasource=" + platform
+                    + " 与 shop.modules.common.datasource=" + common
+                    + " 不同：平台与公共的表都在 n_base，只能绑到同一个数据源名（写一个即可，另一个跟随）");
+        }
+        return platform != null ? platform : common;
+    }
+
+    private static String binding(Map<String, Module> modules, String key) {
+        Module module = modules.get(key);
+        String name = module == null ? null : module.getDatasource();
+        return name == null || name.isBlank() ? null : name.trim();
     }
 
     private void registerSource(BeanDefinitionRegistry registry, String name, Source source) {

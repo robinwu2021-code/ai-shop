@@ -162,4 +162,56 @@ class ModuleDataSourceRegistrarTest {
                 assertThat(context).hasFailed().getFailure()
                         .hasMessageContaining("shop.datasources.service.url"));
     }
+
+    // TDD-n_base单句柄 AC1：只绑公共，平台跟随（不回落主库）；反过来也一样
+    @Test
+    void platform_and_common_share_one_handle_when_only_one_is_bound() {
+        for (String bound : new String[] {"shop.modules.common.datasource=service", "shop.modules.platform.datasource=service"}) {
+            runner.withPropertyValues(SERVICE).withPropertyValues(bound).run(context -> {
+                assertThat(context).hasNotFailed();
+                Object own = context.getBean("serviceDataSource");
+                assertThat(context.getBean(ModuleDataSources.PLATFORM_DATA_SOURCE)).isSameAs(own);
+                assertThat(context.getBean(ModuleDataSources.COMMON_DATA_SOURCE)).isSameAs(own);
+                assertThat(context.getBean(ModuleDataSources.PLATFORM_TX_MANAGER))
+                        .isSameAs(context.getBean(ModuleDataSources.COMMON_TX_MANAGER))
+                        .isNotSameAs(context.getBean("transactionManager"));
+                assertThat(context.getBean(ModuleDataSources.PLATFORM_SQL_SESSION_FACTORY))
+                        .isSameAs(context.getBean(ModuleDataSources.COMMON_SQL_SESSION_FACTORY));
+            });
+        }
+    }
+
+    // AC2：两个绑到不同名字 → 拒绝启动
+    @Test
+    void platform_and_common_bound_to_different_sources_fail_fast() {
+        runner.withPropertyValues(SERVICE).withPropertyValues(
+                        "shop.datasources.other.url=jdbc:h2:mem:module_other;MODE=MySQL;DB_CLOSE_DELAY=-1",
+                        "shop.datasources.other.username=sa", "shop.datasources.other.driver-class-name=org.h2.Driver",
+                        "shop.modules.platform.datasource=service", "shop.modules.common.datasource=other")
+                .run(context -> assertThat(context).hasFailed().getFailure()
+                        .hasMessageContaining("shop.modules.platform.datasource=service")
+                        .hasMessageContaining("只能绑到同一个数据源名"));
+    }
+
+    // AC2 的另一面：两个都写、写的同一个名字，正常
+    @Test
+    void platform_and_common_bound_to_the_same_source_start() {
+        runner.withPropertyValues(SERVICE).withPropertyValues(
+                        "shop.modules.platform.datasource=service", "shop.modules.common.datasource=service")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(ModuleDataSources.COMMON_DATA_SOURCE))
+                            .isSameAs(context.getBean(ModuleDataSources.PLATFORM_DATA_SOURCE));
+                });
+    }
+
+    // AC3：都不绑，两个都是主库（与改动前一致）
+    @Test
+    void unbound_platform_and_common_stay_on_primary() {
+        runner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(ModuleDataSources.PLATFORM_DATA_SOURCE)).isSameAs(context.getBean("dataSource"));
+            assertThat(context.getBean(ModuleDataSources.COMMON_DATA_SOURCE)).isSameAs(context.getBean("dataSource"));
+        });
+    }
 }

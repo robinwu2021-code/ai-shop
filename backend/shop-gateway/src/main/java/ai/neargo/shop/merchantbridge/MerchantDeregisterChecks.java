@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchantbridge;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.merchant.service.MerchantAccountService.Blocker;
 import ai.neargo.shop.merchant.service.MerchantStaffService;
 import ai.neargo.shop.spi.trade.OpenOrderPort;
@@ -34,11 +35,12 @@ public class MerchantDeregisterChecks {
     private final ObjectProvider<DataSource> payDataSource;
 
     public MerchantDeregisterChecks(MerchantStaffService staff, OpenOrderPort openOrders,
-                                    NamedParameterJdbcTemplate platform,
+                                    @Qualifier(ModuleDataSources.PLATFORM_DATA_SOURCE) DataSource platform,
                                     @Qualifier("payDataSource") ObjectProvider<DataSource> payDataSource) {
         this.staff = staff;
         this.openOrders = openOrders;
-        this.platform = platform;
+        // mch_subscription_period 在 n_base：走平台句柄，不走主库（TDD-n_base单句柄 AC4）
+        this.platform = new NamedParameterJdbcTemplate(platform);
         this.payDataSource = payDataSource;
     }
 

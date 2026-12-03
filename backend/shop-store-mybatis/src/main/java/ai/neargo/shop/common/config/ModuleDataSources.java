@@ -16,8 +16,9 @@ public final class ModuleDataSources {
     /** 打印模块（{@code ai.neargo.shop.printing}）。 */
     public static final String PRINT = "print";
     /**
-     * 平台基础库上的模块：登录与账号、商户与门店、门店设置与设备、员工与权限。
+     * n_base 上的模块：登录与账号、商户与门店、门店设置与设备、员工与权限。
      * 这几个模块同在一个库、互相之间有同事务的写，所以共用一个句柄，不各开一个。
+     * <b>与 {@link #COMMON} 是同一个句柄</b>（TDD-n_base单句柄）：两者只绑一个，另一个跟随；绑到不同名字拒绝启动。
      */
     public static final String PLATFORM = "platform";
     /**
@@ -46,8 +47,9 @@ public final class ModuleDataSources {
     public static final String INDUSTRY = "industry";
 
     /**
-     * 基础能力库上的公共能力：权限（运营端角色、功能点、接口资源），以及随后收进来的审计、设置、发号、字典、审批、开放应用
-     * （TDD-基础能力库对齐 Q2：独立句柄，未绑定时指向主库）。哪些 Mapper 归它，看 {@link CommonTableMapper}。
+     * n_base 上的公共能力：权限（运营端角色、功能点、接口资源）、审计、设置、发号、字典、审批、开放应用。
+     * 哪些 Mapper 归它，看 {@link CommonTableMapper}。原为独立句柄（TDD-基础能力库对齐 Q2）；合库后与 {@link #PLATFORM}
+     * 是同一个句柄（TDD-n_base单句柄），标记接口暂不合并。
      */
     public static final String COMMON = "common";
 
