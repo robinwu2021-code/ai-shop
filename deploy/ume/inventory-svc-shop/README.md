@@ -27,6 +27,10 @@
 - 换包（UTC 16:10，用户批准「三步都批准」）：v2 `8f867702f`（统一业务时区 AC-61 + §2.27），SHA-256 `64f7a6f37b94c2ca9ccefca579c6a70b09b93e1b7f01ca4e6a1bc0a03bed9979`，
   旧包备份 `inventory-svc.jar.bak-20261203T161000Z`；健康 UP、Nacos 重新登记；带凭证 `GET /console/docs/offline-sales` 200、无凭证 401。
   `SHOP_BUSINESS_ZONE` 未配，取默认 `+08:00`。
+- 第 8 步现有商品建账（UTC 16:15，用户批准）：先备份 .61 `~/backups/n-inventory-svc-20261203T161506Z.sql.gz`；`07-goods-items-81.sh apply`：
+  物料 SK261203KVJFGTAXQZ `ITM202612031615280000244`（QA-Goods-1 · Red）、SK261203CB31H4T25W `ITM202612031615280001994`（Blue）、
+  SK2612032JMF50SWSR `ITM202612031615280002203`（QA-Goods-2）；INIT `IN202612031615290003191` 过账（Red 10、QA-Goods-2 2），`plan` 核对在库 10 / 0 / 2。
+  门店库位的 `source_location_id` 都指向商家默认仓 `LOC202612031142080001189`，按门店号入库 / 卖出的账都落在默认仓（06 的单据同样如此），各店共用这一份数。
 - 第 7 步期初（UTC 15:24，用户批准，数量取商城现库存 `n_trade_v2.prd_store_sku`）：`06-opening-81.sh apply`。
   14 家里只有 `MUME88600253990002308` 在旧库 `ai_shop_ume_inv` 有物料（3 个）；建物料后开两张 INIT 入库单过账：
   商家级 `IN202612031524130003112`（Box 8、Tissue 20、Var 5），门店 STUME12517541085359112192 `IN202612031524130006027`（Tissue 18）。
