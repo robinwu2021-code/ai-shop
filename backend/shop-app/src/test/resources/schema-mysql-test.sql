@@ -27010,7 +27010,7 @@ CREATE TABLE IF NOT EXISTS ord_payment
     updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_by varchar(64) DEFAULT NULL,
     PRIMARY KEY (id),
-    CONSTRAINT uk_offline_record_no UNIQUE (tenant_no,record_no),
+    CONSTRAINT uk_ord_payment_offline_record_no UNIQUE (tenant_no,record_no),
     CONSTRAINT uk_ord_payment_entity_no_source_request_key UNIQUE (entity_no,source,request_key),
     CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no),
     CONSTRAINT uk_ord_payment_redemption_n UNIQUE (redemption_no),

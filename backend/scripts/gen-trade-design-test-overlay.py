@@ -59,7 +59,9 @@ pay_cols, pay_keys = design_cols('ord_payment')
 body = ['    %s %s' % (n, t) for n, t in pay_cols]
 body.append('    PRIMARY KEY (id)')
 for k, c in pay_keys:
-    body.append('    CONSTRAINT %s UNIQUE (%s)' % (k, c.replace('`', '').replace(' ', '')))
+    # H2 constraint names are schema-wide; the legacy ord_offline_record already owns uk_offline_record_no.
+    name = k if k.startswith('uk_ord_payment') else 'uk_ord_payment_' + k[len('uk_'):]
+    body.append('    CONSTRAINT %s UNIQUE (%s)' % (name, c.replace('`', '').replace(' ', '')))
 lines.append('CREATE TABLE IF NOT EXISTS ord_payment\n(\n' + ',\n'.join(body) + '\n);')
 for table in ['ord_order', 'ord_sub_order', 'ord_item', 'ord_price_quote', 'ord_price_quote_allocation',
               'ord_after_sale', 'ord_after_sale_item', 'ord_refund_obligation']:
