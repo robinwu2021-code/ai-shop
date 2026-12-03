@@ -339,6 +339,13 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 - 未覆盖：活动版本发布、报名、拼团在 MySQL 双库上的路径；81 现网核对（C4，缺表由商品订单域补）。
 - 环境：测试专用 MySQL 的内存盘被 263 个残留 `shopt_` 库占满（建表报 SDI 错误）。`reset` 只删库不收缩系统表空间，必须 `down` 再 `up` 重建容器。
 
+**实施记录（D2，2026-12-03）。**
+- 用户确认：`pmt_command_dedup` **在 n_member 另建一份**（设计清单原定「不建表」，改为暂留技术表）；主库那份与 `ActivityCommandDeduplicator` 不动，仍服务十几个未迁移的服务，两边指令类型不重叠。
+- 代码：防重逻辑抽到包内基类 `CommandDedupSupport`；`ActivityCommandDeduplicator`（主库，MANDATORY 主事务）与新增 `MemberActivityCommandDeduplicator`（`MemberCommandDedupMapper`，MANDATORY 会员营销事务）各自实现存取。`ActivityVersionServiceImpl`（发布、状态变更）与 `ActivityGovernanceServiceImpl`（强制停止）改用会员营销防重器与事务管理器。
+- 草稿保存：编号预留与绑定仍在主库事务里，草稿本体用会员营销事务包在里面（`TransactionTemplate`）。已知取舍：会员营销事务先提交、主库编号绑定后提交，极端情况下草稿已存在而编号绑定未落（展示无单据号），不另做补偿。
+- 补列脚本 `24-member-command-dedup.sql`（建表，未执行）；ddl/07 与字段文档补 `pmt_command_dedup`；发布清单同步。
+- 测试：`MemberCommandDedupSeparateDatabaseTest`（防重只落会员营销库；回滚不留占位；提交后重试原样返回；不在会员营销事务内拒绝）；`ActivityChainMapperRoutingTest` 加路由断言；活动、储值、订单活动相关回归 100 余项通过。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |

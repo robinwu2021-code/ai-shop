@@ -31,7 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 class ActivityVersionManagementTest {
     private final ActivityMapper heads = mock(ActivityMapper.class);
     private final PmtPresetTemplateMapper presets = mock(PmtPresetTemplateMapper.class);
-    private final ActivityCommandDeduplicator commands = mock(ActivityCommandDeduplicator.class);
+    private final MemberActivityCommandDeduplicator commands = mock(MemberActivityCommandDeduplicator.class);
     private final BrandActivityOwnershipService brandOwners = mock(BrandActivityOwnershipService.class);
     private final ActivityActor actor = new ActivityActor("MAIN", "M1", "U1", null);
 
@@ -49,7 +49,7 @@ class ActivityVersionManagementTest {
                 mock(PmtActivityScopeMapper.class), mock(PmtRechargeTierMapper.class), presets, commands,
                 new ActivityRuleValidator(), mock(EntitlementScopeValidationService.class), catalog,
                 mock(ProductScopeFactsPort.class), mock(MemberQueryPort.class), new PromotionFeatureGate(props),
-                evidence, new ObjectMapper());
+                evidence, new ObjectMapper(), mock(org.springframework.transaction.PlatformTransactionManager.class));
         var coordinator = mock(ai.neargo.shop.numbering.store.DocumentNumberCoordinator.class);
         when(coordinator.transaction(anyMap(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
         when(coordinator.findAll(any(), anyCollection())).thenReturn(Map.of());

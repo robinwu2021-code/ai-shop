@@ -1,7 +1,7 @@
 package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.shop.promotion.service.ActivityGovernanceService;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
+import ai.neargo.shop.promotion.service.MemberActivityCommandDeduplicator;
 import java.util.Set;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -28,11 +28,11 @@ import tools.jackson.databind.ObjectMapper;
 public class ActivityGovernanceServiceImpl implements ActivityGovernanceService {
     private final ActivityMapper heads;
     private final UnifiedActivityManagementMapper writes;
-    private final ActivityCommandDeduplicator commands;
+    private final MemberActivityCommandDeduplicator commands;
     private final AuditLogPort audit;
     private final ObjectMapper json;
     public ActivityGovernanceServiceImpl(ActivityMapper heads, UnifiedActivityManagementMapper writes,
-            ActivityCommandDeduplicator commands, AuditLogPort audit, ObjectMapper json) {
+            MemberActivityCommandDeduplicator commands, AuditLogPort audit, ObjectMapper json) {
         this.heads = heads; this.writes = writes; this.commands = commands; this.audit = audit; this.json = json;
     }
 
@@ -52,7 +52,7 @@ public class ActivityGovernanceServiceImpl implements ActivityGovernanceService 
 
     public GovernanceView get(String tenant, String activity) { return view(scoped(tenant, activity, false)); }
 
-    @Transactional("transactionManager")
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public GovernanceView stop(String tenant, String actorNo, String activity, long revision,
                                String reason, String key) {
         if (reason == null || reason.trim().length() < 4 || reason.length() > 500) {

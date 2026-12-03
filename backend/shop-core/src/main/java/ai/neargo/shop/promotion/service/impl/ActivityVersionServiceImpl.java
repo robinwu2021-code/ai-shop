@@ -30,7 +30,7 @@ import ai.neargo.shop.promotion.mapper.UnifiedActivityManagementMapper;
 import ai.neargo.shop.promotion.policy.ActivityRuleValidator;
 import ai.neargo.shop.promotion.policy.PromotionFeatureGate;
 import ai.neargo.shop.promotion.service.ActivityCapabilityEvidence;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
+import ai.neargo.shop.promotion.service.MemberActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.ActivityVersionService;
 import ai.neargo.shop.promotion.service.EntitlementScopeValidationService;
 import ai.neargo.shop.spi.entitlement.EntitlementCatalogPort;
@@ -72,7 +72,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
     private final PmtActivityScopeMapper scopes;
     private final PmtRechargeTierMapper tiers;
     private final PmtPresetTemplateMapper presets;
-    private final ActivityCommandDeduplicator commands;
+    private final MemberActivityCommandDeduplicator commands;
     private final ActivityRuleValidator validator;
     private final EntitlementScopeValidationService scopeValidation;
     private final ObjectProvider<EntitlementCatalogPort> catalog;
@@ -81,13 +81,17 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
     private final PromotionFeatureGate features;
     private final ObjectProvider<ActivityCapabilityEvidence> evidence;
     private final ObjectMapper json;
+    private final org.springframework.transaction.support.TransactionTemplate memberTx;
 
     public ActivityVersionServiceImpl(ActivityMapper heads, UnifiedActivityManagementMapper writes, PmtActivityVersionMapper versions,
             PmtActivityBudgetMapper budgets, PmtActivityScopeMapper scopes, PmtRechargeTierMapper tiers,
-            PmtPresetTemplateMapper presets, ActivityCommandDeduplicator commands, ActivityRuleValidator validator,
+            PmtPresetTemplateMapper presets, MemberActivityCommandDeduplicator commands, ActivityRuleValidator validator,
             EntitlementScopeValidationService scopeValidation, ObjectProvider<EntitlementCatalogPort> catalog,
             ProductScopeFactsPort products, MemberQueryPort members, PromotionFeatureGate features,
-            ObjectProvider<ActivityCapabilityEvidence> evidence, ObjectMapper json) {
+            ObjectProvider<ActivityCapabilityEvidence> evidence, ObjectMapper json,
+            @org.springframework.beans.factory.annotation.Qualifier(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+            org.springframework.transaction.PlatformTransactionManager memberTx) {
+        this.memberTx = new org.springframework.transaction.support.TransactionTemplate(memberTx);
         this.heads = heads; this.writes = writes; this.versions = versions; this.budgets = budgets; this.scopes = scopes;
         this.tiers = tiers; this.presets = presets; this.commands = commands; this.validator = validator;
         this.scopeValidation = scopeValidation; this.catalog = catalog; this.products = products;
@@ -96,7 +100,9 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
 
     @Override
     public ActivityView saveDraft(ActivityActor actor, SaveDraft command, String requestKey) {
-        return documentNumbers.transaction(java.util.Map.of(DocumentType.MARKETING_ACTIVITY, 1), () -> saveDraftNumbered(actor, command, requestKey));
+        return documentNumbers.transaction(java.util.Map.of(DocumentType.MARKETING_ACTIVITY, 1), () ->
+                // Numbers are reserved and bound in the main transaction; the draft itself lives in member-marketing.
+                memberTx.execute(status -> saveDraftNumbered(actor, command, requestKey)));
     }
 
     private ActivityView saveDraftNumbered(ActivityActor actor, SaveDraft command, String requestKey) {
@@ -141,7 +147,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
     }
 
     @Override
-    @Transactional("transactionManager")
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public VersionView publish(ActivityActor actor, String activityNo, long expectedRevision, String requestKey) {
         owned(actor, activityNo, false);
         var replay = commands.replay(actor, "ACTIVITY_PUBLISH", requestKey,
@@ -178,7 +184,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             version.setEndsAt(definition.schedule().endAt() == null ? null : utc(definition.schedule().endAt()));
             version.setMarketZone(definition.schedule().zone());
             String snapshot = json.writeValueAsString(new PublishedSnapshot(definition, audience));
-            version.setRuleSnapshot(snapshot); version.setRuleHash(ActivityCommandDeduplicator.hash(snapshot));
+            version.setRuleSnapshot(snapshot); version.setRuleHash(MemberActivityCommandDeduplicator.hash(snapshot));
             version.setPublishedBy(actor.actorNo()); version.setPublishedAt(now());
             changed(versions.insert(version));
             writeScopeAndTiers(actor, version, definition, audience);
@@ -199,7 +205,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
     }
 
     @Override
-    @Transactional("transactionManager")
+    @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ActivityView changeStatus(ActivityActor actor, String activityNo, long expectedRevision,
                                       String status, String reason, String requestKey) {
         // status/reason 的格式由 StatusRequest 约束；归属检查在回放前做一次，结果复用
@@ -211,7 +217,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
         if((storedValueGovernance||"BRAND".equals(candidate.getOwner()))&&"RECHARGE".equals(candidate.getScene())&&!publishDraft)throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
         if (publishDraft) {
             // Same resource/transaction as explicit publish; the status command has its own stable reply.
-            publish(actor, activityNo, expectedRevision, "PUB" + ActivityCommandDeduplicator.hash(requestKey).substring(0, 48));
+            publish(actor, activityNo, expectedRevision, "PUB" + MemberActivityCommandDeduplicator.hash(requestKey).substring(0, 48));
         } else if ("RUNNING".equals(status)) {
             features.requireActivity();
             validator.validatePublication(definition(candidate), Instant.now());
