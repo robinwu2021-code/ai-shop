@@ -7,8 +7,8 @@
 # 用法：bash 01-create-db.sh            # 执行
 #       bash 01-create-db.sh --rollback # 删账号与库（库里还没有业务数据时才可用）
 set -euo pipefail
-MYSQL=${MYSQL:-mysqlw}            # ume-db61 上的管理员客户端包装；按现场改
-DIR=/data0/mysql9/inventory-svc-shop-20261203
+MYSQL=${MYSQL:-$HOME/deploy/v2-166-release-91ce0a3a6/mysqlw}   # ume-db61 现场的管理员客户端（容器内 root）
+DIR=$HOME/inventory-svc-shop-20261203                         # /data0/mysql9 属 root，ume 账号不可写
 mkdir -p "$DIR" && chmod 700 "$DIR"
 
 if [ "${1:-}" = "--rollback" ]; then

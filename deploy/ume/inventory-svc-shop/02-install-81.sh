@@ -3,13 +3,14 @@
 # 程序包：本机 backend 下 mvn -pl inventory/inventory-svc -am package -DskipTests，
 #   取 inventory-svc-*-exec.jar 拷到 .81 的 $B/inventory-svc.jar（不带 -exec 的那个不能运行）。
 # 运维口令在本机生成写进 env，不打印。
-# 用法：bash 02-install-81.sh <release-ref>
+# 用法（.81 上 docker 与 /data0/app 要 root）：sudo env "PATH=$PATH" bash 02-install-81.sh <release-ref>
 set -euo pipefail
 B=/data0/app/inventory-shop; PWFILE=${PWFILE:-$B/inv_shop_svc.pw}; REF=${1:?release-ref}
 mkdir -p $B/logs && chown 65534:65534 $B/logs
 test -s $B/inventory-svc.jar || { echo "缺 $B/inventory-svc.jar"; exit 1; }; chmod 644 $B/inventory-svc.jar
 test -s "$PWFILE" || { echo "缺密码文件 $PWFILE"; exit 1; }
-if ss -ltn | grep -qE '127\.0\.0\.1:8086\b|\*:8086\b|0\.0\.0\.0:8086\b'; then echo "8086 已被占用，停止"; exit 1; fi
+if docker ps -q --filter name=^inventory-shop$ | grep -q .; then :;   # 重装：本服务自己占着 8086
+elif (echo > /dev/tcp/127.0.0.1/8086) 2>/dev/null; then echo "8086 已被占用，停止"; exit 1; fi   # .81 没有 ss
 if [ -e $B/inventory.env ]; then cp -p $B/inventory.env $B/inventory.env.bak-$(date -u +%Y%m%dT%H%M%SZ); fi
 
 umask 077

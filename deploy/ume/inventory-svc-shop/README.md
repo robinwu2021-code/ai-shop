@@ -3,7 +3,20 @@
 2026-12-03 用户决定：shop-app 的进销存只经独立服务 `inventory-svc`，服务补齐前缺口功能下线（返回「本形态不可用」）。
 本目录只管服务端：部署、开户、缺口清单。shop-app 侧的远程适配器由商品订单域会话做。
 
-状态：**2026-12-03 用户选方案甲（新建空库 `n_inventory_svc`）**；脚本已备好、本机演练通过，ume 上尚未执行。
+状态：**2026-12-03 用户选方案甲（新建空库 `n_inventory_svc`）；第 1–4 步已在 ume 执行完毕，第 5 步（备份）待用户执行。**
+
+## 执行记录（2026-12-03，UTC 10:38–10:43）
+
+- 第 1 步：库与账号已建；`n_secret` 原授权存档在 db61 `~/inventory-svc-shop-20261203/n_secret-grants-before.tsv`。
+- 第 2 步：.81 容器 `inventory-shop`，程序包 SHA-256 `d6c45eceed4f2e2fe592700a30882657d690b1a34b477248a8e21b1a5bd50233`（v2 `ac0398792` 构建），`release-ref`=`ac0398792`。
+  **首启 V17 失败**：V17 建 4 个触发器，.61 开着 binlog、服务账号没有 SUPER → 1419。表已建好、触发器没建。
+  处理：用 db61 的 root 客户端补建 V17 第 169–312 行的 4 个触发器，再 `UPDATE inv_flyway_history SET success=1 WHERE version='17'`（校验和不动），重启后服务自己跑完 V18–V27。
+  **166 或任何新环境同样会撞上**：要么先用 root 跑 V17，要么由 DBA 设 `log_bin_trust_function_creators=1`。
+- 健康 UP，`/actuator/info` 为 `SHOP`；库 58 张表（57 + 历史表）。
+- 第 3 步：SHOP 系统凭证（capabilities `RESERVATION`）写在 .81 `/data0/app/inventory-shop/shop-client.env`（root 600）。
+- 第 4 步：14 个业主，均为 SHOP / SVC、已装档案：`n_base.mch_entity` 里 12 个 ACTIVE 商家，加上旧库已有业主的 `M261119TS0PN0XBK9`、`MUME88600253990002308`（`MUME02380159443150569472` 已在 ACTIVE 内）。
+- 冒烟：在 .81 上用该凭证加 `X-Inventory-Owner-Ref` 读商品，返回 200（空账）；换错密钥返回 401。
+- 第 5 步 `04-backup-cron-db61.sh`：会话装 cron 被权限拦下，待用户执行。
 对 .61 / .81 的每一步写入、部署、翻转都先给用户看命令、批准后执行，写入前先备份。
 
 ## 0 执行顺序（方案甲）
@@ -14,6 +27,7 @@
 | 2 | .81 | `02-install-81.sh <ref>` + `run.sh` | 装到 `/data0/app/inventory-shop`，生成 env（600），起容器，首启自建 V1–V27 | `run.sh stop` |
 | 3 | .81 | `03-onboard-81.sh credential` | 签 SHOP 系统凭证 → `/data0/app/inventory-shop/shop-client.env`（600） | 运维接口吊销 |
 | 4 | .81 | `03-onboard-81.sh owner <entity_no> <名称>` | 每个商家开业主（写入方即 SVC）并装 `profile-shop.json` | — |
+| 5 | ume-db61 | `sudo bash 04-backup-cron-db61.sh` | 每日 02:40 备份 `n_inventory_svc`，保留 14 天 | 脚本末行 |
 
 本机演练（2026-12-03，MySQL 9.7 空库）：27 个迁移一次跑完、`/actuator/info` 为 `SHOP`；系统凭证签发、开业主、装档案、凭证 + `X-Inventory-Owner-Ref` 写商品并读回均 200；未开户商家 404 `owner`。
 
