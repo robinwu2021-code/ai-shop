@@ -157,6 +157,42 @@ P2 动已发布的触达与核销，已应用的迁移（V243、V341、V489、V6
 
 两项都不在本次直接实现；等确认方案后再走 TDD 先行。
 
+### P6 · mkt_ 17 张处置计划（2026-12-03 草稿，待确认）
+
+依据：对账 TSV 处置列 + 对 `backend` 主代码的引用数（只数 Java，不含测试）。18 条 `mkt_` 记录里 `mkt_attribution` 已是设计表，其余 17 张是本期对象。全部在 .61 为 0 行，旧库数据量未查，所以下面的「并入」暂不含数据迁移，进入执行前须取旧库只读快照。
+
+**A 批 · 只有实体、没有 Mapper/Service，零风险（先做）**
+
+| 表 | 现状 | 处置 |
+|---|---|---|
+| `mkt_quote`、`mkt_quote_revision`、`mkt_request`、`mkt_request_interest` | 仅有 Entity，`CoreMediaRefs`/`DataScopeRegistration` 各登记一行，无任何读写 | 先确认业务是否还要（报价、求购）。不要 → 删实体与登记行、清单标退役；要 → 保留并标「待建功能」，表仍归 n_member |
+| `mkt_attribution_rule` | 设计表，仅实体，无使用 | 保持设计表，等 P5 归因规则 |
+| `mkt_content_slot` | 实体加 `ArchiveServiceImpl` 归档种类，无业务写入 | 对账 TSV 写并入 `prd_topic`；代码无写入，直接改归档种类并删实体 |
+| `mkt_counter_campaign_fence` | 仅 Mapper 与测试 | 并入 `sys_sequence`，需读 Mapper 确认语义后再定 |
+
+**B 批 · 旧一代券链路，同一批退役/兼容（依赖券迁移）**
+
+`mkt_coupon`（18 个文件）、`mkt_user_coupon`（8）、`mkt_coupon_issue`（3）、`mkt_fission_campaign`（2，经 `LegacyCouponFenceMapper`）。处置分别是兼容期保留、兼容期保留、退役、并入活动。它们被 `ent_legacy_coupon_*`、`pmt_pay_coupon_projection` 绑在一起，**不能单表动**。需要先有券迁移的退出条件（旧券全部核销或过期），本批只出盘点，不改。
+
+**C 批 · 在用功能，要并入新表（需 TDD 与迁移）**
+
+| 旧表 | 新表 | 代码面 |
+|---|---|---|
+| `mkt_fission_invite` | `pmt_invite` | `FissionService`、`MpFissionController`、`FissionOutboxConsumer`、`FissionPort`（6 文件） |
+| `mkt_group_buy`、`mkt_group_member` | `pmt_group`、`pmt_group_member` | `ActivityPricingServiceImpl`、`GroupExpireJob`、`GroupVOs`、`PmtActivity`（8 文件） |
+| `mkt_campaign` | `pmt_activity`（活动类型） | 16 文件，含订单与网关，影响面最大，放最后 |
+| `mkt_attribution_log` | 基础能力库统一审计 | 6 文件，含运营端报表 |
+| `mkt_store_visit` | 待定（R4） | 9 文件；R4 未决前**不动** |
+
+C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，沿用 P2、P3 的做法，一次只做一项，顺序：拼团 → 裂变邀请 → attribution_log → campaign。
+
+**本期建议只做 A 批**：改动小、可测，同时清掉 3 张设计表没有代码这一类孤儿的一半；B 要等券迁移，C 每项各是独立的 TDD。
+
+待确认：
+1. 报价、求购（4 张）是否保留。
+2. `mkt_content_slot` 删实体后，归档种类 `CONTENT_SLOT` 是否同步删除。
+3. C 批顺序是否同意。
+
 ### 实施顺序
 
 | 阶段 | 内容 | 依赖 |
