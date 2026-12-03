@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -97,7 +98,7 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public OpsActivityVO stop(String activityNo, String reason, String operatorNo) {
         if (reason == null || reason.trim().length() < 4) {
             // 平台停掉商家的活动是单方面动作，不给理由等于让他去猜

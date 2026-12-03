@@ -1,5 +1,6 @@
 package ai.neargo.shop.config;
 
+import ai.neargo.shop.common.config.MemberMarketingSqlMapper;
 import ai.neargo.shop.common.config.CommonTableMapper;
 import ai.neargo.shop.common.config.PayMerchantTableMapper;
 import ai.neargo.shop.common.config.PlatformSqlMapper;
@@ -108,7 +109,7 @@ import org.springframework.context.annotation.Import;
         "ai.neargo.shop.invbridge.mapper"},
         annotationClass = org.apache.ibatis.annotations.Mapper.class,
         excludeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE,
-                classes = {PlatformSqlMapper.class, TradeSqlMapper.class}),
+                classes = {PlatformSqlMapper.class, TradeSqlMapper.class, MemberMarketingSqlMapper.class}),
         sqlSessionFactoryRef = "sqlSessionFactory")
 public class MybatisPlusConfig {
 }

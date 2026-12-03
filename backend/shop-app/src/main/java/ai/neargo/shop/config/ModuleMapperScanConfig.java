@@ -1,5 +1,6 @@
 package ai.neargo.shop.config;
 
+import ai.neargo.shop.common.config.MemberMarketingSqlMapper;
 import ai.neargo.shop.common.config.CommonTableMapper;
 import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.common.config.ProductTableMapper;
@@ -63,7 +64,11 @@ import org.springframework.context.annotation.Import;
 // 商户模块里门店经营类目的特例 SQL（prd_store_category，商品句柄）也按这个标记收
 @MapperScan(basePackages = {"ai.neargo.shop.product", "ai.neargo.shop.merchant.mapper"}, markerInterface = ProductTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.PRODUCT_SQL_SESSION_FACTORY)
-@MapperScan(basePackages = {"ai.neargo.shop.product", "ai.neargo.shop.marketing.group"}, markerInterface = MemberMarketingTableMapper.class,
+@MapperScan(basePackages = {"ai.neargo.shop.product", "ai.neargo.shop.marketing.group", "ai.neargo.shop.promotion.mapper"},
+        markerInterface = MemberMarketingTableMapper.class,
+        sqlSessionFactoryRef = ModuleDataSources.MEMBER_MARKETING_SQL_SESSION_FACTORY)
+// 会员营销库里不继承 BaseMapper 的注解 SQL Mapper（活动链的 CAS / 记账更新），与上面同库
+@MapperScan(basePackages = "ai.neargo.shop.promotion.mapper", markerInterface = MemberMarketingSqlMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.MEMBER_MARKETING_SQL_SESSION_FACTORY)
 // 基础能力库的 Mapper（TDD-基础能力库对齐 2a）：按标记收。先是权限，其余公共能力收敛后同样打标记
 @MapperScan(basePackages = {"ai.neargo.shop.platform", "ai.neargo.shop.event"}, markerInterface = CommonTableMapper.class,

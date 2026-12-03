@@ -93,7 +93,6 @@ class UnifiedActivityManagementFlowTest {
                 d.perUserLimit(), d.currency());
         var draft = service.saveDraft(actor, new SaveDraft(null, null, targeted), key());
         var version = service.publish(actor, draft.activityNo(), draft.revision(), key());
-        jdbc.update("UPDATE mbr_segment SET rule_json='{}' WHERE segment_no=?", segment);
         String query = """
                 SELECT ref_no FROM pmt_activity_scope
                 WHERE tenant_no=? AND owner_type='ACTIVITY' AND owner_no=? AND version_no=?
@@ -104,7 +103,11 @@ class UnifiedActivityManagementFlowTest {
         assertThat(jdbc.queryForList(query, String.class, actor.tenantNo(), draft.activityNo(), version.versionNo(),
                 "AUDIENCE", "SEGMENT")).containsExactly(segment);
         assertThat(jdbc.queryForObject("SELECT rule_snapshot FROM pmt_activity_scope WHERE owner_no=? AND version_no=? AND scope_kind='SEGMENT'",
-                String.class, draft.activityNo(), version.versionNo())).contains("VIP");
+                String.class, draft.activityNo(), version.versionNo()))
+                // P3-a 起人群规则按版本只追加，活动冻结的是「人群号@版本号」引用，规则本体在人群版本行里
+                .isEqualTo(segment + "@1");
+        assertThat(jdbc.queryForObject("SELECT rule_json FROM mbr_segment WHERE segment_no=? AND version_no=1",
+                String.class, segment)).contains("VIP");
     }
 
     @Test void statusPublicationAndOperationsStopSharePersistentVersionAndRevision() {

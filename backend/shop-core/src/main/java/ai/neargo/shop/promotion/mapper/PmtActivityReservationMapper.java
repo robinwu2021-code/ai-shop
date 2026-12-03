@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.mapper;
 
+import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.promotion.entity.PmtActivityReservation;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
@@ -7,7 +8,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 /** The reservation state transition, budget and participant deltas share the same core transaction. */
-public interface PmtActivityReservationMapper extends BaseMapper<PmtActivityReservation> {
+public interface PmtActivityReservationMapper extends MemberMarketingTableMapper<PmtActivityReservation> {
     @Select("SELECT * FROM pmt_reservation WHERE reservation_type='ACTIVITY' AND deleted=0 AND status='RESERVED' "
             + "AND deadline<=CURRENT_TIMESTAMP(3) ORDER BY deadline,id LIMIT #{limit}")
     java.util.List<PmtActivityReservation> pending(@Param("limit") int limit);

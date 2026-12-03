@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -223,7 +224,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
      * 抛异常本身也会让事务回滚，但显式还一次，读代码的人不用去推「这里有没有事务」。
      */
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public EnrollmentVO review(String enrollmentNo, boolean pass, String reason, String operatorNo) {
         PmtEnrollment e = enrollmentMapper.selectOne(Wrappers.<PmtEnrollment>lambdaQuery()
                 .eq(PmtEnrollment::getEnrollmentNo, enrollmentNo).last("limit 1"));
@@ -334,7 +335,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public EnrollmentVO enroll(String entityNo, String activityNo, EnrollCommand cmd) {
         PmtActivity a = requirePlatform(activityNo);
         long now = System.currentTimeMillis();

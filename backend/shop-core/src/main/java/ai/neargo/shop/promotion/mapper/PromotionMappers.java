@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.mapper;
 
+import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
 import ai.neargo.shop.promotion.entity.PmtApply;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
@@ -47,7 +48,7 @@ public final class PromotionMappers {
     public interface CouponIssueMapper extends BaseMapper<PmtCouponIssue> {
     }
 
-    public interface ActivityMapper extends BaseMapper<ai.neargo.shop.promotion.entity.PmtActivity> {
+    public interface ActivityMapper extends MemberMarketingTableMapper<ai.neargo.shop.promotion.entity.PmtActivity> {
     }
 
     /** 受众。**一行都没有 = 对所有人生效** */
@@ -98,7 +99,7 @@ public final class PromotionMappers {
     }
 
     /** 平台活动报名单。唯一键 (tenant_no, activity_no, entity_no)：一个商家对一个活动只报一次 */
-    public interface EnrollmentMapper extends BaseMapper<ai.neargo.shop.promotion.entity.PmtEnrollment> {
+    public interface EnrollmentMapper extends MemberMarketingTableMapper<ai.neargo.shop.promotion.entity.PmtEnrollment> {
     }
 
     public interface EnrollmentGoodsMapper extends BaseMapper<ai.neargo.shop.promotion.entity.PmtEnrollmentGoods> {
