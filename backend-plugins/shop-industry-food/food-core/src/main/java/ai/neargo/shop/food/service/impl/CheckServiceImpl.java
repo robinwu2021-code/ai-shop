@@ -106,6 +106,14 @@ public class CheckServiceImpl implements CheckService {
         this.businessGuard = guard;
     }
 
+    /** 菜品行的菜名取商品标题（G-1）；没装配时菜名为空。 */
+    private ai.neargo.shop.spi.product.GoodsCatalogQueryPort goods;
+
+    @Autowired(required = false)
+    public void setGoods(ai.neargo.shop.spi.product.GoodsCatalogQueryPort goods) {
+        this.goods = goods;
+    }
+
     private final CheckMapper checks;
     /** 堂食权益在行业库：释放账单前单独数一次，不再和交易事实联在一条 SQL 里。 */
     private final FoodIndustryOperationsMapper industry;
@@ -652,6 +660,62 @@ public class CheckServiceImpl implements CheckService {
                                                 row.getSeats(),
                                                 row.getStartedAt().toInstant(ZoneOffset.UTC)))
                         .toList());
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
+    public ai.neargo.shop.food.dto.CheckLinesVO listLines(String entity, String store, String number) {
+        scope(entity, store);
+        id(number);
+        var check = find(entity, store, number, false);
+        var rows = checks.currentLines(entity, store, number);
+        var lineNos = rows.stream().map(CheckMapper.LineRow::foodLineNo).toList();
+        // 制作任务在行业库：另读一次，按行汇总。
+        var tasks = new LinkedHashMap<String, List<String>>();
+        for (var task : industry.kitchenStatuses(entity, lineNos))
+            tasks.computeIfAbsent(task.text("food_line_no"), k -> new java.util.ArrayList<>())
+                    .add(task.text("status"));
+        var names = new java.util.HashMap<String, String>();
+        var goodsNos = rows.stream().map(CheckMapper.LineRow::goodsNo).filter(java.util.Objects::nonNull).distinct().toList();
+        if (goods != null && !goodsNos.isEmpty())
+            for (var item : goods.getGoodsBatch(entity, store, goodsNos)) names.put(item.goodsNo(), item.title());
+        return new ai.neargo.shop.food.dto.CheckLinesVO(
+                number,
+                check.getVersion(),
+                rows.stream()
+                        .map(
+                                row ->
+                                        new ai.neargo.shop.food.dto.CheckLinesVO.CheckLineVO(
+                                                row.foodLineNo(),
+                                                row.batchNo(),
+                                                row.batchStatus(),
+                                                row.goodsNo(),
+                                                row.skuNo(),
+                                                names.get(row.goodsNo()),
+                                                row.qty(),
+                                                row.unit(),
+                                                row.seatNo(),
+                                                row.courseNo(),
+                                                kitchenStatus(tasks.getOrDefault(row.foodLineNo(), List.of())),
+                                                row.orderedAt() == null
+                                                        ? null
+                                                        : row.orderedAt().toInstant(ZoneOffset.UTC)))
+                        .toList());
+    }
+
+    /**
+     * 一行的出品状态：没有任务 NOT_SENT；全部作废 VOIDED；未作废的都已上 SERVED；都已出或已上 READY；
+     * 有在做、已出或已上 MAKING；有排队 QUEUED；其余 HELD。
+     */
+    static String kitchenStatus(List<String> statuses) {
+        if (statuses.isEmpty()) return "NOT_SENT";
+        var live = statuses.stream().filter(status -> !"VOIDED".equals(status)).toList();
+        if (live.isEmpty()) return "VOIDED";
+        if (live.stream().allMatch("SERVED"::equals)) return "SERVED";
+        if (live.stream().allMatch(status -> "READY".equals(status) || "SERVED".equals(status))) return "READY";
+        if (live.stream().anyMatch(status -> Set.of("MAKING", "READY", "SERVED").contains(status))) return "MAKING";
+        if (live.contains("QUEUED")) return "QUEUED";
+        return "HELD";
     }
 
     @Override

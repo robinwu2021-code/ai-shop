@@ -4,6 +4,7 @@ import ai.neargo.shop.common.PageData;
 import java.time.Instant;
 import ai.neargo.shop.food.dto.ActionLogVO;
 import ai.neargo.shop.food.dto.CheckDetailVO;
+import ai.neargo.shop.food.dto.CheckLinesVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
 import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.dto.ClearCheckReq;
@@ -31,6 +32,8 @@ public interface CheckService {
     }
     PageData<CheckVO> listChecks(String entityNo,String storeNo,ListChecksQuery query);
     CheckDetailVO getCheck(String entityNo,String storeNo,String checkNo);
+    /** 帐单下当前归属的菜品行，带菜名与出品状态（TDD-餐饮帐单菜品行）。 */
+    CheckLinesVO listLines(String entityNo,String storeNo,String checkNo);
     CheckResultVO saveSeats(String entityNo,String storeNo,String checkNo,String actorNo,SaveCheckSeatsReq req,String key);
     OperationVO clearCheck(String entityNo,String storeNo,String checkNo,String actorNo,ClearCheckReq req,String key);
     OperationResultVO transferCheck(String entityNo,String storeNo,String checkNo,String actorNo,TransferCheckReq req,String key);

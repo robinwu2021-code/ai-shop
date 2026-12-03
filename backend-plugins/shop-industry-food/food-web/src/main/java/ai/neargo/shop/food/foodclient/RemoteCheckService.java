@@ -5,6 +5,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.ActionLogVO;
 import ai.neargo.shop.food.dto.CheckDetailVO;
+import ai.neargo.shop.food.dto.CheckLinesVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
 import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.dto.ClearCheckReq;
@@ -36,6 +37,9 @@ public class RemoteCheckService implements CheckService {
     }
     @Override public CheckDetailVO getCheck(String entity,String store,String check) {
         return invoke(() -> api.get(new CheckInternalApi.Identity(entity,store,check)));
+    }
+    @Override public CheckLinesVO listLines(String entity,String store,String check) {
+        return invoke(() -> api.lines(new CheckInternalApi.Identity(entity,store,check)));
     }
     @Override public CheckResultVO saveSeats(String entity,String store,String check,String actor,SaveCheckSeatsReq req,String key) {
         return invoke(() -> api.seats(new CheckInternalApi.SeatsCommand(entity,store,check,actor,key,req)));

@@ -44,6 +44,20 @@ public class FoodIndustryOperationsMapper {
         return rows(db.queryForList(sql, entity, store, sourceNo));
     }
 
+    /** 帐单菜品行的出品状态（G-1）：这些菜品行下全部制作任务的状态，按行号排。 */
+    public List<FoodBusinessOperationRow> kitchenStatuses(String entity, List<String> lineNos) {
+        if (lineNos.isEmpty()) return List.of();
+        String marks = String.join(",", java.util.Collections.nCopies(lineNos.size(), "?"));
+        var args = new java.util.ArrayList<Object>();
+        args.add(entity);
+        args.addAll(lineNos);
+        return rows(
+                db.queryForList(
+                        "SELECT food_line_no,status FROM fnb_kitchen_task WHERE tenant_no='MAIN' AND entity_no=?"
+                                + " AND deleted=0 AND food_line_no IN (" + marks + ") ORDER BY food_line_no",
+                        args.toArray()));
+    }
+
     public int checkCollaborationUpdateTable(String actor, String e, String store, String tableNo) {
         return db.update(
                 "UPDATE fnb_table SET version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"

@@ -658,6 +658,95 @@ class CheckServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+
+    // ---- G-1 帐单菜品行（TDD-餐饮帐单菜品行）----
+    static final ai.neargo.shop.spi.product.GoodsCatalogQueryPort GOODS=new ai.neargo.shop.spi.product.GoodsCatalogQueryPort() {
+        @Override public List<GoodsSummary> getGoodsBatch(String entity,String store,List<String> goods) {
+            return goods.stream().filter("G1"::equals)
+                    .map(g -> new GoodsSummary(g,entity,store,"宫保鸡丁",null,true,"APPROVED",1L)).toList();
+        }
+        @Override public GoodsFact getGoods(String entity,String store,String goods) { throw new UnsupportedOperationException(); }
+    };
+    void runWithGoods(ContextConsumer<AssertableApplicationContext> test) {
+        runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class,TableServiceTest.Areas.class,
+                DiningSessionTest.Sessions.class,Checks.class)
+                .withBean(ai.neargo.shop.spi.product.GoodsCatalogQueryPort.class,() -> GOODS).run(test);
+    }
+    /** 菜品行要用到的四张交易表与制作任务表（夹具里原先只有占位列）。 */
+    static void lineTables(Fixture f) {
+        f.sql().execute("DROP TABLE fnb_order_batch");
+        f.sql().execute("DROP TABLE fnb_check_batch_membership");
+        f.sql().execute("CREATE TABLE fnb_order_batch (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),store_no VARCHAR(32),"
+                +"batch_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(24),created_at DATETIME(3),deleted INT DEFAULT 0)");
+        f.sql().execute("CREATE TABLE fnb_check_batch_membership (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
+                +"batch_no VARCHAR(32),check_no VARCHAR(32),detached_at DATETIME(3),deleted INT DEFAULT 0)");
+        f.sql().execute("CREATE TABLE fnb_order_line (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),food_line_no VARCHAR(32),"
+                +"batch_no VARCHAR(32),goods_no VARCHAR(32),sku_no VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16),seat_no VARCHAR(32),"
+                +"course_no VARCHAR(32),deleted INT DEFAULT 0)");
+        f.sql().execute("CREATE TABLE fnb_check_line_membership (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
+                +"check_no VARCHAR(32),active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
+        f.sql().execute("CREATE TABLE fnb_kitchen_task (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),task_no VARCHAR(32),"
+                +"food_line_no VARCHAR(32),status VARCHAR(16),deleted INT DEFAULT 0)");
+    }
+    static void batch(Fixture f,String batch,String check,String status,int minutesAgo) {
+        f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,check_no,status,created_at) VALUES('E','A',?,?,?,?)",
+                batch,check,status,java.time.LocalDateTime.now(ZoneOffset.UTC).minusMinutes(minutesAgo));
+    }
+    static void line(Fixture f,String line,String batch,String goods,String qty) {
+        f.sql().update("INSERT INTO fnb_order_line(entity_no,food_line_no,batch_no,goods_no,sku_no,qty,unit,seat_no,course_no)"
+                +" VALUES('E',?,?,?,?,?,'份',NULL,NULL)",line,batch,goods,goods+"-S",new java.math.BigDecimal(qty));
+    }
+    static void task(Fixture f,String line,String status) {
+        f.sql().update("INSERT INTO fnb_kitchen_task(entity_no,task_no,food_line_no,status) VALUES('E',?,?,?)",
+                line+"-"+status+"-"+System.nanoTime(),line,status);
+    }
+    /** AC-1、AC-3、AC-4：按下单先后列出当前菜品行，带菜名与出品状态；取消、失败的批次不出现。 */
+    @Test void listsCurrentLinesWithNamesAndKitchenStatus() {
+        runWithGoods(c -> {
+            var f=fixture(c);lineTables(f);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            batch(f,"B1",check.checkNo(),"ACCEPTED",3);batch(f,"B2",check.checkNo(),"PLACING",2);
+            batch(f,"B3",check.checkNo(),"CANCELLED",1);batch(f,"B4",check.checkNo(),"FAILED",1);
+            line(f,"L1","B1","G1","2");line(f,"L2","B1","G2","1");line(f,"L3","B2","G1","1");
+            line(f,"L4","B3","G1","1");line(f,"L5","B4","G1","1");
+            task(f,"L1","SERVED");task(f,"L1","VOIDED");task(f,"L2","MAKING");task(f,"L2","QUEUED");
+            var result=s.listLines("E","A",check.checkNo());
+            assertThat(result.checkNo()).isEqualTo(check.checkNo());
+            assertThat(result.checkVersion()).isZero();
+            assertThat(result.lines()).extracting(l -> l.foodLineNo()).containsExactly("L1","L2","L3");
+            var first=result.lines().getFirst();
+            assertThat(first.name()).isEqualTo("宫保鸡丁");assertThat(first.qty()).isEqualByComparingTo("2");
+            assertThat(first.skuNo()).isEqualTo("G1-S");assertThat(first.unit()).isEqualTo("份");
+            assertThat(first.batchStatus()).isEqualTo("ACCEPTED");assertThat(first.orderedAt()).isNotNull();
+            assertThat(result.lines()).extracting(l -> l.name()).containsExactly("宫保鸡丁",null,"宫保鸡丁");
+            assertThat(result.lines()).extracting(l -> l.kitchenStatus()).containsExactly("SERVED","MAKING","NOT_SENT");
+            assertThat(result.lines().get(2).batchStatus()).isEqualTo("PLACING");
+        });
+    }
+    /** AC-2：按当前归属——转走的行不在原帐单，整批转入的批次算在新帐单。 */
+    @Test void linesFollowCurrentMembership() {
+        runWithGoods(c -> {
+            var f=fixture(c);lineTables(f);var t1=table(c,"T1");var t2=table(c,"T2");var s=c.getBean(CheckService.class);
+            var a=s.openCheck("E","A","actor",open(t1,2,"EXCLUSIVE"),"a").check();
+            var b=s.openCheck("E","A","actor",open(t2,2,"EXCLUSIVE"),"b").check();
+            batch(f,"B1",a.checkNo(),"ACCEPTED",3);line(f,"L1","B1","G1","1");line(f,"L2","B1","G1","1");
+            f.sql().update("INSERT INTO fnb_check_line_membership(entity_no,check_no,active_line_no) VALUES('E',?,'L2')",b.checkNo());
+            batch(f,"B2","OTHER_CHECK","ACCEPTED",2);line(f,"L3","B2","G1","1");
+            f.sql().update("INSERT INTO fnb_check_batch_membership(entity_no,batch_no,check_no) VALUES('E','B2',?)",a.checkNo());
+            assertThat(s.listLines("E","A",a.checkNo()).lines()).extracting(l -> l.foodLineNo()).containsExactly("L1","L3");
+            assertThat(s.listLines("E","A",b.checkNo()).lines()).extracting(l -> l.foodLineNo()).containsExactly("L2");
+        });
+    }
+    /** AC-5：别店或不存在的帐单。 */
+    @Test void linesOfForeignCheckAreNotFound() {
+        runWithGoods(c -> {
+            var f=fixture(c);lineTables(f);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            DiningSessionTest.code(() -> s.listLines("E","B",check.checkNo()),ErrorCode.NOT_FOUND);
+            DiningSessionTest.code(() -> s.listLines("E","A","NO_SUCH"),ErrorCode.NOT_FOUND);
+        });
+    }
+
     @Configuration(proxyBeanMethods=false) static class Checks {
         @Bean
         MapperFactoryBean<CheckMapper> checkMapper(

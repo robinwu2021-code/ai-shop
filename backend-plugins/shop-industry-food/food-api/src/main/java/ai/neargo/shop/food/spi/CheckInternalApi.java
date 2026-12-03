@@ -3,6 +3,7 @@ package ai.neargo.shop.food.spi;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.ActionLogVO;
 import ai.neargo.shop.food.dto.CheckDetailVO;
+import ai.neargo.shop.food.dto.CheckLinesVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
 import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.dto.ClearCheckReq;
@@ -30,6 +31,8 @@ public interface CheckInternalApi {
     @PostExchange(LIST_PATH) PageData<CheckVO> list(@RequestBody Lookup command);
     String GET_PATH="/internal/food/checks/get";
     @PostExchange(GET_PATH) CheckDetailVO get(@RequestBody Identity command);
+    String LINES_PATH="/internal/food/checks/lines";
+    @PostExchange(LINES_PATH) CheckLinesVO lines(@RequestBody Identity command);
     String SEATS_PATH="/internal/food/checks/seats";
     @PostExchange(SEATS_PATH) CheckResultVO seats(@RequestBody SeatsCommand command);
     String CLEAR_PATH="/internal/food/checks/clear";

@@ -6,6 +6,7 @@ import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.ActionLogVO;
 import ai.neargo.shop.food.dto.CheckDetailVO;
+import ai.neargo.shop.food.dto.CheckLinesVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
 import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
@@ -40,6 +41,10 @@ public class InternalCheckController {
     @PostMapping(CheckInternalApi.GET_PATH)
     public CheckDetailVO get(@Valid @RequestBody CheckInternalApi.Identity c) {
         return service.getCheck(c.entityNo(),c.storeNo(),c.checkNo());
+    }
+    @PostMapping(CheckInternalApi.LINES_PATH)
+    public CheckLinesVO lines(@Valid @RequestBody CheckInternalApi.Identity c) {
+        return service.listLines(c.entityNo(),c.storeNo(),c.checkNo());
     }
     @PostMapping(CheckInternalApi.SEATS_PATH)
     public CheckResultVO seats(@Valid @RequestBody CheckInternalApi.SeatsCommand c) {

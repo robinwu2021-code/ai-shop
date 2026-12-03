@@ -59,6 +59,13 @@ public class BizCheckController {
     public CheckDetailVO getCheck(@PathVariable("checkNo") @NotBlank @Size(max=32) String check,HttpServletRequest request) {
         var context=scope.current(request);return service.getCheck(context.merchantNo(),context.currentStoreNo(),check);
     }
+    /** 帐单菜品行（G-1）：当前归属的每一行，带菜名与出品状态。 */
+    @GetMapping("/biz/x/food/checks/{checkNo}/lines")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.ORDER_VIEW+"')")
+    public ai.neargo.shop.food.dto.CheckLinesVO listLines(@PathVariable("checkNo") @NotBlank @Size(max=32) String check,
+            HttpServletRequest request) {
+        var context=scope.current(request);return service.listLines(context.merchantNo(),context.currentStoreNo(),check);
+    }
     @PostMapping("/biz/x/food/stores/{storeNo}/checks")
     @PreAuthorize("@perm.canBiz('"+BizPerms.VERIFY+"')")
     public CheckResultVO openCheck(@PathVariable("storeNo") @NotBlank @Size(max=32) String store,
