@@ -87,4 +87,13 @@
 
 ## §6 对账二 · 实现记录
 
-（实现后填）
+### 护栏（2026-12-03）
+
+结账流程测试须加 `-Dcheckout.test.native=true` 才跑；跑时须用干净 worktree + 私有 Maven 仓库（共享 `~/.m2` 常被其他分支的 jar 覆盖，会出现假的启动失败）。
+
+| 用例（H2） | 修前 | 修后 |
+|---|---|---|
+| `Checkout*Test` 13 个类 | 114 红（几乎全是 FORBIDDEN） | 15 红 |
+
+根因：`MerchantMappers.OperatorAccessMapper#selectAccess` 等 27 处 `CAST(x AS BINARY)` 在 H2 是 `BINARY(1)`，只比首字节，同首字母的主体/账号被当成同一个，查出 2 行即拒。改为 `BINARY(256)`（与储值代码一致）；MySQL 9.7 上核对语义不变（区分大小写、不同编号不等）。
+`Manual*IT` 需 MySQL（`CHECKOUT_NATIVE_MYSQL_URL`/`MANUAL_INVENTORY_MYSQL_URL`），另行跑。

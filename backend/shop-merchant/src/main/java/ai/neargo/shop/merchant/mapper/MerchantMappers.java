@@ -75,32 +75,32 @@ public final class MerchantMappers {
                 SELECT a.mch_account_no AS account_no,
                   (a.is_owner=1 OR EXISTS (
                     SELECT 1 FROM mch_grant g JOIN mch_role d ON d.tenant_no=g.tenant_no
-                      AND CAST(d.role_code AS BINARY)=CAST(g.role_code AS BINARY) AND d.deleted=0
-                    JOIN mch_role_point p ON CAST(p.entity_no AS BINARY)=CAST(d.entity_no AS BINARY)
-                      AND CAST(p.role_code AS BINARY)=CAST(d.role_code AS BINARY)
+                      AND CAST(d.role_code AS BINARY(256))=CAST(g.role_code AS BINARY(256)) AND d.deleted=0
+                    JOIN mch_role_point p ON CAST(p.entity_no AS BINARY(256))=CAST(d.entity_no AS BINARY(256))
+                      AND CAST(p.role_code AS BINARY(256))=CAST(d.role_code AS BINARY(256))
                     WHERE g.tenant_no=a.tenant_no AND g.grant_kind='ROLE' AND g.resource_type='STORE'
                       AND g.status='ACTIVE' AND g.deleted=0
-                      AND CAST(g.actor_no AS BINARY)=CAST(CONCAT('MCH:',a.mch_account_no) AS BINARY)
-                      AND CAST(g.resource_no AS BINARY)=CAST(s.store_no AS BINARY)
+                      AND CAST(g.actor_no AS BINARY(256))=CAST(CONCAT('MCH:',a.mch_account_no) AS BINARY(256))
+                      AND CAST(g.resource_no AS BINARY(256))=CAST(s.store_no AS BINARY(256))
                       AND g.valid_from<=#{now} AND (g.valid_to IS NULL OR g.valid_to>#{now})
-                      AND CAST(g.management_no AS BINARY)=CAST(e.management_no AS BINARY)
+                      AND CAST(g.management_no AS BINARY(256))=CAST(e.management_no AS BINARY(256))
                       AND EXISTS (SELECT 1 FROM mch_group m WHERE m.tenant_no=g.tenant_no
-                        AND CAST(m.management_no AS BINARY)=CAST(g.management_no AS BINARY) AND m.status='ACTIVE' AND m.deleted=0)
-                      AND (CAST(d.entity_no AS BINARY)=CAST(e.entity_no AS BINARY)
+                        AND CAST(m.management_no AS BINARY(256))=CAST(g.management_no AS BINARY(256)) AND m.status='ACTIVE' AND m.deleted=0)
+                      AND (CAST(d.entity_no AS BINARY(256))=CAST(e.entity_no AS BINARY(256))
                         OR (d.entity_no='*' AND NOT EXISTS (SELECT 1 FROM mch_role custom
                           WHERE custom.tenant_no=d.tenant_no AND custom.deleted=0
-                            AND CAST(custom.entity_no AS BINARY)=CAST(e.entity_no AS BINARY)
-                            AND CAST(custom.role_code AS BINARY)=CAST(d.role_code AS BINARY))))
+                            AND CAST(custom.entity_no AS BINARY(256))=CAST(e.entity_no AS BINARY(256))
+                            AND CAST(custom.role_code AS BINARY(256))=CAST(d.role_code AS BINARY(256)))))
                       AND (p.perm_code=#{q.permission} OR p.perm_code='*'))) AS allowed
                 FROM mch_entity e JOIN mch_store s ON s.tenant_no=e.tenant_no AND s.entity_no=e.entity_no
                 JOIN mch_account a ON a.tenant_no=e.tenant_no AND a.entity_no=e.entity_no
-                WHERE CAST(e.tenant_no AS BINARY)=CAST(#{q.tenantNo} AS BINARY)
-                  AND CAST(e.entity_no AS BINARY)=CAST(#{q.entityNo} AS BINARY)
-                  AND CAST(s.store_no AS BINARY)=CAST(#{q.storeNo} AS BINARY)
+                WHERE CAST(e.tenant_no AS BINARY(256))=CAST(#{q.tenantNo} AS BINARY(256))
+                  AND CAST(e.entity_no AS BINARY(256))=CAST(#{q.entityNo} AS BINARY(256))
+                  AND CAST(s.store_no AS BINARY(256))=CAST(#{q.storeNo} AS BINARY(256))
                   AND e.status='ACTIVE' AND e.archived_at IS NULL AND e.deleted=0
                   AND s.accepting_orders=1 AND s.deleted=0 AND a.status='ACTIVE' AND a.deleted=0
-                  AND ((#{q.subjectKind}='MCH' AND CAST(a.mch_account_no AS BINARY)=CAST(#{q.operatorNo} AS BINARY))
-                    OR (#{q.subjectKind}='USR' AND CAST(a.user_no AS BINARY)=CAST(#{q.operatorNo} AS BINARY)))
+                  AND ((#{q.subjectKind}='MCH' AND CAST(a.mch_account_no AS BINARY(256))=CAST(#{q.operatorNo} AS BINARY(256)))
+                    OR (#{q.subjectKind}='USR' AND CAST(a.user_no AS BINARY(256))=CAST(#{q.operatorNo} AS BINARY(256))))
                 LIMIT 2
                 """)
         List<OperatorAccessRow> selectAccess(@Param("q") MerchantOperatorAccessPort.Query query,
@@ -304,18 +304,18 @@ public final class MerchantMappers {
 SELECT p.personnel_no,a.assignment_no,p.version AS personnel_revision,
   a.version AS assignment_revision,p.version AS link_revision,a.valid_from,a.valid_to,p.personnel_no AS link_no
 FROM mch_personnel p
-JOIN mch_personnel_store a ON CAST(a.tenant_no AS BINARY)=CAST(p.tenant_no AS BINARY)
-  AND CAST(a.entity_no AS BINARY)=CAST(p.entity_no AS BINARY)
-  AND CAST(a.personnel_no AS BINARY)=CAST(p.personnel_no AS BINARY)
-JOIN mch_store s ON CAST(s.tenant_no AS BINARY)=CAST(a.tenant_no AS BINARY)
-  AND CAST(s.entity_no AS BINARY)=CAST(a.entity_no AS BINARY)
-  AND CAST(s.store_no AS BINARY)=CAST(a.store_no AS BINARY)
-JOIN mch_entity e ON CAST(e.tenant_no AS BINARY)=CAST(s.tenant_no AS BINARY)
-  AND CAST(e.entity_no AS BINARY)=CAST(s.entity_no AS BINARY)
-WHERE CAST(p.tenant_no AS BINARY)=CAST(#{tenantNo} AS BINARY)
-  AND CAST(p.entity_no AS BINARY)=CAST(#{entityNo} AS BINARY)
-  AND CAST(s.store_no AS BINARY)=CAST(#{storeNo} AS BINARY)
-  AND CAST(p.mch_account_no AS BINARY)=CAST(#{accountNo} AS BINARY)
+JOIN mch_personnel_store a ON CAST(a.tenant_no AS BINARY(256))=CAST(p.tenant_no AS BINARY(256))
+  AND CAST(a.entity_no AS BINARY(256))=CAST(p.entity_no AS BINARY(256))
+  AND CAST(a.personnel_no AS BINARY(256))=CAST(p.personnel_no AS BINARY(256))
+JOIN mch_store s ON CAST(s.tenant_no AS BINARY(256))=CAST(a.tenant_no AS BINARY(256))
+  AND CAST(s.entity_no AS BINARY(256))=CAST(a.entity_no AS BINARY(256))
+  AND CAST(s.store_no AS BINARY(256))=CAST(a.store_no AS BINARY(256))
+JOIN mch_entity e ON CAST(e.tenant_no AS BINARY(256))=CAST(s.tenant_no AS BINARY(256))
+  AND CAST(e.entity_no AS BINARY(256))=CAST(s.entity_no AS BINARY(256))
+WHERE CAST(p.tenant_no AS BINARY(256))=CAST(#{tenantNo} AS BINARY(256))
+  AND CAST(p.entity_no AS BINARY(256))=CAST(#{entityNo} AS BINARY(256))
+  AND CAST(s.store_no AS BINARY(256))=CAST(#{storeNo} AS BINARY(256))
+  AND CAST(p.mch_account_no AS BINARY(256))=CAST(#{accountNo} AS BINARY(256))
   AND p.deleted=0 AND a.deleted=0 AND s.deleted=0 AND e.deleted=0
   AND p.status='ACTIVE' AND a.status='ACTIVE' AND s.accepting_orders=1 AND e.status='ACTIVE'
   AND e.archived_at IS NULL AND a.valid_from<=#{at}
