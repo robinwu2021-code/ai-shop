@@ -86,6 +86,16 @@ class OperatingEntityCreationTest {
             rejects(ErrorCode.NOT_FOUND,()->service.get(other,made.operatingEntityId()));
         }
     }
+    /** #67：设计口径 ACTIVE 与存量 NORMAL 一样能建主体；停用、封禁、注销都不行。 */
+    @Test void designActiveAccountCanCreateAndUnusableStatusesCannot() {
+        jdbc.update("UPDATE usr_account SET status='ACTIVE' WHERE tenant_no='MAIN' AND user_no='U1'");
+        assertTrue(service.context(owner).canCreate());
+        assertEquals(service.create(owner,draft(null),"active"),service.list(owner).getFirst());
+        for (String status: java.util.List.of("DISABLED","BANNED","CLOSED","DEREGISTERED")) {
+            jdbc.update("UPDATE usr_account SET status=? WHERE tenant_no='MAIN' AND user_no='U1'",status);
+            rejects(ErrorCode.FORBIDDEN,()->service.create(owner,draft(null),"blocked-"+status));
+        }
+    }
     @Test void inactiveAccountAndMissingMarketCannotWrite() {
         jdbc.update("UPDATE usr_account SET market=NULL WHERE tenant_no='MAIN' AND user_no='U1'");
         assertFalse(service.context(owner).canCreate());

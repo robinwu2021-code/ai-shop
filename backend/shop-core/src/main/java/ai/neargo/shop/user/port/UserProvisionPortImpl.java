@@ -39,7 +39,7 @@ public class UserProvisionPortImpl implements UserProvisionPort {
                 .select(UsrAccount::getUserNo)
                 .eq(UsrAccount::getTenantNo, "MAIN")
                 .eq(UsrAccount::getUserNo, identity.getUserNo())
-                .eq(UsrAccount::getStatus, "NORMAL"))).map(UsrAccount::getUserNo);
+                .in(UsrAccount::getStatus, ai.neargo.shop.spi.user.AccountStatus.USABLE))).map(UsrAccount::getUserNo);
     }
 
     @Override

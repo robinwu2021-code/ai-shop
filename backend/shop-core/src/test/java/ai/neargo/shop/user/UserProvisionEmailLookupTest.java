@@ -65,9 +65,16 @@ class UserProvisionEmailLookupTest {
     }
 
     @Test
+    void designActiveAccountResolvesLikeLegacyNormal() {
+        jdbc.update("UPDATE usr_identity SET verified_at=CURRENT_TIMESTAMP");
+        jdbc.update("UPDATE usr_account SET status='ACTIVE'");
+        assertThat(provision.registeredUserByEmail("owner@example.test")).contains("U-SEED");
+    }
+
+    @Test
     void unavailableAndDeletedAccountsAreNeverOwners() {
         jdbc.update("UPDATE usr_identity SET verified_at=CURRENT_TIMESTAMP");
-        for (String status : List.of("BANNED", "RISK_LIMITED", "FROZEN")) {
+        for (String status : List.of("BANNED", "RISK_LIMITED", "FROZEN", "DISABLED", "CLOSED", "DEREGISTERED")) {
             jdbc.update("UPDATE usr_account SET status=?", status);
             assertThat(provision.registeredUserByEmail("owner@example.test")).isEmpty();
         }

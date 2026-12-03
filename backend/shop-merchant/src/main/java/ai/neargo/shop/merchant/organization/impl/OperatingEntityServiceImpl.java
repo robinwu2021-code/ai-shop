@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.organization.impl;
 
+import ai.neargo.shop.spi.user.AccountStatus;
 import ai.neargo.shop.merchant.organization.OperatingEntityService;
 
 import ai.neargo.shop.common.*;
@@ -23,7 +24,7 @@ public class OperatingEntityServiceImpl implements OperatingEntityService {
             user = str(link, "user_no");
             if (user == null) throw BizException.of(ErrorCode.FORBIDDEN);
         }
-        var row = db.one("SELECT user_no,market FROM usr_account WHERE tenant_no=? AND user_no=? AND status='NORMAL' AND deleted=0" + (lock ? " FOR UPDATE" : ""), actor.tenantNo(), user);
+        var row = db.one("SELECT user_no,market FROM usr_account WHERE tenant_no=? AND user_no=? AND " + AccountStatus.usableSql("status") + " AND deleted=0" + (lock ? " FOR UPDATE" : ""), actor.tenantNo(), user);
         if (row == null) throw BizException.of(ErrorCode.FORBIDDEN);
         return row;
     }

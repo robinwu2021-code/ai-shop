@@ -59,6 +59,7 @@ class IdentityLoaderTest {
         for (String status : List.of("BANNED", "DISABLED", "DEREGISTERED", "CLOSED", "RISK_LIMITED")) {
             assertTrue(consumerLoader(account("U1", "小王", status)).load("U1").isEmpty(), status);
         }
+        assertTrue(consumerLoader(account("U1", "小王", null)).load("U1").isEmpty(), "无状态也不可用，且不抛异常");
     }
 
     @Test

@@ -77,18 +77,11 @@ public class UsrAccount extends BaseEntity {
     /** 常去店（进店归因，C-ST-09/10）。 */
     private String entityNo;
 
-    /**
-     * 账号状态。设计口径（n_platform DDL）是 ACTIVE 正常 / DISABLED 停用 / CLOSED 已注销；
-     * 存量数据与现有写入是 NORMAL 正常 / BANNED 封禁 / DEREGISTERED 已注销（另有 RISK_LIMITED）。
-     * 「账号能不能用」只问 {@link #usable()}，别处不要再比字符串。
-     */
+    /** 账号状态。取值与「能不能用」的口径见 {@link ai.neargo.shop.spi.user.AccountStatus}，别处不要再比字符串。 */
     private String status;
 
-    /** 正常可用的状态：设计值 ACTIVE 与存量值 NORMAL。登录准入与会话现读共用这一条，其余一律不可用。 */
-    public static final java.util.Set<String> USABLE_STATUSES = java.util.Set.of("ACTIVE", "NORMAL");
-
     public boolean usable() {
-        return USABLE_STATUSES.contains(status);
+        return ai.neargo.shop.spi.user.AccountStatus.usable(status);
     }
 
     /**
