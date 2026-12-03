@@ -22,6 +22,8 @@
   Nacos 账号复制自同机 shop-app；`/nacos/v3/client/ns/instance/list` 查到健康临时实例。
   shop-app `conf/ai-shop-all-v2.env` 加 `SHOP_NACOS_DISCOVERY_SERVICES_INVENTORY=inventory-shop-ume81`（备份 `.bak-20261203T113919Z`），
   下次重启生效；`base-url`（`127.0.0.1:8086`）留作兜底。
+- 换包（UTC 14:58，用户批准）：`0e6c1d8da`（§2.26 线下卖出端点），SHA-256 `1f41b5ce44a2f8bf478a1e464a8bcad1b0db6167e658cf98f6330fee9cda8686`，
+  旧包备份 `inventory-svc.jar.bak-20261203T145856Z`；健康 UP、Nacos 重新登记；SHOP 凭证 + 业主头 `GET /console/docs/offline-sales` 200、无凭证 401。
 对 .61 / .81 的每一步写入、部署、翻转都先给用户看命令、批准后执行，写入前先备份。
 
 ## 0 执行顺序（方案甲）
