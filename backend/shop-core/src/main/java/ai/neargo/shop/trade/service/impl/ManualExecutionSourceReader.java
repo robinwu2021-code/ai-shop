@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.service.PriceQuoteService;
+import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.spi.trade.ServiceExecutionPort.ExecutionBinding;
 import ai.neargo.shop.trade.service.ServiceExecutionService.ExecutionCoordinates;
@@ -11,7 +13,6 @@ import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.CounterCampaignContract;
 import ai.neargo.shop.trade.entity.OrdCheckoutConfirmation;
 import ai.neargo.shop.trade.entity.OrdCheckoutQuote;
-import ai.neargo.shop.trade.mapper.CheckoutMappers;
 import ai.neargo.shop.trade.mapper.ManualAdmissionMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.order.service.create.CheckoutEconomicSnapshot;
@@ -40,20 +41,18 @@ import java.util.Objects;
 /** Reads immutable source evidence shared by admission and execution without introducing another ledger. */
 final class ManualExecutionSourceReader {
     private final ObjectMapper json;
-    private final CheckoutMappers.QuoteMapper quotes;
-    private final CheckoutMappers.ConfirmationMapper confirmations;
-    private final CheckoutMappers.LineMapper mappings;
+    private final PriceQuoteService priceQuotes;
+    private final RefundLedgerMapper refundLedger;
     private final OrderItemMapper items;
     private final ManualAdmissionMapper declarations;
 
     /** The owner's mapper keeps existing record serialization and digest bytes unchanged. */
-    ManualExecutionSourceReader(ObjectMapper json, CheckoutMappers.QuoteMapper quotes,
-            CheckoutMappers.ConfirmationMapper confirmations, CheckoutMappers.LineMapper mappings,
+    ManualExecutionSourceReader(ObjectMapper json, PriceQuoteService priceQuotes,
+            RefundLedgerMapper refundLedger,
             OrderItemMapper items, ManualAdmissionMapper declarations) {
         this.json = Objects.requireNonNull(json, "json");
-        this.quotes = Objects.requireNonNull(quotes, "quotes");
-        this.confirmations = Objects.requireNonNull(confirmations, "confirmations");
-        this.mappings = Objects.requireNonNull(mappings, "mappings");
+        this.priceQuotes = Objects.requireNonNull(priceQuotes, "priceQuotes");
+        this.refundLedger = Objects.requireNonNull(refundLedger, "refundLedger");
         this.items = Objects.requireNonNull(items, "items");
         this.declarations = Objects.requireNonNull(declarations, "declarations");
     }
@@ -159,10 +158,10 @@ final class ManualExecutionSourceReader {
                 || nz(child.getDiscountPlatform()) != 0
                 || declarations.afterSaleConflicts(child.getSubOrderNo()) != 0
                 || declarations.financialConflicts(parent.getOrderNo()) != 0
-                || !mappings.refundWork(child.getSubOrderNo()).isEmpty()) {
+                || !refundLedger.refundWork(child.getSubOrderNo()).isEmpty()) {
             throw conflict();
         }
-        var quote = quotes.find(op.getCurrentQuoteNo());
+        var quote = priceQuotes.checkoutQuote(op.getCurrentQuoteNo());
         if (quote == null || !"CONSUMED".equals(quote.getStatus())) {
             throw conflict();
         }
@@ -187,12 +186,7 @@ final class ManualExecutionSourceReader {
             throw conflict();
         }
         var sourceLines =
-                mappings.selectList(
-                        Wrappers.<OrdCheckoutLine>lambdaQuery()
-                                .eq(OrdCheckoutLine::getTenantNo, "MAIN")
-                                .eq(OrdCheckoutLine::getCaller, op.getCaller())
-                                .eq(OrdCheckoutLine::getOperationNo, op.getOperationNo())
-                                .orderByAsc(OrdCheckoutLine::getOrderItemId));
+                priceQuotes.checkoutLines(op.getCaller(), op.getOperationNo());
         var originalItems =
                 items.selectList(
                         Wrappers.<OrdItem>lambdaQuery()
@@ -305,11 +299,7 @@ final class ManualExecutionSourceReader {
                     || !OrdSubOrder.SERVICE_EXECUTION.equals(economics.fulfillmentAuthority())) {
                 throw conflict();
             }
-            OrdCheckoutConfirmation consent = confirmations.selectOne(
-                    Wrappers.<OrdCheckoutConfirmation>lambdaQuery()
-                            .eq(OrdCheckoutConfirmation::getTenantNo, "MAIN")
-                            .eq(OrdCheckoutConfirmation::getConfirmationNo, op.getConfirmationNo())
-                            .eq(OrdCheckoutConfirmation::getDeleted, 0));
+            OrdCheckoutConfirmation consent = priceQuotes.checkoutConfirmation(op.getConfirmationNo());
             if (consent == null) {
                 throw conflict();
             }

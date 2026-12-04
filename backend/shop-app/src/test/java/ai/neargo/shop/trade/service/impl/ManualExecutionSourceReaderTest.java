@@ -12,7 +12,8 @@ import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 
-import ai.neargo.shop.trade.mapper.CheckoutMappers;
+import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.mapper.ManualAdmissionMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import org.junit.jupiter.api.Test;
@@ -28,8 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 /** Legacy JSON bytes are pinned independently of the extracted owner reader. Not yet executed. */
 class ManualExecutionSourceReaderTest {
     private final ManualExecutionSourceReader reader = new ManualExecutionSourceReader(JsonMapper.builder().build(),
-            mock(CheckoutMappers.QuoteMapper.class), mock(CheckoutMappers.ConfirmationMapper.class),
-            mock(CheckoutMappers.LineMapper.class), mock(OrderItemMapper.class), mock(ManualAdmissionMapper.class));
+            mock(PriceQuoteService.class), mock(RefundLedgerMapper.class), mock(OrderItemMapper.class), mock(ManualAdmissionMapper.class));
 
     @Test
     void retainsLegacySourceFieldAndRecordPropertyOrder() {

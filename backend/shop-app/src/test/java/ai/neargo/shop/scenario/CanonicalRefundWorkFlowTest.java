@@ -3,7 +3,7 @@ package ai.neargo.shop.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.support.RefundExecutions;
-import ai.neargo.shop.trade.mapper.CheckoutMappers;
+import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.refund.service.CanonicalRefundExecutionJournal;
 import java.util.Map;
@@ -23,7 +23,7 @@ import org.springframework.test.context.ActiveProfiles;
 class CanonicalRefundWorkFlowTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired CanonicalRefundExecutionJournal journal;
-    @Autowired CheckoutMappers.LineMapper lines;
+    @Autowired RefundLedgerMapper lines;
 
     @Test
     void cashExecutionInTheDesignTableIsOpenRefundWorkUntilItsResourcesAreDone() {
@@ -47,11 +47,11 @@ class CanonicalRefundWorkFlowTest {
         journal.insert(row);
 
         assertThat(lines.refundWork(sub)).singleElement()
-                .isEqualTo(new CheckoutMappers.RefundWork("CASH", "RF-" + as, "PROCESSING", null));
+                .isEqualTo(new RefundLedgerMapper.RefundWork("CASH", "RF-" + as, "PROCESSING", null));
 
         new RefundExecutions(jdbc).set(as, Map.of("status", "SUCCEEDED", "payment_no", "RP-" + as,
                 "succeeded_at", 1L, "resource_status", "DONE", "closure_status", "DONE"));
         assertThat(lines.refundWork(sub)).singleElement()
-                .isEqualTo(new CheckoutMappers.RefundWork("CASH", "RF-" + as, "SUCCEEDED", "DONE"));
+                .isEqualTo(new RefundLedgerMapper.RefundWork("CASH", "RF-" + as, "SUCCEEDED", "DONE"));
     }
 }

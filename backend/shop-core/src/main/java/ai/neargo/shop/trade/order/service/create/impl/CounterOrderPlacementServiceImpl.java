@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.service.create.impl;
 
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -18,7 +19,6 @@ import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CustomerParty;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.PlaceCounterReq;
 import ai.neargo.shop.trade.entity.OrdCheckoutOperation;
 import ai.neargo.shop.trade.entity.OrdOrder;
-import ai.neargo.shop.trade.mapper.CheckoutMappers;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
 import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
@@ -59,9 +59,7 @@ import java.util.function.Supplier;
  */
 @Service
 public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementService {
-    private final CheckoutMappers.OperationMapper operations;
-    private final CheckoutMappers.QuoteMapper quotes;
-    private final CheckoutMappers.ConfirmationMapper confirmations;
+    private final PriceQuoteService priceQuotes;
     private final CreateIntentMapper intents;
     private final OrderMapper orders;
     private final ManualServicePurchasePolicy policy;
@@ -74,9 +72,7 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
     private final TransactionTemplate writes;
 
     public CounterOrderPlacementServiceImpl(
-            CheckoutMappers.OperationMapper operations,
-            CheckoutMappers.QuoteMapper quotes,
-            CheckoutMappers.ConfirmationMapper confirmations,
+            PriceQuoteService priceQuotes,
             CreateIntentMapper intents,
             OrderMapper orders,
             ManualServicePurchasePolicy policy,
@@ -87,9 +83,7 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
             ObjectMapper json,
             CheckoutClock clock,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
-        this.operations = operations;
-        this.quotes = quotes;
-        this.confirmations = confirmations;
+        this.priceQuotes = priceQuotes;
         this.intents = intents;
         this.orders = orders;
         this.policy = policy;
@@ -121,7 +115,7 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
             var op =
                     unscoped(
                             () ->
-                                    operations.find(
+                                    priceQuotes.checkoutOperation(
                                             request.operation().caller(),
                                             request.operation().operationNo()));
             requireScope(op, scope);
@@ -137,7 +131,7 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
         var hint =
                 unscoped(
                         () ->
-                                operations.find(
+                                priceQuotes.checkoutOperation(
                                         request.operation().caller(),
                                         request.operation().operationNo()));
         requireScope(hint, scope);
@@ -164,7 +158,7 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
                                 writes.execute(
                                         tx -> {
                                             var op =
-                                                    operations.lock(
+                                                    priceQuotes.lockCheckoutOperation(
                                                             request.operation().caller(),
                                                             request.operation().operationNo());
                                             requireScope(op, scope);
@@ -177,7 +171,7 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
                                             if (op.getPlaceKeyHash() == null) {
                                                 op.setPlaceKeyHash(key);
                                                 op.setPlacePayloadHash(payload);
-                                                changed(operations.updateById(op));
+                                                changed(priceQuotes.saveCheckoutOperation(op));
                                             }
                                             var existing =
                                                     recovery.findCounter(op.getOperationNo());
@@ -255,7 +249,7 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
                         writes.execute(
                                 tx -> {
                                     var op =
-                                            operations.lock(
+                                            priceQuotes.lockCheckoutOperation(
                                                     request.operation().caller(),
                                                     request.operation().operationNo());
                                     requireScope(op, scope);
@@ -305,7 +299,7 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
                                     current.setStatus(OrdCreateIntent.COMMITTED);
                                     changed(intents.updateById(current));
                                     return result(
-                                            operations.find(op.getCaller(), op.getOperationNo()),
+                                            priceQuotes.checkoutOperation(op.getCaller(), op.getOperationNo()),
                                             false);
                                 }));
     }
@@ -343,13 +337,13 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
                                     writes.execute(
                                             tx -> {
                                                 var op =
-                                                        operations.lock(
+                                                        priceQuotes.lockCheckoutOperation(
                                                                 "BEAUTY", hint.getOperationNo());
                                                 if (op == null) {
                                                     return null;
                                                 }
-                                                quotes.lock(op.getCurrentQuoteNo());
-                                                confirmations.lock(op.getConfirmationNo());
+                                                priceQuotes.lockCheckoutQuote(op.getCurrentQuoteNo());
+                                                priceQuotes.lockCheckoutConfirmation(op.getConfirmationNo());
                                                 var current = intents.lock(hint.getPayNo());
                                                 if (current == null
                                                         || !"COUNTER"
@@ -449,15 +443,15 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
                 () ->
                         writes.execute(
                                 tx -> {
-                                    var op = operations.lock("BEAUTY", operation);
+                                    var op = priceQuotes.lockCheckoutOperation("BEAUTY", operation);
                                     if (op == null || "CREATED".equals(op.getPhase())) {
                                         return null;
                                     }
-                                    var quote = quotes.lock(op.getCurrentQuoteNo());
+                                    var quote = priceQuotes.lockCheckoutQuote(op.getCurrentQuoteNo());
                                     var confirmation =
                                             op.getConfirmationNo() == null
                                                     ? null
-                                                    : confirmations.lock(op.getConfirmationNo());
+                                                    : priceQuotes.lockCheckoutConfirmation(op.getConfirmationNo());
                                     if (quote == null
                                             || confirmation == null
                                             || "CONSUMED".equals(confirmation.getStatus())) {
@@ -530,9 +524,9 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
                                     confirmation.setStatus("REVOKED");
                                     op.setPhase("REQUOTE_REQUIRED");
                                     op.setLastErrorCode(reason);
-                                    changed(quotes.updateById(quote));
-                                    changed(confirmations.updateById(confirmation));
-                                    changed(operations.updateById(op));
+                                    changed(priceQuotes.saveCheckoutQuote(quote));
+                                    changed(priceQuotes.saveCheckoutConfirmation(confirmation));
+                                    changed(priceQuotes.saveCheckoutOperation(op));
                                     return intent;
                                 }));
     }
@@ -582,12 +576,12 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
                 () ->
                         writes.execute(
                                 tx -> {
-                                    var op = operations.lock("BEAUTY", selected.getOperationNo());
+                                    var op = priceQuotes.lockCheckoutOperation("BEAUTY", selected.getOperationNo());
                                     if (op == null) {
                                         return false;
                                     }
-                                    quotes.lock(op.getCurrentQuoteNo());
-                                    confirmations.lock(op.getConfirmationNo());
+                                    priceQuotes.lockCheckoutQuote(op.getCurrentQuoteNo());
+                                    priceQuotes.lockCheckoutConfirmation(op.getConfirmationNo());
                                     var current = intents.lock(selected.getPayNo());
                                     if (current == null
                                             || !OrdCreateIntent.COMPENSATING.equals(
@@ -624,9 +618,9 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
 
     private CounterPurchaseAuthorization authorization(
             OrdCheckoutOperation op, PlaceCounterReq request) {
-        var quote = quotes.lock(op.getCurrentQuoteNo());
+        var quote = priceQuotes.lockCheckoutQuote(op.getCurrentQuoteNo());
         var confirmation =
-                op.getConfirmationNo() == null ? null : confirmations.lock(op.getConfirmationNo());
+                op.getConfirmationNo() == null ? null : priceQuotes.lockCheckoutConfirmation(op.getConfirmationNo());
         if (quote == null
                 || confirmation == null
                 || !"CONFIRMED".equals(op.getPhase())

@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -21,8 +22,6 @@ import ai.neargo.shop.trade.entity.OrdCheckoutConfirmation;
 import ai.neargo.shop.trade.entity.OrdCheckoutOperation;
 import ai.neargo.shop.trade.entity.OrdCheckoutPaymentRequest;
 import ai.neargo.shop.trade.entity.OrdOrder;
-import ai.neargo.shop.trade.mapper.CheckoutMappers.ConfirmationMapper;
-import ai.neargo.shop.trade.mapper.CheckoutMappers.OperationMapper;
 import ai.neargo.shop.trade.mapper.CheckoutMappers.PaymentRequestMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.order.service.create.CheckoutClock;
@@ -61,9 +60,8 @@ import java.util.function.Supplier;
 public class OfflineReceiptServiceImpl implements OfflineReceiptService {
     private static final String ACTION = "OFFLINE_RECEIPT";
     private final CheckoutAccessPolicy access;
-    private final OperationMapper operations;
+    private final PriceQuoteService priceQuotes;
     private final PaymentRequestMapper requests;
-    private final ConfirmationMapper confirmations;
     private final OrderMapper orderRows;
     private final OrderService orders;
     private final CheckoutPaymentService reads;
@@ -79,10 +77,8 @@ public class OfflineReceiptServiceImpl implements OfflineReceiptService {
      */
     public OfflineReceiptServiceImpl(
             CheckoutAccessPolicy access,
-            OperationMapper operations,
-            PaymentRequestMapper requests,
-            ConfirmationMapper confirmations,
-            OrderMapper orderRows,
+            PriceQuoteService priceQuotes,
+            PaymentRequestMapper requests,OrderMapper orderRows,
             OrderService orders,
             CheckoutPaymentService reads,
             ReceiptEvidencePort evidence,
@@ -91,9 +87,8 @@ public class OfflineReceiptServiceImpl implements OfflineReceiptService {
             CheckoutClock clock,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.access = access;
-        this.operations = operations;
+        this.priceQuotes = priceQuotes;
         this.requests = requests;
-        this.confirmations = confirmations;
         this.orderRows = orderRows;
         this.orders = orders;
         this.reads = reads;
@@ -212,7 +207,7 @@ public class OfflineReceiptServiceImpl implements OfflineReceiptService {
             String key,
             SettlePort.PaymentOpen instruction,
             ReceiptEvidence proof) {
-        var op = operations.lock(request.operation().caller(), request.operation().operationNo());
+        var op = priceQuotes.lockCheckoutOperation(request.operation().caller(), request.operation().operationNo());
         requireScope(scope, op);
         var existing =
                 requests.findKey(actor.realm(), actor.subjectKind(), actor.actorNo(), ACTION, key);
@@ -226,12 +221,7 @@ public class OfflineReceiptServiceImpl implements OfflineReceiptService {
                                 .eq(OrdOrder::getOrderNo, op.getOrderNo())
                                 .last("FOR UPDATE"));
         var confirmation =
-                confirmations.selectOne(
-                        Wrappers.<OrdCheckoutConfirmation>lambdaQuery()
-                                .eq(OrdCheckoutConfirmation::getTenantNo, "MAIN")
-                                .eq(
-                                        OrdCheckoutConfirmation::getConfirmationNo,
-                                        op.getConfirmationNo()));
+                priceQuotes.checkoutConfirmation(op.getConfirmationNo());
         if (order == null
                 || !op.getBuyerNo().equals(order.getUserNo())
                 || !op.getOrderNo().equals(instruction.orderNo())
@@ -367,7 +357,7 @@ public class OfflineReceiptServiceImpl implements OfflineReceiptService {
     }
 
     private OrdCheckoutOperation operation(CheckoutScope scope, OperationRef ref) {
-        var op = unscoped(() -> operations.find(ref.caller(), ref.operationNo()));
+        var op = unscoped(() -> priceQuotes.checkoutOperation(ref.caller(), ref.operationNo()));
         requireScope(scope, op);
         return op;
     }

@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.dict.DictType;
 import ai.neargo.shop.spi.dict.DictionaryPort;
@@ -62,7 +63,6 @@ import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.entity.OrdCartItem;
-import ai.neargo.shop.trade.mapper.CheckoutMappers;
 import ai.neargo.shop.trade.mapper.ManualAdmissionMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.CartItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
@@ -172,9 +172,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     @Autowired private ObjectMapper legacyCheckoutJson;
     @Autowired private CheckoutClock checkoutClock;
     @Autowired private CheckoutQuoteGuard checkoutGuard;
-    @Autowired private CheckoutMappers.OperationMapper checkoutOperations;
-    @Autowired private CheckoutMappers.ConfirmationMapper checkoutConfirmations;
-    @Autowired private CheckoutMappers.QuoteMapper checkoutQuotes;
+    @Autowired private PriceQuoteService priceQuotes;
 
     @Override
     public LegacyCouponOrderPricingService.Snapshot snapshot(String userNo,CreateOrderCommand cmd) {
@@ -3177,10 +3175,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         return DataScopeContext.executeWithoutScope(
                 () -> {
                     var op =
-                            checkoutOperations.selectOne(
-                                    Wrappers.<OrdCheckoutOperation>lambdaQuery()
-                                            .eq(OrdCheckoutOperation::getTenantNo, "MAIN")
-                                            .eq(OrdCheckoutOperation::getOrderNo, orderNo));
+                            priceQuotes.checkoutOperationByOrder(orderNo);
                     var order =
                             orderMapper.selectOne(
                                     Wrappers.<OrdOrder>lambdaQuery()
@@ -3198,13 +3193,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                         throw BizException.of(ErrorCode.NOT_FOUND);
                     }
                     var confirmation =
-                            checkoutConfirmations.selectOne(
-                                    Wrappers.<OrdCheckoutConfirmation>lambdaQuery()
-                                            .eq(OrdCheckoutConfirmation::getTenantNo, "MAIN")
-                                            .eq(
-                                                    OrdCheckoutConfirmation::getConfirmationNo,
-                                                    op.getConfirmationNo()));
-                    var quote = checkoutQuotes.find(op.getCurrentQuoteNo());
+                            priceQuotes.checkoutConfirmation(op.getConfirmationNo());
+                    var quote = priceQuotes.checkoutQuote(op.getCurrentQuoteNo());
                     if (confirmation == null
                             || quote == null
                             || !"CONSUMED".equals(confirmation.getStatus())

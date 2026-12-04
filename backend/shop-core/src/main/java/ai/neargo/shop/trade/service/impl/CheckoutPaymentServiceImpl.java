@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
@@ -17,7 +18,6 @@ import ai.neargo.shop.spi.trade.CheckoutPort.PaymentLookup;
 import ai.neargo.shop.trade.entity.OrdCheckoutOperation;
 import ai.neargo.shop.trade.entity.OrdCheckoutPaymentRequest;
 import ai.neargo.shop.trade.entity.OrdOrder;
-import ai.neargo.shop.trade.mapper.CheckoutMappers.OperationMapper;
 import ai.neargo.shop.trade.mapper.CheckoutMappers.PaymentRequestMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.order.service.create.CheckoutClock;
@@ -49,7 +49,7 @@ import java.util.function.Supplier;
 public class CheckoutPaymentServiceImpl implements CheckoutPaymentService {
     private static final String INITIATE = "INITIATE_PAYMENT";
     private final CheckoutAccessPolicy access;
-    private final OperationMapper operations;
+    private final PriceQuoteService priceQuotes;
     private final PaymentRequestMapper requests;
     private final OrderMapper orderRows;
     private final OrderService orders;
@@ -64,7 +64,7 @@ public class CheckoutPaymentServiceImpl implements CheckoutPaymentService {
      */
     public CheckoutPaymentServiceImpl(
             CheckoutAccessPolicy access,
-            OperationMapper operations,
+            PriceQuoteService priceQuotes,
             PaymentRequestMapper requests,
             OrderMapper orderRows,
             OrderService orders,
@@ -73,7 +73,7 @@ public class CheckoutPaymentServiceImpl implements CheckoutPaymentService {
             CheckoutClock clock,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.access = access;
-        this.operations = operations;
+        this.priceQuotes = priceQuotes;
         this.requests = requests;
         this.orderRows = orderRows;
         this.orders = orders;
@@ -141,7 +141,7 @@ public class CheckoutPaymentServiceImpl implements CheckoutPaymentService {
             String buyer,
             String key,
             SettlePort.PaymentOpen instruction) {
-        var op = operations.lock(request.operation().caller(), request.operation().operationNo());
+        var op = priceQuotes.lockCheckoutOperation(request.operation().caller(), request.operation().operationNo());
         requirePlaced(op, buyer);
         var existing = requests.findKey("CONSUMER", "USR", buyer, INITIATE, key);
         if (existing != null) {
@@ -263,7 +263,7 @@ public class CheckoutPaymentServiceImpl implements CheckoutPaymentService {
         var op =
                 unscoped(
                         () ->
-                                operations.find(
+                                priceQuotes.checkoutOperation(
                                         request.operation().caller(),
                                         request.operation().operationNo()));
         if (op == null
@@ -345,7 +345,7 @@ public class CheckoutPaymentServiceImpl implements CheckoutPaymentService {
     }
 
     private OrdCheckoutOperation buyerOperation(OperationRef ref, String buyer) {
-        var op = unscoped(() -> operations.findForBuyer(ref.caller(), ref.operationNo(), buyer));
+        var op = unscoped(() -> priceQuotes.checkoutOperationForBuyer(ref.caller(), ref.operationNo(), buyer));
         requirePlaced(op, buyer);
         return op;
     }

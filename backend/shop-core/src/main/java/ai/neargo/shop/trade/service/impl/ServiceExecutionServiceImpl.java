@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.service.PriceQuoteService;
+import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.common.BaseEntity;
@@ -44,7 +46,6 @@ import ai.neargo.shop.trade.entity.OrdManualServiceAdmission;
 import ai.neargo.shop.trade.entity.OrdServiceExecution;
 import ai.neargo.shop.trade.entity.OrdServiceExecutionAction;
 import ai.neargo.shop.trade.entity.OrdServiceExecutionUnit;
-import ai.neargo.shop.trade.mapper.CheckoutMappers;
 import ai.neargo.shop.trade.mapper.ManualAdmissionMapper;
 import ai.neargo.shop.trade.mapper.ServiceExecutionMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
@@ -75,7 +76,7 @@ import java.util.function.Supplier;
 @Service
 public final class ServiceExecutionServiceImpl implements ServiceExecutionService {
     private static final Logger log = LoggerFactory.getLogger(ServiceExecutionServiceImpl.class);
-    private final CheckoutMappers.OperationMapper operations;
+    private final PriceQuoteService priceQuotes;
     private final ManualAdmissionMapper admissions;
     private final ServiceExecutionMapper executions;
     private final ServiceExecutionMapper.UnitMapper units;
@@ -91,20 +92,19 @@ public final class ServiceExecutionServiceImpl implements ServiceExecutionServic
     private final TransactionTemplate reads;
 
     /** Providers are resolved per use so default retail never requires an enabled beauty plugin. */
-    public ServiceExecutionServiceImpl(CheckoutMappers.OperationMapper operations,
-            CheckoutMappers.QuoteMapper quotes, CheckoutMappers.ConfirmationMapper confirmations,
-            CheckoutMappers.LineMapper mappings, OrderItemMapper items, ManualAdmissionMapper admissions,
+    public ServiceExecutionServiceImpl(PriceQuoteService priceQuotes,
+            RefundLedgerMapper refundLedger, OrderItemMapper items, ManualAdmissionMapper admissions,
             ServiceExecutionMapper executions, ServiceExecutionMapper.UnitMapper units,
             ServiceExecutionMapper.ActionMapper actions, ObjectProvider<ServiceExecutionSourcePort> sources,
             ObjectProvider<PersonnelOperatorFactsPort> personnel, StockDispositionPort stock,
             ServiceExecutionSchemaVerifier schema, ObjectMapper json, CheckoutClock clock,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
-        this.operations = operations;
+        this.priceQuotes = priceQuotes;
         this.admissions = admissions;
         this.executions = executions;
         this.units = units;
         this.actions = actions;
-        this.reader = new ManualExecutionSourceReader(json, quotes, confirmations, mappings, items, admissions);
+        this.reader = new ManualExecutionSourceReader(json, priceQuotes, refundLedger, items, admissions);
         this.sources = sources;
         this.personnel = personnel;
         this.stock = stock;
@@ -162,7 +162,7 @@ public final class ServiceExecutionServiceImpl implements ServiceExecutionServic
         require(line != null);
         var existingUnits = units.lockLineUnits(b.scope(), b.sourceLineNo());
         executions.lockSourceExecutions(b.scope(), b.sourceLineNo());
-        var op = operations.lock("BEAUTY", b.sourceOperationNo());
+        var op = priceQuotes.lockCheckoutOperation("BEAUTY", b.sourceOperationNo());
         requireCoordinates(op, b);
         var declaration = admissions.lockByOrder(b.scope().entityNo(), b.scope().storeNo(), b.orderNo());
         require(declaration != null && Objects.equals(observed.getVersion(), declaration.getVersion())
@@ -438,7 +438,7 @@ public final class ServiceExecutionServiceImpl implements ServiceExecutionServic
                 && scope.storeNo().equals(action.getStoreNo()) && "PREPARE".equals(action.getKind())
                 && Long.valueOf(0).equals(action.getExpectedRevision()) && "PREPARED".equals(action.getResultState())
                 && action.getResultRevision() != null && action.getResultRevision() > 0);
-        var op = operations.find("BEAUTY", b.sourceOperationNo());
+        var op = priceQuotes.checkoutOperation("BEAUTY", b.sourceOperationNo());
         requireCoordinates(op, b);
         var admission = admissions.snapshot("BEAUTY", b.sourceOperationNo(), scope.entityNo(), scope.storeNo());
         require(admission != null && Integer.valueOf(0).equals(admission.getDeleted())
@@ -629,7 +629,7 @@ public final class ServiceExecutionServiceImpl implements ServiceExecutionServic
         require(executions.lockLine(b) != null);
         units.lockLineUnits(b.scope(), b.sourceLineNo());
         executions.lockSourceExecutions(b.scope(), b.sourceLineNo());
-        requireCoordinates(operations.lock("BEAUTY", b.sourceOperationNo()), b);
+        requireCoordinates(priceQuotes.lockCheckoutOperation("BEAUTY", b.sourceOperationNo()), b);
         require(admissions.lockByOrder(b.scope().entityNo(), b.scope().storeNo(), b.orderNo()) != null);
         var row = executions.lockExecution(b.scope(), b.executionNo());
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);

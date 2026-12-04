@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.service.create.impl;
 
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -10,7 +11,6 @@ import ai.neargo.shop.spi.product.StockDispositionPort.Original;
 import ai.neargo.shop.spi.product.StockDispositionPort.ReservationView;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
-import ai.neargo.shop.trade.mapper.CheckoutMappers;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
 import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
@@ -51,9 +51,7 @@ public class OrderCreationRecoveryServiceImpl implements OrderCreationRecoverySe
     private final TransactionTemplate independent;
     private final String authority;
     private static final String COUNTER_ENDPOINT = "POST /biz/service-orders/counter-orders";
-    @Autowired private CheckoutMappers.OperationMapper counterOperations;
-    @Autowired private CheckoutMappers.QuoteMapper counterQuotes;
-    @Autowired private CheckoutMappers.ConfirmationMapper counterConfirmations;
+    @Autowired private PriceQuoteService priceQuotes;
 
     @Override
     public OrdCreateIntent findCounter(String operationNo) {
@@ -192,12 +190,12 @@ public class OrderCreationRecoveryServiceImpl implements OrderCreationRecoverySe
                         independent.executeWithoutResult(
                                 tx -> {
                                     var op =
-                                            counterOperations.lock("BEAUTY", hint.getOperationNo());
+                                            priceQuotes.lockCheckoutOperation("BEAUTY", hint.getOperationNo());
                                     if (op == null) {
                                         throw BizException.of(ErrorCode.CONFLICT);
                                     }
-                                    counterQuotes.lock(op.getCurrentQuoteNo());
-                                    counterConfirmations.lock(op.getConfirmationNo());
+                                    priceQuotes.lockCheckoutQuote(op.getCurrentQuoteNo());
+                                    priceQuotes.lockCheckoutConfirmation(op.getConfirmationNo());
                                     var row = intents.lock(no);
                                     if (row == null
                                             || !"COUNTER".equals(row.getCreationKind())

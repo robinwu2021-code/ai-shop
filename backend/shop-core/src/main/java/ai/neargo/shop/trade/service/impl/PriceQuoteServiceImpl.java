@@ -11,6 +11,11 @@ import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.trade.entity.OrdStorePricingConfig;
 import ai.neargo.shop.trade.entity.OrdStorePricingRevision;
 import ai.neargo.shop.trade.service.PriceQuoteService;
+import ai.neargo.shop.trade.entity.OrdCheckoutConfirmation;
+import ai.neargo.shop.trade.entity.OrdCheckoutLine;
+import ai.neargo.shop.trade.entity.OrdCheckoutOperation;
+import ai.neargo.shop.trade.entity.OrdCheckoutQuote;
+import java.util.List;
 import java.util.function.Supplier;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -55,6 +60,82 @@ public class PriceQuoteServiceImpl implements PriceQuoteService {
     private final PricingQuoteAssembler assembler;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private CheckoutQuoteStore checkout;
+
+    /** 结账存取；单测按报价存证构造本类时用不到，故不进构造器 */
+    @Autowired
+    void setCheckoutQuoteStore(CheckoutQuoteStore checkout) {
+        this.checkout = checkout;
+    }
+
+    @Override public OrdCheckoutOperation checkoutOperation(String caller, String operationNo) {
+        return checkout.operation(caller, operationNo);
+    }
+
+    @Override public OrdCheckoutOperation lockCheckoutOperation(String caller, String operationNo) {
+        return checkout.lockOperation(caller, operationNo);
+    }
+
+    @Override public OrdCheckoutOperation checkoutOperationForBuyer(String caller, String operationNo, String buyerNo) {
+        return checkout.operationForBuyer(caller, operationNo, buyerNo);
+    }
+
+    @Override public OrdCheckoutOperation checkoutOperationByPrepareKey(String caller, String entityNo, String storeNo,
+            String keyHash) {
+        return checkout.operationByPrepareKey(caller, entityNo, storeNo, keyHash);
+    }
+
+    @Override public OrdCheckoutOperation checkoutOperationByOrder(String orderNo) {
+        return checkout.operationByOrder(orderNo);
+    }
+
+    @Override public int openCheckoutOperation(OrdCheckoutOperation operation) {
+        return checkout.openOperation(operation);
+    }
+
+    @Override public int saveCheckoutOperation(OrdCheckoutOperation operation) {
+        return checkout.saveOperation(operation);
+    }
+
+    @Override public OrdCheckoutQuote checkoutQuote(String quoteNo) {
+        return checkout.quote(quoteNo);
+    }
+
+    @Override public OrdCheckoutQuote lockCheckoutQuote(String quoteNo) {
+        return checkout.lockQuote(quoteNo);
+    }
+
+    @Override public int addCheckoutQuote(OrdCheckoutQuote quote) {
+        return checkout.addQuote(quote);
+    }
+
+    @Override public int saveCheckoutQuote(OrdCheckoutQuote quote) {
+        return checkout.saveQuote(quote);
+    }
+
+    @Override public OrdCheckoutConfirmation checkoutConfirmation(String confirmationNo) {
+        return checkout.confirmation(confirmationNo);
+    }
+
+    @Override public OrdCheckoutConfirmation lockCheckoutConfirmation(String confirmationNo) {
+        return checkout.lockConfirmation(confirmationNo);
+    }
+
+    @Override public int addCheckoutConfirmation(OrdCheckoutConfirmation confirmation) {
+        return checkout.addConfirmation(confirmation);
+    }
+
+    @Override public int saveCheckoutConfirmation(OrdCheckoutConfirmation confirmation) {
+        return checkout.saveConfirmation(confirmation);
+    }
+
+    @Override public List<OrdCheckoutLine> checkoutLines(String caller, String operationNo) {
+        return checkout.lines(caller, operationNo);
+    }
+
+    @Override public int addCheckoutLine(OrdCheckoutLine line) {
+        return checkout.addLine(line);
+    }
 
     @Autowired
     public PriceQuoteServiceImpl(PriceQuoteMapper quotes, PriceQuoteLineMapper lines,

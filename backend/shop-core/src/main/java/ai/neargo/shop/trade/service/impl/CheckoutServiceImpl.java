@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.service.PriceQuoteService;
+import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
@@ -119,9 +121,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     @Autowired
     public void setOwnershipWrites(StoreOwnershipWritePort ownershipWrites) { this.ownershipWrites = ownershipWrites; }
 
-    private final CheckoutMappers.OperationMapper operations;
-    private final CheckoutMappers.QuoteMapper quotes;
-    private final CheckoutMappers.ConfirmationMapper confirmations;
+    private final PriceQuoteService priceQuotes;
     private final CheckoutAccessPolicy access;
     private final CustomerIdentityPort identities;
     private final StoreSalesCatalogPort catalogs;
@@ -137,7 +137,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final SubOrderMapper sourceSubs;
     private final OrderItemMapper sourceItems;
     private final AfterSaleMapper sourceAfterSales;
-    private final CheckoutMappers.LineMapper sourceLines;
+    private final RefundLedgerMapper refundLedger;
     private final SettlePort settlement;
     private final PaymentOperationPort financialOperations;
     private final CheckoutMappers.PaymentRequestMapper paymentRequests;
@@ -154,9 +154,7 @@ public class CheckoutServiceImpl implements CheckoutService {
      * Bind durable checkout writes and serialized source reads to the platform transaction manager.
      */
     public CheckoutServiceImpl(
-            CheckoutMappers.OperationMapper operations,
-            CheckoutMappers.QuoteMapper quotes,
-            CheckoutMappers.ConfirmationMapper confirmations,
+            PriceQuoteService priceQuotes,
             CheckoutAccessPolicy access,
             CustomerIdentityPort identities,
             StoreSalesCatalogPort catalogs,
@@ -171,15 +169,13 @@ public class CheckoutServiceImpl implements CheckoutService {
             SubOrderMapper sourceSubs,
             OrderItemMapper sourceItems,
             AfterSaleMapper sourceAfterSales,
-            CheckoutMappers.LineMapper sourceLines,
+            RefundLedgerMapper refundLedger,
             SettlePort settlement,
             PaymentOperationPort financialOperations,
             CheckoutMappers.PaymentRequestMapper paymentRequests,
             CheckoutPaymentService payments,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
-        this.operations = operations;
-        this.quotes = quotes;
-        this.confirmations = confirmations;
+        this.priceQuotes = priceQuotes;
         this.access = access;
         this.identities = identities;
         this.catalogs = catalogs;
@@ -194,7 +190,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         this.sourceSubs = sourceSubs;
         this.sourceItems = sourceItems;
         this.sourceAfterSales = sourceAfterSales;
-        this.sourceLines = sourceLines;
+        this.refundLedger = refundLedger;
         this.settlement = settlement;
         this.financialOperations = financialOperations;
         this.paymentRequests = paymentRequests;
@@ -225,7 +221,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         var existing =
                 unscoped(
                         () ->
-                                operations.find(
+                                priceQuotes.checkoutOperation(
                                         request.operation().caller(),
                                         request.operation().operationNo()));
         if (existing != null) {
@@ -314,20 +310,20 @@ public class CheckoutServiceImpl implements CheckoutService {
                             writes.execute(
                                     status -> {
                                         ownershipWrites.lockAndCheck(scope.tenantNo(), operation.getEntityNo(), operation.getStoreNo());
-                                        operations.insert(operation);
+                                        priceQuotes.openCheckoutOperation(operation);
                                         var economic =
                                                 writer.quoteManualFor(
                                                         customer, command, pricingScope);
                                         quote.setQuoteHash(economic.economic().quoteHash());
                                         quote.setPricingJson(new CounterEconomicCodec(json).writeQuote(economic));
-                                        quotes.insert(quote);
+                                        priceQuotes.addCheckoutQuote(quote);
                                         return counterView(operation, quote);
                                     }));
         } catch (DuplicateKeyException conflict) {
             var winner =
                     unscoped(
                             () ->
-                                    operations.find(
+                                    priceQuotes.checkoutOperation(
                                             request.operation().caller(),
                                             request.operation().operationNo()));
             if (winner == null) {
@@ -359,10 +355,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                     requireScope(op, scope);
                     requireCounter(op);
                     var confirmation = op.getConfirmationNo() == null ? null
-                            : confirmations.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                    .<OrdCheckoutConfirmation>lambdaQuery()
-                                    .eq(OrdCheckoutConfirmation::getConfirmationNo, op.getConfirmationNo())
-                                    .last("limit 1"));
+                            : priceQuotes.checkoutConfirmation(op.getConfirmationNo());
                     var quote = requireQuote(op);
                     boolean placed = op.getOrderNo() != null;
                     String phase = placed ? "CREATED" : confirmation != null ? "CONFIRMED" : "QUOTED";
@@ -422,7 +415,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                     status -> {
                                         ownershipWrites.lockAndCheck(scope.tenantNo(), scope.entityNo(), scope.storeNo());
                                         var op =
-                                                operations.lock(
+                                                priceQuotes.lockCheckoutOperation(
                                                         request.operation().caller(),
                                                         request.operation().operationNo());
                                         requireScope(op, scope);
@@ -433,7 +426,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                         if (!customer.equals(party(op))) {
                                             throw BizException.of(ErrorCode.CONFLICT);
                                         }
-                                        var quote = quotes.lock(op.getCurrentQuoteNo());
+                                        var quote = priceQuotes.lockCheckoutQuote(op.getCurrentQuoteNo());
                                         if (quote == null
                                                 || !request.quoteNo().equals(quote.getQuoteNo())
                                                 || request.quoteRevision() != quote.getRevision()
@@ -449,7 +442,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                             throw BizException.of(ErrorCode.CONFLICT);
                                         }
                                         if (op.getConfirmationNo() != null) {
-                                            var prior = confirmations.lock(op.getConfirmationNo());
+                                            var prior = priceQuotes.lockCheckoutConfirmation(op.getConfirmationNo());
                                             if (prior == null
                                                     || !namespace.equals(
                                                             prior.getAuthorityNamespaceHash())
@@ -518,12 +511,12 @@ public class CheckoutServiceImpl implements CheckoutService {
                                         confirmation.setExpiresAt(quote.getExpiresAt());
                                         confirmation.setStatus("AUTHORIZED");
                                         stamp(confirmation, actor.actorNo(), now);
-                                        confirmations.insert(confirmation);
+                                        priceQuotes.addCheckoutConfirmation(confirmation);
                                         quote.setStatus("CONFIRMED");
-                                        changed(quotes.updateById(quote));
+                                        changed(priceQuotes.saveCheckoutQuote(quote));
                                         op.setConfirmationNo(confirmation.getConfirmationNo());
                                         op.setPhase("CONFIRMED");
-                                        changed(operations.updateById(op));
+                                        changed(priceQuotes.saveCheckoutOperation(op));
                                         return counterConfirmation(confirmation);
                                     }));
         } catch (DuplicateKeyException collision) {
@@ -736,7 +729,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         var operation =
                 unscoped(
                         () ->
-                                operations.find(
+                                priceQuotes.checkoutOperation(
                                         request.operation().caller(),
                                         request.operation().operationNo()));
         if (operation != null && "MANUAL_OFFLINE".equals(operation.getAdmissionKind())) {
@@ -809,7 +802,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         var existing =
                 unscoped(
                         () ->
-                                operations.find(
+                                priceQuotes.checkoutOperation(
                                         request.operation().caller(),
                                         request.operation().operationNo()));
         if (existing != null) {
@@ -821,7 +814,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         var used =
                 unscoped(
                         () ->
-                                operations.findPrepareKey(
+                                priceQuotes.checkoutOperationByPrepareKey(
                                         request.operation().caller(),
                                         scope.entityNo(),
                                         scope.storeNo(),
@@ -916,7 +909,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                             writes.execute(
                                     status -> {
                                         ownershipWrites.lockAndCheck(scope.tenantNo(), operation.getEntityNo(), operation.getStoreNo());
-                                        operations.insert(operation);
+                                        priceQuotes.openCheckoutOperation(operation);
                                         if (manual) {
                                             var sealed =
                                                     writer.quoteFor(
@@ -926,14 +919,14 @@ public class CheckoutServiceImpl implements CheckoutService {
                                             quote.setQuoteHash(sealed.quoteHash());
                                             quote.setPricingJson(json.writeValueAsString(sealed));
                                         }
-                                        quotes.insert(quote);
+                                        priceQuotes.addCheckoutQuote(quote);
                                         return view(operation, quote);
                                     }));
         } catch (DuplicateKeyException conflict) {
             var winner =
                     unscoped(
                             () ->
-                                    operations.find(
+                                    priceQuotes.checkoutOperation(
                                             request.operation().caller(),
                                             request.operation().operationNo()));
             if (winner == null) {
@@ -961,7 +954,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         return unscoped(
                 () -> {
                     var operation =
-                            operations.findForBuyer(
+                            priceQuotes.checkoutOperationForBuyer(
                                     reference.caller(), reference.operationNo(), buyer);
                     if (operation == null
                             || !"CONSUMER_SESSION".equals(operation.getPurchaseAuthority())
@@ -985,7 +978,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                 request.quoteNo(),
                                 request.quoteRevision(),
                                 request.quoteHash()));
-        var ownership = unscoped(() -> operations.findForBuyer(
+        var ownership = unscoped(() -> priceQuotes.checkoutOperationForBuyer(
                 request.operation().caller(), request.operation().operationNo(), buyer));
         if (ownership == null) throw BizException.of(ErrorCode.NOT_FOUND);
         try {
@@ -996,7 +989,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                             status -> {
                                                 ownershipWrites.lockAndCheck(ownership.getTenantNo(), ownership.getEntityNo(), ownership.getStoreNo());
                                                 var operation =
-                                                        operations.lock(
+                                                        priceQuotes.lockCheckoutOperation(
                                                                 request.operation().caller(),
                                                                 request.operation().operationNo());
                                                 if (operation == null
@@ -1010,7 +1003,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                                     throw BizException.of(ErrorCode.NOT_FOUND);
                                                 }
                                                 var quote =
-                                                        quotes.lock(operation.getCurrentQuoteNo());
+                                                        priceQuotes.lockCheckoutQuote(operation.getCurrentQuoteNo());
                                                 if (quote == null
                                                         || !request.quoteNo()
                                                                 .equals(quote.getQuoteNo())
@@ -1028,7 +1021,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                                 }
                                                 if (operation.getConfirmationNo() != null) {
                                                     var existing =
-                                                            confirmations.lock(
+                                                            priceQuotes.lockCheckoutConfirmation(
                                                                     operation.getConfirmationNo());
                                                     if (existing == null
                                                             || !buyer.equals(existing.getBuyerNo())
@@ -1052,8 +1045,8 @@ public class CheckoutServiceImpl implements CheckoutService {
                                                                 .toInstant(ZoneOffset.UTC))) {
                                                     quote.setStatus("EXPIRED");
                                                     operation.setPhase("REQUOTE_REQUIRED");
-                                                    changed(quotes.updateById(quote));
-                                                    changed(operations.updateById(operation));
+                                                    changed(priceQuotes.saveCheckoutQuote(quote));
+                                                    changed(priceQuotes.saveCheckoutOperation(operation));
                                                     return null;
                                                 }
                                                 var money =
@@ -1084,13 +1077,13 @@ public class CheckoutServiceImpl implements CheckoutService {
                                                         LocalDateTime.ofInstant(
                                                                 now, ZoneOffset.UTC));
                                                 stamp(confirmation, buyer, now);
-                                                confirmations.insert(confirmation);
+                                                priceQuotes.addCheckoutConfirmation(confirmation);
                                                 quote.setStatus("CONFIRMED");
-                                                changed(quotes.updateById(quote));
+                                                changed(priceQuotes.saveCheckoutQuote(quote));
                                                 operation.setConfirmationNo(
                                                         confirmation.getConfirmationNo());
                                                 operation.setPhase("CONFIRMED");
-                                                changed(operations.updateById(operation));
+                                                changed(priceQuotes.saveCheckoutOperation(operation));
                                                 return confirmationView(confirmation);
                                             }));
             if (result == null) {
@@ -1135,7 +1128,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         var observed =
                 unscoped(
                         () ->
-                                operations.findForBuyer(
+                                priceQuotes.checkoutOperationForBuyer(
                                         request.operation().caller(),
                                         request.operation().operationNo(),
                                         buyer));
@@ -1177,7 +1170,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                             writes.execute(
                                     status -> {
                                         var op =
-                                                operations.lock(
+                                                priceQuotes.lockCheckoutOperation(
                                                         request.operation().caller(),
                                                         request.operation().operationNo());
                                         if (op == null || !buyer.equals(op.getBuyerNo())) {
@@ -1191,7 +1184,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                         if (op.getPlaceKeyHash() == null) {
                                             op.setPlaceKeyHash(key);
                                             op.setPlacePayloadHash(payload);
-                                            changed(operations.updateById(op));
+                                            changed(priceQuotes.saveCheckoutOperation(op));
                                         }
                                         return op;
                                     }));
@@ -1204,7 +1197,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                 writes.execute(
                                         status -> {
                                             var op =
-                                                    operations.lock(
+                                                    priceQuotes.lockCheckoutOperation(
                                                             request.operation().caller(),
                                                             request.operation().operationNo());
                                             if (op != null
@@ -1214,15 +1207,15 @@ public class CheckoutServiceImpl implements CheckoutService {
                                                             .equals(op.getConfirmationNo())
                                                     && (op.getPlaceKeyHash() == null
                                                             || key.equals(op.getPlaceKeyHash()))) {
-                                                var q = quotes.lock(op.getCurrentQuoteNo());
-                                                var c = confirmations.lock(op.getConfirmationNo());
+                                                var q = priceQuotes.lockCheckoutQuote(op.getCurrentQuoteNo());
+                                                var c = priceQuotes.lockCheckoutConfirmation(op.getConfirmationNo());
                                                 op.setPhase("REQUOTE_REQUIRED");
                                                 op.setLastErrorCode(failure.errorCode().name());
                                                 q.setStatus("EXPIRED");
                                                 c.setStatus("REVOKED");
-                                                changed(confirmations.updateById(c));
-                                                changed(quotes.updateById(q));
-                                                changed(operations.updateById(op));
+                                                changed(priceQuotes.saveCheckoutConfirmation(c));
+                                                changed(priceQuotes.saveCheckoutQuote(q));
+                                                changed(priceQuotes.saveCheckoutOperation(op));
                                             }
                                             return null;
                                         }));
@@ -1236,7 +1229,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                             writes.execute(
                                     status -> {
                                         var op =
-                                                operations.lock(
+                                                priceQuotes.lockCheckoutOperation(
                                                         request.operation().caller(),
                                                         request.operation().operationNo());
                                         if (op == null || !buyer.equals(op.getBuyerNo())) {
@@ -1297,7 +1290,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                                 created.payOrderNo(),
                                                 created.subOrders().get(0).orderNo());
                                         return result(
-                                                operations.find(
+                                                priceQuotes.checkoutOperation(
                                                         op.getCaller(), op.getOperationNo()));
                                     }));
         } catch (BizException failure) {
@@ -1308,21 +1301,21 @@ public class CheckoutServiceImpl implements CheckoutService {
                                 writes.execute(
                                         status -> {
                                             var op =
-                                                    operations.lock(
+                                                    priceQuotes.lockCheckoutOperation(
                                                             request.operation().caller(),
                                                             request.operation().operationNo());
                                             if (op != null
                                                     && "CONFIRMED".equals(op.getPhase())
                                                     && key.equals(op.getPlaceKeyHash())) {
-                                                var q = quotes.lock(op.getCurrentQuoteNo());
-                                                var c = confirmations.lock(op.getConfirmationNo());
+                                                var q = priceQuotes.lockCheckoutQuote(op.getCurrentQuoteNo());
+                                                var c = priceQuotes.lockCheckoutConfirmation(op.getConfirmationNo());
                                                 op.setPhase("REQUOTE_REQUIRED");
                                                 op.setLastErrorCode(failure.errorCode().name());
                                                 q.setStatus("REVOKED");
                                                 c.setStatus("REVOKED");
-                                                changed(confirmations.updateById(c));
-                                                changed(quotes.updateById(q));
-                                                changed(operations.updateById(op));
+                                                changed(priceQuotes.saveCheckoutConfirmation(c));
+                                                changed(priceQuotes.saveCheckoutQuote(q));
+                                                changed(priceQuotes.saveCheckoutOperation(op));
                                             }
                                             return null;
                                         }));
@@ -1381,8 +1374,8 @@ public class CheckoutServiceImpl implements CheckoutService {
     }
 
     private Authorized lockedAuthorization(OrdCheckoutOperation op, PlaceCheckoutReq request) {
-        var q = quotes.lock(op.getCurrentQuoteNo());
-        var c = confirmations.lock(request.confirmationNo());
+        var q = priceQuotes.lockCheckoutQuote(op.getCurrentQuoteNo());
+        var c = priceQuotes.lockCheckoutConfirmation(request.confirmationNo());
         if (!"CONFIRMED".equals(op.getPhase())
                 || q == null
                 || c == null
@@ -1408,9 +1401,9 @@ public class CheckoutServiceImpl implements CheckoutService {
         op.setLastErrorCode("CREATE_INTENT_RELEASED");
         authorized.quote().setStatus("REVOKED");
         authorized.confirmation().setStatus("REVOKED");
-        changed(confirmations.updateById(authorized.confirmation()));
-        changed(quotes.updateById(authorized.quote()));
-        changed(operations.updateById(op));
+        changed(priceQuotes.saveCheckoutConfirmation(authorized.confirmation()));
+        changed(priceQuotes.saveCheckoutQuote(authorized.quote()));
+        changed(priceQuotes.saveCheckoutOperation(op));
     }
 
     private OrdCreateIntent originalIntent(OrdCheckoutOperation op) {
@@ -1457,7 +1450,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                             return sourceReads.execute(
                                     status -> {
                                         var locked =
-                                                operations.lock(
+                                                priceQuotes.lockCheckoutOperation(
                                                         request.operation().caller(),
                                                         request.operation().operationNo());
                                         requireSourceReference(locked, scope, request);
@@ -1485,7 +1478,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         PaymentReceipt receipt = funding.receipt();
         // This must be the first SQL in the new RR transaction. All business facts below are
         // ordinary consistent reads; no sub/item current read may be mixed into this snapshot.
-        var op = operations.lock(request.operation().caller(), request.operation().operationNo());
+        var op = priceQuotes.lockCheckoutOperation(request.operation().caller(), request.operation().operationNo());
         if (op == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -1503,19 +1496,14 @@ public class CheckoutServiceImpl implements CheckoutService {
                                 .eq(OrdItem::getSubOrderNo, op.getSubOrderNo())
                                 .orderByAsc(OrdItem::getId));
         var mappings =
-                sourceLines.selectList(
-                        Wrappers.<OrdCheckoutLine>lambdaQuery()
-                                .eq(OrdCheckoutLine::getTenantNo, "MAIN")
-                                .eq(OrdCheckoutLine::getCaller, op.getCaller())
-                                .eq(OrdCheckoutLine::getOperationNo, op.getOperationNo())
-                                .orderByAsc(OrdCheckoutLine::getOrderItemId));
+                priceQuotes.checkoutLines(op.getCaller(), op.getOperationNo());
         var afterSales =
                 sourceAfterSales.selectList(
                         Wrappers.<OrdAfterSale>lambdaQuery()
                                 .eq(OrdAfterSale::getTenantNo, "MAIN")
                                 .eq(OrdAfterSale::getSubOrderNo, op.getSubOrderNo())
                                 .orderByAsc(OrdAfterSale::getAfterSaleNo));
-        var refundWork = sourceLines.refundWork(op.getSubOrderNo());
+        var refundWork = refundLedger.refundWork(op.getSubOrderNo());
         var currentRequests = paymentRequests.forOperation(op.getCaller(), op.getOperationNo());
         boolean changedMapping = !requestStamp(currentRequests).equals(funding.requestStamp());
         boolean changedAttempt =
@@ -1689,7 +1677,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         if (!hash.equals(op.getSourceObservationHash())) {
             op.setSourceRevision(Math.addExact(op.getSourceRevision(), 1L));
             op.setSourceObservationHash(hash);
-            changed(operations.updateById(op));
+            changed(priceQuotes.saveCheckoutOperation(op));
         }
         var payment =
                 new PaymentFact(
@@ -1895,7 +1883,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     }
 
     private OrdCheckoutOperation requireOperation(OperationRef reference) {
-        var operation = operations.find(reference.caller(), reference.operationNo());
+        var operation = priceQuotes.checkoutOperation(reference.caller(), reference.operationNo());
         if (operation == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -1903,7 +1891,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     }
 
     private OrdCheckoutQuote requireQuote(OrdCheckoutOperation operation) {
-        var quote = quotes.find(operation.getCurrentQuoteNo());
+        var quote = priceQuotes.checkoutQuote(operation.getCurrentQuoteNo());
         if (quote == null
                 || !operation.getCaller().equals(quote.getCaller())
                 || !operation.getOperationNo().equals(quote.getOperationNo())) {

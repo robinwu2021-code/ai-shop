@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.service.create;
 
+import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -18,7 +19,6 @@ import ai.neargo.shop.trade.entity.OrdCheckoutOperation;
 import ai.neargo.shop.trade.entity.OrdCheckoutQuote;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.mapper.CheckoutMappers;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -36,10 +36,7 @@ import javax.sql.DataSource;
 /** The ordinary writer seals its actual calculation against locked durable consumer consent. */
 @Component
 public class CheckoutQuoteGuard {
-    private final CheckoutMappers.OperationMapper operations;
-    private final CheckoutMappers.QuoteMapper quotes;
-    private final CheckoutMappers.ConfirmationMapper confirmations;
-    private final CheckoutMappers.LineMapper lines;
+    private final PriceQuoteService priceQuotes;
     private final StoreSalesCatalogPort catalogs;
     private final CampaignPort campaigns;
     private final CouponPort coupons;
@@ -49,20 +46,14 @@ public class CheckoutQuoteGuard {
 
     /** Wire the original owner mappers and local capabilities to the same platform transaction. */
     public CheckoutQuoteGuard(
-            CheckoutMappers.OperationMapper operations,
-            CheckoutMappers.QuoteMapper quotes,
-            CheckoutMappers.ConfirmationMapper confirmations,
-            CheckoutMappers.LineMapper lines,
+            PriceQuoteService priceQuotes,
             StoreSalesCatalogPort catalogs,
             CampaignPort campaigns,
             CouponPort coupons,
             ObjectMapper json,
             CheckoutClock clock,
             @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source) {
-        this.operations = operations;
-        this.quotes = quotes;
-        this.confirmations = confirmations;
-        this.lines = lines;
+        this.priceQuotes = priceQuotes;
         this.catalogs = catalogs;
         this.campaigns = campaigns;
         this.coupons = coupons;
@@ -106,7 +97,7 @@ public class CheckoutQuoteGuard {
      */
     public void requireManualPricing(CheckoutPricingScope scope, String buyer) {
         transaction();
-        var op = operations.lock("BEAUTY", scope.operationNo());
+        var op = priceQuotes.lockCheckoutOperation("BEAUTY", scope.operationNo());
         if (op == null
                 || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
                 || !"CONSUMER_SESSION".equals(op.getPurchaseAuthority())
@@ -122,7 +113,7 @@ public class CheckoutQuoteGuard {
     /** An initial counter quote is priced only after its immutable typed operation is inserted. */
     public void requireCounterPricing(CheckoutPricingScope scope) {
         transaction();
-        var op = operations.lock("BEAUTY", scope.operationNo());
+        var op = priceQuotes.lockCheckoutOperation("BEAUTY", scope.operationNo());
         if (op == null
                 || !scope.counter()
                 || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
@@ -226,12 +217,12 @@ public class CheckoutQuoteGuard {
             throw BizException.of(ErrorCode.CHECKOUT_CONFIRMATION_REQUIRED);
         }
         var expected = authorization.expected();
-        var op = operations.lock("BEAUTY", expected.operationNo());
-        var quote = op == null ? null : quotes.lock(op.getCurrentQuoteNo());
+        var op = priceQuotes.lockCheckoutOperation("BEAUTY", expected.operationNo());
+        var quote = op == null ? null : priceQuotes.lockCheckoutQuote(op.getCurrentQuoteNo());
         var confirmation =
                 op == null || op.getConfirmationNo() == null
                         ? null
-                        : confirmations.lock(op.getConfirmationNo());
+                        : priceQuotes.lockCheckoutConfirmation(op.getConfirmationNo());
         if (op == null
                 || quote == null
                 || confirmation == null
@@ -337,7 +328,7 @@ public class CheckoutQuoteGuard {
         row.setUpdatedAt(now);
         row.setCreatedBy(SecurityUtils.currentUserNo());
         row.setUpdatedBy(SecurityUtils.currentUserNo());
-        lines.insert(row);
+        priceQuotes.addCheckoutLine(row);
     }
 
     /**
@@ -352,15 +343,15 @@ public class CheckoutQuoteGuard {
         confirmation.setStatus("CONSUMED");
         confirmation.setOrderNo(orderNo);
         confirmation.setConsumedAt(LocalDateTime.ofInstant(clock.now(), ZoneOffset.UTC));
-        changed(confirmations.updateById(confirmation));
+        changed(priceQuotes.saveCheckoutConfirmation(confirmation));
         var quote = locked.quote();
         quote.setStatus("CONSUMED");
-        changed(quotes.updateById(quote));
+        changed(priceQuotes.saveCheckoutQuote(quote));
         var op = locked.operation();
         op.setPhase("CREATED");
         op.setOrderNo(orderNo);
         op.setSubOrderNo(subOrderNo);
-        changed(operations.updateById(op));
+        changed(priceQuotes.saveCheckoutOperation(op));
     }
 
     private Locked locked(ExpectedCheckoutQuote expected) {
@@ -375,12 +366,12 @@ public class CheckoutQuoteGuard {
                 || SecurityUtils.currentToken().isEmpty()) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
-        var op = operations.lock("BEAUTY", expected.operationNo());
-        var quote = op == null ? null : quotes.lock(op.getCurrentQuoteNo());
+        var op = priceQuotes.lockCheckoutOperation("BEAUTY", expected.operationNo());
+        var quote = op == null ? null : priceQuotes.lockCheckoutQuote(op.getCurrentQuoteNo());
         var confirmation =
                 op == null || op.getConfirmationNo() == null
                         ? null
-                        : confirmations.lock(op.getConfirmationNo());
+                        : priceQuotes.lockCheckoutConfirmation(op.getConfirmationNo());
         if (op == null
                 || quote == null
                 || confirmation == null

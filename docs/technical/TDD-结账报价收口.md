@@ -158,3 +158,25 @@ H2 下 22 红，分两类：
 结果：`SHOP_TEST_DB=mysql`、4 进程，`Checkout*Test` + `OfflineReceiptFlowTest` 102 例除线下收款 9 例外全绿；`CheckoutRestartNativeTest` 不走测试上下文，要自建库后用环境变量跑（`CHECKOUT_NATIVE_MYSQL_URL`、`SPRING_DATASOURCE_*`、`SHOP_DATASOURCES_SERVICE_*` 指向 3499 上按 `schema-mysql-test.sql`/`schema-service-mysql-test.sql` 建的库），通过。
 **以后结账测试一律 `SHOP_TEST_DB=mysql -Dcheckout.test.native=true` 跑**，H2 那 7 个红不代表问题。
 `Manual*IT` 仍没跑：现有跑法（`scripts/verify-manual-service-admission.mjs`）用的是 V538 时的结构快照，已对不上；要另建夹具。
+
+### R2c ②（2026-12-04）：结账存取收进 `PriceQuoteService`，仍落旧表
+
+| 设计 | 实际 | 为什么 |
+|---|---|---|
+| `PriceQuoteService` 加结账方法 | 加 17 个（操作 7、报价 4、确认 4、行 2），实现交给包内 `CheckoutQuoteStore`（`PriceQuoteServiceImpl` 用 setter 注入，单测构造器不变） | 与 §2.1 一致 |
+| 返回值对象 `CheckoutOperationView` | ② 仍返回 `OrdCheckout*` 实体，当作零售内部的领域记录；④ 换存储时实体去掉表映射、由入口映射到 `ord_price_quote(_line)` | 调用方 120 处在用实体的读写与 `updateById` 语义；先换依赖、后换存储，每步可单独验证 |
+| — | `refundWork`（查 `ord_refund_obligation`、`ord_points_refund_execution`）从 `CheckoutMappers.LineMapper` 挪到 `RefundLedgerMapper` | 它查的是退款表、不是报价表；原来挂在未标句柄的 Mapper 上落主库，拆库部署读错库，挪到交易句柄顺带修掉 |
+| — | 按确认号取确认统一带 `tenant_no='MAIN' AND deleted=0`（原 4 处里 1 处不带租户、2 处不带删除位） | 加锁查询本来就带这两个条件；同一事实一个口径 |
+
+调用方：`CheckoutServiceImpl`、`CheckoutQuoteGuard`、`CounterOrderPlacementServiceImpl`、`ManualExecutionSourceReader`、`ManualServiceAdmissionServiceImpl`、`OrderCreationRecoveryServiceImpl`、`OrderServiceImpl`、`ServiceExecutionServiceImpl`、`CheckoutPaymentServiceImpl`、`OfflineReceiptServiceImpl` 全部只依赖 `PriceQuoteService`。守卫 `CheckoutQuoteSingleEntryTest`：除 `CheckoutQuoteStore` 外，主代码不得依赖结账的 4 个 Mapper。
+
+测试（本机 MySQL，`SHOP_TEST_DB=mysql -Dcheckout.test.native=true`，4 进程）：
+
+| 用例 | 结果 |
+|---|---|
+| `Checkout*Test`、`OfflineReceiptFlowTest`、`CanonicalRefundWorkFlowTest`、`ManagedServiceCompletionFlowTest`、`*Counter*Test`、`ManualService*Test`、`ServiceExecution*Test` | 116 例：115 过、线下收款 9 例 `@Disabled`；`CheckoutRestartNativeTest` 单独建库跑，过 |
+| `CheckoutQuoteSingleEntryTest`、`ManualExecutionSourceReaderTest`、`OrderCoreTradeBindingTest` | 过 |
+| `ArchitectureTest` | 2 红，均为他人已有（餐饮全限定写法、营销→促销跨域），与本次无关 |
+| 餐饮 `DiningCheckoutServiceTest` | 11/11 |
+| 美业插件 | 编译通过 |
+

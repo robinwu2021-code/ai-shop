@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.service.PriceQuoteService;
+import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
@@ -48,7 +50,6 @@ import ai.neargo.shop.trade.entity.OrdManualServiceAdmissionAction;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.mapper.CheckoutMappers;
 import ai.neargo.shop.trade.mapper.ManualAdmissionMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
@@ -107,10 +108,8 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
     private final CheckoutService checkout;
     private final CheckoutAccessPolicy access;
     private final MerchantOperatorAccessPort merchants;
-    private final CheckoutMappers.OperationMapper operations;
-    private final CheckoutMappers.QuoteMapper quotes;
-    private final CheckoutMappers.ConfirmationMapper confirmations;
-    private final CheckoutMappers.LineMapper mappings;
+    private final PriceQuoteService priceQuotes;
+    private final RefundLedgerMapper refundLedger;
     private final OrderMapper orders;
     private final SubOrderMapper children;
     private final OrderItemMapper items;
@@ -130,10 +129,8 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
             CheckoutService checkout,
             CheckoutAccessPolicy access,
             MerchantOperatorAccessPort merchants,
-            CheckoutMappers.OperationMapper operations,
-            CheckoutMappers.QuoteMapper quotes,
-            CheckoutMappers.ConfirmationMapper confirmations,
-            CheckoutMappers.LineMapper mappings,
+            PriceQuoteService priceQuotes,
+            RefundLedgerMapper refundLedger,
             OrderMapper orders,
             SubOrderMapper children,
             OrderItemMapper items,
@@ -150,10 +147,8 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
         this.executionFences = executionFences;
         this.access = access;
         this.merchants = merchants;
-        this.operations = operations;
-        this.quotes = quotes;
-        this.confirmations = confirmations;
-        this.mappings = mappings;
+        this.priceQuotes = priceQuotes;
+        this.refundLedger = refundLedger;
         this.orders = orders;
         this.children = children;
         this.items = items;
@@ -163,7 +158,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
         this.logs = logs;
         this.stock = stock;
         this.json = json;
-        this.sourceReader = new ManualExecutionSourceReader(json, quotes, confirmations, mappings, items, declarations);
+        this.sourceReader = new ManualExecutionSourceReader(json, priceQuotes, refundLedger, items, declarations);
         this.clock = clock;
         writes = new TransactionTemplate(manager);
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -279,7 +274,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                             var parent = declarations.lockParent(hint.getOrderNo());
                                             var subs = declarations.lockChildren(hint.getOrderNo());
                                             var op =
-                                                    operations.lock(
+                                                    priceQuotes.lockCheckoutOperation(
                                                             request.operation().caller(),
                                                             request.operation().operationNo());
                                             requireScope(op, scope);
@@ -303,7 +298,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                                 }
                                                 requireDeclarationParty(op, previous);
                                                 if ("MERCHANT_RECORDED_IN_PERSON".equals(op.getPurchaseAuthority())) {
-                                                    var replayQuote = quotes.find(op.getCurrentQuoteNo());
+                                                    var replayQuote = priceQuotes.checkoutQuote(op.getCurrentQuoteNo());
                                                     if (replayQuote == null) {
                                                         throw conflict();
                                                     }
@@ -514,7 +509,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                     // The operation root is the first SQL in this fresh RR
                                     // observation transaction.
                                     var current =
-                                            operations.lock(
+                                            priceQuotes.lockCheckoutOperation(
                                                     request.operation().caller(),
                                                     request.operation().operationNo());
                                     requireScope(current, scope);
@@ -631,7 +626,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                     }));
         }
         var operation =
-                unscoped(() -> operations.find(observed.getCaller(), observed.getOperationNo()));
+                unscoped(() -> priceQuotes.checkoutOperation(observed.getCaller(), observed.getOperationNo()));
         if (operation == null) {
             return false;
         }
@@ -709,7 +704,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
         var parent = declarations.lockParent(observed.getOrderNo());
         var subs = declarations.lockChildren(observed.getOrderNo());
         executionFences.lockBeforeAdmissionLocked(coordinates(observed));
-        var op = operations.lock(observed.getCaller(), observed.getOperationNo());
+        var op = priceQuotes.lockCheckoutOperation(observed.getCaller(), observed.getOperationNo());
         var current =
                 declarations.lockByOrder(
                         observed.getEntityNo(), observed.getStoreNo(), observed.getOrderNo());
@@ -907,13 +902,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
             var child = snapshot == null ? child(op.getSubOrderNo()) : snapshot.child();
             var sourceRows =
                     snapshot == null
-                            ? mappings.selectList(
-                                    Wrappers.<OrdCheckoutLine>lambdaQuery()
-                                            .eq(OrdCheckoutLine::getTenantNo, "MAIN")
-                                            .eq(OrdCheckoutLine::getCaller, op.getCaller())
-                                            .eq(
-                                                    OrdCheckoutLine::getOperationNo,
-                                                    op.getOperationNo()))
+                            ? priceQuotes.checkoutLines(op.getCaller(), op.getOperationNo())
                             : snapshot.lines();
             var originalItems =
                     snapshot == null
@@ -927,7 +916,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
             if (!Objects.equals(hash, observed)) {
                 op.setManualObservationHash(observed);
                 op.setManualObservationRevision(Math.addExact(revision, 1));
-                changed(operations.updateById(op));
+                changed(priceQuotes.saveCheckoutOperation(op));
                 revision = op.getManualObservationRevision();
                 hash = observed;
             }
@@ -1126,7 +1115,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
     }
 
     private OrdCheckoutOperation operation(CheckoutScope scope, OperationRef reference) {
-        var op = operations.find(reference.caller(), reference.operationNo());
+        var op = priceQuotes.checkoutOperation(reference.caller(), reference.operationNo());
         requireScope(op, scope);
         return op;
     }
