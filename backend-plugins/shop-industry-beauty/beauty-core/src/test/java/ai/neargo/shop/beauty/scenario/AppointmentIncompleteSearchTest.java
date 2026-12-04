@@ -55,25 +55,18 @@ class AppointmentIncompleteSearchTest {
         when(facts.store("S")).thenReturn(factStore);
         when(facts.service("S", "SKU")).thenReturn(new ServiceCatalogFactsPort.Service(factStore, "SKU", "G",
                 "service", null, 1000, 30, 1L, 2L));
-        var candidates = mock(ResourceCandidatesPort.class);
-        when(candidates.candidates(any())).thenReturn(IntStream.range(0, 50).mapToObj(i ->
+        var booking = new ReadOnlyBooking(() -> IntStream.range(0, 50).mapToObj(i ->
                 new ResourceFactsPort.ResourceFact("R" + i, ResourceFactsPort.Type.STAFF, null, null,
-                        "resource", 1, true))
-                .toList());
-        when(candidates.capacity(any())).thenReturn(List.of());
-        var schedules = mock(ScheduleWindowsPort.class); when(schedules.getBatch(any())).thenReturn(List.of());
+                        "resource", 1, true)).toList(), List::of, List::of);
         var rules = mock(ServiceDefinitions.class);
         var rule = new WorkOrderRequirementVO("REQ", null, "STAFF", null, 1, 0, 0, 30, null);
         when(rules.byVersion(any(), any(), any(), any())).thenReturn(new ServiceDefinitions.Snapshot("G", "S", "SKU", "1", 1, "ACTIVE",
                 new PublishServiceDefinitionVersionReq.Duration(30, 0, 0), List.of(), List.of(rule), ServiceDefinitions.STEPS,
                 List.of(), "h", Instant.EPOCH));
         var beans = new DefaultListableBeanFactory();
-        beans.registerSingleton("facts", facts); beans.registerSingleton("candidates", candidates);
-        beans.registerSingleton("schedules", schedules);
-        var matching = new AppointmentMatching(catalog, beans.getBeanProvider(ServiceCatalogFactsPort.class),
-                beans.getBeanProvider(ResourceCandidatesPort.class), beans.getBeanProvider(
-                        PersonnelFactsPort.class),
-                beans.getBeanProvider(ScheduleWindowsPort.class), rules);
+        beans.registerSingleton("facts", facts);
+        var matching = new AppointmentMatching(catalog, beans.getBeanProvider(ServiceCatalogFactsPort.class), booking,
+                beans.getBeanProvider(PersonnelFactsPort.class), rules);
         var access = mock(AppointmentAccess.class);
         var appointments = new AppointmentServiceImpl(null, access, matching, null, null, null, null);
         var at = OffsetDateTime.now(ZoneOffset.UTC).plusHours(1).withSecond(0).withNano(0);

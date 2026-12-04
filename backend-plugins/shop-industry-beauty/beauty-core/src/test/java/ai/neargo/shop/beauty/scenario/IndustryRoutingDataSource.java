@@ -25,7 +25,7 @@ import javax.sql.DataSource;
  * 走主库，除非里面点名了行业表（按字面量里的表名判断）。只用于测试的自动提交读写，不支持跨语句的事务。
  */
 public final class IndustryRoutingDataSource implements DataSource {
-    private static final Pattern TABLE = Pattern.compile("\\b((?:bty|ind)_[a-z0-9_]+)\\b");
+    private static final Pattern TABLE = Pattern.compile("\\b((?:bty|ind|rsv)_[a-z0-9_]+)\\b");
     private final DataSource primary;
     private final DataSource industry;
 

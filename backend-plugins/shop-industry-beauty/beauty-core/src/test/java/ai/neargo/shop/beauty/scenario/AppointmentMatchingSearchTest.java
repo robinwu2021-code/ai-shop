@@ -238,10 +238,6 @@ class AppointmentMatchingSearchTest {
         when(facts.store("S")).thenReturn(factStore);
         when(facts.service("S", "SKU")).thenReturn(new ServiceCatalogFactsPort.Service(factStore, "SKU", "G",
                 "service", null, 1000, 60, 1L, 2L));
-        ResourceCandidatesPort candidates = new ResourceCandidatesPort() {
-            @Override public List<ResourceFactsPort.ResourceFact> candidates(Query q) { read(); return resources; }
-            @Override public List<Capacity> capacity(CapacityQuery q) { read(); return capacities; }
-        };
         PersonnelFactsPort personnel = q -> {
             read();
             return resources.stream().filter(r -> r.personnelNo() != null).map(r ->
@@ -249,22 +245,20 @@ class AppointmentMatchingSearchTest {
                             true, Instant.EPOCH, null, List.of("TECH"), List.of(new PersonnelFactsPort.Qualification(
                             "Q" + r.personnelNo(), "S", "G", "SKU", "L", Instant.EPOCH, null)))).toList();
         };
-        ScheduleWindowsPort schedules = q -> {
+        var booking = new ReadOnlyBooking(() -> { read(); return resources; }, () -> {
             read();
             return IntStream.range(0, resources.size()).mapToObj(i -> new ScheduleWindowsPort.Window(
                     resources.get(i).resourceNo(), "S", "A", at.toInstant(), at.plusMinutes(minutes.get(i)).toInstant(),
                     List.of("W" + i))).toList();
-        };
+        }, () -> { read(); return capacities; });
         // 服务定义归商品域（TDD §2.8 P5）：匹配按版本经 ServiceDefinitions 取要求
         var rules = mock(ServiceDefinitions.class);
         when(rules.byVersion(any(), any(), any(), any())).thenReturn(new ServiceDefinitions.Snapshot("G", "S", "SKU", "1", 1, "ACTIVE",
                 new PublishServiceDefinitionVersionReq.Duration(60, 0, 0), List.of(), requirements, ServiceDefinitions.STEPS,
                 List.of(), "h", Instant.EPOCH));
         var beans = new DefaultListableBeanFactory();
-        beans.registerSingleton("facts", facts); beans.registerSingleton("candidates", candidates);
-        beans.registerSingleton("personnel", personnel); beans.registerSingleton("schedules", schedules);
-        return new AppointmentMatching(catalog, beans.getBeanProvider(ServiceCatalogFactsPort.class),
-                beans.getBeanProvider(ResourceCandidatesPort.class), beans.getBeanProvider(PersonnelFactsPort.class),
-                beans.getBeanProvider(ScheduleWindowsPort.class), rules);
+        beans.registerSingleton("facts", facts); beans.registerSingleton("personnel", personnel);
+        return new AppointmentMatching(catalog, beans.getBeanProvider(ServiceCatalogFactsPort.class), booking,
+                beans.getBeanProvider(PersonnelFactsPort.class), rules);
     }
 }

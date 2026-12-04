@@ -50,7 +50,8 @@ import java.time.Clock;
 /** 美业预约：预约单、修订与资源占用都在行业库（TDD-美业预约收口行业库 B3）。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnBeautyEnabled
-@Import({BeautyReceptionConfiguration.class, BeautyServiceDefinitionsConfiguration.class})
+@Import({BeautyReceptionConfiguration.class, BeautyServiceDefinitionsConfiguration.class,
+        BeautyBookingConfiguration.class})
 public class BeautyAppointmentConfiguration {
     /** 预约与资源占用都在行业库，一次变更一个行业事务（TDD-美业预约收口行业库 B3）。 */
     @Bean

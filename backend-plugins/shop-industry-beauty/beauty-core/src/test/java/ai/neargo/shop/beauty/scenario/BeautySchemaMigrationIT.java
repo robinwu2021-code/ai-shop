@@ -114,30 +114,17 @@ class BeautySchemaMigrationIT {
     }
 
     /**
-     * 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）。{@code migrate}：按各库的设计脚本建表——交易表与过渡的预约操作
-     * 按 {@code db/n_trade}，行业表按 {@code db/n_industry}；{@code validate}：跑启动时的
+     * 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）。{@code migrate}：按各库的设计脚本建表——交易表
+     * 按 {@code db/n_trade}，行业表（含预约三表与资源预约，TDD-美业预约收口行业库 B3）按 {@code db/n_industry}；{@code validate}：跑启动时的
      * {@link ai.neargo.shop.beauty.config.BeautySchemaCheck}（测试里交易句柄未单独绑定，与主库同库）。
      */
     void initialize(String mode) {
         if ("migrate".equals(mode)) {
-            operationTable();
             if (industrySource == null) industrySharedTables();
             else industryDatabase();
             tradeTables();
         } else {
             ai.neargo.shop.beauty.config.BeautySchemaCheck.verify(source, industryHandle());
-        }
-    }
-
-    /** 交易库：过渡的预约操作表（TDD-美业清理旧库链接与旧代码 AC2；已建过就跳过）。 */
-    void operationTable() {
-        try {
-            if (count("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() "
-                    + "AND table_name='bty_appointment_operation'") > 0) return;
-            for (String statement : BeautyIndustryDatabaseIT.statements("db/n_trade/V2__beauty_appointment_operation.sql"))
-                execute(statement);
-        } catch (java.io.IOException | SQLException ex) {
-            throw new AssertionError(ex);
         }
     }
 
@@ -149,9 +136,9 @@ class BeautySchemaMigrationIT {
         tradeTables();
     }
 
-    /** 美业搬到门店交易库定稿表的那几张（TDD §2.6 第 1～3 项），按交易库设计 DDL 建在主库上（交易句柄测试里未单独绑定）。 */
+    /** 测试仍要的交易库表，按交易库设计 DDL 建在主库上（交易句柄测试里未单独绑定）。 */
     static final java.util.List<String> TRADE_TABLES =
-            java.util.List.of("ord_appointment", "ord_appointment_item", "ord_appointment_revision", "ord_appointment_command",
+            java.util.List.of(
                     // 服务定义归商品域（TDD §2.8 P5）：测试版端口 TestServiceDefinitionPort 读写这两张
                     "prd_service_definition", "prd_fulfillment_requirement");
 
@@ -219,33 +206,27 @@ class BeautySchemaMigrationIT {
     }
 
     @Test
-    void designTablesPassTheStartupCheckAndOnlyTheOperationTableIsBeautyOnTrade() throws SQLException {
+    void designTablesPassTheStartupCheckAndNoBeautyTableIsOnTrade() throws SQLException {
         initialize("migrate");
         initialize("validate");
         initialize("migrate");
         initialize("validate");
-        assertEquals(1, count("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"
-                + " AND table_name LIKE 'bty\\_%'" + (SEPARATE_INDUSTRY ? "" : " AND table_name='bty_appointment_operation'")));
+        // 预约三表与防重收进行业库后（TDD-美业预约收口行业库 B3），交易库上没有任何 bty_ 表
+        if (SEPARATE_INDUSTRY)
+            assertEquals(0, count("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"
+                    + " AND table_name LIKE 'bty\\_%'"));
         assertEquals(0, count("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"
-                + " AND table_name IN ('bty_flyway_history','flyway_schema_history')"));
+                + " AND table_name IN ('bty_flyway_history','flyway_schema_history','ord_appointment')"));
     }
 
     @Test
-    void missingTradeColumnIsRefused() throws SQLException {
+    void missingAppointmentRevisionColumnOnIndustryIsRefused() throws SQLException {
         initialize("migrate");
-        execute("ALTER TABLE ord_appointment_revision DROP COLUMN change_no");
+        try (var connection = industryHandle().getConnection(); var statement = connection.createStatement()) {
+            statement.execute("ALTER TABLE bty_appointment_revision DROP COLUMN request_key_hash");
+        }
         var failure = assertThrows(IllegalStateException.class, () -> initialize("validate"));
-        assertTrue(failure.getMessage().contains("trade") && failure.getMessage().contains("ord_appointment_revision"),
-                failure.getMessage());
-    }
-
-    @Test
-    void missingOperationTableOnTradeOnlyWarns() throws SQLException {
-        // 预约操作表归交易库（TDD-美业清理旧库链接与旧代码 AC2），仍属防重、用户 11-29 定暂缓：
-        // 交易库没有它时照常启动（新约、改约、取消在写入时失败），交易设计表与行业句柄仍严格核对
-        initialize("migrate");
-        execute("DROP TABLE bty_appointment_operation");
-        assertDoesNotThrow(() -> initialize("validate"));
+        assertTrue(failure.getMessage().contains("bty_appointment_revision"), failure.getMessage());
     }
 
     @Test

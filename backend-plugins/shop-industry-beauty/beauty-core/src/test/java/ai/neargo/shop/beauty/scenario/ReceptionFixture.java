@@ -22,12 +22,7 @@ import ai.neargo.shop.spi.member.CustomerIdentityPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.spi.product.StoreSalesCatalogPort;
-import ai.neargo.shop.spi.resource.ResourceBookingPort;
-import ai.neargo.shop.spi.resource.ResourceCandidatesPort;
-import ai.neargo.shop.spi.resource.ResourceFactsPort;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
-import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
-import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
+import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import java.time.Clock;
 import java.time.Instant;
@@ -61,7 +56,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 abstract class ReceptionFixture extends BeautyExecutionFixture {
     final ObjectMapper json = new ObjectMapper();
-    final ControlledOwner owner = new ControlledOwner();
     boolean allowed = true;
     String proofUser = "USR1";
     volatile Instant clockAt;
@@ -75,9 +69,6 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
     String catalogStatus = "ACTIVE";
     boolean guestClaimed;
     String revokedActor;
-    boolean roomQuantities;
-    boolean occupied;
-    boolean otherOccupied;
     /** Fails the audit row written in the same transaction as a reception state change. */
     /** 在哪一步注入失败：ARRIVE 标到店、EXCEPTION 接待异常核对、OPEN 开单写提交；空 = 不注入。 */
     String failAt;
@@ -88,7 +79,7 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
 
     @BeforeEach
     void database() throws Exception {
-        initialize("BtyAppointmentArrangement", "BtyAppointmentOperation", "BtyReceptionOperation",
+        initialize("BtyAppointmentArrangement", "BtyReceptionOperation",
                 "BtyArrivalChallenge");
         new ResourceDatabasePopulator(new ClassPathResource("platform-write-fixture.sql")).execute(database.source);
         login(LoginUser.consumer("USR1", "customer"));
@@ -102,6 +93,17 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
         definition(17, 3, 4, List.of(), "REQ");
         sql.update("UPDATE ind_config_revision SET snapshot_hash=?", IdempotencyScope.requestHash(
                 T0.minusYears(1).atOffset(ZoneOffset.UTC).toString(), "30", "60", "true", "PREPAID_SINGLE"));
+        BookingSeed.staff(sql, 2);
+    }
+    /** 本店两间共享房（容量 2），全天可约；有房间需求的服务用。 */
+    void rooms() {
+        for (String room : List.of("ROOM1", "ROOM2")) {
+            sql.update("INSERT INTO rsv_resource (tenant_no,entity_no,resource_no,store_no,resource_type,name,capacity,"
+                    + "status) VALUES ('MAIN','E',?,'S','ROOM',?,2,'ACTIVE')", room, room);
+            sql.update("INSERT INTO rsv_schedule_rule (tenant_no,entity_no,rule_no,rule_type,resource_no,store_no,"
+                    + "timezone,weekday_mask,start_minute,end_minute,end_day_offset,valid_from,status) VALUES "
+                    + "('MAIN','E',?,'WEEKLY',?,'S','UTC',127,0,0,1,'2020-01-01','ACTIVE')", "W" + room, room);
+        }
     }
     void login(LoginUser user) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null,
@@ -111,7 +113,7 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
         return runner().withUserConfiguration(BeautyCatalogConfiguration.class, BeautyAppointmentConfiguration.class,
                         BeautyWriteGuardConfiguration.class)
                 .withBean(ObjectMapper.class, () -> json)
-                .withBean(ResourceBookingPort.class, () -> owner)
+                .withBean(StaffEmploymentFactsPort.class, BookingSeed::platform)
                 .withBean(CustomerIdentityPort.class, () -> new CustomerIdentityPort() {
                     @Override public ResolvedCustomer resolveReference(
                             EntitlementContext context, ReferenceQuery q) {
@@ -142,48 +144,11 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                                 goodsRevision, 0L);
                     }
                 })
-                .withBean(ResourceCandidatesPort.class, () -> new ResourceCandidatesPort() {
-                    @Override public List<ResourceFactsPort.ResourceFact> candidates(Query query) {
-                        outside();
-                        if (roomQuantities) {
-                            return List.of(new ResourceFactsPort.ResourceFact("R1", ResourceFactsPort.Type.STAFF,
-                                    null, "P1", "Technician", 1, false),
-                                    new ResourceFactsPort.ResourceFact("ROOM1", ResourceFactsPort.Type.ROOM,
-                                            null, null, "Shared room", 2, false),
-                                    new ResourceFactsPort.ResourceFact("ROOM2", ResourceFactsPort.Type.ROOM,
-                                            null, null, "Other room", 2, false));
-                        }
-                        return List.of(new ResourceFactsPort.ResourceFact("R1", ResourceFactsPort.Type.STAFF,
-                                null, "P1", "Technician", 1, false),
-                                new ResourceFactsPort.ResourceFact("R2", ResourceFactsPort.Type.STAFF,
-                                null, "P2", "Second", 1, false));
-                    }
-                    @Override public List<Capacity> capacity(CapacityQuery query) {
-                        outside();
-                        if (!occupied) { return List.of(); }
-                        boolean excluded = query.replacement() != null;
-                        if (excluded) {
-                            var proof = query.replacement();
-                            assertThat(proof.binding().sourceType()).isEqualTo("BEAUTY_APPOINTMENT");
-                            assertThat(owner.receipts.values()).anySatisfy(receipt ->
-                                    assertThat(receipt.binding()).isEqualTo(proof.binding()));
-                            assertThat(owner.allHolds.get(proof.target().holdNo()).status()).isEqualTo("CONFIRMED");
-                        }
-                        assertThat(query.factAt()).isAfter(query.from());
-                        int used = (excluded ? 0 : 1) + (otherOccupied ? 1 : 0);
-                        return List.of(new Capacity("R1", start.minusMinutes(5).toInstant(),
-                                start.plusMinutes(25).toInstant(), 1, used));
-                    }
-                })
                 .withBean(PersonnelFactsPort.class, () -> q -> {
                     outside(); return List.of("P1", "P2").stream().map(p -> new PersonnelFactsPort.PersonnelFact(p,
                             "A" + p, "S", p, "L", true, Instant.EPOCH, null, List.of("TECH"),
                             List.of(new PersonnelFactsPort.Qualification("Q" + p, "S", "G", "SKU", "L",
                                     Instant.EPOCH, null)))).toList();
-                })
-                .withBean(ScheduleWindowsPort.class, () -> q -> {
-                    outside(); return q.resourceNos().stream().map(no -> new ScheduleWindowsPort.Window(no, "S",
-                            "A", q.startAt(), q.endAt(), List.of("RULE"))).toList();
                 }).withInitializer(application -> application.getBeanFactory().addBeanPostProcessor(
                         new BeanPostProcessor() {
                             // 业务步骤里注入失败（原来挂在操作日志上，日志退役后挂到同一步的业务写入上，TDD §2.6 第 12 项）
@@ -213,7 +178,6 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
     MyAppointmentVO create(
             AssertableApplicationContext c) {
         login(LoginUser.consumer("USR1", "customer"));
-        owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
         var service = c.getBean(AppointmentService.class);
         var p = service.previewMyAppointment("USR1", preview(1));
         return service.createMyAppointment("USR1", new CreateMyAppointmentReq(p.previewNo(), List.of(), null),
@@ -221,94 +185,5 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
     }
     CheckInReq request(String number, long revision) {
         return new CheckInReq(number, new ReceptionIdentityProof("cr1_" + "c".repeat(43), null, null), revision);
-    }
-    final class ControlledOwner implements ResourceBookingPort {
-        ResourceSourceAuthorityPort authority;
-        final Map<String, Accept> accepts = new LinkedHashMap<>();
-        final Map<String, Receipt> receipts = new LinkedHashMap<>();
-        final Map<String, ResourceSourceAuthorityPort.Decision> decisions = new LinkedHashMap<>();
-        final List<Accept> replayed = new ArrayList<>();
-        final List<String> actors = new ArrayList<>();
-        final List<String> reconciled = new ArrayList<>();
-        final AtomicInteger sequence = new AtomicInteger();
-        boolean loseAccept; boolean loseExecute; boolean loseQuery; boolean freezeOnly; String reject;
-        CountDownLatch entered; CountDownLatch proceed;
-        Hold hold; Hold queryHoldOverride;
-        Runnable onQueryHold = () -> { };
-        Consumer<ResourceSourceAuthorityPort.Binding> onReconcile = binding -> { };
-        String brokenSource;
-        String loseExecuteAction;
-        final Map<String, Hold> allHolds = new LinkedHashMap<>();
-        @Override public Receipt accept(Actor actor, Accept req) {
-            outside(); actors.add(actor.operatorNo());
-            if (entered != null) {
-                entered.countDown();
-                try { if (!proceed.await(5, TimeUnit.SECONDS)) { throw new IllegalStateException("fixture timeout"); } }
-                catch (InterruptedException failure) { Thread.currentThread().interrupt(); throw new
-                        IllegalStateException(failure); }
-            }
-            var previous = accepts.putIfAbsent(req.key(), req);
-            if (previous != null) { assertThat(req).isEqualTo(previous); replayed.add(req); }
-            var receipt = receipts.computeIfAbsent(req.key(), key -> {
-                var b = new ResourceSourceAuthorityPort.Binding("MAIN", "E", "S", "CMD" + sequence.incrementAndGet(),
-                        req.sourceType(), req.sourceNo(), req.sourceRevision(), req.action(),
-                        IdempotencyScope.requestHash(json.writeValueAsString(req)),
-                                ResourcePlanContract.hash(req.frozenPayload()));
-                return new Receipt(b, "OWNER", "ACCEPTED", 0, req.expectedOwnerVersion(), req.target(),
-                        req.frozenPayload(), null, null);
-            });
-            if (loseAccept) { loseAccept = false; throw new IllegalStateException("controlled lost accept response"); }
-            return receipt;
-        }
-        @Override public Optional<Receipt> query(Actor actor, Scope scope, String command) {
-            outside();
-            if (loseQuery) { loseQuery = false; throw new IllegalStateException("controlled unavailable query"); }
-            return receipts.values().stream().filter(r -> r.binding().commandNo().equals(command)).findFirst();
-        }
-        @Override public Receipt execute(Actor actor, Scope scope, String command) {
-            outside();
-            var original = query(actor, scope, command).orElseThrow();
-            if (!"ACCEPTED".equals(original.status())) { return original; }
-            var b = original.binding();
-            var decision = authority.freeze(new ResourceSourceAuthorityPort.Request(b, actor.operatorNo(),
-                    actor.realm(), actor.subjectKind()));
-            assertThat(decision.state()).isEqualTo(ResourceSourceAuthorityPort.State.AUTHORIZED);
-            decisions.put(b.commandNo(), decision);
-            if (freezeOnly) { throw new IllegalStateException("controlled pending original command"); }
-            boolean rejected = b.action().equals(reject) || !decision.validUntil().isAfter(Instant.now());
-            String result;
-            if (rejected) { result = "{}"; }
-            else {
-                String state = "RESERVE".equals(b.action()) ? "HELD" : "RELEASE".equals(b.action()) ? "RELEASED" :
-                        "CONFIRMED";
-                String no = hold == null || "REPLACE".equals(b.action()) ? "H" + sequence.incrementAndGet() :
-                        hold.holdNo();
-                hold = new Hold(no, state, hold == null ? 0 : hold.version() + 1, 1, b.sourceRevision(),
-                        original.expectedOwnerVersion() + 1, b.planHash());
-                allHolds.put(no, hold);
-                result = json.writeValueAsString(Map.of("holdNo", no, "status", state, "ownerRevision",
-                        hold.ownerVersion()));
-            }
-            var terminal = new Receipt(b, "OWNER", rejected ? "REJECTED" : "SUCCEEDED", 1,
-                    original.expectedOwnerVersion(), original.target(), original.frozenPayload(), result,
-                    rejected ? "CAPACITY_UNAVAILABLE" : null);
-            receipts.replaceAll((key, value) -> value.binding().equals(b) ? terminal : value);
-            if (loseExecute || b.action().equals(loseExecuteAction)) {
-                loseExecuteAction = null; loseExecute = false; loseQuery = true; throw new
-                    IllegalStateException("controlled lost execute response"); }
-            return terminal;
-        }
-        @Override public Hold queryHold(Actor actor, ResourceSourceAuthorityPort.Binding binding, String no) {
-            outside(); onQueryHold.run(); if (queryHoldOverride != null) { return queryHoldOverride; }
-            assertThat(hold.holdNo()).isEqualTo(no); return hold;
-        }
-        @Override public Optional<Receipt> reconcile(ResourceSourceAuthorityPort.Binding binding) {
-            outside(); reconciled.add(binding.sourceNo()); onReconcile.accept(binding);
-            if (binding.sourceNo().equals(brokenSource)) { throw new IllegalStateException("unavailable original"); }
-            return receipts.values().stream().filter(r -> r.binding().equals(binding)).findFirst();
-        }
-        @Override public Hold reconcileHold(ResourceSourceAuthorityPort.Binding binding, String no) {
-            outside(); return allHolds.get(no);
-        }
     }
 }
