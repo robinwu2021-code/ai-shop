@@ -6,6 +6,7 @@ describe("旧运营页签改去支付中心", () => {
   it("有 v2 对应的页签跳到支付中心对应页", () => {
     expect(movedToPayCenter("/finance", "settle-batches")).toBe("/payment-center/?tab=settlements");
     expect(movedToPayCenter("/finance", "channel-messages")).toBe("/payment-center/?tab=channel-calls");
+    expect(movedToPayCenter("/finance", "pay-channels")).toBe("/payment-center/?tab=channels");
     expect(movedToPayCenter("/orders", "pay")).toBe("/payment-center/?tab=recon-diffs");
     expect(movedToPayCenter("/orders", "repair")).toBe("/payment-center/?tab=recon-diffs");
   });

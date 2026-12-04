@@ -6,7 +6,8 @@ import { payCenterHref, type PayCenterTabKey } from "@/app/payment-center/module
  * 没有 v2 对应的（子订单结算单、分账、应付、积分……）不在这里，等 near-pay 补口。
  */
 const MOVED: Record<string, Record<string, PayCenterTabKey>> = {
-  "/finance": { "settle-batches": "settlements", "channel-messages": "channel-calls" },
+  // pay-channels：通道启停在「支付渠道」，费率在同组的「渠道成本」（pay-v2 2026-12-04：不另做费率适配口）
+  "/finance": { "settle-batches": "settlements", "channel-messages": "channel-calls", "pay-channels": "channels" },
   "/orders": { pay: "recon-diffs", repair: "recon-diffs" },
 };
 

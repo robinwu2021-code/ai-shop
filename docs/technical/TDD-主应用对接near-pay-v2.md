@@ -177,8 +177,9 @@ near-pay 侧对照：near-pay 仓库 `docs/database/v2/ai-shop接口对照-2026-
 
 **S6**（前端；只做了 v2 已有对应口的部分）：
 - 运营端支付中心走网关：代码早已就绪（`resolvePayOpsBase`），构建参数 `NEXT_PUBLIC_PAY_OPS_API_BASE=/ops-shop-v2/ops/pay-ops/v2`、`NEXT_PUBLIC_NEARPAY_ACCESS_URL=…/me/access` 与后端 `shop.gateway.ops.pay-ops-proxy.enabled=true` 属部署配置，本次不改代码。
-- 旧页签改跳支付中心（`ops-web/lib/pay-ops/moved-tabs.ts`）：`/finance?tab=settle-batches` → 结算记录、`channel-messages` → 渠道调用、`/orders?tab=pay|repair` → 对账差异。其余旧页签没有 v2 对应，留着等 near-pay 补口。
+- 旧页签改跳支付中心（`ops-web/lib/pay-ops/moved-tabs.ts`）：`/finance?tab=settle-batches` → 结算记录、`channel-messages` → 渠道调用、`/orders?tab=pay|repair` → 对账差异、`/finance?tab=pay-channels` → 支付渠道（费率在同组「渠道成本」；pay-v2 定 ⑤ 不另做适配口）。其余旧页签没有 v2 对应，留着等 near-pay 补口。
 - `scripts/check-ops-contract.mjs` 补认 `client.get<T>(…)`：此前漏了 16 个缺口，已列入 `ops-web/known-mock-endpoints.txt`（97 条）。
 - b-app 不改：收款、收款码、应用授权仍走 ai-shop `/biz/payment/**` 门面（经内部口调 near-pay，能用）。改直连 `/biz/pay/v2` 要先开 `shop.gateway.biz.pay-proxy.enabled`，前提是 near-pay 按统一认证判权（§5 阶段 2），由用户定。
 - near-pay 缺口清单（运营端 8 组、B 端 4 组、C 端 1 组，积分整套受 D1 约束）已发 pay-v2，正文在会话共享笔记 `near-pay-缺口清单-S6-2026-12-04.md`。
 - 验证：`lib/pay-ops/moved-tabs.test.ts`（2 例）+ 支付中心等 19 个文件 126 例 vitest 通过；`tsc --noEmit` 干净；界面清单无变化。
+- pay-v2 回覆（2026-12-04）：①②③④⑥⑨⑩ 随 P4（结算迁 n_pay_settle，暂停中）排；⑦⑪⑫ 积分受 D1，下一期；⑤ 前端改用 /channels + /channel-costs（已做）；⑧ 看是否开 B 端透传，method-preferences / collection-methods 可复用内部口，refunds / statement 随 P4。
