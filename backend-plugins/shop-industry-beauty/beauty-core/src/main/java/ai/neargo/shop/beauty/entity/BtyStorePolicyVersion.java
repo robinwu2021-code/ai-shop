@@ -47,6 +47,10 @@ public class BtyStorePolicyVersion extends BaseEntity {
     private Integer schemaVersion;
     /** 摘要。 */
     private String snapshotHash;
+    /** 请求键摘要：修订行即发布回执（同店同类型同键只受理一次）。 */
+    private String requestKeyHash;
+    /** 规范化请求体摘要（含发布人）：同键不同请求判冲突。 */
+    private String requestHash;
 
     /** 只看门店经营策略的修订。 */
     public static LambdaQueryWrapper<BtyStorePolicyVersion> beautyQuery() {

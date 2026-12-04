@@ -18,6 +18,8 @@ ALTER TABLE `ind_config_revision`
   MODIFY COLUMN `scope_store_nos` json DEFAULT NULL COMMENT '本修订适用的门店集合（主体级配置）',
   MODIFY COLUMN `schema_version` int DEFAULT NULL COMMENT '配置内容结构版本',
   MODIFY COLUMN `snapshot_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '配置内容摘要',
+  MODIFY COLUMN `request_key_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '请求键摘要：同主体同门店同配置类型同一键只受理一次（防重，取代 n_common 统一防重）；不用此防重的写入为空',
+  MODIFY COLUMN `request_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '规范化请求体摘要：同键不同请求体判冲突',
   MODIFY COLUMN `effective_at` datetime(3) DEFAULT NULL COMMENT '计划生效时间',
   MODIFY COLUMN `status` varchar(10) DEFAULT NULL COMMENT '状态：SCHEDULED 待生效、EFFECTIVE 已生效、CANCELLED 已取消',
   MODIFY COLUMN `actor_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '修订人编号',

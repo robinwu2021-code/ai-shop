@@ -3,6 +3,7 @@
 #
 #   run.sh check <mysql.cnf> [库名] [源库]  只看：行业库里这 10 张表在不在、几行、与定稿差在哪；源库（交易库）旧表几行
 #   run.sh apply <mysql.cnf> [库名]         改：核对 10 张表全部为空 → 备份已有的（结构）→ 02 建表 → 按期望结构核对
+#                                          → 共用表 ind_config_revision 缺防重两列时跑 04（§7 Q8），再核对两列与唯一键
 #   run.sh copy  <mysql.cnf> [库名] [源库]  改：核对目标三张配置表为空、源表有全部列 → 03 一个事务复制 → 报行数
 #
 # 库名默认 n_industry，源库默认 n_trade_full。mysql.cnf 为 MySQL [client] 格式（host、port、user、password）。
@@ -39,6 +40,9 @@ structure() {
   } | sort
 }
 diff_expected() { diff <(sort "$HERE/expected-structure.tsv") <(structure) ; }
+# 共用表的防重两列（§7 Q8）：0 = 未加，2 = 已加，其他 = 半截状态
+request_cols() { q -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='$DB' AND table_name='ind_config_revision' AND column_name IN ('request_key_hash','request_hash')" < /dev/null; }
+request_key() { q -e "SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema='$DB' AND table_name='ind_config_revision' AND index_name='uk_ind_config_revision_request' AND non_unique=0" < /dev/null; }
 
 if [ "$MODE" = "check" ]; then
   echo "== 源库 $SRC 的旧表行数（只读；预约与占用不搬，配置三张由 copy 复制）"
@@ -49,6 +53,7 @@ if [ "$MODE" = "check" ]; then
   done
   echo "== 与定稿结构的差异（< 定稿要有、现场没有；> 现场有、定稿没有）"
   diff_expected && echo "  无差异"
+  echo "== ind_config_revision 防重两列：$(request_cols)/2；唯一键：$(request_key)"
   [ -n "$nonempty" ] && echo "!! 预约表有数据：${nonempty}（apply 会拒绝执行）"
   exit 0
 fi
@@ -70,6 +75,14 @@ if [ "$MODE" = "apply" ]; then
   else
     echo "!! 核对不通过，见上面的差异" >&2; exit 1
   fi
+  case "$(request_cols)" in
+    0) q "$DB" < "$HERE/04-config-revision-request-key.sql"; echo "== 已执行 04-config-revision-request-key.sql" ;;
+    2) echo "== ind_config_revision 已有防重两列，跳过 04" ;;
+    *) echo "!! ind_config_revision 防重两列只有一列，需人工处理" >&2; exit 1 ;;
+  esac
+  [ "$(request_cols)" = 2 ] && [ "$(request_key)" = "tenant_no,entity_no,store_no,config_kind,request_key_hash" ] \
+    || { echo "!! ind_config_revision 防重两列或唯一键与定稿不符" >&2; exit 1; }
+  echo "== 核对通过：ind_config_revision 防重两列与唯一键就位"
   exit 0
 fi
 

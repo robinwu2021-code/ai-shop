@@ -8,7 +8,7 @@
 | 步 | 命令 | 改不改 | 内容 |
 |---|---|---|---|
 | 1 | `run.sh check <cnf>` | 只读 | 行业库里这 10 张表在不在、几行、与定稿差在哪；交易库 `n_trade_full` 旧预约表各几行 |
-| 2 | `run.sh apply <cnf>` | 建表 | 10 张表都为空（或不存在）才执行：备份已有的空表结构 → `02-create-booking-tables.sql` → 按 `expected-structure.tsv` 核对列与唯一键 |
+| 2 | `run.sh apply <cnf>` | 建表 | 10 张表都为空（或不存在）才执行：备份已有的空表结构 → `02-create-booking-tables.sql` → 按 `expected-structure.tsv` 核对列与唯一键 → 共用表 `ind_config_revision` 缺防重两列时执行 `04-config-revision-request-key.sql`（用户 12-04 Q8「行业库唯一键」；餐饮已同意，餐饮的 `expected-structure` 已对齐，不另带 ALTER），再核对两列与唯一键 |
 | 3 | `run.sh copy <cnf>` | 写数据 | 用户 12-04 Q2「配置复制一次」：目标三张配置表为空、源表列齐全才执行；一个事务里把 `n_trade_full` 的 `rsv_resource`、`rsv_schedule_rule`、`rsv_personnel_skill` 复制过来，资源上指向旧占用的 `open_occupation_no` 置空 |
 
 不在这里：预约与占用不搬（Q2）；`n_trade_full` 里的旧 `rsv_*`、`ord_appointment*` 不删，新版在 81 回归通过后另给 `DROP` 脚本再批。

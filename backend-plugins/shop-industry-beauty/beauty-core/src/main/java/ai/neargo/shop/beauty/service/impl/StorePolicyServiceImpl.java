@@ -15,7 +15,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
@@ -25,19 +24,21 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-/** Publishes immutable facts and a head pointer together; zero-row CAS and unique-key races are conflicts. */
+/**
+ * Publishes immutable facts and a head pointer together; zero-row CAS and unique-key races are conflicts.
+ *
+ * <p>防重不走平台库回执（TDD-美业预约收口行业库 §7 Q8）：修订行自带 {@code request_key_hash} 唯一键，
+ * 与头指针同一行业库事务提交，修订行就是回执——不会出现「回执记了成功、策略没写」或失败后占位卡住重试。
+ */
 public class StorePolicyServiceImpl implements StorePolicyService {
     private final BeautyMappers.StorePolicyMapper policies;
     private final BeautyMappers.StorePolicyVersionMapper versions;
-    private final RequestIdempotencyPort idempotency;
     private final ObjectMapper json;
 
     public StorePolicyServiceImpl(BeautyMappers.StorePolicyMapper policies,
-            BeautyMappers.StorePolicyVersionMapper versions,
-            RequestIdempotencyPort idempotency, ObjectMapper json) {
+            BeautyMappers.StorePolicyVersionMapper versions, ObjectMapper json) {
         this.policies = policies;
         this.versions = versions;
-        this.idempotency = idempotency;
         this.json = json;
     }
 
@@ -79,23 +80,36 @@ public class StorePolicyServiceImpl implements StorePolicyService {
         String key = IdempotencyScope.requireKey(idempotencyKey);
         if (req == null || actorNo == null || actorNo.isBlank()) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         String endpoint = IdempotencyScope.endpoint("BEAUTY", "PUBLISH_STORE_POLICY", entityNo, currentStoreNo);
-        // 不再检查主库的技术表（幂等、事件）：防重由宿主的幂等端口与业务唯一键负责（TDD §2.6-13）
         var policy = req.policy();
         String snapshot = IdempotencyScope.requestHash(req.validFrom().toString(),
                 policy.bookingAheadDays().toString(), policy.cancelRule().freeCancelBeforeMinutes().toString(),
                 policy.cancelRule().allowCustomerCancel().toString(), String.join(",", policy.allowedModes()));
-        String requestHash = IdempotencyScope.requestHash(req.expectedRevision().toString(), snapshot);
+        String keyHash = IdempotencyScope.requestHash(endpoint, key);
+        // 发布人进请求摘要：别人拿同一个键只得到冲突，看不到原结果
+        String requestHash = IdempotencyScope.requestHash(actorNo, req.expectedRevision().toString(), snapshot);
         try {
             // Caller has verified auth/resource facts; every SQL below still includes trusted entity/store or parent.
-            return DataScopeContext.executeWithoutScope(() -> idempotency.execute(key, endpoint, actorNo, requestHash,
-                    PolicyVersionVO.class, () -> publish(entityNo, currentStoreNo, actorNo, req, key, snapshot)));
+            return DataScopeContext.executeWithoutScope(() -> {
+                BtyStorePolicyVersion accepted = versions.selectOne(BtyStorePolicyVersion.beautyQuery()
+                        .eq(BtyStorePolicyVersion::getTenantNo, "MAIN")
+                        .eq(BtyStorePolicyVersion::getEntityNo, entityNo)
+                        .eq(BtyStorePolicyVersion::getStoreNo, currentStoreNo)
+                        .eq(BtyStorePolicyVersion::getRequestKeyHash, keyHash));
+                if (accepted != null) {
+                    if (!requestHash.equals(accepted.getRequestHash())) { throw BizException.of(ErrorCode.CONFLICT); }
+                    // 摘要含 validFrom 原文，相同即同一请求：原样组装首次结果
+                    return new PolicyVersionVO(accepted.getPolicyNo(), accepted.getPolicyVersionNo(),
+                            accepted.getRevisionIndex(), req.validFrom(), accepted.getSnapshotHash());
+                }
+                return publish(entityNo, currentStoreNo, actorNo, req, keyHash, requestHash, snapshot);
+            });
         } catch (DuplicateKeyException | ConcurrencyFailureException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
     }
 
     private PolicyVersionVO publish(String entity, String store, String actor, PublishStorePolicyVersionReq req,
-            String key, String snapshot) {
+            String keyHash, String requestHash, String snapshot) {
         BtyStorePolicy head = policies.selectOne(BtyStorePolicy.beautyQuery()
                 .eq(BtyStorePolicy::getTenantNo, "MAIN").eq(BtyStorePolicy::getEntityNo, entity)
                 .eq(BtyStorePolicy::getStoreNo, store));
@@ -131,6 +145,8 @@ public class StorePolicyServiceImpl implements StorePolicyService {
         version.setEffectiveAt(req.validFrom().toLocalDateTime());
         version.setSchemaVersion(1);
         version.setSnapshotHash(snapshot);
+        version.setRequestKeyHash(keyHash);
+        version.setRequestHash(requestHash);
         versions.insert(version);
         if (req.expectedRevision() > 0 && policies.switchCurrentVersion(entity, store, head.getPolicyNo(),
                 req.expectedRevision(), versionNo, actor, LocalDateTime.now(ZoneOffset.UTC)) != 1) {

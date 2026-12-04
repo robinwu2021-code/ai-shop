@@ -70,6 +70,10 @@ class BeautyPolicyPublicationIT {
     }
 
     private Object publish(ApplicationContext context, String key, long revision, int days) {
+        return publish(context, "ACTOR", key, revision, days);
+    }
+
+    private Object publish(ApplicationContext context, String actor, String key, long revision, int days) {
         Class<?> requestType = required("dto.PublishStorePolicyVersionReq");
         String input = "{\"expectedRevision\":" + revision + ",\"validFrom\":\"2026-10-20T10:00:00Z\","
                 + "\"policy\":{\"bookingAheadDays\":" + days + ",\"cancelRule\":{"
@@ -79,7 +83,7 @@ class BeautyPolicyPublicationIT {
         try {
             return required("service.StorePolicyService").getMethod("publishPolicyVersion", String.class,
                     String.class, String.class, requestType, String.class)
-                    .invoke(context.getBean(required("service.StorePolicyService")), "E", "S", "ACTOR", request, key);
+                    .invoke(context.getBean(required("service.StorePolicyService")), "E", "S", actor, request, key);
         } catch (InvocationTargetException ex) {
             if (ex.getCause() instanceof RuntimeException cause) { throw cause; }
             throw new AssertionError(ex.getCause());
@@ -116,13 +120,15 @@ class BeautyPolicyPublicationIT {
             Object first = publish(context, "K", 0, 7);
             assertThat(json.writeValueAsString(publish(context, "K", 0, 7)))
                     .isEqualTo(json.writeValueAsString(first));
-            for (String table : List.of("ind_store_policy", "ind_config_revision", "sys_idempotent")) {
+            for (String table : List.of("ind_store_policy", "ind_config_revision")) {
                 assertThat(count(table)).as(table).isOne();
             }
             assertThat(sql.queryForObject("SELECT created_by FROM ind_config_revision", String.class))
                     .isEqualTo("ACTOR");
-            assertThat(sql.queryForObject("SELECT endpoint FROM sys_idempotent", String.class))
-                    .startsWith("BEAUTY:v1:");
+            // 修订行即回执（TDD-美业预约收口行业库 Q8）：不再写平台库 sys_idempotent
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM ind_config_revision "
+                    + "WHERE request_key_hash IS NOT NULL AND request_hash IS NOT NULL", Integer.class)).isOne();
+            assertThat(count("sys_idempotent")).isZero();
         });
     }
 
@@ -196,6 +202,9 @@ class BeautyPolicyPublicationIT {
                 return null;
             })).hasMessage("before-outer-commit");
             emptyBusiness();
+            // 回滚后同键重试不被残留占位挡住
+            publish(context, "K", 0, 7);
+            assertThat(count("ind_config_revision")).isOne();
         });
     }
 
@@ -203,13 +212,10 @@ class BeautyPolicyPublicationIT {
     void sameKeyCannotRevealResultToAnotherActor() {
         runner().run(context -> {
             publish(context, "K", 0, 7);
-            var idem = context.getBean(RequestIdempotencyPort.class);
-            var tx = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
-            String endpoint = sql.queryForObject("SELECT endpoint FROM sys_idempotent", String.class);
-            String hash = sql.queryForObject("SELECT request_hash FROM sys_idempotent", String.class);
-            assertThatThrownBy(() -> tx.execute(status -> idem.execute("K", endpoint, "OTHER", hash,
-                    String.class, () -> "unexpected"))).isInstanceOf(BizException.class);
-            assertThat(count("sys_idempotent")).isOne();
+            login("OTHER");
+            assertThatThrownBy(() -> publish(context, "OTHER", "K", 0, 7)).isInstanceOf(BizException.class);
+            assertThat(count("ind_config_revision")).isOne();
+            assertThat(count("sys_idempotent")).isZero();
         });
     }
 
@@ -235,9 +241,10 @@ class BeautyPolicyPublicationIT {
                 start.countDown();
                 assertThat(first.get(15, TimeUnit.SECONDS) + second.get(15, TimeUnit.SECONDS)).isEqualTo(1);
             }
-            for (String table : List.of("ind_store_policy", "ind_config_revision", "sys_idempotent")) {
+            for (String table : List.of("ind_store_policy", "ind_config_revision")) {
                 assertThat(count(table)).as(table).isOne();
             }
+            assertThat(count("sys_idempotent")).isZero();
         });
     }
 
