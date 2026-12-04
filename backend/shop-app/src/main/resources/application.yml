@@ -680,11 +680,16 @@ shop:
     # B App 进件转发：需真实联调验收后启用；商家会话必须使用 db。
     biz-onboarding:
       enabled: ${NEARPAY_BIZ_ONBOARDING_ENABLED:false}
-      # 固定 HTTPS origin；开发仅允许 loopback HTTP。原用户身份透传，不配置服务密钥。
+      # 配了是固定 HTTPS origin（开发仅允许 loopback HTTP）；留空则每次按服务名 PAY 现查（与网关透传同源）。
+      # 原用户身份透传，不配置服务密钥。
       base-url: ${NEARPAY_BIZ_ORIGIN:}
     channel-account-claims:
       enabled: ${NEARPAY_CHANNEL_ACCOUNT_CLAIMS_ENABLED:false}
       base-url: ${NEARPAY_BIZ_ORIGIN:}
+    # 上面两个转发器带的是商家会话令牌。PAY 解析出内网 http 地址（如 near-pay-test 的 http://192.168.x.x:18083）时，
+    # 只有打开这个开关才转发（TDD-主应用对接near-pay-v2 §2.3 D5）；缺省关，按「连不上」回 502。
+    forwarders:
+      allow-private-http: ${NEARPAY_FORWARDERS_ALLOW_PRIVATE_HTTP:false}
     # 账号级经营实体资料（/biz/entities/{e}/**，转发 PAY）：同时需要 deployment=standalone；
     # PAY 侧另需 near-pay.entity-profiles.enabled。V46 的联系人／放弃修订／缩略图依赖 PAY 对应内部端点。
     entity-profiles:

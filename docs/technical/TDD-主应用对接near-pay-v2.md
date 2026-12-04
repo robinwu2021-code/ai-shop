@@ -118,7 +118,7 @@ near-pay 侧对照：near-pay 仓库 `docs/database/v2/ai-shop接口对照-2026-
 | D2 | 市场主数据归谁 | 待定；未定前固定台湾 |
 | D3 | 收银台「可付通道」按市场列全量通道，还是按门店查实际开通方式 | 按门店查（near-pay 建议，也更准） |
 | D4 ✅ 已按建议执行（near-pay `b89aa4b5`） | 门店应用授权的查询、撤销：请 near-pay 补内部口（与授权同在 `/internal/pay/v2/biz/stores/{storeNo}/app-grants/**`），还是 b-app 直接走 `/biz/pay/v2` 透传 | 请 near-pay 补内部口（ai-shop 侧仍由三端链认人、端点判权，不依赖透传开关） |
-| D5 | 两个转发器（`BizOnboardingForwarder`、`PayChannelAccountClaimForwarder`）转发的是用户令牌，现要求 near-pay 地址为 https（本机除外）；`near-pay-test` 在 166 是 `http://…:18083`。改用 `PAY` 解析后是放宽为「内网 http 也可」，还是给 near-pay-test 上 https | 未定前两个转发器**暂不改**，仍读 `NEARPAY_BIZ_ORIGIN`；门店同步（只带内部令牌）已改走 `PAY` |
+| D5 ⚙ 代码已就绪，开不开待定 | 两个转发器（`BizOnboardingForwarder`、`PayChannelAccountClaimForwarder`）转发的是用户令牌，原要求 near-pay 地址为 https（本机除外）；`near-pay-test` 在 166 是 `http://…:18083` | 已实现：`base-url` 留空时每次按 `PAY` 现查（与透传同源），内网 IPv4 明文只在 `shop.pay.forwarders.allow-private-http=true`（`NEARPAY_FORWARDERS_ALLOW_PRIVATE_HTTP`）时放行，缺省关、按连不上回 502。**81 上开这个开关，还是给 near-pay-test 上 https，仍由用户定** |
 
 ## §5 验收（实现 → 需求）
 
@@ -162,3 +162,9 @@ near-pay 侧对照：near-pay 仓库 `docs/database/v2/ai-shop接口对照-2026-
   - `MerchantPortImpl.accruePayQuota`：小微额度累加的 UPDATE 绕开数据域，与同方法里的读同口径。此前在买家请求里被数据域过滤成 0 行，抛「额度累加未落库」，订单停在「暂未确认支付」—— 81 上有收款号的门店会遇到。
   - `StoreRelinkPrecheck`：near-pay 的 relink-check 经 `ServiceCalls` 调，连不上落到 `PAY_SERVICE_UNKNOWN`，不再 500。
 - 与基线相同的红（不属本次）：commerce-persistence / invoice 的 MySQL 用例、`StoreOrderMysqlTest`、评价 `like_count` 缺省值（`BizDashboardAndReviewFlowTest` 等）、连锁三个类、架构测试五条（见提交说明）。
+
+**D5**（转发器地址）：
+- 新增 pay-api `NearPayOrigin`：两个转发器共用的地址规则（纯 origin；https 任意；本机 http；私网 IPv4 http 要开关；域名不解析、按公网对待）。
+- 转发器多一个「每次现查」的构造：`base-url` 配了照旧固定地址、启动即校验；留空则按 `ServiceLocator.baseUrlOf(PAY)` 每次现查，查不到或不合规则按 `IOException` 报，入口照常回 502。
+- 新配置 `shop.pay.forwarders.allow-private-http`（缺省 false）。81 若要用 near-pay-test 的 http 地址：清空 `NEARPAY_BIZ_ORIGIN` 并打开此开关 —— 这是 81 写操作，需用户批准。
+- 测试：`NearPayOriginTest`（3 例）；现有转发器、来源委托、`PayStandaloneAssemblyTest` 不回归。

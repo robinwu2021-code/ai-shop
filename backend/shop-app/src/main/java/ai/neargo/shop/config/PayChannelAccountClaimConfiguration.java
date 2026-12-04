@@ -25,9 +25,14 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 @Profile("api")
 @ConditionalOnProperty(name="shop.pay.channel-account-claims.enabled",havingValue="true")
 public class PayChannelAccountClaimConfiguration {
+    /** 同 {@code PayBizOnboardingConfiguration}：base-url 留空则每次按 {@code PAY} 现查（D5）。 */
     @Bean PayChannelAccountClaimForwarder channelAccountClaimForwarder(
-            @Value("${shop.pay.channel-account-claims.base-url}") URI origin) {
-        return new PayChannelAccountClaimForwarder(origin);
+            @Value("${shop.pay.channel-account-claims.base-url:}") String origin,
+            @Value("${shop.pay.forwarders.allow-private-http:false}") boolean allowPrivateHttp,
+            org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.svc.ServiceLocator> locator) {
+        if(!origin.isBlank()) return new PayChannelAccountClaimForwarder(URI.create(origin));
+        return new PayChannelAccountClaimForwarder(ai.neargo.shop.pay.client.NearPayOrigin.resolving(
+                ()->locator.getObject().baseUrlOf(ai.neargo.shop.svc.ServiceName.PAY),allowPrivateHttp));
     }
     @Bean @Order(-1)
     SecurityFilterChain channelAccountClaimChain(HttpSecurity http,JdbcClient authJdbcClient,Environment env,

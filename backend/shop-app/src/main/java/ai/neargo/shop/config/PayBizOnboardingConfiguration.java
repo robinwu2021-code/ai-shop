@@ -5,6 +5,9 @@ import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.RequestMetaFilter;
 import ai.neargo.shop.gateway.biz.PayBizPassThrough;
 import ai.neargo.shop.pay.client.BizOnboardingForwarder;
+import ai.neargo.shop.pay.client.NearPayOrigin;
+import ai.neargo.shop.svc.ServiceLocator;
+import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.shop.payclient.PayBizAuthenticationFilter;
 import ai.neargo.shop.merchantbridge.PayBizSessionVerifier;
 import ai.neargo.shop.payclient.PayBizSourceDelegation;
@@ -53,10 +56,18 @@ public class PayBizOnboardingConfiguration {
     return PayBizSourceDelegation.of(entities, links, sync);
   }
 
+  /**
+   * 配了 {@code shop.pay.biz-onboarding.base-url} 用固定地址（只认 https / 本机 http）；留空则每次按 {@code PAY} 现查，
+   * 内网 http 要另开 {@code shop.pay.forwarders.allow-private-http}（TDD-主应用对接near-pay-v2 §2.3 D5）。
+   */
   @Bean
   BizOnboardingForwarder bizOnboardingForwarder(
-      @Value("${shop.pay.biz-onboarding.base-url}") URI origin) {
-    return new BizOnboardingForwarder(origin);
+      @Value("${shop.pay.biz-onboarding.base-url:}") String origin,
+      @Value("${shop.pay.forwarders.allow-private-http:false}") boolean allowPrivateHttp,
+      ObjectProvider<ServiceLocator> locator) {
+    if (!origin.isBlank()) return new BizOnboardingForwarder(URI.create(origin));
+    return new BizOnboardingForwarder(NearPayOrigin.resolving(
+        () -> locator.getObject().baseUrlOf(ServiceName.PAY), allowPrivateHttp));
   }
 
   @Bean

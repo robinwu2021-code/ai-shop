@@ -13,26 +13,28 @@ import java.util.*;
  */
 public final class BizOnboardingForwarder {
   public static final Set<String> SOURCE_HEADERS = Set.of("x-internal-caller", "x-internal-credential");
-  private final String origin;
+  private final java.util.function.Supplier<String> origin;
   private final HttpClient http;
 
+  /** 固定地址（{@code shop.pay.biz-onboarding.base-url}）：启动即校验，规则见 {@link NearPayOrigin}。 */
   public BizOnboardingForwarder(URI origin) {
-    String host = origin.getHost();
-    boolean local = host != null && Set.of("127.0.0.1", "localhost", "[::1]").contains(host);
-    if (host == null
-        || origin.getUserInfo() != null
-        || origin.getQuery() != null
-        || origin.getFragment() != null
-        || !(origin.getPath().isEmpty() || origin.getPath().equals("/"))
-        || !(origin.getScheme().equals("https") || local && origin.getScheme().equals("http")))
-      throw new IllegalArgumentException("near-pay origin required");
-    this.origin = origin.toString().replaceAll("/$", "");
+    this(fixed(origin));
+  }
+
+  /** 每次现查的地址（{@link NearPayOrigin#resolving}）。 */
+  public BizOnboardingForwarder(java.util.function.Supplier<String> origin) {
+    this.origin = origin;
     http =
         HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(3))
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
+  }
+
+  private static java.util.function.Supplier<String> fixed(URI origin) {
+    String checked = NearPayOrigin.check(origin.toString(), false);
+    return () -> checked;
   }
 
   public record Response(int status, Map<String, List<String>> headers, byte[] body) {
@@ -59,7 +61,7 @@ public final class BizOnboardingForwarder {
     if (body == null || body.length > (upload ? 6 * 1024 * 1024 : 1024 * 1024))
       throw new IllegalArgumentException("BIZ request exceeds limit");
     var b =
-        HttpRequest.newBuilder(URI.create(origin + target))
+        HttpRequest.newBuilder(URI.create(NearPayOrigin.current(origin) + target))
             .timeout(Duration.ofSeconds(20))
             .method(method, HttpRequest.BodyPublishers.ofByteArray(body));
     Set<String> input =
