@@ -183,3 +183,4 @@ near-pay 侧对照：near-pay 仓库 `docs/database/v2/ai-shop接口对照-2026-
 - near-pay 缺口清单（运营端 8 组、B 端 4 组、C 端 1 组，积分整套受 D1 约束）已发 pay-v2，正文在会话共享笔记 `near-pay-缺口清单-S6-2026-12-04.md`。
 - 验证：`lib/pay-ops/moved-tabs.test.ts`（2 例）+ 支付中心等 19 个文件 126 例 vitest 通过；`tsc --noEmit` 干净；界面清单无变化。
 - pay-v2 回覆（2026-12-04）：①②③④⑥⑨⑩ 随 P4（结算迁 n_pay_settle，暂停中）排；⑦⑪⑫ 积分受 D1，下一期；⑤ 前端改用 /channels + /channel-costs（已做）；⑧ 看是否开 B 端透传，method-preferences / collection-methods 可复用内部口，refunds / statement 随 P4。
+- 用户确认（经 pay-v2 转达，2026-12-04）：P4 继续暂停，结算类缺口与 ⑧ 的 refunds / statement 本期不做；积分（⑦⑪⑫）下一期再定。本期剩余只有 ⑧ 的付款方式：等定下开 B 端透传后，由 near-pay 复用 storeMethods 内部口。
