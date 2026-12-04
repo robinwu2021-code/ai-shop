@@ -322,9 +322,7 @@ public final class IndustryChannelStockPreparation {
                 require(finished.size() == 1);
                 var leaf = finished.getFirst();
                 require(
-                        (ai.neargo.shop.trade.stock.IndustryStockOwnerPolicy.FOOD_LOCAL.equals(preparation.getInventoryOwner())
-                                ? component.skuNo().equals(leaf.sourceSkuNo())
-                                : leaf.sourceSkuNo()==null&&component.skuNo().equals(leaf.itemRef()))
+                        leaf.sourceSkuNo()==null&&component.skuNo().equals(leaf.itemRef())
                                 && component.unit().equals(leaf.unit())
                                 && component.physicalQuantity().compareTo(leaf.quantity()) == 0);
             }
@@ -376,8 +374,6 @@ public final class IndustryChannelStockPreparation {
 
     private InventoryDemandPlanPort inventory(OrdChannelPreparation preparation,Plan plan) {
         if(stockOwners!=null)return stockOwners.exact(preparation.getInventoryOwner(),plan,3);
-        if(ai.neargo.shop.trade.stock.IndustryStockOwnerPolicy.FOOD_LOCAL.equals(preparation.getInventoryOwner()))
-            throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         return inventory();
     }
     private InventoryDemandPlanPort inventory() {

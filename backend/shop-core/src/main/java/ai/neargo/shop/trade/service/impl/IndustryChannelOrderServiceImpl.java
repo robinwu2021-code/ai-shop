@@ -542,8 +542,6 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
         var preparation=store.query(()->store.preparation(store.required(ref,false),false));
         if(preparation==null)throw BizException.of(ErrorCode.CONFLICT);
         if(stockOwners!=null)return stockOwners.exact(preparation.getInventoryOwner(),plan,3);
-        if(ai.neargo.shop.trade.stock.IndustryStockOwnerPolicy.FOOD_LOCAL.equals(preparation.getInventoryOwner()))
-            throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         return inventory();
     }
     private InventoryDemandPlanPort inventory() {

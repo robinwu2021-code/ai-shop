@@ -288,7 +288,6 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
     private InventoryDemandPlanPort exactProvider(Facts facts,InventoryDemandPlanPort.Plan plan) {
         if(stockOwners!=null)return stockOwners.exact(facts.source().getInventoryOwner(),plan,
                 Set.of("POSTPAY","CHANNEL").contains(facts.source().getOrderMode())?3:2);
-        if(ai.neargo.shop.trade.stock.IndustryStockOwnerPolicy.FOOD_LOCAL.equals(facts.source().getInventoryOwner()))throw unsupported();
         return exactProvider();
     }
     private InventoryDemandPlanPort exactProvider() {
@@ -946,8 +945,6 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 || !ref.source().sourceType().equals(source.getSourceType())
                 || !ref.source().sourceNo().equals(source.getSourceNo())
                 || ref.source().sourceVersion() != source.getSourceVersion()) throw forbidden();
-        if(ai.neargo.shop.trade.stock.IndustryStockOwnerPolicy.FOOD_LOCAL.equals(source.getInventoryOwner())
-                &&(source.getDemandPlanHash()==null||source.getDemandPlanSnapshot()==null))throw unsupported();
         var order =
                 orders.selectOne(
                         Wrappers.<OrdOrder>lambdaQuery()

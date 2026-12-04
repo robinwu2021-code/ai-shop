@@ -62,18 +62,18 @@ class FulfillmentStockIssueConsumerTest {
         return new InventoryReservationPort.Snapshot(scope,"RES",state,3,paid,
                 List.of(new InventoryReservationPort.ReservedLine("SKU",quantity,"SUB-1")));
     }
-    @Test void completedLocalExactOrderIsVerifiedWithoutLegacyStockCallsOrAnotherIssue() {
+    @Test void completedExactPlanOrderIsVerifiedWithoutLegacyStockCallsOrAnotherIssue() {
         setup(3,false);var json=new ObjectMapper();String hash="0".repeat(64);
         var leaf=new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Leaf("L","MATERIAL",new java.math.BigDecimal("2"),"EA",hash,null,"SKU");
         var branch=new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Branch("C","SUB-1","S","FINISHED_SKU",new java.math.BigDecimal("2"),"EA",List.of(leaf));
         var draft=new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan(scope,"PLAN","",List.of(branch));
         var plan=new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan(scope,"PLAN",ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts.hash(draft),draft.branches());
-        var source=new OrdIndustryOrderSource();source.setInventoryOwner("FOOD_LOCAL");source.setOrderMode("POSTPAY");source.setStatus("ACCEPTED");
+        var source=new OrdIndustryOrderSource();source.setInventoryOwner("LEGACY_INVENTORY");source.setOrderMode("POSTPAY");source.setStatus("ACCEPTED");
         source.setDemandPlanNo(plan.planNo());source.setDemandPlanHash(plan.planHash());source.setDemandPlanSnapshot(json.writeValueAsString(plan));
         when(sources.selectOne(any())).thenReturn(source);
         var router=mock(ai.neargo.shop.trade.stock.IndustryStockOwnerRouter.class);
         var local=mock(ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.class);
-        when(router.exact("FOOD_LOCAL",plan,3)).thenReturn(local);
+        when(router.exact("LEGACY_INVENTORY",plan,3)).thenReturn(local);
         var progress=new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Progress("L","C","SUB-1","FINISHED_SKU","MATERIAL",
                 new java.math.BigDecimal("2"),new java.math.BigDecimal("2"),java.math.BigDecimal.ZERO,"EA",hash,"DOC","MOV",null,null,"UNKNOWN");
         when(local.query(scope)).thenReturn(new ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Receipt(scope,"PLAN",plan.planHash(),"ACCEPTED_UNPAID",3,null,List.of(progress)));

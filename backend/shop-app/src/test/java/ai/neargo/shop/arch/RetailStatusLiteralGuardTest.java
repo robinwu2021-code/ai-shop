@@ -35,7 +35,7 @@ class RetailStatusLiteralGuardTest {
             "/printing/", "/paybridge/", "/promotion/", "/payclient/", "/trade/order/points/",
             "PointsRefundResourceServiceImpl", "OrderPointsRefundBindingMapper", "LegacyCoupon", "/spi/entitlement/",
             "/shop/merchant/", "/merchantbridge/", "BizEntityController", "DiningProductionConsumer",
-            "ProductionConsumptionServiceImpl", "FoodLocalStockPortImpl", "/src/test/");
+            "ProductionConsumptionServiceImpl", "/src/test/");
 
     /** 取值 → 允许写字面量的定义处（文件名）。 */
     private static final Map<String, Set<String>> OWNERS = Map.ofEntries(

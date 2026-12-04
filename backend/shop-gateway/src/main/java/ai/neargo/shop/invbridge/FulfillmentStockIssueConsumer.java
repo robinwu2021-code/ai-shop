@@ -66,7 +66,7 @@ public class FulfillmentStockIssueConsumer implements OutboxConsumer {
                 Wrappers.<OrdIndustryOrderSource>lambdaQuery().eq(OrdIndustryOrderSource::getTenantNo,sub.getTenantNo())
                         .eq(OrdIndustryOrderSource::getEntityNo,sub.getEntityNo()).eq(OrdIndustryOrderSource::getStoreNo,sub.getStoreNo())
                         .eq(OrdIndustryOrderSource::getOrderNo,orderNo).eq(OrdIndustryOrderSource::getSubOrderNo,subNo)));
-        if(exactSource!=null&&("FOOD_LOCAL".equals(exactSource.getInventoryOwner())||exactSource.getDemandPlanSnapshot()!=null)) {
+        if(exactSource!=null&&exactSource.getDemandPlanSnapshot()!=null) {
             acknowledgeExact(exactSource,sub);return;
         }
         if(!Integer.valueOf(3).equals(sub.getInventoryLifecycleVersion())) {
