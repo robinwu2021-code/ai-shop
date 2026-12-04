@@ -2,27 +2,24 @@ package ai.neargo.shop.invoice.service;
 
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.AccountView;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ActivateCommand;
-import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ApplicationDetail;
-import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ApplicationView;
-import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ChannelCredentials;
-import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ReviewCommand;
-import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ReviseCommand;
+import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.CreateAccountCommand;
+import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.CredentialsCommand;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.RouteView;
-import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.SubmitCommand;
 import ai.neargo.shop.invoice.entity.IvcRegimeProfile;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import java.util.List;
 import java.util.Optional;
 
 public interface InvoiceChannelService {
-    ApplicationView submit(Scope scope, SubmitCommand command, String idempotencyKey);
-    ApplicationView revise(Scope scope, String applicationNo, ReviseCommand command);
-    ApplicationView review(Scope scope, String applicationNo, ReviewCommand command);
-    AccountView verifyAndBind(Scope scope, String applicationNo, int expectedRevision);
-    AccountView verifyAndBind(Scope scope, String applicationNo, int expectedRevision, ChannelCredentials credentials);
+    /** 直接开通第一步：建 {@code PENDING} 账户；同一主体、税制、厂商、环境再调一次回原账户。 */
+    AccountView createAccount(Scope scope, CreateAccountCommand command);
+
+    /** 直接开通第二步：向厂商核验凭据，通过后启用并设为当前账户。 */
+    RouteView submitCredentials(Scope scope, String accountNo, CredentialsCommand command);
+
+    /** 在已启用的账户之间切换当前账户（运营代办）。 */
     RouteView activate(Scope scope, ActivateCommand command);
-    ApplicationDetail application(Scope scope, String applicationNo);
-    List<ApplicationView> applications(Scope scope);
+
     List<AccountView> accounts(Scope scope);
     List<RouteView> routes(Scope scope);
 
