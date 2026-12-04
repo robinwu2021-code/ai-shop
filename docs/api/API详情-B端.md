@@ -18547,6 +18547,12 @@ Preview and execution state of a stock alignment batch.
 | `sourceLocationId` | `string` | 否 | 发货源：设了之后这家店下单扣的是源仓的库存。**不允许接力** |
 | `isDefault` | `number` | 否 | 默认库位。一个主体**恰好一个** —— 它是「没指定库位时进哪儿」的答案 |
 | `status` | `string` | 否 | 状态 |
+| `ownerId` | `string` | 否 | 所属主体（商家号） |
+| `regionRef` | `string` | 否 | 所属区域引用 |
+| `disabledAt` | `string,null` | 否 | 停用时间；空 = 在用 |
+| `holderRef` | `string,null` | 否 | 持有方引用（如在途库位挂的单据） |
+| `createdAt` | `string` | 否 | 创建时间 |
+| `updatedAt` | `string` | 否 | 最后更新时间 |
 
 ### StockMonthly
 
