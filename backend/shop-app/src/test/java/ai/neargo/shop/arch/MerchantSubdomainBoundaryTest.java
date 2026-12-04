@@ -32,8 +32,7 @@ class MerchantSubdomainBoundaryTest {
             "/merchant/plan/", List.of("EntityPlanMapper", "PlanDefMapper"),
             "/merchant/funds/", List.of("AdmissionPolicyMapper", "DebtMapper", "DebtTxnMapper", "DepositMapper",
                     "DepositTxnMapper"),
-            "/merchant/paymerchant/", List.of("MchPaymentMapper", "PayoutAccountMapper"),
-            "/merchant/booking/", List.of("BookingMappers"));
+            "/merchant/paymerchant/", List.of("MchPaymentMapper", "PayoutAccountMapper"));
 
     /**
      * 有意的例外：开发库造数直接写字典表；人员服务与人员事实端口在同一个事务里写人员与他的资源、

@@ -2,7 +2,7 @@ package ai.neargo.shop.beauty.booking.policy;
 
 import ai.neargo.shop.beauty.booking.policy.ResourceDemandNormalizer.Demand;
 import ai.neargo.shop.beauty.booking.policy.ResourceDemandNormalizer.Interval;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import java.util.List;
 
 /** 冻结计划的解码：严格校验交给平台的 {@link ResourcePlanContract}，这里只换成引擎内部类型。 */

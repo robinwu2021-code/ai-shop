@@ -16,7 +16,6 @@ backend/shop-core/src/main/java/ai/neargo/shop/trade/policy/PricingFundingSource
 backend/shop-core/src/main/java/ai/neargo/shop/trade/policy/PricingManualPlanCompiler.java 3  # 搬插件 · 交易域对齐 T0 定钩子，餐饮实现
 backend/shop-core/src/main/java/ai/neargo/shop/trade/policy/PricingPublicationPolicy.java 2  # 通用化 · 交易域对齐 T0（行业码集合由插件登记）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/policy/ServiceExecutionSchemaVerifier.java 1  # 搬插件 · 美业服务执行 TDD
-backend/shop-core/src/main/java/ai/neargo/shop/trade/port/AppointmentPostpaidOrderStore.java 3  # 搬插件 · r5-c6-tdd（经 T1 服务后付）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/port/IndustryOrderPortImpl.java 2  # 通用化 · 交易域对齐 T1/T6（堂食 = 到店单 + 子订单）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/port/IndustryReportFactsPortAdapter.java 2  # 通用化 · 餐饮（sourceSystem 与开关改参数）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/service/IndustryOrderService.java 1  # 通用化 · 交易域对齐 T1/T6

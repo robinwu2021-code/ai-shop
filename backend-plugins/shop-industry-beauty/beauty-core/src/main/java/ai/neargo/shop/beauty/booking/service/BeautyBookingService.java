@@ -356,6 +356,24 @@ public class BeautyBookingService implements BeautyBooking {
     }
 
     @Override
+    public List<Skill> skills(Scope scope, Set<String> personnelNos, Instant at) {
+        requireScope(scope);
+        if (personnelNos == null || personnelNos.isEmpty() || personnelNos.size() > 200 || at == null) {
+            throw new IllegalArgumentException("1..200 personnel and a time required");
+        }
+        return read(() -> {
+            var rows = tables.skills().selectEffective(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                    personnelNos, utc(at));
+            if (rows.size() > 2000) {
+                throw unavailable();
+            }
+            return rows.stream().map(row -> new Skill(row.getPersonnelNo(), row.getStoreNo(), row.getGoodsNo(),
+                    row.getSkuNo(), row.getValidFrom().toInstant(ZoneOffset.UTC),
+                    row.getValidTo() == null ? null : row.getValidTo().toInstant(ZoneOffset.UTC))).toList();
+        });
+    }
+
+    @Override
     public List<Window> windows(Scope scope, Set<String> resourceNos, Instant from, Instant to) {
         requireScope(scope);
         requireResources(resourceNos, 50);

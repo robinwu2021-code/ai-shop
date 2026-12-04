@@ -24,9 +24,7 @@ import ai.neargo.shop.merchant.dto.AssignPersonnelReq;
 import ai.neargo.shop.merchant.dto.CreatePersonnelReq;
 import ai.neargo.shop.merchant.dto.LinkPersonnelAccountReq;
 import ai.neargo.shop.merchant.dto.PersonnelVO;
-import ai.neargo.shop.merchant.dto.SaveScheduleRuleReq;
 import ai.neargo.shop.merchant.service.PersonnelService;
-import ai.neargo.shop.merchant.service.ScheduleService;
 import ai.neargo.shop.spi.product.ExecutionStockRetentionContract;
 import ai.neargo.shop.spi.product.ExecutionStockRetentionPort;
 import ai.neargo.shop.spi.product.InventoryExecutionStockRetentionContract;
@@ -78,7 +76,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 })
 class NativeInventoryExecutionStockRetentionIT extends ManualSourceHostFixture {
     @Autowired PersonnelService personnel;
-    @Autowired ScheduleService schedules;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier(ai.neargo.shop.common.config.ModuleDataSources.INDUSTRY_DATA_SOURCE)
+    javax.sql.DataSource industryDataSource;
     @Autowired ServiceExecutionService executionOwner;
     @Autowired ServiceExecutionSchemaVerifier executionSchema;
     @Autowired InventoryExecutionStockRetentionPort retention;
@@ -1174,21 +1173,16 @@ class NativeInventoryExecutionStockRetentionIT extends ManualSourceHostFixture {
         createEmployeeAccount();
         var person = asMerchant(() -> personnel.createPersonnel(entity, store, actor,
                 new CreatePersonnelReq("execution technician", null, new AssignPersonnelReq(0L, null, store,
-                        start.minusDays(2), start.plusDays(40), true, null, 0, List.of("TECHNICIAN"),
-                        List.of(new AssignPersonnelReq.Skill(goods, sku, null)))), "person-" + sku));
+                        start.minusDays(2), start.plusDays(40), true, null, 0, List.of("TECHNICIAN"))), "person-" + sku));
         asMerchant(() -> personnel.linkPersonnelAccount(entity, store, actor, person.personnelNo(),
                 new LinkPersonnelAccountReq(person.revision(), employeeAccount), "link-" + sku));
-        long resourceRevision = jdbc.queryForObject("SELECT version FROM mch_resource WHERE resource_no=?",
-                Long.class, person.resourceNo());
-        asMerchant(() -> schedules.saveScheduleRule(entity, store, actor, new SaveScheduleRuleReq(null,
-                person.resourceNo(), resourceRevision, "UTC", 127, 0, 1440, 0, start.toLocalDate().minusDays(1),
-                start.toLocalDate().plusDays(30), "ACTIVE", "execution fixture real schedule"), "schedule-" + sku));
+        String resourceNo = NativeBeautyStaff.seed(industryDataSource, entity, store, person.personnelNo(), goods, sku);
         var registration = guestParty ? guest("execution") : null;
         String guestNo = registration == null ? null : registration.guestNo();
         String customerRef = guestParty ? null : realConsumerReference();
         String requirement = jdbc.queryForObject("SELECT requirement_no FROM prd_fulfillment_requirement WHERE entity_no=?",
                 String.class, entity);
-        var assignments = List.of(dto("AppointmentAssignmentReq", 0, requirement, person.resourceNo(),
+        var assignments = List.of(dto("AppointmentAssignmentReq", 0, requirement, resourceNo,
             person.personnelNo()));
         var items = List.of(dto("AppointmentItemReq", sku, quantity));
         Object preview = asMerchant(() -> call(bean("AppointmentService"), "previewAppointment", entity, store, actor,
@@ -1204,8 +1198,7 @@ class NativeInventoryExecutionStockRetentionIT extends ManualSourceHostFixture {
         Object arrived = asMerchant(() -> call(bean("ReceptionService"), "checkIn", entity, store, actor,
                 dto("CheckInReq", appointmentNo, identity, value(appointment, "revision")), "arrival-" + sku));
         assertThat(value(arrived, "status")).isEqualTo("ARRIVED");
-        long appointmentRevision = jdbc.queryForObject("SELECT version FROM ord_appointment WHERE appointment_no=?",
-                Long.class, appointmentNo);
+        long appointmentRevision = NativeBeautyStaff.appointmentVersion(industryDataSource, appointmentNo);
         Object opened = asMerchant(() -> call(bean("WorkOrderService"), "openWorkOrder", entity, store, actor,
                 dto("OpenWorkOrderReq", customerRef, store, items, appointmentNo, guestNo, appointmentRevision,
                         assignments, start), "open-" + sku));

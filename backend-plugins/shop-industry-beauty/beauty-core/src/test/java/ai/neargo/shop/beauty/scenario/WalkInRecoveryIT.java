@@ -27,7 +27,7 @@ import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.beauty.service.impl.ReceptionRecovery;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;

@@ -33,7 +33,7 @@ import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.spi.product.StoreSalesCatalogPort;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -122,9 +122,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                 })
                 .withBean(PersonnelFactsPort.class, () -> q -> {
                     outside(); return List.of("P1", "P2").stream().map(p -> new PersonnelFactsPort.PersonnelFact(p,
-                            "A" + p, "S", p, "L", true, Instant.EPOCH, null, List.of("TECH"),
-                            List.of(new PersonnelFactsPort.Qualification("Q" + p, "S", "G", "SKU", "L",
-                                    Instant.EPOCH, null)))).toList();
+                            "A" + p, "S", p, "L", true, Instant.EPOCH, null, List.of("TECH"))).toList();
                 });
     }
     private void outside() { assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse(); }

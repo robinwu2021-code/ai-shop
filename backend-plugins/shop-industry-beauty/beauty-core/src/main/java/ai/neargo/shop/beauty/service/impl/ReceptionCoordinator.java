@@ -26,7 +26,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.LocalDateTime;

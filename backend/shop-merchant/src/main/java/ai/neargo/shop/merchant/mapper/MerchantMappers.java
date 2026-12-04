@@ -7,38 +7,21 @@ import ai.neargo.shop.merchant.dto.EmploymentFactRow;
 import ai.neargo.shop.merchant.dto.OperatorAccessRow;
 import ai.neargo.shop.merchant.dto.OwnerStoreFactRow;
 import ai.neargo.shop.merchant.dto.OperatorPersonnelFactRow;
-import ai.neargo.shop.merchant.dto.ResourceCommandFactRow;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import ai.neargo.shop.merchant.dto.PersonnelAssignmentFactRow;
 import ai.neargo.shop.merchant.dto.PersonnelPositionFactRow;
-import ai.neargo.shop.merchant.dto.PersonnelQualificationFactRow;
 import ai.neargo.shop.merchant.dto.ResourceFactRow;
 import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
-import ai.neargo.shop.merchant.dto.ResourceBookingAllocationRow;
-import ai.neargo.shop.merchant.dto.ResourceBookingCounterRow;
 import ai.neargo.shop.merchant.dto.ScheduleRuleFactRow;
 import ai.neargo.shop.merchant.entity.MchAccount;
-import ai.neargo.shop.merchant.booking.entity.MchBookingOwner;
-import ai.neargo.shop.merchant.booking.entity.MchResourceOccupation;
-import ai.neargo.shop.merchant.booking.entity.MchResourceOccupationUnit;
-import ai.neargo.shop.merchant.booking.entity.MchResourceOccupationSegment;
-import ai.neargo.shop.merchant.booking.entity.MchResourceOccupationBucket;
-import ai.neargo.shop.merchant.booking.entity.MchResourceCommand;
-import ai.neargo.shop.merchant.booking.entity.MchResourceBucket;
-import ai.neargo.shop.merchant.booking.entity.MchBookingHold;
-import ai.neargo.shop.merchant.booking.entity.MchBookingHoldUnit;
 import ai.neargo.shop.merchant.entity.MchDeviceBinding;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPaymentMerchant;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPayoutAccount;
 import ai.neargo.shop.merchant.entity.MchPersonnel;
 import ai.neargo.shop.merchant.entity.MchPersonnelPosition;
-import ai.neargo.shop.merchant.booking.entity.MchPersonnelSkill;
 import ai.neargo.shop.merchant.entity.MchPersonnelStore;
 import ai.neargo.shop.merchant.entity.MchQualification;
-import ai.neargo.shop.merchant.booking.entity.MchResource;
-import ai.neargo.shop.merchant.booking.entity.MchScheduleChangeLog;
-import ai.neargo.shop.merchant.booking.entity.MchScheduleRule;
 import ai.neargo.shop.merchant.entity.MchStore;
 import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -329,34 +312,7 @@ LIMIT 2
                 @Param("accountNo") String accountNo,
                 @Param("at") LocalDateTime at);
 
-        /** Conservatively block maintenance until every unresolved command in the subject has recovered. */
-        @Select("SELECT COUNT(*) FROM mch_resource_command WHERE tenant_no='MAIN' AND entity_no=#{entity} "
-                + "AND status='ACCEPTED' AND deleted=0")
-        long countPendingMaintenance(@Param("entity") String entity);
-
-        /** Counter evidence and actual unreleased units both block; broken orphan evidence also fails closed. */
-        @Select("""
-                SELECT (SELECT COUNT(*) FROM mch_resource_bucket b WHERE b.tenant_no='MAIN'
-                    AND b.entity_no=#{entity} AND b.resource_no=#{resource}
-                    AND (b.held_qty>0 OR b.confirmed_qty>0 OR EXISTS
-                    (SELECT 1 FROM mch_booking_hold_unit u WHERE u.tenant_no=b.tenant_no
-                     AND u.entity_no=b.entity_no AND u.bucket_no=b.bucket_no AND u.released_at IS NULL AND u.consumed_at IS NULL)))
-                + (SELECT COUNT(*) FROM mch_booking_hold_unit u LEFT JOIN mch_resource_bucket b
-                    ON b.tenant_no=u.tenant_no AND b.entity_no=u.entity_no AND b.bucket_no=u.bucket_no
-                    WHERE u.tenant_no='MAIN' AND u.entity_no=#{entity} AND u.released_at IS NULL AND b.id IS NULL)
-                """)
-        long countResourceWork(@Param("entity") String entity, @Param("resource") String resource);
-
-        /** Resolve database-canonical personnel before sorting roots; do not emulate collation in Java. */
-        @Select("""
-                SELECT * FROM mch_personnel WHERE tenant_no=#{scope.tenantNo} AND entity_no=#{scope.entityNo}
-                  AND personnel_no=#{personnelNo} AND deleted=0
-                """)
-        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
-        MchPersonnel selectScopedPersonnel(@Param("scope") ResourceCommandScopeRow scope,
-                @Param("personnelNo") String personnelNo);
-
-        /** Qualification/employment writers must take this root before any resource root. */
+        /** 人员维护先锁人员行。 */
         @Select("""
                 SELECT * FROM mch_personnel WHERE tenant_no=#{scope.tenantNo} AND entity_no=#{scope.entityNo}
                   AND personnel_no=#{personnelNo} AND deleted=0 FOR UPDATE

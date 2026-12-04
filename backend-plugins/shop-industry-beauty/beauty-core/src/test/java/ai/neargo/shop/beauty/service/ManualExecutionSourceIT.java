@@ -24,7 +24,6 @@ import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
 import ai.neargo.shop.beauty.policy.ServiceExecutionSchemaVerifier;
 import ai.neargo.shop.beauty.scenario.BeautyIndustryDatabaseIT;
-import ai.neargo.shop.beauty.service.ServiceTaskExecutionService.PostpaidStart;
 import ai.neargo.shop.beauty.service.impl.AppointmentMatching;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.CurrentHold;
@@ -42,9 +41,8 @@ import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.beauty.scenario.BeautyModuleHandles;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
-import ai.neargo.shop.spi.trade.AppointmentPostpaidAdmissionPort;
 import ai.neargo.shop.spi.trade.CheckoutPort;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CustomerParty;
@@ -396,72 +394,6 @@ public class ManualExecutionSourceIT {
             assertThatThrownBy(() -> human("OWNER", "MCH", () -> h.service().freeze(start("OWNER"))))
                     .isInstanceOf(BizException.class);
             assertThat(count("bty_service_execution_fence")).isZero();
-        });
-    }
-
-    @Test
-    void postpaidAdmissionRequiresAssignedSelfAndRetainsOriginalBeforeTradeIo() throws Exception {
-        try (var connection = source.getConnection()) {
-            ScriptUtils.executeSqlScript(connection, new FileSystemResource(
-                    "../../../deploy/ume/beauty-industry-cutover/05-enable-service-postpay.sql"));
-        }
-        sql.update("DELETE FROM bty_trade_binding WHERE task_no='TASK'");
-        sql.update("UPDATE bty_service_task SET binding_revision=0 WHERE task_no='TASK'");
-        sql.update("UPDATE bty_appointment SET work_order_no='WO' WHERE appointment_no='APPOINTMENT'");
-        var request = new PostpaidStart(SCOPE, "WO", "TASK", 0, 1, "post-paid");
-        var owner = mock(AppointmentPostpaidAdmissionPort.class);
-        var calls = new AtomicInteger();
-        var reply = new AppointmentPostpaidAdmissionPort.Original(
-                "POST_ORDER", "POST_SUB", "ITEM", 42, "POST_UNIT", "POST_BIND", 1, 10000, "TWD");
-        when(owner.admit(any())).thenAnswer(call -> {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_service_submission WHERE action='POST_START'",
-                    Integer.class)).isOne();
-            var admission = call.<AppointmentPostpaidAdmissionPort.Request>getArgument(0);
-            assertThat(admission.taskNo()).isEqualTo("TASK");
-            assertThat(admission.workOrderNo()).isEqualTo("WO");
-            if (calls.incrementAndGet() == 1) throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-            return reply;
-        });
-        runner().withBean(AppointmentPostpaidAdmissionPort.class, () -> owner).run(c -> {
-            var h = harness(c);
-            h.service().setPostpaidAdmissionProvider(c.getBeanProvider(AppointmentPostpaidAdmissionPort.class));
-            assertThatThrownBy(() -> human("OWNER", "MCH", () -> h.service().preparePostpaidStart(request)))
-                    .isInstanceOf(BizException.class);
-            verifyNoInteractions(owner);
-            assertThatThrownBy(() -> human("100", "MCH", () -> h.service().preparePostpaidStart(request)))
-                    .isInstanceOf(BizException.class);
-            assertThat(sql.queryForObject("SELECT status FROM bty_service_submission WHERE action='POST_START'",
-                    String.class)).isEqualTo("RECEIVED");
-            var first = human("100", "MCH", () -> h.service().preparePostpaidStart(request));
-            assertThat(first.admission()).isEqualTo(reply);
-            assertThat(sql.queryForObject("SELECT status FROM bty_service_submission WHERE action='POST_START'",
-                    String.class)).isEqualTo("BOUND");
-            assertThat(sql.queryForObject("""
-                    SELECT source_no FROM bty_trade_binding WHERE binding_no='POST_BIND' AND admission_kind='SERVICE_POSTPAY'
-                    """, String.class)).isEqualTo("POST_SUB");
-            assertThat(sql.queryForObject("""
-                    SELECT COUNT(*) FROM bty_source_allocation_guard
-                    WHERE source_no='POST_SUB' AND source_qty=1 AND allocated_qty=1 AND admission_kind='SERVICE_POSTPAY'
-                    """, Integer.class)).isOne();
-            assertThat(sql.queryForObject("SELECT binding_revision FROM bty_service_task WHERE task_no='TASK'",
-                    Long.class)).isEqualTo(1L);
-            assertThat(human("100", "MCH", () -> h.service().preparePostpaidStart(request))).isEqualTo(first);
-            assertThat(calls).hasValue(2);
-            var changed = new PostpaidStart(SCOPE, "WO", "TASK", 0, 1, "other-key");
-            assertThatThrownBy(() -> human("100", "MCH", () -> h.service().preparePostpaidStart(changed)))
-                    .isInstanceOf(BizException.class);
-            // B4：后付开始改走 T1 开单与本地资源开始
-            assertThatThrownBy(() -> human("100", "MCH", () -> h.service().acceptPostpaidResourceStart(request)))
-                    .isInstanceOfSatisfying(BizException.class, failure -> assertThat(failure.errorCode())
-                            .isEqualTo(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE));
-            assertThat(sql.queryForObject("SELECT status FROM bty_service_task WHERE task_no='TASK'", String.class))
-                    .isEqualTo("PENDING");
-            assertThat(calls).hasValue(2);
-            removeSelfPermission();
-            assertThatThrownBy(() -> human("100", "MCH", () -> h.service().preparePostpaidStart(request)))
-                    .isInstanceOf(BizException.class);
-            assertThat(calls).hasValue(2);
         });
     }
 

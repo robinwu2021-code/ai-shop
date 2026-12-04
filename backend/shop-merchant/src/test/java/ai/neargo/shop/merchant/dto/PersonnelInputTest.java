@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 class PersonnelInputTest {
     private AssignPersonnelReq request(List<String> positions) {
         return new AssignPersonnelReq(0L, null, "S", OffsetDateTime.parse("2026-01-01T08:00:00+08:00"),
-                null, true, null, 0, positions, List.of());
+                null, true, null, 0, positions);
     }
     @Test
     void malformedPositionIsBusinessErrorRatherThanNullPointer() {
@@ -34,6 +34,6 @@ class PersonnelInputTest {
     void boundsVersionsAndDoesNotAcceptAnInitialAssignmentAsAnUpdate() {
         assertThatThrownBy(() -> new LinkPersonnelAccountReq(Long.MAX_VALUE, null)).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> new ChangePersonnelStatusReq(1L, "ACTIVE", " ")).isInstanceOf(BizException.class);
-        assertThatThrownBy(() -> new PersonnelQuery(1, 101, null, null, null, null)).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> new PersonnelQuery(1, 101, null, null, null)).isInstanceOf(BizException.class);
     }
 }

@@ -17,8 +17,6 @@ import ai.neargo.shop.beauty.service.impl.ServiceTaskExecutionServiceImpl;
 import ai.neargo.shop.beauty.service.ServiceTaskExecutionService;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
 import ai.neargo.shop.spi.trade.ServiceExecutionPort;
-import ai.neargo.shop.spi.trade.AppointmentPostpaidAdmissionPort;
-import ai.neargo.shop.spi.resource.ResourceBookingPort;
 import javax.sql.DataSource;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
@@ -93,8 +91,6 @@ public class BeautySourceConfiguration {
             BeautyMappers.ServiceSubmissionMapper submissions,
             BeautyMappers.GuestClaimReceiptMapper claims,
             ObjectProvider<ServiceExecutionPort> owner,
-            ObjectProvider<AppointmentPostpaidAdmissionPort> postpaidAdmissions,
-            ObjectProvider<ResourceBookingPort> postpaidResources,
             ObjectProvider<ServiceTaskStockPreparationCoordinator> stock,
             @Qualifier("beautyReceptionClock") Clock clock) {
         var service =
@@ -114,8 +110,6 @@ public class BeautySourceConfiguration {
                         owner,
                         clock);
         service.setStockObservationProvider(stock);
-        service.setPostpaidAdmissionProvider(postpaidAdmissions);
-        service.setPostpaidResources(postpaidResources);
         return service;
     }
 

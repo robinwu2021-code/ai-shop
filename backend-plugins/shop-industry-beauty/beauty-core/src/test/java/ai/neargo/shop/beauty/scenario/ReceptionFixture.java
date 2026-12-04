@@ -146,9 +146,7 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                 })
                 .withBean(PersonnelFactsPort.class, () -> q -> {
                     outside(); return List.of("P1", "P2").stream().map(p -> new PersonnelFactsPort.PersonnelFact(p,
-                            "A" + p, "S", p, "L", true, Instant.EPOCH, null, List.of("TECH"),
-                            List.of(new PersonnelFactsPort.Qualification("Q" + p, "S", "G", "SKU", "L",
-                                    Instant.EPOCH, null)))).toList();
+                            "A" + p, "S", p, "L", true, Instant.EPOCH, null, List.of("TECH"))).toList();
                 }).withInitializer(application -> application.getBeanFactory().addBeanPostProcessor(
                         new BeanPostProcessor() {
                             // 业务步骤里注入失败（原来挂在操作日志上，日志退役后挂到同一步的业务写入上，TDD §2.6 第 12 项）

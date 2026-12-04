@@ -1,11 +1,8 @@
 package ai.neargo.shop.merchant.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.merchant.booking.policy.ResourceOccupationGuard;
 
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.merchant.booking.impl.RsvResourceCreateStore;
-import ai.neargo.shop.merchant.booking.mapper.BookingReadTables;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -26,13 +23,10 @@ import ai.neargo.shop.merchant.dto.ResourceCommandScopeRow;
 import ai.neargo.shop.merchant.entity.MchPersonnel;
 import ai.neargo.shop.merchant.entity.MchAccount;
 import ai.neargo.shop.merchant.entity.MchPersonnelPosition;
-import ai.neargo.shop.merchant.booking.entity.MchPersonnelSkill;
 import ai.neargo.shop.merchant.entity.MchPersonnelStore;
-import ai.neargo.shop.merchant.booking.entity.MchResource;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
 import ai.neargo.shop.merchant.service.MerchantStaffService;
 import ai.neargo.shop.merchant.service.PersonnelService;
-import ai.neargo.shop.spi.product.GoodsQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.LocalDateTime;
@@ -44,7 +38,6 @@ import java.util.Map;
 import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -55,51 +48,41 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-/** Shared maintenance takes the same personnel/resource roots as admission; it never performs automatic handover. */
+/**
+ * 人员、任职、岗位与账号关联。技能、STAFF 资源与占用归行业（美业在行业库），平台不读不写预约表
+ * （TDD-美业预约收口行业库 §2.7 G5）。
+ */
 @Service
 public class PersonnelServiceImpl implements PersonnelService {
-    private final ResourceOccupationGuard occupations;
     private final MerchantMappers.PersonnelMapper people;
     private final MerchantMappers.PersonnelStoreMapper assignments;
     private final MerchantMappers.PersonnelPositionMapper positions;
-    private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.PersonnelSkillMapper skills;
-    private final ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources;
     private final MerchantMappers.MchStoreMapper stores;
     private final MerchantMappers.MchAccountMapper accounts;
     private final StaffAuditLogger audit;
     private final MerchantStaffService staff;
-    private final GoodsQueryPort products;
     private final RequestIdempotencyPort idempotency;
     private final DataSource source;
     private final PlatformWritePrerequisites writePrerequisites;
     private final ObjectMapper json;
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private BookingReadTables bookingReadTables;
-    @Autowired(required = false)
-    private RsvResourceCreateStore reservationWrites;
 
-    public PersonnelServiceImpl(ResourceOccupationGuard occupations, MerchantMappers.PersonnelMapper people,
+    public PersonnelServiceImpl(MerchantMappers.PersonnelMapper people,
             MerchantMappers.PersonnelStoreMapper assignments, MerchantMappers.PersonnelPositionMapper positions,
-            ai.neargo.shop.merchant.booking.mapper.BookingMappers.PersonnelSkillMapper skills,
-            ai.neargo.shop.merchant.booking.mapper.BookingMappers.ResourceMapper resources, MerchantMappers.MchStoreMapper stores,
+            MerchantMappers.MchStoreMapper stores,
             MerchantMappers.MchAccountMapper accounts, StaffAuditLogger audit,
-            MerchantStaffService staff, GoodsQueryPort products, RequestIdempotencyPort idempotency,
+            MerchantStaffService staff, RequestIdempotencyPort idempotency,
             @Qualifier(ModuleDataSources.PLATFORM_DATA_SOURCE) DataSource source, ObjectMapper json,
             @Qualifier(ModuleDataSources.PLATFORM_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
-        this.occupations = occupations;
         this.people = people;
         this.assignments = assignments;
         this.positions = positions;
-        this.skills = skills;
-        this.resources = resources;
         this.stores = stores;
         this.accounts = accounts;
         this.audit = audit;
         this.staff = staff;
-        this.products = products;
         this.idempotency = idempotency;
         this.source = source;
         this.writePrerequisites = writePrerequisites.getIfAvailable(PlatformWritePrerequisites::new);
@@ -115,7 +98,7 @@ public class PersonnelServiceImpl implements PersonnelService {
     public PageData<PersonnelVO> listPersonnel(String entity, String store, String actor, PersonnelQuery query) {
         identity(entity, store, actor);
         if (query.storeNo() != null && !store.equals(query.storeNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
-        return DataScopeContext.executeWithoutScope(() -> reads.execute(status -> BookingReadTables.read(() -> {
+        return DataScopeContext.executeWithoutScope(() -> reads.execute(status -> {
             scope(entity, store);
             var filter = Wrappers.<MchPersonnel>lambdaQuery().eq(MchPersonnel::getTenantNo, "MAIN")
                     .eq(MchPersonnel::getEntityNo, entity).eq(query.status() != null,
@@ -124,26 +107,18 @@ public class PersonnelServiceImpl implements PersonnelService {
                     .exists("SELECT 1 FROM mch_personnel_store a WHERE a.tenant_no=mch_personnel.tenant_no "
                             + "AND a.entity_no=mch_personnel.entity_no AND a.personnel_no=mch_personnel.personnel_no "
                             + "AND a.deleted=0 AND a.store_no={0}", store)
-                    .exists(query.skill() != null,
-                            "SELECT 1 FROM mch_personnel_skill k WHERE k.tenant_no=mch_personnel.tenant_no "
-                            + "AND k.entity_no=mch_personnel.entity_no AND k.personnel_no=mch_personnel.personnel_no "
-                            + "AND k.deleted=0 AND k.store_no={0} AND k.goods_no={1} AND k.status='VERIFIED' "
-                            + "AND k.valid_from<={2} AND (k.valid_to IS NULL OR k.valid_to>{2})",
-                            store, query.skill(), now())
                     .orderByDesc(MchPersonnel::getId);
             var page = people.selectPage(new Page<>(query.page(), query.size()), filter);
-            return PageData.of(page.getRecords().stream().map(person -> view(person, store, bookingReadTables != null)).toList(),
+            return PageData.of(page.getRecords().stream().map(person -> view(person, store)).toList(),
                     page.getTotal(), query.page(), query.size());
-        })));
+        }));
     }
 
     @Override
     public PersonnelVO createPersonnel(String entity, String store, String actor, CreatePersonnelReq request,
             String key) {
         identity(entity, store, actor);
-        RuntimeException productFailure = productFailure(entity, store, request.assignment());
         return command(entity, store, actor, "CREATE", request, key, PersonnelVO.class, trusted -> {
-            if (productFailure != null) { throw productFailure; }
             var person = new MchPersonnel();
             person.setTenantNo("MAIN");
             person.setEntityNo(entity);
@@ -153,10 +128,9 @@ public class PersonnelServiceImpl implements PersonnelService {
             person.setStatus("ACTIVE");
             person.setVersion(1L);
             people.insert(person);
-            createStaffResource(person, actor);
             employment(person, store, actor, request.assignment());
             evidence(person, store, actor, "PERSONNEL_CREATED", key);
-            return view(person, store, false);
+            return view(person, store);
         });
     }
 
@@ -164,21 +138,11 @@ public class PersonnelServiceImpl implements PersonnelService {
     public PersonnelAssignmentVO assignPersonnel(String entity, String store, String actor, String personnelNo,
             AssignPersonnelReq request, String key) {
         identity(entity, store, actor);
-        RuntimeException productFailure = productFailure(entity, store, request);
         return command(entity, store, actor, "ASSIGN:" + personnelNo, request, key,
                 PersonnelAssignmentVO.class, trusted -> {
                     var person = lock(trusted, personnelNo, request.expectedRevision());
                     requireActive(person);
-                    if (productFailure != null) { throw productFailure; }
-                    var resource = reservationWrites == null ? fence(trusted, person) : lockReservationStaff(person);
-                    if (resource != null && countScheduleRules(entity, store, resource.getResourceNo()) > 0) {
-                        throw BizException.of(ErrorCode.CONFLICT);
-                    }
                     String assignment = employment(person, store, actor, request);
-                    if (resource == null) {
-                        reservationWrites.requireNoPendingCommands(entity);
-                        createStaffResource(person, actor);
-                    }
                     advance(person, actor, person.getStatus());
                     evidence(person, store, actor, "PERSONNEL_ASSIGNED", key);
                     return new PersonnelAssignmentVO(personnelNo, person.getVersion(), assignment);
@@ -193,7 +157,6 @@ public class PersonnelServiceImpl implements PersonnelService {
                 PersonnelAccountLinkVO.class, trusted -> {
                     var person = lock(trusted, personnelNo, request.expectedRevision());
                     requireActive(person);
-                    fence(trusted, person);
                     if (request.accountNo() != null) {
                         var account = lockAccount(entity, request.accountNo());
                         if (account == null || !request.accountNo().equals(account.getMchAccountNo())
@@ -231,7 +194,6 @@ public class PersonnelServiceImpl implements PersonnelService {
             if ("LEFT".equals(person.getStatus()) || person.getStatus().equals(request.status())) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
-            var resource = fence(trusted, person);
             // 账号关联在人员行上（Q4）
             boolean disable = !"ACTIVE".equals(request.status()) && person.getMchAccountNo() != null;
             if (disable) {
@@ -241,12 +203,6 @@ public class PersonnelServiceImpl implements PersonnelService {
                 if (!"DISABLED".equals(lockAccount(entity, account.getMchAccountNo()).getStatus())) {
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
-            }
-            resource.setStatus("ACTIVE".equals(request.status()) ? "ACTIVE" : "SUSPENDED");
-            if (reservationWrites == null) {
-                one(resources.updateById(resource));
-            } else {
-                one(reservationWrites.updateStaffStatus(resource, actor));
             }
             advance(person, actor, request.status());
             String reasonRef = statusReason(person, store, actor, request.reason());
@@ -281,21 +237,6 @@ public class PersonnelServiceImpl implements PersonnelService {
         if (old != null) {
             old.setStatus("INACTIVE");
             one(assignments.updateById(old));
-            var revoke = Wrappers.<MchPersonnelSkill>lambdaUpdate().eq(MchPersonnelSkill::getTenantNo, "MAIN")
-                    .eq(MchPersonnelSkill::getEntityNo, person.getEntityNo())
-                    .eq(MchPersonnelSkill::getPersonnelNo, person.getPersonnelNo())
-                    .eq(MchPersonnelSkill::getStoreNo, store)
-                    .eq(MchPersonnelSkill::getStatus, "VERIFIED")
-                    .eq(MchPersonnelSkill::getValidFrom, old.getValidFrom())
-                    .eq(old.getValidTo() != null, MchPersonnelSkill::getValidTo, old.getValidTo())
-                    .isNull(old.getValidTo() == null, MchPersonnelSkill::getValidTo)
-                    .set(MchPersonnelSkill::getStatus, "REVOKED").set(MchPersonnelSkill::getUpdatedAt, now())
-                    .set(MchPersonnelSkill::getUpdatedBy, actor).setSql("version=version+1");
-            if (reservationWrites == null) {
-                skills.update(revoke);
-            } else {
-                reservationWrites.revokeSkills(old, actor);
-            }
         }
         var assignment = new MchPersonnelStore();
         assignment.setTenantNo("MAIN");
@@ -320,44 +261,8 @@ public class PersonnelServiceImpl implements PersonnelService {
             position.setStatus("ACTIVE");
             positions.insert(position);
         }
-        for (var input : request.skills()) {
-            var skill = new MchPersonnelSkill();
-            skill.setTenantNo("MAIN");
-            skill.setEntityNo(person.getEntityNo());
-            skill.setSkillNo(BizKey.next("MPS"));
-            skill.setPersonnelNo(person.getPersonnelNo());
-            skill.setStoreNo(store);
-            skill.setGoodsNo(input.goodsNo());
-            skill.setSkuNo(input.skuNo());
-            skill.setLevelCode(input.levelCode());
-            skill.setValidFrom(local(request.validFrom()));
-            skill.setValidTo(local(request.validTo()));
-            skill.setStatus("VERIFIED");
-            skill.setVerifiedBy(actor);
-            if (reservationWrites == null) {
-                one(skills.insert(skill));
-            } else {
-                one(reservationWrites.insertSkill(skill));
-            }
-        }
         requireDirectoryBounds(person, store);
         return assignment.getAssignmentNo();
-    }
-
-    private RuntimeException productFailure(String entity, String store, AssignPersonnelReq request) {
-        try {
-            if (!store.equals(request.storeNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
-            var skus = request.skills().stream().map(AssignPersonnelReq.Skill::skuNo).toList();
-            if (skus.isEmpty()) { return null; }
-            var facts = products.snapshot(skus, Map.of(entity, store));
-            for (var input : request.skills()) {
-                var fact = facts.get(input.skuNo());
-                if (fact == null || !input.skuNo().equals(fact.skuNo()) || !input.goodsNo().equals(fact.goodsNo())
-                        || !entity.equals(fact.merchantNo()) || !store.equals(fact.storeNo())
-                        || !"SERVICE".equals(fact.categoryType())) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-            }
-            return null;
-        } catch (RuntimeException failure) { return failure; }
     }
 
     private <T> T command(String entity, String store, String actor, String operation, Object request,
@@ -390,59 +295,6 @@ public class PersonnelServiceImpl implements PersonnelService {
         if (person.getVersion() != expected) { throw BizException.of(ErrorCode.CONFLICT); }
         return person;
     }
-    private MchResource fence(ResourceCommandScopeRow scope, MchPersonnel person) {
-        if (reservationWrites != null) {
-            var reservationStaff = lockReservationStaff(person);
-            if (reservationStaff == null) { throw BizException.of(ErrorCode.CONFLICT); }
-            return reservationStaff;
-        }
-        var resource = resources.selectOne(Wrappers.<MchResource>lambdaQuery()
-                .eq(MchResource::getTenantNo, "MAIN").eq(MchResource::getEntityNo, person.getEntityNo())
-                .eq(MchResource::getPersonnelNo, person.getPersonnelNo()).last("FOR UPDATE"));
-        if (resource != null) { occupations.requireNoWork(scope, resource.getResourceNo()); }
-        if (resource == null || !"STAFF".equals(resource.getResourceType()) || resource.getCapacity() != 1
-                || resource.getStoreNo() != null || resource.getOpenOccupationNo() != null
-                || people.countPendingMaintenance(scope.entityNo()) > 0
-                || people.countResourceWork(scope.entityNo(), resource.getResourceNo()) > 0) {
-            throw BizException.of(ErrorCode.CONFLICT);
-        }
-        return resource;
-    }
-    private void createStaffResource(MchPersonnel person, String actor) {
-        var resource = new MchResource();
-        resource.setTenantNo("MAIN");
-        resource.setEntityNo(person.getEntityNo());
-        resource.setResourceNo(BizKey.next("MRS"));
-        resource.setResourceType("STAFF");
-        resource.setPersonnelNo(person.getPersonnelNo());
-        resource.setName(person.getName());
-        resource.setCapacity(1);
-        resource.setStatus("ACTIVE");
-        resource.setVersion(1L);
-        resource.setCreatedBy(actor);
-        resource.setUpdatedBy(actor);
-        one(reservationWrites == null ? resources.insert(resource) : reservationWrites.insert(resource));
-    }
-
-    private MchResource lockReservationStaff(MchPersonnel person) {
-        var resource = reservationWrites.lockStaff(person.getEntityNo(), person.getPersonnelNo());
-        if (resource != null) {
-            if (!"STAFF".equals(resource.getResourceType()) || resource.getCapacity() != 1
-                    || resource.getStoreNo() != null) {
-                throw BizException.of(ErrorCode.CONFLICT);
-            }
-            reservationWrites.requireNoWork(resource, false);
-        }
-        return resource;
-    }
-
-    private long countScheduleRules(String entity, String store, String resource) {
-        if (reservationWrites == null) {
-            return resources.countStoreScheduleRules(entity, store, resource);
-        }
-        return reservationWrites.countStoreScheduleRules(entity, store, resource);
-    }
-
     private void advance(MchPersonnel person, String actor, String status) {
         one(people.advanceMaintenance(person.getEntityNo(), person.getPersonnelNo(), person.getVersion(), status,
                 actor, now()));
@@ -466,31 +318,16 @@ public class PersonnelServiceImpl implements PersonnelService {
         detail.putAll(extra);
         audit.evidence(person.getEntityNo(), store, actor, action, json.writeValueAsString(detail));
     }
-    private PersonnelVO view(MchPersonnel person, String store, boolean allowMissingResource) {
+    private PersonnelVO view(MchPersonnel person, String store) {
         var rows = assignments.selectList(Wrappers.<MchPersonnelStore>lambdaQuery()
                 .eq(MchPersonnelStore::getTenantNo, "MAIN").eq(MchPersonnelStore::getEntityNo, person.getEntityNo())
                 .eq(MchPersonnelStore::getPersonnelNo, person.getPersonnelNo()).eq(MchPersonnelStore::getStoreNo, store)
                 .eq(MchPersonnelStore::getStatus, "ACTIVE")
                 .and(q -> q.isNull(MchPersonnelStore::getValidTo).or().gt(MchPersonnelStore::getValidTo, now()))
                 .orderByAsc(MchPersonnelStore::getValidFrom).last("LIMIT 201"));
-        boolean inReservationWrite = reservationWrites != null && !allowMissingResource;
-        var qualifications = inReservationWrite
-                ? reservationWrites.currentSkills(person.getEntityNo(), store, person.getPersonnelNo())
-                : skills.selectList(Wrappers.<MchPersonnelSkill>lambdaQuery()
-                .eq(MchPersonnelSkill::getTenantNo, "MAIN").eq(MchPersonnelSkill::getEntityNo, person.getEntityNo())
-                .eq(MchPersonnelSkill::getPersonnelNo, person.getPersonnelNo())
-                    .eq(MchPersonnelSkill::getStoreNo, store)
-                .eq(MchPersonnelSkill::getStatus, "VERIFIED")
-                .and(q -> q.isNull(MchPersonnelSkill::getValidTo).or().gt(MchPersonnelSkill::getValidTo, now()))
-                .orderByAsc(MchPersonnelSkill::getSkillNo).last("LIMIT 201"));
-        if (rows.size() > 200 || qualifications.size() > 200) { throw BizException.of(ErrorCode.CONFLICT); }
-        var resource = inReservationWrite ? reservationWrites.lockStaff(person.getEntityNo(), person.getPersonnelNo())
-                : resources.selectOne(Wrappers.<MchResource>lambdaQuery()
-                .eq(MchResource::getTenantNo, "MAIN").eq(MchResource::getEntityNo, person.getEntityNo())
-                .eq(MchResource::getPersonnelNo, person.getPersonnelNo()));
-        if (resource == null && !allowMissingResource) { throw BizException.of(ErrorCode.CONFLICT); }
+        if (rows.size() > 200) { throw BizException.of(ErrorCode.CONFLICT); }
         return new PersonnelVO(person.getPersonnelNo(), person.getName(), person.getAvatarRef(), person.getStatus(),
-                person.getVersion(), resource == null ? null : resource.getResourceNo(), rows.stream().map(assignment -> {
+                person.getVersion(), rows.stream().map(assignment -> {
                     var roles = positions.selectList(Wrappers.<MchPersonnelPosition>lambdaQuery()
                             .eq(MchPersonnelPosition::getTenantNo, "MAIN")
                             .eq(MchPersonnelPosition::getEntityNo, person.getEntityNo())
@@ -501,9 +338,7 @@ public class PersonnelServiceImpl implements PersonnelService {
                             offset(assignment.getValidFrom()), offset(assignment.getValidTo()),
                             assignment.getPublicVisible(), assignment.getLevelCode(), assignment.getSortOrder(),
                             assignment.getStatus(), roles.stream().map(MchPersonnelPosition::getPositionCode).toList());
-                }).toList(), qualifications.stream().map(skill -> new PersonnelVO.Qualification(skill.getSkillNo(),
-                        skill.getGoodsNo(), skill.getSkuNo(), skill.getLevelCode(), offset(skill.getValidFrom()),
-                        offset(skill.getValidTo()), skill.getStatus())).toList());
+                }).toList());
     }
     private MchAccount lockAccount(String entity, String accountNo) {
         var account = accounts.lockPersonnelAccount(entity, accountNo);
@@ -519,15 +354,7 @@ public class PersonnelServiceImpl implements PersonnelService {
                 .eq(MchPersonnelStore::getPersonnelNo, person.getPersonnelNo()).eq(MchPersonnelStore::getStoreNo, store)
                 .eq(MchPersonnelStore::getStatus, "ACTIVE")
                 .and(q -> q.isNull(MchPersonnelStore::getValidTo).or().gt(MchPersonnelStore::getValidTo, now())));
-        long skillCount = reservationWrites != null
-                ? reservationWrites.currentSkills(person.getEntityNo(), store, person.getPersonnelNo()).size()
-                : skills.selectCount(Wrappers.<MchPersonnelSkill>lambdaQuery()
-                .eq(MchPersonnelSkill::getTenantNo, "MAIN").eq(MchPersonnelSkill::getEntityNo, person.getEntityNo())
-                .eq(MchPersonnelSkill::getPersonnelNo, person.getPersonnelNo())
-                    .eq(MchPersonnelSkill::getStoreNo, store)
-                .eq(MchPersonnelSkill::getStatus, "VERIFIED")
-                .and(q -> q.isNull(MchPersonnelSkill::getValidTo).or().gt(MchPersonnelSkill::getValidTo, now())));
-        if (assignmentCount > 200 || skillCount > 200) { throw BizException.of(ErrorCode.CONFLICT); }
+        if (assignmentCount > 200) { throw BizException.of(ErrorCode.CONFLICT); }
     }
     /** 主体、门店、操作人取自服务端上下文而非入参，这里守的是直接调本服务的路径；人员号与请求体由控制器入参校验 */
     private void identity(String entity, String store, String actor) {

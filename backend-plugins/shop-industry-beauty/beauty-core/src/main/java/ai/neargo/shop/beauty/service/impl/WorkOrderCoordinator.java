@@ -31,8 +31,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.resource.ResourceBookingPort;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import ai.neargo.shop.beauty.booking.BeautyBooking;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -772,7 +772,7 @@ public final class WorkOrderCoordinator {
     private record ScopeLine(int lineIndex, String appointmentItemNo, String skuNo, String definitionVersionNo,
             int qty, String uom, WorkOrderTaskSnapshotVO definition, OffsetDateTime plannedStartAt,
             OffsetDateTime plannedEndAt) { }
-    private record ScopeSemantic(int schemaVersion, ResourceBookingPort.Scope scope, VerifiedIdentity identity,
+    private record ScopeSemantic(int schemaVersion, BeautyBooking.Scope scope, VerifiedIdentity identity,
             long scopeRevision, List<ScopeLine> lines, String policyVersionNo,
             PublishStorePolicyVersionReq.CancellationRule cancelRule, List<AppointmentAssignmentVO> assignments) { }
     private VerifiedIdentity canonical(BtyReceptionOperation op) {

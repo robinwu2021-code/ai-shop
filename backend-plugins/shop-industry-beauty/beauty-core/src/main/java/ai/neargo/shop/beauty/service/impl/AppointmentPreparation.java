@@ -18,7 +18,7 @@ import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.Set;
 import java.time.Clock;

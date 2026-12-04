@@ -1,9 +1,6 @@
 package ai.neargo.shop.beauty.scenario;
 
 import ai.neargo.shop.beauty.booking.BeautyBooking;
-import ai.neargo.shop.spi.resource.ResourceCandidatesPort;
-import ai.neargo.shop.spi.resource.ResourceFactsPort;
-import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -12,38 +9,37 @@ import java.util.function.Supplier;
 
 /** 匹配单元测试用的只读引擎：候选、窗口、容量由测试给出，写操作一律不该发生。 */
 final class ReadOnlyBooking implements BeautyBooking {
-    private final Supplier<List<ResourceFactsPort.ResourceFact>> resources;
-    private final Supplier<List<ScheduleWindowsPort.Window>> windows;
-    private final Supplier<List<ResourceCandidatesPort.Capacity>> capacities;
+    private final Supplier<List<BeautyBooking.Fact>> resources;
+    private final Supplier<List<BeautyBooking.Window>> windows;
+    private final Supplier<List<BeautyBooking.Capacity>> capacities;
 
-    ReadOnlyBooking(Supplier<List<ResourceFactsPort.ResourceFact>> resources,
-            Supplier<List<ScheduleWindowsPort.Window>> windows,
-            Supplier<List<ResourceCandidatesPort.Capacity>> capacities) {
+    ReadOnlyBooking(Supplier<List<BeautyBooking.Fact>> resources,
+            Supplier<List<BeautyBooking.Window>> windows,
+            Supplier<List<BeautyBooking.Capacity>> capacities) {
         this.resources = resources;
         this.windows = windows;
         this.capacities = capacities;
     }
 
-    private static Fact fact(ResourceFactsPort.ResourceFact r) {
-        return new Fact(r.resourceNo(), Type.valueOf(r.resourceType().name()), r.storeNo(), r.personnelNo(), r.name(),
-                r.capacity(), r.openOccupied(), r.actualUsed());
-    }
-
     @Override public List<Fact> candidates(Scope scope, boolean publicOnly, Instant at, int limit) {
-        return resources.get().stream().map(ReadOnlyBooking::fact).limit(limit).toList();
+        return resources.get().stream().limit(limit).toList();
     }
     @Override public List<Fact> facts(Scope scope, Set<String> resourceNos, Instant at) {
-        return resources.get().stream().filter(r -> resourceNos.contains(r.resourceNo())).map(ReadOnlyBooking::fact)
+        return resources.get().stream().filter(r -> resourceNos.contains(r.resourceNo()))
                 .toList();
     }
     @Override public List<Capacity> capacity(Scope scope, Set<String> resourceNos, Instant from, Instant to,
             Target credited) {
-        return capacities.get().stream().map(c -> new Capacity(c.resourceNo(), c.from(), c.to(), c.capacity(),
-                c.used())).toList();
+        return capacities.get();
     }
     @Override public List<Window> windows(Scope scope, Set<String> resourceNos, Instant from, Instant to) {
-        return windows.get().stream().filter(w -> resourceNos.contains(w.resourceNo())).map(w -> new Window(
-                w.resourceNo(), w.storeNo(), w.assignmentNo(), w.startAt(), w.endAt(), w.ruleNos())).toList();
+        return windows.get().stream().filter(w -> resourceNos.contains(w.resourceNo())).toList();
+    }
+
+    /** 匹配单元测试：每个人员都持有本店技能 G（不限规格）。 */
+    @Override public List<Skill> skills(Scope scope, Set<String> personnelNos, Instant at) {
+        return personnelNos.stream().sorted().map(p -> new Skill(p, scope.storeNo(), "G", null, Instant.EPOCH, null))
+                .toList();
     }
 
     @Override public Outcome reserve(Scope scope, Source source, String holdNo, String frozenPlan) { throw write(); }

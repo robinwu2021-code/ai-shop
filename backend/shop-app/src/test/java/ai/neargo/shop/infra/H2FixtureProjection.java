@@ -106,7 +106,12 @@ public final class H2FixtureProjection {
                             "mch_resource_bucket", "mch_booking_hold_unit")), "hybrid common identities");
                 }
                 require(excluded.equals(declared.keySet()), "absent table set");
-                require(runtimeTables(text(entry, "guardClass")).equals(excluded), "runtime native owner table set");
+                String guard = text(entry, "guardClass");
+                if (RETIRED_OWNERS.contains(guard)) {
+                    require(!present(guard), "retired native owner came back");
+                } else {
+                    require(runtimeTables(guard).equals(excluded), "runtime native owner table set");
+                }
                 require(descriptor.has("migrationSha256"), "native descriptor source binding");
                 for (var table : declared.entrySet()) {
                     require(absent.putIfAbsent(table.getKey(), table.getValue()) == null, "duplicate absent table");
@@ -195,6 +200,22 @@ public final class H2FixtureProjection {
         }
         require(!result.isEmpty(), "native table definitions");
         return result;
+    }
+
+    /**
+     * 运行期主人已删、表还在旧库等 DDL 下线的条目：仍按描述文件把这些表排除出 H2，但不再有类可对。
+     * 平台占用（V621）随平台预约引擎删除（TDD-美业预约收口行业库 B5），表由 §2.9 的 DDL 清理。
+     */
+    private static final Set<String> RETIRED_OWNERS =
+            Set.of("ai.neargo.shop.merchant.booking.policy.ResourceOccupationSchemaVerifier");
+
+    private static boolean present(String className) {
+        try {
+            Class.forName(className);
+            return true;
+        } catch (ClassNotFoundException absent) {
+            return false;
+        }
     }
 
     private static Set<String> runtimeTables(String className) {

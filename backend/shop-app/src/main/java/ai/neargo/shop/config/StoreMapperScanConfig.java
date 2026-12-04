@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Import;
  * 重构方案 M0/S1，docs/technical/交易开发清单/40-重构方案.md）。
  *
  * <p>与旧 Mapper 并存、按入口逐个切换：包根不在现有交易/商品扫描根之下，不会被扫两次；
- * bean 名用全限定名，避开旧集合类里同名的内层 Mapper（如 {@code BookingMappers.ResourceMapper}）。
+ * bean 名用全限定名，避开旧集合类里同名的内层 Mapper。
  *
  * <p>商品三组（商品句柄）始终装配：H2 测试库的商品表已是设计结构（{@code schema-product-test.sql}）。
  * 交易各组（交易句柄）默认不装配（{@code shop.store.mappers.trade.enabled}）：H2 的同名交易表仍是旧结构，

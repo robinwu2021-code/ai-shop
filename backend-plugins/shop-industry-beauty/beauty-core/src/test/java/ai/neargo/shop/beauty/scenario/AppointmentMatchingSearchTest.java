@@ -26,11 +26,8 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.spi.product.StoreSalesCatalogPort;
-import ai.neargo.shop.spi.resource.ResourceBookingPort;
-import ai.neargo.shop.spi.resource.ResourceCandidatesPort;
-import ai.neargo.shop.spi.resource.ResourceFactsPort;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
-import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
+import ai.neargo.shop.beauty.booking.BeautyBooking;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -48,7 +45,7 @@ class AppointmentMatchingSearchTest {
     private final OffsetDateTime at = OffsetDateTime.now(ZoneOffset.UTC).plusDays(1)
             .withHour(10).withMinute(0).withSecond(0).withNano(0);
     private final List<AppointmentItemReq> items = List.of(new AppointmentItemReq("SKU", 1));
-    private final ResourceBookingPort.Scope scope = new ResourceBookingPort.Scope("MAIN", "E", "S");
+    private final BeautyBooking.Scope scope = new BeautyBooking.Scope("MAIN", "E", "S");
     private final AtomicInteger reads = new AtomicInteger();
 
     @Test
@@ -103,11 +100,11 @@ class AppointmentMatchingSearchTest {
 
     @Test
     void largeLegalPhysicalQuantitiesReturnIncompleteBeforeExpandingExcessiveCandidateBuckets() {
-        List<ResourceFactsPort.ResourceFact> resources = new ArrayList<>();
+        List<BeautyBooking.Fact> resources = new ArrayList<>();
         resources.add(staff("STAFF", "P1"));
         for (int i = 0; i < 48; i++) {
-            resources.add(new ResourceFactsPort.ResourceFact("ROOM" + i, ResourceFactsPort.Type.ROOM,
-                    "S", null, "Room", 200, false));
+            resources.add(new BeautyBooking.Fact("ROOM" + i, BeautyBooking.Type.ROOM,
+                    "S", null, "Room", 200, false, 0L));
         }
         var matching = fixture(resources, List.of(rule("A", "STAFF", 1, 60),
                 rule("B", "ROOM", 100, 60), rule("C", "ROOM", 100, 60)),
@@ -139,23 +136,23 @@ class AppointmentMatchingSearchTest {
     void existingOccupationOnAnotherStaffAliasCannotBeEvadedByFixedResource() {
         var matching = fixture(List.of(staff("R1", "P1"), staff("R2", "P1")),
                 List.of(rule("A", "STAFF", 1, 60)), List.of(60, 60),
-                List.of(new ResourceCandidatesPort.Capacity("R2", at.toInstant(),
+                List.of(new BeautyBooking.Capacity("R2", at.toInstant(),
                         at.plusMinutes(60).toInstant(), 1, 1)));
         assertError(matching, List.of(new AppointmentAssignmentReq(0, "A", "R1", "P1")), ErrorCode.CONFLICT);
     }
 
     @Test
     void physicalCapacityCanBeSharedAcrossDemandUnits() {
-        var matching = fixture(List.of(new ResourceFactsPort.ResourceFact("ROOM", ResourceFactsPort.Type.ROOM,
-                "S", null, "Room", 2, false)), List.of(rule("A", "ROOM", 2, 60)), List.of(60));
+        var matching = fixture(List.of(new BeautyBooking.Fact("ROOM", BeautyBooking.Type.ROOM,
+                "S", null, "Room", 2, false, 0L)), List.of(rule("A", "ROOM", 2, 60)), List.of(60));
         var result = matching.match(scope, false, items, List.of(), null, at);
         assertThat(result.snapshot().assignments()).extracting(a -> a.resourceNo()).containsExactly("ROOM", "ROOM");
     }
 
     @Test
     void repeatedPhysicalUnitsRetainCapacityAcrossItemsAndRejectExplicitDuplicates() {
-        var resource = new ResourceFactsPort.ResourceFact("ROOM", ResourceFactsPort.Type.ROOM,
-                "S", null, "Room", 2, false);
+        var resource = new BeautyBooking.Fact("ROOM", BeautyBooking.Type.ROOM,
+                "S", null, "Room", 2, false, 0L);
         var matching = fixture(List.of(resource), List.of(rule("A", "ROOM", 2, 60)), List.of(120));
         var result = matching.match(scope, false, List.of(new AppointmentItemReq("SKU", 2)), List.of(), null, at);
         assertThat(result.snapshot().items()).hasSize(2);
@@ -166,15 +163,15 @@ class AppointmentMatchingSearchTest {
         var assignment = new AppointmentAssignmentReq(0, "A", "ROOM", null);
         assertError(matching, List.of(assignment, assignment), ErrorCode.BAD_REQUEST);
         var occupied = fixture(List.of(resource), List.of(rule("A", "ROOM", 2, 60)), List.of(120),
-                List.of(new ResourceCandidatesPort.Capacity("ROOM", at.toInstant(),
+                List.of(new BeautyBooking.Capacity("ROOM", at.toInstant(),
                         at.plusHours(2).toInstant(), 2, 1)));
         assertError(occupied, List.of(), ErrorCode.CONFLICT);
     }
 
     @Test
     void ordinaryExpandedQtyReusesOneExplicitSelection() {
-        var resource = new ResourceFactsPort.ResourceFact("ROOM", ResourceFactsPort.Type.ROOM,
-                "S", null, "Room", 2, false);
+        var resource = new BeautyBooking.Fact("ROOM", BeautyBooking.Type.ROOM,
+                "S", null, "Room", 2, false, 0L);
         var matching = fixture(List.of(resource), List.of(rule("A", "ROOM", 2, 60)), List.of(120));
         var result = assertDoesNotThrow(() -> matching.match(scope, false,
                 List.of(new AppointmentItemReq("SKU", 2)),
@@ -200,9 +197,9 @@ class AppointmentMatchingSearchTest {
                 .isInstanceOf(BizException.class).extracting(e -> ((BizException) e).errorCode()).isEqualTo(code);
     }
 
-    private ResourceFactsPort.ResourceFact staff(String resource, String person) {
-        return new ResourceFactsPort.ResourceFact(resource, ResourceFactsPort.Type.STAFF,
-                null, person, person, 1, false);
+    private BeautyBooking.Fact staff(String resource, String person) {
+        return new BeautyBooking.Fact(resource, BeautyBooking.Type.STAFF,
+                null, person, person, 1, false, 0L);
     }
 
     private WorkOrderRequirementVO rule(String id, String type, int qty, int minutes) {
@@ -215,14 +212,14 @@ class AppointmentMatchingSearchTest {
         reads.incrementAndGet();
     }
 
-    private AppointmentMatching fixture(List<ResourceFactsPort.ResourceFact> resources,
+    private AppointmentMatching fixture(List<BeautyBooking.Fact> resources,
             List<WorkOrderRequirementVO> requirements, List<Integer> minutes) {
         return fixture(resources, requirements, minutes, List.of());
     }
 
-    private AppointmentMatching fixture(List<ResourceFactsPort.ResourceFact> resources,
+    private AppointmentMatching fixture(List<BeautyBooking.Fact> resources,
             List<WorkOrderRequirementVO> requirements, List<Integer> minutes,
-            List<ResourceCandidatesPort.Capacity> capacities) {
+            List<BeautyBooking.Capacity> capacities) {
         var policy = new PublishStorePolicyVersionReq.Policy(7,
                 new PublishStorePolicyVersionReq.CancellationRule(0, true), Set.of("PREPAID_SINGLE"));
         var store = new PublicStoreVO("S", "store", null, "ACTIVE", "", "", "P", null, policy, null);
@@ -242,12 +239,11 @@ class AppointmentMatchingSearchTest {
             read();
             return resources.stream().filter(r -> r.personnelNo() != null).map(r ->
                     new PersonnelFactsPort.PersonnelFact(r.personnelNo(), "A" + r.personnelNo(), "S", "Person", "L",
-                            true, Instant.EPOCH, null, List.of("TECH"), List.of(new PersonnelFactsPort.Qualification(
-                            "Q" + r.personnelNo(), "S", "G", "SKU", "L", Instant.EPOCH, null)))).toList();
+                            true, Instant.EPOCH, null, List.of("TECH"))).toList();
         };
         var booking = new ReadOnlyBooking(() -> { read(); return resources; }, () -> {
             read();
-            return IntStream.range(0, resources.size()).mapToObj(i -> new ScheduleWindowsPort.Window(
+            return IntStream.range(0, resources.size()).mapToObj(i -> new BeautyBooking.Window(
                     resources.get(i).resourceNo(), "S", "A", at.toInstant(), at.plusMinutes(minutes.get(i)).toInstant(),
                     List.of("W" + i))).toList();
         }, () -> { read(); return capacities; });

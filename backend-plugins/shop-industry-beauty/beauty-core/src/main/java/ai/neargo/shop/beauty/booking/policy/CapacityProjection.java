@@ -36,13 +36,22 @@ public final class CapacityProjection {
     }
 
     public static Window window(Instant from, Instant to, int resources) {
-        var start = floor(LocalDateTime.ofInstant(from, ZoneOffset.UTC));
-        var end = LocalDateTime.ofInstant(to, ZoneOffset.UTC);
-        long slots = ChronoUnit.MINUTES.between(start, end.minusNanos(1)) / 5 + 1;
-        if (slots * resources > MAX_ROWS) {
+        if (!fits(from, to, resources)) {
             throw new IllegalArgumentException("capacity window too large");
         }
-        return new Window(start, start.plusMinutes(slots * 5));
+        var start = floor(LocalDateTime.ofInstant(from, ZoneOffset.UTC));
+        return new Window(start, start.plusMinutes(slots(from, to) * 5));
+    }
+
+    /** 「格数 × 资源数」不超过 {@link #MAX_ROWS}：调用方先问，超了按搜索不完整处理而不是撞上参数错。 */
+    public static boolean fits(Instant from, Instant to, int resources) {
+        return slots(from, to) * resources <= MAX_ROWS;
+    }
+
+    private static long slots(Instant from, Instant to) {
+        var start = floor(LocalDateTime.ofInstant(from, ZoneOffset.UTC));
+        var end = LocalDateTime.ofInstant(to, ZoneOffset.UTC);
+        return ChronoUnit.MINUTES.between(start, end.minusNanos(1)) / 5 + 1;
     }
 
     public static List<Capacity> project(List<Fact> resources, Window window, List<RsvResourceBucket> bucketRows,

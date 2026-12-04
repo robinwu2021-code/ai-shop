@@ -24,18 +24,15 @@ public interface PersonnelFactsPort {
         }
     }
 
-    /** Contact references, account identities and authorization roles deliberately stay with their owners. */
+    /**
+     * Contact references, account identities and authorization roles deliberately stay with their owners.
+     * 技能归行业（美业在行业库 {@code rsv_personnel_skill}），平台只给任职（TDD-美业预约收口行业库 §2.7 G5）。
+     */
     record PersonnelFact(String personnelNo, String assignmentNo, String storeNo, String displayName,
             String levelCode, boolean publicVisible, Instant validFrom, Instant validTo,
-            List<String> positionCodes, List<Qualification> qualifications) {
+            List<String> positionCodes) {
         public PersonnelFact {
             positionCodes = List.copyOf(positionCodes);
-            qualifications = List.copyOf(qualifications);
         }
-    }
-
-    /** Verified effective qualification scope; the caller still validates the intended service and interval. */
-    record Qualification(String skillNo, String storeNo, String goodsNo, String skuNo, String levelCode,
-            Instant validFrom, Instant validTo) {
     }
 }

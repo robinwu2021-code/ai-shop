@@ -30,7 +30,6 @@ class AppointmentBusinessContractTest {
                 "ServiceOperationQueryService")) {
             assertNotNull(Class.forName("ai.neargo.shop.beauty.service." + name));
         }
-        assertNotNull(Class.forName("ai.neargo.shop.spi.resource.ResourceBookingPort"));
-        assertNotNull(Class.forName("ai.neargo.shop.spi.resource.ResourceCandidatesPort"));
+        assertNotNull(Class.forName("ai.neargo.shop.beauty.booking.BeautyBooking"));
     }
 }

@@ -57,10 +57,8 @@ class ModuleTxManagerConventionTest {
      * 最后两个是端口：它们要在调用方的事务里加锁，换库那一步要单独处理。
      */
     private static final java.util.Set<String> MERCHANT_NOT_PLATFORM = java.util.Set.of(
-            // 门店交易库：资源、排班、预约、门店分类 —— 它们点名交易句柄，见 MERCHANT_TRADE
-            "ResourceServiceImpl.java", "ResourceCommandServiceImpl.java", "ResourceBookingServiceImpl.java",
-            "ResourceAdmissionServiceImpl.java", "ResourceSourceAuthorizationServiceImpl.java",
-            "ResourceOccupationSchemaVerifier.java", "ScheduleServiceImpl.java", "StoreCategoryServiceImpl.java",
+            // 门店交易库：门店分类 —— 点名商品句柄，见 MERCHANT_PRODUCT（资源、排班、预约已搬去美业行业库，B5）
+            "StoreCategoryServiceImpl.java",
             // 预约时段 mch_appointment_slot：设计里没有去向，在下单事务里占用，先留主库
             "AppointmentSlotServiceImpl.java",
             // 支付商户库、账务结算库
@@ -77,10 +75,7 @@ class ModuleTxManagerConventionTest {
      * 商户域里表在门店交易库的类（资源、排班、预约占用、门店分类）：它们点名交易句柄（ADR-068），不是平台句柄。
      * 对平台基础库的人员、门店已改为读取校验、不再加锁（§2.4 T13，2026-11-28）；仍经主库事件表登记发布，换库前要拆（§2.4 T4）。
      */
-    private static final java.util.Set<String> MERCHANT_TRADE = java.util.Set.of(
-            "ResourceServiceImpl.java", "ResourceCommandServiceImpl.java", "ResourceBookingServiceImpl.java",
-            "ResourceAdmissionServiceImpl.java", "ResourceSourceAuthorizationServiceImpl.java",
-            "ResourceOccupationSchemaVerifier.java", "ScheduleServiceImpl.java");
+    private static final java.util.Set<String> MERCHANT_TRADE = java.util.Set.of();
 
     /** 商户域里表在门店交易库、走商品句柄的类：门店经营类目 prd_store_category 用生成的 CatalogMappers（重构方案 S1） */
     private static final java.util.Set<String> MERCHANT_PRODUCT = java.util.Set.of("StoreCategoryServiceImpl.java");

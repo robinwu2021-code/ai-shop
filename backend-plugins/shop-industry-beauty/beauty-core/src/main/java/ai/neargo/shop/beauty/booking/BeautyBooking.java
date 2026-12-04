@@ -60,6 +60,9 @@ public interface BeautyBooking {
     /** 班表展开后的可用窗口（最长 31 天）。 */
     List<Window> windows(Scope scope, Set<String> resourceNos, Instant from, Instant to);
 
+    /** 人员在本店（或主体级）已核验、{@code at} 时仍有效的技能（行业库 {@code rsv_personnel_skill}）。 */
+    List<Skill> skills(Scope scope, Set<String> personnelNos, Instant at);
+
     record Scope(String tenantNo, String entityNo, String storeNo) {
     }
 
@@ -94,6 +97,11 @@ public interface BeautyBooking {
     }
 
     record Capacity(String resourceNo, Instant from, Instant to, int capacity, int used) {
+    }
+
+    /** {@code storeNo}、{@code skuNo} 为空表示不限门店、不限规格。 */
+    record Skill(String personnelNo, String storeNo, String goodsNo, String skuNo, Instant validFrom,
+            Instant validTo) {
     }
 
     record Window(String resourceNo, String storeNo, String assignmentNo, Instant startAt, Instant endAt,

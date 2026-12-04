@@ -2,6 +2,7 @@ package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
+import ai.neargo.shop.beauty.booking.policy.CapacityProjection;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
@@ -17,8 +18,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
-import ai.neargo.shop.spi.resource.ResourceBookingPort.Scope;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import ai.neargo.shop.beauty.booking.BeautyBooking.Scope;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -196,13 +197,20 @@ public final class AppointmentMatching {
         var staff = people.isEmpty() ? List.<PersonnelFactsPort.PersonnelFact>of()
                 : personnel.getObject().getBatch(new PersonnelFactsPort.Query(scope.tenantNo(), scope.entityNo(),
                         scope.storeNo(), people, startAt.toInstant()));
+        // 技能在行业库（TDD-美业预约收口行业库 §2.7 G5）：平台人员事实只给任职
+        Map<String, List<BeautyBooking.Skill>> skills = people.isEmpty() ? Map.of()
+                : booking.skills(local, people, startAt.toInstant()).stream()
+                        .collect(Collectors.groupingBy(BeautyBooking.Skill::personnelNo));
         // Small bounded horizon includes before buffers. Full raw spans still must fit a proven schedule window.
         Instant from = startAt.toInstant().minus(1, ChronoUnit.DAYS);
         Instant to = startAt.toInstant().plus(10, ChronoUnit.DAYS);
         var windows = booking.windows(local, ids, from, to);
         // 占用只查这次安排可能碰到的时段：引擎按「格数 × 资源数」限量，按 11 天查，店里资源一多就超限
-        var capacity = booking.capacity(local, ids, capacityFrom(startAt.toInstant(), inputs),
-                capacityTo(startAt.toInstant(), inputs), replacement);
+        Instant capacityFrom = capacityFrom(startAt.toInstant(), inputs);
+        Instant capacityTo = capacityTo(startAt.toInstant(), inputs);
+        // 时段长、资源多时引擎查不了这么大：按搜索不完整报，让店员缩小范围
+        if (!CapacityProjection.fits(capacityFrom, capacityTo, ids.size())) { throw new IncompleteSearch(); }
+        var capacity = booking.capacity(local, ids, capacityFrom, capacityTo, replacement);
         List<AppointmentPlanItemVO> items = new ArrayList<>();
         List<AppointmentAssignmentVO> assignments = new ArrayList<>();
         List<ResourcePlanContract.Demand> demands = new ArrayList<>();
@@ -260,7 +268,7 @@ public final class AppointmentMatching {
                             if (isStaff && staff.stream().noneMatch(p ->
                                     p.personnelNo().equals(resource.personnelNo()) && (!publicOnly || p.publicVisible())
                                     && !p.validFrom().isAfter(a) && (p.validTo() == null || !p.validTo().isBefore(b))
-                                    && p.qualifications().stream().anyMatch(q ->
+                                    && skills.getOrDefault(p.personnelNo(), List.of()).stream().anyMatch(q ->
                                         rule.skillGoodsNo().equals(q.goodsNo())
                                         && (q.skuNo() == null || item.skuNo().equals(q.skuNo()))
                                         && (q.storeNo() == null || scope.storeNo().equals(q.storeNo()))

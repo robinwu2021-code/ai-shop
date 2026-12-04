@@ -159,7 +159,7 @@
 | B1 | **结构与测试底座**：`gen-retail-ddl.py` 把 11 张表移到行业库并按 §2.1 改；重生 `05/06` DDL；美业测试行业库 `V1__industry_design.sql` 同步；`BeautyIndustryTables`/`BeautySchemaCheck` 改为在行业句柄核对这 10 张；`deploy/ume/beauty-booking-industry/`（§2.9）；守卫 `LegacyBookingStorageTest` 进仓库（此时红） | `BeautyIndustryDatabaseIT` 在新结构上绿；`gen-retail-ddl.py --check` |
 | B2 | **资源引擎搬进美业**：`beauty-core` 新包 `ai.neargo.shop.beauty.booking`（`entity`/`mapper`/`service`/`policy`），实体映射行业库 `rsv_*`，Mapper `IndustryTableMapper`。逻辑取自 `Rsv*` 新路径（容量读、占用写、释放、到期），去掉库名拼接、回执与许可；资源/班表/技能维护取自 `ResourceServiceImpl`/`ScheduleServiceImpl` 的 `rsv` 分支；`RsvPlatformJoin` 照用（经 `StaffEmploymentFactsPort`）。B 端 `/biz/resources`、`/biz/schedules`、`/biz/schedule-rules` 不搬（Q5 定删除，B5 随平台包删） | 从 `shop-merchant` 的 `Rsv*Test` 迁来的单测；新 IT 跑在独立行业库：并发同资源、同来源、改约、过期释放、跨店 STAFF、清洁段 |
 | B3 | **预约单收进行业库、去掉命令协议**：`BtyAppointment*` 改 `IndustryTableMapper` 映射 `bty_appointment*`；`AppointmentCoordinator`、`AppointmentPreparation`、`AppointmentPersistence`、`ReceptionCoordinator`、`WorkOrder*` 改调本地 `booking` 服务，按 §2.2 一个事务；删 `AppointmentSourceAuthority*`、`AppointmentSubmissionReceipts`、`HoldEvidence`、`BtyAppointmentCommand`、`BtyAppointmentOperation`；`AppointmentRecoveryJob` 只剩过期草稿与过期预留；`BeautyAppointmentConfiguration` 去掉 `rsv-canonical` | `AppointmentBusinessIT`、`WalkInRecoveryIT` 改到独立行业库、不设任何 `rsv-*` 仍绿；重放、同键异参、并发改约 |
-| B4 | **订单边界**：`AppointmentPostpaidAdmissionPort.Start` 改契约（§2.4）；`AppointmentPostpaidOrderStore` 去掉资源反查；`ServiceTaskExecutionServiceImpl` 按 §2.4 顺序与补偿 | `AppointmentPostpaidOrderIT`；订单拒绝后美业补偿、结果未知后补做 |
+| B4 | **订单边界**：美业到店后付开单改调 T1 `OrderPlacementPort`（§7 Q7；旧 `AppointmentPostpaidAdmissionPort`/`AppointmentPostpaidOrderStore` 已在 B5 删除）；`ServiceTaskExecutionServiceImpl` 按 §2.4 顺序与补偿；美业生产代码不用交易句柄的守卫并进 `LegacyBookingStorageTest`。**等 T0 报价端口**（T1 只认 T0 报价，`spi.trade.QuotePort` 尚无） | 新写后付开单 IT；订单拒绝后美业补偿、结果未知后补做 |
 | B5 | **平台删除**（§2.6）、平台人员（§2.7） | 守卫 `LegacyBookingStorageTest` 绿；`ArchitectureTest`；`PlatformTableAccessTest`；`MerchantSubdomainBoundaryTest` 的已有 1 红随 `BookingMappers` 删除转绿 |
 
 B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未切），只在同一批次的提交序列里，不发布中间态。81 只在 B5 之后整包发布。
@@ -274,9 +274,9 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 
 | AC | 测试 |
 |---|---|
-| AC1、AC5 | `arch/LegacyBookingStorageTest`（交接草稿 + 扩展：交易库 `rsv_*`/`ord_appointment*`、主库旧表、`rsv-read`） |
+| AC1、AC5 | `arch/LegacyBookingStorageTest` 4/4（B5）：生产代码无旧预约表 SQL/表名（主库 `mch_resource*`/`mch_booking_*`/`mch_schedule_rule`/`mch_personnel_skill`、`ord_appointment*`、`bty_appointment_operation`）；`rsv_*` 只在 `beauty-core` 且不拼库名；无 `rsv-*` 开关与 `BookingReadTables`；平台预约协议类不存在。美业不得用交易句柄那一条（§2.10 末）留到 B4：`BeautyMappers` 仍有待 B4 处理的交易表 Mapper |
 | AC2、AC3 | 美业 `booking` 包 IT（B2）；`AppointmentBusinessIT`、`WalkInRecoveryIT`（B3） |
-| AC4 | `AppointmentPostpaidOrderIT`；美业补偿与补做用例（B4） |
+| AC4 | B4 新写（旧 `AppointmentPostpaidOrderIT` 随后付旧路径在 B5 删除）；美业补偿与补做用例 |
 | AC6 | `PlatformTableAccessTest`；`known-platform-table-access.txt` diff 只有删除 |
 | AC7 | 预约相关测试类清单（§1.4）在 MySQL 上对照基线 |
 | AC8 | `deploy/ume/beauty-booking-industry/gen.py --check`；`run.sh check` 输出贴回本节 |
@@ -311,6 +311,42 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 **Q8 记录（12-04）**：门店策略发布改用修订行唯一键防重。`StorePolicyServiceImpl` 不再依赖 `RequestIdempotencyPort`：先按 `request_key_hash`（= `requestHash(endpoint, key)`）查本店 STORE_POLICY 修订行，摘要（含发布人、期望版本、策略内容）相同则原样组装返回、不同则 `CONFLICT`；未命中则与头指针同一行业库事务写入，并发同键由唯一键裁决为 `CONFLICT`。结构改 `06-n_industry.sql` 与美业测试行业库 V1（手改：生成器本机跑不了，同 B1 偏差；拿到基础 DDL 的人重生成时须带上这两列）。
 
 验证（本机 MySQL 3499）：`BeautyPolicyPublicationIT` 8/8（原红 2 例转绿；新增「外层回滚后同键重试成功」「他人同键 → 冲突」「全程 `sys_idempotent` 零行」）、`PolicyDefinitionPersistenceIT` 4/4、`BeautyIndustryDatabaseIT` 1/1、`BeautyPersistenceWiringTest` 5/5、`BeautyConditionalWiringTest` 8/8、`AppointmentBusinessIT` 26（跳过 1）、`PublicCatalogIT` 5/5；food-core 在 MySQL 与 H2 上：`ConfigRevisionServiceTest` 11、`CatalogPublicationServiceTest` 10、`RecipePublicationServiceTest` 8（跳 1）、`BundlePublicationServiceTest` 8、`MenuSourceVerificationTest` 8、`KitchenLifecycleAcceptanceTest` 11、`ServiceEntitlementPersistenceTest` 4、`CatalogCurrencyBusinessTest` 9 全过；一次性库 `FoodPrimaryDatabaseTest` 24/24、`FoodIndustryDatabaseTest` 1/1（MySQL）。`run.sh apply` 在一次性库演练：建 10 表 → 跑 04 → 核对两列与唯一键，原有策略行保留。餐饮 `gen.py --check` 在 HEAD 上已报 `02-rebuild-food-tables.sql`、`final-tables.sql` 过期（与本改动无关），故餐饮产物手改、未重生成。`WorkOrderScopeIT` 30 例中 1 例红为既有（`legacyContextIsReadOnlyUnknownAndReceiptOwnershipIsScoped`，见 TDD-美业本机联调后端修复 §2.3 记录）。
+
+**B3 记录（12-04，分支 `beauty-b3`：daa66372f、a124e5615、4e8aeaedc、22d116348、611af78bf、0f8c959d8）**：预约三表改 `IndustryTableMapper` 映射 `bty_appointment*`，与占用同一行业库事务；修订行唯一键 `(tenant, entity, store, action, request_key_hash)` 做防重（同键同体重放、同键异体 `CONFLICT`、并发由唯一键裁决）；「操作」改为由修订行合成的只读视图；删命令协议、许可回调、回执与 `HoldEvidence`；恢复任务只剩过期草稿与过期预留。美业全量 378 例，只剩 `ServiceSubmissionIT` 3 例（2 例 `createBean(ServiceSubmissionServiceImpl)` 有两个构造器、Spring 选不出，自 base 起代码未动；1 例并发偶发，单跑过）。
+
+**B5 记录（12-04，分支 `beauty-b3`）**：按 §2.6、§2.7 删除。实际与计划的差别：
+- `ResourcePlanContract` 不删，移进 `beauty-core` 的 `booking/policy`（冻结方案的编码只有美业用）。
+- `ResourceCandidatesPort`/`ResourceFactsPort`/`ScheduleWindowsPort` 直接删除，没有另起美业内部服务：B3 起美业已直接调 `BeautyBooking`。
+- **技能改读行业库**：`PersonnelFactsPort.PersonnelFact` 去掉 `qualifications`，`BeautyBooking` 新增 `skills(scope, personnelNos, at)`（读 `rsv_personnel_skill`：已核验、本店或不限店、在有效期内、未删除；1..200 人，超过 2000 行按依赖不可用）。`AppointmentMatching` 改用它。B 端人员接口随之去掉 `skills` 入参、`resourceNo`/`qualifications` 出参，人员列表去掉按技能筛选（契约变化：`b-app`/`ops-web` 无调用方，12-04 grep）。
+- **后付旧路径提前删除**：`AppointmentPostpaidAdmissionPort`、`AppointmentPostpaidOrderStore`、`ServiceTaskExecutionServiceImpl` 的后付分支（B3 起已无入口可达），`core-industry-neutral-baseline.txt` 同步删行。B4 改走 T1 `OrderPlacementPort`，不再「改契约」。
+- **操作员权限端点保留**：路径 `/internal/merchant/recovery/operator-access` 是外部契约，原来挂在被删的 `ResourceRecoveryInternalApi` 上，改挂新接口 `spi/user/MerchantOperatorAccessInternalApi` 与 `InternalMerchantOperatorAccessController`（令牌校验同前；所有者歧义 → 409，其余异常 → 503）。
+- 匹配前先判断「格数 × 资源数」是否超过引擎上限（`CapacityProjection.fits`），超了按「搜索不完整」报，不再撞上参数错。
+- shop-app 原生 IT（默认不跑，`beauty.execution.test.native`）：`ManualExecutionIT` 等 5 个改用 `NativeBeautyStaff` 直接在行业库种技师资源、班表、技能，预约版本改读 `bty_appointment`；`BeautyClaimedGuestResourceIT` 整份删除（测的是跨库命令对账，B3 已改为同一事务；认领回执由 `GuestClaimReceiptIT` 覆盖）；`BeautyReceptionIdentityIT` 删掉依赖旧回执夹具的到店、开单 5 个用例，保留登记、认领、引用 5 个。
+- `H2FixtureProjection`：V621 的四张旧占用表仍按描述文件排除出 H2（`h2-fixture-policy.json` 不动、生成的 H2 结构不变），守卫类已删，列为「已退役主人」并断言它确实不存在。
+- 设计表清单 `db-module-tables.csv`：预约三表改为 `n_industry.bty_appointment*`，七张 `rsv_*` 改为 `n_industry`；`known-legacy-table-names.txt` 删 15 个旧预约表名；`known-platform-table-access.txt` 删两行预约注释（只减）。
+- `.61` 旧表的 `DROP` 不在 B5：仍随 §2.9 一并给用户批准。
+
+验证：本机 MySQL 3499（`SHOP_TEST_DB=mysql`）。
+- `beauty-core` 全量（`*IT,*Test`）379 例：只剩 `ServiceSubmissionIT` 2 例。原因是 `createBean(ServiceSubmissionServiceImpl)` 有两个构造器，属既有问题（同 B3）。新增两例：
+  - `AppointmentIncompleteSearchTest`「容量窗口超上限先报不完整、不问容量」
+  - `BeautyBookingIT`「技能只认已核验、本店或不限店、有效期内、未删除」
+- `beauty-api`/`web`/`channel` 全绿（2、80、55 例，跳过 1）。
+- `beauty-server` 49 例红 5，全是既有环境问题：
+  - 3 例 `member-marketing` 数据源未绑定（778f7bc4a 起，同 B2 记录）
+  - `BeautyArchitectureTest` 父 pom 相对路径（worktree 里解析到 `../../backend/pom.xml`）
+  - `BeautyStandaloneEndToEndIT` 连不上它要的库
+- shop-app：
+  - 绿：`LegacyBookingStorageTest` 4/4、`PlatformTableAccessTest`、`MerchantSubdomainBoundaryTest`（原有 1 红转绿）、`ModuleTxManagerConventionTest`、`BizEndpointPermTest`、`CoreIndustryNeutralTest`、`EndpointSnapshotTest`、`InternalEndpointTokenTest`、`SchemaGeneratorTest`、`H2FixtureProjectionTest`、`MerchantFactsControllerTest`、`AppointmentSlotFlowTest`。
+  - 红，都落在本批没动的文件上：
+    - `ArchitectureTest` 3 例：`trade.placement`/`trade.visit` 的 `ServiceImpl` 包位置、marketing→promotion、食品/营销的全限定名
+    - `CommonTableAccessTest`：pay 名单该删
+    - `DesignTableNameTest`：fnb/ivc/payment 旧表名该删
+- `shop-base`、`shop-merchant` 单测全绿（228 例，跳过 39）。
+
+未跑：
+- `PersonnelMaintenanceIT`、`PersonnelFactsPersistenceIT`、`PersonnelOperatorFactsIT` 把 root 空密码写死，本机 MySQL 要密码，连不上（既有环境限制）。
+- shop-app 原生美业 IT（`beauty.execution.test.native`、`beauty.source.test.native`）只编译通过。
+- `gen-api-db-map.py`、`gen-api-catalog.py` 生成的两份 API 清单在 base 上已过期，不在 pre-push 闸门里，本批不重生。清单里仍列着已删的 14 个端点，下次重生自然去掉。
 
 ## §7 用户已定（2026-12-04，经商品订单域转达）
 

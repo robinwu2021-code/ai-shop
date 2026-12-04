@@ -6,8 +6,6 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.resource.ResourceBookingPort;
-import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -50,15 +48,12 @@ public final class AppointmentAccess {
             merchant(root.getEntityNo(), root.getStoreNo(), user.userNo(), write);
         }
     }
-    public void source(ResourceSourceAuthorityPort.Request request, BtyAppointment root) {
-        var user = current(request.operatorNo());
-        if (!user.realm().name().equals(request.realm()) || !user.subjectKind().name().equals(request.subjectKind())
-                || !user.tenantNo().equals(request.binding().tenantNo())) { denied(); }
-        root(root, true);
+    /** 当前操作人（写进修订行与引擎占用的 actor 字段）。 */
+    public record Actor(String operatorNo, String realm, String subjectKind) {
     }
-    public ResourceBookingPort.Actor actor() {
+    public Actor actor() {
         var user = SecurityUtils.requireUser();
-        return new ResourceBookingPort.Actor(user.userNo(), user.realm().name(), user.subjectKind().name());
+        return new Actor(user.userNo(), user.realm().name(), user.subjectKind().name());
     }
     private boolean allowed(LoginUser user, String entity, String store, String permission) {
         return access.getObject().allowed(new MerchantOperatorAccessPort.Query(user.tenantNo(), entity, store,

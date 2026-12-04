@@ -4,7 +4,6 @@
 approval_link
 batch_no
 biz_print_fact
-bty_appointment_operation
 bty_arrival_challenge
 bty_guest_claim_receipt
 bty_reception_operation
@@ -233,9 +232,6 @@ mbr_scope_member
 mbr_setting
 mch_admission_policy
 mch_appointment_slot
-mch_booking_hold
-mch_booking_hold_unit
-mch_booking_owner
 mch_brand_financial_change
 mch_chain
 mch_chain_franchise
@@ -254,21 +250,11 @@ mch_operating_entity
 mch_pay_service_application
 mch_payment_merchant
 mch_payout_account
-mch_personnel_skill
 mch_plan_offer
 mch_plan_purchase
 mch_plan_purchase_action
 mch_plan_purchase_claim
 mch_plan_purchase_evidence
-mch_resource
-mch_resource_bucket
-mch_resource_command
-mch_resource_occupation
-mch_resource_occupation_bucket
-mch_resource_occupation_segment
-mch_resource_occupation_unit
-mch_schedule_change_log
-mch_schedule_rule
 mch_service_area_cell
 mch_settlement_designation
 mch_store_group
@@ -295,7 +281,6 @@ mkt_user_coupon
 msg_faq
 notify_stored_value_task
 notify_ticket
-ord_appointment_command
 ord_card_sale_snapshot
 ord_channel_admission_guard
 ord_channel_after_sale

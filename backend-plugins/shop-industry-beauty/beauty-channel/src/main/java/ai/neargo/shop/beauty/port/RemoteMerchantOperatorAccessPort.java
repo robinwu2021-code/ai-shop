@@ -3,7 +3,7 @@ package ai.neargo.shop.beauty.port;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
-import ai.neargo.shop.spi.resource.ResourceRecoveryInternalApi;
+import ai.neargo.shop.spi.user.MerchantOperatorAccessInternalApi;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
@@ -11,8 +11,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** Reads the platform authority outside source/resource locks; failures never become absence or permission. */
 public class RemoteMerchantOperatorAccessPort implements MerchantOperatorAccessPort {
-    private final ResourceRecoveryInternalApi api;
-    public RemoteMerchantOperatorAccessPort(ResourceRecoveryInternalApi api) { this.api = api; }
+    private final MerchantOperatorAccessInternalApi api;
+    public RemoteMerchantOperatorAccessPort(MerchantOperatorAccessInternalApi api) { this.api = api; }
     @Override
     public boolean allowed(Query query) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {

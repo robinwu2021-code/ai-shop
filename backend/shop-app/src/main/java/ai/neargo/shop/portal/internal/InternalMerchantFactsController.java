@@ -4,8 +4,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.resource.MerchantFactsInternalApi;
-import ai.neargo.shop.spi.resource.ResourceFactsPort;
-import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.InternalServiceResponses;
@@ -23,16 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class InternalMerchantFactsController {
     private final PersonnelFactsPort people;
-    private final ResourceFactsPort resources;
-    private final ScheduleWindowsPort schedules;
     private final StoreDirectoryPort stores;
     private final String token;
-    public InternalMerchantFactsController(PersonnelFactsPort people, ResourceFactsPort resources,
-            ScheduleWindowsPort schedules, StoreDirectoryPort stores,
+    public InternalMerchantFactsController(PersonnelFactsPort people, StoreDirectoryPort stores,
             @Value("${shop.services.internal-token:}") String token) {
         this.people = people;
-        this.resources = resources;
-        this.schedules = schedules;
         this.stores = stores;
         this.token = token;
     }
@@ -42,22 +35,6 @@ public class InternalMerchantFactsController {
         return InternalServiceResponses.invoke(token, given, () -> {
             scope(query.tenantNo(), query.entityNo(), query.storeNo(), query.personnelNos());
             return ownerFacts(() -> people.getBatch(query));
-        });
-    }
-    @PostMapping(MerchantFactsInternalApi.RESOURCE_PATH)
-    public ResponseEntity<?> resources(@RequestBody ResourceFactsPort.Query query,
-            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given, () -> {
-            scope(query.tenantNo(), query.entityNo(), query.storeNo(), query.resourceNos());
-            return ownerFacts(() -> resources.getBatch(query));
-        });
-    }
-    @PostMapping(MerchantFactsInternalApi.SCHEDULE_PATH)
-    public ResponseEntity<?> schedules(@RequestBody ScheduleWindowsPort.Query query,
-            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given, () -> {
-            scope(query.tenantNo(), query.entityNo(), query.storeNo(), query.resourceNos());
-            return ownerFacts(() -> schedules.getBatch(query));
         });
     }
     private <T> T ownerFacts(Supplier<T> query) {

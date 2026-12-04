@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
-import ai.neargo.shop.spi.resource.ResourcePlanContract.Demand;
-import ai.neargo.shop.spi.resource.ResourcePlanContract.FrozenPlan;
-import ai.neargo.shop.spi.resource.ResourcePlanContract.Interval;
-import ai.neargo.shop.spi.resource.ResourcePlanContract.Qualification;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract.Demand;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract.FrozenPlan;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract.Interval;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract.Qualification;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

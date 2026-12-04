@@ -9,11 +9,8 @@ import ai.neargo.shop.beauty.config.BeautyMerchantClientConfiguration;
 import ai.neargo.shop.beauty.job.AppointmentRecoveryJob;
 import ai.neargo.shop.beauty.job.ReceptionRecoveryJob;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
-import ai.neargo.shop.beauty.port.RemoteResourceBookingPort;
 import ai.neargo.shop.beauty.service.ServiceCatalogQueryService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
-import ai.neargo.shop.spi.resource.ResourceBookingPort;
-import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
 import ai.neargo.shop.svc.InternalHttp;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -58,13 +55,11 @@ class BookingServerWiringTest {
     }
     @Test void standaloneServerHasLocalUniqueSourceAndRemoteOwnerWithoutProviderConstructorCycle() {
         runner().withPropertyValues("spring.profiles.active=api").run(ctx -> {
-            assertThat(ctx).hasNotFailed().doesNotHaveBean(ResourceSourceAuthorityPort.class)
-                    .hasSingleBean(ResourceBookingPort.class).hasSingleBean(WorkOrderService.class)
+            assertThat(ctx).hasNotFailed().hasSingleBean(WorkOrderService.class)
                     .hasSingleBean(AppointmentRecoveryJob.class).hasSingleBean(ReceptionRecoveryJob.class);
             assertThat(ctx.getBeansOfType(JobDeclaration.class).values()).extracting(JobDeclaration::handlerName)
                     .containsExactlyInAnyOrder(ctx.getBean(AppointmentRecoveryJob.class).name(),
                             ctx.getBean(ReceptionRecoveryJob.class).name());
-            assertThat(ctx.getBean(ResourceBookingPort.class)).isInstanceOf(RemoteResourceBookingPort.class);
         });
     }
     @Test void opsAndNoApiShapeDoNotRegisterRecoveryJob() {

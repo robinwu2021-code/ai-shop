@@ -1041,9 +1041,6 @@ class BizEndpointPermTest {
                     put("/biz/inventory/food-stock-projections/{sourceItemNo}", BizPerms.STOCK);
                     // 服务业人员、资源、排班：改的是门店结构，只有店主（biz:store:admin）
                     put("/biz/personnel", BizPerms.STORE_ADMIN);
-                    put("/biz/resources", BizPerms.STORE_ADMIN);
-                    put("/biz/schedule-rules", BizPerms.STORE_ADMIN);
-                    put("/biz/schedules", BizPerms.STORE_ADMIN);
                     // 人工服务单与柜台收款（BizManualServiceAdmissionController）：多数是多个码同时要求，
                     // 这里登记最外层的那个；完整条件见各方法的 @PreAuthorize
                     put("/biz/service-orders/counter-quotes", BizPerms.CHECKOUT_PREPARE); // + ORDER_VIEW

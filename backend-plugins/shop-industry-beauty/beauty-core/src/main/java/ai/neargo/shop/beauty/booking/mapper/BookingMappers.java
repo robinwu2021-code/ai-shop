@@ -108,6 +108,22 @@ public final class BookingMappers {
         int countVerified(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("store") String store, @Param("personnel") String personnel, @Param("goods") String goods,
                 @Param("sku") String sku, @Param("from") LocalDateTime from, @Param("until") LocalDateTime until);
+
+        /** 这些人员在本店（或主体级）已核验、{@code at} 时还没失效的技能；匹配再按具体时段筛。 */
+        @Select("""
+                <script>
+                SELECT * FROM rsv_personnel_skill
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND status='VERIFIED' AND deleted=0
+                  AND (store_no IS NULL OR store_no=#{store}) AND (valid_to IS NULL OR valid_to>#{at})
+                  AND personnel_no IN
+                <foreach collection="personnelNos" item="personnel" open="(" separator="," close=")">#{personnel}</foreach>
+                ORDER BY personnel_no, skill_no LIMIT 2001
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvPersonnelSkill> selectEffective(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("personnelNos") Collection<String> personnelNos,
+                @Param("at") LocalDateTime at);
     }
 
     @InterceptorIgnore(dataPermission = "true")

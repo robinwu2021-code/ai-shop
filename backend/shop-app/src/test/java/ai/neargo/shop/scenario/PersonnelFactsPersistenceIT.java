@@ -61,7 +61,7 @@ class PersonnelFactsPersistenceIT {
     @TestConfiguration(proxyBeanMethods = false)
     @org.springframework.context.annotation.Import({ai.neargo.shop.common.config.ModuleDataSourceRegistrar.class,
             ai.neargo.shop.common.config.PlatformJdbcConfiguration.class})
-    @MapperScan({"ai.neargo.shop.merchant.mapper", "ai.neargo.shop.merchant.booking.mapper"})
+    @MapperScan("ai.neargo.shop.merchant.mapper")
     static class Mappers {
     }
 
@@ -158,12 +158,6 @@ class PersonnelFactsPersistenceIT {
                 "valid_from", from, "valid_to", to, "status", "ACTIVE", "public_visible", 0, "sort_order", 0);
     }
 
-    private void skill(String no, String store, String status, LocalDateTime until) {
-        seed("mch_personnel_skill", "skill_no", no, "personnel_no", "P", "store_no", store,
-                "goods_no", "G", "sku_no", "SKU", "valid_from", until != null && !until.isAfter(T0)
-                        ? T0.minusHours(1) : T0, "valid_to", until, "status", status);
-    }
-
     @Test
     void personnelWithoutLoginAccountHasStableBusinessIdentityAndNoContactLeak() {
         runner().run(context -> {
@@ -188,32 +182,16 @@ class PersonnelFactsPersistenceIT {
 
     @Test
     void effectiveIntervalsAreInclusiveAtStartAndExclusiveAtEnd() {
-        skill("SK", null, "VERIFIED", T0.plusHours(1));
         runner().run(context -> {
             assertThat(facts(context, "S", AT.minusMillis(1))).isEmpty();
-            assertThat((List<?>) field(facts(context, "S", AT).getFirst(), "qualifications")).hasSize(1);
-            assertThat((List<?>) field(facts(context, "S", AT.plusSeconds(3600)).getFirst(), "qualifications"))
-                    .isEmpty();
+            assertThat(facts(context, "S", AT)).hasSize(1);
+            assertThat(facts(context, "S", AT.plusSeconds(3600))).hasSize(1);
             assertThat(facts(context, "S", AT.plusSeconds(7200))).isEmpty();
         });
     }
 
     @Test
-    void onlyVerifiedCurrentStoreOrEntityWideQualificationsAreReturned() {
-        skill("GLOBAL", null, "VERIFIED", null);
-        skill("LOCAL", "S", "VERIFIED", T0.plusHours(1));
-        skill("OTHER", "OTHER", "VERIFIED", null);
-        skill("PENDING", null, "PENDING", null);
-        skill("REVOKED", null, "REVOKED", null);
-        skill("EXPIRED", null, "VERIFIED", T0);
-        sql.execute("UPDATE mch_personnel_skill SET valid_from=DATE_SUB(valid_from,INTERVAL 1 HOUR) "
-                + "WHERE skill_no='EXPIRED'");
-        runner().run(context -> assertThat((List<?>) field(facts(context, "S", AT).getFirst(), "qualifications"))
-                .hasSize(2));
-    }
-
-    @Test
-    void loginPermissionsDoNotCreateBusinessPositionOrQualification() {
+    void loginPermissionsDoNotCreateBusinessPosition() {
         sql.execute("INSERT INTO mch_account(tenant_no,entity_no,mch_account_no,status,deleted) "
                 + "VALUES('MAIN','E','ACCOUNT','DISABLED',0)");
         sql.execute("INSERT INTO mch_store_role VALUES('ACCOUNT','S','MANAGER')");
@@ -221,7 +199,6 @@ class PersonnelFactsPersistenceIT {
         runner().run(context -> {
             Object person = facts(context, "S", AT).getFirst();
             assertThat((List<?>) field(person, "positionCodes")).isEmpty();
-            assertThat((List<?>) field(person, "qualifications")).isEmpty();
         });
     }
 
@@ -237,10 +214,8 @@ class PersonnelFactsPersistenceIT {
 
     @Test
     void foreignSubjectRowsCannotQualifyCurrentPersonnel() {
-        skill("FOREIGN", null, "VERIFIED", null);
         sql.execute("UPDATE mch_personnel_skill SET entity_no='FOREIGN'");
         runner().run(context -> {
-            assertThat((List<?>) field(facts(context, "S", AT).getFirst(), "qualifications")).isEmpty();
             assertThat(facts(context, query("FOREIGN", "S", Set.of("P"), AT))).isEmpty();
         });
     }
@@ -358,14 +333,6 @@ class PersonnelFactsPersistenceIT {
                 .isEqualTo(List.of("TECHNICIAN")));
     }
 
-    @Test
-    void databaseEquivalentPersonnelRefKeepsQualificationFact() {
-        skill("SK", null, "VERIFIED", null);
-        sql.execute("UPDATE mch_personnel_skill SET personnel_no='p'");
-        runner().run(context -> assertThat((List<?>) field(facts(context, "S", AT).getFirst(), "qualifications"))
-                .hasSize(1));
-    }
-
     @Intercepts(@Signature(type = Executor.class, method = "query",
             args = {MappedStatement.class, Object.class, RowBounds.class, ResultHandler.class}))
     static class AfterAssignmentMutation implements Interceptor {
@@ -391,20 +358,16 @@ class PersonnelFactsPersistenceIT {
     void laterFactQueriesUseSameSnapshotDespiteAnotherConnectionChangingRows() {
         seed("mch_personnel_position", "position_no", "POS", "assignment_no", "A", "position_code",
                 "TECHNICIAN", "status", "ACTIVE");
-        skill("SK", null, "VERIFIED", null);
         runner().run(context -> {
             var mutation = new AfterAssignmentMutation(() -> {
                 sql.update("UPDATE mch_personnel_position SET status='INACTIVE'");
-                sql.update("UPDATE mch_personnel_skill SET status='REVOKED'");
             });
             context.getBean(SqlSessionFactory.class).getConfiguration().addInterceptor(mutation);
             Object original = facts(context, "S", AT).getFirst();
             assertThat(mutation.changed).isTrue();
             assertThat((List<?>) field(original, "positionCodes")).isEqualTo(List.of("TECHNICIAN"));
-            assertThat((List<?>) field(original, "qualifications")).hasSize(1);
             Object refreshed = facts(context, "S", AT).getFirst();
             assertThat((List<?>) field(refreshed, "positionCodes")).isEmpty();
-            assertThat((List<?>) field(refreshed, "qualifications")).isEmpty();
         });
     }
 

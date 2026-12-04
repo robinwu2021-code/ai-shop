@@ -16,8 +16,8 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
-import ai.neargo.shop.spi.resource.ResourceBookingPort;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import ai.neargo.shop.beauty.booking.BeautyBooking;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -79,7 +79,7 @@ public final class WorkOrderPreparation {
         List<ObservedHead> heads = new ArrayList<>();
         heads.add(new ObservedHead("POLICY", head.getPolicyNo(), head.getVersion(), head.getCurrentPolicyVersionNo()));
         List<WorkOrderTaskSnapshotVO> frozen = new ArrayList<>();
-        var scope = new ResourceBookingPort.Scope(root.getTenantNo(), root.getEntityNo(), root.getStoreNo());
+        var scope = new BeautyBooking.Scope(root.getTenantNo(), root.getEntityNo(), root.getStoreNo());
         for (var item : snapshot.items()) {
             var line = db.items.selectOne(Wrappers.<BtyAppointmentItem>lambdaQuery()
                     .eq(BtyAppointmentItem::getTenantNo, root.getTenantNo())
@@ -130,7 +130,7 @@ public final class WorkOrderPreparation {
      * 冻结一个预约项目的服务定义（TDD-美业域迁移新库 §2.8 P5）：按项目记下的版本号向商品域取那一版，
      * 并记下这个 SKU 现在的版本，开单时按版本号做乐观核对（{@link #verifyLocked}）。
      */
-    private WorkOrderTaskSnapshotVO loadDefinition(ResourceBookingPort.Scope scope, AppointmentPlanItemVO item,
+    private WorkOrderTaskSnapshotVO loadDefinition(BeautyBooking.Scope scope, AppointmentPlanItemVO item,
             List<ObservedHead> heads) {
             var version = definitions.byVersion(scope.entityNo(), scope.storeNo(), item.skuNo(),
                     item.definitionVersionNo());
@@ -179,7 +179,7 @@ public final class WorkOrderPreparation {
             }
             facts.add(product);
         }
-        var scope = new ResourceBookingPort.Scope("MAIN", entity, store);
+        var scope = new BeautyBooking.Scope("MAIN", entity, store);
         return db.read(() -> {
             List<AppointmentPlanItemVO> items = new ArrayList<>();
             List<WorkOrderTaskSnapshotVO> frozen = new ArrayList<>();

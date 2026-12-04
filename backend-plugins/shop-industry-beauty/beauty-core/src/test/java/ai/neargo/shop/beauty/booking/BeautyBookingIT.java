@@ -17,7 +17,7 @@ import ai.neargo.shop.beauty.scenario.BeautyIndustryDatabaseIT;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
-import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import com.mysql.cj.jdbc.MysqlDataSource;
@@ -378,6 +378,24 @@ class BeautyBookingIT {
 
     private static ResourcePlanContract.Demand demand(String resource, Instant from, Instant to) {
         return new ResourcePlanContract.Demand(resource, "L1", 1, List.of(new ResourcePlanContract.Interval(from, to)));
+    }
+
+    /** 技能只认本店或不限店、已核验、在有效期内、未删除的行；平台人员事实不再带技能（G5）。 */
+    @Test
+    void skillsReturnOnlyVerifiedCurrentStoreOrEntityWideRows() {
+        String ins = "INSERT INTO rsv_personnel_skill (tenant_no,entity_no,skill_no,personnel_no,store_no,goods_no,"
+                + "sku_no,valid_from,valid_to,status,deleted) VALUES ('MAIN','E',?,?,?,?,?,?,?,?,?)";
+        sql.update(ins, "SK2", "P1", "S", "G2", "SKU2", "2026-01-01 00:00:00", null, "VERIFIED", 0);
+        sql.update(ins, "SK3", "P1", "T", "G3", null, "2026-01-01 00:00:00", null, "VERIFIED", 0);
+        sql.update(ins, "SK4", "P1", null, "G4", null, "2026-01-01 00:00:00", null, "PENDING", 0);
+        sql.update(ins, "SK5", "P1", null, "G5", null, "2026-01-01 00:00:00", "2026-06-01 00:00:00", "VERIFIED", 0);
+        sql.update(ins, "SK6", "P1", null, "G6", null, "2026-01-01 00:00:00", null, "VERIFIED", 1);
+        sql.update(ins, "SK7", "P2", null, "G7", null, "2026-01-01 00:00:00", null, "VERIFIED", 0);
+        var found = booking.skills(S, Set.of("P1"), at(600));
+        assertThat(found).extracting(BeautyBooking.Skill::goodsNo).containsExactlyInAnyOrder("G1", "G2");
+        assertThat(found).filteredOn(skill -> skill.goodsNo().equals("G2")).singleElement()
+                .satisfies(skill -> { assertEquals("S", skill.storeNo()); assertEquals("SKU2", skill.skuNo()); });
+        assertThrows(IllegalArgumentException.class, () -> booking.skills(S, Set.of(), at(600)));
     }
 
     private void resource(String no, String store, String type, String personnel, int capacity) {
