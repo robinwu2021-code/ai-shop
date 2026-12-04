@@ -16,6 +16,14 @@
 - **ADR-038**「权益归支付」里关于券、兑换券的那部分不再成立，需要加更正说明。次卡、储值等其余权益的归属不在本 TDD 讨论范围。
 - **`shop-gateway/payclient` 有一整套呼叫 near-pay 的券客户端**：`LegacyCouponTemplateAppService`、`LegacyCouponIssueAppService`、`EntitlementMigrationAppService`、`RemoteLegacyCouponUsePort`、`RemoteLegacyCouponHistoricalReturnPort`；`paybridge` 有一套「旧券 → pay」迁移、冻结、兼容投影层。near-pay 不含券，这些都没有对端，删除。
 
+**near-pay 现状**（pay-v2 会话 12-04 按 near-pay v2 d9040aac 代码核对，非线上实测）：
+- near-pay 的 `pay-domain` 里还留着 entitlement 包，对外暴露 `/internal/pay/entitlement/**`，读写 ent_*。
+- 但 near-pay 自己的迁移不建这些表，也没有连 `n_member` 的数据源，运行时只能靠主库里碰巧存在的 ent_* 表；v2 的新支付库里没有这些表。所以这套接口在新环境里没有可用的数据。
+- near-pay 不再调用 core 的 `/internal/core/**`，删除 core 的旧券内部端点不影响它。
+- 储值（`sv_*`）在 near-pay，由它自己的迁移建表。
+- 次卡、付费卡模板在 near-pay 里没有对端。
+- near-pay 里的 entitlement 包属于待移出范围，何时删由用户排期，不在本 TDD。
+
 **没有旧数据要搬。** 81 上旧表不存在，ent_* 为 0 行；其他联调库的旧券数据按用户「旧的直接清理」处理，丢弃（§2.0 决定 5）。
 
 所以「券迁移」= **在本仓库按设计实现 ent_* 券链（会员营销句柄），对外端点照旧，删掉旧券链与它的 near-pay 迁移、兼容层**。
@@ -102,7 +110,7 @@
 | 4 | `pmt_apply` 活动行不在本 TDD | ✅ 采用 | 牵动活动计价链，另立一项 |
 | 5 | 不迁旧数据；旧券链表在各环境写下线脚本删除（只写不执行，逐环境审批） | ✅ 采用 | 用户「旧的直接清理」；81 本无旧表 |
 | 6 | 本次只做 ORDER_COUPON（优惠券）与 STORE_EXCHANGE（到店兑换券）；`ent_template` 里次卡、储值卡的列照设计建，但不实现其业务 | ✅ 采用 | 范围收在「券」；表结构按设计一次到位，不做半截表 |
-| 7 | 迁移后 `/biz/entitlement-templates*` 等调 near-pay 的权益端点怎么处理 | 待定：若 near-pay 也不含次卡、储值，这批端点同样没有对端，应另立一项清理 | 不在本 TDD 动，先确认 near-pay 实际包含哪些权益 |
+| 7 | 迁移后 `/biz/entitlement-templates*` 等调 near-pay 的权益端点（次卡、付费卡模板等）怎么处理 | 另立一项清理：pay-v2 确认 near-pay 没有对端 | 不在本 TDD 动；储值在 near-pay（`/internal/pay/stored-value/**`），不受影响 |
 
 ### 契约变更
 
@@ -111,7 +119,7 @@
   - 状态映射集中在一处：
     - 模板：旧 `ACTIVE` ↔ `ACTIVE`，旧 `PAUSED` ↔ `ACTIVE` 且 `issue_paused=1`，旧 `ENDED` ↔ `DISABLED`；
     - 实例：C 端 `UNUSED` ↔ `ACTIVE`，`USED` ↔ `EXHAUSTED`，`EXPIRED` ↔ `EXPIRED`。
-  - 删除 core 给 near-pay 的五个旧券内部端点 `/internal/core/entitlement/legacy-*`。near-pay 不含券，应无调用方，P5 前再确认一次。
+  - 删除 core 给 near-pay 的五个旧券内部端点 `/internal/core/entitlement/legacy-*`。pay-v2 已确认 near-pay 不调用它们。
 - **库表（会员营销库）**：
   - 测试库与主库：Flyway 把 ent_* 改成设计结构，即 8 张表，`ent_template` 每版一行，`ent_use_allocation` 并入 `ent_use_intent`。旧的 `ent_template_version`、`ent_use_allocation` 删除（0 行）。
   - 线上 `n_member`：一支补齐脚本，对照 .61 实表逐列补、改，只写不执行（P0）。
@@ -193,7 +201,7 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 | 状态映射不一致 | 前端显示错 | 映射集中在 `CouponStatusMapping`，单测覆盖每个取值 |
 | 联调库旧券数据被删 | 联调数据丢失 | 决定 5 已确认丢弃；下线脚本先输出行数，逐环境审批，执行前备份 |
 | 改动面大、跨多期 | 中途半迁移 | 每期结束对外端点完整可用；P5 前旧代码不删 |
-| near-pay 实际仍调用 core 的旧券内部端点 | P5 删端点后它报错 | P5 前再确认一次（用户已说明 near-pay 不含券，预期无调用方） |
+| near-pay 实际仍调用 core 的旧券内部端点 | P5 删端点后它报错 | 已排除：pay-v2 12-04 确认 near-pay 主代码无 `/internal/core/**` 出站调用 |
 
 ## §5 对账三 · 实现 → 需求（测试）
 
@@ -227,3 +235,4 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 |---|---|
 | 2026-12-04 | 草稿：起因 81 `/biz/coupons` 10500；用户选「做券迁移」，不在新库补旧表 |
 | 2026-12-04 | 用户更正：near-pay 不包含券，券在会员营销；方案改为本仓库实现 ent_*，删除 near-pay 券客户端 |
+| 2026-12-04 | pay-v2 核对 near-pay 代码：near-pay 未建 ent_* 表、不连 n_member、不调 core 旧券端点；储值在 near-pay，次卡模板无对端 |
