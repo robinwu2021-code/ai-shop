@@ -168,3 +168,9 @@ near-pay 侧对照：near-pay 仓库 `docs/database/v2/ai-shop接口对照-2026-
 - 转发器多一个「每次现查」的构造：`base-url` 配了照旧固定地址、启动即校验；留空则按 `ServiceLocator.baseUrlOf(PAY)` 每次现查，查不到或不合规则按 `IOException` 报，入口照常回 502。
 - 新配置 `shop.pay.forwarders.allow-private-http`（缺省 false）。81 若要用 near-pay-test 的 http 地址：清空 `NEARPAY_BIZ_ORIGIN` 并打开此开关 —— 这是 81 写操作，需用户批准。
 - 测试：`NearPayOriginTest`（3 例）；现有转发器、来源委托、`PayStandaloneAssemblyTest` 不回归。
+
+**S4**（shop 端准备，切换本身未做）：
+- 81 现状：`run.sh` 直接 `--shop.services.targets.pay=http://192.168.3.80:18093`，即 .80 的 near-pay，不是 near-pay-test。
+- `deploy/ume/v2-166-release/beauty81/run.sh` 改成读 `$B/conf/pay-target`（缺省仍是 .80），切换 / 撤回只写或删这一个文件再 restart，不改脚本。
+- 切换清单（都需用户批准，按序）：① 166 防火墙与 `NEARPAY_INTERNAL_ALLOWED_IPS` 放行 81；② 166 登记 ai-shop 调用方码与凭据，81 env 配 `shop.pay.internal-caller` / 凭据；③ 81 与 166 的 `shop.services.internal-token` 同一把；④ 核对 81 env 有没有 `shop.nacos.discovery.services.PAY`（有则它优先于 targets，要一并改成 `near-pay-test` 或删掉）；⑤ 写 `pay-target`，按 D5 清空 `NEARPAY_BIZ_ORIGIN`、打开 `NEARPAY_FORWARDERS_ALLOW_PRIVATE_HTTP`；⑥ restart 后逐区冒烟（R1）。
+- shop 端代码无需再改：内部令牌、调用方头、能力开关、地址现查都已就位（S1–S3、D5）。

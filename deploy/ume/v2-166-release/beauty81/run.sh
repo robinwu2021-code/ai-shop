@@ -7,10 +7,15 @@ set -eu
 B=/data0/app/ai-shop-v2-beauty; NAME=ai-shop-v2-beauty; A="${1:-status}"
 RELEASE=$(cat "$B/release-ref" 2>/dev/null || echo 116f9611e-paydict)
 JAR=$B/releases/shop-app-v2-$RELEASE-beauty.jar
+# near-pay 地址（TDD-主应用对接near-pay-v2 S4）：缺省仍是 .80 的 near-pay；切 near-pay-test 时在 $B/conf/pay-target
+# 写一行 http://192.168.3.166:18083 再 restart（前提：166 放行 81、登记 ai-shop 调用方、两边 internal-token 同一把）。
+# 写 pay-target 时同步看 D5：用户令牌转发器要走同一地址，需清空 env 里的 NEARPAY_BIZ_ORIGIN 并打开
+# NEARPAY_FORWARDERS_ALLOW_PRIVATE_HTTP，否则这两个转发入口回 502。撤回 = 删掉 pay-target 再 restart。
+PAY_TARGET=$(cat "$B/conf/pay-target" 2>/dev/null || echo http://192.168.3.80:18093)
 DB='jdbc:mysql://192.168.3.61:3307'; Q='?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC'
 ds() { echo "--shop.datasources.$1.url=$DB/$2$Q --shop.datasources.$1.username=shop80_retail_45f2 --shop.datasources.$1.password=\${SPRING_DATASOURCE_PASSWORD} --shop.datasources.$1.driver-class-name=com.mysql.cj.jdbc.Driver --shop.datasources.$1.max-pool-size=4 --shop.datasources.$1.min-idle=0"; }
 ARGS="--shop.member.guest.existing-schema=n_member --shop.booking.rsv-canonical.enabled=true --shop.beauty.booking.canonical-marketing=true --shop.booking.rsv-create.enabled=true --shop.booking.rsv-read.platform-schema=n_platform --shop.booking.rsv-read.trade-schema=n_trade_full --shop.datasources.trade61.url=$DB/n_trade_full$Q --server.address=192.168.3.81 --server.port=18190 \
- --shop.services.targets.pay=http://192.168.3.80:18093 --shop.nacos.register.enabled=false --shop.outbox.pump.enabled=false --shop.invoice.delivery.local-worker=false \
+ --shop.services.targets.pay=$PAY_TARGET --shop.nacos.register.enabled=false --shop.outbox.pump.enabled=false --shop.invoice.delivery.local-worker=false \
  --shop.master-data.common-dictionary-enabled=true --shop.beauty.enabled=true --shop.beauty.deployment=embedded --shop.food.enabled=false \
  $(ds industry81 n_industry) $(ds member81 n_member) \
  --shop.modules.industry.datasource=industry81 \
