@@ -1,6 +1,7 @@
 package ai.neargo.shop.inventory.route;
 
 import ai.neargo.inventory.api.InventoryException;
+import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryConsole;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.inventory.domain.service.InventoryAclService;
@@ -36,10 +37,28 @@ public class InventoryConsoleRoute {
     /** 远程形态为空 */
     private final ObjectProvider<InventoryAclService> acl;
     private final ObjectProvider<InventoryReservationClient> client;
+    /** 系统级调用（不在某个商家的账上：按订单号的轨迹、开放接口凭证）；没配服务地址时为空 */
+    private final ObjectProvider<InventoryClient> system;
 
-    public InventoryConsoleRoute(ObjectProvider<InventoryAclService> acl, ObjectProvider<InventoryReservationClient> client) {
+    public InventoryConsoleRoute(ObjectProvider<InventoryAclService> acl, ObjectProvider<InventoryReservationClient> client,
+                                 ObjectProvider<InventoryClient> system) {
         this.acl = acl;
         this.client = client;
+        this.system = system;
+    }
+
+    /** 远程形态（没有内嵌，TDD §2.24）：所有商家、所有没有商家号的请求（运营按订单号、开放接口按 AppKey）都走服务 */
+    public boolean remoteOnly() {
+        return acl.getIfAvailable() == null;
+    }
+
+    /** 以系统凭证调服务（§2.31）：服务错误翻成商城码 */
+    public <T> T viaSystem(Function<InventoryClient, T> call) {
+        try {
+            return call.apply(system.getObject());
+        } catch (InventoryException e) {
+            throw InventoryErrors.toShop(e);
+        }
     }
 
     /** 当前商家是否已翻到库存服务（每次现查：翻转是在线做的） */

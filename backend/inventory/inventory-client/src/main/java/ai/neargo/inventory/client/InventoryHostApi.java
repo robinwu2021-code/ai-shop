@@ -237,6 +237,24 @@ public interface InventoryHostApi {
     @PostExchange("/system/balances/query")
     List<OwnerBalances> balancesAcross(@RequestBody BalancesQuery body);
 
+    /** 一本账上这张单（预留单号）的库存轨迹（TDD-进销存独立服务与多业态 §2.31）；结构多变，用 {@link JsonNode} */
+    @GetExchange("/reservations/{ref}/trace")
+    JsonNode orderTrace(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                        @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                        @PathVariable("ref") String ref);
+
+    /** 系统级：本系统所有账本上这张单的库存轨迹 */
+    @GetExchange("/system/reservations/{ref}/trace")
+    JsonNode orderTraceAcross(@PathVariable("ref") String ref);
+
+    /** 系统级：校验第三方开放接口凭证，回它属于本系统的哪本账（凭证在请求体里） */
+    @PostExchange("/system/open-credentials/verify")
+    OpenCredentialOwner verifyOpenCredential(@RequestBody OpenCredentialCheck body);
+
+    /** 系统级：按凭证号吊销开放接口凭证（只吊本系统账本的） */
+    @PostExchange("/system/open-credentials/{credentialId}/revoke")
+    JsonNode revokeOpenCredential(@PathVariable("credentialId") String credentialId);
+
     // ── 请求 / 响应 ───────────────────────────────────────────────────────
 
     record ItemSpec(String name, String baseUom, String trackingMode, String gatePolicy, String gateRefType,
@@ -346,5 +364,16 @@ public interface InventoryHostApi {
     }
 
     record OwnerBalances(String ownerType, String ownerRef, String error, List<Balance> balances) {
+    }
+
+    /** {@code toString} 不带密钥 */
+    record OpenCredentialCheck(String appKey, String appSecret, String scope) {
+        @Override
+        public String toString() {
+            return "OpenCredentialCheck[appKey=" + appKey + ", scope=" + scope + "]";
+        }
+    }
+
+    record OpenCredentialOwner(String ownerRef, String ownerType) {
     }
 }

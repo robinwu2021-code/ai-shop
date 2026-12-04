@@ -842,6 +842,42 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | T19.1 | 服务：过账进事件流 + `stock-at` 端点 + 客户端 + 服务端流测 | AC-69、AC-70 |
 | T19.2 | 商城：`StockFacts` 抽取 + 写回链改形态条件 + 拉取作业 + 测试 | AC-71～AC-73 |
 
+### 2.31 远程形态：订单库存轨迹与开放凭证校验（M21，2026-12-04，缺口 #8 / #9 / #13 / #14）
+
+> 档位 2：服务新增宿主端点 4 个（2 个系统级读、2 个系统级凭证动作），客户端方法 4 个；商城端点不变（4 个控制器在远程形态重新装配）。
+>
+> 现状：订单库存轨迹（`BizOrderInventoryTraceController` `GET /biz/order/{subOrderNo}/inventory-trace`、`OpsInventoryOrderTraceController` `GET /ops/inventory/order-trace`）
+> 读内嵌 `InventoryOrderTraceService`（预留 → 行 → 出库流水 → 退货收货，按 `external_ref` 不分账本）再由 `InventoryTraceSyncProjection` 拼上商城发件箱的送达状态；
+> 开放接口（`OpenInventoryController` 三个 `/open/v1` 端点）在商城本地 `OpenApiCredentialService.ownerOf` 认第三方 AppKey / Secret；运营凭证管理（`OpsOpenCredentialController`）列表 / 签发已按商家号转服务 `/console/platform/credentials`，吊销按凭证号在本地找业主。
+> 四者都 `@ConditionalOnInventory`，远程形态不装 —— 服务上只有 `GET /reservations/{ref}`（单本账、单个预留视图），也没有凭证校验口。
+>
+> 开放接口二选一的理由：**服务补系统级校验口、商城继续对外**，不让开放接口直接在服务上对外。服务是「同机内网、不经 nginx、只认凭证」的设计（§2.4、ConsoleOpsController 注释「服务不对外」），
+> 让它直接对外要新开入口、限流、独立故障域（`@Profile("openapi")` 的理由）；而校验口只是一个系统凭证才能调的 POST，商城 `openapi` 档的对外面、头、错误码一字不改。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-31.1 | 某账本上有这张单（预留单号）的预留，已出库 | `GET /api/inventory/v1/reservations/{ref}/trace`（系统凭证 + 账本头 / 账本凭证） | 回 `{orderNo, reservations[{reservationId, ownerId, status, lifecycleVersion, outboundNo, createdAt, lines[{…, issueLedger[], returns[]}]}], syncEvents: []}`，与内嵌逐字段相同，只含这本账的预留；没有为空列表 |
+| AC-31.2 | 同一单号在本系统几本账、别的系统账本上都有 | `GET /api/inventory/v1/system/reservations/{ref}/trace`（只认系统凭证） | 只回本系统账本上的预留；账本凭证调 403 |
+| AC-31.3 | 第三方拿某商家的开放凭证 | `POST /api/inventory/v1/system/open-credentials/verify` `{appKey, appSecret, scope}` | 钥匙对、范围够、账本属本系统且写入方为 SVC → `{ownerRef, ownerType}`；否则一律 `UNAUTHORIZED`（不透露钥匙存在）；`scope` 不是 `read` / `stock:sync` → 400；密钥只在请求体、不进日志 |
+| AC-31.4 | 运营按凭证号吊销 | `POST /api/inventory/v1/system/open-credentials/{credentialId}/revoke` | 凭证属本系统 SVC 账本 → 吊销（不删，列表里 `REVOKED`）；否则 404 |
+| AC-31.5 | 远程形态（或商家已翻到服务），商家后台查子单轨迹 | `GET /biz/order/{subOrderNo}/inventory-trace` | 同一权限码（`biz:order:view`）、先按商城订单判归属，再按父单号读 AC-31.1（账本 = 商家号）；结构相同，`syncEvents` 为空 |
+| AC-31.6 | 远程形态，运营查订单轨迹 | `GET /ops/inventory/order-trace?orderNo=` | 同一权限码，读 AC-31.2；结构相同，`syncEvents` 为空 |
+| AC-31.7 | 远程形态，第三方调 `/open/v1/items` / `stock-ledger` / `stock:sync` | 带 `X-App-Key` / `X-App-Secret` | 经 AC-31.3 换商家号，再照已翻商家的路转 `/console/platform`；钥匙不对仍是商城 401 |
+| AC-31.8 | 远程形态，运营凭证管理 | 列表 / 签发 / 吊销 | 列表、签发照旧按商家号转 `/console/platform/credentials`；吊销走 AC-31.4 |
+
+| 项 | 落点 |
+|---|---|
+| 领域 | `InventoryOrderTraceService` 加 `trace(orderNo, ownerId, systemCode)`（原 `trace(orderNo)` 改默认方法 = 不限范围），实现只多一段 `owner_id` / `system_code` 过滤 |
+| 服务 | `OrderTraceController`：`GET /reservations/{ref}/trace`、`GET /system/reservations/{ref}/trace`；`OpenCredentialSystemController`：`POST /system/open-credentials/verify`、`POST /system/open-credentials/{credentialId}/revoke`（系统级路径由入口守卫限系统凭证） |
+| 客户端 | `InventoryHostApi.orderTrace` / `orderTraceAcross` / `verifyOpenCredential` / `revokeOpenCredential`；`InventoryClient.Session.orderTrace(ref)`、`InventoryClient.orderTraceAcross(ref)` / `verifyOpenCredential(appKey, appSecret, scope)` / `revokeOpenCredential(id)`；请求记录 `toString` 不带密钥 |
+| 商城 | `InventoryConsoleRoute` 加 `remoteOnly()`（没有内嵌 ACL）与 `viaSystem(...)`（`InventoryClient`，错误经 `InventoryErrors` 翻码）；`BizOrderInventoryTraceController` / `OpsInventoryOrderTraceController` / `OpenInventoryController` / `OpsOpenCredentialController` 改 `@ConditionalOnInventoryConsole`，内嵌依赖改 `ObjectProvider` / `@Lazy`；商家轨迹按 `remoteFor(商家号)` 选，运营轨迹、开放接口、吊销按 `remoteOnly()` 选 |
+| 不做 | `InventoryTraceSyncProjection` 只内嵌：它拼的是商城发件箱里内嵌镜像（`INVENTORY` 聚合的 RESERVE / COMMIT / ISSUE…）的送达状态，远程形态不发这些镜像，没有可拼的；服务的事件流送达不进轨迹。单据 `sourceRef` 不另起查询口 —— 内嵌轨迹的出库流水本来就按预留行上的出库单号取 |
+
+| 任务 | 内容 | AC |
+|---|---|---|
+| T21.1 | 领域范围过滤 + 服务 4 个端点 + 客户端 + 服务端流测 | AC-31.1～AC-31.4 |
+| T21.2 | 商城 4 个控制器改形态条件、路由选实现 + 单测 + 装配测试 | AC-31.5～AC-31.8 |
+
 ---
 
 ## §3 选型
@@ -1204,6 +1240,14 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 - 偏差：① 服务的 `DocumentPosted` 载荷没有 `locationRef`（T19.1 实际为 `{docNo, docKind, itemRefs}`），远程按「本主体开了同步的每家店 × 事件里每个 SKU」重算，多算的店结果不变；② 共用货源校验（`requireExclusiveSource`）远程不做 —— 服务不给库位编号，`stock-at` 已按共用货源落到货源仓取数；③ 对齐「以商城为准」（`stock-alignment/confirm` 与批量 `preview` / `batch/confirm` 的 `MALL`）远程回 403，未接服务 `POST /stock/on-hand`；「已实地盘点」（`COUNT`）远程可用。
 - 开关（AC-73a，2026-12-03 补）：`StockFacts.writebackAllowed(entityNo)` = 账在本地 ∨ `shop.inventory.remote-stock-sync.enabled`（默认 false）；`StockReconcileService.syncRaw`、`InventoryWritebackService.syncStore` / `quotaOne`、`StockSyncAppService.setEnabled(true)` 都先问它；`InventoryFeedPullJob` 加 `@ConditionalOnBooleanProperty`。81 / 166 不配此键 → 写回链只读可用、不写线上额度。
 - 测试：`StockFactsTest` 4（含开关）、`InventoryFeedPullJobTest` 4（两条过账 × 两家开了同步的店、事件号作来源、确认最后序号；回写失败 / 拉取失败不确认；空页不确认）、`InventoryRemoteAssemblyTest` 4（新增写回链在远程装配；开关默认关 → 拉取作业不装、`writebackAllowed` 为假；内嵌消费者与镜像守卫不在；上下文开 `shop.job.enabled`）；回归 `StockSyncWritebackTest` 18、`InventoryRemoteModeTest` 7、`InventorySharedSourceTest` 2、`InventoryOverviewQueryTest` 6、`StockReconcileProtectionTest` 3、`StoreLevelAccessFlowTest` 7、`StoreScopedDailyRoutesFlowTest` 29、`BizEndpointPermTest` 12、`EndpointSnapshotTest` 1、`ControllerProfileTest` 2、`InventoryDisabledContextTest` 1、`ConditionalBeanWiringTest` 1（基线未变）、`ScheduledJobConventionTest` 6，全部通过。
+
+### M21 · 远程：订单库存轨迹与开放凭证校验（2026-12-04，T21.1 ~ T21.2）
+
+- 与 §2.31 一致：`InventoryOrderTraceServiceImpl.trace(orderNo, ownerId, systemCode)`；服务 `OrderTraceController`、`OpenCredentialSystemController`；客户端 4 个方法；商城 `InventoryConsoleRoute.remoteOnly()` / `viaSystem()`，四个控制器改 `@ConditionalOnInventoryConsole`，远程轨迹由服务 JSON 反序列化成同一个 `InventoryOrderTrace` 记录（`syncEvents` 为空）。
+- `InventoryTraceSyncProjection` 远程不装（理由见 §2.31「不做」）。
+- 偏差：① 内嵌混合期（内嵌形态里有商家已翻到服务）运营轨迹仍只读本地 —— 运营只有订单号、不知道是哪个商家；商家后台轨迹已按商家号分流。② 远程形态线上下单仍扣商城自己的库存、预留不进服务（§2.29 AC-73a），所以远程下商城订单的服务轨迹在线上扣减走服务之前通常为空，端点可用、结构对。
+- 待定：上面 ①（内嵌混合期运营轨迹是否要「本地 + 服务系统级」合并）—— 先保守不合并，等内嵌退役即消失。
+- 测试：服务 `OrderTraceAndOpenCredentialFlowTest` 2（账本内 / 系统级范围、出库流水、空单号、账本凭证调系统级 403；校验回商家号、范围不够 / 钥匙错 / 缺头 / 账归内嵌写都 401、非开放范围 400、吊销非本系统 404、吊销后 401 且列表 `REVOKED`、输出里没有密钥）；回归 `ReservationClientContractTest` 7、`InventoryClientContractTest` 2、`ServicePlatformFlowTest` 7、`InventoryArchitectureTest` 3、`StandaloneContextTest` 3。商城 `InventoryRemoteTraceAndOpenApiTest` 4（运营 / 商家轨迹走服务、服务不可用翻码；开放接口校验后转发、401；吊销走服务）、`InventoryRemoteAssemblyTest` 5（新增轨迹与凭证管理在远程装配、投影不在、开放接口形态条件；`gapFeaturesAreAbsent` 移出这两项）、`InventoryTraceSyncProjectionTest` 2（lambda 改三参）；回归 `InventoryOpenApiTest` 5、`InventoryOpsEndpointTest` 7、`InventoryFlowTest` 37、`InventoryRemoteModeTest` 7、`StockFactsTest` 4、`InventoryFeedPullJobTest` 4、`BizEndpointPermTest` 12、`EndpointSnapshotTest` 1（基线未变）、`ControllerProfileTest` 2、`InventoryDisabledContextTest` 1、`ConditionalBeanWiringTest` 1、`ScheduledJobConventionTest` 6，全部通过。
 
 ## §7 确认与完成
 

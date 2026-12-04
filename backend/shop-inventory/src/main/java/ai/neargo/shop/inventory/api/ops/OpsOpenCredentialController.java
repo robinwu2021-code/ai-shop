@@ -2,9 +2,10 @@ package ai.neargo.shop.inventory.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.inventory.domain.service.OpenApiCredentialService;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -39,9 +40,13 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * 名字、范围、有效期都不能改：改了之后「这把钥匙当初是按什么发的」
  * 就没人答得上来。要换条件就吊销重发 —— 与单据「不可修改，只能作废重录」
  * 是同一条道理。
+ *
+ * <h2>远程形态（TDD-进销存独立服务与多业态 §2.31）</h2>
+ * 列表、签发按商家号转服务 {@code /console/platform}；吊销只有凭证号，转服务的系统级吊销（只吊本系统账本的）。
+ * 领域服务以 {@code @Lazy} 注入、远程形态从不解析。
  */
 @Profile("ops")
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 @RestController
 public class OpsOpenCredentialController {
 
@@ -50,8 +55,8 @@ public class OpsOpenCredentialController {
     /** 切流（M8）：已翻到库存服务的商家，转给服务的 /console/platform，返回结构相同 */
     private final InventoryConsoleRoute route;
 
-    public OpsOpenCredentialController(OpenApiCredentialService credentials,
-                                       InventoryAclService acl, InventoryConsoleRoute route) {
+    public OpsOpenCredentialController(@Lazy OpenApiCredentialService credentials,
+                                       @Lazy InventoryAclService acl, InventoryConsoleRoute route) {
         this.credentials = credentials;
         this.acl = acl;
         this.route = route;
@@ -84,6 +89,10 @@ public class OpsOpenCredentialController {
     @PreAuthorize("@perm.can('" + Perms.INVENTORY_CREDENTIAL_GRANT + "')")
     @PostMapping("/ops/inventory/credentials/{credentialId}/revoke")
     public void revoke(@PathVariable String credentialId) {
+        if (route.remoteOnly()) {
+            route.viaSystem(c -> { c.revokeOpenCredential(credentialId); return null; });
+            return;
+        }
         String entity = route.remoteEntityOfOwner(credentials.ownerIdOfCredential(credentialId));
         if (entity != null) {
             route.viaFor(entity, SecurityUtils.currentUserNo(),

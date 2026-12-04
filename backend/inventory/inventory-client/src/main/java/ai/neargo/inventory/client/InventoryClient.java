@@ -104,6 +104,26 @@ public final class InventoryClient {
         return call(() -> api.balancesAcross(new BalancesQuery(owners, itemRefs)));
     }
 
+    /** 系统级：本系统所有账本上这张单（预留单号）的库存轨迹（§2.31） */
+    public JsonNode orderTraceAcross(String ref) {
+        return call(() -> api.orderTraceAcross(ref));
+    }
+
+    /**
+     * 系统级：校验第三方开放接口凭证（§2.31）。钥匙不对 / 已吊销 / 已过期 / 范围不够 / 不是本系统的账，
+     * 一律 {@code UNAUTHORIZED}。
+     *
+     * @param scope {@code read} / {@code stock:sync}
+     */
+    public InventoryHostApi.OpenCredentialOwner verifyOpenCredential(String appKey, String appSecret, String scope) {
+        return call(() -> api.verifyOpenCredential(new InventoryHostApi.OpenCredentialCheck(appKey, appSecret, scope)));
+    }
+
+    /** 系统级：吊销开放接口凭证；不是本系统账本的回 {@code NOT_FOUND} */
+    public void revokeOpenCredential(String credentialId) {
+        call(() -> api.revokeOpenCredential(credentialId));
+    }
+
     public boolean breakerOpen() {
         return reservations.breakerOpen();
     }
@@ -245,6 +265,11 @@ public final class InventoryClient {
         /** 某店这几件货现在多少；服务上没有的物料不在结果里（§2.29） */
         public List<InventoryHostApi.StockAtRow> stockAt(String storeRef, List<String> itemRefs) {
             return call(() -> api.stockAt(ownerRef, ownerType, storeRef, itemRefs));
+        }
+
+        /** 这本账上这张单（预留单号）的库存轨迹（§2.31）；没有预留为空轨迹 */
+        public JsonNode orderTrace(String ref) {
+            return call(() -> api.orderTrace(ownerRef, ownerType, ref));
         }
 
         public List<Balance> balances(String itemRef, String locationRef) {

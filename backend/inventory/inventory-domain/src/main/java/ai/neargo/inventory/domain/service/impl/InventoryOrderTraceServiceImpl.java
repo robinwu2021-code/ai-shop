@@ -24,9 +24,19 @@ public class InventoryOrderTraceServiceImpl implements InventoryOrderTraceServic
 
     @Override
     @Transactional(transactionManager = "invTransactionManager", readOnly = true)
-    public InventoryOrderTrace trace(String orderNo) {
+    public InventoryOrderTrace trace(String orderNo, String ownerId, String systemCode) {
         if (orderNo == null || orderNo.isBlank() || orderNo.length() > 64) {
             throw new IllegalArgumentException("ORDER_NO_REQUIRED");
+        }
+        List<Object> args = new ArrayList<>(List.of(orderNo));
+        StringBuilder scope = new StringBuilder();
+        if (ownerId != null) {
+            scope.append(" AND r.owner_id=?");
+            args.add(ownerId);
+        }
+        if (systemCode != null) {
+            scope.append(" AND r.owner_id IN (SELECT owner_id FROM inv_owner WHERE system_code=?)");
+            args.add(systemCode);
         }
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT r.reservation_id, r.owner_id, r.status, r.lifecycle_version, r.outbound_no AS reservation_outbound,
@@ -35,8 +45,8 @@ public class InventoryOrderTraceServiceImpl implements InventoryOrderTraceServic
                        l.issued_qty, l.released_qty, l.outbound_no AS line_outbound, l.issued_at, l.updated_by
                   FROM inv_reservation r LEFT JOIN inv_reservation_line l
                     ON l.reservation_id=r.reservation_id AND l.owner_id=r.owner_id
-                 WHERE r.external_ref=? ORDER BY r.owner_id, r.id, l.line_no
-                """, orderNo);
+                 WHERE r.external_ref=?%s ORDER BY r.owner_id, r.id, l.line_no
+                """.formatted(scope), args.toArray());
 
         Map<String, ReservationBuilder> reservations = new LinkedHashMap<>();
         for (Map<String, Object> row : rows) {

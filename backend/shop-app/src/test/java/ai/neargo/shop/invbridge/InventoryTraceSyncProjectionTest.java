@@ -14,7 +14,7 @@ class InventoryTraceSyncProjectionTest {
 
     @Test
     void traceIncludesSourceOutboxStateForOrderFulfillmentAndReturnEvents() {
-        InventoryOrderTraceService inventory = orderNo -> new InventoryOrderTraceService.InventoryOrderTrace(orderNo,
+        InventoryOrderTraceService inventory = (orderNo, owner, system) -> new InventoryOrderTraceService.InventoryOrderTrace(orderNo,
                 List.of(new InventoryOrderTraceService.Reservation("PAY-1", "OWNER-1", "ISSUED", 2,
                         "OUT-1", LocalDateTime.parse("2026-10-19T10:00:00"), List.of(
                         new InventoryOrderTraceService.Line(1, "SUB-1", "ITEM-1", "LOC-1", 2, 2, 0,
@@ -53,7 +53,7 @@ class InventoryTraceSyncProjectionTest {
         event.setStatus(SysOutbox.FAILED);
         java.util.concurrent.atomic.AtomicInteger lookups = new java.util.concurrent.atomic.AtomicInteger();
         when(legacy.selectOne(any())).thenAnswer(invocation -> lookups.incrementAndGet() == 4 ? event : null);
-        var inventory = (InventoryOrderTraceService) orderNo -> new InventoryOrderTraceService.InventoryOrderTrace(orderNo, List.of());
+        var inventory = (InventoryOrderTraceService) (orderNo, owner, system) -> new InventoryOrderTraceService.InventoryOrderTrace(orderNo, List.of());
 
         var projection = new InventoryTraceSyncProjection(inventory, legacy);
         projection.setUnifiedOutbox(unified);

@@ -14,7 +14,12 @@ import ai.neargo.shop.invbridge.StockReconcileService;
 import ai.neargo.shop.invbridge.StockSyncAppService;
 import ai.neargo.shop.invbridge.StockSyncSweepJob;
 import ai.neargo.shop.invbridge.InventoryOverviewQuery;
+import ai.neargo.shop.portal.biz.BizOrderInventoryTraceController;
 import ai.neargo.shop.portal.biz.BizStockSyncController;
+import ai.neargo.shop.portal.ops.OpsInventoryOrderTraceController;
+import ai.neargo.shop.invbridge.InventoryTraceSyncProjection;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
+import org.springframework.context.annotation.Profile;
 import ai.neargo.shop.spi.product.OnlineQuotaPort;
 import ai.neargo.shop.invbridge.OfflineSaleRemote;
 import ai.neargo.shop.invbridge.OfflineSaleService;
@@ -113,10 +118,21 @@ class InventoryRemoteAssemblyTest {
     }
 
     @Test
+    @DisplayName("★★★ 订单库存轨迹与开放凭证在远程形态装配（§2.31）：两个轨迹端点、运营凭证管理在；发件箱投影只内嵌；开放接口按形态条件装（openapi 档单独起）")
+    void orderTraceAndOpenCredentialsAssemble() {
+        for (Class<?> c : List.of(BizOrderInventoryTraceController.class, OpsInventoryOrderTraceController.class,
+                OpsOpenCredentialController.class)) {
+            assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
+        }
+        assertThat(ctx.getBeanNamesForType(InventoryTraceSyncProjection.class)).isEmpty();
+        assertThat(OpenInventoryController.class).hasAnnotation(ConditionalOnInventoryConsole.class);
+        assertThat(OpenInventoryController.class.getAnnotation(Profile.class).value()).containsExactly("openapi");
+    }
+
+    @Test
     @DisplayName("★★ 服务没有接口的功能在远程形态下没有 bean，不悄悄连本地库")
     void gapFeaturesAreAbsent() {
-        for (Class<?> c : List.of(InternalInventoryDemandPlanController.class, InternalInventoryProductionController.class,
-                OpenInventoryController.class, OpsOpenCredentialController.class)) {
+        for (Class<?> c : List.of(InternalInventoryDemandPlanController.class, InternalInventoryProductionController.class)) {
             assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).isEmpty();
         }
     }

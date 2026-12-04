@@ -2,7 +2,16 @@ package ai.neargo.inventory.domain.service;
 
 /** Read-only trace from a paid order reservation through physical issue and accepted returns. */
 public interface InventoryOrderTraceService {
-    InventoryOrderTrace trace(String orderNo);
+    /** 不限账本（内嵌：商城先判过这张单是谁的） */
+    default InventoryOrderTrace trace(String orderNo) {
+        return trace(orderNo, null, null);
+    }
+
+    /**
+     * 限定范围的轨迹（独立服务用，TDD-进销存独立服务与多业态 §2.31）：{@code ownerId} 非空只看这本账，
+     * {@code systemCode} 非空只看这个调用系统的账；两者都空同 {@link #trace(String)}。
+     */
+    InventoryOrderTrace trace(String orderNo, String ownerId, String systemCode);
 
     record InventoryOrderTrace(String orderNo, java.util.List<Reservation> reservations,
                                java.util.List<SyncEvent> syncEvents) {

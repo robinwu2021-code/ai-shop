@@ -1,11 +1,12 @@
 package ai.neargo.shop.inventory.api.open;
 
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.inventory.domain.dto.InventoryVOs.BalanceVO;
 import ai.neargo.inventory.domain.dto.InventoryVOs.LedgerPageVO;
 import ai.neargo.inventory.domain.service.OpenApiCredentialService;
 import ai.neargo.inventory.domain.service.StockCountService;
 import ai.neargo.inventory.domain.service.StockQueryService;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,9 +33,13 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  *
  * <p><b>订单不在这里</b>：那是交易域的数据，本域没有也不该有。
  * ERP 要拉订单是平台的 Open API，与这一面是两回事。
+ *
+ * <p><b>远程形态（TDD-进销存独立服务与多业态 §2.31）</b>：本地没有凭证库，AppKey / Secret 交给服务的系统级校验口
+ * （请求体里传，不打日志），换回它属于哪个商家，再照已翻商家的路转 {@code /console/platform}。
+ * 对外路径、头、返回结构与错误码（四种失败同一个 401）都不变。
  */
 @Profile("openapi")
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 @RestController
 public class OpenInventoryController {
 
@@ -48,8 +53,8 @@ public class OpenInventoryController {
     /** 切流（M8）：AppKey 仍在这里认；认出的业主已翻到库存服务时，转给服务的 /console/platform（服务不对外） */
     private final InventoryConsoleRoute route;
 
-    public OpenInventoryController(OpenApiCredentialService credentials, StockQueryService query,
-                                   StockCountService counts, InventoryConsoleRoute route) {
+    public OpenInventoryController(@Lazy OpenApiCredentialService credentials, @Lazy StockQueryService query,
+                                   @Lazy StockCountService counts, InventoryConsoleRoute route) {
         this.credentials = credentials;
         this.query = query;
         this.counts = counts;
@@ -76,8 +81,8 @@ public class OpenInventoryController {
                                  @RequestHeader(value = "X-App-Secret", required = false) String secret,
                                  @RequestParam(required = false) String locationId,
                                  @RequestParam(defaultValue = "100") int size) {
-        String owner = credentials.ownerOf(key, secret, SCOPE_READ);
-        String entity = route.remoteEntityOfOwner(owner);
+        String owner = route.remoteOnly() ? null : credentials.ownerOf(key, secret, SCOPE_READ);
+        String entity = owner == null ? remoteEntity(key, secret, SCOPE_READ) : route.remoteEntityOfOwner(owner);
         if (entity != null) return route.viaFor(entity, "OPENAPI", c -> c.get("/platform/balances",
                 params("type", "all", "locationId", locationId, "size", size),
                 new tools.jackson.core.type.TypeReference<List<BalanceVO>>() { }));
@@ -95,8 +100,8 @@ public class OpenInventoryController {
                                @RequestHeader(value = "X-App-Secret", required = false) String secret,
                                @RequestParam(required = false) Long since,
                                @RequestParam(defaultValue = "100") int size) {
-        String owner = credentials.ownerOf(key, secret, SCOPE_READ);
-        String entity = route.remoteEntityOfOwner(owner);
+        String owner = route.remoteOnly() ? null : credentials.ownerOf(key, secret, SCOPE_READ);
+        String entity = owner == null ? remoteEntity(key, secret, SCOPE_READ) : route.remoteEntityOfOwner(owner);
         if (entity != null) return route.viaFor(entity, "OPENAPI", c -> c.get("/platform/ledger",
                 params("cursor", since, "size", size), LedgerPageVO.class));
         return query.ledger(owner, null, null, null, since, Math.min(size, PAGE_MAX));
@@ -115,8 +120,8 @@ public class OpenInventoryController {
     public SyncResult sync(@RequestHeader(value = "X-App-Key", required = false) String key,
                            @RequestHeader(value = "X-App-Secret", required = false) String secret,
                            @RequestBody SyncReq req) {
-        String owner = credentials.ownerOf(key, secret, SCOPE_SYNC);
-        String entity = route.remoteEntityOfOwner(owner);
+        String owner = route.remoteOnly() ? null : credentials.ownerOf(key, secret, SCOPE_SYNC);
+        String entity = owner == null ? remoteEntity(key, secret, SCOPE_SYNC) : route.remoteEntityOfOwner(owner);
         if (entity != null) return route.viaFor(entity, "OPENAPI:" + req.requestId(),
                 c -> c.post("/platform/stock-sync", req, SyncResult.class));
         for (SyncLine l : req.lines()) {
@@ -124,6 +129,11 @@ public class OpenInventoryController {
                     "OTHER", "OPENAPI:" + req.requestId());
         }
         return new SyncResult(req.requestId(), req.lines().size());
+    }
+
+    /** 远程形态：凭证交服务校验，回它所属账本的商家号；服务上任何「不认」都是 401 */
+    private String remoteEntity(String key, String secret, String scope) {
+        return route.viaSystem(c -> c.verifyOpenCredential(key, secret, scope)).ownerRef();
     }
 
     /** @param requestId 调用方给的幂等键，落到操作人上，出了事查得到是哪一次推送 */
