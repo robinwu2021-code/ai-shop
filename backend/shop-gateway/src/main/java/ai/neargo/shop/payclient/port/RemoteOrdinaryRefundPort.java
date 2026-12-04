@@ -5,10 +5,12 @@ import ai.neargo.shop.spi.settle.OrdinaryRefundPort;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCalls;
 import java.util.Objects;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Trusted financial transport; uncertain writes are not retried and recovery uses the frozen request. */
 @Component
+@ConditionalOnProperty(name = "shop.pay.acquiring.mode", havingValue = "legacy", matchIfMissing = true)
 public class RemoteOrdinaryRefundPort implements OrdinaryRefundPort {
     private final PayInternalApi pay;
 

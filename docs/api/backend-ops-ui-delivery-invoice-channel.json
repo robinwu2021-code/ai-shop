@@ -1,30 +1,10 @@
 {
   "version": 1,
   "stage": "JAVA_BACKEND_UI_DEFERRED",
-  "reason": "运营端通道审核、账号绑定与激活接口已实现，运营端页面待接入。",
+  "reason": "运营端切换当前通道账户的接口已实现，运营端页面待接入；通道申请与审核已取消（商家直接开通，TDD-B端接口新分库10500修复 D3）。",
   "plan": "docs/technical/TDD-发票申请与交付追溯.md",
   "contract": "docs/api/invoice.openapi.json",
   "entries": [
-    {
-      "app": "ops-web",
-      "method": "GET",
-      "path": "/ops/invoice-channel-applications"
-    },
-    {
-      "app": "ops-web",
-      "method": "GET",
-      "path": "/ops/invoice-channel-applications/{applicationNo}"
-    },
-    {
-      "app": "ops-web",
-      "method": "POST",
-      "path": "/ops/invoice-channel-applications/{applicationNo}/account-bindings"
-    },
-    {
-      "app": "ops-web",
-      "method": "POST",
-      "path": "/ops/invoice-channel-applications/{applicationNo}/reviews"
-    },
     {
       "app": "ops-web",
       "method": "POST",

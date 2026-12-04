@@ -35971,6 +35971,13 @@
   ],
   "entities": [
     {
+      "table": "auth_ticket",
+      "class": "MbrIdentityTicket",
+      "zh": "会员码与顾客引用票据：落平台基础库一次性票据表 auth_ticket（TDD-会员营销库收敛 P6-I），只存哈希。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.member.entity"
+    },
+    {
       "table": "biz_print_fact",
       "class": "BusinessPrintFact",
       "zh": "Read-only receipt attachment; delivery remains owned by PrintService.",
@@ -36328,6 +36335,27 @@
       "package": "ai.neargo.inventory.domain.entity"
     },
     {
+      "table": "inv_recipe",
+      "class": "InvRecipe",
+      "zh": "配方的一版（TDD-进销存独立服务与多业态 §2.34）：草稿可改，发布后不可改。",
+      "module": "inventory",
+      "package": "ai.neargo.inventory.domain.entity"
+    },
+    {
+      "table": "inv_recipe_adjustment",
+      "class": "InvRecipeAdjustment",
+      "zh": "配方选配增减：只写一次（草稿替换定义时整组删了重建）",
+      "module": "inventory",
+      "package": "ai.neargo.inventory.domain.entity"
+    },
+    {
+      "table": "inv_recipe_line",
+      "class": "InvRecipeLine",
+      "zh": "配方行：只写一次（草稿替换定义时整组删了重建）",
+      "module": "inventory",
+      "package": "ai.neargo.inventory.domain.entity"
+    },
+    {
       "table": "inv_refund_restore",
       "class": "InvRefundRestore",
       "zh": "Immutable claim on the quantity of one originally committed reservation line.",
@@ -36615,13 +36643,6 @@
       "package": "ai.neargo.shop.member.entity"
     },
     {
-      "table": "mbr_identity_ticket",
-      "class": "MbrIdentityTicket",
-      "zh": "Durable hash-only credentials allow multiple application nodes without persisting bearer secrets.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.member.entity"
-    },
-    {
       "table": "mbr_member",
       "class": "MbrMember",
       "zh": "会员：一个人（personNo）与一家主体（entityNo）的关系。",
@@ -36681,13 +36702,6 @@
       "table": "mbr_tag",
       "class": "MbrTag",
       "zh": "标签字典。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.member.entity"
-    },
-    {
-      "table": "mbr_tag_merge_log",
-      "class": "MbrTagMergeLog",
-      "zh": "标签合并留痕。",
       "module": "shop-core",
       "package": "ai.neargo.shop.member.entity"
     },
@@ -37021,20 +37035,6 @@
       "package": "ai.neargo.shop.marketing.coupon.entity"
     },
     {
-      "table": "mkt_fission_campaign",
-      "class": "MktFissionCampaign",
-      "zh": "裂变活动（邀请有礼 / 老带新，P-9.2.1/9.2.2，V121）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.attribution.entity"
-    },
-    {
-      "table": "mkt_fission_invite",
-      "class": "MktFissionInvite",
-      "zh": "裂变邀请台账（V121）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.attribution.entity"
-    },
-    {
       "table": "mkt_quote",
       "class": "MktQuote",
       "zh": "商家报价。",
@@ -37178,34 +37178,6 @@
       "table": "ord_after_sale_item",
       "class": "OrdAfterSaleItem",
       "zh": "售后行：退哪一行、退几份、退多少钱。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "ord_appointment",
-      "class": "OrdAppointment",
-      "zh": "预约单：时间、顾客、人数、订金、状态。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "ord_appointment_command",
-      "class": "OrdAppointmentCommand",
-      "zh": "预约的资源命令：一次预约变更发给资源方的每条命令一行，记受理请求、回执、许可与终态。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "ord_appointment_item",
-      "class": "OrdAppointmentItem",
-      "zh": "预约内容：预约的内容 表 ord_appointment_item（门店交易库 n_trade_full）。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "ord_appointment_revision",
-      "class": "OrdAppointmentRevision",
-      "zh": "预约修订：每次改约一行，记当时的时间、人数、内容和对应的占用。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
     },
@@ -37562,7 +37534,7 @@
     {
       "table": "ord_price_quote",
       "class": "OrdPriceQuote",
-      "zh": "Insert-only economic fields; only the head lifecycle may be transitioned by PricingQuoteService.",
+      "zh": "Insert-only economic fields; only the head lifecycle may be transitioned by PriceQuoteService.",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.entity"
     },
@@ -37576,7 +37548,7 @@
     {
       "table": "ord_price_quote_allocation",
       "class": "OrdPriceQuoteAllocation",
-      "zh": "Insert-only economic fields; only the head lifecycle may be transitioned by PricingQuoteService.",
+      "zh": "Insert-only economic fields; only the head lifecycle may be transitioned by PriceQuoteService.",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.entity"
     },
@@ -37590,7 +37562,7 @@
     {
       "table": "ord_price_quote_line",
       "class": "OrdPriceQuoteLine",
-      "zh": "Insert-only economic fields; only the head lifecycle may be transitioned by PricingQuoteService.",
+      "zh": "Insert-only economic fields; only the head lifecycle may be transitioned by PriceQuoteService.",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.entity"
     },
@@ -37859,6 +37831,13 @@
       "zh": "参团成员。",
       "module": "shop-core",
       "package": "ai.neargo.shop.marketing.group.entity"
+    },
+    {
+      "table": "pmt_invite",
+      "class": "PmtInvite",
+      "zh": "裂变邀请台账（会员营销库，原 mkt_fission_invite，TDD-会员营销库收敛 P6-F）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.promotion.entity"
     },
     {
       "table": "pmt_migration_decision",
@@ -38363,55 +38342,6 @@
       "zh": "风控命中流水（append-only）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.risk.entity"
-    },
-    {
-      "table": "rsv_booking",
-      "class": "RsvBooking",
-      "zh": "一次预约占用：为哪张预约单或到店单占的、是否当前有效。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "rsv_booking_segment",
-      "class": "RsvBookingSegment",
-      "zh": "预约的分段：中途换人、换资源 表 rsv_booking_segment（门店交易库 n_trade_full）。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "rsv_booking_unit",
-      "class": "RsvBookingUnit",
-      "zh": "占用的资源时段单元：占了哪个资源的哪一段 表 rsv_booking_unit（门店交易库 n_trade_full）。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "rsv_personnel_skill",
-      "class": "RsvPersonnelSkill",
-      "zh": "服务资格：这位人员能做哪个商品、什么级别 表 rsv_personnel_skill（门店交易库 n_trade_full）。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "rsv_resource",
-      "class": "RsvResource",
-      "zh": "资源：可以被预约的东西——技师、房间、设备、桌台 表 rsv_resource（门店交易库 n_trade_full）。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "rsv_resource_bucket",
-      "class": "RsvResourceBucket",
-      "zh": "时段容量：某个资源某个时段还能约几个 表 rsv_resource_bucket（门店交易库 n_trade_full）。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "rsv_schedule_rule",
-      "class": "RsvScheduleRule",
-      "zh": "班表：资源什么时候可约，每周规则与日期例外（请假、调班、临时歇业、加班）用类型区分 表 rsv_schedule_rule（门店交易库 n_trade_full）。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "rvw_appeal",
@@ -39380,6 +39310,13 @@
         "name": "PAIRED",
         "value": "PT",
         "zh": "跨账本成对单据",
+        "module": "inventory"
+      },
+      {
+        "host": "InvKeys",
+        "name": "RECIPE",
+        "value": "RCP",
+        "zh": "配方版本（§2.34）",
         "module": "inventory"
       },
       {
@@ -41917,13 +41854,6 @@
         "module": "shop-core"
       },
       {
-        "host": "MktFissionCampaign",
-        "name": "COUPON",
-        "value": "COUPON",
-        "zh": "唯一合法的奖励类型",
-        "module": "shop-core"
-      },
-      {
         "host": "MktCampaign",
         "name": "COUPON",
         "value": "COUPON",
@@ -43864,6 +43794,13 @@
       },
       {
         "host": "PmtActivity",
+        "name": "TRIGGER_FISSION",
+        "value": "FISSION",
+        "zh": "裂变邀请（邀请有礼）：平台活动，被邀请的新用户注册即触发，双方按份数得券（TDD-会员营销库收敛 P6-F）。",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtActivity",
         "name": "BENEFIT_COMBO",
         "value": "COMBO",
         "zh": "自己组合：优惠在 pmt_activity_rule 里，可以是几样叠加",
@@ -44301,6 +44238,41 @@
         "name": "WITHDRAWN",
         "value": "WITHDRAWN",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtInvite",
+        "name": "INVITED",
+        "value": "INVITED",
+        "zh": "已邀请：落了行，奖励还没发出（发奖失败时看 rewardError）",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtInvite",
+        "name": "QUALIFIED",
+        "value": "QUALIFIED",
+        "zh": "已达成：被邀请人有了首单（预留。",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtInvite",
+        "name": "REWARDED",
+        "value": "REWARDED",
+        "zh": "已发奖励",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtInvite",
+        "name": "INVALID",
+        "value": "INVALID",
+        "zh": "无效：非新客等，照样落行让运营看得见，但不发奖",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtInvite",
+        "name": "NOT_NEW_USER",
+        "value": "NOT_NEW_USER",
+        "zh": "无效原因：设备或手机号后四位已出现过",
         "module": "shop-core"
       },
       {
@@ -45378,13 +45350,6 @@
         "host": "PricingManualPlanCompiler",
         "name": "OWNER",
         "value": "SHOP_MANUAL",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "IndustryStockOwnerPolicy",
-        "name": "FOOD_LOCAL",
-        "value": "FOOD_LOCAL",
         "zh": "",
         "module": "shop-core"
       },
@@ -46756,6 +46721,19 @@
       {
         "name": "Action",
         "values": [
+          "ON_SALE",
+          "OFF_SALE",
+          "ACTIVATE",
+          "DEACTIVATE",
+          "RETIRE",
+          "ARCHIVE_IF_EMPTY"
+        ],
+        "zh": "动作：ON_SALE / OFF_SALE / ACTIVATE / DEACTIVATE / RETIRE / ARCHIVE_IF_EMPTY",
+        "module": "inventory"
+      },
+      {
+        "name": "Action",
+        "values": [
           "EARN",
           "HOLD",
           "RELEASE",
@@ -47239,6 +47217,16 @@
         ],
         "zh": "",
         "module": "shop-base"
+      },
+      {
+        "name": "ChannelAccountStatus",
+        "values": [
+          "PENDING",
+          "ACTIVE",
+          "DISABLED"
+        ],
+        "zh": "开票通道账户（ivc_channel_account.status）的状态。",
+        "module": "invoice"
       },
       {
         "name": "ChannelStatus",
@@ -48297,6 +48285,16 @@
         "module": "shop-base"
       },
       {
+        "name": "InventoryDeployment",
+        "values": [
+          "EMBEDDED",
+          "REMOTE",
+          "OFF"
+        ],
+        "zh": "商城对进销存的三种形态（TDD-进销存独立服务与多业态 §2.24）。",
+        "module": "shop-inventory"
+      },
+      {
         "name": "InventoryError",
         "values": [
           "BAD_REQUEST",
@@ -48697,6 +48695,23 @@
         ],
         "zh": "上移 / 下移的方向。",
         "module": "shop-core"
+      },
+      {
+        "name": "NearPayCapability",
+        "values": [
+          "CASHIER_OPERATION",
+          "MARKET_WRITE",
+          "SELF_OPERATED_EXPOSURE",
+          "POINTS_PAYMENT_SNAPSHOT",
+          "LOCAL_PAYMENT",
+          "SETTLEMENT",
+          "RETAIL_REFUND",
+          "PAYMENT_CURRENCY",
+          "PLATFORM_MALL_CASH_REPORT",
+          "REFUND_APPROVAL_OUTCOME"
+        ],
+        "zh": "near-pay 还没有接口、主应用暂时下线的能力（TDD-主应用对接near-pay-v2 §2.1 ⑤，§1.2–§1.4）。",
+        "module": "shop-gateway"
       },
       {
         "name": "NoticeStatus",
@@ -50418,6 +50433,17 @@
         ],
         "zh": "How the current credential owner proves it is them: a code to the phone, or to the email.",
         "module": "shop-core"
+      },
+      {
+        "name": "WithdrawalStatus",
+        "values": [
+          "WITHDRAWN_ABSENT",
+          "WITHDRAWN_RESERVED",
+          "ALREADY_WITHDRAWN",
+          "ALREADY_EXPIRED"
+        ],
+        "zh": "",
+        "module": "inventory"
       },
       {
         "name": "WithdrawalStatus",
@@ -54323,6 +54349,30 @@
       "module": "inventory"
     },
     {
+      "host": "Result",
+      "name": "NOT_FOUND",
+      "type": "Result",
+      "value": "new Result(false, null, null)",
+      "zh": "",
+      "module": "inventory"
+    },
+    {
+      "host": "InvBusinessDay",
+      "name": "PROPERTY",
+      "type": "String",
+      "value": "\"shop.business-zone\"",
+      "zh": "",
+      "module": "inventory"
+    },
+    {
+      "host": "InvBusinessDay",
+      "name": "DEFAULT_ZONE",
+      "type": "String",
+      "value": "\"+08:00\"",
+      "zh": "",
+      "module": "inventory"
+    },
+    {
       "host": "EventType",
       "name": "DOCUMENT_POSTED",
       "type": "String",
@@ -54495,6 +54545,14 @@
       "name": "SOURCE_HEADERS",
       "type": "Set<String>",
       "value": "Set.of(\"x-internal-caller\", \"x-internal-credential\")",
+      "zh": "",
+      "module": "pay/pay-api"
+    },
+    {
+      "host": "V2Response",
+      "name": "OK",
+      "type": "int",
+      "value": "0",
       "zh": "",
       "module": "pay/pay-api"
     },
@@ -56515,6 +56573,30 @@
       "module": "shop-base"
     },
     {
+      "host": "BusinessCalendar",
+      "name": "PROPERTY",
+      "type": "String",
+      "value": "\"shop.business-zone\"",
+      "zh": "配置键。",
+      "module": "shop-base"
+    },
+    {
+      "host": "BusinessCalendar",
+      "name": "DEFAULT_ZONE",
+      "type": "String",
+      "value": "\"+08:00\"",
+      "zh": "",
+      "module": "shop-base"
+    },
+    {
+      "host": "BusinessCalendar",
+      "name": "TIMEZONE_PROPERTY",
+      "type": "String",
+      "value": "\"shop.business-timezone\"",
+      "zh": "给 @Scheduled(zone=…) 这类按 TimeZone ID 读的地方：由 BusinessZoneEnvironment 写成 GMT+08:00 形式",
+      "module": "shop-base"
+    },
+    {
       "host": "FoodScopeCredentials",
       "name": "HEADER",
       "type": "String",
@@ -56759,6 +56841,22 @@
       "name": "RECEIVE",
       "type": "String",
       "value": "\"/internal/core/entitlement/events/receive\"",
+      "zh": "",
+      "module": "shop-base"
+    },
+    {
+      "host": "SmsRoutes",
+      "name": "PROPERTY",
+      "type": "String",
+      "value": "\"shop.sms.routes\"",
+      "zh": "",
+      "module": "shop-base"
+    },
+    {
+      "host": "SmsRoutes",
+      "name": "CHANNELS",
+      "type": "Set<String>",
+      "value": "Set.of(\"mitake\", \"ali\", \"stub\")",
       "zh": "",
       "module": "shop-base"
     },
@@ -60251,6 +60349,30 @@
       "module": "shop-gateway"
     },
     {
+      "host": "InventoryConsoleSwitch",
+      "name": "KEY",
+      "type": "String",
+      "value": "\"shop.inventory.console\"",
+      "zh": "",
+      "module": "shop-inventory"
+    },
+    {
+      "host": "InventoryDeployment",
+      "name": "ENABLED",
+      "type": "String",
+      "value": "\"shop.inventory.enabled\"",
+      "zh": "",
+      "module": "shop-inventory"
+    },
+    {
+      "host": "InventoryDeployment",
+      "name": "BASE_URL",
+      "type": "String",
+      "value": "\"shop.inventory.service.base-url\"",
+      "zh": "",
+      "module": "shop-inventory"
+    },
+    {
       "host": "StoreSlugs",
       "name": "PATTERN",
       "type": "Pattern",
@@ -60636,18 +60758,10 @@
     },
     {
       "host": "ModuleDataSources",
-      "name": "MEMBER_MARKETING_MAPPER_PATTERN",
-      "type": "String",
-      "value": "\"ai\\\\.neargo\\\\.shop\\\\.pay\\\\.mapper\\\\.(entitlement|storedvalue)\\\\..*\"",
-      "zh": "储值和权益共用核销、事件、编号与发行账簿。",
-      "module": "shop-store-mybatis"
-    },
-    {
-      "host": "ModuleDataSources",
       "name": "MEMBER_MARKETING_BINDING",
       "type": "String",
       "value": "\"shop.modules.member-marketing.datasource\"",
-      "zh": "",
+      "zh": "会员营销库的绑定键：主应用不连支付库，必须显式绑定。",
       "module": "shop-store-mybatis"
     },
     {

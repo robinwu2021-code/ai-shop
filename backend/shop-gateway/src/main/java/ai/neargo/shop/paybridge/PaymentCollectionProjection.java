@@ -25,7 +25,10 @@ import java.util.stream.Stream;
 
 import javax.sql.DataSource;
 
-/** Local payment message and shared stream are one transactional effect, in both outbox modes. */
+/**
+ * 收款回执的站内信投影：给主体下有 PAY_ORDER_VIEW 的账号发「收款成功」，回写回执 projected_at。
+ * 实时播报不在这里，{@link PaymentCollectionStream} 直接读收款回执（TDD-收款播报与站内信拆分）。
+ */
 public final class PaymentCollectionProjection implements OutboxConsumer {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
@@ -108,26 +111,8 @@ public final class PaymentCollectionProjection implements OutboxConsumer {
                                                     store);
                                     });
                     for (var entry : recipients.entrySet()) {
-                        String scope = entry.getKey();
                         LoginUser user = entry.getValue();
-                        jdbc.update(
-                                "INSERT INTO payment_collection_scope(scope_key,seq) VALUES (?,0)"
-                                        + " ON DUPLICATE KEY UPDATE seq=seq",
-                                scope);
-                        long sequence =
-                                jdbc.queryForObject(
-                                                "SELECT seq FROM payment_collection_scope WHERE"
-                                                        + " scope_key=? FOR UPDATE",
-                                                Long.class,
-                                                scope)
-                                        + 1;
-                        String dedup =
-                                "COLLECT:"
-                                        + fact.eventId()
-                                        + ":"
-                                        + user.subjectKind()
-                                        + ":"
-                                        + user.userNo();
+                        // 站内信归通知模块（它自己的库与事务），按 dedup 键幂等；这里不再碰站内信表
                         messages.pushTo(
                                 MsgMessage.RECEIVER_STAFF,
                                 user.userNo(),
@@ -138,36 +123,13 @@ public final class PaymentCollectionProjection implements OutboxConsumer {
                                         + fact.payOrderNo()
                                         + "&store="
                                         + store,
-                                dedup);
-                        jdbc.update(
-                                "UPDATE notify_message SET"
-                                    + " biz_type='PAYMENT',biz_no=?,store_no=?,entity_no=? WHERE"
-                                    + " dedup_key=?",
-                                fact.payOrderNo(),
-                                store,
-                                entity,
-                                dedup);
-                        String message =
-                                jdbc.queryForObject(
-                                        "SELECT message_no FROM notify_message WHERE dedup_key=?",
-                                        String.class,
-                                        dedup);
-                        jdbc.update(
-                                "INSERT INTO"
-                                    + " payment_collection_stream(scope_key,seq,event_id,message_no,pay_order_no,store_no,paid_at,created_at)"
-                                    + " VALUES (?,?,?,?,?,?,?,?)",
-                                scope,
-                                sequence,
-                                fact.eventId(),
-                                message,
-                                fact.payOrderNo(),
-                                store,
-                                fact.succeededAt(),
-                                clock.millis());
-                        jdbc.update(
-                                "UPDATE payment_collection_scope SET seq=? WHERE scope_key=?",
-                                sequence,
-                                scope);
+                                "COLLECT:"
+                                        + fact.eventId()
+                                        + ":"
+                                        + user.subjectKind()
+                                        + ":"
+                                        + user.userNo(),
+                                new MessageService.BizRef("PAYMENT", fact.payOrderNo(), store, entity));
                     }
                     jdbc.update(
                             "UPDATE payment_collection_receipt SET projected_at=? WHERE"
@@ -198,43 +160,5 @@ public final class PaymentCollectionProjection implements OutboxConsumer {
                         store)
                 .map(s -> s.length() + ":" + s)
                 .collect(Collectors.joining());
-    }
-
-    /** Expiry floor and deletions commit together under the same scope lock as append. */
-    public void cleanup(long before) {
-        for (String scope :
-                jdbc.queryForList(
-                        "SELECT DISTINCT scope_key FROM payment_collection_stream WHERE"
-                                + " created_at<?",
-                        String.class,
-                        before)) {
-            transaction.executeWithoutResult(
-                    status -> {
-                        jdbc.queryForObject(
-                                "SELECT seq FROM payment_collection_scope WHERE scope_key=? FOR"
-                                        + " UPDATE",
-                                Long.class,
-                                scope);
-                        Long floor =
-                                jdbc.queryForObject(
-                                        "SELECT MAX(seq) FROM payment_collection_stream WHERE"
-                                                + " scope_key=? AND created_at<?",
-                                        Long.class,
-                                        scope,
-                                        before);
-                        if (floor != null) {
-                            jdbc.update(
-                                    "UPDATE payment_collection_scope SET"
-                                            + " floor_seq=GREATEST(floor_seq,?) WHERE scope_key=?",
-                                    floor,
-                                    scope);
-                            jdbc.update(
-                                    "DELETE FROM payment_collection_stream WHERE scope_key=? AND"
-                                            + " seq<=?",
-                                    scope,
-                                    floor);
-                        }
-                    });
-        }
     }
 }

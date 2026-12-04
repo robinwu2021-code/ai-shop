@@ -1,11 +1,9 @@
 package ai.neargo.shop.invoice.legacy;
 
-import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -13,7 +11,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 发票留在主库的那部分数据的入口：通道开通申请、各类历史记录、邮件投递。
+ * 发票留在主库的那部分数据的入口：开票申请事件、邮件投递。
+ * 开票通道已不碰主库（TDD-B端接口新分库10500修复 D3）。
  *
  * <p>发票的业务表在自己的数据源上（ADR-066），和主库没有共同事务。这里提供两样东西：
  * <ul>
@@ -30,18 +29,10 @@ public class InvoiceHistory {
 
     private static final Logger log = LoggerFactory.getLogger(InvoiceHistory.class);
 
-    private final JdbcTemplate jdbc;
     private final TransactionTemplate primary;
 
-    public InvoiceHistory(@Qualifier("dataSource") DataSource dataSource,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
-        this.jdbc = new JdbcTemplate(dataSource);
+    public InvoiceHistory(@Qualifier("transactionManager") PlatformTransactionManager manager) {
         this.primary = new TransactionTemplate(manager);
-    }
-
-    /** 主库上的手写 SQL（通道申请三张表、账户历史版、路由事件没有实体）。 */
-    public JdbcTemplate jdbc() {
-        return jdbc;
     }
 
     /** 主库事务。 */

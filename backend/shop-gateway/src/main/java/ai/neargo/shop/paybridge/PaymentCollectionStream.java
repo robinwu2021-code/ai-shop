@@ -33,11 +33,17 @@ import java.util.function.Supplier;
 
 import javax.sql.DataSource;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
 /**
- * Shared projections survive instance changes; bounded independent writers isolate slow sockets.
+ * 商户 App 实时收款播报：按「门店 + 主体」直接读收款回执 payment_collection_receipt，游标是回执的 created_at
+ * （TDD-收款播报与站内信拆分）。站内信是另一件事，由 {@link PaymentCollectionProjection} 经通知模块发。
+ * Bounded independent writers isolate slow sockets.
  */
 public final class PaymentCollectionStream implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(PaymentCollectionStream.class);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final JdbcTemplate jdbc;
     private final PaymentCollectionProperties properties;
     private final PaymentCollectionSecurity security;
@@ -50,7 +56,6 @@ public final class PaymentCollectionStream implements AutoCloseable {
     private final ScheduledExecutorService scheduler =
             Executors.newSingleThreadScheduledExecutor(
                     new CustomizableThreadFactory("payment-sse-"));
-    private long lastCleanup;
 
     public PaymentCollectionStream(
             DataSource ds,
@@ -108,19 +113,19 @@ public final class PaymentCollectionStream implements AutoCloseable {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         String scope = PaymentCollectionProjection.scope(user, entity, store);
         long serverNow = clock.millis();
-        long[] bounds = bounds(scope);
+        long tip = tip(entity, store);
         long start;
         try {
-            start = lastId == null ? bounds[1] : security.sequence(lastId, scope);
+            start = lastId == null ? tip : security.sequence(lastId, scope);
         } catch (ResponseStatusException invalid) {
             if (invalid.getStatusCode() != HttpStatus.CONFLICT) throw invalid;
             return reset();
         }
-        if (start < bounds[0] || start > bounds[1]) return reset();
+        if (start < 0 || start > tip) return reset();
         SseEmitter emitter = emitters.get();
         Connection c =
                 new Connection(
-                        emitter, user, bearer, entity, store, scope, start, bounds[1], committed,
+                        emitter, user, bearer, entity, store, scope, start, tip, committed,
                         abortHttp);
         emitter.onCompletion(c::dispose);
         emitter.onTimeout(c::dispose);
@@ -161,40 +166,41 @@ public final class PaymentCollectionStream implements AutoCloseable {
         return emitter;
     }
 
-    private long[] bounds(String scope) {
-        var rows =
-                jdbc.queryForList(
-                        "SELECT floor_seq,seq FROM payment_collection_scope WHERE scope_key=?",
-                        scope);
-        return rows.isEmpty()
-                ? new long[] {0, 0}
-                : new long[] {
-                    ((Number) rows.getFirst().get("floor_seq")).longValue(),
-                    ((Number) rows.getFirst().get("seq")).longValue()
-                };
+    /** 该门店（同主体）最新一条回执的时刻；没有回执为 0 */
+    private long tip(String entity, String store) {
+        Long max = jdbc.queryForObject(
+                "SELECT MAX(created_at) FROM payment_collection_receipt WHERE store_no=? AND entity_no=?",
+                Long.class, store, entity);
+        return max == null ? 0 : max;
     }
 
     private void tick() {
         try {
-            var scopes = new HashMap<String, List<Connection>>();
+            var stores = new HashMap<List<String>, List<Connection>>();
             for (Connection c : connections) {
                 if (c.withinWriteDeadline() && !c.closing.get() && c.authorized())
-                    scopes.computeIfAbsent(c.scope, ignored -> new ArrayList<>()).add(c);
+                    stores.computeIfAbsent(List.of(c.entity, c.store), ignored -> new ArrayList<>()).add(c);
             }
-            for (var entry : scopes.entrySet()) {
-                long floor = bounds(entry.getKey())[0];
+            for (var entry : stores.entrySet()) {
                 long after = entry.getValue().stream().mapToLong(c -> c.sequence).min().orElse(0);
-                var rows =
-                        jdbc.queryForList(
-                                "SELECT * FROM payment_collection_stream WHERE scope_key=? AND"
-                                        + " seq>? ORDER BY seq LIMIT 100",
-                                entry.getKey(),
+                // >=：同一毫秒的回执靠「时间 + 回执号」在连接内去重，不会漏
+                // 逐列 getString：payload 是 TEXT，部分驱动按 queryForList 会给 Clob
+                List<Map<String, Object>> rows =
+                        jdbc.query(
+                                "SELECT receipt_no,event_id,pay_order_no,store_no,payload,created_at"
+                                        + " FROM payment_collection_receipt WHERE entity_no=? AND store_no=?"
+                                        + " AND created_at>=? ORDER BY created_at,receipt_no LIMIT 100",
+                                (rs, i) -> Map.of(
+                                        "receipt_no", rs.getString("receipt_no"),
+                                        "event_id", rs.getString("event_id"),
+                                        "pay_order_no", rs.getString("pay_order_no"),
+                                        "store_no", rs.getString("store_no"),
+                                        "payload", rs.getString("payload"),
+                                        "created_at", rs.getLong("created_at")),
+                                entry.getKey().get(0),
+                                entry.getKey().get(1),
                                 after);
-                for (Connection c : entry.getValue()) c.deliver(rows, floor);
-            }
-            if (clock.millis() - lastCleanup > 60000) {
-                projection.cleanup(clock.millis() - properties.getRetentionMs());
-                lastCleanup = clock.millis();
+                for (Connection c : entry.getValue()) c.deliver(rows);
             }
         } catch (RuntimeException unavailable) {
             // This single task boundary fails streams closed; reconnect recovers committed facts.
@@ -238,6 +244,8 @@ public final class PaymentCollectionStream implements AutoCloseable {
         final Thread writer;
         volatile long writingSince;
         long sequence, lastHeartbeat = clock.millis();
+        /** 已推到的最后一条回执号（与 sequence 同一毫秒时用来去重）；从游标续传时为空 */
+        String lastReceipt;
 
         Connection(
                 SseEmitter emitter,
@@ -304,39 +312,35 @@ public final class PaymentCollectionStream implements AutoCloseable {
             }
         }
 
-        void deliver(List<Map<String, Object>> rows, long floor) {
+        void deliver(List<Map<String, Object>> rows) {
             if (closed.get() || closing.get()) return;
-            if (sequence < floor) {
-                finish("resync_required");
-                return;
-            }
             int budget = Math.max(0, pending.remainingCapacity() - 1);
             for (var row : rows) {
-                long seq = ((Number) row.get("seq")).longValue();
-                if (seq <= sequence) continue;
+                long seq = ((Number) row.get("created_at")).longValue();
+                String receipt = (String) row.get("receipt_no");
+                if (seq < sequence
+                        || seq == sequence && (lastReceipt == null || receipt.compareTo(lastReceipt) <= 0))
+                    continue;
                 if (budget-- <= 0) break;
+                JsonNode fact = JSON.readTree((String) row.get("payload"));
                 enqueue(
                         new Frame(
                                 "payment.succeeded",
                                 Map.of(
-                                        "schemaVersion",
-                                        1,
-                                        "eventId",
-                                        row.get("event_id"),
-                                        "messageNo",
-                                        row.get("message_no"),
-                                        "payOrderNo",
-                                        row.get("pay_order_no"),
-                                        "storeNo",
-                                        row.get("store_no"),
-                                        "paidAt",
-                                        row.get("paid_at"),
-                                        "delivery",
-                                        seq <= replayTip ? "replay" : "live"),
+                                        "schemaVersion", 1,
+                                        "eventId", row.get("event_id"),
+                                        "receiptNo", receipt,
+                                        "payOrderNo", row.get("pay_order_no"),
+                                        "storeNo", row.get("store_no"),
+                                        "paidAt", fact.path("succeededAt").asLong(),
+                                        "amountMinor", fact.path("paidMinor").asLong(),
+                                        "currency", fact.path("currency").asString(),
+                                        "delivery", seq <= replayTip ? "replay" : "live"),
                                 security.cursor(scope, seq),
                                 false));
                 if (closed.get()) return;
                 sequence = seq;
+                lastReceipt = receipt;
             }
             if (clock.millis() - lastHeartbeat >= properties.getHeartbeatMs()) {
                 enqueue(new Frame(null, null, null, false));

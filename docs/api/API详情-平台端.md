@@ -13961,45 +13961,6 @@ _无字段_
 | `remark` | `string` | 否 | 备注：为什么这么配。改白名单是会被商家追问的操作 |
 
 
-#### GET `/ops/market-phone-policies`
-
-marketPhonePolicies
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：[`MarketPhonePolicy`](#marketphonepolicy)\[\]
-
-
-#### POST `/ops/market-phone-policies/{market}`
-
-saveMarketPhonePolicy
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `market` | path | `string` | 是 | — |
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MarketPhonePolicy`](#marketphonepolicy)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `market` | `string` | 是 | 经营市场码 |
-| `callingPrefix` | `string,null` | 是 | 国际电话区号；未配置时为 null |
-| `recordOnly` | `boolean` | 是 | 是否只记录号码，不验证短信 |
-| `smsVerificationEnabled` | `boolean` | 是 | 是否开放短信验证码验证 |
-| `smsChannelReady` | `boolean` | 是 | 当前部署是否已配置可用短信通道，只读 |
-| `marketEnabled` | `boolean` | 是 | 当前经营市场是否开放，只读 |
-
-
 #### GET `/ops/markets`
 
 listMarkets
@@ -14259,6 +14220,19 @@ listServiceScopes
 **出参**（`data`）
 
 类型：[`ServiceScopeConfig`](#servicescopeconfig)\[\]
+
+
+#### GET `/ops/sms/routes`
+
+smsRoutes
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`SmsRoute`](#smsroute)\[\]
 
 
 #### GET `/ops/store-industries`
@@ -17331,19 +17305,6 @@ SKU 版本行；PUBLISHED 之后只读
 | `rate` | `number` | 是 | 对基准货币的汇率。 ⚠️ 基准货币（CNY）恒为 1 且**不可改** —— 改了整套价格换算的原点就没了。 |
 | `enabled` | `boolean` | 是 | 是否开放该市场。关掉后该市场的商品不再售卖 |
 
-### MarketPhonePolicy
-
-Region-specific contact recording. SMS can open only after the deployment declares a ready channel.
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `market` | `string` | 是 | 经营市场码 |
-| `callingPrefix` | `string,null` | 是 | 国际电话区号；未配置时为 null |
-| `recordOnly` | `boolean` | 是 | 是否只记录号码，不验证短信 |
-| `smsVerificationEnabled` | `boolean` | 是 | 是否开放短信验证码验证 |
-| `smsChannelReady` | `boolean` | 是 | 当前部署是否已配置可用短信通道，只读 |
-| `marketEnabled` | `boolean` | 是 | 当前经营市场是否开放，只读 |
-
 ### Material
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -20214,6 +20175,16 @@ REJECTED 不是终态：商家改完可以重新提审。
 - `HOME_FLOOR`
 - `BANNER`
 - `CHANNEL`
+
+### SmsRoute
+
+短信路由一条：收件号码区号 → 渠道（只读；部署配置 SHOP_SMS_ROUTES）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `prefix` | `string` | 是 | 区号，如 +886 |
+| `channel` | `string` | 是 | 渠道：mitake / ali / stub |
+| `ready` | `boolean` | 是 | 该渠道在本部署是否可用（凭证已配或模拟模式） |
 
 ### SortingRow
 

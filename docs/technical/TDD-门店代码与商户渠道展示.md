@@ -33,7 +33,7 @@
 - **C1** Given 主体在 near-pay 有支付商户与渠道账户，When 店主在 App 打开主体页，Then 渠道列表以 near-pay 的渠道账户为准，每个账户一行：渠道名称、是否沙箱、渠道开通状态（B1）、渠道商户号**全号**、账户状态、已启用的门店。
 - **C2** Given 渠道为 `PENDING`，Then 该行状态显示「待開通」；Given 渠道 `ENABLED` 但账户未核验，Then 显示「待開通」并说明「待補密鑰並完成核驗」。
 - **C3** Given 账户已关闭（CLOSED），Then 不显示；沙箱账户显示并带「沙箱」标签。
-- **C4** Given 主体在 near-pay 没有支付商户，When 打开主体页，Then 渠道列表照旧（读 ai-shop 本地进件表 `mch_payment_merchant`，保留现有「去开通」入口）。
+- **C4**（2026-12-04 用户撤回，见 [TDD-B端接口新分库10500修复](./TDD-B端接口新分库10500修复.md) D2：改为按市场可开通道的「未开通」占位，不读本地表）~~Given 主体在 near-pay 没有支付商户，When 打开主体页，Then 渠道列表照旧（读 ai-shop 本地进件表 `mch_payment_merchant`，保留现有「去开通」入口）。~~
 - **C5** Given 非本主体或无 `biz:finance` 权限，When 读取，Then 拒绝（现有 `GET /biz/merchant/payment` 的权限与归属校验不变）。
 - **C6** Given 旧版 App，When 新后端上线，Then 列表仍能显示（只增字段；旧版不认识的状态显示为「暫不可用」）。
 

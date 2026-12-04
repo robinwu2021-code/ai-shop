@@ -6,10 +6,12 @@ import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCalls;
 import java.util.Objects;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Standalone ordinary ledger access; writes are sent once and transport uncertainty is propagated. */
 @Component
+@ConditionalOnProperty(name = "shop.pay.acquiring.mode", havingValue = "legacy", matchIfMissing = true)
 public class RemoteOrdinaryPaymentPort implements OrdinaryPaymentPort {
     private final PayInternalApi pay;
 

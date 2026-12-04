@@ -5,6 +5,7 @@ import ai.neargo.shop.pay.client.PayBizV2InternalApi;
 import ai.neargo.shop.pay.client.PayCatalogInternalApi;
 import ai.neargo.shop.pay.client.PayInternalApi;
 import ai.neargo.shop.pay.client.PayOpsInternalApi;
+import ai.neargo.shop.pay.client.AcquiringOrderApi;
 import ai.neargo.shop.pay.client.PaymentInternalApi;
 import ai.neargo.shop.payclient.PayCallerHeaders;
 import ai.neargo.shop.payclient.PayEntityProfileApi;
@@ -72,6 +73,12 @@ public class NearPayClients {
     @Bean
     public PaymentInternalApi paymentInternalApi(InternalHttp http) {
         return http.client(ServiceName.PAY, PaymentInternalApi.class, READ_TIMEOUT);
+    }
+
+    /** 收单库新链路的支付单（建单、发起），TDD-订单支付改走near-pay收单v2 */
+    @Bean
+    public AcquiringOrderApi acquiringOrderApi(InternalHttp http) {
+        return http.client(ServiceName.PAY, AcquiringOrderApi.class, READ_TIMEOUT);
     }
 
     @Bean

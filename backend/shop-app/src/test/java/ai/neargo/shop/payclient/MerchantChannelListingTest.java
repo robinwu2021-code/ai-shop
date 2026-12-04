@@ -10,11 +10,11 @@ import ai.neargo.shop.pay.client.PayBizInternalApi.EntityChannelAccounts;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** TDD-门店代码与商户渠道展示 C1、C2、C4：App 主体页渠道列表的来源与每行字段。 */
+/** TDD-门店代码与商户渠道展示 C1、C2；TDD-B端接口新分库10500修复 D2（撤回 C4）：App 主体页渠道列表的来源与每行字段。 */
 class MerchantChannelListingTest {
     final BizPaymentAppService pay = mock(BizPaymentAppService.class);
     final MerchantChannelListing listing = new MerchantChannelListing(pay);
-    final List<PaymentApplymentVO> local = List.of(new PaymentApplymentVO("WECHAT", "微信", "APPLYING", false, null, null, null,
+    final List<PaymentApplymentVO> notOpened = List.of(new PaymentApplymentVO("WECHAT", "微信", "NONE", false, null, null, null,
             null, null, List.of(), true, null, null, null));
 
     @Test
@@ -29,7 +29,7 @@ class MerchantChannelListingTest {
                 new EntityChannelAccount("PM-D", "LINEPAY_TEST", "LINE Pay 測試", true, "ENABLED", "1581000931", "ACTIVE", "VERIFIED",
                         null, List.of()))));
 
-        var rows = listing.list("MUME1", () -> local);
+        var rows = listing.list("MUME1", () -> notOpened);
 
         assertThat(rows).extracting(PaymentApplymentVO::payChannel).containsExactly("LINEPAY", "NEWEBPAY", "GAMAPAY", "LINEPAY_TEST");
         var live = rows.get(0);
@@ -47,9 +47,8 @@ class MerchantChannelListingTest {
     }
 
     @Test
-    void anEntityWithoutAPaymentMerchantKeepsTheLocalApplymentList() {
+    void anEntityWithoutAPaymentMerchantGetsTheNotOpenedPlaceholders() {
         when(pay.entityChannelAccounts("M1")).thenReturn(new EntityChannelAccounts("M1", null, List.of()));
-        assertThat(listing.list("M1", () -> local)).as("C4").isSameAs(local);
-        assertThat(local.getFirst().channelMerchantId()).as("本地行没有渠道商户号").isNull();
+        assertThat(listing.list("M1", () -> notOpened)).as("D2：占位由调用方给，不读本地进件表").isSameAs(notOpened);
     }
 }

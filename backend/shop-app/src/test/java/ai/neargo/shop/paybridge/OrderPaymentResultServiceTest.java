@@ -1,0 +1,115 @@
+package ai.neargo.shop.paybridge;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import ai.neargo.shop.paybridge.impl.OrderPaymentResultServiceImpl;
+import ai.neargo.shop.spi.settle.SettlePort;
+import ai.neargo.shop.spi.trade.OrderRepairPort;
+import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.mapper.TradeMappers;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+/** TDD-订单支付改走near-pay收单v2 AC7：商城单支付成功推送。 */
+class OrderPaymentResultServiceTest {
+
+    private static final String RAW = """
+            {"schemaVersion":1,"stateVersion":2,"eventId":"PAYMENT_SUCCEEDED|PO1|2","eventType":"PAYMENT_SUCCEEDED",\
+            "payAppId":null,"sourceType":null,"sourceId":null,"payOrderNo":"PO1","outOrderNo":"O1","bizType":"MALL_ORDER",\
+            "bizNo":"O1","storeId":null,"market":"TW","currency":"TWD","amountMinor":10000,"paidMinor":10000,\
+            "paymentNo":"PAY1","outTradeNo":"RQ1","payChannel":"NEWEBPAY","channelTradeNo":"T1","succeededAt":1000,\
+            "merchantNo":"PM1","storeNo":"ST1","platformProduct":"NEWEBPAY_CARD_ONETIME"}""";
+
+    private final TradeMappers.OrderMapper orders = mock(TradeMappers.OrderMapper.class);
+    private final SettlePort settle = mock(SettlePort.class);
+    private final OrderRepairPort repair = mock(OrderRepairPort.class);
+    private final OrderPaymentResultService service = new OrderPaymentResultServiceImpl(orders, settle, repair);
+
+    private static OrdOrder order(String status) {
+        var o = new OrdOrder();
+        o.setOrderNo("O1");
+        o.setUserNo("U1");
+        o.setStatus(status);
+        o.setPayAmount(10000L);
+        o.setCurrency("TWD");
+        return o;
+    }
+
+    private static SettlePort.PaymentReceipt receipt(String outTradeNo, long amount) {
+        return new SettlePort.PaymentReceipt("PAY1", "O1", "U1", "NEWEBPAY_CARD_ONETIME", "RQ1", amount, "TWD",
+                "SUCCESS", null, outTradeNo);
+    }
+
+    private static String sha(String raw) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void confirmsByQueryThenMarksPaidWithQueriedTradeNo() throws Exception {
+        when(orders.selectOne(any())).thenReturn(order(OrdOrder.WAIT_PAY));
+        when(settle.successPayment("O1")).thenReturn(receipt("PO1", 10000));
+
+        var ack = service.receive(RAW);
+
+        verify(repair).markPaid("O1", "NEWEBPAY_CARD_ONETIME", "RQ1");
+        assertThat(ack.eventId()).isEqualTo("PAYMENT_SUCCEEDED|PO1|2");
+        assertThat(ack.payloadSha256()).isEqualTo(sha(RAW));
+        assertThat(ack.status()).isEqualTo("APPLIED");
+    }
+
+    @Test
+    void alreadyPaidIsDuplicateWithoutSecondMark() {
+        when(orders.selectOne(any())).thenReturn(order(OrdOrder.PAID));
+        assertThat(service.receive(RAW).status()).isEqualTo("DUPLICATE");
+        verify(repair, never()).markPaid(any(), any(), any());
+    }
+
+    @Test
+    void missingOrClosedOrderIsIgnored() {
+        when(orders.selectOne(any())).thenReturn(null);
+        assertThat(service.receive(RAW).status()).isEqualTo("IGNORED");
+        when(orders.selectOne(any())).thenReturn(order(OrdOrder.CLOSED));
+        assertThat(service.receive(RAW).status()).isEqualTo("IGNORED");
+        verify(repair, never()).markPaid(any(), any(), any());
+    }
+
+    @Test
+    void mismatchedOrUnconfirmedQueryIsConflictAndNotMarked() {
+        when(orders.selectOne(any())).thenReturn(order(OrdOrder.WAIT_PAY));
+        when(settle.successPayment("O1")).thenReturn(null);
+        assertThatThrownBy(() -> service.receive(RAW)).isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        when(settle.successPayment("O1")).thenReturn(receipt("PO-OTHER", 10000));
+        assertThatThrownBy(() -> service.receive(RAW)).isInstanceOf(ResponseStatusException.class);
+        when(settle.successPayment("O1")).thenReturn(receipt("PO1", 9900));
+        assertThatThrownBy(() -> service.receive(RAW)).isInstanceOf(ResponseStatusException.class);
+        verify(repair, never()).markPaid(any(), any(), any());
+    }
+
+    @Test
+    void queryFailureAsksForRetry() {
+        when(orders.selectOne(any())).thenReturn(order(OrdOrder.WAIT_PAY));
+        when(settle.successPayment("O1")).thenThrow(new RuntimeException("pay down"));
+        assertThatThrownBy(() -> service.receive(RAW)).isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    @Test
+    void malformedOrForeignEventIsBadRequest() {
+        assertThatThrownBy(() -> service.receive(RAW.replace("\"MALL_ORDER\"", "\"FOOD_CHECK\"")))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThatThrownBy(() -> service.receive(RAW.replace("PAYMENT_SUCCEEDED|PO1|2", "PAYMENT_SUCCEEDED|PO9|2")))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+}

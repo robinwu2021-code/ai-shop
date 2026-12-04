@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 56 个权限点 × 610 个受控端点**。
+统计：**6 个角色 × 56 个权限点 × 578 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -19,18 +19,18 @@
 | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 113 | ✅ | — | — | — | — | — |
 | `STOCK` | 改库存（含门店库存） | 52 | ✅ | ✅ | ✅ | ✅ | — | — |
 | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
-| `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 42 | ✅ | — | — | — | — | — |
 | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
 | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | ✅ | — | — | — | — |
 | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | ✅ | — | — | — | — |
-| `ORDER_VIEW` | 订单列表与详情、工作台待办 | 19 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
+| `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 20 | ✅ | — | — | — | — | — |
+| `ORDER_VIEW` | 订单列表与详情、工作台待办 | 18 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
 | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | ✅ | ✅ | — | — | — |
 | `PRINT_READ` | 更正与作废 App 外收款记录（原因必填、留痕） | 16 | ✅ | ✅ | ✅ | — | — | — |
 | `PRINT_CONFIG` | 更正与作废 App 外收款记录（原因必填、留痕） | 15 | ✅ | ✅ | — | — | — | — |
 | `PRINT_RESOLVE` | 更正与作废 App 外收款记录（原因必填、留痕） | 14 | ✅ | ✅ | — | — | — | — |
-| `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 14 | ✅ | ✅ | — | — | — | — |
 | `AFTERSALE` | 售后同意/驳回/收货 | 13 | ✅ | ✅ | — | — | — | ✅ |
 | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 13 | ✅ | ✅ | ✅ | — | — | — |
+| `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 12 | ✅ | ✅ | — | — | — | — |
 | `SHIP` | 发货、标记自送送达 | 10 | ✅ | ✅ | ✅ | — | ✅ | — |
 | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 9 | ✅ | — | — | — | — | — |
 | `SV_ACCOUNT_READ` | 查看主体级权益目录，不授予变更能力 | 7 | ✅ | — | — | — | — | — |
@@ -296,51 +296,6 @@
 - `/biz/store-sales-catalog/versions`
 - `/biz/store-spec-dims`
 
-### `FINANCE`　（OWNER）
-
-- `/biz/deposit`
-- `/biz/deposit/txns`
-- `/biz/merchant/debt`
-- `/biz/merchant/onboarding`
-- `/biz/merchant/pay-channel`
-- `/biz/merchant/pay-service`
-- `/biz/merchant/pay-service/apply`
-- `/biz/merchant/payment`
-- `/biz/merchant/payment/store/{storeNo}`
-- `/biz/merchant/payment/{payChannel}/refresh`
-- `/biz/pay/v2/channel-account-claims`
-- `/biz/pay/v2/channel-account-claims/by-request/{requestNo}`
-- `/biz/pay/v2/channel-account-claims/{claimNo}`
-- `/biz/pay/v2/channel-account-claims/{claimNo}/commands/{requestNo}`
-- `/biz/pay/v2/channel-account-claims/{claimNo}/files`
-- `/biz/pay/v2/channel-account-claims/{claimNo}/files/{fileNo}`
-- `/biz/pay/v2/channel-account-claims/{claimNo}/submit`
-- `/biz/payout-account`
-- `/biz/points/store-account`
-- `/biz/points/store-agreement`
-- `/biz/points/store-agreement/sign`
-- `/biz/points/store-agreement/terminate`
-- `/biz/points/store-entries`
-- `/biz/points/store-statement`
-- `/biz/points/store-statement-confirm`
-- `/biz/points/store-statement-dispute`
-- `/biz/points/store-statement-lines`
-- `/biz/points/store-statements`
-- `/biz/points/store-terms`
-- `/biz/points/store-types`
-- `/biz/pricing-manual-adjustments/{no}:approve`
-- `/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}`
-- `/biz/settle/batch`
-- `/biz/settle/bills`
-- `/biz/settle/bills/{settleNo}`
-- `/biz/settle/daily-flow`
-- `/biz/settle/income`
-- `/biz/settle/invoice-pending`
-- `/biz/settle/invoice-title`
-- `/biz/settle/invoices`
-- `/biz/settle/rate-card`
-- `/biz/settle/statement`
-
 ### `CAMPAIGN`　（OWNER、MANAGER）
 
 - `/biz/activities`
@@ -443,6 +398,29 @@
 - `/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}/enabled`
 - `/biz/stores/{storeNo}/fulfillment/{channel}/impact`
 
+### `FINANCE`　（OWNER）
+
+- `/biz/deposit`
+- `/biz/deposit/txns`
+- `/biz/merchant/debt`
+- `/biz/merchant/onboarding`
+- `/biz/merchant/pay-channel`
+- `/biz/merchant/pay-service`
+- `/biz/merchant/pay-service/apply`
+- `/biz/merchant/payment`
+- `/biz/merchant/payment/store/{storeNo}`
+- `/biz/merchant/payment/{payChannel}/refresh`
+- `/biz/pay/v2/channel-account-claims`
+- `/biz/pay/v2/channel-account-claims/by-request/{requestNo}`
+- `/biz/pay/v2/channel-account-claims/{claimNo}`
+- `/biz/pay/v2/channel-account-claims/{claimNo}/commands/{requestNo}`
+- `/biz/pay/v2/channel-account-claims/{claimNo}/files`
+- `/biz/pay/v2/channel-account-claims/{claimNo}/files/{fileNo}`
+- `/biz/pay/v2/channel-account-claims/{claimNo}/submit`
+- `/biz/payout-account`
+- `/biz/pricing-manual-adjustments/{no}:approve`
+- `/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}`
+
 ### `ORDER_VIEW`　（OWNER、MANAGER、CLERK、COURIER、CS）
 
 - `/biz/auth/pos-pin`
@@ -455,7 +433,6 @@
 - `/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}`
 - `/biz/order`
 - `/biz/order/worklist`
-- `/biz/order/{orderNo}/points-earning`
 - `/biz/order/{subOrderNo}`
 - `/biz/order/{subOrderNo}/full`
 - `/biz/order/{subOrderNo}/inventory-trace`
@@ -539,23 +516,6 @@
 - `/biz/print/printers/{printerNo}/uncertainty-resolutions`
 - `/biz/print/requests/{requestNo}/generation-retries`
 
-### `INVOICE_SETUP`　（OWNER、MANAGER）
-
-- `/biz/invoice-applications/{applicationNo}/cancellations`
-- `/biz/invoice-applications/{applicationNo}/rejections`
-- `/biz/invoice-channel-accounts`
-- `/biz/invoice-channel-applications`
-- `/biz/invoice-channel-applications/{applicationNo}`
-- `/biz/invoice-channel-applications/{applicationNo}/revisions`
-- `/biz/invoice-channel-routes`
-- `/biz/invoice-setup/profile`
-- `/biz/invoice-setup/provider-ranges`
-- `/biz/invoice-setup/provider-tracks`
-- `/biz/invoice-setup/provider-verification`
-- `/biz/invoice-setup/providers`
-- `/biz/invoice-setup/ranges`
-- `/biz/invoice-setup/store-items/{storeItemNo}`
-
 ### `AFTERSALE`　（OWNER、MANAGER、CS）
 
 - `/biz/after-sale`
@@ -587,6 +547,21 @@
 - `/biz/invoices/{invoiceNo}/documents`
 - `/biz/invoices/{invoiceNo}/print-facts`
 - `/biz/invoices/{invoiceNo}/timeline`
+
+### `INVOICE_SETUP`　（OWNER、MANAGER）
+
+- `/biz/invoice-applications/{applicationNo}/cancellations`
+- `/biz/invoice-applications/{applicationNo}/rejections`
+- `/biz/invoice-channel-accounts`
+- `/biz/invoice-channel-accounts/{accountNo}/credentials`
+- `/biz/invoice-channel-routes`
+- `/biz/invoice-setup/profile`
+- `/biz/invoice-setup/provider-ranges`
+- `/biz/invoice-setup/provider-tracks`
+- `/biz/invoice-setup/provider-verification`
+- `/biz/invoice-setup/providers`
+- `/biz/invoice-setup/ranges`
+- `/biz/invoice-setup/store-items/{storeItemNo}`
 
 ### `SHIP`　（OWNER、MANAGER、CLERK、COURIER）
 

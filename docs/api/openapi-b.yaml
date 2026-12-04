@@ -16555,8 +16555,10 @@ components:
       type: "object"
       properties:
         id:
-          type: "number"
-          description: "授权记录 id（撤销时用）"
+          type:
+            - "number"
+            - "null"
+          description: "授权记录 id：near-pay v2 不再给，恒为 null；撤销与去重都按 appNo"
         appNo:
           type: "string"
           description: "第三方接入方 AppId"
@@ -32671,7 +32673,7 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
-  "/biz/payment/app-grant/{id}":
+  "/biz/payment/app-grant/{appNo}":
     delete:
       operationId: "mPayRevokeGrant"
       summary: "撤销第三方授权"

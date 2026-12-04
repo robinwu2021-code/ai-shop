@@ -869,14 +869,14 @@ public class BizMerchantController {
     @GetMapping("/biz/merchant/payment")
     public List<PaymentApplymentVO> payments(@RequestParam(required = false) String entityNo, HttpServletRequest request) {
         var target = paymentAccess.require(request, ownedEntity(entityNo), null);
-        java.util.function.Supplier<List<PaymentApplymentVO>> local = () -> paymentService.list(target.entityNo());
-        var rows = channelListing == null ? local.get() : channelListing.list(target.entityNo(), local);
+        java.util.function.Supplier<List<PaymentApplymentVO>> notOpened = () -> paymentService.notOpened(target.entityNo());
+        var rows = channelListing == null ? notOpened.get() : channelListing.list(target.entityNo(), notOpened);
         return rows.stream()
                 .filter(row -> nz(row.storeNo()).isBlank() || target.storeNo().equals(row.storeNo()))
                 .toList();
     }
 
-    /** 主体页渠道列表优先读支付侧渠道账户（TDD-门店代码与商户渠道展示 C1）；未装配时只读本地进件表 */
+    /** 主体页渠道列表读支付侧渠道账户（TDD-门店代码与商户渠道展示 C1）；没有支付商户或未装配时给「未开通」占位，不读本地进件表（TDD-B端接口新分库10500修复 D2） */
     private ai.neargo.shop.payclient.MerchantChannelListing channelListing;
 
     @Autowired(required = false)

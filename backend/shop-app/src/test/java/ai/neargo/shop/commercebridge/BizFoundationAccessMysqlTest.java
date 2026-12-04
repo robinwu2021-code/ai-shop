@@ -190,7 +190,7 @@ class BizFoundationAccessMysqlTest {
                             + f.store.issue(
                                     TokenStore.SessionData.of(LoginUser.merchant("F", "finance")));
             var payments = web.getBean(MerchantPaymentService.class);
-            when(payments.list("M")).thenReturn(java.util.List.of(row(""), row("S"), row("L")));
+            when(payments.notOpened("M")).thenReturn(java.util.List.of(row(""), row("S"), row("L")));
             mvc.perform(
                             get("/biz/merchant/payment")
                                     .header("Authorization", finance)
@@ -210,7 +210,7 @@ class BizFoundationAccessMysqlTest {
                                     .header("Authorization", finance)
                                     .header("X-Store-No", "S"))
                     .andExpect(status().isForbidden());
-            verify(payments, times(1)).list("M");
+            verify(payments, times(1)).notOpened("M");
             f.jdbc.update(
                     "insert into"
                         + " mch_qualification(qual_no,entity_no,qual_type,qual_name,created_at,updated_at)"

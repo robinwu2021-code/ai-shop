@@ -105,11 +105,9 @@ class J1MerchantGoLiveE2eTest extends E2eBase {
          */
         assertThat(lastBody).as("结算账号明文绝不能回显").doesNotContain(plainAccount);
 
-        // ── 9. 再看工作台：卡应该消失 ────────────────────────────────
-        boolean stillBlocked = !get("/biz/merchant/payment", merchantToken)
-                .get(0).get("canReceiveMoney").asBoolean();
-        step(9, "工作台阻塞项", stillBlocked ? "仍有" : "已清");
-        assertThat(stillBlocked).as("进件过了就不该再提示「还不能收款」").isFalse();
+        // ── 9. 原「再看工作台：卡应该消失」已删 ─────────────────────────
+        // GET /biz/merchant/payment 只认 near-pay 的支付商户，不再回读本地进件表（TDD-B端接口新分库10500修复 D2，
+        // 撤回 C4）；本地进件写路径另立一项退役、改走 near-pay 进件，届时这一段按 near-pay 进件重写。
 
         // ── 10. 上架商品：录入 → 平台审核 ────────────────────────────
         var goods = new LinkedHashMap<String, Object>();

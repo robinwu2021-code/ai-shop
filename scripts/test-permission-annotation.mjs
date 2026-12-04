@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { permissionAlternatives, scanEndpoints, buildMatrix } from './gen-perm-endpoint-matrix.mjs';
+import { permissionAlternatives, scanEndpoints, buildMatrix, mergeEndpoints } from './gen-perm-endpoint-matrix.mjs';
 
 test('unified admission preserves all three independent permission alternatives', () => {
   const endpoint=scanEndpoints().find(e=>e.path==='/ops/merchants/admissions');
@@ -38,4 +38,26 @@ test('literal production permissions stay guarded and runtime fixtures are exclu
   const { matrix } = buildMatrix();
   assert.ok(!matrix.ANALYST.includes('GET /ops/platform-mall/orders'));
   assert.equal(endpoints.find(e => key(e) === 'POST /ops/stores/{storeNo}/operational-review/decide').perm, 'MERCHANT_APPLY_AUDIT');
+});
+
+test('alternative implementations of one endpoint with the same permission are one matrix row', () => {
+  const rows = mergeEndpoints([
+    { method: 'POST', path: '/ops/inventory/repair-projection', perm: 'INVENTORY_PROJECTION_REPAIR', condition: '' },
+    { method: 'POST', path: '/ops/inventory/repair-projection', perm: 'INVENTORY_PROJECTION_REPAIR', condition: '' },
+  ]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].perm, 'INVENTORY_PROJECTION_REPAIR');
+});
+
+test('one endpoint declared with different permissions still fails', () => {
+  assert.throws(() => mergeEndpoints([
+    { method: 'GET', path: '/ops/x', perm: 'A', condition: '' },
+    { method: 'GET', path: '/ops/x', perm: 'B', condition: '' },
+  ]), /Duplicate production endpoint with different permissions: GET \/ops\/x/);
+});
+
+test('the inventory local and remote-unavailable controllers no longer break the scan', () => {
+  const paths = scanEndpoints().filter(e => e.path.startsWith('/ops/inventory/')).map(e => `${e.method} ${e.path}`);
+  for (const p of ['POST /ops/inventory/repair-projection', 'GET /ops/inventory/recon', 'GET /ops/inventory/link-health'])
+    assert.equal(paths.filter(x => x === p).length, 1, p);
 });

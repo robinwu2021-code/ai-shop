@@ -60,23 +60,7 @@
         ],
         [
           "GET",
-          "/biz/invoice-channel-applications"
-        ],
-        [
-          "GET",
-          "/biz/invoice-channel-applications/{no}"
-        ],
-        [
-          "GET",
           "/biz/invoice-channel-routes"
-        ],
-        [
-          "POST",
-          "/biz/invoice-channel-applications"
-        ],
-        [
-          "POST",
-          "/biz/invoice-channel-applications/{no}/revisions"
         ]
       ]
     },
