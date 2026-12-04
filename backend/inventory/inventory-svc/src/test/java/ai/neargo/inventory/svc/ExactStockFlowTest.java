@@ -13,6 +13,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.http.MediaType;
@@ -26,6 +28,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import javax.sql.DataSource;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +59,7 @@ class ExactStockFlowTest {
              "gateRefTypes":[],"countReview":{"required":false,"reviewerMustDiffer":false}}""";
 
     @Autowired WebApplicationContext context;
+    @Autowired @Qualifier("invDataSource") DataSource invDataSource;
     @Autowired List<FilterRegistrationBean<?>> filters;
 
     MockMvc mvc;
@@ -136,6 +140,59 @@ class ExactStockFlowTest {
         var reverse = Map.of("original", produce, "reverseEventNo", "REV-1", "reason", "remade");
         assertThat(call("production/reverse", reverse).get("status").asString()).isEqualTo("REVERSED");
         assertThat(call("production/reverse", reverse).get("status").asString()).isEqualTo("REVERSED");
+        assertThat(onHandReserved()).containsExactly(10, 4);
+    }
+
+    @Test
+    @DisplayName("★★★ §2.35 AC-35.1/35.2/35.3：报损冲回不回库存、不回计划，记一张带原因码与操作人的报损出库单；RESALE 照常回补；处置不合法 400")
+    void lossReverseKeepsStockOut() throws Exception {
+        Scope scope = new Scope("MAIN", entity, "ORD-L");
+        Plan plan = plan(scope);
+        call("demand-plans/reserve", Map.of("plan", plan, "ttlSeconds", 600, "lifecycleVersion", 3));
+        call("demand-plans/accept-unpaid", Map.of("scope", scope));
+        Command produce = produce(scope, plan.planHash(), "EV-L", "3");
+        call("production/consume", produce);
+        assertThat(onHandReserved()).containsExactly(7, 1);
+
+        // 报损要说出原因码与操作人；不认识的处置也拒
+        send("production/reverse", Map.of("original", produce, "reverseEventNo", "REV-L", "reason", "returned",
+                "disposition", "LOSS")).andExpect(status().isBadRequest());
+        send("production/reverse", Map.of("original", produce, "reverseEventNo", "REV-L", "reason", "returned",
+                "disposition", "BURN")).andExpect(status().isBadRequest());
+
+        var loss = Map.of("original", produce, "reverseEventNo", "REV-L", "reason", "returned",
+                "disposition", "LOSS", "reasonCode", "DISH_RETURNED", "actorNo", "STAFF:E1");
+        assertThat(call("production/reverse", loss).get("status").asString()).isEqualTo("REVERSED");
+        // 原料已报废：在手与预留都不回，计划进度不回
+        assertThat(onHandReserved()).containsExactly(7, 1);
+        assertThat(call("demand-plans/query", Map.of("scope", scope)).get("lines").get(0).get("issuedQty")
+                .decimalValue()).isEqualByComparingTo("3");
+        // 同键重放回原回执；同键改成 RESALE 冲突
+        assertThat(call("production/reverse", loss).get("status").asString()).isEqualTo("REVERSED");
+        send("production/reverse", Map.of("original", produce, "reverseEventNo", "REV-L", "reason", "returned",
+                "disposition", "RESALE")).andExpect(status().isConflict());
+        assertThat(onHandReserved()).containsExactly(7, 1);
+
+        // 报损出库单：一张，原因码、操作人、数量都在
+        var scrap = new JdbcTemplate(invDataSource).queryForList(
+                "SELECT operator, total_qty FROM inv_outbound_order WHERE purpose = 'SCRAP' AND reason_code = ?",
+                "DISH_RETURNED");
+        assertThat(scrap).hasSize(1);
+        assertThat(scrap.getFirst().get("operator")).isEqualTo("STAFF:E1");
+        assertThat(new BigDecimal(scrap.getFirst().get("total_qty").toString())).isEqualByComparingTo("3");
+    }
+
+    @Test
+    @DisplayName("★★ §2.35 AC-35.2：RESALE 与不带处置一样，原料回库存")
+    void resaleReverseRestores() throws Exception {
+        Scope scope = new Scope("MAIN", entity, "ORD-R");
+        Plan plan = plan(scope);
+        call("demand-plans/reserve", Map.of("plan", plan, "ttlSeconds", 600, "lifecycleVersion", 3));
+        call("demand-plans/accept-unpaid", Map.of("scope", scope));
+        Command produce = produce(scope, plan.planHash(), "EV-R", "3");
+        call("production/consume", produce);
+        call("production/reverse", Map.of("original", produce, "reverseEventNo", "REV-R", "reason", "remade",
+                "disposition", "RESALE"));
         assertThat(onHandReserved()).containsExactly(10, 4);
     }
 

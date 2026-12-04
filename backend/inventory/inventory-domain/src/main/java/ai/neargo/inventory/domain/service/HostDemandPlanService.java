@@ -38,7 +38,21 @@ public interface HostDemandPlanService {
 
     Receipt supplement(String ownerId, Scope scope, String operationRef, String planHash, List<Target> quantities);
 
-    Receipt reverse(String ownerId, Scope scope, String operationRef, String originalOperationRef, String planHash);
+    default Receipt reverse(String ownerId, Scope scope, String operationRef, String originalOperationRef,
+                            String planHash) {
+        return reverse(ownerId, scope, operationRef, originalOperationRef, planHash, null);
+    }
+
+    /**
+     * 冲回一次出库。{@code loss} 为空 = 原料回到库存（可回售）；不为空 = 报损：
+     * 原出库冲回后同量记一张报损出库单（{@code SCRAP}，带原因与操作人），可用量与计划进度都不回（TDD §2.35）。
+     */
+    Receipt reverse(String ownerId, Scope scope, String operationRef, String originalOperationRef, String planHash,
+                    Loss loss);
+
+    /** 报损冲回：原因码（进出库单 {@code reason_code}）与操作人 */
+    record Loss(String reasonCode, String actorNo) {
+    }
 
     /** 每次出库的分批增量（存 {@code inv_demand_operation.delta_snapshot}，冲回与生产回执读它） */
     record Delta(String leafRef, BigDecimal qty, String item, String location, Long unitCost, String currency,

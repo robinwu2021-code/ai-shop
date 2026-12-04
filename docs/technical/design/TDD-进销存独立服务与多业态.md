@@ -1035,6 +1035,23 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 |---|---|---|
 | T24.1 | 迁移 + 领域服务 + 服务端点 + 客户端 + 服务端流测 | AC-R1～AC-R8 |
 
+
+### 2.35 生产冲回的处置：RESALE 回库存、LOSS 记报损（M25，2026-12-04，餐饮退菜回补）
+
+> 档位 2：`POST /production/reverse` 请求体里已有的 `disposition` / `reasonCode` / `actorNo` 开始生效（此前只进请求摘要，LOSS 与 RESALE 没有分别）。
+> 依据：餐饮会话 2026-12-04（餐饮自带库存账退役，退菜回补走服务）。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-35.1 | 带计划的生产出库已过账 | 冲回 `disposition=LOSS`，带 `reasonCode`、`actorNo` | 在手、预留、计划进度都不回；原出库按原批次冲回（`PRODUCTION_REVERSE` 入）后同批同量记一张 `SCRAP` 报损出库单（`reason_code`、`operator` 为所给值），净变动为零；同键重放回原回执，同键改处置 409 |
+| AC-35.2 | 同上 | 冲回 `disposition=RESALE` 或不带 | 与原行为相同：原料回库存与计划 |
+| AC-35.3 | — | `LOSS` 缺原因码 / 操作人，或处置不是 `RESALE` / `LOSS` | 400 |
+
+| 项 | 落点 |
+|---|---|
+| 领域 | `HostDemandPlanService.reverse(..., Loss)`，`HostDemandPlanServiceImpl.reverseAsLoss`；`InventoryDemandPlanMapper.insertLossOutbound`；`HostProductionServiceImpl.reverse` 校验处置并传下去 |
+| 不做 | 不带计划的生产出库冲回（原本就回 409，未变）；内嵌 `InventoryProductionPortImpl`（餐饮只经服务） |
+
 ---
 
 ## §3 选型
@@ -1470,6 +1487,12 @@ POST /api/inventory/v1/recipes/effective
     "lines":[{"lineNo":"L1","itemRef":"ITM…","qty":120,"unit":"G","lossRate":0.05,"materialDefinitionHash":"3a…"}, …],
     "adjustments":[{"optionItemNo":"OPT-LARGE","targetLineNo":"L1","action":"ADD","qty":40,"unit":"G","optionIdentityHash":null}, …]}]
 ```
+
+### M25 · 生产冲回的处置（2026-12-04，T25.1）
+
+- 与 §2.35 一致。LOSS 不动叶子进度与预留（`reverseLeaf` / `restoreReservation` 都不调），只 `markReversed`，所以同计划不能再按 RESALE 冲回同一次出库。
+- 回执状态仍为 `REVERSED`，`documentNo` 仍是原叶子单号（报损单号不进回执）；报表从流水里分得出生产耗用与报损。
+- 测试：`ExactStockFlowTest` 6（新增 `lossReverseKeepsStockOut`、`resaleReverseRestores`）。
 
 ## §7 确认与完成
 

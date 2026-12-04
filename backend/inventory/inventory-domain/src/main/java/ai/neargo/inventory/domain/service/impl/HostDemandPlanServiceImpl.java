@@ -12,6 +12,7 @@ import ai.neargo.inventory.domain.service.HostMaterialCatalogService;
 import ai.neargo.inventory.domain.service.HostReferenceService;
 import ai.neargo.inventory.domain.service.StockPostingService;
 import ai.neargo.inventory.domain.support.ExactFacts;
+import ai.neargo.inventory.domain.support.InvEnums;
 import ai.neargo.inventory.domain.support.InvKeys;
 import ai.neargo.inventory.domain.support.MaterialRules;
 import org.springframework.stereotype.Service;
@@ -317,13 +318,14 @@ public class HostDemandPlanServiceImpl implements HostDemandPlanService {
     }
 
     @Override
-    public Receipt reverse(String ownerId, Scope scope, String op, String original, String hash) {
+    public Receipt reverse(String ownerId, Scope scope, String op, String original, String hash, Loss loss) {
         key(op);
         key(original);
         String owner = lock(ownerId, scope);
         var h = required(owner, scope);
         if (!h.planHash().equals(hash)) throw conflict();
-        String request = ExactFacts.hash(List.of(scope, op, original, hash));
+        String request = ExactFacts.hash(loss == null ? List.of(scope, op, original, hash)
+                : List.of(scope, op, original, hash, loss));
         var repeat = operation(owner, op);
         if (repeat != null) return replay(repeat, request);
         var source = operation(owner, original);
@@ -332,6 +334,9 @@ public class HostDemandPlanServiceImpl implements HostDemandPlanService {
             throw conflict();
         }
         var deltas = JSON.readValue(source.deltaSnapshot(), Delta[].class);
+        if (loss != null) {
+            return reverseAsLoss(owner, scope, h.planNo(), op, request, original, deltas, loss);
+        }
         String doc = InvKeys.next("IREV");
         int n = 0;
         for (var d : deltas) {
@@ -352,6 +357,42 @@ public class HostDemandPlanServiceImpl implements HostDemandPlanService {
         mapper.markReversed(owner, original);
         var r = receipt(owner, scope);
         mapper.insertReversal(owner, h.planNo(), op, request, original, JSON.writeValueAsString(r),
+                JSON.writeValueAsString(deltas));
+        return r;
+    }
+
+    /**
+     * 报损冲回：原料已经报废，不回库存、不回计划 —— 账上把这次生产出库改记成报损。
+     * 每个分批先按原批次冲回（{@code PRODUCTION_REVERSE} 入），再同批同量报损出（{@code SCRAP}），
+     * 在手与可用净变动为零；报表上这部分从生产耗用挪到报损，带原因码与操作人。
+     */
+    private Receipt reverseAsLoss(String owner, Scope scope, String planNo, String op, String request,
+                                  String original, Delta[] deltas, Loss loss) {
+        String in = InvKeys.next("IREV");
+        String out = InvKeys.next("ILOS");
+        String actor = loss.actorNo();
+        int n = 0;
+        for (var d : deltas) {
+            n++;
+            posting.postExact(new StockPostingService.ExactPostingDoc(owner, "IN", in, "PRODUCTION_REVERSE",
+                    LocalDateTime.now(), actor, List.of(new StockPostingService.ExactLine(n, d.item(), d.location(),
+                    d.qty(), d.unitCost(), d.currency(), d.batchNo(), d.lotRef(), null))));
+            mapper.insertInboundLine(owner, in, n, d.item(), d.qty(), leaf(owner, planNo, d.leafRef()).unit(),
+                    d.unitCost(), d.batchNo());
+            posting.postExact(new StockPostingService.ExactPostingDoc(owner, "OUT", out, InvEnums.OutboundPurpose.SCRAP,
+                    LocalDateTime.now(), actor, List.of(new StockPostingService.ExactLine(n, d.item(), d.location(),
+                    d.qty(), d.unitCost(), d.currency(), d.batchNo(), d.lotRef(), null))));
+            mapper.insertOutboundLine(owner, out, n, d.item(), d.qty(), leaf(owner, planNo, d.leafRef()).unit(),
+                    d.unitCost(), d.batchNo());
+        }
+        if (deltas.length > 0) {
+            BigDecimal total = Arrays.stream(deltas).map(Delta::qty).reduce(BigDecimal.ZERO, BigDecimal::add);
+            mapper.insertInbound(in, owner, deltas[0].location(), original, total);
+            mapper.insertLossOutbound(out, owner, deltas[0].location(), original, total, loss.reasonCode(), actor);
+        }
+        mapper.markReversed(owner, original);
+        var r = receipt(owner, scope);
+        mapper.insertReversal(owner, planNo, op, request, original, JSON.writeValueAsString(r),
                 JSON.writeValueAsString(deltas));
         return r;
     }

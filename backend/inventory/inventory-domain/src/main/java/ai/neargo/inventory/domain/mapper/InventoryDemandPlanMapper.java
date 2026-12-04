@@ -283,6 +283,16 @@ public class InventoryDemandPlanMapper {
                 value5);
     }
 
+    /** 报损出库单头（生产冲回改记报损，TDD §2.35）：带原因码与操作人 */
+    public int insertLossOutbound(String outboundNo, String ownerId, String locationId, String sourceRef,
+                                  BigDecimal totalQty, String reasonCode, String operator) {
+        return db.update(
+                "INSERT INTO"
+                    + " inv_outbound_order(outbound_no,owner_id,location_id,purpose,source_ref,reason_code,status,total_qty,total_cost_minor,occurred_at,posted_at,operator,created_by)"
+                    + " VALUES(?,?,?,'SCRAP',?,?,'POSTED',?,NULL,NOW(),NOW(),?,'SYSTEM')",
+                outboundNo, ownerId, locationId, sourceRef, reasonCode, totalQty, operator);
+    }
+
     public int insertOperation(
             String value0,
             String value1,

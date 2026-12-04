@@ -224,6 +224,13 @@ public class HostProductionServiceImpl implements HostProductionService {
                 || reversal.reason() == null || reversal.reason().isBlank() || reversal.reason().length() > 255) {
             throw failure(InventoryError.BAD_REQUEST);
         }
+        // 处置（TDD §2.35）：空 / RESALE = 原料回库存；LOSS = 改记报损，必须说出原因码与操作人
+        boolean loss = "LOSS".equals(reversal.disposition());
+        if (reversal.disposition() != null && !loss && !"RESALE".equals(reversal.disposition())
+                || loss && (!MaterialRules.validKey(reversal.reasonCode(), 32)
+                        || !MaterialRules.validKey(reversal.actorNo(), 64))) {
+            throw failure(InventoryError.BAD_REQUEST);
+        }
         var command = normalized(reversal.original());
         ExactOwner.require(owners, owner, command.entityNo());
         if (command.planProof() == null) throw failure(InventoryError.CONFLICT);
@@ -241,7 +248,8 @@ public class HostProductionServiceImpl implements HostProductionService {
         String operation = "FR" + ExactFacts.hash(List.of(command.storeNo(), reversal.reverseEventNo()))
                 .substring(0, 62);
         var reversed = plans.reverse(owner, command.planProof().scope(), operation, original.operationRef(),
-                command.planProof().planHash());
+                command.planProof().planHash(),
+                loss ? new HostDemandPlanService.Loss(reversal.reasonCode(), reversal.actorNo()) : null);
         var previous = JSON.readValue(original.receiptSnapshot(), Receipt.class);
         var receipt = new Receipt(command.eventNo(), fingerprint(command), "REVERSED",
                 reversed.lines().stream()
