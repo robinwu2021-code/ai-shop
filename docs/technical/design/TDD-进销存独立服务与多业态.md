@@ -994,6 +994,49 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 
 ---
 
+### 2.34 库存服务的配方：维护、发布、按时点取生效版本（M24，2026-12-04，缺口 #16 配方部分）
+
+> 档位 2：服务新增宿主端点 6 个、库表 3 张（服务库迁移 V28）、客户端方法 6 个；商城端点不变。
+> 依据：用户 2026-12-04 定餐饮自带库存账（`fnb_stock_*` 等 15 张）整套退役，出品扣料 / 退菜回补 / 配方都走独立库存服务
+> （`TDD-餐饮自带库存账退役` §2.2 第 ③ 行：「配方：按 SKU 与时点取生效配方（版本、行、选配增减），配方维护与发布」）。
+> 能力码不新增：挂已有的 `PRODUCTION` 能力包（配方只为生产扣料服务）。
+>
+> 现状：配方只在餐饮插件（`fnb_recipe` / `_line` / `_adjustment`，工作头 + 发布修订快照）；库存服务没有配方。宿主侧没有配方 SPI 端口
+> （`shop-base` 的 `spi.inventory` 下只有计划分支上的 `recipeRevisionNo`），所以**本节不新造商城端口**，只交付服务 + 客户端，由餐饮会话接。
+> 表设计取 `08-n_inventory.sql` 的 `inv_recipe` / `inv_recipe_line` / `inv_recipe_adjustment`，按服务库的约定改：
+> `tenant_no` / `entity_no` → `owner_id`（凭证业主）；不要 `deleted` / `version`（同 `InvEntity` 的理由）；
+> 头表加 `definition_hash`（版本摘要）；工作头唯一键 `(store, sku, code)` 改为「每一版一行」`(owner, store, sku, code, version_no)`。
+
+**用量口径（与餐饮 `ProductionDemandPolicy` 一致，由宿主算）**：选中选项命中某行的调整：`REMOVE` → 0（同行不得再有别的调整）；
+`SET` 至多一条，取其量；再累加所有 `ADD`；毛用量 = 净量 × 出品份数 ÷（`yieldQty` ×（1 − `lossRate`）），6 位小数向上取整。
+扣料行的 `itemRef` / `unit` / `definitionHash` 直接取配方行的 `itemRef` / `unit` / `materialDefinitionHash`（= 服务 `materials/batch` 的定义摘要，
+`ExactFacts.definitionHash`）；精确计划分支的 `recipeRevisionNo` 填配方的 `recipeNo`（每一版一个号）。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-R1 | 业主开了 `PRODUCTION`，行物料是本业主在用的服务物料 | `POST /recipes {storeNo, skuNo, recipeCode?, yieldQty, yieldUnit, lines, adjustments}` | 建草稿（`DRAFT`、无版本号）；行带物料定义摘要；回版本摘要；同 `Idempotency-Key` 同参回原结果、异参 409；物料不存在 404、单位不是物料基本单位 409；同门店 + SKU + 变体已有草稿 409 |
+| AC-R2 | 草稿 | `PUT /recipes/{recipeNo} {yieldQty, yieldUnit, lines, adjustments}` | 整体替换定义并重算摘要；已发布的版本 409（不可改） |
+| AC-R3 | 草稿 | `POST /recipes/{recipeNo}/publish {effectiveFrom?}` | 成为生效版本：版本号 = 同门店 + SKU + 变体上一版 + 1，起点缺省为当前时刻；上一版截止于新起点；起点不晚于上一版起点 409；行物料定义已变 409 |
+| AC-R4 | 有若干已发布版本 | `POST /recipes/effective {storeNo, skuNos, recipeCode?, at?}` | 每个 SKU 回 `at`（缺省当前）时生效的那一版（版本号、摘要、行、选配增减）；旧时点仍取旧版；没有生效版本的 SKU 不在结果里 |
+| AC-R5 | 同上 | `GET /recipes?storeNo&skuNo[&recipeCode]` / `GET /recipes/{recipeNo}` | 版本历史（草稿在前，已发布按版本号倒序）/ 单个版本 |
+| AC-R6 | 选配增减 | 建 / 改草稿 | 调整目标行必须存在、单位同目标行；`REMOVE` 不带量，`SET` / `ADD` 量 ≥ 0；同一选项 + 目标行不重复；不合法 400 |
+| AC-R7 | 摘要 | 两份内容相同的定义 | 版本摘要相同（不含配方号、门店、时间、版本号）；任一用量 / 行 / 调整变化摘要即变 |
+| AC-R8 | 他家业主 / 没开 `PRODUCTION` | 任一配方端点 | 他家配方号 404、按 SKU 取空；没开能力包 403 `CAPABILITY_DISABLED` |
+
+| 项 | 落点 |
+|---|---|
+| 迁移 | `inventory-domain` `db/inventory/V28__recipe.sql`；H2 等价脚本由 `gen-test-schema.py` 重放生成（`inventory-svc` 测试的 `db/inventory-h2/V1__inventory_baseline.sql`） |
+| 领域 | 实体 `InvRecipe` / `InvRecipeLine` / `InvRecipeAdjustment` + `InventoryMappers` 三个 Mapper；`HostRecipeService`（+ `impl`）；`ExactFacts.recipeHash` 版本摘要（复用 `ExactFacts.hash` 的规范化）；`InvKeys.RECIPE = "RCP"` |
+| 服务 | `RecipeController`：`POST /api/inventory/v1/recipes`、`PUT /recipes/{recipeNo}`、`POST /recipes/{recipeNo}/publish`（三条写走 `CommandService.execute`，要 `Idempotency-Key`）、`POST /recipes/effective`、`GET /recipes`、`GET /recipes/{recipeNo}` |
+| 客户端 | `InventoryHostApi.createRecipe / replaceRecipe / publishRecipe / effectiveRecipes / recipeHistory / recipe`（体与回执用 `JsonNode`，宿主自己的记录直接收发，同 §2.32）+ `Session` 同名方法 |
+| 商城 | 不动（无配方 SPI 端口） |
+
+| 任务 | 内容 | AC |
+|---|---|---|
+| T24.1 | 迁移 + 领域服务 + 服务端点 + 客户端 + 服务端流测 | AC-R1～AC-R8 |
+
+---
+
 ## §3 选型
 
 | 方案 | 优点 | 缺点 | 结论 |
@@ -1385,6 +1428,48 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 - 偏差：① 结构核对在服务、清单核对在商城，多个冲突同时成立时回的原因码顺序可能与内嵌不同；② 商城对链接与头的 `commonMatches` 只核一组子字段，其余信服务；③ `ZERO_ON_SALE` 用服务的 `sourceOnSale`（为空视为不在售，存量在售状态未回填）；④ 运营端菜单仍按 `shop.inventory.enabled` 显示健康页，前端未动。
 - 测试：服务 `OpsFactsFlowTest` 4、`ExecutionRetentionFlowTest` 4（留存已分配原单、已出库观察、冲突与不可用、留存幂等；H2 用 `execution-retention-h2.sql` 建 V17 表形，`ExecutionStockRetentionSchemaVerifier` 打桩）；商城 `RemoteInventoryOpsTest` 4、`RemoteExecutionRetentionPortTest` 4、`InventoryRemoteAssemblyTest` 5（新增 `opsFactsAssemble`：报表事实 / 健康 / 摘要 / 留存端口远程装配、内嵌 `ReservationExecutionRetentionService` 不在）；回归 inventory-svc / domain / client 全量 0 失败，`ConditionalBeanWiringTest` 1、`BizEndpointPermTest` 12、`EndpointSnapshotTest` 1（基线未变）、`ControllerProfileTest` 2、`InventoryDisabledContextTest` 1、`ScheduledJobConventionTest` 6、`InventoryRemoteModeTest` 7、`StockFactsTest` 4、`ExecutionStockRetention*` 10，全部通过。
 - 待定：① 远程形态下服务预留从未写 `confirmationOperationNo` / `dispositionRevision`（内嵌只由 `ReservationDispositionServiceImpl` 写），且线上下单远程目前走 PLATFORM 口径 —— 留存组件端到端到不了 RETAINED，需等并行任务「线上预留走服务」把处置落到服务后再联调；② `link-health` 远程 403：其「库存 → 平台」方向读内嵌 `inv_outbox`，远程是事件流拉取，是否改成看拉取游标待定；③ 报表事实单次上限 20000 行，超出由商城报 `REPORT_SOURCE_ROW_LIMIT`，是否分页待定。
+
+### M24 · 库存服务的配方（2026-12-04，T24.1）
+
+- 与 §2.34 一致：服务库 `V28__recipe.sql` 三表（H2 等价脚本重放生成，`inventory-svc` 与 `shop-app` 两份同步）；`HostRecipeService` / `HostRecipeServiceImpl`；`ExactFacts.recipeHash`；`RecipeController` 6 个端点；`InventoryHostApi` 6 个交换 + `Session` 6 个方法。商城不动（无配方 SPI 端口）。
+- 偏差：① 08 DDL 的 `tenant_no` / `entity_no` → `owner_id`，不要 `deleted` / `version`，`adjustment_no` 不建（调整按「配方号 + 选项 + 目标行」唯一，宿主不需要单独的调整号），行号由宿主给、同一版内唯一（DDL 是全局唯一）；头表加 `definition_hash`。② 工作头唯一键 `(store, sku, code)` 改成每一版一行 `(owner, store, sku, code, version_no)`；「一个门店 + SKU + 变体同时只有一份草稿」由服务判（409），没有落成唯一键。③ 状态只有 `DRAFT` / `ACTIVE`：被新版顶掉的旧版仍是 `ACTIVE`，靠 `effectiveTo` 区分；没有 `DISABLED`（停用一个 SKU 的配方不在本节）。④ 版本摘要只看定义内容（SKU、变体、产出、行含物料定义摘要、调整），不含配方号 / 门店 / 时间 / 选项身份摘要 —— 同内容同摘要；和生产扣料对上的是**行**上的 `materialDefinitionHash`（扣料行 `definitionHash` 直接取它），计划分支的 `recipeRevisionNo` 填 `recipeNo`。⑤ 时间按 UTC 存、秒级截断；`effectiveFrom` 缺省取服务当前时刻。
+- 待定：① 餐饮现有 `fnb_recipe*` 数据迁到服务（物料号换成服务物料号、`published_revision_no` 对应哪一版）—— 等餐饮会话 / F1 第 8 步。② 服务库若直接指向已有 `n_inventory`（08 DDL 建过同名三表、列不同），V28 会撞表；当前服务库是独立库，未遇到。③ 标准成本 `std_cost_minor` / `currency` 留列不算。④ 用量仍由宿主按 `ProductionDemandPolicy` 算；要不要服务出「按配方 + 选项 + 份数算扣料行」的端点，等餐饮接入后再定。
+- 测试：服务 `RecipeFlowTest` 4（建草稿→改草稿→发布 v1→已发布不可改 / 不可再发布 409→新草稿发布 v2→起点不晚于上一版 409→旧时点取 v1、新时点取 v2、更早无→历史倒序；同键同参回原结果、同键异参 409、已有草稿 409、别的变体不冲突、发布同键重放；选配增减校验 400、同内容同摘要、物料不在 404、单位不是基本单位 409；他家业主 404 / 取空、没开 `PRODUCTION` 403）；服务三模块（`inventory-domain` / `-client` / `-svc`）全部测试通过（121）。商城回归 `InventoryRemoteAssemblyTest` 5、`ConditionalBeanWiringTest` 1、`ScheduledJobConventionTest` 6、`BizEndpointPermTest` 12、`EndpointSnapshotTest` 1（基线未变）、`ControllerProfileTest` 2、`InventoryDisabledContextTest` 1、`DesignTableNameTest` 1、`MaterialCatalogQueryPortTest` 6、`ServiceExactStockPortsTest` 4；`SchemaGeneratorTest` 6 中进销存那条（`inventoryGeneratorPreservesLegacySchemaWithoutNativeInstallation`）通过，平台那条 `generatorReproducesCommittedSchema` 失败 —— 比对的是平台迁移与 `schema-test.sql`，本节没动这两样，非本节引入。
+
+**给餐饮会话的端点清单**（前缀 `/api/inventory/v1`，凭证 = 商城系统凭证 + `X-Inventory-Owner-Ref` 商家号；业主要开 `PRODUCTION`；写命令带 `Idempotency-Key`）：
+
+| 方法 路径 | 请求 | 回 |
+|---|---|---|
+| `POST /recipes` | `{storeNo, skuNo, recipeCode?(缺省 DEFAULT), yieldQty, yieldUnit, lines:[{lineNo, itemRef, qty, unit, lossRate}], adjustments?:[{optionItemNo, targetLineNo, action: SET\|ADD\|REMOVE, qty?(REMOVE 不带), unit, optionIdentityHash?}]}` | `Recipe`（`DRAFT`） |
+| `PUT /recipes/{recipeNo}` | `{yieldQty, yieldUnit, lines, adjustments?}` | `Recipe`；已发布 409 |
+| `POST /recipes/{recipeNo}/publish` | `{effectiveFrom?}`（ISO 时刻，缺省当前） | `Recipe`（`ACTIVE`、`versionNo`） |
+| `POST /recipes/effective` | `{storeNo, skuNos:[≤256], recipeCode?, at?}` | `[Recipe]`，每 SKU 至多一版，没有的不在 |
+| `GET /recipes?storeNo&skuNo&recipeCode?` | — | `[Recipe]`，草稿在前、版本号倒序 |
+| `GET /recipes/{recipeNo}` | — | `Recipe` |
+
+`Recipe = {recipeNo, storeNo, skuNo, recipeCode, yieldQty, yieldUnit, status, versionNo, effectiveFrom, effectiveTo, definitionHash, lines:[{lineNo, itemRef, qty, unit, lossRate, materialDefinitionHash}], adjustments:[{optionItemNo, targetLineNo, action, qty, unit, optionIdentityHash}]}`。
+`itemRef` 是服务物料号（`POST /materials/by-sku` 回的 `material.itemId`），`unit` 必须是该物料基本单位。错误：400 定义不合法、404 物料 / 配方号不在（他家的也是 404）、409 已发布 / 已有草稿 / 起点不晚于上一版 / 物料定义已变 / 单位不对、403 没开 `PRODUCTION`。
+
+样例：
+
+```json
+POST /api/inventory/v1/recipes
+{"storeNo":"S1","skuNo":"SKU-NOODLE","yieldQty":1,"yieldUnit":"EA",
+ "lines":[{"lineNo":"L1","itemRef":"ITM20261204...","qty":120,"unit":"G","lossRate":0.05},
+          {"lineNo":"L2","itemRef":"ITM20261204...","qty":10,"unit":"G","lossRate":0}],
+ "adjustments":[{"optionItemNo":"OPT-LARGE","targetLineNo":"L1","action":"ADD","qty":40,"unit":"G"},
+                {"optionItemNo":"OPT-NO-OIL","targetLineNo":"L2","action":"REMOVE","unit":"G"}]}
+
+POST /api/inventory/v1/recipes/RCP20261204.../publish
+{"effectiveFrom":"2026-12-05T00:00:00Z"}
+
+POST /api/inventory/v1/recipes/effective
+{"storeNo":"S1","skuNos":["SKU-NOODLE"],"at":"2026-12-06T12:00:00Z"}
+→ [{"recipeNo":"RCP20261204...","storeNo":"S1","skuNo":"SKU-NOODLE","recipeCode":"DEFAULT","yieldQty":1,"yieldUnit":"EA",
+    "status":"ACTIVE","versionNo":1,"effectiveFrom":"2026-12-05T00:00:00Z","effectiveTo":null,"definitionHash":"9f…",
+    "lines":[{"lineNo":"L1","itemRef":"ITM…","qty":120,"unit":"G","lossRate":0.05,"materialDefinitionHash":"3a…"}, …],
+    "adjustments":[{"optionItemNo":"OPT-LARGE","targetLineNo":"L1","action":"ADD","qty":40,"unit":"G","optionIdentityHash":null}, …]}]
+```
 
 ## §7 确认与完成
 

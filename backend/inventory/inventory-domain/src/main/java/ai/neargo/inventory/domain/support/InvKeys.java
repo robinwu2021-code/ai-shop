@@ -51,6 +51,8 @@ public final class InvKeys {
     public static final String CLAIM = "CLM";
     /** 跨账本成对单据 */
     public static final String PAIRED = "PT";
+    /** 配方版本（§2.34） */
+    public static final String RECIPE = "RCP";
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final AtomicInteger SEQ = new AtomicInteger(0);

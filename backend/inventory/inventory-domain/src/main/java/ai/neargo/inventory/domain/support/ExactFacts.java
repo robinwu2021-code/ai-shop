@@ -5,6 +5,7 @@ import ai.neargo.inventory.domain.service.HostDemandPlanService.Leaf;
 import ai.neargo.inventory.domain.service.HostDemandPlanService.Plan;
 import ai.neargo.inventory.domain.service.HostProductionService.Command;
 import ai.neargo.inventory.domain.service.HostProductionService.Line;
+import ai.neargo.inventory.domain.service.HostRecipeService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -248,6 +249,31 @@ public final class ExactFacts {
 
     public static String productionHash(Command c) {
         return hash(List.of("FOOD_PRODUCTION_V1", normalize(c)));
+    }
+
+    // ---------------------------------------------------------------- 配方版本（§2.34）
+
+    /**
+     * 配方版本摘要：只看定义内容（SKU、变体、产出、行、选配增减），不含配方号 / 门店 / 版本号 / 生效时间 / 来源身份摘要，
+     * 所以同内容同摘要。行按行号、调整按「选项 + 目标行」排序，数量去尾零 —— 顺序和小数位写法不影响摘要。
+     */
+    public static String recipeHash(String skuNo, String recipeCode, BigDecimal yieldQty, String yieldUnit,
+                                    List<HostRecipeService.Line> lines, List<HostRecipeService.Adjustment> adjustments) {
+        return hash(List.of("INVENTORY_RECIPE_V1", skuNo, recipeCode, plain(yieldQty), yieldUnit,
+                lines.stream().sorted(Comparator.comparing(HostRecipeService.Line::lineNo))
+                        .map(l -> List.of(l.lineNo(), l.itemRef(), plain(l.qty()), l.unit(), plain(l.lossRate()),
+                                l.materialDefinitionHash()))
+                        .toList(),
+                adjustments.stream()
+                        .sorted(Comparator.comparing(HostRecipeService.Adjustment::optionItemNo)
+                                .thenComparing(HostRecipeService.Adjustment::targetLineNo))
+                        .map(a -> List.of(a.optionItemNo(), a.targetLineNo(), a.action(),
+                                a.qty() == null ? "" : plain(a.qty()), a.unit()))
+                        .toList()));
+    }
+
+    private static String plain(BigDecimal value) {
+        return value.signum() == 0 ? "0" : value.stripTrailingZeros().toPlainString();
     }
 
     /** 现有单据按整数记数：单行与合计都不许静默溢出 */

@@ -26,6 +26,9 @@ import ai.neargo.inventory.domain.entity.InvOutboundOrder;
 import ai.neargo.inventory.domain.entity.InvOutbox;
 import ai.neargo.inventory.domain.entity.InvOwner;
 import ai.neargo.inventory.domain.entity.InvPairedTransfer;
+import ai.neargo.inventory.domain.entity.InvRecipe;
+import ai.neargo.inventory.domain.entity.InvRecipeAdjustment;
+import ai.neargo.inventory.domain.entity.InvRecipeLine;
 import ai.neargo.inventory.domain.entity.InvReservation;
 import ai.neargo.inventory.domain.entity.InvReservationLine;
 import ai.neargo.inventory.domain.entity.InvSerial;
@@ -75,6 +78,13 @@ public final class InventoryMappers {
 
     /** 外部引用。一个物料可有多个条码，但**一个条码不能指向两个物料**（唯一键管这条）。 */
     public interface ItemRefMapper extends BaseMapper<InvItemRef> {}
+
+    // ── 配方（§2.34）：每一版一行，行与选配增减挂在版本号下 ──────────────────
+    public interface RecipeMapper extends BaseMapper<InvRecipe> {}
+
+    public interface RecipeLineMapper extends BaseMapper<InvRecipeLine> {}
+
+    public interface RecipeAdjustmentMapper extends BaseMapper<InvRecipeAdjustment> {}
 
     // ── 余额：全库唯一允许并发条件更新的对象 ──────────────────────────────
     public interface BalanceMapper extends BaseMapper<InvStockBalance> {

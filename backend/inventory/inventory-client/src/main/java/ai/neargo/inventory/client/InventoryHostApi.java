@@ -231,6 +231,49 @@ public interface InventoryHostApi {
                         @RequestHeader(value = ACTOR, required = false) String actor,
                         @PathVariable("action") String action, @RequestBody Object body);
 
+    // ── 配方（TDD-进销存独立服务与多业态 §2.34）：体与回执用 JsonNode，宿主自己的记录直接收发 ────────────
+
+    /** 建草稿 {@code {storeNo, skuNo, recipeCode?, yieldQty, yieldUnit, lines, adjustments}} */
+    @PostExchange("/recipes")
+    JsonNode createRecipe(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                          @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                          @RequestHeader(IDEMPOTENCY_KEY) String key,
+                          @RequestHeader(value = ACTOR, required = false) String actor,
+                          @RequestBody Object body);
+
+    /** 整体替换草稿定义 {@code {yieldQty, yieldUnit, lines, adjustments}}；已发布 409 */
+    @PutExchange("/recipes/{recipeNo}")
+    JsonNode replaceRecipe(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                           @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                           @RequestHeader(IDEMPOTENCY_KEY) String key,
+                           @RequestHeader(value = ACTOR, required = false) String actor,
+                           @PathVariable("recipeNo") String recipeNo, @RequestBody Object body);
+
+    /** 发布 {@code {effectiveFrom?}} */
+    @PostExchange("/recipes/{recipeNo}/publish")
+    JsonNode publishRecipe(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                           @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                           @RequestHeader(IDEMPOTENCY_KEY) String key,
+                           @RequestHeader(value = ACTOR, required = false) String actor,
+                           @PathVariable("recipeNo") String recipeNo, @RequestBody Object body);
+
+    /** 按 SKU 取时点生效版本 {@code {storeNo, skuNos, recipeCode?, at?}} */
+    @PostExchange("/recipes/effective")
+    JsonNode effectiveRecipes(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                              @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                              @RequestBody Object body);
+
+    @GetExchange("/recipes")
+    JsonNode recipeHistory(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                           @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                           @RequestParam("storeNo") String storeNo, @RequestParam("skuNo") String skuNo,
+                           @RequestParam(value = "recipeCode", required = false) String recipeCode);
+
+    @GetExchange("/recipes/{recipeNo}")
+    JsonNode recipe(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                    @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                    @PathVariable("recipeNo") String recipeNo);
+
     @GetExchange("/serials")
     List<Serial> serials(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
                          @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,

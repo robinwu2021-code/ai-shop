@@ -1150,6 +1150,66 @@ CREATE TABLE IF NOT EXISTS inv_paired_transfer
     CONSTRAINT uk_paired_in UNIQUE (to_owner_id, inbound_no)
 );
 
+CREATE TABLE IF NOT EXISTS inv_recipe
+(
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    owner_id VARCHAR(32) NOT NULL,
+    recipe_no VARCHAR(32) NOT NULL,
+    store_no VARCHAR(32) NOT NULL,
+    sku_no VARCHAR(32) NOT NULL,
+    recipe_code VARCHAR(32) NOT NULL,
+    yield_qty DECIMAL(18,6) NOT NULL,
+    yield_unit VARCHAR(16) NOT NULL,
+    version_no INT NULL,
+    status VARCHAR(10) NOT NULL,
+    effective_from DATETIME NULL,
+    effective_to DATETIME NULL,
+    definition_hash VARCHAR(64) NOT NULL,
+    std_cost_minor BIGINT NULL,
+    currency VARCHAR(3) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(64) NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    updated_by VARCHAR(64) NULL,
+    CONSTRAINT uk_recipe_no UNIQUE (owner_id, recipe_no),
+    CONSTRAINT uk_recipe_version UNIQUE (owner_id, store_no, sku_no, recipe_code, version_no)
+);
+
+CREATE TABLE IF NOT EXISTS inv_recipe_line
+(
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    owner_id VARCHAR(32) NOT NULL,
+    recipe_no VARCHAR(32) NOT NULL,
+    line_no VARCHAR(32) NOT NULL,
+    item_ref VARCHAR(32) NOT NULL,
+    qty DECIMAL(18,6) NOT NULL,
+    unit VARCHAR(16) NOT NULL,
+    conversion_ref VARCHAR(64) NULL,
+    loss_rate DECIMAL(12,6) NOT NULL,
+    material_definition_hash VARCHAR(64) NOT NULL,
+    sort_no INT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(64) NOT NULL,
+    CONSTRAINT uk_recipe_line UNIQUE (owner_id, recipe_no, line_no)
+);
+
+CREATE TABLE IF NOT EXISTS inv_recipe_adjustment
+(
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    owner_id VARCHAR(32) NOT NULL,
+    recipe_no VARCHAR(32) NOT NULL,
+    option_item_no VARCHAR(32) NOT NULL,
+    target_line_no VARCHAR(32) NOT NULL,
+    action VARCHAR(16) NOT NULL,
+    qty DECIMAL(18,6) NULL,
+    unit VARCHAR(16) NOT NULL,
+    sort_no INT NOT NULL,
+    option_identity_hash VARCHAR(64) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(64) NOT NULL,
+    CONSTRAINT uk_recipe_adjustment UNIQUE (owner_id, recipe_no, option_item_no, target_line_no)
+);
+
 -- 种子数据
 INSERT IGNORE INTO inv_uom (uom_code, name, divisible, sort)
 SELECT 'PIECE', '件', 0, 10 FROM DUAL

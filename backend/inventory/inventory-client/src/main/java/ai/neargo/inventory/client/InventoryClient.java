@@ -26,6 +26,8 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -316,6 +318,36 @@ public final class InventoryClient {
         /** 这本账的概况（§2.33） */
         public InventoryHostApi.Digest digest() {
             return call(() -> api.digest(ownerRef, ownerType));
+        }
+
+        // ── 配方（§2.34）：写命令按幂等键去重，同键异参 409；已发布不可改 409 ──
+
+        public JsonNode createRecipe(String key, Object body) {
+            return call(() -> api.createRecipe(ownerRef, ownerType, key, actor, body));
+        }
+
+        public JsonNode replaceRecipe(String key, String recipeNo, Object body) {
+            return call(() -> api.replaceRecipe(ownerRef, ownerType, key, actor, recipeNo, body));
+        }
+
+        /** {@code effectiveFrom} 空 = 服务当前时刻 */
+        public JsonNode publishRecipe(String key, String recipeNo, Instant effectiveFrom) {
+            var body = new HashMap<String, Object>();
+            body.put("effectiveFrom", effectiveFrom);
+            return call(() -> api.publishRecipe(ownerRef, ownerType, key, actor, recipeNo, body));
+        }
+
+        /** 每个 SKU 在 {@code at}（空 = 当前）生效的那一版；没有的 SKU 不在结果里 */
+        public JsonNode effectiveRecipes(Object body) {
+            return call(() -> api.effectiveRecipes(ownerRef, ownerType, body));
+        }
+
+        public JsonNode recipeHistory(String storeNo, String skuNo, String recipeCode) {
+            return call(() -> api.recipeHistory(ownerRef, ownerType, storeNo, skuNo, recipeCode));
+        }
+
+        public JsonNode recipe(String recipeNo) {
+            return call(() -> api.recipe(ownerRef, ownerType, recipeNo));
         }
 
         public List<Balance> balances(String itemRef, String locationRef) {
