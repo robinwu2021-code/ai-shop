@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.config;
 
+import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.common.config.IndustryTableMapper;
 import com.baomidou.mybatisplus.annotation.TableField;
@@ -29,10 +30,14 @@ public final class BeautyIndustrySchemaCheck {
 
     private BeautyIndustrySchemaCheck() {}
 
+    /** 放行业句柄 Mapper 的类：美业业务表与资源预约引擎的 {@code rsv_*}。 */
+    public static final List<Class<?>> MAPPER_HOLDERS = List.of(BeautyMappers.class, BookingMappers.class);
+
     /** 行业句柄下的实体，按表名。 */
     static Map<String, Class<?>> industryEntities() {
         Map<String, Class<?>> result = new LinkedHashMap<>();
-        for (Class<?> mapper : BeautyMappers.class.getDeclaredClasses()) {
+        for (Class<?> mapper : MAPPER_HOLDERS.stream().flatMap(h -> java.util.Arrays.stream(h.getDeclaredClasses()))
+                .toList()) {
             if (!IndustryTableMapper.class.isAssignableFrom(mapper)) continue;
             for (var generic : mapper.getGenericInterfaces())
                 if (generic instanceof ParameterizedType type && type.getRawType() == IndustryTableMapper.class) {

@@ -1,0 +1,415 @@
+package ai.neargo.shop.beauty.booking.mapper;
+
+import ai.neargo.shop.beauty.booking.entity.RsvBooking;
+import ai.neargo.shop.beauty.booking.entity.RsvBookingSegment;
+import ai.neargo.shop.beauty.booking.entity.RsvBookingUnit;
+import ai.neargo.shop.beauty.booking.entity.RsvPersonnelSkill;
+import ai.neargo.shop.beauty.booking.entity.RsvResource;
+import ai.neargo.shop.beauty.booking.entity.RsvResourceBucket;
+import ai.neargo.shop.beauty.booking.entity.RsvScheduleRule;
+import ai.neargo.shop.common.config.IndustryTableMapper;
+import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+/**
+ * 美业预约引擎在行业库 {@code rsv_*} 上的读写（SQL 照搬平台 {@code RsvCreateOrConfirm}/{@code RsvHoldRelease}/
+ * {@code RsvResourceCapacityRead}，去掉库名前缀）。
+ *
+ * <p>范围由引擎显式带上（租户、主体、门店），不走数据权限拦截器。读一律刷一级缓存：同一事务里锁后重读必须看到最新行。
+ */
+public final class BookingMappers {
+    private BookingMappers() {
+    }
+
+    @InterceptorIgnore(dataPermission = "true")
+    public interface ResourceMapper extends IndustryTableMapper<RsvResource> {
+        /** 按编号取在用资源；主体、门店、任职条件由 RsvPlatformJoin 补。 */
+        @Select("""
+                <script>
+                SELECT * FROM rsv_resource
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND deleted=0 AND status='ACTIVE'
+                AND resource_type IN ('STAFF','ROOM','SEAT','DEVICE')
+                AND resource_no IN
+                <foreach collection="resourceNos" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                ORDER BY resource_no LIMIT 201
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvResource> selectActiveByNos(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resourceNos") Collection<String> resourceNos);
+
+        /** 主体的全部 STAFF 与本店实体资源；STAFF 由 RsvPlatformJoin 按任职筛。 */
+        @Select("""
+                SELECT * FROM rsv_resource
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND deleted=0 AND status='ACTIVE'
+                  AND (resource_type='STAFF' OR (resource_type IN ('ROOM','SEAT','DEVICE') AND store_no=#{store}))
+                ORDER BY resource_no LIMIT 5001
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvResource> selectCandidateRows(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store);
+
+        /** 资源根锁：调用方按编号排序逐个调用；在用与否由引擎判断（新占用要 ACTIVE 且无未结束占用）。 */
+        @Select("""
+                SELECT * FROM rsv_resource
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND deleted=0
+                  AND (resource_type='STAFF' OR store_no=#{store})
+                FOR UPDATE
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvResource> lockScoped(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("resource") String resource);
+    }
+
+    @InterceptorIgnore(dataPermission = "true")
+    public interface ScheduleRuleMapper extends IndustryTableMapper<RsvScheduleRule> {
+        /** 在用周规则连同在用资源（平台用读路由把 mch_schedule_rule 换成同样条件的子查询）。 */
+        @Select("""
+                <script>
+                SELECT w.rule_no, r.resource_no, w.store_no AS rule_store_no, r.resource_type,
+                r.store_no AS resource_store_no, r.personnel_no, w.timezone, w.weekday_mask, w.start_minute,
+                w.end_minute, w.end_day_offset, w.valid_from, w.valid_to
+                FROM rsv_schedule_rule w
+                JOIN rsv_resource r ON r.tenant_no=w.tenant_no AND r.entity_no=w.entity_no
+                AND r.resource_no=w.resource_no
+                WHERE w.tenant_no=#{tenant} AND w.entity_no=#{entity} AND w.deleted=0 AND w.status='ACTIVE'
+                AND w.local_date IS NULL AND w.weekday_mask IS NOT NULL
+                AND r.deleted=0 AND r.status='ACTIVE' AND r.resource_type IN ('STAFF','ROOM','SEAT','DEVICE')
+                AND w.valid_from &lt;= #{lastAnchor} AND (w.valid_to IS NULL OR w.valid_to>=#{firstAnchor})
+                AND r.resource_no IN
+                <foreach collection="resourceNos" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                ORDER BY r.resource_no, w.rule_no LIMIT 2001
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<ScheduleRuleResourceRow> selectWindowRuleRows(@Param("tenant") String tenant,
+                @Param("entity") String entity, @Param("resourceNos") Collection<String> resourceNos,
+                @Param("firstAnchor") LocalDate firstAnchor, @Param("lastAnchor") LocalDate lastAnchor);
+    }
+
+    @InterceptorIgnore(dataPermission = "true")
+    public interface PersonnelSkillMapper extends IndustryTableMapper<RsvPersonnelSkill> {
+        @Select("""
+                SELECT COUNT(*) FROM rsv_personnel_skill
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND personnel_no=#{personnel}
+                  AND status='VERIFIED' AND deleted=0 AND (store_no IS NULL OR store_no=#{store})
+                  AND goods_no=#{goods} AND (sku_no IS NULL OR sku_no=#{sku})
+                  AND valid_from<=#{from} AND (valid_to IS NULL OR valid_to>=#{until})
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        int countVerified(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("personnel") String personnel, @Param("goods") String goods,
+                @Param("sku") String sku, @Param("from") LocalDateTime from, @Param("until") LocalDateTime until);
+    }
+
+    @InterceptorIgnore(dataPermission = "true")
+    public interface BucketMapper extends IndustryTableMapper<RsvResourceBucket> {
+        @Select("""
+                <script>
+                SELECT * FROM rsv_resource_bucket WHERE tenant_no=#{tenant} AND entity_no=#{entity}
+                   AND resource_no IN
+                   <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                   AND deleted=0 AND start_at &lt; #{end} AND end_at &gt; #{start}
+                LIMIT 10001
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvResourceBucket> selectWindow(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resources") Collection<String> resources, @Param("start") LocalDateTime start,
+                @Param("end") LocalDateTime end);
+
+        @Select("""
+                SELECT * FROM rsv_resource_bucket WHERE tenant_no=#{tenant} AND entity_no=#{entity}
+                    AND resource_no=#{resource} AND start_at=#{from} AND deleted=0
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvResourceBucket> selectSlot(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("from") LocalDateTime from);
+
+        @Insert("""
+                INSERT INTO rsv_resource_bucket (tenant_no,entity_no,store_no,resource_no,bucket_no,start_at,end_at,
+                    capacity,status,unit)
+                VALUES (#{b.tenantNo},#{b.entityNo},#{b.storeNo},#{b.resourceNo},#{b.bucketNo},#{b.startAt},#{b.endAt},
+                    #{b.capacity},'OPEN','SLOT')
+                """)
+        int insertBucket(@Param("b") RsvResourceBucket bucket);
+
+        /**
+         * 新占用计入桶。容量已在资源根锁后核过；这里再以「计数 + 本次 ≤ 容量」做条件更新，
+         * 调用方事务若在加锁前做过一致性读而读到旧快照，更新落空即失败，不会超卖。
+         */
+        @Update("""
+                UPDATE rsv_resource_bucket SET held_qty=held_qty+#{quantity},version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND bucket_no=#{bucket}
+                  AND status='OPEN' AND deleted=0 AND held_qty+confirmed_qty+#{quantity}<=capacity
+                """)
+        int addHeld(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("bucket") String bucket, @Param("quantity") int quantity);
+
+        @Update("""
+                UPDATE rsv_resource_bucket SET confirmed_qty=confirmed_qty+#{quantity},version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND bucket_no=#{bucket}
+                  AND status='OPEN' AND deleted=0 AND held_qty+confirmed_qty+#{quantity}<=capacity
+                """)
+        int addConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("bucket") String bucket, @Param("quantity") int quantity);
+
+        @Update("""
+                UPDATE rsv_resource_bucket SET held_qty=held_qty-#{quantity},
+                    confirmed_qty=confirmed_qty+#{quantity},version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND bucket_no=#{bucket}
+                  AND held_qty>=#{quantity} AND status='OPEN' AND deleted=0
+                """)
+        int heldToConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("bucket") String bucket, @Param("quantity") int quantity);
+
+        @Update("""
+                UPDATE rsv_resource_bucket SET confirmed_qty=confirmed_qty-#{quantity},version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND start_at=#{from}
+                  AND confirmed_qty>=#{quantity} AND status='OPEN' AND deleted=0
+                """)
+        int consumeConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("from") LocalDateTime from,
+                @Param("quantity") int quantity);
+
+        /** 释放：计数必须等于桶内同状态未释放单元的合计才扣（平台同款自证）。 */
+        @Update("""
+                <script>
+                UPDATE rsv_resource_bucket b SET
+                <choose><when test="held">b.held_qty=b.held_qty-#{quantity}</when>
+                <otherwise>b.confirmed_qty=b.confirmed_qty-#{quantity}</otherwise></choose>,b.version=b.version+1
+                WHERE b.tenant_no=#{tenant} AND b.entity_no=#{entity} AND b.resource_no=#{resource}
+                  AND b.bucket_no=#{bucket} AND b.deleted=0
+                  AND <choose><when test="held">b.held_qty</when><otherwise>b.confirmed_qty</otherwise></choose>&gt;=#{quantity}
+                  AND <choose><when test="held">b.held_qty</when><otherwise>b.confirmed_qty</otherwise></choose>=(
+                     SELECT COALESCE(SUM(u.qty),0) FROM rsv_booking_unit u
+                     JOIN rsv_booking h ON h.tenant_no=u.tenant_no AND h.entity_no=u.entity_no
+                       AND h.store_no=u.store_no AND h.hold_no=u.hold_no AND h.deleted=0
+                     WHERE u.tenant_no=b.tenant_no AND u.entity_no=b.entity_no AND u.resource_no=b.resource_no
+                       AND u.bucket_no=b.bucket_no AND u.deleted=0 AND u.status=#{status} AND h.status=#{status}
+                       AND u.released_at IS NULL AND u.consumed_at IS NULL AND u.qty&gt;0)
+                </script>
+                """)
+        int release(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("bucket") String bucket, @Param("quantity") long quantity,
+                @Param("held") boolean held, @Param("status") String status);
+    }
+
+    @InterceptorIgnore(dataPermission = "true")
+    public interface BookingMapper extends IndustryTableMapper<RsvBooking> {
+        @Select("""
+                SELECT * FROM rsv_booking
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                  AND deleted=0
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        RsvBooking selectHold(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("hold") String hold);
+
+        /** 按来源与占用号锁占用行；状态与版本由引擎核对。 */
+        @Select("""
+                SELECT * FROM rsv_booking
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND source_type=#{sourceType}
+                  AND source_no=#{sourceNo} AND hold_no=#{hold} AND deleted=0
+                FOR UPDATE
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvBooking> lockSourceHold(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("sourceType") String sourceType,
+                @Param("sourceNo") String sourceNo, @Param("hold") String hold);
+
+        @Select("""
+                SELECT hold_no FROM rsv_booking WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store}
+                  AND source_type=#{sourceType} AND source_no=#{sourceNo} AND is_current=1 AND deleted=0
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<String> selectCurrentHoldNos(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("sourceType") String sourceType,
+                @Param("sourceNo") String sourceNo);
+
+        /** 改约试算记回自己的量：只认当前、已确认、未开始、版本相符的占用。 */
+        @Select("""
+                SELECT hold_no FROM rsv_booking
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                  AND version=#{version} AND is_current=1 AND status='CONFIRMED' AND execution_started_at IS NULL
+                  AND deleted=0
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<String> selectCreditable(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("hold") String hold, @Param("version") long version);
+
+        @Insert("""
+                INSERT INTO rsv_booking (tenant_no,entity_no,store_no,source_type,source_no,hold_no,
+                    is_current,status,version,expires_at,expiration_policy,replaces_hold_no,deleted)
+                VALUES (#{h.tenantNo},#{h.entityNo},#{h.storeNo},#{h.sourceType},#{h.sourceNo},#{h.holdNo},1,
+                    #{h.status},1,#{h.expiresAt},'SOURCE_COORDINATED',#{h.replacesHoldNo},0)
+                """)
+        int insertHold(@Param("h") RsvBooking hold);
+
+        @Update("""
+                UPDATE rsv_booking SET status='CONFIRMED',version=#{version}+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                   AND source_type=#{sourceType} AND source_no=#{sourceNo} AND is_current=1 AND status='HELD'
+                   AND version=#{version} AND deleted=0
+                """)
+        int confirm(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
+                @Param("sourceType") String sourceType, @Param("sourceNo") String sourceNo,
+                @Param("hold") String hold, @Param("version") long version);
+
+        @Update("""
+                UPDATE rsv_booking SET status='IN_USE',version=#{version}+1,execution_started_at=#{at}
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                  AND status='CONFIRMED' AND version=#{version} AND is_current=1 AND deleted=0
+                  AND execution_started_at IS NULL
+                """)
+        int start(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
+                @Param("hold") String hold, @Param("version") long version, @Param("at") LocalDateTime at);
+
+        @Update("""
+                UPDATE rsv_booking SET status='FINISHED',version=#{version}+1,is_current=0,ended_at=#{at}
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                  AND status='IN_USE' AND version=#{version} AND is_current=1 AND deleted=0 AND ended_at IS NULL
+                """)
+        int end(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
+                @Param("hold") String hold, @Param("version") long version, @Param("at") LocalDateTime at);
+
+        /** 释放/过期：占用退出当前，记终止原因；改约时记后继占用号。 */
+        @Update("""
+                UPDATE rsv_booking SET status=#{nextStatus},is_current=0,version=#{version}+1,
+                    termination_reason=#{reason},terminated_at=#{at},replaced_by_hold_no=#{successor}
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND source_type=#{sourceType}
+                    AND source_no=#{sourceNo} AND hold_no=#{hold} AND status=#{status}
+                    AND is_current=1 AND execution_started_at IS NULL AND version=#{version} AND deleted=0
+                """)
+        int terminate(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
+                @Param("sourceType") String sourceType, @Param("sourceNo") String sourceNo,
+                @Param("hold") String hold, @Param("status") String status, @Param("version") long version,
+                @Param("nextStatus") String nextStatus, @Param("reason") String reason,
+                @Param("at") LocalDateTime at, @Param("successor") String successor);
+    }
+
+    @InterceptorIgnore(dataPermission = "true")
+    public interface UnitMapper extends IndustryTableMapper<RsvBookingUnit> {
+        @Select("""
+                <script>
+                SELECT u.resource_no,u.bucket_no,u.start_at,u.end_at,u.status,u.qty,u.hold_no,
+                       u.released_at,u.consumed_at,h.status AS booking_status
+                FROM rsv_booking_unit u LEFT JOIN rsv_booking h
+                  ON h.tenant_no=u.tenant_no AND h.entity_no=u.entity_no AND h.hold_no=u.hold_no
+                  AND h.store_no=u.store_no AND h.deleted=0
+                WHERE u.tenant_no=#{tenant} AND u.entity_no=#{entity} AND u.resource_no IN
+                  <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                  AND u.deleted=0 AND u.start_at &lt; #{end} AND u.end_at &gt; #{start}
+                LIMIT 10001
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<UnitUsageRow> selectUsage(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resources") Collection<String> resources, @Param("start") LocalDateTime start,
+                @Param("end") LocalDateTime end);
+
+        @Select("""
+                SELECT * FROM rsv_booking_unit
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold} AND deleted=0
+                LIMIT 10001
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvBookingUnit> selectByHold(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("hold") String hold);
+
+        @Insert("""
+                INSERT INTO rsv_booking_unit (tenant_no,entity_no,store_no,resource_no,bucket_no,hold_no,
+                     unit_no,start_at,end_at,qty,status,source_line_ref)
+                VALUES (#{u.tenantNo},#{u.entityNo},#{u.storeNo},#{u.resourceNo},#{u.bucketNo},#{u.holdNo},
+                     #{u.unitNo},#{u.startAt},#{u.endAt},#{u.qty},#{u.status},#{u.sourceLineRef})
+                """)
+        int insertUnit(@Param("u") RsvBookingUnit unit);
+
+        @Update("""
+                UPDATE rsv_booking_unit SET status='CONFIRMED',version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                   AND status='HELD' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
+                """)
+        int confirm(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
+                @Param("hold") String hold);
+
+        @Update("""
+                UPDATE rsv_booking_unit SET status='CONSUMED',consumed_at=#{at},version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                  AND status='CONFIRMED' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
+                """)
+        int consume(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
+                @Param("hold") String hold, @Param("at") LocalDateTime at);
+
+        @Update("""
+                UPDATE rsv_booking_unit SET status='RELEASED', released_at=#{at}, version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                    AND status=#{status} AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
+                """)
+        int release(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
+                @Param("hold") String hold, @Param("status") String status, @Param("at") LocalDateTime at);
+    }
+
+    @InterceptorIgnore(dataPermission = "true")
+    public interface SegmentMapper extends IndustryTableMapper<RsvBookingSegment> {
+        @Select("""
+                <script>
+                SELECT s.resource_no,s.qty,s.actual_start_at,s.actual_end_at,s.cleaning_from,
+                       s.cleaning_completed_at,h.status AS booking_status
+                FROM rsv_booking_segment s LEFT JOIN rsv_booking h
+                  ON h.tenant_no=s.tenant_no AND h.entity_no=s.entity_no
+                  AND h.hold_no=s.occupation_no AND h.deleted=0
+                WHERE s.tenant_no=#{tenant} AND s.entity_no=#{entity} AND s.resource_no IN
+                  <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                  AND s.deleted=0 AND
+                   ((s.actual_start_at &lt; #{end} AND (s.actual_end_at IS NULL OR s.actual_end_at &gt; #{start}))
+                    OR (s.cleaning_from &lt; #{end} AND
+                        (s.cleaning_completed_at IS NULL OR s.cleaning_completed_at &gt; #{start})))
+                LIMIT 10001
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<SegmentUsageRow> selectUsage(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resources") Collection<String> resources, @Param("start") LocalDateTime start,
+                @Param("end") LocalDateTime end);
+
+        @Select("""
+                SELECT * FROM rsv_booking_segment
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND occupation_no=#{hold} AND deleted=0
+                LIMIT 10001 FOR UPDATE
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvBookingSegment> lockByOccupation(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("hold") String hold);
+
+        @Insert("""
+                INSERT INTO rsv_booking_segment (tenant_no,entity_no,occupation_no,segment_no,
+                    logical_demand_no,resource_no,personnel_no,source_group_ref,role_slot,qty,
+                    qualification_json,actual_start_at,expected_end_at,deleted)
+                VALUES (#{s.tenantNo},#{s.entityNo},#{s.occupationNo},#{s.segmentNo},#{s.logicalDemandNo},
+                    #{s.resourceNo},#{s.personnelNo},#{s.sourceGroupRef},#{s.roleSlot},#{s.qty},
+                    #{s.qualificationJson},#{s.actualStartAt},#{s.expectedEndAt},0)
+                """)
+        int insertSegment(@Param("s") RsvBookingSegment segment);
+
+        @Update("""
+                <script>
+                UPDATE rsv_booking_segment SET actual_end_at=#{at},version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND occupation_no=#{hold}
+                  AND segment_no IN
+                  <foreach collection="segments" item="segment" open="(" separator="," close=")">#{segment}</foreach>
+                  AND deleted=0 AND actual_end_at IS NULL AND actual_start_at &lt;= #{at}
+                </script>
+                """)
+        int finish(@Param("tenant") String tenant, @Param("entity") String entity, @Param("hold") String hold,
+                @Param("segments") Collection<String> segments, @Param("at") LocalDateTime at);
+    }
+}

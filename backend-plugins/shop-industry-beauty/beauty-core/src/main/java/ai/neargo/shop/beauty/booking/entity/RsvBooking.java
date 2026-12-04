@@ -1,0 +1,31 @@
+package ai.neargo.shop.beauty.booking.entity;
+
+import ai.neargo.shop.common.BaseEntity;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
+import lombok.Getter;
+import lombok.Setter;
+
+/** 一条占用（hold）：同一来源同时只有一条 is_current=1（生成列 current_key 上的唯一键仲裁）。 */
+@Getter
+@Setter
+@TableName("rsv_booking")
+public class RsvBooking extends BaseEntity {
+    private String entityNo;
+    private String holdNo;
+    private String storeNo;
+    private String sourceType;
+    private String sourceNo;
+    private Integer isCurrent;
+    private String status;
+    private String expirationPolicy;
+    private LocalDateTime expiresAt;
+    private String sharingMode;
+    private Integer seats;
+    private String replacesHoldNo;
+    private String replacedByHoldNo;
+    private LocalDateTime executionStartedAt;
+    private LocalDateTime endedAt;
+    private String terminationReason;
+    private LocalDateTime terminatedAt;
+}

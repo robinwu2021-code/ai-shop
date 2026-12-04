@@ -295,6 +295,18 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 
 验证：`BeautyIndustryDatabaseIT` 在本机 MySQL 9.7（3499）上 1/1 通过（新 V1 建得起来）；`gen.py --check` ok；`run.sh` 在一次性库上演练 check → apply（核对通过）→ copy（配置 1+1 行、占用指针置空）→ 再 copy/apply 均拒绝；`gen-trade-entities.py`、`gen-trade-design-test-schema.py`、`gen-trade-design-test-overlay.py`、`gen-mysql-test-schema.py` 的 `--check` 均通过；`shop-store-mybatis` 编译通过。
 
+**B2 记录（12-04）**：`beauty-core` 新包 `ai.neargo.shop.beauty.booking`（`entity` 7 个、`mapper/BookingMappers` 7 个 `IndustryTableMapper` 注解 Mapper、`policy`、`service/BeautyBookingService`，接口 `BeautyBooking`），装配 `config/BeautyBookingConfiguration`（`@ConditionalOnBeautyEnabled`）。逻辑取自 `RsvCreateOrConfirm`/`RsvHoldRelease`/`RsvHoldLookup`/`RsvResourceCapacityRead`/`ResourceCandidatesPortImpl`/`ResourceFactsPortImpl`/`ScheduleWindow*`/`RsvPlatformJoin`/`ResourceDemandNormalizer`，去掉库名前缀、回执、许可与开关；占用号由调用方给。`BeautyIndustryTables` 登记 7 张 `rsv_*`，启动核对覆盖它们。
+
+偏差：
+- 改约不再「先释放、被拒靠 savepoint 恢复」：先把旧占用自己的确认量记回试算，通过才释放旧的、写新的；所有拒绝都在第一笔写之前，被拒时零写入。
+- 桶计数加量多一道条件 `held_qty+confirmed_qty+qty<=capacity`（调用方事务若在锁前已读过 `rsv_*`，RR 快照可能旧；条件更新兜底）。
+- 新增拒绝码 `HOLD_NOT_EXPIRED`（`expire` 遇到未过期或非 HELD）；保留平台的 `CURRENT_HOLD_EXISTS`、`ACTUAL_OUTSIDE_BOOKING`。状态对、版本不对一律抛 `RESOURCE_DEPENDENCY_UNAVAILABLE`。
+- 未搬：维护端用的 `storeStaff`/`employmentsInStore`（Q5 删维护端点）；平台 `ResourceCapacityContractTest`（测平台 SPI JSON 形状）。
+- 美业现有预约流程尚未调用新引擎（B3 切）；B2–B3 之间本地两套并存。
+- **部署前提**：启动核对要求 `n_industry` 已有 7 张 `rsv_*`。v2 含 B2 后再发 166，须先在 .61 跑 §2.9 的 `02-create-booking-tables.sql`（待用户批准），否则美业启动拒绝。
+
+验证（本机 MySQL 3499）：`BeautyBookingIT` 10/10（占用→确认→开始→结束、两线程抢同格只过一个、旧快照下不超卖、同来源第二条当前占用被挡、改约 RESCHEDULED 与被拒零写入、各拒绝码、expire、release 原因、跨店 STAFF 与技能、清洁段）；`CapacityProjectionTest` 8/8、`ResourceDemandNormalizerTest` 15/15、`RsvPlatformJoinTest` 5/5、`ScheduleWindowAssemblerTest` 3/3、`BeautyIndustryDatabaseIT` 1/1、`BeautyConditionalWiringTest` 8/8。`BeautyPersistenceWiringTest` 2/5 红，原因是 778f7bc4a 起要求显式绑定 `member-marketing` 数据源、夹具 `BeautyModuleHandles` 未跟上，与本批无关（美业关闭的用例同样红）。
+
 ## §7 用户已定（2026-12-04，经商品订单域转达）
 
 | 编号 | 问题 | 定 |

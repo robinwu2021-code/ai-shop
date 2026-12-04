@@ -23,7 +23,9 @@ import javax.sql.DataSource;
 // 步骤、绑定、提交、参与、接待）在行业库：按标记收到行业句柄
 @MapperScan(basePackages = "ai.neargo.shop.beauty.mapper", markerInterface = TradeTableMapper.class,
         sqlSessionTemplateRef = "beautyTradeSqlSessionTemplate")
-@MapperScan(basePackages = "ai.neargo.shop.beauty.mapper", markerInterface = IndustryTableMapper.class,
+// 资源预约引擎的 rsv_* 也在行业库（TDD-美业预约收口行业库 §2.5 B2）
+@MapperScan(basePackages = {"ai.neargo.shop.beauty.mapper", "ai.neargo.shop.beauty.booking.mapper"},
+        markerInterface = IndustryTableMapper.class,
         sqlSessionTemplateRef = "beautyIndustrySqlSessionTemplate")
 public class BeautyPersistenceConfiguration {
     @Bean

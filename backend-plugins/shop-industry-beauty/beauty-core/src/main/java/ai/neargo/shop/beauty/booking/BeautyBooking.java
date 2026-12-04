@@ -1,0 +1,105 @@
+package ai.neargo.shop.beauty.booking;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * 美业自己的资源预约引擎，表在行业库 {@code rsv_*}（TDD-美业预约收口行业库 §2.2、§2.5 B2）。
+ *
+ * <p>没有回执、许可与跨方协议：写操作一律跑在调用方已开的 {@code INDUSTRY_TX_MANAGER} 事务里，
+ * 与预约单、修订行同一提交；防重归调用方的修订行唯一键，本引擎只保证资源不超卖、一单一条当前占用。
+ * 资源根按编号排序 {@code FOR UPDATE}，与平台 {@code RsvCreateOrConfirm} 的锁序一致。
+ *
+ * <p>业务拒绝（时段在过去、容量不足、资源不可用、预留已过期）以 {@link Outcome#rejection()} 返回，
+ * 由调用方记到修订行；数据自相矛盾（桶与单元对不上、目标版本不符）抛 {@code RESOURCE_DEPENDENCY_UNAVAILABLE}。
+ * 拒绝码：{@code PLAN_START_IN_PAST}、{@code CAPACITY_UNAVAILABLE}、{@code RESOURCE_UNAVAILABLE}、{@code HOLD_NOT_LIVE}，
+ * 另有平台原样保留的 {@code CURRENT_HOLD_EXISTS}（同来源已有当前占用）、{@code ACTUAL_OUTSIDE_BOOKING}（开始时刻不在预约时段内），
+ * 以及 {@link #expire} 的 {@code HOLD_NOT_EXPIRED}。被拒时引擎没写过任何行。
+ */
+public interface BeautyBooking {
+    String SOURCE_APPOINTMENT = "APPOINTMENT";
+
+    /** 新占用：写 HELD（预留 900 秒，到期由恢复任务调 {@link #expire}）。 */
+    Outcome reserve(Scope scope, Source source, String holdNo, String frozenPlan);
+
+    /** 预留转确认：桶的 held_qty 移到 confirmed_qty。{@code frozenPlan} 必须与占用时相同。 */
+    Outcome confirm(Scope scope, Source source, Target target, String frozenPlan);
+
+    /**
+     * 改约：释放旧的已确认占用（RESCHEDULED），按新计划直接写 CONFIRMED 的新占用。容量按「记回旧占用」先试算，
+     * 被拒时旧占用原样保留、一行未写；调用方若仍选择回滚事务也无妨。
+     */
+    Outcome replace(Scope scope, Source source, Target previous, String holdNo, String frozenPlan);
+
+    /** 取消、爽约、作废：释放 HELD 或 CONFIRMED 占用，{@code reason} 记到 termination_reason。 */
+    Outcome release(Scope scope, Source source, Target target, String reason);
+
+    /** 预留过期释放（LOCAL_TTL / 恢复任务）：只放 HELD 且 expires_at 已过的占用，否则拒绝 {@code HOLD_NOT_EXPIRED}。 */
+    Outcome expire(Scope scope, Source source, Target target);
+
+    /** 到店开始：消耗确认单元，写实际使用段，占用进 IN_USE。 */
+    Outcome start(Scope scope, Source source, Target target, String frozenPlan);
+
+    /** 服务结束：结束实际使用段，占用进 FINISHED。 */
+    Outcome end(Scope scope, Source source, Target target, String frozenPlan);
+
+    /** 按占用号读当前状态；不存在为空。 */
+    Optional<Hold> hold(Scope scope, String holdNo);
+
+    /** {@code at} 时刻本店有效的资源事实（STAFF 每条有效任职一行）。 */
+    List<Fact> facts(Scope scope, Set<String> resourceNos, Instant at);
+
+    /** 本店可约资源，按编号排序截 {@code limit}（1..50）。 */
+    List<Fact> candidates(Scope scope, boolean publicOnly, Instant at, int limit);
+
+    /** 五分钟一格的容量与已用；{@code credited} 非空时把该已确认占用自己的量记回（改约试算）。 */
+    List<Capacity> capacity(Scope scope, Set<String> resourceNos, Instant from, Instant to, Target credited);
+
+    /** 班表展开后的可用窗口（最长 31 天）。 */
+    List<Window> windows(Scope scope, Set<String> resourceNos, Instant from, Instant to);
+
+    record Scope(String tenantNo, String entityNo, String storeNo) {
+    }
+
+    record Source(String type, String no) {
+    }
+
+    record Target(String holdNo, long holdVersion) {
+    }
+
+    record Hold(String holdNo, String sourceType, String sourceNo, String status, long version, boolean current,
+            Instant expiresAt, Instant startedAt, Instant endedAt) {
+    }
+
+    /** 成功时 {@code hold} 非空；被拒时 {@code rejection} 为拒绝码、{@code hold} 为空。 */
+    record Outcome(Hold hold, String rejection) {
+        public static Outcome rejected(String code) {
+            return new Outcome(null, code);
+        }
+
+        public boolean succeeded() {
+            return rejection == null;
+        }
+    }
+
+    enum Type {
+        STAFF, ROOM, SEAT, DEVICE
+    }
+
+    /** STAFF 的 {@code storeNo} 为空（主体级）；实体资源归属本店。 */
+    record Fact(String resourceNo, Type type, String storeNo, String personnelNo, String name, int capacity,
+            boolean openOccupied, long actualUsed) {
+    }
+
+    record Capacity(String resourceNo, Instant from, Instant to, int capacity, int used) {
+    }
+
+    record Window(String resourceNo, String storeNo, String assignmentNo, Instant startAt, Instant endAt,
+            List<String> ruleNos) {
+        public Window {
+            ruleNos = List.copyOf(ruleNos);
+        }
+    }
+}

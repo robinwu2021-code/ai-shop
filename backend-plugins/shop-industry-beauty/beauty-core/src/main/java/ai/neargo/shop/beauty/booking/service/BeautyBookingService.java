@@ -1,0 +1,860 @@
+package ai.neargo.shop.beauty.booking.service;
+
+import ai.neargo.shop.beauty.booking.BeautyBooking;
+import ai.neargo.shop.beauty.booking.entity.RsvBooking;
+import ai.neargo.shop.beauty.booking.entity.RsvBookingSegment;
+import ai.neargo.shop.beauty.booking.entity.RsvBookingUnit;
+import ai.neargo.shop.beauty.booking.entity.RsvResource;
+import ai.neargo.shop.beauty.booking.entity.RsvResourceBucket;
+import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
+import ai.neargo.shop.beauty.booking.policy.CapacityProjection;
+import ai.neargo.shop.beauty.booking.policy.ResourceDemandNormalizer;
+import ai.neargo.shop.beauty.booking.policy.ResourceDemandNormalizer.Demand;
+import ai.neargo.shop.beauty.booking.policy.ResourceDemandNormalizer.Plan;
+import ai.neargo.shop.beauty.booking.policy.ResourceDemandNormalizer.Unit;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanCodec;
+import ai.neargo.shop.beauty.booking.policy.ResourcePlanCodec.FrozenPlan;
+import ai.neargo.shop.beauty.booking.policy.RsvPlatformJoin;
+import ai.neargo.shop.beauty.booking.policy.ScheduleWindowAssembler;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.idem.IdempotencyScope;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import javax.sql.DataSource;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * 行业库上的资源预约引擎（平台 {@code RsvCreateOrConfirm}、{@code RsvHoldRelease}、{@code RsvResourceCapacityRead}
+ * 及读端口的移植，去掉了回执、许可与库名前缀）。
+ *
+ * <p><b>写操作</b>（reserve/confirm/replace/release/expire/start/end）要求调用方已在 {@code INDUSTRY_TX_MANAGER}
+ * 上开着事务，否则抛 {@link IllegalStateException}。锁序固定：先锁占用行，再按资源编号升序锁资源根，容量在锁后、
+ * 同一连接上读。所有拒绝都在第一笔写之前返回（改约用「记回旧占用」先试算，通过后才释放旧的），所以
+ * {@link Outcome#rejected} 时引擎没写过任何行，调用方可以把拒绝记到修订行后照常提交；调用方若另有理由回滚也无妨。
+ * 数据自相矛盾抛 {@code RESOURCE_DEPENDENCY_UNAVAILABLE}，调用方事务随之回滚。
+ *
+ * <p>MySQL 可重复读下，调用方若在调本引擎前已在同一事务里读过 {@code rsv_*}，锁后的普通读可能仍是旧快照；
+ * 桶计数的条件更新（计数 + 本次 ≤ 容量）兜底，旧快照最多导致失败，不会超卖。
+ *
+ * <p><b>读操作</b>（capacity/candidates/facts/windows）自己开只读、可重复读的事务（已有事务时加入）。
+ */
+public class BeautyBookingService implements BeautyBooking {
+    private static final Duration HOLD_TTL = Duration.ofSeconds(900);
+    private static final Set<String> STATUS_RELEASABLE = Set.of("HELD", "CONFIRMED");
+
+    private final BookingTables tables;
+    private final RsvPlatformJoin platform;
+    private final DataSource industry;
+    private final TransactionTemplate snapshot;
+    private final ObjectMapper json;
+    private final Clock clock;
+
+    /** 引擎用到的七张表的 Mapper。 */
+    public record BookingTables(BookingMappers.ResourceMapper resources, BookingMappers.ScheduleRuleMapper rules,
+            BookingMappers.PersonnelSkillMapper skills, BookingMappers.BucketMapper buckets,
+            BookingMappers.BookingMapper bookings, BookingMappers.UnitMapper units,
+            BookingMappers.SegmentMapper segments) {
+    }
+
+    public BeautyBookingService(BookingTables tables, RsvPlatformJoin platform, DataSource industry,
+            PlatformTransactionManager industryTransactions, ObjectMapper json, Clock clock) {
+        this.tables = tables;
+        this.platform = platform;
+        this.industry = industry;
+        this.json = json;
+        this.clock = clock;
+        this.snapshot = new TransactionTemplate(industryTransactions);
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    }
+
+    // ---------------------------------------------------------------- 写
+
+    @Override
+    public Outcome reserve(Scope scope, Source source, String holdNo, String frozenPlan) {
+        return write(scope, source, () -> {
+            text(holdNo, 32);
+            var frozen = ResourcePlanCodec.decode(frozenPlan);
+            Instant now = clock.instant();
+            rejectPast(frozen, now);
+            var facts = lockRoots(scope, Set.of(), resourcesOf(frozen), true);
+            var admitted = admit(scope, frozen, facts, null, true);
+            insertHold(scope, source, facts, admitted, now, holdNo, "HELD", null);
+            return success(scope, holdNo);
+        });
+    }
+
+    @Override
+    public Outcome confirm(Scope scope, Source source, Target target, String frozenPlan) {
+        return write(scope, source, () -> {
+            requireTarget(target);
+            var frozen = ResourcePlanCodec.decode(frozenPlan);
+            Instant now = clock.instant();
+            var held = lockTarget(scope, source, target.holdNo());
+            if (!"HELD".equals(held.getStatus()) || !current(held) || held.getExecutionStartedAt() != null
+                    || held.getExpiresAt() == null || !held.getExpiresAt().isAfter(utc(now))) {
+                throw new Rejected("HOLD_NOT_LIVE");
+            }
+            requireVersion(held, target);
+            var facts = lockRoots(scope, Set.of(), resourcesOf(frozen), true);
+            var plan = admit(scope, frozen, facts, null, false);
+            verifyUnits(scope, held.getHoldNo(), plan, "HELD");
+            for (var demand : plan.buckets()) {
+                var bucket = one(tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), demand.resourceNo(),
+                        utc(demand.startAt())));
+                one(tables.buckets().heldToConfirmed(scope.tenantNo(), scope.entityNo(), demand.resourceNo(),
+                        bucket.getBucketNo(), demand.quantity()));
+            }
+            if (tables.units().confirm(scope.tenantNo(), scope.entityNo(), scope.storeNo(), held.getHoldNo())
+                    != plan.units().size()) {
+                throw unavailable();
+            }
+            one(tables.bookings().confirm(scope.tenantNo(), scope.entityNo(), scope.storeNo(), source.type(),
+                    source.no(), held.getHoldNo(), held.getVersion()));
+            return success(scope, held.getHoldNo());
+        });
+    }
+
+    @Override
+    public Outcome replace(Scope scope, Source source, Target previous, String holdNo, String frozenPlan) {
+        return write(scope, source, () -> {
+            requireTarget(previous);
+            text(holdNo, 32);
+            var frozen = ResourcePlanCodec.decode(frozenPlan);
+            Instant now = clock.instant();
+            rejectPast(frozen, now);
+            var old = lockTarget(scope, source, previous.holdNo());
+            if (!"CONFIRMED".equals(old.getStatus()) || !current(old) || old.getExecutionStartedAt() != null) {
+                throw unavailable();
+            }
+            requireVersion(old, previous);
+            var oldUnits = liveUnits(scope, old.getHoldNo(), "CONFIRMED");
+            var facts = lockRoots(scope, resourcesOfUnits(oldUnits), resourcesOf(frozen), true);
+            // 平台先释放再按真实余量判；这里把旧占用自己的确认量记回来试算，拒绝时一行未写
+            var plan = admit(scope, frozen, facts, old.getHoldNo(), true);
+            releaseHold(scope, source, old, oldUnits, "RELEASED", "RESCHEDULED", holdNo, now);
+            insertHold(scope, source, facts, plan, now, holdNo, "CONFIRMED", old.getHoldNo());
+            return success(scope, holdNo);
+        });
+    }
+
+    @Override
+    public Outcome release(Scope scope, Source source, Target target, String reason) {
+        return write(scope, source, () -> {
+            requireTarget(target);
+            text(reason, 64);
+            var hold = lockTarget(scope, source, target.holdNo());
+            if (!STATUS_RELEASABLE.contains(hold.getStatus()) || !current(hold)
+                    || hold.getExecutionStartedAt() != null) {
+                throw unavailable();
+            }
+            requireVersion(hold, target);
+            var units = liveUnits(scope, hold.getHoldNo(), hold.getStatus());
+            lockRoots(scope, resourcesOfUnits(units), Set.of(), false);
+            releaseHold(scope, source, hold, units, "RELEASED", reason, null, clock.instant());
+            return success(scope, hold.getHoldNo());
+        });
+    }
+
+    @Override
+    public Outcome expire(Scope scope, Source source, Target target) {
+        return write(scope, source, () -> {
+            requireTarget(target);
+            Instant now = clock.instant();
+            var hold = lockTarget(scope, source, target.holdNo());
+            if (!"HELD".equals(hold.getStatus()) || !current(hold) || hold.getExecutionStartedAt() != null
+                    || hold.getExpiresAt() == null || hold.getExpiresAt().isAfter(utc(now))) {
+                throw new Rejected("HOLD_NOT_EXPIRED");
+            }
+            requireVersion(hold, target);
+            var units = liveUnits(scope, hold.getHoldNo(), "HELD");
+            lockRoots(scope, resourcesOfUnits(units), Set.of(), false);
+            releaseHold(scope, source, hold, units, "EXPIRED", "EXPIRED", null, now);
+            return success(scope, hold.getHoldNo());
+        });
+    }
+
+    @Override
+    public Outcome start(Scope scope, Source source, Target target, String frozenPlan) {
+        return write(scope, source, () -> {
+            requireTarget(target);
+            var frozen = ResourcePlanCodec.decode(frozenPlan);
+            var hold = lockTarget(scope, source, target.holdNo());
+            if (!"CONFIRMED".equals(hold.getStatus()) || !current(hold) || hold.getExecutionStartedAt() != null) {
+                throw unavailable();
+            }
+            requireVersion(hold, target);
+            var facts = lockRoots(scope, Set.of(), resourcesOf(frozen), true);
+            var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+            var demands = frozen.demands();
+            if (demands.stream().anyMatch(d -> d.intervals().size() != 1
+                    || now.isBefore(d.intervals().getFirst().startAt())
+                    || !now.isBefore(d.intervals().getFirst().endAt()))) {
+                throw new Rejected("ACTUAL_OUTSIDE_BOOKING");
+            }
+            var plan = ResourceDemandNormalizer.normalize(demands, List.copyOf(facts.values()));
+            var earliest = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::startAt)
+                    .min(Instant::compareTo).orElseThrow();
+            var last = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
+                    .max(Instant::compareTo).orElseThrow();
+            // 准入看完整的保留安排，即使服务从中途开始
+            qualify(scope, frozen, plan, facts, earliest, last);
+            verifyUnits(scope, hold.getHoldNo(), plan, "CONFIRMED");
+            var available = slots(capacityUnderLocks(scope, List.copyOf(facts.values()), earliest, last, null));
+            for (var demand : plan.buckets()) {
+                var slot = available.get(new Slot(demand.resourceNo(), demand.startAt()));
+                if (slot == null || !slot.to().equals(demand.endAt())) {
+                    throw unavailable();
+                }
+                if (slot.used() > slot.capacity() || !isOpen(scope, demand.resourceNo(), demand.startAt())) {
+                    throw new Rejected("CAPACITY_UNAVAILABLE");
+                }
+            }
+            var at = utc(now);
+            for (var demand : plan.buckets()) {
+                one(tables.buckets().consumeConfirmed(scope.tenantNo(), scope.entityNo(), demand.resourceNo(),
+                        utc(demand.startAt()), demand.quantity()));
+            }
+            if (tables.units().consume(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(), at)
+                    != plan.units().size()) {
+                throw unavailable();
+            }
+            var qualifications = frozen.qualifications().stream().collect(Collectors.groupingBy(
+                    q -> new Group(q.resourceNo(), q.sourceLineRef())));
+            // 实际使用段是按时间计容量的依据：确认量在消耗时从桶里扣掉，改由开着的段计入
+            for (var demand : demands) {
+                var fact = facts.get(demand.resourceNo());
+                var number = segmentNo(hold.getHoldNo(), demand);
+                var segment = new RsvBookingSegment();
+                segment.setTenantNo(scope.tenantNo());
+                segment.setEntityNo(scope.entityNo());
+                segment.setOccupationNo(hold.getHoldNo());
+                segment.setSegmentNo(number);
+                segment.setLogicalDemandNo(number);
+                segment.setResourceNo(fact.resourceNo());
+                segment.setPersonnelNo(fact.personnelNo());
+                segment.setSourceGroupRef(demand.sourceLineRef());
+                segment.setRoleSlot(fact.type().name());
+                segment.setQty(demand.quantity());
+                segment.setQualificationJson(json.writeValueAsString(
+                        qualifications.getOrDefault(new Group(demand.resourceNo(), demand.sourceLineRef()),
+                                List.of())));
+                segment.setActualStartAt(at);
+                segment.setExpectedEndAt(utc(demand.intervals().getFirst().endAt()));
+                one(tables.segments().insertSegment(segment));
+            }
+            one(tables.bookings().start(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
+                    hold.getVersion(), at));
+            return success(scope, hold.getHoldNo());
+        });
+    }
+
+    @Override
+    public Outcome end(Scope scope, Source source, Target target, String frozenPlan) {
+        return write(scope, source, () -> {
+            requireTarget(target);
+            var frozen = ResourcePlanCodec.decode(frozenPlan);
+            var hold = lockTarget(scope, source, target.holdNo());
+            if (!"IN_USE".equals(hold.getStatus()) || !current(hold)) {
+                throw unavailable();
+            }
+            requireVersion(hold, target);
+            var current = currentSegments(scope, frozen, hold.getHoldNo());
+            lockRoots(scope, Set.of(), current.stream().map(ActualSegment::resource)
+                    .collect(Collectors.toSet()), false);
+            var at = utc(clock.instant().truncatedTo(ChronoUnit.MILLIS));
+            var numbers = current.stream().map(ActualSegment::number).toList();
+            if (tables.segments().finish(scope.tenantNo(), scope.entityNo(), hold.getHoldNo(), numbers, at)
+                    != numbers.size()) {
+                throw unavailable();
+            }
+            one(tables.bookings().end(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
+                    hold.getVersion(), at));
+            return success(scope, hold.getHoldNo());
+        });
+    }
+
+    // ---------------------------------------------------------------- 读
+
+    @Override
+    public Optional<Hold> hold(Scope scope, String holdNo) {
+        requireScope(scope);
+        text(holdNo, 32);
+        return Optional.ofNullable(tables.bookings().selectHold(scope.tenantNo(), scope.entityNo(),
+                scope.storeNo(), holdNo)).map(BeautyBookingService::toHold);
+    }
+
+    @Override
+    public List<Fact> facts(Scope scope, Set<String> resourceNos, Instant at) {
+        requireScope(scope);
+        requireResources(resourceNos, 200);
+        if (at == null) {
+            throw new IllegalArgumentException("fact time required");
+        }
+        return read(() -> loadFacts(scope, resourceNos, at));
+    }
+
+    @Override
+    public List<Fact> candidates(Scope scope, boolean publicOnly, Instant at, int limit) {
+        requireScope(scope);
+        if (at == null || limit < 1 || limit > 50) {
+            throw new IllegalArgumentException("bounded candidate scope required");
+        }
+        return read(() -> {
+            var ids = platform.candidateIds(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                    tables.resources().selectCandidateRows(scope.tenantNo(), scope.entityNo(), scope.storeNo()),
+                    utc(at), publicOnly, limit);
+            return ids.isEmpty() ? List.<Fact>of() : loadFacts(scope, new HashSet<>(ids), at);
+        });
+    }
+
+    @Override
+    public List<Capacity> capacity(Scope scope, Set<String> resourceNos, Instant from, Instant to, Target credited) {
+        requireScope(scope);
+        requireResources(resourceNos, 50);
+        requireWindow(from, to);
+        return read(() -> {
+            String creditedHold = null;
+            if (credited != null) {
+                requireTarget(credited);
+                if (!tables.bookings().selectCreditable(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                        credited.holdNo(), credited.holdVersion()).equals(List.of(credited.holdNo()))) {
+                    throw unavailable();
+                }
+                creditedHold = credited.holdNo();
+            }
+            var known = loadFacts(scope, resourceNos, from);
+            if (known.size() != resourceNos.size()) {
+                throw new IllegalArgumentException("unknown scoped resources");
+            }
+            return load(scope, known, from, to, creditedHold);
+        });
+    }
+
+    @Override
+    public List<Window> windows(Scope scope, Set<String> resourceNos, Instant from, Instant to) {
+        requireScope(scope);
+        requireResources(resourceNos, 50);
+        requireWindow(from, to);
+        var start = from.truncatedTo(ChronoUnit.MILLIS);
+        var end = to.truncatedTo(ChronoUnit.MILLIS);
+        if (!end.isAfter(start)) {
+            throw new IllegalArgumentException("positive window required");
+        }
+        return read(() -> loadWindows(scope, resourceNos, start, end));
+    }
+
+    // ---------------------------------------------------------------- 准入
+
+    /** 规整、班表与技能、锁后容量；通过返回计划，不通过抛拒绝。{@code newHold} 时本次需求要加到已用上。 */
+    private Plan admit(Scope scope, FrozenPlan frozen, Map<String, Fact> facts, String creditedHold,
+            boolean newHold) {
+        var plan = ResourceDemandNormalizer.normalize(frozen.demands(), List.copyOf(facts.values()));
+        var start = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::startAt)
+                .min(Instant::compareTo).orElseThrow();
+        var end = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
+                .max(Instant::compareTo).orElseThrow();
+        qualify(scope, frozen, plan, facts, start, end);
+        var proofs = slots(capacityUnderLocks(scope, List.copyOf(facts.values()), start, end, creditedHold));
+        for (var demand : plan.buckets()) {
+            var proof = proofs.get(new Slot(demand.resourceNo(), demand.startAt()));
+            if (proof == null || !proof.to().equals(demand.endAt())) {
+                throw unavailable();
+            }
+            if ((long) proof.used() + (newHold ? demand.quantity() : 0) > proof.capacity()) {
+                throw new Rejected("CAPACITY_UNAVAILABLE");
+            }
+            if (!newHold && proof.used() == proof.capacity() && !isOpen(scope, demand.resourceNo(),
+                    demand.startAt())) {
+                throw new Rejected("CAPACITY_UNAVAILABLE");
+            }
+        }
+        return plan;
+    }
+
+    private void qualify(Scope scope, FrozenPlan frozen, Plan plan, Map<String, Fact> facts, Instant start,
+            Instant end) {
+        var windows = loadWindows(scope, facts.keySet(), start, end);
+        var requirements = frozen.qualifications().stream().collect(Collectors.groupingBy(
+                fact -> new Group(fact.resourceNo(), fact.sourceLineRef())));
+        for (var unit : plan.units()) {
+            var fact = facts.get(unit.resourceNo());
+            if (windows.stream().noneMatch(window -> unit.resourceNo().equals(window.resourceNo())
+                    && scope.storeNo().equals(window.storeNo())
+                    && (fact.type() != Type.STAFF || window.assignmentNo() != null)
+                    && !window.startAt().isAfter(unit.startAt()) && !window.endAt().isBefore(unit.endAt()))) {
+                throw new Rejected("RESOURCE_UNAVAILABLE");
+            }
+            var qualifiers = requirements.getOrDefault(new Group(unit.resourceNo(), unit.sourceLineRef()), List.of());
+            if (fact.type() != Type.STAFF ? !qualifiers.isEmpty() : qualifiers.isEmpty() || fact.personnelNo() == null) {
+                throw unavailable();
+            }
+            for (var qualifier : qualifiers) {
+                if (!qualifier.required()) {
+                    continue;
+                }
+                if (tables.skills().countVerified(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                        fact.personnelNo(), qualifier.goodsNo(), qualifier.skuNo(), utc(unit.startAt()),
+                        utc(unit.endAt())) == 0) {
+                    throw new Rejected("RESOURCE_UNAVAILABLE");
+                }
+            }
+        }
+    }
+
+    private static void rejectPast(FrozenPlan frozen, Instant now) {
+        if (frozen.demands().stream().flatMap(d -> d.intervals().stream())
+                .anyMatch(interval -> interval.startAt().isBefore(now))) {
+            throw new Rejected("PLAN_START_IN_PAST");
+        }
+    }
+
+    // ---------------------------------------------------------------- 锁与写
+
+    /**
+     * 按编号升序锁资源根。{@code retained}（旧占用的资源）必须还在，否则数据矛盾；{@code required}（新计划的资源）
+     * 缺失、或 {@code active} 时不在用/有未结束占用，拒绝 RESOURCE_UNAVAILABLE。返回 {@code required} 的事实。
+     */
+    private Map<String, Fact> lockRoots(Scope scope, Set<String> retained, Set<String> required, boolean active) {
+        var all = new TreeSet<>(retained);
+        all.addAll(required);
+        Map<String, Fact> facts = new TreeMap<>();
+        for (String resource : all) {
+            var rows = tables.resources().lockScoped(scope.tenantNo(), scope.entityNo(), scope.storeNo(), resource);
+            boolean exact = rows.size() == 1 && resource.equals(rows.getFirst().getResourceNo());
+            if (retained.contains(resource) && !exact) {
+                throw unavailable();
+            }
+            if (!required.contains(resource)) {
+                continue;
+            }
+            if (!exact || active && (!"ACTIVE".equals(rows.getFirst().getStatus())
+                    || rows.getFirst().getOpenOccupationNo() != null)) {
+                throw new Rejected("RESOURCE_UNAVAILABLE");
+            }
+            facts.put(resource, lockedFact(rows.getFirst()));
+        }
+        return facts;
+    }
+
+    private RsvBooking lockTarget(Scope scope, Source source, String holdNo) {
+        var rows = tables.bookings().lockSourceHold(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                source.type(), source.no(), holdNo);
+        if (rows.size() != 1) {
+            throw unavailable();
+        }
+        return rows.getFirst();
+    }
+
+    private void insertHold(Scope scope, Source source, Map<String, Fact> facts, Plan plan, Instant now,
+            String holdNo, String status, String predecessor) {
+        var hold = new RsvBooking();
+        hold.setTenantNo(scope.tenantNo());
+        hold.setEntityNo(scope.entityNo());
+        hold.setStoreNo(scope.storeNo());
+        hold.setSourceType(source.type());
+        hold.setSourceNo(source.no());
+        hold.setHoldNo(holdNo);
+        hold.setStatus(status);
+        hold.setExpiresAt(predecessor == null ? utc(now.plus(HOLD_TTL)) : null);
+        hold.setReplacesHoldNo(predecessor);
+        try {
+            one(tables.bookings().insertHold(hold));
+        } catch (DuplicateKeyException duplicate) {
+            var current = tables.bookings().selectCurrentHoldNos(scope.tenantNo(), scope.entityNo(),
+                    scope.storeNo(), source.type(), source.no());
+            if (current.size() == 1 && !holdNo.equals(current.getFirst())) {
+                throw new Rejected("CURRENT_HOLD_EXISTS");
+            }
+            throw duplicate;
+        }
+        Map<Slot, String> bucketNos = new HashMap<>();
+        boolean held = "HELD".equals(status);
+        for (var demand : plan.buckets()) {
+            var slot = new Slot(demand.resourceNo(), demand.startAt());
+            var fact = facts.get(slot.resource());
+            var existing = tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), slot.resource(),
+                    utc(slot.start()));
+            String bucketNo;
+            if (existing.isEmpty()) {
+                var bucket = new RsvResourceBucket();
+                bucket.setTenantNo(scope.tenantNo());
+                bucket.setEntityNo(scope.entityNo());
+                bucket.setStoreNo(fact.storeNo());
+                bucket.setResourceNo(slot.resource());
+                bucket.setBucketNo(BizKey.next("RBB"));
+                bucket.setStartAt(utc(slot.start()));
+                bucket.setEndAt(utc(demand.endAt()));
+                bucket.setCapacity(fact.capacity());
+                one(tables.buckets().insertBucket(bucket));
+                bucketNo = bucket.getBucketNo();
+            } else {
+                bucketNo = one(existing).getBucketNo();
+            }
+            bucketNos.put(slot, bucketNo);
+            one(held ? tables.buckets().addHeld(scope.tenantNo(), scope.entityNo(), slot.resource(), bucketNo,
+                    demand.quantity()) : tables.buckets().addConfirmed(scope.tenantNo(), scope.entityNo(),
+                    slot.resource(), bucketNo, demand.quantity()));
+        }
+        for (var unit : plan.units()) {
+            var row = new RsvBookingUnit();
+            row.setTenantNo(scope.tenantNo());
+            row.setEntityNo(scope.entityNo());
+            row.setStoreNo(scope.storeNo());
+            row.setResourceNo(unit.resourceNo());
+            row.setBucketNo(bucketNos.get(new Slot(unit.resourceNo(), unit.startAt())));
+            row.setHoldNo(holdNo);
+            row.setUnitNo(BizKey.next("RBU"));
+            row.setStartAt(utc(unit.startAt()));
+            row.setEndAt(utc(unit.endAt()));
+            row.setQty(unit.quantity());
+            row.setStatus(status);
+            row.setSourceLineRef(unit.sourceLineRef());
+            one(tables.units().insertUnit(row));
+        }
+    }
+
+    /** 桶按（资源、桶号）排序逐个扣，单元置 RELEASED，占用退出当前。 */
+    private void releaseHold(Scope scope, Source source, RsvBooking hold, List<RsvBookingUnit> units,
+            String nextStatus, String reason, String successor, Instant now) {
+        var buckets = new TreeMap<BucketKey, Long>(Comparator.comparing(BucketKey::resource)
+                .thenComparing(BucketKey::number));
+        for (var unit : units) {
+            buckets.merge(new BucketKey(unit.getResourceNo(), unit.getBucketNo()), (long) unit.getQty(),
+                    Math::addExact);
+        }
+        boolean held = "HELD".equals(hold.getStatus());
+        for (var bucket : buckets.entrySet()) {
+            one(tables.buckets().release(scope.tenantNo(), scope.entityNo(), bucket.getKey().resource(),
+                    bucket.getKey().number(), bucket.getValue(), held, hold.getStatus()));
+        }
+        var at = utc(now);
+        if (tables.units().release(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
+                hold.getStatus(), at) != units.size()) {
+            throw unavailable();
+        }
+        one(tables.bookings().terminate(scope.tenantNo(), scope.entityNo(), scope.storeNo(), source.type(),
+                source.no(), hold.getHoldNo(), hold.getStatus(), hold.getVersion(), nextStatus, reason, at,
+                successor));
+    }
+
+    /** 占用的全部单元都必须是 {@code status}、未释放、未消耗。 */
+    private List<RsvBookingUnit> liveUnits(Scope scope, String holdNo, String status) {
+        var rows = tables.units().selectByHold(scope.tenantNo(), scope.entityNo(), scope.storeNo(), holdNo);
+        if (rows.isEmpty() || rows.size() > CapacityProjection.MAX_ROWS) {
+            throw unavailable();
+        }
+        for (var row : rows) {
+            if (!status.equals(row.getStatus()) || row.getReleasedAt() != null || row.getConsumedAt() != null
+                    || row.getQty() == null || row.getQty() <= 0 || row.getResourceNo() == null
+                    || row.getBucketNo() == null) {
+                throw unavailable();
+            }
+        }
+        return rows;
+    }
+
+    /** 冻结计划必须与占用时写下的单元逐条相同。 */
+    private void verifyUnits(Scope scope, String holdNo, Plan plan, String unitStatus) {
+        var original = tables.units().selectByHold(scope.tenantNo(), scope.entityNo(), scope.storeNo(), holdNo)
+                .stream().filter(row -> unitStatus.equals(row.getStatus()) && row.getReleasedAt() == null
+                        && row.getConsumedAt() == null)
+                .map(row -> new Unit(row.getResourceNo(), row.getSourceLineRef(), instant(row.getStartAt()),
+                        instant(row.getEndAt()), row.getQty()))
+                .toList();
+        if (original.size() != plan.units().size() || !new HashSet<>(original).equals(new HashSet<>(plan.units()))) {
+            throw unavailable();
+        }
+    }
+
+    private List<ActualSegment> currentSegments(Scope scope, FrozenPlan frozen, String holdNo) {
+        var rows = CapacityProjection.bounded(tables.segments().lockByOccupation(scope.tenantNo(), scope.entityNo(),
+                holdNo)).stream().map(s -> new ActualSegment(s.getSegmentNo(), s.getLogicalDemandNo(),
+                s.getPreviousSegmentNo(), s.getResourceNo(), s.getSourceGroupRef(), s.getQty(),
+                s.getActualStartAt(), s.getActualEndAt())).toList();
+        var groups = new HashMap<>(rows.stream().collect(Collectors.groupingBy(ActualSegment::demand)));
+        List<ActualSegment> current = new ArrayList<>();
+        for (var demand : frozen.demands()) {
+            String firstNo = segmentNo(holdNo, demand);
+            var history = groups.remove(firstNo);
+            if (history == null) {
+                throw unavailable();
+            }
+            current.add(followSegments(firstNo, demand, history));
+        }
+        if (!groups.isEmpty()) {
+            throw unavailable();
+        }
+        return current;
+    }
+
+    private static ActualSegment followSegments(String firstNo, Demand demand, List<ActualSegment> history) {
+        Map<String, ActualSegment> byPrevious = new HashMap<>();
+        for (var segment : history) {
+            if (segment.qty() == null || segment.qty() != demand.quantity()
+                    || !demand.sourceLineRef().equals(segment.group())
+                    || segment.start() == null || segment.end() != null && segment.end().isBefore(segment.start())
+                    || byPrevious.putIfAbsent(segment.previous(), segment) != null) {
+                throw unavailable();
+            }
+        }
+        var active = byPrevious.remove(null);
+        if (active == null || !firstNo.equals(active.number()) || !demand.resourceNo().equals(active.resource())) {
+            throw unavailable();
+        }
+        while (active.end() != null) {
+            var successor = byPrevious.remove(active.number());
+            if (successor == null || !active.end().equals(successor.start())) {
+                throw unavailable();
+            }
+            active = successor;
+        }
+        if (!byPrevious.isEmpty()) {
+            throw unavailable();
+        }
+        return active;
+    }
+
+    private static String segmentNo(String hold, Demand demand) {
+        return "RS" + IdempotencyScope.requestHash(hold, demand.resourceNo(), demand.sourceLineRef()).substring(0, 30);
+    }
+
+    private boolean isOpen(Scope scope, String resource, Instant start) {
+        return tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), resource, utc(start)).stream()
+                .map(RsvResourceBucket::getStatus).toList().equals(List.of("OPEN"));
+    }
+
+    // ---------------------------------------------------------------- 读表
+
+    private List<Capacity> capacityUnderLocks(Scope scope, List<Fact> resources, Instant from, Instant to,
+            String creditedHold) {
+        requireWriteTransaction();
+        return load(scope, resources, from, to, creditedHold);
+    }
+
+    private List<Capacity> load(Scope scope, List<Fact> resources, Instant from, Instant to, String creditedHold) {
+        if (resources.isEmpty()) {
+            return List.of();
+        }
+        var window = CapacityProjection.window(from, to, resources.size());
+        var numbers = resources.stream().map(Fact::resourceNo).toList();
+        return CapacityProjection.project(resources, window,
+                tables.buckets().selectWindow(scope.tenantNo(), scope.entityNo(), numbers, window.start(),
+                        window.end()),
+                tables.units().selectUsage(scope.tenantNo(), scope.entityNo(), numbers, window.start(), window.end()),
+                tables.segments().selectUsage(scope.tenantNo(), scope.entityNo(), numbers, window.start(),
+                        window.end()),
+                creditedHold);
+    }
+
+    private List<Fact> loadFacts(Scope scope, Set<String> resourceNos, Instant at) {
+        var local = utc(at);
+        var rows = platform.effectiveFacts(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                tables.resources().selectActiveByNos(scope.tenantNo(), scope.entityNo(), resourceNos), local);
+        if (rows.size() > 200) {
+            throw new IllegalStateException("too many effective resource facts");
+        }
+        var numbers = rows.stream().map(row -> row.resourceNo()).distinct().toList();
+        Map<String, Long> actual = Map.of();
+        if (!numbers.isEmpty()) {
+            var start = CapacityProjection.floor(local);
+            actual = CapacityProjection.actualUsed(tables.segments().selectUsage(scope.tenantNo(), scope.entityNo(),
+                    numbers, start, start.plusMinutes(5)), local);
+        }
+        var identities = new HashSet<String>();
+        List<Fact> result = new ArrayList<>();
+        for (var row : rows) {
+            if (!identities.add(row.resourceNo())) {
+                throw new IllegalStateException("ambiguous effective resource employment");
+            }
+            result.add(new Fact(row.resourceNo(), Type.valueOf(row.resourceType()), row.storeNo(), row.personnelNo(),
+                    row.name(), row.capacity(), row.openOccupied(), actual.getOrDefault(row.resourceNo(), 0L)));
+        }
+        return List.copyOf(result);
+    }
+
+    private List<Window> loadWindows(Scope scope, Collection<String> resourceNos, Instant from, Instant to) {
+        var start = utc(from);
+        var until = utc(to);
+        var rows = platform.windowRules(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
+                tables.rules().selectWindowRuleRows(scope.tenantNo(), scope.entityNo(), resourceNos,
+                        start.toLocalDate().minusDays(2), until.toLocalDate().plusDays(2)), start, until);
+        if (rows.size() > 2000) {
+            throw new IllegalStateException("too many schedule employment rows");
+        }
+        return ScheduleWindowAssembler.expand(rows, from, to);
+    }
+
+    // ---------------------------------------------------------------- 杂项
+
+    private Outcome write(Scope scope, Source source, Supplier<Outcome> work) {
+        requireScope(scope);
+        if (source == null) {
+            throw new IllegalArgumentException("source required");
+        }
+        text(source.type(), 32);
+        text(source.no(), 32);
+        requireWriteTransaction();
+        try {
+            return work.get();
+        } catch (Rejected rejected) {
+            return Outcome.rejected(rejected.code);
+        }
+    }
+
+    private <T> T read(Supplier<T> work) {
+        return snapshot.execute(status -> work.get());
+    }
+
+    private void requireWriteTransaction() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.hasResource(industry)) {
+            throw new IllegalStateException("beauty booking writes require the caller's industry transaction");
+        }
+    }
+
+    private Outcome success(Scope scope, String holdNo) {
+        return new Outcome(toHold(Optional.ofNullable(tables.bookings().selectHold(scope.tenantNo(),
+                scope.entityNo(), scope.storeNo(), holdNo)).orElseThrow(BeautyBookingService::unavailable)), null);
+    }
+
+    private static Hold toHold(RsvBooking row) {
+        return new Hold(row.getHoldNo(), row.getSourceType(), row.getSourceNo(), row.getStatus(), row.getVersion(),
+                current(row), instant(row.getExpiresAt()), instant(row.getExecutionStartedAt()),
+                instant(row.getEndedAt()));
+    }
+
+    private static Fact lockedFact(RsvResource row) {
+        return new Fact(row.getResourceNo(), Type.valueOf(row.getResourceType()), row.getStoreNo(),
+                row.getPersonnelNo(), row.getName(), row.getCapacity(), false, 0);
+    }
+
+    private static boolean current(RsvBooking row) {
+        return Integer.valueOf(1).equals(row.getIsCurrent());
+    }
+
+    private static void requireVersion(RsvBooking row, Target target) {
+        if (row.getVersion() == null || row.getVersion() != target.holdVersion()) {
+            throw unavailable();
+        }
+    }
+
+    private static Set<String> resourcesOf(FrozenPlan frozen) {
+        return frozen.demands().stream().map(Demand::resourceNo).collect(Collectors.toSet());
+    }
+
+    private static Set<String> resourcesOfUnits(List<RsvBookingUnit> units) {
+        return units.stream().map(RsvBookingUnit::getResourceNo).collect(Collectors.toSet());
+    }
+
+    private static Map<Slot, Capacity> slots(List<Capacity> capacities) {
+        return capacities.stream().collect(Collectors.toMap(slot -> new Slot(slot.resourceNo(), slot.from()),
+                slot -> slot));
+    }
+
+    private static void requireScope(Scope scope) {
+        if (scope == null) {
+            throw new IllegalArgumentException("scope required");
+        }
+        text(scope.tenantNo(), 32);
+        text(scope.entityNo(), 32);
+        text(scope.storeNo(), 32);
+    }
+
+    private static void requireTarget(Target target) {
+        if (target == null || target.holdVersion() < 1) {
+            throw new IllegalArgumentException("target hold and version required");
+        }
+        text(target.holdNo(), 32);
+    }
+
+    private static void requireResources(Set<String> resourceNos, int max) {
+        if (resourceNos == null || resourceNos.isEmpty() || resourceNos.size() > max
+                || resourceNos.stream().anyMatch(no -> no == null || no.isBlank())) {
+            throw new IllegalArgumentException("1.." + max + " resource IDs required");
+        }
+    }
+
+    private static void requireWindow(Instant from, Instant to) {
+        if (from == null || to == null || !to.isAfter(from)
+                || Duration.between(from, to).compareTo(Duration.ofDays(31)) > 0
+                || from.isBefore(Instant.parse("1000-01-03T00:00:00Z"))
+                || to.isAfter(Instant.parse("9999-12-29T00:00:00Z"))) {
+            throw new IllegalArgumentException("positive window up to 31 days required");
+        }
+    }
+
+    private static void text(String value, int max) {
+        if (value == null || value.isBlank() || value.length() > max || !value.equals(value.strip())) {
+            throw new IllegalArgumentException("bounded reference required");
+        }
+    }
+
+    private static <T> T one(List<T> rows) {
+        if (rows.size() != 1) {
+            throw unavailable();
+        }
+        return rows.getFirst();
+    }
+
+    private static void one(int changed) {
+        if (changed != 1) {
+            throw unavailable();
+        }
+    }
+
+    private static LocalDateTime utc(Instant at) {
+        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
+    }
+
+    private static Instant instant(LocalDateTime at) {
+        return at == null ? null : at.toInstant(ZoneOffset.UTC);
+    }
+
+    private static BizException unavailable() {
+        return BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
+
+    private record Slot(String resource, Instant start) {}
+
+    private record Group(String resource, String reference) {}
+
+    private record BucketKey(String resource, String number) {}
+
+    private record ActualSegment(String number, String demand, String previous, String resource, String group,
+            Integer qty, LocalDateTime start, LocalDateTime end) {}
+
+    /** 业务拒绝：在第一笔写之前抛出，{@link #write} 转成 {@link Outcome#rejected}。 */
+    private static final class Rejected extends RuntimeException {
+        private final String code;
+
+        private Rejected(String code) {
+            super(code, null, false, false);
+            this.code = code;
+        }
+    }
+}

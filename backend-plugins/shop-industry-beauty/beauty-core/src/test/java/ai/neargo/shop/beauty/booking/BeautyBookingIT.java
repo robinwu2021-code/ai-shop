@@ -1,0 +1,458 @@
+package ai.neargo.shop.beauty.booking;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import ai.neargo.shop.beauty.booking.BeautyBooking.Outcome;
+import ai.neargo.shop.beauty.booking.BeautyBooking.Scope;
+import ai.neargo.shop.beauty.booking.BeautyBooking.Source;
+import ai.neargo.shop.beauty.booking.BeautyBooking.Target;
+import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
+import ai.neargo.shop.beauty.booking.policy.RsvPlatformJoin;
+import ai.neargo.shop.beauty.booking.service.BeautyBookingService;
+import ai.neargo.shop.beauty.scenario.BeautyIndustryDatabaseIT;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
+import ai.neargo.shop.spi.resource.ResourcePlanContract;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.mysql.cj.jdbc.MysqlDataSource;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 美业资源预约引擎在新建行业库（db/n_industry V1、V2）上的端到端行为：占用→确认→开始→结束、并发不超卖、
+ * 一来源一条当前占用、改约、拒绝码、过期、跨店 STAFF、清洁段占容量。
+ * 需要本机 MySQL（{@code -Dbeauty.test.admin-url=jdbc:mysql://127.0.0.1:3306/mysql?...}）。
+ */
+class BeautyBookingIT {
+    private static final Instant NOW = Instant.parse("2026-12-07T00:00:00Z");
+    private static final Instant DAY = Instant.parse("2026-12-08T00:00:00Z");
+    private static final Scope S = new Scope("MAIN", "E", "S");
+    private static final Scope T = new Scope("MAIN", "E", "T");
+
+    private MysqlDataSource admin;
+    private String database;
+    private JdbcTemplate sql;
+    private TransactionTemplate tx;
+    private BeautyBooking booking;
+    private final MutableClock clock = new MutableClock(NOW);
+
+    @BeforeEach
+    void industryDatabase() throws Exception {
+        String url = System.getProperty("beauty.test.admin-url");
+        assertNotNull(url, "Set -Dbeauty.test.admin-url to a disposable local MySQL");
+        assertTrue(url.startsWith("jdbc:mysql://127.0.0.1:"));
+        admin = new MysqlDataSource();
+        admin.setUrl(url);
+        admin.setUser("root");
+        admin.setPassword(System.getenv().getOrDefault("BEAUTY_NATIVE_MYSQL_PASSWORD", ""));
+        database = "industry_" + UUID.randomUUID().toString().replace("-", "");
+        new JdbcTemplate(admin).execute("CREATE DATABASE `" + database
+                + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+        var source = new MysqlDataSource();
+        source.setUrl(url.replace("/mysql?", "/" + database + "?"));
+        source.setUser("root");
+        source.setPassword(admin.getPassword());
+        sql = new JdbcTemplate(source);
+        for (String script : List.of("db/n_industry/V1__industry_design.sql", "db/n_industry/V2__beauty_supplement.sql"))
+            for (String statement : BeautyIndustryDatabaseIT.statements(script)) sql.execute(statement);
+        seed();
+
+        var configuration = new MybatisConfiguration();
+        configuration.setMapUnderscoreToCamelCase(true);
+        for (Class<?> mapper : BookingMappers.class.getDeclaredClasses()) configuration.addMapper(mapper);
+        var factory = new MybatisSqlSessionFactoryBean();
+        factory.setDataSource(source);
+        factory.setConfiguration(configuration);
+        var template = new SqlSessionTemplate(factory.getObject());
+        var manager = new DataSourceTransactionManager(source);
+        tx = new TransactionTemplate(manager);
+        booking = new BeautyBookingService(new BeautyBookingService.BookingTables(
+                template.getMapper(BookingMappers.ResourceMapper.class),
+                template.getMapper(BookingMappers.ScheduleRuleMapper.class),
+                template.getMapper(BookingMappers.PersonnelSkillMapper.class),
+                template.getMapper(BookingMappers.BucketMapper.class),
+                template.getMapper(BookingMappers.BookingMapper.class),
+                template.getMapper(BookingMappers.UnitMapper.class),
+                template.getMapper(BookingMappers.SegmentMapper.class)),
+                new RsvPlatformJoin(new FakePlatform()), source, manager, new JsonMapper(), clock);
+    }
+
+    @AfterEach
+    void drop() {
+        new JdbcTemplate(admin).execute("DROP DATABASE IF EXISTS `" + database + "`");
+    }
+
+    /** ROOM1、ROOM2 归 S 店全天可约；STAFF1（P1）上午在 S、下午在 T，有 G1 的技能。 */
+    private void seed() {
+        resource("ROOM1", "S", "ROOM", null, 1);
+        resource("ROOM2", "S", "ROOM", null, 1);
+        resource("STAFF1", null, "STAFF", "P1", 1);
+        rule("W1", "ROOM1", "S", 0, 0, 1);
+        rule("W2", "ROOM2", "S", 0, 0, 1);
+        rule("W3", "STAFF1", "S", 0, 720, 0);
+        rule("W4", "STAFF1", "T", 720, 0, 1);
+        sql.update("INSERT INTO rsv_personnel_skill (tenant_no,entity_no,skill_no,personnel_no,goods_no,valid_from,status)"
+                + " VALUES ('MAIN','E','SK1','P1','G1','2026-01-01 00:00:00','VERIFIED')");
+    }
+
+    @Test
+    void reserveConfirmStartEnd() {
+        var held = write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
+        assertThat(held.rejection()).isNull();
+        assertThat(held.hold().status()).isEqualTo("HELD");
+        assertThat(held.hold().version()).isEqualTo(1);
+        assertThat(held.hold().expiresAt()).isEqualTo(NOW.plusSeconds(900));
+        assertThat(used(S, "ROOM1", 600)).isEqualTo(1);
+
+        var confirmed = write(() -> booking.confirm(S, src("A1"), new Target("H1", 1), room("ROOM1", 600, 660)));
+        assertThat(confirmed.hold().status()).isEqualTo("CONFIRMED");
+        assertThat(confirmed.hold().version()).isEqualTo(2);
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isEqualTo(1);
+        assertThat(counter("ROOM1", 600, "held_qty")).isZero();
+
+        clock.set(at(610));
+        var started = write(() -> booking.start(S, src("A1"), new Target("H1", 2), room("ROOM1", 600, 660)));
+        assertThat(started.hold().status()).isEqualTo("IN_USE");
+        assertThat(started.hold().startedAt()).isEqualTo(at(610));
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
+        assertThat(sql.queryForList("SELECT DISTINCT status FROM rsv_booking_unit WHERE hold_no='H1'", String.class))
+                .containsExactly("CONSUMED");
+        // 确认量消耗后由开着的实际段计入容量
+        assertThat(used(S, "ROOM1", 640)).isEqualTo(1);
+
+        clock.set(at(650));
+        var ended = write(() -> booking.end(S, src("A1"), new Target("H1", 3), room("ROOM1", 600, 660)));
+        assertThat(ended.hold().status()).isEqualTo("FINISHED");
+        assertThat(ended.hold().current()).isFalse();
+        assertThat(ended.hold().endedAt()).isEqualTo(at(650));
+        assertThat(used(S, "ROOM1", 650)).isZero();
+        assertThat(booking.hold(S, "H1")).get().extracting(BeautyBooking.Hold::version).isEqualTo(4L);
+    }
+
+    @Test
+    void concurrentReservationsOnOneSlotAdmitOnlyOne() throws Exception {
+        var start = new CountDownLatch(1);
+        List<CompletableFuture<Outcome>> racers = new ArrayList<>();
+        for (String no : List.of("A1", "A2")) {
+            racers.add(CompletableFuture.supplyAsync(() -> {
+                await(start);
+                return write(() -> booking.reserve(S, src(no), "H" + no, room("ROOM1", 600, 660)));
+            }));
+        }
+        start.countDown();
+        var outcomes = racers.stream().map(CompletableFuture::join).toList();
+        assertThat(outcomes).filteredOn(Outcome::succeeded).hasSize(1);
+        assertThat(outcomes).filteredOn(o -> !o.succeeded()).extracting(Outcome::rejection)
+                .containsExactly("CAPACITY_UNAVAILABLE");
+        assertThat(counter("ROOM1", 600, "held_qty")).isEqualTo(1);
+    }
+
+    /** 调用方在加锁前读过 rsv_*（可重复读的旧快照）：桶计数的条件更新兜底，宁可失败也不超卖。 */
+    @Test
+    void staleSnapshotBeforeTheLockCannotOverbook() throws Exception {
+        // 先让桶存在（占用后释放），后面两方都走「已有桶」的条件更新
+        write(() -> booking.reserve(S, src("A0"), "H0", room("ROOM1", 600, 660)));
+        write(() -> booking.release(S, src("A0"), new Target("H0", 1), "CANCELLED"));
+        var firstHolds = new CountDownLatch(1);
+        var secondRead = new CountDownLatch(1);
+        var first = CompletableFuture.supplyAsync(() -> write(() -> {
+            var outcome = booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660));
+            firstHolds.countDown();
+            await(secondRead);
+            sleep(300); // 让第二方先卡在资源根锁上
+            return outcome;
+        }));
+        var second = CompletableFuture.<Object>supplyAsync(() -> {
+            await(firstHolds);
+            try {
+                return write(() -> {
+                    sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_unit", Integer.class); // 建立快照
+                    secondRead.countDown();
+                    return booking.reserve(S, src("A2"), "H2", room("ROOM1", 600, 660));
+                });
+            } catch (RuntimeException failure) {
+                return failure;
+            }
+        });
+        assertThat(first.get(30, TimeUnit.SECONDS).succeeded()).isTrue();
+        var result = second.get(30, TimeUnit.SECONDS);
+        assertThat(result).isNotInstanceOf(Outcome.class).isInstanceOf(BizException.class);
+        assertThat(counter("ROOM1", 600, "held_qty")).isEqualTo(1);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking WHERE hold_no='H2'", Integer.class)).isZero();
+    }
+
+    @Test
+    void oneSourceHasOneCurrentHold() {
+        assertThat(write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660))).succeeded()).isTrue();
+        var second = write(() -> booking.reserve(S, src("A1"), "H2", room("ROOM1", 720, 780)));
+        assertThat(second.rejection()).isEqualTo("CURRENT_HOLD_EXISTS");
+        assertThat(booking.hold(S, "H2")).isEmpty();
+        assertThat(booking.hold(S, "H1")).get().extracting(BeautyBooking.Hold::current).isEqualTo(true);
+        assertThat(counter("ROOM1", 720, "held_qty")).isNull();
+    }
+
+    @Test
+    void replaceReleasesTheOldHoldAsRescheduledAndReusesItsOwnCapacity() {
+        write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
+        write(() -> booking.confirm(S, src("A1"), new Target("H1", 1), room("ROOM1", 600, 660)));
+        // 与旧时段重叠：只有把旧占用记回才放得下
+        var replaced = write(() -> booking.replace(S, src("A1"), new Target("H1", 2), "H2", room("ROOM1", 630, 690)));
+        assertThat(replaced.rejection()).isNull();
+        assertThat(replaced.hold().status()).isEqualTo("CONFIRMED");
+        assertThat(replaced.hold().expiresAt()).isNull();
+        var old = sql.queryForMap("SELECT status,is_current,termination_reason,replaced_by_hold_no,version"
+                + " FROM rsv_booking WHERE hold_no='H1'");
+        assertThat(old).containsEntry("status", "RELEASED").containsEntry("termination_reason", "RESCHEDULED")
+                .containsEntry("replaced_by_hold_no", "H2");
+        assertThat(((Number) old.get("is_current")).intValue()).isZero();
+        assertThat(sql.queryForObject("SELECT replaces_hold_no FROM rsv_booking WHERE hold_no='H2'", String.class))
+                .isEqualTo("H1");
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
+        assertThat(counter("ROOM1", 630, "confirmed_qty")).isEqualTo(1);
+        assertThat(counter("ROOM1", 685, "confirmed_qty")).isEqualTo(1);
+
+        // 被拒时一行不写：旧占用仍是当前
+        write(() -> booking.reserve(S, src("B1"), "HB", room("ROOM1", 720, 780)));
+        var rejected = write(() -> booking.replace(S, src("A1"), new Target("H2", 1), "H3", room("ROOM1", 720, 780)));
+        assertThat(rejected.rejection()).isEqualTo("CAPACITY_UNAVAILABLE");
+        assertThat(booking.hold(S, "H2")).get().extracting(BeautyBooking.Hold::status).isEqualTo("CONFIRMED");
+        assertThat(booking.hold(S, "H3")).isEmpty();
+        assertThat(counter("ROOM1", 630, "confirmed_qty")).isEqualTo(1);
+    }
+
+    @Test
+    void rejectionCodes() {
+        write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
+        assertThat(write(() -> booking.reserve(S, src("A2"), "H2", room("ROOM1", 630, 690))).rejection())
+                .isEqualTo("CAPACITY_UNAVAILABLE");
+        var past = ResourcePlanContract.encode(List.of(demand("ROOM1", NOW.minusSeconds(300), NOW.plusSeconds(300))),
+                List.of());
+        assertThat(write(() -> booking.reserve(S, src("A3"), "H3", past)).rejection()).isEqualTo("PLAN_START_IN_PAST");
+        sql.update("UPDATE rsv_resource SET status='DISABLED' WHERE resource_no='ROOM2'");
+        assertThat(write(() -> booking.reserve(S, src("A4"), "H4", room("ROOM2", 600, 660))).rejection())
+                .isEqualTo("RESOURCE_UNAVAILABLE");
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking", Integer.class)).isEqualTo(1);
+        // 目标版本不符是数据矛盾，不是业务拒绝
+        var stale = assertThrows(BizException.class,
+                () -> write(() -> booking.confirm(S, src("A1"), new Target("H1", 7), room("ROOM1", 600, 660))));
+        assertEquals(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE, stale.errorCode());
+        // 没有行业事务不许写
+        assertThrows(IllegalStateException.class, () -> booking.reserve(S, src("A5"), "H5", room("ROOM1", 900, 960)));
+    }
+
+    @Test
+    void expireReleasesOnlyLapsedHeldHolds() {
+        write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
+        assertThat(write(() -> booking.expire(S, src("A1"), new Target("H1", 1))).rejection())
+                .isEqualTo("HOLD_NOT_EXPIRED");
+        write(() -> booking.reserve(S, src("A2"), "H2", room("ROOM2", 600, 660)));
+        write(() -> booking.confirm(S, src("A2"), new Target("H2", 1), room("ROOM2", 600, 660)));
+
+        clock.set(NOW.plusSeconds(900));
+        assertThat(write(() -> booking.confirm(S, src("A1"), new Target("H1", 1), room("ROOM1", 600, 660)))
+                .rejection()).isEqualTo("HOLD_NOT_LIVE");
+        assertThat(write(() -> booking.expire(S, src("A2"), new Target("H2", 2))).rejection())
+                .isEqualTo("HOLD_NOT_EXPIRED");
+        var expired = write(() -> booking.expire(S, src("A1"), new Target("H1", 1)));
+        assertThat(expired.hold().status()).isEqualTo("EXPIRED");
+        assertThat(expired.hold().current()).isFalse();
+        assertThat(sql.queryForObject("SELECT termination_reason FROM rsv_booking WHERE hold_no='H1'", String.class))
+                .isEqualTo("EXPIRED");
+        assertThat(counter("ROOM1", 600, "held_qty")).isZero();
+        assertThat(used(S, "ROOM1", 600)).isZero();
+        assertThat(booking.hold(S, "H2")).get().extracting(BeautyBooking.Hold::status).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void releaseRecordsTheCallerReasonAndFreesCapacity() {
+        write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
+        write(() -> booking.confirm(S, src("A1"), new Target("H1", 1), room("ROOM1", 600, 660)));
+        var released = write(() -> booking.release(S, src("A1"), new Target("H1", 2), "NO_SHOW"));
+        assertThat(released.hold().status()).isEqualTo("RELEASED");
+        assertThat(sql.queryForObject("SELECT termination_reason FROM rsv_booking WHERE hold_no='H1'", String.class))
+                .isEqualTo("NO_SHOW");
+        assertThat(used(S, "ROOM1", 600)).isZero();
+        assertThat(write(() -> booking.reserve(S, src("A1"), "H2", room("ROOM1", 600, 660))).succeeded()).isTrue();
+    }
+
+    @Test
+    void staffIsSharedAcrossStoresAndBookableOnlyWhereScheduled() {
+        var morning = staff(120, 180, "G1");
+        assertThat(write(() -> booking.reserve(S, src("A1"), "H1", morning)).succeeded()).isTrue();
+        // 同一人员从 T 店看也被占（桶按资源、不按店）
+        assertThat(booking.capacity(T, Set.of("STAFF1"), at(120), at(125), null).getFirst().used()).isEqualTo(1);
+        // T 店上午没有班表
+        assertThat(write(() -> booking.reserve(T, src("A2"), "H2", morning)).rejection())
+                .isEqualTo("RESOURCE_UNAVAILABLE");
+        // 下午在 T 店可约
+        assertThat(write(() -> booking.reserve(T, src("A3"), "H3", staff(780, 840, "G1"))).succeeded()).isTrue();
+        // 没有技能
+        assertThat(write(() -> booking.reserve(S, src("A4"), "H4", staff(300, 360, "G2"))).rejection())
+                .isEqualTo("RESOURCE_UNAVAILABLE");
+        assertThat(booking.candidates(S, true, at(120), 10)).extracting(BeautyBooking.Fact::resourceNo)
+                .containsExactly("ROOM1", "ROOM2", "STAFF1");
+        assertThat(booking.candidates(T, true, at(120), 10)).extracting(BeautyBooking.Fact::resourceNo)
+                .containsExactly("STAFF1");
+        assertThat(booking.windows(T, Set.of("STAFF1"), DAY, DAY.plusSeconds(86400)))
+                .extracting(BeautyBooking.Window::startAt).containsExactly(at(720));
+    }
+
+    @Test
+    void openCleaningOccupiesCapacity() {
+        sql.update("INSERT INTO rsv_booking (tenant_no,entity_no,hold_no,store_no,source_type,source_no,is_current,"
+                + "status,version,ended_at) VALUES ('MAIN','E','HF','S','APPOINTMENT','OLD',0,'FINISHED',4,?)", local(600));
+        sql.update("INSERT INTO rsv_booking_segment (tenant_no,entity_no,segment_no,occupation_no,logical_demand_no,"
+                + "resource_no,source_group_ref,role_slot,qty,qualification_json,actual_start_at,expected_end_at,"
+                + "actual_end_at,cleaning_from) VALUES ('MAIN','E','SG1','HF','SG1','ROOM2','L','ROOM',1,'[]',?,?,?,?)",
+                local(540), local(600), local(600), local(600));
+        assertThat(write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM2", 600, 630))).rejection())
+                .isEqualTo("CAPACITY_UNAVAILABLE");
+        assertThat(booking.facts(S, Set.of("ROOM2"), at(605))).extracting(BeautyBooking.Fact::actualUsed)
+                .containsExactly(1L);
+        sql.update("UPDATE rsv_booking_segment SET cleaning_completed_at=? WHERE segment_no='SG1'", local(615));
+        assertThat(write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM2", 615, 645))).succeeded()).isTrue();
+    }
+
+    // ---------------------------------------------------------------- 夹具
+
+    private Outcome write(Supplier<Outcome> work) {
+        return tx.execute(status -> work.get());
+    }
+
+    private int used(Scope scope, String resource, int minute) {
+        return booking.capacity(scope, Set.of(resource), at(minute), at(minute + 5), null).getFirst().used();
+    }
+
+    private Integer counter(String resource, int minute, String column) {
+        var rows = sql.queryForList("SELECT " + column + " FROM rsv_resource_bucket WHERE resource_no=? AND start_at=?",
+                Integer.class, resource, local(minute));
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    private static Source src(String no) {
+        return new Source(BeautyBooking.SOURCE_APPOINTMENT, no);
+    }
+
+    private static Instant at(int minute) {
+        return DAY.plusSeconds(minute * 60L);
+    }
+
+    private static LocalDateTime local(int minute) {
+        return LocalDateTime.ofInstant(at(minute), ZoneOffset.UTC);
+    }
+
+    private static String room(String resource, int from, int to) {
+        return ResourcePlanContract.encode(List.of(demand(resource, at(from), at(to))), List.of());
+    }
+
+    private static String staff(int from, int to, String goods) {
+        return ResourcePlanContract.encode(List.of(demand("STAFF1", at(from), at(to))),
+                List.of(new ResourcePlanContract.Qualification("STAFF1", "L1", goods, null, true)));
+    }
+
+    private static ResourcePlanContract.Demand demand(String resource, Instant from, Instant to) {
+        return new ResourcePlanContract.Demand(resource, "L1", 1, List.of(new ResourcePlanContract.Interval(from, to)));
+    }
+
+    private void resource(String no, String store, String type, String personnel, int capacity) {
+        sql.update("INSERT INTO rsv_resource (tenant_no,entity_no,resource_no,store_no,resource_type,personnel_no,name,"
+                + "capacity,status) VALUES ('MAIN','E',?,?,?,?,?,?,'ACTIVE')", no, store, type, personnel, no, capacity);
+    }
+
+    private void rule(String no, String resource, String store, int start, int end, int offset) {
+        sql.update("INSERT INTO rsv_schedule_rule (tenant_no,entity_no,rule_no,rule_type,resource_no,store_no,timezone,"
+                + "weekday_mask,start_minute,end_minute,end_day_offset,valid_from,status) VALUES ('MAIN','E',?,'WEEKLY',"
+                + "?,?,'UTC',127,?,?,?,'2026-01-01','ACTIVE')", no, resource, store, start, end, offset);
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(30, TimeUnit.SECONDS));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    /** P1 在 S、T 两店各有一条有效任职；两店都在营业。 */
+    private static final class FakePlatform implements StaffEmploymentFactsPort {
+        @Override
+        public OwnerFacts owner(String tenantNo, String entityNo, Set<String> storeNos) {
+            var stores = new java.util.HashMap<String, StoreFact>();
+            for (String no : storeNos)
+                if (Set.of("S", "T").contains(no)) stores.put(no, new StoreFact(no, "ACTIVE", true));
+            return new OwnerFacts(true, stores);
+        }
+
+        @Override
+        public List<Employment> employments(EmploymentQuery query) {
+            var all = List.of(
+                    new Employment("P1", "ACTIVE", "AS", "S", "ACTIVE", true, Instant.parse("2026-01-01T00:00:00Z"), null),
+                    new Employment("P1", "ACTIVE", "AT", "T", "ACTIVE", true, Instant.parse("2026-01-01T00:00:00Z"), null));
+            return all.stream().filter(e -> query.personnelNos().contains(e.personnelNo())
+                    && query.storeNos().contains(e.storeNo())).toList();
+        }
+    }
+
+    private static final class MutableClock extends Clock {
+        private final AtomicReference<Instant> now;
+
+        MutableClock(Instant now) {
+            this.now = new AtomicReference<>(now);
+        }
+
+        void set(Instant value) {
+            now.set(value);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now.get();
+        }
+    }
+}

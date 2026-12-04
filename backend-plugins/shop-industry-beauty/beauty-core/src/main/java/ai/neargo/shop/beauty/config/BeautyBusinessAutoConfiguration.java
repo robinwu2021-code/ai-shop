@@ -11,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnBeautyEnabled
 @ConditionalOnBean(ObjectMapper.class)
 @Import({ai.neargo.shop.beauty.port.BeautyStoreRelinkFactsPortImpl.class, BeautyWriteGuardConfiguration.class, BeautyPolicyConfiguration.class,
-        BeautyDefinitionConfiguration.class, BeautyCatalogConfiguration.class, BeautyAppointmentConfiguration.class})
+        BeautyDefinitionConfiguration.class, BeautyCatalogConfiguration.class, BeautyAppointmentConfiguration.class,
+        BeautyBookingConfiguration.class})
 public class BeautyBusinessAutoConfiguration {
 }

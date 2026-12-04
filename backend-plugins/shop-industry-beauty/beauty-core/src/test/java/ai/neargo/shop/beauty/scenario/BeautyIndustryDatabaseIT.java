@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ai.neargo.shop.beauty.config.BeautyIndustrySchemaCheck;
 import ai.neargo.shop.beauty.config.BeautyIndustryTables;
-import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.common.config.IndustryTableMapper;
 
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -70,7 +70,9 @@ public class BeautyIndustryDatabaseIT {
     @Test
     void everyIndustryMapperIsRegisteredAndResolvesOnTheIndustryDatabase() {
         Map<String, Class<?>> mapped = new LinkedHashMap<>();
-        for (Class<?> type : BeautyMappers.class.getDeclaredClasses()) {
+        // 美业业务表与资源预约引擎的 rsv_*（booking.mapper.BookingMappers）
+        for (Class<?> type : BeautyIndustrySchemaCheck.MAPPER_HOLDERS.stream()
+                .flatMap(holder -> java.util.Arrays.stream(holder.getDeclaredClasses())).toList()) {
             if (!IndustryTableMapper.class.isAssignableFrom(type)) continue;
             Class<?> entity = entity(type);
             mapped.put(entity.getAnnotation(TableName.class).value(), entity);
