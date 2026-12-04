@@ -16,8 +16,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * 一个事务只写、只锁一个库（TDD-美业域迁移新库 B-5d，AC2 的事务版）：交易事务 {@code db.tx(...)} 里不能写或锁行业库的表，
- * 行业事务 {@code db.industryTx(...)} 里不能写或锁行业库以外的表；跨库只能读。分库后跨库的写不在这个事务里、锁也锁不住。
+ * 一个事务只写、只锁一个库（TDD-美业域迁移新库 B-5d，AC2 的事务版）：美业的 {@code db.tx(...)}、{@code db.industryTx(...)}
+ * 都是行业事务（预约收口行业库 B3 起），里面不能写或锁行业库以外的表；跨库只能读。分库后跨库的写不在这个事务里、锁也锁不住。
  *
  * <p>{@link #PENDING} 是还在等方案的已知例外（只许减少）；操作日志退役后已清空（TDD §2.6 第 12 项）。
  */
@@ -44,7 +44,8 @@ class TransactionHandleBoundaryTest {
                 Map<String, Boolean> own = fields(source, industry);
                 var tx = Pattern.compile("db\\.(tx|industryTx)\\(").matcher(source);
                 while (tx.find()) {
-                    boolean industryTx = tx.group(1).equals("industryTx");
+                    // B3 起 db.tx 与 db.industryTx 是同一个行业事务（TDD-美业预约收口行业库 §2.2）：都只许写、锁行业库
+                    boolean industryTx = true;
                     String body = block(source, tx.end() - 1);
                     var calls = Pattern.compile("\\b((?:db\\.)?\\w+)\\.(\\w+)\\(").matcher(body);
                     while (calls.find()) {

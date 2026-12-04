@@ -8,14 +8,19 @@ import static org.mockito.Mockito.mockStatic;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.config.BeautyDefinitionConfiguration;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
+import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.CheckInProof;
 import ai.neargo.shop.beauty.dto.CheckInReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
+import ai.neargo.shop.beauty.dto.MyAppointmentVO;
 import ai.neargo.shop.beauty.dto.MyCheckInReq;
+import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.PublishServiceDefinitionVersionReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.ReceptionIdentityProof;
+import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
+import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.ServiceDefinitionService;
@@ -26,33 +31,36 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
-import ai.neargo.shop.spi.resource.ResourceBookingPort;
-import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Real private MySQL/source/fence/services. External catalog/personnel/resource owner are explicit controlled
- * fixtures.
+/**
+ * 接待（签到、到店后改、接待异常）在行业库：真 MySQL、真资源预约引擎（{@code rsv_*} 与 {@code bty_appointment*} 同库）。
+ * 商品目录、人员资格、身份与权限是受控夹具。「被占用」一律用另一张真实预约制造。
  */
 class ReceptionBusinessIT extends ReceptionFixture {
     @Test void checkInKeepsScheduleHoldAndNoTasks() {
         business().run(c -> {
-            owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
             var appointments = c.getBean(AppointmentService.class);
             var p = appointments.previewMyAppointment("USR1", preview(1));
             var root = appointments.createMyAppointment("USR1", new CreateMyAppointmentReq(p.previewNo(),
                     List.of(), null), "CREATE");
-            String hold = owner.hold.holdNo();
+            String hold = sql.queryForObject("SELECT hold_no FROM bty_appointment", String.class);
             login(LoginUser.merchant("A", "operator"));
             var req = new CheckInReq(root.appointmentNo(),
                     new ReceptionIdentityProof("cr1_" + "c".repeat(43), null, null), root.revision());
@@ -61,8 +69,11 @@ class ReceptionBusinessIT extends ReceptionFixture {
             assertThat(arrived.status()).isEqualTo("ARRIVED");
             assertThat(arrived.timing()).isEqualTo("EARLY");
             assertThat(arrived.plannedStartAt()).isEqualTo(p.startAt());
-            assertThat(owner.hold.holdNo()).isEqualTo(hold);
-            assertThat(owner.accepts).hasSize(2);
+            // 签到不动占用：预约单与引擎里还是那一条已确认的当前占用，也没有新的变更
+            assertThat(sql.queryForObject("SELECT hold_no FROM bty_appointment", String.class)).isEqualTo(hold);
+            assertThat(sql.queryForMap("SELECT hold_no, status, is_current FROM rsv_booking"))
+                    .containsEntry("hold_no", hold).containsEntry("status", "CONFIRMED");
+            assertThat(changes()).isOne();
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_work_order", Integer.class)).isZero();
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_service_task", Integer.class)).isZero();
             assertThat(reception.checkIn("E", "S", "A", req, "ARRIVE")).isEqualTo(arrived);
@@ -76,7 +87,6 @@ class ReceptionBusinessIT extends ReceptionFixture {
 
     @Test void anonymousAppointmentNamesTheMissingIdentityInsteadOfBadRequest() {
         business().run(c -> {
-            owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
             var appointments = c.getBean(AppointmentService.class);
             var p = appointments.previewMyAppointment("USR1", preview(1));
             var root = appointments.createMyAppointment("USR1", new CreateMyAppointmentReq(p.previewNo(),
@@ -89,7 +99,7 @@ class ReceptionBusinessIT extends ReceptionFixture {
                     .isInstanceOfSatisfying(BizException.class,
                             e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
             // 代客预约时既没选会员也没登记临客：只有 BTG 占位
-            sql.update("UPDATE ord_appointment SET customer_ref=NULL, guest_ref='BTG0000000000000001'"
+            sql.update("UPDATE bty_appointment SET customer_ref=NULL, guest_ref='BTG0000000000000001'"
                     + " WHERE appointment_no=?", root.appointmentNo());
             for (var proof : java.util.Arrays.asList(null,
                     new ReceptionIdentityProof(null, "BTG0000000000000001", "t".repeat(43)))) {
@@ -98,14 +108,13 @@ class ReceptionBusinessIT extends ReceptionFixture {
                         .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode())
                                 .isEqualTo(ErrorCode.BEAUTY_IDENTITY_REQUIRED));
             }
-            assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class))
+            assertThat(sql.queryForObject("SELECT status FROM bty_appointment", String.class))
                     .isEqualTo("CONFIRMED");
         });
     }
 
     @Test void consumerNeedsOwnIdentityAndLiveStoreChallenge() {
         business().run(c -> {
-            owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
             var appointments = c.getBean(AppointmentService.class);
             var p = appointments.previewMyAppointment("USR1", preview(1));
             var root = appointments.createMyAppointment("USR1", new CreateMyAppointmentReq(p.previewNo(),
@@ -126,7 +135,6 @@ class ReceptionBusinessIT extends ReceptionFixture {
     }
     @Test void exceptionReplayIsAtomicWithAction() {
         business().run(c -> {
-            owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
             var appointments = c.getBean(AppointmentService.class);
             var p = appointments.previewMyAppointment("USR1", preview(1));
             var root = appointments.createMyAppointment("USR1", new CreateMyAppointmentReq(p.previewNo(),
@@ -143,13 +151,14 @@ class ReceptionBusinessIT extends ReceptionFixture {
             assertThat(result.requestNo()).isEqualTo(result.operationNo());
             assertThat(sql.queryForObject("SELECT frozen_payload FROM bty_reception_operation WHERE action="
                     + "'RECEPTION_EXCEPTION'", String.class)).contains("private-reason", "REQUEST_RESCHEDULE");
-            assertThat(owner.accepts).hasSize(2);
+            // 申请只核对、不改预约：没有新的变更，占用不动
+            assertThat(changes()).isOne();
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking WHERE is_current=1", Integer.class)).isOne();
         });
     }
 
     @Test void reassignsCheckedInWithFrozenRules() {
         business().run(c -> {
-            owner.authority = c.getBean(ResourceSourceAuthorityPort.class);
             var appointments = c.getBean(AppointmentService.class);
             var p = appointments.previewMyAppointment("USR1", preview(2));
             var root = appointments.createMyAppointment("USR1", new CreateMyAppointmentReq(p.previewNo(),
@@ -165,7 +174,7 @@ class ReceptionBusinessIT extends ReceptionFixture {
                     root.appointmentNo(), arrived.revision(), List.of(new AppointmentAssignmentReq(0, "REQ",
                             "R2", "P2"),
                             new AppointmentAssignmentReq(1, "REQ", "R2", "P2")), start.plusMinutes(60), "REASSIGN"));
-            assertThat(changed.getState()).isEqualTo("SUCCEEDED");
+            assertThat(changed.state()).isEqualTo("SUCCEEDED");
             var fresh = appointments.getAppointment("E", "S", "A", root.appointmentNo());
             assertThat(fresh.items()).allSatisfy(item -> {
                 assertThat(item.definitionVersionNo()).isEqualTo("1");
@@ -173,21 +182,25 @@ class ReceptionBusinessIT extends ReceptionFixture {
             });
             assertThat(fresh.assignments().getFirst().startAt()).isEqualTo(start.plusMinutes(57));
             assertThat(fresh.assignments().getFirst().endAt()).isEqualTo(start.plusMinutes(81));
-            assertThat(sql.queryForObject("SELECT checked_in_at FROM ord_appointment", Timestamp.class)
-                    .toInstant()).isEqualTo(arrived.checkedInAt().toInstant());
-            assertThat(changed.getAction()).isEqualTo("RECEPTION_CHANGE");
-            assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class)).isEqualTo("ARRIVED");
-            assertThat(owner.accepts.values().stream().map(ResourceBookingPort.Accept::action))
-                    .containsExactly("RESERVE", "CONFIRM", "REPLACE");
+            assertThat(sql.queryForObject("SELECT checked_in_at FROM bty_appointment", java.time.LocalDateTime.class))
+                    .isEqualTo(arrived.checkedInAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
+            assertThat(changed.action()).isEqualTo("RECEPTION_CHANGE");
+            assertThat(sql.queryForObject("SELECT status FROM bty_appointment", String.class)).isEqualTo("ARRIVED");
+            assertThat(actions()).containsExactly("CREATE/SUPERSEDED", "RECEPTION_CHANGE/CONFIRMED");
+            // 到店后改在同一事务里换掉占用：旧占用按改约释放，新占用挂在预约单上
+            assertThat(sql.queryForList("SELECT CONCAT(status,'/',COALESCE(termination_reason,'-')) FROM rsv_booking "
+                    + "ORDER BY id", String.class)).containsExactly("RELEASED/RESCHEDULED", "CONFIRMED/-");
+            assertThat(sql.queryForObject("SELECT b.is_current FROM rsv_booking b JOIN bty_appointment a "
+                    + "ON a.hold_no=b.hold_no", Integer.class)).isOne();
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_work_order", Integer.class)).isZero();
-            assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment_item", Integer.class)).isEqualTo(4);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_appointment_item", Integer.class)).isEqualTo(4);
         });
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"KEEP", "CHANGE_RESOURCE", "CHANGE_TIME"})
     void receptionRetainsRepeatedResourceUnits(String change) {
-        roomQuantities = true;
+        rooms();
         business().withUserConfiguration(BeautyDefinitionConfiguration.class)
                 .withBean(ServiceProductFactsPort.class, () -> (entity, store, sku) -> {
                     outside();
@@ -231,12 +244,11 @@ class ReceptionBusinessIT extends ReceptionFixture {
                             arrived.revision(), requested, chosenStart, "QUANTITY"));
                     if ("KEEP".equals(change)) {
                         assertThat(result).isNull();
-                        assertThat(owner.accepts).hasSize(2);
+                        assertThat(changes()).isOne();
                     } else {
                         assertThat(result).isNotNull();
-                        assertThat(result.getState()).isEqualTo("SUCCEEDED");
-                        assertThat(owner.accepts.values().stream().map(ResourceBookingPort.Accept::action))
-                                .containsExactly("RESERVE", "CONFIRM", "REPLACE");
+                        assertThat(result.state()).isEqualTo("SUCCEEDED");
+                        assertThat(actions()).containsExactly("CREATE/SUPERSEDED", "RECEPTION_CHANGE/CONFIRMED");
                         var fresh = c.getBean(AppointmentService.class).getAppointment("E", "S", "A",
                                 root.appointmentNo());
                         assertThat(fresh.appointment().startAt()).isEqualTo(chosenStart);
@@ -246,26 +258,21 @@ class ReceptionBusinessIT extends ReceptionFixture {
                 });
     }
 
-    @Test void inFlightChangeAloneRejectsCheckIn() {
-        business().run(c -> {
-            var root = create(c); login(LoginUser.merchant("A", "operator"));
-            sql.update("UPDATE ord_appointment_revision SET status='APPLYING' WHERE status='CONFIRMED'"); // 有变更在途（在途闸门在修订上，4-4b-2）
-            assertThatThrownBy(() -> c.getBean(ReceptionService.class).checkIn("E", "S", "A",
-                    request(root.appointmentNo(), root.revision()), "ARRIVE")).isInstanceOf(BizException.class);
-            assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class)).isEqualTo("CONFIRMED");
-            assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_reception_operation", Integer.class)).isZero();
-        });
-    }
-    @Test void inFlightChangeOrUnknownCurrentRevisionRejectsCheckIn() {
+    @Test void unknownCurrentRevisionOrStaleHoldRejectsCheckIn() {
         business().run(c -> {
             var root = create(c); login(LoginUser.merchant("A", "operator"));
             var req = request(root.appointmentNo(), root.revision()); var service = c.getBean(ReceptionService.class);
-            sql.update("UPDATE ord_appointment_revision SET status='APPLYING' WHERE status='CONFIRMED'");
+            // 预约单指向的当前版本对不上（不存在的修订）：拒绝签到，不留接待操作
+            sql.update("UPDATE bty_appointment SET current_revision=99");
             assertThatThrownBy(() -> service.checkIn("E", "S", "A", req, "ARRIVE")).isInstanceOf(BizException.class);
-            sql.update("UPDATE ord_appointment_revision SET status='CONFIRMED' WHERE status='APPLYING'");
-            // 当前生效版本对不上（预约单指向不存在的修订）也拒绝；原「围栏缺失」的情形已不存在
-            sql.update("UPDATE ord_appointment SET current_revision=99");
+            sql.update("UPDATE bty_appointment SET current_revision=1");
+            // 引擎里那条占用已不是当前占用：同样拒绝
+            sql.update("UPDATE rsv_booking SET is_current=0");
             assertThatThrownBy(() -> service.checkIn("E", "S", "A", req, "ARRIVE")).isInstanceOf(BizException.class);
+            assertThat(sql.queryForObject("SELECT status FROM bty_appointment", String.class)).isEqualTo("CONFIRMED");
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_reception_operation", Integer.class)).isZero();
+            sql.update("UPDATE rsv_booking SET is_current=1");
+            assertThat(service.checkIn("E", "S", "A", req, "ARRIVE").status()).isEqualTo("ARRIVED");
         });
     }
     @ParameterizedTest @ValueSource(strings = {"EARLY", "ON_TIME", "LATE", "ENDED"})
@@ -293,7 +300,7 @@ class ReceptionBusinessIT extends ReceptionFixture {
             var reception = c.getBean(ReceptionService.class); failAt = "ARRIVE";
             assertThatThrownBy(() -> reception.checkIn("E", "S", "A",
                     request(root.appointmentNo(), root.revision()), "ARRIVE")).hasMessage("reception-step-rollback");
-            assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class)).isEqualTo("CONFIRMED");
+            assertThat(sql.queryForObject("SELECT status FROM bty_appointment", String.class)).isEqualTo("CONFIRMED");
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_reception_operation", Integer.class)).isZero();
             failAt = "EXCEPTION";
             assertThatThrownBy(() -> reception.coordinateReceptionException("E", "S", "A",
@@ -318,46 +325,48 @@ class ReceptionBusinessIT extends ReceptionFixture {
         });
     }
     @Test void replacementRejectsWithoutChangingOldArrangement() {
-        business().run(c -> {
+        var competitor = new AtomicReference<MyAppointmentVO>();
+        // 到店后改的试算刚提交、还没改约时，另一位顾客抢先约走了 P2 的那个时段（另一个线程、另一个事务）
+        afterPreviewCommit = () -> competitor.set(elsewhere(() -> {
+            login(LoginUser.consumer("USR2", "second"));
+            var appointments = context.getBean(AppointmentService.class);
+            var p = appointments.previewMyAppointment("USR2", new PreviewMyAppointmentReq("S",
+                    List.of(new AppointmentItemReq("SKU", 1)), start.plusMinutes(60), "P2"));
+            return appointments.createMyAppointment("USR2", new CreateMyAppointmentReq(p.previewNo(), List.of(),
+                    null), "COMPETITOR");
+        }));
+        reception().run(c -> {
+            context = c;
             var root = create(c); login(LoginUser.merchant("A", "operator"));
             var arrived = c.getBean(ReceptionService.class).checkIn("E", "S", "A",
                     request(root.appointmentNo(), root.revision()), "ARRIVE");
             var coordinator = c.getBean(ReceptionCoordinator.class);
             var assignments = List.of(new AppointmentAssignmentReq(0, "REQ", "R2", "P2"));
-            String hold = owner.hold.holdNo(); owner.reject = "REPLACE";
+            String hold = sql.queryForObject("SELECT hold_no FROM bty_appointment WHERE appointment_no=?",
+                    String.class, root.appointmentNo());
+            armed = true;
             var rejected = coordinator.reassign("E", "S", "A", root.appointmentNo(), arrived.revision(), assignments,
                     start.plusMinutes(60), "REASSIGN");
-            assertThat(rejected.getState()).isEqualTo("REJECTED");
-            assertThat(sql.queryForObject("SELECT hold_no FROM ord_appointment", String.class)).isEqualTo(hold);
-            assertThat(sql.queryForObject("SELECT current_revision FROM ord_appointment",
-                    Long.class)).isOne();
+            assertThat(competitor.get().status()).isEqualTo("CONFIRMED");
+            assertThat(rejected.state()).isEqualTo("REJECTED");
+            assertThat(sql.queryForObject("SELECT reject_code FROM bty_appointment_revision WHERE change_no=?",
+                    String.class, rejected.operationNo())).isEqualTo("CAPACITY_UNAVAILABLE");
+            // 被拒：原占用、当前版本、到店状态都不动
+            assertThat(sql.queryForMap("SELECT hold_no, current_revision, status FROM bty_appointment "
+                    + "WHERE appointment_no=?", root.appointmentNo())).containsEntry("hold_no", hold)
+                    .containsEntry("current_revision", 1L).containsEntry("status", "ARRIVED");
             assertThat(c.getBean(AppointmentCoordinator.class)
-                    .currentArrangementEvidence(c.getBean(AppointmentPersistence.class).root(root.appointmentNo()))
+                    .currentHold(c.getBean(AppointmentPersistence.class).root(root.appointmentNo()))
                     .hold().holdNo()).isEqualTo(hold);
-            owner.reject = null;
+            // 同键重放照原样返回被拒的结果
             assertThat(coordinator.reassign("E", "S", "A", root.appointmentNo(), arrived.revision(), assignments,
-                    start.plusMinutes(60), "RETRY").getState()).isEqualTo("SUCCEEDED");
-        });
-    }
-    @Test void replacementUnknownKeepsOriginalCommandAndFence() {
-        business().run(c -> {
-            var root = create(c); login(LoginUser.merchant("A", "operator"));
-            var arrived = c.getBean(ReceptionService.class).checkIn("E", "S", "A",
-                    request(root.appointmentNo(), root.revision()), "ARRIVE");
-            var coordinator = c.getBean(ReceptionCoordinator.class);
-            var assignments = List.of(new AppointmentAssignmentReq(0, "REQ", "R2", "P2"));
-            String hold = owner.hold.holdNo(); owner.freezeOnly = true;
-            var pending = coordinator.reassign("E", "S", "A", root.appointmentNo(), arrived.revision(), assignments,
-                    start.plusMinutes(60), "REASSIGN");
-            assertThat(pending.getState()).isEqualTo("PENDING");
-            assertThat(sql.queryForObject("SELECT hold_no FROM ord_appointment", String.class)).isEqualTo(hold);
-            assertThat(sql.queryForObject("SELECT change_no FROM ord_appointment_revision WHERE applying_key IS NOT NULL",
-                    String.class)).isEqualTo(pending.getOperationNo());
-            owner.freezeOnly = false;
-            var result = coordinator.reassign("E", "S", "A", root.appointmentNo(), arrived.revision(), assignments,
-                    start.plusMinutes(60), "REASSIGN");
-            assertThat(result.getOperationNo()).isEqualTo(pending.getOperationNo());
-            assertThat(result.getState()).isEqualTo("SUCCEEDED"); assertThat(owner.accepts).hasSize(3);
+                    start.plusMinutes(60), "REASSIGN").operationNo()).isEqualTo(rejected.operationNo());
+            login(LoginUser.consumer("USR2", "second"));
+            c.getBean(AppointmentService.class).cancelMyAppointment("USR2", competitor.get().appointmentNo(),
+                    new CancelAppointmentReq(competitor.get().revision(), "free"), "FREE");
+            login(LoginUser.merchant("A", "operator"));
+            assertThat(coordinator.reassign("E", "S", "A", root.appointmentNo(), arrived.revision(), assignments,
+                    start.plusMinutes(60), "RETRY").state()).isEqualTo("SUCCEEDED");
         });
     }
 
@@ -410,10 +419,12 @@ class ReceptionBusinessIT extends ReceptionFixture {
             seed("bty_work_order", "work_order_no", "WO", "store_no", "S", "appointment_no", root.appointmentNo(),
                     "customer_ref", "USR1", "status", "OPEN", "scope_revision", 1, "scope_frozen", false);
             // V9.1：开过工单的预约自己记着工单号，预约侧的护栏看的是这一列
-            sql.update("UPDATE ord_appointment SET work_order_no='WO' WHERE appointment_no=?", root.appointmentNo());
+            sql.update("UPDATE bty_appointment SET work_order_no='WO' WHERE appointment_no=?", root.appointmentNo());
             assertThatThrownBy(() -> coordinator.reassign("E", "S", "A", root.appointmentNo(), arrived.revision(),
                     desired, start, "HAS-ORDER")).isInstanceOf(BizException.class);
-            assertThat(owner.accepts).hasSize(2);
+            // 全部在试算或受理前挡下：只有新约那一次变更，占用不动
+            assertThat(changes()).isOne();
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking", Integer.class)).isOne();
         });
     }
     @Test void checkInRacesCancelOnIndependentConnections() {
@@ -421,9 +432,10 @@ class ReceptionBusinessIT extends ReceptionFixture {
             var root = create(c);
             var gate = new CountDownLatch(1);
             var started = new CountDownLatch(2);
-            try (var executor = Executors.newFixedThreadPool(2); var connection = database.source.getConnection()) {
+            try (var executor = Executors.newFixedThreadPool(2);
+                    var connection = database.industryHandle().getConnection()) {
                 connection.setAutoCommit(false);
-                try (var statement = connection.prepareStatement("SELECT id FROM ord_appointment "
+                try (var statement = connection.prepareStatement("SELECT id FROM bty_appointment "
                         + "WHERE appointment_no=? FOR UPDATE")) {
                     statement.setString(1, root.appointmentNo()); statement.executeQuery().close();
                 }
@@ -444,7 +456,7 @@ class ReceptionBusinessIT extends ReceptionFixture {
                 assertThat(started.await(5, TimeUnit.SECONDS)).isTrue(); gate.countDown(); connection.commit();
                 boolean arrived = arrive.get(15, TimeUnit.SECONDS), cancelled = cancel.get(15, TimeUnit.SECONDS);
                 assertThat(arrived ^ cancelled).isTrue();
-                assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class))
+                assertThat(sql.queryForObject("SELECT status FROM bty_appointment", String.class))
                         .isEqualTo(arrived ? "ARRIVED" : "CANCELLED");
             } catch (Exception failure) { throw new AssertionError(failure); }
         });
@@ -462,12 +474,12 @@ class ReceptionBusinessIT extends ReceptionFixture {
                     root.appointmentNo(), arrived.revision(),
                     List.of(new AppointmentAssignmentReq(0, "REQ", "R2", "P2")), nextGrid, "BUFFER"))
                     .isInstanceOf(BizException.class);
-            assertThat(owner.accepts).hasSize(2);
-            assertThat(sql.queryForObject("SELECT current_revision FROM ord_appointment", Long.class))
+            assertThat(changes()).isOne();
+            assertThat(sql.queryForObject("SELECT current_revision FROM bty_appointment", Long.class))
                     .isOne();
         });
     }
-    @Test void exceptionReportsOnlyActualScopedTasksAndLeavesActiveFenceUntouched() {
+    @Test void exceptionReportsOnlyActualScopedTasksAndLeavesArrangementUntouched() {
         business().run(c -> {
             var root = create(c); login(LoginUser.merchant("A", "operator"));
             workOrder("W", "S"); workOrder("OTHER-W", "OTHER");
@@ -479,19 +491,53 @@ class ReceptionBusinessIT extends ReceptionFixture {
             task("TASK", "W"); task("FOREIGN-TASK", "OTHER-W"); task("DELETED-TASK", "W");
             sql.update("UPDATE bty_service_task SET entity_no='OTHER-E' WHERE task_no='FOREIGN-TASK'");
             sql.update("UPDATE bty_service_task SET deleted=1 WHERE task_no='DELETED-TASK'");
-            sql.update("UPDATE ord_appointment_revision SET status='APPLYING' WHERE status='CONFIRMED'");
             var req = new ReceptionExceptionReq(root.appointmentNo(), "CONFLICT", "KEEP_WAITING", "private reason",
                     root.revision());
             var service = c.getBean(ReceptionService.class);
             var result = service.coordinateReceptionException("E", "S", "A", req, "EX");
             assertThat(result.affectedTaskNos()).containsExactly("TASK");
             assertThat(service.coordinateReceptionException("E", "S", "A", req, "EX")).isEqualTo(result);
-            assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_appointment_revision WHERE status='APPLYING'",
-                    Integer.class)).isOne();
-            assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class)).isEqualTo("CONFIRMED");
-            assertThat(owner.accepts).hasSize(2);
+            assertThat(actions()).containsExactly("CREATE/CONFIRMED");
+            assertThat(sql.queryForObject("SELECT status FROM bty_appointment", String.class)).isEqualTo("CONFIRMED");
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking WHERE is_current=1", Integer.class)).isOne();
         });
     }
 
-    /** An explicit external-owner fixture. It is never installed as a production provider or admission proof. */
+    /** 落定过的变更数（修订行有变更号的才是一次变更）。 */
+    private int changes() {
+        return sql.queryForObject("SELECT COUNT(*) FROM bty_appointment_revision WHERE change_no IS NOT NULL",
+                Integer.class);
+    }
+    /** 落定过的变更，按版本先后：动作/状态。 */
+    private List<String> actions() {
+        return sql.queryForList("SELECT CONCAT(action,'/',status) FROM bty_appointment_revision "
+                + "WHERE change_no IS NOT NULL ORDER BY arrangement_revision", String.class);
+    }
+
+    /** 抢占钩子：到店后改的试算行提交之后、改约之前，在另一个线程里跑 {@link #afterPreviewCommit}。 */
+    private volatile boolean armed;
+    private Runnable afterPreviewCommit;
+    private AssertableApplicationContext context;
+    private ApplicationContextRunner reception() {
+        return business().withInitializer(application -> application.getBeanFactory().addBeanPostProcessor(
+                BeautyFailureInjection.afterCall(BeautyMappers.AppointmentArrangementMapper.class, "insert",
+                        row -> armed && row instanceof BtyAppointmentArrangement draft
+                                && draft.getAppointmentNo() != null,
+                        () -> {
+                            armed = false;
+                            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                                @Override public void afterCommit() { afterPreviewCommit.run(); }
+                            });
+                        })));
+    }
+    /** 在另一个线程（自己的登录、自己的事务）里做完再回来。 */
+    private static <T> T elsewhere(Callable<T> work) {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            return executor.submit(() -> {
+                try { return work.call(); } finally { SecurityContextHolder.clearContext(); }
+            }).get(30, TimeUnit.SECONDS);
+        } catch (Exception failure) {
+            throw new AssertionError(failure);
+        }
+    }
 }

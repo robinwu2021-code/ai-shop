@@ -21,7 +21,7 @@ class AppointmentPersistenceIT extends BeautyExecutionFixture {
     void database() throws Exception {
         initialize("BtyAppointment", "BtyAppointmentItem");
         appointment("A", "S");
-        seed("ord_appointment_item", "appointment_item_no", "I", "appointment_no", "A", "sku_no", "SKU",
+        seed("bty_appointment_item", "appointment_item_no", "I", "appointment_no", "A", "sku_no", "SKU",
                 "definition_version_no", "DV", "qty", 1, "uom", "COUNT", "sequence_no", 0,
                 "requested_personnel_no", "REQUESTED", "execution_snapshot", "{}");
     }
@@ -33,32 +33,32 @@ class AppointmentPersistenceIT extends BeautyExecutionFixture {
     @Test
     void rejectsStaleVersionWrongStoreOrTerminalState() {
         runner().run(context -> {
-            assertThat(tx(context, () -> change(context, "OTHER", 0, "CONFIRMED"))).isEqualTo(0);
-            assertThat(tx(context, () -> change(context, "S", 7, "CONFIRMED"))).isEqualTo(0);
-            sql.execute("UPDATE ord_appointment SET status='ARRIVED'");
-            assertThat(tx(context, () -> change(context, "S", 0, "ARRIVED"))).isEqualTo(0);
+            assertThat(industryTx(context, () -> change(context, "OTHER", 0, "CONFIRMED"))).isEqualTo(0);
+            assertThat(industryTx(context, () -> change(context, "S", 7, "CONFIRMED"))).isEqualTo(0);
+            sql.execute("UPDATE bty_appointment SET status='ARRIVED'");
+            assertThat(industryTx(context, () -> change(context, "S", 0, "ARRIVED"))).isEqualTo(0);
         });
     }
     @Test
     void marksArrivedOnceAndRejectsArbitraryStatusJumps() {
         runner().run(context -> {
-            assertThat(tx(context, () -> call(context, "AppointmentMapper", "markArrived", "E", "S", "A", 0L,
+            assertThat(industryTx(context, () -> call(context, "AppointmentMapper", "markArrived", "E", "S", "A", 0L,
                     "CONFIRMED", T0, "ACTOR", T0))).isEqualTo(1);
-            assertThat(tx(context, () -> call(context, "AppointmentMapper", "markArrived", "E", "S", "A", 1L,
+            assertThat(industryTx(context, () -> call(context, "AppointmentMapper", "markArrived", "E", "S", "A", 1L,
                     "ARRIVED", T0, "ACTOR", T0))).isEqualTo(0);
-            assertThat(sql.queryForObject("SELECT status FROM ord_appointment", String.class)).isEqualTo("ARRIVED");
-            assertThat(sql.queryForObject("SELECT updated_by FROM ord_appointment", String.class)).isEqualTo("ACTOR");
+            assertThat(sql.queryForObject("SELECT status FROM bty_appointment", String.class)).isEqualTo("ARRIVED");
+            assertThat(sql.queryForObject("SELECT updated_by FROM bty_appointment", String.class)).isEqualTo("ACTOR");
         });
     }
     @Test
     void rollbackPreservesOriginalState() {
         runner().run(context -> {
-            assertThatThrownBy(() -> tx(context, () -> {
+            assertThatThrownBy(() -> industryTx(context, () -> {
                 assertThat(change(context, "S", 0, "CONFIRMED")).isEqualTo(1);
                 throw new IllegalStateException("rollback");
             })).hasMessage("rollback");
-            assertThat(sql.queryForObject("SELECT hold_no FROM ord_appointment", String.class)).isEqualTo("HOLD");
-            assertThat(sql.queryForObject("SELECT version FROM ord_appointment", Long.class)).isZero();
+            assertThat(sql.queryForObject("SELECT hold_no FROM bty_appointment", String.class)).isEqualTo("HOLD");
+            assertThat(sql.queryForObject("SELECT version FROM bty_appointment", Long.class)).isZero();
         });
     }
     @Test
@@ -68,7 +68,7 @@ class AppointmentPersistenceIT extends BeautyExecutionFixture {
             try (var workers = Executors.newFixedThreadPool(2)) {
                 var futures = List.of(1, 2).stream().map(n -> workers.submit(() -> {
                     start.await();
-                    return tx(context, () -> change(context, "S", 0, "CONFIRMED"));
+                    return industryTx(context, () -> change(context, "S", 0, "CONFIRMED"));
                 })).toList();
                 start.countDown();
                 int changed = 0;
@@ -85,8 +85,8 @@ class AppointmentPersistenceIT extends BeautyExecutionFixture {
             Object item = row("BtyAppointmentItem", "entityNo", "E", "appointmentItemNo", "AUDIT",
                     "appointmentNo", "A", "skuNo", "SKU", "definitionVersionNo", "DV", "qty", BigDecimal.ONE,
                     "uom", "COUNT", "sequenceNo", 1, "executionSnapshot", "{}");
-            assertThat(tx(context, () -> mapper(context, "AppointmentItemMapper").insert(item))).isOne();
-            assertThat(sql.queryForObject("SELECT created_by FROM ord_appointment_item "
+            assertThat(industryTx(context, () -> mapper(context, "AppointmentItemMapper").insert(item))).isOne();
+            assertThat(sql.queryForObject("SELECT created_by FROM bty_appointment_item "
                     + "WHERE appointment_item_no='AUDIT'", String.class)).isEqualTo("ACTOR");
             DataScopeContext.set(DataScopeSpec.of(ScopeDim.MERCHANT, Set.of("FOREIGN")));
             assertThat(mapper(context, "AppointmentItemMapper").selectList(null)).isEmpty();
