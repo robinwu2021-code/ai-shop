@@ -85,6 +85,53 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
 3. **单库单事务**：建子订单、写订单行、挂入到店单（`checkNo` 有值时调 §2.1 `attachLines` 的内部方法）在同一个交易库事务里完成，不跨库，所以不需要补做扫描。
 4. **补偿**：开单之后的外部动作（库存保留、资源占用、行业库写入）由调用方按业务键重做，基座只保证开单可重放；撤销走 `void`（未付）或售后（已付），不提供「删单」。
 
+### 2.6 T1 `OrderPlacementPort` 契约（`shop-base` `spi.trade`，草稿，待 r5-c6-tdd 与餐饮评审）
+
+按 §2.5 四条语义和 §8.1 行业无关规则写。所有写操作在交易库 `tradeTxManager` 的一个事务里完成。
+
+**入参**
+
+| 字段 | 含义 | 约束 |
+|---|---|---|
+| `identity` | `tenantNo`、`entityNo`、`storeNo`、`buyerNo`（可空）、`actorNo` | 沿用 `IndustryOrderPort.Identity` |
+| `key` | 业务键 `(sourceType, sourceNo, sourceRevision)`，连同 `tenantNo`、`storeNo` 构成 §2.5 的幂等身份 | `sourceType` 不透明字符串，非空、≤32，core 不按值分支；`sourceNo` ≤32；`sourceRevision` ≥1 |
+| `caller` | 所属行业，原样写入 `ord_sub_order.caller` | 非空、≤16，不设枚举 |
+| `mode` | `PREPAY` / `POSTPAY`，写入 `pay_mode` | 「服务后付」= `POSTPAY` + 含 `SERVICE` 行，不另设模式 |
+| `checkNo` | 可空；有值时在同一事务里挂入到店单（§2.1 `attachLines` 的内部方法） | 到店单 `FROZEN` 及之后报 `CONFLICT` |
+| `quoteNo`、`confirmationDigest` | 价格只认 T0 报价；不收客户端价格 | 报价须覆盖本次所有行 |
+| `lines[]` | `lineKey`（调用方给，≤64，写入 `ord_item.client_line_ref`）、`skuNo`、`qty`、`saleQuantity`、`uom`、`lineKind`（`GOODS`/`FEE`/`SERVICE`/`CARD`）、`quoteLineRef` | `lineKey` 在一个业务键内唯一 |
+
+**出参** `Placement`：`orderNo`、`subOrderNo`、`status`、`currency`、`payAmountMinor`、`version`、`replayed`，以及 `lines[]`：`lineKey`、`lineNo`、`orderItemId`、`amountMinor`、`unitNo`（只有 `SERVICE` 行有）。
+
+**操作**
+
+1. `place(cmd)`：
+   - 业务键没有子订单：新建。子订单号 = `"SO"` + hash(业务键) 的 30 位十六进制；行号 = hash(业务键, `lineKey`)。
+   - 业务键已有子订单、未付款：逐行比对。`lineKey` 已有且摘要（`skuNo`、数量、价）相同算重放，返回原行；摘要不同报 `CONFLICT`；新的 `lineKey` 追加一行，应付金额与 `version` 跟着变。
+   - 子订单已付款或已作废：有新行或摘要不同报 `CONFLICT`；全部是重放时返回原结果。
+   - 本次 `sourceRevision` 大于已有的：未付款时在同一事务里作废旧单、开新单；已付款报 `CONFLICT`（改走售后）。小于已有的报 `CONFLICT`。
+   - `SERVICE` 行开单即建履约单元（`ord_fulfillment_unit`），后付模式下不等付款就可以开始执行。
+2. `findPlacement(identity, key)`：只读，返回 `Optional<Placement>`。美业不再单设 `findAdmission`。
+3. `voidPlacement(identity, key, reasonCode)`：只作废未付款的子订单，并在同一事务里从到店单摘出它的行；已作废时重放返回原结果。
+4. `reserveExecution(start)` / `recordStarted(start)`：`start` = `scope`、`unitNo`、`startKey`（调用方给，≤32）、`executorType`、`executorNo`、`workOrderNo`（可空）。
+   - 幂等键是 `(tenantNo, unitNo, startKey)`：`execution_no` = `"EX"` + hash(这三项) 的 30 位十六进制，由 `uk_sex_execution` 保证唯一，不加列。
+   - `reserveExecution` 写 `ord_execution`，状态 `PREPARED`，分配 `attempt_no`；`recordStarted` 把状态改成 `DOING` 并写 `started_at`。重放返回原记录。
+   - 不带资源回执（`grant_no` 留空）。资源占用归行业库，由调用方按业务键自己重做。
+
+**与现有端口的关系**
+
+- 美业 `AppointmentPostpaidAdmissionPort`：
+  - `admit` 对应 `place`：`sourceNo` 填预约号，`sourceRevision` 填 `arrangementRevision`，`lineKey` 填 `appointmentItemNo`，行类型 `SERVICE`，`mode` 为 `POSTPAY`。`sourceType` 由美业自己定，例如 `BEAUTY_APPOINTMENT`。
+  - `Original.unitNo` 取 `PlacedLine.unitNo`。
+  - `bindingNo`、`bindingRevision` 属于美业语义，放行业库。
+  - `reserveExecution`、`recordStarted` 对应 T1 的同名操作，`startKey` 由美业给，例如 `taskNo`。
+- 零售与餐饮的 `IndustryOrderPort.place`、`placeForDiningRoom` 改成 T1 上的适配：堂食就是 `checkNo` 有值的 `place`。适配完成后，§8.2 中 T1/T6 那几行的行业分支就可以删掉。
+
+**待确认**
+
+- T1-Q1：子订单「待付款」的取值。设计列默认值是 `WAIT_PAY`，注释写的是 `TO_PAY`。推荐沿用零售短值表里的取值，并改正设计注释。
+- T1-Q2：未付款时是否允许删掉某一行。推荐首版不支持，删行走 `voidPlacement` 再重开，或者换 `sourceRevision`。
+
 ## §3 不在本期
 
 - 美业 `bty_work_order` 迁移（归美业会话）；预约单 `AppointmentPort`（T6 后半，另起一节）。
@@ -106,6 +153,7 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
 - 12-04：只写本文件（契约草稿）。
 - 12-04：§2.5 先定 T1 开单语义（业务键、重放、单事务、补偿），供美业后付开单对齐。
 - 12-04：按餐饮评审补 7 点：`touch`/`updateHeader`、行操作加版本、操作记录表（V7）、同行人编号稳定、开单同事务挂入（转 T1）、结清前置同库检查、并台带同行人。
+- 12-04：加 §2.6 T1 `OrderPlacementPort` 契约草稿（服务后付 = POSTPAY + SERVICE 行、`findPlacement`、通用 `reserveExecution`/`recordStarted`）。
 - 12-04：加 §8：主干端口与行业无关的规则、shop-core 行业命中归类，守卫 `CoreIndustryNeutralTest` + 已知清单 `core-industry-neutral-baseline.txt`（只减不增）。
 
 ## §7 待确认
