@@ -5,7 +5,7 @@ import ai.neargo.shop.invbridge.InventoryHealthService;
 import ai.neargo.shop.invbridge.MerchantStockDigestService;
 import ai.neargo.shop.invbridge.MerchantStockDigestService.Digest;
 import ai.neargo.shop.invbridge.InventoryHealthService.HealthRow;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,7 +29,7 @@ import java.util.List;
  */
 @Profile("ops")
 @RestController
-@ConditionalOnProperty(prefix = "shop.inventory", name = "enabled", havingValue = "true")
+@ConditionalOnInventoryConsole
 public class OpsInventoryHealthController {
 
     /** 一次最多返回多少行。**不是扫多少** —— 扫描量的上限在 service 里 */

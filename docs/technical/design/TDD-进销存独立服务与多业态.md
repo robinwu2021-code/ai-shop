@@ -960,6 +960,38 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | T22.1 | 领域服务 + 服务端点 + 客户端 + 服务端流测 | AC-32.1～AC-32.6 |
 | T22.2 | 商城远程三端口 + 内部端点改形态条件 + 单测 + 装配测试 | AC-32.7～AC-32.9 |
 
+### 2.33 远程形态：美业执行留存 + 运营健康 / 报表事实（M23，2026-12-04，缺口 #4/#17、#7/#15）
+
+> 档位 2：服务新增宿主端点 6 个（报表事实、摘要、健康、留存的观察 / 留存 / 出库观察），无新迁移（沿用 V17 留存表）；商城新增远程实现，商城端点不变（远程不适用的 3 个运营端点明确回 403）。
+> 不改 `StockPort` 与预留现有端点（另一并行任务在做）；留存走独立的新端点。
+>
+> 现状：内嵌形态下，美业执行把原单的耗材预留钉成留存（`InventoryExecutionStockRetentionPortImpl` → `ReservationExecutionRetentionServiceImpl`，`@ConditionalOnInventory`），报表事实由 `InventoryReportFactsPortAdapter` 读本地库，运营端健康 / 对账读本地 `inv_*`。远程形态这些 bean 都不装：留存端口缺席，报表缺库存事实，运营健康页无数据。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-33.1 | 远程形态，美业执行引用一张走服务的原单 | 留存库存组件 | 商城带期望（原单号、组件号、账本、生命周期版本、确认方式、确认操作号、门店、执行号）问服务；服务在锁内核原单头、链接完整与已分配 / 已出库证明，回事实与事实摘要 |
+| AC-33.2 | 同上，事实与原单清单哈希一致 | 留存 | 商城按契约核清单（`PER_HEAD_MANIFEST_CONFLICT` / `FULL_MANIFEST_CONFLICT`）、填头，带摘要调 `retain`；服务锁内事实已变 → `FACTS_CHANGED`（商城回 PENDING）；否则写头与逐行链接，回执哈希与内嵌同一规则 |
+| AC-33.3 | 同一组件重复留存 / 幂等键重放 | 留存 | 已有头原样返回，不重复写；身份不符 → `CLAIM_IDENTITY_CONFLICT`；执行已关联别的组件 → `PERMANENT_EXECUTION_ASSOCIATION` |
+| AC-33.4 | 现查组件 | `query` | 服务没有 → UNKNOWN；链接残缺按原因码 CONFLICT；表未装 → UNAVAILABLE；服务不可用 → PENDING，不当成没有 |
+| AC-33.5 | 原单已出库 | 确认已出库观察 | 商城算观察哈希、调 `issued`；首次写入，再次相同幂等、不同 → `ISSUE_OBSERVATION_CONFLICT` |
+| AC-33.6 | 远程形态 | 报表按业主、业务日区间取库存事实 | `GET /report-facts`：日界按 `InvBusinessDay`；回区间流水、当前余额、基本单位与截断标记；商城端口与内嵌同一组指标与错误码 |
+| AC-33.7 | 远程形态 | 运营端进销存健康页、商户库存摘要 | `GET /system/health`（系统凭据）与 `GET /digest`；商城补商户名 |
+| AC-33.8 | 远程形态 | 运营端 `repair-projection` / `recon` / `link-health`、启动回填 | 回填与修投影 / 对账是内嵌本地库的迁移与自检，远程不装回填、三个端点明确 403 |
+
+| 项 | 落点 |
+|---|---|
+| 服务 | `HostOpsFactsService` + `OpsFactsController`（`/report-facts`、`/digest`、`/system/health`）；`HostExecutionRetentionService` + `ExecutionRetentionController`（`/execution-retentions/observe`、`/retain`、`/issued`，后两者走 `CommandService` 幂等）；`InvBusinessDay` 补 `stored` / `covers` |
+| 客户端 | `InventoryClient.health`；`Session.reportFacts` / `digest` / `retentionObserve` / `retentionRetain` / `retentionIssued` |
+| 商城 | `RemoteInventoryReportFactsPort`、`RemoteInventoryHealthService`、`RemoteMerchantStockDigestService`、`RemoteInventoryExecutionStockRetentionPort`（均 `@ConditionalOnInventoryRemote`）；`OpsInventoryHealthController` 改 `@ConditionalOnInventoryConsole`；`OpsInventoryRemoteUnavailableController` 回 403 |
+| 不做 | 留存释放（远程回 UNAVAILABLE）；远程回填；`link-health` 远程版 |
+
+| 任务 | 内容 | AC |
+|---|---|---|
+| T23.1 | 服务：报表事实 / 摘要 / 健康端点 + 客户端 + 服务端流测 | AC-33.6、AC-33.7 |
+| T23.2 | 商城：报表事实端口、健康 / 摘要远程实现、远程 403 控制器 + 测试 | AC-33.6～AC-33.8 |
+| T23.3 | 服务：留存观察 / 留存 / 出库观察端点 + 客户端 + 服务端流测 | AC-33.1～AC-33.5 |
+| T23.4 | 商城：远程留存端口 + 单测 + 装配测试 | AC-33.1～AC-33.5 |
+
 ---
 
 ## §3 选型
@@ -1344,6 +1376,15 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 - 偏差：① 内嵌「不带计划的非整数量」回 `ENTITLEMENT_FEATURE_UNAVAILABLE`，服务没有该码，回 403 `CAPABILITY_DISABLED`；商城远程端口本地先判，仍回原码。② 计划 / 扣料不经命令表（`Idempotency-Key` 可不带），按 operationRef / 事件号幂等 —— 命令表只回首次快照，重放要回当前进度。③ 服务业主由凭证定，请求里的商家号只用来核对（不等 403），内嵌时期是「商家号找业主、找不到 404」。④ 配方叶子 / 物料目录的物料号是服务自己的物料号（宿主从 `materials/by-sku` 拿到），成品叶子与 SKU 查询用宿主 SKU 号 —— 与内嵌「配方叶子用库存物料号」同形。
 - 待定：内嵌形态下已翻到服务的商家（`remoteFor=true`）餐饮精确计划仍走内嵌端口（当前 `@ConditionalOnInventoryRemote`，内嵌形态不装远程端口；按路由选需要 `IndustryStockOwnerRouter` 等五处 `orderedStream().limit(2)` 的调用方改成路由选择）。远程形态下的餐饮下单 / 出品端到端（含 `FoodChannelVerticalNativeIT` 一类 food-embedded 场景）未跑，只有服务端流测 + 商城端口单测。
 - 测试：服务 `ExactStockFlowTest` 4（目录 / 门店无库位 403 / 他家商家号 403；预留→受理→带计划扣料→重放→异内容 409→冲回；不带计划扣料幂等 + ABSENT；能力包关 403 + 撤回墓碑）、`InventoryClientContractTest` 2（新增客户端 `materials("by-sku")`）；服务模块全部 21 个测试类通过。商城 `ServiceExactStockPortsTest` 4（目录转发与摘要核对、计划转发与错误翻译、扣料回执摘要核对与本地「功能不可用」、领域与商城计划 / 生产 / 物料定义摘要逐位相同）、`InventoryRemoteAssemblyTest` 5（新增三端口唯一且为远程实现、三个内部端点在；`gapFeaturesAreAbsent` 移出两项）；回归 `ConditionalBeanWiringTest` 1、`ScheduledJobConventionTest` 6、`BizEndpointPermTest` 12、`EndpointSnapshotTest` 1（基线未变）、`ControllerProfileTest` 2、`InventoryDisabledContextTest` 1、`InventoryRemoteModeTest` 7、`StockFactsTest` 4、`MaterialCatalogQueryPortTest` 6、`InternalMaterialCatalogApiTest` 4；`shop-inventory` `InventoryProductionPortTest` 4、`InventoryDemandPlanPhaseTest` 2、`InventoryDemandWithdrawalTest` 3、`DomainRuleParityTest` 5；`inventory-domain` 全部通过。
+
+### M23 · 远程：美业执行留存 + 运营健康 / 报表事实（2026-12-04，T23.1～T23.4）
+
+- 报表事实与健康（T23.1 / T23.2）：服务新增 `HostOpsFactsService` 与 `OpsFactsController`：`GET /report-facts`（`fromDay,toDay` 按 `InvBusinessDay` 换成区间，或直接给 `from,to`；`limit` ≤ 20000，超出置 `truncated`），`GET /digest`（`summary` + 流水条数 + 最近发生时间），`GET /system/health?kind&limit`（≤ 500；`NEGATIVE` / `ZERO_ON_SALE` / `RETIRED_WITH_STOCK` / `STALE`）。`InvBusinessDay` 补 `stored(Instant)`、`covers(from,to)`。客户端 `health`、`Session.reportFacts` / `digest`。商城 `RemoteInventoryReportFactsPort`（`@ConditionalOnInventoryRemote`，与内嵌适配器同一组指标与错误码 `REPORT_INVENTORY_SCOPE_NOT_READY` / `REPORT_SOURCE_ROW_LIMIT` / `REPORT_INVENTORY_EVIDENCE_UNAVAILABLE`）、`RemoteInventoryHealthService`（补商户名）、`RemoteMerchantStockDigestService`（服务回 NOT_FOUND → null）；`OpsInventoryHealthController` 改 `@ConditionalOnInventoryConsole`。
+- 回填 / 修投影 / 对账（AC-33.8）：`InvManagedBackfillRunner`、`repair-projection`、`recon` 都是内嵌本地库的一次性迁移或自检，远程不需要；新增 `OpsInventoryRemoteUnavailableController`（`@ConditionalOnInventoryRemote` + `ops` profile，权限码同原端点）对 `repair-projection` / `recon` / `link-health` 明确回 403（`ErrorCode.FORBIDDEN`）。
+- 执行留存（T23.3 / T23.4）：服务新增 `HostExecutionRetentionService` 与 `ExecutionRetentionController`：`POST /execution-retentions/observe`（只读，按期望锁原单头、核链接完整、复用内嵌原因码证明，回事实 + 事实摘要（JSON 的 SHA-256）+ 现有留存头与链接）、`/retain`（命令 `execution-retention.retain`，幂等键去重；已有头原样返回；否则依次核 `ORPHAN_COMPONENT_LINKS` / `FACTS_CHANGED` / `PERMANENT_EXECUTION_ASSOCIATION` / `CLAIM_IDENTITY_CONFLICT` / `PERMANENT_COMPONENT_COVERAGE` 后插入头与逐行链接，唯一键冲突翻成 CONFLICT）、`/issued`（命令 `execution-retention.issued`；`COMPONENT_UNKNOWN` / `ORIGINAL_NOT_CONSUMED` / 摘要核对后写入或比对出库观察，不同 → `ISSUE_OBSERVATION_CONFLICT`）。客户端 `Session.retentionObserve / retentionRetain / retentionIssued`。商城 `RemoteInventoryExecutionStockRetentionPort`（`@ConditionalOnInventoryRemote`）：前置（执行证据、镜像、兼容、当前操作人）与内嵌一致；清单哈希（`PER_HEAD_MANIFEST_CONFLICT` / `FULL_MANIFEST_CONFLICT`）、头/行证明、回执哈希在商城按 `StockDispositionContract` / `InventoryExecutionStockRetentionContract` 算；留存键 `RT-` + sha256(组件号|摘要) 前 48 位，出库键 `RI-…`。`FACTS_CHANGED` → PENDING；服务 CONFLICT → 现查，仍 UNKNOWN 则 CONFLICT `PERMANENT_EXECUTION_ASSOCIATION`；其余服务错误 → PENDING `INVENTORY_SERVICE_UNAVAILABLE`；`release` 回 UNAVAILABLE `RESOURCE_SEAL_PROVIDER_UNAVAILABLE`。预留端点与 `StockPort` 未动；服务库无新迁移（沿用 V17 表）。
+- 偏差：① 结构核对在服务、清单核对在商城，多个冲突同时成立时回的原因码顺序可能与内嵌不同；② 商城对链接与头的 `commonMatches` 只核一组子字段，其余信服务；③ `ZERO_ON_SALE` 用服务的 `sourceOnSale`（为空视为不在售，存量在售状态未回填）；④ 运营端菜单仍按 `shop.inventory.enabled` 显示健康页，前端未动。
+- 测试：服务 `OpsFactsFlowTest` 4、`ExecutionRetentionFlowTest` 4（留存已分配原单、已出库观察、冲突与不可用、留存幂等；H2 用 `execution-retention-h2.sql` 建 V17 表形，`ExecutionStockRetentionSchemaVerifier` 打桩）；商城 `RemoteInventoryOpsTest` 4、`RemoteExecutionRetentionPortTest` 4、`InventoryRemoteAssemblyTest` 5（新增 `opsFactsAssemble`：报表事实 / 健康 / 摘要 / 留存端口远程装配、内嵌 `ReservationExecutionRetentionService` 不在）；回归 inventory-svc / domain / client 全量 0 失败，`ConditionalBeanWiringTest` 1、`BizEndpointPermTest` 12、`EndpointSnapshotTest` 1（基线未变）、`ControllerProfileTest` 2、`InventoryDisabledContextTest` 1、`ScheduledJobConventionTest` 6、`InventoryRemoteModeTest` 7、`StockFactsTest` 4、`ExecutionStockRetention*` 10，全部通过。
+- 待定：① 远程形态下服务预留从未写 `confirmationOperationNo` / `dispositionRevision`（内嵌只由 `ReservationDispositionServiceImpl` 写），且线上下单远程目前走 PLATFORM 口径 —— 留存组件端到端到不了 RETAINED，需等并行任务「线上预留走服务」把处置落到服务后再联调；② `link-health` 远程 403：其「库存 → 平台」方向读内嵌 `inv_outbox`，远程是事件流拉取，是否改成看拉取游标待定；③ 报表事实单次上限 20000 行，超出由商城报 `REPORT_SOURCE_ROW_LIMIT`，是否分页待定。
 
 ## §7 确认与完成
 

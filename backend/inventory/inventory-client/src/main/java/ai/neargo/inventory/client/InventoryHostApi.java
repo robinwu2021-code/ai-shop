@@ -12,6 +12,8 @@ import org.springframework.web.service.annotation.PutExchange;
 import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -278,6 +280,47 @@ public interface InventoryHostApi {
     @PostExchange("/system/open-credentials/{credentialId}/revoke")
     JsonNode revokeOpenCredential(@PathVariable("credentialId") String credentialId);
 
+    // ── 美业执行留存（§2.33） ───────────────────────────────────────────
+
+    /** 只读观察：原单事实（或结构冲突原因）与本组件已有的留存头、链接 */
+    @PostExchange("/execution-retentions/observe")
+    JsonNode retentionObserve(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                              @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                              @RequestBody RetentionExpect body);
+
+    @PostExchange("/execution-retentions/retain")
+    JsonNode retentionRetain(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                             @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                             @RequestHeader(IDEMPOTENCY_KEY) String key,
+                             @RequestHeader(value = ACTOR, required = false) String actor,
+                             @RequestBody RetentionRetain body);
+
+    @PostExchange("/execution-retentions/issued")
+    JsonNode retentionIssued(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                             @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                             @RequestHeader(IDEMPOTENCY_KEY) String key,
+                             @RequestHeader(value = ACTOR, required = false) String actor,
+                             @RequestBody RetentionIssued body);
+
+    // ── 报表与运营（§2.33） ─────────────────────────────────────────────
+
+    /** 门店出货库位在 {@code [from, to)} 的流水；区间含此刻时另带当前余额 */
+    @GetExchange("/report-facts")
+    ReportFacts reportFacts(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                            @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                            @RequestParam("storeRef") String storeRef,
+                            @RequestParam("from") Instant from, @RequestParam("to") Instant to,
+                            @RequestParam("limit") int limit);
+
+    @GetExchange("/digest")
+    Digest digest(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                  @RequestHeader(value = OWNER_TYPE, required = false) String ownerType);
+
+    /** 系统级：本系统全部账本里该处理的余额（只认系统凭证） */
+    @GetExchange("/system/health")
+    List<HealthRow> health(@RequestParam(value = "kind", required = false) String kind,
+                           @RequestParam("limit") int limit);
+
     // ── 请求 / 响应 ───────────────────────────────────────────────────────
 
     record ItemSpec(String name, String baseUom, String trackingMode, String gatePolicy, String gateRefType,
@@ -398,5 +441,40 @@ public interface InventoryHostApi {
     }
 
     record OpenCredentialOwner(String ownerRef, String ownerType) {
+    }
+
+    /** 留存期望：原单号、组件号、账本宿主编号、生命周期版本、是否原生确认、确认号、门店、执行号 */
+    record RetentionExpect(String orderRef, String componentNo, String entityRef, int lifecycleVersion,
+                           boolean nativeConfirmation, String confirmationOperationNo, String storeRef,
+                           String executionNo) {
+    }
+
+    /** @param claim 留存头（宿主算好的各列）；@param rowJson 原单行号 → 宿主的原行快照 */
+    record RetentionRetain(RetentionExpect expect, String factsDigest, JsonNode claim, Map<Long, String> rowJson) {
+    }
+
+    record RetentionIssued(RetentionExpect expect, String factsDigest, String observationJson,
+                           String observationHash) {
+    }
+
+    record LedgerRow(long id, String itemId, String docNo, String docKind, LocalDateTime occurredAt,
+                     BigDecimal qtyDelta, BigDecimal balanceAfter) {
+    }
+
+    record BalanceRow(String itemId, BigDecimal onHand, BigDecimal reserved, Long version) {
+    }
+
+    /** {@code locationId} 为空 = 门店没有库位；{@code balances} 为空 = 区间不含此刻；{@code truncated} = 超过行数上限 */
+    record ReportFacts(String ownerId, String locationId, List<LedgerRow> ledger, List<BalanceRow> balances,
+                       Map<String, String> baseUom, boolean truncated) {
+    }
+
+    record Digest(String ownerId, int itemCount, int shortageCount, int staleCount, long ledgerCount,
+                  LocalDateTime lastLedgerAt, String openCountNo) {
+    }
+
+    /** @param kind NEGATIVE / ZERO_ON_SALE / RETIRED_WITH_STOCK / STALE */
+    record HealthRow(String kind, String ownerType, String ownerRef, String itemId, String itemRef, String name,
+                     String specText, int onHand, int reserved, int available, Integer idleDays) {
     }
 }

@@ -124,6 +124,11 @@ public final class InventoryClient {
         call(() -> api.revokeOpenCredential(credentialId));
     }
 
+    /** 系统级：本系统全部账本里该处理的余额（§2.33） */
+    public List<InventoryHostApi.HealthRow> health(String kind, int limit) {
+        return call(() -> api.health(kind, limit));
+    }
+
     public boolean breakerOpen() {
         return reservations.breakerOpen();
     }
@@ -285,6 +290,32 @@ public final class InventoryClient {
         /** 生产扣料（§2.32）：按原始事件号幂等，同事件异内容 409 */
         public JsonNode production(String action, Object body) {
             return call(() -> api.production(ownerRef, ownerType, actor, action, body));
+        }
+
+        /** 美业执行留存：只读观察（§2.33） */
+        public JsonNode retentionObserve(InventoryHostApi.RetentionExpect expect) {
+            return call(() -> api.retentionObserve(ownerRef, ownerType, expect));
+        }
+
+        /** 美业执行留存：锁内摘要一致才写；本组件已留存过则原样回 */
+        public JsonNode retentionRetain(String key, InventoryHostApi.RetentionRetain body) {
+            return call(() -> api.retentionRetain(ownerRef, ownerType, key, actor, body));
+        }
+
+        /** 美业执行留存：记下已出库观察（记过的必须相同） */
+        public JsonNode retentionIssued(String key, InventoryHostApi.RetentionIssued body) {
+            return call(() -> api.retentionIssued(ownerRef, ownerType, key, actor, body));
+        }
+
+        /** 报表事实：门店出货库位在 {@code [from, to)} 的流水，区间含此刻时另带当前余额（§2.33） */
+        public InventoryHostApi.ReportFacts reportFacts(String storeRef, java.time.Instant from, java.time.Instant to,
+                                                        int limit) {
+            return call(() -> api.reportFacts(ownerRef, ownerType, storeRef, from, to, limit));
+        }
+
+        /** 这本账的概况（§2.33） */
+        public InventoryHostApi.Digest digest() {
+            return call(() -> api.digest(ownerRef, ownerType));
         }
 
         public List<Balance> balances(String itemRef, String locationRef) {

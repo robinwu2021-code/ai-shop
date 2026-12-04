@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -66,5 +67,16 @@ public class InvBusinessDay {
     /** 次日零点，换成库里的时间（不含） */
     public LocalDateTime end(LocalDate day) {
         return start(day.plusDays(1));
+    }
+
+    /** 宿主冻结的业务日边界（含切点）换成库里的时间 */
+    public LocalDateTime stored(Instant at) {
+        return LocalDateTime.ofInstant(at, stored);
+    }
+
+    /** {@code [from, to)} 是否含此刻 */
+    public boolean covers(Instant from, Instant to) {
+        Instant now = clock.instant();
+        return !now.isBefore(from) && now.isBefore(to);
     }
 }

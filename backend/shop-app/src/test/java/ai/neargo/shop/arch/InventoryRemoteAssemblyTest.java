@@ -15,6 +15,21 @@ import ai.neargo.shop.invbridge.StockSyncAppService;
 import ai.neargo.shop.invbridge.StockSyncSweepJob;
 import ai.neargo.shop.invbridge.InventoryOverviewQuery;
 import ai.neargo.shop.portal.biz.BizOrderInventoryTraceController;
+import ai.neargo.shop.invbridge.InvManagedBackfillRunner;
+import ai.neargo.shop.invbridge.InventoryHealthService;
+import ai.neargo.shop.invbridge.MerchantStockDigestService;
+import ai.neargo.shop.invbridge.impl.RemoteInventoryHealthService;
+import ai.neargo.shop.invbridge.impl.RemoteMerchantStockDigestService;
+import ai.neargo.shop.invbridge.port.RemoteInventoryReportFactsPort;
+import ai.neargo.shop.invbridge.port.RemoteInventoryExecutionStockRetentionPort;
+import ai.neargo.shop.inventory.service.ReservationExecutionRetentionService;
+import ai.neargo.shop.spi.product.InventoryExecutionStockRetentionPort;
+import ai.neargo.shop.inventory.service.InventoryReportFactsService;
+import ai.neargo.shop.portal.ops.OpsInventoryHealthController;
+import ai.neargo.shop.portal.ops.OpsInventoryReconController;
+import ai.neargo.shop.portal.ops.OpsInventoryRemoteUnavailableController;
+import ai.neargo.shop.portal.ops.OpsInventoryRepairController;
+import ai.neargo.shop.portal.ops.OpsLinkHealthController;
 import ai.neargo.shop.portal.biz.BizStockSyncController;
 import ai.neargo.shop.portal.ops.OpsInventoryOrderTraceController;
 import ai.neargo.shop.invbridge.InventoryTraceSyncProjection;
@@ -143,6 +158,25 @@ class InventoryRemoteAssemblyTest {
         assertThat(ctx.getBeanNamesForType(InventoryTraceSyncProjection.class)).isEmpty();
         assertThat(OpenInventoryController.class).hasAnnotation(ConditionalOnInventoryConsole.class);
         assertThat(OpenInventoryController.class.getAnnotation(Profile.class).value()).containsExactly("openapi");
+    }
+
+    @Test
+    @DisplayName("★★★ 美业执行留存、运营健康 / 概况 / 报表源在远程形态装配；搬运、对差、链路健康明确 403；内嵌那份不装（§2.33 AC-33.5～AC-33.8）")
+    void opsFactsAssemble() {
+        for (Class<?> c : List.of(OpsInventoryHealthController.class, OpsInventoryRemoteUnavailableController.class,
+                RemoteInventoryHealthService.class, RemoteMerchantStockDigestService.class,
+                RemoteInventoryReportFactsPort.class, RemoteInventoryExecutionStockRetentionPort.class)) {
+            assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
+        }
+        assertThat(ctx.getBeanNamesForType(InventoryHealthService.class)).hasSize(1);
+        // 美业执行留存：库存组件只有远程这一份（内嵌那份与它的领域服务不装）
+        assertThat(ctx.getBeanNamesForType(InventoryExecutionStockRetentionPort.class)).hasSize(1);
+        assertThat(ctx.getBeanNamesForType(ReservationExecutionRetentionService.class)).isEmpty();
+        assertThat(ctx.getBeanNamesForType(MerchantStockDigestService.class)).hasSize(1);
+        for (Class<?> c : List.of(InventoryReportFactsService.class, OpsInventoryReconController.class,
+                OpsInventoryRepairController.class, OpsLinkHealthController.class, InvManagedBackfillRunner.class)) {
+            assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).isEmpty();
+        }
     }
 
     @Test
