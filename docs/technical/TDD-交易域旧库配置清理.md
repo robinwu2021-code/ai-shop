@@ -113,6 +113,21 @@ C4 的「测试库按 `n_trade_full` 结构单独建」还要清掉旧迁移链�
 
 三项合起来就是交易主干与两个业态分支的大部分迁移，一次清理做不完。按要求先停下报给「商品訂單域」，由用户定范围与先后（Q7）。
 
+#### 2.1.1 C4 未排方案的 Mapper（12-04 重算后 34 个，补方案）
+
+12-04 按 HEAD 重跑 `trade-dev-inventory.py`（输出到临时目录，未覆盖仓库清单）：主库句柄上碰交易/商品/餐饮表的 Mapper 72 个，其中未排方案的从 12-03 的 37 个降到 34 个（基座 10、餐饮 24；差额是期间别的会话删掉的）。去向全部按 `db-split-manifest.csv` 定，分组如下：
+
+| 新方案 | Mapper（旧表） | 去向（manifest） | 谁做 | 卡点 |
+|---|---|---|---|---|
+| A1 审计并入 | 基座 `TradeMappers.StatusLogMapper`、`OrderStatusLogMapper`（`ord_status_log`）、`ServiceExecutionMapper.ActionMapper`（`ord_service_execution_action`）、`TradeMappers.ChannelFundingHistoryMapper`（`ord_channel_funding_history`）；餐饮 `FoodMappers.ActionLogMapper`（`fnb_action_log`） | 基础能力库统一审计 `sys_audit_log`（02-n_common） | 本会话改写入方；审计写入端口归基础功能域 | 需基础功能域给出审计写入端口（或确认直接挂 `common` 句柄写 `sys_audit_log`） |
+| I1 开票并入 | `TradeMappers.InvoiceDataFillMapper`（`ord_invoice_data_fill`）、`TradeMappers.InvoiceRequestMapper`、`order.mapper.InvoiceRequestMapper`（`ord_invoice_request`） | `ivc_invoice_application`（12-n_service，`invoice` 句柄） | 本会话 | `ord_invoice_data_fill` 是门店单补资料（StoreOrderMysqlTest 在用），并入前要核字段映射 |
+| J1 任务游标 | `OrderPointsRecoveryCursorMapper`、`OrderPointsWorkCursorMapper`、`OrderPointsRefundRetryMapper` | 任务库 `job_cursor`（14-n_job） | 本会话 | 积分退还已并入 `ord_refund_obligation`（C2），先核这三张是否还有读写方，没有就直接删 |
+| F6 餐饮二套库存账退役 | 餐饮 `ProductionConsumption(Line)Mapper`、`ReturnStockDispositionMapper`、`Stock{Balance,Command,Item,Movement,Reservation,ReservationItem}Mapper`、`StockSync{Config,Delivery,Difference,ItemState,Mapping,Reconciliation}Mapper`（15 个） | 退役，改走库存库（`inventory` 句柄） | 餐饮会话（不动 food-core） | 随 C5 |
+| F7 餐饮桌边身份与设备 | `DiningIdentityMappers.{Authorization,Device,Operation}Mapper`、`FoodMappers.{GuestSession,TableToken}Mapper`（5 个） | `guest_session`、`mch_store_device`、`mch_store_code`（平台基础库）；`fnb_identity_operation` 不建表（应用层防重） | 餐饮会话；平台表归基础功能域 | **设计缺口**：`guest_session`、`mch_store_device` 在设计 DDL 里还没有建表语句，只有 `mch_store_code`（01-n_platform）|
+| F8 餐饮日结并入支付 | `FoodMappers.Close{Run,Adjustment,Exception}Mapper`（3 个） | `stl_settlement`（类型=日结）、`pay_exception` | 餐饮会话；支付侧归 pay 会话 | 随 C5 |
+
+本会话做 A1、I1、J1（基座 10 个），其余 24 个归餐饮分支（F6–F8），C4 收口时一并核对。
+
 L6、L9–L11 不在交易域清理范围：L6 要等全部模块离开主库，L9 属会员域，L10、L11 是历史记录。
 
 服务器上每台要改的项列在专题 §7，本仓库不改服务器文件。
