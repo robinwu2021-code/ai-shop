@@ -3,7 +3,6 @@ package ai.neargo.shop.beauty.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.beauty.config.BeautyChannelAutoConfiguration;
-import ai.neargo.shop.beauty.port.RemoteAppointmentSourceAuthorityPort;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.AppointmentAvailabilityService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
@@ -27,10 +26,10 @@ class BookingChannelWiringTest {
                 // 87311602b 起任务准备的远程端口要用宿主的 InternalBindings（独立部署时由平台装配）
                 .withBean(InternalBindings.class, () -> new InternalBindings("key"));
         runner.withPropertyValues("shop.beauty.enabled=true", "shop.beauty.deployment=standalone").run(ctx -> {
-            assertThat(ctx).hasNotFailed().hasSingleBean(ResourceSourceAuthorityPort.class)
+            // 占用在美业自己的行业库，平台不再回调美业核对来源（TDD-美业预约收口行业库 B3）
+            assertThat(ctx).hasNotFailed().doesNotHaveBean(ResourceSourceAuthorityPort.class)
                     .hasSingleBean(AppointmentService.class).hasSingleBean(AppointmentAvailabilityService.class)
                     .hasSingleBean(ServiceOperationQueryService.class).hasSingleBean(ServiceOperationRecoveryService.class);
-            assertThat(ctx.getBean(ResourceSourceAuthorityPort.class)).isInstanceOf(RemoteAppointmentSourceAuthorityPort.class);
         });
         for (String[] properties : new String[][] {{"shop.beauty.enabled=false", "shop.beauty.deployment=standalone"},
                 {"shop.beauty.enabled=true", "shop.beauty.deployment=embedded"}}) {

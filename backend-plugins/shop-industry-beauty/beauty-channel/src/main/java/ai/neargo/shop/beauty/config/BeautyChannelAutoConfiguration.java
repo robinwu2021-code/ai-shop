@@ -15,7 +15,6 @@ import ai.neargo.shop.beauty.client.RemoteWorkOrderService;
 import ai.neargo.shop.beauty.client.RemoteServiceTaskPreparationService;
 import ai.neargo.shop.beauty.service.ServiceTaskPreparationService;
 import ai.neargo.shop.beauty.spi.BeautyTaskPreparationInternalApi;
-import ai.neargo.shop.beauty.port.RemoteAppointmentSourceAuthorityPort;
 import ai.neargo.shop.beauty.service.AppointmentAvailabilityService;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.GuestRegistrationService;
@@ -33,7 +32,6 @@ import ai.neargo.shop.beauty.spi.BeautyCatalogInternalApi;
 import ai.neargo.shop.beauty.spi.BeautyDefinitionInternalApi;
 import ai.neargo.shop.beauty.spi.BeautyPolicyInternalApi;
 import ai.neargo.shop.beauty.spi.BeautyReceptionInternalApi;
-import ai.neargo.shop.beauty.spi.BeautySourceInternalApi;
 import ai.neargo.shop.svc.InternalBindings;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
@@ -110,13 +108,6 @@ public class BeautyChannelAutoConfiguration {
             BeautyReceptionInternalApi reception, InternalBindings bindings) {
         return new RemoteServiceOperationRecoveryService(reception, bindings);
     }
-    @Bean
-    @ConditionalOnProperty(prefix = "shop.beauty", name = "deployment", havingValue = "standalone")
-    RemoteAppointmentSourceAuthorityPort beautyRemoteAppointmentSourceAuthorityPort(InternalHttp http) {
-        return new RemoteAppointmentSourceAuthorityPort(http.client(ServiceName.BEAUTY,
-                BeautySourceInternalApi.class, Duration.ofSeconds(5)));
-    }
-
     @Bean
     @ConditionalOnProperty(prefix = "shop.beauty", name = "deployment", havingValue = "standalone")
     @ConditionalOnMissingBean(BeautyReceptionInternalApi.class)

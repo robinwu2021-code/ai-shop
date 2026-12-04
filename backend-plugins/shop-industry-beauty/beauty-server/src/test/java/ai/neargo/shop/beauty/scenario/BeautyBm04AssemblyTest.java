@@ -176,9 +176,7 @@ class BeautyBm04AssemblyTest {
         for (Class type :
                 new Class[] {
                     BeautyMappers.AppointmentMapper.class,
-                    BeautyMappers.AppointmentOperationMapper.class,
                     BeautyMappers.AppointmentArrangementMapper.class,
-                    BeautyMappers.AppointmentCommandMapper.class,
                     BeautyMappers.AppointmentItemMapper.class,
                     BeautyMappers.StorePolicyMapper.class,
                     BeautyMappers.StorePolicyVersionMapper.class,
@@ -197,6 +195,10 @@ class BeautyBm04AssemblyTest {
                     BeautyMappers.TradeBindingMapper.class
                 }) {
             runner = runner.withBean(type, () -> mock(type));
+        }
+        // 资源预约引擎在行业库（TDD-美业预约收口行业库 B2/B3）：引擎的 Mapper（行业句柄由宿主别名到主库）
+        for (Class type : ai.neargo.shop.beauty.booking.mapper.BookingMappers.class.getDeclaredClasses()) {
+            if (type.isInterface()) runner = runner.withBean(type, () -> mock(type));
         }
         return runner;
     }

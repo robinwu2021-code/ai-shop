@@ -14,23 +14,18 @@ import ai.neargo.shop.beauty.client.RemoteServiceOperationQueryService;
 import ai.neargo.shop.beauty.dto.AppointmentSummaryVO;
 import ai.neargo.shop.beauty.dto.MyAppointmentDetailVO;
 import ai.neargo.shop.beauty.dto.OperationVO;
-import ai.neargo.shop.beauty.port.AppointmentSourceAuthorityPortImpl;
-import ai.neargo.shop.beauty.port.RemoteAppointmentSourceAuthorityPort;
 import ai.neargo.shop.beauty.server.api.InternalBeautyBookingController;
 import ai.neargo.shop.beauty.server.api.InternalBeautyOperationController;
-import ai.neargo.shop.beauty.server.api.InternalBeautySourceController;
 import ai.neargo.shop.beauty.service.AppointmentAvailabilityService;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
 import ai.neargo.shop.beauty.service.ServiceOperationRecoveryService;
 import ai.neargo.shop.beauty.spi.BeautyBookingInternalApi;
 import ai.neargo.shop.beauty.spi.BeautyReceptionInternalApi;
-import ai.neargo.shop.beauty.spi.BeautySourceInternalApi;
 import ai.neargo.shop.common.ApiResponseWrapper;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.GlobalExceptionHandler;
-import ai.neargo.shop.spi.resource.ResourceSourceAuthorityPort;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
 import ai.neargo.shop.svc.InternalBindings;
 import ai.neargo.shop.svc.InternalHttp;
@@ -76,8 +71,6 @@ class BookingMachineTransportTest {
                                     BeautyReceptionInternalApi.class,
                                     Duration.ofSeconds(2)),
                             new InternalBindings("machine-key"));
-            var source = new RemoteAppointmentSourceAuthorityPort(http.client("BEAUTY",
-                    BeautySourceInternalApi.class, Duration.ofSeconds(2)));
             var count = context.getBean(AtomicInteger.class);
             for (LoginUser user :
                     List.of(
@@ -118,11 +111,6 @@ class BookingMachineTransportTest {
                                                         + ":"
                                                         + user.subjectKind().name());
                             }
-                            var request = request(user, "A");
-                            assertThat(source.query(request).state())
-                                    .isEqualTo(ResourceSourceAuthorityPort.State.UNKNOWN);
-                            assertThat(source.freeze(request).binding())
-                                    .isEqualTo(request.binding());
                             return null;
                         });
             }
@@ -157,13 +145,6 @@ class BookingMachineTransportTest {
                                 .isInstanceOf(BizException.class)
                                 .extracting(e -> ((BizException) e).errorCode())
                                 .isEqualTo(ErrorCode.BEAUTY_SEARCH_INCOMPLETE);
-                        assertThatThrownBy(
-                                        () ->
-                                                source.query(
-                                                        request(
-                                                                LoginUser.merchant("M", "m"),
-                                                                "FOREIGN")))
-                                .isInstanceOf(RuntimeException.class);
                         return null;
                     });
             assertThat(SecurityUtils.currentUser()).isEmpty();
@@ -184,22 +165,6 @@ class BookingMachineTransportTest {
     private static DelegatedIdentity identity(LoginUser u) {
         return new DelegatedIdentity(u.tenantNo(), u.realm().name(), u.subjectKind().name(), u.userNo());
     }
-    private static ResourceSourceAuthorityPort.Request request(LoginUser u, String appointment) {
-        var b =
-                new ResourceSourceAuthorityPort.Binding(
-                        "MAIN",
-                        "E",
-                        "S",
-                        "CMD",
-                        "BEAUTY_APPOINTMENT",
-                        appointment,
-                        0,
-                        "RESERVE",
-                        "a".repeat(64),
-                        "b".repeat(64));
-        return new ResourceSourceAuthorityPort.Request(b, u.userNo(), u.realm().name(), u.subjectKind().name());
-    }
-
     @Configuration(proxyBeanMethods = false)
     @ImportAutoConfiguration({
         TomcatServletWebServerAutoConfiguration.class,
@@ -209,7 +174,6 @@ class BookingMachineTransportTest {
     })
     @Import({
         InternalBeautyBookingController.class,
-        InternalBeautySourceController.class,
         InternalBeautyOperationController.class,
         GlobalExceptionHandler.class,
         ApiResponseWrapper.class
@@ -264,19 +228,6 @@ class BookingMachineTransportTest {
                         "CREATE",
                         null);
             };
-        }
-        @Bean AppointmentSourceAuthorityPortImpl source(AtomicInteger calls) {
-            var source = mock(AppointmentSourceAuthorityPortImpl.class);
-            when(source.query(any())).thenAnswer(invocation -> {
-                ResourceSourceAuthorityPort.Request request = invocation.getArgument(0);
-                calls.incrementAndGet();
-                assertThat(SecurityUtils.requireUser().userNo()).isEqualTo(request.operatorNo());
-                if (!"A".equals(request.binding().sourceNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
-                return new ResourceSourceAuthorityPort.Decision(request.binding(),
-                        ResourceSourceAuthorityPort.State.UNKNOWN, null, null, null, null, null, null);
-            });
-            when(source.freeze(any())).thenAnswer(invocation -> source.query(invocation.getArgument(0)));
-            return source;
         }
     }
 }

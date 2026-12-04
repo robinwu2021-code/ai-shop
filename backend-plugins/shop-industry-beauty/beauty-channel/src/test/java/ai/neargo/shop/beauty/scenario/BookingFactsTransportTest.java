@@ -4,12 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.auth.DelegatedIdentityContext;
-import ai.neargo.shop.beauty.port.RemoteAppointmentSourceAuthorityPort;
 import ai.neargo.shop.beauty.port.RemoteCustomerIdentityPort;
 import ai.neargo.shop.beauty.port.RemoteResourceBookingPort;
 import ai.neargo.shop.beauty.port.RemoteResourceCandidatesPort;
 import ai.neargo.shop.beauty.port.RemoteServiceCatalogFactsPort;
-import ai.neargo.shop.beauty.spi.BeautySourceInternalApi;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.member.CustomerIdentityInternalApi;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
@@ -134,26 +132,6 @@ class BookingFactsTransportTest {
             DelegatedIdentityContext.call(ID, () -> {
                 assertThatThrownBy(() -> port.resolveReference(c,
                         q)).isInstanceOf(IllegalStateException.class); return null;
-            });
-        }
-    }
-    @Test void reverseUnknownDoesNotBecomePermissionAndDifferentFullBindingFailsClosed() throws Exception {
-        try (var tcp = new Tcp()) {
-            var port = new RemoteAppointmentSourceAuthorityPort(tcp.http().client("BEAUTY",
-                    BeautySourceInternalApi.class,
-                    Duration.ofSeconds(1)));
-            var b = binding("CMD");
-            var request = new ResourceSourceAuthorityPort.Request(b, "U", "MERCHANT", "USR");
-            tcp.reply = body -> JSON.writeValueAsString(new ResourceSourceAuthorityPort.Decision(b,
-                    ResourceSourceAuthorityPort.State.UNKNOWN, null, null, null, null, null, null));
-            DelegatedIdentityContext.call(ID, () -> {
-                assertThat(port.query(request).state()).isEqualTo(ResourceSourceAuthorityPort.State.UNKNOWN);
-                        return null;
-            });
-            tcp.reply = body -> JSON.writeValueAsString(new ResourceSourceAuthorityPort.Decision(binding("OTHER"),
-                    ResourceSourceAuthorityPort.State.UNKNOWN, null, null, null, null, null, null));
-            DelegatedIdentityContext.call(ID, () -> {
-                assertThatThrownBy(() -> port.freeze(request)).isInstanceOf(IllegalStateException.class); return null;
             });
         }
     }
