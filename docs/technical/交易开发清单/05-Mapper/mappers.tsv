@@ -162,7 +162,6 @@ food.mapper.FoodMappers.RecipeMapper	shop-industry-food/food-core	餐饮	main	n_
 food.mapper.FoodMappers.ReservationMapper	shop-industry-food/food-core	餐饮	industry	n_industry	fnb_reservation			
 food.mapper.FoodMappers.ReturnItemMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_return,fnb_return_item	fnb_return,fnb_return_item		fnb_return→?; fnb_return_item→?
 food.mapper.FoodMappers.ReturnMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_return	fnb_return		fnb_return→?
-food.mapper.FoodMappers.ReturnStockDispositionMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_return_stock_disposition	fnb_return_stock_disposition		fnb_return_stock_disposition→?
 food.mapper.FoodMappers.SalesQuotaClaimMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_sales_quota_claim	fnb_sales_quota_claim	F1	fnb_sales_quota_claim→?
 food.mapper.FoodMappers.SalesRestrictionMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_sales_restriction	fnb_sales_restriction	F1	fnb_sales_restriction→prd_sales_quota
 food.mapper.FoodMappers.SeatMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_seat	fnb_seat		fnb_seat→?
@@ -171,18 +170,6 @@ food.mapper.FoodMappers.SettlementItemMapper	shop-industry-food/food-core	餐饮
 food.mapper.FoodMappers.SettlementMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_return,fnb_settlement	fnb_return,fnb_settlement	F5	fnb_return→?; fnb_settlement→?
 food.mapper.FoodMappers.SkuStationMapper	shop-industry-food/food-core	餐饮	trade	n_trade_full	fnb_sku_station	fnb_sku_station	F1	fnb_sku_station→?
 food.mapper.FoodMappers.StationMapper	shop-industry-food/food-core	餐饮	industry	n_industry	fnb_station,ind_store_policy			
-food.mapper.FoodMappers.StockBalanceMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_balance	fnb_stock_balance		fnb_stock_balance→?
-food.mapper.FoodMappers.StockCommandMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_command	fnb_stock_command		fnb_stock_command→?
-food.mapper.FoodMappers.StockItemMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_item	fnb_stock_item		fnb_stock_item→?
-food.mapper.FoodMappers.StockMovementMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_movement	fnb_stock_movement		fnb_stock_movement→?
-food.mapper.FoodMappers.StockReservationItemMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_reservation_item	fnb_stock_reservation_item		fnb_stock_reservation_item→?
-food.mapper.FoodMappers.StockReservationMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_reservation	fnb_stock_reservation		fnb_stock_reservation→?
-food.mapper.FoodMappers.StockSyncConfigMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_sync_config	fnb_stock_sync_config		fnb_stock_sync_config→?
-food.mapper.FoodMappers.StockSyncDeliveryMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_sync_delivery	fnb_stock_sync_delivery		fnb_stock_sync_delivery→?
-food.mapper.FoodMappers.StockSyncDifferenceMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_sync_difference	fnb_stock_sync_difference		fnb_stock_sync_difference→?
-food.mapper.FoodMappers.StockSyncItemStateMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_sync_item_state	fnb_stock_sync_item_state		fnb_stock_sync_item_state→?
-food.mapper.FoodMappers.StockSyncMappingMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_sync_mapping	fnb_stock_sync_mapping		fnb_stock_sync_mapping→?
-food.mapper.FoodMappers.StockSyncReconciliationMapper	shop-industry-food/food-core	餐饮	main	n_platform	fnb_stock_sync_reconciliation	fnb_stock_sync_reconciliation		fnb_stock_sync_reconciliation→?
 food.mapper.FoodMappers.StorePolicyMapper	shop-industry-food/food-core	餐饮	industry	n_industry	ind_store_policy			
 food.mapper.FoodMappers.TableAreaMapper	shop-industry-food/food-core	餐饮	industry	n_industry	fnb_table,fnb_table_area,fnb_table_occupancy			
 food.mapper.FoodMappers.TableMapper	shop-industry-food/food-core	餐饮	industry	n_industry	fnb_table,fnb_table_occupancy			

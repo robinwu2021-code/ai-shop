@@ -76,7 +76,12 @@ public final class FoodIndustryTables {
                     "fnb_cash_payment_link",
                     "fnb_cash_shift",
                     "fnb_metric_definition",
-                    "fnb_report_run");
+                    "fnb_report_run",
+                    // 餐饮自带库存账第 1 步退役的 13 张（TDD-餐饮自带库存账退役）：私有迁移仍会建，代码已不读写
+                    "fnb_stock_sync_config", "fnb_stock_sync_mapping", "fnb_stock_sync_item_state",
+                    "fnb_stock_sync_delivery", "fnb_stock_sync_reconciliation", "fnb_stock_sync_difference",
+                    "fnb_stock_item", "fnb_stock_balance", "fnb_stock_reservation", "fnb_stock_reservation_item",
+                    "fnb_stock_command", "fnb_stock_movement", "fnb_return_stock_disposition");
 
     /** 主库里不再要求的旧表：改名的、合并掉的与直接退役的。 */
     public static Set<String> retired() {
