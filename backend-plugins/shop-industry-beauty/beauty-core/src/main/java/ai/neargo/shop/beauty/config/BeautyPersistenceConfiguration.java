@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.FullyQualifiedAnnotationBeanNameGenerator;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -22,11 +23,14 @@ import javax.sql.DataSource;
 // 美业的预约（含过渡的预约操作表）在门店交易库（ADR-068）：按标记收到交易句柄；门店策略与服务执行（工单、任务、
 // 步骤、绑定、提交、参与、接待）在行业库：按标记收到行业句柄
 @MapperScan(basePackages = "ai.neargo.shop.beauty.mapper", markerInterface = TradeTableMapper.class,
-        sqlSessionTemplateRef = "beautyTradeSqlSessionTemplate")
-// 资源预约引擎的 rsv_* 也在行业库（TDD-美业预约收口行业库 §2.5 B2）
+        sqlSessionTemplateRef = "beautyTradeSqlSessionTemplate",
+        nameGenerator = FullyQualifiedAnnotationBeanNameGenerator.class)
+// 资源预约引擎的 rsv_* 也在行业库（TDD-美业预约收口行业库 §2.5 B2）。两处都用全限定名作 bean 名：
+// 平台 shop-merchant 的 BookingMappers 在 B5 删除前与美业同名（bookingMappers.PersonnelSkillMapper），简单名会撞
 @MapperScan(basePackages = {"ai.neargo.shop.beauty.mapper", "ai.neargo.shop.beauty.booking.mapper"},
         markerInterface = IndustryTableMapper.class,
-        sqlSessionTemplateRef = "beautyIndustrySqlSessionTemplate")
+        sqlSessionTemplateRef = "beautyIndustrySqlSessionTemplate",
+        nameGenerator = FullyQualifiedAnnotationBeanNameGenerator.class)
 public class BeautyPersistenceConfiguration {
     @Bean
     BeautyDataScopeRegistration beautyDataScopeRegistration() {
