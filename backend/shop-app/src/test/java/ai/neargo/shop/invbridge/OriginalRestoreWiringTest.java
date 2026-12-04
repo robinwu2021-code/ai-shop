@@ -29,6 +29,11 @@ class OriginalRestoreWiringTest {
                 .withBean(OutboxEventBus.class, () -> mock(OutboxEventBus.class))
                 .withBean(SysOutboxMapper.class, () -> mock(SysOutboxMapper.class))
                 .withBean(InvManagedPort.class, () -> mock(InvManagedPort.class))
+                // StockPortImpl 的 setter 注入（D4 起）：mock 实例也会被注入，缺 bean 上下文起不来
+                .withBean(ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper.class,
+                        () -> mock(ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper.class))
+                .withBean(ai.neargo.shop.product.service.impl.StoreSkuWrites.class,
+                        () -> mock(ai.neargo.shop.product.service.impl.StoreSkuWrites.class))
                 .withBean(ObjectMapper.class, ObjectMapper::new);
     }
 
