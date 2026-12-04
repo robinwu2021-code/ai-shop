@@ -878,6 +878,42 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | T21.1 | 领域范围过滤 + 服务 4 个端点 + 客户端 + 服务端流测 | AC-31.1～AC-31.4 |
 | T21.2 | 商城 4 个控制器改形态条件、路由选实现 + 单测 + 装配测试 | AC-31.5～AC-31.8 |
 
+### 2.32 远程形态：物料目录 / 精确需求计划 / 生产扣料（M22，2026-12-04，缺口 #3 / #16）
+
+> 档位 2：服务新增宿主端点 15 个（物料 2、计划 10、扣料 3）、客户端方法 3 个；商城端点不变（三个内部端点在远程形态重新可用）。
+> 能力码不新增：计划与扣料挂已有的 `PRODUCTION` 能力包（「按需计划、生产扣料」），物料目录只读、不挂能力包。
+>
+> 现状：餐饮订单的精确计划（成品 / 配方叶子预留 → 受理 / 分配 → 按阶段出库 / 释放 / 补料 / 冲回 / 撤回）、出品扣料、物料目录
+> 只在内嵌 `InventoryDemandPlanPortImpl` / `InventoryProductionPortImpl` / `MaterialCatalogQueryPortImpl`，连同三个内部端点都是
+> `@ConditionalOnInventory`；远程形态这三个端口没有 bean，餐饮下单回「定价归属不支持」、出品扣料与物料查询不可用。
+> 表结构（`inv_demand_plan` / `inv_demand_leaf` / `inv_demand_operation` / `inv_production_operation`）与持久层（`InventoryDemandPlanMapper` /
+> `InventoryProductionMapper` / `InventoryExactSupportMapper`）早在 `inventory-domain`，服务库已有，不加迁移。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-80 | 远程形态，凭证业主的宿主编号 = 请求里的商家号 | `POST /materials/batch {entityNo, itemIds}` / `POST /materials/by-sku {entityNo, storeNo, skuNos}` | 回物料定义（含定义摘要，与商城 `MaterialCatalogFacts` 逐位相同）；按 SKU 时带该门店库位在库；查不到 / 停用 / 一物多 SKU 的不在结果里；门店没有库位 403；商家号不是本业主 403 |
+| AC-81 | 业主开了 `PRODUCTION` | `POST /demand-plans/reserve {plan, ttlSeconds, lifecycleVersion}` | 计划摘要核对通过后逐叶子占货（成品叶子按宿主 SKU 认物料、配方叶子按服务物料号；分支门店按库位宿主编号）；同计划重放不重复占货；缺货 409 `STOCK_SHORT` |
+| AC-82 | 计划已受理 / 分配 | `issue-delta` / `issue` / `release` / `supplement` / `reverse` / `withdraw` / `accept-unpaid` / `allocate-paid` / `query` | 状态机、余额动作、批次成本与内嵌逐条相同；按 `operationRef` 幂等，同号同参回原回执、异参 409；撤回未到的计划留墓碑，迟到的预留不占货 |
+| AC-83 | 同上 | `POST /production/consume`（带计划凭证） | 从计划配方叶子出库，回执带实发行与成本；同事件同内容回原回执、异内容 409；`query` 不建单；`reverse` 冲回并恢复占用 |
+| AC-84 | 同上 | `POST /production/consume`（不带计划凭证） | 门店库位直接过一张生产 / 报损出库单（来源号 = 门店号 + 事件号摘要），同事件幂等；没过账的事件 `query` 回 `ABSENT` |
+| AC-85 | 业主没开 `PRODUCTION` | 任一计划 / 扣料端点 | 403 `CAPABILITY_DISABLED` |
+| AC-86 | 商城远程形态 | `MaterialCatalogQueryPort` | 转服务 AC-80；本地先过同一组边界（不过不调服务）；服务回来的定义摘要不对 → 409 |
+| AC-87 | 同上 | `InventoryDemandPlanPort` | 请求体与内部接口 `InventoryDemandPlanInternalApi` 相同地转服务；服务错误经 `InventoryErrors` 翻回商城码；非主租户 400 |
+| AC-88 | 同上 | `InventoryProductionPort` | 转服务 AC-83 / AC-84；回执请求摘要必须等于本地 `InventoryProductionFacts.hash`，不同 409；不带计划的非整数量本地回「功能不可用」 |
+
+| 项 | 落点 |
+|---|---|
+| 领域 | `inventory-domain` 新增 `HostMaterialCatalogService` / `HostDemandPlanService` / `HostProductionService`（+ `impl`）：照搬内嵌三个端口实现，「商家号 → 业主 / SKU → 物料 / 门店 → 库位」换成凭证业主（`ExactOwner` 核商家号 = 业主宿主编号）与 `HostReferenceService`；`support.ExactFacts`：计划校验 / 计划摘要 / 生产规范化与摘要 / 物料定义摘要，与商城 `InventoryDemandPlanFacts` / `InventoryProductionFacts` / `MaterialCatalogFacts` / `PricingSnapshotHash` 逐位相同（独立交付时 `shop-base` 不在，同 `InvKeys` 的理由） |
+| 服务 | `ExactStockController`：`POST /api/inventory/v1/materials/{batch,by-sku}`、`/demand-plans/{reserve,withdraw,query,accept-unpaid,allocate-paid,issue-delta,issue,release,supplement,reverse}`、`/production/{consume,query,reverse}`；请求体与商城内部接口逐字段相同；领域按 operationRef / 事件号幂等，不经命令表（同 `SystemReservationController`） |
+| 客户端 | `InventoryHostApi.materials / demandPlan / production`（`{action}` 路径变量，体与回执用 `JsonNode`，宿主自己的记录直接收发）+ `Session` 同名方法 |
+| 商城 | `invbridge.port`：`ServiceExactCalls`（按商家号开账本会话、错误翻译、回执读回商城记录）+ `ServiceMaterialCatalogPort` / `ServiceDemandPlanPort` / `ServiceProductionPort`，都 `@ConditionalOnInventoryRemote`；`InternalInventoryDemandPlanController` / `InternalInventoryProductionController` / `InternalMaterialCatalogController` 改 `@ConditionalOnInventoryConsole` |
+| 不做 | 内嵌形态下已翻到服务的商家（`InventoryConsoleRoute.remoteFor`）仍走内嵌端口 —— 见 M22 待定；内嵌三个实现不改 |
+
+| 任务 | 内容 | AC |
+|---|---|---|
+| T22.1 | 领域服务 + 服务端点 + 客户端 + 服务端流测 | AC-80～AC-85 |
+| T22.2 | 商城远程三端口 + 内部端点改形态条件 + 单测 + 装配测试 | AC-86～AC-88 |
+
 ---
 
 ## §3 选型
@@ -1248,6 +1284,13 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 - 偏差：① 内嵌混合期（内嵌形态里有商家已翻到服务）运营轨迹仍只读本地 —— 运营只有订单号、不知道是哪个商家；商家后台轨迹已按商家号分流。② 远程形态线上下单仍扣商城自己的库存、预留不进服务（§2.29 AC-73a），所以远程下商城订单的服务轨迹在线上扣减走服务之前通常为空，端点可用、结构对。
 - 待定：上面 ①（内嵌混合期运营轨迹是否要「本地 + 服务系统级」合并）—— 先保守不合并，等内嵌退役即消失。
 - 测试：服务 `OrderTraceAndOpenCredentialFlowTest` 2（账本内 / 系统级范围、出库流水、空单号、账本凭证调系统级 403；校验回商家号、范围不够 / 钥匙错 / 缺头 / 账归内嵌写都 401、非开放范围 400、吊销非本系统 404、吊销后 401 且列表 `REVOKED`、输出里没有密钥）；回归 `ReservationClientContractTest` 7、`InventoryClientContractTest` 2、`ServicePlatformFlowTest` 7、`InventoryArchitectureTest` 3、`StandaloneContextTest` 3。商城 `InventoryRemoteTraceAndOpenApiTest` 4（运营 / 商家轨迹走服务、服务不可用翻码；开放接口校验后转发、401；吊销走服务）、`InventoryRemoteAssemblyTest` 5（新增轨迹与凭证管理在远程装配、投影不在、开放接口形态条件；`gapFeaturesAreAbsent` 移出这两项）、`InventoryTraceSyncProjectionTest` 2（lambda 改三参）；回归 `InventoryOpenApiTest` 5、`InventoryOpsEndpointTest` 7、`InventoryFlowTest` 37、`InventoryRemoteModeTest` 7、`StockFactsTest` 4、`InventoryFeedPullJobTest` 4、`BizEndpointPermTest` 12、`EndpointSnapshotTest` 1（基线未变）、`ControllerProfileTest` 2、`InventoryDisabledContextTest` 1、`ConditionalBeanWiringTest` 1、`ScheduledJobConventionTest` 6，全部通过。
+
+### M22 · 远程：物料目录 / 精确需求计划 / 生产扣料（2026-12-04，T22.1 ~ T22.2）
+
+- 与 §2.32 一致：领域三服务照搬内嵌实现（状态机、余额 SQL、批次成本、幂等记录同一套持久层）；`ExactStockController` 15 个端点；`InventoryHostApi` 三个 `{action}` 交换 + `Session` 三方法；商城三个远程端口 + `ServiceExactCalls`，内部端点改 `@ConditionalOnInventoryConsole`。
+- 偏差：① 内嵌「不带计划的非整数量」回 `ENTITLEMENT_FEATURE_UNAVAILABLE`，服务没有该码，回 403 `CAPABILITY_DISABLED`；商城远程端口本地先判，仍回原码。② 计划 / 扣料不经命令表（`Idempotency-Key` 可不带），按 operationRef / 事件号幂等 —— 命令表只回首次快照，重放要回当前进度。③ 服务业主由凭证定，请求里的商家号只用来核对（不等 403），内嵌时期是「商家号找业主、找不到 404」。④ 配方叶子 / 物料目录的物料号是服务自己的物料号（宿主从 `materials/by-sku` 拿到），成品叶子与 SKU 查询用宿主 SKU 号 —— 与内嵌「配方叶子用库存物料号」同形。
+- 待定：内嵌形态下已翻到服务的商家（`remoteFor=true`）餐饮精确计划仍走内嵌端口（当前 `@ConditionalOnInventoryRemote`，内嵌形态不装远程端口；按路由选需要 `IndustryStockOwnerRouter` 等五处 `orderedStream().limit(2)` 的调用方改成路由选择）。远程形态下的餐饮下单 / 出品端到端（含 `FoodChannelVerticalNativeIT` 一类 food-embedded 场景）未跑，只有服务端流测 + 商城端口单测。
+- 测试：服务 `ExactStockFlowTest` 4（目录 / 门店无库位 403 / 他家商家号 403；预留→受理→带计划扣料→重放→异内容 409→冲回；不带计划扣料幂等 + ABSENT；能力包关 403 + 撤回墓碑）、`InventoryClientContractTest` 2（新增客户端 `materials("by-sku")`）；服务模块全部 21 个测试类通过。商城 `ServiceExactStockPortsTest` 4（目录转发与摘要核对、计划转发与错误翻译、扣料回执摘要核对与本地「功能不可用」、领域与商城计划 / 生产 / 物料定义摘要逐位相同）、`InventoryRemoteAssemblyTest` 5（新增三端口唯一且为远程实现、三个内部端点在；`gapFeaturesAreAbsent` 移出两项）；回归 `ConditionalBeanWiringTest` 1、`ScheduledJobConventionTest` 6、`BizEndpointPermTest` 12、`EndpointSnapshotTest` 1（基线未变）、`ControllerProfileTest` 2、`InventoryDisabledContextTest` 1、`InventoryRemoteModeTest` 7、`StockFactsTest` 4、`MaterialCatalogQueryPortTest` 6、`InternalMaterialCatalogApiTest` 4；`shop-inventory` `InventoryProductionPortTest` 4、`InventoryDemandPlanPhaseTest` 2、`InventoryDemandWithdrawalTest` 3、`DomainRuleParityTest` 5；`inventory-domain` 全部通过。
 
 ## §7 确认与完成
 

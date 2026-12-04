@@ -35,6 +35,13 @@ import ai.neargo.shop.inventory.api.biz.BizSupplierController;
 import ai.neargo.shop.inventory.api.internal.InternalInventoryDemandPlanController;
 import ai.neargo.shop.inventory.api.internal.InternalInventoryProductionController;
 import ai.neargo.shop.inventory.api.open.OpenInventoryController;
+import ai.neargo.shop.invbridge.port.ServiceDemandPlanPort;
+import ai.neargo.shop.invbridge.port.ServiceMaterialCatalogPort;
+import ai.neargo.shop.invbridge.port.ServiceProductionPort;
+import ai.neargo.shop.portal.internal.InternalMaterialCatalogController;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
+import ai.neargo.shop.spi.inventory.InventoryProductionPort;
+import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
 import ai.neargo.shop.inventory.api.ops.OpsInventoryController;
 import ai.neargo.shop.inventory.api.ops.OpsOpenCredentialController;
 import ai.neargo.shop.inventory.config.InventoryConsoleSwitch;
@@ -130,10 +137,17 @@ class InventoryRemoteAssemblyTest {
     }
 
     @Test
-    @DisplayName("★★ 服务没有接口的功能在远程形态下没有 bean，不悄悄连本地库")
-    void gapFeaturesAreAbsent() {
-        for (Class<?> c : List.of(InternalInventoryDemandPlanController.class, InternalInventoryProductionController.class)) {
-            assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).isEmpty();
+    @DisplayName("★★★ 物料目录 / 精确需求计划 / 生产扣料在远程形态各有唯一一个转服务的端口，内部端点照样在（§2.32）")
+    void exactStockPortsAssemble() {
+        assertThat(ctx.getBeanNamesForType(MaterialCatalogQueryPort.class)).hasSize(1);
+        assertThat(ctx.getBeanNamesForType(InventoryDemandPlanPort.class)).hasSize(1);
+        assertThat(ctx.getBeanNamesForType(InventoryProductionPort.class)).hasSize(1);
+        assertThat(ctx.getBean(MaterialCatalogQueryPort.class)).isInstanceOf(ServiceMaterialCatalogPort.class);
+        assertThat(ctx.getBean(InventoryDemandPlanPort.class)).isInstanceOf(ServiceDemandPlanPort.class);
+        assertThat(ctx.getBean(InventoryProductionPort.class)).isInstanceOf(ServiceProductionPort.class);
+        for (Class<?> c : List.of(InternalInventoryDemandPlanController.class,
+                InternalInventoryProductionController.class, InternalMaterialCatalogController.class)) {
+            assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
         }
     }
 

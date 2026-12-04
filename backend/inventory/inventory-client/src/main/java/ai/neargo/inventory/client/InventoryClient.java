@@ -272,6 +272,21 @@ public final class InventoryClient {
             return call(() -> api.orderTrace(ownerRef, ownerType, ref));
         }
 
+        /** 物料目录（§2.32）：{@code batch} / {@code by-sku} */
+        public JsonNode materials(String action, Object body) {
+            return call(() -> api.materials(ownerRef, ownerType, action, body));
+        }
+
+        /** 精确需求计划（§2.32）：按 operationRef 幂等，同号异参 409 */
+        public JsonNode demandPlan(String action, Object body) {
+            return call(() -> api.demandPlan(ownerRef, ownerType, actor, action, body));
+        }
+
+        /** 生产扣料（§2.32）：按原始事件号幂等，同事件异内容 409 */
+        public JsonNode production(String action, Object body) {
+            return call(() -> api.production(ownerRef, ownerType, actor, action, body));
+        }
+
         public List<Balance> balances(String itemRef, String locationRef) {
             return call(() -> api.balances(ownerRef, ownerType, itemRef, locationRef));
         }

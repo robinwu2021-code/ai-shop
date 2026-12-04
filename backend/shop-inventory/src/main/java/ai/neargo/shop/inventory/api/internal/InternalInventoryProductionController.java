@@ -2,7 +2,7 @@ package ai.neargo.shop.inventory.api.internal;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import ai.neargo.shop.spi.inventory.InventoryProductionInternalApi;
 import ai.neargo.shop.spi.inventory.InventoryProductionPort;
 import ai.neargo.shop.svc.InternalHttp;
@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Authenticated owner commands only; there is no public arbitrary material-deduction endpoint. */
 @RestController
-@ConditionalOnInventory
+@ConditionalOnInventoryConsole
 public class InternalInventoryProductionController {
     private final InventoryProductionPort production;
     private final String token;

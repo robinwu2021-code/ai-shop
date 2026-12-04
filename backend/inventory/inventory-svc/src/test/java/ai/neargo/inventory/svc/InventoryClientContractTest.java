@@ -124,6 +124,12 @@ class InventoryClientContractTest {
         assertThat(branch.balances("SKU-TEA", store)).singleElement()
                 .satisfies(b -> assertThat(b.onHand()).isEqualByComparingTo("4"));
 
+        // §2.32 物料目录经同一个客户端：按宿主 SKU + 库位编号取物料与在库
+        JsonNode materials = hq.materials("by-sku",
+                Map.of("entityNo", chain, "storeNo", "HQ", "skuNos", List.of("SKU-TEA")));
+        assertThat(materials).hasSize(1);
+        assertThat(materials.get(0).get("stock").get("onHand").decimalValue()).isEqualByComparingTo("6");
+
         // 连锁看各店：系统级批量余额
         var across = client.balancesAcross(List.of(new OwnerKey("CHAIN", chain), new OwnerKey("STORE", store)),
                 Set.of("SKU-TEA"));

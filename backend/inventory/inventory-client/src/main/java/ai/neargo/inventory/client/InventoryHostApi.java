@@ -206,6 +206,29 @@ public interface InventoryHostApi {
                              @RequestParam(value = "storeRef", required = false) String storeRef,
                              @RequestParam("itemRefs") List<String> itemRefs);
 
+    // ── 物料目录 / 精确需求计划 / 生产扣料（TDD-进销存独立服务与多业态 §2.32） ────────────
+    // 请求体与回执与商城内部接口逐字段相同，宿主自己的记录直接收发，这里不再抄一份
+
+    /** {@code action}：{@code batch}（按物料号）/ {@code by-sku}（按 SKU + 门店） */
+    @PostExchange("/materials/{action}")
+    JsonNode materials(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                       @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                       @PathVariable("action") String action, @RequestBody Object body);
+
+    /** {@code action}：reserve / withdraw / query / accept-unpaid / allocate-paid / issue-delta / issue / release / supplement / reverse */
+    @PostExchange("/demand-plans/{action}")
+    JsonNode demandPlan(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                        @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                        @RequestHeader(value = ACTOR, required = false) String actor,
+                        @PathVariable("action") String action, @RequestBody Object body);
+
+    /** {@code action}：consume / query / reverse */
+    @PostExchange("/production/{action}")
+    JsonNode production(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
+                        @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
+                        @RequestHeader(value = ACTOR, required = false) String actor,
+                        @PathVariable("action") String action, @RequestBody Object body);
+
     @GetExchange("/serials")
     List<Serial> serials(@RequestHeader(value = OWNER_REF, required = false) String ownerRef,
                          @RequestHeader(value = OWNER_TYPE, required = false) String ownerType,
