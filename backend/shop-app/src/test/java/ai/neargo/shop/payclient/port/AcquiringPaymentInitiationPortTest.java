@@ -51,7 +51,7 @@ class AcquiringPaymentInitiationPortTest {
     }
 
     private static OrderView order() {
-        return new OrderView("PO1", "MALL_ORDER", "O1", "O1", OWNER, "CREATED", 10000, "TWD", 0, List.of());
+        return new OrderView("PO1", "MALL_ORDER", "O1", "O1", OWNER, "CREATED", 10000, "TWD", 0, List.of(), null);
     }
 
     @Test
@@ -63,7 +63,7 @@ class AcquiringPaymentInitiationPortTest {
         params.put("action", "https://ccore.newebpay.com/MPG/mpg_gateway");
         params.put("fieldsJson", "{\"MerchantID\":\"MS1\",\"TradeInfo\":\"t\",\"TradeSha\":\"s\",\"Version\":\"2.0\"}");
         params.put("expiresAt", "999");
-        var attempt = new AttemptView("PAY1", "RQ1", "NEWEBPAY", "PREPARED", 10000, "TWD", "ACCEPTED");
+        var attempt = new AttemptView("PAY1", "RQ1", "NEWEBPAY", "PREPARED", 10000, "TWD", "ACCEPTED", "NEWEBPAY_CARD_ONETIME");
         when(api.start(eq("MALL"), eq("cred"), anyString(), any()))
                 .thenReturn(PortResult.ok(new StartView(order(), attempt, "ACCEPTED", params)));
 
@@ -88,7 +88,7 @@ class AcquiringPaymentInitiationPortTest {
     void rejectedDispatchIsNotSuccessAndCarriesNoParams() {
         when(links.status("MAIN", "E1")).thenReturn(new PaySourceLinkApi.Status("APPROVED", "PM1", "VERIFIED", null, null));
         when(api.create(any(), any(), any(), any())).thenReturn(PortResult.ok(order()));
-        var attempt = new AttemptView("PAY1", "RQ1", "NEWEBPAY", "FAILED", 10000, "TWD", "REJECTED");
+        var attempt = new AttemptView("PAY1", "RQ1", "NEWEBPAY", "FAILED", 10000, "TWD", "REJECTED", "NEWEBPAY_CARD_ONETIME");
         when(api.start(any(), any(), any(), any()))
                 .thenReturn(PortResult.ok(new StartView(order(), attempt, "REJECTED", Map.of())));
 

@@ -247,6 +247,41 @@ RemoteOrdinaryRefundPortTest        tests=2 failures=0 errors=0
 - **0 元单（FREE 渠道）未处理**：near-pay 建单要求金额大于 0，v2 模式下 0 元单会被拒。旧链路由 near-pay 直接结清。是否改为 ai-shop 本地结清，待定。
 - **`mode=v2` 暂不能端到端使用**：本批之后，付款确认（`success` / `query`）仍走旧接口，查不到新链路的单，订单会停在待付款。查单改完之前不要在 .81 打开 `mode=v2`。
 
+### 第二批：查单与商城单支付成功推送（用户 2026-12-04「继续对接商城单支付结果推送」「开始写」）
+
+near-pay 已上线 G6（按 outOrderNo 查单）、G7（回带 platformProduct），见 near-pay `869a3c7d`；商城单推送的签名版见 near-pay origin/v2。
+
+| 文件 | 动作 | 对应 |
+|---|---|---|
+| `pay/pay-api/.../client/AcquiringOrderApi.java` | 修改 | 新增 `query`（`OrderQuery` 二选一，空字段不发）；`OrderView`、`AttemptView` 加 `platformProduct` |
+| `shop-gateway/.../payclient/port/AcquiringPaymentPort.java` | 新增 | `OrdinaryPaymentPort` 的 v2 实现：`success / query / refresh / queryChannel` 都按订单号查；`open` 不支持（美业见 #77） |
+| `RemoteOrdinaryPaymentPort` | 修改 | 加 `mode=legacy`（缺省）条件 |
+| `shop-gateway/.../paybridge/OrderPaymentResultService.java`、`impl/OrderPaymentResultServiceImpl.java` | 新增 | 推送处理 |
+| `shop-app/.../portal/internal/InternalOrderPaymentResultController.java` | 新增 | `POST /internal/payment-results/orders`，复用 `PaymentCollectionSecurity` 验签 |
+| `shop-app/src/test/.../AcquiringPaymentPortTest`、`OrderPaymentResultServiceTest` | 新增 | |
+
+**推送契约**（与 pay 会话 12-04 对齐，取代上方「支付成功推送接收」里的草案）：
+- 地址 `POST /internal/payment-results/orders`；签名同商户收款推送（`X-Payment-Timestamp / Nonce / Environment / Signature`，HmacSHA256，密钥 `shop.payment-collections.secrets.PRODUCTION`），`eventId=PAYMENT_SUCCEEDED|<payOrderNo>|2`。
+- 回执在顶层：`{eventId, payloadSha256, status, receiptNo}`。
+- 处理顺序：
+  1. 订单不存在，或不是 WAIT_PAY、也不是 PAID：回 IGNORED，记 WARN。
+  2. 已是 PAID：回 DUPLICATE。
+  3. 否则按订单号回查 near-pay：
+     - 回查成功，且金额、payOrderNo 一致：`markPaid`，回 APPLIED。
+     - 回查不符：回 409。
+     - 回查失败：回 503。
+- near-pay 对非 2xx 一律退避重试，12 次后转人工。
+
+### 第二批偏差说明
+
+- **去重不用 `sys_event_consumed`**：按订单状态判 DUPLICATE。`markPaid` 本身幂等，多一张技术表没有收益，也符合「业务库不建技术件」。
+- **入账交易号用回查结果的，推送里的 `channelTradeNo` 暂不使用**：`markPaid` 内部会再回查一次并核对渠道与交易号，用推送值会对不上。near-pay 查单补上渠道交易号（G2）后再统一。
+- **接收端需要商户收款推送那套密钥**：`PaymentCollectionSecurity` 只在 `shop.payment-collections.enabled=true` 时存在。没开时回 503，让 near-pay 重试，不让应用启动失败。
+- **上 .81 前要配的**（要用户批准）：
+  - `shop.pay.internal-caller-credentials.MALL`；
+  - `shop.pay.acquiring.mode=v2`；
+  - 166 放开 MALL 投递（pay 会话）。
+
 ## §7 确认与完成
 
 | 日期 | 事件 |
@@ -254,3 +289,4 @@ RemoteOrdinaryRefundPortTest        tests=2 failures=0 errors=0
 | 2026-12-04 | 草稿。near-pay 契约来自 pay 会话 12-04 的答复（Q1–Q8） |
 | 2026-12-04 | 用户定 D1（MALL_ORDER）、D2（payOrderNo）、D3（不建映射表，near-pay 按业务订单号定位）、D4（美业缺表并入本次）、D6（接支付成功推送）。D4 的落点方案待用户选 |
 | 2026-12-04 | 用户定：美业整理成 issue #77，本次只做零售与支付；推送先对齐既有的「商户收款结果投递」方案，D6 暂缓 |
+| 2026-12-04 | 第二批：v2 查单与商城单支付成功推送接收端已实现（契约与 pay 会话对齐） |

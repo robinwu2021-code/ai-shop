@@ -2,6 +2,7 @@ package ai.neargo.shop.pay.client;
 
 import ai.neargo.shop.spi.pay.InternalHeaders;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -19,6 +20,7 @@ public interface AcquiringOrderApi {
 
     String ORDERS = "/internal/pay/v2/payments";
     String ORDER_START = ORDERS + "/start";
+    String ORDER_QUERY = ORDERS + "/query";
 
     @PostExchange(ORDERS)
     PortResult<OrderView> create(@RequestHeader(PaymentInternalPaths.CALLER) String caller,
@@ -32,6 +34,19 @@ public interface AcquiringOrderApi {
                                 @RequestHeader(InternalHeaders.CALL_SOURCE) String source,
                                 @RequestBody StartOrder cmd);
 
+    @PostExchange(ORDER_QUERY)
+    PortResult<OrderView> query(@RequestHeader(PaymentInternalPaths.CALLER) String caller,
+                                @RequestHeader(PaymentInternalPaths.CREDENTIAL) String credential,
+                                @RequestHeader(InternalHeaders.CALL_SOURCE) String source,
+                                @RequestBody OrderQuery query);
+
+    /**
+     * 查单：{@code payOrderNo} 与 {@code outOrderNo}（业务订单号，near-pay G6）二选一；按 outOrderNo 查时 owner 可空，
+     * 给了就核对。空字段不发。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record OrderQuery(String bizType, String payOrderNo, String outOrderNo, Owner owner) { }
+
     /** 支付单归属：平台商户号（PM…）与门店号（ST…） */
     record Owner(String merchantNo, String storeNo) { }
 
@@ -42,12 +57,14 @@ public interface AcquiringOrderApi {
     record StartOrder(String bizType, String payOrderNo, Owner owner, String platformProduct) { }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    /** {@code platformProduct}：已采纳那笔尝试的产品码，没有就取最近一笔（near-pay G7） */
     record OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
-                     String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts) { }
+                     String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
+                     String platformProduct) { }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record AttemptView(String paymentNo, String outTradeNo, String payChannel, String status,
-                       long amountMinor, String currency, String dispatchStatus) { }
+                       long amountMinor, String currency, String dispatchStatus, String platformProduct) { }
 
     /**
      * {@code dispatchStatus}：ACCEPTED / REJECTED / UNKNOWN / CLAIMED。
