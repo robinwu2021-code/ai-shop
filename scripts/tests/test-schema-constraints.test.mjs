@@ -268,26 +268,7 @@ test('primary H2 projection retains legacy tables and marketing fence but cannot
 });
 
 
-test('inventory projection keeps actual legacy owners and excludes only descriptor-bound native claims', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'inventory-projection-'));
-    try {
-        const out = join(dir, 'schema.sql');
-        execFileSync('python3', ['backend/scripts/gen-test-schema.py', out,
-            join(repository, 'backend/inventory/inventory-domain/src/main/resources/db/inventory')]);
-        const schema = readFileSync(out, 'utf8');
-        for (const table of ['inv_owner', 'inv_reservation', 'inv_reservation_line', 'inv_stock_balance',
-            'inv_outbound_order', 'inv_outbound_line', 'inv_ledger', 'inv_refund_restore', 'inv_return_receipt']) {
-            assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}\\b`));
-        }
-        for (const table of ['inv_execution_retention_claim', 'inv_execution_retention']) {
-            assert.doesNotMatch(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}\\b`));
-        }
-        assert.match(schema, /Native capability absent:/);
-        assert.doesNotMatch(schema, /INSERT(?: IGNORE)? INTO (?:flyway_schema_history|inv_flyway_history)/i);
-    } finally {
-        rmSync(dir, { recursive: true, force: true });
-    }
-});
+// 进销存那份投影的测试随生成器副本迁到 ../inventory 的 scripts/tests（TDD §2.37）
 
 
 test('fixture output removes comment padding while preserving multiline literal trailing bytes', () => {

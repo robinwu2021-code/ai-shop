@@ -194,12 +194,17 @@ function javaComponents(simpleName: string, from: string, pkg?: string): string[
 
   // 返回类型直接写了全限定名时，它比 import 更硬 —— 那就是编译器认的那个
   const byPkg = pkg && candidates.find((c) => c.includes(pkg.replace(/\./g, "/")));
-
   const imported = read(from).match(
     new RegExp(`^import\\s+([\\w.]+)\\.${simpleName};`, "m"),
   )?.[1];
   const byImport = imported
     && candidates.find((c) => c.includes(imported.replace(/\./g, "/")));
+  /*
+   * 限定名或 import 指向的类型在本仓库里没有源码：它来自外部构件
+   * （如独立仓库 ../inventory 的 inventory-api，TDD-进销存独立服务与多业态 §2.37）。
+   * 这时按同名就近去猜，会拿另一个毫不相干的 `SummaryVO` 来比，报出整片假缺失 —— 比不了就说比不了。
+   */
+  if ((pkg && !byPkg) || (imported && !byImport)) return null;
 
   const f = byPkg ?? byImport ?? candidates.reduce((best, c) =>
     nearness(c, from) > nearness(best, from) ? c : best);

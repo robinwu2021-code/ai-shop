@@ -13,7 +13,7 @@
 
 - 地区只显式配置SHOP_DEFAULT_MARKET；系统语言/币种/精度/时区尚需按地区运行配置接线，不另加地区环境变量。
 - 本地/COS存储最小示例见[存储模板](../storage/README.md)。主模板按需开启注释项，不能复制空密钥上线。
-- 独立库存模板继续在[库存模块](../../backend/inventory/deploy/inventory.env.example)，不建立重复副本。
+- 独立库存模板在进销存独立仓库（`../inventory` 的 `deploy/inventory.env.example`，TDD §2.37），不建立重复副本。
 - 独立near-pay规范名NEARPAY_*属于另一个项目，本目录pay.env.example仍使用本项目PAY_*。
 - hxkey模板已归ai-hxkey仓库deploy/env-templates，不由ai-shop或near-pay维护第二份。
 - 单个服务只加载自身需要的配置和凭据，不创建所有容器共用的大env。

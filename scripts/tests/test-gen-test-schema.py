@@ -40,13 +40,19 @@ class StatementBoundaryTest(unittest.TestCase):
                          generator._h2_type("name VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT 'CHARACTER SET utf8mb4 COLLATE utf8mb4_bin'"))
 
 
-    def test_actual_inventory_comment_semicolon_preserves_column_widening(self):
+    def test_comment_semicolon_preserves_column_widening(self):
+        # 取自进销存 V1 / V15 的形状（迁移已随服务迁到 ../inventory，这里内联同形的两段）
         tables, order, seeds, renames, altered = {}, [], [], {}, set()
-        inventory = ROOT / 'backend/inventory/inventory-domain/src/main/resources/db/inventory'
-        generator.replay((inventory / 'V1__inventory_baseline.sql').read_text(),
-                         tables, order, seeds, renames, altered)
-        generator.replay((inventory / 'V15__production_ledger_reason_width.sql').read_text(),
-                         tables, order, seeds, renames, altered)
+        generator.replay("""CREATE TABLE inv_ledger (
+    id BIGINT NOT NULL,
+    reason_code VARCHAR(16) NOT NULL COMMENT '单据原因的快照; 不是真源',
+    PRIMARY KEY (id)
+) COMMENT='流水; 只追加';
+""", tables, order, seeds, renames, altered)
+        generator.replay("""-- Keep the existing PRODUCTION_REVERSE reason identity (18 characters) in exact reversals.
+ALTER TABLE inv_ledger MODIFY COLUMN reason_code VARCHAR(32) NOT NULL
+    COMMENT 'Original document reason snapshot; includes exact production reversal';
+""", tables, order, seeds, renames, altered)
         reason = [c for c in tables['inv_ledger'] if c.strip().startswith('reason_code ')][0]
         self.assertIn('VARCHAR(32) NOT NULL', reason)
         self.assertNotIn('COMMENT', reason)

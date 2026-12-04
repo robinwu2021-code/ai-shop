@@ -51,8 +51,6 @@ public final class H2FixtureProjection {
         String datasource;
         if (source.equals(root.resolve("backend/shop-app/src/main/resources/db/migration"))) {
             datasource = "PRIMARY";
-        } else if (source.equals(root.resolve("backend/inventory/inventory-domain/src/main/resources/db/inventory"))) {
-            datasource = "INVENTORY";
         } else {
             return new Projection(Map.of());
         }

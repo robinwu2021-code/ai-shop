@@ -36139,328 +36139,6 @@
       "package": "ai.neargo.shop.platform.entity"
     },
     {
-      "table": "inv_audit",
-      "class": "InvAudit",
-      "zh": "写动作审计，只追加。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_business_profile",
-      "class": "InvBusinessProfile",
-      "zh": "业态档案的一个版本。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_client_system",
-      "class": "InvClientSystem",
-      "zh": "调用系统登记：凭证与业主只能引用登记过的系统码。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_command",
-      "class": "InvCommand",
-      "zh": "一条写命令的幂等记录：同键同参返回原结果，同键异参冲突（AC-03）。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_count_scan",
-      "class": "InvCountScan",
-      "zh": "盘点 SN 实扫一条。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_daily_snapshot",
-      "class": "InvDailySnapshot",
-      "zh": "日快照：派生数据，删光重跑即可",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_dispatch_adjust",
-      "class": "InvDispatchAdjust",
-      "zh": "调整 / 撤回的前后快照，只追加：「这单原来发给谁、谁改的、为什么」要查得到。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_dispatch_claim",
-      "class": "InvDispatchClaim",
-      "zh": "领取（签收）。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_dispatch_item",
-      "class": "InvDispatchItem",
-      "zh": "出库池记录：交接凭证，不是库存（TDD §2.9）。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_dispatch_target",
-      "class": "InvDispatchTarget",
-      "zh": "出库池记录的当前目标。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_document_serial",
-      "class": "InvDocumentSerial",
-      "zh": "单据上的一件 SN。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_document_target",
-      "class": "InvDocumentTarget",
-      "zh": "单据目标（收货方 / 接收人）与名称快照：宿主改了名，历史单据不跟着变。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_event_log",
-      "class": "InvEventLog",
-      "zh": "事件日志：序号在提交后分配，宿主按序号拉取，不漏不重。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_event_pending",
-      "class": "InvEventPending",
-      "zh": "待排序事件：业务事务里写，提交后由排序器搬进 InvEventLog 并分配序号。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_event_subscription",
-      "class": "InvEventSubscription",
-      "zh": "事件订阅：确认到哪了、清理到哪了。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_execution_retention",
-      "class": "InvExecutionRetention",
-      "zh": "Permanent original association; mutable observation uses an explicit owner CAS revision.",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_execution_retention_claim",
-      "class": "InvExecutionRetentionClaim",
-      "zh": "Permanent original association; mutable observation uses an explicit owner CAS revision.",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_inbound_line",
-      "class": "InvInboundLine",
-      "zh": "入库单行",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_inbound_order",
-      "class": "InvInboundOrder",
-      "zh": "入库单：方向恒为正",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_item",
-      "class": "InvItem",
-      "zh": "物料（零售形态即 SKU）：被计数的东西",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_item_ref",
-      "class": "InvItemRef",
-      "zh": "外部引用：与外部世界唯一的钩子 只追加：继承 InvEntity 而不是 InvMutableEntity —— 实体上没有 updatedAt，「改一行」在编译期就不成立。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_ledger",
-      "class": "InvLedger",
-      "zh": "库存流水：只追加，不修改，不删除 只追加：继承 InvEntity 而不是 InvMutableEntity —— 实体上没有 updatedAt，「改一行」在编译期就不成立。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_location",
-      "class": "InvLocation",
-      "zh": "库位：存货的地方，门店与仓与在途都在这里",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_outbound_line",
-      "class": "InvOutboundLine",
-      "zh": "出库单行",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_outbound_order",
-      "class": "InvOutboundOrder",
-      "zh": "出库单：方向恒为负，不带售价",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_outbox",
-      "class": "InvOutbox",
-      "zh": "领域事件出站：投递侧将来换 MQ，写入侧不动",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_owner",
-      "class": "InvOwner",
-      "zh": "业主：库存归谁所有",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_paired_transfer",
-      "class": "InvPairedTransfer",
-      "zh": "跨账本成对单据（TDD §2.19）：发货方账本的出库单与收货方账本的待收入库单，一出一入由它关联。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_recipe",
-      "class": "InvRecipe",
-      "zh": "配方的一版（TDD-进销存独立服务与多业态 §2.34）：草稿可改，发布后不可改。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_recipe_adjustment",
-      "class": "InvRecipeAdjustment",
-      "zh": "配方选配增减：只写一次（草稿替换定义时整组删了重建）",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_recipe_line",
-      "class": "InvRecipeLine",
-      "zh": "配方行：只写一次（草稿替换定义时整组删了重建）",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_refund_restore",
-      "class": "InvRefundRestore",
-      "zh": "Immutable claim on the quantity of one originally committed reservation line.",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_reservation",
-      "class": "InvReservation",
-      "zh": "预留：占住一批货等人来取",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_reservation_line",
-      "class": "InvReservationLine",
-      "zh": "Reserved quantity and source are immutable; V2 fulfillment issue/release progress is mutable and audited.",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_return_receipt",
-      "class": "InvReturnReceipt",
-      "zh": "Immutable proof of a physically received return line and its quality disposition.",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_serial",
-      "class": "InvSerial",
-      "zh": "SN 档案：一件设备一份，跨多轮在库周期不变（TDD §2.6）。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_stock_balance",
-      "class": "InvStockBalance",
-      "zh": "库存余额：available = on_hand - reserved，派生不落库",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_stock_count",
-      "class": "InvStockCount",
-      "zh": "盘点单：盘点自己不改余额，盈亏各生成一张单",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_stock_count_line",
-      "class": "InvStockCountLine",
-      "zh": "盘点单行",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_stock_count_operation",
-      "class": "InvStockCountOperation",
-      "zh": "Idempotency marker stored in the same inventory database transaction as a one-line count adjustment.",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_stock_episode",
-      "class": "InvStockEpisode",
-      "zh": "在库周期：入库开、出库关。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_stock_hold",
-      "class": "InvStockHold",
-      "zh": "一条冻结：盘点、退货待业务确认、人工三类原因可以并存，按原因单独解除（TDD §2.7）。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_supplier",
-      "class": "InvSupplier",
-      "zh": "供应商档案：进货单指向的那个稳定对象。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_target_ref",
-      "class": "InvTargetRef",
-      "zh": "外部目标：宿主单向同步来的收货方 / 接收人（TDD §2.4）。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_transfer_order",
-      "class": "InvTransferOrder",
-      "zh": "调拨单：编排一出一入，中间停在 TRANSIT",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
-      "table": "inv_uom",
-      "class": "InvUom",
-      "zh": "计量单位字典。",
-      "module": "inventory",
-      "package": "ai.neargo.inventory.domain.entity"
-    },
-    {
       "table": "ivc_allowance",
       "class": "IvcAllowance",
       "zh": "发票折让（V1）。",
@@ -36724,28 +36402,7 @@
       "class": "MchAppointmentSlot",
       "zh": "门店的预约时段与名额。",
       "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
-      "table": "mch_booking_hold",
-      "class": "MchBookingHold",
-      "zh": "资源集合持有凭证。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
-      "table": "mch_booking_hold_unit",
-      "class": "MchBookingHoldUnit",
-      "zh": "资源持有分配历史明细。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
-      "table": "mch_booking_owner",
-      "class": "MchBookingOwner",
-      "zh": "稳定资源仲裁归属。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
+      "package": "ai.neargo.shop.merchant.entity"
     },
     {
       "table": "mch_debt",
@@ -36846,13 +36503,6 @@
       "package": "ai.neargo.shop.merchant.entity"
     },
     {
-      "table": "mch_personnel_skill",
-      "class": "MchPersonnelSkill",
-      "zh": "项目服务资格。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
       "table": "mch_personnel_store",
       "class": "MchPersonnelStore",
       "zh": "跨门店业务任职。",
@@ -36867,74 +36517,11 @@
       "package": "ai.neargo.shop.merchant.entity"
     },
     {
-      "table": "mch_resource",
-      "class": "MchResource",
-      "zh": "人员或物理资源的稳定主档。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
-      "table": "mch_resource_bucket",
-      "class": "MchResourceBucket",
-      "zh": "跨店统一容量仲裁桶。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
-      "table": "mch_resource_command",
-      "class": "MchResourceCommand",
-      "zh": "资源持久命令与结果。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
-      "table": "mch_resource_occupation",
-      "class": "MchResourceOccupation",
-      "zh": "Permanent actual-resource evidence; lifecycle changes never release original identity.",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
-      "table": "mch_resource_occupation_bucket",
-      "class": "MchResourceOccupationBucket",
-      "zh": "Permanent actual-resource evidence; lifecycle changes never release original identity.",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
-      "table": "mch_resource_occupation_segment",
-      "class": "MchResourceOccupationSegment",
-      "zh": "Permanent actual-resource evidence; lifecycle changes never release original identity.",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
-      "table": "mch_resource_occupation_unit",
-      "class": "MchResourceOccupationUnit",
-      "zh": "Permanent actual-resource evidence; lifecycle changes never release original identity.",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
       "table": "mch_role",
       "class": "MchRole",
       "zh": "商家角色：6 个平台预置（只读）+ 商家自定义（V71）。",
       "module": "shop-merchant",
       "package": "ai.neargo.shop.merchant.entity"
-    },
-    {
-      "table": "mch_schedule_change_log",
-      "class": "MchScheduleChangeLog",
-      "zh": "班表调整历史。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
-    },
-    {
-      "table": "mch_schedule_rule",
-      "class": "MchScheduleRule",
-      "zh": "资源周班表规则。",
-      "module": "shop-merchant",
-      "package": "ai.neargo.shop.merchant.booking.entity"
     },
     {
       "table": "mch_service_area_cell",
@@ -38674,650 +38261,6 @@
         "value": "LINE_NO_OFFER",
         "zh": "某一行：收到求购的供应商都回了「没货」，平台也没报",
         "module": "elec"
-      },
-      {
-        "host": "WriteAuthority",
-        "name": "EMBEDDED",
-        "value": "EMBEDDED",
-        "zh": "ai-shop 进程内嵌直写（过渡期）",
-        "module": "inventory"
-      },
-      {
-        "host": "WriteAuthority",
-        "name": "SVC",
-        "value": "SVC",
-        "zh": "独立服务进程写",
-        "module": "inventory"
-      },
-      {
-        "host": "WriteAuthority",
-        "name": "FLIPPING",
-        "value": "FLIPPING",
-        "zh": "翻转中（对账期间）：两边都拒写（AC-27）",
-        "module": "inventory"
-      },
-      {
-        "host": "OwnerType",
-        "name": "ENTITY",
-        "value": "ENTITY",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "OwnerType",
-        "name": "PLATFORM",
-        "value": "PLATFORM",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "LocationKind",
-        "name": "STORE",
-        "value": "STORE",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "LocationKind",
-        "name": "WAREHOUSE",
-        "value": "WAREHOUSE",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "LocationKind",
-        "name": "TRANSIT",
-        "value": "TRANSIT",
-        "zh": "调拨途中的货停在这里 —— **有它，Σ on_hand 才任意时刻守恒**。",
-        "module": "inventory"
-      },
-      {
-        "host": "LocationKind",
-        "name": "VIRTUAL",
-        "value": "VIRTUAL",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "DocKind",
-        "name": "IN",
-        "value": "IN",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "DocKind",
-        "name": "OUT",
-        "value": "OUT",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "DocStatus",
-        "name": "DRAFT",
-        "value": "DRAFT",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "DocStatus",
-        "name": "COUNTING",
-        "value": "COUNTING",
-        "zh": "盘点单专有的「正在盘」。",
-        "module": "inventory"
-      },
-      {
-        "host": "DocStatus",
-        "name": "POSTED",
-        "value": "POSTED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "DocStatus",
-        "name": "VOIDED",
-        "value": "VOIDED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "InboundSource",
-        "name": "PURCHASE",
-        "value": "PURCHASE",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "InboundSource",
-        "name": "RETURN",
-        "value": "RETURN",
-        "zh": "退货入库。",
-        "module": "inventory"
-      },
-      {
-        "host": "InboundSource",
-        "name": "TRANSFER_IN",
-        "value": "TRANSFER_IN",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "InboundSource",
-        "name": "COUNT_GAIN",
-        "value": "COUNT_GAIN",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "InboundSource",
-        "name": "INIT",
-        "value": "INIT",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "InboundSource",
-        "name": "OFFLINE_RETURN",
-        "value": "OFFLINE_RETURN",
-        "zh": "线下卖出的撤销：把柜台卖错的那几件加回来，指回原出库单号",
-        "module": "inventory"
-      },
-      {
-        "host": "InboundSource",
-        "name": "OTHER",
-        "value": "OTHER",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "OutboundPurpose",
-        "name": "SALE",
-        "value": "SALE",
-        "zh": "销售出库。",
-        "module": "inventory"
-      },
-      {
-        "host": "OutboundPurpose",
-        "name": "TRANSFER_OUT",
-        "value": "TRANSFER_OUT",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "OutboundPurpose",
-        "name": "SCRAP",
-        "value": "SCRAP",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "OutboundPurpose",
-        "name": "COUNT_LOSS",
-        "value": "COUNT_LOSS",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "OutboundPurpose",
-        "name": "INTERNAL",
-        "value": "INTERNAL",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "OutboundPurpose",
-        "name": "OFFLINE_SALE",
-        "value": "OFFLINE_SALE",
-        "zh": "柜台卖出。",
-        "module": "inventory"
-      },
-      {
-        "host": "OutboundPurpose",
-        "name": "RETURN_SUPPLIER",
-        "value": "RETURN_SUPPLIER",
-        "zh": "退回供应商。",
-        "module": "inventory"
-      },
-      {
-        "host": "OutboundPurpose",
-        "name": "OTHER",
-        "value": "OTHER",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "TargetType",
-        "name": "SUPPLIER",
-        "value": "SUPPLIER",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "TargetType",
-        "name": "STORE",
-        "value": "STORE",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "Reason",
-        "name": "CHECK",
-        "value": "CHECK",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "Reason",
-        "name": "BROKEN",
-        "value": "BROKEN",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "Reason",
-        "name": "EXPIRED",
-        "value": "EXPIRED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "Reason",
-        "name": "GIFT",
-        "value": "GIFT",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "Reason",
-        "name": "OTHER",
-        "value": "OTHER",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "ReservationStatus",
-        "name": "HELD",
-        "value": "HELD",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "ReservationStatus",
-        "name": "ACCEPTED_UNPAID",
-        "value": "ACCEPTED_UNPAID",
-        "zh": "Accepted credit order; no payment has been acknowledged.",
-        "module": "inventory"
-      },
-      {
-        "host": "ReservationStatus",
-        "name": "PARTIAL_UNPAID",
-        "value": "PARTIAL_UNPAID",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "ReservationStatus",
-        "name": "ISSUED_UNPAID",
-        "value": "ISSUED_UNPAID",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "ReservationStatus",
-        "name": "ALLOCATED",
-        "value": "ALLOCATED",
-        "zh": "Paid allocation; excluded from unpaid expiry and issued only on fulfillment handoff.",
-        "module": "inventory"
-      },
-      {
-        "host": "ReservationStatus",
-        "name": "PARTIALLY_COMMITTED",
-        "value": "PARTIAL_COMMIT",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "ReservationStatus",
-        "name": "COMMITTED",
-        "value": "COMMITTED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "ReservationStatus",
-        "name": "RELEASED",
-        "value": "RELEASED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "ReservationStatus",
-        "name": "EXPIRED",
-        "value": "EXPIRED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "TransferStatus",
-        "name": "DRAFT",
-        "value": "DRAFT",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "TransferStatus",
-        "name": "SHIPPED",
-        "value": "SHIPPED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "TransferStatus",
-        "name": "RECEIVED",
-        "value": "RECEIVED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "TransferStatus",
-        "name": "VOIDED",
-        "value": "VOIDED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "MasterStatus",
-        "name": "ACTIVE",
-        "value": "ACTIVE",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "MasterStatus",
-        "name": "ARCHIVED",
-        "value": "ARCHIVED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "MasterStatus",
-        "name": "DISABLED",
-        "value": "DISABLED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "TrackingMode",
-        "name": "QUANTITY",
-        "value": "QUANTITY",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "TrackingMode",
-        "name": "SERIAL",
-        "value": "SERIAL",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "GatePolicy",
-        "name": "NONE",
-        "value": "NONE",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "GatePolicy",
-        "name": "REF_REQUIRED",
-        "value": "REF_REQUIRED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "HoldReason",
-        "name": "COUNT",
-        "value": "COUNT",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "HoldReason",
-        "name": "RETURN_PENDING",
-        "value": "RETURN_PENDING",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "HoldReason",
-        "name": "MANUAL",
-        "value": "MANUAL",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "HoldStatus",
-        "name": "ACTIVE",
-        "value": "ACTIVE",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "HoldStatus",
-        "name": "RELEASED",
-        "value": "RELEASED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "CredentialOwnerType",
-        "name": "OWNER",
-        "value": "INV_OWNER",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "CredentialOwnerType",
-        "name": "SYSTEM",
-        "value": "INVENTORY_SYSTEM",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "CredentialStatus",
-        "name": "ACTIVE",
-        "value": "ACTIVE",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "CredentialStatus",
-        "name": "REVOKED",
-        "value": "REVOKED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "DataSource",
-        "name": "OWN",
-        "value": "OWN",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "DataSource",
-        "name": "SYNCED",
-        "value": "SYNCED",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "RefSystem",
-        "name": "AISHOP",
-        "value": "AISHOP",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "RefSystem",
-        "name": "ERP",
-        "value": "ERP",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "RefSystem",
-        "name": "BARCODE",
-        "value": "BARCODE",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "RefSystem",
-        "name": "POS",
-        "value": "POS",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "CostMethod",
-        "name": "LATEST",
-        "value": "LATEST",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "CostMethod",
-        "name": "MANUAL",
-        "value": "MANUAL",
-        "zh": "",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "INBOUND",
-        "value": "IN",
-        "zh": "入库单",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "OUTBOUND",
-        "value": "OUT",
-        "zh": "出库单",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "COUNT",
-        "value": "CNT",
-        "zh": "盘点单",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "TRANSFER",
-        "value": "TRF",
-        "zh": "调拨单",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "RESERVATION",
-        "value": "RSV",
-        "zh": "预留",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "ITEM",
-        "value": "ITM",
-        "zh": "物料",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "LOCATION",
-        "value": "LOC",
-        "zh": "库位",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "OWNER",
-        "value": "OWN",
-        "zh": "业主",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "EVENT",
-        "value": "EVT",
-        "zh": "领域事件",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "CREDENTIAL",
-        "value": "CRD",
-        "zh": "Open API 凭证",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "SUPPLIER",
-        "value": "SUP",
-        "zh": "供应商档案",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "HOLD",
-        "value": "HLD",
-        "zh": "冻结",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "SERIAL",
-        "value": "SN",
-        "zh": "SN 档案",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "EPISODE",
-        "value": "EPI",
-        "zh": "在库周期",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "DISPATCH",
-        "value": "DSP",
-        "zh": "出库池记录",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "CLAIM",
-        "value": "CLM",
-        "zh": "领取批次",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "PAIRED",
-        "value": "PT",
-        "zh": "跨账本成对单据",
-        "module": "inventory"
-      },
-      {
-        "host": "InvKeys",
-        "name": "RECIPE",
-        "value": "RCP",
-        "zh": "配方版本（§2.34）",
-        "module": "inventory"
       },
       {
         "host": "AbstractEncryptedApiInvoiceGateway",
@@ -45711,20 +44654,6 @@
         "module": "shop-inventory"
       },
       {
-        "host": "MchAppointmentSlot",
-        "name": "OPEN",
-        "value": "OPEN",
-        "zh": "可约",
-        "module": "shop-merchant"
-      },
-      {
-        "host": "MchAppointmentSlot",
-        "name": "CLOSED",
-        "value": "CLOSED",
-        "zh": "停约。",
-        "module": "shop-merchant"
-      },
-      {
         "host": "ChainAdmissionPolicy",
         "name": "ENTITLEMENT",
         "value": "END_CHAIN",
@@ -45771,6 +44700,20 @@
         "name": "DISABLED",
         "value": "DISABLED",
         "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchAppointmentSlot",
+        "name": "OPEN",
+        "value": "OPEN",
+        "zh": "可约",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchAppointmentSlot",
+        "name": "CLOSED",
+        "value": "CLOSED",
+        "zh": "停约。",
         "module": "shop-merchant"
       },
       {
@@ -46644,19 +45587,6 @@
       {
         "name": "Action",
         "values": [
-          "ON_SALE",
-          "OFF_SALE",
-          "ACTIVATE",
-          "DEACTIVATE",
-          "RETIRE",
-          "ARCHIVE_IF_EMPTY"
-        ],
-        "zh": "动作：ON_SALE / OFF_SALE / ACTIVATE / DEACTIVATE / RETIRE / ARCHIVE_IF_EMPTY",
-        "module": "inventory"
-      },
-      {
-        "name": "Action",
-        "values": [
           "EARN",
           "HOLD",
           "RELEASE",
@@ -47063,17 +45993,6 @@
         ],
         "zh": "来源：谁调的（渠道接入统一封装设计 §11.2）",
         "module": "pay/pay-api"
-      },
-      {
-        "name": "Capability",
-        "values": [
-          "SERIAL",
-          "DISPATCH_POOL",
-          "RESERVATION",
-          "PRODUCTION"
-        ],
-        "zh": "能力包（TDD §2.5 / §2.13）。",
-        "module": "inventory"
       },
       {
         "name": "Capability",
@@ -48051,16 +46970,6 @@
         "module": "print"
       },
       {
-        "name": "Handover",
-        "values": [
-          "POOL",
-          "RECEIPT",
-          "NONE"
-        ],
-        "zh": "交接方式：POOL 过账生成出库池记录。",
-        "module": "inventory"
-      },
-      {
         "name": "HardwareStock",
         "values": [
           "UNTRACKED",
@@ -48142,16 +47051,6 @@
           "INSTALLED",
           "CORRUPT"
         ],
-        "zh": "ABSENT is legal only when neither a V17 marker nor any new owner table exists.",
-        "module": "inventory"
-      },
-      {
-        "name": "Installation",
-        "values": [
-          "ABSENT",
-          "INSTALLED",
-          "CORRUPT"
-        ],
         "zh": "ABSENT is legal only when neither a V605 marker nor any new owner table exists.",
         "module": "shop-core"
       },
@@ -48174,17 +47073,6 @@
         ],
         "zh": "ABSENT is legal only when neither a V606 marker nor any new owner table exists.",
         "module": "shop-gateway"
-      },
-      {
-        "name": "Installation",
-        "values": [
-          "ABSENT",
-          "UNSUPPORTED",
-          "INSTALLED",
-          "CORRUPT"
-        ],
-        "zh": "ABSENT is legal only when neither a V621 marker nor any new owner table exists.",
-        "module": "shop-merchant"
       },
       {
         "name": "IntentKind",
@@ -48215,35 +47103,6 @@
         ],
         "zh": "商城对进销存的两种形态（TDD-进销存独立服务与多业态 §2.36）。",
         "module": "shop-inventory"
-      },
-      {
-        "name": "InventoryError",
-        "values": [
-          "BAD_REQUEST",
-          "UNAUTHORIZED",
-          "FORBIDDEN",
-          "NOT_FOUND",
-          "CONFLICT",
-          "STOCK_SHORT",
-          "COUNT_ALREADY_OPEN",
-          "CAPABILITY_DISABLED",
-          "SYSTEM_NOT_SERVED",
-          "NOT_WRITER",
-          "IDEMPOTENCY_CONFLICT",
-          "PROFILE_INVALID",
-          "GATE_REF_MISSING",
-          "SERIAL_CONFLICT",
-          "DISPATCH_NOT_AVAILABLE",
-          "DISPATCH_CHILD_LOCKED",
-          "ISSUE_VOID_FORBIDDEN",
-          "EVENTS_CURSOR_EXPIRED",
-          "COUNT_FROZEN",
-          "DEPENDENCY_UNAVAILABLE",
-          "UNAVAILABLE",
-          "INTERNAL"
-        ],
-        "zh": "进销存自己的错误码。",
-        "module": "inventory"
       },
       {
         "name": "InvoiceFeature",
@@ -49323,15 +48182,6 @@
         "module": "invoice"
       },
       {
-        "name": "Quality",
-        "values": [
-          "SALEABLE",
-          "UNSALEABLE"
-        ],
-        "zh": "",
-        "module": "inventory"
-      },
-      {
         "name": "RangeWindow",
         "values": [
           "CURRENT",
@@ -49913,17 +48763,6 @@
       {
         "name": "State",
         "values": [
-          "UNKNOWN",
-          "PENDING",
-          "DENIED",
-          "AUTHORIZED"
-        ],
-        "zh": "Source truth only; none of these states describes the current resource hold lifecycle.",
-        "module": "shop-base"
-      },
-      {
-        "name": "State",
-        "values": [
           "PENDING",
           "AUTHORIZED",
           "CANCELLED",
@@ -49952,23 +48791,6 @@
         ],
         "zh": "",
         "module": "shop-report"
-      },
-      {
-        "name": "Status",
-        "values": [
-          "HELD",
-          "ACCEPTED_UNPAID",
-          "PARTIAL_UNPAID",
-          "ISSUED_UNPAID",
-          "ALLOCATED",
-          "PARTIALLY_COMMITTED",
-          "COMMITTED",
-          "PARTIAL_RELEASED",
-          "RELEASED",
-          "EXPIRED"
-        ],
-        "zh": "Typed inventory lifecycle states, including partial fulfillment and partial cancellation.",
-        "module": "inventory"
       },
       {
         "name": "Status",
@@ -50036,16 +48858,6 @@
           "SUCCEEDED",
           "FAILED",
           "EXPIRED"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "Status",
-        "values": [
-          "ACCEPTED",
-          "SUCCEEDED",
-          "REJECTED"
         ],
         "zh": "",
         "module": "shop-base"
@@ -50293,17 +49105,6 @@
         "module": "job"
       },
       {
-        "name": "Type",
-        "values": [
-          "STAFF",
-          "ROOM",
-          "SEAT",
-          "DEVICE"
-        ],
-        "zh": "Stable shared categories; industry names and workflows are not separate resource identities.",
-        "module": "shop-base"
-      },
-      {
         "name": "UnitState",
         "values": [
           "BOUND",
@@ -50355,17 +49156,6 @@
         ],
         "zh": "How the current credential owner proves it is them: a code to the phone, or to the email.",
         "module": "shop-core"
-      },
-      {
-        "name": "WithdrawalStatus",
-        "values": [
-          "WITHDRAWN_ABSENT",
-          "WITHDRAWN_RESERVED",
-          "ALREADY_WITHDRAWN",
-          "ALREADY_EXPIRED"
-        ],
-        "zh": "",
-        "module": "inventory"
       },
       {
         "name": "WithdrawalStatus",
@@ -54253,126 +53043,6 @@
       "value": "java.util.List.of( PERM_RFQ_READ, PERM_RFQ_QUOTE, PERM_SUPPLIER_READ, PERM_SUPPLIER_MANAGE, PERM_PART_READ, PERM_BASE_MANAGE)",
       "zh": "元器件用得到的全部运营码。",
       "module": "elec"
-    },
-    {
-      "host": "BusinessProfile",
-      "name": "CURRENT_SCHEMA",
-      "type": "int",
-      "value": "1",
-      "zh": "",
-      "module": "inventory"
-    },
-    {
-      "host": "InventoryReservationClient",
-      "name": "SERVICE",
-      "type": "String",
-      "value": "\"inventory\"",
-      "zh": "",
-      "module": "inventory"
-    },
-    {
-      "host": "Result",
-      "name": "NOT_FOUND",
-      "type": "Result",
-      "value": "new Result(false, null, null)",
-      "zh": "",
-      "module": "inventory"
-    },
-    {
-      "host": "InvBusinessDay",
-      "name": "PROPERTY",
-      "type": "String",
-      "value": "\"shop.business-zone\"",
-      "zh": "",
-      "module": "inventory"
-    },
-    {
-      "host": "InvBusinessDay",
-      "name": "DEFAULT_ZONE",
-      "type": "String",
-      "value": "\"+08:00\"",
-      "zh": "",
-      "module": "inventory"
-    },
-    {
-      "host": "EventType",
-      "name": "DOCUMENT_POSTED",
-      "type": "String",
-      "value": "\"DocumentPosted\"",
-      "zh": "",
-      "module": "inventory"
-    },
-    {
-      "host": "EventType",
-      "name": "BALANCE_CHANGED",
-      "type": "String",
-      "value": "\"StockBalanceChanged\"",
-      "zh": "",
-      "module": "inventory"
-    },
-    {
-      "host": "EventType",
-      "name": "RESERVATION_EXPIRED",
-      "type": "String",
-      "value": "\"ReservationExpired\"",
-      "zh": "",
-      "module": "inventory"
-    },
-    {
-      "host": "EventType",
-      "name": "LOW_STOCK",
-      "type": "String",
-      "value": "\"LowStockDetected\"",
-      "zh": "",
-      "module": "inventory"
-    },
-    {
-      "host": "RetryBackoff",
-      "name": "MAX_ATTEMPTS",
-      "type": "int",
-      "value": "10",
-      "zh": "到这个次数就不再自动重试，交给人：让它在积压里显出来。",
-      "module": "inventory"
-    },
-    {
-      "host": "AdminTokenFilter",
-      "name": "PATH_PREFIX",
-      "type": "String",
-      "value": "\"/api/inventory/admin/v1/\"",
-      "zh": "",
-      "module": "inventory"
-    },
-    {
-      "host": "InventoryAuthFilter",
-      "name": "PATH_PREFIX",
-      "type": "String",
-      "value": "\"/api/inventory/v1/\"",
-      "zh": "",
-      "module": "inventory"
-    },
-    {
-      "host": "InventoryAuthFilter",
-      "name": "OWNER_REF",
-      "type": "String",
-      "value": "\"X-Inventory-Owner-Ref\"",
-      "zh": "系统凭证指定业主用的请求头：值是业主在宿主里的编号（商城 = 商家号）",
-      "module": "inventory"
-    },
-    {
-      "host": "InventoryAuthFilter",
-      "name": "OWNER_TYPE",
-      "type": "String",
-      "value": "\"X-Inventory-Owner-Type\"",
-      "zh": "同系统里同号有多本账（门店与连锁撞号）时，用它指明账本的宿主组织类型。",
-      "module": "inventory"
-    },
-    {
-      "host": "InventoryAuthFilter",
-      "name": "SYSTEM_PREFIX",
-      "type": "String",
-      "value": "\"/api/inventory/v1/system/\"",
-      "zh": "系统级接口：宿主只有单号、没有业主时用（商城按订单号释放 / 确认），只认系统凭证",
-      "module": "inventory"
     },
     {
       "host": "ResultCodeTable",

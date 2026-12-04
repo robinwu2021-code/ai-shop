@@ -38,7 +38,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 // DDL 解析只有一份 —— 见 ddl.mjs 的文件头「为什么必须只有一份」
-import { readSchema, MIGRATION_DIR, INVENTORY_MIGRATION_DIR } from "./lib/ddl.mjs";
+import { readSchema, MIGRATION_DIR } from "./lib/ddl.mjs";
 
 /**
  * 重放后的表结构，**惰性 + 只算一次**：`audit()` 会对每条 FIELDS 查一次列注释，
@@ -46,7 +46,7 @@ import { readSchema, MIGRATION_DIR, INVENTORY_MIGRATION_DIR } from "./lib/ddl.mj
  */
 let SCHEMA = null;
 function schema() {
-  if (!SCHEMA) SCHEMA = readSchema(ROOT, [MIGRATION_DIR, INVENTORY_MIGRATION_DIR]);
+  if (!SCHEMA) SCHEMA = readSchema(ROOT, [MIGRATION_DIR]);
   return SCHEMA;
 }
 
@@ -71,7 +71,6 @@ export const FIELDS = [
   // PairedTransferService.View) expose strings; no finite TypeScript declaration exists in any client.
   // Booking/command/schedule domains are server-owned protocols. Register the backend domains without
   // inventing a client type or equating paired transfers to the four-state ordinary TransferStatus.
-  { concept: "跨账本成对调拨状态", field: "inv_paired_transfer.status", backend: { ddl: ["inv_paired_transfer", "status"] }, clients: [] },
   { concept: "访客登记认领状态", field: "mbr_guest_registration.state", backend: { ddl: ["mbr_guest_registration", "state"] }, clients: [] },
   { concept: "资源持有过期协议", field: "mch_booking_hold.expiration_policy", backend: { ddl: ["mch_booking_hold", "expiration_policy"] }, clients: [] },
   { concept: "资源持有生命周期", field: "mch_booking_hold.status", backend: { ddl: ["mch_booking_hold", "status"] }, clients: [] },
@@ -144,7 +143,6 @@ export const FIELDS = [
   { concept: "prn_template_catalog.variant_code（打印取值域）", field: "prn_template_catalog.variant_code", backend: { ddl: ["prn_template_catalog", "variant_code"] }, clients: [] },
   { concept: "prn_template_version.status（打印取值域）", field: "prn_template_version.status", backend: { ddl: ["prn_template_version", "status"] }, clients: [] },
   // JDBC-backed business domains; current client DTOs use open strings, so no finite client parity is claimed.
-  {"concept": "inv_return_receipt.quality（数据库取值域）", "field": "inv_return_receipt.quality", "backend": {"ddl": ["inv_return_receipt", "quality"]}, "clients": []},
   {"concept": "mbr_scope_legacy_link.status（数据库取值域）", "field": "mbr_scope_legacy_link.status", "backend": {"ddl": ["mbr_scope_legacy_link", "status"]}, "clients": []},
   {"concept": "mbr_scope_member.scope_type（数据库取值域）", "field": "mbr_scope_member.scope_type", "backend": {"ddl": ["mbr_scope_member", "scope_type"]}, "clients": []},
   {"concept": "mbr_scope_member.status（数据库取值域）", "field": "mbr_scope_member.status", "backend": {"ddl": ["mbr_scope_member", "status"]}, "clients": []},
@@ -507,27 +505,7 @@ export const FIELDS = [
       { file: "ops-web/lib/types/community.ts", type: "PickupPointType" },
     ],
   },
-  {
-    /*
-     * 2026-09-09 从 known-unregistered-value-domains.txt 摘下来的第一条。
-     *
-     * 后端一直有正经的 `InvEnums.TransferStatus`（四个常量），端上却是
-     * `status: string` + 一句注释写取值 —— 而注释里只写了三个，漏了 VOIDED，
-     * 页面却已经在比较它。裸字面量比较有 7 处（在途角标、数量、操作条都挂在
-     * SHIPPED 上），拼错一个字母不报错，那个分支从此不进。
-     *
-     * ops-web 侧没有调拨页面，所以 clients 只有一条 —— 不是漏登。
-     */
-    concept: "调拨单状态",
-    field: "inv_transfer_order.status",
-    backend: {
-      javaConst: "inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/support/InvEnums.java",
-      // InvEnums 是一个装了十几个取值域的壳（ReservationStatus / MasterStatus / …），
-      // 不按名字排掉的话会把整个文件的常量都当成这一列的取值域
-      only: ["DRAFT", "SHIPPED", "RECEIVED", "VOIDED"],
-    },
-    clients: [{ file: SHARED_TYPES, type: "TransferStatus" }],
-  },
+  // 「调拨单状态」（inv_transfer_order.status ↔ shared TransferStatus）随进销存迁到 ../inventory 后不再在本仓库对账（TDD §2.37）
   /*
    * ── 2026-09-09 一批 22 条，从 known-unregistered-value-domains.txt 摘下来 ──
    *
@@ -926,24 +904,6 @@ export const DISMISSED = [
   { key: "mbr_guest_registration.claim_token_cipher", why: "AES-GCM names the encryption algorithm for opaque claim-token ciphertext, not stored enum alternatives; this credential is internal to the member owner." },
   // 测试身份白名单（TDD-测试身份白名单登录）：只在运营端「测试号」页签维护，端上类型 ops-web TestIdentityType 已登记
   { key: "usr_test_identity.identity_type", why: "测试白名单身份类型（PHONE / EMAIL），只有运营端一页使用，具名类型 TestIdentityType 已进枚举登记表" },
-  // 进销存独立服务平台层（V16，TDD-进销存独立服务与多业态 §2.4）：服务间内部取值，没有任何端上类型
-  { key: "inv_client_system.status", why: "进销存独立服务的调用系统登记状态（ACTIVE / DISABLED），只给服务自己判是否放行，端上不展示" },
-  { key: "inv_client_system.system_code", why: "调用系统码（SHOP / SHAREHUB / CHARGING）是开放集合，靠登记表管理而不是枚举；端上不展示" },
-  // V17：独立服务接口返回这些值给宿主后端（ShareHub / 充电桩），宿主自己展示；ai-shop 三端都不消费。
-  // 宿主前端接入后由宿主的契约对账，不在本仓库的端上类型里
-  { key: "inv_item.tracking_mode", why: "进销存独立服务的物料跟踪方式（QUANTITY / SERIAL），只经 /api/inventory/v1 给宿主后端，ai-shop 三端不展示" },
-  { key: "inv_item.gate_policy", why: "入库放行策略（NONE / REF_REQUIRED），同上，只给宿主后端" },
-  { key: "inv_stock_hold.reason", why: "冻结原因（COUNT / RETURN_PENDING / MANUAL），独立服务内部与宿主后端用，ai-shop 三端不展示" },
-  { key: "inv_stock_hold.status", why: "冻结状态（ACTIVE / RELEASED），同上" },
-  { key: "inv_document_serial.doc_kind", why: "单据方向（IN / OUT），与 inv_ledger.doc_kind 同一取值，独立服务内部关联用，端上不展示" },
-  { key: "inv_stock_episode.status", why: "在库周期状态（OPEN / CLOSED），只在独立服务内判「在不在仓」，宿主看到的是在仓 SN 列表，端上不展示" },
-  // V19 出库池：经 /api/inventory/v1/dispatch-pool 回给宿主后端（ShareHub 的出库池页由宿主自己展示），ai-shop 三端不消费
-  { key: "inv_dispatch_item.status", why: "出库池状态（AVAILABLE / CLAIMED / REVOKED / RETURNED），只给宿主后端，ai-shop 三端不展示" },
-  { key: "inv_dispatch_claim.status", why: "领取状态（ACTIVE / RELEASED / CLOSED），独立服务内部，生成列唯一索引靠它" },
-  { key: "inv_dispatch_adjust.action", why: "出库池调整动作（REDIRECT / REVOKE），只追加的审计快照，端上不展示" },
-  { key: "inv_count_scan.verdict", why: "盘点扫码判定（IN_SCOPE / OUT_OF_SCOPE / NOT_IN_STOCK / UNKNOWN），经独立服务接口给宿主后端，ai-shop 三端不展示" },
-  { key: "inv_target_ref.status", why: "外部目标状态（ACTIVE / DISABLED），由宿主同步来、回给宿主，ai-shop 三端不展示" },
-  { key: "inv_owner.write_authority", why: "一本账的写入方（EMBEDDED / SVC），商城切流按业主翻转用的内部开关，只在服务入口判定，端上不展示" },
   { key: "sv_release.activity_no", why: "Core活动业务编号；注释中的V2、PLAN、NULL说明来源与历史可空性，不是有限取值域。" },
   { key: "sv_release.draft_revision_no", why: "活动草稿修订业务编号；注释中的V2、PLAN、NULL说明来源与历史可空性，不是有限取值域。" },
   { key: "pmt_preset_template.template_code", why: "AP/EP是活动/付费产品编号前缀，实际AP001等为业务键，不是二值枚举。" },

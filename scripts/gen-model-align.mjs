@@ -19,7 +19,7 @@
  * 用法：npm run gen:model-align
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
-import { readColumnNames, MIGRATION_DIR, INVENTORY_MIGRATION_DIR } from "./lib/ddl.mjs";
+import { readColumnNames, MIGRATION_DIR } from "./lib/ddl.mjs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
@@ -680,25 +680,6 @@ const ENTITY_MAP = {
       + "匹配是直接列名优先",
   },
 
-  // ── 2026-08-30 进销存这一批 ──
-  //
-  // 这些实体的表在**第二个库**（backend/inventory/inventory-domain/.../db/inventory），
-  // 而本文件此前只读平台那一条 Flyway 历史 —— 于是整个域被报成
-  // 「契约有类型、库里无承载（阻塞）」，**结论正好反了**：表都建好了。
-  // 20 条假阻塞把真的那几条淹掉，这正是这份清单最怕的形状。
-  StockBalance: { table: "inv_stock_balance" },
-  StockItemDetail: { table: "inv_item", note: "货品档 + 当前余额的投影" },
-  StockLedgerRow: { table: "inv_ledger" },
-  StockDocument: {
-    table: "inv_inbound_order",
-    note: "进货/出库单在库里是**两张表**（inv_inbound_order / inv_outbound_order），"
-      + "契约收成一个 StockDocument 靠 docKind 区分 —— 单据字段两边一致，分表是为了各自的行表",
-  },
-  StockCount: { table: "inv_stock_count" },
-  StockCountLine: { table: "inv_stock_count_line" },
-  StockTransfer: { table: "inv_transfer_order" },
-  StockLocation: { table: "inv_location" },
-  Supplier: { table: "inv_supplier" },
   Carrier: {
     table: "lgs_carrier",
     note: "**承运方归物流域维护，进销存只读** —— 跨库不能外键，"
@@ -742,6 +723,18 @@ const VIEW_TYPES = {
   PhoneCapable: "微信一键取手机号当前可不可用。**由后端说了算**：它取决于小程序认证状态"
     + "与通道开关，端上判不出来；写死在端上的话，认证下来之后还要再发一次版",
   Poster: "封面图/店名/价格/小程序码合成的一张 PNG，服务端现合成后 base64 返回",
+
+  // 进销存服务的返回（TDD-进销存独立服务与多业态 §2.36 / §2.37）：商城只经库存服务，
+  // 表在独立仓库 ../inventory 的 inventory-domain 迁移里，本仓库不再读它 —— 列级对账归服务自己
+  StockBalance: "进销存服务 /console 的余额行（服务库 inv_stock_balance）",
+  StockItemDetail: "进销存服务的货品档 + 当前余额投影（服务库 inv_item）",
+  StockLedgerRow: "进销存服务的流水行（服务库 inv_ledger）",
+  StockDocument: "进销存服务的进货 / 出库单（服务库 inv_inbound_order / inv_outbound_order，契约靠 docKind 合成一个）",
+  StockCount: "进销存服务的盘点单（服务库 inv_stock_count）",
+  StockCountLine: "进销存服务的盘点行（服务库 inv_stock_count_line）",
+  StockTransfer: "进销存服务的调拨单（服务库 inv_transfer_order）",
+  StockLocation: "进销存服务的库位（服务库 inv_location）",
+  Supplier: "进销存服务的供应商（服务库 inv_supplier）",
 
   // 二、试算与预览（还没发生的事，没有落库的对象）
   FulfillmentImpactItem: "关掉某条履约路会影响到的商品 —— 处置**之前**的预览，"
@@ -939,15 +932,10 @@ function assertNoDupKeys(name, src) {
 
 // ---------------------------------------------------------------- 比对
 /*
- * **两条 Flyway 历史都要读**。`INVENTORY_MIGRATION_DIR` 默认不进 `readSchema`，
- * 那个默认对平台侧生成器（ER 图、表清单）是对的 —— 混进去会让它们凭空多出十几张表。
- *
- * 但本文件映射的是**契约实体**，而契约里有整整一批进销存实体
- * （StockBalance / StockLedgerRow / Supplier / Carrier …）。不读第二个目录，
- * 它们会被报成「契约有类型、库里无承载（阻塞）」——**结论正好反了**：
- * 表都建好了，是这个生成器看不见。20 条假阻塞会把真的那几条淹掉。
+ * 只读平台库的 Flyway 历史。进销存的表在独立仓库 ../inventory（§2.37），
+ * 契约里的进销存实体登记在 VIEW_TYPES「外部服务的返回」里，不在这里逐列比。
  */
-const tables = readColumnNames(ROOT, [MIGRATION_DIR, INVENTORY_MIGRATION_DIR]);
+const tables = readColumnNames(ROOT, [MIGRATION_DIR]);
 const cSchemas = { ...readSchemas("docs/api/openapi.yaml"), ...readSchemas("docs/api/openapi-b.yaml") };
 const opsSchemas = readSchemas("docs/api/openapi-ops.yaml");
 

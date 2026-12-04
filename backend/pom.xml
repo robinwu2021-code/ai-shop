@@ -52,11 +52,9 @@
         <module>shop-merchant</module>
         <!-- 支付域三个模块（通道 / 领域 / 独立服务形态）收在 backend/pay/ 下，见 pay/pom.xml -->
         <module>pay</module>
-        <!-- 进销存独立服务（ADR-046）：自己的父 POM（neargo-build-parent）、自己的坐标与版本线，
-             不依赖 ai-shop。这里只是**聚合**（一条命令全量构建），不是继承 —— 它不从本 POM 拿任何东西 -->
-        <module>inventory</module>
-        <!-- ai-shop 侧的进销存**适配**：商城 BFF（控制器）、Port 实现、错误码翻译、过渡期内嵌装配。
-             领域代码已搬到 inventory/inventory-domain -->
+        <!-- ai-shop 侧的进销存**适配**：商城 BFF（控制器）、Port 实现、错误码翻译，全部经库存服务（TDD §2.36）。
+             进销存服务本身在独立仓库 ../inventory（codeup p2027/inventory，TDD §2.37）；
+             发布到 Nexus 前需本机从源码 install：cd ../inventory && mvn install -->
         <module>shop-inventory</module>
         <!-- 报表：**独立库（ai_shop_report）+ 只存派生数据**。与进销存同为「数据边界不同」，
              但多一条：它的数据全部可重建 —— 丢了重跑日结即可，所以不参与任何业务事务。
@@ -110,7 +108,7 @@
         <!-- OpsKit 审批 client（独立仓库 codeup p2027/opskit）。发布到 Nexus 前需本机从源码 install：mvn -pl approval-client -am install -DskipTests -->
         <opskit.version>0.1.0-SNAPSHOT</opskit.version>
         <archunit.version>1.3.0</archunit.version>
-        <!-- 进销存独立服务的版本线（ADR-046）。迁出仓库后换成 Nexus 上的发布版 -->
+        <!-- 进销存独立服务的版本线（ADR-046，仓库 ../inventory）。发布到 Nexus 后换成发布版 -->
         <inventory.version>1.0.0-SNAPSHOT</inventory.version>
         <shedlock.version>6.9.0</shedlock.version>
         <cos.version>5.6.245</cos.version>

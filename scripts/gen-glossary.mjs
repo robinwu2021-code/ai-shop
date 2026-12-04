@@ -37,7 +37,7 @@
 import { writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { join, dirname, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readSchema, MIGRATION_DIR, INVENTORY_MIGRATION_DIR } from "./lib/ddl.mjs";
+import { readSchema, MIGRATION_DIR } from "./lib/ddl.mjs";
 import {
   walk, javaMainFiles, moduleOf, firstSentence, docBefore, cell, read,
 } from "./lib/glossary-sources.mjs";
@@ -516,12 +516,6 @@ function collectMaven() {
    * 为什么拦得这么死：模块里写的版本在 shop-app 里根本不生效（根工程继承的 Boot BOM
    * 覆盖传递依赖声明的版本），它只会让模块测试与发布物跑两个版本，而 Maven 一个字不报。
    */
-  /*
-   * 独立父工程：进销存独立服务（ADR-046）的父 POM 是 neargo-build-parent，不继承 backend/pom.xml，
-   * backend/pom.xml 只聚合它。它的版本只能管在它自己的父 POM 里 —— 等价于 backend/pom.xml 之于商城。
-   * 它的子模块照旧一条版本都不许写（下面的规则对它们一样生效）。
-   */
-  const independentParents = new Set(["backend/inventory/pom.xml"]);
   const literals = [];
   /*
    * 商城（backend/commerce）是可移植库家族：自己的 Maven 根 commerce-parent，不继承 backend/pom.xml，
@@ -531,7 +525,7 @@ function collectMaven() {
   const VERSION_ROOTS = new Set([parentRel, "backend/commerce/pom.xml"]);
   const INTERNAL_GROUPS = new Set(["ai.neargo.shop", "ai.neargo.commerce"]);
   for (const m of modules) {
-    if (VERSION_ROOTS.has(m.rel) || independentParents.has(m.rel)) continue;
+    if (VERSION_ROOTS.has(m.rel)) continue;
     const scan = read(join(ROOT, m.rel))
       .replace(/<parent>[\s\S]*?<\/parent>/, "")
       .replace(/<build>[\s\S]*?<\/build>/g, "");
@@ -999,7 +993,7 @@ async function main() {
 
   const surfaces = await collectI18n();
   const entities = collectEntities(javaFiles);
-  const schema = readSchema(ROOT, [MIGRATION_DIR, INVENTORY_MIGRATION_DIR]);
+  const schema = readSchema(ROOT, [MIGRATION_DIR]);
   const consts = collectJavaConstants(javaFiles);
   const javaEnums = collectJavaEnums(javaFiles);
   const tsEnums = collectTsEnums();

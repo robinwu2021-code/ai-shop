@@ -76,7 +76,7 @@
 ## 2 部署方式（定库后执行）
 
 - 位置：.81，与 shop-app（`192.168.3.81:18190`，Docker host 网络）同机。服务默认 `SERVER_ADDRESS=127.0.0.1`、端口 8086，shop-app 回环直连 `http://127.0.0.1:8086`，不对外。166 同理与其 shop-app 同机。
-- 形态：照 81 惯例用 Docker（`eclipse-temurin:21-jre-alpine`，`--network host`），目录 `/data0/app/inventory-shop/`，放 `inventory-svc.jar`（构建产物 `inventory-svc-*-exec.jar` 改名）与 `inventory.env`（600，样例 `backend/inventory/deploy/inventory.env.example` 电商套）。
+- 形态：照 81 惯例用 Docker（`eclipse-temurin:21-jre-alpine`，`--network host`），目录 `/data0/app/inventory-shop/`，放 `inventory-svc.jar`（构建产物 `inventory-svc-*-exec.jar` 改名）与 `inventory.env`（600，样例：进销存独立仓库 `../inventory` 的 `deploy/inventory.env.example` 电商套）。
 - 上线前：`ss -ltn | grep ':8086\b'` 须无输出。
 - 验证：`curl -s 127.0.0.1:8086/actuator/health` 为 UP，`/actuator/info` 的 `instance.code` 为 `SHOP`。
 

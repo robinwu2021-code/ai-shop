@@ -1,6 +1,6 @@
 #!/bin/bash
 # 第 2 步（在 .81 上执行）：装电商套并启动。前提：第 1 步已做，密码文件已拷到 .81 的 $PWFILE（600）。
-# 程序包：本机 backend 下 mvn -pl inventory/inventory-svc -am package -DskipTests，
+# 程序包：本机 ../inventory（独立仓库，TDD §2.37）下 mvn -pl inventory-svc -am package -DskipTests，
 #   取 inventory-svc-*-exec.jar 拷到 .81 的 $B/inventory-svc.jar（不带 -exec 的那个不能运行）。
 # 运维口令在本机生成写进 env，不打印。
 # 用法（.81 上 docker 与 /data0/app 要 root）：sudo env "PATH=$PATH" bash 02-install-81.sh <release-ref>

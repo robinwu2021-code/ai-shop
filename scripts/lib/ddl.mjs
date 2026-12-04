@@ -20,14 +20,8 @@ import { join } from "node:path";
 
 export const MIGRATION_DIR = "backend/shop-app/src/main/resources/db/migration";
 
-/**
- * 进销存的迁移目录。**另一个库、另一条 Flyway 历史**，迁移号从 V1 重新开始。
- *
- * 默认不进 `readSchema` —— 平台侧的生成器（ER 图、表清单、schema-lineage 的
- * python 对照）都只认 ai_shop 那一套，混进去会让它们凭空多出 17 张表。
- * 需要它的只有两条守卫（实体对齐 / DDL 可解析），它们显式传第二个参数。
- */
-export const INVENTORY_MIGRATION_DIR = "backend/inventory/inventory-domain/src/main/resources/db/inventory";
+// 进销存的迁移（db/inventory）已随服务迁到独立仓库 ../inventory（TDD-进销存独立服务与多业态 §2.37），
+// 本仓库的生成器与守卫不再读它。
 
 /**
  * 支付库的迁移目录（db/pay，另一条 Flyway 历史，独立部署时是 ai_shop_pay 库）。

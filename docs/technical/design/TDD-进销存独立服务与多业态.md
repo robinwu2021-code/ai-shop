@@ -1146,7 +1146,39 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 - AC-36.5 的「业主未开户」与「服务不可用」两个错误码分开：沿用 `InventoryErrors` 现有映射，没有单独加测试。
 - 运营端「主动触达商家」（`/ops/merchant/{no}/nudge`）后端仍在，唯一的界面入口在链条画像里，随之没了入口。
 - `food-embedded` 测试源集在本次之前已因商城渠道代码删除而编译不过；其中两处进销存引用（`FoodInventorySyncTestServer`、`FoodNonPaymentNativeHttpIT`）未改，留给餐饮会话一并处理。`food-channel` 是独立进程、自带客户端，不在本节范围。
-- 整目录迁出为独立仓库（`../inventory`）是下一步。
+- 整目录迁出为独立仓库（`../inventory`）是下一步（§2.37）。
+
+### 2.37 整目录迁出为独立仓库 `../inventory`（M27，2026-12-05）
+
+> 前置是 §2.36：商城只依赖 `inventory-api` 与 `inventory-client`。本节把 `backend/inventory/` 整目录搬成独立仓库，**不保留历史**，先本机 `mvn install`，Nexus 发布另议（Q5 的发布判据不变）。
+
+**用户决定（2026-12-05）**：放 `../inventory`、新仓库无历史、远端 `codeup.aliyun.com/…/p2027/inventory.git`；商城工具里读进销存迁移 / DDL 的一律拿掉，服务自己的文档随目录搬走，TDD 留 ai-shop。
+
+| AC | 场景 | 验收 |
+|---|---|---|
+| AC-37.1 | `../inventory` 单独构建 | `mvn install` 在 `../inventory` 根目录通过（只靠本机 `~/.m2` 里的 `neargo-build-parent`、`job-api`、`svc-client`）；I2 / I3 / I4 闸在新仓库里跑 |
+| AC-37.2 | ai-shop 构建 | `backend/pom.xml` 不再聚合 `inventory`，以 `inventory.version` 从本机仓库取 `inventory-api` / `inventory-client`；全量编译通过 |
+| AC-37.3 | ai-shop 闸门 | pre-push 在干净 checkout 上不依赖 `../inventory` 是否存在 |
+| AC-37.4 | 部署 | `deploy/ume/inventory-svc-shop` 改为从 `../inventory` 打包 `inventory-svc` |
+
+| 项 | 落点 |
+|---|---|
+| 搬走 · 代码 | `backend/inventory/**` → `../inventory/`（父 POM、五模块、`deploy/`） |
+| 搬走 · 闸门 | `scripts/check-inventory-independence.mjs`（I2–I4）→ `../inventory/scripts/`；`packages/shared/tests/inv-doc-table-count.test.ts` 改写为 `../inventory/scripts/check-doc-table-count.mjs`（无依赖 node 脚本）；`gen-inventory-execution-retention-schema.mjs` 与其产物随之搬走 |
+| 搬走 · 服务文档 | `进销存-数据库表结构.md`、`进销存独立服务-API文档.md`、`进销存独立服务-客户端调用文档.md`、`进销存独立服务-执行方案.md`、`进销存独立服务-设备套上线与回滚手册.md`、`schema/inventory-execution-retention-schema.json` → `../inventory/docs/`；ai-shop 原位置留一行指向新仓库 |
+| 改 · 商城工具去掉进销存库 | `scripts/lib/ddl.mjs`（删 `INVENTORY_MIGRATION_DIR`）、`gen-glossary`、`gen-model-align`、`check-enum-fields`、`entity-alignment` / `ddl-parsable` / `inventory-write-ownership` 测试、`gen-test-schema.py` 与 `h2-fixture-policy.json`（`INVENTORY` 数据集）、`H2FixtureProjection(Test)`、`gen-food-system-design`、`food-delivery-status` / `test-gen-test-schema` / `test-schema-constraints` 测试、`verify-manual-*`、`check-generated-docs`、`gen-legacy-db-usage`、`gen-gateway-api-inventory`、`persistence-owners.json`、`test-food-inventory-sync-mysql.sh` |
+| 改 · 基线 | `known-sql-dialect.txt`、`known-common-table-access.txt`、`known-fat-controllers.txt` 删进销存行（只准变短） |
+| 改 · pre-push | 去掉进销存独立性那一道（已随仓库搬走） |
+| 改 · 会话须知 | `CLAUDE.md` 加一行：进销存代码在 `../inventory`，改服务去那边提交 |
+| 不做 | 服务端代码改动；Nexus 发布；`docs/` 里其余进销存文档（B 端交互、界面、决策记录等商城侧内容）留原处；历史文档（`handoff/`、`docs/superpowers/`）里的旧路径不改 |
+
+**代价（已接受）**：商城共享契约里的库存类型（`StockBalance` 等）不再与进销存表结构逐列对账 —— 它们对齐的是服务返回，表结构归服务自己管。
+
+| # | 任务 | 验收 |
+|---|---|---|
+| T27.1 | 建 `../inventory`（git init、首个提交、远端 origin）；搬闸门与服务文档；本机 `mvn install` | AC-37.1 |
+| T27.2 | ai-shop 删 `backend/inventory`、去聚合；工具与测试去掉进销存库；基线收短 | AC-37.2、AC-37.3 |
+| T27.3 | 部署脚本与会话须知 | AC-37.4 |
 
 ---
 

@@ -15,8 +15,11 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = join(import.meta.dirname, "../../..");
 const BACKEND = join(ROOT, "backend");
-/** Actual inventory write owners: embedded host owner plus the extracted domain and service entry points (ADR-046). */
-const OWNERS = ["shop-inventory", "inventory/inventory-domain", "inventory/inventory-svc"]
+/**
+ * 本仓库里唯一的进销存适配模块。进销存的领域与服务（真正的写方）已迁到独立仓库 ../inventory（TDD §2.37），
+ * 本仓库任何生产代码都不该写 inv_*；shop-inventory 留在名单里只因为它是商城侧的进销存适配层。
+ */
+const OWNERS = ["shop-inventory"]
   .map((module) => join(BACKEND, module));
 const isInventoryOwner = (f: string) => OWNERS.some((owner) => f.startsWith(owner + "/"));
 
@@ -48,8 +51,7 @@ describe("进销存表的写权", () => {
       expect(isProductionOutsider(join(owner, "src/main/java/Owner.java"))).toBe(false);
       expect(isProductionOutsider(join(owner + "-outsider", "src/main/java/Adapter.java"))).toBe(true);
     }
-    expect(isProductionOutsider(join(BACKEND, "inventory/inventory-client/src/main/java/Client.java"))).toBe(true);
-    expect(isProductionOutsider(join(BACKEND, "inventory/inventory-api/src/main/java/Contract.java"))).toBe(true);
+    expect(isProductionOutsider(join(BACKEND, "shop-gateway/src/main/java/Adapter.java"))).toBe(true);
   });
 
   it("有东西可查", () => {

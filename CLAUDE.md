@@ -56,6 +56,12 @@ cd b-app && npx vue-tsc --noEmit    # c-app 同理；两端加起来不到 5 秒
 没有这个字段 —— 说明文字被静默丢掉（盘点看不到差异件数、收货看不到数量和去向），
 而页面照跑、H5 照构建、零报错。
 
+## 进销存服务不在这个仓库
+
+`backend/inventory/` 已整目录迁到独立仓库 **`../inventory`**（codeup `p2027/inventory`，TDD-进销存独立服务与多业态 §2.37）。
+改服务端（领域、迁移、`inventory-svc`、`inventory-api` / `-client` 契约）去那边改、那边提交，再 `mvn install`；
+本仓库只有商城侧的适配 `shop-inventory`，以 `inventory.version` 从本机仓库取 `inventory-api` / `inventory-client`。
+
 ## 共享工作区
 
 这个目录常有多个会话同时在改。提交前 `git diff HEAD -- <file>` 自己读一遍，

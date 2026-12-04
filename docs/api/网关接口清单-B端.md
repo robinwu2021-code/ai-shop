@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1237** 个入口：支付 236、零售 645、餐饮 242、服务业 32、库存 45、平台与通用 37。
+共 **1233** 个入口：支付 236、零售 641、餐饮 242、服务业 32、库存 45、平台与通用 37。
 
 ## 支付（236）
 
@@ -340,9 +340,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（645）
+## 零售（641）
 
-网关判权：能提前判 467、只要求登录 163、留给入口判 15。构建：默认构建 577、插件 shop-commerce-integration 68。生产：已入网关 434、未部署 211。
+网关判权：能提前判 463、只要求登录 163、留给入口判 15。构建：默认构建 573、插件 shop-commerce-integration 68。生产：已入网关 430、未部署 211。
 
 ### activities（6）
 
@@ -1112,13 +1112,6 @@
 | GET | `/biz/report/goods` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 未部署 | BizReportController |
 | GET | `/biz/report/monthly` | `@perm.canBiz('biz:customer')` | 能提前判 | 默认构建 | 未部署 | BizReportController |
 
-### resources（2）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/biz/resources` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizResourceController |
-| POST | `/biz/resources` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizResourceController |
-
 ### review（5）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
@@ -1143,18 +1136,6 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/role-perms` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStaffController |
-
-### schedule-rules（1）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| POST | `/biz/schedule-rules` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizScheduleController |
-
-### schedules（1）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/biz/schedules` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizScheduleController |
 
 ### service-orders（6）
 

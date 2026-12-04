@@ -48,21 +48,6 @@
       "retainedStatementHashes": []
     },
     {
-      "migration": "backend/inventory/inventory-domain/src/main/resources/db/inventory/V17__execution_stock_retention.sql",
-      "sourceSha256": "3725630fc006ad0b15afa55c44054522e16c84cdfba629108e1affb59ecb7ab0",
-      "descriptor": "backend/inventory/inventory-domain/src/main/resources/META-INF/shop/inventory-execution-retention-schema.json",
-      "descriptorSha256": "48e5920bfb3989a8df8c7c960db6b011abd0fff6a762e6e968a67f12e7e1d7c1",
-      "datasource": "INVENTORY",
-      "mode": "NATIVE_OWNER_ABSENT",
-      "capability": "inventory-execution-stock-retention",
-      "guardClass": "ai.neargo.inventory.domain.policy.ExecutionStockRetentionSchemaVerifier",
-      "absentTables": [
-        "inv_execution_retention",
-        "inv_execution_retention_claim"
-      ],
-      "retainedStatementHashes": []
-    },
-    {
       "migration": "backend/shop-app/src/main/resources/db/migration/V606__execution_retention_route.sql",
       "sourceSha256": "d01896fa7cc345a3ab83f1404679859224f641547365c33b5bdfd06e7b35ddae",
       "descriptor": "backend/shop-app/src/main/resources/META-INF/shop/execution-retention-route-schema.json",

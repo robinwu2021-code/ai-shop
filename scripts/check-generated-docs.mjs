@@ -151,12 +151,7 @@ const GENERATORS = [
    */
   ["backend/scripts/gen-test-schema.py",
    ["backend/shop-app/src/test/resources/schema-test.sql"]],
-  // 进销存独立服务自己的那份（空库启动测试用）。商城不再内嵌进销存，shop-app 那份随之删掉（§2.36）；
-  // 独立服务的目录要能整体搬走，测试资源不许指向目录外（TDD-进销存独立服务与多业态 §2.1 闸门 I4）
-  ["backend/scripts/gen-test-schema.py",
-   ["backend/inventory/inventory-svc/src/test/resources/db/inventory-h2/V1__inventory_baseline.sql"],
-   ["backend/inventory/inventory-svc/src/test/resources/db/inventory-h2/V1__inventory_baseline.sql",
-    "backend/inventory/inventory-domain/src/main/resources/db/inventory"]],
+  // 进销存独立服务自己那份 H2 基线随服务迁到 ../inventory（它自己的 pre-push 里跑，TDD §2.37）
   // 元器件的 ER 图与测试库结构两项 2026-09-30 随元器件迁到 ai-hxkey（它自己的 pre-push 里跑）
 ];
 

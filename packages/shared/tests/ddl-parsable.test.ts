@@ -24,17 +24,16 @@ import { readdirSync, readFileSync, existsSync, mkdtempSync, writeFileSync, rmSy
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 // @ts-expect-error -- 生成器是 .mjs，没有类型声明；它是 DDL 解析的唯一真源
-import { readColumnNames, readSchema, MIGRATION_DIR as PLATFORM_MIG, INVENTORY_MIGRATION_DIR }
+import { readColumnNames, readSchema, MIGRATION_DIR as PLATFORM_MIG }
   from "../../../scripts/lib/ddl.mjs";
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(import.meta.dirname, "../../..");
 /**
- * 两条 Flyway 历史都要扫：平台的 `db/migration`，以及**进销存独立库**的 `db/inventory`。
- * 少扫后者的话，inv_* 的 17 张表在这条守卫眼里不存在 ——
- * 表现是实体对齐守卫报「实体多出一堆字段」，而排查方向会指向实体写错。
+ * 平台的 `db/migration`。进销存独立库的 `db/inventory` 已随服务迁到 ../inventory（TDD §2.37），
+ * 它的 DDL 由那边自己的构建（Flyway on MySQL 的测试）负责。
  */
-const MIGRATION_DIRS = [PLATFORM_MIG, INVENTORY_MIGRATION_DIR].map((d) => join(ROOT, d));
+const MIGRATION_DIRS = [PLATFORM_MIG].map((d) => join(ROOT, d));
 
 /** `V15__x.sql` → 15。**按数字排，不按文件名字典序** —— 否则 V15 会排在 V2 前面。 */
 function versionOf(file: string): number {

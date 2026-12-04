@@ -111,19 +111,6 @@ class H2FixtureProjectionTest {
     }
 
     @Test
-    void inventoryAbsentOwnerMatchesNativeSourceAndRuntimeGuard() throws Exception {
-        Path root = H2FixtureProjection.repositoryRoot(Path.of(""));
-        Path migrations = root.resolve("backend/inventory/inventory-domain/src/main/resources/db/inventory");
-        var projection = H2FixtureProjection.load(root, migrations);
-        assertThat(projection.nativeTables().keySet()).containsExactlyInAnyOrder(
-                "inv_execution_retention_claim", "inv_execution_retention");
-        var schema = new LinkedHashMap<>(SchemaDdl.createColumns(Files.readString(
-                migrations.resolve("V17__execution_stock_retention.sql"))));
-        projection.applyTo(schema);
-        assertThat(schema).isEmpty();
-    }
-
-    @Test
     void refreshedDescriptorHashCannotHideAChangedNativeColumnSet() throws Exception {
         Path root = H2FixtureProjection.repositoryRoot(Path.of(""));
         Path copy = Files.createTempDirectory("projection-column-proof-");

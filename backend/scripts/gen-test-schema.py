@@ -247,7 +247,6 @@ def load_projection_policy(src_dir, *, root=None, policy_path=None):
         return {}
     datasets = {
         "backend/shop-app/src/main/resources/db/migration": "PRIMARY",
-        "backend/inventory/inventory-domain/src/main/resources/db/inventory": "INVENTORY",
     }
     if relative not in datasets:
         return {}
