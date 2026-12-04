@@ -16,6 +16,7 @@ import ai.neargo.shop.spi.product.StockDispositionContract;
 import ai.neargo.shop.trade.mapper.ManualAdmissionMapper;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -39,6 +40,14 @@ public final class OriginalStockReturnPortImpl implements OriginalStockReturnPor
         this.inventory = inventory;
         this.legacy = legacy;
         this.json = json;
+    }
+
+    /** 远程形态 + INVENTORY（§2.30）：冻结来源为 INVENTORY 的退货经服务按原单回补 */
+    private ObjectProvider<RemoteInventoryStockPort> remote;
+
+    @Autowired
+    public void setRemote(ObjectProvider<RemoteInventoryStockPort> remote) {
+        this.remote = remote;
     }
 
     @Override
@@ -86,6 +95,10 @@ public final class OriginalStockReturnPortImpl implements OriginalStockReturnPor
             }
             case "INVENTORY" -> {
                 var owner = inventory.getIfAvailable();
+                var service = owner != null || remote == null ? null : remote.getIfAvailable();
+                if (service != null) {
+                    yield service.restoreAtService(source.getEntityNo(), restoreNo, originalOrderNo, items);
+                }
                 if (owner == null) throw unavailable();
                 owner.restore(restoreNo, originalOrderNo, items);
                 yield RestoreResult.COMPLETED;

@@ -129,6 +129,18 @@ public class InventoryProductPortImpl implements InventoryProductPort {
     }
 
     @Override
+    public Map<String, String> entityOfSkus(Collection<String> skuNos) {
+        Map<String, String> out = new HashMap<>();
+        if (skuNos == null || skuNos.isEmpty()) {
+            return out;
+        }
+        DataScopeContext.executeWithoutScope(() -> skuMapper.selectList(Wrappers.<PrdSku>lambdaQuery()
+                        .select(PrdSku::getSkuNo, PrdSku::getEntityNo).in(PrdSku::getSkuNo, new HashSet<>(skuNos))))
+                .forEach(s -> out.put(s.getSkuNo(), s.getEntityNo()));
+        return out;
+    }
+
+    @Override
     public Set<String> aliveSkuNos(Collection<String> skuNos) {
         Set<String> alive = new HashSet<>();
         if (skuNos == null || skuNos.isEmpty()) {

@@ -36,7 +36,7 @@ public class StockFacts {
     /** 远程形态为空 */
     private final ObjectProvider<InventoryAclService> acl;
     private final ObjectProvider<InventoryClient> client;
-    /** {@code shop.inventory.remote-stock-sync.enabled}：账在服务上的商家能不能把服务的数写回商城线上可卖 */
+    /** {@code shop.inventory.remote-stock-sync.enabled}：账在服务上的商家能不能把服务的数写回商城线上可卖（远程 + INVENTORY 时可以打开，§2.30） */
     private final boolean remoteWriteback;
 
     @Autowired
@@ -55,9 +55,10 @@ public class StockFacts {
     }
 
     /**
-     * 这家商家能不能做写回（§2.29 AC-73）。账在本地恒可；账在服务上要开关打开 ——
-     * 远程形态线上下单扣的是商城自己的库存、不进服务，服务的可用数里没减掉线上已卖的，
-     * 照它写回会把线上可卖抬高而超卖。线上扣减走服务之前保持关闭。
+     * 这家商家能不能做写回（§2.29 AC-73）。账在本地恒可；账在服务上要开关打开。
+     * <b>远程 + {@code stock-authority=INVENTORY} 时可以打开</b>（§2.30）：线上下单经服务预留，服务的可用数已减掉线上已卖。
+     * 远程 + {@code PLATFORM} 时保持关闭 —— 线上扣的是商城自己的库存、不进服务，照服务的数写回会把线上可卖抬高而超卖。
+     * 开关默认关，由部署决定；顺序是先切 INVENTORY、再开写回。
      */
     public boolean writebackAllowed(String entityNo) {
         return remoteWriteback || local(entityNo) != null;

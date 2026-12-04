@@ -27,6 +27,19 @@ public class OriginalStockDispositionPort implements StockDispositionPort {
     private final ObjectProvider<InventoryStockPort> inventoryCommands;
     private final ObjectProvider<DualWriteStockPort> dualCommands;
     private TransactionTemplate ownerWrites;
+    /** 远程形态 + INVENTORY（§2.30）：没有内嵌 {@link InventoryStockPort}，锁货与 v2 付款分配经服务 */
+    private ObjectProvider<RemoteInventoryStockPort> remoteCommands;
+
+    @Autowired
+    public void setRemoteCommands(ObjectProvider<RemoteInventoryStockPort> remoteCommands) {
+        this.remoteCommands = remoteCommands;
+    }
+
+    /** 冻结来源为 INVENTORY 时下命令的那一个：内嵌优先，远程次之；都没有为空 */
+    private StockPort inventoryAdapter() {
+        StockPort embedded = inventoryCommands.getIfAvailable();
+        return embedded != null || remoteCommands == null ? embedded : remoteCommands.getIfAvailable();
+    }
 
     @Autowired
     public OriginalStockDispositionPort(
@@ -55,7 +68,7 @@ public class OriginalStockDispositionPort implements StockDispositionPort {
         outside();
         try {
             if ("INVENTORY".equals(request.original().authority())) {
-                var adapter = inventoryCommands.getIfAvailable();
+                var adapter = inventoryAdapter();
                 if (adapter == null) {
                     return reservationUnavailable(
                             request.original(), request.reservationOperationNo());
@@ -198,7 +211,7 @@ public class OriginalStockDispositionPort implements StockDispositionPort {
             if ("INVENTORY".equals(command.original().authority())
                     && command.original().lifecycleVersion() == 2
                     && result.outcome() == Outcome.PENDING) {
-                var adapter = inventoryCommands.getIfAvailable();
+                var adapter = inventoryAdapter();
                 if (adapter == null) {
                     return unavailable(command.original(), command.operationNo());
                 }

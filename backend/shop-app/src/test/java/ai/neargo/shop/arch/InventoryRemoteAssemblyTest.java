@@ -47,6 +47,15 @@ import ai.neargo.shop.inventory.api.ops.OpsOpenCredentialController;
 import ai.neargo.shop.inventory.config.InventoryConsoleSwitch;
 import ai.neargo.shop.inventory.route.InventoryConsoleRoute;
 import ai.neargo.inventory.domain.service.InventoryAclService;
+import ai.neargo.shop.invbridge.RemoteInventoryLifecycleConsumer;
+import ai.neargo.shop.invbridge.port.RemoteInventoryStockPort;
+import ai.neargo.shop.invbridge.port.RemoteReservationDisposition;
+import ai.neargo.shop.inventory.port.RemoteInventoryAvailabilityPort;
+import ai.neargo.shop.inventory.service.ReservationDispositionService;
+import ai.neargo.shop.product.port.StockPortImpl;
+import ai.neargo.shop.spi.inventory.InventoryAvailabilityPort;
+import ai.neargo.shop.spi.inventory.InventoryReservationPort;
+import ai.neargo.shop.spi.product.StockPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -149,6 +158,17 @@ class InventoryRemoteAssemblyTest {
                 InternalInventoryProductionController.class, InternalMaterialCatalogController.class)) {
             assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
         }
+    }
+
+    @Test
+    @DisplayName("★★★ §2.30：远程 + PLATFORM 下单仍扣商城库存（经服务的 StockPort 不装）；原单处置、可用量经服务")
+    void platformAuthorityKeepsMallStock() {
+        assertThat(ctx.getBean(StockPort.class)).isInstanceOf(StockPortImpl.class);
+        assertThat(ctx.getBeanNamesForType(RemoteInventoryStockPort.class)).isEmpty();
+        assertThat(ctx.getBeanNamesForType(RemoteInventoryLifecycleConsumer.class)).isEmpty();
+        assertThat(ctx.getBeanNamesForType(InventoryReservationPort.class)).isEmpty();
+        assertThat(ctx.getBean(ReservationDispositionService.class)).isInstanceOf(RemoteReservationDisposition.class);
+        assertThat(ctx.getBean(InventoryAvailabilityPort.class)).isInstanceOf(RemoteInventoryAvailabilityPort.class);
     }
 
     @Test

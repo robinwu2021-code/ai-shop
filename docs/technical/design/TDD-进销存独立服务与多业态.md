@@ -842,6 +842,52 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | T19.1 | 服务：过账进事件流 + `stock-at` 端点 + 客户端 + 服务端流测 | AC-69、AC-70 |
 | T19.2 | 商城：`StockFacts` 抽取 + 写回链改形态条件 + 拉取作业 + 测试 | AC-71～AC-73 |
 
+### 2.30 远程形态：线上下单走服务预留 + 退货收货 / 原单回补 / 处置（M20，2026-12-04，缺口 INV-12 #2 / #12，#10 的根）
+
+> 档位 2：服务新增端点 6 个（原单处置 4、退货收货 2）、领域服务 1 个；商城新增远程 `StockPort` 与配套 5 个 bean，启动校验放开「远程 + INVENTORY」；不动库表、不动商城端点与权限码。
+> 依据：用户 2026-12-04 分派任务 A（「远程形态线上下单走服务预留 + 退货收货 / 原单回补」）。
+>
+> 现状：远程形态下 `InventoryDeploymentGuard` 只许 `stock-authority=PLATFORM`，线上订单扣商城 `prd_store_sku`（`StockPortImpl`），根本不进服务 ——
+> 服务的 `available` 没减线上已卖，于是 §2.29 的远程写回只能默认关（AC-73a）。服务上只有 `reservations` 系列，原单回补因原单从没在服务上出过库而报
+> `STOCK_ORIGINAL_POSTING_UNCONFIRMED`；柜台单 / 服务执行的处置协议（`StockDispositionPort`）与 v2 退货收货在服务上没有端点。
+>
+> 内嵌 INVENTORY 这条链对进销存要的动作与服务端点对照（「补」= 本节新增）：
+>
+> | 商城动作（内嵌落点） | 进销存动作 | 服务端点 |
+> |---|---|---|
+> | `lock`（`InventoryStockPort` → `ReservationService.reserve`） | 按商家预留，带履约单时冻结来源清单 | `POST /reservations`（已有） |
+> | `release(lockNo, needs)` / `release(lockNo)` | 取消 / 按单号释放 | `POST /reservations/{ref}/cancel`、`POST /system/reservations/{ref}/release`（已有） |
+> | `confirm` v1 | 转实扣 + 销售出库 | `POST /system/reservations/{ref}/commit`（已有） |
+> | `confirm` v2（发件箱 `INV_MIRROR_ALLOCATE`） / `allocatePaid` | 付款分配 | `POST /system/reservations/{ref}/allocate-paid`（已有） |
+> | `issue` / `releaseAllocated` / `releaseAllocatedTo` | 按履约单出库 / 释放 / 部分释放 | `/system/fulfillments/{f}/issue`、`/release-allocated`、`/reservations/{ref}/release-allocated-to`（已有） |
+> | `restore`、`restoreOriginal`（`OriginalInventoryRestoreAdapter` → `OriginalReservationRestoreService`） | 按原单回补 | `POST /reservations/restores`（已有） |
+> | `receiveReturn` / `returnReceiptStatus`（`ReturnReceiptService`） | v2 退货收货（可售回原库位、不可售进隔离） | **补** `POST /return-receipts`、`GET /return-receipts/{no}` |
+> | `StockDisposition` 处置（`ReservationDispositionServiceImpl`） | 预留观测 / 补偿释放 / 处置确认 / 处置观测 | **补** `POST /reservations/originals/{orderNo}/hold-check`、`/release`、`/confirm`、`/disposition` |
+> | `setOnHand` / `sellable` | 商品页改数 / 加购可售 | `POST /stock/on-hand`、`GET /stock-at`（已有） |
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-74 | 远程 + `stock-authority=INVENTORY`，一张父单跨两家商家 | 下单锁货 | 按 SKU 所属商家（商品域查 `prd_sku.entity_no`）每家一笔服务预留（物料 = SKU 号、库位 = 门店号、带履约单冻结来源）；幂等键 = 订单号 + 商家 + 生命周期 + 行的哈希（≤ 64 字符），回包丢失同键重发由服务回放；任一家失败撤回已占的几家再抛（全成全败）；查不到商家的 SKU 不下单 |
+| AC-75 | 同上，已锁货 | 付款（v1）/ 付款（v2）/ 发货 / 部分退款 / 关单 | v1 `commitByRef` 转实扣出库；v2 在付款事务里落 `INV_MIRROR_ALLOCATE` 发件箱命令、提交后送服务 `allocate-paid`（失败重投）；发货按履约单出库；部分退款按商家 `release-allocated-to`；关单按单号释放，服务没回应只记日志、交给预留到期回收 |
+| AC-76 | 同上，v2 订单已出库，商家确认收到退货 | `receiveReturn` | 按售后单的商家转服务 `POST /return-receipts`：可售回原库位、不可售进隔离库位；同收货单号同内容幂等、换内容 409；原单不是本商家的 404。收货状态按 `RR-` + 售后单号找回商家，认不出的单号回 `NOT_TRACKED` |
+| AC-77 | 同上，已出库的订单退货退款 | 回补（普通退货 / 退款资源 / 柜台单按冻结来源） | 普通退货：售后单 → 原订单号与商家，经 `POST /reservations/restores` 按原单回补（键 = 售后单 + 商家，领域按用途号只回一次）；退款资源按 SKU 商家；冻结来源为 INVENTORY 的柜台单商家取自冻结来源。不再报 `STOCK_ORIGINAL_POSTING_UNCONFIRMED`（原单在服务上有出库） |
+| AC-78 | 远程形态，冻结来源为 INVENTORY 的柜台单 / 服务执行 | 预留观测 / 补偿释放 / 处置确认 / 处置观测 | 服务按内嵌同一套规则判定（`OriginalDispositionService`，业主 = 原单冻结的商家）；v1 确认即出库、v2 只认领确认号；同确认号重放仍 APPLIED、换号 `STOCK_OPERATION_CONFLICT`；本商家名下没有这张原单 404 → 商城按「原单缺失」（预留 / 释放 UNKNOWN，处置 REJECTED + MISSING）；证据哈希由商城按 `StockDispositionContract` 拼，与内嵌同形 |
+| AC-79 | `stock-authority=INVENTORY` | 应用启动 | 内嵌、远程都放行；关闭形态（没开内嵌、没配服务地址）明确报错。远程 + INVENTORY 时交易域拿到 `RemoteInventoryStockPort`（`stockAuthority()=INVENTORY`），远程 + PLATFORM 照旧 `StockPortImpl` |
+| AC-80 | 远程 + INVENTORY，服务连不上 / 超时 / 熔断中 | 下单锁货 | 拒单（`INTERNAL_ERROR`），与内嵌已翻商家的语义一致（§7.2 Q7）；加购可售量取不到时不拦（锁货仍是唯一的闸） |
+| AC-81 | 远程 + INVENTORY | 是否打开 `shop.inventory.remote-stock-sync.enabled` | **默认值不变（关）**，部署时决定；说明改为「远程 + INVENTORY 时可以打开」。顺序：先切 INVENTORY（线上扣减进服务）、再开写回；远程 + PLATFORM 时不要开（AC-73a 的超卖理由仍成立） |
+
+| 项 | 落点 |
+|---|---|
+| 服务 | 领域 `OriginalDispositionService`（+ `impl`，照搬内嵌 `ReservationDispositionServiceImpl`，业主由调用方给定、结果为 `Verdict{outcome, state, reason, lines}`）；`inventory-svc` `OriginalReservationController`：处置 4 个端点（观测不经命令表，释放 / 确认经 `CommandService`）、退货收货 2 个端点（`ReturnReceiptService` 已有，物料按宿主编号换号，原单须是本业主的） |
+| 客户端 | `InventoryStockApi`：`holdCheck` / `releaseOriginal` / `confirmOriginal` / `disposition` / `receiveReturn` / `returnReceipt` 及记录；`InventoryReservationClient` 同名方法，`reserve` / `restore` 增加带稳定幂等键的重载 |
+| 商城 | `invbridge.port.RemoteInventoryStockPort`（`@ConditionalOnInventoryRemote` + INVENTORY，`@Primary`，复用 `ServiceStockRoute`，后者的预留 / 回补 / 收货改用稳定键）；`invbridge.RemoteInventoryLifecycleConsumer`（`INV_MIRROR_ALLOCATE` → 服务）；`invbridge.port.RemoteReservationDisposition`（实现 `ReservationDispositionService`，远程形态）；`inventory.port.RemoteInventoryAvailabilityPort`（`stock-at`）；`invbridge.InventoryRemoteReservationConfiguration`（远程 + INVENTORY 的 `InventoryReservationPort` = `ServiceInventoryReservationPort`）；`OriginalStockReturnPortImpl` / `OriginalStockDispositionPort` 在没有内嵌适配器时落到远程端口；`InventoryProductPort.entityOfSkus`；`InventoryDeploymentGuard` 放开远程 + INVENTORY；`StockFacts` / `InventoryFeedPullJob` 开关说明 |
+| 不做 | 期初导入（切 INVENTORY 前把 `prd_store_sku` 的数搬进服务，部署 runbook 的事）；内嵌 `ReservationDispositionServiceImpl` 改调领域实现（见 M20 待定）；远程写回开关的默认值 |
+
+| 任务 | 内容 | AC |
+|---|---|---|
+| T20.1 | 服务：原单处置领域服务 + 处置 / 退货收货端点 + 客户端 + 服务端流测 | AC-76～AC-78 |
+| T20.2 | 商城：远程 `StockPort` + 付款分配消费者 + 远程处置 / 可用量 / 预留端口 + 回补与处置路由兜底 + 启动校验 + 测试 | AC-74～AC-81 |
+
 ### 2.31 远程形态：订单库存轨迹与开放凭证校验（M21，2026-12-04，缺口 #8 / #9 / #13 / #14）
 
 > 档位 2：服务新增宿主端点 4 个（2 个系统级读、2 个系统级凭证动作），客户端方法 4 个；商城端点不变（4 个控制器在远程形态重新装配）。
@@ -891,15 +937,15 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 
 | AC | Given | When | Then |
 |---|---|---|---|
-| AC-80 | 远程形态，凭证业主的宿主编号 = 请求里的商家号 | `POST /materials/batch {entityNo, itemIds}` / `POST /materials/by-sku {entityNo, storeNo, skuNos}` | 回物料定义（含定义摘要，与商城 `MaterialCatalogFacts` 逐位相同）；按 SKU 时带该门店库位在库；查不到 / 停用 / 一物多 SKU 的不在结果里；门店没有库位 403；商家号不是本业主 403 |
-| AC-81 | 业主开了 `PRODUCTION` | `POST /demand-plans/reserve {plan, ttlSeconds, lifecycleVersion}` | 计划摘要核对通过后逐叶子占货（成品叶子按宿主 SKU 认物料、配方叶子按服务物料号；分支门店按库位宿主编号）；同计划重放不重复占货；缺货 409 `STOCK_SHORT` |
-| AC-82 | 计划已受理 / 分配 | `issue-delta` / `issue` / `release` / `supplement` / `reverse` / `withdraw` / `accept-unpaid` / `allocate-paid` / `query` | 状态机、余额动作、批次成本与内嵌逐条相同；按 `operationRef` 幂等，同号同参回原回执、异参 409；撤回未到的计划留墓碑，迟到的预留不占货 |
-| AC-83 | 同上 | `POST /production/consume`（带计划凭证） | 从计划配方叶子出库，回执带实发行与成本；同事件同内容回原回执、异内容 409；`query` 不建单；`reverse` 冲回并恢复占用 |
-| AC-84 | 同上 | `POST /production/consume`（不带计划凭证） | 门店库位直接过一张生产 / 报损出库单（来源号 = 门店号 + 事件号摘要），同事件幂等；没过账的事件 `query` 回 `ABSENT` |
-| AC-85 | 业主没开 `PRODUCTION` | 任一计划 / 扣料端点 | 403 `CAPABILITY_DISABLED` |
-| AC-86 | 商城远程形态 | `MaterialCatalogQueryPort` | 转服务 AC-80；本地先过同一组边界（不过不调服务）；服务回来的定义摘要不对 → 409 |
-| AC-87 | 同上 | `InventoryDemandPlanPort` | 请求体与内部接口 `InventoryDemandPlanInternalApi` 相同地转服务；服务错误经 `InventoryErrors` 翻回商城码；非主租户 400 |
-| AC-88 | 同上 | `InventoryProductionPort` | 转服务 AC-83 / AC-84；回执请求摘要必须等于本地 `InventoryProductionFacts.hash`，不同 409；不带计划的非整数量本地回「功能不可用」 |
+| AC-32.1 | 远程形态，凭证业主的宿主编号 = 请求里的商家号 | `POST /materials/batch {entityNo, itemIds}` / `POST /materials/by-sku {entityNo, storeNo, skuNos}` | 回物料定义（含定义摘要，与商城 `MaterialCatalogFacts` 逐位相同）；按 SKU 时带该门店库位在库；查不到 / 停用 / 一物多 SKU 的不在结果里；门店没有库位 403；商家号不是本业主 403 |
+| AC-32.2 | 业主开了 `PRODUCTION` | `POST /demand-plans/reserve {plan, ttlSeconds, lifecycleVersion}` | 计划摘要核对通过后逐叶子占货（成品叶子按宿主 SKU 认物料、配方叶子按服务物料号；分支门店按库位宿主编号）；同计划重放不重复占货；缺货 409 `STOCK_SHORT` |
+| AC-32.3 | 计划已受理 / 分配 | `issue-delta` / `issue` / `release` / `supplement` / `reverse` / `withdraw` / `accept-unpaid` / `allocate-paid` / `query` | 状态机、余额动作、批次成本与内嵌逐条相同；按 `operationRef` 幂等，同号同参回原回执、异参 409；撤回未到的计划留墓碑，迟到的预留不占货 |
+| AC-32.4 | 同上 | `POST /production/consume`（带计划凭证） | 从计划配方叶子出库，回执带实发行与成本；同事件同内容回原回执、异内容 409；`query` 不建单；`reverse` 冲回并恢复占用 |
+| AC-32.5 | 同上 | `POST /production/consume`（不带计划凭证） | 门店库位直接过一张生产 / 报损出库单（来源号 = 门店号 + 事件号摘要），同事件幂等；没过账的事件 `query` 回 `ABSENT` |
+| AC-32.6 | 业主没开 `PRODUCTION` | 任一计划 / 扣料端点 | 403 `CAPABILITY_DISABLED` |
+| AC-32.7 | 商城远程形态 | `MaterialCatalogQueryPort` | 转服务 AC-32.1；本地先过同一组边界（不过不调服务）；服务回来的定义摘要不对 → 409 |
+| AC-32.8 | 同上 | `InventoryDemandPlanPort` | 请求体与内部接口 `InventoryDemandPlanInternalApi` 相同地转服务；服务错误经 `InventoryErrors` 翻回商城码；非主租户 400 |
+| AC-32.9 | 同上 | `InventoryProductionPort` | 转服务 AC-32.4 / AC-32.5；回执请求摘要必须等于本地 `InventoryProductionFacts.hash`，不同 409；不带计划的非整数量本地回「功能不可用」 |
 
 | 项 | 落点 |
 |---|---|
@@ -911,8 +957,8 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 
 | 任务 | 内容 | AC |
 |---|---|---|
-| T22.1 | 领域服务 + 服务端点 + 客户端 + 服务端流测 | AC-80～AC-85 |
-| T22.2 | 商城远程三端口 + 内部端点改形态条件 + 单测 + 装配测试 | AC-86～AC-88 |
+| T22.1 | 领域服务 + 服务端点 + 客户端 + 服务端流测 | AC-32.1～AC-32.6 |
+| T22.2 | 商城远程三端口 + 内部端点改形态条件 + 单测 + 装配测试 | AC-32.7～AC-32.9 |
 
 ---
 
@@ -1276,6 +1322,13 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 - 偏差：① 服务的 `DocumentPosted` 载荷没有 `locationRef`（T19.1 实际为 `{docNo, docKind, itemRefs}`），远程按「本主体开了同步的每家店 × 事件里每个 SKU」重算，多算的店结果不变；② 共用货源校验（`requireExclusiveSource`）远程不做 —— 服务不给库位编号，`stock-at` 已按共用货源落到货源仓取数；③ 对齐「以商城为准」（`stock-alignment/confirm` 与批量 `preview` / `batch/confirm` 的 `MALL`）远程回 403，未接服务 `POST /stock/on-hand`；「已实地盘点」（`COUNT`）远程可用。
 - 开关（AC-73a，2026-12-03 补）：`StockFacts.writebackAllowed(entityNo)` = 账在本地 ∨ `shop.inventory.remote-stock-sync.enabled`（默认 false）；`StockReconcileService.syncRaw`、`InventoryWritebackService.syncStore` / `quotaOne`、`StockSyncAppService.setEnabled(true)` 都先问它；`InventoryFeedPullJob` 加 `@ConditionalOnBooleanProperty`。81 / 166 不配此键 → 写回链只读可用、不写线上额度。
 - 测试：`StockFactsTest` 4（含开关）、`InventoryFeedPullJobTest` 4（两条过账 × 两家开了同步的店、事件号作来源、确认最后序号；回写失败 / 拉取失败不确认；空页不确认）、`InventoryRemoteAssemblyTest` 4（新增写回链在远程装配；开关默认关 → 拉取作业不装、`writebackAllowed` 为假；内嵌消费者与镜像守卫不在；上下文开 `shop.job.enabled`）；回归 `StockSyncWritebackTest` 18、`InventoryRemoteModeTest` 7、`InventorySharedSourceTest` 2、`InventoryOverviewQueryTest` 6、`StockReconcileProtectionTest` 3、`StoreLevelAccessFlowTest` 7、`StoreScopedDailyRoutesFlowTest` 29、`BizEndpointPermTest` 12、`EndpointSnapshotTest` 1、`ControllerProfileTest` 2、`InventoryDisabledContextTest` 1、`ConditionalBeanWiringTest` 1（基线未变）、`ScheduledJobConventionTest` 6，全部通过。
+
+### M20 · 远程：线上下单走服务预留 + 退货收货 / 原单回补 / 处置（2026-12-04，T20.1 ~ T20.2）
+
+- 与 §2.30 落点表逐行一致（`git diff --stat e9448d784..` 23 个文件，无表外文件）：服务 `OriginalDispositionService`（+ `impl`）、`OriginalReservationController`；客户端 `InventoryStockApi`、`InventoryReservationClient`；商城 `RemoteInventoryStockPort`、`RemoteInventoryLifecycleConsumer`、`RemoteReservationDisposition`、`RemoteInventoryAvailabilityPort`、`InventoryRemoteReservationConfiguration`、`ServiceStockRoute`（稳定键 + 收货）、`OriginalStockReturnPortImpl` / `OriginalStockDispositionPort`（setter 注入远程端口兜底，构造器不变）、`InventoryProductPort.entityOfSkus`、`InventoryDeploymentGuard`、`StockFacts` / `InventoryFeedPullJob`（只改说明）。
+- 偏差：① 稳定幂等键用「类别 + 自然键 SHA-256 前 48 位」（服务键列 64 字符，订单号 + 商家号 + 行原文会超长）；处置的释放 / 确认仍用随机键 —— 领域按原单幂等，固定键会把第一次的 REJECTED 永远回放给重试；② 处置端点对「本商家名下没有这张原单」回 404 而不是带别家行的判定，商城把 404 译成与内嵌「预留头为空」相同的结局；③ 收货状态 `returnReceiptStatus` 只有收货单号，按 `RR-` 前缀（`AfterSaleServiceImpl` 的派生规则）反查售后单的商家，其它单号回 `NOT_TRACKED`；④ 加购可售量（`sellable`）内嵌 INVENTORY 不实现，远程实现为 `stock-at.available`，取不到不拦；⑤ `RemoteInventoryAvailabilityPort` 的证据里放宿主编号（服务不给内部物料 / 库位号），`unit` 为空 —— 目前没有调用方。
+- 待定：① 内嵌 `ReservationDispositionServiceImpl` 与领域 `OriginalDispositionServiceImpl` 是两份同规则实现，建议内嵌改为调领域实现（要跑柜台单 / 服务执行 IT），本轮未动；② 远程 + INVENTORY 上线前要做期初导入（`prd_store_sku` → 服务期初），否则切换当刻线上可卖为 0；③ 同一父单跨商家时，原单回补 / 收货的领域查询按订单号跨业主锁原单（内嵌同样如此），某家取消而另一家退货会被判「原单对不上」—— 既有领域语义，未改；④ `shop.inventory.remote-stock-sync.enabled` 默认值维持关，部署时在切 INVENTORY 之后再开（AC-81）。
+- 测试：服务 `RemoteOrderStockFlowTest` 3（v1 预留同键重放只占一份 → 提交出库 → 按原单回补同售后单只回一次、超量 409 → 取消释放；v2 分配 → 出库 → 退货收货可售 / 不可售分库位、同收货单重放幂等、换内容 409、非本商家原单 404；处置 RESERVED / PENDING → 确认 APPLIED + CONSUMED、重放仍 APPLIED、换号冲突、清单不符拒、补偿释放 RELEASED、没有的原单 404）；回归 `ReservationClientContractTest` 7、`InventoryClientContractTest` 2、`InventoryArchitectureTest` 3。商城 `RemoteInventoryStockPortTest` 9（分组锁货 + 稳定键、全成全败与服务不可用拒单、生命周期动作、按原单回补、退货收货与状态、加购可售、付款分配命令、处置映射与 404、冻结来源商家）、`InventoryRemoteModeTest` 7（守卫按新规则 2 例）、`InventoryRemoteStockAuthorityAssemblyTest` 1（远程 + INVENTORY 起得来、各端口是远程实现、写回开关仍关）、`InventoryRemoteAssemblyTest` 5（新增远程 + PLATFORM 仍扣商城库存）；回归 `ConditionalBeanWiringTest` 1（基线未变）、`ScheduledJobConventionTest` 6、`BizEndpointPermTest` 12、`EndpointSnapshotTest` 1（基线未变）、`ControllerProfileTest` 2、`InventoryDisabledContextTest` 1、`ArchitectureTest` 27（1 跳过）、`InventoryStockPortRoutingTest` 4、`RoutingInventoryReservationPortTest` 3、`StockFactsTest` 4、`InventoryFeedPullJobTest` 4、`FulfillmentStockIssueConsumerTest` 9，全部通过。`OriginalRestoreWiringTest` 2 例失败：mock 的 `StockPortImpl` 仍走 `setGoodsMapper` 注入、测试上下文缺 `GoodsMapper`；在起点 `e9448d784` 上同样 2 例失败（已切回起点复跑确认），与本节无关，未改。
 
 ### M21 · 远程：订单库存轨迹与开放凭证校验（2026-12-04，T21.1 ~ T21.2）
 

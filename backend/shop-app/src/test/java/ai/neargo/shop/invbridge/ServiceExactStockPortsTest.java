@@ -38,7 +38,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
-/** 远程形态的物料目录 / 精确需求计划 / 生产扣料（TDD-进销存独立服务与多业态 §2.32 AC-86～AC-88）。 */
+/** 远程形态的物料目录 / 精确需求计划 / 生产扣料（TDD-进销存独立服务与多业态 §2.32 AC-32.7～AC-32.9）。 */
 class ServiceExactStockPortsTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -56,7 +56,7 @@ class ServiceExactStockPortsTest {
     }
 
     @Test
-    @DisplayName("★★★ AC-86：物料目录转服务、按商家开账本；服务回来的定义摘要不对 → 409；本地边界不过不调服务")
+    @DisplayName("★★★ AC-32.7：物料目录转服务、按商家开账本；服务回来的定义摘要不对 → 409；本地边界不过不调服务")
     void catalogGoesToServiceAndVerifiesDefinitions() {
         var fact = new MaterialFact("ITM1", "E1", "Flour", "G", 0, "SYNCED", "BASE_ONLY", "INTEGER_ONLY", DEF);
         when(session.materials(eq("batch"), any())).thenReturn(JSON.valueToTree(List.of(fact)));
@@ -72,7 +72,7 @@ class ServiceExactStockPortsTest {
     }
 
     @Test
-    @DisplayName("★★★ AC-87：精确计划原样转服务（请求体同内部接口）；缺货等服务错误翻回商城码；非主租户 400")
+    @DisplayName("★★★ AC-32.8：精确计划原样转服务（请求体同内部接口）；缺货等服务错误翻回商城码；非主租户 400")
     void demandPlanForwardsAndTranslates() {
         var plan = plan();
         var receipt = new InventoryDemandPlanPort.Receipt(plan.scope(), plan.planNo(), plan.planHash(), "HELD", 3,
@@ -94,7 +94,7 @@ class ServiceExactStockPortsTest {
     }
 
     @Test
-    @DisplayName("★★★ AC-88：生产扣料回执的请求摘要必须与本地同；不带计划的小数量本地就回「功能不可用」，不调服务")
+    @DisplayName("★★★ AC-32.9：生产扣料回执的请求摘要必须与本地同；不带计划的小数量本地就回「功能不可用」，不调服务")
     void productionChecksReceiptHash() {
         var command = command(new BigDecimal("2"));
         String hash = InventoryProductionFacts.hash(command);

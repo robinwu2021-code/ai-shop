@@ -74,6 +74,9 @@ public interface InventoryProductPort {
     /** 这个主体的这批 SKU */
     List<SkuFact> skus(String entityNo, Collection<String> skuNos);
 
+    /** 这批 SKU（未删除）各归哪个主体：skuNo → entityNo；查不到的不在结果里（远程形态下单按商家分组用） */
+    Map<String, String> entityOfSkus(Collection<String> skuNos);
+
     /** 这批 skuNo 里还在（未删除）的那些 */
     Set<String> aliveSkuNos(Collection<String> skuNos);
 

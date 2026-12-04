@@ -5,6 +5,7 @@ import ai.neargo.inventory.client.InventoryReservationApi;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.inventory.client.InventoryStockApi;
 import ai.neargo.shop.inventory.embed.InventoryErrors;
+import ai.neargo.shop.spi.product.StockPort.ReturnLine;
 import ai.neargo.shop.spi.product.StockPort.SkuQty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,9 +28,15 @@ class ServiceStockRoute {
         this.client = client;
     }
 
+    /**
+     * 幂等键 = 订单号 + 商家 + 生命周期 + 行（SKU / 门店 / 履约单 / 数量）：回包丢了同键重发由服务回放；
+     * 同一单号换了行（赠品不够、只锁付费件再试）是另一条命令，由领域按单号判（同单号同内容幂等）。
+     */
     void reserve(String merchant, String lockNo, List<SkuQty> items, long ttlSeconds, int lifecycleVersion) {
-        translate(() -> client.reserve(merchant, ACTOR, new InventoryReservationApi.Reserve(lockNo,
-                items.stream().map(ServiceStockRoute::line).toList(), ttlSeconds, lifecycleVersion)));
+        List<InventoryReservationApi.Line> lines = items.stream().map(ServiceStockRoute::line).toList();
+        translate(() -> client.reserve(merchant, ACTOR, key("reserve", lockNo, merchant,
+                        String.valueOf(lifecycleVersion), lines.toString()),
+                new InventoryReservationApi.Reserve(lockNo, lines, ttlSeconds, lifecycleVersion)));
     }
 
     void cancel(String merchant, String lockNo) {
@@ -83,9 +90,24 @@ class ServiceStockRoute {
                 .map(t -> new InventoryStockApi.Target(null, t.skuNo(), t.qty())).toList())));
     }
 
+    /** 幂等键 = 售后单号（回补用途号）+ 商家；领域本身也按用途号只回补一次 */
     void restore(String merchant, String restoreNo, String originalRef, List<SkuQty> items) {
-        translate(() -> client.restore(merchant, ACTOR, new InventoryStockApi.Restore(restoreNo, originalRef,
-                items.stream().map(ServiceStockRoute::line).toList())));
+        translate(() -> client.restore(merchant, ACTOR, key("restore", restoreNo, merchant),
+                new InventoryStockApi.Restore(restoreNo, originalRef,
+                        items.stream().map(ServiceStockRoute::line).toList())));
+    }
+
+    /** 退货收货（§2.30）：幂等键 = 收货单号 + 商家 */
+    void receiveReturn(String merchant, String receiptNo, String afterSaleNo, String originalOrderNo,
+                       String fulfillmentRef, List<ReturnLine> lines) {
+        translate(() -> client.receiveReturn(merchant, ACTOR, key("return", receiptNo, merchant),
+                new InventoryStockApi.ReturnReceipt(receiptNo, afterSaleNo, originalOrderNo, fulfillmentRef,
+                        lines.stream().map(l -> new InventoryStockApi.ReturnLine(l.skuNo(), l.qty(),
+                                l.quality().name())).toList())));
+    }
+
+    String returnReceiptStatus(String merchant, String receiptNo) {
+        return translate(() -> client.returnReceipt(merchant, receiptNo)).status();
     }
 
     void setOnHand(String merchant, String skuNo, String storeNo, int onHand, String reason) {
@@ -94,6 +116,20 @@ class ServiceStockRoute {
                     reason == null ? "OTHER" : reason, "GOODS_PAGE"));
             return null;
         });
+    }
+
+    /**
+     * 稳定幂等键：类别 + 自然键的 SHA-256 前 48 位（服务的键列 64 字符，订单号 / 商家号长短不一，拼原文会超长）。
+     * 同一自然键永远得到同一个键。
+     */
+    static String key(String kind, String... parts) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(String.join("|", parts).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return kind + ":" + java.util.HexFormat.of().formatHex(digest).substring(0, 48);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     private static InventoryReservationApi.Line line(SkuQty q) {

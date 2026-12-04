@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** TDD-进销存独立服务与多业态 §2.32：物料目录、精确需求计划、生产扣料（AC-80～AC-85）。 */
+/** TDD-进销存独立服务与多业态 §2.32：物料目录、精确需求计划、生产扣料（AC-32.1～AC-32.6）。 */
 @SpringBootTest(properties = {
         "inventory.flyway-locations=classpath:db/inventory-h2",
         "inventory.datasource.url=jdbc:h2:mem:inv_exact_stock;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
@@ -80,7 +80,7 @@ class ExactStockFlowTest {
     }
 
     @Test
-    @DisplayName("★★★ AC-80：物料目录按物料号取定义、按 SKU 取物料与门店在库；没有库位的门店 403")
+    @DisplayName("★★★ AC-32.1：物料目录按物料号取定义、按 SKU 取物料与门店在库；没有库位的门店 403")
     void catalog() throws Exception {
         JsonNode facts = call("materials/batch", Map.of("entityNo", entity, "itemIds", List.of(material, "NOPE")));
         assertThat(facts).hasSize(1);
@@ -102,7 +102,7 @@ class ExactStockFlowTest {
     }
 
     @Test
-    @DisplayName("★★★ AC-81/82/83：计划预留 → 受理 → 生产扣料按计划叶子出库；同事件重放回原回执、异内容 409；冲回回补")
+    @DisplayName("★★★ AC-32.2/32.3/32.4：计划预留 → 受理 → 生产扣料按计划叶子出库；同事件重放回原回执、异内容 409；冲回回补")
     void planReserveProduceReverse() throws Exception {
         Scope scope = new Scope("MAIN", entity, "ORD-1");
         Plan plan = plan(scope);
@@ -140,7 +140,7 @@ class ExactStockFlowTest {
     }
 
     @Test
-    @DisplayName("★★ AC-84：不带计划的扣料直接过一张生产出库单；同事件幂等；没过账的事件查询回 ABSENT")
+    @DisplayName("★★ AC-32.5：不带计划的扣料直接过一张生产出库单；同事件幂等；没过账的事件查询回 ABSENT")
     void directProduction() throws Exception {
         Command c = new Command(entity, "S1", "EV-D", "PRODUCTION", Instant.parse("2026-12-01T10:00:00Z"),
                 List.of(new Line(material, new BigDecimal("2"), "G", hash())), null);
@@ -156,7 +156,7 @@ class ExactStockFlowTest {
     }
 
     @Test
-    @DisplayName("★★ AC-85：没开 PRODUCTION 能力包的业主计划与扣料 403；撤回未到的计划留墓碑")
+    @DisplayName("★★ AC-32.6：没开 PRODUCTION 能力包的业主计划与扣料 403；撤回未到的计划留墓碑")
     void capabilityAndWithdraw() throws Exception {
         Scope scope = new Scope("MAIN", entity, "ORD-W");
         Plan plan = plan(scope);

@@ -116,7 +116,13 @@ public final class InventoryReservationClient {
     }
 
     public InventoryReservationApi.View reserve(String ownerRef, String actor, InventoryReservationApi.Reserve body) {
-        return call(() -> api.reserve(ownerRef, key(), actor, body));
+        return reserve(ownerRef, actor, key(), body);
+    }
+
+    /** 带调用方的稳定幂等键（订单号 + 商家 + 行），回包丢失时同键重发由服务回放原结果 */
+    public InventoryReservationApi.View reserve(String ownerRef, String actor, String key,
+                                                InventoryReservationApi.Reserve body) {
+        return call(() -> api.reserve(ownerRef, key, actor, body));
     }
 
     /** @return 没有这笔预留为空 */
@@ -180,7 +186,42 @@ public final class InventoryReservationClient {
     }
 
     public InventoryStockApi.Restored restore(String ownerRef, String actor, InventoryStockApi.Restore body) {
-        return call(() -> stock.restore(ownerRef, key(), actor, body));
+        return restore(ownerRef, actor, key(), body);
+    }
+
+    public InventoryStockApi.Restored restore(String ownerRef, String actor, String key,
+                                              InventoryStockApi.Restore body) {
+        return call(() -> stock.restore(ownerRef, key, actor, body));
+    }
+
+    // ── 原单处置与退货收货（§2.30） ─────────────────────────────────────────────
+
+    public InventoryStockApi.Verdict holdCheck(String ownerRef, String orderNo, InventoryStockApi.Manifest manifest) {
+        return call(() -> stock.holdCheck(ownerRef, orderNo, manifest));
+    }
+
+    public InventoryStockApi.Verdict releaseOriginal(String ownerRef, String actor, String orderNo,
+                                                     InventoryStockApi.Manifest manifest) {
+        return call(() -> stock.releaseOriginal(ownerRef, key(), actor, orderNo, manifest));
+    }
+
+    public InventoryStockApi.Verdict confirmOriginal(String ownerRef, String actor, String orderNo,
+                                                     InventoryStockApi.Operation operation) {
+        return call(() -> stock.confirmOriginal(ownerRef, key(), actor, orderNo, operation));
+    }
+
+    public InventoryStockApi.Verdict disposition(String ownerRef, String orderNo,
+                                                 InventoryStockApi.Operation operation) {
+        return call(() -> stock.disposition(ownerRef, orderNo, operation));
+    }
+
+    public InventoryStockApi.Receipt receiveReturn(String ownerRef, String actor, String key,
+                                                   InventoryStockApi.ReturnReceipt body) {
+        return call(() -> stock.receiveReturn(ownerRef, key, actor, body));
+    }
+
+    public InventoryStockApi.Receipt returnReceipt(String ownerRef, String receiptNo) {
+        return call(() -> stock.returnReceipt(ownerRef, receiptNo));
     }
 
     public void setOnHand(String ownerRef, String actor, InventoryStockApi.OnHand body) {

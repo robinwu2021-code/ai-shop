@@ -34,6 +34,7 @@ import java.util.List;
  * 别的主体照常。漏掉的由每晚兜底（{@link StockSyncSweepJob}）补。
  *
  * <p>只在 {@code shop.inventory.remote-stock-sync.enabled=true} 时装（AC-73，默认关）：关着时不拉也不确认，事件留在服务上。
+ * 远程 + {@code stock-authority=INVENTORY}（线上下单经服务预留，§2.30）时可以打开；远程 + PLATFORM 时不要开。
  */
 @Component
 @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")

@@ -26,29 +26,27 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** TDD-进销存独立服务与多业态 §2.24：启动校验（AC-52）与远程商品投影（AC-51）。 */
+/** TDD-进销存独立服务与多业态 §2.24：启动校验（AC-52，§2.30 AC-79 放开远程 + INVENTORY）与远程商品投影（AC-51）。 */
 class InventoryRemoteModeTest {
 
     @Test
-    @DisplayName("★★★ 库存权威指向进销存而内嵌没开：启动明确报错（远程或关闭都一样）")
-    void inventoryAuthorityNeedsEmbedded() {
-        MockEnvironment remote = new MockEnvironment()
-                .withProperty("shop.inventory.stock-authority", "INVENTORY")
-                .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086");
-        assertThatThrownBy(() -> InventoryDeploymentGuard.check(remote))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("shop.inventory.enabled=true").hasMessageContaining("REMOTE");
+    @DisplayName("★★★ 库存权威指向进销存而进销存哪儿都没有（关闭形态）：启动明确报错（§2.30 AC-79）")
+    void inventoryAuthorityNeedsInventorySomewhere() {
         assertThatThrownBy(() -> InventoryDeploymentGuard.check(
                 new MockEnvironment().withProperty("shop.inventory.stock-authority", "INVENTORY")))
-                .hasMessageContaining("OFF");
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("shop.inventory.enabled=true").hasMessageContaining("base-url");
     }
 
     @Test
-    @DisplayName("★★ 内嵌 + INVENTORY、远程 + PLATFORM 都放行")
+    @DisplayName("★★★ 内嵌 + INVENTORY、远程 + INVENTORY、远程 + PLATFORM 都放行（§2.30 AC-79）")
     void validCombinationsPass() {
         assertThatCode(() -> InventoryDeploymentGuard.check(new MockEnvironment()
                 .withProperty("shop.inventory.stock-authority", "INVENTORY")
                 .withProperty("shop.inventory.enabled", "true"))).doesNotThrowAnyException();
+        assertThatCode(() -> InventoryDeploymentGuard.check(new MockEnvironment()
+                .withProperty("shop.inventory.stock-authority", "INVENTORY")
+                .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086"))).doesNotThrowAnyException();
         assertThatCode(() -> InventoryDeploymentGuard.check(new MockEnvironment()
                 .withProperty("shop.inventory.stock-authority", "PLATFORM")
                 .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086"))).doesNotThrowAnyException();
