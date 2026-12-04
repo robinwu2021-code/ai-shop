@@ -66,11 +66,13 @@
 | C1 | L7：删掉 shop-app 场景测试里指向已退役美业私有迁移的属性与反射；整类都依赖已删资源的，整类删除 | 已完成（12-02） | 守卫 `RetiredBeautyMigrationRefTest` | 无 |
 | C2 | **已完成（12-03，`3c8ae13bf`）**。L2、L3：删除 `canonical-storage`、`canonical-offline-records` 的 `false` 分支与两个属性，旧表专用的 Mapper 方法一起删；设计表成为唯一路径 | **测试改到设计表（§2.2）**。设计表路径就是现有的 `true` 分支，81 已在用（Q4）；「订单.md Q2」唯一选项是开 `canonical-offline-records`，用户 12-03 定清掉旧设置，等于定了。但测试库由旧主库迁移链生成，没有 `ord_payment`、缺设计列，约 30 个场景测试直接查旧表，所以设计表路径在 shop-app 测试里几乎没被覆盖过 | 守卫：生产代码不得再出现这两个属性名（删前红）；`RefundObligationStorageTest` 去掉旧路径用例；门店单、现金收款、退款、活动相关测试在只有新路径下通过 | 81：两个键没人读了，可留可删，不影响启动。.80、166：如果原来是 `false`（旧表），部署后改写设计表；它们连的 `n_trade_v2` 缺设计表时会报 1146。所以 **C2 与 C3 同一次部署**，部署前先把交易、商品句柄改连 `n_trade_full` |
 | C3 | L4：`LEGACY_DATABASES` 加 `n_trade_v2`、`n_trade_retail`；同时删掉 `shop.legacy-databases` 覆盖项（它能把整份名单换掉，本身就是绕过旧库守卫的开关） | 无代码前置。**已完成（12-03）** | `LegacyDatabaseGuardTest` 加两条：连到这两个库拒绝启动（删前红）；配置 `shop.legacy-databases` 不再生效 | .80、166：交易、商品句柄的 `shop.datasources.*.url`，以及任何指向 `n_trade_v2`/`n_trade_retail` 的具名句柄，都必须先改成 `n_trade_full`，**否则下次启动直接失败**。哪一台设了 `SHOP_LEGACY_DATABASES`/`shop.legacy-databases`，部署后不再生效。81 已连 `n_trade_full`，不受影响 |
-| C6 | L8：`BookingReadTables` 与 `shop.booking.rsv-read.*` | **R5**：预约 14 个 Mapper 直接映射 `rsv_*` 并挂交易句柄 | `AppointmentBusinessIT`、`WalkInRecoveryIT` 在不设 `rsv-read.*` 时通过；守卫：源码不得出现 `rsv-read` | 81 `run.sh`：去掉 `shop.booking.rsv-read.platform-schema/trade-schema` 两个参数（留着无害，不再生效）；.80、166 同 |
+| C6 | **转美业（12-04）**。L8：`BookingReadTables` 与 `shop.booking.rsv-read.*` | **R5**：预约 14 个 Mapper 直接映射 `rsv_*` 并挂交易句柄 | `AppointmentBusinessIT`、`WalkInRecoveryIT` 在不设 `rsv-read.*` 时通过；守卫：源码不得出现 `rsv-read` | 81 `run.sh`：去掉 `shop.booking.rsv-read.platform-schema/trade-schema` 两个参数（留着无害，不再生效）；.80、166 同 |
 | C5 | L5：餐饮私有迁移 `food-core/db/industry/food`、`fnb_flyway_history`、`FoodSchemaValidator` | **F1–F5**：餐饮 89 个旧表 Mapper 迁到 `prd_*`、`ord_*` 与行业库设计表 | 餐饮插件全量测试；守卫：交易句柄所连库不再建 `fnb_*`，源码不得出现 `FoodSchemaValidator` | 餐饮私有迁移相关参数同步去掉；餐饮实例要先确认行业库已有设计表 |
 | C4 | L1（交易、商品句柄部分）：`trade`、`product` 未绑定时启动失败，不再回落主库 | **主库句柄上交易/商品 Mapper 清零**：现有 79 个（§2.1），即 R2c–R2f、R3、R4、R6、F1/F4/F5 与 37 个未排方案的 Mapper；测试库按 `n_trade_full` 结构单独建 | 守卫：主库句柄上不得有交易表 Mapper（删前红，列出 79 个）；`ModuleDataSourceRegistrar` 测试：`trade`/`product` 未绑定启动失败 | 每台都必须显式配 `shop.modules.trade.datasource`、`shop.modules.product.datasource` 及对应 `shop.datasources.*`，**否则启动失败**。81 已绑；.80、166 未核实 |
 
-### 2.3 R5 → C6 方案（12-04）
+### 2.3 R5 → C6 方案（12-04，**已转美业**）
+
+> 用户 12-04 回 R5-Q1：「美业的预约交给美业处理，尽可能放在行业库完成所有逻辑」。R5 → C6 改由「美业 API 对齐」会话负责，方向是预约逻辑放进行业库，不再走主库 + 交易库的跨库事务；下面的选项甲/乙/丙作废，现状、基线与缺口分析留作交接材料。R5-2（测试交易库按设计结构单独建，`9b72ca615`）本会话已完成，C4 与主干端口继续用。
 
 **现状**：预约资源有两条路，用三个开关切换。81 上三个都开着；测试一个都没开，测的全是旧路径。
 
@@ -201,6 +203,7 @@ C1 处置（只删指向已退役私有迁移的部分，业务场景保留）�
 
 - C1（12-02）：新增 `arch/RetiredBeautyMigrationRefTest`；删除 `scenario/ManualSourceV8Driver`；改 `scenario/` 下 6 个测试类（见 §5 表）。只动测试代码，生产代码与配置不变。
 - C2（12-03）：测试前置 `1e5a3588a`、`a289ab407`、`b6c4fab05`、`ac60853d7`、`6d9dde1d5`、`85b2be5fc`、`764467282`，本体 `3c8ae13bf`（明细见 §2.2）。生产代码：删两个开关与 10 个类里的 `false` 分支，删 `OfflineRecordMappers`、`TradeMappers.StoreCollectionMapper`、`PosActivitySaleMapper` 的 5 个旧方法；三处读者改读设计表；`OfflinePaymentMapper` 的 `IF()` 改 `CASE`。
+- R5 → C6 转美业（12-04）：用户回 R5-Q1「美业的预约交给美业处理，尽可能放在行业库完成所有逻辑」。本会话停 R5-1/3/4，交接给「美业 API 对齐」；R5-2 已完成（`9b72ca615`）。只改文档。
 - Q7 裁决（12-04）：用户定「全部做」，分派见 §7 Q7；本条只改文档。
 - C3（12-03，`46f303d4a`）：`ModuleDataSources.LEGACY_DATABASES` 加两个过渡库；`ModuleDataSourceRegistrar.rejectLegacyTarget` 不再读 `shop.legacy-databases`；`LegacyDatabaseGuardTest` 加 2 条。
 - Q5 裁决（12-03）：只改文档：本文件 §1.1 L11、§1.2、§2 C3、§3、§4、§7，专题 §4/§6/§7/§8，`deploy/ume/trade-legacy-verify/README.md` 注明 Q1–Q3 不再需要。
