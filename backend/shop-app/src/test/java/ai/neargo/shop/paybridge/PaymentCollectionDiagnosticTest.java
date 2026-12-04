@@ -99,7 +99,7 @@ class PaymentCollectionDiagnosticTest {
     }
     @Test void realWriterScopesSamplesAndNeverWritesBusinessRowsOrPaymentCursor() throws Exception {
         var ds=new DriverManagerDataSource("jdbc:h2:mem:diag-"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1","sa","");
-        var db=new JdbcTemplate(ds);db.execute("CREATE TABLE payment_collection_scope(scope_key VARCHAR(512),floor_seq BIGINT,seq BIGINT)");
+        var db=new JdbcTemplate(ds);db.execute("CREATE TABLE payment_collection_receipt(environment VARCHAR(16),event_id VARCHAR(64),pay_order_no VARCHAR(64),payload_sha256 VARCHAR(64),receipt_no VARCHAR(32),payload TEXT,store_no VARCHAR(32),entity_no VARCHAR(32),created_at BIGINT,projected_at BIGINT)");
         var p=new PaymentCollectionProperties();p.setEnabled(true);p.setPollMs(60000);p.setCursorSecret("test-cursor-secret-at-least-32-characters");
         var clock=Clock.systemUTC();var security=new PaymentCollectionSecurity(p,clock);
         var identities=mock(BizIdentityResolver.class);var projection=mock(PaymentCollectionProjection.class);
@@ -116,7 +116,7 @@ class PaymentCollectionDiagnosticTest {
             assertTrue(b.frames.stream().noneMatch(x->x.contains("diagnostic.ping")));
             String frame=a.frames.stream().filter(x->x.contains("diagnostic.ping")).findFirst().orElseThrow();
             assertFalse(frame.contains("id:"));assertFalse(frame.contains("payment.succeeded"));assertFalse(frame.contains("payOrderNo"));assertFalse(frame.contains("amountMinor"));
-            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM payment_collection_scope",Integer.class));verifyNoInteractions(projection);
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM payment_collection_receipt",Integer.class));verifyNoInteractions(projection);
             assertEquals(0,stream.diagnostic(new PaymentCollectionDiagnosticProperties("USER","WRONG","STORE",10000L,30000L),"RUN-1",2,clock.millis()));
             tokens.revoke(token);assertEquals(0,stream.diagnostic(target(),"RUN-1",3,clock.millis()));
         }

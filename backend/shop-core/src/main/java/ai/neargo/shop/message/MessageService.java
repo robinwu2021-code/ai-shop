@@ -43,6 +43,17 @@ public interface MessageService {
                 String title, String body, String link, String dedupKey);
 
     /**
+     * 同上，并把消息挂到业务对象上（{@code biz_type / biz_no / store_no / entity_no}），供按业务查消息。
+     * 站内信表归通知模块：调用方不要自己去改这几列（TDD-收款播报与站内信拆分）。
+     */
+    void pushTo(String receiverType, String receiverNo, String type,
+                String title, String body, String link, String dedupKey, BizRef biz);
+
+    /** 消息所属的业务对象；任一字段可空 */
+    record BizRef(String bizType, String bizNo, String storeNo, String entityNo) {
+    }
+
+    /**
      * 营销消息的**唯一**入口，频控（P-14.1.4）在这里执行：
      * 模板停用、当日条数达上限、同模板未过最小间隔，任一命中就不发。
      *

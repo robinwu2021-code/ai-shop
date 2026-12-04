@@ -112,6 +112,13 @@ public class MessageServiceImpl implements MessageService {
     @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public void pushTo(String receiverType, String receiverNo, String type,
                        String title, String body, String link, String dedupKey) {
+        pushTo(receiverType, receiverNo, type, title, body, link, dedupKey, null);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
+    public void pushTo(String receiverType, String receiverNo, String type,
+                       String title, String body, String link, String dedupKey, BizRef biz) {
         if (receiverNo == null || receiverNo.isBlank()) {
             // 事件里没带收件人：记日志但不抛 —— 抛了会让整条事件卡在队列里反复重试
             log.warn("skip message without receiver: title={} dedup={}", title, dedupKey);
@@ -139,6 +146,12 @@ public class MessageServiceImpl implements MessageService {
         m.setIsRead(false);
         m.setDedupKey(dedupKey);
         m.setAt(System.currentTimeMillis());
+        if (biz != null) {
+            m.setBizType(biz.bizType());
+            m.setBizNo(biz.bizNo());
+            m.setStoreNo(biz.storeNo());
+            m.setEntityNo(biz.entityNo());
+        }
         DataScopeContext.executeWithoutScope(() -> messageMapper.insert(m));
     }
 
