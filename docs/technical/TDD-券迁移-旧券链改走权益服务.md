@@ -45,6 +45,7 @@
 | AC9 | Given 运营端平台券，When 新建、预算、状态、定向发放、归档，Then 与商家券同一条链路，出资方 PLATFORM | `/ops/coupons*` → 同上服务，主体 = 平台 |
 | AC10 | Given 裂变活动引用一张券模板，When 被邀请的新用户注册，Then 双方按份数得券（`ent_grant` 来源 ACTIVITY） | `FissionInviteServiceImpl.grantReward` → `CouponGrantService` |
 | AC11 | Given 迁移完成，When 扫描代码，Then 旧券表名、旧券服务、near-pay 券客户端与迁移兼容层在主代码零引用，棘轮清单相应行已删 | `DesignTableNameTest`、`MemberMapperRoutingTest`、`known-*` |
+| AC12 | Given 会员营销模块（会员、活动、券、裂变、归因、触达）的代码，When 架构扫描，Then 没有任何一处调用 near-pay（不依赖 `payclient`、`PayInternalApi`、`Remote*Entitlement*`、`/internal/pay/**`） | 新守卫 `MemberMarketingNoNearPayTest` |
 
 **孤立项**
 - 没落点的 AC：无。
@@ -110,7 +111,7 @@
 | 4 | `pmt_apply` 活动行不在本 TDD | ✅ 采用 | 牵动活动计价链，另立一项 |
 | 5 | 不迁旧数据；旧券链表在各环境写下线脚本删除（只写不执行，逐环境审批） | ✅ 采用 | 用户「旧的直接清理」；81 本无旧表 |
 | 6 | 本次只做 ORDER_COUPON（优惠券）与 STORE_EXCHANGE（到店兑换券）；`ent_template` 里次卡、储值卡的列照设计建，但不实现其业务 | ✅ 采用 | 范围收在「券」；表结构按设计一次到位，不做半截表 |
-| 7 | 迁移后 `/biz/entitlement-templates*` 等调 near-pay 的权益端点（次卡、付费卡模板等）怎么处理 | 另立一项清理：pay-v2 确认 near-pay 没有对端 | 不在本 TDD 动；储值在 near-pay（`/internal/pay/stored-value/**`），不受影响 |
+| 7 | **会员营销模块不调用 near-pay**（用户 12-04）：`/biz/entitlement-templates*`、`BizEntitlementIssue/Use/Query`、`MpEntitlementController`、`OpsEntitlement*` 这批调 near-pay 的权益端点及其 `Remote*Entitlement*` 端口、`EntitlementManagement/Batch/Code/Lifecycle/Reconciliation/Exception AppService` 一并删除 | ✅ 采用，放进 P5 | pay-v2 确认 near-pay 没有对端；三端只有 c-app 调 `/mp/entitlement-service-orders`，删除前确认它的归属（若属储值或服务单，另议）。储值在 near-pay（`/internal/pay/stored-value/**`），不在本 TDD |
 
 ### 契约变更
 
@@ -152,6 +153,8 @@
 | | 删除 | `shop-gateway/paybridge` 旧券兼容与迁移层（`LegacyCoupon*`、`MktCouponCompatibilityServiceImpl`、`CouponPortRouter`、四个 outbox 消费者、`EntitlementRecoveryScanServiceImpl` 旧券部分、五个 Mapper）；`core/promotion/migration` | 写围栏随之消失 |
 | | 删除 | `payclient` 的 near-pay 券客户端：`LegacyCouponTemplateAppService`、`LegacyCouponIssueAppService`、`EntitlementMigrationAppService`、`RemoteLegacyCouponUsePort`、`RemoteLegacyCouponHistoricalReturnPort` 及 `pay-api/migration`；`InternalLegacyCoupon*Endpoint` | |
 | | 新增 | Flyway `V7xx__retire_legacy_coupon_tables.sql`；`deploy/ume/v2-166-release/NN-legacy-coupon-retire.sql` | 删 `pmt_coupon*`、`pmt_user_coupon`、`mkt_coupon*`、`mkt_user_coupon`、`pmt_migration_*`、`pmt_pay_coupon_projection`、交易库 `ord_legacy_coupon_checkout`；`pmt_apply` 不删；先核对行数，只写不执行 |
+| | 删除 | 会员营销里调 near-pay 的权益端点与客户端（决定 7）：`BizEntitlement*Controller`、`MpEntitlementController`、`OpsEntitlement*Controller`、`Remote*Entitlement*Port`、`Entitlement*AppService` 及其远程实现 | 删前核对 `/mp/entitlement-service-orders` 的归属 |
+| | 新增 | `shop-app/src/test/.../arch/MemberMarketingNoNearPayTest` | 守卫：会员营销包零调用 near-pay |
 | | 修改 | `ADR-038`（加更正说明）；`DataScopeRegistration`；棘轮 `known-legacy-table-names.txt`、`known-unregistered-value-domains.txt`、`known-common-table-access.txt`、`known-trade-prepare-failures.txt`、`known-sql-dialect.txt`、`known-plural-paths.txt` | 棘轮只准变短 |
 | 各期 | 修改 | 测试（§5） | 旧券测试改写到 ent_*；迁移、围栏、兼容层测试随代码删除 |
 
@@ -176,6 +179,8 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 //   markUsed                → COMMITTED，写 ent_usage、ent_ledger(USE)
 //   release                 → 未提交：RELEASED；已提交：reverse → ent_use_reversal
 ```
+
+**边界**：会员营销模块不调用 near-pay（用户 12-04）。券链只依赖本仓库会员营销句柄与交易端口；守卫 `MemberMarketingNoNearPayTest` 防止回退。
 
 **跨库一致**：券的写入都在会员营销事务里，订单在交易事务里，不做跨库事务。
 - 下单前先 HELD，订单提交成功后 COMMIT；
@@ -220,6 +225,7 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 | AC9 | `PlatformCouponFlowTest#opsCouponIsPlatformFunded` | | |
 | AC10 | `OpsGrowthFlowTest#fissionLedgerIsActuallyWritten`（断言 `ent_grant` 来源 ACTIVITY） | | |
 | AC11 | `DesignTableNameTest`、`SchemaDriftTest`、`MapperSmokeTest`、`MemberMapperRoutingTest`（ent_* Mapper 只命中会员营销句柄） | | |
+| AC12 | `MemberMarketingNoNearPayTest`（会员营销包不引用 `payclient`、`pay-api` 客户端与 `Remote*Entitlement*`） | | |
 
 ## §6 对账二 · 设计 → 实现（实现完再填）
 
@@ -235,4 +241,5 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 |---|---|
 | 2026-12-04 | 草稿：起因 81 `/biz/coupons` 10500；用户选「做券迁移」，不在新库补旧表 |
 | 2026-12-04 | 用户更正：near-pay 不包含券，券在会员营销；方案改为本仓库实现 ent_*，删除 near-pay 券客户端 |
+| 2026-12-04 | 用户：会员营销模块不存在调用 near-pay —— 定为边界，加守卫 AC12；调 near-pay 的权益端点并入 P5 删除 |
 | 2026-12-04 | pay-v2 核对 near-pay 代码：near-pay 未建 ent_* 表、不连 n_member、不调 core 旧券端点；储值在 near-pay，次卡模板无对端 |
