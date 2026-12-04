@@ -105,7 +105,9 @@ class BeautyArchitectureTest {
             for (Element dependency : children(child(pom, "dependencies"), "dependency")) {
                 String version = value(dependency, "version");
                 if ("ai.neargo.shop".equals(value(dependency, "groupId"))) {
-                    assertEquals("${project.version}", version);
+                    String expected = "svc-client".equals(value(dependency, "artifactId"))
+                            ? "" : "${project.version}";
+                    assertEquals(expected, version, value(dependency, "artifactId"));
                 } else {
                     assertEquals("", version, value(dependency, "artifactId") + " pins a third-party version");
                 }
