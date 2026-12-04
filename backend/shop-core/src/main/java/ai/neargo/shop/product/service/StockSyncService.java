@@ -75,6 +75,9 @@ public interface StockSyncService {
     /** 记下期初对齐。{@code mode} 为 MALL / COUNT */
     PrdStoreStockSync markAligned(String entityNo, String storeNo, String mode, String operator);
 
+    /** 至少有一家店开着同步的主体（远程事件拉取按主体拉，TDD-进销存独立服务与多业态 §2.29） */
+    List<String> enabledEntities();
+
     /** 打开 / 关闭同步。打开要求已对齐，否则抛 {@code STOCK_SYNC_NOT_ALIGNED} */
     PrdStoreStockSync setEnabled(String entityNo, String storeNo, boolean enabled, String operator);
 

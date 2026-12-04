@@ -136,6 +136,13 @@ public class StockSyncServiceImpl implements StockSyncService {
     }
 
     @Override
+    public List<String> enabledEntities() {
+        return DataScopeContext.executeWithoutScope(() -> syncMapper.selectList(
+                        Wrappers.<PrdStoreStockSync>lambdaQuery().eq(PrdStoreStockSync::getEnabled, 1)))
+                .stream().map(PrdStoreStockSync::getEntityNo).distinct().toList();
+    }
+
+    @Override
     public boolean enabled(String storeNo) {
         PrdStoreStockSync s = syncOf(storeNo);
         return s != null && s.getEnabled() != null && s.getEnabled() == 1;

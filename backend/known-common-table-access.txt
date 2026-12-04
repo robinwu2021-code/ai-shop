@@ -72,6 +72,8 @@
 事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/InventoryTraceSyncProjection.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/InventoryWritebackConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/OriginalMirrorRestore.java
+事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/RemoteInventoryLifecycleConsumer.java
+事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/ServiceItemProjectionConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/impl/LinkHealthServiceImpl.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/mapper/ExecutionRetentionMirrorMapper.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/port/DualWriteStockPort.java

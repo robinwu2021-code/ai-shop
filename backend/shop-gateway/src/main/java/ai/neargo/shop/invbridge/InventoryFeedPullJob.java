@@ -7,9 +7,7 @@ import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
 import ai.neargo.shop.job.JobSupport;
-import ai.neargo.shop.product.legacy.LegacyStockMappers.StoreStockSyncMapper;
-import ai.neargo.shop.product.legacy.PrdStoreStockSync;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import ai.neargo.shop.product.service.StockSyncService;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,15 +49,15 @@ public class InventoryFeedPullJob implements JobHandler {
 
     private final InventoryClient client;
     private final InventoryWritebackService writeback;
-    private final StoreStockSyncMapper syncMapper;
+    private final StockSyncService stockSync;
     private final ObjectMapper json;
     private final JobSupport jobs;
 
     public InventoryFeedPullJob(InventoryClient client, InventoryWritebackService writeback,
-                                StoreStockSyncMapper syncMapper, ObjectMapper json, JobSupport jobs) {
+                                StockSyncService stockSync, ObjectMapper json, JobSupport jobs) {
         this.client = client;
         this.writeback = writeback;
-        this.syncMapper = syncMapper;
+        this.stockSync = stockSync;
         this.json = json;
         this.jobs = jobs;
     }
@@ -85,9 +83,7 @@ public class InventoryFeedPullJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        List<String> entities = syncMapper.selectList(Wrappers.<PrdStoreStockSync>lambdaQuery()
-                        .eq(PrdStoreStockSync::getEnabled, 1))
-                .stream().map(PrdStoreStockSync::getEntityNo).distinct().toList();
+        List<String> entities = stockSync.enabledEntities();
         int events = 0;
         List<String> failed = new ArrayList<>();
         for (String entityNo : entities) {

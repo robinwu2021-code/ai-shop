@@ -5,8 +5,6 @@ import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.job.api.JobStatus;
 import ai.neargo.shop.job.JobSupport;
-import ai.neargo.shop.product.legacy.LegacyStockMappers.StoreStockSyncMapper;
-import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.product.InventoryProductPort;
@@ -41,20 +39,15 @@ class InventoryFeedPullJobTest {
     private final StockSyncService stockSync = mock(StockSyncService.class);
     private final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
     private final StockReconcileService reconcile = mock(StockReconcileService.class);
-    private final StoreStockSyncMapper syncMapper = mock(StoreStockSyncMapper.class);
     private final InventoryWritebackService writeback = new InventoryWritebackService(stockSync,
             mock(InvManagedService.class), mock(InventoryProductPort.class), mock(StockFacts.class), merchants,
             StockFactsTest.provider(null), reconcile);
-    private final InventoryFeedPullJob job = new InventoryFeedPullJob(client, writeback, syncMapper, json,
+    private final InventoryFeedPullJob job = new InventoryFeedPullJob(client, writeback, stockSync, json,
             mock(JobSupport.class));
 
     @BeforeEach
     void setUp() {
-        PrdStoreStockSync a = new PrdStoreStockSync();
-        a.setEntityNo("E");
-        a.setStoreNo("A");
-        a.setEnabled(1);
-        when(syncMapper.selectList(any())).thenReturn(List.of(a));
+        when(stockSync.enabledEntities()).thenReturn(List.of("E"));
         when(client.owner("E", null, "SYSTEM")).thenReturn(session);
         // 三家店：A、B 开了同步，C 没开
         when(merchants.storeNos("E")).thenReturn(List.of("A", "B", "C"));
