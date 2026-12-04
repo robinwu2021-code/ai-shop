@@ -305,3 +305,4 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 | Q4 | 请求防重 | 同意推荐：用修订行唯一键，不走 `n_common`，对美业预约收回 11-28 那条 |
 | Q5 | 平台 B 端资源、班表端点 | **「直接删除」**（与推荐不同）：不搬到 `beauty-web`，B5 随平台包删 |
 | Q6 | §2.10 C1、C2 的零售侧由谁做 | 商品订单域分派：契约修改与零售实现（内部端点、远程实现）、C2 都由本会话随 B4 做；**契约定稿前发交易域对齐会话评审，与主干 T1 `OrderPlacementPort` 的开单语义对齐**；C3 只记录 |
+| Q7 | 后付开单接口放哪、叫什么 | 用户原则「shop-core 只包含零售和基础，不包含行业应用」（经商品订单域转达）：C1 不再是美业专用的 `AppointmentPostpaidAdmissionPort`，改为**行业无关的零售开单接口**——caller、品类、来源类型由调用方传入，shop-core 不出现 `BEAUTY`、预约语义与 `ord_appointment*` 联表（现 `AppointmentPostpaidOrderStore` 写死 `CALLER="BEAUTY"`、`SERVICE_CATEGORY="SERVICE"` 并联交易库 `ord_appointment*`，这些表 B1 已移出交易库）。到店、修订号、服务行等美业校验留在 beauty 插件、在行业库事务里做完，事实作参数传入。开单语义照 T1（`TDD-主干挂接端口` §2.5）；倾向复用 T1 `OrderPlacementPort` 加「服务后付」模式，C2 用 T1 通用的按业务键查询。修订稿已发交易域对齐会话，回复前不动 shop-base/shop-core 开单代码 |
