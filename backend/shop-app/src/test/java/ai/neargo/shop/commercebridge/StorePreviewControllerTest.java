@@ -16,6 +16,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import ai.neargo.shop.common.ApiResponseWrapper;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import tools.jackson.databind.json.JsonMapper;
+import java.util.concurrent.atomic.AtomicInteger;
 
 class StorePreviewControllerTest {
     @Test void deniedBuyersCannotReachPlatstore() {
@@ -29,10 +34,12 @@ class StorePreviewControllerTest {
     }
 
     @Test void signsOnlyBrowseAndPreservesSnapshotWithoutAnActiveCatalogVersion() throws Exception {
+        var status = new AtomicInteger(200);
+        var json = JsonMapper.builder().build();
         var received = new AtomicReference<SignedContext>();
         String path = "/biz/stores/S1/mall/products";
         var reply = new AtomicReference<>("""
-                {"code":0,"data":{"store":{"tenantNo":"MAIN","storeNo":"S1"},"previewMode":"PUBLISHED_SKU_SNAPSHOT",
+                {"code":0,"msg":"success","data":{"store":{"tenantNo":"MAIN","storeNo":"S1"},"previewMode":"PUBLISHED_SKU_SNAPSHOT",
                  "catalogVersion":null,"canProcure":false,"products":[]}}
                 """);
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -42,7 +49,7 @@ class StorePreviewControllerTest {
             if (SignedContextCodec.signatureMatches(context, "test-key", headers.getFirst(SignedContextCodec.HEADER_SIGNATURE)))
                 received.set(SignedContextCodec.decode(context).orElseThrow());
             var bytes = reply.get().getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.sendResponseHeaders(status.get(), bytes.length);
             try(var out = exchange.getResponseBody()) { out.write(bytes); }
         });
         server.start();
@@ -55,6 +62,12 @@ class StorePreviewControllerTest {
             when(stores.current(ref)).thenReturn(new StoreSnapshot(ref,"E1","RETAIL",StoreStatus.ACTIVE,CommerceModel.STORE_V1));
             var remote = new PlatstoreMallClient(name -> Optional.of("http://127.0.0.1:" + server.getAddress().getPort()), "test-key");
             var controller = new StorePreviewController("S1",authority,stores,remote);
+            var mvc = MockMvcBuilders.standaloneSetup(controller)
+                    .addPlaceholderValue("shop.commerce.preview.store", "S1")
+                    .setControllerAdvice(new ApiResponseWrapper()).build();
+            var wire = mvc.perform(get(path)).andReturn().getResponse();
+            assertThat(wire.getStatus()).isEqualTo(200);
+            assertThat(json.readTree(wire.getContentAsByteArray())).isEqualTo(json.readTree(reply.get()));
             var response = controller.products();
             assertThat(response.getStatusCode().value()).isEqualTo(200);
             assertThat(response.getBody().toString()).contains("\"catalogVersion\":null");
@@ -66,6 +79,20 @@ class StorePreviewControllerTest {
             assertThat(signed.actions()).containsExactly("MALL_SESSION:hash","MALL_SUBJECT_KIND:USR","MALL_SUBJECT_NO:U1");
             reply.set(reply.get().replace("S1","S2"));
             assertThat(controller.products().getStatusCode().value()).isEqualTo(503);
+            for (int http : List.of(403, 503)) {
+                status.set(http);
+                reply.set("{\"code\":"+(10000+http)+",\"msg\":\"DENIED_OR_UNAVAILABLE\",\"data\":{\"reason\":\"CHECK\"}}");
+                var rejected = mvc.perform(get(path)).andReturn().getResponse();
+                assertThat(rejected.getStatus()).isEqualTo(http);
+                assertThat(json.readTree(rejected.getContentAsByteArray())).isEqualTo(json.readTree(reply.get()));
+            }
+            status.set(401);
+            reply.set("{\"status\":401,\"error\":\"Unauthorized\"}");
+            var unauthorized = mvc.perform(get(path)).andReturn().getResponse();
+            assertThat(unauthorized.getStatus()).isEqualTo(401);
+            var error = json.readTree(unauthorized.getContentAsByteArray());
+            assertThat(error.path("code").asInt()).isEqualTo(10401);
+            assertThat(error.path("data").isNull()).isTrue();
         } finally { server.stop(0); }
     }
 }

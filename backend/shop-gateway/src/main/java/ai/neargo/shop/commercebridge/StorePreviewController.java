@@ -5,6 +5,7 @@ import ai.neargo.commerce.api.access.AccessStatus;
 import ai.neargo.commerce.api.mall.MallException;
 import ai.neargo.shop.auth.AccountSessionVerifier;
 import ai.neargo.shop.auth.BizIdentityResolver;
+import ai.neargo.shop.common.ApiResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -58,7 +59,15 @@ final class StorePreviewController {
         try {
             var reply = remote.send(caller, "GET", path, null, new byte[0]);
             var result = reply.json();
-            if (!result.has("code")) throw new MallException("CHECK_UNAVAILABLE");
+            // The downstream security filter may reject before the storefront writes its envelope.
+            if (!result.has("code") && reply.status() >= 400 && reply.status() < 600) {
+                var status = org.springframework.http.HttpStatus.resolve(reply.status());
+                var message = status == null ? "CHECK_UNAVAILABLE" : status.name();
+                return ResponseEntity.status(reply.status()).body(ApiResult.error(10000 + reply.status(), message));
+            }
+            if (!result.path("code").isIntegralNumber() || !result.path("code").canConvertToInt()
+                    || !result.path("msg").isString() || !result.has("data"))
+                throw new MallException("CHECK_UNAVAILABLE");
             if (result.path("code").asInt(-1) == 0) {
                 var data = result.path("data");
                 if (reply.status() != 200 || !store.equals(data.path("store").path("storeNo").asText())
@@ -67,7 +76,8 @@ final class StorePreviewController {
                         || !data.path("canProcure").isBoolean() || data.path("canProcure").asBoolean())
                     throw new MallException("CHECK_UNAVAILABLE");
             }
-            return ResponseEntity.status(reply.status()).body(result);
+            return ResponseEntity.status(reply.status()).body(
+                    new ApiResult<>(result.get("code").intValue(), result.get("msg").asText(), result.get("data")));
         } catch (MallException unavailable) {
             var failure = new ShopMallEnvelope().failure(unavailable.code());
             return ResponseEntity.status(failure.status()).body(failure.body());
