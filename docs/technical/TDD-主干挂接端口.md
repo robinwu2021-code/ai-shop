@@ -1,0 +1,104 @@
+# TDD-主干挂接端口（T6 到店单 → T1 开单 → T2+T7 收款与状态机 → T0 报价）
+
+状态：**设计中**（T6 契约草稿，待 §7 定案后实现）
+关联：[交易开发清单 README §3、§4.1](交易开发清单/README.md)（方案编号 T0–T7）·
+[三业交易主干与分支嫁接-抽象与代码对齐](三业交易主干与分支嫁接-抽象与代码对齐.md)（挂接面 A0–A5）·
+[餐饮-测试清理与F3帐单簇方案](餐饮-测试清理与F3帐单簇方案-2026-12-03.md) §二（F2 的八张表去向与待定问题）·
+[TDD-交易域旧库配置清理](TDD-交易域旧库配置清理.md)（Q7、C4；测试交易库按设计结构单独建 `9b72ca615`）
+创建：2026-12-04 · 最后更新：2026-12-04
+
+## §0 对账一 · 需求 → 设计
+
+来源：用户 12-04 定 Q7「全部做」；商品訂單域 12-04 分派：主干四个端口排在 R2c–R6 之前，按餐饮依赖排序 T6（解 F2）→ T1（解 F4）→ T2+T7（解 F3）→ T0。每个端口落地后通知「餐饮」会话。
+
+| AC | 内容 | 落点 |
+|---|---|---|
+| AC1 | 到店单 `ord_visit*` 由基座提供服务与端口，行业插件只经 `spi.trade.VisitPort`，不直写（M4） | §2.1 |
+| AC2 | 端口覆盖餐饮帐单簇现有能力：开单（含由预约开、共享桌）、查单与列表、座位/同行人、行归属（下单挂入、转菜、拆并）、并台、转台、冻结/解冻、进入结账、结清、作废、清台 | §2.1 操作表 |
+| AC3 | 状态机唯一入口（T7 的一部分）：`ord_visit.status` 只由 `VisitService` 改，非法迁移拒绝 | §2.2 |
+| AC4 | 写操作幂等：同键重放返回同一结果；同键不同请求拒绝 | §2.3 |
+| AC5 | 读写只在交易句柄（`n_trade_full`）上完成，单库事务，不跨库 | §2.3 |
+| AC6 | 测试跑在设计结构的交易库上（`shop.test.trade-db=separate`） | §5 |
+| AC7 | 美业工单容器（`visit_kind=SERVICE`）用同一端口；本期只保证契约能表达，不迁美业代码（归美业会话） | §3 |
+
+**孤立项**：无。
+
+## §1 现状与影响面
+
+- 设计表：`ord_visit`、`ord_visit_line`、`ord_visit_attendee`（05-n_trade.sql 1003–1100 行）。实体与 Mapper 已由 `gen-trade-entities.py` 生成：`store.entity.OrdVisit*`、`store.mapper.VisitMappers`（交易句柄，`shop.store.mappers.trade.enabled` 打开后装配）。
+- 生产代码里**没有**读写 `ord_visit*` 的服务；`spi.trade` 下没有 `VisitPort`。
+- 餐饮现状（`food-api` `CheckService`）：`openCheck`、`openReservedCheck`、`openSharedCheck`、`listChecks`、`getCheck`、`listLines`、`saveSeats`、`clearCheck`、`transferCheck`、`combineTables`、`getTableOperation`、`listActions`。冻结在 `fnb_check_freeze`，行归属在 `fnb_check_line_membership`/`fnb_check_batch_membership`。
+- 美业工单 `bty_work_order` 的容器部分同属 T6，归美业会话。
+- 调用面：餐饮 F2 第 4 步加「到店单仓储」接口，第 5 步改用本端口实现。
+
+## §2 方案
+
+### 2.1 端口契约（`shop-base` `spi.trade.VisitPort`，草稿）
+
+范围：`Scope(tenantNo, entityNo, storeNo)`；操作人 `actorNo`；写操作带幂等键 `key` 与期望版本 `expectedVersion`（乐观锁，`ord_visit.version`）。返回 `Visit`（`ord_visit` 的端口视图，含 `lines`/`attendees` 可选展开）。
+
+| 操作 | 入参要点 | 状态前置 → 结果 |
+|---|---|---|
+| `open` | `visitKind`（DINE/BUFFET/GROUP_MEAL/SERVICE）、`resourceNo`、`partySize`、`payMode`、`businessDate`、`policyNo`、`customerRef/identityKind`、`appointmentNo`、`queueTicketNo`、团餐/自助字段 | — → OPEN；`opened_at`、`service_state=OPEN` |
+| `openFromAppointment` | `appointmentNo` + 同上 | 预约须存在且可到店（经 `AppointmentPort`，T6 后半）→ OPEN |
+| `get` / `list` | `checkNo`；列表按门店、营业日、状态、资源分页 | 只读 |
+| `attachLines` | `operationNo`、`[ {batchNo(=subOrderNo), lineNo, qty, unit, sourceSeatNo} ]` | OPEN → 写 `ord_visit_line`（`attached_at`） |
+| `moveLines` | 源单、目标单、行与数量 | 两单都 OPEN → 源行 `detached_at`，目标新增；同一事务 |
+| `saveAttendees` | `[ {label, seatNo, guestRef, userNo, personClass, memberCardNo, status} ]` | OPEN/FROZEN → 覆盖式保存 |
+| `merge` | 源单并入目标单 | 两单 OPEN → 源 MERGED（`merged_into_check_no`），有效行移到目标 |
+| `split` | 从源单拆出新单，带行 | 源 OPEN → 新单 OPEN（`split_from_check_no`） |
+| `transferResource` | 新 `resourceNo` | OPEN/FROZEN → 改 `resource_no` |
+| `freeze` / `unfreeze` | `reason` | OPEN ⇄ FROZEN（`freeze_reason`） |
+| `beginSettlement` | — | OPEN/FROZEN → SETTLING |
+| `close` | — | SETTLING → CLOSED（`closed_at`） |
+| `void` | `cancelReason` | OPEN（无有效行）→ VOIDED |
+| `markServiceState` | TO_CLEAN / RELEASED | 与结清状态分开；CLOSED 后可 TO_CLEAN → RELEASED |
+
+远程形态：同 `IndustryOrderPort` 的做法，另有 `VisitInternalApi` + `InternalVisitController`，插件进程经 `RemoteVisitPort` 调。
+
+### 2.2 状态机（T7 的到店单部分）
+
+`OPEN → FROZEN → OPEN`；`OPEN|FROZEN → SETTLING → CLOSED`；`OPEN → MERGED`；`OPEN → VOIDED`。终态 CLOSED/MERGED/VOIDED 不再变。`status` 只在 `VisitService` 内用 `UPDATE … WHERE status IN (…) AND version=?` 改，影响行数 0 即冲突。守卫：生产代码里除 `VisitService` 实现外不得有对 `ord_visit.status` 的写。
+
+### 2.3 幂等与事务
+
+- 端口方法要求调用方不在事务里；实现用交易句柄的事务管理器（`tradeTxManager`），一次写在一个事务内完成。
+- **幂等不用主库 `sys_idempotent`**：它在 n_base，与 `ord_visit` 不同库，同一事务做不到（这正是 R5 的跨库问题）。改用交易库内的业务唯一键：
+  - `open`：`check_no` 由 `(tenant, store, key)` 的摘要确定性生成（`CK` + 30 位十六进制），重放时 `uk_food_1` 冲突即读回已有单，并比对请求要素，不一致报 `CONFLICT`。
+  - 其余写操作：`operation_no` 由 `(checkNo, action, key)` 摘要生成，落在 `ord_visit_line.operation_no`；无行的操作（冻结、结清、作废等）靠「状态 + 版本」天然幂等（目标状态已达且请求要素一致即视为重放）。
+  - 待定见 §7 V3。
+
+### 2.4 测试
+
+- 场景测试 `@TestPropertySource(properties = "shop.test.trade-db=separate")`，跑在设计结构交易库上；每个操作一条正向、一条非法迁移、一条重放。
+- 守卫：`ord_visit` 状态写入口唯一（§2.2）。
+
+## §3 不在本期
+
+- 美业 `bty_work_order` 迁移（归美业会话）；预约单 `AppointmentPort`（T6 后半，另起一节）。
+- 餐饮八张旧表的数据切换与删除（F2 第 6–8 步，归餐饮会话）。
+- .61 上的任何 DDL（需要的列与唯一键见 §7，由用户批准、手工执行）。
+
+## §4 风险
+
+- 端口落地后餐饮仍走旧表，直到 F2 第 5 步切换；两边并存期间不得双写。
+- `ord_visit_line` 没有「有效归属」唯一键，并台/转菜并发可能重复挂入（§7 V5）。
+
+## §5 对账三 · 实现 → 需求
+
+（实现后回填）
+
+## §6 对账二 · 设计 → 实现
+
+- 12-04：只写本文件（契约草稿）。
+
+## §7 待确认
+
+| 编号 | 问题 | 推荐 | 依据 |
+|---|---|---|---|
+| V1 | 先于开单的状态（BOOKED、NO_SHOW）放哪 | 不进 `ord_visit`，并进预约单 `ord_appointment`；端口只管开单之后，另设 `openFromAppointment` | 餐饮 12-04 建议；manifest 把 `fnb_reservation` 归 `ord_appointment` |
+| V2 | 宴会、企业团餐与人员类别 | 都用 `GROUP_MEAL`；`person_class` 设计取值补 `OTHER`；`OUT`→`LEFT` | 餐饮 12-04 建议（改字段文件取值，不改列） |
+| V3 | 写操作幂等 | 交易库内业务唯一键（§2.3），不用主库统一防重，不补冻结单号/哈希列 | 同库单事务；餐饮建议「统一防重 + 业务唯一键」，因跨库改为后者 |
+| V4 | 待清台取值 | `TO_CLEAN`（`service_state` 是 varchar(10)，`NEEDS_CLEANING` 放不下） | 设计取值；G-5 是否做由用户定 |
+| V5 | `ord_visit_line` 有效归属唯一键 | 加生成列 `active_key`（`detached_at IS NULL` 时为 `check_no|batch_no|food_line_no`）+ 唯一键；**.61 DDL 需用户批准** | 并发并台/转菜 |
+| V6 | 设计 DDL 缺的三个索引（门店+营业日+状态、资源、预约号） | 补进 05-n_trade.sql；.61 DDL 需用户批准 | 字段文件已列 |
