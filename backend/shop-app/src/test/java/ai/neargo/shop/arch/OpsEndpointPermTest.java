@@ -87,6 +87,11 @@ class OpsEndpointPermTest {
     @Test
     @DisplayName("★★★ 每个 /ops 端点都必须明确它要什么权限 —— 没说的直接报出来")
     void everyOpsEndpointHasADecision() throws IOException {
+        Path support = Path.of("../commerce/commerce-spring-boot-starter/src/main/java",
+                "ai/neargo/commerce/starter/http/MallHttpSupport.java");
+        assertThat(BizEndpointSource.parse(Files.readString(support)).methods())
+                .filteredOn(method -> method.owner().equals("MallHttpSupport") && method.name().equals("operator"))
+                .singleElement().satisfies(method -> assertThat(method.calls("context.operator(capability)")).isTrue());
         Map<String, Boolean> endpoints = scanOpsEndpoints();
         assertThat(endpoints).as("一个端点都没扫到 —— 正则或目录结构变了？").isNotEmpty();
 
@@ -242,8 +247,11 @@ class OpsEndpointPermTest {
         return false;
     }
 
+    // MallHttpSupport.operator authenticates the capability before dispatching to either provider.
+    static final String ROUTED_OPERATOR =
+            "\\breturn\\s+operator\\(\\s*store\\s*,\\s*\"(?<routedOperator>commerce:[a-z:_-]+)\"\\s*,";
     private static final Pattern OPERATOR_CALL =
-            Pattern.compile("context\\.operator\\(\"[a-z][a-z:_-]*\"\\)");
+            Pattern.compile("context\\.operator\\(\"[a-z][a-z:_-]*\"\\)|" + ROUTED_OPERATOR);
 
     /**
      * 商城可移植 starter 不依赖宿主的 Spring Security，不挂 {@code @PreAuthorize}：

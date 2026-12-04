@@ -59,7 +59,8 @@ class FunctionPointPermAlignmentTest {
     private static final Pattern SOURCE_TOKEN = Pattern.compile(
             JAVA_TEXT_BLOCK + "|" + JAVA_STRING + "|" + COMMENT
                     + "|@PreAuthorize\\s*\\((?<authorization>(?:" + JAVA_STRING + "|[^\"()]++)*+)\\)"
-                    + "|context\\.operator\\(\\s*\"(?<operator>[a-z][a-z:_-]*)\"\\s*\\)");
+                    + "|context\\.operator\\(\\s*\"(?<operator>[a-z][a-z:_-]*)\"\\s*\\)"
+                    + "|" + OpsEndpointPermTest.ROUTED_OPERATOR);
     private static final Pattern EXPRESSION_TOKEN = Pattern.compile(
             "(?<text>" + JAVA_STRING + ")|\\bPerms\\.(?<constant>[A-Z_0-9]+)");
     private static final Pattern GUARD = Pattern.compile("@perm\\.can(?:Any)?\\(([^)]*)\\)");
@@ -169,6 +170,8 @@ class FunctionPointPermAlignmentTest {
         for (Matcher token = SOURCE_TOKEN.matcher(source); token.find(); ) {
             if (token.group("operator") != null) {
                 out.add(token.group("operator"));
+            } else if (token.group("routedOperator") != null) {
+                out.add(token.group("routedOperator"));
             } else if (token.group("authorization") != null) {
                 StringBuilder expression = new StringBuilder();
                 for (Matcher part = EXPRESSION_TOKEN.matcher(token.group("authorization")); part.find(); ) {
@@ -198,9 +201,10 @@ class FunctionPointPermAlignmentTest {
                     "@perm.can('" + Perms.FIRST + "') or @perm.canAny('literal:read', '"
                     + Perms.SECOND + "')")
                 public Object read() { return context.operator("commerce:catalog:read"); }
+                public Object query() { return operator(store, "commerce:mall:order:read", null, actor -> orders(actor)); }
                 """;
         assertThat(permCodesInSource(source, Map.of("FIRST", "first:read", "SECOND", "second:read")))
-                .containsExactlyInAnyOrder("first:read", "second:read", "literal:read", "commerce:catalog:read");
+                .containsExactlyInAnyOrder("first:read", "second:read", "literal:read", "commerce:catalog:read", "commerce:mall:order:read");
     }
 
     @Test
