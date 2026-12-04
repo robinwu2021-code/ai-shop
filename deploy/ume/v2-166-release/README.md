@@ -226,3 +226,12 @@
 - 备份：本机 `~/work/env/ume/backups/n-member-20261203T113037Z-before-23-25.sql`（`mbr_reach_task` 结构、`mbr_store_profile` 结构 + 3 行，`Dump completed`），SHA-256 `ee109b523d574daeb5613d50ce9b352e6fd25dd86d7c549caaf5baaaf88616ed`。
 - 结果：三份都成功（EXIT=0）。核对：23 → 5 列在，`opened_count`/`ordered_count`/`ordered_amount_minor` 默认 0，`uk_mbr_reach_request` 唯一；24 → `pmt_command_dedup` 14 列，`uk_command(tenant_no,operation_kind,request_key)` 唯一；25 → `mbr_setting` 11 列、`mbr_reach_log` 21 列，`mbr_store_profile` 11 列齐、`uk_3(tenant_no,member_no,store_no)`、`uk_4(tenant_no,legacy_member_store_id)` 唯一，行数仍 3。
 - 回退：见各脚本文件头。
+
+### .81 ai-shop-v2-beauty · 2026-12-04 19:50:13Z（UTC）· 开启 near-pay 支付结果 RabbitMQ 消费
+
+- 依据：pay-v2 会话转达用户要求（near-pay 扫码收款结果同时经 RabbitMQ 推送），用户 2026-12-04「放行，继续做」。契约见 [TDD-沙箱收款消息与SSE](../../../docs/technical/TDD-沙箱收款消息与SSE.md)「2026-12-04 增量」。
+- 选机：166 nginx `conf.d/ai-shop-v1-to-v2.conf` 把 near-pay 的 HTTP 推送目标 127.0.0.1:18081/18082 转到 `192.168.3.81:18190`。MQ 开在同一台，HTTP 和 MQ 共用一张回执表去重。.80 的 ai-shop-v2 当天 10:39Z 起没在运行，没动。
+- 包：`85c8d164f-retail`，已含 `d59855036`、`3a21f8c6a`（`PaymentResultMqConsumer`、`PaymentResultIntake` 在 shop-gateway 里）。没换包。
+- 改动：`conf/payment-sse.private.properties` 追加 `shop.inbound.rabbitmq.*`（192.168.3.200:5673，vhost `neargo`，账号是测试期临时用的共用账号）和 `shop.payment-collections.mq.*`（交换机 `nearpay.results`、队列 `shop.payment-results`、只订 `MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`；本实例虽开了收单 v2，但这一期 near-pay 只推扫码收款）。备份 `payment-sse.private.properties.before-mq-20261204T195012Z`。
+- 结果：`run.sh restart`，49 秒起好，健康检查 200。日志有 `ai-shop-inbound … amqp://neargo@192.168.3.200:5673/neargo` 和 `[inbound] RabbitMQ 已启动：1 条外部订阅`，没有声明报错。唯一一条 ERROR 是原本就有的 ship-track 密钥未配。broker 管理接口不认 neargo 账号，队列和绑定交由 pay-v2 在 .200 上核对。
+- 回退：用备份复原配置，再 `sudo /data0/app/ai-shop-v2-beauty/run.sh restart`。broker 上的队列留着无害；near-pay 侧关 `near-pay.results.mq.enabled`。
