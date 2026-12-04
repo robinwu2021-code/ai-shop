@@ -8,7 +8,6 @@ import ai.neargo.shop.event.outbox.runtime.OutboxProperties;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.paybridge.impl.PaymentCollectionServiceImpl;
 import ai.neargo.shop.spi.pay.MarketPort;
-import ai.neargo.shop.spi.trade.OrderRepairPort;
 import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
@@ -54,8 +53,8 @@ public class PaymentCollectionConfiguration {
 
     @Bean
     PaymentResultIntake paymentResultIntake(
-            PaymentCollectionService service, ObjectMapper json, Validator validator, OrderRepairPort orders) {
-        return new PaymentResultIntake(service, json, validator, orders);
+            PaymentCollectionService service, ObjectMapper json, Validator validator) {
+        return new PaymentResultIntake(service, json, validator);
     }
 
     /** MQ 入口：{@code shop.payment-collections.mq.enabled=true} 时必须有 {@link InboundQueues}（{@code shop.inbound.rabbitmq.enabled=true}）。 */
@@ -63,13 +62,14 @@ public class PaymentCollectionConfiguration {
     @ConditionalOnProperty(name = "shop.payment-collections.mq.enabled", havingValue = "true")
     PaymentResultMqConsumer paymentResultMqConsumer(
             ObjectProvider<InboundQueues> queues, PaymentCollectionProperties properties,
-            PaymentCollectionSecurity security, PaymentResultIntake intake) {
+            PaymentCollectionSecurity security, PaymentResultIntake intake,
+            ObjectProvider<OrderPaymentResultService> orders) {
         var inbound = queues.getIfAvailable();
         if (inbound == null) {
             throw new IllegalStateException(
                     "shop.payment-collections.mq.enabled=true requires shop.inbound.rabbitmq.enabled=true");
         }
-        return new PaymentResultMqConsumer(inbound, properties.getMq(), security, intake);
+        return new PaymentResultMqConsumer(inbound, properties.getMq(), security, intake, orders.getIfAvailable());
     }
 
     @Bean

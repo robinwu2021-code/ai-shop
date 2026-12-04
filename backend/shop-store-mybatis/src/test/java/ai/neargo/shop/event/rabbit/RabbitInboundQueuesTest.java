@@ -44,14 +44,16 @@ class RabbitInboundQueuesTest {
     }
 
     @Test
-    void messageKeepsIdHeadersAndRawUtf8Body() {
+    void messageKeepsIdRoutingKeyHeadersAndRawUtf8Body() {
         var props = new MessageProperties();
         props.setMessageId("EV1");
+        props.setReceivedRoutingKey("MALL.PAYMENT_SUCCEEDED");
         props.setHeader("X-Payment-Environment", "SANDBOX");
         props.setHeader("X-Payment-Timestamp", 1764830000L);
         String raw = "{\"storeNo\":\"ST1\",\"subject\":\"收款\"}";
         var inbound = RabbitInboundQueues.toInbound(new Message(raw.getBytes(StandardCharsets.UTF_8), props));
         assertThat(inbound.messageId()).isEqualTo("EV1");
+        assertThat(inbound.routingKey()).isEqualTo("MALL.PAYMENT_SUCCEEDED");
         assertThat(inbound.header("X-Payment-Environment")).isEqualTo("SANDBOX");
         assertThat(inbound.header("X-Payment-Timestamp")).isEqualTo("1764830000");
         assertThat(inbound.body()).isEqualTo(raw);

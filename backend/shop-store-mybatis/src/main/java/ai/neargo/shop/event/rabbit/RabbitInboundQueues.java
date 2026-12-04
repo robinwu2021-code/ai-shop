@@ -93,7 +93,7 @@ public class RabbitInboundQueues implements InboundQueues, SmartLifecycle {
         props.getHeaders().forEach((k, v) -> {
             if (v != null) headers.put(k, v.toString());
         });
-        return new InboundMessage(props.getMessageId(), headers, new String(m.getBody(), StandardCharsets.UTF_8));
+        return new InboundMessage(props.getMessageId(), props.getReceivedRoutingKey(), headers, new String(m.getBody(), StandardCharsets.UTF_8));
     }
 
     private void startContainer(RabbitAdmin admin, Registered r) {

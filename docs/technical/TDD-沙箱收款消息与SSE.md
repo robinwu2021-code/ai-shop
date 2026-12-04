@@ -288,41 +288,32 @@ MySQL 9 已运行 HTTP、原生存储和正式环境隔离的 17 项回归，全
 
 本地 MySQL 9 夹具按 `mch_grant` 与 `mch_role_point` 授权，保留同门店可读、跨门店拒绝、撤权后消息隔离、回执回滚和幂等断言。登录、门店授权、回执与零售下单共 43 项通过。
 
-## 2026-12-04 增量 · near-pay v2 收单库结果事件：HTTP 与 RabbitMQ 双入口
+## 2026-12-04 增量 · near-pay 支付成功结果：HTTP 与 RabbitMQ 双入口
 
-档位 1（动内部合同、配置项；跨端 near-pay + ai-shop）。用户决定（2026-12-04）：H5 扫码收款与商城下单的支付成功都推给 ai-shop；near-pay 同时可走 HTTP 和 RabbitMQ，ai-shop 两边都收，收到后交给现有 SSE；near-pay 侧由 pay-v2 会话按本节合同实现。
+档位 1（动内部合同、配置项；跨端 near-pay + ai-shop）。用户决定（2026-12-04）：H5 扫码收款与商城下单的支付成功都推给 ai-shop；near-pay 同时可走 HTTP 和 RabbitMQ，ai-shop 两边都收，收到后交给现有处理（收款 → 回执与 SSE；商城单 → 回查后入账）；near-pay 侧由 pay-v2 会话实现（near-pay `9bca9ae2`、`c375ddd1`）。
 
-**与 near-pay 9bca9ae2 对齐**：H5 扫码已由 near-pay 以 v2 快照（destination `MERCHANT_COLLECTION`，`payAppId=sourceId` 配置常量、`storeId`=宿主门店主键、`eventId=PAYMENT_SUCCEEDED|O<acq_pay_order.id>|2`）投到本入口，走 2026-11-20 的 canonical 规则与白名单，本增量不改。v3 只用于商城下单，一类收款只有一种快照，避免两个 eventId 各入一次账。
+**一类结果只走一条处理**（同日收敛）：
+- H5 扫码：near-pay 以 v2 快照（destination `MERCHANT_COLLECTION`，`9bca9ae2`）投到本入口 `/internal/payment-results/merchant-collections`，走 2026-11-20 的 canonical 规则与白名单，本增量不改。
+- 商城单：near-pay 以 v3 快照（destination `MALL`，`c375ddd1`）投到 `/internal/payment-results/orders`，由 [TDD-订单支付改走near-pay收单v2](./TDD-订单支付改走near-pay收单v2.md) 第二批的 `OrderPaymentResultService` 处理（回查 near-pay 一致才 `markPaid`）。
+- 本 TDD 早先一版（`d59855036`）让收款接收器也认 v3 商城快照并补 `markPaid`，与上面的商城单接收端重复，已撤回：`PaymentCollectionFact` 回到 v1/v2，`PaymentResultIntake` 只做收款。
 
 ### §0 需求与验收
 
 | 验收 | 内容 |
 |---|---|
-| D1 | 签名的 v3 结果（收单库链路的商城下单）按 `tenantNo + storeNo` 定门店，无逐店绑定、无数字 id 白名单；门店须存在、租户与市场一致，带 `entityNo` 时也须一致。APPLIED 后产生商户消息并推 `payment.succeeded`；重投 DUPLICATE。v3 带 H5 扫码或动态链接组合时拒收（它们走 v2）。 |
-| D2 | 商城下单（`INTERNAL/MALL_ORDER`）走同一套回执、消息与 SSE；回执提交**之后**把订单 `bizNo` 推到已支付（`OrderRepairPort#markPaid`，幂等；它要求不在调用方事务里、先向 near-pay 读已确认收款）。推不动时入口返回失败让 near-pay 重投，重投虽是 DUPLICATE 也会再补一次 `markPaid`；`RemoteOrderPaidReconcileJob` 仍兜底。 |
-| D3 | RabbitMQ 入口收到同一原文与签名头，结果与 HTTP 完全一致；同一事件 HTTP 与 MQ 各到一次只留一张回执（后到者 DUPLICATE）。MQ 不校验 5 分钟时效（消息可能积压），HTTP 仍校验；重放由回执唯一键挡住。 |
-| D4 | MQ 上验签失败、格式不符、门店不可信等永久错误直接进死信不重投；数据库等暂时错误退回重投，超过投递上限进死信。 |
-| D5 | 默认关闭：`shop.inbound.rabbitmq.enabled=false` 时不建连接、不影响启动；v3 缺 `storeNo` 或 `tenantNo`、来源组合不在下表时拒收，不留回执。 |
+| D3 | RabbitMQ 入口收到与 HTTP 相同的原文与签名头，交给与该类 HTTP 端点相同的处理：`MERCHANT_COLLECTION.*` → `PaymentResultIntake`（同一事件 HTTP 与 MQ 各到一次只留一张回执），`MALL.*` → `OrderPaymentResultService`（`markPaid` 幂等，重复回 DUPLICATE）。MQ 不校验 5 分钟时效（消息可能积压），HTTP 仍校验；重放由回执唯一键或订单状态挡住。 |
+| D4 | MQ 上验签失败、格式不符（400）、门店不可信（403）、非正常收款（422）、路由键不认识，直接进死信不重投；商城单推送与回查不符（409）、回查不可用（503）、数据库等暂时错误退回重投，超过投递上限进死信。 |
+| D5 | 默认关闭：`shop.inbound.rabbitmq.enabled=false` 时不建连接、不影响启动。订阅了 `MALL.*` 而没开收单 v2（`shop.pay.acquiring.mode=v2`）时启动失败，不静默丢商城单结果。 |
 
 ### §1 接口契约
 
-**载荷 v3**（near-pay `ShopResultEvents` 快照，`schemaVersion=3`、`stateVersion=2`）：
+**HTTP**：两个端点都不变；签名头 `X-Payment-{Timestamp,Nonce,Environment,Signature}`、签名串、5 分钟时效、按环境分钥（`shop.payment-collections.secrets.*`）。
 
-| 字段 | 规则 |
-|---|---|
-| `eventId` | `PAYMENT_SUCCEEDED|{payOrderNo}|2` |
-| `payOrderNo` | 收单库单号 `PO[A-Za-z0-9]{1,62}` |
-| `payAppId` / `sourceId` / `storeId` | 不带（原库数字 id 在收单库不存在） |
-| `tenantNo`、`storeNo` | 必带；`merchantNo`（平台商户号）必带，仅留档，不参与归属；`entityNo` 可选 |
-| `sourceType/bizType` | 只有 `INTERNAL/MALL_ORDER`（商城下单，`bizNo`=ai-shop 订单号）；H5 扫码、动态链接沿用 v2 |
-| 其余 | 同 v1/v2：`amountMinor=paidMinor`、`market`、`currency`、`paymentNo`、`outTradeNo`、`payChannel`、`channelTradeNo`、`succeededAt` |
-
-**HTTP**：沿用 `POST /internal/payment-results/merchant-collections`、签名头 `X-Payment-{Timestamp,Nonce,Environment,Signature}` 与签名串、5 分钟时效、按环境分钥、ACK 不变。
-
-**RabbitMQ**：
-- 交换机 `nearpay.results`（topic、持久），两端都可声明（幂等）；路由键 `{destination}.{eventType}`，如 `MALL.PAYMENT_SUCCEEDED`。
-- 消息：持久；正文是与 HTTP **逐字节相同**的 JSON（UTF-8）；`message_id`=事件号；头 `X-Payment-Environment`、`X-Payment-Timestamp`、`X-Payment-Nonce`、`X-Payment-Signature`（签名串同 HTTP）、`X-Event-Type`。
-- ai-shop 队列 `shop.payment-results`（仲裁队列，`x-delivery-limit` 缺省 5），死信交换机 `shop.payment-results.dlx` → `shop.payment-results.dlq`；绑定键缺省 `MALL.PAYMENT_SUCCEEDED`、`MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`（v2 H5 快照与 v3 商城快照都可经 MQ 到，同一接收口按版本处理）。
+**RabbitMQ**（与 near-pay `c375ddd1` 对齐）：
+- 交换机 `nearpay.results`（topic、持久），两端都可声明（幂等）；路由键 `{destination}.PAYMENT_SUCCEEDED`。
+- 消息：持久；正文与 HTTP **逐字节相同**（UTF-8）；`message_id`=事件号；头为四个 `X-Payment-*` 签名头加 `X-Event-Type`。
+- near-pay 把同一目标的 HTTP 与 MQ 合成一次投递，两条都成功才算送达，所以 ai-shop 每个事件会经两条通道各收一次，靠上面的去重。
+- ai-shop 队列 `shop.payment-results`（仲裁队列，`x-delivery-limit` 缺省 5），死信交换机 `shop.payment-results.dlx` → `shop.payment-results.dlq`；绑定键缺省 `MALL.PAYMENT_SUCCEEDED`、`MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`。
 
 **配置（ai-shop）**：
 
@@ -338,44 +329,39 @@ shop.payment-collections.mq.routing-keys=MALL.PAYMENT_SUCCEEDED,MERCHANT_COLLECT
 shop.payment-collections.mq.delivery-limit=5
 ```
 
-**near-pay（交 pay-v2）**：H5 扫码保持 9bca9ae2 的 `MERCHANT_COLLECTION` v2 投递，不另发 v3；商城下单的 `ShopResultEvents` 改发 v3（补 `tenantNo`），`ShopResultOutboxSink` 加上述签名头、地址指 ai-shop 本入口；新增 RabbitMQ 投递器，两类事件都发到 `nearpay.results`（路由键 `{destination}.PAYMENT_SUCCEEDED`）。同一事件 HTTP 与 MQ 可同时开，正文用同一份 `payloadJson`。
+没开收单 v2 的部署要开 MQ 时，`routing-keys` 只配 `MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`。
 
 ### §2 实施计划
 
 | 模块 | 文件 | 改动 |
 |---|---|---|
-| shop-store-mybatis `event/broker` | `InboundQueues`、`InboundBinding`、`InboundMessage` | 外部消息入口的中立接口：按（交换机、队列、绑定键、投递上限）订阅，处理器拿到头与正文；抛 `BrokerDeadLetterException` 直接死信 |
+| shop-store-mybatis `event/broker` | `InboundQueues`、`InboundBinding`、`InboundMessage` | 外部消息入口的中立接口：按（交换机、队列、绑定键、投递上限）订阅，处理器拿到路由键、头与正文；抛 `BrokerDeadLetterException` 直接死信 |
 | shop-store-mybatis `event/rabbit` | `RabbitInboundConfiguration`、`RabbitInboundProperties`、`RabbitInboundQueues` | `shop.inbound.rabbitmq.enabled=true` 时自建连接与监听容器；声明交换机、仲裁队列、死信 |
-| shop-gateway `paybridge` | `PaymentCollectionFact` | 加 v3、`merchantNo`、`MALL_ORDER`；数字 id 改为按版本校验 |
-| 同上 | `PaymentCollectionSecurity` | 拆出不带时效的验签（MQ 用） |
-| 同上 | `PaymentResultIntake`（新） | 解析 + 校验 + 接收，HTTP 与 MQ 共用；`MALL_ORDER` 回执提交后（含 DUPLICATE）补 `markPaid` |
-| 同上 | `PaymentResultMqConsumer`（新）、`PaymentCollectionProperties`（`mq.*`）、`PaymentCollectionConfiguration` | MQ 订阅；4xx 类拒收转死信 |
-| 同上 | `impl/PaymentCollectionServiceImpl` | v3 门店归属（`tenantNo + storeNo`） |
+| shop-gateway `paybridge` | `PaymentCollectionSecurity` | 拆出不带时效的验签（MQ 用） |
+| 同上 | `PaymentResultIntake`（新） | 收款结果的解析 + 校验 + 接收，HTTP 与 MQ 共用 |
+| 同上 | `PaymentResultMqConsumer`（新）、`PaymentCollectionProperties`（`mq.*`）、`PaymentCollectionConfiguration` | MQ 订阅；按路由键分流到收款或商城单处理；4xx 类拒收转死信 |
 | shop-app | `InternalPaymentCollectionController` | 改用 `PaymentResultIntake` |
-| 测试 | `PaymentCollectionHttpMysqlTest`（v3 H5 与商城下单、HTTP+MQ 去重）、`PaymentResultMqConsumerTest`（新）、`RabbitInboundQueuesTest`（新，拓扑与消息转换） | — |
+| 测试 | `PaymentCollectionHttpMysqlTest`（HTTP+MQ 去重）、`PaymentResultMqConsumerTest`（新）、`RabbitInboundQueuesTest`（新，拓扑与消息转换） | — |
 
-不加迁移：`payment_collection_receipt` 列宽够用。上线顺序：先发 ai-shop（能收 v3，MQ 先关）→ pay-v2 发 near-pay 并开 HTTP 投递 → 部署 RabbitMQ 后两端再开 MQ。回退：关 near-pay 投递开关，ai-shop 保留接收。
+不加迁移。上线顺序：先发 ai-shop（MQ 先关）→ 部署 RabbitMQ → ai-shop 开 MQ（建好队列与绑定）→ near-pay 开 MQ。回退：关 near-pay 的 `near-pay.results.mq.enabled`，ai-shop 保留接收。
 
 ### §5 验证入口
 
-D1、D2、D5 由 `PaymentCollectionHttpMysqlTest#acquiringResultsAttributeByStoreNoAndMarkMallOrdersPaid`（原生 MySQL、真 HTTP + SSE）覆盖；D3 的跨通道去重也在该用例里经真实回执表验证；D3、D4 的验签与死信分类由 `PaymentResultMqConsumerTest` 覆盖；`RabbitInboundQueuesTest` 核对交换机、仲裁队列投递上限、死信绑定与消息转换。
+D3 的跨通道去重由 `PaymentCollectionHttpMysqlTest#mqRedeliveryOfAnHttpDeliveredCollectionIsDeduplicated`（原生 MySQL、真 HTTP、真回执表）覆盖；D3 的分流、D4 的死信分类、D5 的启动校验由 `PaymentResultMqConsumerTest` 覆盖；商城单处理本身见 `OrderPaymentResultServiceTest`；`RabbitInboundQueuesTest` 核对交换机、仲裁队列投递上限、死信绑定与消息转换（含路由键）。
 
 ### §6 实现对账（2026-12-04）
 
 | §2 计划 | 实际 |
 |---|---|
-| broker 中立接口 | `event/broker/{InboundQueues,InboundBinding,InboundMessage}` |
+| broker 中立接口 | `event/broker/{InboundQueues,InboundBinding,InboundMessage}`；`InboundMessage` 带 `routingKey` |
 | RabbitMQ 实现 | `event/rabbit/{RabbitInboundConfiguration,RabbitInboundProperties,RabbitInboundQueues}`；`BrokerIsolationTest` 通过 |
-| 快照 v3 | `PaymentCollectionFact`：`schemaVersion≤3`、`merchantNo`、`MALL_ORDER`，`isShapedForVersion` 按版本校验数字 id；v3 只许 `INTERNAL/MALL_ORDER` |
 | 验签 | `PaymentCollectionSecurity#verifySignature`（不看时效），`verify` = 时效 + 验签 |
-| 共用接收口 | `PaymentResultIntake`，`PaymentCollectionConfiguration` 注册 |
-| MQ 入口 | `PaymentResultMqConsumer` + `PaymentCollectionProperties.Mq`；开了 MQ 而没有 `InboundQueues` 时启动失败 |
-| v3 门店归属 | `PaymentCollectionServiceImpl#acquiringStore` |
+| 收款接收口 | `PaymentResultIntake`，`PaymentCollectionConfiguration` 注册 |
+| MQ 入口 | `PaymentResultMqConsumer` + `PaymentCollectionProperties.Mq`；开了 MQ 而没有 `InboundQueues`、或订阅 `MALL.*` 而没有 `OrderPaymentResultService` 时启动失败 |
 | HTTP 入口 | `InternalPaymentCollectionController` 改用 `PaymentResultIntake` |
 
 **偏差说明**
-- 新增 `shop-app` `PaymentCollectionExceptionHandler` 的运行时异常 → 500：原来落到全局兜底会包成 HTTP 200，发送方当已送达，`MALL_ORDER` 推不动时就不会重投。
-- `PaymentCollectionMysqlFixture` 补 `mch_store` 营业状态五列（取自 `db/n_platform/V2__platform_supplement.sql`）：`schema-test.sql` 落后，HEAD 上本类 11 个原生用例原本就红（基线已在 HEAD worktree 复现），补后全绿。
+- 新增 `shop-app` `PaymentCollectionExceptionHandler` 的运行时异常 → 500：原来落到全局兜底会包成 HTTP 200，发送方当已送达、不再重投。
+- `PaymentCollectionMysqlFixture` 补 `mch_store` 营业状态五列（取自 `db/n_platform/V2__platform_supplement.sql`）：`schema-test.sql` 落后，HEAD 上本类原生用例原本就红，补后全绿。
 - 计划里的 `RabbitInboundQueuesIT` 改为不依赖 broker 的 `RabbitInboundQueuesTest`：本机没有 RabbitMQ；真 broker 验证等部署 RabbitMQ 后与 near-pay 联调时做。
-
-**验证**：MySQL 9.7（本机 3308）`PaymentResultMqConsumerTest`、`PaymentCollection*Test`、`BrokerIsolationTest` 共 60 例，0 失败 0 错误；`RabbitInboundQueuesTest` 2 例通过。
+- 撤回 v3 商城快照进收款接收器（见本节开头）。

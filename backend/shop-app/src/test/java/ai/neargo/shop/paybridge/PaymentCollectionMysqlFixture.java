@@ -84,7 +84,6 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
     final OutboxRunner runner;
     final PaymentCollectionService service;
     final StoreOrderSettlementService settlements = mock(StoreOrderSettlementService.class);
-    final ai.neargo.shop.spi.trade.OrderRepairPort orders = mock(ai.neargo.shop.spi.trade.OrderRepairPort.class);
     final PaymentResultIntake intake;
     final PaymentCollectionStream stream;
 
@@ -244,7 +243,7 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                 settlements,
                 new ai.neargo.shop.merchant.port.PaymentCollectionFactsPortImpl(new org.springframework.jdbc.core.JdbcTemplate(ds)));
         intake = new PaymentResultIntake(service, json,
-                jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator(), orders);
+                jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator());
         var props = new OutboxProperties();
         props.setRecoveryInterval(Duration.ofMillis(100));
         runner = new OutboxRunner(facade, Clock.systemUTC(), props);

@@ -27,19 +27,20 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-/** TDD-沙箱收款消息与SSE 2026-12-04 增量 D3/D4：MQ 入口验签不看时效，永久错误进死信、暂时错误重投。 */
+/** TDD-沙箱收款消息与SSE 2026-12-04 增量 D3/D4：MQ 入口验签不看时效、按路由键分流，永久错误进死信、暂时错误重投。 */
 class PaymentResultMqConsumerTest {
     private static final String RAW = "{\"eventId\":\"PAYMENT_SUCCEEDED|PO1|2\"}";
 
     private final PaymentCollectionProperties properties = properties();
     private final PaymentCollectionSecurity security = new PaymentCollectionSecurity(properties, Clock.systemUTC());
     private final PaymentResultIntake intake = mock(PaymentResultIntake.class);
+    private final OrderPaymentResultService orders = mock(OrderPaymentResultService.class);
     private InboundBinding binding;
     private Consumer<InboundMessage> handler;
     private final PaymentResultMqConsumer consumer = new PaymentResultMqConsumer((b, h) -> {
         binding = b;
         handler = h;
-    }, properties.getMq(), security, intake);
+    }, properties.getMq(), security, intake, orders);
 
     private static PaymentCollectionProperties properties() {
         var p = new PaymentCollectionProperties();
@@ -50,9 +51,15 @@ class PaymentResultMqConsumerTest {
         return p;
     }
 
+    private static final String COLLECTION = "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED";
+
     private InboundMessage signed(String raw, long epochSecond) {
+        return signed(COLLECTION, raw, epochSecond);
+    }
+
+    private InboundMessage signed(String routingKey, String raw, long epochSecond) {
         String at = Long.toString(epochSecond), nonce = UUID.randomUUID().toString();
-        return new InboundMessage("EV1", Map.of(
+        return new InboundMessage("EV1", routingKey, Map.of(
                 "X-Payment-Environment", "SANDBOX", "X-Payment-Timestamp", at, "X-Payment-Nonce", nonce,
                 "X-Payment-Signature", security.signature(at, nonce, "SANDBOX", raw), "X-Event-Type", "PAYMENT_SUCCEEDED"),
                 raw);
@@ -68,19 +75,41 @@ class PaymentResultMqConsumerTest {
     void signedMessageReachesTheSharedIntakeEvenWhenOld() {
         handler.accept(signed(RAW, Instant.now().minusSeconds(86_400).getEpochSecond()));
         verify(intake).accept("SANDBOX", RAW);
+        verifyNoInteractions(orders);
+    }
+
+    @Test
+    void mallResultsGoToTheOrderReceiverAndUnknownKeysAreDeadLettered() {
+        handler.accept(signed("MALL.PAYMENT_SUCCEEDED", RAW, Instant.now().minusSeconds(86_400).getEpochSecond()));
+        verify(orders).receive(RAW);
+        verifyNoInteractions(intake);
+        assertThrows(BrokerDeadLetterException.class,
+                () -> handler.accept(signed("FOOD.PAYMENT_SUCCEEDED", RAW, Instant.now().getEpochSecond())));
+        // 推送与回查不符（409）、回查不可用（503）都等回查追上：重投
+        for (var status : List.of(HttpStatus.CONFLICT, HttpStatus.SERVICE_UNAVAILABLE)) {
+            doThrow(new ResponseStatusException(status)).when(orders).receive(any());
+            assertThrows(ResponseStatusException.class,
+                    () -> handler.accept(signed("MALL.PAYMENT_SUCCEEDED", RAW, Instant.now().getEpochSecond())));
+        }
+    }
+
+    @Test
+    void mallKeysWithoutAcquiringV2FailAtStartup() {
+        assertThrows(IllegalStateException.class,
+                () -> new PaymentResultMqConsumer((b, h) -> {}, properties.getMq(), security, intake, null));
     }
 
     @Test
     void missingHeadersAndBadSignaturesAreDeadLettered() {
         assertThrows(BrokerDeadLetterException.class,
-                () -> handler.accept(new InboundMessage("EV1", Map.of("X-Payment-Environment", "SANDBOX"), RAW)));
+                () -> handler.accept(new InboundMessage("EV1", COLLECTION, Map.of("X-Payment-Environment", "SANDBOX"), RAW)));
         var tampered = signed(RAW, Instant.now().getEpochSecond());
         assertThrows(BrokerDeadLetterException.class,
-                () -> handler.accept(new InboundMessage("EV1", tampered.headers(), RAW.replace("PO1", "PO2"))));
+                () -> handler.accept(new InboundMessage("EV1", COLLECTION, tampered.headers(), RAW.replace("PO1", "PO2"))));
         var production = signed(RAW, Instant.now().getEpochSecond());
         var headers = new java.util.HashMap<>(production.headers());
         headers.put("X-Payment-Environment", "PRODUCTION");
-        assertThrows(BrokerDeadLetterException.class, () -> handler.accept(new InboundMessage("EV1", headers, RAW)));
+        assertThrows(BrokerDeadLetterException.class, () -> handler.accept(new InboundMessage("EV1", COLLECTION, headers, RAW)));
         verifyNoInteractions(intake);
     }
 

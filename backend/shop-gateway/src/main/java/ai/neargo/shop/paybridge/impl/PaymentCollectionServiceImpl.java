@@ -90,11 +90,8 @@ public final class PaymentCollectionServiceImpl implements PaymentCollectionServ
                                 "not a normal merchant collection");
                     boolean sandboxH5 = "SANDBOX_H5".equals(fact.bizType());
                     if (sandboxH5 && !sandboxH5Allowed(environment, fact)) throw untrustedStore();
-                    var binding = switch (fact.schemaVersion()) {
-                        case 3 -> acquiringStore(fact);
-                        case 2 -> canonicalStore(environment, fact);
-                        default -> legacyStore(environment, fact);
-                    };
+                    var binding = fact.schemaVersion() == 2
+                            ? canonicalStore(environment, fact) : legacyStore(environment, fact);
                     jdbc.update(
                             "UPDATE payment_collection_receipt SET store_no=?,entity_no=? WHERE"
                                     + " receipt_no=?",
@@ -164,20 +161,6 @@ public final class PaymentCollectionServiceImpl implements PaymentCollectionServ
                         && Objects.equals(store.get("entity_no"), rs.getString("entity_no")),
                 environment, fact.payAppId(), fact.sourceType(), fact.sourceId(), fact.storeId());
         if (bindings.contains(Boolean.FALSE)) throw untrustedStore();
-        return store;
-    }
-
-    /**
-     * 收单库快照：near-pay 按订单解析出的门店号随整包签名（ADR-059 的信任边界），这里只核对门店仍在、
-     * 租户与市场一致；带主体时主体也须一致。收单库没有原库数字 id，不查显式来源绑定。
-     */
-    private Map<String, Object> acquiringStore(PaymentCollectionFact fact) {
-        var store = facts.storeByNo(fact.storeNo()).map(PaymentCollectionServiceImpl::storeRow)
-                .orElseThrow(PaymentCollectionServiceImpl::untrustedStore);
-        if (!fact.tenantNo().equals(store.get("tenant_no")) || !fact.market().equals(store.get("market"))
-                || fact.entityNo() != null && !fact.entityNo().equals(store.get("entity_no"))) {
-            throw untrustedStore();
-        }
         return store;
     }
 

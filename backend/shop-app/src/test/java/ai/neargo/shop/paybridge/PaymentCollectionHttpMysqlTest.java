@@ -203,76 +203,28 @@ class PaymentCollectionHttpMysqlTest {
         }
     }
 
-    /** TDD-沙箱收款消息与SSE 2026-12-04 增量 D1、D2、D5：收单库 v3 商城下单快照按租户 + 门店号归属。 */
+    /** TDD-沙箱收款消息与SSE 2026-12-04 增量 D3：同一事件经 HTTP、再经 MQ（时间戳已过 5 分钟）到达，只留一张回执。 */
     @Test
-    void acquiringResultsAttributeByStoreNoAndMarkMallOrdersPaid() throws Exception {
+    void mqRedeliveryOfAnHttpDeliveredCollectionIsDeduplicated() throws Exception {
         try (var f = new PaymentCollectionMysqlFixture();
                 var host = new PaymentCollectionSandboxHost(f, 0)) {
-            var h5 = acquiring(f, 810, "INTERNAL", "MALL_ORDER", "SO810");
-            String raw = f.json.writeValueAsString(h5);
-            // H5 扫码与动态链接仍走 v2（MERCHANT_COLLECTION），v3 只收商城下单
-            assertEquals(400, post(host, f.json.writeValueAsString(acquiring(f, 810, "CHECKOUT", "CHECKOUT_QR", "QR810")), "SANDBOX").statusCode());
-            assertEquals(400, post(host, f.json.writeValueAsString(acquiring(f, 810, "BIZ", "BIZ_COLLECT", "BC810")), "SANDBOX").statusCode());
-            assertEquals(400, post(host, f.json.writeValueAsString(h5.deepCopy().putNull("storeNo")), "SANDBOX").statusCode());
-            assertEquals(400, post(host, f.json.writeValueAsString(h5.deepCopy().putNull("tenantNo")), "SANDBOX").statusCode());
-            assertEquals(400, post(host, f.json.writeValueAsString(h5.deepCopy().put("payAppId", 42)), "SANDBOX").statusCode());
-            assertEquals(400, post(host, f.json.writeValueAsString(h5.deepCopy().put("sourceType", "CHECKOUT")), "SANDBOX").statusCode());
-            assertEquals(400, post(host, f.json.writeValueAsString(h5.deepCopy().put("eventId", "PAYMENT_SUCCEEDED|PO999|2")), "SANDBOX").statusCode());
-            assertEquals(403, post(host, raw.replace("\"tenantNo\":\"MAIN\"", "\"tenantNo\":\"OTHER\""), "SANDBOX").statusCode());
-            assertEquals(403, post(host, f.json.writeValueAsString(h5.deepCopy().put("storeNo", "ST_NOT_THERE")), "SANDBOX").statusCode());
-            assertEquals(403, post(host, raw.replace("\"market\":\"TW\"", "\"market\":\"JP\""), "SANDBOX").statusCode());
-            assertEquals(403, post(host, f.json.writeValueAsString(h5.deepCopy().put("entityNo", "ENT_WRONG")), "SANDBOX").statusCode());
-            assertEquals(0, f.jdbc.queryForObject("SELECT COUNT(*) FROM payment_collection_receipt", Integer.class));
-            assertEquals(0, f.jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox", Integer.class));
-
-            var stream = http.send(request(host, "/biz/payment/events").build(),
-                    HttpResponse.BodyHandlers.ofInputStream());
-            assertEquals(200, stream.statusCode());
-            try (var reader = new BufferedReader(new InputStreamReader(stream.body()))) {
-                assertEquals("ready", frame(reader).event());
-                var applied = post(host, raw, "SANDBOX");
-                assertEquals(200, applied.statusCode(), applied.body());
-                assertEquals("APPLIED", f.json.readTree(applied.body()).path("status").asString());
-                var live = f.json.readTree(frame(reader).data());
-                assertEquals("ST_SSE_SANDBOX", live.path("storeNo").asString());
-                assertEquals("PO810", live.path("payOrderNo").asString());
-                assertEquals("DUPLICATE", f.json.readTree(post(host, raw, "SANDBOX").body()).path("status").asString());
-                // D3：同一事件经 MQ 再到一次（时间戳已过 5 分钟也收），只留一张回执
-                var mq = new java.util.concurrent.atomic.AtomicReference<
-                        java.util.function.Consumer<ai.neargo.shop.event.broker.InboundMessage>>();
-                new PaymentResultMqConsumer((b, h) -> mq.set(h), f.properties.getMq(), f.security, f.intake);
-                String at = Long.toString(Instant.now().minusSeconds(3600).getEpochSecond()),
-                        nonce = UUID.randomUUID().toString();
-                mq.get().accept(new ai.neargo.shop.event.broker.InboundMessage("EV810", Map.of(
-                        "X-Payment-Environment", "SANDBOX", "X-Payment-Timestamp", at, "X-Payment-Nonce", nonce,
-                        "X-Payment-Signature", f.security.signature(at, nonce, "SANDBOX", raw)), raw));
-                assertEquals(1, f.jdbc.queryForObject("SELECT COUNT(*) FROM payment_collection_receipt", Integer.class));
-                // 首投与两次重投（HTTP、MQ）各补一次 markPaid，幂等由订单侧保证
-                org.mockito.Mockito.verify(f.orders, org.mockito.Mockito.times(3)).markPaid("SO810", "SANDBOX", "CH810");
-
-                // 商城下单：回执先提交；订单推不动时入口失败，重投（DUPLICATE）再补一次 markPaid
-                String mall = f.json.writeValueAsString(acquiring(f, 811, "INTERNAL", "MALL_ORDER", "SO811"));
-                org.mockito.Mockito.doThrow(new IllegalStateException("not confirmed yet"))
-                        .when(f.orders).markPaid("SO811", "SANDBOX", "CH811");
-                assertTrue(post(host, mall, "SANDBOX").statusCode() >= 500);
-                assertEquals("payment.succeeded", frame(reader).event());
-                org.mockito.Mockito.reset(f.orders);
-                var retried = post(host, mall, "SANDBOX");
-                assertEquals(200, retried.statusCode(), retried.body());
-                assertEquals("DUPLICATE", f.json.readTree(retried.body()).path("status").asString());
-                org.mockito.Mockito.verify(f.orders).markPaid("SO811", "SANDBOX", "CH811");
-                assertEquals(2, f.jdbc.queryForObject("SELECT COUNT(*) FROM payment_collection_receipt", Integer.class));
-            }
+            String raw = f.json.writeValueAsString(f.fact(820));
+            var applied = post(host, raw, "SANDBOX");
+            assertEquals(200, applied.statusCode(), applied.body());
+            assertEquals("APPLIED", f.json.readTree(applied.body()).path("status").asString());
+            var mq = new java.util.concurrent.atomic.AtomicReference<
+                    java.util.function.Consumer<ai.neargo.shop.event.broker.InboundMessage>>();
+            var collectionsOnly = new PaymentCollectionProperties.Mq();
+            collectionsOnly.setRoutingKeys(java.util.List.of("MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"));
+            new PaymentResultMqConsumer((b, h) -> mq.set(h), collectionsOnly, f.security, f.intake, null);
+            String at = Long.toString(Instant.now().minusSeconds(3600).getEpochSecond()),
+                    nonce = UUID.randomUUID().toString();
+            mq.get().accept(new ai.neargo.shop.event.broker.InboundMessage("EV820",
+                    "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED", Map.of(
+                    "X-Payment-Environment", "SANDBOX", "X-Payment-Timestamp", at, "X-Payment-Nonce", nonce,
+                    "X-Payment-Signature", f.security.signature(at, nonce, "SANDBOX", raw)), raw));
+            assertEquals(1, f.jdbc.queryForObject("SELECT COUNT(*) FROM payment_collection_receipt", Integer.class));
         }
-    }
-
-    private static ObjectNode acquiring(PaymentCollectionMysqlFixture f, long id, String sourceType, String bizType,
-            String bizNo) {
-        var body = (ObjectNode) f.json.valueToTree(f.fact(id));
-        return body.put("schemaVersion", 3).putNull("payAppId").putNull("sourceId").putNull("storeId")
-                .put("payOrderNo", "PO" + id).put("eventId", "PAYMENT_SUCCEEDED|PO" + id + "|2")
-                .put("tenantNo", "MAIN").put("storeNo", "ST_SSE_SANDBOX").put("merchantNo", "PM2026120400001")
-                .put("sourceType", sourceType).put("bizType", bizType).put("bizNo", bizNo);
     }
 
     @Test
