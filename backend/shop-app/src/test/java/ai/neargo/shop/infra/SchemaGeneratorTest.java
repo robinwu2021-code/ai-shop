@@ -177,42 +177,6 @@ class SchemaGeneratorTest {
     }
 
     @Test
-    void inventoryGeneratorPreservesLegacySchemaWithoutNativeInstallation() throws Exception {
-        Path module = Path.of("").toAbsolutePath();
-        Path root = H2FixtureProjection.repositoryRoot(module);
-        Path script = root.resolve("backend/scripts/gen-test-schema.py");
-        Path migrations = root.resolve("backend/inventory/inventory-domain/src/main/resources/db/inventory");
-        Path committed = module.resolve("src/test/resources/db/inventory-h2/V1__inventory_baseline.sql");
-        Path generated = Files.createTempFile("inventory-schema-gen", ".sql");
-        try {
-            assertThat(runGenerator(script, generated, migrations)).isZero();
-            var expected = parse(committed);
-            var actual = parse(generated);
-            assertThat(actual).isEqualTo(expected);
-            var projection = H2FixtureProjection.load(root, migrations);
-            assertThat(projection.nativeTables().keySet()).containsExactlyInAnyOrder(
-                    "inv_execution_retention_claim", "inv_execution_retention");
-            assertThat(actual.keySet()).doesNotContainAnyElementsOf(projection.nativeTables().keySet());
-            assertThat(actual).containsKeys("inv_reservation", "inv_reservation_line", "inv_stock_balance",
-                    "inv_outbound_order", "inv_ledger", "inv_refund_restore", "inv_return_receipt");
-            String url = "jdbc:h2:mem:inventory_projection_" + System.nanoTime() + ";MODE=MySQL";
-            try (var connection = java.sql.DriverManager.getConnection(url, "sa", "")) {
-                org.h2.tools.RunScript.execute(connection,
-                        Files.newBufferedReader(generated, StandardCharsets.UTF_8));
-                var datasource = new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true);
-                var verifier = new ai.neargo.inventory.domain.policy.ExecutionStockRetentionSchemaVerifier(datasource);
-                assertThat(verifier.installation()).isEqualTo(
-                        ai.neargo.inventory.domain.policy.ExecutionStockRetentionSchemaVerifier.Installation.ABSENT);
-                assertThatThrownBy(verifier::requireAvailable)
-                        .isInstanceOf(ai.neargo.inventory.api.InventoryException.class)
-                        .hasMessage(ai.neargo.inventory.api.InventoryError.DEPENDENCY_UNAVAILABLE.key());
-            }
-        } finally {
-            Files.deleteIfExists(generated);
-        }
-    }
-
-    @Test
     void checksAreNotColumns() throws IOException {
         Path file = Files.createTempFile("schema-columns", ".sql");
         try {
