@@ -3,9 +3,6 @@ package ai.neargo.shop.invbridge;
 import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
-import ai.neargo.inventory.domain.service.HostDemandPlanService;
-import ai.neargo.inventory.domain.service.HostProductionService;
-import ai.neargo.inventory.domain.support.ExactFacts;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.invbridge.port.ServiceDemandPlanPort;
@@ -114,21 +111,27 @@ class ServiceExactStockPortsTest {
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE));
     }
 
+    /**
+     * 服务领域那一侧的同一组金值钉在 inventory-domain 的 {@code ExactFactsGoldenTest} 里（同样的输入、同样的四个摘要）。
+     * 商城不再依赖进销存实现（TDD-进销存独立服务与多业态 §2.36），两边各自对金值 —— 改了任何一边的算法，两条里必有一条红。
+     */
+    static final String GOLDEN_DEF = "447411bafc23e3f7bd239b60042cf4fc342e51b3583d9aea37648a1e0eb9fcba";
+    static final String GOLDEN_PLAN = "b3604304fb9cf856aef269055a5e33fde7056786dedda23e632c4f68c988c4a1";
+    static final String GOLDEN_PRODUCTION = "a16fba69dbcb159affc6b4209b69e6564dbea672b58230c9830dfc5677c81282";
+    static final String GOLDEN_PRODUCTION_WITH_PROOF = "138c3bcc9a9f7266afae1251817517124625b1db95115585ef364e559194dba7";
+
     @Test
-    @DisplayName("★★★ 摘要逐位相同：服务领域的计划摘要、生产请求摘要、物料定义摘要与商城同一份")
-    void hashesMatchTheServiceDomain() {
+    @DisplayName("★★★ 摘要逐位相同：计划摘要、生产请求摘要、物料定义摘要与服务领域钉的同一组金值")
+    void hashesMatchTheServiceDomainGolden() {
         var plan = plan();
-        assertThat(ExactFacts.planHash(JSON.convertValue(plan, HostDemandPlanService.Plan.class)))
-                .isEqualTo(InventoryDemandPlanFacts.hash(plan));
+        assertThat(InventoryDemandPlanFacts.hash(plan)).isEqualTo(GOLDEN_PLAN);
         var withProof = new InventoryProductionPort.Command("E1", "S1", "EV1", "PRODUCTION",
                 Instant.parse("2026-12-01T10:00:00.120Z"), command(new BigDecimal("2.50")).lines(),
                 new InventoryProductionPort.PlanProof(plan.scope(), plan.planHash(), "C1",
                         List.of(new InventoryProductionPort.SourceLeaf("L1", new BigDecimal("2.50")))));
-        for (var c : List.of(command(new BigDecimal("2")), withProof)) {
-            assertThat(ExactFacts.productionHash(JSON.convertValue(c, HostProductionService.Command.class)))
-                    .isEqualTo(InventoryProductionFacts.hash(c));
-        }
-        assertThat(ExactFacts.definitionHash("ITM1", "E1", "Flour", "G", 0, "SYNCED")).isEqualTo(DEF);
+        assertThat(InventoryProductionFacts.hash(command(new BigDecimal("2")))).isEqualTo(GOLDEN_PRODUCTION);
+        assertThat(InventoryProductionFacts.hash(withProof)).isEqualTo(GOLDEN_PRODUCTION_WITH_PROOF);
+        assertThat(DEF).isEqualTo(GOLDEN_DEF);
     }
 
     private static InventoryDemandPlanPort.Plan plan() {

@@ -28,10 +28,9 @@ public class StoreRelinkLocalPolicy {
     private final ObjectProvider<StoreRelinkFacade> subscriptions;
     private final List<StoreRelinkIndustryFactsPort> industries;
     private final MerchantPlanService plans;
-    @Value("${inventory.enabled:false}")
-    private boolean inventoryEnabled;
-    @Value("${shop.inventory.enabled:false}")
-    private boolean inventoryBridgeEnabled;
+    /** 配了独立库存服务（{@code InventoryConsoleSwitch} 按形态折出的属性） */
+    @Value("${shop.inventory.console:false}")
+    private boolean inventoryService;
     public StoreRelinkLocalPolicy(@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate jdbc, StoreRelinkHostFactsPort history,
             ObjectProvider<StoreRelinkFacade> subscriptions,List<StoreRelinkIndustryFactsPort> industries,MerchantPlanService plans) {
         this.jdbc=jdbc;this.history=history;this.subscriptions=subscriptions;this.industries=industries;this.plans=plans;
@@ -43,7 +42,7 @@ public class StoreRelinkLocalPolicy {
         if(!owner(tenant,user,source)) throw BizException.of(ErrorCode.FORBIDDEN);
         var blockers=new ArrayList<String>();
         // The independent inventory database has no ownership-reservation protocol yet.
-        if(inventoryEnabled || inventoryBridgeEnabled) blockers.add("INVENTORY_HISTORY_UNKNOWN");
+        if(inventoryService) blockers.add("INVENTORY_HISTORY_UNKNOWN");
         var old=jdbc.queryForMap("SELECT * FROM mch_entity WHERE tenant_no=? AND entity_no=? AND deleted=0",tenant,source);
         if(!"PENDING_LICENSE".equals(old.get("status"))) blockers.add("SOURCE_NOT_PLACEHOLDER");
         if(!Objects.equals(old.get("ownership_change_no"),ownClaim) || !Objects.equals(st.get("ownership_change_no"),ownClaim)) blockers.add("CLAIM_IN_PROGRESS");

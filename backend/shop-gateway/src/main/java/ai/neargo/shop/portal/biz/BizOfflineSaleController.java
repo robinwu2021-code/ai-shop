@@ -5,13 +5,10 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.invbridge.OfflineSaleRemote;
-import ai.neargo.shop.invbridge.OfflineSaleService;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -33,23 +30,20 @@ import java.util.List;
  * <p>记一笔、看当天、撤一笔。权限用 {@code biz:stock} —— 柜台卖出是店员每天在做的事，
  * 要店主权限的话，店里就没人记得上账。
  *
- * <p>内嵌或远程都装（TDD-进销存独立服务与多业态 §2.26）：商家在库存服务上时转给服务（{@link OfflineSaleRemote}），
- * 否则走内嵌 {@link OfflineSaleService}（远程形态下没有这个 bean）。
+ * <p>账在库存服务上（TDD-进销存独立服务与多业态 §2.26、§2.36），经 {@link OfflineSaleRemote} 转给服务。
  */
 @Profile("api")
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 @RestController
 @Validated
 public class BizOfflineSaleController {
 
-    private final ObjectProvider<OfflineSaleService> embedded;
     private final OfflineSaleRemote remote;
     private final MerchantQueryPort merchants;
     private final BusinessCalendar calendar;
 
-    public BizOfflineSaleController(ObjectProvider<OfflineSaleService> embedded, @Lazy OfflineSaleRemote remote,
+    public BizOfflineSaleController(OfflineSaleRemote remote,
                                     MerchantQueryPort merchants, BusinessCalendar calendar) {
-        this.embedded = embedded;
         this.remote = remote;
         this.merchants = merchants;
         this.calendar = calendar;
@@ -67,13 +61,13 @@ public class BizOfflineSaleController {
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @GetMapping("/biz/store/{storeNo}/offline-sale")
-    public List<OfflineSaleService.SaleRow> list(@PathVariable String storeNo,
+    public List<OfflineSaleRemote.SaleRow> list(@PathVariable String storeNo,
                                                  @RequestParam(required = false)
                                                  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        String entityNo = entity(storeNo);
+        entity(storeNo);
         // 「今天」按统一业务时区（shop.business-zone）算好显式传下去，不依赖进程时区（§2.26 AC-61）
         LocalDate day = date != null ? date : calendar.today();
-        return remote.active() ? remote.list(storeNo, day) : embedded.getObject().list(entityNo, storeNo, day);
+        return remote.list(storeNo, day);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
@@ -82,24 +76,20 @@ public class BizOfflineSaleController {
                            @RequestHeader(value = "Idempotency-Key", required = false)
                            @jakarta.validation.constraints.Size(max = 64) String idempotencyKey,
                            @RequestBody @jakarta.validation.Valid SaleReq req) {
-        String entityNo = entity(storeNo);
-        String operator = SecurityUtils.currentUserNo();
-        return new SaleResult(remote.active()
-                ? remote.sell(storeNo, req.lines(), req.remark(), operator, idempotencyKey)
-                : embedded.getObject().sell(entityNo, storeNo, req.lines(), req.remark(), operator, idempotencyKey));
+        entity(storeNo);
+        return new SaleResult(remote.sell(storeNo, req.lines(), req.remark(), SecurityUtils.currentUserNo(), idempotencyKey));
     }
 
     /** 撤销：开一张退回入库单，原单留着 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PostMapping("/biz/store/{storeNo}/offline-sale/{docNo}/revoke")
     public SaleResult revoke(@PathVariable String storeNo, @PathVariable String docNo) {
-        String entityNo = entity(storeNo);
-        return new SaleResult(remote.active() ? remote.revoke(storeNo, docNo)
-                : embedded.getObject().revoke(entityNo, storeNo, docNo, SecurityUtils.currentUserNo()));
+        entity(storeNo);
+        return new SaleResult(remote.revoke(storeNo, docNo));
     }
 
     /** 有一行不合法就整单拒收（缺 SKU、件数 ≤ 0）：以前静默丢掉那一行照样过账，账上少扣了也看不出来 */
-    public record SaleReq(@jakarta.validation.constraints.NotEmpty @jakarta.validation.Valid List<OfflineSaleService.SaleLine> lines,
+    public record SaleReq(@jakarta.validation.constraints.NotEmpty @jakarta.validation.Valid List<OfflineSaleRemote.SaleLine> lines,
                           String remark) {
     }
 

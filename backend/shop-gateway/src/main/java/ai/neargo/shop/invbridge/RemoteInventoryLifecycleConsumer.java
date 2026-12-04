@@ -4,8 +4,8 @@ import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.shop.event.OutboxConsumer;
 import ai.neargo.shop.event.SysOutbox;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
-import ai.neargo.shop.inventory.embed.InventoryErrors;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
+import ai.neargo.shop.inventory.integration.InventoryErrors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
  * 分配按单号幂等，付款回调不因库存服务抖动而失败，没分配上的预留也不会在重投期间被当成未付款回收（发货前还会再补一次）。
  */
 @Component
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 @ConditionalOnProperty(prefix = "shop.inventory", name = "stock-authority", havingValue = "INVENTORY")
 public class RemoteInventoryLifecycleConsumer implements OutboxConsumer {
 

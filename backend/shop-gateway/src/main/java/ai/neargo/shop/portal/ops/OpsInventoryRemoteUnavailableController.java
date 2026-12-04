@@ -3,7 +3,7 @@ package ai.neargo.shop.portal.ops;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Profile("ops")
 @RestController
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public class OpsInventoryRemoteUnavailableController {
 
     @PreAuthorize("@perm.can('" + Perms.INVENTORY_PROJECTION_REPAIR + "')")

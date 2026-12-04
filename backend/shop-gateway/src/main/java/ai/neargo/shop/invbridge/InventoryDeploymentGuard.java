@@ -5,11 +5,13 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * 启动期校验（TDD-进销存独立服务与多业态 §2.24 AC-52、§2.30 AC-79）：库存权威指向进销存，进销存却哪儿都没有，明确报错。
+ * 启动期校验（TDD-进销存独立服务与多业态 §2.24 AC-52、§2.30 AC-79、§2.36 AC-36.2）：进销存配置自相矛盾或用了已退役的写法，明确报错。
  *
- * <p>以前这一格是「bean 缺依赖、起不来」或「补了开关就静默落到平台库存」两种坏法（见 known-conditional-wiring.txt 旧注释）。
- * {@code INVENTORY} 认两种形态：内嵌（{@code InventoryStockPort}）与远程（{@code RemoteInventoryStockPort}，经服务预留，§2.30）；
- * 关闭形态（没开内嵌、没配服务地址）不认。远程 + {@code PLATFORM} 照旧可用。
+ * <ul>
+ *   <li>{@code shop.inventory.enabled=true}：内嵌形态已退役，商城只经库存服务。不报错的话旧配置会悄悄变成「没有进销存」；</li>
+ *   <li>{@code stock-authority=DUAL}：双写随内嵌退役；</li>
+ *   <li>{@code stock-authority=INVENTORY} 却没配库存服务地址：线上下单无处扣库存。</li>
+ * </ul>
  */
 @Component
 public class InventoryDeploymentGuard {
@@ -21,11 +23,17 @@ public class InventoryDeploymentGuard {
     }
 
     static void check(Environment env) {
+        if (env.getProperty(InventoryDeployment.RETIRED_ENABLED, Boolean.class, false)) {
+            throw new IllegalStateException(InventoryDeployment.RETIRED_ENABLED + "=true 已退役：商城不再内嵌进销存，"
+                    + "请去掉它并配 " + InventoryDeployment.BASE_URL + "（库存服务地址）");
+        }
         String authority = env.getProperty(AUTHORITY, "PLATFORM");
-        InventoryDeployment mode = InventoryDeployment.of(env);
-        if ("INVENTORY".equalsIgnoreCase(authority) && mode == InventoryDeployment.OFF) {
-            throw new IllegalStateException(AUTHORITY + "=INVENTORY 需要进销存：内嵌（" + InventoryDeployment.ENABLED
-                    + "=true）或远程（配 shop.inventory.service.base-url）；当前两样都没有。请改回 PLATFORM");
+        if ("DUAL".equalsIgnoreCase(authority)) {
+            throw new IllegalStateException(AUTHORITY + "=DUAL 已退役（双写随内嵌形态下线）：请改为 PLATFORM 或 INVENTORY");
+        }
+        if ("INVENTORY".equalsIgnoreCase(authority) && InventoryDeployment.of(env) == InventoryDeployment.OFF) {
+            throw new IllegalStateException(AUTHORITY + "=INVENTORY 需要库存服务：请配 " + InventoryDeployment.BASE_URL
+                    + "，或改回 PLATFORM");
         }
     }
 }

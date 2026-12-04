@@ -220,7 +220,9 @@ describe("菜单合并（2026-09-09，21 → 13）", () => {
       if (role === "COMMUNITY_OPS") for (const href of ["/system?tab=industry", "/system?tab=scope"]) was.add(href);
       // V683 补跨模块读码（财务读市场、商品运营读商家）：按码推算会多出这些页，真实菜单按功能点下发、没有变
       if (role === "FINANCE") for (const href of ["/system?tab=market", "/system?tab=flags"]) was.add(href);
-      if (role === "PRODUCT_OPS") for (const href of ["/merchants?tab=plans", "/merchants?tab=plan-defs", "/merchants?tab=list", "/merchants?tab=stores", "/merchants?tab=credit", "/merchants?tab=chain"]) was.add(href);
+      if (role === "PRODUCT_OPS") for (const href of ["/merchants?tab=plans", "/merchants?tab=plan-defs", "/merchants?tab=list", "/merchants?tab=stores", "/merchants?tab=credit"]) was.add(href);
+      // V736 去掉内嵌进销存（TDD-进销存独立服务与多业态 §2.36）：链条画像读的是内嵌库，整页撤掉
+      was.delete("/merchants?tab=chain");
       const lost = [...was].filter((h) => !now.has(h));
       const gained = [...now].filter((h) => !was.has(h) && !ADDED_SINCE_MERGE.has(h));
       if (lost.length) diffs.push(`${role} 少了：${lost.join(", ")}`);

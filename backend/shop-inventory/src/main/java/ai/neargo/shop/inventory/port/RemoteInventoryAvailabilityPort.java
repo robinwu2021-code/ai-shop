@@ -4,7 +4,7 @@ import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryHostApi.StockAtRow;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.inventory.InventoryAvailabilityPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +21,7 @@ import java.util.List;
  * 服务上没有这件物料、服务不可用：一律 {@code UNKNOWN}（不是 0，也不是不限量）。
  */
 @Component
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public class RemoteInventoryAvailabilityPort implements InventoryAvailabilityPort {
 
     private static final Logger log = LoggerFactory.getLogger(RemoteInventoryAvailabilityPort.class);

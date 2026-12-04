@@ -36,7 +36,7 @@ class IntegrationRegistryTest {
     }
 
     @Test
-    @DisplayName("★★★ 进销存远程形态（不开内嵌、只配服务地址）：接入为开，/biz/inventory 与 /ops/inventory 不被挡；什么都不配才关")
+    @DisplayName("★★★ 进销存服务形态（只配服务地址）：接入为开，/biz/inventory 与 /ops/inventory 不被挡；什么都不配才关")
     void inventoryRemoteModeIsOpen() {
         IntegrationRegistry remote = registry(new MockEnvironment()
                 .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086"), NONE);
@@ -57,7 +57,7 @@ class IntegrationRegistryTest {
     void defaultsComeFromTheExistingSwitches() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("commerce.enabled", "true")
-                .withProperty("shop.inventory.enabled", "true");
+                .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086");
         IntegrationRegistry registry = registry(env, only("PAY", "http://pay:8083"));
         assertThat(registry.integrations()).containsOnlyKeys("retail", "commerce", "food", "beauty", "pay", "inventory");
         assertThat(registry.integrations().get("commerce").isEnabled()).isTrue();

@@ -1,6 +1,6 @@
 package ai.neargo.inventory.svc.api;
 
-import ai.neargo.inventory.domain.dto.InventoryVOs;
+import ai.neargo.inventory.api.console.InventoryVOs;
 import ai.neargo.inventory.domain.entity.InvLocation;
 import ai.neargo.inventory.domain.entity.InvSupplier;
 import ai.neargo.inventory.domain.service.Caller;

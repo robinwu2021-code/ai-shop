@@ -69,9 +69,9 @@ class ConditionalBeanWiringTest {
     /** 构造函数的参数表。 */
     private static final Pattern CTOR = Pattern.compile("public\\s+%s\\s*\\(([^)]*)\\)");
 
-    /** 项目自己定义的组合注解 → 它等价的开关。手写是因为它就一个，解析注解定义得不偿失。 */
+    /** 项目自己定义的组合注解 → 它等价的开关（InventoryConsoleSwitch 按形态折出的属性）。手写是因为它就一个，解析注解定义得不偿失。 */
     private static final Map<String, String> ALIASES = Map.of(
-            "@ConditionalOnInventory", "shop.inventory.enabled");
+            "@ConditionalOnInventoryService", "shop.inventory.console");
 
     /**
      * @param switches   这个 bean 装配所要求的开关

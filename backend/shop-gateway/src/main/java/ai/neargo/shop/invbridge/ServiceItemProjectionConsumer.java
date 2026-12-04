@@ -6,7 +6,7 @@ import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryHostApi.ItemSpec;
 import ai.neargo.shop.event.OutboxConsumer;
 import ai.neargo.shop.event.SysOutbox;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -30,7 +30,7 @@ import java.util.Set;
  * 幂等：服务端按物料引用 upsert，命令键用事件号，重投同一事件回放同一结果。
  */
 @Component
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public class ServiceItemProjectionConsumer implements OutboxConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(ServiceItemProjectionConsumer.class);

@@ -2,7 +2,7 @@ package ai.neargo.shop.invbridge.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanInternalApi.Change;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanInternalApi.Reference;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanInternalApi.Reserve;
@@ -19,7 +19,7 @@ import java.util.List;
  * {@code InventoryDemandPlanInternalApi} 相同。幂等在服务（按 operationRef），这里不另存。
  */
 @Service
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public class ServiceDemandPlanPort implements InventoryDemandPlanPort {
 
     private final ServiceExactCalls calls;

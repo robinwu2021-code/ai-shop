@@ -2,11 +2,11 @@ package ai.neargo.inventory.svc.api;
 
 import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
-import ai.neargo.inventory.domain.dto.InventoryVOs.BalanceVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.CrossStoreVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.ItemDetailVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.LedgerPageVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.SummaryVO;
+import ai.neargo.inventory.api.console.InventoryVOs.BalanceVO;
+import ai.neargo.inventory.api.console.InventoryVOs.CrossStoreVO;
+import ai.neargo.inventory.api.console.InventoryVOs.ItemDetailVO;
+import ai.neargo.inventory.api.console.InventoryVOs.LedgerPageVO;
+import ai.neargo.inventory.api.console.InventoryVOs.SummaryVO;
 import ai.neargo.inventory.domain.service.HostReferenceService;
 import ai.neargo.inventory.domain.service.ItemService;
 import ai.neargo.inventory.domain.service.LocationService;

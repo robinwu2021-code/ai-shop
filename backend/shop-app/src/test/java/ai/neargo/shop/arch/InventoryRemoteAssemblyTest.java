@@ -3,10 +3,7 @@ package ai.neargo.shop.arch;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.shop.gateway.core.integration.IntegrationRegistry;
 import ai.neargo.inventory.client.InventoryReservationClient;
-import ai.neargo.shop.invbridge.InventoryDeliveryGuard;
 import ai.neargo.shop.invbridge.InventoryFeedPullJob;
-import ai.neargo.shop.invbridge.InventoryItemProjectionConsumer;
-import ai.neargo.shop.invbridge.InventoryWritebackConsumer;
 import ai.neargo.shop.invbridge.InventoryWritebackService;
 import ai.neargo.shop.invbridge.StockAlignmentService;
 import ai.neargo.shop.invbridge.StockFacts;
@@ -15,29 +12,20 @@ import ai.neargo.shop.invbridge.StockSyncAppService;
 import ai.neargo.shop.invbridge.StockSyncSweepJob;
 import ai.neargo.shop.invbridge.InventoryOverviewQuery;
 import ai.neargo.shop.portal.biz.BizOrderInventoryTraceController;
-import ai.neargo.shop.invbridge.InvManagedBackfillRunner;
 import ai.neargo.shop.invbridge.InventoryHealthService;
 import ai.neargo.shop.invbridge.MerchantStockDigestService;
 import ai.neargo.shop.invbridge.impl.RemoteInventoryHealthService;
 import ai.neargo.shop.invbridge.impl.RemoteMerchantStockDigestService;
 import ai.neargo.shop.invbridge.port.RemoteInventoryReportFactsPort;
 import ai.neargo.shop.invbridge.port.RemoteInventoryExecutionStockRetentionPort;
-import ai.neargo.shop.inventory.service.ReservationExecutionRetentionService;
 import ai.neargo.shop.spi.product.InventoryExecutionStockRetentionPort;
-import ai.neargo.shop.inventory.service.InventoryReportFactsService;
 import ai.neargo.shop.portal.ops.OpsInventoryHealthController;
-import ai.neargo.shop.portal.ops.OpsInventoryReconController;
 import ai.neargo.shop.portal.ops.OpsInventoryRemoteUnavailableController;
-import ai.neargo.shop.portal.ops.OpsInventoryRepairController;
-import ai.neargo.shop.portal.ops.OpsLinkHealthController;
 import ai.neargo.shop.portal.biz.BizStockSyncController;
 import ai.neargo.shop.portal.ops.OpsInventoryOrderTraceController;
-import ai.neargo.shop.invbridge.InventoryTraceSyncProjection;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
 import org.springframework.context.annotation.Profile;
 import ai.neargo.shop.spi.product.OnlineQuotaPort;
 import ai.neargo.shop.invbridge.OfflineSaleRemote;
-import ai.neargo.shop.invbridge.OfflineSaleService;
 import ai.neargo.shop.portal.biz.BizOfflineSaleController;
 import ai.neargo.shop.invbridge.ServiceItemProjectionConsumer;
 import ai.neargo.shop.inventory.api.biz.BizFoodStockProjectionController;
@@ -58,10 +46,10 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryProductionPort;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
 import ai.neargo.shop.inventory.api.ops.OpsInventoryController;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
+import ai.neargo.shop.inventory.integration.InventoryGateway;
 import ai.neargo.shop.inventory.api.ops.OpsOpenCredentialController;
 import ai.neargo.shop.inventory.config.InventoryConsoleSwitch;
-import ai.neargo.shop.inventory.route.InventoryConsoleRoute;
-import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.shop.invbridge.RemoteInventoryLifecycleConsumer;
 import ai.neargo.shop.invbridge.port.RemoteInventoryStockPort;
 import ai.neargo.shop.invbridge.port.RemoteReservationDisposition;
@@ -83,12 +71,10 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 远程形态装配（TDD-进销存独立服务与多业态 §2.24 AC-49 / AC-53）：不开内嵌、不配进销存库，只配服务地址。
- * 其余测试都跑内嵌形态（h2db 档 {@code shop.inventory.enabled=true}），这一条测生产 81 上的那一半。
+ * 服务形态装配（TDD-进销存独立服务与多业态 §2.24 AC-49 / AC-53、§2.36）：商城只配服务地址，所有调用经 {@link InventoryGateway}。
+ * 内嵌形态已退役，这是商城接进销存的唯一形态。
  */
 @SpringBootTest(properties = {
-        "shop.inventory.enabled=false",
-        "shop.inventory.datasource.url=",
         "shop.inventory.service.base-url=http://127.0.0.1:9",
         "shop.inventory.service.app-key=test-key",
         "shop.inventory.service.app-secret=test-secret",
@@ -113,21 +99,18 @@ class InventoryRemoteAssemblyTest {
     @DisplayName("★★★ 远程形态起得来：没有进销存库与领域服务，有客户端、路由与商家后台 40 个端点")
     void remoteModeAssembles() {
         assertThat(ctx.containsBean("invDataSource")).as("远程形态不该连 n_inventory").isFalse();
-        assertThat(ctx.getBeanNamesForType(InventoryAclService.class)).isEmpty();
         assertThat(ctx.getBeanNamesForType(InventoryClient.class)).hasSize(1);
         assertThat(ctx.getBeanNamesForType(InventoryReservationClient.class)).hasSize(1);
-        assertThat(ctx.getBeanNamesForType(InventoryConsoleRoute.class)).hasSize(1);
+        assertThat(ctx.getBeanNamesForType(InventoryGateway.class)).hasSize(1);
         for (Class<?> c : List.of(BizStockController.class, BizStockDocController.class, BizLocationController.class,
                 BizSupplierController.class, BizStockReportController.class, BizInventoryValuationController.class,
                 OpsInventoryController.class, BizFoodStockProjectionController.class)) {
             assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
         }
         assertThat(ctx.getBeanNamesForType(ServiceItemProjectionConsumer.class)).hasSize(1);
-        // 线下卖出（§2.26）：端点在、转服务，内嵌那份不装
+        // 线下卖出（§2.26）：端点在、转服务
         assertThat(ctx.getBeanNamesForType(BizOfflineSaleController.class)).hasSize(1);
         assertThat(ctx.getBeanNamesForType(OfflineSaleRemote.class)).hasSize(1);
-        assertThat(ctx.getBeanNamesForType(OfflineSaleService.class)).isEmpty();
-        assertThat(ctx.getBeanNamesForType(InventoryItemProjectionConsumer.class)).isEmpty();
         assertThat(ctx.getEnvironment().getProperty(InventoryConsoleSwitch.KEY)).isEqualTo("true");
         // 网关接入对象也得开着，不然请求到不了上面的控制器（81 上 /biz/inventory 全被挡过）
         assertThat(ctx.getBean(IntegrationRegistry.class).blocked("/biz/inventory/summary")).isFalse();
@@ -135,33 +118,30 @@ class InventoryRemoteAssemblyTest {
     }
 
     @Test
-    @DisplayName("★★★ 库存同步回写链在远程形态装配：端点、写回、兜底在；远程写回开关默认关 → 事件拉取不装、不许写回；内嵌消费者与镜像守卫不在（§2.29 AC-73）")
+    @DisplayName("★★★ 库存同步回写链在远程形态装配：端点、写回、兜底在；远程写回开关默认关 → 事件拉取不装、不许写回；（§2.29 AC-73）")
     void stockSyncWritebackAssembles() {
         for (Class<?> c : List.of(BizStockSyncController.class, StockSyncAppService.class, StockAlignmentService.class,
                 InventoryOverviewQuery.class, StockReconcileService.class, InventoryWritebackService.class,
                 StockFacts.class, OnlineQuotaPort.class, StockSyncSweepJob.class)) {
             assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
         }
-        for (Class<?> c : List.of(InventoryFeedPullJob.class, InventoryWritebackConsumer.class, InventoryDeliveryGuard.class)) {
-            assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).isEmpty();
-        }
+        assertThat(ctx.getBeanNamesForType(InventoryFeedPullJob.class)).isEmpty();
         assertThat(ctx.getBean(StockFacts.class).writebackAllowed("MUME-ANY")).isFalse();
     }
 
     @Test
-    @DisplayName("★★★ 订单库存轨迹与开放凭证在远程形态装配（§2.31）：两个轨迹端点、运营凭证管理在；发件箱投影只内嵌；开放接口按形态条件装（openapi 档单独起）")
+    @DisplayName("★★★ 订单库存轨迹与开放凭证在远程形态装配（§2.31）：两个轨迹端点、运营凭证管理在；开放接口按形态条件装（openapi 档单独起）")
     void orderTraceAndOpenCredentialsAssemble() {
         for (Class<?> c : List.of(BizOrderInventoryTraceController.class, OpsInventoryOrderTraceController.class,
                 OpsOpenCredentialController.class)) {
             assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
         }
-        assertThat(ctx.getBeanNamesForType(InventoryTraceSyncProjection.class)).isEmpty();
-        assertThat(OpenInventoryController.class).hasAnnotation(ConditionalOnInventoryConsole.class);
+        assertThat(OpenInventoryController.class).hasAnnotation(ConditionalOnInventoryService.class);
         assertThat(OpenInventoryController.class.getAnnotation(Profile.class).value()).containsExactly("openapi");
     }
 
     @Test
-    @DisplayName("★★★ 美业执行留存、运营健康 / 概况 / 报表源在远程形态装配；搬运、对差、链路健康明确 403；内嵌那份不装（§2.33 AC-33.5～AC-33.8）")
+    @DisplayName("★★★ 美业执行留存、运营健康 / 概况 / 报表源在远程形态装配；搬运、对差、链路健康明确 403（§2.33 AC-33.5～AC-33.8）")
     void opsFactsAssemble() {
         for (Class<?> c : List.of(OpsInventoryHealthController.class, OpsInventoryRemoteUnavailableController.class,
                 RemoteInventoryHealthService.class, RemoteMerchantStockDigestService.class,
@@ -169,14 +149,9 @@ class InventoryRemoteAssemblyTest {
             assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
         }
         assertThat(ctx.getBeanNamesForType(InventoryHealthService.class)).hasSize(1);
-        // 美业执行留存：库存组件只有远程这一份（内嵌那份与它的领域服务不装）
+        // 美业执行留存：库存组件只有经服务这一份
         assertThat(ctx.getBeanNamesForType(InventoryExecutionStockRetentionPort.class)).hasSize(1);
-        assertThat(ctx.getBeanNamesForType(ReservationExecutionRetentionService.class)).isEmpty();
         assertThat(ctx.getBeanNamesForType(MerchantStockDigestService.class)).hasSize(1);
-        for (Class<?> c : List.of(InventoryReportFactsService.class, OpsInventoryReconController.class,
-                OpsInventoryRepairController.class, OpsLinkHealthController.class, InvManagedBackfillRunner.class)) {
-            assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).isEmpty();
-        }
     }
 
     @Test
@@ -205,9 +180,4 @@ class InventoryRemoteAssemblyTest {
         assertThat(ctx.getBean(InventoryAvailabilityPort.class)).isInstanceOf(RemoteInventoryAvailabilityPort.class);
     }
 
-    @Test
-    @DisplayName("★★ 远程形态下所有商家都按 SVC 路由，不读库")
-    void routeIsRemoteForEveryMerchant() {
-        assertThat(ctx.getBean(InventoryConsoleRoute.class).remoteFor("M-ANY")).isTrue();
-    }
 }

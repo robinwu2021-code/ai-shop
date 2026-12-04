@@ -1,8 +1,8 @@
 package ai.neargo.shop.invbridge;
 
 import ai.neargo.inventory.client.InventoryConsole;
-import ai.neargo.inventory.domain.dto.InventoryVOs;
-import ai.neargo.shop.inventory.route.InventoryConsoleRoute;
+import ai.neargo.inventory.api.console.InventoryVOs;
+import ai.neargo.shop.inventory.integration.InventoryGateway;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,32 +22,32 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** TDD-进销存独立服务与多业态 §2.26：线下卖出远程分支（AC-57、AC-58）。 */
+/** TDD-进销存独立服务与多业态 §2.26 / §2.36：线下卖出经服务（AC-57、AC-58）。 */
 class OfflineSaleRemoteTest {
 
     private final InventoryConsole console = mock(InventoryConsole.class);
-    private final InventoryConsoleRoute route = mock(InventoryConsoleRoute.class);
+    private final InventoryGateway route = mock(InventoryGateway.class);
     private final RequestIdempotencyPort idempotency = mock(RequestIdempotencyPort.class);
 
     @SuppressWarnings("unchecked")
     OfflineSaleRemoteTest() {
-        when(route.via(any())).thenAnswer(inv -> ((Function<InventoryConsole, ?>) inv.getArgument(0)).apply(console));
+        when(route.console(any())).thenAnswer(inv -> ((Function<InventoryConsole, ?>) inv.getArgument(0)).apply(console));
         when(idempotency.execute(any(), anyString(), any(), anyString(), eq(String.class), any()))
                 .thenAnswer(inv -> ((Supplier<?>) inv.getArgument(5)).get());
     }
 
     @Test
-    @DisplayName("★★★ 卖出：过商城回执（端点名、摘要与内嵌同），再按门店号转服务，幂等键原样透传")
+    @DisplayName("★★★ 卖出：过商城回执（端点名、摘要与原内嵌同，在途重放不变），再按门店号转服务，幂等键原样透传")
     void sellForwardsWithKey() {
         when(console.postKeyed(eq("/docs/offline-sales"), any(), eq("pos-1"), any(), eq(InventoryVOs.DocNoVO.class)))
                 .thenReturn(new InventoryVOs.DocNoVO("OUT-9"));
-        var lines = List.of(new OfflineSaleService.SaleLine("SKU-1", 2));
+        var lines = List.of(new OfflineSaleRemote.SaleLine("SKU-1", 2));
 
         String doc = new OfflineSaleRemote(route, idempotency).sell("S1", lines, "柜台", "U1", "pos-1");
 
         assertThat(doc).isEqualTo("OUT-9");
-        verify(idempotency).execute(eq("pos-1"), eq(OfflineSaleService.SELL_ENDPOINT), eq("U1"),
-                eq(OfflineSaleService.sha256("S1\n柜台\n" + lines)), eq(String.class), any());
+        verify(idempotency).execute(eq("pos-1"), eq(OfflineSaleRemote.SELL_ENDPOINT), eq("U1"),
+                eq(OfflineSaleRemote.sha256("S1\n柜台\n" + lines)), eq(String.class), any());
         ArgumentCaptor<Map<String, ?>> params = ArgumentCaptor.captor();
         ArgumentCaptor<Object> body = ArgumentCaptor.captor();
         verify(console).postKeyed(eq("/docs/offline-sales"), params.capture(), eq("pos-1"), body.capture(),

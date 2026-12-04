@@ -1,8 +1,8 @@
 package ai.neargo.inventory.domain.service.impl;
 
 import ai.neargo.inventory.domain.config.ConditionalOnInventory;
-import ai.neargo.inventory.domain.dto.InventoryVOs.BalanceVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.SummaryVO;
+import ai.neargo.inventory.api.console.InventoryVOs.BalanceVO;
+import ai.neargo.inventory.api.console.InventoryVOs.SummaryVO;
 import ai.neargo.inventory.domain.entity.InvItem;
 import ai.neargo.inventory.domain.entity.InvLedger;
 import ai.neargo.inventory.domain.entity.InvOwner;

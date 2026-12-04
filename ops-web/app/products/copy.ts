@@ -508,33 +508,6 @@ const zh = {
   // 只有 updated_at，而商家改一版也会动它 —— 拿它算出来的平均值在量别的东西
   statsAuditNote: "通过率的分母只算审完的。「平均等多久」暂时给不出：表上没有记录审核发生的时间。",
 
-  // ── 单商品全链路（M5）────────────────────────────────────────────────
-  chainLoadFailed: "全链路状态取不到 —— 这不等于这件货什么都没有，先报障",
-  chainSecState: "审核与上架",
-  chainAudit: "审核状态",
-  chainOnSale: "在架",
-  chainYes: "是",
-  chainNo: "否",
-  chainStuck: "卡在哪一层",
-  chainClear: "通了",
-  chainSecAccount: "进销存建账",
-  chainSkus: "规格数",
-  chainBooked: "已建账",
-  // 建了一半在商家端的表现是「有些规格盘得着、有些盘不着」，极难自查
-  chainPartial: "只建了一部分",
-  chainSecStock: "库存与销量",
-  chainOnHand: "实存",
-  chainAvailable: "可用",
-  chainSold: "累计卖出",
-  // 卡点的中文名。**与商家治理那边同一套词** —— 同一件事在两处不能有两个说法。
-  // 不给的话界面上直接显示 NO_ACCOUNT 这种原始枚举（这个仓库刚为同一类问题修过一次）
-  chainStuckNoGoods: "一个品都没建",
-  chainStuckInAudit: "还在审核中",
-  chainStuckNotOnSale: "审完了没上架",
-  chainStuckNoAccount: "进销存里没账",
-  chainStuckNoInbound: "从没进过货",
-  chainStuckStaleLedger: "很久没记账",
-
   // ── 禁售词（商品①）────────────────────────────────────────────────────
   bwHelpTitle: "它拦在什么时候",
   bwHelp:
@@ -1044,28 +1017,6 @@ const en: typeof zh = {
   statsThroughput: "Reviewed in {n} days",
   statsAuditNote: "The pass rate counts only finished reviews. Average wait is not available: the table has no column recording when a review happened.",
 
-  chainLoadFailed: "Cannot load the chain — that is not the same as this item having nothing. Report it.",
-  chainSecState: "Review & listing",
-  chainAudit: "Review status",
-  chainOnSale: "On sale",
-  chainYes: "Yes",
-  chainNo: "No",
-  chainStuck: "Broken at",
-  chainClear: "Clear",
-  chainSecAccount: "Inventory account",
-  chainSkus: "SKUs",
-  chainBooked: "Booked",
-  chainPartial: "partially booked",
-  chainSecStock: "Stock & sales",
-  chainOnHand: "On hand",
-  chainAvailable: "Available",
-  chainSold: "Sold",
-  chainStuckNoGoods: "No listing yet",
-  chainStuckInAudit: "Still in review",
-  chainStuckNotOnSale: "Reviewed, not listed",
-  chainStuckNoAccount: "No inventory account",
-  chainStuckNoInbound: "Never received stock",
-  chainStuckStaleLedger: "Books gone quiet",
 
   bwHelpTitle: "When it blocks",
   bwHelp:

@@ -31,13 +31,12 @@
             <artifactId>shop-base-auth</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- 领域、持久化与迁移都在独立服务的领域包里（ADR-046）；本模块只做商城侧适配 -->
+        <!-- 进销存是独立服务（ADR-046）：商城只依赖它的契约与客户端，调用收在 integration 包（TDD §2.36） -->
         <dependency>
             <groupId>ai.neargo.inventory</groupId>
-            <artifactId>inventory-domain</artifactId>
+            <artifactId>inventory-api</artifactId>
         </dependency>
         <dependency>
-            <!-- 切流（ADR-046 M8）：已翻到库存服务的商家，后台接口转发给服务 -->
             <groupId>ai.neargo.inventory</groupId>
             <artifactId>inventory-client</artifactId>
         </dependency>

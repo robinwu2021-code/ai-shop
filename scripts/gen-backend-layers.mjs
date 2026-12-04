@@ -82,8 +82,8 @@ for (const p of files) {
   const src = readFileSync(p, "utf8");
 
   // 「是不是接口」要看声明，不能看名字：CaptchaService 叫 Service 而它是个**类**，
-  // 按名字判会把它报成「接口没有实现」。
-  const isInterface = new RegExp(`\\binterface\\s+${name}\\b`).test(src);
+  // 按名字判会把它报成「接口没有实现」。注解（`@interface`，如 ConditionalOnInventoryService）不算接口。
+  const isInterface = new RegExp(`(?<!@)\\binterface\\s+${name}\\b`).test(src);
 
   let kind = null;
   // @RestControllerAdvice 是全局异常/包装器，不是端点 —— 它没有路由前缀，

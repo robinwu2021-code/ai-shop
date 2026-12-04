@@ -26,24 +26,39 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** TDD-进销存独立服务与多业态 §2.24：启动校验（AC-52，§2.30 AC-79 放开远程 + INVENTORY）与远程商品投影（AC-51）。 */
+/** TDD-进销存独立服务与多业态 §2.24 / §2.36：启动校验（AC-52、AC-79、AC-36.2）与经服务的商品投影（AC-51）。 */
 class InventoryRemoteModeTest {
 
     @Test
-    @DisplayName("★★★ 库存权威指向进销存而进销存哪儿都没有（关闭形态）：启动明确报错（§2.30 AC-79）")
-    void inventoryAuthorityNeedsInventorySomewhere() {
+    @DisplayName("★★★ 库存权威指向进销存而没配库存服务：启动明确报错（§2.30 AC-79）")
+    void inventoryAuthorityNeedsTheService() {
         assertThatThrownBy(() -> InventoryDeploymentGuard.check(
                 new MockEnvironment().withProperty("shop.inventory.stock-authority", "INVENTORY")))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("shop.inventory.enabled=true").hasMessageContaining("base-url");
+                .hasMessageContaining("base-url");
     }
 
     @Test
-    @DisplayName("★★★ 内嵌 + INVENTORY、远程 + INVENTORY、远程 + PLATFORM 都放行（§2.30 AC-79）")
-    void validCombinationsPass() {
+    @DisplayName("★★★ AC-36.2：内嵌开关与 DUAL 已退役，配了启动即报错并指明怎么改")
+    void retiredSettingsFailFast() {
+        assertThatThrownBy(() -> InventoryDeploymentGuard.check(new MockEnvironment()
+                .withProperty("shop.inventory.enabled", "true")
+                .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("shop.inventory.enabled=true").hasMessageContaining("base-url");
+        assertThatThrownBy(() -> InventoryDeploymentGuard.check(new MockEnvironment()
+                .withProperty("shop.inventory.stock-authority", "DUAL")
+                .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("DUAL");
         assertThatCode(() -> InventoryDeploymentGuard.check(new MockEnvironment()
-                .withProperty("shop.inventory.stock-authority", "INVENTORY")
-                .withProperty("shop.inventory.enabled", "true"))).doesNotThrowAnyException();
+                .withProperty("shop.inventory.enabled", "false"))).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("★★★ 服务 + INVENTORY、服务 + PLATFORM、不配服务 + PLATFORM 都放行（§2.30 AC-79）")
+    void validCombinationsPass() {
+        assertThatCode(() -> InventoryDeploymentGuard.check(new MockEnvironment())).doesNotThrowAnyException();
         assertThatCode(() -> InventoryDeploymentGuard.check(new MockEnvironment()
                 .withProperty("shop.inventory.stock-authority", "INVENTORY")
                 .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086"))).doesNotThrowAnyException();

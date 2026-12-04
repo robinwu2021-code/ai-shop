@@ -4,8 +4,8 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryHostApi;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
-import ai.neargo.shop.inventory.embed.InventoryErrors;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
+import ai.neargo.shop.inventory.integration.InventoryErrors;
 import ai.neargo.shop.invbridge.InventoryHealthService;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper;
@@ -22,7 +22,7 @@ import java.util.Map;
  * 这里只补商家名。「零库存仍在架」用服务物料的来源在售标记（§2.28 投影同步），不再读商城 {@code prd_sku}。
  */
 @Service
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public class RemoteInventoryHealthService implements InventoryHealthService {
 
     private final ObjectProvider<InventoryClient> client;

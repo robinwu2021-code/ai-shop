@@ -1,0 +1,79 @@
+package ai.neargo.shop.trade.state;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.trade.order.machine.order.OrderContext;
+import ai.neargo.shop.trade.order.machine.order.OrderEvent;
+import ai.neargo.shop.trade.order.machine.order.OrderMachine;
+import ai.neargo.shop.trade.order.machine.order.OrderStatus;
+import ai.neargo.shop.trade.order.machine.payment.PaymentContext;
+import ai.neargo.shop.trade.order.machine.payment.PaymentEvent;
+import ai.neargo.shop.trade.order.machine.payment.PaymentMachine;
+import ai.neargo.shop.trade.order.machine.payment.PaymentStatus;
+import ai.neargo.shop.trade.order.statemachine.Actor;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * T7 状态机唯一入口（TDD-主干挂接端口 §2.7）：交易库（{@code ord_order}、{@code ord_sub_order}）的状态迁移
+ * 先由 {@link PaymentMachine}/{@link OrderMachine} 算出，再换成库里的短值（零售域-状态短值换值表 §3.1）。
+ * 写库方用返回的短值做 {@code WHERE status IN (…) AND version=?} 围栏。
+ */
+public final class TradeStates {
+
+    private static final Map<PaymentStatus, String> PAYMENT_CODE = Map.of(
+            PaymentStatus.POINTS_PENDING, "TO_POINTS",
+            PaymentStatus.WAIT_PAY, "WAIT_PAY",
+            PaymentStatus.WAIT_OFFLINE_PAY, "TO_OFF_PAY",
+            PaymentStatus.PAID, "PAID",
+            PaymentStatus.CANCELLED, "CANCELLED",
+            PaymentStatus.CLOSED, "CLOSED");
+    private static final Map<OrderStatus, String> ORDER_CODE = Map.of(
+            OrderStatus.WAIT_PAY, "WAIT_PAY",
+            OrderStatus.WAIT_FULFILL, "TO_FULFILL",
+            OrderStatus.FULFILLING, "FULFILLING",
+            OrderStatus.COMPLETED, "COMPLETED",
+            OrderStatus.CANCELLED, "CANCELLED",
+            OrderStatus.REFUNDED, "REFUNDED");
+    /** 设计注释里的「待付款」写法 {@code TO_PAY} 与 {@code WAIT_PAY} 同义（T1-Q1）。 */
+    public static final Set<String> UNPAID = Set.of("WAIT_PAY", "TO_PAY");
+
+    private TradeStates() {
+    }
+
+    /** 支付单迁移；{@code current} 为 null 表示创建。返回迁移后的库内短值。 */
+    public static String payment(String current, PaymentEvent event, Actor actor, PaymentContext ctx) {
+        PaymentStatus from = current == null ? null : paymentStatus(current);
+        return PAYMENT_CODE.get(PaymentMachine.MACHINE.fire(from, event, actor, ctx).to());
+    }
+
+    /** 子订单迁移。返回迁移后的库内短值。 */
+    public static String order(String current, OrderEvent event, Actor actor, OrderContext ctx) {
+        return ORDER_CODE.get(OrderMachine.MACHINE.fire(orderStatus(current), event, actor, ctx).to());
+    }
+
+    public static String code(PaymentStatus s) {
+        return PAYMENT_CODE.get(s);
+    }
+
+    public static PaymentStatus paymentStatus(String code) {
+        if ("TO_PAY".equals(code)) return PaymentStatus.WAIT_PAY;
+        for (var e : PAYMENT_CODE.entrySet()) {
+            if (e.getValue().equals(code)) return e.getKey();
+        }
+        throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
+    }
+
+    public static OrderStatus orderStatus(String code) {
+        if ("TO_PAY".equals(code)) return OrderStatus.WAIT_PAY;
+        for (var e : ORDER_CODE.entrySet()) {
+            if (e.getValue().equals(code)) return e.getKey();
+        }
+        throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
+    }
+
+    /** 状态与版本同时围住的一次写：0 行即被别人抢先。 */
+    public static BizException lost() {
+        return BizException.of(ErrorCode.CONFLICT);
+    }
+}

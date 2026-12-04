@@ -30,7 +30,6 @@ interface BackendGoods {
 
 export const productHttp: ProductApi = {
   productStats: (q = {}) => client.get("/ops/product/stats", { days: q.days ?? 7 }),
-  goodsChain: (goodsNo) => client.get(`/ops/product/${encodeURIComponent(goodsNo)}/chain`),
   bannedWords: () => client.get("/ops/banned-word"),
   addBannedWord: (v) => client.post("/ops/banned-word", v),
   removeBannedWord: (id) => client.post("/ops/banned-word/remove", { id }),

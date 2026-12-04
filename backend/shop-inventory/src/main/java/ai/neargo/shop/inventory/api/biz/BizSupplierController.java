@@ -1,13 +1,7 @@
 package ai.neargo.shop.inventory.api.biz;
 
-import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
-import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
-import ai.neargo.inventory.domain.entity.InvSupplier;
-import ai.neargo.inventory.domain.service.InventoryAclService;
-import ai.neargo.inventory.domain.service.SupplierService;
-import org.springframework.context.annotation.Lazy;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import ai.neargo.shop.inventory.route.InventoryConsoleRoute;
+import ai.neargo.shop.inventory.integration.InventoryGateway;
 import static ai.neargo.inventory.client.InventoryConsole.params;
 
 /**
@@ -31,20 +25,15 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * <p><b>权限沿用 {@link BizPerms#STOCK}</b>，不新造码：建供应商与记一笔进货是同一件事
  * 的两半，能进货的人就该能建供应商。分成两个码的结果是「能记账但选不到供应商」。
  */
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 @Profile("api")
 @RestController
 public class BizSupplierController {
 
-    private final SupplierService suppliers;
-    private final InventoryAclService acl;
+    /** 库存服务调用入口：转给服务的 /console，返回结构相同（TDD §2.36） */
+    private final InventoryGateway route;
 
-    /** 切流（M8）：已翻到库存服务的商家，转给服务的 /console，返回结构相同 */
-    private final InventoryConsoleRoute route;
-
-    public BizSupplierController(@Lazy SupplierService suppliers, @Lazy InventoryAclService acl, InventoryConsoleRoute route) {
-        this.suppliers = suppliers;
-        this.acl = acl;
+    public BizSupplierController(InventoryGateway route) {
         this.route = route;
     }
 
@@ -58,23 +47,20 @@ public class BizSupplierController {
     @GetMapping("/biz/inventory/suppliers")
     public List<SupplierVO> list(@RequestParam(required = false) String keyword,
                                  @RequestParam(defaultValue = "true") boolean activeOnly) {
-        if (route.remote()) return route.via(c -> c.get("/suppliers", params("keyword", keyword, "activeOnly", activeOnly),
+        return route.console(c -> c.get("/suppliers", params("keyword", keyword, "activeOnly", activeOnly),
                 new tools.jackson.core.type.TypeReference<List<SupplierVO>>() { }));
-        return suppliers.list(owner(), keyword, activeOnly).stream().map(SupplierVO::of).toList();
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PostMapping("/biz/inventory/suppliers")
     public SupplierNoVO create(@RequestBody SupplierReq req) {
-        if (route.remote()) return route.via(c -> c.post("/suppliers", req, SupplierNoVO.class));
-        return new SupplierNoVO(suppliers.create(owner(), req.toEntity(), SecurityUtils.currentUserNo()));
+        return route.console(c -> c.post("/suppliers", req, SupplierNoVO.class));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PutMapping("/biz/inventory/suppliers/{no}")
     public void update(@PathVariable String no, @RequestBody SupplierReq req) {
-        if (route.remote()) { route.run(c -> c.put("/suppliers/" + no, req)); return; }
-        suppliers.update(owner(), no, req.toEntity(), SecurityUtils.currentUserNo());
+        route.consoleRun(c -> c.put("/suppliers/" + no, req));
     }
 
     /**
@@ -83,26 +69,11 @@ public class BizSupplierController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PostMapping("/biz/inventory/suppliers/{no}/active")
     public void setActive(@PathVariable String no, @RequestBody ActiveReq req) {
-        if (route.remote()) { route.run(c -> c.post("/suppliers/" + no + "/active", req)); return; }
-        suppliers.setActive(owner(), no, req.active(), SecurityUtils.currentUserNo());
-    }
-
-    private String owner() {
-        return acl.ownerIdOf(BizContext.requireMerchantNo());
+        route.consoleRun(c -> c.post("/suppliers/" + no + "/active", req));
     }
 
     public record SupplierReq(String name, String shortName, String contactName,
                               String contactPhone, String remark, String platformSupplierNo) {
-        InvSupplier toEntity() {
-            InvSupplier e = new InvSupplier();
-            e.setName(name);
-            e.setShortName(shortName);
-            e.setContactName(contactName);
-            e.setContactPhone(contactPhone);
-            e.setRemark(remark);
-            e.setPlatformSupplierNo(platformSupplierNo);
-            return e;
-        }
     }
 
     public record ActiveReq(boolean active) {
@@ -118,10 +89,5 @@ public class BizSupplierController {
     public record SupplierVO(String supplierNo, String name, String shortName,
                              String contactName, String contactPhone, String remark,
                              String status, boolean fromPlatform) {
-        static SupplierVO of(InvSupplier e) {
-            return new SupplierVO(e.getSupplierNo(), e.getName(), e.getShortName(),
-                    e.getContactName(), e.getContactPhone(), e.getRemark(), e.getStatus(),
-                    e.getPlatformSupplierNo() != null && !e.getPlatformSupplierNo().isBlank());
-        }
     }
 }

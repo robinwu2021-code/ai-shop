@@ -2,7 +2,7 @@ package ai.neargo.shop.invbridge.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.inventory.InventoryProductionFacts;
 import ai.neargo.shop.spi.inventory.InventoryProductionPort;
 import org.springframework.stereotype.Service;
@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
  * 回执的请求摘要必须与本地算的相同 —— 不同说明两边规范化走岔了，宁可拒。
  */
 @Service
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public class ServiceProductionPort implements InventoryProductionPort {
 
     private final ServiceExactCalls calls;

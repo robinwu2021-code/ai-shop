@@ -2,8 +2,7 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
-import ai.neargo.inventory.domain.service.InventoryAclService;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -16,7 +15,7 @@ import org.springframework.stereotype.Service;
  * 取数经 {@link StockFacts}：内嵌读本地，远程读服务 {@code stock-at}（TDD-进销存独立服务与多业态 §2.29 AC-73）。
  */
 @Service
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 public class InventoryOverviewQuery {
     private final InventoryProductPort products;
     private final InvManagedService managed;
@@ -83,7 +82,7 @@ public class InventoryOverviewQuery {
         return render(storeNo, sku, tracked, stock, sellable, rule, sales.enabled(storeNo));
     }
 
-    private Overview render(String storeNo, SkuFact sku, boolean tracked, InventoryAclService.StockAt stock,
+    private Overview render(String storeNo, SkuFact sku, boolean tracked, StockFacts.StockAt stock,
                             StockSyncService.Sellable sellable, StockSyncService.Rule rule, boolean enabled) {
         return new Overview(storeNo, sku.skuNo(), sku.saleUnit(),
                 !tracked ? "UNMANAGED" : stock == null ? "INITIALIZING" : "MAPPED",

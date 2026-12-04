@@ -34,8 +34,8 @@ import org.springframework.test.context.TestPropertySource;
  * <p>{@code packages/shared/tests/entity-alignment.test.ts} 比的是**实体 ↔ DDL 文本**，静态的。
  * 这一条是**运行时**：让 MyBatis 自己拼 SQL、真发到数据库、真解析结果集。
  * 两者抓的东西不一样 —— 静态那条看不见「这条 SQL 在这个数据库引擎上跑不跑得通」，
- * 也看不见「这个 mapper 实际落在哪个数据源」（三个库：ai_shop / ai_shop_inv / ai_shop_job，
- * 走三套 SqlSessionTemplate，接错了静态检查一个字都不会说）。
+ * 也看不见「这个 mapper 实际落在哪个数据源」（多个库：主库 / 行业库 / 任务库，
+ * 走各自的 SqlSessionTemplate，接错了静态检查一个字都不会说）。进销存的库在独立服务上，商城不再连它（TDD-进销存独立服务与多业态 §2.36）。
  *
  * <h2>为什么是 selectList(LIMIT 1) 而不是 selectCount</h2>
  * <p>{@code selectCount} 发的是 {@code SELECT COUNT(*) FROM t} —— 它只证明表在，
@@ -57,17 +57,8 @@ import org.springframework.test.context.TestPropertySource;
  * <pre>
  * mvn -o -pl shop-app -am test -Dtest=MapperSmokeTest -DSMOKE_PROFILE=e2e \
  *   -DSMOKE_DB_URL='jdbc:mysql://127.0.0.1:13307/ai_shop_e2e?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC' \
- *   -DSHOP_DB_USER=… -DSHOP_DB_PASS=… \
- *   -Dshop.inventory.datasource.url='…/ai_shop_inv?…' \
- *   -Dshop.inventory.datasource.username=… -Dshop.inventory.datasource.password=… \
- *   -Dshop.inventory.flyway-locations=classpath:db/inventory
+ *   -DSHOP_DB_USER=… -DSHOP_DB_PASS=…
  * </pre>
- *
- * <p><b>最后那一行别漏。</b> {@code h2db} profile 把进销存的迁移换成了 H2 等价脚本
- * （{@code classpath:db/inventory-h2}，与生产的 {@code db/inventory} 是两份不同的文件）。
- * 对真库跑时不换回来，Flyway 会报「Migration checksum mismatch for version 1」——
- * 读起来像「生产那条迁移被人改过」，其实只是测试 classpath 上那一份的校验和。
- * 2026-09-16 第一次跑就被它绊住，查了几轮才认出来。
  *
  * <p>URL 走 {@code SMOKE_DB_URL} 而不是 {@code -Dspring.datasource.url}：
  * {@code @TestPropertySource} 的内联属性优先级**高于**系统属性，直接传后者盖不住它。
@@ -78,17 +69,10 @@ import org.springframework.test.context.TestPropertySource;
 @SpringBootTest
 @ActiveProfiles({"test", "${SMOKE_PROFILE:h2db}"})
 @TestPropertySource(properties = {
-        // 进销存域默认 **关**，而生产是**开**的 —— 不开的话它那一批 mapper 会绑到主数据源，
-        // 于是它们去主库找 inv_* 表。H2 档里所有表在同一个库，看不出区别；
-        // 指向真 MySQL 时 inv_* 在另一个库，接错了当场就露。
-        // ⚠️ 打开它会同时启用进销存自己的 Flyway（硬编码、没有开关），
-        // 对真库跑时如果本地迁移与库里的校验和对不上会起不来 —— 那时用 -Dshop.inventory.enabled=false
-        // 单测主库那批，并把「这一半没覆盖到」说在明处，别假装全测了。
         // **必须有自己的 H2 库名。** 与别的测试共用一个内存库的话，第二个 Spring 上下文
         // 会把 schema-test.sql 再灌一遍 —— sys_industry 主键冲突，而症状是
         // 「单独跑绿、进全量红」且报错指向一个毫不相干的地方。这条第一次进全量就是这么红的。
         "spring.datasource.url=${SMOKE_DB_URL:jdbc:h2:mem:mappersmoke;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1}",
-        "shop.inventory.enabled=${SMOKE_INVENTORY:true}",
 })
 @DisplayName("架构 · 每个 mapper 都能查它自己的表")
 class MapperSmokeTest {
@@ -165,10 +149,6 @@ class MapperSmokeTest {
         Map<DataSource, Set<String>> result = new IdentityHashMap<>();
         registerH2Projection(result, "dataSource", repository,
                 "backend/shop-app/src/main/resources/db/migration");
-        if (ctx.containsBean("invDataSource")) {
-            registerH2Projection(result, "invDataSource", repository,
-                    "backend/inventory/inventory-domain/src/main/resources/db/inventory");
-        }
         return result;
     }
 

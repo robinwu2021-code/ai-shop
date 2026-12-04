@@ -5,8 +5,8 @@ import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.api.projection.StockProjectionContracts;
 import ai.neargo.inventory.client.InventoryProjection;
 import ai.neargo.inventory.client.InventoryReservationClient;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
-import ai.neargo.shop.inventory.embed.InventoryErrors;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
+import ai.neargo.shop.inventory.integration.InventoryErrors;
 import ai.neargo.shop.inventory.service.FoodStockProjectionService;
 import ai.neargo.shop.spi.inventory.InventoryFoodStockProjectionPort.Mapping;
 import ai.neargo.shop.spi.inventory.InventoryFoodStockProjectionPort.MappingResult;
@@ -22,7 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Source mirror adapter: remote service only, with no inventory SQL or embedded fallback. */
 @Service
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 public class FoodStockProjectionServiceImpl implements FoodStockProjectionService {
     private final ObjectProvider<InventoryReservationClient> clients;
     private final ObjectMapper json;

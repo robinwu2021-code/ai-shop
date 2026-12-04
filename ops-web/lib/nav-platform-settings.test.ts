@@ -19,6 +19,13 @@ const API_RESOURCE_HREF = "/system?tab=apiResource";
 const ADDED_HREFS = new Set([...REPORTING_HREFS, API_RESOURCE_HREF, "/e-invoices"]);
 const LEGACY_ADMISSION_HREFS = new Set(["/merchants?tab=on-behalf", "/merchants?tab=self-operated"]);
 const canonicalHrefs = (values: string[]) => [...new Set(values.map(href => LEGACY_ADMISSION_HREFS.has(href) ? "/merchants" : href))].sort();
+/** V736（TDD-进销存独立服务与多业态 §2.36）作用后的快照：链条画像整页撤掉，库存页改由 shop.inventory.console 门着 */
+const RETIRED_HREFS = new Set(["/merchants?tab=chain"]);
+const beforeNow: NavSection[] = (before as NavSection[]).map(s => ({
+  ...s,
+  children: s.children?.filter(l => !RETIRED_HREFS.has(l.href))
+    .map(l => l.gated === "shop.inventory.enabled" ? { ...l, gated: "shop.inventory.console" } : l),
+}));
 const settings = () => NAV.find(s => s.key === "iam")!;
 const hrefs = (nav: NavSection[], perms: string[], server?: Set<string>) =>
   visibleSections(perms, server, nav).flatMap(s => visibleLeaves(s, perms, server).map(l => l.href)).sort();
@@ -37,19 +44,19 @@ describe("platform settings incremental migration", () => {
       href: l.href, perm: l.perm, ready: l.ready, phase: l.phase, soon: l.soon, gated: l.gated, matrix: l.matrix,
     })).sort((a, b) => a.href.localeCompare(b.href));
     expect(identities(before as NavSection[])).toHaveLength(151);
-    // 155 = 154 + 发票模块的「电子发票」
-    expect(identities(NAV)).toHaveLength(155);
+    // 154 = 原 154 + 发票模块的「电子发票」 − 链条画像（V736 撤掉）
+    expect(identities(NAV)).toHaveLength(154);
     const admission = NAV.flatMap(s => s.children ?? []).find(l => l.href === "/merchants")!;
     expect(admission.legacyHrefs).toEqual([...LEGACY_ADMISSION_HREFS]);
     expect(admission.anyPerms).toEqual(["merchant:apply:audit", "merchant:apply:onbehalf", "merchant:selfop:create"]);
-    expect(identities(NAV).filter(l => !ADDED_HREFS.has(l.href))).toEqual(identities(before as NavSection[]).filter(l => !LEGACY_ADMISSION_HREFS.has(l.href)));
+    expect(identities(NAV).filter(l => !ADDED_HREFS.has(l.href))).toEqual(identities(beforeNow).filter(l => !LEGACY_ADMISSION_HREFS.has(l.href)));
     expect(identities(NAV).filter(l => REPORTING_HREFS.has(l.href)).map(l => l.href).sort()).toEqual([...REPORTING_HREFS].sort());
     for (const [role, perms] of Object.entries(BACKEND_ROLE_PERMS)) {
       expect(hrefs(NAV, perms).filter(href => REPORTING_HREFS.has(href))).toEqual(role === "SUPER_ADMIN" ? [...REPORTING_HREFS].sort() : []);
-      expect(hrefs(NAV, perms).filter(href => !ADDED_HREFS.has(href))).toEqual(canonicalHrefs(hrefs(before as NavSection[], perms)));
+      expect(hrefs(NAV, perms).filter(href => !ADDED_HREFS.has(href))).toEqual(canonicalHrefs(hrefs(beforeNow, perms)));
       expect(hrefs(NAV, perms).includes(API_RESOURCE_HREF), role).toBe(hrefs(NAV, perms).includes("/system?tab=appVersion"));
     }
-    expect(hrefs(NAV, [])).toEqual(canonicalHrefs(hrefs(before as NavSection[], [])));
+    expect(hrefs(NAV, [])).toEqual(canonicalHrefs(hrefs(beforeNow, [])));
   });
 
   it("keeps server-menu filtering exact for moved mixed-permission leaves", () => {

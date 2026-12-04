@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.ShopApplication;
 import ai.neargo.shop.idem.SysIdempotentMapper;
-import ai.neargo.inventory.domain.mapper.InventoryExactSupportMapper;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper;
 
@@ -74,12 +73,10 @@ class FoodEmbeddedStartupIT {
         registry.add("shop.datasources.food-smoke-industry.username", () -> databaseUser());
         registry.add("shop.datasources.food-smoke-industry.password", () -> databasePassword());
         registry.add("shop.modules.industry.datasource", () -> "food-smoke-industry");
-        registry.add("shop.inventory.enabled", () -> "true");
-        registry.add(
-                "shop.inventory.datasource.url",
-                () -> root + "_inv?allowPublicKeyRetrieval=true&useSSL=false");
-        registry.add("shop.inventory.datasource.username", () -> databaseUser());
-        registry.add("shop.inventory.datasource.password", () -> databasePassword());
+        // 商城只经库存服务（TDD-进销存独立服务与多业态 §2.36）：起宿主只需服务地址，端口照样装配；不连 <root>_inv
+        registry.add("shop.inventory.service.base-url", () -> "http://127.0.0.1:9");
+        registry.add("shop.inventory.service.app-key", () -> "food-smoke");
+        registry.add("shop.inventory.service.app-secret", () -> "food-smoke");
     }
 
     /**
@@ -190,10 +187,6 @@ class FoodEmbeddedStartupIT {
                 .hasSize(1);
         context.getBean(ai.neargo.shop.marketing.campaign.CounterCampaignFence.class).validateSchema();
         assertThat(context.getBean(IndustryPartialFulfillmentMapper.class).pending(1)).hasSizeLessThanOrEqualTo(1);
-        assertThat(
-                        context.getBean(InventoryExactSupportMapper.class)
-                                .policy("absent", "absent", false))
-                .isEmpty();
         assertThat(
                         sql.queryForObject(
                                 "SELECT MAX(CAST(version AS UNSIGNED)) FROM fnb_flyway_history"

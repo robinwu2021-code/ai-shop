@@ -23,7 +23,7 @@ import java.util.List;
  * 读用 {@code biz:stock}（店员也要看得懂为什么某件货不在库存页里）；
  * 改用 {@code biz:goods} —— 它决定的是一件商品走哪本账，与改价、上下架同一级。
  *
- * <p>不挂 {@code @ConditionalOnInventory}：进销存没开时设置照样能存，开了之后按它建账。
+ * <p>不挂 {@code @ConditionalOnInventoryService}：没配库存服务时设置照样能存，开了之后按它建账。
  */
 @Profile("api")
 @RestController

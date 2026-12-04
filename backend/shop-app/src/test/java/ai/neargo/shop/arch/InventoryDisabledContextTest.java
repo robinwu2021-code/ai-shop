@@ -1,8 +1,6 @@
 package ai.neargo.shop.arch;
 
-import ai.neargo.inventory.domain.service.StockCountService;
-import ai.neargo.shop.invbridge.InventoryMirrorConsumer;
-import ai.neargo.shop.invbridge.InventoryTraceSyncProjection;
+import ai.neargo.shop.inventory.integration.InventoryGateway;
 import ai.neargo.shop.portal.biz.BizOrderInventoryTraceController;
 import ai.neargo.shop.spi.inventory.InventoryAvailabilityPort;
 import org.junit.jupiter.api.DisplayName;
@@ -46,7 +44,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 且报错指向的类与真因毫不相干。
  */
 @TestPropertySource(properties = {
-        "shop.inventory.enabled=false",
         "spring.datasource.url=jdbc:h2:mem:shop_invoff;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
 })
 class InventoryDisabledContextTest {
@@ -55,30 +52,19 @@ class InventoryDisabledContextTest {
     private ApplicationContext ctx;
 
     @Test
-    @DisplayName("★★★ 进销存开关关着时上下文照样起得来 —— 线上跑的就是这一态")
+    @DisplayName("★★★ 没配库存服务时上下文照样起得来")
     void contextStartsWithInventoryDisabled() {
         // 能注入 ApplicationContext 就说明上下文起来了；这一条的价值全在「它跑过」
         assertThat(ctx).isNotNull();
 
         /*
-         * 顺带钉住：关着的时候本域的 bean **一个都不该在**。
-         * 留下任何一个，它迟早会去要一个不存在的 Mapper —— 那正是这次的形状。
+         * 顺带钉住：没配库存服务（OFF，TDD-进销存独立服务与多业态 §2.36）时调服务的那一层**一个都不该在**，
+         * 也不伪造库存事实。
          */
-        assertThat(ctx.getBeanNamesForType(
-                ai.neargo.inventory.domain.service.StockQueryService.class))
-                .as("进销存关着时不该有本域的 Service").isEmpty();
-        assertThat(ctx.getBeanNamesForType(
-                ai.neargo.inventory.domain.service.InventorySnapshotService.class))
-                .as("日快照也不例外 —— 这次就是它把上下文拖垮的").isEmpty();
-        assertThat(ctx.getBeanNamesForType(
-                ai.neargo.inventory.domain.service.OpenApiCredentialService.class))
-                .as("凭证服务同上").isEmpty();
-        assertThat(ctx.getBeanNamesForType(StockCountService.class))
-                .as("库存镜像消费者依赖盘点服务，进销存关闭时也必须一并关闭").isEmpty();
+        assertThat(ctx.getBeanNamesForType(InventoryGateway.class))
+                .as("没配库存服务时没有调用入口").isEmpty();
         assertThat(ctx.getBeanNamesForType(InventoryAvailabilityPort.class))
-                .as("进销存关闭时不注册依赖领域 ACL/Mapper 的可用量适配，不伪造库存事实").isEmpty();
-        assertThat(ctx.getBeanNamesForType(InventoryMirrorConsumer.class)).isEmpty();
-        assertThat(ctx.getBeanNamesForType(InventoryTraceSyncProjection.class)).isEmpty();
+                .as("没配库存服务时不注册可用量适配，不伪造库存事实").isEmpty();
         assertThat(ctx.getBeanNamesForType(BizOrderInventoryTraceController.class))
                 .as("库存追踪接口依赖进销存，功能关闭时不注册").isEmpty();
     }

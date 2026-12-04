@@ -13,9 +13,6 @@ spring:
   datasource:
     url: jdbc:h2:mem:shop_rptwiring;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
 shop:
-  inventory:
-    datasource:
-      url: jdbc:h2:mem:inv_rptwiring;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
   report:
     enabled: true
     # 本测试验的是**装配**不是建表，所以关掉迁移：V1/V2 是 MySQL 语法，

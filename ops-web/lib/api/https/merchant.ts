@@ -72,7 +72,6 @@ export const merchantHttp: MerchantApi = {
     }),
 
   listMerchants: (q) => client.get("/ops/merchants", q),
-  merchantChain: (q = {}) => client.get("/ops/merchant/chain", q),
   nudgeMerchant: ({ entityNo, ...body }) =>
     client.post(`/ops/merchant/${encodeURIComponent(entityNo)}/nudge`, body),
   getMerchant: (merchantNo) => client.get("/ops/merchant", { merchantNo }),

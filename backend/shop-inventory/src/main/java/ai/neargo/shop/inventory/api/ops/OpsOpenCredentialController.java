@@ -2,9 +2,7 @@ package ai.neargo.shop.inventory.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
-import ai.neargo.inventory.domain.service.InventoryAclService;
-import ai.neargo.inventory.domain.service.OpenApiCredentialService;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -12,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import ai.neargo.shop.inventory.route.InventoryConsoleRoute;
+import ai.neargo.shop.inventory.integration.InventoryGateway;
 import static ai.neargo.inventory.client.InventoryConsole.params;
 
 /**
@@ -46,29 +44,23 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * 领域服务以 {@code @Lazy} 注入、远程形态从不解析。
  */
 @Profile("ops")
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 @RestController
 public class OpsOpenCredentialController {
 
-    private final OpenApiCredentialService credentials;
-    private final InventoryAclService acl;
     /** 切流（M8）：已翻到库存服务的商家，转给服务的 /console/platform，返回结构相同 */
-    private final InventoryConsoleRoute route;
+    private final InventoryGateway route;
 
-    public OpsOpenCredentialController(@Lazy OpenApiCredentialService credentials,
-                                       @Lazy InventoryAclService acl, InventoryConsoleRoute route) {
-        this.credentials = credentials;
-        this.acl = acl;
+    public OpsOpenCredentialController(InventoryGateway route) {
         this.route = route;
     }
 
     /** 某个商家发过哪些钥匙。**吊销过的也在列** —— 这一列要能回答「什么时候停的」 */
     @PreAuthorize("@perm.can('" + Perms.INVENTORY_CREDENTIAL_READ + "')")
     @GetMapping("/ops/inventory/credentials")
-    public List<OpenApiCredentialService.Listed> list(@RequestParam String entityNo) {
-        if (route.remoteFor(entityNo)) return route.viaFor(entityNo, SecurityUtils.currentUserNo(), c -> c.get("/platform/credentials",
-                params(), new tools.jackson.core.type.TypeReference<List<OpenApiCredentialService.Listed>>() { }));
-        return credentials.list(acl.ownerIdOf(entityNo));
+    public List<CredentialRow> list(@RequestParam String entityNo) {
+        return route.consoleFor(entityNo, SecurityUtils.currentUserNo(), c -> c.get("/platform/credentials",
+                params(), new tools.jackson.core.type.TypeReference<List<CredentialRow>>() { }));
     }
 
     /**
@@ -77,29 +69,20 @@ public class OpsOpenCredentialController {
      */
     @PreAuthorize("@perm.can('" + Perms.INVENTORY_CREDENTIAL_GRANT + "')")
     @PostMapping("/ops/inventory/credentials")
-    public OpenApiCredentialService.Issued issue(@RequestBody IssueReq req) {
-        if (route.remoteFor(req.entityNo())) return route.viaFor(req.entityNo(), SecurityUtils.currentUserNo(),
+    public IssuedCredential issue(@RequestBody IssueReq req) {
+        return route.consoleFor(req.entityNo(), SecurityUtils.currentUserNo(),
                 c -> c.post("/platform/credentials", new RemoteIssue(req.name(), req.scopes(), req.expiresAt()),
-                        OpenApiCredentialService.Issued.class));
-        return credentials.issue(acl.ownerIdOf(req.entityNo()), req.name(),
-                req.scopes(), req.expiresAt());
+                        IssuedCredential.class));
     }
 
     /** 吊销。**发得出、收不回的钥匙是半截功能** */
     @PreAuthorize("@perm.can('" + Perms.INVENTORY_CREDENTIAL_GRANT + "')")
     @PostMapping("/ops/inventory/credentials/{credentialId}/revoke")
     public void revoke(@PathVariable String credentialId) {
-        if (route.remoteOnly()) {
-            route.viaSystem(c -> { c.revokeOpenCredential(credentialId); return null; });
-            return;
-        }
-        String entity = route.remoteEntityOfOwner(credentials.ownerIdOfCredential(credentialId));
-        if (entity != null) {
-            route.viaFor(entity, SecurityUtils.currentUserNo(),
-                    c -> { c.postTo("/platform/credentials/" + credentialId + "/revoke", params(), null); return null; });
-            return;
-        }
-        credentials.revoke(credentialId);
+        route.system(c -> {
+            c.revokeOpenCredential(credentialId);
+            return null;
+        });
     }
 
     /**
@@ -112,5 +95,14 @@ public class OpsOpenCredentialController {
     }
 
     record RemoteIssue(String name, String scopes, LocalDateTime expiresAt) {
+    }
+
+    /** 签发结果：密钥只在这一次返回 */
+    public record IssuedCredential(String credentialId, String appKey, String appSecret) {
+    }
+
+    /** 列表里的一行：没有 secret */
+    public record CredentialRow(String credentialId, String appKey, String name, String scopes, String status,
+                                LocalDateTime expiresAt, LocalDateTime lastUsedAt, LocalDateTime createdAt) {
     }
 }

@@ -6,10 +6,6 @@ import ai.neargo.shop.spi.product.StockDispositionContract;
 import ai.neargo.shop.spi.product.StockDispositionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Primary;
@@ -24,43 +20,15 @@ import java.util.List;
 public class OriginalStockDispositionPort implements StockDispositionPort {
     private final StockDispositionService platform;
     private final ObjectProvider<ReservationDispositionService> inventory;
-    private final ObjectProvider<InventoryStockPort> inventoryCommands;
-    private final ObjectProvider<DualWriteStockPort> dualCommands;
-    private TransactionTemplate ownerWrites;
-    /** 远程形态 + INVENTORY（§2.30）：没有内嵌 {@link InventoryStockPort}，锁货与 v2 付款分配经服务 */
-    private ObjectProvider<RemoteInventoryStockPort> remoteCommands;
-
-    @Autowired
-    public void setRemoteCommands(ObjectProvider<RemoteInventoryStockPort> remoteCommands) {
-        this.remoteCommands = remoteCommands;
-    }
-
-    /** 冻结来源为 INVENTORY 时下命令的那一个：内嵌优先，远程次之；都没有为空 */
-    private StockPort inventoryAdapter() {
-        StockPort embedded = inventoryCommands.getIfAvailable();
-        return embedded != null || remoteCommands == null ? embedded : remoteCommands.getIfAvailable();
-    }
-
-    @Autowired
-    public OriginalStockDispositionPort(
-            StockDispositionService platform,
-            ObjectProvider<ReservationDispositionService> inventory,
-            ObjectProvider<InventoryStockPort> inventoryCommands,
-            ObjectProvider<DualWriteStockPort> dualCommands,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
-        this(platform, inventory, inventoryCommands, dualCommands);
-        ownerWrites = new TransactionTemplate(manager);
-    }
+    private final ObjectProvider<RemoteInventoryStockPort> inventoryCommands;
 
     public OriginalStockDispositionPort(
             StockDispositionService platform,
             ObjectProvider<ReservationDispositionService> inventory,
-            ObjectProvider<InventoryStockPort> inventoryCommands,
-            ObjectProvider<DualWriteStockPort> dualCommands) {
+            ObjectProvider<RemoteInventoryStockPort> inventoryCommands) {
         this.platform = platform;
         this.inventory = inventory;
         this.inventoryCommands = inventoryCommands;
-        this.dualCommands = dualCommands;
     }
 
     @Override
@@ -68,7 +36,7 @@ public class OriginalStockDispositionPort implements StockDispositionPort {
         outside();
         try {
             if ("INVENTORY".equals(request.original().authority())) {
-                var adapter = inventoryAdapter();
+                var adapter = inventoryCommands.getIfAvailable();
                 if (adapter == null) {
                     return reservationUnavailable(
                             request.original(), request.reservationOperationNo());
@@ -86,38 +54,8 @@ public class OriginalStockDispositionPort implements StockDispositionPort {
                                                         request.original().lifecycleVersion()))
                                 .toList());
             } else if ("DUAL".equals(request.original().authority())) {
-                var adapter = dualCommands.getIfAvailable();
-                if (adapter == null || ownerWrites == null) {
-                    return reservationUnavailable(
-                            request.original(), request.reservationOperationNo());
-                }
-                return ownerWrites.execute(
-                        tx -> {
-                            var before =
-                                    platform.observeReservation(
-                                            new ReservationLookup(
-                                                    request.original(),
-                                                    request.reservationOperationNo()));
-                            if ("UNKNOWN".equals(before.outcome()) && before.lines().isEmpty()) {
-                                platform.reserveOriginal(request);
-                                adapter.lock(
-                                        request.original().orderNo(),
-                                        request.original().needs().stream()
-                                                .map(
-                                                        need ->
-                                                                new StockPort.SkuQty(
-                                                                        need.skuNo(),
-                                                                        need.quantity(),
-                                                                        need.sourceStoreNo(),
-                                                                        need.fulfillmentRef(),
-                                                                        request.original()
-                                                                                .lifecycleVersion()))
-                                                .toList());
-                            }
-                            return platform.observeReservation(
-                                    new ReservationLookup(
-                                            request.original(), request.reservationOperationNo()));
-                        });
+                // 双写（DUAL）随内嵌形态退役（TDD-进销存独立服务与多业态 §2.36）：历史 DUAL 原单不再双写，回「暂不可用」
+                return reservationUnavailable(request.original(), request.reservationOperationNo());
             } else {
                 platform.reserveOriginal(request);
             }
@@ -138,18 +76,7 @@ public class OriginalStockDispositionPort implements StockDispositionPort {
                 return owner == null ? releaseUnavailable(request) : owner.releaseOriginal(request);
             }
             if ("DUAL".equals(request.original().authority())) {
-                var adapter = dualCommands.getIfAvailable();
-                if (adapter == null || ownerWrites == null) {
-                    return releaseUnavailable(request);
-                }
-                return ownerWrites.execute(
-                        tx -> {
-                            var before = platform.observeReservation(request);
-                            if ("RESERVED".equals(before.outcome())) {
-                                adapter.release(request.original().orderNo());
-                            }
-                            return platform.releaseOriginal(request);
-                        });
+                return releaseUnavailable(request);
             }
             return platform.releaseOriginal(request);
         } catch (RuntimeException unavailable) {
@@ -211,18 +138,11 @@ public class OriginalStockDispositionPort implements StockDispositionPort {
             if ("INVENTORY".equals(command.original().authority())
                     && command.original().lifecycleVersion() == 2
                     && result.outcome() == Outcome.PENDING) {
-                var adapter = inventoryAdapter();
+                var adapter = inventoryCommands.getIfAvailable();
                 if (adapter == null) {
                     return unavailable(command.original(), command.operationNo());
                 }
                 adapter.confirm(command.original().orderNo(), 2);
-            } else if ("DUAL".equals(command.original().authority())
-                    && result.outcome() == Outcome.APPLIED) {
-                var adapter = dualCommands.getIfAvailable();
-                if (adapter != null) {
-                    adapter.confirm(
-                            command.original().orderNo(), command.original().lifecycleVersion());
-                }
             }
             // The command-return/queue result is discarded; read the actual committed owner again.
             return observeOwner(new Lookup(command.original(), command.operationNo()));

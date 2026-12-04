@@ -150,8 +150,12 @@ it('V670 adds exactly four reporting menus and grants only SUPER_ADMIN without a
 
 it('retains every frozen point identity from the original151 leaves', () => {
   expect(Object.keys(frozenBefore)).toHaveLength(151);
-  // 157 = 156 + 发票模块的「电子发票」（/e-invoices，invoice V10）
-  expect(Object.keys(POINT_CODES)).toHaveLength(157);
-  for (const [href, code] of Object.entries(frozenBefore)) expect(POINT_CODES[href], href).toBe(code);
+  // 156 = 156 + 发票模块的「电子发票」（/e-invoices，invoice V10） − 链条画像（V736 撤掉，TDD-进销存独立服务与多业态 §2.36）
+  const retired = new Set(['/merchants?tab=chain']);
+  expect(Object.keys(POINT_CODES)).toHaveLength(156);
+  for (const [href, code] of Object.entries(frozenBefore)) {
+    if (retired.has(href)) expect(POINT_CODES[href], href).toBeUndefined();
+    else expect(POINT_CODES[href], href).toBe(code);
+  }
   expect(Object.keys(POINT_CODES).filter(href => !(href in frozenBefore)).sort()).toEqual([...REPORTING_HREFS, API_RESOURCE_HREF, '/e-invoices'].sort());
 });

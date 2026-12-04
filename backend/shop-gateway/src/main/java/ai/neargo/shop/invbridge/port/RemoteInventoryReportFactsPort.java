@@ -7,7 +7,7 @@ import ai.neargo.inventory.client.InventoryHostApi.BalanceRow;
 import ai.neargo.inventory.client.InventoryHostApi.LedgerRow;
 import ai.neargo.inventory.client.InventoryHostApi.ReportFacts;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.report.ReportContracts.Attribution;
 import ai.neargo.shop.spi.report.ReportContracts.Coverage;
 import ai.neargo.shop.spi.report.ReportContracts.MetricFact;
@@ -33,7 +33,7 @@ import java.util.Objects;
  * 服务按自己的存储时区换算，所以不需要内嵌那个 {@code shop.inventory.report-source-zone}。
  */
 @Component
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public class RemoteInventoryReportFactsPort implements ReportSourceFactsPort {
 
     private final ObjectProvider<InventoryClient> client;

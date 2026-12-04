@@ -8,8 +8,7 @@ import java.util.List;
  * <h2>为什么它在 shop-app，而不在 shop-inventory 里</h2>
  * 三类里有一类（零库存仍在架）**必须同时读两边**：「有多少」在进销存库，
  * 「还在不在卖」在平台的 {@code prd_sku}。而进销存域不认识平台的表 ——
- * 这条边界正是它能独立交付的原因。所以它和
- * {@link InventoryBackfillService} 一样落在装配层。
+ * 这条边界正是它能独立交付的原因。所以它落在装配层。
  *
  * <p>进销存那侧同名的 {@code /ops/inventory/health} 曾经存在，其实是
  * <b>单个商家的余额列表</b>（{@code entityNo} 必填），已改名 {@code /ops/inventory/balances}。

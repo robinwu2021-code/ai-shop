@@ -148,7 +148,7 @@ class OrderPlacementServiceTest {
                 List.of(line("a", "SKU1", "1", "GOODS", "Q1"))));
         assertThat(port.voidPlacement(id, key, "BUYER").status()).isEqualTo("CANCELLED");
         assertThat(port.voidPlacement(id, key, "BUYER").replayed()).isTrue();
-        assertThat(count("ord_order WHERE order_no=? AND status='CLOSED'", p.orderNo())).isEqualTo(1);
+        assertThat(count("ord_order WHERE order_no=? AND status='CANCELLED'", p.orderNo())).isEqualTo(1);
         assertConflict(() -> port.place(place(key, "PREPAY", null, quote(new QL("Q2", "SKU2", "GOODS", "1", 100, 100)),
                 List.of(line("b", "SKU2", "1", "GOODS", "Q2")))));
     }

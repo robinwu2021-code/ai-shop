@@ -5,7 +5,7 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.job.JobSupport;
 import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 import ai.neargo.shop.product.legacy.LegacyStockMappers.StoreStockSyncMapper;
@@ -16,7 +16,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
@@ -31,7 +30,7 @@ import java.util.List;
  */
 @Component
 @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 public class StockSyncSweepJob implements JobHandler {
 
     private final InventoryWritebackService writeback;

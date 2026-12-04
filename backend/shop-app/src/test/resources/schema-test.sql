@@ -20951,6 +20951,18 @@ INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updat
 UPDATE pmt_activity
 SET current_version_no = CONCAT('AVL', activity_no)
 WHERE draft_snapshot IS NULL AND current_version_no IS NULL AND deleted = 0;
+UPDATE sys_function_point SET gated_by='shop.inventory.console', updated_at=NOW()
+ WHERE point_code IN (
+   'OPS_INVENTORY',
+   'OPS_INVENTORY__TAB_LEDGER',
+   'OPS_INVENTORY__TAB_RECON',
+   'OPS_INVENTORY__TAB_LINK_HEALTH',
+   'OPS_INVENTORY__TAB_CREDENTIALS');
+DELETE FROM sys_role_point
+ WHERE point_code = 'OPS_MERCHANT__TAB_CHAIN';
+DELETE FROM sys_function_point
+ WHERE point_code = 'OPS_MERCHANT__TAB_CHAIN'
+    OR href = '/merchants?tab=chain';
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:void"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:void"',perms)=0;

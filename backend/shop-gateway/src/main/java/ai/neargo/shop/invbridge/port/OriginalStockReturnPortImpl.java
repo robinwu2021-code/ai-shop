@@ -5,8 +5,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import ai.neargo.shop.invbridge.OriginalInventoryRestoreAdapter;
-import ai.neargo.shop.invbridge.OriginalMirrorRestore;
 import ai.neargo.shop.product.port.StockPortImpl;
 import ai.neargo.shop.spi.product.OriginalStockReturnPort;
 import ai.neargo.shop.spi.product.StockDispositionPort.Original;
@@ -16,7 +14,6 @@ import ai.neargo.shop.spi.product.StockDispositionContract;
 import ai.neargo.shop.trade.mapper.ManualAdmissionMapper;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -26,30 +23,20 @@ public final class OriginalStockReturnPortImpl implements OriginalStockReturnPor
     private static final Logger log = LoggerFactory.getLogger(OriginalStockReturnPortImpl.class);
     private final ManualAdmissionMapper admissions;
     private final StockPortImpl platform;
-    private final ObjectProvider<OriginalMirrorRestore> mirrors;
-    private final ObjectProvider<OriginalInventoryRestoreAdapter> inventory;
+    private final ObjectProvider<RemoteInventoryStockPort> inventory;
     private final ObjectProvider<StockPort> legacy;
     private final ObjectMapper json;
 
     public OriginalStockReturnPortImpl(ManualAdmissionMapper admissions, StockPortImpl platform,
-            ObjectProvider<OriginalMirrorRestore> mirrors, ObjectProvider<OriginalInventoryRestoreAdapter> inventory,
-            ObjectProvider<StockPort> legacy, ObjectMapper json) {
+            ObjectProvider<RemoteInventoryStockPort> inventory, ObjectProvider<StockPort> legacy, ObjectMapper json) {
         this.admissions = admissions;
         this.platform = platform;
-        this.mirrors = mirrors;
         this.inventory = inventory;
         this.legacy = legacy;
         this.json = json;
     }
 
     /** 远程形态 + INVENTORY（§2.30）：冻结来源为 INVENTORY 的退货经服务按原单回补 */
-    private ObjectProvider<RemoteInventoryStockPort> remote;
-
-    @Autowired
-    public void setRemote(ObjectProvider<RemoteInventoryStockPort> remote) {
-        this.remote = remote;
-    }
-
     @Override
     public RestoreResult restore(String restoreNo, String originalOrderNo, List<StockPort.SkuQty> items) {
         if (originalOrderNo == null || originalOrderNo.isBlank() || restoreNo == null || restoreNo.isBlank()
@@ -58,10 +45,8 @@ public final class OriginalStockReturnPortImpl implements OriginalStockReturnPor
         }
         var rows = DataScopeContext.executeWithoutScope(() -> admissions.stockReturnOriginal(originalOrderNo));
         if (rows.isEmpty()) {
-            var inv = inventory.getIfAvailable();
             if (DataScopeContext.executeWithoutScope(() -> admissions.trackedStockReturnIntent(originalOrderNo)) > 0
-                    || platform.hasTrackedOriginal(originalOrderNo)
-                    || inv != null && inv.hasTrackedOriginal(originalOrderNo)) throw unavailable();
+                    || platform.hasTrackedOriginal(originalOrderNo)) throw unavailable();
             // Positively untracked historical retail keeps its preexisting current adapter behavior.
             legacy.getObject().restore(restoreNo, items);
             return RestoreResult.COMPLETED;
@@ -88,21 +73,12 @@ public final class OriginalStockReturnPortImpl implements OriginalStockReturnPor
         // No source-aware overload is called recursively. Each branch reaches the actual original claim owner.
         return switch (source.getStockAuthority()) {
             case "PLATFORM" -> platform.restoreOriginal(restoreNo, original, source.getStockOperationNo(), items);
-            case "DUAL" -> {
-                var owner = mirrors.getIfAvailable();
-                if (owner == null) throw unavailable();
-                yield owner.restore(restoreNo, original, source.getStockOperationNo(), items);
-            }
             case "INVENTORY" -> {
-                var owner = inventory.getIfAvailable();
-                var service = owner != null || remote == null ? null : remote.getIfAvailable();
-                if (service != null) {
-                    yield service.restoreAtService(source.getEntityNo(), restoreNo, originalOrderNo, items);
-                }
-                if (owner == null) throw unavailable();
-                owner.restore(restoreNo, originalOrderNo, items);
-                yield RestoreResult.COMPLETED;
+                var service = inventory.getIfAvailable();
+                if (service == null) throw unavailable();
+                yield service.restoreAtService(source.getEntityNo(), restoreNo, originalOrderNo, items);
             }
+            // 双写（DUAL）随内嵌形态退役（TDD-进销存独立服务与多业态 §2.36）：历史 DUAL 原单回补不可用，与其他未知权威同样处理
             default -> throw unavailable();
         };
     }

@@ -321,7 +321,7 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 - **后付旧路径提前删除**：`AppointmentPostpaidAdmissionPort`、`AppointmentPostpaidOrderStore`、`ServiceTaskExecutionServiceImpl` 的后付分支（B3 起已无入口可达），`core-industry-neutral-baseline.txt` 同步删行。B4 改走 T1 `OrderPlacementPort`，不再「改契约」。
 - **操作员权限端点保留**：路径 `/internal/merchant/recovery/operator-access` 是外部契约，原来挂在被删的 `ResourceRecoveryInternalApi` 上，改挂新接口 `spi/user/MerchantOperatorAccessInternalApi` 与 `InternalMerchantOperatorAccessController`（令牌校验同前；所有者歧义 → 409，其余异常 → 503）。
 - 匹配前先判断「格数 × 资源数」是否超过引擎上限（`CapacityProjection.fits`），超了按「搜索不完整」报，不再撞上参数错。
-- shop-app 原生 IT（默认不跑，`beauty.execution.test.native`）：`ManualExecutionIT` 等 5 个改用 `NativeBeautyStaff` 直接在行业库种技师资源、班表、技能，预约版本改读 `bty_appointment`；`BeautyClaimedGuestResourceIT` 整份删除（测的是跨库命令对账，B3 已改为同一事务；认领回执由 `GuestClaimReceiptIT` 覆盖）；`BeautyReceptionIdentityIT` 删掉依赖旧回执夹具的到店、开单 5 个用例，保留登记、认领、引用 5 个。
+- shop-app 原生 IT（默认不跑，`beauty.execution.test.native`）：`ManualExecutionIT` 等 6 个执行库存 IT 在合回 v2 时已被进销存删除（库存测试清理），本批对它们的改写与夹具 `NativeBeautyStaff` 随之丢弃；`BeautyClaimedGuestResourceIT` 整份删除（测的是跨库命令对账，B3 已改为同一事务；认领回执由 `GuestClaimReceiptIT` 覆盖）；`BeautyReceptionIdentityIT` 删掉依赖旧回执夹具的到店、开单 5 个用例，保留登记、认领、引用 5 个。
 - `H2FixtureProjection`：V621 的四张旧占用表仍按描述文件排除出 H2（`h2-fixture-policy.json` 不动、生成的 H2 结构不变），守卫类已删，列为「已退役主人」并断言它确实不存在。
 - 设计表清单 `db-module-tables.csv`：预约三表改为 `n_industry.bty_appointment*`，七张 `rsv_*` 改为 `n_industry`；`known-legacy-table-names.txt` 删 15 个旧预约表名；`known-platform-table-access.txt` 删两行预约注释（只减）。
 - `.61` 旧表的 `DROP` 不在 B5：仍随 §2.9 一并给用户批准。

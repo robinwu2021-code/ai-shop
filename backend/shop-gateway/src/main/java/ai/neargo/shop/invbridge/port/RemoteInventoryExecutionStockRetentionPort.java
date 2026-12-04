@@ -6,10 +6,8 @@ import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryHostApi.RetentionExpect;
 import ai.neargo.inventory.client.InventoryHostApi.RetentionIssued;
 import ai.neargo.inventory.client.InventoryHostApi.RetentionRetain;
-import ai.neargo.inventory.domain.entity.InvExecutionRetention;
-import ai.neargo.inventory.domain.entity.InvExecutionRetentionClaim;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.product.ExecutionStockMirrorEvidencePort;
 import ai.neargo.shop.spi.product.ExecutionStockMirrorEvidencePort.MirrorOriginalProof;
 import ai.neargo.shop.spi.product.ExecutionStockRetentionAggregateContract.ComponentKind;
@@ -57,13 +55,13 @@ import java.util.Objects;
  * 服务不可用一律 PENDING，不当成没有。
  */
 @Component
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public final class RemoteInventoryExecutionStockRetentionPort implements InventoryExecutionStockRetentionPort {
 
     private static final TypeReference<List<HeadProof>> HEADS = new TypeReference<>() { };
     private static final TypeReference<List<LineProof>> LINES = new TypeReference<>() { };
     private static final TypeReference<List<OutboundProof>> OUTBOUNDS = new TypeReference<>() { };
-    private static final TypeReference<List<InvExecutionRetention>> LINKS = new TypeReference<>() { };
+    private static final TypeReference<List<ExecutionRetentionWire.RetentionLink>> LINKS = new TypeReference<>() { };
 
     private final ObjectProvider<InventoryClient> client;
     private final ObjectProvider<ServiceExecutionEvidencePort> evidence;
@@ -88,7 +86,7 @@ public final class RemoteInventoryExecutionStockRetentionPort implements Invento
             String disposition) { }
 
     private record Observed(String installation, String conflict, Facts facts, String digest,
-            InvExecutionRetentionClaim claim, List<InvExecutionRetention> links) { }
+            ExecutionRetentionWire.RetentionClaim claim, List<ExecutionRetentionWire.RetentionLink> links) { }
 
     @Override
     public ComponentReceipt retainComponent(ComponentRetain request) {
@@ -233,7 +231,7 @@ public final class RemoteInventoryExecutionStockRetentionPort implements Invento
             if (observed.claim() != null) {
                 return ownerReceipt(component, facts, observed.claim(), observed.links(), mirror);
             }
-            var claim = new InvExecutionRetentionClaim();
+            var claim = new ExecutionRetentionWire.RetentionClaim();
             fillClaim(claim, component, original, actor, facts, mirror);
             Map<Long, String> rows = new LinkedHashMap<>();
             for (var line : facts.lines()) {
@@ -276,7 +274,7 @@ public final class RemoteInventoryExecutionStockRetentionPort implements Invento
                         json.convertValue(facts.path("outbounds"), OUTBOUNDS), facts.path("disposition").asString())
                         : null,
                 text(node.path("factsDigest")),
-                claim.isObject() ? json.convertValue(claim, InvExecutionRetentionClaim.class) : null,
+                claim.isObject() ? json.convertValue(claim, ExecutionRetentionWire.RetentionClaim.class) : null,
                 links.isArray() ? json.convertValue(links, LINKS) : null);
     }
 
@@ -308,8 +306,8 @@ public final class RemoteInventoryExecutionStockRetentionPort implements Invento
         return facts;
     }
 
-    private ComponentReceipt ownerReceipt(ComponentDescriptor component, Facts facts, InvExecutionRetentionClaim claim,
-            List<InvExecutionRetention> retained, MirrorOriginalProof mirror) {
+    private ComponentReceipt ownerReceipt(ComponentDescriptor component, Facts facts, ExecutionRetentionWire.RetentionClaim claim,
+            List<ExecutionRetentionWire.RetentionLink> retained, MirrorOriginalProof mirror) {
         check(claim != null && retained != null && retained.size() == facts.lines().size(),
                 "PERMANENT_COMPONENT_COVERAGE");
         String ownerSet = InventoryExecutionStockRetentionContract.ownerSetHash(facts.heads(), facts.lines(),
@@ -337,7 +335,7 @@ public final class RemoteInventoryExecutionStockRetentionPort implements Invento
                     && json.writeValueAsString(List.of(component, facts.heads(), facts.lines(), facts.outbounds()))
                             .equals(claim.getIssueObservationJson()), "ISSUED_OBSERVATION_CONFLICT");
         }
-        var byId = new HashMap<Long, InvExecutionRetention>();
+        var byId = new HashMap<Long, ExecutionRetentionWire.RetentionLink>();
         retained.forEach(link -> check(byId.put(link.getOriginalLineId(), link) == null, "DUPLICATE_LINK"));
         for (var line : facts.lines()) {
             var link = byId.get(line.originalLineId());
@@ -397,7 +395,7 @@ public final class RemoteInventoryExecutionStockRetentionPort implements Invento
                 && facts.suspension() == null && facts.continuity().state() == ContinuityState.READY_UNCHANGED;
     }
 
-    private void fillClaim(InvExecutionRetentionClaim claim, ComponentDescriptor component,
+    private void fillClaim(ExecutionRetentionWire.RetentionClaim claim, ComponentDescriptor component,
             ExecutionOriginalEvidence original, Provenance actor, Facts facts, MirrorOriginalProof mirror) {
         var lookup = component.original();
         var ref = lookup.reference();
@@ -444,7 +442,7 @@ public final class RemoteInventoryExecutionStockRetentionPort implements Invento
         claim.setUpdatedBy(actor.actorNo());
     }
 
-    private boolean commonMatches(InvExecutionRetentionClaim claim, ComponentDescriptor component,
+    private boolean commonMatches(ExecutionRetentionWire.RetentionClaim claim, ComponentDescriptor component,
             MirrorOriginalProof mirror) {
         var lookup = component.original();
         var ref = lookup.reference();
@@ -483,7 +481,7 @@ public final class RemoteInventoryExecutionStockRetentionPort implements Invento
                 && claim.getNoEffectSealRevision() == null;
     }
 
-    private static boolean commonMatches(InvExecutionRetention link, InvExecutionRetentionClaim claim) {
+    private static boolean commonMatches(ExecutionRetentionWire.RetentionLink link, ExecutionRetentionWire.RetentionClaim claim) {
         return Objects.equals(link.getRetentionNo(), claim.getRetentionNo())
                 && Objects.equals(link.getComponentNo(), claim.getComponentNo())
                 && Objects.equals(link.getComponentDescriptorHash(), claim.getComponentDescriptorHash())

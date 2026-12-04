@@ -14,7 +14,7 @@ import type {
   PlanUpgradeSignal,
   OnboardingRow,
   PayServiceOnboardingRow,
-  AdmissionPolicy, AuthCode, AuthCodeSetResult, LegalForm, DepositTxn, DepositTxnType, Merchant, MerchantApply, MerchantDeposit, MerchantStaffRow, PayQuota, MerchantStatus, Page, StoreMode, Violation, ViolationAction, ViolationType, StoreFulfillmentRow, MerchantChainRow, MerchantNudgeReason, MerchantNudgeResult } from "@/lib/types";
+  AdmissionPolicy, AuthCode, AuthCodeSetResult, LegalForm, DepositTxn, DepositTxnType, Merchant, MerchantApply, MerchantDeposit, MerchantStaffRow, PayQuota, MerchantStatus, Page, StoreMode, Violation, ViolationAction, ViolationType, StoreFulfillmentRow, MerchantNudgeReason, MerchantNudgeResult } from "@/lib/types";
 import type { ApplyQ, MerchantQ, OnboardingQ } from "../query";
 
 /** 申请支付服务表单：法定名称、统一编号必填 */
@@ -54,12 +54,6 @@ export type PayServiceOnboardingQ = { keyword?: string; page?: number; size?: nu
 export interface MerchantApi extends Pick<CashRefundApi,"entityCashReceipts"|"entityCashRefunds"|"requestEntityCashRefund"|"payoutEntityCashRefund"|"recoverEntityCashRefund">, EntityPlanPurchaseApi {
   onBehalfStoreIndustries(): Promise<import("@/lib/types").StoreIndustryChoice[]>;
   // ── 门店经营模式与弱主体准入 ─────────────────────────────────
-
-  /**
-   * 商家链条画像（M1）：一家一行，建品 → 提审 → 上架 → 建账 → 首次进货 → 持续记账。
-   * `stuckOnly` 只要卡住的那些行 —— 运营的常用视图是「谁需要我」。
-   */
-  merchantChain(q?: { limit?: number; stuckOnly?: boolean }): Promise<MerchantChainRow[]>;
 
   /**
    * 主动触达商家（M2）。**一天一次** —— 同一商家同一事由当天第二次

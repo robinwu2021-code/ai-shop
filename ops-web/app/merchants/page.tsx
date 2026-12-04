@@ -24,8 +24,6 @@ import { BanTab, CreditTab } from "./credit-tab";
 import { AdmissionTab } from "./admission-tab";
 // 门店档案（P-11.2.1）：主体的下一层实体，与「准入与保证金」里那份窄投影不是一回事
 import { StoresTab } from "./stores-tab";
-import { ChainTab } from "./chain-tab";
-import { MerchantChainLine } from "./chain-line";
 import { PlansTab, PlanDefsTab } from "./plans-tab";
 import { ModeRiskTab } from "./mode-risk-tab";
 import { useLegacyPayTabRedirect } from "@/app/payment-center/module";
@@ -56,7 +54,7 @@ const TIER_OPTIONS = (c: Copy) => [
   { value: "COMPANY", label: c.tierCompany },
 ];
 
-const TAB_KEYS = ["audit", "list", "stores", "categories", "qualifications", "verify", "credit", "admission", "onboarding", "mode-risk", "ban", "plans", "plan-defs", "chain"] as const;
+const TAB_KEYS = ["audit", "list", "stores", "categories", "qualifications", "verify", "credit", "admission", "onboarding", "mode-risk", "ban", "plans", "plan-defs"] as const;
 
 /** 入驻审核视图只看**还没走完审核**的那几档 —— 已通过/已封禁的属于档案，不该混在待办里。 */
 const AUDIT_STATUSES = ["SUBMITTED", "REVIEWING"];
@@ -258,8 +256,6 @@ function MerchantsInner() {
 
       {tab === "stores" && <StoresTab c={c} />}
 
-      {tab === "chain" && <ChainTab c={c} />}
-
       {tab === "plans" && <PlansTab c={c} />}
 
       {tab === "plan-defs" && <PlanDefsTab c={c} />}
@@ -371,13 +367,6 @@ function MerchantsInner() {
             <Field label={c.fieldRemark}>
               {current.auditRemark || "-"}
             </Field>
-            {/*
-              链条一行（M5，商家全景的另一半）。这个抽屉原先覆盖了主体、履约、人员、门店，
-              **唯独缺商品与进销存那一段** —— 而缺口清单里「一家商家的全景」说的
-              正是那件事：今天要在四个档案 + 商品池 + 库存流水之间跳，各自主键还不一样。
-              M1 已经把那六个数算好了，这里只是把这一家那一行取出来。
-            */}
-            <MerchantChainLine merchantNo={current.merchantNo} c={c} />
 
             {/*
               门店入口（P-11.2.1a）。需求要两个入口：这里 + 独立检索页，

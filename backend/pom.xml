@@ -141,17 +141,7 @@
             </dependency>
             <dependency>
                 <groupId>ai.neargo.inventory</groupId>
-                <artifactId>inventory-domain</artifactId>
-                <version>${inventory.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ai.neargo.inventory</groupId>
                 <artifactId>inventory-client</artifactId>
-                <version>${inventory.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ai.neargo.inventory</groupId>
-                <artifactId>inventory-svc</artifactId>
                 <version>${inventory.version}</version>
             </dependency>
             <dependency><groupId>ai.neargo.commerce</groupId><artifactId>commerce-api</artifactId><version>${commerce.version}</version></dependency>

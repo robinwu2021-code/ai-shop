@@ -65,7 +65,7 @@ public interface StockCountService {
      * 这一条正是 {@code countUsesSnapshotBookQty} 守的那件事，
      * 界面上也得守住，否则不变式只在服务层成立。
      */
-    ai.neargo.inventory.domain.dto.InventoryVOs.CountVO detail(String ownerId, String countNo);
+    ai.neargo.inventory.api.console.InventoryVOs.CountVO detail(String ownerId, String countNo);
 
     record Filled(String itemId, int countedQty, String reasonCode) {
     }

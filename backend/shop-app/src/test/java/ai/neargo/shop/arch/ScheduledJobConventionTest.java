@@ -170,7 +170,7 @@ class ScheduledJobConventionTest {
                 .as("这些任务有 @Scheduled 却没有 JobDeclaration：%s\n"
                         + "  生产不带 worker profile，@EnableScheduling 因此不生效 ——\n"
                         + "  没进 job_definition 的任务**一次都不会跑**，且没有任何症状。\n"
-                        + "  照 InventoryJobHandlers / InventoryReconJob 的样子补一个声明 bean。", undeclared)
+                        + "  照 StockSyncSweepJob 的样子补一个声明 bean。", undeclared)
                 .isEmpty();
     }
 

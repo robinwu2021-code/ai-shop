@@ -2,7 +2,7 @@ package ai.neargo.shop.invbridge.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.inventory.MaterialCatalogInternalApi;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
@@ -16,7 +16,7 @@ import java.util.Map;
  * 服务回来的定义再核一遍摘要 —— 远程定义不能悄悄换身份。
  */
 @Service
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public class ServiceMaterialCatalogPort implements MaterialCatalogQueryPort {
 
     private final ServiceExactCalls calls;
