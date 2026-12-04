@@ -9,6 +9,7 @@
 - **接口腳本**（日後正式流程用）：`run-oscar-sync.sh` 支持 `OPS_TOKEN_FILE=<81 運營網頁令牌檔>` 或自動化私鑰；`PY=` 指帶 `cryptography` 的 python。81 上沒有部署運營端網頁。
 - **運營身份**：本機曾生成 `~/work/env/ume/automation-ume-ed25519.pem`，公鑰**未**配到 81，現無作用。81 已有運營端公鑰（私鑰不在本機），支持逗號追加多把。
 - **連 81**：預設 known_hosts 校驗會失敗；要用專用 known_hosts 並加 `-o HostKeyAlgorithms=ecdsa-sha2-nistp256`，經 ume-jump 代理（商品訂單域會話有 `r81.sh`）。
+- **81 已清空重建（2026-12-04 晚，商品訂單域告知）**：現只剩 `ai-shop-v2-beauty`（85c8d164f 零售包），mall-v21 預覽與 inventory-shop 已刪，備份 `/data0/backup/shop-cleanup-20261204T191329Z`。本文中 81 的版本、env（如 §1.5「順帶發現」的重複開關）、運營公鑰都按重建前記錄，端到端前先只讀重核。
 - **任何環境都還沒寫入。**
 
 全庫遷移方案見 nearpay 倉庫 `docs/database/v2/商户数据同步方案-2026-12-04.md`（de10048b），本篇只講 oscar 這一戶。
