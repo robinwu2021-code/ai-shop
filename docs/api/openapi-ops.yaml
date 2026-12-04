@@ -13237,23 +13237,24 @@ components:
         - "marketEnabled"
       additionalProperties: false
       description: "Region-specific contact recording. SMS can open only after the deployment declares a ready channel."
-    SaveMarketPhonePolicy:
+    SmsRoute:
       type: "object"
       properties:
-        recordOnly:
-          type: "boolean"
-          description: "是否只记录号码，不验证短信"
-        smsVerificationEnabled:
-          type: "boolean"
-          description: "是否开放短信验证码验证；开启前须具备可用短信通道"
-        reason:
+        prefix:
           type: "string"
-          description: "本次策略变更的审计原因"
+          description: "区号，如 +886"
+        channel:
+          type: "string"
+          description: "渠道：mitake / ali / stub"
+        ready:
+          type: "boolean"
+          description: "该渠道在本部署是否可用（凭证已配或模拟模式）"
       required:
-        - "recordOnly"
-        - "smsVerificationEnabled"
-        - "reason"
+        - "prefix"
+        - "channel"
+        - "ready"
       additionalProperties: false
+      description: "短信路由一条：收件号码区号 → 渠道（只读；部署配置 SHOP_SMS_ROUTES）"
     ApiResource:
       type: "object"
       properties:
@@ -37832,10 +37833,10 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/market-phone-policies":
+  "/ops/sms/routes":
     get:
-      operationId: "marketPhonePolicies"
-      summary: "marketPhonePolicies"
+      operationId: "smsRoutes"
+      summary: "smsRoutes"
       tags:
         - "system"
       responses:
@@ -37854,50 +37855,12 @@ paths:
                   data:
                     type: "array"
                     items:
-                      "$ref": "#/components/schemas/MarketPhonePolicy"
+                      "$ref": "#/components/schemas/SmsRoute"
                 required:
                   - "code"
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/market-phone-policies/{market}":
-    post:
-      operationId: "saveMarketPhonePolicy"
-      summary: "saveMarketPhonePolicy"
-      tags:
-        - "system"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/MarketPhonePolicy"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      parameters:
-        - name: "market"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              type: "object"
-        description: "请求体字段见对应契约方法的入参。"
   "/ops/app-versions":
     get:
       operationId: "listAppVersions"

@@ -7685,7 +7685,7 @@ _无字段_
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `id` | `number` | 是 | 授权记录 id（撤销时用） |
+| `id` | `number,null` | 是 | 授权记录 id：near-pay v2 不再给，恒为 null；撤销与去重都按 appNo |
 | `appNo` | `string` | 是 | 第三方接入方 AppId |
 | `appName` | `string,null` | 是 | 第三方名称 |
 | `actions` | [`PayGrantAction`](#paygrantaction)\[\] | 是 | 授权的动作 |
@@ -7693,7 +7693,7 @@ _无字段_
 | `grantedAt` | `number,null` | 是 | 授权时间（UTC 毫秒） |
 
 
-#### DELETE `/biz/payment/app-grant/{id}`
+#### DELETE `/biz/payment/app-grant/{appNo}`
 
 撤销第三方授权　🔒
 
@@ -16639,7 +16639,7 @@ Processing state of the order points refund projection.
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `id` | `number` | 是 | 授权记录 id（撤销时用） |
+| `id` | `number,null` | 是 | 授权记录 id：near-pay v2 不再给，恒为 null；撤销与去重都按 appNo |
 | `appNo` | `string` | 是 | 第三方接入方 AppId |
 | `appName` | `string,null` | 是 | 第三方名称 |
 | `actions` | [`PayGrantAction`](#paygrantaction)\[\] | 是 | 授权的动作 |

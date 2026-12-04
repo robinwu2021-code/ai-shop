@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**56 个权限码 × 6 个角色 × 559 个受控功能点**
+统计：**56 个权限码 × 6 个角色 × 529 个受控功能点**
 （另有 0 个登录即可、63 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -24,11 +24,11 @@
 | `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 90 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 52 | ✅ | ✅ | ✅ | ✅ | — | — |
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
-| `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 40 | ✅ | — | — | — | — | — |
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | ✅ | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 26 | ✅ | ✅ | — | — | — | — |
-| `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 19 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
+| `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 18 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
+| `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 18 | ✅ | — | — | — | — | — |
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | ✅ | ✅ | — | — | — |
 | `biz:print:read` | `PRINT_READ` | 更正与作废 App 外收款记录（原因必填、留痕） | 16 | ✅ | ✅ | ✅ | — | — | — |
 | `biz:print:config` | `PRINT_CONFIG` | 更正与作废 App 外收款记录（原因必填、留痕） | 15 | ✅ | ✅ | — | — | — | — |
@@ -302,56 +302,6 @@
 | —（b-app 未接） | — | `/biz/chain/store-dispatch` | — | — |
 | —（b-app 未接） | — | `/biz/chain/store-dispatches/apply` | — | — |
 
-### `biz:finance`　结算账单、费率卡、收款进件、积分开关
-
-**可用角色**：老板
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 保证金账户 | GET | `/biz/deposit` | `mDeposit` | deposit |
-| 保证金流水 | GET | `/biz/deposit/txns` | `mDepositTxns` | deposit |
-| 我的欠款与流水 | GET | `/biz/merchant/debt` | `mMyDebt` | income |
-| 本店能开的收款通道（含没开的） | GET | `/biz/merchant/pay-channel` | `mPayChannels` | payment |
-| 支付服务资料审核状态（属主） | GET | `/biz/merchant/pay-service` | `mPayServiceStatus` | payment |
-| 收款进件状态 | GET | `/biz/merchant/payment` | `mPayments` | entity-detail、home、payment、stores |
-| 补交资料并提交进件 | POST | `/biz/merchant/payment` | `mSubmitPayment` | payment |
-| 回查进件结果 | POST | `/biz/merchant/payment/:payChannel/refresh` | `mRefreshPayment` | payment |
-| 为门店单独开通收款 | POST | `/biz/merchant/payment/store/:storeNo` | `mOpenStorePayment` | payment |
-| 我的收款账户 | GET | `/biz/payout-account` | `mPayoutAccounts` | home、payout-account |
-| 提交收款账户 | POST | `/biz/payout-account` | `mSubmitPayoutAccount` | payout-account |
-| 当前门店积分账本 | GET | `/biz/points/store-account` | `mStorePointAccount` | points |
-| 当前门店有效积分签约 | GET | `/biz/points/store-agreement` | `mStorePointAgreement` | points |
-| 主体属主签署当前门店积分协议 | POST | `/biz/points/store-agreement/sign` | `mSignStorePointAgreement` | — |
-| 主体属主终止当前门店积分协议 | POST | `/biz/points/store-agreement/terminate` | `mTerminateStorePointAgreement` | — |
-| 当前门店积分流水 | GET | `/biz/points/store-entries` | `mStorePointEntries` | points-records |
-| 当前门店指定积分账单 | GET | `/biz/points/store-statement` | `mStorePointStatement` | — |
-| 确认当前门店指定修订积分账单 | POST | `/biz/points/store-statement-confirm` | `mConfirmStorePointStatement` | — |
-| 对当前门店积分账单提出异议 | POST | `/biz/points/store-statement-dispute` | `mDisputeStorePointStatement` | — |
-| 当前门店指定修订积分账单明细 | GET | `/biz/points/store-statement-lines` | `mStorePointStatementLines` | — |
-| 当前门店积分账单 | GET | `/biz/points/store-statements` | `mStorePointStatements` | — |
-| 当前积分签约条款 | GET | `/biz/points/store-terms` | `mStorePointTerms` | — |
-| 当前门店可见的积分类型 | GET | `/biz/points/store-types` | `mStorePointTypes` | points、points-records |
-| 我的账期批次 | GET | `/biz/settle/batch` | `mSettleBatches` | income |
-| 结算单列表 | GET | `/biz/settle/bills` | `mSettleList` | settle |
-| 每日流水 | GET | `/biz/settle/daily-flow` | `mDailyFlow` | income |
-| 收入按状态汇总 | GET | `/biz/settle/income` | `mIncomeSummary` | income |
-| 待开票摘要 | GET | `/biz/settle/invoice-pending` | `mPendingInvoice` | invoice |
-| 平台开票信息 | GET | `/biz/settle/invoice-title` | `mInvoiceTitle` | invoice |
-| 我提交的票 | GET | `/biz/settle/invoices` | `mMyInvoices` | invoice |
-| 提交进项票 | POST | `/biz/settle/invoices` | `mSubmitInvoice` | invoice |
-| 费率卡 | GET | `/biz/settle/rate-card` | `mRateCard` | settle |
-| 对账单 | GET | `/biz/settle/statement` | `mStatement` | statement |
-| —（b-app 未接） | — | `/biz/settle/bills/{}` | — | — |
-| —（b-app 未接） | — | `/biz/merchant/pay-service/apply` | — | — |
-| —（b-app 未接） | — | `/biz/merchant/onboarding` | — | — |
-| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims` | — | — |
-| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/by-request/{}` | — | — |
-| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}` | — | — |
-| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}/files` | — | — |
-| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}/files/{}` | — | — |
-| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}/commands/{}` | — | — |
-| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}/submit` | — | — |
-
 ### `biz:campaign`　营销活动、开团、报价
 
 **可用角色**：老板、店长
@@ -489,7 +439,6 @@
 | 订单详情 | GET | `/biz/order/:orderNo` | `mOrderDetail` | order |
 | 订单库存追溯 | GET | `/biz/order/:orderNo/inventory-trace` | `mOrderInventoryTrace` | order |
 | 物流更新记录 | GET | `/biz/order/:orderNo/logistics-updates` | `mOrderUpdates` | order |
-| 订单赠送积分进度 | GET | `/biz/order/:orderNo/points-earning` | `mOrderPointsEarning` | order |
 | 物流轨迹 | GET | `/biz/order/:orderNo/trace` | `mOrderTrace` | order |
 | 按优先级分页的订单待办 | GET | `/biz/order/worklist` | `mOrderWorklist` | orders |
 | —（b-app 未接） | — | `/biz/store-orders/{}` | — | — |
@@ -504,6 +453,33 @@
 | —（b-app 未接） | — | `/biz/auth/pos-pin/recovery` | — | — |
 | —（b-app 未接） | — | `/biz/service-orders/{}/manual-admission` | — | — |
 | —（b-app 未接） | — | `/biz/service-orders/{}/manual-source` | — | — |
+
+### `biz:finance`　结算账单、费率卡、收款进件、积分开关
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| 保证金账户 | GET | `/biz/deposit` | `mDeposit` | deposit |
+| 保证金流水 | GET | `/biz/deposit/txns` | `mDepositTxns` | deposit |
+| 我的欠款与流水 | GET | `/biz/merchant/debt` | `mMyDebt` | income |
+| 本店能开的收款通道（含没开的） | GET | `/biz/merchant/pay-channel` | `mPayChannels` | payment |
+| 支付服务资料审核状态（属主） | GET | `/biz/merchant/pay-service` | `mPayServiceStatus` | payment |
+| 收款进件状态 | GET | `/biz/merchant/payment` | `mPayments` | entity-detail、home、payment、stores |
+| 补交资料并提交进件 | POST | `/biz/merchant/payment` | `mSubmitPayment` | payment |
+| 回查进件结果 | POST | `/biz/merchant/payment/:payChannel/refresh` | `mRefreshPayment` | payment |
+| 为门店单独开通收款 | POST | `/biz/merchant/payment/store/:storeNo` | `mOpenStorePayment` | payment |
+| 我的收款账户 | GET | `/biz/payout-account` | `mPayoutAccounts` | home、payout-account |
+| 提交收款账户 | POST | `/biz/payout-account` | `mSubmitPayoutAccount` | payout-account |
+| —（b-app 未接） | — | `/biz/merchant/pay-service/apply` | — | — |
+| —（b-app 未接） | — | `/biz/merchant/onboarding` | — | — |
+| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims` | — | — |
+| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/by-request/{}` | — | — |
+| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}` | — | — |
+| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}/files` | — | — |
+| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}/files/{}` | — | — |
+| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}/commands/{}` | — | — |
+| —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}/submit` | — | — |
 
 ### `biz:verify`　核销、批量核销、按码搜索
 
@@ -965,7 +941,6 @@
 | `groups` | `biz:campaign` | `biz:campaign` | 老板、店长 | — |
 | `home` | **无** | `biz:customer`、`biz:finance`、`biz:store`、`biz:stock` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 biz:finance）　店员（缺 biz:customer、biz:finance、biz:store）　理货员（缺 biz:customer、biz:finance、biz:store）　配送员（缺 biz:customer、biz:finance、biz:store、biz:stock）　客服（缺 biz:customer、biz:finance、biz:store、biz:stock） |
 | `income` | `biz:finance` | `biz:finance` | 老板 | — |
-| `invoice` | `biz:finance` | `biz:finance` | 老板 | — |
 | `invoice-setup` | `biz:invoice:setup` | `biz:invoice:setup` | 老板、店长 | — |
 | `locations` | `biz:store:admin` | `biz:stock`、`biz:store:admin` | 老板 | — |
 | `marketing` | `biz:campaign` | `biz:campaign` | 老板、店长 | — |
@@ -981,7 +956,7 @@
 | `messages` | **无** | `biz:aftersale` | 老板、店长、店员、理货员、配送员、客服 | 店员（缺 biz:aftersale）　理货员（缺 biz:aftersale）　配送员（缺 biz:aftersale） |
 | `my-specs` | `biz:goods` | `biz:goods` | 老板、店长 | — |
 | `offline-sale` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
-| `order` | `biz:order:view` | `biz:order:view`、`biz:ship`、`biz:receive`、`biz:aftersale`、`biz:store` | 老板、店长、店员、配送员、客服 | 店员（缺 biz:aftersale、biz:store）　配送员（缺 biz:receive、biz:aftersale、biz:store）　客服（缺 biz:ship、biz:receive、biz:store） |
+| `order` | `biz:order:view` | `biz:ship`、`biz:order:view`、`biz:receive`、`biz:aftersale`、`biz:store` | 老板、店长、店员、配送员、客服 | 店员（缺 biz:aftersale、biz:store）　配送员（缺 biz:receive、biz:aftersale、biz:store）　客服（缺 biz:ship、biz:receive、biz:store） |
 | `orders` | `biz:order:view` | `biz:order:view`、`biz:aftersale` | 老板、店长、店员、配送员、客服 | 店员（缺 biz:aftersale）　配送员（缺 biz:aftersale） |
 | `payment` | `biz:finance` | `biz:finance` | 老板 | — |
 | `payout-account` | `biz:finance` | `biz:finance` | 老板 | — |
@@ -991,8 +966,6 @@
 | `plan` | `biz:store:admin` | `biz:store:admin` | 老板 | — |
 | `platform-activities` | `biz:campaign` | `biz:campaign` | 老板、店长 | — |
 | `platform-activity-apply` | `biz:campaign` | `biz:campaign`、`biz:stock` | 老板、店长 | — |
-| `points` | `biz:finance` | `biz:finance` | 老板 | — |
-| `points-records` | `biz:finance` | `biz:finance` | 老板 | — |
 | `purchase-edit` | `biz:stock` | `biz:stock`、`biz:campaign` | 老板、店长、店员、理货员 | 店员（缺 biz:campaign）　理货员（缺 biz:campaign） |
 | `qualifications` | `biz:store` | `biz:store` | 老板、店长 | — |
 | `quotes` | `biz:campaign` | `biz:campaign` | 老板、店长 | — |
@@ -1005,12 +978,10 @@
 | `sales-invoice-print-sim` | `biz:print:simulate` | `biz:invoice:read` | 老板、店长、店员 | — |
 | `sales-invoices` | `biz:invoice:read` | `biz:invoice:read` | 老板、店长、店员 | — |
 | `schedule` | `biz:store` | `biz:store` | 老板、店长 | — |
-| `settle` | `biz:finance` | `biz:finance` | 老板 | — |
 | `ship-settings` | `biz:store` | `biz:store` | 老板、店长 | — |
 | `sku-identity` | `biz:goods` | `biz:goods` | 老板、店长 | — |
 | `staff` | `biz:store:admin` | `biz:store:admin` | 老板 | — |
 | `staff-detail` | `biz:store:admin` | `biz:store:admin` | 老板 | — |
-| `statement` | `biz:finance` | `biz:finance` | 老板 | — |
 | `stats` | `biz:customer` | `biz:customer` | 老板、店长 | — |
 | `stock` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
 | `stock-align` | `biz:stock` | `biz:stock`、`biz:store:admin` | 老板、店长、店员、理货员 | 店长（缺 biz:store:admin）　店员（缺 biz:store:admin）　理货员（缺 biz:store:admin） |
@@ -1100,13 +1071,6 @@
 | `/biz/merchant/onboarding` | `biz:finance` | 老板 |
 | `/biz/merchant/pay-service/apply` | `biz:finance` | 老板 |
 | `/biz/order/{}/full` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
-| `/biz/pay/app-grant` | `undefined` | 老板 |
-| `/biz/pay/app-grant/{}` | `undefined` | 老板 |
-| `/biz/pay/collection` | `undefined` | 老板 |
-| `/biz/pay/qr-code` | `undefined` | 老板 |
-| `/biz/pay/qr-code/{}/disabled` | `undefined` | 老板 |
-| `/biz/pay/refund` | `undefined` | 老板 |
-| `/biz/pay/statement` | `undefined` | 老板 |
 | `/biz/pay/v2/channel-account-claims` | `biz:finance` | 老板 |
 | `/biz/pay/v2/channel-account-claims/by-request/{}` | `biz:finance` | 老板 |
 | `/biz/pay/v2/channel-account-claims/{}` | `biz:finance` | 老板 |
@@ -1228,7 +1192,6 @@
 | `/biz/service-orders/{}/manual-admission` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/service-orders/{}/manual-receipts` | `pay:cash:receive` | 老板 |
 | `/biz/service-orders/{}/manual-source` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
-| `/biz/settle/bills/{}` | `biz:finance` | 老板 |
 | `/biz/staff/login` | `biz:store:admin` | 老板 |
 | `/biz/staff/{}/status` | `biz:store:admin` | 老板 |
 | `/biz/staff/{}/store` | `biz:store:admin` | 老板 |
@@ -1345,14 +1308,6 @@
 | 保存本店付款方式设置 | `/biz/payment/store-method-preference` | `mPaySaveStoreMethodPreferences` | `undefined` |
 | 自建自提点（待运营核实） | `/biz/pickup-points` | `mSelfBuildPickup` | `biz:store` |
 | 门店可引用的取货点候选 | `/biz/pickup-points/candidates` | `mPickupCandidates` | `biz:store` |
-| 主体属主签署当前门店积分协议 | `/biz/points/store-agreement/sign` | `mSignStorePointAgreement` | `biz:finance` |
-| 主体属主终止当前门店积分协议 | `/biz/points/store-agreement/terminate` | `mTerminateStorePointAgreement` | `biz:finance` |
-| 当前门店指定积分账单 | `/biz/points/store-statement` | `mStorePointStatement` | `biz:finance` |
-| 确认当前门店指定修订积分账单 | `/biz/points/store-statement-confirm` | `mConfirmStorePointStatement` | `biz:finance` |
-| 对当前门店积分账单提出异议 | `/biz/points/store-statement-dispute` | `mDisputeStorePointStatement` | `biz:finance` |
-| 当前门店指定修订积分账单明细 | `/biz/points/store-statement-lines` | `mStorePointStatementLines` | `biz:finance` |
-| 当前门店积分账单 | `/biz/points/store-statements` | `mStorePointStatements` | `biz:finance` |
-| 当前积分签约条款 | `/biz/points/store-terms` | `mStorePointTerms` | `biz:finance` |
 | 近几日报表 | `/biz/report/daily` | `mDailyReport` | `biz:customer` |
 | 商品销售榜 | `/biz/report/goods` | `mGoodsRank` | `biz:customer` |
 | 按月营收 | `/biz/report/monthly` | `mMonthlyReport` | `biz:customer` |
