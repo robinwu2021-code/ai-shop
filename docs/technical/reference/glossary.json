@@ -47219,6 +47219,16 @@
         "module": "shop-base"
       },
       {
+        "name": "ChannelAccountStatus",
+        "values": [
+          "PENDING",
+          "ACTIVE",
+          "DISABLED"
+        ],
+        "zh": "开票通道账户（ivc_channel_account.status）的状态。",
+        "module": "invoice"
+      },
+      {
         "name": "ChannelStatus",
         "values": [
           "UNKNOWN",

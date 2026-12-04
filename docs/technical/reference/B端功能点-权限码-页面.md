@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**56 个权限码 × 6 个角色 × 529 个受控功能点**
+统计：**56 个权限码 × 6 个角色 × 527 个受控功能点**
 （另有 0 个登录即可、63 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -32,9 +32,9 @@
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | ✅ | ✅ | — | — | — |
 | `biz:print:read` | `PRINT_READ` | 更正与作废 App 外收款记录（原因必填、留痕） | 16 | ✅ | ✅ | ✅ | — | — | — |
 | `biz:print:config` | `PRINT_CONFIG` | 更正与作废 App 外收款记录（原因必填、留痕） | 15 | ✅ | ✅ | — | — | — | — |
-| `biz:invoice:setup` | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 14 | ✅ | ✅ | — | — | — | — |
 | `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 13 | ✅ | ✅ | ✅ | — | — | — |
 | `biz:aftersale` | `AFTERSALE` | 售后同意/驳回/收货 | 12 | ✅ | ✅ | — | — | — | ✅ |
+| `biz:invoice:setup` | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 12 | ✅ | ✅ | — | — | — | — |
 | `biz:ship` | `SHIP` | 发货、标记自送送达 | 10 | ✅ | ✅ | ✅ | — | ✅ | — |
 | `biz:print:resolve` | `PRINT_RESOLVE` | 更正与作废 App 外收款记录（原因必填、留痕） | 9 | ✅ | ✅ | — | — | — | — |
 | `biz:invoice:issue` | `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 7 | ✅ | ✅ | ✅ | — | — | — |
@@ -550,30 +550,6 @@
 | —（b-app 未接） | — | `/biz/print/templates` | — | — |
 | —（b-app 未接） | — | `/biz/print/templates/{}/versions` | — | — |
 
-### `biz:invoice:setup`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
-
-**可用角色**：老板、店长
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 发票设置：税制配置 | GET | `/biz/invoice-setup/profile` | `mSiProfile` | invoice-setup |
-| 发票设置：开通 / 修改税制 | PUT | `/biz/invoice-setup/profile` | `mSiSaveProfile` | invoice-setup |
-| 发票设置：向加值中心取号段 | POST | `/biz/invoice-setup/provider-ranges` | `mSiFetchProviderRange` | invoice-setup |
-| 发票设置：服务商配号方式与已下载字轨 | GET | `/biz/invoice-setup/provider-tracks` | `mSiProviderTracks` | invoice-setup |
-| 发票设置：上传下期字轨 | POST | `/biz/invoice-setup/provider-tracks` | `mSiUploadProviderTracks` | invoice-setup |
-| 发票设置：核验加值中心账号 | POST | `/biz/invoice-setup/provider-verification` | `mSiVerifyProvider` | invoice-setup |
-| 发票设置：本市场可选的开票供应商 | GET | `/biz/invoice-setup/providers` | `mSiProviders` | invoice-setup |
-| 发票设置：字轨号段 | GET | `/biz/invoice-setup/ranges` | `mSiRanges` | invoice-setup |
-| 发票设置：登记字轨号段 | POST | `/biz/invoice-setup/ranges` | `mSiAddRange` | invoice-setup |
-| —（b-app 未接） | — | `/biz/invoice-channel-applications` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-channel-applications/{}` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-channel-applications/{}/revisions` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-channel-accounts` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-channel-routes` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-applications/{}/rejections` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-applications/{}/cancellations` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-setup/store-items/{}` | — | — |
-
 ### `biz:invoice:read`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
 
 **可用角色**：老板、店长、店员
@@ -613,6 +589,28 @@
 | —（b-app 未接） | — | `/biz/x/commerce/after-sales/{}` | — | — |
 | —（b-app 未接） | — | `/biz/x/commerce/after-sales/{}{}-decision` | — | — |
 | —（b-app 未接） | — | `/biz/stores/{}/channel-after-sale-decisions` | — | — |
+
+### `biz:invoice:setup`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
+
+**可用角色**：老板、店长
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| 发票设置：税制配置 | GET | `/biz/invoice-setup/profile` | `mSiProfile` | invoice-setup |
+| 发票设置：开通 / 修改税制 | PUT | `/biz/invoice-setup/profile` | `mSiSaveProfile` | invoice-setup |
+| 发票设置：向加值中心取号段 | POST | `/biz/invoice-setup/provider-ranges` | `mSiFetchProviderRange` | invoice-setup |
+| 发票设置：服务商配号方式与已下载字轨 | GET | `/biz/invoice-setup/provider-tracks` | `mSiProviderTracks` | invoice-setup |
+| 发票设置：上传下期字轨 | POST | `/biz/invoice-setup/provider-tracks` | `mSiUploadProviderTracks` | invoice-setup |
+| 发票设置：核验加值中心账号 | POST | `/biz/invoice-setup/provider-verification` | `mSiVerifyProvider` | invoice-setup |
+| 发票设置：本市场可选的开票供应商 | GET | `/biz/invoice-setup/providers` | `mSiProviders` | invoice-setup |
+| 发票设置：字轨号段 | GET | `/biz/invoice-setup/ranges` | `mSiRanges` | invoice-setup |
+| 发票设置：登记字轨号段 | POST | `/biz/invoice-setup/ranges` | `mSiAddRange` | invoice-setup |
+| —（b-app 未接） | — | `/biz/invoice-channel-accounts` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-accounts/{}/credentials` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-routes` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications/{}/rejections` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications/{}/cancellations` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-setup/store-items/{}` | — | — |
 
 ### `biz:ship`　发货、标记自送送达
 
@@ -1056,9 +1054,7 @@
 | `/biz/invoice-applications/{}/rejections` | `biz:invoice:setup` | 老板、店长 |
 | `/biz/invoice-applications/{}/revisions` | `biz:invoice:read` | 老板、店长、店员 |
 | `/biz/invoice-channel-accounts` | `biz:invoice:setup` | 老板、店长 |
-| `/biz/invoice-channel-applications` | `biz:invoice:setup` | 老板、店长 |
-| `/biz/invoice-channel-applications/{}` | `biz:invoice:setup` | 老板、店长 |
-| `/biz/invoice-channel-applications/{}/revisions` | `biz:invoice:setup` | 老板、店长 |
+| `/biz/invoice-channel-accounts/{}/credentials` | `biz:invoice:setup` | 老板、店长 |
 | `/biz/invoice-channel-routes` | `biz:invoice:setup` | 老板、店长 |
 | `/biz/invoice-setup/store-items` | `biz:invoice:read` | 老板、店长、店员 |
 | `/biz/invoice-setup/store-items/{}` | `biz:invoice:setup` | 老板、店长 |

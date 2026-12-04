@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 56 个权限点 × 580 个受控端点**。
+统计：**6 个角色 × 56 个权限点 × 578 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -28,9 +28,9 @@
 | `PRINT_READ` | 更正与作废 App 外收款记录（原因必填、留痕） | 16 | ✅ | ✅ | ✅ | — | — | — |
 | `PRINT_CONFIG` | 更正与作废 App 外收款记录（原因必填、留痕） | 15 | ✅ | ✅ | — | — | — | — |
 | `PRINT_RESOLVE` | 更正与作废 App 外收款记录（原因必填、留痕） | 14 | ✅ | ✅ | — | — | — | — |
-| `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 14 | ✅ | ✅ | — | — | — | — |
 | `AFTERSALE` | 售后同意/驳回/收货 | 13 | ✅ | ✅ | — | — | — | ✅ |
 | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 13 | ✅ | ✅ | ✅ | — | — | — |
+| `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 12 | ✅ | ✅ | — | — | — | — |
 | `SHIP` | 发货、标记自送送达 | 10 | ✅ | ✅ | ✅ | — | ✅ | — |
 | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 9 | ✅ | — | — | — | — | — |
 | `SV_ACCOUNT_READ` | 查看主体级权益目录，不授予变更能力 | 7 | ✅ | — | — | — | — | — |
@@ -516,23 +516,6 @@
 - `/biz/print/printers/{printerNo}/uncertainty-resolutions`
 - `/biz/print/requests/{requestNo}/generation-retries`
 
-### `INVOICE_SETUP`　（OWNER、MANAGER）
-
-- `/biz/invoice-applications/{applicationNo}/cancellations`
-- `/biz/invoice-applications/{applicationNo}/rejections`
-- `/biz/invoice-channel-accounts`
-- `/biz/invoice-channel-applications`
-- `/biz/invoice-channel-applications/{applicationNo}`
-- `/biz/invoice-channel-applications/{applicationNo}/revisions`
-- `/biz/invoice-channel-routes`
-- `/biz/invoice-setup/profile`
-- `/biz/invoice-setup/provider-ranges`
-- `/biz/invoice-setup/provider-tracks`
-- `/biz/invoice-setup/provider-verification`
-- `/biz/invoice-setup/providers`
-- `/biz/invoice-setup/ranges`
-- `/biz/invoice-setup/store-items/{storeItemNo}`
-
 ### `AFTERSALE`　（OWNER、MANAGER、CS）
 
 - `/biz/after-sale`
@@ -564,6 +547,21 @@
 - `/biz/invoices/{invoiceNo}/documents`
 - `/biz/invoices/{invoiceNo}/print-facts`
 - `/biz/invoices/{invoiceNo}/timeline`
+
+### `INVOICE_SETUP`　（OWNER、MANAGER）
+
+- `/biz/invoice-applications/{applicationNo}/cancellations`
+- `/biz/invoice-applications/{applicationNo}/rejections`
+- `/biz/invoice-channel-accounts`
+- `/biz/invoice-channel-accounts/{accountNo}/credentials`
+- `/biz/invoice-channel-routes`
+- `/biz/invoice-setup/profile`
+- `/biz/invoice-setup/provider-ranges`
+- `/biz/invoice-setup/provider-tracks`
+- `/biz/invoice-setup/provider-verification`
+- `/biz/invoice-setup/providers`
+- `/biz/invoice-setup/ranges`
+- `/biz/invoice-setup/store-items/{storeItemNo}`
 
 ### `SHIP`　（OWNER、MANAGER、CLERK、COURIER）
 
