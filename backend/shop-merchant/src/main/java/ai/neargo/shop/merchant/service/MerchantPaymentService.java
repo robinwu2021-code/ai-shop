@@ -22,12 +22,14 @@ import java.util.List;
 public interface MerchantPaymentService {
 
     /**
-     * 查本主体的进件状态。
+     * 主体在 near-pay 还没有支付商户时，{@code GET /biz/merchant/payment} 的回答：
+     * 按主体市场可开的通道各一条 {@code applyStatus=NONE}，端上照常长出「去开通」入口。
      *
-     * <p>返回**每个通道一条**：微信过了、支付宝还没过是正常状态，
-     * 合并成一个「进件中」会让商家以为微信也没好。
+     * <p><b>不读本地进件表</b>：渠道商户号归 near-pay 的支付商户库，shop 不再以本地表为准
+     * （TDD-B端接口新分库10500修复 D2，撤回 TDD-门店代码与商户渠道展示 C4）。
+     * 市场没有可开通道时返回空列表，不报错 —— 页面要能打开。
      */
-    List<PaymentApplymentVO> list(String merchantNo);
+    List<PaymentApplymentVO> notOpened(String merchantNo);
 
     /**
      * 本主体**能开的全部通道**，含还没开的。

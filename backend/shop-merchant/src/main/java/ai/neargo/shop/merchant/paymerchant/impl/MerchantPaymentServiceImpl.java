@@ -89,23 +89,10 @@ public class MerchantPaymentServiceImpl implements MerchantPaymentService {
     }
 
     @Override
-    public List<PaymentApplymentVO> list(String merchantNo) {
-        List<MchPaymentMerchant> rows = rows(merchantNo);
-        if (rows.isEmpty()) {
-            /*
-             * **一条都没有时给一条「还没开始」的占位。**
-             *
-             * 进件记录本该在入驻通过时建（{@code MerchantPortImpl.ensurePayment}），
-             * 但走别的路进来的主体（迁移灌的种子、历史数据）没有这一行。
-             * 而端上那一页的表单是 `v-if="current"` —— 于是：
-             * 工作台红字写着「收款进件没走完 · 去处理」，点进去<b>整页只有一句话</b>，
-             * 没有任何可填的东西。**指着一条死路的提示比没有提示更糟。**
-             *
-             * 占位不落库：真正建行在 {@link #submit} 那一刻（那里才知道他填了什么）。
-             */
-            return List.of(placeholder(merchantNo));
-        }
-        return rows.stream().map(this::toVO).toList();
+    public List<PaymentApplymentVO> notOpened(String merchantNo) {
+        return payChannelMasterPort.enabledChannels(marketOf(merchantNo)).stream()
+                .map(ch -> placeholder(merchantNo, ch))
+                .toList();
     }
 
     /**
@@ -135,10 +122,6 @@ public class MerchantPaymentServiceImpl implements MerchantPaymentService {
     }
 
     /** 「还没进件」的占位：状态 NONE，缺什么按主体算 —— 与提交时同一套判断。 */
-    private PaymentApplymentVO placeholder(String merchantNo) {
-        return placeholder(merchantNo, resolveChannel(merchantNo, null));
-    }
-
     private PaymentApplymentVO placeholder(String merchantNo, String payChannel) {
         MchPaymentMerchant virtual = new MchPaymentMerchant();
         virtual.setEntityNo(merchantNo);
