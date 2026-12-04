@@ -14,13 +14,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 到店单只有一个写入口（TDD-主干挂接端口 §2.2）：生产代码里只有 {@code VisitServiceImpl} 能用
+ * 到店单只有一个写入口（TDD-主干挂接端口 §2.2）：生产代码里只有 {@code VisitPortImpl} 能用
  * {@code ord_visit*} 的 Mapper；行业插件经 {@code spi.trade.VisitPort}，不直写，也不另写 SQL。
  */
 @DisplayName("架构 · 到店单状态只由 VisitService 写")
 class VisitSingleWriterTest {
     private static final Path ROOT = Paths.get(System.getProperty("user.dir")).getParent().getParent();
-    private static final String OWNER = "backend/shop-core/src/main/java/ai/neargo/shop/trade/visit/VisitServiceImpl.java";
+    private static final String OWNER = "backend/shop-core/src/main/java/ai/neargo/shop/trade/visit/port/VisitPortImpl.java";
     private static final Pattern ACCESS = Pattern.compile(
             "ai\\.neargo\\.shop\\.store\\.mapper\\.VisitMappers|\\bOrdVisit(Line|Attendee)?\\b|\\bord_visit(_line|_attendee)?\\b");
 

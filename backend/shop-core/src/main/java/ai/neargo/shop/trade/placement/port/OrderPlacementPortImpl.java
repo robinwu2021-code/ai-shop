@@ -1,4 +1,4 @@
-package ai.neargo.shop.trade.placement;
+package ai.neargo.shop.trade.placement.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -15,7 +15,13 @@ import ai.neargo.shop.store.entity.OrdSubOrder;
 import ai.neargo.shop.store.mapper.FulfillmentMappers;
 import ai.neargo.shop.store.mapper.OrderMappers;
 import ai.neargo.shop.store.mapper.QuoteMappers;
-import ai.neargo.shop.trade.visit.VisitServiceImpl;
+import ai.neargo.shop.trade.order.machine.order.OrderContext;
+import ai.neargo.shop.trade.order.machine.order.OrderEvent;
+import ai.neargo.shop.trade.order.machine.payment.PaymentContext;
+import ai.neargo.shop.trade.order.machine.payment.PaymentEvent;
+import ai.neargo.shop.trade.order.statemachine.Actor;
+import ai.neargo.shop.trade.state.TradeStates;
+import ai.neargo.shop.trade.visit.port.VisitPortImpl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -47,10 +53,10 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @ConditionalOnProperty(name = "shop.store.mappers.trade.enabled", havingValue = "true")
-public class OrderPlacementServiceImpl implements OrderPlacementPort {
+public class OrderPlacementPortImpl implements OrderPlacementPort {
     static final String WAIT_PAY = "WAIT_PAY";
     static final String CANCELLED = "CANCELLED";
-    private static final Set<String> UNPAID = Set.of(WAIT_PAY, "TO_PAY");
+    private static final Set<String> UNPAID = TradeStates.UNPAID;
     private static final ZoneId ZONE = ZoneId.systemDefault();
 
     private final OrderMappers.OrderMapper orders;
@@ -60,12 +66,12 @@ public class OrderPlacementServiceImpl implements OrderPlacementPort {
     private final QuoteMappers.PriceQuoteLineMapper quoteLines;
     private final FulfillmentMappers.FulfillmentUnitMapper units;
     private final FulfillmentMappers.ExecutionMapper executions;
-    private final VisitServiceImpl visits;
+    private final VisitPortImpl visits;
 
-    public OrderPlacementServiceImpl(OrderMappers.OrderMapper orders, OrderMappers.SubOrderMapper subOrders,
+    public OrderPlacementPortImpl(OrderMappers.OrderMapper orders, OrderMappers.SubOrderMapper subOrders,
             OrderMappers.ItemMapper items, QuoteMappers.PriceQuoteMapper quotes,
             QuoteMappers.PriceQuoteLineMapper quoteLines, FulfillmentMappers.FulfillmentUnitMapper units,
-            FulfillmentMappers.ExecutionMapper executions, VisitServiceImpl visits) {
+            FulfillmentMappers.ExecutionMapper executions, VisitPortImpl visits) {
         this.orders = orders;
         this.subOrders = subOrders;
         this.items = items;
@@ -119,6 +125,7 @@ public class OrderPlacementServiceImpl implements OrderPlacementPort {
         }
         if (fresh.isEmpty()) return view(sub, true);
         if (sub != null && !UNPAID.contains(sub.getStatus())) throw conflict();
+        if (sub != null && sub.getOrderNo() != null && sealed(sub.getTenantNo(), sub.getOrderNo())) throw conflict();
 
         OrdPriceQuote quote = activeQuote(id, c.quoteNo(), c.confirmationDigest());
         Map<String, OrdPriceQuoteLine> priced = quoteLinesOf(quote, fresh);
@@ -296,17 +303,26 @@ public class OrderPlacementServiceImpl implements OrderPlacementPort {
             throw conflict();
         }
         String reason = opt(reasonCode, 100);
+        String cancelled = TradeStates.order(sub.getStatus(), OrderEvent.CANCEL, Actor.SYSTEM, OrderContext.authorizedOnly());
         if (subOrders.update(null, Wrappers.<OrdSubOrder>lambdaUpdate()
                 .eq(OrdSubOrder::getId, sub.getId()).in(OrdSubOrder::getStatus, UNPAID)
-                .set(OrdSubOrder::getStatus, CANCELLED).set(OrdSubOrder::getCancelReason, reason)
+                .set(OrdSubOrder::getStatus, cancelled).set(OrdSubOrder::getCancelReason, reason)
                 .set(OrdSubOrder::getUpdatedBy, id.actorNo()).setSql("version = version + 1")) != 1) {
             throw conflict();
         }
         if (sub.getOrderNo() != null) {
-            orders.update(null, Wrappers.<OrdOrder>lambdaUpdate()
-                    .eq(OrdOrder::getOrderNo, sub.getOrderNo()).in(OrdOrder::getStatus, UNPAID)
-                    .set(OrdOrder::getStatus, "CLOSED").set(OrdOrder::getCancelReason, reason)
-                    .setSql("version = version + 1"));
+            OrdOrder order = orders.selectOne(Wrappers.<OrdOrder>lambdaQuery()
+                    .eq(OrdOrder::getTenantNo, sub.getTenantNo()).eq(OrdOrder::getOrderNo, sub.getOrderNo()));
+            if (order != null && UNPAID.contains(order.getStatus())) {
+                String to = TradeStates.payment(order.getStatus(), PaymentEvent.CANCEL, Actor.PLATFORM,
+                        new PaymentContext(false, true, true, false));
+                if (orders.update(null, Wrappers.<OrdOrder>lambdaUpdate()
+                        .eq(OrdOrder::getId, order.getId()).eq(OrdOrder::getVersion, order.getVersion())
+                        .set(OrdOrder::getStatus, to).set(OrdOrder::getCancelReason, reason)
+                        .setSql("version = version + 1")) != 1) {
+                    throw conflict();
+                }
+            }
         }
         units.update(null, Wrappers.<OrdFulfillmentUnit>lambdaUpdate()
                 .eq(OrdFulfillmentUnit::getTenantNo, sub.getTenantNo())
@@ -317,6 +333,13 @@ public class OrderPlacementServiceImpl implements OrderPlacementPort {
             visits.detachPlacedBatch(new VisitPort.Scope(id.tenantNo(), sub.getEntityNo(), sub.getStoreNo()),
                     sub.getVisitNo(), sub.getSubOrderNo(), id.actorNo());
         }
+    }
+
+    /** T2 {@code open} 封存过应付的支付单不再接受追加行（TDD §2.7）。 */
+    private boolean sealed(String tenantNo, String orderNo) {
+        OrdOrder o = orders.selectOne(Wrappers.<OrdOrder>lambdaQuery()
+                .eq(OrdOrder::getTenantNo, tenantNo).eq(OrdOrder::getOrderNo, orderNo));
+        return o == null || o.getPayableSealedAt() != null;
     }
 
     private OrdPriceQuote activeQuote(Identity id, String quoteNo, String digest) {
@@ -380,7 +403,8 @@ public class OrderPlacementServiceImpl implements OrderPlacementPort {
             order.setStoreNo(id.storeNo());
             order.setUserNo(sub.getUserNo());
             order.setCurrency(quote.getCurrency());
-            order.setStatus(WAIT_PAY);
+            order.setStatus(TradeStates.payment(null, PaymentEvent.PLACE, Actor.PLATFORM,
+                    new PaymentContext(false, true, true, false)));
             order.setCaller(c.caller());
             order.setPayScene(opt(c.payScene(), 16));
             order.setVisitNo(sub.getVisitNo());

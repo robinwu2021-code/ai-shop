@@ -1,4 +1,4 @@
-package ai.neargo.shop.trade.visit;
+package ai.neargo.shop.trade.visit.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @ConditionalOnProperty(name = "shop.store.mappers.trade.enabled", havingValue = "true")
-public class VisitServiceImpl implements VisitPort {
+public class VisitPortImpl implements VisitPort {
     private static final Set<String> UNPAID = Set.of("WAIT_PAY", "TO_PAY");
     private static final ZoneId ZONE = ZoneId.systemDefault();
 
@@ -48,7 +48,7 @@ public class VisitServiceImpl implements VisitPort {
     private final VisitMappers.VisitAttendeeMapper attendees;
     private final OrderMappers.SubOrderMapper subOrders;
 
-    public VisitServiceImpl(VisitMappers.VisitMapper visits, VisitMappers.VisitLineMapper lines,
+    public VisitPortImpl(VisitMappers.VisitMapper visits, VisitMappers.VisitLineMapper lines,
             VisitMappers.VisitAttendeeMapper attendees, OrderMappers.SubOrderMapper subOrders) {
         this.visits = visits;
         this.lines = lines;
