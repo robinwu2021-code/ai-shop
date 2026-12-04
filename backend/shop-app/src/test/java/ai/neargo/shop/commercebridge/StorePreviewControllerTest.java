@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import ai.neargo.shop.common.ApiResponseWrapper;
+import ai.neargo.shop.portal.biz.StorePreviewController;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,7 +28,7 @@ class StorePreviewControllerTest {
         var authority = mock(ShopMallAuthority.class);
         var stores = mock(ShopCommerceStoreAdapter.class);
         var remote = mock(PlatstoreMallClient.class);
-        var controller = new StorePreviewController("S1", authority, stores, remote);
+        var controller = new StorePreviewController(new StorePreviewReader("S1", authority, stores, remote));
         when(authority.buyer("S1", "commerce:mall:browse")).thenThrow(new AccessDenied(AccessStatus.FORBIDDEN));
         assertThatThrownBy(controller::products).isInstanceOf(AccessDenied.class);
         verifyNoInteractions(stores, remote);
@@ -61,7 +62,7 @@ class StorePreviewControllerTest {
             when(authority.buyer("S1","commerce:mall:browse")).thenReturn(new Buyer(actor,ref));
             when(stores.current(ref)).thenReturn(new StoreSnapshot(ref,"E1","RETAIL",StoreStatus.ACTIVE,CommerceModel.STORE_V1));
             var remote = new PlatstoreMallClient(name -> Optional.of("http://127.0.0.1:" + server.getAddress().getPort()), "test-key");
-            var controller = new StorePreviewController("S1",authority,stores,remote);
+            var controller = new StorePreviewController(new StorePreviewReader("S1", authority, stores, remote));
             var mvc = MockMvcBuilders.standaloneSetup(controller)
                     .addPlaceholderValue("shop.commerce.preview.store", "S1")
                     .setControllerAdvice(new ApiResponseWrapper()).build();

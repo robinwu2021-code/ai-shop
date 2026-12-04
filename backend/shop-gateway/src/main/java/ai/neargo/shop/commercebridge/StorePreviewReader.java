@@ -11,17 +11,17 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 
-@RestController
+@Component
 @Profile("api")
 @ConditionalOnProperty(name="shop.commerce.preview.enabled", havingValue="true")
-final class StorePreviewController {
+public final class StorePreviewReader {
     private static final String BROWSE = "commerce:mall:browse";
     private final String store;
     private final ShopMallAuthority authority;
@@ -29,7 +29,7 @@ final class StorePreviewController {
     private final PlatstoreMallClient remote;
 
     @Autowired
-    StorePreviewController(@Value("${shop.commerce.preview.store}") String store,
+    StorePreviewReader(@Value("${shop.commerce.preview.store}") String store,
             @Value("${shop.commerce.preview.base-url}") String baseUrl,
             @Value("${shop.commerce.preview.signing-key}") String signingKey,
             AccountSessionVerifier buyers, BizIdentityResolver resolver, ShopCommerceStoreAdapter stores) {
@@ -38,7 +38,7 @@ final class StorePreviewController {
         if (signingKey.isBlank() || baseUrl.isBlank()) throw new IllegalArgumentException("Preview service configuration is required");
     }
 
-    StorePreviewController(String store, ShopMallAuthority authority, ShopCommerceStoreAdapter stores, PlatstoreMallClient remote) {
+    StorePreviewReader(String store, ShopMallAuthority authority, ShopCommerceStoreAdapter stores, PlatstoreMallClient remote) {
         if (!store.matches("[A-Za-z0-9_-]{1,64}")) throw new IllegalArgumentException("Invalid preview store number");
         this.store = store;
         this.authority = authority;
@@ -46,7 +46,6 @@ final class StorePreviewController {
         this.remote = remote;
     }
 
-    @GetMapping("/biz/stores/${shop.commerce.preview.store}/mall/products")
     public ResponseEntity<?> products() {
         var buyer = authority.buyer(store, BROWSE);
         var actor = buyer.actor();
@@ -61,7 +60,7 @@ final class StorePreviewController {
             var result = reply.json();
             // The downstream security filter may reject before the storefront writes its envelope.
             if (!result.has("code") && reply.status() >= 400 && reply.status() < 600) {
-                var status = org.springframework.http.HttpStatus.resolve(reply.status());
+                var status = HttpStatus.resolve(reply.status());
                 var message = status == null ? "CHECK_UNAVAILABLE" : status.name();
                 return ResponseEntity.status(reply.status()).body(ApiResult.error(10000 + reply.status(), message));
             }

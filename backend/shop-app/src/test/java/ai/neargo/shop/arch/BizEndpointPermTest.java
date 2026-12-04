@@ -1149,6 +1149,10 @@ class BizEndpointPermTest {
                 .filter(m -> m.owner().equals("MallHttpSupport") && m.name().equals("buyer"))
                 .anyMatch(m -> m.calls("context.buyer(store, capability)"));
         assertThat(buyerGuard).as("Routed purchases must check the buyer's store and capability").isTrue();
+        Path preview = Path.of("../shop-gateway/src/main/java/ai/neargo/shop/commercebridge/StorePreviewReader.java");
+        assertThat(BizEndpointSource.parse(Files.readString(preview)).methods())
+                .filteredOn(method -> method.name().equals("products"))
+                .singleElement().satisfies(method -> assertThat(method.calls("authority.buyer(store, BROWSE)")).isTrue());
         for (var e : sourceEndpoints()) {
             String path = e.path();
             if (!commerceDecided(path)) continue;
@@ -1157,7 +1161,7 @@ class BizEndpointPermTest {
             boolean ok;
             if (FOUNDATION_READS.containsKey(path)) ok = BizEndpointSource.compact(pre).contains(FOUNDATION_READS.get(path));
             else if (END_ENTRY_DUTY.contains(path)) ok = BizEndpointSource.compact(pre).contains("@perm.canBiz(@commerceRoutePolicy.entryDuty(");
-            else if (path.equals(PREVIEW_PRODUCTS)) ok = e.method().calls("authority.buyer(store, BROWSE)");
+            else if (path.equals(PREVIEW_PRODUCTS)) ok = e.method().calls("preview.products()");
             else ok = e.method().calls().stream().anyMatch(c -> c.startsWith("context.buyer(store,\"commerce:")
                     || c.startsWith("buyer(store,\"commerce:"));
             if (!ok) missing.add(path + " " + e.method().owner() + "#" + e.method().name());

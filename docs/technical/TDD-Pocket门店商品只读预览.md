@@ -17,7 +17,7 @@
 | 注册所选门店的精确 GET 路径 | StorePreviewController.products | 配置门店号通过校验，其他路径保持原处理方式 |
 | 查询门店和主体权限 | ShopMallAuthority.buyer、ShopCommerceStoreAdapter.current | 商户会话、经营主体与门店均须有效，拒绝时不发送请求 |
 | 签名读取 platstore | PlatstoreMallClient.send | 仅声明 commerce:mall:browse 并签名会话指纹、原始主体类型与编号，浏览器令牌不向后传递 |
-| 检查返回作用域、只读状态、透传目录版本 | StorePreviewController.products | 验证服务端返回的租户和门店；发布 SKU 快照原样保留 catalogVersion 可空、canProcure=false |
+| 检查返回作用域、只读状态、透传目录版本 | StorePreviewReader.products | 验证服务端返回的租户和门店；发布 SKU 快照原样保留 catalogVersion 可空、canProcure=false |
 | 隔离 HTTP 断言 | StorePreviewControllerTest | 核验实际发出请求的签名与声明，跨店响应拒绝，未获授权时不调下游 |
 
 ## §3 配置与运行
