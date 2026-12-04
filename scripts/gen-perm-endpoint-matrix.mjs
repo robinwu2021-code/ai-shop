@@ -173,12 +173,27 @@ export function scanEndpoints(root = ROOT) {
       out.push({ method: mk.method, path: mk.path, perm, condition });
     }
   }
+  return mergeEndpoints(out);
+}
+
+/**
+ * 同一端点在源码里出现多次：只有权限码相同才合成一行。
+ *
+ * 这种写法是同一端点按部署形态二选一的两个实现（如库存本地 / 远程不可用，靠条件注解互斥），
+ * 生成器不读条件注解，看到的是两条。它们回答「谁能访问」的答案一样，矩阵里就是一行。
+ * 权限码不同则照旧报错 —— 那说明同一个路径在不同形态下要的权限不一样，矩阵表达不了，得人看。
+ * 两个实现在同一部署里同时生效的真冲突，Spring 启动时会报 Ambiguous mapping，不靠这里拦。
+ */
+export function mergeEndpoints(out) {
   const unique = new Map();
   for (const endpoint of out) {
     const key = `${endpoint.method} ${endpoint.path} ${endpoint.condition}`;
     const previous = unique.get(key);
-    if (previous)
-      throw new Error(`Duplicate production endpoint: ${key}`);
+    if (previous) {
+      if (previous.perm !== endpoint.perm)
+        throw new Error(`Duplicate production endpoint with different permissions: ${key}`);
+      continue;
+    }
     unique.set(key, endpoint);
   }
   const endpoints = [...unique.values()];
