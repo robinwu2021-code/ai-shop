@@ -42,15 +42,17 @@
 | `open` | `visitKind`（DINE/BUFFET/GROUP_MEAL/SERVICE）、`resourceNo`、`partySize`、`payMode`、`businessDate`、`policyNo`、`customerRef/identityKind`、`appointmentNo`、`queueTicketNo`、团餐/自助字段 | — → OPEN；`opened_at`、`service_state=OPEN` |
 | `openFromAppointment` | `appointmentNo` + 同上 | 预约须存在且可到店（经 `AppointmentPort`，T6 后半）→ OPEN |
 | `get` / `list` | `checkNo`；列表按门店、营业日、状态、资源分页 | 只读 |
-| `attachLines` | `operationNo`、`[ {batchNo(=subOrderNo), lineNo, qty, unit, sourceSeatNo} ]` | OPEN → 写 `ord_visit_line`（`attached_at`） |
-| `moveLines` | 源单、目标单、行与数量 | 两单都 OPEN → 源行 `detached_at`，目标新增；同一事务 |
-| `saveAttendees` | `[ {label, seatNo, guestRef, userNo, personClass, memberCardNo, status} ]` | OPEN/FROZEN → 覆盖式保存 |
-| `merge` | 源单并入目标单 | 两单 OPEN → 源 MERGED（`merged_into_check_no`），有效行移到目标 |
+| `attachLines` | `operationNo`、`[ {batchNo(=subOrderNo), lineNo, qty, unit, sourceSeatNo} ]` | OPEN → 写 `ord_visit_line`（`attached_at`），版本 +1 |
+| `moveLines` | 源单、目标单、行与数量 | 两单都 OPEN → 源行 `detached_at`，目标新增；同一事务；两单版本各 +1 |
+| `touch` | `expectedVersion` | OPEN → 只加版本（帐单内容随购物车、批次变化时的版本围栏；基座购物车服务也可在同一交易库事务里调内部方法加） |
+| `updateHeader` | `partySize`、`serviceEmployeeNo`、`policyNo`、`payMode`（含外送 `CHANNEL`）、整单备注 | OPEN/FROZEN → 改头，版本 +1 |
+| `saveAttendees` | `[ {label, seatNo, guestRef, userNo, personClass, memberCardNo, status} ]` | OPEN/FROZEN → 覆盖式保存；**`label` 不变的人 `attendee_no` 保持不变**（行的 `source_seat_no` 指向它），返回每人的 `attendee_no` |
+| `merge` | 源单并入目标单 | 两单 OPEN → 源 MERGED（`merged_into_check_no`），有效行**与同行人**一起移到目标（同行人保留 `attendee_no`，换 `check_no`；标签冲突时加源单前缀） |
 | `split` | 从源单拆出新单，带行 | 源 OPEN → 新单 OPEN（`split_from_check_no`） |
 | `transferResource` | 新 `resourceNo` | OPEN/FROZEN → 改 `resource_no` |
-| `freeze` / `unfreeze` | `reason` | OPEN ⇄ FROZEN（`freeze_reason`） |
+| `freeze` / `unfreeze` | `reason` | OPEN ⇄ FROZEN（`freeze_reason`）。冻结即「结账冻结」：FROZEN 下拒绝 `attachLines`/`moveLines`/`touch`，允许 `saveAttendees`、`transferResource`、`updateHeader`；解冻 = 取消结账回到 OPEN |
 | `beginSettlement` | — | OPEN/FROZEN → SETTLING |
-| `close` | — | SETTLING → CLOSED（`closed_at`） |
+| `close` | — | SETTLING → CLOSED（`closed_at`）；前置在 `VisitService.close` 内同库检查：有效行所属子订单全部已付或已作废，否则拒绝 |
 | `void` | `cancelReason` | OPEN（无有效行）→ VOIDED |
 | `markServiceState` | TO_CLEAN / RELEASED | 与结清状态分开；CLOSED 后可 TO_CLEAN → RELEASED |
 
@@ -65,8 +67,9 @@
 - 端口方法要求调用方不在事务里；实现用交易句柄的事务管理器（`tradeTxManager`），一次写在一个事务内完成。
 - **幂等不用主库 `sys_idempotent`**：它在 n_base，与 `ord_visit` 不同库，同一事务做不到（这正是 R5 的跨库问题）。改用交易库内的业务唯一键：
   - `open`：`check_no` 由 `(tenant, store, key)` 的摘要确定性生成（`CK` + 30 位十六进制），重放时 `uk_food_1` 冲突即读回已有单，并比对请求要素，不一致报 `CONFLICT`。
-  - 其余写操作：`operation_no` 由 `(checkNo, action, key)` 摘要生成，落在 `ord_visit_line.operation_no`；无行的操作（冻结、结清、作废等）靠「状态 + 版本」天然幂等（目标状态已达且请求要素一致即视为重放）。
-  - 待定见 §7 V3。
+  - 其余写操作：每次写记一行**操作记录** `ord_visit_operation`（`check_no`、`operation_no` 唯一、`action`、`request_hash`、`result_version`），`operation_no` 由 `(checkNo, action, key)` 摘要生成，与业务改动同一事务提交。重放按 `operation_no` 读回当时的结果版本；同号不同 `request_hash` 报 `CONFLICT`。
+  - 不用「状态 + 版本」判重放：冻结/解冻、换桌再换回、清台这些来回切换的操作，崩溃后补做扫描重放时分不清「已做过」和「真冲突」（餐饮 12-04 指出）。
+  - `ord_visit_operation` 是新表，要补进 05-n_trade.sql，.61 DDL 需用户批准（§7 V7）。待定见 §7 V3、V7。
 
 ### 2.4 测试
 
@@ -76,6 +79,7 @@
 ## §3 不在本期
 
 - 美业 `bty_work_order` 迁移（归美业会话）；预约单 `AppointmentPort`（T6 后半，另起一节）。
+- 开单挂入到店单：T1 `OrderPlacementPort` 收 `checkNo`，在同一交易库事务里建子订单并 `attachLines`，不让插件先开单再挂（餐饮 12-04 第 5 点）；在 T1 一节落实。
 - 餐饮八张旧表的数据切换与删除（F2 第 6–8 步，归餐饮会话）。
 - .61 上的任何 DDL（需要的列与唯一键见 §7，由用户批准、手工执行）。
 
@@ -91,6 +95,7 @@
 ## §6 对账二 · 设计 → 实现
 
 - 12-04：只写本文件（契约草稿）。
+- 12-04：按餐饮评审补 7 点：`touch`/`updateHeader`、行操作加版本、操作记录表（V7）、同行人编号稳定、开单同事务挂入（转 T1）、结清前置同库检查、并台带同行人。
 
 ## §7 待确认
 
@@ -101,4 +106,5 @@
 | V3 | 写操作幂等 | 交易库内业务唯一键（§2.3），不用主库统一防重，不补冻结单号/哈希列 | 同库单事务；餐饮建议「统一防重 + 业务唯一键」，因跨库改为后者 |
 | V4 | 待清台取值 | `TO_CLEAN`（`service_state` 是 varchar(10)，`NEEDS_CLEANING` 放不下） | 设计取值；G-5 是否做由用户定 |
 | V5 | `ord_visit_line` 有效归属唯一键 | 加生成列 `active_key`（`detached_at IS NULL` 时为 `check_no|batch_no|food_line_no`）+ 唯一键；**.61 DDL 需用户批准** | 并发并台/转菜 |
+| V7 | 到店单操作记录表 `ord_visit_operation`（`check_no`、`operation_no` 唯一、`action`、`request_hash`、`result_version`、时间） | 新增，补进 05-n_trade.sql；**.61 DDL 需用户批准** | 餐饮补做扫描要能按操作号读回结果（§2.3） |
 | V6 | 设计 DDL 缺的三个索引（门店+营业日+状态、资源、预约号） | 补进 05-n_trade.sql；.61 DDL 需用户批准 | 字段文件已列 |
