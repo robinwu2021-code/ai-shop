@@ -1278,6 +1278,28 @@ components:
         status:
           type: "string"
           description: "状态"
+        ownerId:
+          type: "string"
+          description: "所属主体（商家号）"
+        regionRef:
+          type: "string"
+          description: "所属区域引用"
+        disabledAt:
+          type:
+            - "string"
+            - "null"
+          description: "停用时间；空 = 在用"
+        holderRef:
+          type:
+            - "string"
+            - "null"
+          description: "持有方引用（如在途库位挂的单据）"
+        createdAt:
+          type: "string"
+          description: "创建时间"
+        updatedAt:
+          type: "string"
+          description: "最后更新时间"
       required:
         - "locationId"
         - "name"
