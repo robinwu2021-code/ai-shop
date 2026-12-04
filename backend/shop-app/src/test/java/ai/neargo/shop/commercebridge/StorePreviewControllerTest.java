@@ -1,0 +1,71 @@
+package ai.neargo.shop.commercebridge;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
+import ai.neargo.commerce.api.access.AccessDenied;
+import ai.neargo.commerce.api.access.AccessStatus;
+import ai.neargo.commerce.api.common.*;
+import ai.neargo.commerce.starter.http.MallHttpContextPort.Buyer;
+import ai.neargo.svc.context.SignedContext;
+import ai.neargo.svc.context.SignedContextCodec;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+
+class StorePreviewControllerTest {
+    @Test void deniedBuyersCannotReachPlatstore() {
+        var authority = mock(ShopMallAuthority.class);
+        var stores = mock(ShopCommerceStoreAdapter.class);
+        var remote = mock(PlatstoreMallClient.class);
+        var controller = new StorePreviewController("S1", authority, stores, remote);
+        when(authority.buyer("S1", "commerce:mall:browse")).thenThrow(new AccessDenied(AccessStatus.FORBIDDEN));
+        assertThatThrownBy(controller::products).isInstanceOf(AccessDenied.class);
+        verifyNoInteractions(stores, remote);
+    }
+
+    @Test void signsOnlyBrowseAndPreservesSnapshotWithoutAnActiveCatalogVersion() throws Exception {
+        var received = new AtomicReference<SignedContext>();
+        String path = "/biz/stores/S1/mall/products";
+        var reply = new AtomicReference<>("""
+                {"code":0,"data":{"store":{"tenantNo":"MAIN","storeNo":"S1"},"previewMode":"PUBLISHED_SKU_SNAPSHOT",
+                 "catalogVersion":null,"canProcure":false,"products":[]}}
+                """);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(path, exchange -> {
+            var headers = exchange.getRequestHeaders();
+            String context = headers.getFirst(SignedContextCodec.HEADER_CONTEXT);
+            if (SignedContextCodec.signatureMatches(context, "test-key", headers.getFirst(SignedContextCodec.HEADER_SIGNATURE)))
+                received.set(SignedContextCodec.decode(context).orElseThrow());
+            var bytes = reply.get().getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            try(var out = exchange.getResponseBody()) { out.write(bytes); }
+        });
+        server.start();
+        try {
+            var authority = mock(ShopMallAuthority.class);
+            var stores = mock(ShopCommerceStoreAdapter.class);
+            var ref = new StoreRef("MAIN", "S1");
+            var actor = new ActorContext("MAIN", SubjectKind.ACCOUNT, "U1", "hash", new RawPrincipalIdentity("MERCHANT","USR","U1"));
+            when(authority.buyer("S1","commerce:mall:browse")).thenReturn(new Buyer(actor,ref));
+            when(stores.current(ref)).thenReturn(new StoreSnapshot(ref,"E1","RETAIL",StoreStatus.ACTIVE,CommerceModel.STORE_V1));
+            var remote = new PlatstoreMallClient(name -> Optional.of("http://127.0.0.1:" + server.getAddress().getPort()), "test-key");
+            var controller = new StorePreviewController("S1",authority,stores,remote);
+            var response = controller.products();
+            assertThat(response.getStatusCode().value()).isEqualTo(200);
+            assertThat(response.getBody().toString()).contains("\"catalogVersion\":null");
+            var signed = received.get();
+            assertThat(signed.path()).isEqualTo(path);
+            assertThat(signed.method()).isEqualTo("GET");
+            assertThat(signed.merchantNo()).isEqualTo("E1");
+            assertThat(signed.points()).isEqualTo(List.of("commerce:mall:browse"));
+            assertThat(signed.actions()).containsExactly("MALL_SESSION:hash","MALL_SUBJECT_KIND:USR","MALL_SUBJECT_NO:U1");
+            reply.set(reply.get().replace("S1","S2"));
+            assertThat(controller.products().getStatusCode().value()).isEqualTo(503);
+        } finally { server.stop(0); }
+    }
+}
