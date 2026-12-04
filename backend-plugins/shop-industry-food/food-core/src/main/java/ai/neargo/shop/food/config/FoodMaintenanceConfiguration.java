@@ -12,8 +12,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 
-import ai.neargo.shop.food.service.FoodReturnStockService;
-import ai.neargo.shop.food.service.support.FoodStockSyncWorker;
 /**
  * 后台补偿（预约出餐、叫号重发、耗用恢复、退菜改单恢复）的本地执行者。
  *
@@ -33,14 +31,12 @@ public class FoodMaintenanceConfiguration {
             ObjectProvider<QueueNotificationServiceImpl> notices,
             ObjectProvider<ProductionConsumptionService> production,
             ObjectProvider<BusinessReturnApprovalService> amendments,
-            ObjectProvider<FoodReturnStockService> returnStock,
-            ObjectProvider<FoodStockSyncWorker> stockSync,
             ObjectProvider<ai.neargo.shop.food.service.CheckService> checks,
             ObjectProvider<ai.neargo.shop.food.service.ServiceSlotService> slots,
             ObjectProvider<ai.neargo.shop.food.service.ReservationService> reservations,
             ObjectProvider<ai.neargo.shop.food.service.QueueService> queues) {
         return new FoodMaintenanceServiceImpl(dispatch::getIfAvailable, notices::getIfAvailable,
-                production::getIfAvailable, amendments::getIfAvailable).withReturnStock(returnStock::getIfAvailable).withStockSync(stockSync::getIfAvailable)
+                production::getIfAvailable, amendments::getIfAvailable)
                 .withTables(checks::getIfAvailable)
                 .withSlots(slots::getIfAvailable)
                 .withReservations(reservations::getIfAvailable)

@@ -152,7 +152,6 @@ public final class FoodSchemaValidator {
         missing.addAll(missingFoodUniqueKeys(source, actual));
         if (separateIndustry)
             missingFoodUniqueKeys(industry, industryActual).forEach(key -> missing.add("industry:" + key));
-        missing.addAll(missingLocalStockContract(source));
         // 这三张交易旧表随 F-0 挂主库：唯一键在主库上查；交易句柄只校验宿主商品、订单事实
         missing.addAll(missingRelinkContract(source, expected));
         Collections.sort(missing);
@@ -176,65 +175,6 @@ public final class FoodSchemaValidator {
             }
         }
         missing.addAll(missingUniqueKeys(source, actual, TRADE_RELINK_UNIQUE_KEYS));
-        return missing;
-    }
-
-    static List<String> missingLocalStockContract(DataSource source) {
-        List<String> missing = new ArrayList<>();
-        try (Connection connection = source.getConnection()) {
-            connection.setReadOnly(true);
-            var metadata = connection.getMetaData();
-            for (var table : FoodLocalStockSchemaContract.REQUIRED.entrySet()) {
-                var decimals = FoodLocalStockSchemaContract.DECIMALS.getOrDefault(table.getKey(), List.of());
-                for (String column : table.getValue()) {
-                    try (var rows = metadata.getColumns(connection.getCatalog(), connection.getSchema(),
-                            table.getKey(), column)) {
-                        if (!rows.next()) {
-                            missing.add(table.getKey() + "." + column + ".metadata");
-                            continue;
-                        }
-                        int nullable = rows.getInt("NULLABLE");
-                        if (!FoodLocalStockSchemaContract.nonNull(nullable))
-                            missing.add(table.getKey() + "." + column + ".not_null");
-                        if (decimals.contains(column) && !FoodLocalStockSchemaContract.exactDecimal(
-                                rows.getInt("DATA_TYPE"), rows.getInt("COLUMN_SIZE"),
-                                rows.getInt("DECIMAL_DIGITS"), nullable))
-                            missing.add(table.getKey() + "." + column + ".decimal_24_6");
-                    }
-                }
-            }
-            String product = metadata.getDatabaseProductName();
-            boolean mysql = "MySQL".equalsIgnoreCase(product);
-            String schema = mysql || "MariaDB".equalsIgnoreCase(product)
-                    ? connection.getCatalog() : connection.getSchema();
-            String query = "SELECT t.table_name,c.check_clause"
-                    + (mysql ? ",t.enforced" : "")
-                    + " FROM information_schema.table_constraints t"
-                    + " JOIN information_schema.check_constraints c"
-                    + " ON c.constraint_schema=t.constraint_schema AND c.constraint_name=t.constraint_name"
-                    + " WHERE t.table_schema=? AND t.constraint_type='CHECK'";
-            Map<String, List<String>> clauses = new HashMap<>();
-            try (var statement = connection.prepareStatement(query)) {
-                statement.setString(1, schema);
-                try (var rows = statement.executeQuery()) {
-                    while (rows.next()) {
-                        if (mysql && !"YES".equalsIgnoreCase(rows.getString(3))) continue;
-                        String table = rows.getString(1);
-                        if (table != null)
-                            clauses.computeIfAbsent(table.toLowerCase(Locale.ROOT), ignored -> new ArrayList<>())
-                                    .add(rows.getString(2));
-                    }
-                }
-            }
-            for (String table : FoodLocalStockSchemaContract.CHECKS.keySet())
-                if (!FoodLocalStockSchemaContract.hasExpectedCheck(table, clauses.get(table)))
-                    missing.add(table + ".check_constraint");
-            if (!FoodLocalStockSchemaContract.hasReturnedCheck(clauses.get("fnb_stock_reservation_item")))
-                missing.add("fnb_stock_reservation_item.returned_check_constraint");
-        } catch (SQLException failure) {
-            throw new IllegalStateException("Cannot inspect restaurant stock contract (SQLState="
-                    + failure.getSQLState() + ")", failure);
-        }
         return missing;
     }
 

@@ -4,10 +4,8 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.FoodMaintenanceService;
-import ai.neargo.shop.food.service.FoodReturnStockService;
 import ai.neargo.shop.food.service.ProductionConsumptionService;
 import ai.neargo.shop.food.service.ScheduledDiningDispatchService;
-import ai.neargo.shop.food.service.support.FoodStockSyncWorker;
 import java.util.function.Supplier;
 
 /**
@@ -32,10 +30,6 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
         this.amendments = amendments;
     }
 
-    private Supplier<FoodReturnStockService> returnStock=()->null;
-    public FoodMaintenanceServiceImpl withReturnStock(Supplier<FoodReturnStockService> source) {
-        this.returnStock=source;return this;
-    }
     private Supplier<ai.neargo.shop.food.service.ServiceSlotService> slots=()->null;
     public FoodMaintenanceServiceImpl withSlots(Supplier<ai.neargo.shop.food.service.ServiceSlotService> source){slots=source;return this;}
     private Supplier<ai.neargo.shop.food.service.CheckService> tables=()->null;
@@ -46,8 +40,6 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
     public FoodMaintenanceServiceImpl withQueues(Supplier<ai.neargo.shop.food.service.QueueService> source){queues=source;return this;}
     /** 开台到建账单之间正常只有几秒；超过这个时长仍没有账单的占台按补偿结束。 */
     static final java.time.Duration OPENING_GRACE = java.time.Duration.ofMinutes(5);
-    private Supplier<FoodStockSyncWorker> stockSync=()->null;
-    public FoodMaintenanceServiceImpl withStockSync(Supplier<FoodStockSyncWorker> source){stockSync=source;return this;}
     @Override
     public Report run(Task task, int limit) {
         if (task == null || limit < 1 || limit > 200) throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -65,12 +57,7 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
             case QUEUE_NOTICE -> new Report(require(notices, task).runDue(limit), 0);
             case PRODUCTION_RECOVERY -> {
                 var consumed = require(production, task).recover(limit);
-                var returns = returnStock.get();
-                var sync = stockSync.get();
-                var disposed = returns == null ? new Report(0, 0) : returns.recover(limit);
-                var delivered = sync == null ? new Report(0, 0) : sync.recover(limit);
-                yield new Report(consumed.processed() + disposed.processed() + delivered.processed(),
-                        consumed.pending() + disposed.pending() + delivered.pending());
+                yield new Report(consumed.processed(), consumed.pending());
             }
             case RETURN_AMENDMENT_RECOVERY -> require(amendments, task).recover(limit);
             case TABLE_RECOVERY -> {

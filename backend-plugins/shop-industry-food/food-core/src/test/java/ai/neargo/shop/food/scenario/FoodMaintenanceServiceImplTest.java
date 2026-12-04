@@ -11,11 +11,9 @@ import ai.neargo.shop.food.config.FoodMaintenanceConfiguration;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Task;
-import ai.neargo.shop.food.service.FoodReturnStockService;
 import ai.neargo.shop.food.service.ProductionConsumptionService;
 import ai.neargo.shop.food.service.ScheduledDiningDispatchService;
 import ai.neargo.shop.food.service.impl.FoodMaintenanceServiceImpl;
-import ai.neargo.shop.food.service.support.FoodStockSyncWorker;
 import ai.neargo.shop.food.service.impl.QueueNotificationServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -48,15 +46,10 @@ class FoodMaintenanceServiceImplTest {
     }
 
     @Test
-    void productionAndReturnStockRemainPendingWhenStockDeliveryHasCompleted() {
-        var returnStock = mock(FoodReturnStockService.class);
-        var stockSync = mock(FoodStockSyncWorker.class);
+    void productionRecoveryReportsOnlyProductionProgress() {
         when(production.recover(20)).thenReturn(new Report(2, 1));
-        when(returnStock.recover(20)).thenReturn(new Report(1, 2));
-        when(stockSync.recover(20)).thenReturn(new Report(3, 0));
 
-        assertThat(service.withReturnStock(() -> returnStock).withStockSync(() -> stockSync)
-                .run(Task.PRODUCTION_RECOVERY, 20)).isEqualTo(new Report(6, 3));
+        assertThat(service.run(Task.PRODUCTION_RECOVERY, 20)).isEqualTo(new Report(2, 1));
     }
     @Test
     void missingOwnerFailsOnlyThatTaskAndLimitsAreBounded() {

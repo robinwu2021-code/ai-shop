@@ -45,8 +45,6 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
     private final ConfigRevisionService revisions;
     private final MaterialCatalogQueryPort materials;
     private final ObjectMapper json;
-    private boolean localStock;
-    public DiningOrderAuthorityServiceImpl localStock(boolean enabled){this.localStock=enabled;return this;}
 
     public DiningOrderAuthorityServiceImpl(
             DiningPricingFactsService facts,
@@ -134,7 +132,7 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
     @Override
     public Plan demandPlan(Command command, String orderNo, String subOrderNo) {
         var result = authorize(command);
-        if (command.mode() != Mode.POSTPAY&&!localStock) return null;
+        if (command.mode() != Mode.POSTPAY) return null;
         var payload = result.payload();
         var id = command.identity();
         var branches = new ArrayList<Branch>();
@@ -278,11 +276,11 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
                         List.of(
                                 new Leaf(
                                         PricingSnapshotHash.of(List.of(unit.componentRef(), "SKU")),
-                                        "FOOD_LOCAL".equals(material.dataSource())?material.itemId():unit.skuNo(),
+                                        unit.skuNo(),
                                         unit.quantity(),
                                         quantityUnit,
                                         material.definitionHash(),null,
-                                        "FOOD_LOCAL".equals(material.dataSource())?unit.skuNo():null));
+                                        null));
                 kind = "FINISHED_SKU";
             }
             if ("MAIN".equals(unit.kind())) {

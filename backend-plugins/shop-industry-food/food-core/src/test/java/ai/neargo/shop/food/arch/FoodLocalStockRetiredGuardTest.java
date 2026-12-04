@@ -17,11 +17,7 @@ import org.junit.jupiter.api.Test;
  */
 class FoodLocalStockRetiredGuardTest {
     private static final Set<String> REMAINING = Set.of(
-            "StockItemMapper", "StockBalanceMapper", "StockReservationMapper", "StockReservationItemMapper",
-            "StockCommandMapper", "StockMovementMapper",
-            "StockSyncConfigMapper", "StockSyncMappingMapper", "StockSyncDeliveryMapper", "StockSyncItemStateMapper",
-            "StockSyncDifferenceMapper", "StockSyncReconciliationMapper",
-            "ProductionConsumptionMapper", "ProductionConsumptionLineMapper", "ReturnStockDispositionMapper");
+            "ProductionConsumptionMapper", "ProductionConsumptionLineMapper");
 
     private static final Pattern MAPPER_DECL = Pattern.compile("interface\\s+(\\w+Mapper)\\s+extends");
 

@@ -16,7 +16,7 @@
 
 - AC1：15 个 Mapper、对应实体、使用它们的服务与端口全部删除；`FoodSchemaValidator` 不再要求这 15 张表。
 - AC2：`shop.food.local-stock.*` 配置不再有代码读取；库存归属只剩 `LEGACY_INVENTORY`（独立库存服务）一条路，`FOOD_LOCAL` 分支从餐饮插件、宿主 shop-core、网关、SPI 中删除。
-- AC3：出品扣料、退菜回补、配方：在库存服务提供 §2.2 的端口之前，相关端点返回 `ENTITLEMENT_FEATURE_UNAVAILABLE`（本形态不可用）；出品开始时的自动扣料失败只记日志，不影响出品（现状：`AfterCommit` 在事务外执行、捕获并记录）。
+- AC3：生产扣料仍走宿主 `InventoryProductionPort`（库存服务远程实现进 v2 前，没有实现的形态返回 `ENTITLEMENT_FEATURE_UNAVAILABLE`）；出品开始时的自动扣料失败只记日志，不影响出品（`AfterCommit` 在事务外执行、捕获并记录）。
 - AC4：pocket 不受影响（核对：pocket 代码没有调用任何餐饮库存端点）；手持「已制作的退菜」走 `returns/{r}/kitchen`，不经过这套账。
 - AC5：每步编译通过，food-core 在 MySQL 与 H2 上全量通过、food-web 全量通过，失败数不高于基线；每步单独提交到本地 v2。
 
@@ -54,33 +54,32 @@ pocket：代码里没有调用 `stock-items`、`stock-balances`、`stock-sync`�
 | 菜品成品预占（下单） | 一律走 `InventoryReservationPort`（网关 `invbridge` → 独立库存服务），归属 `LEGACY_INVENTORY` | — |
 | 物料、余额、流水维护 | 删端点；门店在库存服务的控制台维护 | — |
 | 同步到库存系统 | 删：库存服务就是真源；渠道库存回写改订阅库存服务事件流（cf6d2a4c0 的远程模式） | — |
-| 生产扣料（出品开始扣原料） | 端点返回 `ENTITLEMENT_FEATURE_UNAVAILABLE`；出品开始的自动扣料不再调用 | ume C 组 #16 提供 §2.2 ②③ 后，按库存服务端口重写，不再自建流水 |
-| 退菜回补（已制作退菜的 RESALE/LOSS 库存处置） | 端点返回 `ENTITLEMENT_FEATURE_UNAVAILABLE` | #16 提供 §2.2 ② 的冲回后 |
+| 生产扣料（出品开始扣原料） | 不变：本来就走宿主 `InventoryProductionPort`（开关为 false 时归属一律 `LEGACY_INVENTORY`）；没有库存实现的形态，路由返回 `ENTITLEMENT_FEATURE_UNAVAILABLE`，出品开始的自动扣料失败只记日志 | 第 2 步去掉本地流水，等 ume 的 `ServiceProductionPort` 进 v2 |
+| 退菜回补（已制作退菜的 RESALE/LOSS 库存处置） | 删 `stock-dispositions` 端点（原本只在开关为 true 时存在）；已制作退菜的冲回由生产扣料的 `reverse` 带处置 | 随第 2 步 |
 | 配方 | 留在 F1 第 8 步（迁 `inv_recipe*`），同样等 #16 | #16 |
 
-生产扣料与退菜回补的端点**先保留路径、改为返回不可用**，不删：恢复时形状可能变，到时按库存服务端口另起 TDD。
+核对后发现，物料、余额、预占、同步、退菜库存处置的端点与服务**只在 `shop.food.local-stock.enabled=true` 时装配**，各环境默认关，现在就是 404；所以直接删除，不需要「返回不可用」的过渡实现。生产扣料常开，保留端点，第 2 步再换掉本地流水。
 
 ### 2.2 依赖的库存服务端口（转 ume）
 
 | # | 端口 | 用途 | 现状 |
 |---|---|---|---|
 | ① | 订单预占：预占、受理、已付分配、出库、取消（`InventoryReservationApi`/`InventoryStockApi`） | 菜品成品（瓶装饮料等计库存的菜）下单占用与出库 | **已有**，网关 `invbridge` 已接 |
-| ② | 生产出库：按出品事件号幂等扣原料（行：物料、数量、单位、配方版本摘要），查询，冲回（带处置 RESALE 可回售 / LOSS 报损、原因、操作人） | 出品开始扣料；退菜回补 | **缺**，即 C 组 #16。语义可参照宿主 `spi.inventory.InventoryProductionPort`（`consume`/`query`/`reverse`） |
-| ③ | 配方：按 SKU 与时点取生效配方（版本、行、选配增减），配方维护与发布 | 生产扣料算用量；F1 第 8 步 | **缺**，#16（`inv_recipe`/`_line`/`_adjustment` 已在 `08-n_inventory.sql`） |
-| ④ | 物料目录查询：物料、单位、是否计库存、可用量 | 菜单校验、菜品可售、扣料行校验 | 嵌入形态有宿主 `MaterialCatalogQueryPort`；**独立库存服务形态要确认**有对应查询（`InventoryHostApi.itemState` 只按单个物料） |
+| ② | 生产出库：按出品事件号幂等扣原料（行：物料、数量、单位、配方版本摘要），查询，冲回（带处置 RESALE 可回售 / LOSS 报损、原因、操作人） | 出品开始扣料；退菜回补 | ume 已做（12-04，分支 `claude/inv-business-day` `6c60ce583`，未进 v2）：`POST /api/inventory/v1/production/{consume,query,reverse}`，商城远程实现 `ServiceProductionPort` |
+| ③ | 配方：按 SKU 与时点取生效配方（版本、行、选配增减），配方维护与发布 | 生产扣料算用量；F1 第 8 步 | ume E 组在做（摘要与 `definitionHash` 对齐） |
+| ④ | 物料目录查询：物料、单位、是否计库存、可用量 | 菜单校验、菜品可售、扣料行校验 | ume 已做（同分支）：`POST /materials/batch`（≤256）、`/materials/by-sku`（带可用量），远程实现 `ServiceMaterialCatalogPort`；S-1 不成立 |
 | ⑤ | 库存变动事件流：余额变化、售罄 | 渠道库存回写、菜品估清联动 | 已有（cf6d2a4c0 远程模式，默认关） |
-| ⑥ | 报表事实：按门店、营业日的出入库与余额 | 餐饮报表里的库存段 | **要确认**：退役后报表的库存数据由报表域直接向库存服务取，还是库存服务提供报表事实接口 |
+| ⑥ | 报表事实：按门店、营业日的出入库与余额 | 餐饮报表里的库存段 | 按 S-2：ume D 组在做远程版 `InventoryReportFactsPortAdapter` |
 
 ### 2.3 步骤（每步单独提交）
 
 | # | 内容 | 验证 |
 |---|---|---|
 | 0 ✅ | 本 TDD；守卫 `FoodLocalStockRetiredGuardTest`（15 个 Mapper 名单棘轮，只减不增），先按现状绿 | 守卫 |
-| 1 | 删同步与对账、报表适配：6 个同步 Mapper、`FoodStockSync*`、对账服务、`BizFoodStockSyncController` 与内部/远程对应、`FoodStockReportFactsPortAdapter` 与网关报表桥里的引用 | 编译；food-core MySQL+H2、food-web |
-| 2 | 生产扣料与退菜回补改不可用：`ProductionConsumptionServiceImpl`、`FoodReturnStockServiceImpl` 换成返回不可用的实现；删 2+1 个 Mapper、`ProductionSourceQuery`、`FoodProductionInventoryRouter`；`KitchenTaskServiceImpl` 不再在出品开始时调用 | 先写失败用例：端点返回 `ENTITLEMENT_FEATURE_UNAVAILABLE`、出品开始不受影响 |
-| 3 | 删物料、余额、预占：`FoodLocalStockPortImpl`、`FoodStockManagementServiceImpl`、`FoodLocalMaterialCatalog`、`FoodStockAutoConfiguration`、`BizFoodStockController`、`BizFoodStockReservationController` 及内部/远程；`FoodMaterialSourceConfiguration` 只留宿主物料目录；删 6 个 Mapper | 同上 |
-| 4 | 宿主与 SPI：删 `spi.food.FoodLocalStockPort`/`InternalApi`/`FoodStockFingerprint`/`FoodProductionStockPort`；shop-core 的 `FOOD_LOCAL` 分支（`IndustryStockOwnerPolicy` 只剩 `LEGACY_INVENTORY`、`FoodLocalDemandPlanAdapter`、`FoodProductionStockServiceImpl`、`FoodStockBridgeJournal` 等）；shop-app 4 个原生 IT | 先锁：归属一律 `LEGACY_INVENTORY`；shop-app 相关测试 |
-| 5 | 收尾：`FoodSchemaValidator` 去掉 15 张表；更新 `mappers.tsv`、剩余任务清单 §1 第 9 项 | 全量 |
+| 1 | **删 `shop.food.local-stock.enabled` 开关后面的整块**（这些端点与服务只在开关为 true 时装配，各环境默认关，现在就是 404，删除不改变任何环境的行为）：同步与对账、物料、余额、预占、退菜库存处置、报表适配，共 13 个 Mapper 与实体；`FoodStockAutoConfiguration`、`FoodLocalStockSchemaContract`、`Biz/Internal/Remote` 对应类、food-api 的契约与服务接口；`FoodMaterialSourceConfiguration` 只留宿主物料目录；`DiningOrderAuthorityServiceImpl` 去掉 `localStock` 分支（等于开关为 false）；维护任务去掉退菜处置与同步补做；shop-app 删 5 个只测本地库存的原生 IT、`FoodNonPaymentNativeHttpIT` 去掉本地库存分支 | 编译；food-core MySQL+H2、food-api/web/server/channel |
+| 2 | 生产扣料：常开（不受开关控制），出品开始时事务外调用，走 `FoodProductionInventoryRouter` → 宿主 `InventoryProductionPort`（库存服务远程实现 `ServiceProductionPort` 进 v2 后即是它）。删本地流水 `fnb_production_consumption`/`_line`，按出品事件号直接调库存服务的 consume/query/reverse；列表类端点改向库存服务查询或下线 | 等 ume 分支合入 v2 后另行确认 |
+| 3 | 宿主与 SPI：删 `spi.food.FoodLocalStockPort`/`InternalApi`/`FoodStockFingerprint`/`FoodProductionStockPort`；shop-core 的 `FOOD_LOCAL` 分支（`IndustryStockOwnerPolicy` 只剩 `LEGACY_INVENTORY`、`FoodLocalDemandPlanAdapter`、`FoodProductionStockServiceImpl`、`FoodStockBridgeJournal` 等）；shop-app 4 个原生 IT | 先锁：归属一律 `LEGACY_INVENTORY`；shop-app 相关测试 |
+| 4 | 收尾：`FoodSchemaValidator` 去掉 15 张表；更新 `mappers.tsv`、剩余任务清单 §1 第 9 项 | 全量 |
 
 第 4 步碰 shop-core 的交易文件，其中 `IndustryOrderServiceImpl` 现在有别的会话未提交的改动：提交前 `git diff HEAD` 只认自己的行，必要时先问那个会话。
 
@@ -92,12 +91,12 @@ pocket：代码里没有调用 `stock-items`、`stock-balances`、`stock-sync`�
 
 ## §4 风险
 
-- 生产扣料改不可用后，开了 `local-stock` 的环境会失去扣料。核对结果是没有环境开着（默认关、81 没有表），所以没有行为回退。
+- 删掉的都是开关为 true 才装配的部分；核对结果是没有环境开着（默认关、81 没有表），所以没有行为回退。
 - 宿主 `FOOD_LOCAL` 归属已写进订单、履约意图的「冻结归属」字段；删分支前确认各环境没有 `FOOD_LOCAL` 归属的在途单（表 0 行即无）。`IndustryStockOwnerPolicy.frozenOwner` 遇到 `FOOD_LOCAL` 改为拒绝（`CONFLICT`），不静默改成 `LEGACY`。
 
 ## §7 待确认
 
 | 编号 | 问题 | 推荐 | 谁定 |
 |---|---|---|---|
-| S-1 | 独立库存服务形态下物料目录查询（§2.2 ④）有没有批量查询 | 需要按 SKU/物料批量查单位与可用量；没有就补 | ume |
-| S-2 | 餐饮报表里的库存段退役后取哪里（§2.2 ⑥） | 报表域直接向库存服务取；餐饮不再提供库存报表事实 | 报表 / ume |
+| S-1 | 独立库存服务形态下物料目录查询（§2.2 ④）有没有批量查询 | **已有**（ume 12-04） | ume |
+| S-2 | 餐饮报表里的库存段退役后取哪里（§2.2 ⑥） | **已定**：库存服务提供远程报表事实（ume D 组）；餐饮不再提供 | 报表 / ume |

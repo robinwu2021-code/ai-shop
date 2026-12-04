@@ -156,10 +156,6 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         return this;
     }
 
-    private java.util.function.Supplier<ai.neargo.shop.food.mapper.FoodMappers.ReturnStockDispositionMapper> returnStockClaims=()->null;
-    public ProductionConsumptionServiceImpl withReturnStockClaims(java.util.function.Supplier<ai.neargo.shop.food.mapper.FoodMappers.ReturnStockDispositionMapper> source) {
-        this.returnStockClaims=source;return this;
-    }
     @Override
     public ConsumptionVO consume(String entity, String store, String actor, String eventNo) {
         outside();
@@ -437,12 +433,6 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                     }
                     if (!"CONFIRMED".equals(row.getStatus())
                             || !req.version().equals(row.getVersion())) throw conflict();
-                    var claims=returnStockClaims.get();
-                    if(claims!=null&&claims.selectCount(Wrappers.<ai.neargo.shop.food.entity.FnbReturnStockDisposition>lambdaQuery()
-                            .eq(ai.neargo.shop.food.entity.FnbReturnStockDisposition::getTenantNo,"MAIN")
-                            .eq(ai.neargo.shop.food.entity.FnbReturnStockDisposition::getEntityNo,entity)
-                            .eq(ai.neargo.shop.food.entity.FnbReturnStockDisposition::getStoreNo,store)
-                            .eq(ai.neargo.shop.food.entity.FnbReturnStockDisposition::getProductionEventNo,event))>0)throw conflict();
                     var command = json.readValue(row.getRequestSnapshot(), Command.class);
                     var reversal =
                             req.disposition()==null?new InventoryProductionPort.Reverse(command,BizKey.next("FRVS"),req.reason())

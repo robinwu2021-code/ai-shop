@@ -25,8 +25,6 @@ import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbOrderModifier;
 import ai.neargo.shop.food.entity.FnbStation;
-import ai.neargo.shop.food.entity.FnbStockBalance;
-import ai.neargo.shop.food.entity.FnbStockSyncDelivery;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import ai.neargo.shop.food.entity.FnbCheckCart;
@@ -439,53 +437,6 @@ public final class FoodMappers {
                 @Param("station") String station);
     }
 
-    /** Explicit owner predicates are retained even for internal calls without a request data scope. */
-    public interface StockSyncConfigMapper extends BaseMapper<ai.neargo.shop.food.entity.FnbStockSyncConfig> { }
-    public interface StockSyncMappingMapper extends BaseMapper<ai.neargo.shop.food.entity.FnbStockSyncMapping> { }
-    public interface StockSyncItemStateMapper extends BaseMapper<ai.neargo.shop.food.entity.FnbStockSyncItemState> { }
-    public interface StockSyncDeliveryMapper extends BaseMapper<FnbStockSyncDelivery> {
-        @Select("""
-            SELECT d.* FROM fnb_stock_sync_delivery d
-            WHERE d.tenant_no='MAIN' AND d.deleted=0
-              AND d.status IN ('PENDING','RETRYABLE','PROCESSING')
-              AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=#{now})
-              AND (#{entity} IS NULL OR d.entity_no=#{entity})
-              AND (#{store} IS NULL OR d.store_no=#{store})
-              AND NOT EXISTS (SELECT 1 FROM fnb_stock_sync_delivery earlier
-                WHERE earlier.tenant_no=d.tenant_no AND earlier.entity_no=d.entity_no
-                  AND earlier.store_no=d.store_no AND earlier.deleted=0 AND earlier.id<d.id
-                  AND earlier.status IN ('PENDING','RETRYABLE','PROCESSING'))
-            ORDER BY d.id LIMIT 1 FOR UPDATE SKIP LOCKED
-            """)
-        FnbStockSyncDelivery nextDelivery(
-                @Param("entity") String entity,
-                @Param("store") String store,
-                @Param("now") LocalDateTime now);
-    }
-    public interface StockSyncReconciliationMapper extends BaseMapper<ai.neargo.shop.food.entity.FnbStockSyncReconciliation> { }
-    public interface StockSyncDifferenceMapper extends BaseMapper<ai.neargo.shop.food.entity.FnbStockSyncDifference> { }
-    public interface StockItemMapper extends BaseMapper<ai.neargo.shop.food.entity.FnbStockItem> { }
-    public interface StockReservationMapper extends BaseMapper<ai.neargo.shop.food.entity.FnbStockReservation> { }
-    public interface StockReservationItemMapper extends BaseMapper<ai.neargo.shop.food.entity.FnbStockReservationItem> { }
-    public interface StockCommandMapper extends BaseMapper<ai.neargo.shop.food.entity.FnbStockCommand> { }
-    public interface StockMovementMapper extends BaseMapper<ai.neargo.shop.food.entity.FnbStockMovement> { }
-
-    public interface StockBalanceMapper extends BaseMapper<FnbStockBalance> {
-        @Select("SELECT * FROM fnb_stock_balance WHERE tenant_no='MAIN' AND entity_no=#{entity} "
-                + "AND store_no=#{store} AND item_no=#{item} AND deleted=0 FOR UPDATE")
-        FnbStockBalance lockBalance(@Param("entity") String entity, @Param("store") String store,
-                @Param("item") String item);
-
-        @Update("UPDATE fnb_stock_balance SET on_hand=#{onHand},reserved_qty=#{reserved},version=version+1, "
-                + "updated_at=CURRENT_TIMESTAMP(3),updated_by=#{actor} WHERE tenant_no='MAIN' "
-                + "AND entity_no=#{entity} AND store_no=#{store} AND item_no=#{item} "
-                + "AND version=#{version} AND deleted=0")
-        int replaceLockedBalance(@Param("entity") String entity, @Param("store") String store,
-                @Param("item") String item, @Param("version") long version,
-                @Param("onHand") BigDecimal onHand, @Param("reserved") BigDecimal reserved,
-                @Param("actor") String actor);
-    }
-
     public interface SalesRestrictionMapper extends TradeTableMapper<FnbSalesRestriction> { }
     public interface SalesQuotaClaimMapper extends TradeTableMapper<FnbSalesQuotaClaim> { }
     public interface ReturnMapper extends TradeTableMapper<FnbReturn> { }
@@ -586,5 +537,4 @@ public final class FoodMappers {
     }
     public interface ProductionConsumptionLineMapper extends BaseMapper<FnbProductionConsumptionLine> { }
     public interface QueueTicketMapper extends IndustryTableMapper<FnbQueueTicket> { }
-    public interface ReturnStockDispositionMapper extends BaseMapper<ai.neargo.shop.food.entity.FnbReturnStockDisposition> {}
 }

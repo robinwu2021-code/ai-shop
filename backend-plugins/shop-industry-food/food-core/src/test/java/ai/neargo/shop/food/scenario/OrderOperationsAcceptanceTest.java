@@ -20,10 +20,8 @@ import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.impl.CheckCollaborationServiceImpl;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
 import ai.neargo.shop.food.service.impl.BusinessReturnApprovalServiceImpl;
-import ai.neargo.shop.food.service.impl.FoodReturnStockServiceImpl;
 import ai.neargo.shop.food.service.impl.ProductionConsumptionServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
-import ai.neargo.shop.spi.food.FoodLocalStockPort;
 import ai.neargo.shop.spi.inventory.InventoryProductionPort;
 import ai.neargo.shop.spi.inventory.InventoryProductionPort.*;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
@@ -328,41 +326,6 @@ public class OrderOperationsAcceptanceTest {
         verify(f.inventory,times(2)).reverse(any());
         verify(f.inventory,never()).consume(any());
         verify(f.inventory,never()).query(any());
-    }
-
-    @Test
-    void returnStockRecoveryReconcilesTheOriginalDispositionWithoutReposting() {
-        var claims = mock(ReturnStockDispositionMapper.class);
-        var stock = mock(FoodLocalStockPort.class);
-        var json = new ObjectMapper();
-        var command = new FoodLocalStockPort.Command("ORIGINAL", HASH, "FOOD", "B1", 1, 1);
-        var scope = new FoodLocalStockPort.Scope("E", "S");
-        var row = new FnbReturnStockDisposition();
-        row.setEntityNo("E");
-        row.setStoreNo("S");
-        row.setReturnNo("R");
-        row.setOperationNo("DISPOSITION");
-        row.setStatus("PENDING");
-        row.setNativeSnapshot(json.writeValueAsString(new FoodReturnStockServiceImpl.NativeCall(
-                command, "RESERVATION", List.of())));
-        when(claims.selectList(any())).thenReturn(List.of(row));
-        when(claims.selectOne(any())).thenReturn(row);
-        when(claims.updateById(row)).thenReturn(1);
-        var service = new FoodReturnStockServiceImpl(claims, null, null, null, null, null,
-                null, null, null, null, null, stock, json, new Transactions());
-
-        when(stock.findCommand(scope, "RETURN", command.operationKey(), command.requestHash()))
-                .thenThrow(new IllegalStateException("stock timeout"));
-        assertThat(service.recover(10)).isEqualTo(new Report(0, 1));
-        assertThat(row.getStatus()).isEqualTo("UNKNOWN");
-        var receipt = new FoodLocalStockPort.Receipt("DOC", "RESERVATION", "FOOD_LOCAL", HASH,
-                "COMPLETED", 1, List.of(), List.of());
-        doReturn(new FoodLocalStockPort.Lookup("COMPLETED", receipt)).when(stock)
-                .findCommand(scope, "RETURN", command.operationKey(), command.requestHash());
-        assertThat(service.recover(10)).isEqualTo(new Report(1, 0));
-        assertThat(row.getStockCommandNo()).isEqualTo("DOC");
-        verify(stock, times(2)).findCommand(scope, "RETURN", command.operationKey(), command.requestHash());
-        verify(stock, never()).returnIssued(any(), any(), any(), any());
     }
 
     /** Regression: an absent reversal must never reissue the original consumption. */
