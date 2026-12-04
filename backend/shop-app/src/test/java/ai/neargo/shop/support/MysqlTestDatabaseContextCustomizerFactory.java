@@ -36,6 +36,10 @@ public final class MysqlTestDatabaseContextCustomizerFactory implements ContextC
     static final String SWITCH = "SHOP_TEST_DB";
     static final String MEMBER_SWITCH = "SHOP_TEST_MEMBER_DB";
     private static final String MEMBER_HANDLE = "shop.modules.member-marketing.datasource";
+    static final String TRADE_SWITCH = "SHOP_TEST_TRADE_DB";
+    /** 测试类自己要交易库按设计结构单独建时设它（{@code @TestPropertySource(properties = "shop.test.trade-db=separate")}） */
+    static final String TRADE_PROPERTY = "shop.test.trade-db";
+    private static final String TRADE_HANDLE = "shop.modules.trade.datasource";
 
     @Override
     public ContextCustomizer createContextCustomizer(Class<?> testClass, List<ContextConfigurationAttributes> attrs) {
@@ -81,12 +85,28 @@ public final class MysqlTestDatabaseContextCustomizerFactory implements ContextC
                 props.put("shop.datasources.mmtest.password", password);
                 props.put("shop.datasources.mmtest.driver-class-name", "com.mysql.cj.jdbc.Driver");
             }
+            // SHOP_TEST_TRADE_DB=separate 或 shop.test.trade-db=separate：交易句柄绑到按设计 DDL（05-n_trade.sql）建的独立库，
+            // 生成的 store.mapper 交易组随之装配（TDD-交易域旧库配置清理 R5-2 / C4）；库名放进 shop.test.trade-db.schema
+            String trade = ("separate".equalsIgnoreCase(System.getenv(TRADE_SWITCH))
+                    || "separate".equalsIgnoreCase(context.getEnvironment().getProperty(TRADE_PROPERTY)))
+                    && !context.getEnvironment().containsProperty(TRADE_HANDLE) ? db + "_trade" : null;
+            if (trade != null) {
+                create(trade, "schema-trade-design-mysql-test.sql");
+                props.put(TRADE_HANDLE, "tradetest");
+                props.put("shop.datasources.tradetest.url", url(trade));
+                props.put("shop.datasources.tradetest.username", user);
+                props.put("shop.datasources.tradetest.password", password);
+                props.put("shop.datasources.tradetest.driver-class-name", "com.mysql.cj.jdbc.Driver");
+                props.put("shop.store.mappers.trade.enabled", "true");
+                props.put(TRADE_PROPERTY + ".schema", trade);
+            }
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("context-owned-mysql-databases", props));
             context.addApplicationListener(event -> {
                 if (event instanceof ContextClosedEvent closed && closed.getApplicationContext() == context) {
                     drop(db);
                     drop(svc);
                     if (member != null) drop(member);
+                    if (trade != null) drop(trade);
                 }
             });
         }
