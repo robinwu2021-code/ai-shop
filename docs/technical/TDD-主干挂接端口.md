@@ -106,6 +106,7 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
 - 12-04：只写本文件（契约草稿）。
 - 12-04：§2.5 先定 T1 开单语义（业务键、重放、单事务、补偿），供美业后付开单对齐。
 - 12-04：按餐饮评审补 7 点：`touch`/`updateHeader`、行操作加版本、操作记录表（V7）、同行人编号稳定、开单同事务挂入（转 T1）、结清前置同库检查、并台带同行人。
+- 12-04：加 §8：主干端口与行业无关的规则、shop-core 行业命中归类，守卫 `CoreIndustryNeutralTest` + 已知清单 `core-industry-neutral-baseline.txt`（只减不增）。
 
 ## §7 待确认
 
@@ -118,3 +119,35 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
 | V5 | `ord_visit_line` 有效归属唯一键 | 加生成列 `active_key`（`detached_at IS NULL` 时为 `check_no|batch_no|food_line_no`）+ 唯一键；**.61 DDL 需用户批准** | 并发并台/转菜 |
 | V7 | 到店单操作记录表 `ord_visit_operation`（`check_no`、`operation_no` 唯一、`action`、`request_hash`、`result_version`、时间） | 新增，补进 05-n_trade.sql；**.61 DDL 需用户批准** | 餐饮补做扫描要能按操作号读回结果（§2.3） |
 | V6 | 设计 DDL 缺的三个索引（门店+营业日+状态、资源、预约号） | 补进 05-n_trade.sql；.61 DDL 需用户批准 | 字段文件已列 |
+
+## §8 shop-core 与行业无关（12-04 用户定：shop-core 只放零售与基础）
+
+### 8.1 主干端口规则（T6、T1、T2、T7、T0 都适用）
+
+- `caller`、`sourceSystem`、`sourceType`、`industryCode`、支付业务类型都是**调用方传入的数据**：core 只校验非空与长度，原样存、原样回，不按值分支，不写行业常量或行业枚举。
+- 行业特有的校验与语义（餐饮的资金来源证明、美业的服务执行与预约后付）放 `backend-plugins/shop-industry-*`，经端口或插件登记的钩子接入；core 只提供通用骨架。
+- 「允许哪些行业码」这类集合由插件启动时登记，不写在 core 里。
+- 需要两条数据一致（如父子单同一 `caller`）时，比较两者相等，不比较某个行业值。
+
+### 8.2 现有命中归类（基线 `dff1f931b`，36 个文件）
+
+守卫 `backend/shop-app/src/test/java/ai/neargo/shop/arch/CoreIndustryNeutralTest.java`：
+
+- shop-core 不得 import `ai.neargo.shop.food|beauty`，pom 不得引行业构件：零容忍，当前为零。
+- 去掉注释后的代码与资源里，行业词（`BEAUTY*`、`FOOD*`、`beauty…`、`dining…`、`BTY`、`FNB`，含 SQL 里的 `caller='BEAUTY'`）每个文件的个数不得超过已知清单 `backend/shop-app/src/test/resources/core-industry-neutral-baseline.txt`；收敛后要同步删减，清单只减不增。每行 `#` 后写着归类与归属。
+
+| 归属 | 处理 | 文件 |
+|---|---|---|
+| 美业 API 对齐 R2c | 通用化：报价入口按调用方传入的行业码 | `CheckoutQuoteGuard`、`MpCheckoutController`、`CounterOrderPlacementServiceImpl`、`OrderCreationRecoveryServiceImpl`、`OrderServiceImpl`、`BizOfflineReceiptController` |
+| 美业服务执行 TDD（美业会话另写） | 搬插件；通用部分改走 T1 `reserveExecution`/`recordStarted` | `ServiceExecutionService(Impl)`、`ServiceExecutionMapper`、`ServiceExecutionSchemaVerifier`、`BizManualServiceAdmissionController`、`ManualAdmissionMapper`、`manual-service-execution-schema.json`、`ExecutionStockRetentionGuard`、`ExecutionStockRetentionSchemaVerifier` |
+| r5-c6-tdd | 搬插件，经 T1「服务后付」开单 | `AppointmentPostpaidOrderStore` |
+| 美业 API 对齐 | 搬插件：美业商品快照源由插件登记 | `GoodsSnapshotSources` |
+| 交易域对齐 T0 | 通用化：行业码集合由插件登记 | `PricingConfigRequests`、`PricingQuoteCommands`、`PricingPublicationPolicy`、`PricingPreparationServiceImpl`、`PricingRuntimeConfigServiceImpl` |
+| 交易域对齐 T0 定钩子，餐饮实现 | 搬插件：餐饮资金来源与证据规则 | `PricingFundingSourcePolicy`、`PricingManualPlanCompiler`、`PricingConfigEvidenceServiceImpl` |
+| 交易域对齐 T1/T6 | 通用化：`sourceSystem` 只当数据；堂食 = 到店单 + 子订单 | `IndustryOrderService`、`IndustryOrderPortImpl`、`IndustryOrderServiceImpl`、`IndustryOrderAmendmentServiceImpl`、`IndustryFulfillmentServiceImpl` |
+| 交易域对齐 T2 | 通用化：支付业务类型由调用方传 | `IndustryCheckoutServiceImpl` |
+| 交易域对齐 | 通用化：父子单 `caller` 一致改成相等比较 | `MybatisStoreOrderReadStore` |
+| 餐饮 | 通用化：报表来源与开关改参数 | `IndustryReportFactsPortAdapter` |
+| 餐饮 + 美业 | 通用化：行业打印场景由插件登记，目录只留零售 | `print-scene-catalog.json`、`print-scene-examples.json`、`print-template-definitions.json` |
+
+只在注释里出现行业词的文件（`OrdIndustryOrderSource`、`IndustryStockOwnerPolicy`、`IndustryReportFactsService`、`PricingTaxCalculationPortImpl`、`PricingConfigEvidencePortImpl`、`SpuStdVO` 等）不计入。

@@ -1,0 +1,36 @@
+backend/shop-core/src/main/java/ai/neargo/shop/product/policy/ExecutionStockRetentionGuard.java 1  # 搬插件 · 美业服务执行 TDD
+backend/shop-core/src/main/java/ai/neargo/shop/product/policy/ExecutionStockRetentionSchemaVerifier.java 1  # 搬插件 · 美业服务执行 TDD
+backend/shop-core/src/main/java/ai/neargo/shop/product/port/GoodsSnapshotSources.java 4  # 搬插件 · 美业 API 对齐（美业商品快照源由插件注册）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/api/biz/BizManualServiceAdmissionController.java 4  # 搬插件 · 美业服务执行 TDD
+backend/shop-core/src/main/java/ai/neargo/shop/trade/api/biz/BizOfflineReceiptController.java 3  # 通用化 · 美业 API 对齐 R2c
+backend/shop-core/src/main/java/ai/neargo/shop/trade/api/mp/MpCheckoutController.java 6  # 通用化 · 美业 API 对齐 R2c
+backend/shop-core/src/main/java/ai/neargo/shop/trade/dto/PricingConfigRequests.java 2  # 通用化 · 交易域对齐 T0（行业码集合由插件登记）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/dto/PricingQuoteCommands.java 2  # 通用化 · 交易域对齐 T0（行业码集合由插件登记）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/mapper/ManualAdmissionMapper.java 2  # 搬插件 · 美业服务执行 TDD
+backend/shop-core/src/main/java/ai/neargo/shop/trade/mapper/ServiceExecutionMapper.java 7  # 搬插件 · 美业服务执行 TDD（通用部分改走 T1 reserveExecution/recordStarted）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/order/service/create/CheckoutQuoteGuard.java 7  # 通用化 · 美业 API 对齐 R2c
+backend/shop-core/src/main/java/ai/neargo/shop/trade/order/service/create/impl/CounterOrderPlacementServiceImpl.java 3  # 通用化 · 美业 API 对齐 R2c
+backend/shop-core/src/main/java/ai/neargo/shop/trade/order/service/create/impl/OrderCreationRecoveryServiceImpl.java 3  # 通用化 · 美业 API 对齐 R2c
+backend/shop-core/src/main/java/ai/neargo/shop/trade/order/service/query/MybatisStoreOrderReadStore.java 4  # 通用化 · 交易域对齐（父子单 caller 一致改成参数）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/policy/PricingFundingSourcePolicy.java 5  # 搬插件 · 交易域对齐 T0 定钩子，餐饮实现
+backend/shop-core/src/main/java/ai/neargo/shop/trade/policy/PricingManualPlanCompiler.java 3  # 搬插件 · 交易域对齐 T0 定钩子，餐饮实现
+backend/shop-core/src/main/java/ai/neargo/shop/trade/policy/PricingPublicationPolicy.java 2  # 通用化 · 交易域对齐 T0（行业码集合由插件登记）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/policy/ServiceExecutionSchemaVerifier.java 1  # 搬插件 · 美业服务执行 TDD
+backend/shop-core/src/main/java/ai/neargo/shop/trade/port/AppointmentPostpaidOrderStore.java 3  # 搬插件 · r5-c6-tdd（经 T1 服务后付）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/port/IndustryOrderPortImpl.java 2  # 通用化 · 交易域对齐 T1/T6（堂食 = 到店单 + 子订单）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/port/IndustryReportFactsPortAdapter.java 2  # 通用化 · 餐饮（sourceSystem 与开关改参数）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/service/IndustryOrderService.java 1  # 通用化 · 交易域对齐 T1/T6
+backend/shop-core/src/main/java/ai/neargo/shop/trade/service/ServiceExecutionService.java 1  # 搬插件 · 美业服务执行 TDD
+backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryCheckoutServiceImpl.java 1  # 通用化 · 交易域对齐 T2（支付业务类型由调用方传）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryFulfillmentServiceImpl.java 1  # 通用化 · 交易域对齐 T1（sourceSystem 只当数据）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryOrderAmendmentServiceImpl.java 1  # 通用化 · 交易域对齐 T1（sourceSystem 只当数据）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/IndustryOrderServiceImpl.java 3  # 通用化 · 交易域对齐 T1/T6
+backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/OrderServiceImpl.java 3  # 通用化 · 美业 API 对齐 R2c
+backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/PricingConfigEvidenceServiceImpl.java 5  # 搬插件 · 交易域对齐 T0 定钩子，餐饮实现
+backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/PricingPreparationServiceImpl.java 2  # 通用化 · 交易域对齐 T0（行业码集合由插件登记）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/PricingRuntimeConfigServiceImpl.java 2  # 通用化 · 交易域对齐 T0（行业码集合由插件登记）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/ServiceExecutionServiceImpl.java 14  # 搬插件 · 美业服务执行 TDD
+backend/shop-core/src/main/resources/META-INF/shop/manual-service-execution-schema.json 3  # 搬插件 · 美业服务执行 TDD
+backend/shop-core/src/main/resources/print/print-scene-catalog.json 26  # 通用化 · 餐饮 + 美业（行业打印场景由插件登记，目录只留零售）
+backend/shop-core/src/main/resources/print/print-scene-examples.json 3  # 通用化 · 餐饮（同上）
+backend/shop-core/src/main/resources/print/print-template-definitions.json 2  # 通用化 · 餐饮（同上）
