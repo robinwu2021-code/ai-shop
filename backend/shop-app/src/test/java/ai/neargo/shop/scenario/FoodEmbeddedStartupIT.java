@@ -35,6 +35,8 @@ import org.springframework.test.context.DynamicPropertySource;
             "shop.job.enabled=false",
             "shop.outbox.enabled=false",
             "shop.pay.deployment=standalone",
+            // 同 application-test.yml：网关登记要求 PAY 有地址；没有 near-pay 进程，支付由 support/FakeNearPay* 顶替
+            "shop.services.targets.PAY=http://127.0.0.1:9",
             "spring.sql.init.mode=never",
             "spring.flyway.enabled=true",
             "spring.flyway.placeholder-replacement=false"
@@ -51,6 +53,18 @@ class FoodEmbeddedStartupIT {
         registry.add("spring.datasource.username", () -> databaseUser());
         registry.add("spring.datasource.password", () -> databasePassword());
         registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
+        // 778f7bc4a 起会员营销句柄必须显式绑定（主应用不连支付库）：与主库同址同账号，同 application-h2db.yml 的做法
+        registry.add("shop.datasources.food-smoke-member.url", () -> root + "?allowPublicKeyRetrieval=true&useSSL=false");
+        registry.add("shop.datasources.food-smoke-member.username", () -> databaseUser());
+        registry.add("shop.datasources.food-smoke-member.password", () -> databasePassword());
+        registry.add("shop.modules.member-marketing.datasource", () -> "food-smoke-member");
+        // 发票的平台服务库（9daee99fe 起必配）：餐饮原生冒烟不验发票，同 application-h2db.yml 用内存库建表
+        registry.add("shop.datasources.service.url", () ->
+                "jdbc:h2:mem:food_smoke_svc;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;"
+                        + "INIT=RUNSCRIPT FROM 'classpath:schema-service-test.sql'");
+        registry.add("shop.datasources.service.username", () -> "sa");
+        registry.add("shop.datasources.service.password", () -> "");
+        registry.add("shop.datasources.service.driver-class-name", () -> "org.h2.Driver");
         registry.add("shop.inventory.enabled", () -> "true");
         registry.add(
                 "shop.inventory.datasource.url",

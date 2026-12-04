@@ -25,8 +25,6 @@ import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
-import ai.neargo.shop.support.FoodReadOnlyPayFixture;
-import ai.neargo.shop.svc.ConfigServiceLocator;
 import ai.neargo.shop.trade.dto.PricingConfigCommands;
 import ai.neargo.shop.trade.dto.PricingTaxSettingCommands;
 import ai.neargo.shop.trade.entity.OrdPricingTemplateRevision;
@@ -583,9 +581,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                             sku,
                             new GoodsPricingPolicyCommands.SaveReq(0, true, TaxClass.STANDARD),
                             key());
-        try (var pay =
-                new FoodReadOnlyPayFixture(
-                        context.getBean(ConfigServiceLocator.class), json, "food-native-only")) {
+        { // 定价能力由进程内假 near-pay 回答（support/FakeNearPay*Capability）
             pricingConfiguration();
             prepareStock(sku);
             var station =
@@ -976,9 +972,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     @Test
     void legacyCatalogRecoveryCreatesNewPublicationsAndPreservesOldRevisionContents()
             throws Exception {
-        try (var pay =
-                new FoodReadOnlyPayFixture(
-                        context.getBean(ConfigServiceLocator.class), json, "food-native-only")) {
+        { // 定价能力由进程内假 near-pay 回答（support/FakeNearPay*Capability）
             pricingConfiguration();
             var caps = new PricingCapabilities(0, 0, false, false, false);
             var platform =
@@ -2090,9 +2084,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                             List.of())),
                             token);
         }
-        try (var pay =
-                new FoodReadOnlyPayFixture(
-                        context.getBean(ConfigServiceLocator.class), json, "food-native-only")) {
+        { // 定价能力由进程内假 near-pay 回答（support/FakeNearPay*Capability）
             pricingConfiguration();
             awaitCapabilityWindow();
             var quote =

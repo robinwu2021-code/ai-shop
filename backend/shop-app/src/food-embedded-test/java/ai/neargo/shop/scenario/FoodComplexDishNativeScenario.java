@@ -14,8 +14,6 @@ import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.service.GoodsPricingPolicyService;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
-import ai.neargo.shop.support.FoodReadOnlyPayFixture;
-import ai.neargo.shop.svc.ConfigServiceLocator;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 
@@ -656,11 +654,7 @@ final class FoodComplexDishNativeScenario {
                 put(
                         "/biz/x/food/carts/" + cartNo + "/lines/COMPLEX",
                         Map.of("version", cart.path("version").asLong(), "line", line));
-        try (var pay =
-                new FoodReadOnlyPayFixture(
-                        f.context.getBean(ConfigServiceLocator.class),
-                        f.json,
-                        "food-native-only")) {
+        { // 定价能力由进程内假 near-pay 回答（support/FakeNearPay*Capability）
             f.pricingConfiguration();
             f.awaitCapabilityWindow();
             var quote =
