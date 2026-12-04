@@ -6,6 +6,7 @@ import java.util.Map;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.BeanInstantiationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
@@ -124,6 +125,23 @@ public class GlobalExceptionHandler {
          */
         log.warn("入参被拒 {} {} · {}", RequestLogContext.method(req), RequestLogContext.route(req, 400), rejectedFields(e));
         return ApiResult.error(ErrorCode.BAD_REQUEST.code(), firstMessage(e));
+    }
+
+    /**
+     * 查询对象（{@code @ModelAttribute} 绑定的 record）在构造器里自校验、抛业务异常时，
+     * Spring 把它包成 {@link BeanInstantiationException}。拆开后按原业务码回 ——
+     * 否则缺参（10400）会被当成服务端故障（10500），如 {@code GET /biz/schedules} 不带 resourceNos。
+     * 原因不是业务异常的（构造器自己的缺陷）仍走兜底。
+     */
+    @ExceptionHandler(BeanInstantiationException.class)
+    public ApiResult<?> onInstantiation(BeanInstantiationException e) throws Exception {
+        if (e.getCause() instanceof BizDetailedException detailed) {
+            return onBizDetailed(detailed);
+        }
+        if (e.getCause() instanceof BizException biz) {
+            return onBiz(biz);
+        }
+        return onAny(e);
     }
 
     /** MVC方法参数校验沿用统一入参错误；返回值校验失败仍是服务端缺陷。 */

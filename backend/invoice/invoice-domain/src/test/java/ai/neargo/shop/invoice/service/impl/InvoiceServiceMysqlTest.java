@@ -38,10 +38,8 @@ import ai.neargo.shop.invoice.dto.InvoiceApplicationDtos.IssueApplicationReq;
 import ai.neargo.shop.invoice.dto.InvoiceApplicationDtos.ReviseApplicationReq;
 import ai.neargo.shop.invoice.dto.InvoiceApplicationDtos.SubmitApplicationReq;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ActivateCommand;
-import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ChannelCredentials;
-import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ReviewCommand;
-import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ReviseCommand;
-import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.SubmitCommand;
+import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.CreateAccountCommand;
+import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.CredentialsCommand;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.BuyerReq;
 import ai.neargo.shop.invoice.service.InvoiceApplicationService;
 import ai.neargo.shop.invoice.service.InvoiceChannelService;
@@ -148,7 +146,9 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code jdbc:mysql://127.0.0.1:3308/?…}），每次建一个随机库、跑完删掉；没配置时跳过。
  */
 @SpringJUnitConfig(InvoiceServiceMysqlTest.Config.class)
+// member-marketing 必须显式绑定（778f7bc4a 起的启动守卫）；本测试不用会员营销，借发票库句柄即可
 @TestPropertySource(properties = {"shop.modules.invoice.datasource=service",
+        "shop.modules.member-marketing.datasource=service",
         "shop.invoice.regimes.TW_EGUI.default-gateway=TEST",
         "shop.invoice.channel.environment=TEST", "shop.invoice.delivery.enabled=true",
         "shop.invoice.delivery.public-origin=https://invoice.example.test/shop-api-v2", "shop.mail.stub=false"})
@@ -196,9 +196,7 @@ class InvoiceServiceMysqlTest {
 
     @BeforeEach
     void reset() {
-        for (var t : List.of("ivc_invoice_delivery", "ivc_channel_route_event", "ivc_channel_account_revision",
-                "ivc_channel_application_event", "ivc_channel_application_revision", "ivc_channel_application",
-                "ivc_invoice_application_event")) jdbc.update("DELETE FROM " + t);
+        for (var t : List.of("ivc_invoice_delivery", "ivc_invoice_application_event")) jdbc.update("DELETE FROM " + t);
         for (var t : List.of("ivc_transmission_attempt", "ivc_channel_account", "ivc_invoice_application_revision",
                 "ivc_invoice_application", "ivc_invoice_line", "ivc_allowance", "ivc_transmission", "ivc_invoice",
                 "ivc_buyer_preference", "ivc_user_carrier", "ivc_store_item", "ivc_store_setting",
@@ -359,12 +357,12 @@ class InvoiceServiceMysqlTest {
     void bindsTwoEntitiesAndKeepsOriginalProviderAccountAfterSwitch() {
         var secondEntity = new Scope("T1", "E2", "S2", "U2");
         var firstRange = setup.ranges(SCOPE, period).getFirst().rangeNo();
-        var first = bindChannel(SCOPE, "PROV", "12345675", "OFFICE-OLD", firstRange, 0L, true);
+        var first = bindChannel(SCOPE, "PROV", "12345675", "OFFICE-OLD", firstRange, 0L);
         secondProvider.taxId = "53212539";
         setup.saveProfile(secondEntity, new RegimeProfileReq("TW_EGUI", "53212539", "第二家", "TEST", KEY_HEX,
                 null, false, null, null, null, null, null));
         var secondRange = setup.addRange(secondEntity, new NumberRangeReq("TW_EGUI", period, "AD", 1, 50, null));
-        var second = bindChannel(secondEntity, "PROV2", "53212539", "OFFICE-SECOND", secondRange.rangeNo(), 0L, false);
+        var second = bindChannel(secondEntity, "PROV2", "53212539", "OFFICE-SECOND", secondRange.rangeNo(), 0L);
 
         var firstInvoice = issueApplication(SCOPE, "LINKED-A");
         var secondInvoice = issueApplication(secondEntity, "LINKED-B");
@@ -378,7 +376,7 @@ class InvoiceServiceMysqlTest {
 
         secondProvider.taxId = "12345675";
         var switchRange = setup.addRange(SCOPE, new NumberRangeReq("TW_EGUI", period, "AE", 1, 50, null));
-        var replacement = bindChannel(SCOPE, "PROV2", "12345675", "OFFICE-NEW", switchRange.rangeNo(), 1L, false);
+        var replacement = bindChannel(SCOPE, "PROV2", "12345675", "OFFICE-NEW", switchRange.rangeNo(), 1L);
         var newInvoice = issueApplication(SCOPE, "LINKED-A2");
         assertEquals("AE00000001", newInvoice.fiscalNumber());
         assertEquals(replacement, invoices.get(SCOPE, newInvoice.invoiceNo()).channelAccountNo());
@@ -411,30 +409,67 @@ class InvoiceServiceMysqlTest {
         assertEquals("OFFICE-SECOND", secondProvider.seen.getLast().accountCode());
     }
 
+    /** 直接开通（TDD-B端接口新分库10500修复 D3）：商家先建账户，再提交凭据；核验通过即启用并设为当前。 */
     private String bindChannel(Scope scope, String gatewayCode, String sellerTaxId, String office,
-            String rangeNo, long routeVersion, boolean supplement) {
-        var application = invoiceChannels.submit(scope,
-                new SubmitCommand("TW_EGUI", gatewayCode, List.of("DOC-1")), "submit-" + office);
-        var reviewer = new Scope(scope.tenantNo(), scope.entityNo(), scope.storeNo(), "OPS");
-        int revision = 1;
-        if (supplement) {
-            var requested = invoiceChannels.review(reviewer, application.applicationNo(),
-                    new ReviewCommand(scope.entityNo(), 1, "NEEDS_INFO", "need updated document"));
-            assertEquals("NEEDS_INFO", requested.status());
-            revision = invoiceChannels.revise(scope, application.applicationNo(),
-                    new ReviseCommand(1, List.of("DOC-2"))).currentRevision();
-            assertEquals(2, invoiceChannels.application(scope, application.applicationNo()).revisions().size());
-        }
-        invoiceChannels.review(reviewer, application.applicationNo(),
-                new ReviewCommand(scope.entityNo(), revision, "APPROVED", "verified documents"));
-        var account = invoiceChannels.verifyAndBind(reviewer, application.applicationNo(), revision,
-                new ChannelCredentials(office, "test-key", "test-secret", KEY_HEX));
+            String rangeNo, long routeVersion) {
+        var created = invoiceChannels.createAccount(scope, new CreateAccountCommand("TW_EGUI", gatewayCode, office));
+        assertEquals("PENDING", created.status());
+        assertEquals(0, created.currentRevision());
+        var route = invoiceChannels.submitCredentials(scope, created.accountNo(),
+                new CredentialsCommand("test-key", "test-secret", KEY_HEX, rangeNo, routeVersion));
+        assertEquals(routeVersion + 1, route.routeVersion());
+        assertEquals(created.accountNo(), route.activeAccountNo());
+        var account = invoiceChannels.accounts(scope).stream()
+                .filter(a -> a.accountNo().equals(created.accountNo())).findFirst().orElseThrow();
         assertEquals(sellerTaxId, account.sellerTaxId());
-        var activated = invoiceChannels.activate(reviewer,
-                new ActivateCommand(scope.entityNo(), account.accountNo(), routeVersion, rangeNo, "test activation"));
-        assertEquals(routeVersion + 1, activated.routeVersion());
-        assertEquals(account.accountNo(), activated.activeAccountNo());
-        return account.accountNo();
+        assertEquals("ACTIVE", account.status());
+        return created.accountNo();
+    }
+
+    /** 第一步只建账户：PENDING、凭据版本 0，列表里看得到（商家要回来补凭据），开票路径不认它。 */
+    @Test
+    void created_account_is_pending_visible_and_not_usable_for_issue() {
+        var created = invoiceChannels.createAccount(SCOPE, new CreateAccountCommand("TW_EGUI", "PROV", "OFFICE-OLD"));
+        assertEquals("PENDING", created.status());
+        assertEquals("12345675", created.sellerTaxId(), "卖方税号取自税制行");
+        assertEquals(List.of(created.accountNo()),
+                invoiceChannels.accounts(SCOPE).stream().map(a -> a.accountNo()).toList());
+        assertTrue(invoiceChannels.routes(SCOPE).isEmpty(), "没提交凭据，不是当前账户");
+        assertTrue(provider.seen.isEmpty(), "建账户不调厂商");
+        assertEquals(created.accountNo(), invoiceChannels.createAccount(SCOPE,
+                new CreateAccountCommand("TW_EGUI", "PROV", "OFFICE-OLD")).accountNo(), "同一主体、税制、厂商再建一次回原账户");
+        assertCode(ErrorCode.CONFLICT, () -> invoiceChannels.createAccount(SCOPE,
+                new CreateAccountCommand("TW_EGUI", "PROV", "OFFICE-OTHER")));
+        assertEquals(1, svc.queryForObject("SELECT COUNT(*) FROM ivc_channel_account", Integer.class));
+    }
+
+    /** 厂商返回的税号与税制行不符：拒绝，账户保持 PENDING、不设为当前。 */
+    @Test
+    void credentials_with_mismatched_tax_id_leave_the_account_pending() {
+        String rangeNo = svc.queryForObject("SELECT range_no FROM ivc_number_range LIMIT 1", String.class);
+        var created = invoiceChannels.createAccount(SCOPE, new CreateAccountCommand("TW_EGUI", "PROV", "OFFICE-OLD"));
+        provider.taxId = "53212539";
+        assertCode(ErrorCode.INVOICE_PROVIDER_REJECTED, () -> invoiceChannels.submitCredentials(SCOPE,
+                created.accountNo(), new CredentialsCommand("test-key", "test-secret", KEY_HEX, rangeNo, 0L)));
+        assertEquals("PENDING", invoiceChannels.accounts(SCOPE).getFirst().status());
+        assertTrue(invoiceChannels.routes(SCOPE).isEmpty());
+        assertEquals(0, svc.queryForObject("SELECT current_revision FROM ivc_channel_account WHERE account_no=?",
+                Integer.class, created.accountNo()));
+    }
+
+    /** 第二步的同一请求重放：原样回当前路由，不再调厂商、不再加版本。 */
+    @Test
+    void replayed_credentials_return_the_route_without_calling_the_provider_again() {
+        String rangeNo = svc.queryForObject("SELECT range_no FROM ivc_number_range LIMIT 1", String.class);
+        String accountNo = bindChannel(SCOPE, "PROV", "12345675", "OFFICE-OLD", rangeNo, 0L);
+        int verifies = provider.seen.size();
+        var replay = invoiceChannels.submitCredentials(SCOPE, accountNo,
+                new CredentialsCommand("test-key", "test-secret", KEY_HEX, rangeNo, 0L));
+        assertEquals(1, replay.routeVersion());
+        assertEquals(accountNo, replay.activeAccountNo());
+        assertEquals(verifies, provider.seen.size());
+        assertEquals(1, svc.queryForObject("SELECT current_revision FROM ivc_channel_account WHERE account_no=?",
+                Integer.class, accountNo));
     }
 
     private InvoiceReceipt issueApplication(Scope scope, String sourceNo) {
@@ -515,11 +550,11 @@ class InvoiceServiceMysqlTest {
                 request.applicationNo()));
     }
 
-    /** 路由并在税制行上；路由事件、账户历史版记在主库。 */
+    /** 路由并在税制行上；开通不再碰主库的通道申请、账户历史版、路由事件（新分库的主库没有这些表）。 */
     @Test
-    void channel_route_lives_on_the_regime_profile_and_history_stays_in_primary() {
+    void channel_route_lives_on_the_regime_profile_and_nothing_is_written_to_primary() {
         String rangeNo = svc.queryForObject("SELECT range_no FROM ivc_number_range LIMIT 1", String.class);
-        String accountNo = bindChannel(SCOPE, "PROV", "12345675", "OFFICE-OLD", rangeNo, 0L, false);
+        String accountNo = bindChannel(SCOPE, "PROV", "12345675", "OFFICE-OLD", rangeNo, 0L);
 
         assertEquals(accountNo, svc.queryForObject(
                 "SELECT active_account_no FROM ivc_regime_profile WHERE entity_no=?", String.class, SCOPE.entityNo()));
@@ -528,9 +563,11 @@ class InvoiceServiceMysqlTest {
         assertEquals(1, svc.queryForObject("SELECT current_revision FROM ivc_channel_account WHERE account_no=?",
                 Integer.class, accountNo));
         assertEquals(32, accountNo.length(), "账户号列是 32 位");
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ivc_channel_route_event", Integer.class));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ivc_channel_account_revision", Integer.class));
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ivc_channel_account", Integer.class));
+        for (var table : List.of("ivc_channel_application", "ivc_channel_application_revision",
+                "ivc_channel_application_event", "ivc_channel_account_revision", "ivc_channel_route_event",
+                "ivc_channel_account")) {
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class), "主库的 " + table);
+        }
         assertEquals(1, invoiceChannels.routes(SCOPE).size());
     }
 

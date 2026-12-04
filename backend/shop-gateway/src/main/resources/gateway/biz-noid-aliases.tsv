@@ -12,7 +12,6 @@ GET	/biz/invoice	/biz/invoices/{invoiceNo}
 GET	/biz/invoice-application	/biz/invoice-applications/{applicationNo}
 GET	/biz/invoice-application/events	/biz/invoice-applications/{applicationNo}/events
 GET	/biz/invoice-application/revisions	/biz/invoice-applications/{applicationNo}/revisions
-GET	/biz/invoice-channel-application	/biz/invoice-channel-applications/{applicationNo}
 GET	/biz/invoice/deliveries	/biz/invoices/{invoiceNo}/deliveries
 GET	/biz/invoice/documents	/biz/invoices/{invoiceNo}/documents
 GET	/biz/invoice/print-facts	/biz/invoices/{invoiceNo}/print-facts
@@ -46,7 +45,7 @@ POST	/biz/inventory/transfer/ship	/biz/inventory/transfers/{transferNo}/ship
 POST	/biz/inventory/transfer/void	/biz/inventory/transfers/{transferNo}/void
 POST	/biz/invoice-application/issuances	/biz/invoice-applications/{applicationNo}/issuances
 POST	/biz/invoice-application/revisions	/biz/invoice-applications/{applicationNo}/revisions
-POST	/biz/invoice-channel-application/revisions	/biz/invoice-channel-applications/{applicationNo}/revisions
+POST	/biz/invoice-channel-account/credentials	/biz/invoice-channel-accounts/{accountNo}/credentials
 POST	/biz/invoice/allowances	/biz/invoices/{invoiceNo}/allowances
 POST	/biz/invoice/deliveries	/biz/invoices/{invoiceNo}/deliveries
 POST	/biz/invoice/delivery/resends	/biz/invoices/{invoiceNo}/deliveries/{deliveryNo}/resends
