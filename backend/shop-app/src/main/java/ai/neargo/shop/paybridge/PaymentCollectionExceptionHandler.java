@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.GlobalExceptionHandler.UnauthorizedException;
 import ai.neargo.shop.portal.biz.BizPaymentEventsController;
+import ai.neargo.shop.portal.internal.InternalOrderPaymentResultController;
 import ai.neargo.shop.portal.internal.InternalPaymentCollectionController;
 
 import jakarta.validation.ConstraintViolationException;
@@ -24,9 +25,10 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import tools.jackson.core.JacksonException;
 
-/** These two wire protocols require HTTP errors before the legacy business API advice. */
+/** These wire protocols require HTTP errors before the legacy business API advice. */
 @RestControllerAdvice(assignableTypes = {
-    InternalPaymentCollectionController.class, BizPaymentEventsController.class
+    InternalPaymentCollectionController.class, InternalOrderPaymentResultController.class,
+    BizPaymentEventsController.class
 })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class PaymentCollectionExceptionHandler extends ResponseEntityExceptionHandler {
