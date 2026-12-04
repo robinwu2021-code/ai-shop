@@ -12,6 +12,16 @@ import ai.neargo.shop.event.outbox.DeliveryResult;
  */
 public interface OutboxConsumer {
 
+    /** Consumer that needs event identity and payload, independent of delivery state. */
+    interface PayloadConsumer extends OutboxConsumer {
+        @Override
+        default void consume(SysOutbox event) {
+            consumePayload(event.getEventNo(), event.getAggregateId(), event.getPayload());
+        }
+
+        void consumePayload(String eventNo, String aggregateId, String payload);
+    }
+
     /** Explicit stable identity is mandatory when opting into unified delivery. */
     default String handlerId() { throw new IllegalStateException("Stable outbox handler ID required: " + getClass().getName()); }
 
