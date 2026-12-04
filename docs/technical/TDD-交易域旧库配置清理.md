@@ -70,6 +70,39 @@
 | C5 | L5：餐饮私有迁移 `food-core/db/industry/food`、`fnb_flyway_history`、`FoodSchemaValidator` | **F1–F5**：餐饮 89 个旧表 Mapper 迁到 `prd_*`、`ord_*` 与行业库设计表 | 餐饮插件全量测试；守卫：交易句柄所连库不再建 `fnb_*`，源码不得出现 `FoodSchemaValidator` | 餐饮私有迁移相关参数同步去掉；餐饮实例要先确认行业库已有设计表 |
 | C4 | L1（交易、商品句柄部分）：`trade`、`product` 未绑定时启动失败，不再回落主库 | **主库句柄上交易/商品 Mapper 清零**：现有 79 个（§2.1），即 R2c–R2f、R3、R4、R6、F1/F4/F5 与 37 个未排方案的 Mapper；测试库按 `n_trade_full` 结构单独建 | 守卫：主库句柄上不得有交易表 Mapper（删前红，列出 79 个）；`ModuleDataSourceRegistrar` 测试：`trade`/`product` 未绑定启动失败 | 每台都必须显式配 `shop.modules.trade.datasource`、`shop.modules.product.datasource` 及对应 `shop.datasources.*`，**否则启动失败**。81 已绑；.80、166 未核实 |
 
+### 2.3 R5 → C6 方案（12-04）
+
+**现状**：预约资源有两条路，用三个开关切换。81 上三个都开着；测试一个都没开，测的全是旧路径。
+
+| 开关 | 开（81） | 关（测试、默认） |
+|---|---|---|
+| `shop.booking.rsv-canonical.enabled` | `RsvCommandAcceptance/Completion`、`RsvCreateOrConfirm`、`RsvHoldLookup/Release`、`RsvResourceCapacityRead`：命令回执走统一防重 `sys_idempotent`，占用写 `rsv_booking*` | `ResourceCommandServiceImpl`、`ResourceBookingServiceImpl`：命令写 `mch_resource_command`，占用写 `mch_booking_hold*`、`mch_resource_occupation*`、`mch_booking_owner` |
+| `shop.booking.rsv-create.enabled` | `RsvResourceCreateStore`：资源、班表、技能写 `rsv_*` | 写 `mch_resource`、`mch_schedule_rule`、`mch_personnel_skill` |
+| `shop.booking.rsv-read.trade-schema` | `BookingReadTables` 把 `mch_resource/_schedule_rule/_personnel_skill` 的读改写成 `<库>.rsv_*`；上面各 `Rsv*` 类用它拼带库名的 SQL | 读旧表 |
+
+**基线（12-04，HEAD `786da25a0`，MySQL）**：17 个类、335 个用例，红 217（失败 190、错误 27），跳过 20。其中 12 个 `scenario/Resource*IT`、`Schedule*IT`、`ActualResourceExecutionIT` 全红：它们要 `-Dresource-booking.test.admin-url`，自己重放 V592–V595 旧迁移，测的是旧 `mch_*` 路径，平时没人跑。`MerchantSubdomainBoundaryTest` 1 红（`StoreMapperScanConfig` 用了 `BookingMappers`，已有问题）。新路径的覆盖在 `shop-merchant` 的 `Rsv*Test` 与美业 `AppointmentBusinessIT`（`CanonicalResourceNativeFixture`，设计结构 `V1__trade_design.sql`）。
+
+**决定点（R5-Q1，要先定）**：新路径在**同一条主库连接**里写防重回执（主库 `sys_idempotent`）和占用（交易库 `rsv_*`，靠 `rsv-read.trade-schema` 拼库名），两库同一事务提交（`RsvCommandCompletion`：「Effect writes must use the same primary connection」）。所以 C6 原写法「Mapper 挂交易句柄、删 `rsv-read.*`」会拆掉这份原子性。
+
+| 选项 | 做法 | 代价 |
+|---|---|---|
+| 甲（推荐） | 保留同连接跨库事务；库名不再配，启动时从交易句柄的 JDBC URL 取库名，并校验主库与交易库在同一实例（不在就拒绝启动）。删 `BookingReadTables`（只服务旧 Mapper 的读改写）与 `shop.booking.rsv-*` 全部开关 | 交易库与主库必须同实例（81、.80、166 现状都是 .61 同实例）；拆实例时要重新设计 |
+| 乙 | 占用改挂交易句柄，防重回执也搬进交易库 | 要在 `n_trade_full` 加防重表（.61 DDL 需批准），等于重做命令回执 |
+| 丙 | 两库分开写，按「先回执后占用 + 补做扫描」恢复 | 新增补做扫描与幂等重放，量最大 |
+
+另一个缺口（基础功能域提出）：`PersonnelMapper.countPendingMaintenance` 用 `mch_resource_command.status='ACCEPTED'` 判断「还有未恢复的命令」，新路径的等价判据要从 `sys_idempotent` 里取 `RESOURCE_COMMAND` 未完成的回执，同 R5-Q1 一起定。
+
+**步骤**（每步单独提交，档位 1）：
+
+| # | 内容 | 测试 |
+|---|---|---|
+| R5-1 | 守卫：生产代码不得出现 `shop.booking.rsv-(canonical\|create\|read)`，不得有 SQL 读写 `mch_booking_*`、`mch_resource_occupation*`、`mch_resource_command`、`mch_resource_bucket`（删前红，列出文件） | 守卫本身 |
+| R5-2 | 新路径测试前置：`shop-app` 场景测试的交易库可选按设计 DDL 单独建（`SHOP_TEST_TRADE_DB=separate`，同会员营销库的做法），新路径用例跑在它上面 | 新路径用例在 MySQL 上绿 |
+| R5-3 | 去掉三个开关：`Rsv*` 无条件装配；删 `ResourceCommandServiceImpl`、`ResourceBookingServiceImpl` 旧分支、`BookingMappers` 旧 Mapper、`ResourceOccupationSchemaVerifier`、`PersonnelDataScopeRegistration` 里三张旧表；`PersonnelMapper` 两个计数改读新表 | 守卫绿；`Rsv*Test`、美业 `AppointmentBusinessIT`、`WalkInRecoveryIT` 不变；12 个旧路径 IT 删除或改到新路径 |
+| R5-4（C6） | 按 R5-Q1 处理库名；删 `BookingReadTables` 与 `rsv-read.*` | 守卫：源码不得出现 `rsv-read` |
+
+服务器同步：81 `run.sh` 的 `rsv-canonical/rsv-create/rsv-read.*` 参数在 R5-3/R5-4 部署后不再生效（留着无害）；.80、166 若没开这三个开关，部署后预约直接走新表，部署前要确认 `n_trade_full` 已有 `rsv_*` 表。
+
 ### 2.2 C2 的测试前置（12-03 实测）
 
 先写的守卫 `LegacyTradeStorageSwitchTest` 删前红（9 个文件）、删后绿；10 个类的 `false` 分支与两个属性已删，编译通过。随后按 MySQL 测试库跑相关 48 个测试类：
