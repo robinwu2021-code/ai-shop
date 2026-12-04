@@ -200,7 +200,9 @@ public final class AppointmentMatching {
         Instant from = startAt.toInstant().minus(1, ChronoUnit.DAYS);
         Instant to = startAt.toInstant().plus(10, ChronoUnit.DAYS);
         var windows = booking.windows(local, ids, from, to);
-        var capacity = booking.capacity(local, ids, from, to, replacement);
+        // 占用只查这次安排可能碰到的时段：引擎按「格数 × 资源数」限量，按 11 天查，店里资源一多就超限
+        var capacity = booking.capacity(local, ids, capacityFrom(startAt.toInstant(), inputs),
+                capacityTo(startAt.toInstant(), inputs), replacement);
         List<AppointmentPlanItemVO> items = new ArrayList<>();
         List<AppointmentAssignmentVO> assignments = new ArrayList<>();
         List<ResourcePlanContract.Demand> demands = new ArrayList<>();
@@ -334,6 +336,32 @@ public final class AppointmentMatching {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         return selected;
+    }
+
+    /** 第一项最早的需求起点（前置缓冲、负偏移）再留一格。 */
+    private static Instant capacityFrom(Instant start, List<MatchItem> inputs) {
+        long before = 0;
+        for (var input : inputs) {
+            long earliest = input.duration().bufferBeforeMin();
+            for (var rule : input.rules()) {
+                earliest = Math.max(earliest, (long) input.duration().bufferBeforeMin() - rule.offsetMin());
+            }
+            before = Math.max(before, earliest);
+        }
+        return start.minus(before + 5, ChronoUnit.MINUTES);
+    }
+    /** 逐项排下去的最晚终点上界：每份都按前置缓冲 + 最长需求 + 后置缓冲 + 两次取整计。 */
+    private static Instant capacityTo(Instant start, List<MatchItem> inputs) {
+        long span = 0;
+        for (var input : inputs) {
+            long longest = input.duration().minutes();
+            for (var rule : input.rules()) {
+                longest = Math.max(longest, (long) rule.offsetMin() + rule.durationMin());
+            }
+            span += input.request().qty() * (input.duration().bufferBeforeMin() + longest
+                    + input.duration().bufferAfterMin() + 10L);
+        }
+        return start.plus(span + 5, ChronoUnit.MINUTES);
     }
 
     private Map<String, Integer> occupied(List<BeautyBooking.Fact> pool,

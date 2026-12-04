@@ -410,7 +410,9 @@ public class BeautyBookingService implements BeautyBooking {
                 throw new Rejected("RESOURCE_UNAVAILABLE");
             }
             var qualifiers = requirements.getOrDefault(new Group(unit.resourceNo(), unit.sourceLineRef()), List.of());
-            if (fact.type() != Type.STAFF ? !qualifiers.isEmpty() : qualifiers.isEmpty() || fact.personnelNo() == null) {
+            // 非人员资源（房间等）只能带豁免（required=false，平台计划契约里的显式证据），不能带项目资质
+            if (fact.type() != Type.STAFF ? qualifiers.stream().anyMatch(ResourcePlanCodec.Qualification::required)
+                    : qualifiers.isEmpty() || fact.personnelNo() == null) {
                 throw unavailable();
             }
             for (var qualifier : qualifiers) {
