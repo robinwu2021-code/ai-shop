@@ -82,10 +82,10 @@ public class FoodOperationsConfiguration {
             FoodMappers.OrderLineMapper orderLines,FoodMappers.KitchenTicketMapper tickets,
             FoodMappers.KitchenTaskMapper tasks,FoodMappers.KitchenEventMapper events,
             FoodMappers.ConfigRevisionMapper revisions,ObjectProvider<StoreCardQueryPort> stores,ObjectProvider<InventoryProductionPort> inventory,
-            ObjectProvider<ai.neargo.shop.spi.food.FoodProductionStockPort> stockOwners,ObjectMapper json,@Qualifier("transactionManager") PlatformTransactionManager manager) {
+            ObjectMapper json,@Qualifier("transactionManager") PlatformTransactionManager manager) {
         return new ProductionConsumptionServiceImpl(heads,lines,batches,orderLines,tickets,tasks,events,
                 revisions,numbers -> stores.getObject().cards(numbers),
-                new ai.neargo.shop.food.port.FoodProductionInventoryRouter(stockOwners::getIfUnique,inventory::getIfUnique),json,manager);
+                new ai.neargo.shop.food.port.FoodProductionInventoryRouter(inventory::getIfUnique),json,manager);
     }
     @Bean @ConditionalOnMissingBean(KitchenReturnService.class)
     KitchenReturnService kitchenReturnService(FoodMappers.ReturnMapper returns,FoodMappers.ReturnItemMapper items,

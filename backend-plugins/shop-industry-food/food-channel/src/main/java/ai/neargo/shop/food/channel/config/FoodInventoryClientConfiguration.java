@@ -28,15 +28,6 @@ import org.springframework.context.annotation.Lazy;
 /** Standalone food-server import only; embedded PLATFORM retains its authoritative local inventory port. */
 @Configuration(proxyBeanMethods = false)
 public class FoodInventoryClientConfiguration {
-    @Bean @Lazy
-    ai.neargo.shop.spi.food.FoodProductionStockInternalApi foodProductionStockInternalApi(InternalHttp http) {
-        return http.client(ServiceName.PLATFORM,ai.neargo.shop.spi.food.FoodProductionStockInternalApi.class,Duration.ofSeconds(5));
-    }
-    @Bean @ConditionalOnMissingBean(ai.neargo.shop.spi.food.FoodProductionStockPort.class)
-    ai.neargo.shop.spi.food.FoodProductionStockPort coreFoodProductionStockPort(
-            ObjectProvider<ai.neargo.shop.spi.food.FoodProductionStockInternalApi> api) {
-        return new ai.neargo.shop.food.channel.port.CoreFoodProductionStockPortImpl(api::getObject);
-    }
     @Bean @ConditionalOnMissingBean(InventoryReservationClient.class)
     @ConditionalOnProperty(prefix="shop.inventory.service",name="base-url")
     InventoryReservationClient foodInventoryClient(Environment env){
