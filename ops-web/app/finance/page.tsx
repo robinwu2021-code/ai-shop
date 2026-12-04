@@ -28,6 +28,7 @@ import { PayChannelTab } from "./pay-channel-tab";
 import { SettleBatchTab } from "./settle-batch-tab";
 import { DebtTab } from "./debt-tab";
 import { ChannelMessageTab } from "./channel-message-tab";
+import { movedToPayCenter } from "@/lib/pay-ops/moved-tabs";
 import { PayoutAccountTab } from "./payout-account-tab";
 import { SettleStatsTab } from "./settle-stats-tab";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -69,7 +70,8 @@ export default function FinancePage() {
 function FinanceRoute() {
   const router = useRouter();
   const tab = useSearchParams().get("tab");
-  const target = tab === "points" ? "/points?tab=overview" : tab === "points-policy" ? "/points?tab=switches" : null;
+  const target = tab === "points" ? "/points?tab=overview" : tab === "points-policy" ? "/points?tab=switches"
+    : movedToPayCenter("/finance", tab);
   useEffect(() => { if (target) router.replace(target); }, [router, target]);
   return target ? null : <FinanceInner />;
 }

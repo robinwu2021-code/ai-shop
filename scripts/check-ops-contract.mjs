@@ -102,7 +102,8 @@ function opsCalls() {
     // 反引号串与双引号串要分开匹配：模板串里合法地含有 `"lock"` 这种引号，
     // 用 `[^`"]+` 一把抓会在第一个引号处截断，把路径切掉半截 —— 而截出来的
     // 半截路径当然「后端没有」，于是一条实现好的接口被报成零实现。
-    const RE = /client\.(get|post|put|delete)\(\s*(?:`([^`]*)`|"([^"]*)")/g;
+    // 带泛型实参的调用（`client.get<Page<X>>(…)`）也要认：此前漏了这一形态，16 个缺口没被报出来。
+    const RE = /client\.(get|post|put|delete)(?:<[^()]*>)?\(\s*(?:`([^`]*)`|"([^"]*)")/g;
     for (const m of src.matchAll(RE)) {
       for (const p of expand(m[2] ?? m[3])) {
         out.push({ file: f, key: `${m[1].toUpperCase()} ${shape(p)}` });

@@ -114,3 +114,22 @@ POST /ops/settle-batches/*/release
 POST /ops/settle/pay-channels/*/rates
 PUT /ops/finance/tax-rule
 PUT /ops/settle/pay-channels/*
+
+# 2026-12-04 扫描器补认 client.get<T>(…) 后才看见的 16 条：随 778f7bc4a 删内嵌支付失去后端（TDD-主应用对接near-pay-v2 S6）。
+# 对账差异三条已由 /orders 旧页签跳支付中心「对账差异」顶替，函数留待前端会话删；其余等 near-pay /pay-ops/v2 补口。
+GET /ops/payables
+GET /ops/payables/payout-list
+GET /ops/payments/recon-axes
+GET /ops/payments/recon-coverage
+GET /ops/payments/recon-diffs
+GET /ops/points/types
+GET /ops/purchase-invoices
+GET /ops/settle-stats
+POST /ops/payables/*/confirm
+POST /ops/payables/*/no-invoice
+POST /ops/payables/*/paid
+POST /ops/payables/bank-flows/import
+POST /ops/payments/recon-diffs/*/ignore
+POST /ops/payments/recon-diffs/*/resolve
+POST /ops/purchase-invoices/*/reject
+POST /ops/purchase-invoices/*/verify

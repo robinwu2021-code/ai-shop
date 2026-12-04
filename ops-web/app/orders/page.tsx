@@ -3,8 +3,9 @@
 // 订单管理（矩阵 P-4.1）。**样板页 ②：列表 + 详情抽屉 + 关联数据 + 导出**。
 // 与商家页的差异是刻意的：这里演示「一行展开成一件事」的详情抽屉与跨查询的兄弟单，
 // 而不是审核那种状态机推进。
-import { Suspense, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { movedToPayCenter } from "@/lib/pay-ops/moved-tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { ReconAxes } from "./recon-axes";
@@ -64,7 +65,15 @@ const useReconStatusMap = (c: Copy): StatusMap<ReconStatus> => ({
 });
 
 export default function OrdersPage() {
-  return <Suspense fallback={null}><OrdersInner /></Suspense>;
+  return <Suspense fallback={null}><OrdersRoute /></Suspense>;
+}
+
+/** 支付对账两个页签的后端随内嵌支付删除，改看支付中心「对账差异」（near-pay /pay-ops/v2，TDD-主应用对接near-pay-v2 S6）。 */
+function OrdersRoute() {
+  const router = useRouter();
+  const target = movedToPayCenter("/orders", useSearchParams().get("tab"));
+  useEffect(() => { if (target) router.replace(target); }, [router, target]);
+  return target ? null : <OrdersInner />;
 }
 
 function OrdersInner() {
