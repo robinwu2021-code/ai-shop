@@ -48,6 +48,21 @@
    - 发票通道改为两步直接开通，删掉申请相关端点。
 9. **修预推送闸门的重复端点**（#78）：生成器把权限码相同的同一端点合成一行；重新生成过期生成物。
 
+## 三之二、子任务与子会话
+
+| 子任务 | 由谁做 | 状态 | 代码 / 文档 |
+|---|---|---|---|
+| 修 v2 三处读旧表的 B 端接口（排班缺参、支付商户号、发票通道） | 子会话「修 v2 三处读旧表的 B 端接口」，分支 `claude/v2-biz-10500-fixes` | **已完成，已并入 v2**（`fba638b21`）。**未部署到 .81**：.81 现在的包不含这些改动，要上 .81 就按第六节 cherry-pick 后重新打包 | [TDD-B端接口新分库10500修复](../../technical/TDD-B端接口新分库10500修复.md) |
+| ↳ Pocket 跟进发票接口改动 | pocket 会话 | 未做：申请类端点已删，改为 `POST /biz/invoice-channel-accounts` 建账户，再 `…/{accountNo}/credentials` 提交凭据 | 调用点清单见该 TDD §2.0-D3 |
+| ↳ 发票模块 MySQL 测试 | — | 需要本机 MySQL 环境（`COMMERCE_MYSQL_URL`）。子会话报告 67/67 通过，本会话合并后没有复跑 | — |
+| 券改走会员营销库 `ent_*` | 未开始（有待启动的会话卡片） | issue #75，须先由用户确认券迁移 TDD 的 §2.0 | `docs/technical/TDD-券迁移-旧券链改走权益服务.md` |
+| 本地进件写路径退役 | 未开始 | issue #76 | — |
+| 美业结账缺表 | 未开始 | issue #77 | — |
+| 预推送重复端点 | **已完成**（本会话） | issue #78 已关闭，修复见 `4f44aba7d` | — |
+| 预推送 23 条守卫失败 | 未开始 | issue #79 | — |
+| near-pay 侧：B 端收款按收单库重做、商城单推送签名、G6、G7 | pay 会话（near-pay 仓库） | 已部署到 166，最新 `6f7180df`（10:56Z） | near-pay 仓库 `docs/database/v2/支付成功推送ai-shop方案-2026-12-04.md` |
+| B 端商户 App 联调 | pocket 会话，使用门店 1121 店主账号 | 进行中 | — |
+
 ## 四、配置（.81，均已备份）
 
 - `run.sh` 命令行：`--shop.nearpay.store-sync.enabled=true --shop.pay.acquiring.mode=v2`，PAY 回落 `http://192.168.3.166:18083`。仓库副本 `deploy/ume/v2-166-release/beauty81/run.sh` 已同步。
@@ -72,6 +87,7 @@
 | 本地进件写路径与 `mch_payment_merchant` 退役 | issue #76 | — |
 | 预推送 23 条守卫失败 | issue #79 | v2 正常推送仍需 `--no-verify` |
 | v2 最新代码在 .81 启动失败：`bookingMappers.PersonnelSkillMapper` bean 名冲突，来自 `c237eb98e`（美业预约引擎迁移） | 未提 issue | 美业负责人；修好前 .81 只能用 cherry-pick 包 |
+| .81 部署子会话的 B 端修复（排班、支付商户号占位、发票直接开通） | 已合入 v2，未部署 | 部署前要先通知 Pocket：发票申请端点会消失 |
 | near-pay 缺口：查单不带渠道交易号与成功时间（G2）；没有退款查询（G1） | 绕开中 | pay 会话 |
 | 5 个依赖旧收款表的 MySQL 集成测试被 `@Disabled` | 待按新方式重写 | TDD-收款播报与站内信拆分 §6 |
 | 0 元单在 v2 模式下会被 near-pay 拒（金额须大于 0） | 待定 | TDD-订单支付改走near-pay收单v2 §6 |
