@@ -1,6 +1,6 @@
 # TDD-主干挂接端口（T6 到店单 → T1 开单 → T2+T7 收款与状态机 → T0 报价）
 
-状态：**设计中**（T6 契约草稿，待 §7 定案后实现）
+状态：**实现中**（T6 本地端口与服务已实现，远程形态待做；T1 契约已评审）
 关联：[交易开发清单 README §3、§4.1](交易开发清单/README.md)（方案编号 T0–T7）·
 [三业交易主干与分支嫁接-抽象与代码对齐](三业交易主干与分支嫁接-抽象与代码对齐.md)（挂接面 A0–A5）·
 [餐饮-测试清理与F3帐单簇方案](餐饮-测试清理与F3帐单簇方案-2026-12-03.md) §二（F2 的八张表去向与待定问题）·
@@ -70,6 +70,11 @@
   - 其余写操作：每次写记一行**操作记录** `ord_visit_operation`（`check_no`、`operation_no` 唯一、`action`、`request_hash`、`result_version`），`operation_no` 由 `(checkNo, action, key)` 摘要生成，与业务改动同一事务提交。重放按 `operation_no` 读回当时的结果版本；同号不同 `request_hash` 报 `CONFLICT`。
   - 不用「状态 + 版本」判重放：冻结/解冻、换桌再换回、清台这些来回切换的操作，崩溃后补做扫描重放时分不清「已做过」和「真冲突」（餐饮 12-04 指出）。
   - `ord_visit_operation` 是新表，要补进 05-n_trade.sql，.61 DDL 需用户批准（§7 V7）。待定见 §7 V3、V7。
+- **12-04 用户定「只考虑零售部分的需求」，V5–V7 不做，以下为实际实现**（不新增表、键、索引）：
+  - `open`/`split`：单号 `CK` + hash(tenant, store, key)，`uk_food_1` 冲突即读回；开单要素不同报 `CONFLICT`。
+  - `attachLines`/`moveLines`/`merge`：归属记录号 `VM` + hash(checkNo, operationNo, batchNo, lineNo)，`uk_food_line_membership` 保证唯一；同操作号全部已在即重放（返回当前单，不加版本），部分在或数量不同报 `CONFLICT`。新挂入的订单行若已有效归属任何到店单报 `CONFLICT`。
+  - 其余写操作只以 `expectedVersion` 为围栏：版本不符报 `CONFLICT`，调用方重读后决定。来回切换类操作在崩溃后的补做记录归调用方，放行业库。
+  - 已知限制：没有 V5 唯一键，两张不同到店单同时挂入同一订单行时，靠各自版本围栏挡不住，极端并发可能重复挂入。
 
 ### 2.4 测试
 
@@ -147,7 +152,14 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
 
 ## §5 对账三 · 实现 → 需求
 
-（实现后回填）
+| AC | 实现 | 测试 |
+|---|---|---|
+| AC1 | `spi.trade.VisitPort`（shop-base）；`trade.visit.VisitServiceImpl`（shop-core，交易组 Mapper 打开时装配） | 守卫 `VisitSingleWriterTest`：生产代码只有它用 `ord_visit*` |
+| AC2 | §2.1 全部操作；`openFromAppointment` 待 `AppointmentPort`；远程形态（`VisitInternalApi`、`RemoteVisitPort`）待做 | `VisitServiceTest` 7 条 |
+| AC3 | 状态改动集中在 `bump`：`UPDATE … WHERE status IN (…) AND version=?` | 非法迁移各一条 |
+| AC4 | §2.3 实际实现 | 开单、挂行、转行、并台、拆台重放 |
+| AC5 | `@Transactional(tradeTxManager)`，只用交易句柄 | 同上 |
+| AC6 | `@TestPropertySource(shop.test.trade-db=separate)`，MySQL | 同上 |
 
 ## §6 对账二 · 设计 → 实现
 
@@ -157,6 +169,7 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
 - 12-04：加 §2.6 T1 `OrderPlacementPort` 契约草稿（服务后付 = POSTPAY + SERVICE 行、`findPlacement`、通用 `reserveExecution`/`recordStarted`）。
 - 12-04：r5-c6-tdd 评审 §2.6：同意两处不同；T1-Q1、T1-Q2 定案；新增 T1-Q3（现价还是预约时价）待用户定。
 - 12-04：用户定 T1-Q3：按现价收。
+- 12-04：用户定 V1、V2、V4 按推荐；V5–V7「只考虑零售部分的需求」，不做。T6 本地端口与服务落地，见 §5。
 - 12-04：加 §8：主干端口与行业无关的规则、shop-core 行业命中归类，守卫 `CoreIndustryNeutralTest` + 已知清单 `core-industry-neutral-baseline.txt`（只减不增）。
 
 ## §7 待确认

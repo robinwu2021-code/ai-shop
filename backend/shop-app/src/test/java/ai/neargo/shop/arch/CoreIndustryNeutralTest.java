@@ -37,6 +37,8 @@ class CoreIndustryNeutralTest {
     private static final Pattern INDUSTRY_WORD = Pattern.compile("(?i)beauty|food|dining|\\bBTY\\b|\\bFNB\\b");
     private static final Pattern PLUGIN_IMPORT = Pattern.compile("(?m)^\\s*import\\s+(static\\s+)?ai\\.neargo\\.shop\\.(food|beauty)\\.");
     private static final Pattern PLUGIN_ARTIFACT = Pattern.compile("<artifactId>[^<]*(food|beauty|industry)[^<]*</artifactId>");
+    /** 设计 DDL 的列名（{@code ord_visit_line.food_line_no} = 订单行号），改名是库表变更，不算写死行业。 */
+    private static final Pattern DESIGN_COLUMN = Pattern.compile("food_line_no|FoodLineNo");
     private static final List<String> RESOURCE_SUFFIXES = List.of(".json", ".xml", ".sql", ".yml", ".yaml", ".properties");
 
     @Test
@@ -102,7 +104,7 @@ class CoreIndustryNeutralTest {
     }
 
     private static void count(Map<String, Integer> out, Path f, String text) {
-        Matcher m = INDUSTRY_WORD.matcher(text);
+        Matcher m = INDUSTRY_WORD.matcher(DESIGN_COLUMN.matcher(text).replaceAll(""));
         int n = 0;
         while (m.find()) {
             n++;
