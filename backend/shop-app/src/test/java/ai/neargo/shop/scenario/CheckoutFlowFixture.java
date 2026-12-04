@@ -16,7 +16,9 @@ import ai.neargo.shop.member.service.MemberCodeResolveService;
 import ai.neargo.shop.product.service.StoreSalesCatalogService;
 import ai.neargo.shop.spi.product.StoreSalesCatalogPort;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
+import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.CheckoutPort;
+import ai.neargo.shop.support.FakeNearPay;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +59,7 @@ abstract class CheckoutFlowFixture {
     @Autowired protected MemberCodeResolveService identities;
     @Autowired protected MutableClock testClock;
     @Autowired protected DataSource dataSource;
+    @Autowired protected FakeNearPay nearPay;
     protected String entity;
     protected String store;
     protected String actor;
@@ -213,6 +216,12 @@ abstract class CheckoutFlowFixture {
                 coupon,
                 Map.of(),
                 null);
+    }
+
+    /** 收款事实只在 near-pay（2026-12-03 起不再内嵌支付）：在假 near-pay 上记一笔已成功的微信收款。 */
+    protected void nearPayPaid(String orderNo, long amountMinor, String tradeNo) {
+        nearPay.confirm(orderNo, tradeNo, key -> new SettlePort.PaymentOpen(orderNo, buyer, entity, "WECHAT",
+                amountMinor, "checkout test", "CNY", List.of(), null));
     }
 
     protected String promoCoupon(String scopeType, int minQty, int times) {

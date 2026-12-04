@@ -22,6 +22,7 @@ import ai.neargo.shop.spi.trade.CheckoutPort.PrepareCheckoutReq;
 import ai.neargo.shop.trade.service.OrderService;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,6 +64,8 @@ import javax.imageio.ImageIO;
 /**
  * Actual current cashier HTTP, frozen consumer consent and authoritative offline ledger receipts.
  */
+@Disabled("线下收款确认走 near-pay confirmOffline，接口上线前报 PAY_STANDALONE_UNAVAILABLE；"
+        + "接回时（TDD-主应用对接near-pay-v2 §S5）打开")
 @EnabledIfSystemProperty(named = "checkout.test.native", matches = "true")
 class OfflineReceiptFlowTest extends CheckoutFlowFixture {
     @Autowired private WebApplicationContext context;

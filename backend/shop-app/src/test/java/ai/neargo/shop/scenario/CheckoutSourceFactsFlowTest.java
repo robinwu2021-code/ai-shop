@@ -83,7 +83,8 @@ class CheckoutSourceFactsFlowTest extends CheckoutFlowFixture {
                 .singleElement()
                 .satisfies(
                         payment -> {
-                            assertThat(payment.paymentNo()).isEqualTo("P-" + sku);
+                            assertThat(payment.paymentNo())
+                                    .isEqualTo(nearPay.paid(result.orderNo()).paymentNo());
                             assertThat(payment.tradeNo()).isEqualTo("T-" + sku);
                             assertThat(payment.outTradeNo()).isNull();
                             assertThat(payment.paymentOperationNo()).isNull();
@@ -146,7 +147,7 @@ class CheckoutSourceFactsFlowTest extends CheckoutFlowFixture {
         receipt(result, 303);
         var verified = source(result);
         assertThat(verified).isNotNull();
-        jdbc.update("UPDATE stl_payment SET status='FAILED' WHERE payment_no=?", "P-" + sku);
+        nearPay.revoke(result.orderNo());
         var unknown = source(result);
         assertThat(unknown.financialState()).isEqualTo("UNKNOWN");
         assertThat(unknown.sourceRevision()).isEqualTo(verified.sourceRevision());
@@ -240,16 +241,7 @@ class CheckoutSourceFactsFlowTest extends CheckoutFlowFixture {
         jdbc.update(
                 "UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?",
                 result.subOrderNo());
-        jdbc.update(
-                "INSERT INTO"
-                        + " stl_payment(payment_no,direction,order_no,user_no,pay_channel,amount_minor,"
-                          + "currency,status,trade_no,created_at,updated_at)"
-                        + " VALUES (?,'PAY',?,?,'WECHAT',?,'CNY','SUCCESS',?,NOW(),NOW())",
-                "P-" + sku,
-                result.orderNo(),
-                buyer,
-                amount,
-                "T-" + sku);
+        nearPayPaid(result.orderNo(), amount, "T-" + sku);
     }
 
     @Autowired

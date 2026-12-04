@@ -156,15 +156,7 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
     }
 
     private void paymentFact(CheckoutPort.CheckoutResult result) {
-        jdbc.update(
-                "INSERT INTO"
-                        + " stl_payment(payment_no,direction,order_no,user_no,pay_channel,amount_minor,"
-                        + "currency,status,trade_no,created_at,updated_at)"
-                        + " VALUES (?,'PAY',?,?,'WECHAT',303,'CNY','SUCCESS',?,NOW(),NOW())",
-                "P-" + sku,
-                result.orderNo(),
-                buyer,
-                "T-" + sku);
+        nearPayPaid(result.orderNo(), 303, "T-" + sku);
     }
 
     @Autowired private FulfillmentQueryPort fulfillment;

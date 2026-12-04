@@ -97,3 +97,17 @@
 
 根因：`MerchantMappers.OperatorAccessMapper#selectAccess` 等 27 处 `CAST(x AS BINARY)` 在 H2 是 `BINARY(1)`，只比首字节，同首字母的主体/账号被当成同一个，查出 2 行即拒。改为 `BINARY(256)`（与储值代码一致）；MySQL 9.7 上核对语义不变（区分大小写、不同编号不等）。
 `Manual*IT` 需 MySQL（`CHECKOUT_NATIVE_MYSQL_URL`/`MANUAL_INVENTORY_MYSQL_URL`），另行跑。
+
+### 护栏续（2026-12-04，基线 `a6b6ffc56` 移除内嵌支付之后）
+
+H2 下 22 红，分两类：
+
+| 类 | 用例 | 处理 |
+|---|---|---|
+| 内嵌支付移除带进来的（该提交跑全量时没带 `-Dcheckout.test.native=true`） | `CheckoutSourceFactsFlowTest` 5、`CheckoutManagedLifecycleFlowTest` 1、`CheckoutRestartNativeTest` 1：夹具往 `stl_payment` 塞收款，而收款事实现在只从 near-pay 读 | 改在假 near-pay 上记收款（`CheckoutFlowFixture#nearPayPaid`；冲正用 `FakeNearPay#revoke`）；重启用例在第二个上下文补记（near-pay 是独立服务，不随主应用重启丢） |
+| 同上 | `OfflineReceiptFlowTest` 9：线下收款确认在独立支付形态报 `PAY_STANDALONE_UNAVAILABLE` | 设计如此（[TDD-主应用对接near-pay-v2](TDD-主应用对接near-pay-v2.md) S5：near-pay `confirmOffline` 上线后接回）；整类 `@Disabled` 写明接回时打开，不删 |
+| H2 与 MySQL 锁/方言差异 | `CheckoutNativeMysqlTest` 3（触发器、`DATE_SUB`）、`CheckoutOwnerBoundaryFlowTest` 1、`CheckoutPricingFlowTest` 2、`CheckoutSourceFactsFlowTest` 1（H2 误报死锁） | 不改；在 MySQL 上跑全绿 |
+
+结果：`SHOP_TEST_DB=mysql`、4 进程，`Checkout*Test` + `OfflineReceiptFlowTest` 102 例除线下收款 9 例外全绿；`CheckoutRestartNativeTest` 不走测试上下文，要自建库后用环境变量跑（`CHECKOUT_NATIVE_MYSQL_URL`、`SPRING_DATASOURCE_*`、`SHOP_DATASOURCES_SERVICE_*` 指向 3499 上按 `schema-mysql-test.sql`/`schema-service-mysql-test.sql` 建的库），通过。
+**以后结账测试一律 `SHOP_TEST_DB=mysql -Dcheckout.test.native=true` 跑**，H2 那 7 个红不代表问题。
+`Manual*IT` 仍没跑：现有跑法（`scripts/verify-manual-service-admission.mjs`）用的是 V538 时的结构快照，已对不上；要另建夹具。

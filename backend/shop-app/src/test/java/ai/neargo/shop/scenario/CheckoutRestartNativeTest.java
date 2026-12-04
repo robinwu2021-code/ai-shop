@@ -61,14 +61,6 @@ class CheckoutRestartNativeTest {
             fixture.jdbc.update(
                     "UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?",
                     created.subOrderNo());
-            fixture.jdbc.update(
-                    "INSERT INTO stl_payment(payment_no,direction,order_no,user_no,pay_channel,"
-                            + "amount_minor,currency,status,trade_no,created_at,updated_at) "
-                            + "VALUES (?,'PAY',?,?,'WECHAT',303,'CNY','SUCCESS',?,NOW(),NOW())",
-                    "P-" + fixture.sku,
-                    created.orderNo(),
-                    fixture.buyer,
-                    "T-" + fixture.sku);
         } finally {
             first.close();
         }
@@ -78,6 +70,8 @@ class CheckoutRestartNativeTest {
             second.getAutowireCapableBeanFactory().autowireBean(fixture);
             requireNativeDatabase(fixture);
             assertThat(fixture.checkout).isNotSameAs(firstOwner);
+            // 收款事实在 near-pay（独立服务，主应用重启不影响它）；假 near-pay 随上下文新建，在这里补记
+            fixture.nearPayPaid(created.orderNo(), 303, "T-" + fixture.sku);
             fixture.testClock.at = quote.expiresAt().plusSeconds(60);
             assertThat(
                             fixture.asMerchant(

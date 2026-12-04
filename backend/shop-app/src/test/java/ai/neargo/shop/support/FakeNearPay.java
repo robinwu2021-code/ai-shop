@@ -90,6 +90,13 @@ public class FakeNearPay implements OrdinaryPaymentInitiationPort, OrdinaryPayme
                 .map(this::settle).isPresent();
     }
 
+    /** 渠道把订单已成功的收款判为失败（对账冲正）：此后按订单查不到成功收款。 */
+    public synchronized void revoke(String orderNo) {
+        find(a -> a.orderNo().equals(orderNo) && "SUCCESS".equals(a.status())).ifPresent(a ->
+                attempts.set(attempts.indexOf(a), new Attempt(a.paymentNo(), a.outTradeNo(), a.orderNo(), a.userNo(),
+                        a.entityNo(), a.payChannel(), a.tradeNo(), a.amountMinor(), a.currency(), "FAILED", null)));
+    }
+
     /** 订单最近一笔已成功的收款；没有返回 null。 */
     public synchronized Attempt paid(String orderNo) {
         return find(a -> a.orderNo().equals(orderNo) && "SUCCESS".equals(a.status())).orElse(null);
