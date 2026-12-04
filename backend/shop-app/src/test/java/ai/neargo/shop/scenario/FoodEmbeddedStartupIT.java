@@ -38,7 +38,8 @@ import org.springframework.test.context.DynamicPropertySource;
             // 同 application-test.yml：网关登记要求 PAY 有地址；没有 near-pay 进程，支付由 support/FakeNearPay* 顶替
             "shop.services.targets.PAY=http://127.0.0.1:9",
             "spring.sql.init.mode=never",
-            "spring.flyway.enabled=true",
+            // 主库迁移已从部署配置删除（2026-11-27）：主库按设计结构建，同 SHOP_TEST_DB=mysql 的测试（见 resetPrimary）
+            "spring.flyway.enabled=false",
             "spring.flyway.placeholder-replacement=false"
         })
 class FoodEmbeddedStartupIT {
@@ -48,6 +49,7 @@ class FoodEmbeddedStartupIT {
         if (root == null || !root.matches("jdbc:mysql://127[.]0[.]0[.]1:[0-9]+/food_host_smoke(?:_[a-z0-9_]{1,32})?")) {
             throw new IllegalArgumentException("Disposable loopback database required");
         }
+        resetPrimary(root);
         registry.add(
                 "spring.datasource.url", () -> root + "?allowPublicKeyRetrieval=true&useSSL=false");
         registry.add("spring.datasource.username", () -> databaseUser());
@@ -78,6 +80,62 @@ class FoodEmbeddedStartupIT {
                 () -> root + "_inv?allowPublicKeyRetrieval=true&useSSL=false");
         registry.add("shop.inventory.datasource.username", () -> databaseUser());
         registry.add("shop.inventory.datasource.password", () -> databasePassword());
+    }
+
+    /**
+     * 主库（平台、商品、交易等设计表，如 {@code ops_staff}）按 {@code schema-mysql-test.sql} 重建 —— 与
+     * {@code MysqlTestDatabaseContextCustomizerFactory} 同一份脚本。旧的主库 Flyway 只建得出改名前的表（{@code sys_ops_staff}），
+     * 宿主启动灌种子就会缺表。
+     */
+    private static void resetPrimary(String root) {
+        var source = new org.springframework.jdbc.datasource.SingleConnectionDataSource(
+                root + "?allowPublicKeyRetrieval=true&useSSL=false", databaseUser(), databasePassword(), true);
+        try {
+            var sql = new JdbcTemplate(source);
+            sql.execute("SET FOREIGN_KEY_CHECKS=0");
+            for (String view : sql.queryForList(
+                    "SELECT table_name FROM information_schema.views WHERE table_schema=DATABASE()", String.class))
+                sql.execute("DROP VIEW `" + view + "`");
+            for (String table : sql.queryForList(
+                    "SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'", String.class))
+                sql.execute("DROP TABLE `" + table + "`");
+            // DROP TABLE 不带走存储过程 / 函数：上一个用例建过的要先删，否则重跑脚本报「already exists」
+            for (var routine : sql.queryForList(
+                    "SELECT routine_type, routine_name FROM information_schema.routines WHERE routine_schema=DATABASE()"))
+                sql.execute("DROP " + routine.get("routine_type") + " `" + routine.get("routine_name") + "`");
+            sql.execute("SET FOREIGN_KEY_CHECKS=1");
+            // 脚本用 $$ 分隔（触发器与存储过程体里有分号）
+            org.springframework.jdbc.datasource.init.ScriptUtils.executeSqlScript(source.getConnection(),
+                    new org.springframework.core.io.support.EncodedResource(
+                            new org.springframework.core.io.ClassPathResource("schema-mysql-test.sql"),
+                            java.nio.charset.StandardCharsets.UTF_8),
+                    false, false, "--", "$$", "/*", "*/");
+            counterCampaignFence(sql, source.getConnection());
+        } catch (java.sql.SQLException | java.io.IOException e) {
+            throw new IllegalStateException("主库建表失败：" + e.getMessage(), e);
+        } finally {
+            source.destroy();
+        }
+    }
+
+    /**
+     * 测试建表脚本由 H2 版转换，不带柜台活动围栏的 MySQL 触发器；本类要验 {@code CounterCampaignFence.validateSchema()}，
+     * 这里按它唯一的出处 V603（由 gen-counter-campaign-owner-fence-schema.mjs 生成）重建围栏表与 21 个触发器。
+     */
+    private static void counterCampaignFence(JdbcTemplate sql, java.sql.Connection c) throws java.io.IOException {
+        String text = new org.springframework.core.io.ClassPathResource(
+                "db/migration/V603__counter_campaign_owner_fence.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        int open = text.indexOf("DELIMITER $$"), close = text.lastIndexOf("DELIMITER ;");
+        sql.execute("DROP TABLE IF EXISTS mkt_counter_campaign_fence");
+        // 先去注释再按分号切：文件头注释里自带分号
+        String head = text.substring(0, open).lines().filter(l -> !l.strip().startsWith("--"))
+                .collect(java.util.stream.Collectors.joining("\n"));
+        for (String statement : head.split(";")) if (!statement.isBlank()) sql.execute(statement.strip());
+        org.springframework.jdbc.datasource.init.ScriptUtils.executeSqlScript(c,
+                new org.springframework.core.io.support.EncodedResource(new org.springframework.core.io.ByteArrayResource(
+                        text.substring(open + "DELIMITER $$".length(), close).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                        java.nio.charset.StandardCharsets.UTF_8),
+                false, false, "--", "$$", "/*", "*/");
     }
 
     private static void resetIndustry(String root, String url) {
