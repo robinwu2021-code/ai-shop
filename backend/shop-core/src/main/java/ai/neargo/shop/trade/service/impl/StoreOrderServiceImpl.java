@@ -18,6 +18,7 @@ import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.trade.entity.OrdInvoiceDataFill;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -83,6 +84,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     /** 建单前判门店能不能接单（70110）；缺装配时不拦 —— 与下单落店「查不到按营业」同一口径 */
     @Autowired(required = false) private ai.neargo.shop.spi.user.StoreDirectoryPort storeDirectory;
     @Autowired private PosActivitySaleMapper posFacts;
+    /** SKU 行建单锁、付清扣（{@link StoreOrderSettlementServiceImpl}）、取消放；lockNo = 子单号（TDD-统一订单与开票资料 P3 增量 · AC13） */
+    @Autowired private StockPort stock;
 
     private final OrderMapper orders;
     private final SubOrderMapper subOrders;
@@ -135,16 +138,22 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
         var plan = plan(scope, cmd);
         String orderNo;
+        // 锁写商品库、单写交易库：锁之后交易事务没提交成，锁不会跟着回滚，要自己放（release 幂等，同库时是空操作）
+        var locked = new java.util.concurrent.atomic.AtomicReference<String>();
         try {
             orderNo = unscoped(() -> numbers.withReservation(
                     Map.of(DocumentType.TRADE_ORDER, 1, DocumentType.TRADE_SUBORDER, 1),
                     () -> ownership.withStoreLock(TENANT, scope.entityNo(), scope.storeNo(),
-                            () -> writes.execute(tx -> insert(scope, cmd, keyHash, plan)))));
+                            () -> writes.execute(tx -> insert(scope, cmd, keyHash, plan, locked)))));
         } catch (DuplicateKeyException race) {
+            releaseAbandoned(locked.get());
             // 同一 clientOrderNo 并发双写：唯一键兜住，输的一路读回赢家那单
             var winner = unscoped(() -> byClientNo(scope, cmd.clientOrderNo()));
             if (winner == null) throw race;
             return view(scope, winner);
+        } catch (RuntimeException failure) {
+            releaseAbandoned(locked.get());
+            throw failure;
         }
         return get(scope, orderNo);
     }
@@ -236,7 +245,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return new Plan(lines, goodsMinor, discountMinor, total);
     }
 
-    private String insert(Scope scope, CreateCmd cmd, String keyHash, Plan plan) {
+    private String insert(Scope scope, CreateCmd cmd, String keyHash, Plan plan,
+            java.util.concurrent.atomic.AtomicReference<String> locked) {
         var orderNo = numbers.takeReserved(DocumentType.TRADE_ORDER);
         var subNo = numbers.takeReserved(DocumentType.TRADE_SUBORDER);
         var order = new OrdOrder();
@@ -352,7 +362,46 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);
         if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),
                 buyer(cmd.buyer()));
+        // 最后一步才锁：前面任何一步失败都不用放锁
+        if (lockStock(subNo.value(), scope.storeNo(), plan.lines())) locked.set(subNo.value());
         return orderNo.value();
+    }
+
+    /**
+     * 锁本单 SKU 行（同一 SKU 合并成一行），全有或全无；自订行不碰库存。缺货回 {@code 20005}，参数为缺货货号。
+     *
+     * @return 真的锁了（有 SKU 行）
+     */
+    private boolean lockStock(String subOrderNo, String storeNo, List<OrdItem> lines) {
+        var qty = new java.util.LinkedHashMap<String, Integer>();
+        for (var line : lines) {
+            if (OrdItem.LINE_SKU.equals(line.getLineKind())) qty.merge(line.getSkuNo(), line.getQty(), Integer::sum);
+        }
+        if (qty.isEmpty()) return false;
+        var needs = qty.entrySet().stream().map(e -> new StockPort.SkuQty(e.getKey(), e.getValue(), storeNo)).toList();
+        List<String> failed;
+        try {
+            failed = stock.lock(subOrderNo, needs);
+        } catch (StockPort.ShortageException shortage) {
+            // 端口只说「不够」：按同一套规则（sellable 与 lock 同判据）找出是哪几件，端上一次标红
+            var named = needs.stream().filter(n -> stock.sellable(n.skuNo(), storeNo) < n.qty())
+                    .map(StockPort.SkuQty::skuNo).toList();
+            failed = named.isEmpty() ? List.copyOf(qty.keySet()) : named;
+        }
+        if (failed == null) throw new IllegalStateException("stock reservation result unknown");
+        if (!failed.isEmpty()) throw BizException.of(ErrorCode.STOCK_SHORT_ITEMS, String.join(",", failed));
+        return true;
+    }
+
+    /** 交易事务没提交成时放掉已锁的库存；放不掉只记日志 —— 原始异常才是调用方要看的 */
+    private void releaseAbandoned(String subOrderNo) {
+        if (subOrderNo == null) return;
+        try {
+            stock.release(subOrderNo);
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(StoreOrderServiceImpl.class)
+                    .error("[store-order] 建单失败后放锁 {} 失败，需人工释放", subOrderNo, e);
+        }
     }
 
     // ------------------------------------------------------------------ read
@@ -510,6 +559,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 posActivities.cancel(orderNo);
                 posFacts.decideAllocations(TENANT, sub.getSubOrderNo(), orderNo, "CANCELLED");
             }
+            stock.release(sub.getSubOrderNo());   // 没锁过（无 SKU 行、或本增量前建的单）是空操作
             return null;
         }));
         return get(scope, orderNo);

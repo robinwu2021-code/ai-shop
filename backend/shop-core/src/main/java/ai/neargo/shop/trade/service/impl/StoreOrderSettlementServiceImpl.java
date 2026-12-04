@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.common.PayChannels;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -57,6 +58,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     @Autowired private PosSaleMemberPort posMembers;
     @Autowired private PosActivitySaleMapper posFacts;
+    /** 付清即实扣建单时锁的库存（lockNo = 子单号）；现金、收款码、付款链接都经 {@link #settle} */
+    @Autowired private StockPort stock;
     private final OrderMapper orders;
     private final SubOrderMapper subOrders;
     private final OfflinePaymentMapper offlinePayments;
@@ -219,6 +222,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
                 .eq("status", OrdSubOrder.WAIT_PAY).set("status", OrdSubOrder.COMPLETED).set("completed_at", now)
                 .setSql("version=version+1")));
+        // 锁定转实扣。只动 LOCKED 的锁：重入、或本增量前建的没锁过的单，都是空操作（不补扣）
+        stock.confirm(sub.getSubOrderNo());
         events.publish(new OrderEvents.OrderPaid(order.getOrderNo(), null, order.getPayAmount(), channel));
         events.publish(new OrderEvents.SubOrderPaid(sub.getSubOrderNo(), order.getOrderNo(), sub.getEntityNo(),
                 sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount()));

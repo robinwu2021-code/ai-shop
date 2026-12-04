@@ -41,6 +41,7 @@ import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.merchant.port.StoreOwnershipWritePortImpl;
@@ -147,6 +148,7 @@ class StoreOrderMysqlTest {
     @Autowired FakeCollections payOrders;
     @Autowired InvoiceAutoIssueConsumer autoIssue;
     @Autowired SysOutboxMapper outbox;
+    @Autowired FakeStock stock;
 
     @BeforeEach
     void reset() {
@@ -155,6 +157,10 @@ class StoreOrderMysqlTest {
         invoices.items.clear();
         invoices.settings = new InvoicePort.StoreSettings(null, "MANUAL");
         payOrders.byNo.clear();
+        stock.calls.clear();
+        stock.shortSkus.clear();
+        stock.locked.clear();
+        stock.settled.clear();
     }
 
     @Test
@@ -666,6 +672,52 @@ class StoreOrderMysqlTest {
         assertEquals("NEEDS_INFO", orders.get(CLERK, pending.orderNo()).invoiceReadiness().state());
     }
 
+    // ------------------------------------------------------------------ AC13 库存（P3 增量 2026-12-04）
+
+    @Test
+    void ac13SkuLinesAreLockedAtCreateAndDeductedOnceWhenACollectionSettles() {
+        var view = create(CLERK, "POS-STK-COL", "K-STK-COL",
+                List.of(sku("SKU-A", 2, 2500), custom(1, 1000, "袋子", "TAXABLE")), List.of(), null);
+        String sub = view.subOrderNo();
+        assertEquals(List.of("lock:" + sub + ":SKU-A*2@S1"), stock.callsOf(sub), "只锁 SKU 行，自订行不碰库存");
+        assertTrue(settlements.attachCollection(collection("PYO-STK-1", "S1", sub, "TWD", 6000)));
+        assertTrue(settlements.attachCollection(collection("PYO-STK-2", "S1", sub, "TWD", 10)), "付清后到的钱照记");
+        assertEquals("PAID", orders.get(CLERK, view.orderNo()).status());
+        assertEquals(List.of("lock:" + sub + ":SKU-A*2@S1", "confirm:" + sub), stock.callsOf(sub),
+                "付清时实扣一次，后到的收款不再扣");
+    }
+
+    @Test
+    void ac13CashSettlementDeductsTheSameWayAndDuplicateSkuLinesLockAsOne() {
+        var view = create(CLERK, "POS-STK-CASH", "K-STK-CASH",
+                List.of(sku("SKU-X", 2, 600), sku("SKU-X", 1, 600)), List.of(), null);
+        String sub = view.subOrderNo();
+        pay(view, 1800);
+        assertEquals(List.of("lock:" + sub + ":SKU-X*3@S1", "confirm:" + sub), stock.callsOf(sub));
+    }
+
+    @Test
+    void ac13CancelReleasesAndCustomOnlyOrdersNeverTouchStock() {
+        var view = create(CLERK, "POS-STK-CNL", "K-STK-CNL", List.of(sku("SKU-A", 1, 2500)), List.of(), null);
+        orders.cancel(CLERK, view.orderNo(), null);
+        assertEquals(List.of("lock:" + view.subOrderNo() + ":SKU-A*1@S1", "release:" + view.subOrderNo()),
+                stock.callsOf(view.subOrderNo()));
+        var custom = create(CLERK, "POS-STK-NONE", "K-STK-NONE", List.of(custom(1, 100, "x", "TAXABLE")), List.of(),
+                null);
+        pay(custom, 100);
+        assertEquals(List.of(), stock.callsOf(custom.subOrderNo()));
+    }
+
+    @Test
+    void ac13ShortageRejectsTheWholeOrderWith20005ListingTheSkus() {
+        stock.shortSkus.add("SKU-X");
+        var e = assertThrows(BizException.class, () -> create(CLERK, "POS-STK-SHORT", "K-STK-SHORT",
+                List.of(sku("SKU-A", 1, 2500), sku("SKU-X", 5, 600)), List.of(), null));
+        assertEquals(ErrorCode.STOCK_SHORT_ITEMS, e.errorCode());
+        assertEquals(List.of("SKU-X"), List.of(e.args()));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_order WHERE client_order_no='POS-STK-SHORT'"));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private StoreSaleView create(Scope scope, String clientNo, String key, List<LineCmd> lines,
@@ -860,6 +912,52 @@ class StoreOrderMysqlTest {
     }
 
     /** 发票域替身：预存买受人与有效发票；载具号格式不对按发票域的口径回 26004（真实校验在 TwBuyerRules） */
+    /** 库存端口替身：记下每次调用（PLATFORM 的真实锁 / 扣 / 放已由商品域测试覆盖，这里只验交易侧何时调） */
+    static final class FakeStock implements StockPort {
+        final List<String> calls = java.util.Collections.synchronizedList(new ArrayList<>());
+        final java.util.Set<String> shortSkus = ConcurrentHashMap.newKeySet();
+
+        /** 仍是 LOCKED 的锁；confirm / release 只对它们生效（与平台实现同语义：没锁、已结的调用是空操作） */
+        final java.util.Set<String> locked = ConcurrentHashMap.newKeySet();
+        final java.util.Set<String> settled = ConcurrentHashMap.newKeySet();
+
+        /** 提到这张单的调用，按发生顺序；对已结的锁再调会记成 {@code again:}，用来抓重复扣 */
+        List<String> callsOf(String no) {
+            synchronized (calls) {
+                return calls.stream().filter(c -> c.contains(no)).toList();
+            }
+        }
+
+        private void settle(String verb, String lockNo) {
+            if (locked.remove(lockNo)) {
+                settled.add(lockNo);
+                calls.add(verb + ":" + lockNo);
+            } else if (settled.contains(lockNo)) {
+                calls.add("again-" + verb + ":" + lockNo);
+            }
+        }
+
+        private static String lines(List<SkuQty> items) {
+            return String.join(",", items.stream().map(i -> i.skuNo() + "*" + i.qty() + "@" + i.storeNo()).toList());
+        }
+
+        @Override public List<String> lock(String lockNo, List<SkuQty> items) {
+            var failed = items.stream().map(SkuQty::skuNo).filter(shortSkus::contains).toList();
+            if (!failed.isEmpty()) throw new ai.neargo.shop.product.port.StockPortImpl.PartialLockException(failed);
+            calls.add("lock:" + lockNo + ":" + lines(items));
+            locked.add(lockNo);
+            return List.of();
+        }
+        @Override public void release(String lockNo) { settle("release", lockNo); }
+        @Override public void confirm(String lockNo) { settle("confirm", lockNo); }
+        @Override public void restore(String restoreNo, List<SkuQty> items) {
+            calls.add("restore:" + restoreNo + ":" + lines(items));
+        }
+        @Override public void setOnHand(String skuNo, String storeNo, int onHand, String reason) { }
+        @Override public int sellable(String skuNo, String storeNo) { return sellable(skuNo); }
+        @Override public int sellable(String skuNo) { return shortSkus.contains(skuNo) ? 0 : Integer.MAX_VALUE; }
+    }
+
     static final class FakeInvoices implements InvoicePort {
         final Map<String, Buyer> buyers = new ConcurrentHashMap<>();
         final Map<String, InvoiceReceipt> active = new ConcurrentHashMap<>();
@@ -984,6 +1082,11 @@ class StoreOrderMysqlTest {
                     tools.jackson.databind.json.JsonMapper.builder().build());
             invoices.source = source;
             return source;
+        }
+
+        @Bean
+        FakeStock stock() {
+            return new FakeStock();
         }
 
         @Bean

@@ -138,6 +138,35 @@ legacy 模式）或统一 outbox 的 `OutboxRunner`（`OutboxConfiguration` 无 
 | P2 | 收款挂单与付清判断（现金记录、收款码 / 付款链接），发 `ORDER_PAID`；门店设定（默认税别、常用品项、开票时机）+ 自动开票 | AC7, 8, 11, 16 |
 | P3 | 会员载具、下单扣库存与取消回补、退款挂订单（折让 / 作废） | AC12–14 |
 
+### P3 增量 · 门店零售单扣库存（AC13，2026-12-04）
+
+用户 2026-12-04「後端在完成時扣」：收款码 / 付款链接付清时，App 可能不在前台，扣减必须跟着后端的「付清」走。
+按 [TDD-手持收银机后端](./TDD-手持收银机后端.md) H5 / T207 的既定做法落地，改定一处、另记一个缺口（见下）。
+
+| 时点 | 动作（`StockPort`，lockNo = 子单号 OS…） | 位置 |
+|---|---|---|
+| 建单含 SKU 行 | `lock(subOrderNo, SKU 行)`（同一 SKU 合并成一行），全有或全无；缺货 → **`20005 STOCK_SHORT_ITEMS`**（参数为缺货货号；端口只抛「不够」时按 `sellable` 同判据找出是哪几件），整单不落 | `StoreOrderServiceImpl#create` |
+| 付清（现金、收款码、付款链接都汇到 `settle`） | `confirm(subOrderNo)`：锁定转实扣 | `StoreOrderSettlementServiceImpl#settle` |
+| 取消未付单 | `release(subOrderNo)` | `StoreOrderServiceImpl#cancel` |
+
+- 自订行不碰库存；没有 SKU 行的单建单时不调 `lock`（取消、付清照调 `release` / `confirm`，没锁就是空操作）。
+- **两个库、两个事务**：锁写商品库、订单写交易库。锁放在插入事务的最后一步；交易事务在锁之后失败（唯一键冲突、提交失败）就 `release(subOrderNo)`（幂等）。`confirm` 只动 LOCKED 的锁，付清重入或交易事务回滚后重来都不会多扣；`release` / `confirm` 对没有锁的单是空操作 —— 本增量上线前建的未付单付清时不补扣。
+- **App 不再为门店零售单调 `POST /biz/store/{storeNo}/offline-sale`**（不论现金还是扫码）：那条留给不建单的纯线下记账；两条都调时 INVENTORY 权威下同一件货会扣两次。
+- **改定 1**：缺货不新增 `20031`，沿用 `20005`（`offline-sale` 已用同一个码，App 已会显示缺货货号）。
+- **未做（缺口）**：退款回补库存仍按 T216（`restoreOriginal` 要求原锁已确认，本增量前的旧单没有锁，直接套用会把退款卡住）。在那之前现金全额退款**不回补** —— 账上少、实物多，方向是少卖，可由盘点改回。
+- 风险：INVENTORY 权威的预留有保留时长（`ReservationHoldTtl`），长时间未付的门店单可能被服务端先回收，付清时 `confirm` 落空；PLATFORM（.81 现况）没有保留时长。逾期取消（L4-2）落地前靠交班提示未付单。
+
+测试（`StoreOrderMysqlTest`，本机 MySQL 9 测试库 3499，2026-12-04 先红 4 条后全绿 28/28；库存端口用记录调用的替身，与平台实现同语义 —— 没锁或已结的锁上 `confirm` / `release` 是空操作，重复会被记成 `again-`）：
+
+| 验收 | 测试方法 | 跑过 |
+|---|---|---|
+| SKU 行建单即锁、自订行不碰；收款码付清实扣一次，后到的收款不再扣 | `#ac13SkuLinesAreLockedAtCreateAndDeductedOnceWhenACollectionSettles` | ✅ |
+| 现金付清同一处实扣；同 SKU 多行合并锁 | `#ac13CashSettlementDeductsTheSameWayAndDuplicateSkuLinesLockAsOne` | ✅ |
+| 取消放锁；纯自订行的单不碰库存 | `#ac13CancelReleasesAndCustomOnlyOrdersNeverTouchStock` | ✅ |
+| 缺货整单不落，`20005` 只列缺的那件 | `#ac13ShortageRejectsTheWholeOrderWith20005ListingTheSkus` | ✅ |
+
+回归（同一次 `SHOP_TEST_DB=mysql -Dcheckout.test.native=true`）：`BizOfflineRecordFlowTest` 28、`StoreScopedDailyRoutesFlowTest` 29、`BizEndpointPermTest` 12、`PaymentCollectionAttachTest` 2、`LegacyTradeStorageSwitchTest` 2、`PaymentCollection*` / `PaymentResult*` 全绿。
+
 ## §3 选型
 
 | 方案 | 优点 | 缺点 | 结论 |
