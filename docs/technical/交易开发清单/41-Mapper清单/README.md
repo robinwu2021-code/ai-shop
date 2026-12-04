@@ -19,7 +19,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 ## 2 Mapper 清单（69）
 
-处置：已完成 41；新建 3；替换为生成版 12；替换（收为一个） 9；移到基座并替换 4。明细（实体全名、继承、唯一键、状态列、JSON 列、现有类）：[mappers.tsv](mappers.tsv)。
+处置：已完成 34；新建 3；替换为生成版 12；替换（收为一个） 9。明细（实体全名、继承、唯一键、状态列、JSON 列、现有类）：[mappers.tsv](mappers.tsv)。
 
 ### 商品（10）
 
@@ -113,27 +113,6 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `ord_visit_attendee` | `OrdVisitAttendee` | `VisitMappers.VisitAttendeeMapper` | trade | 14 | uk_ord_visit_attendee_attendee_no | 已完成 |
 | `ord_visit_line` | `OrdVisitLine` | `VisitMappers.VisitLineMapper` | trade | 12 | uk_food_line_membership | 已完成 |
 
-### 预约单（4）
-
-| 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
-|---|---|---|---|---:|---|---|
-| `ord_appointment` | `OrdAppointment` | `AppointmentMappers.AppointmentMapper` | trade | 25 | uk_bty_appointment_1 等 2 个 | 移到基座并替换 |
-| `ord_appointment_command` | `OrdAppointmentCommand` | `AppointmentMappers.AppointmentCommandMapper` | trade | 20 | uk_ord_appointment_command_key 等 2 个 | 移到基座并替换 |
-| `ord_appointment_item` | `OrdAppointmentItem` | `AppointmentMappers.AppointmentItemMapper` | trade | 15 | uk_bty_appointment_item_1 | 移到基座并替换 |
-| `ord_appointment_revision` | `OrdAppointmentRevision` | `AppointmentMappers.AppointmentRevisionMapper` | trade | 27 | uk_bty_appointment_arrangement_1 等 4 个 | 移到基座并替换 |
-
-### 预约资源（7）
-
-| 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
-|---|---|---|---|---:|---|---|
-| `rsv_booking` | `RsvBooking` | `BookingMappers.BookingMapper` | trade | 18 | uk_booking_hold_1 等 2 个 | 已完成 |
-| `rsv_booking_segment` | `RsvBookingSegment` | `BookingMappers.BookingSegmentMapper` | trade | 18 | uk_rcs_group 等 2 个 | 已完成 |
-| `rsv_booking_unit` | `RsvBookingUnit` | `BookingMappers.BookingUnitMapper` | trade | 13 | uk_booking_hold_unit_1 | 已完成 |
-| `rsv_personnel_skill` | `RsvPersonnelSkill` | `BookingMappers.PersonnelSkillMapper` | trade | 11 | uk_mch_personnel_skill_1 | 已完成 |
-| `rsv_resource` | `RsvResource` | `BookingMappers.ResourceMapper` | trade | 9 | uk_mch_resource_no 等 2 个 | 已完成 |
-| `rsv_resource_bucket` | `RsvResourceBucket` | `BookingMappers.ResourceBucketMapper` | trade | 15 | uk_resource_bucket_1 等 2 个 | 已完成 |
-| `rsv_schedule_rule` | `RsvScheduleRule` | `BookingMappers.ScheduleRuleMapper` | trade | 17 | uk_mch_schedule_rule_no | 已完成 |
-
 ### 渠道（5）
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
@@ -185,15 +164,12 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | T3 | `trade.service.impl.FulfillmentServiceImpl` | 履约单与单元：发货、自提、堂食、服务 | FulfillmentMappers.FulfillmentMapper FulfillmentMappers.FulfillmentUnitMapper |
 | T3 | `trade.service.impl.ExecutionServiceImpl` | 执行记录（谁何时做了哪一份） | FulfillmentMappers.ExecutionMapper FulfillmentMappers.FulfillmentUnitMapper |
 | T6 | `trade.service.impl.VisitServiceImpl` | 到店单：开台/接待、并台拆台、冻结、结清 | VisitMappers.VisitMapper VisitMappers.VisitLineMapper VisitMappers.VisitAttendeeMapper |
-| T6 | `trade.service.impl.AppointmentServiceImpl` | 预约单：预约、改约、到店、爽约 | AppointmentMappers.AppointmentMapper AppointmentMappers.AppointmentItemMapper AppointmentMappers.AppointmentRevisionMapper AppointmentMappers.AppointmentCommandMapper |
-| R5 | `merchant.booking.service.impl.ResourceServiceImpl` | 资源、班表、技能 | BookingMappers.ResourceMapper BookingMappers.ScheduleRuleMapper BookingMappers.PersonnelSkillMapper BookingMappers.ResourceBucketMapper |
-| R5 | `merchant.booking.service.impl.BookingServiceImpl` | 资源占用：预留、确认、释放 | BookingMappers.BookingMapper BookingMappers.BookingUnitMapper BookingMappers.BookingSegmentMapper BookingMappers.ResourceBucketMapper |
 | R6 | `commerce.service.impl.ChannelConnectionServiceImpl` | 渠道账号、连接、映射、同步范围 | ChannelMappers.AccountMapper ChannelMappers.ConnectionMapper ChannelMappers.ResourceMappingMapper ChannelMappers.CatalogScopeMapper |
 | R6 | `commerce.service.impl.ChannelOrderServiceImpl` | 渠道订单导入与履约同步 | ChannelMappers.OrderMapper |
 | R6 | `community.service.impl.CommunityGroupServiceImpl` | 社区团购：自提点、团期、到货批次 | CommunityMappers.PickupPointMapper CommunityMappers.PeriodMapper CommunityMappers.ArrivalBatchMapper |
 | R6 | `marketing.group.service.impl.RfqServiceImpl` | 求购与报价 | RfqMappers.RequestMapper RfqMappers.RequestInterestMapper RfqMappers.QuoteMapper |
 
-69 张表中由目标服务覆盖 69 张，全部覆盖。
+69 张表中由目标服务覆盖 58 张，全部覆盖。
 
 ## 4 现有服务 → 目标 Mapper（迁移依赖）
 
@@ -221,22 +197,17 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `CatalogMappers.StockLockMapper` | `prd_stock_lock` | 13 | `ExecutionStockRetentionCoordinatorImpl`(765)、`StockPortImpl`(631)、`ExecutionStockRetentionServiceImpl`(550) |
 | `OrderMappers.CartMapper` | `ord_cart` | 11 | `KitchenTaskServiceImpl`(1851)、`DiningOrderServiceImpl`(1732)、`CheckServiceImpl`(1693) |
 | `SpecMappers.SpecValueMapper` | `prd_spec_value` | 11 | `SpecLibraryServiceImpl`(1538)、`ConfigRevisionServiceImpl`(1045)、`RecipeServiceImpl`(579) |
-| `BookingMappers.BookingUnitMapper` | `rsv_booking_unit` | 10 | `PersonnelServiceImpl`(554)、`ResourceCommandServiceImpl`(534)、`ResourceBookingServiceImpl`(471) |
 | `ChannelMappers.AccountMapper` | `chn_account` | 9 | `ChannelAuthorizationServiceImpl`(1016)、`ChannelConnectionServiceImpl`(769)、`CatalogPersistence`(679) |
 | `CatalogMappers.CatalogItemMapper` | `prd_catalog_item` | 9 | `GoodsServiceImpl`(1030)、`GoodsQueryPortImpl`(625)、`MenuCompositionSource`(363) |
-| `BookingMappers.ResourceBucketMapper` | `rsv_resource_bucket` | 9 | `PersonnelServiceImpl`(554)、`ResourceBookingServiceImpl`(471)、`ScheduleServiceImpl`(358) |
 | `RfqMappers.QuoteMapper` | `rfq_quote` | 8 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`GroupServiceImpl`(1245) |
 | `OrderMappers.ItemComponentMapper` | `ord_item_component` | 7 | `KitchenTaskServiceImpl`(1851)、`DiningOrderServiceImpl`(1732)、`ProductionConsumptionServiceImpl`(1343) |
 | `QuoteMappers.PricingDefinitionMapper` | `ord_pricing_definition` | 7 | `LogisticsServiceImpl`(641)、`PricingPublicationPolicy`(567)、`PricingManualAdjustmentServiceImpl`(408) |
 | `VisitMappers.VisitMapper` | `ord_visit` | 7 | `KitchenTaskServiceImpl`(1851)、`CheckServiceImpl`(1693)、`CheckCartServiceImpl`(1195) |
 | `GoodsMappers.CategoryMapper` | `prd_category` | 7 | `SpecLibraryServiceImpl`(1538)、`PayModeServiceImpl`(147)、`CategoryUsagePortImpl`(145) |
 | `SpecMappers.SpecUsageMapper` | `prd_spec_usage` | 7 | `SpecLibraryServiceImpl`(1538)、`SpecTemplateBook`(426)、`OptionGroupServiceImpl`(383) |
-| `BookingMappers.BookingMapper` | `rsv_booking` | 6 | `ResourceCommandServiceImpl`(534)、`ResourceBookingServiceImpl`(471)、`ResourceBookingPortImpl`(222) |
-| `BookingMappers.ResourceMapper` | `rsv_resource` | 6 | `ResourceBookingServiceImpl`(471)、`ResourceAdmissionServiceImpl`(241)、`ResourceCandidatesPortImpl`(217) |
 | `ChannelMappers.ConnectionMapper` | `chn_connection` | 5 | `ChannelConnectionServiceImpl`(769)、`CatalogPersistence`(679)、`IndustryChannelOrderStore`(626) |
 | `CommunityMappers.PickupPointMapper` | `cmt_pickup_point` | 5 | `CommunityAdminServiceImpl`(1601)、`CommunityServiceImpl`(822)、`CommunityQueryPortImpl`(250) |
 | `OrderMappers.CartItemMapper` | `ord_cart_item` | 5 | `OrderServiceImpl`(5802)、`CheckCartServiceImpl`(1195)、`DiningChannelSourceStore`(826) |
-| `BookingMappers.ScheduleRuleMapper` | `rsv_schedule_rule` | 5 | `ResourceBookingServiceImpl`(471)、`ResourceAdmissionServiceImpl`(241)、`ResourceCandidatesPortImpl`(217) |
 | `FulfillmentMappers.ExecutionMapper` | `ord_execution` | 4 | `OrderServiceImpl`(5802)、`ManualServiceAdmissionServiceImpl`(1203)、`ServiceExecutionServiceImpl`(820) |
 | `QuoteMappers.PriceQuoteLineMapper` | `ord_price_quote_line` | 4 | `StoreOrderServiceImpl`(607)、`PricingQuoteServiceImpl`(359)、`StoreOrderSettlementServiceImpl`(282) |
 | `GoodsMappers.BundleChoiceMapper` | `prd_bundle_choice` | 4 | `ConfigRevisionServiceImpl`(1045)、`ModifierServiceImpl`(297)、`BundleServiceImpl`(276) |
@@ -252,13 +223,8 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `GoodsMappers.BundleGroupMapper` | `prd_bundle_group` | 2 | `BundleServiceImpl`(276)、`BundlePublicationSource`(98) |
 | `CatalogMappers.SalesQuotaMapper` | `prd_sales_quota` | 2 | `SalesRestrictionServiceImpl`(273)、`SalesQuotaClaimServiceImpl`(247) |
 | `GoodsMappers.StandardGoodsMapper` | `prd_standard_goods` | 2 | `StandardGoodsAdminServiceImpl`(156)、`StandardGoodsServiceImpl`(81) |
-| `BookingMappers.PersonnelSkillMapper` | `rsv_personnel_skill` | 2 | `ResourceAdmissionServiceImpl`(241)、`PersonnelFactsPortImpl`(105) |
 | `CommunityMappers.ArrivalBatchMapper` | `cmt_arrival_batch` | 1 | `DispatchServiceImpl`(406) |
 | `CommunityMappers.PeriodMapper` | `cmt_period` | 1 | `PeriodServiceImpl`(301) |
-| `AppointmentMappers.AppointmentMapper` | `ord_appointment` | 1 | `AppointmentPersistence`(252) |
-| `AppointmentMappers.AppointmentCommandMapper` | `ord_appointment_command` | 1 | `AppointmentPersistence`(252) |
-| `AppointmentMappers.AppointmentItemMapper` | `ord_appointment_item` | 1 | `AppointmentPersistence`(252) |
-| `AppointmentMappers.AppointmentRevisionMapper` | `ord_appointment_revision` | 1 | `AppointmentPersistence`(252) |
 | `OrderMappers.OfflineDraftMapper` | `ord_offline_draft` | 1 | `OfflineDraftServiceImpl`(713) |
 | `PaymentMappers.PaymentRedemptionItemMapper` | `ord_payment_redemption_item` | 1 | `ChannelRedemptionServiceImpl`(1392) |
 | `PaymentMappers.SplitPlanMapper` | `ord_split_plan` | 1 | `BusinessShareServiceImpl`(917) |
@@ -267,7 +233,6 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `CatalogMappers.SellableRuleMapper` | `prd_sellable_rule` | 1 | `StockSyncServiceImpl`(337) |
 | `RfqMappers.RequestMapper` | `rfq_request` | 1 | `GroupServiceImpl`(1245) |
 | `RfqMappers.RequestInterestMapper` | `rfq_request_interest` | 1 | `GroupServiceImpl`(1245) |
-| `BookingMappers.BookingSegmentMapper` | `rsv_booking_segment` | 1 | `ResourceOccupationGuard`(97) |
 
 没有现有服务碰的设计表 2 张（重写后由目标服务新建使用）：ord_split_share, prd_sku_barcode。
 

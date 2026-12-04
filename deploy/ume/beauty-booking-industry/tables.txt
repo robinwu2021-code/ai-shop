@@ -1,0 +1,10 @@
+rsv_resource
+rsv_schedule_rule
+rsv_personnel_skill
+rsv_resource_bucket
+rsv_booking
+rsv_booking_unit
+rsv_booking_segment
+bty_appointment
+bty_appointment_item
+bty_appointment_revision

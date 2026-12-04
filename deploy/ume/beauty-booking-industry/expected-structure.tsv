@@ -1,0 +1,276 @@
+column	bty_appointment	id	bigint unsigned	NO	<null>
+column	bty_appointment	tenant_no	varchar(32)	YES	<null>
+column	bty_appointment	entity_no	varchar(32)	YES	<null>
+column	bty_appointment	appointment_no	varchar(32)	YES	<null>
+column	bty_appointment	store_no	varchar(32)	YES	<null>
+column	bty_appointment	customer_ref	varchar(64)	YES	<null>
+column	bty_appointment	guest_ref	varchar(64)	YES	<null>
+column	bty_appointment	source	varchar(24)	YES	<null>
+column	bty_appointment	status	varchar(10)	YES	<null>
+column	bty_appointment	start_at	datetime(3)	YES	<null>
+column	bty_appointment	end_at	datetime(3)	YES	<null>
+column	bty_appointment	timezone	varchar(32)	YES	<null>
+column	bty_appointment	hold_no	varchar(32)	YES	<null>
+column	bty_appointment	policy_version_no	varchar(32)	YES	<null>
+column	bty_appointment	checked_in_at	datetime(3)	YES	<null>
+column	bty_appointment	appointment_kind	varchar(16)	YES	<null>
+column	bty_appointment	party_size	int	NO	0
+column	bty_appointment	contact_ref	varchar(64)	YES	<null>
+column	bty_appointment	current_revision	bigint	YES	<null>
+column	bty_appointment	deposit_minor	bigint	NO	0
+column	bty_appointment	currency	varchar(8)	YES	<null>
+column	bty_appointment	deposit_status	varchar(10)	YES	<null>
+column	bty_appointment	check_no	varchar(32)	YES	<null>
+column	bty_appointment	remark	varchar(255)	YES	<null>
+column	bty_appointment	cancel_reason	varchar(500)	YES	<null>
+column	bty_appointment	deleted	tinyint	NO	0
+column	bty_appointment	work_order_no	varchar(32)	YES	<null>
+column	bty_appointment	cancel_evidence_ref	varchar(128)	YES	<null>
+column	bty_appointment	version	bigint	NO	0
+column	bty_appointment	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	bty_appointment	created_by	varchar(64)	YES	<null>
+column	bty_appointment	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	bty_appointment	updated_by	varchar(64)	YES	<null>
+column	bty_appointment_item	id	bigint unsigned	NO	<null>
+column	bty_appointment_item	tenant_no	varchar(32)	YES	<null>
+column	bty_appointment_item	entity_no	varchar(32)	YES	<null>
+column	bty_appointment_item	appointment_item_no	varchar(32)	YES	<null>
+column	bty_appointment_item	appointment_no	varchar(32)	YES	<null>
+column	bty_appointment_item	sku_no	varchar(32)	YES	<null>
+column	bty_appointment_item	definition_version_no	varchar(32)	YES	<null>
+column	bty_appointment_item	qty	decimal(18,6)	NO	0.000000
+column	bty_appointment_item	uom	varchar(24)	YES	<null>
+column	bty_appointment_item	sequence_no	int	YES	<null>
+column	bty_appointment_item	requested_personnel_no	varchar(32)	YES	<null>
+column	bty_appointment_item	execution_snapshot	json	YES	<null>
+column	bty_appointment_item	item_kind	varchar(16)	YES	<null>
+column	bty_appointment_item	status	varchar(10)	YES	<null>
+column	bty_appointment_item	cutoff_at	datetime(3)	YES	<null>
+column	bty_appointment_item	selection_snapshot	json	YES	<null>
+column	bty_appointment_item	sub_order_no	varchar(32)	YES	<null>
+column	bty_appointment_item	deleted	tinyint	NO	0
+column	bty_appointment_item	version	bigint	NO	0
+column	bty_appointment_item	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	bty_appointment_item	created_by	varchar(64)	YES	<null>
+column	bty_appointment_item	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	bty_appointment_item	updated_by	varchar(64)	YES	<null>
+column	bty_appointment_revision	id	bigint unsigned	NO	<null>
+column	bty_appointment_revision	tenant_no	varchar(32)	YES	<null>
+column	bty_appointment_revision	entity_no	varchar(32)	YES	<null>
+column	bty_appointment_revision	appointment_no	varchar(32)	YES	<null>
+column	bty_appointment_revision	arrangement_revision	bigint	YES	<null>
+column	bty_appointment_revision	preview_no	varchar(32)	YES	<null>
+column	bty_appointment_revision	hold_no	varchar(32)	YES	<null>
+column	bty_appointment_revision	snapshot	longtext	YES	<null>
+column	bty_appointment_revision	store_no	varchar(32)	YES	<null>
+column	bty_appointment_revision	status	varchar(10)	YES	<null>
+column	bty_appointment_revision	start_at	datetime(3)	YES	<null>
+column	bty_appointment_revision	end_at	datetime(3)	YES	<null>
+column	bty_appointment_revision	timezone	varchar(32)	YES	<null>
+column	bty_appointment_revision	party_size	int	NO	0
+column	bty_appointment_revision	customer_ref	varchar(64)	YES	<null>
+column	bty_appointment_revision	guest_ref	varchar(64)	YES	<null>
+column	bty_appointment_revision	policy_version_no	varchar(32)	YES	<null>
+column	bty_appointment_revision	actor_no	varchar(64)	YES	<null>
+column	bty_appointment_revision	actor_realm	varchar(32)	YES	<null>
+column	bty_appointment_revision	expires_at	datetime(3)	YES	<null>
+column	bty_appointment_revision	deleted	tinyint	NO	0
+column	bty_appointment_revision	change_no	varchar(32)	YES	<null>
+column	bty_appointment_revision	based_on_revision	bigint	YES	<null>
+column	bty_appointment_revision	actor_kind	varchar(32)	YES	<null>
+column	bty_appointment_revision	action	varchar(24)	YES	<null>
+column	bty_appointment_revision	frozen_plan	longtext	YES	<null>
+column	bty_appointment_revision	plan_hash	char(64)	YES	<null>
+column	bty_appointment_revision	request_key_hash	char(64)	YES	<null>
+column	bty_appointment_revision	request_hash	char(64)	YES	<null>
+column	bty_appointment_revision	reject_code	varchar(64)	YES	<null>
+column	bty_appointment_revision	version	bigint	NO	0
+column	bty_appointment_revision	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	bty_appointment_revision	created_by	varchar(64)	YES	<null>
+column	bty_appointment_revision	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	bty_appointment_revision	updated_by	varchar(64)	YES	<null>
+column	rsv_booking	id	bigint unsigned	NO	<null>
+column	rsv_booking	tenant_no	varchar(32)	YES	<null>
+column	rsv_booking	entity_no	varchar(32)	YES	<null>
+column	rsv_booking	hold_no	varchar(32)	YES	<null>
+column	rsv_booking	store_no	varchar(32)	YES	<null>
+column	rsv_booking	source_type	varchar(32)	YES	<null>
+column	rsv_booking	source_no	varchar(32)	YES	<null>
+column	rsv_booking	is_current	tinyint	YES	<null>
+column	rsv_booking	status	varchar(10)	YES	<null>
+column	rsv_booking	expiration_policy	varchar(32)	YES	<null>
+column	rsv_booking	expires_at	datetime(3)	YES	<null>
+column	rsv_booking	sharing_mode	varchar(16)	YES	<null>
+column	rsv_booking	seats	int	NO	0
+column	rsv_booking	replaces_hold_no	varchar(32)	YES	<null>
+column	rsv_booking	replaced_by_hold_no	varchar(32)	YES	<null>
+column	rsv_booking	execution_started_at	datetime(3)	YES	<null>
+column	rsv_booking	ended_at	datetime(3)	YES	<null>
+column	rsv_booking	termination_reason	varchar(64)	YES	<null>
+column	rsv_booking	terminated_at	datetime(3)	YES	<null>
+column	rsv_booking	deleted	tinyint	NO	0
+column	rsv_booking	current_key	varchar(64)	YES	<null>
+column	rsv_booking	version	bigint	NO	0
+column	rsv_booking	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_booking	created_by	varchar(64)	YES	<null>
+column	rsv_booking	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_booking	updated_by	varchar(64)	YES	<null>
+column	rsv_booking_segment	id	bigint unsigned	NO	<null>
+column	rsv_booking_segment	tenant_no	varchar(32)	NO	<null>
+column	rsv_booking_segment	entity_no	varchar(32)	NO	<null>
+column	rsv_booking_segment	segment_no	varchar(32)	NO	<null>
+column	rsv_booking_segment	occupation_no	varchar(32)	NO	<null>
+column	rsv_booking_segment	logical_demand_no	varchar(32)	NO	<null>
+column	rsv_booking_segment	previous_segment_no	varchar(32)	YES	<null>
+column	rsv_booking_segment	resource_no	varchar(32)	NO	<null>
+column	rsv_booking_segment	personnel_no	varchar(32)	YES	<null>
+column	rsv_booking_segment	source_group_ref	varchar(128)	NO	<null>
+column	rsv_booking_segment	role_slot	varchar(32)	NO	<null>
+column	rsv_booking_segment	qty	int	NO	<null>
+column	rsv_booking_segment	qualification_json	longtext	NO	<null>
+column	rsv_booking_segment	change_reason	varchar(255)	YES	<null>
+column	rsv_booking_segment	actual_start_at	datetime(3)	NO	<null>
+column	rsv_booking_segment	expected_end_at	datetime(3)	NO	<null>
+column	rsv_booking_segment	actual_end_at	datetime(3)	YES	<null>
+column	rsv_booking_segment	cleaning_from	datetime(3)	YES	<null>
+column	rsv_booking_segment	cleaning_until	datetime(3)	YES	<null>
+column	rsv_booking_segment	cleaning_completed_at	datetime(3)	YES	<null>
+column	rsv_booking_segment	deleted	tinyint	NO	0
+column	rsv_booking_segment	version	bigint	NO	0
+column	rsv_booking_segment	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_booking_segment	created_by	varchar(64)	YES	<null>
+column	rsv_booking_segment	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_booking_segment	updated_by	varchar(64)	YES	<null>
+column	rsv_booking_unit	id	bigint unsigned	NO	<null>
+column	rsv_booking_unit	tenant_no	varchar(32)	YES	<null>
+column	rsv_booking_unit	entity_no	varchar(32)	YES	<null>
+column	rsv_booking_unit	unit_no	varchar(32)	YES	<null>
+column	rsv_booking_unit	hold_no	varchar(32)	YES	<null>
+column	rsv_booking_unit	store_no	varchar(32)	YES	<null>
+column	rsv_booking_unit	resource_no	varchar(32)	YES	<null>
+column	rsv_booking_unit	bucket_no	varchar(32)	YES	<null>
+column	rsv_booking_unit	start_at	datetime(3)	YES	<null>
+column	rsv_booking_unit	end_at	datetime(3)	YES	<null>
+column	rsv_booking_unit	qty	int	NO	0
+column	rsv_booking_unit	source_line_ref	varchar(128)	YES	<null>
+column	rsv_booking_unit	status	varchar(10)	YES	<null>
+column	rsv_booking_unit	released_at	datetime(3)	YES	<null>
+column	rsv_booking_unit	consumed_at	datetime(3)	YES	<null>
+column	rsv_booking_unit	deleted	tinyint	NO	0
+column	rsv_booking_unit	version	bigint	NO	0
+column	rsv_booking_unit	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_booking_unit	created_by	varchar(64)	YES	<null>
+column	rsv_booking_unit	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_booking_unit	updated_by	varchar(64)	YES	<null>
+column	rsv_personnel_skill	id	bigint unsigned	NO	<null>
+column	rsv_personnel_skill	tenant_no	varchar(32)	NO	<null>
+column	rsv_personnel_skill	entity_no	varchar(32)	NO	<null>
+column	rsv_personnel_skill	skill_no	varchar(32)	NO	<null>
+column	rsv_personnel_skill	personnel_no	varchar(32)	NO	<null>
+column	rsv_personnel_skill	store_no	varchar(32)	YES	<null>
+column	rsv_personnel_skill	goods_no	varchar(32)	NO	<null>
+column	rsv_personnel_skill	sku_no	varchar(32)	YES	<null>
+column	rsv_personnel_skill	level_code	varchar(32)	YES	<null>
+column	rsv_personnel_skill	valid_from	datetime(3)	NO	<null>
+column	rsv_personnel_skill	valid_to	datetime(3)	YES	<null>
+column	rsv_personnel_skill	status	varchar(10)	NO	<null>
+column	rsv_personnel_skill	verified_by	varchar(32)	YES	<null>
+column	rsv_personnel_skill	deleted	tinyint	NO	0
+column	rsv_personnel_skill	version	bigint	NO	0
+column	rsv_personnel_skill	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_personnel_skill	created_by	varchar(64)	YES	<null>
+column	rsv_personnel_skill	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_personnel_skill	updated_by	varchar(64)	YES	<null>
+column	rsv_resource	id	bigint unsigned	NO	<null>
+column	rsv_resource	tenant_no	varchar(32)	NO	<null>
+column	rsv_resource	entity_no	varchar(32)	NO	<null>
+column	rsv_resource	resource_no	varchar(32)	NO	<null>
+column	rsv_resource	store_no	varchar(32)	YES	<null>
+column	rsv_resource	resource_type	varchar(24)	NO	<null>
+column	rsv_resource	personnel_no	varchar(32)	YES	<null>
+column	rsv_resource	name	varchar(64)	NO	<null>
+column	rsv_resource	capacity	int	NO	<null>
+column	rsv_resource	status	varchar(10)	NO	<null>
+column	rsv_resource	open_occupation_no	varchar(32)	YES	<null>
+column	rsv_resource	deleted	tinyint	NO	0
+column	rsv_resource	version	bigint	NO	0
+column	rsv_resource	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_resource	created_by	varchar(64)	YES	<null>
+column	rsv_resource	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_resource	updated_by	varchar(64)	YES	<null>
+column	rsv_resource_bucket	id	bigint unsigned	NO	<null>
+column	rsv_resource_bucket	tenant_no	varchar(32)	YES	<null>
+column	rsv_resource_bucket	entity_no	varchar(32)	YES	<null>
+column	rsv_resource_bucket	bucket_no	varchar(32)	YES	<null>
+column	rsv_resource_bucket	resource_no	varchar(32)	YES	<null>
+column	rsv_resource_bucket	store_no	varchar(32)	YES	<null>
+column	rsv_resource_bucket	start_at	datetime(3)	YES	<null>
+column	rsv_resource_bucket	end_at	datetime(3)	YES	<null>
+column	rsv_resource_bucket	order_cutoff_at	datetime(3)	YES	<null>
+column	rsv_resource_bucket	dispatch_at	datetime(3)	YES	<null>
+column	rsv_resource_bucket	unit	varchar(16)	YES	<null>
+column	rsv_resource_bucket	capacity	int	NO	0
+column	rsv_resource_bucket	held_qty	int	NO	0
+column	rsv_resource_bucket	confirmed_qty	int	NO	0
+column	rsv_resource_bucket	occupied_qty	int	NO	0
+column	rsv_resource_bucket	cleaning_qty	int	NO	0
+column	rsv_resource_bucket	status	varchar(10)	YES	<null>
+column	rsv_resource_bucket	deleted	tinyint	NO	0
+column	rsv_resource_bucket	version	bigint	NO	0
+column	rsv_resource_bucket	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_resource_bucket	created_by	varchar(64)	YES	<null>
+column	rsv_resource_bucket	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_resource_bucket	updated_by	varchar(64)	YES	<null>
+column	rsv_schedule_rule	id	bigint unsigned	NO	<null>
+column	rsv_schedule_rule	tenant_no	varchar(32)	YES	<null>
+column	rsv_schedule_rule	entity_no	varchar(32)	YES	<null>
+column	rsv_schedule_rule	rule_no	varchar(32)	YES	<null>
+column	rsv_schedule_rule	rule_type	varchar(24)	YES	<null>
+column	rsv_schedule_rule	resource_no	varchar(32)	YES	<null>
+column	rsv_schedule_rule	store_no	varchar(32)	YES	<null>
+column	rsv_schedule_rule	timezone	varchar(32)	YES	<null>
+column	rsv_schedule_rule	weekday_mask	int	YES	<null>
+column	rsv_schedule_rule	start_minute	int	YES	<null>
+column	rsv_schedule_rule	end_minute	int	YES	<null>
+column	rsv_schedule_rule	end_day_offset	int	YES	<null>
+column	rsv_schedule_rule	valid_from	date	YES	<null>
+column	rsv_schedule_rule	valid_to	date	YES	<null>
+column	rsv_schedule_rule	local_date	date	YES	<null>
+column	rsv_schedule_rule	available	tinyint	YES	<null>
+column	rsv_schedule_rule	intervals	json	YES	<null>
+column	rsv_schedule_rule	reason	varchar(255)	YES	<null>
+column	rsv_schedule_rule	status	varchar(10)	YES	<null>
+column	rsv_schedule_rule	deleted	tinyint	NO	0
+column	rsv_schedule_rule	version	bigint	NO	0
+column	rsv_schedule_rule	created_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_schedule_rule	created_by	varchar(64)	YES	<null>
+column	rsv_schedule_rule	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
+column	rsv_schedule_rule	updated_by	varchar(64)	YES	<null>
+unique	bty_appointment	PRIMARY	id
+unique	bty_appointment	uk_bty_appointment_1	tenant_no,entity_no,appointment_no
+unique	bty_appointment	uk_bty_appointment_tenant_no_entity_no_work_order_n	tenant_no,entity_no,work_order_no
+unique	bty_appointment_item	PRIMARY	id
+unique	bty_appointment_item	uk_bty_appointment_item_1	tenant_no,entity_no,appointment_item_no
+unique	bty_appointment_revision	PRIMARY	id
+unique	bty_appointment_revision	uk_bty_appointment_arrangement_1	tenant_no,entity_no,appointment_no,arrangement_revision
+unique	bty_appointment_revision	uk_bty_appointment_revision_request	tenant_no,entity_no,store_no,action,request_key_hash
+unique	bty_appointment_revision	uk_bty_appointment_revision_tenant_no_entity_no_change_no	tenant_no,entity_no,change_no
+unique	bty_appointment_revision	uk_bty_appointment_revision_tenant_no_entity_no_preview_no	tenant_no,entity_no,preview_no
+unique	rsv_booking	PRIMARY	id
+unique	rsv_booking	uk_booking_hold_1	tenant_no,entity_no,hold_no
+unique	rsv_booking	uk_rsv_booking_entity_no_store_no_source_type_current_k	entity_no,store_no,source_type,current_key
+unique	rsv_booking_segment	PRIMARY	id
+unique	rsv_booking_segment	uk_rcs_group	tenant_no,entity_no,occupation_no,segment_no,logical_demand_no
+unique	rsv_booking_segment	uk_rcs_no	tenant_no,entity_no,segment_no
+unique	rsv_booking_unit	PRIMARY	id
+unique	rsv_booking_unit	uk_booking_hold_unit_1	tenant_no,entity_no,unit_no
+unique	rsv_personnel_skill	PRIMARY	id
+unique	rsv_personnel_skill	uk_mch_personnel_skill_1	tenant_no,entity_no,skill_no
+unique	rsv_resource	PRIMARY	id
+unique	rsv_resource	uk_mch_resource_no	tenant_no,entity_no,resource_no
+unique	rsv_resource	uk_mch_resource_personnel	tenant_no,entity_no,personnel_no
+unique	rsv_resource_bucket	PRIMARY	id
+unique	rsv_resource_bucket	uk_resource_bucket_1	tenant_no,entity_no,bucket_no
+unique	rsv_resource_bucket	uk_resource_bucket_2	tenant_no,entity_no,resource_no,start_at
+unique	rsv_schedule_rule	PRIMARY	id
+unique	rsv_schedule_rule	uk_mch_schedule_rule_no	tenant_no,entity_no,rule_no

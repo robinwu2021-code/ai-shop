@@ -71,9 +71,7 @@ TARGET_SERVICES = [
     ('T3', 'trade.service.impl.FulfillmentServiceImpl', '履约单与单元：发货、自提、堂食、服务', ['ord_fulfillment', 'ord_fulfillment_unit']),
     ('T3', 'trade.service.impl.ExecutionServiceImpl', '执行记录（谁何时做了哪一份）', ['ord_execution', 'ord_fulfillment_unit']),
     ('T6', 'trade.service.impl.VisitServiceImpl', '到店单：开台/接待、并台拆台、冻结、结清', ['ord_visit', 'ord_visit_line', 'ord_visit_attendee']),
-    ('T6', 'trade.service.impl.AppointmentServiceImpl', '预约单：预约、改约、到店、爽约', ['ord_appointment', 'ord_appointment_item', 'ord_appointment_revision', 'ord_appointment_command']),
-    ('R5', 'merchant.booking.service.impl.ResourceServiceImpl', '资源、班表、技能', ['rsv_resource', 'rsv_schedule_rule', 'rsv_personnel_skill', 'rsv_resource_bucket']),
-    ('R5', 'merchant.booking.service.impl.BookingServiceImpl', '资源占用：预留、确认、释放', ['rsv_booking', 'rsv_booking_unit', 'rsv_booking_segment', 'rsv_resource_bucket']),
+    # 预约单与资源预约（原 T6 AppointmentServiceImpl、R5 两行）已按 ADR-068 修订三移到行业库、归美业，不在交易库清单里
     ('R6', 'commerce.service.impl.ChannelConnectionServiceImpl', '渠道账号、连接、映射、同步范围', ['chn_account', 'chn_connection', 'chn_resource_mapping', 'chn_catalog_scope']),
     ('R6', 'commerce.service.impl.ChannelOrderServiceImpl', '渠道订单导入与履约同步', ['chn_order']),
     ('R6', 'community.service.impl.CommunityGroupServiceImpl', '社区团购：自提点、团期、到货批次', ['cmt_pickup_point', 'cmt_period', 'cmt_arrival_batch']),

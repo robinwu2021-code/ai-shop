@@ -1,5 +1,7 @@
 # 美业预约变更：.61 `n_trade_v2`
 
+> **已作废（2026-12-04）**：ADR-068 修订三把预约单与资源预约移到行业库（[TDD-美业预约收口行业库](../../../docs/technical/TDD-美业预约收口行业库.md)），`ord_appointment_command` 不再建。新脚本见 [beauty-booking-industry](../beauty-booking-industry/README.md)。本目录留作记录，设计 DDL 已不含这些表，`gen.py --check` 不再适用。
+
 依据 [TDD-美业域迁移新库](../../../docs/technical/TDD-美业域迁移新库.md) §2.6 第 4–6 项（方向 A：预约修订 + 资源命令），步骤 4-11。全貌见 [美业数据库清单与部署方案](../../../docs/technical/美业-数据库清单与部署方案.md)。
 
 本批只动门店交易库里**美业预约用到的两张表**：`ord_appointment_revision` 补列、`ord_appointment_command` 新建。`ord_appointment`、`ord_appointment_item` 与服务定义两张表在 .61 已与定稿一致，只核对、不改。

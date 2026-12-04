@@ -40,11 +40,41 @@ INDUSTRY_ADDED = {  # ADR-068 修订一、二收回行业库的表：接在哪�
 PLATFORM_MOVED = 'mch_store_device'  # 平台库搬到行业库的表
 SERVICE_DEFINITION = ROOT / 'docs/technical/design/schema/retail-ddl/service-definition-tables.sql'
 APPOINTMENT_COMMAND = ROOT / 'docs/technical/design/schema/retail-ddl/appointment-command-tables.sql'
-TRADE_ADDED_SOURCES = [SERVICE_DEFINITION, APPOINTMENT_COMMAND]
+TRADE_ADDED_SOURCES = [SERVICE_DEFINITION]
 TRADE_ADDED = {  # 交易库新增的表（取自定稿结构文件，原样保留）：接在哪张表之后
     'prd_fulfillment_requirement': ['prd_service_definition'],
-    # 预约的资源命令（TDD-美业域迁移新库 §2.6 第 4–6 项，用户 2026-11-28 定方向 A）
-    'ord_appointment_revision': ['ord_appointment_command'],
+    # 预约的资源命令 ord_appointment_command（APPOINTMENT_COMMAND）不再建：ADR-068 修订三取消了宿主与美业之间的命令协议
+}
+# ADR-068 修订三（用户 2026-12-04，TDD-美业预约收口行业库 §2.1）：资源预约与美业预约单整段移到行业库，排在最后。
+# 在全部列规则、键规则、审计列补齐之后再移，所以移过去的结构与原来在交易库时逐字一致，只改下面列出的几处。
+BOOKING_TO_INDUSTRY = {
+    'rsv_resource': 'rsv_resource', 'rsv_schedule_rule': 'rsv_schedule_rule',
+    'rsv_personnel_skill': 'rsv_personnel_skill', 'rsv_resource_bucket': 'rsv_resource_bucket',
+    'rsv_booking': 'rsv_booking', 'rsv_booking_unit': 'rsv_booking_unit', 'rsv_booking_segment': 'rsv_booking_segment',
+    'ord_appointment': 'bty_appointment', 'ord_appointment_item': 'bty_appointment_item',
+    'ord_appointment_revision': 'bty_appointment_revision',
+}
+BOOKING_DROP_COLUMNS = {'bty_appointment_revision': ['next_retry_at', 'applying_key']}  # 只为跨方「在途」存在
+BOOKING_ADD_COLUMNS = {  # 接在哪一列之后
+    'bty_appointment_revision': ('plan_hash', [
+        "`request_key_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '请求键摘要：同一门店同一动作同一键只受理一次（防重，取代 n_common 统一防重）；系统发起的修订为空'",
+        "`request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '规范化请求体摘要：同键重放时比对，不同即冲突'",
+    ]),
+}
+BOOKING_ADD_KEYS = {
+    'bty_appointment_revision': [
+        "  UNIQUE KEY `uk_bty_appointment_revision_request` (`tenant_no`, `entity_no`, `store_no`, `action`, `request_key_hash`)",
+        "  KEY `idx_bty_appointment_revision_expiry` (`tenant_no`, `status`, `expires_at`)",
+    ],
+}
+BOOKING_COMMENTS = {  # (表, 原注释片段) -> 新片段
+    ('bty_appointment', "资源占用编号（平台基础库的预约占位）"): "资源占用编号（本库 rsv_booking.hold_no）",
+    ('bty_appointment', "资源占用走平台基础的预约"): "资源占用在本库 rsv_booking",
+    ('bty_appointment_revision',
+     "版本状态：DRAFT 草稿、APPLYING 在途（资源命令已发）、CONFIRMED 已生效、REJECTED 资源拒绝、RELEASING 待释放、SUPERSEDED 已被新版取代、EXPIRED 草稿过期、DISCARDED 已放弃"):
+        "版本状态：DRAFT 草稿、CONFIRMED 已生效、REJECTED 资源拒绝、SUPERSEDED 已被新版取代、EXPIRED 草稿过期、DISCARDED 已放弃",
+    ('bty_appointment_revision', "；转在途与许可时核对预约单仍是这一版"): "；确认时核对预约单仍是这一版",
+    ('bty_appointment_revision', "冻结的资源计划（原样作资源命令载荷）"): "冻结的资源计划（确认时按它写 rsv_booking）",
 }
 STATUS = ROOT / 'docs/technical/零售域-状态短值换值表.md'
 
@@ -414,6 +444,47 @@ def render(name, t):
     return 'CREATE TABLE `%s` (\n%s\n)%s;\n' % (name, ',\n'.join(t['cols'] + t['keys']), tail)
 
 
+def move_booking(trade, torder, ind, iorder):
+    """ADR-068 修订三：资源预约与美业预约单移到行业库（见 BOOKING_TO_INDUSTRY 处的说明）。"""
+    for old, new in BOOKING_TO_INDUSTRY.items():
+        if new in ind:
+            raise SystemExit('booking table already in industry: ' + new)
+        t = trade.pop(old)
+        torder.remove(old)
+        if old != new:
+            t['keys'] = [k.replace('`uk_' + old + '_', '`uk_' + new + '_').replace('`idx_' + old + '_', '`idx_' + new + '_')
+                         for k in t['keys']]
+        ind[new] = t
+        iorder.append(new)
+    renamed = {o: n for o, n in BOOKING_TO_INDUSTRY.items() if o != n}
+    for new in renamed.values():  # 注释里互相引用的表名一起改（长名先换，免得 ord_appointment 吃掉 _revision）
+        t = ind[new]
+        for o in sorted(renamed, key=len, reverse=True):
+            t['cols'] = [re.sub(r'\b%s\b' % o, renamed[o], c) for c in t['cols']]
+    for name, columns in BOOKING_DROP_COLUMNS.items():
+        t = ind[name]
+        for column in columns:
+            if not any(col_name(c) == column for c in t['cols']):
+                raise SystemExit('booking drop column: unknown %s.%s' % (name, column))
+        t['cols'] = [c for c in t['cols'] if col_name(c) not in columns]
+        t['keys'] = [k for k in t['keys'] if not any('`%s`' % c in k for c in columns)]
+    for name, (after, cols) in BOOKING_ADD_COLUMNS.items():
+        t = ind[name]
+        k = next(k for k, c in enumerate(t['cols']) if col_name(c) == after) + 1
+        t['cols'][k:k] = ['  ' + c for c in cols]
+    for name, keys in BOOKING_ADD_KEYS.items():
+        ind[name]['keys'] += keys
+    for (name, old), new in BOOKING_COMMENTS.items():
+        t = ind[name]
+        hits = [k for k, c in enumerate(t['cols']) if old in c]
+        if len(hits) == 1:
+            t['cols'][hits[0]] = t['cols'][hits[0]].replace(old, new)
+        elif not hits and t['tail'].count(old) == 1:
+            t['tail'] = t['tail'].replace(old, new)
+        else:
+            raise SystemExit('booking comment anchor not found once: %s %s' % (name, old))
+
+
 def build(base_dir):
     statuses = status_map()
     th, trade, torder = parse((base_dir / '05-n_trade.sql').read_text(encoding='utf-8'))
@@ -499,6 +570,7 @@ def build(base_dir):
             t['keys'] = fix_keys(name, t['keys'], t['cols'])
     for t in trade.values():
         ensure_audit(t)
+    move_booking(trade, torder, ind, iorder)
     header = ('-- 门店交易库 n_trade：建库建表（零售域第二段定稿，ADR-068）。由 scripts/gen-retail-ddl.py 生成，不要手改。\n'
               '-- 基础：ai-shop-slim 字段草案生成的 05-n_trade.sql；改动：方案与表清单 A1–A6、B1–B2、C1，状态短值换值表。\n\n'
               'CREATE DATABASE IF NOT EXISTS `n_trade` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;\n'
@@ -507,7 +579,8 @@ def build(base_dir):
     header = ('-- 行业库 n_industry：建库建表（零售域第二段定稿，ADR-068）。由 scripts/gen-retail-ddl.py 生成，不要手改。\n'
               '-- 基础：ai-shop-slim 字段草案生成的 06-n_industry.sql；加上从交易库移来的 5 张与美业服务执行的 9 张（B3、A6）；\n'
               '-- 餐饮（TDD-餐饮域迁移新库）：门店设备从平台库搬来，厨显订阅精简，厨房事件取代厨显事件；\n'
-              '-- 制作任务、占台、换台记录、订位、订位占桌、时段、容量占用、营业日历按 ADR-068 修订一、二归行业库。\n\n'
+              '-- 制作任务、占台、换台记录、订位、订位占桌、时段、容量占用、营业日历按 ADR-068 修订一、二归行业库；\n'
+              '-- 资源预约 rsv_* 与美业预约单 bty_appointment*（原交易库 ord_appointment*）按 ADR-068 修订三归行业库。\n\n'
               'CREATE DATABASE IF NOT EXISTS `n_industry` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;\n'
               'USE `n_industry`;\n')
     ind_sql = header + '\n' + '\n'.join(render(n, ind[n]) for n in iorder)

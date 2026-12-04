@@ -282,7 +282,18 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 
 ## §6 对账二 · 设计 → 实现
 
-（实现后贴 `git show --stat`，与 §2.5 逐批对。）
+**B1（12-04）**：结构与部署脚本。
+- `scripts/gen-retail-ddl.py`：新增 `move_booking`（`BOOKING_TO_INDUSTRY` 等常量），在全部列规则、键规则、审计列补齐之后把 10 张表移到行业库，只改 §2.1 列出的几处；不再并入 `ord_appointment_command`。
+- `05-n_trade.sql`（58 张）、`06-n_industry.sql`（50 张）；美业测试行业库 `db/n_industry/V1__industry_design.sql` 末尾追加同样 10 张。
+- 下游生成物重生成：`schema-trade-design-mysql-test.sql`；`gen-trade-entities.py` 删掉 `shop-store-mybatis` 里 11 个 `Rsv*`/`OrdAppointment*` 实体与 `AppointmentMappers`、`BookingMappers`（无调用方）；`gen-trade-mapper-list.py` 去掉原 T6/R5 三行，`41-Mapper清单` 四个文件随之更新。
+- `deploy/ume/beauty-booking-industry/`（新）；`deploy/ume/beauty-trade-cutover/README.md` 标作废。
+
+偏差：
+- **生成器 `--check` 本机跑不了**：它的输入是 ai-shop-slim 的基础 DDL，本机没有。做法：`move_booking` 是生成流程的最后一步、只作用于已定稿的表结构，所以用同一个函数作用于 HEAD 的 `05/06` 产物得到新产物，并先断言「不改动时 parse→render 与原文件逐字一致」。拿到基础 DDL 的人跑一次 `gen-retail-ddl.py <dir> --check` 即可确认。
+- 守卫 `LegacyBookingStorageTest` 不在 B1 进仓库（红测试会让 `known-failures` 变长），改到 B5 与删除同一提交，删前红的证据写在 B5。
+- `BeautySchemaCheck`/`BeautyIndustryTables` 在 B3 改（B1 时代码仍在交易句柄读预约单，提前改会拒绝启动）。美业测试交易库 `db/n_trade/V1__trade_design.sql` 也在 B3 去掉这些表。
+
+验证：`BeautyIndustryDatabaseIT` 在本机 MySQL 9.7（3499）上 1/1 通过（新 V1 建得起来）；`gen.py --check` ok；`run.sh` 在一次性库上演练 check → apply（核对通过）→ copy（配置 1+1 行、占用指针置空）→ 再 copy/apply 均拒绝；`gen-trade-entities.py`、`gen-trade-design-test-schema.py`、`gen-trade-design-test-overlay.py`、`gen-mysql-test-schema.py` 的 `--check` 均通过；`shop-store-mybatis` 编译通过。
 
 ## §7 用户已定（2026-12-04，经商品订单域转达）
 
