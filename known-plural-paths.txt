@@ -65,7 +65,6 @@
 ## controller, permission-matrix, and client migration with backward-compatible aliases.
 /ops/merchant/{entityNo}/nudge  merchant
 /ops/merchant/{entityNo}/stock-doubt  merchant
-/ops/product/{goodsNo}/chain  product
 /biz/member-segments/{segmentNo}  member-segments
 /biz/member-segments/{segmentNo}/remove  member-segments
 /biz/member-tags/{tagNo}  member-tags

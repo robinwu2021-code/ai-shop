@@ -339,6 +339,18 @@ export interface StockLocation {
   isDefault?: number;
   /** 状态 */
   status?: string;
+  /** 所属主体（商家号） */
+  ownerId?: string;
+  /** 所属区域引用 */
+  regionRef?: string;
+  /** 停用时间；空 = 在用 */
+  disabledAt?: string | null;
+  /** 持有方引用（如在途库位挂的单据） */
+  holderRef?: string | null;
+  /** 创建时间 */
+  createdAt?: string;
+  /** 最后更新时间 */
+  updatedAt?: string;
 }
 /** 单据行（`LineReq`）。`unitCostMinor` 只有入库要 */
 export interface StockLineReq {
