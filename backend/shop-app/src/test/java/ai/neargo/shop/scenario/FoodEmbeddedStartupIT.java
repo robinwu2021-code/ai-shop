@@ -65,12 +65,35 @@ class FoodEmbeddedStartupIT {
         registry.add("shop.datasources.service.username", () -> "sa");
         registry.add("shop.datasources.service.password", () -> "");
         registry.add("shop.datasources.service.driver-class-name", () -> "org.h2.Driver");
+        // 餐饮表在独立行业库（ADR-068）：同 food-core 测试，另开 <root>_ind 并按 n_industry 设计 DDL 建表
+        String industry = root + "_ind";
+        resetIndustry(root, industry);
+        registry.add("shop.datasources.food-smoke-industry.url", () -> industry + "?allowPublicKeyRetrieval=true&useSSL=false");
+        registry.add("shop.datasources.food-smoke-industry.username", () -> databaseUser());
+        registry.add("shop.datasources.food-smoke-industry.password", () -> databasePassword());
+        registry.add("shop.modules.industry.datasource", () -> "food-smoke-industry");
         registry.add("shop.inventory.enabled", () -> "true");
         registry.add(
                 "shop.inventory.datasource.url",
                 () -> root + "_inv?allowPublicKeyRetrieval=true&useSSL=false");
         registry.add("shop.inventory.datasource.username", () -> databaseUser());
         registry.add("shop.inventory.datasource.password", () -> databasePassword());
+    }
+
+    private static void resetIndustry(String root, String url) {
+        // 库账号只授权到 food_host_smoke* 时也能建；建不了就请预先建好 <root>_ind（同 _inv）
+        new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                        root + "?allowPublicKeyRetrieval=true&useSSL=false", databaseUser(), databasePassword()))
+                .execute("CREATE DATABASE IF NOT EXISTS `" + url.substring(url.lastIndexOf('/') + 1) + "`");
+        var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                url + "?allowPublicKeyRetrieval=true&useSSL=false", databaseUser(), databasePassword());
+        var sql = new JdbcTemplate(source);
+        for (String table : sql.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()", String.class))
+            sql.execute("DROP TABLE `" + table + "`");
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V1__industry_design.sql"),
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V2__industry_supplement.sql"))
+                .execute(source);
     }
 
     // Local persistent MySQL uses a schema-scoped account; disposable containers retain

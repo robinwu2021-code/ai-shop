@@ -456,6 +456,20 @@
                                     <sources><source>src/food-embedded-test/java</source></sources>
                                 </configuration>
                             </execution>
+                            <execution>
+                                <!-- 原生 IT 的一次性行业库建表脚本（n_industry 设计 DDL），与 food-core 测试共用同一份 -->
+                                <id>food-embedded-industry-ddl</id>
+                                <phase>generate-test-resources</phase>
+                                <goals><goal>add-test-resource</goal></goals>
+                                <configuration>
+                                    <resources>
+                                        <resource>
+                                            <directory>${project.basedir}/../../backend-plugins/shop-industry-food/food-core/src/test/resources</directory>
+                                            <includes><include>db/n_industry/**</include></includes>
+                                        </resource>
+                                    </resources>
+                                </configuration>
+                            </execution>
                         </executions>
                     </plugin>
                 </plugins>
