@@ -30,10 +30,19 @@ public final class PaymentCollectionSecurity {
         cursorKey = digest(properties.getCursorSecret().getBytes(StandardCharsets.UTF_8));
     }
 
+    /** HTTP 入口：签名对，且时间戳在 5 分钟内。 */
     public void verify(
             String timestamp, String nonce, String environment, String signature, String raw) {
+        if (Math.abs(clock.instant().getEpochSecond() - Long.parseLong(timestamp)) > 300) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+        verifySignature(timestamp, nonce, environment, signature, raw);
+    }
+
+    /** 只验签、不看时效：MQ 消息可能积压，重放由回执唯一键挡住。 */
+    public void verifySignature(
+            String timestamp, String nonce, String environment, String signature, String raw) {
         if (properties.secretFor(environment) == null
-                || Math.abs(clock.instant().getEpochSecond() - Long.parseLong(timestamp)) > 300
                 || !MessageDigest.isEqual(
                         signature.getBytes(StandardCharsets.US_ASCII),
                         signature(timestamp, nonce, environment, raw)

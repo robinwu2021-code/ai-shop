@@ -84,6 +84,8 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
     final OutboxRunner runner;
     final PaymentCollectionService service;
     final StoreOrderSettlementService settlements = mock(StoreOrderSettlementService.class);
+    final ai.neargo.shop.spi.trade.OrderRepairPort orders = mock(ai.neargo.shop.spi.trade.OrderRepairPort.class);
+    final PaymentResultIntake intake;
     final PaymentCollectionStream stream;
 
     PaymentCollectionMysqlFixture() throws Exception {
@@ -127,6 +129,16 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                                 "(?m)^    (biz_type|biz_no|store_no|entity_no) VARCHAR[^\\n]*\\n",
                                 "");
             jdbc.execute(create);
+        }
+        // schema-test.sql 的 mch_store 落后于平台库：补上营业状态几列（同 db/n_platform/V2__platform_supplement.sql），
+        // 否则门店实体查询报 Unknown column 'business_state'
+        for (String alter : new ClassPathResource("db/n_platform/V2__platform_supplement.sql")
+                .getContentAsString(StandardCharsets.UTF_8).lines()
+                .filter(l -> l.startsWith("ALTER TABLE `mch_store` ADD COLUMN `")
+                        && List.of("business_state", "pause_reason", "paused_at", "offline_violation_no",
+                                "accepting_orders").stream().anyMatch(c -> l.contains("ADD COLUMN `" + c + "`")))
+                .toList()) {
+            jdbc.execute(alter);
         }
         MysqlStoreRoleFixture.install(jdbc);
         grants = new StoreRoleGrants(jdbc);
@@ -231,6 +243,8 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
         service = new PaymentCollectionServiceImpl(ds, manager, bus, properties,
                 settlements,
                 new ai.neargo.shop.merchant.port.PaymentCollectionFactsPortImpl(new org.springframework.jdbc.core.JdbcTemplate(ds)));
+        intake = new PaymentResultIntake(service, json,
+                jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator(), orders);
         var props = new OutboxProperties();
         props.setRecoveryInterval(Duration.ofMillis(100));
         runner = new OutboxRunner(facade, Clock.systemUTC(), props);

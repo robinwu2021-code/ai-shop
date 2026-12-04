@@ -71,6 +71,19 @@ public class PaymentCollectionProperties {
     @Min(100)
     private long writeTimeoutMs = 5000;
 
+    /** 经 RabbitMQ 接收同一份结果（连接见 {@code shop.inbound.rabbitmq.*}）。 */
+    private Mq mq = new Mq();
+
+    @Getter
+    @Setter
+    public static class Mq {
+        private boolean enabled;
+        @NotBlank private String exchange = "nearpay.results";
+        @NotBlank private String queue = "shop.payment-results";
+        private java.util.List<@NotBlank String> routingKeys = new java.util.ArrayList<>(java.util.List.of("MALL.PAYMENT_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"));
+        @Min(1) private int deliveryLimit = 5;
+    }
+
     public Set<String> acceptedEnvironments() {
         return environments == null || environments.isEmpty() ? Set.of(environment) : Set.copyOf(environments);
     }

@@ -1,0 +1,104 @@
+package ai.neargo.shop.paybridge;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+import ai.neargo.shop.event.broker.BrokerDeadLetterException;
+import ai.neargo.shop.event.broker.InboundBinding;
+import ai.neargo.shop.event.broker.InboundMessage;
+
+import jakarta.validation.ConstraintViolationException;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/** TDD-沙箱收款消息与SSE 2026-12-04 增量 D3/D4：MQ 入口验签不看时效，永久错误进死信、暂时错误重投。 */
+class PaymentResultMqConsumerTest {
+    private static final String RAW = "{\"eventId\":\"PAYMENT_SUCCEEDED|PO1|2\"}";
+
+    private final PaymentCollectionProperties properties = properties();
+    private final PaymentCollectionSecurity security = new PaymentCollectionSecurity(properties, Clock.systemUTC());
+    private final PaymentResultIntake intake = mock(PaymentResultIntake.class);
+    private InboundBinding binding;
+    private Consumer<InboundMessage> handler;
+    private final PaymentResultMqConsumer consumer = new PaymentResultMqConsumer((b, h) -> {
+        binding = b;
+        handler = h;
+    }, properties.getMq(), security, intake);
+
+    private static PaymentCollectionProperties properties() {
+        var p = new PaymentCollectionProperties();
+        p.setEnabled(true);
+        p.setEnvironments(Set.of("SANDBOX"));
+        p.setSecrets(Map.of("SANDBOX", "sandbox-only-test-secret-32-characters"));
+        p.setCursorSecret("cursor-only-test-secret-32-characters!!");
+        return p;
+    }
+
+    private InboundMessage signed(String raw, long epochSecond) {
+        String at = Long.toString(epochSecond), nonce = UUID.randomUUID().toString();
+        return new InboundMessage("EV1", Map.of(
+                "X-Payment-Environment", "SANDBOX", "X-Payment-Timestamp", at, "X-Payment-Nonce", nonce,
+                "X-Payment-Signature", security.signature(at, nonce, "SANDBOX", raw), "X-Event-Type", "PAYMENT_SUCCEEDED"),
+                raw);
+    }
+
+    @Test
+    void subscribesTheConfiguredQueueToNearPayResults() {
+        assertEquals(new InboundBinding("nearpay.results", "shop.payment-results", List.of("MALL.PAYMENT_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"), 5),
+                binding);
+    }
+
+    @Test
+    void signedMessageReachesTheSharedIntakeEvenWhenOld() {
+        handler.accept(signed(RAW, Instant.now().minusSeconds(86_400).getEpochSecond()));
+        verify(intake).accept("SANDBOX", RAW);
+    }
+
+    @Test
+    void missingHeadersAndBadSignaturesAreDeadLettered() {
+        assertThrows(BrokerDeadLetterException.class,
+                () -> handler.accept(new InboundMessage("EV1", Map.of("X-Payment-Environment", "SANDBOX"), RAW)));
+        var tampered = signed(RAW, Instant.now().getEpochSecond());
+        assertThrows(BrokerDeadLetterException.class,
+                () -> handler.accept(new InboundMessage("EV1", tampered.headers(), RAW.replace("PO1", "PO2"))));
+        var production = signed(RAW, Instant.now().getEpochSecond());
+        var headers = new java.util.HashMap<>(production.headers());
+        headers.put("X-Payment-Environment", "PRODUCTION");
+        assertThrows(BrokerDeadLetterException.class, () -> handler.accept(new InboundMessage("EV1", headers, RAW)));
+        verifyNoInteractions(intake);
+    }
+
+    @Test
+    void permanentRejectionsAreDeadLetteredAndTransientFailuresRequeue() {
+        var message = signed(RAW, Instant.now().getEpochSecond());
+        for (var status : List.of(HttpStatus.BAD_REQUEST, HttpStatus.FORBIDDEN, HttpStatus.UNPROCESSABLE_ENTITY)) {
+            doThrow(new ResponseStatusException(status)).when(intake).accept(any(), any());
+            assertThrows(BrokerDeadLetterException.class, () -> handler.accept(message));
+        }
+        doThrow(new ConstraintViolationException(Set.of())).when(intake).accept(any(), any());
+        assertThrows(BrokerDeadLetterException.class, () -> handler.accept(message));
+
+        var conflict = new ResponseStatusException(HttpStatus.CONFLICT);
+        doThrow(conflict).when(intake).accept(any(), any());
+        assertSame(conflict, assertThrows(ResponseStatusException.class, () -> handler.accept(message)));
+        var database = new IllegalStateException("database unavailable");
+        doThrow(database).when(intake).accept(any(), any());
+        assertSame(database, assertThrows(IllegalStateException.class, () -> handler.accept(message)));
+    }
+}

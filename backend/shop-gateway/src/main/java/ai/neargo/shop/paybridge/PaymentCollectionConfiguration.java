@@ -3,14 +3,17 @@ package ai.neargo.shop.paybridge;
 import ai.neargo.shop.auth.BizIdentityResolver;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.event.broker.InboundQueues;
 import ai.neargo.shop.event.outbox.runtime.OutboxProperties;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.paybridge.impl.PaymentCollectionServiceImpl;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.trade.OrderRepairPort;
 import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,6 +24,8 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Clock;
 
 import javax.sql.DataSource;
+
+import jakarta.validation.Validator;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "shop.payment-collections.enabled", havingValue = "true")
@@ -45,6 +50,26 @@ public class PaymentCollectionConfiguration {
             PaymentCollectionProperties properties, StoreOrderSettlementService settlements,
             PaymentCollectionFactsPort facts) {
         return new PaymentCollectionServiceImpl(ds, tx, events, properties, settlements, facts);
+    }
+
+    @Bean
+    PaymentResultIntake paymentResultIntake(
+            PaymentCollectionService service, ObjectMapper json, Validator validator, OrderRepairPort orders) {
+        return new PaymentResultIntake(service, json, validator, orders);
+    }
+
+    /** MQ 入口：{@code shop.payment-collections.mq.enabled=true} 时必须有 {@link InboundQueues}（{@code shop.inbound.rabbitmq.enabled=true}）。 */
+    @Bean
+    @ConditionalOnProperty(name = "shop.payment-collections.mq.enabled", havingValue = "true")
+    PaymentResultMqConsumer paymentResultMqConsumer(
+            ObjectProvider<InboundQueues> queues, PaymentCollectionProperties properties,
+            PaymentCollectionSecurity security, PaymentResultIntake intake) {
+        var inbound = queues.getIfAvailable();
+        if (inbound == null) {
+            throw new IllegalStateException(
+                    "shop.payment-collections.mq.enabled=true requires shop.inbound.rabbitmq.enabled=true");
+        }
+        return new PaymentResultMqConsumer(inbound, properties.getMq(), security, intake);
     }
 
     @Bean

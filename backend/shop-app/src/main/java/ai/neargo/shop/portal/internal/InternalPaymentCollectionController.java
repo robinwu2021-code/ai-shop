@@ -1,11 +1,9 @@
 package ai.neargo.shop.portal.internal;
 
-import ai.neargo.shop.paybridge.PaymentCollectionFact;
 import ai.neargo.shop.paybridge.PaymentCollectionSecurity;
 import ai.neargo.shop.paybridge.PaymentCollectionService;
+import ai.neargo.shop.paybridge.PaymentResultIntake;
 
-import jakarta.validation.ConstraintViolationException;
-import jakarta.validation.Validator;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -16,26 +14,17 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-import tools.jackson.databind.ObjectMapper;
-
+/** near-pay 支付成功结果的 HTTP 入口；同一份结果也可经 MQ 到 {@link PaymentResultIntake}。 */
 @RestController
 @Validated
 @ConditionalOnProperty(name = "shop.payment-collections.enabled", havingValue = "true")
 public class InternalPaymentCollectionController {
     private final PaymentCollectionSecurity security;
-    private final PaymentCollectionService service;
-    private final ObjectMapper json;
-    private final Validator validator;
+    private final PaymentResultIntake intake;
 
-    public InternalPaymentCollectionController(
-            PaymentCollectionSecurity security,
-            PaymentCollectionService service,
-            ObjectMapper json,
-            Validator validator) {
+    public InternalPaymentCollectionController(PaymentCollectionSecurity security, PaymentResultIntake intake) {
         this.security = security;
-        this.service = service;
-        this.json = json;
-        this.validator = validator;
+        this.intake = intake;
     }
 
     @PostMapping("/internal/payment-results/merchant-collections")
@@ -51,9 +40,6 @@ public class InternalPaymentCollectionController {
             @RequestHeader("X-Payment-Signature") @Pattern(regexp = "[0-9a-f]{64}")
                     String signature) {
         security.verify(timestamp, nonce, environment, signature, raw);
-        var fact = json.readValue(raw, PaymentCollectionFact.class);
-        var violations = validator.validate(fact);
-        if (!violations.isEmpty()) throw new ConstraintViolationException(violations);
-        return service.receive(environment, fact, raw);
+        return intake.accept(environment, raw);
     }
 }

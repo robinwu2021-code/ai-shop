@@ -12,7 +12,6 @@ import ai.neargo.shop.spi.trade.AfterSalePendingQueryPort;
 
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
-import jakarta.validation.Validation;
 
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -58,11 +57,7 @@ public final class PaymentCollectionSandboxHost implements AutoCloseable {
                 beans -> {
                     beans.registerSingleton(
                             "receiver",
-                            new InternalPaymentCollectionController(
-                                    fixture.security,
-                                    fixture.service,
-                                    fixture.json,
-                                    Validation.buildDefaultValidatorFactory().getValidator()));
+                            new InternalPaymentCollectionController(fixture.security, fixture.intake));
                     beans.registerSingleton("stream", new BizPaymentEventsController(stream));
                     beans.registerSingleton("queries", new Queries(fixture));
                     beans.registerSingleton("apiAdvice", new ApiResponseWrapper());
