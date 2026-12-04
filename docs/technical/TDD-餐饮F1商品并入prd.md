@@ -90,7 +90,7 @@
 
 | # | 内容 | 依赖 |
 |---|---|---|
-| 0 | 形状锁定测试：F1 范围每个端点一条请求/响应快照；守卫 `FoodProductTableGuardTest`（餐饮源码不得出现 `prd_`/`inv_` 表名与 `store.mapper`，迁前列出现状白名单，逐步收紧） | — |
+| 0 ✅ | 守卫 `FoodProductTableGuardTest`：餐饮主代码（food-core、food-web）不得出现 `prd_`/`inv_` 表名与生成的 `ai.neargo.shop.store.*`（启动自检两处只读除外）；F1 旧表 Mapper 名单棘轮，只减不增。形状锁定测试随各簇在换实现前补（第 2–9 步各自的第一个提交） | — |
 | 1 | 宿主端口骨架 + 商品模块实现（选配、商品、SKU） | Q-F1-1、Q-F1-2 |
 | 2 | 选配簇：option group / item / dish option group / modifier / modifier component | 1 |
 | 3 | 菜品簇：dish | 1、2 |
