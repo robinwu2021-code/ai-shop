@@ -1,6 +1,6 @@
 # TDD-主干挂接端口（T6 到店单 → T1 开单 → T2+T7 收款与状态机 → T0 报价）
 
-状态：**实现中**（T6 本地端口与服务已实现，远程形态待做；T1 契约已评审）
+状态：**实现中**（T6、T1 本地端口与服务已实现，远程形态待做）
 关联：[交易开发清单 README §3、§4.1](交易开发清单/README.md)（方案编号 T0–T7）·
 [三业交易主干与分支嫁接-抽象与代码对齐](三业交易主干与分支嫁接-抽象与代码对齐.md)（挂接面 A0–A5）·
 [餐饮-测试清理与F3帐单簇方案](餐饮-测试清理与F3帐单簇方案-2026-12-03.md) §二（F2 的八张表去向与待定问题）·
@@ -132,6 +132,14 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
   - `reserveExecution`、`recordStarted` 对应 T1 的同名操作，`startKey` 由美业给，例如 `taskNo`。
 - 零售与餐饮的 `IndustryOrderPort.place`、`placeForDiningRoom` 改成 T1 上的适配：堂食就是 `checkNo` 有值的 `place`。适配完成后，§8.2 中 T1/T6 那几行的行业分支就可以删掉。
 
+**落库（12-04 实现，不新增表或列）**
+
+- 业务键摘要 `"PL"+hash` → `ord_sub_order.source_operation_no`（`uk_sub_checkout_operation`）；子订单号 `"SO"+hash`，先付时支付单号 `"PO"+hash`（后付不建 `ord_order`，`order_no` 为空）。
+- `sourceType`/`sourceNo`/`sourceRevision` → `source_system`/`channel_order_no`/`external_revision`：与渠道单同义（订单来源、来源单号、来源修订号）。没有专用索引，按门店查同来源的旧修订。
+- `lineKey` → `ord_item.client_line_ref`，行号 `"LN"+hash(子订单号, lineKey)`；价、数量、SKU、行类型以报价行为准，行金额取报价行应收。报价用过即 `CONSUMED`，`retained_ref` 记子订单号。追加行要带覆盖新行的新报价。
+- `SERVICE` 行建 `ord_fulfillment_unit`（`"FU"+hash`，一行一份，`PENDING`）；开始执行写 `ord_execution`（`PREPARED` → `DOING`），单元同步 `DOING`。
+- 已开始执行的子订单不能 `voidPlacement`（报 `CONFLICT`）。
+
 **待确认**
 
 - T1-Q1（12-04 r5-c6-tdd 同意）：子订单「待付款」沿用零售短值表里的取值，并改正设计注释。
@@ -160,6 +168,7 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
 | AC4 | §2.3 实际实现 | 开单、挂行、转行、并台、拆台重放 |
 | AC5 | `@Transactional(tradeTxManager)`，只用交易句柄 | 同上 |
 | AC6 | `@TestPropertySource(shop.test.trade-db=separate)`，MySQL | 同上 |
+| T1 | `spi.trade.OrderPlacementPort`；`trade.placement.OrderPlacementServiceImpl`（交易组 Mapper 打开时装配）；挂入/摘出到店单走 `VisitServiceImpl.attachPlacedLines`/`detachPlacedBatch`，同一事务 | `OrderPlacementServiceTest` 5 条：先付报价与重放、报价校验、服务后付挂到店单+追加+开始执行、修订号、作废 |
 
 ## §6 对账二 · 设计 → 实现
 
@@ -169,6 +178,7 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
 - 12-04：加 §2.6 T1 `OrderPlacementPort` 契约草稿（服务后付 = POSTPAY + SERVICE 行、`findPlacement`、通用 `reserveExecution`/`recordStarted`）。
 - 12-04：r5-c6-tdd 评审 §2.6：同意两处不同；T1-Q1、T1-Q2 定案；新增 T1-Q3（现价还是预约时价）待用户定。
 - 12-04：用户定 T1-Q3：按现价收。
+- 12-04：T1 本地端口与服务落地（§2.6「落库」）。
 - 12-04：用户定 V1、V2、V4 按推荐；V5–V7「只考虑零售部分的需求」，不做。T6 本地端口与服务落地，见 §5。
 - 12-04：加 §8：主干端口与行业无关的规则、shop-core 行业命中归类，守卫 `CoreIndustryNeutralTest` + 已知清单 `core-industry-neutral-baseline.txt`（只减不增）。
 

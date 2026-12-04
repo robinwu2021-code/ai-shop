@@ -357,6 +357,34 @@ public class VisitServiceImpl implements VisitPort {
         return view(load(r.scope(), r.checkNo()));
     }
 
+    // —— 开单挂接（T1 在同一交易库事务里调用，不经端口；§2.5 第 3 条）——
+
+    /** 把新开或追加的订单行挂入到店单：到店单须 OPEN，按当前版本加一。 */
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
+    public void attachPlacedLines(Scope scope, String checkNo, String operationNo, String actorNo, List<LineRef> refs) {
+        OrdVisit visit = load(scope, checkNo);
+        if (replayed(checkNo, operationNo, refs)) return;
+        bump(new Ref(scope, checkNo, visit.getVersion(), actorNo), Set.of(OPEN), u -> {});
+        for (LineRef l : refs) insertLine(visit, operationNo, l, actorNo);
+    }
+
+    /** 作废子订单时把它的行从到店单摘出：到店单须 OPEN 或 FROZEN。 */
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
+    public void detachPlacedBatch(Scope scope, String checkNo, String batchNo, String actorNo) {
+        OrdVisit visit = load(scope, checkNo);
+        List<OrdVisitLine> rows = lines.selectList(Wrappers.<OrdVisitLine>lambdaQuery()
+                .eq(OrdVisitLine::getCheckNo, checkNo).eq(OrdVisitLine::getBatchNo, batchNo)
+                .isNull(OrdVisitLine::getDetachedAt));
+        if (rows.isEmpty()) return;
+        bump(new Ref(scope, checkNo, visit.getVersion(), actorNo), Set.of(OPEN, FROZEN), u -> {});
+        LocalDateTime now = LocalDateTime.now();
+        for (OrdVisitLine row : rows) {
+            row.setDetachedAt(now);
+            row.setUpdatedBy(actorNo);
+            if (lines.updateById(row) != 1) throw conflict();
+        }
+    }
+
     // —— 内部 ——
 
     /** 唯一的版本/状态围栏：期望版本与允许的当前状态都满足才改，并加版本。 */
