@@ -50,7 +50,7 @@ public interface TransferService {
      * <p>行取自**发出那张出库单** —— 草稿态还没有行，界面上要把这一点说清楚，
      * 否则一张还没发出的调拨单看起来像「空单」。
      */
-    ai.neargo.inventory.domain.dto.InventoryVOs.TransferVO detail(String ownerId, String transferNo);
+    ai.neargo.inventory.api.console.InventoryVOs.TransferVO detail(String ownerId, String transferNo);
 
     record Line(String itemId, int qty) {
     }

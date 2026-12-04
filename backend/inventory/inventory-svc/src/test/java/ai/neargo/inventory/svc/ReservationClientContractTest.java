@@ -6,7 +6,7 @@ import ai.neargo.inventory.client.CircuitBreaker;
 import ai.neargo.inventory.client.InventoryConsole;
 import ai.neargo.inventory.client.InventoryConsoleApi;
 import ai.neargo.inventory.client.InventoryReservationApi;
-import ai.neargo.inventory.domain.dto.InventoryVOs;
+import ai.neargo.inventory.api.console.InventoryVOs;
 import tools.jackson.core.type.TypeReference;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.inventory.client.InventoryStockApi;

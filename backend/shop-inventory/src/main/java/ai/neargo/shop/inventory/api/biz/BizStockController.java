@@ -1,24 +1,14 @@
 package ai.neargo.shop.inventory.api.biz;
 
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
-import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.auth.BizPerms;
-import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.inventory.domain.dto.InventoryVOs.BalanceVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.CrossStoreVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.ItemDetailVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.LedgerPageVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.SummaryVO;
-import ai.neargo.inventory.domain.service.InventoryAclService;
-import ai.neargo.inventory.domain.service.ItemService;
-import ai.neargo.inventory.domain.service.LocationService;
-import ai.neargo.inventory.domain.service.StockCountService;
-import ai.neargo.inventory.domain.service.StockQueryService;
-import ai.neargo.shop.inventory.route.InventoryConsoleRoute;
+import ai.neargo.inventory.api.console.InventoryVOs.BalanceVO;
+import ai.neargo.inventory.api.console.InventoryVOs.CrossStoreVO;
+import ai.neargo.inventory.api.console.InventoryVOs.ItemDetailVO;
+import ai.neargo.inventory.api.console.InventoryVOs.LedgerPageVO;
+import ai.neargo.inventory.api.console.InventoryVOs.SummaryVO;
+import ai.neargo.shop.inventory.integration.InventoryGateway;
 import tools.jackson.core.type.TypeReference;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,37 +34,23 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * 所有余额变动都必须有单据，这条不因为「只改一件」而放宽。
  */
 @Profile("api")
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 @RestController
 public class BizStockController {
 
     /** 一页最多给多少行。列表是给人扫的，给到 500 行只会让端上自己再截一次。 */
-    private static final int PAGE_MAX = 100;
 
-    private final StockQueryService query;
-    private final StockCountService counts;
-    private final ItemService items;
-    private final InventoryAclService acl;
-    private final LocationService locations;
     /** 切流（M8）：已翻到库存服务的商家，每个端点转给服务的 /console/stock，返回结构相同 */
-    private final InventoryConsoleRoute route;
+    private final InventoryGateway route;
 
-    public BizStockController(@Lazy StockQueryService query, @Lazy StockCountService counts,
-                              @Lazy ItemService items, @Lazy InventoryAclService acl,
-                              @Lazy LocationService locations, InventoryConsoleRoute route) {
-        this.query = query;
-        this.counts = counts;
-        this.items = items;
-        this.acl = acl;
-        this.locations = locations;
+    public BizStockController(InventoryGateway route) {
         this.route = route;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @GetMapping("/biz/inventory/summary")
     public SummaryVO summary() {
-        if (route.remote()) return route.via(c -> c.get("/stock/summary", params("storeRef", route.store()), SummaryVO.class));
-        return query.summary(owner(), location());
+        return route.console(c -> c.get("/stock/summary", params("storeRef", route.store()), SummaryVO.class));
     }
 
     /**
@@ -89,9 +65,8 @@ public class BizStockController {
     public List<BalanceVO> balances(@RequestParam(required = false) String filter,
                                     @RequestParam(required = false) String locationId,
                                     @RequestParam(defaultValue = "50") int size) {
-        if (route.remote()) return route.via(c -> c.get("/stock/balances", params("filter", filter,
+        return route.console(c -> c.get("/stock/balances", params("filter", filter,
                 "locationId", locationId, "storeRef", route.store(), "size", size), new TypeReference<List<BalanceVO>>() { }));
-        return query.balances(owner(), locationOr(locationId), filter, Math.min(size, PAGE_MAX));
     }
 
     /**
@@ -108,9 +83,8 @@ public class BizStockController {
     @GetMapping("/biz/inventory/cross-store")
     public List<CrossStoreVO> crossStore(@RequestParam(required = false) String filter,
                                          @RequestParam(defaultValue = "50") int size) {
-        if (route.remote()) return route.via(c -> c.get("/stock/cross-store", params("filter", filter, "size", size),
+        return route.console(c -> c.get("/stock/cross-store", params("filter", filter, "size", size),
                 new TypeReference<List<CrossStoreVO>>() { }));
-        return query.crossStore(owner(), filter, Math.min(size, PAGE_MAX));
     }
 
     /**
@@ -124,9 +98,8 @@ public class BizStockController {
     @GetMapping("/biz/inventory/pickable")
     public List<BalanceVO> pickable(@RequestParam(required = false) String q,
                                     @RequestParam(defaultValue = "200") int size) {
-        if (route.remote()) return route.via(c -> c.get("/stock/pickable", params("q", q, "storeRef", route.store(),
+        return route.console(c -> c.get("/stock/pickable", params("q", q, "storeRef", route.store(),
                 "size", size), new TypeReference<List<BalanceVO>>() { }));
-        return query.pickableItems(owner(), location(), q, Math.min(size, PAGE_MAX));
     }
 
     /**
@@ -145,9 +118,8 @@ public class BizStockController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @GetMapping("/biz/inventory/items/by-barcode")
     public BalanceVO byBarcode(@RequestParam String code) {
-        if (route.remote()) return route.via(c -> c.get("/stock/items/by-barcode",
+        return route.console(c -> c.get("/stock/items/by-barcode",
                 params("code", code, "storeRef", route.store()), BalanceVO.class));
-        return query.byBarcode(owner(), location(), code);
     }
 
     /**
@@ -169,32 +141,13 @@ public class BizStockController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @GetMapping("/biz/inventory/item-by-sku")
     public ItemDetailVO itemBySku(@RequestParam String skuNo) {
-        if (route.remote()) return route.via(c -> c.get("/stock/item-by-sku", params("skuNo", skuNo), ItemDetailVO.class));
-        String ownerId = owner();
-        String itemId = acl.itemIdOfSku(skuNo);
-        if (itemId == null) {
-            return null;
-        }
-        /*
-         * **别家的 SKU 也回 null，不是 403 也不是 NOT_FOUND。**
-         *
-         * `itemIdOfSku` 是全局反查（SKU 在平台内唯一），它不认得调用者是谁。
-         * 直接把 itemId 交给 `itemDetail` 的话，那一层的 ownerId 过滤会抛
-         * NOT_FOUND —— 挡是挡住了，但两件事变成了两种回答：自己没建账是 null，
-         * 别家的是一个异常。**而「异常」本身就是答案**：它告诉试探的人
-         * 「这个 SKU 存在，只是不属于你」。回同一个 null，什么都问不出来。
-         */
-        if (!ownerId.equals(acl.ownerOfSku(skuNo))) {
-            return null;
-        }
-        return query.itemDetail(ownerId, itemId);
+        return route.console(c -> c.get("/stock/item-by-sku", params("skuNo", skuNo), ItemDetailVO.class));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @GetMapping("/biz/inventory/items/{itemId}")
     public ItemDetailVO item(@PathVariable String itemId) {
-        if (route.remote()) return route.via(c -> c.get("/stock/items/" + itemId, params(), ItemDetailVO.class));
-        return query.itemDetail(owner(), itemId);
+        return route.console(c -> c.get("/stock/items/" + itemId, params(), ItemDetailVO.class));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
@@ -203,22 +156,16 @@ public class BizStockController {
                                @RequestParam(required = false) String docNo,
                                @RequestParam(required = false) Long cursor,
                                @RequestParam(defaultValue = "20") int size) {
-        if (route.remote()) return route.via(c -> c.get("/stock/ledger", params("itemId", itemId, "docNo", docNo,
+        return route.console(c -> c.get("/stock/ledger", params("itemId", itemId, "docNo", docNo,
                 "cursor", cursor, "storeRef", route.store(), "size", size), LedgerPageVO.class));
-        return query.ledger(owner(), itemId, docNo, location(), cursor, Math.min(size, PAGE_MAX));
     }
 
     /** 单件「改数」。界面上是一个按钮，底下是**开单 → 录一行 → 过账**。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PostMapping("/biz/inventory/adjust")
     public void adjust(@RequestBody AdjustReq req) {
-        if (route.remote()) {
-            route.run(c -> c.post("/stock/adjust", new RemoteAdjust(req.itemId(), req.countedQty(), req.reasonCode(),
-                    route.store())));
-            return;
-        }
-        counts.adjustOne(owner(), location(), req.itemId(), req.countedQty(),
-                req.reasonCode(), SecurityUtils.currentUserNo());
+        route.consoleRun(c -> c.post("/stock/adjust", new RemoteAdjust(req.itemId(), req.countedQty(), req.reasonCode(),
+                route.store())));
     }
 
     public record AdjustReq(String itemId, int countedQty, String reasonCode) {
@@ -247,12 +194,7 @@ public class BizStockController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PutMapping("/biz/inventory/safety-stock")
     public void safetyStock(@RequestBody SafetyStockReq req) {
-        if (route.remote()) {
-            route.run(c -> c.put("/stock/safety-stock", req));
-            return;
-        }
-        items.setSafetyStock(owner(), req.itemId(), req.locationId(), req.qty(),
-                SecurityUtils.currentUserNo());
+        route.consoleRun(c -> c.put("/stock/safety-stock", req));
     }
 
     /**
@@ -265,44 +207,4 @@ public class BizStockController {
     public record SafetyStockReq(String itemId, String locationId, Integer qty) {
     }
 
-    // ── 防腐：平台键 → 域内键 ──────────────────────────────────────────
-    private String owner() {
-        return acl.ownerIdOf(BizContext.requireMerchantNo());
-    }
-
-    /**
-     * 本次请求作用在哪个库位。
-     *
-     * <p>门店没设发货源时就是它自己；设了就是源仓 —— <b>解析在服务端</b>，
-     * 前端只知道门店，不该知道有两套 ID。
-     */
-    private String location() {
-        BizContext ctx = BizContext.current();
-        String locationId = acl.locationIdOf(ctx.merchantNo(), ctx.currentStoreNo());
-        return locations.resolveStockLocation(acl.ownerIdOf(ctx.merchantNo()), locationId);
-    }
-
-    /**
-     * 显式指定的库位，空则回到当前门店那个。
-     *
-     * <p><b>必须校验归属。</b>这个参数是端上传来的一串 ID，不校验的话，
-     * 改一个字符就能读到别家的库存 —— 而读接口不会报错，只会安静地回一批数。
-     * 权限注解挡的是「这个人能不能看库存」，挡不住「看谁的库存」。
-     *
-     * <p>不对它做 {@code resolveStockLocation}：那是「门店 → 发货源」的映射，
-     * 端上传进来的已经是从 {@code /biz/inventory/locations} 拿到的真实库位 ID，
-     * 再解析一次会把调出方悄悄换成另一个库位 —— 那正是这个参数要修的毛病。
-     */
-    private String locationOr(String locationId) {
-        if (locationId == null || locationId.isBlank()) {
-            return location();
-        }
-        String ownerId = owner();
-        boolean mine = locations.list(ownerId).stream()
-                .anyMatch(l -> locationId.equals(l.getLocationId()));
-        if (!mine) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-        return locationId;
-    }
 }

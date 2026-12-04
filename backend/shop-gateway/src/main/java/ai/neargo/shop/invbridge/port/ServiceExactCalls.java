@@ -4,10 +4,10 @@ import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.embed.InventoryErrors;
+import ai.neargo.shop.inventory.integration.InventoryErrors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -19,7 +19,7 @@ import java.util.function.Function;
  * 服务不可用 → 抛出，不放行（Q7）。
  */
 @Component
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public class ServiceExactCalls {
 
     /** 审计里的操作人：餐饮 / 生产链路没有「点按钮的人」 */

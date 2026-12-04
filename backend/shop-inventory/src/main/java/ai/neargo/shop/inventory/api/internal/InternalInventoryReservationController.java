@@ -2,7 +2,7 @@ package ai.neargo.shop.inventory.api.internal;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventory;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.inventory.InventoryReservationInternalApi;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.svc.InternalHttp;
@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** PLATFORM-hosted provider authenticates before parsing; unavailable authority returns 503 without mutations. */
 @RestController
-@ConditionalOnInventory
+@ConditionalOnInventoryService
 public class InternalInventoryReservationController {
     private final ObjectProvider<InventoryReservationPort> provider;
     private final String token;

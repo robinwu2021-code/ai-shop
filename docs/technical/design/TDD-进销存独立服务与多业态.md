@@ -1052,6 +1052,102 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | 领域 | `HostDemandPlanService.reverse(..., Loss)`，`HostDemandPlanServiceImpl.reverseAsLoss`；`InventoryDemandPlanMapper.insertLossOutbound`；`HostProductionServiceImpl.reverse` 校验处置并传下去 |
 | 不做 | 不带计划的生产出库冲回（原本就回 409，未变）；内嵌 `InventoryProductionPortImpl`（餐饮只经服务） |
 
+### 2.36 去掉内嵌形态：商城只经服务，调用收进 shop 端封装层（M26，2026-12-04；2026-12-05 已实现，本地 v2）
+
+> 档位 1：配置项语义（`shop.inventory.enabled` 退役、`stock-authority=DUAL` 退役）、运营端只在内嵌下才有的端点下线、模块依赖。服务端端点与库表不动。
+> 依据：用户 2026-12-04「去掉内嵌方式，统一通过微服务方案调用，shop 端封装调用方案」；ADR-046「内嵌只作过渡」；§3「商城长期内嵌 ❌」。
+> 这一节是整目录迁出为独立仓库（§2.1 后置项）的前置：做完后 ai-shop 只依赖 `inventory-api` 与 `inventory-client`。
+>
+> **现状（2026-12-04 核对）**：INV-12 的 9 项缺口已由 §2.26–§2.35 补完，远程形态功能齐全；10-30 统一接入计划的 13 个任务没按原样实施，被 §2.24 起的远程路线取代。
+> 商城对 `inventory-domain` 的引用：正式代码 55 个文件（`shop-gateway` 34、`shop-inventory` 20、`shop-app` 1），其中 26 个只在内嵌下装配（`@ConditionalOnInventory`），8 个挂 `shop.inventory.enabled`，
+> 19 个两种形态共用（`@ConditionalOnInventoryConsole`：每个端点第一句是 `route.remote()`，后面是本地分支），7 个无条件（`embed/*`、ACL 路由）。测试 62 个文件。
+> 调服务的代码散在 33 个文件里，直接用 `InventoryHostApi` / `InventoryConsole` / `InventoryReservationClient` 等，拼路径、认业主、翻错误码各写各的。
+
+**形态（替换 §2.24 的三形态表）**
+
+| 形态 | 判据 | 说明 |
+|---|---|---|
+| 服务 | 配了 `shop.inventory.service.base-url`（或 `shop.nacos.discovery.services.INVENTORY`） | 唯一的进销存形态；所有商家走服务 |
+| 关闭 | 都没配 | 没有任何进销存入口 |
+
+`shop.inventory.enabled=true` 不再有意义：启动时**报错退出**并提示改配 `base-url`（防止旧配置悄悄变成「关闭」）。
+`stock-authority` 只剩 `PLATFORM | INVENTORY`；配 `DUAL` 启动报错（双写是内嵌切换期的旁路账，远程下由 §2.29 同步回写取代）。
+
+**shop 端封装（新）**
+
+商城里**只有一处**能碰 `ai.neargo.inventory.client`：`shop-inventory` 模块的 `ai.neargo.shop.inventory.integration` 包。
+
+| 类 | 职责 |
+|---|---|
+| `InventoryServiceCalls` | 唯一持有 SDK 的 Bean：寻址（Nacos → `base-url`，沿用 §2.25）、系统凭证、按商家号带 `X-Inventory-Owner-Ref`、超时 / 熔断、`InventoryException` → 商城 `BizException` 错误码翻译、「服务不可用」与「业主未开户」两种结果分开 |
+| `InventoryConsoleGateway` | 商家后台 / 运营端的转发：`get/post/put/delete(owner, path, query, body, type)`，取代各控制器里的 `route.via(...)` |
+| `InventoryReservationGateway` | 预留、确认、释放、处置、退货收货、原单回补（§2.30） |
+| `InventoryCatalogGateway` | 物料目录、商品投影（§2.27、§2.28）、配方（§2.34） |
+| `InventoryProductionGateway` | 需求计划、生产扣料与冲回（§2.32、§2.35） |
+| `InventoryRetentionGateway` | 美业执行留存（§2.33） |
+| `InventoryStockGateway` | 按店在库、事件流拉取、线下卖出（§2.26、§2.29） |
+| `InventoryOpsGateway` | 订单库存轨迹、开放凭证、健康、报表事实（§2.31、§2.33） |
+
+`shop-gateway/invbridge`、`shop-inventory` 的控制器与端口、餐饮插件 `food-channel` 都只依赖这些 Gateway（或 `shop-base` 的 SPI 端口），不再直接 new / 注入 SDK 类。
+
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-36.1 | 服务形态，不配任何 `inv` 数据源 | 应用启动 | 起得来；容器里没有任何 `ai.neargo.inventory.domain.*` 的 Bean，没有 `invDataSource` / 库存 Flyway |
+| AC-36.2 | 配了 `shop.inventory.enabled=true` 或 `stock-authority=DUAL` | 应用启动 | 启动失败，报错写明要改的配置 |
+| AC-36.3 | 服务形态 | 调 40 个商家后台端点、运营库存查询 | 行为与 §2.24 AC-50 相同（经 `InventoryConsoleGateway` 转发），返回结构不变 |
+| AC-36.4 | 服务形态 | 线上下单、退货、POS 卖出、餐饮生产扣料、美业留存、商品投影 | 行为与 §2.26–§2.35 各 AC 相同 |
+| AC-36.5 | 服务不可达 / 业主未开户 | 任一 Gateway 调用 | 分别回「进销存服务不可用」与「商家未开通进销存」两个错误码；写操作不自动重试 |
+| AC-36.6 | 任何模块 | 编译 / 架构测试 | `shop-*` 与 `backend-plugins` 的 pom 不依赖 `inventory-domain` / `inventory-svc` / `inventory-guard`；ArchUnit：只有 `shop.inventory.integration` 可 import `ai.neargo.inventory.client` |
+| AC-36.7 | 关闭形态 | 应用启动 | 起得来，没有进销存入口（与 §2.24 相同） |
+
+| 项 | 落点 |
+|---|---|
+| 删 · 内嵌装配 | `shop-inventory` `embed/*`（`InventoryEmbeddingConfiguration`、`ShopInventoryJobRunner`、`UnifiedOutboxEventRelay`）、`config.ConditionalOnInventory`、`InventoryDeployment.EMBEDDED`；`shop-app` `MybatisPlusConfig` 里库存 Mapper 扫描 |
+| 删 · 只在内嵌下的类（26） | `invbridge` 的内嵌消费者 / 端口（`InventoryItemProjectionConsumer`、`InventoryOnSaleConsumer`、`InventoryInvModeConsumer`、`InventorySkuRetiredConsumer`、`InventoryMirrorConsumer`、`InventoryTraceSyncProjection`、`InventoryWritebackConsumer`、`InventoryStockPort`、`InventoryReservationPortImpl`、`RoutingInventoryReservationPort`、`DualWriteStockPort`、`OriginalInventoryRestoreAdapter`、`OfflineSaleService`、`InvManagedBackfillRunner` …）；`shop-inventory` 的 `Inventory*PortImpl`、`ReservationDispositionServiceImpl`、`ReservationExecutionRetentionServiceImpl`、`MaterialCatalogQueryPortImpl` |
+| 删 · 内嵌自检（8） | `GoodsChainServiceImpl`、`MerchantChainServiceImpl`、`InventoryBackfillServiceImpl`、`InventoryHealthServiceImpl`（远程有 `RemoteInventoryHealthService`）、`InventoryOrphanSweepServiceImpl`、`LinkHealthServiceImpl`、`MerchantStockDigestServiceImpl`（远程有 `RemoteMerchantStockDigestService`）、`PlatformInventoryEventSink`；对应运营端点下线，菜单 `gated_by=shop.inventory.enabled` 的项删除 |
+| 改 · 两形态共用（19） | 商家后台 6 个控制器、`OpsInventoryController`、`OpsInventoryOrderTraceController`、`BizOrderInventoryTraceController`、`OpenInventoryController`、`OpsOpenCredentialController`、`InventoryOverviewQuery`、`StockAlignmentService`、`StockReconcileService`、`StockSyncAppService`、`InventoryWritebackService`、`StockFacts`、`OfflineSaleRemote`：删本地分支，只留 Gateway 调用；`InventoryConsoleRoute` 并入 `InventoryConsoleGateway` |
+| 改 · 远程类改走 Gateway | `Remote*` / `Service*` 端口、`InventoryFeedPullJob`、`ServiceItemProjectionConsumer`、`RemoteInventoryLifecycleConsumer`、`FoodStockProjectionServiceImpl`、餐饮 `FoodInventoryClientConfiguration` / `InventoryFoodStockProjectionPortImpl` |
+| 改 · 条件 | `ConditionalOnInventoryConsole` / `ConditionalOnInventoryRemote` 合并为 `ConditionalOnInventoryService`；`InventoryConsoleSwitch` 派生的 `shop.inventory.console` 保留（菜单仍认它） |
+| 改 · pom | `backend/pom.xml` 的 dependencyManagement 去掉 `inventory-domain`、`inventory-svc`；`shop-inventory` 去 `inventory-domain`；`shop-app` 去 `inventory-svc`（test）；`backend/pom.xml` 的 `<modules>` 暂留 `inventory`（迁出那一步再拿掉） |
+| 改 · 启动校验 | `InventoryDeploymentGuard`：AC-36.2 |
+| 测试 | 删只测内嵌的测试（约 40 个，含 `food-embedded-test` 里的 3 个）；远程测试改用本地起的 `inventory-svc` 替身或 MockRestServiceServer 打 Gateway；新增 `InventoryServiceOnlyContextTest`（AC-36.1/36.2/36.7）、`InventoryIntegrationBoundaryTest`（AC-36.6）、`InventoryServiceCallsTest`（AC-36.5） |
+| 棘轮 | `known-conditional-wiring.txt` 等基线里的内嵌行一并删掉（只准变短） |
+| 不做 | 服务端改动；整目录迁出为独立仓库（下一节）；Nexus 发布 |
+
+| # | 任务 | 验收 |
+|---|---|---|
+| T26.1 | 建 `integration` 包：`InventoryServiceCalls` + 7 个 Gateway，现有远程类改走 Gateway（内嵌代码先不动） | AC-36.3、AC-36.4、AC-36.5 |
+| T26.2 | 两形态共用的 19 个类删本地分支；条件合并 | AC-36.3 |
+| T26.3 | 删内嵌装配、只在内嵌下的类与内嵌自检；运营菜单清理 | AC-36.1、AC-36.7 |
+| T26.4 | 启动校验 + pom 去依赖 + 边界 ArchUnit | AC-36.2、AC-36.6 |
+| T26.5 | 测试清理与改写；棘轮基线收短 | 全部 |
+
+**上线前提**：任何还以内嵌形态运行的环境，先按 `deploy/ume/inventory-svc-shop` 部署 SHOP 套并迁期初，再换这个版本，否则那里的进销存入口会消失。
+
+**实施记录（2026-12-05，与上文的偏差以这里为准）**
+
+| 项 | 上文 | 实际 | 理由 |
+|---|---|---|---|
+| 封装层 | `InventoryServiceCalls` + 7 个 Gateway | **一个** `InventoryGateway`（`shop.inventory.integration`）：`console / consoleFor / owner / system / reservations` 五种入口，统一定账本、操作人（无登录用户为 `SYSTEM`）、翻错误 | SDK（`InventoryClient.Session`、`InventoryConsole`、`InventoryReservationClient`）本身已按能力分好类型，再包 7 层只是转手；一个入口足够让「拿客户端、定账本、翻错误」不再各写各的 |
+| 远程类改走 Gateway | 全部 | 控制器、`StockFacts`、`OfflineSaleRemote`、订单轨迹、开放接口已改；`invbridge` 与 `shop.inventory.port` 里实现 SPI 的适配器（`Remote*` / `Service*` 端口、`InventoryFeedPullJob`、两个投影消费者等）仍直接持 SDK | 这些适配器自己按服务错误码做分支（如幂等查回、`NOT_WRITER`），套上统一翻译会改变行为；边界测试把它们圈在 `invbridge`、`shop.inventory.port`、`shop.inventory.service.impl` 三个包里，控制器一律经 Gateway |
+| `InventoryVOs` | — | 从 `inventory-domain` 移到 `inventory-api`（`ai.neargo.inventory.api.console`），作为后台转发的公开契约 | 商城不再依赖 domain，而控制器要用这些返回类型 |
+| 订单库存轨迹 | 返回结构不变 | 原样透传服务的 JSON（`JsonNode`） | 原类型在 domain 里；字段与服务一致，前端无感 |
+| 菜单 | 删 `gated_by=shop.inventory.enabled` 的项 | V736：库存概览 / 流水 / 对差 / 链路健康 / 开放对接改由 `shop.inventory.console` 门着（对差、链路健康在服务形态下本就回 403，见 §2.33 AC-33.8）；**链条画像整页撤掉**（菜单点、授权、运营端页面与商品全链路抽屉一并删除） | 链条画像与单商品全链路读的是内嵌库的建账 / 进货 / 记账，服务上没有对应口径 |
+| 库存对齐「以商城为准」 | — | `ALIGN_MALL` 回 403（`requireAlignmentMode`），确认对齐只记结论不改服务的数 | 以商城为准要改服务上的账，服务没有这条写口 |
+| `DUAL` 原单 | 启动报错 | 启动报错；原单处置 / 回补里 DUAL 分支删除 | 同上文 |
+| `stockLocationOf` | — | 恒为空，共用货源校验因此放行 | 服务不对外给库位编号；服务补上后在 `StockFacts` 接回 |
+| 记库存开关的在途闸 | — | `InvManagedAppService.gate()` 恒放行 | 服务尚无「在途 / 余额」查询口 |
+| `InternalInventoryReservationController`、运营 `OpsInventoryPolicyController` / `OpsStockDoubtController` | — | 改挂 `@ConditionalOnInventoryService` | 功能点 `inventory:stock:read` 只在库存模块装配时登记，两边口径一致 |
+| 测试 | `InventoryServiceOnlyContextTest` / `InventoryServiceCallsTest` | 由改写后的 `InventoryRemoteAssemblyTest`（AC-36.1）、`InventoryDisabledContextTest`（AC-36.7）、`InventoryRemoteModeTest`（AC-36.2）、`InventoryErrorsTest`（Gateway 翻错误，AC-36.5 的翻译一半）覆盖；新增 `InventoryIntegrationBoundaryTest`（AC-36.6）。精确扣料三个摘要的跨域对拍改为两边各钉金值（`ServiceExactStockPortsTest` ↔ inventory-domain `ExactFactsGoldenTest`） | 不再起两个新上下文 |
+| 删除的测试 | 约 40 个 | shop-app 47 个（含美业手工来源三个原生 IT：它们整套建在内嵌进销存宿主上）与 `db/inventory-h2` 测试库脚本、shop-inventory 9 个；只测 domain 的 3 个（含执行留存守卫的架构规则）搬回 inventory-domain | — |
+
+**未覆盖 / 遗留**
+
+- AC-36.5 的「业主未开户」与「服务不可用」两个错误码分开：沿用 `InventoryErrors` 现有映射，没有单独加测试。
+- 运营端「主动触达商家」（`/ops/merchant/{no}/nudge`）后端仍在，唯一的界面入口在链条画像里，随之没了入口。
+- `food-embedded` 测试源集在本次之前已因商城渠道代码删除而编译不过；其中两处进销存引用（`FoodInventorySyncTestServer`、`FoodNonPaymentNativeHttpIT`）未改，留给餐饮会话一并处理。`food-channel` 是独立进程、自带客户端，不在本节范围。
+- 整目录迁出为独立仓库（`../inventory`）是下一步。
+
 ---
 
 ## §3 选型

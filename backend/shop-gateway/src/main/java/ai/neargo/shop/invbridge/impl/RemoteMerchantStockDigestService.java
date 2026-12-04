@@ -4,15 +4,15 @@ import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryHostApi;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
-import ai.neargo.shop.inventory.embed.InventoryErrors;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
+import ai.neargo.shop.inventory.integration.InventoryErrors;
 import ai.neargo.shop.invbridge.MerchantStockDigestService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /** 远程形态的单商家进销存概况（TDD-进销存独立服务与多业态 §2.33 AC-33.6）：服务 {@code GET /digest}；服务上还没开账回 null。 */
 @Service
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public class RemoteMerchantStockDigestService implements MerchantStockDigestService {
 
     private final ObjectProvider<InventoryClient> client;

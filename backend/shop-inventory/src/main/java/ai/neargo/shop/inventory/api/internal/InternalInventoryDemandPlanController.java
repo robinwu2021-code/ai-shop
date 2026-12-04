@@ -2,7 +2,7 @@ package ai.neargo.shop.inventory.api.internal;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanInternalApi;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanInternalApi.Change;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanInternalApi.Reference;
@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.function.Function;
 
 @RestController
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 public class InternalInventoryDemandPlanController {
     private final InventoryDemandPlanPort owner;
     private final String token;

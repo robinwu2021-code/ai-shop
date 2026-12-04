@@ -43,7 +43,7 @@ public interface MerchantNudgeService {
     }
 
     /**
-     * 事由。与 {@code MerchantChainService.Stuck} 同名同义 —— 两处分叉就是两套结论。
+     * 事由。（原连锁健康检查的同名事由已随内嵌形态下线）。
      *
      * <p><b>少一个：{@code IN_AUDIT} 不在这里，而且不该在。</b>
      * 那一档的意思是「他的品全卡在平台的审核队列里」——

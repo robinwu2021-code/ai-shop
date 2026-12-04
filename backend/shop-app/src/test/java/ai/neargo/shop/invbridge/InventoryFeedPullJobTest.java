@@ -41,7 +41,7 @@ class InventoryFeedPullJobTest {
     private final StockReconcileService reconcile = mock(StockReconcileService.class);
     private final InventoryWritebackService writeback = new InventoryWritebackService(stockSync,
             mock(InvManagedService.class), mock(InventoryProductPort.class), mock(StockFacts.class), merchants,
-            StockFactsTest.provider(null), reconcile);
+            reconcile);
     private final InventoryFeedPullJob job = new InventoryFeedPullJob(client, writeback, stockSync, json,
             mock(JobSupport.class));
 

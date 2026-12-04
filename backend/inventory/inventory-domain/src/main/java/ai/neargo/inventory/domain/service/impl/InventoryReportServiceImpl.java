@@ -1,9 +1,9 @@
 package ai.neargo.inventory.domain.service.impl;
 
 import ai.neargo.inventory.domain.config.ConditionalOnInventory;
-import ai.neargo.inventory.domain.dto.InventoryVOs.BalanceVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.MonthlyVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.RankVO;
+import ai.neargo.inventory.api.console.InventoryVOs.BalanceVO;
+import ai.neargo.inventory.api.console.InventoryVOs.MonthlyVO;
+import ai.neargo.inventory.api.console.InventoryVOs.RankVO;
 import ai.neargo.inventory.domain.entity.InvItem;
 import ai.neargo.inventory.domain.entity.InvLedger;
 import ai.neargo.inventory.domain.entity.InvStockBalance;
@@ -16,7 +16,6 @@ import ai.neargo.inventory.domain.support.InvEnums;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;

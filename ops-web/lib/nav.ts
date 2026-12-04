@@ -29,7 +29,7 @@ export interface NavLeaf {
   perm?: string; // 细粒度权限码；无则跟随所属 section 的 canModule
   soon?: boolean; // 待建：灰显不可点
   /**
-   * 这一页被哪个**运行时开关**门着（属性名，如 `shop.inventory.enabled`）。
+   * 这一页被哪个**运行时开关**门着（属性名，如 `shop.inventory.console`）。
    *
    * 与 `soon` 的区别：`soon` 是「还没做」，`gated` 是「做了，但这个部署没开」。
    * 关着时后端一个 Bean 都不装、控制器根本不注册 —— 点进去是 404，
@@ -124,7 +124,7 @@ export const NAV: NavSection[] = [
       { href: "/messages?tab=notifyLog", label: "发送记录", perm: "message:template:read", group: "系统维护", matrix: "P-14.1", ready: true },
       { href: "/iam?tab=audit", label: "审计日志", perm: "iam:audit:read", group: "系统维护", matrix: "P-1.1", ready: true },
       { href: "/jobs", label: "运行监控", perm: "system:job:read", group: "系统维护", matrix: "P-17.1", ready: true, gated: "shop.job.enabled" },
-      { href: "/inventory?tab=link-health", label: "链路健康", perm: "inventory:stock:read", group: "系统维护", matrix: "P-18.5", ready: true, gated: "shop.inventory.enabled" },
+      { href: "/inventory?tab=link-health", label: "链路健康", perm: "inventory:stock:read", group: "系统维护", matrix: "P-18.5", ready: true, gated: "shop.inventory.console" },
       { href: "/printing", label: "打印运营", perm: "ops:print:read", group: "系统维护", matrix: "P-17.1", ready: true, gated: "shop.print.enabled" },
       { href: "/system?tab=apiResource", label: "接口资源", perm: "system:param:read", group: "系统维护", matrix: "P-17.1", ready: true },
     ],
@@ -192,7 +192,6 @@ export const NAV: NavSection[] = [
       //
       // perm 与后端 OpsMerchantChainController 判的是同一个码 ——
       // 界面闸门比后端松就是「菜单点得进、进去一片 403」。
-      { href: "/merchants?tab=chain", label: "链条画像", perm: "merchant:merchant:read", group: "诊断", matrix: "P-11.1", ready: true , gated: "shop.inventory.enabled"},
 
 
       // ── P-10 门店主页治理（一期主获客路径）──────────────────────────────────
@@ -277,11 +276,11 @@ export const NAV: NavSection[] = [
   {
     key: "inventory", label: "进销存", icon: "Warehouse", modules: ["inventory"], href: "/inventory",
     children: [
-      { href: "/inventory", label: "库存概览", perm: "inventory:stock:read", group: "库存治理", matrix: "P-18.1", ready: true , gated: "shop.inventory.enabled"},
-      { href: "/inventory?tab=ledger", label: "库存流水", perm: "inventory:stock:read", group: "库存治理", matrix: "P-18.2", ready: true , gated: "shop.inventory.enabled"},
-      { href: "/inventory?tab=recon", label: "库存对差", perm: "inventory:stock:read", group: "切换判据", matrix: "P-18.3", ready: true , gated: "shop.inventory.enabled"},
+      { href: "/inventory", label: "库存概览", perm: "inventory:stock:read", group: "库存治理", matrix: "P-18.1", ready: true , gated: "shop.inventory.console"},
+      { href: "/inventory?tab=ledger", label: "库存流水", perm: "inventory:stock:read", group: "库存治理", matrix: "P-18.2", ready: true , gated: "shop.inventory.console"},
+      { href: "/inventory?tab=recon", label: "库存对差", perm: "inventory:stock:read", group: "切换判据", matrix: "P-18.3", ready: true , gated: "shop.inventory.console"},
 
-      { href: "/inventory?tab=credentials", label: "开放对接", perm: "inventory:credential:read", group: "对外", matrix: "P-18.4", ready: true , gated: "shop.inventory.enabled"},
+      { href: "/inventory?tab=credentials", label: "开放对接", perm: "inventory:credential:read", group: "对外", matrix: "P-18.4", ready: true , gated: "shop.inventory.console"},
     ],
   },
 

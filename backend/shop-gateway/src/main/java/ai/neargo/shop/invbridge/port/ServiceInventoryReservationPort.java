@@ -5,7 +5,7 @@ import ai.neargo.inventory.client.InventoryReservationApi;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.embed.InventoryErrors;
+import ai.neargo.shop.inventory.integration.InventoryErrors;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 
 import java.util.List;

@@ -5,14 +5,13 @@ import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryHostApi;
-import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.invbridge.InvMirrorEvent;
 import ai.neargo.shop.invbridge.InventoryLifecycleCommand;
 import ai.neargo.shop.invbridge.ReservationHoldTtl;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.OriginalStockReturnPort;
 import ai.neargo.shop.spi.product.StockDispositionContract.ReservationOwner;
@@ -48,7 +47,7 @@ import java.util.Map;
  */
 @Component
 @Primary
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 @ConditionalOnProperty(prefix = "shop.inventory", name = "stock-authority", havingValue = "INVENTORY")
 public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
 

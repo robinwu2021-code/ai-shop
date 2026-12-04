@@ -1,11 +1,11 @@
 package ai.neargo.inventory.domain.service;
 
-import ai.neargo.inventory.domain.dto.InventoryVOs.BalanceVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.CrossStoreVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.ItemDetailVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.LedgerPageVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.DocumentVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.SummaryVO;
+import ai.neargo.inventory.api.console.InventoryVOs.BalanceVO;
+import ai.neargo.inventory.api.console.InventoryVOs.CrossStoreVO;
+import ai.neargo.inventory.api.console.InventoryVOs.ItemDetailVO;
+import ai.neargo.inventory.api.console.InventoryVOs.LedgerPageVO;
+import ai.neargo.inventory.api.console.InventoryVOs.DocumentVO;
+import ai.neargo.inventory.api.console.InventoryVOs.SummaryVO;
 
 import java.util.List;
 

@@ -2,7 +2,7 @@ package ai.neargo.shop.portal.internal;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.inventory.MaterialCatalogInternalApi;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
 import ai.neargo.shop.svc.InternalHttp;
@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
  * domain.
  */
 @RestController
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 public class InternalMaterialCatalogController {
     private final MaterialCatalogQueryPort catalog;
     private final String token;

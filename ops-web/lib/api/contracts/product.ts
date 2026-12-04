@@ -1,7 +1,7 @@
 // 覆盖范围：类目（P-3.1）、商品池（P-3.2）、库存与预售（P-3.3）。
 import type {
   CategoryPayMode,
-  GoodsAudit, GoodsDraftPreview, GoodsDetail, Category, CategoryArchiveImpact, CategorySpec, CategorySpecBinding, SpecDim, SpecValue, Page, ProductGoods, Sku, SpecTemplate, SpuStd, Topic, ProductStats, GoodsChain, BannedWord, ProductPolicy } from "@/lib/types";
+  GoodsAudit, GoodsDraftPreview, GoodsDetail, Category, CategoryArchiveImpact, CategorySpec, CategorySpecBinding, SpecDim, SpecValue, Page, ProductGoods, Sku, SpecTemplate, SpuStd, Topic, ProductStats, BannedWord, ProductPolicy } from "@/lib/types";
 import type { CategoryQ, SkuQ, SpecTemplateQ } from "../query";
 
 export interface ProductApi {
@@ -137,9 +137,6 @@ export interface ProductApi {
 
   /** 商品域平台统计（M4）。`days` 只影响审核吞吐那一个数，其余是累计 */
   productStats(q?: { days?: number }): Promise<ProductStats>;
-
-  /** 单商品全链路状态（M5）。查不到是 404，不是一个全零的壳 */
-  goodsChain(goodsNo: string): Promise<GoodsChain>;
 
   /** 平台禁售词（商品①）。读要 category:read，**写要 category:update** —— 加一个词会让存量商品提不上来 */
   bannedWords(): Promise<BannedWord[]>;

@@ -4,7 +4,7 @@ import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryReservationApi;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.inventory.client.InventoryStockApi;
-import ai.neargo.shop.inventory.embed.InventoryErrors;
+import ai.neargo.shop.inventory.integration.InventoryErrors;
 import ai.neargo.shop.spi.product.StockPort.ReturnLine;
 import ai.neargo.shop.spi.product.StockPort.SkuQty;
 import org.slf4j.Logger;

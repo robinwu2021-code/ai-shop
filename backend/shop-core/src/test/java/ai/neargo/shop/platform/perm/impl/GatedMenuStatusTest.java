@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 菜单状态要按**运行时开关**降级（TDD-ops-功能开关与菜单状态 §1 的 AC1 / AC2）。
  *
  * <p>起因：{@code /merchants?tab=chain} 在菜单里是个正常项，点进去 404。
- * 整个进销存域被 {@code shop.inventory.enabled=false} 关着，关着时**一个 Bean 都不装**、
+ * 整个进销存域被 {@code shop.inventory.console=false} 关着，关着时**一个 Bean 都不装**、
  * 控制器根本不注册；而这个点在库里标着 {@code IMPLEMENTED} ——
  * 那是**源码事实**（生成器按「源码里有没有端点」算），算不到运行时开关。
  * 运营看到的是一个和别的项一模一样的入口，点下去 404，
@@ -39,8 +39,8 @@ class GatedMenuStatusTest {
     @Test
     @DisplayName("AC1 开关关着：IMPLEMENTED 降级成 NOT_IMPLEMENTED（端上按「待建」灰显）")
     void gatedOffDowngrades() {
-        MockEnvironment env = new MockEnvironment().withProperty("shop.inventory.enabled", "false");
-        assertThat(svc(env).effectiveStatus(point("IMPLEMENTED", "shop.inventory.enabled")))
+        MockEnvironment env = new MockEnvironment().withProperty("shop.inventory.console", "false");
+        assertThat(svc(env).effectiveStatus(point("IMPLEMENTED", "shop.inventory.console")))
                 .isEqualTo("NOT_IMPLEMENTED");
     }
 
@@ -49,15 +49,15 @@ class GatedMenuStatusTest {
     void gatedMissingDowngrades() {
         // 后端那边没写 matchIfMissing，缺失即不装 Bean；这里必须同口径，
         // 否则「本地没配」会让菜单显示成可用而实际 404
-        assertThat(svc(new MockEnvironment()).effectiveStatus(point("IMPLEMENTED", "shop.inventory.enabled")))
+        assertThat(svc(new MockEnvironment()).effectiveStatus(point("IMPLEMENTED", "shop.inventory.console")))
                 .isEqualTo("NOT_IMPLEMENTED");
     }
 
     @Test
     @DisplayName("AC2 开关开着：原样返回，与普通项无差别")
     void gatedOnKeepsStatus() {
-        MockEnvironment env = new MockEnvironment().withProperty("shop.inventory.enabled", "true");
-        assertThat(svc(env).effectiveStatus(point("IMPLEMENTED", "shop.inventory.enabled")))
+        MockEnvironment env = new MockEnvironment().withProperty("shop.inventory.console", "true");
+        assertThat(svc(env).effectiveStatus(point("IMPLEMENTED", "shop.inventory.console")))
                 .isEqualTo("IMPLEMENTED");
     }
 
@@ -72,8 +72,8 @@ class GatedMenuStatusTest {
     @Test
     @DisplayName("本来就 NOT_IMPLEMENTED 的，开关开着也不会被提升")
     void neverUpgrades() {
-        MockEnvironment env = new MockEnvironment().withProperty("shop.inventory.enabled", "true");
-        assertThat(svc(env).effectiveStatus(point("NOT_IMPLEMENTED", "shop.inventory.enabled")))
+        MockEnvironment env = new MockEnvironment().withProperty("shop.inventory.console", "true");
+        assertThat(svc(env).effectiveStatus(point("NOT_IMPLEMENTED", "shop.inventory.console")))
                 .isEqualTo("NOT_IMPLEMENTED");
     }
 }

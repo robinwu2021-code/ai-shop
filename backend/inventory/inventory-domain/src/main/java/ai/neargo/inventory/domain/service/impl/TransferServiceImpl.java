@@ -3,7 +3,7 @@ package ai.neargo.inventory.domain.service.impl;
 import ai.neargo.inventory.domain.config.ConditionalOnInventory;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.api.InventoryError;
-import ai.neargo.inventory.domain.dto.InventoryVOs;
+import ai.neargo.inventory.api.console.InventoryVOs;
 import ai.neargo.inventory.domain.entity.InvItem;
 import ai.neargo.inventory.domain.entity.InvLocation;
 import ai.neargo.inventory.domain.entity.InvOutboundLine;

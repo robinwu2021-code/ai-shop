@@ -29,41 +29,31 @@ class ExecutionStockRetentionArchitectureTest {
     }
 
     @Test
-    void inventoryGuardCannotCallSourceOwnersOrCreateAServiceCycle() {
+    void serviceInventoryExportsOneComponentWithoutReplacingTheHostAggregate() {
+        // 库存一侧只有经服务的那一份（TDD-进销存独立服务与多业态 §2.36：内嵌实现已删）
         var classes = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests())
-                // 守卫随进销存独立（ADR-046）搬进领域层；规则不变：不调来源方、服务、端口，不形成服务环
-                .importPackages("ai.neargo.inventory.domain.policy");
-        noClasses().that().haveSimpleName("ExecutionStockRetentionGuard").should().dependOnClassesThat()
-                .resideInAnyPackage("..trade..", "..spi.trade..", "..invbridge..", "..inventory.service..",
-                        "..inventory.domain.service..", "..inventory.port..", "ai.neargo.shop..").check(classes);
-    }
-
-    @Test
-    void nativeInventoryExportsOneComponentWithoutReplacingTheHostAggregate() {
-        var classes = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests())
-                .importPackages("ai.neargo.shop.inventory");
+                .importPackages("ai.neargo.shop.inventory", "ai.neargo.shop.invbridge");
         assertThat(classes.stream().filter(type -> type.isAssignableTo(
                 InventoryExecutionStockRetentionPort.class)
                 && type.isAnnotatedWith(Component.class)).toList()).hasSize(1);
-        assertThat(classes.stream().filter(type -> type.isAssignableTo(ExecutionStockRetentionPort.class))
-                .toList()).isEmpty();
+        // 库存那一份不冒充宿主聚合：shop.inventory 里没有实现宿主口的类（宿主那份在 invbridge.port，由下面那条管）
+        assertThat(classes.stream().filter(type -> type.getPackageName().startsWith("ai.neargo.shop.inventory")
+                && type.isAssignableTo(ExecutionStockRetentionPort.class)).toList()).isEmpty();
     }
 
     @Test
-    void defaultSpringBeanNamingKeepsBothNativeAndPlatformGuardsDistinct() throws Exception {
+    void defaultSpringBeanNamingKeepsPlatformGuardsDistinct() throws Exception {
         var registry = new SimpleBeanDefinitionRegistry();
         var generator = AnnotationBeanNameGenerator.INSTANCE;
-        var classes = List.of("ai.neargo.inventory.domain.policy.ExecutionStockRetentionGuard",
-                "ai.neargo.inventory.domain.policy.ExecutionStockRetentionSchemaVerifier",
-                "ai.neargo.shop.product.policy.ExecutionStockRetentionGuard",
+        // 服务领域那两个守卫不再进商城上下文（§2.36），名字只需商城这两个互不相撞
+        var classes = List.of("ai.neargo.shop.product.policy.ExecutionStockRetentionGuard",
                 "ai.neargo.shop.product.policy.ExecutionStockRetentionSchemaVerifier");
         var names = new ArrayList<String>();
         for (var type : classes) {
             var definition = new AnnotatedGenericBeanDefinition(Class.forName(type));
             names.add(generator.generateBeanName(definition, registry));
         }
-        assertThat(names).containsExactly("inventoryExecutionStockRetentionGuard",
-                "inventoryExecutionStockRetentionSchemaVerifier", "executionStockRetentionGuard",
+        assertThat(names).containsExactly("executionStockRetentionGuard",
                 "executionStockRetentionSchemaVerifier").doesNotHaveDuplicates();
     }
 

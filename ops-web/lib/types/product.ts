@@ -1,4 +1,3 @@
-import type { MerchantChainStuck } from "./merchant";
 // 商品与类目域（矩阵 P-3）。商家能入驻但没有商品池时，整条交易链路是空的 —— 这块把已交付的域串起来。
 import type { Archivable } from "./common";
 
@@ -626,47 +625,6 @@ export interface ProductStats {
   auditActions: number;
   /** 审核统计窗口天数 */
   auditDays: number;
-}
-
-/**
- * 单商品全链路状态（M5）。
- *
- * <p>「审核到哪了、建账了吗、有库存吗、卖了多少」此前要在四个页面之间跳着看，
- * 而它们各自的主键还不一样。卡点用词与链条画像同一套 —— 分叉就是两套结论。
- */
-/**
- * 单商品全链路状态（M5）。
- *
- * <p>「审核到哪了、建账了吗、有库存吗、卖了多少」此前要在四个页面之间跳着看，
- * 而它们各自的主键还不一样。卡点用词与链条画像同一套 —— 分叉就是两套结论。
- */
-export interface GoodsChain {
-  /** 商品编号 */
-  goodsNo: string;
-  /** 商品或规格展示标题 */
-  title: string | null;
-  /** 商家主体编号 */
-  entityNo: string;
-  /** 商品审核状态 */
-  auditStatus: string | null;
-  /** 是否上架销售 */
-  onSale: boolean;
-  /** SKU 数量 */
-  skuCount: number;
-  /**
-   * 其中在进销存里建了账的。**少于 skuCount 就是投影没搬全** ——
-   * 商家端的表现是「有些规格盘得着、有些盘不着」，极难自查
-   */
-  bookedSkus: number;
-  /** 账面库存数量 */
-  onHand: number;
-  /** 当前可售库存数量 */
-  available: number;
-  /** 累计销售数量 */
-  soldCount: number;
-  /** 卡在哪一层。null = 这一件是通的 */
-  /** 与链条画像用同一套词（）—— 两处分叉就是两套结论 */
-  stuckAt: MerchantChainStuck | null;
 }
 
 /**

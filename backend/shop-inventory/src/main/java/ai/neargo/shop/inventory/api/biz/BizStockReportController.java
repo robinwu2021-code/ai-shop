@@ -1,16 +1,10 @@
 package ai.neargo.shop.inventory.api.biz;
 
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
-import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.auth.BizPerms;
-import ai.neargo.inventory.domain.dto.InventoryVOs.DocumentVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.MonthlyVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.RankVO;
-import ai.neargo.inventory.domain.service.InventoryAclService;
-import ai.neargo.inventory.domain.service.InventoryReportService;
-import ai.neargo.inventory.domain.service.LocationService;
-import ai.neargo.inventory.domain.service.StockQueryService;
-import org.springframework.context.annotation.Lazy;
+import ai.neargo.inventory.api.console.InventoryVOs.DocumentVO;
+import ai.neargo.inventory.api.console.InventoryVOs.MonthlyVO;
+import ai.neargo.inventory.api.console.InventoryVOs.RankVO;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -22,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import ai.neargo.shop.inventory.route.InventoryConsoleRoute;
+import ai.neargo.shop.inventory.integration.InventoryGateway;
 import static ai.neargo.inventory.client.InventoryConsole.params;
 
 /**
@@ -35,27 +29,16 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * <p>毛利不在这里算：本域只出销量与**销货成本**，售价在销售域。
  */
 @Profile("api")
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 @RestController
 public class BizStockReportController {
 
     private static final int PAGE_MAX = 100;
 
-    private final StockQueryService query;
-    private final InventoryReportService reports;
-    private final InventoryAclService acl;
-    private final LocationService locations;
+    /** 库存服务调用入口：转给服务的 /console，返回结构相同（TDD §2.36） */
+    private final InventoryGateway route;
 
-    /** 切流（M8）：已翻到库存服务的商家，转给服务的 /console，返回结构相同 */
-    private final InventoryConsoleRoute route;
-
-    public BizStockReportController(@Lazy StockQueryService query, @Lazy InventoryReportService reports,
-                                    @Lazy InventoryAclService acl, @Lazy LocationService locations,
-                                    InventoryConsoleRoute route) {
-        this.query = query;
-        this.reports = reports;
-        this.acl = acl;
-        this.locations = locations;
+    public BizStockReportController(InventoryGateway route) {
         this.route = route;
     }
 
@@ -64,16 +47,14 @@ public class BizStockReportController {
     public List<DocumentVO> documents(@RequestParam(required = false) String kind,
                                       @RequestParam(required = false) String no,
                                       @RequestParam(defaultValue = "30") int size) {
-        if (route.remote()) return route.via(c -> c.get("/documents", params("kind", kind, "no", no, "storeRef", route.store(),
+        return route.console(c -> c.get("/documents", params("kind", kind, "no", no, "storeRef", route.store(),
                 "size", size), new tools.jackson.core.type.TypeReference<List<DocumentVO>>() { }));
-        return query.documents(owner(), location(), kind, no, Math.min(size, PAGE_MAX));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CUSTOMER + "')")
     @GetMapping("/biz/inventory/report/monthly")
     public MonthlyVO monthly(@RequestParam String month) {
-        if (route.remote()) return route.via(c -> c.get("/report/monthly", params("month", month, "storeRef", route.store()), MonthlyVO.class));
-        return reports.monthly(owner(), location(), month);
+        return route.console(c -> c.get("/report/monthly", params("month", month, "storeRef", route.store()), MonthlyVO.class));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CUSTOMER + "')")
@@ -81,9 +62,8 @@ public class BizStockReportController {
     public List<RankVO> ranking(@RequestParam(defaultValue = "fast") String type,
                                 @RequestParam(defaultValue = "30") int days,
                                 @RequestParam(defaultValue = "10") int limit) {
-        if (route.remote()) return route.via(c -> c.get("/report/ranking", params("type", type, "days", days, "limit", limit,
+        return route.console(c -> c.get("/report/ranking", params("type", type, "days", days, "limit", limit,
                 "storeRef", route.store()), new tools.jackson.core.type.TypeReference<List<RankVO>>() { }));
-        return reports.ranking(owner(), location(), type, days, Math.min(limit, PAGE_MAX));
     }
 
     /**
@@ -95,9 +75,7 @@ public class BizStockReportController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.CUSTOMER + "')")
     @GetMapping("/biz/inventory/export")
     public ResponseEntity<byte[]> export(@RequestParam(defaultValue = "ledger") String type) {
-        String csv = route.remote()
-                ? route.via(c -> c.getText("/export", params("type", type, "storeRef", route.store())))
-                : reports.exportCsv(owner(), location(), type);
+        String csv = route.console(c -> c.getText("/export", params("type", type, "storeRef", route.store())));
         byte[] body = (csv == null ? "" : csv).getBytes(StandardCharsets.UTF_8);
 
         return ResponseEntity.ok()
@@ -107,13 +85,4 @@ public class BizStockReportController {
                 .body(body);
     }
 
-    private String owner() {
-        return acl.ownerIdOf(BizContext.requireMerchantNo());
-    }
-
-    private String location() {
-        BizContext ctx = BizContext.current();
-        return locations.resolveStockLocation(acl.ownerIdOf(ctx.merchantNo()),
-                acl.locationIdOf(ctx.merchantNo(), ctx.currentStoreNo()));
-    }
 }

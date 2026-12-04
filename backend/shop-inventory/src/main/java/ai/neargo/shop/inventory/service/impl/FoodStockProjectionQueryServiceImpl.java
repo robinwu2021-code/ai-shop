@@ -4,13 +4,13 @@ import ai.neargo.shop.inventory.service.FoodStockProjectionQueryService;
 import ai.neargo.shop.inventory.service.FoodStockProjectionService;
 
 import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.inventory.InventoryFoodStockProjectionPort.Scope;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
 /** Permission-resolved source scope is provided by the B adapter; mirrors expose no native stock ID. */
-@Service("foodStockProjectionQueryService") @ConditionalOnInventoryConsole
+@Service("foodStockProjectionQueryService") @ConditionalOnInventoryService
 
 public class FoodStockProjectionQueryServiceImpl implements FoodStockProjectionQueryService {
     private final FoodStockProjectionService remote;

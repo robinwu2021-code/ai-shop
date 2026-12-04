@@ -12,7 +12,6 @@ vi.mock('@/lib/use-can',()=>({useCan:()=>(perm:string)=>perm!=='merchant:merchan
 vi.mock('next/link',()=>({default:({children,...props}:React.ComponentProps<'a'>)=>h('a',props,children)}));
 vi.mock('@/app/merchants/staff-block',()=>({StaffBlock:()=>h('div',null,'staff detail fixture')}));
 vi.mock('@/app/merchants/fulfillment-block',()=>({FulfillmentBlock:()=>h('div',null,'fulfillment detail fixture')}));
-vi.mock('@/app/merchants/chain-line',()=>({MerchantChainLine:()=>null}));
 vi.mock('@/app/merchants/pay-service-block',()=>({PAY_APPLY_PERM:'merchant:merchant:pay-apply',PayServiceBlock:()=>h('div',null,'payment detail fixture')}));
 import Page from '@/app/merchants/page';
 import {MerchantStatusBadge} from '@/components/status';

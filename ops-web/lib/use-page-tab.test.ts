@@ -62,7 +62,7 @@ it("keeps the mall catalog default and labels after placing entity plans before 
 });
 it.each([false, true])("preserves the restricted merchant bare-URL default with server grants=%s", async server => {
   state.path = "/merchants";
-  state.keys = ["audit", "list", "stores", "categories", "qualifications", "verify", "credit", "admission", "onboarding", "mode-risk", "ban", "plans", "plan-defs", "chain"];
+  state.keys = ["audit", "list", "stores", "categories", "qualifications", "verify", "credit", "admission", "onboarding", "mode-risk", "ban", "plans", "plan-defs"];
   state.perms = ["merchant:merchant:read"];
   if (server) state.hrefSet = new Set(["/merchants?tab=list", "/merchants?tab=stores", "/merchants?tab=plans", "/merchants?tab=plan-defs"]);
   await render(); expect(result().selected).toBe("list");

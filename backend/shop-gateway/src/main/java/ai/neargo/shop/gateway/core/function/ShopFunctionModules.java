@@ -1,5 +1,6 @@
 package ai.neargo.shop.gateway.core.function;
 
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -42,8 +43,9 @@ public class ShopFunctionModules {
         return module(ModuleOwnership.ELEC);
     }
 
+    /** 进销存：配了库存服务才在（TDD-进销存独立服务与多业态 §2.36；商城不再内嵌） */
     @Bean
-    @ConditionalOnProperty(name = "shop.inventory.enabled", havingValue = "true")
+    @ConditionalOnInventoryService
     FunctionModule inventoryFunctions() {
         return module(ModuleOwnership.INVENTORY);
     }

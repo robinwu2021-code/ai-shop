@@ -2,7 +2,7 @@ package ai.neargo.inventory.svc.api;
 
 import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
-import ai.neargo.inventory.domain.dto.InventoryVOs;
+import ai.neargo.inventory.api.console.InventoryVOs;
 import ai.neargo.inventory.domain.service.Caller;
 import ai.neargo.inventory.domain.service.CommandService;
 import ai.neargo.inventory.domain.service.HostReferenceService;

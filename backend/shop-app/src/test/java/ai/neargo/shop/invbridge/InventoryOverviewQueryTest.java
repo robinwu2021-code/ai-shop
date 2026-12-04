@@ -1,6 +1,7 @@
 package ai.neargo.shop.invbridge;
 
-import ai.neargo.inventory.domain.service.InventoryAclService;
+import ai.neargo.inventory.client.InventoryClient;
+import ai.neargo.inventory.client.InventoryHostApi.StockAtRow;
 import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.InventoryProductPort.GoodsFact;
 import ai.neargo.shop.spi.product.InventoryProductPort.SkuFact;
@@ -16,7 +17,7 @@ import static org.mockito.ArgumentMatchers.any;
 class InventoryOverviewQueryTest {
     final InventoryProductPort skus = mock(InventoryProductPort.class);
     final InvManagedService managed = mock(InvManagedService.class);
-    final InventoryAclService acl = mock(InventoryAclService.class);
+    final InventoryClient.Session session = mock(InventoryClient.Session.class);
     final StockSyncService sales = mock(StockSyncService.class);
     final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
 
@@ -34,7 +35,7 @@ class InventoryOverviewQueryTest {
                 new StockSyncService.Sellable("STORE", 10, 2)));
         when(sales.sellableOf("S", "K")).thenReturn(new StockSyncService.Sellable("STORE", 10, 2));
         when(sales.ruleOf("S", "G", null)).thenReturn(new StockSyncService.Rule("STORE", "S", "CAP", 10));
-        return new InventoryOverviewQuery(skus, managed, StockFactsTest.embedded(acl), sales, merchants);
+        return new InventoryOverviewQuery(skus, managed, StockFactsTest.facts(session, true), sales, merchants);
     }
 
     static SkuFact sku(String skuNo, String goodsNo) {
@@ -42,7 +43,7 @@ class InventoryOverviewQueryTest {
     }
     @Test void separatesBookAvailableFromSupplyAfterSafety() {
         var query = query();
-        when(acl.stockAt("E", "S", "K")).thenReturn(new InventoryAclService.StockAt(20, 5, 3));
+        when(session.stockAt("S", List.of("K"))).thenReturn(List.of(new StockAtRow("K", 20, 5, 3, 15, 0L)));
         var result = query.get("E", "S", "K");
         assertThat(result.inventoryState()).isEqualTo("MAPPED");
         assertThat(result.available()).isEqualTo(15);
@@ -59,7 +60,7 @@ class InventoryOverviewQueryTest {
         var query = query();
         when(skus.isManaged(any(), any())).thenReturn(false);
         assertThat(query.get("E", "S", "K").inventoryState()).isEqualTo("UNMANAGED");
-        verifyNoInteractions(acl);
+        verifyNoInteractions(session);
     }
     @Test void batchDeduplicatesAndRejectsUnboundedRequests() {
         var query = query();
@@ -77,7 +78,7 @@ class InventoryOverviewQueryTest {
         clearInvocations(skus);
         assertThat(query.batch("E", "S", List.of("K", "DELETED"))).hasSize(1);
         verify(skus, never()).goodsOf(any(), any());
-        verify(acl, never()).stockAt(any(), any(), any());
+        verify(session, atMostOnce()).stockAt(any(), org.mockito.ArgumentMatchers.anyList());
         verify(sales, never()).sellableOf(any(), any());
         verify(merchants).storeNos("E");
     }
@@ -87,6 +88,6 @@ class InventoryOverviewQueryTest {
         assertThatThrownBy(() -> query.get("E", "OTHER", "K")).isInstanceOf(RuntimeException.class);
         when(skus.goodsOf("E", "G")).thenReturn(null);
         assertThatThrownBy(() -> query.get("E", "S", "K")).isInstanceOf(RuntimeException.class);
-        verifyNoInteractions(acl);
+        verifyNoInteractions(session);
     }
 }

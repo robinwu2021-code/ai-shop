@@ -45,8 +45,8 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** `@ConditionalOnInventory` 是 `shop.inventory.enabled` 的别名（见那个注解本身） */
-const ALIAS: Record<string, string> = { ConditionalOnInventory: "shop.inventory.enabled" };
+/** `@ConditionalOnInventoryService` 与 `shop.inventory.console` 同一口径（InventoryConsoleSwitch 按形态折出，TDD-进销存独立服务与多业态 §2.36） */
+const ALIAS: Record<string, string> = { ConditionalOnInventoryService: "shop.inventory.console" };
 
 function gatesOfOpsControllers(includeDeferred = false): Map<string, string[]> {
   const out = new Map<string, string[]>();
@@ -105,12 +105,12 @@ describe("运行时开关 ↔ 菜单登记", () => {
     const bad: string[] = [];
     for (const sec of NAV) {
       for (const l of sec.children ?? []) {
-        if (l.href.startsWith("/inventory") && l.gated !== "shop.inventory.enabled") {
+        if (l.href.startsWith("/inventory") && l.gated !== "shop.inventory.console") {
           bad.push(`${l.href}（${l.label}）gated=${l.gated ?? "无"}`);
         }
       }
     }
-    expect(bad, `补上 gated: "shop.inventory.enabled"：\n${bad.join("\n")}`).toEqual([]);
+    expect(bad, `补上 gated: "shop.inventory.console"：\n${bad.join("\n")}`).toEqual([]);
   });
 
   it("分母断言：确实扫到了带开关的运营端控制器", () => {

@@ -6,14 +6,13 @@ import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryConsole;
 import ai.neargo.inventory.client.InventoryHostApi;
 import ai.neargo.inventory.client.InventoryReservationClient;
-import ai.neargo.inventory.domain.dto.InventoryVOs.BalanceVO;
-import ai.neargo.inventory.domain.service.InventoryOrderTraceService.InventoryOrderTrace;
+import ai.neargo.inventory.api.console.InventoryVOs.BalanceVO;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.inventory.api.open.OpenInventoryController;
 import ai.neargo.shop.inventory.api.ops.OpsOpenCredentialController;
-import ai.neargo.shop.inventory.route.InventoryConsoleRoute;
+import ai.neargo.shop.inventory.integration.InventoryGateway;
 import ai.neargo.shop.portal.biz.BizOrderInventoryTraceController;
 import ai.neargo.shop.portal.ops.OpsInventoryOrderTraceController;
 import ai.neargo.shop.trade.dto.OrderVO;
@@ -23,11 +22,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
-import static ai.neargo.shop.invbridge.StockFactsTest.provider;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -38,8 +35,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * TDD-进销存独立服务与多业态 §2.31：远程形态下订单库存轨迹（AC-31.5 / AC-31.6）、开放接口与凭证吊销（AC-31.7 / AC-31.8）
- * 走服务，路径、返回结构、错误码与内嵌相同。
+ * TDD-进销存独立服务与多业态 §2.31 / §2.36：订单库存轨迹（AC-31.5 / AC-31.6）、开放接口与凭证吊销（AC-31.7 / AC-31.8）
+ * 经 InventoryGateway 走服务；轨迹按服务返回的结构原样透传，错误码翻成商城码。
  */
 class InventoryRemoteTraceAndOpenApiTest {
 
@@ -56,9 +53,11 @@ class InventoryRemoteTraceAndOpenApiTest {
 
     private final InventoryClient client = mock(InventoryClient.class);
     private final InventoryReservationClient reservations = mock(InventoryReservationClient.class);
-    /** 远程形态：没有内嵌 ACL */
-    private final InventoryConsoleRoute route = new InventoryConsoleRoute(provider(null), provider(reservations),
-            provider(client));
+    private final InventoryGateway route = new InventoryGateway(client);
+
+    {
+        when(client.reservations()).thenReturn(reservations);
+    }
 
     @AfterEach
     void clear() {
@@ -66,19 +65,19 @@ class InventoryRemoteTraceAndOpenApiTest {
     }
 
     @Test
-    @DisplayName("★★★ AC-31.6：运营按订单号查轨迹 → 服务系统级轨迹，结构与内嵌相同、syncEvents 为空")
+    @DisplayName("★★★ AC-31.6：运营按订单号查轨迹 → 服务系统级轨迹，原样透传、syncEvents 为空")
     void opsTraceReadsTheServiceAcrossTheSystem() {
         when(client.orderTraceAcross("PAY-1")).thenReturn(JSON.readTree(TRACE));
-        var ops = new OpsInventoryOrderTraceController(provider(null), route, JSON);
+        var ops = new OpsInventoryOrderTraceController(route);
 
-        InventoryOrderTrace trace = ops.orderTrace("PAY-1");
+        var trace = ops.orderTrace("PAY-1");
 
-        assertThat(trace.orderNo()).isEqualTo("PAY-1");
-        var line = trace.reservations().getFirst().lines().getFirst();
-        assertThat(line.fulfillmentRef()).isEqualTo("SUB-1");
-        assertThat(line.issuedAt()).isEqualTo(LocalDateTime.of(2026, 12, 4, 10, 5));
-        assertThat(line.issueLedger().getFirst().qtyDelta()).isEqualTo(-2);
-        assertThat(trace.syncEvents()).isEmpty();
+        assertThat(trace.get("orderNo").asString()).isEqualTo("PAY-1");
+        var line = trace.get("reservations").get(0).get("lines").get(0);
+        assertThat(line.get("fulfillmentRef").asString()).isEqualTo("SUB-1");
+        assertThat(line.get("issuedAt").asString()).isEqualTo("2026-12-04T10:05:00");
+        assertThat(line.get("issueLedger").get(0).get("qtyDelta").asInt()).isEqualTo(-2);
+        assertThat(trace.get("syncEvents")).isEmpty();
     }
 
     @Test
@@ -92,10 +91,10 @@ class InventoryRemoteTraceAndOpenApiTest {
         InventoryClient.Session session = mock(InventoryClient.Session.class);
         when(client.owner("M1", null, "SYSTEM")).thenReturn(session);
         when(session.orderTrace("PAY-1")).thenReturn(JSON.readTree(TRACE));
-        var biz = new BizOrderInventoryTraceController(orders, provider(null), route, JSON);
+        var biz = new BizOrderInventoryTraceController(orders, route);
 
-        assertThat(biz.trace("SUB-1").reservations()).singleElement()
-                .extracting(r -> r.reservationId()).isEqualTo("RS-1");
+        assertThat(biz.trace("SUB-1").get("reservations")).singleElement()
+                .extracting(r -> r.get("reservationId").asString()).isEqualTo("RS-1");
 
         when(session.orderTrace("PAY-1")).thenThrow(InventoryException.of(InventoryError.UNAVAILABLE));
         assertThatThrownBy(() -> biz.trace("SUB-1")).isInstanceOfSatisfying(BizException.class,
@@ -117,7 +116,7 @@ class InventoryRemoteTraceAndOpenApiTest {
         var sync = new OpenInventoryController.SyncResult("R1", 1);
         when(console.post(eq("/platform/stock-sync"), any(), eq(OpenInventoryController.SyncResult.class)))
                 .thenReturn(sync);
-        var open = new OpenInventoryController(null, null, null, route);
+        var open = new OpenInventoryController(route);
 
         assertThat(open.items("AK1", "SK1", null, 100)).isSameAs(rows);
         verify(reservations).console("M1", "OPENAPI");
@@ -134,7 +133,7 @@ class InventoryRemoteTraceAndOpenApiTest {
     @Test
     @DisplayName("★★ AC-31.8：运营吊销凭证 → 服务系统级吊销（只吊本系统账本的）")
     void opsRevokeGoesToTheService() {
-        new OpsOpenCredentialController(null, null, route).revoke("AK1");
+        new OpsOpenCredentialController(route).revoke("AK1");
         verify(client).revokeOpenCredential("AK1");
     }
 }

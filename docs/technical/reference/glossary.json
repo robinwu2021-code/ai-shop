@@ -45592,90 +45592,6 @@
         "module": "shop-gateway"
       },
       {
-        "host": "Channel",
-        "name": "PLATFORM_TO_INVENTORY",
-        "value": "PLATFORM_TO_INVENTORY",
-        "zh": "平台 → 进销存（sys_outbox）：建品投影、上架变更走这条",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "Channel",
-        "name": "INVENTORY_TO_PLATFORM",
-        "value": "INVENTORY_TO_PLATFORM",
-        "zh": "进销存 → 平台（inv_outbox）：库存镜像回写走这条",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "Verdict",
-        "name": "OK",
-        "value": "OK",
-        "zh": "没有积压",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "Verdict",
-        "name": "BACKLOG",
-        "value": "BACKLOG",
-        "zh": "有积压，但都还新鲜 —— 投递任务每 5 秒一轮，这是正常的处理中",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "Verdict",
-        "name": "DISPATCHER_STALLED",
-        "value": "DISPATCHER_STALLED",
-        "zh": "老积压且一次都没被碰过：**投递任务没在跑**。",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "Verdict",
-        "name": "CONSUMER_FAILING",
-        "value": "CONSUMER_FAILING",
-        "zh": "反复投递反复失败：**消费者在抛异常**。",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "Stuck",
-        "name": "NO_GOODS",
-        "value": "NO_GOODS",
-        "zh": "一个品都没建",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "Stuck",
-        "name": "IN_AUDIT",
-        "value": "IN_AUDIT",
-        "zh": "建了品但全卡在审核 —— **这一层的账要算在平台头上**，不是商家",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "Stuck",
-        "name": "NOT_ON_SALE",
-        "value": "NOT_ON_SALE",
-        "zh": "审完了也没上架：商家自己没点，或者被驳回后没改",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "Stuck",
-        "name": "NO_ACCOUNT",
-        "value": "NO_ACCOUNT",
-        "zh": "上架了但进销存里没有账 —— 多半是投影链路断了，见「链路健康」",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "Stuck",
-        "name": "NO_INBOUND",
-        "value": "NO_INBOUND",
-        "zh": "建了账但一次没进过货：进销存对他来说还只是个空壳",
-        "module": "shop-gateway"
-      },
-      {
-        "host": "Stuck",
-        "name": "STALE_LEDGER",
-        "value": "STALE_LEDGER",
-        "zh": "进过货，但很久没动了",
-        "module": "shop-gateway"
-      },
-      {
         "host": "MerchantDeregisterChecks",
         "name": "OPEN_ORDERS",
         "value": "OPEN_ORDERS",
@@ -45779,6 +45695,13 @@
         "value": "END_CHAIN",
         "zh": "连锁：跨店管理、考勤工资。",
         "module": "shop-gateway"
+      },
+      {
+        "host": "InventoryGateway",
+        "name": "SYSTEM_ACTOR",
+        "value": "SYSTEM",
+        "zh": "",
+        "module": "shop-inventory"
       },
       {
         "host": "ShopInventorySystem",
@@ -48287,11 +48210,10 @@
       {
         "name": "InventoryDeployment",
         "values": [
-          "EMBEDDED",
-          "REMOTE",
+          "SERVICE",
           "OFF"
         ],
-        "zh": "商城对进销存的三种形态（TDD-进销存独立服务与多业态 §2.24）。",
+        "zh": "商城对进销存的两种形态（TDD-进销存独立服务与多业态 §2.36）。",
         "module": "shop-inventory"
       },
       {
@@ -59917,6 +59839,14 @@
       "module": "shop-core"
     },
     {
+      "host": "TradeStates",
+      "name": "UNPAID",
+      "type": "Set<String>",
+      "value": "Set.of(\"WAIT_PAY\", \"TO_PAY\")",
+      "zh": "设计注释里的「待付款」写法 TO_PAY 与 WAIT_PAY 同义（T1-Q1）。",
+      "module": "shop-core"
+    },
+    {
       "host": "IdentityType",
       "name": "RESOLVE_ORDER",
       "type": "List<String>",
@@ -60358,10 +60288,10 @@
     },
     {
       "host": "InventoryDeployment",
-      "name": "ENABLED",
+      "name": "RETIRED_ENABLED",
       "type": "String",
       "value": "\"shop.inventory.enabled\"",
-      "zh": "",
+      "zh": "已退役的内嵌开关：只用来在启动时认出旧配置",
       "module": "shop-inventory"
     },
     {
@@ -61210,8 +61140,6 @@
         "ai.neargo.commerce:commerce-spring-boot-starter",
         "ai.neargo.inventory:inventory-api",
         "ai.neargo.inventory:inventory-client",
-        "ai.neargo.inventory:inventory-domain",
-        "ai.neargo.inventory:inventory-svc",
         "ai.neargo.opskit:opskit-approval-client",
         "ai.neargo.opskit:opskit-commons",
         "ai.neargo.opskit:opskit-connector",

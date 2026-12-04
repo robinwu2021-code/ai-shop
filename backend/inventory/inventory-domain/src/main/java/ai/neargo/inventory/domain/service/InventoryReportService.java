@@ -1,7 +1,7 @@
 package ai.neargo.inventory.domain.service;
 
-import ai.neargo.inventory.domain.dto.InventoryVOs.MonthlyVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.RankVO;
+import ai.neargo.inventory.api.console.InventoryVOs.MonthlyVO;
+import ai.neargo.inventory.api.console.InventoryVOs.RankVO;
 
 import java.util.List;
 

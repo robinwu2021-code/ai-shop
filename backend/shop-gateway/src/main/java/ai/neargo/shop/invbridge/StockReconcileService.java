@@ -2,15 +2,12 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Qualifier;
-import ai.neargo.inventory.domain.service.InventoryAclService;
-import ai.neargo.shop.store.entity.PrdGoods;
-import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -18,7 +15,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.ObjectProvider;
 
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
@@ -27,14 +23,12 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.Objects;
-import java.util.Collection;
 import java.util.List;
-import java.util.ArrayList;
 import org.springframework.jdbc.core.RowMapper;
 
 /** Durable, idempotent entry point for merchant initiated stock reconciliation. */
 @Service
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 public class StockReconcileService {
     public record OperationResult(String operationNo, String status, StockSyncService.Result result,String documentNo) {
         public OperationResult(String operationNo,String status,StockSyncService.Result result){this(operationNo,status,result,null);}
@@ -51,8 +45,6 @@ public class StockReconcileService {
     private final InvManagedService invManaged;
     private final StockFacts facts;
     private final MerchantQueryPort merchants;
-    /** 内嵌才有（镜像送达守卫）；远程形态为空 —— 没有镜像，线上锁在商城自己的库存端口 */
-    private final ObjectProvider<InventoryDeliveryGuard> deliveryGuard;
     private final tools.jackson.databind.ObjectMapper json;
 
     @FunctionalInterface
@@ -63,7 +55,6 @@ public class StockReconcileService {
     @Autowired
     public StockReconcileService(DataSource dataSource, StockSyncService stockSync, InvManagedService invManaged,
                                  StockFacts facts, MerchantQueryPort merchants,
-                                 ObjectProvider<InventoryDeliveryGuard> deliveryGuard,
                                  tools.jackson.databind.ObjectMapper json,
                                  @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
         this.jdbc = new JdbcTemplate(dataSource);
@@ -72,7 +63,6 @@ public class StockReconcileService {
         this.invManaged = invManaged;
         this.facts = facts;
         this.merchants = merchants;
-        this.deliveryGuard = deliveryGuard;
         this.json = json;
         this.action = this::syncRaw;
     }
@@ -87,7 +77,6 @@ public class StockReconcileService {
         this.invManaged = null;
         this.facts = null;
         this.merchants = null;
-        this.deliveryGuard = null;
         this.json = json;
     }
 
@@ -117,7 +106,7 @@ public class StockReconcileService {
                     status, resultJson, LocalDateTime.now(), operationNo);
             return new OperationResult(operationNo, status, result,documentNo(operationNo));
         } catch (RuntimeException failure) {
-            String status = failure instanceof InventoryWritebackService.MirrorNotCaughtUp ? "WAITING" : "FAILED";
+            String status = "FAILED";
             jdbc.update("UPDATE prd_stock_sync_operation SET status=?, updated_at=? WHERE operation_no=?",
                     status, LocalDateTime.now(), operationNo);
             throw failure;
@@ -144,7 +133,7 @@ public class StockReconcileService {
                     status, result == null ? null : writeResult(result), LocalDateTime.now(), operationNo);
             return result;
         } catch (RuntimeException failure) {
-            String status = failure instanceof InventoryWritebackService.MirrorNotCaughtUp ? "WAITING" : "FAILED";
+            String status = "FAILED";
             jdbc.update("UPDATE prd_stock_sync_operation SET status=?,updated_at=? WHERE operation_no=?",
                     status, LocalDateTime.now(), operationNo);
             throw failure;
@@ -161,9 +150,7 @@ public class StockReconcileService {
         if (!facts.writebackAllowed(entityNo)) return null;
         if (invManaged.managedSkus(List.of(skuNo)).isEmpty()) return null;
         requireExclusiveSource(entityNo, storeNo);
-        InventoryDeliveryGuard guard = deliveryGuard.getIfAvailable();
-        if (guard != null && guard.blocked(skuNo)) throw new InventoryWritebackService.MirrorNotCaughtUp(skuNo);
-        InventoryAclService.StockAt st = facts.stockAt(entityNo, storeNo, skuNo);
+        StockFacts.StockAt st = facts.stockAt(entityNo, storeNo, skuNo);
         if (st == null) return null;
         return stockSync.apply(entityNo, storeNo, skuNo, st.available(), sourceRef, "STOCK_SYNC");
     }

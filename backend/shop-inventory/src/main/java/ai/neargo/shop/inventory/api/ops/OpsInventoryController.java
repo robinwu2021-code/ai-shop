@@ -1,13 +1,10 @@
 package ai.neargo.shop.inventory.api.ops;
 
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.inventory.domain.dto.InventoryVOs.BalanceVO;
-import ai.neargo.inventory.domain.dto.InventoryVOs.LedgerPageVO;
-import ai.neargo.inventory.domain.service.InventoryAclService;
-import ai.neargo.inventory.domain.service.StockQueryService;
-import org.springframework.context.annotation.Lazy;
+import ai.neargo.inventory.api.console.InventoryVOs.BalanceVO;
+import ai.neargo.inventory.api.console.InventoryVOs.LedgerPageVO;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import ai.neargo.shop.inventory.route.InventoryConsoleRoute;
+import ai.neargo.shop.inventory.integration.InventoryGateway;
 import static ai.neargo.inventory.client.InventoryConsole.params;
 
 /**
@@ -29,20 +26,14 @@ import static ai.neargo.inventory.client.InventoryConsole.params;
  * 只读页挂写码，等于**只有能改的人才看得到账** —— 而看账的是运营与客服。
  */
 @Profile("ops")
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 @RestController
 public class OpsInventoryController {
 
-    private static final int PAGE_MAX = 200;
-
-    private final StockQueryService query;
-    private final InventoryAclService acl;
     /** 切流（M8）：已翻到库存服务的商家，转给服务的 /console/platform，返回结构相同 */
-    private final InventoryConsoleRoute route;
+    private final InventoryGateway route;
 
-    public OpsInventoryController(@Lazy StockQueryService query, @Lazy InventoryAclService acl, InventoryConsoleRoute route) {
-        this.query = query;
-        this.acl = acl;
+    public OpsInventoryController(InventoryGateway route) {
         this.route = route;
     }
 
@@ -61,9 +52,8 @@ public class OpsInventoryController {
     public List<BalanceVO> balances(@RequestParam String entityNo,
                                   @RequestParam(defaultValue = "todo") String type,
                                   @RequestParam(defaultValue = "100") int size) {
-        if (route.remoteFor(entityNo)) return route.viaFor(entityNo, SecurityUtils.currentUserNo(), c -> c.get("/platform/balances",
+        return route.consoleFor(entityNo, SecurityUtils.currentUserNo(), c -> c.get("/platform/balances",
                 params("type", type, "size", size), new tools.jackson.core.type.TypeReference<List<BalanceVO>>() { }));
-        return query.balances(acl.ownerIdOf(entityNo), null, type, Math.min(size, PAGE_MAX));
     }
 
     /** 商家台账（**只读**）。客服回答「我的货怎么少了」时有据可查。 */
@@ -73,8 +63,7 @@ public class OpsInventoryController {
                                @RequestParam(required = false) String itemId,
                                @RequestParam(required = false) Long cursor,
                                @RequestParam(defaultValue = "50") int size) {
-        if (route.remoteFor(entityNo)) return route.viaFor(entityNo, SecurityUtils.currentUserNo(), c -> c.get("/platform/ledger",
+        return route.consoleFor(entityNo, SecurityUtils.currentUserNo(), c -> c.get("/platform/ledger",
                 params("itemId", itemId, "cursor", cursor, "size", size), LedgerPageVO.class));
-        return query.ledger(acl.ownerIdOf(entityNo), itemId, null, null, cursor, Math.min(size, PAGE_MAX));
     }
 }

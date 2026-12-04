@@ -5,7 +5,7 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.job.JobSupport;
 import ai.neargo.shop.product.service.StockSyncService;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -36,7 +36,7 @@ import java.util.List;
  */
 @Component
 @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 @ConditionalOnBooleanProperty("shop.inventory.remote-stock-sync.enabled")
 public class InventoryFeedPullJob implements JobHandler {
 

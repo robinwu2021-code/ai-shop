@@ -30,7 +30,7 @@ import org.springframework.test.context.ActiveProfiles;
 class FunctionRegistryTest {
 
     /** 模块 → 它的开关。不在这里的模块始终装配。 */
-    private static final Map<String, String> SWITCHES = Map.of(ModuleOwnership.INVENTORY, "shop.inventory.enabled",
+    private static final Map<String, String> SWITCHES = Map.of(ModuleOwnership.INVENTORY, "shop.inventory.console",
             ModuleOwnership.PRINT, "shop.print.enabled", ModuleOwnership.COMMERCE, "commerce.enabled",
             ModuleOwnership.JOB, "shop.job.enabled");
 
@@ -98,7 +98,6 @@ class FunctionRegistryTest {
     @DisplayName("★★★ AC5：模块没装配，它的功能点就不存在，也不会被算到基础模块头上")
     void absentModuleHasNoPoints() {
         new ApplicationContextRunner().withUserConfiguration(ShopFunctionModules.class, FunctionRegistry.class)
-                .withPropertyValues("shop.inventory.enabled=false")
                 .run(context -> {
                     FunctionRegistry off = context.getBean(FunctionRegistry.class);
                     assertThat(off.modules()).doesNotContain(ModuleOwnership.INVENTORY);
@@ -106,7 +105,7 @@ class FunctionRegistryTest {
                     assertThat(off.registered(Realm.OPERATOR, "system:param:read")).isTrue();
                 });
         new ApplicationContextRunner().withUserConfiguration(ShopFunctionModules.class, FunctionRegistry.class)
-                .withPropertyValues("shop.inventory.enabled=true")
+                .withPropertyValues("shop.inventory.service.base-url=http://127.0.0.1:9")
                 .run(context -> assertThat(context.getBean(FunctionRegistry.class)
                         .moduleOf(Realm.OPERATOR, "inventory:stock:read")).contains(ModuleOwnership.INVENTORY));
     }

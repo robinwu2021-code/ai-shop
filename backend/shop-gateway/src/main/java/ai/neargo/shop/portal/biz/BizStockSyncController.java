@@ -3,7 +3,7 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.invbridge.StockSyncAppService;
 import ai.neargo.shop.invbridge.InventoryOverviewQuery;
 import ai.neargo.shop.invbridge.StockReconcileService;
@@ -30,7 +30,7 @@ import java.util.List;
  * 远程下「以商城为准」对齐回 403（要在本地开盘点）。
  */
 @Profile("api")
-@ConditionalOnInventoryConsole
+@ConditionalOnInventoryService
 @RestController
 public class BizStockSyncController {
 

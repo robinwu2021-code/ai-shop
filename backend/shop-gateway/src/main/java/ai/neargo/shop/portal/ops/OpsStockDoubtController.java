@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.ops;
 
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.spi.user.MerchantGovernPort;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -35,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Profile("ops")
 @RestController
+@ConditionalOnInventoryService
 public class OpsStockDoubtController {
 
     /** 违规类型。库存存疑不是既有那四类（假货 / 毁约 / 价格欺诈 / 服务）里的任何一类 */

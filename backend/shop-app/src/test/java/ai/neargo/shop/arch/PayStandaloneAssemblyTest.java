@@ -28,7 +28,6 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.datasource.url=jdbc:h2:mem:shopstandalone;MODE=MySQL;"
                 + "DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
         // 2026-12-03 用户：支付与进销存都只用独立服务。不开内嵌进销存，与 81 / 166 一致
-        "shop.inventory.enabled=false",
         "shop.inventory.stock-authority=PLATFORM",
 })
 @ActiveProfiles("test")
@@ -150,7 +149,7 @@ class PayStandaloneAssemblyTest {
     }
 
     @Test
-    @DisplayName("★★★ 不开内嵌进销存：没有 n_inventory 数据源")
+    @DisplayName("★★★ 商城不连进销存库：没有 n_inventory 数据源")
     void noInventoryDatabase() {
         assertThat(ctx.containsBean("invDataSource")).isFalse();
     }

@@ -59,7 +59,6 @@ export const POINT_CODES: Record<string, string> = {
   "/merchants?tab=mode-risk": "OPS_MERCHANT__TAB_MODE_RISK",
   "/merchants?tab=credit": "OPS_MERCHANT__TAB_CREDIT",
   "/merchants?tab=ban": "OPS_MERCHANT__TAB_BAN",
-  "/merchants?tab=chain": "OPS_MERCHANT__TAB_CHAIN",
   "/stores": "OPS_STORE",
   "/stores?tab=template": "OPS_STORE__TAB_TEMPLATE",
   "/stores?tab=qrcode": "OPS_STORE__TAB_QRCODE",

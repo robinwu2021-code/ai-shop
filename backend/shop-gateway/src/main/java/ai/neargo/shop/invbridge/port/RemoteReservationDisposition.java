@@ -4,7 +4,7 @@ import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.inventory.client.InventoryStockApi;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryRemote;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.inventory.service.ReservationDispositionService;
 import ai.neargo.shop.spi.product.StockDispositionContract;
 import ai.neargo.shop.spi.product.StockDispositionPort.Confirmation;
@@ -33,7 +33,7 @@ import java.util.List;
  * 其余失败原样抛，由 {@code OriginalStockDispositionPort} 记成「库存方不可用」。
  */
 @Component
-@ConditionalOnInventoryRemote
+@ConditionalOnInventoryService
 public class RemoteReservationDisposition implements ReservationDispositionService {
 
     static final String ACTOR = "SYSTEM:order";

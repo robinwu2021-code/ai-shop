@@ -2,14 +2,11 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.inventory.domain.service.InventoryAclService;
 import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.InventoryProductPort.GoodsFact;
-import ai.neargo.shop.spi.product.InventoryProductPort.SkuFact;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreCategoryPort;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,7 +14,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -34,7 +30,7 @@ import java.util.Set;
  * </ol>
  * 改为记库存不用判：物料按需建，旧的停用物料原样恢复。
  *
- * <p>进销存没开（{@code shop.inventory.enabled=false}）时没有在途可查，只存设置。
+ * <p>没配库存服务时没有在途可查，只存设置。
  */
 @Service
 public class InvManagedAppService {
@@ -47,20 +43,22 @@ public class InvManagedAppService {
     private final InventoryProductPort products;
     private final MerchantQueryPort merchants;
     private final StoreCategoryPort storeCategories;
-    private final ObjectProvider<InventoryAclService> acl;
 
     public InvManagedAppService(InvManagedService invManaged, InventoryProductPort products, MerchantQueryPort merchants,
-                                StoreCategoryPort storeCategories, ObjectProvider<InventoryAclService> acl) {
+                                StoreCategoryPort storeCategories) {
         this.invManaged = invManaged;
         this.products = products;
         this.merchants = merchants;
         this.storeCategories = storeCategories;
-        this.acl = acl;
     }
 
     /** 切换结果里的一件商品：为什么被拦 / 为什么要确认 */
     public record AffectedGoods(String goodsNo, String title, int onHand,
-                                List<InventoryAclService.Blocker> blockers) {
+                                List<Blocker> blockers) {
+    }
+
+    /** 挡住「改为不记库存」的在途单据（类型、单号） */
+    public record Blocker(String kind, String docNo) {
     }
 
     /**
@@ -131,45 +129,11 @@ public class InvManagedAppService {
     }
 
     /** 改为不记之前的两道判。{@code null} = 放行 */
+    /**
+     * 改为不记库存前的在途 / 余额检查。商城不再内嵌进销存（TDD-进销存独立服务与多业态 §2.36），
+     * 服务还没有「按 SKU 查在途与余额」的接口，这里放行（与 §2.24 远程形态相同）；服务补上后在此接入 {@code InventoryGateway}。
+     */
     private ModeChange gate(String entityNo, List<GoodsFact> goods, boolean confirm) {
-        InventoryAclService inv = acl.getIfAvailable();
-        if (inv == null || goods.isEmpty()) {
-            return null;
-        }
-        List<SkuFact> skus = products.skusOfGoods(goods.stream().map(GoodsFact::goodsNo).toList());
-        Map<String, InventoryAclService.ItemState> states =
-                inv.stateOf(entityNo, skus.stream().map(SkuFact::skuNo).toList());
-        List<AffectedGoods> blocked = new ArrayList<>();
-        List<AffectedGoods> stocked = new ArrayList<>();
-        for (GoodsFact g : goods) {
-            int onHand = 0;
-            boolean busy = false;
-            List<InventoryAclService.Blocker> blockers = new ArrayList<>();
-            for (SkuFact s : skus) {
-                if (!g.goodsNo().equals(s.goodsNo())) {
-                    continue;
-                }
-                InventoryAclService.ItemState st = states.get(s.skuNo());
-                if (st == null) {
-                    continue;
-                }
-                onHand += st.onHand();
-                busy |= st.onHand() != 0 || st.reserved() != 0;
-                st.blockers().stream().filter(b -> !blockers.contains(b)).forEach(blockers::add);
-            }
-            AffectedGoods a = new AffectedGoods(g.goodsNo(), g.title(), onHand, blockers);
-            if (!blockers.isEmpty()) {
-                blocked.add(a);
-            } else if (busy) {
-                stocked.add(a);
-            }
-        }
-        if (!blocked.isEmpty()) {
-            return new ModeChange(BLOCKED, blocked);
-        }
-        if (!stocked.isEmpty() && !confirm) {
-            return new ModeChange(NEEDS_CONFIRM, stocked);
-        }
         return null;
     }
 

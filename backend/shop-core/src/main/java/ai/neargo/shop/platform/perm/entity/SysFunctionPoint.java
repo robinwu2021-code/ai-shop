@@ -43,7 +43,7 @@ public class SysFunctionPoint extends BaseEntity {
     private String backendStatus;
 
     /**
-     * 这一页被哪个运行时开关门着（属性名，如 {@code shop.inventory.enabled}）；没有则为 null。
+     * 这一页被哪个运行时开关门着（属性名，如 {@code shop.inventory.console}）；没有则为 null。
      *
      * <p><b>为什么要有这一列</b>：进销存整个域默认关着，关着时一个 Bean 都不装、
      * 控制器根本不注册。而这些点在库里标着 IMPLEMENTED（源码里确实有端点），

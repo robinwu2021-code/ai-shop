@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.ops;
 
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
@@ -37,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Profile("ops")
 @RestController
+@ConditionalOnInventoryService
 public class OpsInventoryPolicyController {
 
     /** 设置键。整条规则存成一个 JSON，加第二条规则时不用再开一个键 */

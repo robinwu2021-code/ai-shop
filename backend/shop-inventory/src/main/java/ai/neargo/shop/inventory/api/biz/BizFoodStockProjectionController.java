@@ -3,14 +3,14 @@ package ai.neargo.shop.inventory.api.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.*;
-import ai.neargo.shop.inventory.config.ConditionalOnInventoryConsole;
+import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.inventory.service.FoodStockProjectionQueryService;
 import ai.neargo.shop.inventory.service.FoodStockProjectionQueryService.ProjectionVO;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-@RestController @Profile("api") @ConditionalOnInventoryConsole
+@RestController @Profile("api") @ConditionalOnInventoryService
 public class BizFoodStockProjectionController {
     private final FoodStockProjectionQueryService service;
     public BizFoodStockProjectionController(FoodStockProjectionQueryService service){this.service=service;}
