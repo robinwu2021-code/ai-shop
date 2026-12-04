@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1279 个接口**：后端已实现 927（72%）· 前端在调 1099
+**合计 1277 个接口**：后端已实现 927（73%）· 前端在调 1099
 
 ---
 
@@ -1240,7 +1240,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **631** 个接口 ｜ 后端已实现 **398**（63%）｜ 前端在调 **453**
+共 **629** 个接口 ｜ 后端已实现 **398**（63%）｜ 前端在调 **453**
 
 ### aftersale（5）
 
@@ -1673,7 +1673,7 @@
 | POST | `/ops/promotion/platform-activities` | 建 / 改平台活动 | — | `OpsPlatformActivity` | — | ✅ | ✅ |
 | GET | `/ops/promotion/platform-activities/{activityNo}/enrollments` | 一个平台活动的报名（s30） | — | `数组` | — | ✅ | ✅ |
 
-### merchant（72）
+### merchant（71）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1717,7 +1717,6 @@
 | GET | `/ops/merchant/apply/search` | 入驻申请检索 | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/merchant/archive` | archiveMerchant | — | `Merchant` | — | ✅ | ✅ |
 | PUT | `/ops/merchant/auth-codes` | 全量覆盖经营授权码 | — | `AuthCodeSetResult` | — | ✅ | ✅ |
-| GET | `/ops/merchant/chain` | 商家链条画像（M1）：一家一行，建品 → 提审 → 上架 → 建账 → 首次进货 → 持续记账 | — | `数组` | — | ⬜ | ⬜ |
 | GET | `/ops/merchant/fulfillment` | 商家履约配置（方案 v4，**只读**）：门店 × 送货方式矩阵 | — | `数组` | — | ✅ | ✅ |
 | PUT | `/ops/merchant/funds-mode` | 改资金路径 | — | `Merchant` | — | ✅ | ✅ |
 | GET | `/ops/merchant/qualifications` | 某商家已登记的资质 | — | `数组` | — | ✅ | ✅ |
@@ -1858,7 +1857,7 @@
 | GET | `/ops/print/operations/{operationNo}` | Read an operation only within the explicit target. */ | — | `PrintOperation` | — | ✅ | ⬜ |
 | POST | `/ops/print/reconciliations` | Audited maintenance; same key is retained for exact-intent error recovery. */ | — | `PrintOperation` | — | ✅ | ⬜ |
 
-### product（49）
+### product（48）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1880,7 +1879,6 @@
 | GET | `/ops/goods/{goodsNo}/draft-preview` | 待审草稿的字段级差异（双版本） | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/goods/{goodsNo}/force-off` | 平台强制下架（P-3.2.3），goods 粒度 = **撤销过审**：商品回到 `REJECTED` | — | `GoodsDetail` | — | ✅ | ✅ |
 | GET | `/ops/goods/audit-queue` | 待审队列 | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/product/{goodsNo}/chain` | 单商品全链路状态（M5） | — | `GoodsChain` | — | ⬜ | ⬜ |
 | GET | `/ops/product/policy` | 建品规则（商品①） | — | `ProductPolicy` | — | ✅ | ✅ |
 | POST | `/ops/product/policy` | saveProductPolicy | — | `ProductPolicy` | — | ✅ | ✅ |
 | GET | `/ops/product/stats` | 商品域平台统计（M4） | — | `ProductStats` | — | ✅ | ✅ |

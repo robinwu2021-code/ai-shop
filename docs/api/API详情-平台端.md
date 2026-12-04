@@ -9209,19 +9209,6 @@ _无字段_
 | `affected` | `number` | 是 | 因撤码而下次上架会被拒的在架商品数 |
 
 
-#### GET `/ops/merchant/chain`
-
-商家链条画像（M1）：一家一行，建品 → 提审 → 上架 → 建账 → 首次进货 → 持续记账
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：[`MerchantChainRow`](#merchantchainrow)\[\]
-
-
 #### GET `/ops/merchant/fulfillment`
 
 商家履约配置（方案 v4，**只读**）：门店 × 送货方式矩阵
@@ -11936,37 +11923,6 @@ _无字段_
 | `total` | `integer` | 是 | — |
 | `page` | `integer` | 是 | — |
 | `size` | `integer` | 是 | — |
-
-
-#### GET `/ops/product/{goodsNo}/chain`
-
-单商品全链路状态（M5）
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `goodsNo` | path | `string` | 是 | 商品单号 |
-
-**出参**（`data`）
-
-类型：[`GoodsChain`](#goodschain)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `goodsNo` | `string` | 是 | 商品编号 |
-| `title` | `string,null` | 是 | 商品或规格展示标题 |
-| `entityNo` | `string` | 是 | 商家主体编号 |
-| `auditStatus` | `string,null` | 是 | 商品审核状态 |
-| `onSale` | `boolean` | 是 | 是否上架销售 |
-| `skuCount` | `number` | 是 | SKU 数量 |
-| `bookedSkus` | `number` | 是 | 其中在进销存里建了账的。**少于 skuCount 就是投影没搬全** —— 商家端的表现是「有些规格盘得着、有些盘不着」，极难自查 |
-| `onHand` | `number` | 是 | 账面库存数量 |
-| `available` | `number` | 是 | 当前可售库存数量 |
-| `soldCount` | `number` | 是 | 累计销售数量 |
-| `stuckAt` | [`MerchantChainStuck`](#merchantchainstuck) \| `null` | 是 | 与链条画像用同一套词（）—— 两处分叉就是两套结论 |
 
 
 #### GET `/ops/product/policy`
@@ -15890,24 +15846,6 @@ Reward rule history includes imported legacy revisions.
 | `merchantNo` | `string` | 是 | — |
 | `name` | `string` | 是 | — |
 
-### GoodsChain
-
-单商品全链路状态（M5）。 <p>「审核到哪了、建账了吗、有库存吗、卖了多少」此前要在四个页面之间跳着看， 而它们各自的主键还不一样。卡点用词与链条画像同一套 —— 分叉就是两套结论。
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `goodsNo` | `string` | 是 | 商品编号 |
-| `title` | `string,null` | 是 | 商品或规格展示标题 |
-| `entityNo` | `string` | 是 | 商家主体编号 |
-| `auditStatus` | `string,null` | 是 | 商品审核状态 |
-| `onSale` | `boolean` | 是 | 是否上架销售 |
-| `skuCount` | `number` | 是 | SKU 数量 |
-| `bookedSkus` | `number` | 是 | 其中在进销存里建了账的。**少于 skuCount 就是投影没搬全** —— 商家端的表现是「有些规格盘得着、有些盘不着」，极难自查 |
-| `onHand` | `number` | 是 | 账面库存数量 |
-| `available` | `number` | 是 | 当前可售库存数量 |
-| `soldCount` | `number` | 是 | 累计销售数量 |
-| `stuckAt` | [`MerchantChainStuck`](#merchantchainstuck) \| `null` | 是 | 与链条画像用同一套词（）—— 两处分叉就是两套结论 |
-
 ### GoodsDetail
 
 商品详情（后端 `GoodsVO`，`GET /ops/goods/{goodsNo}`）。 <p>**只声明运营端抽屉真的会读的字段** —— 后端那份 VO 是 C 端契约， 有近三十个字段（评分、销量、拼团配置、称重克重…），照抄一遍等于在前端 维护一份"我们从不显示"的清单，而它每次后端调整都会假性变更。 <p>与  {@link  ProductGoods }  的关系：那是**列表行**（一次给一页，字段窄）， 这是**单条详情**（一次一件，字段全）。两者故意不是同一个类型： 列表塞进详情的字段会让分页响应大一个量级。
@@ -17604,35 +17542,6 @@ SKU 版本行；PUBLISHED 之后只读
 - `FULL_CUT`
 - `FLASH`
 - `BUY_GIFT`
-
-### MerchantChainRow
-
-商家链条画像的一行（M1）。 <p>六个数字沿着「建品 → 提审 → 上架 → 建账 → 首次进货 → 持续记账」排开， 而**真正能拿去做事的是 `stuckAt`** —— 数字自己不指向任何人。
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `entityNo` | `string` | 是 | 商家主体编号 |
-| `merchantName` | `string,null` | 是 | 商家展示名称 |
-| `goods` | `number` | 是 | 建了几个 SPU |
-| `pendingAudit` | `number` | 是 | 其中待审几个 |
-| `onSale` | `number` | 是 | 其中上架几个 |
-| `items` | `number` | 是 | 进销存里建了几条账 |
-| `firstInbound` | `string,null` | 是 | 第一笔入库时间。null = 一次都没进过货 |
-| `lastLedger` | `string,null` | 是 | 最近一笔流水时间。null = 从没记过账 |
-| `stuckAt` | [`MerchantChainStuck`](#merchantchainstuck) \| `null` | 是 | 卡在哪一层。null = 这条链是通的 |
-
-### MerchantChainStuck
-
-卡点。**取第一个断掉的环** —— 后面几列的 0 是它的后果，不是几个独立问题
-
-枚举取值：
-
-- `NO_GOODS`
-- `IN_AUDIT`
-- `NOT_ON_SALE`
-- `NO_ACCOUNT`
-- `NO_INBOUND`
-- `STALE_LEDGER`
 
 ### MerchantCoverage
 
