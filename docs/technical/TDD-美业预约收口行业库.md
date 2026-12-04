@@ -1,8 +1,8 @@
 # TDD-美业预约收口行业库
 
-档位：2（换存储、拆掉宿主与来源之间的命令协议，不可逆）· 依据：用户 2026-12-04「美业的预约交给美业处理，尽可能放在行业库完成所有逻辑」「先整理设计方案，所有的预约功能放到行业库，需要订单再调用订单服务」「美业针对交易库的操作，尽可能的是调用零售的api。而不是自己操作交易库」· 产出：本文件；确认后在 [ADR-068](ADR/ADR-068-门店交易库按耦合簇换表与行业插件公用部分并回.md) 加「修订三」
+档位：2（换存储、拆掉宿主与来源之间的命令协议，不可逆）· 依据：用户 2026-12-04「美业的预约交给美业处理，尽可能放在行业库完成所有逻辑」「先整理设计方案，所有的预约功能放到行业库，需要订单再调用订单服务」「美业针对交易库的操作，尽可能的是调用零售的api。而不是自己操作交易库」· 产出：本文件；[ADR-068](ADR/ADR-068-门店交易库按耦合簇换表与行业插件公用部分并回.md) 修订三
 
-状态：**草稿（待用户定 §7）**
+状态：**已确认（12-04，§7 Q1–Q6 已定）**；ADR-068 修订三已记
 前序：[TDD-交易域旧库配置清理](TDD-交易域旧库配置清理.md) §2.3（R5 → C6，本文件取代其中的步骤表）· [TDD-预约资源改走平台接口](TDD-预约资源改走平台接口.md)（`StaffEmploymentFactsPort`，照用）· [TDD-美业域迁移新库](TDD-美业域迁移新库.md) §2.13、§2.14（本文件推翻其中「宿主回执写 `sys_idempotent`、同一主连接写全限定交易表」的做法）· ADR-068 修订二（餐饮：订单域与业务域分开、跨域用补偿，本文件对美业照做）
 创建：2026-12-04 · 最后更新：2026-12-04
 
@@ -155,9 +155,9 @@
 
 | 批 | 内容 | 测试（先写，删前红） |
 |---|---|---|
-| B0 | 本文件定稿（§7 定完）；ADR-068 加修订三 | 无（文档） |
+| B0 | **已完成**：本文件定稿、ADR-068 修订三 | 无（文档） |
 | B1 | **结构与测试底座**：`gen-retail-ddl.py` 把 11 张表移到行业库并按 §2.1 改；重生 `05/06` DDL；美业测试行业库 `V1__industry_design.sql` 同步；`BeautyIndustryTables`/`BeautySchemaCheck` 改为在行业句柄核对这 10 张；`deploy/ume/beauty-booking-industry/`（§2.9）；守卫 `LegacyBookingStorageTest` 进仓库（此时红） | `BeautyIndustryDatabaseIT` 在新结构上绿；`gen-retail-ddl.py --check` |
-| B2 | **资源引擎搬进美业**：`beauty-core` 新包 `ai.neargo.shop.beauty.booking`（`entity`/`mapper`/`service`/`policy`），实体映射行业库 `rsv_*`，Mapper `IndustryTableMapper`。逻辑取自 `Rsv*` 新路径（容量读、占用写、释放、到期），去掉库名拼接、回执与许可；资源/班表/技能维护取自 `ResourceServiceImpl`/`ScheduleServiceImpl` 的 `rsv` 分支；`RsvPlatformJoin` 照用（经 `StaffEmploymentFactsPort`）。B 端 `/biz/resources`、`/biz/schedules`、`/biz/schedule-rules` 搬到 `beauty-web`，路径与权限码不变（Q5） | 从 `shop-merchant` 的 `Rsv*Test` 迁来的单测；新 IT 跑在独立行业库：并发同资源、同来源、改约、过期释放、跨店 STAFF、清洁段 |
+| B2 | **资源引擎搬进美业**：`beauty-core` 新包 `ai.neargo.shop.beauty.booking`（`entity`/`mapper`/`service`/`policy`），实体映射行业库 `rsv_*`，Mapper `IndustryTableMapper`。逻辑取自 `Rsv*` 新路径（容量读、占用写、释放、到期），去掉库名拼接、回执与许可；资源/班表/技能维护取自 `ResourceServiceImpl`/`ScheduleServiceImpl` 的 `rsv` 分支；`RsvPlatformJoin` 照用（经 `StaffEmploymentFactsPort`）。B 端 `/biz/resources`、`/biz/schedules`、`/biz/schedule-rules` 不搬（Q5 定删除，B5 随平台包删） | 从 `shop-merchant` 的 `Rsv*Test` 迁来的单测；新 IT 跑在独立行业库：并发同资源、同来源、改约、过期释放、跨店 STAFF、清洁段 |
 | B3 | **预约单收进行业库、去掉命令协议**：`BtyAppointment*` 改 `IndustryTableMapper` 映射 `bty_appointment*`；`AppointmentCoordinator`、`AppointmentPreparation`、`AppointmentPersistence`、`ReceptionCoordinator`、`WorkOrder*` 改调本地 `booking` 服务，按 §2.2 一个事务；删 `AppointmentSourceAuthority*`、`AppointmentSubmissionReceipts`、`HoldEvidence`、`BtyAppointmentCommand`、`BtyAppointmentOperation`；`AppointmentRecoveryJob` 只剩过期草稿与过期预留；`BeautyAppointmentConfiguration` 去掉 `rsv-canonical` | `AppointmentBusinessIT`、`WalkInRecoveryIT` 改到独立行业库、不设任何 `rsv-*` 仍绿；重放、同键异参、并发改约 |
 | B4 | **订单边界**：`AppointmentPostpaidAdmissionPort.Start` 改契约（§2.4）；`AppointmentPostpaidOrderStore` 去掉资源反查；`ServiceTaskExecutionServiceImpl` 按 §2.4 顺序与补偿 | `AppointmentPostpaidOrderIT`；订单拒绝后美业补偿、结果未知后补做 |
 | B5 | **平台删除**（§2.6）、平台人员（§2.7） | 守卫 `LegacyBookingStorageTest` 绿；`ArchitectureTest`；`PlatformTableAccessTest`；`MerchantSubdomainBoundaryTest` 的已有 1 红随 `BookingMappers` 删除转绿 |
@@ -169,6 +169,7 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 - 开关：`shop.booking.rsv-canonical.enabled`、`shop.booking.rsv-create.enabled`、`shop.booking.rsv-read.platform-schema`、`shop.booking.rsv-read.trade-schema`；`BookingReadTables` 及 `BookingReadTablesTest`。
 - `shop-merchant/.../merchant/booking/**` 整包（43 个类：旧实体 13 个（含主库的班表变更日志 `mch_schedule_change_log`，新路径本来就不写它）、`BookingMappers`、`ResourceCommandServiceImpl`、`ResourceBookingServiceImpl`、`ResourceAdmissionServiceImpl`、`ResourceSourceAuthorizationServiceImpl`、`ResourceOccupationSchemaVerifier`、全部 `Rsv*`、全部端口实现）；`AppointmentSlot*` 两个类与 `MchAppointmentSlot`、`AppointmentSlotMapper` **除外**，挪到 `merchant` 其他包，零售在用。
 - `shop-base` 的 `spi/resource/` 中只服务两方协议的：`ResourceBookingPort`、`ResourceSourceAuthorityPort`、`ResourceCommandFactsPort`、`ResourceBookingInternalApi`、`ResourceRecoveryInternalApi`、`ResourcePlanContract`；`ResourceCandidatesPort`、`ResourceFactsPort`、`ScheduleWindowsPort` 只剩美业用，改为美业内部服务，从 spi 删除；`MerchantFactsInternalApi` 去掉资源、班表、技能三项，留人员任职。
+- B 端：`BizResourceController`、`BizScheduleController`（Q5 定删除）及其 DTO。
 - shop-app：`InternalResourceBookingController`、`InternalResourceRecoveryController`，`InternalMerchantFactsController` 对应三项。
 - `beauty-channel`：`RemoteResourceBookingPort`、`RemoteResourceCandidatesPort`、`RemoteResourceFactsPort`、`RemoteResourceCommandFactsPort`、`RemoteScheduleWindowsPort`、`RemoteAppointmentSourceAuthorityPort`；`BeautyBookingResponses` 里对应项。
 - `shop-store-mybatis` 的 `store/mapper/BookingMappers` 与 `store/entity/Rsv*` 7 个实体（12-04 grep 无调用方）。
@@ -263,9 +264,10 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 |---|---|
 | 81 上 `n_trade_full` 已有验收数据（Oscar 的测试预约、资源、班表），切换后看不到 | Q2；配置三张表可选同实例复制（`03-copy-config.sql`） |
 | B3 改动面大（美业预约 15 个类），回归覆盖不够 | 新 IT 覆盖重放、同键异参、同资源并发、同来源并发、改约、过期释放、中断后重试；`AppointmentBusinessIT` 全量跑在独立行业库 |
-| standalone 形态：原来美业经 `Remote*Port` 调宿主，现在引擎在美业本地 | 引擎进 `beauty-core`，standalone 时随 `beauty-server` 部署；`beauty-web` 的 B 端端点按现有 embedded/standalone 规则走本地或远程 Service；`BeautyEmbeddedWiringTest` 两种形态都跑 |
+| standalone 形态：原来美业经 `Remote*Port` 调宿主，现在引擎在美业本地 | 引擎进 `beauty-core`，standalone 时随 `beauty-server` 部署；`BeautyEmbeddedWiringTest` 两种形态都跑 |
 | 订单拒绝后补偿漏做，美业显示「服务中」而订单没有 | 恢复任务扫描「待开单」超时的任务，按业务键查订单服务：有则回填，无则补偿；以订单域为准 |
 | 平台人员停用后美业还有它的未来预约 | Q3 |
+| Q5 删掉平台 B 端资源、班表端点后，系统里暂时没有维护资源、班表、技能的接口（这三个端点本来就没有前端调用） | 81 靠 Q2 复制的配置跑；美业要在 B 端维护排班时，另起需求在 `beauty-web` 做，不在本文件 |
 
 ## §5 对账三 · 实现 → 需求（实现后回填真实输出）
 
@@ -282,13 +284,13 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 
 （实现后贴 `git show --stat`，与 §2.5 逐批对。）
 
-## §7 待用户定
+## §7 用户已定（2026-12-04，经商品订单域转达）
 
-| 编号 | 问题 | 推荐 |
+| 编号 | 问题 | 定 |
 |---|---|---|
-| Q1 | 预约单三张表进行业库后叫什么 | **改名 `bty_appointment`、`_item`、`_revision`**：`ord_` 是订单域前缀，放行业库会误导；实体类本来就叫 `BtyAppointment*` |
-| Q2 | 81 `n_trade_full` 里现有的 `rsv_*`、`ord_appointment*` 数据搬不搬 | **不搬预约与占用**（与 11-28、12-03「不迁移」一致，从空表开始）；资源、班表、技能三张配置表**可选**同实例复制一次，省得重配。要不要复制请定 |
-| Q3 | 平台停用或离职一个还有未来预约的人员时，要不要拦 | **平台不拦**（平台不反向依赖行业）：新预约与改约按任职事实自然拒绝；已有的未来预约在美业预约列表标「人员已停用」，由店员改派或取消。另一选择是平台调美业提供的可选端口拦截，代价是平台依赖行业插件 |
-| Q4 | 请求防重不再写 `n_common` 的 `sys_idempotent`，改用修订行自带的唯一键（§2.3），等于对美业预约收回 11-28「防重走统一能力」那条 | **同意改**：不跨库的前提下只有这样回执与效果才同事务；行业库已有 `bty_service_submission` 同样做法 |
-| Q6 | §2.10 C1：后付开单接口改契约并补内部端点与远程实现，零售侧由谁做 | 契约由本会话写进 TDD 并改 spi；零售实现（`AppointmentPostpaidOrderStore` 与新内部端点）由商品订单域指定，若指定本会话就随 B4 一起做 |
-| Q5 | 平台 B 端 `/biz/resources`、`/biz/schedules`、`/biz/schedule-rules`（目前前端没人调） | **搬到 `beauty-web`，路径与权限码 `biz:store:admin` 不变**；不想留就直接删 |
+| Q1 | 预约单三张表进行业库后的名字 | 同意推荐：改名 `bty_appointment`、`_item`、`_revision`；不建 `ord_appointment_command` |
+| Q2 | 81 `n_trade_full` 里现有数据 | 「不搬，配置复制一次」：预约与占用从空表开始；资源、班表、技能三张配置表同实例复制一次（`03-copy-config.sql`） |
+| Q3 | 平台停用有未来预约的人员 | 「平台不拦」：新约按任职事实拒绝；已有预约在美业列表标「人员已停用」由店员改派或取消 |
+| Q4 | 请求防重 | 同意推荐：用修订行唯一键，不走 `n_common`，对美业预约收回 11-28 那条 |
+| Q5 | 平台 B 端资源、班表端点 | **「直接删除」**（与推荐不同）：不搬到 `beauty-web`，B5 随平台包删 |
+| Q6 | §2.10 C1、C2 的零售侧由谁做 | 商品订单域分派：契约修改与零售实现（内部端点、远程实现）、C2 都由本会话随 B4 做；**契约定稿前发交易域对齐会话评审，与主干 T1 `OrderPlacementPort` 的开单语义对齐**；C3 只记录 |
