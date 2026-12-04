@@ -190,7 +190,10 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
             // A forward issue confirmation cannot complete a persisted reversal intent.
             if (reversing && "CONFIRMED".equals(receipt.status())) throw conflict();
             if ("DISPOSED".equals(receipt.status()) && (!reversing || !"LOSS".equals(json.readValue(row.getReversalSnapshot(),InventoryProductionPort.Reverse.class).disposition())))throw conflict();
-            if (reversing && "REVERSED".equals(receipt.status()) && "LOSS".equals(json.readValue(row.getReversalSnapshot(),InventoryProductionPort.Reverse.class).disposition()))throw conflict();
+            // 库存服务对 LOSS 冲回回 REVERSED 并另记报损单（d9cb8d9f0），本地按处置记 DISPOSED。
+            if (reversing && "REVERSED".equals(receipt.status()) && "LOSS".equals(json.readValue(row.getReversalSnapshot(),InventoryProductionPort.Reverse.class).disposition()))
+                receipt = new Receipt(receipt.eventNo(),receipt.requestHash(),"DISPOSED",receipt.documentNo(),receipt.lines(),
+                        receipt.costMinor(),receipt.currency(),receipt.issuedLines());
             if (!reversing && "ABSENT".equals(receipt.status())) {
                 receipt = inventory.consume(command);
                 validate(command, receipt);
@@ -411,7 +414,7 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                 ||req.reasonCode()==null||req.reasonCode().isBlank()||req.reasonCode().length()>32))throw BizException.of(ErrorCode.BAD_REQUEST);
         if(req.disposition()==null&&req.reasonCode()!=null)throw BizException.of(ErrorCode.BAD_REQUEST);
         var originalCommand=transaction(()->json.readValue(find(entity,store,event,true).getRequestSnapshot(),Command.class));
-        // Resolve the original owner outside FOOD locks before committing a disposition intent.
+        // 在餐饮锁外先核对处置参数，再落冲回意图。
         if(inventory instanceof ai.neargo.shop.food.port.FoodProductionInventoryRouter router)
             router.validateDisposition(originalCommand,req.disposition(),req.reasonCode(),actor);
         else if(req.disposition()!=null)throw unsupported();

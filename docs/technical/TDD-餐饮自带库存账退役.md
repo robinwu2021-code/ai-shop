@@ -2,7 +2,7 @@
 
 档位：2（删端点、删 SPI、删表的引用）· 依据：用户 2026-12-04 经「商品訂單域」定：餐饮自带库存账整套退役，改走独立库存服务；配方与生产扣料等 ume 在库存服务补上（C 组 #16），之前回「本形态不可用」；同步改用库存服务的事件流（cf6d2a4c0）。
 
-状态：**§2 方案（12-04）**，按 §2.3 分步实施。
+状态：**实施中（12-04）**：第 0、1、3 步完成；第 4 步完成餐饮侧（13 张表）；第 2 步待 S-3 定。
 
 关联：[剩余任务清单 §1 第 9 项](餐饮-剩余任务清单-2026-12-03.md)（退役表去向，本篇即其中库存部分）· [F1 TDD](TDD-餐饮F1商品并入prd.md) Q-F1-4（配方同样等 #16）· db-split-manifest：这 15 张表处置均为「退役：餐饮自带的第二套库存账；改走库存库」
 
@@ -76,10 +76,10 @@ pocket：代码里没有调用 `stock-items`、`stock-balances`、`stock-sync`�
 | # | 内容 | 验证 |
 |---|---|---|
 | 0 ✅ | 本 TDD；守卫 `FoodLocalStockRetiredGuardTest`（15 个 Mapper 名单棘轮，只减不增），先按现状绿 | 守卫 |
-| 1 | **删 `shop.food.local-stock.enabled` 开关后面的整块**（这些端点与服务只在开关为 true 时装配，各环境默认关，现在就是 404，删除不改变任何环境的行为）：同步与对账、物料、余额、预占、退菜库存处置、报表适配，共 13 个 Mapper 与实体；`FoodStockAutoConfiguration`、`FoodLocalStockSchemaContract`、`Biz/Internal/Remote` 对应类、food-api 的契约与服务接口；`FoodMaterialSourceConfiguration` 只留宿主物料目录；`DiningOrderAuthorityServiceImpl` 去掉 `localStock` 分支（等于开关为 false）；维护任务去掉退菜处置与同步补做；shop-app 删 5 个只测本地库存的原生 IT、`FoodNonPaymentNativeHttpIT` 去掉本地库存分支 | 编译；food-core MySQL+H2、food-api/web/server/channel |
-| 2 | 生产扣料：常开（不受开关控制），出品开始时事务外调用，走 `FoodProductionInventoryRouter` → 宿主 `InventoryProductionPort`（库存服务远程实现 `ServiceProductionPort` 进 v2 后即是它）。删本地流水 `fnb_production_consumption`/`_line`，按出品事件号直接调库存服务的 consume/query/reverse；列表类端点改向库存服务查询或下线 | 等 ume 分支合入 v2 后另行确认 |
-| 3 | 宿主与 SPI：删 `spi.food.FoodLocalStockPort`/`InternalApi`/`FoodStockFingerprint`/`FoodProductionStockPort`；shop-core 的 `FOOD_LOCAL` 分支（`IndustryStockOwnerPolicy` 只剩 `LEGACY_INVENTORY`、`FoodLocalDemandPlanAdapter`、`FoodProductionStockServiceImpl`、`FoodStockBridgeJournal` 等）；shop-app 4 个原生 IT | 先锁：归属一律 `LEGACY_INVENTORY`；shop-app 相关测试 |
-| 4 | 收尾：`FoodSchemaValidator` 去掉 15 张表；更新 `mappers.tsv`、剩余任务清单 §1 第 9 项 | 全量 |
+| 1 ✅ d781bb2ae + 389e871b5 | **删 `shop.food.local-stock.enabled` 开关后面的整块**（这些端点与服务只在开关为 true 时装配，各环境默认关，现在就是 404，删除不改变任何环境的行为）：同步与对账、物料、余额、预占、退菜库存处置、报表适配，共 13 个 Mapper 与实体；`FoodStockAutoConfiguration`、`FoodLocalStockSchemaContract`、`Biz/Internal/Remote` 对应类、food-api 的契约与服务接口；`FoodMaterialSourceConfiguration` 只留宿主物料目录；`DiningOrderAuthorityServiceImpl` 去掉 `localStock` 分支（等于开关为 false）；维护任务去掉退菜处置与同步补做；shop-app 删 5 个只测本地库存的原生 IT、`FoodNonPaymentNativeHttpIT` 去掉本地库存分支 | 编译；food-core MySQL+H2、food-api/web/server/channel |
+| 2 ⏸ 待 S-3 | 生产扣料：常开（不受开关控制），出品开始时事务外调用，走 `FoodProductionInventoryRouter` → 宿主 `InventoryProductionPort`（库存服务远程实现 `ServiceProductionPort` 进 v2 后即是它）。删本地流水 `fnb_production_consumption`/`_line`，按出品事件号直接调库存服务的 consume/query/reverse；列表类端点改向库存服务查询或下线 | 等 ume 分支合入 v2 后另行确认 |
+| 3 ✅ 728f5d2b7（宿主，交易域对齐）+ fefb8b5be（餐饮） | 宿主与 SPI：删 `spi.food.FoodLocalStockPort`/`InternalApi`/`FoodStockFingerprint`/`FoodProductionStockPort`；shop-core 的 `FOOD_LOCAL` 分支（`IndustryStockOwnerPolicy` 只剩 `LEGACY_INVENTORY`、`FoodLocalDemandPlanAdapter`、`FoodProductionStockServiceImpl`、`FoodStockBridgeJournal` 等）；shop-app 4 个原生 IT | 先锁：归属一律 `LEGACY_INVENTORY`；shop-app 相关测试 |
+| 4 ◐ 本提交 | 收尾：`FoodSchemaValidator` 去掉第 1 步的 13 张表（出品扣料 2 张随第 2 步）；`05-Mapper/mappers.tsv` 删 13 行（手改：整份重生成会带进别的会话的大量变化，留给清单维护方）；剩余任务清单 §1 第 9 项。**宿主余项转交易域对齐**：网关 `reportbridge/FoodReportConfiguration` 仍读 `shop.food.local-stock.enabled`、`ReportSourceCollectionServiceImpl` 与 SPI `spi.food.FoodStockReportFactsPort`（餐饮侧实现第 1 步已删，按 S-2 改取库存服务报表事实） | food-core MySQL+H2、food-api/web/server/channel |
 
 第 4 步碰 shop-core 的交易文件，其中 `IndustryOrderServiceImpl` 现在有别的会话未提交的改动：提交前 `git diff HEAD` 只认自己的行，必要时先问那个会话。
 
@@ -100,3 +100,4 @@ pocket：代码里没有调用 `stock-items`、`stock-balances`、`stock-sync`�
 |---|---|---|---|
 | S-1 | 独立库存服务形态下物料目录查询（§2.2 ④）有没有批量查询 | **已有**（ume 12-04） | ume |
 | S-2 | 餐饮报表里的库存段退役后取哪里（§2.2 ⑥） | **已定**：库存服务提供远程报表事实（ume D 组）；餐饮不再提供 | 报表 / ume |
+| S-3 | `fnb_production_consumption`/`_line` 删不删。读代码后发现它**不是第二本账**（没有余额、不记出入库），而是调用库存服务的**本地调用日志**：冻结请求快照（库存服务按原请求摘要幂等，重试必须发同一份，配方改了也不能重算）、`SUBMITTED/UNKNOWN/BLOCKED` 状态与维护任务的补做、出品待扣/已扣列表与成本证据。ume 的 `ServiceProductionPort` 用的是现有 SPI `InventoryProductionPort`（契约未变），合入后这张表照常工作。删掉它等于丢掉网络失败后的补做和重试一致性，要换成别的持久化。 | **保留**，改归类为「调用日志（随库存服务）」，守卫名单清零时把这 2 个移出退役名单；第 2 步改为：端到端验一次（ume 已合入 v2：0e109e7aa）。带处置（RESALE/LOSS）的冲回：ume d9cb8d9f0 起服务端按 LOSS 记 SCRAP 报损、不回补（回执仍为 `REVERSED`），餐饮路由已放开处置、LOSS 要求原因码与操作人，本地把「LOSS + REVERSED」记为 `DISPOSED`。内嵌形态 `InventoryProductionPortImpl` 未实现处置（LOSS 会照常回补），餐饮只走服务形态 | 用户（经商品訂單域） |

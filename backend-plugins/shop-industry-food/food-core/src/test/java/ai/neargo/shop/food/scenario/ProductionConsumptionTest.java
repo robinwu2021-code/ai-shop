@@ -428,6 +428,27 @@ class ProductionConsumptionTest {
     }
 
     @Test
+    void lossReversalAcknowledgedAsReversedByInventoryServiceIsRecordedAsDisposed() {
+        // 库存服务（d9cb8d9f0）对 LOSS 冲回仍回 REVERSED，另记一张报损单；本地按处置记 DISPOSED。
+        var owner=mock(InventoryProductionPort.class);var fixture=new Fixture(owner);var json=new ObjectMapper();
+        var plain=json.readValue(fixture.head.getRequestSnapshot(),Command.class);
+        var proof=new InventoryProductionPort.PlanProof(new ai.neargo.shop.spi.inventory.InventoryReservationPort.Scope("T","E","ORDER"),
+                HASH,"COMP",List.of(new InventoryProductionPort.SourceLeaf("L",new BigDecimal("2"))));
+        var command=new Command(plain.entityNo(),plain.storeNo(),plain.eventNo(),plain.purpose(),plain.occurredAt(),plain.lines(),proof);
+        fixture.head.setRequestSnapshot(json.writeValueAsString(command));
+        fixture.head.setRequestHash(ProductionConsumptionServiceImpl.fingerprint(command));
+        var reverse=new InventoryProductionPort.Reverse(command,"REV","dropped","LOSS","DAMAGED","U");
+        fixture.head.setStatus("REVERSAL_PENDING");fixture.head.setReversalSnapshot(json.writeValueAsString(reverse));
+        when(owner.reverse(any())).thenReturn(new Receipt(command.eventNo(),ProductionConsumptionServiceImpl.fingerprint(command),
+                "REVERSED","DOC",command.lines(),null,null,List.of(new InventoryProductionPort.IssuedLine(
+                        "L","MATERIAL",new BigDecimal("2"),"EA","DOC","LEDGER",null,null,null,null))));
+        var result=fixture.service.consume("E","S","A","EVENT");
+        assertThat(result.status()).isEqualTo("DISPOSED");
+        assertThat(fixture.head.getStatus()).isEqualTo("DISPOSED");
+        verify(owner).reverse(reverse);verify(owner,never()).consume(any());
+    }
+
+    @Test
     void legacyReversalSerializationDoesNotIntroduceNullFieldsIntoOriginalCommandIdentity() {
         var json=new ObjectMapper();var fixture=new Fixture(mock(InventoryProductionPort.class));
         var command=json.readValue(fixture.head.getRequestSnapshot(),Command.class);

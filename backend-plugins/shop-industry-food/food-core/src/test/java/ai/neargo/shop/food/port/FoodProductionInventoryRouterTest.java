@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** 餐饮自带库存账退役后，出品扣料只走库存服务；没有库存实现就报不可用，带处置的冲回不接受。 */
+/** 餐饮自带库存账退役后，出品扣料只走库存服务；没有库存实现就报不可用。 */
 class FoodProductionInventoryRouterTest {
     private final InventoryProductionPort.Command command=new InventoryProductionPort.Command(
             "E","S","EVENT","PRODUCTION",Instant.parse("2026-10-29T00:00:00Z"),List.of());
@@ -25,15 +25,26 @@ class FoodProductionInventoryRouterTest {
         assertThat(router.query(command)).isSameAs(unknown);
         router.consume(command);verify(inventory).consume(command);
     }
-    @Test void plainReversalPassesThroughAndDispositionsAreRejected() {
+    @Test void reversalsWithAndWithoutDispositionPassThroughToInventoryService() {
+        // 库存服务 d9cb8d9f0 起按 LOSS 记报损、RESALE/不带照常回补。
         var inventory=mock(InventoryProductionPort.class);
         var router=new FoodProductionInventoryRouter(()->inventory);
         router.validateDisposition(command,null,null,"U");
-        assertThatThrownBy(()->router.validateDisposition(command,"LOSS","DAMAGED","U")).isInstanceOf(BizException.class);
-        var reverse=new InventoryProductionPort.Reverse(command,"R","original");
-        router.reverse(reverse);verify(inventory).reverse(reverse);
-        assertThatThrownBy(()->router.reverse(new InventoryProductionPort.Reverse(command,"R2","reason","RESALE","UNUSED","U")))
+        router.validateDisposition(command,"RESALE","UNUSED","U");
+        router.validateDisposition(command,"LOSS","DAMAGED","U");
+        var plain=new InventoryProductionPort.Reverse(command,"R","original");
+        var loss=new InventoryProductionPort.Reverse(command,"R2","dropped","LOSS","DAMAGED","U");
+        router.reverse(plain);router.reverse(loss);
+        verify(inventory).reverse(plain);verify(inventory).reverse(loss);
+    }
+    @Test void lossNeedsReasonCodeAndOperatorAndUnknownDispositionsAreRejected() {
+        var inventory=mock(InventoryProductionPort.class);
+        var router=new FoodProductionInventoryRouter(()->inventory);
+        assertThatThrownBy(()->router.validateDisposition(command,"LOSS",null,"U")).isInstanceOf(BizException.class);
+        assertThatThrownBy(()->router.validateDisposition(command,"LOSS","DAMAGED",null)).isInstanceOf(BizException.class);
+        assertThatThrownBy(()->router.validateDisposition(command,"BURN","X","U")).isInstanceOf(BizException.class);
+        assertThatThrownBy(()->router.reverse(new InventoryProductionPort.Reverse(command,"R3","r","LOSS",null,"U")))
                 .isInstanceOf(BizException.class);
-        verifyNoMoreInteractions(inventory);
+        verifyNoInteractions(inventory);
     }
 }
