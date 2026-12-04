@@ -42,6 +42,17 @@ public final class FreshAccountReadDataSource extends AbstractDataSource impleme
         return selected().getConnection(user, password);
     }
 
+    /** JDBC {@link java.sql.Wrapper} contract: this wrapper first, then the primary pool it routes ordinary work to. */
+    @Override
+    public <T> T unwrap(Class<T> type) throws SQLException {
+        return type.isInstance(this) ? type.cast(this) : primary.unwrap(type);
+    }
+
+    @Override
+    public boolean isWrapperFor(Class<?> type) throws SQLException {
+        return type.isInstance(this) || primary.isWrapperFor(type);
+    }
+
     public <T> T read(TransactionTemplate transaction, Supplier<T> action) {
         Scope active = scope.get();
         if (active != null) {

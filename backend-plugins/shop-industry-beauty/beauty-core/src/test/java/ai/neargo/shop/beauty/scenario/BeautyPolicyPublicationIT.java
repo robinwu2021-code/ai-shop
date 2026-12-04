@@ -185,7 +185,9 @@ class BeautyPolicyPublicationIT {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void beforeCommit(boolean readOnly) {
-                        JdbcTemplate transactionSql = new JdbcTemplate(context.getBean(DataSource.class));
+                        // 门店策略在行业库：在行业句柄的同一事务里看得到本次写入
+                        JdbcTemplate transactionSql = new JdbcTemplate(context.getBean(
+                                ai.neargo.shop.common.config.ModuleDataSources.INDUSTRY_DATA_SOURCE, DataSource.class));
                         assertThat(transactionSql.queryForObject("SELECT COUNT(*) FROM ind_config_revision",
                                 Integer.class)).isOne();
                         throw new IllegalStateException("before-outer-commit");
