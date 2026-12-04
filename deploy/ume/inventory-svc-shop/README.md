@@ -93,14 +93,14 @@
 | # | 能力 | 服务现状 | 结论 |
 |---|---|---|---|
 | 1 | 商品投影 | 建 / 改物料（条码、规格进 attributes）、改成记库存建账（§2.27）、在售 / 退役 / 启停 / 空则归档（§2.28 `POST /items/by-ref/{ref}/state`） | **已补** · 2026-12-03（81 需换包） |
-| 2 | 原单回补 / 退货收货（StockDisposition） | 只有 `POST /reservations/restores`；缺处置确认与退货收货端点，回补会报 STOCK_ORIGINAL_POSTING_UNCONFIRMED | 部分 · M · 排期 |
-| 3 | 需求计划 / 生产扣料 / 物料目录 | 无 | 缺 · L · 排期 |
-| 4 | 美业执行留存 | 无 | 缺 · L · 排期 |
+| 2 | 原单回补 / 退货收货（StockDisposition） | 服务补处置观测 / 确认 / 补偿释放与退货收货 6 个端点；远程 + `stock-authority=INVENTORY` 时线上下单整条走服务预留（TDD §2.30） | **已补** · 2026-12-04 |
+| 3 | 需求计划 / 生产扣料 / 物料目录 | 服务 15 个端点（`/materials`、`/demand-plans`、`/production`，§2.32）+ 配方维护 / 发布 / 按时点取（`/recipes`，§2.34，服务库 V28） | **已补** · 2026-12-04 |
+| 4 | 美业执行留存 | `/execution-retentions/{observe,retain,issued}`（§2.33）；端到端到 RETAINED 要等远程 + INVENTORY 上线后联调 | **已补** · 2026-12-04 |
 | 5 | POS 线下销售（`/biz/store/{storeNo}/offline-sale` 卖出 / 列表 / 撤销） | 服务 `/console/docs/offline-sales` 三个端点，商城远程分支已接（TDD §2.26） | **已补** · 2026-12-03 |
-| 6 | 库存同步 / 线上额度 | 有设在仓、余额、事件流；回写读本地流水要改成消费事件，缺按店 stockAt | 部分 · M · 排期 |
-| 7 | 运营健康 / 对账 / 回填 | 只有运维对账与导入 | 缺 · L · 排期 |
-| 8 | 订单库存轨迹 | 只有 `GET /reservations/{ref}` | 部分 · S · 排期 |
-| 9 | 开放凭证校验 | 只有签发 / 列表 / 吊销，无校验端点 | 缺 · S · 排期 |
+| 6 | 库存同步 / 线上额度 | 事件流 + `stock-at` + 商城拉取写回（§2.29）；开关 `shop.inventory.remote-stock-sync.enabled` 默认关，先切 INVENTORY 再开 | **已补** · 2026-12-03 |
+| 7 | 运营健康 / 对账 / 回填 | 报表事实、概况、系统级健康（§2.33）；修投影 / 对差 / 链路健康是内嵌本地自检，远程明确回 403 | **已补** · 2026-12-04 |
+| 8 | 订单库存轨迹 | `/reservations/{ref}/trace` 与系统级轨迹（§2.31） | **已补** · 2026-12-04 |
+| 9 | 开放凭证校验 | `/system/open-credentials/verify` 与吊销；开放接口仍由商城对外（§2.31） | **已补** · 2026-12-04 |
 
 **第 5 项**（2026-12-03 pocket 回归 1121 发现远程形态下 `POST /biz/store/{storeNo}/offline-sale` 回 404、App 静默忽略 → 线下卖出不扣库存，rid `719cb27385ec44de`）：
 已按 TDD §2.26 补上，走 console 路径（按门店号解析库位、按 SKU 认物料），**SHOP 档案不用加用途、.81 不用重装档案**；部署只需重建 shop-app 与库存服务。
