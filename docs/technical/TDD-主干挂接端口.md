@@ -155,6 +155,7 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
 
 ## §4 风险
 
+- **上线前置**：`VisitServiceImpl`、`OrderPlacementServiceImpl` 只在 `shop.store.mappers.trade.enabled=true` 时装配；仓库默认不开，81（Nacos）的实际值待用户确认。打开前交易句柄指向的库须有设计结构的 `ord_visit*`、`ord_sub_order`、`ord_item`、`ord_price_quote(_line)`、`ord_fulfillment_unit`、`ord_execution`；打开会装配全部设计交易组 Mapper。服务器配置由用户改。
 - 端口落地后餐饮仍走旧表，直到 F2 第 5 步切换；两边并存期间不得双写。
 - `ord_visit_line` 没有「有效归属」唯一键，并台/转菜并发可能重复挂入（§7 V5）。
 
