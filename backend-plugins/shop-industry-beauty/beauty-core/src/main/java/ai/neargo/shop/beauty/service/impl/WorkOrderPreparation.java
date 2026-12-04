@@ -32,7 +32,7 @@ import java.util.TreeSet;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Reconstructs original scope from immutable local definitions and the successful owner-bound arrangement. */
+/** 按本地定义与当前生效那一版（及其占用）重建开单范围。 */
 public final class WorkOrderPreparation {
     private final ObjectProvider<ServiceCatalogFactsPort> products;
     private final AppointmentPersistence db;
@@ -48,10 +48,10 @@ public final class WorkOrderPreparation {
         this.products = products;
     }
     public PreparedWorkOrderScope fromAppointment(BtyAppointment root) {
-        var evidence = appointments.currentArrangementEvidence(root);
+        var evidence = appointments.currentHold(root);
         return db.read(() -> load(root, evidence));
     }
-    private PreparedWorkOrderScope load(BtyAppointment root, HoldEvidence evidence) {
+    private PreparedWorkOrderScope load(BtyAppointment root, CurrentHold evidence) {
         var arrangement = db.arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
                 .eq(BtyAppointmentArrangement::getTenantNo, root.getTenantNo())
                 .eq(BtyAppointmentArrangement::getEntityNo, root.getEntityNo())

@@ -118,17 +118,8 @@ public final class ServiceOperationRecoveryServiceImpl implements ServiceOperati
             return recoverOperation(entity, store, actor, linkedOuter.getOperationNo());
         }
         var operation = db.operation(operationNo);
-        AppointmentPersistence.require(entity.equals(operation.getEntityNo()) && store.equals(operation.getStoreNo()));
+        AppointmentPersistence.require(entity.equals(operation.entityNo()) && store.equals(operation.storeNo()));
         var result = coordinator.advance(operationNo);
-        return new OperationVO(
-                result.getOperationNo(),
-                result.getAppointmentNo(),
-                result.getState(),
-                result.getAction(),
-                "PENDING".equals(result.getState())
-                        ? "AUTHENTICATED_OPERATION_RECOVERY"
-                        : "RELEASE_REQUIRED".equals(result.getState())
-                                ? "AUTHENTICATED_CANCEL"
-                                : null);
+        return new OperationVO(result.operationNo(), result.appointmentNo(), result.state(), result.action(), null);
     }
 }

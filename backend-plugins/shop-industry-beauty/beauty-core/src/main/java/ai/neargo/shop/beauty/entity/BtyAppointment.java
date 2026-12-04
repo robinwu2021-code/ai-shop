@@ -9,13 +9,13 @@ import lombok.Setter;
 /** 预约单；保存本域事实，公共人员/资源/资金仅保存引用。 */
 @Getter
 @Setter
-@TableName("ord_appointment")
+@TableName("bty_appointment")
 public class BtyAppointment extends BaseEntity {
     /** 预约单状态（定稿注释的取值）：新写的 SQL 与代码引用本常量。 */
     public static final String HELD = "HELD";
     public static final String CONFIRMED = "CONFIRMED";
     public static final String ARRIVED = "ARRIVED";
-    /** 存在门店交易库 {@code ord_appointment}（TDD-美业域迁移新库 §2.6 第 1 项）；预约类型固定 SERVICE（餐饮订位是 TABLE）。共用表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
+    /** 存在行业库 {@code bty_appointment}（TDD-美业预约收口行业库 §2.1，原交易库 ord_appointment）；预约类型固定 SERVICE（餐饮订位是 TABLE）。共用表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
     public BtyAppointment() {
         setTenantNo("MAIN");
     }
@@ -55,6 +55,6 @@ public class BtyAppointment extends BaseEntity {
     private String cancelReason;
     /** 取消或爽约的凭证引用（登记爽约时的证明材料）；没有为空。 */
     private String cancelEvidenceRef;
-    /** 当前生效的预约修订号（ord_appointment_revision.arrangement_revision）；还没有生效版为 0（§2.6 第 4–6 项 4-4b-2，取代当前行）。 */
+    /** 当前生效的预约修订号（bty_appointment_revision.arrangement_revision）；还没有生效版为 0（§2.6 第 4–6 项 4-4b-2，取代当前行）。 */
     private Long currentRevision;
 }

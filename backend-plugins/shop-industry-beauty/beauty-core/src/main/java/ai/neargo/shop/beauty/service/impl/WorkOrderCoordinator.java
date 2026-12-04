@@ -399,45 +399,14 @@ public final class WorkOrderCoordinator {
                                     op.getOperationNo())
                             : appointments.advance(op.getAppointmentOperationNo());
             if (changed != null) {
-                if ("REJECTED".equals(changed.getState())) {
+                if (!changed.succeeded()) {
                     reject(op); throw BizException.of(ErrorCode.CONFLICT);
                 }
-                if (!"SUCCEEDED".equals(changed.getState())) { return pending(op); }
-                var receipt = db.json.readValue(changed.getReceipt(), ResourceBookingPort.Receipt.class);
-                var accept = db.json.readValue(changed.getAcceptPayload(), ResourceBookingPort.Accept.class);
-                var binding = receipt.binding();
-                AppointmentPersistence.require(
-                        "RECEPTION_CHANGE".equals(changed.getAction())
-                                && number.equals(changed.getAppointmentNo())
-                                && entity.equals(changed.getEntityNo())
-                                && store.equals(changed.getStoreNo())
-                                && IdempotencyScope.requestHash(
-                                                IdempotencyScope.requestHash(
-                                                        "BEAUTY_OPEN_REPLACE_V1",
-                                                        op.getDerivedKeyHash()))
-                                        .equals(changed.getKeyHash())
-                                && IdempotencyScope.requestHash(
-                                                "RECEPTION_CHANGE_V1",
-                                                number,
-                                                Long.toString(original.expectedRevision()),
-                                                db.json.writeValueAsString(original.assignments()),
-                                                db.json.writeValueAsString(original.startAt()))
-                                        .equals(changed.getRequestHash())
-                                && "SUCCEEDED".equals(receipt.status())
-                                && "REPLACE".equals(binding.action())
-                                && "MAIN".equals(binding.tenantNo())
-                                && entity.equals(binding.entityNo())
-                                && store.equals(binding.storeNo())
-                                && number.equals(binding.sourceNo())
-                                && "BEAUTY_APPOINTMENT".equals(binding.sourceType())
-                                && binding.sourceRevision() == original.expectedRevision()
-                                && accept.sourceRevision() == binding.sourceRevision()
-                                && accept.frozenPayload().equals(receipt.frozenPayload())
-                                && accept.expectedOwnerVersion() == receipt.expectedOwnerVersion()
-                                && Objects.equals(accept.target(), receipt.target())
-                                && ResourcePlanContract.hash(accept.frozenPayload())
-                                        .equals(binding.planHash()));
-                var opening = original.withOpeningRevision(binding.sourceRevision() + 1);
+                // 同键同请求摘要已由 reassign 按修订行唯一键核对；这里只认它是这张预约的到店后改
+                AppointmentPersistence.require("RECEPTION_CHANGE".equals(changed.action())
+                        && number.equals(changed.appointmentNo()) && entity.equals(changed.entityNo())
+                        && store.equals(changed.storeNo()));
+                var opening = original.withOpeningRevision(original.expectedRevision() + 1);
                 final var active = op;
                 var completed =
                         steps.update(active,
@@ -447,7 +416,7 @@ public final class WorkOrderCoordinator {
                                         return result(locked);
                                     }
                                     AppointmentPersistence.require(
-                                            changed.getOperationNo()
+                                            changed.operationNo()
                                                     .equals(locked.getAppointmentOperationNo()));
                                     var persisted = payload(locked);
                                     if (BtyReceptionOperation.RESOURCE_PENDING.equals(locked.getPhase())) {
@@ -574,7 +543,6 @@ public final class WorkOrderCoordinator {
             if (ownershipWrites != null) ownershipWrites.lockAndCheck("MAIN", prepared.scope().entityNo(), prepared.scope().storeNo());
             if (observed != null) {
                 var root = db.lock(observed);
-                if (root != null) db.gateForUpdate(root);
                 if (root != null && workOrderNo.equals(root.getWorkOrderNo())) {
                     // 第二步已经提交过：走入单此时已越过开始时间就撤销标记，否则直接去补第三步
                     if (walkIn && !stillFuture(op)) {
@@ -626,9 +594,8 @@ public final class WorkOrderCoordinator {
     private void verifyAppointmentLocked(BtyAppointment observed, PreparedWorkOrderScope prepared, long revision,
             boolean walkIn) {
         var root = db.lock(observed);
-        var current = db.gateForUpdate(root);
         var evidence = prepared.frozen().holdEvidence();
-        AppointmentPersistence.require(root != null && current != null && current.getOperationNo() == null
+        AppointmentPersistence.require(root != null
                 && root.getVersion() == revision && "ARRIVED".equals(root.getStatus())
                 && root.getCheckedInAt() != null && (walkIn || now().isBefore(root.getEndAt()))
                 && Objects.equals(root.getHoldNo(), observed.getHoldNo())
@@ -636,7 +603,7 @@ public final class WorkOrderCoordinator {
                 && Objects.equals(root.getEndAt(), observed.getEndAt())
                 && Objects.equals(root.getCustomerRef(), observed.getCustomerRef())
                 && Objects.equals(root.getGuestRef(), observed.getGuestRef())
-                && current.getArrangementRevision() == evidence.arrangementRevision());
+                && Objects.equals(root.getCurrentRevision(), evidence.arrangementRevision()));
         AppointmentPersistence.require(db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(),
                 root.getAppointmentNo()) == 0);
         var row = db.arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()

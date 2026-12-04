@@ -11,7 +11,7 @@ public record PreparedWorkOrderScope(VerifiedIdentity identity, FrozenAppointmen
     public PreparedWorkOrderScope { assignments = List.copyOf(assignments); }
     public PreparedWorkOrderScope(VerifiedIdentity identity, FrozenAppointmentScope frozen,
             List<AppointmentAssignmentVO> assignments) {
-        this(identity, frozen, assignments, new ResourceBookingPort.Scope(frozen.holdEvidence().binding().tenantNo(),
-                frozen.holdEvidence().binding().entityNo(), frozen.holdEvidence().binding().storeNo()));
+        this(identity, frozen, assignments, new ResourceBookingPort.Scope(frozen.holdEvidence().scope().tenantNo(),
+                frozen.holdEvidence().scope().entityNo(), frozen.holdEvidence().scope().storeNo()));
     }
 }

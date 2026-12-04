@@ -71,10 +71,9 @@ public final class ServiceOperationQueryServiceImpl implements ServiceOperationQ
         var reception = db.read(() -> receptions.selectScoped(entity, store, number));
         if (reception != null) { return receptionView(reception); }
         var op = db.operation(number);
-        AppointmentPersistence.require(entity.equals(op.getEntityNo()) && store.equals(op.getStoreNo()));
-        return new OperationVO(number, op.getAppointmentNo(), op.getState(), op.getAction(),
-                "PENDING".equals(op.getState()) ? "AUTHENTICATED_SAME_KEY_REPLAY"
-                        : "RELEASE_REQUIRED".equals(op.getState()) ? "AUTHENTICATED_CANCEL" : null);
+        AppointmentPersistence.require(entity.equals(op.entityNo()) && store.equals(op.storeNo()));
+        // 变更与占用同一事务落定：只有成功或被拒，没有待恢复
+        return new OperationVO(number, op.appointmentNo(), op.state(), op.action(), null);
     }
 
     static OperationVO sourceView(BtyServiceSubmission row) {

@@ -1,6 +1,7 @@
 package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
@@ -17,10 +18,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.spi.resource.ResourceBookingPort.Scope;
-import ai.neargo.shop.spi.resource.ResourceCandidatesPort;
-import ai.neargo.shop.spi.resource.ResourceFactsPort;
 import ai.neargo.shop.spi.resource.ResourcePlanContract;
-import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -44,19 +42,17 @@ public final class AppointmentMatching {
     private static final int PREPARATION_BUCKET_BUDGET = 100_000;
     private final ServiceCatalogQueryService catalog;
     private final ObjectProvider<ServiceCatalogFactsPort> stores;
-    private final ObjectProvider<ResourceCandidatesPort> candidates;
+    /** 候选资源、班表窗口与占用容量都读美业自己的资源预约引擎（行业库，TDD-美业预约收口行业库 B3）。 */
+    private final BeautyBooking booking;
     private final ObjectProvider<PersonnelFactsPort> personnel;
-    private final ObjectProvider<ScheduleWindowsPort> schedules;
     private final ServiceDefinitions definitions;
 
     public AppointmentMatching(ServiceCatalogQueryService catalog, ObjectProvider<ServiceCatalogFactsPort> stores,
-            ObjectProvider<ResourceCandidatesPort> candidates, ObjectProvider<PersonnelFactsPort> personnel,
-            ObjectProvider<ScheduleWindowsPort> schedules, ServiceDefinitions definitions) {
+            BeautyBooking booking, ObjectProvider<PersonnelFactsPort> personnel, ServiceDefinitions definitions) {
         this.catalog = catalog;
         this.stores = stores;
-        this.candidates = candidates;
+        this.booking = booking;
         this.personnel = personnel;
-        this.schedules = schedules;
         this.definitions = definitions;
     }
     public Scope scope(String storeNo) {
@@ -75,13 +71,13 @@ public final class AppointmentMatching {
     }
     public Matched match(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested,
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
-            ResourceCandidatesPort.Replacement replacement) {
+            BeautyBooking.Target replacement) {
         try { return matchComplete(scope, publicOnly, requested, specified, requestedPerson, startAt, replacement); }
         catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
     }
     private Matched matchComplete(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested,
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
-            ResourceCandidatesPort.Replacement replacement) {
+            BeautyBooking.Target replacement) {
         if (requested == null || requested.isEmpty() || requested.size() > 10 || startAt == null
                 || !startAt.toInstant().isAfter(Instant.now()) || startAt.getNano() != 0
                 || Math.floorMod(startAt.toEpochSecond(), 300) != 0) { bad(); }
@@ -155,12 +151,12 @@ public final class AppointmentMatching {
     }
     /** Frozen service rules and price references share the same Slot search as ordinary appointment matching. */
     public Matched matchFrozen(Scope scope, FrozenAppointmentScope frozen, List<AppointmentAssignmentReq> specified,
-            OffsetDateTime startAt, ResourceCandidatesPort.Replacement replacement) {
+            OffsetDateTime startAt, BeautyBooking.Target replacement) {
         return matchFrozen(scope, frozen, specified, startAt, replacement, false);
     }
     /** Only the coordinator may retain server-loaded unit multiplicity; explicit requests stay duplicate-free. */
     Matched matchFrozen(Scope scope, FrozenAppointmentScope frozen, List<AppointmentAssignmentReq> specified,
-            OffsetDateTime startAt, ResourceCandidatesPort.Replacement replacement, boolean retainedAssignments) {
+            OffsetDateTime startAt, BeautyBooking.Target replacement, boolean retainedAssignments) {
         if (startAt == null || !startAt.toInstant().isAfter(Instant.now()) || startAt.getNano() != 0
                 || Math.floorMod(startAt.toEpochSecond(), 300) != 0 || specified == null || specified.isEmpty()
                 || specified.size() > 30
@@ -185,14 +181,17 @@ public final class AppointmentMatching {
     }
     private Matched allocatePlan(Scope scope, boolean publicOnly, List<MatchItem> inputs,
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
-            ResourceCandidatesPort.Replacement replacement, String policyVersion,
+            BeautyBooking.Target replacement, String policyVersion,
             PublishStorePolicyVersionReq.CancellationRule cancelRule, boolean frozen, boolean strictFuture) {
-        var pool = candidates.getObject().candidates(new ResourceCandidatesPort.Query(scope, publicOnly,
-                startAt.toInstant(), 50)).stream()
-                .sorted(Comparator.comparing(ResourceFactsPort.ResourceFact::resourceNo)).toList();
+        var local = new BeautyBooking.Scope(scope.tenantNo(), scope.entityNo(), scope.storeNo());
+        // STAFF 在本店有多条有效任职时引擎各给一行：同一资源只留一行
+        Set<String> seen = new HashSet<>();
+        var pool = booking.candidates(local, publicOnly, startAt.toInstant(), 50).stream()
+                .sorted(Comparator.comparing(BeautyBooking.Fact::resourceNo))
+                .filter(fact -> seen.add(fact.resourceNo())).toList();
         if (pool.isEmpty()) { throw BizException.of(ErrorCode.CONFLICT); }
-        Set<String> ids = pool.stream().map(ResourceFactsPort.ResourceFact::resourceNo).collect(Collectors.toSet());
-        Set<String> people = pool.stream().map(ResourceFactsPort.ResourceFact::personnelNo)
+        Set<String> ids = pool.stream().map(BeautyBooking.Fact::resourceNo).collect(Collectors.toSet());
+        Set<String> people = pool.stream().map(BeautyBooking.Fact::personnelNo)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         var staff = people.isEmpty() ? List.<PersonnelFactsPort.PersonnelFact>of()
                 : personnel.getObject().getBatch(new PersonnelFactsPort.Query(scope.tenantNo(), scope.entityNo(),
@@ -200,10 +199,8 @@ public final class AppointmentMatching {
         // Small bounded horizon includes before buffers. Full raw spans still must fit a proven schedule window.
         Instant from = startAt.toInstant().minus(1, ChronoUnit.DAYS);
         Instant to = startAt.toInstant().plus(10, ChronoUnit.DAYS);
-        var windows = schedules.getObject().getBatch(new ScheduleWindowsPort.Query(scope.tenantNo(), scope.entityNo(),
-                scope.storeNo(), ids, from, to));
-        var capacity = candidates.getObject().capacity(new ResourceCandidatesPort.CapacityQuery(
-                scope, ids, from, to, startAt.toInstant(), replacement));
+        var windows = booking.windows(local, ids, from, to);
+        var capacity = booking.capacity(local, ids, from, to, replacement);
         List<AppointmentPlanItemVO> items = new ArrayList<>();
         List<AppointmentAssignmentVO> assignments = new ArrayList<>();
         List<ResourcePlanContract.Demand> demands = new ArrayList<>();
@@ -250,8 +247,8 @@ public final class AppointmentMatching {
                         String person = explicit == null ? requestedPerson : explicit.personnelNo();
                         List<Choice> choices = new ArrayList<>();
                         for (var resource : pool) {
-                            boolean isStaff = resource.resourceType() == ResourceFactsPort.Type.STAFF;
-                            if (!resource.resourceType().name().equals(rule.resourceType())
+                            boolean isStaff = resource.type() == BeautyBooking.Type.STAFF;
+                            if (!resource.type().name().equals(rule.resourceType())
                                     || resource.openOccupied() || isStaff && resource.personnelNo() == null
                                     || explicit != null && explicit.resourceNo() != null
                                         && !explicit.resourceNo().equals(resource.resourceNo())
@@ -339,10 +336,10 @@ public final class AppointmentMatching {
         return selected;
     }
 
-    private Map<String, Integer> occupied(List<ResourceFactsPort.ResourceFact> pool,
-            List<ResourceCandidatesPort.Capacity> capacities, BucketBudget budget) {
+    private Map<String, Integer> occupied(List<BeautyBooking.Fact> pool,
+            List<BeautyBooking.Capacity> capacities, BucketBudget budget) {
         Map<String, String> identities = pool.stream().collect(Collectors.toMap(
-                ResourceFactsPort.ResourceFact::resourceNo, AppointmentMatching::canonical));
+                BeautyBooking.Fact::resourceNo, AppointmentMatching::canonical));
         Map<String, Integer> occupied = new HashMap<>();
         for (var capacity : capacities) {
             var identity = identities.get(capacity.resourceNo());
@@ -356,8 +353,8 @@ public final class AppointmentMatching {
         return occupied;
     }
 
-    private static String canonical(ResourceFactsPort.ResourceFact resource) {
-        return resource.resourceType() == ResourceFactsPort.Type.STAFF
+    private static String canonical(BeautyBooking.Fact resource) {
+        return resource.type() == BeautyBooking.Type.STAFF
                 ? "STAFF:" + resource.personnelNo() : "RESOURCE:" + resource.resourceNo();
     }
 
@@ -373,7 +370,7 @@ public final class AppointmentMatching {
             long priceMinor, PublishServiceDefinitionVersionReq.Duration duration, Long goodsRevision,
             Long skuRevision, List<WorkOrderRequirementVO> rules) { }
     private record Bucket(String key, int remaining) { }
-    private record Choice(ResourceFactsPort.ResourceFact resource, List<Bucket> buckets) { }
+    private record Choice(BeautyBooking.Fact resource, List<Bucket> buckets) { }
     private record Slot(String line, String requirement, String goods, String sku, int unit, Instant from, Instant to,
             List<Choice> choices) { }
     private static long floor(Instant value) { return Math.floorDiv(value.getEpochSecond(), 300) * 300; }

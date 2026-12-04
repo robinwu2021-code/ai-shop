@@ -27,7 +27,6 @@ import ai.neargo.shop.beauty.dto.RecordNoShowReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
-import ai.neargo.shop.beauty.entity.BtyAppointmentOperation;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ReceptionAccess;
 import ai.neargo.shop.beauty.service.AppointmentService;
@@ -91,8 +90,8 @@ public final class AppointmentServiceImpl implements AppointmentService {
         if (req.guestNo() != null) { receptionAccess.customer(entity, store, actor); }
         financial(req.sourceRefs(), req.consentRef());
         String request = db.json.writeValueAsString(req);
-        var prior = preparations.findCreate(entity, store, key, IdempotencyScope.requestHash("CREATE", request));
-        if (prior != null) { return outcome(coordinator.advance(prior.getOperationNo())); }
+        var prior = preparations.find(entity, store, "CREATE", key, IdempotencyScope.requestHash("CREATE", request));
+        if (prior != null) { return outcome(coordinator.advance(prior.operationNo())); }
         // Only a new request may bind the preview to the currently observed guest/customer identity.
         preparations.customer(p, req.customerRef(), req.guestNo());
         return create(req.previewNo(), req.sourceRefs(), req.consentRef(), key, request);
@@ -108,9 +107,9 @@ public final class AppointmentServiceImpl implements AppointmentService {
         // 只收新约的预览（基于预约单版本 0；改约预览基于的版本至少是 1）。不看预约单号：确认后草稿升为生效版、
         // 已写上预约单号，同键重放仍要走到下面的防重（TDD §2.6 第 4–6 项，步 4-3）
         AppointmentPersistence.require(p.getBasedOnRevision() != null && p.getBasedOnRevision() == 0);
-        var op = preparations.prepare(p, null, 0, "CREATE", key, IdempotencyScope.requestHash("CREATE", request), null,
+        var op = preparations.prepare(p, null, 0, "CREATE", key, IdempotencyScope.requestHash("CREATE", request),
                 db.json.writeValueAsString(Map.of("previewNo", preview)));
-        return outcome(coordinator.advance(op.getOperationNo()));
+        return outcome(op);
     }
     @Override
     public AppointmentChangePreviewVO previewAppointmentChange(String entity, String store, String actor,
@@ -128,7 +127,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private AppointmentChangePreviewVO changePreview(BtyAppointment root, Long expected, List<AppointmentItemReq> items,
             OffsetDateTime start, List<AppointmentAssignmentReq> assignments, String person, boolean publicOnly) {
         revision(root, expected);
-        AppointmentPersistence.require(db.current(root) != null && "CONFIRMED".equals(root.getStatus()));
+        AppointmentPersistence.require(db.currentRevision(root) != null && "CONFIRMED".equals(root.getStatus()));
         var match = matching.match(matching.scope(root.getStoreNo()), publicOnly, items, assignments, person, start,
                 coordinator.replacement(root));
         var preview = preparations.save(match, root.getCustomerRef(), root, expected);
@@ -146,17 +145,15 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private AppointmentVO change(BtyAppointment root, ChangeAppointmentReq req, String key) {
         financial(List.of(), req.consentRef());
         String hash = IdempotencyScope.requestHash("CHANGE", root.getAppointmentNo(), db.json.writeValueAsString(req));
-        var prior = db.canonicalCreation(root) == null
-                ? preparations.find(root.getEntityNo(), root.getStoreNo(), key, hash)
-                : preparations.findRevision(root.getEntityNo(), root.getStoreNo(), "CHANGE", key, hash);
-        if (prior != null) { return outcome(coordinator.advance(prior.getOperationNo())); }
+        var prior = preparations.find(root.getEntityNo(), root.getStoreNo(), "CHANGE", key, hash);
+        if (prior != null) { return outcome(coordinator.advance(prior.operationNo())); }
         revision(root, req.expectedRevision()); AppointmentPersistence.require("CONFIRMED".equals(root.getStatus()));
         var preview = db.preview(req.previewNo()); preparations.own(preview);
         AppointmentPersistence.require(root.getAppointmentNo().equals(preview.getAppointmentNo())
                 && req.expectedRevision().equals(preview.getBasedOnRevision()));
         var op = preparations.prepare(preview, root, req.expectedRevision(), "CHANGE", key, hash,
-                coordinator.hold(root), db.json.writeValueAsString(req));
-        return outcome(coordinator.advance(op.getOperationNo()));
+                db.json.writeValueAsString(req));
+        return outcome(op);
     }
     @Override
     public CancellationVO cancelAppointment(String entity, String store, String actor, String number,
@@ -182,39 +179,22 @@ public final class AppointmentServiceImpl implements AppointmentService {
         String action = noShow ? "NO_SHOW" : "CANCEL";
         String hash = IdempotencyScope.requestHash(action, root.getAppointmentNo(),
                 fullRequest == null ? db.json.writeValueAsString(req) : fullRequest);
-        var creation = noShow ? null : db.canonicalCreation(root);
-        var prior = creation == null ? preparations.find(root.getEntityNo(), root.getStoreNo(), key, hash)
-                : preparations.findRevision(root.getEntityNo(), root.getStoreNo(), action, key, hash);
-        if (prior != null) { return cancellation(outcome(coordinator.advance(prior.getOperationNo()))); }
+        var prior = preparations.find(root.getEntityNo(), root.getStoreNo(), action, key, hash);
+        if (prior != null) { return cancellation(outcome(coordinator.advance(prior.operationNo()))); }
         revision(root, req.expectedRevision());
         AppointmentPersistence.require(root.getHoldNo() != null);
-        var last = creation != null ? null : db.read(() -> db.operations.selectOne(
-                Wrappers.<BtyAppointmentOperation>lambdaQuery()
-                        .eq(BtyAppointmentOperation::getTenantNo, root.getTenantNo())
-                        .eq(BtyAppointmentOperation::getEntityNo, root.getEntityNo())
-                        .eq(BtyAppointmentOperation::getStoreNo, root.getStoreNo())
-                        .eq(BtyAppointmentOperation::getAppointmentNo, root.getAppointmentNo())
-                        .orderByDesc(BtyAppointmentOperation::getId).last("LIMIT 1")));
-        AppointmentPersistence.require(creation != null || last != null);
-        var pointer = db.current(root);
-        AppointmentPersistence.require(pointer != null);
-        var arrangement = db.read(() -> db.arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
-                .eq(BtyAppointmentArrangement::getTenantNo, "MAIN")
-                .eq(BtyAppointmentArrangement::getEntityNo, root.getEntityNo())
-                .eq(BtyAppointmentArrangement::getAppointmentNo, root.getAppointmentNo())
-                .eq(BtyAppointmentArrangement::getArrangementRevision, pointer.getArrangementRevision())));
-        var preview = arrangement != null ? arrangement : creation != null ? creation : db.preview(last.getPreviewNo());
+        var preview = db.currentArrangement(root);
+        AppointmentPersistence.require(preview != null);
         // The current arrangement owns the cancellation policy, even after a rejected change preview.
-        var current = snapshot(root);
-        if (current == null) { current = db.json.readValue(preview.getSnapshot(), AppointmentMatching.Snapshot.class); }
+        var current = db.json.readValue(preview.getSnapshot(), AppointmentMatching.Snapshot.class);
         if (SecurityUtils.requireUser().isConsumer()) {
             AppointmentPersistence.require(current.cancelRule().allowCustomerCancel()
                     && AppointmentPersistence.now().isBefore(root.getStartAt()
                         .minusMinutes(current.cancelRule().freeCancelBeforeMinutes())));
         }
-        var op = preparations.prepare(preview, root, req.expectedRevision(), action, key, hash, coordinator.hold(root),
+        var op = preparations.prepare(preview, root, req.expectedRevision(), action, key, hash,
                 fullRequest == null ? db.json.writeValueAsString(req) : fullRequest);
-        return cancellation(outcome(coordinator.advance(op.getOperationNo())));
+        return cancellation(outcome(op));
     }
     @Override
     public AppointmentDetailVO getAppointment(String entity, String store, String actor, String number) {
@@ -234,13 +214,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
                         ? List.of("CHANGE", "CANCEL") : List.of(), workOrderNo);
     }
     private AppointmentMatching.Snapshot snapshot(BtyAppointment root) {
-        var current = db.current(root);
-        if (current == null) { return null; }
-        var arrangement = db.read(() -> db.arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
-                .eq(BtyAppointmentArrangement::getTenantNo, "MAIN")
-                .eq(BtyAppointmentArrangement::getEntityNo, root.getEntityNo())
-                .eq(BtyAppointmentArrangement::getAppointmentNo, root.getAppointmentNo())
-                .eq(BtyAppointmentArrangement::getArrangementRevision, current.getArrangementRevision())));
+        var arrangement = db.currentArrangement(root);
         return arrangement == null ? null : db.json.readValue(arrangement.getSnapshot(),
                 AppointmentMatching.Snapshot.class);
     }
@@ -253,10 +227,10 @@ public final class AppointmentServiceImpl implements AppointmentService {
                 .eq(BtyAppointment::getStoreNo, store);
         if (q.personnelNo() != null) {
             // 人员安排在当前那一版修订的快照里（TDD §2.6 第 7 项）。不用 JSON_TABLE：分页与数据范围拦截器的 SQL 解析不认它
-            query.apply("EXISTS (SELECT 1 FROM ord_appointment_revision r "
-                    + "WHERE r.tenant_no=ord_appointment.tenant_no AND r.entity_no=ord_appointment.entity_no "
-                    + "AND r.appointment_no=ord_appointment.appointment_no "
-                    + "AND r.arrangement_revision=ord_appointment.current_revision AND r.deleted=0 "
+            query.apply("EXISTS (SELECT 1 FROM bty_appointment_revision r "
+                    + "WHERE r.tenant_no=bty_appointment.tenant_no AND r.entity_no=bty_appointment.entity_no "
+                    + "AND r.appointment_no=bty_appointment.appointment_no "
+                    + "AND r.arrangement_revision=bty_appointment.current_revision AND r.deleted=0 "
                     + "AND JSON_CONTAINS(JSON_EXTRACT(r.snapshot, '$.assignments[*].personnelNo'), JSON_QUOTE({0})))",
                     q.personnelNo());
         }
@@ -278,7 +252,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
                 q.page(),
                 q.size());
         return new PageData<>(page.getRecords().stream().map(root -> new MyAppointmentVO(root.getAppointmentNo(),
-                root.getVersion(), root.getStatus(), currentOperation(root), null)).toList(),
+                root.getVersion(), root.getStatus(), null, null)).toList(),
                 page.getTotal(), page.getCurrent(), page.getSize());
     }
     private LambdaQueryWrapper<BtyAppointment> query(OffsetDateTime from, OffsetDateTime to, String status) {
@@ -295,15 +269,10 @@ public final class AppointmentServiceImpl implements AppointmentService {
         AppointmentPersistence.require(p > 0 && p <= 10000 && n > 0 && n <= 100);
         return db.read(() -> db.roots.selectPage(new Page<>(p, n), query));
     }
-    private String currentOperation(BtyAppointment root) {
-        var current = db.current(root);
-        return current == null ? null : current.getOperationNo();
-    }
     private AppointmentSummaryVO summary(BtyAppointment root) {
-        var current = db.current(root);
         return new AppointmentSummaryVO(root.getAppointmentNo(), root.getStoreNo(), root.getVersion(), root.getStatus(),
                 root.getStartAt().atOffset(ZoneOffset.UTC), root.getEndAt().atOffset(ZoneOffset.UTC),
-                current == null ? null : current.getArrangementRevision());
+                db.currentRevision(root));
     }
     private BtyAppointment merchantRoot(String entity, String store, String actor, String number, boolean write) {
         // 权限只查一次；按主体+门店取单，别的门店的预约与不存在的一样回 404
@@ -321,10 +290,10 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private void financial(List<String> refs, String consent) {
         if (refs != null && !refs.isEmpty() || consent != null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
     }
-    private AppointmentVO outcome(BtyAppointmentOperation op) {
-        var root = db.root(op.getAppointmentNo());
-        return new AppointmentVO(root.getAppointmentNo(), root.getVersion(), root.getStatus(), op.getOperationNo(),
-                op.getState());
+    private AppointmentVO outcome(AppointmentChange op) {
+        var root = db.root(op.appointmentNo());
+        return new AppointmentVO(root.getAppointmentNo(), root.getVersion(), root.getStatus(), op.operationNo(),
+                op.state());
     }
     private MyAppointmentVO mine(AppointmentVO v) {
         return new MyAppointmentVO(v.appointmentNo(), v.revision(), v.status(), v.operationNo(), v.operationState());

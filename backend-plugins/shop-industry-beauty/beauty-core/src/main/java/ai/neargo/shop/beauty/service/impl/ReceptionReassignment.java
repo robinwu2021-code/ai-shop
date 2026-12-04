@@ -2,7 +2,6 @@ package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
-import ai.neargo.shop.beauty.entity.BtyAppointmentOperation;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ReceptionAccess;
 import ai.neargo.shop.common.BizException;
@@ -30,20 +29,20 @@ public final class ReceptionReassignment {
         this.db = db; this.access = access; this.receptionAccess = receptionAccess; this.appointments = appointments;
         this.matching = matching; this.appointmentPreparations = appointmentPreparations; this.workOrders = workOrders;
     }
-    public BtyAppointmentOperation reassign(String entity, String store, String actor, String appointment,
+    public AppointmentChange reassign(String entity, String store, String actor, String appointment,
             long revision, List<AppointmentAssignmentReq> assignments, OffsetDateTime startAt, String key) {
         return reassign(entity, store, actor, appointment, revision, assignments, startAt, key, null);
     }
     /** Internal preparation for later work-order opening; no order or task is created here. */
-    public BtyAppointmentOperation reassign(String entity, String store, String actor, String appointment,
+    public AppointmentChange reassign(String entity, String store, String actor, String appointment,
             long revision, List<AppointmentAssignmentReq> assignments, OffsetDateTime startAt, String key,
                     String receptionOperationNo) {
         access.merchant(entity, store, actor, true); receptionAccess.customer(entity, store, actor);
         var root = scoped(entity, store, appointment);
         String hash = IdempotencyScope.requestHash("RECEPTION_CHANGE_V1", appointment, Long.toString(revision),
                 db.json.writeValueAsString(assignments), db.json.writeValueAsString(startAt));
-        var prior = appointmentPreparations.find(entity, store, key, hash);
-        if (prior != null) { return appointments.advance(prior.getOperationNo()); }
+        var prior = appointmentPreparations.find(entity, store, "RECEPTION_CHANGE", key, hash);
+        if (prior != null) { return appointments.advance(prior.operationNo()); }
         AppointmentPersistence.require(root.getVersion() == revision && "ARRIVED".equals(root.getStatus()));
         var replacement = appointments.replacementForReception(root);
         var prepared = workOrders.fromAppointment(root);
@@ -75,7 +74,7 @@ public final class ReceptionReassignment {
         var op = appointmentPreparations.prepareReception(db.preview(preview.previewNo()), root, revision, key, hash,
                 prepared, workOrders, db.json.writeValueAsString(new ReplacementSnapshot(mappings)),
                         receptionOperationNo);
-        return appointments.advance(op.getOperationNo());
+        return appointments.advance(op.operationNo());
     }
     /** Consume each persisted unit once; a broad personnel request cannot consume a fixed resource first. */
     private boolean matchesExistingAssignments(List<AppointmentAssignmentReq> existing,

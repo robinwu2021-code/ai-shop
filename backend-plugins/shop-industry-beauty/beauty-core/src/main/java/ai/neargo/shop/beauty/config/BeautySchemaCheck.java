@@ -17,28 +17,16 @@ import javax.sql.DataSource;
 /**
  * 启动核对（TDD-美业域迁移新库第 15 项、TDD-美业清理旧库链接与旧代码 AC3）：美业每个 Mapper 的实体，在它所属句柄指向的库上
  * 按实体全部列查一次。美业只连两个库：行业句柄（{@link IndustryTableMapper}）沿用 {@link BeautyIndustrySchemaCheck}；
- * 交易句柄（{@link TradeTableMapper}）查门店交易库的设计表，缺表或缺列拒绝启动。
- *
- * <p>过渡的预约操作表 {@value #OPERATION_TABLE} 也在交易库，但只告警、不拒绝启动（用户 2026-11-29：它属防重，暂不处理）。
- * 缺它时美业照常装配，新约、改约、取消在写操作表时失败。
+ * 交易句柄（{@link TradeTableMapper}）查门店交易库的设计表，缺表或缺列拒绝启动。 预约三表与防重已收进行业库（TDD-美业预约收口行业库 B3）。
  */
 public final class BeautySchemaCheck {
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BeautySchemaCheck.class);
-    static final String OPERATION_TABLE = "bty_appointment_operation";
 
     private BeautySchemaCheck() {}
 
     public static void verify(DataSource trade, DataSource industry) {
         BeautyIndustrySchemaCheck.verify(industry);
         Map<String, Class<?>> design = entities(TradeTableMapper.class);
-        Class<?> operation = design.remove(OPERATION_TABLE);
-        check(trade, design, "trade", "bind shop.modules.trade to the store trade database");
-        if (operation == null) return;
-        try {
-            check(trade, Map.of(OPERATION_TABLE, operation), "trade", "the store trade database");
-        } catch (IllegalStateException missing) {
-            log.warn("美业预约操作表不在门店交易库，新约、改约、取消不可用（防重暂缓）：{}", missing.getMessage());
-        }
+        if (!design.isEmpty()) check(trade, design, "trade", "bind shop.modules.trade to the store trade database");
     }
 
     /** 某个句柄下的实体，按表名。 */

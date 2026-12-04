@@ -12,7 +12,6 @@ import ai.neargo.shop.beauty.dto.ReceptionExceptionVO;
 import ai.neargo.shop.beauty.dto.WalkInVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
-import ai.neargo.shop.beauty.entity.BtyAppointmentOperation;
 import ai.neargo.shop.beauty.entity.BtyArrivalChallenge;
 import ai.neargo.shop.beauty.entity.BtyReceptionOperation;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
@@ -27,10 +26,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.resource.ResourceBookingPort;
 import ai.neargo.shop.spi.resource.ResourcePlanContract;
-import ai.neargo.svc.client.CallOutcome;
-import ai.neargo.svc.client.ServiceCallException;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -90,7 +86,7 @@ public final class ReceptionCoordinator {
                     : new VerifiedIdentity("USER", identities.customer(entity, store, req.customerRef()));
             op = preparations.begin(entity, store, actor, "BAPI-048", key, hash, identity,
                     new WalkInPayload(1, BizKey.next("BTA"), BizKey.next("BTPR"),
-                            BizKey.next(db.submission == null ? "BTOP" : AppointmentSubmissionReceipts.PREFIX),
+                            BizKey.next("BTOP"),
                             req.items(), req.assignments(), req.startAt(), null, null,
                             IdempotencyScope.requestHash("BEAUTY_WALK_IN_CREATE_V1",
                                     ReceptionPreparation.derived(entity, store, "BAPI-048", key)), null, null, null, null));
@@ -115,15 +111,10 @@ public final class ReceptionCoordinator {
                 payload = walkInPayload(op);
             }
             if (succeeded(op)) { return walkInView(op); }
-            // Expiry forbids new effects, but never prevents reading an already accepted command's outcome.
-            if (BtyReceptionOperation.RESOURCE_PENDING.equals(op.getPhase())) {
-                var accepted = appointmentPreparation.linkedReception(op);
-                if (accepted.getReceipt() != null && "PENDING".equals(accepted.getState())) {
-                    appointments.recover(accepted);
-                    accepted = appointmentPreparation.linkedReception(op);
-                }
-                if ("RELEASE_REQUIRED".equals(accepted.getState())) { return closeReleasedWalkIn(op); }
-                if ("REJECTED".equals(accepted.getState())) { return rejectWalkIn(op); }
+            // 已受理的新约结果照读（变更与占用同一事务落定，只有生效或拒绝）；过期只挡新的变更
+            if (BtyReceptionOperation.RESOURCE_PENDING.equals(op.getPhase())
+                    && !appointmentPreparation.linkedReception(op).succeeded()) {
+                return rejectWalkIn(op);
             }
             if (!future(payload)) { return walkInFailure(op, "ARRIVAL_REQUIRES_RESCHEDULE"); }
             if ("RECEIVED".equals(op.getPhase())) {
@@ -135,22 +126,13 @@ public final class ReceptionCoordinator {
             }
             if (BtyReceptionOperation.RESOURCE_PENDING.equals(op.getPhase())) {
                 var linked = appointmentPreparation.linkedReception(op);
-                if ("PENDING".equals(linked.getState())) { linked = appointments.advance(linked.getOperationNo()); }
-                if ("RELEASE_REQUIRED".equals(linked.getState())) {
-                    return closeReleasedWalkIn(op);
-                }
-                if ("REJECTED".equals(linked.getState())) { return rejectWalkIn(op); }
-                if (!"SUCCEEDED".equals(linked.getState())) { return walkInView(op); }
+                if (!linked.succeeded()) { return rejectWalkIn(op); }
                 final var active = op;
-                var receipt = appointments.verifiedReceipt(linked, true);
                 op = steps.advance(active, java.util.Set.of(BtyReceptionOperation.RESOURCE_PENDING), () -> {
                     var root = db.lock(scoped(entity, store, active.getAppointmentNo()));
-                    var current = db.gateForUpdate(root);
                     var original = appointmentPreparation.linkedReception(active);
-                    appointments.verifyPersistedReceipt(original, receipt, true);
-                    AppointmentPersistence.require("SUCCEEDED".equals(receipt.status())
-                            && "CONFIRM".equals(receipt.binding().action()) && "SUCCEEDED".equals(original.getState())
-                            && "CONFIRMED".equals(root.getStatus()) && root.getHoldNo() != null && current.getOperationNo() == null);
+                    AppointmentPersistence.require(original.succeeded() && "CONFIRMED".equals(root.getStatus())
+                            && root.getHoldNo() != null && root.getHoldNo().equals(original.holdNo()));
                     return root.getVersion();
                 }, (locked, rootVersion) -> {
                     AppointmentPersistence.require(sameWalkIn(active, locked));
@@ -183,17 +165,15 @@ public final class ReceptionCoordinator {
         AppointmentPersistence.require(payload.arriveAt() != null);
         var arriveAt = payload.arriveAt();
         boolean pending = "CONFIRMED".equals(original.getStatus());
-        var evidence = pending ? appointments.currentArrangementEvidence(original) : null;
+        var evidence = pending ? appointments.currentHold(original) : null;
         return steps.advance(observed, java.util.Set.of(BtyReceptionOperation.ARRIVAL_PENDING), () -> {
             var root = db.lock(original);
             // 上次已标到店、提交后断了：只补接待操作
             if (arrived(root, arrival, arriveAt)) { return null; }
-            var current = db.gateForUpdate(root);
             AppointmentPersistence.require(evidence != null
                     && root.getVersion().equals(arrival) && "CONFIRMED".equals(root.getStatus())
                     && root.getCheckedInAt() == null
-                    && current.getOperationNo() == null
-                    && current.getArrangementRevision() == evidence.arrangementRevision()
+                    && Objects.equals(root.getCurrentRevision(), evidence.arrangementRevision())
                     && db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo()) == 0
                     && future(payload) && now().isBefore(root.getEndAt()));
             appointmentPreparation.linkedReception(observed);
@@ -217,85 +197,11 @@ public final class ReceptionCoordinator {
         return "ARRIVED".equals(root.getStatus()) && root.getVersion() == revision + 1
                 && arriveAt != null && arriveAt.equals(root.getCheckedInAt());
     }
-    private WalkInVO closeReleasedWalkIn(BtyReceptionOperation observed) {
-        var linked = appointmentPreparation.linkedReception(observed);
-        var request = db.json.readValue(linked.getAcceptPayload(), ResourceBookingPort.Accept.class);
-        AppointmentPersistence.require(request.target() != null && "CONFIRM".equals(request.action()));
-        String holdNo = request.target().holdNo();
-        var release = releasedWalkInOperation(observed, linked);
-        if (release == null) { return walkInFailure(observed, "RESOURCE_RELEASE_REQUIRED"); }
-        ResourceBookingPort.Receipt originalReceipt;
-        ResourceBookingPort.Receipt releaseReceipt;
-        try {
-            originalReceipt = appointments.verifiedReceipt(linked, true);
-            releaseReceipt = appointments.releasedHold(release, holdNo);
-        }
-        catch (BizException unproven) {
-            if (unproven.errorCode() != ErrorCode.CONFLICT && unproven.errorCode() != ErrorCode.NOT_FOUND) {
-                throw unproven;
-            }
-            return walkInFailure(observed, "RESOURCE_RELEASE_REQUIRED");
-        } catch (ServiceCallException unavailable) {
-            boolean uncertain = unavailable.outcome() == CallOutcome.TIMEOUT
-                    || unavailable.outcome() == CallOutcome.UNREACHABLE
-                    || unavailable.outcome() == CallOutcome.REMOTE_ERROR
-                        && unavailable.statusCode() == 0;
-            if (!uncertain) { throw unavailable; }
-            return walkInFailure(observed, "RESOURCE_RELEASE_REQUIRED");
-        } catch (IllegalStateException malformedEvidence) {
-            return walkInFailure(observed, "RESOURCE_RELEASE_REQUIRED");
-        }
-        return steps.advance(observed, ACTIVE, () -> {
-            var root = db.lock(scoped(observed.getEntityNo(), observed.getStoreNo(), observed.getAppointmentNo()));
-            var current = db.gateForUpdate(root);
-            var original = appointmentPreparation.linkedReception(observed);
-            var latest = db.operation(release.getOperationNo());
-            appointments.verifyPersistedReceipt(original, originalReceipt, true);
-            appointments.verifyPersistedReceipt(latest, releaseReceipt, true);
-            AppointmentPersistence.require("RELEASE_REQUIRED".equals(original.getState())
-                    && "CANCELLED".equals(root.getStatus()) && holdNo.equals(root.getHoldNo())
-                    && "SUCCEEDED".equals(latest.getState())
-                    && release.getAcceptPayload().equals(latest.getAcceptPayload())
-                    && release.getReceipt().equals(latest.getReceipt())
-                    && current.getOperationNo() == null
-                    && db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo()) == 0);
-            return null;
-        }, (op, ignored) -> {
-            AppointmentPersistence.require(sameWalkIn(observed, op));
-            op.setPhase("REJECTED"); op.setFailureCode("RESOURCE_REJECTED");
-            op.setResult(db.json.writeValueAsString(walkInView(op)));
-            steps.save(op); steps.clearRetry(op);
-            return walkInView(op);
-        }, this::walkInView);
-    }
-    private BtyAppointmentOperation releasedWalkInOperation(BtyReceptionOperation observed,
-            BtyAppointmentOperation linked) {
-        if (db.revisionOperation(linked.getOperationNo())) {
-            var revision = db.read(() -> db.arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
-                    .eq(BtyAppointmentArrangement::getTenantNo, observed.getTenantNo())
-                    .eq(BtyAppointmentArrangement::getEntityNo, observed.getEntityNo())
-                    .eq(BtyAppointmentArrangement::getStoreNo, observed.getStoreNo())
-                    .eq(BtyAppointmentArrangement::getAppointmentNo, observed.getAppointmentNo())
-                    .eq(BtyAppointmentArrangement::getAction, "CANCEL")
-                    .eq(BtyAppointmentArrangement::getStatus, BtyAppointmentArrangement.CONFIRMED)
-                    .orderByDesc(BtyAppointmentArrangement::getId).last("LIMIT 1")));
-            return revision == null ? null : db.operation(revision.getChangeNo());
-        }
-        return db.read(() -> db.operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
-                .eq(BtyAppointmentOperation::getTenantNo, observed.getTenantNo())
-                .eq(BtyAppointmentOperation::getEntityNo, observed.getEntityNo())
-                .eq(BtyAppointmentOperation::getStoreNo, observed.getStoreNo())
-                .eq(BtyAppointmentOperation::getAppointmentNo, observed.getAppointmentNo())
-                .eq(BtyAppointmentOperation::getAction, "CANCEL").eq(BtyAppointmentOperation::getState, "SUCCEEDED")
-                .orderByDesc(BtyAppointmentOperation::getId).last("LIMIT 1")));
-    }
-
     private WalkInVO rejectWalkIn(BtyReceptionOperation observed) {
         return steps.advance(observed, ACTIVE, () -> {
             var root = db.lock(scoped(observed.getEntityNo(), observed.getStoreNo(), observed.getAppointmentNo()));
-            var current = db.gateForUpdate(root);
             var linked = appointmentPreparation.linkedReception(observed);
-            AppointmentPersistence.require("REJECTED".equals(linked.getState()) && root.getHoldNo() == null && current.getOperationNo() == null);
+            AppointmentPersistence.require(!linked.succeeded() && root.getHoldNo() == null);
             return null;
         }, (op, ignored) -> {
             AppointmentPersistence.require(sameWalkIn(observed, op));
@@ -400,7 +306,7 @@ public final class ReceptionCoordinator {
         if (succeeded(prior)) { return arrival(prior); }
         AppointmentPersistence.require(prior != null || "CONFIRMED".equals(observed.getStatus()));
         var evidence = "CONFIRMED".equals(observed.getStatus())
-                ? appointments.currentArrangementEvidence(observed) : null;
+                ? appointments.currentHold(observed) : null;
         var op = preparations.begin(observed.getEntityNo(), observed.getStoreNo(), actor, endpoint, key, hash, identity,
                 new ReceptionPreparation.ArrivalPayload(1, observed.getAppointmentNo(), revision, now()));
         // 到店时刻以受理时定的为准（重做沿用同一个）
@@ -410,10 +316,9 @@ public final class ReceptionCoordinator {
             var root = db.lock(observed);
             // 上次已标到店、提交后断了：按预约上的到店时刻补结果
             if (arrived(root, revision, at)) { return arrivalResult(root, revision, root.getCheckedInAt(), op); }
-                        var current = db.current(root);
             AppointmentPersistence.require(evidence != null && root.getVersion() == revision && "CONFIRMED".equals(root.getStatus())
-                    && root.getCheckedInAt() == null && current != null && current.getOperationNo() == null
-                    && current.getArrangementRevision() == evidence.arrangementRevision()
+                    && root.getCheckedInAt() == null
+                    && Objects.equals(root.getCurrentRevision(), evidence.arrangementRevision())
                     && Objects.equals(observed.getHoldNo(), root.getHoldNo())
                     && Objects.equals(observed.getStartAt(), root.getStartAt())
                     && Objects.equals(observed.getEndAt(), root.getEndAt())
@@ -466,11 +371,11 @@ public final class ReceptionCoordinator {
         });
     }
     /** The shared helper keeps later walk-in orchestration independent from order opening. */
-    public BtyAppointmentOperation reassign(String entity, String store, String actor, String appointment,
+    public AppointmentChange reassign(String entity, String store, String actor, String appointment,
             long revision, List<AppointmentAssignmentReq> assignments, OffsetDateTime startAt, String key) {
         return reassignment.reassign(entity, store, actor, appointment, revision, assignments, startAt, key);
     }
-    private void verifyArrangement(BtyAppointment root, HoldEvidence evidence) {
+    private void verifyArrangement(BtyAppointment root, CurrentHold evidence) {
         var row = db.arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
                 .eq(BtyAppointmentArrangement::getTenantNo, root.getTenantNo())
                 .eq(BtyAppointmentArrangement::getEntityNo, root.getEntityNo())

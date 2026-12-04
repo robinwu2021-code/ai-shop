@@ -1,6 +1,7 @@
 package ai.neargo.shop.beauty.config;
 
 import ai.neargo.job.api.JobDeclaration;
+import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.job.AppointmentRecoveryJob;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
@@ -8,7 +9,6 @@ import ai.neargo.shop.beauty.policy.CustomerOwnership;
 import ai.neargo.shop.beauty.policy.ReceptionAccess;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
-import ai.neargo.shop.beauty.port.AppointmentSourceAuthorityPortImpl;
 import ai.neargo.shop.beauty.service.ServiceCatalogQueryService;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.beauty.service.impl.AppointmentAvailabilityServiceImpl;
@@ -18,8 +18,6 @@ import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.AppointmentPreparation;
 import ai.neargo.shop.beauty.service.impl.AppointmentRecovery;
 import ai.neargo.shop.beauty.service.impl.AppointmentServiceImpl;
-import ai.neargo.shop.beauty.service.impl.AppointmentSubmissionReceipts;
-import ai.neargo.shop.beauty.service.impl.AppointmentSourceAuthority;
 import ai.neargo.shop.beauty.service.impl.ServiceTaskExecutionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ReceptionCoordinator;
@@ -31,13 +29,9 @@ import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
-import ai.neargo.shop.spi.resource.ResourceBookingPort;
-import ai.neargo.shop.spi.resource.ResourceCandidatesPort;
-import ai.neargo.shop.spi.schedule.ScheduleWindowsPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -53,24 +47,18 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 
-/** Source authority has no eager executor dependency; external provider capabilities resolve per call. */
+/** 美业预约：预约单、修订与资源占用都在行业库（TDD-美业预约收口行业库 B3）。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnBeautyEnabled
 @Import({BeautyReceptionConfiguration.class, BeautyServiceDefinitionsConfiguration.class})
 public class BeautyAppointmentConfiguration {
+    /** 预约与资源占用都在行业库，一次变更一个行业事务（TDD-美业预约收口行业库 B3）。 */
     @Bean
     AppointmentPersistence appointmentPersistence(BeautyMappers.AppointmentMapper roots,
-            BeautyMappers.AppointmentOperationMapper operations,
-            BeautyMappers.AppointmentArrangementMapper arrangements, BeautyMappers.AppointmentCommandMapper commands,
-            BeautyMappers.AppointmentItemMapper items,
-            ObjectMapper json, @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager
-            manager, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry,
-            @Qualifier("transactionManager") PlatformTransactionManager primary,
-            ObjectProvider<RequestIdempotencyPort> idempotency,
-            @Value("${shop.booking.rsv-canonical.enabled:false}") boolean canonicalBooking) {
-        var submission = canonicalBooking ? new AppointmentSubmissionReceipts(idempotency.getObject(), primary) : null;
-        return new AppointmentPersistence(roots, operations, arrangements, commands, items, json, manager,
-                industry, submission);
+            BeautyMappers.AppointmentArrangementMapper arrangements, BeautyMappers.AppointmentItemMapper items,
+            BeautyBooking booking, ObjectMapper json,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry) {
+        return new AppointmentPersistence(roots, arrangements, items, booking, json, industry);
     }
     @Bean
     AppointmentAccess appointmentAccess(ObjectProvider<MerchantOperatorAccessPort> access,
@@ -79,36 +67,27 @@ public class BeautyAppointmentConfiguration {
     }
     @Bean
     AppointmentMatching appointmentMatching(ServiceCatalogQueryService catalog,
-            ObjectProvider<ServiceCatalogFactsPort> stores, ObjectProvider<ResourceCandidatesPort> candidates,
-            ObjectProvider<PersonnelFactsPort> personnel, ObjectProvider<ScheduleWindowsPort> schedules,
+            ObjectProvider<ServiceCatalogFactsPort> stores, BeautyBooking booking,
+            ObjectProvider<PersonnelFactsPort> personnel,
             ai.neargo.shop.beauty.service.impl.ServiceDefinitions definitions) {
-        return new AppointmentMatching(catalog, stores, candidates, personnel, schedules, definitions);
+        return new AppointmentMatching(catalog, stores, booking, personnel, definitions);
     }
     @Bean
     AppointmentPreparation appointmentPreparationService(AppointmentPersistence db, AppointmentAccess access,
             ObjectProvider<CustomerIdentityPort> customers, ObjectProvider<ServiceCatalogFactsPort> products,
             ReceptionIdentity identity, BeautyMappers.ReceptionOperationMapper receptions,
-            WorkOrderPreparation workOrders, @Qualifier("beautyReceptionClock") Clock clock) {
+            WorkOrderPreparation workOrders, AppointmentCoordinator coordinator,
+            @Qualifier("beautyReceptionClock") Clock clock) {
         return new AppointmentPreparation(db, access, customers, products, identity, receptions, workOrders,
-                clock);
+                coordinator, clock);
     }
 
     @Bean
     AppointmentCoordinator appointmentCoordinator(
             AppointmentPersistence db,
             AppointmentAccess access,
-            ObjectProvider<ResourceBookingPort> owner,
             ReceptionAccess receptionAccess) {
-        return new AppointmentCoordinator(db, access, owner, receptionAccess);
-    }
-    @Bean
-    AppointmentSourceAuthority appointmentSourceAuthority(AppointmentPersistence db, AppointmentAccess access,
-            ReceptionAccess receptionAccess, ObjectProvider<ServiceTaskExecutionServiceImpl> postpaidStarts) {
-        return new AppointmentSourceAuthority(db, access, receptionAccess, postpaidStarts);
-    }
-    @Bean
-    AppointmentSourceAuthorityPortImpl appointmentSourceAuthorityPortImpl(AppointmentSourceAuthority authority) {
-        return new AppointmentSourceAuthorityPortImpl(authority);
+        return new AppointmentCoordinator(db, access, receptionAccess);
     }
     /** BAPI-119 首期子集：服务业报表（TDD-服务业报表） */
     @Bean
@@ -144,9 +123,8 @@ public class BeautyAppointmentConfiguration {
         return service;
     }
     @Bean
-    AppointmentRecovery appointmentRecovery(AppointmentPersistence db, AppointmentCoordinator coordinator,
-            @Value("${shop.booking.rsv-canonical.enabled:false}") boolean revisionScan) {
-        return new AppointmentRecovery(db, coordinator, revisionScan);
+    AppointmentRecovery appointmentRecovery(AppointmentPersistence db) {
+        return new AppointmentRecovery(db);
     }
     @Bean
     @Profile("api")
@@ -157,8 +135,8 @@ public class BeautyAppointmentConfiguration {
     @Bean
     @Profile("api")
     JobDeclaration beautyAppointmentRecoveryDeclaration() {
-        return new JobDeclaration("beauty-appointment-recovery", "美业预约原操作恢复",
-                "仅核验已绑定的原终态；需要用户授权的步骤保持待处理", "beauty-core",
+        return new JobDeclaration("beauty-appointment-recovery", "美业预约过期清理",
+                "过期草稿标为过期、过期预留释放", "beauty-core",
                 "0 * * * * *", true, 60, 120, true, true);
     }
 

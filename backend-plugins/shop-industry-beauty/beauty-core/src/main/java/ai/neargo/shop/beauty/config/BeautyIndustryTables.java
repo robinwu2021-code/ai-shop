@@ -32,6 +32,10 @@ public final class BeautyIndustryTables {
                     "ind_config_revision",
                     // 行业共用表：服务参与（B-4 已并，对象类型 TASK）
                     "ind_assignment",
+                    // 预约单、明细、修订（TDD-美业预约收口行业库 §2.5 B3，原交易库 ord_appointment*）
+                    "bty_appointment",
+                    "bty_appointment_item",
+                    "bty_appointment_revision",
                     // 资源预约引擎（TDD-美业预约收口行业库 §2.5 B2，Mapper 在 booking.mapper.BookingMappers）
                     "rsv_resource",
                     "rsv_resource_bucket",

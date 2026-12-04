@@ -3,7 +3,6 @@ package ai.neargo.shop.beauty.service.impl;
 import java.util.function.Function;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
-import ai.neargo.shop.beauty.entity.BtyAppointmentOperation;
 import ai.neargo.shop.beauty.entity.BtyGuestClaimReceipt;
 import ai.neargo.shop.beauty.entity.BtyServiceExecutionFence;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
@@ -150,10 +149,6 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
         if (resourceOwner == null || tradeOwner == null) {
             throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
         }
-        var terminal = resourceOwner.executeOriginal(new ResourceBookingPort.Actor(actor.identity().actorNo(),
-                actor.identity().realm(), actor.identity().subjectKind()), accepted,
-                journal.original().resources().holdEvidence().canonicalTerminal());
-        require(terminal != null && "SUCCEEDED".equals(terminal.status()) && accepted.binding().equals(terminal.binding()));
         var started = tradeOwner.recordStarted(new AppointmentPostpaidAdmissionPort.Start(journal.original().admission(),
                 journal.trade(), accepted, actor.personnel().personnelNo()));
         require(started != null && journal.execution().equals(started.execution()) && started.startedAt() != null);
@@ -202,54 +197,8 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
         var journal = postpaidJournal(existing);
         require(prepared.admission().equals(journal.trade()) && actor.namespaceHash().equals(journal.original().actorNamespace()));
         if (journal.resourceStart() != null) return journal.resourceStart();
-        var owner = postpaidResources == null ? null : postpaidResources.getIfAvailable();
-        if (owner == null || !owner.usesOriginalTargetEvidence()) {
-            throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
-        }
-        var resources = prepared.resources();
-        var proof = resources.holdEvidence();
-        var hold = proof.hold();
-        var action = new ResourceBookingPort.Accept(new ResourceBookingPort.Scope(scope.tenantNo(),
-                scope.entityNo(), scope.storeNo()), ResourceBookingPort.START_ACTUAL,
-                prepared.submissionNo() + ":" + ResourceBookingPort.START_ACTUAL, proof.binding().sourceType(),
-                resources.appointmentNo(), hold.ownerVersion(), hold.sourceRevision(),
-                new ResourceBookingPort.Target(hold.holdNo(), hold.version(), hold.leaseRevision()),
-                resources.bookingPlan());
-        var accepted = owner.accept(new ResourceBookingPort.Actor(actor.identity().actorNo(),
-                actor.identity().realm(), actor.identity().subjectKind()), action);
-        require(accepted != null && "ACCEPTED".equals(accepted.status()) && accepted.revision() == 1
-                && accepted.resultPayload() == null && accepted.rejectionCode() == null
-                && proof.canonicalTerminal().ownerNo().equals(accepted.ownerNo())
-                && action.scope().tenantNo().equals(accepted.binding().tenantNo())
-                && action.scope().entityNo().equals(accepted.binding().entityNo())
-                && action.scope().storeNo().equals(accepted.binding().storeNo())
-                && action.sourceType().equals(accepted.binding().sourceType())
-                && action.sourceNo().equals(accepted.binding().sourceNo())
-                && action.action().equals(accepted.binding().action())
-                && action.sourceRevision() == accepted.binding().sourceRevision()
-                && action.expectedOwnerVersion() == accepted.expectedOwnerVersion()
-                && action.target().equals(accepted.target()) && action.frozenPayload().equals(accepted.frozenPayload())
-                && resources.bookingPlanHash().equals(accepted.binding().planHash()));
-        access.requireSame(scope, actor);
-        var tradeOwner = postpaidAdmissions == null ? null : postpaidAdmissions.getIfAvailable();
-        if (tradeOwner == null) throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
-        var execution = tradeOwner.reserveExecution(new AppointmentPostpaidAdmissionPort.Start(
-                journal.original().admission(), prepared.admission(), accepted, actor.personnel().personnelNo()));
-        require(execution != null && prepared.admission().unitNo().equals(execution.unitNo())
-                && accepted.binding().commandNo().equals(execution.commandNo()));
-        access.requireSame(scope, actor);
-        return db.industryTx(() -> {
-            var row = lockBoundPostpaid(journal.original(), prepared.submissionNo(), actor);
-            var saved = postpaidJournal(row);
-            require(prepared.admission().equals(saved.trade()));
-            if (saved.resourceStart() == null) {
-                appendPostpaidEvidence(scope, row, new PostpaidJournal(saved.original(), saved.trade(), accepted,
-                        execution, null, null), actor.identity().actorNo());
-            } else {
-                require(accepted.equals(saved.resourceStart()) && execution.equals(saved.execution()));
-            }
-            return accepted;
-        });
+        // 占用已在本库 rsv_booking：资源开始改成美业本地事务，订单侧开始契约随 B4 改走 T1（TDD §2.4）
+        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
     }
 
     /** Resource-owner callback; only the recorded original and its assigned self can authorize START. */
@@ -357,8 +306,6 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
         require(task.getBindingRevision() == 0 && task.getVersion() == request.expectedTaskRevision()
                 && root.order().getScopeRevision() == request.expectedScopeRevision());
         var resources = plan(root, task, current);
-        var source = resources.holdEvidence().canonicalTerminal();
-        require(source != null && resources.bookingPlan().equals(source.frozenPayload()));
         var admission = new AppointmentPostpaidAdmissionPort.Request(scope, request.workOrderNo(), task.getTaskNo(),
                 resources.appointmentNo(), resources.appointmentItemNo(), resources.arrangementRevision(),
                 task.getSkuNo(), task.getDefinitionVersionNo(), task.getExecutionSnapshot());
@@ -502,7 +449,7 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
 
     /** Exact booking bytes/hash and persisted lineage survive selection of the task's original demand groups. */
     public record ExecutionPlan(String schema, String appointmentNo, String appointmentItemNo,
-            long arrangementRevision, String arrangementHash, HoldEvidence holdEvidence,
+            long arrangementRevision, String arrangementHash, CurrentHold holdEvidence,
             String bookingPlan, String bookingPlanHash, String taskSnapshotHash, String taskPlan, String taskPlanHash) {}
 
     @Override
@@ -1032,20 +979,18 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
             throw BizException.of(
                     ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION, "RESOURCE_PLAN_REQUIRED");
         }
-        var evidence = frozen.holdEvidence(); var holdBinding = evidence.binding();
+        var evidence = frozen.holdEvidence();
         var appointment = db.root(root.order().getAppointmentNo());
         require(appointment != null && root.order().getEntityNo().equals(appointment.getEntityNo())
                 && root.order().getStoreNo().equals(appointment.getStoreNo())
                 && "ARRIVED".equals(appointment.getStatus())
                 && appointment.getHoldNo().equals(evidence.hold().holdNo())
-                && "CONFIRMED".equals(evidence.hold().status())
-                && "MAIN".equals(holdBinding.tenantNo())
-                && root.order().getEntityNo().equals(holdBinding.entityNo())
-                && root.order().getStoreNo().equals(holdBinding.storeNo())
-                && appointment.getAppointmentNo().equals(holdBinding.sourceNo())
-                && "BEAUTY_APPOINTMENT".equals(holdBinding.sourceType())
-                && holdBinding.planHash().equals(evidence.hold().planHash())
+                && appointment.getAppointmentNo().equals(evidence.hold().sourceNo())
+                && Objects.equals(appointment.getCurrentRevision(), evidence.arrangementRevision())
                 && Objects.equals(root.context().getAppointmentArrangementRevision(), evidence.arrangementRevision()));
+        // 占用就在本库：开单时冻结的那条占用必须仍是当前占用（未开始或已由同单其他任务开始）
+        var live = db.read(() -> db.booking.hold(evidence.scope(), evidence.hold().holdNo())).orElse(null);
+        require(live != null && live.current() && List.of("CONFIRMED", "IN_USE").contains(live.status()));
         var arrangement = db.arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
                 .eq(BtyAppointmentArrangement::getTenantNo, "MAIN")
                 .eq(BtyAppointmentArrangement::getEntityNo, appointment.getEntityNo())
@@ -1055,51 +1000,7 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
                 && evidence.arrangementHash().equals(IdempotencyScope.requestHash(arrangement.getPreviewNo(),
                         arrangement.getHoldNo(), arrangement.getSnapshot())));
         var preview = db.preview(arrangement.getPreviewNo());
-        require(preview.getSnapshot().equals(arrangement.getSnapshot())
-                && preview.getPlanHash().equals(holdBinding.planHash())
-                && ResourcePlanContract.hash(preview.getFrozenPlan()).equals(holdBinding.planHash()));
-        boolean canonical = db.revisionOperation(arrangement.getChangeNo());
-        require(canonical == (evidence.canonicalTerminal() != null));
-        var operation = canonical ? db.revisionOperationOrNull(arrangement.getChangeNo())
-                : db.operations.selectOne(Wrappers.<BtyAppointmentOperation>lambdaQuery()
-                .eq(BtyAppointmentOperation::getTenantNo, "MAIN")
-                .eq(BtyAppointmentOperation::getEntityNo, appointment.getEntityNo())
-                .eq(BtyAppointmentOperation::getStoreNo, appointment.getStoreNo())
-                .eq(BtyAppointmentOperation::getAppointmentNo, appointment.getAppointmentNo())
-                .eq(BtyAppointmentOperation::getPreviewNo, arrangement.getPreviewNo())
-                .eq(BtyAppointmentOperation::getState, "SUCCEEDED")
-                .in(BtyAppointmentOperation::getAction, "CREATE", "CHANGE", "RECEPTION_CHANGE"));
-        require(operation != null && operation.getReceipt() != null
-                && appointment.getEntityNo().equals(operation.getEntityNo())
-                && appointment.getStoreNo().equals(operation.getStoreNo())
-                && appointment.getAppointmentNo().equals(operation.getAppointmentNo())
-                && arrangement.getPreviewNo().equals(operation.getPreviewNo())
-                && "SUCCEEDED".equals(operation.getState())
-                && List.of("CREATE", "CHANGE", "RECEPTION_CHANGE").contains(operation.getAction()));
-        var originalReceipt = db.json.readValue(operation.getReceipt(), ResourceBookingPort.Receipt.class);
-        var receipt = canonical ? evidence.canonicalTerminal() : originalReceipt;
-        if (canonical) {
-            require("ACCEPTED".equals(originalReceipt.status()) && receipt.revision() > originalReceipt.revision()
-                    && receipt.binding().equals(originalReceipt.binding())
-                    && receipt.ownerNo().equals(originalReceipt.ownerNo())
-                    && receipt.expectedOwnerVersion() == originalReceipt.expectedOwnerVersion()
-                    && Objects.equals(receipt.target(), originalReceipt.target())
-                    && receipt.frozenPayload().equals(originalReceipt.frozenPayload()));
-            AppointmentCoordinator.verifyPersistedReceipt(db, operation, receipt, true);
-        }
-        var accept = db.json.readValue(operation.getAcceptPayload(), ResourceBookingPort.Accept.class);
-        require("SUCCEEDED".equals(receipt.status()) && receipt.binding().equals(holdBinding)
-                && List.of("CONFIRM", "REPLACE").contains(holdBinding.action())
-                && receipt.frozenPayload().equals(preview.getFrozenPlan())
-                && accept.frozenPayload().equals(receipt.frozenPayload())
-                && accept.expectedOwnerVersion() == receipt.expectedOwnerVersion()
-                && Objects.equals(accept.target(), receipt.target())
-                && accept.sourceRevision() == holdBinding.sourceRevision()
-                && evidence.hold().sourceRevision() == holdBinding.sourceRevision());
-        var result = db.json.readTree(receipt.resultPayload());
-        require(evidence.hold().holdNo().equals(result.path("holdNo").asString())
-                && "CONFIRMED".equals(result.path("status").asString())
-                && evidence.hold().ownerVersion() == result.path("ownerRevision").asLong());
+        require(preview.getSnapshot().equals(arrangement.getSnapshot()));
         var snapshot = db.json.readValue(arrangement.getSnapshot(), AppointmentMatching.Snapshot.class);
         var execution = db.json.readValue(task.getExecutionSnapshot(), WorkOrderCoordinator.TaskExecutionSnapshot.class);
         require(snapshot.assignments().stream().filter(a -> task.getAppointmentItemNo().equals(a.appointmentItemNo()))
@@ -1164,7 +1065,7 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
                 evidence.arrangementHash(),
                 evidence,
                 preview.getFrozenPlan(),
-                holdBinding.planHash(),
+                ResourcePlanContract.hash(preview.getFrozenPlan()),
                 IdempotencyScope.requestHash(task.getExecutionSnapshot()),
                 taskPlan,
                 ResourcePlanContract.hash(taskPlan));

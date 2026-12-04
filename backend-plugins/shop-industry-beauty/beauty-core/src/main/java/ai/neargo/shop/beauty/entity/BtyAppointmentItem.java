@@ -9,9 +9,9 @@ import lombok.Setter;
 /** 预约项目行；保存本域事实，公共人员/资源/资金仅保存引用。 */
 @Getter
 @Setter
-@TableName("ord_appointment_item")
+@TableName("bty_appointment_item")
 public class BtyAppointmentItem extends BaseEntity {
-    /** 存在门店交易库 {@code ord_appointment_item}（§2.6 第 2 项）；行类型固定 SERVICE（餐饮预点菜品是 PREORDER_DISH）。共用表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
+    /** 存在行业库 {@code bty_appointment_item}（TDD-美业预约收口行业库 §2.1）；行类型固定 SERVICE（餐饮预点菜品是 PREORDER_DISH）。共用表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
     public BtyAppointmentItem() {
         setTenantNo("MAIN");
     }
