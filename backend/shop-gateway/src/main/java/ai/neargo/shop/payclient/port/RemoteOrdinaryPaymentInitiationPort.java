@@ -8,10 +8,12 @@ import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCalls;
 import java.util.Objects;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** One send to PAY with authenticated core-owned identity; transport uncertainty is never retried here. */
 @Component
+@ConditionalOnProperty(name = "shop.pay.acquiring.mode", havingValue = "legacy", matchIfMissing = true)
 public class RemoteOrdinaryPaymentInitiationPort implements OrdinaryPaymentInitiationPort {
     private final PayInternalApi pay;
     private final OrdinaryPaymentPayerResolver payer;
