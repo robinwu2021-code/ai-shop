@@ -46,6 +46,7 @@ public final class PaymentCollectionStream implements AutoCloseable {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final JdbcTemplate jdbc;
     private final PaymentCollectionProperties properties;
+    private final PaymentCollectionSpeech speech;
     private final PaymentCollectionSecurity security;
     private final BizIdentityResolver identities;
     private final TokenStore tokens;
@@ -87,6 +88,7 @@ public final class PaymentCollectionStream implements AutoCloseable {
             Supplier<SseEmitter> emitters) {
         jdbc = new JdbcTemplate(ds);
         this.properties = properties;
+        this.speech = new PaymentCollectionSpeech(properties.getSpeech());
         this.security = security;
         this.identities = identities;
         this.tokens = tokens;
@@ -323,21 +325,22 @@ public final class PaymentCollectionStream implements AutoCloseable {
                     continue;
                 if (budget-- <= 0) break;
                 JsonNode fact = JSON.readTree((String) row.get("payload"));
-                enqueue(
-                        new Frame(
-                                "payment.succeeded",
-                                Map.of(
-                                        "schemaVersion", 1,
-                                        "eventId", row.get("event_id"),
-                                        "receiptNo", receipt,
-                                        "payOrderNo", row.get("pay_order_no"),
-                                        "storeNo", row.get("store_no"),
-                                        "paidAt", fact.path("succeededAt").asLong(),
-                                        "amountMinor", fact.path("paidMinor").asLong(),
-                                        "currency", fact.path("currency").asString(),
-                                        "delivery", seq <= replayTip ? "replay" : "live"),
-                                security.cursor(scope, seq),
-                                false));
+                Map<String, Object> data = new java.util.LinkedHashMap<>();
+                data.put("schemaVersion", 1);
+                data.put("eventId", row.get("event_id"));
+                data.put("receiptNo", receipt);
+                data.put("payOrderNo", row.get("pay_order_no"));
+                data.put("storeNo", row.get("store_no"));
+                data.put("paidAt", fact.path("succeededAt").asLong());
+                data.put("amountMinor", fact.path("paidMinor").asLong());
+                data.put("currency", fact.path("currency").asString());
+                data.put("delivery", seq <= replayTip ? "replay" : "live");
+                // 播报文案在服务端配置（market + currency），没有对应项就不带，App 不播
+                var spoken = speech.forPayment(
+                        fact.path("market").asString(null), fact.path("currency").asString(null),
+                        fact.path("paidMinor").asLong());
+                if (spoken != null) data.put("speech", spoken);
+                enqueue(new Frame("payment.succeeded", data, security.cursor(scope, seq), false));
                 if (closed.get()) return;
                 sequence = seq;
                 lastReceipt = receipt;

@@ -84,6 +84,32 @@ public class PaymentCollectionProperties {
         @Min(1) private int deliveryLimit = 5;
     }
 
+    /** 收款播报文案：随 {@code payment.succeeded} 帧推给 App（TDD-收款播报与站内信拆分 2026-12-05 增量）。 */
+    @jakarta.validation.Valid private Speech speech = new Speech();
+
+    @Getter
+    @Setter
+    public static class Speech {
+        /** 按回执的市场 + 币种匹配；默认只有台湾繁体中文一项。部署配置里覆盖时整组替换。 */
+        private java.util.List<@jakarta.validation.Valid SpeechEntry> entries =
+                new java.util.ArrayList<>(java.util.List.of(new SpeechEntry()));
+    }
+
+    @Getter
+    @Setter
+    public static class SpeechEntry {
+        @NotBlank private String market = "TW";
+        @NotBlank private String currency = "TWD";
+        @Min(0) @Max(4) private int currencyScale = 2;
+        @NotBlank private String locale = "zh-TW";
+        @NotBlank private String voice = "zh-TW-HsiaoChenNeural";
+        @NotBlank @Pattern(regexp = ".*\\{amount}.*") private String template = "收到新台幣{amount}元。";
+        @jakarta.validation.constraints.NotNull private AmountStyle amountStyle = AmountStyle.ZH_HANT_WORDS;
+    }
+
+    /** ZH_HANT_WORDS：繁体中文数字（120 → 一百二十，12.5 → 十二點五，大数用「萬」「億」）。 */
+    public enum AmountStyle { ZH_HANT_WORDS }
+
     public Set<String> acceptedEnvironments() {
         return environments == null || environments.isEmpty() ? Set.of(environment) : Set.copyOf(environments);
     }

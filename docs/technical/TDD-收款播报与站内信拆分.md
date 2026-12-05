@@ -109,3 +109,73 @@ PaymentCollectionHttpMysqlTest 9、ProductionMysqlTest 4、SlowWriterMysqlTest 2
 |---|---|
 | 2026-12-04 | 用户定：播报和站内信拆开；播报读收款回执；帧去掉 `messageNo`、改带回执号 |
 | 2026-12-04 | 已实现，相关测试全部通过；未提交、未部署 |
+
+---
+
+## 2026-12-05 增量 · 播报文案由服务端配置并随帧推送
+
+档位：1（新增配置项 `shop.payment-collections.speech.*`；`payment.succeeded` 帧新增 `speech` 字段）。用户 2026-12-05 定：「语音文案是在服务端配置，播报的时候推送到 pocket」；暂时只支持台湾繁体中文，以后再加地区和语言。
+
+### §0 验收与落点
+
+| AC | 内容 | 落点 |
+|---|---|---|
+| S1 | Given 回执的市场与币种在配置里有一项（默认 TW/TWD），When 推 `payment.succeeded`，Then 帧带 `speech={text,locale,voice}`；默认 `text`=「收到新台幣{中文数字}元。」（100 分 → 一元，1250 分 → 十二點五元），`locale`=`zh-TW`，`voice`=`zh-TW-HsiaoChenNeural` | `PaymentCollectionSpeech`（新）、`PaymentCollectionStream.Connection#deliver` |
+| S2 | Given 配置里没有该市场与币种，Then 帧不带 `speech`，其余字段不变 | 同上 |
+| S3 | Given 部署改了配置的模板或音色，Then 帧里的文案跟着变，不用改 App | `PaymentCollectionProperties.Speech` |
+| S4 | Pocket 只播帧里的 `speech`：没有 `speech` 不播；收款码页轮询不再触发播报（同一笔由 SSE 播一次）；本地 `payment-voice.json` 删除 | Pocket `PaymentEventsFeed`、`NearPayVoice`、`DeduplicatingNearPaySpeech`、`NearPayAndroidSpeech` |
+
+### §1 契约
+
+**帧**（`schemaVersion` 仍为 1，只加字段，旧客户端忽略）：
+
+```json
+{"schemaVersion":1,"eventId":"…","receiptNo":"PCR…","payOrderNo":"PO…","storeNo":"ST…","paidAt":0,
+ "amountMinor":100,"currency":"TWD","delivery":"live",
+ "speech":{"text":"收到新台幣一元。","locale":"zh-TW","voice":"zh-TW-HsiaoChenNeural"}}
+```
+
+**配置**（代码内默认即下面这一项；要改或加地区时在部署配置里整组覆盖 `entries`，properties 文件里中文用 `\uXXXX`）：
+
+```properties
+shop.payment-collections.speech.entries[0].market=TW
+shop.payment-collections.speech.entries[0].currency=TWD
+shop.payment-collections.speech.entries[0].currency-scale=2
+shop.payment-collections.speech.entries[0].locale=zh-TW
+shop.payment-collections.speech.entries[0].voice=zh-TW-HsiaoChenNeural
+shop.payment-collections.speech.entries[0].template=收到新台幣{amount}元。
+shop.payment-collections.speech.entries[0].amount-style=ZH_HANT_WORDS
+```
+
+`amount-style` 目前只有 `ZH_HANT_WORDS`（繁体中文数字，「萬」「點」）；模板必须含 `{amount}`。匹配键是回执 payload 的 `market` + `currency`。
+
+### §2 计划
+
+| 端 | 文件 | 改动 |
+|---|---|---|
+| ai-shop | `shop-gateway/.../paybridge/PaymentCollectionProperties.java` | 新增 `Speech`、`SpeechEntry`（默认 TW 一项，校验模板含 `{amount}`） |
+| ai-shop | `shop-gateway/.../paybridge/PaymentCollectionSpeech.java`（新） | 按市场 + 币种取配置项，套模板，中文数字读法 |
+| ai-shop | `shop-gateway/.../paybridge/PaymentCollectionStream.java` | 帧加 `speech`（有配置项时） |
+| ai-shop | `shop-app/src/test/.../PaymentCollectionSpeechTest.java`（新）、`PaymentCollectionReceiptStreamTest.java` | S1–S3 |
+| Pocket | `NearPaySpeech.kt`（`NearPayReceipt.speech`；去重只放行带文案的回执）、`PaymentEventsFeed.kt`、`NearPayVoice.kt`、`NearPayAndroidSpeech.kt`；删 `resources/payment-voice.json` | S4 |
+
+### §5 验证入口
+
+S1、S2、S3 → `PaymentCollectionSpeechTest`；S1 帧字段 → `PaymentCollectionReceiptStreamTest#liveReceiptOfOwnStoreIsBroadcastWithReceiptFieldsAndNoMessageNo`；S4 → Pocket `PaymentEventsFeedTest`（`liveFreshEventIsSpokenOnceAndReplayOnlyRefreshes`、`frameWithoutServerSpeechCarriesNoAnnouncement`）、`PaymentsTest#storeQrPollIsNotAnnouncedWithoutServerCopyAndSseFrameIsAnnouncedOnce`、`NearPayVoiceTest`。
+
+结果（2026-12-05）：ai-shop `PaymentCollectionSpeechTest` tests=4、`PaymentCollectionReceiptStreamTest` tests=3，失败 0；Pocket `NearPayVoiceTest` 2、`PaymentEventsFeedTest` 6、`PaymentsTest` 9、`StoreOrdersTest` 6，失败 0；`:app:compileDebugKotlin` 通过。
+
+### §6 实现对账
+
+| §2 计划 | 实际 |
+|---|---|
+| `PaymentCollectionProperties` | 新增 `Speech`、`SpeechEntry`、`AmountStyle`，默认 TW 一项，`template` 校验含 `{amount}` |
+| `PaymentCollectionSpeech`（新） | `forPayment(market, currency, paidMinor)`，中文数字读法从 Pocket 原 `NearPayVoice` 移植 |
+| `PaymentCollectionStream` | 帧改用有序 Map 组装，配置命中时加 `speech` |
+| 测试 | `PaymentCollectionSpeechTest`（新）；`PaymentCollectionReceiptStreamTest` 回执 payload 补 `market`，断言 `speech` |
+| Pocket | 提交 `54d5acf7`：上表所列文件 + `PaymentsTest` |
+
+**偏差说明**
+- Pocket 不改 `RemotePayments.kt`：收款码页轮询照旧把回执交给播报层，由去重层丢弃没有文案的回执，效果相同、改动更小。
+- 未部署：.81 需换上含本提交的包后，帧里才有 `speech`；在此之前新版 Pocket 收到的帧没有 `speech`，不会播报。
+

@@ -75,7 +75,7 @@ class PaymentCollectionReceiptStreamTest {
         db.update("INSERT INTO payment_collection_receipt(environment,event_id,pay_order_no,payload_sha256,receipt_no,"
                         + "payload,store_no,entity_no,created_at) VALUES ('PRODUCTION',?,?,'h',?,?,?,?,?)",
                 "PAYMENT_SUCCEEDED|" + order + "|2", order, no,
-                "{\"succeededAt\":" + (at - 5) + ",\"paidMinor\":100,\"currency\":\"TWD\"}", store, entity, at);
+                "{\"succeededAt\":" + (at - 5) + ",\"paidMinor\":100,\"market\":\"TW\",\"currency\":\"TWD\"}", store, entity, at);
     }
 
     private static void await(Emitter e, String text) throws InterruptedException {
@@ -111,6 +111,7 @@ class PaymentCollectionReceiptStreamTest {
             assertTrue(frame.contains("currency=TWD"), frame);
             assertTrue(frame.contains("delivery=live"), frame);
             assertFalse(frame.contains("messageNo"), frame);
+            assertTrue(frame.contains("speech={text=收到新台幣一元。, locale=zh-TW, voice=zh-TW-HsiaoChenNeural}"), frame);
             Thread.sleep(150);
             assertFalse(e.has("PCR9"), "other store must not be broadcast");
             assertFalse(e.has("PCR8"), "other entity must not be broadcast");
