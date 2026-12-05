@@ -194,7 +194,7 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 - shop-app 场景测试若需要美业预约（`AppointmentPostpaidOrderIT`、`AppointmentSlotFlowTest`、`BeautyReceptionIdentityIT`），照 `9b72ca615` 的做法加 `SHOP_TEST_INDUSTRY_DB=separate`：行业句柄绑到一个按 `06-n_industry.sql` 建的独立库，库名在 `shop.test.industry-db.schema`。
 - 本机全部用 MySQL（`SHOP_TEST_DB=mysql`），对照 §1.4 的基线。
 
-### 2.9 81 要跑的 DDL（.61，`n_industry`；**未执行，执行前给用户批准**）
+### 2.9 81 要跑的 DDL（.61，`n_industry`；**2026-12-05 已执行**：apply + copy，见部署目录 README）
 
 脚本放 `deploy/ume/beauty-booking-industry/`，照 `beauty-industry-cutover` 同一套：`run.sh check`（只读）→ `apply`（核对目标库名与表为空 → 备份 → 执行 → 按期望结构核对）。
 
@@ -304,7 +304,7 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 - 新增拒绝码 `HOLD_NOT_EXPIRED`（`expire` 遇到未过期或非 HELD）；保留平台的 `CURRENT_HOLD_EXISTS`、`ACTUAL_OUTSIDE_BOOKING`。状态对、版本不对一律抛 `RESOURCE_DEPENDENCY_UNAVAILABLE`。
 - 未搬：维护端用的 `storeStaff`/`employmentsInStore`（Q5 删维护端点）；平台 `ResourceCapacityContractTest`（测平台 SPI JSON 形状）。
 - 美业现有预约流程尚未调用新引擎（B3 切）；B2–B3 之间本地两套并存。
-- **部署前提**：启动核对要求 `n_industry` 已有 7 张 `rsv_*`。v2 含 B2 后再发 166，须先在 .61 跑 §2.9 的 `02-create-booking-tables.sql`（待用户批准），否则美业启动拒绝。
+- **部署前提**：启动核对要求 `n_industry` 已有 7 张 `rsv_*`。v2 含 B2 后再发 166，须先在 .61 跑 §2.9 的 `02-create-booking-tables.sql`（2026-12-05 已执行），否则美业启动拒绝。
 
 验证（本机 MySQL 3499）：`BeautyBookingIT` 10/10（占用→确认→开始→结束、两线程抢同格只过一个、旧快照下不超卖、同来源第二条当前占用被挡、改约 RESCHEDULED 与被拒零写入、各拒绝码、expire、release 原因、跨店 STAFF 与技能、清洁段）；`CapacityProjectionTest` 8/8、`ResourceDemandNormalizerTest` 15/15、`RsvPlatformJoinTest` 5/5、`ScheduleWindowAssemblerTest` 3/3、`BeautyIndustryDatabaseIT` 1/1、`BeautyConditionalWiringTest` 8/8。`BeautyPersistenceWiringTest` 2/5 红，原因是 778f7bc4a 起要求显式绑定 `member-marketing` 数据源、夹具 `BeautyModuleHandles` 未跟上，与本批无关（美业关闭的用例同样红）。
 

@@ -1,7 +1,11 @@
 # 美业预约表建到行业库：.61 `n_industry` 变更
 
 依据 [TDD-美业预约收口行业库](../../../docs/technical/TDD-美业预约收口行业库.md) §2.9、[ADR-068](../../../docs/technical/ADR/ADR-068-门店交易库按耦合簇换表与行业插件公用部分并回.md) 修订三。
-**未执行**：每一步执行前都要用户批准。
+**已执行（2026-12-05，.61 `n_industry`，用户逐步批准 check → apply → copy）**：
+apply 建 10 张表，与定稿核对无差异；`ind_config_revision` 加上防重两列与唯一键，原有 1 行保留。
+copy 复制资源 2 行、班表 1 行、技能 1 行，`open_occupation_no` 全为空。`n_trade_full` 旧表未动。
+备份在 166 `~/work/beauty-booking-industry-20261205/backups`（`ind_config_revision` 数据 + `n_industry` 全库结构）。
+执行时经 `m61.sh` 的管理账号连库，用包装脚本去掉 `--defaults-extra-file`。旧表的 `DROP` 等新版在 81 回归通过后另批。
 
 ## 做什么
 
