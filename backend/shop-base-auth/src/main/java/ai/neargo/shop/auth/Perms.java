@@ -258,6 +258,14 @@ public final class Perms {
     public static final String PAY_CREDENTIAL_APPROVE = "pay:credential:approve";
     public static final String PAY_MEMBER_VIEW = "pay:member:view";
     public static final String PAY_MEMBER_MANAGE = "pay:member:manage";
+    /** near-pay 收单第一阶段：退款复核队列、复核规则、员工终端密码；结果推送放弃后的重投 */
+    public static final String PAY_REFUND_REVIEW_VIEW = "pay:refund-review:view";
+    public static final String PAY_REFUND_REVIEW_APPROVE = "pay:refund-review:approve";
+    public static final String PAY_REFUND_RULE_VIEW = "pay:refund-rule:view";
+    public static final String PAY_REFUND_RULE_MANAGE = "pay:refund-rule:manage";
+    public static final String PAY_TERMINAL_STAFF_MANAGE = "pay:terminal-staff:manage";
+    public static final String PAY_OUTBOX_VIEW = "pay:outbox:view";
+    public static final String PAY_OUTBOX_RETRY = "pay:outbox:retry";
     public static final String PAY_MERCHANT_REPAIR = "pay:merchant:repair";
     public static final String PAY_MERCHANT_REPAIR_APPROVE = "pay:merchant:repair:approve";
     public static final String PAY_PERMISSION_VIEW = "pay:permission:view";

@@ -5,7 +5,7 @@ import type {
   AttemptListRow, ChannelCostRow, CommissionRuleRow, LedgerEntryRow, LedgerVoucher, PayoutRow, ReconDiffRow, SettlementRow,
   StoredValueAccountRow, StoredValueTransactionRow, WithdrawalRow,
   AlertEventRow, AlertRuleRow, AppDetail, AppGrant, AppRow, ApprovalFlowRow, ChannelCallDetail, ChannelCallRow, ChannelCallbackDetail, ChannelCallbackRow,
-  CredentialIssued, OperatingSettings, ProfileRevisionDetail, RefundListRow, RequestLogDetail, RequestLogRow, TerminalRow,
+  CredentialIssued, OperatingSettings, ProfileRevisionDetail, RefundListRow, RequestLogDetail, RequestLogRow, TerminalRow, ActivationCodeRow, IssuedActivationCode,
   ActionResult, ApprovalDetail, StoreMethodSave, StoreMethodView, StoreQrCode, StoreQrCreate, StoreSyncEvent, ChannelAccountTransfer, QualificationImport, QualificationVersion, TransferCreate, ApprovalRow, ApprovalTask, ApprovalView, ChannelRow, CollectionPolicyView, DataScopeRow, Detail, EntryRow,
   ExceptionRow, MerchantDetail, MerchantRow, OnboardingDetail, OnboardingRow, OrderDetail, OrderLogEntry, OrderRow, ProductRow, StoreDetail, StoreRow,
   AssistedProfileView, CapabilityProgress, EntityMaterials, MerchantChannels, MerchantConfirmResult, MerchantCreation, SourceEvent, TestMerchantContext, TestMerchantCreated,
@@ -14,7 +14,7 @@ import type {
   PosConfigView, PosSave, UatRun, UatManifest, PosMode, SoftPosBinding, SoftPosRegistration,
   CredentialTypeRow, CredentialPolicy, CredentialPolicySave, CredentialRow, CredentialDetail, CredentialAccessLog, CredentialVersion, CredentialVersionEntry, CredentialBindingRow, AuditEventRow,
   AppApplicationRow, AppApplicationSubmit, AppKeyChallenge, AppPublicKeyAdded, AppPublicKeyUpload, EmergencyLockResult, KeyUsageRow, PlatformKeyGenerated, PlatformKeyRow, PlatformKeyUsage, SignType,
-  ChannelAccountUpdate, QualificationPrepare, ClaimCommandReceipt, TerminalCredentialReference, TerminalRetirement, AlertMetric, ReversalRecheck,
+  ChannelAccountUpdate, QualificationPrepare, ClaimCommandReceipt, AlertMetric, ReversalRecheck,
   MerchantMemberRow, MemberCreate, ProfileRevisionRow, MerchantWorkspace, AssistedOperation, DraftCommandOutcome, RepairRow, RepairCreate,
   AdapterRow, BindingImpact, ChannelAccountClaim, ChannelAccountDetail, ChannelAccountRegister, ChannelAccountRow, ChannelKeyEntry, ClaimResolve, EscalatedRow, PaymentMethodRow, StoreBinding,
 } from "./types";
@@ -42,10 +42,6 @@ export interface ScopeSave {
 export interface OnboardingMaterials { legalForm: string; contactName: string; contactPhone: string; licenses: string[]; settleAccountType: string; settleAccount: string }
 
 
-export interface TerminalSave {
-  expectedVersion: number; reason: string; name: string; merchantNo: string; storeNo: string; payChannel: string; payMerchantNo: string;
-  channelTerminalNo: string; serialNo: string; model: string; connectionMode: string; productCodes: string[]; receiptName: string; remark: string; dailyRefundLimitMinor: number;
-}
 export interface AppCreate { name: string; purpose: string; ownerKind: string; merchantNo: string | null; environment?: string; scopes: string[]; notifyUrl: string; callbackDomains: string[]; ipWhitelist: string; rateLimitQps: number; dailyRefundLimitMinor: number; reason: string; signType?: SignType }
 export interface AppUpdate { expectedVersion: number; name: string; purpose: string; ipWhitelist: string; rateLimitQps: number; dailyRefundLimitMinor: number; reason: string }
 export interface AlertRuleSave { expectedVersion: number; name: string; metric: string; scopeType: string; scopeRef: string | null; operator: string; threshold: string; windowSeconds: number; minSampleCount: number; consecutiveBreaches: number; severity: string; notifyTargets: string[]; reason: string }
@@ -337,20 +333,14 @@ export interface PayCenterApi {
     list(q: { status?: string; limit?: number }): Promise<RefundListRow[]>;
     review(payRefundNo: string, body: { approve: boolean; reason: string }): Promise<RefundListRow>;
   };
+  /** near-pay /terminals：只有列表、详情、激活码（列表 / 签发 / 撤回）、挂失；新增、编辑、核验、启停、退役后端没有 */
   terminals: {
     list(q: Q): Promise<PayPage<TerminalRow>>;
-    detail(no: string): Promise<Detail<TerminalRow>>;
-    create(body: TerminalSave): Promise<Detail<TerminalRow>>;
-    update(no: string, body: TerminalSave): Promise<ActionResult>;
-    verify(no: string, body: Cmd & { evidenceRef: string }): Promise<ActionResult>;
-    enable(no: string, c: Cmd): Promise<ActionResult>;
-    disable(no: string, c: Cmd): Promise<ActionResult>;
-    activationCode(no: string): Promise<{ activationCode: string }>;
-    /** P9：凭证引用（需 pay:credential:view）与退役状态 */
-    credentialReference(no: string): Promise<TerminalCredentialReference>;
-    retirement(no: string): Promise<TerminalRetirement>;
-    lost(no: string): Promise<unknown>;
-    retire(no: string, c: Cmd): Promise<unknown>;
+    detail(no: string): Promise<TerminalRow>;
+    activationCodes(no: string): Promise<ActivationCodeRow[]>;
+    issueActivationCode(no: string): Promise<IssuedActivationCode>;
+    revokeActivationCodes(no: string): Promise<{ terminalNo: string; revoked: number }>;
+    reportLost(no: string): Promise<TerminalRow>;
   };
   apps: {
     list(q: Q): Promise<PayPage<AppRow>>;
@@ -777,15 +767,12 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       review: (no, body) => refunds.review(no, body),
     },
     terminals: {
-      ...crud<TerminalRow, TerminalSave>("/terminals"),
-      verify: (no, body) => c.command(`/terminals/${e(no)}/verify`, { ...body }),
-      enable: (no, cmd) => c.command(`/terminals/${e(no)}/enable`, { ...cmd }),
-      disable: (no, cmd) => c.command(`/terminals/${e(no)}/disable`, { ...cmd }),
-      activationCode: (no) => c.command(`/terminals/${e(no)}/activation-codes`, undefined, { idempotent: false }),
-      credentialReference: (no) => c.get(`/terminals/${e(no)}/credential-reference`),
-      retirement: (no) => c.get(`/terminals/${e(no)}/retirement`),
-      lost: (no) => c.command(`/terminals/${e(no)}/lost`, undefined, { idempotent: false }),
-      retire: (no, cmd) => c.command(`/terminals/${e(no)}/retire`, { ...cmd }),
+      list: (q) => c.page("/terminals", q),
+      detail: (no) => c.get(`/terminals/${e(no)}`),
+      activationCodes: (no) => c.get(`/terminals/${e(no)}/activation-codes`),
+      issueActivationCode: (no) => c.command(`/terminals/${e(no)}/activation-codes`, undefined, { idempotent: false }),
+      revokeActivationCodes: (no) => c.command(`/terminals/${e(no)}/activation-codes/revoke`, undefined, { idempotent: false }),
+      reportLost: (no) => c.command(`/terminals/${e(no)}/report-lost`, undefined, { idempotent: false }),
     },
     apps: {
       list: (q) => c.page("/apps", q),

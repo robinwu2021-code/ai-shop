@@ -77,7 +77,7 @@ describe("P11 · PayBy POS 与 SoftPOS HTTP 映射", () => {
 describe("P11 · mock 状态机（与 near-pay 同口径）", () => {
   it("POS：只有 PayBy 终端能建执行配置", async () => {
     const api = createMockPayCenterApi();
-    const t = (await api.terminals.list({ page: 1, size: 20 })).records[0];
+    const t = { terminalNo: (await api.terminals.list({ page: 1, size: 20 })).records[0].terminalNo, version: 1 };
     await expect(api.pos.save(t.terminalNo, { expectedTerminalVersion: t.version, configurationId: null, expectedVersion: 0, reason: "新建", settings, binding })).rejects.toThrow(/PayBy/);
   });
 

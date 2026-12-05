@@ -32,19 +32,15 @@ describe("P9 · HTTP 映射（near-pay da3ced2a4 契约，TDD-支付中心运营
     expect(call(f, 2)).toMatchObject({ url: "/pay/apps/APP1/grants/S%2F1/revoke", body: { expectedVersion: 3 } });
   });
 
-  it("终端凭证引用 / 退役、告警指标、储值交易详情是 GET；冲正回查不带请求体也不带幂等号", async () => {
+  it("告警指标、储值交易详情是 GET；冲正回查不带请求体也不带幂等号", async () => {
     const { f, api } = httpApi({ data: {} });
-    await api.terminals.credentialReference("T1");
-    await api.terminals.retirement("T1");
     await api.alerts.metrics();
     await api.alerts.recheckReversal("AE1");
     await api.storedValue.transaction("SV1");
-    expect(call(f, 0).url).toBe("/pay/terminals/T1/credential-reference");
-    expect(call(f, 1).url).toBe("/pay/terminals/T1/retirement");
-    expect(call(f, 2).url).toBe("/pay/alert-metrics");
-    expect(call(f, 3)).toMatchObject({ url: "/pay/alert-events/AE1/recheck-reversal", method: "POST" });
-    expect(call(f, 3).body?.requestNo).toBeUndefined();
-    expect(call(f, 4).url).toBe("/pay/stored-value/transactions/SV1");
+    expect(call(f, 0).url).toBe("/pay/alert-metrics");
+    expect(call(f, 1)).toMatchObject({ url: "/pay/alert-events/AE1/recheck-reversal", method: "POST" });
+    expect(call(f, 1).body?.requestNo).toBeUndefined();
+    expect(call(f, 2).url).toBe("/pay/stored-value/transactions/SV1");
   });
 });
 

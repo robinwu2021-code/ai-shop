@@ -15,7 +15,7 @@ import type { FieldDef } from "@/components/ui/form-drawer";
 import type { PayCenterApi } from "@/app/payment-center/_api/api";
 import {
   POS_MODES, POS_STATES, UAT_CASES, UAT_RESULTS,
-  type PosConfigView, type PosMode, type SoftPosBinding, type TerminalRow, type UatRun,
+  type PosConfigView, type PosMode, type SoftPosBinding, type LegacyTerminalRow, type UatRun,
 } from "@/app/payment-center/_api/types";
 import { fmtTime } from "@/lib/utils";
 import { useCan } from "@/lib/use-can";
@@ -33,12 +33,12 @@ const REF = { re: "^$|^(vault|secret):[A-Za-z0-9_./:#@-]{1,240}$", msg: "vault:.
 const LABEL = { re: "^[A-Za-z0-9_./:#@-]+$", msg: "A-Z a-z 0-9 _ . / : # @ -" };
 
 /** 只给 PayBy 终端显示 POS 区块；蓝新终端显示 SoftPOS 区块（near-pay 再校验市场与币种） */
-export const isPaybyTerminal = (t: TerminalRow) => t.payChannel === "PAYBY";
-export const isNewebpayTerminal = (t: TerminalRow) => t.payChannel === "NEWEBPAY";
+export const isPaybyTerminal = (t: LegacyTerminalRow) => t.payChannel === "PAYBY";
+export const isNewebpayTerminal = (t: LegacyTerminalRow) => t.payChannel === "NEWEBPAY";
 
 // ════ PayBy POS 执行配置 ════
 
-export function PosConfigSection({ api, terminal, run }: { api: PayCenterApi; terminal: TerminalRow; run: Run }) {
+export function PosConfigSection({ api, terminal, run }: { api: PayCenterApi; terminal: LegacyTerminalRow; run: Run }) {
   const m = useCopy(P11_COPY);
   const c = usePc();
   const allow = useCan();
@@ -136,7 +136,7 @@ function PosDetail({ m, c, cfg }: { m: P11Copy; c: ReturnType<typeof usePc>; cfg
 }
 
 /** 制单表单：新建或修改草稿；凭据只收引用，修改时留空沿用原引用；不存本地草稿 */
-function PosDraftForm({ api, terminal, base, run, onDone }: { api: PayCenterApi; terminal: TerminalRow; base: PosConfigView | null; run: Run; onDone: () => void }) {
+function PosDraftForm({ api, terminal, base, run, onDone }: { api: PayCenterApi; terminal: LegacyTerminalRow; base: PosConfigView | null; run: Run; onDone: () => void }) {
   const m = useCopy(P11_COPY);
   const c = usePc();
   const s = base?.settings; const b = base?.binding;
@@ -285,7 +285,7 @@ function UatRunCases({ api, terminalNo, runNo }: { api: PayCenterApi; terminalNo
 
 // ════ SoftPOS 绑定 ════
 
-export function SoftPosSection({ api, terminal, run }: { api: PayCenterApi; terminal: TerminalRow; run: Run }) {
+export function SoftPosSection({ api, terminal, run }: { api: PayCenterApi; terminal: LegacyTerminalRow; run: Run }) {
   const m = useCopy(P11_COPY);
   const c = usePc();
   const allow = useCan();

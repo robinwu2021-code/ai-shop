@@ -15,9 +15,11 @@ export interface OrderRow {
   status: OrderStatus; payChannel: string | null; payMethod: string | null; sourceType: string | null;
   createdAt: number | null; succeededAt: number | null; closedAt: number | null; expireAt: number | null;
   followupStatus: string | null; payerNote: string | null;
+  /** near-pay OpsOrderViews.OrderRow 的终端建单字段（旧口与 mock 没有） */
+  terminalNo?: string | null; operator?: string | null; captureState?: string | null; clientIp?: string | null;
 }
 export interface AttemptRow { paymentNo: string; direction: string; outTradeNo: string | null; tradeNo: string | null; payChannel: string | null; amountMinor: number; currency: string; status: string; at: number | null }
-export interface RefundRow { payRefundNo: string; payOrderNo: string; amountMinor: number; currency: string; status: string; reason: string | null; createdAt: number | null }
+export interface RefundRow { payRefundNo: string; payOrderNo: string; amountMinor: number; currency: string; status: string; reason: string | null; createdAt: number | null; requestedBy?: string | null; sourceType?: string | null }
 export interface OrderDetail { order: OrderRow; attempts: AttemptRow[]; refunds: RefundRow[] }
 export interface OrderLogEntry { kind: string; traceId: string | null; at: number | null; title: string; status: string | null; elapsedMs: number | null; note: string | null }
 
@@ -134,7 +136,23 @@ export interface RefundListRow { payRefundNo: string; payOrderNo: string; amount
 export const TERMINAL_CONFIG_STATUSES = ["DRAFT", "ENABLED", "DISABLED"] as const;
 export const DEVICE_STATUSES = ["REGISTERED", "ACTIVE", "LOST", "RETIRED"] as const;
 export const CONNECTION_MODES = ["STANDALONE", "ECR"] as const;
+/** near-pay OpsTerminalDtos.TerminalDto（GET /terminals）：刷卡终端设备；时间为 UTC 毫秒 */
 export interface TerminalRow {
+  terminalNo: string; merchantNo: string; storeNo: string; name: string | null; sn: string | null; tid: string | null;
+  market: string | null; currency: string | null; configStatus: string; deviceStatus: string; activationState: string;
+  activatedAt: number | null; lastSeenAt: number | null; appVersion: string | null; readerKit: string | null; dailyRefundLimitMinor: number | null;
+}
+/** 激活码记录（不含码本身） */
+export interface ActivationCodeRow { credentialNo: string; issuedBy: string | null; issuedAt: number | null; expiresAt: number | null; consumedAt: number | null; revokedAt: number | null; state: string }
+/** 新签发的激活码：明文只在这一次应答里出现 */
+export interface IssuedActivationCode { terminalNo: string; activationCode: string; expiresAt: number }
+export const TERMINAL_DEVICE_STATUSES = ["INACTIVE", "ACTIVE", "LOST"] as const;
+export const TERMINAL_CONFIG_STATES = ["UNVERIFIED", "VERIFIED", "ENABLED", "DISABLED", "RETIRED"] as const;
+export const ACTIVATION_STATES = ["NONE", "ISSUED", "CLAIMED", "KEY_BOUND", "RECOVERY", "REVOKED"] as const;
+export const ACTIVATION_CODE_STATES = ["PENDING", "CONSUMED", "REVOKED", "EXPIRED"] as const;
+
+/** 旧合同的终端行（mock 与 PayBy / SoftPOS 面板沿用；新后端不再返回） */
+export interface LegacyTerminalRow {
   terminalNo: string; name: string; merchantNo: string; storeNo: string; payChannel: string; payMerchantNo: string | null; channelTerminalNo: string | null;
   serialNo: string; model: string | null; connectionMode: string; productCodes: string[]; receiptName: string | null; remark: string | null; dailyRefundLimitMinor: number;
   market: string | null; currency: string | null; configurationStatus: string; verificationStatus: string; configuredBy: string | null; verifiedBy: string | null;

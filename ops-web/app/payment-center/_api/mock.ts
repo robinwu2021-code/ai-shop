@@ -4,7 +4,7 @@ import { MockPayError, VersionedTable, mockDelay, pageOf } from "./mock-store";
 import type { Cmd, PayCenterApi } from "./api";
 import type {
   AttemptListRow, ChannelCostRow, CommissionRuleRow, LedgerEntryRow, PayoutRow, ReconDiffRow, SettlementRow, StoredValueAccountRow, StoredValueTransactionRow, WithdrawalRow,
-  AlertEventRow, AlertRuleRow, AppGrant, AppRow, ApprovalFlowRow, ChannelCallRow, ChannelCallbackRow, OperatingSettings, RefundListRow, RequestLogRow, TerminalRow,
+  AlertEventRow, AlertRuleRow, AppGrant, AppRow, ApprovalFlowRow, ChannelCallRow, ChannelCallbackRow, OperatingSettings, RefundListRow, RequestLogRow, TerminalRow, LegacyTerminalRow, ActivationCodeRow,
   ActionResult, ApprovalDetail, ApprovalRow, ApprovalTask, ChannelRow, DataScopeRow, Detail, EntryRow, ExceptionRow,
   MerchantRow, OnboardingRow, OrderRow, ProductRow, StoreRow, NewebpayModification, OnboardingDraft,
   AccountStatus, ChannelAccountClaim, ChannelAccountDetail, ChannelAccountRow, StoreBinding, VerificationStatus,
@@ -146,13 +146,22 @@ export function createMockPayCenterApi(): PayCenterApi {
     requestedBy: i % 2 ? "cs01" : "admin", sourceType: "OPS", hitReasons: i % 4 === 0 ? "AMOUNT_OVER_THRESHOLD" : null, createdAt: T0 - i * 2 * H,
   }));
   const refundReviewers = new Map<string, string>();
-  const terminals = new VersionedTable<TerminalRow>(STORES.slice(0, 3).map(([storeNo, name, m], i) => ({
+  const terminals = new VersionedTable<LegacyTerminalRow>(STORES.slice(0, 3).map(([storeNo, name, m], i) => ({
     terminalNo: `TM${8001 + i}`, name: `${name} 收银台`, merchantNo: MERCHANTS[m][0], storeNo, payChannel: "NEWEBPAY", payMerchantNo: `NWP${7000 + m}`, channelTerminalNo: `CT${100 + i}`,
     serialNo: `SN-PAX-${900 + i}`, model: "PAX A920", connectionMode: i === 2 ? "ECR" : "STANDALONE", productCodes: ["NEWEBPAY_CARD"], receiptName: name, remark: null,
     dailyRefundLimitMinor: 5_000_00, market: "TW", currency: "TWD", configurationStatus: ["ENABLED", "DRAFT", "DISABLED"][i], verificationStatus: i === 1 ? "UNVERIFIED" : "VERIFIED",
     configuredBy: "admin", verifiedBy: i === 1 ? null : "ops02", evidenceRef: i === 1 ? null : `EV-${i}`, deviceStatus: ["ACTIVE", "REGISTERED", "ACTIVE"][i], credentialRef: i === 1 ? null : `secret:terminal/TM${8001 + i}`,
     statusReason: null, version: 1, configurationEligibility: { canEnable: i !== 1, reasons: i === 1 ? ["UNVERIFIED"] : [] }, readiness: { ready: i === 0, canReceivePayments: i === 0, reasons: i === 0 ? [] : ["DEVICE_NOT_ACTIVE"] },
   })), (r) => r.terminalNo);
+  /** mock 内部沿用旧行；对外按 near-pay TerminalDto 形状给出 */
+  const activationCodes = new Map<string, ActivationCodeRow[]>();
+  const toTerminalRow = (t: LegacyTerminalRow): TerminalRow => ({
+    terminalNo: t.terminalNo, merchantNo: t.merchantNo, storeNo: t.storeNo, name: t.name, sn: t.serialNo, tid: t.channelTerminalNo,
+    market: t.market, currency: t.currency, configStatus: t.configurationStatus === "DRAFT" ? (t.verificationStatus === "VERIFIED" ? "VERIFIED" : "UNVERIFIED") : t.configurationStatus,
+    deviceStatus: t.deviceStatus === "REGISTERED" ? "INACTIVE" : t.deviceStatus, activationState: t.deviceStatus === "ACTIVE" ? "KEY_BOUND" : t.deviceStatus === "LOST" ? "REVOKED" : "NONE",
+    activatedAt: t.deviceStatus === "ACTIVE" ? Date.now() - 86_400_000 : null, lastSeenAt: t.deviceStatus === "ACTIVE" ? Date.now() - 60_000 : null,
+    appVersion: t.deviceStatus === "ACTIVE" ? "1.0.0" : null, readerKit: "NEWEBPAY_POS", dailyRefundLimitMinor: t.dailyRefundLimitMinor,
+  });
   const apps = new VersionedTable<AppRow & { grants: AppGrant[] }>([["APP9001", "信义咖啡点餐 App", "MERCHANT", "PM1002", "ACTIVE"], ["APP9002", "平台对账服务", "PLATFORM", null, "DRAFT"], ["APP9003", "松山便当外送", "MERCHANT", "PM1004", "SUSPENDED"], ["APP9004", "台北早餐店 ERP（RSA）", "MERCHANT", "PM1001", "ACTIVE"]].map(([no, name, owner, m, st], i) => ({
     signType: (i === 3 ? "RSA" : "HMAC") as SignType,
     appNo: no as string, name: name as string, purpose: "收款与退款", ownerKind: owner as "MERCHANT", merchantNo: m as string | null, environment: i === 1 ? "SANDBOX" : "LIVE",
@@ -759,18 +768,23 @@ export function createMockPayCenterApi(): PayCenterApi {
       }),
     },
     terminals: {
-      list: (q) => pageOf(terminals.all(), q, ["terminalNo", "name", "serialNo", "storeNo"]),
-      detail: (no) => run(() => { const t = terminals.get(no); const acts = t.deviceStatus === "RETIRED" ? [] : t.configurationStatus === "ENABLED" ? ["disable"] : ["update", ...(t.verificationStatus === "UNVERIFIED" ? ["verify"] : []), ...(t.configurationEligibility?.canEnable ? ["enable"] : [])]; return wrap(t, t.version, acts); }),
-      create: (b) => run(async () => { reasonOf(b.reason); const row: TerminalRow = { terminalNo: `TM${8001 + terminals.all().length}`, ...b, payMerchantNo: b.payMerchantNo || null, channelTerminalNo: b.channelTerminalNo || null, model: b.model || null, receiptName: b.receiptName || null, remark: b.remark || null, market: "TW", currency: "TWD", configurationStatus: "DRAFT", verificationStatus: "UNVERIFIED", configuredBy: "admin", verifiedBy: null, evidenceRef: null, deviceStatus: "REGISTERED", credentialRef: null, statusReason: null, version: 1, configurationEligibility: { canEnable: false, reasons: ["UNVERIFIED"] }, readiness: { ready: false, canReceivePayments: false, reasons: ["UNVERIFIED", "DEVICE_NOT_ACTIVE"] } }; await terminals.insert(row); return wrap(row, 1, ["update", "verify"]); }),
-      update: (no, b) => run(async () => { reasonOf(b.reason); const { expectedVersion, reason: _r, ...rest } = b; const r = await terminals.update(no, { ...rest, payMerchantNo: rest.payMerchantNo || null }, expectedVersion); return ok(no, r.configurationStatus, r.version); }),
-      verify: (no, b) => run(async () => { reasonOf(b.reason); const t = terminals.get(no); need(t.verificationStatus === "UNVERIFIED", "已核验"); need(t.configuredBy !== "admin2", "核验人不能是配置人"); const r = await terminals.update(no, { verificationStatus: "VERIFIED", verifiedBy: "admin", evidenceRef: b.evidenceRef, configurationEligibility: { canEnable: true, reasons: [] } }, b.expectedVersion); return ok(no, r.configurationStatus, r.version); }),
-      enable: (no, c) => run(async () => { need(terminals.get(no).verificationStatus === "VERIFIED", "核验通过后才能启用"); return setStatusField(terminals, no, c, "configurationStatus", ["DRAFT", "DISABLED"], "ENABLED"); }),
-      disable: (no, c) => run(() => setStatusField(terminals, no, c, "configurationStatus", ["ENABLED"], "DISABLED")),
-      activationCode: (no) => run(() => { need(terminals.get(no).deviceStatus !== "RETIRED", "已退役的终端不能生成激活码"); return { activationCode: `${Math.floor(100000 + Math.random() * 900000)}` }; }),
-      credentialReference: (no) => run(() => { const t = terminals.get(no); return { terminalNo: no, credentialRef: t.credentialRef ? `secret:terminal/${no}` : null, keyId: t.credentialRef ? 4100 : null }; }),
-      retirement: (no) => run(() => { const t = terminals.get(no); return { terminalNo: no, serialNo: t.serialNo, deviceStatus: t.deviceStatus, retirementStatus: t.deviceStatus === "RETIRED" ? "RETIRED" : "NOT_STARTED", version: t.version }; }),
-      lost: (no) => run(async () => { need(terminals.get(no).deviceStatus !== "RETIRED", "已退役"); await terminals.update(no, { deviceStatus: "LOST", configurationStatus: "DISABLED" }); return null; }),
-      retire: (no, c) => run(async () => { cmdCheck(c); const r = await terminals.update(no, { deviceStatus: "RETIRED", configurationStatus: "DISABLED" }, c.expectedVersion); return { terminalNo: no, serialNo: r.serialNo, deviceStatus: "RETIRED", retirementStatus: "COMPLETED", version: r.version }; }),
+      list: (q) => pageOf(terminals.all().map(toTerminalRow), q, ["terminalNo", "name", "sn", "storeNo"]),
+      detail: (no) => run(() => toTerminalRow(terminals.get(no))),
+      activationCodes: (no) => run(() => { terminals.get(no); return [...(activationCodes.get(no) ?? [])].reverse(); }),
+      issueActivationCode: (no) => run(() => {
+        const t = terminals.get(no); need(t.configurationStatus === "ENABLED", "终端须已启用才能签发激活码");
+        const list = activationCodes.get(no) ?? []; const now = Date.now();
+        for (const c of list) if (c.state === "PENDING") { c.state = "REVOKED"; c.revokedAt = now; }
+        const row: ActivationCodeRow = { credentialNo: `CRD-${no}-${list.length + 1}`, issuedBy: "ST-OPS01", issuedAt: now, expiresAt: now + 10 * 60_000, consumedAt: null, revokedAt: null, state: "PENDING" };
+        activationCodes.set(no, [...list, row]);
+        return { terminalNo: no, activationCode: `${Math.floor(10000000 + Math.random() * 90000000)}`, expiresAt: row.expiresAt! };
+      }),
+      revokeActivationCodes: (no) => run(() => {
+        terminals.get(no); const now = Date.now(); let n = 0;
+        for (const c of activationCodes.get(no) ?? []) if (c.state === "PENDING") { c.state = "REVOKED"; c.revokedAt = now; n++; }
+        return { terminalNo: no, revoked: n };
+      }),
+      reportLost: (no) => run(async () => { need(terminals.get(no).deviceStatus !== "LOST", "已挂失"); return toTerminalRow(await terminals.update(no, { deviceStatus: "LOST", configurationStatus: "DISABLED" })); }),
     },
     apps: {
       list: (q) => pageOf(apps.all().map(({ grants: _g, ...a }) => a), q, ["appNo", "name"]),

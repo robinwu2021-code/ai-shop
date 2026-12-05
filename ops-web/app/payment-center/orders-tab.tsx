@@ -16,6 +16,7 @@ import type { Column } from "@/components/ui/data-table";
 import { PayListPage, PayRefCell, useDraftOperator } from "@/app/payment-center/_kit/pay-kit";
 import { ORDER_STATUSES, type AttemptRow, type OrderRow, type RefundRow } from "@/app/payment-center/_api/types";
 import { fmtTime, money } from "@/lib/utils";
+import { ORDERS_COPY, REFUND_PROCESSING } from "./orders-copy";
 import { DetailLoader, MiniTable, datetimePattern, parseLocalDateTime, toMinor, usePayCenterApi, useRun, useStatusMap, useTabList, usePc } from "./shared";
 
 const NAME = "orders";
@@ -23,6 +24,7 @@ const TONES = { SUCCEEDED: "success", PARTIALLY_REFUNDED: "warning", REFUNDED: "
 
 export function OrdersTab({ header }: { header: React.ReactNode }) {
   const c = usePc();
+  const m = useCopy(ORDERS_COPY);
   const operator = useDraftOperator();
   const run = useRun(NAME);
   const statusMap = useStatusMap("order", ORDER_STATUSES, TONES);
@@ -56,6 +58,10 @@ export function OrdersTab({ header }: { header: React.ReactNode }) {
                     { label: c.colCreated, value: fmtTime(o.createdAt) },
                     { label: c.succeededAt, value: fmtTime(o.succeededAt) },
                     { label: c.followup, value: o.followupStatus },
+                    { label: m.fieldTerminalNo, value: o.terminalNo ?? "—" },
+                    { label: m.fieldOperator, value: o.operator ?? "—" },
+                    { label: m.fieldCaptureState, value: o.captureState ?? "—" },
+                    { label: m.fieldClientIp, value: o.clientIp ?? "—" },
                   ] },
                   { title: c.sectionAttempts, content: <MiniTable<AttemptRow> rows={d.record.attempts} rowKey={(r) => r.paymentNo} empty={c.emptyAttempts} columns={[
                     { header: c.tradeNo, cell: (r) => r.tradeNo ?? "—" },
@@ -64,12 +70,12 @@ export function OrdersTab({ header }: { header: React.ReactNode }) {
                     { header: c.colStatus, cell: (r) => r.status },
                     { header: c.colCreated, cell: (r) => fmtTime(r.at) },
                   ]} /> },
-                  { title: c.sectionRefunds, content: <MiniTable<RefundRow> rows={d.record.refunds} rowKey={(r) => r.payRefundNo} empty={c.emptyRefunds} columns={[
+                  { title: c.sectionRefunds, content: <>{d.record.refunds.some((r) => REFUND_PROCESSING.has(r.status)) ? <Notice tone="info" className="mb-3">{m.refundProcessingNote}</Notice> : null}<MiniTable<RefundRow> rows={d.record.refunds} rowKey={(r) => r.payRefundNo} empty={c.emptyRefunds} columns={[
                     { header: c.orderNo, cell: (r) => r.payRefundNo },
                     { header: c.colAmount, numeric: true, cell: (r) => money(r.amountMinor, r.currency) },
-                    { header: c.colStatus, cell: (r) => r.status },
+                    { header: c.colStatus, cell: (r) => (m as unknown as Record<string, string>)[`st_refund_${r.status}`] ?? r.status },
                     { header: c.reasonField, cell: (r) => r.reason ?? "—" },
-                  ]} /> },
+                  ]} /></> },
                   { title: c.sectionLogs, content: <OrderLogs no={o.payOrderNo} /> },
                 ]}
                 actions={<DetailActions ctx={ctx} keys={["recover", "manualSettle", "dismiss"]} />}
@@ -123,6 +129,7 @@ export function OrdersTab({ header }: { header: React.ReactNode }) {
     { header: c.colStore, cell: (r) => r.storeName ?? "—" },
     { header: c.colAmount, numeric: true, cell: (r) => money(r.amountMinor, r.currency) },
     { header: c.colChannel, cell: (r) => r.payChannel ?? "—" },
+    { header: m.colTerminal, cell: (r) => r.terminalNo ?? "—" },
     { header: c.colStatus, cell: (r) => <StatusBadge value={r.status} map={statusMap} /> },
     { header: c.colCreated, cell: (r) => fmtTime(r.createdAt) },
   ];

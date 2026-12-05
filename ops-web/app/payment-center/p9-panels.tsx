@@ -69,22 +69,6 @@ export function prettyJson(s: string | null | undefined): string {
   try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; }
 }
 
-/** 终端详情里的「凭证与退役」：凭证引用需要 pay:credential:view，没有就只提示，不发请求 */
-export function TerminalCredRetire({ api, no }: { api: PayCenterApi; no: string }) {
-  const m = useCopy(P9_COPY);
-  const allow = useCan();
-  const canCred = allow("pay:credential:view");
-  const retire = useQuery({ queryKey: ["pay-center", "terminals", "retirement", api.source, no], queryFn: () => api.terminals.retirement(no) });
-  const cred = useQuery({ queryKey: ["pay-center", "terminals", "credential-ref", api.source, no], queryFn: () => api.terminals.credentialReference(no), enabled: canCred });
-  if (retire.isPending || (canCred && cred.isPending)) return <Skeleton className="h-10 w-full" />;
-  const rows: [string, string][] = [
-    [m.retirementStatus, retire.data ? label(m, "retire", retire.data.retirementStatus) : "—"],
-    [m.credentialRef, !canCred ? m.credNoPerm : cred.data?.credentialRef ?? m.noCredential],
-    [m.keyId, canCred && cred.data?.keyId != null ? String(cred.data.keyId) : "—"],
-  ];
-  return <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 txt-body">{rows.map(([k, v]) => <React.Fragment key={k}><dt className="text-muted-foreground">{k}</dt><dd className="break-all">{v}</dd></React.Fragment>)}</dl>;
-}
-
 /** 应用门店授权的「撤销」：expectedVersion 是授权自己的版本；已撤销的不显示 */
 export function GrantRevokeButton({ api, grant, run }: { api: PayCenterApi; grant: AppGrant; run: Run }) {
   const c = usePc();

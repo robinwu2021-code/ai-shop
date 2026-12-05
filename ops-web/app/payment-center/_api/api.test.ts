@@ -85,16 +85,22 @@ describe("P2 映射", () => {
     expect(port.review).toHaveBeenCalledWith("R1", { approve: true, reason: "核对无误" });
   });
 
-  it("签发密钥、生成激活码、挂失不带幂等号；商户变更固定 profileStatus=SUBMITTED", async () => {
+  it("签发密钥带幂等号；终端激活码列表是 GET，签发 / 撤回 / 挂失不带请求体也不带幂等号；商户变更固定 profileStatus=SUBMITTED", async () => {
     const { f, api } = httpApi({ records: [], total: 0 });
     await api.apps.issueCredential("A1", { credentialType: "APP_SECRET", reason: "x" });
-    await api.terminals.activationCode("T1");
-    await api.terminals.lost("T1");
+    await api.terminals.activationCodes("T1");
+    await api.terminals.issueActivationCode("T1");
+    await api.terminals.revokeActivationCodes("T1");
+    await api.terminals.reportLost("T1");
     await api.merchantChanges.list({ page: 1, size: 20 });
     expect(call(f, 0)).toEqual({ url: "/pay/apps/A1/credentials", method: "POST", body: { credentialType: "APP_SECRET", reason: "x" } });
-    expect(call(f, 1).body).toEqual({});
-    expect(call(f, 2).url).toBe("/pay/terminals/T1/lost");
-    expect(call(f, 3).url).toBe("/pay/merchants?page=1&size=20&profileStatus=SUBMITTED");
+    expect(call(f, 1)).toMatchObject({ url: "/pay/terminals/T1/activation-codes", method: "GET" });
+    expect(call(f, 2)).toMatchObject({ url: "/pay/terminals/T1/activation-codes", method: "POST" });
+    expect(call(f, 2).body).toEqual({});
+    expect(call(f, 3).url).toBe("/pay/terminals/T1/activation-codes/revoke");
+    expect(call(f, 4).url).toBe("/pay/terminals/T1/report-lost");
+    expect(call(f, 4).body).toEqual({});
+    expect(call(f, 5).url).toBe("/pay/merchants?page=1&size=20&profileStatus=SUBMITTED");
   });
 
 });
