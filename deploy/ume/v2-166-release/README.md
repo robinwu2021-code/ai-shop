@@ -235,3 +235,11 @@
 - 改动：`conf/payment-sse.private.properties` 追加 `shop.inbound.rabbitmq.*`（192.168.3.200:5673，vhost `neargo`，账号是测试期临时用的共用账号）和 `shop.payment-collections.mq.*`（交换机 `nearpay.results`、队列 `shop.payment-results`、只订 `MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`；本实例虽开了收单 v2，但这一期 near-pay 只推扫码收款）。备份 `payment-sse.private.properties.before-mq-20261204T195012Z`。
 - 结果：`run.sh restart`，49 秒起好，健康检查 200。日志有 `ai-shop-inbound … amqp://neargo@192.168.3.200:5673/neargo` 和 `[inbound] RabbitMQ 已启动：1 条外部订阅`，没有声明报错。唯一一条 ERROR 是原本就有的 ship-track 密钥未配。broker 管理接口不认 neargo 账号，队列和绑定交由 pay-v2 在 .200 上核对。
 - 回退：用备份复原配置，再 `sudo /data0/app/ai-shop-v2-beauty/run.sh restart`。broker 上的队列留着无害；near-pay 侧关 `near-pay.results.mq.enabled`。
+
+### .81 ai-shop-v2-beauty · 2026-12-05 00:43:18Z（UTC）· 换包：收款播报文案随 SSE 帧下发
+
+- 依据：用户 2026-12-05「部署到 .81」。功能见 [TDD-收款播报与站内信拆分](../../../docs/technical/TDD-收款播报与站内信拆分.md)「2026-12-05 增量」：`payment.succeeded` 帧带 `speech`，文案在服务端配置（默认台湾繁体中文）。
+- 包：`6f0be3c1a-retail`，等于正在运行的 `85c8d164f` 加 cherry-pick `785d5a2bb`；在临时工作树里干净构建，`-P commerce-embedded,retail-commerce-embedded`（与原包同组 profile，不含美业）；sha256 前缀 `3a3a0b9277370278`，本机与服务器一致。没有带上 v2 在 `85c8d164f` 之后的其他 28 个提交（退役内嵌库存、删平台预约引擎、交易状态机等），那些要单独评估后再上。
+- 改动：只改 `release-ref`（备份 `release-ref.before-speech-<时间>`），配置不变；代码里默认就有台湾这一项。
+- 结果：`run.sh restart` 后 54 秒起好，健康检查 200，标签 `v2-6f0be3c1a-retail`；RabbitMQ 重新连上（`[inbound] RabbitMQ 已启动：1 条外部订阅`）；唯一一条 ERROR 是原本就有的 ship-track 密钥未配。帧里是否带 `speech` 要等下一笔收款时由 Pocket 实测（本会话没有门店登录令牌，没法自己连 SSE）。
+- 回退：`echo 85c8d164f-retail | sudo tee /data0/app/ai-shop-v2-beauty/release-ref` 后 `sudo /data0/app/ai-shop-v2-beauty/run.sh restart`。
