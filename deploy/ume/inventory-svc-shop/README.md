@@ -37,6 +37,16 @@
   `verify`：卖 1 → 同键重发回同单号、在库不变 → 同键换内容 409 → 列表 1 行 → 撤销加回 → 重复撤销 400；净变化 0，
   留 `OUT202612031524240008850` / `IN202612031524250010123`（备注「后端验证」）。
   旁注：QA-Goods-2（15:10 回归那件）不在进销存账上，10404 是设计内行为，App 改扣商城库存。
+- 2026-12-04 19:13Z 商品订单域清空重建 .81 时删掉了 inventory-shop（容器与目录），整目录备份在
+  .81 `/data0/backup/shop-cleanup-20261204T191329Z/inventory-shop.tgz`（删前 `release-ref`=`46b47ec71`）；`n_inventory_svc` 未动。
+- 还原并换包（2026-12-05 UTC 00:42–00:44，用户批准「還原並換包」）：服务代码已迁到独立仓库 `../inventory`（TDD §2.37），
+  程序包从该仓库 `e0d5796` 构建，SHA-256 `0b0aa2f7e29de50479f05a7e8c5fe9e466503f0eac26506eb496eef27e3a4c6a`，`release-ref`=`inventory@e0d5796`。
+  先备份 db61 `~/backups/n-inventory-svc-20261205T004228Z.sql.gz`（61 张表、4 个触发器）；把 tgz 解回 `/data0/app/inventory-shop`
+  （env、`shop-client.env` 原样），旧包存 `inventory-svc.jar.bak-20261205T004306Z`，`run.sh start`。
+  库已在 V28（12-04 00:59 由 `46b47ec71` 跑过），本次无新迁移。健康 UP、`instance.code`=`SHOP`、内网 8086 200、
+  Nacos 重新登记 `inventory-shop-ume81@DEFAULT_GROUP 192.168.3.81:8086`；SHOP 凭证 + 业主头 `GET /console/docs/offline-sales` 200，无凭证 / 错密钥 401。
+  **注意**：重建后的 shop-app（`85c8d164f-retail`）启动参数是 `--shop.inventory.enabled=false`、`stock-authority=PLATFORM`，目前不调用本服务。
+  回滚：`run.sh stop` 并删目录即回到 12-04 清理后的状态；或拷回 `.bak-20261205T004306Z` 两个文件再 `run.sh restart`。
 对 .61 / .81 的每一步写入、部署、翻转都先给用户看命令、批准后执行，写入前先备份。
 
 ## 0 执行顺序（方案甲）
