@@ -36,7 +36,7 @@ export function platformNav(nav: NavSection[] = NAV): NavSection[] {
       pick('/finance?tab=pay-channels', '渠道费率'),
       ...settingsRest.slice(0, lastAccess + 1), pc('data-scopes'), ...settingsRest.slice(lastAccess + 1),
       pc('approval-flows'), pc('settings'), pc('credentials'), pc('platform-keys'),
-      pc('alert-events'), pc('alert-rules'), pc('channel-calls'), pc('channel-callbacks'), pc('request-logs'), pc('audit-events'),
+      pc('alert-events'), pc('alert-rules'), pc('channel-calls'), pc('channel-callbacks'), pc('request-logs'), pc('audit-events'), pc('outbox-events'),
     ] },
     { ...mall, label: '平台商城', pinBottom: false },
     { key: 'customers', label: '客户管理', icon: 'Users', modules: ['dashboard', 'customer', 'member', 'merchant'], href: '/customers?tab=overview', match: ['/customers'],
@@ -48,7 +48,7 @@ export function platformNav(nav: NavSection[] = NAV): NavSection[] {
       children: [
         pc('approvals'),
         pc('merchants', '支付商户'), pc('stores'), pc('onboardings', '支付商户'), pc('merchant-changes'), pc('merchant-members'), pc('association-repairs'),
-        pc('orders', '交易'), pc('exceptions', '交易'), pc('attempts'), pc('refunds'),
+        pc('orders', '交易'), pc('exceptions', '交易'), pc('attempts'), pc('refunds'), pc('refund-reviews'), pc('refund-rules'),
         pc('channels', '渠道接入'), pc('products'), pc('access'), pc('terminals'), pc('app-applications'), pc('apps'), pc('api-catalog'),
         // P3a（V685）：费率 / 资金结算 / 对账 / 会员资产；P3b、P3c 的页面接口出来再进
         pc('channel-costs'), pc('commission-rules'),

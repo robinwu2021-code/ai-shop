@@ -4,7 +4,7 @@ import { MockPayError, VersionedTable, mockDelay, pageOf } from "./mock-store";
 import type { Cmd, PayCenterApi } from "./api";
 import type {
   AttemptListRow, ChannelCostRow, CommissionRuleRow, LedgerEntryRow, PayoutRow, ReconDiffRow, SettlementRow, StoredValueAccountRow, StoredValueTransactionRow, WithdrawalRow,
-  AlertEventRow, AlertRuleRow, AppGrant, AppRow, ApprovalFlowRow, ChannelCallRow, ChannelCallbackRow, OperatingSettings, RefundListRow, RequestLogRow, TerminalRow, LegacyTerminalRow, ActivationCodeRow,
+  AlertEventRow, AlertRuleRow, AppGrant, AppRow, ApprovalFlowRow, ChannelCallRow, ChannelCallbackRow, OperatingSettings, RefundListRow, RequestLogRow, TerminalRow, LegacyTerminalRow, ActivationCodeRow, RefundReviewRow, RefundReviewRuleRow, StaffPasswordStatus, OutboxStuckRow,
   ActionResult, ApprovalDetail, ApprovalRow, ApprovalTask, ChannelRow, DataScopeRow, Detail, EntryRow, ExceptionRow,
   MerchantRow, OnboardingRow, OrderRow, ProductRow, StoreRow, NewebpayModification, OnboardingDraft,
   AccountStatus, ChannelAccountClaim, ChannelAccountDetail, ChannelAccountRow, StoreBinding, VerificationStatus,
@@ -154,6 +154,22 @@ export function createMockPayCenterApi(): PayCenterApi {
     statusReason: null, version: 1, configurationEligibility: { canEnable: i !== 1, reasons: i === 1 ? ["UNVERIFIED"] : [] }, readiness: { ready: i === 0, canReceivePayments: i === 0, reasons: i === 0 ? [] : ["DEVICE_NOT_ACTIVE"] },
   })), (r) => r.terminalNo);
   /** mock 内部沿用旧行；对外按 near-pay TerminalDto 形状给出 */
+  // 第二批：退款复核队列 / 规则、员工终端密码、出箱放弃事件（与 near-pay 同口径：申请人不能自审、同范围只有一条生效、修订冲突 409）
+  const refundReviews: RefundReviewRow[] = Array.from({ length: 6 }, (_, i) => ({
+    refundNo: `RF2026120${i + 1}`, payOrderNo: `PO20261120${String(i + 1).padStart(4, "0")}`, merchantNo: MERCHANTS[i % 2][0], storeNo: STORES[i % 3][0], terminalNo: `TM${8001 + (i % 3)}`,
+    amountMinor: 12000 + i * 3500, currency: "TWD", reason: ["顾客取消", "商品缺货", "重复扣款"][i % 3], requestedBy: i % 2 ? "ST-STAFF02" : "ST-OPS01", requesterKind: "STAFF",
+    reviewRuleNo: "RRR1", reviewRuleRevision: 1, reviewStatus: "PENDING_FIRST", status: "REQUESTED", orderOperator: "ST-STAFF01", createdAt: T0 - i * H,
+  }));
+  let refundRules: RefundReviewRuleRow[] = [
+    { ruleNo: "RRR1", revision: 2, scopeType: "STORE", scopeNo: "ST2001", singleLimitMinor: 20000, dailyLimitMinor: 100000, ratioPpm: 500000, maxDays: 30, forceReview: false, status: "ACTIVE", createdAt: T0 - 5 * H },
+    { ruleNo: "RRR1", revision: 1, scopeType: "STORE", scopeNo: "ST2001", singleLimitMinor: 10000, dailyLimitMinor: null, ratioPpm: null, maxDays: null, forceReview: false, status: "RETIRED", createdAt: T0 - 9 * H },
+    { ruleNo: "RRR2", revision: 1, scopeType: "MARKET", scopeNo: "TW", singleLimitMinor: null, dailyLimitMinor: null, ratioPpm: null, maxDays: 90, forceReview: true, status: "ACTIVE", createdAt: T0 - 7 * H },
+  ];
+  const staffPasswords = new Map<string, StaffPasswordStatus>();
+  let outboxStuck: OutboxStuckRow[] = [
+    { eventNo: "EV20261120A1", destination: "MALL", eventType: "PAYMENT_SUCCEEDED", aggregateType: "PAY_ORDER", aggregateNo: "PO202611200001", state: "GIVEN_UP", attempt: 12, responseCode: "502", lastAt: T0 - 2 * H },
+    { eventNo: "EV20261120A2", destination: "SETTLE", eventType: "PAYMENT_SUCCEEDED", aggregateType: "PAY_ORDER", aggregateNo: "PO202611200002", state: "BLOCKED", attempt: 1, responseCode: "NO_SINK", lastAt: T0 - 3 * H },
+  ];
   const activationCodes = new Map<string, ActivationCodeRow[]>();
   const toTerminalRow = (t: LegacyTerminalRow): TerminalRow => ({
     terminalNo: t.terminalNo, merchantNo: t.merchantNo, storeNo: t.storeNo, name: t.name, sn: t.serialNo, tid: t.channelTerminalNo,
@@ -785,6 +801,43 @@ export function createMockPayCenterApi(): PayCenterApi {
         return { terminalNo: no, revoked: n };
       }),
       reportLost: (no) => run(async () => { need(terminals.get(no).deviceStatus !== "LOST", "已挂失"); return toTerminalRow(await terminals.update(no, { deviceStatus: "LOST", configurationStatus: "DISABLED" })); }),
+    },
+
+    refundReviews: {
+      list: (q) => run(() => refundReviews.filter((r) => r.reviewStatus === "PENDING_FIRST" && (!q.storeNo || r.storeNo === q.storeNo))),
+      review: (no, b) => run(() => {
+        reasonOf(b.reason); const r = refundReviews.find((x) => x.refundNo === no); if (!r) throw new MockPayError("NOT_FOUND", "没有这笔退款");
+        need(r.reviewStatus === "PENDING_FIRST", "这笔退款不在待复核状态"); need(r.requestedBy !== "ST-OPS01", "复核人不能是申请人（PAY_APPROVAL_SAME_PERSON）");
+        r.reviewStatus = b.decision === "APPROVE" ? "APPROVED" : "REJECTED"; r.status = b.decision === "APPROVE" ? "PROCESSING" : "REJECTED"; return { ...r };
+      }),
+    },
+    refundRules: {
+      list: (q) => run(() => refundRules.filter((r) => (q.history || r.status === "ACTIVE") && (!q.scopeType || r.scopeType === q.scopeType) && (!q.scopeNo || r.scopeNo === q.scopeNo))),
+      create: (b) => run(() => {
+        reasonOf(b.reason); need(!refundRules.some((r) => r.status === "ACTIVE" && r.scopeType === b.scopeType && r.scopeNo === b.scopeNo), "该范围已有生效的规则（409）");
+        const row: RefundReviewRuleRow = { ruleNo: `RRR${refundRules.length + 1}`, revision: 1, scopeType: b.scopeType, scopeNo: b.scopeNo, singleLimitMinor: b.singleLimitMinor, dailyLimitMinor: b.dailyLimitMinor, ratioPpm: b.ratioPpm, maxDays: b.maxDays, forceReview: b.forceReview, status: "ACTIVE", createdAt: Date.now() };
+        refundRules = [row, ...refundRules]; return row;
+      }),
+      revise: (no, b) => run(() => {
+        reasonOf(b.reason); const cur = refundRules.find((r) => r.ruleNo === no && r.status === "ACTIVE"); if (!cur) throw new MockPayError("NOT_FOUND", "没有生效的规则");
+        need(cur.revision === b.expectedRevision, "规则已被他人修改，请刷新后重试（409）");
+        cur.status = "RETIRED"; const next: RefundReviewRuleRow = { ...cur, revision: cur.revision + 1, singleLimitMinor: b.singleLimitMinor, dailyLimitMinor: b.dailyLimitMinor, ratioPpm: b.ratioPpm, maxDays: b.maxDays, forceReview: b.forceReview, status: "ACTIVE", createdAt: Date.now() };
+        refundRules = [next, ...refundRules]; return next;
+      }),
+      retire: (no, reason) => run(() => { reasonOf(reason); const cur = refundRules.find((r) => r.ruleNo === no && r.status === "ACTIVE"); if (!cur) throw new MockPayError("NOT_FOUND", "没有生效的规则"); cur.status = "RETIRED"; return { ...cur }; }),
+    },
+    staffPasswords: {
+      get: (no) => run(() => staffPasswords.get(no) ?? { membershipNo: no, set: false, loginName: null, failedCount: 0, lockedUntil: null, setBy: null, passwordSetAt: null }),
+      set: (no, b) => run(() => {
+        reasonOf(b.reason); need(b.password.length >= 8 && b.password.length <= 64, "密码 8–64 位");
+        const st: StaffPasswordStatus = { membershipNo: no, set: true, loginName: b.loginName || `login-${no}`, failedCount: 0, lockedUntil: null, setBy: "ST-OPS01", passwordSetAt: Date.now() };
+        staffPasswords.set(no, st); return st;
+      }),
+      clear: (no, reason) => run(() => { reasonOf(reason); const st: StaffPasswordStatus = { membershipNo: no, set: false, loginName: null, failedCount: 0, lockedUntil: null, setBy: null, passwordSetAt: null }; staffPasswords.set(no, st); return st; }),
+    },
+    outbox: {
+      list: (q) => run(() => outboxStuck.filter((r) => !q.destination || r.destination === q.destination)),
+      retry: (no, reason) => run(() => { reasonOf(reason); const r = outboxStuck.find((x) => x.eventNo === no); if (!r) throw new MockPayError("NOT_FOUND", "没有这个事件"); outboxStuck = outboxStuck.filter((x) => x.eventNo !== no); return { eventNo: no, attempt: r.attempt + 1 }; }),
     },
     apps: {
       list: (q) => pageOf(apps.all().map(({ grants: _g, ...a }) => a), q, ["appNo", "name"]),

@@ -29,6 +29,9 @@ import { DataScopesTab } from "./data-scopes-tab";
 import { MerchantChangesTab } from "./merchant-changes-tab";
 import { RefundsTab } from "./refunds-tab";
 import { TerminalsTab } from "./terminals-tab";
+import { RefundReviewsTab } from "./refund-reviews-tab";
+import { RefundRulesTab } from "./refund-rules-tab";
+import { OutboxTab } from "./outbox-tab";
 import { AppsTab } from "./apps-tab";
 import { MembersTab } from "./members-tab";
 import { RepairsTab } from "./repairs-tab";
@@ -62,6 +65,9 @@ const TAB_COMPONENT: Record<PayCenterTabKey, React.ComponentType<{ header: React
   "merchant-changes": MerchantChangesTab,
   refunds: RefundsTab,
   terminals: TerminalsTab,
+  "refund-reviews": RefundReviewsTab,
+  "refund-rules": RefundRulesTab,
+  "outbox-events": OutboxTab,
   apps: AppsTab,
   "merchant-members": MembersTab,
   "association-repairs": RepairsTab,

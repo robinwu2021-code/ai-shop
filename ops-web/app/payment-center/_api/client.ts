@@ -53,7 +53,7 @@ export interface PayOpsClient {
   get<T>(path: string, query?: Record<string, unknown>): Promise<T>;
   page<T>(path: string, query?: Record<string, unknown>): Promise<PayPage<T>>;
   detail<T>(path: string): Promise<PayDetail<T>>;
-  command<T = unknown>(path: string, body?: CommandBody, opts?: { method?: "POST" | "PUT"; idempotent?: boolean }): Promise<T>;
+  command<T = unknown>(path: string, body?: CommandBody, opts?: { method?: "POST" | "PUT" | "DELETE"; idempotent?: boolean }): Promise<T>;
   /**
    * multipart 上传（进件附件）：表单字段原样带上，另加 requestNo —— 由路径、字段与文件指纹（名、大小、修改时间）决定，
    * 超时重传是同一个号；near-pay 另按内容摘要去重。
@@ -140,7 +140,7 @@ export function createPayOpsClient(opts: PayOpsClientOptions = {}): PayOpsClient
       return { record: v as T };
     },
     command: (path, body = {}, opts = {}) =>
-      request(path, { method: opts.method ?? "POST", body: opts.idempotent === false ? body : { requestNo: requestNoFor(path, body), ...body } }),
+      request(path, opts.method === "DELETE" ? { method: "DELETE" } : { method: opts.method ?? "POST", body: opts.idempotent === false ? body : { requestNo: requestNoFor(path, body), ...body } }),
     upload: (path, fields, file) => {
       const form = new FormData();
       const requestNo = requestNoFor(path, { ...fields, file: `${file.name}:${file.size}:${file.lastModified}` });

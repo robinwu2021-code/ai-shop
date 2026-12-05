@@ -5,7 +5,7 @@ import type {
   AttemptListRow, ChannelCostRow, CommissionRuleRow, LedgerEntryRow, LedgerVoucher, PayoutRow, ReconDiffRow, SettlementRow,
   StoredValueAccountRow, StoredValueTransactionRow, WithdrawalRow,
   AlertEventRow, AlertRuleRow, AppDetail, AppGrant, AppRow, ApprovalFlowRow, ChannelCallDetail, ChannelCallRow, ChannelCallbackDetail, ChannelCallbackRow,
-  CredentialIssued, OperatingSettings, ProfileRevisionDetail, RefundListRow, RequestLogDetail, RequestLogRow, TerminalRow, ActivationCodeRow, IssuedActivationCode,
+  CredentialIssued, OperatingSettings, ProfileRevisionDetail, RefundListRow, RequestLogDetail, RequestLogRow, TerminalRow, ActivationCodeRow, IssuedActivationCode, RefundReviewRow, RefundReviewRuleRow, RefundRuleCreate, RefundRuleRevise, StaffPasswordStatus, OutboxStuckRow,
   ActionResult, ApprovalDetail, StoreMethodSave, StoreMethodView, StoreQrCode, StoreQrCreate, StoreSyncEvent, ChannelAccountTransfer, QualificationImport, QualificationVersion, TransferCreate, ApprovalRow, ApprovalTask, ApprovalView, ChannelRow, CollectionPolicyView, DataScopeRow, Detail, EntryRow,
   ExceptionRow, MerchantDetail, MerchantRow, OnboardingDetail, OnboardingRow, OrderDetail, OrderLogEntry, OrderRow, ProductRow, StoreDetail, StoreRow,
   AssistedProfileView, CapabilityProgress, EntityMaterials, MerchantChannels, MerchantConfirmResult, MerchantCreation, SourceEvent, TestMerchantContext, TestMerchantCreated,
@@ -341,6 +341,29 @@ export interface PayCenterApi {
     issueActivationCode(no: string): Promise<IssuedActivationCode>;
     revokeActivationCodes(no: string): Promise<{ terminalNo: string; revoked: number }>;
     reportLost(no: string): Promise<TerminalRow>;
+  };
+  /** 退款复核队列：待一审，至多 200 条；通过 / 驳回必填原因，复核人不能是申请人 */
+  refundReviews: {
+    list(q: { storeNo?: string }): Promise<RefundReviewRow[]>;
+    review(refundNo: string, body: { decision: "APPROVE" | "REJECT"; reason: string }): Promise<RefundReviewRow>;
+  };
+  /** 退款复核规则：同范围只有一条生效；revise 带 expectedRevision，冲突 409 */
+  refundRules: {
+    list(q: { scopeType?: string; scopeNo?: string; history?: boolean }): Promise<RefundReviewRuleRow[]>;
+    create(body: RefundRuleCreate): Promise<RefundReviewRuleRow>;
+    revise(ruleNo: string, body: RefundRuleRevise): Promise<RefundReviewRuleRow>;
+    retire(ruleNo: string, reason: string): Promise<RefundReviewRuleRow>;
+  };
+  /** 员工终端密码（商户成员详情里）：密码只在 set 的请求里出现一次，不回显 */
+  staffPasswords: {
+    get(membershipNo: string): Promise<StaffPasswordStatus>;
+    set(membershipNo: string, body: { loginName: string | null; password: string; reason: string }): Promise<StaffPasswordStatus>;
+    clear(membershipNo: string, reason: string): Promise<StaffPasswordStatus>;
+  };
+  /** 结果推送放弃事件：列出 GIVEN_UP / BLOCKED，重投追加一次人工投递 */
+  outbox: {
+    list(q: { destination?: string; size?: number }): Promise<OutboxStuckRow[]>;
+    retry(eventNo: string, reason: string): Promise<{ eventNo: string; attempt: number }>;
   };
   apps: {
     list(q: Q): Promise<PayPage<AppRow>>;
@@ -773,6 +796,25 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       issueActivationCode: (no) => c.command(`/terminals/${e(no)}/activation-codes`, undefined, { idempotent: false }),
       revokeActivationCodes: (no) => c.command(`/terminals/${e(no)}/activation-codes/revoke`, undefined, { idempotent: false }),
       reportLost: (no) => c.command(`/terminals/${e(no)}/report-lost`, undefined, { idempotent: false }),
+    },
+    refundReviews: {
+      list: (q) => c.get("/refund-reviews", q),
+      review: (no, body) => c.command(`/refund-reviews/${e(no)}/review`, { ...body }, { idempotent: false }),
+    },
+    refundRules: {
+      list: (q) => c.get("/refund-review-rules", q),
+      create: (body) => c.command("/refund-review-rules", { ...body }),
+      revise: (no, body) => c.command(`/refund-review-rules/${e(no)}`, { ...body }, { method: "PUT" }),
+      retire: (no, reason) => c.command(`/refund-review-rules/${e(no)}/retire`, { reason }, { idempotent: false }),
+    },
+    staffPasswords: {
+      get: (no) => c.get(`/merchant-members/${e(no)}/terminal-password`),
+      set: (no, body) => c.command(`/merchant-members/${e(no)}/terminal-password`, { ...body }, { method: "PUT", idempotent: false }),
+      clear: (no, reason) => c.command(`/merchant-members/${e(no)}/terminal-password?reason=${encodeURIComponent(reason)}`, undefined, { method: "DELETE", idempotent: false }),
+    },
+    outbox: {
+      list: (q) => c.get("/outbox-events", q),
+      retry: (no, reason) => c.command(`/outbox-events/${e(no)}/retry`, { reason }, { idempotent: false }),
     },
     apps: {
       list: (q) => c.page("/apps", q),

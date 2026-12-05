@@ -28,7 +28,9 @@ export type PayCenterTabKey =
   // P10
   | "credentials" | "audit-events"
   // P12 开放 API
-  | "app-applications" | "api-catalog" | "platform-keys";
+  | "app-applications" | "api-catalog" | "platform-keys"
+  // 第二批：退款复核队列 / 规则、结果推送放弃事件
+  | "refund-reviews" | "refund-rules" | "outbox-events";
 
 export interface PayCenterTab {
   key: PayCenterTabKey;
@@ -52,6 +54,9 @@ export const PAY_CENTER_TABS: readonly PayCenterTab[] = [
   { key: "exceptions", perm: "pay:order:view", group: "trade", zh: "异常交易", en: "Exceptions" },
   { key: "refunds", perm: "pay:refund:view", group: "trade", zh: "退款订单", en: "Refunds" },
   { key: "attempts", perm: "pay:order:view", group: "trade", zh: "交易流水", en: "Transaction log" },
+  // 第二批：收单退款复核（near-pay /refund-reviews、/refund-review-rules）
+  { key: "refund-reviews", perm: "pay:refund-review:view", group: "trade", zh: "退款复核", en: "Refund review" },
+  { key: "refund-rules", perm: "pay:refund-rule:view", group: "trade", zh: "复核规则", en: "Review rules" },
   { key: "channels", perm: "pay:channel:view", group: "channel", zh: "支付渠道", en: "Channels" },
   { key: "products", perm: "pay:product:view", group: "channel", zh: "支付产品", en: "Products" },
   // 收款接入的查看码：near-pay OpsCollectionEntryController 用 pay:collection-entry:view（2026-11-20 核对）
@@ -84,6 +89,8 @@ export const PAY_CENTER_TABS: readonly PayCenterTab[] = [
   { key: "channel-callbacks", perm: "pay:trace:view", group: "ops", zh: "渠道回调", en: "Channel callbacks" },
   { key: "request-logs", perm: "pay:trace:view", group: "ops", zh: "请求日志", en: "Request logs" },
   { key: "audit-events", perm: "pay:audit:view", group: "ops", zh: "审计事件", en: "Audit events" },
+  // 第二批：成功结果推送放弃后的查看与重投（near-pay /outbox-events）
+  { key: "outbox-events", perm: "pay:outbox:view", group: "ops", zh: "结果推送", en: "Result pushes" },
 ];
 
 export const PAY_CENTER_GROUP_LABEL: Record<PayCenterTab["group"], { zh: string; en: string }> = {

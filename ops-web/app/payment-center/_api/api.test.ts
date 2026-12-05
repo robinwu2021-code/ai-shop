@@ -246,6 +246,43 @@ describe("P5 渠道账户、门店绑定、认领与补齐的端点（TDD §2.11
   });
 });
 
+describe("P13 退款复核、复核规则、员工终端密码、结果推送（near-pay /pay-ops/v2）", () => {
+  it("退款复核：列表带门店；通过 / 驳回走 review 且不带幂等号", async () => {
+    const { f, api } = httpApi([]);
+    await api.refundReviews.list({ storeNo: "S1" });
+    await api.refundReviews.review("R 1", { decision: "APPROVE", reason: "核对无误" });
+    expect(call(f, 0).url).toBe("/pay/refund-reviews?storeNo=S1");
+    expect(call(f, 1)).toEqual({ url: "/pay/refund-reviews/R%201/review", method: "POST", body: { decision: "APPROVE", reason: "核对无误" } });
+  });
+  it("复核规则：新建 POST；调整是 PUT 带 expectedRevision；停用走 retire", async () => {
+    const { f, api } = httpApi({});
+    await api.refundRules.list({ scopeType: "STORE", history: true });
+    await api.refundRules.create({ scopeType: "STORE", scopeNo: "S1", singleLimitMinor: 100, reason: "x" } as never);
+    await api.refundRules.revise("RU1", { expectedRevision: 2, reason: "调额" } as never);
+    await api.refundRules.retire("RU1", "不再需要");
+    expect(call(f, 0).url).toBe("/pay/refund-review-rules?scopeType=STORE&history=true");
+    expect(call(f, 1)).toMatchObject({ url: "/pay/refund-review-rules", method: "POST", body: { scopeNo: "S1" } });
+    expect(call(f, 2)).toMatchObject({ url: "/pay/refund-review-rules/RU1", method: "PUT", body: { expectedRevision: 2 } });
+    expect(call(f, 3)).toMatchObject({ url: "/pay/refund-review-rules/RU1/retire", method: "POST", body: { reason: "不再需要" } });
+  });
+  it("员工终端密码：PUT 设置；DELETE 不带请求体、原因走查询参数", async () => {
+    const { f, api } = httpApi({});
+    await api.staffPasswords.get("M1");
+    await api.staffPasswords.set("M1", { loginName: null, password: "Abcd1234", reason: "首次" });
+    await api.staffPasswords.clear("M1", "离职 交接");
+    expect(call(f, 0).url).toBe("/pay/merchant-members/M1/terminal-password");
+    expect(call(f, 1)).toMatchObject({ method: "PUT", body: { password: "Abcd1234" } });
+    expect(call(f, 2)).toEqual({ url: "/pay/merchant-members/M1/terminal-password?reason=%E7%A6%BB%E8%81%8C%20%E4%BA%A4%E6%8E%A5", method: "DELETE", body: undefined });
+  });
+  it("结果推送：列表带 destination；重投走 retry", async () => {
+    const { f, api } = httpApi({ eventNo: "E1", attempt: 13 });
+    await api.outbox.list({ destination: "TERMINAL", size: 50 });
+    await api.outbox.retry("E1", "对端已恢复");
+    expect(call(f, 0).url).toBe("/pay/outbox-events?destination=TERMINAL&size=50");
+    expect(call(f, 1)).toEqual({ url: "/pay/outbox-events/E1/retry", method: "POST", body: { reason: "对端已恢复" } });
+  });
+});
+
 import { describe as describePending, it as itPending, expect as expectPending } from "vitest";
 import { isPendingApproval } from "../shared";
 

@@ -596,3 +596,26 @@ export type PlatformKeyUsage = (typeof PLATFORM_KEY_USAGES)[number];
 /** 已公布的平台公钥（VERIFIED 预告 / ACTIVE / 重叠期内 ROTATING）；草稿不在这里，在凭证管理（PLATFORM_OPEN） */
 export interface PlatformKeyRow { usage: PlatformKeyUsage; keyId: number; versionIndex: number; serial: string; status: string; fingerprint: string; publicKeyPem: string; enabledAt: number | null; overlapUntil: number | null }
 export interface PlatformKeyGenerated { usage: PlatformKeyUsage; keyId: number; version: CredentialVersion }
+
+// ════ 第二批（2026-12-05）：退款复核队列 / 规则、员工终端密码、出箱放弃事件（near-pay /pay-ops/v2） ════
+
+/** 待一审的退款（GET /refund-reviews）：OpsTerminalDtos.RefundReviewDto；时间为 UTC 毫秒 */
+export interface RefundReviewRow {
+  refundNo: string; payOrderNo: string; merchantNo: string; storeNo: string; terminalNo: string | null;
+  amountMinor: number; currency: string; reason: string | null; requestedBy: string | null; requesterKind: string | null;
+  reviewRuleNo: string | null; reviewRuleRevision: number | null; reviewStatus: string; status: string; orderOperator: string | null; createdAt: number | null;
+}
+export const REFUND_REVIEW_STATUSES = ["PENDING_FIRST", "APPROVED", "REJECTED"] as const;
+export const REFUND_RULE_SCOPE_TYPES = ["STORE", "MARKET"] as const;
+/** 退款复核规则（OpsTerminalDtos.RuleDto）：金额为最小单位，ratioPpm 为占原单金额的百万分比 */
+export interface RefundReviewRuleRow {
+  ruleNo: string; revision: number; scopeType: string; scopeNo: string; singleLimitMinor: number | null; dailyLimitMinor: number | null;
+  ratioPpm: number | null; maxDays: number | null; forceReview: boolean; status: string; createdAt: number | null;
+}
+export interface RefundRuleCreate { scopeType: string; scopeNo: string; singleLimitMinor: number | null; dailyLimitMinor: number | null; ratioPpm: number | null; maxDays: number | null; forceReview: boolean; reason: string }
+export interface RefundRuleRevise { expectedRevision: number; singleLimitMinor: number | null; dailyLimitMinor: number | null; ratioPpm: number | null; maxDays: number | null; forceReview: boolean; reason: string }
+/** 成员的终端登录密码状态（TerminalPasswordDto）：不含密码 */
+export interface StaffPasswordStatus { membershipNo: string; set: boolean; loginName: string | null; failedCount: number; lockedUntil: number | null; setBy: string | null; passwordSetAt: number | null }
+/** 出箱里已放弃 / 被拦下的事件（OpsOutboxController.StuckDto） */
+export interface OutboxStuckRow { eventNo: string; destination: string; eventType: string; aggregateType: string; aggregateNo: string; state: string; attempt: number; responseCode: string | null; lastAt: number | null }
+export const OUTBOX_STATES = ["GIVEN_UP", "BLOCKED"] as const;

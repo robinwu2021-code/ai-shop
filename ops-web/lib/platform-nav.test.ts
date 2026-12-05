@@ -29,7 +29,7 @@ describe('platform primary navigation', () => {
     expect(nav[4].children?.map(l => [l.href, l.group])).toEqual([
       ['/payment-center?tab=approvals', '审批'],
       ['/payment-center?tab=merchants', '支付商户'], ['/payment-center?tab=stores', '支付商户'], ['/payment-center?tab=onboardings', '支付商户'], ['/payment-center?tab=merchant-changes', '支付商户'], ['/payment-center?tab=merchant-members', '支付商户'], ['/payment-center?tab=association-repairs', '支付商户'],
-      ['/payment-center?tab=orders', '交易'], ['/payment-center?tab=exceptions', '交易'], ['/payment-center?tab=attempts', '交易'], ['/payment-center?tab=refunds', '交易'],
+      ['/payment-center?tab=orders', '交易'], ['/payment-center?tab=exceptions', '交易'], ['/payment-center?tab=attempts', '交易'], ['/payment-center?tab=refunds', '交易'], ['/payment-center?tab=refund-reviews', '交易'], ['/payment-center?tab=refund-rules', '交易'],
       ['/payment-center?tab=channels', '渠道接入'], ['/payment-center?tab=products', '渠道接入'], ['/payment-center?tab=access', '渠道接入'],
       ['/payment-center?tab=terminals', '渠道接入'], ['/payment-center?tab=app-applications', '渠道接入'], ['/payment-center?tab=apps', '渠道接入'], ['/payment-center?tab=api-catalog', '渠道接入'],
       ['/payment-center?tab=channel-costs', '费率'], ['/payment-center?tab=commission-rules', '费率'],
@@ -41,7 +41,7 @@ describe('platform primary navigation', () => {
     const settingsHrefs = nav[0].children?.map(l => l.href) ?? [];
     expect(settingsHrefs).not.toContain('/merchants?tab=payment-channels');
     expect(settingsHrefs).toEqual(expect.arrayContaining(['/payment-center?tab=data-scopes', '/payment-center?tab=approval-flows', '/payment-center?tab=settings',
-      '/payment-center?tab=alert-events', '/payment-center?tab=alert-rules', '/payment-center?tab=channel-calls', '/payment-center?tab=channel-callbacks', '/payment-center?tab=request-logs']));
+      '/payment-center?tab=alert-events', '/payment-center?tab=alert-rules', '/payment-center?tab=channel-calls', '/payment-center?tab=channel-callbacks', '/payment-center?tab=request-logs', '/payment-center?tab=audit-events', '/payment-center?tab=outbox-events']));
     expect(nav[0].children?.find(l => l.href === '/payment-center?tab=data-scopes')?.group).toBe('权限管理');
     expect(NAV.flatMap(s => s.children ?? []).find(l => l.href === '/merchants?tab=onboarding')?.perm).toBe('merchant:admission:read');
   });

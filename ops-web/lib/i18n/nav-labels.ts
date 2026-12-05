@@ -34,6 +34,8 @@ const OVERLAY: Record<string, Record<string, string>> = {
   "关联修复": { en: "Association Repairs" },
   "凭证管理": { en: "Credentials" },
   "审计事件": { en: "Audit Events" },
+  "复核规则": { en: "Review Rules" },
+  "结果推送": { en: "Result Pushes" },
   "接入申请": { en: "API Applications" },
   "API 清单": { en: "API Catalog" },
   "开放平台密钥": { en: "Open Platform Keys" },

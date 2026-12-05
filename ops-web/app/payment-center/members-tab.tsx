@@ -16,6 +16,8 @@ import { fmtTime } from "@/lib/utils";
 import { useCopy, fill } from "@/lib/use-copy";
 import { DetailLoader, joinCsv, options, reasonField, usePc, useRun, useTabList } from "./shared";
 import { P8_COPY, type P8Copy } from "./p8-copy";
+import { P13_COPY } from "./p13-copy";
+import { StaffPasswordSection } from "./staff-password-section";
 
 const NAME = "merchant-members";
 
@@ -29,6 +31,7 @@ export const p8Label = (m: P8Copy, prefix: string, v: string | null | undefined)
 export function MembersTab({ header }: { header: React.ReactNode }) {
   const c = usePc();
   const m = useCopy(P8_COPY);
+  const m13 = useCopy(P13_COPY);
   const operator = useDraftOperator();
   const run = useRun(NAME);
   const statusMap = React.useMemo(() => p8Map(m, "st_member", MEMBER_STATUSES, { ACTIVE: "success", SUSPENDED: "warning", REVOKED: "danger" }), [m]);
@@ -58,7 +61,7 @@ export function MembersTab({ header }: { header: React.ReactNode }) {
               { label: m.validUntil, value: x.validUntil ? fmtTime(x.validUntil) : "—" },
               { label: m.grantedBy, value: x.grantedBy },
               { label: m.revokeReason, value: x.revokeReason ?? "—" },
-            ] }]} actions={<DetailActions ctx={ctx} keys={d.allowedActions} />} />;
+            ] }, { title: m13.spSection, content: <StaffPasswordSection api={api} membershipNo={x.membershipNo} run={run} /> }]} actions={<DetailActions ctx={ctx} keys={d.allowedActions} />} />;
           }}
         </DetailLoader>
       ),

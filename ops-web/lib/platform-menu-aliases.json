@@ -218,7 +218,8 @@
     "group": "渠道接入",
     "ready": true,
     "sourcePoint": null
-  },  {
+  },
+  {
     "functionKey": "finance",
     "pointCode": "OPS_FINANCE__PAYCENTER_API_CATALOG",
     "href": "/payment-center?tab=api-catalog",
@@ -228,7 +229,6 @@
     "ready": true,
     "sourcePoint": "OPS_FINANCE__PAYCENTER_APPS"
   },
-
   {
     "functionKey": "finance",
     "pointCode": "OPS_FINANCE__PAYCENTER_DATA_SCOPES",
@@ -268,7 +268,8 @@
     "group": "支付配置",
     "ready": true,
     "sourcePoint": null
-  },  {
+  },
+  {
     "functionKey": "finance",
     "pointCode": "OPS_FINANCE__PAYCENTER_PLATFORM_KEYS",
     "href": "/payment-center?tab=platform-keys",
@@ -278,7 +279,6 @@
     "ready": true,
     "sourcePoint": "OPS_FINANCE__PAYCENTER_CREDENTIALS"
   },
-
   {
     "functionKey": "finance",
     "pointCode": "OPS_FINANCE__PAYCENTER_ALERT_EVENTS",
@@ -436,6 +436,36 @@
     "label": "储值交易",
     "perm": "pay:stored-value:view",
     "group": "会员资产",
+    "ready": true,
+    "sourcePoint": null
+  },
+  {
+    "functionKey": "finance",
+    "pointCode": "OPS_FINANCE__PAYCENTER_REFUND_REVIEWS",
+    "href": "/payment-center?tab=refund-reviews",
+    "label": "退款复核",
+    "perm": "pay:refund-review:view",
+    "group": "交易",
+    "ready": true,
+    "sourcePoint": null
+  },
+  {
+    "functionKey": "finance",
+    "pointCode": "OPS_FINANCE__PAYCENTER_REFUND_RULES",
+    "href": "/payment-center?tab=refund-rules",
+    "label": "复核规则",
+    "perm": "pay:refund-rule:view",
+    "group": "交易",
+    "ready": true,
+    "sourcePoint": null
+  },
+  {
+    "functionKey": "finance",
+    "pointCode": "OPS_FINANCE__PAYCENTER_OUTBOX_EVENTS",
+    "href": "/payment-center?tab=outbox-events",
+    "label": "结果推送",
+    "perm": "pay:outbox:view",
+    "group": "支付运维",
     "ready": true,
     "sourcePoint": null
   }
