@@ -91,3 +91,19 @@ describe("「是不是我」按 near-pay 员工号判断（/me/access）", () =>
     expect(src).toMatch(/key: "submitEnable"[\s\S]*subjectType: "DATA_SCOPE_ENABLE"[\s\S]*action: "ENABLE"/);
   });
 });
+
+describe("near-pay 错误文案键不直接露给运营（166 验收：规则并发修改弹出 err.conflict）", () => {
+  it("err.* 按 HTTP 状态换成人话；VERSION_CONFLICT 与普通文本照旧", async () => {
+    const { errorText } = await import("./shared");
+    const { PayOpsError } = await import("./_api/client");
+    const { PAY_CENTER_COPY } = await import("./copy");
+    const c = PAY_CENTER_COPY.zh;
+    expect(errorText(new PayOpsError("err.conflict", { status: 409, reasonCode: "STATE_CONFLICT" }), c)).toBe(c.errConflict);
+    expect(errorText(new PayOpsError("err.not_found", { status: 404, reasonCode: "NOT_FOUND" }), c)).toBe(c.errNotFound);
+    expect(errorText(new PayOpsError("err.forbidden", { status: 403 }), c)).toBe(c.errForbidden);
+    expect(errorText(new PayOpsError("err.internal", { status: 500 }), c)).toBe(c.errServer);
+    expect(errorText(new PayOpsError("err.bad_request", { status: 400 }), c)).toBe(c.errBadRequest);
+    expect(errorText(new PayOpsError("x", { status: 409, reasonCode: "VERSION_CONFLICT" }), c)).toBe(c.versionChanged);
+    expect(errorText(new PayOpsError("退款金额超过可退余额", { status: 400 }), c)).toBe("退款金额超过可退余额");
+  });
+});

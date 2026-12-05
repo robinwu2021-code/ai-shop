@@ -64,7 +64,18 @@ export function useRefresh(name: string) {
 export function errorText(e: unknown, c: C): string {
   if (e instanceof PayOpsError && e.reasonCode === "VERSION_CONFLICT") return c.versionChanged;
   if (e && typeof e === "object" && "reasonCode" in e && (e as { reasonCode?: string }).reasonCode === "VERSION_CONFLICT") return c.versionChanged;
-  return e instanceof Error ? e.message : String(e);
+  const msg = e instanceof Error ? e.message : String(e);
+  // near-pay 的业务异常 message 是未翻译的文案键（如 err.conflict）：按 HTTP 状态换成人话，不把键名露给运营
+  if (/^err\.[\w.]+$/.test(msg)) {
+    const status = e instanceof PayOpsError ? e.status : 0;
+    if (status === 409 || msg.endsWith("conflict")) return c.errConflict;
+    if (status === 404 || msg.endsWith("not_found")) return c.errNotFound;
+    if (status === 403 || msg.endsWith("forbidden")) return c.errForbidden;
+    if (status === 401) return c.errUnauthorized;
+    if (status >= 500) return c.errServer;
+    return c.errBadRequest;
+  }
+  return msg;
 }
 
 /**
