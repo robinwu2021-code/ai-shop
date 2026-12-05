@@ -18,8 +18,8 @@
 | 項 | 值 |
 |---|---|
 | 商城 | Docker 容器 `ai-shop-v2-beauty`（host 網路，`192.168.3.81:18190`），`/data0/app/ai-shop-v2-beauty/run.sh start\|stop\|restart` |
-| 版本 | `release-ref`=`6f0be3c1a-retail`，是 `85c8d164f` 加上付款播報文案（cherry-pick `785d5a2bb`）。12-05 00:43 重啟。前一版的 ref 留在 `release-ref.before-speech-*` |
-| 啟動參數 | `--shop.beauty.enabled=false --shop.food.enabled=false --shop.inventory.enabled=false --shop.inventory.stock-authority=PLATFORM` |
+| 版本 | `release-ref`=`2fbbfbe94-beauty`（12-05 09:06 UTC 部署，用戶批准；零售 + 內嵌美業，jar sha256 `dbdf825d…`）。備份 `run.sh` / `release-ref` 的 `.before-beauty-20261205T090603Z`；上一版 `6f0be3c1a-retail`（`85c8d164f` + 播報文案） |
+| 啟動參數 | `--shop.beauty.enabled=true --shop.food.enabled=false --shop.inventory.enabled=false --shop.inventory.stock-authority=PLATFORM` |
 | 主庫 | 與 .80 共用，`SPRING_FLYWAY_ENABLED=true`，baseline 622 |
 | 外網 | `https://nearshop.umeshop.ai/shop-api-v2-beauty/` 經 166 nginx（`snippets/ai-shop-beauty81.locations.conf`）轉到 81:18190。actuator 回 404 是預期的，`/biz/` 可用 |
 | 進銷存 | `/data0/app/inventory-shop`（`inventory@e0d5796`，獨立倉庫 `../inventory`），`:8086`。12-05 由進銷存會話還原，記錄在 `deploy/ume/inventory-svc-shop/README.md` |
@@ -59,9 +59,9 @@
 
 ## 4. 把較新的 v2 部署到 81 之前
 
-`11f2a34c2`（退役內嵌進銷存）等提交已在 origin/v2，但 81 還在 `85c8d164f` 系列。換包前要逐項核對，給用戶看，批准後才部署：
+12-05 已換成 `2fbbfbe94-beauty`（含 `11f2a34c2`）。換包前核對的結論與後續：
 
-- **V736 遷移**：`V736__inventory_menu_gate_service.sql` 會在與 .80 共用的主庫上跑 Flyway。要先看清它改什麼、對 .80 有沒有影響。
+- **V736 沒有執行**：81 主庫是 `n_base`，`SPRING_APPLICATION_JSON` 裡 `spring.flyway.enabled=false`（env 的 `SPRING_FLYWAY_ENABLED=true` 被它蓋過）。運營端進銷存選單仍門在 `shop.inventory.enabled`（81 上為 false，不顯示）；要改需另審，因 `n_base` 與 .80 共用。
 - **鎖庫復測**：在 PLATFORM 下重測鎖庫（下單鎖、結算確認、取消釋放）。
 - **RabbitMQ 消費者**：near-pay 支付結果的消費者已在 81 開啟（記錄在 `b06e308d7`）。換包時要保留這組配置，並核對新包仍然讀它。
 - **進銷存選單**：新版的運營端進銷存選單由 `shop.inventory.console` 門控。
