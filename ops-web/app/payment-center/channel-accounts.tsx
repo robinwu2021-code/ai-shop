@@ -30,7 +30,7 @@ import { fmtTime } from "@/lib/utils";
 import { MiniTable, errorText, usePc } from "./shared";
 import { CHANNEL_ACCOUNTS_COPY, type ChannelAccountsCopy } from "./channel-accounts-copy";
 import { CHANNEL_ACCOUNT_EXTRAS_COPY } from "./channel-account-extras-copy";
-import { CloseUnavailableNote, QualificationsPanel, ResumeApprovalPanel, TransfersPanel } from "./channel-account-extras";
+import { CloseUnavailableNote, TransfersPanel } from "./channel-account-extras";
 
 export const useCac = () => useCopy(CHANNEL_ACCOUNTS_COPY);
 type Run = <R>(fn: () => Promise<R>, ok?: string) => Promise<R>;
@@ -38,25 +38,14 @@ const KEY = "pay-center";
 const tr = (m: ChannelAccountsCopy, k: string, fb: string) => (m as Record<string, string>)[k] ?? fb;
 const SELECT = "h-[var(--ctl-h)] rounded-control border border-border bg-background px-2 txt-body";
 
-/** 密钥形态（near-pay KEY_CHANNELS）：没有的渠道不出表单 */
-export const KEY_CHANNELS: Record<string, "composite" | "secret" | "privateKey"> = {
-  NEWEBPAY: "composite", LINEPAY: "secret", JKOPAY: "secret", MOCKPAY: "secret", PAYBY: "privateKey",
-};
-
-/** 录入的密钥是否齐（蓝新 32 + 16 位；PayBy 私钥 + 公钥 PEM；其余 secret ≥16 位） */
-export function keyReady(shape: "composite" | "secret" | "privateKey", v: { secret: string; hashKey: string; hashIv: string; publicMaterial: string }): boolean {
-  if (shape === "composite") return v.hashKey.length === 32 && v.hashIv.length === 16;
-  if (shape === "privateKey") return v.secret.includes("PRIVATE KEY") && v.publicMaterial.includes("BEGIN");
-  return v.secret.length >= 16;
-}
-
 /** 门店可直接绑定的账户：本商户已核验、可收款，且该渠道在门店上还没有生效绑定（near-pay StoreBindingsTab） */
 export function bindableAccounts(accounts: ChannelAccountRow[], bindings: StoreBinding[]): ChannelAccountRow[] {
   const active = bindings.filter((b) => b.status === "ACTIVE");
   return accounts.filter((a) => a.verificationStatus === "VERIFIED" && a.status === "ACTIVE" && !active.some((b) => b.payChannel === a.payChannel));
 }
 
-function useMaps(m: ChannelAccountsCopy) {
+/** 账户、核验、绑定、认领的状态徽标（「支付设置 › 渠道账户」页签共用） */
+export function useMaps(m: ChannelAccountsCopy) {
   return React.useMemo(() => {
     const map = (values: readonly string[], prefix: string, tones: Record<string, BadgeTone>): StatusMap<string> =>
       Object.fromEntries(values.map((v) => [v, { label: tr(m, `${prefix}${v}`, v), tone: tones[v] ?? "muted" }]));
@@ -154,7 +143,8 @@ function AccountList({ api, merchantNo, run, open, prefill, onPrefill }: {
   );
 }
 
-function AccountDetailView({ api, no, run, back }: { api: PayCenterApi; no: string; run: Run; back: () => void }) {
+/** 账户详情（商户抽屉内切换；「支付设置 › 渠道账户」页签的查看抽屉直接用它，不传 back） */
+export function AccountDetailView({ api, no, run, back }: { api: PayCenterApi; no: string; run: Run; back?: () => void }) {
   const m = useCac();
   const mx = useCopy(CHANNEL_ACCOUNT_EXTRAS_COPY);
   const c = usePc();
@@ -163,7 +153,6 @@ function AccountDetailView({ api, no, run, back }: { api: PayCenterApi; no: stri
   const canManage = allow("pay:channel-account:manage");
   const { confirm, dialog } = useConfirm();
   const [tab, setTab] = React.useState("info");
-  const [keyId, setKeyId] = React.useState("");
   const q = useQuery({ queryKey: [KEY, "merchants", "channel-account", api.source, no], queryFn: () => api.channelAccounts.detail(no) });
   const bindings = useQuery({ queryKey: [KEY, "merchants", "channel-account-bindings", api.source, no], queryFn: () => api.channelAccounts.bindings(no), enabled: tab === "stores" });
   if (q.isPending) return <Skeleton className="h-40 w-full" />;
@@ -185,7 +174,7 @@ function AccountDetailView({ api, no, run, back }: { api: PayCenterApi; no: stri
           <StatusBadge value={a.verificationStatus} map={maps.verify} />
           <StatusBadge value={a.status} map={maps.account} />
         </div>
-        <Button size="sm" variant="ghost" onClick={back}>{m.back}</Button>
+        {back && <Button size="sm" variant="ghost" onClick={back}>{m.back}</Button>}
       </div>
       {canManage && (
         <div className="flex flex-wrap gap-2">
@@ -198,15 +187,13 @@ function AccountDetailView({ api, no, run, back }: { api: PayCenterApi; no: stri
         </div>
       )}
       {has("update") && canManage && <ChannelAccountEdit api={api} account={a} version={d.version} run={run} onDone={() => void q.refetch()} />}
-      {has("resume") && <ResumeApprovalPanel api={api} no={no} run={run} changed={() => void q.refetch()} />}
       {has("close") && <CloseUnavailableNote />}
       <Tabs value={tab} onChange={setTab} tabs={[
         { key: "info", label: m.tabInfo }, { key: "products", label: m.tabProducts }, { key: "credential", label: m.tabCredential },
         { key: "stores", label: m.tabStores }, { key: "settle", label: m.tabSettle },
-        { key: "transfers", label: mx.tabTransfers }, { key: "qualifications", label: mx.tabQualifications }, { key: "logs", label: m.tabLogs },
+        { key: "transfers", label: mx.tabTransfers }, { key: "logs", label: m.tabLogs },
       ]} />
       {tab === "transfers" && <TransfersPanel api={api} detail={d} run={run} changed={() => void q.refetch()} />}
-      {tab === "qualifications" && <QualificationsPanel api={api} detail={d} run={run} />}
       {tab === "info" && <DetailBody sections={[{ title: m.tabInfo, fields: [
         { label: m.merchant, value: a.merchantName || a.merchantNo || m.platformParent },
         { label: m.payChannel, value: a.payChannel },
@@ -227,13 +214,6 @@ function AccountDetailView({ api, no, run, back }: { api: PayCenterApi; no: stri
             { label: m.keyId, value: a.credentialKeyId ? String(a.credentialKeyId) : m.keyIdUnbound },
             { label: m.credentialVersion, value: d.record.credentialVersion ? `v${d.record.credentialVersion}` : "—" },
           ] }]} />
-          {has("credential") && canManage && (
-            <div className="flex items-center gap-2">
-              <Input aria-label={m.keyId} placeholder={m.bindKeyPh} value={keyId} onChange={(e) => setKeyId(e.target.value.replace(/\D/g, ""))} className="max-w-60" />
-              <Button size="sm" variant="outline" disabled={!keyId} onClick={() => act(fill(m.bindKeyTitle, { no, key: keyId }), m.bindKeyDesc, async (r) => { await api.channelAccounts.bindCredential(no, { expectedVersion: d.version, keyId: Number(keyId), reason: r }); setKeyId(""); })}>{m.bindKey}</Button>
-            </div>
-          )}
-          {canManage && <KeyForm api={api} account={a} run={run} changed={() => void q.refetch()} />}
           <Note>{m.credentialNote}</Note>
         </div>
       )}
@@ -339,50 +319,6 @@ function ProductOpening({ api, detail, productCode, run, done, cancel }: { api: 
   );
 }
 
-function KeyForm({ api, account, run, changed }: { api: PayCenterApi; account: ChannelAccountRow; run: Run; changed: () => void }) {
-  const m = useCac();
-  const c = usePc();
-  const { confirm, dialog } = useConfirm();
-  const shape = KEY_CHANNELS[account.payChannel];
-  const [v, setV] = React.useState({ secret: "", hashKey: "", hashIv: "", publicMaterial: "" });
-  if (!shape) return <Notice>{fill(m.keyNoAdapter, { channel: account.payChannel })}</Notice>;
-  if (account.accountMode !== "MERCHANT_OWN" || account.status === "CLOSED") return <Notice>{account.status === "CLOSED" ? m.keyClosed : m.keyParent}</Notice>;
-  const rotating = account.status !== "UNVERIFIED";
-  const clear = () => setV({ secret: "", hashKey: "", hashIv: "", publicMaterial: "" });
-  const submit = () => void confirm({
-    title: fill(rotating ? m.keyRotateTitle : m.keyFirstTitle, { no: account.payMerchantNo }), desc: rotating ? m.keyRotateDesc : m.keyFirstDesc,
-    requireReason: true, reasonHint: c.reasonHint, confirmText: rotating ? m.keySubmitRotate : m.keySubmitFirst,
-    action: async (reason) => {
-      const body = shape === "composite" ? { hashKey: v.hashKey, hashIv: v.hashIv, reason } : shape === "privateKey" ? { secret: v.secret, publicMaterial: v.publicMaterial, reason } : { secret: v.secret, reason };
-      try {
-        await run(() => api.channelAccounts.enterKey(account.payMerchantNo, body), rotating ? m.keyRotated : undefined);
-      } finally { clear(); }
-      changed();
-    },
-  });
-  const FIELD = "w-full rounded-control border border-border bg-background px-2 py-1.5 txt-body font-mono";
-  return (
-    <div className="space-y-2 rounded-card border border-border p-3">
-      <p className="txt-label">{rotating ? m.keyRotate : m.keyEnter}</p>
-      {shape === "composite" && <>
-        <input type="password" autoComplete="off" aria-label={m.hashKey} placeholder={m.hashKey} className={"focus-ring " + FIELD} value={v.hashKey} onChange={(e) => setV((x) => ({ ...x, hashKey: e.target.value.trim() }))} />
-        <input type="password" autoComplete="off" aria-label={m.hashIv} placeholder={m.hashIv} className={"focus-ring " + FIELD} value={v.hashIv} onChange={(e) => setV((x) => ({ ...x, hashIv: e.target.value.trim() }))} />
-      </>}
-      {shape === "secret" && <input type="password" autoComplete="off" aria-label={m.secret} placeholder={m.secret} className={"focus-ring " + FIELD} value={v.secret} onChange={(e) => setV((x) => ({ ...x, secret: e.target.value.trim() }))} />}
-      {shape === "privateKey" && <>
-        <textarea rows={4} autoComplete="off" aria-label={m.privateKey} placeholder="-----BEGIN PRIVATE KEY-----" className={"focus-ring " + FIELD} value={v.secret} onChange={(e) => setV((x) => ({ ...x, secret: e.target.value }))} />
-        <textarea rows={3} autoComplete="off" aria-label={m.publicKey} placeholder="-----BEGIN PUBLIC KEY-----" className={"focus-ring " + FIELD} value={v.publicMaterial} onChange={(e) => setV((x) => ({ ...x, publicMaterial: e.target.value }))} />
-      </>}
-      <div className="flex items-center gap-2">
-        <Button size="sm" disabled={!keyReady(shape, v)} onClick={submit}>{rotating ? m.keySubmitRotate : m.keySubmitFirst}</Button>
-        <Button size="sm" variant="ghost" onClick={clear}>{m.keyClear}</Button>
-      </div>
-      <Note>{m.keyHint}</Note>
-      {dialog}
-    </div>
-  );
-}
-
 // ───────────────────────── 商户号认领 ─────────────────────────
 
 function ClaimsBlock({ api, merchantNo, run, onPrefill }: { api: PayCenterApi; merchantNo: string; run: Run; onPrefill: (p: Partial<RegisterForm>) => void }) {
@@ -392,7 +328,8 @@ function ClaimsBlock({ api, merchantNo, run, onPrefill }: { api: PayCenterApi; m
   const [openNo, setOpenNo] = React.useState<string | null>(null);
   const q = useQuery({ queryKey: [KEY, "merchants", "claims", api.source, merchantNo], queryFn: () => api.claims.list(merchantNo), enabled: allow("pay:channel-account:view"), retry: false });
   if (!allow("pay:channel-account:view") || q.isPending) return null;
-  if (q.error) return q.error instanceof PayOpsError && q.error.status === 404 ? <Note>{m.claimsUnavailable}</Note> : <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  // 认领开关（near-pay.channel-account-claims.enabled）关着时接口 404：整块不出
+  if (q.error) return q.error instanceof PayOpsError && q.error.status === 404 ? null : <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   if (!q.data.length) return null;
   return (
     <section className="space-y-2">

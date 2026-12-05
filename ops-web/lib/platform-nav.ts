@@ -2,6 +2,7 @@
 // route, permission and point identity for page tabs and the compatibility catalog.
 import { NAV, visibleLeaves, isLeafDisabled, type NavSection, type NavLeaf } from './nav';
 import aliases from './platform-menu-aliases.json';
+import { PAY_CENTER_TABS, PAY_CENTER_SECTION_LABEL, type PayCenterSection } from '@/app/payment-center/module';
 
 export const PLATFORM_MENU_ALIASES = aliases;
 
@@ -22,40 +23,30 @@ export function platformNav(nav: NavSection[] = NAV): NavSection[] {
   const settings = nav.find(s => s.key === 'iam')!;
   const mall = nav.find(s => s.key === 'commerce')!;
   const pc = (key: string, group?: string) => pick(`/payment-center?tab=${key}`, group);
-  const settingsRest = (settings.children ?? []).filter(l => l.group !== '基础配置');
-  const lastAccess = settingsRest.map(l => l.group).lastIndexOf('权限管理');
+  /** 支付三个入口的叶子：顺序、名字、分组都取 payment-center/module 的页签登记（菜单与页头同源） */
+  const pay = (section: PayCenterSection) => PAY_CENTER_TABS.filter(t => t.section === section).map(t => pc(t.key));
   /*
-   * 支付中心（TDD-支付中心菜单整合 §2.2，2026-11-20 起在本分支落地，原定交网关的 G4）：
-   * 「商户管理」改名「支付中心」，收全部支付业务；订单中心只留经营订单；平台设置的支付渠道移走，
-   * 加数据范围（权限管理）、支付配置、支付运维两组。V671 的 5 个既有入口 point_code 不变，href 由 V686 改到 /payment-center（支付中心是独立模块，商户/订单模块不再挂支付页签）。
-   * 还没原生化的页面不进菜单（P3 隐藏，不灰显）。
+   * 支付（运营端支付菜单重构 2026-12-05）：原「支付中心」一个入口拆成三个 —— 支付设置 / 收单业务 / 结算。
+   * 三个入口共用 /payment-center 一页，页头只列当前入口的页签；平台设置里不再放支付项。
+   * 叶子只列 near-pay v2 有接口的页面；点位与分组见 platform-menu-aliases.json（n_base 由 ops-menu-20261205 的 SQL 登记）。
    */
   return [
     { ...settings, label: '平台设置', pinBottom: false, children: [
       ...(settings.children ?? []).filter(l => l.group === '基础配置'),
-      pick('/finance?tab=pay-channels', '渠道费率'),
-      ...settingsRest.slice(0, lastAccess + 1), pc('data-scopes'), ...settingsRest.slice(lastAccess + 1),
-      pc('approval-flows'), pc('settings'), pc('credentials'), pc('platform-keys'),
-      pc('alert-events'), pc('alert-rules'), pc('channel-calls'), pc('channel-callbacks'), pc('request-logs'), pc('audit-events'), pc('outbox-events'),
+      ...(settings.children ?? []).filter(l => l.group !== '基础配置'),
     ] },
     { ...mall, label: '平台商城', pinBottom: false },
     { key: 'customers', label: '客户管理', icon: 'Users', modules: ['dashboard', 'customer', 'member', 'merchant'], href: '/customers?tab=overview', match: ['/customers'],
       children: aliases.filter(l => l.href.startsWith('/customers')) },
     { key: 'orders', label: '订单中心', icon: 'ReceiptText', modules: ['order', 'aftersale'], href: '/orders', match: ['/orders', '/after-sales'],
       children: [pick('/orders', '经营订单'), pick('/orders?tab=exception', '经营订单'), pick('/after-sales', '经营订单')] },
-    // key 沿用 paymentMerchant：菜单顺序与个人偏好按 key 存，改 key 会让已有设置失效
-    { key: 'paymentMerchant', label: '支付中心', icon: 'Landmark', modules: ['pay'], href: '/payment-center', match: ['/payment-center'],
-      children: [
-        pc('approvals'),
-        pc('merchants', '支付商户'), pc('stores'), pc('onboardings', '支付商户'), pc('merchant-changes'), pc('merchant-members'), pc('association-repairs'),
-        pc('orders', '交易'), pc('exceptions', '交易'), pc('attempts'), pc('refunds'), pc('refund-reviews'), pc('refund-rules'),
-        pc('channels', '渠道接入'), pc('products'), pc('access'), pc('terminals'), pc('app-applications'), pc('apps'), pc('api-catalog'),
-        // P3a（V685）：费率 / 资金结算 / 对账 / 会员资产；P3b、P3c 的页面接口出来再进
-        pc('channel-costs'), pc('commission-rules'),
-        pc('ledger-entries'), pc('settlements'), pc('withdrawals'), pc('payouts'),
-        pc('recon-diffs'),
-        pc('sv-accounts'), pc('sv-transactions'),
-      ] },
+    { key: 'paySettings', label: PAY_CENTER_SECTION_LABEL.settings.zh, icon: 'SlidersHorizontal', modules: ['pay'], href: '/payment-center?tab=channels', match: ['/payment-center'],
+      children: pay('settings') },
+    // 收单业务沿用 paymentMerchant：菜单顺序与个人偏好按 key 存，改 key 会让已有设置失效
+    { key: 'paymentMerchant', label: PAY_CENTER_SECTION_LABEL.acquiring.zh, icon: 'Landmark', modules: ['pay'], href: '/payment-center?tab=approvals', match: ['/payment-center'],
+      children: pay('acquiring') },
+    { key: 'paySettlement', label: PAY_CENTER_SECTION_LABEL.settlement.zh, icon: 'Scale', modules: ['pay'], href: '/payment-center?tab=channel-bills', match: ['/payment-center'],
+      children: pay('settlement') },
   ];
 }
 

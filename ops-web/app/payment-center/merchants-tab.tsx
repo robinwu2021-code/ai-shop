@@ -38,7 +38,8 @@ export function MerchantsTab({ header }: { header: React.ReactNode }) {
   const p8 = useCopy(P8_COPY);
   const ca = useCac();
   const workspace = useMerchantRowActions(api, run);
-  const pageActions = useMerchantPageActions(api, run);
+  // 测试商户的创建挪到「支付设置 › 测试商户」；代客建商户只在服务端开着（/merchant-creations/context 返回 enabled）时出现
+  const pageActions = useMerchantPageActions(api, run).filter((x) => x.key !== "createTest");
 
   const actions: ActionSpec<MerchantRow>[] = [
     {

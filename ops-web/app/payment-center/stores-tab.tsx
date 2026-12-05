@@ -14,7 +14,7 @@ import { PayListPage, PayRefCell, useDraftOperator } from "@/app/payment-center/
 import { STORE_MODES, STORE_SOURCE_STATUSES, type StoreAssociation, type StoreRow } from "@/app/payment-center/_api/types";
 import { fmtTime } from "@/lib/utils";
 import { StoreBindingsPanel, useCac } from "./channel-accounts";
-import { StoreMethods, StoreQrCodes, StoreSyncEvents } from "./store-extras";
+import { StoreMethods, StoreSyncEvents } from "./store-extras";
 import { STORE_EXTRAS_COPY } from "./store-extras-copy";
 import { useCopy } from "@/lib/use-copy";
 import { useCan } from "@/lib/use-can";
@@ -69,7 +69,6 @@ export function StoresTab({ header }: { header: React.ReactNode }) {
                     { header: c.validFrom, cell: (r) => fmtTime(r.validFrom) },
                     { header: c.validTo, cell: (r) => fmtTime(r.validTo) },
                   ]} /> },
-                  ...(allow("pay:collection-entry:view") ? [{ title: sx.qrTitle, content: <StoreQrCodes api={api} storeNo={s.storeNo} hasMerchant={!!s.merchantNo} run={run} /> }] : []),
                   ...(allow("pay:collection-policy:view") ? [{ title: sx.methodsTitle, content: <StoreMethods api={api} storeNo={s.storeNo} hasMerchant={!!s.merchantNo} run={run} /> }] : []),
                   { title: sx.syncTitle, content: <StoreSyncEvents api={api} storeNo={s.storeNo} /> },
                 ]}

@@ -1,25 +1,21 @@
 "use client";
 
-// 门店详情的三块补缺（TDD-支付中心运营页面 §2.13 P7）：收款码、支付方式、同步事件。
-// 写操作都留理由（收款码）或走门店收款策略的版本与资格校验（支付方式），near-pay 侧强制。
+// 门店详情的补缺（TDD-支付中心运营页面 §2.13 P7）：支付方式、同步事件。收款码 /stores/{no}/qr-codes 在 near-pay v2 没有接口，已下架（2026-12-05）。
+// 支付方式的保存走门店收款策略的版本与资格校验，near-pay 侧强制。
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { StatusBadge, type StatusMap } from "@/components/ui/status-badge";
-import type { BadgeTone } from "@/components/ui/badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton, ErrorState } from "@/components/ui/misc";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import type { PayCenterApi } from "@/app/payment-center/_api/api";
 import {
-  QR_KINDS,
-  type MethodChoice, type StoreMethodItem, type StoreMethodSave, type StoreMethodView, type StoreQrCode, type StoreSyncEvent,
+  type MethodChoice, type StoreMethodItem, type StoreMethodSave, type StoreMethodView, type StoreSyncEvent,
 } from "@/app/payment-center/_api/types";
 import { useCopy, fill } from "@/lib/use-copy";
 import { useCan } from "@/lib/use-can";
-import { fmtTime, money } from "@/lib/utils";
+import { fmtTime } from "@/lib/utils";
 import { MiniTable } from "./shared";
 import { STORE_EXTRAS_COPY, type StoreExtrasCopy } from "./store-extras-copy";
 
@@ -31,88 +27,8 @@ const key = (c: MethodChoice) => `${c.paymentMethodCode}|${c.test ? 1 : 0}`;
 
 // ── 1 收款码 ─────────────────────────────────────────────────────────────────
 
-const EMPTY_QR = { kind: "STORE", tableRef: "", single: "", daily: "" };
 /** 元 → 最小单位；留空交给 near-pay 用默认 */
-const toMinor = (v: string): number | null => (v.trim() === "" ? null : Math.round(Number(v) * 100));
 
-export function StoreQrCodes({ api, storeNo, hasMerchant, run }: { api: PayCenterApi; storeNo: string; hasMerchant: boolean; run: Run }) {
-  const m = useCopy(STORE_EXTRAS_COPY);
-  const allow = useCan();
-  const canManage = allow("pay:collection-entry:manage");
-  const { confirm, dialog } = useConfirm();
-  const [form, setForm] = React.useState(EMPTY_QR);
-  const statusMap = React.useMemo<StatusMap<string>>(() => ({ ACTIVE: { label: m.qst_ACTIVE, tone: "success" as BadgeTone }, DISABLED: { label: m.qst_DISABLED, tone: "muted" as BadgeTone } }), [m]);
-  const q = useQuery({ queryKey: [KEY, "stores", "qr-codes", api.source, storeNo], queryFn: () => api.stores.qrCodes(storeNo), enabled: hasMerchant });
-  if (!hasMerchant) return <Note>{m.qrNoMerchant}</Note>;
-  const single = toMinor(form.single), daily = toMinor(form.daily);
-  const valid = (form.kind !== "TABLE" || !!form.tableRef.trim())
-    && (single == null || (Number.isFinite(single) && single > 0)) && (daily == null || (Number.isFinite(daily) && daily > 0));
-
-  const create = async () => {
-    const fresh = await q.refetch(); // 建码非幂等：确认前用最新列表告诉人现在有几个
-    const active = (fresh.data ?? []).filter((c) => c.status === "ACTIVE").length;
-    void confirm({
-      title: m.qrNewTitle, desc: fill(m.qrNewDesc, { n: active }), requireReason: true, confirmText: m.qrNew,
-      action: async (reason) => {
-        await run(() => api.stores.createQrCode(storeNo, { kind: form.kind, tableRef: form.kind === "TABLE" ? form.tableRef.trim() : null, singleLimitMinor: single, dailyLimitMinor: daily, reason }));
-        setForm(EMPTY_QR);
-        await q.refetch();
-      },
-    });
-  };
-  const disable = (c: StoreQrCode) => void confirm({
-    title: fill(m.qrDisableTitle, { code: c.qrCode }), desc: m.qrDisableDesc, danger: true, requireReason: true, confirmText: m.qrDisable,
-    action: async (reason) => { await run(() => api.stores.disableQrCode(storeNo, c.qrCode, { expectedVersion: c.version ?? 0, reason })); await q.refetch(); },
-  });
-
-  return (
-    <div className="space-y-3">
-      <Note>{m.qrIntro}</Note>
-      {q.isPending ? <Skeleton className="h-16 w-full" /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : (
-        <MiniTable<StoreQrCode> rows={q.data} rowKey={(c) => c.qrCode} empty={m.qrEmpty} columns={[
-          { header: m.colCode, cell: (c) => <span className="txt-caption">{c.qrCode}</span> },
-          { header: m.colKind, cell: (c) => tr(m, `kind_${c.kind}`, c.kind) },
-          { header: m.colTable, cell: (c) => c.tableRef ?? "—" },
-          { header: m.colLimits, cell: (c) => `${money(c.singleLimitMinor, c.currency)} / ${money(c.dailyLimitMinor, c.currency)}` },
-          { header: m.colStatus, cell: (c) => <StatusBadge value={c.status} map={statusMap} /> },
-          { header: m.colLinks, cell: (c) => (c.url || c.storeCodeUrl ? (
-            <span className="flex flex-col gap-0.5">
-              {c.url && <a className="focus-ring txt-caption underline" href={c.url} target="_blank" rel="noopener noreferrer">{m.linkPay}</a>}
-              {c.storeCodeUrl && <a className="focus-ring txt-caption underline" href={c.storeCodeUrl} target="_blank" rel="noopener noreferrer">{m.linkStore}</a>}
-            </span>
-          ) : <span className="txt-caption text-warning-ink">{m.noLink}</span>) },
-          { header: "", cell: (c) => canManage && c.status === "ACTIVE" && (c.version == null
-            ? <span className="txt-caption text-muted-foreground" title={m.qrNoVersion}>—</span>
-            : <Button size="sm" variant="ghost" onClick={() => disable(c)}>{m.qrDisable}</Button>) },
-        ]} />
-      )}
-      {canManage && (
-        <section className="space-y-2" aria-label={m.qrNew}>
-          <h4 className="txt-label">{m.qrNew}</h4>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <div className="flex gap-2" role="radiogroup" aria-label={m.qrKind}>
-              {QR_KINDS.map((k) => (
-                <Button key={k} size="sm" variant={form.kind === k ? "default" : "outline"} aria-pressed={form.kind === k} onClick={() => setForm((f) => ({ ...f, kind: k }))}>{tr(m, `kind_${k}`, k)}</Button>
-              ))}
-            </div>
-            <Input aria-label={m.qrTableRef} placeholder={m.qrTableRefPh} disabled={form.kind !== "TABLE"} value={form.tableRef} onChange={(e) => setForm((f) => ({ ...f, tableRef: e.target.value }))} />
-            <Input aria-label={m.qrSingleLimit} placeholder={m.qrSingleLimit} inputMode="decimal" value={form.single} onChange={(e) => setForm((f) => ({ ...f, single: e.target.value }))} />
-            <Input aria-label={m.qrDailyLimit} placeholder={m.qrDailyLimit} inputMode="decimal" value={form.daily} onChange={(e) => setForm((f) => ({ ...f, daily: e.target.value }))} />
-          </div>
-          <Button size="sm" variant="outline" disabled={!valid} onClick={() => void create()}>{m.qrNew}</Button>
-        </section>
-      )}
-      {dialog}
-    </div>
-  );
-}
-
-// ── 2 支付方式 ───────────────────────────────────────────────────────────────
-
-/**
- * 与 near-pay StoreCollectionMethodService 同一口径：可改项全部开启 = 跟随商户（INHERIT，开启集合留空）；
- * 否则单独设置（OVERRIDE，带开启集合）。不可改的项不出现在开启集合里。
- */
 export function buildMethodSave(view: StoreMethodView, on: ReadonlySet<string>): StoreMethodSave {
   const editable = view.items.filter((i) => i.editable);
   const enabled = editable.filter((i) => on.has(key(i.choice))).map((i) => i.choice);

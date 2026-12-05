@@ -16,6 +16,7 @@ import type {
   AppApplicationRow, AppApplicationSubmit, AppKeyChallenge, AppPublicKeyAdded, AppPublicKeyUpload, EmergencyLockResult, KeyUsageRow, PlatformKeyGenerated, PlatformKeyRow, PlatformKeyUsage, SignType,
   ChannelAccountUpdate, QualificationPrepare, ClaimCommandReceipt, AlertMetric, ReversalRecheck,
   MerchantMemberRow, MemberCreate, ProfileRevisionRow, MerchantWorkspace, AssistedOperation, DraftCommandOutcome, RepairRow, RepairCreate,
+  ApprovalRequestRow, ChannelBillLine, ChannelBillRow,
   AdapterRow, BindingImpact, ChannelAccountClaim, ChannelAccountDetail, ChannelAccountRegister, ChannelAccountRow, ChannelKeyEntry, ClaimResolve, EscalatedRow, PaymentMethodRow, StoreBinding,
 } from "./types";
 
@@ -157,6 +158,16 @@ export interface PayCenterApi {
     claim(taskNo: string, c: Cmd): Promise<ApprovalTask>;
     release(taskNo: string, c: Cmd): Promise<ApprovalTask>;
     assign(taskNo: string, body: Cmd & { assigneeNo: string }): Promise<ApprovalTask>;
+    /** 审核待办（near-pay v2 简单审批）：我能审的待审单，服务端不分页，客户端包成一页 */
+    requests(): Promise<PayPage<ApprovalRequestRow>>;
+    approveRequest(no: string, reason?: string): Promise<{ approvalNo: string; status: string }>;
+    rejectRequest(no: string, reason: string): Promise<{ approvalNo: string; status: string }>;
+  };
+  /** 渠道账单（near-pay OpsChannelBillController）：按渠道账户查，accountNo 必填 */
+  channelBills: {
+    list(q: Q & { accountNo: string }): Promise<PayPage<ChannelBillRow>>;
+    detail(no: string): Promise<ChannelBillRow>;
+    lines(no: string, q: Q & { differencesOnly?: boolean }): Promise<PayPage<ChannelBillLine>>;
   };
   channels: {
     list(q: Q): Promise<PayPage<ChannelRow>>;
@@ -647,6 +658,14 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       claim: (t, cmd) => c.command(`/approval-tasks/${e(t)}/claim`, { ...cmd }),
       release: (t, cmd) => c.command(`/approval-tasks/${e(t)}/release`, { ...cmd }),
       assign: (t, body) => c.command(`/approval-tasks/${e(t)}/assign`, { ...body }),
+      requests: async () => { const rows = (await c.get<ApprovalRequestRow[] | null>("/approval-requests")) ?? []; return { records: rows, total: rows.length }; },
+      approveRequest: (no, reason) => c.command(`/approval-requests/${e(no)}/approve`, reason ? { reason } : {}, { idempotent: false }),
+      rejectRequest: (no, reason) => c.command(`/approval-requests/${e(no)}/reject`, { reason }, { idempotent: false }),
+    },
+    channelBills: {
+      list: (q) => c.page("/channel-bills", q),
+      detail: (no) => c.get(`/channel-bills/${e(no)}`),
+      lines: (no, q) => c.page(`/channel-bills/${e(no)}/lines`, q),
     },
     channels: {
       ...crud<ChannelRow, ChannelSave>("/channels"),

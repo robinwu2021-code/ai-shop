@@ -1,6 +1,6 @@
 "use client";
 
-// P3a：交易流水（TR02）与对账差异（FI11）。契约：near-pay docs/api/handbook/08-运营端P3a接口落地.md。
+// 结算 › 对账 › 对账差异（FI11）。交易流水 /attempts 在 v2 已返回 410，已下架；尝试记录看订单详情的日志。契约：near-pay docs/api/handbook/08-运营端P3a接口落地.md。
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -12,84 +12,11 @@ import type { ActionSpec } from "@/components/ui/action-host";
 import type { Column } from "@/components/ui/data-table";
 import { PayListPage, PayRefCell, useDraftOperator } from "@/app/payment-center/_kit/pay-kit";
 import { payCenterHref } from "@/app/payment-center/module";
-import { ATTEMPT_DIRECTIONS, ATTEMPT_STATUSES, RECON_DIFF_STATUSES, RECON_DIFF_TYPES, type AttemptListRow, type ReconDiffRow } from "@/app/payment-center/_api/types";
-import { notify } from "@/lib/notify";
-import { fmtTime, money } from "@/lib/utils";
+import { RECON_DIFF_STATUSES, RECON_DIFF_TYPES, type ReconDiffRow } from "@/app/payment-center/_api/types";
+import { fmtTime } from "@/lib/utils";
 import { DetailLoader, useRun, useStatusMap, useTabList, usePc, usePayCenterApi, amt, useInstanceCurrency } from "./shared";
 
 const orderHref = (no: string) => `${payCenterHref("orders")}&action=view&id=${encodeURIComponent(no)}`;
-
-export function AttemptsTab({ header }: { header: React.ReactNode }) {
-  const c = usePc();
-  const run = useRun("attempts");
-  const statusMap = useStatusMap("attempt", ATTEMPT_STATUSES, { SUCCESS: "success", PENDING: "info", FAILED: "danger" });
-  const dirMap = useStatusMap("dir", ATTEMPT_DIRECTIONS);
-  // 搜索框 = 外部单号精确查（near-pay outTradeNo）
-  const list = useTabList<AttemptListRow, { status: string; direction: string }>("attempts", { status: "", direction: "" }, (api, q) => api.attempts.list({ ...q, keyword: undefined, outTradeNo: q.keyword }));
-  const { api } = list;
-  const actions: ActionSpec<AttemptListRow>[] = [
-    {
-      key: "view", label: c.view, kind: "drawer", width: "w-[560px]", title: () => c.attemptDetailTitle,
-      render: (ctx) => (
-        <DetailLoader name="attempts" id={ctx.row!.outTradeNo} load={() => api.attempts.detail(ctx.row!.outTradeNo)}>
-          {(d) => {
-            const a = d.record;
-            return (
-              <DetailBody
-                sections={[{ title: c.sectionBasic, fields: [
-                  { label: c.paymentNo, value: <PayRefCell value={a.paymentNo} /> },
-                  { label: c.colStatus, value: <StatusBadge value={a.status} map={statusMap} /> },
-                  { label: c.outTradeNo, value: <PayRefCell value={a.outTradeNo} /> },
-                  { label: c.direction, value: dirMap[a.direction]?.label ?? a.direction },
-                  { label: c.orderNo, value: a.payOrderNo ? <PayRefCell value={a.payOrderNo} href={orderHref(a.payOrderNo)} /> : "—" },
-                  { label: c.tradeNo, value: a.tradeNo },
-                  { label: c.colMerchant, value: a.merchantNo },
-                  { label: c.colStore, value: a.storeName ?? a.storeNo },
-                  { label: c.colChannel, value: `${a.payChannel ?? "—"} · ${a.payMethod ?? ""}` },
-                  { label: c.payMerchantNo, value: a.payMerchantNo },
-                  { label: c.colAmount, value: money(a.amountMinor, a.currency) },
-                  { label: c.channelAmount, value: a.channelAmountMinor != null ? money(a.channelAmountMinor, a.channelCurrency ?? a.currency) : "—" },
-                  { label: c.channelFee, value: a.channelFeeMinor != null ? money(a.channelFeeMinor, a.channelCurrency ?? a.currency) : "—" },
-                  { label: c.colCreated, value: fmtTime(a.createdAt) },
-                  { label: c.succeededAt, value: fmtTime(a.succeededAt) },
-                  { label: c.errLabel, value: a.errCode ? `${a.errCode} ${a.errMsg ?? ""}` : "—", full: true },
-                ] }]}
-                actions={<DetailActions ctx={ctx} keys={d.allowedActions.includes("refresh") ? ["refresh"] : []} />}
-              />
-            );
-          }}
-        </DetailLoader>
-      ),
-    },
-    {
-      key: "refresh", label: c.refreshAttempt, kind: "confirm", perm: "pay:order:manage", visible: (r) => !!r?.payOrderNo && ["INIT", "PENDING"].includes(r.status),
-      confirm: () => ({ title: c.refreshAttemptTitle, desc: c.refreshAttemptDesc }),
-      run: (r) => run(async () => {
-        const res = await api.attempts.refresh(r!.outTradeNo, { expectedVersion: r!.version, reason: c.refreshAttempt });
-        if (!res.accepted) notify.info(c.refreshNotAccepted);
-        return res;
-      }),
-    },
-  ];
-  const columns: Column<AttemptListRow>[] = [
-    { header: c.outTradeNo, cell: (r) => <PayRefCell value={r.outTradeNo} /> },
-    { header: c.direction, cell: (r) => dirMap[r.direction]?.label ?? r.direction },
-    { header: c.orderNo, cell: (r) => (r.payOrderNo ? <PayRefCell value={r.payOrderNo} href={orderHref(r.payOrderNo)} /> : "—") },
-    { header: c.colChannel, cell: (r) => r.payChannel ?? "—" },
-    { header: c.colAmount, numeric: true, cell: (r) => money(r.amountMinor, r.currency) },
-    { header: c.colStatus, cell: (r) => <StatusBadge value={r.status} map={statusMap} /> },
-    { header: c.colCreated, cell: (r) => fmtTime(r.createdAt) },
-  ];
-  return (
-    <PayListPage<AttemptListRow> header={header} help={c.attemptsDesc} search={list.keyword} onSearch={list.setKeyword} searchPlaceholder={c.attemptsSearch}
-      filters={<>
-        <FilterSelect value={list.filters.status} onChange={(v) => list.setFilter("status", v)} options={statusMap} allLabel={c.allStatus} />
-        <FilterSelect value={list.filters.direction} onChange={(v) => list.setFilter("direction", v)} options={dirMap} allLabel={c.direction} />
-      </>}
-      query={list.query} page={list.page} size={list.size} onPage={list.setPage} onSize={list.setSize}
-      columns={columns} rowKey={(r) => r.outTradeNo} actions={actions} resolve={(id) => api.attempts.detail(id).then((d) => d.record)} empty={c.emptyAttemptsList} />
-  );
-}
 
 export function ReconDiffsTab({ header }: { header: React.ReactNode }) {
   const c = usePc();

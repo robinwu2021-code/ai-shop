@@ -59,15 +59,12 @@ export function RepairsTab({ header }: { header: React.ReactNode }) {
               ] },
               { title: m.beforeSnapshot, content: snapshot(x.beforeSnapshot) },
               { title: m.afterSnapshot, content: snapshot(x.afterSnapshot) },
-            ]} actions={<DetailActions ctx={ctx} keys={d.allowedActions} />} />;
+            ]} actions={<DetailActions ctx={ctx} keys={d.allowedActions.filter((k) => k === "execute")} />} />;
           }}
         </DetailLoader>
       ),
     },
-    { key: "approve", label: m.repairApprove, kind: "dialog", perm: "pay:merchant:repair:approve", visible: st("PENDING_APPROVAL"),
-      confirm: (r) => ({ title: fill(m.repairApproveTitle, { no: r?.repairNo ?? "" }), desc: m.repairApproveDesc, reasonHint: c.reasonHint }), run: decide("approve") },
-    { key: "reject", label: m.repairReject, kind: "dialog", perm: "pay:merchant:repair:approve", danger: true, visible: st("PENDING_APPROVAL"),
-      confirm: (r) => ({ title: fill(m.repairRejectTitle, { no: r?.repairNo ?? "" }), danger: true, reasonHint: c.reasonHint }), run: decide("reject") },
+    // 通过 / 驳回在审核待办（/approval-requests）；near-pay 没有 /{no}/approve、/reject，这里只留执行
     { key: "execute", label: m.repairExecute, kind: "dialog", perm: "pay:merchant:repair:approve", danger: true, visible: st("APPROVED"),
       confirm: (r) => ({ title: fill(m.repairExecuteTitle, { no: r?.repairNo ?? "" }), desc: m.repairExecuteDesc, danger: true, requireText: r?.repairNo, reasonHint: c.reasonHint }), run: decide("execute") },
   ];

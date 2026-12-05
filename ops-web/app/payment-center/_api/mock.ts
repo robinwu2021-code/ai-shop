@@ -55,7 +55,11 @@ export function createMockPayCenterApi(): PayCenterApi {
     profileStatus: ["APPROVED", "SUBMITTED", "APPROVED", "NEED_MORE"][i], verifyStatus: ["VERIFIED", "PENDING", "VERIFIED", "MISMATCH"][i],
     duplicateSuspect: i === 3, payMerchantNos: i % 2 ? null : [`NWP${7000 + i}`], storeCount: STORES.filter((s) => s[2] === i).length,
     status: i === 2 ? "SUSPENDED" : "ACTIVE", statusReason: i === 2 ? "资料待更新" : null, createdAt: T0 - (30 + i) * 24 * H, version: 1,
-  })), (r) => r.merchantNo);
+  } as MerchantRow)).concat([{
+    // 平台验收用的合成商户（OpsTestMerchantService：名字固定 [TEST] 开头）
+    merchantNo: "PMT0001", displayName: "[TEST] 蓝新进件-demo", sourceSystem: null, entityNo: null, entityName: null, market: "TW", profileStatus: "SUBMITTED",
+    verifyStatus: "PENDING", duplicateSuspect: false, payMerchantNos: null, storeCount: 0, status: "ACTIVE", statusReason: null, createdAt: T0 - 2 * 24 * H, version: 1,
+  } as MerchantRow]), (r) => r.merchantNo);
   const stores = new VersionedTable<StoreRow & { pendingChange: { targetMerchantNo: string; reason: string; requestedBy: string; requestedAt: number } | null }>(
     STORES.map(([no, name, m], i) => ({
       storeNo: no, storeName: name, sourceSystem: "AI_SHOP", externalStoreId: `S${100 + i}`, entityNo: `EN${3001 + m}`,
@@ -332,7 +336,11 @@ export function createMockPayCenterApi(): PayCenterApi {
   };
   const posReady = (x: PosConfigView) => x.state === "VERIFIED" && !x.stale && !!x.binding;
   const repairActions = (r: RepairRow) => (r.status === "PENDING_APPROVAL" ? ["approve", "reject"] : r.status === "APPROVED" ? ["execute"] : []);
-  const transfers: ChannelAccountTransfer[] = [];
+  const transfers: ChannelAccountTransfer[] = [{
+    transferNo: "CT7000", requestNo: "RQ-CT7000", payMerchantNo: "NWP7000", fromMerchantNo: "PM1001", toMerchantNo: "PM1003", evidence: "股权变更协议 2026-11", expectedVersion: 1,
+    status: "EXECUTED", approvalNo: "AP7999", approvalStatus: "APPROVED", approvalVersion: 2, requestedBy: "admin", executedBy: "admin", executedAt: T0 - 24 * H,
+    beforeSnapshot: { merchantNo: "PM1001" }, afterSnapshot: { merchantNo: "PM1003" }, createdAt: T0 - 48 * H, version: 3,
+  }];
   const qrCodes = new Map<string, StoreQrCode[]>();
   const methodViews = new Map<string, StoreMethodView>();
   const methodsOf = (no: string): StoreMethodView => methodViews.get(no) ?? { storeNo: no, mode: "INHERIT", version: 0, eligibilityRevision: "mock-rev", items: [
@@ -662,6 +670,23 @@ export function createMockPayCenterApi(): PayCenterApi {
       claim: (taskNo, c) => run(async () => { cmdCheck(c); const a = approvals.all().find((x) => x.taskNo === taskNo)!; need(a.taskStatus === "READY", "任务已被认领"); if (a.taskVersion !== c.expectedVersion) throw new MockPayError("VERSION_CONFLICT", "记录已被他人修改，请刷新后重试"); await approvals.update(a.approvalNo, { taskStatus: "CLAIMED", assigneeNo: "admin", taskVersion: a.taskVersion + 1 }); return { taskNo, approvalNo: a.approvalNo, nodeNo: 1, roleRef: null, status: "CLAIMED", assigneeNo: "admin", decision: null, decisionReason: null, decidedAt: null, version: a.taskVersion + 1 }; }),
       release: (taskNo, c) => run(async () => { cmdCheck(c); const a = approvals.all().find((x) => x.taskNo === taskNo)!; need(a.taskStatus === "CLAIMED", "任务未被认领"); await approvals.update(a.approvalNo, { taskStatus: "READY", assigneeNo: null, taskVersion: a.taskVersion + 1 }); return { taskNo, approvalNo: a.approvalNo, nodeNo: 1, roleRef: null, status: "READY", assigneeNo: null, decision: null, decisionReason: null, decidedAt: null, version: a.taskVersion + 1 }; }),
       assign: (taskNo, b) => run(async () => { cmdCheck(b); const a = approvals.all().find((x) => x.taskNo === taskNo)!; await approvals.update(a.approvalNo, { taskStatus: "CLAIMED", assigneeNo: b.assigneeNo, taskVersion: a.taskVersion + 1 }); return { taskNo, approvalNo: a.approvalNo, nodeNo: 1, roleRef: null, status: "CLAIMED", assigneeNo: b.assigneeNo, decision: null, decisionReason: null, decidedAt: null, version: a.taskVersion + 1 }; }),
+      requests: () => run(() => {
+        const rows = approvals.all().filter((a) => a.status.startsWith("PENDING")).map((a) => ({
+          approvalNo: a.approvalNo, subjectType: a.bizType, processName: a.action, subjectRef: a.resourceNo ?? a.approvalNo, revision: a.materialVersion,
+          status: "PENDING", submittedBy: a.applicantNo, title: a.subjectTitle, summary: null, facts: [], submittedAt: a.createdAt,
+        }));
+        return { records: rows, total: rows.length };
+      }),
+      approveRequest: (no) => run(async () => { const a = approvals.get(no); need(a.applicantNo !== "self", "申请人不能审批自己的申请"); await approvals.update(no, { status: "APPROVED", taskStatus: "DONE" }); return { approvalNo: no, status: "APPROVED" }; }),
+      rejectRequest: (no, reason) => run(async () => { need(reason.trim().length >= 2, "请填写驳回原因"); await approvals.update(no, { status: "REJECTED", taskStatus: "DONE" }); return { approvalNo: no, status: "REJECTED" }; }),
+    },
+    channelBills: {
+      list: (q) => run(() => {
+        const rows = q.accountNo ? [1, 2].map((d) => ({ statementNo: `ST${q.accountNo}-${d}`, accountNo: String(q.accountNo), billDate: `2026-12-0${d}`, fileVersion: 1, fileHash: "sha256:demo", timezone: "Asia/Taipei", formatVersion: "v1", fileRef: `bill-${d}.csv`, rowCount: 3, lastRunNo: `RR${d}`, lastRunStatus: "COMPLETED", lastRunDifferences: d - 1, createdAt: `2026-12-0${d}T08:00:00` })) : [];
+        return { records: rows, total: rows.length };
+      }),
+      detail: (no) => run(() => ({ statementNo: no, accountNo: "CA-DEMO", billDate: "2026-12-01", fileVersion: 1, fileHash: "sha256:demo", timezone: "Asia/Taipei", formatVersion: "v1", fileRef: "bill.csv", rowCount: 3, lastRunNo: "RR1", lastRunStatus: "COMPLETED", lastRunDifferences: 0, createdAt: "2026-12-01T08:00:00" })),
+      lines: () => run(() => ({ records: [1, 2, 3].map((n) => ({ rowKey: `R${n}`, lineType: "PAYMENT", channelTradeNo: `CT${n}`, outTradeNo: `PO${n}`, amountMinor: 1000 * n, feeMinor: 20, currency: "TWD", occurredAt: "2026-12-01T10:00:00", differenceNo: null, differenceKind: null, differenceStatus: null })), total: 3 })),
     },
     channels: {
       list: (q) => pageOf(channels.all(), q, ["channelCode", "name"]),

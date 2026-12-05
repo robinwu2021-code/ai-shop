@@ -13,6 +13,22 @@ import type { Locale } from "@/lib/stores/locale";
 
 /** label → { locale: 译文 }。zh 不入表（源串即中文）。 */
 const OVERLAY: Record<string, Record<string, string>> = {
+  // 支付三个入口（运营端支付菜单重构 2026-12-05）
+  "支付设置": { en: "Payment Settings" },
+  "渠道与产品": { en: "Channels & Products" },
+  "渠道适配器": { en: "Channel Adapters" },
+  "渠道账户": { en: "Channel Accounts" },
+  "账户转移": { en: "Account Transfers" },
+  "退款复核规则": { en: "Refund Review Rules" },
+  "权限与审计": { en: "Access & Audit" },
+  "运维": { en: "Operations" },
+  "测试商户": { en: "Test Merchants" },
+  "收单业务": { en: "Acquiring" },
+  "待办": { en: "To-do" },
+  "商户": { en: "Merchants" },
+  "终端": { en: "Terminals" },
+  "结算": { en: "Settlement" },
+  "渠道账单": { en: "Channel Bills" },
   // 支付中心（TDD-支付中心菜单整合）
   "交易流水": { en: "Transaction Log" },
   "渠道成本": { en: "Channel Costs" },

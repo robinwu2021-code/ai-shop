@@ -4,10 +4,10 @@ import { BACKEND_ROLE_PERMS } from './permissions';
 import { platformNav, platformCatalog, platformSections, platformDefaultHref } from './platform-nav';
 
 describe('platform primary navigation', () => {
-  it('projects five roots and preserves the unified admission aliases', () => {
-    // TDD-支付中心菜单整合：一级顺序 平台设置 / 平台商城 / 客户管理 / 订单中心 / 支付中心（key 沿用 paymentMerchant）
-    expect(platformNav().map(s => s.key)).toEqual(['iam', 'commerce', 'customers', 'orders', 'paymentMerchant']);
-    expect(platformNav()[4].label).toBe('支付中心');
+  it('projects seven roots and preserves the unified admission aliases', () => {
+    // 一级顺序 平台设置 / 平台商城 / 客户管理 / 订单中心 / 支付设置 / 收单业务（key 沿用 paymentMerchant）/ 结算（运营端支付菜单重构 2026-12-05）
+    expect(platformNav().map(s => s.key)).toEqual(['iam', 'commerce', 'customers', 'orders', 'paySettings', 'paymentMerchant', 'paySettlement']);
+    expect(platformNav().slice(4).map(s => s.label)).toEqual(['支付设置', '收单业务', '结算']);
     expect(NAV).toHaveLength(13);
     // 154 = 原 154 + 发票模块的「电子发票」 − 链条画像（V736 撤掉）
     expect(NAV.flatMap(s => s.children ?? [])).toHaveLength(154);
@@ -26,23 +26,23 @@ describe('platform primary navigation', () => {
     ]);
     // 订单中心只留经营订单；支付订单 / 支付异常移入支付中心「交易」（point_code 不变，href 由 V686 改到支付中心）
     expect(nav[3].children?.map(l => l.href)).toEqual(['/orders', '/orders?tab=exception', '/after-sales']);
-    expect(nav[4].children?.map(l => [l.href, l.group])).toEqual([
-      ['/payment-center?tab=approvals', '审批'],
-      ['/payment-center?tab=merchants', '支付商户'], ['/payment-center?tab=stores', '支付商户'], ['/payment-center?tab=onboardings', '支付商户'], ['/payment-center?tab=merchant-changes', '支付商户'], ['/payment-center?tab=merchant-members', '支付商户'], ['/payment-center?tab=association-repairs', '支付商户'],
-      ['/payment-center?tab=orders', '交易'], ['/payment-center?tab=exceptions', '交易'], ['/payment-center?tab=attempts', '交易'], ['/payment-center?tab=refunds', '交易'], ['/payment-center?tab=refund-reviews', '交易'], ['/payment-center?tab=refund-rules', '交易'],
-      ['/payment-center?tab=channels', '渠道接入'], ['/payment-center?tab=products', '渠道接入'], ['/payment-center?tab=access', '渠道接入'],
-      ['/payment-center?tab=terminals', '渠道接入'], ['/payment-center?tab=app-applications', '渠道接入'], ['/payment-center?tab=apps', '渠道接入'], ['/payment-center?tab=api-catalog', '渠道接入'],
-      ['/payment-center?tab=channel-costs', '费率'], ['/payment-center?tab=commission-rules', '费率'],
-      ['/payment-center?tab=ledger-entries', '资金结算'], ['/payment-center?tab=settlements', '资金结算'], ['/payment-center?tab=withdrawals', '资金结算'], ['/payment-center?tab=payouts', '资金结算'],
-      ['/payment-center?tab=recon-diffs', '对账'],
-      ['/payment-center?tab=sv-accounts', '会员资产'], ['/payment-center?tab=sv-transactions', '会员资产'],
+    const pay = (i: number) => nav[i].children?.map(l => [l.href.replace('/payment-center?tab=', ''), l.group]);
+    expect(pay(4)).toEqual([
+      ['channels', '渠道与产品'], ['products', '渠道与产品'], ['adapters', '渠道与产品'],
+      ['channel-accounts', '渠道账户'], ['channel-account-transfers', '渠道账户'],
+      ['refund-rules', '规则'], ['channel-costs', '规则'], ['settings', '规则'],
+      ['data-scopes', '权限与审计'], ['audit-events', '权限与审计'],
+      ['outbox-events', '运维'], ['test-merchants', '运维'],
     ]);
-    // 平台设置：支付渠道移走；数据范围进权限管理；支付配置、支付运维两组
-    const settingsHrefs = nav[0].children?.map(l => l.href) ?? [];
-    expect(settingsHrefs).not.toContain('/merchants?tab=payment-channels');
-    expect(settingsHrefs).toEqual(expect.arrayContaining(['/payment-center?tab=data-scopes', '/payment-center?tab=approval-flows', '/payment-center?tab=settings',
-      '/payment-center?tab=alert-events', '/payment-center?tab=alert-rules', '/payment-center?tab=channel-calls', '/payment-center?tab=channel-callbacks', '/payment-center?tab=request-logs', '/payment-center?tab=audit-events', '/payment-center?tab=outbox-events']));
-    expect(nav[0].children?.find(l => l.href === '/payment-center?tab=data-scopes')?.group).toBe('权限管理');
+    expect(pay(5)).toEqual([
+      ['approvals', '待办'],
+      ['merchants', '商户'], ['merchant-changes', '商户'], ['stores', '商户'], ['onboardings', '商户'], ['merchant-members', '商户'], ['association-repairs', '商户'],
+      ['orders', '交易'], ['exceptions', '交易'], ['refund-reviews', '交易'],
+      ['terminals', '终端'],
+    ]);
+    expect(pay(6)).toEqual([['channel-bills', '对账'], ['recon-diffs', '对账']]);
+    // 平台设置里不再有支付项
+    expect(nav[0].children?.filter(l => l.href.startsWith('/payment-center') || l.href === '/finance?tab=pay-channels')).toEqual([]);
     expect(NAV.flatMap(s => s.children ?? []).find(l => l.href === '/merchants?tab=onboarding')?.perm).toBe('merchant:admission:read');
   });
   it.each(Object.entries(BACKEND_ROLE_PERMS))('preserves the authorized legacy catalog for %s without empty primary roots', (_role, perms) => {
@@ -60,7 +60,7 @@ describe('platform primary navigation', () => {
 
 it('has an explicit primary root matrix for all twelve backend roles', () => {
   const expected: Record<string, string[]> = {
-    SUPER_ADMIN: ['iam', 'commerce', 'customers', 'orders', 'paymentMerchant'],
+    SUPER_ADMIN: ['iam', 'commerce', 'customers', 'orders', 'paySettings', 'paymentMerchant', 'paySettlement'],
     MERCHANT_BD: ['commerce', 'customers', 'orders'],
     // V683：商品运营持 merchant:merchant:read，按码推算商城分区可见（真实菜单按功能点下发）
     PRODUCT_OPS: ['iam', 'commerce', 'customers', 'orders'],
@@ -68,7 +68,8 @@ it('has an explicit primary root matrix for all twelve backend roles', () => {
     CAMPAIGN_OPS: ['customers', 'orders'],
     COMMUNITY_OPS: ['iam', 'customers', 'orders'],
     AUDITOR: ['iam', 'customers'],
-    FINANCE: ['iam', 'customers', 'orders', 'paymentMerchant'],
+    // 财务持 pay:order:view：收单业务（订单）与结算（渠道账单）可见
+    FINANCE: ['iam', 'customers', 'orders', 'paymentMerchant', 'paySettlement'],
     RISK: ['customers', 'orders'],
     ANALYST: [], TECH_OPS: ['iam'], ELEC_ADMIN: ['customers'],
   };

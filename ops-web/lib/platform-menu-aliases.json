@@ -65,7 +65,7 @@
     "href": "/payment-center?tab=merchants",
     "label": "商户列表",
     "perm": "pay:merchant:view",
-    "group": "商户资料",
+    "group": "商户",
     "ready": true,
     "sourcePoint": null
   },
@@ -75,7 +75,7 @@
     "href": "/payment-center?tab=onboardings",
     "label": "渠道进件",
     "perm": "pay:onboarding:view",
-    "group": "收款开通",
+    "group": "商户",
     "ready": true,
     "sourcePoint": null
   },
@@ -85,7 +85,7 @@
     "href": "/payment-center?tab=channels",
     "label": "支付渠道",
     "perm": "pay:channel:view",
-    "group": "渠道费率",
+    "group": "渠道与产品",
     "ready": true,
     "sourcePoint": null
   },
@@ -95,7 +95,7 @@
     "href": "/payment-center?tab=orders",
     "label": "支付订单",
     "perm": "pay:order:view",
-    "group": "支付记录",
+    "group": "交易",
     "ready": true,
     "sourcePoint": "OPS_FINANCE__PAY_ORDERS"
   },
@@ -105,7 +105,7 @@
     "href": "/payment-center?tab=exceptions",
     "label": "支付异常",
     "perm": "pay:order:view",
-    "group": "支付记录",
+    "group": "交易",
     "ready": true,
     "sourcePoint": "OPS_FINANCE__PAY_EXCEPTIONS"
   },
@@ -115,7 +115,7 @@
     "href": "/payment-center?tab=approvals",
     "label": "审核待办",
     "perm": "pay:approval:view",
-    "group": "审批",
+    "group": "待办",
     "ready": true,
     "sourcePoint": "OPS_MERCHANT__TAB_PAYMENT_ONBOARDING"
   },
@@ -125,7 +125,7 @@
     "href": "/payment-center?tab=stores",
     "label": "支付门店",
     "perm": "pay:store:view",
-    "group": "支付商户",
+    "group": "商户",
     "ready": true,
     "sourcePoint": "OPS_MERCHANT__TAB_PAYMENT"
   },
@@ -135,7 +135,7 @@
     "href": "/payment-center?tab=merchant-changes",
     "label": "商户变更",
     "perm": "pay:merchant:view",
-    "group": "支付商户",
+    "group": "商户",
     "ready": true,
     "sourcePoint": "OPS_MERCHANT__TAB_PAYMENT"
   },
@@ -145,7 +145,7 @@
     "href": "/payment-center?tab=merchant-members",
     "label": "商户成员",
     "perm": "pay:member:view",
-    "group": "支付商户",
+    "group": "商户",
     "ready": true,
     "sourcePoint": "OPS_MERCHANT__TAB_PAYMENT"
   },
@@ -155,19 +155,9 @@
     "href": "/payment-center?tab=association-repairs",
     "label": "关联修复",
     "perm": "pay:merchant:view",
-    "group": "支付商户",
+    "group": "商户",
     "ready": true,
     "sourcePoint": "OPS_MERCHANT__TAB_PAYMENT"
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_REFUNDS",
-    "href": "/payment-center?tab=refunds",
-    "label": "退款订单",
-    "perm": "pay:refund:view",
-    "group": "交易",
-    "ready": true,
-    "sourcePoint": "OPS_FINANCE__PAY_REFUNDS"
   },
   {
     "functionKey": "finance",
@@ -175,17 +165,7 @@
     "href": "/payment-center?tab=products",
     "label": "支付产品",
     "perm": "pay:product:view",
-    "group": "渠道接入",
-    "ready": true,
-    "sourcePoint": "OPS_IAM__TAB_PAYMENT_CHANNELS"
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_ACCESS",
-    "href": "/payment-center?tab=access",
-    "label": "收款接入",
-    "perm": "pay:collection-entry:view",
-    "group": "渠道接入",
+    "group": "渠道与产品",
     "ready": true,
     "sourcePoint": "OPS_IAM__TAB_PAYMENT_CHANNELS"
   },
@@ -195,39 +175,9 @@
     "href": "/payment-center?tab=terminals",
     "label": "支付终端",
     "perm": "pay:terminal:view",
-    "group": "渠道接入",
+    "group": "终端",
     "ready": true,
     "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_APP_APPLICATIONS",
-    "href": "/payment-center?tab=app-applications",
-    "label": "接入申请",
-    "perm": "pay:app:view",
-    "group": "渠道接入",
-    "ready": true,
-    "sourcePoint": "OPS_FINANCE__PAYCENTER_APPS"
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_APPS",
-    "href": "/payment-center?tab=apps",
-    "label": "接入应用",
-    "perm": "pay:app:view",
-    "group": "渠道接入",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_API_CATALOG",
-    "href": "/payment-center?tab=api-catalog",
-    "label": "API 清单",
-    "perm": "pay:app:view",
-    "group": "渠道接入",
-    "ready": true,
-    "sourcePoint": "OPS_FINANCE__PAYCENTER_APPS"
   },
   {
     "functionKey": "finance",
@@ -235,17 +185,7 @@
     "href": "/payment-center?tab=data-scopes",
     "label": "数据范围",
     "perm": "pay:data-scope:view",
-    "group": "权限管理",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_APPROVAL_FLOWS",
-    "href": "/payment-center?tab=approval-flows",
-    "label": "审批流程",
-    "perm": "pay:approval-flow:view",
-    "group": "支付配置",
+    "group": "权限与审计",
     "ready": true,
     "sourcePoint": null
   },
@@ -253,101 +193,21 @@
     "functionKey": "finance",
     "pointCode": "OPS_FINANCE__PAYCENTER_SETTINGS",
     "href": "/payment-center?tab=settings",
-    "label": "经营设置",
+    "label": "支付配置",
     "perm": "pay:channel:view",
-    "group": "支付配置",
+    "group": "规则",
     "ready": true,
     "sourcePoint": "OPS_IAM__TAB_PAYMENT_CHANNELS"
   },
   {
     "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_CREDENTIALS",
-    "href": "/payment-center?tab=credentials",
-    "label": "凭证管理",
-    "perm": "pay:credential:view",
-    "group": "支付配置",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_PLATFORM_KEYS",
-    "href": "/payment-center?tab=platform-keys",
-    "label": "开放平台密钥",
-    "perm": "pay:credential:view",
-    "group": "支付配置",
-    "ready": true,
-    "sourcePoint": "OPS_FINANCE__PAYCENTER_CREDENTIALS"
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_ALERT_EVENTS",
-    "href": "/payment-center?tab=alert-events",
-    "label": "告警事件",
-    "perm": "pay:alert-event:view",
-    "group": "支付运维",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_ALERT_RULES",
-    "href": "/payment-center?tab=alert-rules",
-    "label": "告警规则",
-    "perm": "pay:alert-rule:view",
-    "group": "支付运维",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_CHANNEL_CALLS",
-    "href": "/payment-center?tab=channel-calls",
-    "label": "渠道调用",
-    "perm": "pay:trace:view",
-    "group": "支付运维",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_CHANNEL_CALLBACKS",
-    "href": "/payment-center?tab=channel-callbacks",
-    "label": "渠道回调",
-    "perm": "pay:trace:view",
-    "group": "支付运维",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_REQUEST_LOGS",
-    "href": "/payment-center?tab=request-logs",
-    "label": "请求日志",
-    "perm": "pay:trace:view",
-    "group": "支付运维",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
     "pointCode": "OPS_FINANCE__PAYCENTER_AUDIT_EVENTS",
     "href": "/payment-center?tab=audit-events",
-    "label": "审计事件",
+    "label": "审计日志",
     "perm": "pay:audit:view",
-    "group": "支付运维",
+    "group": "权限与审计",
     "ready": true,
     "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_ATTEMPTS",
-    "href": "/payment-center?tab=attempts",
-    "label": "交易流水",
-    "perm": "pay:order:view",
-    "group": "交易",
-    "ready": true,
-    "sourcePoint": "OPS_ORDER__TAB_PAYMENTS"
   },
   {
     "functionKey": "finance",
@@ -355,57 +215,7 @@
     "href": "/payment-center?tab=channel-costs",
     "label": "渠道成本",
     "perm": "pay:channel-cost:view",
-    "group": "费率",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_COMMISSION_RULES",
-    "href": "/payment-center?tab=commission-rules",
-    "label": "佣金规则",
-    "perm": "pay:fee-plan:view",
-    "group": "费率",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_LEDGER_ENTRIES",
-    "href": "/payment-center?tab=ledger-entries",
-    "label": "资金流水",
-    "perm": "pay:fund-account:view",
-    "group": "资金结算",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_SETTLEMENTS",
-    "href": "/payment-center?tab=settlements",
-    "label": "结算记录",
-    "perm": "pay:settlement:view",
-    "group": "资金结算",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_WITHDRAWALS",
-    "href": "/payment-center?tab=withdrawals",
-    "label": "提现申请",
-    "perm": "pay:withdrawal:view",
-    "group": "资金结算",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_PAYOUTS",
-    "href": "/payment-center?tab=payouts",
-    "label": "出款记录",
-    "perm": "pay:payout:view",
-    "group": "资金结算",
+    "group": "规则",
     "ready": true,
     "sourcePoint": null
   },
@@ -416,26 +226,6 @@
     "label": "对账差异",
     "perm": "pay:recon-diff:view",
     "group": "对账",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_SV_ACCOUNTS",
-    "href": "/payment-center?tab=sv-accounts",
-    "label": "储值账户",
-    "perm": "pay:stored-value:view",
-    "group": "会员资产",
-    "ready": true,
-    "sourcePoint": null
-  },
-  {
-    "functionKey": "finance",
-    "pointCode": "OPS_FINANCE__PAYCENTER_SV_TRANSACTIONS",
-    "href": "/payment-center?tab=sv-transactions",
-    "label": "储值交易",
-    "perm": "pay:stored-value:view",
-    "group": "会员资产",
     "ready": true,
     "sourcePoint": null
   },
@@ -453,9 +243,9 @@
     "functionKey": "finance",
     "pointCode": "OPS_FINANCE__PAYCENTER_REFUND_RULES",
     "href": "/payment-center?tab=refund-rules",
-    "label": "复核规则",
+    "label": "退款复核规则",
     "perm": "pay:refund-rule:view",
-    "group": "交易",
+    "group": "规则",
     "ready": true,
     "sourcePoint": null
   },
@@ -465,7 +255,57 @@
     "href": "/payment-center?tab=outbox-events",
     "label": "结果推送",
     "perm": "pay:outbox:view",
-    "group": "支付运维",
+    "group": "运维",
+    "ready": true,
+    "sourcePoint": null
+  },
+  {
+    "functionKey": "finance",
+    "pointCode": "OPS_FINANCE__PAYCENTER_ADAPTERS",
+    "href": "/payment-center?tab=adapters",
+    "label": "渠道适配器",
+    "perm": "pay:channel:view",
+    "group": "渠道与产品",
+    "ready": true,
+    "sourcePoint": null
+  },
+  {
+    "functionKey": "finance",
+    "pointCode": "OPS_FINANCE__PAYCENTER_CHANNEL_ACCOUNTS",
+    "href": "/payment-center?tab=channel-accounts",
+    "label": "渠道账户",
+    "perm": "pay:channel-account:view",
+    "group": "渠道账户",
+    "ready": true,
+    "sourcePoint": null
+  },
+  {
+    "functionKey": "finance",
+    "pointCode": "OPS_FINANCE__PAYCENTER_ACCOUNT_TRANSFERS",
+    "href": "/payment-center?tab=channel-account-transfers",
+    "label": "账户转移",
+    "perm": "pay:channel-account:view",
+    "group": "渠道账户",
+    "ready": true,
+    "sourcePoint": null
+  },
+  {
+    "functionKey": "finance",
+    "pointCode": "OPS_FINANCE__PAYCENTER_TEST_MERCHANTS",
+    "href": "/payment-center?tab=test-merchants",
+    "label": "测试商户",
+    "perm": "pay:merchant:manage",
+    "group": "运维",
+    "ready": true,
+    "sourcePoint": null
+  },
+  {
+    "functionKey": "finance",
+    "pointCode": "OPS_FINANCE__PAYCENTER_CHANNEL_BILLS",
+    "href": "/payment-center?tab=channel-bills",
+    "label": "渠道账单",
+    "perm": "pay:order:view",
+    "group": "对账",
     "ready": true,
     "sourcePoint": null
   }

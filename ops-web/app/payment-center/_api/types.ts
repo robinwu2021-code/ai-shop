@@ -619,3 +619,23 @@ export interface StaffPasswordStatus { membershipNo: string; set: boolean; login
 /** 出箱里已放弃 / 被拦下的事件（OpsOutboxController.StuckDto） */
 export interface OutboxStuckRow { eventNo: string; destination: string; eventType: string; aggregateType: string; aggregateNo: string; state: string; attempt: number; responseCode: string | null; lastAt: number | null }
 export const OUTBOX_STATES = ["GIVEN_UP", "BLOCKED"] as const;
+
+// ════ 运营端支付菜单重构（2026-12-05）：near-pay v2 现有接口 ════
+
+/** 审核待办：near-pay OpsApprovalRequestController.RequestDto（只列当前操作人有审批权限的待审单，不分页） */
+export interface ApprovalFact { label: string; value: string | null; before: string | null; hint: string | null }
+export interface ApprovalRequestRow {
+  approvalNo: string; subjectType: string; processName: string | null; subjectRef: string; revision: number; status: string;
+  submittedBy: string | null; title: string | null; summary: string | null; facts: ApprovalFact[] | null; submittedAt: number | null;
+}
+
+/** 渠道账单：near-pay ReconQuery.StatementRow（billDate、createdAt 为本地时间串） */
+export interface ChannelBillRow {
+  statementNo: string; accountNo: string; billDate: string; fileVersion: number; fileHash: string; timezone: string; formatVersion: string;
+  fileRef: string; rowCount: number; lastRunNo: string | null; lastRunStatus: string | null; lastRunDifferences: number; createdAt: string | null;
+}
+/** 账单行：near-pay ReconQuery.LineRow（带最近一次对账在这一行上的差异） */
+export interface ChannelBillLine {
+  rowKey: string; lineType: string; channelTradeNo: string | null; outTradeNo: string | null; amountMinor: number; feeMinor: number | null;
+  currency: string; occurredAt: string | null; differenceNo: string | null; differenceKind: string | null; differenceStatus: string | null;
+}
