@@ -33,7 +33,7 @@ import { notify } from "@/lib/notify";
 import { ONBOARDING_WS_COPY, type OnboardingWsCopy } from "./onboarding-workspace-copy";
 import { DetailLoader, MiniTable, reasonField, usePc, yesNo, type C } from "./shared";
 import {
-  canConfirmPrefill, canRestart, channelMaterialChanges, channelMaterialCode, conditionHolds, draftStorePhotos, manualResultError,
+  canConfirmPrefill, canRestart, channelMaterialChanges, channelMaterialCode, conditionHolds, draftStorePhotos,
   materialValueKeys, otherChannelDraft, parseMaterialSchema,
 } from "@/app/payment-center/_api/tw-onboarding";
 import type { MaterialField } from "@/app/payment-center/_api/types";
@@ -234,25 +234,21 @@ export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec
             { key: "channelMerchantId", label: o.channelMerchantId, maxLength: 64, help: o.channelMerchantIdHelp },
             { key: "subMerchantId", label: o.subMerchantId, maxLength: 64 },
             { key: "evidenceRef", label: o.evidenceRef, maxLength: 255, help: o.evidenceRefHelp },
-            // 台湾 P0 O3：驳回必填，Pocket 原样显示给商户（K4 reasonText）
-            { key: "merchantReason", label: er.merchantReason, type: "textarea", rows: 2, maxLength: 255, help: er.merchantReasonHelp, disabledWhen: (v) => v.result !== "REJECTED" },
             reasonField(c),
           ]}
-          initial={{ result: "APPROVED", signUrl: "", channelMerchantId: "", subMerchantId: "", evidenceRef: "", merchantReason: "", reason: "" }}
+          initial={{ result: "APPROVED", signUrl: "", channelMerchantId: "", subMerchantId: "", evidenceRef: "", reason: "" }}
           draft={draft("manualResult", ctx.row!.onboardingNo)}
           baseVersion={ctx.row!.version}
           onSubmit={(v) => {
             const s = (k: string) => String((v as Record<string, unknown>)[k] ?? "").trim();
             if (v.result === "NEED_SIGN" && !/^https:\/\//.test(s("signUrl"))) { notify.error(o.needSignUrl); return Promise.reject(new Error(o.needSignUrl)); }
             if (v.result === "APPROVED" && (!s("channelMerchantId") || !/^file:/.test(s("evidenceRef")))) { notify.error(o.needApprovedFields); return Promise.reject(new Error(o.needApprovedFields)); }
-            if (manualResultError(String(v.result), s("merchantReason"))) { notify.error(er.needMerchantReason); return Promise.reject(new Error(er.needMerchantReason)); }
             return run(() => api.onboardings.manualResult(ctx.row!.onboardingNo, {
               expectedVersion: ctx.row!.version, result: String(v.result), reason: s("reason"),
               signUrl: v.result === "NEED_SIGN" ? s("signUrl") : null,
               channelMerchantId: v.result === "APPROVED" ? s("channelMerchantId") : null,
               subMerchantId: v.result === "APPROVED" ? s("subMerchantId") || null : null,
               evidenceRef: v.result === "APPROVED" ? s("evidenceRef") : null,
-              merchantReason: v.result === "REJECTED" ? s("merchantReason") : null,
             }));
           }}
           onDone={ctx.back ?? ctx.close}

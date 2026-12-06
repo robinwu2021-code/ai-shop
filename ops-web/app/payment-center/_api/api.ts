@@ -140,7 +140,7 @@ export interface PayCenterApi {
     files(no: string): Promise<OnboardingFile[]>;
     upload(no: string, fields: { slot: string; expectedVersion: number; expectedDraftVersion: number }, file: File): Promise<{ draft: OnboardingDraft; attachment: OnboardingFile }>;
     file(no: string, fileNo: string): Promise<Blob>;
-    manualResult(no: string, body: { expectedVersion: number; result: string; signUrl?: string | null; channelMerchantId?: string | null; subMerchantId?: string | null; evidenceRef?: string | null; reason: string; merchantReason?: string | null }): Promise<ActionResult>;
+    manualResult(no: string, body: { expectedVersion: number; result: string; signUrl?: string | null; channelMerchantId?: string | null; subMerchantId?: string | null; evidenceRef?: string | null; reason: string }): Promise<ActionResult>;
     /** 台湾 P0 O6：开单 / 预填失败的渠道申请立即补做（不等定时任务） */
     /** 台湾 P0 O6：渠道驳回后重新进件——结束旧单，开新草稿并带入上次资料 */
     /** near-pay 体只有 requestNo（A1 §4）：同一单重放返回同一张新单 */

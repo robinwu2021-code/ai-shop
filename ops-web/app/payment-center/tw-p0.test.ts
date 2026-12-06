@@ -6,7 +6,7 @@ import { createHttpPayCenterApi } from "./_api/api";
 import { createMockPayCenterApi } from "./_api/mock";
 import {
   buildEntityRequestMore, canConfirmPrefill, entityChannelMaterials, entityPlainFields, canRestart, catalogForm, catalogSave, channelMaterialChanges, channelMaterialOptions, draftStorePhotos,
-  manualResultError, otherChannelDraft, parseMaterialSchema,
+  otherChannelDraft, parseMaterialSchema,
 } from "./_api/tw-onboarding";
 import { materialFieldDefs } from "./onboarding-workspace";
 import type { OnboardingRow } from "./_api/types";
@@ -93,12 +93,6 @@ describe("O3 预填草稿", () => {
     expect(canConfirmPrefill(row({ status: "SUBMITTED", reviewStatus: "PENDING" }))).toBe(false);
     expect(otherChannelDraft(row({ payChannel: "NEWEBPAY" }))).toBe(false);
     expect(canConfirmPrefill(row({ payChannel: "NEWEBPAY" }))).toBe(false);
-  });
-
-  it("代送渠道登记驳回必须写给商户看的说明", () => {
-    expect(manualResultError("REJECTED", "  ")).toBe("needMerchantReason");
-    expect(manualResultError("REJECTED", "经营类别不符")).toBeNull();
-    expect(manualResultError("APPROVED", "")).toBeNull();
   });
 });
 
