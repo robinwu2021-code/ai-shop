@@ -8,6 +8,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import static ai.neargo.shop.spi.entitlement.LegacyCouponFrozenSnapshotPort.MAX_PAYLOAD_BYTES;
 import ai.neargo.shop.spi.entitlement.LegacyCouponMigrationPlan;
+import ai.neargo.shop.spi.marketing.FissionPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import org.springframework.beans.factory.ObjectProvider;
@@ -107,7 +108,7 @@ public class LegacyCouponSourceFenceServiceImpl implements LegacyCouponSourceFen
 
     /** 裂变活动在会员营销库，引用数经端口问（P6-F）；用 ObjectProvider 免得与裂变服务互相依赖 */
     @Autowired
-    private ObjectProvider<ai.neargo.shop.spi.marketing.FissionPort> fission;
+    private ObjectProvider<FissionPort> fission;
 
     private long programReferences(String tenant, String no) {
         var port = fission == null ? null : fission.getIfAvailable();
