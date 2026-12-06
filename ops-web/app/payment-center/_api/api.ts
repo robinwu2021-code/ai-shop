@@ -98,6 +98,7 @@ export interface PayCenterApi {
     /** 唯一退回口：主体字段、证件、渠道资料（渠道码→键）、门店照片 purpose 一起退回（台湾 P0 O1 / S5d） */
     entityRequestMore(no: string, revisionNo: string, body: EntityRequestMore): Promise<unknown>;
     /** 送审冻结的门店照片缩略图（pay:merchant:view-sensitive；查看记审计） */
+    entityStorePhoto(no: string, revisionNo: string, photoNo: string): Promise<Blob>;
   };
   stores: {
     list(q: Q): Promise<PayPage<StoreRow>>;
@@ -611,6 +612,7 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       entityMaterials: (no, rev) => c.get(`/merchants/${e(no)}/profile-revisions/${e(rev)}/entity-materials`),
       entityFile: (no, rev, file) => c.blob(`/merchants/${e(no)}/profile-revisions/${e(rev)}/entity-materials/files/${e(file)}`, "application/octet-stream"),
       entityRequestMore: (no, rev, body) => c.command(`/merchants/${e(no)}/profile-revisions/${e(rev)}/entity-materials/request-more`, { ...body }),
+      entityStorePhoto: (no, rev, photo) => c.blob(`/merchants/${e(no)}/profile-revisions/${e(rev)}/entity-materials/store-photos/${e(photo)}`, "image/jpeg"),
     },
     stores: {
       list: (q) => c.page("/stores", q),
