@@ -26154,5 +26154,7 @@ INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updat
 $$
 UPDATE sys_function_point SET name='主体审核',updated_at=CURRENT_TIMESTAMP WHERE point_code='OPS_FINANCE__PAYCENTER_MERCHANT_CHANGES' AND name<>'主体审核';
 $$
+INSERT INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT DISTINCT rp.role_code,'ACT__PAY_MERCHANT_VIEW_SENSITIVE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM sys_role_point rp JOIN sys_function_point fp ON fp.point_code=rp.point_code AND fp.perm_code='pay:merchant:approve' JOIN sys_role r ON r.role_code=rp.role_code AND r.end_code='OPS' AND r.deleted=0 WHERE rp.end_code='OPS' AND EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE') AND NOT EXISTS(SELECT 1 FROM sys_role_point t WHERE t.role_code=rp.role_code AND t.point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE' AND t.end_code='OPS');
+$$
 SET SESSION sql_mode = DEFAULT
 $$
