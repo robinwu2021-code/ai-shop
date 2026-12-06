@@ -16,6 +16,8 @@ import org.springframework.stereotype.Component;
 /** A current diagnostic; execution rechecks local facts and obtains a durable Pay reservation. */
 @Component
 public class StoreRelinkPrecheck {
+    static final String STORE_HAS_CHANNELS="STORE_HAS_CHANNELS";
+    static final String CHANNEL_STATE_UNKNOWN="CHANNEL_STATE_UNKNOWN";
     public record Inspection(boolean allowed,List<String> blockers,int revokedStaff,boolean executionReady,long storeVersion) {}
     private final StoreRelinkLocalPolicy local;
     private final ObjectProvider<PaySourceLinkApi> payments;
@@ -44,6 +46,11 @@ public class StoreRelinkPrecheck {
                 if(pay.sourceApplied()) blockers.add("PAY_SERVICE_APPLIED");
                 if(pay.associationEver()||pay.paymentHistory()||pay.storedValueHistory()) blockers.add("HAS_TRADES");
                 blockers.addAll(pay.blockers());
+                // 台湾 P0 S9b：店上还挂着渠道或有在途进件时不能换主体（换了收款就落到别人的商户上）。
+                // near-pay 没报这两项时按未知拦住，不当成「没有」
+                if(Boolean.TRUE.equals(pay.channelBound())||Boolean.TRUE.equals(pay.onboardingInFlight()))
+                    blockers.add(STORE_HAS_CHANNELS);
+                else if(pay.channelBound()==null||pay.onboardingInFlight()==null) blockers.add(CHANNEL_STATE_UNKNOWN);
             } catch(ServiceCallException unavailable) {blockers.add("PAY_SERVICE_UNKNOWN");}
         }
         if(!enabled) blockers.add("RELINK_CONCURRENCY_UNAVAILABLE");

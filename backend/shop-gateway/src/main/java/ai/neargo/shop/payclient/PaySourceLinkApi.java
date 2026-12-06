@@ -68,8 +68,18 @@ public interface PaySourceLinkApi {
     }
     record StoreClaimView(String requestNo, String state, String claimRef, String sourceEntityRef,
             String targetEntityRef, String storeRef, String storeNo) {}
+    /**
+     * @param channelBound       台湾 P0 S9b：该店在 near-pay 还有生效的渠道绑定；{@code null} = 对方还没报这一项
+     * @param onboardingInFlight 台湾 P0 S9b：该店有在途进件（{@code mer_onboarding.store_no}）；{@code null} 同上
+     */
     record StoreRelinkCheck(boolean complete, boolean sourceApplied, boolean associationEver,
-            boolean paymentHistory, boolean storedValueHistory, List<String> blockers) {}
+            boolean paymentHistory, boolean storedValueHistory, List<String> blockers,
+            Boolean channelBound, Boolean onboardingInFlight) {
+        public StoreRelinkCheck(boolean complete, boolean sourceApplied, boolean associationEver,
+                boolean paymentHistory, boolean storedValueHistory, List<String> blockers) {
+            this(complete, sourceApplied, associationEver, paymentHistory, storedValueHistory, blockers, null, null);
+        }
+    }
 
     @PostExchange("/internal/pay/v2/source-links/store-claims/prepare")
     StoreClaimView prepareStoreClaim(@RequestBody StoreClaimCommand body);
