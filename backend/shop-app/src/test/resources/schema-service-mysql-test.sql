@@ -393,6 +393,8 @@ CREATE TABLE IF NOT EXISTS `ivc_store_setting` (
   `store_no` varchar(32) NOT NULL,
   `default_tax_type` varchar(16) DEFAULT NULL,
   `invoice_timing` varchar(16) NOT NULL,
+  `range_alert_key` varchar(64) DEFAULT NULL,
+  `next_range_alert_key` varchar(64) DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `created_by` varchar(32) DEFAULT NULL,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

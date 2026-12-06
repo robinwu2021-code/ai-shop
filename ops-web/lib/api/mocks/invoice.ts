@@ -5,7 +5,7 @@ const unavailable = async (): Promise<never> => {
   throw Error("E-invoices require the real backend; mock mode has no invoice data");
 };
 export const eInvoiceMock: EInvoiceApi = {
-  eInvoiceSellers: unavailable, eInvoiceVerifyProvider: unavailable, eInvoiceFetchRange: unavailable,
+  eInvoiceSellers: unavailable, eInvoiceVerifyProvider: unavailable, eInvoiceFetchRange: unavailable, eInvoiceRanges: unavailable, eInvoiceAssignRangeStore: unavailable,
   eInvoiceTransmissions: unavailable, eInvoices: unavailable, eInvoiceRetransmit: unavailable,
   eInvoiceProviderCheck: unavailable,
 };

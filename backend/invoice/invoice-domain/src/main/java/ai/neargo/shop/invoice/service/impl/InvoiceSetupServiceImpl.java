@@ -96,6 +96,10 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     /** 门店归属（台湾发票 P1 S13）；没有实现时不校验（单测） */
     @Autowired(required = false)
     private ObjectProvider<ai.neargo.shop.spi.user.MerchantScopeFactsPort> storeFacts;
+    /** 门店开票设定；店级号段告警键存在这里（台湾发票 P1 S13b） */
+    @Autowired
+    private ai.neargo.shop.invoice.mapper.InvoiceMappers.StoreSettingMapper storeSettings;
+    private volatile boolean storeAlertColumnsMissingLogged;
     /** 发票资格拦截（台湾发票 P1 S8）；没装配时不拦（单测手工装配） */
     @Autowired(required = false)
     private InvoiceEligibilityGuard eligibility;
@@ -655,53 +659,105 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
 
     @Override
     public int[] watchRanges(Instant now, Duration prefetchBefore) {
-        int alerts = 0, fetched = 0;
+        int[] counts = {0, 0};   // 告警数、自动领号数
         for (var p : profiles.selectList(new QueryWrapper<IvcRegimeProfile>().eq("status", "ACTIVE"))) {
             var regime = regimes.require(p.getRegimeCode());
             String current = regime.periodOf(now);
             if (current == null) continue;   // 无期别的地区没有号段
-            boolean auto = autoFetchable(p) && !hasBoundRoute(p);
-            int low = lowWater(p);
-
-            // ① 本期余量：第一次跌到某一级时（同期同级只一次）先试着自动领号，再按领号后的余量告警
-            long remaining = remaining(p, current);
-            String level = rangeLevel(remaining, low);
-            if (level != null && auto && !(current + ":" + level).equals(p.getRangeAlertKey())
-                    && autoFetch(p, current)) {
-                fetched++;
-                remaining = remaining(p, current);
-                level = rangeLevel(remaining, low);
-            }
-            String key = level == null ? null : current + ":" + level;
-            if (key != null && !key.equals(p.getRangeAlertKey())) {
-                if ("EMPTY".equals(level))
-                    log.error("INVOICE_RANGE_EMPTY tenant={} entity={} period={} —— 本期已无可用号码，开票会失败",
-                            p.getTenantNo(), p.getEntityNo(), current);
-                else
-                    log.warn("INVOICE_RANGE_LOW tenant={} entity={} period={} remaining={} lowWater={}",
-                            p.getTenantNo(), p.getEntityNo(), current, remaining, low);
-                alerts++;
-            }
-            if (!Objects.equals(key, p.getRangeAlertKey()))
-                profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
-                        .set("range_alert_key", key));
-
-            // ② 期末前检查下期：下期还没有号段就领号或提醒（每个下期只提醒一次）
             var end = regime.periodEnd(current);
-            if (end == null || now.isBefore(end.minus(prefetchBefore))) continue;
-            String next = regime.periodOf(end);
-            if (remaining(p, next) > 0 || next.equals(p.getNextRangeAlertKey())) continue;
-            if (auto && autoFetch(p, next)) {
-                fetched++;
-                if (remaining(p, next) > 0) continue;
-            }
-            log.warn("INVOICE_RANGE_NEXT_PERIOD_MISSING tenant={} entity={} next={} periodEnd={}",
-                    p.getTenantNo(), p.getEntityNo(), next, end);
-            alerts++;
-            profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
-                    .set("next_range_alert_key", next));
+            String next = end == null || now.isBefore(end.minus(prefetchBefore)) ? null : regime.periodOf(end);
+            boolean auto = autoFetchable(p) && !hasBoundRoute(p);
+            for (var bucket : rangeBuckets(p)) watch(p, bucket, current, next, end, auto, counts);
         }
-        return new int[] {alerts, fetched};
+        return counts;
+    }
+
+    /**
+     * 一个巡检单位：一家店（本店专用 + 主体共用号段），或主体还没有任何门店时整个主体（{@code '*'}）。
+     * 告警键店级存在 {@code ivc_store_setting}，主体级沿用 profile（台湾发票 P1 S13b）。
+     */
+    private record RangeBucket(String storeNo, String alertKey, String nextAlertKey) {
+        boolean shared() {
+            return SHARED_STORE.equals(storeNo);
+        }
+    }
+
+    /**
+     * 巡检哪些门店：登记过专用号段的店，加上有开票设定的店；不再归属该主体的店跳过。
+     * 门店设定表还没加告警键两列（DBA 未执行 S13b 的 DDL）时退回按主体巡检，不让巡检整体失败。
+     */
+    private List<RangeBucket> rangeBuckets(IvcRegimeProfile p) {
+        var shared = List.of(new RangeBucket(SHARED_STORE, p.getRangeAlertKey(), p.getNextRangeAlertKey()));
+        Map<String, Map<String, Object>> keys = new LinkedHashMap<>();
+        try {
+            for (var row : storeSettings.rangeAlertKeys(p.getTenantNo(), p.getEntityNo()))
+                keys.put(String.valueOf(row.get("storeNo")), row);
+        } catch (org.springframework.dao.DataAccessException e) {
+            if (!storeAlertColumnsMissingLogged) {
+                storeAlertColumnsMissingLogged = true;
+                log.error("INVOICE_RANGE_STORE_ALERT_UNAVAILABLE —— ivc_store_setting 缺 range_alert_key 列，号段巡检暂按主体：{}",
+                        e.getMostSpecificCause().getMessage());
+            }
+            return shared;
+        }
+        var stores = new java.util.TreeSet<String>(ranges.rangeStores(p.getTenantNo(), p.getEntityNo(),
+                p.getRegimeCode()));
+        stores.addAll(keys.keySet());
+        var facts = storeFacts == null ? null : storeFacts.getIfAvailable();
+        List<RangeBucket> buckets = new ArrayList<>();
+        for (String store : stores) {
+            if (facts != null && !facts.storesOwned(p.getTenantNo(), p.getEntityNo(), Set.of(store))) continue;
+            var row = keys.get(store);
+            buckets.add(new RangeBucket(store, row == null ? null : (String) row.get("rangeAlertKey"),
+                    row == null ? null : (String) row.get("nextRangeAlertKey")));
+        }
+        return buckets.isEmpty() ? shared : buckets;
+    }
+
+    private void watch(IvcRegimeProfile p, RangeBucket b, String current, String next, Instant end, boolean auto,
+            int[] counts) {
+        int low = lowWater(p);
+        // ① 本期余量：第一次跌到某一级时（同期同级只一次）先试着自动领号，再按领号后的余量告警
+        long remaining = remaining(p, current, b.storeNo());
+        String level = rangeLevel(remaining, low);
+        if (level != null && auto && !(current + ":" + level).equals(b.alertKey())
+                && autoFetch(p, current, b.storeNo())) {
+            counts[1]++;
+            remaining = remaining(p, current, b.storeNo());
+            level = rangeLevel(remaining, low);
+        }
+        String key = level == null ? null : current + ":" + level;
+        if (key != null && !key.equals(b.alertKey())) {
+            if ("EMPTY".equals(level))
+                log.error("INVOICE_RANGE_EMPTY tenant={} entity={} store={} period={} —— 本期已无可用号码，开票会失败",
+                        p.getTenantNo(), p.getEntityNo(), b.storeNo(), current);
+            else
+                log.warn("INVOICE_RANGE_LOW tenant={} entity={} store={} period={} remaining={} lowWater={}",
+                        p.getTenantNo(), p.getEntityNo(), b.storeNo(), current, remaining, low);
+            counts[0]++;
+        }
+        if (!Objects.equals(key, b.alertKey())) saveAlertKey(p, b, key, false);
+
+        // ② 期末前检查下期：下期还没有号段就领号或提醒（每个下期只提醒一次）
+        if (next == null || remaining(p, next, b.storeNo()) > 0 || next.equals(b.nextAlertKey())) return;
+        if (auto && autoFetch(p, next, b.storeNo())) {
+            counts[1]++;
+            if (remaining(p, next, b.storeNo()) > 0) return;
+        }
+        log.warn("INVOICE_RANGE_NEXT_PERIOD_MISSING tenant={} entity={} store={} next={} periodEnd={}",
+                p.getTenantNo(), p.getEntityNo(), b.storeNo(), next, end);
+        counts[0]++;
+        saveAlertKey(p, b, next, true);
+    }
+
+    private void saveAlertKey(IvcRegimeProfile p, RangeBucket b, String key, boolean nextPeriod) {
+        String column = nextPeriod ? "next_range_alert_key" : "range_alert_key";
+        if (b.shared())
+            profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId()).set(column, key));
+        else if (nextPeriod)
+            storeSettings.saveNextRangeAlertKey(p.getTenantNo(), p.getEntityNo(), b.storeNo(), key);
+        else
+            storeSettings.saveRangeAlertKey(p.getTenantNo(), p.getEntityNo(), b.storeNo(), key);
     }
 
     /** 只有「服务商配号」的通道才能自动领号；账号暂停中（M1-2）不去打服务商。 */
@@ -711,20 +767,28 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     }
 
     /** 业务动作：自动领号失败（服务商拒绝、号段冲突）不中断巡检，转为提醒，由人处理。 */
-    private boolean autoFetch(IvcRegimeProfile p, String period) {
+    private boolean autoFetch(IvcRegimeProfile p, String period, String store) {
         try {
-            fetchRange(new Scope(p.getTenantNo(), p.getEntityNo(), SHARED_STORE, SYSTEM_ACTOR), period, SHARED_STORE);
-            log.info("INVOICE_RANGE_AUTO_FETCHED tenant={} entity={} period={}", p.getTenantNo(), p.getEntityNo(), period);
+            fetchRange(new Scope(p.getTenantNo(), p.getEntityNo(), store, SYSTEM_ACTOR), period, store);
+            log.info("INVOICE_RANGE_AUTO_FETCHED tenant={} entity={} store={} period={}", p.getTenantNo(),
+                    p.getEntityNo(), store, period);
             return true;
         } catch (BizException e) {
-            log.warn("INVOICE_RANGE_AUTO_FETCH_FAILED tenant={} entity={} period={} code={} args={}", p.getTenantNo(),
-                    p.getEntityNo(), period, e.errorCode(), Arrays.toString(e.args()));
+            log.warn("INVOICE_RANGE_AUTO_FETCH_FAILED tenant={} entity={} store={} period={} code={} args={}",
+                    p.getTenantNo(), p.getEntityNo(), store, period, e.errorCode(), Arrays.toString(e.args()));
             return false;
         }
     }
 
+    /** 主体整体的余量（设定页概览用）。 */
     private long remaining(IvcRegimeProfile p, String period) {
         return ranges.remaining(p.getTenantNo(), p.getEntityNo(), p.getRegimeCode(), period);
+    }
+
+    /** 某店能用的余量；{@code '*'} 即主体整体。 */
+    private long remaining(IvcRegimeProfile p, String period, String store) {
+        return SHARED_STORE.equals(store) ? remaining(p, period)
+                : ranges.remainingForStore(p.getTenantNo(), p.getEntityNo(), p.getRegimeCode(), period, store);
     }
 
     private static int lowWater(IvcRegimeProfile p) {

@@ -195,7 +195,7 @@ public final class InvoiceDtos {
     /** 运营端营业人一览的筛选：problem = HELD 暂停 / OVERDUE 逾期 / REVIEW 待人工 / BACKLOG 有积压 / LOW_RANGE 号码不足。 */
     public record OpsSellerQuery(
             @Size(max = 32) String gatewayCode,
-            @Pattern(regexp = "HELD|OVERDUE|REVIEW|BACKLOG|LOW_RANGE") String problem,
+            @Pattern(regexp = "HELD|OVERDUE|REVIEW|BACKLOG|LOW_RANGE|SELLER_MISMATCH") String problem,
             @Size(max = 64) String keyword,
             @Min(1) Integer page,
             @Min(1) @Max(100) Integer size) {}
@@ -249,7 +249,15 @@ public final class InvoiceDtos {
             int rangeLowWater, boolean autoFetchRanges, long pending, long held, long needsReview, long dueSoon,
             long overdue,
             /** 生效供应商的能力集合（ProviderCapability），运营端按它显示核验 / 领号 / 查单 */
-            List<String> capabilities) {}
+            List<String> capabilities,
+            /** 主体登记的发票使用类型（台湾发票 P1 S8）；查不到为空 */
+            String invoiceUsage,
+            /** 营业人统编与主体登记是否一致（P1 S15）；主体没有统编或查不到时为空 */
+            Boolean sellerMatchesEntity,
+            /** 主体登记的统编，不一致时供运营对照 */
+            String entitySellerTaxId,
+            /** 本环境使用中的通道账户；没有路由为空 */
+            String activeAccountNo) {}
 
     /** 运营端上传任务查询：status 为任务状态；overdue=true 只看已过法定期限未送达的。 */
     public record OpsTransmissionQuery(

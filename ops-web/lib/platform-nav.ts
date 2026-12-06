@@ -6,6 +6,15 @@ import { PAY_CENTER_TABS, PAY_CENTER_SECTION_LABEL, type PayCenterSection } from
 
 export const PLATFORM_MENU_ALIASES = aliases;
 
+const E_INVOICE_POINT = '/e-invoices';
+/** 电子发票二级菜单：都挂已有点位 /e-invoices（legacyHrefs），权限同 finance:invoice:read。 */
+export const E_INVOICE_LEAVES: NavLeaf[] = [
+  { href: '/e-invoices?tab=sellers', label: '营业人', perm: 'finance:invoice:read', group: '电子发票', matrix: 'P-12.2', ready: true, legacyHrefs: [E_INVOICE_POINT] },
+  { href: '/e-invoices/ranges', label: '号段', perm: 'finance:invoice:read', group: '电子发票', matrix: 'P-12.2', ready: true, legacyHrefs: [E_INVOICE_POINT] },
+  { href: '/e-invoices?tab=transmissions', label: '上传任务', perm: 'finance:invoice:read', group: '电子发票', matrix: 'P-12.2', ready: true, legacyHrefs: [E_INVOICE_POINT] },
+  { href: '/e-invoices?tab=invoices', label: '发票查询', perm: 'finance:invoice:read', group: '电子发票', matrix: 'P-12.2', ready: true, legacyHrefs: [E_INVOICE_POINT] },
+];
+
 /** Catalog includes canonical platform aliases and all established business entries. */
 export function platformCatalog(nav: NavSection[] = NAV): NavSection[] {
   return nav.map(s => ({ ...s, children: [
@@ -47,6 +56,12 @@ export function platformNav(nav: NavSection[] = NAV): NavSection[] {
       children: pay('acquiring') },
     { key: 'paySettlement', label: PAY_CENTER_SECTION_LABEL.settlement.zh, icon: 'Scale', modules: ['pay'], href: '/payment-center?tab=channel-bills', match: ['/payment-center'],
       children: pay('settlement') },
+    /*
+     * 电子发票（台湾发票 P1 §6.1）：接口在 ai-shop，不放进支付中心页签（那些对接 near-pay v2）。
+     * 二级菜单共用已登记的点位 /e-invoices（invoice V10 / V14）：不新增点位，持有它的角色即可见全部二级菜单。
+     */
+    { key: 'eInvoice', label: '电子发票', icon: 'FileText', modules: ['finance'], href: '/e-invoices?tab=sellers', match: ['/e-invoices'],
+      children: E_INVOICE_LEAVES.map(l => ({ ...l })) },
   ];
 }
 

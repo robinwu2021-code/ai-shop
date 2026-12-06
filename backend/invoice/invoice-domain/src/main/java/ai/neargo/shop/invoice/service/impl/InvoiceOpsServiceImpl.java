@@ -46,6 +46,12 @@ public class InvoiceOpsServiceImpl implements InvoiceOpsService {
     private final InvoiceRegimes regimes;
 
     private final InvoiceGatewayPolicy policy;
+    /** 主体登记资料（发票使用类型、统编）；单测手工装配时可缺 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private InvoiceEligibilityGuard eligibility;
+    /** 使用中的通道账户；单测手工装配时可缺 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ai.neargo.shop.invoice.service.InvoiceChannelService channels;
 
     public InvoiceOpsServiceImpl(RegimeProfileMapper profiles, NumberRangeMapper ranges,
             TransmissionMapper transmissions, InvoiceMapper invoices, AllowanceMapper allowances,
@@ -81,13 +87,22 @@ public class InvoiceOpsServiceImpl implements InvoiceOpsService {
             var gateway = policy.effective(p);
             // 按生效供应商筛（跟随默认的主体库里是空值，不能在 SQL 里按列筛）
             if (q.gatewayCode() != null && !q.gatewayCode().equals(gateway.code())) continue;
+            var scope = new ai.neargo.shop.spi.invoice.InvoicePort.Scope(tenantNo, p.getEntityNo(), "*", "OPS");
+            var facts = eligibility == null ? null : eligibility.facts(scope).orElse(null);
+            String entityTaxId = facts == null || facts.sellerTaxId() == null || facts.sellerTaxId().isBlank() ? null
+                    : facts.sellerTaxId().trim();
+            Boolean matches = entityTaxId == null ? null : entityTaxId.equals(p.getSellerTaxId());
+            String account = channels == null ? null : channels.routes(scope).stream()
+                    .filter(r -> p.getRegimeCode().equals(r.regimeCode())).map(r -> r.activeAccountNo())
+                    .findFirst().orElse(null);
             var row = new OpsSellerVO(p.getEntityNo(), p.getRegimeCode(), p.getSellerTaxId(), p.getSellerName(),
                     gateway.code(), gateway.source(), p.getStatus(), p.getProviderAccountCode(), p.getProviderSecretRef() != null,
                     p.getProviderHoldReason(), p.getProviderHeldAt(), period,
                     num(remaining.getOrDefault(p.getEntityNo(), Map.of()).get("remaining")), low,
                     Boolean.TRUE.equals(p.getAutoFetchRanges()), num(b.get("pending")), num(b.get("held")),
                     num(b.get("needsReview")), num(b.get("dueSoon")), num(b.get("overdue")),
-                    policy.capabilityNames(gateway.code()));
+                    policy.capabilityNames(gateway.code()), facts == null ? null : facts.invoiceUsage(), matches,
+                    entityTaxId, account);
             if (matches(row, q.problem())) rows.add(row);
         }
         int page = q.page() == null ? 1 : q.page(), size = q.size() == null ? 20 : q.size();
@@ -103,6 +118,7 @@ public class InvoiceOpsServiceImpl implements InvoiceOpsService {
             case "REVIEW" -> r.needsReview() > 0;
             case "BACKLOG" -> r.pending() + r.held() + r.needsReview() > 0;
             case "LOW_RANGE" -> "ACTIVE".equals(r.status()) && r.currentRemaining() < r.rangeLowWater();
+            case "SELLER_MISMATCH" -> Boolean.FALSE.equals(r.sellerMatchesEntity());
             default -> true;
         };
     }

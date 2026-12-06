@@ -4,10 +4,10 @@ import { BACKEND_ROLE_PERMS } from './permissions';
 import { platformNav, platformCatalog, platformSections, platformDefaultHref } from './platform-nav';
 
 describe('platform primary navigation', () => {
-  it('projects seven roots and preserves the unified admission aliases', () => {
-    // 一级顺序 平台设置 / 平台商城 / 客户管理 / 订单中心 / 支付设置 / 收单业务（key 沿用 paymentMerchant）/ 结算（运营端支付菜单重构 2026-12-05）
-    expect(platformNav().map(s => s.key)).toEqual(['iam', 'commerce', 'customers', 'orders', 'paySettings', 'paymentMerchant', 'paySettlement']);
-    expect(platformNav().slice(4).map(s => s.label)).toEqual(['支付设置', '收单业务', '结算']);
+  it('projects eight roots and preserves the unified admission aliases', () => {
+    // 一级顺序 平台设置 / 平台商城 / 客户管理 / 订单中心 / 支付设置 / 收单业务（key 沿用 paymentMerchant）/ 结算（运营端支付菜单重构 2026-12-05）/ 电子发票（台湾发票 P1 §6.1）
+    expect(platformNav().map(s => s.key)).toEqual(['iam', 'commerce', 'customers', 'orders', 'paySettings', 'paymentMerchant', 'paySettlement', 'eInvoice']);
+    expect(platformNav().slice(4).map(s => s.label)).toEqual(['支付设置', '收单业务', '结算', '电子发票']);
     expect(NAV).toHaveLength(13);
     // 154 = 原 154 + 发票模块的「电子发票」 − 链条画像（V736 撤掉）
     expect(NAV.flatMap(s => s.children ?? [])).toHaveLength(154);
@@ -41,6 +41,12 @@ describe('platform primary navigation', () => {
       ['terminals', '终端'],
     ]);
     expect(pay(6)).toEqual([['channel-bills', '对账'], ['recon-diffs', '对账']]);
+    // 电子发票：二级菜单都挂已有点位 /e-invoices，权限 finance:invoice:read
+    expect(nav[7].children?.map(l => [l.href, l.perm, l.legacyHrefs])).toEqual([
+      ['/e-invoices?tab=sellers', 'finance:invoice:read', ['/e-invoices']], ['/e-invoices/ranges', 'finance:invoice:read', ['/e-invoices']],
+      ['/e-invoices?tab=transmissions', 'finance:invoice:read', ['/e-invoices']], ['/e-invoices?tab=invoices', 'finance:invoice:read', ['/e-invoices']],
+    ]);
+    expect(platformSections([], new Set(['/e-invoices'])).map(s => s.key)).toEqual(['eInvoice']);
     // 平台设置里不再有支付项
     expect(nav[0].children?.filter(l => l.href.startsWith('/payment-center') || l.href === '/finance?tab=pay-channels')).toEqual([]);
     expect(NAV.flatMap(s => s.children ?? []).find(l => l.href === '/merchants?tab=onboarding')?.perm).toBe('merchant:admission:read');
@@ -60,7 +66,7 @@ describe('platform primary navigation', () => {
 
 it('has an explicit primary root matrix for all twelve backend roles', () => {
   const expected: Record<string, string[]> = {
-    SUPER_ADMIN: ['iam', 'commerce', 'customers', 'orders', 'paySettings', 'paymentMerchant', 'paySettlement'],
+    SUPER_ADMIN: ['iam', 'commerce', 'customers', 'orders', 'paySettings', 'paymentMerchant', 'paySettlement', 'eInvoice'],
     MERCHANT_BD: ['commerce', 'customers', 'orders'],
     // V683：商品运营持 merchant:merchant:read，按码推算商城分区可见（真实菜单按功能点下发）
     PRODUCT_OPS: ['iam', 'commerce', 'customers', 'orders'],
@@ -69,7 +75,7 @@ it('has an explicit primary root matrix for all twelve backend roles', () => {
     COMMUNITY_OPS: ['iam', 'customers', 'orders'],
     AUDITOR: ['iam', 'customers'],
     // 财务持 pay:order:view：收单业务（订单）与结算（渠道账单）可见
-    FINANCE: ['iam', 'customers', 'orders', 'paymentMerchant', 'paySettlement'],
+    FINANCE: ['iam', 'customers', 'orders', 'paymentMerchant', 'paySettlement', 'eInvoice'],
     RISK: ['customers', 'orders'],
     ANALYST: [], TECH_OPS: ['iam'], ELEC_ADMIN: ['customers'],
   };

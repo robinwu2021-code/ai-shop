@@ -54,6 +54,19 @@ public final class InvoiceMappers {
         long remaining(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("regime") String regime, @Param("period") String period);
 
+        /** 某店某期可用号码数：本店专用加主体共用（{@code '*'}），即这家店开票能取到的号（台湾发票 P1 S13b）。 */
+        @Select("SELECT COALESCE(SUM(end_no - next_no + 1), 0) FROM ivc_number_range WHERE tenant_no=#{tenant}"
+                + " AND entity_no=#{entity} AND regime_code=#{regime} AND period_code=#{period} AND status='ACTIVE'"
+                + " AND store_no IN (#{store}, '*')")
+        long remainingForStore(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("regime") String regime, @Param("period") String period, @Param("store") String store);
+
+        /** 主体下登记过专用号段的门店（任一期、任一状态）。 */
+        @Select("SELECT DISTINCT store_no FROM ivc_number_range WHERE tenant_no=#{tenant} AND entity_no=#{entity}"
+                + " AND regime_code=#{regime} AND store_no<>'*'")
+        List<String> rangeStores(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("regime") String regime);
+
         /** 运营端：某期各主体可用号码数（键：entityNo / remaining）。 */
         @Select("SELECT entity_no AS entityNo, COALESCE(SUM(end_no - next_no + 1), 0) AS remaining"
                 + " FROM ivc_number_range WHERE tenant_no=#{tenant} AND period_code=#{period} AND status='ACTIVE'"
@@ -124,6 +137,31 @@ public final class InvoiceMappers {
     }
 
     public interface StoreSettingMapper extends BaseMapper<IvcStoreSetting> {
+
+        /**
+         * 店级号段告警键（台湾发票 P1 S13b）：键 storeNo / rangeAlertKey / nextRangeAlertKey。
+         * 告警键只给巡检用，不进实体，免得门店设定的读写都依赖这两列。
+         */
+        @Select("SELECT store_no AS storeNo, range_alert_key AS rangeAlertKey,"
+                + " next_range_alert_key AS nextRangeAlertKey FROM ivc_store_setting"
+                + " WHERE tenant_no=#{tenant} AND entity_no=#{entity}")
+        List<Map<String, Object>> rangeAlertKeys(@Param("tenant") String tenant, @Param("entity") String entity);
+
+        /** 记本期告警键；门店还没有设定行时补一行（手动开、无默认课税别，与「没有行」等价）。 */
+        @Update("INSERT INTO ivc_store_setting (tenant_no, entity_no, store_no, invoice_timing, range_alert_key,"
+                + " created_at, created_by, updated_at, updated_by) VALUES (#{tenant}, #{entity}, #{store}, 'MANUAL',"
+                + " #{key,jdbcType=VARCHAR}, UTC_TIMESTAMP(3), 'SYSTEM', UTC_TIMESTAMP(3), 'SYSTEM')"
+                + " ON DUPLICATE KEY UPDATE range_alert_key=VALUES(range_alert_key)")
+        int saveRangeAlertKey(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("key") String key);
+
+        /** 记下期缺号段的告警键；同上。 */
+        @Update("INSERT INTO ivc_store_setting (tenant_no, entity_no, store_no, invoice_timing, next_range_alert_key,"
+                + " created_at, created_by, updated_at, updated_by) VALUES (#{tenant}, #{entity}, #{store}, 'MANUAL',"
+                + " #{key,jdbcType=VARCHAR}, UTC_TIMESTAMP(3), 'SYSTEM', UTC_TIMESTAMP(3), 'SYSTEM')"
+                + " ON DUPLICATE KEY UPDATE next_range_alert_key=VALUES(next_range_alert_key)")
+        int saveNextRangeAlertKey(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("key") String key);
     }
 
     public interface StoreItemMapper extends BaseMapper<IvcStoreItem> {

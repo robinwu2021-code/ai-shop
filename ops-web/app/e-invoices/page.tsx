@@ -1,8 +1,11 @@
 "use client";
 
 // 运营端 · 电子发票（TDD-发票模块 §18）。三个页签：营业人一览（配置、余量、积压）、上传任务、发票查询。
+// 一级菜单「电子发票」的二级菜单按 ?tab= 进到各页签；号段在单独一页 /e-invoices/ranges（台湾发票 P1 §6.1）。
 // 处置按钮只在有 finance:invoice:verify 时出现；核验、领号、查单按后端给的供应商能力集合显示（TDD-发票-供应商能力定义完善 D1），不认厂商码。
-import { useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api, IS_MOCK } from "@/lib/api";
 import type {
@@ -21,22 +24,30 @@ import { Pagination } from "@/components/ui/misc";
 import { E_INVOICE_COPY } from "./copy";
 
 const READ = "finance:invoice:read", VERIFY = "finance:invoice:verify";
-const PROBLEMS: readonly EInvoiceProblem[] = ["HELD", "OVERDUE", "REVIEW", "BACKLOG", "LOW_RANGE"];
+const PROBLEMS: readonly EInvoiceProblem[] = ["HELD", "OVERDUE", "REVIEW", "BACKLOG", "LOW_RANGE", "SELLER_MISMATCH"];
 const UPLOAD: readonly EInvoiceUploadStatus[] = ["PENDING", "SENDING", "SENT", "FAILED", "HELD", "REVIEW"];
 const GATEWAYS = ["STUB", "TURNKEY", "CETUSTEK", "UNIVERSALEC"] as const;
 /** 供应商能力（后端 ProviderCapability） */
 const can = (r: { capabilities?: string[] }, capability: string) => !!r.capabilities?.includes(capability);
 type Copy = typeof E_INVOICE_COPY.zh;
 type Tab = "sellers" | "transmissions" | "invoices";
+const TABS: readonly Tab[] = ["sellers", "transmissions", "invoices"];
 
 /** 发票金额以分存（minor），票面是整元 */
 const money = (minor: number, currency: string) => `${currency} ${(minor / 100).toLocaleString()}`;
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function EInvoicesPage() {
+  return <Suspense fallback={null}><EInvoicesInner/></Suspense>;
+}
+
+function EInvoicesInner() {
   const c = useCopy(E_INVOICE_COPY), can = useCan();
   const closed = useServerMenu((s) => isPointUnimplemented(s.byHref, "/e-invoices"));
-  const [tab, setTab] = useState<Tab>("sellers");
+  const router = useRouter(), search = useSearchParams();
+  const asked = search.get("tab") as Tab | null;
+  const tab: Tab = asked && TABS.includes(asked) ? asked : "sellers";
+  const setTab = (k: Tab) => router.replace(`/e-invoices?tab=${k}`);
   const tabs = [
     { key: "sellers", label: c.tabSellers }, { key: "transmissions", label: c.tabTransmissions },
     { key: "invoices", label: c.tabInvoices },
@@ -85,9 +96,13 @@ function Sellers({ c, verify }: { c: Copy; verify: boolean }) {
   }
   const cols: Column<EInvoiceSeller>[] = [
     { header: c.entity, cell: (r) => r.entityNo },
-    { header: c.seller, cell: (r) => <>{r.sellerName}<br/><span className="txt-caption text-muted-foreground">{r.sellerTaxId}</span></> },
+    { header: c.seller, cell: (r) => <>{r.sellerName}<br/>
+      <span className={r.sellerMatchesEntity === false ? "txt-caption text-destructive" : "txt-caption text-muted-foreground"}>{r.sellerTaxId}</span>
+      {r.sellerMatchesEntity === false && <><br/><span className="txt-caption text-destructive">{c.sellerMismatch} {r.entitySellerTaxId}</span></>}</> },
+    { header: c.invoiceUsage, cell: (r) => r.invoiceUsage ? (c[`usage${r.invoiceUsage}` as keyof Copy] ?? r.invoiceUsage) : "—" },
     { header: c.gateway, cell: (r) => <>{r.gatewayCode}{r.gatewaySource === "DEFAULT"
-      && <span className="txt-caption text-muted-foreground">（{c.gatewayDefault}）</span>}</> },
+      && <span className="txt-caption text-muted-foreground">（{c.gatewayDefault}）</span>}
+      {r.activeAccountNo && <><br/><span className="txt-caption text-muted-foreground">{c.activeAccount} {r.activeAccountNo}</span></>}</> },
     { header: c.remaining, numeric: true, cell: (r) => <span className={r.currentRemaining < r.rangeLowWater ? "text-destructive" : ""}>{r.currentRemaining} / {r.rangeLowWater}</span> },
     { header: c.pending, numeric: true, cell: (r) => r.pending },
     { header: c.held, numeric: true, cell: (r) => r.held },
@@ -96,12 +111,12 @@ function Sellers({ c, verify }: { c: Copy; verify: boolean }) {
     { header: c.overdue, numeric: true, cell: (r) => <span className={r.overdue ? "text-destructive" : ""}>{r.overdue}</span> },
     { header: c.holdReason, cell: (r) => r.providerHoldReason ?? "—" },
     {
-      header: c.actions, cell: (r) => verify && (can(r, "VERIFY_ACCOUNT") || can(r, "ALLOCATE_RANGE")) ? <div className="flex gap-2">
-        {can(r, "VERIFY_ACCOUNT") && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => api.eInvoiceVerifyProvider(r.entityNo),
+      header: c.actions, cell: (r) => <div className="flex gap-2">
+        {verify && can(r, "VERIFY_ACCOUNT") && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => api.eInvoiceVerifyProvider(r.entityNo),
           (v) => `${r.entityNo}: ${c.verified} ${v.name ?? v.taxId}${v.qrKeyStored ? ` · ${c.qrSynced}` : ""}`, () => void q.refetch())}>{c.verify}</Button>}
-        {can(r, "ALLOCATE_RANGE") && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => api.eInvoiceFetchRange(r.entityNo),
-          (g) => `${r.entityNo}: ${c.fetched} ${g.track} ${g.startNo}–${g.endNo}`, () => void q.refetch())}>{c.fetchRange}</Button>}
-      </div> : null,
+        {/* 领号要指定门店（字轨按店），在号段页按店领 */}
+        <Button size="sm" variant="outline" asChild><Link className="focus-ring" href={`/e-invoices/ranges?entityNo=${encodeURIComponent(r.entityNo)}`}>{c.ranges}</Link></Button>
+      </div>,
     },
   ];
   return <section className="space-y-3">

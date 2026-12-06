@@ -1090,8 +1090,8 @@ class InvoiceServiceMysqlTest {
 
         setup.addRange(SCOPE, new NumberRangeReq("TW_EGUI", period, "AB", 51, 200, null));
         assertArrayEquals(new int[] {0, 0}, setup.watchRanges(now, Duration.ZERO));
-        assertEquals(null, svc.queryForObject("SELECT range_alert_key FROM ivc_regime_profile", String.class),
-                "补足后清掉，下次跌破重新提醒");
+        assertEquals(null, svc.queryForObject("SELECT range_alert_key FROM ivc_store_setting WHERE store_no = 'S1'",
+                String.class), "补足后清掉，下次跌破重新提醒");
 
         var end = TwPeriods.periodEnd(period);
         assertArrayEquals(new int[] {0, 0}, setup.watchRanges(end.minus(Duration.ofDays(6)), Duration.ofDays(5)),
@@ -1108,6 +1108,8 @@ class InvoiceServiceMysqlTest {
         var now = Instant.now();
         assertArrayEquals(new int[] {0, 1}, setup.watchRanges(now, Duration.ZERO), "余量不足先自动领号，领到即不提醒");
         assertEquals(100, setup.profile(SCOPE).orElseThrow().currentRemaining());
+        assertEquals(List.of("S1"), svc.queryForList("SELECT store_no FROM ivc_number_range"
+                + " WHERE allocation_owner = 'PROVIDER'", String.class), "自动领号领给缺号的那家店");
 
         var end = TwPeriods.periodEnd(period);
         assertArrayEquals(new int[] {0, 1}, setup.watchRanges(end.minus(Duration.ofHours(1)), Duration.ofDays(5)),
@@ -1118,16 +1120,76 @@ class InvoiceServiceMysqlTest {
         int calls = provider.seen.size();
         svc.update("UPDATE ivc_number_range SET next_no = end_no + 1, status = 'EXHAUSTED' WHERE period_code = ?",
                 period);
-        svc.update("UPDATE ivc_regime_profile SET provider_held_at = UTC_TIMESTAMP(3), range_alert_key = NULL");
+        svc.update("UPDATE ivc_regime_profile SET provider_held_at = UTC_TIMESTAMP(3)");
+        svc.update("UPDATE ivc_store_setting SET range_alert_key = NULL");
         assertArrayEquals(new int[] {1, 0}, setup.watchRanges(now, Duration.ZERO), "账号暂停中：只提醒");
         assertEquals(calls, provider.seen.size(), "暂停中不打服务商");
 
-        svc.update("UPDATE ivc_regime_profile SET provider_held_at = NULL, range_alert_key = NULL");
+        svc.update("UPDATE ivc_regime_profile SET provider_held_at = NULL");
+        svc.update("UPDATE ivc_store_setting SET range_alert_key = NULL");
         provider.failCode = "exist";
         assertArrayEquals(new int[] {1, 0}, setup.watchRanges(now, Duration.ZERO), "领号失败转提醒");
         assertEquals(calls + 1, provider.seen.size());
         setup.watchRanges(now, Duration.ZERO);
         assertEquals(calls + 1, provider.seen.size(), "同期同级失败过就不再重复领号");
+    }
+
+    @Test
+    void rangeWatchCountsEachStoreOnItsOwnAndSkipsStoresTheEntityNoLongerOwns() {
+        setup.saveProfile(SCOPE, new RegimeProfileReq("TW_EGUI", "12345675", "示例營業人", "TEST", null, null, null,
+                null, null, null, 60, null));
+        setup.addRange(SCOPE, new NumberRangeReq("TW_EGUI", period, "AB", 101, 300, "S2"));
+        // OTHER 只有开票设定、没有专用号段；GONE 已不归这个主体
+        svc.update("INSERT INTO ivc_store_setting (tenant_no, entity_no, store_no, invoice_timing) VALUES"
+                + " ('T1', 'E1', 'OTHER', 'ON_PAID'), ('T1', 'E1', 'GONE', 'MANUAL')");
+        svc.update("INSERT INTO ivc_number_range (range_no, tenant_no, entity_no, store_no, regime_code, period_code,"
+                + " track, start_no, end_no, next_no, status, allocation_owner) VALUES ('RG-GONE', 'T1', 'E1', 'GONE',"
+                + " 'TW_EGUI', ?, 'AB', 401, 410, 411, 'EXHAUSTED', 'MANUAL')", period);
+        var now = Instant.now();
+
+        assertArrayEquals(new int[] {2, 0}, setup.watchRanges(now, Duration.ZERO),
+                "S1 剩 50 < 60 提醒；S2 剩 200 不提醒；OTHER 一个号都没有；GONE 不查");
+        assertEquals(period + ":LOW", alertKey("S1"));
+        assertEquals(period + ":EMPTY", alertKey("OTHER"));
+        assertEquals(null, alertKey("GONE"));
+        assertEquals("ON_PAID", svc.queryForObject("SELECT invoice_timing FROM ivc_store_setting"
+                + " WHERE store_no = 'OTHER'", String.class), "记告警键不动门店原有设定");
+        assertEquals("MANUAL", svc.queryForObject("SELECT invoice_timing FROM ivc_store_setting"
+                + " WHERE store_no = 'S1'", String.class), "S1 原来没有设定行：补一行手动开");
+        assertEquals(null, svc.queryForObject("SELECT range_alert_key FROM ivc_regime_profile", String.class),
+                "有门店时不再记在主体上");
+        assertArrayEquals(new int[] {0, 0}, setup.watchRanges(now, Duration.ZERO), "各店同期同级只提醒一次");
+
+        svc.update("UPDATE ivc_number_range SET next_no = end_no + 1, status = 'EXHAUSTED' WHERE store_no = 'S2'");
+        assertArrayEquals(new int[] {1, 0}, setup.watchRanges(now, Duration.ZERO), "S2 用尽：只提醒 S2");
+        assertEquals(period + ":EMPTY", alertKey("S2"));
+
+        var end = TwPeriods.periodEnd(period);
+        assertArrayEquals(new int[] {3, 0}, setup.watchRanges(end.minus(Duration.ofHours(1)), Duration.ofDays(5)),
+                "期末前三家店都没有下期号段，各提醒一次");
+        assertEquals(TwPeriods.periodOf(end), svc.queryForObject("SELECT next_range_alert_key FROM ivc_store_setting"
+                + " WHERE store_no = 'S2'", String.class));
+    }
+
+    @Test
+    void rangeWatchFallsBackToTheEntityWhileTheStoreAlertColumnsAreMissing() {
+        setup.saveProfile(SCOPE, new RegimeProfileReq("TW_EGUI", "12345675", "示例營業人", "TEST", null, null, null,
+                null, null, null, 60, null));
+        svc.execute("ALTER TABLE ivc_store_setting DROP COLUMN range_alert_key, DROP COLUMN next_range_alert_key");
+        try {
+            assertArrayEquals(new int[] {1, 0}, setup.watchRanges(Instant.now(), Duration.ZERO), "DDL 未执行：按主体提醒");
+            assertEquals(period + ":LOW", svc.queryForObject("SELECT range_alert_key FROM ivc_regime_profile",
+                    String.class));
+        } finally {
+            svc.execute("ALTER TABLE ivc_store_setting ADD COLUMN range_alert_key varchar(64) DEFAULT NULL,"
+                    + " ADD COLUMN next_range_alert_key varchar(64) DEFAULT NULL");
+        }
+    }
+
+    private String alertKey(String store) {
+        var keys = svc.queryForList("SELECT range_alert_key FROM ivc_store_setting WHERE store_no = ?", String.class,
+                store);
+        return keys.isEmpty() ? null : keys.get(0);
     }
 
     @Test
@@ -2008,6 +2070,37 @@ class InvoiceServiceMysqlTest {
      * 主体没有统编时，开了拦截就拒绝，没开时沿用请求里的值（存量兼容）。
      */
     @Test
+    void opsSellerRowShowsInvoiceUsageTaxIdMatchAndFiltersMismatches() {
+        var e2 = new Scope("T1", "E2", "S9", "U1");
+        setup.saveProfile(e2, new RegimeProfileReq("TW_EGUI", "53212539", "第二家", "TEST", null, null, null,
+                null, null, null, null, null));
+        var port = mock(ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.class);
+        when(port.of("T1", "E1")).thenReturn(new ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.Eligibility(
+                "UNIFORM_INVOICE", "12345675", "示例營業人", true, null));
+        when(port.of("T1", "E2")).thenReturn(new ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.Eligibility(
+                "UNIFORM_INVOICE", "50766768", "第二家", true, null));
+        var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("port", port);
+        var target = org.springframework.test.util.AopTestUtils.getTargetObject(ops);
+        var original = org.springframework.test.util.ReflectionTestUtils.getField(target, "eligibility");
+        org.springframework.test.util.ReflectionTestUtils.setField(target, "eligibility", new InvoiceEligibilityGuard(
+                beans.getBeanProvider(ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.class), false));
+        try {
+            var rows = ops.sellers("T1", null, new OpsSellerQuery(null, null, null, null, null)).records();
+            var e1 = rows.stream().filter(r -> r.entityNo().equals("E1")).findFirst().orElseThrow();
+            assertEquals("UNIFORM_INVOICE", e1.invoiceUsage());
+            assertEquals(Boolean.TRUE, e1.sellerMatchesEntity());
+            var second = rows.stream().filter(r -> r.entityNo().equals("E2")).findFirst().orElseThrow();
+            assertEquals(Boolean.FALSE, second.sellerMatchesEntity(), "存量营业人统编与主体登记不同");
+            assertEquals("50766768", second.entitySellerTaxId());
+            assertEquals(List.of("E2"), ops.sellers("T1", null, new OpsSellerQuery(null, "SELLER_MISMATCH", null, null, null))
+                    .records().stream().map(OpsSellerVO::entityNo).toList());
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(target, "eligibility", original);
+        }
+    }
+
+    @Test
     void sellerTaxIdAndNameComeFromTheEntityRegistration() {
         var port = mock(ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.class);
         when(port.of("T1", "E1")).thenReturn(new ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.Eligibility(
@@ -2134,7 +2227,8 @@ class InvoiceServiceMysqlTest {
             var populator = new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                     new org.springframework.core.io.ClassPathResource("db/n_service/V1__ivc_design.sql"),
                     new org.springframework.core.io.ClassPathResource("db/n_service/V2__ivc_supplement.sql"),
-                    new org.springframework.core.io.ClassPathResource("db/n_service/V3__notify_delivery.sql"));
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V3__notify_delivery.sql"),
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V4__ivc_store_range_alert.sql"));
             populator.execute(new DriverManagerDataSource(url, USER, PASS));
             serviceUrl = url;
             return url;

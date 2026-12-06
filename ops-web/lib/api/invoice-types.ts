@@ -6,7 +6,7 @@
 /** 营业人一览的问题筛选 */
 /** 生效供应商的来源 */
 export type EInvoiceGatewaySource = "MERCHANT" | "DEFAULT";
-export type EInvoiceProblem = "HELD" | "OVERDUE" | "REVIEW" | "BACKLOG" | "LOW_RANGE";
+export type EInvoiceProblem = "HELD" | "OVERDUE" | "REVIEW" | "BACKLOG" | "LOW_RANGE" | "SELLER_MISMATCH";
 /** 上传任务状态（与后端 ivc_transmission.status 逐字一致） */
 export type EInvoiceUploadStatus = "PENDING" | "SENDING" | "SENT" | "FAILED" | "HELD" | "REVIEW";
 
@@ -36,6 +36,14 @@ export interface EInvoiceSeller {
   overdue: number;
   /** 生效供应商的能力集合（VERIFY_ACCOUNT / ALLOCATE_RANGE / QUERY_STATUS …），按它显示处置按钮 */
   capabilities?: string[];
+  /** 主体登记的发票使用类型（台湾发票 P1 S8）；查不到为空 */
+  invoiceUsage?: string | null;
+  /** 营业人统编与主体登记是否一致；主体没有统编或查不到时为空 */
+  sellerMatchesEntity?: boolean | null;
+  /** 主体登记的统编，不一致时对照 */
+  entitySellerTaxId?: string | null;
+  /** 本环境使用中的通道账户 */
+  activeAccountNo?: string | null;
 }
 
 export interface EInvoiceSellerQuery {
@@ -124,4 +132,11 @@ export interface EInvoiceRange {
   startNo: number;
   endNo: number;
   remaining: number;
+  regimeCode?: string;
+  /** 使用门店；"*" = 主体内各店共用（存量，可改派到门店） */
+  storeNo?: string;
+  nextNo?: number;
+  status?: string;
+  /** MANUAL 商家登记 / PROVIDER 服务商配给 */
+  allocationOwner?: string;
 }
