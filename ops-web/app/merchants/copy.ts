@@ -400,6 +400,7 @@ const zh = {
   payServiceReviewReason: "审核说明",
   payServiceMerchantOps: "到支付中心查看这个支付商户与开通情况",
   payServiceOnboardingOps: "到支付中心的渠道进件办理资料与审核",
+  payServiceReadOnly: "主体资料在支付中心「主体审核」审核，渠道在「渠道进件」办理；这里只看状态。",
   payServiceNoOpsLink: "还没有支付商户：提交支付资料并审核通过后，可以在支付中心查看与开通渠道。",
   payServiceRefresh: "刷新支付资料状态",
 
@@ -1095,6 +1096,7 @@ const en: typeof zh = {
   payServiceReviewReason: "Review notes",
   payServiceMerchantOps: "View this payment merchant and its activation in the payment center",
   payServiceOnboardingOps: "Handle materials and review under Onboarding in the payment center",
+  payServiceReadOnly: "Entity details are reviewed in Payment center › Entity review and channels in Onboarding; this block only shows status.",
   payServiceNoOpsLink: "No payment merchant yet. Once payment details are submitted and approved, view it and open channels in the payment center.",
   payServiceRefresh: "Refresh payment profile status",
 

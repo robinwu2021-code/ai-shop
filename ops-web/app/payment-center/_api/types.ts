@@ -38,8 +38,11 @@ export interface MerchantRow {
   market: string | null; profileStatus: string; verifyStatus: string; duplicateSuspect: boolean;
   payMerchantNos: string[] | null; storeCount: number; status: (typeof MERCHANT_STATUSES)[number]; statusReason: string | null;
   createdAt: number; version: number;
-  /** 最新一版资料（商户变更页审的就是它） */
+  /** 最新一版资料（主体审核页审的就是它） */
   latestProfile?: ProfileSummary | null;
+  /** 台湾 P0 O1：主体审核列表补的列（near-pay merchants?profileStatus=SUBMITTED；没给就显示 —） */
+  legalForm?: string | null; registrationNoLast4?: string | null;
+  applyStoreNo?: string | null; applyStoreName?: string | null; applyChannels?: string[] | null; submittedAt?: number | null;
 }
 export interface SourceLink { linkNo: string; sourceSystem: string; sourceScope: string | null; externalEntityId: string; entityName: string | null; verifyStatus: string; verifiedBy: string | null; verifiedAt: number | null; version: number }
 export interface ProfileRevision { revisionNo: string; revision: number; purpose: string; reviewStatus: string; submittedBy: string | null; submittedAt: number; reviewedBy: string | null; reviewedAt: number | null; reviewReason: string | null; version: number }
@@ -61,7 +64,7 @@ export interface CollectionPolicyView { ownerType: string; ownerRef: string; mod
 // ── 5 进件 ──
 export const ONBOARDING_STATUSES = ["DRAFT", "SUBMITTED", "CHANNEL_REVIEW", "NEED_SIGN", "APPROVED", "REJECTED", "CANCELLED", "SUPERSEDED"] as const;
 export const REVIEW_STATUSES = ["NONE", "PENDING", "APPROVED", "REJECTED", "NEED_MORE"] as const;
-export interface OnboardingRow {
+export interface OnboardingRow extends OnboardingTwFields {
   onboardingNo: string; merchantNo: string; merchantName: string | null; payChannel: string; submitMode: string;
   materialVersion: number; reviewStatus: string; status: string; channelApplyNo: string | null; signUrl: string | null;
   rejectReason: string | null; payMerchantNo: string | null; updatedAt: number; version: number;
@@ -69,6 +72,13 @@ export interface OnboardingRow {
   submitOutcome?: "UNKNOWN" | null; ezpayBindingStatus?: string | null; candidateStatus?: "PENDING" | "ACCEPTED" | null; subMerchantId?: string | null; profileRevisionRef?: string | null;
 }
 export interface OnboardingVersion { versionIndex: number; approvalNo?: string | null; resultCode?: string | null; channelApplyNo?: string | null; rejectReason?: string | null; reviewStatus: string; reviewReason: string | null; reviewedBy: string | null; status: string; submittedBy: string | null; submittedAt: number | null; materials: { fieldCode: string; fieldKind: string; display: string }[] }
+/** 台湾 P0 O6：主体通过后开单 / 预填的渠道申请（ChannelRequest），挂在进件行上；卡单时看 lastError 与 retryAfter */
+export const CHANNEL_REQUEST_STATES = ["WAITING_PLATFORM", "RETRY", "PREFILL_PENDING", "SUPPLEMENT_REQUIRED", "SUBMITTED", "DONE"] as const;
+export interface ChannelRequestView { requestId?: string | null; state: string; lastError?: string | null; retryAfter?: number | null; blockedBy?: string | null; materialSchemaVersion?: number | null }
+export interface OnboardingTwFields {
+  entityNo?: string | null; entityName?: string | null; storeNo?: string | null; storeName?: string | null;
+  channelRequest?: ChannelRequestView | null;
+}
 export interface OnboardingDetail { onboarding: OnboardingRow; versions: OnboardingVersion[]; candidate?: OnboardingCandidate | null }
 
 // ── 6 审批 ──
@@ -90,6 +100,30 @@ export interface ChannelRow {
   channelCode: string; name: string; channelType: "FIAT" | "CRYPTO"; adapterCode: string; platformCredentialKeyId: number | null;
   status: "ENABLED" | "DISABLED" | "PENDING"; sortNo: number; enabledProductCount: number; endpoints: ChannelEndpoint[];
   version: number; updatedAt: number | null; updatedBy: string | null; market: string | null; testChannel: boolean;
+  /** 台湾 P0 S6a：只读暴露；送件方式只看 apiOnboarding（true=系统送件 API，false=平台代送） */
+  apiOnboarding?: boolean; openModes?: string | null; platformCredentialRef?: string | null;
+  /** 主体进件资料（PUT …/channels/{code}/onboarding-profile 维护）；null = 还没配，渠道不接受主体进件申请 */
+  onboarding?: ChannelOnboardingProfile | null;
+}
+/** 渠道资料字段（K2 字段格式；near-pay MaterialSchema） */
+export interface MaterialCondition { field: string; equals?: string; notEquals?: string; in?: string[] }
+export interface MaterialField {
+  key: string; label: string; type: string; required?: boolean; options?: { value: string; label: string }[]; multiple?: boolean;
+  pattern?: string; maxLength?: number; min?: number; max?: number; visibleWhen?: MaterialCondition; requiredWhen?: MaterialCondition; sensitive?: boolean;
+}
+export const MATERIAL_FIELD_TYPES = ["TEXT", "NUMBER", "DATE", "ENUM", "BOOLEAN", "PHONE", "EMAIL", "URL", "ADDRESS", "BANK_CODE", "BRANCH_CODE"] as const;
+export const ENTITY_LEGAL_FORMS = ["ENTERPRISE", "INDIVIDUAL", "NATURAL_PERSON"] as const;
+export const STORE_PHOTO_PURPOSES = ["STORE_FRONT", "STORE_INSIDE", "STORE_SIGN"] as const;
+export interface ChannelOnboardingProfile {
+  channelCode?: string; apiOnboarding: boolean; openModes?: string | null; legalForms: string[]; industryCodes?: string[]; planCodes?: string[];
+  agentExtraDays: number; reviewDaysMin: number | null; reviewDaysMax: number | null; payMethods: string[];
+  /** 服务端可能回数组（视图）或 JSON 串；null = 未配置 */
+  materialSchema: MaterialField[] | string | null; materialSchemaVersion: number; storePhotos: string[]; logoUrl: string | null; version?: number;
+}
+export interface ChannelOnboardingSave {
+  expectedVersion: number; apiOnboarding: boolean; openModes?: string | null; legalForms: string[]; industryCodes: string[]; planCodes: string[];
+  agentExtraDays: number; reviewDaysMin: number | null; reviewDaysMax: number | null; payMethods: string[]; materialSchema: string | null;
+  storePhotos: string[]; logoUrl: string | null; reason: string;
 }
 
 // ── 8 产品 ──
@@ -298,7 +332,14 @@ export const ASSISTED_FIELDS = ["legalName", "registrationNo", "registeredAddres
 export type AssistedField = (typeof ASSISTED_FIELDS)[number];
 export interface AssistedProfileView { version: number; state: "EDITING" | "SUBMITTED" | string; profile: Record<string, string | null>; filledFields: string[]; revisionNo: string | null }
 export interface MerchantConfirmResult { verifiedLinks: string[]; approvedRevisions: string[] }
-export interface EntityMaterials { version: number; fields: Record<string, string | null>; documents: Record<string, string>; submittedRevision: number | null }
+export interface EntityMaterials {
+  version: number; fields: Record<string, string | null>; documents: Record<string, string>; submittedRevision: number | null;
+  /** 台湾 P0 O1（送审时冻结在渠道申请上）：申请门店、申请渠道、渠道资料（渠道码→键→值，敏感项只回脱敏值）、门店照片（purpose→photoNo）、平台同意书版本 */
+  storeNo?: string | null; storeName?: string | null; channels?: string[] | null;
+  channelMaterials?: Record<string, Record<string, string | null>> | null; storePhotos?: Record<string, string> | null; consentVersion?: string | null;
+}
+/** 主体退回补件（唯一退回口 entity-materials/request-more，三类一起退回） */
+export interface EntityRequestMore { expectedVersion: number; reason: string; fields: string[]; documents: string[]; channelMaterials: Record<string, string[]>; photos: string[] }
 /** 证照识别（shop 端 /ops/onboarding-documents/recognize） */
 export const DOCUMENT_TYPES = ["REGISTRATION", "OWNER_FRONT", "OWNER_BACK", "BANK_COVER"] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];

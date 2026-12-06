@@ -24,6 +24,7 @@ pay:merchant:manage
 pay:merchant:repair
 pay:merchant:repair:approve
 pay:merchant:view
+pay:merchant:view-sensitive
 pay:onboarding:approve
 pay:onboarding:manage
 pay:onboarding:view

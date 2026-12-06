@@ -8,7 +8,7 @@ import type {
   CredentialIssued, OperatingSettings, ProfileRevisionDetail, RefundListRow, RequestLogDetail, RequestLogRow, TerminalRow, ActivationCodeRow, IssuedActivationCode, RefundReviewRow, RefundReviewRuleRow, RefundRuleCreate, RefundRuleRevise, StaffPasswordStatus, OutboxStuckRow,
   ActionResult, ApprovalDetail, StoreMethodSave, StoreMethodView, StoreQrCode, StoreQrCreate, StoreSyncEvent, ChannelAccountTransfer, QualificationImport, QualificationVersion, TransferCreate, ApprovalRow, ApprovalTask, ApprovalView, ChannelRow, CollectionPolicyView, DataScopeRow, Detail, EntryRow,
   ExceptionRow, MerchantDetail, MerchantRow, OnboardingDetail, OnboardingRow, OrderDetail, OrderLogEntry, OrderRow, ProductRow, StoreDetail, StoreRow,
-  AssistedProfileView, CapabilityProgress, EntityMaterials, MerchantChannels, MerchantConfirmResult, MerchantCreation, SourceEvent, TestMerchantContext, TestMerchantCreated,
+  AssistedProfileView, CapabilityProgress, EntityMaterials, EntityRequestMore, ChannelOnboardingSave, MerchantChannels, MerchantConfirmResult, MerchantCreation, SourceEvent, TestMerchantContext, TestMerchantCreated,
   NewebpayModification, NewebpayModificationsView, OnboardingDraft, OnboardingFile, OnboardingReadiness, DocumentType, RecognizeResult,
   TrialChannel, TrialPreparation, TrialCommand, TestSession,
   PosConfigView, PosSave, UatRun, UatManifest, PosMode, SoftPosBinding, SoftPosRegistration,
@@ -95,7 +95,10 @@ export interface PayCenterApi {
     confirm(no: string, body: { reason?: string }): Promise<MerchantConfirmResult>;
     entityMaterials(no: string, revisionNo: string): Promise<EntityMaterials>;
     entityFile(no: string, revisionNo: string, fileNo: string): Promise<Blob>;
-    entityRequestMore(no: string, revisionNo: string, body: { expectedVersion: number; reason: string; fields: string[]; documents: string[] }): Promise<unknown>;
+    /** 唯一退回口：主体字段、证件、渠道资料（渠道码→键）、门店照片 purpose 一起退回（台湾 P0 O1 / S5d） */
+    entityRequestMore(no: string, revisionNo: string, body: EntityRequestMore): Promise<unknown>;
+    /** 送审冻结的门店照片缩略图（pay:merchant:view-sensitive；查看记审计） */
+    entityStorePhoto(no: string, revisionNo: string, photoNo: string): Promise<Blob>;
   };
   stores: {
     list(q: Q): Promise<PayPage<StoreRow>>;
@@ -138,7 +141,13 @@ export interface PayCenterApi {
     files(no: string): Promise<OnboardingFile[]>;
     upload(no: string, fields: { slot: string; expectedVersion: number; expectedDraftVersion: number }, file: File): Promise<{ draft: OnboardingDraft; attachment: OnboardingFile }>;
     file(no: string, fileNo: string): Promise<Blob>;
-    manualResult(no: string, body: { expectedVersion: number; result: string; signUrl?: string | null; channelMerchantId?: string | null; subMerchantId?: string | null; evidenceRef?: string | null; reason: string }): Promise<ActionResult>;
+    manualResult(no: string, body: { expectedVersion: number; result: string; signUrl?: string | null; channelMerchantId?: string | null; subMerchantId?: string | null; evidenceRef?: string | null; reason: string; merchantReason?: string | null }): Promise<ActionResult>;
+    /** 台湾 P0 O6：开单 / 预填失败的渠道申请立即补做（不等定时任务） */
+    retryPrefill(no: string, c: Cmd): Promise<ActionResult>;
+    /** 台湾 P0 O6：渠道驳回后重新进件——结束旧单，开新草稿并带入上次资料 */
+    restart(no: string, c: Cmd): Promise<Detail<OnboardingDetail>>;
+    /** 草稿里门店照片的缩略图（PHOTO_<purpose> 的 photoNo） */
+    storePhoto(no: string, photoNo: string): Promise<Blob>;
     modifications(no: string): Promise<NewebpayModificationsView>;
     createModification(no: string, body: { expectedVersion: number; changes: Record<string, string> }): Promise<NewebpayModification>;
     dispatchModification(no: string, changeNo: string, c: Cmd): Promise<NewebpayModification>;
@@ -180,6 +189,8 @@ export interface PayCenterApi {
     /** 标为待开通（运营维护的状态，不进收银台） */
     pending(code: string, c: Cmd): Promise<ActionResult>;
     adapters(): Promise<AdapterRow[]>;
+    /** 台湾 P0 O2：主体进件资料（适用主体类型、送件方式、天数、收款方式、渠道资料模板、照片、logo）；与渠道共用行 version */
+    saveOnboarding(code: string, body: ChannelOnboardingSave): Promise<ActionResult>;
   };
   products: {
     list(q: Q): Promise<PayPage<ProductRow>>;
@@ -602,6 +613,7 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       entityMaterials: (no, rev) => c.get(`/merchants/${e(no)}/profile-revisions/${e(rev)}/entity-materials`),
       entityFile: (no, rev, file) => c.blob(`/merchants/${e(no)}/profile-revisions/${e(rev)}/entity-materials/files/${e(file)}`, "application/octet-stream"),
       entityRequestMore: (no, rev, body) => c.command(`/merchants/${e(no)}/profile-revisions/${e(rev)}/entity-materials/request-more`, { ...body }),
+      entityStorePhoto: (no, rev, photo) => c.blob(`/merchants/${e(no)}/profile-revisions/${e(rev)}/entity-materials/store-photos/${e(photo)}`, "image/jpeg"),
     },
     stores: {
       list: (q) => c.page("/stores", q),
@@ -641,6 +653,9 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       upload: (no, fields, file) => c.upload(`/onboardings/${e(no)}/files`, fields, file),
       file: (no, fileNo) => c.blob(`/onboardings/${e(no)}/files/${e(fileNo)}`),
       manualResult: (no, body) => c.command(`/onboardings/${e(no)}/manual-result`, { ...body }),
+      retryPrefill: (no, cmd) => c.command(`/onboardings/${e(no)}/retry`, { ...cmd }),
+      restart: (no, cmd) => c.command<Detail<OnboardingDetail>>(`/onboardings/${e(no)}/restart`, { ...cmd }).then((d) => ({ ...d, allowedActions: d.allowedActions ?? [], timeline: d.timeline ?? [] })),
+      storePhoto: (no, photo) => c.blob(`/onboardings/${e(no)}/store-photos/${e(photo)}`, "image/jpeg"),
       modifications: (no) => c.get(`/onboardings/${e(no)}/newebpay-modifications`),
       createModification: (no, body) => c.command(`/onboardings/${e(no)}/newebpay-modifications`, { ...body }),
       dispatchModification: (no, ch, cmd) => c.command(`/onboardings/${e(no)}/newebpay-modifications/${e(ch)}/dispatch`, { ...cmd }),
@@ -674,6 +689,7 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       diagnose: (code, cmd) => c.command(`/channels/${e(code)}/diagnose`, { ...cmd }),
       pending: (code, cmd) => c.command(`/channels/${e(code)}/pending`, { ...cmd }),
       adapters: () => c.get("/adapters"),
+      saveOnboarding: (code, body) => c.command(`/channels/${e(code)}/onboarding-profile`, { ...body }, { method: "PUT" }),
     },
     products: {
       ...crud<ProductRow, ProductSave>("/products"),

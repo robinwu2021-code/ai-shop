@@ -268,6 +268,8 @@ public final class Perms {
     public static final String PAY_OUTBOX_RETRY = "pay:outbox:retry";
     public static final String PAY_MERCHANT_REPAIR = "pay:merchant:repair";
     public static final String PAY_MERCHANT_REPAIR_APPROVE = "pay:merchant:repair:approve";
+    /** 台湾 P0 O1：主体审核里看门店照片与敏感字段（明文、证件）；查看记审计。只授超管（V742）。 */
+    public static final String PAY_MERCHANT_VIEW_SENSITIVE = "pay:merchant:view-sensitive";
     public static final String PAY_PERMISSION_VIEW = "pay:permission:view";
     public static final String PAY_PERMISSION_MANAGE = "pay:permission:manage";
     public static final String PAY_PERMISSION_APPROVE = "pay:permission:approve";

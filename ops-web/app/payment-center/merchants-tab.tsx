@@ -2,7 +2,7 @@
 
 // 商户档案（ME01）。行操作：查看（基本、来源关联、资料版本、收款能力、渠道、默认策略、来源事件）· 暂停 · 恢复，
 // 加 P4 工作区操作（merchant-workspace.tsx）：新建 / 测试商户、代填资料、提交资料审核、收款策略、核验来源、一键确认、提交恢复审批、主体资料核对。
-// 资料版本的通过/驳回属于审批，不在这一页（拆分规则 5），在「商户变更」页签。
+// 资料版本的通过/驳回属于审批，不在这一页（拆分规则 5），在「主体审核」页签。
 import * as React from "react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FilterSelect } from "@/components/ui/filter-select";

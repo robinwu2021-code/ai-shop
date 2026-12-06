@@ -133,7 +133,7 @@
     "functionKey": "finance",
     "pointCode": "OPS_FINANCE__PAYCENTER_MERCHANT_CHANGES",
     "href": "/payment-center?tab=merchant-changes",
-    "label": "商户变更",
+    "label": "主体审核",
     "perm": "pay:merchant:view",
     "group": "商户",
     "ready": true,

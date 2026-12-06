@@ -56,7 +56,7 @@ export const PAY_CENTER_TABS: readonly PayCenterTab[] = [
   // ── 收单业务 ──
   { key: "approvals", perm: "pay:approval:view", section: "acquiring", group: "todo", zh: "审核待办", en: "Approvals" },
   { key: "merchants", perm: "pay:merchant:view", section: "acquiring", group: "merchant", zh: "商户列表", en: "Merchants" },
-  { key: "merchant-changes", perm: "pay:merchant:view", section: "acquiring", group: "merchant", zh: "商户变更", en: "Merchant changes" },
+  { key: "merchant-changes", perm: "pay:merchant:view", section: "acquiring", group: "merchant", zh: "主体审核", en: "Entity review" },
   { key: "stores", perm: "pay:store:view", section: "acquiring", group: "merchant", zh: "支付门店", en: "Stores" },
   { key: "onboardings", perm: "pay:onboarding:view", section: "acquiring", group: "merchant", zh: "渠道进件", en: "Onboarding" },
   { key: "merchant-members", perm: "pay:member:view", section: "acquiring", group: "merchant", zh: "商户成员", en: "Merchant members" },

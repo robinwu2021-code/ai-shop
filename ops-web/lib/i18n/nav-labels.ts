@@ -45,7 +45,7 @@ const OVERLAY: Record<string, Record<string, string>> = {
   "会员资产": { en: "Member Assets" },
   "审核待办": { en: "Approvals" },
   "支付门店": { en: "Payment Stores" },
-  "商户变更": { en: "Merchant Changes" },
+  "主体审核": { en: "Entity Review" },
   "商户成员": { en: "Merchant Members" },
   "关联修复": { en: "Association Repairs" },
   "凭证管理": { en: "Credentials" },

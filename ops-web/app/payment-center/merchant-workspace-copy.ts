@@ -69,7 +69,7 @@ const zh = {
   assistNothing: "没有改动：至少填一项再保存",
   submitAssist: "提交资料审核",
   submitAssistTitle: "提交代填资料审核？",
-  submitAssistDesc: "冻结当前草稿，生成一版法币资料交审核。审核在「商户变更」页签处理。",
+  submitAssistDesc: "冻结当前草稿，生成一版法币资料交审核。审核在「主体审核」页签处理。",
   submittedAssist: "已提交审核，资料版本 {rev}",
   assistNoDraft: "还没有保存过资料草稿，先「代填资料」保存一次",
   // 收款策略
@@ -192,7 +192,7 @@ const en: typeof zh = {
   assistNothing: "Nothing changed: fill at least one field before saving",
   submitAssist: "Submit profile",
   submitAssistTitle: "Submit the filled profile for review?",
-  submitAssistDesc: "Freezes the current draft into a fiat profile revision for review. Review it in the Merchant changes tab.",
+  submitAssistDesc: "Freezes the current draft into a fiat profile revision for review. Review it in the Entity review tab.",
   submittedAssist: "Submitted for review, revision {rev}",
   assistNoDraft: "No profile draft has been saved yet. Use Fill profile and save once first",
   editPolicy: "Collection policy",

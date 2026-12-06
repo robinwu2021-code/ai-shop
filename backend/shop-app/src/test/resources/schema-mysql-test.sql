@@ -26147,5 +26147,11 @@ ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL
 $$
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL
 $$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_MERCHANT_VIEW_SENSITIVE','OPS_FINANCE','主体审核：查看门店照片与敏感字段','支付中心',NULL,'pay:merchant:view-sensitive','pay:merchant:view-sensitive','IMPLEMENTED',1,NULL,'ACTION',680,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:merchant:view-sensitive' OR point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE');
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_MERCHANT_VIEW_SENSITIVE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE' AND end_code='OPS');
+$$
+UPDATE sys_function_point SET name='主体审核',updated_at=CURRENT_TIMESTAMP WHERE point_code='OPS_FINANCE__PAYCENTER_MERCHANT_CHANGES' AND name<>'主体审核';
+$$
 SET SESSION sql_mode = DEFAULT
 $$

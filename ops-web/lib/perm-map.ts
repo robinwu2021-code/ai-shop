@@ -213,6 +213,8 @@ export const UI_PERM_MAP: Record<string, string | typeof UNIMPLEMENTED> = {
   "pay:refund-rule:manage": "pay:refund-rule:manage",
   "pay:outbox:view": "pay:outbox:view",
   "pay:outbox:retry": "pay:outbox:retry",
+  // 台湾 P0 O1：主体审核里看门店照片与敏感字段（V742，只授超管）
+  "pay:merchant:view-sensitive": "pay:merchant:view-sensitive",
   "pay:terminal-staff:manage": "pay:terminal-staff:manage",
   "sec:key:view": "sec:key:view",
   "sec:key:write": "sec:key:write",

@@ -2,7 +2,7 @@
 
 // 商户档案的工作区操作（TDD-支付中心运营页面 §2.10 P4）：新建 / 测试商户、代填资料、收款策略、核验来源、一键确认、
 // 提交恢复审批、主体资料核对与退回补件，以及详情里的能力进度、渠道、默认策略、来源事件四段。
-// 每个抽屉一件事；需要审批的只「提交审批」，批驳在审核待办 / 商户变更。
+// 每个抽屉一件事；需要审批的只「提交审批」，批驳在审核待办 / 主体审核。
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -25,6 +25,10 @@ import { fmtTime } from "@/lib/utils";
 import { notify } from "@/lib/notify";
 import { MERCHANT_WS_COPY, type MerchantWsCopy } from "./merchant-workspace-copy";
 import { DetailLoader, MiniTable, joinCsv, reasonField, usePc, yesNo, type C } from "./shared";
+import { EntityApplicationSections, VIEW_SENSITIVE, erLabel, useErc } from "./entity-review";
+import { buildEntityRequestMore, channelMaterialOptions } from "@/app/payment-center/_api/tw-onboarding";
+import { twChannelLabel } from "./tw-health";
+import { TW_COPY } from "./tw-copy";
 
 const NAME = "merchants";
 /** 代填资料里服务端只回脱敏值的三项：不进本地草稿 */
@@ -313,7 +317,7 @@ function RevisionSelect({ revisions, value, onChange }: { revisions: MerchantDet
 }
 
 /** 主体资料核对：字段、证件预览（object URL，离开即回收）、证照识别比对（只看不存）。 */
-function EntityPanel({ api, row }: { api: PayCenterApi; row: MerchantRow }) {
+export function EntityPanel({ api, row }: { api: PayCenterApi; row: MerchantRow }) {
   const m = useMws();
   const c = usePc();
   const pick = useRevisionPicker(api, row);
@@ -337,6 +341,9 @@ function EntityPanel({ api, row }: { api: PayCenterApi; row: MerchantRow }) {
 
 function EntityMaterialsView({ api, merchantNo, revisionNo, data }: { api: PayCenterApi; merchantNo: string; revisionNo: string; data: EntityMaterials }) {
   const m = useMws();
+  const er = useErc();
+  // 证件属敏感资料：台湾 P0 O1 起要 pay:merchant:view-sensitive 才取文件（near-pay 记审计）
+  const canSensitive = useCan()(VIEW_SENSITIVE);
   const [viewer, setViewer] = React.useState<{ purpose: string; url: string; kind?: string } | null>(null);
   const [reading, setReading] = React.useState<{ purpose: string; busy: boolean; rows?: ComparisonRow[]; result?: RecognizeResult; error?: string } | null>(null);
   const urlRef = React.useRef<string | null>(null);
@@ -381,14 +388,16 @@ function EntityMaterialsView({ api, merchantNo, revisionNo, data }: { api: PayCe
         <h4 className="mb-2 txt-label text-muted-foreground">{m.entityDocs}</h4>
         <MiniTable<string> rows={Object.keys(data.documents)} rowKey={(p) => p} empty={m.noEntity} columns={[
           { header: m.docPurpose, cell: (p) => docLabel(p) },
-          { header: "", cell: (p) => (
+          { header: "", cell: (p) => !canSensitive ? null : (
             <span className="flex gap-2">
               <Button size="sm" variant="outline" onClick={() => void view(p)}>{m.viewDoc}</Button>
               {recognitionTypeOf(p) && <Button size="sm" variant="outline" disabled={reading?.busy} onClick={() => void recognize(p)}>{m.recognizeDoc}</Button>}
             </span>
           ) },
         ]} />
+        {!canSensitive && Object.keys(data.documents).length > 0 && <Notice tone="info" className="mt-2">{er.sensitiveLocked}</Notice>}
       </section>
+      <EntityApplicationSections data={data} loadPhoto={(photoNo) => api.merchants.entityStorePhoto(merchantNo, revisionNo, photoNo)} />
       {viewer && (
         <section>
           <div className="mb-2 flex items-center justify-between"><h4 className="txt-label text-muted-foreground">{docLabel(viewer.purpose)}</h4><Button size="sm" variant="ghost" onClick={() => { release(); setViewer(null); }}>{m.closePreview}</Button></div>
@@ -415,8 +424,10 @@ function EntityMaterialsView({ api, merchantNo, revisionNo, data }: { api: PayCe
 }
 
 /** 退回指定资料补件：勾字段 / 证件 + 给商户看的理由。 */
-function EntityMoreForm({ api, row, run, onDone }: { api: PayCenterApi; row: MerchantRow; run: Run; onDone: () => void }) {
+export function EntityMoreForm({ api, row, run, onDone }: { api: PayCenterApi; row: MerchantRow; run: Run; onDone: () => void }) {
   const m = useMws();
+  const er = useErc();
+  const tw = useCopy(TW_COPY);
   const c = usePc();
   const pick = useRevisionPicker(api, row);
   const rev = pick.current;
@@ -425,6 +436,9 @@ function EntityMoreForm({ api, row, run, onDone }: { api: PayCenterApi; row: Mer
   if (!rev) return <Notice tone="info">{c.emptyProfiles}</Notice>;
   if (materials.error || !materials.data) return (<><RevisionSelect revisions={pick.revisions} value={rev.revisionNo} onChange={pick.setPicked} /><Notice tone="info">{m.noEntity}</Notice></>);
   const data = materials.data;
+  const cmOptions = channelMaterialOptions(data).map((o) => ({ value: o.value, label: `${twChannelLabel(tw, o.channel)} · ${o.key}` }));
+  const photoOptions = Object.keys(data.storePhotos ?? {}).map((p) => ({ value: p, label: erLabel(er, "ph", p) }));
+  const pickOf = (v: unknown) => String(v ?? "").split(",").filter(Boolean);
   return (
     <>
       <RevisionSelect revisions={pick.revisions} value={rev.revisionNo} onChange={pick.setPicked} />
@@ -433,15 +447,16 @@ function EntityMoreForm({ api, row, run, onDone }: { api: PayCenterApi; row: Mer
         fields={[
           { key: "fields", label: m.moreFields, type: "multiselect", csv: true, options: Object.keys(data.fields).map((k) => ({ value: k, label: k })) },
           { key: "documents", label: m.moreDocs, type: "multiselect", csv: true, options: Object.keys(data.documents).map((k) => ({ value: k, label: (m as Record<string, string>)[`doc_${k}`] ?? k })) },
+          ...(cmOptions.length ? [{ key: "channelMaterials", label: er.moreChannelMaterials, type: "multiselect" as const, csv: true, options: cmOptions }] : []),
+          ...(photoOptions.length ? [{ key: "photos", label: er.morePhotos, type: "multiselect" as const, csv: true, options: photoOptions }] : []),
           reasonField(c),
         ]}
-        initial={{ fields: "", documents: "", reason: "" }}
+        initial={{ fields: "", documents: "", channelMaterials: "", photos: "", reason: "" }}
         draft={null}
         onSubmit={(v) => {
-          const fields = String(v.fields ?? "").split(",").filter(Boolean);
-          const documents = String(v.documents ?? "").split(",").filter(Boolean);
-          if (!fields.length && !documents.length) { notify.error(m.moreNeedOne); return Promise.reject(new Error(m.moreNeedOne)); }
-          return run(() => api.merchants.entityRequestMore(row.merchantNo, rev.revisionNo, { expectedVersion: rev.version, reason: String(v.reason), fields, documents }), m.moreDone);
+          const body = buildEntityRequestMore({ fields: pickOf(v.fields), documents: pickOf(v.documents), channelMaterials: pickOf(v.channelMaterials), photos: pickOf(v.photos) }, rev.version, String(v.reason));
+          if (!body) { notify.error(er.moreNeedAny); return Promise.reject(new Error(er.moreNeedAny)); }
+          return run(() => api.merchants.entityRequestMore(row.merchantNo, rev.revisionNo, body), m.moreDone);
         }}
         onDone={onDone}
       />
