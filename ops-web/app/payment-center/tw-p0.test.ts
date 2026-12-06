@@ -6,7 +6,7 @@ import { createHttpPayCenterApi } from "./_api/api";
 import { createMockPayCenterApi } from "./_api/mock";
 import {
   buildEntityRequestMore, canConfirmPrefill, entityChannelMaterials, entityPlainFields, canRestart, catalogForm, catalogSave, channelMaterialChanges, channelMaterialOptions, draftStorePhotos,
-  otherChannelDraft, parseMaterialSchema,
+  manualResultError, otherChannelDraft, parseMaterialSchema,
 } from "./_api/tw-onboarding";
 import { materialFieldDefs } from "./onboarding-workspace";
 import type { OnboardingRow } from "./_api/types";
@@ -94,6 +94,12 @@ describe("O3 预填草稿", () => {
     expect(otherChannelDraft(row({ payChannel: "NEWEBPAY" }))).toBe(false);
     expect(canConfirmPrefill(row({ payChannel: "NEWEBPAY" }))).toBe(false);
   });
+
+  it("代送渠道登记驳回必须写给商户看的说明", () => {
+    expect(manualResultError("REJECTED", "  ")).toBe("needMerchantReason");
+    expect(manualResultError("REJECTED", "经营类别不符")).toBeNull();
+    expect(manualResultError("APPROVED", "")).toBeNull();
+  });
 });
 
 describe("O6 卡单与重新进件", () => {
@@ -128,6 +134,8 @@ describe("新接口的 HTTP 路径", () => {
     expect(call(f, 1)).toMatchObject({ url: "/pay/merchants/PM1/profile-revisions/R1/entity-materials/request-more", body: { channelMaterials: { LINEPAY: ["website"] }, photos: ["STORE_FRONT"] } });
     expect(call(f, 2)).toMatchObject({ url: "/pay/onboardings/OB1/restart", body: { requestNo: expect.stringMatching(/^ops-/) } });
     expect(Object.keys(call(f, 2).body)).toEqual(["requestNo"]);
+    await api.onboardings.manualResult("OB1", { expectedVersion: 1, result: "REJECTED", reason: "内审", merchantReason: "经营类别不符" });
+    expect(call(f, 3)).toMatchObject({ url: "/pay/onboardings/OB1/manual-result", body: { result: "REJECTED", reason: "内审", merchantReason: "经营类别不符" } });
     for (const i of [0, 1, 2]) expect(call(f, i).body.requestNo).toMatch(/^ops-/);
   });
 });

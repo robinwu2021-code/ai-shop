@@ -635,7 +635,8 @@ export function createMockPayCenterApi(): PayCenterApi {
         reasonOf(b.reason); const o = onboardings.get(no); need(o.submitMode === "MANUAL" && ["CHANNEL_REVIEW", "NEED_SIGN"].includes(o.status), "只有人工送件、渠道审核中的进件能登记结果");
         if (b.result === "NEED_SIGN") need(/^https:\/\//.test(b.signUrl ?? ""), "签约链接必须是 https");
         if (b.result === "APPROVED") need(!!b.channelMerchantId && /^file:/.test(b.evidenceRef ?? ""), "登记通过要填渠道商户号与凭证引用（file:）");
-        const r = await onboardings.update(no, { status: b.result, signUrl: b.result === "NEED_SIGN" ? b.signUrl ?? null : o.signUrl, rejectReason: b.result === "REJECTED" ? b.reason : null, candidateStatus: b.result === "APPROVED" ? "PENDING" : null, updatedAt: Date.now() }, b.expectedVersion);
+        need(b.merchantReason == null || (b.result === "REJECTED" && b.merchantReason.length >= 1 && b.merchantReason.length <= 255), "merchantReason 只能随 REJECTED 发送，长度 1–255");
+        const r = await onboardings.update(no, { status: b.result, signUrl: b.result === "NEED_SIGN" ? b.signUrl ?? null : o.signUrl, rejectReason: b.result === "REJECTED" ? b.merchantReason || b.reason : null, candidateStatus: b.result === "APPROVED" ? "PENDING" : null, updatedAt: Date.now() }, b.expectedVersion);
         return ok(no, r.status, r.version);
       }),
       restart: (no) => run(async () => {
