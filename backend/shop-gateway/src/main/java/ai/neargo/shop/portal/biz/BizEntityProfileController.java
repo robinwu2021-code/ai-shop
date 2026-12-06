@@ -58,12 +58,13 @@ public class BizEntityProfileController {
           Map<@NotBlank @Size(max = 64) String, @NotNull @Size(max = 512) String> fields,
       @Size(max = 30)
           Map<@NotBlank @Size(max = 64) String, @NotBlank @Size(max = 128) String> documents,
-      @Size(max = 3) List<@NotBlank String> channels,
+      // 台湾 P0 S6a：渠道码不再写死三个，由 near-pay 按渠道目录校验；这里只限形状与个数
+      @Size(max = 16) List<@NotBlank @Pattern(regexp = "[A-Z0-9_]{1,32}") String> channels,
       @Size(max = 64) String consentVersion,
       Boolean confirmed,
-      @Size(max = 3)
+      @Size(max = 16)
           Map<
-                  @NotBlank @Pattern(regexp = "NEWEBPAY|LINEPAY|JKOPAY") String,
+                  @NotBlank @Pattern(regexp = "[A-Z0-9_]{1,32}") String,
                   @NotNull @Size(max = 20)
                   Map<@NotBlank @Size(max = 64) String, @NotNull @Size(max = 512) String>>
               channelMaterials) {

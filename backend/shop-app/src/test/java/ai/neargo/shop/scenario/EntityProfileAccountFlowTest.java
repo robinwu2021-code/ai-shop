@@ -670,6 +670,10 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
             ((Map<?, ?>) ((Map<?, ?>) body.getValue().get("channelMaterials")).get("NEWEBPAY"))
                 .get("merchantName"))
         .isEqualTo("日常選物");
+    // 台湾 P0 S6a：渠道码不再写死，目录外的码交 near-pay 按目录拒（这里只拒形状不对的）
+    when(pay.save(eq(no), argThat(b -> b != null && b.containsKey("channelMaterials")
+            && ((Map<?, ?>) b.get("channelMaterials")).containsKey("PAYPAL"))))
+        .thenThrow(new ServiceCallException(CallOutcome.REMOTE_ERROR, "PAY", 400, "channel not in catalog"));
     var unknown =
         postJson(
             token,
@@ -677,6 +681,13 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
             "{\"entityNo\":\"" + no + "\",\"requestNo\":\"cm2\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\","
                 + "\"channelMaterials\":{\"PAYPAL\":{\"a\":\"b\"}}}");
     assertThat(unknown.path("code").asInt()).as(unknown.toString()).isEqualTo(10400);
+    var malformed =
+        postJson(
+            token,
+            "/biz/entity/profile-draft",
+            "{\"entityNo\":\"" + no + "\",\"requestNo\":\"cm4\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\","
+                + "\"channelMaterials\":{\"line-pay\":{\"a\":\"b\"}}}");
+    assertThat(malformed.path("code").asInt()).as(malformed.toString()).isEqualTo(10400);
     var tooMany = new StringBuilder("{");
     for (int i = 0; i < 21; i++) tooMany.append(i == 0 ? "" : ",").append("\"k" + i + "\":\"v\"");
     tooMany.append("}");
@@ -689,7 +700,7 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
                 + tooMany
                 + "}}");
     assertThat(bounded.path("code").asInt()).as(bounded.toString()).isEqualTo(10400);
-    verify(pay, times(1)).save(eq(no), anyMap());
+    verify(pay, times(2)).save(eq(no), anyMap());
   }
 
   @Test
