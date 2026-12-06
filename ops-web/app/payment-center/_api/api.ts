@@ -191,6 +191,9 @@ export interface PayCenterApi {
     diagnose(code: string, c: Cmd): Promise<{ jobNo: string; status: string; errorCode: string | null }>;
     /** 标为待开通（运营维护的状态，不进收银台） */
     pending(code: string, c: Cmd): Promise<ActionResult>;
+    /** 单独启停渠道的测试（SANDBOX）或正式（PRODUCTION）环境；expectedVersion 为渠道 version */
+    enableEnvironment(code: string, environment: string, c: Cmd): Promise<ActionResult>;
+    disableEnvironment(code: string, environment: string, c: Cmd): Promise<ActionResult>;
     adapters(): Promise<AdapterRow[]>;
     /** 台湾 P0 O2：主体进件资料（适用主体类型、送件方式、天数、收款方式、渠道资料模板、照片、logo）；与渠道共用行 version */
     saveOnboarding(code: string, body: ChannelOnboardingSave): Promise<ActionResult>;
@@ -691,6 +694,8 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       disable: (code, cmd) => c.command(`/channels/${e(code)}/disable`, { ...cmd }),
       diagnose: (code, cmd) => c.command(`/channels/${e(code)}/diagnose`, { ...cmd }),
       pending: (code, cmd) => c.command(`/channels/${e(code)}/pending`, { ...cmd }),
+      enableEnvironment: (code, env, cmd) => c.command(`/channels/${e(code)}/environments/${e(env)}/enable`, { ...cmd }),
+      disableEnvironment: (code, env, cmd) => c.command(`/channels/${e(code)}/environments/${e(env)}/disable`, { ...cmd }),
       adapters: () => c.get("/adapters"),
       saveOnboarding: (code, body) => c.command(`/channels/${e(code)}/onboarding-profile`, { ...body }, { method: "PUT" }),
     },

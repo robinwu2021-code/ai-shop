@@ -21,6 +21,8 @@ import { fmtTime } from "@/lib/utils";
 import { DetailLoader, MiniTable, reasonField, useRun, useStatusMap, useTabList, usePc, yesNo, type C } from "./shared";
 import { ChannelOnboardingForm, channelOnboardingSection } from "./channel-onboarding";
 import { useErc } from "./entity-review";
+import { EnvBadge, useEnvc, type Env } from "./channel-env";
+import type { ChannelEnvironment } from "@/app/payment-center/_api/types";
 
 const NAME = "channels";
 const URL_RE = { re: "^$|^https://.{1,247}$", msg: "https://" };
@@ -71,6 +73,8 @@ export function ChannelsTab({ header }: { header: React.ReactNode }) {
   const run = useRun(NAME);
   const ca = useCac();
   const er = useErc();
+  const ev = useEnvc();
+  const envOf = (r: ChannelRow | null | undefined, env: Env) => r?.environments?.find((x) => x.environment === env);
   const enabledMap = useStatusMap("enabled", ["ENABLED", "DISABLED"], { ENABLED: "success" });
   const statusMap: StatusMap<string> = React.useMemo(() => ({ ...enabledMap, PENDING: { label: ca.chPending, tone: "warning" as const } }), [enabledMap, ca]);
   const list = useTabList<ChannelRow, { status: string }>(NAME, { status: "" }, (api, q) => api.channels.list(q));
@@ -106,9 +110,20 @@ export function ChannelsTab({ header }: { header: React.ReactNode }) {
                     { header: c.baseUrl, cell: (e) => <span className="break-all">{e.baseUrl}</span> },
                     { header: c.callbackStyle, cell: (e) => e.callbackStyle ?? "—" },
                   ]} /> },
+                  { title: ev.envSection, content: <>
+                    <p className="txt-caption text-muted-foreground mb-2">{ev.envSectionHelp}</p>
+                    <MiniTable<ChannelEnvironment> rows={r.environments ?? []} rowKey={(e) => e.environment} empty={ev.envEmpty} columns={[
+                      { header: ev.envCol, cell: (e) => <EnvBadge env={e.environment} /> },
+                      { header: c.colStatus, cell: (e) => (e.enabled ? ev.envOn : <span className="text-destructive">{ev.envOff}</span>) },
+                      { header: ev.envOrigin, cell: (e) => <span className="break-all">{e.origin ?? ev.envNoOrigin}</span> },
+                      { header: ev.envAccounts, numeric: true, cell: (e) => e.accountCount },
+                      { header: ev.envActiveAccounts, numeric: true, cell: (e) => e.activeAccountCount },
+                      { header: ev.envStores, numeric: true, cell: (e) => e.boundStoreCount },
+                    ]} />
+                  </> },
                   channelOnboardingSection(r, er),
                 ]}
-                actions={<DetailActions ctx={ctx} keys={["disable", "diagnose", "enable", "pending", "onboarding", "edit"]} />}
+                actions={<DetailActions ctx={ctx} keys={["disable", "diagnose", "enable", "pending", "env-SANDBOX-off", "env-SANDBOX-on", "env-PRODUCTION-off", "env-PRODUCTION-on", "onboarding", "edit"]} />}
               />
             );
           }}
@@ -150,6 +165,19 @@ export function ChannelsTab({ header }: { header: React.ReactNode }) {
       confirm: (r) => ({ title: fill(ca.markPendingTitle, { name: r?.name ?? "" }), desc: ca.markPendingDesc, reasonHint: c.reasonHint }),
       run: (r, reason) => run(() => api.channels.pending(r!.channelCode, { expectedVersion: r!.version, reason })),
     },
+    // 每个环境一对动作：放行中显示「停用」，已停用显示「启用」；没有该环境地址的渠道不显示
+    ...(["SANDBOX", "PRODUCTION"] as const).flatMap((env) => ([true, false] as const).map((enable): ActionSpec<ChannelRow> => {
+      const label = enable ? (env === "SANDBOX" ? ev.envEnableSandbox : ev.envEnableProduction)
+        : (env === "SANDBOX" ? ev.envDisableSandbox : ev.envDisableProduction);
+      return {
+        key: `env-${env}-${enable ? "on" : "off"}`, label, kind: "dialog", perm: "pay:channel:manage", danger: !enable,
+        visible: (r) => { const e = envOf(r, env); return !!e?.origin && e.enabled !== enable; },
+        confirm: (r) => ({ title: fill(ev.envConfirmTitle, { action: label, name: r?.name ?? "" }), desc: enable ? ev.envEnableDesc : ev.envDisableDesc, danger: !enable, reasonHint: c.reasonHint }),
+        run: (r, reason) => run(() => (enable
+          ? api.channels.enableEnvironment(r!.channelCode, env, { expectedVersion: r!.version, reason })
+          : api.channels.disableEnvironment(r!.channelCode, env, { expectedVersion: r!.version, reason }))),
+      };
+    })),
     {
       key: "diagnose", label: c.diagnose, kind: "dialog", perm: "pay:channel:manage",
       confirm: () => ({ title: c.diagnoseTitle, reasonHint: c.reasonHint }),
@@ -181,7 +209,13 @@ export function ChannelsTab({ header }: { header: React.ReactNode }) {
     { header: c.adapterCode, cell: (r) => r.adapterCode },
     { header: c.enabledProducts, numeric: true, cell: (r) => r.enabledProductCount },
     { header: er.submitMode, cell: (r) => (r.onboarding ? (r.onboarding.apiOnboarding ? er.submit_API : er.submit_PLATFORM_AGENT) : "—") },
-    { header: c.testChannel, cell: (r) => yesNo(r.testChannel, c) },
+    { header: ev.envCol, cell: (r) => (r.environments?.length
+      ? <div className="flex flex-col gap-1">{r.environments.map((e) => (
+          <div key={e.environment} className="flex items-center gap-1.5 whitespace-nowrap txt-caption">
+            <EnvBadge env={e.environment} />
+            <span className={e.enabled ? "" : "text-destructive"}>{fill(ev.envLine, { state: e.enabled ? ev.envOn : ev.envOff, accounts: e.accountCount, stores: e.boundStoreCount })}</span>
+          </div>))}</div>
+      : "—") },
     { header: c.colStatus, cell: (r) => <StatusBadge value={r.status} map={statusMap} /> },
     { header: c.colUpdated, cell: (r) => fmtTime(r.updatedAt) },
   ];

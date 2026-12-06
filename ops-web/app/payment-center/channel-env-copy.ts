@@ -1,0 +1,58 @@
+// 渠道的测试 / 正式环境文案（支付渠道、渠道账户、门店绑定共用，2026-12-07）。繁体由 zh 转换。
+import type { PageCopy } from "@/lib/use-copy";
+
+const zh = {
+  envCol: "环境",
+  envSandbox: "测试",
+  envProduction: "正式",
+  envOn: "放行",
+  envOff: "已停用",
+  envOrigin: "实际地址",
+  envAccounts: "账户",
+  envActiveAccounts: "可收款账户",
+  envStores: "绑定门店",
+  envSection: "环境（测试 / 正式并存）",
+  envSectionHelp: "地址是渠道实际调用的地址。停用某个环境后，该环境的账户不出现在收银台、不能下新单；在途订单照常查单、退款。",
+  envEmpty: "near-pay 还没有返回环境信息",
+  envNoOrigin: "无地址",
+  envLine: "{state} · 账户 {accounts} · 门店 {stores}",
+  envEnableSandbox: "启用测试环境",
+  envDisableSandbox: "停用测试环境",
+  envEnableProduction: "启用正式环境",
+  envDisableProduction: "停用正式环境",
+  envConfirmTitle: "{action}：{name}",
+  envEnableDesc: "启用后该环境的账户重新出现在收银台，可以下新单。",
+  envDisableDesc: "停用后该环境的账户不出现在收银台、不能下新单；在途订单照常查单、退款。渠道本身和另一个环境不受影响。",
+  envAll: "全部环境",
+  envRegister: "账户环境",
+  envRegisterHelp: "测试账户用于商户入驻后试收款，或在正式环境上线前验证；可以与同一渠道的正式账户同时存在。",
+};
+
+const en: typeof zh = {
+  envCol: "Environment",
+  envSandbox: "Test",
+  envProduction: "Live",
+  envOn: "Open",
+  envOff: "Disabled",
+  envOrigin: "Actual URL",
+  envAccounts: "Accounts",
+  envActiveAccounts: "Collectable",
+  envStores: "Bound stores",
+  envSection: "Environments (test and live side by side)",
+  envSectionHelp: "The URL is what the channel actually calls. A disabled environment's accounts are hidden at checkout and take no new orders; in-flight orders still query and refund.",
+  envEmpty: "near-pay returned no environment data",
+  envNoOrigin: "No URL",
+  envLine: "{state} · {accounts} accounts · {stores} stores",
+  envEnableSandbox: "Enable test",
+  envDisableSandbox: "Disable test",
+  envEnableProduction: "Enable live",
+  envDisableProduction: "Disable live",
+  envConfirmTitle: "{action}: {name}",
+  envEnableDesc: "Accounts in this environment show at checkout again and can take new orders.",
+  envDisableDesc: "Accounts in this environment are hidden at checkout and take no new orders; in-flight orders still query and refund. The channel and its other environment are unaffected.",
+  envAll: "All environments",
+  envRegister: "Account environment",
+  envRegisterHelp: "A test account lets the merchant try collections after onboarding, or verify before going live; it can sit alongside the live account of the same channel.",
+};
+
+export const CHANNEL_ENV_COPY: PageCopy<typeof zh> = { zh, en };

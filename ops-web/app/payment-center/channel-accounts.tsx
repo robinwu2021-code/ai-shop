@@ -33,6 +33,7 @@ import { CHANNEL_ACCOUNT_EXTRAS_COPY } from "./channel-account-extras-copy";
 import { CloseUnavailableNote, TransfersPanel } from "./channel-account-extras";
 import { ACCOUNT_ACTIVATION_COPY } from "./account-activation-copy";
 import { activationStep, isAutoBound, missingSecrets, needsManualBind } from "@/app/payment-center/_api/account-activation";
+import { EnvBadge, envOf, formalChannel, useEnvc, type Env } from "./channel-env";
 
 export const useCac = () => useCopy(CHANNEL_ACCOUNTS_COPY);
 export const useAac = () => useCopy(ACCOUNT_ACTIVATION_COPY);
@@ -55,10 +56,14 @@ const KEY = "pay-center";
 const tr = (m: ChannelAccountsCopy, k: string, fb: string) => (m as Record<string, string>)[k] ?? fb;
 const SELECT = "h-[var(--ctl-h)] rounded-control border border-border bg-background px-2 txt-body";
 
-/** 门店可直接绑定的账户：本商户已核验、可收款，且该渠道在门店上还没有生效绑定（near-pay StoreBindingsTab） */
+/**
+ * 门店可直接绑定的账户：本商户已核验、可收款，且门店上该渠道的同一环境还没有生效绑定（near-pay StoreBindingsTab）。
+ * 测试与正式各占一个位置：已绑正式账户的门店仍可再绑同一渠道的测试账户。
+ */
 export function bindableAccounts(accounts: ChannelAccountRow[], bindings: StoreBinding[]): ChannelAccountRow[] {
   const active = bindings.filter((b) => b.status === "ACTIVE");
-  return accounts.filter((a) => a.verificationStatus === "VERIFIED" && a.status === "ACTIVE" && !active.some((b) => b.payChannel === a.payChannel));
+  return accounts.filter((a) => a.verificationStatus === "VERIFIED" && a.status === "ACTIVE"
+    && !active.some((b) => formalChannel(b) === formalChannel(a) && envOf(b) === envOf(a)));
 }
 
 /** 账户、核验、绑定、认领的状态徽标（「支付设置 › 渠道账户」页签共用） */
@@ -86,14 +91,16 @@ export function ChannelAccountsPanel({ api, merchantNo, run }: { api: PayCenterA
   return <AccountList api={api} merchantNo={merchantNo} run={run} open={setSelected} prefill={prefill} onPrefill={setPrefill} />;
 }
 
-interface RegisterForm { payChannel: string; channelMerchantId: string; subMerchantId: string; fundsPath: FundsPath; evidenceRef: string }
-const EMPTY_FORM: RegisterForm = { payChannel: "", channelMerchantId: "", subMerchantId: "", fundsPath: "DIRECT", evidenceRef: "" };
+interface RegisterForm { payChannel: string; channelMerchantId: string; subMerchantId: string; fundsPath: FundsPath; evidenceRef: string; testMode?: boolean }
+const EMPTY_FORM: RegisterForm = { payChannel: "", channelMerchantId: "", subMerchantId: "", fundsPath: "DIRECT", evidenceRef: "", testMode: false };
 
 function AccountList({ api, merchantNo, run, open, prefill, onPrefill }: {
   api: PayCenterApi; merchantNo: string; run: Run; open: (no: string) => void; prefill: Partial<RegisterForm> | null; onPrefill: (p: Partial<RegisterForm>) => void;
 }) {
   const m = useCac();
   const x = useAac();
+  const ev = useEnvc();
+  const envName = (env: Env) => (env === "SANDBOX" ? ev.envSandbox : ev.envProduction);
   const actMap = useActivationMap();
   const maps = useMaps(m);
   const allow = useCan();
@@ -107,11 +114,11 @@ function AccountList({ api, merchantNo, run, open, prefill, onPrefill }: {
   const nameOf = (code: string) => channels.find((c) => c.payChannel === code)?.channelName ?? code;
   const valid = !!form.payChannel && !!form.channelMerchantId.trim() && !!form.evidenceRef.trim();
   const register = () => void confirm({
-    title: fill(m.registerConfirm, { merchant: merchantNo, channel: nameOf(form.payChannel) }), desc: m.registerDesc, requireReason: true, confirmText: m.register,
+    title: fill(m.registerConfirm, { merchant: merchantNo, channel: `${nameOf(form.payChannel)}（${envName(form.testMode ? "SANDBOX" : "PRODUCTION")}）` }), desc: m.registerDesc, requireReason: true, confirmText: m.register,
     action: async (reason) => {
       const d = await run(() => api.channelAccounts.register({
         ownerType: "MERCHANT", merchantNo, payChannel: form.payChannel, channelMerchantId: form.channelMerchantId.trim(), subMerchantId: form.subMerchantId.trim() || null,
-        accountMode: "MERCHANT_OWN", fundsPath: form.fundsPath, evidenceRef: form.evidenceRef.trim(), reason,
+        accountMode: "MERCHANT_OWN", fundsPath: form.fundsPath, evidenceRef: form.evidenceRef.trim(), reason, testMode: !!form.testMode,
       }), undefined);
       setForm(EMPTY_FORM);
       await q.refetch();
@@ -124,7 +131,8 @@ function AccountList({ api, merchantNo, run, open, prefill, onPrefill }: {
         <h3 className="txt-label">{m.registered}</h3>
         {q.isPending ? <Skeleton className="h-24 w-full" /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : (
           <MiniTable<ChannelAccountRow> rows={q.data.records} rowKey={(r) => r.payMerchantNo} empty={m.emptyAccounts} columns={[
-            { header: m.colChannel, cell: (r) => nameOf(r.payChannel) },
+            { header: m.colChannel, cell: (r) => nameOf(formalChannel(r)) },
+            { header: ev.envCol, cell: (r) => <EnvBadge env={envOf(r)} /> },
             { header: m.colAccount, cell: (r) => r.payMerchantNo },
             { header: m.colMid, cell: (r) => r.channelMerchantId },
             { header: m.colVerify, cell: (r) => <StatusBadge value={r.verificationStatus} map={maps.verify} /> },
@@ -144,6 +152,10 @@ function AccountList({ api, merchantNo, run, open, prefill, onPrefill }: {
               <option value="">{m.payChannel}</option>
               {channels.map((c) => <option key={c.payChannel} value={c.payChannel}>{c.channelName ?? c.payChannel} · {c.payChannel}</option>)}
             </select>
+            <select aria-label={ev.envRegister} title={ev.envRegisterHelp} className={"focus-ring " + SELECT} value={form.testMode ? "SANDBOX" : "PRODUCTION"} onChange={(e) => setForm((f) => ({ ...f, testMode: e.target.value === "SANDBOX" }))}>
+              <option value="PRODUCTION">{ev.envRegister} · {ev.envProduction}</option>
+              <option value="SANDBOX">{ev.envRegister} · {ev.envSandbox}</option>
+            </select>
             <select aria-label={m.fundsPath} className={"focus-ring " + SELECT} value={form.fundsPath} onChange={(e) => setForm((f) => ({ ...f, fundsPath: e.target.value as FundsPath }))}>
               {FUNDS_PATHS.map((p) => <option key={p} value={p}>{tr(m, `path_${p}`, p)}</option>)}
             </select>
@@ -152,6 +164,7 @@ function AccountList({ api, merchantNo, run, open, prefill, onPrefill }: {
             <Input aria-label={m.evidenceRef} placeholder={m.evidenceHelp} maxLength={255} value={form.evidenceRef} onChange={(e) => setForm((f) => ({ ...f, evidenceRef: e.target.value }))} className="sm:col-span-2" />
           </div>
           {choices.error && <ErrorState error={choices.error} onRetry={() => void choices.refetch()} />}
+          {form.testMode && <Note>{ev.envRegisterHelp}</Note>}
           <div className="flex items-center justify-between gap-3">
             <Note>{m.registerNote}</Note>
             <Button size="sm" disabled={!valid} onClick={register}>{m.register}</Button>
@@ -448,12 +461,14 @@ function ClaimDetail({ api, merchantNo, claimNo, run, changed, onPrefill }: {
 function BindingTable({ rows }: { rows: StoreBinding[] }) {
   const m = useCac();
   const x = useAac();
+  const ev = useEnvc();
   const maps = useMaps(m);
   return <MiniTable<StoreBinding> rows={rows} rowKey={(r) => r.bindingNo} empty={m.noBindings} columns={[
     { header: m.colStatus, cell: (r) => <StatusBadge value={r.status} map={maps.binding} /> },
     { header: m.bindingNo, cell: (r) => r.bindingNo },
     { header: m.store, cell: (r) => r.storeNo },
-    { header: m.colChannel, cell: (r) => `${r.payChannel} · ${r.payMerchantNo}` },
+    { header: m.colChannel, cell: (r) => `${formalChannel(r)} · ${r.payMerchantNo}` },
+    { header: ev.envCol, cell: (r) => <EnvBadge env={envOf(r)} /> },
     { header: m.effective, cell: (r) => `${fmtTime(r.effectiveFrom)} ~ ${r.effectiveTo ? fmtTime(r.effectiveTo) : m.untilNow}` },
     { header: m.bindingReason, cell: (r) => `${r.endedReason ?? r.reason}${r.approvalNo ? ` · ${r.approvalNo}` : ""}` },
     { header: x.boundBy, cell: (r) => (isAutoBound(r) ? x.autoBound : r.boundBy) },
@@ -495,6 +510,9 @@ export function StoreBindingsPanel({ api, storeNo, merchantNo, run }: { api: Pay
   const canManage = allow("pay:store-binding:manage");
   const canApprove = allow("pay:store-binding:approve");
   const p8 = useCopy(P8_COPY);
+  const ev = useEnvc();
+  const chEnv = (r: { channelCode?: string; payChannel: string; testMode?: boolean }) =>
+    `${formalChannel(r)}（${envOf(r) === "SANDBOX" ? ev.envSandbox : ev.envProduction}）`;
   const { confirm, dialog } = useConfirm();
   const q = useQuery({ queryKey: [KEY, "stores", "bindings", api.source, storeNo], queryFn: () => api.storeBindings.list(storeNo) });
   const accounts = useQuery({ queryKey: [KEY, "stores", "binding-accounts", api.source, merchantNo], enabled: !!merchantNo,
@@ -520,7 +538,7 @@ export function StoreBindingsPanel({ api, storeNo, merchantNo, run }: { api: Pay
       {q.isPending ? <Skeleton className="h-16 w-full" /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : <BindingTable rows={rows} />}
       {active.map((b) => (
         <section key={b.bindingNo} className="space-y-2">
-          <h3 className="txt-label">{fill(m.activeBinding, { no: b.bindingNo, channel: b.payChannel, account: b.payMerchantNo })}</h3>
+          <h3 className="txt-label">{fill(m.activeBinding, { no: b.bindingNo, channel: chEnv(b), account: b.payMerchantNo })}</h3>
           {b.pendingTargetPayMerchantNo ? (
             <div className="space-y-2">
               <Notice tone="warning">{fill(m.pendingRebind, { target: b.pendingTargetPayMerchantNo, reason: b.pendingReason ?? "" })}</Notice>
@@ -559,8 +577,8 @@ export function StoreBindingsPanel({ api, storeNo, merchantNo, run }: { api: Pay
           <h3 className="txt-label">{m.bindTitle}</h3>
           {free.length === 0 ? <Note>{m.bindNone}</Note> : (
             <div className="flex flex-wrap gap-2">{free.map((a) => (
-              <Button key={a.payMerchantNo} size="sm" variant="outline" onClick={() => act(fill(m.bindConfirm, { store: storeNo, channel: a.payChannel, account: a.payMerchantNo }), m.bindDesc, (r) => api.storeBindings.bind(storeNo, { payChannel: a.payChannel, payMerchantNo: a.payMerchantNo, reason: r }))}>
-                {fill(m.bindAccount, { channel: a.payChannel, account: a.payMerchantNo })}
+              <Button key={a.payMerchantNo} size="sm" variant="outline" onClick={() => act(fill(m.bindConfirm, { store: storeNo, channel: chEnv(a), account: a.payMerchantNo }), m.bindDesc, (r) => api.storeBindings.bind(storeNo, { payChannel: a.payChannel, payMerchantNo: a.payMerchantNo, reason: r }))}>
+                {fill(m.bindAccount, { channel: chEnv(a), account: a.payMerchantNo })}
               </Button>
             ))}</div>
           )}

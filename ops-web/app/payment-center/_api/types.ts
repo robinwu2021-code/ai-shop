@@ -96,10 +96,17 @@ export interface ApprovalDetail { record: ApprovalRecord; subjectTitle: string |
 
 // ── 7 渠道 ──
 export interface ChannelEndpoint { environment: "SANDBOX" | "PRODUCTION"; baseUrl: string; callbackStyle: "PATH" | "QUERY" | null; enabled?: boolean | null }
+/** 渠道的一个环境：origin 为渠道实际调用地址；enabled 为该环境是否放行新单；数量按渠道账户的测试标记汇总 */
+export interface ChannelEnvironment {
+  environment: "SANDBOX" | "PRODUCTION"; testMode: boolean; origin: string | null; enabled: boolean;
+  accountCount: number; activeAccountCount: number; boundStoreCount: number;
+}
 export interface ChannelRow {
   channelCode: string; name: string; channelType: "FIAT" | "CRYPTO"; adapterCode: string; platformCredentialKeyId: number | null;
   status: "ENABLED" | "DISABLED" | "PENDING"; sortNo: number; enabledProductCount: number; endpoints: ChannelEndpoint[];
   version: number; updatedAt: number | null; updatedBy: string | null; market: string | null; testChannel: boolean;
+  /** 测试 / 正式两个环境并存（near-pay 2026-12-07 起）；旧版 near-pay 不返回 */
+  environments?: ChannelEnvironment[];
   /** 台湾 P0 S6a：只读暴露；送件方式只看 apiOnboarding（true=系统送件 API，false=平台代送） */
   apiOnboarding?: boolean; openModes?: string | null; platformCredentialRef?: string | null;
   /** 主体进件资料（PUT …/channels/{code}/onboarding-profile 维护）；null = 还没配，渠道不接受主体进件申请 */
@@ -387,6 +394,8 @@ export interface ChannelAccountRow {
   credentialKeyId: number | null; boundStoreCount: number; updatedAt: number; version: number;
   /** 启用进度（near-pay S3 ChannelAccountService.activationState）；老后端不给时为空 */
   activationState?: string | null;
+  /** 正式渠道码（payChannel 对测试账户是旧码 *_TEST）与测试标记；旧版 near-pay 不返回 */
+  channelCode?: string; testMode?: boolean;
 }
 /** 启用进度：未核验 → 无开通产品 → 待导入密钥 → 待激活 → 可收款；停用 / 仅退款 / 关闭原样（台湾 P0 S3 / O4） */
 export const ACCOUNT_ACTIVATION_STATES = ["PENDING_VERIFICATION", "PENDING_PRODUCTS", "PENDING_CREDENTIAL", "PENDING_ACTIVATION", "ACTIVE", "REFUND_ONLY", "SUSPENDED", "CLOSED"] as const;
@@ -403,12 +412,15 @@ export interface ChannelAccountDetail {
 export interface ChannelAccountRegister {
   ownerType: "MERCHANT"; merchantNo: string; payChannel: string; channelMerchantId: string; subMerchantId?: string | null;
   accountMode: AccountMode; fundsPath: FundsPath; evidenceRef: string; reason: string;
+  /** true = 测试（沙箱）账户；同一商户可同时有同一渠道的正式与测试账户 */
+  testMode?: boolean;
 }
 /** 密钥只随请求发出、不回显：蓝新 hashKey+hashIv；LINE Pay / 街口 / MockPay secret；PayBy secret（私钥 PEM）+ publicMaterial */
 export interface ChannelKeyEntry { secret?: string; hashKey?: string; hashIv?: string; publicMaterial?: string; reason: string }
 export interface StoreBinding {
   bindingNo: string; storeNo: string; merchantNo: string | null; payChannel: string; payMerchantNo: string; status: "ACTIVE" | "INACTIVE"; reason: string; approvalNo: string | null;
   boundBy: string; effectiveFrom: number; effectiveTo: number | null; endedReason: string | null; pendingTargetPayMerchantNo: string | null; pendingReason: string | null; version: number;
+  channelCode?: string; scene?: string; testMode?: boolean;
 }
 export interface BindingImpact {
   bindingNo: string; currentPayMerchantNo: string; targetPayMerchantNo: string; targetBindable: boolean; blockedReason: string | null;

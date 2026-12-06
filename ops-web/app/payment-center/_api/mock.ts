@@ -125,6 +125,10 @@ export function createMockPayCenterApi(): PayCenterApi {
       status: i === 2 ? "DISABLED" : "ENABLED", sortNo: i * 10, enabledProductCount: [3, 1, 0, 2][i],
       endpoints: [{ environment: "SANDBOX", baseUrl: `https://sandbox.${code.toLowerCase()}.example`, callbackStyle: "PATH", enabled: true }],
       version: 1, updatedAt: T0 - i * 24 * H, updatedBy: "admin", market: "TW", testChannel: code === "MOCKPAY",
+      environments: [
+        { environment: "SANDBOX" as const, testMode: true, origin: `https://sandbox.${code.toLowerCase()}.example`, enabled: true, accountCount: i === 3 ? 2 : 1, activeAccountCount: 1, boundStoreCount: 1 },
+        { environment: "PRODUCTION" as const, testMode: false, origin: code === "MOCKPAY" ? null : `https://api.${code.toLowerCase()}.example`, enabled: true, accountCount: i === 3 ? 0 : 1, activeAccountCount: i === 3 ? 0 : 1, boundStoreCount: i === 3 ? 0 : 6 },
+      ],
       apiOnboarding: code === "NEWEBPAY",
       onboarding: code === "MOCKPAY" ? null : {
         channelCode: code, apiOnboarding: code === "NEWEBPAY", legalForms: code === "JKOPAY" ? ["ENTERPRISE", "INDIVIDUAL"] : [], agentExtraDays: code === "NEWEBPAY" ? 0 : 3,
@@ -386,6 +390,16 @@ export function createMockPayCenterApi(): PayCenterApi {
     need(from.includes(t.get(id).status), "当前状态不允许此操作");
     const r = await t.update(id, { status: to } as Partial<R>, c.expectedVersion);
     return ok(id, to, r.version);
+  };
+  /** 渠道的一个环境启停（与 near-pay 同：渠道 version CAS；没有该环境地址则拒绝） */
+  const switchEnv = async (code: string, env: string, c: Cmd, enabled: boolean) => {
+    cmdCheck(c);
+    need(env === "SANDBOX" || env === "PRODUCTION", "environment 只能是 SANDBOX / PRODUCTION");
+    const ch = channels.get(code);
+    const envs = ch.environments ?? [];
+    need(envs.some((x) => x.environment === env && x.origin), "这个渠道没有该环境地址，不能单独启停");
+    const r = await channels.update(code, { environments: envs.map((x) => (x.environment === env ? { ...x, enabled } : x)) } as Partial<ChannelRow>, c.expectedVersion);
+    return ok(code, r.status, r.version);
   };
   const setStatusField = async <R extends { version: number }>(t: VersionedTable<R>, id: string, c: Cmd, field: keyof R, from: string[], to: string) => {
     cmdCheck(c);
@@ -752,6 +766,8 @@ export function createMockPayCenterApi(): PayCenterApi {
       disable: (code, c) => run(() => setStatus(channels, code, c, ["ENABLED", "PENDING"], "DISABLED")),
       diagnose: (code, c) => run(() => { cmdCheck(c); channels.get(code); return { jobNo: `JOB${Date.now() % 100000}`, status: "SUCCEEDED", errorCode: null }; }),
       pending: (code, c) => run(() => setStatus(channels, code, c, ["ENABLED", "DISABLED"], "PENDING")),
+      enableEnvironment: (code, env, c) => run(() => switchEnv(code, env, c, true)),
+      disableEnvironment: (code, env, c) => run(() => switchEnv(code, env, c, false)),
       saveOnboarding: (code, b) => run(async () => {
         reasonOf(b.reason); const ch = channels.get(code);
         if (b.materialSchema != null) { const p = parseMaterialSchema(b.materialSchema); need(p.ok, p.ok ? "" : `渠道资料模板不合格：${p.error}`); }
