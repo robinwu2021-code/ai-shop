@@ -149,6 +149,7 @@ import tools.jackson.databind.json.JsonMapper;
 // member-marketing 必须显式绑定（778f7bc4a 起的启动守卫）；本测试不用会员营销，借发票库句柄即可
 @TestPropertySource(properties = {"shop.modules.invoice.datasource=service",
         "shop.modules.member-marketing.datasource=service",
+        "shop.modules.notification.datasource=service",
         "shop.invoice.regimes.TW_EGUI.default-gateway=TEST",
         "shop.invoice.channel.environment=TEST", "shop.invoice.delivery.enabled=true",
         "shop.invoice.delivery.public-origin=https://invoice.example.test/shop-api-v2", "shop.mail.stub=false"})
@@ -183,6 +184,7 @@ class InvoiceServiceMysqlTest {
     @Autowired OtpSendService deliveryOtp;
     @Autowired MailPort deliveryMail;
     @Autowired InvoiceChannelService invoiceChannels;
+    @Autowired MemoryAudit audit;
     @Autowired OutboxEventBus events;
     /** 主库：旧迁移建的表，这里只用其中留在主库的那几张。 */
     @Autowired JdbcTemplate jdbc;
@@ -196,7 +198,9 @@ class InvoiceServiceMysqlTest {
 
     @BeforeEach
     void reset() {
-        for (var t : List.of("ivc_invoice_delivery", "ivc_invoice_application_event")) jdbc.update("DELETE FROM " + t);
+        jdbc.update("DELETE FROM sys_idempotent");
+        audit.entries.clear();
+        for (var t : List.of("notify_delivery", "notify_message")) svc.update("DELETE FROM " + t);
         for (var t : List.of("ivc_transmission_attempt", "ivc_channel_account", "ivc_invoice_application_revision",
                 "ivc_invoice_application", "ivc_invoice_line", "ivc_allowance", "ivc_transmission", "ivc_invoice",
                 "ivc_buyer_preference", "ivc_user_carrier", "ivc_store_item", "ivc_store_setting",
@@ -283,18 +287,38 @@ class InvoiceServiceMysqlTest {
         invoiceDeliveries.dispatchDue();
         assertEquals(first.deliveryNo(), second.parentDeliveryNo());
         assertEquals("ACCEPTED", invoiceDeliveries.list(SCOPE, invoice.invoiceNo(), 1, 10).records().getFirst().status());
-        assertEquals(List.of("INVOICE_DETAIL_ATTACHMENT_V1", "INVOICE_DETAIL_ATTACHMENT_V1"), jdbc.queryForList(
-                "SELECT template_version FROM ivc_invoice_delivery WHERE invoice_no=? ORDER BY id", String.class, invoice.invoiceNo()));
+        assertEquals(List.of("INVOICE_DETAIL_ATTACHMENT_V1", "INVOICE_DETAIL_ATTACHMENT_V1"), svc.queryForList(
+                "SELECT d.template_code FROM notify_delivery d JOIN notify_message m ON m.message_no=d.message_no"
+                        + " WHERE m.biz_type='INVOICE' AND m.biz_no=? ORDER BY d.id", String.class, invoice.invoiceNo()));
+        assertEquals(1, svc.queryForObject("SELECT COUNT(*) FROM notify_message WHERE biz_no=?", Integer.class,
+                invoice.invoiceNo()), "一张发票一条消息，重发是同一条消息的又一次投递");
         verify(deliveryMail, times(2)).sendAttachment(org.mockito.ArgumentMatchers.eq("buyer@example.test"),
                 org.mockito.ArgumentMatchers.eq("NearGo 電子發票明細"),
                 argThat(body -> !body.contains("https://")),
                 argThat(attachment -> attachment.filename().endsWith("-detail.pdf")
                         && attachment.contentType().equals("application/pdf")
                         && java.util.Arrays.equals(pdf, attachment.bytes())), any(), any());
-        assertEquals(0, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM ivc_invoice_delivery WHERE invoice_no=? AND token_hash IS NOT NULL",
-                Integer.class, invoice.invoiceNo()));
+        assertEquals(0, svc.queryForObject(
+                "SELECT COUNT(*) FROM notify_delivery d JOIN notify_message m ON m.message_no=d.message_no"
+                        + " WHERE m.biz_no=? AND d.access_token_hash IS NOT NULL", Integer.class, invoice.invoiceNo()));
         verify(deliveryPrintQuery, never()).originalInvoiceProofExpiry(org.mockito.ArgumentMatchers.eq(invoice.invoiceNo()), any(), any());
+    }
+
+    /** 领取后超过 10 分钟仍在发送中的投递记为结果未知（领取时刻存在 next_attempt_at）。 */
+    @Test
+    void stuckSendingMailBecomesUnknownAfterTenMinutes() {
+        var invoice = issueApplication(SCOPE, "MAIL-STUCK");
+        when(deliveryPrintQuery.originalInvoiceProofExpiry(org.mockito.ArgumentMatchers.eq(invoice.invoiceNo()),
+                org.mockito.ArgumentMatchers.eq("EX-S"), any())).thenReturn(Instant.now().plusSeconds(3600));
+        var first = invoiceDeliveries.enqueue(SCOPE, invoice.invoiceNo(), "EX-S", "buyer@example.test", "首寄", "stuck-1");
+        assertEquals("首寄", first.reason());
+        svc.update("UPDATE notify_delivery SET status='SENDING', attempts=1, next_attempt_at=? WHERE notify_no=?",
+                System.currentTimeMillis() - 11 * 60_000L, first.deliveryNo());
+        invoiceDeliveries.dispatchDue();
+        var row = invoiceDeliveries.list(SCOPE, invoice.invoiceNo(), 1, 10).records().getFirst();
+        assertEquals("UNKNOWN", row.status());
+        assertEquals("SMTP_RESULT_UNKNOWN", row.failureCode());
+        assertTrue(row.startedAt() != null && row.finishedAt() != null);
     }
 
     @Test
@@ -323,13 +347,13 @@ class InvoiceServiceMysqlTest {
         assertFalse(first.recipientMask().contains("buyer@example.test"));
         assertEquals(first, invoiceDeliveries.enqueue(SCOPE, ref, "EX-A", "buyer@example.test", null, "mail-a"));
         assertThrows(BizException.class, () -> invoiceDeliveries.enqueue(SCOPE, ref, "EX-A", "other@example.test", null, "mail-a"));
-        jdbc.update("UPDATE ivc_invoice_delivery SET template_version='INVOICE_PROOF_LINK_V1' WHERE delivery_no=?",
+        svc.update("UPDATE notify_delivery SET template_code='INVOICE_PROOF_LINK_V1' WHERE notify_no=?",
                 first.deliveryNo());
         invoiceDeliveries.dispatchDue();
         var result = invoiceDeliveries.list(SCOPE, ref, 1, 10).records().getFirst();
         assertEquals("ACCEPTED", result.status());
         assertEquals("<invoice-test@example.test>", result.providerMessageId());
-        assertNotEquals(token.get(), jdbc.queryForObject("SELECT token_hash FROM ivc_invoice_delivery WHERE delivery_no=?",
+        assertNotEquals(token.get(), svc.queryForObject("SELECT access_token_hash FROM notify_delivery WHERE notify_no=?",
                 String.class, first.deliveryNo()));
         invoiceDeliveries.challenge(token.get(), "127.0.0.1");
         verify(deliveryOtp).send(argThat(command -> command.businessKey().equals(first.deliveryNo())), any());
@@ -523,31 +547,65 @@ class InvoiceServiceMysqlTest {
         verify(events, times(0)).publish(any(BusinessPrintFactReady.class));
     }
 
-    /** 申请事件在主库、提交后才记。事件丢了，同一把键的重试按业务状态回原结果，不重复开票。 */
+    /**
+     * 申请的防重回执在基础能力库（sys_idempotent），历史在统一审计（I-S16a）。同键重放原样返回；
+     * 回执丢了，同一把键的重试按业务状态回原结果，不重复开票。
+     */
     @Test
-    void application_replay_falls_back_to_business_state_when_history_is_lost() {
+    void application_replay_uses_receipts_and_falls_back_to_business_state_when_receipts_are_lost() {
         sources.paid("SO1", 10_500);
         var buyer = new BuyerReq("50765634", "創勢科技股份有限公司", null, null, null);
         var request = invoiceApplications.submit(SCOPE, new SubmitApplicationReq("SUB_ORDER", "SO1", buyer), "k-submit");
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ivc_invoice_application_event", Integer.class),
-                "事件记在主库");
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM sys_idempotent WHERE endpoint='invoice.application.SUBMIT'"
+                + " AND result_json IS NOT NULL", Integer.class), "回执记在基础能力库");
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ivc_invoice_application", Integer.class),
                 "申请本身不在主库");
+        assertEquals(request, invoiceApplications.submit(SCOPE, new SubmitApplicationReq("SUB_ORDER", "SO1", buyer),
+                "k-submit"), "同键原样回放");
+        assertCode(ErrorCode.CONFLICT, () -> invoiceApplications.submit(SCOPE, new SubmitApplicationReq("SUB_ORDER",
+                "SO1", new BuyerReq("12345675", "另一個買方", null, null, null)), "k-submit"));
 
-        jdbc.update("DELETE FROM ivc_invoice_application_event");
+        jdbc.update("DELETE FROM sys_idempotent");
         assertEquals(request.applicationNo(), invoiceApplications.submit(SCOPE,
                 new SubmitApplicationReq("SUB_ORDER", "SO1", buyer), "k-submit").applicationNo());
         assertCode(ErrorCode.CONFLICT, () -> invoiceApplications.submit(SCOPE, new SubmitApplicationReq("SUB_ORDER",
                 "SO1", new BuyerReq("12345675", "另一個買方", null, null, null)), "k-other"));
 
         var issued = invoiceApplications.issue(SCOPE, request.applicationNo(), new IssueApplicationReq(1), "k-issue");
-        jdbc.update("DELETE FROM ivc_invoice_application_event");
+        assertEquals(issued, invoiceApplications.issue(SCOPE, request.applicationNo(), new IssueApplicationReq(1),
+                "k-issue"));
+        jdbc.update("DELETE FROM sys_idempotent");
         assertEquals(issued.invoiceNo(), invoiceApplications.issue(SCOPE, request.applicationNo(),
                 new IssueApplicationReq(1), "k-issue").invoiceNo());
         assertEquals(1, count("ivc_invoice"));
         assertEquals(SCOPE.actorNo(), svc.queryForObject(
                 "SELECT operator_no FROM ivc_invoice_application WHERE application_no=?", String.class,
                 request.applicationNo()));
+
+        var history = invoiceApplications.events(SCOPE, request.applicationNo());
+        assertEquals(List.of("SUBMIT", "ISSUE"), history.stream().map(e -> e.action()).toList(),
+                "历史来自统一审计，回放与兜底都不重复记");
+        assertEquals("ISSUED", history.getLast().toStatus());
+        assertEquals(issued.invoiceNo(), history.getLast().relatedInvoiceNo());
+        assertTrue(audit.entries.stream().allMatch(e -> e.target().equals("INVOICE_APPLICATION:" + request.applicationNo())));
+    }
+
+    /** 业务自己失败时释放防重占位：同一把键修好后重试能补完，不会一直「处理中」。 */
+    @Test
+    void application_failure_releases_the_receipt_so_the_same_key_can_retry() {
+        sources.paid("SO1", 10_500);
+        var request = invoiceApplications.submit(SCOPE, new SubmitApplicationReq("SUB_ORDER", "SO1", null), "k-submit");
+        svc.update("UPDATE ivc_number_range SET status='EXHAUSTED'");
+        assertCode(ErrorCode.INVOICE_NUMBER_EXHAUSTED, () -> invoiceApplications.issue(SCOPE, request.applicationNo(),
+                new IssueApplicationReq(1), "k-issue"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sys_idempotent WHERE endpoint='invoice.application.ISSUE'",
+                Integer.class), "失败的占位已释放");
+        assertEquals(List.of("SUBMIT"), invoiceApplications.events(SCOPE, request.applicationNo()).stream()
+                .map(e -> e.action()).toList(), "回滚的操作不记历史");
+        svc.update("UPDATE ivc_number_range SET status='ACTIVE'");
+        var issued = invoiceApplications.issue(SCOPE, request.applicationNo(), new IssueApplicationReq(1), "k-issue");
+        assertEquals("ISSUED", invoiceApplications.get(SCOPE, request.applicationNo()).status());
+        assertEquals(issued.invoiceNo(), invoiceApplications.get(SCOPE, request.applicationNo()).issuedInvoiceNo());
     }
 
     /** 路由并在税制行上；开通不再碰主库的通道申请、账户历史版、路由事件（新分库的主库没有这些表）。 */
@@ -1981,7 +2039,8 @@ class InvoiceServiceMysqlTest {
             String url = URL.replace("/?", "/" + schema + "?");
             var populator = new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                     new org.springframework.core.io.ClassPathResource("db/n_service/V1__ivc_design.sql"),
-                    new org.springframework.core.io.ClassPathResource("db/n_service/V2__ivc_supplement.sql"));
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V2__ivc_supplement.sql"),
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V3__notify_delivery.sql"));
             populator.execute(new DriverManagerDataSource(url, USER, PASS));
             serviceUrl = url;
             return url;
@@ -2010,6 +2069,10 @@ class InvoiceServiceMysqlTest {
             jdbc.execute("CREATE TABLE sys_role_point (id BIGINT AUTO_INCREMENT PRIMARY KEY, role_code VARCHAR(64),"
                     + " point_code VARCHAR(64), end_code VARCHAR(16), created_at DATETIME, updated_at DATETIME,"
                     + " UNIQUE KEY uk_role_point (role_code, point_code, end_code))");
+            // 防重回执表：与 n_base 同形
+            jdbc.execute("CREATE TABLE sys_idempotent (id BIGINT AUTO_INCREMENT PRIMARY KEY, idem_key VARCHAR(128) NOT NULL,"
+                    + " endpoint VARCHAR(128) NOT NULL, user_no VARCHAR(64), result_json TEXT, created_at DATETIME NOT NULL,"
+                    + " expire_at DATETIME NOT NULL, request_hash VARCHAR(64), UNIQUE KEY uk_key_endpoint (idem_key, endpoint))");
             int applied = Flyway.configure().dataSource(ds).locations("classpath:db/invoice")
                     .table("ivc_flyway_history").baselineOnMigrate(true).baselineVersion("0").load().migrate()
                     .migrationsExecuted;
@@ -2206,6 +2269,46 @@ class InvoiceServiceMysqlTest {
         }
     }
 
+    /** 统一审计的内存替身：真实现（shop-core）提交后异步写，这里同步记，按对象倒序读。 */
+    static final class MemoryAudit implements ai.neargo.shop.spi.platform.AuditLogPort {
+        record Row(long id, String action, String target, String detail, String afterJson, long at) {}
+
+        final List<Row> entries = java.util.Collections.synchronizedList(new ArrayList<>());
+        final AtomicLong ids = new AtomicLong();
+
+        public void record(String action, String target, String detail) {
+            record(action, target, detail, false, null, null);
+        }
+
+        public void record(String action, String target, String detail, boolean critical, String beforeJson,
+                String afterJson) {
+            Runnable write = () -> entries.add(new Row(ids.incrementAndGet(), action, target, detail, afterJson,
+                    System.currentTimeMillis()));
+            if (!org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+                write.run();
+                return;
+            }
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        public void afterCommit() {
+                            write.run();
+                        }
+                    });
+        }
+
+        public long countSince(String action, long since) {
+            return entries.stream().filter(e -> e.action().equals(action) && e.at() >= since).count();
+        }
+
+        public List<Entry> byTarget(String target, long beforeId, int limit) {
+            synchronized (entries) {
+                return entries.stream().filter(e -> e.target().equals(target) && e.id() < beforeId)
+                        .sorted(java.util.Comparator.comparingLong(Row::id).reversed()).limit(limit)
+                        .map(e -> new Entry(e.id(), e.action(), e.detail(), e.afterJson(), e.at())).toList();
+            }
+        }
+    }
+
     static final class MemoryVault implements SecretVault {
         final Map<Long, byte[]> blobs = new ConcurrentHashMap<>();
         final AtomicLong ids = new AtomicLong();
@@ -2225,12 +2328,14 @@ class InvoiceServiceMysqlTest {
     @EnableTransactionManagement
     @MapperScan(basePackages = "ai.neargo.shop.invoice.mapper",
             sqlSessionFactoryRef = ai.neargo.shop.common.config.ModuleDataSources.INVOICE_SQL_SESSION_FACTORY)
-    @MapperScan(basePackages = "ai.neargo.shop.invoice.legacy", sqlSessionFactoryRef = "sqlSessionFactory",
+    @MapperScan(basePackages = "ai.neargo.shop.idem", sqlSessionFactoryRef = "sqlSessionFactory",
             markerInterface = com.baomidou.mybatisplus.core.mapper.BaseMapper.class)
     @Import({InvoiceServiceImpl.class, InvoiceSetupServiceImpl.class, InvoiceProviderAccounts.class, InvoiceOpsServiceImpl.class, InvoiceBuyerServiceImpl.class, InvoiceTransmissionServiceImpl.class, InvoiceTransmissionJournal.class, InvoiceStoreSetupServiceImpl.class, InvoiceGateways.class, InvoiceGatewayPolicy.class,
             InvoiceRegimes.class, TwEguiRegime.class, InvoicePrintSourceFactsPortImpl.class,
             InvoiceChannelServiceImpl.class, InvoiceApplicationServiceImpl.class, InvoiceDeliveryServiceImpl.class,
             ai.neargo.shop.invoice.legacy.InvoiceHistory.class, InvoiceEligibilityGuard.class,
+            InvoiceCommandRunner.class, ai.neargo.shop.idem.port.RequestIdempotencyPortImpl.class,
+            ai.neargo.shop.notify.port.NotifyDeliveryStore.class, MemoryAudit.class,
             ai.neargo.shop.common.config.ModuleDataSourceRegistrar.class})
     static class Config {
         @Bean PrintQueryService deliveryPrintQuery() { return mock(PrintQueryService.class); }

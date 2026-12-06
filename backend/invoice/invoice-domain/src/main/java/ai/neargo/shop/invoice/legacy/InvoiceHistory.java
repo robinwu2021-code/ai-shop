@@ -11,18 +11,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 发票留在主库的那部分数据的入口：开票申请事件、邮件投递。
- * 开票通道已不碰主库（TDD-B端接口新分库10500修复 D3）。
+ * 发票在提交之后才做的主库写入（目前只有打印事实的发件箱事件）。
+ * 开票申请事件、邮件投递已并入统一审计与通知表（发票 P1 第十五节，I-S16），不再在主库。
  *
- * <p>发票的业务表在自己的数据源上（ADR-066），和主库没有共同事务。这里提供两样东西：
- * <ul>
- *   <li>{@link #primary()}：主库上的事务，给只碰主库表的流程用；</li>
- *   <li>{@link #afterCommit(String, Runnable)}：发票事务提交之后再记一笔历史。</li>
- * </ul>
- *
- * <p>为什么历史记录放在提交之后：放在之前，发票事务回滚时主库已经留下一条「发生过」的记录，
- * 而重放逻辑会按这条记录回放一个不存在的结果。放在之后最坏是少一条历史，业务状态仍然是对的；
- * 调用方的重放都另有按业务状态的兜底。
+ * <p>发票的业务表在自己的数据源上（ADR-066），和主库没有共同事务。{@link #afterCommit(String, Runnable)}：
+ * 发票事务提交之后再在主库事务里写。放在提交之前，发票回滚时主库已经留下一条「发生过」的记录；
+ * 放在之后最坏是少一条，业务状态仍然是对的。
  */
 @Component
 public class InvoiceHistory {
@@ -33,11 +27,6 @@ public class InvoiceHistory {
 
     public InvoiceHistory(@Qualifier("transactionManager") PlatformTransactionManager manager) {
         this.primary = new TransactionTemplate(manager);
-    }
-
-    /** 主库事务。 */
-    public TransactionTemplate primary() {
-        return primary;
     }
 
     /**

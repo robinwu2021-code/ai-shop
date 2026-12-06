@@ -209,8 +209,6 @@ ivc_channel_application
 ivc_channel_application_event
 ivc_channel_application_revision
 ivc_channel_route_event
-ivc_invoice_application_event
-ivc_invoice_delivery
 ivc_store_setting
 lgs_channel_subscription
 lgs_kd100_sub_attempt

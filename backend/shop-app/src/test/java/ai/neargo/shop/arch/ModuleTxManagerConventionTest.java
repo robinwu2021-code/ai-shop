@@ -48,7 +48,7 @@ class ModuleTxManagerConventionTest {
             Map.entry("shop-core/src/main/java/ai/neargo/shop/platform/impl/SettingServiceImpl.java",
                     "ModuleDataSources.COMMON_TX_MANAGER"));
 
-    /** 发票留在主库的那部分（申请事件、邮件投递、通道申请）的入口：这个包里用主库事务是本意。 */
+    /** 发票提交后才写的主库事件（发件箱）的入口：这个包里用主库事务是本意。 */
     private static final String PRIMARY_PACKAGE = "/invoice/legacy/";
 
     /**

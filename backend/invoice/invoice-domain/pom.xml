@@ -30,6 +30,13 @@
             <artifactId>shop-store-mybatis</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- 测试里用真实的通知投递实现（发票邮件投递写通知表，I-S16b）；运行时由 shop-app 装配 -->
+        <dependency>
+            <groupId>ai.neargo.shop</groupId>
+            <artifactId>shop-notify</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>ai.neargo.shop</groupId>
             <artifactId>print-api</artifactId>

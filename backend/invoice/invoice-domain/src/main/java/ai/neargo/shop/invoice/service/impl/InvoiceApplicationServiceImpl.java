@@ -1,6 +1,5 @@
 package ai.neargo.shop.invoice.service.impl;
 
-import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -15,11 +14,8 @@ import ai.neargo.shop.invoice.dto.InvoiceApplicationDtos.RevisionView;
 import ai.neargo.shop.invoice.dto.InvoiceApplicationDtos.SubmitApplicationReq;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.BuyerReq;
 import ai.neargo.shop.invoice.entity.IvcInvoiceApplication;
-import ai.neargo.shop.invoice.entity.IvcInvoiceApplicationEvent;
 import ai.neargo.shop.invoice.entity.IvcInvoiceApplicationRevision;
 import ai.neargo.shop.invoice.mapper.InvoiceApplicationMappers.ApplicationMapper;
-import ai.neargo.shop.invoice.legacy.InvoiceApplicationEventMapper;
-import ai.neargo.shop.invoice.legacy.InvoiceHistory;
 import ai.neargo.shop.invoice.mapper.InvoiceApplicationMappers.RevisionMapper;
 import ai.neargo.shop.invoice.service.InvoiceApplicationService;
 import ai.neargo.shop.invoice.service.InvoiceService;
@@ -29,19 +25,36 @@ import ai.neargo.shop.spi.invoice.InvoicePort.InvoiceReceipt;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort.InvoiceSource;
+import ai.neargo.shop.spi.platform.AuditLogPort;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+/**
+ * 开票申请。
+ *
+ * <p><b>防重与历史</b>（发票 P1 第十五节，I-S16a）：申请表在发票库（{@code n_service}），
+ * 以前另有一张主库事件表兼做防重和历史，新库里没有这张表。现在拆给两样基础能力：
+ * <ul>
+ *   <li>防重：{@link InvoiceCommandRunner}（回执在基础能力库）。同店同键同动作只执行一次，之后原样返回首次结果；
+ *       同键内容不同 → {@code CONFLICT}。</li>
+ *   <li>历史：{@link AuditLogPort}，对象 {@code INVOICE_APPLICATION:<申请号>}，结构化内容放在变更后快照里；
+ *       审计在业务提交后才写，写失败不影响业务。</li>
+ * </ul>
+ * 回执丢失（业务已提交、结果没记上）时，各操作仍按业务状态兜底：同来源同买方的重复提交回原申请，已开立的重复开立回原发票。
+ */
 @Service
 public class InvoiceApplicationServiceImpl implements InvoiceApplicationService {
 
@@ -49,22 +62,25 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
     private static final String REJECTED = "REJECTED";
     private static final String CANCELLED = "CANCELLED";
     private static final String ISSUED = "ISSUED";
+    static final String ENDPOINT = "invoice.application.";
+    static final String AUDIT_ACTION = "INVOICE_APPLICATION_";
+    static final String AUDIT_TARGET = "INVOICE_APPLICATION:";
 
     private final ApplicationMapper applications;
     private final RevisionMapper revisions;
-    private final InvoiceApplicationEventMapper events;
-    private final InvoiceHistory history;
+    private final InvoiceCommandRunner commands;
+    private final AuditLogPort audit;
     private final InvoiceService invoices;
     private final Map<String, InvoiceSourcePort> sources;
     private final ObjectMapper json;
 
     public InvoiceApplicationServiceImpl(ApplicationMapper applications, RevisionMapper revisions,
-            InvoiceApplicationEventMapper events, InvoiceHistory history,
+            InvoiceCommandRunner commands, AuditLogPort audit,
             InvoiceService invoices, List<InvoiceSourcePort> sources, ObjectMapper json) {
         this.applications = applications;
         this.revisions = revisions;
-        this.events = events;
-        this.history = history;
+        this.commands = commands;
+        this.audit = audit;
         this.invoices = invoices;
         this.sources = sources.stream().flatMap(source -> source.sourceTypes().stream()
                 .map(type -> Map.entry(type, source))).collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
@@ -72,9 +88,12 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public ApplicationView submit(Scope scope, SubmitApplicationReq request, String key) {
         var command = command("SUBMIT", key, List.of(request.sourceType(), request.sourceNo(), buyer(request.buyer())));
+        return once(scope, command, ApplicationView.class, () -> doSubmit(scope, request, command));
+    }
+
+    private ApplicationView doSubmit(Scope scope, SubmitApplicationReq request, Command command) {
         var now = now();
         var reserved = new IvcInvoiceApplication();
         reserved.setTenantNo(scope.tenantNo());
@@ -90,15 +109,13 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
         applications.reserve(reserved);
         var app = require(scoped(scope).eq("source_type", request.sourceType()).eq("source_no", request.sourceNo())
                 .last("FOR UPDATE"));
-        var prior = replay(scope, app, command);
-        if (prior != null) return view(app, prior);
         if (!reserved.getApplicationNo().equals(app.getApplicationNo())) {
-            // 事件在主库、提交后才记，可能缺失：同一来源、同一买方的重复提交按业务状态回原申请
+            // 换了键或回执丢失：同一来源、同一买方的重复提交按业务状态回原申请
             if (SUBMITTED.equals(app.getStatus()) && sameBuyer(app, buyer(request.buyer()))) return view(app);
             throw BizException.of(ErrorCode.CONFLICT);
         }
         appendRevision(scope, app, buyer(request.buyer()), now);
-        appendEvent(scope, app, command, null, null, now);
+        appendEvent(app, command, scope, null, null, now);
         return view(app);
     }
 
@@ -128,19 +145,20 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
     @Override
     public List<EventView> events(Scope scope, String applicationNo) {
         var app = require(scoped(scope).eq("application_no", applicationNo));
-        return events.selectList(eventScope(scope).eq("application_no", app.getApplicationNo()).orderByAsc("id"))
-                .stream().map(e -> new EventView(e.getRevisionNo(), e.getAction(), e.getFromStatus(), e.getToStatus(),
-                        e.getActorNo(), e.getReason(), e.getRelatedInvoiceNo(), e.getOccurredAt())).toList();
+        var entries = new ArrayList<>(audit.byTarget(auditTarget(app.getApplicationNo()), Long.MAX_VALUE, 500));
+        Collections.reverse(entries);
+        return entries.stream().map(this::eventView).filter(Objects::nonNull).toList();
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public ApplicationView revise(Scope scope, String applicationNo, ReviseApplicationReq request, String key) {
-        var app = lock(scope, applicationNo);
         var command = command("REVISE", key, List.of(applicationNo, request.expectedRevision(), buyer(request.buyer()),
                 request.changeReason()));
-        var prior = replay(scope, app, command);
-        if (prior != null) return view(app, prior);
+        return once(scope, command, ApplicationView.class, () -> doRevise(scope, applicationNo, request, command));
+    }
+
+    private ApplicationView doRevise(Scope scope, String applicationNo, ReviseApplicationReq request, Command command) {
+        var app = lock(scope, applicationNo);
         requireRevision(app, request.expectedRevision());
         if (ISSUED.equals(app.getStatus())) throw BizException.of(ErrorCode.INVOICE_STATE_INVALID);
         var from = app.getStatus();
@@ -152,28 +170,31 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
         app.setUpdatedAt(now);
         appendRevision(scope, app, buyer(request.buyer()), now);
         applications.updateById(app);
-        appendEvent(scope, app, command, from, request.changeReason(), now);
+        appendEvent(app, command, scope, from, request.changeReason(), now);
         return view(app);
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public ApplicationView reject(Scope scope, String applicationNo, ChangeApplicationStateReq request, String key) {
         return changeState(scope, applicationNo, request, key, "REJECT", REJECTED);
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public ApplicationView cancel(Scope scope, String applicationNo, ChangeApplicationStateReq request, String key) {
         return changeState(scope, applicationNo, request, key, "CANCEL", CANCELLED);
     }
 
     private ApplicationView changeState(Scope scope, String applicationNo, ChangeApplicationStateReq request,
             String key, String action, String target) {
-        var app = lock(scope, applicationNo);
         var command = command(action, key, List.of(applicationNo, request));
-        var prior = replay(scope, app, command);
-        if (prior != null) return view(app, prior);
+        return once(scope, command, ApplicationView.class, () -> {
+            var app = lock(scope, applicationNo);
+            return doChangeState(scope, app, request, command, target);
+        });
+    }
+
+    private ApplicationView doChangeState(Scope scope, IvcInvoiceApplication app, ChangeApplicationStateReq request,
+            Command command, String target) {
         requireRevision(app, request.expectedRevision());
         if (target.equals(app.getStatus())) return view(app);
         requireSubmitted(app);
@@ -184,17 +205,18 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
         app.setUpdatedBy(scope.actorNo());
         app.setUpdatedAt(now);
         applications.updateById(app);
-        appendEvent(scope, app, command, SUBMITTED, request.reason(), now);
+        appendEvent(app, command, scope, SUBMITTED, request.reason(), now);
         return view(app);
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public InvoiceReceipt issue(Scope scope, String applicationNo, IssueApplicationReq request, String key) {
-        var app = lock(scope, applicationNo);
         var command = command("ISSUE", key, List.of(applicationNo, request));
-        var prior = replay(scope, app, command);
-        if (prior != null) return receipt(scope, prior.getRelatedInvoiceNo());
+        return once(scope, command, InvoiceReceipt.class, () -> doIssue(scope, applicationNo, request));
+    }
+
+    private InvoiceReceipt doIssue(Scope scope, String applicationNo, IssueApplicationReq request) {
+        var app = lock(scope, applicationNo);
         requireRevision(app, request.expectedRevision());
         if (ISSUED.equals(app.getStatus())) return receipt(scope, app.getIssuedInvoiceNo());
         requireSubmitted(app);
@@ -211,7 +233,7 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
         app.setUpdatedBy(scope.actorNo());
         app.setUpdatedAt(now);
         applications.updateById(app);
-        appendEvent(scope, app, command, SUBMITTED, null, now);
+        appendEvent(app, "ISSUE", scope, SUBMITTED, null, now);
         return result;
     }
 
@@ -249,39 +271,55 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
     }
 
     private Command command(String action, String key, Object payload) {
-        return new Command(action, PrintHashes.sha256(key), PrintHashes.sha256(json.writeValueAsString(payload)));
+        return new Command(action, key, PrintHashes.sha256(json.writeValueAsString(payload)));
     }
 
-    private IvcInvoiceApplicationEvent replay(Scope scope, IvcInvoiceApplication app, Command command) {
-        var event = events.selectOne(eventScope(scope).eq("action", command.action())
-                .eq("command_key_hash", command.keyHash()));
-        if (event != null && (!app.getApplicationNo().equals(event.getApplicationNo())
-                || !command.payloadHash().equals(event.getCommandPayloadHash()))) {
-            throw BizException.of(ErrorCode.CONFLICT);
-        }
-        return event;
+    private <T> T once(Scope scope, Command command, Class<T> type, Supplier<T> body) {
+        return commands.once(scope, ENDPOINT + command.action(), command.key(), command.payloadHash(), type, body);
     }
 
-    private void appendEvent(Scope scope, IvcInvoiceApplication app, Command command, String from, String reason,
+    private void appendEvent(IvcInvoiceApplication app, Command command, Scope scope, String from, String reason,
             LocalDateTime now) {
-        var event = new IvcInvoiceApplicationEvent();
-        event.setTenantNo(scope.tenantNo());
-        event.setEntityNo(scope.entityNo());
-        event.setStoreNo(scope.storeNo());
-        event.setApplicationNo(app.getApplicationNo());
-        event.setRevisionNo(app.getCurrentRevision());
-        event.setAction(command.action());
-        event.setFromStatus(from);
-        event.setToStatus(app.getStatus());
-        event.setActorNo(scope.actorNo());
-        event.setReason(reason);
-        event.setCommandKeyHash(command.keyHash());
-        event.setCommandPayloadHash(command.payloadHash());
-        event.setRelatedInvoiceNo(app.getIssuedInvoiceNo());
-        event.setOccurredAt(now);
-        // 事件表在主库：申请提交之后再记。同一把键被并发用在另一个来源上时，这里只会少一条事件，
-        // 不再能回滚业务；两边的业务写各自靠来源唯一键与版本号保护。
-        history.afterCommit("application." + command.action(), () -> events.insert(event));
+        appendEvent(app, command.action(), scope, from, reason, now);
+    }
+
+    /** 申请历史记进统一审计；审计在发票事务提交后才写，回滚不写。 */
+    private void appendEvent(IvcInvoiceApplication app, String action, Scope scope, String from, String reason,
+            LocalDateTime now) {
+        var event = new LinkedHashMap<String, Object>();
+        event.put("tenantNo", scope.tenantNo());
+        event.put("entityNo", scope.entityNo());
+        event.put("storeNo", scope.storeNo());
+        event.put("applicationNo", app.getApplicationNo());
+        event.put("revisionNo", app.getCurrentRevision());
+        event.put("action", action);
+        event.put("fromStatus", from);
+        event.put("toStatus", app.getStatus());
+        event.put("actorNo", scope.actorNo());
+        event.put("reason", reason);
+        event.put("relatedInvoiceNo", app.getIssuedInvoiceNo());
+        event.put("occurredAt", now.toString());
+        var detail = "开票申请 " + app.getApplicationNo() + " " + action + "：" + (from == null ? "-" : from) + " → "
+                + app.getStatus();
+        audit.record(AUDIT_ACTION + action, auditTarget(app.getApplicationNo()), detail, false, null,
+                json.writeValueAsString(event));
+    }
+
+    private EventView eventView(AuditLogPort.Entry entry) {
+        if (entry.afterJson() == null) return null;
+        var node = json.readTree(entry.afterJson());
+        return new EventView(node.path("revisionNo").asInt(), node.path("action").asString(null),
+                text(node, "fromStatus"), text(node, "toStatus"), text(node, "actorNo"), text(node, "reason"),
+                text(node, "relatedInvoiceNo"), LocalDateTime.parse(node.path("occurredAt").asString()));
+    }
+
+    private static String text(tools.jackson.databind.JsonNode node, String field) {
+        var value = node.get(field);
+        return value == null || value.isNull() ? null : value.asString();
+    }
+
+    static String auditTarget(String applicationNo) {
+        return AUDIT_TARGET + applicationNo;
     }
 
     private boolean sameBuyer(IvcInvoiceApplication app, Buyer buyer) {
@@ -313,11 +351,6 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
                 .eq("application_no", app.getApplicationNo());
     }
 
-    private static QueryWrapper<IvcInvoiceApplicationEvent> eventScope(Scope scope) {
-        return new QueryWrapper<IvcInvoiceApplicationEvent>().eq("tenant_no", scope.tenantNo())
-                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo());
-    }
-
     private static void requireRevision(IvcInvoiceApplication app, int expected) {
         if (app.getCurrentRevision() != expected) throw BizException.of(ErrorCode.CONFLICT);
     }
@@ -340,11 +373,6 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
                 app.getStatus(), app.getIssuedInvoiceNo(), app.getCreatedAt(), app.getUpdatedAt());
     }
 
-    private static ApplicationView view(IvcInvoiceApplication app, IvcInvoiceApplicationEvent event) {
-        return new ApplicationView(app.getApplicationNo(), app.getSourceType(), app.getSourceNo(), event.getRevisionNo(),
-                event.getToStatus(), event.getRelatedInvoiceNo(), app.getCreatedAt(), event.getOccurredAt());
-    }
-
     private static RevisionView revisionView(IvcInvoiceApplicationRevision revision) {
         var carrier = revision.getCarrierId();
         var masked = carrier == null ? null : "••••" + carrier.substring(Math.max(0, carrier.length() - 4));
@@ -354,5 +382,5 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
                 revision.getSourceFingerprint(), revision.getSubmittedBy(), revision.getSubmittedAt());
     }
 
-    private record Command(String action, String keyHash, String payloadHash) {}
+    private record Command(String action, String key, String payloadHash) {}
 }
