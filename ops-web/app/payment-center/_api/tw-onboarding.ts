@@ -176,13 +176,21 @@ export function channelMaterialChanges(d: Pick<OnboardingDraft, "fields">, field
 
 /**
  * 蓝新以外的渠道（LINE Pay、街口…）也有协作草稿（A1 §4，N3）：主体通过后系统预填 LEGAL_FORM / CONTACT_NAME / CM_* / PHOTO_*，
- * 由运营确认；运营仍可绕过草稿直接提交材料。进件行没有渠道申请状态（A1 §7-6 未实现），预填未完成时确认由 near-pay 拒绝。
+ * 由运营确认；运营仍可绕过草稿直接提交材料。
  */
 export const otherChannelDraft = (r: Pick<OnboardingRow, "payChannel">) => !usesDraft(r);
 
-/** 预填好的草稿由运营确认（系统不代确认）：非蓝新、草稿可改 */
+const STUCK = ["WAITING_PLATFORM", "RETRY", "PREFILL_PENDING"];
+/** 开单或预填还没成功（near-pay 定时任务按 retryAfter 补做） */
+export const prefillStuck = (r: Pick<OnboardingRow, "channelRequest">) => !!r.channelRequest && STUCK.includes(r.channelRequest.state);
+/** 手动「重试预填」：只有 PREFILL_PENDING 可以（A1 §8.5，其他状态 409） */
+export const canRetryPrefill = (r: Pick<OnboardingRow, "channelRequest">) => r.channelRequest?.state === "PREFILL_PENDING";
+/** 渠道退回了主体字段，等主体补件（R6）：此时不能确认草稿 */
+export const blockedByEntity = (r: Pick<OnboardingRow, "channelRequest">) => r.channelRequest?.blockedBy === "ENTITY";
+
+/** 预填好的草稿由运营确认（系统不代确认）：非蓝新、草稿可改、预填已完成、没被主体补件挡住 */
 export function canConfirmPrefill(r: OnboardingRow): boolean {
-  return otherChannelDraft(r) && draftEditable(r);
+  return otherChannelDraft(r) && draftEditable(r) && !prefillStuck(r) && !blockedByEntity(r);
 }
 
 /** 被驳回或已取消的进件可「重新进件」：开新单、复制原草稿（A1 §4） */

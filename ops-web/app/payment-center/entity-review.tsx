@@ -53,17 +53,6 @@ export function StorePhotoThumbs({ photos, load, empty }: { photos: [purpose: st
   );
 }
 
-/** 草稿里引用的门店照片（暂时只列用途与照片号；进件照片代理接上后改用 StorePhotoThumbs） */
-export function StorePhotoList({ photos, empty }: { photos: [purpose: string, photoNo: string][]; empty: string }) {
-  const e = useErc();
-  if (!photos.length) return <p className="txt-body text-muted-foreground">{empty}</p>;
-  return (
-    <ul className="space-y-1 txt-body">
-      {photos.map(([purpose, photoNo]) => <li key={purpose}>{erLabel(e, "ph", purpose)} · <span className="font-mono txt-caption">{photoNo}</span></li>)}
-    </ul>
-  );
-}
-
 /** 主体资料详情追加的三段：本次申请、渠道资料、门店照片。老数据（没有这些字段）整段不出。 */
 export function EntityApplicationSections({ data, loadPhoto }: { data: EntityMaterials; loadPhoto: (photoNo: string) => Promise<Blob> }) {
   const e = useErc();

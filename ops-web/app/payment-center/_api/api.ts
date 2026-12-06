@@ -144,6 +144,10 @@ export interface PayCenterApi {
     manualResult(no: string, body: { expectedVersion: number; result: string; signUrl?: string | null; channelMerchantId?: string | null; subMerchantId?: string | null; evidenceRef?: string | null; reason: string; merchantReason?: string }): Promise<ActionResult>;
     /** 台湾 P0 O6：开单 / 预填失败的渠道申请立即补做（不等定时任务） */
     /** 台湾 P0 O6：渠道驳回后重新进件——结束旧单，开新草稿并带入上次资料 */
+    /** 立即重做预填（A1 §8.5）：无请求体，只有渠道申请 PREFILL_PENDING 可以；回进件详情 */
+    retryPrefill(no: string): Promise<Detail<OnboardingDetail>>;
+    /** 进件冻结门店的照片字节（A1 §8.3，near-pay 记审计） */
+    storePhoto(no: string, photoNo: string): Promise<Blob>;
     /** near-pay 体只有 requestNo（A1 §4）：同一单重放返回同一张新单 */
     restart(no: string): Promise<Detail<OnboardingDetail>>;
     /** 草稿里门店照片的缩略图（PHOTO_<purpose> 的 photoNo） */
@@ -652,6 +656,8 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       upload: (no, fields, file) => c.upload(`/onboardings/${e(no)}/files`, fields, file),
       file: (no, fileNo) => c.blob(`/onboardings/${e(no)}/files/${e(fileNo)}`),
       manualResult: (no, body) => c.command(`/onboardings/${e(no)}/manual-result`, { ...body }),
+      retryPrefill: (no) => c.command<Detail<OnboardingDetail>>(`/onboardings/${e(no)}/retry`, {}, { idempotent: false }).then((d) => ({ ...d, allowedActions: d.allowedActions ?? [], timeline: d.timeline ?? [] })),
+      storePhoto: (no, photo) => c.blob(`/onboardings/${e(no)}/store-photos/${e(photo)}`, "image/jpeg"),
       restart: (no) => c.command<Detail<OnboardingDetail>>(`/onboardings/${e(no)}/restart`, {}).then((d) => ({ ...d, allowedActions: d.allowedActions ?? [], timeline: d.timeline ?? [] })),
       modifications: (no) => c.get(`/onboardings/${e(no)}/newebpay-modifications`),
       createModification: (no, body) => c.command(`/onboardings/${e(no)}/newebpay-modifications`, { ...body }),

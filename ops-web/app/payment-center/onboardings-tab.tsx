@@ -6,7 +6,8 @@
 // 「重新进件」（渠道驳回后开新草稿带入上次资料）。O3 的「确认草稿」「渠道资料」在 onboarding-workspace.tsx。
 // 平台审核放在这一页而不是「审核待办」：它是 near-pay 进件域自己的复核（pay:onboarding:approve），不是 BM25 审批对象（见 TDD §6 偏差）。
 import * as React from "react";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge, type StatusMap } from "@/components/ui/status-badge";
+import type { BadgeTone } from "@/components/ui/badge";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { DetailActions, DetailBody } from "@/components/ui/detail-drawer";
 import { ActionForm } from "@/components/ui/action-form";
@@ -18,15 +19,16 @@ import { ONBOARDING_STATUSES, REVIEW_STATUSES, type OnboardingRow, type Onboardi
 import { fmtTime } from "@/lib/utils";
 import { DetailLoader, MiniTable, csv, reasonField, useRun, useStatusMap, useTabList, usePc } from "./shared";
 import { onboardingCan, onboardingExtraSections, useOnboardingPageActions, useOnboardingRowActions, useOws } from "./onboarding-workspace";
-import { canRestart } from "@/app/payment-center/_api/tw-onboarding";
+import { canRestart, canRetryPrefill, prefillStuck } from "@/app/payment-center/_api/tw-onboarding";
+import { CHANNEL_REQUEST_STATES } from "@/app/payment-center/_api/types";
 import { usesDraft } from "@/app/payment-center/_api/onboarding-draft";
-import { useErc } from "./entity-review";
+import { erLabel, useErc } from "./entity-review";
 import { notify } from "@/lib/notify";
 import { fill } from "@/lib/use-copy";
 
 const NAME = "onboardings";
 /** 详情底栏：按可见与权限再过滤（onboardingCan / draftEditable），这里只定顺序 */
-const DETAIL_ACTIONS = ["cancel", "restart", "channelMaterials", "confirmPrefill", "platform", "nwp-identity", "nwp-contact", "nwp-store", "nwp-settlement", "nwp-ops", "attachments", "recognize", "confirmDraft", "submitDraft",
+const DETAIL_ACTIONS = ["cancel", "retryPrefill", "restart", "channelMaterials", "confirmPrefill", "platform", "nwp-identity", "nwp-contact", "nwp-store", "nwp-settlement", "nwp-ops", "attachments", "recognize", "confirmDraft", "submitDraft",
   "submit", "submitReview", "review", "requestFields", "dispatch", "manualResult", "refresh", "retryHandoff", "modifications"];
 
 export function OnboardingsTab({ header }: { header: React.ReactNode }) {
@@ -40,6 +42,10 @@ export function OnboardingsTab({ header }: { header: React.ReactNode }) {
   const draft = (action: string, id?: string) => (operator ? { operator, page: "pay-onboardings", action, id } : null);
   const ow = useOws();
   const er = useErc();
+  const crMap: StatusMap<string> = React.useMemo(() => {
+    const tones: Record<string, BadgeTone> = { PREFILL_PENDING: "warning", RETRY: "warning", WAITING_PLATFORM: "muted", SUPPLEMENT_REQUIRED: "info" };
+    return Object.fromEntries(CHANNEL_REQUEST_STATES.map((s) => [s, { label: erLabel(er, "crs", s), tone: tones[s] ?? "muted" }]));
+  }, [er]);
   const workspace = useOnboardingRowActions(api, run);
 
   const actions: ActionSpec<OnboardingRow>[] = [
@@ -108,6 +114,11 @@ export function OnboardingsTab({ header }: { header: React.ReactNode }) {
       ),
     },
     {
+      key: "retryPrefill", label: er.retryPrefill, kind: "confirm", perm: "pay:onboarding:manage", visible: (r) => !!r && canRetryPrefill(r),
+      confirm: () => ({ title: er.retryPrefillTitle, desc: er.retryPrefillDesc }),
+      run: (r) => run(() => api.onboardings.retryPrefill(r!.onboardingNo)),
+    },
+    {
       key: "restart", label: er.restart, kind: "confirm", perm: "pay:onboarding:manage", visible: (r) => !!r && canRestart(r),
       confirm: () => ({ title: er.restartTitle, desc: er.restartDesc }),
       run: async (r) => {
@@ -135,6 +146,10 @@ export function OnboardingsTab({ header }: { header: React.ReactNode }) {
     { header: c.onboardingNo, cell: (r) => <PayRefCell value={r.onboardingNo} /> },
     { header: c.colMerchant, cell: (r) => r.merchantName ?? r.merchantNo },
     { header: c.colChannel, cell: (r) => r.payChannel },
+    { header: er.firstStore, cell: (r) => (r.storeNo ? `${r.storeName ?? ""} ${r.storeNo}`.trim() : "—") },
+    { header: er.colRequestState, cell: (r) => (r.channelRequest ? <StatusBadge value={r.channelRequest.state} map={crMap} /> : "—") },
+    { header: er.colLastError, cell: (r) => (r.channelRequest?.lastError ? <div className="max-w-56 truncate txt-caption" title={r.channelRequest.lastError}>{r.channelRequest.lastError}</div> : "—") },
+    { header: er.colNextRetry, cell: (r) => (r.channelRequest?.retryAfter && prefillStuck(r) ? fmtTime(r.channelRequest.retryAfter) : "—") },
     { header: c.reviewStatus, cell: (r) => <StatusBadge value={r.reviewStatus} map={reviewMap} /> },
     { header: c.colStatus, cell: (r) => <StatusBadge value={r.status} map={statusMap} /> },
     { header: c.colUpdated, cell: (r) => fmtTime(r.updatedAt) },

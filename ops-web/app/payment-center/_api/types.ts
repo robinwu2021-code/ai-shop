@@ -64,7 +64,7 @@ export interface CollectionPolicyView { ownerType: string; ownerRef: string; mod
 // ── 5 进件 ──
 export const ONBOARDING_STATUSES = ["DRAFT", "SUBMITTED", "CHANNEL_REVIEW", "NEED_SIGN", "APPROVED", "REJECTED", "CANCELLED", "SUPERSEDED"] as const;
 export const REVIEW_STATUSES = ["NONE", "PENDING", "APPROVED", "REJECTED", "NEED_MORE"] as const;
-export interface OnboardingRow {
+export interface OnboardingRow extends OnboardingTwFields {
   onboardingNo: string; merchantNo: string; merchantName: string | null; payChannel: string; submitMode: string;
   materialVersion: number; reviewStatus: string; status: string; channelApplyNo: string | null; signUrl: string | null;
   rejectReason: string | null; payMerchantNo: string | null; updatedAt: number; version: number;
@@ -72,6 +72,13 @@ export interface OnboardingRow {
   submitOutcome?: "UNKNOWN" | null; ezpayBindingStatus?: string | null; candidateStatus?: "PENDING" | "ACCEPTED" | null; subMerchantId?: string | null; profileRevisionRef?: string | null;
 }
 export interface OnboardingVersion { versionIndex: number; approvalNo?: string | null; resultCode?: string | null; channelApplyNo?: string | null; rejectReason?: string | null; reviewStatus: string; reviewReason: string | null; reviewedBy: string | null; status: string; submittedBy: string | null; submittedAt: number | null; materials: { fieldCode: string; fieldKind: string; display: string }[] }
+/** 台湾 P0：主体通过后开单 / 预填的渠道申请（near-pay R1d OnboardingDto.channelRequest，A1 §3.3 / §8.4）；没有渠道申请时为 null */
+export const CHANNEL_REQUEST_STATES = ["WAITING_PLATFORM", "RETRY", "PREFILL_PENDING", "SUPPLEMENT_REQUIRED"] as const;
+export interface ChannelRequestView { id?: string | null; state: string; lastError?: string | null; retryAfter?: number | null; blockedBy?: "ENTITY" | null; materialSchemaVersion?: number | null }
+export interface OnboardingTwFields {
+  entityNo?: string | null; entityName?: string | null; storeNo?: string | null; storeName?: string | null;
+  channelRequest?: ChannelRequestView | null;
+}
 export interface OnboardingDetail { onboarding: OnboardingRow; versions: OnboardingVersion[]; candidate?: OnboardingCandidate | null }
 
 // ── 6 审批 ──

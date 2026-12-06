@@ -6,7 +6,7 @@ import { createHttpPayCenterApi } from "./_api/api";
 import { createMockPayCenterApi } from "./_api/mock";
 import {
   buildEntityRequestMore, canConfirmPrefill, canRestart, catalogForm, catalogSave, channelMaterialChanges, channelMaterialOptions, draftStorePhotos,
-  manualResultError, otherChannelDraft, parseMaterialSchema,
+  canRetryPrefill, manualResultError, otherChannelDraft, parseMaterialSchema, prefillStuck,
 } from "./_api/tw-onboarding";
 import { materialFieldDefs } from "./onboarding-workspace";
 import type { OnboardingRow } from "./_api/types";
@@ -87,6 +87,9 @@ describe("O3 预填草稿", () => {
     expect(otherChannelDraft(row())).toBe(true);
     expect(canConfirmPrefill(row())).toBe(true);
     expect(canConfirmPrefill(row({ status: "SUBMITTED", reviewStatus: "PENDING" }))).toBe(false);
+    expect(canConfirmPrefill(row({ channelRequest: { state: "PREFILL_PENDING", lastError: "PREFILL_FAILED:X" } }))).toBe(false);
+    expect(canConfirmPrefill(row({ channelRequest: { state: "SUPPLEMENT_REQUIRED", blockedBy: "ENTITY" } }))).toBe(false);
+    expect(canConfirmPrefill(row({ channelRequest: { state: "SUPPLEMENT_REQUIRED" } }))).toBe(true);
     expect(otherChannelDraft(row({ payChannel: "NEWEBPAY" }))).toBe(false);
     expect(canConfirmPrefill(row({ payChannel: "NEWEBPAY" }))).toBe(false);
   });
@@ -99,6 +102,20 @@ describe("O3 预填草稿", () => {
 });
 
 describe("O6 卡单与重新进件", () => {
+  it("开单 / 预填没成功显示卡单；只有 PREFILL_PENDING 出「重试预填」（A1 §8.5）", () => {
+    for (const st of ["WAITING_PLATFORM", "RETRY", "PREFILL_PENDING"]) expect(prefillStuck(row({ channelRequest: { state: st } }))).toBe(true);
+    expect(prefillStuck(row({ channelRequest: { state: "SUPPLEMENT_REQUIRED" } }))).toBe(false);
+    expect(prefillStuck(row())).toBe(false);
+    expect(["WAITING_PLATFORM", "RETRY", "PREFILL_PENDING"].map((st) => canRetryPrefill(row({ channelRequest: { state: st } })))).toEqual([false, false, true]);
+  });
+
+  it("mock：重试预填回到待补齐 / 确认，非 PREFILL_PENDING 拒绝", async () => {
+    const api = createMockPayCenterApi();
+    const d = await api.onboardings.retryPrefill("OB4102");
+    expect(d.record.onboarding.channelRequest).toMatchObject({ state: "SUPPLEMENT_REQUIRED", lastError: null });
+    await expect(api.onboardings.retryPrefill("OB4102")).rejects.toThrow();
+  });
+
   it("被驳回或已取消才出「重新进件」", () => {
     expect(canRestart(row({ status: "REJECTED" }))).toBe(true);
     expect(canRestart(row({ status: "CANCELLED" }))).toBe(true);
@@ -109,7 +126,7 @@ describe("O6 卡单与重新进件", () => {
     const api = createMockPayCenterApi();
     const rejected = (await api.onboardings.detail("OB4103")).record.onboarding;
     const fresh = await api.onboardings.restart("OB4103");
-    expect(fresh.record.onboarding).toMatchObject({ status: "DRAFT", payChannel: "JKOPAY", merchantNo: rejected.merchantNo });
+    expect(fresh.record.onboarding).toMatchObject({ status: "DRAFT", payChannel: "JKOPAY", merchantNo: rejected.merchantNo, storeNo: "ST2002" });
     expect((await api.onboardings.restart("OB4103")).record.onboarding.onboardingNo).toBe(fresh.record.onboarding.onboardingNo);
   });
 });
@@ -132,6 +149,8 @@ describe("新接口的 HTTP 路径", () => {
     expect(Object.keys(call(f, 2).body)).toEqual(["requestNo"]);
     await api.onboardings.manualResult("OB1", { expectedVersion: 1, result: "REJECTED", reason: "内审", merchantReason: "经营类别不符" });
     expect(call(f, 3)).toMatchObject({ url: "/pay/onboardings/OB1/manual-result", body: { result: "REJECTED", reason: "内审", merchantReason: "经营类别不符" } });
+    await api.onboardings.retryPrefill("OB1");
+    expect(call(f, 4)).toMatchObject({ url: "/pay/onboardings/OB1/retry", method: "POST", body: {} });
     for (const i of [0, 1, 2]) expect(call(f, i).body.requestNo).toMatch(/^ops-/);
   });
 });
