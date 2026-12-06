@@ -6,7 +6,7 @@ import { createHttpPayCenterApi } from "./_api/api";
 import { createMockPayCenterApi } from "./_api/mock";
 import {
   buildEntityRequestMore, canConfirmPrefill, entityChannelMaterials, entityPlainFields, canRestart, catalogForm, catalogSave, channelMaterialChanges, channelMaterialOptions, draftStorePhotos,
-  hasDraft, manualResultError, parseMaterialSchema, prefillStuck,
+  manualResultError, otherChannelDraft, parseMaterialSchema,
 } from "./_api/tw-onboarding";
 import { materialFieldDefs } from "./onboarding-workspace";
 import type { OnboardingRow } from "./_api/types";
@@ -87,15 +87,12 @@ describe("O3 预填草稿", () => {
     expect(defs[2].disabledWhen?.({ businessCategory: "5812" })).toBe(false);
   });
 
-  it("系统开出的草稿由运营确认：预填卡住或被主体补件挡住时不能确认；蓝新走原来的确认", () => {
-    const tw = row({ storeNo: "S1", channelRequest: { state: "SUPPLEMENT_REQUIRED" } });
-    expect(hasDraft(tw)).toBe(true);
-    expect(canConfirmPrefill(tw)).toBe(true);
-    expect(canConfirmPrefill({ ...tw, channelRequest: { state: "PREFILL_PENDING", lastError: "x" } })).toBe(false);
-    expect(canConfirmPrefill({ ...tw, channelRequest: { state: "SUPPLEMENT_REQUIRED", blockedBy: "ENTITY" } })).toBe(false);
-    expect(canConfirmPrefill({ ...tw, status: "SUBMITTED", reviewStatus: "PENDING" })).toBe(false);
+  it("非蓝新渠道都有协作草稿，由运营确认（A1 §4）；草稿不可改时不能确认；蓝新走原来的确认", () => {
+    expect(otherChannelDraft(row())).toBe(true);
+    expect(canConfirmPrefill(row())).toBe(true);
+    expect(canConfirmPrefill(row({ status: "SUBMITTED", reviewStatus: "PENDING" }))).toBe(false);
+    expect(otherChannelDraft(row({ payChannel: "NEWEBPAY" }))).toBe(false);
     expect(canConfirmPrefill(row({ payChannel: "NEWEBPAY" }))).toBe(false);
-    expect(hasDraft(row())).toBe(false);
   });
 
   it("代送渠道登记驳回必须写给商户看的说明", () => {
@@ -106,22 +103,16 @@ describe("O3 预填草稿", () => {
 });
 
 describe("O6 卡单与重新进件", () => {
-  it("开单 / 预填没成功才出「重试」；渠道驳回才出「重新进件」", () => {
-    for (const s of ["WAITING_PLATFORM", "RETRY", "PREFILL_PENDING"]) expect(prefillStuck(row({ channelRequest: { state: s } }))).toBe(true);
-    expect(prefillStuck(row({ channelRequest: { state: "SUPPLEMENT_REQUIRED" } }))).toBe(false);
-    expect(prefillStuck(row())).toBe(false);
+  it("渠道驳回才出「重新进件」", () => {
     expect(canRestart(row({ status: "REJECTED" }))).toBe(true);
     expect(canRestart(row({ status: "APPROVED" }))).toBe(false);
   });
 
-  it("mock：重试后回到待确认；重新进件结束旧单并开新草稿带上次资料", async () => {
+  it("mock：重新进件结束旧单并开新草稿带上次资料", async () => {
     const api = createMockPayCenterApi();
-    const stuck = (await api.onboardings.detail("OB4102")).record.onboarding;
-    await api.onboardings.retryPrefill("OB4102", { expectedVersion: stuck.version, reason: "补做" });
-    expect((await api.onboardings.detail("OB4102")).record.onboarding.channelRequest?.state).toBe("SUPPLEMENT_REQUIRED");
     const rejected = (await api.onboardings.detail("OB4103")).record.onboarding;
     const fresh = await api.onboardings.restart("OB4103", { expectedVersion: rejected.version, reason: "商户已改经营类别" });
-    expect(fresh.record.onboarding).toMatchObject({ status: "DRAFT", payChannel: "JKOPAY", storeNo: "ST2002" });
+    expect(fresh.record.onboarding).toMatchObject({ status: "DRAFT", payChannel: "JKOPAY", merchantNo: rejected.merchantNo });
     expect((await api.onboardings.detail("OB4103")).record.onboarding.status).toBe("SUPERSEDED");
   });
 });
@@ -133,17 +124,15 @@ describe("新接口的 HTTP 路径", () => {
   }
   const call = (f: ReturnType<typeof vi.fn>, i = 0) => { const [url, init] = f.mock.calls[i] as [string, RequestInit]; return { url, method: init.method, body: init.body ? JSON.parse(String(init.body)) : undefined }; };
 
-  it("进件配置 PUT、退回三类、重试 / 重新进件带幂等号", async () => {
+  it("进件配置 PUT、退回三类、重新进件带幂等号", async () => {
     const { f, api } = httpApi();
     await api.channels.saveOnboarding("LINEPAY", { expectedVersion: 3, apiOnboarding: false, legalForms: [], industryCodes: [], planCodes: [], agentExtraDays: 3, reviewDaysMin: 7, reviewDaysMax: 14, payMethods: [], materialSchema: "[]", storePhotos: [], logoUrl: null, reason: "x" });
     await api.merchants.entityRequestMore("PM1", "R1", { expectedVersion: 2, reason: "补", fields: [], documents: [], channelMaterials: { LINEPAY: ["website"] }, photos: ["STORE_FRONT"] });
-    await api.onboardings.retryPrefill("OB1", { expectedVersion: 1, reason: "补做" });
     await api.onboardings.restart("OB1", { expectedVersion: 1, reason: "重来" });
     expect(call(f, 0)).toMatchObject({ url: "/pay/channels/LINEPAY/onboarding-profile", method: "PUT", body: { materialSchema: "[]" } });
     expect(call(f, 1)).toMatchObject({ url: "/pay/merchants/PM1/profile-revisions/R1/entity-materials/request-more", body: { channelMaterials: { LINEPAY: ["website"] }, photos: ["STORE_FRONT"] } });
-    expect(call(f, 2).url).toBe("/pay/onboardings/OB1/retry");
-    expect(call(f, 3).url).toBe("/pay/onboardings/OB1/restart");
-    for (const i of [0, 1, 2, 3]) expect(call(f, i).body.requestNo).toMatch(/^ops-/);
+    expect(call(f, 2).url).toBe("/pay/onboardings/OB1/restart");
+    for (const i of [0, 1, 2]) expect(call(f, i).body.requestNo).toMatch(/^ops-/);
   });
 });
 

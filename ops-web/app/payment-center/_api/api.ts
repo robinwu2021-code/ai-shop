@@ -142,11 +142,9 @@ export interface PayCenterApi {
     file(no: string, fileNo: string): Promise<Blob>;
     manualResult(no: string, body: { expectedVersion: number; result: string; signUrl?: string | null; channelMerchantId?: string | null; subMerchantId?: string | null; evidenceRef?: string | null; reason: string; merchantReason?: string | null }): Promise<ActionResult>;
     /** 台湾 P0 O6：开单 / 预填失败的渠道申请立即补做（不等定时任务） */
-    retryPrefill(no: string, c: Cmd): Promise<ActionResult>;
     /** 台湾 P0 O6：渠道驳回后重新进件——结束旧单，开新草稿并带入上次资料 */
     restart(no: string, c: Cmd): Promise<Detail<OnboardingDetail>>;
     /** 草稿里门店照片的缩略图（PHOTO_<purpose> 的 photoNo） */
-    storePhoto(no: string, photoNo: string): Promise<Blob>;
     modifications(no: string): Promise<NewebpayModificationsView>;
     createModification(no: string, body: { expectedVersion: number; changes: Record<string, string> }): Promise<NewebpayModification>;
     dispatchModification(no: string, changeNo: string, c: Cmd): Promise<NewebpayModification>;
@@ -651,9 +649,7 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       upload: (no, fields, file) => c.upload(`/onboardings/${e(no)}/files`, fields, file),
       file: (no, fileNo) => c.blob(`/onboardings/${e(no)}/files/${e(fileNo)}`),
       manualResult: (no, body) => c.command(`/onboardings/${e(no)}/manual-result`, { ...body }),
-      retryPrefill: (no, cmd) => c.command(`/onboardings/${e(no)}/retry`, { ...cmd }),
       restart: (no, cmd) => c.command<Detail<OnboardingDetail>>(`/onboardings/${e(no)}/restart`, { ...cmd }).then((d) => ({ ...d, allowedActions: d.allowedActions ?? [], timeline: d.timeline ?? [] })),
-      storePhoto: (no, photo) => c.blob(`/onboardings/${e(no)}/store-photos/${e(photo)}`, "image/jpeg"),
       modifications: (no) => c.get(`/onboardings/${e(no)}/newebpay-modifications`),
       createModification: (no, body) => c.command(`/onboardings/${e(no)}/newebpay-modifications`, { ...body }),
       dispatchModification: (no, ch, cmd) => c.command(`/onboardings/${e(no)}/newebpay-modifications/${e(ch)}/dispatch`, { ...cmd }),

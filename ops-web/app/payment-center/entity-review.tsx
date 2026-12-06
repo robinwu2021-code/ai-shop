@@ -1,13 +1,9 @@
 "use client";
 
-// 台湾 P0 主体审核（O1）与进件草稿（O3）共用的展示块：渠道资料、门店照片缩略图。
-// 证件与门店照片属敏感资料：没有 pay:merchant:view-sensitive 时只列项目、不取文件（near-pay 查看记审计）。
+// 台湾 P0 主体审核（O1）与进件草稿（O3）共用的展示块：渠道资料、门店照片引用。
+// 证件属敏感资料：没有 pay:merchant:view-sensitive 时只列项目、不取文件（near-pay 查看记审计）。
 import * as React from "react";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
 import { useCopy } from "@/lib/use-copy";
-import { useCan } from "@/lib/use-can";
-import { notify } from "@/lib/notify";
 import type { EntityMaterials } from "@/app/payment-center/_api/types";
 import { ENTITY_REVIEW_COPY, type EntityReviewCopy } from "./entity-review-copy";
 import { MiniTable } from "./shared";
@@ -19,38 +15,16 @@ export const VIEW_SENSITIVE = "pay:merchant:view-sensitive";
 export const useErc = () => useCopy(ENTITY_REVIEW_COPY);
 export const erLabel = (e: EntityReviewCopy, prefix: string, v: string | null | undefined) => (v ? (e as Record<string, string>)[`${prefix}_${v}`] ?? v : "—");
 
-/** 门店照片缩略图：点「查看」才取字节（object URL，离开即回收）。 */
-export function StorePhotoThumbs({ photos, load, empty }: { photos: [purpose: string, photoNo: string][]; load: (photoNo: string) => Promise<Blob>; empty: string }) {
+/**
+ * 草稿里引用的门店照片：只列用途与照片号。near-pay 运营端没有照片字节代理（A1 §7-4 未实现），所以不提供预览。
+ */
+export function StorePhotoList({ photos, empty }: { photos: [purpose: string, photoNo: string][]; empty: string }) {
   const e = useErc();
-  const allow = useCan();
-  const [shown, setShown] = React.useState<Record<string, string>>({});
-  const urls = React.useRef<string[]>([]);
-  React.useEffect(() => () => { urls.current.forEach((u) => URL.revokeObjectURL(u)); }, []);
   if (!photos.length) return <p className="txt-body text-muted-foreground">{empty}</p>;
-  const canView = allow(VIEW_SENSITIVE);
-  const view = async (photoNo: string) => {
-    try {
-      const url = URL.createObjectURL(await load(photoNo));
-      urls.current.push(url);
-      setShown((s) => ({ ...s, [photoNo]: url }));
-    } catch (err) { notify.error(err instanceof Error ? err.message : String(err)); }
-  };
   return (
-    <div className="space-y-2">
-      {!canView && <Notice tone="info">{e.sensitiveLocked}</Notice>}
-      <div className="flex flex-wrap gap-3">
-        {photos.map(([purpose, photoNo]) => (
-          <figure key={purpose} className="w-40 space-y-1">
-            {shown[photoNo]
-              ? <img src={shown[photoNo]} alt={erLabel(e, "ph", purpose)} className="h-28 w-40 rounded-card object-cover" />
-              : <div className="flex h-28 w-40 items-center justify-center rounded-card bg-muted">
-                  {canView && <Button size="sm" variant="outline" onClick={() => void view(photoNo)}>{e.viewPhoto}</Button>}
-                </div>}
-            <figcaption className="txt-caption text-muted-foreground">{erLabel(e, "ph", purpose)} · <span className="font-mono">{photoNo}</span></figcaption>
-          </figure>
-        ))}
-      </div>
-    </div>
+    <ul className="space-y-1 txt-body">
+      {photos.map(([purpose, photoNo]) => <li key={purpose}>{erLabel(e, "ph", purpose)} · <span className="font-mono txt-caption">{photoNo}</span></li>)}
+    </ul>
   );
 }
 

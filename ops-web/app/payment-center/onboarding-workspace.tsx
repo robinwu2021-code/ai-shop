@@ -33,11 +33,11 @@ import { notify } from "@/lib/notify";
 import { ONBOARDING_WS_COPY, type OnboardingWsCopy } from "./onboarding-workspace-copy";
 import { DetailLoader, MiniTable, reasonField, usePc, yesNo, type C } from "./shared";
 import {
-  blockedByEntity, canConfirmPrefill, canRestart, channelMaterialChanges, channelMaterialCode, conditionHolds, draftStorePhotos, hasDraft, manualResultError,
-  materialValueKeys, parseMaterialSchema, prefillStuck,
+  canConfirmPrefill, canRestart, channelMaterialChanges, channelMaterialCode, conditionHolds, draftStorePhotos, manualResultError,
+  materialValueKeys, otherChannelDraft, parseMaterialSchema,
 } from "@/app/payment-center/_api/tw-onboarding";
 import type { MaterialField } from "@/app/payment-center/_api/types";
-import { StorePhotoThumbs, erLabel, useErc } from "./entity-review";
+import { StorePhotoList, erLabel, useErc } from "./entity-review";
 import { HandoverSteps, OnboardingHandover } from "./handover";
 import type { EntityReviewCopy } from "./entity-review-copy";
 
@@ -134,7 +134,7 @@ export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec
   const draft = (action: string, id: string): DraftRef => (operator ? { operator, page: "pay-onboardings", action, id } : null);
   const can = (r: OnboardingRow | null, a: string) => !!r && onboardingActions(r).includes(a);
   const nwpEditable = (r: OnboardingRow | null) => !!r && usesDraft(r) && draftEditable(r);
-  /** 台湾 P0：系统开出的 LINE Pay / 街口草稿（预填完成、没被主体补件挡住）才能改、确认、提交 */
+  /** 台湾 P0：LINE Pay / 街口等协作草稿（主体通过后系统预填）可改时才能改、确认、提交 */
   const twEditable = (r: OnboardingRow | null) => !!r && canConfirmPrefill(r);
   const sections: ActionSpec<OnboardingRow>[] = NWP_SECTIONS.map((sec) => ({
     key: `nwp-${sec}`, label: tr(o, `sec_${sec}`, sec), kind: "drawer" as const, width: "w-[640px]", perm: "pay:onboarding:manage", title: () => tr(o, `sec_${sec}`, sec),
@@ -167,7 +167,7 @@ export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec
     },
     {
       key: "channelMaterials", label: er.channelMaterials, kind: "drawer", width: "w-[640px]", title: () => er.channelMaterialsTitle,
-      visible: (r) => !!r && hasDraft(r) && !usesDraft(r),
+      visible: (r) => !!r && otherChannelDraft(r),
       render: (ctx) => <ChannelMaterialsPanel api={api} row={ctx.row!} run={run} canEdit={allow("pay:onboarding:manage") && twEditable(ctx.row)} draftRef={draft("channelMaterials", ctx.row!.onboardingNo)} onDone={ctx.back ?? ctx.close} />,
     },
     {
@@ -285,13 +285,13 @@ export const onboardingCan = (r: OnboardingRow | null, a: string) => !!r && onbo
 export function onboardingExtraSections(api: PayCenterApi, d: Detail<OnboardingDetail>, c: C, o: OnboardingWsCopy, er?: EntityReviewCopy): DetailSection[] {
   const row = d.record.onboarding;
   const out: DetailSection[] = [];
-  if (er && (row.channelRequest || row.storeNo || row.entityNo)) out.push(...twSections(api, row, er));
+  if (er && otherChannelDraft(row)) out.push(...twSections(api, row, er));
   if (row.status === "APPROVED") out.push({ title: o.handoverTitle, content: <OnboardingHandover api={api} row={row} /> });
   const lastResult = d.record.versions[0]?.resultCode ?? null;
   const warn = [lastResult === "AMR10014" ? o.warnAmr10014 : null, lastResult === "KEY_RECEIPT_MISSING" ? o.warnReceipt : null].filter(Boolean) as string[];
   if (warn.length) out.push({ title: o.sectionWarnings, content: <>{warn.map((w) => <Notice key={w} tone="warning" className="mb-2">{w}</Notice>)}</> });
   if (row.signUrl) out.push({ title: o.signUrl, content: <a href={row.signUrl} target="_blank" rel="noreferrer noopener" className="txt-body text-primary-ink hover:underline focus-ring">{o.openSign}</a> });
-  if (hasDraft(row) && !usesDraft(row)) out.push({ title: o.draftState, content: <DraftSummary api={api} row={row} /> });
+  if (otherChannelDraft(row)) out.push({ title: o.draftState, content: <DraftSummary api={api} row={row} /> });
   if (usesDraft(row)) {
     out.push({ title: o.draftState, content: <DraftSummary api={api} row={row} /> });
     out.push({ title: o.sectionReadiness, content: (
@@ -651,27 +651,13 @@ function NewModificationForm({ api, row, run, onDone }: { api: PayCenterApi; row
 }
 
 
-// ── 台湾 P0：主体与门店、渠道申请状态、草稿里的门店照片（O3 / O6）──
+// ── 台湾 P0：非蓝新草稿里的门店照片引用（O3）──
 function twSections(api: PayCenterApi, row: OnboardingRow, er: EntityReviewCopy): DetailSection[] {
-  const cr = row.channelRequest;
-  const out: DetailSection[] = [{ title: er.sectionTw, fields: [
-    { label: er.entity, value: row.entityNo ? `${row.entityName ?? ""} ${row.entityNo}`.trim() : "—" },
-    { label: er.firstStore, value: row.storeNo ? `${row.storeName ?? ""} ${row.storeNo}`.trim() : "—" },
-    { label: er.colRequestState, value: cr ? erLabel(er, "crs", cr.state) : "—" },
-    { label: er.colNextRetry, value: cr?.retryAfter ? fmtTime(cr.retryAfter) : "—" },
-    { label: er.colLastError, value: cr?.lastError ?? "—", full: true },
-  ] }];
-  const notes = [
-    prefillStuck(row) ? <Notice key="stuck" tone="warning">{fill(er.stuckNotice, { state: erLabel(er, "crs", cr!.state), error: cr!.lastError ?? "—", at: cr!.retryAfter ? fmtTime(cr!.retryAfter) : "—" })}</Notice> : null,
-    blockedByEntity(row) ? <Notice key="blocked" tone="info">{er.blockedEntity}</Notice> : null,
-  ].filter(Boolean);
-  if (notes.length) out.unshift({ title: er.colRequestState, content: <div className="space-y-2">{notes}</div> });
-  if (hasDraft(row) && !usesDraft(row)) out.push({ title: er.draftPhotos, content: (
+  return [{ title: er.draftPhotos, content: (
     <DetailLoader name={NAME} id={`${row.onboardingNo}:draft`} load={() => api.onboardings.draft(row.onboardingNo)}>
-      {(d) => <StorePhotoThumbs photos={draftStorePhotos(d)} load={(photoNo) => api.onboardings.storePhoto(row.onboardingNo, photoNo)} empty={er.noDraftPhotos} />}
+      {(d) => <StorePhotoList photos={draftStorePhotos(d)} empty={er.noDraftPhotos} />}
     </DetailLoader>
-  ) });
-  return out;
+  ) }];
 }
 
 /** 渠道资料字段 → 表单字段（K2 类型；条件显示用 disabledWhen：不满足时禁用并清空，不提交脏值） */
@@ -699,7 +685,7 @@ function ChannelMaterialsPanel({ api, row, run, canEdit, draftRef, onDone }: { a
   const profile = channel.data?.record.onboarding;
   const parsed = parseMaterialSchema(profile?.materialSchema ?? null);
   const fields = parsed.ok ? parsed.fields : [];
-  const version = row.channelRequest?.materialSchemaVersion ?? profile?.materialSchemaVersion ?? "?";
+  const version = profile?.materialSchemaVersion ?? "?";
   return (
     <DetailLoader name={NAME} id={`${row.onboardingNo}:draft`} load={() => api.onboardings.draft(row.onboardingNo)}>
       {(d) => {
@@ -708,7 +694,6 @@ function ChannelMaterialsPanel({ api, row, run, canEdit, draftRef, onDone }: { a
         return (
           <div className="space-y-4">
             {!profile?.materialSchema ? <Notice tone="warning">{er.channelMaterialsNoSchema}</Notice> : <Notice tone="info">{fill(er.channelMaterialsNote, { v: version })}</Notice>}
-            {blockedByEntity(row) && <Notice tone="info">{er.blockedEntity}</Notice>}
             {canEdit && d.editable && fields.length > 0 ? (
               <ActionForm
                 notify={false}
@@ -731,7 +716,7 @@ function ChannelMaterialsPanel({ api, row, run, canEdit, draftRef, onDone }: { a
             )}
             <section>
               <h4 className="mb-2 txt-label text-muted-foreground">{er.draftPhotos}</h4>
-              <StorePhotoThumbs photos={draftStorePhotos(d)} load={(photoNo) => api.onboardings.storePhoto(row.onboardingNo, photoNo)} empty={er.noDraftPhotos} />
+              <StorePhotoList photos={draftStorePhotos(d)} empty={er.noDraftPhotos} />
             </section>
           </div>
         );

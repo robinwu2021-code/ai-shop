@@ -15,7 +15,7 @@ import type {
   AppApplicationRow, PlatformKeyRow, PlatformKeyUsage, SignType,
 } from "./types";
 import { rsaVerifyBase64 } from "./open-api-signer";
-import { canRestart, parseMaterialSchema, prefillStuck } from "./tw-onboarding";
+import { canRestart, parseMaterialSchema } from "./tw-onboarding";
 
 const T0 = Date.UTC(2026, 10, 20, 2, 0);
 const H = 3_600_000;
@@ -104,12 +104,9 @@ export function createMockPayCenterApi(): PayCenterApi {
     updatedAt: T0 - i * 6 * H, version: 1,
   } as OnboardingRow)).concat([
     // 台湾 P0：主体通过后系统开出的进件单（预填好待运营确认 / 预填卡住 / 渠道驳回待重新进件）
-    { onboardingNo: "OB4101", merchantNo: MERCHANTS[0][0], merchantName: MERCHANTS[0][1], payChannel: "LINEPAY", submitMode: "MANUAL", materialVersion: 0, reviewStatus: "NONE", status: "DRAFT", channelApplyNo: null, signUrl: null, rejectReason: null, payMerchantNo: null, updatedAt: T0 - H, version: 1,
-      entityNo: "EN1001", entityName: `${MERCHANTS[0][1]}有限公司`, storeNo: "ST2001", storeName: "大安店", channelRequest: { requestId: "CR1", state: "SUPPLEMENT_REQUIRED", lastError: null, retryAfter: null, blockedBy: null, materialSchemaVersion: 2 } },
-    { onboardingNo: "OB4102", merchantNo: MERCHANTS[0][0], merchantName: MERCHANTS[0][1], payChannel: "JKOPAY", submitMode: "MANUAL", materialVersion: 0, reviewStatus: "NONE", status: "DRAFT", channelApplyNo: null, signUrl: null, rejectReason: null, payMerchantNo: null, updatedAt: T0 - 2 * H, version: 1,
-      entityNo: "EN1001", entityName: `${MERCHANTS[0][1]}有限公司`, storeNo: "ST2001", storeName: "大安店", channelRequest: { requestId: "CR2", state: "PREFILL_PENDING", lastError: "channel material schema version 1 not found", retryAfter: T0 + 5 * 60_000, blockedBy: null, materialSchemaVersion: 1 } },
-    { onboardingNo: "OB4103", merchantNo: MERCHANTS[1][0], merchantName: MERCHANTS[1][1], payChannel: "JKOPAY", submitMode: "MANUAL", materialVersion: 1, reviewStatus: "APPROVED", status: "REJECTED", channelApplyNo: "JKO-APPLY-07", signUrl: null, rejectReason: "经营类别与实际不符", payMerchantNo: null, updatedAt: T0 - 30 * H, version: 3,
-      entityNo: "EN1002", entityName: `${MERCHANTS[1][1]}`, storeNo: "ST2002", storeName: null, channelRequest: { requestId: "CR3", state: "SUBMITTED", lastError: null, retryAfter: null, blockedBy: null, materialSchemaVersion: 1 } },
+    { onboardingNo: "OB4101", merchantNo: MERCHANTS[0][0], merchantName: MERCHANTS[0][1], payChannel: "LINEPAY", submitMode: "MANUAL", materialVersion: 0, reviewStatus: "NONE", status: "DRAFT", channelApplyNo: null, signUrl: null, rejectReason: null, payMerchantNo: null, updatedAt: T0 - H, version: 1 },
+    { onboardingNo: "OB4102", merchantNo: MERCHANTS[0][0], merchantName: MERCHANTS[0][1], payChannel: "JKOPAY", submitMode: "MANUAL", materialVersion: 0, reviewStatus: "NONE", status: "DRAFT", channelApplyNo: null, signUrl: null, rejectReason: null, payMerchantNo: null, updatedAt: T0 - 2 * H, version: 1 },
+    { onboardingNo: "OB4103", merchantNo: MERCHANTS[1][0], merchantName: MERCHANTS[1][1], payChannel: "JKOPAY", submitMode: "MANUAL", materialVersion: 1, reviewStatus: "APPROVED", status: "REJECTED", channelApplyNo: "JKO-APPLY-07", signUrl: null, rejectReason: "经营类别与实际不符", payMerchantNo: null, updatedAt: T0 - 30 * H, version: 3 },
   ]), (r) => r.onboardingNo);
   drafts.set("OB4101", { draftVersion: 1, state: "EDITING", values: { LEGAL_FORM: "COMPANY", CONTACT_NAME: "王小明", CONTACT_PHONE: "cipher:pf/1", SETTLE_ACCOUNT_TYPE: "CORPORATE_BANK", SETTLE_ACCOUNT: "cipher:pf/2", LICENSE_1: "file:pf/1", CM_businessCategory: "5812", CM_website: "https://example.com/shop", PHOTO_STORE_FRONT: "SP1", PHOTO_STORE_INSIDE: "SP2" }, supplementFields: [], supplementReason: null, confirmedBy: null });
   const approvals = new VersionedTable<ApprovalRow & { taskNo: string; taskVersion: number; taskStatus: string }>(
@@ -641,21 +638,14 @@ export function createMockPayCenterApi(): PayCenterApi {
         const r = await onboardings.update(no, { status: b.result, signUrl: b.result === "NEED_SIGN" ? b.signUrl ?? null : o.signUrl, rejectReason: b.result === "REJECTED" ? b.merchantReason ?? b.reason : null, candidateStatus: b.result === "APPROVED" ? "PENDING" : null, updatedAt: Date.now() }, b.expectedVersion);
         return ok(no, r.status, r.version);
       }),
-      retryPrefill: (no, c) => run(async () => {
-        reasonOf(c.reason); const o = onboardings.get(no); need(prefillStuck(o), "这张进件单没有卡住的渠道申请");
-        const r = await onboardings.update(no, { channelRequest: { ...o.channelRequest!, state: "SUPPLEMENT_REQUIRED", lastError: null, retryAfter: null }, updatedAt: Date.now() }, c.expectedVersion);
-        return ok(no, r.status, r.version);
-      }),
       restart: (no, c) => run(async () => {
         reasonOf(c.reason); const o = onboardings.get(no); need(canRestart(o), "只有渠道驳回的进件能重新进件");
         await onboardings.update(no, { status: "SUPERSEDED", updatedAt: Date.now() }, c.expectedVersion);
-        const row: OnboardingRow = { ...o, onboardingNo: `OB${4001 + onboardings.all().length + 100}`, status: "DRAFT", reviewStatus: "NONE", materialVersion: 0, channelApplyNo: null, rejectReason: null, version: 1, updatedAt: Date.now(),
-          channelRequest: o.channelRequest ? { ...o.channelRequest, state: "SUPPLEMENT_REQUIRED", lastError: null } : null };
+        const row: OnboardingRow = { ...o, onboardingNo: `OB${4001 + onboardings.all().length + 100}`, status: "DRAFT", reviewStatus: "NONE", materialVersion: 0, channelApplyNo: null, rejectReason: null, version: 1, updatedAt: Date.now() };
         await onboardings.insert(row);
         drafts.set(row.onboardingNo, { ...draftOf(no), draftVersion: 1, state: "EDITING", confirmedBy: null });
         return wrap({ onboarding: row, versions: [] }, row.version, ["cancel"]);
       }),
-      storePhoto: () => run(() => new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" })),
       modifications: (no) => run(() => {
         need(onboardings.get(no).payChannel === "NEWEBPAY", "只有蓝新进件能改商户资料");
         return { legalForm: "COMPANY", fields: [{ code: "MerchantName", label: "商店中文名称", maxLength: 20, options: null }, { code: "MerchantEmail", label: "商店客服信箱", maxLength: 300, options: null }, { code: "BankAccount", label: "结算银行账号", maxLength: 30, options: null }], requests: modifications.get(no) ?? [] };

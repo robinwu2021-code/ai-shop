@@ -20,7 +20,6 @@ const zh = {
   ph_STORE_FRONT: "门面",
   ph_STORE_INSIDE: "店内",
   ph_STORE_SIGN: "招牌",
-  viewPhoto: "查看",
   sensitiveLocked: "查看证件、门店照片需要「主体审核：查看门店照片与敏感字段」权限（pay:merchant:view-sensitive），查看会记审计。",
   moreChannelMaterials: "要补的渠道资料",
   morePhotos: "要补的门店照片",
@@ -58,9 +57,6 @@ const zh = {
   optional: "选填",
 
   // ── O3 预填草稿 / 渠道资料 ──
-  sectionTw: "主体与门店",
-  entity: "主体",
-  firstStore: "首店",
   confirmPrefill: "确认草稿",
   confirmPrefillTitle: "确认这份预填草稿",
   confirmPrefillDesc: "系统已按主体审核通过的资料、送审时的渠道资料与门店照片预填了草稿。确认后进入平台内审；缺资料请先「退回指定字段」让商户补。",
@@ -70,7 +66,6 @@ const zh = {
   channelMaterialsNoSchema: "这个渠道还没配渠道资料模板（支付渠道 › 进件配置）。",
   draftPhotos: "草稿里的门店照片",
   noDraftPhotos: "草稿里没有门店照片",
-  blockedEntity: "渠道退回了主体字段，等商户补主体资料并审核通过后会自动回填这份草稿，再由你确认。",
   merchantReason: "给商户看的说明",
   merchantReasonHelp: "驳回时必填：Pocket 原样显示给商户，不要贴渠道原文",
   needMerchantReason: "驳回要写给商户看的说明",
@@ -79,23 +74,10 @@ const zh = {
   manualSentNote: "平台代送渠道：把资料线下交给渠道后登记送件编号；渠道回结果后用「登记渠道结果」回填。",
 
   // ── O6 卡单 / 重新进件 ──
-  colRequestState: "渠道申请",
-  colLastError: "最近错误",
-  colNextRetry: "下次重试",
-  crs_WAITING_PLATFORM: "等待开单",
-  crs_RETRY: "开单重试中",
-  crs_PREFILL_PENDING: "预填中",
-  crs_SUPPLEMENT_REQUIRED: "待确认",
-  crs_SUBMITTED: "已提交",
-  crs_DONE: "已完成",
-  retryPrefill: "重试",
-  retryPrefillTitle: "立即补做开单 / 预填",
-  retryPrefillDesc: "不等定时任务，马上再跑一次开单与预填（幂等，重复执行不会多开单）。",
   restart: "重新进件",
   restartTitle: "重新进件",
   restartDesc: "结束这张已驳回的进件单，开一份新草稿并带入上次的资料，之后照常补件、确认、送件。",
   restarted: "已开新进件单 {no}",
-  stuckNotice: "渠道申请卡在「{state}」：{error}。定时任务会自动重试（下次 {at}），也可以点「重试」。",
 };
 
 const en: typeof zh = {
@@ -116,7 +98,6 @@ const en: typeof zh = {
   ph_STORE_FRONT: "Storefront",
   ph_STORE_INSIDE: "Inside",
   ph_STORE_SIGN: "Signboard",
-  viewPhoto: "View",
   sensitiveLocked: "Viewing documents and store photos needs the “view store photos and sensitive fields” permission (pay:merchant:view-sensitive); each view is audited.",
   moreChannelMaterials: "Channel materials to resubmit",
   morePhotos: "Store photos to retake",
@@ -152,9 +133,6 @@ const en: typeof zh = {
   required: "Required",
   optional: "Optional",
 
-  sectionTw: "Entity and store",
-  entity: "Entity",
-  firstStore: "First store",
   confirmPrefill: "Confirm draft",
   confirmPrefillTitle: "Confirm this prefilled draft",
   confirmPrefillDesc: "The draft was prefilled from the approved entity details plus the channel materials and store photos frozen at submission. Confirming sends it to platform review; if anything is missing, use “request fields” first.",
@@ -164,7 +142,6 @@ const en: typeof zh = {
   channelMaterialsNoSchema: "This channel has no material template yet (Channels › Onboarding setup).",
   draftPhotos: "Store photos in the draft",
   noDraftPhotos: "No store photos in the draft",
-  blockedEntity: "The channel sent back entity fields. Once the merchant resubmits them and they are approved, this draft is refilled automatically for you to confirm.",
   merchantReason: "Note for the merchant",
   merchantReasonHelp: "Required when rejecting: Pocket shows it to the merchant as is; do not paste the channel's wording",
   needMerchantReason: "Write a note for the merchant when rejecting",
@@ -172,23 +149,10 @@ const en: typeof zh = {
   manualSentTitle: "Record offline submission",
   manualSentNote: "Platform-agent channel: after handing the materials to the channel offline, record the submission number; record the channel's result when it comes back.",
 
-  colRequestState: "Channel request",
-  colLastError: "Last error",
-  colNextRetry: "Next retry",
-  crs_WAITING_PLATFORM: "Waiting to open",
-  crs_RETRY: "Retrying open",
-  crs_PREFILL_PENDING: "Prefilling",
-  crs_SUPPLEMENT_REQUIRED: "To confirm",
-  crs_SUBMITTED: "Submitted",
-  crs_DONE: "Done",
-  retryPrefill: "Retry",
-  retryPrefillTitle: "Open / prefill now",
-  retryPrefillDesc: "Run opening and prefilling again now instead of waiting for the scheduler (idempotent; never opens a second application).",
   restart: "Restart onboarding",
   restartTitle: "Restart onboarding",
   restartDesc: "Closes this rejected application and opens a new draft carrying the previous details; then resubmit, confirm and submit as usual.",
   restarted: "Opened new application {no}",
-  stuckNotice: "Channel request stuck at “{state}”: {error}. The scheduler retries automatically (next at {at}), or click Retry.",
 };
 
 export const ENTITY_REVIEW_COPY: PageCopy<typeof zh> = { zh, en };
