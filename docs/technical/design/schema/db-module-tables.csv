@@ -97,6 +97,7 @@ module,usage,database_cn,database,table,name_cn
 套餐与平台商城,主用,平台商城库,n_mall,mall_shipment_item,发货明细
 套餐与平台商城,主用,平台商城库,n_mall,mall_refund,退款单
 套餐与平台商城,主用,平台商城库,n_mall,mall_refund_item,退款行
+套餐与平台商城,主用,平台商城库,n_mall,mall_recovery_cursor,商城恢复调度游标
 套餐与平台商城,主用,平台商城库,n_mall,sub_account,订阅账户
 套餐与平台商城,主用,平台商城库,n_mall,sub_period,订阅周期
 套餐与平台商城,主用,平台商城库,n_mall,sub_reservation,订阅预留

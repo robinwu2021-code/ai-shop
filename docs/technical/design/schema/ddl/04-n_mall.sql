@@ -698,3 +698,11 @@ CREATE TABLE `sub_credit_ledger` (
   UNIQUE KEY `uk_0` (`tenant_no`, `ledger_no`),
   UNIQUE KEY `uk_1` (`tenant_no`, `event_type`, `biz_ref_no`, `credit_lot_no`, `event_seq`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='额度流水：额度流水';
+
+-- 商城恢复调度游标（台湾 P0 S1d，迁移 V740）：MallRecoveryScheduler 按 mall_order.id 分批推进，一行一个调度名
+CREATE TABLE IF NOT EXISTS `mall_recovery_cursor` (
+  `name` varchar(64) NOT NULL COMMENT '调度名，当前只有 mall-recovery',
+  `after_order_id` bigint NOT NULL DEFAULT 0 COMMENT '下一批从 mall_order.id > 此值开始；0 = 从头',
+  `updated_at` datetime(3) NOT NULL COMMENT '最后推进时间',
+  PRIMARY KEY (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商城恢复调度游标';
