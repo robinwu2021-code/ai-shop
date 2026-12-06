@@ -34,6 +34,8 @@ public class EntityRegistrationProjectionImpl implements EntityRegistrationProje
   static final String PENDING = "PENDING";
   static final String APPROVED = "APPROVED";
   static final String BLOCKED = "BLOCKED";
+  static final String REJECTED = "REJECTED";
+  static final String NEED_MORE = "NEED_MORE";
   private final JdbcTemplate jdbc;
   private final MasterDataPort master;
   private final ObjectMapper json;
@@ -229,5 +231,47 @@ public class EntityRegistrationProjectionImpl implements EntityRegistrationProje
         now,
         tenant,
         facts.entityNo());
+  }
+
+  @Override
+  @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+  public void reviewed(Target target, String platformReview, String merchantNo) {
+    String state =
+        "REJECTED".equals(platformReview)
+            ? REJECTED
+            : "SUPPLEMENT_REQUIRED".equals(platformReview) ? NEED_MORE : null;
+    ownership.lockEntityExclusiveAndCheck(target.tenantNo(), target.entityNo());
+    recordMerchant(target.tenantNo(), target.entityNo(), merchantNo);
+    if (state == null) return;
+    jdbc.update(
+        "UPDATE mch_entity SET pay_onboarding_state=?,pay_synced_at=? WHERE tenant_no=? AND entity_no=?"
+            + " AND pay_onboarding_state='" + PENDING + "' AND pay_observed_request_no=? AND pay_observed_actor=?",
+        state,
+        Timestamp.valueOf(LocalDateTime.now()),
+        target.tenantNo(),
+        target.entityNo(),
+        target.requestNo(),
+        target.actorRef());
+  }
+
+  @Override
+  @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+  public void recordMerchant(String tenant, String entity, String merchantNo) {
+    if (merchantNo == null || merchantNo.isBlank()) return;
+    if (merchantNo.length() > 64) throw BizException.of(ErrorCode.BAD_REQUEST);
+    int changed =
+        jdbc.update(
+            "UPDATE mch_entity SET pay_merchant_no=? WHERE tenant_no=? AND entity_no=? AND deleted=0"
+                + " AND (pay_merchant_no IS NULL OR pay_merchant_no=?)",
+            merchantNo,
+            tenant,
+            entity,
+            merchantNo);
+    if (changed == 0
+        && !jdbc.queryForList(
+                "SELECT entity_no FROM mch_entity WHERE tenant_no=? AND entity_no=? AND deleted=0",
+                tenant,
+                entity)
+            .isEmpty()) throw BizException.of(ErrorCode.CONFLICT);
   }
 }

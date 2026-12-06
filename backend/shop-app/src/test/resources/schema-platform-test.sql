@@ -120,6 +120,7 @@ CREATE TABLE IF NOT EXISTS mch_entity (
   pay_observed_actor varchar(64) DEFAULT NULL,
   pay_next_check_at bigint NOT NULL DEFAULT 0,
   pay_synced_at datetime(3) DEFAULT NULL,
+  pay_merchant_no varchar(64) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,

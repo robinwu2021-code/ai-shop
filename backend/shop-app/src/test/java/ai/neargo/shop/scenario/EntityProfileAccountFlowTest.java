@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
+import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.merchant.service.EntityRegistrationProjection;
 import ai.neargo.shop.merchant.service.EntityRegistrationProjection.Target;
 import ai.neargo.shop.merchantbridge.EntityRegistrationProjectionCoordinator;
@@ -325,6 +326,59 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
                 String.class,
                 no))
         .isEqualTo("BLOCKED");
+  }
+
+  /** 台湾 P0 S5c：被拒 / 需补件回写主体，支付商户号落到 pay_merchant_no，过时结论不覆盖新提交 */
+  @Test
+  void rejectedAndSupplementReviewsAreProjectedWithTheMerchantNo() throws Exception {
+    String token = login();
+    String no =
+        create(token, "reviewed", "NearGo")
+            .path("data")
+            .path("entity")
+            .path("entityNo")
+            .asString();
+    String tenant =
+        jdbc.queryForObject("SELECT tenant_no FROM mch_entity WHERE entity_no=?", String.class, no);
+    when(pay.approvedRegistration(eq(no), anyString())).thenReturn(Map.of("available", false));
+
+    registration.observe(tenant, no, "TEST-U", "submit-n1");
+    when(pay.result(eq(no), eq("submit-n1"), anyString(), anyString()))
+        .thenReturn(Map.of("platformReview", "SUPPLEMENT_REQUIRED", "merchantNo", "PM-S5C"));
+    projector.project(new Target(tenant, no, "TEST-U", "submit-n1"));
+    assertThat(
+            jdbc.queryForMap(
+                "SELECT pay_onboarding_state,pay_merchant_no FROM mch_entity WHERE entity_no=?", no))
+        .containsEntry("pay_onboarding_state", "NEED_MORE")
+        .containsEntry("pay_merchant_no", "PM-S5C");
+    assertThat(registration.pending()).noneMatch(t -> t.entityNo().equals(no));
+
+    // 补件后重新提交：回到待查；旧那次的结论再到达也不动新提交
+    registration.observe(tenant, no, "TEST-U", "submit-n2");
+    projector.project(new Target(tenant, no, "TEST-U", "submit-n1"));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT pay_onboarding_state FROM mch_entity WHERE entity_no=?", String.class, no))
+        .isEqualTo("PENDING");
+    when(pay.result(eq(no), eq("submit-n2"), anyString(), anyString()))
+        .thenReturn(Map.of("platformReview", "REJECTED", "merchantNo", "PM-S5C"));
+    projector.project(new Target(tenant, no, "TEST-U", "submit-n2"));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT pay_onboarding_state FROM mch_entity WHERE entity_no=?", String.class, no))
+        .isEqualTo("REJECTED");
+
+    // 审核中只记商户号；一对一：另一个商户号报冲突，不覆盖
+    registration.observe(tenant, no, "TEST-U", "submit-n3");
+    when(pay.result(eq(no), eq("submit-n3"), anyString(), anyString()))
+        .thenReturn(Map.of("platformReview", "REVIEWING", "merchantNo", "PM-OTHER"));
+    assertThatThrownBy(() -> projector.project(new Target(tenant, no, "TEST-U", "submit-n3")))
+        .isInstanceOf(BizException.class);
+    assertThat(
+            jdbc.queryForMap(
+                "SELECT pay_onboarding_state,pay_merchant_no FROM mch_entity WHERE entity_no=?", no))
+        .containsEntry("pay_onboarding_state", "PENDING")
+        .containsEntry("pay_merchant_no", "PM-S5C");
   }
 
   @Autowired EntityRegistrationProjectionTimer inProcess;

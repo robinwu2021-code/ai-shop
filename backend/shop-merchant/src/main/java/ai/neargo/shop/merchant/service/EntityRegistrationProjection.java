@@ -47,4 +47,17 @@ public interface EntityRegistrationProjection {
   void checked(Target target);
 
   void apply(Target target, Approved approved, long targetRevision);
+
+  /**
+   * 台湾 P0 S5c：支付侧对这次提交的审核结论不是「通过」时也回写。{@code platformReview} 取 near-pay 命令结果的
+   * {@code REJECTED} / {@code SUPPLEMENT_REQUIRED}，分别记成 {@code REJECTED} / {@code NEED_MORE}；
+   * 只改仍在等这次提交的主体（过时的结论不动），其余值不动。商户号一并记下。
+   */
+  void reviewed(Target target, String platformReview, String merchantNo);
+
+  /**
+   * 记下主体的 near-pay 支付商户号（{@code mch_entity.pay_merchant_no}，一对一）。空值不动；
+   * 已记的号与新号不同时报冲突、不覆盖。
+   */
+  void recordMerchant(String tenant, String entity, String merchantNo);
 }

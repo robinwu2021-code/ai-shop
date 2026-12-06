@@ -9,6 +9,7 @@ import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
 import java.util.Map;
+import java.util.Set;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -58,6 +59,7 @@ public class EntityRegistrationProjectionCoordinator {
 
   public void project(EntityRegistrationProjection.Target target) {
     long intended = Long.MAX_VALUE;
+    String merchantNo = null;
     try {
       var original =
           ServiceCalls.call(
@@ -71,6 +73,14 @@ public class EntityRegistrationProjectionCoordinator {
       if (original != null
           && original.get("submittedProfileVersion") instanceof Number version
           && original.get("submittedRevisionNo") instanceof String) intended = version.longValue();
+      if (original != null && original.get("merchantNo") instanceof String no) merchantNo = no;
+      // 台湾 P0 S5c：被拒 / 需补件也回写主体（此前只认「通过」，主体一直停在 PENDING）
+      if (original != null
+          && original.get("platformReview") instanceof String review
+          && Set.of("REJECTED", "SUPPLEMENT_REQUIRED").contains(review)) {
+        projection.reviewed(target, review, merchantNo);
+        return;
+      }
     } catch (ServiceCallException missing) {
       if (missing.statusCode() != 404) throw missing;
       // A rejected/uncertain newer attempt cannot hide an already approved effective registration.
@@ -79,8 +89,12 @@ public class EntityRegistrationProjectionCoordinator {
         ServiceCalls.call(
             ServiceName.PAY,
             () -> pay.approvedRegistration(target.entityNo(), properties.sourceScope()));
-    if (facts == null || !Boolean.TRUE.equals(facts.get("available"))) return;
+    if (facts == null || !Boolean.TRUE.equals(facts.get("available"))) {
+      if (merchantNo != null) projection.recordMerchant(target.tenantNo(), target.entityNo(), merchantNo);
+      return;
+    }
     if (!target.entityNo().equals(facts.get("entityNo"))) throw BizException.of(ErrorCode.CONFLICT);
+    if (merchantNo != null) projection.recordMerchant(target.tenantNo(), target.entityNo(), merchantNo);
     projection.apply(
         target,
         new EntityRegistrationProjection.Approved(
