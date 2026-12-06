@@ -37,6 +37,10 @@ spring:
 shop:
   auth:
     token-store: memory
+  merchant:
+    # 旅程 J1–J4 经旧入驻审核建店；S5a 起生产只读，E2E 保留写口
+    legacy-apply:
+      read-only: false
   after-sale:
     instant-threshold-minor: 5000
   seed:

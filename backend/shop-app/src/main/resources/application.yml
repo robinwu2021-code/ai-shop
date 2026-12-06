@@ -245,6 +245,10 @@ shop:
     registration-markets: ${SHOP_REGISTRATION_MARKETS:${shop.merchant.default-market}}
     # 建店时顶层行业选「其他」用的经营类型（须是已发布的经营类型）。空 = 不提供顶层「其他」。
     other-business-type: ${SHOP_OTHER_BUSINESS_TYPE:}
+    legacy-apply:
+      # 旧入驻审核（商户中心 › 入驻管理）的受理 / 审核写口只读（台湾 P0 S5a）：主体审核已收敛到 near-pay
+      # 「主体审核」，mch_entity_apply 不再写。队列与检索照常可读。只为跑旧场景用例留开关，部署不要改。
+      read-only: true
   period:
     # 社区集单：未达起订量时商家的处理时限（小时）的**缺省值**。
     # 活动上配了 decide_hours 以活动为准（店主 2026-09-18 定：每个活动单独配置）

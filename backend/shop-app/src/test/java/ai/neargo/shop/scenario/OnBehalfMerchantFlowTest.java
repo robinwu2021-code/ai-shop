@@ -17,6 +17,8 @@ import ai.neargo.auth.store.SubjectKind;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import ai.neargo.shop.spi.user.UserProvisionPort;
 import ai.neargo.shop.support.TestPlan;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -274,6 +276,10 @@ class OnBehalfMerchantFlowTest {
         var reviewer = new LoginUser(Realm.OPERATOR, SubjectKind.OPS, "OPS_TEST", "reviewer",
                 List.of(), List.of("merchant:apply:audit"), null, null);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(reviewer, null, List.of()));
+        // 测试世界为旧脚手架关了只读（application-test.yml），这里按生产缺省打开
+        Object target = AopTestUtils.getTargetObject(opsController);
+        ReflectionTestUtils.setField(target, "legacyApplyReadOnly", true);
+        try {
         assertThatThrownBy(() -> opsController.acceptApply(applyNo))
                 .isInstanceOfSatisfying(BizDetailedException.class, e -> assertThat(e.details()).isEqualTo(Map.of("reason", "LEGACY_APPLY_READ_ONLY")));
         assertThatThrownBy(() -> opsController.auditApply(applyNo, new OpsPlatformController.AuditReq(
@@ -282,6 +288,9 @@ class OnBehalfMerchantFlowTest {
         assertThat(applyRow(applyNo).get("status")).isEqualTo("PENDING");
         assertThat(opsController.applyQueue()).anySatisfy(a -> assertThat(a.applyNo()).isEqualTo(applyNo));
         assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isZero();
+        } finally {
+            ReflectionTestUtils.setField(target, "legacyApplyReadOnly", false);
+        }
     }
 
     @Test
