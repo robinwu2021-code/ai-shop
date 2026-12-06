@@ -143,7 +143,8 @@ export interface PayCenterApi {
     manualResult(no: string, body: { expectedVersion: number; result: string; signUrl?: string | null; channelMerchantId?: string | null; subMerchantId?: string | null; evidenceRef?: string | null; reason: string; merchantReason?: string | null }): Promise<ActionResult>;
     /** 台湾 P0 O6：开单 / 预填失败的渠道申请立即补做（不等定时任务） */
     /** 台湾 P0 O6：渠道驳回后重新进件——结束旧单，开新草稿并带入上次资料 */
-    restart(no: string, c: Cmd): Promise<Detail<OnboardingDetail>>;
+    /** near-pay 体只有 requestNo（A1 §4）：同一单重放返回同一张新单 */
+    restart(no: string): Promise<Detail<OnboardingDetail>>;
     /** 草稿里门店照片的缩略图（PHOTO_<purpose> 的 photoNo） */
     modifications(no: string): Promise<NewebpayModificationsView>;
     createModification(no: string, body: { expectedVersion: number; changes: Record<string, string> }): Promise<NewebpayModification>;
@@ -649,7 +650,7 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       upload: (no, fields, file) => c.upload(`/onboardings/${e(no)}/files`, fields, file),
       file: (no, fileNo) => c.blob(`/onboardings/${e(no)}/files/${e(fileNo)}`),
       manualResult: (no, body) => c.command(`/onboardings/${e(no)}/manual-result`, { ...body }),
-      restart: (no, cmd) => c.command<Detail<OnboardingDetail>>(`/onboardings/${e(no)}/restart`, { ...cmd }).then((d) => ({ ...d, allowedActions: d.allowedActions ?? [], timeline: d.timeline ?? [] })),
+      restart: (no) => c.command<Detail<OnboardingDetail>>(`/onboardings/${e(no)}/restart`, {}).then((d) => ({ ...d, allowedActions: d.allowedActions ?? [], timeline: d.timeline ?? [] })),
       modifications: (no) => c.get(`/onboardings/${e(no)}/newebpay-modifications`),
       createModification: (no, body) => c.command(`/onboardings/${e(no)}/newebpay-modifications`, { ...body }),
       dispatchModification: (no, ch, cmd) => c.command(`/onboardings/${e(no)}/newebpay-modifications/${e(ch)}/dispatch`, { ...cmd }),

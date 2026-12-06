@@ -203,8 +203,8 @@ export function canConfirmPrefill(r: OnboardingRow): boolean {
   return otherChannelDraft(r) && draftEditable(r);
 }
 
-/** 渠道驳回后「重新进件」：结束旧单，开新草稿并带入上次资料 */
-export const canRestart = (r: Pick<OnboardingRow, "status">) => r.status === "REJECTED";
+/** 被驳回或已取消的进件可「重新进件」：开新单、复制原草稿（A1 §4） */
+export const canRestart = (r: Pick<OnboardingRow, "status">) => r.status === "REJECTED" || r.status === "CANCELLED";
 
 /** 代送渠道（非系统送件）登记结果：驳回必须写给商户看的说明 */
 export function manualResultError(result: string, merchantReason: string): "needMerchantReason" | null {

@@ -108,10 +108,10 @@ export function OnboardingsTab({ header }: { header: React.ReactNode }) {
       ),
     },
     {
-      key: "restart", label: er.restart, kind: "dialog", perm: "pay:onboarding:manage", visible: (r) => !!r && canRestart(r),
-      confirm: () => ({ title: er.restartTitle, desc: er.restartDesc, reasonHint: c.reasonHint }),
-      run: async (r, reason) => {
-        const d = await run(() => api.onboardings.restart(r!.onboardingNo, { expectedVersion: r!.version, reason }));
+      key: "restart", label: er.restart, kind: "confirm", perm: "pay:onboarding:manage", visible: (r) => !!r && canRestart(r),
+      confirm: () => ({ title: er.restartTitle, desc: er.restartDesc }),
+      run: async (r) => {
+        const d = await run(() => api.onboardings.restart(r!.onboardingNo));
         notify.info(fill(er.restarted, { no: d.record.onboarding.onboardingNo }));
       },
     },

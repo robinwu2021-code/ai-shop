@@ -74,6 +74,7 @@ export function createMockPayCenterApi(): PayCenterApi {
   const assisted = new Map<string, { version: number; state: string; values: Record<string, string>; revisionNo: string | null }>();
   const mask = (k: string, v: string) => (["registrationNo", "contactPhone"].includes(k) ? `****${v.slice(-4)}` : k === "representativeName" ? `${v.slice(0, 1)}*` : v);
   const drafts = new Map<string, { draftVersion: number; state: "EDITING" | "CONFIRMED" | "FROZEN"; values: Record<string, string>; supplementFields: string[]; supplementReason: string | null; confirmedBy: string | null }>();
+  const restarted = new Map<string, string>();
   const draftOf = (no: string) => { let d = drafts.get(no); if (!d) { d = { draftVersion: 0, state: "EDITING", values: {}, supplementFields: [], supplementReason: null, confirmedBy: null }; drafts.set(no, d); } return d; };
   const REQUIRED_PLATFORM = ["LEGAL_FORM", "CONTACT_NAME", "CONTACT_PHONE", "SETTLE_ACCOUNT_TYPE", "SETTLE_ACCOUNT"];
   const files = new Map<string, Map<string, { fileNo: string; contentType: string; byteLength: number; blob: Blob }>>();
@@ -638,11 +639,14 @@ export function createMockPayCenterApi(): PayCenterApi {
         const r = await onboardings.update(no, { status: b.result, signUrl: b.result === "NEED_SIGN" ? b.signUrl ?? null : o.signUrl, rejectReason: b.result === "REJECTED" ? b.merchantReason ?? b.reason : null, candidateStatus: b.result === "APPROVED" ? "PENDING" : null, updatedAt: Date.now() }, b.expectedVersion);
         return ok(no, r.status, r.version);
       }),
-      restart: (no, c) => run(async () => {
-        reasonOf(c.reason); const o = onboardings.get(no); need(canRestart(o), "只有渠道驳回的进件能重新进件");
-        await onboardings.update(no, { status: "SUPERSEDED", updatedAt: Date.now() }, c.expectedVersion);
+      restart: (no) => run(async () => {
+        // near-pay：只收 requestNo，同一单重放返回同一张新单；原单状态不变
+        const again = restarted.get(no);
+        if (again) return wrap({ onboarding: onboardings.get(again), versions: [] }, onboardings.get(again).version, ["cancel"]);
+        const o = onboardings.get(no); need(canRestart(o), "只有被驳回或已取消的进件可以重新进件");
         const row: OnboardingRow = { ...o, onboardingNo: `OB${4001 + onboardings.all().length + 100}`, status: "DRAFT", reviewStatus: "NONE", materialVersion: 0, channelApplyNo: null, rejectReason: null, version: 1, updatedAt: Date.now() };
         await onboardings.insert(row);
+        restarted.set(no, row.onboardingNo);
         drafts.set(row.onboardingNo, { ...draftOf(no), draftVersion: 1, state: "EDITING", confirmedBy: null });
         return wrap({ onboarding: row, versions: [] }, row.version, ["cancel"]);
       }),

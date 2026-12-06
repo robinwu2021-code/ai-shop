@@ -103,17 +103,18 @@ describe("O3 预填草稿", () => {
 });
 
 describe("O6 卡单与重新进件", () => {
-  it("渠道驳回才出「重新进件」", () => {
+  it("被驳回或已取消才出「重新进件」", () => {
     expect(canRestart(row({ status: "REJECTED" }))).toBe(true);
+    expect(canRestart(row({ status: "CANCELLED" }))).toBe(true);
     expect(canRestart(row({ status: "APPROVED" }))).toBe(false);
   });
 
-  it("mock：重新进件结束旧单并开新草稿带上次资料", async () => {
+  it("mock：重新进件开新单带上次草稿，同一单重放返回同一张新单", async () => {
     const api = createMockPayCenterApi();
     const rejected = (await api.onboardings.detail("OB4103")).record.onboarding;
-    const fresh = await api.onboardings.restart("OB4103", { expectedVersion: rejected.version, reason: "商户已改经营类别" });
+    const fresh = await api.onboardings.restart("OB4103");
     expect(fresh.record.onboarding).toMatchObject({ status: "DRAFT", payChannel: "JKOPAY", merchantNo: rejected.merchantNo });
-    expect((await api.onboardings.detail("OB4103")).record.onboarding.status).toBe("SUPERSEDED");
+    expect((await api.onboardings.restart("OB4103")).record.onboarding.onboardingNo).toBe(fresh.record.onboarding.onboardingNo);
   });
 });
 
@@ -128,10 +129,11 @@ describe("新接口的 HTTP 路径", () => {
     const { f, api } = httpApi();
     await api.channels.saveOnboarding("LINEPAY", { expectedVersion: 3, apiOnboarding: false, legalForms: [], industryCodes: [], planCodes: [], agentExtraDays: 3, reviewDaysMin: 7, reviewDaysMax: 14, payMethods: [], materialSchema: "[]", storePhotos: [], logoUrl: null, reason: "x" });
     await api.merchants.entityRequestMore("PM1", "R1", { expectedVersion: 2, reason: "补", fields: [], documents: [], channelMaterials: { LINEPAY: ["website"] }, photos: ["STORE_FRONT"] });
-    await api.onboardings.restart("OB1", { expectedVersion: 1, reason: "重来" });
+    await api.onboardings.restart("OB1");
     expect(call(f, 0)).toMatchObject({ url: "/pay/channels/LINEPAY/onboarding-profile", method: "PUT", body: { materialSchema: "[]" } });
     expect(call(f, 1)).toMatchObject({ url: "/pay/merchants/PM1/profile-revisions/R1/entity-materials/request-more", body: { channelMaterials: { LINEPAY: ["website"] }, photos: ["STORE_FRONT"] } });
-    expect(call(f, 2).url).toBe("/pay/onboardings/OB1/restart");
+    expect(call(f, 2)).toMatchObject({ url: "/pay/onboardings/OB1/restart", body: { requestNo: expect.stringMatching(/^ops-/) } });
+    expect(Object.keys(call(f, 2).body)).toEqual(["requestNo"]);
     for (const i of [0, 1, 2]) expect(call(f, i).body.requestNo).toMatch(/^ops-/);
   });
 });

@@ -76,7 +76,7 @@ const zh = {
   // ── O6 卡单 / 重新进件 ──
   restart: "重新进件",
   restartTitle: "重新进件",
-  restartDesc: "结束这张已驳回的进件单，开一份新草稿并带入上次的资料，之后照常补件、确认、送件。",
+  restartDesc: "为这张已驳回或已取消的进件单开一张新单，复制原草稿，门店改绑到新单，之后照常补件、确认、送件。",
   restarted: "已开新进件单 {no}",
 };
 
@@ -151,7 +151,7 @@ const en: typeof zh = {
 
   restart: "Restart onboarding",
   restartTitle: "Restart onboarding",
-  restartDesc: "Closes this rejected application and opens a new draft carrying the previous details; then resubmit, confirm and submit as usual.",
+  restartDesc: "Opens a new application for this rejected or cancelled one, copying its draft and moving the store to it; then resubmit, confirm and submit as usual.",
   restarted: "Opened new application {no}",
 };
 
