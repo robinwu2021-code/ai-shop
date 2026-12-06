@@ -15,10 +15,7 @@ import { PROFILE_STATUSES, type MerchantRow } from "@/app/payment-center/_api/ty
 import { fmtTime } from "@/lib/utils";
 import { DetailLoader, MiniTable, useRun, useStatusMap, useTabList, usePc } from "./shared";
 import { EntityMoreForm, EntityPanel } from "./merchant-workspace";
-import { erLabel, useErc } from "./entity-review";
-import { twChannelLabel } from "./tw-health";
-import { TW_COPY } from "./tw-copy";
-import { useCopy } from "@/lib/use-copy";
+import { useErc } from "./entity-review";
 
 const NAME = "merchant-changes";
 const PURPOSES = ["GENERAL", "FIAT", "STORED_VALUE", "POINTS", "CRYPTO"] as const;
@@ -26,7 +23,6 @@ const PURPOSES = ["GENERAL", "FIAT", "STORED_VALUE", "POINTS", "CRYPTO"] as cons
 export function MerchantChangesTab({ header }: { header: React.ReactNode }) {
   const c = usePc();
   const er = useErc();
-  const tw = useCopy(TW_COPY);
   const run = useRun(NAME);
   const purposeMap = useStatusMap("purpose", PURPOSES);
   const profileMap = useStatusMap("profile", PROFILE_STATUSES, { SUBMITTED: "info", APPROVED: "success", REJECTED: "danger", NEED_MORE: "warning" });
@@ -90,11 +86,6 @@ export function MerchantChangesTab({ header }: { header: React.ReactNode }) {
 
   const columns: Column<MerchantRow>[] = [
     { header: er.colEntity, cell: (r) => <span>{r.entityName ?? r.displayName}<br /><PayRefCell value={r.merchantNo} /></span> },
-    { header: er.colLegalForm, cell: (r) => erLabel(er, "lf", r.legalForm) },
-    { header: er.colRegLast4, cell: (r) => (r.registrationNoLast4 ? <span className="font-mono">{r.registrationNoLast4}</span> : "—") },
-    { header: er.colApplyStore, cell: (r) => (r.applyStoreNo ? `${r.applyStoreName ?? ""} ${r.applyStoreNo}`.trim() : "—") },
-    { header: er.colApplyChannels, cell: (r) => (r.applyChannels?.length ? r.applyChannels.map((x) => twChannelLabel(tw, x)).join("、") : "—") },
-    { header: er.colSubmittedAt, cell: (r) => (r.submittedAt ? fmtTime(r.submittedAt) : "—") },
     { header: c.latestRevision, numeric: true, cell: (r) => r.latestProfile?.revision ?? "—" },
     { header: c.colStatus, cell: (r) => (r.latestProfile ? <StatusBadge value={r.latestProfile.reviewStatus} map={profileMap} /> : "—") },
   ];

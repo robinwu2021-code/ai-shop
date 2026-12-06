@@ -1,6 +1,6 @@
 "use client";
 
-// 台湾 P0 主体审核（O1）与进件草稿（O3）共用的展示块：本次申请（门店、渠道、同意书）、渠道资料、门店照片缩略图。
+// 台湾 P0 主体审核（O1）与进件草稿（O3）共用的展示块：渠道资料、门店照片缩略图。
 // 证件与门店照片属敏感资料：没有 pay:merchant:view-sensitive 时只列项目、不取文件（near-pay 查看记审计）。
 import * as React from "react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { notify } from "@/lib/notify";
 import type { EntityMaterials } from "@/app/payment-center/_api/types";
 import { ENTITY_REVIEW_COPY, type EntityReviewCopy } from "./entity-review-copy";
 import { MiniTable } from "./shared";
+import { entityChannelMaterials } from "@/app/payment-center/_api/tw-onboarding";
 import { twChannelLabel } from "./tw-health";
 import { TW_COPY } from "./tw-copy";
 
@@ -53,35 +54,20 @@ export function StorePhotoThumbs({ photos, load, empty }: { photos: [purpose: st
   );
 }
 
-/** 主体资料详情追加的三段：本次申请、渠道资料、门店照片。老数据（没有这些字段）整段不出。 */
-export function EntityApplicationSections({ data, loadPhoto }: { data: EntityMaterials; loadPhoto: (photoNo: string) => Promise<Blob> }) {
+/** 主体资料里的渠道资料：near-pay 原始 Draft 的 `channelMaterials.<渠道>.<键>`（A1 §7-3）。没有就整段不出。 */
+export function EntityChannelMaterials({ fields }: { fields: EntityMaterials["fields"] }) {
   const e = useErc();
   const tw = useCopy(TW_COPY);
-  const channels = data.channels ?? Object.keys(data.channelMaterials ?? {});
-  const rows = Object.entries(data.channelMaterials ?? {}).flatMap(([ch, values]) => Object.entries(values ?? {}).map(([k, v]) => ({ ch, k, v })));
-  if (!data.storeNo && !channels.length && !data.storePhotos && !data.consentVersion) return null;
+  const rows = Object.entries(entityChannelMaterials(fields)).flatMap(([ch, values]) => Object.entries(values).map(([k, v]) => ({ ch, k, v })));
+  if (!rows.length) return null;
   return (
-    <>
-      <section>
-        <h4 className="mb-2 txt-label text-muted-foreground">{e.sectionApplication}</h4>
-        <MiniTable<[string, string]> rowKey={(r) => r[0]} empty={e.emptyChannelMaterials} rows={[
-          [e.applyStore, data.storeNo ? `${data.storeName ?? ""} ${data.storeNo}`.trim() : "—"],
-          [e.applyChannels, channels.map((c) => twChannelLabel(tw, c)).join("、") || "—"],
-          [e.consentVersion, data.consentVersion ?? "—"],
-        ]} columns={[{ header: "", cell: (r) => r[0] }, { header: "", cell: (r) => r[1] }]} />
-      </section>
-      <section>
-        <h4 className="mb-2 txt-label text-muted-foreground">{e.sectionChannelMaterials}</h4>
-        <MiniTable rows={rows} rowKey={(r) => `${r.ch}:${r.k}`} empty={e.emptyChannelMaterials} columns={[
-          { header: e.cmChannel, cell: (r) => twChannelLabel(tw, r.ch) },
-          { header: e.cmField, cell: (r) => <span className="font-mono txt-caption">{r.k}</span> },
-          { header: e.cmValue, cell: (r) => <span className="break-all">{r.v ?? "—"}</span> },
-        ]} />
-      </section>
-      <section>
-        <h4 className="mb-2 txt-label text-muted-foreground">{e.sectionStorePhotos}</h4>
-        <StorePhotoThumbs photos={Object.entries(data.storePhotos ?? {})} load={loadPhoto} empty={e.emptyStorePhotos} />
-      </section>
-    </>
+    <section>
+      <h4 className="mb-2 txt-label text-muted-foreground">{e.sectionChannelMaterials}</h4>
+      <MiniTable rows={rows} rowKey={(r) => `${r.ch}:${r.k}`} empty={e.emptyChannelMaterials} columns={[
+        { header: e.cmChannel, cell: (r) => twChannelLabel(tw, r.ch) },
+        { header: e.cmField, cell: (r) => <span className="font-mono txt-caption">{r.k}</span> },
+        { header: e.cmValue, cell: (r) => <span className="break-all">{r.v ?? "—"}</span> },
+      ]} />
+    </section>
   );
 }

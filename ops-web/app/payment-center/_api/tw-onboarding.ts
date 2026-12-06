@@ -129,8 +129,26 @@ export function catalogSave(v: Record<string, unknown>, expectedVersion: number,
 /** 渠道资料勾选项的值：`渠道码:字段键` */
 export const channelMaterialOption = (channel: string, key: string) => `${channel}:${key}`;
 
-export function channelMaterialOptions(m: Pick<EntityMaterials, "channelMaterials">): { value: string; channel: string; key: string }[] {
-  return Object.entries(m.channelMaterials ?? {}).flatMap(([channel, values]) => Object.keys(values ?? {}).map((key) => ({ value: channelMaterialOption(channel, key), channel, key })));
+/**
+ * near-pay `GET …/entity-materials` 回原始 Draft：渠道资料混在 fields 里，键为 `channelMaterials.<渠道>.<键>`
+ * （A1 清单 §3.2 / §7-3）。这里拆成「渠道 → 键 → 值」，主体字段表与可退回字段里不再列它们。
+ */
+export const ENTITY_CM_PREFIX = "channelMaterials.";
+export function entityChannelMaterials(fields: EntityMaterials["fields"]): Record<string, Record<string, string | null>> {
+  const out: Record<string, Record<string, string | null>> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (!k.startsWith(ENTITY_CM_PREFIX)) continue;
+    const rest = k.slice(ENTITY_CM_PREFIX.length);
+    const i = rest.indexOf(".");
+    if (i <= 0 || i === rest.length - 1) continue;
+    (out[rest.slice(0, i)] ??= {})[rest.slice(i + 1)] = v;
+  }
+  return out;
+}
+export const entityPlainFields = (fields: EntityMaterials["fields"]): [string, string | null][] => Object.entries(fields).filter(([k]) => !k.startsWith(ENTITY_CM_PREFIX));
+
+export function channelMaterialOptions(fields: EntityMaterials["fields"]): { value: string; channel: string; key: string }[] {
+  return Object.entries(entityChannelMaterials(fields)).flatMap(([channel, values]) => Object.keys(values).map((key) => ({ value: channelMaterialOption(channel, key), channel, key })));
 }
 
 /** 勾选 → request-more 命令；四类都没勾返回 null（契约：退回必须选字段，不允许只写文字） */

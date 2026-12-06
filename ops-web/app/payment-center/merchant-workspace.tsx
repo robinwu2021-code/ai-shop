@@ -16,7 +16,7 @@ import { useDraftOperator } from "@/app/payment-center/_kit/pay-kit";
 import type { PayCenterApi } from "@/app/payment-center/_api/api";
 import { compareRecognition, recognitionTypeOf, sniffEvidence, type ComparisonRow } from "@/app/payment-center/_api/recognition";
 import {
-  ASSISTED_FIELDS, type AssistedField, type CapabilityItem, type EntityMaterials, type MerchantChannelRow, type MerchantDetail, type MerchantRow,
+  ASSISTED_FIELDS, STORE_PHOTO_PURPOSES, type AssistedField, type CapabilityItem, type EntityMaterials, type MerchantChannelRow, type MerchantDetail, type MerchantRow,
   type RecognizeResult, type SourceEvent,
 } from "@/app/payment-center/_api/types";
 import { useCopy, fill } from "@/lib/use-copy";
@@ -25,8 +25,8 @@ import { fmtTime } from "@/lib/utils";
 import { notify } from "@/lib/notify";
 import { MERCHANT_WS_COPY, type MerchantWsCopy } from "./merchant-workspace-copy";
 import { DetailLoader, MiniTable, joinCsv, reasonField, usePc, yesNo, type C } from "./shared";
-import { EntityApplicationSections, VIEW_SENSITIVE, erLabel, useErc } from "./entity-review";
-import { buildEntityRequestMore, channelMaterialOptions } from "@/app/payment-center/_api/tw-onboarding";
+import { EntityChannelMaterials, VIEW_SENSITIVE, erLabel, useErc } from "./entity-review";
+import { buildEntityRequestMore, channelMaterialOptions, entityPlainFields } from "@/app/payment-center/_api/tw-onboarding";
 import { twChannelLabel } from "./tw-health";
 import { TW_COPY } from "./tw-copy";
 
@@ -373,7 +373,7 @@ function EntityMaterialsView({ api, merchantNo, revisionNo, data }: { api: PayCe
       setReading({ purpose, busy: false, result, rows: compareRecognition(result, data.fields) });
     } catch (e) { setReading({ purpose, busy: false, error: e instanceof Error ? e.message : String(e) }); }
   };
-  const fields = Object.entries(data.fields);
+  const fields = entityPlainFields(data.fields);
   const docLabel = (p: string) => (m as Record<string, string>)[`doc_${p}`] ?? p;
   return (
     <div className="space-y-4">
@@ -397,7 +397,7 @@ function EntityMaterialsView({ api, merchantNo, revisionNo, data }: { api: PayCe
         ]} />
         {!canSensitive && Object.keys(data.documents).length > 0 && <Notice tone="info" className="mt-2">{er.sensitiveLocked}</Notice>}
       </section>
-      <EntityApplicationSections data={data} loadPhoto={(photoNo) => api.merchants.entityStorePhoto(merchantNo, revisionNo, photoNo)} />
+      <EntityChannelMaterials fields={data.fields} />
       {viewer && (
         <section>
           <div className="mb-2 flex items-center justify-between"><h4 className="txt-label text-muted-foreground">{docLabel(viewer.purpose)}</h4><Button size="sm" variant="ghost" onClick={() => { release(); setViewer(null); }}>{m.closePreview}</Button></div>
@@ -436,8 +436,9 @@ export function EntityMoreForm({ api, row, run, onDone }: { api: PayCenterApi; r
   if (!rev) return <Notice tone="info">{c.emptyProfiles}</Notice>;
   if (materials.error || !materials.data) return (<><RevisionSelect revisions={pick.revisions} value={rev.revisionNo} onChange={pick.setPicked} /><Notice tone="info">{m.noEntity}</Notice></>);
   const data = materials.data;
-  const cmOptions = channelMaterialOptions(data).map((o) => ({ value: o.value, label: `${twChannelLabel(tw, o.channel)} · ${o.key}` }));
-  const photoOptions = Object.keys(data.storePhotos ?? {}).map((p) => ({ value: p, label: erLabel(er, "ph", p) }));
+  const cmOptions = channelMaterialOptions(data.fields).map((o) => ({ value: o.value, label: `${twChannelLabel(tw, o.channel)} · ${o.key}` }));
+  // entity-materials 不回门店照片（冻结在渠道申请上，A1 §7-3）：可退回的照片按枚举列出，渠道不要求的由 near-pay 拒绝
+  const photoOptions = STORE_PHOTO_PURPOSES.map((p) => ({ value: p, label: erLabel(er, "ph", p) }));
   const pickOf = (v: unknown) => String(v ?? "").split(",").filter(Boolean);
   return (
     <>
@@ -445,10 +446,10 @@ export function EntityMoreForm({ api, row, run, onDone }: { api: PayCenterApi; r
       <ActionForm
         notify={false}
         fields={[
-          { key: "fields", label: m.moreFields, type: "multiselect", csv: true, options: Object.keys(data.fields).map((k) => ({ value: k, label: k })) },
+          { key: "fields", label: m.moreFields, type: "multiselect", csv: true, options: entityPlainFields(data.fields).map(([k]) => ({ value: k, label: k })) },
           { key: "documents", label: m.moreDocs, type: "multiselect", csv: true, options: Object.keys(data.documents).map((k) => ({ value: k, label: (m as Record<string, string>)[`doc_${k}`] ?? k })) },
           ...(cmOptions.length ? [{ key: "channelMaterials", label: er.moreChannelMaterials, type: "multiselect" as const, csv: true, options: cmOptions }] : []),
-          ...(photoOptions.length ? [{ key: "photos", label: er.morePhotos, type: "multiselect" as const, csv: true, options: photoOptions }] : []),
+          { key: "photos", label: er.morePhotos, type: "multiselect" as const, csv: true, options: photoOptions },
           reasonField(c),
         ]}
         initial={{ fields: "", documents: "", channelMaterials: "", photos: "", reason: "" }}

@@ -5,7 +5,7 @@ import { createPayOpsClient } from "./_api/client";
 import { createHttpPayCenterApi } from "./_api/api";
 import { createMockPayCenterApi } from "./_api/mock";
 import {
-  buildEntityRequestMore, canConfirmPrefill, canRestart, catalogForm, catalogSave, channelMaterialChanges, channelMaterialOptions, draftStorePhotos,
+  buildEntityRequestMore, canConfirmPrefill, entityChannelMaterials, entityPlainFields, canRestart, catalogForm, catalogSave, channelMaterialChanges, channelMaterialOptions, draftStorePhotos,
   hasDraft, manualResultError, parseMaterialSchema, prefillStuck,
 } from "./_api/tw-onboarding";
 import { materialFieldDefs } from "./onboarding-workspace";
@@ -57,8 +57,12 @@ describe("O2 渠道资料模板", () => {
 });
 
 describe("O1 主体退回三类一起", () => {
-  it("渠道资料按渠道分组；四类都没勾不发命令", () => {
-    expect(channelMaterialOptions({ channelMaterials: { LINEPAY: { businessCategory: "5812" } } }).map((o) => o.value)).toEqual(["LINEPAY:businessCategory"]);
+  it("渠道资料从主体字段里拆出、按渠道分组；四类都没勾不发命令", () => {
+    // near-pay entity-materials 回原始 Draft：渠道资料在 fields 里，键 channelMaterials.<渠道>.<键>（A1 §7-3）
+    const fields = { companyName: "甲", "channelMaterials.LINEPAY.businessCategory": "5812", "channelMaterials.bad": "x" };
+    expect(channelMaterialOptions(fields).map((o) => o.value)).toEqual(["LINEPAY:businessCategory"]);
+    expect(entityChannelMaterials(fields)).toEqual({ LINEPAY: { businessCategory: "5812" } });
+    expect(entityPlainFields(fields).map(([k]) => k)).toEqual(["companyName"]);
     expect(buildEntityRequestMore({ fields: ["companyName"], documents: [], channelMaterials: ["LINEPAY:businessCategory", "LINEPAY:website", "JKOPAY:businessCategory"], photos: ["STORE_FRONT"] }, 3, "请补"))
       .toEqual({ expectedVersion: 3, reason: "请补", fields: ["companyName"], documents: [], channelMaterials: { LINEPAY: ["businessCategory", "website"], JKOPAY: ["businessCategory"] }, photos: ["STORE_FRONT"] });
     expect(buildEntityRequestMore({ fields: [], documents: [], channelMaterials: [], photos: [] }, 3, "只写理由")).toBeNull();

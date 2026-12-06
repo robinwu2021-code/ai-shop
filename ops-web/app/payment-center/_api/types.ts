@@ -40,9 +40,6 @@ export interface MerchantRow {
   createdAt: number; version: number;
   /** 最新一版资料（主体审核页审的就是它） */
   latestProfile?: ProfileSummary | null;
-  /** 台湾 P0 O1：主体审核列表补的列（near-pay merchants?profileStatus=SUBMITTED；没给就显示 —） */
-  legalForm?: string | null; registrationNoLast4?: string | null;
-  applyStoreNo?: string | null; applyStoreName?: string | null; applyChannels?: string[] | null; submittedAt?: number | null;
 }
 export interface SourceLink { linkNo: string; sourceSystem: string; sourceScope: string | null; externalEntityId: string; entityName: string | null; verifyStatus: string; verifiedBy: string | null; verifiedAt: number | null; version: number }
 export interface ProfileRevision { revisionNo: string; revision: number; purpose: string; reviewStatus: string; submittedBy: string | null; submittedAt: number; reviewedBy: string | null; reviewedAt: number | null; reviewReason: string | null; version: number }
@@ -334,9 +331,6 @@ export interface AssistedProfileView { version: number; state: "EDITING" | "SUBM
 export interface MerchantConfirmResult { verifiedLinks: string[]; approvedRevisions: string[] }
 export interface EntityMaterials {
   version: number; fields: Record<string, string | null>; documents: Record<string, string>; submittedRevision: number | null;
-  /** 台湾 P0 O1（送审时冻结在渠道申请上）：申请门店、申请渠道、渠道资料（渠道码→键→值，敏感项只回脱敏值）、门店照片（purpose→photoNo）、平台同意书版本 */
-  storeNo?: string | null; storeName?: string | null; channels?: string[] | null;
-  channelMaterials?: Record<string, Record<string, string | null>> | null; storePhotos?: Record<string, string> | null; consentVersion?: string | null;
 }
 /** 主体退回补件（唯一退回口 entity-materials/request-more，三类一起退回） */
 export interface EntityRequestMore { expectedVersion: number; reason: string; fields: string[]; documents: string[]; channelMaterials: Record<string, string[]>; photos: string[] }
