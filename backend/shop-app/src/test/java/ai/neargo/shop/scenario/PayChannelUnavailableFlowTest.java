@@ -49,11 +49,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class PayChannelUnavailableFlowTest {
 
-    /** 与 {@code ErrorCode.PAY_CHANNEL_UNAVAILABLE} 同值。写死是为了改码时这里也红 */
-    private static final int PAY_CHANNEL_UNAVAILABLE = 70045;
-    /** 「请求参数有误」。这一条要断言的正是**不能**是它 */
-    private static final int BAD_REQUEST = 10400;
-
     @Autowired
     private ai.neargo.shop.common.OtpStore otpStore;
 
@@ -71,15 +66,9 @@ class PayChannelUnavailableFlowTest {
     }
 
     @Test
-    @DisplayName("★★ 通道没接通时提交进件：说「通道没接通」，不能说「请求参数有误」")
-    void submitSaysChannelNotConnected() throws Exception {
+    @DisplayName("★★ 台湾 P0 S4b：旧收款进件写口只读 —— 回升级提示，不写 mch_payment_merchant，明文账号不回显")
+    void legacySubmitIsReadOnly() throws Exception {
         String token = merchant("19600131001", "通道未接通·提交");
-
-        /*
-         * 资料**填全了** —— 这一点是这条用例的关键。
-         * 少填一项的话，被拦在本地校验那一步（资料不齐），走不到取网关，
-         * 于是这条用例会变成绿的而什么都没验到。
-         */
         String body = mvc().perform(post("/biz/merchant/payment")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -87,23 +76,8 @@ class PayChannelUnavailableFlowTest {
                                 + "\"licenses\":[\"https://cdn/license.jpg\"],"
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\"}"))
                 .andReturn().getResponse().getContentAsString();
-
-        int code = json.readTree(body).get("code").asInt();
-        assertThat(code)
-                .as("通道没接通不是「参数有误」—— 说成参数有误，他会回去反复改那几个字段")
-                .isNotEqualTo(BAD_REQUEST);
-        assertThat(code).isEqualTo(PAY_CHANNEL_UNAVAILABLE);
-
-        String msg = json.readTree(body).get("msg").asString();
-        assertThat(msg)
-                .as("话要说到「不是你的资料有问题」，否则他还是会去改资料")
-                .isNotBlank();
-        assertThat(msg).doesNotContain("参数");
-
-        /*
-         * ★ **明文结算账号不能因为失败就漏出去**。
-         * 失败路径最容易漏：成功路径有人盯着掩码，失败路径常常把整个请求体回显进报错。
-         */
+        assertThat(json.readTree(body).get("code").asInt()).isEqualTo(10426);
+        assertThat(json.readTree(body).path("data").path("reason").asString()).isEqualTo("LEGACY_PAYMENT_ONBOARDING_READ_ONLY");
         assertThat(body).doesNotContain("6222021234567890123");
     }
 

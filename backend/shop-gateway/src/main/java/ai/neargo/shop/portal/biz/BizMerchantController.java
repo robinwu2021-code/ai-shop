@@ -9,6 +9,7 @@ import ai.neargo.shop.commercebridge.FoundationTarget;
 import ai.neargo.shop.commercebridge.FoundationPaymentAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,8 @@ import ai.neargo.shop.spi.platform.GeoPort;
 import ai.neargo.shop.spi.user.MerchantAdminPort;
 import org.springframework.beans.factory.ObjectProvider;
 import java.util.Locale;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.util.Objects;
 import ai.neargo.shop.spi.user.CommunityQueryPort;
 import ai.neargo.shop.spi.dict.DictionaryPort;
@@ -924,7 +927,7 @@ public class BizMerchantController {
     }
 
     /**
-     * 补交资料并提交进件。
+     * 补交资料并提交进件。<b>已只读（台湾 P0 S4b），见 {@link #legacyPaymentWrite}。</b>
      *
      * <p>结算账号<b>明文只在这一次请求里存在</b>：转给通道，库里只留掩码，
      * 回显给任何端的也只有掩码 —— 包括商家自己（ADR-002 §5）。
@@ -934,15 +937,12 @@ public class BizMerchantController {
     public PaymentApplymentVO submitPayment(@RequestBody PaymentReq req,
             @RequestParam(required = false) String storeNo, HttpServletRequest request) {
         String rowStore = nz(req.storeNo()).isBlank() ? storeNo : req.storeNo();
-        var target = paymentAccess.require(request, ownedEntity(req.entityNo()), rowStore);
-        return paymentService.submit(target.entityNo(),
-                new MerchantPaymentService.SubmitCommand(
-                        req.payChannel(), req.settleAccountType(), req.settleAccount(),
-                        req.licenses(), req.contactName(), req.contactPhone(), rowStore));
+        paymentAccess.require(request, ownedEntity(req.entityNo()), rowStore);
+        throw legacyPaymentWrite("submit");
     }
 
     /**
-     * 为某家门店<b>单独进件</b>，拿一个独立的收款号 —— 这是「分开结算」的入口。
+     * 为某家门店<b>单独进件</b>，拿一个独立的收款号 —— 这是「分开结算」的入口。<b>已只读（S4b）。</b>
      *
      * <p>不调它就是合并结算：门店不配号，走主体默认号。
      * 两种模式都是配置的结果，<b>没有开关</b>。
@@ -953,12 +953,11 @@ public class BizMerchantController {
                                                @RequestBody(required = false) PaymentReq req, HttpServletRequest request) {
         var target = paymentAccess.require(request, null, storeNo);
         if (req != null) target.check(req.entityNo(), req.storeNo());
-        return paymentService.openForStore(target.entityNo(), storeNo,
-                req == null ? null : req.payChannel());
+        throw legacyPaymentWrite("store");
     }
 
     /**
-     * 主动回查通道结果。
+     * 主动回查通道结果。<b>已只读（S4b），回查改走 {@code POST /biz/entity/onboarding-status/refresh}。</b>
      *
      * <p>留这个入口是因为<b>回调会丢</b>。没有它的话，回调丢了商家就永远停在「审核中」，
      * 只能打电话给运营 —— 而运营也没有别的办法。
@@ -970,8 +969,21 @@ public class BizMerchantController {
                                              @RequestBody(required = false) Target target,
                                              HttpServletRequest request) {
         String rowStore = target == null || nz(target.storeNo()).isBlank() ? storeNo : target.storeNo();
-        var selected = paymentAccess.require(request, target == null ? null : target.entityNo(), rowStore);
-        return paymentService.refresh(selected.entityNo(), payChannel, rowStore);
+        paymentAccess.require(request, target == null ? null : target.entityNo(), rowStore);
+        throw legacyPaymentWrite("refresh");
+    }
+
+    private static final Logger LEGACY_PAYMENT = LoggerFactory.getLogger("ai.neargo.shop.legacy.payment-onboarding");
+
+    /**
+     * 旧收款进件三个写口只读（台湾 P0 S4b）：进件改走 near-pay 主体草稿 / 渠道申请，{@code mch_payment_merchant} 不再写。
+     * 越权仍先回 403（归属校验在前）；放行的一律 {@code CLIENT_UPGRADE_REQUIRED}，旧 App 进升级页。
+     * 每次拒绝记一行固定格式日志作调用量（P6 上线两个版本后据此下线读口）。
+     */
+    private static BizDetailedException legacyPaymentWrite(String endpoint) {
+        LEGACY_PAYMENT.info("legacy_payment_onboarding_write_rejected endpoint={}", endpoint);
+        return new BizDetailedException(ErrorCode.CLIENT_UPGRADE_REQUIRED,
+                Map.of("reason", "LEGACY_PAYMENT_ONBOARDING_READ_ONLY"));
     }
 
     /**

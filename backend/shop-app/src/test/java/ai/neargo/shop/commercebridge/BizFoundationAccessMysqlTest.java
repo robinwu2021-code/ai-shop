@@ -87,8 +87,10 @@ class BizFoundationAccessMysqlTest {
                                     .header("X-Store-No", "S")
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content("{\"payChannel\":\"WECHAT\"}"))
-                    .andExpect(status().isOk());
-            verify(service).submit(eq("M"), argThat(cmd -> "S".equals(cmd.storeNo())));
+                    // 台湾 P0 S4b：归属校验放行后旧进件写口只读，不再进 MerchantPaymentService
+                    .andExpect(jsonPath("$.code").value(10426))
+                    .andExpect(jsonPath("$.data.reason").value("LEGACY_PAYMENT_ONBOARDING_READ_ONLY"));
+            verify(service, never()).submit(any(), any());
             mvc.perform(read).andExpect(status().isOk());
             f.jdbc.update("update mch_session set revoked_at=now()");
             mvc.perform(read).andExpect(status().isUnauthorized());
