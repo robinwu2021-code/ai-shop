@@ -703,6 +703,51 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
     verify(pay, times(2)).save(eq(no), anyMap());
   }
 
+  /** 台湾 P0 S7b（契约 K3）：送审带的首店必须在这个主体名下，照片 purpose→photoNo 原样转给 near-pay 冻结 */
+  @Test
+  void storeAndStorePhotosMustBelongToTheEntity() throws Exception {
+    String token = login();
+    String no = newEntity(token);
+    String store = "S7B-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+    jdbc.update("INSERT INTO mch_store (store_no, entity_no, name, status, created_at, updated_at)"
+        + " VALUES (?,?,?,'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", store, no, "Photo store");
+    when(pay.save(eq(no), anyMap())).thenReturn(Map.of("entityNo", no, "version", 1));
+    var saved =
+        postJson(
+            token,
+            "/biz/entity/profile-draft",
+            "{\"entityNo\":\"" + no + "\",\"requestNo\":\"sp1\",\"expectedVersion\":0,\"schemaVersion\":\"TW_ENTITY_2\","
+                + "\"storeNo\":\"" + store + "\",\"storePhotos\":{\"STORE_FRONT\":\"SP1\",\"STORE_SIGN\":\"SP3\"}}");
+    assertThat(saved.path("code").asInt()).as(saved.toString()).isZero();
+    var body = ArgumentCaptor.forClass(Map.class);
+    verify(pay).save(eq(no), body.capture());
+    assertThat(body.getValue().get("storeNo")).isEqualTo(store);
+    assertThat(body.getValue().get("storePhotos")).isEqualTo(Map.of("STORE_FRONT", "SP1", "STORE_SIGN", "SP3"));
+
+    var foreign =
+        postJson(
+            token,
+            "/biz/entity/profile-draft",
+            "{\"entityNo\":\"" + no + "\",\"requestNo\":\"sp2\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\","
+                + "\"storeNo\":\"NOT-MINE\",\"storePhotos\":{\"STORE_FRONT\":\"SP1\"}}");
+    assertThat(foreign.path("code").asInt()).as(foreign.toString()).isEqualTo(10403);
+    var photosWithoutStore =
+        postJson(
+            token,
+            "/biz/entity/profile-draft",
+            "{\"entityNo\":\"" + no + "\",\"requestNo\":\"sp3\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\","
+                + "\"storePhotos\":{\"STORE_FRONT\":\"SP1\"}}");
+    assertThat(photosWithoutStore.path("code").asInt()).as(photosWithoutStore.toString()).isEqualTo(10400);
+    var badPurpose =
+        postJson(
+            token,
+            "/biz/entity/profile-draft",
+            "{\"entityNo\":\"" + no + "\",\"requestNo\":\"sp4\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\","
+                + "\"storeNo\":\"" + store + "\",\"storePhotos\":{\"SELFIE\":\"SP1\"}}");
+    assertThat(badPurpose.path("code").asInt()).as(badPurpose.toString()).isEqualTo(10400);
+    verify(pay, times(1)).save(eq(no), anyMap());
+  }
+
   @Test
   void contactUsesTheOwnerAccountAndIsOwnerOnly() throws Exception {
     String token = login();

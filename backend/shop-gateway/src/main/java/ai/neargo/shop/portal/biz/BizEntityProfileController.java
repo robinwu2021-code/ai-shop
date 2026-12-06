@@ -2,6 +2,7 @@ package ai.neargo.shop.portal.biz;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.merchant.paysync.StoreSnapshotReader;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.merchant.service.EntityRegistrationProjection;
 import ai.neargo.shop.merchant.service.MerchantEntityService;
@@ -34,16 +35,19 @@ public class BizEntityProfileController {
   private final PayEntityProfileApi pay;
   private final StoreSyncProperties properties;
   private final EntityRegistrationProjection registration;
+  private final StoreSnapshotReader stores;
 
   public BizEntityProfileController(
       MerchantEntityService entities,
       PayEntityProfileApi pay,
       StoreSyncProperties properties,
-      EntityRegistrationProjection registration) {
+      EntityRegistrationProjection registration,
+      StoreSnapshotReader stores) {
     this.entities = entities;
     this.pay = pay;
     this.properties = properties;
     this.registration = registration;
+    this.stores = stores;
   }
 
   /** 新路径（09-API设计 §0.6）的主体号在请求体里：只在这一组校验里必填，旧路径从路径取。 */
@@ -67,7 +71,14 @@ public class BizEntityProfileController {
                   @NotBlank @Pattern(regexp = "[A-Z0-9_]{1,32}") String,
                   @NotNull @Size(max = 20)
                   Map<@NotBlank @Size(max = 64) String, @NotNull @Size(max = 512) String>>
-              channelMaterials) {
+              channelMaterials,
+      // 台湾 P0 S7b（契约 K3）：本次申请为哪家店（首店）与该店照片 purpose → photoNo；送审时由 near-pay 冻结
+      @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String storeNo,
+      @Size(max = 8)
+          Map<
+                  @NotBlank @Pattern(regexp = "STORE_FRONT|STORE_INSIDE|STORE_SIGN") String,
+                  @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String>
+              storePhotos) {
     @Override
     public String toString() {
       return "EntityProfileCommand[REDACTED]";
@@ -93,6 +104,16 @@ public class BizEntityProfileController {
     if (c.channels != null) body.put("channels", c.channels);
     if (c.consentVersion != null) body.put("consentVersion", c.consentVersion);
     if (c.channelMaterials != null) body.put("channelMaterials", c.channelMaterials);
+    if (c.storePhotos != null && !c.storePhotos.isEmpty() && c.storeNo == null)
+      throw BizException.of(ErrorCode.BAD_REQUEST);
+    if (c.storeNo != null) {
+      // 照片归门店（R2）：只能带这个主体名下的店，别人的店与照片冻不进自己的申请
+      boolean own =
+          stores.storesOfEntity(entity).stream().anyMatch(st -> c.storeNo.equals(st.storeNo()));
+      if (!own) throw BizException.of(ErrorCode.FORBIDDEN);
+      body.put("storeNo", c.storeNo);
+      if (c.storePhotos != null) body.put("storePhotos", c.storePhotos);
+    }
     body.put("confirmed", Boolean.TRUE.equals(c.confirmed));
     return body;
   }

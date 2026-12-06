@@ -805,6 +805,9 @@ class BizEndpointPermTest {
                     put("/biz/merchant/onboarding", BizPerms.FINANCE);
                     put("/biz/store/entity/relink-check", BizPerms.STORE_ADMIN);
                     put("/biz/store/entity", BizPerms.STORE_ADMIN);
+                    // 台湾 P0 S7b（契约 K3）：门店照片归所选门店，与换主体同一权限
+                    put("/biz/store/photos", BizPerms.STORE_ADMIN);
+                    put("/biz/store/photo/preview", BizPerms.STORE_ADMIN);
                     // 旧路径别名，ai-shop-bapp 切换后删除（10-pocket接口对照表）
                     put("/biz/store/{storeNo}/entity/relink-check", BizPerms.STORE_ADMIN);
                     put("/biz/store/{storeNo}/entity", BizPerms.STORE_ADMIN);
