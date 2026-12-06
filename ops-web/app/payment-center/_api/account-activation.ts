@@ -22,3 +22,14 @@ export const missingSecrets = (d: Pick<ChannelAccountDetail, "secrets">): string
 /** 已激活却一个门店都没绑上：自动绑定失败或上线前已开通，要手工绑定 */
 export const needsManualBind = (a: Pick<ChannelAccountRow, "activationState" | "status" | "boundStoreCount">): boolean =>
   (a.activationState ?? a.status) === "ACTIVE" && a.boundStoreCount === 0;
+
+/** O5 交接三步走到哪：0 核验（含开产品）、1 导入密钥、2 激活、3 完成；停用等其它状态不标 */
+export function handoverStage(state: string | null | undefined): 0 | 1 | 2 | 3 | null {
+  switch (activationStep(state)) {
+    case "verify": case "products": return 0;
+    case "credential": return 1;
+    case "activate": return 2;
+    case "bind": return 3;
+    default: return null;
+  }
+}

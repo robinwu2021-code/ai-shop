@@ -29,7 +29,6 @@ const zh = {
   boundBy: "绑定方",
   storesNote: "激活时自动绑定主体的首店；之后关联到该主体的门店也自动绑定。没绑上的到「门店 › 渠道绑定」手工绑定。",
   // O5 交接说明（渠道进件核准后）
-  handoverTitle: "核准后的交接",
   handoverIntro: "渠道已核准，系统会生成待核验的渠道账户。按下面三步开通：",
   handover1: "核验：到「支付设置 › 渠道账户」找到 {account}，核对渠道商户号与签约证明后提交核验，审核待办里批准。",
   handover2: "导入密钥：账户显示「待导入密钥」时，按详情里列出的密钥名请部署导入（near-pay.channel-credentials.import）。",
@@ -66,7 +65,6 @@ const en: typeof zh = {
   autoBound: "Automatic",
   boundBy: "Bound by",
   storesNote: "The entity's first store is bound on activation; stores linked to the entity later are bound automatically too. Bind any missing ones under Stores › Channel bindings.",
-  handoverTitle: "After approval",
   handoverIntro: "The channel approved the application and an unverified channel account is created. Open it in three steps:",
   handover1: "Verify: under Payment settings › Channel accounts, find {account}, check the channel MID against the contract evidence, submit verification and approve it.",
   handover2: "Import keys: when the account shows Needs keys, ask deployment to import the key names listed in its detail (near-pay.channel-credentials.import).",

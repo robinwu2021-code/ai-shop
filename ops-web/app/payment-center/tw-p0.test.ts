@@ -10,7 +10,7 @@ import {
 } from "./_api/tw-onboarding";
 import { materialFieldDefs } from "./onboarding-workspace";
 import type { OnboardingRow } from "./_api/types";
-import { activationStep, missingSecrets, needsManualBind } from "./_api/account-activation";
+import { activationStep, handoverStage, missingSecrets, needsManualBind } from "./_api/account-activation";
 
 const SCHEMA = [
   { key: "businessCategory", label: "經營類別", type: "ENUM", required: true, options: [{ value: "5812", label: "餐飲" }] },
@@ -162,5 +162,12 @@ describe("O4 渠道账户待导入密钥", () => {
     expect(d.allowedActions).not.toContain("activate");
     const row = (await api.channelAccounts.list({ size: 50 })).records.find((r) => r.payMerchantNo === "NWP7000");
     expect(row?.activationState).toBe("ACTIVE");
+  });
+});
+
+describe("O5 核准后交接", () => {
+  it("启用进度映射到三步：核验（含开产品）→ 导入密钥 → 激活 → 完成", () => {
+    expect(["PENDING_VERIFICATION", "PENDING_PRODUCTS", "PENDING_CREDENTIAL", "PENDING_ACTIVATION", "ACTIVE", "SUSPENDED", undefined].map(handoverStage))
+      .toEqual([0, 0, 1, 2, 3, null, null]);
   });
 });

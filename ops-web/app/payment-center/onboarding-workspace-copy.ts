@@ -165,6 +165,7 @@ const zh = {
   applicantEmail: "申请人邮箱",
   applicantPhone: "申请人电话",
   nothingChanged: "至少改一个字段",
+  handoverTitle: "核准后交接：核验 → 导入密钥 → 激活",
 };
 
 const en: typeof zh = {
@@ -323,6 +324,7 @@ const en: typeof zh = {
   applicantEmail: "Applicant email",
   applicantPhone: "Applicant phone",
   nothingChanged: "Change at least one field",
+  handoverTitle: "After approval: verify → import keys → activate",
 };
 
 export const ONBOARDING_WS_COPY: PageCopy<typeof zh> = { zh, en };

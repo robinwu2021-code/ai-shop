@@ -38,6 +38,7 @@ import {
 } from "@/app/payment-center/_api/tw-onboarding";
 import type { MaterialField } from "@/app/payment-center/_api/types";
 import { StorePhotoThumbs, erLabel, useErc } from "./entity-review";
+import { HandoverSteps, OnboardingHandover } from "./handover";
 import type { EntityReviewCopy } from "./entity-review-copy";
 
 const NAME = "onboardings";
@@ -255,6 +256,7 @@ export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec
             }));
           }}
           onDone={ctx.back ?? ctx.close}
+          after={(v) => (v.result === "APPROVED" ? <section className="mt-4"><h4 className="mb-2 txt-label text-muted-foreground">{o.handoverTitle}</h4><HandoverSteps /></section> : null)}
         />
       ),
     },
@@ -284,6 +286,7 @@ export function onboardingExtraSections(api: PayCenterApi, d: Detail<OnboardingD
   const row = d.record.onboarding;
   const out: DetailSection[] = [];
   if (er && (row.channelRequest || row.storeNo || row.entityNo)) out.push(...twSections(api, row, er));
+  if (row.status === "APPROVED") out.push({ title: o.handoverTitle, content: <OnboardingHandover api={api} row={row} /> });
   const lastResult = d.record.versions[0]?.resultCode ?? null;
   const warn = [lastResult === "AMR10014" ? o.warnAmr10014 : null, lastResult === "KEY_RECEIPT_MISSING" ? o.warnReceipt : null].filter(Boolean) as string[];
   if (warn.length) out.push({ title: o.sectionWarnings, content: <>{warn.map((w) => <Notice key={w} tone="warning" className="mb-2">{w}</Notice>)}</> });
