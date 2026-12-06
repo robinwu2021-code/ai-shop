@@ -68,20 +68,15 @@ class SchemaParityTest {
         Path repository = H2FixtureProjection.repositoryRoot(root);
         // The generated primary fixture appends these independent histories in this exact order.
         // 与 gen-test-schema.py、SchemaDriftTest 同口径：密钥 → 发票（ADR-063）；支付库归 near-pay，不再重放
-        // 发票序列分两个目录（ivc_* 在 db/invoice，平台种子在 db/invoice-platform），按版本号合并成一条
-        for (List<String> extra : List.of(List.of("backend/secret/secret-store/src/main/resources/db/secret"),
-                List.of("backend/invoice/invoice-domain/src/main/resources/db/invoice",
-                        "backend/invoice/invoice-domain/src/main/resources/db/invoice-platform"))) {
-            List<Path> series = new java.util.ArrayList<>();
-            for (String dir : extra) {
-                Path directory = repository.resolve(dir);
-                if (!Files.isDirectory(directory)) continue;
-                try (var files = Files.list(directory)) {
-                    files.filter(p -> p.getFileName().toString().matches("V\\d+__.*\\.sql")).forEach(series::add);
+        for (String extra : List.of("backend/secret/secret-store/src/main/resources/db/secret",
+                "backend/invoice/invoice-domain/src/main/resources/db/invoice")) {
+            Path directory = repository.resolve(extra);
+            if (!Files.isDirectory(directory)) continue;
+            try (var files = Files.list(directory)) {
+                for (Path file : files.filter(p -> p.getFileName().toString().matches("V\\d+__.*\\.sql"))
+                        .sorted(java.util.Comparator.comparingInt(SchemaParityTest::versionOf)).toList()) {
+                    collect(Files.readString(file, StandardCharsets.UTF_8), migrated);
                 }
-            }
-            for (Path file : series.stream().sorted(java.util.Comparator.comparingInt(SchemaParityTest::versionOf)).toList()) {
-                collect(Files.readString(file, StandardCharsets.UTF_8), migrated);
             }
         }
         var projection = H2FixtureProjection.load(repository, migrations);

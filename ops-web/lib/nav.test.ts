@@ -719,7 +719,6 @@ describe("路由归属与面包屑", () => {
     const dirs = [
       join(ROOT, "../backend/shop-app/src/main/resources/db/migration"),
       join(ROOT, "../backend/invoice/invoice-domain/src/main/resources/db/invoice"),
-      join(ROOT, "../backend/invoice/invoice-domain/src/main/resources/db/invoice-platform"),
     ];
     // 去掉行注释再拼：href 写在注释里不算数（这条闸门自己就差点被注释喂假绿）
     const sql = dirs.flatMap((dir) => readdirSync(dir).filter((f) => f.endsWith(".sql"))

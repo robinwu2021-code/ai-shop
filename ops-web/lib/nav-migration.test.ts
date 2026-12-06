@@ -11,7 +11,7 @@ const v669 = read('V669__ops_platform_mall_navigation.sql');
 const v670 = read('V670__ops_platform_purchase_reporting.sql');
 const v680 = read('V680__api_resource_perm_and_menu.sql');
 /** 发票模块自带迁移链（db/invoice，ADR-063）：V10 加「电子发票」菜单点，V14 归入 main 合并后的「应付发票」分组。 */
-const invoiceMenu = readFileSync(new URL('../../backend/invoice/invoice-domain/src/main/resources/db/invoice-platform/V14__invoice_ops_menu_regroup.sql', import.meta.url), 'utf8');
+const invoiceMenu = readFileSync(new URL('../../backend/invoice/invoice-domain/src/main/resources/db/invoice/V14__invoice_ops_menu_regroup.sql', import.meta.url), 'utf8');
 /** V680 用 INSERT…SELECT 加了一个菜单点：[点码, 功能码, 名称, 分组, 排序]。 */
 const v680Menu = v680.match(/SELECT '(OPS_[^']+)', '([^']+)', '([^']+)', '([^']+)',.*'MENU', NULL, (\d+),/)!;
 const API_RESOURCE_HREF = '/system?tab=apiResource';
