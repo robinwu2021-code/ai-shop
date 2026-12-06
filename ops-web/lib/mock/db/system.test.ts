@@ -110,8 +110,9 @@ describe("门店行业维护", () => {
     expect((await systemMock.listStoreIndustries()).find((r) => r.subIndustryCode === "CVS_NEW")?.enabled).toBe(true);
   });
   it("rejects missing parents and unknown types", async () => {
-    await expect(systemMock.saveStoreIndustry({ ...command, industryCode: "MISSING" })).rejects.toThrow(/父行业/);
-    await expect(systemMock.saveStoreIndustry({ ...command, businessTypeCode: "MISSING" })).rejects.toThrow(/经营类型/);
+    // 上级就是经营类型：上级不存在报「经营类型不存在」；子行业的经营类型取上级，不看提交值
+    await expect(systemMock.saveStoreIndustry({ ...command, industryCode: "MISSING" })).rejects.toThrow(/经营类型不存在/);
+    expect((await systemMock.saveStoreIndustry({ ...command, subIndustryCode: "CVS_BT", businessTypeCode: "MISSING" })).businessTypeCode).toBe("RETAIL");
   });
   it("preserves the canonical parent business key", async () => {
     expect((await systemMock.saveStoreIndustry({ ...command, industryCode: "retail" })).industryCode).toBe("RETAIL");

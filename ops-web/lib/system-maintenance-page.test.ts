@@ -54,9 +54,15 @@ it("catalog readers see disabled industries without edit controls", async () => 
 });
 it("catalog editors keep the original key and version when reopening a disabled row", async () => {
   state.tab = "storeIndustry"; state.perms = ["commerce:catalog:read", "commerce:catalog:edit"];
+  // 顶层经营类型在套餐管理维护，这里只编辑子行业：拿一条停用的子行业来重开
+  state.list.mockResolvedValue([
+    { industryCode: "RETAIL", subIndustryCode: "", businessTypeCode: "RETAIL", nameZh: "零售", nameTw: "零售", nameEn: "Retail", sort: 1, enabled: true, version: 3 },
+    { industryCode: "RETAIL", subIndustryCode: "CVS", businessTypeCode: "RETAIL", nameZh: "便利店", nameTw: "便利商店", nameEn: "CVS", sort: 2, enabled: false, version: 7 },
+  ]);
   await mount(); await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "编辑")!.click());
-  expect((host.querySelector("#si-industry") as HTMLInputElement).value).toBe("RETAIL");
-  expect((host.querySelector("#si-industry") as HTMLInputElement).disabled).toBe(true);
+  expect((host.querySelector("#si-industry") as HTMLSelectElement).value).toBe("RETAIL");
+  expect((host.querySelector("#si-industry") as HTMLSelectElement).disabled).toBe(true);
+  expect((host.querySelector("#si-sub") as HTMLInputElement).value).toBe("CVS");
   expect((host.querySelector("#si-reason") as HTMLInputElement).value).toBe("");
   expect((host.querySelector("#si-enabled") as HTMLButtonElement).getAttribute("aria-checked")).toBe("false");
   await act(async () => {
@@ -65,5 +71,5 @@ it("catalog editors keep the original key and version when reopening a disabled 
     reason.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "保存")!.click());
-  expect(state.save).toHaveBeenCalledWith(expect.objectContaining({ industryCode: "RETAIL", subIndustryCode: "", expectedVersion: 7, reason: "恢复配置" }));
+  expect(state.save).toHaveBeenCalledWith(expect.objectContaining({ industryCode: "RETAIL", subIndustryCode: "CVS", expectedVersion: 7, reason: "恢复配置" }));
 });
