@@ -143,6 +143,28 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
         }
     }
 
+    /**
+     * The App polls a 0-value order while it is unsettled or fulfilling. Production runs no recovery
+     * worker yet (TW P0 O2), so each poll retries the internal settlement + fulfilment once, best
+     * effort; paid orders are left to their payment callback. Returns whether a retry ran.
+     */
+    private boolean healZero(
+            MallHttpContextPort.Buyer c, String orderNo, ai.neargo.commerce.api.mall.MallOrderDetailView.Summary summary) {
+        if (payments == null || summary.order().payable() == null || summary.order().payable().minor() != 0) return false;
+        String status;
+        try { status = MallOrderStatusMapper.map(summary.paymentStatus(), summary.fulfillmentStatus()); }
+        catch (MallException unknown) { return false; }
+        if (!MallOrderStatusMapper.FULFILLING.equals(status) && !MallOrderStatusMapper.PENDING_PAYMENT.equals(status))
+            return false;
+        try {
+            payments.refresh(new FulfillmentQuery(c.store().tenantNo(), orderNo));
+        } catch (RuntimeException deferred) {
+            org.slf4j.LoggerFactory.getLogger(CommerceBuyerMallHttpController.class)
+                    .warn("zero-value order {} still pending on poll: {}", orderNo, deferred.toString());
+        }
+        return true;
+    }
+
     /** K5 order view: one status over the payment/fulfillment axes, plus the store's plan state. */
     public record PlanOrderView(
             String orderNo,
@@ -156,6 +178,8 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
 
     private PlanOrderView planOrder(MallHttpContextPort.Buyer c, String orderNo) {
         var summary = queries.order(c.actor(), new OrderQuery(c.store(), orderNo)).summary();
+        if (healZero(c, orderNo, summary))
+            summary = queries.order(c.actor(), new OrderQuery(c.store(), orderNo)).summary();
         PlanState plan = null;
         if (foundation != null)
             try {

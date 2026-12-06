@@ -148,11 +148,17 @@ class ShopMallConfiguration {
     @Bean
     @ConditionalOnProperty(prefix = "commerce.mall.payment", name = "enabled", havingValue = "true")
     ai.neargo.commerce.api.port.PlatformPaymentPort mallPayments(
+            @Value("${commerce.mall.payment.mode:ZERO_ONLY}") String mode,
             @Value("${commerce.mall.payment.routes:}") String routes) {
+        if (!"ZERO_ONLY".equals(mode.trim()))
+            throw new IllegalStateException("commerce.mall.payment.mode=" + mode.trim()
+                    + "：目前只支持 ZERO_ONLY（只开 0 元方案）。付费线上 / 线下收款要等 near-pay 平台收款接口");
         for (String route : routes.split(","))
             if (route.trim().startsWith("OFFLINE:"))
                 throw new IllegalStateException("commerce.mall.payment.routes 含线下路由 " + route.trim()
                         + "：线下收款需要平台收款能力，near-pay 还没有平台收款 / 退款 / 资金交接接口。补上之前请去掉线下路由");
+        org.slf4j.LoggerFactory.getLogger(ShopMallConfiguration.class).info(
+                "商城收款模式 ZERO_ONLY：只受理 0 元单（INTERNAL:ZERO），付费线上单由就绪检查拦下，线下收款关闭");
         return new ZeroOnlyPlatformPaymentPort();
     }
 

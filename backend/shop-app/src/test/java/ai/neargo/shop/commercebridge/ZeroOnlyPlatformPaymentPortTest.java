@@ -25,11 +25,14 @@ class ZeroOnlyPlatformPaymentPortTest {
     @DisplayName("★★ 没有线下路由时装配端口；配了 OFFLINE 路由拒绝启动")
     void offlineRoutesStillRefuseToStart() {
         var config = new ShopMallConfiguration();
-        assertThat(config.mallPayments("")).isInstanceOf(ZeroOnlyPlatformPaymentPort.class);
-        assertThat(config.mallPayments("WECHAT:JSAPI")).isInstanceOf(ZeroOnlyPlatformPaymentPort.class);
-        assertThatThrownBy(() -> config.mallPayments("WECHAT:JSAPI, OFFLINE:BANK_TRANSFER"))
+        assertThat(config.mallPayments("ZERO_ONLY", "")).isInstanceOf(ZeroOnlyPlatformPaymentPort.class);
+        assertThat(config.mallPayments("ZERO_ONLY", "WECHAT:JSAPI")).isInstanceOf(ZeroOnlyPlatformPaymentPort.class);
+        assertThatThrownBy(() -> config.mallPayments("ZERO_ONLY", "WECHAT:JSAPI, OFFLINE:BANK_TRANSFER"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("OFFLINE:BANK_TRANSFER");
+        assertThatThrownBy(() -> config.mallPayments("FULL", "INTERNAL:ZERO"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ZERO_ONLY");
     }
 
     @Test

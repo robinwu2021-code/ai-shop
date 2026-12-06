@@ -14,6 +14,14 @@ public final class CommerceOpsMallHttpController extends MallHttpSupport {
 
     private OpsApprovalGatePort gate;
 
+    private ai.neargo.commerce.api.fulfillment.PaymentFacade payments;
+
+    /** Optional payment facade (host-provided); enables the one-order recover below. */
+    public CommerceOpsMallHttpController payments(ai.neargo.commerce.api.fulfillment.PaymentFacade value) {
+        this.payments = value;
+        return this;
+    }
+
     /** Optional approval gate (host-provided). */
     public CommerceOpsMallHttpController approvalGate(OpsApprovalGatePort value) {
         this.gate = value;
@@ -57,6 +65,21 @@ public final class CommerceOpsMallHttpController extends MallHttpSupport {
                 queries.order(
                         actor,
                         new OrderQuery(new StoreRef(actor.tenantNo(), code(store)), code(order))));
+    }
+
+    /**
+     * 「重试履约」: re-runs settlement / fulfilment / expiry for one order, the same step the
+     * recovery scheduler takes per order (TW P0 O2). Idempotent; a stuck 0-value order finishes here.
+     */
+    @PostMapping("/{orderNo}/recover")
+    public Object recover(
+            @PathVariable("orderNo") String order, @RequestParam("storeNo") String store) {
+        var actor = context.operator("commerce:mall:order:read");
+        var query = new OrderQuery(new StoreRef(actor.tenantNo(), code(store)), code(order));
+        queries.order(actor, query);
+        if (payments == null) throw new MallException("PAYMENT_UNAVAILABLE");
+        payments.refresh(new ai.neargo.commerce.api.fulfillment.FulfillmentQuery(actor.tenantNo(), query.orderNo()));
+        return ok(queries.order(actor, query));
     }
 
     public record ShipmentRequest(

@@ -110,10 +110,12 @@ public class CommerceMallHttpAutoConfiguration {
                 ObjectProvider<ai.neargo.commerce.api.mall.RefundFacade> refunds,
                 MallHttpContextPort context,
                 MallHttpEnvelopePort envelope,
-                ObjectProvider<ai.neargo.commerce.starter.http.OpsApprovalGatePort> gate) {
+                ObjectProvider<ai.neargo.commerce.starter.http.OpsApprovalGatePort> gate,
+                ObjectProvider<ai.neargo.commerce.api.fulfillment.PaymentFacade> payments) {
             return new CommerceOpsMallHttpController(
                     queries, refunds.getIfAvailable(), fulfillment.getIfAvailable(), context, envelope)
-                    .approvalGate(gate.getIfAvailable());
+                    .approvalGate(gate.getIfAvailable())
+                    .payments(payments.getIfAvailable());
         }
 
         @Bean

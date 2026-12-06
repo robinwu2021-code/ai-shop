@@ -101,6 +101,7 @@ function OrderBody({ c, storeNo, d, src }: { c: MallCopy; storeNo: string; d: Ma
       </FieldGrid>
       <Field label={c.axesLabel}><OrderAxes c={c} s={d.summary} /></Field>
       <Notice tone="muted">{c.axesNotice}</Notice>
+      <RecoverBar c={c} storeNo={storeNo} d={d} />
 
       <DrawerSection title={c.secQuote} desc={c.secQuoteDesc}>
         <DataTable columns={compColumns} rows={d.quote?.components ?? o?.components} error={src.error} onRetry={src.onRetry} rowKey={(x) => x.componentNo ?? ""} empty={c.componentsEmpty} />
@@ -111,6 +112,33 @@ function OrderBody({ c, storeNo, d, src }: { c: MallCopy; storeNo: string; d: Ma
       <OfflinePanel c={c} storeNo={storeNo} d={d} />
       <ShipmentsSection c={c} storeNo={storeNo} d={d} src={src} />
       <RefundsSection c={c} storeNo={storeNo} d={d} src={src} />
+    </div>
+  );
+}
+
+// ── 重试履约 ──────────────────────────────────────────────────────────
+
+/** 生产暂无恢复 worker：停在待付款 / 履约中的单由运营手动重跑一次（后端幂等）。 */
+function RecoverBar({ c, storeNo, d }: { c: MallCopy; storeNo: string; d: MallOrderDetailView }) {
+  const orderNo = d.summary!.order!.orderNo!;
+  const refresh = useRefreshOrder(storeNo, orderNo);
+  const qc = useQueryClient();
+  const pay = d.summary?.paymentStatus;
+  const ful = d.summary?.fulfillmentStatus;
+  const stuck = pay === "PAID" ? ["PENDING", "PROCESSING", "PARTIAL"].includes(ful ?? "") : pay !== "CLOSED";
+  const run = useMutation({
+    mutationFn: () => api.recoverMallOrder(storeNo, orderNo),
+    onSuccess: (detail) => {
+      qc.setQueryData(["mall-order", storeNo, orderNo], detail);
+      refresh();
+      notify.success(c.toastRecovered);
+    },
+  });
+  if (!stuck) return null;
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p className="txt-caption text-muted-foreground">{c.recoverDesc}</p>
+      <Button variant="outline" loading={run.isPending} onClick={() => run.mutate()}>{c.btnRecover}</Button>
     </div>
   );
 }

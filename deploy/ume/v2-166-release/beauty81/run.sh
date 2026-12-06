@@ -20,7 +20,7 @@ ARGS="--shop.member.guest.existing-schema=n_member --shop.booking.rsv-canonical.
  $(ds industry81 n_industry) $(ds member81 n_member) \
  --shop.modules.industry.datasource=industry81 \
  --shop.modules.member-marketing.datasource=member81 --shop.modules.risk.datasource=service61 --shop.risk.banned-word-table=risk_banned_word --shop.inventory.enabled=false --inventory.enabled=false --shop.inventory.stock-authority=PLATFORM \
- --shop.capabilities.onboarding-v2=true --shop.capabilities.plan-confirmation=true --commerce.mall.enabled=true --commerce.mall.http.enabled=true --commerce.mall.http.buyer.enabled=true --commerce.mall.http.operator.enabled=true --commerce.mall.payment.enabled=true --commerce.mall.offline.enabled=true --commerce.mall.refund.enabled=true --commerce.catalog.enabled=true --commerce.mall.payment.routes=INTERNAL:ZERO"
+ --shop.capabilities.onboarding-v2=true --shop.capabilities.plan-confirmation=true --commerce.mall.enabled=true --commerce.mall.http.enabled=true --commerce.mall.http.buyer.enabled=true --commerce.mall.http.operator.enabled=true --commerce.mall.payment.enabled=true --commerce.mall.offline.enabled=true --commerce.mall.refund.enabled=true --commerce.catalog.enabled=true --commerce.mall.payment.mode=ZERO_ONLY --commerce.mall.payment.routes=INTERNAL:ZERO"
 case "$A" in
   start|restart) docker rm -f $NAME >/dev/null 2>&1 || true
     docker run -d --name $NAME --network host --restart unless-stopped --memory 1400m --user 65534:65534 \

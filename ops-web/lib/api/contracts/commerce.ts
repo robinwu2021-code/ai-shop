@@ -78,6 +78,8 @@ export interface CommerceApi extends PlatformMallReportingApi, Pick<CashRefundAp
   /** 订单详情：paymentStatus / fulfillmentStatus / refundStatus 三维独立 */
   mallOrder(storeNo: string, orderNo: string): Promise<MallOrderDetailView>;
   /** 硬件发货（operationNo 幂等，组件/数量/承运/单号不可变） */
+  /** 重试履约：重跑一次结算 / 开通 / 到期处理（后端幂等）。 */
+  recoverMallOrder(storeNo: string, orderNo: string): Promise<MallOrderDetailView>;
   shipMallOrder(storeNo: string, orderNo: string, v: MallShipmentRequest): Promise<MallOrderDetailView>;
   /** 退款审核报价：基于买家原请求摘要生成独立的 reviewQuoteNo */
   reviewMallRefund(storeNo: string, orderNo: string, refundNo: string, v: { requestDigest: string; reviewQuoteNo: string | null }): Promise<MallRefundReviewQuoteView>;

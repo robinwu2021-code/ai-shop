@@ -67,6 +67,8 @@ export const commerceHttp: CommerceApi = {
   // ── 订单 ──
   mallOrders: (storeNo, q) => client.get<MallOrderSummary[]>("/ops/biz-mall/orders", { storeNo, ...q }),
   mallOrder: (storeNo, orderNo) => client.get<MallOrderDetailView>(`/ops/biz-mall/orders/${seg(orderNo)}`, { storeNo }),
+  recoverMallOrder: (storeNo, orderNo) =>
+    client.post<MallOrderDetailView>(`/ops/biz-mall/orders/${seg(orderNo)}/recover`, undefined, { storeNo }),
   shipMallOrder: (storeNo, orderNo, v) =>
     client.post<MallOrderDetailView>(`/ops/biz-mall/orders/${seg(orderNo)}/shipments`, v, { storeNo }),
   reviewMallRefund: (storeNo, orderNo, refundNo, v) =>

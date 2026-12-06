@@ -112,6 +112,7 @@ export const commerceMock: CommerceApi = {
     return wait(rows.map(summary));
   },
   mallOrder: async (storeNo, no) => wait(detail(m.findOrder(storeNo, no))),
+  recoverMallOrder: async (storeNo, no) => wait(detail(m.findOrder(storeNo, no)), 300),
   shipMallOrder: async (storeNo, no, v) => wait(detail(m.ship(storeNo, no, v)), 400),
   reviewMallRefund: async (storeNo, no, r, v) => wait(clone(m.reviewRefund(storeNo, no, r, v)), 350),
   approveMallRefund: async (storeNo, no, r, v) => wait(m.approveRefund(storeNo, no, r, v), 400),

@@ -122,6 +122,24 @@ class BuyerMallPlanOrderHttpTest {
     }
 
     @Test
+    void pollingAStuckZeroOrderRetriesItsFulfilment() throws Exception {
+        axes = new String[] {"PAID", "PENDING"};
+        data(mvc(), get("/biz/stores/S/mall/orders").param("orderNo", "MO1"));
+        assertEquals(1, calls.stream().filter("refresh"::equals).count(), calls.toString());
+
+        calls.clear();
+        axes = new String[] {"PAID", "COMPLETED"};
+        data(mvc(), get("/biz/stores/S/mall/orders").param("orderNo", "MO1"));
+        assertFalse(calls.contains("refresh"), "finished order: no retry");
+
+        calls.clear();
+        payable = 9900;
+        axes = new String[] {"PAID", "PENDING"};
+        data(mvc(), get("/biz/stores/S/mall/orders").param("orderNo", "MO1"));
+        assertFalse(calls.contains("refresh"), "paid order waits for its payment callback");
+    }
+
+    @Test
     void paidPlansAndLegacyCallersKeepTheirShape() throws Exception {
         payable = 9900;
         var legacy = data(mvc(), post("/biz/stores/S/mall/orders").contentType("application/json")

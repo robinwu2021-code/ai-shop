@@ -285,6 +285,9 @@ const zh = {
   shippedOf: "{no}：已发 {done} / {total}",
   btnShip: "确认发货",
   shipNeedsPaid: "订单未到账，不能发货。",
+  btnRecover: "重试履约",
+  recoverDesc: "订单停在待付款或履约中：重跑一次结算与开通（与恢复任务同一步，可重复点）。",
+  toastRecovered: "已重试，订单状态已刷新。",
   shipPending: "发货结果待确认，请按原单查看处理状态",
   toastShipped: "已登记发货",
 
@@ -763,6 +766,9 @@ const en: typeof zh = {
   shippedOf: "{no}: shipped {done} / {total}",
   btnShip: "Confirm shipment",
   shipNeedsPaid: "The order is not paid yet, so it cannot ship.",
+  btnRecover: "Retry fulfilment",
+  recoverDesc: "The order is stuck unpaid or fulfilling: re-run settlement and activation once (the same step the recovery job takes; safe to repeat).",
+  toastRecovered: "Retried; the order status is refreshed.",
   shipPending: "Shipment awaiting confirmation. Check the status on this order.",
   toastShipped: "Shipment recorded",
 
