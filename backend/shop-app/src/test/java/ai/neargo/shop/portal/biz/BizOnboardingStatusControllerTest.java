@@ -17,8 +17,6 @@ import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.merchant.service.MerchantEntityService;
 import ai.neargo.shop.payclient.PayEntityProfileApi;
 import ai.neargo.shop.payclient.PayStoreOnboardingApi;
-import ai.neargo.svc.client.CallOutcome;
-import ai.neargo.svc.client.ServiceCallException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -65,7 +63,7 @@ class BizOnboardingStatusControllerTest {
   @SuppressWarnings("unchecked")
   void readsTheSelectedStoresChannelsAndTheEntityDraft() {
     when(pay.storeChannelStatus("SCOPE", "E1", "S1"))
-        .thenReturn(Map.of("channels", List.of(Map.of("code", "LINEPAY", "state", "ACTIVE"))));
+        .thenReturn(Map.of("channels", List.of(Map.of("code", "LINEPAY", "state", "ACTIVE", "canReceiveMoney", true))));
     var data = controller.status("E1", "S1");
     verify(entities).detail("U1", "E1");
     assertThat(data).containsEntry("profileVersion", 3).containsEntry("storeCanReceiveMoney", true);
@@ -92,10 +90,13 @@ class BizOnboardingStatusControllerTest {
 
   @Test
   @SuppressWarnings("unchecked")
-  void refreshForwardsActorAndRequestAndMapsThrottling() {
+  void refreshForwardsActorAndRequestAndOnlyAllThrottledIsThrottled() {
     var body = ArgumentCaptor.forClass(Map.class);
     when(pay.refreshStoreChannelStatus(body.capture()))
-        .thenReturn(Map.of("channels", List.of(Map.of("code", "JKOPAY", "state", "CHANNEL_REVIEW"))));
+        .thenReturn(Map.of(
+            "status", Map.of("channels", List.of(Map.of("code", "JKOPAY", "state", "CHANNEL_REVIEW", "appState", "CHANNEL_REVIEW"))),
+            "refresh", List.of(Map.of("channel", "JKOPAY", "result", "REFRESHED"),
+                Map.of("channel", "LINEPAY", "result", "THROTTLED", "retryAfterSeconds", 30))));
     var data = controller.refresh(new BizOnboardingStatusController.Refresh("E1", "S1", "RQ1"));
     assertThat(body.getValue()).containsEntry("sourceScope", "SCOPE").containsEntry("actorRef", "U1")
         .containsEntry("entityNo", "E1").containsEntry("storeNo", "S1").containsEntry("requestNo", "RQ1");
@@ -103,18 +104,24 @@ class BizOnboardingStatusControllerTest {
         .satisfies(c -> assertThat(c).containsEntry("appState", "CHANNEL_REVIEW"));
 
     reset(pay);
-    when(pay.refreshStoreChannelStatus(any()))
-        .thenThrow(new ServiceCallException(CallOutcome.REMOTE_ERROR, "pay", 429, "throttled"));
+    when(pay.refreshStoreChannelStatus(any())).thenReturn(Map.of(
+        "status", Map.of("channels", List.of()),
+        "refresh", List.of(Map.of("channel", "JKOPAY", "result", "THROTTLED", "retryAfterSeconds", 42),
+            Map.of("channel", "LINEPAY", "result", "THROTTLED", "retryAfterSeconds", 17),
+            Map.of("channel", "NEWEBPAY", "result", "SKIPPED"))));
     assertThatThrownBy(() -> controller.refresh(new BizOnboardingStatusController.Refresh("E1", "S1", "RQ2")))
         .isInstanceOfSatisfying(BizDetailedException.class, e -> {
           assertThat(e.errorCode()).isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
-          assertThat(e.details()).isEqualTo(Map.of("reason", "REFRESH_THROTTLED", "retryAfterSeconds", 60));
+          assertThat(e.details()).isEqualTo(Map.of("reason", "REFRESH_THROTTLED", "retryAfterSeconds", 17));
         });
+  }
 
-    reset(pay);
-    when(pay.refreshStoreChannelStatus(any())).thenReturn(Map.of("throttled", true, "retryAfterSeconds", 42));
-    assertThatThrownBy(() -> controller.refresh(new BizOnboardingStatusController.Refresh("E1", "S1", "RQ3")))
-        .isInstanceOfSatisfying(BizDetailedException.class,
-            e -> assertThat(e.details()).isEqualTo(Map.of("reason", "REFRESH_THROTTLED", "retryAfterSeconds", 42)));
+  @Test
+  void onlySkippedOrNothingIsNotThrottled() {
+    assertThat(BizOnboardingStatusController.allThrottled(List.of(Map.of("result", "SKIPPED")))).isNull();
+    assertThat(BizOnboardingStatusController.allThrottled(List.of())).isNull();
+    assertThat(BizOnboardingStatusController.allThrottled(null)).isNull();
+    assertThat(BizOnboardingStatusController.allThrottled(List.of(Map.of("result", "THROTTLED"),
+        Map.of("result", "FAILED")))).isNull();
   }
 }

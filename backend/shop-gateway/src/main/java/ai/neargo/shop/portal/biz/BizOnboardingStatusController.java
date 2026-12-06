@@ -11,11 +11,11 @@ import ai.neargo.shop.payclient.EntityProfileRemoteCalls;
 import ai.neargo.shop.payclient.OnboardingStatusAssembler;
 import ai.neargo.shop.payclient.PayEntityProfileApi;
 import ai.neargo.shop.payclient.PayStoreOnboardingApi;
-import ai.neargo.svc.client.ServiceCallException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
@@ -31,8 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
  * App 进件状态（台湾 P0 S4a，契约 K4）：Y05 进度页与 Y02「進件進度」读这一份，不再自己拼草稿与渠道两个接口。
  *
  * <p>主体须是我能进的（同主体草稿读），门店须就是所选门店（{@code X-Store-No}）且属该主体 —— 「本店可收款」按店算。
- * 主动回查由 near-pay 限流（商户 + 渠道 1 次/分钟），超限给 {@code TOO_MANY_REQUESTS} 带
- * {@code reason=REFRESH_THROTTLED}、{@code retryAfterSeconds}。
+ * 主动回查由 near-pay 按商户 + 渠道 1 次/分钟限流；可查渠道全被限时给 {@code TOO_MANY_REQUESTS} 带
+ * {@code reason=REFRESH_THROTTLED}、最小的 {@code retryAfterSeconds}。
  */
 @Profile("api")
 @RestController
@@ -41,7 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("@perm.merchantAccount()")
 public class BizOnboardingStatusController {
   static final String NO = "[A-Za-z0-9_-]{1,64}";
-  /** near-pay 没说多久时按限流窗口给。 */
+  /** near-pay 渠道行没给秒数时按限流窗口给。 */
   static final int DEFAULT_RETRY_AFTER_SECONDS = 60;
 
   private final MerchantEntityService entities;
@@ -66,7 +66,8 @@ public class BizOnboardingStatusController {
   public record Refresh(
       @NotBlank @Pattern(regexp = NO) String entityNo,
       @NotBlank @Pattern(regexp = NO) String storeNo,
-      @NotBlank @Pattern(regexp = NO) String requestNo) {}
+      // near-pay 按渠道拼 <requestNo>-<渠道> 作回查幂等号，限 1..48
+      @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,48}") String requestNo) {}
 
   @GetMapping("/biz/entity/onboarding-status")
   public Map<String, Object> status(
@@ -79,7 +80,8 @@ public class BizOnboardingStatusController {
     return assemble(entityNo, storeNo, channels, active);
   }
 
-  @PostMapping("/biz/entity/onboarding-status/refresh")
+  /** 契约 K4 / Pocket 用 {@code …/refresh}；v5 修订写的是不带后缀的 POST，两个都收。 */
+  @PostMapping({"/biz/entity/onboarding-status/refresh", "/biz/entity/onboarding-status"})
   public Map<String, Object> refresh(@RequestBody @Valid Refresh req) {
     boolean active = storeActive(req.entityNo(), req.storeNo());
     var body = new LinkedHashMap<String, Object>();
@@ -88,22 +90,29 @@ public class BizOnboardingStatusController {
     body.put("entityNo", req.entityNo());
     body.put("storeNo", req.storeNo());
     body.put("requestNo", req.requestNo());
-    var channels =
-        EntityProfileRemoteCalls.call(
-            () -> {
-              try {
-                return pay.refreshStoreChannelStatus(body);
-              } catch (ServiceCallException failure) {
-                if (failure.statusCode() == 429) throw throttled(DEFAULT_RETRY_AFTER_SECONDS);
-                throw failure;
-              }
-            });
-    if (channels != null && Boolean.TRUE.equals(channels.get("throttled")))
-      throw throttled(
-          channels.get("retryAfterSeconds") instanceof Number n
-              ? n.intValue()
-              : DEFAULT_RETRY_AFTER_SECONDS);
-    return assemble(req.entityNo(), req.storeNo(), channels, active);
+    var result = EntityProfileRemoteCalls.call(() -> pay.refreshStoreChannelStatus(body));
+    Integer wait = allThrottled(result == null ? null : result.get("refresh"));
+    if (wait != null) throw throttled(wait);
+    Map<?, ?> status = result != null && result.get("status") instanceof Map<?, ?> m ? m : null;
+    return assemble(req.entityNo(), req.storeNo(), status, active);
+  }
+
+  /**
+   * near-pay 限流不报错，按渠道回 {@code THROTTLED}+{@code retryAfterSeconds}（接口清单 §6.2）。可查的渠道
+   * （{@code SKIPPED} 之外）全被限流才算这次回查被限，回最小等待秒数；否则 null。
+   */
+  static Integer allThrottled(Object refresh) {
+    if (!(refresh instanceof List<?> rows)) return null;
+    Integer min = null;
+    boolean any = false;
+    for (Object row : rows) {
+      if (!(row instanceof Map<?, ?> r) || "SKIPPED".equals(r.get("result"))) continue;
+      any = true;
+      if (!"THROTTLED".equals(r.get("result"))) return null;
+      int sec = r.get("retryAfterSeconds") instanceof Number n ? n.intValue() : DEFAULT_RETRY_AFTER_SECONDS;
+      min = min == null ? sec : Math.min(min, sec);
+    }
+    return any ? min : null;
   }
 
   private Map<String, Object> assemble(

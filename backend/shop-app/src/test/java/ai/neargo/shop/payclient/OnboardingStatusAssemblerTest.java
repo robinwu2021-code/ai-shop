@@ -24,27 +24,36 @@ class OnboardingStatusAssemblerTest {
   }
 
   @Test
-  void canReceiveMoneyNeedsActiveBindingAndActiveStore() {
+  void mapsNearPayStatusAndLayersThePlanOnTop() {
     var draft = Map.of("version", 7, "platformReview", "APPROVED", "submittedRevisionNo", "R3",
         "supplementFields", List.of("bankAccount"), "allowedActions", List.of("EDIT"), "fields", Map.of("taxNo", "secret"));
-    var channels = Map.of("channels", List.of(
-        Map.of("code", "LINEPAY", "state", "ACTIVE", "merchantNoMasked", "****1234", "internalNote", "x"),
-        Map.of("code", "JKOPAY", "state", "PENDING_BIND"),
-        Map.of("code", "NEWEBPAY", "state", "SUPERSEDED")));
-    var open = OnboardingStatusAssembler.assemble("E1", "S1", draft, channels, true);
+    var status = Map.of("entityNo", "E1", "storeNo", "S1", "storeStatus", "ACTIVE", "storeCanReceiveMoney", true,
+        "channels", List.of(
+            Map.ofEntries(Map.entry("code", "LINEPAY"), Map.entry("state", "ACTIVE"), Map.entry("appState", "ACTIVE"),
+                Map.entry("accountNoMasked", "****1234"), Map.entry("accountState", "ACTIVE"), Map.entry("bound", true),
+                Map.entry("canReceiveMoney", true), Map.entry("apiOnboarding", true), Map.entry("internalNote", "x")),
+            Map.of("code", "JKOPAY", "state", "PENDING_BIND", "appState", "PLATFORM_PROCESSING",
+                "bound", false, "canReceiveMoney", false, "retryAfter", 1700000000000L),
+            Map.of("code", "NEWEBPAY", "state", "SUPERSEDED")));
+    var open = OnboardingStatusAssembler.assemble("E1", "S1", draft, status, true);
     assertThat(open).containsEntry("entityNo", "E1").containsEntry("storeNo", "S1").containsEntry("profileVersion", 7)
         .containsEntry("storeCanReceiveMoney", true).containsEntry("planActive", true).doesNotContainKey("fields");
     @SuppressWarnings("unchecked") var entity = (Map<String, Object>) open.get("entity");
     assertThat(entity).containsEntry("review", "APPROVED").containsEntry("submittedRevisionNo", "R3")
-        .containsEntry("supplementFields", List.of("bankAccount")).containsEntry("supplementDocuments", List.of());
+        .containsEntry("supplementFields", List.of("bankAccount")).containsEntry("supplementDocuments", List.of())
+        .containsEntry("submittedAt", null);
     @SuppressWarnings("unchecked") var rows = (List<Map<String, Object>>) open.get("channels");
     assertThat(rows).extracting(r -> r.get("code")).containsExactly("LINEPAY", "JKOPAY");
     assertThat(rows.get(0)).containsEntry("appState", "ACTIVE").containsEntry("canReceiveMoney", true)
-        .containsEntry("merchantNoMasked", "****1234").containsEntry("timeline", List.of()).doesNotContainKey("internalNote");
-    assertThat(rows.get(1)).containsEntry("appState", "PLATFORM_PROCESSING").containsEntry("canReceiveMoney", false);
+        .containsEntry("merchantNoMasked", "****1234").containsEntry("accountState", "ACTIVE").containsEntry("bound", true)
+        .containsEntry("apiOnboarding", true).doesNotContainKey("internalNote").doesNotContainKey("accountNoMasked")
+        .containsEntry("timeline", null).containsEntry("nextAction", null).containsEntry("reasonCode", null)
+        .containsEntry("supplementFields", null);
+    assertThat(rows.get(1)).containsEntry("appState", "PLATFORM_PROCESSING").containsEntry("canReceiveMoney", false)
+        .containsEntry("retryAfter", 1700000000000L);
 
-    // 门店还没开通（方案单未生效）：账户激活且已绑也不算能收
-    var pending = OnboardingStatusAssembler.assemble("E1", "S1", draft, channels, false);
+    // 方案未生效（门店还没开）：near-pay 说能收也不算
+    var pending = OnboardingStatusAssembler.assemble("E1", "S1", draft, status, false);
     assertThat(pending).containsEntry("storeCanReceiveMoney", false).containsEntry("planActive", false);
   }
 

@@ -36,7 +36,6 @@ public final class OnboardingStatusAssembler {
   private static final List<String> ENTITY_KEYS =
       List.of(
           "submittedRevisionNo",
-          "submittedAt",
           "supplementFields",
           "supplementDocuments",
           "supplementChannelMaterials",
@@ -44,16 +43,21 @@ public final class OnboardingStatusAssembler {
           "reasonText",
           "allowedActions");
 
+  /** near-pay {@code store-channel-status} 渠道行原样透传的键（契约 v5 K4）。 */
   private static final List<String> CHANNEL_KEYS =
       List.of(
           "onboardingNo",
-          "merchantNoMasked",
+          "accountState",
+          "bound",
           "blockedBy",
-          "supplementFields",
-          "reasonCode",
           "reasonText",
-          "timeline",
-          "nextAction");
+          "lastError",
+          "retryAfter",
+          "apiOnboarding");
+
+  /** near-pay 暂不提供、App 须容忍为 null 的键（契约 v5 K4）。 */
+  private static final List<String> NOT_YET =
+      List.of("supplementFields", "reasonCode", "timeline", "nextAction");
 
   /**
    * 未知状态（含 near-pay 仍给的 {@code APPROVED}：核准不等于能收钱）一律平台处理中。
@@ -62,14 +66,18 @@ public final class OnboardingStatusAssembler {
     return APP_STATE.getOrDefault(state, "PLATFORM_PROCESSING");
   }
 
-  /** {@code canReceiveMoney} = 账户激活且本店绑定生效（near-pay {@code state=ACTIVE}）且门店 ACTIVE。 */
-  public static boolean canReceiveMoney(String state, boolean storeActive) {
-    return storeActive && "ACTIVE".equals(state);
+  /**
+   * {@code canReceiveMoney} = near-pay 判的能收（账户 ACTIVE ∧ 本店生效绑定 ∧ 门店来源 ACTIVE）∧ 方案生效（门店 ACTIVE）。
+   * near-pay 没给 {@code canReceiveMoney} 时退回按 {@code state=ACTIVE} 判。
+   */
+  static boolean canReceiveMoney(Map<?, ?> row, String state, boolean storeActive) {
+    if (!storeActive) return false;
+    return row.get("canReceiveMoney") instanceof Boolean b ? b : "ACTIVE".equals(state);
   }
 
   /**
    * @param draft near-pay 主体草稿视图，可为 null（还没建草稿）
-   * @param channelStatus near-pay 本店渠道状态，可为 null
+   * @param channelStatus near-pay 本店渠道状态 {@code Status}（S4c，接口清单 §6.1），可为 null
    * @param storeActive 门店 ACTIVE（新店由方案单开通，故同时就是 {@code planActive}）
    */
   public static Map<String, Object> assemble(
@@ -86,6 +94,7 @@ public final class OnboardingStatusAssembler {
     Object review = draft == null ? null : draft.get("platformReview");
     entity.put("review", review == null ? "NONE" : review);
     for (String key : ENTITY_KEYS) entity.put(key, value(key, draft == null ? null : draft.get(key)));
+    entity.put("submittedAt", null); // near-pay 视图暂无（契约 v5 K4）
     out.put("entity", entity);
     var channels = new ArrayList<Map<String, Object>>();
     boolean any = false;
@@ -97,11 +106,13 @@ public final class OnboardingStatusAssembler {
         var c = new LinkedHashMap<String, Object>();
         c.put("code", code);
         c.put("state", state);
-        c.put("appState", appState(state));
-        boolean receive = canReceiveMoney(state, storeActive);
+        c.put("appState", r.get("appState") instanceof String a ? a : appState(state));
+        c.put("merchantNoMasked", r.get("accountNoMasked"));
+        boolean receive = canReceiveMoney(r, state, storeActive);
         any |= receive;
         c.put("canReceiveMoney", receive);
-        for (String key : CHANNEL_KEYS) c.put(key, value(key, r.get(key)));
+        for (String key : CHANNEL_KEYS) c.put(key, r.get(key));
+        for (String key : NOT_YET) c.put(key, null);
         channels.add(c);
       }
     }
@@ -111,9 +122,9 @@ public final class OnboardingStatusAssembler {
     return out;
   }
 
-  /** 列表键缺省给空列表，App 不必判空。 */
+  /** 主体级列表键缺省给空列表，App 不必判空。 */
   private static final Set<String> LISTS =
-      Set.of("supplementFields", "supplementDocuments", "supplementPhotos", "allowedActions", "timeline");
+      Set.of("supplementFields", "supplementDocuments", "supplementPhotos", "allowedActions");
 
   private static Object value(String key, Object v) {
     return v == null && LISTS.contains(key) ? List.of() : v;
