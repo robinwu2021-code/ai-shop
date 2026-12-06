@@ -91,6 +91,9 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     private final InvoiceMapper invoices;
     @Autowired(required = false)
     private InvoiceChannelService channels;
+    /** 发票资格拦截（台湾发票 P1 S8）；没装配时不拦（单测手工装配） */
+    @Autowired(required = false)
+    private InvoiceEligibilityGuard eligibility;
 
     public InvoiceSetupServiceImpl(RegimeProfileMapper profiles, NumberRangeMapper ranges, InvoiceRegimes regimes,
             ObjectProvider<SecretVault> vault, InvoiceProviderAccounts accounts, InvoiceGateways gateways,
@@ -116,6 +119,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public RegimeProfileVO saveProfile(Scope scope, RegimeProfileReq req) {
+        if (eligibility != null) eligibility.require(scope);
         var regime = regimes.require(req.regimeCode() == null || req.regimeCode().isBlank()
                 ? policy.defaultRegime() : req.regimeCode());
         regime.validateSeller(req.sellerTaxId());

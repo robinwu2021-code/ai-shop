@@ -428,6 +428,78 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
         .isEqualTo(1);
   }
 
+  @Autowired ai.neargo.shop.spi.invoice.InvoiceEligibilityPort invoiceEligibility;
+
+  /** 台湾发票 P1 S8（IV1）：核准资料的 invoiceUsage 随修订号增加回写 mch_entity.invoice_usage，发票资格据此判断。 */
+  @Test
+  void approvedInvoiceUsageIsProjectedOnlyWhenTheRevisionAdvances() throws Exception {
+    String token = login();
+    String no = create(token, "invoice-usage", "NearGo").path("data").path("entity").path("entityNo").asString();
+    String tenant =
+        jdbc.queryForObject("SELECT tenant_no FROM mch_entity WHERE entity_no=?", String.class, no);
+    jdbc.update("UPDATE mch_entity SET market='TW' WHERE entity_no=?", no);
+    assertThat(invoiceEligibility.of(tenant, no))
+        .as("never approved")
+        .satisfies(e -> {
+          assertThat(e.canIssue()).isFalse();
+          assertThat(e.reason()).isEqualTo("NOT_APPROVED");
+        });
+
+    registration.observe(tenant, no, "TEST-U", "submit-iu1");
+    var exempt = new java.util.HashMap<>(registrationFacts(no, 1, "Exempt NearGo"));
+    exempt.put("invoiceUsage", "EXEMPT_SMALL");
+    when(pay.approvedRegistration(eq(no), anyString())).thenReturn(exempt);
+    when(pay.result(eq(no), eq("submit-iu1"), anyString(), anyString()))
+        .thenReturn(Map.of("submittedProfileVersion", 1, "submittedRevisionNo", "PM-R1"));
+    projector.project(new Target(tenant, no, "TEST-U", "submit-iu1"));
+    assertThat(jdbc.queryForObject("SELECT invoice_usage FROM mch_entity WHERE entity_no=?", String.class, no))
+        .isEqualTo("EXEMPT_SMALL");
+    var blocked = invoiceEligibility.of(tenant, no);
+    assertThat(blocked.canIssue()).isFalse();
+    assertThat(blocked.reason()).isEqualTo("EXEMPT_SMALL");
+    assertThat(blocked.permits(false)).as("enforcement off lets everyone through").isTrue();
+    assertThat(blocked.permits(true)).isFalse();
+
+    // 同一修订号再投影一次（即便取值变了）不回写：免用改使用必须走一次修订与审核
+    var sameRevision = new java.util.HashMap<>(exempt);
+    sameRevision.put("invoiceUsage", "UNIFORM_INVOICE");
+    when(pay.approvedRegistration(eq(no), anyString())).thenReturn(sameRevision);
+    projector.project(new Target(tenant, no, "TEST-U", "submit-iu1"));
+    assertThat(jdbc.queryForObject("SELECT invoice_usage FROM mch_entity WHERE entity_no=?", String.class, no))
+        .isEqualTo("EXEMPT_SMALL");
+
+    registration.observe(tenant, no, "TEST-U", "submit-iu2");
+    var uniform = new java.util.HashMap<>(registrationFacts(no, 2, "Uniform NearGo"));
+    uniform.put("invoiceUsage", "UNIFORM_INVOICE");
+    when(pay.approvedRegistration(eq(no), anyString())).thenReturn(uniform);
+    when(pay.result(eq(no), eq("submit-iu2"), anyString(), anyString()))
+        .thenReturn(Map.of("submittedProfileVersion", 2, "submittedRevisionNo", "PM-R2"));
+    projector.project(new Target(tenant, no, "TEST-U", "submit-iu2"));
+    var eligible = invoiceEligibility.of(tenant, no);
+    assertThat(eligible.invoiceUsage()).isEqualTo("UNIFORM_INVOICE");
+    assertThat(eligible.canIssue()).isTrue();
+    assertThat(eligible.reason()).isNull();
+    assertThat(eligible.sellerTaxId())
+        .isEqualTo(jdbc.queryForObject("SELECT pay_registration_no FROM mch_entity WHERE entity_no=?", String.class, no))
+        .isNotNull();
+    assertThat(eligible.sellerName()).isEqualTo("Uniform NearGo");
+
+    // 改资料送审期间（PENDING）上一次核准仍有效，照开
+    registration.observe(tenant, no, "TEST-U", "submit-iu3");
+    assertThat(invoiceEligibility.of(tenant, no).canIssue()).isTrue();
+
+    // 新修订没申报（旧 App、schema-version=2 未填）：整列覆盖为未申报
+    var undeclared = new java.util.HashMap<>(registrationFacts(no, 3, "Uniform NearGo"));
+    undeclared.put("invoiceUsage", null);
+    when(pay.approvedRegistration(eq(no), anyString())).thenReturn(undeclared);
+    when(pay.result(eq(no), eq("submit-iu3"), anyString(), anyString()))
+        .thenReturn(Map.of("submittedProfileVersion", 3, "submittedRevisionNo", "PM-R3"));
+    projector.project(new Target(tenant, no, "TEST-U", "submit-iu3"));
+    assertThat(jdbc.queryForObject("SELECT invoice_usage FROM mch_entity WHERE entity_no=?", String.class, no))
+        .isNull();
+    assertThat(invoiceEligibility.of(tenant, no).reason()).isEqualTo("NOT_DECLARED");
+  }
+
   Map<String, Object> registrationFacts(String entity, int version, String name) {
     return Map.of(
         "available",
@@ -932,6 +1004,10 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
     assertThat(jdbc.queryForObject(
             "SELECT pay_registration_no FROM mch_entity WHERE entity_no=?", String.class, no))
         .isNull();
+    // 台湾发票 P1 S8：个人固定 NONE_NATURAL_PERSON（核准资料没带也一样），不能开发票
+    assertThat(jdbc.queryForObject("SELECT invoice_usage FROM mch_entity WHERE entity_no=?", String.class, no))
+        .isEqualTo("NONE_NATURAL_PERSON");
+    assertThat(invoiceEligibility.of(tenant, no).reason()).isEqualTo("NATURAL_PERSON");
     assertThat(jdbc.queryForList("SELECT * FROM mch_qualification WHERE entity_no=?", no).toString())
         .as("the full ID number is never stored by the host")
         .doesNotContain("A123456789");

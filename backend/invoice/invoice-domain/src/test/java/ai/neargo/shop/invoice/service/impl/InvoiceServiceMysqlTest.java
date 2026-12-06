@@ -1849,6 +1849,50 @@ class InvoiceServiceMysqlTest {
         return new InvoiceSourcePort.Line(name, name, BigDecimal.ONE, null, amount, amount, taxType);
     }
 
+    /**
+     * 台湾发票 P1 S8（IV1）：拦截开关打开时，核定免用的主体开通（营业人设定、建账户、提交凭据、切换）与新开都被拒，
+     * 付款后的自动开票返回空；作废、查询不拦。开关关闭（本套件其余用例的默认）时一律放行。
+     */
+    @Test
+    void enforcedEligibilityRefusesExemptEntityOpeningAndIssuingButNotVoidOrQuery() {
+        sources.paid("SO-ELIG", 1_000);
+        sources.paid("SO-BEFORE", 1_000);
+        var before = issue("SO-BEFORE");
+        var port = mock(ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.class);
+        var exempt = new ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.Eligibility(
+                "EXEMPT_SMALL", "12345675", "示例營業人", false, "EXEMPT_SMALL");
+        when(port.of("T1", "E1")).thenReturn(exempt);
+        var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("port", port);
+        var enforcing = new InvoiceEligibilityGuard(
+                beans.getBeanProvider(ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.class), true);
+        var targets = List.<Object>of(org.springframework.test.util.AopTestUtils.getTargetObject(invoices),
+                org.springframework.test.util.AopTestUtils.getTargetObject(setup),
+                org.springframework.test.util.AopTestUtils.getTargetObject(invoiceChannels));
+        var original = org.springframework.test.util.ReflectionTestUtils.getField(targets.getFirst(), "eligibility");
+        targets.forEach(t -> org.springframework.test.util.ReflectionTestUtils.setField(t, "eligibility", enforcing));
+        try {
+            for (Runnable call : List.<Runnable>of(
+                    () -> setup.saveProfile(SCOPE, new RegimeProfileReq("TW_EGUI", "12345675", "示例營業人", "TEST",
+                            null, null, true, null, null, null, null, null)),
+                    () -> invoiceChannels.createAccount(SCOPE, new CreateAccountCommand("TW_EGUI", "PROV", "OFFICE")),
+                    () -> issue("SO-ELIG"))) {
+                var e = assertThrows(ai.neargo.shop.common.BizDetailedException.class, call::run);
+                assertEquals(ErrorCode.BAD_REQUEST, e.errorCode());
+                assertEquals(java.util.Map.of("reason", "INVOICE_NOT_ELIGIBLE", "detail", "EXEMPT_SMALL"), e.details());
+            }
+            assertTrue(invoices.issueIfAutomatic(SCOPE, "SUB_ORDER", "SO-ELIG").isEmpty());
+            assertEquals(before.invoiceNo(), invoices.get(SCOPE, before.invoiceNo()).invoiceNo(), "query is not gated");
+            assertEquals("VOIDED", invoices.voidInvoice(SCOPE, before.invoiceNo(), "x").status(), "void is not gated");
+
+            when(port.of("T1", "E1")).thenReturn(new ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.Eligibility(
+                    "UNIFORM_INVOICE", "12345675", "示例營業人", true, null));
+            assertTrue(issue("SO-ELIG").invoiceNo() != null, "uniform-invoice entity issues normally");
+        } finally {
+            targets.forEach(t -> org.springframework.test.util.ReflectionTestUtils.setField(t, "eligibility", original));
+        }
+    }
+
     private static void assertCode(ErrorCode code, Runnable call) {
         var e = assertThrows(BizException.class, call::run);
         assertEquals(code, e.errorCode());
@@ -2186,7 +2230,7 @@ class InvoiceServiceMysqlTest {
     @Import({InvoiceServiceImpl.class, InvoiceSetupServiceImpl.class, InvoiceProviderAccounts.class, InvoiceOpsServiceImpl.class, InvoiceBuyerServiceImpl.class, InvoiceTransmissionServiceImpl.class, InvoiceTransmissionJournal.class, InvoiceStoreSetupServiceImpl.class, InvoiceGateways.class, InvoiceGatewayPolicy.class,
             InvoiceRegimes.class, TwEguiRegime.class, InvoicePrintSourceFactsPortImpl.class,
             InvoiceChannelServiceImpl.class, InvoiceApplicationServiceImpl.class, InvoiceDeliveryServiceImpl.class,
-            ai.neargo.shop.invoice.legacy.InvoiceHistory.class,
+            ai.neargo.shop.invoice.legacy.InvoiceHistory.class, InvoiceEligibilityGuard.class,
             ai.neargo.shop.common.config.ModuleDataSourceRegistrar.class})
     static class Config {
         @Bean PrintQueryService deliveryPrintQuery() { return mock(PrintQueryService.class); }

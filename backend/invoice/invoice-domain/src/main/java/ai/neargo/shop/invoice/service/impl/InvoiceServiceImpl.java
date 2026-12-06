@@ -94,6 +94,9 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final InvoiceGateways gateways;
     @Autowired(required = false)
     private InvoiceChannelService channels;
+    /** 发票资格拦截（台湾发票 P1 S8）；没装配时不拦（单测手工装配） */
+    @Autowired(required = false)
+    private InvoiceEligibilityGuard eligibility;
 
     private record ApplicationRef(String number, int revision, String sourceFingerprint) {}
 
@@ -160,6 +163,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         BoundAccount originalBinding = revisedFrom != null && revisedFrom.getChannelAccountNo() != null
                 ? historical(revisedFrom) : null;
         var profile = originalBinding == null ? activeProfile(scope) : originalBinding.profile();
+        // 新开、重开、按申请开都经过这里；同来源已有有效票的重复请求上面已回原票，不拦
+        if (eligibility != null) eligibility.require(scope);
         var regime = regimes.require(profile.getRegimeCode());
         var port = sources.get(sourceType);
         if (port == null) throw BizException.of(ErrorCode.INVOICE_SOURCE_NOT_READY);
@@ -350,6 +355,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         var profile = profiles.selectOne(new QueryWrapper<IvcRegimeProfile>().eq("tenant_no", scope.tenantNo())
                 .eq("entity_no", scope.entityNo()).eq("status", "ACTIVE").last("LIMIT 1"));
         if (profile == null || !Boolean.TRUE.equals(profile.getAutoIssue())) return Optional.empty();
+        // 不具开立资格与「没开通」同样处理：付款后的自动开票返回空，不是错误
+        if (eligibility != null && !eligibility.permits(scope)) return Optional.empty();
         var p = preferences.selectOne(new QueryWrapper<IvcBuyerPreference>().eq("tenant_no", scope.tenantNo())
                 .eq("entity_no", scope.entityNo()).eq("source_type", sourceType).eq("source_no", sourceNo));
         if (p != null)

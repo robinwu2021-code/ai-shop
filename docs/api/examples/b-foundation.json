@@ -315,7 +315,9 @@
         },
         "capabilities": {
           "onboardingV2": false,
-          "planConfirmation": false
+          "planConfirmation": false,
+          "invoiceUsage": "UNIFORM_INVOICE",
+          "invoiceEligible": true
         }
       }
     }

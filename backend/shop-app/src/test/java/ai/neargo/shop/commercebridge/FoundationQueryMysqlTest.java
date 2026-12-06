@@ -183,12 +183,17 @@ class FoundationQueryMysqlTest {
             assertEquals("FREE-v", ctx.at("/subscription/free/planVersionNo").asText());
             assertEquals("ACTIVE", ctx.at("/entitlements/items/0/commercialStatus").asText());
             FoundationHttpExamples.data("context", ctx);
-            // 能力位（台湾 P0 S1a）：固定结构、全为布尔；本装配未配 shop.capabilities.* → 全关
+            // 能力位（台湾 P0 S1a + 发票 P1 S8）：固定结构；本装配未配 shop.capabilities.* → 全关；
+            // 没装发票资格端口、拦截开关默认关 → invoiceUsage 为空、invoiceEligible 为 true（与服务端拦截同一判断）
             var caps = ctx.get("capabilities");
-            assertEquals(Set.of("onboardingV2", "planConfirmation"), Set.copyOf(caps.propertyNames()));
+            assertEquals(Set.of("onboardingV2", "planConfirmation", "invoiceUsage", "invoiceEligible"),
+                    Set.copyOf(caps.propertyNames()));
             assertTrue(caps.get("onboardingV2").isBoolean());
             assertFalse(caps.get("onboardingV2").asBoolean());
             assertFalse(caps.get("planConfirmation").asBoolean());
+            assertTrue(caps.get("invoiceUsage").isNull());
+            assertTrue(caps.get("invoiceEligible").isBoolean());
+            assertTrue(caps.get("invoiceEligible").asBoolean());
             FoundationHttpExamples.data(
                     "subscription",
                     ok(mvc, get(scope + "/subscription").header("X-Store-No", store), bearer));

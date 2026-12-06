@@ -3,6 +3,7 @@ package ai.neargo.shop.portal.biz;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
+import ai.neargo.shop.spi.invoice.InvoiceEligibilityPort;
 import ai.neargo.shop.spi.user.StoreState;
 import ai.neargo.shop.spi.dict.DictionaryPort.IndustryRow;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -216,11 +217,29 @@ public class BizFoundationController {
         var directory = storeDirectory == null ? null : storeDirectory.getIfAvailable();
         var state = directory == null ? Optional.<StoreState>empty()
                 : directory.state(context.storeNo());
-        return HostStoreContext.of(context, profile, market, state, capabilities);
+        return HostStoreContext.of(context, profile, market, state, invoiceCapabilities(actor.tenantNo(), context.entityNo()));
+    }
+
+    /** 能力位加上本门店主体的发票资格（台湾发票 P1 S8）；判断与发票模块的拦截相同（{@code Eligibility#permits}）。 */
+    private HostStoreContext.Capabilities invoiceCapabilities(String tenantNo, String entityNo) {
+        var port = invoiceEligibility == null ? null : invoiceEligibility.getIfAvailable();
+        if (entityNo == null || port == null)
+            return capabilities.withInvoice(null, !invoiceEnforce);
+        var e = port.of(tenantNo, entityNo);
+        return capabilities.withInvoice(e.invoiceUsage(), e.permits(invoiceEnforce));
     }
 
     private ObjectProvider<StoreDirectoryPort> storeDirectory;
+    private ObjectProvider<InvoiceEligibilityPort> invoiceEligibility;
+    private boolean invoiceEnforce;
     private HostStoreContext.Capabilities capabilities = HostStoreContext.Capabilities.NONE;
+
+    @Autowired
+    void setInvoiceEligibility(ObjectProvider<InvoiceEligibilityPort> invoiceEligibility,
+                               @Value("${shop.invoice.eligibility.enforce:false}") boolean enforce) {
+        this.invoiceEligibility = invoiceEligibility;
+        this.invoiceEnforce = enforce;
+    }
 
     /** 能力位（台湾 P0 第十节）：本期按部署配置，默认全关 */
     @Autowired

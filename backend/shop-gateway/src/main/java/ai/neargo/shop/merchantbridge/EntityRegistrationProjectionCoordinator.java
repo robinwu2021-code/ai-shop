@@ -107,7 +107,9 @@ public class EntityRegistrationProjectionCoordinator {
             (String) facts.get("registrationNo"),
             (String) facts.get("evidenceRef"),
             (String) facts.get("identityMasked"),
-            (String) facts.get("identityHash")),
+            (String) facts.get("identityHash"),
+            // 台湾发票 P1 S8（near-pay I-S8a）：available=true 时一定带这个键，值可为 null（未申报）
+            facts.get("invoiceUsage") instanceof String usage ? usage : null),
         intended);
   }
 }

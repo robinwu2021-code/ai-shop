@@ -34,9 +34,22 @@ public record HostStoreContext(
     /**
      * @param onboardingV2     新进件链路（灰度与紧急关闭）
      * @param planConfirmation 建店后引导选方案；打开时新店建好即进入 PENDING_OPEN，下方案单开通
+     * @param invoiceUsage     主体的发票使用类型（台湾发票 P1 S8）：UNIFORM_INVOICE / EXEMPT_SMALL /
+     *                         NONE_NATURAL_PERSON；未申报或取不到为空
+     * @param invoiceEligible  能否开通与开立电子发票，与服务端拦截同一判断（拦截开关关闭时恒为 true）；
+     *                         App 据此决定是否显示发票入口
      */
-    public record Capabilities(boolean onboardingV2, boolean planConfirmation) {
-        public static final Capabilities NONE = new Capabilities(false, false);
+    public record Capabilities(boolean onboardingV2, boolean planConfirmation, String invoiceUsage,
+                               boolean invoiceEligible) {
+        public static final Capabilities NONE = new Capabilities(false, false, null, true);
+
+        public Capabilities(boolean onboardingV2, boolean planConfirmation) {
+            this(onboardingV2, planConfirmation, null, true);
+        }
+
+        Capabilities withInvoice(String usage, boolean eligible) {
+            return new Capabilities(onboardingV2, planConfirmation, usage, eligible);
+        }
     }
 
     static HostStoreContext of(StoreContext context, Optional<MerchantQueryPort.StoreProfile> profile,

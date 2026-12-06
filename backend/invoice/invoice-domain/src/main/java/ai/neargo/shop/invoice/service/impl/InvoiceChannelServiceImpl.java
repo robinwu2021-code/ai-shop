@@ -35,6 +35,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -78,6 +79,10 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
     private final ObjectProvider<SecretVault> vault;
     private final String environment;
 
+    /** 发票资格拦截（台湾发票 P1 S8）；没装配时不拦（单测手工装配） */
+    @Autowired(required = false)
+    private InvoiceEligibilityGuard eligibility;
+
     public InvoiceChannelServiceImpl(@Qualifier(ModuleDataSources.INVOICE_DATA_SOURCE) DataSource dataSource,
             @Qualifier(ModuleDataSources.INVOICE_TX_MANAGER) PlatformTransactionManager invoiceTransactions,
             RegimeProfileMapper profiles, InvoiceGatewayPolicy gatewayPolicy,
@@ -100,6 +105,7 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
     @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public AccountView createAccount(Scope scope, CreateAccountCommand command) {
         requireEnvironment();
+        requireEligible(scope);
         gatewayPolicy.requireSelectable(command.regimeCode(), command.channelCode());
         var profile = profile(scope.tenantNo(), scope.entityNo(), command.regimeCode(), true);
         String accountCode = accountCode(command.channelCode(), profile.getSellerTaxId(), command.accountCode());
@@ -136,6 +142,7 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         var staged = account(scope, accountNo, ACCOUNT_ROWS, false);
         var replay = replayedRoute(scope, staged.view(), accountNo, command.expectedRouteVersion());
         if (replay.isPresent()) return replay.get();
+        requireEligible(scope);
         gatewayPolicy.requireSelectable(staged.view().regimeCode(), staged.view().channelCode());
         var capability = gateways.capability(staged.view().channelCode(), AccountCapability.class)
                 .orElseThrow(() -> BizException.of(ErrorCode.INVOICE_PROVIDER_UNSUPPORTED, "verify_account"));
@@ -213,6 +220,7 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         var replay = route(profile).filter(r -> r.activeAccountNo().equals(command.accountNo())
                 && r.routeVersion() == command.expectedRouteVersion() + 1);
         if (replay.isPresent()) return replay.get();
+        requireEligible(scope);
         if (!ChannelAccountStatus.ACTIVE.name().equals(snapshot.view().status())) throw state();
         if (!profile.getSellerTaxId().equals(snapshot.view().sellerTaxId())) throw state();
         return setCurrent(scope, profile, command.accountNo(), command.rangeNo(), command.expectedRouteVersion());
@@ -246,6 +254,11 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
                 .set("active_account_no", accountNo).set("route_version", next)
                 .set("environment", environment).set("updated_by", scope.actorNo()).set("updated_at", now));
         return new RouteView(scope.entityNo(), profile.getRegimeCode(), environment, accountNo, next, now);
+    }
+
+    /** 开通类写操作的资格拦截；已完成操作的重放不拦（幂等） */
+    private void requireEligible(Scope scope) {
+        if (eligibility != null) eligibility.require(scope);
     }
 
     @Override

@@ -26,7 +26,7 @@ final class FoundationHttpExamples {
     private static final java.util.Set<String> OPTIONAL_HOST_CONTEXT = java.util.Set.of(
             "context.storeName", "context.address", "context.market", "context.currency",
             "context.currencyScale", "context.timeZone", "context.industryCode", "context.subIndustryCode",
-            "context.state");
+            "context.state", "context.capabilities.invoiceUsage");
 
     private static void shape(JsonNode expected, JsonNode actual, String path) {
         if (OPTIONAL_HOST_CONTEXT.contains(path) && actual != null && actual.isNull()) return;

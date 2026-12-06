@@ -24,11 +24,23 @@ public interface EntityRegistrationProjection {
       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
           String identityMasked,
       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-          String identityHash) {
+          String identityHash,
+      // 台湾发票 P1 S8：发票使用类型（UNIFORM_INVOICE / EXEMPT_SMALL / NONE_NATURAL_PERSON；null = 未申报）。
+      // 同样 NON_NULL：旧修订没有这个键，facts hash 不变。
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String invoiceUsage) {
     public Approved(
         String entityNo, String market, long revision, String revisionRef, String name,
         String legalForm, String registrationNo, String evidenceRef) {
       this(entityNo, market, revision, revisionRef, name, legalForm, registrationNo, evidenceRef, null, null);
+    }
+
+    public Approved(
+        String entityNo, String market, long revision, String revisionRef, String name,
+        String legalForm, String registrationNo, String evidenceRef, String identityMasked,
+        String identityHash) {
+      this(entityNo, market, revision, revisionRef, name, legalForm, registrationNo, evidenceRef,
+          identityMasked, identityHash, null);
     }
 
     public boolean naturalPerson() {

@@ -62,6 +62,7 @@ CREATE TABLE `mch_entity` (
   `pay_approved_revision` bigint DEFAULT NULL COMMENT '支付侧已核准的主体资料版本号（只读副本）',
   `pay_approved_ref` varchar(80) DEFAULT NULL COMMENT '支付侧已核准资料的引用号（只读副本）',
   `pay_registration_no` varchar(8) DEFAULT NULL COMMENT '支付侧登记号（只读副本）',
+  `invoice_usage` varchar(24) DEFAULT NULL COMMENT '发票使用类型（支付侧核准资料的只读副本）：UNIFORM_INVOICE 核定使用 / EXEMPT_SMALL 核定免用 / NONE_NATURAL_PERSON 未办税籍的个人；NULL=未申报（n_platform V6）',
   `pay_synced_at` datetime(3) DEFAULT NULL COMMENT '支付侧副本最近一次刷新时间',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',

@@ -223,14 +223,25 @@ public class EntityRegistrationProjectionImpl implements EntityRegistrationProje
           "SYSTEM:PAY_PROFILE");
     jdbc.update(
         "UPDATE mch_entity SET pay_onboarding_state=?,pay_approved_revision=?,pay_approved_ref=?,"
-            + "pay_registration_no=?,pay_synced_at=? WHERE tenant_no=? AND entity_no=?",
+            + "pay_registration_no=?,invoice_usage=?,pay_synced_at=? WHERE tenant_no=? AND entity_no=?",
         facts.revision() >= targetRevision ? APPROVED : PENDING,
         facts.revision(),
         facts.revisionRef(),
         identity,
+        invoiceUsage(person, facts.invoiceUsage()),
         now,
         tenant,
         facts.entityNo());
+  }
+
+  /**
+   * 台湾发票 P1 S8：核准资料里的发票使用类型，随核准修订号增加整列覆盖（null = 未申报）。个人固定
+   * NONE_NATURAL_PERSON；公司、行号只认 UNIFORM_INVOICE / EXEMPT_SMALL，别的值（含回送的 NONE_NATURAL_PERSON）当未申报
+   * —— 与 near-pay 的规则一致，不因一个取值让整次投影失败。
+   */
+  static String invoiceUsage(boolean person, String declared) {
+    if (person) return "NONE_NATURAL_PERSON";
+    return "UNIFORM_INVOICE".equals(declared) || "EXEMPT_SMALL".equals(declared) ? declared : null;
   }
 
   @Override
