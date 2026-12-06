@@ -19,8 +19,8 @@ import type { PayCenterApi } from "@/app/payment-center/_api/api";
 import { PayOpsError } from "@/app/payment-center/_api/client";
 import { notify } from "@/lib/notify";
 import {
-  ACCOUNT_STATUSES, CLAIM_STATES, FUNDS_PATHS, VERIFICATION_STATUSES,
-  type BindingImpact, type ChannelAccountClaim, type ChannelAccountDetail, type ChannelAccountRow, type Detail, type FundsPath, type StoreBinding,
+  ACCOUNT_ACTIVATION_STATES, ACCOUNT_STATUSES, CLAIM_STATES, FUNDS_PATHS, VERIFICATION_STATUSES,
+  type AccountSecretState, type BindingImpact, type ChannelAccountClaim, type ChannelAccountDetail, type ChannelAccountRow, type Detail, type FundsPath, type StoreBinding,
 } from "@/app/payment-center/_api/types";
 import { useCopy, fill } from "@/lib/use-copy";
 import { useCan } from "@/lib/use-can";
@@ -31,8 +31,25 @@ import { MiniTable, errorText, usePc } from "./shared";
 import { CHANNEL_ACCOUNTS_COPY, type ChannelAccountsCopy } from "./channel-accounts-copy";
 import { CHANNEL_ACCOUNT_EXTRAS_COPY } from "./channel-account-extras-copy";
 import { CloseUnavailableNote, TransfersPanel } from "./channel-account-extras";
+import { ACCOUNT_ACTIVATION_COPY } from "./account-activation-copy";
+import { activationStep, missingSecrets, needsManualBind } from "@/app/payment-center/_api/account-activation";
 
 export const useCac = () => useCopy(CHANNEL_ACCOUNTS_COPY);
+export const useAac = () => useCopy(ACCOUNT_ACTIVATION_COPY);
+
+/** 启用进度徽标（near-pay activationState；「待导入密钥」PENDING_CREDENTIAL 为台湾 P0 S3） */
+export function useActivationMap(): StatusMap<string> {
+  const x = useAac();
+  return React.useMemo(() => Object.fromEntries(ACCOUNT_ACTIVATION_STATES.map((v) => [v, {
+    label: (x as Record<string, string>)[`act_${v}`] ?? v,
+    tone: (({ ACTIVE: "success", PENDING_CREDENTIAL: "warning", PENDING_ACTIVATION: "info", REFUND_ONLY: "warning", SUSPENDED: "danger" }) as Record<string, BadgeTone>)[v] ?? "muted",
+  }])), [x]);
+}
+
+/** 启用进度单元格：老后端没有 activationState 时显示「—」 */
+export function ActivationCell({ row, map }: { row: Pick<ChannelAccountRow, "activationState">; map: StatusMap<string> }) {
+  return row.activationState ? <StatusBadge value={row.activationState} map={map} /> : <span className="text-muted-foreground">—</span>;
+}
 type Run = <R>(fn: () => Promise<R>, ok?: string) => Promise<R>;
 const KEY = "pay-center";
 const tr = (m: ChannelAccountsCopy, k: string, fb: string) => (m as Record<string, string>)[k] ?? fb;
@@ -76,6 +93,8 @@ function AccountList({ api, merchantNo, run, open, prefill, onPrefill }: {
   api: PayCenterApi; merchantNo: string; run: Run; open: (no: string) => void; prefill: Partial<RegisterForm> | null; onPrefill: (p: Partial<RegisterForm>) => void;
 }) {
   const m = useCac();
+  const x = useAac();
+  const actMap = useActivationMap();
   const maps = useMaps(m);
   const allow = useCan();
   const canManage = allow("pay:channel-account:manage");
@@ -110,6 +129,7 @@ function AccountList({ api, merchantNo, run, open, prefill, onPrefill }: {
             { header: m.colMid, cell: (r) => r.channelMerchantId },
             { header: m.colVerify, cell: (r) => <StatusBadge value={r.verificationStatus} map={maps.verify} /> },
             { header: m.colStatus, cell: (r) => <StatusBadge value={r.status} map={maps.account} /> },
+            { header: x.colActivation, cell: (r) => <ActivationCell row={r} map={actMap} /> },
             { header: m.colBound, numeric: true, cell: (r) => r.boundStoreCount },
             { header: "", cell: (r) => <Button size="sm" variant="ghost" onClick={() => open(r.payMerchantNo)}>{m.open}</Button> },
           ]} />
@@ -147,6 +167,8 @@ function AccountList({ api, merchantNo, run, open, prefill, onPrefill }: {
 export function AccountDetailView({ api, no, run, back }: { api: PayCenterApi; no: string; run: Run; back?: () => void }) {
   const m = useCac();
   const mx = useCopy(CHANNEL_ACCOUNT_EXTRAS_COPY);
+  const x = useAac();
+  const actMap = useActivationMap();
   const c = usePc();
   const maps = useMaps(m);
   const allow = useCan();
@@ -173,9 +195,11 @@ export function AccountDetailView({ api, no, run, back }: { api: PayCenterApi; n
           <span className="txt-label">{a.payMerchantNo}</span>
           <StatusBadge value={a.verificationStatus} map={maps.verify} />
           <StatusBadge value={a.status} map={maps.account} />
+          <ActivationCell row={a} map={actMap} />
         </div>
         {back && <Button size="sm" variant="ghost" onClick={back}>{m.back}</Button>}
       </div>
+      <ActivationNext detail={d.record} />
       {canManage && (
         <div className="flex flex-wrap gap-2">
           {has("submitVerify") && <Button size="sm" variant="outline" onClick={() => approval("CHANNEL_ACCOUNT_VERIFY", "VERIFY", fill(m.submitVerifyTitle, { no }))}>{m.submitVerify}</Button>}
@@ -214,10 +238,11 @@ export function AccountDetailView({ api, no, run, back }: { api: PayCenterApi; n
             { label: m.keyId, value: a.credentialKeyId ? String(a.credentialKeyId) : m.keyIdUnbound },
             { label: m.credentialVersion, value: d.record.credentialVersion ? `v${d.record.credentialVersion}` : "—" },
           ] }]} />
+          {d.record.secrets && <SecretsTable rows={d.record.secrets} />}
           <Note>{m.credentialNote}</Note>
         </div>
       )}
-      {tab === "stores" && (bindings.isPending ? <Skeleton className="h-16 w-full" /> : bindings.error ? <ErrorState error={bindings.error} onRetry={() => void bindings.refetch()} /> : <BindingTable rows={bindings.data.records} />)}
+      {tab === "stores" && (bindings.isPending ? <Skeleton className="h-16 w-full" /> : bindings.error ? <ErrorState error={bindings.error} onRetry={() => void bindings.refetch()} /> : <div className="space-y-2"><Note>{x.storesNote}</Note><BindingTable rows={bindings.data.records} /></div>)}
       {tab === "settle" && <DetailBody sections={[{ title: m.tabSettle, desc: m.settleNote, fields: [
         { label: m.settleCycle, value: d.record.settleCycle ?? "—" },
         { label: m.poolAccountRef, value: d.record.poolAccountRef ?? "—" },
@@ -422,6 +447,7 @@ function ClaimDetail({ api, merchantNo, claimNo, run, changed, onPrefill }: {
 
 function BindingTable({ rows }: { rows: StoreBinding[] }) {
   const m = useCac();
+  const x = useAac();
   const maps = useMaps(m);
   return <MiniTable<StoreBinding> rows={rows} rowKey={(r) => r.bindingNo} empty={m.noBindings} columns={[
     { header: m.colStatus, cell: (r) => <StatusBadge value={r.status} map={maps.binding} /> },
@@ -430,7 +456,36 @@ function BindingTable({ rows }: { rows: StoreBinding[] }) {
     { header: m.colChannel, cell: (r) => `${r.payChannel} · ${r.payMerchantNo}` },
     { header: m.effective, cell: (r) => `${fmtTime(r.effectiveFrom)} ~ ${r.effectiveTo ? fmtTime(r.effectiveTo) : m.untilNow}` },
     { header: m.bindingReason, cell: (r) => `${r.endedReason ?? r.reason}${r.approvalNo ? ` · ${r.approvalNo}` : ""}` },
+    { header: x.boundBy, cell: (r) => (r.boundBy === "system" ? x.autoBound : r.boundBy) },
   ]} />;
+}
+
+/** 详情顶部的「下一步」：按启用进度提示；待导入密钥列出缺哪几个；已激活没绑门店提示手工绑定（O4） */
+function ActivationNext({ detail }: { detail: ChannelAccountDetail }) {
+  const x = useAac();
+  const a = detail.account;
+  const step = activationStep(a.activationState);
+  if (!step) return null;
+  if (step === "bind") return needsManualBind(a) ? <Notice tone="warning">{x.manualBind}</Notice> : <Note>{x.next_bind}</Note>;
+  const missing = missingSecrets(detail);
+  const text = step === "credential" ? (missing.length ? fill(x.next_credential, { names: missing.join("、") }) : x.next_credentialNoNames) : x[`next_${step}`];
+  return <Notice tone={step === "credential" ? "warning" : "info"}>{text}</Notice>;
+}
+
+/** 应配置的密钥：名称、有/无、掩码（不含明文）；空列表 = 不需要本账户密钥 */
+function SecretsTable({ rows }: { rows: AccountSecretState[] }) {
+  const x = useAac();
+  if (!rows.length) return <Note>{x.secretsNotRequired}</Note>;
+  return (
+    <section className="space-y-2">
+      <h4 className="txt-label text-muted-foreground">{x.secretsTitle}</h4>
+      <MiniTable<AccountSecretState> rows={rows} rowKey={(r) => r.name} empty={x.secretsNotRequired} columns={[
+        { header: x.secretName, cell: (r) => <span className="font-mono txt-caption">{r.name}</span> },
+        { header: x.secretState, cell: (r) => <StatusBadge value={r.present ? "Y" : "N"} map={{ Y: { label: x.secretPresent, tone: "success" }, N: { label: x.secretMissing, tone: "warning" } }} /> },
+        { header: x.secretMasked, cell: (r) => <span className="font-mono txt-caption">{r.masked ?? "—"}</span> },
+      ]} />
+    </section>
+  );
 }
 
 export function StoreBindingsPanel({ api, storeNo, merchantNo, run }: { api: PayCenterApi; storeNo: string; merchantNo: string | null; run: Run }) {

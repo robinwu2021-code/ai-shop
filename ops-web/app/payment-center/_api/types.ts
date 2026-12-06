@@ -385,12 +385,20 @@ export interface ChannelAccountRow {
   channelMerchantId: string; subMerchantId: string | null; accountMode: AccountMode; fundsPath: FundsPath; parentPayMerchantNo: string | null;
   source: "ONBOARDING" | "MANUAL" | "LEGACY"; onboardingNo: string | null; evidenceRef: string | null; verificationStatus: VerificationStatus; status: AccountStatus;
   credentialKeyId: number | null; boundStoreCount: number; updatedAt: number; version: number;
+  /** 启用进度（near-pay S3 ChannelAccountService.activationState）；老后端不给时为空 */
+  activationState?: string | null;
 }
+/** 启用进度：未核验 → 无开通产品 → 待导入密钥 → 待激活 → 可收款；停用 / 仅退款 / 关闭原样（台湾 P0 S3 / O4） */
+export const ACCOUNT_ACTIVATION_STATES = ["PENDING_VERIFICATION", "PENDING_PRODUCTS", "PENDING_CREDENTIAL", "PENDING_ACTIVATION", "ACTIVE", "REFUND_ONLY", "SUSPENDED", "CLOSED"] as const;
+/** 应配置的渠道密钥：名称、是否已导入、掩码（不含明文；near-pay SecretDto） */
+export interface AccountSecretState { name: string; present: boolean; masked: string | null }
 export interface AccountProduct { productCode: string; productName: string; status: "OPEN" | "CLOSED"; source: "CHANNEL_RECEIPT" | "OPS_CONFIRMED"; evidenceRef: string | null; openedBy: string | null; openedAt: number | null }
 export interface AccountStatusLog { fromStatus: string; toStatus: string; reason: string; approvalNo: string | null; operatorNo: string; changedAt: number }
 export interface ChannelAccountDetail {
   account: ChannelAccountRow; verifiedBy: string | null; verifiedAt: number | null; verifyApprovalNo: string | null; verifyReason: string | null; registeredBy: string | null;
   products: AccountProduct[]; credentialVersion: number | null; settleCycle: string | null; poolAccountRef: string | null; maxSplitRate: number | null; statusLogs: AccountStatusLog[];
+  /** 应配置密钥的有/无（名单同启用前置）；不需要本账户密钥的账户为空列表 */
+  secrets?: AccountSecretState[];
 }
 export interface ChannelAccountRegister {
   ownerType: "MERCHANT"; merchantNo: string; payChannel: string; channelMerchantId: string; subMerchantId?: string | null;

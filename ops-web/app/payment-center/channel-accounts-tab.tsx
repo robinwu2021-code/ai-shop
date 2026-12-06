@@ -12,7 +12,7 @@ import type { ChannelAccountRow } from "@/app/payment-center/_api/types";
 import { fmtTime } from "@/lib/utils";
 import { useCopy } from "@/lib/use-copy";
 import { useRun, useTabList } from "./shared";
-import { AccountDetailView, useCac, useMaps } from "./channel-accounts";
+import { AccountDetailView, ActivationCell, useAac, useActivationMap, useCac, useMaps } from "./channel-accounts";
 import { MENU_V2_COPY } from "./menu-v2-copy";
 
 const NAME = "channel-accounts";
@@ -21,6 +21,8 @@ export function ChannelAccountsTab({ header }: { header: React.ReactNode }) {
   const m = useCopy(MENU_V2_COPY);
   const cac = useCac();
   const maps = useMaps(cac);
+  const x = useAac();
+  const actMap = useActivationMap();
   const run = useRun(NAME);
   const list = useTabList<ChannelAccountRow, { status: string; verificationStatus: string }>(NAME, { status: "", verificationStatus: "" },
     (api, q) => api.channelAccounts.list({ ...q, keyword: undefined, payMerchantNo: q.keyword }));
@@ -40,6 +42,7 @@ export function ChannelAccountsTab({ header }: { header: React.ReactNode }) {
     { header: m.caChannelMerchantId, cell: (r) => r.channelMerchantId },
     { header: m.caVerification, cell: (r) => <StatusBadge value={r.verificationStatus} map={maps.verify} /> },
     { header: m.caStatus, cell: (r) => <StatusBadge value={r.status} map={maps.account} /> },
+    { header: x.colActivation, cell: (r) => <ActivationCell row={r} map={actMap} /> },
     { header: m.caBound, numeric: true, cell: (r) => r.boundStoreCount },
     { header: m.caUpdated, cell: (r) => fmtTime(r.updatedAt) },
   ];

@@ -1,0 +1,24 @@
+// 渠道账户启用进度（台湾 P0 O4）与核准后交接（O5）的纯规则。
+// 状态由 near-pay 派生（ChannelAccountService.activationState），前端不重算，只决定「下一步该谁做什么」。
+import type { ChannelAccountDetail, ChannelAccountRow } from "./types";
+
+/** 下一步：核验 → 开产品 → 导入密钥 → 激活；可收款后看绑定 */
+export type ActivationStep = "verify" | "products" | "credential" | "activate" | "bind" | null;
+
+export function activationStep(state: string | null | undefined): ActivationStep {
+  switch (state) {
+    case "PENDING_VERIFICATION": return "verify";
+    case "PENDING_PRODUCTS": return "products";
+    case "PENDING_CREDENTIAL": return "credential";
+    case "PENDING_ACTIVATION": return "activate";
+    case "ACTIVE": return "bind";
+    default: return null;
+  }
+}
+
+/** 还没导入的密钥名（detail.secrets 为空 = 不需要本账户密钥，或老后端） */
+export const missingSecrets = (d: Pick<ChannelAccountDetail, "secrets">): string[] => (d.secrets ?? []).filter((s) => !s.present).map((s) => s.name);
+
+/** 已激活却一个门店都没绑上：自动绑定失败或上线前已开通，要手工绑定 */
+export const needsManualBind = (a: Pick<ChannelAccountRow, "activationState" | "status" | "boundStoreCount">): boolean =>
+  (a.activationState ?? a.status) === "ACTIVE" && a.boundStoreCount === 0;

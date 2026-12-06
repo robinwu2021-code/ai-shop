@@ -254,6 +254,7 @@ export function createMockPayCenterApi(): PayCenterApi {
     ["NWP7000", 0, "NEWEBPAY", "MS350001091", "ACTIVE", "VERIFIED", 1, ["NEWEBPAY_CARD"]],
     ["LNP7100", 0, "LINEPAY", "2000781234", "UNVERIFIED", "PENDING", 0, []],
     ["NWP7002", 2, "NEWEBPAY", "MS350001093", "REFUND_ONLY", "VERIFIED", 1, ["NEWEBPAY_CARD"]],
+    ["JKP7003", 0, "JKOPAY", "JK00456789", "UNVERIFIED", "VERIFIED", 0, ["JKOPAY_ONLINE"]],
   ].map(([no, m, ch, mid, st, vs, bound, prods]) => {
     const [merchantNo, merchantName] = MERCHANTS[m as number];
     const account: ChannelAccountRow = { payMerchantNo: no as string, ownerType: "MERCHANT", merchantNo, merchantName, payChannel: ch as string, market: "TW", currency: "TWD",
@@ -265,6 +266,19 @@ export function createMockPayCenterApi(): PayCenterApi {
       credentialVersion: st === "UNVERIFIED" ? null : 1, settleCycle: "T1", poolAccountRef: null, maxSplitRate: null,
       statusLogs: st === "UNVERIFIED" ? [] : [{ fromStatus: "UNVERIFIED", toStatus: "ACTIVE", reason: "进件通过", approvalNo: null, operatorNo: "admin", changedAt: T0 - 47 * H }] };
   }), (r) => r.payMerchantNo);
+  // 启用进度与应配置密钥（near-pay S3 ChannelAccountService.activationState / secrets 口径；mock 以 credentialKeyId 代表密钥已导入）
+  const SECRET_NAMES: Record<string, string[]> = { NEWEBPAY: ["HASH_KEY", "HASH_IV"], LINEPAY: ["CHANNEL_SECRET"], JKOPAY: ["API_KEY", "SECRET_KEY", "MERCHANT_KEY"] };
+  const withActivation = <D extends ChannelAccountDetail>(d: D): D => {
+    const a = d.account;
+    const names = a.accountMode === "MERCHANT_OWN" ? SECRET_NAMES[a.payChannel] ?? [] : [];
+    const ready = !!a.credentialKeyId;
+    const state = ["CLOSED", "SUSPENDED", "REFUND_ONLY"].includes(a.status) ? a.status
+      : a.verificationStatus !== "VERIFIED" ? "PENDING_VERIFICATION"
+      : !d.products.some((p) => p.status === "OPEN") ? "PENDING_PRODUCTS"
+      : a.status === "ACTIVE" ? "ACTIVE"
+      : names.length && !ready ? "PENDING_CREDENTIAL" : "PENDING_ACTIVATION";
+    return { ...d, account: { ...a, activationState: state }, secrets: names.map((n) => ({ name: n, present: ready, masked: ready ? "****" + n.slice(-2) : null })) };
+  };
   const syncAccount = (no: string, patch: Partial<ChannelAccountRow>) => { const d = accounts.get(no); Object.assign(d.account, patch, { version: d.version }); };
   const bindings = new VersionedTable<StoreBinding>([
     { bindingNo: "SB5001", storeNo: "ST2001", merchantNo: "PM1001", payChannel: "NEWEBPAY", payMerchantNo: "NWP7000", status: "ACTIVE", reason: "进件通过自动绑定", approvalNo: null, boundBy: "system", effectiveFrom: T0 - 47 * H, effectiveTo: null, endedReason: null, pendingTargetPayMerchantNo: null, pendingReason: null, version: 1 },
@@ -757,9 +771,9 @@ export function createMockPayCenterApi(): PayCenterApi {
       paymentMethods: () => run(() => [{ code: "CARD", name: "信用卡", category: "CARD" }, { code: "TWQR", name: "台湾 Pay QR", category: "QR" }, { code: "LINEPAY", name: "LINE Pay", category: "WALLET" }, { code: "JKOPAY", name: "街口支付", category: "WALLET" }]),
     },
     channelAccounts: {
-      list: (q) => pageOf(accounts.all().map((d) => d.account).filter((a) => (!q.merchantNo || a.merchantNo === q.merchantNo) && (!q.status || a.status === q.status) && (!q.payChannel || a.payChannel === q.payChannel)), { ...q, merchantNo: undefined, status: undefined, payChannel: undefined, ownerType: undefined }, ["payMerchantNo", "channelMerchantId"]),
-      detail: (no) => run(() => { const d = accounts.get(no); const a = d.account; return wrap(d, d.version, [
-        ...(a.verificationStatus !== "VERIFIED" ? ["submitVerify", "verify"] : []), ...(a.verificationStatus === "VERIFIED" && a.status === "UNVERIFIED" ? ["activate"] : []),
+      list: (q) => pageOf(accounts.all().map((d) => withActivation(d).account).filter((a) => (!q.merchantNo || a.merchantNo === q.merchantNo) && (!q.status || a.status === q.status) && (!q.payChannel || a.payChannel === q.payChannel)), { ...q, merchantNo: undefined, status: undefined, payChannel: undefined, ownerType: undefined }, ["payMerchantNo", "channelMerchantId"]),
+      detail: (no) => run(() => { const d = withActivation(accounts.get(no)); const a = d.account; return wrap(d, d.version, [
+        ...(a.verificationStatus !== "VERIFIED" ? ["submitVerify", "verify"] : []), ...(a.activationState === "PENDING_ACTIVATION" ? ["activate"] : []),
         ...(a.status === "ACTIVE" ? ["refundOnly", "suspend"] : []), ...(a.status === "SUSPENDED" ? ["resume"] : []), ...(a.status !== "CLOSED" ? ["products", "credential"] : []),
       ]); }),
       register: (b) => run(async () => { reasonOf(b.reason); need(!accounts.all().some((d) => d.account.payChannel === b.payChannel && d.account.channelMerchantId.endsWith(b.channelMerchantId.slice(-4))), "同一渠道商户号只能登记一次");

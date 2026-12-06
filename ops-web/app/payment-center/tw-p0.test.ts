@@ -10,6 +10,7 @@ import {
 } from "./_api/tw-onboarding";
 import { materialFieldDefs } from "./onboarding-workspace";
 import type { OnboardingRow } from "./_api/types";
+import { activationStep, missingSecrets, needsManualBind } from "./_api/account-activation";
 
 const SCHEMA = [
   { key: "businessCategory", label: "經營類別", type: "ENUM", required: true, options: [{ value: "5812", label: "餐飲" }] },
@@ -139,5 +140,27 @@ describe("新接口的 HTTP 路径", () => {
     expect(call(f, 2).url).toBe("/pay/onboardings/OB1/retry");
     expect(call(f, 3).url).toBe("/pay/onboardings/OB1/restart");
     for (const i of [0, 1, 2, 3]) expect(call(f, i).body.requestNo).toMatch(/^ops-/);
+  });
+});
+
+describe("O4 渠道账户待导入密钥", () => {
+  it("启用进度 → 下一步；缺哪几个密钥；已激活没绑门店要手工绑", () => {
+    expect(["PENDING_VERIFICATION", "PENDING_PRODUCTS", "PENDING_CREDENTIAL", "PENDING_ACTIVATION", "ACTIVE", "SUSPENDED", null].map(activationStep))
+      .toEqual(["verify", "products", "credential", "activate", "bind", null, null]);
+    expect(missingSecrets({ secrets: [{ name: "API_KEY", present: true, masked: "****ab" }, { name: "SECRET_KEY", present: false, masked: null }] })).toEqual(["SECRET_KEY"]);
+    expect(missingSecrets({})).toEqual([]);
+    expect(needsManualBind({ activationState: "ACTIVE", status: "ACTIVE", boundStoreCount: 0 })).toBe(true);
+    expect(needsManualBind({ activationState: "ACTIVE", status: "ACTIVE", boundStoreCount: 1 })).toBe(false);
+    expect(needsManualBind({ activationState: "PENDING_CREDENTIAL", status: "UNVERIFIED", boundStoreCount: 0 })).toBe(false);
+  });
+
+  it("mock：已核验、已开产品、缺密钥 = PENDING_CREDENTIAL，列出三项街口密钥，不出激活", async () => {
+    const api = createMockPayCenterApi();
+    const d = await api.channelAccounts.detail("JKP7003");
+    expect(d.record.account.activationState).toBe("PENDING_CREDENTIAL");
+    expect(d.record.secrets?.map((s) => [s.name, s.present])).toEqual([["API_KEY", false], ["SECRET_KEY", false], ["MERCHANT_KEY", false]]);
+    expect(d.allowedActions).not.toContain("activate");
+    const row = (await api.channelAccounts.list({ size: 50 })).records.find((r) => r.payMerchantNo === "NWP7000");
+    expect(row?.activationState).toBe("ACTIVE");
   });
 });
