@@ -10,6 +10,7 @@ import ai.neargo.shop.pay.client.PaymentInternalApi;
 import ai.neargo.shop.payclient.PayCallerHeaders;
 import ai.neargo.shop.payclient.PayEntityProfileApi;
 import ai.neargo.shop.payclient.PaySourceLinkApi;
+import ai.neargo.shop.payclient.PayStoreOnboardingApi;
 import ai.neargo.shop.payclient.SandboxPaymentReadApi;
 import ai.neargo.shop.spi.report.ReportPaymentFactsInternalApi;
 import ai.neargo.shop.svc.InternalHttp;
@@ -96,6 +97,13 @@ public class NearPayClients {
     @ConditionalOnProperty(name = "shop.pay.entity-profiles.enabled", havingValue = "true")
     public PayEntityProfileApi payEntityProfileApi(InternalHttp http) {
         return http.client(ServiceName.PAY, PayEntityProfileApi.class, READ_TIMEOUT);
+    }
+
+    /** 台湾 P0 新进件：渠道目录（K1）与门店照片（K3），与主体资料同一开关 */
+    @Bean
+    @ConditionalOnProperty(name = "shop.pay.entity-profiles.enabled", havingValue = "true")
+    public PayStoreOnboardingApi payStoreOnboardingApi(InternalHttp http) {
+        return http.client(ServiceName.PAY, PayStoreOnboardingApi.class, READ_TIMEOUT);
     }
 
     @Bean

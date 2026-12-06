@@ -1102,6 +1102,8 @@ class BizEndpointPermTest {
             Map.entry("/biz/entity/create-result", "@perm.merchantAccount()"),
             // 编号不进路径（09-API设计 §0.6）的新路径；上面 /biz/entities/{entity}/… 是 pocket/ai-shop-bapp 的弃用别名
             Map.entry("/biz/entity/profile-template", "@perm.merchantAccount()"),
+            // 台湾 P0 S6b（契约 K1）：选新主体时读渠道目录，还没有主体号，账号级
+            Map.entry("/biz/pay/v2/channel-catalog", "@perm.merchantAccount()"),
             Map.entry("/biz/entity/command", "@perm.merchantAccount()"),
             Map.entry("/biz/entity/files", "@perm.merchantAccount()"),
             Map.entry("/biz/entity/channel-requests", "@perm.merchantAccount()"),
