@@ -1,5 +1,7 @@
 package ai.neargo.shop.platform.api.ops;
 
+import ai.neargo.shop.platform.LegacyApplyGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
@@ -60,6 +62,14 @@ public class OpsMerchantApplyController {
         this.auditLog = auditLog;
     }
 
+    /** 旧入驻写口只读（S5a/R5）。按构造直接 new 的单元测试不带它，即不拦。 */
+    private LegacyApplyGuard legacyApply;
+
+    @Autowired(required = false)
+    void useLegacyApplyGuard(LegacyApplyGuard guard) {
+        this.legacyApply = guard;
+    }
+
     @GetMapping("/ops/merchants/apply-on-behalf/context")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_APPLY_ONBEHALF + "')")
     public MarketPhonePolicyService.Policy context() { return phones.instancePolicy(); }
@@ -87,6 +97,7 @@ public class OpsMerchantApplyController {
     @PostMapping("/ops/merchants/apply-on-behalf")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_APPLY_ONBEHALF + "')")
     public ApplyOnBehalfVO applyOnBehalf(@Valid @RequestBody OnBehalfReq req) {
+        if (legacyApply != null) legacyApply.check();
         String operator = SecurityUtils.currentUserNo();
         String market=phones.instancePolicy().market();
         if (req.market()!=null && !market.equals(req.market())) throw BizException.of(ErrorCode.BAD_REQUEST);

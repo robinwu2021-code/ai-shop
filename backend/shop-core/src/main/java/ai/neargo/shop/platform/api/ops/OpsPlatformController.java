@@ -1,10 +1,9 @@
 package ai.neargo.shop.platform.api.ops;
 
 import ai.neargo.shop.platform.AuditLogService;
-import ai.neargo.shop.common.BizDetailedException;
-import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.platform.IndustryService;
+import ai.neargo.shop.platform.LegacyApplyGuard;
 import ai.neargo.shop.platform.OpsService;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.AbstractTokenAuthFilter;
@@ -17,7 +16,6 @@ import ai.neargo.shop.platform.OpsService.CreatedStaffVO;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,7 +28,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 平台端 · 运营自身与主数据（[API 清单 §4]）。
@@ -56,9 +53,8 @@ public class OpsPlatformController {
 
     public OpsPlatformController(OpsService opsService, IndustryService industryService,
                                  ai.neargo.shop.platform.ServiceScopeAdminService serviceScopeAdminService, ai.neargo.shop.auth.LoginAuditor auditor,
-                                 AuditLogService auditLogService,
-                                 @Value("${shop.merchant.legacy-apply.read-only:true}") boolean legacyApplyReadOnly) {
-        this.legacyApplyReadOnly = legacyApplyReadOnly;
+                                 AuditLogService auditLogService, LegacyApplyGuard legacyApply) {
+        this.legacyApply = legacyApply;
         this.opsService = opsService;
         this.auditLogService = auditLogService;
         this.auditor = auditor;
@@ -288,10 +284,9 @@ public class OpsPlatformController {
     /**
      * 旧入驻审核（商户中心 › 入驻管理）的写动作已停用（台湾 P0 S5a）：主体审核收敛到 near-pay「主体审核」，
      * {@code mch_entity_apply} 不再写入。队列与检索两个 GET 保留，供追溯历史申请。
-     * {@code shop.merchant.legacy-apply.read-only} 缺省 true；只有测试世界为旧场景脚手架关掉它。
+     * 开关见 {@link LegacyApplyGuard}。
      */
-    static final String LEGACY_APPLY_READ_ONLY = "LEGACY_APPLY_READ_ONLY";
-    private boolean legacyApplyReadOnly;
+    private final LegacyApplyGuard legacyApply;
 
     /**
      * 受理：告诉商家「有人在看了」。不改变审核结果，也不是通过的必经步骤。
@@ -299,21 +294,18 @@ public class OpsPlatformController {
     @PostMapping("/ops/merchant/apply/{applyNo}/accept")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_APPLY_AUDIT + "')")
     public void acceptApply(@PathVariable String applyNo) {
-        if (legacyApplyReadOnly) throw legacyApplyReadOnly();
+        legacyApply.check();
         opsService.acceptApply(applyNo);
     }
 
     @PostMapping("/ops/merchant/apply/{applyNo}/audit")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_APPLY_AUDIT + "')")
     public MerchantApplyVO auditApply(@PathVariable String applyNo, @RequestBody AuditReq req) {
-        if (legacyApplyReadOnly) throw legacyApplyReadOnly();
+        legacyApply.check();
         return opsService.auditApply(applyNo, Boolean.TRUE.equals(req.approved()), req.reason(),
                 req.serviceScope(), req.communityNos(), req.grantCodes());
     }
 
-    private static BizDetailedException legacyApplyReadOnly() {
-        return new BizDetailedException(ErrorCode.CONFLICT, Map.of("reason", LEGACY_APPLY_READ_ONLY));
-    }
 
     /**
      * 入驻申请检索：能翻历史，不只是待办。

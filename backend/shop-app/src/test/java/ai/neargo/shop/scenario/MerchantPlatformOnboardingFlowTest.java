@@ -14,6 +14,8 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.JsonNode;
 import java.util.UUID;
+import ai.neargo.shop.platform.LegacyApplyGuard;
+import org.springframework.test.util.ReflectionTestUtils;
 import ai.neargo.shop.merchant.service.StoreOperationalReviewService;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -75,5 +77,30 @@ class MerchantPlatformOnboardingFlowTest {
                 .containsExactly("ACTIVE","APPROVED");
         assertThat(jdbc.queryForObject("SELECT status FROM mch_entity WHERE entity_no=?",String.class,s.entity())).isEqualTo("PENDING_LICENSE");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_entity_apply WHERE entity_no=?",Integer.class,s.entity())).isZero();
+    }
+
+    /** R5：App 与 C 端的旧入驻申请写口与 S5a 同一开关；按生产缺省（只读）打开验证，不写 mch_entity_apply。 */
+    @Test void legacyApplyWritesFollowTheReadOnlySwitch() throws Exception {
+        var s=shop();
+        var guard=context.getBean(LegacyApplyGuard.class);
+        ReflectionTestUtils.setField(guard,"readOnly",true);
+        try {
+            String body="{\"name\":\"Legacy\",\"subject\":\"INDIVIDUAL_BIZ\",\"contactName\":\"Owner\",\"contactPhone\":\"13900000000\"}";
+            var app=json.readTree(mvc().perform(post("/biz/merchant/apply").header("Authorization","Bearer "+s.token())
+                    .header("X-Store-No",s.store()).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andReturn().getResponse().getContentAsString());
+            assertThat(app.path("code").asInt()).as(app.toString()).isEqualTo(10426);
+            assertThat(app.path("data").path("reason").asString()).isEqualTo("LEGACY_APPLY_READ_ONLY");
+            String consumer=TestLogin.consumer(mvc(),json,otp,"159"+String.format("%08d",Math.abs(UUID.randomUUID().hashCode()%100000000)));
+            var mp=json.readTree(mvc().perform(post("/mp/merchant/apply").header("Authorization","Bearer "+consumer)
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse().getContentAsString());
+            assertThat(mp.path("code").asInt()).as(mp.toString()).isEqualTo(10409);
+            var edit=json.readTree(mvc().perform(post("/mp/merchant/apply/MA-NONE").header("Authorization","Bearer "+consumer)
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse().getContentAsString());
+            assertThat(edit.path("data").path("reason").asString()).isEqualTo("LEGACY_APPLY_READ_ONLY");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_entity_apply WHERE entity_no=?",Integer.class,s.entity())).isZero();
+        } finally {
+            ReflectionTestUtils.setField(guard,"readOnly",false);
+        }
     }
 }

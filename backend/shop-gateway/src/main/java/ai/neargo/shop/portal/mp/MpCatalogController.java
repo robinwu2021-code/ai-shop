@@ -1,5 +1,7 @@
 package ai.neargo.shop.portal.mp;
 
+import ai.neargo.shop.platform.LegacyApplyGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import ai.neargo.shop.common.PageData;
@@ -72,6 +74,14 @@ public class MpCatalogController {
         this.storeCodeService = storeCodeService;
         this.storeFavoriteService = storeFavoriteService;
         this.userLocationService = userLocationService;
+    }
+
+    /** 旧入驻写口只读（S5a/R5）。按构造直接 new 的单元测试不带它，即不拦。 */
+    private LegacyApplyGuard legacyApply;
+
+    @Autowired(required = false)
+    void useLegacyApplyGuard(LegacyApplyGuard guard) {
+        this.legacyApply = guard;
     }
 
     @GetMapping("/mp/community/nearby")
@@ -317,6 +327,7 @@ public class MpCatalogController {
      */
     @PostMapping("/mp/merchant/apply")
     public MerchantApplyVO merchantApply(@RequestBody ApplyReq req) {
+        if (legacyApply != null) legacyApply.check();
         opsService.createApply(new OpsService.SubmitApplyCommand(
                 SecurityUtils.currentUserNo(), req.name(), req.subject(),
                 req.contactName(), req.contactPhone(), req.referrerPhone(),
@@ -336,6 +347,7 @@ public class MpCatalogController {
     @PostMapping("/mp/merchant/apply/{applyNo}")
     public MerchantApplyVO updateMerchantApply(@PathVariable String applyNo,
                                                @RequestBody ApplyReq req) {
+        if (legacyApply != null) legacyApply.check();
         String userNo = SecurityUtils.currentUserNo();
         opsService.updateApply(applyNo, userNo, new OpsService.SubmitApplyCommand(
                 userNo, req.name(), req.subject(),

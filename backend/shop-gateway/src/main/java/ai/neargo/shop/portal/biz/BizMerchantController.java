@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import ai.neargo.shop.platform.LegacyApplyGuard;
 import ai.neargo.shop.merchant.service.StoreOpeningService;
 
 import ai.neargo.auth.store.SubjectKind;
@@ -155,6 +156,14 @@ public class BizMerchantController {
         this.opsService = opsService;
         this.userService = userService;
         this.identityResolver = identityResolver;
+    }
+
+    /** 旧入驻写口只读（S5a/R5）。按构造直接 new 的单元测试不带它，即不拦。 */
+    private LegacyApplyGuard legacyApply;
+
+    @Autowired(required = false)
+    void useLegacyApplyGuard(LegacyApplyGuard guard) {
+        this.legacyApply = guard;
     }
 
     /**
@@ -328,6 +337,7 @@ public class BizMerchantController {
      */
     @PostMapping("/biz/merchant/apply")
     public MerchantProfileVO apply(@RequestBody ApplyReq req, jakarta.servlet.http.HttpServletRequest request) {
+        if (legacyApply != null) legacyApply.checkApp();
         String applicant = BizAuthController.personalUser().userNo();
         String entity = FoundationTarget.applicationEntity(request, req.entityNo(), req.storeNo());
         if (typedCreation && entity == null) throw BizException.of(ErrorCode.STORE_BUSINESS_TYPE_REQUIRED);

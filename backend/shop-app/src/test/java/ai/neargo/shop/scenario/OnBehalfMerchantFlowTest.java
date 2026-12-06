@@ -17,7 +17,8 @@ import ai.neargo.auth.store.SubjectKind;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.test.util.AopTestUtils;
+import ai.neargo.shop.platform.LegacyApplyGuard;
+import ai.neargo.shop.platform.api.ops.OpsMerchantApplyController;
 import org.springframework.test.util.ReflectionTestUtils;
 import ai.neargo.shop.spi.user.UserProvisionPort;
 import ai.neargo.shop.support.TestPlan;
@@ -58,6 +59,10 @@ class OnBehalfMerchantFlowTest {
 
     @Autowired
     private OpsPlatformController opsController;
+    @Autowired
+    private LegacyApplyGuard legacyApply;
+    @Autowired
+    private OpsMerchantApplyController onBehalf;
 
     @Autowired
     private SelfOperatedService selfOperated;
@@ -274,11 +279,10 @@ class OnBehalfMerchantFlowTest {
         String owner = userProvision.ensureUserByPhone(phone(26));
         String applyNo = opsService.createApplyOnBehalf(full(owner, "Read only"), "OPS_TEST");
         var reviewer = new LoginUser(Realm.OPERATOR, SubjectKind.OPS, "OPS_TEST", "reviewer",
-                List.of(), List.of("merchant:apply:audit"), null, null);
+                List.of(), List.of("merchant:apply:audit", "merchant:apply:onbehalf"), null, null);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(reviewer, null, List.of()));
         // 测试世界为旧脚手架关了只读（application-test.yml），这里按生产缺省打开
-        Object target = AopTestUtils.getTargetObject(opsController);
-        ReflectionTestUtils.setField(target, "legacyApplyReadOnly", true);
+        ReflectionTestUtils.setField(legacyApply, "readOnly", true);
         try {
         assertThatThrownBy(() -> opsController.acceptApply(applyNo))
                 .isInstanceOfSatisfying(BizDetailedException.class, e -> assertThat(e.details()).isEqualTo(Map.of("reason", "LEGACY_APPLY_READ_ONLY")));
@@ -286,10 +290,13 @@ class OnBehalfMerchantFlowTest {
                 true, null, "COMMUNITY", List.of("CMT-OB-1"), null)))
                 .isInstanceOfSatisfying(BizDetailedException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
         assertThat(applyRow(applyNo).get("status")).isEqualTo("PENDING");
+        // R5：运营代填同一开关
+        assertThatThrownBy(() -> onBehalf.applyOnBehalf(null))
+                .isInstanceOfSatisfying(BizDetailedException.class, e -> assertThat(e.details()).isEqualTo(Map.of("reason", "LEGACY_APPLY_READ_ONLY")));
         assertThat(opsController.applyQueue()).anySatisfy(a -> assertThat(a.applyNo()).isEqualTo(applyNo));
         assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isZero();
         } finally {
-            ReflectionTestUtils.setField(target, "legacyApplyReadOnly", false);
+            ReflectionTestUtils.setField(legacyApply, "readOnly", false);
         }
     }
 
