@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.paysync.StoreSnapshotReader;
@@ -62,11 +63,11 @@ public class BizEntityProfileController {
           Map<@NotBlank @Size(max = 64) String, @NotNull @Size(max = 512) String> fields,
       @Size(max = 30)
           Map<@NotBlank @Size(max = 64) String, @NotBlank @Size(max = 128) String> documents,
-      // 台湾 P0 S6a：渠道码不再写死三个，由 near-pay 按渠道目录校验；这里只限形状与个数
-      @Size(max = 16) List<@NotBlank @Pattern(regexp = "[A-Z0-9_]{1,32}") String> channels,
+      // 台湾 P0 S6a：渠道码不再写死三个，由 near-pay 按渠道目录校验；这里只限形状与个数（near-pay 一次 ≤3，A3 对齐）
+      @Size(max = 3) List<@NotBlank @Pattern(regexp = "[A-Z0-9_]{1,32}") String> channels,
       @Size(max = 64) String consentVersion,
       Boolean confirmed,
-      @Size(max = 16)
+      @Size(max = 3)
           Map<
                   @NotBlank @Pattern(regexp = "[A-Z0-9_]{1,32}") String,
                   @NotNull @Size(max = 20)
@@ -104,8 +105,7 @@ public class BizEntityProfileController {
     if (c.channels != null) body.put("channels", c.channels);
     if (c.consentVersion != null) body.put("consentVersion", c.consentVersion);
     if (c.channelMaterials != null) body.put("channelMaterials", c.channelMaterials);
-    if (c.storePhotos != null && !c.storePhotos.isEmpty() && c.storeNo == null)
-      throw BizException.of(ErrorCode.BAD_REQUEST);
+    if (c.storePhotos != null && !c.storePhotos.isEmpty() && c.storeNo == null) throw storeRequired();
     if (c.storeNo != null) {
       // 照片归门店（R2）：只能带这个主体名下的店，别人的店与照片冻不进自己的申请
       boolean own =
@@ -347,8 +347,21 @@ public class BizEntityProfileController {
     return submitted(entity, c);
   }
 
+  /**
+   * near-pay 送审与追加渠道都要冻结门店（A3：{@code review-submissions}、{@code channel-requests} 必填 storeNo），
+   * 在这里先拦并点名字段，免得 App 只拿到一个不带字段的 10400。
+   */
+  private static Command requireStore(Command c) {
+    if (c.storeNo == null) throw storeRequired();
+    return c;
+  }
+
+  private static BizDetailedException storeRequired() {
+    return new BizDetailedException(ErrorCode.BAD_REQUEST, Map.of("field", "storeNo", "reason", "REQUIRED"));
+  }
+
   private Map<String, Object> submitted(String entity, Command c) {
-    var body = command(entity, c);
+    var body = command(entity, requireStore(c));
     registration.observe(
         BizAuthController.personalUser().tenantNo(),
         entity,
@@ -450,7 +463,7 @@ public class BizEntityProfileController {
   public Map<String, Object> addChannels(
       @RequestBody @Validated({Default.class, EntityInBody.class}) Command c) {
     String entity = c.entityNo();
-    return EntityProfileRemoteCalls.call(() -> pay.addChannels(entity, command(entity, c)));
+    return EntityProfileRemoteCalls.call(() -> pay.addChannels(entity, command(entity, requireStore(c))));
   }
 
   /**
@@ -462,7 +475,7 @@ public class BizEntityProfileController {
   public Map<String, Object> legacyAddChannels(
       @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entity,
       @RequestBody @Valid Command c) {
-    return EntityProfileRemoteCalls.call(() -> pay.addChannels(entity, command(entity, c)));
+    return EntityProfileRemoteCalls.call(() -> pay.addChannels(entity, command(entity, requireStore(c))));
   }
 
   @ModelAttribute

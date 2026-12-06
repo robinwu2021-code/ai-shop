@@ -34,6 +34,15 @@ class EntityProfileRemoteCallsTest {
   }
 
   @Test
+  void nearPayReasonHeaderAloneStillReachesTheApp() {
+    assertThatThrownBy(() -> EntityProfileRemoteCalls.call(() -> {
+          throw pay(400, null, "VALIDATION_ERROR");
+        }))
+        .isInstanceOfSatisfying(BizDetailedException.class,
+            e -> assertThat(e.details()).isEqualTo(Map.of("reason", "VALIDATION_ERROR")));
+  }
+
+  @Test
   void withoutAFieldOrOnOtherStatusesTheMappingIsUnchanged() {
     assertThatThrownBy(() -> EntityProfileRemoteCalls.call(() -> {
           throw pay(400, null, null);

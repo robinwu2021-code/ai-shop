@@ -20,10 +20,12 @@ public final class EntityProfileRemoteCalls {
     try {
       return ServiceCalls.call(ServiceName.PAY, action);
     } catch (ServiceCallException failure) {
-      if (failure.statusCode() == 400 && failure.remoteErrorField() != null) {
+      if (failure.statusCode() == 400
+          && (failure.remoteErrorField() != null || failure.remoteErrorReason() != null)) {
         // PAY names the rejected key and why (never the value) so the App can point at the field.
+        // near-pay 内部口错误不带体、原因码只在 X-Internal-Error-Reason（A3 接口清单 §0），没字段时也带上原因。
         var details = new LinkedHashMap<String, Object>();
-        details.put("field", failure.remoteErrorField());
+        if (failure.remoteErrorField() != null) details.put("field", failure.remoteErrorField());
         if (failure.remoteErrorReason() != null) details.put("reason", failure.remoteErrorReason());
         throw new BizDetailedException(ErrorCode.BAD_REQUEST, details);
       }

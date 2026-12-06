@@ -627,7 +627,15 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
                   .getContentAsString());
       assertThat(body.path("code").asInt()).as(body.toString()).isZero();
     }
-    String command = "{\"requestNo\":\"ch1\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\"}";
+    String store = "S4A3-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+    jdbc.update("INSERT INTO mch_store (store_no, entity_no, name, status, created_at, updated_at)"
+        + " VALUES (?,?,?,'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", store, no, "Channel store");
+    // A3：near-pay 追加渠道必须冻结门店，ai-shop 先拦并点名字段
+    var noStore = postJson(token, "/biz/entity/channel-requests",
+        withEntity("{\"requestNo\":\"ch0\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\"}", no));
+    assertThat(noStore.path("code").asInt()).isEqualTo(10400);
+    assertThat(noStore.path("data").path("field").asString()).isEqualTo("storeNo");
+    String command = "{\"requestNo\":\"ch1\",\"expectedVersion\":1,\"schemaVersion\":\"TW_ENTITY_2\",\"storeNo\":\"" + store + "\"}";
     assertThat(postJson(token, "/biz/entity/channel-requests", withEntity(command, no)).path("code").asInt()).isZero();
     assertThat(postJson(token, "/biz/entities/" + no + "/channel-requests", command).path("code").asInt()).isZero();
     assertThat(postJson(token, "/biz/entity/channel-requests", command).path("code").asInt())
