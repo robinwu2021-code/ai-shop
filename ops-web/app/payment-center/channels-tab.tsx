@@ -1,7 +1,7 @@
 "use client";
 
 // 支付渠道（OP03）。行操作：查看（基本 + 端点）· 编辑（抽屉）· 启用 / 停用（理由弹框）· 诊断（理由弹框，结果 toast）。
-// 页面级：新增渠道（抽屉）。端点按「沙箱 / 生产」两个地址字段编辑，回调方式共用一个 —— near-pay 每个环境最多一条端点。
+// 页面级：新增渠道（抽屉）。台湾 P0 O2：行操作加「进件配置」（channel-onboarding.tsx），详情加同名一段。端点按「沙箱 / 生产」两个地址字段编辑，回调方式共用一个 —— near-pay 每个环境最多一条端点。
 import * as React from "react";
 import { StatusBadge, type StatusMap } from "@/components/ui/status-badge";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -19,6 +19,8 @@ import { fill } from "@/lib/use-copy";
 import { useCac } from "./channel-accounts";
 import { fmtTime } from "@/lib/utils";
 import { DetailLoader, MiniTable, reasonField, useRun, useStatusMap, useTabList, usePc, yesNo, type C } from "./shared";
+import { ChannelOnboardingForm, channelOnboardingSection } from "./channel-onboarding";
+import { useErc } from "./entity-review";
 
 const NAME = "channels";
 const URL_RE = { re: "^$|^https://.{1,247}$", msg: "https://" };
@@ -68,6 +70,7 @@ export function ChannelsTab({ header }: { header: React.ReactNode }) {
   const operator = useDraftOperator();
   const run = useRun(NAME);
   const ca = useCac();
+  const er = useErc();
   const enabledMap = useStatusMap("enabled", ["ENABLED", "DISABLED"], { ENABLED: "success" });
   const statusMap: StatusMap<string> = React.useMemo(() => ({ ...enabledMap, PENDING: { label: ca.chPending, tone: "warning" as const } }), [enabledMap, ca]);
   const list = useTabList<ChannelRow, { status: string }>(NAME, { status: "" }, (api, q) => api.channels.list(q));
@@ -103,8 +106,9 @@ export function ChannelsTab({ header }: { header: React.ReactNode }) {
                     { header: c.baseUrl, cell: (e) => <span className="break-all">{e.baseUrl}</span> },
                     { header: c.callbackStyle, cell: (e) => e.callbackStyle ?? "—" },
                   ]} /> },
+                  channelOnboardingSection(r, er),
                 ]}
-                actions={<DetailActions ctx={ctx} keys={["disable", "diagnose", "enable", "pending", "edit"]} />}
+                actions={<DetailActions ctx={ctx} keys={["disable", "diagnose", "enable", "pending", "onboarding", "edit"]} />}
               />
             );
           }}
@@ -125,6 +129,11 @@ export function ChannelsTab({ header }: { header: React.ReactNode }) {
           onDone={ctx.back ?? ctx.close}
         />
       ),
+    },
+    {
+      key: "onboarding", label: er.onboardingProfile, kind: "drawer", width: "w-[720px]", perm: "pay:channel:manage", title: () => er.onboardingProfileTitle,
+      visible: (r) => !!r && r.channelType === "FIAT" && !r.testChannel,
+      render: (ctx) => <ChannelOnboardingForm api={api} row={ctx.row!} run={run} draft={draft("onboarding", ctx.row!.channelCode)} onDone={ctx.back ?? ctx.close} />,
     },
     {
       key: "enable", label: c.enable, kind: "dialog", perm: "pay:channel:manage", visible: (r) => !!r && r.status !== "ENABLED",
@@ -171,6 +180,7 @@ export function ChannelsTab({ header }: { header: React.ReactNode }) {
     { header: c.channelName, cell: (r) => r.name },
     { header: c.adapterCode, cell: (r) => r.adapterCode },
     { header: c.enabledProducts, numeric: true, cell: (r) => r.enabledProductCount },
+    { header: er.submitMode, cell: (r) => (r.onboarding ? (r.onboarding.apiOnboarding ? er.submit_API : er.submit_PLATFORM_AGENT) : "—") },
     { header: c.testChannel, cell: (r) => yesNo(r.testChannel, c) },
     { header: c.colStatus, cell: (r) => <StatusBadge value={r.status} map={statusMap} /> },
     { header: c.colUpdated, cell: (r) => fmtTime(r.updatedAt) },

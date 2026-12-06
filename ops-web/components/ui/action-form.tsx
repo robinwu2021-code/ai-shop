@@ -15,7 +15,7 @@ import { notify } from "@/lib/notify";
 import { useI18n } from "@/lib/i18n";
 
 export function ActionForm<V extends Record<string, unknown>>({
-  fields, initial, draft, baseVersion, isEdit = false, onSubmit, onDone, successMessage, notify: toast = true,
+  fields, initial, draft, baseVersion, isEdit = false, onSubmit, onDone, successMessage, notify: toast = true, after,
 }: {
   fields: FieldDef[];
   initial: V;
@@ -30,6 +30,8 @@ export function ActionForm<V extends Record<string, unknown>>({
   successMessage?: string;
   /** 调用方已自行提示成功 / 失败（如支付中心的 useRun）时传 false，避免两条 toast */
   notify?: boolean;
+  /** 表单下方随当前值变化的只读内容（如模板预览）；不参与提交 */
+  after?: (values: V) => React.ReactNode;
 }) {
   const { t } = useI18n();
   const sensitiveKeys = React.useMemo(() => fields.filter((f) => f.sensitive).map((f) => f.key), [fields]);
@@ -72,6 +74,7 @@ export function ActionForm<V extends Record<string, unknown>>({
         onSubmit={() => void submit()}
         submitting={submitting}
       />
+      {after?.(d.values)}
     </>
   );
 }
