@@ -53,6 +53,337 @@
         }
       }
     },
+    "/ops/invoice-channel-requests": {
+      "get": {
+        "summary": "发票开通代办队列",
+        "description": "需要 finance:invoice:read。未完成（SUBMITTED、PROCESSING）的按提交先后排前面，其余按新到旧；只列运营数据范围内的主体（台湾发票 P1 S14）。",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SUBMITTED",
+                "PROCESSING",
+                "DONE",
+                "REJECTED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "entityNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "统一响应包的 data 返回分页包（records、total、page、size）。"
+          }
+        }
+      }
+    },
+    "/ops/invoice-channel-requests/{requestNo}/claims": {
+      "post": {
+        "summary": "认领开通代办",
+        "description": "需要 finance:invoice:verify。SUBMITTED → PROCESSING 并记处理人；同一人重复认领原样返回，别人已认领或已结束回 10409。",
+        "parameters": [
+          {
+            "name": "requestNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "统一响应包的 data 返回操作结果。"
+          }
+        }
+      }
+    },
+    "/ops/invoice-channel-requests/{requestNo}/rejection": {
+      "post": {
+        "summary": "驳回开通代办",
+        "description": "需要 finance:invoice:verify。SUBMITTED 或 PROCESSING → REJECTED；原因给店长看。",
+        "parameters": [
+          {
+            "name": "requestNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "merchantReason"
+                ],
+                "properties": {
+                  "merchantReason": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "统一响应包的 data 返回操作结果。"
+          }
+        }
+      }
+    },
+    "/ops/invoice-channel-accounts": {
+      "get": {
+        "summary": "营业人的开票通道账户与使用中路由",
+        "description": "需要 finance:invoice:read。返回 accounts 与 routes；凭据不回显。",
+        "parameters": [
+          {
+            "name": "entityNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "统一响应包的 data 返回操作结果。"
+          }
+        }
+      },
+      "post": {
+        "summary": "运营代建开票通道账户",
+        "description": "需要 finance:invoice:verify。与商家端直接开通第一步同一规则；营业人还没有发票设定时先按主体资料建一份。带 requestNo 时把账户挂到该代办（代办须属于同一主体）。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "entityNo",
+                  "channelCode"
+                ],
+                "properties": {
+                  "entityNo": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "regimeCode": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "channelCode": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "accountCode": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "requestNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "统一响应包的 data 返回操作结果。"
+          }
+        }
+      }
+    },
+    "/ops/invoice-channel-accounts/{accountNo}/credentials": {
+      "post": {
+        "summary": "运营代录开票厂商凭据",
+        "description": "只认 finance:invoice:credential（默认只授超级管理员，V745）。与商家端第二步同一规则：核验通过即启用、设为使用中并绑号段；挂着这个账户（或同厂商未挂账户）的未完成代办随之完成。凭据不回显、不进日志与审计。",
+        "parameters": [
+          {
+            "name": "accountNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "entityNo",
+                  "user",
+                  "password",
+                  "rangeNo",
+                  "expectedRouteVersion"
+                ],
+                "properties": {
+                  "entityNo": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "user": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "password": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "qrAesKeyHex": {
+                    "type": "string",
+                    "pattern": "[A-Fa-f0-9]{32}"
+                  },
+                  "rangeNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "expectedRouteVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "统一响应包的 data 返回操作结果。"
+          }
+        }
+      }
+    },
+    "/biz/invoice-channel-requests": {
+      "get": {
+        "summary": "本店的发票开通代办",
+        "description": "需要 biz:invoice:setup。门店通过 X-Store-No 选择；按新到旧返回本店代办（含驳回原因）。",
+        "responses": {
+          "200": {
+            "description": "统一响应包的 data 返回操作结果。"
+          }
+        }
+      },
+      "post": {
+        "summary": "店长请平台代办开通电子发票",
+        "description": "需要 biz:invoice:setup，必须指定门店。requestNo 是客户端生成的幂等键，同键重放返回原单；同店同厂商已有未完成代办回 10409（reason CHANNEL_REQUEST_OPEN，带 requestNo）。厂商须是本环境可选的厂商。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestNo",
+                  "channelCode"
+                ],
+                "properties": {
+                  "requestNo": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "channelCode": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "contactName": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "contactPhone": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "统一响应包的 data 返回操作结果。"
+          }
+        }
+      }
+    },
+    "/biz/invoice-channel-requests/{requestNo}/cancellation": {
+      "post": {
+        "summary": "撤回发票开通代办",
+        "description": "需要 biz:invoice:setup。只有本店、未认领（SUBMITTED）的代办能撤回。",
+        "parameters": [
+          {
+            "name": "requestNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "统一响应包的 data 返回操作结果。"
+          }
+        }
+      }
+    },
     "/biz/invoice-applications/{applicationNo}/cancellations": {
       "post": {
         "summary": "取消发票申请",

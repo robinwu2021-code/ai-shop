@@ -1,7 +1,8 @@
 import type { EInvoiceApi } from "../contracts/invoice";
 import type { Page } from "@/lib/types/common";
 import type {
-  EInvoice, EInvoiceProviderCheck, EInvoiceProviderVerification, EInvoiceRange, EInvoiceSeller, EInvoiceTransmission,
+  EInvoice, EInvoiceChannelAccount, EInvoiceChannelAccounts, EInvoiceChannelRequest, EInvoiceChannelRoute,
+  EInvoiceProviderCheck, EInvoiceProviderVerification, EInvoiceRange, EInvoiceSeller, EInvoiceTransmission,
 } from "../invoice-types";
 import { client } from "../http-client";
 
@@ -20,4 +21,14 @@ export const eInvoiceHttp: EInvoiceApi = {
   eInvoiceRetransmit: (invoiceNo) => client.post<EInvoice>(`/ops/sales-invoices/${enc(invoiceNo)}/retransmissions`, {}),
   eInvoiceProviderCheck: (invoiceNo) =>
     client.post<EInvoiceProviderCheck>(`/ops/sales-invoices/${enc(invoiceNo)}/provider-checks`, {}),
+  eInvoiceChannelRequests: (q) => client.get<Page<EInvoiceChannelRequest>>("/ops/invoice-channel-requests", q),
+  eInvoiceClaimChannelRequest: (requestNo) =>
+    client.post<EInvoiceChannelRequest>(`/ops/invoice-channel-requests/${enc(requestNo)}/claims`, {}),
+  eInvoiceRejectChannelRequest: (requestNo, merchantReason) =>
+    client.post<EInvoiceChannelRequest>(`/ops/invoice-channel-requests/${enc(requestNo)}/rejection`, { merchantReason }),
+  eInvoiceChannelAccounts: (entityNo) => client.get<EInvoiceChannelAccounts>("/ops/invoice-channel-accounts", { entityNo }),
+  eInvoiceCreateChannelAccount: (cmd) => client.post<EInvoiceChannelAccount>("/ops/invoice-channel-accounts", cmd),
+  eInvoiceSubmitChannelCredentials: (accountNo, cmd) =>
+    client.post<EInvoiceChannelRoute>(`/ops/invoice-channel-accounts/${enc(accountNo)}/credentials`, cmd),
+  eInvoiceActivateChannelAccount: (cmd) => client.post<EInvoiceChannelRoute>("/ops/invoice-channel-routes/activations", cmd),
 };

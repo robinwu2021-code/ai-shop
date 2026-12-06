@@ -702,6 +702,33 @@ CREATE TABLE `ivc_channel_account` (
   UNIQUE KEY `uk_ivc_channel_account_provider` (`tenant_no`, `channel_code`, `environment`, `provider_account_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='开票通道账户：开通申请通过后，主体在某家加值中心的账户。凭据在密钥库，这里只存引用；谁在何时核验记在统一审计';
 
+CREATE TABLE `ivc_channel_request` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `request_no` varchar(32) NOT NULL COMMENT '代办单号',
+  `entity_no` varchar(32) NOT NULL COMMENT '主体号',
+  `store_no` varchar(32) NOT NULL COMMENT '申请门店（字轨按店）',
+  `regime_code` varchar(16) NOT NULL DEFAULT 'TW_EGUI' COMMENT '税制代码',
+  `channel_code` varchar(32) NOT NULL COMMENT '开票厂商：CETUSTEK / UNIVERSALEC',
+  `contact_name` varchar(64) DEFAULT NULL COMMENT '联系人',
+  `contact_phone` varchar(32) DEFAULT NULL COMMENT '联系电话',
+  `note` varchar(500) DEFAULT NULL COMMENT '商家备注（已有厂商账号等）',
+  `status` varchar(10) NOT NULL COMMENT '状态：SUBMITTED 已提交 / PROCESSING 处理中 / DONE 已开通 / REJECTED 驳回 / CANCELLED 撤销',
+  `account_no` varchar(32) DEFAULT NULL COMMENT '关联的通道账户（ivc_channel_account）',
+  `handler_no` varchar(32) DEFAULT NULL COMMENT '认领的运营人员',
+  `reject_reason` varchar(500) DEFAULT NULL COMMENT '驳回原因（给商家看）',
+  `request_key` varchar(64) NOT NULL COMMENT '幂等键（客户端 requestNo）',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ivc_channel_request_no` (`tenant_no`, `request_no`),
+  UNIQUE KEY `uk_ivc_channel_request_key` (`tenant_no`, `request_key`),
+  KEY `idx_ivc_channel_request_status` (`tenant_no`, `status`, `created_at`),
+  KEY `idx_ivc_channel_request_store` (`tenant_no`, `entity_no`, `store_no`)
+) COMMENT='发票开通代办：店长申请，运营代建账户与凭据';
+
 CREATE TABLE `ivc_number_range` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',

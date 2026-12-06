@@ -286,6 +286,12 @@ public final class Perms {
     /** 进项发票核验与标记无票。标记无票 = 接受这笔支出不能税前列支，是税务判断。 */
     public static final String FINANCE_INVOICE_VERIFY = "finance:invoice:verify";
 
+    /**
+     * 代商家录入开票厂商的账号凭据（台湾发票 P1 S14 开通代办）。凭据能以商家名义开票，与核验、领号分开授；
+     * 不进任何岗位码表，只有超管（"*"）持有，要给发票运营时在角色里单独勾（V745 补了功能点）。
+     */
+    public static final String FINANCE_INVOICE_CREDENTIAL = "finance:invoice:credential";
+
     public static final String FINANCE_RATE_READ = "finance:rate:read";
     public static final String FINANCE_RATE_UPDATE = "finance:rate:update";
     public static final String FINANCE_RECON_READ = "finance:recon:read";

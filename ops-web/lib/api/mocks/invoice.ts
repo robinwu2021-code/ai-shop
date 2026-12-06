@@ -8,4 +8,7 @@ export const eInvoiceMock: EInvoiceApi = {
   eInvoiceSellers: unavailable, eInvoiceVerifyProvider: unavailable, eInvoiceFetchRange: unavailable, eInvoiceRanges: unavailable, eInvoiceAssignRangeStore: unavailable,
   eInvoiceTransmissions: unavailable, eInvoices: unavailable, eInvoiceRetransmit: unavailable,
   eInvoiceProviderCheck: unavailable,
+  eInvoiceChannelRequests: unavailable, eInvoiceClaimChannelRequest: unavailable, eInvoiceRejectChannelRequest: unavailable,
+  eInvoiceChannelAccounts: unavailable, eInvoiceCreateChannelAccount: unavailable, eInvoiceSubmitChannelCredentials: unavailable,
+  eInvoiceActivateChannelAccount: unavailable,
 };

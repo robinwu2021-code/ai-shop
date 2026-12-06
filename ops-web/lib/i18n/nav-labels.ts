@@ -329,6 +329,7 @@ const OVERLAY: Record<string, Record<string, string>> = {
   电子发票: { en: "E-invoices" },
   "营业人": { en: "Sellers" },
   "号段": { en: "Number Ranges" },
+  "开通代办": { en: "Setup Requests" },
   "上传任务": { en: "Upload Tasks" },
   "发票查询": { en: "Invoice Search" },
   规格模板维护: { en: "Spec templates" },

@@ -184,6 +184,7 @@ class InvoiceServiceMysqlTest {
     @Autowired OtpSendService deliveryOtp;
     @Autowired MailPort deliveryMail;
     @Autowired InvoiceChannelService invoiceChannels;
+    @Autowired ai.neargo.shop.invoice.service.InvoiceChannelRequestService channelRequests;
     @Autowired MemoryAudit audit;
     @Autowired OutboxEventBus events;
     /** 主库：旧迁移建的表，这里只用其中留在主库的那几张。 */
@@ -201,7 +202,7 @@ class InvoiceServiceMysqlTest {
         jdbc.update("DELETE FROM sys_idempotent");
         audit.entries.clear();
         for (var t : List.of("notify_delivery", "notify_message")) svc.update("DELETE FROM " + t);
-        for (var t : List.of("ivc_transmission_attempt", "ivc_channel_account", "ivc_invoice_application_revision",
+        for (var t : List.of("ivc_channel_request", "ivc_transmission_attempt", "ivc_channel_account", "ivc_invoice_application_revision",
                 "ivc_invoice_application", "ivc_invoice_line", "ivc_allowance", "ivc_transmission", "ivc_invoice",
                 "ivc_buyer_preference", "ivc_user_carrier", "ivc_store_item", "ivc_store_setting",
                 "ivc_number_range", "ivc_regime_profile")) svc.update("DELETE FROM " + t);
@@ -448,6 +449,69 @@ class InvoiceServiceMysqlTest {
         assertEquals(sellerTaxId, account.sellerTaxId());
         assertEquals("ACTIVE", account.status());
         return created.accountNo();
+    }
+
+    private static ai.neargo.shop.invoice.dto.InvoiceChannelRequestDtos.SubmitRequestCommand ask(String key, String channel) {
+        return new ai.neargo.shop.invoice.dto.InvoiceChannelRequestDtos.SubmitRequestCommand(key, channel, "王店長",
+                "0912345678", "已有鯨躍帳號");
+    }
+
+    /** 台湾发票 P1 S14：店长申请 → 运营认领、代建账户、代录凭据 → 已开通；同店同厂商只许一张未完成的单。 */
+    @Test
+    void channelRequestRunsFromStoreManagerToOpsAndCompletesWhenTheAccountGoesLive() {
+        var ops = new Scope("T1", "E1", "*", "OPS1");
+        var first = channelRequests.submit(SCOPE, ask("K1", "PROV"));
+        assertEquals("SUBMITTED", first.status());
+        assertEquals("S1", first.storeNo());
+        assertEquals("TW_EGUI", first.regimeCode());
+        assertEquals(first.requestNo(), channelRequests.submit(SCOPE, ask("K1", "PROV")).requestNo(), "同键重提回原单");
+        assertCode(ErrorCode.CONFLICT, () -> channelRequests.submit(new Scope("T1", "E1", "S2", "U1"), ask("K1", "PROV")));
+        var open = assertThrows(ai.neargo.shop.common.BizDetailedException.class,
+                () -> channelRequests.submit(SCOPE, ask("K2", "PROV")));
+        assertEquals("CHANNEL_REQUEST_OPEN", open.details().get("reason"));
+        assertEquals("SUBMITTED", channelRequests.submit(new Scope("T1", "E1", "S2", "U2"), ask("K3", "PROV")).status(),
+                "别的门店可以各自申请");
+
+        assertEquals("CANCELLED", channelRequests.cancel(SCOPE, first.requestNo()).status());
+        var second = channelRequests.submit(SCOPE, ask("K4", "PROV"));
+        assertEquals("PROCESSING", channelRequests.claim(ops, second.requestNo()).status());
+        assertEquals("OPS1", channelRequests.find("T1", second.requestNo()).orElseThrow().handlerNo());
+        assertCode(ErrorCode.INVOICE_STATE_INVALID, () -> channelRequests.cancel(SCOPE, second.requestNo()));
+        assertCode(ErrorCode.INVOICE_NOT_FOUND,
+                () -> channelRequests.claim(new Scope("T1", "E2", "*", "OPS1"), second.requestNo()));
+
+        var account = invoiceChannels.createAccount(ops, new CreateAccountCommand("TW_EGUI", "PROV", "OFFICE-1"));
+        assertEquals(account.accountNo(), channelRequests.attachAccount(ops, second.requestNo(), account.accountNo()).accountNo());
+        var range = svc.queryForObject("SELECT range_no FROM ivc_number_range LIMIT 1", String.class);
+        invoiceChannels.submitCredentials(ops, account.accountNo(),
+                new CredentialsCommand("test-key", "test-secret", KEY_HEX, range, 0L));
+        assertEquals(2, channelRequests.completeForAccount(ops, account.accountNo(), "PROV"),
+                "挂了账户的单，与同厂商没挂账户的 S2 单一并完成");
+        var done = channelRequests.find("T1", second.requestNo()).orElseThrow();
+        assertEquals("DONE", done.status());
+        assertEquals(account.accountNo(), done.accountNo());
+        assertEquals(List.of("DONE", "CANCELLED"), channelRequests.mine(SCOPE).stream().map(r -> r.status()).toList());
+        assertTrue(audit.entries.stream().anyMatch(e -> e.action().equals("INVOICE_CHANNEL_REQUEST_DONE")
+                && e.target().equals("INVOICE_CHANNEL_REQUEST:" + second.requestNo())));
+        assertTrue(audit.entries.stream().noneMatch(e -> String.valueOf(e.detail()).contains("test-secret")), "凭据不进审计");
+    }
+
+    @Test
+    void opsQueueListsOpenRequestsFirstWithinTheStaffScopeAndRejectsWithAReason() {
+        var ops = new Scope("T1", "E1", "*", "OPS1");
+        var a = channelRequests.submit(SCOPE, ask("Q1", "PROV"));
+        var b = channelRequests.submit(new Scope("T1", "E1", "S2", "U1"), ask("Q2", "PROV"));
+        assertEquals("REJECTED", channelRequests.reject(ops, a.requestNo(), "請先完成主體審核").status());
+        assertEquals("請先完成主體審核", channelRequests.find("T1", a.requestNo()).orElseThrow().rejectReason());
+        var q = new ai.neargo.shop.invoice.dto.InvoiceChannelRequestDtos.OpsRequestQuery(null, null, null, null);
+        assertEquals(List.of(b.requestNo(), a.requestNo()), channelRequests.list("T1", null, q).records().stream()
+                .map(r -> r.requestNo()).toList(), "未完成的排前面");
+        assertEquals(0, channelRequests.list("T1", Set.of("E2"), q).total(), "数据范围外看不到");
+        assertEquals(List.of(b.requestNo()), channelRequests.list("T1", null,
+                new ai.neargo.shop.invoice.dto.InvoiceChannelRequestDtos.OpsRequestQuery("SUBMITTED", "E1", 1, 20))
+                .records().stream().map(r -> r.requestNo()).toList());
+        assertCode(ErrorCode.INVOICE_STATE_INVALID, () -> channelRequests.claim(ops, a.requestNo()));
+        assertEquals("SUBMITTED", channelRequests.submit(SCOPE, ask("Q3", "PROV")).status(), "驳回后可以重新申请");
     }
 
     /** 第一步只建账户：PENDING、凭据版本 0，列表里看得到（商家要回来补凭据），开票路径不认它。 */
@@ -2228,7 +2292,8 @@ class InvoiceServiceMysqlTest {
                     new org.springframework.core.io.ClassPathResource("db/n_service/V1__ivc_design.sql"),
                     new org.springframework.core.io.ClassPathResource("db/n_service/V2__ivc_supplement.sql"),
                     new org.springframework.core.io.ClassPathResource("db/n_service/V3__notify_delivery.sql"),
-                    new org.springframework.core.io.ClassPathResource("db/n_service/V4__ivc_store_range_alert.sql"));
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V4__ivc_store_range_alert.sql"),
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V5__ivc_channel_request.sql"));
             populator.execute(new DriverManagerDataSource(url, USER, PASS));
             serviceUrl = url;
             return url;
@@ -2520,7 +2585,7 @@ class InvoiceServiceMysqlTest {
             markerInterface = com.baomidou.mybatisplus.core.mapper.BaseMapper.class)
     @Import({InvoiceServiceImpl.class, InvoiceSetupServiceImpl.class, InvoiceProviderAccounts.class, InvoiceOpsServiceImpl.class, InvoiceBuyerServiceImpl.class, InvoiceTransmissionServiceImpl.class, InvoiceTransmissionJournal.class, InvoiceStoreSetupServiceImpl.class, InvoiceGateways.class, InvoiceGatewayPolicy.class,
             InvoiceRegimes.class, TwEguiRegime.class, InvoicePrintSourceFactsPortImpl.class,
-            InvoiceChannelServiceImpl.class, InvoiceApplicationServiceImpl.class, InvoiceDeliveryServiceImpl.class,
+            InvoiceChannelServiceImpl.class, InvoiceChannelRequestServiceImpl.class, InvoiceApplicationServiceImpl.class, InvoiceDeliveryServiceImpl.class,
             ai.neargo.shop.invoice.legacy.InvoiceHistory.class, InvoiceEligibilityGuard.class,
             InvoiceCommandRunner.class, ai.neargo.shop.idem.port.RequestIdempotencyPortImpl.class,
             ai.neargo.shop.notify.port.NotifyDeliveryStore.class, MemoryAudit.class,

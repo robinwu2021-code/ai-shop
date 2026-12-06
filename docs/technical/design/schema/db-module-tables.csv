@@ -492,6 +492,7 @@ module,usage,database_cn,database,table,name_cn
 结算与对账,还用到,支付库,n_pay,pay_transaction,交易流水
 发票,主用,平台服务库,n_service,ivc_regime_profile,主体开通的税制
 发票,主用,平台服务库,n_service,ivc_channel_account,开票通道账户
+发票,主用,平台服务库,n_service,ivc_channel_request,发票开通代办
 发票,主用,平台服务库,n_service,ivc_number_range,发票号段
 发票,主用,平台服务库,n_service,ivc_store_item,门店常用品项
 发票,主用,平台服务库,n_service,ivc_buyer_preference,买方开票偏好

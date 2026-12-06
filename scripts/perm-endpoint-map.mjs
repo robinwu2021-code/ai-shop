@@ -281,6 +281,10 @@ export const RULES = [
   ["GET", /^\/ops\/invoice-channel-applications(?:\/[^/]+)?$/, "finance:invoice:read"],
   ["POST", /^\/ops\/invoice-channel-applications\/[^/]+\/(reviews|account-bindings)$/, "finance:invoice:verify"],
   ["POST", /^\/ops\/invoice-channel-routes\/activations$/, "finance:invoice:verify"],
+  ["GET", /^\/ops\/invoice-channel-(requests|accounts)$/, "finance:invoice:read"],
+  ["POST", /^\/ops\/invoice-channel-requests\/[^/]+\/(claims|rejection)$/, "finance:invoice:verify"],
+  ["POST", /^\/ops\/invoice-channel-accounts$/, "finance:invoice:verify"],
+  ["POST", /^\/ops\/invoice-channel-accounts\/[^/]+\/credentials$/, "finance:invoice:credential"],
   ["GET", /^\/ops\/invoice-requests/, "finance:invoice:read"],
   ["POST", /^\/ops\/invoice-requests\//, "finance:invoice:verify"],
   // 电子发票（门店当场开立的法定发票，invoice 模块）：同一批财务人员经办，复用同一对码
@@ -498,6 +502,10 @@ export const RULES = [
   ["GET", /^\/ops\/invoice-channel-applications(?:\/[^/]+)?$/, "finance:invoice:read"],
   ["POST", /^\/ops\/invoice-channel-applications\/[^/]+\/(reviews|account-bindings)$/, "finance:invoice:verify"],
   ["POST", /^\/ops\/invoice-channel-routes\/activations$/, "finance:invoice:verify"],
+  ["GET", /^\/ops\/invoice-channel-(requests|accounts)$/, "finance:invoice:read"],
+  ["POST", /^\/ops\/invoice-channel-requests\/[^/]+\/(claims|rejection)$/, "finance:invoice:verify"],
+  ["POST", /^\/ops\/invoice-channel-accounts$/, "finance:invoice:verify"],
+  ["POST", /^\/ops\/invoice-channel-accounts\/[^/]+\/credentials$/, "finance:invoice:credential"],
   ["GET", /^\/ops\/invoice-requests/, "finance:invoice:read"],
   ["*", /^\/ops\/invoice-requests/, "finance:invoice:verify"],
   // 电子发票（销项、门店当场开立，invoice 模块）。与开票申请复用同一对码，但分开写规则：

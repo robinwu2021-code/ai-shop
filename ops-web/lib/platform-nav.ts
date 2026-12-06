@@ -13,6 +13,7 @@ export const E_INVOICE_LEAVES: NavLeaf[] = [
   { href: '/e-invoices/ranges', label: '号段', perm: 'finance:invoice:read', group: '电子发票', matrix: 'P-12.2', ready: true, legacyHrefs: [E_INVOICE_POINT] },
   { href: '/e-invoices?tab=transmissions', label: '上传任务', perm: 'finance:invoice:read', group: '电子发票', matrix: 'P-12.2', ready: true, legacyHrefs: [E_INVOICE_POINT] },
   { href: '/e-invoices?tab=invoices', label: '发票查询', perm: 'finance:invoice:read', group: '电子发票', matrix: 'P-12.2', ready: true, legacyHrefs: [E_INVOICE_POINT] },
+  { href: '/e-invoices/requests', label: '开通代办', perm: 'finance:invoice:read', group: '电子发票', matrix: 'P-12.2', ready: true, legacyHrefs: [E_INVOICE_POINT] },
 ];
 
 /** Catalog includes canonical platform aliases and all established business entries. */

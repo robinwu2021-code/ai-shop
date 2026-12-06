@@ -46,6 +46,7 @@ POST	/biz/inventory/transfer/void	/biz/inventory/transfers/{transferNo}/void
 POST	/biz/invoice-application/issuances	/biz/invoice-applications/{applicationNo}/issuances
 POST	/biz/invoice-application/revisions	/biz/invoice-applications/{applicationNo}/revisions
 POST	/biz/invoice-channel-account/credentials	/biz/invoice-channel-accounts/{accountNo}/credentials
+POST	/biz/invoice-channel-request/cancellation	/biz/invoice-channel-requests/{requestNo}/cancellation
 POST	/biz/invoice/allowances	/biz/invoices/{invoiceNo}/allowances
 POST	/biz/invoice/deliveries	/biz/invoices/{invoiceNo}/deliveries
 POST	/biz/invoice/delivery/resends	/biz/invoices/{invoiceNo}/deliveries/{deliveryNo}/resends

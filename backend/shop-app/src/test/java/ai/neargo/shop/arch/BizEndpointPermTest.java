@@ -283,6 +283,8 @@ class BizEndpointPermTest {
                     put("/biz/store-orders/{orderNo}/cancel", BizPerms.ORDER_CREATE);
                     put("/biz/invoice-channel-accounts", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-channel-accounts/{accountNo}/credentials", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-channel-requests", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-channel-requests/{requestNo}/cancellation", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-channel-routes", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-applications", BizPerms.INVOICE_READ);
                     put("/biz/invoice-applications/{applicationNo}", BizPerms.INVOICE_READ);

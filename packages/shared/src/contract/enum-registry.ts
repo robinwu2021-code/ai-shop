@@ -109,6 +109,8 @@ export const ENUM_REGISTRY: EnumEntry[] = [
     note: "与 b-app:SiGatewaySource 同一取值域（TDD-发票模块 §20），运营端营业人一览标明供应商是商家自选还是跟随默认。" },
   { decl: "ops-web:EInvoiceUploadStatus", dom: "finance", shape: "STATUS", verdict: "OK", words: ["SENDING", "SENT", "HELD", "REVIEW"],
     note: "与 b-app:SiUploadStatus 同一取值域（ivc_transmission.status），运营端跨商家查看用。" },
+  { decl: "ops-web:EInvoiceChannelRequestStatus", dom: "finance", shape: "STATUS", verdict: "OK", words: ["SUBMITTED", "DONE"],
+    note: "发票开通代办状态（ivc_channel_request.status，台湾发票 P1 S14）。SUBMITTED 待认领 / PROCESSING 处理中 / DONE 已开通 / REJECTED 驳回 / CANCELLED 店长撤回。" },
   { decl: "ops-web:AppVersionPlatform", dom: "platform", shape: "CLASS", verdict: "OK", words: ["ANDROID", "IOS"],
     note: "同 shared:AppPlatform，运营端版本策略页用" },
   { decl: "ops-web:AppVersionLang", dom: "platform", shape: "CLASS", verdict: "OK", words: ["zh-Hant", "zh-Hans", "en", "ar"],

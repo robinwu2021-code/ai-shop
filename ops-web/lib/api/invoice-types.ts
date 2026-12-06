@@ -140,3 +140,70 @@ export interface EInvoiceRange {
   /** MANUAL 商家登记 / PROVIDER 服务商配给 */
   allocationOwner?: string;
 }
+
+/** 发票开通代办（台湾发票 P1 S14）：店长在 Pocket 提交，运营认领后代建账户、代录凭据，启用即完成 */
+export type EInvoiceChannelRequestStatus = "SUBMITTED" | "PROCESSING" | "DONE" | "REJECTED" | "CANCELLED";
+
+export interface EInvoiceChannelRequest {
+  requestNo: string;
+  entityNo: string;
+  storeNo: string;
+  regimeCode: string;
+  channelCode: string;
+  contactName?: string | null;
+  contactPhone?: string | null;
+  note?: string | null;
+  status: EInvoiceChannelRequestStatus;
+  accountNo?: string | null;
+  handlerNo?: string | null;
+  rejectReason?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+  updatedAt?: string | null;
+}
+
+export interface EInvoiceChannelRequestQuery {
+  status?: EInvoiceChannelRequestStatus;
+  entityNo?: string;
+  page?: number;
+  size?: number;
+}
+
+/** 开票通道账户；status PENDING 待录凭据 / ACTIVE 已核验 */
+export interface EInvoiceChannelAccount {
+  accountNo: string;
+  entityNo: string;
+  regimeCode: string;
+  channelCode: string;
+  environment: string;
+  sellerTaxId?: string | null;
+  currentRevision: number;
+  status: string;
+  verifiedAt?: string | null;
+}
+
+export interface EInvoiceChannelRoute {
+  entityNo: string;
+  regimeCode: string;
+  environment: string;
+  activeAccountNo: string;
+  routeVersion: number;
+  updatedAt?: string | null;
+}
+
+export interface EInvoiceChannelAccounts {
+  accounts: EInvoiceChannelAccount[];
+  routes: EInvoiceChannelRoute[];
+}
+
+/** 代录凭据：只走请求体，前端不留存 */
+export interface EInvoiceChannelCredentials {
+  entityNo: string;
+  user: string;
+  password: string;
+  qrAesKeyHex?: string;
+  /** 启用后绑定的号段 */
+  rangeNo: string;
+  /** 当前路由版本；还没有路由时 0 */
+  expectedRouteVersion: number;
+}

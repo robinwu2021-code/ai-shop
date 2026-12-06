@@ -45,6 +45,7 @@ describe('platform primary navigation', () => {
     expect(nav[7].children?.map(l => [l.href, l.perm, l.legacyHrefs])).toEqual([
       ['/e-invoices?tab=sellers', 'finance:invoice:read', ['/e-invoices']], ['/e-invoices/ranges', 'finance:invoice:read', ['/e-invoices']],
       ['/e-invoices?tab=transmissions', 'finance:invoice:read', ['/e-invoices']], ['/e-invoices?tab=invoices', 'finance:invoice:read', ['/e-invoices']],
+      ['/e-invoices/requests', 'finance:invoice:read', ['/e-invoices']],
     ]);
     expect(platformSections([], new Set(['/e-invoices'])).map(s => s.key)).toEqual(['eInvoice']);
     // 平台设置里不再有支付项

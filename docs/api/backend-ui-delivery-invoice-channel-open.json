@@ -1,7 +1,7 @@
 {
   "version": 1,
   "stage": "JAVA_BACKEND_UI_DEFERRED",
-  "reason": "开票通道改为商家直接开通（先建账户、再提交凭据），原生 Android（Pocket I05 / I08）待接入；原通道申请端点已删除。",
+  "reason": "开票通道改为商家直接开通（先建账户、再提交凭据），原生 Android（Pocket I05 / I08）待接入；原通道申请端点已删除。台湾发票 P1 S14 加「请平台代办」三个端点，Pocket I08 已接入（pocket main de6294dd）；Android 镜像（ai-shop-bapp handheld-pos）同步后带其提交号移入 native-android-app-exits.json。",
   "plan": "docs/technical/TDD-B端接口新分库10500修复.md",
   "contract": "docs/api/invoice.openapi.json",
   "entries": [
@@ -14,6 +14,21 @@
       "app": "b-app",
       "method": "POST",
       "path": "/biz/invoice-channel-accounts/{accountNo}/credentials"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/invoice-channel-requests"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/invoice-channel-requests"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/invoice-channel-requests/{requestNo}/cancellation"
     }
   ]
 }

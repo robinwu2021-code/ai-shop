@@ -220,6 +220,8 @@ export const UI_PERM_MAP: Record<string, string | typeof UNIMPLEMENTED> = {
   "sec:key:write": "sec:key:write",
   "sec:key:enable": "sec:key:enable",
   "finance:invoice:verify": "finance:invoice:verify",
+  // 台湾发票 P1 S14：代录开票厂商凭据（V745，只授超管）
+  "finance:invoice:credential": "finance:invoice:credential",
   "risk:blacklist:update": "risk:blacklist:update",
   "risk:rule:update": "risk:rule:update",
   "content:material:audit": "content:material:audit",

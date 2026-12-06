@@ -103,7 +103,9 @@ it("keeps generated ACTION ownership independent of settings display order", () 
   // 支付中心原生页（TDD-支付中心运营页面 P1/P2）新登记的 pay:* 码中、没有被菜单叶子用作查看码的那些，动作点都归 OPS_FINANCE（菜单 TDD §2.7 G1）
   const payCenter = Object.fromEntries(PAY_CENTER_ACTION_CODES.map((c) => [`ACT__PAY_${c}`, "OPS_FINANCE"]));
   expect(owners).toEqual({ ...actionOwnersBefore, ...payCenter, ACT__MERCHANT_SELFOP_CREATE: "OPS_MERCHANT", ACT__MERCHANT_APPLY_ONBEHALF: "OPS_MERCHANT",
-    ACT__SYSTEM_API_RESOURCE_UPDATE: "OPS_IAM" });
+    ACT__SYSTEM_API_RESOURCE_UPDATE: "OPS_IAM",
+    // 台湾发票 P1 S14：代录开票厂商凭据（V745，只授超管）
+    ACT__FINANCE_INVOICE_CREDENTIAL: "OPS_FINANCE" });
 });
 
 it.each(["product:sku:read", "message:ticket:read", "inventory:credential:read"])(

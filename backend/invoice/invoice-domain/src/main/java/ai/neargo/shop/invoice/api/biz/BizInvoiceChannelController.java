@@ -5,6 +5,7 @@ import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.AccountView;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.CreateAccountCommand;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.CredentialsCommand;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.RouteView;
+import ai.neargo.shop.invoice.service.InvoiceChannelRequestService;
 import ai.neargo.shop.invoice.service.InvoiceChannelService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
@@ -23,9 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class BizInvoiceChannelController {
     private final InvoiceChannelService channels;
+    private final InvoiceChannelRequestService requests;
 
-    public BizInvoiceChannelController(InvoiceChannelService channels) {
+    public BizInvoiceChannelController(InvoiceChannelService channels, InvoiceChannelRequestService requests) {
         this.channels = channels;
+        this.requests = requests;
     }
 
     /**
@@ -43,7 +46,12 @@ public class BizInvoiceChannelController {
     @PostMapping("/biz/invoice-channel-accounts/{accountNo}/credentials")
     public RouteView submitCredentials(@PathVariable @Size(max = 64) String accountNo,
             @Valid @RequestBody CredentialsCommand command) {
-        return channels.submitCredentials(BizInvoiceScope.current(), accountNo, command);
+        var scope = BizInvoiceScope.current();
+        var route = channels.submitCredentials(scope, accountNo, command);
+        // 商家自己开通了：同厂商还挂着的代办一并完成（台湾发票 P1 S14）
+        channels.accounts(scope).stream().filter(a -> a.accountNo().equals(accountNo)).findFirst()
+                .ifPresent(a -> requests.completeForAccount(scope, accountNo, a.channelCode()));
+        return route;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
