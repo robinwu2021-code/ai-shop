@@ -36,6 +36,8 @@ final class ShopStoreMemberRoutes {
             // 商户主体（「我的门店 › 商户」）
             HostRoute.of("GET,POST,PUT", "/biz/entities(?:/.*)?"),
             HostRoute.of("GET", "/biz/entity"),
+            // 台湾 P0 S5 进件状态（K4）：Pocket 门店详情与进件状态页按所选门店查渠道状态与刷新；12-07 .81 上漏登记 70006
+            HostRoute.of("GET,POST", "/biz/entity/onboarding-status(?:/refresh)?"),
             // 本店的分类、发货设置、运费模板、线上售卖规则、库存同步
             // （09-API设计 §0.6 起门店号不进路径的几条：门店号走查询串 / 请求体，不传 = 所选门店）
             HostRoute.of("GET,POST,PUT", STORE + "(?:ship-setting|freight-template|sell-rules|stock-sync)"),
@@ -102,6 +104,9 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET,POST", "/biz/invoice-channel-accounts"),
             HostRoute.of("POST", "/biz/invoice-channel-accounts/" + ID + "/credentials"),
             HostRoute.of("GET", "/biz/invoice-channel-routes"),
+            // 台湾发票 IV3 开通代办（I-S14）：店长提交、查看、撤回；权限码 biz:invoice:setup 由控制器判。12-07 .81 上漏登记 70006
+            HostRoute.of("GET,POST", "/biz/invoice-channel-requests"),
+            HostRoute.of("POST", "/biz/invoice-channel-requests/" + ID + "/cancellation"),
             HostRoute.of("GET,POST,PUT", "/biz/invoice-setup/(?:profile|providers|ranges|provider-verification|provider-tracks|provider-ranges)"),
             // 门店开票设定与常用品项（TDD-统一订单与开票资料 P2）：读 biz:invoice:read、写 biz:invoice:setup，由控制器判
             HostRoute.of("GET,PUT", "/biz/invoice-setup/store-settings"),

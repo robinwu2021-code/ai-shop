@@ -417,12 +417,31 @@ class StoreScopedDailyRoutesFlowTest {
                 {"POST", "/biz/invoices/IVC-NO-SUCH/retransmissions"}, {"POST", "/biz/invoices/IVC-NO-SUCH/provider-checks"},
                 {"PUT", "/biz/invoice-setup/profile"}, {"POST", "/biz/invoice-setup/ranges"},
                 {"POST", "/biz/invoice-setup/provider-verification"}, {"POST", "/biz/invoice-setup/provider-tracks"},
-                {"POST", "/biz/invoice-setup/provider-ranges"}}) {
+                {"POST", "/biz/invoice-setup/provider-ranges"},
+                // 台湾发票 IV3 开通代办（I-S14）：12-07 模拟器验收在 .81 上 70006 STORE_ACCESS，即漏登记
+                {"GET", "/biz/invoice-channel-requests"}, {"POST", "/biz/invoice-channel-requests"},
+                {"POST", "/biz/invoice-channel-requests/ICR-MISSING/cancellation"}}) {
             var request = switch (r[0]) {
                 case "GET" -> get(r[1]);
                 case "PUT" -> put(r[1]);
                 default -> post(r[1]);
             };
+            var response = mvc.perform(request.header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andReturn().getResponse();
+            String body = response.getContentAsString();
+            assertFalse(body.contains("STORE_ACCESS"), r[0] + " " + r[1] + " → " + body);
+        }
+    }
+
+    @Test
+    @DisplayName("★★★ 进件状态（/biz/entity/onboarding-status，台湾 P0 S5）在新模型门店上能进门店（12-07 .81 上 70006 STORE_ACCESS）")
+    void onboardingStatusRoutesPassAdmission() throws Exception {
+        String[] o = newModelOwner("15965020981");
+        for (String[] r : new String[][] {
+                {"GET", "/biz/entity/onboarding-status?entityNo=E-MISSING&storeNo=" + o[1]},
+                {"POST", "/biz/entity/onboarding-status/refresh"}, {"POST", "/biz/entity/onboarding-status"}}) {
+            var request = "GET".equals(r[0]) ? get(r[1]) : post(r[1]);
             var response = mvc.perform(request.header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andReturn().getResponse();
