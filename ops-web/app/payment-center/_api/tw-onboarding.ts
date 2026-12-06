@@ -7,6 +7,22 @@ import {
   type MaterialCondition, type MaterialField, type OnboardingDraft, type OnboardingRow,
 } from "./types";
 
+// ── 发票使用类型（台湾发票 P1 I-O1）──
+
+export const INVOICE_USAGES = ["UNIFORM_INVOICE", "EXEMPT_SMALL", "NONE_NATURAL_PERSON"] as const;
+export type InvoiceUsage = (typeof INVOICE_USAGES)[number];
+
+/**
+ * 主体资料里的发票使用类型（near-pay TW_ENTITY_3 的 invoiceUsage）。个人主体固定「未办税籍」（near-pay 保存时强制写入，
+ * 旧修订没有这个键也一样）；公司、行号只认两种取值，没填或回送 NONE_NATURAL_PERSON 都算未申报（null），与 near-pay 一致。
+ */
+export function invoiceUsageOf(fields: Record<string, string | null> | null | undefined): { usage: InvoiceUsage | null; person: boolean } {
+  const person = fields?.legalForm === "NATURAL_PERSON";
+  if (person) return { usage: "NONE_NATURAL_PERSON", person };
+  const v = fields?.invoiceUsage;
+  return { usage: v === "UNIFORM_INVOICE" || v === "EXEMPT_SMALL" ? v : null, person };
+}
+
 // ── 渠道资料模板 ──
 
 export const MAX_MATERIAL_FIELDS = 40;

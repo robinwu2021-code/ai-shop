@@ -6,7 +6,7 @@ import { createHttpPayCenterApi } from "./_api/api";
 import { createMockPayCenterApi } from "./_api/mock";
 import {
   buildEntityRequestMore, canConfirmPrefill, canRestart, catalogForm, catalogSave, channelMaterialChanges, channelMaterialOptions, draftStorePhotos,
-  canRetryPrefill, manualResultError, otherChannelDraft, parseMaterialSchema, prefillStuck,
+  canRetryPrefill, invoiceUsageOf, manualResultError, otherChannelDraft, parseMaterialSchema, prefillStuck,
 } from "./_api/tw-onboarding";
 import { materialFieldDefs } from "./onboarding-workspace";
 import type { OnboardingRow } from "./_api/types";
@@ -183,5 +183,18 @@ describe("O5 核准后交接", () => {
   it("启用进度映射到三步：核验（含开产品）→ 导入密钥 → 激活 → 完成", () => {
     expect(["PENDING_VERIFICATION", "PENDING_PRODUCTS", "PENDING_CREDENTIAL", "PENDING_ACTIVATION", "ACTIVE", "SUSPENDED", undefined].map(handoverStage))
       .toEqual([0, 0, 1, 2, 3, null, null]);
+  });
+});
+
+describe("台湾发票 P1 I-O1：主体审核的发票使用类型", () => {
+  it("公司、行号按申报值；没填或非法值算未申报", () => {
+    expect(invoiceUsageOf({ legalForm: "COMPANY", invoiceUsage: "EXEMPT_SMALL" })).toEqual({ usage: "EXEMPT_SMALL", person: false });
+    expect(invoiceUsageOf({ legalForm: "ENTERPRISE", invoiceUsage: "UNIFORM_INVOICE" })).toEqual({ usage: "UNIFORM_INVOICE", person: false });
+    expect(invoiceUsageOf({ legalForm: "COMPANY" })).toEqual({ usage: null, person: false });
+    expect(invoiceUsageOf({ legalForm: "COMPANY", invoiceUsage: "NONE_NATURAL_PERSON" }).usage).toBeNull();
+    expect(invoiceUsageOf(null)).toEqual({ usage: null, person: false });
+  });
+  it("个人固定未办税籍，即便旧修订没有这个键", () => {
+    expect(invoiceUsageOf({ legalForm: "NATURAL_PERSON" })).toEqual({ usage: "NONE_NATURAL_PERSON", person: true });
   });
 });

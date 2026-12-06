@@ -13,6 +13,7 @@ import { ENTITY_REVIEW_COPY, type EntityReviewCopy } from "./entity-review-copy"
 import { MiniTable } from "./shared";
 import { twChannelLabel } from "./tw-health";
 import { TW_COPY } from "./tw-copy";
+import { invoiceUsageOf } from "@/app/payment-center/_api/tw-onboarding";
 
 export const VIEW_SENSITIVE = "pay:merchant:view-sensitive";
 export const useErc = () => useCopy(ENTITY_REVIEW_COPY);
@@ -50,6 +51,19 @@ export function StorePhotoThumbs({ photos, load, empty }: { photos: [purpose: st
         ))}
       </div>
     </div>
+  );
+}
+
+/** 发票使用类型（台湾发票 P1 I-O1）：中文枚举 + 提示对照税籍登记证明；公司、行号未申报时另提示。 */
+export function InvoiceUsageSection({ fields }: { fields: Record<string, string | null> }) {
+  const e = useErc();
+  const { usage, person } = invoiceUsageOf(fields);
+  return (
+    <section>
+      <h4 className="mb-2 txt-label text-muted-foreground">{e.sectionInvoiceUsage}</h4>
+      <p className="txt-body">{usage ? erLabel(e, "iu", usage) : e.iuUndeclared}</p>
+      {!person && <Notice tone={usage ? "info" : "warning"} className="mt-2">{usage ? e.iuHint : e.iuUndeclaredHint}</Notice>}
+    </section>
   );
 }
 

@@ -25,7 +25,7 @@ import { fmtTime } from "@/lib/utils";
 import { notify } from "@/lib/notify";
 import { MERCHANT_WS_COPY, type MerchantWsCopy } from "./merchant-workspace-copy";
 import { DetailLoader, MiniTable, joinCsv, reasonField, usePc, yesNo, type C } from "./shared";
-import { EntityApplicationSections, VIEW_SENSITIVE, erLabel, useErc } from "./entity-review";
+import { EntityApplicationSections, InvoiceUsageSection, VIEW_SENSITIVE, erLabel, useErc } from "./entity-review";
 import { buildEntityRequestMore, channelMaterialOptions } from "@/app/payment-center/_api/tw-onboarding";
 import { twChannelLabel } from "./tw-health";
 import { TW_COPY } from "./tw-copy";
@@ -397,6 +397,7 @@ function EntityMaterialsView({ api, merchantNo, revisionNo, data }: { api: PayCe
         ]} />
         {!canSensitive && Object.keys(data.documents).length > 0 && <Notice tone="info" className="mt-2">{er.sensitiveLocked}</Notice>}
       </section>
+      <InvoiceUsageSection fields={data.fields} />
       <EntityApplicationSections data={data} loadPhoto={(photoNo) => api.merchants.entityStorePhoto(merchantNo, revisionNo, photoNo)} />
       {viewer && (
         <section>

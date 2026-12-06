@@ -36,6 +36,13 @@ const zh = {
   moreChannelMaterials: "要补的渠道资料",
   morePhotos: "要补的门店照片",
   moreNeedAny: "至少勾一项要补的主体字段、证件、渠道资料或门店照片（不能只写理由）",
+  sectionInvoiceUsage: "发票使用类型",
+  iu_UNIFORM_INVOICE: "使用统一发票（核定使用）",
+  iu_EXEMPT_SMALL: "免用统一发票（核定免用，开立收据）",
+  iu_NONE_NATURAL_PERSON: "未办税籍的个人（不开发票）",
+  iuUndeclared: "未申报",
+  iuHint: "请对照税籍登记证明核对：核定免用、未办税籍的主体审核通过后不能开通电子发票；要改类型须商户在 Pocket 修改主体资料并重新送审。",
+  iuUndeclaredHint: "公司、行号应申报发票使用类型。未申报的主体在发票资格开关打开后不能开通电子发票，可退回补件让商户补填（字段 invoiceUsage）。",
 
   // ── O2 渠道目录 ──
   onboardingProfile: "进件配置",
@@ -141,6 +148,13 @@ const en: typeof zh = {
   moreChannelMaterials: "Channel materials to resubmit",
   morePhotos: "Store photos to retake",
   moreNeedAny: "Tick at least one entity field, document, channel material or store photo (a reason alone is not enough)",
+  sectionInvoiceUsage: "Invoice usage",
+  iu_UNIFORM_INVOICE: "Issues uniform invoices (approved to use)",
+  iu_EXEMPT_SMALL: "Exempt from uniform invoices (issues receipts)",
+  iu_NONE_NATURAL_PERSON: "Individual without tax registration (no invoices)",
+  iuUndeclared: "Not declared",
+  iuHint: "Check it against the tax registration certificate: exempt entities and unregistered individuals cannot enable e-invoicing after approval; changing the type needs the merchant to revise the entity profile in Pocket and resubmit.",
+  iuUndeclaredHint: "Companies and firms should declare their invoice usage. Once eligibility enforcement is on, undeclared entities cannot enable e-invoicing; request more to have the merchant fill it in (field invoiceUsage).",
 
   onboardingProfile: "Onboarding setup",
   onboardingProfileTitle: "Channel onboarding setup",
