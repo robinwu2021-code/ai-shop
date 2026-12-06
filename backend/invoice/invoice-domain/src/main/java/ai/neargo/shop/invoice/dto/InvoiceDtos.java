@@ -76,8 +76,13 @@ public final class InvoiceDtos {
     public record RegimeProfileReq(
             /** 市场（税制）；不传 = 系统默认市场 */
             @Size(max = 16) String regimeCode,
-            @NotBlank @Size(max = 32) String sellerTaxId,
-            @NotBlank @Size(max = 128) String sellerName,
+            /**
+             * 已废弃（台湾发票 P1 S15）：统编取自主体登记资料。仍可传，与主体资料不一致时 {@code 10400 / SELLER_MISMATCH}；
+             * 只有拿不到主体统编且未开资格拦截时才用这里的值。
+             */
+            @Deprecated @Size(max = 32) String sellerTaxId,
+            /** 已废弃：名称取自主体登记资料，主体没有名称时才用这里的值。 */
+            @Deprecated @Size(max = 128) String sellerName,
             /** 商家自选的开票供应商，须在该市场支持的供应商里；不传或空 = 跟随市场默认供应商 */
             @Size(max = 32) String gatewayCode,
             /** 台湾 QR 加密 AES Key（32 位十六进制）；不传 = 不改已存的密钥 */
@@ -102,7 +107,17 @@ public final class InvoiceDtos {
     }
 
     /** @param periodCode 期别（如 11512）；不传 = 当期 */
-    public record ProviderRangeReq(@Pattern(regexp = "\\d{5}") String periodCode) {}
+    /**
+     * @param storeNo 号段归属门店（台湾发票 P1 S13：字轨按店）。B 端不传 = 当前门店；运营端必填
+     */
+    public record ProviderRangeReq(@Pattern(regexp = "\\d{5}") String periodCode, @Size(max = 32) String storeNo) {
+        public ProviderRangeReq(String periodCode) {
+            this(periodCode, null);
+        }
+    }
+
+    /** 运营端把存量的主体共用号段（{@code '*'}）改派到某家店；只允许没用过的号段。 */
+    public record RangeStoreReq(@NotBlank @Size(max = 32) String storeNo) {}
 
     /**
      * 服务商侧某期字轨（TDD-发票-加值中心模板-鲸跃与汎宇 §4）。
@@ -140,8 +155,11 @@ public final class InvoiceDtos {
             @NotBlank @Size(max = 4) String track,
             @NotNull @Min(0) @Max(99_999_999) Integer startNo,
             @NotNull @Min(0) @Max(99_999_999) Integer endNo,
-            /** 空 = 主体内各店共用 */
-            @Size(max = 64) String storeNo) {}
+            /**
+             * 号段归属门店（台湾发票 P1 S13）：新号段必须属于某家店、且门店属于该主体，不再接受 {@code '*'}。
+             * B 端不传 = 当前门店；运营端必填。
+             */
+            @Size(max = 32) String storeNo) {}
 
     /**
      * 门店上传积压。pending 含待发、发送中、退避中；dueSoon = 已过预警时点未到期限；overdue = 已过法定期限仍未送达。

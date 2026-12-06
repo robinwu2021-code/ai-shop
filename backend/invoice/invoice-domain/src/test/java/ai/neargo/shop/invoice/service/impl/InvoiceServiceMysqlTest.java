@@ -1951,6 +1951,100 @@ class InvoiceServiceMysqlTest {
         }
     }
 
+    /**
+     * 台湾发票 P1 S13：新号段必须属于本主体的某家店（不再写 '*'）；有路由时新号段自动归当前账户、开票能取到；
+     * 按店列表含本店专用与主体共用；存量 '*' 号段没用过时可以改派到某家店。
+     */
+    @Test
+    void rangesBelongToAStoreAndNewRangesFollowTheActiveAccount() {
+        var ops = new Scope("T1", "E1", "*", "OPS1");
+        var missing = assertThrows(ai.neargo.shop.common.BizDetailedException.class,
+                () -> setup.addRange(ops, new NumberRangeReq("TW_EGUI", period, "AC", 1, 50, null)));
+        assertEquals(java.util.Map.of("reason", "RANGE_STORE_REQUIRED"), missing.details());
+        assertEquals(java.util.Map.of("reason", "RANGE_STORE_REQUIRED"), assertThrows(
+                ai.neargo.shop.common.BizDetailedException.class,
+                () -> setup.addRange(SCOPE, new NumberRangeReq("TW_EGUI", period, "AC", 1, 50, "*"))).details());
+        assertEquals(java.util.Map.of("reason", "RANGE_STORE_NOT_OWNED"), assertThrows(
+                ai.neargo.shop.common.BizDetailedException.class,
+                () -> setup.addRange(SCOPE, new NumberRangeReq("TW_EGUI", period, "AC", 1, 50, "S9"))).details());
+        var s2 = setup.addRange(ops, new NumberRangeReq("TW_EGUI", period, "AC", 1, 50, "S2"));
+        assertEquals("S2", s2.storeNo());
+        assertEquals("S1", setup.ranges(SCOPE, period).stream().filter(r -> r.track().equals("AB")).findFirst()
+                .orElseThrow().storeNo(), "B 端不传门店：归当前门店");
+
+        // 存量共用号段：只能改派没用过的
+        svc.update("INSERT INTO ivc_number_range (tenant_no, entity_no, range_no, regime_code, store_no, period_code,"
+                + " track, start_no, end_no, next_no, status, allocation_owner, created_at, updated_at) VALUES"
+                + " ('T1','E1','RNG-SHARED','TW_EGUI','*',?,'AF',1,50,1,'ACTIVE','MANUAL',NOW(),NOW()),"
+                + " ('T1','E1','RNG-USED','TW_EGUI','*',?,'AG',1,50,3,'ACTIVE','MANUAL',NOW(),NOW())", period, period);
+        assertEquals(List.of("AB", "AF", "AG"), setup.ranges(SCOPE, period, "S1").stream().map(r -> r.track()).toList(),
+                "按店：本店专用 + 主体共用");
+        assertEquals(List.of("AB", "AC", "AF", "AG"), setup.ranges(SCOPE, period, "ALL").stream()
+                .map(r -> r.track()).toList());
+        assertEquals("S2", setup.assignRangeStore(ops, "RNG-SHARED", "S2").storeNo());
+        assertEquals("S2", svc.queryForObject("SELECT store_no FROM ivc_number_range WHERE range_no='RNG-SHARED'",
+                String.class));
+        assertCode(ErrorCode.INVOICE_RANGE_INVALID, () -> setup.assignRangeStore(ops, "RNG-USED", "S2"));
+        assertCode(ErrorCode.INVOICE_RANGE_INVALID, () -> setup.assignRangeStore(ops, "RNG-SHARED", "S1"));
+        assertEquals(java.util.Map.of("reason", "RANGE_STORE_NOT_OWNED"), assertThrows(
+                ai.neargo.shop.common.BizDetailedException.class,
+                () -> setup.assignRangeStore(ops, "RNG-USED", "S9")).details());
+
+        // 有路由时：用完绑定号段后新登记的号段自动归当前账户，开票能取到
+        svc.update("DELETE FROM ivc_number_range WHERE track IN ('AC','AF','AG')");
+        var bound = setup.ranges(SCOPE, period).getFirst().rangeNo();
+        var account = bindChannel(SCOPE, "PROV", "12345675", "OFFICE-OLD", bound, 0L);
+        svc.update("UPDATE ivc_number_range SET next_no=end_no+1, status='EXHAUSTED' WHERE range_no=?", bound);
+        var fresh = setup.addRange(SCOPE, new NumberRangeReq("TW_EGUI", period, "AH", 1, 50, null));
+        assertEquals(account, svc.queryForObject("SELECT channel_account_no FROM ivc_number_range WHERE range_no=?",
+                String.class, fresh.rangeNo()));
+        var issued = issueApplication(SCOPE, "ROUTED-NEW-RANGE");
+        assertEquals("AH00000001", issued.fiscalNumber());
+        assertEquals(account, invoices.get(SCOPE, issued.invoiceNo()).channelAccountNo());
+    }
+
+    /**
+     * 台湾发票 P1 S15：营业人统编、名称取自主体登记资料；请求里的统编与主体不一致报 SELLER_MISMATCH；
+     * 主体没有统编时，开了拦截就拒绝，没开时沿用请求里的值（存量兼容）。
+     */
+    @Test
+    void sellerTaxIdAndNameComeFromTheEntityRegistration() {
+        var port = mock(ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.class);
+        when(port.of("T1", "E1")).thenReturn(new ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.Eligibility(
+                "UNIFORM_INVOICE", "53212539", "登記名稱股份有限公司", true, null));
+        var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("port", port);
+        var target = org.springframework.test.util.AopTestUtils.getTargetObject(setup);
+        var original = org.springframework.test.util.ReflectionTestUtils.getField(target, "eligibility");
+        java.util.function.Consumer<Boolean> guard = enforce -> org.springframework.test.util.ReflectionTestUtils.setField(
+                target, "eligibility", new InvoiceEligibilityGuard(
+                        beans.getBeanProvider(ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.class), enforce));
+        try {
+            guard.accept(false);
+            var saved = setup.saveProfile(SCOPE, new RegimeProfileReq("TW_EGUI", null, null, "TEST", null, null, null,
+                    null, null, null, null, null));
+            assertEquals("53212539", saved.sellerTaxId());
+            assertEquals("登記名稱股份有限公司", saved.sellerName());
+            assertEquals("53212539", setup.saveProfile(SCOPE, new RegimeProfileReq("TW_EGUI", "53212539", "隨便填", "TEST",
+                    null, null, null, null, null, null, null, null)).sellerTaxId(), "同统编可以带，名称仍取主体");
+            assertEquals("登記名稱股份有限公司", setup.profile(SCOPE).orElseThrow().sellerName());
+            var mismatch = assertThrows(ai.neargo.shop.common.BizDetailedException.class, () -> setup.saveProfile(SCOPE,
+                    new RegimeProfileReq("TW_EGUI", "12345675", "示例營業人", "TEST", null, null, null, null, null, null,
+                            null, null)));
+            assertEquals(java.util.Map.of("reason", "SELLER_MISMATCH"), mismatch.details());
+
+            when(port.of("T1", "E1")).thenReturn(new ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.Eligibility(
+                    null, null, "存量主體", false, "NOT_DECLARED"));
+            assertEquals("12345675", setup.saveProfile(SCOPE, new RegimeProfileReq("TW_EGUI", "12345675", "示例營業人",
+                    "TEST", null, null, null, null, null, null, null, null)).sellerTaxId(), "未开拦截：沿用请求里的统编");
+            var missing = assertThrows(ai.neargo.shop.common.BizDetailedException.class, () -> setup.saveProfile(SCOPE,
+                    new RegimeProfileReq("TW_EGUI", null, null, "TEST", null, null, null, null, null, null, null, null)));
+            assertEquals(java.util.Map.of("reason", "SELLER_TAX_ID_MISSING"), missing.details());
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(target, "eligibility", original);
+        }
+    }
+
     private static void assertCode(ErrorCode code, Runnable call) {
         var e = assertThrows(BizException.class, call::run);
         assertEquals(code, e.errorCode());
@@ -2339,6 +2433,16 @@ class InvoiceServiceMysqlTest {
             ai.neargo.shop.common.config.ModuleDataSourceRegistrar.class})
     static class Config {
         @Bean PrintQueryService deliveryPrintQuery() { return mock(PrintQueryService.class); }
+        /** 门店归属：E1 有 S1、S2、OTHER，E2 有 S2、S9。 */
+        @Bean ai.neargo.shop.spi.user.MerchantScopeFactsPort storeFacts() {
+            var owned = Map.of("E1", Set.of("S1", "S2", "OTHER"), "E2", Set.of("S2", "S9"));
+            return new ai.neargo.shop.spi.user.MerchantScopeFactsPort() {
+                public boolean entityActive(String tenantNo, String entityNo) { return true; }
+                public boolean storesOwned(String tenantNo, String entityNo, Set<String> storeNos) {
+                    return owned.getOrDefault(entityNo, Set.of()).containsAll(storeNos);
+                }
+            };
+        }
         @Bean PrintExportFacade deliveryExports() { return mock(PrintExportFacade.class); }
         @Bean OtpSendService deliveryOtp() { return mock(OtpSendService.class); }
         @Bean MailPort deliveryMail() { return mock(MailPort.class); }

@@ -5,6 +5,7 @@ import ai.neargo.secret.api.KeyOwner;
 import ai.neargo.secret.api.SecretNamespace;
 import ai.neargo.secret.api.SecretVault;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.CredentialFieldVO;
@@ -53,6 +54,7 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -91,6 +93,9 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     private final InvoiceMapper invoices;
     @Autowired(required = false)
     private InvoiceChannelService channels;
+    /** 门店归属（台湾发票 P1 S13）；没有实现时不校验（单测） */
+    @Autowired(required = false)
+    private ObjectProvider<ai.neargo.shop.spi.user.MerchantScopeFactsPort> storeFacts;
     /** 发票资格拦截（台湾发票 P1 S8）；没装配时不拦（单测手工装配） */
     @Autowired(required = false)
     private InvoiceEligibilityGuard eligibility;
@@ -122,7 +127,8 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         if (eligibility != null) eligibility.require(scope);
         var regime = regimes.require(req.regimeCode() == null || req.regimeCode().isBlank()
                 ? policy.defaultRegime() : req.regimeCode());
-        regime.validateSeller(req.sellerTaxId());
+        var seller = seller(scope, req);
+        regime.validateSeller(seller.taxId());
         String chosen = blankToNull(req.gatewayCode());
         if (chosen != null) policy.requireSelectable(regime.code(), chosen);
         var now = LocalDateTime.now(ZoneOffset.UTC);
@@ -137,8 +143,8 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
             p.setCreatedBy(scope.actorNo());
             p.setCreatedAt(now);
         }
-        p.setSellerTaxId(req.sellerTaxId());
-        p.setSellerName(req.sellerName());
+        p.setSellerTaxId(seller.taxId());
+        p.setSellerName(seller.name());
         p.setGatewayCode(chosen);
         p.setMemberCarrierType(req.memberCarrierType());
         p.setAutoIssue(Boolean.TRUE.equals(req.autoIssue()));
@@ -177,18 +183,98 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         return view(p);
     }
 
+    /** 营业人统编与名称（台湾发票 P1 S15）。 */
+    record Seller(String taxId, String name) {}
+
+    static final String SELLER_MISMATCH = "SELLER_MISMATCH";
+    static final String SELLER_TAX_ID_MISSING = "SELLER_TAX_ID_MISSING";
+
+    /**
+     * 统编、名称取自主体登记资料（{@code mch_entity.pay_registration_no}、{@code name}），商家不再自由填写。
+     * 请求里带了统编且与主体资料不一致 → {@code 10400 / SELLER_MISMATCH}。
+     * 主体资料里没有统编（个人、未核准、存量未补齐）：开了资格拦截就拒绝；没开时沿用请求里的值（兼容存量，补齐后打开拦截）。
+     */
+    Seller seller(Scope scope, RegimeProfileReq req) {
+        var facts = eligibility == null ? null : eligibility.facts(scope).orElse(null);
+        String requested = blankToNull(req.sellerTaxId());
+        String entityTaxId = facts == null ? null : blankToNull(facts.sellerTaxId());
+        if (entityTaxId != null) {
+            if (requested != null && !requested.equals(entityTaxId))
+                throw new BizDetailedException(ErrorCode.BAD_REQUEST, Map.of("reason", SELLER_MISMATCH));
+            String name = blankToNull(facts.sellerName());
+            return new Seller(entityTaxId, name != null ? name : blankToNull(req.sellerName()));
+        }
+        if ((eligibility != null && eligibility.enforcing()) || requested == null || blankToNull(req.sellerName()) == null)
+            throw new BizDetailedException(ErrorCode.BAD_REQUEST, Map.of("reason", SELLER_TAX_ID_MISSING));
+        return new Seller(requested, blankToNull(req.sellerName()));
+    }
+
+    static final String ALL_STORES = "ALL";
+    static final String SHARED_STORE = "*";
+    static final String RANGE_STORE_REQUIRED = "RANGE_STORE_REQUIRED";
+    static final String RANGE_STORE_NOT_OWNED = "RANGE_STORE_NOT_OWNED";
+
     @Override
-    public List<NumberRangeVO> ranges(Scope scope, String periodCode) {
+    public List<NumberRangeVO> ranges(Scope scope, String periodCode, String storeNo) {
+        String store = blankToNull(storeNo);
+        boolean all = store == null || ALL_STORES.equals(store);
         return ranges.selectList(new QueryWrapper<IvcNumberRange>().eq("tenant_no", scope.tenantNo())
                         .eq("entity_no", scope.entityNo()).eq(periodCode != null, "period_code", periodCode)
+                        .in(!all, "store_no", store, SHARED_STORE)
                         .orderByDesc("period_code").orderByAsc("track", "start_no"))
                 .stream().map(InvoiceSetupServiceImpl::view).toList();
     }
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
+    public NumberRangeVO assignRangeStore(Scope scope, String rangeNo, String storeNo) {
+        String store = rangeStore(scope, storeNo);
+        var r = ranges.selectOne(new QueryWrapper<IvcNumberRange>().eq("tenant_no", scope.tenantNo())
+                .eq("entity_no", scope.entityNo()).eq("range_no", rangeNo).last("FOR UPDATE"));
+        if (r == null) throw BizException.of(ErrorCode.INVOICE_RANGE_INVALID);
+        if (store.equals(r.getStoreNo())) return view(r);
+        // 只改派没用过的共用号段：用过的号已经以「各店共用」开出去，改派会让同一号段两种归属
+        if (!SHARED_STORE.equals(r.getStoreNo()) || !Objects.equals(r.getNextNo(), r.getStartNo()))
+            throw BizException.of(ErrorCode.INVOICE_RANGE_INVALID);
+        if (ranges.update(null, new UpdateWrapper<IvcNumberRange>().eq("id", r.getId()).eq("store_no", SHARED_STORE)
+                .apply("next_no = start_no").set("store_no", store).set("updated_by", scope.actorNo())
+                .set("updated_at", LocalDateTime.now(ZoneOffset.UTC))) != 1)
+            throw BizException.of(ErrorCode.INVOICE_RANGE_INVALID);
+        r.setStoreNo(store);
+        return view(r);
+    }
+
+    /**
+     * 新号段的归属门店（台湾发票 P1 S13）：请求里的门店，缺省取作用域的门店（B 端当前门店）；
+     * 不接受 {@code '*'}，门店必须属于该主体。
+     */
+    String rangeStore(Scope scope, String requested) {
+        String store = blankToNull(requested);
+        if (store == null && !SHARED_STORE.equals(scope.storeNo())) store = blankToNull(scope.storeNo());
+        if (store == null || SHARED_STORE.equals(store) || ALL_STORES.equals(store))
+            throw new BizDetailedException(ErrorCode.BAD_REQUEST, Map.of("reason", RANGE_STORE_REQUIRED));
+        var facts = storeFacts == null ? null : storeFacts.getIfAvailable();
+        if (facts != null && !facts.storesOwned(scope.tenantNo(), scope.entityNo(), Set.of(store)))
+            throw new BizDetailedException(ErrorCode.BAD_REQUEST, Map.of("reason", RANGE_STORE_NOT_OWNED));
+        return store;
+    }
+
+    /**
+     * 新号段归当前使用中的通道账户（台湾发票 P1 S13 / 3.2）：有路由时取号只取绑定了该账户的号段，
+     * 不写的话新登记、新领的号段开票时取不到。没有路由时为空（与原来一样）。
+     */
+    private String routeAccount(Scope scope, String regimeCode) {
+        if (channels == null) return null;
+        return channels.routes(new Scope(scope.tenantNo(), scope.entityNo(), SHARED_STORE, scope.actorNo())).stream()
+                .filter(route -> regimeCode.equals(route.regimeCode())).map(route -> route.activeAccountNo())
+                .findFirst().orElse(null);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public NumberRangeVO addRange(Scope scope, NumberRangeReq req) {
         var regime = regimes.require(req.regimeCode());
+        String store = rangeStore(scope, req.storeNo());
         regime.validateRange(req.periodCode(), req.track(), req.startNo(), req.endNo());
         if (ranges.countOverlap(scope.tenantNo(), scope.entityNo(), regime.code(), req.periodCode(), req.track(),
                 req.startNo(), req.endNo()) > 0) throw BizException.of(ErrorCode.INVOICE_RANGE_INVALID);
@@ -198,7 +284,8 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         r.setTenantNo(scope.tenantNo());
         r.setEntityNo(scope.entityNo());
         r.setRegimeCode(regime.code());
-        r.setStoreNo(req.storeNo() == null || req.storeNo().isBlank() ? "*" : req.storeNo());
+        r.setStoreNo(store);
+        r.setChannelAccountNo(routeAccount(scope, regime.code()));
         r.setPeriodCode(req.periodCode());
         r.setTrack(req.track());
         r.setStartNo(req.startNo());
@@ -246,7 +333,15 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     }
 
     @Override
-    public NumberRangeVO fetchProviderRange(Scope scope, String periodCode) {
+    public NumberRangeVO fetchProviderRange(Scope scope, String periodCode, String storeNo) {
+        return fetchRange(scope, periodCode, rangeStore(scope, storeNo));
+    }
+
+    /**
+     * @param store 号段归属门店；系统自动领号（巡检）仍写主体共用 {@code '*'}：按店水位与告警（I-S13b）上线前，
+     *              自动领号只按主体判断余量
+     */
+    private NumberRangeVO fetchRange(Scope scope, String periodCode, String store) {
         var p = requireProfile(scope);
         var regime = regimes.require(p.getRegimeCode());
         String current = regime.periodOf(Instant.now());
@@ -267,7 +362,8 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
             storeQrKey(p, got.qrKey(), scope.actorNo());
         var same = ranges.selectOne(new QueryWrapper<IvcNumberRange>().eq("tenant_no", scope.tenantNo())
                 .eq("entity_no", scope.entityNo()).eq("regime_code", regime.code()).eq("period_code", period)
-                .eq("track", got.track()).eq("start_no", got.startNo()).eq("end_no", got.endNo()).last("LIMIT 1"));
+                .eq("track", got.track()).eq("start_no", got.startNo()).eq("end_no", got.endNo())
+                .eq("store_no", store).last("LIMIT 1"));
         if (same != null) return view(same);
         regime.validateRange(period, got.track(), got.startNo(), got.endNo());
         if (ranges.countOverlap(scope.tenantNo(), scope.entityNo(), regime.code(), period, got.track(),
@@ -278,7 +374,8 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         r.setTenantNo(scope.tenantNo());
         r.setEntityNo(scope.entityNo());
         r.setRegimeCode(regime.code());
-        r.setStoreNo("*");
+        r.setStoreNo(store);
+        r.setChannelAccountNo(routeAccount(scope, regime.code()));
         r.setPeriodCode(period);
         r.setTrack(got.track());
         r.setStartNo(got.startNo());
@@ -616,7 +713,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     /** 业务动作：自动领号失败（服务商拒绝、号段冲突）不中断巡检，转为提醒，由人处理。 */
     private boolean autoFetch(IvcRegimeProfile p, String period) {
         try {
-            fetchProviderRange(new Scope(p.getTenantNo(), p.getEntityNo(), "*", SYSTEM_ACTOR), period);
+            fetchRange(new Scope(p.getTenantNo(), p.getEntityNo(), SHARED_STORE, SYSTEM_ACTOR), period, SHARED_STORE);
             log.info("INVOICE_RANGE_AUTO_FETCHED tenant={} entity={} period={}", p.getTenantNo(), p.getEntityNo(), period);
             return true;
         } catch (BizException e) {

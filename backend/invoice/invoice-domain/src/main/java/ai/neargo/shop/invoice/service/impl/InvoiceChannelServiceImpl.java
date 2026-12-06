@@ -233,21 +233,26 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         if (current != expectedRouteVersion) throw conflict();
         String currentPeriod = regimes.require(profile.getRegimeCode()).periodOf(Instant.now());
         var range = first(jdbc.query("""
-                SELECT channel_account_no, start_no, next_no FROM ivc_number_range
+                SELECT channel_account_no, start_no, next_no, allocation_owner FROM ivc_number_range
                  WHERE tenant_no=? AND entity_no=? AND regime_code=? AND range_no=?
                    AND period_code=? AND status='ACTIVE' AND next_no <= end_no FOR UPDATE
-                """, (rs, i) -> new AccountRange(rs.getString(1), rs.getLong(2), rs.getLong(3)), scope.tenantNo(),
-                scope.entityNo(), profile.getRegimeCode(), rangeNo, currentPeriod))
+                """, (rs, i) -> new AccountRange(rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getString(4)),
+                scope.tenantNo(), scope.entityNo(), profile.getRegimeCode(), rangeNo, currentPeriod))
                 .orElseThrow(() -> BizException.of(ErrorCode.INVOICE_RANGE_INVALID));
         String other = range.accountNo();
-        if ((other == null && range.start() != range.next()) || (other != null && !other.equals(accountNo)))
+        boolean unused = range.start() == range.next();
+        // 手动登记、没用过的号段可以改绑到新账户：登记时自动归给了当时使用中的账户（台湾发票 P1 S13），
+        // 换账户时先登记新号段再切换，这一段还没开过票，跟旧账户没有关系。服务商配的号段仍只属于领号的那个账户。
+        boolean rebindable = unused && !"PROVIDER".equals(range.allocationOwner());
+        if ((other == null && !unused) || (other != null && !other.equals(accountNo) && !rebindable))
             throw BizException.of(ErrorCode.INVOICE_RANGE_INVALID);
         var now = now();
-        if (other == null) {
+        if (!accountNo.equals(other)) {
             jdbc.update("""
                     UPDATE ivc_number_range SET channel_account_no=?, updated_at=?
-                     WHERE tenant_no=? AND entity_no=? AND regime_code=? AND range_no=? AND channel_account_no IS NULL
-                    """, accountNo, now, scope.tenantNo(), scope.entityNo(), profile.getRegimeCode(), rangeNo);
+                     WHERE tenant_no=? AND entity_no=? AND regime_code=? AND range_no=? AND next_no=start_no
+                       AND (channel_account_no IS NULL OR channel_account_no=?)
+                    """, accountNo, now, scope.tenantNo(), scope.entityNo(), profile.getRegimeCode(), rangeNo, other);
         }
         long next = current + 1;
         profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", profile.getId())
@@ -353,7 +358,7 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 
-    private record AccountRange(String accountNo, long start, long next) {}
+    private record AccountRange(String accountNo, long start, long next, String allocationOwner) {}
 
     private record AccountSnapshot(AccountView view, IvcRegimeProfile profile) {
         BoundAccount bound(long routeVersion) {

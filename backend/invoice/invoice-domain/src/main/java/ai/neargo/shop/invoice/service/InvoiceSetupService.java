@@ -22,7 +22,18 @@ public interface InvoiceSetupService {
 
     RegimeProfileVO saveProfile(Scope scope, RegimeProfileReq request);
 
-    List<NumberRangeVO> ranges(Scope scope, String periodCode);
+    /** 全部门店的号段。 */
+    default List<NumberRangeVO> ranges(Scope scope, String periodCode) {
+        return ranges(scope, periodCode, null);
+    }
+
+    /**
+     * @param storeNo 门店：只列该店专用与主体共用（{@code '*'}，该店也能取号）的号段；空或 {@code ALL} = 全部
+     */
+    List<NumberRangeVO> ranges(Scope scope, String periodCode, String storeNo);
+
+    /** 运营端：把未用过的主体共用号段（{@code '*'}）改派到某家店。 */
+    NumberRangeVO assignRangeStore(Scope scope, String rangeNo, String storeNo);
 
     NumberRangeVO addRange(Scope scope, NumberRangeReq request);
 
@@ -33,7 +44,12 @@ public interface InvoiceSetupService {
     ProviderVerificationVO verifyProvider(Scope scope);
 
     /** 向加值中心申请并取回一段号码入库（{@code allocation_owner=PROVIDER}）；同一段重复取回不重复入库。 */
-    NumberRangeVO fetchProviderRange(Scope scope, String periodCode);
+    default NumberRangeVO fetchProviderRange(Scope scope, String periodCode) {
+        return fetchProviderRange(scope, periodCode, null);
+    }
+
+    /** @param storeNo 号段归属门店；空 = 作用域里的门店（B 端当前门店） */
+    NumberRangeVO fetchProviderRange(Scope scope, String periodCode, String storeNo);
 
     /** 服务商侧某期的配号方式与已下载字轨（{@code periodCode} 为空取当期）；供应商须有字轨能力。 */
     ProviderTracksVO providerTracks(Scope scope, String periodCode);

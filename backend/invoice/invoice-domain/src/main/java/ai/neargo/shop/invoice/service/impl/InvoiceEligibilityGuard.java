@@ -6,6 +6,7 @@ import ai.neargo.shop.spi.invoice.InvoiceEligibilityPort;
 import ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.Eligibility;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -43,6 +44,17 @@ public class InvoiceEligibilityGuard {
         var e = eligibility(scope);
         if (!e.canIssue())
             throw new BizDetailedException(ErrorCode.BAD_REQUEST, Map.of("reason", REASON, "detail", e.reason()));
+    }
+
+    /** 拦截开关是否打开。 */
+    public boolean enforcing() {
+        return enforce;
+    }
+
+    /** 主体登记资料（统编、名称、使用类型）；没有端口实现时为空。不受开关影响。 */
+    public Optional<Eligibility> facts(Scope scope) {
+        var p = port.getIfAvailable();
+        return p == null ? Optional.empty() : Optional.ofNullable(p.of(scope.tenantNo(), scope.entityNo()));
     }
 
     private Eligibility eligibility(Scope scope) {

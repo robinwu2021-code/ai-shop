@@ -64,8 +64,11 @@ public class BizInvoiceSetupController {
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
     @GetMapping("/biz/invoice-setup/ranges")
-    public List<NumberRangeVO> ranges(@RequestParam(required = false) String periodCode) {
-        return setup.ranges(BizInvoiceScope.current(), periodCode);
+    public List<NumberRangeVO> ranges(@RequestParam(required = false) String periodCode,
+            @RequestParam(required = false) @Size(max = 32) String storeNo) {
+        // 台湾发票 P1 S13：缺省只列当前门店能用的号段（本店专用 + 主体共用）；ALL = 全部门店
+        var scope = BizInvoiceScope.current();
+        return setup.ranges(scope, periodCode, storeNo == null || storeNo.isBlank() ? scope.storeNo() : storeNo);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
@@ -97,6 +100,7 @@ public class BizInvoiceSetupController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
     @PostMapping("/biz/invoice-setup/provider-ranges")
     public NumberRangeVO fetchProviderRange(@Valid @RequestBody(required = false) ProviderRangeReq req) {
-        return setup.fetchProviderRange(BizInvoiceScope.current(), req == null ? null : req.periodCode());
+        return setup.fetchProviderRange(BizInvoiceScope.current(), req == null ? null : req.periodCode(),
+                req == null ? null : req.storeNo());
     }
 }

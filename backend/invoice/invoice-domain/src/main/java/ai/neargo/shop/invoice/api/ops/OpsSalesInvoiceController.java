@@ -15,12 +15,16 @@ import ai.neargo.shop.invoice.dto.InvoiceDtos.OpsTransmissionVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.ProviderCheckVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.ProviderRangeReq;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.ProviderVerificationVO;
+import ai.neargo.shop.invoice.dto.InvoiceDtos.RangeStoreReq;
 import ai.neargo.shop.invoice.service.InvoiceOpsService;
 import ai.neargo.shop.invoice.service.InvoiceService;
 import ai.neargo.shop.invoice.service.InvoiceSetupService;
 import ai.neargo.shop.invoice.service.InvoiceTransmissionService;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -28,7 +32,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -75,12 +81,30 @@ public class OpsSalesInvoiceController {
         return setup.verifyProvider(entityScope(entityNo));
     }
 
-    /** 代商家向加值中心领号段。 */
+    /** 代商家向加值中心领号段；必须指定门店（台湾发票 P1 S13：字轨按店）。 */
     @PostMapping("/ops/sales-invoice-sellers/{entityNo}/provider-ranges")
     @PreAuthorize("@perm.can('" + Perms.FINANCE_INVOICE_VERIFY + "')")
     public NumberRangeVO fetchProviderRange(@PathVariable String entityNo,
             @Valid @RequestBody(required = false) ProviderRangeReq req) {
-        return setup.fetchProviderRange(entityScope(entityNo), req == null ? null : req.periodCode());
+        return setup.fetchProviderRange(entityScope(entityNo), req == null ? null : req.periodCode(),
+                req == null ? null : req.storeNo());
+    }
+
+    /** 营业人的号段；按门店过滤时含该店专用与主体共用（{@code '*'}）的号段，不传或 {@code ALL} = 全部。 */
+    @GetMapping("/ops/sales-invoice-sellers/{entityNo}/ranges")
+    @PreAuthorize("@perm.can('" + Perms.FINANCE_INVOICE_READ + "')")
+    public List<NumberRangeVO> ranges(@PathVariable String entityNo,
+            @RequestParam(required = false) @Pattern(regexp = "\\d{5}") String periodCode,
+            @RequestParam(required = false) @Size(max = 32) String storeNo) {
+        return setup.ranges(entityScope(entityNo), periodCode, storeNo);
+    }
+
+    /** 把存量的主体共用号段（{@code '*'}）改派到某家店；只允许没用过的号段。 */
+    @PutMapping("/ops/sales-invoice-sellers/{entityNo}/ranges/{rangeNo}/store")
+    @PreAuthorize("@perm.can('" + Perms.FINANCE_INVOICE_VERIFY + "')")
+    public NumberRangeVO assignRangeStore(@PathVariable String entityNo, @PathVariable String rangeNo,
+            @Valid @RequestBody RangeStoreReq req) {
+        return setup.assignRangeStore(entityScope(entityNo), rangeNo, req.storeNo());
     }
 
     @GetMapping("/ops/sales-invoice-transmissions")
