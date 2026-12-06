@@ -279,8 +279,8 @@ export function createMockPayCenterApi(): PayCenterApi {
   };
   const syncAccount = (no: string, patch: Partial<ChannelAccountRow>) => { const d = accounts.get(no); Object.assign(d.account, patch, { version: d.version }); };
   const bindings = new VersionedTable<StoreBinding>([
-    { bindingNo: "SB5001", storeNo: "ST2001", merchantNo: "PM1001", payChannel: "NEWEBPAY", payMerchantNo: "NWP7000", status: "ACTIVE", reason: "进件通过自动绑定", approvalNo: null, boundBy: "system", effectiveFrom: T0 - 47 * H, effectiveTo: null, endedReason: null, pendingTargetPayMerchantNo: null, pendingReason: null, version: 1 },
-    { bindingNo: "SB5002", storeNo: "ST2004", merchantNo: "PM1003", payChannel: "NEWEBPAY", payMerchantNo: "NWP7002", status: "ACTIVE", reason: "进件通过自动绑定", approvalNo: null, boundBy: "system", effectiveFrom: T0 - 40 * H, effectiveTo: null, endedReason: null, pendingTargetPayMerchantNo: null, pendingReason: null, version: 1 },
+    { bindingNo: "SB5001", storeNo: "ST2001", merchantNo: "PM1001", payChannel: "NEWEBPAY", payMerchantNo: "NWP7000", status: "ACTIVE", reason: "进件通过自动绑定", approvalNo: null, boundBy: "system:onboarding", effectiveFrom: T0 - 47 * H, effectiveTo: null, endedReason: null, pendingTargetPayMerchantNo: null, pendingReason: null, version: 1 },
+    { bindingNo: "SB5002", storeNo: "ST2004", merchantNo: "PM1003", payChannel: "NEWEBPAY", payMerchantNo: "NWP7002", status: "ACTIVE", reason: "进件通过自动绑定", approvalNo: null, boundBy: "system:onboarding", effectiveFrom: T0 - 40 * H, effectiveTo: null, endedReason: null, pendingTargetPayMerchantNo: null, pendingReason: null, version: 1 },
   ], (r) => r.bindingNo);
   const claims = new VersionedTable<ChannelAccountClaim>([
     { claimNo: "CL6001", requestNo: "REQ-CL6001", merchantNo: "PM1001", payChannel: "LINEPAY", channelMerchantMasked: "****1234", channelMerchantId: "2000781234", subMerchantId: null, state: "PENDING_VERIFY", version: 1, files: [], reason: null, payMerchantNo: null, accountVerificationStatus: null, accountStatus: null },

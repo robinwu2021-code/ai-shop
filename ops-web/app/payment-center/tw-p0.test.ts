@@ -10,7 +10,7 @@ import {
 } from "./_api/tw-onboarding";
 import { materialFieldDefs } from "./onboarding-workspace";
 import type { OnboardingRow } from "./_api/types";
-import { activationStep, handoverStage, missingSecrets, needsManualBind } from "./_api/account-activation";
+import { activationStep, handoverStage, isAutoBound, missingSecrets, needsManualBind } from "./_api/account-activation";
 
 const SCHEMA = [
   { key: "businessCategory", label: "經營類別", type: "ENUM", required: true, options: [{ value: "5812", label: "餐飲" }] },
@@ -141,6 +141,8 @@ describe("O4 渠道账户待导入密钥", () => {
     expect(needsManualBind({ activationState: "ACTIVE", status: "ACTIVE", boundStoreCount: 0 })).toBe(true);
     expect(needsManualBind({ activationState: "ACTIVE", status: "ACTIVE", boundStoreCount: 1 })).toBe(false);
     expect(needsManualBind({ activationState: "PENDING_CREDENTIAL", status: "UNVERIFIED", boundStoreCount: 0 })).toBe(false);
+    expect(isAutoBound({ boundBy: "system:onboarding" })).toBe(true);
+    expect(isAutoBound({ boundBy: "ops01" })).toBe(false);
   });
 
   it("mock：已核验、已开产品、缺密钥 = PENDING_CREDENTIAL，列出三项街口密钥，不出激活", async () => {

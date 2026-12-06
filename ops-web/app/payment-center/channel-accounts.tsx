@@ -32,7 +32,7 @@ import { CHANNEL_ACCOUNTS_COPY, type ChannelAccountsCopy } from "./channel-accou
 import { CHANNEL_ACCOUNT_EXTRAS_COPY } from "./channel-account-extras-copy";
 import { CloseUnavailableNote, TransfersPanel } from "./channel-account-extras";
 import { ACCOUNT_ACTIVATION_COPY } from "./account-activation-copy";
-import { activationStep, missingSecrets, needsManualBind } from "@/app/payment-center/_api/account-activation";
+import { activationStep, isAutoBound, missingSecrets, needsManualBind } from "@/app/payment-center/_api/account-activation";
 
 export const useCac = () => useCopy(CHANNEL_ACCOUNTS_COPY);
 export const useAac = () => useCopy(ACCOUNT_ACTIVATION_COPY);
@@ -456,7 +456,7 @@ function BindingTable({ rows }: { rows: StoreBinding[] }) {
     { header: m.colChannel, cell: (r) => `${r.payChannel} · ${r.payMerchantNo}` },
     { header: m.effective, cell: (r) => `${fmtTime(r.effectiveFrom)} ~ ${r.effectiveTo ? fmtTime(r.effectiveTo) : m.untilNow}` },
     { header: m.bindingReason, cell: (r) => `${r.endedReason ?? r.reason}${r.approvalNo ? ` · ${r.approvalNo}` : ""}` },
-    { header: x.boundBy, cell: (r) => (r.boundBy === "system" ? x.autoBound : r.boundBy) },
+    { header: x.boundBy, cell: (r) => (isAutoBound(r) ? x.autoBound : r.boundBy) },
   ]} />;
 }
 
