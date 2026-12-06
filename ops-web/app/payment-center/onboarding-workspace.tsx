@@ -32,6 +32,13 @@ import { fmtTime } from "@/lib/utils";
 import { notify } from "@/lib/notify";
 import { ONBOARDING_WS_COPY, type OnboardingWsCopy } from "./onboarding-workspace-copy";
 import { DetailLoader, MiniTable, reasonField, usePc, yesNo, type C } from "./shared";
+import {
+  blockedByEntity, canConfirmPrefill, canRestart, channelMaterialChanges, channelMaterialCode, conditionHolds, draftStorePhotos, hasDraft, manualResultError,
+  materialValueKeys, parseMaterialSchema, prefillStuck,
+} from "@/app/payment-center/_api/tw-onboarding";
+import type { MaterialField } from "@/app/payment-center/_api/types";
+import { StorePhotoThumbs, erLabel, useErc } from "./entity-review";
+import type { EntityReviewCopy } from "./entity-review-copy";
 
 const NAME = "onboardings";
 type Run = <R>(fn: () => Promise<R>, ok?: string) => Promise<R>;
@@ -119,12 +126,15 @@ function CreateOnboarding({ api, run, ctx }: { api: PayCenterApi; run: Run; ctx:
 // ── 行操作 ──
 export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec<OnboardingRow>[] {
   const o = useOws();
+  const er = useErc();
   const c = usePc();
   const operator = useDraftOperator();
   const allow = useCan();
   const draft = (action: string, id: string): DraftRef => (operator ? { operator, page: "pay-onboardings", action, id } : null);
   const can = (r: OnboardingRow | null, a: string) => !!r && onboardingActions(r).includes(a);
   const nwpEditable = (r: OnboardingRow | null) => !!r && usesDraft(r) && draftEditable(r);
+  /** 台湾 P0：系统开出的 LINE Pay / 街口草稿（预填完成、没被主体补件挡住）才能改、确认、提交 */
+  const twEditable = (r: OnboardingRow | null) => !!r && canConfirmPrefill(r);
   const sections: ActionSpec<OnboardingRow>[] = NWP_SECTIONS.map((sec) => ({
     key: `nwp-${sec}`, label: tr(o, `sec_${sec}`, sec), kind: "drawer" as const, width: "w-[640px]", perm: "pay:onboarding:manage", title: () => tr(o, `sec_${sec}`, sec),
     visible: nwpEditable,
@@ -150,7 +160,17 @@ export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec
       run: async (r) => { const d = await api.onboardings.draft(r!.onboardingNo); await run(() => api.onboardings.confirmDraft(r!.onboardingNo, { expectedVersion: d.expectedVersion, expectedDraftVersion: d.draftVersion })); },
     },
     {
-      key: "submitDraft", label: o.submitDraft, kind: "confirm", perm: "pay:onboarding:manage", visible: nwpEditable,
+      key: "confirmPrefill", label: er.confirmPrefill, kind: "confirm", perm: "pay:onboarding:manage", visible: twEditable,
+      confirm: () => ({ title: er.confirmPrefillTitle, desc: er.confirmPrefillDesc }),
+      run: async (r) => { const d = await api.onboardings.draft(r!.onboardingNo); await run(() => api.onboardings.confirmDraft(r!.onboardingNo, { expectedVersion: d.expectedVersion, expectedDraftVersion: d.draftVersion })); },
+    },
+    {
+      key: "channelMaterials", label: er.channelMaterials, kind: "drawer", width: "w-[640px]", title: () => er.channelMaterialsTitle,
+      visible: (r) => !!r && hasDraft(r) && !usesDraft(r),
+      render: (ctx) => <ChannelMaterialsPanel api={api} row={ctx.row!} run={run} canEdit={allow("pay:onboarding:manage") && twEditable(ctx.row)} draftRef={draft("channelMaterials", ctx.row!.onboardingNo)} onDone={ctx.back ?? ctx.close} />,
+    },
+    {
+      key: "submitDraft", label: o.submitDraft, kind: "confirm", perm: "pay:onboarding:manage", visible: (r) => nwpEditable(r) || twEditable(r),
       confirm: () => ({ title: o.submitDraftTitle, desc: o.submitDraftDesc }),
       run: async (r) => { const d = await api.onboardings.draft(r!.onboardingNo); await run(() => api.onboardings.submitDraft(r!.onboardingNo, { expectedVersion: d.expectedVersion, expectedDraftVersion: d.draftVersion })); },
     },
@@ -188,6 +208,7 @@ export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec
         return (
           <>
             {!manual && <Notice tone="info" className="mb-4">{o.dispatchApi}</Notice>}
+            {manual && <Notice tone="info" className="mb-4">{er.manualSentNote}</Notice>}
             <ActionForm
               notify={false}
               fields={[...(manual ? [{ key: "channelApplyNo", label: c.channelApplyNo, required: true, maxLength: 64 } as FieldDef] : []), reasonField(c)]}
@@ -212,21 +233,25 @@ export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec
             { key: "channelMerchantId", label: o.channelMerchantId, maxLength: 64, help: o.channelMerchantIdHelp },
             { key: "subMerchantId", label: o.subMerchantId, maxLength: 64 },
             { key: "evidenceRef", label: o.evidenceRef, maxLength: 255, help: o.evidenceRefHelp },
+            // 台湾 P0 O3：驳回必填，Pocket 原样显示给商户（K4 reasonText）
+            { key: "merchantReason", label: er.merchantReason, type: "textarea", rows: 2, maxLength: 255, help: er.merchantReasonHelp, disabledWhen: (v) => v.result !== "REJECTED" },
             reasonField(c),
           ]}
-          initial={{ result: "APPROVED", signUrl: "", channelMerchantId: "", subMerchantId: "", evidenceRef: "", reason: "" }}
+          initial={{ result: "APPROVED", signUrl: "", channelMerchantId: "", subMerchantId: "", evidenceRef: "", merchantReason: "", reason: "" }}
           draft={draft("manualResult", ctx.row!.onboardingNo)}
           baseVersion={ctx.row!.version}
           onSubmit={(v) => {
             const s = (k: string) => String((v as Record<string, unknown>)[k] ?? "").trim();
             if (v.result === "NEED_SIGN" && !/^https:\/\//.test(s("signUrl"))) { notify.error(o.needSignUrl); return Promise.reject(new Error(o.needSignUrl)); }
             if (v.result === "APPROVED" && (!s("channelMerchantId") || !/^file:/.test(s("evidenceRef")))) { notify.error(o.needApprovedFields); return Promise.reject(new Error(o.needApprovedFields)); }
+            if (manualResultError(String(v.result), s("merchantReason"))) { notify.error(er.needMerchantReason); return Promise.reject(new Error(er.needMerchantReason)); }
             return run(() => api.onboardings.manualResult(ctx.row!.onboardingNo, {
               expectedVersion: ctx.row!.version, result: String(v.result), reason: s("reason"),
               signUrl: v.result === "NEED_SIGN" ? s("signUrl") : null,
               channelMerchantId: v.result === "APPROVED" ? s("channelMerchantId") : null,
               subMerchantId: v.result === "APPROVED" ? s("subMerchantId") || null : null,
               evidenceRef: v.result === "APPROVED" ? s("evidenceRef") : null,
+              merchantReason: v.result === "REJECTED" ? s("merchantReason") : null,
             }));
           }}
           onDone={ctx.back ?? ctx.close}
@@ -255,13 +280,15 @@ export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec
 export const onboardingCan = (r: OnboardingRow | null, a: string) => !!r && onboardingActions(r).includes(a);
 
 // ── 详情追加段 ──
-export function onboardingExtraSections(api: PayCenterApi, d: Detail<OnboardingDetail>, c: C, o: OnboardingWsCopy): DetailSection[] {
+export function onboardingExtraSections(api: PayCenterApi, d: Detail<OnboardingDetail>, c: C, o: OnboardingWsCopy, er?: EntityReviewCopy): DetailSection[] {
   const row = d.record.onboarding;
   const out: DetailSection[] = [];
+  if (er && (row.channelRequest || row.storeNo || row.entityNo)) out.push(...twSections(api, row, er));
   const lastResult = d.record.versions[0]?.resultCode ?? null;
   const warn = [lastResult === "AMR10014" ? o.warnAmr10014 : null, lastResult === "KEY_RECEIPT_MISSING" ? o.warnReceipt : null].filter(Boolean) as string[];
   if (warn.length) out.push({ title: o.sectionWarnings, content: <>{warn.map((w) => <Notice key={w} tone="warning" className="mb-2">{w}</Notice>)}</> });
   if (row.signUrl) out.push({ title: o.signUrl, content: <a href={row.signUrl} target="_blank" rel="noreferrer noopener" className="txt-body text-primary-ink hover:underline focus-ring">{o.openSign}</a> });
+  if (hasDraft(row) && !usesDraft(row)) out.push({ title: o.draftState, content: <DraftSummary api={api} row={row} /> });
   if (usesDraft(row)) {
     out.push({ title: o.draftState, content: <DraftSummary api={api} row={row} /> });
     out.push({ title: o.sectionReadiness, content: (
@@ -620,3 +647,92 @@ function NewModificationForm({ api, row, run, onDone }: { api: PayCenterApi; row
   );
 }
 
+
+// ── 台湾 P0：主体与门店、渠道申请状态、草稿里的门店照片（O3 / O6）──
+function twSections(api: PayCenterApi, row: OnboardingRow, er: EntityReviewCopy): DetailSection[] {
+  const cr = row.channelRequest;
+  const out: DetailSection[] = [{ title: er.sectionTw, fields: [
+    { label: er.entity, value: row.entityNo ? `${row.entityName ?? ""} ${row.entityNo}`.trim() : "—" },
+    { label: er.firstStore, value: row.storeNo ? `${row.storeName ?? ""} ${row.storeNo}`.trim() : "—" },
+    { label: er.colRequestState, value: cr ? erLabel(er, "crs", cr.state) : "—" },
+    { label: er.colNextRetry, value: cr?.retryAfter ? fmtTime(cr.retryAfter) : "—" },
+    { label: er.colLastError, value: cr?.lastError ?? "—", full: true },
+  ] }];
+  const notes = [
+    prefillStuck(row) ? <Notice key="stuck" tone="warning">{fill(er.stuckNotice, { state: erLabel(er, "crs", cr!.state), error: cr!.lastError ?? "—", at: cr!.retryAfter ? fmtTime(cr!.retryAfter) : "—" })}</Notice> : null,
+    blockedByEntity(row) ? <Notice key="blocked" tone="info">{er.blockedEntity}</Notice> : null,
+  ].filter(Boolean);
+  if (notes.length) out.unshift({ title: er.colRequestState, content: <div className="space-y-2">{notes}</div> });
+  if (hasDraft(row) && !usesDraft(row)) out.push({ title: er.draftPhotos, content: (
+    <DetailLoader name={NAME} id={`${row.onboardingNo}:draft`} load={() => api.onboardings.draft(row.onboardingNo)}>
+      {(d) => <StorePhotoThumbs photos={draftStorePhotos(d)} load={(photoNo) => api.onboardings.storePhoto(row.onboardingNo, photoNo)} empty={er.noDraftPhotos} />}
+    </DetailLoader>
+  ) });
+  return out;
+}
+
+/** 渠道资料字段 → 表单字段（K2 类型；条件显示用 disabledWhen：不满足时禁用并清空，不提交脏值） */
+export function materialFieldDefs(fields: MaterialField[]): FieldDef[] {
+  const PATTERNS: Record<string, string> = { URL: "^$|^https?://\\S{1,500}$", EMAIL: "^$|^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", PHONE: "^$|^[0-9+()\\- ]{6,32}$", DATE: "^$|^\\d{4}-\\d{2}-\\d{2}$", BANK_CODE: "^$|^\\d{3}$", BRANCH_CODE: "^$|^\\d{4,7}$" };
+  return fields.flatMap((f): FieldDef[] => {
+    const hidden = f.visibleWhen ? (v: Record<string, unknown>) => !conditionHolds(f.visibleWhen, v) : undefined;
+    const base = { label: f.label, required: !!f.required && !f.visibleWhen, disabledWhen: hidden, maxLength: f.maxLength ?? 512, sensitive: f.sensitive };
+    const pattern = f.pattern ? { re: f.pattern, msg: f.pattern } : PATTERNS[f.type] ? { re: PATTERNS[f.type], msg: f.type } : undefined;
+    switch (f.type) {
+      case "ENUM": return [{ ...base, key: f.key, type: f.multiple ? "multiselect" : "select", csv: f.multiple || undefined, options: [...(f.multiple ? [] : [{ value: "", label: "—" }]), ...(f.options ?? [])] }];
+      case "NUMBER": return [{ ...base, key: f.key, type: "number", min: f.min, max: f.max, maxLength: undefined }];
+      case "BOOLEAN": return [{ ...base, key: f.key, type: "switch", required: false, maxLength: undefined }];
+      case "ADDRESS": return materialValueKeys(f).map((k, i) => ({ ...base, key: k, label: `${f.label}（${["City", "Area", "Address"][i]}）` }));
+      default: return [{ ...base, key: f.key, pattern }];
+    }
+  });
+}
+
+function ChannelMaterialsPanel({ api, row, run, canEdit, draftRef, onDone }: { api: PayCenterApi; row: OnboardingRow; run: Run; canEdit: boolean; draftRef: DraftRef; onDone: () => void }) {
+  const er = useErc();
+  const o = useOws();
+  const channel = useQuery({ queryKey: ["pay-center", NAME, "channel-schema", api.source, row.payChannel], queryFn: () => api.channels.detail(row.payChannel), retry: false, staleTime: 60_000 });
+  if (channel.isPending) return <Skeleton className="h-24 w-full" />;
+  const profile = channel.data?.record.onboarding;
+  const parsed = parseMaterialSchema(profile?.materialSchema ?? null);
+  const fields = parsed.ok ? parsed.fields : [];
+  const version = row.channelRequest?.materialSchemaVersion ?? profile?.materialSchemaVersion ?? "?";
+  return (
+    <DetailLoader name={NAME} id={`${row.onboardingNo}:draft`} load={() => api.onboardings.draft(row.onboardingNo)}>
+      {(d) => {
+        const values = (k: string) => d.fields[channelMaterialCode(k)] ?? "";
+        const keys = fields.flatMap((f) => materialValueKeys(f).map((k) => ({ f, k })));
+        return (
+          <div className="space-y-4">
+            {!profile?.materialSchema ? <Notice tone="warning">{er.channelMaterialsNoSchema}</Notice> : <Notice tone="info">{fill(er.channelMaterialsNote, { v: version })}</Notice>}
+            {blockedByEntity(row) && <Notice tone="info">{er.blockedEntity}</Notice>}
+            {canEdit && d.editable && fields.length > 0 ? (
+              <ActionForm
+                notify={false}
+                fields={materialFieldDefs(fields)}
+                initial={Object.fromEntries(keys.map(({ f, k }) => [k, f.type === "BOOLEAN" ? values(k) === "true" : values(k)]))}
+                draft={draftRef}
+                baseVersion={d.draftVersion}
+                onSubmit={(v) => {
+                  const changes = channelMaterialChanges(d, fields, v);
+                  if (!Object.keys(changes).length) { notify.info(o.nothingChanged ?? "—"); return Promise.resolve(); }
+                  return run(() => api.onboardings.saveDraft(row.onboardingNo, { expectedVersion: d.expectedVersion, expectedDraftVersion: d.draftVersion, fields: changes }));
+                }}
+                onDone={onDone}
+              />
+            ) : (
+              <MiniTable rows={keys} rowKey={(x) => x.k} empty={er.emptyChannelMaterials} columns={[
+                { header: er.cmField, cell: (x) => <span>{x.f.label} <span className="font-mono txt-caption text-muted-foreground">{x.k}</span></span> },
+                { header: er.cmValue, cell: (x) => <span className="break-all">{values(x.k) || "—"}</span> },
+              ]} />
+            )}
+            <section>
+              <h4 className="mb-2 txt-label text-muted-foreground">{er.draftPhotos}</h4>
+              <StorePhotoThumbs photos={draftStorePhotos(d)} load={(photoNo) => api.onboardings.storePhoto(row.onboardingNo, photoNo)} empty={er.noDraftPhotos} />
+            </section>
+          </div>
+        );
+      }}
+    </DetailLoader>
+  );
+}
