@@ -722,9 +722,11 @@ CREATE TABLE `ivc_channel_request` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  `open_slot` char(1) GENERATED ALWAYS AS (CASE WHEN `status` IN ('SUBMITTED','PROCESSING') THEN 'Y' END) STORED COMMENT '未完成占位：SUBMITTED / PROCESSING 时为 Y，其余为空（只为唯一键，应用不写）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_ivc_channel_request_no` (`tenant_no`, `request_no`),
   UNIQUE KEY `uk_ivc_channel_request_key` (`tenant_no`, `request_key`),
+  UNIQUE KEY `uk_ivc_channel_request_open` (`tenant_no`, `entity_no`, `store_no`, `channel_code`, `open_slot`),
   KEY `idx_ivc_channel_request_status` (`tenant_no`, `status`, `created_at`),
   KEY `idx_ivc_channel_request_store` (`tenant_no`, `entity_no`, `store_no`)
 ) COMMENT='发票开通代办：店长申请，运营代建账户与凭据';

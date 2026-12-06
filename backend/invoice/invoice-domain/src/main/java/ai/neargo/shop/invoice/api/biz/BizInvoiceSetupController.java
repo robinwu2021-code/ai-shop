@@ -1,6 +1,9 @@
 package ai.neargo.shop.invoice.api.biz;
 
+import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.NumberRangeReq;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.NumberRangeVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.ProviderRangeReq;
@@ -68,13 +71,15 @@ public class BizInvoiceSetupController {
             @RequestParam(required = false) @Size(max = 32) String storeNo) {
         // 台湾发票 P1 S13：缺省只列当前门店能用的号段（本店专用 + 主体共用）；ALL = 全部门店
         var scope = BizInvoiceScope.current();
-        return setup.ranges(scope, periodCode, storeNo == null || storeNo.isBlank() ? scope.storeNo() : storeNo);
+        return setup.ranges(scope, periodCode, listStore(scope.storeNo(), storeNo));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
     @PostMapping("/biz/invoice-setup/ranges")
     public NumberRangeVO addRange(@Valid @RequestBody NumberRangeReq req) {
-        return setup.addRange(BizInvoiceScope.current(), req);
+        var scope = BizInvoiceScope.current();
+        requireStoreAccess(req.storeNo());
+        return setup.addRange(scope, req);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
@@ -100,7 +105,36 @@ public class BizInvoiceSetupController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
     @PostMapping("/biz/invoice-setup/provider-ranges")
     public NumberRangeVO fetchProviderRange(@Valid @RequestBody(required = false) ProviderRangeReq req) {
-        return setup.fetchProviderRange(BizInvoiceScope.current(), req == null ? null : req.periodCode(),
-                req == null ? null : req.storeNo());
+        var scope = BizInvoiceScope.current();
+        String storeNo = req == null ? null : req.storeNo();
+        requireStoreAccess(storeNo);
+        return setup.fetchProviderRange(scope, req == null ? null : req.periodCode(), storeNo);
     }
+
+    /**
+     * 号段列表的门店（CR-01）：不传 = 当前门店；{@code ALL} = 全主体，只给属主（店员的「全部」不是主体的全部）；
+     * {@code '*'} 只列各店共用的号段；其余门店号必须是登录人能动的店（{@link BizContext#requireStoreAccess}）。
+     */
+    static String listStore(String current, String requested) {
+        if (requested == null || requested.isBlank()) return current;
+        if (ALL_STORES.equals(requested)) {
+            if (!BizContext.current().owner()) throw BizException.of(ErrorCode.FORBIDDEN);
+            return requested;
+        }
+        return SHARED_STORE.equals(requested) ? requested : BizContext.requireStoreAccess(requested);
+    }
+
+    /**
+     * 请求体里的归属门店（CR-01）：服务层只校验门店属于主体，这里再校验登录人被授权到这家店 ——
+     * 同主体只授权了 A 店的店员，不能以 B 店的名义登记或向厂商领字轨。
+     * 不传（取当前门店）以及 {@code '*'} / {@code ALL}（服务层按「必须指定门店」拒绝）不在这里判。
+     */
+    static void requireStoreAccess(String requested) {
+        if (requested == null || requested.isBlank() || SHARED_STORE.equals(requested)
+                || ALL_STORES.equals(requested)) return;
+        BizContext.requireStoreAccess(requested);
+    }
+
+    private static final String ALL_STORES = "ALL";
+    private static final String SHARED_STORE = "*";
 }

@@ -1,5 +1,6 @@
 package ai.neargo.shop.invoicebridge;
 
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxConsumer;
@@ -32,7 +33,10 @@ import tools.jackson.databind.ObjectMapper;
  * {@code MANUAL} / {@code LATER} 不开。它不看主体的「自动开立」—— 门店设定是更细的那一层。其他订单照旧。
  *
  * <p><b>捕获的业务动作</b>：来源不可开（金额组成不支持）、没开通、预存买受人已不合规 —— 这几种重试也不会变，
- * 记日志后跳过，由收银员在 B 端手动开；其余失败（号段用尽、库不可用）原样抛出，交给 outbox 既有的重试。
+ * 主体不具开立资格（{@code 10400} + {@code reason=INVOICE_NOT_ELIGIBLE}，开关打开后主体变成核定免用等）同样跳过：
+ * 门店零售单直接调 {@code issue()}，不经过「不可开时返回空」的 {@code issueIfAutomatic}，所以要在这里认它。
+ * 其余失败（号段用尽、库不可用）在同单其他子单都试过之后再抛出第一个，交给 outbox 既有的重试 ——
+ * 重试时已开的子单按来源回原票，不会重复开。
  */
 @Component
 public class InvoiceAutoIssueConsumer implements OutboxConsumer {
@@ -40,6 +44,8 @@ public class InvoiceAutoIssueConsumer implements OutboxConsumer {
     private static final Logger log = LoggerFactory.getLogger(InvoiceAutoIssueConsumer.class);
     private static final Set<ErrorCode> SKIP = Set.of(ErrorCode.INVOICE_SOURCE_NOT_READY,
             ErrorCode.INVOICE_REGIME_NOT_ENABLED, ErrorCode.INVOICE_BUYER_INVALID);
+    /** 资格拦截的拒绝原因，与 {@code InvoiceEligibilityGuard.REASON} 同值（发票模块可能被打包排除，这里不引它的类） */
+    static final String NOT_ELIGIBLE = "INVOICE_NOT_ELIGIBLE";
     private static final String STORE_SALE = "STORE_SALE";
     private static final Set<String> PAID =
             Set.of(OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED);
@@ -79,6 +85,7 @@ public class InvoiceAutoIssueConsumer implements OutboxConsumer {
     public void consume(SysOutbox event) {
         String orderNo = json.readValue(event.getPayload(), OrderEvents.OrderPaid.class).orderNo();
         if (!orderNo.equals(event.getAggregateId())) throw new IllegalArgumentException("Order identity mismatch");
+        RuntimeException retry = null;
         for (var sub : subOrders.selectList(new QueryWrapper<OrdSubOrder>().eq("order_no", orderNo))) {
             if (!PAID.contains(sub.getStatus()) || sub.getEntityNo() == null || sub.getStoreNo() == null) continue;
             var scope = new InvoicePort.Scope(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), "SYSTEM");
@@ -87,10 +94,30 @@ public class InvoiceAutoIssueConsumer implements OutboxConsumer {
                 else invoices.issueIfAutomatic(scope, "SUB_ORDER", sub.getSubOrderNo())
                         .ifPresent(r -> invoices.uploadNow(scope, r.invoiceNo()));
             } catch (BizException e) {
-                if (!SKIP.contains(e.errorCode())) throw e;
-                log.warn("[invoice-auto-issue] {} 不自动开票，留给收银员手动开：{}", sub.getSubOrderNo(), e.errorCode());
+                if (skipped(e)) {
+                    log.warn("[invoice-auto-issue] {} 不自动开票，留给收银员手动开：{}", sub.getSubOrderNo(), reason(e));
+                } else if (retry == null) {
+                    retry = e;
+                } else {
+                    log.warn("[invoice-auto-issue] {} 自动开票失败，随本单重试：{}", sub.getSubOrderNo(), reason(e));
+                }
+            } catch (RuntimeException e) {
+                if (retry == null) retry = e;
+                else log.warn("[invoice-auto-issue] {} 自动开票失败，随本单重试", sub.getSubOrderNo(), e);
             }
         }
+        if (retry != null) throw retry;
+    }
+
+    /** 重试也不会变的业务拒绝：跳过，留给收银员手动开。 */
+    static boolean skipped(BizException e) {
+        return SKIP.contains(e.errorCode()) || (e.errorCode() == ErrorCode.BAD_REQUEST
+                && e instanceof BizDetailedException d && NOT_ELIGIBLE.equals(d.details().get("reason")));
+    }
+
+    private static String reason(BizException e) {
+        return e instanceof BizDetailedException d && d.details().get("reason") != null
+                ? e.errorCode() + "/" + d.details().get("reason") : String.valueOf(e.errorCode());
     }
 
     /** 门店零售单：本单开票时机优先，其次门店设定；ON_PAID 才用预存买受人（没有按一般消费者）开。 */

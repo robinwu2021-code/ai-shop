@@ -2,6 +2,7 @@ package ai.neargo.shop.invoice.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
@@ -10,6 +11,7 @@ import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ActivateCommand;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.CreateAccountCommand;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.CredentialsCommand;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.RouteView;
+import ai.neargo.shop.invoice.dto.InvoiceChannelRequestDtos;
 import ai.neargo.shop.invoice.dto.InvoiceChannelRequestDtos.OpsCreateAccountCommand;
 import ai.neargo.shop.invoice.dto.InvoiceChannelRequestDtos.OpsCredentialsCommand;
 import ai.neargo.shop.invoice.dto.InvoiceChannelRequestDtos.OpsRequestQuery;
@@ -24,6 +26,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.Map;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -85,6 +88,10 @@ public class OpsInvoiceChannelController {
     /**
      * 代建账户：复用商家端第一步。营业人还没有发票设定时先按主体资料建一份（统编、名称取自主体，厂商跟随默认），
      * 带 requestNo 时把账户挂到代办单上。
+     *
+     * <p>带 requestNo 时先校验代办单再建账户（评审 CR-04 / CR-05）：厂商必须与代办单一致，否则单上显示的厂商与实际挂的账户不同；
+     * 代办单必须还没结束（SUBMITTED / PROCESSING），否则建好的账户挂不上、残留一个 PENDING 账户。
+     * 校验与挂账户之间商家仍可能撤回，那时挂账户照常报状态不对；同主体同厂商建账户是幂等的，残留的账户下次会被复用。
      */
     @PreAuthorize("@perm.can('" + Perms.FINANCE_INVOICE_VERIFY + "')")
     @PostMapping("/ops/invoice-channel-accounts")
@@ -94,6 +101,12 @@ public class OpsInvoiceChannelController {
             var r = requests.find(scope.tenantNo(), command.requestNo())
                     .orElseThrow(() -> BizException.of(ErrorCode.INVOICE_NOT_FOUND));
             if (!r.entityNo().equals(command.entityNo())) throw BizException.of(ErrorCode.INVOICE_NOT_FOUND);
+            if (!r.channelCode().equals(command.channelCode()))
+                throw new BizDetailedException(ErrorCode.BAD_REQUEST, Map.of("reason", "REQUEST_CHANNEL_MISMATCH",
+                        "requestChannel", r.channelCode()));
+            if (!InvoiceChannelRequestDtos.SUBMITTED.equals(r.status())
+                    && !InvoiceChannelRequestDtos.PROCESSING.equals(r.status()))
+                throw BizException.of(ErrorCode.INVOICE_STATE_INVALID);
         }
         String regime = command.regimeCode() == null || command.regimeCode().isBlank() ? "TW_EGUI" : command.regimeCode();
         if (setup.profile(scope).isEmpty())

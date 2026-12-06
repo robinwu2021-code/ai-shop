@@ -12,7 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * 发票资格拦截（台湾发票 P1 S8，IV1）：核定免用、未办税籍的个人、未申报、未核准的主体不能开通、不能新开或重开。
+ * 发票资格拦截（台湾发票 P1 S8，IV1）：核定免用、未办税籍的个人、未申报、未核准的主体不能开通、不能新开或重开，也不能向厂商领号（手动与巡检自动领号，评审 CR-07）。
  * 作废、折让、查询不经过这里（方案 IQ3）。
  *
  * <p>开关 {@code shop.invoice.eligibility.enforce}（默认 false）：存量主体的 {@code invoice_usage} 补齐前不拦。

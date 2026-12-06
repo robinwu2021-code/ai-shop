@@ -197,7 +197,7 @@
       },
       "post": {
         "summary": "运营代建开票通道账户",
-        "description": "需要 finance:invoice:verify。与商家端直接开通第一步同一规则；营业人还没有发票设定时先按主体资料建一份。带 requestNo 时把账户挂到该代办（代办须属于同一主体）。",
+        "description": "需要 finance:invoice:verify。与商家端直接开通第一步同一规则；营业人还没有发票设定时先按主体资料建一份。带 requestNo 时把账户挂到该代办（代办须属于同一主体）。 带 requestNo 时先校验再建账户：channelCode 须与代办单一致，否则 10400（reason REQUEST_CHANNEL_MISMATCH，带 requestChannel）；代办单已结束（DONE / REJECTED / CANCELLED）回 26008（INVOICE_STATE_INVALID），不建账户。",
         "requestBody": {
           "required": true,
           "content": {
@@ -884,7 +884,7 @@
     "/biz/invoice-setup/ranges": {
       "get": {
         "summary": "字轨号段",
-        "description": "权限 `biz:invoice:setup`；门店取 `X-Store-No`，主体取登录上下文，入参不接受主体号。",
+        "description": "权限 `biz:invoice:setup`；门店取 `X-Store-No`，主体取登录上下文，入参不接受主体号。 storeNo 不传 = 当前门店；传门店号须是登录人被授权的门店，否则 10403；ALL（全主体）只给主体属主，店员传 ALL 回 10403。",
         "parameters": [
           {
             "name": "X-Store-No",
@@ -920,7 +920,7 @@
       },
       "post": {
         "summary": "登记字轨号段",
-        "description": "权限 `biz:invoice:setup`；门店取 `X-Store-No`，主体取登录上下文，入参不接受主体号。",
+        "description": "权限 `biz:invoice:setup`；门店取 `X-Store-No`，主体取登录上下文，入参不接受主体号。 请求体 storeNo 传了须是登录人被授权的门店，否则 10403（门店不属于主体仍回 10400 RANGE_STORE_NOT_OWNED）。",
         "parameters": [
           {
             "name": "X-Store-No",
@@ -1315,7 +1315,7 @@
     "/biz/invoice-setup/provider-ranges": {
       "post": {
         "summary": "向加值中心取字轨号段",
-        "description": "权限 `biz:invoice:setup`；门店取 `X-Store-No`，主体取登录上下文，入参不接受主体号。 申请并取回一段号码入库（allocationOwner=PROVIDER，主体内各店共用）；同一段重复取回只入库一次。 服务商拒绝时回 26011（参数为服务商原文代码，如 invalid / exist）；主体通道不是加值中心时回 26008。",
+        "description": "权限 `biz:invoice:setup`；门店取 `X-Store-No`，主体取登录上下文，入参不接受主体号。 申请并取回一段号码入库（allocationOwner=PROVIDER，主体内各店共用）；同一段重复取回只入库一次。 服务商拒绝时回 26011（参数为服务商原文代码，如 invalid / exist）；主体通道不是加值中心时回 26008。 请求体 storeNo 传了须是登录人被授权的门店，否则 10403。主体不具开立资格（开关 shop.invoice.eligibility.enforce 打开时）回 10400（reason INVOICE_NOT_ELIGIBLE），不打服务商。",
         "parameters": [
           {
             "name": "X-Store-No",

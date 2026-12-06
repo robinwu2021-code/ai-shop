@@ -514,6 +514,75 @@ class InvoiceServiceMysqlTest {
         assertEquals("SUBMITTED", channelRequests.submit(SCOPE, ask("Q3", "PROV")).status(), "驳回后可以重新申请");
     }
 
+    /**
+     * 评审 CR-02：门店第一次申请时并发提交（不同键）只留一张未完成单，其余回 CHANNEL_REQUEST_OPEN，不死锁、不 500；
+     * 同键并发全部回同一张单。唯一键在库里兜底：绕过服务直接插第二张未完成单也插不进去。
+     */
+    @Test
+    void concurrentFirstSubmissionsLeaveExactlyOneOpenRequestAndSameKeyReplaysTheSameRequest() throws Exception {
+        int n = 8;
+        var outcomes = concurrently(n, i -> {
+            try {
+                return channelRequests.submit(SCOPE, ask("RACE-" + i, "PROV")).requestNo();
+            } catch (ai.neargo.shop.common.BizDetailedException e) {
+                return e.errorCode() + ":" + e.details().get("reason");
+            }
+        });
+        assertEquals(n - 1, outcomes.stream().filter(("CONFLICT:CHANNEL_REQUEST_OPEN")::equals).count(),
+                outcomes.toString());
+        assertEquals(1, svc.queryForObject("SELECT COUNT(*) FROM ivc_channel_request WHERE store_no='S1'"
+                + " AND status IN ('SUBMITTED','PROCESSING')", Integer.class));
+
+        var s2 = new Scope("T1", "E1", "S2", "U1");
+        var same = concurrently(n, i -> channelRequests.submit(s2, ask("SAME", "PROV")).requestNo());
+        assertEquals(1, Set.copyOf(same).size(), "同键并发回同一张单");
+        assertEquals(1, svc.queryForObject("SELECT COUNT(*) FROM ivc_channel_request WHERE store_no='S2'",
+                Integer.class));
+
+        assertThrows(org.springframework.dao.DuplicateKeyException.class, () -> svc.update("""
+                INSERT INTO ivc_channel_request (tenant_no,request_no,entity_no,store_no,regime_code,channel_code,
+                  status,request_key,created_at,updated_at) VALUES ('T1','ICQ-DIRECT','E1','S1','TW_EGUI','PROV',
+                  'PROCESSING','DIRECT',NOW(),NOW())"""), "库里唯一键兜底");
+        svc.update("""
+                INSERT INTO ivc_channel_request (tenant_no,request_no,entity_no,store_no,regime_code,channel_code,
+                  status,request_key,created_at,updated_at) VALUES ('T1','ICQ-DONE','E1','S1','TW_EGUI','PROV',
+                  'DONE','DONE-KEY',NOW(),NOW())""");
+        assertEquals(2, svc.queryForObject("SELECT COUNT(*) FROM ivc_channel_request WHERE store_no='S1'",
+                Integer.class), "已结束的单不占唯一键");
+    }
+
+    /**
+     * 评审 CR-07：领号（手动、巡检自动）与开票同一开关、同一判断 —— 主体不具开立资格时不打厂商、不入号段。
+     */
+    @Test
+    void enforcedEligibilityRefusesManualAndAutomaticRangeFetch() {
+        setup.saveProfile(SCOPE, new RegimeProfileReq("TW_EGUI", "12345675", "示例營業人", "PROV", null, null, null,
+                "OFFICE-1", "pos-user", "pos-secret", 60, true));
+        var port = mock(ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.class);
+        when(port.of("T1", "E1")).thenReturn(new ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.Eligibility(
+                "EXEMPT_SMALL", "12345675", "示例營業人", false, "EXEMPT_SMALL"));
+        var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("port", port);
+        var target = org.springframework.test.util.AopTestUtils.getTargetObject(setup);
+        var original = org.springframework.test.util.ReflectionTestUtils.getField(target, "eligibility");
+        org.springframework.test.util.ReflectionTestUtils.setField(target, "eligibility", new InvoiceEligibilityGuard(
+                beans.getBeanProvider(ai.neargo.shop.spi.invoice.InvoiceEligibilityPort.class), true));
+        try {
+            int calls = provider.seen.size();
+            var e = assertThrows(ai.neargo.shop.common.BizDetailedException.class,
+                    () -> setup.fetchProviderRange(SCOPE, period));
+            assertEquals(ErrorCode.BAD_REQUEST, e.errorCode());
+            assertEquals(java.util.Map.of("reason", "INVOICE_NOT_ELIGIBLE", "detail", "EXEMPT_SMALL"), e.details());
+            assertArrayEquals(new int[] {1, 0}, setup.watchRanges(Instant.now(), Duration.ZERO),
+                    "巡检不自动领号，只提醒");
+            assertEquals(calls, provider.seen.size(), "不打厂商");
+            assertEquals(0, svc.queryForObject("SELECT COUNT(*) FROM ivc_number_range WHERE allocation_owner='PROVIDER'",
+                    Integer.class));
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(target, "eligibility", original);
+        }
+    }
+
     /** 第一步只建账户：PENDING、凭据版本 0，列表里看得到（商家要回来补凭据），开票路径不认它。 */
     @Test
     void created_account_is_pending_visible_and_not_usable_for_issue() {
@@ -2293,7 +2362,8 @@ class InvoiceServiceMysqlTest {
                     new org.springframework.core.io.ClassPathResource("db/n_service/V2__ivc_supplement.sql"),
                     new org.springframework.core.io.ClassPathResource("db/n_service/V3__notify_delivery.sql"),
                     new org.springframework.core.io.ClassPathResource("db/n_service/V4__ivc_store_range_alert.sql"),
-                    new org.springframework.core.io.ClassPathResource("db/n_service/V5__ivc_channel_request.sql"));
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V5__ivc_channel_request.sql"),
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V6__ivc_channel_request_open_uk.sql"));
             populator.execute(new DriverManagerDataSource(url, USER, PASS));
             serviceUrl = url;
             return url;

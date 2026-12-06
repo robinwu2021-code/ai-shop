@@ -31,6 +31,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -40,7 +41,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 发票开通代办（台湾发票 P1 S14）：手写 SQL，与通道账户同库同事务管理器（发票库 = n_service）。
  *
- * <p>同主体同门店同厂商只许一张未完成的单（SUBMITTED / PROCESSING）：提交时锁住该店的单再查再插。
+ * <p>同主体同门店同厂商只许一张未完成的单（SUBMITTED / PROCESSING）：由唯一键 {@code uk_ivc_channel_request_open}
+ * （生成列 {@code open_slot}，n_service V6）保证。提交前先查一次给出友好的冲突；并发下以唯一键为准，撞键后按幂等键读回。
+ * 不用 {@code SELECT ... FOR UPDATE}：门店第一次申请时没有行可锁，两个并发请求互等间隙锁会死锁（评审 CR-02）。
  * 每个动作记统一审计（操作人、动作、单号）；凭据从不经过这里。
  */
 @Service
@@ -78,16 +81,13 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
         if (eligibility != null) eligibility.require(scope);
         String regime = policy.defaultRegime();
         policy.requireSelectable(regime, c.channelCode());
-        var created = tx.execute(status -> {
-            var open = jdbc.query("SELECT * FROM ivc_channel_request WHERE tenant_no=? AND entity_no=? AND store_no=?"
-                    + " AND channel_code=? AND status IN " + OPEN + " FOR UPDATE", ROW,
-                    scope.tenantNo(), scope.entityNo(), store, c.channelCode());
-            if (!open.isEmpty())
-                throw new BizDetailedException(ErrorCode.CONFLICT, Map.of("reason", "CHANNEL_REQUEST_OPEN",
-                        "requestNo", open.getFirst().requestNo()));
-            String no = number();
-            var now = now();
-            try {
+        RequestView created;
+        try {
+            created = tx.execute(status -> {
+                var open = openRequest(scope.tenantNo(), scope.entityNo(), store, c.channelCode());
+                if (open.isPresent()) throw openConflict(open.get());
+                String no = number();
+                var now = now();
                 jdbc.update("""
                         INSERT INTO ivc_channel_request
                           (tenant_no,request_no,entity_no,store_no,regime_code,channel_code,contact_name,contact_phone,
@@ -96,14 +96,29 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
                         """, scope.tenantNo(), no, scope.entityNo(), store, regime, c.channelCode(),
                         blankToNull(c.contactName()), blankToNull(c.contactPhone()), blankToNull(c.note()), SUBMITTED,
                         c.requestNo(), now, scope.actorNo(), now, scope.actorNo());
-            } catch (DuplicateKeyException race) {
-                return null;   // 同键并发：另一请求已插入，下面按键读回
-            }
-            return require(scope.tenantNo(), no);
-        });
-        if (created == null) return sameRequest(scope, c, byKey(scope.tenantNo(), c.requestNo()).orElseThrow());
+                return require(scope.tenantNo(), no);
+            });
+        } catch (DuplicateKeyException | PessimisticLockingFailureException race) {
+            // 并发：同键 → 回原单（内容不同 = 冲突）；同店同厂商另一张未完成单先插入 → CHANNEL_REQUEST_OPEN
+            var same = byKey(scope.tenantNo(), c.requestNo());
+            if (same.isPresent()) return sameRequest(scope, c, same.get());
+            var open = openRequest(scope.tenantNo(), scope.entityNo(), store, c.channelCode());
+            if (open.isPresent()) throw openConflict(open.get());
+            throw race;
+        }
         record("SUBMIT", created, scope.actorNo());
         return created;
+    }
+
+    private Optional<RequestView> openRequest(String tenantNo, String entityNo, String storeNo, String channelCode) {
+        return first(jdbc.query("SELECT * FROM ivc_channel_request WHERE tenant_no=? AND entity_no=? AND store_no=?"
+                + " AND channel_code=? AND status IN " + OPEN + " ORDER BY id LIMIT 1", ROW,
+                tenantNo, entityNo, storeNo, channelCode));
+    }
+
+    private static BizDetailedException openConflict(RequestView open) {
+        return new BizDetailedException(ErrorCode.CONFLICT, Map.of("reason", "CHANNEL_REQUEST_OPEN",
+                "requestNo", open.requestNo()));
     }
 
     private static RequestView sameRequest(Scope scope, SubmitRequestCommand c, RequestView r) {

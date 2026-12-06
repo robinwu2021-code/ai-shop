@@ -346,6 +346,8 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
      *              自动领号只按主体判断余量
      */
     private NumberRangeVO fetchRange(Scope scope, String periodCode, String store) {
+        // 领号与开票同一开关、同一判断（评审 CR-07）：不具开立资格的主体开不出票，不该再以门店名义领真实字轨
+        if (eligibility != null) eligibility.require(scope);
         var p = requireProfile(scope);
         var regime = regimes.require(p.getRegimeCode());
         String current = regime.periodOf(Instant.now());
@@ -774,8 +776,9 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
                     p.getEntityNo(), store, period);
             return true;
         } catch (BizException e) {
-            log.warn("INVOICE_RANGE_AUTO_FETCH_FAILED tenant={} entity={} store={} period={} code={} args={}",
-                    p.getTenantNo(), p.getEntityNo(), store, period, e.errorCode(), Arrays.toString(e.args()));
+            log.warn("INVOICE_RANGE_AUTO_FETCH_FAILED tenant={} entity={} store={} period={} code={} args={}{}",
+                    p.getTenantNo(), p.getEntityNo(), store, period, e.errorCode(), Arrays.toString(e.args()),
+                    e instanceof BizDetailedException d ? " details=" + d.details() : "");
             return false;
         }
     }
