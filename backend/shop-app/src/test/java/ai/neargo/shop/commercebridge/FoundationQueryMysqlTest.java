@@ -183,6 +183,12 @@ class FoundationQueryMysqlTest {
             assertEquals("FREE-v", ctx.at("/subscription/free/planVersionNo").asText());
             assertEquals("ACTIVE", ctx.at("/entitlements/items/0/commercialStatus").asText());
             FoundationHttpExamples.data("context", ctx);
+            // 能力位（台湾 P0 S1a）：固定结构、全为布尔；本装配未配 shop.capabilities.* → 全关
+            var caps = ctx.get("capabilities");
+            assertEquals(Set.of("onboardingV2", "planConfirmation"), Set.copyOf(caps.propertyNames()));
+            assertTrue(caps.get("onboardingV2").isBoolean());
+            assertFalse(caps.get("onboardingV2").asBoolean());
+            assertFalse(caps.get("planConfirmation").asBoolean());
             FoundationHttpExamples.data(
                     "subscription",
                     ok(mvc, get(scope + "/subscription").header("X-Store-No", store), bearer));
@@ -226,10 +232,8 @@ class FoundationQueryMysqlTest {
                         + " mch_account(mch_account_no,entity_no,display_name,created_at,updated_at)"
                         + " values ('worker',?,'worker',now(),now())",
                     entity);
-            f.jdbc.update(
-                    "insert into mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                            + " values ('worker',?,'VIEWER',now(),now())",
-                    store);
+            // 门店角色已迁到 mch_grant（不再读 mch_store_role）
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant(store, "worker", "VIEWER", "test");
             f.jdbc.update(
                     "insert into mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
                             + " values (?,'VIEWER','viewer','[]',now(),now())",
@@ -358,7 +362,7 @@ VALUES ('MAIN',now(),now(),1,0,?,?,?,?)
                                     .header("Authorization", worker))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.msg").value("CHECK_UNAVAILABLE"));
-            f.jdbc.update("delete from mch_store_role where mch_account_no='worker'");
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).revoke(store, "worker", "VIEWER", "test");
             mvc.perform(selected.header("Authorization", worker)).andExpect(status().isForbidden());
         }
     }

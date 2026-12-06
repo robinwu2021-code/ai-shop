@@ -106,6 +106,13 @@ final class AccessMysqlFixture implements AutoCloseable {
             }
             new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                     new ClassPathResource("db/migration/V647__store_entity_claim.sql")).execute(ds);
+            // schema-test.sql 的 mch_store 停在旧形状；补上 MchStore 实体已映射的营业状态列（与 schema-platform-test.sql 一致）
+            jdbc.execute("ALTER TABLE mch_store ADD COLUMN business_state varchar(8) NOT NULL DEFAULT 'OPEN',"
+                    + " ADD COLUMN pause_reason varchar(16) NULL, ADD COLUMN paused_at datetime(3) NULL,"
+                    + " ADD COLUMN offline_violation_no varchar(64) NULL,"
+                    + " ADD COLUMN accepting_orders tinyint GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE'"
+                    + " AND business_state = 'OPEN' AND offline_violation_no IS NULL AND COALESCE(plan_suspended, 0) = 0"
+                    + " AND COALESCE(deleted, 0) = 0 THEN 1 ELSE 0 END)");
             MysqlStoreRoleFixture.install(jdbc);
             MysqlStoreRoleFixture.installTables(jdbc, "ops_staff");   // 运营账号（原 sys_ops_staff，平台换表 I）
             jdbc.update(

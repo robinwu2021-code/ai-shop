@@ -610,6 +610,16 @@ class BizFoundationAccessMysqlTest {
                     () -> port instanceof ai.neargo.shop.spi.user.MerchantQueryPort queries
                             ? queries : mock(ai.neargo.shop.spi.user.MerchantQueryPort.class));
         }
+        if (services.getBeanFactory().getBeanNamesForType(
+                ai.neargo.shop.spi.product.MerchantReviewRatingQuery.class, false, false).length == 0) {
+            services.registerBean(ai.neargo.shop.spi.product.MerchantReviewRatingQuery.class,
+                    () -> mock(ai.neargo.shop.spi.product.MerchantReviewRatingQuery.class));
+        }
+        if (services.getBeanFactory().getBeanNamesForType(
+                ai.neargo.shop.merchant.service.impl.CategoryLicenseStore.class, false, false).length == 0) {
+            services.registerBean(ai.neargo.shop.merchant.service.impl.CategoryLicenseStore.class,
+                    () -> mock(ai.neargo.shop.merchant.service.impl.CategoryLicenseStore.class));
+        }
         services.registerBean("transactionManager", DataSourceTransactionManager.class, () -> f.manager);
         services.registerAlias("transactionManager", "platformTxManager");
         services.registerBean(

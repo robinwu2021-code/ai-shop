@@ -305,6 +305,14 @@
         "timeZone": "Asia/Taipei",
         "industryCode": "RETAIL",
         "subIndustryCode": "RETAIL",
+        "state": {
+          "lifecycle": "ACTIVE",
+          "businessState": "OPEN",
+          "pauseReason": null,
+          "offline": false,
+          "planSuspended": false,
+          "acceptingOrders": true
+        },
         "capabilities": {
           "onboardingV2": false,
           "planConfirmation": false

@@ -550,7 +550,8 @@ class CommerceAccessSecurityFlowTest {
                                     MerchantQueryPort.class,
                                     PlatformSwitchPort.class,
                                     MessageService.class,
-                                    AfterSalePendingQueryPort.class)) {
+                                    AfterSalePendingQueryPort.class,
+                                    ai.neargo.shop.spi.pay.CollectingAccountPort.class)) {
                         if (realServices.containsKey(type))
                             b.registerSingleton(type.getSimpleName(),realServices.get(type));
                         else if (realServices.values().stream().noneMatch(type::isInstance))
