@@ -85,7 +85,8 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
         try {
             created = tx.execute(status -> {
                 var open = openRequest(scope.tenantNo(), scope.entityNo(), store, c.channelCode());
-                if (open.isPresent()) throw openConflict(open.get());
+                // 不直接回 CHANNEL_REQUEST_OPEN：这张未完成单可能就是同键并发的另一次提交，回滚后到下面按键回查
+                if (open.isPresent()) throw new OpenRequestFound(open.get());
                 String no = number();
                 var now = now();
                 jdbc.update("""
@@ -98,12 +99,13 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
                         c.requestNo(), now, scope.actorNo(), now, scope.actorNo());
                 return require(scope.tenantNo(), no);
             });
-        } catch (DuplicateKeyException | PessimisticLockingFailureException race) {
+        } catch (OpenRequestFound | DuplicateKeyException | PessimisticLockingFailureException race) {
             // 并发：同键 → 回原单（内容不同 = 冲突）；同店同厂商另一张未完成单先插入 → CHANNEL_REQUEST_OPEN
             var same = byKey(scope.tenantNo(), c.requestNo());
             if (same.isPresent()) return sameRequest(scope, c, same.get());
             var open = openRequest(scope.tenantNo(), scope.entityNo(), store, c.channelCode());
             if (open.isPresent()) throw openConflict(open.get());
+            if (race instanceof OpenRequestFound found) throw openConflict(found.open);
             throw race;
         }
         record("SUBMIT", created, scope.actorNo());
@@ -114,6 +116,16 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
         return first(jdbc.query("SELECT * FROM ivc_channel_request WHERE tenant_no=? AND entity_no=? AND store_no=?"
                 + " AND channel_code=? AND status IN " + OPEN + " ORDER BY id LIMIT 1", ROW,
                 tenantNo, entityNo, storeNo, channelCode));
+    }
+
+    /** 事务内查到同店同厂商的未完成单：回滚后由 submit 先按幂等键回查，不是同键才报 CHANNEL_REQUEST_OPEN */
+    private static final class OpenRequestFound extends RuntimeException {
+        final transient RequestView open;
+
+        OpenRequestFound(RequestView open) {
+            super(null, null, false, false);
+            this.open = open;
+        }
     }
 
     private static BizDetailedException openConflict(RequestView open) {
