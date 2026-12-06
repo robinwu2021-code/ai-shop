@@ -69,7 +69,9 @@ class StoreRelinkPrecheckFlowTest {
     }
     @Test void currentPlatformApplicationAndVoidedOfflineHistoryAreBlockers() throws Exception {
         var f=fixture();var s=f.shop();String to=target(s);
-        assertThat(f.submit(s,f.body("Pending platform")).path("code").asInt()).isZero();
+        // 旧入驻送审已只读（S5a），历史上仍在审的申请由库里直接造
+        jdbc.update("INSERT INTO mch_entity_apply(apply_no,user_no,entity_no,name,status,created_at,updated_at) SELECT ?,user_no,?,'Pending platform','PENDING',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM mch_account WHERE entity_no=? AND is_owner=1",
+                "MA"+UUID.randomUUID().toString().replace("-","").substring(0,30),s.entity(),s.entity());
         jdbc.update("INSERT INTO ord_payment(record_no,source,entity_no,store_no,amount_minor,currency,status,deleted) VALUES(?,'OFFLINE',?,?,1,'CNY','CANCELLED',1)",
                 "R"+UUID.randomUUID().toString().replace("-","").substring(0,31),s.entity(),s.store());
         assertThat(check(s,to).path("data").path("blockers").toString()).contains("HAS_TRADES","APPLY_PENDING");

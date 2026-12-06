@@ -8,7 +8,6 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.platform.OpsService;
-import ai.neargo.shop.platform.api.ops.OpsPlatformController;
 import ai.neargo.shop.platform.approval.MerchantEntryApprovalSubject;
 import ai.neargo.shop.spi.approval.ApprovalApplyException;
 import ai.neargo.shop.spi.approval.ApprovalPort;
@@ -61,7 +60,6 @@ class MerchantEntryApprovalFlowTest {
     }
 
     @Autowired OpsService opsService;
-    @Autowired OpsPlatformController opsController;
     @Autowired MerchantEntryApprovalSubject subject;
     @Autowired UserProvisionPort userProvision;
     @Autowired JdbcTemplate jdbc;
@@ -83,7 +81,7 @@ class MerchantEntryApprovalFlowTest {
     void approveSubmitsThenApplyCreatesEntity() {
         String owner = userProvision.ensureUserByPhone(phone(1));
         String applyNo = opsService.createApplyOnBehalf(full(owner, "审批入驻店"), "OPS_APV");
-        var vo = opsController.auditApply(applyNo, new OpsPlatformController.AuditReq(true, "资料齐全", "COMMUNITY", List.of("CMT-OB-1"), null));
+        var vo = opsService.auditApply(applyNo, true, "资料齐全", "COMMUNITY", List.of("CMT-OB-1"), null);
         assertThat(vo.status()).isEqualTo("REVIEWING");
         assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isZero();
         assertThat(SUBMITS).hasSize(1);
@@ -109,9 +107,9 @@ class MerchantEntryApprovalFlowTest {
     void staleRevisionAndDuplicateSubmit() {
         String owner = userProvision.ensureUserByPhone(phone(2));
         String applyNo = opsService.createApplyOnBehalf(full(owner, "过期送审店"), "OPS_APV");
-        opsController.auditApply(applyNo, new OpsPlatformController.AuditReq(true, null, "COMMUNITY", List.of("CMT-OB-1"), null));
+        opsService.auditApply(applyNo, true, null, "COMMUNITY", List.of("CMT-OB-1"), null);
         long revision = (Long) SUBMITS.get(0)[2];
-        assertThatThrownBy(() -> opsController.auditApply(applyNo, new OpsPlatformController.AuditReq(true, null, "COMMUNITY", List.of("CMT-OB-1"), null)))
+        assertThatThrownBy(() -> opsService.auditApply(applyNo, true, null, "COMMUNITY", List.of("CMT-OB-1"), null))
                 .isInstanceOf(BizException.class);
         assertThatThrownBy(() -> subject.apply(applyNo, revision - 1, Map.of("serviceScope", "COMMUNITY")))
                 .isInstanceOfSatisfying(ApprovalApplyException.class, e -> assertThat(e.code()).isEqualTo(ApprovalApplyException.STALE));
@@ -123,7 +121,7 @@ class MerchantEntryApprovalFlowTest {
     void rejectStaysImmediate() {
         String owner = userProvision.ensureUserByPhone(phone(3));
         String applyNo = opsService.createApplyOnBehalf(full(owner, "驳回店"), "OPS_APV");
-        var vo = opsController.auditApply(applyNo, new OpsPlatformController.AuditReq(false, "证照不清晰", null, null, null));
+        var vo = opsService.auditApply(applyNo, false, "证照不清晰", null, null, null);
         assertThat(vo.status()).isEqualTo("REJECTED");
         assertThat(SUBMITS).isEmpty();
     }

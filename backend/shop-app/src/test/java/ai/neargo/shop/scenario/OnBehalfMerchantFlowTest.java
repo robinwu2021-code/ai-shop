@@ -1,7 +1,9 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.plan.mapper.PlanMappers.EntityPlanMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper;
@@ -241,14 +243,12 @@ class OnBehalfMerchantFlowTest {
         var reviewer = new LoginUser(Realm.OPERATOR, SubjectKind.OPS, "OPS_TEST", "reviewer",
                 List.of(), List.of("merchant:apply:audit"), null, null);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(reviewer, null, List.of()));
-        var result = opsController.auditApply(applyNo, new OpsPlatformController.AuditReq(
-                true, null, "COMMUNITY", List.of("CMT-OB-1"), null));
+        var result = opsService.auditApply(applyNo, true, null, "COMMUNITY", List.of("CMT-OB-1"), null);
         assertThat(result.status()).isEqualTo("APPROVED");
         assertThat(applyRow(applyNo).get("agreed_at")).isNull();
         assertThat(jdbc.queryForObject("select detail from sys_audit_log where op_action = 'MERCHANT_AUDIT' and target = ?", String.class, applyNo))
                 .contains("submittedBy=OPS_TEST", "auditor=OPS_TEST", "sameActor=true");
-        opsController.auditApply(applyNo, new OpsPlatformController.AuditReq(
-                true, null, "COMMUNITY", List.of("CMT-OB-1"), null));
+        opsService.auditApply(applyNo, true, null, "COMMUNITY", List.of("CMT-OB-1"), null);
         assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isEqualTo(1);
     }
 
@@ -267,14 +267,32 @@ class OnBehalfMerchantFlowTest {
     }
 
     @Test
+    @DisplayName("S5a：旧入驻审核的受理/审核接口只读 —— 有审核权也只拿到 LEGACY_APPLY_READ_ONLY，申请单不动")
+    void legacyAcceptAndAuditEndpointsAreReadOnly() {
+        String owner = userProvision.ensureUserByPhone(phone(26));
+        String applyNo = opsService.createApplyOnBehalf(full(owner, "Read only"), "OPS_TEST");
+        var reviewer = new LoginUser(Realm.OPERATOR, SubjectKind.OPS, "OPS_TEST", "reviewer",
+                List.of(), List.of("merchant:apply:audit"), null, null);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(reviewer, null, List.of()));
+        assertThatThrownBy(() -> opsController.acceptApply(applyNo))
+                .isInstanceOfSatisfying(BizDetailedException.class, e -> assertThat(e.details()).isEqualTo(Map.of("reason", "LEGACY_APPLY_READ_ONLY")));
+        assertThatThrownBy(() -> opsController.auditApply(applyNo, new OpsPlatformController.AuditReq(
+                true, null, "COMMUNITY", List.of("CMT-OB-1"), null)))
+                .isInstanceOfSatisfying(BizDetailedException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+        assertThat(applyRow(applyNo).get("status")).isEqualTo("PENDING");
+        assertThat(opsController.applyQueue()).anySatisfy(a -> assertThat(a.applyNo()).isEqualTo(applyNo));
+        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isZero();
+    }
+
+    @Test
     void onBehalfDoesNotReusePendingEntity() {
         String owner = userProvision.ensureUserByPhone(phone(21));
         String existing = merchantAdmin.quickStart(new MerchantAdminPort.QuickStartCommand(
                 owner, "Original shell", "Original address")).entityNo();
         String applyNo = opsService.createApplyOnBehalf(full(owner, "Independent entity"), "OPS_TEST");
         assertThat(jdbc.queryForObject("select entity_no from mch_entity_apply where apply_no = ?", String.class, applyNo)).isNull();
-        opsController.auditApply(applyNo, new OpsPlatformController.AuditReq(true, null,
-                "COMMUNITY", List.of("CMT-OB-1"), null));
+        opsService.auditApply(applyNo, true, null,
+                "COMMUNITY", List.of("CMT-OB-1"), null);
         String created = jdbc.queryForObject("select entity_no from mch_entity_apply where apply_no = ?", String.class, applyNo);
         assertThat(created).isNotEqualTo(existing).isNotBlank();
         assertThat(jdbc.queryForObject("select name from mch_entity where entity_no = ?", String.class, existing)).isEqualTo("Original shell");
@@ -290,8 +308,8 @@ class OnBehalfMerchantFlowTest {
         String applyNo = opsService.createApplyOnBehalf(full(owner, "Migrated entity"), "OPS_TEST", shell.entityNo());
         assertThat(jdbc.queryForObject("select entity_no from mch_entity_apply where apply_no = ?", String.class, applyNo))
                 .isEqualTo(shell.entityNo());
-        opsController.auditApply(applyNo, new OpsPlatformController.AuditReq(true, null,
-                "COMMUNITY", List.of("CMT-OB-1"), null));
+        opsService.auditApply(applyNo, true, null,
+                "COMMUNITY", List.of("CMT-OB-1"), null);
         assertThat(jdbc.queryForObject("select status from mch_entity where entity_no = ?", String.class, shell.entityNo())).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("select name from mch_entity where entity_no = ?", String.class, shell.entityNo())).isEqualTo("Migrated entity");
         assertThat(jdbc.queryForObject("select entity_no from mch_store where store_no = ?", String.class, shell.storeNo())).isEqualTo(shell.entityNo());
@@ -326,8 +344,8 @@ class OnBehalfMerchantFlowTest {
         String oldApply = opsService.createApply(full(owner, "Incorrect association"));
         assertThat(jdbc.queryForObject("select entity_no from mch_entity_apply where apply_no = ?", String.class, oldApply)).isEqualTo(existing);
         opsService.acceptApply(oldApply);
-        opsController.auditApply(oldApply, new OpsPlatformController.AuditReq(false,
-                "Incorrect association; refile independently", null, null, null));
+        opsService.auditApply(oldApply, false,
+                "Incorrect association; refile independently", null, null, null);
         String newApply = opsService.createApplyOnBehalf(full(owner, "Independent replacement"), "OPS_TEST");
         assertThat(newApply).isNotEqualTo(oldApply);
         assertThat(jdbc.queryForObject("select entity_no from mch_entity_apply where apply_no = ?", String.class, newApply)).isNull();

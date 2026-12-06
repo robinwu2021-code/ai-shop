@@ -1,6 +1,8 @@
 package ai.neargo.shop.platform.api.ops;
 
 import ai.neargo.shop.platform.AuditLogService;
+import ai.neargo.shop.common.BizDetailedException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.platform.IndustryService;
 import ai.neargo.shop.platform.OpsService;
@@ -27,6 +29,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 平台端 · 运营自身与主数据（[API 清单 §4]）。
@@ -280,19 +283,25 @@ public class OpsPlatformController {
     }
 
     /**
-     * 受理：告诉商家「有人在看了」。不改变审核结果，也不是通过的必经步骤。
+     * 旧入驻审核（商户中心 › 入驻管理）的写动作已停用（台湾 P0 S5a）：主体审核收敛到 near-pay「主体审核」，
+     * {@code mch_entity_apply} 不再写入。队列与检索两个 GET 保留，供追溯历史申请。
      */
+    static final String LEGACY_APPLY_READ_ONLY = "LEGACY_APPLY_READ_ONLY";
+
     @PostMapping("/ops/merchant/apply/{applyNo}/accept")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_APPLY_AUDIT + "')")
     public void acceptApply(@PathVariable String applyNo) {
-        opsService.acceptApply(applyNo);
+        throw legacyApplyReadOnly();
     }
 
     @PostMapping("/ops/merchant/apply/{applyNo}/audit")
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_APPLY_AUDIT + "')")
     public MerchantApplyVO auditApply(@PathVariable String applyNo, @RequestBody AuditReq req) {
-        return opsService.auditApply(applyNo, Boolean.TRUE.equals(req.approved()), req.reason(),
-                req.serviceScope(), req.communityNos(), req.grantCodes());
+        throw legacyApplyReadOnly();
+    }
+
+    private static BizDetailedException legacyApplyReadOnly() {
+        return new BizDetailedException(ErrorCode.CONFLICT, Map.of("reason", LEGACY_APPLY_READ_ONLY));
     }
 
     /**

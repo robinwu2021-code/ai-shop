@@ -288,7 +288,9 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString());
-    assertThat(listed.path("data").get(0).path("review").asString()).isEqualTo("REJECTED");
+    // S5a：near-pay 主体审核只放 platformReview，不覆盖旧入驻审核的 review
+    assertThat(listed.path("data").get(0).path("platformReview").asString()).isEqualTo("REJECTED");
+    assertThat(listed.path("data").get(0).path("review").asString()).isEqualTo("APPROVED");
     assertThat(listed.path("data").get(0).path("status").asString()).isEqualTo("ACTIVE");
     jdbc.update("UPDATE mch_entity SET status='SUSPENDED' WHERE entity_no=?", no);
     when(pay.approvedRegistration(eq(no), anyString()))

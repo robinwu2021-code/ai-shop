@@ -44,8 +44,9 @@ public record EntityVO(String entityNo, String name, String status, boolean veri
         return new EntityVO(entityNo,name,status,verified,legalForm,storeCount,isPrimary,canManage,
             review,applyNo,rejectReason,taxNo,owner,platformReview,draftVersion,approvedProfileVersion,payMerchantNo,managementNo,paymentReady);
     }
+    /** near-pay 主体资料审核另放 {@code platformReview}，不覆盖旧入驻审核的 {@code review}（台湾 P0 S5a）。 */
     public EntityVO withProfile(String platformReview,Long draftVersion,Long approvedProfileVersion,String payMerchantNo) {
-        return new EntityVO(entityNo,name,status,verified,legalForm,storeCount,isPrimary,canManage,platformReview,applyNo,rejectReason,taxNo,owner,
+        return new EntityVO(entityNo,name,status,verified,legalForm,storeCount,isPrimary,canManage,review,applyNo,rejectReason,taxNo,owner,
             platformReview,draftVersion,approvedProfileVersion,payMerchantNo,managementNo,paymentReady);
     }
     public EntityVO withManagement(String managementNo) {
