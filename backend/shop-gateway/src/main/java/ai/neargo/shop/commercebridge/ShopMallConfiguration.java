@@ -141,13 +141,33 @@ class ShopMallConfiguration {
 
     /**
      * 商城收款（线上、线下、补偿）原先直接调本地支付域的平台收款 / 退款 / 资金交接服务。
-     * 2026-12-03 起主应用不再内嵌支付域，near-pay 还没有这组接口：开了收款就拒绝启动，不悄悄降级。
+     * 2026-12-03 起主应用不再内嵌支付域，near-pay 还没有这组接口。台湾 P0（2026-12-06）只开 0 元方案：
+     * 0 元单由履约内部结算，不经本端口；付费线上单被就绪检查拦下；端口本身拒绝一切外部收款（见
+     * {@link ZeroOnlyPlatformPaymentPort}）。线下收款离不开真实端口，配了 OFFLINE 路由仍拒绝启动，不悄悄降级。
      */
     @Bean
     @ConditionalOnProperty(prefix = "commerce.mall.payment", name = "enabled", havingValue = "true")
-    Object mallPaymentUnavailable() {
-        throw new IllegalStateException("commerce.mall.payment.enabled=true 需要平台收款能力；主应用只接独立支付服务 near-pay，"
-                + "它还没有平台收款 / 退款 / 资金交接接口。补上之前请关掉商城收款");
+    ai.neargo.commerce.api.port.PlatformPaymentPort mallPayments(
+            @Value("${commerce.mall.payment.routes:}") String routes) {
+        for (String route : routes.split(","))
+            if (route.trim().startsWith("OFFLINE:"))
+                throw new IllegalStateException("commerce.mall.payment.routes 含线下路由 " + route.trim()
+                        + "：线下收款需要平台收款能力，near-pay 还没有平台收款 / 退款 / 资金交接接口。补上之前请去掉线下路由");
+        return new ZeroOnlyPlatformPaymentPort();
+    }
+
+    /**
+     * 线下收款端口原先也由本地支付域提供。没有平台收款能力时线下不可用：用接口缺省实现——
+     * {@code terms} 为空（方案不显示线下付款、下单前就绪检查拦下），确认到账、对账、退款打款一律拒绝。
+     */
+    @Bean
+    @ConditionalOnMissingBean(OfflineCollectionPort.class)
+    @ConditionalOnProperty(
+            prefix = "commerce.mall",
+            name = {"payment.enabled", "offline.enabled"},
+            havingValue = "true")
+    OfflineCollectionPort mallOfflineCollectionUnavailable() {
+        return new OfflineCollectionPort() {};
     }
 
     @Bean
