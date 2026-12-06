@@ -70,7 +70,7 @@ function fromSeed(): Record<string, Set<string>> {
   }
   // V71 remains immutable; later additive migrations contribute to the effective role seed.
   // 模块自带的迁移序列在平台之后执行（发票 db/invoice，ADR-063），它们追加的权限码属于终态
-  const dirs = [join(SEED, ".."), join(ROOT, "backend/invoice/invoice-domain/src/main/resources/db/invoice")];
+  const dirs = [join(SEED, ".."), join(ROOT, "backend/invoice/invoice-domain/src/main/resources/db/invoice-platform")];
   for (const dir of dirs) for (const file of readdirSync(dir).filter((f) => /^V\d+__.*\.sql$/.test(f))
     .sort((a, b) => Number(a.match(/^V(\d+)/)![1]) - Number(b.match(/^V(\d+)/)![1]))) {
     for (const statement of readFileSync(join(dir, file), "utf8").split(";")) {

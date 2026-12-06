@@ -59,7 +59,7 @@ class BizRoleSeedTest {
 
     /** 追加预置角色权限的模块迁移序列（在平台序列之后执行）。 */
     private static final List<Path> MODULE_SERIES = List.of(
-            Path.of("../invoice/invoice-domain/src/main/resources/db/invoice"));
+            Path.of("../invoice/invoice-domain/src/main/resources/db/invoice-platform"));
 
     private static final Path BACKFILL = Path.of(
             "src/main/resources/db/migration/V642__builtin_role_backfill.sql");

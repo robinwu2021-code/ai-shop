@@ -21,7 +21,7 @@ const MIGRATION_DIR = join(ROOT, "backend/shop-app/src/main/resources/db/migrati
  * 可插拔模块把自己的菜单行放在模块迁移里（发票 V10：打包排除时菜单随表一起不存在），一并扫。
  * 主应用在前、模块在后，与 Flyway 的执行先后无关 —— 这里只收 INSERT / UPDATE / DELETE 的字面值。
  */
-const MODULE_MIGRATION_DIRS = [join(ROOT, "backend/invoice/invoice-domain/src/main/resources/db/invoice")];
+const MODULE_MIGRATION_DIRS = [join(ROOT, "backend/invoice/invoice-domain/src/main/resources/db/invoice-platform")];
 const MIGRATION_FILES = [MIGRATION_DIR, ...MODULE_MIGRATION_DIRS].flatMap((dir) =>
   readdirSync(dir).sort().filter((f) => f.endsWith(".sql")).map((f) => join(dir, f)));
 

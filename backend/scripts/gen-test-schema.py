@@ -35,6 +35,8 @@ PAY_MIGRATION_DIR = ROOT / "backend/pay/pay-domain/src/main/resources/db/pay"
 SECRET_MIGRATION_DIR = ROOT / "backend/secret/secret-store/src/main/resources/db/secret"
 # 发票域的独立迁移目录（ADR-063，历史表 ivc_flyway_history）。在平台之后执行，V2 追加 mch_role 权限
 INVOICE_MIGRATION_DIR = ROOT / "backend/invoice/invoice-domain/src/main/resources/db/invoice"
+# 发票序列里改平台表的三个脚本（V2/V10/V14）单独放：发票独立建库时它们不跑；共用主库时与上面按版本号合并
+INVOICE_PLATFORM_MIGRATION_DIR = ROOT / "backend/invoice/invoice-domain/src/main/resources/db/invoice-platform"
 OUT = ROOT / "backend/shop-app/src/test/resources/schema-test.sql"
 
 HEADER = """-- 【自动生成，勿手改】由 backend/scripts/gen-test-schema.py 重放 {source} 得到。
@@ -415,9 +417,11 @@ def main():
             replay(f.read_text(), tables, order, seeds, renames, altered)
     _policy_require(consumed == set(policies), "unused declared projection")
     # 只在默认源目录时接上 db/pay、db/secret 与 db/invoice：传了第二个参数（拿别的目录做对照）就只重放那一个目录
-    extras = [d for d in (PAY_MIGRATION_DIR, SECRET_MIGRATION_DIR, INVOICE_MIGRATION_DIR) if len(sys.argv) <= 2 and d.is_dir()]
+    extras = [[d] for d in (PAY_MIGRATION_DIR, SECRET_MIGRATION_DIR) if len(sys.argv) <= 2 and d.is_dir()]
+    if len(sys.argv) <= 2 and INVOICE_MIGRATION_DIR.is_dir():
+        extras.append([d for d in (INVOICE_MIGRATION_DIR, INVOICE_PLATFORM_MIGRATION_DIR) if d.is_dir()])
     for extra in extras:
-        for f in sorted(extra.glob("V*.sql"),
+        for f in sorted((f for d in extra for f in d.glob("V*.sql")),
                         key=lambda p: int(re.match(r"V(\d+)", p.name).group(1))):
             replay(f.read_text(), tables, order, seeds, renames, altered)
 
@@ -432,7 +436,7 @@ def main():
                 constraint_names[key] = constraint_names.get(key, 0) + 1
     # 头部说清这份是从哪几个目录重放的：进销存那份只有它自己的 db/inventory，不能写成「再接 db/pay」
     out = [HEADER.replace("{source}", "db/migration/V*.sql、再接 " + "、".join(
-        d.relative_to(ROOT).as_posix().split("resources/")[-1] + "/V*.sql" for d in extras) if extras
+        group[0].relative_to(ROOT).as_posix().split("resources/")[-1] + "/V*.sql" for group in extras) if extras
                           else src_dir.as_posix().split("resources/")[-1] + "/V*.sql")]
     if src_dir == MIGRATION_DIR:
         out.append('CREATE ALIAS IF NOT EXISTS SHA2 FOR "ai.neargo.shop.support.H2HashFunctions.sha2";\n\n')

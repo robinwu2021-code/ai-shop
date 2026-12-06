@@ -131,17 +131,20 @@ class SchemaDriftTest {
             }
         }
         // 密钥模块（W5）、发票（ADR-063）的独立迁移目录接在后面（支付库归 near-pay，2026-12-03 起不再重放）（与生产执行顺序、与 gen-test-schema.py 同口径）
-        for (String extra : List.of("../secret/secret-store/src/main/resources/db/secret",
-                "../invoice/invoice-domain/src/main/resources/db/invoice")) {
-            Path dir = root.resolve(extra).normalize();
-            if (!Files.isDirectory(dir)) {
-                continue;
-            }
-            try (var files = Files.list(dir)) {
-                for (Path f : files.filter(f -> f.getFileName().toString().matches("V\\d+__.*\\.sql"))
-                        .sorted(Comparator.comparingInt(SchemaDriftTest::versionOf)).toList()) {
-                    replay(Files.readString(f, StandardCharsets.UTF_8), migration);
+        // 发票序列分两个目录（ivc_* 在 db/invoice，平台种子在 db/invoice-platform），按版本号合并成一条
+        for (List<String> extra : List.of(List.of("../secret/secret-store/src/main/resources/db/secret"),
+                List.of("../invoice/invoice-domain/src/main/resources/db/invoice",
+                        "../invoice/invoice-domain/src/main/resources/db/invoice-platform"))) {
+            List<Path> series = new java.util.ArrayList<>();
+            for (String d : extra) {
+                Path dir = root.resolve(d).normalize();
+                if (!Files.isDirectory(dir)) continue;
+                try (var files = Files.list(dir)) {
+                    files.filter(f -> f.getFileName().toString().matches("V\\d+__.*\\.sql")).forEach(series::add);
                 }
+            }
+            for (Path f : series.stream().sorted(Comparator.comparingInt(SchemaDriftTest::versionOf)).toList()) {
+                replay(Files.readString(f, StandardCharsets.UTF_8), migration);
             }
         }
         H2FixtureProjection.load(H2FixtureProjection.repositoryRoot(root),

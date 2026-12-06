@@ -2010,7 +2010,7 @@ class InvoiceServiceMysqlTest {
             jdbc.execute("CREATE TABLE sys_role_point (id BIGINT AUTO_INCREMENT PRIMARY KEY, role_code VARCHAR(64),"
                     + " point_code VARCHAR(64), end_code VARCHAR(16), created_at DATETIME, updated_at DATETIME,"
                     + " UNIQUE KEY uk_role_point (role_code, point_code, end_code))");
-            int applied = Flyway.configure().dataSource(ds).locations("classpath:db/invoice")
+            int applied = Flyway.configure().dataSource(ds).locations("classpath:db/invoice", "classpath:db/invoice-platform")
                     .table("ivc_flyway_history").baselineOnMigrate(true).baselineVersion("0").load().migrate()
                     .migrationsExecuted;
             assertEquals(19, applied);
