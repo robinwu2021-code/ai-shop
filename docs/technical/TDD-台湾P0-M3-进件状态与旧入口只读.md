@@ -29,7 +29,9 @@
 
 新增/改：`OnboardingStatusAssemblerTest`(3)、`BizOnboardingStatusControllerTest`(4)、`MerchantPlatformOnboardingFlowTest`(2，旧用例换成只读 + T18 开通)、`OnBehalfMerchantFlowTest`(+1 只读，审核用例改走服务)、`MerchantEntryApprovalFlowTest`、`StoreRelinkPrecheckFlowTest`（在审申请改直造）、`EntityProfileAccountFlowTest`（review 不覆盖、storeNo 必填）、`EntityProfileRemoteCallsTest`(+1)、`PayChannelUnavailableFlowTest`（旧提交只读）、`BizFoundationAccessMysqlTest`（放行后 10426）、`BizEndpointPermTest`。
 
-既有失败（与本次无关）：`ArchitectureTest` 2 项、`PlatformSchemaGapTest`、`StoreRelinkPrecheckFlowTest.cleanSnapshot…`、`BizFoundationAccessMysqlTest`（上下文缺 `CollectingAccountPort` / `MerchantReviewRatingQuery`，起不来）。
+既有失败（与本次无关）：`ArchitectureTest` 2 项、`PlatformSchemaGapTest`、`StoreRelinkPrecheckFlowTest.cleanSnapshot…`、`BizFoundationAccessMysqlTest`、`CommerceMerchantScopeFlowTest`（上下文缺 `CollectingAccountPort` / `MerchantReviewRatingQuery`，起不来）；`OpsMerchantChainFlowTest`(3，404)、`IssuerConfigurationHttpFlowTest`(1，403) —— 均在 0285d5632 上复现。
+
+回归（商户/主体/进件/申请/渠道/换主体/建店/照片/配置/权限/架构等 430 个用例）：除上列既有失败外全部通过。
 
 ## §6 与开发文档 / 契约的差异
 
