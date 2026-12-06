@@ -10,10 +10,12 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.paysync.StoreSnapshotReader;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.merchant.service.MerchantEntityService;
+import ai.neargo.shop.payclient.PayServiceApplicationService;
 import ai.neargo.shop.payclient.PayServiceApplyRequests;
 import ai.neargo.shop.payclient.PaySourceLinkApi;
 import ai.neargo.svc.client.ServiceCallException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,15 +37,18 @@ public class BizPayServiceController {
     private final ObjectProvider<PaySourceLinkApi> sourceLinks;
     private final MerchantEntityService entities;
     private final FoundationPaymentAccess access;
+    private final ObjectProvider<PayServiceApplicationService> applications;
 
     public BizPayServiceController(StoreSnapshotReader stores, StoreSyncProperties props,
                                    ObjectProvider<PaySourceLinkApi> sourceLinks, MerchantEntityService entities,
-                                   FoundationPaymentAccess access) {
+                                   FoundationPaymentAccess access,
+                                   ObjectProvider<PayServiceApplicationService> applications) {
         this.stores = stores;
         this.props = props;
         this.sourceLinks = sourceLinks;
         this.entities = entities;
         this.access = access;
+        this.applications = applications;
     }
 
     /** 申请审核状态（App 收款 Tab 的开通引导据此显示「审核中 / 需补件 / 未通过」） */
@@ -69,6 +74,10 @@ public class BizPayServiceController {
         PaySourceLinkApi api = sourceLinks.getIfAvailable();
         if (api == null) throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
         var entity = stores.entity(entityNo).orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+        // S5b：主体已有支付商户（首次写主体草稿时 near-pay 已建）就原样返回，不再送一次申请
+        var service = applications.getIfAvailable();
+        var known = service == null ? Optional.<PaySourceLinkApi.Result>empty() : service.existing(entityNo);
+        if (known.isPresent()) return known.get();
         var body = PayServiceApplyRequests.build(entity, stores.storesOfEntity(entityNo), form, "MERCHANT", user, props);
         try {
             return api.apply(body);

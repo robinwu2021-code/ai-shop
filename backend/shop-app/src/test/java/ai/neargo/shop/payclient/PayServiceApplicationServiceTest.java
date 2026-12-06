@@ -56,6 +56,12 @@ class PayServiceApplicationServiceTest {
         jdbc.update("INSERT INTO mch_entity VALUES('M1','MAIN','test shop','TW',NULL,NULL,NULL,?,?,0)",Timestamp.valueOf("2026-11-01 00:00:00"),Timestamp.valueOf("2026-11-01 00:00:00"));
         jdbc.update("INSERT INTO mch_entity SELECT 'M2',tenant_no,name,market,logo,ownership_change_no,archived_at,created_at,updated_at,deleted FROM mch_entity WHERE entity_no='M1'");
         jdbc.update("INSERT INTO mch_store VALUES(1,'ST1','M1','MAIN',NULL,'test store',NULL,NULL,NULL,'test address',NULL,'ACTIVE',0,?,?)",Timestamp.valueOf("2026-11-01 00:00:00"),Timestamp.valueOf("2026-11-01 00:00:00"));
+        // StoreSnapshotReader 读门店营业态（2026-12-02 起）；测试表补这几列
+        jdbc.execute("ALTER TABLE mch_store ADD COLUMN business_state VARCHAR DEFAULT 'OPEN'");
+        jdbc.execute("ALTER TABLE mch_store ADD COLUMN pause_reason VARCHAR");
+        jdbc.execute("ALTER TABLE mch_store ADD COLUMN offline_violation_no VARCHAR");
+        jdbc.execute("ALTER TABLE mch_store ADD COLUMN plan_suspended INT DEFAULT 0");
+        jdbc.execute("ALTER TABLE mch_store ADD COLUMN accepting_orders INT DEFAULT 1");
         when(api.apply(any())).thenAnswer(call->{
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             PaySourceLinkApi.Apply body=call.getArgument(0);sent.add(body);
@@ -81,6 +87,23 @@ class PayServiceApplicationServiceTest {
     }
     private void apply(String phone,String key) { service.apply("M1",form(phone,key),"OPERATOR","OPS1"); }
 
+    /** 台湾 P0 S5b：主体在 near-pay 已有商户（首次写主体草稿时建的）就原样返回，不再送申请、不冻结新版本 */
+    @Test void entityThatAlreadyHasAPayMerchantGetsItBackWithoutASecondApplication() {
+        when(api.status(PayServiceApplyRequestsTest.PROPS.sourceScope(),"M1"))
+                .thenReturn(new PaySourceLinkApi.Status("PENDING","PM-draft","VERIFY_PENDING","PENDING",null));
+        var result=service.apply("M1",form("A","again"),"OPERATOR","OPS1");
+        assertThat(result.merchantRef()).isEqualTo("PM-draft");
+        assertThat(result.status()).isEqualTo("PENDING");
+        assertThat(service.existing("M1")).contains(result);
+        assertThat(sent).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_pay_service_application",Integer.class)).isZero();
+    }
+    @Test void unreachableStatusIsNotTakenAsNoMerchant() {
+        when(api.status(any(),any())).thenThrow(new ServiceCallException(CallOutcome.TIMEOUT,"PAY",0,"down"));
+        assertThatThrownBy(()->apply("A","first")).isInstanceOfSatisfying(BizException.class,
+                e->assertThat(e.errorCode()).isEqualTo(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE));
+        assertThat(sent).isEmpty();
+    }
     @Test void changedProfileAndAToBToAAllocateNewMonotoneRevisionsWithoutEditingEntityTimestamp() {
         var before=jdbc.queryForObject("SELECT updated_at FROM mch_entity WHERE entity_no='M1'",Timestamp.class);
         apply("A","first");apply("B","correction");apply("A","third");
