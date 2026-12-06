@@ -216,10 +216,18 @@ public class BizFoundationController {
         var directory = storeDirectory == null ? null : storeDirectory.getIfAvailable();
         var state = directory == null ? Optional.<StoreState>empty()
                 : directory.state(context.storeNo());
-        return HostStoreContext.of(context, profile, market, state);
+        return HostStoreContext.of(context, profile, market, state, capabilities);
     }
 
     private ObjectProvider<StoreDirectoryPort> storeDirectory;
+    private HostStoreContext.Capabilities capabilities = HostStoreContext.Capabilities.NONE;
+
+    /** 能力位（台湾 P0 第十节）：本期按部署配置，默认全关 */
+    @Autowired
+    void setCapabilities(@Value("${shop.capabilities.onboarding-v2:false}") boolean onboardingV2,
+                         @Value("${shop.capabilities.plan-confirmation:false}") boolean planConfirmation) {
+        this.capabilities = new HostStoreContext.Capabilities(onboardingV2, planConfirmation);
+    }
 
     @Autowired
     void setStoreDirectory(ObjectProvider<StoreDirectoryPort> storeDirectory) {

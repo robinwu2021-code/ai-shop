@@ -57,7 +57,16 @@ public class StoreOperationalReviewServiceImpl implements StoreOperationalReview
     }
     @Override public ReviewVO read(String no) {scoped(no);return view("MAIN",no);}
     @Override @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER) public ReviewVO submit(String no) {
-        var store=scoped(no);ownership.lockAndCheck("MAIN",store.getEntityNo(),no);
+        var store=scoped(no);
+        return submitLocked(store.getEntityNo(),no);
+    }
+    @Override @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER) public ReviewVO submitCreated(String entity,String no) {
+        // The creating transaction just inserted the row; scoped() would read through the caller's
+        // data scope, which a quick-start entity is not yet part of.
+        return submitLocked(entity,no);
+    }
+    private ReviewVO submitLocked(String entity,String no) {
+        ownership.lockAndCheck("MAIN",entity,no);
         int changed=db.update("UPDATE mch_store SET status='PENDING_OPEN',operational_review='PENDING',operational_source=NULL,operational_order_no=NULL,operational_decided_at=NULL,operational_submitted_at=?,version=version+1,updated_at=NOW() WHERE tenant_no='MAIN' AND store_no=? AND deleted=0 AND ((status='ACTIVE' AND operational_review IS NULL) OR (status='PENDING_OPEN' AND operational_review='REJECTED'))",System.currentTimeMillis(),no);
         var result=view("MAIN",no);
         if(changed==0 && !("PENDING_OPEN".equals(result.status()) && "PENDING".equals(result.review())))

@@ -27,7 +27,17 @@ public record HostStoreContext(
         String industryCode,
         String subIndustryCode,
         /** 门店状态块（09-API设计 §0.4）；取不到为空 */
-        StoreState state) {
+        StoreState state,
+        /** 服务端能力位（台湾 P0 K5）：App 条件 = 编译开关 ∧ 能力位 */
+        Capabilities capabilities) {
+
+    /**
+     * @param onboardingV2     新进件链路（灰度与紧急关闭）
+     * @param planConfirmation 建店后引导选方案；打开时新店建好即进入 PENDING_OPEN，下方案单开通
+     */
+    public record Capabilities(boolean onboardingV2, boolean planConfirmation) {
+        public static final Capabilities NONE = new Capabilities(false, false);
+    }
 
     static HostStoreContext of(StoreContext context, Optional<MerchantQueryPort.StoreProfile> profile,
                                Optional<MarketPort.MarketBrief> market) {
@@ -37,6 +47,12 @@ public record HostStoreContext(
     static HostStoreContext of(StoreContext context, Optional<MerchantQueryPort.StoreProfile> profile,
                                Optional<MarketPort.MarketBrief> market,
                                Optional<StoreState> state) {
+        return of(context, profile, market, state, Capabilities.NONE);
+    }
+
+    static HostStoreContext of(StoreContext context, Optional<MerchantQueryPort.StoreProfile> profile,
+                               Optional<MarketPort.MarketBrief> market,
+                               Optional<StoreState> state, Capabilities capabilities) {
         var p = profile.orElse(null);
         var m = market.orElse(null);
         String type = context.businessTypeCode();
@@ -50,6 +66,7 @@ public record HostStoreContext(
                 // 建店存了行业码（V643，TDD-子行业与能力端验收 B6）就用存的，否则按默认映射等于经营类型
                 p != null && p.industryCode() != null ? p.industryCode() : type,
                 p != null && p.subIndustryCode() != null ? p.subIndustryCode() : type,
-                state.orElse(null));
+                state.orElse(null),
+                capabilities);
     }
 }

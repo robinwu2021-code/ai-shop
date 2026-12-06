@@ -21,6 +21,7 @@ public final class FoundationQueryService implements FoundationQueryFacade {
     private final FoundationAuthorityPort authority;
     private final Clock clock;
     private final ai.neargo.commerce.api.foundation.FoundationPurchaseAvailabilityPort purchase;
+    private final PendingPlanPayments pendingPlans;
 
     public FoundationQueryService(
             CatalogRepository catalog,
@@ -32,6 +33,12 @@ public final class FoundationQueryService implements FoundationQueryFacade {
     }
     public FoundationQueryService(CatalogRepository catalog,FoundationRepository repository,CommerceUnitOfWork uow,
             FoundationAuthorityPort authority,Clock clock,ai.neargo.commerce.api.foundation.FoundationPurchaseAvailabilityPort purchase) {
+        this(catalog,repository,uow,authority,clock,purchase,PendingPlanPayments.NONE);
+    }
+    public FoundationQueryService(CatalogRepository catalog,FoundationRepository repository,CommerceUnitOfWork uow,
+            FoundationAuthorityPort authority,Clock clock,ai.neargo.commerce.api.foundation.FoundationPurchaseAvailabilityPort purchase,
+            PendingPlanPayments pendingPlans) {
+        this.pendingPlans=Objects.requireNonNull(pendingPlans);
         this.purchase=purchase;
         this.catalog = catalog;
         this.repository = repository;
@@ -104,6 +111,8 @@ public final class FoundationQueryService implements FoundationQueryFacade {
                         throw new AccessDenied(AccessStatus.FORBIDDEN);
                     var member = member(actor, store);
                     if (member.store().model() == CommerceModel.LEGACY) {
+                        if (member.store().status() != StoreStatus.ACTIVE)
+                            throw new AccessDenied(AccessStatus.STORE_DISABLED);
                         long now = checkExpiry(member.sessionExpiry());
                         return context(
                                 member,
@@ -170,7 +179,7 @@ public final class FoundationQueryService implements FoundationQueryFacade {
                             || !account.businessTypeCode().equals(facts.businessTypeCode()))
                         throw new AccessDenied(AccessStatus.CHECK_UNAVAILABLE);
                     long now = checkExpiry(member.sessionExpiry());
-                    var sub = subscription(account, periods, state, now);
+                    var sub = planState(subscription(account, periods, state, now), facts, now);
                     var activeSources =
                             periods.stream()
                                     .filter(p -> "NORMAL".equals(p.lifecycle()))
@@ -220,12 +229,28 @@ public final class FoundationQueryService implements FoundationQueryFacade {
                 });
     }
 
+    /**
+     * A STORE_V1 store in SETUP (created, plan not yet fulfilled) is readable so the merchant can
+     * pick a plan (TW P0 S1a); disabled or closed stores stay denied.
+     */
     private FoundationAuthorityPort.Member member(ActorContext actor, StoreRef store) {
         var m = authority.member(actor, store, clock.instant());
         if (!store.equals(m.store().store())) throw new AccessDenied(AccessStatus.FORBIDDEN);
-        if (m.store().status() != StoreStatus.ACTIVE)
+        if (m.store().status() != StoreStatus.ACTIVE
+                && !(m.store().status() == StoreStatus.SETUP
+                        && m.store().model() == CommerceModel.STORE_V1))
             throw new AccessDenied(AccessStatus.STORE_DISABLED);
         return m;
+    }
+
+    /** Plan confirmed = the store is open; a SETUP store still has to pick (or pay for) a plan. */
+    private Subscription planState(Subscription sub, StoreSnapshot store, long now) {
+        if (store.status() != StoreStatus.SETUP) return sub;
+        return sub.withPlanState(
+                pendingPlans.awaitingPayment(store.store(), now)
+                        ? Subscription.PENDING_PAYMENT
+                        : Subscription.PLAN_REQUIRED,
+                false);
     }
 
     private static void bind(Map<String, String> ends, String code, String end) {

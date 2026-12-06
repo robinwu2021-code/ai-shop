@@ -29,6 +29,7 @@ public class CommerceFoundationConfiguration {
                 mall == null ? new JdbcSubscriptionRepository(ds, ns -> UUID.randomUUID().toString()) : subscriptions.getObject(),
                 uow,
                 host,
-                clocks.getIfAvailable(Clock::systemUTC),purchase.getIfAvailable(()->(a,c)->java.util.Set.of()));
+                clocks.getIfAvailable(Clock::systemUTC),purchase.getIfAvailable(()->(a,c)->java.util.Set.of()),
+                mall == null ? new JdbcPendingPlanPayments(ds, false) : new JdbcPendingPlanPayments(mall.mall(), true));
     }
 }

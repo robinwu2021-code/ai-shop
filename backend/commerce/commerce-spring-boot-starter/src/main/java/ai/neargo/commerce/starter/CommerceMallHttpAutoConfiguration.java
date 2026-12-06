@@ -45,6 +45,7 @@ public class CommerceMallHttpAutoConfiguration {
                 ai.neargo.commerce.api.mall.MallQueryFacade queries,
                 ObjectProvider<ai.neargo.commerce.api.fulfillment.PaymentFacade> payments,
                 ObjectProvider<ai.neargo.commerce.api.mall.RefundFacade> refunds,
+                ObjectProvider<ai.neargo.commerce.api.foundation.FoundationQueryFacade> foundation,
                 MallHttpContextPort context,
                 MallHttpEnvelopePort envelope) {
             return new CommerceBuyerMallHttpController(
@@ -52,6 +53,7 @@ public class CommerceMallHttpAutoConfiguration {
                     queries,
                     payments.getIfAvailable(),
                     refunds.getIfAvailable(),
+                    foundation.getIfAvailable(),
                     context,
                     envelope);
         }

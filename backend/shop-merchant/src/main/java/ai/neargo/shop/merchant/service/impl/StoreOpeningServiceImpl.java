@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.service.StoreCreationAccessService;
 import ai.neargo.shop.merchant.service.StoreOpeningService;
+import ai.neargo.shop.merchant.service.StoreOperationalReviewService;
 import ai.neargo.shop.merchant.service.StoreAdminService;
 import ai.neargo.shop.spi.user.MerchantAdminPort;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -26,6 +27,17 @@ public class StoreOpeningServiceImpl implements StoreOpeningService {
     public StoreOpeningServiceImpl(@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate jdbc, ObjectMapper json, MerchantAdminPort merchants,
                                    StoreAdminService stores, StoreCreationAccessService access) {
         this.jdbc=jdbc; this.json=json; this.merchants=merchants; this.stores=stores; this.access=access;
+    }
+    private StoreOperationalReviewService reviews;
+    private boolean planConfirmation;
+    /**
+     * 台湾 P0 S1a（T18）：能力位 planConfirmation 打开时，新店建好即送开通审核（PENDING_OPEN + PENDING），
+     * 由方案订单（含 0 元方案）履约时 activatePaid 开通。关闭时与旧行为一致：新店直接 ACTIVE。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPlanConfirmation(StoreOperationalReviewService reviews,
+            @org.springframework.beans.factory.annotation.Value("${shop.capabilities.plan-confirmation:false}") boolean enabled) {
+        this.reviews=reviews; this.planConfirmation=enabled;
     }
     private static String actor(LoginUser user) { return user.subjectKind().name()+":"+user.userNo(); }
     @Override
@@ -62,6 +74,9 @@ public class StoreOpeningServiceImpl implements StoreOpeningService {
             if(updated!=1) throw BizException.of(ErrorCode.CONFLICT);
         }
         if(createdStore==null) throw BizException.of(ErrorCode.CONFLICT);
+        if(planConfirmation && reviews!=null && "STORE_V1".equals(jdbc.query("SELECT commerce_model FROM mch_store WHERE tenant_no=? AND store_no=? AND deleted=0",
+                (rs,n)->rs.getString(1),user.tenantNo(),createdStore).stream().findFirst().orElse(null)))
+            reviews.submitCreated(createdEntity,createdStore);
         if(!contact.empty()) jdbc.update("UPDATE mch_store SET contact_phone=?,open_hours=? WHERE tenant_no=? AND store_no=? AND deleted=0",
             contact.phone(),contact.hours(),user.tenantNo(),createdStore);
         jdbc.update("UPDATE mch_store_opening_request SET entity_no=?,store_no=? WHERE tenant_no=? AND actor_key=? AND request_no=?",

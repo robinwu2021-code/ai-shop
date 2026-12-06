@@ -54,4 +54,27 @@ class OrderStateTest {
                                     () -> OrderState.parse(axes[0], axes[1], axes[2]))
                             .code());
     }
+
+    /** TW P0 K5 three-axis mapping (MallOrderStatusMapper); refunds never change the plan view. */
+    @Test
+    void mapsAxesToTheStorePlanOrderStatus() {
+        for (var row :
+                new String[][] {
+                    {"PAID", "COMPLETED", "COMPLETED"},
+                    {"PAID", "PENDING", "FULFILLING"},
+                    {"PAID", "PROCESSING", "FULFILLING"},
+                    {"PAID", "PARTIAL", "FULFILLING"},
+                    {"UNPAID", "PENDING", "PENDING_PAYMENT"},
+                    {"PAYING", "PENDING", "PENDING_PAYMENT"},
+                    {"PAYMENT_UNKNOWN", "PENDING", "PENDING_PAYMENT"},
+                    {"CANCEL_PENDING", "PENDING", "PENDING_PAYMENT"},
+                    {"PAID", "FAILED", "FAILED"},
+                    {"CLOSED", "PENDING", "CLOSED"}
+                })
+            assertEquals(row[2], MallOrderStatusMapper.map(row[0], row[1]), row[0] + "+" + row[1]);
+        for (var bad : new String[][] {{"PAID", "WAIT_INVENTORY"}, {"invented", "PENDING"}, {null, "PENDING"}})
+            assertEquals(
+                    "INVALID_ORDER_STATE",
+                    assertThrows(MallException.class, () -> MallOrderStatusMapper.map(bad[0], bad[1])).code());
+    }
 }

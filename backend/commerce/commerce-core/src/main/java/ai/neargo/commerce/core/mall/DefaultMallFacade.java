@@ -84,12 +84,35 @@ public final class DefaultMallFacade implements MallFacade {
     }
 
     private void requireReady(StoreSnapshot store, Quote quote) {
+        if (zeroPlanOnly(quote) && store.status() == StoreStatus.ACTIVE)
+            throw fail("PLAN_ALREADY_CONFIRMED");
         if (readiness == null) return; // Existing embedded API constructor; starter always requires the port.
         var payable = new Money(quote.currency(), quote.deal()-quote.credit());
         var skus = quote.lines().stream().map(Line::sku).toList();
         var result = quote.purchase().offline() == null ? readiness.evaluate(store, payable, skus)
                 : readiness.evaluateOffline(store, payable, skus, quote.purchase().offline());
         if (result == null || !result.available()) throw fail("CHECKOUT_UNAVAILABLE");
+    }
+
+    /**
+     * A zero-priced plan purchase (TW P0 0-yuan plan): nothing but plan components, no deal value and
+     * no upgrade conversion. It only confirms a plan for a store still in SETUP; an opened store has
+     * nothing to confirm (K5 {@code PLAN_ALREADY_CONFIRMED}). Upgrades fully covered by credit keep a
+     * positive deal and are unaffected.
+     */
+    static boolean zeroPlanOnly(Quote quote) {
+        return quote.deal() == 0
+                && quote.conversions().isEmpty()
+                && !quote.lines().isEmpty()
+                && quote.lines().stream()
+                        .allMatch(
+                                l ->
+                                        !l.components().isEmpty()
+                                                && l.components().stream()
+                                                        .allMatch(
+                                                                c ->
+                                                                        c.allocation().component().kind()
+                                                                                == ComponentKind.PLAN));
     }
 
     private static MallException fail(String code) {

@@ -259,7 +259,11 @@
           "serverNow": 1793717808626,
           "nextBoundaryAt": null,
           "purchaseAvailable": false,
-          "nextAction": "VIEW_ENTITLEMENTS"
+          "nextAction": "VIEW_ENTITLEMENTS",
+          "status": "ACTIVE",
+          "planConfirmed": true,
+          "tier": "FREE",
+          "periodEnd": null
         },
         "entitlements": {
           "storeNo": "STORE-EXAMPLE",
@@ -300,7 +304,11 @@
         "currencyScale": 2,
         "timeZone": "Asia/Taipei",
         "industryCode": "RETAIL",
-        "subIndustryCode": "RETAIL"
+        "subIndustryCode": "RETAIL",
+        "capabilities": {
+          "onboardingV2": false,
+          "planConfirmation": false
+        }
       }
     }
   },
@@ -374,7 +382,11 @@
         "serverNow": 1793717808626,
         "nextBoundaryAt": null,
         "purchaseAvailable": false,
-        "nextAction": "VIEW_ENTITLEMENTS"
+        "nextAction": "VIEW_ENTITLEMENTS",
+        "status": "ACTIVE",
+        "planConfirmed": true,
+        "tier": "FREE",
+        "periodEnd": null
       }
     }
   },

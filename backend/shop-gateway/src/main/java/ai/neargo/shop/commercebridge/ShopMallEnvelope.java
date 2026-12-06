@@ -29,7 +29,8 @@ final class ShopMallEnvelope implements MallHttpEnvelopePort {
                                     "QUOTE_EXPIRED",
                                     "QUOTE_USED",
                                     "IDEMPOTENCY_CONFLICT",
-                                    "DIGITAL_CHANGE_PENDING" ->
+                                    "DIGITAL_CHANGE_PENDING",
+                                    "PLAN_ALREADY_CONFIRMED" ->
                             409;
                     default -> 400;
                 };

@@ -52,11 +52,27 @@ final class ShopMallCheckoutReadiness implements CheckoutReadinessPort {
         this.recipient = recipient;
     }
 
+    /**
+     * ACTIVE stores buy anything; a store still in SETUP (created, plan not yet fulfilled) may only
+     * buy plan SKUs — fulfilling one is what opens it (TW P0 S1c, R5). Online and offline agree.
+     */
+    static boolean open(StoreSnapshot store, List<SkuDraft> skus) {
+        if (store.model() != CommerceModel.STORE_V1) return false;
+        if (store.status() == StoreStatus.ACTIVE) return true;
+        return store.status() == StoreStatus.SETUP
+                && !skus.isEmpty()
+                && skus.stream()
+                        .allMatch(
+                                sku ->
+                                        !sku.components().isEmpty()
+                                                && sku.components().stream()
+                                                        .allMatch(c -> c.kind() == ComponentKind.PLAN));
+    }
+
     public Readiness evaluate(StoreSnapshot store, Money payable, List<SkuDraft> skus) {
         var reasons = new LinkedHashSet<String>();
         if (!enabled) reasons.add("PAYMENT_COORDINATION_DISABLED");
-        if (store.model() != CommerceModel.STORE_V1 || store.status() != StoreStatus.ACTIVE)
-            reasons.add("STORE_UNAVAILABLE");
+        if (!open(store, skus)) reasons.add("STORE_UNAVAILABLE");
         for (var sku : skus)
             for (var component : sku.components())
                 if (component.kind() == ComponentKind.HARDWARE
@@ -90,8 +106,7 @@ final class ShopMallCheckoutReadiness implements CheckoutReadinessPort {
         var reasons = new LinkedHashSet<String>();
         if (!enabled) reasons.add("PAYMENT_COORDINATION_DISABLED");
         if (terms == null || !offlineMethods.contains(terms.collectionMethod())) reasons.add("OFFLINE_UNAVAILABLE");
-        if (store.model() != CommerceModel.STORE_V1 || store.status() != StoreStatus.ACTIVE)
-            reasons.add("STORE_UNAVAILABLE");
+        if (!open(store, skus)) reasons.add("STORE_UNAVAILABLE");
         for (var sku : skus)
             for (var component : sku.components())
                 if (component.kind() == ComponentKind.HARDWARE

@@ -102,6 +102,13 @@ public interface FoundationQueryFacade {
         }
     }
 
+    /**
+     * {@code status}/{@code planConfirmed}/{@code tier}/{@code periodEnd}: plan-selection view (TW P0
+     * K5). A store still in SETUP has not confirmed a plan: {@code PLAN_REQUIRED}, or {@code
+     * PENDING_PAYMENT} while one of its plan orders awaits payment. Every opened store is {@code
+     * ACTIVE} with {@code planConfirmed=true}; {@code periodEnd} is the current fixed plan's end
+     * (epoch ms), null on the permanent FREE source.
+     */
     record Subscription(
             String storeNo,
             CommerceModel commerceModel,
@@ -112,7 +119,40 @@ public interface FoundationQueryFacade {
             long serverNow,
             Long nextBoundaryAt,
             boolean purchaseAvailable,
-            String nextAction) {}
+            String nextAction,
+            String status,
+            boolean planConfirmed,
+            String tier,
+            Long periodEnd) {
+        public static final String PLAN_REQUIRED = "PLAN_REQUIRED";
+        public static final String PENDING_PAYMENT = "PENDING_PAYMENT";
+        public static final String ACTIVE = "ACTIVE";
+
+        /** An opened store: the plan view follows the current source. */
+        public Subscription(
+                String storeNo,
+                CommerceModel commerceModel,
+                Long entitlementVersion,
+                Source free,
+                Source currentPlan,
+                List<Source> sources,
+                long serverNow,
+                Long nextBoundaryAt,
+                boolean purchaseAvailable,
+                String nextAction) {
+            this(storeNo, commerceModel, entitlementVersion, free, currentPlan, sources, serverNow,
+                    nextBoundaryAt, purchaseAvailable, nextAction, ACTIVE, true,
+                    currentPlan == null ? null : currentPlan.tier(),
+                    currentPlan == null || currentPlan == free ? null : currentPlan.planEndsAt());
+        }
+
+        /** Same subscription with the store's plan-selection state. */
+        public Subscription withPlanState(String status, boolean planConfirmed) {
+            return new Subscription(storeNo, commerceModel, entitlementVersion, free, currentPlan,
+                    sources, serverNow, nextBoundaryAt, purchaseAvailable, nextAction, status,
+                    planConfirmed, tier, periodEnd);
+        }
+    }
 
     record Interval(long startsAt, Long endsAt) {}
 

@@ -54,7 +54,7 @@ class StoreOpeningContactTest {
         jdbc.execute("CREATE TABLE mch_store (tenant_no VARCHAR(32), entity_no VARCHAR(64), store_no VARCHAR(64),"
                 + " address_detail VARCHAR(64), industry_code VARCHAR(32), sub_industry_code VARCHAR(32), industry_text VARCHAR(32),"
                 + " sub_industry_text VARCHAR(32), lat_e6 INT, lng_e6 INT, coord_sys VARCHAR(16), contact_phone VARCHAR(32),"
-                + " open_hours VARCHAR(64), deleted INT NOT NULL DEFAULT 0)");
+                + " open_hours VARCHAR(64), commerce_model VARCHAR(16) DEFAULT 'STORE_V1', deleted INT NOT NULL DEFAULT 0)");
         merchants = mock(MerchantAdminPort.class);
         stores = mock(StoreAdminService.class);
         var access = mock(StoreCreationAccessService.class);
@@ -103,6 +103,31 @@ class StoreOpeningContactTest {
     void openingWithoutContactLeavesTheColumnsAlone() {
         open("POCKET-3", "ANCHOR", StoreOpeningService.Contact.NONE);
         assertEquals(Map.of(), nonNull(jdbc.queryForMap("SELECT contact_phone, open_hours FROM mch_store WHERE store_no='BRANCH'")));
+    }
+
+    /** 台湾 P0 S1a（T18）：能力位打开时，新店建好即送开通审核；关着则不碰门店状态 */
+    @Test
+    void planConfirmationSubmitsTheNewStoreForOpening() {
+        var reviews = mock(ai.neargo.shop.merchant.service.StoreOperationalReviewService.class);
+        ((StoreOpeningServiceImpl) service).setPlanConfirmation(reviews, false);
+        open("POCKET-4", "ANCHOR", StoreOpeningService.Contact.NONE);
+        verifyNoInteractions(reviews);
+
+        jdbc.update("DELETE FROM mch_store");
+        ((StoreOpeningServiceImpl) service).setPlanConfirmation(reviews, true);
+        open("POCKET-5", "ANCHOR", StoreOpeningService.Contact.NONE);
+        verify(reviews, times(1)).submitCreated("E1", "BRANCH");
+
+        // 旧模型（LEGACY）门店不走方案确认
+        jdbc.update("DELETE FROM mch_store");
+        var legacy = mock(StoreVO.class);
+        when(legacy.storeNo()).thenReturn("BRANCH");
+        when(stores.create(eq("E1"), any(StoreAdminService.CreateCommand.class))).thenAnswer(call -> {
+            jdbc.update("INSERT INTO mch_store(tenant_no, entity_no, store_no, commerce_model) VALUES(?, 'E1', 'BRANCH', 'LEGACY')", user.tenantNo());
+            return legacy;
+        });
+        open("POCKET-6", "ANCHOR", StoreOpeningService.Contact.NONE);
+        verify(reviews, times(1)).submitCreated("E1", "BRANCH");
     }
 
     private static Map<String, Object> lower(Map<String, Object> row) {
