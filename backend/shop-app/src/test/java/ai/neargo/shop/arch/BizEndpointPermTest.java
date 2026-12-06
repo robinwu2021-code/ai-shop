@@ -1107,6 +1107,9 @@ class BizEndpointPermTest {
             Map.entry("/biz/entity/profile-template", "@perm.merchantAccount()"),
             // 台湾 P0 S6b（契约 K1）：选新主体时读渠道目录，还没有主体号，账号级
             Map.entry("/biz/pay/v2/channel-catalog", "@perm.merchantAccount()"),
+            // 台湾 P0 S4a（契约 K4）：进件状态；主体归属与所选门店在方法内再核
+            Map.entry("/biz/entity/onboarding-status", "@perm.merchantAccount()"),
+            Map.entry("/biz/entity/onboarding-status/refresh", "@perm.merchantAccount()"),
             Map.entry("/biz/entity/command", "@perm.merchantAccount()"),
             Map.entry("/biz/entity/files", "@perm.merchantAccount()"),
             Map.entry("/biz/entity/channel-requests", "@perm.merchantAccount()"),

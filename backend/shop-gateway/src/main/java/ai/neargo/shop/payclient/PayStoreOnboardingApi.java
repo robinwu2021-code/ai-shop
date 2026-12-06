@@ -3,6 +3,7 @@ package ai.neargo.shop.payclient;
 import java.util.Map;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.service.annotation.GetExchange;
@@ -42,4 +43,21 @@ public interface PayStoreOnboardingApi {
       @RequestParam("sourceScope") String scope,
       @RequestParam("storeNo") String store,
       @RequestParam("photoNo") String photo);
+
+  /**
+   * K4（S4c）：本主体在这家店的渠道状态 {@code {channels:[{code,state,onboardingNo,merchantNoMasked,blockedBy,
+   * supplementFields,reasonCode,reasonText,timeline,nextAction}]}}。{@code state=ACTIVE} 即账户激活且已绑本店。
+   */
+  @GetExchange("/internal/pay/v2/store-channel-status")
+  Map<String, Object> storeChannelStatus(
+      @RequestParam("sourceScope") String scope,
+      @RequestParam("entityNo") String entity,
+      @RequestParam("storeNo") String store);
+
+  /**
+   * K4 主动回查：near-pay 向渠道查一次（商户 + 渠道 1 次/分钟，超限 429）；代送渠道直接回当前状态。
+   * 体 {@code sourceScope, actorRef, entityNo, storeNo, requestNo}，回与 {@link #storeChannelStatus} 同形。
+   */
+  @PostExchange("/internal/pay/v2/store-channel-status/refresh")
+  Map<String, Object> refreshStoreChannelStatus(@RequestBody Map<String, Object> body);
 }
