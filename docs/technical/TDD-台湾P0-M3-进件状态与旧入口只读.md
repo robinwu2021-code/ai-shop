@@ -23,7 +23,7 @@
 
 ## §2 实施（已完成，每任务一提交）
 
-`e9db2b65a` S5a · `5df128a8a` S4a · `c094a423e` S5a 只读开关 · `6fe72df57` S4b · `0a7e37a34` A3。
+`e9db2b65a` S5a · `5df128a8a` S4a · `c094a423e` S5a 只读开关 · `6fe72df57` S4b · `0a7e37a34` A3 · `fd9396a5d` R2 · `e5449c4ca` R5 · `eb455bb22` R4（n_platform 迁移 V4→V5）。（rebase 到 v2 后提交号会变。）
 
 ## §5 验证（MySQL，`SHOP_TEST_DB=mysql`）
 
@@ -36,9 +36,9 @@
 ## §6 与开发文档 / 契约的差异
 
 1. S5a 运营写口靠配置开关只读（缺省 true），不是删除；测试与 E2E 世界关掉。
-2. S5a 只覆盖文档点名的两处；`POST /biz/merchant/apply`、`/mp/merchant/apply`、运营代填 `OpsMerchantApplyController` 仍可写 `mch_entity_apply`，但生产无法再审核通过 —— 建议后续一并只读。
+2. R5 已把其余写口一并只读，同一开关（`LegacyApplyGuard`）：`POST /biz/merchant/apply` → 10426，`POST /mp/merchant/apply`、`/mp/merchant/apply/{applyNo}`、`/ops/merchants/apply-on-behalf` → 10409，`reason=LEGACY_APPLY_READ_ONLY`。
 3. 只读错误码用现有数字码：App 侧 10426 `CLIENT_UPGRADE_REQUIRED`（`data.reason`），运营侧 10409 `CONFLICT`；未新增「請更新 App 後申請收款」专用文案，沿用通用升级文案。
-4. S4c 尚未在 near-pay 落地，`store-channel-status` 与 `…/refresh` 的路径、参数、响应形状、限流 429 均为按契约假设（见共享笔记 `ai-shop-M2-nearpay-contract.md`）；`submittedAt`、`reasonText` 视图暂无，透传为 null。
+4. R2 已按 near-pay 实际 S4c（接口清单 §6、契约 v5 K4）对齐：渠道行透传 `state/appState/onboardingNo/accountState/bound/blockedBy/reasonText/lastError/retryAfter/apiOnboarding`，`accountNoMasked`→`merchantNoMasked`；`canReceiveMoney` = near-pay `canReceiveMoney` ∧ 门店 ACTIVE；`timeline/nextAction/reasonCode/渠道级 supplementFields/submittedAt` 为 null。回查读 `{status, refresh[]}`，可查渠道（非 `SKIPPED`）全 `THROTTLED` 才回 `REFRESH_THROTTLED` + 最小 `retryAfterSeconds`；refresh 另收不带后缀的 `POST /biz/entity/onboarding-status`（v5 写法），`requestNo` ≤48。
 5. `MerchantChannelListing` 未改：主体级渠道列表来自 `EntityChannelAccount`，near-pay 没给账户激活进度与按店绑定，无法细分 `PENDING_CREDENTIAL` / `PENDING_BIND`；按店细分只在 K4 新接口里有。
 6. `planActive` 取门店 ACTIVE，不另查订阅。
 7. S4b 调用量用日志，不是指标。
