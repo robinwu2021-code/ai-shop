@@ -263,3 +263,9 @@
   - `n_secret` 新增 blob 1317（PLATFORM / PRODUCTION / `INVOICE_PROVIDER` / 2）和 1318（`INVOICE_QR_KEY` / 2，是核验时鯨躍回传的金钥）。
   - `n_service.ivc_regime_profile` id=2：`provider_secret_ref=1317`、`qr_key_ref=1318`，`provider_user`、`provider_password`、`qr_aes_key` 都是 NULL。
   - QR 金钥的读取路径要等下一次真实开票才会走到。
+- **开票并作废（2026-12-07 06:07–06:08Z，用户「开票并作废」）**：QR 金钥的读取路径已验证。
+  - 入口：订单详情 `/biz/order/{no}/full` 仍然报 10500，原因是 `n_base.lgs_waybill` 缺表（pocket 文档 B13，与本次部署无关），所以没有「開立發票」按钮。两件 QA 商品库存都是 0，于是在收银台用「Enter amount」收了 NT$10 现金（#5XDP，`OS20261207000102`），在收款成功页选「證明聯」，再点「開立並列印」。
+  - 开立：`POST /biz/invoice-applications` 和 `…/issuances` 都是 bizCode=0，得到 **HR-22644561**（申请 `IVA261207HST8Q4D2XH`，内部单号 `IVC26120704V6KC7FJM`）。全程没有出现 `INVOICE_KEY_UNAVAILABLE` 或 `SecretException`。
+  - 作废：发票纪录 → 作废，原因选「接口聯調測試」，`POST /biz/invoices/{no}/void` 返回 bizCode=0。
+  - 核对（.61 只读）：`n_service.ivc_invoice` id=18 为 VOIDED；`ivc_transmission` 35（ISSUE）和 36（VOID）都是 SENT，`attempts=1`，有回执编号，`last_error` 为空。
+  - 字轨 HR 现已用到 22644561。NT$10 现金单没有退款。
