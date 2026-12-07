@@ -258,3 +258,8 @@
 - 发票现状：`n_service.ivc_regime_profile` id=2 的两个引用为空、明文列有值，所以继续读明文（过渡期），开票不中断；`ivc_channel_account` id=1 状态 PENDING，没有凭据。在 App 或运营端重填一次凭据后，会封进 `n_secret`（PLATFORM / `INVOICE_PROVIDER`、`INVOICE_QR_KEY` / 2），同时清空明文列。
 - 回退：两份配置和 `run.sh`、`release-ref` 都用上面的备份复原，再 `sudo /data0/app/ai-shop-v2-beauty/run.sh restart`，就回到 `fd8e18217-beauty`。旧包认的是 `shop.secret.*`，只换回 `release-ref` 不还原配置会起不来。
 - **补授权（2026-12-07 05:56:32Z，用户批准）**：首次在 Pocket 重填凭据时，`PUT /biz/invoice-setup/profile` 返回 10500，原因是 `INSERT command denied ... sec_secret_blob`：.81 应用账号在 `n_secret` 上只有全库 SELECT 和 `sec_master_key` 的写权限。发票事务已回滚，业务数据没变。在 .61 mysql9 上以 root 执行了 `GRANT INSERT, UPDATE ON n_secret.sec_secret_blob TO 'shop80_retail_45f2'@'192.168.3.81';`，不需要重启应用。回退：`REVOKE INSERT, UPDATE ON n_secret.sec_secret_blob FROM 'shop80_retail_45f2'@'192.168.3.81';`。
+- **线上验证（2026-12-07 05:58:35Z）**：用户在 Pocket（emulator-5584，连 .81）里重填了 id=2 的鯨躍凭据。
+  - `PUT /biz/invoice-setup/profile` 返回 OK。随后 `POST /biz/invoice-setup/provider-verification` 也返回 OK：先按归属从密钥库读出账号，再向鯨躍核验通过，App 显示 `taxId=50766768 name=創科系統有限公司`。
+  - `n_secret` 新增 blob 1317（PLATFORM / PRODUCTION / `INVOICE_PROVIDER` / 2）和 1318（`INVOICE_QR_KEY` / 2，是核验时鯨躍回传的金钥）。
+  - `n_service.ivc_regime_profile` id=2：`provider_secret_ref=1317`、`qr_key_ref=1318`，`provider_user`、`provider_password`、`qr_aes_key` 都是 NULL。
+  - QR 金钥的读取路径要等下一次真实开票才会走到。
