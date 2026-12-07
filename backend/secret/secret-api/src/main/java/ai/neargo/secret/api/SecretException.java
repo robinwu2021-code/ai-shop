@@ -28,7 +28,7 @@ public class SecretException extends RuntimeException {
         NOT_FOUND,
         /** 密文属于别的命名空间：进程只能解本域 */
         NAMESPACE_MISMATCH,
-        /** 进程没配置环境（{@code shop.secret.env}），拒绝加解密 —— 不猜沙箱还是生产 */
+        /** 进程没配置环境（{@code neargo.secret.env}），拒绝加解密 —— 不猜沙箱还是生产 */
         ENV_NOT_CONFIGURED,
         /** 本命名空间本环境没有可用主密钥，或密文用的主密钥不在本进程 */
         NO_MASTER_KEY,

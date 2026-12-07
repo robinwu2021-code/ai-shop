@@ -31,10 +31,10 @@
             <artifactId>job-core</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- 平台级密钥管理（W5）：进程内的唯一解密点。数据源、迁移、主密钥注入在 SecretDataSourceConfig -->
+        <!-- 平台级密钥管理（W5）：进程内的唯一解密点。数据源、迁移、主密钥按配置切换都在 starter 里（ADR-069，neargo.secret.*） -->
         <dependency>
             <groupId>ai.neargo.shop</groupId>
-            <artifactId>secret-core</artifactId>
+            <artifactId>secret-spring-boot-starter</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 运营接口密钥（TDD-基础能力库对齐 §2.2「1h 开放应用」）：凭据在密钥库 sec_key，只存摘要；sys_ops_api_key 停写停读 */
-@SpringBootTest(properties = "shop.secret.env=SANDBOX")
+@SpringBootTest(properties = "neargo.secret.env=SANDBOX")
 @ActiveProfiles("test")
 class OpsApiKeyFlowTest {
 

@@ -35,7 +35,7 @@ import org.springframework.web.context.WebApplicationContext;
  * 支付运营接口经网关透传（TDD-支付运营端经网关转发与权限下沉 §2.3、§6）：网关只校验登录，不判权限码；令牌原样带给支付服务。
  * 下游是测试里起的桩服务，代替 near-pay。
  */
-@SpringBootTest(properties = {"shop.gateway.ops.pay-ops-proxy.enabled=true", "shop.secret.env=SANDBOX"})
+@SpringBootTest(properties = {"shop.gateway.ops.pay-ops-proxy.enabled=true", "neargo.secret.env=SANDBOX"})
 @ActiveProfiles("test")
 @DisplayName("网关 · 支付运营接口透传")
 class PayOpsPassThroughTest {

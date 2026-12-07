@@ -1,6 +1,8 @@
 # TDD-支付服务-W5密钥模块
 
 状态：已实现
+
+> **2026-12-07 后续**：装配已收进 `secret-spring-boot-starter`，配置前缀由 `shop.secret.*` 改为 `neargo.secret.*`，主密钥可按配置切 ENV / KMS —— 见 [TDD-密钥库共享装配与主密钥切换](./TDD-密钥库共享装配与主密钥切换.md)、[ADR-069](./ADR/ADR-069-密钥存储用独立MySQL密钥库与信封加密不引入Vault.md)。下文的 `shop.secret.*` 与 `SecretDataSourceConfig` 是当时的名字。
 档位：2 · 依据：[完成度复核与剩余开发计划](./支付服务-完成度复核与剩余开发计划.md) §3.5、D-5、§6 Q1（已定：平台级 `secret` 模块，支付只存引用）· [数据库表结构说明 v4](./TDD-支付服务-数据库表结构说明.md) §3（密钥管理）、§6.8（`sec_*` 七表）、§8.4 · DDL 源 `docs/technical/design/schema/pay-service-review.sql`「密钥管理」段
 创建：2026-10-26 · 最后更新：2026-10-26
 

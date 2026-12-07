@@ -153,7 +153,7 @@ class DigestCredentialVerifierTest {
     }
 
     @Test
-    @DisplayName("★★ 未配 shop.secret.env：读的一面当作没有凭据（停用账号时吊销全部不报错），发放仍拒绝")
+    @DisplayName("★★ 未配 neargo.secret.env：读的一面当作没有凭据（停用账号时吊销全部不报错），发放仍拒绝")
     void unconfiguredEnvironmentReadsAsNoCredentials() {
         String secret = verifier.issue(credential(STAFF_7, "k-1"), "oak_").secret();
 

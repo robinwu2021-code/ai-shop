@@ -22,7 +22,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @SpringBootTest(properties = {
         "spring.datasource.hikari.maximum-pool-size=3",
         "spring.datasource.hikari.minimum-idle=1",
-        "shop.secret.pool.min-idle=9"})
+        "neargo.secret.pool.min-idle=9"})
 @ActiveProfiles("test")
 @DisplayName("连接池 · 大小可配")
 class ConfigurablePoolsTest {

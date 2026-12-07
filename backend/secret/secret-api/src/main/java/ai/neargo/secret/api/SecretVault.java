@@ -6,7 +6,7 @@ package ai.neargo.secret.api;
  * <p>信封加密：每段密文一把随机数据密钥（AES-256-GCM），数据密钥再由本命名空间的主密钥包裹；
  * 附加认证数据绑定 {@code id + namespace + owner_type + owner_id + env} —— 密文被挪到别的行即解密失败。
  *
- * <p>环境（SANDBOX / PRODUCTION）不是参数：它是进程的属性（{@code shop.secret.env}），
+ * <p>环境（SANDBOX / PRODUCTION）不是参数：它是进程的属性（{@code neargo.secret.env}），
  * 生产密钥因此永远进不了沙箱进程的手。没配置环境的进程一律拒绝加解密。
  *
  * <p>它是库，不是服务：不要把它包成一个返回明文的远程接口 —— 那会让明文走网络。

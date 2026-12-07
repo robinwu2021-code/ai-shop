@@ -12,7 +12,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 /**
  * {@code sec_*} 七张表的 Mapper（db/secret V1）。
  *
- * <p>只由宿主的 secret 专用工厂扫描（shop-app {@code SecretDataSourceConfig}，包 {@code ai.neargo.secret.store.mapper}）。
+ * <p>只由宿主的 secret 专用工厂扫描（secret-spring-boot-starter 的 {@code SecretAutoConfiguration}，包 {@code ai.neargo.secret.store.mapper}）。
  * 包名不在 {@code ai.neargo.shop} 之下，平台那个全局 {@code @MapperScan} 天然扫不到它 —— 不需要再加排除规则。
  */
 public final class SecretMappers {

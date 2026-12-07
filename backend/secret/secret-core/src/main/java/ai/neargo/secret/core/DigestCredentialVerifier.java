@@ -230,7 +230,7 @@ public class DigestCredentialVerifier implements CredentialVerifier {
     }
 
     /**
-     * 所有者那把 {@code sec_key}；没有为空。未配 {@code shop.secret.env} 的进程发不出凭据，也就不可能有它的凭据：
+     * 所有者那把 {@code sec_key}；没有为空。未配 {@code neargo.secret.env} 的进程发不出凭据，也就不可能有它的凭据：
      * 读的一面（列出、吊销全部）当作没有，不抛 —— 否则停用一个运营账号也要先配密钥库环境。发放与登记仍要求配置。
      */
     private SecKey keyOf(KeyOwner owner) {

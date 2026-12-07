@@ -1,0 +1,7 @@
+# 只在测试类路径上（不进 jar）。密钥库生产上必须独立配置（ADR-069）；
+# 测试借用各上下文的主库：sec_* 表由测试建表脚本（schema-test.sql / schema-mysql-test.sql）建，
+# 所以这里不跑密钥库迁移、只校验 —— 与改用 starter 之前「没配独立地址就借主库、不另迁移」一致。
+neargo:
+  secret:
+    datasource:
+      share-primary: true

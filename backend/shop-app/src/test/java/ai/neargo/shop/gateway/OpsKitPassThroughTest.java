@@ -36,7 +36,7 @@ import org.springframework.web.context.WebApplicationContext;
  * 审批页面经网关透传到 OpsKit（TDD-OpsKit审批对接 AC2）：网关只认会话、不判权限码；令牌与请求体原样转发，
  * OpsKit 的状态码、错误体与 traceId / Idempotent-Replayed 原样回到页面。下游是桩服务。
  */
-@SpringBootTest(properties = {"shop.gateway.ops.opskit-proxy.enabled=true", "shop.secret.env=SANDBOX"})
+@SpringBootTest(properties = {"shop.gateway.ops.opskit-proxy.enabled=true", "neargo.secret.env=SANDBOX"})
 @ActiveProfiles("test")
 @DisplayName("网关 · OpsKit 审批透传")
 class OpsKitPassThroughTest {

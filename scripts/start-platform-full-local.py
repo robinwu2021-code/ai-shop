@@ -88,7 +88,9 @@ def main():
         'spring.datasource.username': client.get('user', 'root'), 'spring.datasource.password': client.get('password', ''),
         'shop.seed.enabled': True, 'shop.ops.auth.second-factor': 'off', 'shop.pay.stub': True,
         'shop.auth.token-store': 'db', 'shop.cors.extra-origins': 'http://127.0.0.1:34212,http://localhost:34212',
-        'shop.secret.env': 'SANDBOX', 'shop.secret.master-keys': [{'alias': 'local-pay', 'namespace': 'PAY', 'material': base64.b64encode(os.urandom(32)).decode(), 'active': True}],
+        # 本机借用主库作密钥库并在上面建 sec_* 表；生产上密钥库独立配置（ADR-069）
+        'neargo.secret.env': 'SANDBOX', 'neargo.secret.master-keys': [{'alias': 'local-pay', 'namespace': 'PAY', 'material': base64.b64encode(os.urandom(32)).decode(), 'active': True}],
+        'neargo.secret.datasource.share-primary': True, 'neargo.secret.flyway.enabled': True,
         'commerce.enabled': True, 'commerce.catalog.enabled': True,
         'commerce.access.active-key-id': 'local', 'commerce.access.keys.local': base64.b64encode(os.urandom(32)).decode(),
         'commerce.mall.enabled': True, 'commerce.mall.http.enabled': True,

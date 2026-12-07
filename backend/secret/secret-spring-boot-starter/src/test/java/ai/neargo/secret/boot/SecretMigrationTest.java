@@ -1,6 +1,7 @@
-package ai.neargo.shop.config;
+package ai.neargo.secret.boot;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
@@ -48,24 +49,25 @@ class SecretMigrationTest {
     }
 
     @Test
-    @DisplayName("★ 关掉开关就一张表都不建")
+    @DisplayName("★ 关掉开关（非迁移持有者）就一张表都不建，空库直接拒绝启动")
     void disabledTouchesNothing() throws SQLException {
         JdbcDataSource ds = new JdbcDataSource();
         ds.setURL("jdbc:h2:mem:secret_mig_off;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
         ds.setUser("sa");
 
-        assertThat(SecretDataSourceConfig.migrateSecret(ds, false, "classpath:db/secret").applied()).isZero();
+        assertThatThrownBy(() -> SecretSchema.migrateOrVerify(ds, false, "classpath:db/secret"))
+                .hasMessageContaining("lacks the current sec_* schema");
         assertThat(tables(ds)).isEmpty();
     }
 
     private static void assertMigratesCleanly(DataSource ds) throws SQLException {
-        var first = SecretDataSourceConfig.migrateSecret(ds, true, "classpath:db/secret");
+        var first = SecretSchema.migrateOrVerify(ds, true, "classpath:db/secret");
 
         assertThat(first.historyTable()).isEqualTo("sec_flyway_history");
         assertThat(first.applied()).as("V1 七表 + V2 存储分档 + V3 凭证摘要").isEqualTo(3);
         assertThat(tables(ds)).containsExactlyInAnyOrder("sec_flyway_history", "sec_master_key", "sec_secret_blob",
                 "sec_key_policy", "sec_key", "sec_key_version", "sec_key_event", "sec_access_log");
-        assertThat(SecretDataSourceConfig.migrateSecret(ds, true, "classpath:db/secret").applied())
+        assertThat(SecretSchema.migrateOrVerify(ds, true, "classpath:db/secret").applied())
                 .as("第二次启动不该重跑").isZero();
     }
 
