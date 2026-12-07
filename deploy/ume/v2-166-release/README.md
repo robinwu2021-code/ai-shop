@@ -277,3 +277,12 @@
 - 结果：51 秒起好，health 200；ERROR 只有原有的 ship-track 密钥未配。Pocket（emulator-5584）里 `GET /biz/invoice-setup/profile` bizCode=0；HR-22644561「向開立通道查票」`POST /biz/invoices/{no}/provider-checks` bizCode=0，App 显示「與開立通道的紀錄一致」（按归属打开账号凭据 1317 并调鲸跃查询）。另见原有缺表：发票明细 `/documents` 10500（`n_base.prn_request` / `prn_export_task`，Pocket B12 批 1），与本次无关。
 - 回退：`sudo cp /data0/app/ai-shop-v2-beauty/release-ref.before-b1f2b6f28-20261207T140949Z /data0/app/ai-shop-v2-beauty/release-ref && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`（回到 `b33f19a2b`；列未删，旧包照常）。
 - **待批准**：① .61 `n_service` 备份 `ivc_regime_profile`、`ivc_channel_account` 后由 root 执行 `backend/invoice/invoice-domain/src/test/resources/db/n_service/V8__ivc_drop_plain_credentials.sql`（不可逆；必须在本包之后）；② 轮换 `ai_shop_ume@192.168.3.166/80` 口令（12-07 会话中误打印过 .81 `ai-shop-all-v2.env` 里的值；.81 实际用 `retail-v2-notification.env` 覆盖成 `shop80_retail_45f2`，查询时该账号无活动连接）。
+
+### .61 n_service · 2026-12-07 14:41Z（UTC）· 删发票明文凭据列（V8，版本 B 收尾）
+- 依据：用户「Approve V8」。前提已满足：.81 已跑不认这三列的 `b1f2b6f28`（上一条）。
+- 备份：.61 `~/backup/ivc-v8-drop-plain-20261207T144127Z/n_service-ivc_profile_channel.sql`（`mysqldump --single-transaction --skip-extended-insert`，2 个 CREATE TABLE、2 行 INSERT，sha256 前缀 `ebc499e9f2ee2976`）。
+- 执行前核对：`ivc_regime_profile`（1 行）、`ivc_channel_account`（1 行）三列非空的行数都是 0。
+- 执行：root 在 mysql9 容器里执行 `backend/invoice/invoice-domain/src/test/resources/db/n_service/V8__ivc_drop_plain_credentials.sql`（与 HEAD 一致，sha256 前缀 `96d4c6155dba9b6e`），EXIT=0。
+- 核对：两表已无 `provider_user` / `provider_password` / `qr_aes_key`（列数 26、18）；profile id=2 引用仍为 1317 / 1318。.81 不用重启：Pocket 打开发票设定、发票纪录 bizCode=0；HR-22644561「向開立通道查票」14:42:10Z `provider-checks` bizCode=0，App 显示「與開立通道的紀錄一致」；日志无 `Unknown column`、无 `INVOICE_KEY_UNAVAILABLE`。
+- 回退：删列不可逆。需要时按备份里的列定义 `ALTER TABLE … ADD COLUMN` 加回（值原本都是 NULL，无数据可恢复）。
+- 仍待批准：轮换 `ai_shop_ume@192.168.3.166/80` 口令（见上一条）。
