@@ -269,3 +269,11 @@
   - 作废：发票纪录 → 作废，原因选「接口聯調測試」，`POST /biz/invoices/{no}/void` 返回 bizCode=0。
   - 核对（.61 只读）：`n_service.ivc_invoice` id=18 为 VOIDED；`ivc_transmission` 35（ISSUE）和 36（VOID）都是 SENT，`attempts=1`，有回执编号，`last_error` 为空。
   - 字轨 HR 现已用到 22644561。NT$10 现金单没有退款。
+
+### .81 ai-shop-v2-beauty · 2026-12-07 14:13Z（UTC）· 换包：发票凭据版本 B（代码部分）
+- 依据：用户「把密码和发票的需求全部在这里收尾」，并逐项批准「推送并换 .81 包」。删列（V8）与轮换 `ai_shop_ume` 口令**未批准，没做**。
+- 包：v2 `b1f2b6f28`（已推送），临时工作树干净构建，`-P beauty-embedded,commerce-embedded,retail-commerce-embedded`，`releases/shop-app-v2-b1f2b6f28-beauty.jar`，sha256 前缀 `b39134463deaa83e`，本机与服务器一致；依赖清单与 `b33f19a2b` 相同。换包前 .81 跑 `b33f19a2b-beauty`，无他人锁；本次锁 `.claude-b1f2b6f28-release.lock` 已删。配置未动。
+- 内容：代码不再读写 `provider_user` / `provider_password` / `qr_aes_key`（列还在，全为 NULL）；密钥库读写失败报 `INVOICE_KEY_UNAVAILABLE`；寄送收件信箱按本条投递的归属封存与打开。
+- 结果：51 秒起好，health 200；ERROR 只有原有的 ship-track 密钥未配。Pocket（emulator-5584）里 `GET /biz/invoice-setup/profile` bizCode=0；HR-22644561「向開立通道查票」`POST /biz/invoices/{no}/provider-checks` bizCode=0，App 显示「與開立通道的紀錄一致」（按归属打开账号凭据 1317 并调鲸跃查询）。另见原有缺表：发票明细 `/documents` 10500（`n_base.prn_request` / `prn_export_task`，Pocket B12 批 1），与本次无关。
+- 回退：`sudo cp /data0/app/ai-shop-v2-beauty/release-ref.before-b1f2b6f28-20261207T140949Z /data0/app/ai-shop-v2-beauty/release-ref && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`（回到 `b33f19a2b`；列未删，旧包照常）。
+- **待批准**：① .61 `n_service` 备份 `ivc_regime_profile`、`ivc_channel_account` 后由 root 执行 `backend/invoice/invoice-domain/src/test/resources/db/n_service/V8__ivc_drop_plain_credentials.sql`（不可逆；必须在本包之后）；② 轮换 `ai_shop_ume@192.168.3.166/80` 口令（12-07 会话中误打印过 .81 `ai-shop-all-v2.env` 里的值；.81 实际用 `retail-v2-notification.env` 覆盖成 `shop80_retail_45f2`，查询时该账号无活动连接）。
