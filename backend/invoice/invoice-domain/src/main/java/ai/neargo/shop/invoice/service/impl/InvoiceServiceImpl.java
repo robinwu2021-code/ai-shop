@@ -1,9 +1,6 @@
 package ai.neargo.shop.invoice.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.secret.api.SecretNamespace;
-import ai.neargo.secret.api.SecretRef;
-import ai.neargo.secret.api.SecretVault;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -58,7 +55,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,9 +70,6 @@ import org.springframework.dao.DuplicateKeyException;
 @Service
 public class InvoiceServiceImpl implements InvoiceService {
 
-    /** QR 加密密钥在 secret 模块里的 owner 类型（命名空间 PLATFORM，与发票同进程）。 */
-    public static final String QR_KEY_OWNER = "INVOICE_QR_KEY";
-
     private final RegimeProfileMapper profiles;
     private final NumberRangeMapper ranges;
     private final InvoiceMapper invoices;
@@ -86,7 +79,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final BuyerPreferenceMapper preferences;
     private final InvoiceRegimes regimes;
     private final Map<String, InvoiceSourcePort> sources = new HashMap<>();
-    private final ObjectProvider<SecretVault> vault;
+    private final InvoiceProviderAccounts accounts;
     private final OutboxEventBus events;
     private final InvoiceHistory history;
     private final ObjectMapper json;
@@ -103,7 +96,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     public InvoiceServiceImpl(RegimeProfileMapper profiles, NumberRangeMapper ranges, InvoiceMapper invoices,
             InvoiceLineMapper lines, AllowanceMapper allowances, TransmissionMapper transmissions,
             BuyerPreferenceMapper preferences,
-            InvoiceRegimes regimes, List<InvoiceSourcePort> sourcePorts, ObjectProvider<SecretVault> vault,
+            InvoiceRegimes regimes, List<InvoiceSourcePort> sourcePorts, InvoiceProviderAccounts accounts,
             OutboxEventBus events, InvoiceHistory history, ObjectMapper json, InvoiceGatewayPolicy policy, InvoiceGateways gateways) {
         this.policy = policy;
         this.gateways = gateways;
@@ -119,7 +112,7 @@ public class InvoiceServiceImpl implements InvoiceService {
             for (var type : port.sourceTypes())
                 if (sources.put(type, port) != null)
                     throw new IllegalStateException("Duplicate invoice source type: " + type);
-        this.vault = vault;
+        this.accounts = accounts;
         this.events = events;
         this.history = history;
         this.json = json;
@@ -280,7 +273,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
         var occurred = inv.getIssuedAt().toInstant(ZoneOffset.UTC);
         inv.setProofSnapshot(printPayload(InvoicePrintSourceFactsPortImpl.SCENE, InvoicePrintSourceFactsPortImpl.TYPE,
-                inv.getInvoiceNo(), occurred, inv, regime.proof(inv, rows, qrKey(profile)), proofLines(inv, rows)));
+                inv.getInvoiceNo(), occurred, inv, regime.proof(inv, rows, accounts.qrKey(profile)), proofLines(inv, rows)));
         inv.setProofSnapshotHash(PrintHashes.sha256(inv.getProofSnapshot()));
         inv.setDetailSnapshot(printPayload(InvoicePrintSourceFactsPortImpl.DETAIL_SCENE,
                 InvoicePrintSourceFactsPortImpl.TYPE, inv.getInvoiceNo(), occurred, inv, regime.detail(inv),
@@ -685,16 +678,6 @@ public class InvoiceServiceImpl implements InvoiceService {
     private static Map<String, Object> money(long minor, String currency) {
         return Map.of("minor", Long.toString(minor), "currency", currency, "scale",
                 Currency.getInstance(currency).getDefaultFractionDigits());
-    }
-
-    /** B10 起明文列 {@code qr_aes_key} 优先（见 {@link InvoiceProviderAccounts}）；为空才回落到旧的 secret 引用。 */
-    private byte[] qrKey(IvcRegimeProfile profile) {
-        if (profile.getQrAesKey() != null)
-            return ai.neargo.shop.invoice.regime.tw.TwQrCipher.parseKey(profile.getQrAesKey());
-        if (profile.getQrKeyRef() == null) return null;
-        var v = vault.getIfAvailable();
-        if (v == null) throw BizException.of(ErrorCode.INVOICE_KEY_UNAVAILABLE);
-        return v.open(SecretNamespace.PLATFORM, new SecretRef(profile.getQrKeyRef()));
     }
 
     private IvcRegimeProfile activeProfile(Scope scope) {

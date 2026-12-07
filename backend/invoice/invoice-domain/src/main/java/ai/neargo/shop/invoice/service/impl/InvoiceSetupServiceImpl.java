@@ -1,7 +1,6 @@
 package ai.neargo.shop.invoice.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.secret.api.SecretVault;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizKey;
@@ -69,7 +68,7 @@ import java.util.Map;
  * 税制开通与号段登记。一个主体同一时刻只开通一种税制（首期只有台湾）；换税制即把原配置停用。
  *
  * <p>QR 加密密钥只进 secret 模块（命名空间 PLATFORM），业务表只存引用 —— 拿到库的人拿不到能伪造证明联的钥匙。
- * 加值中心账号同理：代号存业务表，账号密码进 secret（{@link InvoiceProviderAccounts}）。
+ * 加值中心账号同理：代号存业务表，账号密码封进密钥库（{@link InvoiceProviderAccounts}）。
  *
  * <p>加值中心的核验与取号要出网，方法本身不开事务：远程调用期间不占数据库连接与行锁，回来后单条写入。
  */
@@ -83,7 +82,6 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     private final RegimeProfileMapper profiles;
     private final NumberRangeMapper ranges;
     private final InvoiceRegimes regimes;
-    private final ObjectProvider<SecretVault> vault;
     private final InvoiceProviderAccounts accounts;
     private final InvoiceGateways gateways;
     private final InvoiceTransmissionService transmissions;
@@ -103,14 +101,13 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     private InvoiceEligibilityGuard eligibility;
 
     public InvoiceSetupServiceImpl(RegimeProfileMapper profiles, NumberRangeMapper ranges, InvoiceRegimes regimes,
-            ObjectProvider<SecretVault> vault, InvoiceProviderAccounts accounts, InvoiceGateways gateways,
+            InvoiceProviderAccounts accounts, InvoiceGateways gateways,
             InvoiceTransmissionService transmissions, InvoiceGatewayPolicy policy, InvoiceMapper invoices) {
         this.invoices = invoices;
         this.policy = policy;
         this.profiles = profiles;
         this.ranges = ranges;
         this.regimes = regimes;
-        this.vault = vault;
         this.accounts = accounts;
         this.gateways = gateways;
         this.transmissions = transmissions;
@@ -159,25 +156,23 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         p.setUpdatedBy(scope.actorNo());
         p.setUpdatedAt(now);
         if (fresh) profiles.insert(p);
-        // B10：凭据明文落本表（见 InvoiceProviderAccounts），旧的 secret 引用随之清空
-        boolean plainQr = false;
+        // 凭据封进密钥库，本行只存引用；B10 过渡期的明文列随之清空（TDD-发票凭据回到密钥库 §1.3）
+        boolean newQr = false;
         if (req.qrAesKeyHex() != null) {
             byte[] key = TwQrCipher.parseKey(req.qrAesKeyHex());
             if (key == null) throw BizException.of(ErrorCode.BAD_REQUEST, "qrAesKeyHex");
-            p.setQrAesKey(InvoiceProviderAccounts.qrKeyText(key));
-            plainQr = true;
+            p.setQrKeyRef(accounts.sealProfileQr(p.getId(), key));
+            newQr = true;
         }
-        boolean plainAccount = req.providerUser() != null;
-        if (plainAccount) {
-            p.setProviderUser(req.providerUser());
-            p.setProviderPassword(req.providerPassword());
-        }
+        boolean newAccount = req.providerUser() != null;
+        if (newAccount)
+            p.setProviderSecretRef(accounts.sealProfileAccount(p.getId(), req.providerUser(), req.providerPassword()));
         profiles.updateById(p);
-        if (plainQr)
-            profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId()).set("qr_key_ref", null));
-        if (plainAccount)
+        if (newQr)
+            profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId()).set("qr_aes_key", null));
+        if (newAccount)
             profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
-                    .set("provider_secret_ref", null));
+                    .set("provider_user", null).set("provider_password", null));
         // updateById 跳过 null 字段：清空会员载具类别号（不再提供会员载具）要显式写 null，否则旧值留着
         if (p.getMemberCarrierType() == null)
             profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
@@ -637,12 +632,13 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
                     policy.effective(p).code(), clipped);
     }
 
-    /** 服务商回传的 QR 金钥（32 位十六进制）明文存进 {@code qr_aes_key}（B10），清掉旧引用；格式不对不存。@return 是否存了 */
+    /** 服务商回传的 QR 金钥（32 位十六进制）封进密钥库，本行换成新引用、清掉过渡期明文；格式不对不存。@return 是否存了 */
     private boolean storeQrKey(IvcRegimeProfile p, String raw, String actor) {
         byte[] key = TwQrCipher.parseKey(raw);
         if (key == null) return false;
+        long ref = accounts.sealProfileQr(p.getId(), key);
         profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
-                .set("qr_aes_key", InvoiceProviderAccounts.qrKeyText(key)).set("qr_key_ref", null)
+                .set("qr_key_ref", ref).set("qr_aes_key", null)
                 .set("updated_by", actor).set("updated_at", LocalDateTime.now(ZoneOffset.UTC)));
         return true;
     }

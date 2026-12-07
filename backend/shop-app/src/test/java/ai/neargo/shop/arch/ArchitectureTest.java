@@ -520,6 +520,17 @@ class ArchitectureTest {
     }
 
     @Test
+    @DisplayName("发票凭据只经 InvoiceProviderAccounts 进出密钥库（TDD-发票凭据回到密钥库 §1.2）")
+    void invoiceCredentialsGoThroughOneClass() {
+        // 收件信箱另有一处（InvoiceDeliveryServiceImpl，重发沿用原行的密文引用）：它不是凭据，单列白名单
+        noClasses().that().resideInAPackage("ai.neargo.shop.invoice..")
+                .and().doNotHaveFullyQualifiedName("ai.neargo.shop.invoice.service.impl.InvoiceProviderAccounts")
+                .and().doNotHaveFullyQualifiedName("ai.neargo.shop.invoice.service.impl.InvoiceDeliveryServiceImpl")
+                .should().dependOnClassesThat().haveFullyQualifiedName("ai.neargo.secret.api.SecretVault")
+                .check(classes);
+    }
+
+    @Test
     @DisplayName("Controller 不得直接依赖 Mapper（必须经 Service）")
     void controllersMustNotTouchMappers() {
         noControllerPersistenceMapperDependencies(

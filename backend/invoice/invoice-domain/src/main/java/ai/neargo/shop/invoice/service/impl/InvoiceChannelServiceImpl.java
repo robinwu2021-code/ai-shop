@@ -1,7 +1,6 @@
 package ai.neargo.shop.invoice.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.secret.api.SecretVault;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.AccountView;
@@ -32,7 +31,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import javax.sql.DataSource;
@@ -74,7 +72,6 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
     private final InvoiceGateways gateways;
     private final InvoiceRegimes regimes;
     private final InvoiceProviderAccounts credentials;
-    private final ObjectProvider<SecretVault> vault;
     private final String environment;
 
     /** 发票资格拦截（台湾发票 P1 S8）；没装配时不拦（单测手工装配） */
@@ -85,7 +82,6 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
             @Qualifier(ModuleDataSources.INVOICE_TX_MANAGER) PlatformTransactionManager invoiceTransactions,
             RegimeProfileMapper profiles, InvoiceGatewayPolicy gatewayPolicy,
             InvoiceGateways gateways, InvoiceRegimes regimes, InvoiceProviderAccounts credentials,
-            ObjectProvider<SecretVault> vault,
             @Value("${shop.invoice.channel.environment:}") String environment) {
         // 账户、路由是手写 SQL，必须和发票的 Mapper 落在同一个库、同一个事务里
         this.jdbc = new JdbcTemplate(dataSource);
@@ -95,7 +91,6 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         this.gateways = gateways;
         this.regimes = regimes;
         this.credentials = credentials;
-        this.vault = vault;
         this.environment = environment;
     }
 
@@ -166,14 +161,16 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
                     Long.class, scope.tenantNo(), accountNo);
             byte[] qr = TwQrCipher.parseKey(office.qrKey());
             if (qr == null) qr = TwQrCipher.parseKey(command.qrAesKeyHex());
-            // B10：凭据明文落本表（n_service V7，见 InvoiceProviderAccounts），旧的密钥库引用清空
+            // 凭据封进密钥库、本行只存引用，B10 过渡期的明文列清空（TDD-发票凭据回到密钥库 §1.3）
+            long accountRef = credentials.sealChannelAccount(id, command.user(), command.password());
+            Long qrRef = qr == null ? null : credentials.sealChannelQr(id, qr);
             jdbc.update("""
                     UPDATE ivc_channel_account
-                       SET current_revision=current_revision+1, provider_user=?, provider_password=?, qr_aes_key=?,
-                           sec_key_id=NULL, qr_sec_key_id=NULL, status=?,
+                       SET current_revision=current_revision+1, sec_key_id=?, qr_sec_key_id=?,
+                           provider_user=NULL, provider_password=NULL, qr_aes_key=NULL, status=?,
                            updated_by=?, updated_at=?
                      WHERE id=?
-                    """, command.user(), command.password(), InvoiceProviderAccounts.qrKeyText(qr),
+                    """, String.valueOf(accountRef), qrRef == null ? null : String.valueOf(qrRef),
                     ChannelAccountStatus.ACTIVE.name(), scope.actorNo(), now(), id);
             return setCurrent(scope, profile, accountNo, command.rangeNo(), command.expectedRouteVersion());
         });
@@ -377,6 +374,7 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         profile.setProviderUser(rs.getString("provider_user"));
         profile.setProviderPassword(rs.getString("provider_password"));
         profile.setQrAesKey(rs.getString("qr_aes_key"));
+        profile.setChannelAccountId(rs.getLong("id"));
         profile.setStatus("ACTIVE");
         return new AccountSnapshot(view, profile);
     };

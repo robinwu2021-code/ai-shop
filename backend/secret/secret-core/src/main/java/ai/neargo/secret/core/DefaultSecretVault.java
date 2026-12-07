@@ -59,6 +59,21 @@ public class DefaultSecretVault implements SecretVault {
 
     @Override
     public byte[] open(SecretNamespace namespace, SecretRef ref) {
+        return decrypt(load(namespace, ref));
+    }
+
+    @Override
+    public byte[] open(KeyOwner expected, SecretRef ref) {
+        SecSecretBlob row = load(expected.namespace(), ref);
+        if (!row.getOwnerType().equals(expected.ownerType()) || row.getOwnerId() != expected.ownerId()) {
+            throw new SecretException(SecretException.Reason.OWNER_MISMATCH, "secret blob " + ref.blobId()
+                    + " belongs to " + row.getOwnerType() + "#" + row.getOwnerId() + ", caller expects "
+                    + expected.ownerType() + "#" + expected.ownerId());
+        }
+        return decrypt(row);
+    }
+
+    private SecSecretBlob load(SecretNamespace namespace, SecretRef ref) {
         String env = settings.requireEnv();
         SecSecretBlob row = db.blobs().selectById(ref.blobId());
         if (row == null || row.getCipherText().isEmpty()) {
@@ -68,6 +83,10 @@ public class DefaultSecretVault implements SecretVault {
             throw new SecretException(SecretException.Reason.NAMESPACE_MISMATCH, "secret blob " + ref.blobId()
                     + " belongs to " + row.getNamespace() + "/" + row.getEnv() + ", caller is " + namespace + "/" + env);
         }
+        return row;
+    }
+
+    private byte[] decrypt(SecSecretBlob row) {
         byte[] aad = aadOf(row);
         byte[] dataKey = unwrapDataKey(row, aad);
         try {

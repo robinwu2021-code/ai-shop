@@ -168,6 +168,7 @@ class InvoiceServiceMysqlTest {
 
     @Autowired InvoiceService invoices;
     @Autowired InvoiceSetupService setup;
+    @Autowired SecretVault secretVault;
     @Autowired InvoiceTransmissionService transmissions;
     @Autowired ai.neargo.shop.invoice.service.InvoiceTransmissionAuditService transmissionAudit;
     @Autowired InvoiceBuyerService buyers;
@@ -972,19 +973,21 @@ class InvoiceServiceMysqlTest {
         assertEquals("OFFICE-1", profile.providerAccountCode());
         assertTrue(profile.providerCredentialConfigured());
         var row = svc.queryForMap("SELECT * FROM ivc_regime_profile WHERE entity_no='E1'");
-        // B10：账号密码明文落业务表，旧的密钥库引用不再写
-        assertEquals("pos-user", row.get("provider_user"));
-        assertEquals("pos-secret", row.get("provider_password"));
-        assertNull(row.get("provider_secret_ref"), "不再写密钥库引用");
+        // 账号密码封进密钥库，业务行只存引用、明文列为空（TDD-发票凭据回到密钥库 AC1）
+        assertNull(row.get("provider_user"));
+        assertNull(row.get("provider_password"));
+        long accountRef = ((Number) row.get("provider_secret_ref")).longValue();
+        assertEquals(new KeyOwner(SecretNamespace.PLATFORM, "INVOICE_PROVIDER", ((Number) row.get("id")).longValue()),
+                ((MemoryVault) secretVault).owners.get(accountRef));
         svc.update("UPDATE ivc_regime_profile SET qr_key_ref=NULL, qr_aes_key=NULL");
         assertFalse(setup.profile(SCOPE).orElseThrow().qrKeyConfigured());
 
         var office = setup.verifyProvider(SCOPE);
-        assertTrue(office.qrKeyStored(), "服务商回的 QR 金钥明文存进 qr_aes_key");
+        assertTrue(office.qrKeyStored(), "服务商回的 QR 金钥封进密钥库");
         assertTrue(setup.profile(SCOPE).orElseThrow().qrKeyConfigured());
         var keyed = svc.queryForMap("SELECT qr_aes_key, qr_key_ref FROM ivc_regime_profile WHERE entity_no='E1'");
-        assertTrue(String.valueOf(keyed.get("qr_aes_key")).matches("[0-9A-F]{32}"), "32 位大写十六进制");
-        assertNull(keyed.get("qr_key_ref"));
+        assertNull(keyed.get("qr_aes_key"), "AC2 明文列为空");
+        assertTrue(((MemoryVault) secretVault).owners.containsKey(((Number) keyed.get("qr_key_ref")).longValue()));
         assertEquals(new InvoiceGateway.ProviderAccount("OFFICE-1", "pos-user", "pos-secret"), provider.seen.getFirst());
 
         var range = setup.fetchProviderRange(SCOPE, period);
@@ -2647,10 +2650,20 @@ class InvoiceServiceMysqlTest {
         public SecretRef seal(KeyOwner owner, byte[] plaintext) {
             long id = ids.incrementAndGet();
             blobs.put(id, plaintext.clone());
+            owners.put(id, owner);
             return new SecretRef(id);
         }
 
+        final Map<Long, KeyOwner> owners = new ConcurrentHashMap<>();
+
         public byte[] open(SecretNamespace namespace, SecretRef ref) {
+            return blobs.get(ref.blobId()).clone();
+        }
+
+        public byte[] open(KeyOwner expected, SecretRef ref) {
+            if (!expected.equals(owners.get(ref.blobId())))
+                throw new ai.neargo.secret.api.SecretException(
+                        ai.neargo.secret.api.SecretException.Reason.OWNER_MISMATCH, "blob " + ref.blobId());
             return blobs.get(ref.blobId()).clone();
         }
     }

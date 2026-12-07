@@ -25,9 +25,9 @@ public class IvcRegimeProfile {
     private String sellerTaxId;
     private String sellerName;
     private String gatewayCode;
-    /** 旧：secret 模块密钥引用。B10 起只读兼容，新写入用 {@link #qrAesKey} */
+    /** 密钥库引用：QR 金钥的 sec_secret_blob.id（归属 PLATFORM / INVOICE_QR_KEY / 本行 id） */
     private Long qrKeyRef;
-    /** QR 加密金钥，32 位十六进制明文（n_service V7，B10）；有值时优先于 {@link #qrKeyRef} */
+    /** 过渡期：B10 写入的明文金钥（n_service V7）。只读，引用为空时才用；版本 B 删列 */
     private String qrAesKey;
     private String memberCarrierType;
     /** 付款成功后自动开立 */
@@ -35,12 +35,18 @@ public class IvcRegimeProfile {
     private Boolean autoIssue = false;
     /** 服务商侧的商家代号（V5，鲸跃 officeid） */
     private String providerAccountCode;
-    /** 旧：secret 模块引用，服务商账号与密码（V5）。B10 起只读兼容，新写入用明文两列 */
+    /** 密钥库引用：服务商账号与密码的 sec_secret_blob.id（归属 PLATFORM / INVOICE_PROVIDER / 本行 id） */
     private Long providerSecretRef;
-    /** 服务商账号，明文（n_service V7，B10）；有值时优先于 {@link #providerSecretRef} */
+    /** 过渡期：B10 写入的明文账号（n_service V7）。只读，引用为空时才用；版本 B 删列 */
     private String providerUser;
-    /** 服务商密码，明文（n_service V7，B10） */
+    /** 过渡期：B10 写入的明文密码（n_service V7）。只读；版本 B 删列 */
     private String providerPassword;
+    /**
+     * 不落库：这份配置是从开票通道账户行拼出来的时候，填那一行的 id —— 凭据的归属随之是通道账户
+     * （INVOICE_CHANNEL_PROVIDER / INVOICE_CHANNEL_QR），见 {@code InvoiceProviderAccounts}
+     */
+    @TableField(exist = false)
+    private Long channelAccountId;
     /** 上传暂停原因（V6）；空 = 未暂停 */
     private String providerHoldReason;
     /** 暂停时间（V6） */

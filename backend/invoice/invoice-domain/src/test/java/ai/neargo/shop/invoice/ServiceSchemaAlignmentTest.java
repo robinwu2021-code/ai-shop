@@ -56,6 +56,8 @@ class ServiceSchemaAlignmentTest {
             assertThat(columns).as("新库里没有 %s", table).isNotNull();
             Set<String> fields = new LinkedHashSet<>();
             Arrays.stream(entity.getDeclaredFields()).filter(f -> !Modifier.isStatic(f.getModifiers()))
+                    .filter(f -> f.getAnnotation(com.baomidou.mybatisplus.annotation.TableField.class) == null
+                            || f.getAnnotation(com.baomidou.mybatisplus.annotation.TableField.class).exist())
                     .forEach(f -> fields.add(snake(f.getName())));
             fields.stream().filter(f -> !columns.contains(f)).forEach(f -> missing.add(table + "." + f));
             for (String common : List.of("id", "created_by", "updated_by")) {

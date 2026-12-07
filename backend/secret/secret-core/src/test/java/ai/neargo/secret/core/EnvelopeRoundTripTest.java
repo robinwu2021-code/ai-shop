@@ -118,4 +118,25 @@ class EnvelopeRoundTripTest {
                 .isInstanceOfSatisfying(SecretException.class,
                         e -> assertThat(e.reason()).isEqualTo(SecretException.Reason.NAMESPACE_MISMATCH));
     }
+
+    @Test
+    @DisplayName("★★★ 按归属打开：同命名空间别人的行（引用指错）拒绝并报 OWNER_MISMATCH；归属一致才解开")
+    void openByOwnerRejectsForeignRow() {
+        SecretFixture f = SecretFixture.withPayKey();
+        SecretRef mine = f.vault.seal(MATERIAL_7, ID_NO);
+        SecretRef other = f.vault.seal(new KeyOwner(SecretNamespace.PAY, "ONBOARDING_MATERIAL", 8), "x".getBytes());
+        SecretRef otherType = f.vault.seal(new KeyOwner(SecretNamespace.PAY, "PAY_MERCHANT", 7), "y".getBytes());
+
+        assertThat(f.vault.open(MATERIAL_7, mine)).isEqualTo(ID_NO);
+        assertThatThrownBy(() -> f.vault.open(MATERIAL_7, other))
+                .isInstanceOfSatisfying(SecretException.class,
+                        e -> assertThat(e.reason()).isEqualTo(SecretException.Reason.OWNER_MISMATCH));
+        assertThatThrownBy(() -> f.vault.open(MATERIAL_7, otherType))
+                .isInstanceOfSatisfying(SecretException.class,
+                        e -> assertThat(e.reason()).isEqualTo(SecretException.Reason.OWNER_MISMATCH));
+        // 命名空间不符仍先报 NAMESPACE_MISMATCH
+        assertThatThrownBy(() -> f.vault.open(new KeyOwner(SecretNamespace.PLATFORM, "ONBOARDING_MATERIAL", 7), mine))
+                .isInstanceOfSatisfying(SecretException.class,
+                        e -> assertThat(e.reason()).isEqualTo(SecretException.Reason.NAMESPACE_MISMATCH));
+    }
 }

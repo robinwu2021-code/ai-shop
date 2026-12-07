@@ -22,4 +22,18 @@ public interface SecretVault {
      * @param namespace 调用方所属命名空间；与密文的不一致直接拒绝（{@link SecretException.Reason#NAMESPACE_MISMATCH}）
      */
     byte[] open(SecretNamespace namespace, SecretRef ref);
+
+    /**
+     * 按期望归属解开：命名空间、{@code owner_type}、{@code owner_id} 三项都与密文行一致才解密。
+     *
+     * <p>业务表只存 blob id，id 指错了行（换库没迁、手工改库）时，{@link #open(SecretNamespace, SecretRef)}
+     * 只能拦住跨命名空间的那一种；同命名空间的别人那一行会被静默解开。业务读自己的密文一律用本方法。
+     *
+     * <p>默认实现拒绝：不能核对归属的保险柜不得假装核对过。
+     *
+     * @throws SecretException {@link SecretException.Reason#OWNER_MISMATCH}：密文不是封给 {@code expected} 的
+     */
+    default byte[] open(KeyOwner expected, SecretRef ref) {
+        throw new UnsupportedOperationException(getClass().getName() + " cannot check the owner of a secret blob");
+    }
 }
