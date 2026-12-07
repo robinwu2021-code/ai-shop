@@ -15094,6 +15094,14 @@ CREATE TABLE IF NOT EXISTS pmt_group_member
     CONSTRAINT uk_group_member_sub UNIQUE (sub_order_no)
 )
 $$
+CREATE TABLE IF NOT EXISTS mall_recovery_cursor
+(
+    name           VARCHAR(64) NOT NULL,
+    after_order_id BIGINT      NOT NULL DEFAULT 0,
+    updated_at     DATETIME(3) NOT NULL,
+    PRIMARY KEY (name)
+)
+$$
 CREATE TABLE IF NOT EXISTS sec_master_key
 (
     id BIGINT NOT NULL AUTO_INCREMENT,
@@ -25672,6 +25680,78 @@ DELETE FROM sys_function_point
  WHERE point_code = 'OPS_MERCHANT__TAB_CHAIN'
     OR href = '/merchants?tab=chain'
 $$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_REFUND_REVIEW_VIEW','OPS_FINANCE','退款复核：查看','支付中心',NULL,'pay:refund-review:view','pay:refund-review:view','IMPLEMENTED',1,NULL,'ACTION',673,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:refund-review:view' OR point_code='ACT__PAY_REFUND_REVIEW_VIEW')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_REFUND_REVIEW_VIEW','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_REFUND_REVIEW_VIEW') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_REFUND_REVIEW_VIEW' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_REFUND_REVIEW_APPROVE','OPS_FINANCE','退款复核：通过或驳回','支付中心',NULL,'pay:refund-review:approve','pay:refund-review:approve','IMPLEMENTED',1,NULL,'ACTION',674,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:refund-review:approve' OR point_code='ACT__PAY_REFUND_REVIEW_APPROVE')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_REFUND_REVIEW_APPROVE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_REFUND_REVIEW_APPROVE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_REFUND_REVIEW_APPROVE' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_REFUND_RULE_VIEW','OPS_FINANCE','退款复核规则：查看','支付中心',NULL,'pay:refund-rule:view','pay:refund-rule:view','IMPLEMENTED',1,NULL,'ACTION',675,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:refund-rule:view' OR point_code='ACT__PAY_REFUND_RULE_VIEW')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_REFUND_RULE_VIEW','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_REFUND_RULE_VIEW') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_REFUND_RULE_VIEW' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_REFUND_RULE_MANAGE','OPS_FINANCE','退款复核规则：管理','支付中心',NULL,'pay:refund-rule:manage','pay:refund-rule:manage','IMPLEMENTED',1,NULL,'ACTION',676,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:refund-rule:manage' OR point_code='ACT__PAY_REFUND_RULE_MANAGE')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_REFUND_RULE_MANAGE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_REFUND_RULE_MANAGE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_REFUND_RULE_MANAGE' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_TERMINAL_STAFF_MANAGE','OPS_FINANCE','终端员工密码：管理','支付中心',NULL,'pay:terminal-staff:manage','pay:terminal-staff:manage','IMPLEMENTED',1,NULL,'ACTION',677,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:terminal-staff:manage' OR point_code='ACT__PAY_TERMINAL_STAFF_MANAGE')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_TERMINAL_STAFF_MANAGE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_TERMINAL_STAFF_MANAGE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_TERMINAL_STAFF_MANAGE' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_OUTBOX_VIEW','OPS_FINANCE','结果推送：查看','支付中心',NULL,'pay:outbox:view','pay:outbox:view','IMPLEMENTED',1,NULL,'ACTION',678,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:outbox:view' OR point_code='ACT__PAY_OUTBOX_VIEW')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_OUTBOX_VIEW','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_OUTBOX_VIEW') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_OUTBOX_VIEW' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_OUTBOX_RETRY','OPS_FINANCE','结果推送：重投','支付中心',NULL,'pay:outbox:retry','pay:outbox:retry','IMPLEMENTED',1,NULL,'ACTION',679,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:outbox:retry' OR point_code='ACT__PAY_OUTBOX_RETRY')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_OUTBOX_RETRY','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_OUTBOX_RETRY') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_OUTBOX_RETRY' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_REFUND_REVIEWS','OPS_FINANCE','退款复核','交易','/payment-center?tab=refund-reviews','pay:refund-review:view','pay:refund-review:view','IMPLEMENTED',1,NULL,'MENU',556,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','OPS_FINANCE__PAYCENTER_REFUND_REVIEWS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__PAYCENTER_REFUND_REVIEWS' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_REFUND_RULES','OPS_FINANCE','复核规则','交易','/payment-center?tab=refund-rules','pay:refund-rule:view','pay:refund-rule:view','IMPLEMENTED',1,NULL,'MENU',557,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','OPS_FINANCE__PAYCENTER_REFUND_RULES','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__PAYCENTER_REFUND_RULES' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_OUTBOX_EVENTS','OPS_FINANCE','结果推送','支付运维','/payment-center?tab=outbox-events','pay:outbox:view','pay:outbox:view','IMPLEMENTED',1,NULL,'MENU',558,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','OPS_FINANCE__PAYCENTER_OUTBOX_EVENTS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__PAYCENTER_OUTBOX_EVENTS' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_ADAPTERS','OPS_FINANCE','渠道适配器','渠道与产品','/payment-center?tab=adapters','pay:channel:view','pay:channel:view','IMPLEMENTED',1,NULL,'MENU',559,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','OPS_FINANCE__PAYCENTER_ADAPTERS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__PAYCENTER_ADAPTERS' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_CHANNEL_ACCOUNTS','OPS_FINANCE','渠道账户','渠道账户','/payment-center?tab=channel-accounts','pay:channel-account:view','pay:channel-account:view','IMPLEMENTED',1,NULL,'MENU',560,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','OPS_FINANCE__PAYCENTER_CHANNEL_ACCOUNTS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__PAYCENTER_CHANNEL_ACCOUNTS' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_ACCOUNT_TRANSFERS','OPS_FINANCE','账户转移','渠道账户','/payment-center?tab=channel-account-transfers','pay:channel-account:view','pay:channel-account:view','IMPLEMENTED',1,NULL,'MENU',561,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','OPS_FINANCE__PAYCENTER_ACCOUNT_TRANSFERS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__PAYCENTER_ACCOUNT_TRANSFERS' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_TEST_MERCHANTS','OPS_FINANCE','测试商户','运维','/payment-center?tab=test-merchants','pay:merchant:manage','pay:merchant:manage','IMPLEMENTED',1,NULL,'MENU',562,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','OPS_FINANCE__PAYCENTER_TEST_MERCHANTS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__PAYCENTER_TEST_MERCHANTS' AND end_code='OPS')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_CHANNEL_BILLS','OPS_FINANCE','渠道账单','对账','/payment-center?tab=channel-bills','pay:order:view','pay:order:view','IMPLEMENTED',1,NULL,'MENU',563,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','OPS_FINANCE__PAYCENTER_CHANNEL_BILLS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__PAYCENTER_CHANNEL_BILLS' AND end_code='OPS')
+$$
+UPDATE sys_function_point SET backend_status='UNIMPLEMENTED' WHERE point_code IN ('OPS_FINANCE__PAYCENTER_ATTEMPTS','OPS_FINANCE__PAYCENTER_REFUNDS','OPS_FINANCE__PAYCENTER_ACCESS','OPS_FINANCE__PAYCENTER_APP_APPLICATIONS','OPS_FINANCE__PAYCENTER_APPS','OPS_FINANCE__PAYCENTER_API_CATALOG','OPS_FINANCE__PAYCENTER_COMMISSION_RULES','OPS_FINANCE__PAYCENTER_LEDGER_ENTRIES','OPS_FINANCE__PAYCENTER_SETTLEMENTS','OPS_FINANCE__PAYCENTER_WITHDRAWALS','OPS_FINANCE__PAYCENTER_PAYOUTS','OPS_FINANCE__PAYCENTER_SV_ACCOUNTS','OPS_FINANCE__PAYCENTER_SV_TRANSACTIONS','OPS_FINANCE__PAYCENTER_APPROVAL_FLOWS','OPS_FINANCE__PAYCENTER_CREDENTIALS','OPS_FINANCE__PAYCENTER_PLATFORM_KEYS','OPS_FINANCE__PAYCENTER_ALERT_EVENTS','OPS_FINANCE__PAYCENTER_ALERT_RULES','OPS_FINANCE__PAYCENTER_CHANNEL_CALLS','OPS_FINANCE__PAYCENTER_CHANNEL_CALLBACKS','OPS_FINANCE__PAYCENTER_REQUEST_LOGS') AND backend_status<>'UNIMPLEMENTED'
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_MERCHANT_VIEW_SENSITIVE','OPS_FINANCE','主体审核：查看门店照片与敏感字段','支付中心',NULL,'pay:merchant:view-sensitive','pay:merchant:view-sensitive','IMPLEMENTED',1,NULL,'ACTION',680,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:merchant:view-sensitive' OR point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_MERCHANT_VIEW_SENSITIVE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE' AND end_code='OPS')
+$$
+UPDATE sys_function_point SET name='主体审核',updated_at=CURRENT_TIMESTAMP WHERE point_code='OPS_FINANCE__PAYCENTER_MERCHANT_CHANGES' AND name<>'主体审核'
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__FINANCE_INVOICE_CREDENTIAL','OPS_FINANCE','电子发票：代录开票厂商凭据','应付发票',NULL,'finance:invoice:credential','finance:invoice:credential','IMPLEMENTED',1,'P-12.2','ACTION',106,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='finance:invoice:credential' OR point_code='ACT__FINANCE_INVOICE_CREDENTIAL')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__FINANCE_INVOICE_CREDENTIAL','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__FINANCE_INVOICE_CREDENTIAL') AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__FINANCE_INVOICE_CREDENTIAL' AND end_code='OPS')
+$$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0
 $$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0
@@ -26151,18 +26231,6 @@ $$
 ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL
 $$
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL
-$$
-INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_MERCHANT_VIEW_SENSITIVE','OPS_FINANCE','主体审核：查看门店照片与敏感字段','支付中心',NULL,'pay:merchant:view-sensitive','pay:merchant:view-sensitive','IMPLEMENTED',1,NULL,'ACTION',680,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:merchant:view-sensitive' OR point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE');
-$$
-INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_MERCHANT_VIEW_SENSITIVE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE' AND end_code='OPS');
-$$
-UPDATE sys_function_point SET name='主体审核',updated_at=CURRENT_TIMESTAMP WHERE point_code='OPS_FINANCE__PAYCENTER_MERCHANT_CHANGES' AND name<>'主体审核';
-$$
-INSERT INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT DISTINCT rp.role_code,'ACT__PAY_MERCHANT_VIEW_SENSITIVE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM sys_role_point rp JOIN sys_function_point fp ON fp.point_code=rp.point_code AND fp.perm_code='pay:merchant:approve' JOIN sys_role r ON r.role_code=rp.role_code AND r.end_code='OPS' AND r.deleted=0 WHERE rp.end_code='OPS' AND EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE') AND NOT EXISTS(SELECT 1 FROM sys_role_point t WHERE t.role_code=rp.role_code AND t.point_code='ACT__PAY_MERCHANT_VIEW_SENSITIVE' AND t.end_code='OPS');
-$$
-INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__FINANCE_INVOICE_CREDENTIAL','OPS_FINANCE','电子发票：代录开票厂商凭据','应付发票',NULL,'finance:invoice:credential','finance:invoice:credential','IMPLEMENTED',1,'P-12.2','ACTION',106,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='finance:invoice:credential' OR point_code='ACT__FINANCE_INVOICE_CREDENTIAL');
-$$
-INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__FINANCE_INVOICE_CREDENTIAL','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__FINANCE_INVOICE_CREDENTIAL') AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__FINANCE_INVOICE_CREDENTIAL' AND end_code='OPS');
 $$
 SET SESSION sql_mode = DEFAULT
 $$
