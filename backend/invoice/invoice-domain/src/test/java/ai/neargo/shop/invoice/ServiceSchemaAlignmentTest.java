@@ -76,7 +76,7 @@ class ServiceSchemaAlignmentTest {
 
     private static Map<String, Set<String>> schema() throws IOException {
         Map<String, Set<String>> tables = new LinkedHashMap<>();
-        for (String file : List.of("V1__ivc_design.sql", "V2__ivc_supplement.sql")) {
+        for (String file : List.of("V1__ivc_design.sql", "V2__ivc_supplement.sql", "V7__ivc_plain_credentials.sql")) {
             String sql;
             try (var in = ServiceSchemaAlignmentTest.class.getResourceAsStream("/db/n_service/" + file)) {
                 sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);

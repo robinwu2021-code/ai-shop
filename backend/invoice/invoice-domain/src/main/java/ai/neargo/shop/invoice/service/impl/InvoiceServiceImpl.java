@@ -687,7 +687,10 @@ public class InvoiceServiceImpl implements InvoiceService {
                 Currency.getInstance(currency).getDefaultFractionDigits());
     }
 
+    /** B10 起明文列 {@code qr_aes_key} 优先（见 {@link InvoiceProviderAccounts}）；为空才回落到旧的 secret 引用。 */
     private byte[] qrKey(IvcRegimeProfile profile) {
+        if (profile.getQrAesKey() != null)
+            return ai.neargo.shop.invoice.regime.tw.TwQrCipher.parseKey(profile.getQrAesKey());
         if (profile.getQrKeyRef() == null) return null;
         var v = vault.getIfAvailable();
         if (v == null) throw BizException.of(ErrorCode.INVOICE_KEY_UNAVAILABLE);

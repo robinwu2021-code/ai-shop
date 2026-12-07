@@ -1,8 +1,6 @@
 package ai.neargo.shop.invoice.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.secret.api.KeyOwner;
-import ai.neargo.secret.api.SecretNamespace;
 import ai.neargo.secret.api.SecretVault;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizDetailedException;
@@ -161,15 +159,25 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         p.setUpdatedBy(scope.actorNo());
         p.setUpdatedAt(now);
         if (fresh) profiles.insert(p);
+        // B10：凭据明文落本表（见 InvoiceProviderAccounts），旧的 secret 引用随之清空
+        boolean plainQr = false;
         if (req.qrAesKeyHex() != null) {
-            var v = vault.getIfAvailable();
-            if (v == null) throw BizException.of(ErrorCode.INVOICE_KEY_UNAVAILABLE);
-            p.setQrKeyRef(v.seal(new KeyOwner(SecretNamespace.PLATFORM, InvoiceServiceImpl.QR_KEY_OWNER, p.getId()),
-                    TwQrCipher.parseKey(req.qrAesKeyHex())).blobId());
+            byte[] key = TwQrCipher.parseKey(req.qrAesKeyHex());
+            if (key == null) throw BizException.of(ErrorCode.BAD_REQUEST, "qrAesKeyHex");
+            p.setQrAesKey(InvoiceProviderAccounts.qrKeyText(key));
+            plainQr = true;
         }
-        if (req.providerUser() != null)
-            p.setProviderSecretRef(accounts.seal(p.getId(), req.providerUser(), req.providerPassword()));
+        boolean plainAccount = req.providerUser() != null;
+        if (plainAccount) {
+            p.setProviderUser(req.providerUser());
+            p.setProviderPassword(req.providerPassword());
+        }
         profiles.updateById(p);
+        if (plainQr)
+            profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId()).set("qr_key_ref", null));
+        if (plainAccount)
+            profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
+                    .set("provider_secret_ref", null));
         // updateById 跳过 null 字段：清空会员载具类别号（不再提供会员载具）要显式写 null，否则旧值留着
         if (p.getMemberCarrierType() == null)
             profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
@@ -629,14 +637,12 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
                     policy.effective(p).code(), clipped);
     }
 
-    /** 服务商回传的 QR 金钥（32 位十六进制）存进 secret 模块；格式不对不存。@return 是否存了 */
+    /** 服务商回传的 QR 金钥（32 位十六进制）明文存进 {@code qr_aes_key}（B10），清掉旧引用；格式不对不存。@return 是否存了 */
     private boolean storeQrKey(IvcRegimeProfile p, String raw, String actor) {
         byte[] key = TwQrCipher.parseKey(raw);
         if (key == null) return false;
-        var v = vault.getIfAvailable();
-        if (v == null) throw BizException.of(ErrorCode.INVOICE_KEY_UNAVAILABLE);
-        long ref = v.seal(new KeyOwner(SecretNamespace.PLATFORM, InvoiceServiceImpl.QR_KEY_OWNER, p.getId()), key).blobId();
-        profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId()).set("qr_key_ref", ref)
+        profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
+                .set("qr_aes_key", InvoiceProviderAccounts.qrKeyText(key)).set("qr_key_ref", null)
                 .set("updated_by", actor).set("updated_at", LocalDateTime.now(ZoneOffset.UTC)));
         return true;
     }
@@ -653,8 +659,8 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         var gateway = policy.effective(p);
         return new RegimeProfileVO(p.getRegimeCode(), p.getSellerTaxId(), p.getSellerName(), gateway.code(),
                 gateway.source(),
-                p.getQrKeyRef() != null, p.getMemberCarrierType(), Boolean.TRUE.equals(p.getAutoIssue()), p.getStatus(),
-                p.getProviderAccountCode(), p.getProviderSecretRef() != null, p.getProviderHoldReason(),
+                InvoiceProviderAccounts.qrKeyConfigured(p), p.getMemberCarrierType(), Boolean.TRUE.equals(p.getAutoIssue()), p.getStatus(),
+                p.getProviderAccountCode(), InvoiceProviderAccounts.accountConfigured(p), p.getProviderHoldReason(),
                 p.getProviderHeldAt(), lowWater(p), Boolean.TRUE.equals(p.getAutoFetchRanges()), current,
                 remaining(p, current), next, next == null ? 0 : remaining(p, next));
     }

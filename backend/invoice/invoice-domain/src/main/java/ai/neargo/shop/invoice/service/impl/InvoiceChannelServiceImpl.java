@@ -1,8 +1,6 @@
 package ai.neargo.shop.invoice.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.secret.api.KeyOwner;
-import ai.neargo.secret.api.SecretNamespace;
 import ai.neargo.secret.api.SecretVault;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -168,19 +166,14 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
                     Long.class, scope.tenantNo(), accountNo);
             byte[] qr = TwQrCipher.parseKey(office.qrKey());
             if (qr == null) qr = TwQrCipher.parseKey(command.qrAesKeyHex());
-            Long qrRef = null;
-            if (qr != null) {
-                var storage = vault.getIfAvailable();
-                if (storage == null) throw BizException.of(ErrorCode.INVOICE_KEY_UNAVAILABLE);
-                qrRef = storage.seal(new KeyOwner(SecretNamespace.PLATFORM, "INVOICE_CHANNEL_QR", id), qr).blobId();
-            }
-            long secretRef = credentials.sealChannel(id, command.user(), command.password());
+            // B10：凭据明文落本表（n_service V7，见 InvoiceProviderAccounts），旧的密钥库引用清空
             jdbc.update("""
                     UPDATE ivc_channel_account
-                       SET current_revision=current_revision+1, sec_key_id=?, qr_sec_key_id=?, status=?,
+                       SET current_revision=current_revision+1, provider_user=?, provider_password=?, qr_aes_key=?,
+                           sec_key_id=NULL, qr_sec_key_id=NULL, status=?,
                            updated_by=?, updated_at=?
                      WHERE id=?
-                    """, String.valueOf(secretRef), qrRef == null ? null : String.valueOf(qrRef),
+                    """, command.user(), command.password(), InvoiceProviderAccounts.qrKeyText(qr),
                     ChannelAccountStatus.ACTIVE.name(), scope.actorNo(), now(), id);
             return setCurrent(scope, profile, accountNo, command.rangeNo(), command.expectedRouteVersion());
         });
@@ -381,6 +374,9 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         profile.setProviderAccountCode(rs.getString("provider_account_code"));
         profile.setProviderSecretRef(reference(rs.getString("sec_key_id")));
         profile.setQrKeyRef(reference(rs.getString("qr_sec_key_id")));
+        profile.setProviderUser(rs.getString("provider_user"));
+        profile.setProviderPassword(rs.getString("provider_password"));
+        profile.setQrAesKey(rs.getString("qr_aes_key"));
         profile.setStatus("ACTIVE");
         return new AccountSnapshot(view, profile);
     };

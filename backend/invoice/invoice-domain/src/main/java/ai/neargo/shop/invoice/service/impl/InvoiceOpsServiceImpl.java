@@ -96,7 +96,7 @@ public class InvoiceOpsServiceImpl implements InvoiceOpsService {
                     .filter(r -> p.getRegimeCode().equals(r.regimeCode())).map(r -> r.activeAccountNo())
                     .findFirst().orElse(null);
             var row = new OpsSellerVO(p.getEntityNo(), p.getRegimeCode(), p.getSellerTaxId(), p.getSellerName(),
-                    gateway.code(), gateway.source(), p.getStatus(), p.getProviderAccountCode(), p.getProviderSecretRef() != null,
+                    gateway.code(), gateway.source(), p.getStatus(), p.getProviderAccountCode(), InvoiceProviderAccounts.accountConfigured(p),
                     p.getProviderHoldReason(), p.getProviderHeldAt(), period,
                     num(remaining.getOrDefault(p.getEntityNo(), Map.of()).get("remaining")), low,
                     Boolean.TRUE.equals(p.getAutoFetchRanges()), num(b.get("pending")), num(b.get("held")),

@@ -25,16 +25,22 @@ public class IvcRegimeProfile {
     private String sellerTaxId;
     private String sellerName;
     private String gatewayCode;
-    /** secret 模块密钥引用；明文 AES Key 不进业务表 */
+    /** 旧：secret 模块密钥引用。B10 起只读兼容，新写入用 {@link #qrAesKey} */
     private Long qrKeyRef;
+    /** QR 加密金钥，32 位十六进制明文（n_service V7，B10）；有值时优先于 {@link #qrKeyRef} */
+    private String qrAesKey;
     private String memberCarrierType;
     /** 付款成功后自动开立 */
     // 新库的非空列不带默认值（旧表有）：初值写在实体上，插入时由代码给出。
     private Boolean autoIssue = false;
     /** 服务商侧的商家代号（V5，鲸跃 officeid） */
     private String providerAccountCode;
-    /** secret 模块引用：服务商账号与密码（V5） */
+    /** 旧：secret 模块引用，服务商账号与密码（V5）。B10 起只读兼容，新写入用明文两列 */
     private Long providerSecretRef;
+    /** 服务商账号，明文（n_service V7，B10）；有值时优先于 {@link #providerSecretRef} */
+    private String providerUser;
+    /** 服务商密码，明文（n_service V7，B10） */
+    private String providerPassword;
     /** 上传暂停原因（V6）；空 = 未暂停 */
     private String providerHoldReason;
     /** 暂停时间（V6） */

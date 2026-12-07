@@ -972,12 +972,19 @@ class InvoiceServiceMysqlTest {
         assertEquals("OFFICE-1", profile.providerAccountCode());
         assertTrue(profile.providerCredentialConfigured());
         var row = svc.queryForMap("SELECT * FROM ivc_regime_profile WHERE entity_no='E1'");
-        assertFalse(row.values().stream().anyMatch(v -> String.valueOf(v).contains("pos-secret")), "密码不落业务表");
-        svc.update("UPDATE ivc_regime_profile SET qr_key_ref=NULL");
+        // B10：账号密码明文落业务表，旧的密钥库引用不再写
+        assertEquals("pos-user", row.get("provider_user"));
+        assertEquals("pos-secret", row.get("provider_password"));
+        assertNull(row.get("provider_secret_ref"), "不再写密钥库引用");
+        svc.update("UPDATE ivc_regime_profile SET qr_key_ref=NULL, qr_aes_key=NULL");
+        assertFalse(setup.profile(SCOPE).orElseThrow().qrKeyConfigured());
 
         var office = setup.verifyProvider(SCOPE);
-        assertTrue(office.qrKeyStored(), "服务商回的 QR 金钥存进 secret");
+        assertTrue(office.qrKeyStored(), "服务商回的 QR 金钥明文存进 qr_aes_key");
         assertTrue(setup.profile(SCOPE).orElseThrow().qrKeyConfigured());
+        var keyed = svc.queryForMap("SELECT qr_aes_key, qr_key_ref FROM ivc_regime_profile WHERE entity_no='E1'");
+        assertTrue(String.valueOf(keyed.get("qr_aes_key")).matches("[0-9A-F]{32}"), "32 位大写十六进制");
+        assertNull(keyed.get("qr_key_ref"));
         assertEquals(new InvoiceGateway.ProviderAccount("OFFICE-1", "pos-user", "pos-secret"), provider.seen.getFirst());
 
         var range = setup.fetchProviderRange(SCOPE, period);
@@ -1759,7 +1766,7 @@ class InvoiceServiceMysqlTest {
         assertEquals(ErrorCode.INVOICE_PROVIDER_UNSUPPORTED, e.errorCode());
         assertTrue(provider.seen.isEmpty(), "窗口外不打服务商");
 
-        svc.update("UPDATE ivc_regime_profile SET qr_key_ref=NULL");
+        svc.update("UPDATE ivc_regime_profile SET qr_key_ref=NULL, qr_aes_key=NULL");
         provider.rangeQrKey = KEY_HEX;
         setup.fetchProviderRange(SCOPE, period);
         assertFalse(setup.profile(SCOPE).orElseThrow().qrKeyConfigured(), "默认商家手填：领号回传的不当金钥");
@@ -2363,7 +2370,8 @@ class InvoiceServiceMysqlTest {
                     new org.springframework.core.io.ClassPathResource("db/n_service/V3__notify_delivery.sql"),
                     new org.springframework.core.io.ClassPathResource("db/n_service/V4__ivc_store_range_alert.sql"),
                     new org.springframework.core.io.ClassPathResource("db/n_service/V5__ivc_channel_request.sql"),
-                    new org.springframework.core.io.ClassPathResource("db/n_service/V6__ivc_channel_request_open_uk.sql"));
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V6__ivc_channel_request_open_uk.sql"),
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V7__ivc_plain_credentials.sql"));
             populator.execute(new DriverManagerDataSource(url, USER, PASS));
             serviceUrl = url;
             return url;
@@ -2399,7 +2407,7 @@ class InvoiceServiceMysqlTest {
             int applied = Flyway.configure().dataSource(ds).locations("classpath:db/invoice")
                     .table("ivc_flyway_history").baselineOnMigrate(true).baselineVersion("0").load().migrate()
                     .migrationsExecuted;
-            assertEquals(19, applied);
+            assertEquals(20, applied);
             return ds;
         }
     }
