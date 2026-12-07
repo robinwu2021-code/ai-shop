@@ -27,8 +27,6 @@ public class IvcRegimeProfile {
     private String gatewayCode;
     /** 密钥库引用：QR 金钥的 sec_secret_blob.id（归属 PLATFORM / INVOICE_QR_KEY / 本行 id） */
     private Long qrKeyRef;
-    /** 过渡期：B10 写入的明文金钥（n_service V7）。只读，引用为空时才用；版本 B 删列 */
-    private String qrAesKey;
     private String memberCarrierType;
     /** 付款成功后自动开立 */
     // 新库的非空列不带默认值（旧表有）：初值写在实体上，插入时由代码给出。
@@ -37,10 +35,6 @@ public class IvcRegimeProfile {
     private String providerAccountCode;
     /** 密钥库引用：服务商账号与密码的 sec_secret_blob.id（归属 PLATFORM / INVOICE_PROVIDER / 本行 id） */
     private Long providerSecretRef;
-    /** 过渡期：B10 写入的明文账号（n_service V7）。只读，引用为空时才用；版本 B 删列 */
-    private String providerUser;
-    /** 过渡期：B10 写入的明文密码（n_service V7）。只读；版本 B 删列 */
-    private String providerPassword;
     /**
      * 不落库：这份配置是从开票通道账户行拼出来的时候，填那一行的 id —— 凭据的归属随之是通道账户
      * （INVOICE_CHANNEL_PROVIDER / INVOICE_CHANNEL_QR），见 {@code InvoiceProviderAccounts}

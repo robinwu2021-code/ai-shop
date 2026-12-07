@@ -367,6 +367,13 @@ class InvoiceServiceMysqlTest {
         assertTrue(invoiceDeliveries.list(SCOPE, ref, 1, 10).records().getFirst().openedAt() != null);
         var resent = invoiceDeliveries.resend(SCOPE, ref, first.deliveryNo(), "補寄", false, "mail-b");
         assertEquals(first.deliveryNo(), resent.parentDeliveryNo());
+        // 补发封一份归自己的收件地址，不共用上一条的引用（TDD-发票凭据回到密钥库 AC6）
+        var refs = svc.queryForList("SELECT id, recipient_secret_ref FROM notify_delivery WHERE notify_no IN (?, ?)",
+                first.deliveryNo(), resent.deliveryNo());
+        assertEquals(2, refs.stream().map(r -> r.get("recipient_secret_ref")).distinct().count());
+        refs.forEach(r -> assertEquals(new KeyOwner(SecretNamespace.PLATFORM, "INVOICE_DELIVERY",
+                ((Number) r.get("id")).longValue()),
+                ((MemoryVault) secretVault).owners.get(((Number) r.get("recipient_secret_ref")).longValue())));
         invoiceDeliveries.dispatchDue();
         assertEquals("UNKNOWN", invoiceDeliveries.list(SCOPE, ref, 1, 10).records().getFirst().status());
         verify(deliveryMail).sendAttachment(org.mockito.ArgumentMatchers.eq("buyer@example.test"),
@@ -973,20 +980,19 @@ class InvoiceServiceMysqlTest {
         assertEquals("OFFICE-1", profile.providerAccountCode());
         assertTrue(profile.providerCredentialConfigured());
         var row = svc.queryForMap("SELECT * FROM ivc_regime_profile WHERE entity_no='E1'");
-        // 账号密码封进密钥库，业务行只存引用、明文列为空（TDD-发票凭据回到密钥库 AC1）
-        assertNull(row.get("provider_user"));
-        assertNull(row.get("provider_password"));
+        // 账号密码封进密钥库，业务行只存引用、没有明文列（TDD-发票凭据回到密钥库 AC1 / 版本 B）
+        assertFalse(row.containsKey("provider_user") || row.containsKey("provider_password")
+                || row.containsKey("qr_aes_key"));
         long accountRef = ((Number) row.get("provider_secret_ref")).longValue();
         assertEquals(new KeyOwner(SecretNamespace.PLATFORM, "INVOICE_PROVIDER", ((Number) row.get("id")).longValue()),
                 ((MemoryVault) secretVault).owners.get(accountRef));
-        svc.update("UPDATE ivc_regime_profile SET qr_key_ref=NULL, qr_aes_key=NULL");
+        svc.update("UPDATE ivc_regime_profile SET qr_key_ref=NULL");
         assertFalse(setup.profile(SCOPE).orElseThrow().qrKeyConfigured());
 
         var office = setup.verifyProvider(SCOPE);
         assertTrue(office.qrKeyStored(), "服务商回的 QR 金钥封进密钥库");
         assertTrue(setup.profile(SCOPE).orElseThrow().qrKeyConfigured());
-        var keyed = svc.queryForMap("SELECT qr_aes_key, qr_key_ref FROM ivc_regime_profile WHERE entity_no='E1'");
-        assertNull(keyed.get("qr_aes_key"), "AC2 明文列为空");
+        var keyed = svc.queryForMap("SELECT qr_key_ref FROM ivc_regime_profile WHERE entity_no='E1'");
         assertTrue(((MemoryVault) secretVault).owners.containsKey(((Number) keyed.get("qr_key_ref")).longValue()));
         assertEquals(new InvoiceGateway.ProviderAccount("OFFICE-1", "pos-user", "pos-secret"), provider.seen.getFirst());
 
@@ -1769,7 +1775,7 @@ class InvoiceServiceMysqlTest {
         assertEquals(ErrorCode.INVOICE_PROVIDER_UNSUPPORTED, e.errorCode());
         assertTrue(provider.seen.isEmpty(), "窗口外不打服务商");
 
-        svc.update("UPDATE ivc_regime_profile SET qr_key_ref=NULL, qr_aes_key=NULL");
+        svc.update("UPDATE ivc_regime_profile SET qr_key_ref=NULL");
         provider.rangeQrKey = KEY_HEX;
         setup.fetchProviderRange(SCOPE, period);
         assertFalse(setup.profile(SCOPE).orElseThrow().qrKeyConfigured(), "默认商家手填：领号回传的不当金钥");
@@ -2374,7 +2380,8 @@ class InvoiceServiceMysqlTest {
                     new org.springframework.core.io.ClassPathResource("db/n_service/V4__ivc_store_range_alert.sql"),
                     new org.springframework.core.io.ClassPathResource("db/n_service/V5__ivc_channel_request.sql"),
                     new org.springframework.core.io.ClassPathResource("db/n_service/V6__ivc_channel_request_open_uk.sql"),
-                    new org.springframework.core.io.ClassPathResource("db/n_service/V7__ivc_plain_credentials.sql"));
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V7__ivc_plain_credentials.sql"),
+                    new org.springframework.core.io.ClassPathResource("db/n_service/V8__ivc_drop_plain_credentials.sql"));
             populator.execute(new DriverManagerDataSource(url, USER, PASS));
             serviceUrl = url;
             return url;
@@ -2410,7 +2417,7 @@ class InvoiceServiceMysqlTest {
             int applied = Flyway.configure().dataSource(ds).locations("classpath:db/invoice")
                     .table("ivc_flyway_history").baselineOnMigrate(true).baselineVersion("0").load().migrate()
                     .migrationsExecuted;
-            assertEquals(20, applied);
+            assertEquals(21, applied);
             return ds;
         }
     }
@@ -2657,7 +2664,7 @@ class InvoiceServiceMysqlTest {
         final Map<Long, KeyOwner> owners = new ConcurrentHashMap<>();
 
         public byte[] open(SecretNamespace namespace, SecretRef ref) {
-            return blobs.get(ref.blobId()).clone();
+            throw new AssertionError("发票模块读密文必须按归属打开");
         }
 
         public byte[] open(KeyOwner expected, SecretRef ref) {

@@ -161,13 +161,13 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
                     Long.class, scope.tenantNo(), accountNo);
             byte[] qr = TwQrCipher.parseKey(office.qrKey());
             if (qr == null) qr = TwQrCipher.parseKey(command.qrAesKeyHex());
-            // 凭据封进密钥库、本行只存引用，B10 过渡期的明文列清空（TDD-发票凭据回到密钥库 §1.3）
+            // 凭据封进密钥库、本行只存引用（TDD-发票凭据回到密钥库 §1.3）
             long accountRef = credentials.sealChannelAccount(id, command.user(), command.password());
             Long qrRef = qr == null ? null : credentials.sealChannelQr(id, qr);
             jdbc.update("""
                     UPDATE ivc_channel_account
                        SET current_revision=current_revision+1, sec_key_id=?, qr_sec_key_id=?,
-                           provider_user=NULL, provider_password=NULL, qr_aes_key=NULL, status=?,
+                           status=?,
                            updated_by=?, updated_at=?
                      WHERE id=?
                     """, String.valueOf(accountRef), qrRef == null ? null : String.valueOf(qrRef),
@@ -371,9 +371,6 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         profile.setProviderAccountCode(rs.getString("provider_account_code"));
         profile.setProviderSecretRef(reference(rs.getString("sec_key_id")));
         profile.setQrKeyRef(reference(rs.getString("qr_sec_key_id")));
-        profile.setProviderUser(rs.getString("provider_user"));
-        profile.setProviderPassword(rs.getString("provider_password"));
-        profile.setQrAesKey(rs.getString("qr_aes_key"));
         profile.setChannelAccountId(rs.getLong("id"));
         profile.setStatus("ACTIVE");
         return new AccountSnapshot(view, profile);

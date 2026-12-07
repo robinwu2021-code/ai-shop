@@ -144,9 +144,7 @@ public class InvoiceDeliveryServiceImpl implements InvoiceDeliveryService {
             if (deliveries.count(subject, Set.of(), true) != 0) throw badState();
             var template = attachmentTemplate(InvoiceDocumentServiceImpl.sourceType(invoice));
             var row = create(scope, invoice, exportNo, template, null, Masks.email(address), reason);
-            long ref = vault.seal(new KeyOwner(SecretNamespace.PLATFORM, OWNER_TYPE, row.id()),
-                    address.getBytes(StandardCharsets.UTF_8)).blobId();
-            deliveries.setRecipientSecretRef(row.id(), ref);
+            sealRecipient(row.id(), address.getBytes(StandardCharsets.UTF_8));
             return view(deliveries.find(subject, row.notifyNo()).orElseThrow());
         });
     }
@@ -169,7 +167,8 @@ public class InvoiceDeliveryServiceImpl implements InvoiceDeliveryService {
             var template = attachmentTemplate(documentType(parent.templateCode()));
             var row = create(scope, invoice, parent.values().get("exportNo"), template, parent.notifyNo(),
                     recipientMask(parent), reason);
-            deliveries.setRecipientSecretRef(row.id(), parent.recipientSecretRef());
+            // 补发也封一份归自己的：每条投递只按自己的 id 打开收件地址，不共用上一条的引用
+            sealRecipient(row.id(), recipientBytes(parent));
             return view(deliveries.find(subject, row.notifyNo()).orElseThrow());
         });
     }
@@ -333,8 +332,20 @@ public class InvoiceDeliveryServiceImpl implements InvoiceDeliveryService {
     }
 
     private String recipient(NotifyDeliveryPort.Delivery row) {
-        return new String(vault.open(SecretNamespace.PLATFORM, new SecretRef(row.recipientSecretRef())),
-                StandardCharsets.UTF_8);
+        return new String(recipientBytes(row), StandardCharsets.UTF_8);
+    }
+
+    /** 收件地址按「这条投递」的归属打开：引用指到别的投递（或别的业务）的密文即拒绝 */
+    private byte[] recipientBytes(NotifyDeliveryPort.Delivery row) {
+        return vault.open(recipientOwner(row.id()), new SecretRef(row.recipientSecretRef()));
+    }
+
+    private void sealRecipient(long deliveryId, byte[] address) {
+        deliveries.setRecipientSecretRef(deliveryId, vault.seal(recipientOwner(deliveryId), address).blobId());
+    }
+
+    private static KeyOwner recipientOwner(long deliveryId) {
+        return new KeyOwner(SecretNamespace.PLATFORM, OWNER_TYPE, deliveryId);
     }
 
     private static Subject subject(Scope scope, String invoiceNo) {

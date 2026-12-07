@@ -21,20 +21,21 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
 import tools.jackson.databind.json.JsonMapper;
 
-/** TDD-发票凭据回到密钥库 AC1–AC4：凭据封进密钥库、按归属打开、引用指错即拒绝、过渡期明文仍可读。 */
+/** TDD-发票凭据回到密钥库 AC1–AC3、AC5：凭据封进密钥库、按归属打开、引用指错即拒绝、密钥库本身出错也报凭据不可用。 */
 class InvoiceProviderAccountsTest {
-
-    static final String KEY_HEX = "00112233445566778899AABBCCDDEEFF";
 
     /** 内存保险柜：记下每段密文的归属，按归属打开时与真实实现同样核对。 */
     static final class OwnerCheckingVault implements SecretVault {
         final Map<Long, byte[]> blobs = new HashMap<>();
         final Map<Long, KeyOwner> owners = new HashMap<>();
         int opened;
+        RuntimeException failure;
 
         public SecretRef seal(KeyOwner owner, byte[] plaintext) {
+            if (failure != null) throw failure;
             long id = blobs.size() + 1L;
             blobs.put(id, plaintext.clone());
             owners.put(id, owner);
@@ -47,6 +48,7 @@ class InvoiceProviderAccountsTest {
 
         public byte[] open(KeyOwner expected, SecretRef ref) {
             opened++;
+            if (failure != null) throw failure;
             if (!expected.equals(owners.get(ref.blobId())))
                 throw new SecretException(SecretException.Reason.OWNER_MISMATCH, "blob " + ref.blobId());
             return blobs.get(ref.blobId()).clone();
@@ -121,29 +123,24 @@ class InvoiceProviderAccountsTest {
     }
 
     @Test
-    @DisplayName("AC4 过渡期：引用为空时读 B10 留下的明文列；有引用时引用优先")
-    void plaintextStillReadableDuringTransition() {
+    @DisplayName("AC5 密钥库本身读写失败（缺权限、连不上）：报 INVOICE_KEY_UNAVAILABLE，不是笼统的系统错误")
+    void storeFailureIsKeyUnavailable() {
         var p = profile(2);
-        p.setProviderUser("pos-user");
-        p.setProviderPassword("pos-secret");
-        p.setQrAesKey(KEY_HEX);
+        p.setQrKeyRef(accounts.sealProfileQr(2, new byte[16]));
+        vault.failure = new DataAccessResourceFailureException("INSERT command denied");
 
-        assertEquals(new ProviderAccount("OFFICE-1", "pos-user", "pos-secret"), accounts.of(p).orElseThrow());
-        assertEquals(16, accounts.qrKey(p).length);
-        assertEquals(0, vault.opened, "只有明文时不碰密钥库");
-        assertTrue(InvoiceProviderAccounts.accountConfigured(p));
-        assertTrue(InvoiceProviderAccounts.qrKeyConfigured(p));
-
-        p.setProviderSecretRef(accounts.sealProfileAccount(2, "new-user", "new-secret"));
-        assertEquals("new-user", accounts.of(p).orElseThrow().keyId(), "重填之后以密钥库为准");
+        assertEquals(ErrorCode.INVOICE_KEY_UNAVAILABLE,
+                assertThrows(BizException.class, () -> accounts.sealProfileAccount(2, "u", "p")).errorCode());
+        assertEquals(ErrorCode.INVOICE_KEY_UNAVAILABLE,
+                assertThrows(BizException.class, () -> accounts.qrKey(p)).errorCode());
     }
 
     @Test
-    @DisplayName("没有代号、或既无引用也无明文：没有账号")
+    @DisplayName("没有代号、或没有引用：没有账号（业务行没有明文列可回落）")
     void noAccountCodeOrNoCredentialsMeansNoAccount() {
         var noCode = profile(2);
         noCode.setProviderAccountCode(null);
-        noCode.setProviderUser("pos-user");
+        noCode.setProviderSecretRef(accounts.sealProfileAccount(2, "pos-user", "pos-secret"));
         assertTrue(accounts.of(noCode).isEmpty());
 
         var none = profile(2);

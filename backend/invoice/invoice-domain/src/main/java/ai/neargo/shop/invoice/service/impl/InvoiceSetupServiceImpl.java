@@ -156,23 +156,15 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         p.setUpdatedBy(scope.actorNo());
         p.setUpdatedAt(now);
         if (fresh) profiles.insert(p);
-        // 凭据封进密钥库，本行只存引用；B10 过渡期的明文列随之清空（TDD-发票凭据回到密钥库 §1.3）
-        boolean newQr = false;
+        // 凭据封进密钥库，本行只存引用（TDD-发票凭据回到密钥库 §1.3）
         if (req.qrAesKeyHex() != null) {
             byte[] key = TwQrCipher.parseKey(req.qrAesKeyHex());
             if (key == null) throw BizException.of(ErrorCode.BAD_REQUEST, "qrAesKeyHex");
             p.setQrKeyRef(accounts.sealProfileQr(p.getId(), key));
-            newQr = true;
         }
-        boolean newAccount = req.providerUser() != null;
-        if (newAccount)
+        if (req.providerUser() != null)
             p.setProviderSecretRef(accounts.sealProfileAccount(p.getId(), req.providerUser(), req.providerPassword()));
         profiles.updateById(p);
-        if (newQr)
-            profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId()).set("qr_aes_key", null));
-        if (newAccount)
-            profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
-                    .set("provider_user", null).set("provider_password", null));
         // updateById 跳过 null 字段：清空会员载具类别号（不再提供会员载具）要显式写 null，否则旧值留着
         if (p.getMemberCarrierType() == null)
             profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
@@ -632,13 +624,13 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
                     policy.effective(p).code(), clipped);
     }
 
-    /** 服务商回传的 QR 金钥（32 位十六进制）封进密钥库，本行换成新引用、清掉过渡期明文；格式不对不存。@return 是否存了 */
+    /** 服务商回传的 QR 金钥（32 位十六进制）封进密钥库，本行换成新引用；格式不对不存。@return 是否存了 */
     private boolean storeQrKey(IvcRegimeProfile p, String raw, String actor) {
         byte[] key = TwQrCipher.parseKey(raw);
         if (key == null) return false;
         long ref = accounts.sealProfileQr(p.getId(), key);
         profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
-                .set("qr_key_ref", ref).set("qr_aes_key", null)
+                .set("qr_key_ref", ref)
                 .set("updated_by", actor).set("updated_at", LocalDateTime.now(ZoneOffset.UTC)));
         return true;
     }

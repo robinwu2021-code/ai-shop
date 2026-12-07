@@ -45,6 +45,7 @@ class ServiceSchemaAlignmentTest {
     private static final Pattern TABLE = Pattern.compile("CREATE TABLE `(\\w+)` \\((.*?)\\n\\) COMMENT", Pattern.DOTALL);
     private static final Pattern COLUMN = Pattern.compile("(?m)^\\s*`(\\w+)` ");
     private static final Pattern ADDED = Pattern.compile("ALTER TABLE `(\\w+)` ADD COLUMN `(\\w+)` ");
+    private static final Pattern DROPPED = Pattern.compile("ALTER TABLE `(\\w+)` DROP COLUMN `(\\w+)`");
 
     @Test
     void every_entity_field_is_a_column_and_every_common_field_is_mapped() throws IOException {
@@ -78,7 +79,8 @@ class ServiceSchemaAlignmentTest {
 
     private static Map<String, Set<String>> schema() throws IOException {
         Map<String, Set<String>> tables = new LinkedHashMap<>();
-        for (String file : List.of("V1__ivc_design.sql", "V2__ivc_supplement.sql", "V7__ivc_plain_credentials.sql")) {
+        for (String file : List.of("V1__ivc_design.sql", "V2__ivc_supplement.sql", "V7__ivc_plain_credentials.sql",
+                "V8__ivc_drop_plain_credentials.sql")) {
             String sql;
             try (var in = ServiceSchemaAlignmentTest.class.getResourceAsStream("/db/n_service/" + file)) {
                 sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
@@ -92,6 +94,8 @@ class ServiceSchemaAlignmentTest {
             }
             var added = ADDED.matcher(sql);
             while (added.find()) tables.get(added.group(1)).add(added.group(2));
+            var dropped = DROPPED.matcher(sql);
+            while (dropped.find()) tables.get(dropped.group(1)).remove(dropped.group(2));
         }
         return tables;
     }

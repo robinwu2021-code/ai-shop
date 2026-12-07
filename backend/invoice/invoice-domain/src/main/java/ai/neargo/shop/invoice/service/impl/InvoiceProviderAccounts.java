@@ -9,12 +9,13 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.invoice.entity.IvcRegimeProfile;
 import ai.neargo.shop.invoice.gateway.InvoiceGateway.ProviderAccount;
-import ai.neargo.shop.invoice.regime.tw.TwQrCipher;
 import java.util.LinkedHashMap;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -31,7 +32,8 @@ import tools.jackson.databind.ObjectMapper;
  * 先封存再写业务行（两个库不在一个事务）：业务写失败只多一行没人引用的密文，不回滚。改凭据总是新封一行再换引用。
  *
  * <p><b>取</b>：按期望归属打开（{@link SecretVault#open(KeyOwner, SecretRef)}），引用指错行（换库没迁、手工改库）即拒绝，
- * 报 {@code INVOICE_KEY_UNAVAILABLE}，不会拿别人的金钥去开票。过渡期（版本 A）引用为空时读 B10 留下的明文列。
+ * 报 {@code INVOICE_KEY_UNAVAILABLE}，不会拿别人的金钥去开票。密钥库本身读写失败（库连不上、账号缺权限）也报这个码，
+ * 不再是笼统的 10500。业务行没有明文列（版本 B 已删），引用为空就是没配过。
  *
  * <p>将来有门店级凭据时，回落（门店有就用门店的，否则用主体的）也只写在这里（TDD-发票凭据回到密钥库 §1.7）。
  */
@@ -55,12 +57,12 @@ public class InvoiceProviderAccounts {
 
     /** 视图用：账号密码配过没有。不回传任何凭据内容。 */
     static boolean accountConfigured(IvcRegimeProfile p) {
-        return p.getProviderSecretRef() != null || p.getProviderUser() != null;
+        return p.getProviderSecretRef() != null;
     }
 
     /** 视图用：QR 金钥配过没有。 */
     static boolean qrKeyConfigured(IvcRegimeProfile p) {
-        return p.getQrKeyRef() != null || p.getQrAesKey() != null;
+        return p.getQrKeyRef() != null;
     }
 
     /** 封存主体（税制行）的账号密码，返回要写进 {@code provider_secret_ref} 的 blob id */
@@ -70,7 +72,7 @@ public class InvoiceProviderAccounts {
 
     /** 封存主体的 QR 金钥（16 字节），返回要写进 {@code qr_key_ref} 的 blob id */
     long sealProfileQr(long profileId, byte[] key) {
-        return vault().seal(new KeyOwner(SecretNamespace.PLATFORM, PROFILE_QR, profileId), key).blobId();
+        return seal(new KeyOwner(SecretNamespace.PLATFORM, PROFILE_QR, profileId), key);
     }
 
     /** 封存通道账户的账号密码，返回要写进 {@code ivc_channel_account.sec_key_id} 的 blob id */
@@ -80,34 +82,33 @@ public class InvoiceProviderAccounts {
 
     /** 封存通道账户的 QR 金钥，返回要写进 {@code ivc_channel_account.qr_sec_key_id} 的 blob id */
     long sealChannelQr(long accountId, byte[] key) {
-        return vault().seal(new KeyOwner(SecretNamespace.PLATFORM, CHANNEL_QR, accountId), key).blobId();
+        return seal(new KeyOwner(SecretNamespace.PLATFORM, CHANNEL_QR, accountId), key);
     }
 
     /** 代号与账号都配过才算有账号；缺一项回空，由调用方决定是拒绝还是记一次失败。 */
     public Optional<ProviderAccount> of(IvcRegimeProfile profile) {
-        if (profile == null || profile.getProviderAccountCode() == null) return Optional.empty();
-        if (profile.getProviderSecretRef() != null) {
-            var node = json.readTree(open(owner(profile, false), profile.getProviderSecretRef()));
-            return Optional.of(new ProviderAccount(profile.getProviderAccountCode(), node.path("user").asText(),
-                    node.path("password").asText()));
-        }
-        if (profile.getProviderUser() == null) return Optional.empty();
-        return Optional.of(new ProviderAccount(profile.getProviderAccountCode(), profile.getProviderUser(),
-                profile.getProviderPassword() == null ? "" : profile.getProviderPassword()));
+        if (profile == null || profile.getProviderAccountCode() == null || profile.getProviderSecretRef() == null)
+            return Optional.empty();
+        var node = json.readTree(open(owner(profile, false), profile.getProviderSecretRef()));
+        return Optional.of(new ProviderAccount(profile.getProviderAccountCode(), node.path("user").asText(),
+                node.path("password").asText()));
     }
 
     /** QR 金钥（16 字节）；没配过回 null。 */
     public byte[] qrKey(IvcRegimeProfile profile) {
-        if (profile == null) return null;
-        if (profile.getQrKeyRef() != null) return open(owner(profile, true), profile.getQrKeyRef());
-        return profile.getQrAesKey() == null ? null : TwQrCipher.parseKey(profile.getQrAesKey());
+        if (profile == null || profile.getQrKeyRef() == null) return null;
+        return open(owner(profile, true), profile.getQrKeyRef());
     }
 
     private long sealAccount(KeyOwner owner, String user, String password) {
         var body = new LinkedHashMap<String, String>();
         body.put("user", user);
         body.put("password", password == null ? "" : password);
-        return vault().seal(owner, json.writeValueAsBytes(body)).blobId();
+        return seal(owner, json.writeValueAsBytes(body));
+    }
+
+    private long seal(KeyOwner owner, byte[] plaintext) {
+        return guarded("seal", owner, null, () -> vault().seal(owner, plaintext).blobId());
     }
 
     /** 这份配置的凭据归谁：从通道账户行拼出来的归通道账户，否则归税制行 */
@@ -119,12 +120,21 @@ public class InvoiceProviderAccounts {
     }
 
     private byte[] open(KeyOwner expected, long blobId) {
+        return guarded("open", expected, blobId, () -> vault().open(expected, new SecretRef(blobId)));
+    }
+
+    /** 密钥库的拒绝（指错行、缺主密钥、验不过）与库本身的失败（连不上、缺权限）一律报 INVOICE_KEY_UNAVAILABLE */
+    private static <T> T guarded(String op, KeyOwner owner, Long blobId, Supplier<T> call) {
         try {
-            return vault().open(expected, new SecretRef(blobId));
+            return call.get();
         } catch (SecretException ex) {
             // 只记引用与归属，不记内容：引用指错行（换库没迁）在这里现形
-            log.error("INVOICE_KEY_UNAVAILABLE blob={} expected={}#{} reason={}", blobId, expected.ownerType(),
-                    expected.ownerId(), ex.reason());
+            log.error("INVOICE_KEY_UNAVAILABLE op={} blob={} owner={}#{} reason={}", op, blobId, owner.ownerType(),
+                    owner.ownerId(), ex.reason());
+            throw BizException.of(ErrorCode.INVOICE_KEY_UNAVAILABLE);
+        } catch (DataAccessException ex) {
+            log.error("INVOICE_KEY_UNAVAILABLE op={} blob={} owner={}#{} store={}", op, blobId, owner.ownerType(),
+                    owner.ownerId(), ex.getClass().getSimpleName(), ex);
             throw BizException.of(ErrorCode.INVOICE_KEY_UNAVAILABLE);
         }
     }
