@@ -9,6 +9,7 @@ import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.AfterSaleSlotMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderPointsRefundBindingMapper;
+import ai.neargo.shop.trade.order.mapper.PaymentResolutionMapper;
 import ai.neargo.shop.trade.order.mapper.RefundExecutionMapper;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
@@ -26,7 +27,7 @@ import org.junit.jupiter.api.Test;
 class OrderCoreTradeBindingTest {
 
     private static final List<Class<?>> ENTITY_MAPPERS = List.of(AfterSaleMapper.class, OrderItemMapper.class,
-            RefundExecutionMapper.class, ManualAdmissionMapper.class);
+            RefundExecutionMapper.class, ManualAdmissionMapper.class, PaymentResolutionMapper.class);
     private static final List<Class<?>> SQL_MAPPERS = List.of(StatusCasMapper.class, RefundLedgerMapper.class,
             RefundObligationMapper.class, AfterSaleSlotMapper.class, OrderPointsRefundBindingMapper.class);
 
