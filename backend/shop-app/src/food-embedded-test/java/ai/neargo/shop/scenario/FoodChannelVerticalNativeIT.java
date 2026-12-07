@@ -357,7 +357,7 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
         deliverKitchen(binding.batchNo());
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_kitchen_task t JOIN fnb_kitchen_ticket k"
+                                "SELECT COUNT(*) FROM " + ind("fnb_kitchen_task") + " t JOIN " + ind("fnb_kitchen_ticket") + " k"
                                         + " ON k.ticket_no=t.ticket_no WHERE k.batch_no=?",
                                 Integer.class,
                                 binding.batchNo()))
@@ -381,7 +381,7 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
         String suffix = key().substring(0, 8), device = "VPD" + suffix, template = "VPT" + suffix;
         String station =
                 sql.queryForObject(
-                        "SELECT t.station_no FROM fnb_kitchen_task t JOIN fnb_kitchen_ticket k ON"
+                        "SELECT t.station_no FROM " + ind("fnb_kitchen_task") + " t JOIN " + ind("fnb_kitchen_ticket") + " k ON"
                             + " k.ticket_no=t.ticket_no WHERE k.batch_no=? AND t.task_role IN ('MAKE','ASSEMBLE')"
                             + " AND t.component_no IS NULL",
                         String.class,
@@ -424,8 +424,8 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
         var host = f.original;
         var tasks =
                 sql.queryForList(
-                        "SELECT t.task_no,t.task_role,t.qty FROM fnb_kitchen_task t JOIN"
-                            + " fnb_kitchen_ticket k ON k.ticket_no=t.ticket_no WHERE k.batch_no=?"
+                        "SELECT t.task_no,t.task_role,t.qty FROM " + ind("fnb_kitchen_task") + " t JOIN"
+                            + " " + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no WHERE k.batch_no=?"
                             + " ORDER BY CASE t.task_role WHEN 'MAKE' THEN 0 WHEN 'ASSEMBLE' THEN 1"
                             + " ELSE 2 END",
                         batch);
@@ -541,8 +541,8 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
         }
         var events =
                 sql.queryForList(
-                        "SELECT o.event_no FROM fnb_service_event e JOIN fnb_kitchen_task t ON"
-                                + " t.task_no=e.task_no JOIN fnb_kitchen_ticket k ON"
+                        "SELECT o.event_no FROM " + ind("fnb_kitchen_event") + " e JOIN " + ind("fnb_kitchen_task") + " t ON"
+                                + " t.task_no=e.task_no JOIN " + ind("fnb_kitchen_ticket") + " k ON"
                                 + " k.ticket_no=t.ticket_no JOIN sys_outbox o ON"
                                 + " o.source_system='PLATFORM' AND o.event_type IN ('DINING_SERVICE_EVENT','DINING_CUSTODY_HANDOVER')"
                                 + " AND EXISTS(SELECT 1 FROM sys_outbox_delivery d WHERE d.event_no=o.event_no"
@@ -553,9 +553,9 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
                         batch);
         assertThat(events).isNotEmpty();
         assertThat(sql.queryForObject(
-                "SELECT COUNT(*) FROM fnb_service_event e JOIN fnb_kitchen_task t ON"
-                        + " t.task_no=e.task_no JOIN fnb_kitchen_ticket k ON k.ticket_no=t.ticket_no"
-                        + " WHERE k.batch_no=? AND e.action='CUSTODY_HANDOVER'",
+                "SELECT COUNT(*) FROM " + ind("fnb_kitchen_event") + " e JOIN " + ind("fnb_kitchen_task") + " t ON"
+                        + " t.task_no=e.task_no JOIN " + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no"
+                        + " WHERE k.batch_no=? AND e.event_type='CUSTODY_HANDOVER'",
                 Integer.class, batch)).isPositive();
         for (String event : events) deliver(event, "commerce-food-fulfillment-events-v1");
         var publications = context.getBean(ChannelFulfillmentService.class);

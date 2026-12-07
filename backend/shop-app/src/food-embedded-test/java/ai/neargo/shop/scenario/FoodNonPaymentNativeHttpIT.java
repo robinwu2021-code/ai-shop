@@ -148,7 +148,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
 
     void policy(String token) throws Exception {
         if (sql.queryForObject(
-                        "SELECT COUNT(*) FROM fnb_store_policy WHERE store_no=?",
+                        "SELECT COUNT(*) FROM " + ind("ind_store_policy") + " WHERE industry_code='FOOD' AND store_no=?",
                         Integer.class,
                         STORE)
                 == 0)
@@ -249,7 +249,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 .isEqualTo(1);
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND"
+                                "SELECT COUNT(*) FROM " + ind("fnb_table_occupancy") + " WHERE check_no=? AND"
                                         + " ended_at IS NULL",
                                 Integer.class,
                                 check))
@@ -257,7 +257,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         deliverCheckEventTwice(check);
         String occupancy =
                 sql.queryForObject(
-                        "SELECT occupancy_no FROM fnb_table_occupancy WHERE check_no=? AND ended_at"
+                        "SELECT occupancy_no FROM " + ind("fnb_table_occupancy") + " WHERE check_no=? AND ended_at"
                                 + " IS NULL",
                         String.class,
                         check);
@@ -275,7 +275,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                         key());
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND"
+                                "SELECT COUNT(*) FROM " + ind("fnb_table_occupancy") + " WHERE check_no=? AND"
                                         + " ended_at IS NULL",
                                 Integer.class,
                                 check))
@@ -321,7 +321,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     .doesNotContain(10500);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT COUNT(*) FROM fnb_table_occupancy WHERE table_no=? AND"
+                                    "SELECT COUNT(*) FROM " + ind("fnb_table_occupancy") + " WHERE table_no=? AND"
                                             + " ended_at IS NULL",
                                     Integer.class,
                                     table.path("tableNo").asString()))
@@ -335,7 +335,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     @Test
     void crossMerchantRouteRejectsBeforeNativeDatabaseWrite() throws Exception {
         String token = token();
-        int before = sql.queryForObject("SELECT COUNT(*) FROM fnb_table_area", Integer.class);
+        int before = sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_area") + "", Integer.class);
         var response =
                 request(
                         "POST",
@@ -344,7 +344,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                         token,
                         key());
         assertThat(response.path("code").asInt()).isEqualTo(10403);
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_table_area", Integer.class))
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_area") + "", Integer.class))
                 .isEqualTo(before);
     }
 
@@ -615,7 +615,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             // Explicitly publish their now-empty route drafts when reusing this disposable fixture.
             for (var previous :
                     sql.queryForList(
-                            "SELECT station_no,version FROM fnb_station WHERE entity_no='M0001' AND"
+                            "SELECT station_no,version FROM " + ind("fnb_station") + " WHERE entity_no='M0001' AND"
                                     + " store_no=? AND station_no<>?",
                             STORE,
                             stationNo))
@@ -883,12 +883,6 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         assertThat(store.complete(claim, first, Instant.now(), RetryPolicy.defaults())).isTrue();
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_kds_event WHERE event_no=?",
-                                Integer.class,
-                                event))
-                .isEqualTo(1);
-        assertThat(
-                        sql.queryForObject(
                                 "SELECT status FROM sys_outbox_delivery WHERE id=?",
                                 String.class,
                                 id))
@@ -908,7 +902,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         String check = opened.path("checkNo").asString();
         long sourceVersion =
                 sql.queryForObject(
-                        "SELECT version FROM fnb_table WHERE table_no=?",
+                        "SELECT version FROM " + ind("fnb_table") + " WHERE table_no=?",
                         Long.class,
                         original.path("tableNo").asString());
         var start = new CyclicBarrier(2);
@@ -950,14 +944,14 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     .containsExactly(0, 10409);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT COUNT(*) FROM fnb_table_occupancy WHERE check_no=? AND"
+                                    "SELECT COUNT(*) FROM " + ind("fnb_table_occupancy") + " WHERE check_no=? AND"
                                             + " ended_at IS NULL",
                                     Integer.class,
                                     check))
                     .isEqualTo(1);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT COUNT(*) FROM fnb_table_occupancy WHERE table_no=? AND"
+                                    "SELECT COUNT(*) FROM " + ind("fnb_table_occupancy") + " WHERE table_no=? AND"
                                             + " ended_at IS NULL",
                                     Integer.class,
                                     original.path("tableNo").asString()))
@@ -1278,7 +1272,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         cart(token, check);
         String occupancy =
                 sql.queryForObject(
-                        "SELECT occupancy_no FROM fnb_table_occupancy WHERE check_no=? AND ended_at"
+                        "SELECT occupancy_no FROM " + ind("fnb_table_occupancy") + " WHERE check_no=? AND ended_at"
                                 + " IS NULL",
                         String.class,
                         check);
@@ -1298,7 +1292,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         assertThat(r.path("code").asInt()).isEqualTo(10409);
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_table_occupancy WHERE occupancy_no=? AND"
+                                "SELECT COUNT(*) FROM " + ind("fnb_table_occupancy") + " WHERE occupancy_no=? AND"
                                         + " ended_at IS NULL",
                                 Integer.class,
                                 occupancy))
@@ -1371,7 +1365,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         deliver(accepted, FoodOutboxRouting.KITCHEN_ACCEPTED_HANDLER);
         String task =
                 sql.queryForObject(
-                        "SELECT t.task_no FROM fnb_kitchen_task t JOIN fnb_kitchen_ticket k ON"
+                        "SELECT t.task_no FROM " + ind("fnb_kitchen_task") + " t JOIN " + ind("fnb_kitchen_ticket") + " k ON"
                             + " k.ticket_no=t.ticket_no WHERE k.batch_no=? AND k.kind='MAKE' LIMIT"
                             + " 1",
                         String.class,
@@ -1520,7 +1514,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
 
     long taskVersion(String task) {
         return sql.queryForObject(
-                "SELECT version FROM fnb_kitchen_task WHERE task_no=?", Long.class, task);
+                "SELECT version FROM " + ind("fnb_kitchen_task") + " WHERE task_no=?", Long.class, task);
     }
 
     void deliver(String event, String handler) throws Exception {
@@ -1603,8 +1597,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             String originalEvent =
                     sql.queryForObject(
                             "SELECT c.source_event_no FROM fnb_production_consumption c JOIN"
-                                    + " fnb_service_event e ON c.source_event_no=e.event_no WHERE"
-                                    + " e.task_no=? AND e.action='MATERIAL_SUPPLEMENT'",
+                                    + " " + ind("fnb_kitchen_event") + " e ON c.source_event_no=e.event_no WHERE"
+                                    + " e.task_no=? AND e.event_type='MATERIAL_SUPPLEMENT'",
                             String.class,
                             task);
             assertThat(
@@ -1921,7 +1915,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         // Publish the changed route drafts, including retractions from earlier fixture stations.
         for (var station :
                 sql.queryForList(
-                        "SELECT station_no,version FROM fnb_station WHERE entity_no='M0001' AND"
+                        "SELECT station_no,version FROM " + ind("fnb_station") + " WHERE entity_no='M0001' AND"
                                 + " store_no=?",
                         STORE))
             post(
@@ -2160,7 +2154,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             var tasks =
                     sql.queryForList(
                             "SELECT t.task_no,t.station_no,t.qty,l.sku_no,l.qty AS line_qty FROM"
-                                + " fnb_kitchen_task t JOIN fnb_kitchen_ticket k ON"
+                                + " " + ind("fnb_kitchen_task") + " t JOIN " + ind("fnb_kitchen_ticket") + " k ON"
                                 + " k.ticket_no=t.ticket_no JOIN fnb_order_line l ON"
                                 + " l.food_line_no=t.food_line_no AND l.batch_no=k.batch_no WHERE"
                                 + " k.batch_no=? AND k.kind='MAKE' ORDER BY t.qty",
@@ -2212,7 +2206,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 String productionEvent = started.path("eventNo").asString();
                 assertThat(
                                 sql.queryForObject(
-                                        "SELECT task_no FROM fnb_service_event WHERE event_no=?",
+                                        "SELECT task_no FROM " + ind("fnb_kitchen_event") + " WHERE event_no=?",
                                         String.class,
                                         productionEvent))
                         .isEqualTo(taskNo);

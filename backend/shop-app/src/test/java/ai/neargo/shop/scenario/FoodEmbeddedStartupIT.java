@@ -135,6 +135,12 @@ class FoodEmbeddedStartupIT {
                 false, false, "--", "$$", "/*", "*/");
     }
 
+    /** 行业库表的全名（同一 MySQL 实例上的 {@code <root>_ind}），供原生 IT 直接查行业库的表、与主库表连查。 */
+    static String ind(String table) {
+        String root = System.getenv("FOOD_HOST_SMOKE_JDBC_URL");
+        return "`" + root.substring(root.lastIndexOf('/') + 1) + "_ind`." + table;
+    }
+
     private static void resetIndustry(String root, String url) {
         // 库账号只授权到 food_host_smoke* 时也能建；建不了就请预先建好 <root>_ind（同 _inv）
         new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(

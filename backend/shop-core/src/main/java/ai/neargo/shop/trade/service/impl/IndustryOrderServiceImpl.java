@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
@@ -1105,7 +1106,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                 .eq(OrdSubOrder::getEntityNo, identity.entityNo())
                                                 .ge(
                                                         OrdSubOrder::getCreatedAt,
-                                                        LocalDate.now().atStartOfDay())
+                                                        BusinessCalendar.current().todayStartLocal())
                                                 .notIn(
                                                         OrdSubOrder::getStatus,
                                                         OrdSubOrder.WAIT_PAY,

@@ -750,7 +750,7 @@ final class FoodComplexDishNativeScenario {
             var tasks =
                     f.sql.queryForList(
                             "SELECT t.task_no,t.station_no,t.qty,COALESCE(c.sku_no,l.sku_no) AS"
-                                + " sku_no FROM fnb_kitchen_task t JOIN fnb_kitchen_ticket k ON"
+                                + " sku_no FROM " + FoodEmbeddedStartupIT.ind("fnb_kitchen_task") + " t JOIN " + FoodEmbeddedStartupIT.ind("fnb_kitchen_ticket") + " k ON"
                                 + " k.ticket_no=t.ticket_no JOIN fnb_order_line l ON"
                                 + " l.food_line_no=t.food_line_no LEFT JOIN fnb_order_component c"
                                 + " ON c.component_no=t.component_no WHERE k.batch_no=? AND"
