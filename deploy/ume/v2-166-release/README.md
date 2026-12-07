@@ -243,3 +243,17 @@
 - 改动：只改 `release-ref`（备份 `release-ref.before-speech-<时间>`），配置不变；代码里默认就有台湾这一项。
 - 结果：`run.sh restart` 后 54 秒起好，健康检查 200，标签 `v2-6f0be3c1a-retail`；RabbitMQ 重新连上（`[inbound] RabbitMQ 已启动：1 条外部订阅`）；唯一一条 ERROR 是原本就有的 ship-track 密钥未配。帧里是否带 `speech` 要等下一笔收款时由 Pocket 实测（本会话没有门店登录令牌，没法自己连 SSE）。
 - 回退：`echo 85c8d164f-retail | sudo tee /data0/app/ai-shop-v2-beauty/release-ref` 后 `sudo /data0/app/ai-shop-v2-beauty/run.sh restart`。
+
+### .81 ai-shop-v2-beauty · 2026-12-07 05:23:02Z（UTC）· 换包：密钥库 starter + 发票凭据回到密钥库（版本 A）
+
+- 依据：用户 2026-12-07「同时完成没完成的任务，重新部署到线上进行测试」。设计见 [ADR-069](../../../docs/technical/ADR/ADR-069-密钥存储用独立MySQL密钥库与信封加密不引入Vault.md)、[TDD-密钥库共享装配与主密钥切换](../../../docs/technical/TDD-密钥库共享装配与主密钥切换.md)、[TDD-发票凭据回到密钥库](../../../docs/technical/TDD-发票凭据回到密钥库-2026-12-07.md)。
+- 换包前：.81 跑的是别的会话 05:00Z 部署的 `fd8e18217-beauty`；本次的 `b33f19a2b` 就在它之上（只多 `697e309ca`、`b33f19a2b` 两个提交）。没有别人的锁文件。本次锁文件 `.claude-b33f19a2b-release.lock`，发布完已删除。
+- 包：`b33f19a2b`，临时工作树里干净构建，`-P beauty-embedded,commerce-embedded,retail-commerce-embedded`，路径 `releases/shop-app-v2-b33f19a2b-beauty.jar`，sha256 前缀 `0212525bfe7b15cf`，本机与服务器一致。依赖清单和 `fd8e18217` 相比只多 `secret-spring-boot-starter`。
+- 配置（新包认 `neargo.secret.*`，旧名会直接启动失败）：
+  - `conf/ai-shop-all-v2.env`：`SHOP_SECRET_*` 六项改名为 `NEARGO_SECRET_*`，值不变。
+  - `conf/retail-v2-notification.env`：`SPRING_APPLICATION_JSON` 里的 `shop.secret` 移到 `neargo.secret`；`datasource` 保留 url、username、password、driver-class-name，删掉新版不认的 `max-pool-size`、`min-idle`；`pool`、`flyway` 原样保留。
+  - 属主和权限不变。备份后缀 `.before-neargo-secret-20261207T052302Z`；`run.sh`、`release-ref` 的备份是 `.before-b33f19a2b-20261207T052302Z`。
+- 换包前在 .61 只读核对：`n_secret` 的 `sec_key_version` 已有新版表结构的列，可以按校验模式启动（库里没有 `sec_flyway_history`，本实例不做迁移）。PLATFORM/PRODUCTION 主密钥已登记，PLATFORM 命名空间下 0 段密文。
+- 结果：`run.sh restart` 后 55 秒起好，健康检查 200，标签 `v2-b33f19a2b-beauty`。.61 上能看到 `shop80_retail_45f2@192.168.3.81` 连着 `n_secret`。唯一一条 ERROR 是原本就有的 ship-track 密钥未配。
+- 发票现状：`n_service.ivc_regime_profile` id=2 的两个引用为空、明文列有值，所以继续读明文（过渡期），开票不中断；`ivc_channel_account` id=1 状态 PENDING，没有凭据。在 App 或运营端重填一次凭据后，会封进 `n_secret`（PLATFORM / `INVOICE_PROVIDER`、`INVOICE_QR_KEY` / 2），同时清空明文列。
+- 回退：两份配置和 `run.sh`、`release-ref` 都用上面的备份复原，再 `sudo /data0/app/ai-shop-v2-beauty/run.sh restart`，就回到 `fd8e18217-beauty`。旧包认的是 `shop.secret.*`，只换回 `release-ref` 不还原配置会起不来。
