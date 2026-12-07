@@ -210,6 +210,24 @@
         "cd /Users/workingowl/work/near-pay-entchan/ops-web && NEXT_PUBLIC_DATA_SOURCE=mock npx next dev --webpack --port 3107"
       ],
       "port": 3107
+    },
+    {
+      "_comment": "near-pay 收银台（nearpay-sbx-unify 工作区）挂本机假接口",
+      "name": "nearpay-checkout-h5-mock",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "CHECKOUT_MOCK=1",
+        "npm",
+        "--prefix",
+        "/Users/neargo2026/work/ai/nearpay-sbx-unify/checkout-h5",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5187",
+        "--strictPort"
+      ],
+      "port": 5187
     }
   ]
 }
