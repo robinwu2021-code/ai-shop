@@ -104,8 +104,6 @@ b-app GET /biz/checkout/*/offline-receipts/*
 b-app GET /biz/inventory/food-stock-projections
 b-app GET /biz/inventory/food-stock-projections/*
 b-app GET /biz/personnel
-b-app GET /biz/resources
-b-app GET /biz/schedules
 b-app GET /biz/service-orders/*/manual-admission
 b-app GET /biz/service-orders/*/manual-source
 b-app GET /biz/service-orders/counter-quotes/*
@@ -122,8 +120,6 @@ b-app POST /biz/personnel/*/status-changes
 b-app POST /biz/personnel/account-links
 b-app POST /biz/personnel/assignments
 b-app POST /biz/personnel/status-changes
-b-app POST /biz/resources
-b-app POST /biz/schedule-rules
 b-app POST /biz/service-orders/*/manual-receipts
 b-app POST /biz/service-orders/counter-quotes
 b-app POST /biz/service-orders/counter-quotes/*/acceptances
@@ -149,3 +145,11 @@ b-app POST /biz/merchant/pay-service/apply
 # （known-plural-paths 两份基线），而路径是 App 已定的契约，不为凑约定改名。扫描面覆盖 merchant_app 之后连同本段一起删。
 b-app POST /biz/payment/offline-records/*/correct
 b-app POST /biz/payment/offline-records/*/void
+
+# 2026-12-07：台湾 P0 的 5 条，Android 手持收银（Pocket）已调用；出口按镜像仓库 ai-shop-bapp 的 handheld-pos/ 登记，
+# 镜像同步 Pocket 之后从这里删（台湾文档 Q6）。同日销掉 4 条美业排班 / 资源，已在端上接上。
+b-app GET /biz/entity/onboarding-status
+b-app GET /biz/pay/v2/channel-catalog
+b-app GET /biz/store/photo/preview
+b-app GET /biz/store/photos
+b-app POST /biz/store/photos
