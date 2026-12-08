@@ -56,13 +56,6 @@ public class BizPrintSceneController {
         return service0.saveScenePolicy(scene, request, actor);
     }
 
-    @PreAuthorize("@perm.canBiz('biz:print:config')")
-    @GetMapping("/biz/print/scene-policies/{scene}/versions")
-    public PageData<PolicyVersionVO> listPolicyVersions(
-            @PathVariable("scene") String scene, @ModelAttribute ListPolicyVersionsQuery query) {
-        var actor = actors.merchant(null);
-        return service0.listPolicyVersions(scene, query, actor);
-    }
 
     @PreAuthorize("@perm.canBiz('biz:print:config')")
     @GetMapping("/biz/print/scenes/{scene}/fields")

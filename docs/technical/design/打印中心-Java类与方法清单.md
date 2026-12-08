@@ -1058,7 +1058,6 @@ PrintOperation rotateAgentCredential(String agentNo, RotateAgentCredentialReq re
 List<SceneVO> listScenes(ListScenesQuery query, PrintActor actor);
 List<ScenePolicyVO> listScenePolicies(ListScenePoliciesQuery query, PrintActor actor);
 PrintOperation saveScenePolicy(String scene, SaveScenePolicyReq request, PrintActor actor);
-PageData<PolicyVersionVO> listPolicyVersions(String scene, ListPolicyVersionsQuery query, PrintActor actor);
 SceneFieldCatalogVO getSceneFields(String scene, GetSceneFieldsQuery query, PrintActor actor);
 GetSceneExampleVO getSceneExample(String scene, GetSceneExampleQuery query, PrintActor actor);
 ```
@@ -1079,7 +1078,6 @@ GetSceneExampleVO getSceneExample(String scene, GetSceneExampleQuery query, Prin
 List<SceneVO> listScenes(ListScenesQuery query, PrintActor actor);
 List<ScenePolicyVO> listScenePolicies(ListScenePoliciesQuery query, PrintActor actor);
 PrintOperation saveScenePolicy(String scene, SaveScenePolicyReq request, PrintActor actor);
-PageData<PolicyVersionVO> listPolicyVersions(String scene, ListPolicyVersionsQuery query, PrintActor actor);
 SceneFieldCatalogVO getSceneFields(String scene, GetSceneFieldsQuery query, PrintActor actor);
 GetSceneExampleVO getSceneExample(String scene, GetSceneExampleQuery query, PrintActor actor);
 ```
@@ -1577,7 +1575,6 @@ DownloadGrant download(String exportNo, PrintActor actor);
 | C01 | ListScenesQuery | storeNo | List<SceneVO> |
 | C02 | ListScenePoliciesQuery | storeNo | List<ScenePolicyVO> |
 | C03 | SaveScenePolicyReq | storeNo,expectedRevision,policy | PrintOperation |
-| C04 | ListPolicyVersionsQuery | storeNo,page,size | PageData<PolicyVersionVO> |
 | C05 | ListTemplatesQuery | storeNo,scene?,variantCode?,page,size | PageData<TemplateVO> |
 | C06 | CreateTemplateReq | storeNo,scene,variantCode,name | PrintOperation |
 | C07 | CreateTemplateVersionReq | expectedRevision,format,schemaVersion,payloadSchemaVersion,paperWidthMm,content,compatibleCapabilities | PrintOperation |
@@ -1779,7 +1776,6 @@ PrintOperation rotateAgentCredential(String agentNo, RotateAgentCredentialReq re
 List<SceneVO> listScenes(ListScenesQuery query);
 List<ScenePolicyVO> listScenePolicies(ListScenePoliciesQuery query);
 PrintOperation saveScenePolicy(String scene, SaveScenePolicyReq request, String idempotencyKey);
-PageData<PolicyVersionVO> listPolicyVersions(String scene, ListPolicyVersionsQuery query);
 SceneFieldCatalogVO getSceneFields(String scene, GetSceneFieldsQuery query);
 GetSceneExampleVO getSceneExample(String scene, GetSceneExampleQuery query);
 ```
@@ -4125,7 +4121,6 @@ PrintAgentIdentity authenticate(OpaqueAgentCredential credential, AgentRequestPu
 | C01 | GET `/biz/print/scenes` | BizPrintSceneController | PrintScenePolicyService | `List<SceneVO> listScenes(ListScenesQuery query, PrintActor actor)` |
 | C02 | GET `/biz/print/scene-policies` | BizPrintSceneController | PrintScenePolicyService | `List<ScenePolicyVO> listScenePolicies(ListScenePoliciesQuery query, PrintActor actor)` |
 | C03 | PUT `/biz/print/scene-policies/{scene}` | BizPrintSceneController | PrintScenePolicyService | `PrintOperation saveScenePolicy(String scene, SaveScenePolicyReq request, PrintActor actor)` |
-| C04 | GET `/biz/print/scene-policies/{scene}/versions` | BizPrintSceneController | PrintScenePolicyService | `PageData<PolicyVersionVO> listPolicyVersions(String scene, ListPolicyVersionsQuery query, PrintActor actor)` |
 | C05 | GET `/biz/print/templates` | BizPrintTemplateController | PrintTemplateService | `PageData<TemplateVO> listTemplates(ListTemplatesQuery query, PrintActor actor)` |
 | C06 | POST `/biz/print/templates` | BizPrintTemplateController | PrintTemplateService | `PrintOperation createTemplate(CreateTemplateReq request, PrintActor actor)` |
 | C07 | POST `/biz/print/templates/{templateNo}/versions` | BizPrintTemplateController | PrintTemplateService | `PrintOperation createTemplateVersion(String templateNo, CreateTemplateVersionReq request, PrintActor actor)` |

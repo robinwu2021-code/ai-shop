@@ -87,10 +87,7 @@ public final class PrintConfigDtos {
 
     public record SaveScenePolicyReq(String storeNo, Long expectedRevision, Policy policy) {}
 
-    public record ListPolicyVersionsQuery(String storeNo, Integer page, Integer size) {}
 
-    public record PolicyVersionVO(
-            String policyVersionNo, int versionNumber, FrozenJson policy, Instant effectiveFrom) {}
 
     public record ListTemplatesQuery(
             String storeNo, String scene, String variantCode, Integer page, Integer size) {}

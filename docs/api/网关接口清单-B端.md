@@ -1057,7 +1057,6 @@
 | POST | `/biz/print/routes/{routeNo}/versions` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintRouteController |
 | GET | `/biz/print/scene-policies` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintSceneController |
 | PUT | `/biz/print/scene-policies/{scene}` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintSceneController |
-| GET | `/biz/print/scene-policies/{scene}/versions` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintSceneController |
 | GET | `/biz/print/scenes` | `@perm.canBiz('biz:print:read')` | 能提前判 | 默认构建 | 已入网关 | BizPrintSceneController |
 | GET | `/biz/print/scenes/{scene}/examples` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintSceneController |
 | GET | `/biz/print/scenes/{scene}/fields` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintSceneController |

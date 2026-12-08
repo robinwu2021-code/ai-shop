@@ -1,5 +1,7 @@
 package ai.neargo.shop.printing.center.monitor.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnScenePolicy;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.ScenePolicyMapper;
 import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AgentMapper;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -40,7 +42,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
     private final PrnPrinterMapper printers;
     private final PrnPrinterRuntimeMapper runtimes;
     private final PrnRequestMapper requests;
-    private final PrnScenePolicyMapper policies;
+    private final ScenePolicyMapper policies;
     private final PrnReconcileCursorMapper cursors;
     private final PrnOperationMapper operations;
     private final PrnIncidentMapper incidentRows;
@@ -63,7 +65,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
             PrnPrinterMapper p,
             PrnPrinterRuntimeMapper rt,
             PrnRequestMapper req,
-            PrnScenePolicyMapper policy,
+            ScenePolicyMapper policy,
             PrnReconcileCursorMapper c,
             PrnOperationMapper o,
             PrnIncidentMapper ir,

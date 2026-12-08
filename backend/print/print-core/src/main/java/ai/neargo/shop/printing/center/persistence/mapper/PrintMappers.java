@@ -21,9 +21,7 @@ public final class PrintMappers {
 
 
 
-    public interface PrnScenePolicyMapper extends BaseMapper<PrnScenePolicy> {}
 
-    public interface PrnPolicyVersionMapper extends BaseMapper<PrnPolicyVersion> {}
 
     public interface PrnRequestMapper extends BaseMapper<PrnRequest> {}
 

@@ -190,7 +190,7 @@ F1 里发票三处唯一索引；`ivc_channel_account.qr_sec_key_id`；新表 `i
 | `prn_printer` | `prn_printer` ＋ `prn_device` ＋ `prn_printer_runtime` | `prn_device` 现在同时是门店串行锁、设备在途闸门、旧协议主表；每个打印命令都先锁它。并表后锁的对象和顺序要重排 |
 | `prn_template_catalog` | 头表 ＋ `prn_template_version` ＋ 餐饮旧表 `prn_template` | 从“头 + 版本”改成“每行一版”；“当前版”从指针改成按状态与生效时间取 |
 | `prn_route_catalog` | 头表 ＋ `prn_route_version` ＋ 餐饮旧表 `prn_route` | 每行一版，规则仍是整段 JSON（12-08 C1：不拆 `prn_route_rule`） |
-| `prn_scene_policy` | 同名 ＋ `prn_policy_version` | 历史版本没有了；`/scene-policies/{scene}/versions` 接口失去来源 |
+| `prn_scene_policy` | 同名 ＋ `prn_policy_version` | 历史版本没有了；12-08 C4 删历史查询接口，请求上冻结策略内容与行版本号；自动打印时策略在事实之后改过则不自动打（记跳过） |
 | `prn_print_fact` | `biz_print_fact`（不含 `ord_print_fact`） | 归属从订单侧搬到打印侧，见 T6 |
 | `prn_request` | 同名 ＋ `prn_simulation_run` | 模拟的认领与租约字段新表没有 |
 | `prn_batch` | 同名 | 小 |

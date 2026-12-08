@@ -787,7 +787,6 @@ B端	零售	GET	/biz/print/routes/{routeNo}/versions	GET /biz/print/routes/{}/ve
 B端	零售	POST	/biz/print/routes/{routeNo}/versions	POST /biz/print/routes/{}/versions	portal.biz.BizPrintRouteController#createRouteVersion	否	0			
 B端	零售	GET	/biz/print/scene-policies	GET /biz/print/scene-policies	portal.biz.BizPrintSceneController#listScenePolicies	否	0			
 B端	零售	PUT	/biz/print/scene-policies/{scene}	PUT /biz/print/scene-policies/{}	portal.biz.BizPrintSceneController#saveScenePolicy	否	0			
-B端	零售	GET	/biz/print/scene-policies/{scene}/versions	GET /biz/print/scene-policies/{}/versions	portal.biz.BizPrintSceneController#listPolicyVersions	否	0			
 B端	零售	GET	/biz/print/scenes	GET /biz/print/scenes	portal.biz.BizPrintSceneController#listScenes	否	0			
 B端	零售	GET	/biz/print/scenes/{scene}/examples	GET /biz/print/scenes/{}/examples	portal.biz.BizPrintSceneController#getSceneExample	否	0			
 B端	零售	GET	/biz/print/scenes/{scene}/fields	GET /biz/print/scenes/{}/fields	portal.biz.BizPrintSceneController#getSceneFields	否	0			

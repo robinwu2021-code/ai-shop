@@ -1468,7 +1468,6 @@
         "List<SceneVO> listScenes(ListScenesQuery query, PrintActor actor)",
         "List<ScenePolicyVO> listScenePolicies(ListScenePoliciesQuery query, PrintActor actor)",
         "PrintOperation saveScenePolicy(String scene, SaveScenePolicyReq request, PrintActor actor)",
-        "PageData<PolicyVersionVO> listPolicyVersions(String scene, ListPolicyVersionsQuery query, PrintActor actor)",
         "SceneFieldCatalogVO getSceneFields(String scene, GetSceneFieldsQuery query, PrintActor actor)",
         "GetSceneExampleVO getSceneExample(String scene, GetSceneExampleQuery query, PrintActor actor)"
       ],
@@ -1487,7 +1486,6 @@
         "List<SceneVO> listScenes(ListScenesQuery query, PrintActor actor)",
         "List<ScenePolicyVO> listScenePolicies(ListScenePoliciesQuery query, PrintActor actor)",
         "PrintOperation saveScenePolicy(String scene, SaveScenePolicyReq request, PrintActor actor)",
-        "PageData<PolicyVersionVO> listPolicyVersions(String scene, ListPolicyVersionsQuery query, PrintActor actor)",
         "SceneFieldCatalogVO getSceneFields(String scene, GetSceneFieldsQuery query, PrintActor actor)",
         "GetSceneExampleVO getSceneExample(String scene, GetSceneExampleQuery query, PrintActor actor)"
       ],
@@ -2171,14 +2169,7 @@
           "requestType": "SaveScenePolicyReq",
           "fields": "storeNo,expectedRevision,policy",
           "resultType": "PrintOperation",
-          "resultContract": "Operation→policyVersionNo；config"
-        },
-        {
-          "api": "C04",
-          "requestType": "ListPolicyVersionsQuery",
-          "fields": "storeNo,page,size",
-          "resultType": "PageData<PolicyVersionVO>",
-          "resultContract": "PageData<PolicyVersionVO>；config"
+          "resultContract": "Operation→policyNo,revision；config"
         },
         {
           "api": "C05",
@@ -2802,7 +2793,6 @@
         "List<SceneVO> listScenes(ListScenesQuery query)",
         "List<ScenePolicyVO> listScenePolicies(ListScenePoliciesQuery query)",
         "PrintOperation saveScenePolicy(String scene, SaveScenePolicyReq request, String idempotencyKey)",
-        "PageData<PolicyVersionVO> listPolicyVersions(String scene, ListPolicyVersionsQuery query)",
         "SceneFieldCatalogVO getSceneFields(String scene, GetSceneFieldsQuery query)",
         "GetSceneExampleVO getSceneExample(String scene, GetSceneExampleQuery query)"
       ],
@@ -9131,22 +9121,6 @@
       "dtoHolder": "PrintConfigDtos",
       "requestType": "SaveScenePolicyReq",
       "viewType": "PrintOperation",
-      "task": "PRT-03"
-    },
-    {
-      "id": "C04",
-      "httpMethod": "GET",
-      "path": "/biz/print/scene-policies/{scene}/versions",
-      "request": "storeNo,page,size",
-      "response": "PageData<PolicyVersionVO>；config",
-      "controllerSignature": "PageData<PolicyVersionVO> listPolicyVersions(String scene, ListPolicyVersionsQuery query)",
-      "controller": "BizPrintSceneController",
-      "service": "PrintScenePolicyService",
-      "method": "listPolicyVersions",
-      "serviceSignature": "PageData<PolicyVersionVO> listPolicyVersions(String scene, ListPolicyVersionsQuery query, PrintActor actor)",
-      "dtoHolder": "PrintConfigDtos",
-      "requestType": "ListPolicyVersionsQuery",
-      "viewType": "PageData<PolicyVersionVO>",
       "task": "PRT-03"
     },
     {

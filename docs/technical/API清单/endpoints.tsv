@@ -2680,7 +2680,6 @@
 打印与设备	B端	POST	/biz/print/routes	/biz/print/routes			不变		BizPrintRouteController#createRoute	prn_action_log, prn_device, prn_operation, prn_route_catalog, prn_store_stream
 打印与设备	B端	GET	/biz/print/scene-policies	/biz/print/scene-policies			不变		BizPrintSceneController#listScenePolicies	prn_scene_policy
 打印与设备	B端	PUT	/biz/print/scene-policies/{scene}	/biz/print/scene-policy	scene	body	按规则推导		BizPrintSceneController#saveScenePolicy	prn_action_log, prn_device, prn_operation, prn_policy_version, prn_scene_policy, prn_store_stream
-打印与设备	B端	GET	/biz/print/scene-policies/{scene}/versions	/biz/print/scene-policy/versions	scene	查询串	按规则推导		BizPrintSceneController#listPolicyVersions	prn_policy_version, prn_scene_policy
 打印与设备	B端	GET	/biz/print/scenes/{scene}/examples	/biz/print/scene/examples	scene	查询串	按规则推导		BizPrintSceneController#getSceneExample	
 打印与设备	B端	GET	/biz/print/scenes/{scene}/fields	/biz/print/scene/fields	scene	查询串	按规则推导		BizPrintSceneController#getSceneFields	
 打印与设备	B端	GET	/biz/print/scenes	/biz/print/scenes			不变		BizPrintSceneController#listScenes	

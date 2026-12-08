@@ -392,7 +392,6 @@
 | POST | `/biz/print/routes/{routeNo}/versions` | biz:print:config |
 | GET | `/biz/print/scene-policies` | biz:print:config |
 | PUT | `/biz/print/scene-policies/{scene}` | biz:print:config |
-| GET | `/biz/print/scene-policies/{scene}/versions` | biz:print:config |
 | GET | `/biz/print/scenes/{scene}/examples` | biz:print:config |
 | GET | `/biz/print/scenes/{scene}/fields` | biz:print:config |
 | POST | `/biz/print/template-resolutions/preview` | biz:print:config |

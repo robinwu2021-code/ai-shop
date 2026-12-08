@@ -7,8 +7,8 @@ import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnScenePolicy;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.ScenePolicyMapper;
 import ai.neargo.shop.printing.center.source.PrintSourceRegistry;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
@@ -22,22 +22,19 @@ import java.util.*;
 
 @Service
 public class PrintScenePolicyServiceImpl implements PrintScenePolicyService {
-    private final PrnScenePolicyMapper policies;
-    private final PrnPolicyVersionMapper versions;
+    private final ScenePolicyMapper policies;
     private final PrintSceneRegistry scenes;
     private final PrintSourceRegistry sources;
     private final PrintJsonCodec json;
     private final PrintOperationService ops;
 
     public PrintScenePolicyServiceImpl(
-            PrnScenePolicyMapper p,
-            PrnPolicyVersionMapper v,
+            ScenePolicyMapper p,
             PrintSceneRegistry s,
             PrintSourceRegistry r,
             PrintJsonCodec j,
             PrintOperationService o) {
         policies = p;
-        versions = v;
         scenes = s;
         sources = r;
         json = j;
@@ -83,7 +80,7 @@ public class PrintScenePolicyServiceImpl implements PrintScenePolicyService {
                                         p.getScene(),
                                         p.getEnabled() == 1,
                                         json.freeze(p),
-                                        p.getRevision()))
+                                        p.getVersion()))
                 .toList();
     }
 
@@ -147,11 +144,16 @@ public class PrintScenePolicyServiceImpl implements PrintScenePolicyService {
                         require(
                                 r.expectedRevision() != null && r.expectedRevision() == 0,
                                 "print.revisionConflict");
-                        p = init(new PrnScenePolicy(), scope(a));
-                        p.setPolicyNo(no("SP"));
+                        p = new PrnScenePolicy();
+                        p.setTenantNo(a.tenantNo());
+                        p.setEntityNo(a.entityNo());
                         p.setStoreNo(a.storeNo());
+                        p.setPolicyNo(no("SP"));
                         p.setScene(scene);
-                    } else revision(p, r.expectedRevision());
+                        p.setVersion(0L);
+                        p.setCreatedAt(now());
+                        p.setCreatedBy(a.actorNo());
+                    } else expect(p.getVersion(), r.expectedRevision());
                     p.setEnabled(policy.enabled() ? 1 : 0);
                     p.setCritical(policy.critical() ? 1 : 0);
                     p.setTriggerTypes(json.write(policy.triggerTypes()));
@@ -164,65 +166,18 @@ public class PrintScenePolicyServiceImpl implements PrintScenePolicyService {
                     p.setNotificationPolicy(json.write(policy.notificationPolicy()));
                     p.setOutputOptions(json.write(policy.outputOptions()));
                     p.setPolicySnapshotHash(json.freeze(policy).sha256());
-                    var v = init(new PrnPolicyVersion(), scope(a));
-                    v.setPolicyVersionNo(no("PV"));
-                    v.setPolicyNo(p.getPolicyNo());
-                    v.setVersionNumber(
-                            versions.selectCount(
-                                                    PrintSupport.<PrnPolicyVersion>owned(scope(a))
-                                                            .eq("policy_no", p.getPolicyNo()))
-                                            .intValue()
-                                    + 1);
-                    v.setEffectiveFrom(now());
-                    p.setCurrentVersionNo(v.getPolicyVersionNo());
-                    v.setPolicySnapshot(json.write(p));
-                    v.setContentHash(p.getPolicySnapshotHash());
-                    v.setCreatedBy(a.actorNo());
-                    versions.insert(v);
-                    p.setCurrentVersionNo(v.getPolicyVersionNo());
+                    // 不另存版本（设计）：打印请求上冻结当时的策略内容与行版本号
+                    p.setUpdatedAt(now());
                     if (p.getId() == null) policies.insert(p);
-                    else {
-                        p.setRevision(p.getRevision() + 1);
-                        p.setUpdatedAt(now());
-                        policies.updateById(p);
-                    }
+                    else updated(policies.updateById(p));
                     return succeeded(
                             "SAVE_SCENE_POLICY",
-                            "POLICY_VERSION",
-                            v.getPolicyVersionNo(),
-                            json.freeze(Map.of("policyVersionNo", v.getPolicyVersionNo())));
+                            "POLICY",
+                            p.getPolicyNo(),
+                            json.freeze(Map.of("policyNo", p.getPolicyNo(), "revision", p.getVersion())));
                 });
     }
 
-    public PageData<PolicyVersionVO> listPolicyVersions(
-            String scene, ListPolicyVersionsQuery q, PrintActor a) {
-        require(a.storeNo().equals(q.storeNo()), "print.forbidden");
-        var h =
-                policies.selectOne(
-                        PrintSupport.<PrnScenePolicy>scoped(scope(a)).eq("scene", scene));
-        require(h != null, "print.notFound");
-        var p =
-                versions.selectPage(
-                        new Page<>(
-                                pageNumber(q.page()),
-                                pageSize(q.size())),
-                        PrintSupport.<PrnPolicyVersion>owned(scope(a))
-                                .eq("policy_no", h.getPolicyNo())
-                                .orderByDesc("version_number"));
-        return PageData.of(
-                p.getRecords().stream()
-                        .map(
-                                v ->
-                                        new PolicyVersionVO(
-                                                v.getPolicyVersionNo(),
-                                                v.getVersionNumber(),
-                                                json.freeze(v.getPolicySnapshot()),
-                                                instant(v.getEffectiveFrom())))
-                        .toList(),
-                p.getTotal(),
-                p.getCurrent(),
-                p.getSize());
-    }
 
     public SceneFieldCatalogVO getSceneFields(String scene, GetSceneFieldsQuery q, PrintActor a) {
         require(

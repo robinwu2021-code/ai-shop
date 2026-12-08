@@ -102,7 +102,6 @@ A02只创建PAIRING记录；A04生成10分钟单次配对码，返回给管理�
 | C01 | GET /biz/print/scenes | storeNo | SceneVO[]含门店能力、sourceTypes、manualMode、payloadSchemaVersion、可用变体和触发类型；read |
 | C02 | GET /biz/print/scene-policies | storeNo | ScenePolicyVO[]；config |
 | C03 | PUT /biz/print/scene-policies/{scene} | storeNo,expectedRevision,policy | Operation→policyVersionNo；config |
-| C04 | GET /biz/print/scene-policies/{scene}/versions | storeNo,page,size | PageData<PolicyVersionVO>；config |
 | C05 | GET /biz/print/templates | storeNo,scene?,variantCode?,page,size | PageData<TemplateVO>含可用继承模板；config |
 | C06 | POST /biz/print/templates | storeNo,scene,variantCode,name | Operation→templateNo；config |
 | C07 | POST /biz/print/templates/{templateNo}/versions | expectedRevision,format,schemaVersion,payloadSchemaVersion,paperWidthMm,content,compatibleCapabilities | Operation→templateVersionNo，DRAFT；config |

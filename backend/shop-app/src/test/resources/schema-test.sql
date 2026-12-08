@@ -10687,51 +10687,34 @@ CREATE TABLE IF NOT EXISTS prn_route_catalog
 
 CREATE TABLE IF NOT EXISTS prn_scene_policy
 (
+    -- 设计：平台服务库 n_service.prn_scene_policy（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    policy_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    scene VARCHAR(32) NOT NULL,
-    current_version_no VARCHAR(32) NULL,
-    enabled TINYINT NOT NULL DEFAULT 0,
-    critical TINYINT NOT NULL DEFAULT 0,
-    trigger_types TEXT NOT NULL,
-    fallback_printer_no VARCHAR(32) NULL,
-    submit_timeout_seconds INT NOT NULL DEFAULT 15,
-    result_timeout_seconds INT NOT NULL DEFAULT 120,
-    max_retry_count INT NOT NULL DEFAULT 5,
-    backlog_alert_seconds INT NOT NULL DEFAULT 60,
-    stale_after_seconds INT NOT NULL DEFAULT 600,
-    notification_policy TEXT NOT NULL,
-    output_options TEXT NOT NULL,
-    policy_snapshot_hash VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    policy_no VARCHAR(32) DEFAULT NULL,
+    scene VARCHAR(32) DEFAULT NULL,
+    enabled TINYINT DEFAULT NULL,
+    critical TINYINT DEFAULT NULL,
+    trigger_types TEXT NULL,
+    fallback_printer_no VARCHAR(32) DEFAULT NULL,
+    submit_timeout_seconds INT DEFAULT NULL,
+    result_timeout_seconds INT DEFAULT NULL,
+    max_retry_count INT DEFAULT NULL,
+    backlog_alert_seconds INT DEFAULT NULL,
+    stale_after_seconds INT DEFAULT NULL,
+    notification_policy TEXT NULL,
+    output_options TEXT NULL,
+    policy_snapshot_hash VARCHAR(64) DEFAULT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_policy_no UNIQUE (tenant_no, policy_no),
     CONSTRAINT uk_prn_policy_scene UNIQUE (tenant_no, entity_no, store_no, scene)
 );
 
-CREATE TABLE IF NOT EXISTS prn_policy_version
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    policy_version_no VARCHAR(32) NOT NULL,
-    policy_no VARCHAR(32) NOT NULL,
-    version_number INT NOT NULL,
-    effective_from DATETIME(3) NOT NULL,
-    policy_snapshot TEXT NOT NULL,
-    content_hash VARCHAR(64) NOT NULL,
-    created_by VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_policy_version_no UNIQUE (tenant_no, policy_version_no),
-    CONSTRAINT uk_prn_policy_version UNIQUE (tenant_no, policy_no, version_number),
-    CONSTRAINT uk_prn_policy_effective UNIQUE (tenant_no, policy_no, effective_from)
-);
 
 CREATE TABLE IF NOT EXISTS prn_request
 (

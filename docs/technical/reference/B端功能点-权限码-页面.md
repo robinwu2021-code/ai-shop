@@ -537,7 +537,6 @@
 | —（b-app 未接） | — | `/biz/print/routes/{}/versions` | — | — |
 | —（b-app 未接） | — | `/biz/print/scene-policies` | — | — |
 | —（b-app 未接） | — | `/biz/print/scene-policies/{}` | — | — |
-| —（b-app 未接） | — | `/biz/print/scene-policies/{}/versions` | — | — |
 | —（b-app 未接） | — | `/biz/print/scenes/{}/examples` | — | — |
 | —（b-app 未接） | — | `/biz/print/scenes/{}/fields` | — | — |
 | —（b-app 未接） | — | `/biz/print/template-resolutions/preview` | — | — |
@@ -1156,7 +1155,6 @@
 | `/biz/print/routes/{}/versions` | `biz:print:config` | 老板、店长 |
 | `/biz/print/scene-policies` | `biz:print:config` | 老板、店长 |
 | `/biz/print/scene-policies/{}` | `biz:print:config` | 老板、店长 |
-| `/biz/print/scene-policies/{}/versions` | `biz:print:config` | 老板、店长 |
 | `/biz/print/scenes` | `biz:print:read` | 老板、店长、店员 |
 | `/biz/print/scenes/{}/examples` | `biz:print:config` | 老板、店长 |
 | `/biz/print/scenes/{}/fields` | `biz:print:config` | 老板、店长 |

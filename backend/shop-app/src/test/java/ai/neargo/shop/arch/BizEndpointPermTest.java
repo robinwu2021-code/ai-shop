@@ -260,7 +260,6 @@ class BizEndpointPermTest {
                     put("/biz/print/routes/{routeNo}/versions", BizPerms.PRINT_CONFIG);
                     put("/biz/print/scene-policies", BizPerms.PRINT_CONFIG);
                     put("/biz/print/scene-policies/{scene}", BizPerms.PRINT_CONFIG);
-                    put("/biz/print/scene-policies/{scene}/versions", BizPerms.PRINT_CONFIG);
                     put("/biz/print/scenes", BizPerms.PRINT_READ);
                     put("/biz/print/scenes/{scene}/examples", BizPerms.PRINT_CONFIG);
                     put("/biz/print/scenes/{scene}/fields", BizPerms.PRINT_CONFIG);

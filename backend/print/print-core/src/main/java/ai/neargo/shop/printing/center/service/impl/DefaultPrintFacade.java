@@ -34,8 +34,7 @@ public class DefaultPrintFacade
     private final PrnRequestMapper requests;
     private final PrnBatchMapper batches;
     private final JobMapper jobs;
-    private final PrnPolicyVersionMapper policyVersions;
-    private final PrnScenePolicyMapper policies;
+    private final ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.ScenePolicyMapper policies;
     private final ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RouteCatalogMapper routes;
     private final PrnPrinterMapper printers;
     private final PrnPrinterRuntimeMapper runtimes;
@@ -56,7 +55,7 @@ public class DefaultPrintFacade
             PrnRequestMapper r,
             PrnBatchMapper b,
             JobMapper jobs,
-            PrnScenePolicyMapper p,
+            ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.ScenePolicyMapper p,
             ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RouteCatalogMapper rt,
             PrnPrinterMapper pr,
             PrnPrinterRuntimeMapper runtime,
@@ -66,9 +65,7 @@ public class DefaultPrintFacade
             PrintLayoutEngine l,
             LayoutProfileRegistry profiles,
             PrintQueryService q,
-            PrintExportFacade exports,
-            PrnPolicyVersionMapper policyVersions) {
-        this.policyVersions = policyVersions;
+            PrintExportFacade exports) {
         sources = s;
         scenes = c;
         json = j;
@@ -185,25 +182,17 @@ public class DefaultPrintFacade
             return submission(existing, actor);
         var policy =
                 policies.selectOne(
-                        PrintSupport.<PrnScenePolicy>scoped(scope).eq("scene", ref.scene()));
+                        PrintSupport.<ai.neargo.shop.print.core.persistence.entity.PrnScenePolicy>scoped(scope).eq("scene", ref.scene()));
         if (existing != null && !reopenSkipped)
-            policy = json.read(existing.getPolicySnapshot(), PrnScenePolicy.class);
-        if (automatic && existing == null && policy != null) {
-            var historical =
-                    policyVersions.selectOne(
-                            PrintSupport.<PrnPolicyVersion>owned(scope)
-                                    .eq("policy_no", policy.getPolicyNo())
-                                    .le(
-                                            "effective_from",
-                                            LocalDateTime.ofInstant(
-                                                    fact.occurredAt(), ZoneOffset.UTC))
-                                    .orderByDesc("effective_from")
-                                    .last("LIMIT 1"));
-            policy =
-                    historical == null
-                            ? null
-                            : json.read(historical.getPolicySnapshot(), PrnScenePolicy.class);
-        }
+            policy = json.read(existing.getPolicySnapshot(), ai.neargo.shop.print.core.persistence.entity.PrnScenePolicy.class);
+        // 策略不存历史（设计）：自动打印时，若策略在事实发生之后改过，当时的策略已无从得知，
+        // 不自动打（请求记为跳过，可手动补打）；这也保证「开启策略不回补开启前的事实」
+        if (automatic
+                && existing == null
+                && policy != null
+                && policy.getUpdatedAt() != null
+                && policy.getUpdatedAt().isAfter(LocalDateTime.ofInstant(fact.occurredAt(), ZoneOffset.UTC)))
+            policy = null;
         var request = existing == null ? init(new PrnRequest(), scope) : existing;
         if (existing == null) request.setRequestNo(no("PR"));
         request.setStoreNo(scope.storeNo());
@@ -219,7 +208,7 @@ public class DefaultPrintFacade
         request.setSourceOccurredAt(LocalDateTime.ofInstant(fact.occurredAt(), ZoneOffset.UTC));
         request.setSourceSnapshot(fact.immutablePayload().canonicalJson());
         request.setSourceSnapshotHash(ref.snapshotHash());
-        request.setPolicyVersionNo(policy == null ? "DISABLED" : policy.getCurrentVersionNo());
+        request.setPolicyVersionNo(policy == null ? "DISABLED" : String.valueOf(policy.getVersion()));
         request.setPolicySnapshot(policy == null ? "{}" : json.write(policy));
         var output =
                 existing != null && !reopenSkipped

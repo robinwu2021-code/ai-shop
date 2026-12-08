@@ -76,10 +76,6 @@ export const PRINT_ENDPOINTS = {
     "method": "PUT",
     "path": "/biz/print/scene-policies/{scene}"
   },
-  "C04": {
-    "method": "GET",
-    "path": "/biz/print/scene-policies/{scene}/versions"
-  },
   "C05": {
     "method": "GET",
     "path": "/biz/print/templates"

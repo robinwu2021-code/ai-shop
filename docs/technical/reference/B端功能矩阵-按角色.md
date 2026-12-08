@@ -486,7 +486,6 @@
 - `/biz/print/routes/{routeNo}/versions`
 - `/biz/print/scene-policies`
 - `/biz/print/scene-policies/{scene}`
-- `/biz/print/scene-policies/{scene}/versions`
 - `/biz/print/scenes/{scene}/examples`
 - `/biz/print/scenes/{scene}/fields`
 - `/biz/print/template-resolutions/preview`

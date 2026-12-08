@@ -21,9 +21,6 @@ public interface PrintScenePolicyService {
 
     PrintOperation saveScenePolicy(String scene, SaveScenePolicyReq request, PrintActor actor);
 
-    PageData<PolicyVersionVO> listPolicyVersions(
-            String scene, ListPolicyVersionsQuery query, PrintActor actor);
-
     SceneFieldCatalogVO getSceneFields(String scene, GetSceneFieldsQuery query, PrintActor actor);
 
     GetSceneExampleVO getSceneExample(String scene, GetSceneExampleQuery query, PrintActor actor);
