@@ -4,16 +4,17 @@ import { onShow, onPullDownRefresh } from '@dcloudio/uni-app';
 import { useI18n } from 'vue-i18n';
 import { useMerchantStore } from '@/stores/merchant';
 import { USE_MOCK } from '@/api';
+import { printErrorText } from '@/shared/print-center';
 import { confirm, prompt } from '@ai-shop/ui/prompt';
 import { callPrint, PrintCommands, operationResult, type PrintPage, type Printer, type PrinterDetail, type Agent, type AgentDetail, type DiscoveredPrinter } from '@/api/print';
-const { t }=useI18n(), merchant=useMerchantStore(), commands=new PrintCommands();
+const { t, te }=useI18n(), merchant=useMerchantStore(), commands=new PrintCommands();
 const printers=ref<Printer[]>([]), agents=ref<Agent[]>([]), discovered=ref<DiscoveredPrinter[]>([]);
 const error=ref(''), busy=ref(false), loading=ref(false), pairing=ref('');
 const name=ref(''), connectionType=ref('CLOUD'), width=ref(80), vendorUser=ref(''), vendorKey=ref(''), serial=ref(''), agentNo=ref(''), physical=ref(''), queue=ref('');
 const agentName=ref('');
 let epoch=0;
 const discoveredNames=computed(()=>discovered.value.map(d=>d.queueName));
-function fail(e:unknown){error.value=e instanceof Error?e.message:String(t('printCenter.failed'));}
+function fail(e:unknown){error.value=printErrorText(e,t,te,String(t('printCenter.failed')));}
 async function load(){if(USE_MOCK)return;await merchant.ensureScope();if(!merchant.can('biz:print:device'))return;loading.value=true;const version=++epoch,storeNo=merchant.storeNo;try{const [p,a]=await Promise.all([callPrint<PrintPage<Printer>>('P02',{storeNo,page:1,size:100}),callPrint<PrintPage<Agent>>('A01',{storeNo,page:1,size:100})]);if(version!==epoch||storeNo!==merchant.storeNo)return;printers.value=p.records;agents.value=a.records;}catch(e){fail(e);}finally{if(version===epoch)loading.value=false;}}
 async function run(action:()=>Promise<unknown>){if(busy.value)return;busy.value=true;error.value='';try{await action();await load();}catch(e){fail(e);}finally{busy.value=false;}}
 async function chooseAgent(event:{detail:{value:string|number}}){agentNo.value=agents.value[Number(event.detail.value)]?.agentNo||'';physical.value='';queue.value='';try{const detail=await callPrint<AgentDetail>('A03',undefined,{agentNo:agentNo.value});discovered.value=detail.discoveredPrinters;}catch(e){fail(e);}}

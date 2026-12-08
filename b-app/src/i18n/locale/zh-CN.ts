@@ -210,7 +210,7 @@ export default {
 },
   printCenter: {
   "scene": {"ORDER_PAID": "订单支付凭证", "CASHIER_RECEIPT": "收银结账凭证", "PICKING": "拣货单", "DELIVERY_HANDOVER": "配送交接单", "REFUND_RECEIPT": "退款凭证", "RECHARGE_RECEIPT": "储值充值凭证", "HANDOVER": "交班汇总", "DAY_END": "日结汇总", "PRINTER_TEST": "设备测试", "KITCHEN": "制作单", "KITCHEN_ADD": "加菜单", "KITCHEN_VOID": "退菜单", "URGE": "催菜单", "PRE_BILL": "预结单", "CHECKOUT": "餐饮结账凭证", "TAKEOUT_PACKING": "外卖打包单", "APPT_CONFIRM": "预约确认单", "SERVICE_START": "服务执行单", "SERVICE_COMPLETE": "服务完成单", "CARD_BALANCE": "权益使用凭证", "INVOICE_PROOF": "电子发票证明联", "INVOICE_DETAIL": "发票交易明细", "INVOICE_ALLOWANCE": "发票折让证明单"},
-  "failure": {"extraCopiesNotAllowed": "这类单据不能加印（如发票证明联只有一张正本），需要时请改用补印。", "reprintInProgress": "上一次补印还在进行，完成后再试。", "printerUnavailable": "打印机不可用，请检查设备。", "paperMismatch": "打印机纸宽与原票不一致。", "revisionConflict": "任务已变化，请刷新后重试。"},
+  "failure": {"physicalDeviceRegistered": "这台打印机已经登记过了，不能重复添加。", "physicalDeviceOwnedElsewhere": "这台打印机已登记在其他门店，请先在那家门店移除后再添加。", "extraCopiesNotAllowed": "这类单据不能加印（如发票证明联只有一张正本），需要时请改用补印。", "reprintInProgress": "上一次补印还在进行，完成后再试。", "printerUnavailable": "打印机不可用，请检查设备。", "paperMismatch": "打印机纸宽与原票不一致。", "revisionConflict": "任务已变化，请刷新后重试。"},
   "simulationDetails": "模拟详情",
   "expectedResults": "预期结果",
   "actualResults": "实际结果",
