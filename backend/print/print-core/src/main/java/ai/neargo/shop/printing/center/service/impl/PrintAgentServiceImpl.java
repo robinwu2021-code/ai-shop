@@ -1,5 +1,7 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AgentMapper;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.common.PageData;
@@ -23,14 +25,14 @@ import java.util.*;
 
 @Service
 public class PrintAgentServiceImpl implements PrintAgentService {
-    private final PrnAgentMapper agents;
+    private final AgentMapper agents;
     private final PrnPrinterMapper printers;
     private final PrintAgentSecrets secrets;
     private final PrintOperationService ops;
     private final PrintJsonCodec json;
 
     public PrintAgentServiceImpl(
-            PrnAgentMapper a,
+            AgentMapper a,
             PrnPrinterMapper p,
             PrintAgentSecrets s,
             PrintOperationService o,
@@ -58,7 +60,7 @@ public class PrintAgentServiceImpl implements PrintAgentService {
                 a.getSessionEpoch(),
                 a.getCredentialVersion(),
                 instant(a.getLastSeenAt()),
-                a.getRevision());
+                a.getVersion());
     }
 
     public PageData<AgentVO> listAgents(ListAgentsQuery q, PrintActor a) {
@@ -132,9 +134,8 @@ public class PrintAgentServiceImpl implements PrintAgentService {
     }
 
     private void save(PrnAgent a) {
-        a.setRevision(a.getRevision() + 1);
         a.setUpdatedAt(now());
-        agents.updateById(a);
+        updated(agents.updateById(a));
     }
 
     public PrintOperation issueEnrollment(String no, IssueEnrollmentReq r, PrintActor a) {

@@ -3,7 +3,8 @@
 
 真源：docs/technical/design/schema/ddl/12-n_service.sql 里的 prn_* 表（11 张）。
 产物：backend/print/print-core/src/main/java/ai/neargo/shop/print/core/persistence/
-    entity/<表驼峰>.java     一表一个实体；审计八列齐全的继承 BaseEntity，其余按设计实有列逐列映射（设计对多数打印表省掉了 version / deleted）
+    entity/<表驼峰>.java     一表一个实体；审计八列齐全的继承 BaseEntity，其余按设计实有列逐列映射（设计对多数打印表省掉了 deleted）；
+                             业务列带 updateStrategy = ALWAYS（先读后改，置空也要落库）
     mapper/PrnTableMappers.java 一表一个 Mapper，继承 BaseMapper，由打印句柄（PRINT_SQL_SESSION_FACTORY）按包扫描绑定
 
     python3 backend/scripts/gen-print-entities.py          # 生成
@@ -71,10 +72,17 @@ def field_lines(table, cols, skip, imports):
         for a in AUDIT_IMPORTS.get(c['name'], []):
             imports.add('com.baomidou.mybatisplus.annotation.' + a)
         need_name = c['name'] in trade.MYSQL_RESERVED or trade.camel(c['name']) != fname
+        parts = []
         if need_name:
-            imports.add('com.baomidou.mybatisplus.annotation.TableField')
             name = '`%s`' % c['name'] if c['name'] in trade.MYSQL_RESERVED else c['name']
-            anns.append('@TableField(value = "%s")' % name)
+            parts.append('value = "%s"' % name)
+        if c['name'] not in AUDIT_ANNOTATIONS and c['name'] != 'tenant_no':
+            # 业务列一律 ALWAYS：服务先读整行再改，置空（如吊销时清凭据摘要）也要写进库；沿用旧实体的写法
+            parts.append('updateStrategy = FieldStrategy.ALWAYS')
+            imports.add('com.baomidou.mybatisplus.annotation.FieldStrategy')
+        if parts:
+            imports.add('com.baomidou.mybatisplus.annotation.TableField')
+            anns.append('@TableField(%s)' % ', '.join(parts))
         fields.append((trade.java_doc(c['comment']), anns, jtype, fname))
     return fields
 

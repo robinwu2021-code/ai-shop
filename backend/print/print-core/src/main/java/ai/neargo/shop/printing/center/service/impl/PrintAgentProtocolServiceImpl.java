@@ -1,5 +1,7 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AgentMapper;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.print.api.*;
@@ -28,7 +30,7 @@ import java.util.*;
 
 @Service
 public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService {
-    private final PrnAgentMapper agents;
+    private final AgentMapper agents;
     private final PrnPrinterMapper printers;
     private final PrnPrinterRuntimeMapper runtimes;
     private final AttemptMapper attempts;
@@ -41,7 +43,7 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
     private final PrintJsonCodec json;
 
     public PrintAgentProtocolServiceImpl(
-            PrnAgentMapper a,
+            AgentMapper a,
             PrnPrinterMapper p,
             PrnPrinterRuntimeMapper rt,
             AttemptMapper at,
@@ -166,9 +168,8 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                             locked.setEnrollmentHash(null);
                             locked.setSoftwareVersion(r.softwareVersion());
                             locked.setLastSeenAt(now());
-                            locked.setRevision(locked.getRevision() + 1);
                             locked.setUpdatedAt(now());
-                            agents.updateById(locked);
+                            updated(agents.updateById(locked));
                             return succeeded(
                                     "AGENT_ENROLL",
                                     "AGENT",
@@ -190,9 +191,8 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                             a.setSessionEpoch(a.getSessionEpoch() + 1);
                             a.setSoftwareVersion(r.softwareVersion());
                             a.setLastSeenAt(now());
-                            a.setRevision(a.getRevision() + 1);
                             a.setUpdatedAt(now());
-                            agents.updateById(a);
+                            updated(agents.updateById(a));
                             return succeeded(
                                     "AGENT_OPEN_SESSION",
                                     "AGENT",
@@ -250,9 +250,8 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                             }
                             g.setCapabilities(json.write(Map.of("registeredDevices", registered)));
                             g.setLastSeenAt(now());
-                            g.setRevision(g.getRevision() + 1);
                             g.setUpdatedAt(now());
-                            agents.updateById(g);
+                            updated(agents.updateById(g));
                             return succeeded(
                                     "AGENT_HEARTBEAT",
                                     "AGENT",

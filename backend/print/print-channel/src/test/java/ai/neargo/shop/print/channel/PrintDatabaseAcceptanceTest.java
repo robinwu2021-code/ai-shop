@@ -58,6 +58,7 @@ class PrintDatabaseAcceptanceTest {
     @org.springframework.context.annotation.Import(ai.neargo.shop.common.config.ModuleDataSourceRegistrar.class)
     @MapperScan(
             basePackageClasses = {PrintMappers.class, ai.neargo.shop.printing.mapper.PrintMappers.class,
+                    ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.class,
                     SysOutboxMapper.class},
             markerInterface = BaseMapper.class)
     @ComponentScan(
@@ -1034,6 +1035,43 @@ class PrintDatabaseAcceptanceTest {
         return new String(
                 c.doFinal(Base64.getDecoder().decode(sealed)),
                 java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void agentRevisionIsTheRowVersionAndRevokeClearsSecrets() throws Exception {
+        // prn_agent 的 expectedRevision 比的是乐观锁 version；吊销把凭据与配对摘要置空，必须真的写进库
+        var management = context.getBean(PrintAgentService.class);
+        var generator = java.security.KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        String publicKey =
+                Base64.getEncoder().encodeToString(generator.generateKeyPair().getPublic().getEncoded());
+        String agent =
+                management
+                        .createAgent(
+                                new CreateAgentReq("S2", "Revision agent", "WINDOWS"),
+                                flowActor("rev-create"))
+                        .targetNo();
+        assertEquals(0L, management.getAgent(agent, flowActor("read")).agent().revision());
+        management.issueEnrollment(agent, new IssueEnrollmentReq(0L, publicKey), flowActor("rev-pair"));
+        long current = management.getAgent(agent, flowActor("read")).agent().revision();
+        assertEquals(1L, current);
+        var stale =
+                assertThrows(
+                        PrintFailure.class,
+                        () -> management.revokeAgent(
+                                agent, new RevokeAgentReq(0L, "stale"), flowActor("rev-stale")));
+        assertEquals("print.revisionConflict", stale.key());
+        management.revokeAgent(agent, new RevokeAgentReq(current, "done"), flowActor("rev-revoke"));
+        var row =
+                new JdbcTemplate(context.getBean(DataSource.class))
+                        .queryForMap(
+                                "SELECT status, version, enrollment_hash IS NULL AS no_enroll,"
+                                        + " credential_hash IS NULL AS no_cred FROM prn_agent WHERE agent_no=?",
+                                agent);
+        assertEquals("REVOKED", row.get("STATUS"));
+        assertEquals(2, ((Number) row.get("VERSION")).intValue());
+        assertEquals(Boolean.TRUE, row.get("NO_ENROLL"));
+        assertEquals(Boolean.TRUE, row.get("NO_CRED"));
     }
 
     @Test

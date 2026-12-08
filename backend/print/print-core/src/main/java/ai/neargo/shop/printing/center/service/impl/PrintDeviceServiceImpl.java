@@ -1,5 +1,7 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AgentMapper;
 import ai.neargo.shop.spi.printing.*;
 
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
@@ -35,7 +37,7 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
     private final PrnPrinterMapper printers;
     private final PrnPrinterRuntimeMapper runtimes;
     private final PrnCredentialVersionMapper credentials;
-    private final PrnAgentMapper agents;
+    private final AgentMapper agents;
     private final JobMapper jobs;
     private final PrnRouteVersionMapper routeVersions;
     private final PrintAdapterRegistry adapters;
@@ -47,7 +49,7 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
             PrnPrinterMapper p,
             PrnPrinterRuntimeMapper r,
             PrnCredentialVersionMapper c,
-            PrnAgentMapper a,
+            AgentMapper a,
             JobMapper j,
             PrnRouteVersionMapper rv,
             PrintAdapterRegistry ar,

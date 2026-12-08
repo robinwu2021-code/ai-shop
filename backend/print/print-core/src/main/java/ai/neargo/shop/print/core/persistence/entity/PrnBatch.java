@@ -1,6 +1,7 @@
 package ai.neargo.shop.print.core.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -28,60 +29,79 @@ public class PrnBatch {
     private String tenantNo;
 
     /** 所属经营主体号 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String entityNo;
 
     /** 门店号 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String storeNo;
 
     /** 批次号 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String batchNo;
 
     /** 所属打印请求号 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String requestNo;
 
     /** 批次类型：INITIAL 初打 / REPRINT 补打 / EXTRA 加印 / VOID 作废单 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String batchKind;
 
     /** 批次生成依据：初打固定值，其余为发起补打或加印的操作号 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String generationKey;
 
     /** 补打或加印针对的原批次号 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String parentBatchNo;
 
     /** 本批次使用的路由集版本 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String routeVersionNo;
 
     /** 发起人（员工号）；自动初打为空 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String requestedBy;
 
     /** 批次状态：PENDING 待处理 / PROCESSING 处理中 / PARTIAL 部分成功 / ATTENTION 需人工关注 / COMPLETED 完成 / CANCELLED 已取消 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String status;
 
     /** 应打张数 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer expectedCount;
 
     /** 确认已打张数 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer confirmedCount;
 
     /** 失败张数 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer failedCount;
 
     /** 结果未知张数 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer unknownCount;
 
     /** 取消张数 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer cancelledCount;
 
     /** 原批次失败任务中已被确认补打覆盖的张数 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer resolvedCount;
 
     /** 原批次失败是否已被覆盖：OPEN 未覆盖 / RESOLVED 已覆盖 / CANCELLED 已放弃 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String resolvedStatus;
 
     /** 批次完成时刻 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime completedAt;
 
     /** 失败被补打覆盖的时刻 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime resolvedAt;
 
     /** 乐观锁版本号，每次修改加 1；接口契约里的 expectedRevision 比的就是它 */

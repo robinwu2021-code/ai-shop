@@ -81,6 +81,28 @@ public final class PrintSupport {
         require(actor.dataScopes().containsAll(fields), "print.fieldForbidden");
     }
 
+    /** 新持久层的打印代理（prn_agent，带 {@code @Version}）。 */
+    public static ai.neargo.shop.print.core.persistence.entity.PrnAgent init(
+            ai.neargo.shop.print.core.persistence.entity.PrnAgent r, PrintScope s) {
+        r.setTenantNo(s.tenantNo());
+        r.setEntityNo(s.entityNo());
+        r.setVersion(0L);
+        r.setCreatedAt(now());
+        r.setUpdatedAt(now());
+        return r;
+    }
+
+    /** 接口带来的 expectedRevision 与行上的乐观锁 version 比对。 */
+    public static void revision(ai.neargo.shop.print.core.persistence.entity.PrnAgent row, Long expected) {
+        require(row != null, "print.notFound");
+        require(expected != null && expected.equals(row.getVersion()), "print.revisionConflict");
+    }
+
+    /** 带 {@code @Version} 的按主键更新：影响行数不是 1 就是被别人抢先改了。 */
+    public static void updated(int rows) {
+        require(rows == 1, "print.revisionConflict");
+    }
+
     public static void revision(PrnRow row, Long expected) {
         require(row != null, "print.notFound");
         require(expected != null && expected.equals(row.getRevision()), "print.revisionConflict");

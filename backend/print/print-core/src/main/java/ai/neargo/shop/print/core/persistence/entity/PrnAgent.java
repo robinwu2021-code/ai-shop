@@ -1,6 +1,7 @@
 package ai.neargo.shop.print.core.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -25,51 +26,66 @@ public class PrnAgent {
     private Long id;
 
     /** 打印代理编号，业务主键 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String agentNo;
 
     /** 租户号 */
     private String tenantNo;
 
     /** 所属经营主体号 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String entityNo;
 
     /** 所在门店号 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String storeNo;
 
     /** 代理名称，如“收银台电脑” */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String name;
 
     /** 运行平台：WINDOWS / ANDROID / LINUX / MACOS */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String platform;
 
     /** 代理程序版本 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String softwareVersion;
 
     /** 代理声明的能力（可连的本地队列类型等），由服务端校验 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String capabilities;
 
     /** 状态：PAIRING 配对中 / ACTIVE 在用 / REVOKED 已吊销 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String status;
 
     /** 配对码的摘要，不存原值；配对成功后清空 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String enrollmentHash;
 
     /** 配对码有效期 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime enrollmentExpiresAt;
 
     /** 代理访问凭据的摘要，原值只在配对成功时下发一次，不存原值 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String credentialHash;
 
     /** 访问凭据版本，轮换或重新配对时加一 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer credentialVersion;
 
     /** 会话代数，每次代理开新会话加一；旧会话的请求按代数拒绝 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long sessionEpoch;
 
     /** 最后在线时刻 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime lastSeenAt;
 
     /** 吊销时刻 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime revokedAt;
 
     /** 乐观锁版本号，每次修改加 1；接口契约里的 expectedRevision 比的就是它 */

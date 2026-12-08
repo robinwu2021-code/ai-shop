@@ -1,6 +1,7 @@
 package ai.neargo.shop.print.core.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -28,36 +29,47 @@ public class PrnRouteCatalog {
     private String tenantNo;
 
     /** 所属经营主体号 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String entityNo;
 
     /** 门店号 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String storeNo;
 
     /** 路由集编号，跨版本不变 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String routeNo;
 
     /** 打印场景 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String scene;
 
     /** 版本号，同一路由集从 1 递增 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer versionNo;
 
     /** 版本状态：DRAFT 草稿 / ACTIVE 生效 / DISABLED 停用 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String status;
 
     /** 本版生效时刻 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime effectiveFrom;
 
     /** 本版失效时刻；空表示一直有效 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime effectiveTo;
 
     /** 发布时刻，发布后规则不可再改 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime publishedAt;
 
     /** 有序路由规则：每条含稳定规则键、匹配条件、目标打印机或工作站、模板及份数 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String rules;
 
     /** 规则内容摘要 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String contentHash;
 
     /** 乐观锁版本号，每次修改加 1；接口契约里的 expectedRevision 比的就是它 */

@@ -1,5 +1,7 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AgentMapper;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.print.api.*;
@@ -20,10 +22,10 @@ import java.util.*;
 
 @Service
 public class PrintAgentAuthenticationServiceImpl implements PrintAgentAuthenticationService {
-    private final PrnAgentMapper agents;
+    private final AgentMapper agents;
     private final PrintAgentSecrets secrets;
 
-    public PrintAgentAuthenticationServiceImpl(PrnAgentMapper a, PrintAgentSecrets s) {
+    public PrintAgentAuthenticationServiceImpl(AgentMapper a, PrintAgentSecrets s) {
         agents = a;
         secrets = s;
     }

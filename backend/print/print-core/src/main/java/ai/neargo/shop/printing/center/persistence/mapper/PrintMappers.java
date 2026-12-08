@@ -10,7 +10,6 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 public final class PrintMappers {
     private PrintMappers() {}
 
-    public interface PrnAgentMapper extends BaseMapper<PrnAgent> {}
 
     public interface PrnPrinterMapper extends BaseMapper<PrnPrinter> {}
 
