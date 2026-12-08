@@ -30,7 +30,8 @@ import org.springframework.context.annotation.Import;
 @Import({ModuleDataSourceRegistrar.class, PlatformJdbcConfiguration.class})
 @MapperScan(basePackages = "ai.neargo.shop.invoice.mapper", markerInterface = BaseMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.INVOICE_SQL_SESSION_FACTORY)
-@MapperScan(basePackages = "ai.neargo.shop.printing", markerInterface = BaseMapper.class,
+// 打印：旧包 printing 与按设计表生成的 print.core（gen-print-entities.py）同绑打印句柄
+@MapperScan(basePackages = {"ai.neargo.shop.printing", "ai.neargo.shop.print.core"}, markerInterface = BaseMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.PRINT_SQL_SESSION_FACTORY)
 // 通知整包在服务库（TDD-通知与基础能力换句柄 N1）；全局扫描按包排除
 @MapperScan(basePackages = "ai.neargo.shop.message.mapper", markerInterface = BaseMapper.class,

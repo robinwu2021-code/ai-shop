@@ -1,0 +1,92 @@
+package ai.neargo.shop.print.core.persistence.entity;
+
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * 场景策略：门店某个场景是否自动打印、超时与重试次数、备用打印机、积压告警。不再另存版本；打印请求上本来就冻结了当时的策略内容
+ *
+ * <p>表 {@code prn_scene_policy}（平台服务库 n_service）。由 {@code backend/scripts/gen-print-entities.py} 从设计 DDL 生成，不要手改。
+ */
+@Getter
+@Setter
+@TableName("prn_scene_policy")
+public class PrnScenePolicy {
+
+    /** 主键，自增 */
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    /** 租户号 */
+    private String tenantNo;
+
+    /** 所属经营主体号 */
+    private String entityNo;
+
+    /** 门店号 */
+    private String storeNo;
+
+    /** 策略编号 */
+    private String policyNo;
+
+    /** 打印场景 */
+    private String scene;
+
+    /** 是否自动打印：1 是 / 0 否 */
+    private Integer enabled;
+
+    /** 是否关键场景（如后厨单），关键场景失败要更强提醒：1 是 / 0 否 */
+    private Integer critical;
+
+    /** 哪些业务时点触发打印，如付款成功、接单、出餐 */
+    private String triggerTypes;
+
+    /** 主打印机不可用时的备用打印机编号 */
+    private String fallbackPrinterNo;
+
+    /** 提交给打印机的超时（秒） */
+    private Integer submitTimeoutSeconds;
+
+    /** 等待出纸结果的超时（秒） */
+    private Integer resultTimeoutSeconds;
+
+    /** 最多重试次数 */
+    private Integer maxRetryCount;
+
+    /** 积压超过多少秒发告警 */
+    private Integer backlogAlertSeconds;
+
+    /** 超过多少秒未打的任务视为过时不再自动打 */
+    private Integer staleAfterSeconds;
+
+    /** 失败或积压时通知谁、走哪些渠道 */
+    private String notificationPolicy;
+
+    /** 伴随导出 PDF 的默认策略 */
+    private String outputOptions;
+
+    /** 当前策略内容摘要，打印请求冻结策略时一并记下用于对账 */
+    private String policySnapshotHash;
+
+    /** 创建时间 */
+    @TableField(fill = FieldFill.INSERT)
+    private LocalDateTime createdAt;
+
+    /** 创建人 */
+    @TableField(fill = FieldFill.INSERT)
+    private String createdBy;
+
+    /** 更新时间，每次修改自动更新 */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private LocalDateTime updatedAt;
+
+    /** 更新人 */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private String updatedBy;
+}

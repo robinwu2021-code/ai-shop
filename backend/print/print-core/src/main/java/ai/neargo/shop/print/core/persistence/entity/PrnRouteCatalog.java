@@ -1,0 +1,77 @@
+package ai.neargo.shop.print.core.persistence.entity;
+
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * 打印路由：门店某个场景的路由集；每行一版，含有序的规则——什么条件、打到哪台、用哪个模板、几份
+ *
+ * <p>表 {@code prn_route_catalog}（平台服务库 n_service）。由 {@code backend/scripts/gen-print-entities.py} 从设计 DDL 生成，不要手改。
+ */
+@Getter
+@Setter
+@TableName("prn_route_catalog")
+public class PrnRouteCatalog {
+
+    /** 主键，自增 */
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    /** 租户号 */
+    private String tenantNo;
+
+    /** 所属经营主体号 */
+    private String entityNo;
+
+    /** 门店号 */
+    private String storeNo;
+
+    /** 路由集编号，跨版本不变 */
+    private String routeNo;
+
+    /** 打印场景 */
+    private String scene;
+
+    /** 版本号，同一路由集从 1 递增 */
+    private Integer versionNo;
+
+    /** 版本状态：DRAFT 草稿 / ACTIVE 生效 / DISABLED 停用 */
+    private String status;
+
+    /** 本版生效时刻 */
+    private LocalDateTime effectiveFrom;
+
+    /** 本版失效时刻；空表示一直有效 */
+    private LocalDateTime effectiveTo;
+
+    /** 发布时刻，发布后规则不可再改 */
+    private LocalDateTime publishedAt;
+
+    /** 有序路由规则：每条含稳定规则键、匹配条件、目标打印机或工作站、模板及份数 */
+    private String rules;
+
+    /** 规则内容摘要 */
+    private String contentHash;
+
+    /** 创建时间 */
+    @TableField(fill = FieldFill.INSERT)
+    private LocalDateTime createdAt;
+
+    /** 创建人 */
+    @TableField(fill = FieldFill.INSERT)
+    private String createdBy;
+
+    /** 更新时间，每次修改自动更新 */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private LocalDateTime updatedAt;
+
+    /** 更新人 */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private String updatedBy;
+}

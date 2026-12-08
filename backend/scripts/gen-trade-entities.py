@@ -47,8 +47,10 @@ GROUPS = [
     (r'^chn_', 'ChannelMappers', 'TradeTableMapper', '渠道：连接、资源映射、同步范围、账号、渠道订单'),
     (r'^cmt_', 'CommunityMappers', 'TradeTableMapper', '社区团购：自提点、团期、到货批次'),
     (r'^rfq_', 'RfqMappers', 'TradeTableMapper', '求购报价：求购、意向、报价'),
+    # 打印事实与业务同事务冻结（Pocket《05-打印模块需求与设计》D6/F，2026-12-08）
+    (r'^biz_print_fact$', 'PrintFactMappers', 'TradeTableMapper', '营业日与凭证：打印事实'),
 ]
-PREFIXES = ('ord_', 'prd_', 'rsv_', 'chn_', 'cmt_', 'rfq_')
+PREFIXES = ('ord_', 'prd_', 'rsv_', 'chn_', 'cmt_', 'rfq_', 'biz_')
 
 MYSQL_RESERVED = set('''
 accessible add all alter analyze and as asc asensitive before between bigint binary blob both by call cascade case change char

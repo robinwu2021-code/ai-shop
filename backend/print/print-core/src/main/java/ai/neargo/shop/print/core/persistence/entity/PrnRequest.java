@@ -1,0 +1,143 @@
+package ai.neargo.shop.print.core.persistence.entity;
+
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * 打印请求：一次“该打”的需求，包括因为没配打印机而没打成的。用类型区分两种：正式打印、模拟打印（不出纸，只验证模板与路由，记预期与实际结果）
+ *
+ * <p>表 {@code prn_request}（平台服务库 n_service）。由 {@code backend/scripts/gen-print-entities.py} 从设计 DDL 生成，不要手改。
+ */
+@Getter
+@Setter
+@TableName("prn_request")
+public class PrnRequest {
+
+    /** 主键，自增 */
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    /** 租户号 */
+    private String tenantNo;
+
+    /** 所属经营主体号 */
+    private String entityNo;
+
+    /** 门店号 */
+    private String storeNo;
+
+    /** 打印请求号 */
+    private String requestNo;
+
+    /** 请求类型：LIVE 正式打印 / SIMULATION 模拟打印（不出纸，只验证模板与路由） */
+    private String requestType;
+
+    /** 发起模拟的操作号（模拟时有值） */
+    private String operationNo;
+
+    /** 订单号 */
+    private String orderNo;
+
+    /** 子订单号 */
+    private String subOrderNo;
+
+    /** 来源业务类型 */
+    private String bizType;
+
+    /** 来源业务单号 */
+    private String bizNo;
+
+    /** 来源业务单版本 */
+    private String bizRevision;
+
+    /** 打印场景 */
+    private String scene;
+
+    /** 触发时点 */
+    private String triggerType;
+
+    /** 来源引用：打印事实编号、类型、单号、版本、快照引用；模拟时为样例 SAMPLE / 任务 JOB / 事实 FACT 的引用 */
+    private String sourceRef;
+
+    /** 规范业务触发身份摘要，同一业务触发只产生一个请求 */
+    private String triggerKey;
+
+    /** 业务事实发生时刻 */
+    private LocalDateTime sourceOccurredAt;
+
+    /** 当时场景策略的标识 */
+    private String policyVersionNo;
+
+    /** 冻结的当时场景策略内容 */
+    private String policySnapshot;
+
+    /** 伴随导出 PDF 的策略，默认关闭 */
+    private String outputOptions;
+
+    /** 冻结的来源数据快照；模拟时为输入样例 */
+    private String sourceSnapshot;
+
+    /** 来源快照摘要 */
+    private String sourceSnapshotHash;
+
+    /** 模拟用样例编码 */
+    private String fixtureCode;
+
+    /** 模拟用样例版本 */
+    private String fixtureVersion;
+
+    /** 模拟时模板选取过程快照（候选、选中版本、降级记录） */
+    private String templateResolutionSnapshot;
+
+    /** 模拟产出的文档与布局（带模拟水印），不可变 */
+    private String documentSnapshots;
+
+    /** 模拟的预期结果（应打到哪几台、几份） */
+    private String expectedResults;
+
+    /** 模拟的实际结果 */
+    private String actualResults;
+
+    /** 状态：PENDING 待处理 / BLOCKED 受阻（如没配打印机）/ GENERATED 已生成批次 / CANCELLED 已取消 / SKIPPED 按策略跳过；模拟另有 RUNNING 执行中 / PASSED 通过 / FAILED 不通过 */
+    private String status;
+
+    /** 受阻原因码，如 NO_PRINTER 未配置打印机 */
+    private String blockCode;
+
+    /** 模拟执行最近一次错误码 */
+    private String lastErrorCode;
+
+    /** 受阻时下次检查时刻 */
+    private LocalDateTime nextCheckAt;
+
+    /** 过此时刻仍未打成则不再自动打 */
+    private LocalDateTime deadlineAt;
+
+    /** 取消时刻 */
+    private LocalDateTime cancelledAt;
+
+    /** 模拟完成时刻 */
+    private LocalDateTime finishedAt;
+
+    /** 创建时间 */
+    @TableField(fill = FieldFill.INSERT)
+    private LocalDateTime createdAt;
+
+    /** 创建人 */
+    @TableField(fill = FieldFill.INSERT)
+    private String createdBy;
+
+    /** 更新时间，每次修改自动更新 */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private LocalDateTime updatedAt;
+
+    /** 更新人 */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private String updatedBy;
+}
