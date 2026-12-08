@@ -69,6 +69,27 @@ public class OpsAlertAdapter implements OpsAlertPort {
     }
 
     @Override
+    public boolean invoiceAttention(InvoiceAttention attention, List<String> receivers, String link) {
+        if (receivers == null || receivers.isEmpty()) {
+            return false;
+        }
+        String title = Messages.get("invoice.attention.title", attention.code());
+        String body = Messages.get("invoice.attention.body", nvl(attention.entityNo(), "-"),
+                nvl(attention.subject(), "-"), nvl(attention.detail(), "-"));
+        boolean delivered = true;
+        for (String receiver : receivers) {
+            try {
+                messageService.pushTo(MsgMessage.RECEIVER_OPS, receiver, MessageService.SYSTEM, title, body, link,
+                        attention.dedupKey() + ":" + receiver);
+            } catch (RuntimeException failure) {
+                delivered = false;
+                log.warn("Invoice attention delivery failed: {}", failure.getClass().getSimpleName());
+            }
+        }
+        return delivered;
+    }
+
+    @Override
     public void approvalTodo(ApprovalTodo todo, List<String> receivers, String link) {
         for (String receiver : receivers == null ? List.<String>of() : receivers) {
             try {

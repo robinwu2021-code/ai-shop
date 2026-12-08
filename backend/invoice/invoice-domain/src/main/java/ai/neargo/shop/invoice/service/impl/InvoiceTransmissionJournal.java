@@ -115,6 +115,32 @@ public class InvoiceTransmissionJournal implements InvoiceTransmissionAuditServi
         }));
     }
 
+    /**
+     * 回执推进任务并留一对 {@code RECEIPT} 往来记录（TDD-发票中等项 §2.3）。退件只改已送达的任务，确认只改未送达的；
+     * 任务已被别人改过（条件更新落空）返回 false，什么都不写。
+     *
+     * @param onRejected 退件改状态成功后、同一事务里要做的事（注销被退时发票回到已开立）
+     */
+    boolean receipt(IvcTransmission task, boolean rejected, String gatewayRef, String error, LocalDateTime now,
+            Runnable onRejected) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            var update = current(task).set("updated_at", now);
+            if (rejected)
+                update.eq("status", "SENT").set("status", InvoiceTransmissionServiceImpl.NEEDS_REVIEW)
+                        .set("last_error", error).set("deadline_level", 0);
+            else
+                update.ne("status", "SENT").set("status", "SENT").set("gateway_ref", gatewayRef)
+                        .set("last_error", null).set("deadline_level", 2);
+            if (transmissions.update(null, update) != 1) return false;
+            if (!rejected) finishDisplaced(task, "RECONCILED_BY_RECEIPT", now);
+            else if (onRejected != null) onRejected.run();
+            var started = start(task, "RECEIPT", task.getRefNo(), null, null, null, null, now);
+            audit.insert(started);
+            finish(started, rejected ? "REJECTED" : "RECONCILED", rejected ? "PROVIDER_REJECTED" : null, now);
+            return true;
+        }));
+    }
+
     IvcTransmissionAttempt startQuery(IvcTransmission task, String operation, String invoiceNo, String actorNo,
             Long accountRevision, LocalDateTime now) {
         return transactions.execute(status -> {

@@ -1,5 +1,9 @@
 package ai.neargo.shop.invoice.service;
 
+import ai.neargo.shop.invoice.gateway.ReceiptCapability;
+
+import java.util.List;
+
 import ai.neargo.shop.invoice.dto.InvoiceDtos.ProviderCheckVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.UploadBacklogVO;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
@@ -52,4 +56,15 @@ public interface InvoiceTransmissionService {
 
     /** 本门店的上传积压概览（B 端列表页提示用）。 */
     UploadBacklogVO backlog(Scope scope);
+
+    /**
+     * 处理一批回执（TDD-发票中等项 §2.3），状态只在这里推进：退件把已送达的任务转待人工、确认把未送达的补记为送达；
+     * 早于任务最后一次更新的旧回执不处理。
+     *
+     * @return [退件转待人工, 补记送达, 未对上]
+     */
+    int[] applyReceipts(String gatewayCode, List<ReceiptCapability.Receipt> receipts);
+
+    /** 向每个能拉回执的供应商取 {@code since} 之后的回执并处理。@return 各项合计，同 {@link #applyReceipts} */
+    int[] pollReceipts(Instant since);
 }

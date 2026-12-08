@@ -214,6 +214,7 @@ class InvoiceServiceMysqlTest {
         gateway.fail.set(false);
         gateway.overrideSend = null;
         gateway.payloads.clear();
+        gateway.receipts.clear();
         secondProvider.seen.clear();
         secondProvider.sends.set(0);
         secondProvider.queryState = QueryCapability.ProviderInvoiceStatus.State.ISSUED;
@@ -1979,6 +1980,63 @@ class InvoiceServiceMysqlTest {
     }
 
     /** TDD-发票B端接口补齐 AC4：厂商选项带名称；没有词条时回代号。 */
+    /** TDD-发票中等项 AC5–AC7、AC9：回执退件转待人工并留 RECEIPT 记录；旧回执、对不上的不动；确认补记送达。 */
+    @Test
+    void receiptsMoveDeliveredUploadsAndKeepAnAttemptRecord() {
+        sources.paid("SO1", 1_000);
+        var r = issue("SO1");
+        assertEquals(1, transmissions.transmitDue(10));
+        String ref = svc.queryForObject("SELECT gateway_ref FROM ivc_transmission WHERE ref_no=?", String.class,
+                r.invoiceNo());
+        var past = java.time.Instant.now().minus(java.time.Duration.ofHours(1));
+        var later = java.time.Instant.now().plusSeconds(5);
+        var Rejected = ai.neargo.shop.invoice.gateway.ReceiptCapability.Receipt.Result.REJECTED;
+
+        // 旧回执（早于任务送达）与对不上的回执号：不改任务
+        gateway.receipts.add(new ai.neargo.shop.invoice.gateway.ReceiptCapability.Receipt(ref, Rejected, "old", past));
+        gateway.receipts.add(new ai.neargo.shop.invoice.gateway.ReceiptCapability.Receipt("G-404", Rejected, "x", later));
+        assertArrayEquals(new int[] {0, 0, 1}, transmissions.pollReceipts(past.minusSeconds(60)));
+        assertEquals("SENT", invoices.get(SCOPE, r.invoiceNo()).uploadStatus());
+
+        // 新的退件：转待人工、带原因、回到期限巡检
+        gateway.receipts.clear();
+        gateway.receipts.add(new ai.neargo.shop.invoice.gateway.ReceiptCapability.Receipt(ref, Rejected,
+                "TURNKEY_ERR:F0401_X.xml", later));
+        assertArrayEquals(new int[] {1, 0, 0}, transmissions.pollReceipts(past));
+        assertEquals("REVIEW", invoices.get(SCOPE, r.invoiceNo()).uploadStatus());
+        var row = svc.queryForMap("SELECT last_error, deadline_level FROM ivc_transmission WHERE ref_no=?",
+                r.invoiceNo());
+        assertEquals("TURNKEY_ERR:F0401_X.xml", row.get("last_error"));
+        assertEquals(0, ((Number) row.get("deadline_level")).intValue(), "回到期限巡检");
+        assertTrue(transmissionAudit.list(SCOPE, r.invoiceNo()).stream()
+                .anyMatch(a -> a.operation().equals("RECEIPT") && a.outcome().equals("REJECTED")));
+
+        // 同一条再扫一遍：已是待人工，不重复处理
+        assertArrayEquals(new int[] {0, 0, 0}, transmissions.pollReceipts(past));
+
+        // 对方事后确认收下：补记已送达
+        assertArrayEquals(new int[] {0, 1, 0}, transmissions.applyReceipts("TEST", List.of(
+                new ai.neargo.shop.invoice.gateway.ReceiptCapability.Receipt(ref,
+                        ai.neargo.shop.invoice.gateway.ReceiptCapability.Receipt.Result.CONFIRMED, null,
+                        java.time.Instant.now().plusSeconds(10)))));
+        assertEquals("SENT", invoices.get(SCOPE, r.invoiceNo()).uploadStatus());
+    }
+
+    /** TDD-发票中等项 AC4：经能力接口的厂商调用在统一审计留痕，不带密钥。 */
+    @Test
+    void providerCallsAreTracedInTheAuditLog() {
+        useProvider();
+        audit.entries.clear();
+        sources.paid("SO1", 1_000);
+        var r = issue("SO1");
+        transmissions.transmitDue(10);
+        transmissions.checkWithProvider(SCOPE, r.invoiceNo());
+        var calls = audit.entries.stream().filter(e -> e.action().equals("INVOICE_PROVIDER_CALL")).toList();
+        assertTrue(calls.stream().anyMatch(e -> e.detail().startsWith("op=QueryCapability.queryStatus")
+                && e.detail().contains("outcome=OK")), calls.toString());
+        assertTrue(calls.stream().noneMatch(e -> e.detail().contains("secret")), calls.toString());
+    }
+
     @Test
     void providerOptionsCarryName() {
         var options = setup.providerOptions("TW_EGUI").options();
@@ -2524,8 +2582,14 @@ class InvoiceServiceMysqlTest {
         }
     }
 
-    static final class FlakyGateway implements InvoiceGateway {
+    static final class FlakyGateway implements InvoiceGateway, ai.neargo.shop.invoice.gateway.ReceiptCapability {
         final AtomicBoolean fail = new AtomicBoolean();
+        /** 测试里排好的回执：拉取时按 since 过滤 */
+        final List<Receipt> receipts = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        public List<Receipt> pollReceipts(java.time.Instant since) {
+            return receipts.stream().filter(r -> r.at() == null || r.at().isAfter(since)).toList();
+        }
         final List<String> payloads = new ArrayList<>();
         volatile java.util.function.Function<GatewayRequest, GatewayReceipt> overrideSend;
 

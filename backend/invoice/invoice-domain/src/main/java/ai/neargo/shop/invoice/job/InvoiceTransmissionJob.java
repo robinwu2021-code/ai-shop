@@ -41,6 +41,10 @@ public class InvoiceTransmissionJob implements JobHandler {
     @Value("${shop.invoice.revoke.reissue-alert-days:5}")
     private int reissueAlertDays;
 
+    /** 回执只看这么久以内的（TDD-发票中等项 §2.3）；重复扫到的由时间判定与条件更新挡掉 */
+    @Value("${shop.invoice.receipt.lookback-hours:72}")
+    private int receiptLookbackHours;
+
     public InvoiceTransmissionJob(InvoiceTransmissionService transmissions, JobSupport jobs) {
         this.transmissions = transmissions;
         this.jobs = jobs;
@@ -69,6 +73,9 @@ public class InvoiceTransmissionJob implements JobHandler {
         int sent = transmissions.transmitDue(limit);
         int[] r = transmissions.checkRevocations(Instant.now(), Duration.ofMinutes(revokeCheckMinutes),
                 Duration.ofHours(revokePendingAlertHours), Duration.ofDays(reissueAlertDays));
-        return JobResult.ok("sent=" + sent + " revoked=" + r[0] + " revokeFailed=" + r[1] + " revokeAlerts=" + r[2]);
+        int[] receipts = transmissions.pollReceipts(Instant.now().minus(Duration.ofHours(receiptLookbackHours)));
+        return JobResult.ok("sent=" + sent + " revoked=" + r[0] + " revokeFailed=" + r[1] + " revokeAlerts=" + r[2]
+                + " receiptRejected=" + receipts[0] + " receiptConfirmed=" + receipts[1]
+                + " receiptUnmatched=" + receipts[2]);
     }
 }
