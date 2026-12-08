@@ -76,34 +76,6 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             Clock clock,
             ServiceSourceObservation observations,
             ServiceSourceBinding bindingService,
-            WorkOrderPreparation preparation) {
-        this.manual = null;
-        this.db = db;
-        this.access = access;
-        this.query = query;
-        this.orders = orders;
-        this.tasks = tasks;
-        this.bindings = bindings;
-        this.submissions = submissions;
-        this.checkout = checkout;
-        this.clock = clock;
-        this.observations = observations;
-        this.bindingService = bindingService;
-        this.preparation = preparation;
-    }
-
-    public ServiceSubmissionServiceImpl(
-            AppointmentPersistence db,
-            ServiceSubmissionAccess access,
-            ServiceSubmissionQuery query,
-            BeautyMappers.WorkOrderMapper orders,
-            BeautyMappers.ServiceTaskMapper tasks,
-            BeautyMappers.ServiceSubmissionMapper submissions,
-            BeautyMappers.TradeBindingMapper bindings,
-            ObjectProvider<CheckoutPort> checkout,
-            Clock clock,
-            ServiceSourceObservation observations,
-            ServiceSourceBinding bindingService,
             WorkOrderPreparation preparation,
             ObjectProvider<ManualServiceAdmissionPort> manual) {
         this.manual = manual;
