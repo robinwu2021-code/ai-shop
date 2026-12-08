@@ -17,9 +17,7 @@ public final class PrintMappers {
 
     public interface PrnPrinterRuntimeMapper extends BaseMapper<PrnPrinterRuntime> {}
 
-    public interface PrnTemplateMapper extends BaseMapper<PrnTemplate> {}
 
-    public interface PrnTemplateVersionMapper extends BaseMapper<PrnTemplateVersion> {}
 
     public interface PrnRouteMapper extends BaseMapper<PrnRoute> {}
 

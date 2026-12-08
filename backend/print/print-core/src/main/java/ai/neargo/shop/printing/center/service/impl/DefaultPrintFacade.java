@@ -309,7 +309,9 @@ public class DefaultPrintFacade
                     job.setCopyIndex(copy);
                     job.setRequired(match.required() ? 1 : 0);
                     job.setPrinterNo(printer.getPrinterNo());
-                    job.setTemplateVersionNo(template.templateVersionNo());
+                    job.setTemplateNo(template.templateNo());
+                    job.setTemplateVersionNo(
+                            template.templateVersion() == null ? null : String.valueOf(template.templateVersion()));
                     var slots =
                             new SystemPrintSlots(
                                     job.getJobNo(),

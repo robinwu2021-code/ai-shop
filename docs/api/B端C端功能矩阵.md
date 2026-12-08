@@ -396,9 +396,9 @@
 | GET | `/biz/print/scenes/{scene}/examples` | biz:print:config |
 | GET | `/biz/print/scenes/{scene}/fields` | biz:print:config |
 | POST | `/biz/print/template-resolutions/preview` | biz:print:config |
-| PUT | `/biz/print/template-versions/{versionNo}` | biz:print:config |
-| POST | `/biz/print/template-versions/{versionNo}/preview` | biz:print:config |
-| POST | `/biz/print/template-versions/{versionNo}/publish` | biz:print:config |
+| PUT | `/biz/print/templates/{templateNo}/versions/{versionNo}` | biz:print:config |
+| POST | `/biz/print/templates/{templateNo}/versions/{versionNo}/preview` | biz:print:config |
+| POST | `/biz/print/templates/{templateNo}/versions/{versionNo}/publish` | biz:print:config |
 | GET | `/biz/print/templates` | biz:print:config |
 | POST | `/biz/print/templates` | biz:print:config |
 | GET | `/biz/print/templates/{templateNo}/versions` | biz:print:config |

@@ -4129,9 +4129,9 @@ PrintAgentIdentity authenticate(OpaqueAgentCredential credential, AgentRequestPu
 | C05 | GET `/biz/print/templates` | BizPrintTemplateController | PrintTemplateService | `PageData<TemplateVO> listTemplates(ListTemplatesQuery query, PrintActor actor)` |
 | C06 | POST `/biz/print/templates` | BizPrintTemplateController | PrintTemplateService | `PrintOperation createTemplate(CreateTemplateReq request, PrintActor actor)` |
 | C07 | POST `/biz/print/templates/{templateNo}/versions` | BizPrintTemplateController | PrintTemplateService | `PrintOperation createTemplateVersion(String templateNo, CreateTemplateVersionReq request, PrintActor actor)` |
-| C08 | PUT `/biz/print/template-versions/{versionNo}` | BizPrintTemplateController | PrintTemplateService | `PrintOperation updateTemplateDraft(String versionNo, UpdateTemplateDraftReq request, PrintActor actor)` |
-| C09 | POST `/biz/print/template-versions/{versionNo}/preview` | BizPrintTemplateController | PrintTemplateService | `PreviewVO previewTemplate(String versionNo, PreviewTemplateReq request, PrintActor actor)` |
-| C10 | POST `/biz/print/template-versions/{versionNo}/publish` | BizPrintTemplateController | PrintTemplateService | `PrintOperation publishTemplate(String versionNo, PublishTemplateReq request, PrintActor actor)` |
+| C08 | PUT `/biz/print/templates/{templateNo}/versions/{versionNo}` | BizPrintTemplateController | PrintTemplateService | `PrintOperation updateTemplateDraft(String versionNo, UpdateTemplateDraftReq request, PrintActor actor)` |
+| C09 | POST `/biz/print/templates/{templateNo}/versions/{versionNo}/preview` | BizPrintTemplateController | PrintTemplateService | `PreviewVO previewTemplate(String versionNo, PreviewTemplateReq request, PrintActor actor)` |
+| C10 | POST `/biz/print/templates/{templateNo}/versions/{versionNo}/publish` | BizPrintTemplateController | PrintTemplateService | `PrintOperation publishTemplate(String versionNo, PublishTemplateReq request, PrintActor actor)` |
 | C11 | GET `/biz/print/templates/{templateNo}/versions` | BizPrintTemplateController | PrintTemplateService | `PageData<TemplateVersionVO> listTemplateVersions(String templateNo, ListTemplateVersionsQuery query, PrintActor actor)` |
 | C12 | GET `/biz/print/routes` | BizPrintRouteController | PrintRouteService | `PageData<RouteVO> listRoutes(ListRoutesQuery query, PrintActor actor)` |
 | C13 | POST `/biz/print/routes` | BizPrintRouteController | PrintRouteService | `PrintOperation createRoute(CreateRouteReq request, PrintActor actor)` |

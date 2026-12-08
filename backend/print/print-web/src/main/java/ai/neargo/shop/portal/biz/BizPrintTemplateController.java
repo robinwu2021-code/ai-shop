@@ -59,31 +59,35 @@ public class BizPrintTemplateController {
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:config')")
-    @PutMapping("/biz/print/template-versions/{versionNo}")
+    @PutMapping("/biz/print/templates/{templateNo}/versions/{versionNo}")
     public PrintOperation updateTemplateDraft(
-            @PathVariable("versionNo") String versionNo,
+            @PathVariable("templateNo") String templateNo,
+            @PathVariable("versionNo") int versionNo,
             @RequestBody UpdateTemplateDraftReq request,
             @RequestHeader("Idempotency-Key") String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
-        return service0.updateTemplateDraft(versionNo, request, actor);
+        return service0.updateTemplateDraft(templateNo, versionNo, request, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:config')")
-    @PostMapping("/biz/print/template-versions/{versionNo}/preview")
+    @PostMapping("/biz/print/templates/{templateNo}/versions/{versionNo}/preview")
     public PreviewVO previewTemplate(
-            @PathVariable("versionNo") String versionNo, @RequestBody PreviewTemplateReq request) {
+            @PathVariable("templateNo") String templateNo,
+            @PathVariable("versionNo") int versionNo,
+            @RequestBody PreviewTemplateReq request) {
         var actor = actors.merchant(null);
-        return service0.previewTemplate(versionNo, request, actor);
+        return service0.previewTemplate(templateNo, versionNo, request, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:config')")
-    @PostMapping("/biz/print/template-versions/{versionNo}/publish")
+    @PostMapping("/biz/print/templates/{templateNo}/versions/{versionNo}/publish")
     public PrintOperation publishTemplate(
-            @PathVariable("versionNo") String versionNo,
+            @PathVariable("templateNo") String templateNo,
+            @PathVariable("versionNo") int versionNo,
             @RequestBody PublishTemplateReq request,
             @RequestHeader("Idempotency-Key") String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
-        return service0.publishTemplate(versionNo, request, actor);
+        return service0.publishTemplate(templateNo, versionNo, request, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:config')")

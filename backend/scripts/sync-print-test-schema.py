@@ -7,7 +7,7 @@
 
 转换：bigint unsigned → BIGINT；json → TEXT；去掉 COMMENT、ON UPDATE、反引号；
 主键并到 id 列；UNIQUE KEY → CONSTRAINT UNIQUE；普通索引不建（测试库不需要）。
-测试库里没有这张表时追加到文件末尾（mysql 测试脚本用 $$ 作语句结束符）。
+测试库里没有这张表时追加到文件末尾（mysql 测试脚本用 $$ 作语句结束符）；RETIRED 里的旧表从测试库删掉。
 """
 import os
 import re
@@ -22,7 +22,9 @@ TARGETS = [
     ('backend/print/print-channel/src/test/resources/print-acceptance-schema.sql', ';'),
 ]
 # 已迁到 ai.neargo.shop.print.core.persistence 的表；每迁一个聚合加进来
-MIGRATED = ['prn_agent']
+MIGRATED = ['prn_agent', 'prn_template_catalog']
+# 设计里已并掉的旧表：测试库里删掉（不留过渡表）
+RETIRED = ['prn_template_version']
 
 
 def design_block(table):
@@ -63,6 +65,10 @@ def main():
         p = os.path.join(ROOT, rel)
         s = open(p, encoding='utf-8', newline='').read()
         new = s
+        for t in RETIRED:
+            pat = re.compile(r'\n*CREATE TABLE IF NOT EXISTS %s\s*\(.*?\n\)\s*%s\n?' % (t, re.escape(term)), re.S)
+            new = pat.sub('\n\n', new, count=1)
+            new = re.sub(r'\n*CREATE (UNIQUE )?INDEX[^\n]* ON %s\b[^\n]*\n' % t, '\n', new)
         for t in MIGRATED:
             block = design_block(t) + term
             pat = re.compile(r'CREATE TABLE IF NOT EXISTS %s\s*\(.*?\n\)\s*%s' % (t, re.escape(term)), re.S)
@@ -77,7 +83,7 @@ def main():
     if check:
         if stale:
             raise SystemExit('✗ 测试库打印表与设计不一致：%s' % ', '.join(stale))
-        print('✓ 测试库打印表与设计一致（%d 张）' % len(MIGRATED))
+        print('✓ 测试库打印表与设计一致（%d 张，已删旧表 %d 张）' % (len(MIGRATED), len(RETIRED)))
     else:
         print('已同步 %d 张表；改动 %d 个文件' % (len(MIGRATED), len(stale)))
 

@@ -1065,9 +1065,9 @@
 | POST | `/biz/print/simulations` | `@perm.canBiz('biz:print:simulate')` | 能提前判 | 默认构建 | 已入网关 | BizPrintSimulationController |
 | GET | `/biz/print/simulations/{simulationNo}` | `@perm.canBiz('biz:print:simulate')` | 能提前判 | 默认构建 | 已入网关 | BizPrintSimulationController |
 | POST | `/biz/print/template-resolutions/preview` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintTemplateController |
-| PUT | `/biz/print/template-versions/{versionNo}` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintTemplateController |
-| POST | `/biz/print/template-versions/{versionNo}/preview` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintTemplateController |
-| POST | `/biz/print/template-versions/{versionNo}/publish` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintTemplateController |
+| PUT | `/biz/print/templates/{templateNo}/versions/{versionNo}` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintTemplateController |
+| POST | `/biz/print/templates/{templateNo}/versions/{versionNo}/preview` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintTemplateController |
+| POST | `/biz/print/templates/{templateNo}/versions/{versionNo}/publish` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintTemplateController |
 | GET | `/biz/print/templates` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintTemplateController |
 | POST | `/biz/print/templates` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintTemplateController |
 | GET | `/biz/print/templates/{templateNo}/versions` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintTemplateController |

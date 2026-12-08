@@ -10626,48 +10626,38 @@ CREATE TABLE IF NOT EXISTS prn_printer_runtime
 
 CREATE TABLE IF NOT EXISTS prn_template_catalog
 (
+    -- 设计：平台服务库 n_service.prn_template_catalog（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    template_no VARCHAR(32) NOT NULL,
-    scope_key VARCHAR(80) NOT NULL,
-    store_no VARCHAR(64) NULL,
-    scene VARCHAR(32) NOT NULL,
-    variant_code VARCHAR(32) NOT NULL,
-    name VARCHAR(64) NOT NULL,
-    current_version_no VARCHAR(32) NULL,
-    status VARCHAR(16) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT prn_template_catalog_uk_prn_template_no UNIQUE (tenant_no, template_no),
-    CONSTRAINT uk_prn_template_scope UNIQUE (tenant_no, entity_no, scope_key, scene, variant_code)
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    template_no VARCHAR(32) DEFAULT NULL,
+    template_code VARCHAR(32) DEFAULT NULL,
+    scope_key VARCHAR(80) DEFAULT NULL,
+    scene VARCHAR(32) DEFAULT NULL,
+    variant_code VARCHAR(32) DEFAULT NULL,
+    name VARCHAR(64) DEFAULT NULL,
+    version_no INT DEFAULT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    effective_from DATETIME(3) DEFAULT NULL,
+    effective_to DATETIME(3) DEFAULT NULL,
+    published_at DATETIME(3) DEFAULT NULL,
+    format VARCHAR(24) DEFAULT NULL,
+    schema_version INT DEFAULT NULL,
+    payload_schema_version INT DEFAULT NULL,
+    paper_width_mm SMALLINT DEFAULT NULL,
+    content MEDIUMTEXT NULL,
+    content_hash VARCHAR(64) DEFAULT NULL,
+    compatible_capabilities TEXT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_prn_template_no UNIQUE (tenant_no, template_no, version_no),
+    CONSTRAINT uk_prn_template_scope UNIQUE (tenant_no, entity_no, scope_key, scene, variant_code, version_no)
 );
 
-CREATE TABLE IF NOT EXISTS prn_template_version
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    template_version_no VARCHAR(32) NOT NULL,
-    template_no VARCHAR(32) NOT NULL,
-    version_number INT NOT NULL,
-    format VARCHAR(24) NOT NULL,
-    schema_version INT NOT NULL,
-    payload_schema_version INT NOT NULL,
-    paper_width_mm SMALLINT NOT NULL,
-    content MEDIUMTEXT NOT NULL,
-    content_hash VARCHAR(64) NOT NULL,
-    compatible_capabilities TEXT NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    published_at DATETIME(3) NULL,
-    created_by VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_tpl_version_no UNIQUE (tenant_no, template_version_no),
-    CONSTRAINT uk_prn_tpl_version UNIQUE (tenant_no, template_no, version_number)
-);
 
 CREATE TABLE IF NOT EXISTS prn_route_catalog
 (

@@ -23,11 +23,13 @@ public interface PrintTemplateService {
             String templateNo, CreateTemplateVersionReq request, PrintActor actor);
 
     PrintOperation updateTemplateDraft(
-            String versionNo, UpdateTemplateDraftReq request, PrintActor actor);
+            String templateNo, int versionNo, UpdateTemplateDraftReq request, PrintActor actor);
 
-    PreviewVO previewTemplate(String versionNo, PreviewTemplateReq request, PrintActor actor);
+    PreviewVO previewTemplate(
+            String templateNo, int versionNo, PreviewTemplateReq request, PrintActor actor);
 
-    PrintOperation publishTemplate(String versionNo, PublishTemplateReq request, PrintActor actor);
+    PrintOperation publishTemplate(
+            String templateNo, int versionNo, PublishTemplateReq request, PrintActor actor);
 
     PageData<TemplateVersionVO> listTemplateVersions(
             String templateNo, ListTemplateVersionsQuery query, PrintActor actor);

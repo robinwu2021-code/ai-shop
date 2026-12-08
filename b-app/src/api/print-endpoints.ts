@@ -94,15 +94,15 @@ export const PRINT_ENDPOINTS = {
   },
   "C08": {
     "method": "PUT",
-    "path": "/biz/print/template-versions/{versionNo}"
+    "path": "/biz/print/templates/{templateNo}/versions/{versionNo}"
   },
   "C09": {
     "method": "POST",
-    "path": "/biz/print/template-versions/{versionNo}/preview"
+    "path": "/biz/print/templates/{templateNo}/versions/{versionNo}/preview"
   },
   "C10": {
     "method": "POST",
-    "path": "/biz/print/template-versions/{versionNo}/publish"
+    "path": "/biz/print/templates/{templateNo}/versions/{versionNo}/publish"
   },
   "C11": {
     "method": "GET",

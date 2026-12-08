@@ -106,9 +106,9 @@ A02只创建PAIRING记录；A04生成10分钟单次配对码，返回给管理�
 | C05 | GET /biz/print/templates | storeNo,scene?,variantCode?,page,size | PageData<TemplateVO>含可用继承模板；config |
 | C06 | POST /biz/print/templates | storeNo,scene,variantCode,name | Operation→templateNo；config |
 | C07 | POST /biz/print/templates/{templateNo}/versions | expectedRevision,format,schemaVersion,payloadSchemaVersion,paperWidthMm,content,compatibleCapabilities | Operation→templateVersionNo，DRAFT；config |
-| C08 | PUT /biz/print/template-versions/{versionNo} | expectedRevision,payloadSchemaVersion,paperWidthMm,content,compatibleCapabilities | Operation；仅DRAFT可改；config |
-| C09 | POST /biz/print/template-versions/{versionNo}/preview | sampleSourceRef,paperWidthMm | PreviewVO含warnings；config |
-| C10 | POST /biz/print/template-versions/{versionNo}/publish | expectedRevision,expectedTemplateRevision | Operation；校验后发布并切头指针；config |
+| C08 | PUT /biz/print/templates/{templateNo}/versions/{versionNo} | expectedRevision,payloadSchemaVersion,paperWidthMm,content,compatibleCapabilities | Operation；仅DRAFT可改；config |
+| C09 | POST /biz/print/templates/{templateNo}/versions/{versionNo}/preview | sampleSourceRef,paperWidthMm | PreviewVO含warnings；config |
+| C10 | POST /biz/print/templates/{templateNo}/versions/{versionNo}/publish | expectedRevision,expectedTemplateRevision | Operation；校验后发布并切头指针；config |
 | C11 | GET /biz/print/templates/{templateNo}/versions | page,size | PageData<TemplateVersionVO>；config |
 | C12 | GET /biz/print/routes | storeNo,scene?,page,size | PageData<RouteVO>；config |
 | C13 | POST /biz/print/routes | storeNo,scene | Operation→routeNo；config |

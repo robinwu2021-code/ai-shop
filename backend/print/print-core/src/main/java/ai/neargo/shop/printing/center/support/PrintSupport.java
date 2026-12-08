@@ -98,6 +98,11 @@ public final class PrintSupport {
         require(expected != null && expected.equals(row.getVersion()), "print.revisionConflict");
     }
 
+    /** 接口带来的 expectedRevision 与行上的乐观锁 version 比对（新持久层各表通用）。 */
+    public static void expect(Long version, Long expected) {
+        require(expected != null && expected.equals(version), "print.revisionConflict");
+    }
+
     /** 带 {@code @Version} 的按主键更新：影响行数不是 1 就是被别人抢先改了。 */
     public static void updated(int rows) {
         require(rows == 1, "print.revisionConflict");

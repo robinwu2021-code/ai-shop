@@ -6,7 +6,7 @@ import java.util.*;
 
 public record ResolvedTemplate(
         String templateNo,
-        String templateVersionNo,
+        Integer templateVersion,
         String builtinKey,
         int payloadSchemaVersion,
         String scene,

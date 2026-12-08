@@ -795,9 +795,9 @@ B端	零售	GET	/biz/print/simulations	GET /biz/print/simulations	portal.biz.Biz
 B端	零售	POST	/biz/print/simulations	POST /biz/print/simulations	portal.biz.BizPrintSimulationController#create	是	1	invoice.generatePdf		
 B端	零售	GET	/biz/print/simulations/{simulationNo}	GET /biz/print/simulations/{}	portal.biz.BizPrintSimulationController#get	是	0			
 B端	零售	POST	/biz/print/template-resolutions/preview	POST /biz/print/template-resolutions/preview	portal.biz.BizPrintTemplateController#previewResolution	否	0			
-B端	零售	PUT	/biz/print/template-versions/{versionNo}	PUT /biz/print/template-versions/{}	portal.biz.BizPrintTemplateController#updateTemplateDraft	否	0			
-B端	零售	POST	/biz/print/template-versions/{versionNo}/preview	POST /biz/print/template-versions/{}/preview	portal.biz.BizPrintTemplateController#previewTemplate	否	0			
-B端	零售	POST	/biz/print/template-versions/{versionNo}/publish	POST /biz/print/template-versions/{}/publish	portal.biz.BizPrintTemplateController#publishTemplate	否	0			
+B端	零售	PUT	/biz/print/templates/{templateNo}/versions/{versionNo}	PUT /biz/print/templates/{}/versions/{}	portal.biz.BizPrintTemplateController#updateTemplateDraft	否	0			
+B端	零售	POST	/biz/print/templates/{templateNo}/versions/{versionNo}/preview	POST /biz/print/templates/{}/versions/{}/preview	portal.biz.BizPrintTemplateController#previewTemplate	否	0			
+B端	零售	POST	/biz/print/templates/{templateNo}/versions/{versionNo}/publish	POST /biz/print/templates/{}/versions/{}/publish	portal.biz.BizPrintTemplateController#publishTemplate	否	0			
 B端	零售	GET	/biz/print/templates	GET /biz/print/templates	portal.biz.BizPrintTemplateController#listTemplates	否	0			
 B端	零售	POST	/biz/print/templates	POST /biz/print/templates	portal.biz.BizPrintTemplateController#createTemplate	否	0			
 B端	零售	GET	/biz/print/templates/{templateNo}/versions	GET /biz/print/templates/{}/versions	portal.biz.BizPrintTemplateController#listTemplateVersions	否	0			

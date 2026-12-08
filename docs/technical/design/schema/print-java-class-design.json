@@ -9200,7 +9200,7 @@
     {
       "id": "C08",
       "httpMethod": "PUT",
-      "path": "/biz/print/template-versions/{versionNo}",
+      "path": "/biz/print/templates/{templateNo}/versions/{versionNo}",
       "request": "expectedRevision,payloadSchemaVersion,paperWidthMm,content,compatibleCapabilities",
       "response": "Operation；仅DRAFT可改；config",
       "controllerSignature": "PrintOperation updateTemplateDraft(String versionNo, UpdateTemplateDraftReq request, String idempotencyKey)",
@@ -9216,7 +9216,7 @@
     {
       "id": "C09",
       "httpMethod": "POST",
-      "path": "/biz/print/template-versions/{versionNo}/preview",
+      "path": "/biz/print/templates/{templateNo}/versions/{versionNo}/preview",
       "request": "sampleSourceRef,paperWidthMm",
       "response": "PreviewVO含warnings；config",
       "controllerSignature": "PreviewVO previewTemplate(String versionNo, PreviewTemplateReq request)",
@@ -9232,7 +9232,7 @@
     {
       "id": "C10",
       "httpMethod": "POST",
-      "path": "/biz/print/template-versions/{versionNo}/publish",
+      "path": "/biz/print/templates/{templateNo}/versions/{versionNo}/publish",
       "request": "expectedRevision,expectedTemplateRevision",
       "response": "Operation；校验后发布并切头指针；config",
       "controllerSignature": "PrintOperation publishTemplate(String versionNo, PublishTemplateReq request, String idempotencyKey)",

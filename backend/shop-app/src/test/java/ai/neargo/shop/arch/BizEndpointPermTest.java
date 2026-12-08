@@ -267,9 +267,9 @@ class BizEndpointPermTest {
                     put("/biz/print/simulations", BizPerms.PRINT_SIMULATE);
                     put("/biz/print/simulations/{simulationNo}", BizPerms.PRINT_SIMULATE);
                     put("/biz/print/template-resolutions/preview", BizPerms.PRINT_CONFIG);
-                    put("/biz/print/template-versions/{versionNo}", BizPerms.PRINT_CONFIG);
-                    put("/biz/print/template-versions/{versionNo}/preview", BizPerms.PRINT_CONFIG);
-                    put("/biz/print/template-versions/{versionNo}/publish", BizPerms.PRINT_CONFIG);
+                    put("/biz/print/templates/{templateNo}/versions/{versionNo}", BizPerms.PRINT_CONFIG);
+                    put("/biz/print/templates/{templateNo}/versions/{versionNo}/preview", BizPerms.PRINT_CONFIG);
+                    put("/biz/print/templates/{templateNo}/versions/{versionNo}/publish", BizPerms.PRINT_CONFIG);
                     put("/biz/print/templates", BizPerms.PRINT_CONFIG);
                     put("/biz/print/templates/{templateNo}/versions", BizPerms.PRINT_CONFIG);
                     // Resource registry uses stricter write permission; method security tests

@@ -95,15 +95,21 @@ public final class PrintConfigDtos {
     public record ListTemplatesQuery(
             String storeNo, String scene, String variantCode, Integer page, Integer size) {}
 
+    /**
+     * 模板（每行一版，取最新一行）。{@code revision} 是最新一行的 version，建版本时带；
+     * {@code currentRevision} 是生效行的 version（没有生效版为 0），发布时作 expectedTemplateRevision。
+     */
     public record TemplateVO(
             String templateNo,
             String scene,
             String variantCode,
             String name,
             String scopeKey,
-            String currentVersionNo,
+            Integer currentVersionNo,
+            Integer latestVersionNo,
             String status,
-            long revision) {}
+            long revision,
+            long currentRevision) {}
 
     public record CreateTemplateReq(
             String storeNo, String scene, String variantCode, String name) {}
@@ -145,7 +151,7 @@ public final class PrintConfigDtos {
             String variantCode,
             int paperWidthMm,
             int payloadSchemaVersion,
-            String templateVersionNo,
+            Integer templateVersionNo,
             PrintDocument document,
             String documentHash,
             String rendererVersion,
@@ -160,8 +166,8 @@ public final class PrintConfigDtos {
     public record ListTemplateVersionsQuery(Integer page, Integer size) {}
 
     public record TemplateVersionVO(
-            String templateVersionNo,
             String templateNo,
+            int versionNo,
             String status,
             int payloadSchemaVersion,
             int paperWidthMm,

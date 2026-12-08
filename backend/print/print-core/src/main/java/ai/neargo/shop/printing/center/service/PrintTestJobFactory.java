@@ -101,6 +101,7 @@ public class PrintTestJobFactory {
                 new TemplateSelection(
                         TemplateSelectionMode.SCENE_DEFAULT,
                         "STANDARD_" + printer.getPaperWidthMm(),
+                        null,
                         null);
         var template =
                 templates.resolve(

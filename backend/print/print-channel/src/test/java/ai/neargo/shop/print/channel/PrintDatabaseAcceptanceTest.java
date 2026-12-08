@@ -313,7 +313,7 @@ class PrintDatabaseAcceptanceTest {
         var version = routes.createRouteVersion(route, new CreateRouteVersionReq(0L,
                 List.of(new RouteRule("default", 0, new RoutePredicate(List.of()),
                         List.of(new RouteTarget("main", printer, 1, true,
-                                new TemplateSelection(TemplateSelectionMode.SCENE_DEFAULT, "STANDARD_58", null)))))),
+                                new TemplateSelection(TemplateSelectionMode.SCENE_DEFAULT, "STANDARD_58", null, null)))))),
                 proofAction(actor, "proof-route-version")).targetNo();
         routes.publishRoute(version, new PublishRouteReq(0L, 1L), proofAction(actor, "proof-route-publish"));
         context.getBean(PrintScenePolicyService.class).saveScenePolicy(scene, new SaveScenePolicyReq("S4", 0L,
@@ -439,13 +439,14 @@ class PrintDatabaseAcceptanceTest {
         }
     }
 
+    // 操作人编号按设计 user_no varchar(32) 取满宽
     PrintActor flowActor(String key) {
         return new PrintActor(
                 "T2",
                 "E2",
                 "S2",
                 "MERCHANT",
-                "U".repeat(64),
+                "U".repeat(32),
                 key,
                 Set.of(
                         "SOURCE_ORDER_READ",
@@ -581,7 +582,7 @@ class PrintDatabaseAcceptanceTest {
                                                                                 TemplateSelectionMode
                                                                                         .SCENE_DEFAULT,
                                                                                 "STANDARD_58",
-                                                                                null)))))),
+                                                                                null, null)))))),
                                 flowActor("route-version"))
                         .targetNo();
         routes.publishRoute(version, new PublishRouteReq(0L, 1L), flowActor("route-publish"));
@@ -650,12 +651,12 @@ class PrintDatabaseAcceptanceTest {
                         new PrintIntent(ref, PrintMode.EXISTING_FACT, null), flowActor("submit"));
         assertEquals(1, first.jobNos().size());
         var actorJdbc = new JdbcTemplate(context.getBean(DataSource.class));
-        assertEquals("U".repeat(64), actorJdbc.queryForObject(
+        assertEquals("U".repeat(32), actorJdbc.queryForObject(
                 "SELECT created_by FROM prn_batch WHERE request_no=?", String.class, first.requestNo()));
-        assertEquals("U".repeat(64), actorJdbc.queryForObject(
+        assertEquals("U".repeat(32), actorJdbc.queryForObject(
                 "SELECT actor_no FROM prn_operation WHERE idempotency_key='device-create' AND entity_no='E2'", String.class));
         assertTrue(actorJdbc.queryForObject(
-                "SELECT COUNT(*) FROM prn_action_log WHERE actor_no=? AND entity_no='E2'", Long.class, "U".repeat(64)) > 0);
+                "SELECT COUNT(*) FROM prn_action_log WHERE actor_no=? AND entity_no='E2'", Long.class, "U".repeat(32)) > 0);
 
         assertEquals(
                 first.requestNo(),
@@ -827,7 +828,7 @@ class PrintDatabaseAcceptanceTest {
                                     new TemplateSelection(
                                             TemplateSelectionMode.SCENE_DEFAULT,
                                             "STANDARD_58",
-                                            null),
+                                            null, null),
                                     new PrintOutputOptions(true, PdfOutputProfile.ORIGINAL_ROLL)),
                             actor("sim-" + fixture));
             assertNotNull(result.targetNo());
@@ -1035,6 +1036,71 @@ class PrintDatabaseAcceptanceTest {
         return new String(
                 c.doFinal(Base64.getDecoder().decode(sealed)),
                 java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void templateIsOneRowPerVersionAndPublishSwapsTheActiveRow() {
+        // 配置段 C2/C3：建模板＝第 1 版草稿；建版本覆盖未发布草稿、已发布则新增下一版；发布时旧生效行改 DISABLED
+        var templates = context.getBean(PrintTemplateService.class);
+        var scenes = context.getBean(PrintSceneRegistry.class);
+        var codec = context.getBean(PrintJsonCodec.class);
+        String scene = "ORDER_PAID", variant = "STANDARD_58";
+        var builtin = scenes.require(scene).templates().get(variant);
+        assertNotNull(builtin, "ORDER_PAID 应有 58 毫米内置模板");
+        Map<String, Object> content = codec.read(codec.write(builtin.path("content")), Map.class);
+        int schema = builtin.path("payloadSchemaVersion").asInt();
+        String no =
+                templates
+                        .createTemplate(new CreateTemplateReq("S2", scene, variant, "Kitchen 58"), flowActor("tpl-create"))
+                        .targetNo();
+        var dup =
+                assertThrows(
+                        PrintFailure.class,
+                        () -> templates.createTemplate(
+                                new CreateTemplateReq("S2", scene, variant, "Again"), flowActor("tpl-dup")));
+        assertEquals("print.templateExists", dup.key());
+        templates.createTemplateVersion(
+                no,
+                new CreateTemplateVersionReq(0L, "PRINT_DOC_V1", 1, schema, 58, content, Set.of()),
+                flowActor("tpl-v1"));
+        var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM prn_template_catalog WHERE template_no=?", Integer.class, no));
+        templates.publishTemplate(no, 1, new PublishTemplateReq(1L, 0L), flowActor("tpl-pub1"));
+        var listed =
+                templates.listTemplates(new ListTemplatesQuery("S2", scene, variant, 1, 20), flowActor("read"))
+                        .records().stream().filter(t -> t.templateNo().equals(no)).findFirst().orElseThrow();
+        assertEquals(1, listed.currentVersionNo());
+        templates.createTemplateVersion(
+                no,
+                new CreateTemplateVersionReq(listed.revision(), "PRINT_DOC_V1", 1, schema, 58, content, Set.of()),
+                flowActor("tpl-v2"));
+        var stale =
+                assertThrows(
+                        PrintFailure.class,
+                        () -> templates.publishTemplate(no, 2, new PublishTemplateReq(0L, 0L), flowActor("tpl-stale")));
+        assertEquals("print.revisionConflict", stale.key());
+        templates.publishTemplate(no, 2, new PublishTemplateReq(0L, listed.currentRevision()), flowActor("tpl-pub2"));
+        var states =
+                jdbc.queryForList(
+                        "SELECT version_no, status, effective_to IS NOT NULL AS ended FROM prn_template_catalog"
+                                + " WHERE template_no=? ORDER BY version_no", no);
+        assertEquals("DISABLED", states.get(0).get("STATUS"));
+        assertEquals(Boolean.TRUE, states.get(0).get("ENDED"));
+        assertEquals("ACTIVE", states.get(1).get("STATUS"));
+        var resolver = context.getBean(PrintTemplateResolver.class);
+        var scope = new PrintScope("T2", "E2", "S2");
+        var current =
+                resolver.resolve(new TemplateResolutionCommand(
+                        scope, scene, schema, variant, null, ResolutionPurpose.PRODUCTION, Set.of()));
+        assertEquals(no, current.templateNo());
+        assertEquals(2, current.templateVersion());
+        var pinned =
+                resolver.resolve(new TemplateResolutionCommand(
+                        scope, scene, schema, variant,
+                        new TemplateSelection(TemplateSelectionMode.PINNED_VERSION, variant, no, 1),
+                        ResolutionPurpose.PRODUCTION, Set.of()));
+        assertEquals(1, pinned.templateVersion());
     }
 
     @Test
