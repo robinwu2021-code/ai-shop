@@ -285,4 +285,4 @@
 - 执行：root 在 mysql9 容器里执行 `backend/invoice/invoice-domain/src/test/resources/db/n_service/V8__ivc_drop_plain_credentials.sql`（与 HEAD 一致，sha256 前缀 `96d4c6155dba9b6e`），EXIT=0。
 - 核对：两表已无 `provider_user` / `provider_password` / `qr_aes_key`（列数 26、18）；profile id=2 引用仍为 1317 / 1318。.81 不用重启：Pocket 打开发票设定、发票纪录 bizCode=0；HR-22644561「向開立通道查票」14:42:10Z `provider-checks` bizCode=0，App 显示「與開立通道的紀錄一致」；日志无 `Unknown column`、无 `INVOICE_KEY_UNAVAILABLE`。
 - 回退：删列不可逆。需要时按备份里的列定义 `ALTER TABLE … ADD COLUMN` 加回（值原本都是 NULL，无数据可恢复）。
-- 仍待批准：轮换 `ai_shop_ume@192.168.3.166/80` 口令（见上一条）。
+- 不轮换 `ai_shop_ume@192.168.3.166/80` 口令：用户 12-08 定，该库要下线，不再写入。
