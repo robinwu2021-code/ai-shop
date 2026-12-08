@@ -11149,7 +11149,7 @@ CREATE TABLE IF NOT EXISTS pmt_sv_approval
 $$
 CREATE TABLE IF NOT EXISTS prn_job
 (
-    -- 设计：n_service.prn_job（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) NOT NULL,
     entity_no VARCHAR(32) NOT NULL,
@@ -11212,10 +11212,11 @@ CREATE TABLE IF NOT EXISTS prn_job
     CONSTRAINT uk_prn_job_copy UNIQUE (tenant_no, batch_no, document_key, route_rule_key, target_key, copy_index),
     CONSTRAINT uk_prn_job_no UNIQUE (job_no),
     CONSTRAINT uk_prn_printer_sequence UNIQUE (tenant_no, printer_no, printer_sequence)
-)$$
+)
+$$
 CREATE TABLE IF NOT EXISTS prn_attempt
 (
-    -- 设计：n_service.prn_attempt（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) DEFAULT NULL,
     entity_no VARCHAR(32) DEFAULT NULL,
@@ -11270,7 +11271,8 @@ CREATE TABLE IF NOT EXISTS prn_attempt
     CONSTRAINT uk_prn_attempt_provider UNIQUE (tenant_no, provider_reference_hash),
     CONSTRAINT uk_prn_attempt_receipt UNIQUE (tenant_no, source_type, source_scope, source_receipt_key),
     CONSTRAINT uk_prn_attempt_sequence UNIQUE (tenant_no, job_no, sequence_no)
-)$$
+)
+$$
 CREATE TABLE IF NOT EXISTS ord_industry_fulfillment
 (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -11867,7 +11869,7 @@ CREATE TABLE IF NOT EXISTS ord_pricing_fee_reconciliation
 $$
 CREATE TABLE IF NOT EXISTS prn_agent
 (
-    -- 设计：n_service.prn_agent（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     agent_no VARCHAR(32) DEFAULT NULL,
     tenant_no VARCHAR(32) DEFAULT NULL,
@@ -11891,10 +11893,11 @@ CREATE TABLE IF NOT EXISTS prn_agent
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_agent_no UNIQUE (tenant_no, agent_no)
-)$$
+)
+$$
 CREATE TABLE IF NOT EXISTS prn_printer
 (
-    -- 设计：n_service.prn_printer（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) DEFAULT NULL,
     entity_no VARCHAR(32) DEFAULT NULL,
@@ -11934,12 +11937,11 @@ CREATE TABLE IF NOT EXISTS prn_printer
     updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_physical UNIQUE (tenant_no, physical_key),
     CONSTRAINT uk_prn_printer_no UNIQUE (tenant_no, printer_no)
-)$$
-
-
+)
+$$
 CREATE TABLE IF NOT EXISTS prn_template_catalog
 (
-    -- 设计：n_service.prn_template_catalog（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) DEFAULT NULL,
     entity_no VARCHAR(32) DEFAULT NULL,
@@ -11969,11 +11971,11 @@ CREATE TABLE IF NOT EXISTS prn_template_catalog
     updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_template_no UNIQUE (tenant_no, template_no, version_no),
     CONSTRAINT uk_prn_template_scope UNIQUE (tenant_no, entity_no, scope_key, scene, variant_code, version_no)
-)$$
-
+)
+$$
 CREATE TABLE IF NOT EXISTS prn_route_catalog
 (
-    -- 设计：n_service.prn_route_catalog（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) DEFAULT NULL,
     entity_no VARCHAR(32) DEFAULT NULL,
@@ -11994,11 +11996,11 @@ CREATE TABLE IF NOT EXISTS prn_route_catalog
     updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_route_no UNIQUE (tenant_no, route_no, version_no),
     CONSTRAINT uk_prn_route_scene UNIQUE (tenant_no, entity_no, store_no, scene, version_no)
-)$$
-
+)
+$$
 CREATE TABLE IF NOT EXISTS prn_scene_policy
 (
-    -- 设计：n_service.prn_scene_policy（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) DEFAULT NULL,
     entity_no VARCHAR(32) DEFAULT NULL,
@@ -12024,11 +12026,11 @@ CREATE TABLE IF NOT EXISTS prn_scene_policy
     updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_policy_no UNIQUE (tenant_no, policy_no),
     CONSTRAINT uk_prn_policy_scene UNIQUE (tenant_no, entity_no, store_no, scene)
-)$$
-
+)
+$$
 CREATE TABLE IF NOT EXISTS prn_request
 (
-    -- 设计：n_service.prn_request（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) DEFAULT NULL,
     entity_no VARCHAR(32) DEFAULT NULL,
@@ -12071,10 +12073,11 @@ CREATE TABLE IF NOT EXISTS prn_request
     updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_request_no UNIQUE (tenant_no, request_no),
     CONSTRAINT uk_prn_request_trigger UNIQUE (tenant_no, entity_no, store_no, trigger_key)
-)$$
+)
+$$
 CREATE TABLE IF NOT EXISTS prn_batch
 (
-    -- 设计：n_service.prn_batch（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) NOT NULL,
     entity_no VARCHAR(32) NOT NULL,
@@ -12103,13 +12106,11 @@ CREATE TABLE IF NOT EXISTS prn_batch
     updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_batch_generation UNIQUE (tenant_no, request_no, generation_key),
     CONSTRAINT uk_prn_batch_no UNIQUE (tenant_no, batch_no)
-)$$
-
-
-
+)
+$$
 CREATE TABLE IF NOT EXISTS biz_print_fact
 (
-    -- 设计：门店交易库 n_trade_full.biz_print_fact（retail-ddl/print-fact-tables.sql）；原 ord_print_fact 同构并入，以 source_type 区分
+    
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
     entity_no VARCHAR(32) NOT NULL,
@@ -12142,7 +12143,6 @@ CREATE TABLE IF NOT EXISTS biz_print_fact
     CONSTRAINT uk_biz_print_receipt_intent UNIQUE (tenant_no, entity_no, store_no, receipt_intent_key)
 )
 $$
-
 CREATE TABLE IF NOT EXISTS mch_personnel
 (
     id BIGINT NOT NULL AUTO_INCREMENT,
@@ -25400,6 +25400,80 @@ UPDATE ivc_invoice SET active_fiscal_key = fiscal_number
 $$
 UPDATE sys_function_point SET function_code='OPS_FINANCE',name='电子发票',group_name='应付发票',sort=105,updated_at=NOW() WHERE point_code='OPS_FINANCE__E_INVOICES' AND point_type='MENU'
 $$
+CREATE TABLE IF NOT EXISTS file_export
+(
+    
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    export_no VARCHAR(32) DEFAULT NULL,
+    module VARCHAR(16) DEFAULT NULL,
+    actor_no VARCHAR(32) DEFAULT NULL,
+    operation_no VARCHAR(32) DEFAULT NULL,
+    export_key VARCHAR(64) DEFAULT NULL,
+    source_type VARCHAR(16) DEFAULT NULL,
+    source_no VARCHAR(32) DEFAULT NULL,
+    source_revision BIGINT DEFAULT NULL,
+    source_snapshot TEXT NULL,
+    query_snapshot TEXT NULL,
+    authorized_store_nos TEXT NULL,
+    required_data_scopes TEXT NULL,
+    format VARCHAR(16) DEFAULT NULL,
+    output_profile VARCHAR(24) DEFAULT NULL,
+    artifact_kind VARCHAR(24) DEFAULT NULL,
+    document_hash VARCHAR(64) DEFAULT NULL,
+    renderer_version VARCHAR(32) DEFAULT NULL,
+    font_bundle_version VARCHAR(32) DEFAULT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    storage_provider_code VARCHAR(16) DEFAULT NULL,
+    storage_location_ref VARCHAR(64) DEFAULT NULL,
+    object_key VARCHAR(512) DEFAULT NULL,
+    content_hash VARCHAR(64) DEFAULT NULL,
+    content_type VARCHAR(32) DEFAULT NULL,
+    file_size BIGINT DEFAULT NULL,
+    page_count INT DEFAULT NULL,
+    row_count BIGINT DEFAULT NULL,
+    retry_count INT DEFAULT NULL,
+    next_retry_at DATETIME(3) DEFAULT NULL,
+    last_error_code VARCHAR(32) DEFAULT NULL,
+    ready_at DATETIME(3) DEFAULT NULL,
+    expires_at DATETIME(3) DEFAULT NULL,
+    object_deleted_at DATETIME(3) DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_prn_export_key UNIQUE (tenant_no, export_key),
+    CONSTRAINT uk_prn_export_no UNIQUE (tenant_no, export_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS job_cursor
+(
+    
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    job_name VARCHAR(64) DEFAULT NULL,
+    scope_type VARCHAR(16) DEFAULT NULL,
+    scope_no VARCHAR(128) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    watermark_seq BIGINT DEFAULT NULL,
+    watermark_at DATETIME(3) DEFAULT NULL,
+    watermark_no VARCHAR(200) DEFAULT NULL,
+    overlap_seconds INT DEFAULT NULL,
+    last_full_scan_at DATETIME(3) DEFAULT NULL,
+    last_success_at DATETIME(3) DEFAULT NULL,
+    last_error_code VARCHAR(32) DEFAULT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_job_cursor_scope UNIQUE (tenant_no,job_name,scope_type,scope_no)
+)
+$$
 -- ===== schema-platform-test-after.sql
 CREATE PROCEDURE t_store_role_revoke(IN p_account VARCHAR(64), IN p_store VARCHAR(64), IN p_role VARCHAR(64))
 BEGIN
@@ -25844,77 +25918,3 @@ ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL
 $$
 SET SESSION sql_mode = DEFAULT
 $$
-
-CREATE TABLE IF NOT EXISTS file_export
-(
-    -- 设计：n_service.file_export（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) DEFAULT NULL,
-    entity_no VARCHAR(32) DEFAULT NULL,
-    store_no VARCHAR(32) DEFAULT NULL,
-    export_no VARCHAR(32) DEFAULT NULL,
-    module VARCHAR(16) DEFAULT NULL,
-    actor_no VARCHAR(32) DEFAULT NULL,
-    operation_no VARCHAR(32) DEFAULT NULL,
-    export_key VARCHAR(64) DEFAULT NULL,
-    source_type VARCHAR(16) DEFAULT NULL,
-    source_no VARCHAR(32) DEFAULT NULL,
-    source_revision BIGINT DEFAULT NULL,
-    source_snapshot TEXT NULL,
-    query_snapshot TEXT NULL,
-    authorized_store_nos TEXT NULL,
-    required_data_scopes TEXT NULL,
-    format VARCHAR(16) DEFAULT NULL,
-    output_profile VARCHAR(24) DEFAULT NULL,
-    artifact_kind VARCHAR(24) DEFAULT NULL,
-    document_hash VARCHAR(64) DEFAULT NULL,
-    renderer_version VARCHAR(32) DEFAULT NULL,
-    font_bundle_version VARCHAR(32) DEFAULT NULL,
-    status VARCHAR(10) DEFAULT NULL,
-    storage_provider_code VARCHAR(16) DEFAULT NULL,
-    storage_location_ref VARCHAR(64) DEFAULT NULL,
-    object_key VARCHAR(512) DEFAULT NULL,
-    content_hash VARCHAR(64) DEFAULT NULL,
-    content_type VARCHAR(32) DEFAULT NULL,
-    file_size BIGINT DEFAULT NULL,
-    page_count INT DEFAULT NULL,
-    row_count BIGINT DEFAULT NULL,
-    retry_count INT DEFAULT NULL,
-    next_retry_at DATETIME(3) DEFAULT NULL,
-    last_error_code VARCHAR(32) DEFAULT NULL,
-    ready_at DATETIME(3) DEFAULT NULL,
-    expires_at DATETIME(3) DEFAULT NULL,
-    object_deleted_at DATETIME(3) DEFAULT NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    created_by VARCHAR(32) DEFAULT NULL,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_by VARCHAR(32) DEFAULT NULL,
-    CONSTRAINT uk_prn_export_key UNIQUE (tenant_no, export_key),
-    CONSTRAINT uk_prn_export_no UNIQUE (tenant_no, export_no)
-)$$
-
-CREATE TABLE IF NOT EXISTS job_cursor
-(
-    -- 设计：n_job.job_cursor（14-n_job.sql），由 backend/scripts/sync-print-test-schema.py 生成
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) DEFAULT NULL,
-    job_name VARCHAR(64) DEFAULT NULL,
-    scope_type VARCHAR(16) DEFAULT NULL,
-    scope_no VARCHAR(128) DEFAULT NULL,
-    entity_no VARCHAR(32) DEFAULT NULL,
-    store_no VARCHAR(32) DEFAULT NULL,
-    watermark_seq BIGINT DEFAULT NULL,
-    watermark_at DATETIME(3) DEFAULT NULL,
-    watermark_no VARCHAR(200) DEFAULT NULL,
-    overlap_seconds INT DEFAULT NULL,
-    last_full_scan_at DATETIME(3) DEFAULT NULL,
-    last_success_at DATETIME(3) DEFAULT NULL,
-    last_error_code VARCHAR(32) DEFAULT NULL,
-    status VARCHAR(10) DEFAULT NULL,
-    version INT NOT NULL DEFAULT 0,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    created_by VARCHAR(32) DEFAULT NULL,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_by VARCHAR(32) DEFAULT NULL,
-    CONSTRAINT uk_job_cursor_scope UNIQUE (tenant_no,job_name,scope_type,scope_no)
-)$$
