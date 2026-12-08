@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import jakarta.validation.constraints.Size;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintAgentDtos.*;
@@ -50,7 +51,7 @@ public class BizPrintDeviceController {
     @PostMapping("/biz/print/printers")
     public PrintOperation createPrinter(
             @RequestBody CreatePrinterReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.createPrinter(request, actor);
     }
@@ -67,7 +68,7 @@ public class BizPrintDeviceController {
     public PrintOperation updatePrinter(
             @PathVariable("printerNo") String printerNo,
             @RequestBody UpdatePrinterReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.updatePrinter(printerNo, request, actor);
     }
@@ -77,7 +78,7 @@ public class BizPrintDeviceController {
     public PrintOperation changeConnection(
             @PathVariable("printerNo") String printerNo,
             @RequestBody ChangeConnectionReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.changeConnection(printerNo, request, actor);
     }
@@ -87,7 +88,7 @@ public class BizPrintDeviceController {
     public PrintOperation changeStatus(
             @PathVariable("printerNo") String printerNo,
             @RequestBody ChangeStatusReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.changeStatus(printerNo, request, actor);
     }
@@ -97,7 +98,7 @@ public class BizPrintDeviceController {
     public PrintOperation rotateCredential(
             @PathVariable("printerNo") String printerNo,
             @RequestBody RotateCredentialReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.rotateCredential(printerNo, request, actor);
     }
@@ -107,7 +108,7 @@ public class BizPrintDeviceController {
     public PrintOperation probe(
             @PathVariable("printerNo") String printerNo,
             @RequestBody ProbeReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.probe(printerNo, request, actor);
     }
@@ -117,7 +118,7 @@ public class BizPrintDeviceController {
     public PrintOperation testPrint(
             @PathVariable("printerNo") String printerNo,
             @RequestBody TestPrintReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.testPrint(printerNo, request, actor);
     }

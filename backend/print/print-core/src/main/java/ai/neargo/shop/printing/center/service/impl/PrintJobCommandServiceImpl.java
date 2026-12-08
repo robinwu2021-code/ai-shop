@@ -33,8 +33,6 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
     private ai.neargo.shop.printing.service.PrintDeviceGate deviceGate;
     @org.springframework.beans.factory.annotation.Autowired
     public void setDeviceGate(ai.neargo.shop.printing.service.PrintDeviceGate gate) {deviceGate=gate;}
-
-    private final ai.neargo.shop.printing.center.audit.PrintActionAppender audit;
     private final JobMapper jobs;
     private final AttemptMapper attempts;
     private final RequestMapper requests;
@@ -45,6 +43,8 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
     private final PrinterLeaseService leases;
     private final PrintSourceRegistry sources;
     private final PrintJsonCodec json;
+
+    private final ai.neargo.shop.printing.center.monitor.PrintAlertNotifier alerts;
 
     public PrintJobCommandServiceImpl(
             JobMapper j,
@@ -57,8 +57,8 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
             PrinterLeaseService l,
             PrintSourceRegistry s,
             PrintJsonCodec c,
-            ai.neargo.shop.printing.center.audit.PrintActionAppender audit) {
-        this.audit = audit;
+            ai.neargo.shop.printing.center.monitor.PrintAlertNotifier n) {
+        alerts = n;
         jobs = j;
         attempts = a;
         requests = r;
@@ -308,9 +308,11 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                                     && !Set.of("COMPLETED", "FAILED", "CANCELLED")
                                             .contains(j.getStatus()),
                             "print.jobTerminal");
+                    String before = j.getStatus();
                     j.setStatus("UNKNOWN");
                     j.setLastErrorCode("print.queueManuallyTerminated");
                     save(j);
+                    alerts.jobChanged(scope(a), j, before);
                     leases.releaseIfCurrent(
                             scope(a), no, r.activeAttemptNo(), runtime.getFenceEpoch());
                     return succeeded(
@@ -330,7 +332,6 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
 
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
     public PrintMaintenanceReport applyControl(PrintControlFact fact) {
-        audit.lock(fact.scope());
         int changed = 0, held = 0;
         for (var ref : fact.affectedFacts()) {
             require(
@@ -358,9 +359,11 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                         changed++;
                     } else if (!Set.of("COMPLETED", "FAILED", "CANCELLED")
                             .contains(j.getStatus())) {
+                        String before = j.getStatus();
                         j.setStatus("UNKNOWN");
                         j.setLastErrorCode("print.sourceControlRequiresReview");
                         save(j);
+                        alerts.jobChanged(fact.scope(), j, before);
                         held++;
                     }
                 }

@@ -1,5 +1,9 @@
 # 打印中心Java类与方法清单
 
+> **D2（2026-12-08，Pocket《05》第十五节 R1–R6）**：下文 `PrintIncidentService(Impl)`、`PrintActionAppender`、`PrintIncidentOpened／Resolved`、实体 `PrnOperation`、`PrnIncident`、`PrnStoreStream`、`PrnActionLog`、`PrnReconcileCursor` 及其 Mapper 已删除，相应表不建。
+> 替代：告警由 `PrintMonitorServiceImpl.listAlerts` 按状态算，状态变化时由 `PrintAlertNotifier` 发 `PrintAlertRaised／PrintAlertCleared`；
+> 写操作防重与审计在 `PrintOperationServiceImpl`（公共 `RequestIdempotencyPort`、`AuditLogPort`）；对账水位经公共 `JobCursorPort`（`shop-base`，实现 `ai.neargo.shop.job.port.JobCursorPortImpl`，`job` 句柄绑 `n_job`）。
+
 状态：设计参考；实施与验收进度见对应任务表和验收记录；当前软件交付记录见[排版专项验收](../acceptance/print-center/compact-v2.md)。
 
 > 设计稿 · 2026-10-23 · 未生成产品Java源码。真源：[类结构JSON](./schema/print-java-class-design.json)；阅读入口：[Java结构设计](./打印中心-Java类结构设计.md)。
@@ -1390,9 +1394,8 @@ DeviceResultVO reportResult(String attemptNo, DeviceResultReq request, PrintAgen
 
 ```java
 GetHealthVO getHealth(GetHealthQuery query, PrintActor actor);
-PageData<IncidentVO> listIncidents(ListIncidentsQuery query, PrintActor actor);
-PrintOperation acknowledgeIncident(String incidentNo, AcknowledgeIncidentReq request, PrintActor actor);
-PageData<ActionLogVO> listActionLogs(ListActionLogsQuery query, PrintActor actor);
+List<AlertVO> listAlerts(ListAlertsQuery query, PrintActor actor);
+PrintOperation acknowledgeAlert(String alertKey, AcknowledgeAlertReq request, PrintActor actor);
 ChangePageVO listChanges(ListChangesQuery query, PrintActor actor);
 ```
 
@@ -1410,9 +1413,8 @@ ChangePageVO listChanges(ListChangesQuery query, PrintActor actor);
 
 ```java
 GetHealthVO getHealth(GetHealthQuery query, PrintActor actor);
-PageData<IncidentVO> listIncidents(ListIncidentsQuery query, PrintActor actor);
-PrintOperation acknowledgeIncident(String incidentNo, AcknowledgeIncidentReq request, PrintActor actor);
-PageData<ActionLogVO> listActionLogs(ListActionLogsQuery query, PrintActor actor);
+List<AlertVO> listAlerts(ListAlertsQuery query, PrintActor actor);
+PrintOperation acknowledgeAlert(String alertKey, AcknowledgeAlertReq request, PrintActor actor);
 ChangePageVO listChanges(ListChangesQuery query, PrintActor actor);
 ```
 
@@ -1428,7 +1430,7 @@ ChangePageVO listChanges(ListChangesQuery query, PrintActor actor);
 PrintOperation reconcile(OpsReconcileReq request, PrintOpsActor actor);
 PrintOperation getOperation(String operationNo, OpsGetOperationQuery query, PrintOpsActor actor);
 FleetHealthVO getFleetHealth(OpsGetFleetHealthQuery query, PrintOpsActor actor);
-PageData<IncidentVO> listIncidents(OpsListIncidentsQuery query, PrintOpsActor actor);
+List<AlertVO> listAlerts(OpsListAlertsQuery query, PrintOpsActor actor);
 ```
 
 ### ai.neargo.shop.print.service.impl.PrintOpsServiceImpl
@@ -1447,7 +1449,7 @@ PageData<IncidentVO> listIncidents(OpsListIncidentsQuery query, PrintOpsActor ac
 PrintOperation reconcile(OpsReconcileReq request, PrintOpsActor actor);
 PrintOperation getOperation(String operationNo, OpsGetOperationQuery query, PrintOpsActor actor);
 FleetHealthVO getFleetHealth(OpsGetFleetHealthQuery query, PrintOpsActor actor);
-PageData<IncidentVO> listIncidents(OpsListIncidentsQuery query, PrintOpsActor actor);
+List<AlertVO> listAlerts(OpsListAlertsQuery query, PrintOpsActor actor);
 ```
 
 ### ai.neargo.shop.print.api.PrintSimulationFacade
@@ -1665,14 +1667,13 @@ public record DeviceResultReq(long sessionEpoch, String eventNo, long sequence, 
 | API | 请求类型 | 业务输入字段 | 返回类型 |
 |---|---|---|---|
 | M01 | GetHealthQuery | storeNo | GetHealthVO |
-| M02 | ListIncidentsQuery | storeNo,status?,severity?,targetNo?,page,size | PageData<IncidentVO> |
-| M03 | AcknowledgeIncidentReq | expectedRevision,reason | PrintOperation |
-| M04 | ListActionLogsQuery | storeNo,targetType,targetNo,page,size | PageData<ActionLogVO> |
+| M02 | ListAlertsQuery | storeNo,severity? | List<AlertVO> |
+| M03 | AcknowledgeAlertReq | expectedRevision,reason | PrintOperation |
 | M05 | ListChangesQuery | storeNo,afterCursor?,limit=1..100 | ChangePageVO |
 | M06 | OpsReconcileReq | tenantNo,entityNo,storeNo,sourceKind,from,to,dryRun,reason | PrintOperation |
 | M07 | OpsGetOperationQuery | 目标范围上下文 | PrintOperation |
 | M08 | OpsGetFleetHealthQuery | tenantNo,entityNo?,storeNo? | FleetHealthVO |
-| M09 | OpsListIncidentsQuery | tenantNo,entityNo?,storeNo?,status?,page,size | PageData<IncidentVO> |
+| M09 | OpsListAlertsQuery | tenantNo,entityNo?,storeNo?,severity? | List<AlertVO> |
 
 ### ai.neargo.shop.print.api.dto.PrintSimulationDtos
 
@@ -1894,9 +1895,8 @@ DeviceResultVO reportResult(String attemptNo, DeviceResultReq request);
 
 ```java
 GetHealthVO getHealth(GetHealthQuery query);
-PageData<IncidentVO> listIncidents(ListIncidentsQuery query);
-PrintOperation acknowledgeIncident(String incidentNo, AcknowledgeIncidentReq request, String idempotencyKey);
-PageData<ActionLogVO> listActionLogs(ListActionLogsQuery query);
+List<AlertVO> listAlerts(ListAlertsQuery query);
+PrintOperation acknowledgeAlert(String alertKey, AcknowledgeAlertReq request);
 ChangePageVO listChanges(ListChangesQuery query);
 ```
 
@@ -1914,7 +1914,7 @@ ChangePageVO listChanges(ListChangesQuery query);
 PrintOperation reconcile(OpsReconcileReq request, String idempotencyKey);
 PrintOperation getOperation(String operationNo, OpsGetOperationQuery query);
 FleetHealthVO getFleetHealth(OpsGetFleetHealthQuery query);
-PageData<IncidentVO> listIncidents(OpsListIncidentsQuery query);
+List<AlertVO> listAlerts(OpsListAlertsQuery query);
 ```
 
 ### ai.neargo.shop.portal.biz.BizPrintSimulationController
@@ -4123,7 +4123,6 @@ PrintAgentIdentity authenticate(OpaqueAgentCredential credential, AgentRequestPu
 | J09 | GET `/biz/print/jobs/{jobNo}/receipts` | BizPrintJobQueryController | PrintQueryService | `PageData<PrintReceiptVO> listReceipts(String jobNo, ListReceiptsQuery query, PrintActor actor)` |
 | J10 | GET `/biz/print/jobs/{jobNo}/document` | BizPrintJobQueryController | PrintQueryService | `DocumentPreviewVO getDocument(String jobNo, PrintActor actor)` |
 | J11 | GET `/biz/print/orders/{orderNo}/summary` | BizPrintJobQueryController | PrintQueryService | `OrderPrintSummaryVO getOrderSummary(String orderNo, GetOrderSummaryQuery query, PrintActor actor)` |
-| J12 | GET `/biz/print/operations/{operationNo}` | BizPrintJobQueryController | PrintQueryService | `PrintOperation getOperation(String operationNo, PrintActor actor)` |
 | J13 | POST `/biz/print/jobs/{jobNo}/reprints` | BizPrintJobCommandController | PrintReprintService | `PrintOperation reprint(String jobNo, ReprintReq request, PrintActor actor)` |
 | J14 | POST `/biz/print/reprints` | BizPrintJobCommandController | PrintReprintService | `PrintOperation batchReprint(BatchReprintReq request, PrintActor actor)` |
 | J15 | POST `/biz/print/jobs/{jobNo}/extra-copies` | BizPrintJobCommandController | PrintReprintService | `PrintOperation extraCopies(String jobNo, ExtraCopiesReq request, PrintActor actor)` |
@@ -4140,14 +4139,11 @@ PrintAgentIdentity authenticate(OpaqueAgentCredential credential, AgentRequestPu
 | D05 | GET `/device/print/v1/attempts/{attemptNo}` | DevicePrintController | PrintAgentProtocolService | `DeviceAttemptVO getAttempt(String attemptNo, PrintAgentIdentity identity)` |
 | D06 | POST `/device/print/v1/attempts/{attemptNo}/result` | DevicePrintController | PrintAgentProtocolService | `DeviceResultVO reportResult(String attemptNo, DeviceResultReq request, PrintAgentIdentity identity)` |
 | M01 | GET `/biz/print/health` | BizPrintMonitorController | PrintMonitorService | `GetHealthVO getHealth(GetHealthQuery query, PrintActor actor)` |
-| M02 | GET `/biz/print/incidents` | BizPrintMonitorController | PrintMonitorService | `PageData<IncidentVO> listIncidents(ListIncidentsQuery query, PrintActor actor)` |
-| M03 | POST `/biz/print/incidents/{incidentNo}/acknowledgements` | BizPrintMonitorController | PrintMonitorService | `PrintOperation acknowledgeIncident(String incidentNo, AcknowledgeIncidentReq request, PrintActor actor)` |
-| M04 | GET `/biz/print/action-logs` | BizPrintMonitorController | PrintMonitorService | `PageData<ActionLogVO> listActionLogs(ListActionLogsQuery query, PrintActor actor)` |
-| M05 | GET `/biz/print/changes` | BizPrintMonitorController | PrintMonitorService | `ChangePageVO listChanges(ListChangesQuery query, PrintActor actor)` |
+| M02 | GET `/biz/print/monitor/alerts` | BizPrintMonitorController | PrintMonitorService | `List<AlertVO> listAlerts(ListAlertsQuery query, PrintActor actor)` |
+| M03 | POST `/biz/print/monitor/alerts/{alertKey}/ack` | BizPrintMonitorController | PrintMonitorService | `PrintOperation acknowledgeAlert(String alertKey, AcknowledgeAlertReq request, PrintActor actor)` |
 | M06 | POST `/ops/print/reconciliations` | OpsPrintController | PrintOpsService | `PrintOperation reconcile(OpsReconcileReq request, PrintOpsActor actor)` |
-| M07 | GET `/ops/print/operations/{operationNo}` | OpsPrintController | PrintOpsService | `PrintOperation getOperation(String operationNo, OpsGetOperationQuery query, PrintOpsActor actor)` |
 | M08 | GET `/ops/print/health` | OpsPrintController | PrintOpsService | `FleetHealthVO getFleetHealth(OpsGetFleetHealthQuery query, PrintOpsActor actor)` |
-| M09 | GET `/ops/print/incidents` | OpsPrintController | PrintOpsService | `PageData<IncidentVO> listIncidents(OpsListIncidentsQuery query, PrintOpsActor actor)` |
+| M09 | GET `/ops/print/alerts` | OpsPrintController | PrintOpsService | `List<AlertVO> listAlerts(OpsListAlertsQuery query, PrintOpsActor actor)` |
 | S01 | POST `/biz/print/simulations` | BizPrintSimulationController | PrintSimulationFacade | `PrintOperation create(SimulationCommand command, PrintActor actor)` |
 | S02 | GET `/biz/print/simulations` | BizPrintSimulationController | PrintSimulationFacade | `PageData<SimulationView> page(SimulationQuery query, PrintActor actor)` |
 | S03 | GET `/biz/print/simulations/{simulationNo}` | BizPrintSimulationController | PrintSimulationFacade | `SimulationView get(String simulationNo, PrintActor actor)` |

@@ -10527,7 +10527,7 @@ CREATE TABLE IF NOT EXISTS ord_pricing_fee_reconciliation
 
 CREATE TABLE IF NOT EXISTS prn_agent
 (
-    -- 设计：平台服务库 n_service.prn_agent（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    -- 设计：n_service.prn_agent（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     agent_no VARCHAR(32) DEFAULT NULL,
     tenant_no VARCHAR(32) DEFAULT NULL,
@@ -10626,7 +10626,7 @@ CREATE TABLE IF NOT EXISTS prn_printer_runtime
 
 CREATE TABLE IF NOT EXISTS prn_template_catalog
 (
-    -- 设计：平台服务库 n_service.prn_template_catalog（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    -- 设计：n_service.prn_template_catalog（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) DEFAULT NULL,
     entity_no VARCHAR(32) DEFAULT NULL,
@@ -10661,7 +10661,7 @@ CREATE TABLE IF NOT EXISTS prn_template_catalog
 
 CREATE TABLE IF NOT EXISTS prn_route_catalog
 (
-    -- 设计：平台服务库 n_service.prn_route_catalog（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    -- 设计：n_service.prn_route_catalog（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) DEFAULT NULL,
     entity_no VARCHAR(32) DEFAULT NULL,
@@ -10687,7 +10687,7 @@ CREATE TABLE IF NOT EXISTS prn_route_catalog
 
 CREATE TABLE IF NOT EXISTS prn_scene_policy
 (
-    -- 设计：平台服务库 n_service.prn_scene_policy（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    -- 设计：n_service.prn_scene_policy（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) DEFAULT NULL,
     entity_no VARCHAR(32) DEFAULT NULL,
@@ -10718,7 +10718,7 @@ CREATE TABLE IF NOT EXISTS prn_scene_policy
 
 CREATE TABLE IF NOT EXISTS prn_request
 (
-    -- 设计：平台服务库 n_service.prn_request（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    -- 设计：n_service.prn_request（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) DEFAULT NULL,
     entity_no VARCHAR(32) DEFAULT NULL,
@@ -10820,126 +10820,6 @@ CREATE TABLE IF NOT EXISTS prn_receipt
     CONSTRAINT uk_prn_receipt_source UNIQUE (tenant_no, source_scope, source_receipt_key)
 );
 
-CREATE TABLE IF NOT EXISTS prn_operation
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    operation_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    operation_type VARCHAR(32) NOT NULL,
-    actor_type VARCHAR(16) NOT NULL,
-    actor_no VARCHAR(64) NOT NULL,
-    idempotency_key VARCHAR(64) NOT NULL,
-    request_hash VARCHAR(64) NOT NULL,
-    target_type VARCHAR(32) NOT NULL,
-    target_no VARCHAR(64) NOT NULL,
-    command_payload TEXT NOT NULL,
-    status VARCHAR(24) NOT NULL,
-    result_ref TEXT NULL,
-    error_code VARCHAR(64) NULL,
-    reason VARCHAR(255) NULL,
-    next_check_at DATETIME(3) NULL,
-    finished_at DATETIME(3) NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_operation_no UNIQUE (tenant_no, operation_no),
-    CONSTRAINT uk_prn_operation_key UNIQUE (tenant_no, entity_no, actor_type, actor_no, idempotency_key)
-);
-
-CREATE TABLE IF NOT EXISTS prn_incident
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    incident_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    incident_type VARCHAR(32) NOT NULL,
-    target_type VARCHAR(16) NOT NULL,
-    target_no VARCHAR(64) NOT NULL,
-    incident_key VARCHAR(64) NOT NULL,
-    severity VARCHAR(16) NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    occurrence_count INT NOT NULL DEFAULT 1,
-    first_seen_at DATETIME(3) NOT NULL,
-    last_seen_at DATETIME(3) NOT NULL,
-    acknowledged_by VARCHAR(64) NULL,
-    acknowledged_at DATETIME(3) NULL,
-    resolved_at DATETIME(3) NULL,
-    resolution_code VARCHAR(64) NULL,
-    details TEXT NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_incident_no UNIQUE (tenant_no, incident_no),
-    CONSTRAINT uk_prn_incident_key UNIQUE (tenant_no, incident_key)
-);
-
-CREATE TABLE IF NOT EXISTS prn_store_stream
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    last_sequence BIGINT NOT NULL DEFAULT 0,
-    retained_from_sequence BIGINT NOT NULL DEFAULT 1,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_store_stream UNIQUE (tenant_no, entity_no, store_no)
-);
-
-CREATE TABLE IF NOT EXISTS prn_action_log
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    log_no VARCHAR(32) NOT NULL,
-    store_sequence BIGINT NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    operation_no VARCHAR(32) NULL,
-    target_type VARCHAR(32) NOT NULL,
-    target_no VARCHAR(64) NOT NULL,
-    action VARCHAR(32) NOT NULL,
-    actor_type VARCHAR(16) NOT NULL,
-    actor_no VARCHAR(64) NOT NULL,
-    before_revision BIGINT NULL,
-    after_revision BIGINT NULL,
-    before_status VARCHAR(32) NULL,
-    after_status VARCHAR(32) NULL,
-    reason VARCHAR(255) NULL,
-    safe_details TEXT NULL,
-    trace_no VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_log_no UNIQUE (tenant_no, log_no),
-    CONSTRAINT uk_prn_log_sequence UNIQUE (tenant_no, entity_no, store_no, store_sequence)
-);
-
-CREATE TABLE IF NOT EXISTS prn_reconcile_cursor
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    cursor_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    source_kind VARCHAR(32) NOT NULL,
-    watermark_at DATETIME(3) NOT NULL,
-    watermark_no VARCHAR(64) NOT NULL,
-    overlap_seconds INT NOT NULL DEFAULT 300,
-    last_full_scan_at DATETIME(3) NULL,
-    lease_owner VARCHAR(64) NULL,
-    lease_until DATETIME(3) NULL,
-    last_success_at DATETIME(3) NULL,
-    last_error_code VARCHAR(64) NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_cursor_no UNIQUE (tenant_no, cursor_no),
-    CONSTRAINT uk_prn_cursor_source UNIQUE (tenant_no, entity_no, store_no, source_kind)
-);
 
 
 CREATE TABLE IF NOT EXISTS biz_print_fact
@@ -20910,7 +20790,7 @@ UPDATE sys_function_point SET function_code='OPS_FINANCE',name='电子发票',gr
 
 CREATE TABLE IF NOT EXISTS file_export
 (
-    -- 设计：平台服务库 n_service.file_export（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    -- 设计：n_service.file_export（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) DEFAULT NULL,
     entity_no VARCHAR(32) DEFAULT NULL,
@@ -20954,4 +20834,30 @@ CREATE TABLE IF NOT EXISTS file_export
     updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_export_key UNIQUE (tenant_no, export_key),
     CONSTRAINT uk_prn_export_no UNIQUE (tenant_no, export_no)
+);
+
+CREATE TABLE IF NOT EXISTS job_cursor
+(
+    -- 设计：n_job.job_cursor（14-n_job.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    job_name VARCHAR(64) DEFAULT NULL,
+    scope_type VARCHAR(16) DEFAULT NULL,
+    scope_no VARCHAR(128) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    watermark_seq BIGINT DEFAULT NULL,
+    watermark_at DATETIME(3) DEFAULT NULL,
+    watermark_no VARCHAR(200) DEFAULT NULL,
+    overlap_seconds INT DEFAULT NULL,
+    last_full_scan_at DATETIME(3) DEFAULT NULL,
+    last_success_at DATETIME(3) DEFAULT NULL,
+    last_error_code VARCHAR(32) DEFAULT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_job_cursor_scope UNIQUE (tenant_no,job_name,scope_type,scope_no)
 );

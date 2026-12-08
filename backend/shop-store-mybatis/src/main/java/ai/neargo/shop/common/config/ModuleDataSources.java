@@ -63,6 +63,11 @@ public final class ModuleDataSources {
      * 看 {@link RiskTableMapper}；表名按 {@code shop.risk.banned-word-table} 选（TDD-违禁词换到服务库）。未绑定时指向主库。
      */
     public static final String RISK = "risk";
+    /**
+     * 任务库 {@code n_job}：任务游标 {@code job_cursor}（公共端口 {@code JobCursorPort}，Pocket《05》第十五节 R6）。
+     * 哪些 Mapper 归它，看 {@link JobTableMapper}。未绑定时指向主库。
+     */
+    public static final String JOB = "job";
 
     /** 会员营销库的绑定键：主应用不连支付库，必须显式绑定。 */
     public static final String MEMBER_MARKETING_BINDING = "shop.modules.member-marketing.datasource";
@@ -101,11 +106,14 @@ public final class ModuleDataSources {
     public static final String RISK_TX_MANAGER = "riskTxManager";
     public static final String RISK_DATA_SOURCE = "riskDataSource";
     public static final String RISK_SQL_SESSION_FACTORY = "riskSqlSessionFactory";
+    public static final String JOB_TX_MANAGER = "jobTxManager";
+    public static final String JOB_DATA_SOURCE = "jobDataSource";
+    public static final String JOB_SQL_SESSION_FACTORY = "jobSqlSessionFactory";
 
     /** 守卫测试也读这份清单；常量名与这里的规则对不上会在那里变红。 */
     public static final List<String> MODULES = List.of(
             INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION,
-            RISK);
+            RISK, JOB);
 
     /**
      * 旧库名单（用户 2026-11-27：业务不再访问旧库）。具名数据源的地址指向这些库就拒绝启动，

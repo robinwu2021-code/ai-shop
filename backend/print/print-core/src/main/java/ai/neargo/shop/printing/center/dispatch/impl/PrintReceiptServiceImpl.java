@@ -11,7 +11,6 @@ import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
-import ai.neargo.shop.printing.center.audit.PrintActionAppender;
 import ai.neargo.shop.printing.center.dispatch.*;
 import ai.neargo.shop.printing.center.dispatch.PrintStateModels.*;
 import ai.neargo.shop.printing.center.layout.*;
@@ -48,10 +47,10 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
     private final PrnBatchMapper batches;
     private final PrintStatePolicy policy;
     private final PrinterLeaseService leases;
-    private final PrintActionAppender audit;
     private final PrintJsonCodec json;
     private final OutboxEventBus events;
     private final TransactionTemplate tx;
+    private final ai.neargo.shop.printing.center.monitor.PrintAlertNotifier alerts;
 
     public PrintReceiptServiceImpl(
             PrnReceiptMapper r,
@@ -60,19 +59,19 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
             PrnBatchMapper b,
             PrintStatePolicy p,
             PrinterLeaseService l,
-            PrintActionAppender au,
             PrintJsonCodec c,
             OutboxEventBus e,
             @Qualifier(ModuleDataSources.PRINT_TX_MANAGER) PlatformTransactionManager manager,
-            RequestMapper requests) {
+            RequestMapper requests,
+            ai.neargo.shop.printing.center.monitor.PrintAlertNotifier alerts) {
         this.requests = requests;
+        this.alerts = alerts;
         receipts = r;
         attempts = a;
         jobs = j;
         batches = b;
         policy = p;
         leases = l;
-        audit = au;
         json = c;
         events = e;
         tx = new TransactionTemplate(manager);
@@ -80,7 +79,6 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
 
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
     public ReceiptAck ingest(VerifiedPrintReceipt r) {
-        audit.lock(r.scope());
         var old =
                 receipts.selectOne(
                         PrintSupport.<PrnReceipt>owned(r.scope())
@@ -113,7 +111,18 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
         row.setPayloadHash(hash);
         row.setSanitizedPayload(r.sanitizedEvidence().canonicalJson());
         row.setStatus("PENDING");
-        receipts.insert(row);
+        try {
+            receipts.insert(row);
+        } catch (org.springframework.dao.DuplicateKeyException race) {
+            // 不再锁门店：同一回执并发到达由唯一键 uk_prn_receipt_source 裁决，后到的按重复处理
+            var first =
+                    receipts.selectOne(
+                            PrintSupport.<PrnReceipt>owned(r.scope())
+                                    .eq("source_scope", r.sourceScope())
+                                    .eq("source_receipt_key", r.sourceReceiptKey()));
+            require(first != null && first.getPayloadHash().equals(hash), "print.receiptConflict");
+            return new ReceiptAck(first.getReceiptNo(), "DUPLICATE");
+        }
         return new ReceiptAck(row.getReceiptNo(), "ACK");
     }
 
@@ -162,7 +171,6 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
         require(initial != null, "print.notFound");
         var scope =
                 new PrintScope(initial.getTenantNo(), initial.getEntityNo(), initial.getStoreNo());
-        audit.lock(scope);
         var canonicalDevice = deviceGate.lock(scope, initial.getDeviceNo());
         var receipt =
                 receipts.selectOne(
@@ -230,6 +238,7 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
             } else if (Set.of(PrintJobStatus.FAILED, PrintJobStatus.CANCELLED)
                     .contains(transition.status())) job.setFinishedAt(now());
             jobs.updateById(job);
+            alerts.jobChanged(scope, job, before);
             attempt.setStatus(observed.name());
             attempt.setResultObservedAt(now());
             var prior =
@@ -250,21 +259,6 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
                 leases.releaseIfCurrent(
                         scope, job.getPrinterNo(), attempt.getAttemptNo(), attempt.getFenceEpoch());
             receipt.setStatus("APPLIED");
-            audit.appendInCurrentTransaction(
-                    scope,
-                    new PrintAction(
-                            null,
-                            "JOB",
-                            job.getJobNo(),
-                            "RECEIPT_APPLIED",
-                            "SYSTEM",
-                            "print-receipt",
-                            job.getRevision() - 1,
-                            job.getRevision(),
-                            before,
-                            job.getStatus(),
-                            transition.reason(),
-                            null));
             if (!before.equals("COMPLETED") && job.getStatus().equals("COMPLETED")) {
                 if ("REPRINT".equals(job.getJobKind())) {
                     var root =
@@ -278,6 +272,7 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
 
                         root.setUpdatedAt(now());
                         jobs.updateById(root);
+                        alerts.jobResolved(scope, root);
                         refreshBatch(scope, root.getBatchNo());
                     }
                 }
@@ -301,7 +296,6 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
 
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
     public void refreshBatchProjection(PrintScope scope, String batchNo) {
-        audit.lock(scope);
         refreshBatch(scope, batchNo);
     }
 

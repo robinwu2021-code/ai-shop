@@ -270,12 +270,13 @@ class PrintOrderSoftwareFlowTest {
                 .contentType(MediaType.APPLICATION_JSON).content(body), owner);
         String operation = result.path("operationNo").asString(), simulation = result.path("targetNo").asString();
         try {
-            assertEquals(account, jdbc.queryForObject("SELECT actor_no FROM prn_operation WHERE operation_no=?",
-                    String.class, operation));
+            assertEquals(account, jdbc.queryForObject(
+                    "SELECT user_no FROM sys_idempotent WHERE endpoint='print:CREATE_SIMULATION' AND idem_key='LONG-ACTOR-SIMULATION'",
+                    String.class));
             assertEquals(account, jdbc.queryForObject("SELECT created_by FROM prn_request WHERE request_type='SIMULATION' AND request_no=?",
                     String.class, simulation));
-            assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM prn_action_log WHERE entity_no=? AND actor_no=?",
-                    Long.class, entity, account) > 0);
+            assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM sys_audit_log WHERE op_action='PRINT_CREATE_SIMULATION' AND detail LIKE ?",
+                    Long.class, "%" + account + "%") > 0);
         } finally {
             // This actor-attribution probe must not leave work for the next worker acceptance case.
             jdbc.update("DELETE FROM prn_request WHERE request_type='SIMULATION' AND request_no=? AND operation_no=? AND entity_no=? AND created_by=?",

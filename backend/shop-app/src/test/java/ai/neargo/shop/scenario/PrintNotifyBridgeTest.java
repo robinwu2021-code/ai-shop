@@ -11,8 +11,8 @@ import ai.neargo.shop.message.notify.PushSender;
 import ai.neargo.shop.print.api.FrozenJson;
 import ai.neargo.shop.print.api.PrintBatchResolved;
 import ai.neargo.shop.print.api.PrintHashes;
-import ai.neargo.shop.print.api.PrintIncidentOpened;
-import ai.neargo.shop.print.api.PrintIncidentResolved;
+import ai.neargo.shop.print.api.PrintAlertCleared;
+import ai.neargo.shop.print.api.PrintAlertRaised;
 import ai.neargo.shop.spi.printing.PrintNotificationRecipientsPort;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.printbridge.PrintNotifyBridge;
@@ -59,11 +59,11 @@ class PrintNotifyBridgeTest {
     }
 
     @Test
-    void disabledCompletionAndIncidentSwitchesDoNotResolveRecipients() {
+    void disabledCompletionAndAlertSwitchesDoNotResolveRecipients() {
         var disabled = policy(false, false, "IN_APP", "PUSH");
         bridge.consume(row(new PrintBatchResolved(scope, "B", "RESOLVED", Instant.EPOCH, "INITIAL", disabled)));
-        bridge.consume(row(new PrintIncidentOpened(scope, "I", "UNKNOWN", "J", disabled)));
-        bridge.consume(row(new PrintIncidentResolved(scope, "I", disabled)));
+        bridge.consume(row(new PrintAlertRaised(scope, "JOB_UNKNOWN:J", "JOB_UNKNOWN", "JOB", "J", disabled)));
+        bridge.consume(row(new PrintAlertCleared(scope, "JOB_UNKNOWN:J", "JOB", "J", disabled)));
         verifyNoInteractions(messages, recipients, push);
         assertFalse(bridge.supports("PRINT_SIMULATION_PASSED"));
         assertFalse(bridge.supports("PRINT_EXPORT_READY"));
@@ -73,15 +73,15 @@ class PrintNotifyBridgeTest {
     void emptyChannelsSendNothingForAllThreeEventTypes() {
         var empty = policy(true, true);
         bridge.consume(row(new PrintBatchResolved(scope, "B", "RESOLVED", Instant.EPOCH, "INITIAL", empty)));
-        bridge.consume(row(new PrintIncidentOpened(scope, "I", "UNKNOWN", "J", empty)));
-        bridge.consume(row(new PrintIncidentResolved(scope, "I", empty)));
+        bridge.consume(row(new PrintAlertRaised(scope, "JOB_UNKNOWN:J", "JOB_UNKNOWN", "JOB", "J", empty)));
+        bridge.consume(row(new PrintAlertCleared(scope, "JOB_UNKNOWN:J", "JOB", "J", empty)));
         verifyNoInteractions(messages, recipients, push);
     }
 
     @Test
     void pushOnlyDoesNotSilentlyCreateInboxMessages() {
         when(recipients.recipients(scope, Set.of("MANAGER"))).thenReturn(List.of("STAFF1"));
-        bridge.consume(row(new PrintIncidentOpened(scope, "I", "UNKNOWN", "J", policy(true, true, "PUSH"))));
+        bridge.consume(row(new PrintAlertRaised(scope, "JOB_UNKNOWN:J", "JOB_UNKNOWN", "JOB", "J", policy(true, true, "PUSH"))));
         verify(push).notify("STAFF", "STAFF1", "打印异常待处理",
                 "任务或设备 J 需要核实，请查看打印中心。", "/pages/print-center/index?storeNo=S");
         verifyNoInteractions(messages);
@@ -105,7 +105,7 @@ class PrintNotifyBridgeTest {
         doAnswer(invocation -> { owned[0] = false; return null; }).when(messages)
                 .pushTo(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString());
         assertThrows(OutboxLeaseLostException.class, () -> OutboxLease.withCheck(() -> owned[0], () -> {
-            bridge.consume(row(new PrintIncidentResolved(scope, "I", policy(true, true, "IN_APP", "PUSH"))));
+            bridge.consume(row(new PrintAlertCleared(scope, "JOB_UNKNOWN:J", "JOB", "J", policy(true, true, "IN_APP", "PUSH"))));
             return null;
         }));
         verify(push, never()).notify(anyString(), anyString(), anyString(), anyString(), anyString());

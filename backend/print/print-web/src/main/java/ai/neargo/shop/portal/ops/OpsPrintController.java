@@ -1,7 +1,7 @@
 package ai.neargo.shop.portal.ops;
 
+import jakarta.validation.constraints.Size;
 import ai.neargo.shop.auth.Perms;
-import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintAgentDtos.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
@@ -37,20 +37,11 @@ public class OpsPrintController {
     @PostMapping("/ops/print/reconciliations")
     public PrintOperation reconcile(
             @RequestBody OpsReconcileReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor =
                 actors.operator(
                         idempotencyKey, request.tenantNo(), request.entityNo(), request.storeNo());
         return service0.reconcile(request, actor);
-    }
-
-    @PreAuthorize("@perm.can('" + Perms.PRINT_READ + "')")
-    @GetMapping("/ops/print/operations/{operationNo}")
-    public PrintOperation getOperation(
-            @PathVariable("operationNo") String operationNo,
-            @ModelAttribute OpsGetOperationQuery query) {
-        var actor = actors.operator(null, query.tenantNo(), query.entityNo(), query.storeNo());
-        return service0.getOperation(operationNo, query, actor);
     }
 
     @PreAuthorize("@perm.can('" + Perms.PRINT_READ + "')")
@@ -61,9 +52,9 @@ public class OpsPrintController {
     }
 
     @PreAuthorize("@perm.can('" + Perms.PRINT_READ + "')")
-    @GetMapping("/ops/print/incidents")
-    public PageData<IncidentVO> listIncidents(@ModelAttribute OpsListIncidentsQuery query) {
+    @GetMapping("/ops/print/alerts")
+    public List<AlertVO> listAlerts(@ModelAttribute OpsListAlertsQuery query) {
         var actor = actors.operator(null, query.tenantNo(), query.entityNo(), query.storeNo());
-        return service0.listIncidents(query, actor);
+        return service0.listAlerts(query, actor);
     }
 }

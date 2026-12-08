@@ -42,20 +42,20 @@ class PrintNotifyOutboxRegistrationTest {
                     assertThat(facade.handler("PLATFORM", "print-notify")).isNull();
                     var bridge = context.getBean(PrintNotifyBridge.class);
                     assertThat(bridge.afterCommitOnly()).isTrue();
-                    assertThat(bridge.supports("PRINT_INCIDENT_OPENED")).isTrue();
+                    assertThat(bridge.supports("PRINT_ALERT_RAISED")).isTrue();
                     var json = context.getBean(ObjectMapper.class);
                     var scope = new PrintScope("MAIN", "E1", "S1");
                     var recipients = context.getBean(PrintNotificationRecipientsPort.class);
                     when(recipients.recipients(scope, Set.of("MANAGER"))).thenReturn(List.of("STAFF1"));
                     String policy = json.writeValueAsString(Map.of("onIncident", true,
                             "channels", List.of("IN_APP"), "recipientRoleKeys", List.of("MANAGER")));
-                    var event = new PrintIncidentOpened(scope, "I1", "UNKNOWN", "J1",
+                    var event = new PrintAlertRaised(scope, "JOB_UNKNOWN:J1", "JOB_UNKNOWN", "JOB", "J1",
                             new FrozenJson(policy, PrintHashes.sha256(policy)));
                     var row = new ai.neargo.shop.event.SysOutbox();
                     row.setEventNo("EV1");
                     row.setAggregateType("PRINT");
-                    row.setAggregateId("I1");
-                    row.setEventType("PRINT_INCIDENT_OPENED");
+                    row.setAggregateId("JOB_UNKNOWN:J1");
+                    row.setEventType("PRINT_ALERT_RAISED");
                     row.setPayload(json.writeValueAsString(event));
                     bridge.consume(row);
                     bridge.consume(row);

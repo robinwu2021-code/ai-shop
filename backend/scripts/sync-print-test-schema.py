@@ -15,20 +15,25 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-DDL = os.path.join(ROOT, 'docs/technical/design/schema/ddl/12-n_service.sql')
+DDL_DIR = os.path.join(ROOT, 'docs/technical/design/schema/ddl')
+# 表所在的设计 DDL：默认服务库；任务游标在任务库（Pocket《05》第十五节 R6）
+DDL_OF = {'job_cursor': ('14-n_job.sql', 'n_job')}
 TARGETS = [
     ('backend/shop-app/src/test/resources/schema-test.sql', ';'),
     ('backend/shop-app/src/test/resources/schema-mysql-test.sql', '$$'),
     ('backend/print/print-channel/src/test/resources/print-acceptance-schema.sql', ';'),
 ]
 # 已迁到新持久层的表（prn_* 在 ai.neargo.shop.print.core.persistence，共用的 file_export 在 shop-store-mybatis）；每迁一个聚合加进来
-MIGRATED = ['prn_agent', 'prn_template_catalog', 'prn_route_catalog', 'prn_scene_policy', 'prn_request', 'file_export']
+MIGRATED = ['prn_agent', 'prn_template_catalog', 'prn_route_catalog', 'prn_scene_policy', 'prn_request', 'file_export',
+            'job_cursor']
 # 设计里已并掉的旧表：测试库里删掉（不留过渡表）
-RETIRED = ['prn_template_version', 'prn_route_version', 'prn_policy_version', 'prn_simulation_run', 'prn_export_task']
+RETIRED = ['prn_template_version', 'prn_route_version', 'prn_policy_version', 'prn_simulation_run', 'prn_export_task',
+           'prn_operation', 'prn_action_log', 'prn_store_stream', 'prn_incident', 'prn_reconcile_cursor']
 
 
 def design_block(table):
-    s = open(DDL, encoding='utf-8').read()
+    ddl, db = DDL_OF.get(table, ('12-n_service.sql', 'n_service'))
+    s = open(os.path.join(DDL_DIR, ddl), encoding='utf-8').read()
     m = re.search(r'CREATE TABLE `%s` \((.*?)\n\) ENGINE' % table, s, re.S)
     if not m:
         raise SystemExit('设计 DDL 里没有 %s' % table)
@@ -54,8 +59,8 @@ def design_block(table):
         cols.append(('%s %s %s' % (name, typ.upper(), tail)).strip())
     body = ',\n'.join('    ' + c for c in cols + cons)
     return ('CREATE TABLE IF NOT EXISTS %s\n(\n'
-            '    -- 设计：平台服务库 n_service.%s（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成\n'
-            '%s\n)' % (table, table, body))
+            '    -- 设计：%s.%s（%s），由 backend/scripts/sync-print-test-schema.py 生成\n'
+            '%s\n)' % (table, db, table, ddl, body))
 
 
 def main():

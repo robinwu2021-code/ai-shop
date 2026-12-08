@@ -91,18 +91,4 @@ public final class PrintViews {
                 instant(r.getCreatedAt()));
     }
 
-    public static IncidentVO incident(PrnIncident i) {
-        return new IncidentVO(
-                i.getIncidentNo(),
-                i.getStoreNo(),
-                i.getIncidentType(),
-                i.getTargetType(),
-                i.getTargetNo(),
-                i.getSeverity(),
-                i.getStatus(),
-                i.getOccurrenceCount(),
-                instant(i.getFirstSeenAt()),
-                instant(i.getLastSeenAt()),
-                i.getRevision());
-    }
 }

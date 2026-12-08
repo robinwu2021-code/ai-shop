@@ -9,7 +9,6 @@ import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
-import ai.neargo.shop.printing.center.audit.PrintActionAppender;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
 import ai.neargo.shop.printing.entity.PrnJob;
@@ -33,7 +32,6 @@ public class DefaultPrintFacade
     private final PrintSceneRegistry scenes;
     private final PrintJsonCodec json;
     private final PrintOperationService ops;
-    private final PrintActionAppender audit;
     private final RequestMapper requests;
     private final PrnBatchMapper batches;
     private final JobMapper jobs;
@@ -49,12 +47,13 @@ public class DefaultPrintFacade
     private final PrintQueryService query;
     private final PrintExportFacade exports;
 
+    private final ai.neargo.shop.printing.center.monitor.PrintAlertNotifier alerts;
+
     public DefaultPrintFacade(
             PrintSourceRegistry s,
             PrintSceneRegistry c,
             PrintJsonCodec j,
             PrintOperationService o,
-            PrintActionAppender a,
             RequestMapper r,
             PrnBatchMapper b,
             JobMapper jobs,
@@ -68,12 +67,13 @@ public class DefaultPrintFacade
             PrintLayoutEngine l,
             LayoutProfileRegistry profiles,
             PrintQueryService q,
-            PrintExportFacade exports) {
+            PrintExportFacade exports,
+            ai.neargo.shop.printing.center.monitor.PrintAlertNotifier n) {
+        alerts = n;
         sources = s;
         scenes = c;
         json = j;
         ops = o;
-        audit = a;
         requests = r;
         batches = b;
         this.jobs = jobs;
@@ -133,7 +133,6 @@ public class DefaultPrintFacade
     public PrintSubmission submit(PrintIntent intent, PrintActor actor) {
         var ref = intent.factRef();
         access(new PrintScope(ref.tenantNo(), ref.entityNo(), ref.storeNo()), actor, Set.of());
-        audit.lock(scope(actor));
         return generate(intent, actor, false);
     }
 
@@ -148,7 +147,6 @@ public class DefaultPrintFacade
                         "print-fact-ready",
                         ref.factNo(),
                         PrintSourceDataScopes.required(ref.sourceType()));
-        audit.lock(scope(actor));
         return generate(new PrintIntent(ref, PrintMode.EXISTING_FACT, null), actor, true);
     }
 
@@ -178,6 +176,7 @@ public class DefaultPrintFacade
                         .sha256();
         var existing =
                 requests.selectOne(PrintSupport.<PrnRequest>scoped(scope).eq("trigger_key", key));
+        String priorStatus = existing == null ? null : existing.getStatus();
         boolean reopenSkipped =
                 existing != null && !automatic && "SKIPPED".equals(existing.getStatus());
         if (existing != null
@@ -339,6 +338,7 @@ public class DefaultPrintFacade
             request.setBlockCode(ex.key());
             request.setNextCheckAt(now().plusMinutes(1));
             saveRequest(request);
+            if (!"BLOCKED".equals(priorStatus)) alerts.requestBlocked(scope, request.getRequestNo());
             return submission(request, actor);
         }
         saveRequest(request);
@@ -385,6 +385,7 @@ public class DefaultPrintFacade
         request.setNextCheckAt(null);
         request.setUpdatedAt(now());
         updated(requests.updateById(request));
+        if ("BLOCKED".equals(priorStatus)) alerts.requestUnblocked(scope, request.getRequestNo());
         var submission = submission(request, actor);
         if (!invoiceExports.isEmpty()) {
             submission = new PrintSubmission(submission.requestNo(), submission.batchNos(),

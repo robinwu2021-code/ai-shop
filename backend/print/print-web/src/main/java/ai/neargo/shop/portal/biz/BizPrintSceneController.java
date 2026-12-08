@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import jakarta.validation.constraints.Size;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintAgentDtos.*;
@@ -51,7 +52,7 @@ public class BizPrintSceneController {
     public PrintOperation saveScenePolicy(
             @PathVariable("scene") String scene,
             @RequestBody SaveScenePolicyReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.saveScenePolicy(scene, request, actor);
     }

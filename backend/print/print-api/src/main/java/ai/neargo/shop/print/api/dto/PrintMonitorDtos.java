@@ -25,48 +25,26 @@ public final class PrintMonitorDtos {
             long blockedRequests,
             Instant asOf) {}
 
-    public record ListIncidentsQuery(
-            String storeNo,
-            String status,
+    /**
+     * 告警由状态算出（Pocket《05》6.4、第十五节 R5），不建告警表。告警键＝类型＋对象号；
+     * 级别 CRITICAL 紧急 / WARN 一般 / INFO 提示；{@code since} 为对象进入该状态的时刻（按行的更新时间）；
+     * {@code revision} 为对象的行版本，确认时回传；{@code acknowledgeable} 表示能否在告警上直接确认。
+     */
+    public record AlertVO(
+            String alertKey,
+            String alertType,
             String severity,
-            String targetNo,
-            Integer page,
-            Integer size) {}
-
-    public record IncidentVO(
-            String incidentNo,
-            String storeNo,
-            String incidentType,
             String targetType,
             String targetNo,
-            String severity,
-            String status,
-            int occurrenceCount,
-            Instant firstSeenAt,
-            Instant lastSeenAt,
-            long revision) {}
+            String storeNo,
+            Instant since,
+            Long revision,
+            boolean acknowledgeable) {}
 
-    public record AcknowledgeIncidentReq(Long expectedRevision, String reason) {}
+    public record ListAlertsQuery(String storeNo, String severity) {}
 
-    public record ListActionLogsQuery(
-            String storeNo, String targetType, String targetNo, Integer page, Integer size) {}
-
-    public record ActionLogVO(
-            long storeSequence,
-            String targetType,
-            String targetNo,
-            String action,
-            String actorNo,
-            Instant occurredAt) {}
-
-    public record ListChangesQuery(String storeNo, String afterCursor, Integer limit) {}
-
-    public record ChangePageVO(
-            List<ActionLogVO> changes, long nextSequence, boolean resetRequired) {
-        public ChangePageVO {
-            changes = List.copyOf(Objects.requireNonNull(changes, "changes"));
-        }
-    }
+    /** 确认：失败／结果未知／过期的任务改为已放弃（{@code resolution_status=ABANDONED}），按行版本条件更新。 */
+    public record AcknowledgeAlertReq(Long expectedRevision, String reason) {}
 
     public record OpsReconcileReq(
             String tenantNo,
@@ -78,8 +56,6 @@ public final class PrintMonitorDtos {
             boolean dryRun,
             String reason) {}
 
-    public record OpsGetOperationQuery(String tenantNo, String entityNo, String storeNo) {}
-
     public record OpsGetFleetHealthQuery(String tenantNo, String entityNo, String storeNo) {}
 
     public record FleetHealthVO(List<GetHealthVO> stores, Instant asOf) {
@@ -88,11 +64,6 @@ public final class PrintMonitorDtos {
         }
     }
 
-    public record OpsListIncidentsQuery(
-            String tenantNo,
-            String entityNo,
-            String storeNo,
-            String status,
-            Integer page,
-            Integer size) {}
+    public record OpsListAlertsQuery(
+            String tenantNo, String entityNo, String storeNo, String severity) {}
 }

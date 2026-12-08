@@ -29,14 +29,6 @@ public final class PrintStateModels {
 
     public record ReceiptAck(String receiptNo, String status) {}
 
-    public record PrintIncidentCommand(
-            PrintScope scope,
-            String type,
-            String targetType,
-            String targetNo,
-            String severity,
-            FrozenJson details) {}
-
     public record PrintAction(
             String operationNo,
             String targetType,

@@ -152,7 +152,6 @@ C19返回目录字段、输入requiredFields/票面mandatoryPrintPaths、Money/D
 | J09 | GET /biz/print/jobs/{jobNo}/receipts | page,size | PageData<PrintReceiptVO>脱敏；resolve |
 | J10 | GET /biz/print/jobs/{jobNo}/document | — | DocumentPreviewVO含标识；read＋字段权限 |
 | J11 | GET /biz/print/orders/{orderNo}/summary | storeNo | OrderPrintSummaryVO；read＋订单权限 |
-| J12 | GET /biz/print/operations/{operationNo} | — | PrintOperationVO；原操作者或resolve且同店 |
 
 sourceRef格式 `{type:"SUB_ORDER",no:"SO001",factNo:"OF001",revision:"7"}`；多店订单必须按受权子单/门店展开，不允许把其他店明细带入票据。printMode=CURRENT_VERSION仅允许目录manualMode=CURRENT_VERSION的PRE_BILL，固定未付款声明并显示人工打印及版本；其他可人工场景必须用EXISTING_FACT，校验真实既有事实并沿用自动事实的triggerType/triggerInstance/bizRevision及trigger_key，已存在需求返回原需求不重复建批次；历史重打走reprints使用原快照。PRINTER_TEST仅走P10，拒绝通过J03制造测试或生产业务事实。J03不允许外部直接提交payload、renderer、templateVersionNo或任意模板指令，份数由发布路由决定。
 
@@ -269,27 +268,25 @@ PrintReceiptService.ingest(VerifiedPrintReceipt receipt);
 
 以上为方法职责合同，不是已经存在的Java类型。fact需携带tenant/entity/store、sourceFactNo、bizNo、bizRevision、triggerType、occurredAt、stableLineRefs和snapshotRef。PrintSourceFactsPort由订单/行业事实所有者实现，打印中心不能直接改其业务表。
 
-通知事件：PrintTaskCompleted、PrintBatchResolved、PrintIncidentOpened、PrintIncidentResolved，至少含事件号、tenant/entity/store、目标号、stateRevision、evidenceLevel、occurredAt及去重键。事件默认只带引用和脱敏摘要；通知内容按接收权限获取。成功通知文案不得把人工确认伪称设备自动回执。
+通知事件：PrintTaskCompleted、PrintBatchResolved、PrintAlertRaised、PrintAlertCleared（告警出现／解除，只在状态变化时发；Pocket《05》第十五节 R5），至少含事件号、tenant/entity/store、目标号、stateRevision、evidenceLevel、occurredAt及去重键。事件默认只带引用和脱敏摘要；通知内容按接收权限获取。成功通知文案不得把人工确认伪称设备自动回执。
 
 ## 7. 监控、事件更新与平台API
 
 | ID | 方法与路径 | 请求 | 返回/权限 |
 |---|---|---|---|
 | M01 | GET /biz/print/health | storeNo | 在线设备数、积压、UNKNOWN、BLOCKED、最老任务及asOf；read |
-| M02 | GET /biz/print/incidents | storeNo,status?,severity?,targetNo?,page,size | PageData<IncidentVO>；read |
-| M03 | POST /biz/print/incidents/{incidentNo}/acknowledgements | expectedRevision,reason | Operation；resolve |
-| M04 | GET /biz/print/action-logs | storeNo,targetType,targetNo,page,size | PageData<ActionLogVO>；resolve |
-| M05 | GET /biz/print/changes | storeNo,afterCursor?,limit=1..100 | ChangePageVO；read |
+| M02 | GET /biz/print/monitor/alerts | storeNo,severity? | List<AlertVO>（alertKey,alertType,severity,targetType,targetNo,storeNo,since,revision,acknowledgeable），按状态实时算、紧急在前、最多200条；read |
+| M03 | POST /biz/print/monitor/alerts/{alertKey}/ack | expectedRevision,reason | Operation；只有任务告警能确认（任务改为已放弃 resolution_status=ABANDONED，按行版本条件更新，不要Idempotency-Key）；resolve |
 | M06 | POST /ops/print/reconciliations | tenantNo,entityNo,storeNo,sourceKind,from,to,dryRun,reason | Operation→扫描统计；ops:print:reconcile |
-| M07 | GET /ops/print/operations/{operationNo} | 目标范围上下文 | PrintOperationVO；ops:print:read |
 | M08 | GET /ops/print/health | tenantNo,entityNo?,storeNo? | FleetHealthVO，不含顾客正文；ops:print:read |
-| M09 | GET /ops/print/incidents | tenantNo,entityNo?,storeNo?,status?,page,size | PageData<IncidentVO>；ops:print:read |
+| M09 | GET /ops/print/alerts | tenantNo,entityNo?,storeNo?,severity? | List<AlertVO>；ops:print:read |
 
-M05采用prn_store_stream串行分配的prn_action_log.store_sequence构造不透明签名游标（绑定tenant/entity/store和过滤条件），返回 `{items:[{changeNo,targetType,targetNo,revision,action,occurredAt}],nextCursor,hasMore,asOf}`。状态变化事务先锁门店流头，按提交有序分配sequence并写action_log，才能覆盖所有UI刷新事件；禁止用自增id直接推进游标，以免并发事务提交乱序漏事件。前端收到后按需拉详情，不在增量事件中传整张票。首次无游标返回当前水位，客户端先拿游标、再加载快照、再消费后续变化，期间变化通过revision去重。
+**D2 调整（2026-12-08，Pocket《05》第十五节 R1–R6）**：不建告警表、操作台账、动作日志与门店变更流。
 
-默认前台3秒轮询changes、后台降频，断线按游标续拉。游标超保留边界返回CURSOR_EXPIRED并要求重新取水位与快照。未来SSE可复用同一增量合同，本版不另建WebSocket基础设施。
-
-M03只确认待办，不提供随意“标记已解决”接口；解决由任务/设备证据或经过审计的人工处理自动派生。M06默认dryRun=true，单次范围最多7天；dryRun=false仅补建缺失需求及安全恢复，不自动重发UNKNOWN。扫描完成不等于打印完成，结果给出scannedFacts/missingRequests/blockedRequests/createdRequests/conflicts。超过幂等保留边界的范围拒绝自动修复，先人工核对归档。
+- 告警由状态算：任务 FAILED／UNKNOWN／STALE 且未处置（必打为紧急）、实打请求受阻、启用打印机离线／缺纸／故障、运行态占用且租约已过、待打任务超过 120 秒未发出（按打印机）。告警键＝类型:对象号。打印机卡住走 J21「结果不明处置」解除，其余告警随状态恢复自动消失。
+- 删 J12、M04（动作日志）、M05（变更流）、M07；人的写操作记统一审计 `sys_audit_log`（动作码 `PRINT_<操作类型>`），设备日志查询随 M4 的 `/logs` 做；变更流随 Pocket 接入（M5）再加。
+- 写操作防重：带 expectedRevision 的靠版本；新建类（建打印机／代理／路由、补打、加印、批量补打、测试页、模拟、导出、提交打印）走公共请求防重 `sys_idempotent`，`Idempotency-Key` 选填，同键同人返回首次结果、内容不同报冲突。
+- M06 对账水位存任务库 `n_job.job_cursor`（任务名 PRINT_FACT_RECONCILE，范围 STORE＋「门店号:来源类型」），按版本条件推进，不开外层事务。
 
 ## 7.1 模拟打印API（独立于生产任务）
 

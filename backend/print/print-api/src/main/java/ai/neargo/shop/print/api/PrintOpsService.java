@@ -17,10 +17,7 @@ import java.util.*;
 public interface PrintOpsService {
     PrintOperation reconcile(OpsReconcileReq request, PrintOpsActor actor);
 
-    PrintOperation getOperation(
-            String operationNo, OpsGetOperationQuery query, PrintOpsActor actor);
-
     FleetHealthVO getFleetHealth(OpsGetFleetHealthQuery query, PrintOpsActor actor);
 
-    PageData<IncidentVO> listIncidents(OpsListIncidentsQuery query, PrintOpsActor actor);
+    List<AlertVO> listAlerts(OpsListAlertsQuery query, PrintOpsActor actor);
 }

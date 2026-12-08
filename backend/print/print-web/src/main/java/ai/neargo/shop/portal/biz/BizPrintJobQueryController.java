@@ -96,10 +96,4 @@ public class BizPrintJobQueryController {
         return queries.getOrderSummary(orderNo, query, actor);
     }
 
-    @PreAuthorize("@perm.canBiz('biz:print:read')")
-    @GetMapping("/biz/print/operations/{operationNo}")
-    public PrintOperation getOperation(@PathVariable("operationNo") String operationNo) {
-        var actor = actors.merchant(null);
-        return queries.getOperation(operationNo, actor);
-    }
 }

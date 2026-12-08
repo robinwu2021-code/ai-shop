@@ -59,13 +59,12 @@ class PrintDatabaseAcceptanceTest {
     @MapperScan(
             basePackageClasses = {PrintMappers.class, ai.neargo.shop.printing.mapper.PrintMappers.class,
                     ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.class,
-                    SysOutboxMapper.class},
+                    SysOutboxMapper.class, ai.neargo.shop.job.cursor.JobCursorMapper.class},
             markerInterface = BaseMapper.class)
     @ComponentScan(
             basePackages = {
                 "ai.neargo.shop.printing.center.service",
                 "ai.neargo.shop.printing.center.operation",
-                "ai.neargo.shop.printing.center.audit",
                 "ai.neargo.shop.printing.center.support",
                 "ai.neargo.shop.printing.center.template",
                 "ai.neargo.shop.printing.center.source",
@@ -82,6 +81,21 @@ class PrintDatabaseAcceptanceTest {
         ai.neargo.shop.printing.service.PrintDeviceGate deviceGate(
                 ai.neargo.shop.printing.mapper.PrintMappers.DeviceMapper devices, JobMapper jobs) {
             return new ai.neargo.shop.printing.service.PrintDeviceGate(devices, jobs);
+        }
+
+        @Bean
+        MemoryIdempotency idempotency() {
+            return new MemoryIdempotency();
+        }
+
+        @Bean
+        ai.neargo.shop.job.port.JobCursorPortImpl jobCursors(ai.neargo.shop.job.cursor.JobCursorMapper mapper) {
+            return new ai.neargo.shop.job.port.JobCursorPortImpl(mapper);
+        }
+
+        @Bean
+        MemoryAudit audit() {
+            return new MemoryAudit();
         }
 
         @Bean
@@ -492,6 +506,18 @@ class PrintDatabaseAcceptanceTest {
         assertNull(context.getBean(ai.neargo.shop.printing.service.PrintDeviceGate.class).lock(scope,printer).getActiveAttemptNo());
         assertEquals("UNKNOWN",context.getBean(JobMapper.class).selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.entity.PrnJob>()
                 .eq("job_no",first.dispatch().jobNo())).getStatus());
+        // 告警由状态算出（R5）：结果未知的任务出现在告警里，确认后改为已放弃、不再出现
+        var monitor=context.getBean(PrintMonitorService.class);
+        String alertKey="JOB_UNKNOWN:"+first.dispatch().jobNo();
+        var alert=monitor.listAlerts(new ai.neargo.shop.print.api.dto.PrintMonitorDtos.ListAlertsQuery("SREC",null),actor).stream()
+                .filter(a->a.alertKey().equals(alertKey)).findFirst().orElseThrow();
+        assertTrue(alert.acknowledgeable());
+        assertThrows(PrintFailure.class,()->monitor.acknowledgeAlert(alertKey,
+                new ai.neargo.shop.print.api.dto.PrintMonitorDtos.AcknowledgeAlertReq(alert.revision()+9,"stale"),actor));
+        monitor.acknowledgeAlert(alertKey,new ai.neargo.shop.print.api.dto.PrintMonitorDtos.AcknowledgeAlertReq(alert.revision(),"checked"),
+                new PrintActor("MAIN","EREC","SREC","MERCHANT","ADMIN","recovery-ack",actor.dataScopes()));
+        assertTrue(monitor.listAlerts(new ai.neargo.shop.print.api.dto.PrintMonitorDtos.ListAlertsQuery("SREC",null),actor).stream()
+                .noneMatch(a->a.alertKey().equals(alertKey)));
         factory.create(printer,details.printer().revision(),"STANDARD",new PrintActor(
                 "MAIN","EREC","SREC","MERCHANT","ADMIN","recovery-second",actor.dataScopes()));
         var next=leases.prepare(scope,printer,"WORKER");assertNotNull(next);
@@ -652,10 +678,8 @@ class PrintDatabaseAcceptanceTest {
         var actorJdbc = new JdbcTemplate(context.getBean(DataSource.class));
         assertEquals("U".repeat(32), actorJdbc.queryForObject(
                 "SELECT created_by FROM prn_batch WHERE request_no=?", String.class, first.requestNo()));
-        assertEquals("U".repeat(32), actorJdbc.queryForObject(
-                "SELECT actor_no FROM prn_operation WHERE idempotency_key='device-create' AND entity_no='E2'", String.class));
-        assertTrue(actorJdbc.queryForObject(
-                "SELECT COUNT(*) FROM prn_action_log WHERE actor_no=? AND entity_no='E2'", Long.class, "U".repeat(32)) > 0);
+        assertTrue(context.getBean(MemoryAudit.class).rows.stream()
+                .anyMatch(r -> r.action().equals("PRINT_CREATE_PRINTER") && r.detail().contains("U".repeat(32))));
 
         assertEquals(
                 first.requestNo(),
@@ -763,7 +787,32 @@ class PrintDatabaseAcceptanceTest {
     }
 
     @Test
-    void idempotencyIsDurableConflictsAreRejectedAndFailedCommandsRollBack() {
+    void jobCursorAdvancesOnlyFromTheVersionItRead() {
+        var port = context.getBean(ai.neargo.shop.spi.job.JobCursorPort.class);
+        var scope = new PrintScope("TC", "EC", "SC");
+        var key = ai.neargo.shop.printing.center.monitor.PrintReconcileJob.cursorKey(scope, "ORDER");
+        var t1 = Instant.parse("2026-12-01T00:00:00Z");
+        var first = new ai.neargo.shop.spi.job.JobCursorPort.Advance(t1, "A", null, 60, "EC", "SC");
+        assertTrue(port.read(key).isEmpty());
+        assertTrue(port.advance(key, null, first));
+        assertFalse(port.advance(key, null, first), "second insert of the same scope must lose");
+        var read = port.read(key).orElseThrow();
+        assertEquals(t1, read.at());
+        assertEquals(0L, read.version());
+        var t2 = t1.plusSeconds(600);
+        assertTrue(port.advance(key, 0L, new ai.neargo.shop.spi.job.JobCursorPort.Advance(t2, "", null, 60, "EC", "SC")));
+        assertFalse(port.advance(key, 0L, first), "a stale version must not move the watermark back");
+        assertEquals(t2, port.read(key).orElseThrow().at());
+        assertEquals(
+                Set.of(key.scopeNo()),
+                port.lastSuccess("TC", key.jobName(), key.scopeType(), List.of(key.scopeNo(), "SC:OTHER")).keySet());
+        assertEquals(
+                Optional.of(t2.minusSeconds(60)),
+                context.getBean(ai.neargo.shop.printing.center.monitor.PrintReconcileJob.class).watermark(scope, "ORDER"));
+    }
+
+    @Test
+    void createOperationsReplayConflictsAreRejectedAndFailuresReleaseTheKey() {
         var service = context.getBean(PrintOperationService.class);
         var codec = context.getBean(PrintJsonCodec.class);
         var actor = actor("idempotency-1");
@@ -771,17 +820,17 @@ class PrintDatabaseAcceptanceTest {
         var one =
                 service.execute(
                         actor,
-                        "ACCEPTANCE",
+                        "TEST_PRINT",
                         PrintHashes.sha256("same"),
                         () -> {
                             writes[0]++;
                             return PrintSupport.succeeded(
-                                    "ACCEPTANCE", "JOB", "J1", codec.freeze(Map.of("jobNo", "J1")));
+                                    "TEST_PRINT", "JOB", "J1", codec.freeze(Map.of("jobNo", "J1")));
                         });
         var two =
                 service.execute(
                         actor,
-                        "ACCEPTANCE",
+                        "TEST_PRINT",
                         PrintHashes.sha256("same"),
                         () -> {
                             throw new AssertionError("MUST_NOT_REPEAT");
@@ -789,23 +838,23 @@ class PrintDatabaseAcceptanceTest {
         assertEquals(one, two);
         assertEquals(1, writes[0]);
         assertThrows(
-                PrintFailure.class,
-                () ->
-                        service.execute(
-                                actor, "ACCEPTANCE", PrintHashes.sha256("changed"), () -> one));
-        var mapper = context.getBean(PrnOperationMapper.class);
-        long count = mapper.selectCount(null);
+                RuntimeException.class,
+                () -> service.execute(actor, "TEST_PRINT", PrintHashes.sha256("changed"), () -> one));
+        var failing = actor("rollback-1");
         assertThrows(
                 PrintFailure.class,
                 () ->
                         service.execute(
-                                actor("rollback-1"),
-                                "ACCEPTANCE",
+                                failing,
+                                "TEST_PRINT",
                                 PrintHashes.sha256("x"),
                                 () -> {
                                     throw new PrintFailure("print.expectedFailure");
                                 }));
-        assertEquals(count, mapper.selectCount(null));
+        // 业务失败释放了占位：同键重试会真正执行
+        assertEquals(
+                one,
+                service.execute(failing, "TEST_PRINT", PrintHashes.sha256("x"), () -> one));
     }
 
     @Test
@@ -1399,5 +1448,57 @@ class PrintDatabaseAcceptanceTest {
                         devices.listPrinters(
                                 new ListPrintersQuery("S2", null, null, null, 0, 20),
                                 flowActor("read")));
+    }
+
+    /** 公共请求防重的内存版：同键同人返回首次结果，内容不同报冲突，失败释放占位。 */
+    static final class MemoryIdempotency implements ai.neargo.shop.spi.idempotency.RequestIdempotencyPort {
+        record Receipt(String userNo, String hash, Object result) {}
+
+        final Map<String, Receipt> rows = new java.util.concurrent.ConcurrentHashMap<>();
+
+        public <T> T execute(String key, String endpoint, String userNo, Class<T> type, java.util.function.Supplier<T> action) {
+            return execute(key, endpoint, userNo, null, type, action);
+        }
+
+        public <T> T execute(String key, String endpoint, String userNo, String hash, Class<T> type,
+                java.util.function.Supplier<T> action) {
+            if (key == null || key.isBlank()) return action.get();
+            String id = endpoint + "|" + key;
+            var prior = rows.putIfAbsent(id, new Receipt(userNo, hash, null));
+            if (prior != null) {
+                if (!java.util.Objects.equals(prior.userNo(), userNo)) throw new IllegalStateException("NOT_FOUND");
+                if (prior.hash() != null && !prior.hash().equals(hash)) throw new IllegalStateException("CONFLICT");
+                if (prior.result() == null) throw new ConcurrentRequestException();
+                return type.cast(prior.result());
+            }
+            T result = action.get();
+            rows.put(id, new Receipt(userNo, hash, result));
+            return result;
+        }
+
+        public <T> java.util.Optional<T> findCompleted(String key, String endpoint, String userNo, String hash, Class<T> type) {
+            var r = rows.get(endpoint + "|" + key);
+            return r == null || r.result() == null ? java.util.Optional.empty() : java.util.Optional.of(type.cast(r.result()));
+        }
+
+        public void releasePending(String key, String endpoint, String userNo) {
+            rows.computeIfPresent(endpoint + "|" + key,
+                    (k, r) -> r.result() == null && java.util.Objects.equals(r.userNo(), userNo) ? null : r);
+        }
+    }
+
+    /** 统一审计的内存版。 */
+    static final class MemoryAudit implements ai.neargo.shop.spi.platform.AuditLogPort {
+        record Row(String action, String target, String detail) {}
+
+        final List<Row> rows = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        public void record(String action, String target, String detail) {
+            rows.add(new Row(action, target, detail));
+        }
+
+        public long countSince(String action, long since) {
+            return rows.stream().filter(r -> r.action().equals(action)).count();
+        }
     }
 }

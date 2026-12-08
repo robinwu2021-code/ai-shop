@@ -184,10 +184,6 @@ export const PRINT_ENDPOINTS = {
     "method": "GET",
     "path": "/biz/print/orders/{orderNo}/summary"
   },
-  "J12": {
-    "method": "GET",
-    "path": "/biz/print/operations/{operationNo}"
-  },
   "J13": {
     "method": "POST",
     "path": "/biz/print/jobs/{jobNo}/reprints"
@@ -230,19 +226,11 @@ export const PRINT_ENDPOINTS = {
   },
   "M02": {
     "method": "GET",
-    "path": "/biz/print/incidents"
+    "path": "/biz/print/monitor/alerts"
   },
   "M03": {
     "method": "POST",
-    "path": "/biz/print/incidents/{incidentNo}/acknowledgements"
-  },
-  "M04": {
-    "method": "GET",
-    "path": "/biz/print/action-logs"
-  },
-  "M05": {
-    "method": "GET",
-    "path": "/biz/print/changes"
+    "path": "/biz/print/monitor/alerts/{alertKey}/ack"
   },
   "S01": {
     "method": "POST",

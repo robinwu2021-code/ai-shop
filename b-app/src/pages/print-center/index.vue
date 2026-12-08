@@ -6,14 +6,14 @@ import { useMerchantStore } from '@/stores/merchant';
 import { USE_MOCK } from '@/api';
 import { ROUTES } from '@/shared/nav';
 import { confirm, prompt } from '@ai-shop/ui/prompt';
-import { callPrint, PrintCommands, SIMULATION_FIXTURES, decodeFrozen, type FactRef, type PrintPage, type PrintJob, type PrintRequest, type Scene, type Simulation, type ExportView, type Incident, type PrintSummary, type PrintOperation } from '@/api/print';
+import { callPrint, PrintCommands, SIMULATION_FIXTURES, decodeFrozen, type FactRef, type PrintPage, type PrintJob, type PrintRequest, type Scene, type Simulation, type ExportView, type Alert, type PrintSummary, type PrintOperation } from '@/api/print';
 import { printJobActions, simulationOutcomeLabel, simulationEvidence, sceneTitle, printErrorText, operationFailureText, type JobAction } from '@/shared/print-center';
 const { t, te } = useI18n();
 const merchant = useMerchantStore();
 const commands = new PrintCommands();
 const orderNo = ref('');
 const tab = ref('jobs');
-const jobs = ref<PrintJob[]>([]), requests = ref<PrintRequest[]>([]), scenes = ref<Scene[]>([]), simulations = ref<Simulation[]>([]), exports = ref<ExportView[]>([]), incidents = ref<Incident[]>([]);
+const jobs = ref<PrintJob[]>([]), requests = ref<PrintRequest[]>([]), scenes = ref<Scene[]>([]), simulations = ref<Simulation[]>([]), exports = ref<ExportView[]>([]), incidents = ref<Alert[]>([]);
 const summary = ref<PrintSummary|null>(null);
 const simulationDetail=ref<Simulation|null>(null);
 const evidence=computed(()=>simulationDetail.value?simulationEvidence(simulationDetail.value):null);
@@ -38,10 +38,10 @@ async function load(clearError=true){
  const current=++epoch, storeNo=merchant.storeNo;loading.value=true;if(clearError)error.value='';
  try{
   const query={storeNo,page:page.value,size:20};
-  const result=tab.value==='jobs'?await callPrint<PrintPage<PrintJob>>('J06',{...query,orderNo:orderNo.value||undefined}):tab.value==='requests'?await callPrint<PrintPage<PrintRequest>>('J01',{...query,orderNo:orderNo.value||undefined}):tab.value==='simulations'?await callPrint<PrintPage<Simulation>>('S02',query):tab.value==='exports'?await callPrint<PrintPage<ExportView>>('E02',query):await callPrint<PrintPage<Incident>>('M02',query);
+  const result=tab.value==='jobs'?await callPrint<PrintPage<PrintJob>>('J06',{...query,orderNo:orderNo.value||undefined}):tab.value==='requests'?await callPrint<PrintPage<PrintRequest>>('J01',{...query,orderNo:orderNo.value||undefined}):tab.value==='simulations'?await callPrint<PrintPage<Simulation>>('S02',query):tab.value==='exports'?await callPrint<PrintPage<ExportView>>('E02',query):{records:await callPrint<Alert[]>('M02',{storeNo}),total:0};
   if(current!==epoch || storeNo!==merchant.storeNo)return;
-  total.value=result.total;
-  if(tab.value==='jobs')jobs.value=result.records as PrintJob[];else if(tab.value==='requests')requests.value=result.records as PrintRequest[];else if(tab.value==='simulations')simulations.value=result.records as Simulation[];else if(tab.value==='exports')exports.value=result.records as ExportView[];else incidents.value=result.records as Incident[];
+  total.value=tab.value==='incidents'?result.records.length:result.total;
+  if(tab.value==='jobs')jobs.value=result.records as PrintJob[];else if(tab.value==='requests')requests.value=result.records as PrintRequest[];else if(tab.value==='simulations')simulations.value=result.records as Simulation[];else if(tab.value==='exports')exports.value=result.records as ExportView[];else incidents.value=result.records as Alert[];
   if(orderNo.value && merchant.can('biz:print:read') && (merchant.can('biz:order:view')||merchant.can('biz:aftersale')||(merchant.can('pay:sv:recharge:read')&&merchant.can('pay:sv:account:read')))){const value=await callPrint<PrintSummary>('J11',{storeNo},{orderNo:orderNo.value});if(current===epoch&&storeNo===merchant.storeNo){summary.value=value;if(!selectedFact.value||!selectedFactNo.value)selectFact(value.sourceFacts.find(f=>f.scene===selectedScene.value)||value.sourceFacts[0]);}}
  }catch(e){if(current===epoch)error.value=textError(e);}finally{if(current===epoch)loading.value=false;}
 }
@@ -77,7 +77,7 @@ async function jobAction(job:PrintJob,action:JobAction){
 }
 async function exportSource(type:'JOB'|'SIMULATION',no:string,revision:number){const succeeded=await run(()=>commands.run('E01',{storeNo:merchant.storeNo,source:{type,no,expectedRevision:revision},profile:'ORIGINAL_ROLL'}));if(!succeeded)return;tab.value='exports';page.value=1;await load();}
 async function download(item:ExportView){if(item.status!=='READY')return;error.value='';try{const grant=await callPrint<{url:string}>('E04',undefined,{exportNo:item.exportNo});const base=import.meta.env.VITE_API_BASE||'';const url=grant.url.startsWith('/')?base+grant.url:grant.url;uni.downloadFile({url,success:r=>{if(r.statusCode!==200){error.value=String(t('printCenter.downloadFailed'));return;}uni.openDocument({filePath:r.tempFilePath,fileType:'pdf',showMenu:true,fail:()=>{error.value=String(t('printCenter.downloadFailed'));}});},fail:()=>{error.value=String(t('printCenter.downloadFailed'));}});}catch(e){error.value=textError(e);}}
-async function acknowledge(item:Incident){await run(()=>commands.run('M03',{expectedRevision:item.revision,reason:'ACKNOWLEDGED'},{incidentNo:item.incidentNo}));}
+async function acknowledge(item:Alert){await run(()=>commands.run('M03',{expectedRevision:item.revision,reason:'ACKNOWLEDGED'},{alertKey:item.alertKey}));}
 function navigate(url:string){uni.navigateTo({url});}
 function changeScene(event:{detail:{value:string|number}}){selectedScene.value=scenes.value[Number(event.detail.value)]?.scene||'ORDER_PAID';selectFact(summary.value?.sourceFacts.find(f=>f.scene===selectedScene.value));}
 function changeSourceScene(event:{detail:{value:string|number}}){selectFact(summary.value?.sourceFacts[Number(event.detail.value)]);}
@@ -131,7 +131,7 @@ onPullDownRefresh(async()=>{await load();uni.stopPullDownRefresh();});
    <template v-if="tab==='simulations'"><view v-for="item in simulations" :key="item.simulationNo" class="sh-card sh-stack"><text class="txt-strong">{{ t(simulationOutcomeLabel(item.status)) }}</text><text class="print-hint txt-caption">{{ item.simulationNo }} · {{ t('printCenter.fixture.'+item.fixtureCode) }}</text><text class="print-hint txt-caption">{{ t('printCenter.simulationHint') }}</text><button class="sh-btn sh-btn--soft sh-btn--sm" size="mini" @tap="showSimulation(item)">{{ t('printCenter.simulationDetails') }}</button><button class="sh-btn sh-btn--soft sh-btn--sm" v-if="merchant.can('biz:print:export')" size="mini" :disabled="busy" @tap="exportSource('SIMULATION',item.simulationNo,item.revision)">{{ t('printCenter.exportPdf') }}</button></view></template>
    <view v-if="tab==='simulations'&&simulationDetail&&evidence" class="sh-card print-receipt"><text>{{ simulationDetail.simulationNo }}</text><text>{{ t('printCenter.simulationHint') }}</text><text>{{ t('printCenter.expectedResults') }}</text><text selectable>{{ evidence.expected }}</text><text>{{ t('printCenter.actualResults') }}</text><text selectable>{{ evidence.actual }}</text><text>{{ t('printCenter.eventJournal') }}</text><text selectable>{{ evidence.journal }}</text></view>
    <template v-if="tab==='exports'"><view v-for="item in exports" :key="item.exportNo" class="sh-card sh-stack"><text class="txt-strong">{{ item.exportNo }} · {{ t('printCenter.status.'+item.status) }}</text><text class="print-hint txt-caption">{{ item.pageCount }} {{ t('printCenter.pages') }} · {{ t('printCenter.pdfHint') }}</text><button class="sh-btn sh-btn--soft sh-btn--sm" v-if="item.status==='READY'" size="mini" @tap="download(item)">{{ t('printCenter.download') }}</button></view></template>
-   <template v-if="tab==='incidents'"><view v-for="item in incidents" :key="item.incidentNo" class="sh-card sh-stack"><text>{{ item.targetNo }} · {{ item.incidentType }} · {{ t('printCenter.status.'+item.status) }}</text><button class="sh-btn sh-btn--soft sh-btn--sm" v-if="item.status==='OPEN'" size="mini" :disabled="busy" @tap="acknowledge(item)">{{ t('printCenter.acknowledge') }}</button></view></template>
+   <template v-if="tab==='incidents'"><view v-for="item in incidents" :key="item.alertKey" class="sh-card sh-stack"><text>{{ item.targetNo }} · {{ item.alertType }} · {{ item.severity }}</text><button class="sh-btn sh-btn--soft sh-btn--sm" v-if="item.acknowledgeable" size="mini" :disabled="busy" @tap="acknowledge(item)">{{ t('printCenter.acknowledge') }}</button></view></template>
    <view class="sh-row print-pager"><button class="sh-btn sh-btn--soft sh-btn--sm" size="mini" :disabled="page<=1||loading" @tap="next(-1)">{{ t('printCenter.previous') }}</button><text>{{ page }} / {{ Math.max(1,Math.ceil(total/20)) }}</text><button class="sh-btn sh-btn--soft sh-btn--sm" size="mini" :disabled="page*20>=total||loading" @tap="next(1)">{{ t('printCenter.next') }}</button></view>
   </template>
  </sh-scaffold>

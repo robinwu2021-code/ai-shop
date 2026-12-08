@@ -74,19 +74,15 @@ public class PrintOpsServiceImpl implements PrintOpsService {
                                                         r.dryRun())))));
     }
 
-    public PrintOperation getOperation(String no, OpsGetOperationQuery q, PrintOpsActor a) {
-        return query.getOperation(no, target(a, q.tenantNo(), q.entityNo(), q.storeNo()));
-    }
-
     public FleetHealthVO getFleetHealth(OpsGetFleetHealthQuery q, PrintOpsActor a) {
         var actor = target(a, q.tenantNo(), q.entityNo(), q.storeNo());
         return new FleetHealthVO(
                 List.of(monitor.getHealth(new GetHealthQuery(q.storeNo()), actor)), Instant.now());
     }
 
-    public PageData<IncidentVO> listIncidents(OpsListIncidentsQuery q, PrintOpsActor a) {
-        return monitor.listIncidents(
-                new ListIncidentsQuery(q.storeNo(), q.status(), null, null, q.page(), q.size()),
+    public List<AlertVO> listAlerts(OpsListAlertsQuery q, PrintOpsActor a) {
+        return monitor.listAlerts(
+                new ListAlertsQuery(q.storeNo(), q.severity()),
                 target(a, q.tenantNo(), q.entityNo(), q.storeNo()));
     }
 }

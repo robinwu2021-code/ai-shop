@@ -120,11 +120,12 @@ export interface TemplateBlock {
   /** 业务类型编码或类型摘要，按当前接口定义解释 */
   type:string;binding?:string;literal?:string;label?:string;omitIfEmpty?:boolean;fields?:string[];[key:string]:unknown}
 export interface TemplateContent {blocks:TemplateBlock[];layout:Record<string,unknown>}
-export interface Incident {incidentNo:string;incidentType:string;targetNo:string;
-  /** 服务端业务状态编码 */
-  status:string;severity:string;
-  /** 当前记录版本号，用于并发控制 */
-  revision:number}
+/** 告警由服务端按状态算出，不落表；告警键＝类型:对象号。只有任务告警能确认（改为已放弃）。 */
+export interface Alert {alertKey:string;alertType:string;
+  /** CRITICAL 紧急 / WARN 一般 / INFO 提示 */
+  severity:string;targetType:string;targetNo:string;storeNo:string;since:string|null;
+  /** 对象的行版本，确认时回传 */
+  revision:number|null;acknowledgeable:boolean}
 export const SIMULATION_FIXTURES=['SUCCESS','NOT_ACCEPTED','OFFLINE','PAPER_OUT','ACCEPTED_NO_RESULT','TIMEOUT_UNKNOWN','DUPLICATE_RECEIPT','LATE_RECEIPT','PARTIAL_COPIES'] as const;
 export function decodeFrozen<T>(value:FrozenJson):T {return JSON.parse(value.canonicalJson) as T;}
 export function operationResult<T>(op:PrintOperation):T {if(op.status!=='SUCCEEDED'||!op.result)throw new Error('PRINT_OPERATION_NOT_FINISHED');return decodeFrozen<T>(op.result);}

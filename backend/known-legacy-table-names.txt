@@ -394,16 +394,11 @@ prd_stock_sync_operation
 prd_store_stock_sync
 prd_topic
 prd_topic_goods
-prn_action_log
 prn_credential_version
 prn_device
-prn_incident
-prn_operation
 prn_printer_runtime
 prn_receipt
-prn_reconcile_cursor
 prn_route
-prn_store_stream
 prn_template
 retail_channel_import_guard
 retail_channel_order_source

@@ -38,7 +38,6 @@ public class PrintQueryServiceImpl implements PrintQueryService {
     private final PrnBatchMapper batches;
     private final AttemptMapper attempts;
     private final PrnReceiptMapper receipts;
-    private final PrnOperationMapper operations;
     private final FileExportMapper exports;
     private final PrintJsonCodec json;
 
@@ -48,7 +47,6 @@ public class PrintQueryServiceImpl implements PrintQueryService {
             PrnBatchMapper b,
             AttemptMapper a,
             PrnReceiptMapper rc,
-            PrnOperationMapper o,
             FileExportMapper e,
             PrintJsonCodec c,
             ai.neargo.shop.printing.center.source.PrintSourceRegistry sources,
@@ -60,7 +58,6 @@ public class PrintQueryServiceImpl implements PrintQueryService {
         batches = b;
         attempts = a;
         receipts = rc;
-        operations = o;
         exports = e;
         json = c;
     }
@@ -367,20 +364,6 @@ public class PrintQueryServiceImpl implements PrintQueryService {
                 sources.referencesByOrder(scope(a), no).stream()
                         .filter(ref -> a.dataScopes().containsAll(PrintSourceDataScopes.required(ref.sourceType())))
                         .toList());
-    }
-
-    public PrintOperation getOperation(String no, PrintActor a) {
-        var o =
-                operations.selectOne(
-                        PrintSupport.<PrnOperation>scoped(scope(a)).eq("operation_no", no));
-        require(o != null, "print.notFound");
-        require(
-                (a.actorType().equals(o.getActorType()) && a.actorNo().equals(o.getActorNo()))
-                        || a.dataScopes().contains("biz:print:resolve")
-                        || (a.actorType().equals("OPS")
-                                && a.dataScopes().contains("ops:print:read")),
-                "print.forbidden");
-        return json.read(o.getResultRef(), PrintOperation.class);
     }
 
     private PrintJobVO view(PrnJob j, PrintActor a, PrnRequest request) {

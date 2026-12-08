@@ -39,21 +39,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.*;
 import java.util.*;
 
+import ai.neargo.shop.spi.job.JobCursorPort;
+
 @Service
 public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
+    /** 一轮对账最多看多少条启用的策略（按 id）；超出的门店下一轮也会轮到 —— 排序看的是游标最近成功时间。 */
+    static final int RECONCILE_POLICY_SCAN = 5000;
     private final AttemptMapper attempts;
     private final JobMapper jobs;
     private final PrnPrinterMapper printers;
     private final PrnPrinterRuntimeMapper runtimes;
     private final RequestMapper requests;
     private final ScenePolicyMapper policies;
-    private final PrnReconcileCursorMapper cursors;
-    private final PrnOperationMapper operations;
-    private final PrnIncidentMapper incidentRows;
+    private final JobCursorPort cursors;
     private final AgentMapper agents;
     private final PrintDispatchService dispatch;
     private final PrintReceiptService receipts;
-    private final PrintIncidentService incidents;
     private final PrintReconcileJob reconcile;
     private final PrintJsonCodec json;
     private final List<PrintDeviceProbePort> probes;
@@ -70,13 +71,10 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
             PrnPrinterRuntimeMapper rt,
             RequestMapper req,
             ScenePolicyMapper policy,
-            PrnReconcileCursorMapper c,
-            PrnOperationMapper o,
-            PrnIncidentMapper ir,
+            JobCursorPort c,
             AgentMapper a,
             PrintDispatchService d,
             PrintReceiptService r,
-            PrintIncidentService i,
             PrintReconcileJob rc,
             PrintJsonCodec codec,
             List<PrintDeviceProbePort> probes,
@@ -88,12 +86,9 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
         requests = req;
         policies = policy;
         cursors = c;
-        operations = o;
-        incidentRows = ir;
         agents = a;
         dispatch = d;
         receipts = r;
-        incidents = i;
         reconcile = rc;
         json = codec;
         this.probes = probes;
@@ -171,56 +166,6 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                 failed++;
             }
         }
-        for (var j :
-                jobs.selectList(
-                        new QueryWrapper<PrnJob>()
-                                .in(
-                                        "status",
-                                        List.of(
-                                                "UNKNOWN",
-                                                "FAILED",
-                                                "STALE",
-                                                "PENDING",
-                                                "ACCEPTED",
-                                                "DISPATCHING",
-                                                "PRINTING"))
-                                .orderByAsc("updated_at")
-                                .last("LIMIT " + budget.maxItems()))) {
-            if (System.nanoTime() >= end) break;
-            var scope = new PrintScope(j.getTenantNo(), j.getEntityNo(), j.getStoreNo());
-            if (Set.of("PENDING", "DISPATCHING", "ACCEPTED", "PRINTING").contains(j.getStatus())
-                    && j.getUpdatedAt().isAfter(now().minusSeconds(120))) continue;
-            incidents.open(
-                    new PrintIncidentCommand(
-                            scope,
-                            "JOB_" + j.getStatus(),
-                            "JOB",
-                            j.getJobNo(),
-                            "WARN",
-                            json.freeze(Map.of("status", j.getStatus()))));
-        }
-        for (var r :
-                requests.selectList(
-                        new QueryWrapper<PrnRequest>()
-                                .eq("request_type", "LIVE")
-                                .eq("status", "BLOCKED")
-                                .orderByAsc("updated_at")
-                                .last("LIMIT " + budget.maxItems()))) {
-            if (System.nanoTime() >= end) break;
-            incidents.open(
-                    new PrintIncidentCommand(
-                            new PrintScope(r.getTenantNo(), r.getEntityNo(), r.getStoreNo()),
-                            "REQUEST_BLOCKED",
-                            "REQUEST",
-                            r.getRequestNo(),
-                            "WARN",
-                            json.freeze(
-                                    Map.of(
-                                            "blockCode",
-                                            r.getBlockCode() == null
-                                                    ? "UNKNOWN"
-                                                    : r.getBlockCode()))));
-        }
         for (var g :
                 agents.selectList(
                         new QueryWrapper<PrnAgent>()
@@ -283,61 +228,61 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                 failed++;
             }
         }
-        for (var i :
-                incidentRows.selectList(
-                        new QueryWrapper<PrnIncident>()
-                                .in("status", List.of("OPEN", "ACKNOWLEDGED"))
-                                .eq("target_type", "JOB")
-                                .exists(
-                                        "SELECT 1 FROM prn_job j WHERE"
-                                                + " j.tenant_no=prn_incident.tenant_no AND"
-                                                + " j.entity_no=prn_incident.entity_no AND"
-                                                + " j.job_no=prn_incident.target_no AND"
-                                                + " (j.delivery_stage='COMPLETED' OR"
-                                                + " j.resolution_status='RESOLVED')")
-                                .orderByAsc("id")
-                                .last("LIMIT " + budget.maxItems()))) {
-            if (System.nanoTime() >= end) break;
-            var scope = new PrintScope(i.getTenantNo(), i.getEntityNo(), i.getStoreNo());
-            var j =
-                    jobs.selectOne(
-                            PrintSupport.<PrnJob>scoped(scope).eq("job_no", i.getTargetNo()));
-            if (j != null
-                    && ("COMPLETED".equals(j.getStatus())
-                            || "RESOLVED".equals(j.getResolutionStatus())))
-                incidents.resolveByEvidence(
-                        scope,
-                        i.getIncidentNo(),
-                        json.freeze(
-                                Map.of(
-                                        "jobNo",
-                                        j.getJobNo(),
-                                        "status",
-                                        j.getStatus(),
-                                        "resolutionStatus",
-                                        j.getResolutionStatus())));
-        }
+        // 对账：水位在任务库（R6），不能与打印库连表排序 —— 取出启用的策略，按各自游标最近成功时间在内存里排，
+        // 没跑过的先跑，再按最久没推进的
         var supportedScenes = sourceRegistry == null ? Set.<String>of() : sourceRegistry.scenes();
-        for (var policy : supportedScenes.isEmpty() ? List.<PrnScenePolicy>of() : policies.selectList(new QueryWrapper<PrnScenePolicy>()
-                .eq("enabled", 1).in("scene",supportedScenes)
-                .last("ORDER BY (SELECT MIN(c.last_success_at) FROM prn_reconcile_cursor c WHERE"
-                        + " c.tenant_no=prn_scene_policy.tenant_no AND c.entity_no=prn_scene_policy.entity_no"
-                        + " AND c.store_no=prn_scene_policy.store_no), id LIMIT " + budget.maxItems()))) {
+        record Target(PrintScope scope, String sourceKind, Instant lastSuccess) {}
+        var targets = new ArrayList<Target>();
+        if (!supportedScenes.isEmpty()) {
+            var pairs = new ArrayList<Map.Entry<PrintScope, String>>();
+            for (var policy :
+                    policies.selectList(
+                            new QueryWrapper<PrnScenePolicy>()
+                                    .eq("enabled", 1)
+                                    .in("scene", supportedScenes)
+                                    .orderByAsc("id")
+                                    .last("LIMIT " + RECONCILE_POLICY_SCAN))) {
+                var scope = new PrintScope(policy.getTenantNo(), policy.getEntityNo(), policy.getStoreNo());
+                for (var sourceKind : sourceRegistry.sourceTypesForScene(policy.getScene()))
+                    pairs.add(Map.entry(scope, sourceKind));
+            }
+            var byTenant = new HashMap<String, Map<String, Instant>>();
+            pairs.stream()
+                    .collect(java.util.stream.Collectors.groupingBy(e -> e.getKey().tenantNo()))
+                    .forEach(
+                            (tenant, rows) ->
+                                    byTenant.put(
+                                            tenant,
+                                            cursors.lastSuccess(
+                                                    tenant,
+                                                    PrintReconcileJob.JOB_NAME,
+                                                    PrintReconcileJob.SCOPE_TYPE,
+                                                    rows.stream()
+                                                            .map(e -> PrintReconcileJob.scopeNo(e.getKey(), e.getValue()))
+                                                            .distinct()
+                                                            .toList())));
+            for (var e : pairs)
+                targets.add(
+                        new Target(
+                                e.getKey(),
+                                e.getValue(),
+                                byTenant.get(e.getKey().tenantNo())
+                                        .get(PrintReconcileJob.scopeNo(e.getKey(), e.getValue()))));
+            targets.sort(
+                    Comparator.comparing(
+                            Target::lastSuccess, Comparator.nullsFirst(Comparator.naturalOrder())));
+        }
+        for (var t : targets.subList(0, Math.min(targets.size(), budget.maxItems()))) {
             if (System.nanoTime() >= end) break;
-            if (sourceRegistry == null) continue;
-            for (var sourceKind : sourceRegistry.sourceTypesForScene(policy.getScene())) {
-                if (System.nanoTime() >= end) break;
-                try {
-                    var scope = new PrintScope(policy.getTenantNo(), policy.getEntityNo(), policy.getStoreNo());
-                    var cursor = cursors.selectOne(PrintSupport.<PrnReconcileCursor>scoped(scope)
-                            .eq("source_kind", sourceKind));
-                    Instant from = cursor != null && cursor.getWatermarkAt() != null
-                            ? instant(cursor.getWatermarkAt()).minusSeconds(60)
-                            : Instant.now().minus(Duration.ofDays(1));
-                    reconcile.reconcile(new PrintMaintenanceCommand(scope, sourceKind, from, Instant.now(), 100, false));
-                } catch (Exception e) {
-                    failed++;
-                }
+            try {
+                Instant from =
+                        reconcile
+                                .watermark(t.scope(), t.sourceKind())
+                                .orElse(Instant.now().minus(Duration.ofDays(1)));
+                reconcile.reconcile(
+                        new PrintMaintenanceCommand(t.scope(), t.sourceKind(), from, Instant.now(), 100, false));
+            } catch (Exception e) {
+                failed++;
             }
         }
         return new PrintWorkReport(done + failed, done, failed, done + failed >= budget.maxItems());

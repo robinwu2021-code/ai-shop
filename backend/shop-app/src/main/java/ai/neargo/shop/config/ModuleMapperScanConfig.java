@@ -5,6 +5,7 @@ import ai.neargo.shop.common.config.CommonTableMapper;
 import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.common.config.ProductTableMapper;
 import ai.neargo.shop.common.config.RiskTableMapper;
+import ai.neargo.shop.common.config.JobTableMapper;
 import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
@@ -78,5 +79,8 @@ import org.springframework.context.annotation.Import;
 // 服务库的风控模块（违禁词，TDD-违禁词换到服务库）：按标记收
 @MapperScan(basePackages = "ai.neargo.shop.platform.mapper", markerInterface = RiskTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.RISK_SQL_SESSION_FACTORY)
+// 任务库 n_job 的任务游标（Pocket《05》第十五节 R6）：按标记收
+@MapperScan(basePackages = "ai.neargo.shop.job", markerInterface = JobTableMapper.class,
+        sqlSessionFactoryRef = ModuleDataSources.JOB_SQL_SESSION_FACTORY)
 public class ModuleMapperScanConfig {
 }

@@ -9,8 +9,8 @@ import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.message.notify.PushSender;
 import ai.neargo.shop.print.api.PrintBatchResolved;
 import ai.neargo.shop.print.api.PrintHashes;
-import ai.neargo.shop.print.api.PrintIncidentOpened;
-import ai.neargo.shop.print.api.PrintIncidentResolved;
+import ai.neargo.shop.print.api.PrintAlertCleared;
+import ai.neargo.shop.print.api.PrintAlertRaised;
 import ai.neargo.shop.spi.printing.PrintNotificationRecipientsPort;
 import ai.neargo.shop.print.api.PrintScope;
 
@@ -51,7 +51,7 @@ public class PrintNotifyBridge implements OutboxConsumer {
     }
 
     private static final Set<String> TYPES =
-            Set.of("PRINT_BATCH_RESOLVED", "PRINT_INCIDENT_OPENED", "PRINT_INCIDENT_RESOLVED");
+            Set.of("PRINT_BATCH_RESOLVED", "PRINT_ALERT_RAISED", "PRINT_ALERT_CLEARED");
 
     public boolean supports(String type) {
         return TYPES.contains(type);
@@ -89,8 +89,8 @@ public class PrintNotifyBridge implements OutboxConsumer {
                                     ? "补打已完成"
                                     : e.batchKind().equals("EXTRA") ? "加印已完成" : "打印已完成";
             body = "批次 " + target + " 已有明确完成证据，可在打印任务中查看。";
-        } else if (row.getEventType().equals("PRINT_INCIDENT_OPENED")) {
-            var e = json.readValue(row.getPayload(), PrintIncidentOpened.class);
+        } else if (row.getEventType().equals("PRINT_ALERT_RAISED")) {
+            var e = json.readValue(row.getPayload(), PrintAlertRaised.class);
             scope = e.scope();
             target = e.targetNo();
             var policy = json.readTree(e.notificationPolicy().canonicalJson());
@@ -104,9 +104,9 @@ public class PrintNotifyBridge implements OutboxConsumer {
             title = "打印异常待处理";
             body = "任务或设备 " + target + " 需要核实，请查看打印中心。";
         } else {
-            var e = json.readValue(row.getPayload(), PrintIncidentResolved.class);
+            var e = json.readValue(row.getPayload(), PrintAlertCleared.class);
             scope = e.scope();
-            target = e.incidentNo();
+            target = e.targetNo();
             var policy = json.readTree(e.notificationPolicy().canonicalJson());
             if (!policy.path("onIncident").asBoolean(false)) return;
             roleKeys.clear();
@@ -116,7 +116,7 @@ public class PrintNotifyBridge implements OutboxConsumer {
                 if (n.asText().equals("IN_APP")) sendInApp = true;
             }
             title = "打印异常已解决";
-            body = "异常 " + target + " 已有处置证据。";
+            body = "任务或设备 " + target + " 已恢复或已处置。";
         }
         if (!sendInApp && !sendPush) return;
         String link =

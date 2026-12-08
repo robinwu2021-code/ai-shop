@@ -54,8 +54,6 @@
 事件 shop-core/src/main/java/ai/neargo/shop/marketing/attribution/FissionOutboxConsumer.java
 事件 shop-core/src/main/java/ai/neargo/shop/message/NotificationConsumer.java
 事件 shop-core/src/main/java/ai/neargo/shop/platform/port/StoreRelinkHostFactsPortImpl.java
-事件 print/print-core/src/main/java/ai/neargo/shop/printing/center/audit/PrintActionAppender.java
-事件 print/print-core/src/main/java/ai/neargo/shop/printing/center/service/impl/PrintMonitorServiceImpl.java
 事件 shop-core/src/main/java/ai/neargo/shop/risk/RiskOutboxConsumer.java
 事件 shop-core/src/main/java/ai/neargo/shop/trade/order/mapper/OrderPointsFactMapper.java
 事件 shop-core/src/main/java/ai/neargo/shop/trade/order/points/OrderPointsOutboxConsumer.java

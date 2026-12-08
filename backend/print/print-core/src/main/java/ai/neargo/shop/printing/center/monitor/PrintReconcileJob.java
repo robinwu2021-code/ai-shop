@@ -1,52 +1,63 @@
 package ai.neargo.shop.printing.center.monitor;
 
-import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
-import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
-
-import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.print.api.*;
-import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
-import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
-import ai.neargo.shop.print.api.dto.PrintMonitorDtos.*;
-import ai.neargo.shop.printing.center.audit.PrintActionAppender;
-import ai.neargo.shop.printing.center.dispatch.PrintStateModels.*;
-import ai.neargo.shop.printing.center.layout.*;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 import ai.neargo.shop.printing.center.source.PrintSourceRegistry;
 import ai.neargo.shop.printing.center.support.*;
-import ai.neargo.shop.printing.center.template.*;
+import ai.neargo.shop.spi.job.JobCursorPort;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.*;
-import java.util.*;
+import java.util.Optional;
 
+/**
+ * 对账：按来源扫事实，没生成过打印请求的补一次（Pocket《05》第十五节 R2、R6）。
+ *
+ * <p>水位存任务库 {@code n_job.job_cursor}（{@link JobCursorPort}），任务名 {@value #JOB_NAME}，
+ * 范围 {@code STORE}＋「门店号:来源类型」。不开外层事务：每个事实由 {@code onFact} 自己的短事务落库，
+ * 请求按 {@code trigger_key} 唯一，重扫不会重复；扫完再推进水位，推进失败（别的实例先推了）下轮重扫即可。
+ */
 @Service
 public class PrintReconcileJob {
-    private final PrnReconcileCursorMapper cursors;
+    public static final String JOB_NAME = "PRINT_FACT_RECONCILE";
+    public static final String SCOPE_TYPE = "STORE";
+    static final int OVERLAP_SECONDS = 60;
+
+    private final JobCursorPort cursors;
     private final RequestMapper requests;
     private final PrintSourceRegistry sources;
     private final PrintFacade facade;
-    private final PrintActionAppender audit;
 
     public PrintReconcileJob(
-            PrnReconcileCursorMapper c,
+            JobCursorPort c,
             RequestMapper r,
             PrintSourceRegistry s,
-            PrintFacade f,
-            PrintActionAppender a) {
+            PrintFacade f) {
         cursors = c;
         requests = r;
         sources = s;
         facade = f;
-        audit = a;
     }
 
-    @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
+    public static JobCursorPort.Key cursorKey(PrintScope scope, String sourceKind) {
+        return new JobCursorPort.Key(scope.tenantNo(), JOB_NAME, SCOPE_TYPE, scopeNo(scope, sourceKind));
+    }
+
+    public static String scopeNo(PrintScope scope, String sourceKind) {
+        return scope.storeNo() + ":" + sourceKind;
+    }
+
+    /** 上次水位（往回让出重叠秒数）；没有游标时为空。 */
+    public Optional<Instant> watermark(PrintScope scope, String sourceKind) {
+        return cursors.read(cursorKey(scope, sourceKind))
+                .map(JobCursorPort.Watermark::at)
+                .map(at -> at.minusSeconds(OVERLAP_SECONDS));
+    }
+
     public PrintMaintenanceReport reconcile(PrintMaintenanceCommand command) {
         require(
                 command.limit() >= 1
@@ -56,21 +67,14 @@ public class PrintReconcileJob {
                         && !command.from().isAfter(command.to())
                         && command.from().isAfter(Instant.now().minus(Duration.ofDays(180))),
                 "print.invalidReconcileRange");
-        audit.lock(command.scope());
-        var cursor =
-                cursors.selectOne(
-                        PrintSupport.<PrnReconcileCursor>scoped(command.scope())
-                                .eq("source_kind", command.sourceKind())
-                                .last("FOR UPDATE"));
+        var key = cursorKey(command.scope(), command.sourceKind());
+        var cursor = cursors.read(key);
         var from = command.from();
         Instant watermark = null;
         String watermarkNo = null;
-        if (cursor != null && cursor.getWatermarkAt() != null) {
-            var saved = cursor.getWatermarkAt().toInstant(ZoneOffset.UTC);
-            if (saved.isAfter(from)) {
-                watermark = saved;
-                watermarkNo = cursor.getWatermarkNo();
-            }
+        if (cursor.isPresent() && cursor.get().at() != null && cursor.get().at().isAfter(from)) {
+            watermark = cursor.get().at();
+            watermarkNo = cursor.get().no();
         }
         var page =
                 sources.require(command.sourceKind())
@@ -103,27 +107,19 @@ public class PrintReconcileJob {
             }
         }
         if (!command.dryRun()) {
-            if (cursor == null) {
-                cursor = init(new PrnReconcileCursor(), command.scope());
-                cursor.setCursorNo(no("CR"));
-                cursor.setStoreNo(command.scope().storeNo());
-                cursor.setSourceKind(command.sourceKind());
-                cursor.setOverlapSeconds(60);
-            }
             var next = page.nextCursor();
-            cursor.setWatermarkAt(
-                    page.hasMore()
-                            ? (next.watermarkAt() == null
-                                    ? null
-                                    : LocalDateTime.ofInstant(next.watermarkAt(), ZoneOffset.UTC))
-                            : LocalDateTime.ofInstant(
-                                    command.to().minusSeconds(60), ZoneOffset.UTC));
-            cursor.setWatermarkNo(page.hasMore() ? next.watermarkNo() : "");
-            cursor.setLastSuccessAt(now());
-            cursor.setRevision(cursor.getRevision() + 1);
-            cursor.setUpdatedAt(now());
-            if (cursor.getId() == null) cursors.insert(cursor);
-            else cursors.updateById(cursor);
+            cursors.advance(
+                    key,
+                    cursor.map(JobCursorPort.Watermark::version).orElse(null),
+                    new JobCursorPort.Advance(
+                            page.hasMore()
+                                    ? next.watermarkAt()
+                                    : command.to().minusSeconds(OVERLAP_SECONDS),
+                            page.hasMore() ? next.watermarkNo() : "",
+                            null,
+                            OVERLAP_SECONDS,
+                            command.scope().entityNo(),
+                            command.scope().storeNo()));
         }
         return new PrintMaintenanceReport(
                 page.facts().size(),

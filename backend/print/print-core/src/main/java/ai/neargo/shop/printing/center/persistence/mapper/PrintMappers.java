@@ -10,37 +10,14 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 public final class PrintMappers {
     private PrintMappers() {}
 
-
     public interface PrnPrinterMapper extends BaseMapper<PrnPrinter> {}
 
     public interface PrnCredentialVersionMapper extends BaseMapper<PrnCredentialVersion> {}
 
     public interface PrnPrinterRuntimeMapper extends BaseMapper<PrnPrinterRuntime> {}
 
-
-
-
-
-
-
-
     public interface PrnBatchMapper extends BaseMapper<PrnBatch> {}
 
-
-
-
-
     public interface PrnReceiptMapper extends BaseMapper<PrnReceipt> {}
-
-    public interface PrnOperationMapper extends BaseMapper<PrnOperation> {}
-
-    public interface PrnIncidentMapper extends BaseMapper<PrnIncident> {}
-
-    public interface PrnStoreStreamMapper extends BaseMapper<PrnStoreStream> {}
-
-    public interface PrnActionLogMapper extends BaseMapper<PrnActionLog> {}
-
-    public interface PrnReconcileCursorMapper extends BaseMapper<PrnReconcileCursor> {}
-
 
 }

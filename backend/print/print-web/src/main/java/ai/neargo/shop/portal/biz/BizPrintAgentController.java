@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import jakarta.validation.constraints.Size;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintAgentDtos.*;
@@ -43,7 +44,7 @@ public class BizPrintAgentController {
     @PostMapping("/biz/print/agents")
     public PrintOperation createAgent(
             @RequestBody CreateAgentReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.createAgent(request, actor);
     }
@@ -60,7 +61,7 @@ public class BizPrintAgentController {
     public PrintOperation issueEnrollment(
             @PathVariable("agentNo") String agentNo,
             @RequestBody IssueEnrollmentReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.issueEnrollment(agentNo, request, actor);
     }
@@ -70,7 +71,7 @@ public class BizPrintAgentController {
     public PrintOperation revokeAgent(
             @PathVariable("agentNo") String agentNo,
             @RequestBody RevokeAgentReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.revokeAgent(agentNo, request, actor);
     }
@@ -80,7 +81,7 @@ public class BizPrintAgentController {
     public PrintOperation rotateAgentCredential(
             @PathVariable("agentNo") String agentNo,
             @RequestBody RotateAgentCredentialReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.rotateAgentCredential(agentNo, request, actor);
     }

@@ -9,7 +9,6 @@ import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
-import ai.neargo.shop.printing.center.audit.PrintActionAppender;
 import ai.neargo.shop.printing.center.dispatch.*;
 import ai.neargo.shop.printing.center.dispatch.PrintStateModels.*;
 import ai.neargo.shop.printing.center.layout.*;
@@ -41,7 +40,8 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
     private final RequestMapper requests;
     private final PrintSourceRegistry sources;
     private final PrintJsonCodec json;
-    private final PrintActionAppender audit;
+
+    private final ai.neargo.shop.printing.center.monitor.PrintAlertNotifier alerts;
 
     public PrinterLeaseServiceImpl(
             PrnPrinterMapper p,
@@ -51,7 +51,8 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
             RequestMapper req,
             PrintSourceRegistry s,
             PrintJsonCodec c,
-            PrintActionAppender audit) {
+            ai.neargo.shop.printing.center.monitor.PrintAlertNotifier n) {
+        alerts = n;
         printers = p;
         runtimes = r;
         jobs = j;
@@ -59,12 +60,10 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
         requests = req;
         sources = s;
         json = c;
-        this.audit = audit;
     }
 
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
     public PreparedPrintAttempt prepare(PrintScope scope, String printerNo, String worker) {
-        audit.lock(scope);
         var canonicalDevice = deviceGate.lock(scope, printerNo);
         if (!deviceGate.available(canonicalDevice)) return null;
         var p =
@@ -90,11 +89,13 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
                                 .last("LIMIT 1 FOR UPDATE"));
         if (job == null) return null;
         if (job.getDeadlineAt() != null && job.getDeadlineAt().isBefore(now())) {
+            String before = job.getStatus();
             job.setStatus("STALE");
             job.setFinishedAt(now());
 
             job.setUpdatedAt(now());
             jobs.updateById(job);
+            alerts.jobChanged(scope, job, before);
             return null;
         }
         var request =

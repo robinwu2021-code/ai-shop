@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import jakarta.validation.constraints.Size;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintAgentDtos.*;
@@ -36,7 +37,7 @@ public class BizPrintExportController {
     @PostMapping("/biz/print/exports")
     public PrintOperation create(
             @RequestBody ExportReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         if (!actor.storeNo().equals(request.storeNo())) throw new PrintFailure("print.forbidden");
         return exports.create(

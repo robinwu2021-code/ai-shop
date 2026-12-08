@@ -2,10 +2,11 @@ package ai.neargo.shop.print.api;
 
 import ai.neargo.shop.event.DomainEvent;
 
-public record PrintIncidentOpened(
+/** 告警解除：对象已有完成证据或已由补打覆盖。只在状态变化时发。 */
+public record PrintAlertCleared(
         PrintScope scope,
-        String incidentNo,
-        String incidentType,
+        String alertKey,
+        String targetType,
         String targetNo,
         FrozenJson notificationPolicy)
         implements DomainEvent {
@@ -14,10 +15,10 @@ public record PrintIncidentOpened(
     }
 
     public String aggregateId() {
-        return incidentNo;
+        return alertKey;
     }
 
     public String eventType() {
-        return "PRINT_INCIDENT_OPENED";
+        return "PRINT_ALERT_CLEARED";
     }
 }

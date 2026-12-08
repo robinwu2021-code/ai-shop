@@ -36,5 +36,4 @@ public interface PrintQueryService {
     OrderPrintSummaryVO getOrderSummary(
             String orderNo, GetOrderSummaryQuery query, PrintActor actor);
 
-    PrintOperation getOperation(String operationNo, PrintActor actor);
 }

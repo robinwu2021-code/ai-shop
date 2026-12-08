@@ -70,7 +70,7 @@ class CommonTableAccessTest {
                 "pay_biz_notify", "pay_ent_inbox", "pay_ent_outbox", "pts_inbox", "pts_outbox", "cim_inbound_event",
                 "cim_operation", "commerce_event_inbox", "commerce_outbox", "inv_event_consumed", "inv_outbox",
                 "inv_outbox_delivery", "inv_outbox_operation", "inv_outbox_stream", "lgs_push_event",
-                "ord_points_source_fact", "prn_store_stream"),
+                "ord_points_source_fact"),
                 List.of("shop-store-mybatis/src/main/java/ai/neargo/shop/event/",
                         "shop-store-mybatis/src/main/java/ai/neargo/shop/idem/")));
         GROUPS.put("字典", new Group(List.of("pay_channel", "pay_channel_product", "sys_pay_channel",

@@ -2,7 +2,6 @@ package ai.neargo.shop.printing;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.print.api.PrintScope;
-import ai.neargo.shop.printing.center.audit.PrintActionAppender;
 import ai.neargo.shop.printing.center.dispatch.impl.PrinterLeaseServiceImpl;
 import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.PrnPrinterMapper;
 import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.PrnPrinterRuntimeMapper;
@@ -38,7 +37,7 @@ class UnifiedPrintDeviceGateTest {
         fixture.service.heartbeat(BRIDGE, "DEVICE", true);
         gate = new PrintDeviceGate(fixture.devices, fixture.jobs);
         center = new PrinterLeaseServiceImpl(printers, runtimes, richJobs, richAttempts,
-                requests, null, null, mock(PrintActionAppender.class));
+                requests, null, null, null);
         center.setDeviceGate(gate);
     }
 

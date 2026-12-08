@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import jakarta.validation.constraints.Size;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintAgentDtos.*;
@@ -43,7 +44,7 @@ public class BizPrintTemplateController {
     @PostMapping("/biz/print/templates")
     public PrintOperation createTemplate(
             @RequestBody CreateTemplateReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.createTemplate(request, actor);
     }
@@ -53,7 +54,7 @@ public class BizPrintTemplateController {
     public PrintOperation createTemplateVersion(
             @PathVariable("templateNo") String templateNo,
             @RequestBody CreateTemplateVersionReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.createTemplateVersion(templateNo, request, actor);
     }
@@ -64,7 +65,7 @@ public class BizPrintTemplateController {
             @PathVariable("templateNo") String templateNo,
             @PathVariable("versionNo") int versionNo,
             @RequestBody UpdateTemplateDraftReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.updateTemplateDraft(templateNo, versionNo, request, actor);
     }
@@ -85,7 +86,7 @@ public class BizPrintTemplateController {
             @PathVariable("templateNo") String templateNo,
             @PathVariable("versionNo") int versionNo,
             @RequestBody PublishTemplateReq request,
-            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return service0.publishTemplate(templateNo, versionNo, request, actor);
     }

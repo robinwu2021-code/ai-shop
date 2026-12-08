@@ -47,7 +47,7 @@ public class BizPrintJobCommandController {
     public PrintOperation reprint(
             @PathVariable("jobNo") String jobNo,
             @Valid @RequestBody ReprintReq request,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return reprints.reprint(jobNo, request, actor);
     }
@@ -56,7 +56,7 @@ public class BizPrintJobCommandController {
     @PostMapping("/biz/print/reprints")
     public PrintOperation batchReprint(
             @Valid @RequestBody BatchReprintReq request,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return reprints.batchReprint(request, actor);
     }
@@ -66,7 +66,7 @@ public class BizPrintJobCommandController {
     public PrintOperation extraCopies(
             @PathVariable("jobNo") String jobNo,
             @Valid @RequestBody ExtraCopiesReq request,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return reprints.extraCopies(jobNo, request, actor);
     }
@@ -76,7 +76,7 @@ public class BizPrintJobCommandController {
     public PrintOperation retryJob(
             @PathVariable("jobNo") String jobNo,
             @RequestBody RetryJobReq request,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return jobCommands.retryJob(jobNo, request, actor);
     }
@@ -86,7 +86,7 @@ public class BizPrintJobCommandController {
     public PrintOperation cancelJob(
             @PathVariable("jobNo") String jobNo,
             @RequestBody CancelJobReq request,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return jobCommands.cancelJob(jobNo, request, actor);
     }
@@ -96,7 +96,7 @@ public class BizPrintJobCommandController {
     public PrintOperation queryResult(
             @PathVariable("jobNo") String jobNo,
             @RequestBody QueryResultReq request,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return jobCommands.queryResult(jobNo, request, actor);
     }
@@ -106,7 +106,7 @@ public class BizPrintJobCommandController {
     public PrintOperation confirmManually(
             @PathVariable("jobNo") String jobNo,
             @RequestBody ConfirmManuallyReq request,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return jobCommands.confirmManually(jobNo, request, actor);
     }
@@ -116,7 +116,7 @@ public class BizPrintJobCommandController {
     public PrintOperation releaseStale(
             @PathVariable("jobNo") String jobNo,
             @RequestBody ReleaseStaleReq request,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return jobCommands.releaseStale(jobNo, request, actor);
     }
@@ -126,7 +126,7 @@ public class BizPrintJobCommandController {
     public PrintOperation resolveDeviceUncertainty(
             @PathVariable("printerNo") String printerNo,
             @RequestBody ResolveDeviceUncertaintyReq request,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return jobCommands.resolveDeviceUncertainty(printerNo, request, actor);
     }

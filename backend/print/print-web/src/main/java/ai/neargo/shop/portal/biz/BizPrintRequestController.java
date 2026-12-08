@@ -59,7 +59,7 @@ public class BizPrintRequestController {
     @PostMapping("/biz/print/requests")
     public PrintOperation submitBySource(
             @RequestBody SubmitPrintRequestReq request,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return facade.submitBySource(request, actor);
     }
@@ -69,7 +69,7 @@ public class BizPrintRequestController {
     public PrintOperation retryGeneration(
             @PathVariable("requestNo") String requestNo,
             @Valid @RequestBody RetryGenerationReq request,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String idempotencyKey) {
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         return requests.retryGeneration(requestNo, request, actor);
     }
