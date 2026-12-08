@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.file.export.FileExport;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper;
+
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -36,7 +39,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
     private final AttemptMapper attempts;
     private final PrnReceiptMapper receipts;
     private final PrnOperationMapper operations;
-    private final PrnExportTaskMapper exports;
+    private final FileExportMapper exports;
     private final PrintJsonCodec json;
 
     public PrintQueryServiceImpl(
@@ -46,7 +49,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
             AttemptMapper a,
             PrnReceiptMapper rc,
             PrnOperationMapper o,
-            PrnExportTaskMapper e,
+            FileExportMapper e,
             PrintJsonCodec c,
             ai.neargo.shop.printing.center.source.PrintSourceRegistry sources,
             PrintSceneRegistry scenes) {
@@ -150,10 +153,10 @@ public class PrintQueryServiceImpl implements PrintQueryService {
         proofRequests.forEach(r -> byRequest.put(r.getRequestNo(), r));
         var proofJobs = jobs.selectPage(new Page<>(current, limit), PrintSupport.<PrnJob>scoped(scope)
                 .in("request_no", byRequest.keySet()).orderByDesc("id"));
-        var byJob = new HashMap<String, PrnExportTask>();
+        var byJob = new HashMap<String, FileExport>();
         if (!proofJobs.getRecords().isEmpty() && actor.dataScopes().contains("biz:print:export")) {
             var jobNos = proofJobs.getRecords().stream().map(PrnJob::getJobNo).toList();
-            exports.selectList(PrintSupport.<PrnExportTask>scoped(scope)
+            exports.selectList(PrintSupport.<FileExport>scoped(scope).eq("module", "PRINT")
                     .eq("source_type", "JOB").eq("created_by", PrintExportFacade.INVOICE_PROOF_ARCHIVE_ACTOR)
                     .in("source_no", jobNos)).forEach(e -> byJob.put(e.getSourceNo(), e));
         }
@@ -173,7 +176,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
     public Instant originalInvoiceProofExpiry(String invoiceNo, String exportNo, PrintActor actor) {
         var scope = scope(actor);
         access(scope, actor, Set.of("SOURCE_INVOICE_READ", "biz:print:export"));
-        var archive = exports.selectOne(PrintSupport.<PrnExportTask>scoped(scope)
+        var archive = exports.selectOne(PrintSupport.<FileExport>scoped(scope).eq("module", "PRINT")
                 .eq("export_no", exportNo)
                 .eq("status", "READY").gt("expires_at", now()).isNull("object_deleted_at"));
         require(archive != null, "print.exportNotReady");
@@ -196,7 +199,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
             PrintActor actor) {
         var scope = scope(actor);
         access(scope, actor, Set.of("SOURCE_INVOICE_READ", "biz:print:export"));
-        var archive = exports.selectOne(PrintSupport.<PrnExportTask>scoped(scope)
+        var archive = exports.selectOne(PrintSupport.<FileExport>scoped(scope).eq("module", "PRINT")
                 .eq("export_no", exportNo).eq("source_type", type.name()).eq("source_no", invoiceNo)
                 .eq("status", "READY").gt("expires_at", now()).isNull("object_deleted_at"));
         require(archive != null, "print.exportNotReady");
@@ -204,7 +207,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
         return instant(archive.getExpiresAt());
     }
 
-    private void requireInvoiceDocument(String invoiceNo, PrnExportTask archive, ExportSourceType type,
+    private void requireInvoiceDocument(String invoiceNo, FileExport archive, ExportSourceType type,
             PrintActor actor) {
         require(type.isInvoiceDocument() && type.name().equals(archive.getSourceType())
                 && invoiceNo.equals(archive.getSourceNo()), "print.sourceUnavailable");
@@ -340,9 +343,9 @@ public class PrintQueryServiceImpl implements PrintQueryService {
         var jobNos = list.stream().map(PrnJob::getJobNo).toList();
         var ex =
                 jobNos.isEmpty()
-                        ? List.<PrnExportTask>of()
+                        ? List.<FileExport>of()
                         : exports.selectList(
-                                PrintSupport.<PrnExportTask>scoped(scope(a))
+                                PrintSupport.<FileExport>scoped(scope(a)).eq("module", "PRINT")
                                         .and(
                                                 w ->
                                                         w.in("source_no", jobNos)

@@ -21,10 +21,10 @@ TARGETS = [
     ('backend/shop-app/src/test/resources/schema-mysql-test.sql', '$$'),
     ('backend/print/print-channel/src/test/resources/print-acceptance-schema.sql', ';'),
 ]
-# 已迁到 ai.neargo.shop.print.core.persistence 的表；每迁一个聚合加进来
-MIGRATED = ['prn_agent', 'prn_template_catalog', 'prn_route_catalog', 'prn_scene_policy', 'prn_request']
+# 已迁到新持久层的表（prn_* 在 ai.neargo.shop.print.core.persistence，共用的 file_export 在 shop-store-mybatis）；每迁一个聚合加进来
+MIGRATED = ['prn_agent', 'prn_template_catalog', 'prn_route_catalog', 'prn_scene_policy', 'prn_request', 'file_export']
 # 设计里已并掉的旧表：测试库里删掉（不留过渡表）
-RETIRED = ['prn_template_version', 'prn_route_version', 'prn_policy_version', 'prn_simulation_run']
+RETIRED = ['prn_template_version', 'prn_route_version', 'prn_policy_version', 'prn_simulation_run', 'prn_export_task']
 
 
 def design_block(table):

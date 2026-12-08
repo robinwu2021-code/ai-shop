@@ -33,6 +33,5 @@ public final class PrintExportDtos {
             String status,
             long fileSize,
             int pageCount,
-            Instant expiresAt,
-            long revision) {}
+            Instant expiresAt) {}
 }

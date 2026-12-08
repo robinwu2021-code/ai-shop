@@ -235,7 +235,7 @@ class PrintDatabaseAcceptanceTest {
                 Set.of("SOURCE_INVOICE_READ", "biz:print:export"));
         var facade = context.getBean(PrintExportFacade.class);
         var queries = context.getBean(PrintQueryService.class);
-        var mapper = context.getBean(PrnExportTaskMapper.class);
+        var mapper = context.getBean(ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper.class);
         var jobs = context.getBean(JobMapper.class);
         var codec = context.getBean(PrintJsonCodec.class);
         var scenes = context.getBean(PrintSceneRegistry.class);
@@ -263,7 +263,7 @@ class PrintDatabaseAcceptanceTest {
                 assertNotNull(queries.invoiceDeliveryDocumentExpiry(invoiceNo, result.targetNo(), type, actor));
                 assertThrows(PrintFailure.class, () -> queries.invoiceDeliveryDocumentExpiry(
                         invoiceNo + "-other", result.targetNo(), type, actor));
-                var row = mapper.selectOne(new QueryWrapper<PrnExportTask>().eq("export_no", result.targetNo()));
+                var row = mapper.selectOne(new QueryWrapper<ai.neargo.shop.file.export.FileExport>().eq("export_no", result.targetNo()));
                 assertEquals(row.getContentHash(), PrintHashes.sha256(facade.readVerified(result.targetNo(), actor)));
                 var sourceSnapshot = codec.read(row.getSourceSnapshot(), PdfRenderInput.class).invoiceDocument();
                 assertEquals(ref, sourceSnapshot.fact());
@@ -363,7 +363,7 @@ class PrintDatabaseAcceptanceTest {
             assertThrows(PrintFailure.class, () ->
                     reprints.reprint(originalJob.job().jobNo(), command, proofAction(actor, "proof-voided")));
             assertNotNull(context.getBean(PrintExportFacade.class).download(copy.archive().exportNo(), actor));
-            jdbc.update("UPDATE prn_export_task SET expires_at=? WHERE export_no=?",
+            jdbc.update("UPDATE file_export SET expires_at=? WHERE export_no=?",
                     java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1), copy.archive().exportNo());
             context.getBean(PrintExportCleanupJob.class).expire(new PrintWorkerBudget(100, Duration.ofSeconds(10), "proof-cleanup"));
             var expired = queries.invoiceProofHistory(invoiceNo, 1, 20, actor).jobs().records().getFirst().archive();
@@ -850,14 +850,14 @@ class PrintDatabaseAcceptanceTest {
         assertEquals(SimulationFixtureCode.values().length, completed.size());
         completed.forEach(row -> assertEquals("PASSED", row.getStatus()));
 
-        var exports = context.getBean(PrnExportTaskMapper.class);
-        var exportQuery = new QueryWrapper<PrnExportTask>()
+        var exports = context.getBean(ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper.class);
+        var exportQuery = new QueryWrapper<ai.neargo.shop.file.export.FileExport>()
                 .eq("tenant_no", "T1").eq("source_type", "SIMULATION")
                 .in("source_no", simulationNos);
         var generated = exports.selectList(exportQuery);
         assertEquals(SimulationFixtureCode.values().length, generated.size());
         assertEquals(new HashSet<>(simulationNos),
-                new HashSet<>(generated.stream().map(PrnExportTask::getSourceNo).toList()));
+                new HashSet<>(generated.stream().map(ai.neargo.shop.file.export.FileExport::getSourceNo).toList()));
         generated.forEach(row -> assertEquals("READY", row.getStatus()));
 
         assertEquals(new PrintWorkReport(0, 0, 0, false), runner.runNext(budget));
@@ -871,7 +871,8 @@ class PrintDatabaseAcceptanceTest {
         generated.forEach(row -> {
             var unchanged = exports.selectById(row.getId());
             assertEquals("READY", unchanged.getStatus());
-            assertEquals(row.getRevision(), unchanged.getRevision());
+            assertEquals(row.getRetryCount(), unchanged.getRetryCount());
+            assertEquals(row.getUpdatedAt(), unchanged.getUpdatedAt());
             assertEquals(row.getContentHash(), unchanged.getContentHash());
         });
         assertEquals((long) SimulationFixtureCode.values().length, simulations.selectCount(simulationQuery));
@@ -912,8 +913,8 @@ class PrintDatabaseAcceptanceTest {
         var worker = context.getBean(PrintExportWorker.class);
         for (int tick = 0; tick < simulationNos.size(); tick++)
             assertEquals(0, worker.generateNext(new PrintWorkerBudget(100, Duration.ofSeconds(30), "acceptance")).failed());
-        var exports = context.getBean(PrnExportTaskMapper.class).selectList(
-                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<PrnExportTask>()
+        var exports = context.getBean(ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper.class).selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.file.export.FileExport>()
                         .eq("source_type", "SIMULATION").in("source_no", simulationNos));
         assertEquals(simulationNos.size(), exports.size());
         assertTrue(exports.stream().allMatch(e -> "READY".equals(e.getStatus()) && e.getPageCount() != null && e.getPageCount() > 0),
@@ -967,8 +968,45 @@ class PrintDatabaseAcceptanceTest {
     }
 
     @Test
+    void timedOutGenerationReturnsToPendingAndFencesTheStaleWriter() {
+        var rows = context.getBean(ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper.class);
+        var e = new ai.neargo.shop.file.export.FileExport();
+        e.setTenantNo("TFENCE");
+        e.setEntityNo("EFENCE");
+        e.setStoreNo("SFENCE");
+        e.setExportNo("FENCE1");
+        e.setModule("PRINT");
+        e.setFormat("PDF");
+        e.setExportKey(PrintHashes.sha256("FENCE1"));
+        e.setSourceType("JOB");
+        e.setSourceNo("FENCE1");
+        e.setStatus("GENERATING");
+        e.setRetryCount(0);
+        e.setNextRetryAt(PrintSupport.now().minusSeconds(1));
+        e.setExpiresAt(PrintSupport.now().plusDays(1));
+        e.setCreatedAt(PrintSupport.now());
+        e.setUpdatedAt(PrintSupport.now());
+        rows.insert(e);
+
+        var report = context.getBean(PrintExportRecoveryJob.class)
+                .recover(new PrintWorkerBudget(50, Duration.ofSeconds(5), "fence"));
+        assertTrue(report.succeeded() >= 1);
+        var back = rows.selectById(e.getId());
+        assertEquals("PENDING", back.getStatus());
+        assertEquals(1, back.getRetryCount());
+
+        // 超时前认领的生成者（看到的是 retry_count = 0）回写落空
+        int stale = rows.update(null, new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<
+                        ai.neargo.shop.file.export.FileExport>()
+                .eq("id", e.getId()).eq("status", "GENERATING").eq("retry_count", 0)
+                .set("status", "READY"));
+        assertEquals(0, stale);
+        assertEquals("PENDING", rows.selectById(e.getId()).getStatus());
+    }
+
+    @Test
     void cleanupAdvancesBeyondAlreadyDeletedArtifacts() {
-        var rows = context.getBean(PrnExportTaskMapper.class);
+        var rows = context.getBean(ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper.class);
         var store = context.getBean(PrintArtifactStorePort.class);
         var scope = new PrintScope("TCLEAN", "ECLEAN", "SCLEAN");
         var keys = new ArrayList<String>();
@@ -978,9 +1016,14 @@ class PrintDatabaseAcceptanceTest {
             byte[] bytes = "%PDF-fixture".getBytes();
             store.put(
                     new PrivateArtifact(key, bytes, PrintHashes.sha256(bytes), "application/pdf"));
-            var e = PrintSupport.init(new PrnExportTask(), scope);
-            e.setExportNo(no);
+            var e = new ai.neargo.shop.file.export.FileExport();
+            e.setTenantNo(scope.tenantNo());
+            e.setEntityNo(scope.entityNo());
             e.setStoreNo(scope.storeNo());
+            e.setExportNo(no);
+            e.setModule("PRINT");
+            e.setFormat("PDF");
+            e.setRetryCount(0);
             e.setOperationNo("OP" + no);
             e.setExportKey(PrintHashes.sha256(no));
             e.setSourceType("SIMULATION");
@@ -996,6 +1039,8 @@ class PrintDatabaseAcceptanceTest {
             e.setStatus("READY");
             e.setObjectKey(key);
             e.setExpiresAt(PrintSupport.now().minusDays(1));
+            e.setCreatedAt(PrintSupport.now());
+            e.setUpdatedAt(PrintSupport.now());
             e.setCreatedBy("acceptance");
             rows.insert(e);
         }

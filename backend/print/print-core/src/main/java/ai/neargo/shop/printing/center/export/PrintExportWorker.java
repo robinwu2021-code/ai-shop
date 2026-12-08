@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.export;
 
+import ai.neargo.shop.file.export.FileExport;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper;
+
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.printing.*;
 
@@ -28,14 +31,14 @@ import java.util.*;
 
 @Service
 public class PrintExportWorker {
-    private final PrnExportTaskMapper exports;
+    private final FileExportMapper exports;
     private final PrintPdfPort pdf;
     private final PrintArtifactStorePort store;
     private final PrintJsonCodec json;
     private final TransactionTemplate tx;
 
     public PrintExportWorker(
-            PrnExportTaskMapper e,
+            FileExportMapper e,
             PrintPdfPort p,
             PrintArtifactStorePort s,
             PrintJsonCodec j,
@@ -47,31 +50,42 @@ public class PrintExportWorker {
         tx = new TransactionTemplate(m);
     }
 
+    /** 生成超时：认领时把 next_retry_at 设为生成截止时刻，过了由恢复任务放回待生成。 */
+    static final java.time.Duration GENERATION_TIMEOUT = java.time.Duration.ofMinutes(2);
+
+    /**
+     * 设计表 file_export 没有租约、认领令牌、代数列：认领在行锁内把状态改成 GENERATING，
+     * 回写以「状态仍是 GENERATING ＋ retry_count 未变」为栅栏——恢复任务放回时会给 retry_count 加 1，
+     * 超时后旧生成者的回写因此落空。
+     */
     public PrintWorkReport generateNext(PrintWorkerBudget budget) {
         int done = 0, failed = 0;
         long deadline = System.nanoTime() + budget.timeBudget().toNanos();
         while (done + failed < budget.maxItems() && System.nanoTime() < deadline) {
-            String token = no("WK");
             var row =
                     tx.execute(
                             status -> {
                                 var e =
                                         exports.selectOne(
-                                                new QueryWrapper<PrnExportTask>()
+                                                new QueryWrapper<FileExport>()
+                                                        .eq("module", "PRINT")
                                                         .in("status", List.of("PENDING", "FAILED"))
                                                         .le("next_retry_at", now())
                                                         .lt("retry_count", 5)
                                                         .orderByAsc("id")
                                                         .last("LIMIT 1 FOR UPDATE SKIP LOCKED"));
                                 if (e == null) return null;
-                                e.setStatus("GENERATING");
-                                e.setClaimTokenHash(PrintHashes.sha256(token));
-                                e.setLeaseUntil(now().plusMinutes(2));
-                                e.setGenerationEpoch(e.getGenerationEpoch() + 1);
-                                e.setRevision(e.getRevision() + 1);
-                                e.setUpdatedAt(now());
-                                exports.updateById(e);
-                                return e;
+                                int claimed =
+                                        exports.update(
+                                                null,
+                                                new UpdateWrapper<FileExport>()
+                                                        .eq("id", e.getId())
+                                                        .eq("status", e.getStatus())
+                                                        .eq("retry_count", e.getRetryCount())
+                                                        .set("status", "GENERATING")
+                                                        .set("next_retry_at", now().plus(GENERATION_TIMEOUT))
+                                                        .set("updated_at", now()));
+                                return claimed == 1 ? e : null;
                             });
             if (row == null) break;
             try {
@@ -93,25 +107,18 @@ public class PrintExportWorker {
                                 status ->
                                         exports.update(
                                                 null,
-                                                new UpdateWrapper<PrnExportTask>()
+                                                new UpdateWrapper<FileExport>()
                                                         .eq("id", row.getId())
                                                         .eq("status", "GENERATING")
-                                                        .eq(
-                                                                "generation_epoch",
-                                                                row.getGenerationEpoch())
-                                                        .eq(
-                                                                "claim_token_hash",
-                                                                PrintHashes.sha256(token))
+                                                        .eq("retry_count", row.getRetryCount())
                                                         .set("status", "READY")
                                                         .set("content_hash", rendered.contentHash())
                                                         .set("file_size", verified.size())
                                                         .set("page_count", rendered.pageCount())
                                                         .set("ready_at", now())
-                                                        .set("lease_until", null)
-                                                        .set("claim_token_hash", null)
+                                                        .set("next_retry_at", null)
                                                         .set("last_error_code", null)
-                                                        .set("updated_at", now())
-                                                        .setSql("revision = revision + 1")));
+                                                        .set("updated_at", now())));
                 if (changed != null && changed == 1) done++;
                 else failed++;
             } catch (Exception ex) {
@@ -119,10 +126,10 @@ public class PrintExportWorker {
                         status ->
                                 exports.update(
                                         null,
-                                        new UpdateWrapper<PrnExportTask>()
+                                        new UpdateWrapper<FileExport>()
                                                 .eq("id", row.getId())
-                                                .eq("generation_epoch", row.getGenerationEpoch())
-                                                .eq("claim_token_hash", PrintHashes.sha256(token))
+                                                .eq("status", "GENERATING")
+                                                .eq("retry_count", row.getRetryCount())
                                                 .set("status", "FAILED")
                                                 .set(
                                                         "last_error_code",
@@ -132,16 +139,9 @@ public class PrintExportWorker {
                                                 .set(
                                                         "next_retry_at",
                                                         now().plusSeconds(
-                                                                        Math.min(
-                                                                                300,
-                                                                                10L
-                                                                                        << row
-                                                                                                .getRetryCount())))
-                                                .set("lease_until", null)
+                                                                Math.min(300, 10L << row.getRetryCount())))
                                                 .set("updated_at", now())
-                                                .setSql(
-                                                        "revision = revision + 1, retry_count ="
-                                                                + " retry_count + 1")));
+                                                .setSql("retry_count = retry_count + 1")));
                 failed++;
             }
         }

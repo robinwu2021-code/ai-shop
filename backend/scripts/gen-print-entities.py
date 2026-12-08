@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """打印模块（平台服务库 n_service 的 prn_* 表）的实体与 Mapper 生成器（Pocket《05-打印模块需求与设计》M2）。
 
-真源：docs/technical/design/schema/ddl/12-n_service.sql 里的 prn_* 表（11 张）。
+真源：docs/technical/design/schema/ddl/12-n_service.sql 里的 prn_* 表（10 张）与共用导出表 file_export。
 产物：backend/print/print-core/src/main/java/ai/neargo/shop/print/core/persistence/
     entity/<表驼峰>.java     一表一个实体；审计八列齐全的继承 BaseEntity，其余按设计实有列逐列映射（设计对多数打印表省掉了 deleted）；
                              业务列带 updateStrategy = ALWAYS（先读后改，置空也要落库）
@@ -11,7 +11,8 @@
     python3 backend/scripts/gen-print-entities.py --check  # 只核对产物是否最新
 
 不要手改产物：表结构变了先改设计 DDL 再重跑。类型映射、保留字与关键字处理沿用 gen-trade-entities.py。
-导出文件 file_export 是各模块共用的表，不在这里生成。
+导出文件 file_export 是各模块共用的表：实体生成到共用模块 shop-store-mybatis（ai.neargo.shop.file.export.FileExport），
+各模块在自己的句柄上各绑一个 Mapper；打印的那个（FileExportMapper）一并写进 PrnTableMappers。
 """
 import importlib.util
 import os
@@ -29,11 +30,17 @@ PACKAGE = 'ai.neargo.shop.print.core.persistence'
 OUT = os.path.join(ROOT, 'backend/print/print-core/src/main/java', *PACKAGE.split('.'))
 AUDIT = trade.AUDIT
 GENERATOR = 'backend/scripts/gen-print-entities.py'
+# 共用表：表名 → (包, 输出目录, 库说明)
+SHARED = {
+    'file_export': ('ai.neargo.shop.file.export',
+                    os.path.join(ROOT, 'backend/shop-store-mybatis/src/main/java/ai/neargo/shop/file/export'),
+                    '平台服务库 n_service，各模块共用'),
+}
 
 
 def parse():
     trade.DDL = DDL
-    return [t for t in trade.parse() if t[0].startswith('prn_')]
+    return [t for t in trade.parse() if t[0].startswith('prn_') or t[0] in SHARED]
 
 
 AUDIT_ANNOTATIONS = {
@@ -87,7 +94,7 @@ def field_lines(table, cols, skip, imports):
     return fields
 
 
-def entity_source(table, cols, comment):
+def entity_source(table, cols, comment, package=PACKAGE + '.entity', where='平台服务库 n_service'):
     """审计八列齐全的继承 BaseEntity；设计里省掉了 version / deleted 的表（打印多数表如此）按实有列逐列映射，
     审计列带上与 BaseEntity 相同的注解，不硬加库里没有的列。"""
     names = {c['name'] for c in cols}
@@ -103,10 +110,10 @@ def entity_source(table, cols, comment):
         skip = set()
     fields = field_lines(table, cols, skip, imports)
     cls = trade.camel(table, True)
-    out = ['package %s.entity;' % PACKAGE, '']
+    out = ['package %s;' % package, '']
     out += ['import %s;' % i for i in sorted(imports)]
     out += ['', '/**', ' * %s' % trade.java_doc(comment), ' *',
-            ' * <p>表 {@code %s}（平台服务库 n_service）。由 {@code %s} 从设计 DDL 生成，不要手改。' % (table, GENERATOR),
+            ' * <p>表 {@code %s}（%s）。由 {@code %s} 从设计 DDL 生成，不要手改。' % (table, where, GENERATOR),
             ' */', '@Getter', '@Setter', '@TableName("%s")' % table, 'public class %s%s {' % (cls, extends)]
     for doc, anns, jtype, fname in fields:
         out += ['', '    /** %s */' % doc] + ['    ' + a for a in anns] + ['    private %s %s;' % (jtype, fname)]
@@ -116,14 +123,16 @@ def entity_source(table, cols, comment):
 
 def mapper_source(members):
     out = ['package %s.mapper;' % PACKAGE, '', 'import com.baomidou.mybatisplus.core.mapper.BaseMapper;']
-    out += ['import %s.entity.%s;' % (PACKAGE, cls) for _, cls in members]
+    out += ['import %s.%s;' % (SHARED[t][0] if t in SHARED else PACKAGE + '.entity', cls)
+            for t, cls in sorted(members, key=lambda m: (SHARED[m[0]][0] if m[0] in SHARED else PACKAGE + '.entity') + '.' + m[1])]
     out += ['', '/**', ' * 打印模块的表（平台服务库 n_service）：一表一个 Mapper。类名避开旧包的 PrintMappers，迁移期两套并存不撞 Bean 名。', ' *',
             ' * <p>由打印句柄（{@code ModuleDataSources.PRINT_SQL_SESSION_FACTORY}）按包扫描绑定。',
             ' * 由 {@code %s} 从设计 DDL 生成，不要手改；条件更新另写在服务里的 Wrapper 或单独的 SQL Mapper。' % GENERATOR,
             ' */', 'public final class PrnTableMappers {', '', '    private PrnTableMappers() {', '    }']
     for table, cls in members:
-        obj = trade.camel(table[len('prn_'):], True)
-        out += ['', '    /** {@code %s} */' % table, '    public interface %sMapper extends BaseMapper<%s> {' % (obj, cls), '    }']
+        obj = trade.camel(table[len('prn_'):] if table.startswith('prn_') else table, True)
+        doc = '{@code %s}' % table + ('（共用表，打印句柄上的这一个）' if table in SHARED else '')
+        out += ['', '    /** %s */' % doc, '    public interface %sMapper extends BaseMapper<%s> {' % (obj, cls), '    }']
     out += ['}', '']
     return '\n'.join(out)
 
@@ -132,8 +141,13 @@ def build():
     files = {}
     members = []
     for table, cols, comment in parse():
-        cls, src = entity_source(table, cols, comment)
-        files['entity/%s.java' % cls] = src
+        if table in SHARED:
+            pkg, out_dir, where = SHARED[table]
+            cls, src = entity_source(table, cols, comment, pkg, where)
+            files[os.path.join(out_dir, '%s.java' % cls)] = src
+        else:
+            cls, src = entity_source(table, cols, comment)
+            files['entity/%s.java' % cls] = src
         members.append((table, cls))
     files['mapper/PrnTableMappers.java'] = mapper_source(members)
     return files
@@ -156,7 +170,7 @@ def main():
             if not check:
                 os.makedirs(os.path.dirname(p), exist_ok=True)
                 open(p, 'w', encoding='utf-8').write(src)
-    extra = sorted(existing - set(files))
+    extra = sorted(existing - {f for f in files if not os.path.isabs(f)})
     if check:
         if stale or extra:
             raise SystemExit('✗ 打印实体/Mapper 与设计 DDL 不一致：%s' % ', '.join(stale + ['多余 ' + e for e in extra]))

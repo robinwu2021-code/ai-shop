@@ -246,11 +246,11 @@ class InvoiceServiceMysqlTest {
                 new Buyer(null, null, "3J0002", "/ABC+123", null));
         sources.paid("DOC-DONATE", 100);
         var donated = invoices.issue(SCOPE, "SUB_ORDER", "DOC-DONATE", new Buyer(null, null, null, null, "8585"));
-        var proofView = new ExportView("EX-PROOF", "INVOICE_PROOF", proof.invoiceNo(), "PENDING", 0, 0, null, 1);
+        var proofView = new ExportView("EX-PROOF", "INVOICE_PROOF", proof.invoiceNo(), "PENDING", 0, 0, null);
         when(exports.create(any(), any())).thenReturn(new PrintOperation("PO-1", "CREATE_EXPORT",
                 PrintOperationStatus.SUCCEEDED, "EXPORT", "EX-PROOF", null, null, Instant.now(), Instant.now()));
         when(exports.get(org.mockito.ArgumentMatchers.eq("EX-PROOF"), any())).thenReturn(proofView);
-        var detailView = new ExportView("EX-DETAIL", "INVOICE_DETAIL", detail.invoiceNo(), "READY", 69, 1, Instant.now(), 2);
+        var detailView = new ExportView("EX-DETAIL", "INVOICE_DETAIL", detail.invoiceNo(), "READY", 69, 1, Instant.now());
         when(exports.page(any(), any())).thenReturn(PageData.of(List.of(detailView), 1, 2, 3));
 
         assertEquals(proofView, documents.create(SCOPE, proof.invoiceNo(), "document-key"));

@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.export.impl;
 
+import ai.neargo.shop.file.export.FileExport;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper;
+
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -43,7 +46,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
     @Autowired private ObjectProvider<PrintExportWorker> artifactWorker;
     @Autowired @Qualifier(ModuleDataSources.PRINT_TX_MANAGER) private PlatformTransactionManager transactionManager;
 
-    private final PrnExportTaskMapper exports;
+    private final FileExportMapper exports;
     private final RequestMapper simulations;
     private final PrnBatchMapper batches;
     private final JobMapper jobs;
@@ -58,7 +61,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
     private final LayoutProfileRegistry profiles;
 
     public DefaultPrintExportFacade(
-            PrnExportTaskMapper e,
+            FileExportMapper e,
             RequestMapper s,
             PrnBatchMapper b,
             JobMapper j,
@@ -113,7 +116,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                                 "print.sourceBlocked");
 
                         // The operation holds the store print lock, including for different callers.
-                        var existing = exports.selectOne(PrintSupport.<PrnExportTask>scoped(scope(a))
+                        var existing = exports.selectOne(PrintSupport.<FileExport>scoped(scope(a)).eq("module", "PRINT")
                                 .eq("source_type", source.type().name()).eq("source_no", source.no())
                                 .eq("source_revision", source.expectedRevision())
                                 .in("status", "PENDING", "GENERATING", "READY")
@@ -198,10 +201,16 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                                     layouts.getFirst().fontBundleVersion(),
                                     createdAt,
                                     invoiceDocument);
-                    var row = init(new PrnExportTask(), scope(a));
-                    row.setExportNo(no);
-                    row.setOperationNo(operationNo);
+                    var row = new FileExport();
+                    row.setTenantNo(a.tenantNo());
+                    row.setEntityNo(a.entityNo());
                     row.setStoreNo(a.storeNo());
+                    row.setExportNo(no);
+                    row.setModule("PRINT");
+                    row.setActorNo(a.actorNo());
+                    row.setOperationNo(operationNo);
+                    row.setAuthorizedStoreNos(json.write(List.of(a.storeNo())));
+                    row.setFormat("PDF");
                     row.setExportKey(
                             PrintHashes.sha256(
                                     a.actorType() + ":" + a.actorNo() + ":" + a.idempotencyKey()));
@@ -230,10 +239,11 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                                     + ".pdf");
                     row.setContentType("application/pdf");
                     row.setRetryCount(0);
-                    row.setGenerationEpoch(0L);
                     row.setNextRetryAt(now());
                     row.setExpiresAt(now().plusDays(7));
+                    row.setCreatedAt(now());
                     row.setCreatedBy(a.actorNo());
+                    row.setUpdatedAt(now());
                     exports.insert(row);
                     AfterCommit.runOutsideTransaction("print-artifact "+no,transactionManager,
                             ()->artifactWorker.getObject().generateNext(new PrintWorkerBudget(1,Duration.ofSeconds(5),"print-direct")));
@@ -251,7 +261,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
         return new PrintSourceReference("INVOICE", invoiceNo, invoiceNo, null, scene);
     }
 
-    private void authorize(PrnExportTask e, PrintActor a) {
+    private void authorize(FileExport e, PrintActor a) {
         var required =
                 new HashSet<>(Arrays.asList(json.read(e.getRequiredDataScopes(), String[].class)));
         access(new PrintScope(e.getTenantNo(), e.getEntityNo(), e.getStoreNo()), a, required);
@@ -288,7 +298,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                     "print.sourceUnavailable");
     }
 
-    private ExportView view(PrnExportTask e) {
+    private ExportView view(FileExport e) {
         return new ExportView(
                 e.getExportNo(),
                 e.getSourceType(),
@@ -296,8 +306,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                 e.getExpiresAt().isAfter(now()) ? e.getStatus() : "EXPIRED",
                 e.getFileSize() == null ? 0 : e.getFileSize(),
                 e.getPageCount() == null ? 0 : e.getPageCount(),
-                instant(e.getExpiresAt()),
-                e.getRevision());
+                instant(e.getExpiresAt()));
     }
 
     public PageData<ExportView> page(ExportQuery q, PrintActor a) {
@@ -307,7 +316,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                         new Page<>(
                                 pageNumber(q.page()),
                                 pageSize(q.size())),
-                        PrintSupport.<PrnExportTask>scoped(scope(a))
+                        PrintSupport.<FileExport>scoped(scope(a)).eq("module", "PRINT")
                                 .eq(q.sourceType() != null, "source_type", q.sourceType())
                                 .eq(q.sourceNo() != null, "source_no", q.sourceNo())
                                 .eq(q.status() != null, "status", q.status())
@@ -326,7 +335,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
     }
 
     public ExportView get(String no, PrintActor a) {
-        var e = exports.selectOne(PrintSupport.<PrnExportTask>scoped(scope(a)).eq("export_no", no));
+        var e = exports.selectOne(PrintSupport.<FileExport>scoped(scope(a)).eq("module", "PRINT").eq("export_no", no));
         require(e != null, "print.notFound");
         authorize(e, a);
         return view(e);
@@ -352,8 +361,8 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
         return bytes;
     }
 
-    private PrnExportTask readyExport(String no, PrintActor a) {
-        var e = exports.selectOne(PrintSupport.<PrnExportTask>scoped(scope(a)).eq("export_no", no));
+    private FileExport readyExport(String no, PrintActor a) {
+        var e = exports.selectOne(PrintSupport.<FileExport>scoped(scope(a)).eq("module", "PRINT").eq("export_no", no));
         require(e != null, "print.notFound");
         authorize(e, a);
         require(

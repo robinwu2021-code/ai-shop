@@ -10942,51 +10942,6 @@ CREATE TABLE IF NOT EXISTS prn_reconcile_cursor
 );
 
 
-CREATE TABLE IF NOT EXISTS prn_export_task
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    export_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    operation_no VARCHAR(32) NOT NULL,
-    export_key VARCHAR(64) NOT NULL,
-    source_type VARCHAR(16) NOT NULL,
-    source_no VARCHAR(32) NOT NULL,
-    source_revision BIGINT NOT NULL,
-    source_snapshot TEXT NOT NULL,
-    output_profile VARCHAR(24) NOT NULL,
-    artifact_kind VARCHAR(24) NOT NULL,
-    document_hash VARCHAR(64) NOT NULL,
-    renderer_version VARCHAR(32) NOT NULL,
-    font_bundle_version VARCHAR(32) NOT NULL,
-    required_data_scopes TEXT NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    object_key VARCHAR(512) NOT NULL,
-    content_hash VARCHAR(64) NULL,
-    content_type VARCHAR(64) NOT NULL DEFAULT 'application/pdf',
-    file_size BIGINT NULL,
-    page_count INT NULL,
-    claim_token_hash VARCHAR(64) NULL,
-    lease_until DATETIME(3) NULL,
-    next_retry_at DATETIME(3) NULL,
-    retry_count INT NOT NULL DEFAULT 0,
-    generation_epoch BIGINT NOT NULL DEFAULT 0,
-    last_error_code VARCHAR(64) NULL,
-    ready_at DATETIME(3) NULL,
-    expires_at DATETIME(3) NOT NULL,
-    object_deleted_at DATETIME(3) NULL,
-    created_by VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    storage_provider_code VARCHAR(16) NULL,
-    storage_location_ref VARCHAR(64) NULL,
-    CONSTRAINT uk_prn_export_no UNIQUE (tenant_no, export_no),
-    CONSTRAINT uk_prn_export_operation UNIQUE (tenant_no, operation_no),
-    CONSTRAINT uk_prn_export_key UNIQUE (tenant_no, export_key)
-);
-
 CREATE TABLE IF NOT EXISTS biz_print_fact
 (
     -- 设计：门店交易库 n_trade_full.biz_print_fact（retail-ddl/print-fact-tables.sql）；原 ord_print_fact 同构并入，以 source_type 区分
@@ -20952,3 +20907,51 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code = 'FINANCE'
 UPDATE ivc_regime_profile SET gateway_code = NULL WHERE gateway_code = 'STUB';
 UPDATE ivc_invoice SET active_fiscal_key = fiscal_number;
 UPDATE sys_function_point SET function_code='OPS_FINANCE',name='电子发票',group_name='应付发票',sort=105,updated_at=NOW() WHERE point_code='OPS_FINANCE__E_INVOICES' AND point_type='MENU';
+
+CREATE TABLE IF NOT EXISTS file_export
+(
+    -- 设计：平台服务库 n_service.file_export（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    export_no VARCHAR(32) DEFAULT NULL,
+    module VARCHAR(16) DEFAULT NULL,
+    actor_no VARCHAR(32) DEFAULT NULL,
+    operation_no VARCHAR(32) DEFAULT NULL,
+    export_key VARCHAR(64) DEFAULT NULL,
+    source_type VARCHAR(16) DEFAULT NULL,
+    source_no VARCHAR(32) DEFAULT NULL,
+    source_revision BIGINT DEFAULT NULL,
+    source_snapshot TEXT NULL,
+    query_snapshot TEXT NULL,
+    authorized_store_nos TEXT NULL,
+    required_data_scopes TEXT NULL,
+    format VARCHAR(16) DEFAULT NULL,
+    output_profile VARCHAR(24) DEFAULT NULL,
+    artifact_kind VARCHAR(24) DEFAULT NULL,
+    document_hash VARCHAR(64) DEFAULT NULL,
+    renderer_version VARCHAR(32) DEFAULT NULL,
+    font_bundle_version VARCHAR(32) DEFAULT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    storage_provider_code VARCHAR(16) DEFAULT NULL,
+    storage_location_ref VARCHAR(64) DEFAULT NULL,
+    object_key VARCHAR(512) DEFAULT NULL,
+    content_hash VARCHAR(64) DEFAULT NULL,
+    content_type VARCHAR(32) DEFAULT NULL,
+    file_size BIGINT DEFAULT NULL,
+    page_count INT DEFAULT NULL,
+    row_count BIGINT DEFAULT NULL,
+    retry_count INT DEFAULT NULL,
+    next_retry_at DATETIME(3) DEFAULT NULL,
+    last_error_code VARCHAR(32) DEFAULT NULL,
+    ready_at DATETIME(3) DEFAULT NULL,
+    expires_at DATETIME(3) DEFAULT NULL,
+    object_deleted_at DATETIME(3) DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_prn_export_key UNIQUE (tenant_no, export_key),
+    CONSTRAINT uk_prn_export_no UNIQUE (tenant_no, export_no)
+);

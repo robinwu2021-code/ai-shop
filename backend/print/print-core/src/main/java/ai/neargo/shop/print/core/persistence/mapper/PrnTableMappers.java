@@ -1,16 +1,17 @@
 package ai.neargo.shop.print.core.persistence.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import ai.neargo.shop.print.core.persistence.entity.PrnPrinter;
+import ai.neargo.shop.file.export.FileExport;
 import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
-import ai.neargo.shop.print.core.persistence.entity.PrnTemplateCatalog;
+import ai.neargo.shop.print.core.persistence.entity.PrnAttempt;
+import ai.neargo.shop.print.core.persistence.entity.PrnBatch;
+import ai.neargo.shop.print.core.persistence.entity.PrnDeviceLog;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.PrnPrinter;
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.entity.PrnRouteCatalog;
 import ai.neargo.shop.print.core.persistence.entity.PrnScenePolicy;
-import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
-import ai.neargo.shop.print.core.persistence.entity.PrnBatch;
-import ai.neargo.shop.print.core.persistence.entity.PrnJob;
-import ai.neargo.shop.print.core.persistence.entity.PrnAttempt;
-import ai.neargo.shop.print.core.persistence.entity.PrnDeviceLog;
+import ai.neargo.shop.print.core.persistence.entity.PrnTemplateCatalog;
 
 /**
  * 打印模块的表（平台服务库 n_service）：一表一个 Mapper。类名避开旧包的 PrintMappers，迁移期两套并存不撞 Bean 名。
@@ -61,5 +62,9 @@ public final class PrnTableMappers {
 
     /** {@code prn_device_log} */
     public interface DeviceLogMapper extends BaseMapper<PrnDeviceLog> {
+    }
+
+    /** {@code file_export}（共用表，打印句柄上的这一个） */
+    public interface FileExportMapper extends BaseMapper<FileExport> {
     }
 }

@@ -77,8 +77,6 @@ export interface Simulation {simulationNo:string;
 export interface ExportView {exportNo:string;sourceType:string;sourceNo:string;
   /** 服务端业务状态编码 */
   status:string;fileSize:number;pageCount:number;
-  /** 当前记录版本号，用于并发控制 */
-  revision:number;
   /** 服务端引用失效时间 */
   expiresAt:string}
 export interface PrintTemplate {templateNo:string;

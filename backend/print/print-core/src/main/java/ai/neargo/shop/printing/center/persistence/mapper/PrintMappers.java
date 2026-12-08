@@ -43,5 +43,4 @@ public final class PrintMappers {
     public interface PrnReconcileCursorMapper extends BaseMapper<PrnReconcileCursor> {}
 
 
-    public interface PrnExportTaskMapper extends BaseMapper<PrnExportTask> {}
 }

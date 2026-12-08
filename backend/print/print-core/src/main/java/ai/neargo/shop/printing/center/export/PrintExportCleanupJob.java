@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.export;
 
+import ai.neargo.shop.file.export.FileExport;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper;
+
 import ai.neargo.shop.spi.printing.*;
 
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
@@ -24,10 +27,10 @@ import java.util.*;
 
 @Service
 public class PrintExportCleanupJob {
-    private final PrnExportTaskMapper exports;
+    private final FileExportMapper exports;
     private final PrintArtifactStorePort store;
 
-    public PrintExportCleanupJob(PrnExportTaskMapper e, PrintArtifactStorePort s) {
+    public PrintExportCleanupJob(FileExportMapper e, PrintArtifactStorePort s) {
         exports = e;
         store = s;
     }
@@ -35,7 +38,8 @@ public class PrintExportCleanupJob {
     public PrintWorkReport expire(PrintWorkerBudget budget) {
         var due =
                 exports.selectList(
-                        new QueryWrapper<PrnExportTask>()
+                        new QueryWrapper<FileExport>()
+                                .eq("module", "PRINT")
                                 .in("status", List.of("READY", "FAILED", "PENDING", "EXPIRED"))
                                 .isNull("object_deleted_at")
                                 .le("expires_at", now())
@@ -47,24 +51,24 @@ public class PrintExportCleanupJob {
                 int claimed =
                         exports.update(
                                 null,
-                                new UpdateWrapper<PrnExportTask>()
+                                new UpdateWrapper<FileExport>()
                                         .eq("id", e.getId())
-                                        .eq("revision", e.getRevision())
                                         .eq("status", e.getStatus())
+                                        .eq(e.getRetryCount() != null, "retry_count", e.getRetryCount())
+                                        .isNull(e.getRetryCount() == null, "retry_count")
+                                        .isNull("object_deleted_at")
                                         .set("status", "EXPIRED")
-                                        .set("updated_at", now())
-                                        .setSql("revision = revision + 1"));
+                                        .set("updated_at", now()));
                 if (claimed == 1) {
                     store.delete(e.getObjectKey());
                     exports.update(
                             null,
-                            new UpdateWrapper<PrnExportTask>()
+                            new UpdateWrapper<FileExport>()
                                     .eq("id", e.getId())
                                     .eq("status", "EXPIRED")
-                                    .eq("revision", e.getRevision() + 1)
+                                    .isNull("object_deleted_at")
                                     .set("object_deleted_at", now())
-                                    .set("updated_at", now())
-                                    .setSql("revision = revision + 1"));
+                                    .set("updated_at", now()));
                     done++;
                 }
             } catch (Exception ex) {
@@ -72,7 +76,8 @@ public class PrintExportCleanupJob {
             }
         }
         exports.delete(
-                new QueryWrapper<PrnExportTask>()
+                new QueryWrapper<FileExport>()
+                        .eq("module", "PRINT")
                         .eq("status", "EXPIRED")
                         .isNotNull("object_deleted_at")
                         .ne("created_by", PrintExportFacade.INVOICE_PROOF_ARCHIVE_ACTOR)
