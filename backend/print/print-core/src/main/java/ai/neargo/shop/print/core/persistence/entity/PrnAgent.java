@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.Version;
 import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
@@ -70,6 +71,10 @@ public class PrnAgent {
 
     /** 吊销时刻 */
     private LocalDateTime revokedAt;
+
+    /** 乐观锁版本号，每次修改加 1；接口契约里的 expectedRevision 比的就是它 */
+    @Version
+    private Long version;
 
     /** 创建时间 */
     @TableField(fill = FieldFill.INSERT)

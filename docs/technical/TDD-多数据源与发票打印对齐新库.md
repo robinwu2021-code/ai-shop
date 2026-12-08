@@ -245,7 +245,7 @@ F1 里发票三处唯一索引；`ivc_channel_account.qr_sec_key_id`；新表 `i
 
 | 表 | 缺 | 谁在用 |
 |---|---|---|
-| `prn_printer`、`prn_request`、`prn_batch`、模板、路由、策略 | 乐观锁 `version` | 接口契约里的 `expectedRevision`（App 的重试、补印都带） |
+| `prn_printer`、`prn_request`、`prn_batch`、模板、路由、策略 | 乐观锁 `version` | 接口契约里的 `expectedRevision`（App 的重试、补印都带） **2026-12-08 已补**（设计 DDL 与字段文档；61 上的表另报批） |
 | `prn_attempt` | `dispatch_key` | 设备端接口 `/dispatches/{dispatchKey}` |
 | `prn_printer` | 租约令牌摘要、围栏序号 | 投递权。设计的待确认事项里已记“和技术件不入库冲突”，没有结论 |
 | `prn_request` | 模拟的认领与租约 | 模拟执行器 |
@@ -409,6 +409,7 @@ PrintOrderSoftwareFlowTest、PrintRecoveryConfigurationTest                     
 | 2026-11-26 | 用户确认按建议：Q0 取 A；Q1、Q2、Q4 先留主库原表；Q3 补 `ivc_store_setting`；Q5 打印并发模型另出设计；Q6 接受；Q8 提交二先做发票，打印单独提交。Q7（改 61 上的表）没有单独授权，本次不动 61 |
 | 2026-12-08 | 用户定 Q4：打印代理归打印域，平台服务库补 `prn_agent`（设计文档、字段数据、`12-n_service.sql`、分库清单、模块用表同步），不再用 `mch_store_device`，撤销 11-26「先留主库原表」 |
 | 2026-12-08 | 用户定打印模块 D1–D7（Pocket《05-打印模块需求与设计》）：平台服务库新增 `prn_device_log` 设备日志；`prn_printer` 加 `discovery_source`、`discovered_at`，状态加 `DISCOVERED`；打印拆为 print-api / print-core / print-channel / print-web / print-agent，删 print-domain；Pocket 作为 ANDROID 代理接入；新增场景 PRICE_LABEL、INVOICE_ALLOWANCE；结果未知不自动重发。设计文档、DDL、字段数据、分库清单、模块用表已同步。 |
+| 2026-12-08 | 用户定 F2 乐观锁：平台服务库 `prn_agent`、`prn_printer`、`prn_template_catalog`、`prn_route_catalog`、`prn_route_rule`、`prn_scene_policy`、`prn_request`、`prn_batch` 补 `version`（接口契约 `expectedRevision` 比它；b-app 打印设备、模板、打印中心在用）。设计 DDL、字段文档已同步；61 改表另报批。 |
 | 2026-11-26 | 提交二（发票）已实现。闸门与扫描面见下一行；`n_service` 的补充脚本没有在 61 执行 |
 | 2026-11-26 | 提交一已实现。闸门：`check-v2-docs`、`check-controller-cohesion`、`check-inventory-independence`、`check-generated-docs` 通过；`check-sql-portability` 红 21 个文件，都是存量 SQL，本次没有改任何 SQL。扫描面：`backend/` 下受影响模块的指定测试类，没有跑全量 |
 
