@@ -3,6 +3,7 @@ package ai.neargo.shop.invoice.api.biz;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -64,7 +65,7 @@ class BizInvoiceSetupControllerStoreScopeTest {
     @Test
     void staffCannotActOnAStoreTheyAreNotGrantedTo() {
         staffOfStoreA();
-        assertForbidden(() -> controller.addRange(range("B")));
+        assertForbidden(() -> controller.addRange(range("B"), null));
         assertForbidden(() -> controller.fetchProviderRange(new ProviderRangeReq("11512", "B")));
         assertForbidden(() -> controller.ranges(null, "B"));
         assertForbidden(() -> controller.ranges(null, "ALL"));
@@ -75,12 +76,12 @@ class BizInvoiceSetupControllerStoreScopeTest {
     void staffCanActOnTheirOwnStoreAndTheDefault() {
         staffOfStoreA();
         var scope = new Scope("MAIN", "E1", "A", "M1");
-        controller.addRange(range("A"));
+        controller.addRange(range("A"), null);
         controller.fetchProviderRange(new ProviderRangeReq("11512", "A"));
         controller.fetchProviderRange(null);
         controller.ranges(null, null);
         controller.ranges(null, "*");
-        verify(setup).addRange(eq(scope), any());
+        verify(setup).addRange(eq(scope), any(), isNull());
         verify(setup).fetchProviderRange(scope, "11512", "A");
         verify(setup).fetchProviderRange(scope, null, null);
         verify(setup).ranges(scope, null, "A");
@@ -91,10 +92,10 @@ class BizInvoiceSetupControllerStoreScopeTest {
     @Test
     void sharedOrAllAsTargetStoreIsLeftToTheServiceValidation() {
         staffOfStoreA();
-        controller.addRange(range("*"));
-        controller.addRange(range("ALL"));
-        verify(setup).addRange(any(), eq(range("*")));
-        verify(setup).addRange(any(), eq(range("ALL")));
+        controller.addRange(range("*"), null);
+        controller.addRange(range("ALL"), null);
+        verify(setup).addRange(any(), eq(range("*")), isNull());
+        verify(setup).addRange(any(), eq(range("ALL")), isNull());
     }
 
     @Test
@@ -102,8 +103,8 @@ class BizInvoiceSetupControllerStoreScopeTest {
         owner();
         var scope = new Scope("MAIN", "E1", "A", "M1");
         controller.ranges("11512", "ALL");
-        controller.addRange(range("B"));
+        controller.addRange(range("B"), null);
         verify(setup).ranges(scope, "11512", "ALL");
-        verify(setup).addRange(scope, range("B"));
+        verify(setup).addRange(scope, range("B"), null);
     }
 }

@@ -35,7 +35,12 @@ public interface InvoiceSetupService {
     /** 运营端：把未用过的主体共用号段（{@code '*'}）改派到某家店。 */
     NumberRangeVO assignRangeStore(Scope scope, String rangeNo, String storeNo);
 
-    NumberRangeVO addRange(Scope scope, NumberRangeReq request);
+    /** 登记号段；{@code idempotencyKey} 可空，同店同键重送回首次结果（TDD-发票B端接口补齐 AC5）。 */
+    NumberRangeVO addRange(Scope scope, NumberRangeReq request, String idempotencyKey);
+
+    default NumberRangeVO addRange(Scope scope, NumberRangeReq request) {
+        return addRange(scope, request, null);
+    }
 
     /** 用已存的加值中心账号查服务商侧营业人资料，统编须与本主体一致；服务商回了 QR 金钥就顺手存起来。 */
     /** 某市场商家可选的开票供应商；{@code regimeCode} 为空取系统默认市场。 */

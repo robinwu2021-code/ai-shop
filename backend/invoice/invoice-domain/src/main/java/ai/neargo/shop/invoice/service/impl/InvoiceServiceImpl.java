@@ -8,6 +8,7 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.invoice.legacy.InvoiceHistory;
 import ai.neargo.shop.invoice.dto.InvoiceDtos;
+import ai.neargo.shop.invoice.service.impl.InvoiceActions.Action;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.AllowanceVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.InvoiceLineVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.InvoiceQuery;
@@ -423,6 +424,8 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .eq("store_no", scope.storeNo())
                 .eq(query.periodCode() != null, "period_code", query.periodCode())
                 .eq(query.status() != null, "status", query.status())
+                .eq(query.sourceType() != null, "source_type", query.sourceType())
+                .eq(query.sourceNo() != null, "source_no", query.sourceNo())
                 .orderByDesc("issued_at", "id");
         var result = invoices.selectPage(new Page<>(page, size), q);
         return PageData.of(result.getRecords().stream().map(i -> view(i, false)).toList(),
@@ -433,10 +436,8 @@ public class InvoiceServiceImpl implements InvoiceService {
     @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public InvoiceVO voidInvoice(Scope scope, String invoiceNo, String reason) {
         var inv = require(scope, invoiceNo);
-        if (!"ISSUED".equals(inv.getStatus()) || inv.getAllowedMinor() > 0)
-            throw BizException.of(ErrorCode.INVOICE_STATE_INVALID);
+        InvoiceActions.require(Action.VOID, facts(inv, null));
         var regime = regimes.require(inv.getRegimeCode());
-        if (!regime.voidable(inv, Instant.now())) throw BizException.of(ErrorCode.INVOICE_VOID_PERIOD_CLOSED);
         var now = LocalDateTime.now(ZoneOffset.UTC);
         int updated = invoices.update(null, new UpdateWrapper<IvcInvoice>().eq("id", inv.getId())
                 .eq("status", "ISSUED").eq("allowed_minor", 0)
@@ -456,14 +457,9 @@ public class InvoiceServiceImpl implements InvoiceService {
     @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public InvoiceVO revoke(Scope scope, String invoiceNo, String reason) {
         var inv = require(scope, invoiceNo);
-        if (!"ISSUED".equals(inv.getStatus()) || inv.getAllowedMinor() > 0)
-            throw BizException.of(ErrorCode.INVOICE_STATE_INVALID);
-        var regime = regimes.require(inv.getRegimeCode());
-        if (!regime.voidable(inv, Instant.now())) throw BizException.of(ErrorCode.INVOICE_VOID_PERIOD_CLOSED);
-        var issue = issueTransmission(inv);
         // 服务商要求原票已上传；开立时冻结的供应商须能查注销进度
-        if (issue == null || !"SENT".equals(issue.getStatus()) || !revokeSupported(issue))
-            throw BizException.of(ErrorCode.INVOICE_STATE_INVALID);
+        InvoiceActions.require(Action.REVOKE, facts(inv, issueTransmission(inv)));
+        var regime = regimes.require(inv.getRegimeCode());
         var now = LocalDateTime.now(ZoneOffset.UTC);
         int updated = invoices.update(null, new UpdateWrapper<IvcInvoice>().eq("id", inv.getId())
                 .eq("status", "ISSUED").eq("allowed_minor", 0)
@@ -497,8 +493,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public InvoiceVO reissue(Scope scope, String invoiceNo, Buyer buyer) {
         var original = require(scope, invoiceNo);
-        if (!"REVOKED".equals(original.getStatus()) || original.getRevisedToInvoiceNo() != null)
-            throw BizException.of(ErrorCode.INVOICE_STATE_INVALID);
+        InvoiceActions.require(Action.REISSUE, facts(original, null));
         Buyer chosen = buyer != null ? buyer : new Buyer(original.getBuyerTaxId(), original.getBuyerName(),
                 original.getCarrierType(), original.getCarrierId(), original.getDonateCode());
         ApplicationRef application = original.getApplicationNo() == null ? null
@@ -516,7 +511,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public InvoiceVO allowance(Scope scope, String invoiceNo, long amountMinor, String reason) {
         var inv = require(scope, invoiceNo);
-        if (!"ISSUED".equals(inv.getStatus())) throw BizException.of(ErrorCode.INVOICE_STATE_INVALID);
+        InvoiceActions.require(Action.ALLOWANCE, facts(inv, null));
         var regime = regimes.require(inv.getRegimeCode());
         long tax = regime.allowanceTax(inv, amountMinor);
         if (invoices.addAllowance(inv.getId(), amountMinor) != 1)
@@ -755,9 +750,8 @@ public class InvoiceServiceImpl implements InvoiceService {
                             a.getStatus() == null ? "ACTIVE" : a.getStatus(), a.getVoidReason(), a.getVoidedAt()))
                     .toList();
         }
-        boolean revocable = "ISSUED".equals(i.getStatus()) && i.getAllowedMinor() == 0 && issue != null
-                && "SENT".equals(issue.getStatus()) && revokeSupported(issue)
-                && regimes.require(i.getRegimeCode()).voidable(i, Instant.now());
+        var actions = InvoiceActions.views(facts(i, issue));
+        boolean revocable = actions.stream().anyMatch(a -> a.allowed() && a.action().equals(Action.REVOKE.name()));
         var revocation = i.getRevokeRequestedAt() == null && i.getRevisedFromInvoiceNo() == null ? null
                 : new InvoiceDtos.RevocationVO(i.getRevokeReason(), i.getRevokeRequestedAt(), i.getRevokedAt(),
                         i.getRevokeError(), i.getRevisedFromInvoiceNo(), i.getRevisedToInvoiceNo());
@@ -772,7 +766,14 @@ public class InvoiceServiceImpl implements InvoiceService {
                 lineViews, allowanceViews, revocable, revocation, i.getApplicationNo(), i.getApplicationRevisionNo(),
                 i.getChannelCode() != null ? i.getChannelCode() : issue == null ? null : issue.getGatewayCode(),
                 i.getChannelAccountNo(), i.getChannelAccountRevision(), i.getChannelRouteVersion(),
-                i.getChannelEnvironment());
+                i.getChannelEnvironment(), actions);
+    }
+
+    /** 可做操作的判定事实；{@code issue}（开立上传任务）只有注销用得到，其余操作传 null 即可。 */
+    private InvoiceActions.Facts facts(IvcInvoice i, IvcTransmission issue) {
+        return new InvoiceActions.Facts(i.getStatus(), i.getAllowedMinor(), i.getTotalMinor(),
+                i.getRevisedToInvoiceNo(), regimes.require(i.getRegimeCode()).voidable(i, Instant.now()),
+                issue == null ? null : issue.getStatus(), issue != null && revokeSupported(issue));
     }
 
     private IvcTransmission issueTransmission(IvcInvoice i) {

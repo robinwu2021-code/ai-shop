@@ -4,6 +4,8 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.print.api.PrintHashes;
+import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.CredentialFieldVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.NumberRangeReq;
@@ -87,6 +89,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     private final InvoiceTransmissionService transmissions;
     private final InvoiceGatewayPolicy policy;
     private final InvoiceMapper invoices;
+    private final InvoiceCommandRunner commands;
     @Autowired(required = false)
     private InvoiceChannelService channels;
     /** 门店归属（台湾发票 P1 S13）；没有实现时不校验（单测） */
@@ -102,7 +105,9 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
 
     public InvoiceSetupServiceImpl(RegimeProfileMapper profiles, NumberRangeMapper ranges, InvoiceRegimes regimes,
             InvoiceProviderAccounts accounts, InvoiceGateways gateways,
-            InvoiceTransmissionService transmissions, InvoiceGatewayPolicy policy, InvoiceMapper invoices) {
+            InvoiceTransmissionService transmissions, InvoiceGatewayPolicy policy, InvoiceMapper invoices,
+            InvoiceCommandRunner commands) {
+        this.commands = commands;
         this.invoices = invoices;
         this.policy = policy;
         this.profiles = profiles;
@@ -269,9 +274,16 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
                 .findFirst().orElse(null);
     }
 
+    /** 带幂等键时由执行器开发票事务（它的约定：调用方不再加 {@code @Transactional}）；不带键也由它开事务。 */
     @Override
-    @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
-    public NumberRangeVO addRange(Scope scope, NumberRangeReq req) {
+    public NumberRangeVO addRange(Scope scope, NumberRangeReq req, String idempotencyKey) {
+        String requestHash = PrintHashes.sha256(String.join("\n", "ADD_RANGE", req.regimeCode(), req.periodCode(),
+                req.track(), String.valueOf(req.startNo()), String.valueOf(req.endNo()), String.valueOf(req.storeNo())));
+        return commands.once(scope, "invoice.range.ADD", idempotencyKey, requestHash, NumberRangeVO.class,
+                () -> insertRange(scope, req));
+    }
+
+    private NumberRangeVO insertRange(Scope scope, NumberRangeReq req) {
         var regime = regimes.require(req.regimeCode());
         String store = rangeStore(scope, req.storeNo());
         regime.validateRange(req.periodCode(), req.track(), req.startNo(), req.endNo());
@@ -299,6 +311,21 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         return view(r);
     }
 
+    /**
+     * 厂商显示名称：词条 invoice.provider.&lt;代号&gt;，没有词条时用代号。键写成字面量，
+     * 词条守卫（BackendI18nParityTest）按字面量的 {@code Messages.get} 认词条的引用方；加厂商在这里加一行。
+     */
+    static String providerName(String code) {
+        String name = switch (code) {
+            case "CETUSTEK" -> Messages.get("invoice.provider.CETUSTEK");
+            case "UNIVERSALEC" -> Messages.get("invoice.provider.UNIVERSALEC");
+            case "TURNKEY" -> Messages.get("invoice.provider.TURNKEY");
+            case "STUB" -> Messages.get("invoice.provider.STUB");
+            default -> null;
+        };
+        return name == null || name.isBlank() || name.startsWith("invoice.provider.") ? code : name;
+    }
+
     @Override
     public ProviderOptionsVO providerOptions(String regimeCode) {
         var regime = regimes.require(regimeCode == null || regimeCode.isBlank() ? policy.defaultRegime() : regimeCode);
@@ -313,7 +340,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
                     pf.credentials().stream().map(f -> new CredentialFieldVO(f.slot().name(), f.labelKey(), f.secret(),
                             f.pattern(), f.derivedFrom().name())).toList(),
                     pf.qrKeySource().name(), pf.rangeWindows().stream().sorted().map(Enum::name).toList(),
-                    pf.features().stream().sorted().map(Enum::name).toList());
+                    pf.features().stream().sorted().map(Enum::name).toList(), providerName(g.code()));
         }).toList();
         return new ProviderOptionsVO(regime.code(), def, options);
     }

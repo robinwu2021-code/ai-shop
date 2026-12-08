@@ -137,13 +137,14 @@ class BackendI18nParityTest {
         // allowlist.
         Set<String> notificationKeys = new LinkedHashSet<>();
         var calls = Pattern.compile("Messages\\.get\\(\\s*\"([^\"]+)\"");
-        try (var sources =
-                java.nio.file.Files.walk(
-                        java.nio.file.Path.of(
-                                "../shop-core/src/main/java/ai/neargo/shop/message"))) {
-            for (var source : sources.filter(p -> p.toString().endsWith(".java")).toList()) {
-                var matcher = calls.matcher(java.nio.file.Files.readString(source));
-                while (matcher.find()) notificationKeys.add(matcher.group(1));
+        // 发票厂商显示名称（TDD-发票B端接口补齐 AC4）是第二个字面量 Messages.get 生产者
+        for (String root : List.of("../shop-core/src/main/java/ai/neargo/shop/message",
+                "../invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice")) {
+            try (var sources = java.nio.file.Files.walk(java.nio.file.Path.of(root))) {
+                for (var source : sources.filter(p -> p.toString().endsWith(".java")).toList()) {
+                    var matcher = calls.matcher(java.nio.file.Files.readString(source));
+                    while (matcher.find()) notificationKeys.add(matcher.group(1));
+                }
             }
         }
         assertThat(keysOf(BASE)).containsAll(notificationKeys);
