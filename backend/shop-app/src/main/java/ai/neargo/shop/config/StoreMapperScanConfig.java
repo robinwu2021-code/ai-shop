@@ -3,7 +3,12 @@ package ai.neargo.shop.config;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.ProductTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
+import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
+import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.annotation.MapperScan;
+import org.mybatis.spring.mapper.MapperFactoryBean;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Bean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FullyQualifiedAnnotationBeanNameGenerator;
@@ -24,7 +29,7 @@ import org.springframework.context.annotation.Import;
 @MapperScan(basePackages = "ai.neargo.shop.store.mapper", markerInterface = ProductTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.PRODUCT_SQL_SESSION_FACTORY,
         nameGenerator = FullyQualifiedAnnotationBeanNameGenerator.class)
-@Import(StoreMapperScanConfig.Trade.class)
+@Import({StoreMapperScanConfig.Trade.class, StoreMapperScanConfig.PrintFact.class})
 public class StoreMapperScanConfig {
 
     /** 交易各组：随 S2 起的测试库就绪后默认打开。 */
@@ -34,5 +39,21 @@ public class StoreMapperScanConfig {
             sqlSessionFactoryRef = ModuleDataSources.TRADE_SQL_SESSION_FACTORY,
             nameGenerator = FullyQualifiedAnnotationBeanNameGenerator.class)
     static class Trade {
+    }
+
+    /**
+     * 打印事实（{@code biz_print_fact}，打印模块 M2）不等 S2：交易写入和事实同一个交易事务，表必须在。
+     * 交易各组未打开时单独装这一个；打开后由上面的包扫描装，bean 名相同，不会装两次。
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(name = "shop.store.mappers.trade.enabled", havingValue = "false", matchIfMissing = true)
+    static class PrintFact {
+        @Bean("ai.neargo.shop.store.mapper.PrintFactMappers$PrintFactMapper")
+        MapperFactoryBean<PrintFactMapper> printFactMapper(
+                @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
+            var bean = new MapperFactoryBean<>(PrintFactMapper.class);
+            bean.setSqlSessionFactory(factory);
+            return bean;
+        }
     }
 }

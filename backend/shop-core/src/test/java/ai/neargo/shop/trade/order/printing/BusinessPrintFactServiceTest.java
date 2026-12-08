@@ -2,6 +2,8 @@ package ai.neargo.shop.trade.order.printing;
 
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
+import ai.neargo.shop.store.entity.BizPrintFact;
+import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.StoredValueReceiptConfirmed;
 import ai.neargo.shop.trade.order.mapper.*;
 import org.junit.jupiter.api.Test;
@@ -11,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class BusinessPrintFactServiceTest {
-    final BusinessPrintFactMapper rows = mock(BusinessPrintFactMapper.class);
+    final PrintFactMapper rows = mock(PrintFactMapper.class);
     final OutboxEventBus events = mock(OutboxEventBus.class);
     final ObjectMapper json = new ObjectMapper();
     final PaymentMapper orders=mock(PaymentMapper.class);
@@ -23,7 +25,7 @@ class BusinessPrintFactServiceTest {
     @Test void freezesPostingBalanceAndBonusWithoutReadingAccount() {
         when(rows.selectOne(any())).thenReturn(null);
         service.recordRecharge(credited("S".repeat(64)));
-        var captured = org.mockito.ArgumentCaptor.forClass(BusinessPrintFact.class);
+        var captured = org.mockito.ArgumentCaptor.forClass(BizPrintFact.class);
         verify(rows).insert(captured.capture());
         var fact = captured.getValue();
         var payload = json.readTree(fact.getSnapshot());
@@ -42,19 +44,19 @@ class BusinessPrintFactServiceTest {
     @Test void replayDoesNotReplaceFrozenSnapshotOrRepublish() {
         when(rows.selectOne(any())).thenReturn(null);
         var ref=service.recordRecharge(credited("S1"));
-        var captured=org.mockito.ArgumentCaptor.forClass(BusinessPrintFact.class); verify(rows).insert(captured.capture());
+        var captured=org.mockito.ArgumentCaptor.forClass(BizPrintFact.class); verify(rows).insert(captured.capture());
         var old=captured.getValue(); var frozen=old.getSnapshot();
         when(rows.selectOne(any())).thenReturn(old);
         assertEquals(ref, service.recordRecharge(credited("S1")));
         assertEquals(frozen,old.getSnapshot());
-        verify(rows,times(1)).insert(any(BusinessPrintFact.class));
+        verify(rows,times(1)).insert(any(BizPrintFact.class));
         verify(events,times(1)).publish(any(BusinessPrintFactReady.class));
     }
     @Test void rejectsChangedReplayRatherThanRewritingHistory() {
-        var old = new BusinessPrintFact(); old.setOwnerEventHash("other");
+        var old = new BizPrintFact(); old.setSnapshot("{\"source\":{\"ownerHash\":\"other\"}}");
         when(rows.selectOne(any())).thenReturn(old);
         assertThrows(IllegalStateException.class, () -> service.recordRecharge(credited("S1")));
-        verify(rows, never()).insert(any(BusinessPrintFact.class));
+        verify(rows, never()).insert(any(BizPrintFact.class));
     }
     @Test void fullReferenceAndScopeAreRequiredToReadFrozenFacts() {
         when(rows.selectOne(any())).thenReturn(null);
@@ -62,8 +64,8 @@ class BusinessPrintFactServiceTest {
         assertThrows(PrintFailure.class, () -> service.resolveReference(new PrintSourceReference("REFUND","R1","F1","1","RECHARGE_RECEIPT"),new PrintScope("MAIN","M1","S1")));
     }
     @Test void refundAliasLookupKeepsScopeTypeFactSceneAndRevisionPredicates() {
-        var f=new BusinessPrintFact(); f.setTenantNo("MAIN"); f.setEntityNo("M1"); f.setStoreNo("S1");
-        f.setSourceType("REFUND"); f.setSourceNo("AS1"); f.setOrderNo("O1"); f.setSubOrderNo("SUB1");
+        var f=new BizPrintFact(); f.setTenantNo("MAIN"); f.setEntityNo("M1"); f.setStoreNo("S1");
+        f.setSourceType("AFTER_SALE"); f.setSourceNo("AS1"); f.setOrderNo("O1"); f.setSubOrderNo("SUB1");
         f.setPrintFactNo("F1"); f.setBizRevision("1"); f.setScene("REFUND_RECEIPT"); f.setSnapshotHash("frozenHash");
         when(rows.selectOne(any())).thenReturn(f);
         var scope=new PrintScope("MAIN","M1","S1");
@@ -106,7 +108,7 @@ class BusinessPrintFactServiceTest {
         var item=new ai.neargo.shop.trade.entity.OrdItem(); item.setTitle("被退的一件商品");
         when(items.selectOne(any())).thenReturn(item);
         service.recordRefund(sale,sub,ex);
-        var capture=org.mockito.ArgumentCaptor.forClass(BusinessPrintFact.class); verify(rows).insert(capture.capture());
+        var capture=org.mockito.ArgumentCaptor.forClass(BizPrintFact.class); verify(rows).insert(capture.capture());
         var f=capture.getValue(); var payload=json.readTree(f.getSnapshot());
         assertEquals("READY",f.getPrintability());
         assertEquals(1,payload.path("lines").size());
@@ -126,6 +128,6 @@ class BusinessPrintFactServiceTest {
         verify(rows).selectList(captured.capture());
         String sql=captured.getValue().getSqlSegment();
         assertTrue(sql.contains("tenant_no")); assertTrue(sql.contains("entity_no")); assertTrue(sql.contains("store_no")); assertTrue(sql.contains("source_type"));
-        assertTrue(captured.getValue().getParamNameValuePairs().values().containsAll(List.of("TENANT","ENTITY","STORE","REFUND")));
+        assertTrue(captured.getValue().getParamNameValuePairs().values().containsAll(List.of("TENANT","ENTITY","STORE","AFTER_SALE")));
     }
 }

@@ -815,31 +815,37 @@ CREATE TABLE IF NOT EXISTS prn_export_task
     CONSTRAINT uk_prn_export_key UNIQUE (tenant_no, export_key)
 );
 
-CREATE TABLE IF NOT EXISTS ord_print_fact
+CREATE TABLE IF NOT EXISTS biz_print_fact
 (
+    -- 设计：门店交易库 n_trade_full.biz_print_fact（retail-ddl/print-fact-tables.sql）；原 ord_print_fact 同构并入，以 source_type 区分
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
+    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
+    entity_no VARCHAR(32) NOT NULL,
+    store_no VARCHAR(32) NOT NULL,
     print_fact_no VARCHAR(32) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
-    sub_order_no VARCHAR(64) NOT NULL,
+    order_no VARCHAR(32) NULL,
+    sub_order_no VARCHAR(32) NULL,
+    source_type VARCHAR(32) NOT NULL,
+    source_no VARCHAR(32) NOT NULL,
     source_fact_key VARCHAR(64) NOT NULL,
     receipt_intent_key VARCHAR(64) NULL,
-    biz_revision VARCHAR(64) NOT NULL,
+    biz_revision VARCHAR(32) NULL,
     scene VARCHAR(32) NOT NULL,
-    trigger_type VARCHAR(32) NOT NULL,
+    trigger_type VARCHAR(32) NULL,
     payload_schema_version INT NOT NULL,
     source_occurred_at DATETIME(3) NOT NULL,
     snapshot TEXT NOT NULL,
-    snapshot_hash VARCHAR(64) NOT NULL,
+    snapshot_hash CHAR(64) NOT NULL,
     printability VARCHAR(16) NOT NULL,
-    block_code VARCHAR(64) NULL,
-    diagnostics TEXT NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_ord_print_fact_no UNIQUE (tenant_no, print_fact_no),
-    CONSTRAINT uk_ord_print_fact_source UNIQUE (tenant_no, entity_no, store_no, source_fact_key),
-    CONSTRAINT uk_ord_print_receipt_intent UNIQUE (tenant_no, entity_no, store_no, receipt_intent_key)
+    block_code VARCHAR(32) NULL,
+    diagnostics TEXT NULL,
+    deleted TINYINT NOT NULL DEFAULT 0,
+    version BIGINT NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by VARCHAR(64) NULL,
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by VARCHAR(64) NULL,
+    CONSTRAINT uk_biz_print_fact_no UNIQUE (tenant_no, print_fact_no),
+    CONSTRAINT uk_biz_print_fact_source UNIQUE (tenant_no, entity_no, store_no, source_fact_key),
+    CONSTRAINT uk_biz_print_receipt_intent UNIQUE (tenant_no, entity_no, store_no, receipt_intent_key)
 );

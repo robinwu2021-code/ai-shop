@@ -5,6 +5,8 @@ import ai.neargo.shop.trade.order.printing.*;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
+import ai.neargo.shop.store.entity.BizPrintFact;
+import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.StoredValueReceiptConfirmed;
 import ai.neargo.shop.spi.entitlement.PayEntitlementEventCodec;
 import ai.neargo.shop.trade.entity.*;
@@ -21,12 +23,13 @@ import java.util.*;
 /** Immutable owner facts only. No balance query, no historical backfill from current order status. */
 @Service
 public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
-    private final BusinessPrintFactMapper rows;
+    /** 交易库 biz_print_fact（TradeTableMapper）：与业务在同一个交易事务里冻结。 */
+    private final PrintFactMapper rows;
     private final PaymentMapper orders;
     private final OrderItemMapper items;
     private final ObjectMapper json;
     private final OutboxEventBus events;
-    public BusinessPrintFactServiceImpl(BusinessPrintFactMapper rows, PaymentMapper orders, OrderItemMapper items,
+    public BusinessPrintFactServiceImpl(PrintFactMapper rows, PaymentMapper orders, OrderItemMapper items,
                                    ObjectMapper json, OutboxEventBus events) {
         this.rows=rows; this.orders=orders; this.items=items; this.json=json; this.events=events;
     }
@@ -139,12 +142,13 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         String key=PrintHashes.sha256(type+":"+no), ownerHash=PrintHashes.sha256(json.writeValueAsString(sorted(json.readTree(owner))));
         var old=rows.selectOne(scoped(new PrintScope(tenant,entity,store)).eq("source_fact_key",key));
         if(old!=null) {
-            if(!ownerHash.equals(old.getOwnerEventHash())) throw new IllegalStateException("Receipt owner replay conflict");
+            // 设计表没有单独的「业主事件摘要」列：摘要随快照冻结在 source.ownerHash，重放时据此判冲突
+            if(!ownerHash.equals(frozenOwnerHash(old))) throw new IllegalStateException("Receipt owner replay conflict");
             return ref(old);
         }
-        var f=new BusinessPrintFact();
-        f.setTenantNo(tenant); f.setEntityNo(entity); f.setStoreNo(store); f.setSourceType(type); f.setSourceNo(no);
-        f.setOrderNo(order); f.setSubOrderNo(sub); f.setOwnerEventHash(ownerHash);
+        var f=new BizPrintFact();
+        f.setTenantNo(tenant); f.setEntityNo(entity); f.setStoreNo(store); f.setSourceType(PrintFactSourceTypes.stored(type)); f.setSourceNo(no);
+        f.setOrderNo(order); f.setSubOrderNo(sub);
         f.setPrintFactNo(BizKey.next(BizKey.BUSINESS_PRINT_FACT));
         f.setBizRevision("1"); f.setScene(scene); f.setTriggerType(trigger); f.setSourceFactKey(key);
         f.setReceiptIntentKey(key); f.setPayloadSchemaVersion(1); f.setSourceOccurredAt(LocalDateTime.ofInstant(at,ZoneOffset.UTC));
@@ -152,12 +156,12 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         payload.put("scene",scene); payload.put("payloadSchemaVersion",1);
         // The owner freezes the actual store identity. No later mutable display-name lookup.
         payload.put("store",Map.of("name","门店编号 " + store + " · 时间 UTC","timezone","UTC"));
-        payload.put("source",Map.of("type",type,"no",no,"factNo",f.getPrintFactNo(),"revision","1","occurredAt",at.toString()));
+        payload.put("source",Map.of("type",type,"no",no,"factNo",f.getPrintFactNo(),"revision","1","occurredAt",at.toString(),"ownerHash",ownerHash));
         payload.put("currency",currency); payload.put("fields",fields); payload.put("lines",lines);
         f.setSnapshot(json.writeValueAsString(sorted(json.valueToTree(payload)))); f.setSnapshotHash(PrintHashes.sha256(f.getSnapshot()));
         f.setPrintability(diagnostics.isEmpty()?"READY":"BLOCKED");
         f.setBlockCode(diagnostics.isEmpty()?null:diagnostics.getFirst());
-        f.setDiagnostics(json.writeValueAsString(diagnostics)); f.setRevision(0L);
+        f.setDiagnostics(json.writeValueAsString(diagnostics));
         f.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC)); f.setUpdatedAt(f.getCreatedAt());
         rows.insert(f); var ref=ref(f); events.publish(new BusinessPrintFactReady(no,ref)); return ref;
     }
@@ -169,25 +173,29 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         if(node.isArray()) { var out=json.createArrayNode(); node.forEach(child->out.add(sorted(child))); return out; }
         return node;
     }
+    private String frozenOwnerHash(BizPrintFact f) {
+        var source=json.readTree(f.getSnapshot()).get("source");
+        return source==null||source.get("ownerHash")==null?null:source.get("ownerHash").asString();
+    }
     private boolean id(String s) { return s!=null&&!s.isBlank()&&s.length()<=64&&s.equals(s.strip()); }
     private Object money(long value,String currency) {
         int scale=Currency.getInstance(currency).getDefaultFractionDigits();
         if(scale<0)throw new IllegalArgumentException("Unsupported currency");
         return Map.of("minor",Long.toString(value),"currency",currency,"scale",scale);
     }
-    private QueryWrapper<BusinessPrintFact> scoped(PrintScope s) {
-        return new QueryWrapper<BusinessPrintFact>().eq("tenant_no",s.tenantNo()).eq("entity_no",s.entityNo()).eq("store_no",s.storeNo());
+    private QueryWrapper<BizPrintFact> scoped(PrintScope s) {
+        return new QueryWrapper<BizPrintFact>().eq("tenant_no",s.tenantNo()).eq("entity_no",s.entityNo()).eq("store_no",s.storeNo());
     }
-    private PrintFactRef ref(BusinessPrintFact f) {
-        return new PrintFactRef(f.getTenantNo(),f.getEntityNo(),f.getStoreNo(),f.getSourceType(),f.getPrintFactNo(),f.getBizRevision(),f.getScene(),f.getSnapshotHash());
+    private PrintFactRef ref(BizPrintFact f) {
+        return new PrintFactRef(f.getTenantNo(),f.getEntityNo(),f.getStoreNo(),PrintFactSourceTypes.api(f.getSourceType()),f.getPrintFactNo(),f.getBizRevision(),f.getScene(),f.getSnapshotHash());
     }
     public List<PrintFactRef> referencesByOrder(PrintScope s,String no) {
-        return rows.selectList(scoped(s).and(w->w.eq("source_no",no).or().eq("order_no",no).or().eq("sub_order_no",no))
+        return rows.selectList(scoped(s).ne("source_type",PrintFactSourceTypes.ORDER).and(w->w.eq("source_no",no).or().eq("order_no",no).or().eq("sub_order_no",no))
                 .orderByAsc("id").last("LIMIT 101")).stream().map(this::ref).toList();
     }
     public PrintFactRef resolveReference(PrintSourceReference r,PrintScope scope) {
         if(!Objects.equals(scene(r.type()),r.scene()))throw new PrintFailure("print.sourceMismatch");
-        var query=scoped(scope).eq("source_type",r.type())
+        var query=scoped(scope).eq("source_type",PrintFactSourceTypes.stored(r.type()))
                 .eq("print_fact_no",r.factNo()).eq("biz_revision",r.revision()).eq("scene",r.scene());
         if ("REFUND".equals(r.type()))
             query.and(alias->alias.eq("source_no",r.no()).or().eq("order_no",r.no()).or().eq("sub_order_no",r.no()));
@@ -213,7 +221,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
     public PrintFactPage scan(PrintFactCursor c,int limit) {
         scene(c.sourceKind());
         if(limit<1||limit>500||c.from()==null||c.to()==null||c.from().isAfter(c.to()))throw new PrintFailure("print.invalidScan");
-        var q=scoped(c.scope()).eq("source_type",c.sourceKind())
+        var q=scoped(c.scope()).eq("source_type",PrintFactSourceTypes.stored(c.sourceKind()))
                 .ge("created_at",LocalDateTime.ofInstant(c.from(),ZoneOffset.UTC)).le("created_at",LocalDateTime.ofInstant(c.to(),ZoneOffset.UTC));
         if(c.watermarkAt()!=null)q.and(w->w.gt("created_at",LocalDateTime.ofInstant(c.watermarkAt(),ZoneOffset.UTC)).or(w2->w2.eq("created_at",LocalDateTime.ofInstant(c.watermarkAt(),ZoneOffset.UTC)).gt("print_fact_no",c.watermarkNo())));
         var found=rows.selectList(q.orderByAsc("created_at","print_fact_no").last("LIMIT "+limit));

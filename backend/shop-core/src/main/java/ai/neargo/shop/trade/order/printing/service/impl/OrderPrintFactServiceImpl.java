@@ -2,6 +2,8 @@ package ai.neargo.shop.trade.order.printing.service.impl;
 
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
+import ai.neargo.shop.store.entity.BizPrintFact;
+import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
 import ai.neargo.shop.trade.entity.*;
 import ai.neargo.shop.trade.order.mapper.*;
 import ai.neargo.shop.trade.order.printing.*;
@@ -20,7 +22,8 @@ import java.util.*;
 
 @Service
 public class OrderPrintFactServiceImpl implements OrderPrintFactService {
-    private final OrderPrintFactMapper facts;
+    /** 交易库 biz_print_fact（TradeTableMapper）：与订单在同一个交易事务里冻结。 */
+    private final PrintFactMapper facts;
     private final StoreOrderMapper subs;
     private final PaymentMapper orders;
     private final OrderPrintFactRecorder recorder;
@@ -28,7 +31,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
     private final ObjectMapper json;
 
     public OrderPrintFactServiceImpl(
-            OrderPrintFactMapper f,
+            PrintFactMapper f,
             StoreOrderMapper s,
             PaymentMapper o,
             OrderPrintFactRecorder r,
@@ -52,7 +55,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                                 .orderByAsc("sub_order_no"))) {
             var existing =
                     facts.selectList(
-                            new QueryWrapper<OrderPrintFact>()
+                            new QueryWrapper<BizPrintFact>().eq("source_type", PrintFactSourceTypes.ORDER)
                                     .eq("order_no", no)
                                     .eq("sub_order_no", sub.getSubOrderNo()));
             if (!existing.isEmpty()) {
@@ -80,14 +83,14 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                 .toList();
     }
 
-    private QueryWrapper<OrderPrintFact> scoped(PrintScope s) {
-        return new QueryWrapper<OrderPrintFact>()
+    private QueryWrapper<BizPrintFact> scoped(PrintScope s) {
+        return new QueryWrapper<BizPrintFact>().eq("source_type", PrintFactSourceTypes.ORDER)
                 .eq("tenant_no", s.tenantNo())
                 .eq("entity_no", s.entityNo())
                 .eq("store_no", s.storeNo());
     }
 
-    private PrintFactRef ref(OrderPrintFact f) {
+    private PrintFactRef ref(BizPrintFact f) {
         return new PrintFactRef(
                 f.getTenantNo(),
                 f.getEntityNo(),
@@ -200,7 +203,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
             String orderNo, String subNo, String type, String controlNo, Instant occurredAt) {
         var rows =
                 facts.selectList(
-                        new QueryWrapper<OrderPrintFact>()
+                        new QueryWrapper<BizPrintFact>().eq("source_type", PrintFactSourceTypes.ORDER)
                                 .eq("order_no", orderNo)
                                 .eq(subNo != null, "sub_order_no", subNo));
         for (var row : rows) {

@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.order.printing;
 
 import ai.neargo.shop.print.api.*;
+import ai.neargo.shop.store.entity.BizPrintFact;
 import ai.neargo.shop.trade.entity.*;
 import ai.neargo.shop.trade.order.mapper.*;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentLifecycleService.ConfirmedPayment;
@@ -31,7 +32,7 @@ public class OrderPrintFactRecorder {
         json = j;
     }
 
-    public OrderPrintFact capturePaidSubOrder(
+    public BizPrintFact capturePaidSubOrder(
             String orderNo, String subNo, ConfirmedPayment confirmed) {
         var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("order_no", orderNo));
         var sub =
@@ -161,13 +162,15 @@ public class OrderPrintFactRecorder {
         payment.put("amount", money(paid, currency, scale));
         if (!identity.startsWith("NO_CASH:")) payment.put("tradeNo", confirmed.tradeNo());
         payload.put("payments", List.of(payment));
-        var f = new OrderPrintFact();
+        var f = new BizPrintFact();
         f.setTenantNo(tenant);
         f.setEntityNo(sub.getEntityNo());
         f.setStoreNo(store);
         f.setPrintFactNo(factNo);
         f.setOrderNo(orderNo);
         f.setSubOrderNo(subNo);
+        f.setSourceType(PrintFactSourceTypes.ORDER);
+        f.setSourceNo(subNo);
         f.setSourceFactKey(PrintHashes.sha256(identity + ":" + subNo));
         f.setReceiptIntentKey(PrintHashes.sha256("RECEIPT:" + identity + ":" + subNo));
         f.setBizRevision(revision);
@@ -180,7 +183,6 @@ public class OrderPrintFactRecorder {
         f.setPrintability(diagnostics.isEmpty() ? "READY" : "BLOCKED");
         f.setBlockCode(diagnostics.isEmpty() ? null : diagnostics.getFirst());
         f.setDiagnostics(json.writeValueAsString(diagnostics.stream().distinct().toList()));
-        f.setRevision(0L);
         f.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
         f.setUpdatedAt(f.getCreatedAt());
         return f;

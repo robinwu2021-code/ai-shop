@@ -100,7 +100,7 @@ class PrintOrderSoftwareFlowTest {
         assertEquals("READY", facts.snapshot(ref).printability().name());
         var repeated = tx.execute(s -> facts.recordPaid(order, new ConfirmedPayment("WECHAT", "PAY-SOFT")));
         assertEquals(List.of(ref), repeated);
-        assertEquals(1L, count("ord_print_fact", "order_no", order));
+        assertEquals(1L, count("biz_print_fact", "order_no", order));
         var event = jdbc.queryForMap("select * from sys_outbox where event_type='ORDER_PRINT_FACT_READY' "
                 + "and aggregate_id=?", order);
         var row = new SysOutbox();
@@ -285,8 +285,9 @@ class PrintOrderSoftwareFlowTest {
 
     @Test
     void canonicalLongOrderIdentitiesRemainExactInFactsReplayAndRequestProjection() {
-        var owner = new Owner("", "E".repeat(64), "S".repeat(64));
-        String order = "O".repeat(60); // The fixture's -SUB suffix reaches the owner's 64-character limit.
+        // Design identity width is varchar(32) (05-n_trade.sql biz_print_fact / ord_sub_order).
+        var owner = new Owner("", "E".repeat(32), "S".repeat(32));
+        String order = "O".repeat(28); // The fixture's -SUB suffix reaches the 32-character limit.
         seedPaidOrder(order, owner);
         var tx = new TransactionTemplate(transactions);
         PrintFactRef ref = tx.execute(s -> facts.recordPaid(order, new ConfirmedPayment("WECHAT", "LONG-PAY")))
@@ -302,7 +303,7 @@ class PrintOrderSoftwareFlowTest {
         row.setEventType("ORDER_PRINT_FACT_READY"); row.setAggregateId(order);
         row.setPayload(event.get("payload").toString());
         factConsumer.consume(row); factConsumer.consume(row);
-        assertEquals(1L, count("ord_print_fact", "order_no", order));
+        assertEquals(1L, count("biz_print_fact", "order_no", order));
         assertEquals(1L, count("prn_request", "order_no", order));
         assertEquals(owner.entity(), jdbc.queryForObject("select entity_no from prn_request where order_no=?", String.class, order));
         assertEquals(owner.store(), jdbc.queryForObject("select store_no from prn_request where order_no=?", String.class, order));
@@ -316,10 +317,10 @@ class PrintOrderSoftwareFlowTest {
         seedPaidOrder(order, owner);
         new TransactionTemplate(transactions).executeWithoutResult(s -> {
             facts.recordPaid(order, new ConfirmedPayment("WECHAT", "PAY-ROLLBACK"));
-            assertEquals(1L, count("ord_print_fact", "order_no", order));
+            assertEquals(1L, count("biz_print_fact", "order_no", order));
             s.setRollbackOnly();
         });
-        assertEquals(0L, count("ord_print_fact", "order_no", order));
+        assertEquals(0L, count("biz_print_fact", "order_no", order));
         assertEquals(0L, count("sys_outbox", "aggregate_id", order));
     }
 
