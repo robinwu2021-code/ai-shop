@@ -1355,12 +1355,8 @@ DeviceEnrollVO enroll(DeviceEnrollReq request);
 DeviceOpenSessionVO openSession(DeviceOpenSessionReq request, PrintAgentIdentity identity);
 DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request, PrintAgentIdentity identity);
 DeviceClaimVO claim(DeviceClaimReq request, PrintAgentIdentity identity);
-DeviceAcceptDispatchVO acceptDispatch(String dispatchKey, DeviceAcceptDispatchReq request, PrintAgentIdentity identity);
-DeviceRenewLeaseVO renewLease(String dispatchKey, DeviceRenewLeaseReq request, PrintAgentIdentity identity);
-DeviceReportEventsVO reportEvents(DeviceReportEventsReq request, PrintAgentIdentity identity);
-DeviceGetDispatchVO getDispatch(String dispatchKey, PrintAgentIdentity identity);
-DeviceRecoverVO recover(DeviceRecoverReq request, PrintAgentIdentity identity);
-DeviceReportCommandResultVO reportCommandResult(String commandNo, DeviceReportCommandResultReq request, PrintAgentIdentity identity);
+DeviceAttemptVO getAttempt(String attemptNo, PrintAgentIdentity identity);
+DeviceResultVO reportResult(String attemptNo, DeviceResultReq request, PrintAgentIdentity identity);
 ```
 
 ### ai.neargo.shop.print.service.impl.PrintAgentProtocolServiceImpl
@@ -1380,12 +1376,8 @@ DeviceEnrollVO enroll(DeviceEnrollReq request);
 DeviceOpenSessionVO openSession(DeviceOpenSessionReq request, PrintAgentIdentity identity);
 DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request, PrintAgentIdentity identity);
 DeviceClaimVO claim(DeviceClaimReq request, PrintAgentIdentity identity);
-DeviceAcceptDispatchVO acceptDispatch(String dispatchKey, DeviceAcceptDispatchReq request, PrintAgentIdentity identity);
-DeviceRenewLeaseVO renewLease(String dispatchKey, DeviceRenewLeaseReq request, PrintAgentIdentity identity);
-DeviceReportEventsVO reportEvents(DeviceReportEventsReq request, PrintAgentIdentity identity);
-DeviceGetDispatchVO getDispatch(String dispatchKey, PrintAgentIdentity identity);
-DeviceRecoverVO recover(DeviceRecoverReq request, PrintAgentIdentity identity);
-DeviceReportCommandResultVO reportCommandResult(String commandNo, DeviceReportCommandResultReq request, PrintAgentIdentity identity);
+DeviceAttemptVO getAttempt(String attemptNo, PrintAgentIdentity identity);
+DeviceResultVO reportResult(String attemptNo, DeviceResultReq request, PrintAgentIdentity identity);
 ```
 
 ### ai.neargo.shop.print.api.PrintMonitorService
@@ -1632,44 +1624,35 @@ DownloadGrant download(String exportNo, PrintActor actor);
 
 候选文件：`backend/print/print-api/src/main/java/ai/neargo/shop/print/api/dto/PrintProtocolDtos.java`。
 
-嵌套record字段：
+嵌套record字段（2026-12-08 按 Pocket《05》决定 P1–P4：以 attemptNo 为键，无分发键、栅栏代数、租约令牌、请求号）：
 
 ```java
-public record DeviceClaimVO(String claimNo, List<ClaimDispatch> dispatches) {}
-public record DeviceAcceptDispatchVO(boolean accepted, Instant leaseUntil, String leaseToken) {}
-public record DeviceRenewLeaseVO(Instant leaseUntil, String leaseToken) {}
-public record ClaimDispatch(String dispatchKey, String jobNo, String attemptNo, String printerNo, long sessionEpoch, long fenceEpoch, long connectionRevision, String leaseToken, Instant leaseUntil, Instant executeBefore, PrintLayout layout, String documentHash, FrozenJson connection, boolean cancelRequested) {}
-public record AgentReceiptEvent(String eventNo, String dispatchKey, String attemptNo, long fenceEpoch, long sequence, ObservedPrintStatus status, PrintEvidenceLevel evidenceLevel, String providerJobId, Instant occurredAt, FrozenJson details) {}
-public record RecoveryDispatch(String dispatchKey, String attemptNo, ObservedPrintStatus localStatus, String providerJobId) {}
+public record DeviceClaimVO(List<ClaimedAttempt> attempts) {}
+public record ClaimedAttempt(String attemptNo, String jobNo, String printerNo, long connectionRevision, Instant leaseUntil, Instant executeBefore, PrintLayout layout, String documentHash, FrozenJson connection, boolean cancelRequested) {}
+public record LeaseGrant(String attemptNo, Instant leaseUntil) {}
+public record ProbeTarget(String printerNo, long connectionRevision, FrozenJson connection) {}
 public record PrinterObservation(String printerNo, long connectionRevision, Instant observedAt, PrinterHealthStatus health, FrozenJson capabilitySummary) {}
+public record DiscoveredPrinter(String physicalRegistrationRef, String queueName) {}
 ```
 
 关键协议请求record：
 
 ```java
-public record DeviceEnrollReq(String agentNo, String enrollmentCode, String clientPublicKey, String requestId, String platform, String softwareVersion) {}
-public record DeviceOpenSessionReq(String requestId, String softwareVersion, Long previousSessionEpoch) {}
-public record DeviceHeartbeatReq(String requestId, long sessionEpoch, List<PrinterObservation> printers, int localPendingCount) {}
-public record DeviceClaimReq(String requestId, long sessionEpoch, List<String> printerNos, int maxJobs, int waitSeconds) {}
-public record DeviceAcceptDispatchReq(String requestId, long sessionEpoch, long fenceEpoch, String leaseToken, String documentHash) {}
-public record DeviceRenewLeaseReq(String requestId, long sessionEpoch, long fenceEpoch, String leaseToken) {}
-public record DeviceReportEventsReq(long sessionEpoch, List<AgentReceiptEvent> events) {}
-public record DeviceRecoverReq(String requestId, long sessionEpoch, List<RecoveryDispatch> unresolvedDispatches) {}
-public record DeviceReportCommandResultReq(String requestId, long sessionEpoch, String printerNo, String commandType, String dispatchKey, String attemptNo, long connectionRevision, Long fenceEpoch, String status, FrozenJson result) {}
+public record DeviceEnrollReq(String agentNo, String enrollmentCode, String clientPublicKey, String platform, String softwareVersion) {}
+public record DeviceOpenSessionReq(String softwareVersion, Long previousSessionEpoch) {}
+public record DeviceHeartbeatReq(long sessionEpoch, List<PrinterObservation> printers, int localPendingCount, List<DiscoveredPrinter> discoveredPrinters) {}
+public record DeviceClaimReq(long sessionEpoch, List<String> printerNos, int maxJobs, int waitSeconds) {}
+public record DeviceResultReq(long sessionEpoch, String eventNo, long sequence, ObservedPrintStatus status, PrintEvidenceLevel evidenceLevel, String providerJobId, Instant occurredAt, FrozenJson details) {}
 ```
 
 | API | 请求类型 | 业务输入字段 | 返回类型 |
 |---|---|---|---|
-| D01 | DeviceEnrollReq | agentNo,enrollmentCode,clientPublicKey,requestId,platform,softwareVersion | DeviceEnrollVO |
-| D02 | DeviceOpenSessionReq | requestId,softwareVersion,previousSessionEpoch? | DeviceOpenSessionVO |
-| D03 | DeviceHeartbeatReq | requestId,sessionEpoch,printers[],localPendingCount | DeviceHeartbeatVO |
-| D04 | DeviceClaimReq | requestId,sessionEpoch,printerNos,maxJobs=1,waitSeconds=0..25 | DeviceClaimVO |
-| D05 | DeviceAcceptDispatchReq | requestId,sessionEpoch,fenceEpoch,leaseToken,documentHash | DeviceAcceptDispatchVO |
-| D06 | DeviceRenewLeaseReq | requestId,sessionEpoch,fenceEpoch,leaseToken | DeviceRenewLeaseVO |
-| D07 | DeviceReportEventsReq | sessionEpoch,events[] | DeviceReportEventsVO |
-| D08 | 无Body/Query | — | DeviceGetDispatchVO |
-| D09 | DeviceRecoverReq | requestId,sessionEpoch,unresolvedDispatches[] | DeviceRecoverVO |
-| D10 | DeviceReportCommandResultReq | requestId,sessionEpoch,printerNo,commandType,dispatchKey?,attemptNo?,connectionRevision,fenceEpoch?,status,result | DeviceReportCommandResultVO |
+| D01 | DeviceEnrollReq | agentNo,enrollmentCode,clientPublicKey,platform,softwareVersion | DeviceEnrollVO |
+| D02 | DeviceOpenSessionReq | softwareVersion,previousSessionEpoch? | DeviceOpenSessionVO |
+| D03 | DeviceHeartbeatReq | sessionEpoch,printers[],localPendingCount,discoveredPrinters[] | DeviceHeartbeatVO |
+| D04 | DeviceClaimReq | sessionEpoch,printerNos,maxJobs=1,waitSeconds=0..25 | DeviceClaimVO |
+| D05 | 无Body/Query | — | DeviceAttemptVO |
+| D06 | DeviceResultReq | sessionEpoch,eventNo,sequence,status,evidenceLevel,providerJobId?,occurredAt,details | DeviceResultVO |
 
 ### ai.neargo.shop.print.api.dto.PrintMonitorDtos
 
@@ -1895,12 +1878,8 @@ DeviceEnrollVO enroll(DeviceEnrollReq request);
 DeviceOpenSessionVO openSession(DeviceOpenSessionReq request);
 DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request);
 DeviceClaimVO claim(DeviceClaimReq request);
-DeviceAcceptDispatchVO acceptDispatch(String dispatchKey, DeviceAcceptDispatchReq request);
-DeviceRenewLeaseVO renewLease(String dispatchKey, DeviceRenewLeaseReq request);
-DeviceReportEventsVO reportEvents(DeviceReportEventsReq request);
-DeviceGetDispatchVO getDispatch(String dispatchKey);
-DeviceRecoverVO recover(DeviceRecoverReq request);
-DeviceReportCommandResultVO reportCommandResult(String commandNo, DeviceReportCommandResultReq request);
+DeviceAttemptVO getAttempt(String attemptNo);
+DeviceResultVO reportResult(String attemptNo, DeviceResultReq request);
 ```
 
 ### ai.neargo.shop.portal.biz.BizPrintMonitorController
@@ -3754,12 +3733,8 @@ DeviceEnrollVO enroll(DeviceEnrollReq request);
 DeviceOpenSessionVO openSession(DeviceOpenSessionReq request);
 DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request);
 DeviceClaimVO claim(DeviceClaimReq request);
-DeviceAcceptDispatchVO accept(String dispatchKey, DeviceAcceptDispatchReq request);
-DeviceRenewLeaseVO renew(String dispatchKey, DeviceRenewLeaseReq request);
-DeviceReportEventsVO report(DeviceReportEventsReq request);
-DeviceGetDispatchVO getDispatch(String dispatchKey);
-DeviceRecoverVO recover(DeviceRecoverReq request);
-DeviceReportCommandResultVO reportCommand(String commandNo, DeviceReportCommandResultReq request);
+DeviceAttemptVO getAttempt(String attemptNo);
+DeviceResultVO reportResult(String attemptNo, DeviceResultReq request);
 ```
 
 ### ai.neargo.shop.print.agent.DefaultAgentHttpClient
@@ -3779,12 +3754,8 @@ DeviceEnrollVO enroll(DeviceEnrollReq request);
 DeviceOpenSessionVO openSession(DeviceOpenSessionReq request);
 DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request);
 DeviceClaimVO claim(DeviceClaimReq request);
-DeviceAcceptDispatchVO accept(String dispatchKey, DeviceAcceptDispatchReq request);
-DeviceRenewLeaseVO renew(String dispatchKey, DeviceRenewLeaseReq request);
-DeviceReportEventsVO report(DeviceReportEventsReq request);
-DeviceGetDispatchVO getDispatch(String dispatchKey);
-DeviceRecoverVO recover(DeviceRecoverReq request);
-DeviceReportCommandResultVO reportCommand(String commandNo, DeviceReportCommandResultReq request);
+DeviceAttemptVO getAttempt(String attemptNo);
+DeviceResultVO reportResult(String attemptNo, DeviceResultReq request);
 ```
 
 ### ai.neargo.shop.print.agent.LocalDispatchStore
@@ -3796,11 +3767,13 @@ SQLite先落盘再ACK；记录SUBMITTING和event outbox
 候选文件：`backend/print/print-agent/src/main/java/ai/neargo/shop/print/agent/LocalDispatchStore.java`。
 
 ```java
-void receiveAndCommit(ClaimDispatch dispatch);
-Optional<LocalDispatch> find(String dispatchKey);
-void applyLeaseGrant(String dispatchKey, long expectedRevision, String leaseToken, Instant leaseUntil);
-void markSubmittingAndAppendEvent(String dispatchKey, long expectedRevision, LocalEvent event);
-void recordObservationAndAppendEvent(String dispatchKey, QueueObservation observation, LocalEvent event);
+void receiveAndCommit(ClaimedAttempt attempt);
+Optional<LocalDispatch> find(String attemptNo);
+void applyLease(String attemptNo, long expectedRevision, Instant leaseUntil);
+void markSubmittingAndAppendEvent(String attemptNo, long expectedRevision, LocalEvent event);
+void recordObservationAndAppendEvent(String attemptNo, QueueObservation observation, LocalEvent event);
+boolean cancelBeforeSubmittingAndAppendEvent(String attemptNo, long expectedRevision, LocalEvent event);
+void appendEvent(LocalEvent event);
 List<LocalDispatch> unresolved(int limit);
 List<LocalEvent> pendingEvents(int limit);
 void markEventsAcknowledged(Set<String> eventNos);
@@ -3810,7 +3783,7 @@ void markEventsAcknowledged(Set<String> eventNos);
 
 模块：`print-agent`；种类：`class`；任务：`PRT-13`。
 
-local_dispatch＋local_event，原子提交与重启恢复
+local_dispatch＋local_event（以 attemptNo 为键），原子提交与重启恢复
 
 候选文件：`backend/print/print-agent/src/main/java/ai/neargo/shop/print/agent/SqliteLocalDispatchStore.java`。
 
@@ -3819,11 +3792,13 @@ local_dispatch＋local_event，原子提交与重启恢复
 直接依赖：`LocalDispatchStore`。
 
 ```java
-void receiveAndCommit(ClaimDispatch dispatch);
-Optional<LocalDispatch> find(String dispatchKey);
-void applyLeaseGrant(String dispatchKey, long expectedRevision, String leaseToken, Instant leaseUntil);
-void markSubmittingAndAppendEvent(String dispatchKey, long expectedRevision, LocalEvent event);
-void recordObservationAndAppendEvent(String dispatchKey, QueueObservation observation, LocalEvent event);
+void receiveAndCommit(ClaimedAttempt attempt);
+Optional<LocalDispatch> find(String attemptNo);
+void applyLease(String attemptNo, long expectedRevision, Instant leaseUntil);
+void markSubmittingAndAppendEvent(String attemptNo, long expectedRevision, LocalEvent event);
+void recordObservationAndAppendEvent(String attemptNo, QueueObservation observation, LocalEvent event);
+boolean cancelBeforeSubmittingAndAppendEvent(String attemptNo, long expectedRevision, LocalEvent event);
+void appendEvent(LocalEvent event);
 List<LocalDispatch> unresolved(int limit);
 List<LocalEvent> pendingEvents(int limit);
 void markEventsAcknowledged(Set<String> eventNos);
@@ -3933,8 +3908,8 @@ LocalDispatch/LocalEvent/SpoolResult等本地值对象
 嵌套record字段：
 
 ```java
-public record LocalDispatch(String dispatchKey, String jobNo, String attemptNo, String printerNo, long sessionEpoch, long fenceEpoch, long connectionRevision, String leaseToken, Instant leaseUntil, Instant executeBefore, PrintLayout layout, String documentHash, FrozenJson connection, ObservedPrintStatus status, String systemJobId, long revision, Instant receivedAt, Instant submittingAt, Instant finishedAt) {}
-public record LocalEvent(String eventNo, String dispatchKey, String attemptNo, long sessionEpoch, long fenceEpoch, long sequence, ObservedPrintStatus status, PrintEvidenceLevel evidenceLevel, FrozenJson evidence, Instant occurredAt, Instant acknowledgedAt) {}
+public record LocalDispatch(String attemptNo, String jobNo, String printerNo, long connectionRevision, Instant leaseUntil, Instant executeBefore, PrintLayout layout, String documentHash, FrozenJson connection, ObservedPrintStatus status, String systemJobId, long revision, Instant receivedAt, Instant submittingAt, Instant finishedAt) {}
+public record LocalEvent(String eventNo, String attemptNo, long sequence, ObservedPrintStatus status, PrintEvidenceLevel evidenceLevel, FrozenJson evidence, Instant occurredAt, Instant acknowledgedAt) {}
 public record QueueObservation(ObservedPrintStatus status, String systemJobId, boolean queueTerminated, boolean partialOutput, PrintEvidenceLevel evidenceLevel, FrozenJson evidence) {}
 ```
 
@@ -4058,7 +4033,7 @@ void consume(SysOutbox event);
 
 候选文件：`backend/print/print-api/src/main/java/ai/neargo/shop/print/api/AgentRequestPurpose.java`。
 
-取值：`OPEN_SESSION / HEARTBEAT / CLAIM / ACKNOWLEDGE / RENEW_LEASE / REPORT_EVIDENCE / RECOVER / COMMAND_RESULT / READ_DISPATCH`。
+取值：`OPEN_SESSION / HEARTBEAT / CLAIM / READ_ATTEMPT / REPORT_RESULT`。
 
 ### ai.neargo.shop.print.api.OpaqueAgentCredential
 
@@ -4158,16 +4133,12 @@ PrintAgentIdentity authenticate(OpaqueAgentCredential credential, AgentRequestPu
 | J19 | POST `/biz/print/jobs/{jobNo}/manual-confirmations` | BizPrintJobCommandController | PrintJobCommandService | `PrintOperation confirmManually(String jobNo, ConfirmManuallyReq request, PrintActor actor)` |
 | J20 | POST `/biz/print/jobs/{jobNo}/stale-releases` | BizPrintJobCommandController | PrintJobCommandService | `PrintOperation releaseStale(String jobNo, ReleaseStaleReq request, PrintActor actor)` |
 | J21 | POST `/biz/print/printers/{printerNo}/uncertainty-resolutions` | BizPrintJobCommandController | PrintJobCommandService | `PrintOperation resolveDeviceUncertainty(String printerNo, ResolveDeviceUncertaintyReq request, PrintActor actor)` |
-| D01 | POST `/device/print/v1/enrollments` | DevicePrintController | PrintAgentProtocolService | `DeviceEnrollVO enroll(DeviceEnrollReq request)` |
+| D01 | POST `/device/print/v1/pair` | DevicePrintController | PrintAgentProtocolService | `DeviceEnrollVO enroll(DeviceEnrollReq request)` |
 | D02 | POST `/device/print/v1/sessions` | DevicePrintController | PrintAgentProtocolService | `DeviceOpenSessionVO openSession(DeviceOpenSessionReq request, PrintAgentIdentity identity)` |
-| D03 | POST `/device/print/v1/heartbeats` | DevicePrintController | PrintAgentProtocolService | `DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request, PrintAgentIdentity identity)` |
+| D03 | POST `/device/print/v1/heartbeat` | DevicePrintController | PrintAgentProtocolService | `DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request, PrintAgentIdentity identity)` |
 | D04 | POST `/device/print/v1/claims` | DevicePrintController | PrintAgentProtocolService | `DeviceClaimVO claim(DeviceClaimReq request, PrintAgentIdentity identity)` |
-| D05 | POST `/device/print/v1/dispatches/{dispatchKey}/acceptances` | DevicePrintController | PrintAgentProtocolService | `DeviceAcceptDispatchVO acceptDispatch(String dispatchKey, DeviceAcceptDispatchReq request, PrintAgentIdentity identity)` |
-| D06 | POST `/device/print/v1/dispatches/{dispatchKey}/lease-renewals` | DevicePrintController | PrintAgentProtocolService | `DeviceRenewLeaseVO renewLease(String dispatchKey, DeviceRenewLeaseReq request, PrintAgentIdentity identity)` |
-| D07 | POST `/device/print/v1/events` | DevicePrintController | PrintAgentProtocolService | `DeviceReportEventsVO reportEvents(DeviceReportEventsReq request, PrintAgentIdentity identity)` |
-| D08 | GET `/device/print/v1/dispatches/{dispatchKey}` | DevicePrintController | PrintAgentProtocolService | `DeviceGetDispatchVO getDispatch(String dispatchKey, PrintAgentIdentity identity)` |
-| D09 | POST `/device/print/v1/recoveries` | DevicePrintController | PrintAgentProtocolService | `DeviceRecoverVO recover(DeviceRecoverReq request, PrintAgentIdentity identity)` |
-| D10 | POST `/device/print/v1/commands/{commandNo}/results` | DevicePrintController | PrintAgentProtocolService | `DeviceReportCommandResultVO reportCommandResult(String commandNo, DeviceReportCommandResultReq request, PrintAgentIdentity identity)` |
+| D05 | GET `/device/print/v1/attempts/{attemptNo}` | DevicePrintController | PrintAgentProtocolService | `DeviceAttemptVO getAttempt(String attemptNo, PrintAgentIdentity identity)` |
+| D06 | POST `/device/print/v1/attempts/{attemptNo}/result` | DevicePrintController | PrintAgentProtocolService | `DeviceResultVO reportResult(String attemptNo, DeviceResultReq request, PrintAgentIdentity identity)` |
 | M01 | GET `/biz/print/health` | BizPrintMonitorController | PrintMonitorService | `GetHealthVO getHealth(GetHealthQuery query, PrintActor actor)` |
 | M02 | GET `/biz/print/incidents` | BizPrintMonitorController | PrintMonitorService | `PageData<IncidentVO> listIncidents(ListIncidentsQuery query, PrintActor actor)` |
 | M03 | POST `/biz/print/incidents/{incidentNo}/acknowledgements` | BizPrintMonitorController | PrintMonitorService | `PrintOperation acknowledgeIncident(String incidentNo, AcknowledgeIncidentReq request, PrintActor actor)` |

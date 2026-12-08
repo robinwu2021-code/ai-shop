@@ -87,7 +87,7 @@ public final class DefaultAgentHttpClient implements AgentHttpClient {
     }
 
     public DeviceEnrollVO enroll(DeviceEnrollReq request) {
-        return call("POST", "/enrollments", request, DeviceEnrollVO.class, true);
+        return call("POST", "/pair", request, DeviceEnrollVO.class, true);
     }
 
     public DeviceOpenSessionVO openSession(DeviceOpenSessionReq request) {
@@ -95,55 +95,19 @@ public final class DefaultAgentHttpClient implements AgentHttpClient {
     }
 
     public DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request) {
-        return call("POST", "/heartbeats", request, DeviceHeartbeatVO.class, false);
+        return call("POST", "/heartbeat", request, DeviceHeartbeatVO.class, false);
     }
 
     public DeviceClaimVO claim(DeviceClaimReq request) {
         return call("POST", "/claims", request, DeviceClaimVO.class, false);
     }
 
-    public DeviceAcceptDispatchVO accept(String dispatchKey, DeviceAcceptDispatchReq request) {
+    public DeviceAttemptVO getAttempt(String attemptNo) {
+        return call("GET", "/attempts/" + key(attemptNo), null, DeviceAttemptVO.class, false);
+    }
+
+    public DeviceResultVO reportResult(String attemptNo, DeviceResultReq request) {
         return call(
-                "POST",
-                "/dispatches/" + key(dispatchKey) + "/acceptances",
-                request,
-                DeviceAcceptDispatchVO.class,
-                false);
-    }
-
-    public DeviceRenewLeaseVO renew(String dispatchKey, DeviceRenewLeaseReq request) {
-        return call(
-                "POST",
-                "/dispatches/" + key(dispatchKey) + "/lease-renewals",
-                request,
-                DeviceRenewLeaseVO.class,
-                false);
-    }
-
-    public DeviceReportEventsVO report(DeviceReportEventsReq request) {
-        return call("POST", "/events", request, DeviceReportEventsVO.class, false);
-    }
-
-    public DeviceGetDispatchVO getDispatch(String dispatchKey) {
-        return call(
-                "GET",
-                "/dispatches/" + key(dispatchKey) + "",
-                null,
-                DeviceGetDispatchVO.class,
-                false);
-    }
-
-    public DeviceRecoverVO recover(DeviceRecoverReq request) {
-        return call("POST", "/recoveries", request, DeviceRecoverVO.class, false);
-    }
-
-    public DeviceReportCommandResultVO reportCommand(
-            String commandNo, DeviceReportCommandResultReq request) {
-        return call(
-                "POST",
-                "/commands/" + key(commandNo) + "/results",
-                request,
-                DeviceReportCommandResultVO.class,
-                false);
+                "POST", "/attempts/" + key(attemptNo) + "/result", request, DeviceResultVO.class, false);
     }
 }

@@ -37,7 +37,7 @@ public final class PrintAgentAuthenticationFilter extends OncePerRequestFilter {
             if (requireHttps && !request.isSecure())
                 throw new PrintFailure("print.agentHttpsRequired");
             String path = request.getServletPath();
-            if (path.equals("/device/print/v1/enrollments")) {
+            if (path.equals("/device/print/v1/pair")) {
                 chain.doFilter(request, response);
                 return;
             }
@@ -45,28 +45,15 @@ public final class PrintAgentAuthenticationFilter extends OncePerRequestFilter {
             if (header == null || !header.startsWith("Bearer "))
                 throw new PrintFailure("print.agentUnauthorized");
             AgentRequestPurpose purpose =
-                    path.endsWith("/events")
-                            ? AgentRequestPurpose.REPORT_EVIDENCE
-                            : path.endsWith("/results")
-                                    ? AgentRequestPurpose.COMMAND_RESULT
-                                    : path.endsWith("/sessions")
-                                            ? AgentRequestPurpose.OPEN_SESSION
-                                            : path.endsWith("/claims")
-                                                    ? AgentRequestPurpose.CLAIM
-                                                    : path.endsWith("/lease-renewals")
-                                                            ? AgentRequestPurpose.RENEW_LEASE
-                                                            : path.endsWith("/acceptances")
-                                                                    ? AgentRequestPurpose
-                                                                            .ACKNOWLEDGE
-                                                                    : path.endsWith("/recoveries")
-                                                                            ? AgentRequestPurpose
-                                                                                    .RECOVER
-                                                                            : path.endsWith(
-                                                                                            "/heartbeats")
-                                                                                    ? AgentRequestPurpose
-                                                                                            .HEARTBEAT
-                                                                                    : AgentRequestPurpose
-                                                                                            .READ_DISPATCH;
+                    path.endsWith("/result")
+                            ? AgentRequestPurpose.REPORT_RESULT
+                            : path.endsWith("/sessions")
+                                    ? AgentRequestPurpose.OPEN_SESSION
+                                    : path.endsWith("/claims")
+                                            ? AgentRequestPurpose.CLAIM
+                                            : path.endsWith("/heartbeat")
+                                                    ? AgentRequestPurpose.HEARTBEAT
+                                                    : AgentRequestPurpose.READ_ATTEMPT;
             var identity =
                     authentication.authenticate(
                             new OpaqueAgentCredential(header.substring(7)), purpose);

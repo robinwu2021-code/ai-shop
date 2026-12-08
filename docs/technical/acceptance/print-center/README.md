@@ -58,7 +58,6 @@ shop:
       key-version: '1'
       previous-keys-json: '{}' # 历史版本 -> Base64 密钥；只用于旧任务查询
     agent:
-      lease-key: ${PRINT_AGENT_LEASE_KEY_BASE64} # 至少 32 随机字节
       require-https: true
     artifacts:
       provider: local

@@ -1,17 +1,10 @@
 package ai.neargo.shop.print.api;
 
-import java.math.*;
-import java.time.*;
-import java.util.*;
-
+/** 设备协议请求的用途（Pocket《05-打印模块需求与设计》10.3、决定 P1）。 */
 public enum AgentRequestPurpose {
     OPEN_SESSION,
     HEARTBEAT,
     CLAIM,
-    ACKNOWLEDGE,
-    RENEW_LEASE,
-    REPORT_EVIDENCE,
-    RECOVER,
-    COMMAND_RESULT,
-    READ_DISPATCH
+    READ_ATTEMPT,
+    REPORT_RESULT
 }

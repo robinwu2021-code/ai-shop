@@ -26,6 +26,7 @@ import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
 import ai.neargo.shop.printing.mapper.PrintMappers.AttemptMapper;
 import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
 import ai.neargo.shop.printing.center.support.*;
+import ai.neargo.shop.printing.center.service.impl.PrintAgentProtocolServiceImpl;
 import ai.neargo.shop.printing.center.template.*;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -244,27 +245,17 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                             .set("updated_at", now())
                             .setSql("revision = revision + 1"));
         }
-        for (var o :
-                operations.selectList(
-                        new QueryWrapper<PrnOperation>()
-                                .eq("status", "PENDING")
-                                .eq("operation_type", "PROBE_PRINTER")
-                                .exists(
-                                        "SELECT 1 FROM prn_printer p WHERE"
-                                                + " p.tenant_no=prn_operation.tenant_no AND"
-                                                + " p.entity_no=prn_operation.entity_no AND"
-                                                + " p.printer_no=prn_operation.target_no AND"
-                                                + " p.connection_type='CLOUD'")
+        // 云打印机探测：命令由状态推出（P3），health_reason=PROBE_REQUESTED 的逐台查一次
+        for (var p :
+                printers.selectList(
+                        new QueryWrapper<PrnPrinter>()
+                                .eq("connection_type", "CLOUD")
+                                .eq("health_reason", PrintAgentProtocolServiceImpl.PROBE_REQUESTED)
                                 .orderByAsc("id")
                                 .last("LIMIT " + budget.maxItems()))) {
             if (System.nanoTime() >= end) break;
             try {
-                var scope = new PrintScope(o.getTenantNo(), o.getEntityNo(), o.getStoreNo());
-                var p =
-                        printers.selectOne(
-                                PrintSupport.<PrnPrinter>scoped(scope)
-                                        .eq("printer_no", o.getTargetNo()));
-                if (p == null || !"CLOUD".equals(p.getConnectionType())) continue;
+                var scope = new PrintScope(p.getTenantNo(), p.getEntityNo(), p.getStoreNo());
                 var probe =
                         probes.stream()
                                 .filter(pr -> pr.adapterCode().equals(p.getAdapterCode()))
@@ -275,43 +266,19 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                                 scope,
                                 p.getCredentialRef(),
                                 json.freeze(Map.of("deviceSn", p.getDeviceSn())));
-                tx.executeWithoutResult(
-                        status -> {
-                            printers.update(
-                                    null,
-                                    PrintSupport.<PrnPrinter>ownedUpdate(scope)
-                                            .eq("printer_no", p.getPrinterNo())
-                                            .eq("connection_revision", p.getConnectionRevision())
-                                            .set("health_status", result.health().name())
-                                            .set(
-                                                    "health_observed_at",
-                                                    LocalDateTime.ofInstant(
-                                                            result.observedAt(), ZoneOffset.UTC))
-                                            .set("health_reason", result.reason())
-                                            .set("updated_at", now())
-                                            .setSql("revision = revision + 1"));
-                            var operation =
-                                    new PrintOperation(
-                                            o.getOperationNo(),
-                                            o.getOperationType(),
-                                            PrintOperationStatus.SUCCEEDED,
-                                            o.getTargetType(),
-                                            o.getTargetNo(),
-                                            json.freeze(result),
-                                            null,
-                                            instant(o.getCreatedAt()),
-                                            Instant.now());
-                            operations.update(
-                                    null,
-                                    PrintSupport.<PrnOperation>ownedUpdate(scope)
-                                            .eq("operation_no", o.getOperationNo())
-                                            .eq("status", "PENDING")
-                                            .set("status", "SUCCEEDED")
-                                            .set("result_ref", json.write(operation))
-                                            .set("finished_at", now())
-                                            .set("updated_at", now())
-                                            .setSql("revision = revision + 1"));
-                        });
+                printers.update(
+                        null,
+                        PrintSupport.<PrnPrinter>ownedUpdate(scope)
+                                .eq("printer_no", p.getPrinterNo())
+                                .eq("connection_revision", p.getConnectionRevision())
+                                .eq("health_reason", PrintAgentProtocolServiceImpl.PROBE_REQUESTED)
+                                .set("health_status", result.health().name())
+                                .set(
+                                        "health_observed_at",
+                                        LocalDateTime.ofInstant(result.observedAt(), ZoneOffset.UTC))
+                                .set("health_reason", result.reason())
+                                .set("updated_at", now())
+                                .setSql("revision = revision + 1"));
             } catch (Exception e) {
                 failed++;
             }
@@ -371,57 +338,6 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                 } catch (Exception e) {
                     failed++;
                 }
-            }
-        }
-        for (var o :
-                operations.selectList(
-                        new QueryWrapper<PrnOperation>()
-                                .eq("status", "PENDING")
-                                .in("operation_type", List.of("CANCEL_JOB", "PROBE_PRINTER"))
-                                .orderByAsc("created_at")
-                                .last("LIMIT " + budget.maxItems()))) {
-            var scope = new PrintScope(o.getTenantNo(), o.getEntityNo(), o.getStoreNo());
-            var j =
-                    "CANCEL_JOB".equals(o.getOperationType())
-                            ? jobs.selectOne(
-                                    PrintSupport.<PrnJob>scoped(scope)
-                                            .eq("job_no", o.getTargetNo()))
-                            : null;
-            String finalStatus =
-                    j != null && "CANCELLED".equals(j.getStatus())
-                            ? "SUCCEEDED"
-                            : j != null && Set.of("COMPLETED", "FAILED").contains(j.getStatus())
-                                    ? "FAILED"
-                                    : o.getCreatedAt().isBefore(now().minusSeconds(65))
-                                            ? "UNKNOWN"
-                                            : null;
-            if (finalStatus != null) {
-                var result =
-                        new PrintOperation(
-                                o.getOperationNo(),
-                                o.getOperationType(),
-                                PrintOperationStatus.valueOf(finalStatus),
-                                o.getTargetType(),
-                                o.getTargetNo(),
-                                json.freeze(
-                                        Map.of(
-                                                "reason",
-                                                "COMMAND_RESULT_PROJECTED",
-                                                "jobStatus",
-                                                j == null ? "UNKNOWN" : j.getStatus())),
-                                null,
-                                instant(o.getCreatedAt()),
-                                Instant.now());
-                operations.update(
-                        null,
-                        PrintSupport.<PrnOperation>ownedUpdate(scope)
-                                .eq("operation_no", o.getOperationNo())
-                                .eq("status", "PENDING")
-                                .set("status", finalStatus)
-                                .set("result_ref", json.write(result))
-                                .set("finished_at", now())
-                                .set("updated_at", now())
-                                .setSql("revision = revision + 1"));
             }
         }
         return new PrintWorkReport(done + failed, done, failed, done + failed >= budget.maxItems());

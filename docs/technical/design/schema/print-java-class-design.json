@@ -1805,12 +1805,8 @@
         "DeviceOpenSessionVO openSession(DeviceOpenSessionReq request, PrintAgentIdentity identity)",
         "DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request, PrintAgentIdentity identity)",
         "DeviceClaimVO claim(DeviceClaimReq request, PrintAgentIdentity identity)",
-        "DeviceAcceptDispatchVO acceptDispatch(String dispatchKey, DeviceAcceptDispatchReq request, PrintAgentIdentity identity)",
-        "DeviceRenewLeaseVO renewLease(String dispatchKey, DeviceRenewLeaseReq request, PrintAgentIdentity identity)",
-        "DeviceReportEventsVO reportEvents(DeviceReportEventsReq request, PrintAgentIdentity identity)",
-        "DeviceGetDispatchVO getDispatch(String dispatchKey, PrintAgentIdentity identity)",
-        "DeviceRecoverVO recover(DeviceRecoverReq request, PrintAgentIdentity identity)",
-        "DeviceReportCommandResultVO reportCommandResult(String commandNo, DeviceReportCommandResultReq request, PrintAgentIdentity identity)"
+        "DeviceAttemptVO getAttempt(String attemptNo, PrintAgentIdentity identity)",
+        "DeviceResultVO reportResult(String attemptNo, DeviceResultReq request, PrintAgentIdentity identity)"
       ],
       "dependsOn": []
     },
@@ -1828,12 +1824,8 @@
         "DeviceOpenSessionVO openSession(DeviceOpenSessionReq request, PrintAgentIdentity identity)",
         "DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request, PrintAgentIdentity identity)",
         "DeviceClaimVO claim(DeviceClaimReq request, PrintAgentIdentity identity)",
-        "DeviceAcceptDispatchVO acceptDispatch(String dispatchKey, DeviceAcceptDispatchReq request, PrintAgentIdentity identity)",
-        "DeviceRenewLeaseVO renewLease(String dispatchKey, DeviceRenewLeaseReq request, PrintAgentIdentity identity)",
-        "DeviceReportEventsVO reportEvents(DeviceReportEventsReq request, PrintAgentIdentity identity)",
-        "DeviceGetDispatchVO getDispatch(String dispatchKey, PrintAgentIdentity identity)",
-        "DeviceRecoverVO recover(DeviceRecoverReq request, PrintAgentIdentity identity)",
-        "DeviceReportCommandResultVO reportCommandResult(String commandNo, DeviceReportCommandResultReq request, PrintAgentIdentity identity)"
+        "DeviceAttemptVO getAttempt(String attemptNo, PrintAgentIdentity identity)",
+        "DeviceResultVO reportResult(String attemptNo, DeviceResultReq request, PrintAgentIdentity identity)"
       ],
       "dependsOn": [
         "PrintAgentProtocolService"
@@ -2465,91 +2457,58 @@
         {
           "api": "D01",
           "requestType": "DeviceEnrollReq",
-          "fields": "agentNo,enrollmentCode,clientPublicKey,requestId,platform,softwareVersion",
+          "fields": "agentNo,enrollmentCode,clientPublicKey,platform,softwareVersion",
           "resultType": "DeviceEnrollVO",
           "resultContract": "agentNo、sealedCredential、credentialVersion；单次消费配对码",
-          "recordFields": "String agentNo, String enrollmentCode, String clientPublicKey, String requestId, String platform, String softwareVersion"
+          "recordFields": "String agentNo, String enrollmentCode, String clientPublicKey, String platform, String softwareVersion"
         },
         {
           "api": "D02",
           "requestType": "DeviceOpenSessionReq",
-          "fields": "requestId,softwareVersion,previousSessionEpoch?",
+          "fields": "softwareVersion,previousSessionEpoch?",
           "resultType": "DeviceOpenSessionVO",
-          "resultContract": "sessionEpoch、heartbeatIntervalSeconds=15、serverTime；认证后生成新会话",
-          "recordFields": "String requestId, String softwareVersion, Long previousSessionEpoch"
+          "resultContract": "sessionEpoch、heartbeatIntervalSeconds=15、serverTime",
+          "recordFields": "String softwareVersion, Long previousSessionEpoch"
         },
         {
           "api": "D03",
           "requestType": "DeviceHeartbeatReq",
-          "fields": "requestId,sessionEpoch,printers[],localPendingCount",
+          "fields": "sessionEpoch,printers[],localPendingCount,discoveredPrinters[]",
           "resultType": "DeviceHeartbeatVO",
-          "resultContract": "accepted、serverTime、revoked、commands[]",
-          "recordFields": "String requestId, long sessionEpoch, List<PrinterObservation> printers, int localPendingCount"
+          "resultContract": "accepted、serverTime、revoked、leases[]、probes[]、cancelAttemptNos[]",
+          "recordFields": "long sessionEpoch, List<PrinterObservation> printers, int localPendingCount, List<DiscoveredPrinter> discoveredPrinters"
         },
         {
           "api": "D04",
           "requestType": "DeviceClaimReq",
-          "fields": "requestId,sessionEpoch,printerNos,maxJobs=1,waitSeconds=0..25",
+          "fields": "sessionEpoch,printerNos,maxJobs=1,waitSeconds=0..25",
           "resultType": "DeviceClaimVO",
-          "resultContract": "claimNo、dispatches[]；单机最多一张",
-          "recordFields": "String requestId, long sessionEpoch, List<String> printerNos, int maxJobs, int waitSeconds"
+          "resultContract": "attempts[]；领取即受理",
+          "recordFields": "long sessionEpoch, List<String> printerNos, int maxJobs, int waitSeconds"
         },
         {
           "api": "D05",
-          "requestType": "DeviceAcceptDispatchReq",
-          "fields": "requestId,sessionEpoch,fenceEpoch,leaseToken,documentHash",
-          "resultType": "DeviceAcceptDispatchVO",
-          "resultContract": "accepted、leaseUntil、leaseToken；仅表示本地已持久化",
-          "recordFields": "String requestId, long sessionEpoch, long fenceEpoch, String leaseToken, String documentHash"
+          "requestType": "无Body/Query",
+          "fields": "—",
+          "resultType": "DeviceAttemptVO",
+          "resultContract": "attempt、status、executable、cancelRequested"
         },
         {
           "api": "D06",
-          "requestType": "DeviceRenewLeaseReq",
-          "fields": "requestId,sessionEpoch,fenceEpoch,leaseToken",
-          "resultType": "DeviceRenewLeaseVO",
-          "resultContract": "DeviceRenewLeaseVO含leaseUntil、leaseToken，或LEASE_LOST",
-          "recordFields": "String requestId, long sessionEpoch, long fenceEpoch, String leaseToken"
-        },
-        {
-          "api": "D07",
-          "requestType": "DeviceReportEventsReq",
-          "fields": "sessionEpoch,events[]",
-          "resultType": "DeviceReportEventsVO",
-          "resultContract": "每项eventNo、ACK/DUPLICATE/CONFLICT/REJECTED",
-          "recordFields": "long sessionEpoch, List<AgentReceiptEvent> events"
-        },
-        {
-          "api": "D08",
-          "requestType": null,
-          "fields": "—",
-          "resultType": "DeviceGetDispatchVO",
-          "resultContract": "该代理历史dispatch状态、是否仍可执行、取消意图"
-        },
-        {
-          "api": "D09",
-          "requestType": "DeviceRecoverReq",
-          "fields": "requestId,sessionEpoch,unresolvedDispatches[]",
-          "resultType": "DeviceRecoverVO",
-          "resultContract": "每项CONTINUE/QUERY_ONLY/STOP_AND_REPORT，不能直接指令重打",
-          "recordFields": "String requestId, long sessionEpoch, List<RecoveryDispatch> unresolvedDispatches"
-        },
-        {
-          "api": "D10",
-          "requestType": "DeviceReportCommandResultReq",
-          "fields": "requestId,sessionEpoch,printerNo,commandType,dispatchKey?,attemptNo?,connectionRevision,fenceEpoch?,status,result",
-          "resultType": "DeviceReportCommandResultVO",
-          "resultContract": "取消/探测等控制命令终局结果，形成receipt或operation结果",
-          "recordFields": "String requestId, long sessionEpoch, String printerNo, String commandType, String dispatchKey, String attemptNo, long connectionRevision, Long fenceEpoch, String status, FrozenJson result"
+          "requestType": "DeviceResultReq",
+          "fields": "sessionEpoch,eventNo,sequence,status,evidenceLevel,providerJobId?,occurredAt,details",
+          "resultType": "DeviceResultVO",
+          "resultContract": "eventNo、ACK/DUPLICATE/CONFLICT/REJECTED",
+          "recordFields": "long sessionEpoch, String eventNo, long sequence, ObservedPrintStatus status, PrintEvidenceLevel evidenceLevel, String providerJobId, Instant occurredAt, FrozenJson details"
         }
       ],
       "nestedRecordFields": {
-        "DeviceClaimVO": "String claimNo, List<ClaimDispatch> dispatches",
-        "DeviceAcceptDispatchVO": "boolean accepted, Instant leaseUntil, String leaseToken",
-        "DeviceRenewLeaseVO": "Instant leaseUntil, String leaseToken",
-        "ClaimDispatch": "String dispatchKey, String jobNo, String attemptNo, String printerNo, long sessionEpoch, long fenceEpoch, long connectionRevision, String leaseToken, Instant leaseUntil, Instant executeBefore, PrintLayout layout, String documentHash, FrozenJson connection, boolean cancelRequested",
-        "AgentReceiptEvent": "String eventNo, String dispatchKey, String attemptNo, long fenceEpoch, long sequence, ObservedPrintStatus status, PrintEvidenceLevel evidenceLevel, String providerJobId, Instant occurredAt, FrozenJson details",
-        "RecoveryDispatch": "String dispatchKey, String attemptNo, ObservedPrintStatus localStatus, String providerJobId",
-        "PrinterObservation": "String printerNo, long connectionRevision, Instant observedAt, PrinterHealthStatus health, FrozenJson capabilitySummary"
+        "DeviceClaimVO": "List<ClaimedAttempt> attempts",
+        "ClaimedAttempt": "String attemptNo, String jobNo, String printerNo, long connectionRevision, Instant leaseUntil, Instant executeBefore, PrintLayout layout, String documentHash, FrozenJson connection, boolean cancelRequested",
+        "LeaseGrant": "String attemptNo, Instant leaseUntil",
+        "ProbeTarget": "String printerNo, long connectionRevision, FrozenJson connection",
+        "PrinterObservation": "String printerNo, long connectionRevision, Instant observedAt, PrinterHealthStatus health, FrozenJson capabilitySummary",
+        "DiscoveredPrinter": "String physicalRegistrationRef, String queueName"
       }
     },
     {
@@ -2979,12 +2938,8 @@
         "DeviceOpenSessionVO openSession(DeviceOpenSessionReq request)",
         "DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request)",
         "DeviceClaimVO claim(DeviceClaimReq request)",
-        "DeviceAcceptDispatchVO acceptDispatch(String dispatchKey, DeviceAcceptDispatchReq request)",
-        "DeviceRenewLeaseVO renewLease(String dispatchKey, DeviceRenewLeaseReq request)",
-        "DeviceReportEventsVO reportEvents(DeviceReportEventsReq request)",
-        "DeviceGetDispatchVO getDispatch(String dispatchKey)",
-        "DeviceRecoverVO recover(DeviceRecoverReq request)",
-        "DeviceReportCommandResultVO reportCommandResult(String commandNo, DeviceReportCommandResultReq request)"
+        "DeviceAttemptVO getAttempt(String attemptNo)",
+        "DeviceResultVO reportResult(String attemptNo, DeviceResultReq request)"
       ],
       "dependsOn": [
         "PrintAgentProtocolService"
@@ -8232,12 +8187,8 @@
         "DeviceOpenSessionVO openSession(DeviceOpenSessionReq request)",
         "DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request)",
         "DeviceClaimVO claim(DeviceClaimReq request)",
-        "DeviceAcceptDispatchVO accept(String dispatchKey, DeviceAcceptDispatchReq request)",
-        "DeviceRenewLeaseVO renew(String dispatchKey, DeviceRenewLeaseReq request)",
-        "DeviceReportEventsVO report(DeviceReportEventsReq request)",
-        "DeviceGetDispatchVO getDispatch(String dispatchKey)",
-        "DeviceRecoverVO recover(DeviceRecoverReq request)",
-        "DeviceReportCommandResultVO reportCommand(String commandNo, DeviceReportCommandResultReq request)"
+        "DeviceAttemptVO getAttempt(String attemptNo)",
+        "DeviceResultVO reportResult(String attemptNo, DeviceResultReq request)"
       ],
       "dependsOn": [
         "PrintAgentIdentity"
@@ -8257,12 +8208,8 @@
         "DeviceOpenSessionVO openSession(DeviceOpenSessionReq request)",
         "DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request)",
         "DeviceClaimVO claim(DeviceClaimReq request)",
-        "DeviceAcceptDispatchVO accept(String dispatchKey, DeviceAcceptDispatchReq request)",
-        "DeviceRenewLeaseVO renew(String dispatchKey, DeviceRenewLeaseReq request)",
-        "DeviceReportEventsVO report(DeviceReportEventsReq request)",
-        "DeviceGetDispatchVO getDispatch(String dispatchKey)",
-        "DeviceRecoverVO recover(DeviceRecoverReq request)",
-        "DeviceReportCommandResultVO reportCommand(String commandNo, DeviceReportCommandResultReq request)"
+        "DeviceAttemptVO getAttempt(String attemptNo)",
+        "DeviceResultVO reportResult(String attemptNo, DeviceResultReq request)"
       ],
       "dependsOn": [
         "AgentHttpClient"
@@ -8281,11 +8228,13 @@
       "task": "PRT-13",
       "path": "backend/print/print-agent/src/main/java/ai/neargo/shop/print/agent/LocalDispatchStore.java",
       "methods": [
-        "void receiveAndCommit(ClaimDispatch dispatch)",
-        "Optional<LocalDispatch> find(String dispatchKey)",
-        "void applyLeaseGrant(String dispatchKey, long expectedRevision, String leaseToken, Instant leaseUntil)",
-        "void markSubmittingAndAppendEvent(String dispatchKey, long expectedRevision, LocalEvent event)",
-        "void recordObservationAndAppendEvent(String dispatchKey, QueueObservation observation, LocalEvent event)",
+        "void receiveAndCommit(ClaimedAttempt attempt)",
+        "Optional<LocalDispatch> find(String attemptNo)",
+        "void applyLease(String attemptNo, long expectedRevision, Instant leaseUntil)",
+        "void markSubmittingAndAppendEvent(String attemptNo, long expectedRevision, LocalEvent event)",
+        "void recordObservationAndAppendEvent(String attemptNo, QueueObservation observation, LocalEvent event)",
+        "boolean cancelBeforeSubmittingAndAppendEvent(String attemptNo, long expectedRevision, LocalEvent event)",
+        "void appendEvent(LocalEvent event)",
         "List<LocalDispatch> unresolved(int limit)",
         "List<LocalEvent> pendingEvents(int limit)",
         "void markEventsAcknowledged(Set<String> eventNos)"
@@ -8298,15 +8247,17 @@
       "module": "print-agent",
       "package": "ai.neargo.shop.print.agent",
       "kind": "class",
-      "role": "local_dispatch＋local_event，原子提交与重启恢复",
+      "role": "local_dispatch＋local_event（以 attemptNo 为键），原子提交与重启恢复",
       "task": "PRT-13",
       "path": "backend/print/print-agent/src/main/java/ai/neargo/shop/print/agent/SqliteLocalDispatchStore.java",
       "methods": [
-        "void receiveAndCommit(ClaimDispatch dispatch)",
-        "Optional<LocalDispatch> find(String dispatchKey)",
-        "void applyLeaseGrant(String dispatchKey, long expectedRevision, String leaseToken, Instant leaseUntil)",
-        "void markSubmittingAndAppendEvent(String dispatchKey, long expectedRevision, LocalEvent event)",
-        "void recordObservationAndAppendEvent(String dispatchKey, QueueObservation observation, LocalEvent event)",
+        "void receiveAndCommit(ClaimedAttempt attempt)",
+        "Optional<LocalDispatch> find(String attemptNo)",
+        "void applyLease(String attemptNo, long expectedRevision, Instant leaseUntil)",
+        "void markSubmittingAndAppendEvent(String attemptNo, long expectedRevision, LocalEvent event)",
+        "void recordObservationAndAppendEvent(String attemptNo, QueueObservation observation, LocalEvent event)",
+        "boolean cancelBeforeSubmittingAndAppendEvent(String attemptNo, long expectedRevision, LocalEvent event)",
+        "void appendEvent(LocalEvent event)",
         "List<LocalDispatch> unresolved(int limit)",
         "List<LocalEvent> pendingEvents(int limit)",
         "void markEventsAcknowledged(Set<String> eventNos)"
@@ -8440,8 +8391,8 @@
       "methods": [],
       "dependsOn": [],
       "nestedRecordFields": {
-        "LocalDispatch": "String dispatchKey, String jobNo, String attemptNo, String printerNo, long sessionEpoch, long fenceEpoch, long connectionRevision, String leaseToken, Instant leaseUntil, Instant executeBefore, PrintLayout layout, String documentHash, FrozenJson connection, ObservedPrintStatus status, String systemJobId, long revision, Instant receivedAt, Instant submittingAt, Instant finishedAt",
-        "LocalEvent": "String eventNo, String dispatchKey, String attemptNo, long sessionEpoch, long fenceEpoch, long sequence, ObservedPrintStatus status, PrintEvidenceLevel evidenceLevel, FrozenJson evidence, Instant occurredAt, Instant acknowledgedAt",
+        "LocalDispatch": "String attemptNo, String jobNo, String printerNo, long connectionRevision, Instant leaseUntil, Instant executeBefore, PrintLayout layout, String documentHash, FrozenJson connection, ObservedPrintStatus status, String systemJobId, long revision, Instant receivedAt, Instant submittingAt, Instant finishedAt",
+        "LocalEvent": "String eventNo, String attemptNo, long sequence, ObservedPrintStatus status, PrintEvidenceLevel evidenceLevel, FrozenJson evidence, Instant occurredAt, Instant acknowledgedAt",
         "QueueObservation": "ObservedPrintStatus status, String systemJobId, boolean queueTerminated, boolean partialOutput, PrintEvidenceLevel evidenceLevel, FrozenJson evidence"
       }
     },
@@ -8599,12 +8550,8 @@
         "OPEN_SESSION",
         "HEARTBEAT",
         "CLAIM",
-        "ACKNOWLEDGE",
-        "RENEW_LEASE",
-        "REPORT_EVIDENCE",
-        "RECOVER",
-        "COMMAND_RESULT",
-        "READ_DISPATCH"
+        "READ_ATTEMPT",
+        "REPORT_RESULT"
       ]
     },
     {
@@ -9718,9 +9665,9 @@
     {
       "id": "D01",
       "httpMethod": "POST",
-      "path": "/device/print/v1/enrollments",
-      "request": "agentNo,enrollmentCode,clientPublicKey,requestId,platform,softwareVersion",
-      "response": "agentNo、sealedCredential、credentialVersion；单次消费配对码",
+      "path": "/device/print/v1/pair",
+      "request": "agentNo,enrollmentCode,clientPublicKey,platform,softwareVersion",
+      "response": "agentNo、sealedCredential、credentialVersion；单次消费配对码，响应丢失须重新出码",
       "controllerSignature": "DeviceEnrollVO enroll(DeviceEnrollReq request)",
       "controller": "DevicePrintController",
       "service": "PrintAgentProtocolService",
@@ -9730,15 +9677,15 @@
       "requestType": "DeviceEnrollReq",
       "viewType": "DeviceEnrollVO",
       "task": "PRT-13",
-      "requestFields": "String agentNo, String enrollmentCode, String clientPublicKey, String requestId, String platform, String softwareVersion"
+      "requestFields": "String agentNo, String enrollmentCode, String clientPublicKey, String platform, String softwareVersion"
     },
     {
       "id": "D02",
       "httpMethod": "POST",
       "path": "/device/print/v1/sessions",
-      "request": "requestId,softwareVersion,previousSessionEpoch?",
-      "response": "sessionEpoch、heartbeatIntervalSeconds=15、serverTime；认证后生成新会话",
-      "controllerSignature": "DeviceOpenSessionVO openSession(DeviceOpenSessionReq request)",
+      "request": "softwareVersion,previousSessionEpoch?",
+      "response": "sessionEpoch、heartbeatIntervalSeconds=15、serverTime；每次开新会话",
+      "controllerSignature": "DeviceOpenSessionVO openSession(DeviceOpenSessionReq request, PrintAgentIdentity identity)",
       "controller": "DevicePrintController",
       "service": "PrintAgentProtocolService",
       "method": "openSession",
@@ -9747,15 +9694,15 @@
       "requestType": "DeviceOpenSessionReq",
       "viewType": "DeviceOpenSessionVO",
       "task": "PRT-13",
-      "requestFields": "String requestId, String softwareVersion, Long previousSessionEpoch"
+      "requestFields": "String softwareVersion, Long previousSessionEpoch"
     },
     {
       "id": "D03",
       "httpMethod": "POST",
-      "path": "/device/print/v1/heartbeats",
-      "request": "requestId,sessionEpoch,printers[],localPendingCount",
-      "response": "accepted、serverTime、revoked、commands[]",
-      "controllerSignature": "DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request)",
+      "path": "/device/print/v1/heartbeat",
+      "request": "sessionEpoch,printers[],localPendingCount,discoveredPrinters[]",
+      "response": "accepted、serverTime、revoked、leases[]、probes[]、cancelAttemptNos[]；兼续租，命令由状态推出",
+      "controllerSignature": "DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq request, PrintAgentIdentity identity)",
       "controller": "DevicePrintController",
       "service": "PrintAgentProtocolService",
       "method": "heartbeat",
@@ -9764,15 +9711,15 @@
       "requestType": "DeviceHeartbeatReq",
       "viewType": "DeviceHeartbeatVO",
       "task": "PRT-13",
-      "requestFields": "String requestId, long sessionEpoch, List<PrinterObservation> printers, int localPendingCount"
+      "requestFields": "long sessionEpoch, List<PrinterObservation> printers, int localPendingCount, List<DiscoveredPrinter> discoveredPrinters"
     },
     {
       "id": "D04",
       "httpMethod": "POST",
       "path": "/device/print/v1/claims",
-      "request": "requestId,sessionEpoch,printerNos,maxJobs=1,waitSeconds=0..25",
-      "response": "claimNo、dispatches[]；单机最多一张",
-      "controllerSignature": "DeviceClaimVO claim(DeviceClaimReq request)",
+      "request": "sessionEpoch,printerNos,maxJobs=1,waitSeconds=0..25",
+      "response": "attempts[]；领取即受理，本代理已持有的投递原样返回",
+      "controllerSignature": "DeviceClaimVO claim(DeviceClaimReq request, PrintAgentIdentity identity)",
       "controller": "DevicePrintController",
       "service": "PrintAgentProtocolService",
       "method": "claim",
@@ -9781,108 +9728,40 @@
       "requestType": "DeviceClaimReq",
       "viewType": "DeviceClaimVO",
       "task": "PRT-13",
-      "requestFields": "String requestId, long sessionEpoch, List<String> printerNos, int maxJobs, int waitSeconds"
+      "requestFields": "long sessionEpoch, List<String> printerNos, int maxJobs, int waitSeconds"
     },
     {
       "id": "D05",
-      "httpMethod": "POST",
-      "path": "/device/print/v1/dispatches/{dispatchKey}/acceptances",
-      "request": "requestId,sessionEpoch,fenceEpoch,leaseToken,documentHash",
-      "response": "accepted、leaseUntil、leaseToken；仅表示本地已持久化",
-      "controllerSignature": "DeviceAcceptDispatchVO acceptDispatch(String dispatchKey, DeviceAcceptDispatchReq request)",
+      "httpMethod": "GET",
+      "path": "/device/print/v1/attempts/{attemptNo}",
+      "request": "—",
+      "response": "attempt、status、executable、cancelRequested；执行前确认，新会话接着上一会话的投递",
+      "controllerSignature": "DeviceAttemptVO getAttempt(String attemptNo, PrintAgentIdentity identity)",
       "controller": "DevicePrintController",
       "service": "PrintAgentProtocolService",
-      "method": "acceptDispatch",
-      "serviceSignature": "DeviceAcceptDispatchVO acceptDispatch(String dispatchKey, DeviceAcceptDispatchReq request, PrintAgentIdentity identity)",
+      "method": "getAttempt",
+      "serviceSignature": "DeviceAttemptVO getAttempt(String attemptNo, PrintAgentIdentity identity)",
       "dtoHolder": "PrintProtocolDtos",
-      "requestType": "DeviceAcceptDispatchReq",
-      "viewType": "DeviceAcceptDispatchVO",
-      "task": "PRT-13",
-      "requestFields": "String requestId, long sessionEpoch, long fenceEpoch, String leaseToken, String documentHash"
+      "requestType": null,
+      "viewType": "DeviceAttemptVO",
+      "task": "PRT-13"
     },
     {
       "id": "D06",
       "httpMethod": "POST",
-      "path": "/device/print/v1/dispatches/{dispatchKey}/lease-renewals",
-      "request": "requestId,sessionEpoch,fenceEpoch,leaseToken",
-      "response": "DeviceRenewLeaseVO含leaseUntil、leaseToken，或LEASE_LOST",
-      "controllerSignature": "DeviceRenewLeaseVO renewLease(String dispatchKey, DeviceRenewLeaseReq request)",
+      "path": "/device/print/v1/attempts/{attemptNo}/result",
+      "request": "sessionEpoch,eventNo,sequence,status,evidenceLevel,providerJobId?,occurredAt,details",
+      "response": "eventNo、ACK/DUPLICATE/CONFLICT/REJECTED",
+      "controllerSignature": "DeviceResultVO reportResult(String attemptNo, DeviceResultReq request, PrintAgentIdentity identity)",
       "controller": "DevicePrintController",
       "service": "PrintAgentProtocolService",
-      "method": "renewLease",
-      "serviceSignature": "DeviceRenewLeaseVO renewLease(String dispatchKey, DeviceRenewLeaseReq request, PrintAgentIdentity identity)",
+      "method": "reportResult",
+      "serviceSignature": "DeviceResultVO reportResult(String attemptNo, DeviceResultReq request, PrintAgentIdentity identity)",
       "dtoHolder": "PrintProtocolDtos",
-      "requestType": "DeviceRenewLeaseReq",
-      "viewType": "DeviceRenewLeaseVO",
+      "requestType": "DeviceResultReq",
+      "viewType": "DeviceResultVO",
       "task": "PRT-13",
-      "requestFields": "String requestId, long sessionEpoch, long fenceEpoch, String leaseToken"
-    },
-    {
-      "id": "D07",
-      "httpMethod": "POST",
-      "path": "/device/print/v1/events",
-      "request": "sessionEpoch,events[]",
-      "response": "每项eventNo、ACK/DUPLICATE/CONFLICT/REJECTED",
-      "controllerSignature": "DeviceReportEventsVO reportEvents(DeviceReportEventsReq request)",
-      "controller": "DevicePrintController",
-      "service": "PrintAgentProtocolService",
-      "method": "reportEvents",
-      "serviceSignature": "DeviceReportEventsVO reportEvents(DeviceReportEventsReq request, PrintAgentIdentity identity)",
-      "dtoHolder": "PrintProtocolDtos",
-      "requestType": "DeviceReportEventsReq",
-      "viewType": "DeviceReportEventsVO",
-      "task": "PRT-13",
-      "requestFields": "long sessionEpoch, List<AgentReceiptEvent> events"
-    },
-    {
-      "id": "D08",
-      "httpMethod": "GET",
-      "path": "/device/print/v1/dispatches/{dispatchKey}",
-      "request": "—",
-      "response": "该代理历史dispatch状态、是否仍可执行、取消意图",
-      "controllerSignature": "DeviceGetDispatchVO getDispatch(String dispatchKey)",
-      "controller": "DevicePrintController",
-      "service": "PrintAgentProtocolService",
-      "method": "getDispatch",
-      "serviceSignature": "DeviceGetDispatchVO getDispatch(String dispatchKey, PrintAgentIdentity identity)",
-      "dtoHolder": "PrintProtocolDtos",
-      "requestType": null,
-      "viewType": "DeviceGetDispatchVO",
-      "task": "PRT-13"
-    },
-    {
-      "id": "D09",
-      "httpMethod": "POST",
-      "path": "/device/print/v1/recoveries",
-      "request": "requestId,sessionEpoch,unresolvedDispatches[]",
-      "response": "每项CONTINUE/QUERY_ONLY/STOP_AND_REPORT，不能直接指令重打",
-      "controllerSignature": "DeviceRecoverVO recover(DeviceRecoverReq request)",
-      "controller": "DevicePrintController",
-      "service": "PrintAgentProtocolService",
-      "method": "recover",
-      "serviceSignature": "DeviceRecoverVO recover(DeviceRecoverReq request, PrintAgentIdentity identity)",
-      "dtoHolder": "PrintProtocolDtos",
-      "requestType": "DeviceRecoverReq",
-      "viewType": "DeviceRecoverVO",
-      "task": "PRT-13",
-      "requestFields": "String requestId, long sessionEpoch, List<RecoveryDispatch> unresolvedDispatches"
-    },
-    {
-      "id": "D10",
-      "httpMethod": "POST",
-      "path": "/device/print/v1/commands/{commandNo}/results",
-      "request": "requestId,sessionEpoch,printerNo,commandType,dispatchKey?,attemptNo?,connectionRevision,fenceEpoch?,status,result",
-      "response": "取消/探测等控制命令终局结果，形成receipt或operation结果",
-      "controllerSignature": "DeviceReportCommandResultVO reportCommandResult(String commandNo, DeviceReportCommandResultReq request)",
-      "controller": "DevicePrintController",
-      "service": "PrintAgentProtocolService",
-      "method": "reportCommandResult",
-      "serviceSignature": "DeviceReportCommandResultVO reportCommandResult(String commandNo, DeviceReportCommandResultReq request, PrintAgentIdentity identity)",
-      "dtoHolder": "PrintProtocolDtos",
-      "requestType": "DeviceReportCommandResultReq",
-      "viewType": "DeviceReportCommandResultVO",
-      "task": "PRT-13",
-      "requestFields": "String requestId, long sessionEpoch, String printerNo, String commandType, String dispatchKey, String attemptNo, long connectionRevision, Long fenceEpoch, String status, FrozenJson result"
+      "requestFields": "long sessionEpoch, String eventNo, long sequence, ObservedPrintStatus status, PrintEvidenceLevel evidenceLevel, String providerJobId, Instant occurredAt, FrozenJson details"
     },
     {
       "id": "M01",

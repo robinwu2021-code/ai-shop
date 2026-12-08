@@ -1,24 +1,19 @@
 package ai.neargo.shop.print.agent;
 
-import ai.neargo.shop.print.agent.AgentModels.*;
 import ai.neargo.shop.print.api.*;
-import ai.neargo.shop.print.api.dto.PrintProtocolDtos.*;
 
 import java.time.*;
-import java.util.*;
 
+/** 代理本地模型：以 {@code attemptNo} 为键（Pocket《05-打印模块需求与设计》决定 P1–P2，不再有分发键、栅栏代数和租约令牌）。 */
 public final class AgentModels {
     private AgentModels() {}
 
+    /** 本地留存的一条投递；会话代数不落本地，新会话靠 {@code GET /attempts/{no}} 接着执行。 */
     public record LocalDispatch(
-            String dispatchKey,
-            String jobNo,
             String attemptNo,
+            String jobNo,
             String printerNo,
-            long sessionEpoch,
-            long fenceEpoch,
             long connectionRevision,
-            String leaseToken,
             Instant leaseUntil,
             Instant executeBefore,
             PrintLayout layout,
@@ -31,12 +26,10 @@ public final class AgentModels {
             Instant submittingAt,
             Instant finishedAt) {}
 
+    /** 待回报的结果事件；按当前会话逐条回报，事件号去重。 */
     public record LocalEvent(
             String eventNo,
-            String dispatchKey,
             String attemptNo,
-            long sessionEpoch,
-            long fenceEpoch,
             long sequence,
             ObservedPrintStatus status,
             PrintEvidenceLevel evidenceLevel,

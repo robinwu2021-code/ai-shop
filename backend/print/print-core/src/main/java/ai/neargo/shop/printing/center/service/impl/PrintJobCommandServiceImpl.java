@@ -149,29 +149,10 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                         return succeeded("CANCEL_JOB", "JOB", no, json.freeze(Map.of("jobNo", no)));
                     }
                     require(a.dataScopes().contains("biz:print:resolve"), "print.forbidden");
-                    var at = attempt(j, a);
+                    // 命令由状态推出（P3）：代理在心跳里看到取消，提交前停下或回报 CANCELLED
                     j.setCancelRequestedAt(now());
                     save(j);
-                    var result = new LinkedHashMap<String, Object>();
-                    result.put("jobNo", no);
-                    result.put("printerNo", j.getPrinterNo());
-                    result.put("commandType", "CANCEL");
-                    result.put("dispatchKey", at.getDispatchKey());
-                    result.put("attemptNo", at.getAttemptNo());
-                    result.put("connectionRevision", at.getConnectionRevision());
-                    result.put("sessionEpoch", at.getAgentSessionEpoch());
-                    result.put("fenceEpoch", at.getFenceEpoch());
-                    result.put("expiresAt", Instant.now().plusSeconds(60).toString());
-                    return new PrintOperation(
-                            no("PO"),
-                            "CANCEL_JOB",
-                            PrintOperationStatus.PENDING,
-                            "JOB",
-                            no,
-                            json.freeze(result),
-                            null,
-                            Instant.now(),
-                            null);
+                    return succeeded("CANCEL_JOB", "JOB", no, json.freeze(Map.of("jobNo", no)));
                 });
     }
 

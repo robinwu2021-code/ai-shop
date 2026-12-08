@@ -204,48 +204,40 @@ J14返回result.batchNos和按sourceJobNo映射的新jobNos；单票J13保留单
 
 ## 5. 本地代理协议
 
-固定版本v1，所有数据校验代理绑定的租户、主体、门店、设备。TLS必需，令牌只用于本代理。配对外的接口使用 `Authorization: Bearer <agentCredential>`；会话请求带sessionEpoch。所有代理写请求含requestId或eventNo，必须可幂等恢复。
+固定版本v1，所有数据校验代理绑定的租户、主体、门店、设备。TLS必需，令牌只用于本代理。配对外的接口使用 `Authorization: Bearer <agentCredential>`。2026-12-08 按 Pocket《05-打印模块需求与设计》决定 P1–P4 重写：投递以 attemptNo 为键，不再有 dispatchKey、fenceEpoch、leaseToken；请求不带 requestId、不进操作台账，幂等由状态给。
 
 | ID | 方法与路径 | 请求 | 返回 |
 |---|---|---|---|
-| D01 | POST /device/print/v1/enrollments | agentNo,enrollmentCode,clientPublicKey,requestId,platform,softwareVersion | agentNo、sealedCredential、credentialVersion；单次消费配对码 |
-| D02 | POST /device/print/v1/sessions | requestId,softwareVersion,previousSessionEpoch? | sessionEpoch、heartbeatIntervalSeconds=15、serverTime；认证后生成新会话 |
-| D03 | POST /device/print/v1/heartbeats | requestId,sessionEpoch,printers[],localPendingCount | accepted、serverTime、revoked、commands[] |
-| D04 | POST /device/print/v1/claims | requestId,sessionEpoch,printerNos,maxJobs=1,waitSeconds=0..25 | claimNo、dispatches[]；单机最多一张 |
-| D05 | POST /device/print/v1/dispatches/{dispatchKey}/acceptances | requestId,sessionEpoch,fenceEpoch,leaseToken,documentHash | accepted、leaseUntil、leaseToken；仅表示本地已持久化 |
-| D06 | POST /device/print/v1/dispatches/{dispatchKey}/lease-renewals | requestId,sessionEpoch,fenceEpoch,leaseToken | DeviceRenewLeaseVO含leaseUntil、leaseToken，或LEASE_LOST |
-| D07 | POST /device/print/v1/events | sessionEpoch,events[] | 每项eventNo、ACK/DUPLICATE/CONFLICT/REJECTED |
-| D08 | GET /device/print/v1/dispatches/{dispatchKey} | — | 该代理历史dispatch状态、是否仍可执行、取消意图 |
-| D09 | POST /device/print/v1/recoveries | requestId,sessionEpoch,unresolvedDispatches[] | 每项CONTINUE/QUERY_ONLY/STOP_AND_REPORT，不能直接指令重打 |
-| D10 | POST /device/print/v1/commands/{commandNo}/results | requestId,sessionEpoch,printerNo,commandType,dispatchKey?,attemptNo?,connectionRevision,fenceEpoch?,status,result | 取消/探测等控制命令终局结果，形成receipt或operation结果 |
+| D01 | POST /device/print/v1/pair | agentNo,enrollmentCode,clientPublicKey,platform,softwareVersion | agentNo、sealedCredential、credentialVersion；单次消费配对码 |
+| D02 | POST /device/print/v1/sessions | softwareVersion,previousSessionEpoch? | sessionEpoch、heartbeatIntervalSeconds=15、serverTime；每次开新会话，旧会话失去执行权 |
+| D03 | POST /device/print/v1/heartbeat | sessionEpoch,printers[],localPendingCount,discoveredPrinters[] | accepted、serverTime、revoked、leases[]、probes[]、cancelAttemptNos[]；兼续租 |
+| D04 | POST /device/print/v1/claims | sessionEpoch,printerNos,maxJobs=1,waitSeconds=0..25 | attempts[]；领取即受理，单机最多一张 |
+| D05 | GET /device/print/v1/attempts/{attemptNo} | — | attempt、status、executable、cancelRequested；执行前确认，新会话接着上一会话的投递 |
+| D06 | POST /device/print/v1/attempts/{attemptNo}/result | sessionEpoch,eventNo,sequence,status,evidenceLevel,providerJobId?,occurredAt,details | eventNo、ACK/DUPLICATE/CONFLICT/REJECTED |
+| — | POST /device/print/v1/discoveries、/logs | 归 M4 | 本次不动 |
 
-D01配对码验证成功后持久化访问凭据哈希及用clientPublicKey封装的密文结果。响应丢失时相同requestId＋相同公钥可获取相同sealedCredential；不同公钥冲突拒绝。原始令牌仅代理解密可得；密文结果保留到确认或10分钟，过期需商家重新配对，不自动延长配对码。D02同requestId返回同sessionEpoch，重启使用新requestId会使旧session失去执行权。
+D01配对码验证成功后持久化访问凭据哈希，返回用clientPublicKey封装的密文。配对码一次性：响应丢失须由商家在B端重新出码，服务端不留台账回放密封凭据。
 
 claims响应示例：
 
 ```json
 {
-  "claimNo":"PC001","dispatches":[{
-    "dispatchKey":"PD001","jobNo":"PJ001","attemptNo":"PT001","printerNo":"P001",
-    "sessionEpoch":3,"fenceEpoch":18,"connectionRevision":2,
-    "leaseToken":"<opaque>","leaseUntil":"2026-10-23T02:01:00Z",
-    "executeBefore":"2026-10-23T02:01:00Z",
-    "document":{"format":"PRINT_DOC_V1","rendererVersion":"1","content":{},"hash":"<sha256>"},
+  "attempts":[{
+    "attemptNo":"PT001","jobNo":"PJ001","printerNo":"P001","connectionRevision":2,
+    "leaseUntil":"2026-10-23T02:01:00Z","executeBefore":"2026-10-23T02:01:00Z",
     "layout":{"profileVersion":"ROLL80_V1","fontBundleVersion":"SC_1","fontHash":"<sha256>","pageWidthMm":80,"pages":[],"contentHash":"<layout-sha256>"},
-    "connection":{"adapterCode":"LOCAL_SYSTEM_QUEUE","queueName":"cashier"},
+    "documentHash":"<sha256>",
+    "connection":{"adapterCode":"LOCAL_SYSTEM_QUEUE","config":{"queueName":"cashier"}},
     "cancelRequested":false
   }]
 }
 ```
 
-- D04同requestId重试返回原claim，不额外领任务；claim幂等记录可用prn_operation（actorType=AGENT）及attempt恢复。过期claim仍返回原身份和canExecute=false，必须新claim请求才能领取其他任务。
-- D04下发完整冻结PrintLayout及hash，示例pages省略内容不代表允许空页面；代理校验布局/字体hash，不自行选模板或重新分页。D05/D06另带leaseToken，runtime只保存其哈希。令牌由服务端签名并绑定dispatchKey、sessionEpoch、fenceEpoch和lease代次，同claim重试可确定性重建原令牌；续租返回新leaseUntil和新令牌，旧令牌按上一已确认代次幂等续租不能生成第二份执行授权。lease默认60秒，每15秒续租；执行前重新检查session、lease及cancelRequested。本地发包后失去lease只能停止后续发包，不能声称撤回设备中已接收的数据。
-- D03 printers每项包含printerNo、connectionRevision、observedAt、health及capabilities摘要；服务端不允许通过心跳擅自换绑设备或提高证据等级。commands由持久化operation驱动，类型限PROBE/CANCEL/STOP，commandNo=operationNo，非任意shell指令。DeviceCommand为 `{commandNo,type,printerNo,dispatchKey,attemptNo,connectionRevision,sessionEpoch,fenceEpoch,expiresAt,payload}`；CANCEL/STOP必须绑定具体dispatch和attempt，PROBE可不带任务身份。命令完整目标在operation.command_payload持久化；代理精确校验，过期或不匹配返回STALE_TARGET，禁止取消“当前队列任务”替代原目标。STOP只阻止该dispatch后续发包，不代表设备队列已取消。
-- D07 events最多100条，每项 `{eventNo,dispatchKey,attemptNo,fenceEpoch,sequence,status,evidenceLevel,providerJobId?,occurredAt,details}`。status是RECEIVED/SUBMITTING/ACCEPTED/PRINTING/CONFIRMED/NOT_ACCEPTED/UNKNOWN/FAILED/CANCELLED之一。NOT_ACCEPTED必须带明确未入设备队列的证据；FAILED/CANCELLED须含queueTerminated、partialOutput、evidenceRef，队列未证实终止时不得释放设备闸门。
-- D07逐项ACK只代表证据已持久化，任务最终状态通过J07/D08读取。旧session证据可留存并裁决，不能作为旧session继续执行的授权。相同eventNo不同hash返回CONFLICT并告警。
-- D09每次最多100条；local状态SUBMITTING且无法查询时返回QUERY_ONLY并保留UNKNOWN，不返回重新提交。代理收到STOP_AND_REPORT必须停止未开始的发包、报告仍在设备队列的任务，不能直接删除本地记录。
-- D10请求还须回传原命令的dispatchKey/attemptNo、connectionRevision、sessionEpoch、fenceEpoch；commandType和printerNo须与原命令一致。仅允许终局结果APPLIED/FAILED/UNKNOWN/STALE_TARGET，不通过同一结果号多次上报进展。同requestId重复结果幂等，不同载荷冲突。APPLIED仅表示控制命令已执行；取消命令仍必须提供队列终止和出纸情况证据，由领域状态机裁决。
-- D05接收确认不是打印完成；D10探测成功也不是任何业务票完成。无可靠完成证据时只能回报ACCEPTED/UNKNOWN，后续人工核实。
+- 挡住旧执行方的三道（P2）：① 执行类请求（心跳、领取、回报）的 sessionEpoch 须等于 `prn_agent.session_epoch`，否则 `print.agentSessionLost`；② 执行与续租须打印机运行态 `lease_owner`＝本代理且 `active_attempt_no`＝该投递（条件更新），否则不再续、`executable=false`；③ 投递须属于本代理的打印机。
+- D04幂等由状态给：本代理已持有、租约未过期的投递原样返回，不额外领任务；领取同时把投递与任务置 ACCEPTED。下发完整冻结 PrintLayout 及 hash；代理校验布局/字体 hash，不自行选模板或重新分页。lease 默认60秒，随心跳（每15秒）顺延，D03 的 leases[] 带新 leaseUntil。执行前用 D05 重新确认会话、租约及取消意图。本地发包后失去 lease 只能停止后续发包，不能声称撤回设备中已接收的数据。
+- D03 printers 每项 `{printerNo,connectionRevision,observedAt,health,capabilitySummary}`；服务端不允许通过心跳换绑设备或提高证据等级。命令由状态推出（P3），不再有命令表和命令结果接口：probes[] 是 `health_reason=PROBE_REQUESTED` 的本打印机 `{printerNo,connectionRevision,connection}`，代理探测后在下一次心跳的 printers[] 带回，观测写入即清掉 PROBE_REQUESTED；cancelAttemptNos[] 是任务 `cancel_requested_at` 有值、投递未终结的 attemptNo，代理提交前停下并经 D06 报 CANCELLED，已提交的不撤（UNKNOWN 由服务端兜底），本地从没收到的投递直接报 CANCELLED。
+- D06逐条按当前会话回报；status 是 RECEIVED/SUBMITTING/ACCEPTED/PRINTING/CONFIRMED/NOT_ACCEPTED/UNKNOWN/FAILED/CANCELLED 之一，代理只允许 evidenceLevel=NONE。NOT_ACCEPTED 须带明确未入设备队列的证据；FAILED/CANCELLED 须含 queueTerminated、partialOutput，队列未证实终止时不得释放设备闸门。ACK 只代表证据已持久化，任务最终状态通过 J07/D05 读取。相同 eventNo 返回 DUPLICATE，载荷不同返回 CONFLICT 并告警。
+- 领取（受理）不是打印完成；探测成功也不是任何业务票完成。无可靠完成证据时只能回报 ACCEPTED/UNKNOWN，后续人工核实。
 
 ## 6. 云端回调与内部合同
 

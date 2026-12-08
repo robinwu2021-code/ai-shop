@@ -24,15 +24,21 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
         try (var c = open();
                 var s = c.createStatement()) {
             s.execute("PRAGMA journal_mode=WAL");
+            // 以投递号为键（Pocket《05》决定 P1–P2）。重写前的本地库以分发键为键，读不了也不能猜着接着打：直接拒绝启动，由运维清空本地库后重新配对
+            try (var r = s.executeQuery("PRAGMA table_info(local_dispatch)")) {
+                while (r.next())
+                    if ("dispatch_key".equals(r.getString("name")))
+                        throw new IllegalStateException("AGENT_STORE_SCHEMA_OUTDATED");
+            }
             s.execute(
-                    "CREATE TABLE IF NOT EXISTS local_dispatch(dispatch_key TEXT PRIMARY KEY,"
+                    "CREATE TABLE IF NOT EXISTS local_dispatch(attempt_no TEXT PRIMARY KEY,"
                             + " status TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT"
                             + " NULL)");
             s.execute(
-                    "CREATE TABLE IF NOT EXISTS local_event(event_no TEXT PRIMARY KEY, dispatch_key"
-                            + " TEXT NOT NULL, sequence_no INTEGER NOT NULL, payload TEXT NOT NULL,"
-                            + " acknowledged INTEGER NOT NULL DEFAULT 0,"
-                            + " UNIQUE(dispatch_key,sequence_no))");
+                    "CREATE TABLE IF NOT EXISTS local_event(event_no TEXT PRIMARY KEY,"
+                            + " attempt_no TEXT NOT NULL, sequence_no INTEGER NOT NULL, payload TEXT"
+                            + " NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0,"
+                            + " UNIQUE(attempt_no,sequence_no))");
         } catch (SQLException e) {
             throw new IllegalStateException("AGENT_STORAGE_UNAVAILABLE", e);
         }
@@ -65,7 +71,7 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
 
     private Optional<LocalDispatch> find(Connection c, String key) {
         try (var s =
-                c.prepareStatement("SELECT payload FROM local_dispatch WHERE dispatch_key=?")) {
+                c.prepareStatement("SELECT payload FROM local_dispatch WHERE attempt_no=?")) {
             s.setString(1, key);
             try (var r = s.executeQuery()) {
                 return r.next()
@@ -88,20 +94,15 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
     private LocalDispatch updated(
             LocalDispatch d,
             ObservedPrintStatus status,
-            String lease,
             Instant until,
             String systemId,
             Instant submitting,
             Instant finished) {
         return new LocalDispatch(
-                d.dispatchKey(),
-                d.jobNo(),
                 d.attemptNo(),
+                d.jobNo(),
                 d.printerNo(),
-                d.sessionEpoch(),
-                d.fenceEpoch(),
                 d.connectionRevision(),
-                lease,
                 until,
                 until,
                 d.layout(),
@@ -119,11 +120,11 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
         try (var s =
                 c.prepareStatement(
                         "UPDATE local_dispatch SET status=?,revision=?,payload=? WHERE"
-                                + " dispatch_key=? AND revision=?")) {
+                                + " attempt_no=? AND revision=?")) {
             s.setString(1, next.status().name());
             s.setLong(2, next.revision());
             s.setString(3, json.write(next));
-            s.setString(4, old.dispatchKey());
+            s.setString(4, old.attemptNo());
             s.setLong(5, old.revision());
             if (s.executeUpdate() != 1) throw new IllegalStateException("AGENT_REVISION_CONFLICT");
         } catch (SQLException e) {
@@ -134,10 +135,10 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
     private void append(Connection c, LocalEvent e) {
         try (var s =
                 c.prepareStatement(
-                        "INSERT INTO local_event(event_no,dispatch_key,sequence_no,payload)"
+                        "INSERT INTO local_event(event_no,attempt_no,sequence_no,payload)"
                                 + " VALUES(?,?,?,?)")) {
             s.setString(1, e.eventNo());
-            s.setString(2, e.dispatchKey());
+            s.setString(2, e.attemptNo());
             s.setLong(3, e.sequence());
             s.setString(4, json.write(e));
             s.executeUpdate();
@@ -146,31 +147,26 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
         }
     }
 
-    public synchronized void receiveAndCommit(ClaimDispatch d) {
+    public synchronized void receiveAndCommit(ClaimedAttempt d) {
         transaction(
                 c -> {
-                    var old = find(c, d.dispatchKey());
+                    var old = find(c, d.attemptNo());
                     if (old.isPresent()) {
                         var o = old.get();
-                        if (!o.attemptNo().equals(d.attemptNo())
-                                || o.fenceEpoch() != d.fenceEpoch()
+                        if (!o.jobNo().equals(d.jobNo())
                                 || !o.documentHash().equals(d.documentHash())
                                 || !o.layout().contentHash().equals(d.layout().contentHash()))
-                            throw new IllegalStateException("AGENT_DISPATCH_CONFLICT");
+                            throw new IllegalStateException("AGENT_ATTEMPT_CONFLICT");
                         return null;
                     }
                     if (!json.freeze(d.layout().pages()).sha256().equals(d.layout().contentHash()))
                         throw new IllegalStateException("AGENT_LAYOUT_HASH_MISMATCH");
                     var row =
                             new LocalDispatch(
-                                    d.dispatchKey(),
-                                    d.jobNo(),
                                     d.attemptNo(),
+                                    d.jobNo(),
                                     d.printerNo(),
-                                    d.sessionEpoch(),
-                                    d.fenceEpoch(),
                                     d.connectionRevision(),
-                                    d.leaseToken(),
                                     d.leaseUntil(),
                                     d.executeBefore(),
                                     d.layout(),
@@ -184,10 +180,9 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
                                     null);
                     try (var s =
                             c.prepareStatement(
-                                    "INSERT INTO"
-                                        + " local_dispatch(dispatch_key,status,revision,payload)"
-                                        + " VALUES(?,?,?,?)")) {
-                        s.setString(1, d.dispatchKey());
+                                    "INSERT INTO local_dispatch(attempt_no,status,revision,payload)"
+                                            + " VALUES(?,?,?,?)")) {
+                        s.setString(1, d.attemptNo());
                         s.setString(2, "RECEIVED");
                         s.setLong(3, 0);
                         s.setString(4, json.write(row));
@@ -199,8 +194,7 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
                 });
     }
 
-    public synchronized void applyLeaseGrant(
-            String key, long revision, String token, Instant until) {
+    public synchronized void applyLease(String key, long revision, Instant until) {
         transaction(
                 c -> {
                     var d = find(c, key).orElseThrow();
@@ -212,7 +206,6 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
                             updated(
                                     d,
                                     d.status(),
-                                    token,
                                     until,
                                     d.systemJobId(),
                                     d.submittingAt(),
@@ -237,7 +230,6 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
                             updated(
                                     d,
                                     ObservedPrintStatus.SUBMITTING,
-                                    d.leaseToken(),
                                     d.leaseUntil(),
                                     d.systemJobId(),
                                     Instant.now(),
@@ -257,9 +249,7 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
                             || !Set.of(ObservedPrintStatus.RECEIVED, ObservedPrintStatus.ACCEPTED)
                                     .contains(d.status())) return false;
                     if (e.status() != ObservedPrintStatus.CANCELLED
-                            || !e.dispatchKey().equals(key)
-                            || !e.attemptNo().equals(d.attemptNo())
-                            || e.fenceEpoch() != d.fenceEpoch())
+                            || !e.attemptNo().equals(key))
                         throw new IllegalStateException("AGENT_EVENT_CONFLICT");
                     save(
                             c,
@@ -267,7 +257,6 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
                             updated(
                                     d,
                                     ObservedPrintStatus.CANCELLED,
-                                    d.leaseToken(),
                                     d.leaseUntil(),
                                     d.systemJobId(),
                                     null,
@@ -282,9 +271,7 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
         transaction(
                 c -> {
                     var d = find(c, key).orElseThrow();
-                    if (!e.dispatchKey().equals(key)
-                            || !e.attemptNo().equals(d.attemptNo())
-                            || e.fenceEpoch() != d.fenceEpoch())
+                    if (!e.attemptNo().equals(key))
                         throw new IllegalStateException("AGENT_EVENT_CONFLICT");
                     // A stale desktop observation is never proof that an already submitted queue
                     // terminated.
@@ -305,11 +292,30 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
                             updated(
                                     d,
                                     observation.status(),
-                                    d.leaseToken(),
                                     d.leaseUntil(),
                                     observation.systemJobId(),
                                     d.submittingAt(),
                                     finished));
+                    append(c, e);
+                    return null;
+                });
+    }
+
+    public synchronized void appendEvent(LocalEvent e) {
+        transaction(
+                c -> {
+                    if (find(c, e.attemptNo()).isPresent())
+                        throw new IllegalStateException("USE_DISPATCH_TRANSITION");
+                    try (var s =
+                            c.prepareStatement(
+                                    "SELECT 1 FROM local_event WHERE event_no=?")) {
+                        s.setString(1, e.eventNo());
+                        try (var r = s.executeQuery()) {
+                            if (r.next()) return null;
+                        }
+                    } catch (SQLException ex) {
+                        throw new IllegalStateException(ex);
+                    }
                     append(c, e);
                     return null;
                 });
@@ -372,8 +378,8 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
         try (var c = open();
                 var s =
                         c.prepareStatement(
-                                "SELECT COALESCE(MAX(sequence_no),0)+1 FROM local_event WHERE"
-                                        + " dispatch_key=?")) {
+                                "SELECT COALESCE(MAX(sequence_no),0)+1 FROM local_event"
+                                        + " WHERE attempt_no=?")) {
             s.setString(1, key);
             try (var r = s.executeQuery()) {
                 if (!r.next()) throw new IllegalStateException("AGENT_SEQUENCE_UNAVAILABLE");

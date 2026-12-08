@@ -107,7 +107,7 @@ public final class JavaPrintServiceExecutor implements DesktopPrintExecutor {
             }
             job.setPageable(book);
             var attributes = new HashPrintRequestAttributeSet();
-            attributes.add(new JobName("AI_SHOP:" + d.dispatchKey(), Locale.ROOT));
+            attributes.add(new JobName("AI_SHOP:" + d.attemptNo(), Locale.ROOT));
             if (!d.leaseUntil().isAfter(Instant.now()))
                 return observation(ObservedPrintStatus.NOT_ACCEPTED, null, true, false);
             job.print(attributes);

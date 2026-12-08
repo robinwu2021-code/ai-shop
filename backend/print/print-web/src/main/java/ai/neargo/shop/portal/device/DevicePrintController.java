@@ -27,7 +27,7 @@ public class DevicePrintController {
         this.service0 = service0;
     }
 
-    @PostMapping("/device/print/v1/enrollments")
+    @PostMapping("/device/print/v1/pair")
     public DeviceEnrollVO enroll(@RequestBody DeviceEnrollReq request) {
         return service0.enroll(request);
     }
@@ -39,7 +39,7 @@ public class DevicePrintController {
         return service0.openSession(request, identity);
     }
 
-    @PostMapping("/device/print/v1/heartbeats")
+    @PostMapping("/device/print/v1/heartbeat")
     public DeviceHeartbeatVO heartbeat(
             @RequestBody DeviceHeartbeatReq request,
             @RequestAttribute("printAgentIdentity") PrintAgentIdentity identity) {
@@ -53,48 +53,18 @@ public class DevicePrintController {
         return service0.claim(request, identity);
     }
 
-    @PostMapping("/device/print/v1/dispatches/{dispatchKey}/acceptances")
-    public DeviceAcceptDispatchVO acceptDispatch(
-            @PathVariable("dispatchKey") String dispatchKey,
-            @RequestBody DeviceAcceptDispatchReq request,
+    @GetMapping("/device/print/v1/attempts/{attemptNo}")
+    public DeviceAttemptVO getAttempt(
+            @PathVariable("attemptNo") String attemptNo,
             @RequestAttribute("printAgentIdentity") PrintAgentIdentity identity) {
-        return service0.acceptDispatch(dispatchKey, request, identity);
+        return service0.getAttempt(attemptNo, identity);
     }
 
-    @PostMapping("/device/print/v1/dispatches/{dispatchKey}/lease-renewals")
-    public DeviceRenewLeaseVO renewLease(
-            @PathVariable("dispatchKey") String dispatchKey,
-            @RequestBody DeviceRenewLeaseReq request,
+    @PostMapping("/device/print/v1/attempts/{attemptNo}/result")
+    public DeviceResultVO reportResult(
+            @PathVariable("attemptNo") String attemptNo,
+            @RequestBody DeviceResultReq request,
             @RequestAttribute("printAgentIdentity") PrintAgentIdentity identity) {
-        return service0.renewLease(dispatchKey, request, identity);
-    }
-
-    @PostMapping("/device/print/v1/events")
-    public DeviceReportEventsVO reportEvents(
-            @RequestBody DeviceReportEventsReq request,
-            @RequestAttribute("printAgentIdentity") PrintAgentIdentity identity) {
-        return service0.reportEvents(request, identity);
-    }
-
-    @GetMapping("/device/print/v1/dispatches/{dispatchKey}")
-    public DeviceGetDispatchVO getDispatch(
-            @PathVariable("dispatchKey") String dispatchKey,
-            @RequestAttribute("printAgentIdentity") PrintAgentIdentity identity) {
-        return service0.getDispatch(dispatchKey, identity);
-    }
-
-    @PostMapping("/device/print/v1/recoveries")
-    public DeviceRecoverVO recover(
-            @RequestBody DeviceRecoverReq request,
-            @RequestAttribute("printAgentIdentity") PrintAgentIdentity identity) {
-        return service0.recover(request, identity);
-    }
-
-    @PostMapping("/device/print/v1/commands/{commandNo}/results")
-    public DeviceReportCommandResultVO reportCommandResult(
-            @PathVariable("commandNo") String commandNo,
-            @RequestBody DeviceReportCommandResultReq request,
-            @RequestAttribute("printAgentIdentity") PrintAgentIdentity identity) {
-        return service0.reportCommandResult(commandNo, request, identity);
+        return service0.reportResult(attemptNo, request, identity);
     }
 }

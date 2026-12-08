@@ -44,7 +44,6 @@ public final class AgentMain {
                                     properties.getProperty("agentNo"),
                                     credentials.unseal(sealed, alias),
                                     publicKey,
-                                    UUID.randomUUID().toString(),
                                     "WINDOWS",
                                     "1"));
             credentials.saveSealedCredential(enrolled.sealedCredential(), alias);
@@ -74,7 +73,7 @@ public final class AgentMain {
         var executor = new JavaPrintServiceExecutor();
         var session =
                 client.openSession(
-                        new DeviceOpenSessionReq(UUID.randomUUID().toString(), "1", null));
+                        new DeviceOpenSessionReq("1", null));
         var budget = new PrintWorkerBudget(100, Duration.ofSeconds(20), "desktop-agent");
         new AgentRecoveryCoordinator(store, executor).recoverOnStartup(budget);
         var printers =

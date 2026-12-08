@@ -366,11 +366,13 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
             device.setCreatedAt(now()); device.setUpdatedAt(now());
         }
         require(device.getEntityNo().equals(p.getEntityNo()) && device.getStoreNo().equals(p.getStoreNo()),"print.forbidden");
-        boolean changed=!java.util.Objects.equals(device.getCredentialRef(),p.getCredentialRef())
+        // 本地打印机的凭据引用记成 AGENT:代理号；要和落库的同一形式比，否则每次保存都会把授权代数顶上去、在途回执全被判作废
+        String credentialRef=p.getCredentialRef()==null?"AGENT:"+p.getAgentNo():p.getCredentialRef();
+        boolean changed=!java.util.Objects.equals(device.getCredentialRef(),credentialRef)
                 || !java.util.Objects.equals(device.getStatus(),p.getStatus());
         if(changed) device.setAuthorizationVersion(device.getAuthorizationVersion()+1);
         device.setVendor(p.getAdapterCode()); device.setConnectionType(p.getConnectionType());
-        device.setCredentialRef(p.getCredentialRef()==null?"AGENT:"+p.getAgentNo():p.getCredentialRef());
+        device.setCredentialRef(credentialRef);
         device.setBridgeActorNo(p.getAgentNo()==null?"CLOUD":p.getAgentNo());
         device.setStatus(p.getStatus()); device.setCapabilities(p.getCapabilities());
         device.setPhysicalKey(p.getPhysicalKey());
@@ -486,25 +488,12 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                 () -> {
                     var p = printer(no, a);
                     revision(p, r.expectedRevision());
-                    return new PrintOperation(
-                            no("PO"),
-                            "PROBE_PRINTER",
-                            PrintOperationStatus.PENDING,
-                            "PRINTER",
-                            no,
-                            json.freeze(
-                                    Map.of(
-                                            "printerNo",
-                                            no,
-                                            "commandType",
-                                            "PROBE",
-                                            "connectionRevision",
-                                            p.getConnectionRevision(),
-                                            "expiresAt",
-                                            Instant.now().plusSeconds(60).toString())),
-                            null,
-                            Instant.now(),
-                            null);
+                    // 命令由状态推出（P3）：标记待探测，本地打印机由代理下次心跳带回观测，云打印机由维护轮询去查
+                    p.setHealthStatus("UNKNOWN");
+                    p.setHealthReason(PrintAgentProtocolServiceImpl.PROBE_REQUESTED);
+                    save(p);
+                    return succeeded(
+                            "PROBE_PRINTER", "PRINTER", no, json.freeze(Map.of("printerNo", no)));
                 });
     }
 

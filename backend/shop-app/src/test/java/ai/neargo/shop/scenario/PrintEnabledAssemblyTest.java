@@ -21,6 +21,6 @@ class PrintEnabledAssemblyTest {
  @Autowired WebApplicationContext context;MockMvc mvc;
  @BeforeEach void client(){mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();}
  @Test void fullApplicationAssemblesWithPrintFeatureEnabled(){assertNotNull(context.getBean(PrintFacade.class));assertNotNull(context.getBean(BizPrintJobQueryController.class));assertNotNull(context.getBean(DevicePrintController.class));assertNotNull(context.getBean(PrintFactReadyConsumer.class));}
- @Test void merchantTokenCannotBeUsedAsAgentCredential()throws Exception{mvc.perform(post("/device/print/v1/heartbeats").servletPath("/device/print/v1/heartbeats").secure(true).header("Authorization","Bearer merchant-session-token").contentType("application/json").content("{}" )).andExpect(status().isUnauthorized());}
- @Test void enrollmentStillRequiresHttps()throws Exception{mvc.perform(post("/device/print/v1/enrollments").servletPath("/device/print/v1/enrollments").secure(false).contentType("application/json").content("{}")).andExpect(status().isUnauthorized());}
+ @Test void merchantTokenCannotBeUsedAsAgentCredential()throws Exception{mvc.perform(post("/device/print/v1/heartbeat").servletPath("/device/print/v1/heartbeat").secure(true).header("Authorization","Bearer merchant-session-token").contentType("application/json").content("{}" )).andExpect(status().isUnauthorized());}
+ @Test void enrollmentStillRequiresHttps()throws Exception{mvc.perform(post("/device/print/v1/pair").servletPath("/device/print/v1/pair").secure(false).contentType("application/json").content("{}")).andExpect(status().isUnauthorized());}
 }

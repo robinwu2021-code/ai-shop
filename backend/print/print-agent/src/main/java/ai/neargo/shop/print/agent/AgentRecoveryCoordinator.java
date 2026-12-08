@@ -39,17 +39,14 @@ public final class AgentRecoveryCoordinator {
             var event =
                     new LocalEvent(
                             "AE" + UUID.randomUUID().toString().replace("-", ""),
-                            d.dispatchKey(),
                             d.attemptNo(),
-                            d.sessionEpoch(),
-                            d.fenceEpoch(),
-                            store.nextSequence(d.dispatchKey()),
+                            store.nextSequence(d.attemptNo()),
                             observed.status(),
                             observed.evidenceLevel(),
                             observed.evidence(),
                             Instant.now(),
                             null);
-            store.recordObservationAndAppendEvent(d.dispatchKey(), observed, event);
+            store.recordObservationAndAppendEvent(d.attemptNo(), observed, event);
         }
     }
 }

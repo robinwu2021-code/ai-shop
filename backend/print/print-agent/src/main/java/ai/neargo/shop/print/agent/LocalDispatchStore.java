@@ -1,29 +1,31 @@
 package ai.neargo.shop.print.agent;
 
 import ai.neargo.shop.print.agent.AgentModels.*;
-import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintProtocolDtos.*;
 
 import java.time.*;
 import java.util.*;
 
+/** 代理本地投递库，以 {@code attemptNo} 为键。 */
 public interface LocalDispatchStore {
     boolean cancelBeforeSubmittingAndAppendEvent(
-            String dispatchKey, long expectedRevision, LocalEvent event);
+            String attemptNo, long expectedRevision, LocalEvent event);
 
-    long nextSequence(String dispatchKey);
+    long nextSequence(String attemptNo);
 
-    void receiveAndCommit(ClaimDispatch dispatch);
+    void receiveAndCommit(ClaimedAttempt attempt);
 
-    Optional<LocalDispatch> find(String dispatchKey);
+    Optional<LocalDispatch> find(String attemptNo);
 
-    void applyLeaseGrant(
-            String dispatchKey, long expectedRevision, String leaseToken, Instant leaseUntil);
+    void applyLease(String attemptNo, long expectedRevision, Instant leaseUntil);
 
-    void markSubmittingAndAppendEvent(String dispatchKey, long expectedRevision, LocalEvent event);
+    void markSubmittingAndAppendEvent(String attemptNo, long expectedRevision, LocalEvent event);
 
     void recordObservationAndAppendEvent(
-            String dispatchKey, QueueObservation observation, LocalEvent event);
+            String attemptNo, QueueObservation observation, LocalEvent event);
+
+    /** 不经本地投递行直接记一条事件（服务端要取消、本地从没收到过的投递）。 */
+    void appendEvent(LocalEvent event);
 
     List<LocalDispatch> unresolved(int limit);
 

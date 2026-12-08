@@ -137,7 +137,7 @@ class PrintDatabaseAcceptanceTest {
     @BeforeAll
     static void start() throws Exception {
         for (String key : List.of("shop.print.credentials.key", "shop.print.artifacts.root",
-                "shop.print.artifacts.signing-key", "shop.print.agent.lease-key",
+                "shop.print.artifacts.signing-key",
                 "spring.datasource.url", "spring.datasource.username",
                 "shop.datasources.member.url", "shop.datasources.member.username",
                 "shop.modules.member-marketing.datasource")) {
@@ -160,8 +160,6 @@ class PrintDatabaseAcceptanceTest {
         System.setProperty(
                 "shop.print.artifacts.signing-key",
                 Base64.getEncoder().encodeToString(new byte[32]));
-        System.setProperty(
-                "shop.print.agent.lease-key", Base64.getEncoder().encodeToString(new byte[32]));
         context = new AnnotationConfigApplicationContext(Config.class);
     }
 
@@ -1212,20 +1210,18 @@ class PrintDatabaseAcceptanceTest {
                         pair.getPrivate());
         var enrolled =
                 protocol.enroll(
-                        new DeviceEnrollReq(
-                                agent, code, publicKey, "ENROLL1", "WINDOWS", "acceptance"));
+                        new DeviceEnrollReq(agent, code, publicKey, "WINDOWS", "acceptance"));
         String token = unseal(enrolled.sealedCredential(), pair.getPrivate());
         var identity =
                 auth.authenticate(
                         new OpaqueAgentCredential(token), AgentRequestPurpose.OPEN_SESSION);
         var opened =
                 protocol.openSession(
-                        new DeviceOpenSessionReq("SESSION1", "acceptance", null), identity);
+                        new DeviceOpenSessionReq("acceptance", null), identity);
         identity =
                 auth.authenticate(new OpaqueAgentCredential(token), AgentRequestPurpose.HEARTBEAT);
         protocol.heartbeat(
                 new DeviceHeartbeatReq(
-                        "HB1",
                         opened.sessionEpoch(),
                         List.of(),
                         0,
@@ -1259,43 +1255,122 @@ class PrintDatabaseAcceptanceTest {
                 printer,
                 new TestPrintReq(detail.printer().revision(), "STANDARD"),
                 flowActor("local-test"));
-        var req = new DeviceClaimReq("CLAIM1", opened.sessionEpoch(), List.of(printer), 1, 0);
+        // 领取即受理；重复领取拿回同一投递（幂等由状态给，P4）
+        var req = new DeviceClaimReq(opened.sessionEpoch(), List.of(printer), 1, 0);
         var claim = protocol.claim(req, identity);
-        assertEquals(1, claim.dispatches().size());
+        assertEquals(1, claim.attempts().size());
         assertEquals(claim, protocol.claim(req, identity));
-        var dispatch = claim.dispatches().getFirst();
-        var accepted =
-                protocol.acceptDispatch(
-                        dispatch.dispatchKey(),
-                        new DeviceAcceptDispatchReq(
-                                "ACCEPT1",
-                                opened.sessionEpoch(),
-                                dispatch.fenceEpoch(),
-                                dispatch.leaseToken(),
-                                dispatch.documentHash()),
-                        identity);
-        assertTrue(accepted.accepted());
-        assertNotEquals(
-                "COMPLETED",
-                context.getBean(JobMapper.class)
-                        .selectOne(
+        var claimed = claim.attempts().getFirst();
+        var jobs = context.getBean(JobMapper.class);
+        java.util.function.Supplier<PrnJob> job =
+                () ->
+                        jobs.selectOne(
                                 new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<
                                                 PrnJob>()
-                                        .eq("job_no", dispatch.jobNo()))
-                        .getStatus());
+                                        .eq("job_no", claimed.jobNo()));
+        assertEquals("ACCEPTED", job.get().getStatus());
+        var readIdentity =
+                auth.authenticate(new OpaqueAgentCredential(token), AgentRequestPurpose.READ_ATTEMPT);
+        var server = protocol.getAttempt(claimed.attemptNo(), readIdentity);
+        assertTrue(server.executable());
+        assertEquals("ACCEPTED", server.status());
+        // 续租并入心跳
+        var beat =
+                protocol.heartbeat(
+                        new DeviceHeartbeatReq(opened.sessionEpoch(), List.of(), 1, List.of()),
+                        identity);
+        assertEquals(List.of(claimed.attemptNo()), beat.leases().stream().map(LeaseGrant::attemptNo).toList());
+        assertTrue(beat.cancelAttemptNos().isEmpty());
+        // 探测由状态推出（P3）：标记待探测 → 心跳列出 → 代理观测回报后清掉
+        detail = device.getPrinter(printer, flowActor("read"));
+        device.probe(printer, new ProbeReq(detail.printer().revision()), flowActor("local-probe"));
+        beat =
+                protocol.heartbeat(
+                        new DeviceHeartbeatReq(opened.sessionEpoch(), List.of(), 1, List.of()),
+                        identity);
+        assertEquals(List.of(printer), beat.probes().stream().map(ProbeTarget::printerNo).toList());
+        var target = beat.probes().getFirst();
+        beat =
+                protocol.heartbeat(
+                        new DeviceHeartbeatReq(
+                                opened.sessionEpoch(),
+                                List.of(
+                                        new PrinterObservation(
+                                                printer,
+                                                target.connectionRevision(),
+                                                Instant.now(),
+                                                PrinterHealthStatus.ONLINE,
+                                                codec.freeze(Map.of()))),
+                                1,
+                                List.of()),
+                        identity);
+        assertTrue(beat.probes().isEmpty());
+        // 取消由状态推出：任务记了取消请求、投递未终结 → 心跳列出
+        jobs.update(
+                null,
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<PrnJob>()
+                        .eq("job_no", claimed.jobNo())
+                        .set("cancel_requested_at", java.time.LocalDateTime.now()));
+        beat =
+                protocol.heartbeat(
+                        new DeviceHeartbeatReq(opened.sessionEpoch(), List.of(), 1, List.of()),
+                        identity);
+        assertEquals(List.of(claimed.attemptNo()), beat.cancelAttemptNos());
+        assertFalse(protocol.getAttempt(claimed.attemptNo(), readIdentity).executable());
+        // 新会话：旧会话代数的领取与回报被挡（第①道），新会话接着上一会话的投递回报结果
         var next =
                 protocol.openSession(
-                        new DeviceOpenSessionReq("SESSION2", "acceptance", opened.sessionEpoch()),
-                        identity);
+                        new DeviceOpenSessionReq("acceptance", opened.sessionEpoch()), identity);
         assertTrue(next.sessionEpoch() > opened.sessionEpoch());
         var staleIdentity = identity;
         assertThrows(
                 PrintFailure.class,
                 () ->
                         protocol.claim(
-                                new DeviceClaimReq(
-                                        "STALE", opened.sessionEpoch(), List.of(printer), 1, 0),
+                                new DeviceClaimReq(opened.sessionEpoch(), List.of(printer), 1, 0),
                                 staleIdentity));
+        var cancelled =
+                new DeviceResultReq(
+                        0,
+                        "EV1",
+                        1,
+                        ObservedPrintStatus.CANCELLED,
+                        PrintEvidenceLevel.NONE,
+                        null,
+                        Instant.now(),
+                        codec.freeze(Map.of("queueTerminated", true, "partialOutput", false)));
+        var resultIdentity =
+                auth.authenticate(new OpaqueAgentCredential(token), AgentRequestPurpose.REPORT_RESULT);
+        assertThrows(
+                PrintFailure.class,
+                () ->
+                        protocol.reportResult(
+                                claimed.attemptNo(),
+                                new DeviceResultReq(
+                                        opened.sessionEpoch(),
+                                        cancelled.eventNo(),
+                                        cancelled.sequence(),
+                                        cancelled.status(),
+                                        cancelled.evidenceLevel(),
+                                        null,
+                                        cancelled.occurredAt(),
+                                        cancelled.details()),
+                                resultIdentity));
+        var current =
+                new DeviceResultReq(
+                        next.sessionEpoch(),
+                        cancelled.eventNo(),
+                        cancelled.sequence(),
+                        cancelled.status(),
+                        cancelled.evidenceLevel(),
+                        null,
+                        cancelled.occurredAt(),
+                        cancelled.details());
+        assertEquals("ACK", protocol.reportResult(claimed.attemptNo(), current, resultIdentity).status());
+        assertEquals("DUPLICATE", protocol.reportResult(claimed.attemptNo(), current, resultIdentity).status());
+        context.getBean(PrintReceiptService.class)
+                .applyPending(new PrintWorkerBudget(10, Duration.ofSeconds(5), "acceptance"));
+        assertEquals("CANCELLED", job.get().getStatus());
         var agentDetail = management.getAgent(agent, flowActor("read"));
         management.revokeAgent(
                 agent,
@@ -1306,7 +1381,7 @@ class PrintDatabaseAcceptanceTest {
                 () ->
                         auth.authenticate(
                                 new OpaqueAgentCredential(token),
-                                AgentRequestPurpose.REPORT_EVIDENCE));
+                                AgentRequestPurpose.REPORT_RESULT));
     }
 
     @Test

@@ -2,7 +2,6 @@ package ai.neargo.shop.printing.center.support;
 
 import ai.neargo.shop.print.api.*;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.security.*;
@@ -14,12 +13,6 @@ import javax.crypto.spec.*;
 
 @Component
 public final class PrintAgentSecrets {
-    private final String leaseKey;
-
-    public PrintAgentSecrets(@Value("${shop.print.agent.lease-key:}") String key) {
-        leaseKey = key;
-    }
-
     public String random() {
         byte[] bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
@@ -51,29 +44,6 @@ public final class PrintAgentSecrets {
                             cipher.doFinal(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         } catch (Exception e) {
             throw new PrintFailure("print.agentPublicKeyInvalid");
-        }
-    }
-
-    public String lease(String dispatch, long session, long fence, java.time.Instant until) {
-        try {
-            byte[] key = Base64.getDecoder().decode(leaseKey);
-            if (key.length < 32) throw new IllegalArgumentException();
-            var mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(key, "HmacSHA256"));
-            return Base64.getUrlEncoder()
-                    .withoutPadding()
-                    .encodeToString(
-                            mac.doFinal(
-                                    (dispatch
-                                                    + ":"
-                                                    + session
-                                                    + ":"
-                                                    + fence
-                                                    + ":"
-                                                    + until.toEpochMilli())
-                                            .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        } catch (Exception e) {
-            throw new PrintFailure("print.agentLeaseKeyNotConfigured");
         }
     }
 
