@@ -20,7 +20,7 @@ class TurnkeyInvoiceGatewayTest {
     @Test
     void issueMessageBecomesWellFormedNamespacedXmlInTheUploadDirectory() throws Exception {
         var gateway = new TurnkeyInvoiceGateway(root.toString(), "UpCast/B2SSTORAGE/{mig}/SRC",
-                JsonMapper.builder().build());
+                "UpCast/B2SSTORAGE/{mig}/ERR", JsonMapper.builder().build());
         String payload = """
                 {"mig":"F0401","Main":{"InvoiceNumber":"AB00000001","InvoiceDate":"20261121",
                  "Seller":{"Identifier":"12345675","Name":"A&B 小吃"},"Buyer":{"Identifier":"0000000000","Name":"1234"},
@@ -51,7 +51,7 @@ class TurnkeyInvoiceGatewayTest {
 
     @Test
     void unknownMessagesAreRefused() {
-        var gateway = new TurnkeyInvoiceGateway(root.toString(), "{mig}", JsonMapper.builder().build());
+        var gateway = new TurnkeyInvoiceGateway(root.toString(), "{mig}", "{mig}/ERR", JsonMapper.builder().build());
         assertFalse(gateway.send(req("TW_EGUI", "ISSUE", "{\"mig\":\"X9999\"}")).accepted());
     }
 
@@ -62,7 +62,7 @@ class TurnkeyInvoiceGatewayTest {
     @Test
     void allowanceVoidBecomesG0501CancelAllowance() throws Exception {
         var gateway = new TurnkeyInvoiceGateway(root.toString(), "UpCast/B2SSTORAGE/{mig}/SRC",
-                JsonMapper.builder().build());
+                "UpCast/B2SSTORAGE/{mig}/ERR", JsonMapper.builder().build());
         var receipt = gateway.send(req("TW_EGUI", "ALLOWANCE_VOID", """
                 {"mig":"G0501","CancelAllowanceNumber":"AB0000000101","AllowanceDate":"20261122",
                  "BuyerId":"0000000000","SellerId":"12345675","CancelDate":"20261123","CancelTime":"10:00:00",
@@ -74,5 +74,28 @@ class TurnkeyInvoiceGatewayTest {
         var root = factory.newDocumentBuilder().parse(file.toFile()).getDocumentElement();
         assertEquals("CancelAllowance", root.getLocalName());
         assertEquals("urn:GEINV:eInvoiceMessage:G0501:4.0", root.getNamespaceURI());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("TDD-发票中等项 AC5/AC6：错误目录里较新的文件成退件回执，回执号 = 交出时的路径；比 since 旧的与非 XML 不算")
+    void filesMovedIntoTheErrorDirectoryBecomeRejectedReceipts() throws Exception {
+        var gateway = new TurnkeyInvoiceGateway(root.toString(), "UpCast/B2SSTORAGE/{mig}/SRC",
+                "UpCast/B2SSTORAGE/{mig}/ERR", JsonMapper.builder().build());
+        var sent = gateway.send(req("TW_EGUI", "ISSUE", """
+                {"mig":"F0401","Main":{"InvoiceNumber":"AB00000009"}}"""));
+        Path errors = Files.createDirectories(root.resolve("UpCast/B2SSTORAGE/F0401/ERR"));
+        var since = java.time.Instant.now().minusSeconds(60);
+        Files.move(Path.of(sent.gatewayRef()), errors.resolve("F0401_AB00000009.xml"));
+        Files.writeString(errors.resolve("note.txt"), "x");
+
+        var receipts = gateway.pollReceipts(since);
+        var refs = receipts.stream().map(r -> r.gatewayRef()).toList();
+        assertTrue(refs.contains(sent.gatewayRef()), refs.toString());
+        var mine = receipts.stream().filter(r -> r.gatewayRef().equals(sent.gatewayRef())).findFirst().orElseThrow();
+        assertEquals(ai.neargo.shop.invoice.gateway.ReceiptCapability.Receipt.Result.REJECTED, mine.result());
+        assertEquals("TURNKEY_ERR:F0401_AB00000009.xml", mine.error());
+        assertTrue(mine.at().isAfter(since));
+        assertTrue(receipts.stream().noneMatch(r -> r.error().endsWith("note.txt")));
+        assertTrue(gateway.pollReceipts(java.time.Instant.now().plusSeconds(60)).isEmpty(), "比 since 旧的都不算");
     }
 }

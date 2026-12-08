@@ -576,9 +576,17 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
                             .set("blank_report_error", reason).set("updated_at", at));
                 log.warn("INVOICE_BLANK_REPORT_FAILED tenant={} entity={} period={} track={} code={}",
                         profile.getTenantNo(), profile.getEntityNo(), period, group.track, reason);
+                alert("INVOICE_BLANK_REPORT_FAILED", profile.getEntityNo(), "period=" + period + " track=" + group.track, "code=" + reason);
             }
         }
         return reported;
+    }
+
+    @Autowired(required = false)
+    private InvoiceOpsAlerts alerts;
+
+    private void alert(String code, String entityNo, String subject, String detail) {
+        if (alerts != null) alerts.raise(code, entityNo, subject, detail);
     }
 
     private boolean hasBoundRoute(IvcRegimeProfile profile) {
@@ -646,9 +654,11 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         var now = LocalDateTime.now(ZoneOffset.UTC);
         String clipped = reason == null ? "account problem" : reason.length() > 256 ? reason.substring(0, 256) : reason;
         if (profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId()).isNull("provider_held_at")
-                .set("provider_hold_reason", clipped).set("provider_held_at", now).set("updated_at", now)) == 1)
+                .set("provider_hold_reason", clipped).set("provider_held_at", now).set("updated_at", now)) == 1) {
             log.error("INVOICE_PROVIDER_HOLD tenant={} entity={} gateway={} reason={}", p.getTenantNo(), p.getEntityNo(),
                     policy.effective(p).code(), clipped);
+            alert("INVOICE_PROVIDER_HOLD", p.getEntityNo(), "gateway=" + policy.effective(p).code(), "reason=" + clipped);
+        }
     }
 
     /** 服务商回传的 QR 金钥（32 位十六进制）封进密钥库，本行换成新引用；格式不对不存。@return 是否存了 */
@@ -757,6 +767,8 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
             else
                 log.warn("INVOICE_RANGE_LOW tenant={} entity={} store={} period={} remaining={} lowWater={}",
                         p.getTenantNo(), p.getEntityNo(), b.storeNo(), current, remaining, low);
+            alert("EMPTY".equals(level) ? "INVOICE_RANGE_EMPTY" : "INVOICE_RANGE_LOW", p.getEntityNo(),
+                    "store=" + b.storeNo() + " period=" + current, "remaining=" + remaining + " lowWater=" + low);
             counts[0]++;
         }
         if (!Objects.equals(key, b.alertKey())) saveAlertKey(p, b, key, false);
@@ -769,6 +781,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         }
         log.warn("INVOICE_RANGE_NEXT_PERIOD_MISSING tenant={} entity={} store={} next={} periodEnd={}",
                 p.getTenantNo(), p.getEntityNo(), b.storeNo(), next, end);
+        alert("INVOICE_RANGE_NEXT_PERIOD_MISSING", p.getEntityNo(), "store=" + b.storeNo() + " period=" + next, "periodEnd=" + end);
         counts[0]++;
         saveAlertKey(p, b, next, true);
     }
@@ -800,6 +813,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
             log.warn("INVOICE_RANGE_AUTO_FETCH_FAILED tenant={} entity={} store={} period={} code={} args={}{}",
                     p.getTenantNo(), p.getEntityNo(), store, period, e.errorCode(), Arrays.toString(e.args()),
                     e instanceof BizDetailedException d ? " details=" + d.details() : "");
+            alert("INVOICE_RANGE_AUTO_FETCH_FAILED", p.getEntityNo(), "store=" + store + " period=" + period, "code=" + e.errorCode());
             return false;
         }
     }

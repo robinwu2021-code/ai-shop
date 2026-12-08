@@ -7,6 +7,7 @@ import ai.neargo.shop.invoice.dto.InvoiceDtos.UploadBacklogVO;
 import ai.neargo.shop.invoice.entity.IvcInvoice;
 import ai.neargo.shop.invoice.gateway.ProviderException;
 import ai.neargo.shop.invoice.gateway.QueryCapability;
+import ai.neargo.shop.invoice.gateway.ReceiptCapability;
 import ai.neargo.shop.invoice.gateway.RevokeStatusCapability;
 import ai.neargo.shop.invoice.gateway.QueryCapability.ProviderInvoiceStatus.State;
 import ai.neargo.shop.invoice.mapper.InvoiceMappers.InvoiceMapper;
@@ -249,10 +250,12 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
         byEntity.forEach((key, tasks) -> {
             String refs = tasks.stream().limit(5).map(t -> t.getMessageType() + ":" + t.getRefNo() + "(" + t.getStatus() + ")")
                     .collect(Collectors.joining(","));
+            String code = level == 2 ? "INVOICE_REPORT_OVERDUE" : "INVOICE_REPORT_DEADLINE_WARN";
             if (level == 2)
                 log.error("INVOICE_REPORT_OVERDUE {} count={} refs={}", key, tasks.size(), refs);
             else
                 log.warn("INVOICE_REPORT_DEADLINE_WARN {} count={} refs={}", key, tasks.size(), refs);
+            alert(code, tasks.get(0).getEntityNo(), key, "count=" + tasks.size() + " refs=" + refs);
         });
         return byEntity.values().stream().mapToInt(List::size).sum();
     }
@@ -311,6 +314,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
             verdict = "MISMATCH";
             log.error("INVOICE_PROVIDER_MISMATCH tenant={} entity={} invoice={} fiscal={} local={} provider={}",
                     inv.getTenantNo(), inv.getEntityNo(), invoiceNo, inv.getFiscalNumber(), expected, status.rawCode());
+            alert("INVOICE_PROVIDER_MISMATCH", inv.getEntityNo(), "invoice=" + invoiceNo + " fiscal=" + inv.getFiscalNumber(), "local=" + expected + " provider=" + status.rawCode());
         }
         return new ProviderCheckVO(status.state().name(), status.rawCode(), expected.name(), verdict, reconciled, now);
     }
@@ -365,16 +369,76 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
             case FINAL -> update.set("status", NEEDS_REVIEW).set("last_error", clipped);
         }
         if (transmissions.update(null, update) != 1) return false;
-        if (receipt.outcome() == GatewayReceipt.Outcome.FINAL)
+        if (receipt.outcome() == GatewayReceipt.Outcome.FINAL) {
             log.error("INVOICE_TRANSMISSION_NEEDS_REVIEW tenant={} entity={} type={} ref={} error={}",
                     t.getTenantNo(), t.getEntityNo(), t.getMessageType(), t.getRefNo(), clipped);
-        // 注销被服务商拒收（终态）：发票回到已开立，可改正后再次注销（TDD-发票-注销与同号重开 §3.2）
-        if ("REVOKE".equals(t.getMessageType()) && receipt.outcome() == GatewayReceipt.Outcome.FINAL)
-            invoices.update(null, new UpdateWrapper<IvcInvoice>().eq("tenant_no", t.getTenantNo())
-                    .eq("invoice_no", t.getRefNo()).eq("status", "REVOKING").set("status", "ISSUED")
-                    .set("revoke_error", clipped.length() > 255 ? clipped.substring(0, 255) : clipped)
-                    .set("updated_at", after));
+            alert("INVOICE_TRANSMISSION_NEEDS_REVIEW", t.getEntityNo(), t.getMessageType() + ":" + t.getRefNo(), "store=" + t.getStoreNo());
+        }
+        if (receipt.outcome() == GatewayReceipt.Outcome.FINAL) afterRejected(t, clipped, after);
         return true;
+    }
+
+    /** 注销被服务商拒收（终态，同步回包或事后退件）：发票回到已开立，可改正后再次注销（TDD-发票-注销与同号重开 §3.2） */
+    private void afterRejected(IvcTransmission t, String clipped, LocalDateTime at) {
+        if (!"REVOKE".equals(t.getMessageType())) return;
+        invoices.update(null, new UpdateWrapper<IvcInvoice>().eq("tenant_no", t.getTenantNo())
+                .eq("invoice_no", t.getRefNo()).eq("status", "REVOKING").set("status", "ISSUED")
+                .set("revoke_error", clipped.length() > 255 ? clipped.substring(0, 255) : clipped)
+                .set("updated_at", at));
+    }
+
+    @Override
+    public int[] applyReceipts(String gatewayCode, List<ReceiptCapability.Receipt> receipts) {
+        int rejected = 0, confirmed = 0, unmatched = 0;
+        for (var r : receipts == null ? List.<ReceiptCapability.Receipt>of() : receipts) {
+            if (r == null || r.gatewayRef() == null || r.result() == null) {
+                unmatched++;
+                continue;
+            }
+            var t = transmissions.selectOne(new QueryWrapper<IvcTransmission>().eq("gateway_code", gatewayCode)
+                    .eq("gateway_ref", r.gatewayRef()).orderByDesc("id").last("LIMIT 1"));
+            if (t == null) {
+                unmatched++;
+                log.warn("INVOICE_RECEIPT_UNMATCHED gateway={} ref={}", gatewayCode, r.gatewayRef());
+                continue;
+            }
+            // 旧回执：任务之后又被改过（重传、人工处理），这条结果说的是上一轮
+            if (r.at() != null && t.getUpdatedAt() != null && r.at().isBefore(t.getUpdatedAt().toInstant(ZoneOffset.UTC)))
+                continue;
+            var now = LocalDateTime.now(ZoneOffset.UTC);
+            boolean reject = r.result() == ReceiptCapability.Receipt.Result.REJECTED;
+            if (reject != "SENT".equals(t.getStatus())) continue;
+            String error = r.error() == null ? "rejected by receipt" : r.error();
+            String clipped = error.length() > 512 ? error.substring(0, 512) : error;
+            if (!journal.receipt(t, reject, r.gatewayRef(), clipped, now, () -> afterRejected(t, clipped, now)))
+                continue;
+            if (reject) {
+                rejected++;
+                log.error("INVOICE_TRANSMISSION_NEEDS_REVIEW tenant={} entity={} type={} ref={} error={}",
+                        t.getTenantNo(), t.getEntityNo(), t.getMessageType(), t.getRefNo(), clipped);
+                alert("INVOICE_TRANSMISSION_NEEDS_REVIEW", t.getEntityNo(), t.getMessageType() + ":" + t.getRefNo(),
+                        "store=" + t.getStoreNo());
+            } else {
+                confirmed++;
+                log.info("INVOICE_TRANSMISSION_RECONCILED tenant={} entity={} type={} ref={} by=receipt",
+                        t.getTenantNo(), t.getEntityNo(), t.getMessageType(), t.getRefNo());
+            }
+        }
+        return new int[] {rejected, confirmed, unmatched};
+    }
+
+    @Override
+    public int[] pollReceipts(Instant since) {
+        int[] total = new int[3];
+        gateways.receiptSources().forEach((code, source) -> {
+            try {
+                int[] r = applyReceipts(code, source.pollReceipts(since));
+                for (int i = 0; i < 3; i++) total[i] += r[i];
+            } catch (RuntimeException e) {
+                log.warn("INVOICE_RECEIPT_POLL_FAILED gateway={} error={}", code, e.getClass().getSimpleName());
+            }
+        });
+        return total;
     }
 
     @Override
@@ -402,6 +466,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
                 finishFailedQuery(query, e.kind());
                 log.warn("INVOICE_REVOKE_STATUS_FAILED tenant={} invoice={} code={}", inv.getTenantNo(),
                         inv.getInvoiceNo(), e.code());
+                alert("INVOICE_REVOKE_STATUS_FAILED", inv.getEntityNo(), "invoice=" + inv.getInvoiceNo(), "code=" + e.code());
                 continue;
             } catch (RuntimeException e) {
                 journal.finishQuery(query, "UNKNOWN", "PROVIDER_EXCEPTION", LocalDateTime.now(ZoneOffset.UTC));
@@ -425,6 +490,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
                         failed++;
                         log.error("INVOICE_REVOKE_FAILED tenant={} invoice={} fiscal={}", inv.getTenantNo(),
                                 inv.getInvoiceNo(), inv.getFiscalNumber());
+                        alert("INVOICE_REVOKE_FAILED", inv.getEntityNo(), "invoice=" + inv.getInvoiceNo() + " fiscal=" + inv.getFiscalNumber(), null);
                     }
                 }
                 case PENDING -> {
@@ -436,6 +502,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
                         alerts++;
                         log.error("INVOICE_REVOKE_PENDING_TOO_LONG tenant={} invoice={} fiscal={} since={}",
                                 inv.getTenantNo(), inv.getInvoiceNo(), inv.getFiscalNumber(), inv.getRevokeRequestedAt());
+                        alert("INVOICE_REVOKE_PENDING_TOO_LONG", inv.getEntityNo(), "invoice=" + inv.getInvoiceNo() + " fiscal=" + inv.getFiscalNumber(), "since=" + inv.getRevokeRequestedAt());
                     }
                 }
             }
@@ -449,6 +516,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
             alerts++;
             log.warn("INVOICE_REVOKED_NOT_REISSUED tenant={} invoice={} fiscal={} periodEnd={}", inv.getTenantNo(),
                     inv.getInvoiceNo(), inv.getFiscalNumber(), end);
+            alert("INVOICE_REVOKED_NOT_REISSUED", inv.getEntityNo(), "invoice=" + inv.getInvoiceNo() + " fiscal=" + inv.getFiscalNumber(), "periodEnd=" + end);
         }
         return new int[] {done, failed, alerts};
     }
@@ -459,13 +527,22 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
         String clipped = reason == null ? "account problem" : reason.length() > 256 ? reason.substring(0, 256) : reason;
         if (profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", profile.getId())
                 .isNull("provider_held_at").set("provider_hold_reason", clipped).set("provider_held_at", now)
-                .set("updated_at", now)) == 1)
+                .set("updated_at", now)) == 1) {
             log.error("INVOICE_PROVIDER_HOLD tenant={} entity={} gateway={} reason={}", profile.getTenantNo(),
                     profile.getEntityNo(), profile.getGatewayCode(), clipped);
+            alert("INVOICE_PROVIDER_HOLD", profile.getEntityNo(), "gateway=" + profile.getGatewayCode(), "reason=" + clipped);
+        }
     }
 
     @Autowired(required = false)
     private InvoiceChannelService channels;
+
+    @Autowired(required = false)
+    private InvoiceOpsAlerts alerts;
+
+    private void alert(String code, String entityNo, String subject, String detail) {
+        if (alerts != null) alerts.raise(code, entityNo, subject, detail);
+    }
 
     private AccountContext accountContext(IvcTransmission task) {
         if (task.getChannelAccountNo() != null) {

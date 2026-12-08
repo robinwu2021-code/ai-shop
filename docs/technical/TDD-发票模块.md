@@ -319,6 +319,7 @@ scripts/check-sql-portability.mjs（扫 backend/，含 db/invoice）            
 
 1. 运营端「上传失败 / 即将超过 48 小时」清单（PRD §2 运营场景；需 ops 五处登记）。
 2. Turnkey 回执目录（处理结果、退件）回写 `ivc_transmission`；商业加值中心通道按签约方各加一个 `InvoiceGateway`。
+   （2026-12-08：错误目录退件回写已做，见 [TDD-发票中等项-告警留痕回执](TDD-发票中等项-告警留痕回执-2026-12-08.md)；大平台 ProcessResult 解析待有样本。）
 3. 手机条码真伪验证：接财政部验证接口（需营业人或加值中心 AppID）；目前只校验格式。
 4. 飞鹅等文本通道：其原生标签只有 Code128 / QR，没有证明联规定的 Code39，故证明联只走 PDF / 桌面 agent；如需飞鹅出证明联，须先确认机型支持 Code39。
 
@@ -956,7 +957,7 @@ MySQL 9 全类 34/34；ops-web `tsc` 无错；vitest 935 条中仅 `lib/mock/db/
 |---|---|---|
 | `InvoiceProvider` + 按动作拆的 `IssueCapability` … + `ProviderInvoker` + 命令对象 | 保留 `InvoiceGateway#send(GatewayRequest)` 作上传入口，只把上传之外的动作拆成能力接口 | 内嵌模块的开立是「本地取号 + 异步上传报文」，上传入口按报文种类已足够；命令对象等在线给号落地时再引入 |
 | `CredentialSet`（任意字段）+ `ivc_provider_credential_field` | `ProviderAccount(accountCode, keyId, secret)` 三元 | 已覆盖鲸跃、绿界 / 蓝新、签名接口与接入点的凭据形状；不新增表。secret 里的 JSON 键沿用 user / password，已封存数据不迁移 |
-| `ProviderCallRecorder` 调用留痕 | 未做 | 需 `ivc_provider_call_log` 表，留待独立服务阶段 |
+| `ProviderCallRecorder` 调用留痕 | 已做（2026-12-08，改记统一审计 `INVOICE_PROVIDER_CALL`，不建表） | 见 [TDD-发票中等项-告警留痕回执](TDD-发票中等项-告警留痕回执-2026-12-08.md) §2.2 |
 | 编号方式 `PROVIDER_ONLINE` / `LOCAL_SEQUENCE` | 只声明 | 开立主流程目前只支持号段；绿界（在线给号）与阿联酋（自编连续号）各需一段开立流程改造 |
 
 ### 19.5 尚未覆盖（接阿联酋 / 绿界前要做）

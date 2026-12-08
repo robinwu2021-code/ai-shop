@@ -40,6 +40,26 @@ public interface OpsAlertPort {
             String dedupKey) {}
 
     /**
+     * 发票模块出了要人处理的事（TDD-发票中等项 §2.1）：上传逾期、账号暂停、号段用尽、注销失败等。只发站内消息。
+     *
+     * @param receivers 有发票查看权限、数据范围含该主体的运营员工号，由发票模块按权限码反查
+     * @param link      运营端发票页
+     * @return 每个收件人都已入收件箱才为 true
+     */
+    default boolean invoiceAttention(InvoiceAttention attention, List<String> receivers, String link) {
+        return false;
+    }
+
+    /**
+     * @param code     事件码，与发票模块的固定关键字日志同名（如 {@code INVOICE_RANGE_EMPTY}）
+     * @param entityNo 开票主体；与主体无关的事为空
+     * @param subject  出事的对象（门店、发票、期别……），人能读
+     * @param detail   补充说明，不含密钥与厂商原文
+     * @param dedupKey 同一件事同一天的去重键（不含收件人，实现自己拼）
+     */
+    record InvoiceAttention(String code, String entityNo, String subject, String detail, String dedupKey) {}
+
+    /**
      * 有新的审批待处理（OpsKit {@code task.created}；TDD-OpsKit审批对接 §1.2）。只发站内消息，不发群机器人 —— 审批是对人的待办。
      *
      * @param opsReceivers 候选审批人（运营员工号），由审批适配器按候选权限码反查

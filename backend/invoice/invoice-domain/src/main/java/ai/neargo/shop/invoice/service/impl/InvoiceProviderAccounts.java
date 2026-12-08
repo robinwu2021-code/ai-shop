@@ -1,5 +1,6 @@
 package ai.neargo.shop.invoice.service.impl;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.secret.api.KeyOwner;
 import ai.neargo.secret.api.SecretException;
 import ai.neargo.secret.api.SecretNamespace;
@@ -124,19 +125,30 @@ public class InvoiceProviderAccounts {
     }
 
     /** 密钥库的拒绝（指错行、缺主密钥、验不过）与库本身的失败（连不上、缺权限）一律报 INVOICE_KEY_UNAVAILABLE */
-    private static <T> T guarded(String op, KeyOwner owner, Long blobId, Supplier<T> call) {
+    private <T> T guarded(String op, KeyOwner owner, Long blobId, Supplier<T> call) {
         try {
             return call.get();
         } catch (SecretException ex) {
             // 只记引用与归属，不记内容：引用指错行（换库没迁）在这里现形
             log.error("INVOICE_KEY_UNAVAILABLE op={} blob={} owner={}#{} reason={}", op, blobId, owner.ownerType(),
                     owner.ownerId(), ex.reason());
+            alert(op, owner, "reason=" + ex.reason());
             throw BizException.of(ErrorCode.INVOICE_KEY_UNAVAILABLE);
         } catch (DataAccessException ex) {
             log.error("INVOICE_KEY_UNAVAILABLE op={} blob={} owner={}#{} store={}", op, blobId, owner.ownerType(),
                     owner.ownerId(), ex.getClass().getSimpleName(), ex);
+            alert(op, owner, "store=" + ex.getClass().getSimpleName());
             throw BizException.of(ErrorCode.INVOICE_KEY_UNAVAILABLE);
         }
+    }
+
+    @Autowired(required = false)
+    private InvoiceOpsAlerts alerts;
+
+    private void alert(String op, KeyOwner owner, String detail) {
+        if (alerts != null)
+            alerts.raise("INVOICE_KEY_UNAVAILABLE", null, "owner=" + owner.ownerType() + "#" + owner.ownerId(),
+                    "op=" + op + " " + detail);
     }
 
     private SecretVault vault() {

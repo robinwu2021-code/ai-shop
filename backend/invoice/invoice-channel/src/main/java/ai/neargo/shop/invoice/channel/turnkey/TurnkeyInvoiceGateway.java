@@ -4,10 +4,18 @@ import ai.neargo.shop.invoice.channel.base.AbstractFileExchangeInvoiceGateway;
 import ai.neargo.shop.invoice.gateway.ProviderProfile;
 import ai.neargo.shop.invoice.gateway.ProviderProfile.NumberingMode;
 import ai.neargo.shop.invoice.gateway.ProviderProfile.ReportMode;
+import ai.neargo.shop.invoice.gateway.ReceiptCapability;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -21,11 +29,15 @@ import tools.jackson.databind.ObjectMapper;
  * <p><b>目录</b>：{@code shop.invoice.turnkey.root} 是 Turnkey 安装时配置的数据根；子路径按报文代号替换
  * {@code {mig}}，默认 {@code UpCast/B2SSTORAGE/{mig}/SRC}，与所装 Turnkey 版本的目录设置不一致时改配置即可。
  * 文件名 = 报文代号 + 业务号；原子落盘与重发覆盖由基类保证。
- * 「送达」只表示文件已交给 Turnkey；大平台的处理结果由 Turnkey 的回执目录给出，接回执是下一步。
+ * 「送达」只表示文件已交给 Turnkey。
+ *
+ * <p><b>回执</b>（TDD-发票中等项 §2.3）：Turnkey 处理不了的文件会被移进错误目录（{@code shop.invoice.turnkey.error-pattern}，
+ * 默认 {@code UpCast/B2SSTORAGE/{mig}/ERR}）。{@link #pollReceipts} 列出其中较新的文件，按同名换回交出时的路径作回执号 ——
+ * 送达时回给上传任务的 {@code gateway_ref} 就是那个路径。只读目录，不删不移。大平台的 ProcessResult 本期不解析。
  */
 @Component
 @ConditionalOnProperty(name = "shop.invoice.turnkey.root")
-public class TurnkeyInvoiceGateway extends AbstractFileExchangeInvoiceGateway {
+public class TurnkeyInvoiceGateway extends AbstractFileExchangeInvoiceGateway implements ReceiptCapability {
 
     static final ProviderProfile PROFILE =
             new ProviderProfile(Set.of("TW_EGUI"), NumberingMode.LOCAL_RANGE, ReportMode.FILE_DROP, false);
@@ -35,13 +47,56 @@ public class TurnkeyInvoiceGateway extends AbstractFileExchangeInvoiceGateway {
 
     private final Path root;
     private final String pathPattern;
+    private final String errorPattern;
 
     public TurnkeyInvoiceGateway(@Value("${shop.invoice.turnkey.root}") String root,
             @Value("${shop.invoice.turnkey.path-pattern:UpCast/B2SSTORAGE/{mig}/SRC}") String pathPattern,
+            @Value("${shop.invoice.turnkey.error-pattern:UpCast/B2SSTORAGE/{mig}/ERR}") String errorPattern,
             ObjectMapper json) {
         super(json);
         this.root = Path.of(root);
         this.pathPattern = pathPattern;
+        this.errorPattern = errorPattern;
+    }
+
+    @Override
+    public List<Receipt> pollReceipts(Instant since) {
+        var out = new ArrayList<Receipt>();
+        for (var mig : List.copyOf(new TreeSet<>(ROOT_ELEMENT.keySet()))) {
+            Path errors = root.resolve(errorPattern.replace("{mig}", mig));
+            if (!Files.isDirectory(errors)) continue;
+            Path sources = root.resolve(pathPattern.replace("{mig}", mig));
+            try (var files = Files.list(errors)) {
+                for (var file : files.filter(f -> f.getFileName().toString().endsWith(".xml")).sorted().toList()) {
+                    Instant at = changedAt(file);
+                    if (at == null || !at.isAfter(since)) continue;
+                    String name = file.getFileName().toString();
+                    out.add(new Receipt(sources.resolve(name).toString(), Receipt.Result.REJECTED,
+                            "TURNKEY_ERR:" + name, at));
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 文件进错误目录的时刻：取修改时间与 inode 变更时间里较晚的。Turnkey 是「移」文件，移动不改修改时间
+     * （那是我们写出的时刻，早于任务标为送达），但会改 inode 变更时间；没有 unix 属性的系统退回修改时间。
+     */
+    static Instant changedAt(Path file) {
+        try {
+            Instant modified = Files.getLastModifiedTime(file).toInstant();
+            try {
+                Instant changed = ((FileTime) Files.getAttribute(file, "unix:ctime")).toInstant();
+                return changed.isAfter(modified) ? changed : modified;
+            } catch (UnsupportedOperationException | IllegalArgumentException e) {
+                return modified;
+            }
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     @Override

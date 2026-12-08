@@ -2053,6 +2053,46 @@
           }
         }
       }
+    },
+    "/callback/invoice/{gatewayCode}": {
+      "post": {
+        "summary": "开票厂商推送回执",
+        "description": "公开入口、无登录，真伪由厂商实现按自己的签名规则验（TDD-发票中等项-告警留痕回执 §2.3）。退件把已送达的上传任务转待人工，确认把未送达的补记为送达。现有厂商都没有推送，本入口先就位；Turnkey 的退件由定时任务扫错误目录取得，不经这里。",
+        "security": [],
+        "parameters": [
+          {
+            "name": "gatewayCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "厂商代号，如 CETUSTEK"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "*/*": {
+              "schema": {
+                "type": "string"
+              },
+              "description": "厂商原文，原样交给厂商实现验签与解析"
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已处理，回纯文本 OK"
+          },
+          "401": {
+            "description": "验签失败"
+          },
+          "404": {
+            "description": "没有这个厂商，或该厂商不支持推送回执"
+          }
+        }
+      }
     }
   },
   "components": {

@@ -1,5 +1,7 @@
 package ai.neargo.shop.invoice.job;
 
+import ai.neargo.shop.invoice.service.impl.InvoiceOpsAlerts;
+import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
@@ -25,6 +27,8 @@ public class InvoiceDeliveryJob implements JobHandler {
     private final InvoiceDeliveryService deliveries;
     private final boolean localWorker;
     private ScheduledExecutorService executor;
+    @Autowired(required = false)
+    private InvoiceOpsAlerts alerts;
 
     public InvoiceDeliveryJob(InvoiceDeliveryService deliveries,
             @Value("${shop.invoice.delivery.local-worker:false}") boolean localWorker) {
@@ -42,6 +46,7 @@ public class InvoiceDeliveryJob implements JobHandler {
                 run(null);
             } catch (RuntimeException failure) {
                 log.warn("INVOICE_DELIVERY_SWEEP_FAILED type={}", failure.getClass().getSimpleName());
+                if (alerts != null) alerts.raise("INVOICE_DELIVERY_SWEEP_FAILED", null, "invoice-delivery", "type=" + failure.getClass().getSimpleName());
             }
         }, 5, 30, TimeUnit.SECONDS);
     }
