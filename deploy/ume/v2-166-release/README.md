@@ -294,3 +294,15 @@
 - 结果：06:29:48 重启，06:30:42 起好（52 秒），health 200；容器挂载新包；ERROR 只有原有的 ship-track 密钥未配。`/biz/invoice-setup/providers`、`/biz/invoices?sourceNo=` 未登录回 401（路由在）。
 - App 核对（10:43 本地，Pocket emulator-5584，设备语言 en-US）：發票紀錄列表 `GET /biz/invoices` 200（每行都算 `actions`）；發票設定 `GET /biz/invoice-setup/providers` 200，厂商显示「Cetustek」—— App 源码里没有这个写法（兜底是代号 CETUSTEK），即服务端新 `name` 的英文词条；HR-22644561 详情「開立通道」同样显示 Cetustek。`actions`、`sourceNo` 现有 App 界面还没用到，只确认了接口不报错。
 - 回退：`sudo cp /data0/app/ai-shop-v2-beauty/release-ref.before-95d60f1e8-20261208T062943Z /data0/app/ai-shop-v2-beauty/release-ref && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`（回到 `b1f2b6f28`）。
+
+### .81 beauty · 2026-12-08 08:05Z（UTC）· 发票中等项 + 发票定时任务本进程调度（`157de7872`）
+- 依据：用户「批准，按顺序做」「等它合入 v2 再部署」。设计见 `docs/technical/TDD-发票中等项-告警留痕回执-2026-12-08.md`（§7 方案 B）。
+- 先决（.61，用户批准）：`n_service.ivc_transmission` id 5–10 共 6 条 STUB 测试票待传任务，先 `mysqldump` 备份（6 条 INSERT，均 STUB；还原前先删备份里的 `SQL_LOG_BIN` / `GTID_PURGED` 行），再改 `status='REVIEW'`、`deadline_level=2`、写 `last_error` 说明，不删。改后无 PENDING / FAILED / SENDING 任务。
+- 包：v2 `157de7872`（已推送；含打印物流分支合入、`79e6d177a`、`80ce4ba26`），临时工作树干净构建，`-P beauty-embedded,commerce-embedded,retail-commerce-embedded`，`releases/shop-app-v2-157de7872-beauty.jar`，sha256 前缀 `0a65d929fd2ae1ce`，本机与服务器一致（经 `/tmp` 上传，`sudo install` 为 root 644）。换包前跑 `8874563d0-beauty`（打印会话 07:39 所发，该会话确认已验完、不再使用 .81），无他人锁；本次锁 `.claude-157de7872-release.lock` 已删。
+- `run.sh`：第 23 行加 `-e SHOP_INVOICE_LOCAL_WORKER=true -e SHOP_INVOICE_TRANSMISSION_ENABLED=true -e SHOP_INVOICE_RANGE_WATCH_ENABLED=true`；打印会话加的 `--shop.modules.print.datasource=service61` 保留。主数据源实际是 `n_base`（`shedlock`、`sys_job_run` 都在），不需要 n_job 授权。
+- 结果：08:05:46 启动，08:06:38 起好（50 秒），容器内 health `UP`；ERROR 只有原有的 ship-track 密钥未配。`INVOICE_LOCAL_WORKER_STARTED jobs=[invoice-transmission, invoice-report-deadline, invoice-range-watermark]`。
+  - `invoice-transmission` 每分钟一轮，经 ShedLock（`n_base.shedlock`，`locked_by=ume-els2`）执行，`sys_job_run` 状态 OK、连续失败 0；`sent=0`，回执各项 0。
+  - `invoice-report-deadline` 08:10:40 首轮：`warned=0 overdue=0`（停放的 STUB 任务没有触发告警）。
+  - `invoice-range-watermark` 每半小时（`20 5/30 * * * *`），首轮 08:35:20，本记录未等到。
+  - `ivc_transmission`：SENT 30、REVIEW 6（即上面停放的 STUB）。
+- 回退：`sudo cp /data0/app/ai-shop-v2-beauty/run.sh.before-157de7872-20261208T080445Z /data0/app/ai-shop-v2-beauty/run.sh && sudo cp /data0/app/ai-shop-v2-beauty/release-ref.before-157de7872-20261208T080445Z /data0/app/ai-shop-v2-beauty/release-ref && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`（回到 `8874563d0`，任务开关一并去掉）；旧容器留作 `ai-shop-v2-beauty-before-157de7872`（已停，restart=no）。STUB 任务按备份还原。
