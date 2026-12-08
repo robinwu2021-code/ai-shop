@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.monitor.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import ai.neargo.shop.print.core.persistence.entity.PrnScenePolicy;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.ScenePolicyMapper;
 import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
@@ -41,7 +44,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
     private final JobMapper jobs;
     private final PrnPrinterMapper printers;
     private final PrnPrinterRuntimeMapper runtimes;
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final ScenePolicyMapper policies;
     private final PrnReconcileCursorMapper cursors;
     private final PrnOperationMapper operations;
@@ -64,7 +67,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
             JobMapper j,
             PrnPrinterMapper p,
             PrnPrinterRuntimeMapper rt,
-            PrnRequestMapper req,
+            RequestMapper req,
             ScenePolicyMapper policy,
             PrnReconcileCursorMapper c,
             PrnOperationMapper o,
@@ -198,6 +201,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
         for (var r :
                 requests.selectList(
                         new QueryWrapper<PrnRequest>()
+                                .eq("request_type", "LIVE")
                                 .eq("status", "BLOCKED")
                                 .orderByAsc("updated_at")
                                 .last("LIMIT " + budget.maxItems()))) {

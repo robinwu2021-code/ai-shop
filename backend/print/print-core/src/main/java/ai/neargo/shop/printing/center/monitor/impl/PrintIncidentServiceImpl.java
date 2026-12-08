@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.monitor.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import ai.neargo.shop.print.core.persistence.entity.PrnScenePolicy;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
@@ -27,7 +30,7 @@ import java.util.*;
 
 @Service
 public class PrintIncidentServiceImpl implements PrintIncidentService {
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final JobMapper jobs;
     private final PrintJsonCodec json;
     private final PrnIncidentMapper incidents;
@@ -38,7 +41,7 @@ public class PrintIncidentServiceImpl implements PrintIncidentService {
             PrnIncidentMapper i,
             OutboxEventBus e,
             ai.neargo.shop.printing.center.audit.PrintActionAppender a,
-            PrnRequestMapper requests,
+            RequestMapper requests,
             JobMapper jobs,
             PrintJsonCodec json) {
         this.requests = requests;

@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.dispatch.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import ai.neargo.shop.print.core.persistence.entity.PrnScenePolicy;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
@@ -38,7 +41,7 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
     @org.springframework.beans.factory.annotation.Autowired
     public void setDeviceGate(ai.neargo.shop.printing.service.PrintDeviceGate gate) {deviceGate=gate;}
 
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final PrnReceiptMapper receipts;
     private final AttemptMapper attempts;
     private final JobMapper jobs;
@@ -61,7 +64,7 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
             PrintJsonCodec c,
             OutboxEventBus e,
             @Qualifier(ModuleDataSources.PRINT_TX_MANAGER) PlatformTransactionManager manager,
-            PrnRequestMapper requests) {
+            RequestMapper requests) {
         this.requests = requests;
         receipts = r;
         attempts = a;

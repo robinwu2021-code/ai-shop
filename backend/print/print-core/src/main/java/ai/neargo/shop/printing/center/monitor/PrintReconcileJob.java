@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.monitor;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
@@ -25,14 +28,14 @@ import java.util.*;
 @Service
 public class PrintReconcileJob {
     private final PrnReconcileCursorMapper cursors;
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final PrintSourceRegistry sources;
     private final PrintFacade facade;
     private final PrintActionAppender audit;
 
     public PrintReconcileJob(
             PrnReconcileCursorMapper c,
-            PrnRequestMapper r,
+            RequestMapper r,
             PrintSourceRegistry s,
             PrintFacade f,
             PrintActionAppender a) {
@@ -84,6 +87,7 @@ public class PrintReconcileJob {
         for (var ref : page.facts()) {
             if (requests.selectCount(
                             PrintSupport.<PrnRequest>scoped(command.scope())
+                                    .eq("request_type", "LIVE")
                                     .eq("biz_no", ref.factNo())
                                     .eq("scene", ref.scene()))
                     == 0) {

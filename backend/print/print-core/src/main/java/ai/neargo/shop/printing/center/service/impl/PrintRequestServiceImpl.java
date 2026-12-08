@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.common.PageData;
@@ -22,14 +25,14 @@ import java.util.*;
 
 @Service
 public class PrintRequestServiceImpl implements PrintRequestService {
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final PrnBatchMapper batches;
     private final ai.neargo.shop.printing.center.service.PrintGenerationRecovery facade;
     private final PrintOperationService ops;
     private final PrintJsonCodec json;
 
     public PrintRequestServiceImpl(
-            PrnRequestMapper r,
+            RequestMapper r,
             PrnBatchMapper b,
             ai.neargo.shop.printing.center.service.PrintGenerationRecovery f,
             PrintOperationService o,
@@ -49,6 +52,7 @@ public class PrintRequestServiceImpl implements PrintRequestService {
                                 pageNumber(q.page()),
                                 pageSize(q.size())),
                         PrintSupport.<PrnRequest>scoped(scope(a))
+                                .eq("request_type", "LIVE")
                                 .eq(q.orderNo() != null, "order_no", q.orderNo())
                                 .eq(q.subOrderNo() != null, "sub_order_no", q.subOrderNo())
                                 .eq(q.scene() != null, "scene", q.scene())
@@ -64,7 +68,9 @@ public class PrintRequestServiceImpl implements PrintRequestService {
     }
 
     public RequestDetailVO getRequest(String no, PrintActor a) {
-        var r = requests.selectOne(PrintSupport.<PrnRequest>scoped(scope(a)).eq("request_no", no));
+        var r = requests.selectOne(PrintSupport.<PrnRequest>scoped(scope(a))
+                .eq("request_type", "LIVE")
+                .eq("request_no", no));
         require(r != null, "print.notFound");
         return new RequestDetailVO(
                 PrintViews.request(r),

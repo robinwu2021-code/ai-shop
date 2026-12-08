@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.simulation.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
@@ -40,7 +43,7 @@ public class DefaultPrintSimulationFacade implements PrintSimulationFacade {
     @Autowired @Qualifier(ModuleDataSources.PRINT_TX_MANAGER) private PlatformTransactionManager transactionManager;
 
     private final PrintExportFacade exports;
-    private final PrnSimulationRunMapper simulations;
+    private final RequestMapper simulations;
     private final JobMapper jobs;
     private final PrintSourceRegistry sources;
     private final PrintSceneRegistry scenes;
@@ -52,7 +55,7 @@ public class DefaultPrintSimulationFacade implements PrintSimulationFacade {
     private final PrintOperationService ops;
 
     public DefaultPrintSimulationFacade(
-            PrnSimulationRunMapper s,
+            RequestMapper s,
             JobMapper j,
             PrintSourceRegistry r,
             PrintSceneRegistry c,
@@ -180,24 +183,23 @@ public class DefaultPrintSimulationFacade implements PrintSimulationFacade {
                     }
                     require(frozen.size() <= 10, "print.simulationLimit");
                     var input = json.freeze(new SimulationInput(frozen, fields));
-                    var row = init(new PrnSimulationRun(), scope(a));
-                    row.setSimulationNo(no);
+                    var row = init(new PrnRequest(), scope(a));
+                    row.setRequestNo(no);
+                    row.setRequestType("SIMULATION");
                     row.setOperationNo(operationNo);
                     row.setStoreNo(a.storeNo());
                     row.setScene(c.scene());
-                    row.setSourceType(c.source().type().name());
                     row.setSourceRef(json.write(c.source()));
                     row.setFixtureCode(c.fixtureCode().name());
                     row.setFixtureVersion("1");
-                    row.setInputSnapshot(input.canonicalJson());
-                    row.setInputHash(input.sha256());
+                    row.setSourceSnapshot(input.canonicalJson());
+                    row.setSourceSnapshotHash(input.sha256());
                     row.setTemplateResolutionSnapshot("{}");
                     row.setDocumentSnapshots(input.canonicalJson());
                     row.setStatus("PENDING");
                     row.setExpectedResults("{}");
                     row.setActualResults("{}");
-                    row.setEventJournal("[]");
-                    row.setNextRunAt(now());
+                    row.setNextCheckAt(now());
                     row.setCreatedBy(a.actorNo());
                     simulations.insert(row);
                     AfterCommit.runOutsideTransaction("print-artifact "+no,transactionManager,
@@ -237,13 +239,15 @@ public class DefaultPrintSimulationFacade implements PrintSimulationFacade {
 
     public PageData<SimulationView> page(SimulationQuery q, PrintActor a) {
         require(a.storeNo().equals(q.storeNo()), "print.forbidden");
-        var rows = PrintSupport.<PrnSimulationRun>scoped(scope(a))
+        var rows = PrintSupport.<PrnRequest>scoped(scope(a))
+                .eq("request_type", "SIMULATION")
                 .eq(q.scene() != null, "scene", q.scene())
                 .eq(q.status() != null, "status", q.status());
         if (q.factNo() != null) {
             require(q.factNo().matches("[A-Za-z0-9_-]{1,64}"), "print.invalidFactNo");
             // MySQL normalizes spacing in JSON columns. Match the complete factNo value.
-            rows.eq("source_type", SimulationSourceType.FACT.name())
+            // 来源类型在 source_ref 里（设计不单设列）
+            rows.apply("REGEXP_LIKE(source_ref, {0})", "\"type\"\\s*:\\s*\"" + SimulationSourceType.FACT.name() + "\"")
                     .apply("REGEXP_LIKE(source_ref, {0})", "\"factNo\"\\s*:\\s*\""
                             + q.factNo() + "\"");
         }
@@ -258,24 +262,32 @@ public class DefaultPrintSimulationFacade implements PrintSimulationFacade {
     public SimulationView get(String no, PrintActor a) {
         var r =
                 simulations.selectOne(
-                        PrintSupport.<PrnSimulationRun>scoped(scope(a)).eq("simulation_no", no));
+                        PrintSupport.<PrnRequest>scoped(scope(a))
+                                .eq("request_type", "SIMULATION")
+                                .eq("request_no", no));
         require(r != null, "print.notFound");
-        var input = json.read(r.getInputSnapshot(), SimulationInput.class);
+        var input = json.read(r.getSourceSnapshot(), SimulationInput.class);
         access(scope(a), a, input.requiredDataScopes());
         return view(r);
     }
 
-    private SimulationView view(PrnSimulationRun r) {
+    private SimulationView view(PrnRequest r) {
         var source = json.read(r.getSourceRef(), SimulationSource.class);
         return new SimulationView(
-                r.getSimulationNo(),
+                r.getRequestNo(),
                 r.getScene(),
                 r.getStatus(),
                 r.getFixtureCode(),
                 json.freeze(r.getExpectedResults()),
                 json.freeze(r.getActualResults()),
-                json.freeze(r.getEventJournal()),
-                r.getRevision(),
+                json.freeze(journal(r.getActualResults())),
+                r.getVersion(),
                 source.factRef() == null ? null : source.factRef().factNo());
+    }
+
+    /** 事件流水随实际结果存在 actual_results.journal（设计不单设列）。 */
+    private String journal(String actual) {
+        var node = json.read(actual == null ? "{}" : actual, Map.class).get("journal");
+        return json.write(node == null ? List.of() : node);
     }
 }

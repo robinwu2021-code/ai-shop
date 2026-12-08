@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.print.api.*;
@@ -30,7 +33,7 @@ public class PrintReprintServiceImpl implements PrintReprintService {
     private final PrintJsonCodec json;
     private final PrintSystemSlotPolicy slots;
     private final PrintSceneRegistry scenes;
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final PrintSourceRegistry sources;
     private final PrintExportFacade exports;
 
@@ -43,7 +46,7 @@ public class PrintReprintServiceImpl implements PrintReprintService {
             PrintJsonCodec c,
             PrintSystemSlotPolicy s,
             PrintSceneRegistry sc,
-            PrnRequestMapper requests,
+            RequestMapper requests,
             PrintSourceRegistry sources,
             PrintExportFacade exports) {
         jobs = j;

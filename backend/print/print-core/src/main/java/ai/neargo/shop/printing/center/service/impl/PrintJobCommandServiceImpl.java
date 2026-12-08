@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
@@ -34,7 +37,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
     private final ai.neargo.shop.printing.center.audit.PrintActionAppender audit;
     private final JobMapper jobs;
     private final AttemptMapper attempts;
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final PrnPrinterMapper printers;
     private final PrnPrinterRuntimeMapper runtimes;
     private final PrintOperationService ops;
@@ -46,7 +49,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
     public PrintJobCommandServiceImpl(
             JobMapper j,
             AttemptMapper a,
-            PrnRequestMapper r,
+            RequestMapper r,
             PrnPrinterMapper p,
             PrnPrinterRuntimeMapper rt,
             PrintOperationService o,

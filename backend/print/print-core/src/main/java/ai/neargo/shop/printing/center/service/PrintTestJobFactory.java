@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.service;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
@@ -24,7 +27,7 @@ import java.util.*;
 public class PrintTestJobFactory {
     private final PrnPrinterMapper printers;
     private final PrnPrinterRuntimeMapper runtimes;
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final PrnBatchMapper batches;
     private final JobMapper jobs;
     private final PrintSceneRegistry scenes;
@@ -37,7 +40,7 @@ public class PrintTestJobFactory {
     public PrintTestJobFactory(
             PrnPrinterMapper p,
             PrnPrinterRuntimeMapper rt,
-            PrnRequestMapper r,
+            RequestMapper r,
             PrnBatchMapper b,
             JobMapper j,
             PrintSceneRegistry s,
@@ -130,6 +133,7 @@ public class PrintTestJobFactory {
         var frozen = layout.layout(doc, profile);
         var r = init(new PrnRequest(), scope);
         r.setRequestNo(no("PR"));
+        r.setRequestType("LIVE");
         r.setStoreNo(a.storeNo());
         r.setBizType("PRINTER_TEST");
         r.setBizNo(printerNo);

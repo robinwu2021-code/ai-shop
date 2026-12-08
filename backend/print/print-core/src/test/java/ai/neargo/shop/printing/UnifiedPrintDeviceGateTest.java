@@ -6,7 +6,7 @@ import ai.neargo.shop.printing.center.audit.PrintActionAppender;
 import ai.neargo.shop.printing.center.dispatch.impl.PrinterLeaseServiceImpl;
 import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.PrnPrinterMapper;
 import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.PrnPrinterRuntimeMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.PrnRequestMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 import ai.neargo.shop.printing.mapper.PrintMappers.AttemptMapper;
 import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
 import ai.neargo.shop.printing.service.PrintDeviceGate;
@@ -29,7 +29,7 @@ class UnifiedPrintDeviceGateTest {
     private final PrnPrinterRuntimeMapper runtimes = mock(PrnPrinterRuntimeMapper.class);
     private final JobMapper richJobs = mock(JobMapper.class);
     private final AttemptMapper richAttempts = mock(AttemptMapper.class);
-    private final PrnRequestMapper requests = mock(PrnRequestMapper.class);
+    private final RequestMapper requests = mock(RequestMapper.class);
     private PrintDeviceGate gate;
     private PrinterLeaseServiceImpl center;
 

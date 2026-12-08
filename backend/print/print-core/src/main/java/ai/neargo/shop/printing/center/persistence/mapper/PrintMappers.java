@@ -23,7 +23,6 @@ public final class PrintMappers {
 
 
 
-    public interface PrnRequestMapper extends BaseMapper<PrnRequest> {}
 
     public interface PrnBatchMapper extends BaseMapper<PrnBatch> {}
 
@@ -43,7 +42,6 @@ public final class PrintMappers {
 
     public interface PrnReconcileCursorMapper extends BaseMapper<PrnReconcileCursor> {}
 
-    public interface PrnSimulationRunMapper extends BaseMapper<PrnSimulationRun> {}
 
     public interface PrnExportTaskMapper extends BaseMapper<PrnExportTask> {}
 }

@@ -16,8 +16,11 @@ import org.aopalliance.intercept.MethodInterceptor;
 public class PrintMerchantScopeBoundary implements BeanPostProcessor {
     @Override public Object postProcessAfterInitialization(Object bean,String name) {
         String type=org.springframework.aop.support.AopUtils.getTargetClass(bean).getName();
+        // 模拟、导出入口也读 prn_request / prn_job（受数据域登记），与服务层同一道门店授权后再换掉 SELF 范围
         if(!type.startsWith("ai.neargo.shop.printing.center.service.")
-                && !type.startsWith("ai.neargo.shop.printing.center.operation.")) return bean;
+                && !type.startsWith("ai.neargo.shop.printing.center.operation.")
+                && !type.startsWith("ai.neargo.shop.printing.center.simulation.impl.")
+                && !type.startsWith("ai.neargo.shop.printing.center.export.impl.")) return bean;
         var proxy=new ProxyFactory(bean);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice((MethodInterceptor) call -> {

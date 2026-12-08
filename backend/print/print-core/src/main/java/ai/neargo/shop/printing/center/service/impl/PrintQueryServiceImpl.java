@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.common.PageData;
@@ -28,7 +31,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
     private final ai.neargo.shop.printing.center.source.PrintSourceRegistry sources;
     private final PrintSceneRegistry scenes;
     private final JobMapper jobs;
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final PrnBatchMapper batches;
     private final AttemptMapper attempts;
     private final PrnReceiptMapper receipts;
@@ -38,7 +41,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
 
     public PrintQueryServiceImpl(
             JobMapper j,
-            PrnRequestMapper r,
+            RequestMapper r,
             PrnBatchMapper b,
             AttemptMapper a,
             PrnReceiptMapper rc,

@@ -98,6 +98,23 @@ public final class PrintSupport {
         require(expected != null && expected.equals(row.getVersion()), "print.revisionConflict");
     }
 
+    /** 新持久层的打印请求（prn_request，正式与模拟同表，带 {@code @Version}）；类型由调用方定。 */
+    public static ai.neargo.shop.print.core.persistence.entity.PrnRequest init(
+            ai.neargo.shop.print.core.persistence.entity.PrnRequest r, PrintScope s) {
+        r.setTenantNo(s.tenantNo());
+        r.setEntityNo(s.entityNo());
+        r.setStoreNo(s.storeNo());
+        r.setVersion(0L);
+        r.setCreatedAt(now());
+        r.setUpdatedAt(now());
+        return r;
+    }
+
+    public static void revision(ai.neargo.shop.print.core.persistence.entity.PrnRequest row, Long expected) {
+        require(row != null, "print.notFound");
+        expect(row.getVersion(), expected);
+    }
+
     /** 接口带来的 expectedRevision 与行上的乐观锁 version 比对（新持久层各表通用）。 */
     public static void expect(Long version, Long expected) {
         require(expected != null && expected.equals(version), "print.revisionConflict");

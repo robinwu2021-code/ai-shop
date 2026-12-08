@@ -1,5 +1,7 @@
 package ai.neargo.shop.printing.center.support;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
@@ -85,7 +87,7 @@ public final class PrintViews {
                 r.getScene(),
                 r.getStatus(),
                 r.getBlockCode(),
-                r.getRevision(),
+                r.getVersion(),
                 instant(r.getCreatedAt()));
     }
 

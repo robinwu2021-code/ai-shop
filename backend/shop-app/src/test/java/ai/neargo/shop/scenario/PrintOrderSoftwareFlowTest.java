@@ -248,7 +248,7 @@ class PrintOrderSoftwareFlowTest {
 
     @Test
     void authenticatedCanonicalMerchantAccountIsRetainedInPrintRequestAndAudit() throws Exception {
-        String account = "A".repeat(64), entity = "PRINT-ACTOR-ENTITY", store = "PRINT-ACTOR-STORE";
+        String account = "A".repeat(32), entity = "PRINT-ACTOR-ENTITY", store = "PRINT-ACTOR-STORE";
         jdbc.update("INSERT INTO mch_entity(entity_no,name,status,market,tenant_no,created_at,updated_at) "
                 + "VALUES (?,'long printing actor','ACTIVE','CN','MAIN',now(),now())", entity);
         jdbc.update("INSERT INTO mch_store(store_no,entity_no,name,status,is_default,tenant_no,created_at,updated_at) "
@@ -272,13 +272,13 @@ class PrintOrderSoftwareFlowTest {
         try {
             assertEquals(account, jdbc.queryForObject("SELECT actor_no FROM prn_operation WHERE operation_no=?",
                     String.class, operation));
-            assertEquals(account, jdbc.queryForObject("SELECT created_by FROM prn_simulation_run WHERE simulation_no=?",
+            assertEquals(account, jdbc.queryForObject("SELECT created_by FROM prn_request WHERE request_type='SIMULATION' AND request_no=?",
                     String.class, simulation));
             assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM prn_action_log WHERE entity_no=? AND actor_no=?",
                     Long.class, entity, account) > 0);
         } finally {
             // This actor-attribution probe must not leave work for the next worker acceptance case.
-            jdbc.update("DELETE FROM prn_simulation_run WHERE simulation_no=? AND operation_no=? AND entity_no=? AND created_by=?",
+            jdbc.update("DELETE FROM prn_request WHERE request_type='SIMULATION' AND request_no=? AND operation_no=? AND entity_no=? AND created_by=?",
                     simulation, operation, entity, account);
         }
     }

@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.export.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.printing.*;
 
@@ -41,7 +44,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
     @Autowired @Qualifier(ModuleDataSources.PRINT_TX_MANAGER) private PlatformTransactionManager transactionManager;
 
     private final PrnExportTaskMapper exports;
-    private final PrnSimulationRunMapper simulations;
+    private final RequestMapper simulations;
     private final PrnBatchMapper batches;
     private final JobMapper jobs;
     private final PrintOperationService ops;
@@ -56,7 +59,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
 
     public DefaultPrintExportFacade(
             PrnExportTaskMapper e,
-            PrnSimulationRunMapper s,
+            RequestMapper s,
             PrnBatchMapper b,
             JobMapper j,
             PrintOperationService o,
@@ -133,8 +136,8 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                     } else if (source.type() == ExportSourceType.SIMULATION) {
                         var sim =
                                 simulations.selectOne(
-                                        PrintSupport.<PrnSimulationRun>scoped(scope(a))
-                                                .eq("simulation_no", source.no()));
+                                        PrintSupport.<PrnRequest>scoped(scope(a))
+                                                .eq("request_type", "SIMULATION").eq("request_no", source.no()));
                         require(sim != null, "print.notFound");
                         revision(sim, source.expectedRevision());
                         var input = json.read(sim.getDocumentSnapshots(), SimulationInput.class);
@@ -255,8 +258,8 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
         if ("SIMULATION".equals(e.getSourceType()))
             require(
                     simulations.selectCount(
-                                    PrintSupport.<PrnSimulationRun>scoped(scope(a))
-                                            .eq("simulation_no", e.getSourceNo()))
+                                    PrintSupport.<PrnRequest>scoped(scope(a))
+                                            .eq("request_type", "SIMULATION").eq("request_no", e.getSourceNo()))
                             == 1,
                     "print.sourceUnavailable");
         else if ("JOB".equals(e.getSourceType()))

@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.common.PageData;
@@ -28,7 +31,7 @@ import java.util.*;
 public class PrintMonitorServiceImpl implements PrintMonitorService {
     private final PrnPrinterMapper printers;
     private final JobMapper jobs;
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final PrnIncidentMapper incidents;
     private final PrnActionLogMapper logs;
     private final PrnStoreStreamMapper streams;
@@ -38,7 +41,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
     public PrintMonitorServiceImpl(
             PrnPrinterMapper p,
             JobMapper j,
-            PrnRequestMapper r,
+            RequestMapper r,
             PrnIncidentMapper i,
             PrnActionLogMapper l,
             PrnStoreStreamMapper s,
@@ -73,7 +76,9 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                                                 "RETRY_WAIT"))),
                 jobs.selectCount(PrintSupport.<PrnJob>scoped(scope(a)).eq("delivery_stage", "UNKNOWN")),
                 requests.selectCount(
-                        PrintSupport.<PrnRequest>scoped(scope(a)).eq("status", "BLOCKED")),
+                        PrintSupport.<PrnRequest>scoped(scope(a))
+                                .eq("request_type", "LIVE")
+                                .eq("status", "BLOCKED")),
                 Instant.now());
     }
 

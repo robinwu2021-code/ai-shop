@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
@@ -31,7 +34,7 @@ public class DefaultPrintFacade
     private final PrintJsonCodec json;
     private final PrintOperationService ops;
     private final PrintActionAppender audit;
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final PrnBatchMapper batches;
     private final JobMapper jobs;
     private final ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.ScenePolicyMapper policies;
@@ -52,7 +55,7 @@ public class DefaultPrintFacade
             PrintJsonCodec j,
             PrintOperationService o,
             PrintActionAppender a,
-            PrnRequestMapper r,
+            RequestMapper r,
             PrnBatchMapper b,
             JobMapper jobs,
             ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.ScenePolicyMapper p,
@@ -194,7 +197,10 @@ public class DefaultPrintFacade
                 && policy.getUpdatedAt().isAfter(LocalDateTime.ofInstant(fact.occurredAt(), ZoneOffset.UTC)))
             policy = null;
         var request = existing == null ? init(new PrnRequest(), scope) : existing;
-        if (existing == null) request.setRequestNo(no("PR"));
+        if (existing == null) {
+            request.setRequestNo(no("PR"));
+            request.setRequestType("LIVE");
+        }
         request.setStoreNo(scope.storeNo());
         request.setOrderNo(fact.orderNo());
         request.setSubOrderNo(fact.subOrderNo());
@@ -377,9 +383,8 @@ public class DefaultPrintFacade
         request.setStatus("GENERATED");
         request.setBlockCode(null);
         request.setNextCheckAt(null);
-        request.setRevision(request.getRevision() + 1);
         request.setUpdatedAt(now());
-        requests.updateById(request);
+        updated(requests.updateById(request));
         var submission = submission(request, actor);
         if (!invoiceExports.isEmpty()) {
             submission = new PrintSubmission(submission.requestNo(), submission.batchNos(),
@@ -435,9 +440,8 @@ public class DefaultPrintFacade
     private void saveRequest(PrnRequest r) {
         if (r.getId() == null) requests.insert(r);
         else {
-            r.setRevision(r.getRevision() + 1);
             r.setUpdatedAt(now());
-            requests.updateById(r);
+            updated(requests.updateById(r));
         }
     }
 

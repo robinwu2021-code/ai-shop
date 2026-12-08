@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.simulation;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.printing.center.simulation.SimulationModels.*;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
@@ -29,14 +32,14 @@ import java.util.*;
 @Service
 public class SimulationRunner {
     private final SimulatedDispatch simulated;
-    private final PrnSimulationRunMapper simulations;
+    private final RequestMapper simulations;
     private final SimulationFixtures fixtures;
     private final PrintStatePolicy policy;
     private final PrintJsonCodec json;
     private final TransactionTemplate tx;
 
     public SimulationRunner(
-            PrnSimulationRunMapper s,
+            RequestMapper s,
             SimulationFixtures f,
             PrintStatePolicy p,
             PrintJsonCodec j,
@@ -59,19 +62,10 @@ public class SimulationRunner {
                             status -> {
                                 var r =
                                         simulations.selectOne(
-                                                new QueryWrapper<PrnSimulationRun>()
-                                                        .and(
-                                                                q ->
-                                                                        q.eq("status", "PENDING")
-                                                                                .or(
-                                                                                        q2 ->
-                                                                                                q2.eq(
-                                                                                                                "status",
-                                                                                                                "RUNNING")
-                                                                                                        .lt(
-                                                                                                                "lease_until",
-                                                                                                                now())))
-                                                        .le("next_run_at", now())
+                                                new QueryWrapper<PrnRequest>()
+                                                        .eq("request_type", "SIMULATION")
+                                                        .eq("status", "PENDING")
+                                                        .le("next_check_at", now())
                                                         .orderByAsc("id")
                                                         .last("LIMIT 1 FOR UPDATE SKIP LOCKED"));
                                 if (r == null) return null;
@@ -82,7 +76,7 @@ public class SimulationRunner {
                                                             r.getFixtureCode()),
                                                     r.getFixtureVersion());
                                     var input =
-                                            json.read(r.getInputSnapshot(), SimulationInput.class);
+                                            json.read(r.getSourceSnapshot(), SimulationInput.class);
                                     require(input.layouts().size() <= 10, "print.simulationLimit");
                                     var journal = new ArrayList<Map<String, Object>>();
                                     var actual = new ArrayList<String>();
@@ -140,12 +134,13 @@ public class SimulationRunner {
                                                     Map.of(
                                                             "status",
                                                             fixture.expectedStatus().name())));
-                                    r.setActualResults(json.write(Map.of("statuses", actual)));
-                                    r.setEventJournal(json.write(journal));
+                                    // 事件流水随实际结果存（设计不单设列）
+                                    r.setActualResults(
+                                            json.write(Map.of("statuses", actual, "journal", journal)));
+                                    r.setNextCheckAt(null);
                                     r.setFinishedAt(now());
-                                    r.setRevision(r.getRevision() + 1);
                                     r.setUpdatedAt(now());
-                                    simulations.updateById(r);
+                                    updated(simulations.updateById(r));
                                     return passed;
                                 } catch (RuntimeException failure) {
                                     r.setStatus("FAILED");
@@ -154,10 +149,11 @@ public class SimulationRunner {
                                                     Map.of(
                                                             "error",
                                                             "SIMULATION_EXECUTION_FAILED")));
+                                    r.setLastErrorCode("SIMULATION_EXECUTION_FAILED");
+                                    r.setNextCheckAt(null);
                                     r.setFinishedAt(now());
-                                    r.setRevision(r.getRevision() + 1);
                                     r.setUpdatedAt(now());
-                                    simulations.updateById(r);
+                                    updated(simulations.updateById(r));
                                     return false;
                                 }
                             });

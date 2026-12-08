@@ -1,5 +1,8 @@
 package ai.neargo.shop.printing.center.dispatch.impl;
 
+import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
+
 import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
@@ -35,7 +38,7 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
     private final PrnPrinterRuntimeMapper runtimes;
     private final JobMapper jobs;
     private final AttemptMapper attempts;
-    private final PrnRequestMapper requests;
+    private final RequestMapper requests;
     private final PrintSourceRegistry sources;
     private final PrintJsonCodec json;
     private final PrintActionAppender audit;
@@ -45,7 +48,7 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
             PrnPrinterRuntimeMapper r,
             JobMapper j,
             AttemptMapper a,
-            PrnRequestMapper req,
+            RequestMapper req,
             PrintSourceRegistry s,
             PrintJsonCodec c,
             PrintActionAppender audit) {

@@ -843,9 +843,9 @@ class PrintDatabaseAcceptanceTest {
 
         // Creation now starts artifact work directly after commit. Recovery reports count only
         // work left for that scan; the durable outcomes must still cover all nine fixtures.
-        var simulations = context.getBean(PrnSimulationRunMapper.class);
-        var simulationQuery = new QueryWrapper<PrnSimulationRun>()
-                .eq("tenant_no", "T1").in("simulation_no", simulationNos);
+        var simulations = context.getBean(ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper.class);
+        var simulationQuery = new QueryWrapper<ai.neargo.shop.print.core.persistence.entity.PrnRequest>()
+                .eq("tenant_no", "T1").eq("request_type", "SIMULATION").in("request_no", simulationNos);
         var completed = simulations.selectList(simulationQuery);
         assertEquals(SimulationFixtureCode.values().length, completed.size());
         completed.forEach(row -> assertEquals("PASSED", row.getStatus()));
@@ -865,7 +865,7 @@ class PrintDatabaseAcceptanceTest {
         completed.forEach(row -> {
             var unchanged = simulations.selectById(row.getId());
             assertEquals("PASSED", unchanged.getStatus());
-            assertEquals(row.getRevision(), unchanged.getRevision());
+            assertEquals(row.getVersion(), unchanged.getVersion());
             assertEquals(row.getActualResults(), unchanged.getActualResults());
         });
         generated.forEach(row -> {
@@ -901,13 +901,14 @@ class PrintDatabaseAcceptanceTest {
     }
 
     private void assertSimulationsPassedWithReadyPdf(java.util.List<String> simulationNos) {
-        var runs = context.getBean(PrnSimulationRunMapper.class).selectList(
+        var runs = context.getBean(ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper.class).selectList(
                 new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<
-                                ai.neargo.shop.printing.center.persistence.entity.PrnSimulationRun>()
-                        .in("simulation_no", simulationNos));
+                                ai.neargo.shop.print.core.persistence.entity.PrnRequest>()
+                        .eq("request_type", "SIMULATION")
+                        .in("request_no", simulationNos));
         assertEquals(simulationNos.size(), runs.size());
         assertTrue(runs.stream().allMatch(r -> "PASSED".equals(r.getStatus())),
-                () -> runs.stream().map(r -> r.getSimulationNo() + "=" + r.getStatus()).toList().toString());
+                () -> runs.stream().map(r -> r.getRequestNo() + "=" + r.getStatus()).toList().toString());
         var worker = context.getBean(PrintExportWorker.class);
         for (int tick = 0; tick < simulationNos.size(); tick++)
             assertEquals(0, worker.generateNext(new PrintWorkerBudget(100, Duration.ofSeconds(30), "acceptance")).failed());
