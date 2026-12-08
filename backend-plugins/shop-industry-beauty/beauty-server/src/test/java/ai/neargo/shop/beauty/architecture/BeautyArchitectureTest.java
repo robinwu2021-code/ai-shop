@@ -158,7 +158,10 @@ class BeautyArchitectureTest {
         Element parent = child(pom, "parent");
         assertEquals("ai.neargo.shop", value(parent, "groupId"));
         assertEquals("shop-parent", value(parent, "artifactId"));
-        assertEquals("", value(parent, "relativePath"), "independent reactor resolves published platform parent");
+        // #66（1f8c33796）：父 POM 取自本次检出的 backend/pom.xml（与餐饮一致），不取仓库里不知哪个分支留下的旧构件
+        Path backendPom = reactorRoot().resolve("../../backend/pom.xml").normalize();
+        assertEquals(backendPom, module.resolve(value(parent, "relativePath")).normalize(),
+                "platform parent resolves from this checkout's backend/pom.xml");
         assertEquals("0.1.0-SNAPSHOT", value(parent, "version"));
     }
 
